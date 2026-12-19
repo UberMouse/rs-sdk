@@ -453,7 +453,11 @@ export const enum ScriptOpcode {
     GETTIMESPENT, // custom: used to profile script execution (current duration)
     TIMESPENT, // custom: used to profile script execution (record start time)
     GE_OPEN = 10010, // rs-sdk: native physical Grand Exchange
-    RUNITE_MINED = 10011 // rs-sdk: lava maze runite leaderboard
+    RUNITE_MINED = 10011, // rs-sdk: lava maze runite leaderboard
+    MAP_BOOT = 10012, // rs-sdk: id of this server process, differs after every restart
+    IRONMAN_SHOP_BUY = 10013, // rs-sdk: bought one item from a shop
+    IRONMAN_PVP_XP = 10014, // rs-sdk: combat xp gained from attacking another player
+    IRONMAN_OBJ_USED = 10015 // rs-sdk: used up the active ground obj without picking it up
 }
 
 export const ScriptOpcodeMap: Map<string, number> = new Map([
@@ -880,6 +884,10 @@ export const ScriptOpcodeMap: Map<string, number> = new Map([
     ['MAP_RANDOM_EVENTS', ScriptOpcode.MAP_RANDOM_EVENTS],
     ['GE_OPEN', ScriptOpcode.GE_OPEN],
     ['RUNITE_MINED', ScriptOpcode.RUNITE_MINED],
+    ['MAP_BOOT', ScriptOpcode.MAP_BOOT],
+    ['IRONMAN_SHOP_BUY', ScriptOpcode.IRONMAN_SHOP_BUY],
+    ['IRONMAN_PVP_XP', ScriptOpcode.IRONMAN_PVP_XP],
+    ['IRONMAN_OBJ_USED', ScriptOpcode.IRONMAN_OBJ_USED],
     ['GETTIMESPENT', ScriptOpcode.GETTIMESPENT],
     ['TIMESPENT', ScriptOpcode.TIMESPENT]
 ]);

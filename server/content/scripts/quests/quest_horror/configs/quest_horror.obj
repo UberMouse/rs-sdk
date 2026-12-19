@@ -317,13 +317,14 @@ womanwear=human_weapons_book,6
 2dzoom=830
 2dyan=116
 2dxan=244
-cost=200
+cost=1
 wearpos=lefthand
 weight=1kg
 tradeable=no
 param=defend_anim,human_unarmedblock
 param=prayerbonus,5
 param=saradominitem,^true
+iop3=Check
 
 [saradominbook_complete]
 name=Holy book
@@ -346,7 +347,7 @@ womanwear=human_weapons_book,6
 2dzoom=830
 2dyan=116
 2dxan=244
-cost=200
+cost=1
 wearpos=lefthand
 weight=1kg
 tradeable=no
@@ -378,13 +379,14 @@ womanwear=human_weapons_book,6
 2dzoom=830
 2dyan=116
 2dxan=244
-cost=200
+cost=1
 wearpos=lefthand
 weight=1kg
 tradeable=no
 param=defend_anim,human_unarmedblock
 param=prayerbonus,5
 param=zamorakitem,^true
+iop3=Check
 
 [zamorakbook_complete]
 name=Unholy book
@@ -406,7 +408,7 @@ womanwear=human_weapons_book,6
 2dzoom=830
 2dyan=116
 2dxan=244
-cost=200
+cost=1
 wearpos=lefthand
 weight=1kg
 tradeable=no
@@ -439,13 +441,14 @@ womanwear=human_weapons_book,6
 2dzoom=830
 2dyan=116
 2dxan=244
-cost=200
+cost=1
 wearpos=lefthand
 weight=1kg
 tradeable=no
 param=defend_anim,human_unarmedblock
 param=prayerbonus,5
 param=guthixitem,^true
+iop3=Check
 
 [guthixbook_complete]
 name=Book of balance
@@ -467,7 +470,7 @@ womanwear=human_weapons_book,6
 2dzoom=830
 2dyan=116
 2dxan=244
-cost=200
+cost=1
 wearpos=lefthand
 weight=1kg
 tradeable=no
@@ -543,6 +546,7 @@ weight=18oz
 tradeable=no
 
 [horror_key]
+cost=1
 name=Lighthouse key
 recol1s=31393
 recol1d=17799

@@ -11,6 +11,8 @@
 
 ## Sources
 
+- Sold by: [Greengrocer of Miscellania](../shops/greengrocer-of-miscellania.md) for 3 gp
+- Sold by: [Island Greengrocer](../shops/island-greengrocer.md) for 3 gp
 - Sold by: [Grand Tree Groceries](../shops/grand-tree-groceries.md) for 3 gp
 - Sold by: [Greengrocer of Miscellania](../shops/greengrocer-of-miscellania.md) for 3 gp
 - Sold by: [Island Greengrocer](../shops/island-greengrocer.md) for 3 gp

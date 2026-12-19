@@ -1,6 +1,7 @@
 import { playerSaveStore } from '#/engine/market/MarketStore.js';
 import InvType from '#/cache/config/InvType.js';
 import VarPlayerType from '#/cache/config/VarPlayerType.js';
+import { IRONMAN_SAVE_BYTES, IRONMAN_SAVE_TAG, IronmanDisqualifyReason, RELOG_SAVE_BYTES, RELOG_SAVE_TAG } from '#/engine/entity/Ironman.js';
 import { NetworkPlayer } from '#/engine/entity/NetworkPlayer.js';
 import Player, { getExpByLevel, getLevelByExp } from '#/engine/entity/Player.js';
 import { PlayerStat } from '#/engine/entity/PlayerStat.js';
@@ -8,10 +9,11 @@ import World from '#/engine/World.js';
 import Packet from '#/io/Packet.js';
 import ClientSocket from '#/server/ClientSocket.js';
 import { fromBase37, toBase37 } from '#/util/JString.js';
+import { legacyPlaytimeMs, savedPlaytimeMs } from '#/util/Playtime.js';
 
 export class PlayerLoading {
     public static readonly SAV_MAGIC: number = 0x2004;
-    public static readonly SAV_VERSION: number = 9;
+    public static readonly SAV_VERSION: number = 10;
 
     static verify(sav: Packet) {
         if (sav.g2() !== PlayerLoading.SAV_MAGIC) {
@@ -52,6 +54,10 @@ export class PlayerLoading {
             player.stats[PlayerStat.HITPOINTS] = getExpByLevel(10);
             player.baseLevels[PlayerStat.HITPOINTS] = 10;
             player.levels[PlayerStat.HITPOINTS] = 10;
+            player.ironman = true;
+            player.ironmanReason = IronmanDisqualifyReason.NONE;
+            player.ironmanPvpXp = 0;
+            player.ironmanShopAdvantageGp = 0;
             return player;
         }
 
@@ -184,6 +190,36 @@ export class PlayerLoading {
             for (let i = 0; i < 21; i++) {
                 player.levelPlaytime[i] = sav.g4s();
             }
+        }
+
+        if (version >= 10) {
+            player.playtimeMs = savedPlaytimeMs(sav.g8());
+            for (let i = 0; i < 21; i++) player.levelPlaytimeMs[i] = savedPlaytimeMs(sav.g8());
+        } else {
+            // Lazy migration includes offline players and atomic market saves.
+            // Saving as v10 prevents applying the conversion a second time.
+            player.playtimeMs = legacyPlaytimeMs(player.playtime);
+            for (let i = 0; i < 21; i++) player.levelPlaytimeMs[i] = legacyPlaytimeMs(player.levelPlaytime[i]);
+        }
+
+        // Optional tagged block between the v10 body and the trailing CRC (see Player.save()).
+        if (version >= 10 && sav.pos + IRONMAN_SAVE_BYTES <= sav.data.length - 4 && sav.g4s() === IRONMAN_SAVE_TAG) {
+            player.ironman = sav.g1() === 1;
+            player.ironmanReason = sav.g1();
+            player.ironmanPvpXp = sav.g4s();
+            player.ironmanShopAdvantageGp = sav.g4s();
+
+            // Saves from before relogs were counted start at zero.
+            if (sav.pos + RELOG_SAVE_BYTES <= sav.data.length - 4 && sav.g4s() === RELOG_SAVE_TAG) {
+                player.relogs = sav.g4s();
+                for (let i = 0; i < 21; i++) player.levelRelogs[i] = sav.g4s();
+            }
+        } else {
+            // Saves created before implicit Iron Man tracking cannot be verified retroactively.
+            player.ironman = false;
+            player.ironmanReason = IronmanDisqualifyReason.LEGACY;
+            player.ironmanPvpXp = 0;
+            player.ironmanShopAdvantageGp = 0;
         }
 
         player.combatLevel = player.getCombatLevel();

@@ -6,7 +6,7 @@ import type { GEState } from '../../../../sdk/ge-types.js';
 export const SKILL_NAMES: string[] = [
     'Attack', 'Defence', 'Strength', 'Hitpoints', 'Ranged', 'Prayer', 'Magic',
     'Cooking', 'Woodcutting', 'Fletching', 'Fishing', 'Firemaking', 'Crafting',
-    'Smithing', 'Mining', 'Herblore', 'Agility', 'Thieving', 'Stat18', 'Stat19',
+    'Smithing', 'Mining', 'Herblore', 'Agility', 'Thieving', 'Slayer', 'Stat19',
     'Runecraft'
 ];
 
@@ -136,6 +136,13 @@ export interface NearbyPlayer {
     combatTargetType?: 'npc' | 'player' | 'none';
     combatTargetIndex?: number;
     inCombat?: boolean;
+    animId?: number;
+    spotanimId?: number;
+    weaponId?: number|null;
+    weaponName?: string;
+    headicons?: number;
+    hp?: number|null;
+    maxHp?: number|null;
 }
 
 export interface GroundItem {
@@ -460,6 +467,10 @@ export interface BotState {
     isSkulled: boolean;
     /** Authoritative client varp 172: server auto-retaliation is enabled. */
     autoRetaliateEnabled: boolean;
+    /** Special attack energy in percent (0-100), from varp 300 (%sa_energy, 0-1000). */
+    specialEnergy: number;
+    /** Authoritative client varp 301: the special attack is switched on for the next hit. */
+    specialActive: boolean;
     /** Whether the server accepted or silently discarded recent ops */
     opFeedback: OpFeedbackState;
 }
@@ -496,7 +507,7 @@ export type BotAction =
     | { type: 'wait'; reason: string; ticks?: number }
     | { type: 'talkToNpc'; npcIndex: number; reason: string }
     | { type: 'interactNpc'; npcIndex: number; optionIndex: number; reason: string }
-    | { type: 'interactPlayer'; playerIndex: number; optionIndex: number; reason: string }
+    | { type: 'interactPlayer'; playerIndex: number; optionIndex: number; approach?: boolean; reason: string }
     | { type: 'clickDialogOption'; optionIndex: number; reason: string; guard?: { pageId: string; componentId: number } }
     // clickComponent: IF_BUTTON packet - for simple buttons, spellcasting, etc.
     | { type: 'clickComponent'; componentId: number; reason: string }
@@ -519,10 +530,12 @@ export type BotAction =
     | { type: 'closeShop'; reason: string }
     | { type: 'closeModal'; reason: string }
     | { type: 'setCombatStyle'; style: number; reason: string }
+    | { type: 'setSpecialAttack'; on: boolean; reason: string }
     | { type: 'spellOnNpc'; npcIndex: number; spellComponent: number; reason: string }
     | { type: 'spellOnPlayer'; playerIndex: number; spellComponent: number; reason: string }
     | { type: 'spellOnItem'; slot: number; spellComponent: number; reason: string }
     | { type: 'spellOnGroundItem'; x: number; z: number; itemId: number; spellComponent: number; reason: string }
+    | { type: 'spellOnLoc'; x: number; z: number; locId: number; spellComponent: number; reason: string }
     | { type: 'setTab'; tabIndex: number; reason: string }
     | { type: 'say'; message: string; reason: string }
     | { type: 'privateMessage'; targetName: string; message: string; reason: string }

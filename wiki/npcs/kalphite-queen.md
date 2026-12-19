@@ -2,7 +2,7 @@
 
 | Detail | |
 |---|---|
-| **Combat Level** | 296-333 |
+| **Combat Level** | 333 |
 | **Hitpoints** | 255 |
 | **Description** | I don't think insect repellent will work... |
 | **Aggressive** | No |

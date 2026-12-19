@@ -1,7 +1,10 @@
 import path from 'path';
 import { isIP } from 'node:net';
+import { getTransportPeer } from './transportAuth.js';
 
 export function getIp(req: Request, behindFlyProxy = Boolean(process.env.FLY_APP_NAME)): string | null {
+    const transported = getTransportPeer(req);
+    if (transported) return transported;
     // Only Fly's ingress can vouch for this header. Outside Fly, callers fall
     // back to the socket peer; arbitrary forwarded headers are never trusted.
     if (!behindFlyProxy) return null;
@@ -80,7 +83,7 @@ export function getMimeType(filePath: string): string {
 export const SKILL_NAMES = [
     'Attack', 'Defence', 'Strength', 'Hitpoints', 'Ranged', 'Prayer', 'Magic',
     'Cooking', 'Woodcutting', 'Fletching', 'Fishing', 'Firemaking', 'Crafting',
-    'Smithing', 'Mining', 'Herblore', 'Agility', 'Thieving', null, null, 'Runecraft'
+    'Smithing', 'Mining', 'Herblore', 'Agility', 'Thieving', 'Slayer', null, 'Runecraft'
 ];
 
 export const ENABLED_SKILLS = SKILL_NAMES

@@ -21,6 +21,11 @@ export const enum NpcUpdate {
 export default class ClientNpc extends ClientEntity {
     type: NpcType | null = null;
 
+    /** What the player sees: another npc, or null when it is hidden, for a type that depends on a variable. */
+    get visibleType(): NpcType | null {
+        return this.type?.getVisible() ?? null;
+    }
+
     override getTempModel(): Model | null {
         if (this.type == null) {
             return null;
@@ -38,7 +43,7 @@ export default class ClientNpc extends ClientEntity {
             const spotModel = spot.getTempModel2();
 
             if (spotModel != null) {
-                const temp: Model = Model.copyForAnim(spotModel, true, AnimFrame.animateTransparencies(this.spotanimFrame), false);
+                const temp: Model = Model.copyForAnim(spotModel, true, AnimFrame.animateTransparencies(spot.seq?.frames?.[this.spotanimFrame] ?? -1), false);
                 temp.translate(-this.spotanimHeight, 0, 0);
                 temp.prepareAnim();
                 if (spot.seq && spot.seq.frames) {
@@ -49,7 +54,7 @@ export default class ClientNpc extends ClientEntity {
                 temp.labelVertices = null;
 
                 if (spot.resizeh != 128 || spot.resizev != 128) {
-                    temp.resize(spot.resizev, spot.resizeh, spot.resizeh);
+                    temp.resize(spot.resizeh, spot.resizev, spot.resizeh);
                 }
 
                 temp.calculateNormals(spot.ambient + 64, spot.contrast + 850, -30, -50, -30, true);
@@ -67,7 +72,8 @@ export default class ClientNpc extends ClientEntity {
     }
 
     private getTempModel2(): Model | null {
-        if (!this.type) {
+        const type = this.visibleType;
+        if (!type) {
             return null;
         }
 
@@ -78,7 +84,7 @@ export default class ClientNpc extends ClientEntity {
                 secondaryTransform = secondarySeq.frames[this.secondaryAnimFrame];
             }
 
-            return this.type.getTempModel(secondaryTransform, -1, null);
+            return type.getTempModel(secondaryTransform, -1, null);
         } else {
             const primarySeq = SeqType.list[this.primaryAnim];
             let primaryTransform = -1;
@@ -92,7 +98,7 @@ export default class ClientNpc extends ClientEntity {
                 secondaryTransform = secondarySeq.frames[this.secondaryAnimFrame];
             }
 
-            return this.type.getTempModel(primaryTransform, secondaryTransform, primarySeq.walkmerge);
+            return type.getTempModel(primaryTransform, secondaryTransform, primarySeq.walkmerge);
         }
     }
 
