@@ -36,8 +36,11 @@ total time = the sum; order only decides risk, gating and what rides along; auth
     Herblore secondaries (~10-15k), arrows. Do it before 3-6; it also tops up the thieving-held food.
  3. **Dragon Slayer** (plan `dragon-slayer`, 695 lines, proven by conductor3 2026-10-31): ~1 h incl. prep. +466k Defence (88 -> ~97, Strength wasted) and the
     Dragonfire shield that Ranged needs.
- 4. **Ranged 1 -> 99** (`ranged-prep` chickens 1 -> 40 ~7 min, then `ranged-dragons` baby blues ~480k Ranged/h, +71k Prayer/h, +160k HP/h): ~2.3 h; rides
-    ~155k Prayer. Ammo: Lowe's default stock (steel then iron), self-fletched bow.
+ 4. **Ranged 1 -> 99** (`ranged-prep` chickens 1 -> 40, then `ranged-dragons` at baby blues; measured on conductor4w7 2026-12-21: 1 -> 40 in ~3 min,
+    steel 40 -> 60 ~570k/h, iron 60 -> 71, Willow shortbow + mithril 71 -> 78 ~1.28M/h, 100 Ranged XP per damage, ~1 arrow per swing): ~1 h block, no
+    shield needed (baby blues are melee-only). **Ammo is the blocker**: shop mithril 250 = 18k gp (price ramps ~0.46%/unit per visit), so 78 -> 99
+    (~1,800 arrows) is self-made: mine + smelt + smith adamant/mithril tips (Smithing XP on the way), 1,275 shafts banked, feathers from fishing
+    shops (default stock), magic shortbow self-fletched. Author (w7) on the ammo pipeline; replaces Ranged-while-Slayer (decision below).
  5. **Watchtower -> Magic ~82** (no plan exists: author it NOW while 1-4 run; `wiki/quests/watchtower.md`; Magic Guild natures need Magic 66 and sell 1,000 at
     20 gp, Lundail's Wilderness shop 250 at 20 gp), then **superheat iron at Varrock East** (`superheat-banked`/`khazard-superheat`, ~1.55M Smithing/h floor;
     ~55-60% measured): Smithing 87 -> 99 (551k) **and** Magic -> 99 (~460 casts, 1,325 XP each) together: ~1-1.3 h. Natures ~10-16k gp.
@@ -546,7 +549,7 @@ their shapes. Miscellania's coal, maples and fish need the kingdom quest and los
   5. Coin target drops to ~15-25k once alching pays for natures.
 
 - **Method-skeptic audit, combat (2026-12-21, after the melee blue-dragon miss).** Verified in server content; decisions:
-  1. **Ranged rides on Slayer** instead of the 2.3 h baby-blue block: chickens 1 -> 40 for feathers and the first levels, then a self-fletched yew (40) / magic (50) shortbow with self-smithed adamant arrows (Smithing 87; rune heads at 90) on Chaeldar tasks. Slayer XP is HP x 10 per kill whatever the style, so the 99 melee skills add nothing now. Price one Chaeldar task (ranged vs Dragon longsword, damage/h and food/h) before switching; within 15% -> Ranged is free.
+  1. **Superseded 2026-12-21 by the w7 measurement (~1.28M Ranged/h with mithril at baby blues: the block is ~1 h, no gear switching in Slayer plans).** Was: **Ranged rides on Slayer** instead of the 2.3 h baby-blue block: chickens 1 -> 40 for feathers and the first levels, then a self-fletched yew (40) / magic (50) shortbow with self-smithed adamant arrows (Smithing 87; rune heads at 90) on Chaeldar tasks. Slayer XP is HP x 10 per kill whatever the style, so the 99 melee skills add nothing now. Price one Chaeldar task (ranged vs Dragon longsword, damage/h and food/h) before switching; within 15% -> Ranged is free.
   2. **Superheat adamant (6 coal) or mithril ore, not iron**: iron gives ~625 Smithing XP a cast, so 460-740 Magic casts leave ~260k Smithing short; adamant ~1,875 a cast finishes both together. From Magic 55 high-alch the plates (1,625 Magic XP, adamant platebody +7,680 gp) to pay for natures. Re-test on a worker before step 5.
   3. Slayer estimate is ~6-9 h at the measured 146k/h, not 11-13 h; upgrades in order: Dragon longsword (in progress), sharks (cooking fixed 664c991a2, slayer food list now Shark first), adamant armour.
   4. Blue dragons re-test needs: eat fix landed, Dragon longsword or magic shortbow, shield, Protect from Melee (drains 1 point / 5 ticks: only flicked or with potions). Break-even is ~90 kills/h. The anti-dragon shield does nothing at baby blues (melee-only).
