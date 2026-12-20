@@ -3,14 +3,17 @@
 //   bun conductor/tools/watchdog.ts <bot>... [--watch [--interval <s>]] [--json] [--root <checkout>]
 //
 // Prints one line per finding, nothing when every run is healthy:
-//   WATCHDOG <bot> <loop|stall|idle|overrun> <plan> <evidence>
+//   WATCHDOG <bot> <loop|stall|idle|overrun|starved> <plan> <evidence>
 // `--watch` checks every --interval seconds (default 60) and prints only findings it has not printed yet, so a
 // `Monitor` on it wakes the conductor on each new one. `--json` prints the findings with their detail as one JSON
 // object per check. `--exit-on-finding` (with --watch) prints the first findings with an evidence block (the logs'
 // paths, the last phase runs, the progress signatures) and exits 2; it exits 0 when the bots' plan runs have ended, so
 // a plain background command wakes its agent either way. `--ignore <signal>` (repeatable) drops a signal judged a
 // false alarm. `--since-last` keeps a seen-file per bot so two watchers on one bot do not both report a finding the
-// other reported in the last REPORT_AGAIN_MS. The signals and thresholds are in lib/run-watchdog.ts.
+// other reported in the last REPORT_AGAIN_MS. `--digest-every <game-minutes>` (with --exit-on-finding) is the
+// check-in for a Claude: after that much game time (400 ms ticks, scaled by the log's tickMs) with no finding it
+// prints a compact digest of each live run (last phase runs, pack, time split, XP rate) and exits 3, to be judged for
+// inefficiency no heuristic names, and the watcher restarted. The signals and thresholds are in lib/run-watchdog.ts.
 //
 // A bot's run is its newest plan log. It is live when the log has no `result` event and its `run-task.ts <bot>`
 // process (the pid in the log's `source` event) still runs, or, for a log with no pid, was written to in the last
@@ -39,11 +42,12 @@ import {
     parseNdjson,
     runStatus,
 } from '../lib/run-watchdog';
+import { digest } from '../lib/run-efficiency';
 import { claimSeen } from '../lib/watchdog-seen';
 import { errMessage, fail, parseCli } from '../lib/util';
 
 const usage =
-    'usage: bun conductor/tools/watchdog.ts <bot>... [--watch [--interval <s>] [--exit-on-finding]] [--ignore <signal>]... [--since-last] [--json] [--root <checkout>]';
+    'usage: bun conductor/tools/watchdog.ts <bot>... [--watch [--interval <s>] [--exit-on-finding [--digest-every <game-minutes>]]] [--ignore <signal>]... [--since-last] [--json] [--root <checkout>]';
 const DEFAULT_INTERVAL_S = 60;
 
 const { values, positionals: bots } = parseCli(
@@ -55,6 +59,7 @@ const { values, positionals: bots } = parseCli(
         'exit-on-finding': { type: 'boolean' },
         ignore: { type: 'string', multiple: true },
         'since-last': { type: 'boolean' },
+        'digest-every': { type: 'string' },
     },
     usage,
 );
@@ -64,6 +69,11 @@ const intervalS = values.interval === undefined ? DEFAULT_INTERVAL_S : Number(va
 if (!(intervalS > 0)) fail(`bad --interval "${values.interval}"\n${usage}`, 2);
 if (values.json && (values['exit-on-finding'] || values['since-last']))
     fail(`--json prints every finding and cannot be combined with --exit-on-finding or --since-last\n${usage}`, 2);
+
+const digestEveryMin = values['digest-every'] === undefined ? null : Number(values['digest-every']);
+if (digestEveryMin !== null && !(digestEveryMin > 0))
+    fail(`bad --digest-every "${values['digest-every']}"\n${usage}`, 2);
+if (digestEveryMin !== null && !values['exit-on-finding']) fail(`--digest-every needs --exit-on-finding\n${usage}`, 2);
 
 const read = (file: string): LogEvent[] => {
     try {
@@ -186,18 +196,25 @@ const exitOnFinding = values['exit-on-finding'] === true;
 if (exitOnFinding && !values.watch) fail(`--exit-on-finding needs --watch\n${usage}`, 2);
 
 const printed = new Set<string>();
+/** Live runs of the latest check, for the digest. */
+let liveRuns: { bot: string; c: Checked }[] = [];
+let lastDigestAt = startedAt;
 
 function once(): void {
     let history: HistoryEntry[] | null = null;
     const lazy = () => (history ??= loadHistory());
     const all: { bot: string; f: Finding; c: Checked }[] = [];
     const live = new Set<string>();
+    liveRuns = [];
     for (const bot of bots) {
         try {
             const c = checkBot(bot, lazy);
             if (!c) continue;
             seenLive.add(bot);
-            if (!c.crashed) live.add(bot);
+            if (!c.crashed) {
+                live.add(bot);
+                liveRuns.push({ bot, c });
+            }
             // a crash is never a false alarm to ignore
             for (const f of c.findings) if (c.crashed || !ignored.has(f.signal)) all.push({ bot, f, c });
         } catch (e) {
@@ -232,6 +249,19 @@ function once(): void {
                 console.log(line);
         }
         process.exit(2);
+    }
+    if (digestEveryMin !== null && liveRuns.length > 0) {
+        const now = Date.now();
+        // game minutes to wall time by each log's own tick length; every live run must have had its share
+        const tickMsOf = (c: Checked) => Number(c.events.find(e => e.type === 'start')?.tickMs) || 400;
+        const wall = (c: Checked) => (digestEveryMin * 60_000 * tickMsOf(c)) / 400;
+        if (liveRuns.every(r => now - lastDigestAt >= wall(r.c))) {
+            for (const { bot, c } of liveRuns) {
+                console.log(`DIGEST ${bot}`);
+                for (const line of digest(c.events, now, now - lastDigestAt, tickMsOf(c))) console.log(line);
+            }
+            process.exit(3);
+        }
     }
     if (exitOnFinding && mayExitClean({ bots, live, seenLive, startedAt, now: Date.now() })) {
         console.log(`watchdog: no live plan run left on ${bots.join(', ')}`);

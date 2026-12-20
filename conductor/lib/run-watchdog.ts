@@ -2,7 +2,7 @@
 // clock, no files; `now` is a time on the logs' own clock (events carry wall-clock `t` in ms), so a finished log
 // can be checked as of any moment of it. conductor/tools/watchdog.ts reads the files and prints the findings.
 //
-// Four signals, each a way a run can be busy and still not get anywhere:
+// Five signals, each a way a run can be busy and still not get anywhere:
 //   loop     the last phase runs repeat a cycle of at most LOOP_MAX_PERIOD phases, LOOP_MIN_REPEATS times, over at
 //            least LOOP_MIN_MS, and the plan's progress did not move over them
 //   stall    the plan's progress has not moved for STALL_MS, or for FAST_STALL_MS while the running phase has run that
@@ -10,11 +10,14 @@
 //   idle     the running phase's task log shows no change for IDLE_MS (it prints XP and step counts every 30 s)
 //   overrun  the running phase has taken OVERRUN_FACTOR times its longest earlier run (this plan run, or any plan
 //            log's runs of the same task and phase name), and at least OVERRUN_FLOOR_MS
+//   starved  a gather phase filled the pack twice running with a small haul and spent most of each trip elsewhere
+//            (lib/run-efficiency.ts): the run progresses, but a pack full of junk makes it many times slower
 //
 // Progress is a signature read at every plan selection: the `select` event's `progress` (PlanDef.progress) or, for
 // a plan that declares none, what its `until` read (`planReads`). A signature not seen at an earlier selection is a
 // move; so is XP in a skill the plan's goal is a level of (`level('X')` in the reads, or a `level` / `xp` stop). XP in
 // other skills is no progress: fishing XP is what a fish/bank loop earns while the quest stands still.
+import { starvedFinding } from './run-efficiency';
 import { gameMs, logTickMs, wallMs } from './tick-rate';
 
 // The thresholds below are 400 ms game time: `check` scales them by the log's own tick length (a run at
@@ -35,7 +38,7 @@ export const OVERRUN_FLOOR_MS = 5 * 60_000;
 /** Tasks that wait on purpose: their phase can sit unchanged for as long as its `until` takes. */
 const WAITING_TASKS = new Set(['wait']);
 
-export const SIGNALS = ['loop', 'stall', 'idle', 'overrun'] as const;
+export const SIGNALS = ['loop', 'stall', 'idle', 'overrun', 'starved'] as const;
 export type Signal = (typeof SIGNALS)[number];
 
 export interface Finding {
@@ -349,6 +352,9 @@ export function check(input: WatchdogInput): Finding[] {
                 });
         }
     }
+
+    const starved = starvedFinding(events, plan);
+    if (starved) findings.push(starved);
     return findings;
 }
 

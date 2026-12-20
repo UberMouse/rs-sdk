@@ -25,6 +25,7 @@ import {
     OVERRUN_FLOOR_MS,
     parseNdjson,
 } from '../../lib/run-watchdog';
+import { digest } from '../../lib/run-efficiency';
 import { claimSeen } from '../../lib/watchdog-seen';
 
 // Trimmed copies of real plan logs and their phase task logs (conductor4, 2026-12-20); see the fixture folder.
@@ -172,10 +173,11 @@ describe.each(HEALTHY)('healthy: %s', file => {
         expect(firstFinding(file, 'stall')).toBeNull();
         expect(firstFinding(file, 'idle')).toBeNull();
         expect(firstFinding(file, 'overrun')).toBeNull();
+        expect(firstFinding(file, 'starved')).toBeNull();
     });
 
     test('and none with no baseline', () => {
-        for (const signal of ['loop', 'stall', 'idle', 'overrun'] as const)
+        for (const signal of ['loop', 'stall', 'idle', 'overrun', 'starved'] as const)
             expect(firstFinding(file, signal, [])).toBeNull();
     });
 });
@@ -279,7 +281,7 @@ describe('the command', () => {
             out
                 .split('\n')
                 .filter(l => l.startsWith('WATCHDOG '))
-                .every(l => /^WATCHDOG \S+ (loop|stall|idle|overrun) \S+ .+$/.test(l)),
+                .every(l => /^WATCHDOG \S+ (loop|stall|idle|overrun|starved) \S+ .+$/.test(l)),
         ).toBe(true);
     });
 
@@ -369,7 +371,7 @@ describe('run status', () => {
         ];
         const f = crashFinding(events, 42);
         expect(`WATCHDOG botx ${f.signal} ${f.plan} ${f.evidence}`).toMatch(
-            /^WATCHDOG \S+ (loop|stall|idle|overrun) \S+ .+$/,
+            /^WATCHDOG \S+ (loop|stall|idle|overrun|starved) \S+ .+$/,
         );
         expect(f.evidence).toBe('process 42 died without a result (last event 1970-01-01T00:00:01.000Z)');
     });
@@ -430,5 +432,112 @@ describe('the seen-file', () => {
     });
     test('a missing directory still reports', () => {
         expect(claimSeen('/nonexistent-dir-x/.seen', ['x'], 1)).toEqual(['x']);
+    });
+});
+
+// A mine/hand-over loop whose pack was full of quest junk: 3 essence a trip (conductor4, 2026-12-20).
+const PRIEST = '2026-12-20T05-52-52-364Z-plan-priest-in-peril.ndjson';
+// Full-pack loops that are right: 25 iron ores a trip to the bank, 14-27 swordfish a trip.
+const FULL_PACKS = [
+    '2026-10-16T05-33-53-584Z-plan-iron-bulk.ndjson',
+    '2026-10-23T07-41-26-016Z-plan-catherby-swordfish.ndjson',
+];
+
+const ended = (t: number, phase: string, haul: number, durationMs: number): LogEvent[] => [
+    { t: t - durationMs, type: 'phase-start', phase, runId: `r${t}` },
+    {
+        t,
+        type: 'phase-end',
+        phase,
+        runId: `r${t}`,
+        status: 'done',
+        durationMs,
+        reason: `stop-full: inventory full: ${haul} logs`,
+    },
+];
+const base: LogEvent[] = [{ t: 0, type: 'start', plan: 'p', phases: [] }];
+
+describe('starved', () => {
+    test('the priest-in-peril essence loop is flagged on its second small haul', () => {
+        const hit = firstFinding(PRIEST, 'starved')!;
+        expect(hit).not.toBeNull();
+        const mineEnds = load(PRIEST).filter(e => e.type === 'phase-end' && e.phase === 'mine');
+        expect(hit.t).toBe(mineEnds[1]!.t);
+        expect(hit.f.detail).toMatchObject({ phase: 'mine', hauls: [3, 3], what: 'ores' });
+        const line = `WATCHDOG conductor4 ${hit.f.signal} ${hit.f.plan} ${hit.f.evidence}`;
+        expect(line).toMatch(
+            /^WATCHDOG conductor4 starved priest-in-peril mine filled the pack 2 times running with only 3 and 3 ores/,
+        );
+        expect(line).toMatch(/^WATCHDOG \S+ (loop|stall|idle|overrun|starved) \S+ .+$/);
+        console.log(line);
+    });
+
+    test('one small haul is not enough', () => {
+        const first = load(PRIEST).filter(e => e.type === 'phase-end' && e.phase === 'mine')[0]!;
+        expect(at(PRIEST, first.t).filter(f => f.signal === 'starved')).toEqual([]);
+    });
+
+    test.each(FULL_PACKS)('full hauls are not flagged: %s', name => {
+        expect(firstFinding(name, 'starved')).toBeNull();
+    });
+
+    test('a short gather-then-use cycle at the spot (small overhead) is a choice, not starvation', () => {
+        // 8 logs each, 25 s chopping and 30 s burning between: overhead barely above the gather
+        const events = [...base, ...ended(60_000, 'chop', 8, 25_000), ...ended(120_000, 'chop', 8, 25_000)];
+        expect(check({ events, now: 130_000 }).filter(f => f.signal === 'starved')).toEqual([]);
+    });
+
+    test('the same hauls with a long trip between are starved', () => {
+        const events = [...base, ...ended(60_000, 'chop', 8, 25_000), ...ended(180_000, 'chop', 8, 25_000)];
+        expect(check({ events, now: 190_000 }).filter(f => f.signal === 'starved')).toHaveLength(1);
+    });
+
+    test('a big haul in between resets it', () => {
+        const events = [
+            ...base,
+            ...ended(60_000, 'chop', 3, 5_000),
+            ...ended(180_000, 'chop', 24, 25_000),
+            ...ended(300_000, 'chop', 3, 5_000),
+        ];
+        expect(check({ events, now: 310_000 }).filter(f => f.signal === 'starved')).toEqual([]);
+    });
+});
+
+describe('the digest', () => {
+    test('is short and has the runs, the pack, the time split and the XP rate', () => {
+        const events = load(PRIEST).filter(e => e.t <= load(PRIEST).filter(x => x.type === 'phase-end')[40]!.t);
+        const now = events.at(-1)!.t;
+        const lines = digest(events, now, 10 * 60_000);
+        console.log(lines.join('\n'));
+        expect(lines.length).toBeLessThanOrEqual(16);
+        expect(lines.filter(l => /^ {4}\d\d:\d\d /.test(l))).toHaveLength(8);
+        expect(lines.join('\n')).toMatch(/pack at \d\d:\d\d: \d+ free: /);
+        expect(lines.join('\n')).toMatch(/time: .*travel \d+%/);
+        expect(lines.join('\n')).toMatch(/xp per game-hour: .*Mining \d+\/h/);
+        expect(lines.join('\n')).toContain('haul 3 ores');
+    });
+
+    test('scales the window by the log tick length', () => {
+        const events = load(PRIEST).filter(e => e.type !== 'result');
+        const now = events.at(-1)!.t;
+        expect(digest(events, now, 600_000, 200)[0]).toContain('last 20 game-min');
+        expect(digest(events, now, 600_000, 400)[0]).toContain('last 10 game-min');
+    });
+
+    test('--digest-every prints it and exits 3 once the window has passed with no finding', () => {
+        const root = live();
+        // the waterfall run is a loop: ignore every signal so only the digest can end the watch
+        const ignore = ['loop', 'stall', 'idle', 'overrun', 'starved'].flatMap(s => ['--ignore', s]);
+        const r = run(root, '--watch', '--exit-on-finding', '--interval', '1', '--digest-every', '0.02', ...ignore);
+        expect(r.exitCode).toBe(3);
+        const out = r.stdout.toString();
+        expect(out).toContain('DIGEST botx');
+        expect(out).toContain('last 8 phase runs');
+        expect(out).not.toMatch(/^WATCHDOG /m);
+    });
+
+    test('--digest-every needs --exit-on-finding and a positive number', () => {
+        expect(run(live(), '--watch', '--digest-every', '5').exitCode).toBe(2);
+        expect(run(live(), '--watch', '--exit-on-finding', '--digest-every', '0').exitCode).toBe(2);
     });
 });

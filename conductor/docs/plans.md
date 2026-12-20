@@ -266,7 +266,7 @@ progress (...): <names>`) if any ended failed or stuck, a real stall. It catches
 `bun conductor/tools/watchdog.ts <bot>... [--watch [--interval <s>] [--exit-on-finding]] [--ignore <signal>]...
 [--since-last] [--json]` reads a live plan run's logs (read-only) and prints `WATCHDOG <bot> <signal> <plan>
 <evidence>` for a run that is busy but not getting anywhere, nothing when healthy. Every line matches
-`^WATCHDOG \S+ (loop|stall|idle|overrun) \S+ .+$`. The signals (thresholds in `lib/run-watchdog.ts`):
+`^WATCHDOG \S+ (loop|stall|idle|overrun|starved) \S+ .+$`. The signals (thresholds in `lib/run-watchdog.ts`):
 
 - **loop**: the last phase runs repeat a cycle of at most 4 phases, 3 times over at least 2 minutes, with the
   plan's progress unmoved. The waterfall run's fish/bank loop fires at the third cycle.
@@ -276,6 +276,11 @@ progress (...): <names>`) if any ended failed or stuck, a real stall. It catches
 - **idle**: the running phase's task log shows the same step counts and XP for 6 minutes, or wrote nothing.
 - **overrun**: the running phase has taken over 4x its longest earlier run (this plan run, or any plan log's
   runs of the same task and phase name) and at least 5 minutes.
+- **starved** (`lib/run-efficiency.ts`): the run progresses but wastefully. A gather phase ended with a full pack
+  (`inventory full: N <items>` in its reason) twice running with hauls of at most 9 (under a third of the pack), and
+  the trip around the second spent over twice its gather time elsewhere (walking to a hand-over or bank). A pack full
+  of quest junk makes `priest-in-peril`'s essence loop do 3 ores a trip: flagged at the second trip. A chop-then-burn
+  cycle at the spot has little overhead and is not flagged; a phase with no durations in its log is not judged.
 
 **Progress** is a signature read at each selection, logged on the `select` event: `PlanDef.progress`
 (`(v) => string | number`) when declared, else what the plan's `until` read (`planReads`). A signature not seen
@@ -292,6 +297,11 @@ background command wakes the agent. A run whose process died without a result, s
 (`process <pid> died without a result (last event <iso>)`, never ignorable) and exit 2. `--json` cannot be combined
 with `--exit-on-finding` or `--since-last`. `--ignore` drops a signal judged a false alarm; `--since-last` skips a
 finding another watcher reported in the last 10 minutes (seen-file `conductor/runs/<bot>/.watchdog-seen.json`).
+`--digest-every <game-minutes>` (with `--exit-on-finding`) is the check-in for heuristics that miss new kinds of
+waste: after that much game time with no finding (scaled by the log's `tickMs`), it prints `DIGEST <bot>` per live run
+(the last 8 phase runs with duration, haul, XP and reason; the pack and free slots at the latest selection; time by
+task over the window; XP per game-hour; progress) and exits 3. The reader judges whether it is the fastest way to the
+goal and restarts the watcher.
 Escalation: the runner's watchdog first, the conductor's (under Monitor) as the backstop.
 
 ## Stops and the engine hooks

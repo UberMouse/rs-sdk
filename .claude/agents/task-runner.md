@@ -46,12 +46,16 @@ script walked the bot under attack and it died, 2026-10-11).
    the anchored `pgrep` match below; the first SIGTERM runs a capped safety epilogue, then prints its RESULT and
    exits 143: allow about 35 s before SIGKILL), then act on it.
    **Watchdog.** Whenever you start a plan run, also start in the background, as a bare command:
-   `bun conductor/tools/watchdog.ts <bot> --watch --exit-on-finding --since-last`. It exits 0 when the run ends
-   with a result and 2 on a finding (also a run whose process died with no result: an `idle` line) (`WATCHDOG <bot> <loop|stall|idle|overrun> ...` plus the logs and recent phase runs); you
+   `bun conductor/tools/watchdog.ts <bot> --watch --exit-on-finding --since-last --digest-every 10`. It exits 0 when the run ends
+   with a result and 2 on a finding (also a run whose process died with no result: an `idle` line) (`WATCHDOG <bot> <loop|stall|idle|overrun|starved> ...` plus the logs and recent phase runs); you
    wake on either. On 2, read the evidence and decide: a real problem (a loop of phases, no goal progress) ->
    SIGTERM your run (it prints its RESULT), journal it, fix the plan; a false alarm -> restart the watchdog with
    `--ignore <signal>` and note why in your state file. The conductor backstops you: a finding you leave unhandled
    for 10 minutes gets your run stopped.
+   On exit 3 (10 game-minutes with no finding) it printed a `DIGEST`: ask one question of it, is this the fastest way
+   to the goal? Signs it is not: hauls far below pack size, travel dominating a cycle that could bank nearer,
+   repeated failures or retries, waits. If so, SIGTERM the run and fix the draft; otherwise restart the watchdog.
+   One short judgement per digest; read the logs only when something looks off.
 4. **One check-in on a plan's first run** (a new draft, or one you changed; a promoted plan run
    unchanged gets none, unless this account has never run it: a plan proven on another account or a
    library save assumes that save's gear, bank and levels, so its first run here is a new draft;
