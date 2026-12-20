@@ -8,13 +8,23 @@ import { guardLabel } from '../../lib/interrupts';
 import type { Phase, PlanDef, PlanView } from '../../lib/plan';
 import { slayerKey, type SlayerTask } from '../../lib/slayer';
 import {
+    BAG_OF_SALT,
+    EARMUFFS,
+    FREMENNIK_SPOTS,
+    type Gear,
+    LEAF_BLADED_SPEAR,
     MELEE,
+    MIRROR_SHIELD,
+    NOSE_PEG,
     slayerPhases,
+    SLAYER_GEAR,
+    SPECTER_SPOTS,
     TOWER_SPOTS,
     TURAEL_KINDS,
     TURAEL_SPOTS,
     trainSkill,
     VANNAKA_SPOTS,
+    WEREWOLF_SPOTS,
 } from '../../lib/slayer-plan';
 import type { TaskResult } from '../../lib/task';
 import interact from '../../tasks/interact';
@@ -35,6 +45,8 @@ interface Opts {
     /** The floor the bot stands on. */
     level?: number;
     bankFish?: number;
+    /** Coins in the bank as last seen open (default: the bank not seen, or empty when `bankFish` says it was). */
+    bankCoins?: number;
     checked?: boolean;
     /** Priest in Peril done. */
     pip?: boolean;
@@ -42,11 +54,21 @@ interface Opts {
     fighting?: string;
     /** Base levels of the melee skills (default 80 each). */
     levels?: { Attack?: number; Strength?: number; Defence?: number };
+    /** Coins in the pack (default 0). */
+    coins?: number;
+    /** Items worn, and items in the pack besides fish (by name; a stack by `[name, count]`). */
+    worn?: string[];
+    pack?: (string | [string, number])[];
+    /** Slayer level (default 80, which every spot allows). */
+    slayer?: number;
     /** Finished runs of phases, by name (default 0). */
     ran?: Record<string, number>;
     /** The previous phase run: its name and how it ended. */
     last?: { phase: string; status: 'done' | 'failed' };
 }
+
+/** The equipment slot of a worn item, by its name (server obj `wearpos`): helm 0, weapon 3, shield 5. */
+const wornSlot = (name: string) => (/helm|Earmuffs|Nose peg/.test(name) ? 0 : /shield/.test(name) ? 5 : 3);
 
 /** A view with what the Slayer predicates read. */
 function view(o: Opts = {}): PlanView {
@@ -56,33 +78,56 @@ function view(o: Opts = {}): PlanView {
             : o.task === null
               ? null
               : { name: o.task, key: slayerKey(o.task), count: 30, left: 30 };
+    const packed = (name: string) =>
+        (o.pack ?? []).reduce<number>(
+            (n, p) => n + (typeof p === 'string' ? (p === name ? 1 : 0) : p[0] === name ? p[1] : 0),
+            0,
+        );
     const held = (name: string) =>
-        FISH[0] === name
-            ? (o.fish ?? 10)
-            : name === 'Dusty key'
-              ? o.key
-                  ? 1
-                  : 0
-              : name === 'Enchanted gem'
-                ? o.gem === false
-                    ? 0
-                    : 1
-                : 0;
+        packed(name) > 0
+            ? packed(name)
+            : name === 'Coins'
+              ? (o.coins ?? 0)
+              : FISH[0] === name
+                ? (o.fish ?? 10)
+                : name === 'Dusty key'
+                  ? o.key
+                      ? 1
+                      : 0
+                  : name === 'Enchanted gem'
+                    ? o.gem === false
+                        ? 0
+                        : 1
+                    : 0;
     const [x, z] = o.at ?? [3094, 3492];
     return {
         slayer: task,
         combatLevel: o.combat ?? 80,
         inv: (item: string | RegExp) => held(String(item)),
         bank: (item: string) =>
-            o.bankFish === undefined ? undefined : FISH.includes(item) ? (item === 'Lobster' ? o.bankFish : 0) : 0,
+            item === 'Coins' && o.bankCoins !== undefined
+                ? o.bankCoins
+                : o.bankFish === undefined
+                  ? undefined
+                  : FISH.includes(item)
+                    ? item === 'Lobster'
+                        ? o.bankFish
+                        : 0
+                    : 0,
         x,
         z,
         within: (s: { x: number; z: number; radius?: number; level?: number }) =>
             (s.level ?? 0) === (o.level ?? 0) && Math.max(Math.abs(x - s.x), Math.abs(z - s.z)) <= (s.radius ?? 0),
-        state: { player: { combat: { inCombat: o.fighting !== undefined } } },
+        state: {
+            player: { combat: { inCombat: o.fighting !== undefined } },
+            equipment: (o.worn ?? []).map(name => ({ name, slot: wornSlot(name) })),
+            inventory: (o.pack ?? []).map(p => ({ name: typeof p === 'string' ? p : p[0] })),
+        },
         npcs: (name: string) => (name === o.fighting ? 1 : 0),
         runs: (name: string) => o.ran?.[name] ?? (name === 'slayer-check' && o.checked ? 1 : 0),
-        level: (skill: string) => (o.levels as Record<string, number> | undefined)?.[skill] ?? 80,
+        level: (skill: string) =>
+            skill === 'Slayer' ? (o.slayer ?? 80) : ((o.levels as Record<string, number> | undefined)?.[skill] ?? 80),
+        last: o.last ? { ...o.last, reason: 'x' } : null,
         lastDone: (...names: string[]) =>
             o.last?.status === 'done' && (names.length === 0 || names.includes(o.last.phase)),
         lastFailed: (...names: string[]) =>
@@ -107,6 +152,7 @@ const failure = (endedBy?: string) => ({ status: 'failed', reason: 'x', ...(ende
 const opened = (status: 'done' | 'failed') => ({ phase: 'morytania-open', status });
 
 const floor = (k: string) => [...VANNAKA_SPOTS, ...TURAEL_SPOTS].find(sp => sp.key === k)!.minCombat;
+const spotOfKey = (k: string) => ALL_SPOTS.find(sp => sp.key === k)!;
 
 describe('slayer-vannaka: choosing the phase', () => {
     test('a restart reads the gem once; with no gem it asks the master', () => {
@@ -119,9 +165,11 @@ describe('slayer-vannaka: choosing the phase', () => {
     test('a task with a spot is fought with fish, restocked at the spot bank without', () => {
         expect(chosen(vannaka, view({ task: 'Hill Giants' }))).toBe('fight-hill-giants');
         expect(chosen(vannaka, view({ task: 'Hill Giants', fish: 1 }))).toBe('restock-edgeville-bank');
-        expect(chosen(vannaka, view({ task: 'Lesser Demons', fish: 3 }))).toBe('restock-falador-west-bank');
+        expect(chosen(vannaka, view({ task: 'Blue Dragons', key: true, fish: 3 }))).toBe('restock-falador-west-bank');
         expect(chosen(vannaka, view({ task: 'Moss Giant' }))).toBe('fight-moss-giant');
-        expect(chosen(vannaka, view({ task: 'Lesser Demons' }))).toBe('fight-lesser-demons');
+        // The Taverley lesser demons stand in a cage melee cannot reach: no spot, the task is rerolled.
+        expect(chosen(vannaka, view({ task: 'Lesser Demons' }))).toBe('reroll');
+        expect(VANNAKA_SPOTS.some(sp => sp.key === 'lesser demons')).toBe(false);
     });
 
     test('an empty bank (once seen open) leaves no phase rather than a restock loop', () => {
@@ -150,9 +198,10 @@ describe('slayer-vannaka: choosing the phase', () => {
             expect(chosen(vannaka, view({ task: t }))).toBeUndefined();
     });
 
-    test('a task behind the Dusty key is fought with it, rerolled without', () => {
+    test('a task behind the Dusty key is fought with it, the key fetched without, rerolled below the Jailer floor', () => {
         expect(chosen(vannaka, view({ task: 'Blue Dragons', key: true }))).toBe('fight-blue-dragons');
-        expect(chosen(vannaka, view({ task: 'Blue Dragons', key: false }))).toBe('reroll');
+        expect(chosen(vannaka, view({ task: 'Blue Dragons', key: false }))).toBe('key-jailer');
+        expect(chosen(vannaka, view({ task: 'Blue Dragons', key: false, combat: 64 }))).toBe('reroll');
         expect(chosen(vannaka, view({ task: 'Hellhounds', key: true, combat: 90 }))).toBe('fight-hellhounds');
         expect(chosen(vannaka, view({ task: 'Hellhounds', key: true, combat: 80 }))).toBe('reroll');
     });
@@ -344,6 +393,23 @@ describe('slayer-vannaka: choosing the phase', () => {
         );
     });
 
+    test('a fight run that found nothing reachable and gained no XP ends the plan; one with kills is tried again', () => {
+        const onFail = phaseOf(vannaka, 'fight-hill-giants-attack').onFail as (r: TaskResult) => string;
+        const none = { ...failure(), reason: 'no free reachable Hill giant in the area', xpGained: {} } as TaskResult;
+        expect(onFail(none)).toBe('fail');
+        expect(onFail({ ...none, xpGained: { Attack: 0 } } as TaskResult)).toBe('fail');
+        expect(onFail({ ...none, xpGained: { Attack: 120 } } as TaskResult)).toBe('retry');
+        expect(onFail({ ...failure(), reason: 'walk timed out' } as TaskResult)).toBe('retry');
+        // A spot with a respawn wait (bears) can run dry for one run with no kill: it is tried again.
+        expect((phaseOf(vannaka, 'fight-bears-attack').onFail as (r: TaskResult) => string)(none)).toBe('retry');
+        // Every other fight phase at a spot with no respawn wait has it, the key errand's Jailer excepted (it has its own onFail).
+        const sparse = ALL_SPOTS.filter(s => s.respawn).map(s => `fight-${s.key.replace(/\s+/g, '-')}-`);
+        for (const p of vannaka.phases.filter(
+            x => x.name.startsWith('fight-') && !sparse.some(q => x.name.startsWith(q)),
+        ))
+            expect((p.onFail as (r: TaskResult) => string)(none), p.name).toBe('fail');
+    });
+
     test('a death ends the plan; any other failure of a fight is tried again', () => {
         const fight = phaseOf(vannaka, 'fight-hill-giants-attack');
         const onFail = fight.onFail as (r: TaskResult) => string;
@@ -437,6 +503,488 @@ describe('the requirements', () => {
     });
 });
 
+const pack = (...g: Gear[]) => g.map(x => x.item);
+
+const salt = (n: number) => view({ task: 'Rockslugs', coins: 5000, pack: [[BAG_OF_SALT.item, n]], at: [3094, 3492] });
+
+describe('Slayer gear: bought once at the master, worn by the fight, put back after', () => {
+    const rich = { coins: 40000 };
+    // Each gear task: the task name, its first phase with the gear in the pack, and where the bot stands to fight.
+    const dungeon: [number, number] = [2799, 10017];
+    const inTower = { pip: true, at: [3421, 3562] as [number, number], level: 1 };
+    const ground = { pip: true, at: [3436, 3556] as [number, number], level: 0 };
+
+    test('a gear task with the coins buys the piece first, one phase per piece', () => {
+        expect(chosen(vannaka, view({ task: 'Banshees', pip: true, ...rich }))).toBe('buy-earmuffs');
+        expect(chosen(vannaka, view({ task: 'Rockslugs', ...rich }))).toBe('buy-bag-of-salt');
+        expect(chosen(vannaka, view({ task: 'Cockatrice', ...rich }))).toBe('buy-mirror-shield');
+        expect(chosen(vannaka, view({ task: 'Basilisks', ...rich }))).toBe('buy-mirror-shield');
+        expect(chosen(vannaka, view({ task: 'Turoth', ...rich }))).toBe('buy-leaf-bladed-spear');
+        expect(chosen(vannaka, view({ task: 'Kurask', ...rich, combat: 95 }))).toBe('buy-leaf-bladed-spear');
+        expect(chosen(vannaka, view({ task: 'Aberrant Specters', pip: true, ...rich, combat: 115 }))).toBe(
+            'buy-nose-peg',
+        );
+        for (const g of SLAYER_GEAR) {
+            const p = phaseOf(vannaka, `buy-${g.item.toLowerCase().replace(/ /g, '-')}`);
+            expect(p.params).toMatchObject({
+                npc: 'Vannaka',
+                at: { x: 3147, z: 9914 },
+                buy: [{ item: g.item, count: g.take ?? 1, maxUnitPrice: g.cost }],
+            });
+            expect(p.obtains).toEqual([g.item]);
+        }
+    });
+
+    test('the same errand at Turael for his banshees', () => {
+        expect(chosen(turael, view({ task: 'Banshees', pip: true, ...rich }))).toBe('buy-earmuffs');
+        expect(phaseOf(turael, 'buy-earmuffs').params).toMatchObject({ npc: 'Turael', at: { x: 2931, z: 3536 } });
+        // Turael's plan has no shop for gear it never fights.
+        expect(turael.phases.some(p => p.name === 'buy-nose-peg')).toBe(false);
+    });
+
+    test('the coins decide: a task whose gear the pack cannot pay for is rerolled, or ends the plan if it is a Turael kind', () => {
+        const empty = { bankCoins: 0 };
+        expect(chosen(vannaka, view({ task: 'Turoth', coins: 30999, ...empty }))).toBe('reroll');
+        expect(chosen(vannaka, view({ task: 'Turoth', coins: 31000, ...empty }))).toBe('buy-leaf-bladed-spear');
+        expect(chosen(vannaka, view({ task: 'Cockatrice', coins: 4999, ...empty }))).toBe('reroll');
+        expect(chosen(vannaka, view({ task: 'Banshees', pip: true, coins: 199, ...empty }))).toBeUndefined();
+        // A stack: the whole bag order is paid for.
+        expect(chosen(vannaka, view({ task: 'Rockslugs', coins: 699, ...empty }))).toBe('reroll');
+        expect(chosen(vannaka, view({ task: 'Rockslugs', coins: 700, ...empty }))).toBe('buy-bag-of-salt');
+    });
+
+    test('the Slayer level and the combat floor gate each spot (the assignment needs the level, the wear does too)', () => {
+        const needs: [string, number, number][] = [
+            ['Banshees', 15, 50],
+            ['Rockslugs', 20, 30],
+            ['Cockatrice', 25, 45],
+            ['Pyrefiends', 30, 45],
+            ['Basilisks', 40, 65],
+            ['Jellies', 52, 70],
+            ['Turoth', 55, 80],
+            ['Aberrant Specters', 60, 110],
+            ['Kurask', 70, 90],
+        ];
+        for (const [task, slayer, combat] of needs) {
+            const base = { task, pip: true, coins: 40000, fish: 30, pack: SLAYER_GEAR.map(g => g.item) };
+            const goes = (o: Opts) => /^(fight|buy|via|tower)/.test(chosen(vannaka, view({ ...base, ...o })) ?? '');
+            expect(goes({ slayer: slayer - 1, combat: 99 }), `${task} at Slayer ${slayer - 1}`).toBe(false);
+            expect(goes({ slayer, combat: combat - 1 }), `${task} at combat ${combat - 1}`).toBe(false);
+            expect(goes({ slayer, combat }), `${task} fought`).toBe(true);
+        }
+    });
+
+    test('with the gear held the task is fought: the dungeon from where the bot stands, the Tower from Morytania', () => {
+        expect(chosen(vannaka, view({ task: 'Rockslugs', pack: [[BAG_OF_SALT.item, 70]], at: dungeon }))).toBe(
+            'fight-rockslugs',
+        );
+        expect(chosen(vannaka, view({ task: 'Cockatrice', pack: pack(MIRROR_SHIELD), at: dungeon }))).toBe(
+            'fight-cockatrice',
+        );
+        expect(chosen(vannaka, view({ task: 'Cockatrice', worn: pack(MIRROR_SHIELD), at: dungeon }))).toBe(
+            'fight-cockatrice',
+        );
+        expect(chosen(vannaka, view({ task: 'Turoth', pack: pack(LEAF_BLADED_SPEAR), at: dungeon }))).toBe(
+            'fight-turoth',
+        );
+        expect(chosen(vannaka, view({ task: 'Pyrefiends', at: dungeon }))).toBe('fight-pyrefiends');
+        expect(chosen(vannaka, view({ task: 'Jellies', at: dungeon }))).toBe('fight-jellies');
+        expect(chosen(vannaka, view({ task: 'Banshees', pack: pack(EARMUFFS), ...ground }))).toBe('fight-banshees');
+        expect(
+            chosen(
+                vannaka,
+                view({ task: 'Aberrant Specters', pack: pack(NOSE_PEG), ...inTower, fish: 20, combat: 115 }),
+            ),
+        ).toBe('fight-aberrant-specters');
+        // Not in Morytania yet: the barrier first, as for the bloodveld.
+        expect(chosen(vannaka, view({ task: 'Banshees', pack: pack(EARMUFFS), pip: true }))).toBe('tower-drezel');
+        expect(chosen(vannaka, view({ task: 'Banshees', pack: pack(EARMUFFS), pip: true, at: [3430, 3500] }))).toBe(
+            'via-banshees',
+        );
+        expect(
+            chosen(
+                vannaka,
+                view({
+                    task: 'Aberrant Specters',
+                    pack: pack(NOSE_PEG),
+                    pip: true,
+                    at: [3430, 3500],
+                    fish: 20,
+                    combat: 115,
+                }),
+            ),
+        ).toBe('via-aberrant-specters');
+    });
+
+    test('a stack is bought again when fewer than the minimum are left', () => {
+        expect(chosen(vannaka, salt(4))).toBe('buy-bag-of-salt');
+        expect(chosen(vannaka, salt(5))).toBe('fight-rockslugs');
+    });
+
+    test('a bot on the Falador side or in the Fremennik dungeon goes to Vannaka by Falador before the shop', () => {
+        expect(chosen(vannaka, view({ task: 'Banshees', pip: true, coins: 500, at: [2973, 3488] }))).toBe(
+            'to-vannaka-shop',
+        );
+        expect(chosen(vannaka, view({ task: 'Banshees', pip: true, coins: 500, at: [3012, 3355] }))).toBe(
+            'buy-earmuffs',
+        );
+    });
+
+    test('the fight phases wear, wield and finish with what the spot needs', () => {
+        expect(phaseOf(vannaka, 'fight-banshees-attack').params).toMatchObject({ wear: ['Earmuffs'] });
+        expect(phaseOf(vannaka, 'fight-aberrant-specters-attack').params).toMatchObject({ wear: ['Nose peg'] });
+        expect(phaseOf(vannaka, 'fight-cockatrice-attack').params).toMatchObject({ shield: 'Mirror shield', wear: [] });
+        expect(phaseOf(vannaka, 'fight-basilisks-attack').params).toMatchObject({ shield: 'Mirror shield' });
+        expect(phaseOf(vannaka, 'fight-turoth-attack').params).toMatchObject({ weapon: 'Leaf-bladed spear' });
+        expect(phaseOf(vannaka, 'fight-kurask-attack').params).toMatchObject({ weapon: 'Leaf-bladed spear' });
+        expect(phaseOf(vannaka, 'fight-rockslugs-attack').params).toMatchObject({ finisher: true });
+        expect(phaseOf(vannaka, 'fight-jellies-attack').params).toMatchObject({ finisher: false, wear: [] });
+        expect(phaseOf(vannaka, 'fight-hill-giants-attack').params).not.toHaveProperty('weapon');
+        expect(phaseOf(vannaka, 'fight-rockslugs-defence').params).toMatchObject({ skill: 'Defence' });
+    });
+
+    test('the Fremennik spots restock at Seers Village, inside the dungeon too', () => {
+        expect(chosen(vannaka, view({ task: 'Pyrefiends', fish: 1, at: dungeon }))).toBe('restock-seers-village-bank');
+        expect(chosen(vannaka, view({ task: 'Pyrefiends', fish: 0, fighting: 'Pyrefiend', at: dungeon }))).toBe(
+            'flee-seers-village-bank',
+        );
+        expect(chosen(vannaka, view({ task: 'Banshees', pack: ['Earmuffs'], fish: 1, ...ground }))).toBe(
+            'restock-canifis-bank',
+        );
+    });
+
+    test('the restock keeps the Slayer gear, the kit it displaces and the keys', () => {
+        const keep = (phaseOf(vannaka, 'restock-edgeville-bank').params as { depositAllExcept: string[] })
+            .depositAllExcept;
+        for (const n of ['Coins', 'Enchanted gem', 'Dusty key', 'Jail key', ...SLAYER_GEAR.map(g => g.item)])
+            expect(keep).toContain(n);
+        for (const n of ['Rune full helm', 'Rune kiteshield', 'Rune scimitar', 'Adamant med helm', 'Steel longsword'])
+            expect(keep).toContain(n);
+    });
+
+    test('between tasks the bot own helm, shield and weapon go back on, but not while the task needs the gear', () => {
+        const kit = { pack: ['Rune full helm', 'Rune kiteshield', 'Rune scimitar'] };
+        expect(chosen(vannaka, view({ task: 'Hill Giants', worn: ['Earmuffs'], pack: ['Rune full helm'] }))).toBe(
+            'regear-head',
+        );
+        expect(chosen(vannaka, view({ task: 'Hill Giants', worn: ['Nose peg'], pack: ['Mithril med helm'] }))).toBe(
+            'regear-head',
+        );
+        // The helm worn, the earmuffs in the pack: nothing to do.
+        expect(chosen(vannaka, view({ task: 'Hill Giants', worn: ['Rune full helm'], pack: ['Earmuffs'] }))).toBe(
+            'fight-hill-giants',
+        );
+        // The earmuffs are needed: the helm waits in the pack.
+        expect(
+            chosen(vannaka, view({ task: 'Banshees', worn: ['Earmuffs'], pack: ['Rune full helm'], ...ground })),
+        ).toBe('fight-banshees');
+        // A mirror shield for a kiteshield, and a spear for the weapon and the shield: weapon first.
+        expect(chosen(vannaka, view({ task: 'Hill Giants', worn: ['Mirror shield'], pack: ['Rune kiteshield'] }))).toBe(
+            'regear-shield',
+        );
+        expect(chosen(vannaka, view({ task: 'Hill Giants', worn: ['Leaf-bladed spear'], ...kit }))).toBe(
+            'regear-weapon',
+        );
+        expect(
+            chosen(
+                vannaka,
+                view({ task: 'Hill Giants', worn: ['Rune scimitar'], pack: ['Rune kiteshield', 'Leaf-bladed spear'] }),
+            ),
+        ).toBe('regear-shield');
+        // The spear wanted: neither the weapon nor the shield (two-handed) goes back.
+        expect(
+            chosen(
+                vannaka,
+                view({ task: 'Turoth', worn: ['Leaf-bladed spear', 'Rune full helm'], ...kit, at: dungeon }),
+            ),
+        ).toBe('fight-turoth');
+        // The mirror shield wanted: the shield stays off, the helm may go on.
+        expect(
+            chosen(
+                vannaka,
+                view({ task: 'Cockatrice', worn: ['Mirror shield'], pack: ['Rune kiteshield'], at: dungeon }),
+            ),
+        ).toBe('fight-cockatrice');
+        expect(phaseOf(vannaka, 'regear-head').params).toEqual({
+            equip: [expect.stringMatching(/full helm\|med helm/)],
+        });
+    });
+
+    test('Turael without gear spots has no gear phases beyond his banshees', () => {
+        const names = turael.phases.map(p => p.name);
+        expect(names).toContain('regear-head');
+        expect(names.filter(n => n.startsWith('regear-'))).toEqual(['regear-head']);
+        expect(names.filter(n => n.startsWith('buy-'))).toEqual(['buy-earmuffs']);
+    });
+});
+
+describe('the Dusty key errand: Jailer, Jail key on Velrak cell door, Velrak', () => {
+    const none = { task: 'Blue Dragons', key: false, at: [3094, 3492] as [number, number] };
+
+    test('a blue dragon or hellhound task with no key fetches it from the combat that survives the Jailer', () => {
+        expect(chosen(vannaka, view(none))).toBe('key-jailer');
+        expect(chosen(vannaka, view({ ...none, task: 'Hellhounds', combat: 92 }))).toBe('key-jailer');
+        expect(chosen(vannaka, view({ ...none, combat: 62 }))).toBe('reroll');
+        expect(chosen(vannaka, view({ ...none, combat: 70, fish: 2 }))).toBe('restock-falador-west-bank');
+    });
+
+    test('with the Jail key: the cell door, then Velrak, then the fight (the key is held)', () => {
+        const jail = { ...none, pack: ['Jail key'] };
+        expect(chosen(vannaka, view(jail))).toBe('key-cell');
+        expect(chosen(vannaka, view({ ...jail, ran: { 'key-cell': 1 } }))).toBe('key-velrak');
+        expect(chosen(vannaka, view({ ...jail, ran: { 'key-cell': 1, 'key-velrak': 1 } }))).toBe('key-cell');
+        expect(chosen(vannaka, view({ ...none, key: true }))).toBe('fight-blue-dragons');
+    });
+
+    test('a restart with a Jail key and the cell door already open: the failed door try goes on to Velrak, whose talk ends at the key', () => {
+        const jail = { ...none, pack: ['Jail key'] };
+        // The plan's runs are empty on a restart: the cell door is tried (an open door fails its use), then Velrak.
+        expect(chosen(vannaka, view(jail))).toBe('key-cell');
+        expect(
+            chosen(vannaka, view({ ...jail, ran: { 'key-cell': 1 }, last: { phase: 'key-cell', status: 'failed' } })),
+        ).toBe('key-velrak');
+        const velrak = phaseOf(vannaka, 'key-velrak');
+        expect(velrak.until!(view({ ...jail, key: false }))).toBe(false);
+        expect(velrak.until!(view({ ...jail, key: true }))).toBe(true);
+        // A talk that ended with no key leaves the door to be tried again, bounded by the phases' fail counts.
+        expect(chosen(vannaka, view({ ...jail, ran: { 'key-cell': 1, 'key-velrak': 1 } }))).toBe('key-cell');
+        expect(phaseOf(vannaka, 'key-cell').maxFails).toBe(3);
+        expect(velrak.maxFails).toBe(3);
+    });
+
+    test('the phases carry the proven recipe (scorpion-catcher): door tile, use item, Velrak choices, Jail key loot', () => {
+        expect(phaseOf(vannaka, 'key-cell').params).toMatchObject({
+            target: 'loc',
+            tile: { x: 2931, z: 9690 },
+            use: { item: '^Jail key$' },
+        });
+        expect(phaseOf(vannaka, 'key-velrak').params).toMatchObject({ choices: ['know anywhere good', 'Yes please'] });
+        expect(phaseOf(vannaka, 'key-jailer-attack').params).toMatchObject({ target: 'Jailer', loot: ['Jail key'] });
+        expect(phaseOf(vannaka, 'key-velrak').obtains).toEqual(['Dusty key']);
+        // The Turael plan has no spot behind the key.
+        expect(turael.phases.some(p => p.name.startsWith('key-'))).toBe(false);
+    });
+});
+
+describe('Slayer gear: the bank supplies the coins, wield levels and failed errands', () => {
+    const rich = { bankCoins: 40000 };
+    const west: [number, number] = [2973, 3488];
+
+    test('a pack short of the price with the coins in the bank withdraws them at the master bank, then buys', () => {
+        const poor = { task: 'Turoth', coins: 2500, ...rich };
+        expect(chosen(vannaka, view(poor))).toBe('coins-leaf-bladed-spear-edgeville-bank');
+        expect(chosen(vannaka, view({ ...poor, task: 'Cockatrice' }))).toBe('coins-mirror-shield-edgeville-bank');
+        // West of Edgeville the way to Vannaka is by Falador: its bank.
+        expect(chosen(vannaka, view({ ...poor, at: west }))).toBe('coins-leaf-bladed-spear-falador-west-bank');
+        expect(chosen(turael, view({ task: 'Banshees', pip: true, coins: 0, ...rich, at: west }))).toBe(
+            'coins-earmuffs-falador-west-bank',
+        );
+        // With the price in the pack: the shop.
+        expect(chosen(vannaka, view({ ...poor, coins: 31000 }))).toBe('buy-leaf-bladed-spear');
+        expect(phaseOf(vannaka, 'coins-leaf-bladed-spear-edgeville-bank').params).toMatchObject({
+            area: expect.objectContaining({ x: expect.any(Number) }),
+            withdraw: [{ item: 'Coins', count: 31000, upTo: true, fillTo: { items: ['Coins'], count: 31000 } }],
+        });
+        expect(phaseOf(vannaka, 'coins-leaf-bladed-spear-edgeville-bank').onFail).toBe('continue');
+    });
+
+    test('pack and bank together decide; a bank not yet seen is given the benefit; one seen short means the reroll', () => {
+        expect(chosen(vannaka, view({ task: 'Turoth', coins: 2500, bankCoins: 28500 }))).toBe(
+            'coins-leaf-bladed-spear-edgeville-bank',
+        );
+        expect(chosen(vannaka, view({ task: 'Turoth', coins: 2500, bankCoins: 28499 }))).toBe('reroll');
+        expect(chosen(vannaka, view({ task: 'Turoth', coins: 2500 }))).toBe('coins-leaf-bladed-spear-edgeville-bank');
+        // A Turael kind with no coins anywhere ends the plan.
+        expect(chosen(turael, view({ task: 'Banshees', pip: true, bankCoins: 100 }))).toBeUndefined();
+    });
+
+    test('no coin errand from behind the barrier, none for gear already held, and no loot of coins in a fight', () => {
+        const inMory = { task: 'Banshees', pip: true, coins: 0, ...rich, at: [3436, 3556] as [number, number] };
+        expect(chosen(vannaka, view(inMory))).not.toMatch(/^coins-/);
+        expect(chosen(vannaka, view({ ...inMory, pack: ['Earmuffs'] }))).toBe('fight-banshees');
+        for (const p of vannaka.phases.filter(x => x.name.startsWith('fight-')))
+            expect((p.params as { loot?: string[] }).loot ?? []).not.toContain('Coins');
+    });
+
+    test('a failed buy or coin withdrawal makes the piece not gettable: the reroll takes the task, a Turael kind ends the plan', () => {
+        const buy = { phase: 'buy-leaf-bladed-spear', status: 'failed' as const };
+        expect(chosen(vannaka, view({ task: 'Turoth', coins: 40000, last: buy }))).toBe('reroll');
+        expect(chosen(vannaka, view({ task: 'Turoth', coins: 40000 }))).toBe('buy-leaf-bladed-spear');
+        // The previous run was something else that failed: the buy is still due.
+        expect(
+            chosen(vannaka, view({ task: 'Turoth', coins: 40000, last: { phase: 'reroll', status: 'failed' } })),
+        ).toBe('buy-leaf-bladed-spear');
+        const coins = { phase: 'coins-mirror-shield-edgeville-bank', status: 'failed' as const };
+        expect(chosen(vannaka, view({ task: 'Cockatrice', coins: 100, ...rich, last: coins }))).toBe('reroll');
+        const earmuffs = { phase: 'buy-earmuffs', status: 'failed' as const };
+        expect(chosen(turael, view({ task: 'Banshees', pip: true, coins: 500, last: earmuffs }))).toBeUndefined();
+        // A task whose gear is held is not touched by a failed buy of another piece.
+        expect(
+            chosen(vannaka, view({ task: 'Cockatrice', pack: pack(MIRROR_SHIELD), at: [2799, 10017], last: buy })),
+        ).toBe('fight-cockatrice');
+    });
+
+    test('the wield levels count: a Mirror shield asks Defence 20, the spear Attack 50, held or not', () => {
+        const base = { coins: 40000, fish: 30 };
+        expect(chosen(vannaka, view({ ...base, task: 'Cockatrice', levels: { Defence: 19 } }))).toBe('reroll');
+        expect(chosen(vannaka, view({ ...base, task: 'Cockatrice', levels: { Defence: 20 } }))).toBe(
+            'buy-mirror-shield',
+        );
+        expect(
+            chosen(vannaka, view({ ...base, task: 'Cockatrice', pack: pack(MIRROR_SHIELD), levels: { Defence: 19 } })),
+        ).toBe('reroll');
+        expect(chosen(vannaka, view({ ...base, task: 'Turoth', levels: { Attack: 49 } }))).toBe('reroll');
+        expect(chosen(vannaka, view({ ...base, task: 'Turoth', levels: { Attack: 50 } }))).toBe(
+            'buy-leaf-bladed-spear',
+        );
+        expect(MIRROR_SHIELD.wield).toEqual({ skill: 'Defence', level: 20 });
+        expect(LEAF_BLADED_SPEAR.wield).toEqual({ skill: 'Attack', level: 50 });
+    });
+});
+
+describe('the kit the Slayer gear displaces', () => {
+    const kitPack = { pack: ['Rune sq shield'] };
+
+    test('square shields are the sq shields of the item list: kept at a restock and put back', () => {
+        const keep = (phaseOf(vannaka, 'restock-edgeville-bank').params as { depositAllExcept: string[] })
+            .depositAllExcept;
+        for (const metal of ['Bronze', 'Iron', 'Steel', 'Black', 'Mithril', 'Adamant', 'Rune', 'Dragon'])
+            expect(keep).toContain(`${metal} sq shield`);
+        expect(keep).not.toContain('Rune square shield');
+        expect(chosen(vannaka, view({ task: 'Hill Giants', worn: ['Mirror shield'], ...kitPack }))).toBe(
+            'regear-shield',
+        );
+    });
+
+    test('the kit names and the slots come from one table: every item of the keep list is in an equip pattern', () => {
+        const keep = (phaseOf(vannaka, 'restock-edgeville-bank').params as { depositAllExcept: string[] })
+            .depositAllExcept;
+        const patterns = ['regear-weapon', 'regear-shield', 'regear-head'].map(
+            n => new RegExp((phaseOf(vannaka, n).params as { equip: string[] }).equip[0]!, 'i'),
+        );
+        const kit = keep.filter(n => !['Coins', 'Enchanted gem', 'Dusty key', 'Jail key'].includes(n));
+        for (const n of kit.filter(k => !SLAYER_GEAR.some(g => g.item === k)))
+            expect(patterns.filter(re => re.test(n)).length, n).toBe(1);
+        // Never the Wolfbane dagger (the citizens do not turn into werewolves for it), nor a spear or a whip.
+        for (const n of ['Wolfbane dagger', 'Abyssal whip', 'Leaf-bladed spear']) {
+            expect(keep).not.toContain(n === 'Leaf-bladed spear' ? 'x' : n);
+            expect(
+                patterns.some(re => re.test(n)),
+                n,
+            ).toBe(false);
+        }
+    });
+
+    test('a slot is refilled only when it is empty or holds the Slayer gear, never over a worn piece the kit does not name', () => {
+        // The bot wields a whip of its own and carries a spare scimitar: the whip stays.
+        expect(chosen(vannaka, view({ task: 'Hill Giants', worn: ['Abyssal whip'], pack: ['Rune scimitar'] }))).toBe(
+            'fight-hill-giants',
+        );
+        expect(chosen(vannaka, view({ task: 'Hill Giants', worn: ['Dragon helm'], pack: ['Rune full helm'] }))).toBe(
+            'fight-hill-giants',
+        );
+        // An empty slot, or the spear taking it, is the plan's own doing.
+        expect(chosen(vannaka, view({ task: 'Hill Giants', worn: [], pack: ['Rune scimitar'] }))).toBe('regear-weapon');
+        expect(
+            chosen(vannaka, view({ task: 'Hill Giants', worn: ['Leaf-bladed spear'], pack: ['Rune scimitar'] })),
+        ).toBe('regear-weapon');
+        // A kit piece worn already: nothing to do.
+        expect(
+            chosen(vannaka, view({ task: 'Hill Giants', worn: ['Rune scimitar'], pack: ['Adamant scimitar'] })),
+        ).toBe('fight-hill-giants');
+        // The empty shield slot after a spear: the shield goes back once the weapon is.
+        expect(chosen(vannaka, view({ task: 'Hill Giants', worn: ['Rune scimitar'], pack: ['Rune kiteshield'] }))).toBe(
+            'regear-shield',
+        );
+    });
+});
+
+// A row of wiki/npcs/<npc>.md: the box is `x a-b, z c-d` or one tile `(x, z)`.
+function boxes(npc: string): { x: [number, number]; z: [number, number] }[] {
+    const text = readFileSync(join(REPO_ROOT, 'wiki/npcs', `${npc}.md`), 'utf8');
+    return [...text.matchAll(/^\| \[[^\]]+\]\([^)]*\) \| \([^)]*\) \| ([^|]+) \|/gm)].map(m => {
+        const box = m[1]!.trim();
+        const r = /^x (\d+)-(\d+), z (\d+)-(\d+)$/.exec(box);
+        if (r) return { x: [Number(r[1]), Number(r[2])], z: [Number(r[3]), Number(r[4])] };
+        const t = /^\((\d+), (\d+)\)$/.exec(box)!;
+        return { x: [Number(t[1]), Number(t[1])], z: [Number(t[2]), Number(t[2])] };
+    });
+}
+const covered = (a: { x: number; z: number; radius: number }, b: { x: [number, number]; z: [number, number] }) =>
+    b.x[0] >= a.x - a.radius && b.x[1] <= a.x + a.radius && b.z[0] >= a.z - a.radius && b.z[1] <= a.z + a.radius;
+
+describe('the spawn areas cover the spawn boxes of the wiki', () => {
+    test('banshees, turoth, kurask, rockslugs and the rest of the Fremennik spots', () => {
+        const wiki: [string, string][] = [
+            ['banshees', 'banshee'],
+            ['turoth', 'turoth'],
+            ['kurask', 'kurask'],
+            ['rockslugs', 'rockslug'],
+            ['cockatrice', 'cockatrice'],
+            ['basilisks', 'basilisk'],
+            ['pyrefiends', 'pyrefiend'],
+            ['jellies', 'jelly'],
+        ];
+        for (const [key, npc] of wiki) {
+            const area = spotOfKey(key).area;
+            const rows = boxes(npc);
+            expect(rows.length, npc).toBeGreaterThan(0);
+            for (const b of rows)
+                expect(covered(area, b), `${key} area ${JSON.stringify(area)} misses ${JSON.stringify(b)}`).toBe(true);
+        }
+    });
+});
+
+describe('werewolves: the Canifis townsfolk, from Morytania', () => {
+    const canifis: [number, number] = [3500, 3490];
+    const inTown = { pip: true, at: canifis, fish: 24 };
+
+    test('the task is fought, not the end of the plan: through the barrier, to Canifis, in the town', () => {
+        expect(chosen(vannaka, view({ task: 'Werewolves', pip: true, fish: 24 }))).toBe('tower-drezel');
+        expect(chosen(turael, view({ task: 'Werewolves', pip: true, fish: 24 }))).toBe('tower-drezel');
+        expect(chosen(vannaka, view({ task: 'Werewolves', pip: true, fish: 24, at: [3430, 3500] }))).toBe(
+            'via-werewolves',
+        );
+        expect(chosen(vannaka, view({ task: 'Werewolves', ...inTown }))).toBe('fight-werewolves');
+        expect(chosen(turael, view({ task: 'Werewolves', ...inTown }))).toBe('fight-werewolves');
+        expect(fails(turael, view({ task: 'Werewolves', pip: true, combat: 80 }))).toEqual([]);
+        expect(fails(vannaka, view({ task: 'Werewolves', pip: true }))).toEqual([]);
+    });
+
+    test('without the quest it is a Turael kind that cannot be rerolled; under the floor likewise', () => {
+        expect(chosen(vannaka, view({ task: 'Werewolves', pip: false, fish: 24 }))).toBeUndefined();
+        // Inside Morytania under the floor: out by the trapdoor, then nothing to do.
+        expect(chosen(vannaka, view({ task: 'Werewolves', ...inTown, combat: 70 }))).toBe('morytania-open');
+        expect(chosen(vannaka, view({ task: 'Werewolves', pip: true, fish: 24, combat: 70 }))).toBeUndefined();
+    });
+
+    test('the fight carries a dozen fish margin: a restock at Canifis below twelve, 24 taken', () => {
+        expect(chosen(vannaka, view({ task: 'Werewolves', ...inTown, fish: 11, bankFish: 40 }))).toBe(
+            'restock-canifis-bank',
+        );
+        expect(chosen(vannaka, view({ task: 'Werewolves', ...inTown, fish: 12 }))).toBe('fight-werewolves');
+        expect(WEREWOLF_SPOTS[0]!.food).toEqual({ take: 24, min: 12 });
+        const withdraw = (phaseOf(vannaka, 'restock-canifis-bank').params as { withdraw: Record<string, unknown>[] })
+            .withdraw;
+        for (const w of withdraw) expect((w as { fillTo: { count: number } }).fillTo.count).toBeGreaterThanOrEqual(24);
+        // Out of fish with a Wolfman on the bot: run to the bank.
+        expect(chosen(vannaka, view({ task: 'Werewolves', ...inTown, fish: 0, fighting: 'Wolfman' }))).toBe(
+            'flee-canifis-bank',
+        );
+    });
+
+    test('the target is the citizen (which turns into the Wolfman); no weapon is wielded for it', () => {
+        const p = phaseOf(vannaka, 'fight-werewolves-attack').params as Record<string, unknown>;
+        expect(p).toMatchObject({ target: 'Man', area: { x: 3500, z: 3490, radius: 22 }, stopOnTaskComplete: true });
+        expect(p).not.toHaveProperty('weapon');
+        expect(WEREWOLF_SPOTS[0]).toMatchObject({ bank: 'canifis-bank', quest: 'priestperil' });
+        expect(phaseOf(vannaka, 'via-werewolves').params).toMatchObject({
+            to: { x: 3500, z: 3490, level: 0 },
+            met: ['quest:priestperil>=61'],
+        });
+    });
+});
+
 // ---- the tables against the content
 
 const CONTENT = join(REPO_ROOT, 'server/content/scripts');
@@ -499,6 +1047,18 @@ function categoryNames(): Map<string, Set<string>> {
 }
 
 const key = (task: string) => NAMES.get(task)!;
+/** A `.enum` of `^slayer_x,N` rows as a map from the task's key to N. */
+const levels = (f: string) =>
+    new Map([...read(f).matchAll(/val=\^(slayer_\w+),(\d+)/g)].map(m => [NAMES.get(m[1]!)!, Number(m[2])]));
+
+const ALL_SPOTS = [
+    ...VANNAKA_SPOTS,
+    ...TURAEL_SPOTS,
+    ...TOWER_SPOTS,
+    ...WEREWOLF_SPOTS,
+    ...SPECTER_SPOTS,
+    ...FREMENNIK_SPOTS,
+];
 
 describe('the spot tables against the content', () => {
     const vannakaTable = table('vannaka_task_table');
@@ -507,27 +1067,70 @@ describe('the spot tables against the content', () => {
     test("every Vannaka spot is a task he hands out, every Turael spot one of Turael's", () => {
         const vk = new Set(vannakaTable.map(r => key(r.task)));
         const tk = new Set(turaelTable.map(r => key(r.task)));
-        for (const s of VANNAKA_SPOTS) expect(vk.has(s.key)).toBe(true);
-        for (const s of [...TURAEL_SPOTS, ...TOWER_SPOTS]) expect(tk.has(s.key) || vk.has(s.key)).toBe(true);
+        for (const s of [...VANNAKA_SPOTS, ...SPECTER_SPOTS, ...FREMENNIK_SPOTS]) expect(vk.has(s.key)).toBe(true);
+        for (const s of [...TURAEL_SPOTS, ...TOWER_SPOTS, ...WEREWOLF_SPOTS])
+            expect(tk.has(s.key) || vk.has(s.key)).toBe(true);
     });
 
     test("TURAEL_KINDS is Turael's table: the tasks he will not replace", () => {
         expect([...TURAEL_KINDS].sort()).toEqual(turaelTable.map(r => key(r.task)).sort());
     });
 
-    test('a spot fights an NPC the task counts (the combat target matches the name exactly)', () => {
+    test('a spot fights an NPC the task counts, or one that turns into it (the combat target matches the name exactly)', () => {
         const names = categoryNames();
         const byKey = new Map([...NAMES].map(([task, k]) => [k, task]));
-        for (const s of [...VANNAKA_SPOTS, ...TURAEL_SPOTS, ...TOWER_SPOTS]) {
+        for (const s of ALL_SPOTS) {
             const task = byKey.get(s.key);
             expect(task).toBeDefined();
-            expect([...(names.get(task!) ?? [])]).toContain(s.target);
+            expect([...(names.get(task!) ?? [])]).toContain(s.key === 'werewolves' ? 'Wolfman' : s.target); // a citizen turns into the Wolfman the task counts
         }
     });
 
+    test('the Slayer level and combat floor of a spot match the content (slayer_req.enum, combat_req.enum)', () => {
+        const slayerReq = levels('slayer_req.enum');
+        const combatReq = levels('combat_req.enum');
+        for (const s of ALL_SPOTS) {
+            expect(s.minCombat, `${s.key} floor`).toBeGreaterThanOrEqual(combatReq.get(s.key) ?? 0);
+            // A spot states its Slayer level whenever the task has one the new spots depend on; a stated one is the content's.
+            if (s.slayer !== undefined) expect(s.slayer, `${s.key} Slayer`).toBe(slayerReq.get(s.key)!);
+        }
+        for (const s of [...SPECTER_SPOTS, ...FREMENNIK_SPOTS, spotOfKey('banshees')])
+            expect(s.slayer, `${s.key} states its Slayer level`).toBe(slayerReq.get(s.key)!);
+    });
+
+    test('the gear is in the Slayer shop at the content price, and its wear levels are what the spots ask', () => {
+        const stock = read('slayershop.inv');
+        const obj = read('slayer.obj');
+        const objects: [string, string][] = [
+            [EARMUFFS.item, 'slayer_earmuffs'],
+            [NOSE_PEG.item, 'slayer_nosepeg'],
+            [MIRROR_SHIELD.item, 'slayer_mirror_shield'],
+            [LEAF_BLADED_SPEAR.item, 'slayer_leafbladed_spear'],
+            [BAG_OF_SALT.item, 'slayer_bag_of_salt'],
+        ];
+        for (const [name, id] of objects) {
+            expect(stock, `${name} stocked`).toMatch(new RegExp(`stock\\d+=${id},`));
+            const def = new RegExp(`\\[${id}\\]\\nname=${name}\\n`).test(obj);
+            expect(def, `${name} is ${id}`).toBe(true);
+        }
+        const equipment = read('../scripts/slayer_equipment.rs2');
+        expect(equipment).toMatch(/slayer_nosepeg\]\nif \(stat_base\(slayer\) < 60\)/);
+        expect(equipment).toMatch(/slayer_earmuffs\]\nif \(stat_base\(slayer\) < 15\)/);
+        expect(equipment).toMatch(
+            /slayer_leafbladed_spear\]\n.*\n.*stat_base\(slayer\) < 55 \| stat_base\(attack\) < 50/,
+        );
+        expect(equipment).toMatch(/slayer_mirror_shield\]\nif \(stat_base\(slayer\) < 25 \| stat_base\(defence\) < 20/);
+        // The spots' own Slayer levels cover the wear levels (the nose peg's 60 is the specters', the spear's 55 the turoth's).
+        expect(spotOfKey('aberrant specters').slayer).toBeGreaterThanOrEqual(60);
+        expect(spotOfKey('turoth').slayer).toBeGreaterThanOrEqual(55);
+        expect(spotOfKey('cockatrice').slayer).toBeGreaterThanOrEqual(25);
+        expect(spotOfKey('banshees').slayer).toBeGreaterThanOrEqual(15);
+    });
+
     test('one spot per task in the Slayer plans, banks and keys named', () => {
-        const keys = [...VANNAKA_SPOTS, ...TURAEL_SPOTS, ...TOWER_SPOTS].map(s => s.key);
+        const keys = ALL_SPOTS.map(s => s.key);
         expect(new Set(keys).size).toBe(keys.length);
-        for (const s of VANNAKA_SPOTS) expect(TURAEL_KINDS).not.toContain(s.key);
+        for (const s of [...VANNAKA_SPOTS, ...SPECTER_SPOTS, ...FREMENNIK_SPOTS])
+            expect(TURAEL_KINDS).not.toContain(s.key);
     });
 });

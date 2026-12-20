@@ -2,8 +2,10 @@
 // to finish the task he replaced. Fights the monsters of Turael's list that need no quest, Slayer level or gear
 // (lib/slayer-plan.ts TURAEL_SPOTS) at the combat level the spot's hazards ask (hunting monsters of the Dwarven Mine,
 // Taverley Dungeon and White Wolf Mountain: learnings/hazards.md); a task outside the list, or below its floor, ends the
-// plan `plan requires ...`. Not fought, one reason each: monkeys (Ape Atoll), Kalphite, cave crawlers (Slayer 10 and the
-// Fremennik dungeon), banshees (earmuffs), werewolves (Morytania), dogs (the Guard dogs stand at the Ardougne market).
+// plan `plan requires ...`. Banshees (Slayer 15, Priest in Peril done) are fought in the Slayer Tower with Earmuffs, bought once at
+// Turael's shop with the coins in the pack or the bank (200 gp; with fewer the plan ends `plan requires ...`). Werewolves (Canifis townsfolk,
+// combat 75, same barrier) are fought too. Not fought, one reason each: monkeys (Ape Atoll), Kalphite, cave crawlers (Slayer 10 and the
+// Fremennik dungeon), dogs (the Guard dogs stand at the Ardougne market).
 // Crawling hands are fought in the Slayer Tower with Priest in Peril done (the plan makes Drezel's barrier talk, then passes
 // the barrier); with the barrier shut the plan ends `plan requires ...` there, as Turael takes back none of his own kinds.
 // Melee training: Attack to 99, then Strength, then Defence (`train: 'cutover'`, lib/slayer-plan.ts).
@@ -16,9 +18,14 @@ import {
     type SlayerPlanSpec,
     TOWER_SPOTS,
     TURAEL_SPOTS,
+    WEREWOLF_SPOTS,
 } from '@conductor/lib/slayer-plan';
 
-const spec: SlayerPlanSpec = { master: 'Turael', spots: [...TURAEL_SPOTS, ...TOWER_SPOTS], reroll: false };
+const spec: SlayerPlanSpec = {
+    master: 'Turael',
+    spots: [...TURAEL_SPOTS, ...TOWER_SPOTS, ...WEREWOLF_SPOTS],
+    reroll: false,
+};
 
 export default definePlan({
     name: 'slayer-turael',

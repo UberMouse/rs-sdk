@@ -78,6 +78,8 @@ const NO_PLAYER_WAIT_TICKS = 1;
 const NO_TARGET_LIMIT = 20;
 const NO_TARGET_WAIT_TICKS = 3;
 /** The most `respawnWaitTicks` may ask for; the watchdog window counts it. */
+/** The start of the failure reason when no target stood free and reachable for the whole wait (a plan matches it). */
+export const NO_FREE_REACHABLE = 'no free reachable';
 export const MAX_RESPAWN_WAIT_TICKS = 600;
 const ATTACK_FAIL_LIMIT = 6;
 export const ATTACK_RETRY_TICKS = 1;
@@ -932,7 +934,7 @@ function* chooseTarget(ctx: Ctx, engaged?: NearbyNpc): Op<{ target: NearbyNpc } 
     if (noTarget.add() >= lookLimit)
         return {
             outcome: {
-                fail: `no free reachable ${targetLabel(ctx.params)} ${ctx.params.targetRange === 'visible' ? 'in view' : 'in the area'}`,
+                fail: `${NO_FREE_REACHABLE} ${targetLabel(ctx.params)} ${ctx.params.targetRange === 'visible' ? 'in view' : 'in the area'}`,
             },
         };
     observeGround(ctx, ctx.state());

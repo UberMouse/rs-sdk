@@ -8,11 +8,15 @@
 import type { Phase, PlanView } from './plan';
 import { phase } from './plan';
 import { guardLabel } from './interrupts';
+import type { TaskResult } from './task';
+import { exactName } from './util';
 import { place } from './places';
-import type { SlayerMaster } from './slayer';
+import { SLAYER_MASTERS, type SlayerMaster } from './slayer';
 import bank from '../tasks/bank';
-import combat from '../tasks/combat';
+import combat, { NO_FREE_REACHABLE } from '../tasks/combat';
 import interact from '../tasks/interact';
+import items, { WORN_SLOTS } from '../tasks/items';
+import shop from '../tasks/shop';
 import talk from '../tasks/talk';
 import travel from '../tasks/travel';
 import slayerMaster from '../tasks/slayer-master';
@@ -36,8 +40,17 @@ export interface SlayerSpot {
      * through the barrier phases and leaves by the east trapdoor.
      */
     quest?: string;
-    /** An item the way to the spot needs in the pack (the Dusty key of the Taverley gate). */
+    /**
+     * An item the way to the spot needs in the pack (the Dusty key of the Taverley gate). The key is got by the plan's
+     * errand (the Jailer's key, Velrak's cell, Velrak) when the bot has none and fights from `JAILER_COMBAT`.
+     */
     item?: string;
+    /** The Slayer level the monster needs to be hurt (skill_slayer/configs/slayer_req.enum); assignment already needs it. */
+    slayer?: number;
+    /** Slayer-shop gear the fight needs (bought once at the master's shop, worn or used by the fight). */
+    gear?: Gear[];
+    /** Finish the monster with its item at low HP (a Bag of salt on a rockslug): the `combat` finisher. */
+    finisher?: boolean;
     /** Bury the bones the kills drop (big bones, dragon bones) for Prayer XP. */
     bones?: boolean;
     /** Ticks to wait for a respawn before the fight fails (a spot with few spawns). */
@@ -51,6 +64,23 @@ export interface SlayerSpot {
     via?: Via;
     /** How far above the bot's combat level the monster may stand (the combat task's `maxLevelGap`). */
     gap?: number;
+}
+
+/**
+ * A piece of Slayer-shop gear. Wearables (`head`, `shield`, `weapon`) are bought once and worn by the fight; a `stack` is
+ * used up (bags of salt), bought `take` at a time whenever fewer than `min` are left.
+ */
+export interface Gear {
+    item: string;
+    /** The shop's price for one (skill_slayer/configs/slayer.obj `cost`; every master's shop sells it at that price). */
+    cost: number;
+    slot: 'head' | 'shield' | 'weapon' | 'stack';
+    take?: number;
+    min?: number;
+    /** Wielded with both hands: the shield slot is empty while it is worn. */
+    twoHanded?: boolean;
+    /** The base level a skill needs to wield or wear it, beyond the Slayer level (slayer_equipment.rs2). */
+    wield?: { skill: 'Attack' | 'Defence'; level: number };
 }
 
 export interface Via {
@@ -103,7 +133,8 @@ export type BankId =
     | 'falador-east-bank'
     | 'varrock-east-bank'
     | 'catherby-bank'
-    | 'canifis-bank';
+    | 'canifis-bank'
+    | 'seers-village-bank';
 
 /** Falador's west bank: the surface route from Edgeville to the spots around it that keeps out of the Wilderness. */
 const FALADOR_VIA: Via = {
@@ -149,6 +180,35 @@ const BARRIER = {
 /** The temple's east trapdoor, on the Morytania side: lands by Drezel at (3440,9887). */
 const EAST_TRAPDOOR = { x: 3422, z: 3485, tolerance: 1 };
 const bankArea = (id: BankId) => place(`bank:${id}`).area(4);
+
+/**
+ * The Slayer shop's gear (skill_slayer/configs/slayershop.inv, slayer.obj, scripts/slayer_equipment.rs2 for the wear
+ * levels), sold at the same price by every master. Default stock only: nothing here needs a player's trade.
+ */
+export const EARMUFFS: Gear = { item: 'Earmuffs', cost: 200, slot: 'head' };
+export const NOSE_PEG: Gear = { item: 'Nose peg', cost: 200, slot: 'head' };
+export const MIRROR_SHIELD: Gear = {
+    item: 'Mirror shield',
+    cost: 5000,
+    slot: 'shield',
+    wield: { skill: 'Defence', level: 20 },
+};
+export const LEAF_BLADED_SPEAR: Gear = {
+    item: 'Leaf-bladed spear',
+    cost: 31000,
+    slot: 'weapon',
+    twoHanded: true,
+    wield: { skill: 'Attack', level: 50 },
+};
+/** A rockslug task is up to 60 kills and a bag is used up per try: a stack for the task. */
+export const BAG_OF_SALT: Gear = { item: 'Bag of salt', cost: 10, slot: 'stack', take: 70, min: 5 };
+export const SLAYER_GEAR: readonly Gear[] = [EARMUFFS, NOSE_PEG, MIRROR_SHIELD, LEAF_BLADED_SPEAR, BAG_OF_SALT];
+/** Combat level the Jailer (level 47, aggressive) is fought from for the Dusty key's Jail key. */
+export const JAILER_COMBAT = 60;
+/** The key of the Taverley gate, and the Jailer's drop that opens Velrak's cell (the way to it). */
+const DUSTY_KEY = 'Dusty key';
+const COINS = 'Coins';
+const JAIL_KEY = 'Jail key';
 
 const EASY = { take: 10, min: 3 };
 const MEDIUM = { take: 16, min: 5 };
@@ -199,23 +259,13 @@ export const VANNAKA_SPOTS: SlayerSpot[] = [
         respawn: 60,
     },
     {
-        key: 'lesser demons',
-        target: 'Lesser demon',
-        area: { x: 2932, z: 9797, radius: 14 },
-        bank: 'falador-west-bank',
-        minCombat: 60,
-        food: HARD,
-        gap: 30,
-        respawn: 60,
-    },
-    {
         key: 'blue dragons',
         target: 'Baby blue dragon',
         area: { x: 2898, z: 9766, radius: 13 },
         bank: 'falador-west-bank',
         minCombat: 65,
         food: MEDIUM,
-        item: 'Dusty key',
+        item: DUSTY_KEY,
         bones: true,
         respawn: 60,
     },
@@ -226,7 +276,7 @@ export const VANNAKA_SPOTS: SlayerSpot[] = [
         bank: 'falador-west-bank',
         minCombat: 90,
         food: HARD,
-        item: 'Dusty key',
+        item: DUSTY_KEY,
         gap: 50,
         respawn: 60,
     },
@@ -276,6 +326,168 @@ export const TOWER_SPOTS: SlayerSpot[] = [
         food: EASY,
         quest: 'priestperil',
         via: TOWER_GROUND_VIA,
+    },
+    // Level 23, a screech that drains the stats and hits for a tenth of the hitpoints unless Earmuffs are worn (Slayer 15;
+    // skill_slayer/scripts/npcs/banshee.rs2). `cowardly`: it hunts combat 46 and under, so the floor is above it.
+    {
+        key: 'banshees',
+        target: 'Banshee',
+        // The four spawn rows of wiki/npcs/banshee.md (x 3424-3444, z 3537-3569) and their wander, ground floor.
+        area: { x: 3436, z: 3552, radius: 18 },
+        bank: 'canifis-bank',
+        minCombat: 50,
+        food: EASY,
+        quest: 'priestperil',
+        slayer: 15,
+        gear: [EARMUFFS],
+        via: TOWER_GROUND_VIA,
+    },
+];
+
+/**
+ * Several aggressive specters hit a worn-nose-peg bot for up to 8 each, and a kill costs a dozen fish or more (learnings/hazards.md:
+ * combat 97 does not survive, combat 126 does; 110 is between the two, not yet tried).
+ */
+const SPECTER_COMBAT = 110;
+const SPECTER_FOOD = { take: 28, min: 14 };
+/**
+ * Vannaka's Slayer Tower task that needs the Nose peg: aberrant specters (level 96, aggressive, 90 HP) on the first floor.
+ * Worn, their goo hits for at most 8; without it for 14 with every stat drained by 80%, so the fight needs it (Slayer 60,
+ * skill_slayer/scripts/npcs/aberrant_specter.rs2). The area is the roaming south half, which the bloodveld areas above keep out of.
+ * The fight is long: see SPECTER_COMBAT.
+ */
+export const SPECTER_SPOTS: SlayerSpot[] = [
+    {
+        key: 'aberrant specters',
+        target: 'Aberrant specter',
+        area: { x: 3424, z: 3541, radius: 15, level: 1 },
+        bank: 'canifis-bank',
+        minCombat: SPECTER_COMBAT,
+        food: SPECTER_FOOD,
+        quest: 'priestperil',
+        slayer: 60,
+        gear: [NOSE_PEG],
+        gap: 30,
+        via: TOWER_VIA,
+    },
+];
+
+/** Canifis, east of the Tower: its barrier is the same, the town is on the ground floor and walked to from the east side. */
+const CANIFIS_VIA: Via = {
+    x: 3500,
+    z: 3490,
+    level: 0,
+    met: ['quest:priestperil>=61'],
+    pending: v => !v.within({ x: 3500, z: 3490, radius: 40, level: 0 }),
+};
+/**
+ * A Wolfman (combat 88, 100 HP) costs about five fish a kill at Attack 64 to 77 and Defence 64: carried by the dozen, restocked at
+ * twelve (learnings/hazards.md).
+ */
+const WEREWOLF_FOOD = { take: 24, min: 12 };
+/**
+ * Werewolves, a task of both masters' lists (Slayer 1, combat 60; Priest in Peril for the way in): the townsfolk of Canifis. A
+ * `Man` or `Woman` turns into a `Wolfman` when it is attacked, and only that form is a werewolf to the task (canifis.npc); it
+ * does so only when the attacker wears no Wolfbane dagger (canafis_citizen.rs2), which the plan never wields. The fight target is
+ * the citizen: a `Wolfman` is not there before one is hit. Canifis's bank is 20 tiles away.
+ */
+export const WEREWOLF_SPOTS: SlayerSpot[] = [
+    {
+        key: 'werewolves',
+        target: 'Man',
+        area: { x: 3500, z: 3490, radius: 22 },
+        bank: 'canifis-bank',
+        minCombat: 75,
+        food: WEREWOLF_FOOD,
+        quest: 'priestperil',
+        gap: 30,
+        via: CANIFIS_VIA,
+    },
+];
+
+/**
+ * The Fremennik Slayer Dungeon (cave south-east of Rellekka, (2797,3614) down to (2808,10002): a crossing of the world
+ * index, so the walker plans in and out), for Vannaka's tasks that need a Slayer level or Slayer gear. No bank near:
+ * Seers' Village's is the nearest (~190 run ticks to the rockslugs). Spawns and levels: wiki/npcs/<monster>.md and
+ * wiki/places/fremennik-slayer-dungeon.md; the floors follow the monster levels and what they hit with (none is in
+ * learnings/hazards.md yet). Pyrefiends and jellies need no gear.
+ */
+const SEERS = 'seers-village-bank' as const;
+export const FREMENNIK_SPOTS: SlayerSpot[] = [
+    {
+        key: 'rockslugs',
+        target: 'Rockslug',
+        area: { x: 2799, z: 10018, radius: 12 },
+        bank: SEERS,
+        minCombat: 30,
+        food: EASY,
+        slayer: 20,
+        gear: [BAG_OF_SALT],
+        finisher: true,
+    },
+    {
+        key: 'cockatrice',
+        target: 'Cockatrice',
+        area: { x: 2792, z: 10034, radius: 14 },
+        bank: SEERS,
+        minCombat: 45,
+        food: MEDIUM,
+        slayer: 25,
+        gear: [MIRROR_SHIELD],
+    },
+    {
+        key: 'pyrefiends',
+        target: 'Pyrefiend',
+        area: { x: 2761, z: 10005, radius: 15 },
+        bank: SEERS,
+        minCombat: 45,
+        food: MEDIUM,
+        slayer: 30,
+    },
+    {
+        key: 'basilisks',
+        target: 'Basilisk',
+        area: { x: 2742, z: 10009, radius: 17 },
+        bank: SEERS,
+        minCombat: 65,
+        food: HARD,
+        slayer: 40,
+        gear: [MIRROR_SHIELD],
+        gap: 30,
+    },
+    {
+        key: 'jellies',
+        target: 'Jelly',
+        area: { x: 2704, z: 10027, radius: 12 },
+        bank: SEERS,
+        minCombat: 70,
+        food: HARD,
+        slayer: 52,
+        gap: 30,
+    },
+    // Hurt only by the leaf-bladed spear (two-handed: the shield comes off), Slayer 55 and Attack 50 to wield it.
+    {
+        key: 'turoth',
+        target: 'Turoth',
+        area: { x: 2723, z: 10004, radius: 14 },
+        bank: SEERS,
+        minCombat: 80,
+        food: HARD,
+        slayer: 55,
+        gear: [LEAF_BLADED_SPEAR],
+        gap: 30,
+    },
+    // Level 106 and aggressive (hunts any player): the floor is the combat that survives its hits.
+    {
+        key: 'kurask',
+        target: 'Kurask',
+        area: { x: 2698, z: 9997, radius: 11 },
+        bank: SEERS,
+        minCombat: 90,
+        food: HARD,
+        slayer: 70,
+        gear: [LEAF_BLADED_SPEAR],
+        gap: 30,
     },
 ];
 
@@ -440,6 +652,13 @@ const finished = (v: PlanView) => v.slayer === null;
 /** The phase names of the shared phases. */
 export const CHECK_PHASE = 'slayer-check';
 const DREZEL_PHASE = 'tower-drezel';
+/**
+ * A fight run at a spot with no respawn wait that found no target to reach and gained no XP: the spot's targets are caged, behind
+ * a gate the walker does not open or gone, which more runs will not change (a spot with kills in its runs has XP). It ends the
+ * plan with that reason. A spot with a respawn wait is left out: a slow respawn can end a run so with no kill.
+ */
+const unreachable = (s: SlayerSpot, r: TaskResult) =>
+    !s.respawn && r.reason.startsWith(NO_FREE_REACHABLE) && Object.values(r.xpGained).every(x => x === 0);
 /** Consecutive failed runs of one fight before the plan gives up on it (a thin spot fails a run after every few kills). */
 const FIGHT_MAX_FAILS = 8;
 /**
@@ -451,6 +670,34 @@ const SPARSE_MAX_FAILS = 60;
 const BARRIER_PHASE = 'tower-barrier';
 const OPEN_PHASE = 'morytania-open';
 const EXIT_PHASE = 'morytania-climb';
+/**
+ * The bot's own armour and weapon, which the Slayer gear takes the place of in the pack (Earmuffs and the Nose peg for the
+ * helm, the Mirror shield for the shield, the two-handed spear for both shield and weapon). Between tasks the pieces go
+ * back on (`regear-*`), and the restock keeps them in the pack (a deposit of everything else would bank them for good).
+ */
+const METALS = ['Bronze', 'Iron', 'Steel', 'Black', 'Mithril', 'Adamant', 'Rune', 'Dragon'];
+/** The names the kit's items have (wiki/items: '<Metal> sq shield', not 'square shield'), by the slot they fill. */
+const KIT_PIECES = {
+    head: ['full helm', 'med helm'],
+    shield: ['kiteshield', 'sq shield'],
+    weapon: ['scimitar', 'longsword', 'sword'],
+} as const;
+type KitSlot = keyof typeof KIT_PIECES;
+/** In the order they go back on: the weapon first (a two-handed one held the shield off). */
+const KIT_SLOTS: KitSlot[] = ['weapon', 'shield', 'head'];
+/** Every kit name of a slot, the one source of the restock's keep list and of the pattern `regear-*` equips by. */
+const kitNames = (slot: KitSlot) => METALS.flatMap(m => KIT_PIECES[slot].map(p => `${m} ${p}`));
+const kitPattern = (slot: KitSlot) => new RegExp(`^(${METALS.join('|')}) (${KIT_PIECES[slot].join('|')})$`, 'i');
+/** The restock's keep list: the Slayer gear, the kit it displaces, and the keys that open the way. */
+const KEEP = [
+    COINS,
+    'Enchanted gem',
+    DUSTY_KEY,
+    JAIL_KEY,
+    ...SLAYER_GEAR.map(g => g.item),
+    ...KIT_SLOTS.flatMap(kitNames),
+];
+const packKit = (v: PlanView, re: RegExp) => v.state.inventory.some(i => re.test(i.name));
 const slug = (s: string) => s.replace(/\s+/g, '-');
 
 /** Hill giants hunt players below combat 56 (learnings/hazards.md): more fish then. */
@@ -490,14 +737,47 @@ const spotOf = (spec: SlayerPlanSpec, key: string | undefined) => spec.spots.fin
  */
 const denied = (v: PlanView) =>
     !inMorytania(v) && (v.lastFailed(BARRIER_PHASE) || (v.runs(BARRIER_PHASE) > 0 && v.runs(EXIT_PHASE) === 0));
-/** Whether the bot can fight the spot now: its combat level, and the item or quest its way needs. */
+/** The pack or the worn gear holds the item. */
+const worn = (v: PlanView, item: string) => v.state.equipment.some(i => exactName(item).test(i.name));
+const held = (v: PlanView, item: string) => v.inv(item) > 0 || worn(v, item);
+/** The gear is in hand: a wearable carried or worn, a stack with at least its `min`. */
+const gearHeld = (g: Gear, v: PlanView) => (g.slot === 'stack' ? v.inv(g.item) >= (g.min ?? 1) : held(v, g.item));
+/** What buying the gear costs now: a stack's `take` at the shop price. */
+const gearCost = (g: Gear) => g.cost * (g.take ?? 1);
+/** The phase names of a piece's errands: the shop buy, and the coin withdrawal at each master bank. */
+const buyPhase = (g: Gear) => `buy-${slug(g.item.toLowerCase())}`;
+const coinsPhase = (g: Gear) => `coins-${slug(g.item.toLowerCase())}`;
+/** The last phase run was this piece's buy or coin errand and failed: the shop or the bank cannot supply it. */
+const acquireFailed = (g: Gear, v: PlanView) =>
+    (v.last?.status === 'failed' || v.last?.status === 'stuck') &&
+    [buyPhase(g), coinsPhase(g)].some(n => v.last!.phase.startsWith(n));
+/** The wield level the piece asks (beyond the Slayer level the spot states) is reached. */
+const wieldable = (g: Gear, v: PlanView) => g.wield === undefined || v.level(g.wield.skill) >= g.wield.level;
+/**
+ * Coins the bank may add: whatever it was last seen holding, or unknown (the bank is not seen open until a restock or this
+ * errand opens it), which counts as enough: the withdrawal opens it, and the next look decides. None in Morytania: the
+ * bank the errand uses is on the other side of the barrier.
+ */
+const bankCoins = (v: PlanView) => (inMorytania(v) ? 0 : (v.bank(COINS) ?? Infinity));
+/** The gear is usable by the bot and held, or the pack (and the bank, withdrawn on the way) holds its price and the buy has not failed. */
+const gearGettable = (g: Gear, v: PlanView) =>
+    wieldable(g, v) && (gearHeld(g, v) || (!acquireFailed(g, v) && v.inv(COINS) + bankCoins(v) >= gearCost(g)));
+/** The Dusty key is got by the plan's errand once the bot is strong enough for the Jailer. */
+const keyGettable = (s: SlayerSpot, v: PlanView) => s.item === DUSTY_KEY && v.combatLevel >= JAILER_COMBAT;
+/** Whether the bot can fight the spot now: its combat and Slayer levels, and the item, gear or quest its way needs. */
 const ready = (s: SlayerSpot, v: PlanView) =>
     v.combatLevel >= s.minCombat &&
-    (s.item === undefined || v.inv(s.item) > 0) &&
+    (s.slayer === undefined || v.level('Slayer') >= s.slayer) &&
+    (s.item === undefined || v.inv(s.item) > 0 || keyGettable(s, v)) &&
+    (s.gear ?? []).every(g => gearGettable(g, v)) &&
     (s.quest === undefined || (v.questDone(s.quest) && !denied(v)));
+/** The item and gear the fight needs are in hand (what `ready` allows the plan to fetch is not yet). */
+const equipped = (s: SlayerSpot, v: PlanView) =>
+    (s.item === undefined || v.inv(s.item) > 0) && (s.gear ?? []).every(g => gearHeld(g, v));
 const insideLadder = (l: Ladder, v: PlanView) => l.inside(v.x, v.z);
 /** The spot's task is the current one, the bot can fight it and carries the food. */
-const fightReady = (s: SlayerSpot, v: PlanView) => v.slayer?.key === s.key && ready(s, v) && foodN(v) >= minFood(s, v);
+const fightReady = (s: SlayerSpot, v: PlanView) =>
+    v.slayer?.key === s.key && ready(s, v) && equipped(s, v) && foodN(v) >= minFood(s, v);
 /** The spot's fight is on: it is ready, and a quest spot is fought from Morytania (the barrier phases take the bot there). */
 const fightOn = (s: SlayerSpot, v: PlanView) => fightReady(s, v) && (s.quest === undefined || inMorytania(v));
 /** The task is a quest spot's, fightable, and the bot is still on the wrong side of the barrier. */
@@ -519,13 +799,29 @@ export const fightable = (spec: SlayerPlanSpec, v: PlanView): boolean => {
 /** The task can be got rid of at Turael: it is not one of his own kinds. */
 const rerollable = (spec: SlayerPlanSpec, v: PlanView) =>
     spec.reroll && v.slayer !== null && v.slayer !== undefined && !TURAEL_KINDS.includes(v.slayer.key);
+/** The current task's spot is fightable but a piece of its Slayer gear is not in hand yet: the one to buy. */
+const missingGear = (spec: SlayerPlanSpec, v: PlanView): Gear | undefined => {
+    const s = spotOf(spec, v.slayer?.key);
+    return s && ready(s, v) ? (s.gear ?? []).find(g => !gearHeld(g, v)) : undefined;
+};
+/** The task is a Dusty-key one, fightable, and the bot has no key: the Jailer errand is due. */
+const keyDue = (spec: SlayerPlanSpec, v: PlanView) => {
+    const s = spotOf(spec, v.slayer?.key);
+    return s?.item === DUSTY_KEY && ready(s, v) && v.inv(s.item) === 0;
+};
+/** The task's spot needs this gear (a worn piece stays on for it, and is not swapped back for the bot's own kit). */
+const needsGear = (spec: SlayerPlanSpec, v: PlanView, g: Gear) =>
+    spotOf(spec, v.slayer?.key)?.gear?.some(x => x.item === g.item) === true;
+
+/** The bank on the way to the master: west of Edgeville the way to Vannaka is by Falador (the Wilderness-crossing route to his bank is refused). */
+const masterBankNow = (spec: SlayerPlanSpec, v: PlanView): BankId =>
+    spec.master === 'Vannaka' && v.x < VANNAKA_WEST_X ? 'falador-west-bank' : MASTER_BANK[spec.master];
 /** The bank to restock at now: the fight spot's, else the master's. */
 const bankNow = (spec: SlayerPlanSpec, v: PlanView): BankId => {
     const s = spotOf(spec, v.slayer?.key);
     // A bank behind the barrier is no restock before the way in.
     if (s && (s.quest === undefined || inMorytania(v))) return s.bank;
-    // No task: west of Edgeville the way to Vannaka is by Falador (the Wilderness-crossing route to his bank is refused).
-    return spec.master === 'Vannaka' && v.x < VANNAKA_WEST_X ? 'falador-west-bank' : MASTER_BANK[spec.master];
+    return masterBankNow(spec, v);
 };
 const foodLow = (spec: SlayerPlanSpec, v: PlanView) => {
     const s = spotOf(spec, v.slayer?.key);
@@ -589,6 +885,205 @@ function towerPhases(spec: SlayerPlanSpec): Phase[] {
             { name: 'leave-paterdomus', when: v => inPaterdomusDungeon(v) && !towerEntry(spec, v), maxFails: 3 },
         ),
     ];
+}
+
+/** The combat params that wield a spot's gear: the weapon (the spear, which takes the shield off) or the shield. */
+const wield = (s: SlayerSpot): { weapon?: string; shield?: string } => {
+    const gear = s.gear ?? [];
+    const weapon = gear.find(g => g.slot === 'weapon');
+    const shield = gear.find(g => g.slot === 'shield');
+    return { ...(weapon && { weapon: weapon.item }), ...(shield && { shield: shield.item }) };
+};
+
+/** Where a master's shop is: the master's tile, as `slayer-master` walks to it. */
+const shopAt = (master: SlayerPlanSpec['master']) => ({ x: SLAYER_MASTERS[master].x, z: SLAYER_MASTERS[master].z });
+
+/**
+ * The buy-once errand of the Slayer gear: when the task's spot needs a piece the bot does not hold and the pack holds the coins,
+ * the master's shop sells it (the pack keeps Coins and the gear through every restock). One phase per piece; a stack
+ * (bags of salt) is bought again when fewer than its `min` are left.
+ */
+function gearPhases(spec: SlayerPlanSpec, outside: (v: PlanView) => boolean): Phase[] {
+    const gears = [...new Map(spec.spots.flatMap(s => (s.gear ?? []).map(g => [g.item, g] as const))).values()];
+    if (gears.length === 0) return [];
+    const missing = (g: Gear) => (v: PlanView) => outside(v) && missingGear(spec, v)?.item === g.item;
+    /** The buy is due once the pack holds the price: the coins errand comes first. */
+    const dueFor = (g: Gear) => (v: PlanView) => missing(g)(v) && v.inv(COINS) >= gearCost(g);
+    /** The pack is short of the price and the bank may hold it (`gearGettable` says so): withdraw it at the master's bank. */
+    const coinsDue = (g: Gear, id: BankId) => (v: PlanView) =>
+        missing(g)(v) && !inMorytania(v) && v.inv(COINS) < gearCost(g) && masterBankNow(spec, v) === id;
+    const masterBanks = [
+        ...new Set<BankId>([
+            MASTER_BANK[spec.master],
+            ...(spec.master === 'Vannaka' ? ['falador-west-bank' as const] : []),
+        ]),
+    ];
+    const phases: Phase[] = [];
+    if (spec.master === 'Vannaka') {
+        // As `to-vannaka`: the way from the Falador side to Vannaka's trapdoor starts at Falador.
+        phases.push(
+            phase(
+                travel,
+                { to: { x: FALADOR_VIA.x, z: FALADOR_VIA.z }, tolerance: 6, flee: true },
+                {
+                    name: 'to-vannaka-shop',
+                    when: v =>
+                        gears.some(g => dueFor(g)(v)) &&
+                        v.x < VANNAKA_WEST_X &&
+                        !v.within({ x: FALADOR_VIA.x, z: FALADOR_VIA.z, radius: 12, level: 0 }),
+                    maxFails: 3,
+                },
+            ),
+        );
+    }
+    for (const g of gears) {
+        // Coins in the bank, not the pack (the plans spend only pack coins): taken up to the price, once the task needs the piece.
+        for (const id of masterBanks)
+            phases.push(
+                phase(
+                    bank,
+                    {
+                        area: bankArea(id),
+                        withdraw: [
+                            {
+                                item: COINS,
+                                count: gearCost(g),
+                                upTo: true,
+                                fillTo: { items: [COINS], count: gearCost(g) },
+                            },
+                        ],
+                    },
+                    { name: `${coinsPhase(g)}-${id}`, when: coinsDue(g, id), onFail: 'continue', maxFails: 2 },
+                ),
+            );
+    }
+    for (const g of gears) {
+        phases.push(
+            phase(
+                shop,
+                {
+                    npc: spec.master,
+                    at: shopAt(spec.master),
+                    buy: [{ item: g.item, count: g.take ?? 1, maxUnitPrice: g.cost }],
+                },
+                {
+                    name: buyPhase(g),
+                    when: dueFor(g),
+                    obtains: [g.item],
+                    // A shop that cannot sell (price changed, no stock) makes the piece not gettable (`acquireFailed`): the task is rerolled, or the idle rail ends the plan.
+                    onFail: 'continue',
+                    maxFails: 2,
+                },
+            ),
+        );
+    }
+    return phases;
+}
+
+/** The Jail keys in the pack. */
+const jail = (v: PlanView) => v.inv(JAIL_KEY);
+/**
+ * Velrak's cell door was tried this plan: `key-cell` ran (done or not: a door found open fails its use) more often than
+ * `key-velrak`, which then goes next, whatever state the door was left in by an earlier plan run.
+ */
+const cellDone = (v: PlanView) => v.runs('key-cell') > v.runs('key-velrak');
+/**
+ * The Dusty key of the Taverley gate, from a Jail key (the Jailer's drop) that opens Velrak's cell, and Velrak (wiki/skills/prayer.md).
+ * Due for a blue dragon or hellhound task with no key. Velrak's talk ends when the key is in the pack.
+ */
+function keyPhases(spec: SlayerPlanSpec, train: TrainPolicy): Phase[] {
+    if (!spec.spots.some(s => s.item === DUSTY_KEY)) return [];
+    const phases: Phase[] = [
+        phase(
+            talk,
+            { npc: '^Velrak the explorer$', choices: ['know anywhere good', 'Yes please'] },
+            {
+                name: 'key-velrak',
+                when: v => keyDue(spec, v) && jail(v) > 0 && cellDone(v),
+                until: v => v.inv(DUSTY_KEY) > 0,
+                onFail: 'continue',
+                maxFails: 3,
+                obtains: [DUSTY_KEY],
+            },
+        ),
+        phase(
+            interact,
+            {
+                target: 'loc',
+                name: '^Door$',
+                tile: { x: 2931, z: 9690 },
+                use: { item: `^${JAIL_KEY}$` },
+                at: { x: 2930, z: 9690, tolerance: 1 },
+            },
+            {
+                name: 'key-cell',
+                when: v => keyDue(spec, v) && jail(v) > 0 && !cellDone(v),
+                onFail: 'continue',
+                maxFails: 3,
+            },
+        ),
+    ];
+    for (const skill of MELEE) {
+        phases.push(
+            phase(
+                combat,
+                {
+                    target: 'Jailer',
+                    skill,
+                    allowMaxed: true,
+                    food: FOOD,
+                    eatBelow: 0.5,
+                    loot: [JAIL_KEY],
+                    area: { x: 2933, z: 9693, radius: 6 },
+                    respawnWaitTicks: 40,
+                },
+                {
+                    name: `key-jailer-${skill.toLowerCase()}`,
+                    when: v => trainSkill(train, v) === skill && keyDue(spec, v) && jail(v) === 0 && foodN(v) >= 4,
+                    until: v => jail(v) > 0,
+                    onFail: 'continue',
+                    maxFails: 4,
+                    obtains: [JAIL_KEY],
+                },
+            ),
+        );
+    }
+    return phases;
+}
+
+/** The gear that takes a kit slot: its own, and for the shield a two-handed weapon. */
+const displaces = (g: Gear, slot: KitSlot) => g.slot === slot || (slot === 'shield' && g.twoHanded === true);
+/**
+ * The bot's own helm, shield and weapon back on once the task does not need the Slayer gear that took their place. The pieces
+ * wait in the pack (the restock keeps them); a bot with none of them in the pack has nothing to put back. A slot is only
+ * refilled when it is empty or holds Slayer gear: never a worn weapon or helm of the bot's that the kit patterns do not name.
+ */
+function regearPhases(spec: SlayerPlanSpec): Phase[] {
+    const used = new Set(spec.spots.flatMap(s => (s.gear ?? []).map(g => g.item)));
+    // Only the slots a spot's gear takes: a plan with banshees only has the helm to put back.
+    return KIT_SLOTS.flatMap(slot => {
+        const gear = SLAYER_GEAR.filter(g => displaces(g, slot));
+        if (!gear.some(g => used.has(g.item))) return [];
+        const re = kitPattern(slot);
+        const free = (v: PlanView) => {
+            const occupant = v.state.equipment.find(i => i.slot === WORN_SLOTS[slot]);
+            return occupant === undefined || gear.some(g => exactName(g.item).test(occupant.name));
+        };
+        return [
+            phase(
+                items,
+                { equip: [re.source] },
+                {
+                    name: `regear-${slot}`,
+                    when: v => free(v) && packKit(v, re) && !gear.some(g => needsGear(spec, v, g)),
+                    onFail: 'continue',
+                    maxFails: 2,
+                    // The kit is whatever the bot wore into the plan and the restock kept in the pack (never a need of its own).
+                    obtains: [re.source.replace(/^\^/, '').replace(/\$$/, '')],
+                },
+            ),
+        ];
+    });
 }
 
 /** The phases that work Slayer tasks off, in the order a plan runs them (urgent states first). */
@@ -706,6 +1201,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             ),
         );
     }
+    phases.push(...gearPhases(spec, outside));
     if (spec.spots.some(sp => sp.quest !== undefined)) phases.push(...towerPhases(spec));
     for (const id of banks) {
         const take = Math.max(...spec.spots.filter(s => s.bank === id).map(s => s.food.take), 10);
@@ -714,7 +1210,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                 bank,
                 {
                     area: bankArea(id),
-                    depositAllExcept: ['Coins', 'Enchanted gem', 'Dusty key'],
+                    depositAllExcept: KEEP,
                     // Up to `take` fish in all, the kinds in preference order: the shortfall of the first the bank holds, then the next.
                     withdraw: FOOD.map(item => ({
                         item,
@@ -748,6 +1244,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             ),
         );
     }
+    phases.push(...keyPhases(spec, train), ...regearPhases(spec));
     for (const s of spec.spots) {
         for (const skill of MELEE) {
             phases.push(
@@ -761,6 +1258,10 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                         food: FOOD,
                         eatBelow: 0.5,
                         buryBones: s.bones === true,
+                        // Worn at the start of the run, before its walk: a Nose peg is on before the specters are near.
+                        wear: (s.gear ?? []).filter(g => g.slot === 'head').map(g => g.item),
+                        ...wield(s),
+                        finisher: s.finisher === true,
                         area: s.area,
                         maxLevelGap: s.gap ?? 60,
                         respawnWaitTicks: s.respawn ?? 0,
@@ -774,7 +1275,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                             trainSkill(train, v) === skill && fightOn(s, v) && (!s.ladder || insideLadder(s.ladder, v)),
                         until: finished,
                         // A death ends the plan (the gear and food are gone); anything else (a respawn that took too long) is tried again.
-                        onFail: r => (r.endedBy === guardLabel('death') ? 'fail' : 'retry'),
+                        onFail: r => (r.endedBy === guardLabel('death') || unreachable(s, r) ? 'fail' : 'retry'),
                         // A spot with few spawns ends a run `no free reachable` after kills (each run did XP), and
                         // plan.ts counts failures in a row, so the spot is given time before the plan gives up.
                         maxFails: (s.respawn ?? 0) >= 60 ? SPARSE_MAX_FAILS : FIGHT_MAX_FAILS,

@@ -451,6 +451,15 @@ quest a spot needs, a dungeon ladder the walker cannot plan into); a task with n
 (`slayer-master` with `reroll`), which takes only a task that is not one of his own kinds. The Slayer Tower tasks need the holy barrier,
 which opens at Priest in Peril stage 61 (quest done is 60) while the client sees the tab green from 60: the plan talks to Drezel
 once, passes the barrier, and a bot still outside after it takes the reroll path (`lib/slayer-plan.ts`, `towerPhases`).
+Gear-gated tasks (banshees: Earmuffs, rockslugs: Bag of salt, cockatrice and basilisks: Mirror shield, turoth and kurask: Leaf-bladed
+spear, aberrant specters: Nose peg) carry `gear` on their spot: the plan buys it once from the master's shop with the coins in the pack
+(`buy-<item>`, `obtains`; a pack short of the price takes it from the master's bank first, `coins-<item>-<bank>`, when the bank holds
+it or has not been seen yet), the combat phase wears or wields it (`wear`, `weapon`, `shield`, `finisher`), the restock keeps it and the
+bot's own helm, shield and weapon in the pack (`KEEP`), and `regear-*` puts those back on once the task needs no such gear. A task whose
+gear neither pack nor bank can pay for, whose buy or coin withdrawal just failed, or whose wield level (`Gear.wield`: Mirror shield Defence 20,
+Leaf-bladed spear Attack 50) or Slayer level or combat floor the bot lacks, is rerolled like any other without a spot. A blue dragon
+or hellhound task with no Dusty key runs the key errand (`key-jailer-*`, `key-cell`, `key-velrak`, the recipe of plans/scorpion-catcher.ts).
+Every fight phase at a spot with no respawn wait ends the plan, with the reason, on a run that found no reachable target and gained no XP (a caged or absent spawn), instead of retrying it (`unreachable`); a spot with a respawn wait (bears, dragons) retries. Werewolves are a spot like the Tower's (`WEREWOLF_SPOTS`: the Canifis townsfolk, fought as `Man`, which turns into the Wolfman the task counts).
 
 **The `journal` task** (`tasks/journal.ts`; params `quest`, `expect?`, `withinTicks?`) clicks the
 quest's tab entry (`questlist:<id>`), sees interface 8134 open, closes it and ends `done` with the

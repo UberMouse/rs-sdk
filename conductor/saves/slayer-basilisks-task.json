@@ -1,0 +1,353 @@
+{
+    "name": "slayer-basilisks-task",
+    "purpose": "Mid-task Slayer save for basilisks: at the Edgeville bank (3094,3492), Priest in Peril done (302=61), Slayer 40, Att/Str 90 Def 75 HP 80 (combat ~97), rune set worn, 10 trout + 10 salmon + Enchanted gem + 7000 coins in the pack, 80+80 fish banked, task basilisks x3 (395=43). No Slayer gear, no Dusty key. Tests the gear errand and fight of slayer-vannaka.",
+    "source": {
+        "kind": "generated",
+        "spec": {
+            "position": {
+                "x": 3094,
+                "z": 3492
+            },
+            "skills": {
+                "Attack": 90,
+                "Strength": 90,
+                "Defence": 75,
+                "Hitpoints": 80,
+                "Slayer": 40
+            },
+            "inventory": [
+                {
+                    "id": 995,
+                    "count": 7000
+                },
+                {
+                    "id": 333,
+                    "count": 1
+                },
+                {
+                    "id": 333,
+                    "count": 1
+                },
+                {
+                    "id": 333,
+                    "count": 1
+                },
+                {
+                    "id": 333,
+                    "count": 1
+                },
+                {
+                    "id": 333,
+                    "count": 1
+                },
+                {
+                    "id": 333,
+                    "count": 1
+                },
+                {
+                    "id": 333,
+                    "count": 1
+                },
+                {
+                    "id": 333,
+                    "count": 1
+                },
+                {
+                    "id": 333,
+                    "count": 1
+                },
+                {
+                    "id": 333,
+                    "count": 1
+                },
+                {
+                    "id": 329,
+                    "count": 1
+                },
+                {
+                    "id": 329,
+                    "count": 1
+                },
+                {
+                    "id": 329,
+                    "count": 1
+                },
+                {
+                    "id": 329,
+                    "count": 1
+                },
+                {
+                    "id": 329,
+                    "count": 1
+                },
+                {
+                    "id": 329,
+                    "count": 1
+                },
+                {
+                    "id": 329,
+                    "count": 1
+                },
+                {
+                    "id": 329,
+                    "count": 1
+                },
+                {
+                    "id": 329,
+                    "count": 1
+                },
+                {
+                    "id": 329,
+                    "count": 1
+                },
+                {
+                    "id": 4155,
+                    "count": 1
+                }
+            ],
+            "equipment": [
+                {
+                    "id": 1163,
+                    "count": 1,
+                    "slot": 0
+                },
+                {
+                    "id": 1333,
+                    "count": 1,
+                    "slot": 3
+                },
+                {
+                    "id": 1127,
+                    "count": 1,
+                    "slot": 4
+                },
+                {
+                    "id": 1201,
+                    "count": 1,
+                    "slot": 5
+                },
+                {
+                    "id": 1079,
+                    "count": 1,
+                    "slot": 7
+                }
+            ],
+            "bank": [
+                {
+                    "id": 333,
+                    "count": 80
+                },
+                {
+                    "id": 329,
+                    "count": 80
+                }
+            ],
+            "varps": {
+                "302": 61,
+                "394": 3,
+                "395": 43
+            }
+        }
+    },
+    "sha1": "1416c2b9d4956d3a8a761dc6aee6cb5baf84302e",
+    "createdAt": "2026-12-20T08:22:04.983Z",
+    "saveVersion": 6,
+    "summary": {
+        "position": {
+            "x": 3094,
+            "z": 3492,
+            "level": 0
+        },
+        "levels": {
+            "Attack": 90,
+            "Defence": 75,
+            "Strength": 90,
+            "Hitpoints": 80,
+            "Slayer": 40
+        },
+        "inventory": [
+            {
+                "id": 995,
+                "name": "coins",
+                "count": 7000
+            },
+            {
+                "id": 333,
+                "name": "trout",
+                "count": 1
+            },
+            {
+                "id": 333,
+                "name": "trout",
+                "count": 1
+            },
+            {
+                "id": 333,
+                "name": "trout",
+                "count": 1
+            },
+            {
+                "id": 333,
+                "name": "trout",
+                "count": 1
+            },
+            {
+                "id": 333,
+                "name": "trout",
+                "count": 1
+            },
+            {
+                "id": 333,
+                "name": "trout",
+                "count": 1
+            },
+            {
+                "id": 333,
+                "name": "trout",
+                "count": 1
+            },
+            {
+                "id": 333,
+                "name": "trout",
+                "count": 1
+            },
+            {
+                "id": 333,
+                "name": "trout",
+                "count": 1
+            },
+            {
+                "id": 333,
+                "name": "trout",
+                "count": 1
+            },
+            {
+                "id": 329,
+                "name": "salmon",
+                "count": 1
+            },
+            {
+                "id": 329,
+                "name": "salmon",
+                "count": 1
+            },
+            {
+                "id": 329,
+                "name": "salmon",
+                "count": 1
+            },
+            {
+                "id": 329,
+                "name": "salmon",
+                "count": 1
+            },
+            {
+                "id": 329,
+                "name": "salmon",
+                "count": 1
+            },
+            {
+                "id": 329,
+                "name": "salmon",
+                "count": 1
+            },
+            {
+                "id": 329,
+                "name": "salmon",
+                "count": 1
+            },
+            {
+                "id": 329,
+                "name": "salmon",
+                "count": 1
+            },
+            {
+                "id": 329,
+                "name": "salmon",
+                "count": 1
+            },
+            {
+                "id": 329,
+                "name": "salmon",
+                "count": 1
+            },
+            {
+                "id": 4155,
+                "name": "slayer_gem",
+                "count": 1
+            }
+        ],
+        "worn": [
+            {
+                "id": 1163,
+                "name": "rune_full_helm",
+                "count": 1
+            },
+            {
+                "id": 1333,
+                "name": "rune_scimitar",
+                "count": 1
+            },
+            {
+                "id": 1127,
+                "name": "rune_platebody",
+                "count": 1
+            },
+            {
+                "id": 1201,
+                "name": "rune_kiteshield",
+                "count": 1
+            },
+            {
+                "id": 1079,
+                "name": "rune_platelegs",
+                "count": 1
+            }
+        ],
+        "bank": [
+            {
+                "id": 333,
+                "name": "trout",
+                "count": 80
+            },
+            {
+                "id": 329,
+                "name": "salmon",
+                "count": 80
+            }
+        ],
+        "varps": {
+            "4": -1,
+            "9": -1,
+            "13": -1,
+            "16": -1,
+            "28": -1,
+            "41": -1,
+            "54": -1,
+            "55": -1,
+            "56": -1,
+            "64": -1,
+            "104": -1,
+            "119": -1,
+            "120": -1,
+            "121": -1,
+            "123": -1,
+            "126": -1,
+            "163": -1,
+            "181": -1,
+            "205": -1,
+            "209": -1,
+            "217": -1,
+            "218": -1,
+            "257": -1,
+            "275": -1,
+            "276": -1,
+            "281": 1000,
+            "284": -1,
+            "302": 61,
+            "394": 3,
+            "395": 43
+        },
+        "ironman": null
+    }
+}
