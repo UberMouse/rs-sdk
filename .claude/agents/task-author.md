@@ -398,5 +398,6 @@ What changed: <3-6 lines>
 Tests: <unit test files and what they cover; integration smoke run, if any>
 Smoke tests: <the save each ran from (LOADED source and replay path), then each RESULT line, verbatim, newest last>
 Replay save: <load.ts's replay path the final smoke test ran from (not a tools/replay.ts recording); the review's fixes retest from it>
+Setup: <for a measured method or experiment: style and distance, prayer, gear per slot, food, stand tile; and what a strong player would do differently that you did not try, with why>
 Open questions: <anything the conductor should decide, or "none">
 ```

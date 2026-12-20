@@ -63,6 +63,7 @@ Agents (all dispatched in the background):
 | `task-reviewer` ×5 + `review-verifier` | the `task-review` skill's lens review of a change | edits anything |
 | `knowledge-curator` | folds a runner report's lessons into the knowledge base | drives the bot, commits |
 | `retrospective` | looks across many runs, updates the roadmap | drives the bot, commits |
+| `method-skeptic` | says how a strong player would run a method with what the account can field, and which differences from the measured setup could flip a verdict (§Optimizing a method, step 4) | edits anything, drives a bot |
 
 ## Durable state (owner fields)
 
@@ -226,6 +227,16 @@ it orchestrated (2026-10-11). After every goal, for each method it used:
    - the **plan** (the runner's next goal): phase order, errands batched, trips removed.
 3. **A/B on a worker** from one replay at one spot; keep only what the numbers support. Record
    the result and the remaining gap in roadmap §Experiments, with the spot and the XP/h.
+4. **Challenge the setup before recording a verdict.** A number is only as good as the setup
+   it was measured with: blue dragons fought in melee range "lost" to baby blues at 350 food/h,
+   when the normal way is ranged from out of reach with the shield (user, 2026-12-21: "you
+   need to be catching things like this"). Before an experiment verdict (accept or reject) goes
+   into §Experiments, and before a new method's §Max route row, dispatch `method-skeptic`
+   (read-only) with the measured setup, the result and the verdict. When it answers
+   `Verdict at risk: yes`, re-test its setup on a worker before recording; record the verdict
+   with the setup it holds for ("melee only"). Briefs for an experiment name the expert setup
+   up front (style and distance, prayer, gear per slot, stand tile), so the first measurement
+   is the one worth having.
 
 Mining iron went 924k to 1.155M XP/h by dropping each ore in the click's tick (02b861cd5); a
 stand tile reaching several rocks removes the walking left in it.
