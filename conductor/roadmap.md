@@ -538,6 +538,8 @@ their shapes. Miscellania's coal, maples and fish need the kingdom quest and los
 
 ## Experiments
 
+- **Nature runes self-supplied (2026-12-20, conductor4w4, generated save with a Nature talisman):** a bank -> Aubury essence -> Port Sarim ship -> Karamja ruins -> Musa ship back loop made ~780-880 natures/h (52 a trip, ~3.5-4 min, sailing and walking dominate) = ~16-18k gp/h of runes, vs Knights of Ardougne thieving ~96k gp/h. **Rejected: buy natures (Magic Guild after Magic 66).** The Nature talisman is drop-only (surface gem-table roll), so the account cannot run it anyway; law/chaos/cosmic loops price the same or worse. Plan not landed (draft kept in the author's report). Walker gap found: from Musa Point the route west round Brimhaven sticks on the (2766,3147) -> (2803,3110) diagonal; queue a walker fix after the spell-teleport change lands.
+
 Variants worth comparing with `bun conductor/tools/stats.ts`. Each line: hypothesis, variants, status.
 
 - Runecraft price (retro #4): **measured 292k RC/h wall (+225k Mining/h) at 200 ms ticks, 88.6% of floor** (see §Max route Runecraft row). Next gap: the walk legs (~50% of a trip); a rune pickaxe or a higher altar untested.
