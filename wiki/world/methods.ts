@@ -501,6 +501,17 @@ export const METHODS: MethodDef[] = [
             end: 'keep',
         },
         plans: ['earth-runecraft-28'],
+        measured: [
+            {
+                xpPerHour: { mining: 105_304, runecraft: 136_895 },
+                level: { mining: 70, runecraft: 69 },
+                tool: 'adamant_pickaxe',
+                bot: 'conductor4',
+                date: '2026-12-20',
+                hours: 6.3815,
+                from: 'stats.ts conductor4 --methods',
+            },
+        ],
         notes: "In by Aubury's teleport (its landings' mean), out by the portal back to him. The plan's bank, wield-by-combat and bank are a one-time prologue; unmeasured, as its runs' figures include it: seed it from stats.ts --phases after its next goal. The record names the mine's rock with the fastest trip; the plan mines whichever rock its mining task finds.",
     },
     {
