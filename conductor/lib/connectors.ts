@@ -55,11 +55,11 @@ export const ZANARIS_AREA = { id: 'zanaris', minX: 3136, maxX: 3263, minZ: 9472,
  * 2 tiles) of a collision flood fill from its ladder's landing: the Paterdomus mausoleum dungeon (Priest in Peril),
  * the Tree Gnome Village cellar (Golrie's), Glarial's tomb and the Waterfall dungeon with the chalice room (Waterfall
  * Quest; the dungeon is joined to the surface by scripted moves, not a ladder), and four more by the same flood
- * fill: the Temple of Ikov dungeon, the Draynor Manor basement, the Entrana dungeon and the Troll Stronghold. A box with a `level` holds tiles of
+ * fill: the Elemental Workshop, the Temple of Ikov dungeon, the Draynor Manor basement, the Entrana dungeon and the Troll Stronghold. A box with a `level` holds tiles of
  * that level only; one without holds every level. Other underground tiles count as one area, `u`, so the table leaves out every
  * connector into them.
  */
-const UNDERGROUND_AREAS: readonly {
+export const UNDERGROUND_AREAS: readonly {
     id: string;
     level?: number;
     minX: number;
@@ -100,6 +100,10 @@ const UNDERGROUND_AREAS: readonly {
     { id: 'glarial-tomb', minX: 2524, maxX: 2559, minZ: 9807, maxZ: 9850 },
     { id: 'waterfall', minX: 2559, maxX: 2597, minZ: 9859, maxZ: 9919 },
     { id: 'waterfall-chalice', minX: 2597, maxX: 2610, minZ: 9888, maxZ: 9918 },
+    // The Elemental Workshop (flood fill x 2690..2739, z 9871..9916 from the stairs' landing (2716, 9886)), before Ikov: the
+    // Ikov box below reaches z 9881 and x 2750, over the workshop's south part (lava troughs, furnace), which then read as
+    // another plane than the stairs' landing and every walk there ended no-connector. No Ikov tile lies in this box.
+    { id: 'elemental-workshop', minX: 2688, maxX: 2741, minZ: 9869, maxZ: 9918 },
     // The Temple of Ikov dungeon (flood fill x 2639..2748, z 9793..9879 from the ladder's landing (2677, 9804), which
     // also holds the trap ladder's landing (2665, 9849), ikov_dungeon.rs2:167).
     { id: 'ikov', minX: 2637, maxX: 2750, minZ: 9791, maxZ: 9881 },

@@ -7,10 +7,14 @@
 // (2713,9908) then Lever (2722,9906) start the water wheel; Fix a Bellows (leather, needle, thread, Crafting 20); Lever
 // (2734,9887) pumps the bellows; the bowl on the Lava trough then on the Furnace lights it; the ore and 4 coal on the
 // Furnace make Elemental metal; the bar on the Workbench (hammer, the book, Smithing 20) makes the shield and ends it.
-// Puzzle state is a varp the client never sees, so the prep reads it from the game messages (50 deep), which the prep
-// phases alone produce (the ore is held first, so the fight cannot push them out).
-// Needs: Mining/Smithing/Crafting 20, combat ~50, a knife or bronze sword, a pickaxe, a hammer, a needle, thread, leather
-// (or the Boxes at (2724,9894) give it), 4 coal, swordfish or lobsters.
+// Puzzle state is a varp (elemental_workshop_bits) the server never transmits, so the prep reads it from the game
+// messages (50 deep), which the prep phases alone produce (the ore is held first, so the fight cannot push them out).
+// A resumed run, with the messages gone, converges by probing: a valve answers "locked off" while the water runs, the
+// bellows "already look fixed", a lever pull flips the air and says which way, the furnace "cold" or "needs to be hotter".
+// Needs: Mining/Smithing/Crafting 20, combat ~50, a pickaxe, swordfish or lobsters (not checked at the start); checked at the
+// start: a Knife or Bronze sword in the pack (not wielded: it cuts the key), a hammer, a needle, thread, 4 coal. Leather comes from the Boxes at
+// (2724,9894). Buy the hammer, needle and thread at the Rimmington general store (Rommik, (2946, 3205)), the coal from the
+// Falador mine's rocks.
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { QUEST_TAB_REQUIRED } from '@conductor/lib/quests';
 import combat from '@conductor/tasks/combat';
@@ -31,14 +35,19 @@ interface Puzzle {
     water: boolean;
     air: boolean;
     lit: boolean;
+    /** The bellows are mended, or known not to be (null: not asked yet). */
+    fixed: boolean | null;
 }
 // The puzzle as the messages of this session tell it (oldest first).
 function puzzle(v: PlanView): Puzzle {
-    const p: Puzzle = { turns: 0, water: false, air: false, lit: false };
+    const p: Puzzle = { turns: 0, water: false, air: false, lit: false, fixed: null };
     for (const m of v.state.gameMessages) {
         const t = m.text;
         if (/you turn the handle/i.test(t)) p.turns++;
         else if (/flow gates resetting/i.test(t)) p.turns = 0;
+        else if (/valve seems locked off/i.test(t)) p.water = true;
+        else if (/stitch the leather|already look fixed/i.test(t)) p.fixed = true;
+        else if (/need a piece of leather, some thread and a needle/i.test(t)) p.fixed = false;
         else if (/water wheel starting up/i.test(t)) {
             p.water = true;
             p.turns = 0;
@@ -75,6 +84,16 @@ export default definePlan({
     description:
         'Elemental Workshop: book, key, odd wall, stairs, ore from the rock elemental, bowl, valves, lever, bellows, lava, furnace, shield.',
     requires: { ...QUEST_TAB_REQUIRED },
+    // Start-only: the key cut, the tools, the coal. A run resumed past the key has used the knife; later needs are met by the
+    // phases' own failures (a missing tool ends its phase).
+    needs: [
+        { item: /^(Knife|Bronze sword)$/, label: 'Knife or Bronze sword' },
+        { item: 'Hammer' },
+        { item: 'Needle' },
+        { item: 'Thread' },
+        { item: 'Coal', count: 4 },
+    ],
+    needsUnless: v => done(v) || inWorkshop(v) || v.inv('Battered key') > 0 || v.inv('Elemental metal') > 0,
     phases: [
         // Workshop elementals are aggressive: whatever attacks is fought first.
         phase(
@@ -84,6 +103,8 @@ export default definePlan({
                 area: { x: 2715, z: 9895, radius: 30 },
                 food: ['Swordfish', 'Lobster'],
                 maxLevelGap: 25,
+                skill: 'Strength',
+                allowMaxed: true,
             },
             {
                 name: 'defend',
@@ -164,31 +185,53 @@ export default definePlan({
                 name: 'air-lever',
                 when: v => {
                     const p = puzzle(v);
-                    return prep(v) && p.water && !p.air && v.inv('Leather') === 0 && v.runs('bellows') > 0;
+                    // The mended message can scroll out of the window: no leather left after a bellows run also says they are mended.
+                    const mended =
+                        p.fixed === true || (p.fixed === null && v.inv('Leather') === 0 && v.runs('bellows') > 0);
+                    return prep(v) && p.water && !p.air && mended;
+                },
+                // A pulled lever has no option for 3 ticks: the next try finds it reset.
+                onFail: 'continue',
+                maxFails: 6,
+            },
+        ),
+        phase(
+            interact,
+            loc('^Bellows$', '^Fix$', 2734, 9882, {
+                expect: 'stitch the leather|already look fixed|need a piece of leather',
+            }),
+            {
+                name: 'bellows',
+                // With leather it mends them; without, once, it asks whether a resumed run already did.
+                when: v => {
+                    const p = puzzle(v);
+                    return (
+                        prep(v) &&
+                        p.water &&
+                        p.fixed !== true &&
+                        ((v.inv('Leather') > 0 && v.inv('Needle') > 0 && v.inv('Thread') > 0) ||
+                            v.runs('bellows') === 0)
+                    );
                 },
                 maxFails: 4,
             },
         ),
-        phase(interact, loc('^Bellows$', '^Fix$', 2734, 9882, { expect: 'stitch the leather|already look fixed' }), {
-            name: 'bellows',
-            when: v => prep(v) && puzzle(v).water && v.inv('Leather') > 0,
-            maxFails: 4,
-        }),
         phase(
             interact,
             loc('^Lever$', '^Pull$', 2722, 9906, { expect: 'water wheel starting up|flow gates resetting' }),
             {
                 name: 'water-lever',
                 when: v => prep(v) && bowls(v) > 0 && !puzzle(v).water && puzzle(v).turns >= 2,
-                maxFails: 4,
+                onFail: 'continue',
+                maxFails: 6,
             },
         ),
-        phase(interact, loc('^Water Valve$', '^Turn$', 2713, 9908, { expect: 'you turn the handle' }), {
+        phase(interact, loc('^Water Valve$', '^Turn$', 2713, 9908, { expect: 'you turn the handle|locked off' }), {
             name: 'valve-left',
             when: v => prep(v) && bowls(v) > 0 && !puzzle(v).water && puzzle(v).turns === 1,
             maxFails: 4,
         }),
-        phase(interact, loc('^Water Valve$', '^Turn$', 2726, 9908, { expect: 'you turn the handle' }), {
+        phase(interact, loc('^Water Valve$', '^Turn$', 2726, 9908, { expect: 'you turn the handle|locked off' }), {
             name: 'valve-right',
             when: v => prep(v) && bowls(v) > 0 && !puzzle(v).water && puzzle(v).turns === 0,
             maxFails: 4,
@@ -308,11 +351,13 @@ export default definePlan({
             { combine: { use: '^(Knife|Bronze sword)$', on: '^Battered book$', product: '^Battered key$' } },
             {
                 name: 'cut',
+                // The knife or sword must be in the pack: a wielded one cannot be used on the book.
                 when: v =>
                     !inWorkshop(v) &&
                     !done(v) &&
                     v.inv('Battered book') > 0 &&
                     v.inv('Battered key') === 0 &&
+                    v.inv(/^(Knife|Bronze sword)$/) > 0 &&
                     v.quest(ID) !== 'none',
                 maxFails: 3,
             },

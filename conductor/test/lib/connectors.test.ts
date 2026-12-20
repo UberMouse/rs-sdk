@@ -14,6 +14,7 @@ import {
     OVERRIDES,
     planConnectors,
     planeOf,
+    UNDERGROUND_AREAS,
     UNDERGROUND_Z,
     type Connector,
     type Tile,
@@ -129,6 +130,28 @@ describe('planeOf', () => {
             [2869, 9776],
         ] as const)
             expect(planeOf(0, x, z), `${x},${z}`).toBe('0u-taverley');
+    });
+
+    test('the underground boxes overlap only where one is deliberately listed before the other', () => {
+        // First match wins, so an overlap hands the shared tiles to the earlier box. Each pair below was checked against the
+        // fill of the later area (see the flood-fill tests): a new overlap must be added here with its reason.
+        const allowed = new Set([
+            'entrana-dungeon>taverley', // a pocket inside the Taverley box
+            'taverley>mine', // the dungeon's east edge lies in the mine's box
+            'varrock-sewers>edgeville', // the moss giant pocket of the sewers lies in the dungeon's box
+            'waterfall>waterfall-chalice', // one shared column (x 2597), outside both fills
+            'elemental-workshop>ikov', // the workshop's south part lies in the Ikov box's corner
+        ]);
+        const found = new Set<string>();
+        UNDERGROUND_AREAS.forEach((a, i) =>
+            UNDERGROUND_AREAS.slice(i + 1).forEach(b => {
+                if (a.id === b.id) return;
+                if (a.level !== undefined && b.level !== undefined && a.level !== b.level) return;
+                if (a.minX <= b.maxX && b.minX <= a.maxX && a.minZ <= b.maxZ && b.minZ <= a.maxZ)
+                    found.add(`${a.id}>${b.id}`);
+            }),
+        );
+        expect([...found].sort()).toEqual([...allowed].sort());
     });
 
     test('a quest area holds the whole collision flood fill of its landing, not only its ladder', () => {
@@ -693,9 +716,13 @@ describe('the Temple of Ikov dungeon, the Draynor Manor basement and the Entrana
         for (const [from, plane] of [
             [{ x: 2677, z: 9804 }, '0u-ikov'],
             [{ x: 3077, z: 9771 }, '0u-draynor-basement'],
+            [{ x: 2716, z: 9886 }, '0u-elemental-workshop'],
             [{ x: 2822, z: 9774 }, '0u-entrana-dungeon'],
         ] as const)
             for (const [x, z] of fill(from)) expect(planeOf(0, x, z), `${plane} ${x},${z}`).toBe(plane);
+        // The workshop's lava trough lies in the Ikov box's corner, but is the workshop's.
+        expect(planeOf(0, 2714, 9873)).toBe('0u-elemental-workshop');
+        expect(planeOf(0, 2724, 9876)).toBe('0u-elemental-workshop');
         // The trap ladder (ikov_dungeon.rs2:167) lands in the same dungeon.
         expect(planeOf(0, 2665, 9849)).toBe('0u-ikov');
         // The Entrana dungeon lies inside the Taverley box but is not the Taverley Dungeon.
