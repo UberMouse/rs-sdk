@@ -13,6 +13,29 @@ conductor3's §Now (2026-10-23 to 11-01, the run that measured most of §Max rou
 `git show ad6d60760:conductor/roadmap.md`. This run **executes** §Max route with the measured promoted plans and
 explores only the gaps: Slayer (new), Runecraft, the Herblore loop, Magic/Smithing by Watchtower + superheat.
 
+**Status 2026-12-20 13:10 (retro #4): total 1279/1980, 43.9% of max XP.** Done since retro #3: Slayer 1 -> 60 (`slayer-vannaka`, Attack 95,
+HP 82 riding along), Fletching 40 -> 99 (`fletch-99`, ~45 min), Crafting 80 (`crafting80`, 28 min). Left (XP to 99): Strength 908k, Defence 909k,
+Prayer 918k, Slayer 931k, Magic 977k, Mining 990k, Smithing / Herblore / Runecraft / Ranged ~998k, HP 671k, Crafting 721k, Attack 189k.
+
+**Next goals, in order** (milestone goals; cheapest XP/min first, the melee-dependent pole last because chaos-druid herb
+rate scales with melee: 126/203/247 herbs/h at melee 40/60/85):
+0. **Preflight fix first** (task-author, see Backlog Retro #4 (1)): 5 of 11 fletch-craft runs died on an axe, knife or coins left in the bank.
+   Land it before further plan runs; every goal below crosses a bank-to-plan hand-over.
+1. **Quest lump sweep** (plans promoted; ~3-4 h, ~5M+ XP): QP set to 32 (`qp32-set`), Druidic Ritual (Herblore 28) -> Digsite (Mining 1 -> 85,
+   Herblore 57), Knight's Sword (Smithing 82), Elemental Workshop (Smithing 87, Crafting), Merlin + Holy Grail (Def 64 -> 85 +382k, Prayer 62 -> 81
+   +275k), Waterfall (Str 64 -> 83+; Attack is 95 so only the Str/HP lump), Dragon Slayer (Dragonfire shield for the dragons; Chaeldar's path).
+   Waterfall's plan needs its kit (adamant longsword + food, the slayer gear). Batch by area; one goal per quest group with `--until` on its
+   skill. Iron Man audit after each.
+2. **Mining 85 -> 99 + Smithing 87 -> 99 + Magic** (`mining-wc-99` iron phase 1.15M/h; Watchtower for Magic 44 -> 66+, then superheat iron at
+   Varrock East, ~1.55M/h, Magic rides on it): ~2-3 h. Natures come from the Magic shop default stock (Iron Man safe), not a trade.
+3. **Ranged 1 -> 99 + Prayer + HP at the baby blue dragons** (`ranged-prep` chickens 1 -> 40, then `ranged-dragons`; Dragonfire shield worn; dusty
+   key errand = the jailer, see Unlocks): ~3 h; Prayer ~71-100k/h alongside, finished with `prayer-99`.
+4. **Slayer 60 -> 99 with Chaeldar** (Lost City + Dramen staff first; combat 70 held): 11-13 h, carries Str/Def/Att/HP 99. Needs a Chaeldar plan
+   authored (only Vannaka and Turael plans exist) and the 60-99 gear list. Until it lands, fill with Vannaka 60 -> 75.
+5. **Herblore** 57 -> 99 (long pole ~19 h at 33k/h; run after melee 99 for 247 herbs/h) and **Runecraft** 1 -> 99 (~7 h, unmeasured at this tick
+   rate: price it with the Experiments entry before Slayer; it is also the thing to run while a task-author fix is pending).
+Prayer is the last fill with `allowMaxed`. Done: Thieving, Woodcutting, Cooking, Agility, Fishing, Firemaking, Fletching.
+
 **The XP curve.** This server's 99 is 998,458 XP (`conductor/lib/xp.ts`; it doubles every 10 levels, not 7), so a
 max is ~20M XP. Quest XP goes through `stat_advance` at 25x, so quest lumps skip whole bands (Waterfall: Att/Str 83).
 
@@ -88,6 +111,29 @@ Plague City's dig blocks Plague City. Other top quest XP after the route: Dragon
 ## Backlog
 
 Tasks the catalog needs, roughly in the order the account needs them. Each line: what, why,
+- **Retro #4 (conductor4, 2026-12-20 08:18-13:10; goals slayer60, slayer-gear review, fletch-craft)**:
+  - **(1) Plans fail preflight on tools the previous goal banked (task-author + engine, systemic)**: fletch-craft 11 runs, 5 died on a kit item
+    (journal 11:52 `chop-lumbridge: preflight: no axe in inventory or equipped`; 11:52 `plan needs 1 Adamant axe (held 0, bank 0)`; 12:01
+    `buy-shears: preflight: cannot buy: no coins in inventory`; 12:33 `cut-and-string: preflight: no knife`; the knife retry `Knife skipped (no free
+    inventory slot)`), plus `spin: flax needs crafting 10, bot has 1` (stale start state) and `to-seers: No path` (start point). Two causes:
+    `needs` reads the pack and worn gear only, so a banked tool fails a preflight the plan could fix with one withdraw; and plans name their
+    own tools in `depositAllExcept`, so a previous plan strips the next one's tools and nothing walks to the bank. The per-plan patches
+    (`get-axe.ts`, `get-knife`, coins phases, `leave-ice.ts`) are the symptom. Fix in the engine: (a) a plan-level `kit: [{item|pattern,
+    count?, coins?}]` resolved before `needs`: held 0 and in the bank record -> open the nearest bank, deposit junk if the pack is full,
+    withdraw, then evaluate `needs`; in neither -> `needs` fails with the reason; (b) a global `TOOLKIT` (axes, pickaxes, knife, tinderbox, hammer,
+    needle, shears, rope, 200 coins) that `bank` `depositAllExcept` and plan-lint treat as implicit keeps; (c) plan-lint `kit-assumed`: a phase whose task
+    preflight needs a tool (chop/mine/fletch/spin/shop) with no earlier phase that obtains it and no `kit` entry warns (67 of 100 plans declare
+    neither `needs` nor `bankNeeds`); (d) a `startAt` check that travels to the first phase's region before the run (fixes `to-seers` and the
+    Restless Ghost walker case of retro #2).
+  - **(2) Watchdog false positives on plans with no `until`/`progress`**: `crafting80` (no `until`, run with CLI `--until level:crafting:80`) fired
+    `loop ... progress unchanged; xp meanwhile: Crafting +24000` and `stall ... no progress for 15m` while Crafting rose steadily;
+    `werewolves` fired `stall ... gained XP only in other skills (Attack +66100, Slayer +3000)` at 08:48 and 10:57 though Slayer was the goal.
+    `slayer-vannaka` `loop fight-lesser-demons-attack` (11:28) was a real reroll loop (keep). Cause: `lib/plan.ts:1010` records `planReads` only
+    from the plan's own `until`; CLI `--until` stops never reach the `select` event, so `goalSkills()` (`lib/run-watchdog.ts:144`) is empty.
+    Fix: put the run's stops into `planReads`; with neither, treat XP in any skill as a move unless the phase repeats with no XP; plan-lint warns
+    on a plan with no `until` or `progress`.
+  - **(3) Vannaka refusal**: `slayer-assign failed 4 times in a row: Vannaka refuses a new task until the current one is finished` (11:36) came after
+    a SIGTERM mid-task; the Chaeldar plan should treat that dialog as "task continues, go fight", not an assign failure.
 - **Retro #3 (conductor4, 2026-12-20 06:19-08:20; goals fish-cook99, fm-wc99, agility99, slayer60 start)**:
   - **Where the time went**: no idle gaps worth a fix. Plan time was 16 / 38 / 36 min for goals worth 1.1M / 1.5M / 1.0M XP; the loss was
     (a) fm-wc-99 first attempt: Lumbridge `chop-trees` left 17 logs in the pack, so Draynor willow hauls were 8 logs not 25 (journal
@@ -432,6 +478,9 @@ their shapes. Miscellania's coal, maples and fish need the kingdom quest and los
 
 Variants worth comparing with `bun conductor/tools/stats.ts`. Each line: hypothesis, variants, status.
 
+- Runecraft price (retro #4): hypothesis, earth runes via Aubury's essence on the 200 ms tick beat 140k/h at 25x; Runecraft is ~7 h of the ~40 h left.
+  Run `earth-runecraft-28` 20 min on a worker; metric: XP/h incl. trips. Under 200k/h: research other altars before committing the hours.
+- Herblore after melee 99 (retro #4): hypothesis, 247 herbs/h at melee 85+ halves the 19 h pole. Metric: herbs/h of `herblore-stockpile` at melee 90+.
 - Druid kill speed (retro #9): hypothesis, the stockpile stage's 8 s/kill and 18 herbs per 7-min trip can reach ~4-5 s/kill and ~25+ herbs per trip. Variants on a
   worker with the herblore save (never the main bot): (a) `respawnWaitTicks` 60 vs 0 and area radius 16 vs 9, (b) `loot: ['Herb']` only (no Vial/Snape grass: three slots and
   three pickups per trip) with 10 food instead of 13, (c) the Yanille dungeon chaos druids (11 spawns at (2613,9485)/(2614,9522), Yanille bank beside the entrance;
