@@ -36,18 +36,21 @@ task varps: assignments are read from dialog. Catalog support: `slayer-master` t
 `magic-blast-giants` and four tests name 'Giant': fix queued). New quest: Fenkenstrain (250k Thieving lump; needs Priest
 in Peril, Restless Ghost, Crafting 20, Thieving 25; no plan).
 
-**Status 2026-12-20 04:47 (retro #1):** done: melee 20, Thieving 40 (9 min, nochicken variant), Fishing 66 / Cooking 76, Thieving 99
-(51 min, `thieving99`; 2.5M XP). Slayer support (`slayer-master`, combat kills/stop/wear/finisher, ironman loot) landed.
-Quests goal is **open and failing**: waterfall-quest promoted from conductor3 does not work from a fresh account (see Backlog
-"Promoted quest plans assume their proving save"); bot is hurt (HP 21/49, no food) near Ardougne at 04:46, Catherby bank
-holds ~230 raw tuna/swordfish. Do Imp Catcher, Rune Mysteries, Restless Ghost before Waterfall (they have no such gear/food
-dependency); Waterfall after Att/Str 60+ with a sword on and food (the cellar hobgoblins L28 and giant bats hit an unarmed bot).
-Watchdog (branch `watchdog`, 469ad5891) is in task-review; it lands on main by ff-merge when the review passes.
+**Status 2026-12-20 06:15 (retro #2):** engine at NODE_TICKRATE=200 since 05:20Z (earlier runs are 400 ms ticks; XP/hr in `stats` before
+then is not comparable). Total 621/1980. Done: melee 20, Thieving 99 (50 min, 3.0M/h), Fishing 92 / Cooking 81, and the **quests1
+goal except Waterfall**: Rune Mysteries (4 min), Imp Catcher (25 min: Str 43 -> 61, Magic 1 -> 44), Restless Ghost (3 min, Prayer 20 -> 49),
+Priest in Peril (Prayer 49 -> 60, Mining 18 -> 31; 4 min once the pack was cleared, after two SIGTERM kills at 14 min). Waterfall is
+parked at the fire-giant dungeon: the promoted plan's `bank-gear` needs a Rune scimitar + adamant set (Att 64 / Str 62 / Def 20,
+Bronze sword worn, ~2.9k coins). Come back with Defence 40+ and bought gear, or let Slayer melee carry Att/Str past it.
+**Next goals:** (1) Fishing/Cooking 99 (`fish-cook99` draft at `conductor/runs/conductor4/plans/`, Catherby harpoon -> range -> bank; a
+runner was dispatched at 06:20), (2) Slayer 1 -> 60 with Vannaka once the slayer plans pass review, melee gear first (Defence 20
+only: buy/make a real weapon and body; the account fights with a Bronze sword at Attack 64). Watchdog (`e4a09caf4`) is on main; the
+`starved` signal (a carry loop moving < N items per trip) is in review.
 
 **Opening queue** (milestone goals, in order; revise as goals report):
 1. Melee 20 (`melee-chickens`) + Thieving 40 (`thieving-40`).
 2. Tools and food (`tools-food`): Fishing 60, Cooking 55, 50 cooked fish banked.
-3. Quests: Restless Ghost, Rune Mysteries, Imp Catcher, Waterfall (Att/Str 83).
+3. Quests: Restless Ghost, Rune Mysteries, Imp Catcher, Priest in Peril done; Waterfall parked (needs gear, see Now).
 4. Thieving 99 + 100k gp banked (`guard-thieve`, `knight-thieve-bankfood`: 2.96M/h at knights).
 5. Priest in Peril (Mazchna).
 6. Slayer 1 -> 60 with Vannaka (`slayer-vannaka`, once reviewed).
@@ -84,6 +87,26 @@ Plague City's dig blocks Plague City. Other top quest XP after the route: Dragon
 ## Backlog
 
 Tasks the catalog needs, roughly in the order the account needs them. Each line: what, why,
+- **Retro #2 (conductor4, 2026-12-20 04:50-06:15)**:
+  - **Pack not cleared before a carry loop (task-author, plan-lint)**: `priest-in-peril` ran 14 min with 3 rune essence per trip (pack held
+    swordfish, coins, junk) and was killed twice by the conductor (runner turns 391-404); fixed in the draft by `wear-amulet` + `bank-junk`
+    (promoted ae6c9a4d0), run time 14 min -> 4. Same shape exists wherever a plan gathers then carries: `earth-runecraft`, `earth-runecraft-28`
+    (ESS loops after a bank errand with no clear-pack phase before the mine). Guard: a `carry` loop check in `plan-lint` (a phase using
+    `essence-mine`/`mining`/`woodcutting` with `onFull` stop must be preceded by a bank phase with `depositAllExcept` or a `free >= N` `when`),
+    and the plan header should state free slots needed. 12 min of that run were wasted before anyone looked: the watchdog `starved` signal
+    is the runtime catch, the lint is the cheap one.
+  - **Plans without `needs` (task-author)**: 96 plans, ~55 have no `needs`, including the three next on the route (`fish-cook-bank`,
+    `catherby-*`, `earth-runecraft`); `requires` only holds throughout. After the Waterfall loss (43 min, journal 03:34-04:17), run the lint
+    from Retro #1 (a) over all promoted plans and print missing `needs` as a warning in `--list`.
+  - **Restless Ghost first run failed in the walker**: `urhney: can't walk to (3235,3153): No path ... path ends 129 tiles away at
+    (3113,3160)` (05:45); a 3 s `travel` to (3109,3168) fixed it and the rerun took 3 min. Starting point was Draynor-west; a connector or
+    start-point check in the plan (`to-urhney` phase with waypoints) would stop a runner burning a failed run. idea
+  - **Runner idle time**: the runner's longest gaps were waiting (turn 46: 2559 s, 43 min inside the fish/bank loop; turn 326: 758 s).
+    The watchdog was run per plan by hand (7x the same `watchdog.ts ... --watch --exit-on-finding` command, turns 313-427); make `run-task.ts
+    --plan` start it itself and print findings in the RESULT, not a runner step.
+  - **Spend (retro #2 window)**: task-author 23 agents, 126M cache-read, 712k output (the Slayer-plans author alone 46M / 165k out); task-reviewer
+    47 agents, 15M; main sessions 51M; runner 5, 20M (early-quests runner 17.8M of it, mostly the Waterfall patch loop). Reviews are 70 agents
+    for ~8 changes: five lenses on a 10-line combat/travel fix (12aba0cb9) is the cost to cut (one robustness+contract lens for diffs < 100 lines).
 - **Retro #1 (conductor4, 2026-12-20)**:
   - **Promoted quest plans assume their proving save (task-author + plan-lint)**: `waterfall-quest` was proven from `lib:waterfall-start`
     (20 swordfish in the pack, rune scimitar + adamant set in the bank, 500 coins, Fishing 79, Att/Str/Def 45) and declares only
