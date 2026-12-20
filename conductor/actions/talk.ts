@@ -22,7 +22,7 @@ export const TALK_OPTION = /^talk-?to$/i;
 /** bot.talkTo's 30 s safety net, shortened: the client walks the last tiles, so a dialog opens well inside this. */
 export const TALK_OPEN_TICKS = Math.ceil(12_000 / TICK_MS);
 /** Ticks one click gets to show another page or close the dialog (dismiss's 2 s). */
-const PAGE_WAIT_TICKS = Math.ceil(2000 / TICK_MS);
+export const PAGE_WAIT_TICKS = Math.ceil(2000 / TICK_MS);
 /**
  * Ticks a closed dialog gets to open again before the conversation counts as over. A script's pause
  * between two pages (an item given, a message box) can close the dialog for a tick or two.
@@ -54,9 +54,9 @@ export interface TalkProgress {
 }
 
 const COLOUR_TAG = /@[a-z0-9]+@/gi;
-const cleanText = (t: string) => t.replace(COLOUR_TAG, '').replaceAll('\\n', '').trim();
+export const cleanText = (t: string) => t.replace(COLOUR_TAG, '').replaceAll('\\n', '').trim();
 const optionTexts = (d: DialogState) => d.options.map(o => `"${cleanText(o.text)}"`).join(' | ') || '(none)';
-const pageOf = (d: DialogState): string =>
+export const pageOf = (d: DialogState): string =>
     JSON.stringify([d.text ?? '', d.options.map(o => o.text), (d.allComponents ?? []).map(c => c.text)]);
 
 /**

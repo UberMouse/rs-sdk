@@ -44,3 +44,10 @@ Below the level you can attack, but every hit does 0 damage.
 
 - The Slayer Tower is northwest of Canifis. The Fremennik Slayer Dungeon is near Rellekka.
 - Scripts: match names exactly, e.g. `/^aberrant specter$/i` (this version spells it "specter").
+
+## Bot support (conductor)
+
+- `slayer-master` task (`conductor/tasks/slayer-master.ts`): `assign` walks to the master, talks and takes a task; `check` activates the Enchanted gem ("How am I doing so far?"). Verified on Vannaka: first visit "Who are you?" -> "What's a slayer?" -> "Wow, can you teach me?" -> "Okay, great!" (the gem arrives in the pack); later visits "I need another assignment." -> "Okay, great!"; the dialog history carries the NPC lines, so the assignment is read from it. [v 2026-12-20 conductor4w3 local]
+- The task is not visible to the client; `v.slayer` in a plan (`conductor/lib/slayer.ts`) is what the game last said: "Your new task is to kill N <Name>.", "We'll start you off hunting <Name>, you'll need to kill N of them.", the gem's "assigned to kill <name>; only N more to go", and "You've completed your task, return to a Slayer Master." (ends it).
+- A master refuses a second task while one is unfinished ("You're still hunting something; come back when you've finished your task."): nothing cancels a task except Turael rerolling one that is not his kind.
+- Vannaka's tasks without quests and with Slayer level 1 at combat ~50 include Bronze Dragons (Brimhaven), Ogres, Goblins, Hill Giants, Ice Giants/Warriors, Moss Giants, Kalphite, Green Dragons (Wilderness) and Earth Warriors (underground Wilderness only): many are far from Edgeville or unsafe, so a plan supports a chosen subset (`conductor/runs/conductor4w3/plans/slayer-vannaka.ts`).

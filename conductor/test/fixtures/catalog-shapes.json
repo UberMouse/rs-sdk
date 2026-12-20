@@ -1355,6 +1355,22 @@
         },
         "required": ["npc"]
     },
+    "slayer-master": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+            "master": {
+                "default": "Vannaka",
+                "type": "string",
+                "enum": ["Turael", "Mazchna", "Vannaka", "Chaeldar", "Duradel"]
+            },
+            "mode": {
+                "default": "assign",
+                "type": "string",
+                "enum": ["assign", "check"]
+            }
+        }
+    },
     "smithing": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",

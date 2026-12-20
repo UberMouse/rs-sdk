@@ -166,6 +166,7 @@ keeps every phase choice re-derivable from a run's recorded states.
 | `v.lastDone(...names)` / `v.lastFailed(...names)` | the previous run ended `done` / `failed` or `stuck`, as one of `names` when given; an unknown name throws |
 | `v.combatLevel` / `v.coins` | the player's combat level; Coins in the pack                    |
 | `v.questStarted(id)` | the quest tab shows the quest yellow                                   |
+| `v.slayer` | the Slayer task as the game last said it in a state this plan run read: `{ name, key, count, left }` (`key` is the name lower-cased, `'hill giants'`), `null` once it said there is none (completion message, or the gem), `undefined` before it said anything (see below) |
 
 `v.quest` and `v.questDone` take the id of `conductor/lib/quests.ts` (the content's `questlist:` name:
 `imp`, `runemysteries`, `priest`, `fortress`, ...; an unknown id throws). Quest varps are not sent to the
@@ -378,6 +379,14 @@ destroys an open chat dialog or shop, with no rejection and no way back. It is r
 `journal`, or `journal:<step>` after a journal-mark step ended done) at the plan's first selection, after a failed run, after a journal-mark step ended, and
 while a journal-mark step is passed only provisionally and the journal has not been read since. A
 read costs about four ticks.
+
+**The Slayer task** (`lib/slayer.ts`, `tasks/slayer-master.ts`). The client never sees the task varps, so the plan keeps a
+memory of what the game says (the master's "Your new task is to kill N <Name>." page, the Enchanted gem's "assigned to kill
+<name>; only N more to go", the "You've completed your task" message), fed every state a phase reads as the journals are.
+Params are static, so there is one combat phase per supported monster, chosen by `v.slayer?.key`, with
+`until: v => v.slayer === null` for the completion; a `requires` entry that tests the key against the supported list ends the
+plan on an assignment it has no phase for. Only lines said after the plan's first state count, so a plan started mid-task reads
+`v.slayer === undefined` and runs `slayer-master` with `mode: 'check'` (the gem) first. Draft: `plans/slayer-vannaka.ts`.
 
 **The `journal` task** (`tasks/journal.ts`; params `quest`, `expect?`, `withinTicks?`) clicks the
 quest's tab entry (`questlist:<id>`), sees interface 8134 open, closes it and ends `done` with the

@@ -12,6 +12,7 @@ import type { Pathfinder } from '../actions/paths';
 import type { Driver } from '../core/interpret';
 import { bankMemory, watchBank } from './bank-memory';
 import { journalMemory } from './journal-memory';
+import { type SlayerTask, slayerMemory } from './slayer';
 import { unknownParamsReason } from './param-keys';
 import { executeTask, inventoryCounts, progressSignature } from './engine';
 import { guardLabel } from './interrupts';
@@ -104,6 +105,14 @@ export interface PlanView {
      * after a read; undefined before this plan run has seen it. Throws on an unknown id, as `quest` does.
      */
     journalAge(id: string): number | undefined;
+    /**
+     * The Slayer task as the game last said it in a state this plan run read (a master's assignment, the Enchanted
+     * gem's report, the completion message), as `{ name, key, count, left }`: `key` is the name lower-cased, what a
+     * phase compares (`v.slayer?.key === 'hill giants'`). `null` when it said there is no task (finished, or the gem
+     * had none); `undefined` before it has said anything, so a plan that starts mid-task reads the gem first.
+     * `left` is the number said, not counted down by kills: the completion message is what ends a task.
+     */
+    slayer: SlayerTask | null | undefined;
 }
 
 /** Pure: no I/O, no clock, no state of its own, so every phase choice re-derives from the states. */
@@ -544,12 +553,15 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
         if (sight.changed) journalChanged = true;
         emit({ type: 'journal', ...sight });
     });
+    /** The Slayer task as last said in any state the plan or a phase read. */
+    const slayerSeen = slayerMemory(change => emit({ type: 'slayer', ...change }));
     let seen: BotWorldState | null = null;
     const observe = (s: BotWorldState): BotWorldState => {
         seen = s;
         bankSeen.observe(s);
         bankFirst ??= bankSeen.counts();
         journalSeen.observe(s);
+        slayerSeen.observe(s);
         return s;
     };
     /** A phase's driver, with every state it hands out observed for the bank and journal memories. */
@@ -688,6 +700,7 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
                 if (!QUESTS[id]) throw new Error(`unknown quest "${id}"; see QUESTS in lib/quests.ts`);
                 return journalSeen.age(id);
             },
+            slayer: slayerSeen.task(),
         };
     };
 

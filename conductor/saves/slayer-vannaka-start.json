@@ -1,0 +1,313 @@
+{
+    "name": "slayer-vannaka-start",
+    "purpose": "Melee account Att 45 Str 45 Def 40 HP 45 (combat ~50), mithril scimitar and steel armour worn, 10 trout and 10 salmon, 5000 coins, at the Edgeville bank (3094,3492). Tests the slayer-master task and the slayer-vannaka plan.",
+    "source": {
+        "kind": "generated",
+        "spec": {
+            "position": {
+                "x": 3094,
+                "z": 3492
+            },
+            "skills": {
+                "Attack": 45,
+                "Strength": 45,
+                "Defence": 40,
+                "Hitpoints": 45
+            },
+            "inventory": [
+                {
+                    "id": 995,
+                    "count": 5000
+                },
+                {
+                    "id": 333,
+                    "count": 1
+                },
+                {
+                    "id": 333,
+                    "count": 1
+                },
+                {
+                    "id": 333,
+                    "count": 1
+                },
+                {
+                    "id": 333,
+                    "count": 1
+                },
+                {
+                    "id": 333,
+                    "count": 1
+                },
+                {
+                    "id": 333,
+                    "count": 1
+                },
+                {
+                    "id": 333,
+                    "count": 1
+                },
+                {
+                    "id": 333,
+                    "count": 1
+                },
+                {
+                    "id": 333,
+                    "count": 1
+                },
+                {
+                    "id": 333,
+                    "count": 1
+                },
+                {
+                    "id": 329,
+                    "count": 1
+                },
+                {
+                    "id": 329,
+                    "count": 1
+                },
+                {
+                    "id": 329,
+                    "count": 1
+                },
+                {
+                    "id": 329,
+                    "count": 1
+                },
+                {
+                    "id": 329,
+                    "count": 1
+                },
+                {
+                    "id": 329,
+                    "count": 1
+                },
+                {
+                    "id": 329,
+                    "count": 1
+                },
+                {
+                    "id": 329,
+                    "count": 1
+                },
+                {
+                    "id": 329,
+                    "count": 1
+                },
+                {
+                    "id": 329,
+                    "count": 1
+                }
+            ],
+            "equipment": [
+                {
+                    "id": 1157,
+                    "count": 1,
+                    "slot": 0
+                },
+                {
+                    "id": 1329,
+                    "count": 1,
+                    "slot": 3
+                },
+                {
+                    "id": 1119,
+                    "count": 1,
+                    "slot": 4
+                },
+                {
+                    "id": 1193,
+                    "count": 1,
+                    "slot": 5
+                },
+                {
+                    "id": 1069,
+                    "count": 1,
+                    "slot": 7
+                }
+            ]
+        }
+    },
+    "sha1": "e182b59e2c2ddc012b5e3219fc0bde4fede960cf",
+    "createdAt": "2026-12-20T02:12:30.666Z",
+    "saveVersion": 6,
+    "summary": {
+        "position": {
+            "x": 3094,
+            "z": 3492,
+            "level": 0
+        },
+        "levels": {
+            "Attack": 45,
+            "Defence": 40,
+            "Strength": 45,
+            "Hitpoints": 45
+        },
+        "inventory": [
+            {
+                "id": 995,
+                "name": "coins",
+                "count": 5000
+            },
+            {
+                "id": 333,
+                "name": "trout",
+                "count": 1
+            },
+            {
+                "id": 333,
+                "name": "trout",
+                "count": 1
+            },
+            {
+                "id": 333,
+                "name": "trout",
+                "count": 1
+            },
+            {
+                "id": 333,
+                "name": "trout",
+                "count": 1
+            },
+            {
+                "id": 333,
+                "name": "trout",
+                "count": 1
+            },
+            {
+                "id": 333,
+                "name": "trout",
+                "count": 1
+            },
+            {
+                "id": 333,
+                "name": "trout",
+                "count": 1
+            },
+            {
+                "id": 333,
+                "name": "trout",
+                "count": 1
+            },
+            {
+                "id": 333,
+                "name": "trout",
+                "count": 1
+            },
+            {
+                "id": 333,
+                "name": "trout",
+                "count": 1
+            },
+            {
+                "id": 329,
+                "name": "salmon",
+                "count": 1
+            },
+            {
+                "id": 329,
+                "name": "salmon",
+                "count": 1
+            },
+            {
+                "id": 329,
+                "name": "salmon",
+                "count": 1
+            },
+            {
+                "id": 329,
+                "name": "salmon",
+                "count": 1
+            },
+            {
+                "id": 329,
+                "name": "salmon",
+                "count": 1
+            },
+            {
+                "id": 329,
+                "name": "salmon",
+                "count": 1
+            },
+            {
+                "id": 329,
+                "name": "salmon",
+                "count": 1
+            },
+            {
+                "id": 329,
+                "name": "salmon",
+                "count": 1
+            },
+            {
+                "id": 329,
+                "name": "salmon",
+                "count": 1
+            },
+            {
+                "id": 329,
+                "name": "salmon",
+                "count": 1
+            }
+        ],
+        "worn": [
+            {
+                "id": 1157,
+                "name": "steel_full_helm",
+                "count": 1
+            },
+            {
+                "id": 1329,
+                "name": "mithril_scimitar",
+                "count": 1
+            },
+            {
+                "id": 1119,
+                "name": "steel_platebody",
+                "count": 1
+            },
+            {
+                "id": 1193,
+                "name": "steel_kiteshield",
+                "count": 1
+            },
+            {
+                "id": 1069,
+                "name": "steel_platelegs",
+                "count": 1
+            }
+        ],
+        "bank": [],
+        "varps": {
+            "4": -1,
+            "9": -1,
+            "13": -1,
+            "16": -1,
+            "28": -1,
+            "41": -1,
+            "54": -1,
+            "55": -1,
+            "56": -1,
+            "64": -1,
+            "104": -1,
+            "119": -1,
+            "120": -1,
+            "121": -1,
+            "123": -1,
+            "126": -1,
+            "163": -1,
+            "181": -1,
+            "205": -1,
+            "209": -1,
+            "217": -1,
+            "218": -1,
+            "257": -1,
+            "275": -1,
+            "276": -1,
+            "281": 1000,
+            "284": -1
+        },
+        "ironman": null
+    }
+}

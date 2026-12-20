@@ -1,10 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import { z } from 'zod/v4';
-import { AtSchema, walkToSpotSilentTicks, walkToSpotStep } from '../../lib/spot';
+import { type At, AtSchema, walkToSpotSilentTicks, walkToSpotStep } from '../../lib/spot';
 import { defineTask } from '../../lib/task';
 import { stuckWindowMs } from '../../lib/watchdog';
 import interact from '../../tasks/interact';
 import talk from '../../tasks/talk';
+import { fakePaths } from '../paths';
 import { walking } from '../react';
 import { simulate } from '../simulate';
 import { world } from '../world';
@@ -137,5 +138,40 @@ describe('walkToSpotStep: the stuck window', () => {
     test('a task without silent is not checked', async () => {
         const r = await run({});
         expect(r.result.reason).toBe('there: at the spot');
+    });
+});
+
+describe('walkToSpotStep: a custom spot and label', () => {
+    const START = { x: 3200, z: 3200 };
+    const noRoute = fakePaths(() => ({ success: false, waypoints: [], error: 'blocked' }));
+    const task = defineTask({
+        name: 'walker',
+        description: 'custom spot test',
+        params: z.object({ want: AtSchema.optional() }),
+        silent: [walkToSpotSilentTicks(1)],
+        steps: [
+            walkToSpotStep<{ want?: At }, object>(1, { at: ctx => ctx.params.want, label: () => 'the bank' }),
+            { name: 'there', when: () => true, run: () => ({ done: 'at the spot' }) },
+        ],
+    });
+    const run = (want?: { x: number; z: number }) =>
+        simulate(task, {
+            params: want ? { want } : {},
+            timeline: world().player({ at: START }).series(1),
+            react: walking(),
+            pathfinder: noRoute,
+        });
+
+    test('a failed walk names the spot by the label', async () => {
+        const r = await run({ x: START.x + 10, z: START.z });
+        expect(r.result.status).toBe('failed');
+        expect(r.result.reason).toContain('the bank');
+        expect(r.result.reason).not.toContain('(3210,3200)');
+    });
+
+    test('an undefined spot is no walk', async () => {
+        const r = await run();
+        expect(r.result.reason).toBe('there: at the spot');
+        expect(r.result.stepRuns.walk).toBeUndefined();
     });
 });

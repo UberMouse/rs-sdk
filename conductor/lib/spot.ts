@@ -126,24 +126,37 @@ export function atSpot(at: At | undefined, state: BotWorldState): boolean {
 /** What walkToSpotStep(failLimit)'s failed walks can hold a task silent for: a task with `silent` using it lists it. */
 export const walkToSpotSilentTicks = (failLimit: number): number => failStreakTicks(failLimit, WALK_MAX_TICKS);
 
+/** What `walkToSpotStep` can take instead of `params.at`: another task's own idea of where to stand. */
+export interface WalkToSpotOptions<P extends object, M extends object> {
+    /** The spot to stand at (undefined: nowhere to walk); default `params.at`. */
+    at?: (ctx: TaskContext<P, M>) => At | undefined;
+    /** How the spot reads in a message and the log; default `(x,z)`. */
+    label?: (ctx: TaskContext<P, M>, at: At) => string;
+}
+
 /**
- * The step that walks to `params.at` until the bot stands there; `failLimit` walks in a row failing ends the run.
- * A task with `silent` lists walkToSpotSilentTicks(failLimit) in it, or the step throws.
+ * The step that walks to `params.at` (or `options.at`) until the bot stands there; `failLimit` walks in a row failing
+ * ends the run. A task with `silent` lists walkToSpotSilentTicks(failLimit) in it, or the step throws.
  */
-export function walkToSpotStep<P extends { at?: At }, M extends object>(failLimit: number): Step<P, M> {
-    const here = (ctx: TaskContext<P, M>) => atSpot(ctx.params.at, ctx.state());
+export function walkToSpotStep<P extends object, M extends object>(
+    failLimit: number,
+    options: WalkToSpotOptions<P, M> = {},
+): Step<P, M> {
+    const spot = options.at ?? ((ctx: TaskContext<P, M>) => (ctx.params as { at?: At }).at);
+    const here = (ctx: TaskContext<P, M>) => atSpot(spot(ctx), ctx.state());
     return {
         name: 'walk',
-        when: ctx => !!ctx.params.at && !!ctx.state().player && !ctx.state().dialog.isOpen && !here(ctx),
+        when: ctx => !!spot(ctx) && !!ctx.state().player && !ctx.state().dialog.isOpen && !here(ctx),
         *run(ctx) {
             assertWindowCovers(
                 ctx,
                 `the spot walk (walkToSpotSilentTicks(${failLimit}))`,
                 walkToSpotSilentTicks(failLimit),
             );
-            const { at } = ctx.params;
+            const at = spot(ctx);
             // Narrowing only: when() guarantees it.
             if (!at) return;
+            const label = options.label?.(ctx, at) ?? `(${at.x},${at.z})`;
             const before = ctx.distanceTo(at.x, at.z);
             const r = yield* walkTo(ctx, at.x, at.z, at.tolerance, {
                 ...(at.level === undefined ? {} : { level: at.level }),
@@ -156,11 +169,11 @@ export function walkToSpotStep<P extends { at?: At }, M extends object>(failLimi
                 return;
             }
             const why = r.ok ? 'ended away from the spot' : r.reason;
-            yield* log(`walk to (${at.x},${at.z}) failed (${why}): ${r.message}`);
+            yield* log(`walk to ${label} failed (${why}): ${r.message}`);
             if (!r.ok && FINAL_WALK_FAILURES.includes(r.reason))
-                return { fail: `can't walk to (${at.x},${at.z}): ${r.message}` };
+                return { fail: `can't walk to ${label}: ${r.message}` };
             if (fails.add() >= failLimit)
-                return { fail: `${failLimit} walks in a row failed toward (${at.x},${at.z}); last: ${r.message}` };
+                return { fail: `${failLimit} walks in a row failed toward ${label}; last: ${r.message}` };
         },
     };
 }
