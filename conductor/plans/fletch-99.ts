@@ -1,11 +1,12 @@
 // Fletching 1 -> 99 (99 = ~998k XP on this server's level table; 40 = 15.8k).
 // 1 -> 40: knife from the Lumbridge ground spawn, Lumbridge trees -> arrow shafts (187.5 XP/log, stack).
 // 40 -> 99: Seers willows -> Willow longbow -> string, 13 per trip, strings from the Seers bank; when the
-// bank holds < 13 strings, a flax trip (27 flax -> 27 strings) refills it. Slots at Seers: Knife + Adamant axe + 13 strings + 13 logs
+// bank holds < 13 strings, a flax trip (27 flax -> 27 strings) refills it. Slots at Seers: Knife + Steel axe + 13 strings + 13 logs
 // = 28; flax trip: Knife + 27 flax = 28.
 import { definePlan, phase } from '@conductor/lib/plan';
 import bank from '@conductor/tasks/bank';
 import fletching from '@conductor/tasks/fletching';
+import interact from '@conductor/tasks/interact';
 import pickup from '@conductor/tasks/pickup';
 import pick from '@conductor/tasks/pick';
 import spinning from '@conductor/tasks/spinning';
@@ -26,9 +27,19 @@ export default definePlan({
     name: 'fletch-99',
     description: 'Fletching 1-99: Lumbridge arrow shafts to 40, then Seers willow longbows (strung, flax refills)',
     until: v => v.level('fletching') >= 99,
-    bankNeeds: [{ item: 'Adamant axe' }],
+    bankNeeds: [{ item: 'Steel axe' }],
     requires: { 'combat level 5+': v => (v.state.player?.combatLevel ?? 0) >= 5 },
     phases: [
+        phase(
+            interact,
+            {
+                target: 'loc',
+                name: '^Staircase$',
+                option: '^Climb-down$',
+                at: { x: 2475, z: 3401, level: 1, tolerance: 2 },
+            },
+            { name: 'descend', when: v => v.state.player?.level === 1 },
+        ),
         // ---- 40+: Seers
         phase(
             travel,
@@ -37,6 +48,18 @@ export default definePlan({
                 name: 'to-seers',
                 when: v => v.level('fletching') >= 40 && far(v),
             },
+        ),
+        phase(
+            bank,
+            {
+                area: { x: 2727, z: 3494, radius: 3, level: 0 },
+                depositAllExcept: ['Steel axe', 'Bow string'],
+                withdraw: [
+                    { item: 'Knife', count: 1, upTo: true },
+                    { item: 'Willow logs', count: PAIRS, upTo: true },
+                ],
+            },
+            { name: 'get-knife', when: v => v.level('fletching') >= 40 && v.inv('Knife') === 0 && !far(v) },
         ),
         phase(
             fletching,
@@ -62,9 +85,9 @@ export default definePlan({
             bank,
             {
                 area: { x: 2727, z: 3494, radius: 3, level: 0 },
-                depositAllExcept: ['Knife', 'Adamant axe'],
+                depositAllExcept: ['Knife', 'Steel axe'],
                 withdraw: [
-                    { item: 'Adamant axe', count: 1, upTo: true },
+                    { item: 'Steel axe', count: 1, upTo: true },
                     { item: 'Bow string', count: PAIRS, upTo: true },
                 ],
             },
@@ -77,9 +100,9 @@ export default definePlan({
             bank,
             {
                 area: { x: 2727, z: 3494, radius: 3, level: 0 },
-                depositAllExcept: ['Knife', 'Adamant axe'],
+                depositAllExcept: ['Knife', 'Steel axe'],
                 withdraw: [
-                    { item: 'Adamant axe', count: 1, upTo: true },
+                    { item: 'Steel axe', count: 1, upTo: true },
                     { item: 'Bow string', count: PAIRS, upTo: true },
                 ],
             },
@@ -88,7 +111,7 @@ export default definePlan({
                 when: v =>
                     v.level('fletching') >= 40 &&
                     v.inv('Flax') === 0 &&
-                    (v.inv('Adamant axe') === 0 ||
+                    (v.inv('Steel axe') === 0 ||
                         (v.inv('Bow string') < PAIRS &&
                             (v.runs('bank-and-fetch') === 0 ||
                                 (v.bank('Bow string') ?? 0) >= PAIRS ||
@@ -103,7 +126,7 @@ export default definePlan({
                 name: 'flax',
                 when: v =>
                     v.level('fletching') >= 40 &&
-                    v.inv('Adamant axe') > 0 &&
+                    v.inv('Steel axe') > 0 &&
                     v.inv('Bow string') < PAIRS &&
                     v.inv('Willow logs') === 0,
             },
@@ -113,8 +136,21 @@ export default definePlan({
             { tree: 'willow', onFull: 'stop', area: { x: 2711, z: 3509, radius: 9, level: 0 } },
             {
                 name: 'chop',
-                when: v => v.level('fletching') >= 40 && v.inv('Adamant axe') > 0 && v.inv('Bow string') >= PAIRS,
+                when: v => v.level('fletching') >= 40 && v.inv('Steel axe') > 0 && v.inv('Bow string') >= PAIRS,
                 until: v => v.inv('Willow logs') >= PAIRS,
+            },
+        ),
+        // ---- 1-40: axe from the Draynor bank first
+        phase(
+            bank,
+            {
+                area: { x: 3092, z: 3243, radius: 3, level: 0 },
+                depositAllExcept: ['Knife', 'Steel axe', 'Swordfish'],
+                withdraw: [{ item: 'Steel axe', count: 1, upTo: true }],
+            },
+            {
+                name: 'bank-axe',
+                when: v => v.level('fletching') < 40 && v.inv('Steel axe') === 0 && v.worn('Steel axe') === 0,
             },
         ),
         // ---- 1-40: Lumbridge shafts

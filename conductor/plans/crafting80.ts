@@ -81,6 +81,7 @@ export default definePlan({
                 withdraw: [
                     { item: 'Shears', count: 1, upTo: true },
                     { item: 'Wool', count: 5, upTo: true },
+                    { item: 'Coins', count: 200, upTo: true },
                 ],
             },
             {
