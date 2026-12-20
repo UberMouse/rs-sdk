@@ -1,6 +1,5 @@
 // Combat loot: the ground watch that tells the bot's own drops (Iron Man safety), the wanted items, bones.
 import { type BotWorldState, type GroundItem, type NearbyNpc } from '../../../sdk/types';
-import { attackers } from '../../lib/interrupts';
 import { exactName } from '../../lib/util';
 import {
     BONE_NAMES,
@@ -152,9 +151,6 @@ export function lootItems(ctx: Ctx) {
         .filter(i => ownedItem(ctx.memory.ground, sites, i))
         .sort((a, b) => a.distance - b.distance);
 }
-
-/** Nothing is fighting the bot and it is fighting nothing: the moment to loot or to end for a full pack. */
-export const nothingFighting = (ctx: Ctx) => !fighting(ctx.state()) && attackers(ctx.state()).length === 0;
 
 /** `loot` is set, a wanted item lies in reach and the pack is full: the pickup is skipped for want of a slot. */
 export const packBlocksLoot = (ctx: Ctx) => ctx.inventoryFull() && lootItems(ctx).length > 0;

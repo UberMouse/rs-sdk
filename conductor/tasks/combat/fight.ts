@@ -1,4 +1,4 @@
-// Combat fight helpers: gear, style, spell, prayer and dialog checks, kill counting, the kill wait and the attack.
+// Combat fight helpers: gear, style, spell, prayer and dialog checks, kill counting, the kill wait, the attack and the return-to-area step.
 import { type BotWorldState, type NearbyNpc } from '../../../sdk/types';
 import { attack } from '../../actions/attack';
 import { prayerActive, prayerIndex } from '../../actions/prayer';

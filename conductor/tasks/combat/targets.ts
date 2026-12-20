@@ -16,6 +16,9 @@ import { type CombatParams, type Ctx, FINISH_COOLDOWN_TICKS, finisherFor, NO_FOO
  */
 export const fighting = (s: BotWorldState) => !!s.player?.combat.inCombat && s.player.combat.targetIndex >= 0;
 
+/** Nothing is fighting the bot and it is fighting nothing: the moment to loot or to end for a full pack. */
+export const nothingFighting = (ctx: Ctx) => !fighting(ctx.state()) && attackers(ctx.state()).length === 0;
+
 /** Highest NPC combat level to fight; without food the engine can only wait out low HP, so it is capped. */
 export function levelLimit(s: BotWorldState, p: CombatParams) {
     const limit = uncappedLimit(s, p);
