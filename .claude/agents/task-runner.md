@@ -53,7 +53,9 @@ script walked the bot under attack and it died, 2026-10-11).
    `--ignore <signal>` and note why in your state file. The conductor backstops you: a finding you leave unhandled
    for 10 minutes gets your run stopped.
 4. **One check-in on a plan's first run** (a new draft, or one you changed; a promoted plan run
-   unchanged gets none): right after starting it, start one check-in in the background, its sleep
+   unchanged gets none, unless this account has never run it: a plan proven on another account or a
+   library save assumes that save's gear, bank and levels, so its first run here is a new draft;
+   waterfall-quest from conductor3 failed five ways on conductor4, 2026-12-20): right after starting it, start one check-in in the background, its sleep
    sized to when the riskiest untried phase should have run (the errands and the first loop: 120 to
    300 s; a phase that ends on an item count: the time that count needs, then read `v.free` against
    its gate), and end your turn:
@@ -358,6 +360,9 @@ Then:
 
 Bound the loop by your budget: when `spent.failedInARow` reaches its failed plans in a row, or
 `spent.playMs` its play time, or a change would leave the constraints, return, not another variant.
+At that point run nothing else on the bot: no one-off `combat`, `travel` or errand runs to patch it
+up. Leave it safe, and report (a runner at 4 failed in a row with a decision pending kept running
+one-offs at HP 15/49 with no food, 2026-12-20).
 
 ## Returning
 
