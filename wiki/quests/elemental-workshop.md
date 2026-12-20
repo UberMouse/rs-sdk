@@ -19,7 +19,6 @@
 
 ## Plan gotchas
 
-- At Attack 99 the `defend` combat phase fails preflight unless it sets skill Strength and `allowMaxed`. [v 2026-12-21 conductor4 local]
 - Needle, thread and hammer are not in a typical bank: buy the hammer at the Rimmington general store and needle and thread at Rommik (2946,3205) ([shops](../../learnings/shops.md)); coal from the Falador rocks (2907,3360). The `qs-ew-prep` draft fetched all three in 100 s. [v 2026-12-21 conductor4 local]
 
 ## Rewards
