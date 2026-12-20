@@ -9,7 +9,7 @@ import type { Phase, PlanView } from './plan';
 import { phase } from './plan';
 import { guardLabel } from './interrupts';
 import type { TaskResult } from './task';
-import { exactName } from './util';
+import { exactName, INVENTORY_SLOTS } from './util';
 import { place } from './places';
 import { SLAYER_MASTERS, type SlayerMaster } from './slayer';
 import bank from '../tasks/bank';
@@ -179,7 +179,8 @@ const BARRIER = {
 };
 /** The temple's east trapdoor, on the Morytania side: lands by Drezel at (3440,9887). */
 const EAST_TRAPDOOR = { x: 3422, z: 3485, tolerance: 1 };
-const bankArea = (id: BankId) => place(`bank:${id}`).area(4);
+/** Floor 0 explicitly: a walk with no floor stays on the bot's own, and from the Tower's first floor the surface bank is then unreachable. */
+const bankArea = (id: BankId) => ({ ...place(`bank:${id}`).area(4), level: 0 });
 
 /**
  * The Slayer shop's gear (skill_slayer/configs/slayershop.inv, slayer.obj, scripts/slayer_equipment.rs2 for the wear
@@ -799,6 +800,35 @@ const leavingMorytania = (spec: SlayerPlanSpec, v: PlanView) => {
     const s = spotOf(spec, v.slayer?.key);
     return !(s?.quest !== undefined && ready(s, v) && (foodN(v) >= minFood(s, v) || bankHasFood(v)));
 };
+/** The fish a restock or top-up at a bank takes up to: the most of any spot banked there, at least 10. */
+const takeAt = (spec: SlayerPlanSpec, id: BankId) =>
+    Math.max(...spec.spots.filter(s => s.bank === id).map(s => s.food.take), 10);
+/** Fish of any kind the bank is known to hold (0 until the bank was seen open: a top-up needs it seen, a restock does not). */
+const bankFood = (v: PlanView) => FOOD.reduce((n, f) => n + (v.bank(f) ?? 0), 0);
+/**
+ * The bot is bound for a fightable spot, carries the fish to enter it (`minFood`) but not its target (`food.take`), and the
+ * bank is known to hold some: it tops up first. Not once at the spot (a quest spot: in Morytania; any other: near its area),
+ * where a retry of the fight is no reason for a trip. The bank is seen open by the restock that ran before the task.
+ */
+const topUpDue = (spec: SlayerPlanSpec, v: PlanView) => {
+    const s = spotOf(spec, v.slayer?.key);
+    if (!s || !ready(s, v) || !equipped(s, v)) return false;
+    const n = foodN(v);
+    // What a top-up can reach: the bank's take (not the spot's), and the room the kept items leave in the pack.
+    const reach = Math.min(
+        s.food.take,
+        takeAt(spec, bankNow(spec, v)),
+        INVENTORY_SLOTS - (v.state.inventory.length - n),
+    );
+    if (n < minFood(s, v) || n >= reach || bankFood(v) === 0) return false;
+    if (s.quest !== undefined) return !inMorytania(v);
+    return !v.within({
+        x: s.area.x,
+        z: s.area.z,
+        radius: s.area.radius + 25,
+        ...(s.area.level !== undefined && { level: s.area.level }),
+    });
+};
 /** The task has a spot the bot can fight now. */
 export const fightable = (spec: SlayerPlanSpec, v: PlanView): boolean => {
     const s = spotOf(spec, v.slayer?.key);
@@ -1141,7 +1171,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
         phases.push(
             phase(
                 travel,
-                { to: { x: bankArea(id).x, z: bankArea(id).z }, tolerance: 4, flee: true },
+                { to: { x: bankArea(id).x, z: bankArea(id).z, level: bankArea(id).level }, tolerance: 4, flee: true },
                 {
                     name: `flee-${id}`,
                     when: v => outside(v) && starving(v) && bankNow(spec, v) === id,
@@ -1214,28 +1244,40 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
         );
     }
     phases.push(...gearPhases(spec, outside));
+    /** The restock's bank task params: up to `take` fish in all, the kinds in preference order. */
+    const restockParams = (id: BankId) => {
+        const take = takeAt(spec, id);
+        return {
+            area: bankArea(id),
+            depositAllExcept: KEEP,
+            // The shortfall of the first kind the bank holds, then the next.
+            withdraw: FOOD.map(item => ({ item, count: take, upTo: true, fillTo: { items: FOOD, count: take } })),
+        };
+    };
+    // Before the way in (the barrier and the walk to the spot): a pack above the spot's minimum but short of its target is
+    // topped up while the bank holds fish, instead of going to the fight with the bare minimum. Never for a ladder spot: its enter phase comes first.
+    for (const id of banks) {
+        phases.push(
+            phase(bank, restockParams(id), {
+                name: `topup-${id}`,
+                when: v =>
+                    outside(v) &&
+                    topUpDue(spec, v) &&
+                    bankNow(spec, v) === id &&
+                    !v.lastDone(`restock-${id}`, `topup-${id}`) &&
+                    !v.lastFailed(`topup-${id}`),
+                onFail: 'continue',
+                maxFails: 2,
+            }),
+        );
+    }
     if (spec.spots.some(sp => sp.quest !== undefined)) phases.push(...towerPhases(spec));
     for (const id of banks) {
-        const take = Math.max(...spec.spots.filter(s => s.bank === id).map(s => s.food.take), 10);
         phases.push(
-            phase(
-                bank,
-                {
-                    area: bankArea(id),
-                    depositAllExcept: KEEP,
-                    // Up to `take` fish in all, the kinds in preference order: the shortfall of the first the bank holds, then the next.
-                    withdraw: FOOD.map(item => ({
-                        item,
-                        count: take,
-                        upTo: true,
-                        fillTo: { items: FOOD, count: take },
-                    })),
-                },
-                {
-                    name: `restock-${id}`,
-                    when: v => outside(v) && foodLow(spec, v) && bankHasFood(v) && bankNow(spec, v) === id,
-                },
-            ),
+            phase(bank, restockParams(id), {
+                name: `restock-${id}`,
+                when: v => outside(v) && foodLow(spec, v) && bankHasFood(v) && bankNow(spec, v) === id,
+            }),
         );
     }
     for (const s of spec.spots.filter(sp => sp.via)) {
@@ -1285,7 +1327,9 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                         name: `fight-${slug(s.key)}-${skill.toLowerCase()}`,
                         when: v =>
                             trainSkill(train, v) === skill && fightOn(s, v) && (!s.ladder || insideLadder(s.ladder, v)),
-                        until: finished,
+                        // Also the fish falling under the spot's minimum: the fight is left with that buffer, so the way out to the
+                        // bank (down the Tower's stairs, past what hunts there) is made on fish, not at zero where the exit is a death.
+                        until: v => finished(v) || foodN(v) < minFood(s, v),
                         // A death ends the plan (the gear and food are gone); anything else (a respawn that took too long) is tried again.
                         onFail: r => (r.endedBy === guardLabel('death') || unreachable(s, r) ? 'fail' : 'retry'),
                         // A spot with few spawns ends a run `no free reachable` after kills (each run did XP), and

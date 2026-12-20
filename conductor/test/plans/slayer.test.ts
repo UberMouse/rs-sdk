@@ -273,6 +273,76 @@ describe('slayer-vannaka: choosing the phase', () => {
         expect(chosen(vannaka, view({ task: 'Bloodveld', fish: 2, bankFish: 0, ...inTower }))).toBe('morytania-open');
     });
 
+    test('a restock or flee from the Tower first floor targets the surface: floor 0, so the walk plans the stairs down', () => {
+        const inTower = { pip: true, at: [3422, 3564] as [number, number], level: 1 };
+        for (const task of ['Bloodveld', 'Infernal Mages']) {
+            const starving = view({ task, fish: 0, bankFish: 30, fighting: 'Bloodveld', ...inTower });
+            expect(chosen(vannaka, starving)).toBe('flee-canifis-bank');
+            expect(chosen(vannaka, view({ task, fish: 0, bankFish: 30, ...inTower }))).toBe('restock-canifis-bank');
+        }
+        expect(phaseOf(vannaka, 'flee-canifis-bank').params).toMatchObject({ to: { level: 0 }, flee: true });
+        // Every bank area names floor 0, so no restock walk takes the bot's own floor for the bank's.
+        for (const p of vannaka.phases.filter(x => /^restock-|^topup-/.test(x.name))) {
+            expect(p.params).toMatchObject({ area: { level: 0 } });
+        }
+        for (const p of vannaka.phases.filter(x => /^flee-.*bank$/.test(x.name))) {
+            expect(p.params).toMatchObject({ to: { level: 0 } });
+        }
+    });
+
+    test('a pack above the spot minimum but under its target is topped up at the master bank before the way in', () => {
+        // Bloodveld wants 24 fish, 7 the least, but Edgeville takes 16 (its own spots' most): 7 left, the bank holds fish.
+        const outside = { task: 'Bloodveld', pip: true, at: [3094, 3492] as [number, number], bankFish: 40 };
+        expect(chosen(vannaka, view({ ...outside, fish: 7 }))).toBe('topup-edgeville-bank');
+        expect(chosen(vannaka, view({ ...outside, fish: 15 }))).toBe('topup-edgeville-bank');
+        // At what this bank takes, though under the spot's 24: on to the barrier talk, and not back to the bank after it.
+        expect(chosen(vannaka, view({ ...outside, fish: 16 }))).toBe('tower-drezel');
+        expect(chosen(vannaka, view({ ...outside, fish: 16, last: { phase: 'tower-drezel', status: 'done' } }))).toBe(
+            'tower-drezel',
+        );
+        // A failed top-up is skipped, not retried or fatal.
+        expect(
+            chosen(vannaka, view({ ...outside, fish: 7, last: { phase: 'topup-edgeville-bank', status: 'failed' } })),
+        ).toBe('tower-drezel');
+        expect(phaseOf(vannaka, 'topup-edgeville-bank')).toMatchObject({ onFail: 'continue', maxFails: 2 });
+        // Just topped up (the bank held too little to fill it): not again, the way in goes on.
+        expect(
+            chosen(vannaka, view({ ...outside, fish: 10, last: { phase: 'topup-edgeville-bank', status: 'done' } })),
+        ).toBe('tower-drezel');
+        // The bank not seen yet, or seen with no fish: no trip to make.
+        expect(chosen(vannaka, view({ task: 'Bloodveld', pip: true, fish: 7 }))).toBe('tower-drezel');
+        expect(chosen(vannaka, view({ ...outside, bankFish: 0, fish: 7 }))).toBe('tower-drezel');
+        // Below the minimum it is the restock; at the spot, a retry of the fight is no reason to leave.
+        expect(chosen(vannaka, view({ ...outside, fish: 3 }))).toBe('restock-edgeville-bank');
+        expect(
+            chosen(vannaka, view({ task: 'Bloodveld', pip: true, bankFish: 40, fish: 8, at: [3421, 3562], level: 1 })),
+        ).toBe('fight-bloodveld');
+        // A dungeon spot: topped up from afar, not once near it.
+        expect(chosen(vannaka, view({ task: 'Hill Giants', bankFish: 40, fish: 15 }))).toBe('topup-edgeville-bank');
+        expect(chosen(vannaka, view({ task: 'Hill Giants', bankFish: 40, fish: 9, at: [3107, 9834] }))).toBe(
+            'fight-hill-giants',
+        );
+        // The top-up takes the same fish as the restock.
+        expect(phaseOf(vannaka, 'topup-edgeville-bank').params).toEqual(
+            phaseOf(vannaka, 'restock-edgeville-bank').params,
+        );
+    });
+
+    test('a fight is left with the spot minimum of fish still in the pack, so the exit to the bank is made on fish', () => {
+        const inTower = { pip: true, at: [3421, 3562] as [number, number], level: 1 };
+        const until = phaseOf(vannaka, 'fight-bloodveld-strength').until!;
+        expect(until(view({ task: 'Bloodveld', fish: 24, ...inTower }))).toBe(false);
+        expect(until(view({ task: 'Bloodveld', fish: 7, ...inTower }))).toBe(false);
+        expect(until(view({ task: 'Bloodveld', fish: 6, ...inTower }))).toBe(true);
+        // Then the restock (not the flee, which is for no fish at all), walked on the fish left.
+        const left = view({ task: 'Bloodveld', fish: 6, bankFish: 30, ...inTower });
+        expect(chosen(vannaka, left)).toBe('restock-canifis-bank');
+        expect(TOWER_SPOTS.filter(s => s.area.level === 1).every(s => s.food.min >= 5)).toBe(true);
+        // A Nose peg fight against the specters keeps double that buffer.
+        const specters = phaseOf(vannaka, 'fight-aberrant-specters-strength').until!;
+        expect(specters(view({ task: 'Aberrant Specters', fish: 13, ...inTower }))).toBe(true);
+    });
+
     test('a barrier that refused the bot (stage 60 only) is not tried again: out of the dungeon, then rerolled', () => {
         const dungeon: [number, number] = [3440, 9889];
         const refused = { task: 'Bloodveld', pip: true, at: dungeon, ran: { 'tower-drezel': 1, 'tower-barrier': 1 } };
