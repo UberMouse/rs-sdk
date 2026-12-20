@@ -84,6 +84,10 @@ export default definePlan({
     description:
         'Waterfall Quest: food, rope, runes, Almera, Hudon, Hadley book, Golrie cellar, Glarial tomb, falls, pillars, statue, chalice.',
     requires: { ...QUEST_TAB_REQUIRED },
+    // The shopping bill is 12,360 gp (helm 3520, body 5200, legs 2600, scimitar 1040), so the bank must hold 12,400 gp
+    // between pack and bank. Once the gear is bought, or the quest is under way, the gp is spent: no check.
+    bankNeeds: [{ item: 'Coins', count: 12400 }],
+    needsUnless: v => bought(v) || v.quest(Q) !== 'none',
     // The stage as far as the client can show it: the quest tab, the gear bought, the quest items fetched and the place.
     // The fish phases and the food they gather do not enter, so a fish/bank cycle is no progress.
     progress: v =>
@@ -653,7 +657,7 @@ export default definePlan({
             {
                 area: { x: 2947, z: 3368, radius: 5 },
                 depositAllExcept: ['Coins', 'Swordfish', 'Tuna'],
-                withdraw: [{ item: 'Coins', count: 11000, upTo: true }],
+                withdraw: [{ item: 'Coins', count: 13000, upTo: true }],
             },
             { name: 'prep-bank', when: v => v.quest(Q) === 'none' && v.runs('prep-bank') === 0 },
         ),
@@ -689,7 +693,11 @@ export default definePlan({
         ),
         phase(
             shop,
-            { npc: 'Zeke', at: { x: 3288, z: 3190 }, buy: [{ item: 'Mithril scimitar', count: 1 }] },
+            {
+                npc: 'Zeke',
+                at: { x: 3288, z: 3190 },
+                buy: [{ item: 'Mithril scimitar', count: 1, maxUnitPrice: 1100 }],
+            },
             {
                 name: 'buy-scimitar',
                 obtains: ['Mithril scimitar'],

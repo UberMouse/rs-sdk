@@ -22,8 +22,9 @@ export default definePlan({
     name: 'fm-99',
     description: 'Firemaking 1-99: Lumbridge trees to 30, Draynor willows after.',
     requires: { 'combat level 45+': v => (v.state.player?.combatLevel ?? 0) >= 45 },
-    // Any axe will do (the chop phases take any); the Adamant axe is what the fetch withdraws. A tinderbox is bought.
-    bankNeeds: [{ item: /^(?!broken ).* axe$/i, label: 'axe' }],
+    // The fetch phases withdraw the Adamant axe. A tinderbox is not required: it is bought at Falador or taken from the
+    // bank by the fetch phases.
+    bankNeeds: [{ item: 'Adamant axe' }],
     until: v => v.level('Firemaking') >= 99,
     phases: [
         phase(
@@ -44,6 +45,7 @@ export default definePlan({
                 until: v => v.level('Firemaking') >= 99,
             },
         ),
+        // Stands before the fetch phases so the assumed-items lint sees the tinderbox as obtained.
         phase(
             shop,
             { npc: 'Shop keeper', at: { x: 2956, z: 3388 }, buy: [{ item: 'Tinderbox', count: 1, maxUnitPrice: 10 }] },

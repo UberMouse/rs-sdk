@@ -224,7 +224,9 @@ export function shortNeeds(s: BotWorldState, needs: PlanNeed[]): string[] {
 
 /**
  * The bank needs a state and a bank record are short of, as `N Label (held H, bank B)` phrases: a need counts the pack,
- * what is worn and the bank, so an item withdrawn since the bank was read still counts.
+ * what is worn and the bank, so an item withdrawn since the bank was read still counts. Limitation: the bank record is
+ * the last list seen open, so items withdrawn in the last open tick count in both held and bank, and a count-based need
+ * can pass when slightly short; a single-item need is exact.
  */
 export function shortBankNeeds(s: BotWorldState, bank: ReadonlyMap<string, number>, needs: PlanNeed[]): string[] {
     const out: string[] = [];
@@ -296,7 +298,9 @@ export interface PlanDef {
      * the first loop after it has been seen open (the plan's first bank phase), before any later phase is chosen: a
      * short one ends the plan `failed` with `plan needs 1 Rune scimitar (held 0, bank 0)`. Named here, `assumed-items`
      * (lib/plan-warnings.ts) takes the item as declared. `needsUnless` skips this check too. A plan that never opens
-     * the bank is never checked.
+     * the bank is never checked. The bank record is the last list seen open, so items withdrawn in the last open tick
+     * count in both held and bank: a count-based need (Coins 1600, food) can pass when slightly short; a single-item
+     * need is exact.
      */
     bankNeeds?: PlanNeed[];
     /**
@@ -947,9 +951,9 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
         return finish('error', errMessage(e));
     }
 
-    // Start-only needs: a resumed plan (the gate holds) has used some up.
     /** `bankNeeds` not yet checked: they wait for the first sight of the open bank. */
     let bankNeedsPending = !!def.bankNeeds?.length;
+    // `needs` are start-only (a resumed plan has used some up); `needsUnless` also cancels the later bankNeeds check.
     if (def.needs?.length || def.bankNeeds?.length) {
         try {
             const fv = view(first);

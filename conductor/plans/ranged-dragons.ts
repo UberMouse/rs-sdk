@@ -35,8 +35,7 @@ export default definePlan({
     method: 'baby-blue-dragons-taverley',
     description: 'Ranged (Oak shortbow, Steel arrows) and Prayer on Taverley baby blue dragons',
     requires: { 'Dusty key': v => v.inv('Dusty key') > 0 || !below(v) },
-    // the Excalibur is the one thing no shop sells (the bow and arrows are bought at Lowe's)
-    bankNeeds: [{ item: 'Excalibur' }],
+    // The Excalibur (no shop sells it) is optional: the defend phase continues without it, so it is no bankNeed.
     until: v => v.level('Ranged') >= 99,
     phases: [
         // the errand first, so the bow it buys is known to the plan before the fights name it
