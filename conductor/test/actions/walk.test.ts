@@ -1,7 +1,9 @@
-import { describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import type { ActionResult, BotAction, BotWorldState, NearbyLoc } from '../../../sdk/types';
 import {
+    clearLockedDoors,
     DOOR_OPEN_TICKS,
+    LOCKED_DOOR_TTL_TICKS,
     WALK_BASE_TICKS,
     WALK_MAX_TICKS,
     WALK_RESERVE_TICKS,
@@ -324,6 +326,10 @@ function doorAnswers(...answers: DoorAnswer[]) {
 }
 
 describe('walkTo: doors', () => {
+    // The memory of locked doors is the process's: each test starts with none.
+    beforeEach(clearLockedDoors);
+    afterEach(clearLockedDoors);
+
     test('a door on the route is opened as the bot comes within reach, then walked through', async () => {
         const w = await walk(corridor(), DEST.x, DEST.z, 0, {
             paths: throughDoor,
@@ -370,6 +376,101 @@ describe('walkTo: doors', () => {
         expect(paths.queries.map(q => q.avoid)).toEqual([[], [DOOR]]);
         expect(w.logs).toEqual(['walk: door at (3200, 3205) is locked; routing around it']);
         expect(w.sends.filter(s => s === 'Open Door')).toHaveLength(1);
+    });
+
+    test('a door found locked is routed around from the first route of the later walks of the process, until it may have been unlocked', async () => {
+        const [south, north] = [{ x: DEST.x, z: 3204 }, DEST];
+        const paths = fakePaths(
+            (from, to, avoid) =>
+                avoid.length
+                    ? {
+                          success: true,
+                          reachedDestination: true,
+                          waypoints: route(
+                              ...(to.z > from.z
+                                  ? [
+                                        { x: GAP_X, z: 3204 },
+                                        { x: GAP_X, z: 3206 },
+                                    ]
+                                  : [
+                                        { x: GAP_X, z: 3206 },
+                                        { x: GAP_X, z: 3204 },
+                                    ]),
+                              to,
+                          ),
+                      }
+                    : { success: true, reachedDestination: true, waypoints: route(DOOR, to) },
+            [DOOR],
+        );
+        const driver = new TimelineDriver(corridor(), {
+            react: walking(doorAnswers('locked'), wall),
+        });
+        const mk = () => ({ state: () => driver.state(), pathfinder: paths });
+        const opens = () => driver.commands.filter(c => c.type === 'send' && c.action.reason === 'Open Door').length;
+        const go = (x: number, z: number) => interpret(walkTo(mk(), x, z, 0), { driver });
+        await go(north.x, north.z);
+        expect(opens()).toBe(1);
+        // Back and again, each walk a run of its own: the first route already avoids the door.
+        await go(south.x, south.z);
+        await go(north.x, north.z);
+        expect(opens()).toBe(1);
+        expect(paths.queries.at(-1)?.avoid).toEqual([DOOR]);
+        // Past its time it may be unlocked: the next walk tries it again.
+        await interpret(ticks(LOCKED_DOOR_TTL_TICKS), { driver });
+        await go(south.x, south.z);
+        await go(north.x, north.z);
+        expect(opens()).toBe(2);
+    });
+
+    test('a remembered locked door that is the only way is tried afresh', async () => {
+        const paths = fakePaths(
+            (_from, _to, avoid) =>
+                avoid.length
+                    ? { success: false, waypoints: [], error: 'no route' }
+                    : { success: true, reachedDestination: true, waypoints: route(DOOR, DEST) },
+            [DOOR],
+        );
+        const driver = new TimelineDriver(corridor(), {
+            react: walking(doorAnswers('locked', 'open'), wall),
+        });
+        const mk = () => ({ state: () => driver.state(), pathfinder: paths });
+        const opens = () => driver.commands.filter(c => c.type === 'send' && c.action.reason === 'Open Door').length;
+        const first = await interpret(walkTo(mk(), DEST.x, DEST.z, 0), { driver });
+        expect(first.kind === 'returned' && first.value.ok).toBe(false);
+        expect(opens()).toBe(1);
+        // The next walk starts avoiding it, finds no way, forgets it and opens it.
+        const second = await interpret(walkTo(mk(), DEST.x, DEST.z, 0), { driver });
+        expect(second.kind === 'returned' && second.value.ok).toBe(true);
+        expect(opens()).toBe(2);
+    });
+
+    test('the toll gate found impassable without coins is not remembered', async () => {
+        const gate = door(3268, 3227);
+        const west = { x: 3262, z: 3227 };
+        const east = { x: 3275, z: 3227 };
+        // The first route runs through the gate (as when the coins were spent on the way), the rest find none.
+        let queries = 0;
+        const paths = fakePaths(
+            () =>
+                queries++ === 0
+                    ? { success: true, reachedDestination: true, waypoints: route(gate, east) }
+                    : { success: false, waypoints: [], error: 'no route' },
+            [gate],
+        );
+        const at = (coins: number) => {
+            const w = world()
+                .player({ at: west })
+                .loc('Large door', gate.x, gate.z, { id: 1, options: ['Open'] });
+            return (coins ? w.inv('Coins', coins) : w).series(1);
+        };
+        const poor = new TimelineDriver(at(0), { react: walking() });
+        await interpret(walkTo({ state: () => poor.state(), pathfinder: paths }, east.x, east.z, 0), { driver: poor });
+        expect(poor.commands.some(c => c.type === 'log' && /Al Kharid toll gate/.test(c.msg))).toBe(true);
+        // Later with the coins the first route does not avoid the gate.
+        paths.queries.length = 0;
+        const rich = new TimelineDriver(at(100), { react: walking() });
+        await interpret(walkTo({ state: () => rich.state(), pathfinder: paths }, east.x, east.z, 0), { driver: rich });
+        expect(paths.queries[0]?.avoid).toEqual([]);
     });
 
     test('a door whose op is Unlock is unlocked like an Open', async () => {

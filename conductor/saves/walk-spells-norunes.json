@@ -1,0 +1,76 @@
+{
+    "name": "walk-spells-norunes",
+    "purpose": "Port Sarim, Magic 45, no runes: the on-foot baseline of walk-spells (same walk, nothing to cast)",
+    "source": {
+        "kind": "generated",
+        "spec": {
+            "position": {
+                "x": 3027,
+                "z": 3218
+            },
+            "skills": {
+                "Magic": 45,
+                "Hitpoints": 30
+            },
+            "inventory": [
+                {
+                    "id": 995,
+                    "count": 500
+                }
+            ]
+        }
+    },
+    "sha1": "5cdcec6139fd34542d4dc757b6344d5797c38e9b",
+    "createdAt": "2026-12-20T22:23:00.304Z",
+    "saveVersion": 6,
+    "summary": {
+        "position": {
+            "x": 3027,
+            "z": 3218,
+            "level": 0
+        },
+        "levels": {
+            "Hitpoints": 30,
+            "Magic": 45
+        },
+        "inventory": [
+            {
+                "id": 995,
+                "name": "coins",
+                "count": 500
+            }
+        ],
+        "worn": [],
+        "bank": [],
+        "varps": {
+            "4": -1,
+            "9": -1,
+            "13": -1,
+            "16": -1,
+            "28": -1,
+            "41": -1,
+            "54": -1,
+            "55": -1,
+            "56": -1,
+            "64": -1,
+            "104": -1,
+            "119": -1,
+            "120": -1,
+            "121": -1,
+            "123": -1,
+            "126": -1,
+            "163": -1,
+            "181": -1,
+            "205": -1,
+            "209": -1,
+            "217": -1,
+            "218": -1,
+            "257": -1,
+            "275": -1,
+            "276": -1,
+            "281": 1000,
+            "284": -1
+        },
+        "ironman": null
+    }
+}

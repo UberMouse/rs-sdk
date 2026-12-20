@@ -1,0 +1,125 @@
+// walkTo with a spellbook teleport (actions/teleport.ts TELEPORTS) in the plan, over the world index: a far
+// destination beside Lumbridge's landing, so the cast saves ticks over the run there.
+import { describe, expect, test } from 'bun:test';
+import type { BotAction, BotWorldState } from '../../../sdk/types';
+import {
+    SPELL_CAST_TICKS,
+    SPELL_MIN_SAVING_TICKS,
+    type WalkOptions,
+    type WalkResult,
+    walkTo,
+} from '../../actions/walk';
+import { type Effect, TimelineDriver } from '../../core/drivers/timeline';
+import { interpret } from '../../core/interpret';
+import { straightPaths } from '../paths';
+import { walking } from '../react';
+import { world } from '../world';
+
+// Port Sarim to the Lumbridge castle courtyard: about 100 run ticks on foot over the world index's graph.
+const FAR = { x: 3027, z: 3218 };
+const DEST = { x: 3223, z: 3218 };
+const LANDING = { x: 3221, z: 3218 };
+
+const base = world().player({ at: FAR }).skill('Magic', 45, 0);
+const equipped = base.inv('Air rune', 3).inv('Earth rune', 1).inv('Law rune', 1);
+
+/** The game's answer to the Lumbridge cast: the bot lands (`refuse`: a message, nothing moves). */
+const game = (refuse = false) =>
+    walking((a: BotAction): Effect | undefined => {
+        if (a.type !== 'clickComponent' || a.componentId !== 1167) return undefined;
+        return refuse
+            ? t => world(t).message('You do not have enough Law Runes to cast this spell.').build()
+            : t =>
+                  world(t)
+                      .player({ at: LANDING })
+                      .skill('Magic', 45, 410)
+                      .inv('Air rune', 0)
+                      .inv('Earth rune', 0)
+                      .inv('Law rune', 0)
+                      .build();
+    });
+
+async function walk(first: BotWorldState, react: ReturnType<typeof game>, opts?: WalkOptions) {
+    const driver = new TimelineDriver([first], { react });
+    const ctx = { state: () => driver.state(), pathfinder: straightPaths() };
+    const run = await interpret(walkTo(ctx, DEST.x, DEST.z, 0, { spells: true, ...opts }), { driver });
+    if (run.kind !== 'returned') throw new Error(`walk did not return: ${JSON.stringify(run)}`);
+    const casts = driver.commands.flatMap(c =>
+        c.type === 'send' && c.action.type === 'clickComponent' ? [c.action.reason] : [],
+    );
+    const logs = driver.commands.flatMap(c => (c.type === 'log' ? [c.msg] : []));
+    return { result: run.value as WalkResult, casts, logs, ticks: driver.state().tick - first.tick, driver };
+}
+
+describe('walkTo by spell teleport', () => {
+    test('with the runes and the level it casts, then walks on from the landing', async () => {
+        const w = await walk(equipped.build(), game());
+        expect(w.result.ok).toBe(true);
+        expect(w.casts).toEqual(['cast Lumbridge Teleport']);
+        const p = w.driver.state().player!;
+        expect({ x: p.worldX, z: p.worldZ }).toEqual(DEST);
+    });
+
+    test('the cast is cheaper than running: the walk takes under the cast and the short run', async () => {
+        const w = await walk(equipped.build(), game());
+        expect(w.ticks).toBeLessThan(SPELL_CAST_TICKS + 20);
+    });
+
+    test('without law runes it walks', async () => {
+        const w = await walk(base.inv('Air rune', 3).inv('Earth rune', 1).build(), game());
+        expect(w.casts).toEqual([]);
+        expect(w.result.ok).toBe(true);
+    });
+
+    test('a worn staff stands in for its rune', async () => {
+        const w = await walk(
+            base.inv('Air rune', 3).inv('Law rune', 1).equipment({ name: 'Staff of earth', id: 1385 }).build(),
+            game(),
+        );
+        expect(w.casts).toEqual(['cast Lumbridge Teleport']);
+    });
+
+    test('below the spell level it walks', async () => {
+        const w = await walk(equipped.skill('Magic', 30, 0).build(), game());
+        expect(w.casts).toEqual([]);
+    });
+
+    test('by default (spells not opted in) it walks on foot while holding the runes', async () => {
+        const w = await walk(equipped.build(), game(), { spells: undefined });
+        expect(w.casts).toEqual([]);
+        expect(w.result.ok).toBe(true);
+        expect(w.driver.state().inventory.find(i => i.name === 'Law rune')?.count).toBe(1);
+    });
+
+    test('opted out (spells: false) it walks', async () => {
+        const w = await walk(equipped.build(), game(), { spells: false });
+        expect(w.casts).toEqual([]);
+        expect(w.result.ok).toBe(true);
+    });
+
+    // teleport.rs2 deletes (or, for the barrel, refuses on) these: a cast would lose them.
+    test.each(['Plague sample', 'Karamjan rum', 'Monkey', 'Ana in a barrel'])('holding %s it walks', async item => {
+        const w = await walk(equipped.inv(item, 1, { id: 60_000 }).build(), game());
+        expect(w.casts).toEqual([]);
+        expect(w.result.ok).toBe(true);
+    });
+
+    test('a leg that saves under SPELL_MIN_SAVING_TICKS on foot is not cast', async () => {
+        const near = equipped.player({ at: { x: DEST.x - SPELL_MIN_SAVING_TICKS, z: DEST.z } });
+        const w = await walk(near.build(), game());
+        expect(w.casts).toEqual([]);
+        expect(w.result.ok).toBe(true);
+    });
+
+    test('a cast the game refuses is given up on and the walk goes on foot', async () => {
+        const w = await walk(equipped.build(), game(true));
+        expect(w.casts).toEqual(['cast Lumbridge Teleport']);
+        expect(w.result.ok).toBe(true);
+        expect(w.logs.some(l => /Lumbridge Teleport no-runes/.test(l))).toBe(true);
+    });
+
+    test('in the Wilderness above level 20 it is not planned', async () => {
+        const w = await walk(equipped.player({ at: { x: 3200, z: 3700 } }).build(), game());
+        expect(w.casts).toEqual([]);
+    });
+});

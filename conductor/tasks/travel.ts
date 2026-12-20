@@ -66,6 +66,12 @@ const Params = z.object({
         .describe(
             'Opt in to the Wilderness: `to` and the waypoints may lie in it, and the Wilderness guard stands down (death still ends the run).',
         ),
+    spells: z
+        .boolean()
+        .default(false)
+        .describe(
+            'Let the walk cast a spellbook teleport (Lumbridge, Varrock, ...) when it saves a long walk. It spends law and other runes a plan may need later, so set it only when none are carried for another purpose.',
+        ),
     minFood: z
         .number()
         .int()
@@ -138,7 +144,10 @@ export default defineTask({
         `\`flee\`, once out of combat there, failing if still in combat after ${FLEE_SETTLE_LOOPS} ticks). Fails where ` +
         `the route breaks: no path, a locked gate, or ${WALK_FAIL_LIMIT} failed walks in a row. Never enters the ` +
         'Wilderness unless `wilderness: true`.',
-    rules: ['Without `wilderness: true`, `to` and every waypoint must lie outside the Wilderness.'],
+    rules: [
+        'Without `wilderness: true`, `to` and every waypoint must lie outside the Wilderness.',
+        'The walk stays on foot unless `spells: true`; a cast spends runes (law runes above all) and is never made while the pack holds an item the teleport deletes.',
+    ],
     spots: [
         "The Gnome Stronghold's agility course start is {x:2474,z:3436}; the route from Lumbridge (about 700 tiles) " +
             'crosses White Wolf Mountain, where wolves attack and cost HP.',
@@ -216,6 +225,7 @@ export default defineTask({
                 const r: WalkResult = yield* walkTo(ctx, goal.x, goal.z, tolerance, {
                     ...(wp ? {} : { level: to.level }),
                     met: ctx.params.met,
+                    spells: ctx.params.spells,
                 });
                 if (r.ok) {
                     WALK_FAILS.clear(ctx);

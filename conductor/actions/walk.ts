@@ -3,9 +3,9 @@
 // Differences from bot.walkTo:
 // - Routes come from `ctx.pathfinder` (default `collisionPaths`, the SDK's collision data as
 //   sdk.findPath reads it), so a unit test supplies its own.
-// - A door given up on (locked, or out of reach three times) is routed around for the rest of this walk
-//   only; upstream blocks it for 30 s of wall clock across the SDK session. A caller that walks again
-//   tries it again.
+// - A door given up on (out of reach three times, a web not cut) is routed around for the rest of this walk
+//   only; one found locked is routed around by every later walk of the process for LOCKED_DOOR_TTL_TICKS (lockedDoors). Upstream blocks
+//   either for 30 s of wall clock across the SDK session.
 // - No death check and no dismissBlockingUI: the death guard ends the run (cancelling the walk), and the
 //   dialog and interface guards clear what would block it.
 // - Waits are ticks. waitForMovementComplete's 15 s wall-clock failsafe is gone (the engine ends a run
@@ -23,6 +23,9 @@
 // - On a raised section of an agility course, or inside the Gnome Stronghold's fence with a destination outside
 //   it, the ground pathfinder has no route out, so the walk first crosses the course's obstacles forward to the
 //   ground, or walks to the gate and passes it outward (leaveEnclosure); upstream fails `no-path`.
+// - A spellbook teleport (teleport.ts TELEPORTS) is a hop of the plan, priced as SPELL_CAST_TICKS plus the way on from its
+//   landing and cast only when the account holds the runes and has the level and it saves SPELL_MIN_SAVING_TICKS
+//   (planRoute, spellWay); upstream never casts.
 // - A walk is planned over the world index's graph (lib/walk-graph.ts planWay) before it is walked: a destination on
 //   another plane (a level above or below, or underground at z >= 6400) is reached through the level connectors of
 //   lib/connectors.ts (staircases, ladders), used with the climb op, and a way on any plane through the moves the
@@ -37,9 +40,19 @@ import { type Account, accountOf, meetsOneOf } from '../lib/account';
 import { BANK_STAND_RADIUS, BANKS } from '../lib/banks';
 import { chebyshev, CONNECTORS, MAX_HOPS, planeOf, type Tile, UNDERGROUND_Z } from '../lib/connectors';
 import { configId, npcBlocksPlayers, objInfo } from '../lib/packs';
-import { INVENTORY_SLOTS, TICK_MS } from '../lib/util';
-import { type Detour, type Hop, type Move, planWay, type WalkWorld, worldGraph } from '../lib/walk-graph';
-import { isInWilderness } from '../lib/wilderness';
+import { countItems, findSkill, INVENTORY_SLOTS, TICK_MS } from '../lib/util';
+import {
+    type Detour,
+    type Hop,
+    type Move,
+    nearestWay,
+    planWay,
+    type Way,
+    type WalkSearch,
+    type WalkWorld,
+    worldGraph,
+} from '../lib/walk-graph';
+import { isInWilderness, wildernessLevel } from '../lib/wilderness';
 import { BANK_TRANSFER_WAIT_TICKS, CLOSE_BANK_WAIT_TICKS, OPEN_BANK_WAIT_TICKS, withBank, withdraw } from './bank';
 import { CLIMB_MAX_TICKS, climb } from './climb';
 import type { ActionContext, Failure } from './context';
@@ -49,6 +62,15 @@ import { GATE_ATTEMPT_TICKS, GATE_MAX_TICKS, GATE_STAND_TOLERANCE, GNOME_GATE, i
 import { interactLoc } from './interact';
 import { canPayToll, isEastOfToll, isTollGate, payToll, TOLL_GATE_LOCS, TOLL_LEVEL, TOLL_MAX_TICKS } from './toll';
 import { messageCursor, messageSince } from './messages';
+import {
+    castTeleport,
+    missingRunes,
+    TELEPORT_NAMES,
+    TELEPORT_WAIT_TICKS,
+    TELEPORTS,
+    type TeleportName,
+    type TeleportSpell,
+} from './teleport';
 import { collisionPaths, type DoorInfo, type PathResult, type Pathfinder, type Waypoint } from './paths';
 
 /** bot.walkTo's default tolerance, in tiles (Chebyshev, the game's metric). */
@@ -173,6 +195,13 @@ export interface WalkOptions {
      * (across a pond, past a cliff). A walk planned through graph hops (connectors) is not limited. Default: no limit.
      */
     maxRouteTiles?: number;
+    /**
+     * Whether the walk may cast a spellbook teleport (actions/teleport.ts TELEPORTS) when it is at least
+     * SPELL_MIN_SAVING_TICKS shorter than the way without: the runes held (or a worn staff) and the Magic level
+     * decide, and it spends the runes (law runes above all, which a plan may carry for something else, such as a
+     * teleport out of a quest area). Default false: opt in with `true` only when no rune is carried for another purpose.
+     */
+    spells?: boolean;
 }
 
 /**
@@ -204,6 +233,8 @@ interface Walk {
     deadline: number;
     /** Doors given up on, routed around (upstream's temporary door blocklist). */
     avoided: Map<string, DoorInfo>;
+    /** The keys of `avoided` that came from the memory of earlier walks (lockedDoors), not this walk's own finds. */
+    remembered: Set<string>;
     /** Failed opens per door. */
     doorFails: Map<string, number>;
     /** Blocking-door opens tried so far. */
@@ -401,6 +432,8 @@ interface Learned {
     absent: Set<string>;
     /** The failed rolls of each move (by moveKey) that cross() did not try again. */
     falls: Map<string, number>;
+    /** WalkOptions.spells. */
+    spells: boolean;
     /** The last hop that failed, for the message when no way is left. */
     failed?: string;
     /** A hop's stand the walk could not walk to: with no way left on the plane, the walk falls back to walkOnPlane. */
@@ -430,6 +463,57 @@ function avoidedFor(ctx: ActionContext): Map<string, string> {
     let a = runAvoided.get(ctx);
     if (!a) runAvoided.set(ctx, (a = new Map()));
     return a;
+}
+
+/**
+ * The doors this process's walks found locked, by player and doorKey, and the tick each was found at. A locked door
+ * stays locked, and finding it out again costs the walk to it and the refused open (6-9 ticks); a plan's task runs
+ * each walk afresh (one ctx per run), so the memory is the process's, as the SDK's is for its 30 s. It lasts
+ * LOCKED_DOOR_TTL_TICKS (a quest or key may open it since), and an entry stamped after the present tick is from an
+ * earlier session of the same name and is dropped.
+ */
+const lockedDoors = new Map<string, Map<string, { door: DoorInfo; tick: number }>>();
+/** How long a door found locked is routed around by every walk of the process, in ticks (about 20 minutes). */
+export const LOCKED_DOOR_TTL_TICKS = 3000;
+
+/** The doors still known locked for the player in `s`, to start a walk's `avoided` with. */
+function knownLocked(s: BotWorldState): Map<string, DoorInfo> {
+    const out = new Map<string, DoorInfo>();
+    const known = lockedDoors.get(s.player?.name ?? '');
+    if (!known) return out;
+    for (const [k, e] of known) {
+        if (e.tick <= s.tick && s.tick < e.tick + LOCKED_DOOR_TTL_TICKS) out.set(k, e.door);
+        else known.delete(k);
+    }
+    return out;
+}
+
+/** Forgets every remembered locked door (for tests: the memory is the process's). */
+export function clearLockedDoors(): void {
+    lockedDoors.clear();
+}
+
+/**
+ * A walk with no way left while it avoids doors remembered from earlier walks: forgets them (memory and this walk's
+ * avoided set) so the next route tries them afresh; once per walk. False when there was nothing remembered to retry.
+ */
+function retryRemembered(w: Walk): boolean {
+    const keys = [...w.remembered].filter(k => w.avoided.has(k));
+    w.remembered.clear();
+    if (!keys.length) return false;
+    const known = lockedDoors.get(w.ctx.state().player?.name ?? '');
+    for (const k of keys) {
+        w.avoided.delete(k);
+        known?.delete(k);
+    }
+    return true;
+}
+
+function noteLocked(s: BotWorldState, door: DoorInfo): void {
+    const name = s.player?.name ?? '';
+    let known = lockedDoors.get(name);
+    if (!known) lockedDoors.set(name, (known = new Map()));
+    known.set(doorKey(door), { door, tick: s.tick });
 }
 
 /** The hops a run has made since a walk last arrived, as `name from -> to` (or `name failed: reason`), newest last. */
@@ -539,8 +623,9 @@ const stuckOnHops = (cycle: string): WalkResult => ({
  * Gives up on a move for the rest of the run (`why` kept for the walks that find no way without it) or a bank detour
  * for the rest of the walk: the move avoided, the detour's objs absent.
  */
-function giveUp(h: Extract<Hop, { kind: 'cross' | 'bank' }>, rec: Learned, why: string): void {
+function giveUp(h: Extract<Hop, { kind: 'cross' | 'bank' | 'spell' }>, rec: Learned, why: string): void {
     if (h.kind === 'cross') rec.avoid.set(moveKey(h.move), why);
+    else if (h.kind === 'spell') rec.avoid.set(spellKey(h.spell), why);
     else for (const w of h.withdraw) rec.absent.add(w.obj);
 }
 
@@ -578,14 +663,79 @@ function planRoute(ctx: ActionContext, s: BotWorldState, dest: Tile, tolerance: 
         free: INVENTORY_SLOTS - s.inventory.length,
         stackable: obj => objInfo(obj)?.stackable ?? false,
     };
-    return planWay({ level: p.level, x: p.worldX, z: p.worldZ }, targetsOf(dest, tolerance), {
+    const from = { level: p.level, x: p.worldX, z: p.worldZ };
+    const targets = targetsOf(dest, tolerance);
+    const search = {
         account,
         connectors: world.connectors,
         maxHops: MAX_HOPS,
         graph: world.graph,
-        avoid: m => rec.avoid.has(moveKey(m)) || rec.skipped.has(moveKey(m)),
-        ...(detour && { detour }),
-    });
+        avoid: (m: Move) => rec.avoid.has(moveKey(m)) || rec.skipped.has(moveKey(m)),
+    };
+    const plain = planWay(from, targets, { ...search, ...(detour && { detour }) });
+    return rec.spells ? (spellWay(s, from, targets, search, plain, rec) ?? plain) : plain;
+}
+
+/** Typical ticks a spell teleport takes when it works (the animation and the jump), as priced in a plan; the cast waits at most TELEPORT_WAIT_TICKS. */
+export const SPELL_CAST_TICKS = 5;
+/**
+ * The ticks a spell must save over the way without it to be cast: the runes (law runes above all) are worth more than a
+ * short leg, and a plan's own return trips stay on foot.
+ */
+export const SPELL_MIN_SAVING_TICKS = 40;
+/** The Wilderness level above which the server refuses a teleport (teleport.ts WILDERNESS). */
+const SPELL_MAX_WILDERNESS = 20;
+/** The quests a spell asks of the account beyond its level (teleport.rs2), by their ids in lib/quests.ts. */
+// Ardougne and Watchtower also need the read-scroll stage in teleport.rs2 (30 and 14), one past the quest tab's complete
+// (29 and 13): an account between them is planned a cast the game refuses, which spellHop gives up on at no runes lost.
+const SPELL_QUESTS: Partial<Record<TeleportName, string>> = {
+    ardougne: 'elena',
+    watchtower: 'itwatchtower',
+    trollheim: 'eadgar',
+};
+const spellKey = (name: string) => `spell ${name}`;
+/** The items teleport.rs2 deletes on a cast (post_tele_checks) or refuses it for (tele_checks), by their names. */
+const TELEPORT_LOST_ITEMS = /^(Plague sample|Karamjan rum|Monkey|Ana in a barrel)$/;
+
+/**
+ * The way that casts the spellbook teleport saving the most ticks over `plain` (at least SPELL_MIN_SAVING_TICKS), or
+ * undefined: a spell the account can cast now (Magic level, runes held or a worn staff, its quest) whose destination
+ * is not given up on, cast outside the Wilderness above level 20 and on to a way from its landing. Runes in the bank
+ * are not drawn on: only a walk's own bank detour withdraws, and only what a crossing requires. The cast is the way's
+ * first hop, made where the bot stands; with no plain way there is none to beat, so none is offered.
+ */
+function spellWay(
+    s: BotWorldState,
+    from: Tile,
+    targets: readonly Tile[],
+    search: WalkSearch,
+    plain: Way | undefined,
+    rec: Learned,
+): Way | undefined {
+    if (!plain || plain.runTicks < SPELL_MIN_SAVING_TICKS + SPELL_CAST_TICKS) return undefined;
+    if (wildernessLevel(from.level, from.x, from.z) > SPELL_MAX_WILDERNESS) return undefined;
+    if (countItems(s, TELEPORT_LOST_ITEMS)) return undefined;
+    const magic = findSkill(s, 'Magic')?.level ?? 1;
+    let best: Way | undefined;
+    for (const name of TELEPORT_NAMES) {
+        const spell: TeleportSpell = TELEPORTS[name];
+        if (magic < spell.level || missingRunes(s, spell).length) continue;
+        const quest = SPELL_QUESTS[name];
+        if (quest && !search.account.met?.has(`quest:${quest}`)) continue;
+        if (rec.avoid.has(spellKey(name)) || rec.skipped.has(spellKey(name))) continue;
+        const landing = spell.dest;
+        const onward = nearestWay(landing, targets, search);
+        if (!onward) continue;
+        const total = SPELL_CAST_TICKS + onward.runTicks;
+        if (total + SPELL_MIN_SAVING_TICKS > plain.runTicks || (best && total >= best.runTicks)) continue;
+        best = {
+            target: onward.target,
+            runTicks: total,
+            chain: onward.chain,
+            hops: [{ kind: 'spell', spell: name, stand: from, landing, requires: [[]] }, ...onward.hops],
+        };
+    }
+    return best;
 }
 
 let builtWorld: WalkWorld | undefined;
@@ -602,6 +752,7 @@ const firstHop = (hops: readonly Hop[] | undefined) => hops?.find(h => h.kind !=
 function hopName(h: Exclude<Hop, { kind: 'door' }>): string {
     if (h.kind === 'climb') return `${h.connector.name} at (${h.connector.stand.x}, ${h.connector.stand.z})`;
     if (h.kind === 'bank') return `the bank at (${h.stand.x}, ${h.stand.z})`;
+    if (h.kind === 'spell') return TELEPORTS[h.spell].name;
     return `${actName(h.move)} at (${h.move.at.x}, ${h.move.at.z})`;
 }
 
@@ -624,6 +775,7 @@ function lostWay(ctx: ActionContext, dest: Tile, tolerance: number, rec: Learned
 function hopTicks(h: Exclude<Hop, { kind: 'door' }>): number {
     if (h.kind === 'climb') return CLIMB_MAX_TICKS;
     if (h.kind === 'bank') return BANK_HOP_TICKS;
+    if (h.kind === 'spell') return TELEPORT_WAIT_TICKS;
     if (isGnomeGate(h.move)) return GATE_MAX_TICKS;
     return crossAttemptTicks(h.move);
 }
@@ -671,6 +823,7 @@ function* walkHops(ctx: ActionContext, dest: Tile, tolerance: number, opts: Walk
     const deadline = start.tick + maxTicks;
     const rec: Learned = {
         met: new Set(opts.met ?? []),
+        spells: opts.spells === true,
         avoid: avoidedFor(ctx),
         skipped: new Set(),
         absent: new Set(),
@@ -768,6 +921,7 @@ function* walkHops(ctx: ActionContext, dest: Tile, tolerance: number, opts: Walk
             if (!climbed.ok) return { ok: false, reason: 'climb-failed', message: `${name}: ${climbed.message}` };
             yield* log(`walk: climbed ${c.direction} the ${c.name}`);
         } else if (next.kind === 'bank') yield* bankHop(ctx, next, rec);
+        else if (next.kind === 'spell') crossed = yield* spellHop(ctx, next, rec);
         else
             crossed = yield* crossHop(ctx, next, rec, deadline, () => {
                 const again = firstHop(planRoute(ctx, ctx.state(), dest, tolerance, rec)?.hops);
@@ -853,6 +1007,24 @@ function* crossHop(
 }
 
 /**
+ * A spell teleport's hop (teleport.ts castTeleport, one cast, never repeated): the spell is given up on for the rest of
+ * the run when the game refuses it or the runes may be gone, for this walk when the send failed or the Wilderness blocks
+ * it. Returns whether the bot landed.
+ */
+function* spellHop(ctx: ActionContext, h: Extract<Hop, { kind: 'spell' }>, rec: Learned): Op<boolean> {
+    const spell = TELEPORTS[h.spell];
+    const r = yield* castTeleport(ctx, spell);
+    if (r.ok) {
+        yield* log(`walk: cast ${spell.name}`);
+        return true;
+    }
+    if (r.reason === 'send-failed' || r.reason === 'wilderness') rec.skipped.add(spellKey(h.spell));
+    else rec.avoid.set(spellKey(h.spell), r.message);
+    yield* log(`walk: ${spell.name} ${r.reason}: ${r.message}; planning without it`);
+    return false;
+}
+
+/**
  * A bank detour's hop: opens the bank and withdraws what the way on needs. An obj the bank turns out not to hold (or a
  * bank that does not open) is noted absent, so the walk plans again without it.
  */
@@ -915,13 +1087,15 @@ function* walkOnPlane(
     // The step's budget caps the walk's, keeping back what the step does after it.
     const { maxTicks, noTime } = walkBudget(ctx, opts, `(${x}, ${z})`);
     if (noTime) return noTime;
+    const avoided = knownLocked(start);
     const w: Walk = {
         ctx,
         paths: ctx.pathfinder ?? collisionPaths,
         target,
         startTick: start.tick,
         deadline: start.tick + maxTicks,
-        avoided: new Map(),
+        avoided,
+        remembered: new Set(avoided.keys()),
         doorFails: new Map(),
         doorRetries: 0,
     };
@@ -960,6 +1134,7 @@ function* walkOnPlane(
             if (!end) {
                 // The usual cause is a destination that is itself blocked (a wall, a loc's tile), not
                 // broken collision data: say which.
+                if (retryRemembered(w)) continue;
                 const level = ctx.state().player?.level ?? 0;
                 const why =
                     path.error ?? (w.paths.walkable(level, x, z) ? 'no waypoints' : 'destination tile is blocked');
@@ -997,6 +1172,10 @@ function* walkOnPlane(
         if (partial && lastPartialEnd && end.x === lastPartialEnd.x && end.z === lastPartialEnd.z) {
             if (!(yield* tryOpenDoor(w))) {
                 if (w.noBlade) return noBladeFailure(w.noBlade, x, z);
+                if (retryRemembered(w)) {
+                    lastPartialEnd = null;
+                    continue;
+                }
                 const short = Math.round(chebyshev(end, target));
                 return {
                     ok: false,
@@ -1139,6 +1318,8 @@ function* openDoorBy(w: Walk, doors: readonly DoorInfo[], shut: Set<string>, wp:
             yield* pause(w, 1);
         } else if (r === 'locked') {
             w.avoided.set(doorKey(door), door);
+            // The toll gate is locked only while the bot has no coins, which changes: not remembered.
+            if (!isTollGate(door)) noteLocked(w.ctx.state(), door);
             shut.delete(key);
             yield* log(`walk: door at (${door.x}, ${door.z}) is locked; routing around it`);
         } else if (r === 'no-blade') {

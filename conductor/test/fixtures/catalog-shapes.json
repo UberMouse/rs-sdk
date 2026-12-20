@@ -1804,6 +1804,10 @@
                 "default": false,
                 "type": "boolean"
             },
+            "spells": {
+                "default": false,
+                "type": "boolean"
+            },
             "minFood": {
                 "default": 3,
                 "type": "integer",

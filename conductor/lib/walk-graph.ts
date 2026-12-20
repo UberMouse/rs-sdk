@@ -44,6 +44,7 @@ import {
 import { CAME_FROM, minimalSets } from '../../wiki/world/requirements';
 import { readConfigs } from '../../wiki/world/sources/configs';
 import type { Act, Crossing, Gate, Roll } from '../../wiki/world/types';
+import type { TeleportName } from '../actions/teleport';
 import { isTollGate } from '../actions/toll';
 import { type Account, currentLevel, meetsSet } from './account';
 import { type Connector, sameTile, type Tile } from './connectors';
@@ -436,6 +437,8 @@ export type Hop = { requires: readonly (readonly string[])[] } & (
     | { kind: 'climb'; connector: Connector }
     | { kind: 'cross'; move: Move; stand: Tile; landing: Tile }
     | { kind: 'door'; stand: Tile; landing: Tile }
+    /** A standard-spellbook teleport cast where the bot stands (actions/teleport.ts TELEPORTS, by key), planned by actions/walk.ts. */
+    | { kind: 'spell'; spell: TeleportName; stand: Tile; landing: Tile }
     | {
           kind: 'bank';
           /** The bank's stand tile, to walk to. */

@@ -505,3 +505,47 @@ describe('travel: met', () => {
         expect(r.result.reason).not.toMatch(/No connector/);
     });
 });
+
+/** The spell casts the task sent, by reason. */
+const casts = (r: Simulation) =>
+    r.commands.flatMap(c => (c.type === 'send' && c.action.type === 'clickComponent' ? [c.action.reason] : []));
+
+describe('travel: spells', () => {
+    // Port Sarim to the Lumbridge courtyard: the Lumbridge Teleport saves most of the run.
+    const farStart = { x: 3027, z: 3218 };
+    const dest = { x: 3223, z: 3218 };
+    const rigged = world()
+        .player({ at: farStart })
+        .skill('Magic', 45, 0)
+        .inv('Air rune', 3)
+        .inv('Earth rune', 1)
+        .inv('Law rune', 1);
+    const lumbridgeCast = walking((a: BotAction): Effect | undefined =>
+        a.type === 'clickComponent' && a.componentId === 1167
+            ? t =>
+                  world(t)
+                      .player({ at: { x: 3221, z: 3218 } })
+                      .build()
+            : undefined,
+    );
+
+    test('spells: true reaches walkTo and casts Lumbridge Teleport', async () => {
+        const r = await simulate(travel, {
+            params: { to: dest, spells: true },
+            timeline: rigged.series(1),
+            react: lumbridgeCast,
+        });
+        expect(casts(r)).toEqual(['cast Lumbridge Teleport']);
+        expect(r.result.status).toBe('done');
+    });
+
+    test('by default the walk stays on foot while holding the runes', async () => {
+        const r = await simulate(travel, {
+            params: { to: dest },
+            timeline: rigged.series(1),
+            react: lumbridgeCast,
+        });
+        expect(casts(r)).toEqual([]);
+        expect(r.result.status).toBe('done');
+    });
+});
