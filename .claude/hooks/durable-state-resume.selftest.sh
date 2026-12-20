@@ -126,6 +126,22 @@ row "older notes counted" "$N" s1 compact 'older ones are in state\.json'
 size=$(jq -n --arg cwd "$N" '{cwd: $cwd, session_id: "s1", source: "compact"}' | bash "$HOOK" | wc -c)
 if (( size <= 8200 )); then printf 'ok   output within budget (%s)\n' "$size"; else printf 'FAIL output over budget: %s\n' "$size"; fail=1; fi
 
+# Review cases: a symlinked cwd must not walk past its worktree into the parent checkout's run;
+# empty gate markers are no gate; the budget is in bytes.
+ln -s "$R" "$WORK/repolink"
+git -C "$R" worktree add -q "$R/nested" 2>/dev/null
+jq '.phase = "run" | .sessionId = "s9"' "$R/.durable-state/state.json" > "$WORK/s.tmp" && mv "$WORK/s.tmp" "$R/.durable-state/state.json"
+row "symlinked cwd stays in its worktree" "$WORK/repolink/nested" s5 compact silent
+E="$WORK/emptygate"
+mkdir -p "$E/.durable-state"
+jq -n '{skill:"durable-state", sessionId:"s1", phase:"run", openGate:false, inFlight:["none"]}' > "$E/.durable-state/state.json"
+row "false gate is no gate" "$E" s1 compact 'phase: run' 'OPEN GATE|in flight'
+U8="$WORK/utf8"
+mkdir -p "$U8/.durable-state"
+jq -n '{skill:"durable-state", sessionId:"s1", phase:"run", notes:[range(0;40) | "中" * 600]}' > "$U8/.durable-state/state.json"
+bytes=$(jq -n --arg cwd "$U8" '{cwd: $cwd, session_id: "s1", source: "compact"}' | LC_ALL=en_US.UTF-8 bash "$HOOK" | wc -c)
+if (( bytes <= 8200 )); then printf 'ok   multibyte notes within budget (%s bytes)\n' "$bytes"; else printf 'FAIL multibyte notes over budget: %s bytes\n' "$bytes"; fail=1; fi
+
 # Garbled payload -> silent.
 out=$(printf 'nope' | bash "$HOOK" 2>&1)
 if [[ -z "$out" ]]; then printf 'ok   garbled payload is silent\n'; else printf 'FAIL garbled payload\n%s\n' "$out"; fail=1; fi

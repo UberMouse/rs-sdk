@@ -27,6 +27,9 @@ NOTE_MAX_CHARS=600
 hook_input=$(cat)
 cwd=$(jq -r '.cwd // ""' <<<"$hook_input" 2>/dev/null) || exit 0
 [[ -n "$cwd" && -d "$cwd" ]] || exit 0
+# Physical paths on both sides of the walk-up: git prints the worktree root resolved, and a cwd
+# spelled through a symlink would never meet it and walk on into the main checkout's state.
+cwd=$(cd "$cwd" 2>/dev/null && pwd -P) || exit 0
 session_id=$(jq -r '.session_id // ""' <<<"$hook_input" 2>/dev/null)
 source=$(jq -r '.source // ""' <<<"$hook_input" 2>/dev/null)
 
@@ -38,7 +41,7 @@ owner_of() {
 
 # cwd and its parents up to (and including) cwd's git worktree root; just cwd outside git.
 state=""
-top=$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null) || top="$cwd"
+top=$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null) && top=$(cd "$top" && pwd -P) || top="$cwd"
 dir="$cwd"
 while :; do
   if [[ -f "$dir/.durable-state/state.json" ]]; then
@@ -122,7 +125,8 @@ summary=$(jq -r --arg gate_advice "$gate_advice" '
   def known: ["skill","sessionId","phase","goal","tasks","openGate","inFlight",
               "standingInstructions","invariants","loop","notes"];
   def str: if type == "string" then . elif . == null then "" else tojson end;
-  def list: if . == null then [] elif type == "array" then . else [.] end;
+  # Empty markers (null, false, "", "none") are no entry; anything else is one or a list of them.
+  def list: (if type == "array" then . else [.] end) | map(select(. != null and . != false and . != "" and . != "none"));
   def field($name; f): try f catch "  (\($name) has an unexpected shape: Read state.json for it)";
   "Durable state (from state.json):",
   field("phase"; "  phase: \(.phase // "unknown" | str)"),
@@ -160,17 +164,25 @@ mapfile -t notes < <(jq -r --argjson max "$NOTE_MAX_CHARS" '
   (if type == "string" then . else tojson end) | gsub("\n"; " ") |
   if length > $max then .[0:$max] + "… (cut; full note in state.json)" else . end
 ' "$state" 2>/dev/null)
+# The harness limit is in bytes, and ${#var} counts characters under a UTF-8 locale.
+byte_length() {
+  local LC_ALL=C
+  printf '%s' "${#1}"
+}
 if (( ${#notes[@]} > 0 )); then
   kept=()
-  used=$(( ${#out} + 200 ))
+  used=$(( $(byte_length "$out") + 200 ))
   for (( i = ${#notes[@]} - 1; i >= 0; i-- )); do
     line="    - ${notes[i]}"
-    (( used + ${#line} + 1 > OUTPUT_BUDGET )) && break
+    line_bytes=$(byte_length "$line")
+    (( used + line_bytes + 1 > OUTPUT_BUDGET )) && break
     kept=("$line" "${kept[@]}")
-    used=$(( used + ${#line} + 1 ))
+    used=$(( used + line_bytes + 1 ))
   done
   omitted=$(( ${#notes[@]} - ${#kept[@]} ))
-  if (( omitted > 0 )); then
+  if (( ${#kept[@]} == 0 )); then
+    out+=$'\n'"  notes: all ${#notes[@]} are in state.json (the summary above already fills this output's budget)"
+  elif (( omitted > 0 )); then
     out+=$'\n'"  notes (newest ${#kept[@]} of ${#notes[@]}; the $omitted older ones are in state.json):"
   else
     out+=$'\n'"  notes:"
