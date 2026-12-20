@@ -372,7 +372,7 @@ export default defineTask({
                 if (!r.ok) {
                     if (direct && from) ctx.memory.directFrom = { x: from.worldX, z: from.worldZ };
                     yield* log(`smelt failed: ${r.message}`);
-                    // A click the furnace never acted on is the legacy "used no ore" failure.
+                    // A click the furnace never acted on is reported as "used no ore".
                     const what = r.reason === 'timeout' ? 'used no ore' : 'failed';
                     return SMELT_FAILS.missWith(ctx, `${FAIL_LIMIT} smelts in a row ${what} (last: ${r.message})`);
                 }

@@ -77,9 +77,9 @@ const BURY_WAIT_TICKS = Math.ceil(5_000 / TICK_MS);
 const NO_PLAYER_WAIT_TICKS = 1;
 const NO_TARGET_LIMIT = 20;
 const NO_TARGET_WAIT_TICKS = 3;
-/** The most `respawnWaitTicks` may ask for; the watchdog window counts it. */
 /** The start of the failure reason when no target stood free and reachable for the whole wait (a plan matches it). */
 export const NO_FREE_REACHABLE = 'no free reachable';
+/** The most `respawnWaitTicks` may ask for; the watchdog window counts it. */
 export const MAX_RESPAWN_WAIT_TICKS = 600;
 const ATTACK_FAIL_LIMIT = 6;
 export const ATTACK_RETRY_TICKS = 1;

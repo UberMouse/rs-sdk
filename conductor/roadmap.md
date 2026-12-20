@@ -432,7 +432,7 @@ on its own.
   stops, the watchdog and guards already act, every wait has its own budget and every op its own
   cap (`WALK_MAX_TICKS`). What the budget still catches is a step that keeps yielding and never
   returns (a loop of ops that moves the bot or the inventory, so the watchdog never fires, and
-  starves `isComplete` and step choice). Yet legitimate steps keep hitting it (mining's respawn
+  starves step choice). Yet legitimate steps keep hitting it (mining's respawn
   wait, shop trades, smithing, long walks, each once ending `stuck`), and the fix spread budget
   bookkeeping into ops: `ctx.stepTicksLeft()`, walkTo's `reserveTicks`, callers' `AFTER_WALK_TICKS`
   sums. Proposed: raise the default to a generous backstop (about 10 min, far above any op's cap)

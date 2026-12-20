@@ -187,8 +187,6 @@ export interface TaskDef<S extends z.ZodType = z.ZodType, M extends object = Unt
     /** Checked once before the loop; return a reason to refuse to start. */
     preflight?(ctx: TaskContext<z.infer<S>, M>): string | null;
     steps: Step<z.infer<S>, M>[];
-    /** Task-specific completion; return a reason when done. */
-    isComplete?(ctx: TaskContext<z.infer<S>, M>): string | null;
     /**
      * Everything that can keep the task from changing XP, position, HP or inventory: its declared fail streaks
      * (lib/streak.ts) and other silent stretches in ticks. defineTask and the engine size `stuckAfterMs`

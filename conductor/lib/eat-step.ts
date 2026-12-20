@@ -25,8 +25,8 @@ export interface EatStepOptions<P> {
     logFailure?: (food: InventoryItem, failure: EatFailure) => string;
     /**
      * By default a successful eat clears the count, so the limit means consecutive failures. `true` keeps the count
-     * across successes until the engine resets it when the step stops applying. Only agility sets it, to keep how it
-     * behaved before the shared step; new tasks leave it off.
+     * across successes until the engine resets it when the step stops applying. Only agility sets it, so its limit is
+     * total failures between resets; other tasks leave it off.
      */
     keepOnSuccess?: boolean;
 }

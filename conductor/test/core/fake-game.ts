@@ -141,8 +141,12 @@ export function chopper(v: ChopperVariant = {}) {
         description: 'replay fixture',
         params: z.object({}),
         memory: () => ({ chops: 0, hesitated: false }),
-        isComplete: ctx => (v.enoughAt !== undefined && logsOf(ctx.state()) >= v.enoughAt ? 'enough logs' : null),
         steps: [
+            {
+                name: 'enough',
+                when: ctx => v.enoughAt !== undefined && logsOf(ctx.state()) >= v.enoughAt,
+                run: () => ({ done: 'logs' }),
+            },
             {
                 name: 'drop',
                 when: ctx => logsOf(ctx.state()) >= dropAt,

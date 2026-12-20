@@ -25,7 +25,7 @@ export const SMITH_INTERFACE_TICKS = Math.ceil(5000 / TICK_MS);
 export const SMITH_MAKE_TICKS = Math.ceil(10_000 / TICK_MS);
 /** The smelting menu gets the same 5s to open that the anvil's interface does. */
 export const SMELT_MENU_TICKS = SMITH_INTERFACE_TICKS;
-/** The legacy smithing task's 6s wait for the ore to go after it was used on the furnace, in ticks. */
+/** The 6s wait for the ore to go after it was used on the furnace, in ticks. */
 export const SMELT_MAKE_TICKS = Math.ceil(6000 / TICK_MS);
 /** Ticks a closeModal gets to take the anvil interface or the smelting menu away (fletch's make menu gets as long). */
 export const SMITH_CLOSE_TICKS = 5;

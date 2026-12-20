@@ -806,8 +806,6 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
 
             const end = checkRun(s);
             if (end) return finish(end.status, end.reason, end.by, end.code);
-            const complete = def.isComplete?.(ctx);
-            if (complete) return finish('done', complete);
 
             let stepEnd: End | null;
             const guard = guards.find(g => {

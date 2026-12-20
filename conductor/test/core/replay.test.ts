@@ -148,7 +148,7 @@ describe('replay of a recorded run', () => {
         expect(ended.divergence).toMatchObject({
             kind: 'missing',
             tick: at2,
-            got: `the run ended (done: enough logs) at tick ${at2}`,
+            got: `the run ended (done: enough: logs) at tick ${at2}`,
         });
         expect(ended.divergence?.expected).toEndWith(`at tick ${at2}`);
 
