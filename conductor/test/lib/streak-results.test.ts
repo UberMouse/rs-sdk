@@ -8,7 +8,7 @@ import { resolve } from 'node:path';
 // assignment), `=>` (an arrow body), `??`, `||`, `?`, `:`, `(` or `,` (an argument). Anything else, a bare statement
 // above all, fails naming the file and line.
 const ROOT = resolve(import.meta.dir, '../..');
-const DIRS = ['tasks', 'tasks/combat', 'lib', 'lib/slayer'];
+const DIRS = ['tasks', 'tasks/combat', 'lib', 'lib/slayer', 'lib/plan'];
 const CALL = /[\w$.]+\.(?:miss|missWith)\(/g;
 const USED = /(?:\breturn|=>?|\?\?|\|\||[?:(,])\s*$/;
 

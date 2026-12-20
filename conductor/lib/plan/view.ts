@@ -1,0 +1,174 @@
+// What a plan's predicates read: planView (and viewOf, a plan run's), recordReads, and the item and entity counts they share with the needs.
+import { type BotWorldState, isPlayerChat } from '../../../sdk/types';
+import { QUESTS, questProgress } from '../quests';
+import type { SlayerTask } from '../slayer';
+import type { JournalMemory } from '../journal-memory';
+import type { TaskStatus } from '../task';
+import { countItems, exactName, findSkill, INVENTORY_SLOTS } from '../util';
+import type { PhaseSummary, PlanDef, PlanView } from '../plan';
+import type { PlanRun } from './run';
+
+/** A copy without `g` and `y`, which keep `lastIndex` between `test` calls and so would miss matches on a later read. */
+export const stateless = (re: RegExp) =>
+    re.global || re.sticky ? new RegExp(re.source, re.flags.replace(/[gy]/g, '')) : re;
+export const pattern = (item: string | RegExp) => (typeof item === 'string' ? exactName(item) : stateless(item));
+const COINS = exactName('Coins');
+
+const wornCount = (s: BotWorldState, re: RegExp) =>
+    s.equipment.filter(i => re.test(i.name)).reduce((a, i) => a + i.count, 0);
+/** What `v.held` and a need count: the pack plus what is worn. */
+export const heldCount = (s: BotWorldState, re: RegExp) => countItems(s, re) + wornCount(s, re);
+
+/** How many of `xs` match `re`, at most `within` tiles away when given. */
+const countNear = (xs: { name: string; distance: number }[], re: RegExp, within?: number) =>
+    xs.filter(e => re.test(e.name) && (within === undefined || e.distance <= within)).length;
+
+/** What a phase's predicates read at a selection: each call or field as written (`inv('Logs')`), with what it gave. */
+export type Reads = Record<string, unknown>;
+/** Reads one selection keeps per phase: a helper scanning the state must not flood the plan log. */
+const MAX_READS = 12;
+
+/**
+ * `v`, noting into `reads` what a predicate reads off it: its calls with their arguments, its other
+ * fields, and the scalars it reads off `state` by path (`state.player.worldX`). Arrays are handed
+ * over unrecorded. Read-only, so the predicate's answer is the same as on `v`.
+ */
+export function recordReads(v: PlanView, reads: Reads): PlanView {
+    const note = (key: string, value: unknown) => {
+        if (key in reads || Object.keys(reads).length < MAX_READS) reads[key] = value === undefined ? null : value;
+    };
+    const watch = (obj: object, path: string): object =>
+        new Proxy(obj, {
+            get(target, key, receiver) {
+                const value: unknown = Reflect.get(target, key, receiver);
+                if (typeof key === 'symbol' || Array.isArray(value)) return value;
+                if (value !== null && typeof value === 'object') return watch(value, `${path}.${key}`);
+                if (typeof value !== 'function') note(`${path}.${key}`, value);
+                return value;
+            },
+        });
+    return new Proxy(v, {
+        get(target, key, receiver) {
+            const value: unknown = Reflect.get(target, key, receiver);
+            if (typeof key === 'symbol') return value;
+            if (key === 'state') return watch(value as object, 'state');
+            if (typeof value !== 'function') {
+                note(key, value);
+                return value;
+            }
+            return (...args: unknown[]) => {
+                const out: unknown = value.apply(target, args);
+                note(`${key}(${args.map(argText).join(', ')})`, out);
+                return out;
+            };
+        },
+    });
+}
+const argText = (a: unknown) =>
+    typeof a === 'string' ? `'${a}'` : a instanceof RegExp ? String(a) : (JSON.stringify(a) ?? String(a));
+
+/** What `planView` reads besides the state: the plan, and what its run has seen and done so far. */
+export interface PlanViewContext {
+    def: PlanDef;
+    /** Each phase's runs so far, by phase name: `v.runs` reads it and `lastDone`/`lastFailed` check names against it. */
+    summaries: ReadonlyMap<string, Pick<PhaseSummary, 'runs'>>;
+    last: PlanView['last'];
+    /** The bank as last seen open; null before it has been. */
+    bank: ReadonlyMap<string, number> | null;
+    journal: Pick<JournalMemory, 'text' | 'age'>;
+    slayer: SlayerTask | null | undefined;
+}
+
+/** The view a plan's predicates read of `s`, as runPlan builds it (lib/plan-equiv.ts builds it too). */
+export function planView(s: BotWorldState, ctx: PlanViewContext): PlanView {
+    const { def, summaries, last, bank: known, journal: journalSeen, slayer } = ctx;
+    const p = s.player;
+    /** The previous run ended in one of `statuses` and, when `names` are given, was a run of one of them. */
+    const lastWas = (statuses: TaskStatus[], names: string[]) => {
+        for (const name of names) if (!summaries.has(name)) throw new Error(`no phase "${name}" in plan "${def.name}"`);
+        return !!last && statuses.includes(last.status) && (names.length === 0 || names.includes(last.phase));
+    };
+    return {
+        state: s,
+        inv: item => countItems(s, pattern(item)),
+        full: s.inventory.length >= INVENTORY_SLOTS,
+        free: Math.max(0, INVENTORY_SLOTS - s.inventory.length),
+        bank: item => {
+            if (!known) return undefined;
+            const re = pattern(item);
+            let n = 0;
+            for (const [name, count] of known) if (re.test(name)) n += count;
+            return n;
+        },
+        level: skill => {
+            const k = findSkill(s, skill);
+            if (!k) throw new Error(`unknown skill "${skill}"; skills: ${s.skills.map(x => x.name).join(', ')}`);
+            return k.baseLevel;
+        },
+        quest: id => {
+            if (!QUESTS[id]) throw new Error(`unknown quest "${id}"; see QUESTS in lib/quests.ts`);
+            return questProgress(s, id) ?? 'none';
+        },
+        questDone: id => {
+            if (!QUESTS[id]) throw new Error(`unknown quest "${id}"; see QUESTS in lib/quests.ts`);
+            return questProgress(s, id) === 'done';
+        },
+        hp: { current: s.player?.hp ?? 0, max: s.player?.maxHp ?? 0 },
+        runs: name => {
+            const summary = summaries.get(name);
+            if (!summary) throw new Error(`no phase "${name}" in plan "${def.name}"`);
+            return summary.runs;
+        },
+        last,
+        x: p?.worldX ?? 0,
+        z: p?.worldZ ?? 0,
+        floor: p?.level ?? 0,
+        within: spot =>
+            !!p &&
+            Math.max(Math.abs(p.worldX - spot.x), Math.abs(p.worldZ - spot.z)) <=
+                (spot.radius ?? spot.tolerance ?? 0) &&
+            (spot.level === undefined || p.level === spot.level),
+        held: item => heldCount(s, pattern(item)),
+        worn: item => wornCount(s, pattern(item)),
+        npcs: (name, within) => countNear(s.nearbyNpcs, pattern(name), within),
+        locs: (name, within) => countNear(s.nearbyLocs, pattern(name), within),
+        ground: (item, within) => countNear(s.groundItems, pattern(item), within),
+        said: (pat, sinceTicks) => {
+            const re = stateless(pat);
+            const fresh = (e: { tick: number }) => sinceTicks === undefined || s.tick - e.tick <= sinceTicks;
+            if (s.dialog.isOpen && s.dialog.text !== undefined && re.test(s.dialog.text)) return true;
+            if (s.recentDialogs.some(d => fresh(d) && (d.text.some(l => re.test(l)) || re.test(d.text.join(' ')))))
+                return true;
+            return s.gameMessages.some(m => fresh(m) && !isPlayerChat(m.type) && re.test(m.text));
+        },
+        lastDone: (...names) => lastWas(['done'], names),
+        lastFailed: (...names) => lastWas(['failed', 'stuck'], names),
+        combatLevel: p?.combatLevel ?? 0,
+        coins: countItems(s, COINS),
+        questStarted: id => {
+            if (!QUESTS[id]) throw new Error(`unknown quest "${id}"; see QUESTS in lib/quests.ts`);
+            return questProgress(s, id) === 'started';
+        },
+        journalSays: (id, pat) => {
+            if (!QUESTS[id]) throw new Error(`unknown quest "${id}"; see QUESTS in lib/quests.ts`);
+            const text = journalSeen.text(id);
+            return text === undefined ? undefined : stateless(pat).test(text);
+        },
+        journalAge: id => {
+            if (!QUESTS[id]) throw new Error(`unknown quest "${id}"; see QUESTS in lib/quests.ts`);
+            return journalSeen.age(id);
+        },
+        slayer,
+    };
+}
+
+/** The view of `s` a plan run's predicates read: its phases' runs, its last run and its memories as they stand. */
+export const viewOf = (run: PlanRun, s: BotWorldState): PlanView =>
+    planView(s, {
+        def: run.def,
+        summaries: run.summaries,
+        last: run.last,
+        bank: run.bankSeen.counts(),
+        journal: run.journalSeen,
+        slayer: run.slayerSeen.task(),
+    });

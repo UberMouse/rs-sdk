@@ -1,0 +1,126 @@
+// What a plan needs and fetches: the needs counts (needLabel, shortNeeds, shortBankNeeds) and the kit (fetchKit's bank run and inventory rebase, keepKit for a bank phase's params).
+import type { BotWorldState } from '../../../sdk/types';
+// The one task the engine runs itself: the plan's `kit` is fetched by a `bank` run (see fetchKit).
+import bankTask from '../../tasks/bank';
+import { executeTask } from '../engine';
+import { inventoryCounts } from '../run-ledger';
+import type { TaskResult } from '../task';
+import { exactName } from '../util';
+import type { Phase, PlanDef, PlanNeed, PlanResult } from '../plan';
+import { finish } from './result';
+import { bankRecord, closeRun, emitPhaseEnd, observe, phaseOptions, type PlanRun } from './run';
+import { heldCount, pattern } from './view';
+
+/** The name of the bank run that resolves `PlanDef.kit`, in the plan's events. */
+const KIT_PHASE = 'kit';
+
+/** What a need is called in the start event and the failure reason: its label, else its name or pattern source. */
+export const needLabel = (n: PlanNeed): string => n.label ?? (typeof n.item === 'string' ? n.item : n.item.source);
+
+/** The needs a state is short of, as `N Label (held H)` phrases. */
+export function shortNeeds(s: BotWorldState, needs: PlanNeed[]): string[] {
+    const out: string[] = [];
+    for (const n of needs) {
+        const want = n.count ?? 1;
+        const held = heldCount(s, pattern(n.item));
+        if (held < want) out.push(`${want} ${needLabel(n)} (held ${held})`);
+    }
+    return out;
+}
+
+/**
+ * The bank needs a state and a bank record are short of, as `N Label (held H, bank B)` phrases: a need counts the pack,
+ * what is worn and the bank, so an item withdrawn since the bank was read still counts. Limitation: the bank record is
+ * the last list seen open, so items withdrawn in the last open tick count in both held and bank, and a count-based need
+ * can pass when slightly short; a single-item need is exact.
+ */
+export function shortBankNeeds(s: BotWorldState, bank: ReadonlyMap<string, number>, needs: PlanNeed[]): string[] {
+    const out: string[] = [];
+    for (const n of needs) {
+        const want = n.count ?? 1;
+        const re = pattern(n.item);
+        const held = heldCount(s, re);
+        let banked = 0;
+        for (const [name, count] of bank) if (re.test(name)) banked += count;
+        if (held + banked < want) out.push(`${want} ${needLabel(n)} (held ${held}, bank ${banked})`);
+    }
+    return out;
+}
+
+/** `chosen`'s params; a `bank` phase's `depositAllExcept` gets the exact names of the pack's kit items appended (see `PlanDef.kit`). */
+export function keepKit(def: PlanDef, chosen: Phase, s: BotWorldState): unknown {
+    const given = (chosen.params as { depositAllExcept?: unknown } | null)?.depositAllExcept;
+    if (!def.kit?.length || chosen.task.name !== 'bank' || !Array.isArray(given)) return chosen.params;
+    const res = def.kit.map(k => pattern(k.item));
+    const names = new Set(s.inventory.filter(i => res.some(re => re.test(i.name))).map(i => i.name));
+    return { ...(chosen.params as object), depositAllExcept: [...given, ...names] };
+}
+
+/**
+ * The items a kit run must not deposit to make room: the plan's `needs` and every name in a phase's `depositAllExcept`
+ * (a resumed start holds the food and stock those phases keep).
+ */
+function keptNames(def: PlanDef): string[] {
+    const listed = def.phases.flatMap(p => {
+        const given = (p.params as { depositAllExcept?: unknown } | null)?.depositAllExcept;
+        return Array.isArray(given) ? given.filter((n): n is string => typeof n === 'string') : [];
+    });
+    return [
+        ...new Set([...(def.needs ?? []).map(n => pattern(n.item).source), ...listed.map(n => exactName(n).source)]),
+    ];
+}
+
+/**
+ * Runs the `bank` task for the plan's kit (`PlanDef.kit`) as a phase run of its own, outside the phase summaries.
+ * Returns the plan's end when it fails, else null.
+ */
+async function resolveKit(run: PlanRun): Promise<PlanResult | null> {
+    const { def, opts, first } = run;
+    const kit = def.kit ?? [];
+    const kitParams = {
+        kit: kit.map(k => ({ item: pattern(k.item).source, count: k.count ?? 1 })),
+        keep: keptNames(def),
+    };
+    // As `phase()` builds it.
+    const kitPhase: Phase = { name: KIT_PHASE, task: bankTask, params: kitParams };
+    const index = run.loops++;
+    const bank = bankRecord(run) ?? undefined;
+    const phaseRun = opts.newPhaseRun(kitPhase, index, bank && { bank });
+    run.say(`kit: fetching ${shortNeeds(first, kit).join(', ')} from the bank`);
+    run.emit({ type: 'phase-start', phase: KIT_PHASE, index, runId: phaseRun.runId, logFile: phaseRun.logFile });
+    const flight = {
+        phase: KIT_PHASE,
+        run: phaseRun,
+        startedAt: run.now(),
+        xpAtStart: Object.fromEntries(first.skills.map(k => [k.name, k.experience])),
+        result: null as TaskResult | null,
+    };
+    run.inFlight = flight;
+    let result: TaskResult;
+    try {
+        result = await executeTask(bankTask, phaseOptions(run, phaseRun, kitParams, bank, { now: run.now }));
+        flight.result = result;
+    } finally {
+        await closeRun(run, KIT_PHASE, phaseRun);
+    }
+    run.inFlight = null;
+    run.screenshots.push(...result.screenshots);
+    emitPhaseEnd(run, KIT_PHASE, phaseRun, result);
+    if (result.status === 'done') return null;
+    return finish(run, result.status === 'error' ? 'error' : 'failed', `plan kit: ${result.reason}`);
+}
+
+/**
+ * The kit before the needs: when the plan's start is short of a kit item, fetches it (see resolveKit) and rebases the
+ * ledger's inventory on the state after, so the result's inventoryDelta does not count kit items as gained. Returns
+ * the state the plan starts from, or the plan's end when the fetch failed.
+ */
+export async function fetchKit(run: PlanRun): Promise<{ started: BotWorldState } | { end: PlanResult }> {
+    const { def, first } = run;
+    if (!(def.kit?.length && shortNeeds(first, def.kit).length)) return { started: first };
+    const failure = await resolveKit(run);
+    if (failure) return { end: failure };
+    const started = observe(run, run.opts.state());
+    run.ledger.invBefore = inventoryCounts(started);
+    return { started };
+}

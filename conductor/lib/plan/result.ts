@@ -1,0 +1,116 @@
+// A plan run's PlanResult: the phase summaries (tally), the result built from the run so far, finish (settle, emit, log) and the result of a plan killed from outside.
+import { countsDelta, endWorld, gainsSince } from '../run-ledger';
+import { tickRateFields } from '../tick-rate';
+import type { TaskStatus } from '../task';
+import { xpGainedSince } from '../util';
+import type { PhaseRunRef, PhaseSummary, PlanResult } from '../plan';
+import { type PlanRun, stateOrNull } from './run';
+import { settleXp } from './settle';
+
+/** Phase runs `PlanResult.recent` keeps. */
+const RECENT_RUNS = 3;
+
+/** Adds one phase run, ended as `ref` says, to its phase's summary and to `recent`. */
+export function tally(
+    summary: PhaseSummary,
+    recent: PhaseRunRef[],
+    ref: PhaseRunRef,
+    durationMs: number,
+    xpGained: Record<string, number>,
+): void {
+    summary.runs++;
+    summary.statuses[ref.status] = (summary.statuses[ref.status] ?? 0) + 1;
+    summary.durationMs += durationMs;
+    for (const [skill, xp] of Object.entries(xpGained)) summary.xpGained[skill] = (summary.xpGained[skill] ?? 0) + xp;
+    summary.lastReason = ref.reason;
+    recent.push(ref);
+    if (recent.length > RECENT_RUNS) recent.shift();
+}
+
+/** The plan's result from its runs so far (by default the ones added up) and the world now. */
+function build(
+    run: PlanRun,
+    status: TaskStatus,
+    reason: string,
+    runs: { phases: PhaseSummary[]; recent: PhaseRunRef[]; lastStep: string | null } = {
+        phases: [...run.summaries.values()],
+        recent: run.recent,
+        lastStep: run.lastPhase,
+    },
+): PlanResult {
+    const s = stateOrNull(run) ?? run.seen ?? run.first;
+    const { bankFirst } = run;
+    const bankLast = run.bankSeen.counts();
+    const stepRuns: Record<string, number> = {};
+    for (const sum of runs.phases) if (sum.runs) stepRuns[sum.phase] = sum.runs;
+    return {
+        task: `plan:${run.def.name}`,
+        bot: run.opts.botName,
+        runId: run.opts.runId,
+        ...tickRateFields(run.opts.tickRate?.get()),
+        status,
+        reason,
+        params: run.params,
+        durationMs: (run.endedAt ?? run.now()) - run.startedAt,
+        loops: run.loops,
+        stepRuns,
+        lastStep: runs.lastStep,
+        ...gainsSince(run.ledger, s),
+        ...(bankFirst &&
+            bankLast && { bankDelta: countsDelta(Object.fromEntries(bankFirst), Object.fromEntries(bankLast)) }),
+        ...endWorld(s),
+        screenshots: run.screenshots,
+        logFile: run.opts.logFile,
+        phases: runs.phases,
+        recent: runs.recent,
+        // A plan that ends done on a phase run holding its dialog hands it on like that run would. Any other
+        // status has no later phase to answer the dialog, so the epilogue must be free to defend the bot.
+        ...(run.holdsDialog && status === 'done' && { holdsDialog: true as const }),
+    };
+}
+
+/** Ends the plan: its clock stops, a plan that ended done settles its XP, and its result is emitted and logged. */
+export async function finish(run: PlanRun, status: TaskStatus, reason: string): Promise<PlanResult> {
+    // The plan's duration is up to its end; the settle's ticks are not the plan's work.
+    run.endedAt = run.now();
+    if (status === 'done') await settleXp(run);
+    // Resolved by now but for a plan shorter than the measurement; bounded by it.
+    await run.opts.tickRate?.done;
+    run.rateLog.note();
+    const result = build(run, status, reason);
+    run.emit({ type: 'result', ...result });
+    run.say(`${status}: ${reason}`);
+    return result;
+}
+
+/**
+ * The plan so far as a result ending `error` with `reason`, the phase run in progress counted as one that ended so
+ * (RunPlanOptions.onKillable). Copies, so a kill's result leaves the plan's own totals as they were.
+ */
+export function killedResult(run: PlanRun, reason: string): PlanResult {
+    const phases = run.entries.map(({ summary }) => ({
+        ...summary,
+        statuses: { ...summary.statuses },
+        xpGained: { ...summary.xpGained },
+    }));
+    const runs = [...run.recent];
+    const f = run.inFlight;
+    if (!f) return build(run, 'error', reason, { phases, recent: runs, lastStep: run.lastPhase });
+    const own = f.result;
+    const summary = phases.find(p => p.phase === f.phase);
+    if (summary)
+        tally(
+            summary,
+            runs,
+            {
+                phase: f.phase,
+                runId: f.run.runId,
+                logFile: f.run.logFile,
+                status: own?.status ?? 'error',
+                reason: own?.reason ?? reason,
+            },
+            own?.durationMs ?? run.now() - f.startedAt,
+            own?.xpGained ?? xpGainedSince(stateOrNull(run) ?? run.seen ?? run.first, f.xpAtStart),
+        );
+    return build(run, 'error', reason, { phases, recent: runs, lastStep: f.phase });
+}
