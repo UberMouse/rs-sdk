@@ -33,6 +33,8 @@ const isSpot = (name: string | undefined) => SPOTS.some(s => s.name === name);
 export default definePlan({
     name: 'imp-catcher',
     description: 'Imp Catcher: talk Mizgog, rotate over single imp spots for four beads, talk Mizgog again.',
+    // a bead pickup is progress for the run watchdog (which beads are held)
+    progress: v => BEADS.map(b => (v.inv(b) > 0 ? 1 : 0)).join(''),
     requires: { ...QUEST_TAB_REQUIRED },
     phases: [
         phase(talk, { ...mizgog }, { name: 'finish', when: v => hasAll(v) && started(v) }),

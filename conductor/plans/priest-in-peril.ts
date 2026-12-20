@@ -14,6 +14,7 @@ import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { QUEST_TAB_REQUIRED } from '@conductor/lib/quests';
 import combat from '@conductor/tasks/combat';
 import essenceMine from '@conductor/tasks/essence-mine';
+import bank from '@conductor/tasks/bank';
 import interact from '@conductor/tasks/interact';
 import items from '@conductor/tasks/items';
 import mining from '@conductor/tasks/mining';
@@ -94,6 +95,29 @@ export default definePlan({
     needs: [{ item: 'Pot' }, { item: /pickaxe$/i, label: 'pickaxe' }, { item: 'Coins', count: 2 }],
     needsUnless: v => v.quest(ID) !== 'none',
     phases: [
+        // Before the essence loop the pack must be nearly empty (3 essence a trip with a junk pack was a bug):
+        // wear the Amulet of accuracy, bank the rest of the account's items; keep the pickaxe, Pot (stage marker), coins, 3 food.
+        phase(
+            items,
+            { equip: ['Amulet of accuracy'] },
+            {
+                name: 'wear-amulet',
+                when: v => v.quest(ID) !== 'none' && v.inv('Amulet of accuracy') > 0,
+                onFail: 'continue',
+            },
+        ),
+        phase(
+            bank,
+            {
+                deposit: [{ item: 'Swordfish', count: 7 }],
+                depositAllExcept: ['Bronze pickaxe', 'Swordfish', 'Coins', 'Pot', 'Bucket'],
+            },
+            {
+                name: 'bank-junk',
+                when: v => v.quest(ID) !== 'none' && v.free < 20 && v.inv('Swordfish') >= 7,
+                onFail: 'continue',
+            },
+        ),
         // --- done: the stage 61 talk, then through the barrier ---
         phase(interact, barrier, {
             name: 'pass',
