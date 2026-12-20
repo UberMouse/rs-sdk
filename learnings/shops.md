@@ -24,7 +24,7 @@ overstocked on that item, not that the sale failed.
 | Aubury's Rune Shop | Varrock | (3253, 3402) | Air and Mind runes (and others). Prices climb as you buy: 110 Mind + 110 Air cost 1079 gp (about 5 gp/rune for bulk), well above the ~770 gp the wiki base prices suggest; read the log's shop lines for real prices. [v 2026-10-11 conductor2 local] |
 | Aubury's Rune Shop, Death runes | Varrock | (3253, 3402) | Aubury stocks them (`varrock.inv` `[runeshop]`: 1000, base 150 in the config); Zaff's staff shop does not (`[staffshop]` lists only staves, and `wiki/shops/staffshop.md` agrees). 145 Death runes cost 7,417 gp (51 gp average, 1% ramp). [v 2026-10-16 conductor2 local]
 | Varrock Sword Shop | Varrock | (3204, 3398) | Bronze to steel swords. Shop keeper (3203, 3397), Shop assistant (3205, 3399) |
-| Bob's Brilliant Axes | Lumbridge | NPC "Bob", walk target (3232, 3203) | Axes (bronze axe 16gp, bought on local [v 2026-10-09 conductor1 local]); iron 56 gp and steel 200 gp per the stock list, nothing above steel; bronze pickaxe 1gp only |
+| Bob's Brilliant Axes | Lumbridge | NPC "Bob", walk target (3232, 3203) | Axes (bronze axe 16gp, bought on local [v 2026-10-09 conductor1 local]); iron 56 gp and steel 200 gp (steel bought on local, 82 s round trip mostly walking [v 2026-12-20 conductor4 local]), nothing above steel; bronze pickaxe 1gp only |
 | Nurmof's Pickaxe Shop | Dwarven Mine, under Falador | (2998, 9844) | Every pickaxe from bronze to rune (stock list: `wiki/shops/nurmofs-pickaxe-shop.md`); visited by a bot: Iron pickaxe 140 gp bought, Adamant pickaxe 3,200 gp bought [v 2026-10-24 conductor3 local], reached via the Falador mine stairs (`learnings/walking.md`) [v 2026-10-11 conductor2w1 local] |
 | Burthorpe Games Room bar | Under Burthorpe | Barmaid "Sam" behind the bar at x 2201 | Trade (op 3) opens the shop from (2203, 4942), two tiles off across the bar pumps; from (2199, 494x), behind the shelves, it does not open. [v 2026-10-19 t9check1 local] |
 | Gerrant's Fishy Business | Port Sarim | (3014, 3224) | Small fishing net (5gp), fishing gear; fly fishing rod 5 gp; feather price climbs as stock drops: 277 feathers cost ~1,040 gp (a 450 order partial-filled) [v 2026-10-11 conductor2 local]; on a fresh account 72 feathers cost 154 gp (~2.1 gp each) and an order of 75 partial-filled at 72, so the plan `tools-food` buys 70 (rod + net + feathers fit in 371 gp, 2 coins left) [v 2026-12-20 conductor4 local rev 291] |
@@ -39,7 +39,7 @@ overstocked on that item, not that the sale failed.
 |---|---|---|---|
 | Axe | Bob's Brilliant Axes, Lumbridge | bronze 16 gp | 2026-10-09 conductor1 local |
 | Pickaxe | Bob's Brilliant Axes, Lumbridge | bronze 1 gp | 2026-10-09 conductor1 local |
-| Tinderbox | Lumbridge General Store | 1 gp | 2026-10-09 conductor1 local |
+| Tinderbox | Lumbridge General Store (not Bob's) | 1 gp | 2026-12-20 conductor4 local |
 | Knife | ground spawn (3224, 3202), no Lumbridge shop sells it | free | 2026-10-09 conductor1 local |
 | Hammer | Lumbridge General Store (per stock list, wiki/shops/lumbridge-general-store.md); Falador General Store (2956, 3388) | 1 gp | Falador 2026-10-24 conductor3 local |
 | Chisel, shears, needle, others | Chisel and shears are in the Lumbridge General Store list above; needle and the rest unknown | | unverified |
