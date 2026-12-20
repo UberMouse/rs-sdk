@@ -5,7 +5,7 @@ import { CLEANUP_CLOSE_WAIT_TICKS } from '../../actions/modal';
 import { TimelineDriver, type TimelineOptions } from '../../core/drivers/timeline';
 import { TICK_MS } from '../../lib/util';
 import bank from '../../tasks/bank';
-import { fakePaths } from '../paths';
+import { fakePaths, withoutInterim } from '../paths';
 import { bankReact, walking } from '../react';
 import { simulate, type Simulation, logged } from '../simulate';
 import { type World, world } from '../world';
@@ -116,7 +116,7 @@ describe('bank: the trip', () => {
             },
         });
         const r = await simulate(bank, { params: { area: AREA, deposit: [{ item: 'Logs' }] }, driver });
-        expect(r.sends[0]).toBe(`walk to (${AREA.x}, ${AREA.z})`);
+        expect(withoutInterim(r.sends)[0]).toBe(`walk to (${AREA.x}, ${AREA.z})`);
         // The walk tolerance is radius - 1, capped at 3: running 2 tiles a tick, the walk is done 2 short.
         expect(openedFrom[0]).toBe(AREA.z + 2);
         expect(r.steps).toEqual(['walk-to-bank', 'operate', 'finish']);
@@ -161,7 +161,7 @@ describe('bank: no area walks to the nearest bank', () => {
             timeline: lumbridge.series(1),
             react: walking(react),
         });
-        expect(r.sends[0]).toBe('walk to (3185, 3436)');
+        expect(withoutInterim(r.sends)[0]).toBe('walk to (3185, 3436)');
         expect(logged(r)[0]).toBe('no area given: walking to the nearest bank, Varrock West (3185,3436)');
         expect(r.steps[0]).toBe('walk-to-bank');
     });

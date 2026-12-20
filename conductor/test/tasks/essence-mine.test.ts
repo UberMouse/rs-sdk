@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import essenceMine from '../../tasks/essence-mine';
+import { withoutInterim } from '../paths';
 import { walking } from '../react';
 import { simulate } from '../simulate';
 import { world } from '../world';
@@ -109,7 +110,7 @@ describe('essence-mine: leave', () => {
             react: walking(),
         });
         expect(r.sends[0]).toMatch(/^walk/i);
-        expect(r.sends.slice(0, 2)).toEqual(['walk to (2885, 4850)', 'Use Portal']);
+        expect(withoutInterim(r.sends).slice(0, 2)).toEqual(['walk to (2885, 4850)', 'Use Portal']);
     });
 
     test('a portal that does not take us out is retried, then fails', async () => {

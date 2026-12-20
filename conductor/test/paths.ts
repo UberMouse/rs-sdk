@@ -4,6 +4,7 @@ import { reachCollision } from '../../wiki/world/collision';
 import { locSizes } from '../../wiki/world/place';
 import { readConfigs } from '../../wiki/world/sources/configs';
 import { Grid } from '../../wiki/world/test/grid';
+import { INTERIM_REASON } from '../actions/walk';
 import type { DoorInfo, Pathfinder, PathResult, Waypoint } from '../actions/paths';
 import { CONNECTORS } from '../lib/connectors';
 import { walkGraph, type WalkWorld } from '../lib/walk-graph';
@@ -81,6 +82,9 @@ export function fakePaths(
 /** Open ground: one straight leg to the destination. */
 export const straightPaths = (): FakePaths =>
     fakePaths((from, to) => ({ success: true, reachedDestination: true, waypoints: [{ ...to, level: from.level }] }));
+
+/** The sends of a walk without its long legs' interim hops (walkTo's INTERIM_REASON): one send per waypoint. */
+export const withoutInterim = (sends: string[]): string[] => sends.filter(s => !s.startsWith(INTERIM_REASON));
 
 let offMap: WalkWorld | undefined;
 /**

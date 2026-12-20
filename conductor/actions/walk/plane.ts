@@ -42,6 +42,22 @@ const POOR_PROGRESS_LIMIT = 3;
  * tick's distance, so something blocked the bot rather than the leg running out of ticks mid-stride.
  */
 const STUCK_MOVE_TILES = 2;
+/**
+ * The client routes inside its 104x104 scene, and a destination beyond the scene is clamped to its edge tile,
+ * often water or rock, where the route fails and the bot stays put (a 37-tile diagonal west of Brimhaven did).
+ * A waypoint inside the scene is one send; one outside it is walked as hops that end inside it. Every new send
+ * of a moving bot costs a tick standing (measured, conductor4w9), so a hop goes as far as the scene allows.
+ */
+const SCENE_TILES = 104;
+/** Tiles kept between a hop and the scene's edge. */
+const SCENE_MARGIN = 4;
+/**
+ * The longest hop where the state carries no scene position, and the shortest hop otherwise. The scene is
+ * rebuilt when the bot comes within 16 tiles of an edge, so a target this near is always inside it.
+ */
+export const HOP_TILES = 14;
+/** How close an interim point of a long leg must be passed before the next is sent. */
+const INTERIM_PASS = 3;
 
 /** The most ticks one walk takes, whatever its route; a step's ticks left may cap it lower (WalkOptions). */
 export const WALK_MAX_TICKS = 200;
@@ -403,20 +419,87 @@ function routeTiles(from: Point, waypoints: readonly Waypoint[], target: Point):
 const nearDoor = (shut: Set<string>, wp: Point) =>
     NEIGHBOURS.some(([dx, dz]) => shut.has(tileKey({ x: wp.x + dx, z: wp.z + dz })));
 
-/** One leg toward a waypoint: `arrived` within `tolerance`, `stuck` (moved under STUCK_MOVE_TILES), else `progress`. */
+/** Whether `to` lies inside the client's scene, and the largest fraction of the line from -> to that stays inside it. */
+function sceneReach(w: Walk, from: Point, to: Point): { inside: boolean; reach: number } {
+    const p = w.ctx.state().player;
+    if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.z)) {
+        const d = chebyshev(from, to);
+        return { inside: d <= HOP_TILES, reach: HOP_TILES / d };
+    }
+    // player.x/z are scene coordinates in 1/128 tiles; the scene's corner is the world tile minus the scene tile.
+    const baseX = p.worldX - (p.x >> 7);
+    const baseZ = p.worldZ - (p.z >> 7);
+    const lo = SCENE_MARGIN;
+    const hi = SCENE_TILES - 1 - SCENE_MARGIN;
+    const within = (x: number, z: number) => x - baseX >= lo && x - baseX <= hi && z - baseZ >= lo && z - baseZ <= hi;
+    if (within(to.x, to.z)) return { inside: true, reach: 1 };
+    let reach = 1;
+    for (const [f, t, base] of [
+        [from.x, to.x, baseX],
+        [from.z, to.z, baseZ],
+    ] as const) {
+        const edge = t > f ? base + hi : base + lo;
+        if (t !== f) reach = Math.min(reach, (edge - f) / (t - f));
+    }
+    return { inside: false, reach: Math.max(0, reach) };
+}
+
+/** The tile on the way from `from` to `to` that a hop ends at (at least HOP_TILES out, else as far as the scene reaches), or undefined where it is not walkable. */
+function interimPoint(w: Walk, from: Point, to: Point, reach: number): Point | undefined {
+    const d = chebyshev(from, to);
+    const t = Math.min(1, Math.max(reach, Math.min(1, HOP_TILES / d)));
+    const mid = { x: Math.round(from.x + (to.x - from.x) * t), z: Math.round(from.z + (to.z - from.z) * t) };
+    const level = w.ctx.state().player?.level ?? 0;
+    return w.paths.walkable(level, mid.x, mid.z) ? mid : undefined;
+}
+
+/** A leg that has stopped at `pos`: `arrived` within `tolerance` of `wp`, `stuck` if it moved under STUCK_MOVE_TILES from `base`, else `progress`. */
+function legStatus(
+    pos: Point,
+    wp: Point,
+    tolerance: number,
+    base: Point,
+): { status: 'arrived' | 'progress' | 'stuck'; pos: Point } {
+    if (chebyshev(pos, wp) <= tolerance) return { status: 'arrived', pos };
+    return { status: Math.hypot(pos.x - base.x, pos.z - base.z) < STUCK_MOVE_TILES ? 'stuck' : 'progress', pos };
+}
+
+/**
+ * One leg toward a waypoint: `arrived` within `tolerance`, `stuck` (moved under STUCK_MOVE_TILES), else `progress`.
+ * A waypoint beyond the client's scene is walked as a chain of hops inside it (see SCENE_TILES).
+ */
 function* walkLeg(
     w: Walk,
     wp: Point,
     tolerance: number,
     from: Point,
 ): Op<{ status: 'arrived' | 'progress' | 'stuck'; pos: Point }> {
-    yield* sendWalk(wp);
+    let start = from;
+    let noHopTile = false;
+    for (;;) {
+        const scene = sceneReach(w, start, wp);
+        if (scene.inside) break;
+        const mid = interimPoint(w, start, wp, scene.reach);
+        if (!mid) {
+            noHopTile = true;
+            break;
+        }
+        yield* sendWalk(mid, wp);
+        const hop = yield* awaitLeg(w, mid, INTERIM_PASS);
+        const q = hop.state.player;
+        if (!q) return { status: 'stuck', pos: start };
+        const at = posOf(q);
+        // Closing on the waypoint is the progress; a hop that got nowhere is the leg stuck.
+        // Stuck is measured from where the whole leg began (`from`): a hop that went nowhere ends it.
+        if (chebyshev(at, wp) >= chebyshev(start, wp) - 1 || outOfTime(w, hop.state))
+            return legStatus(at, wp, tolerance, from);
+        start = at;
+    }
+    yield* sendWalk(wp, undefined, noHopTile);
     const moved = yield* awaitLeg(w, wp, tolerance);
     const p = moved.state.player;
-    if (!p) return { status: 'stuck', pos: from };
-    const now = posOf(p);
-    if (chebyshev(now, wp) <= tolerance) return { status: 'arrived', pos: now };
+    if (!p) return { status: 'stuck', pos: start };
     // Every leg that did not arrive has stopped (or run out of ticks), so little movement is stuck.
-    if (Math.hypot(now.x - from.x, now.z - from.z) < STUCK_MOVE_TILES) return { status: 'stuck', pos: now };
-    return { status: 'progress', pos: now };
+    // Measured from `start`, the tail of the hops: the final send is judged on its own movement.
+    return legStatus(posOf(p), wp, tolerance, start);
 }

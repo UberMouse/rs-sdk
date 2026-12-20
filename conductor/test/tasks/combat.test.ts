@@ -3,6 +3,7 @@ import type { BotAction, BotWorldState } from '../../../sdk/types';
 import { ATTACK_WAIT_TICKS } from '../../actions/attack';
 import { type Effect, TimelineDriver, type TimelineOptions } from '../../core/drivers/timeline';
 import { WALK_MAX_TICKS } from '../../actions/walk';
+import { withoutInterim } from '../paths';
 import type { StopCondition } from '../../lib/stop';
 import { stepBudgetTicks } from '../../lib/task';
 import combat, { AFTER_WALK_TICKS, ATTACK_RETRY_TICKS, KILL_LOOT_WINDOW_TICKS } from '../../tasks/combat';
@@ -858,7 +859,7 @@ describe('combat: targetRange visible', () => {
                 react: walking(),
                 respond: a => (a.type === 'interactNpc' ? { success: false, message: 'stop' } : undefined),
             });
-            expect(r.sends[0]).toBe(`walk to (${EDGE.x}, 3512)`);
+            expect(withoutInterim(r.sends)[0]).toBe(`walk to (${EDGE.x}, 3512)`);
         });
 
         test('an attacker beside it is still fought back, while a free one there is refused', async () => {

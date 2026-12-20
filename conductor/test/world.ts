@@ -40,8 +40,9 @@ function bareState(): BotWorldState {
             combatLevel: 3,
             hp: 10,
             maxHp: 10,
-            x: 0,
-            z: 0,
+            // The scene centre (1/128 tiles): the walker reads the scene's corner off it.
+            x: (52 << 7) + 64,
+            z: (52 << 7) + 64,
             worldX: LUMBRIDGE.x,
             worldZ: LUMBRIDGE.z,
             level: 0,

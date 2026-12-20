@@ -5,7 +5,7 @@ import { defineTask } from '../../lib/task';
 import { stuckWindowMs } from '../../lib/watchdog';
 import interact from '../../tasks/interact';
 import talk from '../../tasks/talk';
-import { fakePaths } from '../paths';
+import { fakePaths, withoutInterim } from '../paths';
 import { walking } from '../react';
 import { simulate } from '../simulate';
 import { world } from '../world';
@@ -42,7 +42,7 @@ describe('the shared `at`: met', () => {
             react: walking(),
         });
         // The scripted world has no staircase in sight, so the climb fails; the walk to its stand tile was planned.
-        expect(r.sends[0]).toBe('walk to (3417, 3486)');
+        expect(withoutInterim(r.sends)[0]).toBe('walk to (3417, 3486)');
         expect(r.result.reason).not.toMatch(/No connector/);
     });
 });
@@ -66,7 +66,7 @@ describe('the shared `at`: met on talk', () => {
             timeline: OUTSIDE.series(1),
             react: walking(),
         });
-        expect(r.sends[0]).toBe('walk to (3417, 3486)');
+        expect(withoutInterim(r.sends)[0]).toBe('walk to (3417, 3486)');
         expect(r.result.reason).not.toMatch(/No connector/);
     });
 });

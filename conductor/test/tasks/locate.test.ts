@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import locate, { parseDirection } from '../../tasks/locate';
+import { INTERIM_REASON } from '../../actions/walk';
 import { fakePaths, straightPaths } from '../paths';
 import { consume, walking } from '../react';
 import { type Simulation, simulate, logged } from '../simulate';
@@ -72,7 +73,11 @@ function hunt(q: Quarry) {
 }
 
 const walkGoals = (r: Simulation) =>
-    r.driver.commands.flatMap(c => (c.type === 'send' && c.action.type === 'walkTo' ? [c.action] : []));
+    r.driver.commands.flatMap(c =>
+        c.type === 'send' && c.action.type === 'walkTo' && !c.action.reason?.startsWith(INTERIM_REASON)
+            ? [c.action]
+            : [],
+    );
 
 describe('locate: parsing a hint', () => {
     test('maps each compass word to its axes (north is +z, east is +x)', () => {

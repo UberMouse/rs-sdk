@@ -3,6 +3,8 @@ import type { ActionResult, BotAction, BotWorldState, NearbyLoc } from '../../..
 import {
     clearLockedDoors,
     DOOR_OPEN_TICKS,
+    INTERIM_REASON,
+    HOP_TILES,
     LOCKED_DOOR_TTL_TICKS,
     WALK_BASE_TICKS,
     WALK_MAX_TICKS,
@@ -109,10 +111,10 @@ describe('walkTo: partial routes (ported from sdk/test/walkto-partial-path.test.
     });
 
     test('full routes still arrive', async () => {
-        const paths = fakePaths(full({ x: 3170, z: 3430 }, { x: 3185, z: 3436 }));
-        const w = await walk(standing(start), 3185, 3436, 2, { paths });
+        const paths = fakePaths(full({ x: 3165, z: 3430 }, { x: 3175, z: 3436 }));
+        const w = await walk(standing(start), 3175, 3436, 2, { paths });
         expect(w.result()).toEqual({ ok: true, message: 'Arrived' });
-        expect(w.sends).toEqual(['walk to (3170, 3430)', 'walk to (3185, 3436)']);
+        expect(w.sends).toEqual(['walk to (3165, 3430)', 'walk to (3175, 3436)']);
     });
 
     test('rejects non-numeric coordinates instead of walking', async () => {
@@ -225,7 +227,7 @@ describe('walkTo: maxRouteTiles', () => {
         const near = await walk(standing({ x: 3200, z: 3200 }), 3208, 3200, 0, { maxRouteTiles: 20 });
         expect(near.result()).toEqual({ ok: true, message: 'Arrived' });
         const far = await walk(standing({ x: 3200, z: 3200 }), 3208, 3200, 0, { paths: detour });
-        expect(far.sends[0]).toBe('walk to (3200, 3260)');
+        expect(far.sends).toContain('walk to (3200, 3260)');
     });
 });
 
@@ -696,5 +698,64 @@ describe('walkTo under guards', () => {
         const w = await walk(standing(START), 3200, 3210, 0, { guards: [suspend] });
         expect(w.result()).toEqual({ ok: true, message: 'Arrived' });
         expect(ran).toBe(1);
+    });
+});
+
+const sentTiles = (sends: string[]) =>
+    sends.map(s => {
+        const m = /\((\d+), (\d+)\)$/.exec(s)!;
+        return { x: Number(m[1]), z: Number(m[2]) };
+    });
+
+describe('walkTo: legs beyond the client scene', () => {
+    // The fake player stands at its scene's centre (52, 52), so the scene reaches 47 tiles each way (SCENE_MARGIN 4).
+    // Brimhaven's west side: the route's 37-tile diagonal to (2803, 3110) is inside it and is one send.
+    const west = { x: 2766, z: 3147 };
+    const near = { x: 2803, z: 3110 };
+    const far = { x: 2840, z: 3090 };
+    test('a waypoint inside the scene is one send, however long', async () => {
+        const w = await walk(standing(west), near.x, near.z, 2, { paths: fakePaths(full(near)) });
+        expect(w.result()).toEqual({ ok: true, message: 'Arrived' });
+        expect(w.sends).toEqual([`walk to (${near.x}, ${near.z})`]);
+    });
+
+    test('a waypoint beyond the scene is walked as hops that end inside it, then the waypoint', async () => {
+        const w = await walk(standing(west), far.x, far.z, 2, { paths: fakePaths(full(far)) });
+        expect(w.result()).toEqual({ ok: true, message: 'Arrived' });
+        const tiles = sentTiles(w.sends);
+        expect(tiles.length).toBeGreaterThan(1);
+        expect(w.sends[0]).toMatch(new RegExp(`^${INTERIM_REASON}`));
+        expect(tiles.at(-1)).toEqual(far);
+        let from = west;
+        for (const t of tiles) {
+            expect(Math.max(Math.abs(t.x - from.x), Math.abs(t.z - from.z))).toBeLessThanOrEqual(47 + 3);
+            from = t;
+        }
+    });
+
+    test('a state without a scene position falls back to hops of HOP_TILES', async () => {
+        const w = await walk(
+            standing(west).map(s => ({ ...s, player: { ...s.player!, x: NaN, z: NaN } })),
+            far.x,
+            far.z,
+            2,
+            {
+                paths: fakePaths(full(far)),
+            },
+        );
+        expect(w.result().ok).toBe(true);
+        expect(sentTiles(w.sends)[0]).toEqual({ x: west.x + HOP_TILES, z: west.z - 11 });
+    });
+
+    test('an interim tile that is not walkable sends the whole leg as before', async () => {
+        const paths = fakePaths(full(far), [], (x, z) => x !== far.x && z !== far.z);
+        const w = await walk(standing(west), far.x, far.z, 2, { paths });
+        expect(w.sends[0]).toBe(`walk to (${far.x}, ${far.z}), no hop tile`);
+    });
+
+    test('a chain whose first hop goes nowhere ends the leg stuck instead of sending on', async () => {
+        const w = await walk(standing(west), far.x, far.z, 2, { paths: fakePaths(full(far)), blocked: () => true });
+        expect(w.result().ok).toBe(false);
+        expect(w.sends.length).toBeLessThan(20);
     });
 });

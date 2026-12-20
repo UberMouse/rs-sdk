@@ -7,7 +7,7 @@ import { TimelineDriver, type TimelineOptions } from '../../core/drivers/timelin
 import { DEFAULT_STUCK_AFTER_MS } from '../../lib/engine';
 import { TICK_MS } from '../../lib/util';
 import shop from '../../tasks/shop';
-import { door, fakePaths, noCrossings } from '../paths';
+import { door, fakePaths, noCrossings, withoutInterim } from '../paths';
 import { shopReact, walking } from '../react';
 import { refusalResult } from '../stops';
 import { withSilentTicks } from '../silent';
@@ -138,7 +138,7 @@ describe('shop: the trip', () => {
             // The test's open ground, not the farm fences and stile the world index has between here and the shop.
             walkWorld: noCrossings(),
         });
-        expect(r.sends).toEqual([`walk to (${KEEPER.x}, ${KEEPER.z})`, OPEN, 'buy Hammer', CLOSE]);
+        expect(withoutInterim(r.sends)).toEqual([`walk to (${KEEPER.x}, ${KEEPER.z})`, OPEN, 'buy Hammer', CLOSE]);
         expect(r.steps).toEqual(['walk-to-shop', 'trade', 'finish']);
         expect(r.result.status).toBe('done');
     });

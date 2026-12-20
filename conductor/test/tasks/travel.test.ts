@@ -2,7 +2,8 @@ import { describe, expect, test } from 'bun:test';
 import type { BotAction } from '../../../sdk/types';
 import type { Effect } from '../../core/drivers/timeline';
 import travel from '../../tasks/travel';
-import { door, fakePaths } from '../paths';
+import { INTERIM_REASON } from '../../actions/walk';
+import { door, fakePaths, withoutInterim } from '../paths';
 import { consume, walking } from '../react';
 import { simulate, type Simulation } from '../simulate';
 import { attackedFrom, world } from '../world';
@@ -11,7 +12,11 @@ const START = { x: 3222, z: 3222 };
 const base = world().player({ at: START });
 /** The walkTo sends' destinations, in order. */
 const walks = (r: Simulation) =>
-    r.commands.flatMap(c => (c.type === 'send' && c.action.type === 'walkTo' ? [`${c.action.x},${c.action.z}`] : []));
+    r.commands.flatMap(c =>
+        c.type === 'send' && c.action.type === 'walkTo' && !c.action.reason?.startsWith(INTERIM_REASON)
+            ? [`${c.action.x},${c.action.z}`]
+            : [],
+    );
 const sharpBlade: Effect = s => world(s).message('Only a sharp blade can cut through this sticky web.').build();
 const noRoute = fakePaths(() => ({ success: false, waypoints: [], error: 'no route' }));
 
@@ -501,7 +506,7 @@ describe('travel: met', () => {
             react: walking(),
         });
         // The scripted world has no staircase in sight, so the climb fails; the walk to its stand tile was planned.
-        expect(r.sends[0]).toBe('walk to (3417, 3486)');
+        expect(withoutInterim(r.sends)[0]).toBe('walk to (3417, 3486)');
         expect(r.result.reason).not.toMatch(/No connector/);
     });
 });

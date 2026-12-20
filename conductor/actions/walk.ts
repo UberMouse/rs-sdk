@@ -32,6 +32,8 @@
 //   graph has (scripted moves, teleports, agility shortcuts priced at the bot's level, gate jumps) made with the
 //   cross op, or through a bank detour for an obj a move needs; upstream has none of them and fails `no-path` or
 //   walks round. The walk keeps one tick budget across the legs and the hops.
+// - A waypoint beyond the client's 104x104 scene is walked as hops ending inside it (walkLeg), where upstream sends
+//   it whole and the client clamps it to the scene's edge.
 // This file holds walkTo and the ways out of an enclosure (leaveEnclosure); the rest is in walk/: hops.ts (the plan
 // over the graph and its hops), plane.ts (the walk on one plane: routes, legs, budget), doors.ts (doors, gates, webs,
 // the toll, the locked-door memory, and the Walk state and leg send and wait that plane.ts uses too).
@@ -54,6 +56,7 @@ export {
     walkAccount,
 } from './walk/hops';
 export {
+    HOP_TILES,
     npcTiles,
     ROUTE_TOO_LONG,
     timedOutAdvancing,
@@ -66,7 +69,13 @@ export {
     type WalkOptions,
     type WalkResult,
 } from './walk/plane';
-export { clearLockedDoors, DOOR_OPEN_TICKS, LOCKED_DOOR_TTL_TICKS, WEB_SLASH_ATTEMPTS } from './walk/doors';
+export {
+    clearLockedDoors,
+    DOOR_OPEN_TICKS,
+    INTERIM_REASON,
+    LOCKED_DOOR_TTL_TICKS,
+    WEB_SLASH_ATTEMPTS,
+} from './walk/doors';
 
 /** Open clicks of the outward pass of the Gnome Stronghold gate (no dialog starts from inside, so one rarely repeats). */
 const GATE_OUT_ATTEMPTS = 2;

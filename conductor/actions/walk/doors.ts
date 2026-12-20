@@ -348,9 +348,14 @@ function* walkBeside(w: Walk, door: Point): Op<boolean> {
     return false;
 }
 
-export function* sendWalk(to: Point): Op<void> {
+/** The reason an interim send carries, so a reader of the sends tells a long leg's hops from its waypoints. */
+export const INTERIM_REASON = 'walk toward';
+export function* sendWalk(to: Point, toward?: Point, noHopTile = false): Op<void> {
     // A walk the client refuses shows as no movement, which the leg's wait reports.
-    yield* send({ type: 'walkTo', x: to.x, z: to.z, running: true, reason: `walk to (${to.x}, ${to.z})` });
+    const reason = toward
+        ? `${INTERIM_REASON} (${toward.x}, ${toward.z}) via (${to.x}, ${to.z})`
+        : `walk to (${to.x}, ${to.z})${noHopTile ? ', no hop tile' : ''}`;
+    yield* send({ type: 'walkTo', x: to.x, z: to.z, running: true, reason });
 }
 
 /**

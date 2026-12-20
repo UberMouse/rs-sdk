@@ -37,7 +37,7 @@ function react(crossing: Crossing, agilityLevel: number, override: Override = (_
     };
 }
 
-const withoutWalks = (sends: string[]) => sends.filter(s => !s.startsWith('walk to'));
+const withoutWalks = (sends: string[]) => sends.filter(s => !s.startsWith('walk '));
 const at = (w: World, p: Spot) => w.player({ at: p });
 
 /** The barbarian course: where each obstacle (by tile and loc id) leaves the bot, and its xp in 25x units. */
