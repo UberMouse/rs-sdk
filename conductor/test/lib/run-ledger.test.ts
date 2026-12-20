@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import { z } from 'zod/v4';
 import { send, wait } from '../../core/op';
 import { definePlan, phase } from '../../lib/plan';
+import { endWorld, gainsSince, runLedger } from '../../lib/run-ledger';
 import { defineTask } from '../../lib/task';
 import { knownTickRate } from '../../lib/tick-rate';
 import { act } from '../core/fixtures';
@@ -146,5 +147,45 @@ describe('run results', () => {
         const r = await simulatePlan(def, { timeline, tickRate: knownTickRate(200) });
         expect(JSON.stringify(r.result)).toBe(JSON.stringify(PLAN_RESULT));
         expect(r.result).toEqual(PLAN_RESULT as never);
+    });
+
+    test('no state: gains are three empty objects, the end world all null', () => {
+        const ledger = runLedger(BASE.build());
+        expect(JSON.stringify(gainsSince(ledger, null))).toBe('{"xpGained":{},"levelsGained":{},"inventoryDelta":{}}');
+        expect(JSON.stringify(endWorld(null))).toBe('{"finalPos":null,"hp":null,"inCombat":null}');
+    });
+
+    test('a task with no diagnostics, warnings or bank leaves those keys out', async () => {
+        const quiet = defineTask({
+            name: 'quiet',
+            description: 'ledger test',
+            params: z.object({}),
+            steps: [
+                {
+                    name: 'quiet',
+                    when: () => true,
+                    *run() {
+                        yield* send(act('quiet'));
+                        return { done: 'quiet' };
+                    },
+                },
+            ],
+        });
+        const r = await simulate(quiet, { timeline: BASE.series(3, w => w) });
+        const keys = Object.keys(r.result);
+        for (const absent of ['diagnostics', 'warnings', 'bankDelta', 'holdsDialog'])
+            expect(keys).not.toContain(absent);
+        expect(keys.join(',')).toBe(
+            'task,bot,runId,status,reason,endedBy,params,durationMs,loops,stepRuns,lastStep,xpGained,levelsGained,inventoryDelta,finalPos,hp,inCombat,screenshots,logFile',
+        );
+        expect(JSON.stringify(r.result)).not.toMatch(/diagnostics|warnings|bankDelta|holdsDialog/);
+        const plan = await simulatePlan(
+            definePlan({ name: 'quiet-plan', phases: [phase(quiet, {})], until: v => v.runs('quiet') > 0 }),
+            { timeline: BASE.series(3, w => w), tickRate: knownTickRate(200) },
+        );
+        const planKeys = Object.keys(plan.result);
+        for (const absent of ['diagnostics', 'warnings', 'bankDelta', 'holdsDialog'])
+            expect(planKeys).not.toContain(absent);
+        expect(JSON.stringify(plan.result)).not.toMatch(/diagnostics|warnings|bankDelta/);
     });
 });
