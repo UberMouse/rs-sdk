@@ -309,7 +309,7 @@ Known gaps:
 - A level gained during a run makes a start-level floor understate it.
 - A long-lived process caches world.json until restart.
 - `iron-se-varrock-bank`'s measured figure was assembled by hand from iron-bulk's mine-leg phases, and
-  `knight-ardougne-pickpocket`'s from knight-thieve's thieving and Ardougne South bank phases.
+  `knight-ardougne-pickpocket`'s from the former knight-thieve plan's thieving and Ardougne South bank phases.
 - Most promoted plans have no method yet; `bun test conductor/test/plans.test.ts` prints them.
 
 ## Phase 3b as built

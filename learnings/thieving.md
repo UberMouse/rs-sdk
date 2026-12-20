@@ -55,7 +55,7 @@ await new Promise(r => setTimeout(r, 1500));  // Wait for result
   XP still come. One knight run started 28/28 full of tools and logs and banked 1,650 gp for 502
   successes (33 paid, after eating freed a slot). Every success pays exactly 50 gp at a knight (the
   loot roll's weight equals its denominator). Clear the pack before thieving: plans
-  `knight-thieve` and `knight-thieve-bankfood` have a `clear-pack` phase. [v 2026-10-31 conductor3 local; ticks log]
+  `knight-thieve-bankfood` has a `clear-pack` phase. [v 2026-10-31 conductor3 local; ticks log]
 
 ### Handling Stuns
 

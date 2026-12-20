@@ -52,7 +52,7 @@ here is the conductor's, made under the "drive this" instruction; each is marked
 ## Not built (left as notes for the owner)
 
 - **Plan parameters.** Plans take none; near-duplicate files exist for variants (earth-runecraft / -28,
-  knight-thieve / -bankfood, the three giants plans). A plan factory with checked params is the likely
+  the three giants plans). A plan factory with checked params is the likely
   shape, but it changes the CLI contract (`--plan` refuses `--params` today) and the stats keys.
 - **Level-band stages.** Bands are `when` predicates repeated per phase (110 comparisons in 31 files). A
   `stages([{ below: 10, phases }, ...])` helper would remove the repetition; it is a plan API change that

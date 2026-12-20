@@ -202,7 +202,7 @@ plan module's default export and its source text:
 `conductor/test/plans.test.ts` runs it over every file in `conductor/plans/` and fails listing
 every problem. Then fix what it reports:
 
-- `fm-99.ts`, `willow-burn.ts`, `oak-draynor-drop.ts`: the woodcutting-axe pattern becomes one that
+- `willow-burn.ts`, `oak-draynor-drop.ts`: the woodcutting-axe pattern becomes one that
   matches `Bronze axe` and `Rune axe` and not a pickaxe or a battleaxe.
 - `plague-city.ts`: `wearing` reads the worn items (as `hasMask` already does on the next lines),
   not "no mask in the pack", which is also true when the mask was never held.

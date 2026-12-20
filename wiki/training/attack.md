@@ -15,7 +15,7 @@ Min is the level the whole method needs, every skill of it at that level togethe
 | `baby-blue-dragons-taverley` † | [Taverley Dungeon](../places/taverley-dungeon.md) `npc:taverley-dungeon:19` | 462k at 40 | - | - | - | 462k | 641k | 813k | 923k | 1.08M | 1.23M | 1.38M | 275 | 0 | player | - |
 | `moss-giants-kandarin` † | [Kandarin](../places/kandarin.md) `npc:kandarin:47` | 714k at 40 | - | - | - | 714k | 893k | 1.06M | 1.16M | 1.32M | 1.47M | 1.62M | 270 | 10.4k | player | - |
 
-- `chickens-lumbridge`: Chickens north of Lumbridge, bones buried, feathers kept. Plans: melee-chickens. A first melee method, no food. ranged-magic-chickens fights these chickens with a bow and spells, which come later, so it names no method.
+- `chickens-lumbridge`: Chickens north of Lumbridge, bones buried, feathers kept. Plans: melee-chickens. A first melee method, no food. The saved scenario `ranged-magic-chickens` fights these chickens with a bow and spells, which come later, so it names no method.
   - **Requires**: Reach: none. Levels: Attack 1, Defence 1, Strength 1, Hitpoints 1, Prayer 1, each with the other skills at 99; every skill at once: 1. Tools: none. Gear: Bronze scimitar.
   - **Sink**: drop.
   - **Hazard**: no npc there hunts players; single-way.

@@ -312,9 +312,9 @@ export const METHODS: MethodDef[] = [
             },
         ],
         notes:
-            'knight-thieve also fishes and cooks its lobsters at Catherby, so it names no method; the measured figure ' +
-            'comes from its thieving and Ardougne South bank phases. knight-thieve-bankfood eats banked swordfish/tuna ' +
-            '(any cooked fish) instead, with a one-time travel in from Catherby.',
+            'knight-thieve-bankfood eats banked swordfish/tuna (any cooked fish), with a one-time travel in from ' +
+            'Catherby. The second measured figure came from the former knight-thieve plan (deleted), which fished and ' +
+            'cooked its own lobsters, from its thieving and Ardougne South bank phases.',
     },
     {
         id: 'willow-draynor-bank',
@@ -658,7 +658,7 @@ export const METHODS: MethodDef[] = [
                 from: 'stats.ts conductor3 --methods',
             },
         ],
-        notes: 'A first melee method, no food. ranged-magic-chickens fights these chickens with a bow and spells, which come later, so it names no method.',
+        notes: 'A first melee method, no food. The saved scenario `ranged-magic-chickens` fights these chickens with a bow and spells, which come later, so it names no method.',
     },
     {
         id: 'net-draynor-drop',
