@@ -84,7 +84,7 @@ Traps (each lands the player at (2527, 3413), the river bank south of the falls,
 Suggested minimum, from the max hits above (unverified): for the waterfall dungeon full melee armour, HP 60+ and
 15+ food (lobster or better), since fire giants hunt every player and hit up to 11; for the tomb, 8+ food and HP 40+,
 walked unarmoured past moss giants (combat 85+ is the level at which they stop hunting); for Golrie's cellar, a
-weapon and a few food below combat 57.
+weapon and a few food below combat 57 (an unarmed bot lost 22 food in about 5 min there [v 2026-12-20 conductor4 local]).
 
 ### Glarial's tomb rule
 
@@ -338,6 +338,18 @@ Promoted: `conductor/plans/waterfall-quest.ts`. A fresh load of `lib:waterfall-s
   to-cellar 106; tomb about 150 (tombstone 108 with fights, chest 53, flee 42, urn 11, exit 1); bank-gear 40;
   to-island-2 59; key-crate + dungeon fight/wait 160; door1 54; door2 42; pillars 6 x 3; statue 13; chalice 2.
   Idle time: waiting out Skeleton fights at the key crate (~100 s) and door use-items timeouts (~100 s).
+- Fresh Iron Man start (conductor4, Att 64, Str 20, Def 20, HP 49, Cooking 76; nothing owned): the promoted plan fails
+  from scratch. Run logs `conductor/runs/conductor4/*-plan-waterfall-quest.ndjson`, 2026-12-20. [v 2026-12-20 conductor4 local]
+  - `bank-start` deposits everything except Harpoon and Coins, so Harpoon and Coins must be held at the start (a
+    `waterfall-prep` plan withdrew them). Its `when` did not exclude held raw fish, so with raw fish in the pack it
+    banked each load before the cook phases ran: 9 fish -> bank-start cycles in 42 min until killed.
+  - Pack budget: 26 food plus Harpoon and Coins left no slot for the rope and runes (`buy-rope: no-inventory-space`
+    twice); keep food at about 16 or fewer.
+  - Golrie's cellar needs a weapon. The plan unequips everything (the tomb refuses gear), so the bot went into the
+    cellar unarmed: hobgoblins (28), zombies and giant bats (27) all attacked, 22 food drained in about 5 min, and
+    `cell-key` failed three times "in combat at (2548,9566) / (2515,9575)". Wield a weapon (the next run tries a Bronze sword
+    and Wooden shield; unverified) for the cellar and unequip only before the tombstone.
+  - A flee `travel` out of the cellar on a low-HP interrupt (HP 21/49) ended on the surface at (2543, 3156).
 - Hudon: Talk-to works from the island with `interact` `unreachable` at (2512, 3478); the bookcase gives the book
   only after that talk. The forced dialog on landing does not set stage 2.
 
