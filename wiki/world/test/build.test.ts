@@ -1245,8 +1245,8 @@ describe('formatReport', () => {
     test('the dbrow teleports: rows, then the locs given none and the landings left out, as warnings', () => {
         const teleports: BuildReport['teleports'] = {
             rows: 2,
-            unstood: [{ trigger: 'oploc1,_rc_exit_portal', loc: 'portal', tile: at(4, 4) }],
-            offLand: [{ trigger: 'oplocu,_rc_ruins', loc: 'ruins', tile: at(1, 1), landing: at(9, 9) }],
+            unstood: [{ trigger: 'oploc1,_rc_exit_portal', config: 'portal', tile: at(4, 4) }],
+            offLand: [{ trigger: 'oplocu,_rc_ruins', config: 'ruins', tile: at(1, 1), landing: at(9, 9) }],
         };
         expect(formatTeleports(teleports)).toEqual([
             'dbrow teleports: 2 crossing rows (gates.ts DBROW_TELEPORTS)',

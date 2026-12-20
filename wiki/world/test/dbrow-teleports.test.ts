@@ -242,9 +242,14 @@ describe('deriveDbrowTeleports', () => {
     });
 
     test('a loc used from no tile on land, and a landing off land, are reported and given no row', () => {
-        expect(unstood).toEqual([{ trigger: 'oploc1,_test_portal', loc: 'air_portal', tile: at(0, 3236, 3220) }]);
+        expect(unstood).toEqual([{ trigger: 'oploc1,_test_portal', config: 'air_portal', tile: at(0, 3236, 3220) }]);
         expect(offLand).toEqual([
-            { trigger: 'oploc1,_test_portal', loc: 'law_portal', tile: at(0, 3225, 3225), landing: at(0, 3236, 3205) },
+            {
+                trigger: 'oploc1,_test_portal',
+                config: 'law_portal',
+                tile: at(0, 3225, 3225),
+                landing: at(0, 3236, 3205),
+            },
         ]);
         expect(row('law_portal')).toEqual([]);
     });

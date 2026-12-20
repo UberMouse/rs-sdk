@@ -20,6 +20,7 @@ import type { Crossing, NpcSpawn, Quest, Tile } from '../types';
 import { byTile, cmp, onLandIn, tileKey, uniqueTiles } from '../util';
 import { first, type Config } from './configs';
 import { constantInt, type Constant } from './constants';
+import type { CrossingDerivation, Miss, OffLand } from './crossing-misses';
 import { findsquareTiles, type TeleportCollision } from './dbrow-teleports';
 import { triggerConfigs, triggerKey } from './gate-scan';
 import { isCoordLiteral } from './runescript';
@@ -65,23 +66,9 @@ export interface NpcTeleportInput {
     size: SiteOptions['size'];
 }
 
-/** A spawn cluster or placed loc no tile on land is used from, given no row: its npc or loc config and tile. */
-export interface NpcTeleportMiss {
-    trigger: string;
-    config: string;
-    tile: Tile;
-}
-
-/** A landing off walkable land, left out of its row. */
-export interface NpcTeleportOffLand extends NpcTeleportMiss {
-    landing: Tile;
-}
-
-export interface NpcTeleports {
+export interface NpcTeleports extends CrossingDerivation {
     /** World.crossings rows: by entry, the npcs' rows by config, then the back rows by loc tile and npc. */
     crossings: Crossing[];
-    unstood: NpcTeleportMiss[];
-    offLand: NpcTeleportOffLand[];
 }
 
 const escape = (s: string): string => s.replace(/[$^]/g, '\\$&');
@@ -91,8 +78,8 @@ export function deriveNpcTeleports(input: NpcTeleportInput): NpcTeleports {
     const { collision, size } = input;
     const onLand = onLandIn(collision);
     const crossings: Crossing[] = [];
-    const unstood: NpcTeleportMiss[] = [];
-    const offLand: NpcTeleportOffLand[] = [];
+    const unstood: Miss[] = [];
+    const offLand: OffLand[] = [];
     for (const e of input.entries) {
         const fail = (why: string) => new Error(`gates.ts NPC_TELEPORTS @${e.label} (${e.source}): ${why}`);
         /** The line of the block (a label or trigger) `b`, counted from its first, that `file:line` `at` is, or a failure. */

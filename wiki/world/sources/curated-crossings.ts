@@ -18,6 +18,7 @@ import type { Act, Crossing, NpcSpawn, Tile } from '../types';
 import { byTile, cmp, onLandIn, tileKey, uniqueTiles } from '../util';
 import type { Constant } from './constants';
 import { findsquareTiles, type TeleportCollision } from './dbrow-teleports';
+import type { CrossingDerivation, Miss, OffLand } from './crossing-misses';
 import { CROSS, optionTexts, triggerKey, type TriggerScan } from './gate-scan';
 import { coordTile, isCoordLiteral, tileCoord } from './runescript';
 import { blocks, type Trigger } from './triggers';
@@ -76,25 +77,10 @@ export interface CuratedCrossingInput {
     size: SiteOptions['size'];
 }
 
-/** A placement no tile on land is used from, given no row: the trigger, the npc or loc config (or the zone), its tile. */
-export interface CuratedCrossingMiss {
-    trigger: string;
-    config: string;
-    tile: Tile;
-}
-
-/** A landing off walkable land, left out of its row; with `to`, one on a blocked tile, landed beside on `to`. */
-export interface CuratedCrossingLanding extends CuratedCrossingMiss {
-    landing: Tile;
-    to?: Tile[];
-}
-
-export interface CuratedCrossings {
+export interface CuratedCrossings extends CrossingDerivation {
     /** World.crossings rows, by entry, then placement tile. */
     crossings: Crossing[];
-    unstood: CuratedCrossingMiss[];
-    offLand: CuratedCrossingLanding[];
-    stepped: CuratedCrossingLanding[];
+    stepped: OffLand[];
 }
 
 /** Whether `t` is inside the inclusive box `z` on every axis, its level too (ServerOps.ts INZONE). */
@@ -108,9 +94,9 @@ export function deriveCuratedCrossings(input: CuratedCrossingInput): CuratedCros
     const { collision } = input;
     const onLand = onLandIn(collision);
     const crossings: Crossing[] = [];
-    const unstood: CuratedCrossingMiss[] = [];
-    const offLand: CuratedCrossingLanding[] = [];
-    const stepped: CuratedCrossingLanding[] = [];
+    const unstood: Miss[] = [];
+    const offLand: OffLand[] = [];
+    const stepped: OffLand[] = [];
     const headers = new Map<string, { file: string; line: number; body: string }>();
     for (const [file, text] of input.scripts)
         for (const b of blocks(file, text)) headers.set(b.header.slice(1, -1), { file, line: b.line, body: b.body });

@@ -17,6 +17,7 @@ import { byTile, cmp, onLandIn, uniqueTiles } from '../util';
 import { first, type Config } from './configs';
 import type { ConnectorCollision } from './connectors';
 import type { DbRow } from './dbrows';
+import type { CrossingDerivation, Miss, OffLand } from './crossing-misses';
 import { coordTile, isCoordLiteral } from './runescript';
 import { triggerConfigs, triggerKey } from './gate-scan';
 import type { Trigger } from './triggers';
@@ -66,24 +67,9 @@ export interface TeleportCollision extends ConnectorCollision {
     line(kind: 'walk' | 'sight', level: number, x: number, z: number, tx: number, tz: number): boolean;
 }
 
-/** A placed loc no tile on land is used from, given no row. */
-export interface DbrowTeleportMiss {
-    trigger: string;
-    loc: string;
-    tile: Tile;
-}
-
-/** A landing off walkable land, left out of its loc's row. */
-export interface DbrowTeleportOffLand extends DbrowTeleportMiss {
-    landing: Tile;
-}
-
-export interface DbrowTeleports {
+export interface DbrowTeleports extends CrossingDerivation {
     /** World.crossings rows, by entry, then loc tile. */
     crossings: Crossing[];
-    /** Placed locs no tile on land is used from, and landings off walkable land (every one, for a loc given no row). */
-    unstood: DbrowTeleportMiss[];
-    offLand: DbrowTeleportOffLand[];
 }
 
 /** The loc param `name` of a config (`param=rune_type,1`), or undefined. */
@@ -136,8 +122,8 @@ export function deriveDbrowTeleports(input: DbrowTeleportInput): DbrowTeleports 
     const { collision, size } = input;
     const onLand = onLandIn(collision);
     const crossings: Crossing[] = [];
-    const unstood: DbrowTeleportMiss[] = [];
-    const offLand: DbrowTeleportOffLand[] = [];
+    const unstood: Miss[] = [];
+    const offLand: OffLand[] = [];
     for (const e of input.entries) {
         const fail = (why: string) => new Error(`gates.ts DBROW_TELEPORTS ${e.trigger} (${e.source}): ${why}`);
         const trigger = input.triggers.find(t => triggerKey(t) === e.trigger);
@@ -174,7 +160,7 @@ export function deriveDbrowTeleports(input: DbrowTeleportInput): DbrowTeleports 
             }
             if (!tiles.length) throw fail(`${row.row} has no ${e.landings}`);
             const landings = uniqueTiles(tiles);
-            const miss = { trigger: e.trigger, loc: l.config, tile: l.tile };
+            const miss = { trigger: e.trigger, config: l.config, tile: l.tile };
             for (const t of landings) if (!onLand(t)) offLand.push({ ...miss, landing: t });
             const from = reachTiles(l, collision, size)
                 .filter(t => collision.land(t.level, t.x, t.z))

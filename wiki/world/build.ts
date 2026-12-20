@@ -78,6 +78,7 @@ import { enumTiles, movementEnum, siteMovement } from './sources/fishing-movemen
 import { deriveConnectors, WAY_BACK, type Underived } from './sources/connectors';
 import { readCourses, stepAt } from './sources/courses';
 import { deriveCuratedCrossings, refuseDerivedTwins, type CuratedCrossings } from './sources/curated-crossings';
+import type { CrossingDerivation } from './sources/crossing-misses';
 import { deriveDbrowTeleports, type DbrowTeleports, type TeleportCollision } from './sources/dbrow-teleports';
 import { readDbrows } from './sources/dbrows';
 import { readAllMapSquares } from './sources/maps';
@@ -1610,19 +1611,40 @@ export function formatScripted(r: BuildReport['scripted']): string[] {
     ];
 }
 
+/**
+ * A crossing source's section: `rows` written under `title`, then the placements given none and the landings left out
+ * (warnings, `noun` naming what they are), then the source's own `extras` warning blocks.
+ */
+function crossingSection(
+    title: string,
+    source: string,
+    r: { rows: number } & Pick<CrossingDerivation, 'unstood' | 'offLand'>,
+    noun: { placed: string; landing: string },
+    extras: string[],
+): string[] {
+    return [
+        `${title}: ${r.rows} crossing rows (gates.ts ${source})`,
+        ...list(
+            `warning: ${r.unstood.length} ${noun.placed} no tile on land is used from, no row:`,
+            r.unstood.map(m => `${m.trigger} ${m.config} ${coord(m.tile)}`),
+        ),
+        ...list(
+            `warning: ${r.offLand.length} ${noun.landing} landings off walkable land, left out:`,
+            r.offLand.map(m => `${m.trigger} ${m.config} ${coord(m.tile)} -> ${coord(m.landing)}`),
+        ),
+        ...extras,
+    ];
+}
+
 /** The dbrow teleports' section: rows written, then the placed locs given none and the landings left out (warnings). */
 export function formatTeleports(r: BuildReport['teleports']): string[] {
-    return [
-        `dbrow teleports: ${r.rows} crossing rows (gates.ts DBROW_TELEPORTS)`,
-        ...list(
-            `warning: ${r.unstood.length} dbrow teleport locs no tile on land is used from, no row:`,
-            r.unstood.map(m => `${m.trigger} ${m.loc} ${coord(m.tile)}`),
-        ),
-        ...list(
-            `warning: ${r.offLand.length} dbrow teleport landings off walkable land, left out:`,
-            r.offLand.map(m => `${m.trigger} ${m.loc} ${coord(m.tile)} -> ${coord(m.landing)}`),
-        ),
-    ];
+    return crossingSection(
+        'dbrow teleports',
+        'DBROW_TELEPORTS',
+        r,
+        { placed: 'dbrow teleport locs', landing: 'dbrow teleport' },
+        [],
+    );
 }
 
 /**
@@ -1630,44 +1652,36 @@ export function formatTeleports(r: BuildReport['teleports']): string[] {
  * back left out and the requirements in no other form (warnings).
  */
 export function formatNpcTeleports(r: BuildReport['npcTeleports']): string[] {
-    return [
-        `npc teleports: ${r.rows} crossing rows (gates.ts NPC_TELEPORTS)`,
-        ...list(
-            `warning: ${r.unstood.length} npc teleport npcs and locs no tile on land is used from, no row:`,
-            r.unstood.map(m => `${m.trigger} ${m.config} ${coord(m.tile)}`),
-        ),
-        ...list(
-            `warning: ${r.offLand.length} npc teleport landings off walkable land, left out:`,
-            r.offLand.map(m => `${m.trigger} ${m.config} ${coord(m.tile)} -> ${coord(m.landing)}`),
-        ),
-        ...list(
-            `warning: ${r.unjoined.length} npc teleport ways back to an npc no walk gets to the teleport of, no row:`,
-            r.unjoined,
-        ),
-        ...list(`warning: ${r.other.length} npc teleport requirements in no other form:`, r.other),
-    ];
+    return crossingSection(
+        'npc teleports',
+        'NPC_TELEPORTS',
+        r,
+        { placed: 'npc teleport npcs and locs', landing: 'npc teleport' },
+        [
+            ...list(
+                `warning: ${r.unjoined.length} npc teleport ways back to an npc no walk gets to the teleport of, no row:`,
+                r.unjoined,
+            ),
+            ...list(`warning: ${r.other.length} npc teleport requirements in no other form:`, r.other),
+        ],
+    );
 }
 
 /** The curated crossings' section: rows written, then the placements given none and the landings left out or moved. */
 export function formatCurated(r: BuildReport['curated']): string[] {
-    return [
-        `curated crossings: ${r.rows} crossing rows (gates.ts CURATED_CROSSINGS)`,
-        ...list(
-            `warning: ${r.unstood.length} curated crossing placements no tile on land is used from, no row:`,
-            r.unstood.map(m => `${m.trigger} ${m.config} ${coord(m.tile)}`),
-        ),
-        ...list(
-            `warning: ${r.offLand.length} curated crossing landings off walkable land, left out:`,
-            r.offLand.map(m => `${m.trigger} ${m.config} ${coord(m.tile)} -> ${coord(m.landing)}`),
-        ),
-        ...list(
+    return crossingSection(
+        'curated crossings',
+        'CURATED_CROSSINGS',
+        r,
+        { placed: 'curated crossing placements', landing: 'curated crossing' },
+        list(
             `warning: ${r.stepped.length} curated crossing landings on a blocked tile, landed on the tiles stepped out to:`,
             r.stepped.map(
                 m =>
                     `${m.trigger} ${m.config} ${coord(m.tile)} -> ${coord(m.landing)}: ${(m.to ?? []).map(coord).join(', ')}`,
             ),
         ),
-    ];
+    );
 }
 
 /** The methods' section of the build report: how many resolved, and an error per record that did not. */
