@@ -9,7 +9,7 @@ const state = (): BotWorldState =>
         .tick(42)
         .player({ at: { x: 3222, z: 3218 }, hp: 7, inCombat: true })
         .skill('Woodcutting', 15, 2500)
-        .skill('Stat18', 1, 0)
+        .skill('Stat19', 1, 0)
         .inv('Logs', 3)
         .build();
 

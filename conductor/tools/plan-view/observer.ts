@@ -47,7 +47,7 @@ export function snapshot(
         inventory: (s?.inventory ?? []).map(i => ({ name: i.name, count: i.count })),
         slots: INVENTORY_SLOTS,
         equipment: (s?.equipment ?? []).map(i => i.name),
-        // Stat18/Stat19 are unused slots in this revision's skill list.
+        // Stat19 is the unused slot in this revision's skill list (rev 291 made Stat18 Slayer).
         skills: (s?.skills ?? [])
             .filter(k => !/^Stat\d+$/.test(k.name))
             .map(k => ({ name: k.name, level: k.level, baseLevel: k.baseLevel, xp: k.experience })),

@@ -229,6 +229,10 @@ export class LiveDriver implements Driver {
             }
             case 'togglePrayer':
                 return sdk.sendTogglePrayer(a.prayerIndex);
+            case 'setSpecialAttack':
+                return sdk.sendSpecialAttack(a.on);
+            case 'spellOnLoc':
+                return sdk.sendSpellOnLoc(a.x, a.z, a.locId, a.spellComponent);
             default: {
                 // A BotAction type added upstream fails to compile here until it is mapped.
                 const unmapped: never = a;

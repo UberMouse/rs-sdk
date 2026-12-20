@@ -594,8 +594,8 @@ const SyncModule = {
             // Controller lease: refuse a second controller unless it asks to take over.
             // Checked after the auth await, so two racing connects can't both pass.
             const oldControllers = mode === 'control' ? this.getControllersForBot(targetUsername) : [];
-            if (oldControllers.length > 0 && !message.takeover) {
-                const holder = oldControllers[0];
+            const holder = oldControllers[0];
+            if (holder && !message.takeover) {
                 const since = new Date(holder.connectedAt).toISOString();
                 console.log(`[Gateway] Refused controller ${sdkClientId} for ${targetUsername}: held by ${holder.sdkClientId} since ${since}`);
                 ws.send(JSON.stringify({

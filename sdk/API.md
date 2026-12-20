@@ -401,6 +401,8 @@ interface InterfaceState {
   isOpen: boolean;
   interfaceId: number;
   options: InterfaceOption[];
+  /** The client's component dump of the open interface (one line per component: id, type, button, text). */
+  debugInfo?: string[];
 }
 ```
 
@@ -459,7 +461,7 @@ interface TradeResult {
   gave: TradeItem[];
   /** Items added to your inventory (by the completed trade). */
   received: TradeItem[];
-  reason?: 'player_not_found' | 'no_response' | 'declined' | 'busy' | 'offer_failed' | 'want_not_met' | 'no_space' | 'not_open' | 'timeout' | 'error';
+  reason?: | 'player_not_found' | 'no_response' | 'declined' | 'busy' | 'offer_failed' | 'want_not_met' | 'no_space' | 'not_open' | 'timeout' | 'error';
   /** Items from the partner's final offer that did not reach the inventory (dropped on the ground on overflow). */
   possiblyDropped?: TradeItem[];
 }
@@ -510,7 +512,7 @@ interface PrayerState {
 interface PrayerResult {
   success: boolean;
   message: string;
-  reason?: 'invalid_prayer' | 'no_prayer_points' | 'level_too_low' | 'already_active' | 'already_inactive' | 'timeout';
+  reason?: | 'invalid_prayer' | 'no_prayer_points' | 'level_too_low' | 'already_active' | 'already_inactive' | 'timeout';
 }
 ```
 
@@ -570,6 +572,8 @@ interface BotWorldState {
   combatStyle?: CombatStyleState;
   combatEvents: CombatEvent[];
   prayers: PrayerState;
+  /** The quest tab entries with the colour the server gave each; absent on a client that predates it. */
+  questTab?: QuestTabEntry[];
   /** Absent when the connected client predates authoritative PK-skull telemetry. */
   isSkulled?: boolean;
   /** Absent when the connected client predates authoritative auto-retaliate telemetry. */
@@ -679,7 +683,7 @@ interface ShopResult {
   amountBought?: number;
   /** Some but not all of the requested amount was bought. */
   partial?: boolean;
-  reason?: 'invalid_amount' | 'shop_not_open' | 'item_not_found' | 'partial_fill' | 'timeout' | 'out_of_stock' | 'no_inventory_space';
+  reason?: | 'invalid_amount' | 'shop_not_open' | 'item_not_found' | 'partial_fill' | 'timeout' | 'out_of_stock' | 'no_inventory_space';
 }
 ```
 
@@ -735,7 +739,7 @@ interface AttackResult {
   success: boolean;
   message: string;
   /** `npc_not_found` also covers players: no target matched. */
-  reason?: 'npc_not_found' | 'no_attack_option' | 'out_of_reach' | 'already_in_combat' | 'not_attackable' | 'died' | 'timeout';
+  reason?: | 'npc_not_found' | 'no_attack_option' | 'out_of_reach' | 'already_in_combat' | 'not_attackable' | 'died' | 'timeout';
   /** What the resolved target was, when one was found. */
   targetType?: 'npc' | 'player';
 }
@@ -786,7 +790,7 @@ interface CraftLeatherResult {
   message: string;
   xpGained?: number;
   itemsCrafted?: number;
-  reason?: 'no_needle' | 'no_leather' | 'no_thread' | 'interface_not_opened' | 'level_too_low' | 'timeout' | 'no_xp_gained';
+  reason?: | 'no_needle' | 'no_leather' | 'no_thread' | 'interface_not_opened' | 'level_too_low' | 'timeout' | 'no_xp_gained';
 }
 ```
 
@@ -799,7 +803,7 @@ interface SmithResult {
   xpGained?: number;
   itemsSmithed?: number;
   product?: InventoryItem;
-  reason?: 'no_hammer' | 'no_bars' | 'no_anvil' | 'cant_reach' | 'interface_not_opened' | 'level_too_low' | 'timeout' | 'no_xp_gained';
+  reason?: | 'no_hammer' | 'no_bars' | 'no_anvil' | 'cant_reach' | 'interface_not_opened' | 'level_too_low' | 'timeout' | 'no_xp_gained';
 }
 ```
 
@@ -894,7 +898,7 @@ interface PickpocketResult {
   message: string;
   xpGained?: number;
   /** 'dispatch_failed' = never reached the game (client stalled or dropped it). 'rejected' = the server discarded the op. Retryable, cheaply. 'not_started' = no attempt message and no rejection either; unaccounted for. 'timeout' = the attempt did start, then never resolved. */
-  reason?: 'npc_not_found' | 'no_pickpocket_option' | 'cant_reach' | 'stunned' | 'timeout' | 'dispatch_failed' | 'rejected' | 'not_started';
+  reason?: | 'npc_not_found' | 'no_pickpocket_option' | 'cant_reach' | 'stunned' | 'timeout' | 'dispatch_failed' | 'rejected' | 'not_started';
 }
 ```
 
