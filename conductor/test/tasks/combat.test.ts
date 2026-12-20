@@ -2027,8 +2027,8 @@ describe('combat: kills, loot and full-pack diagnostics', () => {
     test('a full pack that left wanted loot warns once per distinct drop, naming the item', async () => {
         const r = await simulate(combat, {
             params: { ...PARAMS, loot: ['Feather'] },
-            timeline: fightThenGone(8, w => fullPack(feathersDropped(w))),
-            stops: xp(25),
+            timeline: fightThenGone(8, (w, i) => (i >= 8 ? fullPack(feathersDropped(w)) : w)),
+            stops: [{ kind: 'ticks', amount: 16 }] as unknown as StopCondition[],
         });
         expect(r.result.warnings).toHaveLength(1);
         const line = r.result.warnings?.[0] ?? '';
