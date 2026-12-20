@@ -26,6 +26,7 @@ import {
     wildernessGuard,
 } from './interrupts';
 import { unknownParamsReason } from './param-keys';
+import { endWorld, gainsSince, runLedger, tickRateLog } from './run-ledger';
 import { tickRateFields, type TickRateSource } from './tick-rate';
 import { checkStops, describeStop, validateStops, type StopCondition } from './stop';
 import {
@@ -178,13 +179,6 @@ const bankCount =
 /** `by` is the step or guard that ended the run (TaskResult.endedBy), `code` its outcome's (TaskResult.code). */
 type End = { status: TaskStatus; reason: string; by?: string; code?: string };
 
-/** Item name -> count held, a stack counted as its size. */
-export function inventoryCounts(s: BotWorldState): Record<string, number> {
-    const out: Record<string, number> = {};
-    for (const i of s.inventory) out[i.name] = (out[i.name] ?? 0) + i.count;
-    return out;
-}
-
 /**
  * What the watchdog compares: any change in XP, position, inventory counts or HP (regeneration) counts as
  * progress. `hp: false` leaves HP out, for comparisons where regeneration is not progress (a plan's idle rail).
@@ -291,13 +285,8 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
 
     const parsed = def.params.safeParse(opts.rawParams ?? {});
     const initial = driver.state();
-    const xpBefore: Record<string, number> = {};
-    const levelBefore: Record<string, number> = {};
-    for (const k of initial.skills) {
-        xpBefore[k.name] = k.experience;
-        levelBefore[k.name] = k.baseLevel;
-    }
-    const invBefore = inventoryCounts(initial);
+    const ledger = runLedger(initial);
+    const { xpBefore } = ledger;
 
     // A def built without defineTask is sized and its outcome codes checked here too; a bad `silent` or
     // `outcomes` fails the run once it has started.
@@ -489,14 +478,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         }
     };
 
-    /** Whether the tick rate is in the log: in the start event, else a `tick-rate` event once measured. */
-    let startRateLogged = false;
-    const noteTickRate = (): void => {
-        const rate = opts.tickRate?.get();
-        if (!rate || startRateLogged) return;
-        startRateLogged = true;
-        emit({ type: 'tick-rate', ...tickRateFields(rate) });
-    };
+    const rateLog = tickRateLog(opts.tickRate, emit);
     const finish = async (
         endStatus: TaskStatus,
         endReason: string,
@@ -514,24 +496,9 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         await runOnEnd();
         // Resolved by now but for a run shorter than the measurement; bounded by it.
         const rate = await opts.tickRate?.done;
-        noteTickRate();
+        rateLog.note();
         const s = stateOrNull();
-        const xpGained = s ? xpGainedSince(s, xpBefore) : {};
-        const levelsGained: Record<string, { from: number; to: number }> = {};
-        const inventoryDelta: Record<string, number> = {};
-        if (s) {
-            for (const k of s.skills) {
-                if (k.baseLevel > (levelBefore[k.name] ?? k.baseLevel)) {
-                    levelsGained[k.name] = { from: levelBefore[k.name] ?? k.baseLevel, to: k.baseLevel };
-                }
-            }
-            const invAfter = inventoryCounts(s);
-            for (const name of new Set([...Object.keys(invBefore), ...Object.keys(invAfter)])) {
-                const d = (invAfter[name] ?? 0) - (invBefore[name] ?? 0);
-                if (d !== 0) inventoryDelta[name] = d;
-            }
-        }
-        const p = s?.player;
+        const gains = gainsSince(ledger, s);
         const extra = parsed.success ? readDiagnostics() : {};
         const result: TaskResult = {
             task: def.name,
@@ -548,12 +515,8 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
             loops,
             stepRuns,
             lastStep,
-            xpGained,
-            levelsGained,
-            inventoryDelta,
-            finalPos: p ? { x: p.worldX, z: p.worldZ, level: p.level } : null,
-            hp: p ? { current: p.hp, max: p.maxHp } : null,
-            inCombat: p ? p.combat.inCombat : null,
+            ...gains,
+            ...endWorld(s),
             screenshots,
             logFile,
             ...(extra.diagnostics && Object.keys(extra.diagnostics).length > 0 && { diagnostics: extra.diagnostics }),
@@ -574,7 +537,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         stops,
         ...tickRateFields(opts.tickRate?.get()),
     });
-    startRateLogged = opts.tickRate?.get() !== undefined;
+    rateLog.started();
 
     if (!parsed.success) {
         return finish(
@@ -686,7 +649,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         } else if (t - lastTickAt > TICK_STALL_MS) {
             return { status: 'stuck', reason: `client stopped publishing ticks for ${TICK_STALL_MS / 1000}s` };
         }
-        noteTickRate();
+        rateLog.note();
         const sig = progressSignature(s);
         if (sig !== signature) {
             signature = sig;

@@ -16,9 +16,10 @@ import { bankMemory, watchBank } from './bank-memory';
 import { type JournalMemory, journalMemory } from './journal-memory';
 import { type SlayerTask, slayerMemory } from './slayer';
 import { unknownParamsReason } from './param-keys';
-import { type ExecuteOptions, executeTask, inventoryCounts, progressSignature } from './engine';
+import { type ExecuteOptions, executeTask, progressSignature } from './engine';
 import { guardLabel } from './interrupts';
 import { type QuestProgress, QUESTS, questProgress } from './quests';
+import { countsDelta, endWorld, gainsSince, inventoryCounts, runLedger, tickRateLog } from './run-ledger';
 import { tickRateFields, type TickRateSource } from './tick-rate';
 import { checkStops, describeStop, type StopCondition, validateStops } from './stop';
 import type { Sinks, TaskDef, TaskResult, TaskStatus } from './task';
@@ -515,16 +516,6 @@ export interface PlanResult extends TaskResult {
 
 type End = { status: TaskStatus; reason: string };
 
-/** after - before, per item, leaving out the unchanged. */
-function countsDelta(before: Record<string, number>, after: Record<string, number>): Record<string, number> {
-    const delta: Record<string, number> = {};
-    for (const name of new Set([...Object.keys(before), ...Object.keys(after)])) {
-        const d = (after[name] ?? 0) - (before[name] ?? 0);
-        if (d !== 0) delta[name] = d;
-    }
-    return delta;
-}
-
 /** Adds one phase run, ended as `ref` says, to its phase's summary and to `recent`. */
 function tally(
     summary: PhaseSummary,
@@ -761,14 +752,8 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
     const first = observe(opts.state());
     const now = opts.now ?? (() => (seen ?? first).tick * TICK_MS);
     const startedAt = now();
-    const xpBefore: Record<string, number> = {};
-    const levelBefore: Record<string, number> = {};
-    for (const k of first.skills) {
-        xpBefore[k.name] = k.experience;
-        levelBefore[k.name] = k.baseLevel;
-    }
-    // Rebased onto the post-kit state when a kit ran, so the result's inventoryDelta does not count kit items as gained.
-    let invBefore = inventoryCounts(first);
+    const ledger = runLedger(first);
+    const { xpBefore } = ledger;
     const respawnsBefore = first.player?.respawnCount ?? 0;
 
     /** Each phase with its running summary, in plan order. */
@@ -842,13 +827,7 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
         },
     ): PlanResult => {
         const s = stateOrNull() ?? seen ?? first;
-        const levelsGained: Record<string, { from: number; to: number }> = {};
-        for (const k of s.skills) {
-            const from = levelBefore[k.name] ?? k.baseLevel;
-            if (k.baseLevel > from) levelsGained[k.name] = { from, to: k.baseLevel };
-        }
         const bankLast = bankSeen.counts();
-        const p = s.player;
         const stepRuns: Record<string, number> = {};
         for (const sum of runs.phases) if (sum.runs) stepRuns[sum.phase] = sum.runs;
         return {
@@ -863,14 +842,10 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
             loops,
             stepRuns,
             lastStep: runs.lastStep,
-            xpGained: xpGainedSince(s, xpBefore),
-            levelsGained,
-            inventoryDelta: countsDelta(invBefore, inventoryCounts(s)),
+            ...gainsSince(ledger, s),
             ...(bankFirst &&
                 bankLast && { bankDelta: countsDelta(Object.fromEntries(bankFirst), Object.fromEntries(bankLast)) }),
-            finalPos: p ? { x: p.worldX, z: p.worldZ, level: p.level } : null,
-            hp: p ? { current: p.hp, max: p.maxHp } : null,
-            inCombat: p ? p.combat.inCombat : null,
+            ...endWorld(s),
             screenshots,
             logFile,
             phases: runs.phases,
@@ -930,21 +905,14 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
         return prev;
     };
 
-    /** Whether the tick rate is in the log: in the start event, else a `tick-rate` event once measured. */
-    let startRateLogged = false;
-    const noteTickRate = (): void => {
-        const rate = opts.tickRate?.get();
-        if (!rate || startRateLogged) return;
-        startRateLogged = true;
-        emit({ type: 'tick-rate', ...tickRateFields(rate) });
-    };
+    const rateLog = tickRateLog(opts.tickRate, emit);
     const finish = async (status: TaskStatus, reason: string): Promise<PlanResult> => {
         // The plan's duration is up to its end; the settle's ticks are not the plan's work.
         endedAt = now();
         if (status === 'done') await settleXp();
         // Resolved by now but for a plan shorter than the measurement; bounded by it.
         await opts.tickRate?.done;
-        noteTickRate();
+        rateLog.note();
         const result = build(status, reason);
         emit({ type: 'result', ...result });
         say(`${status}: ${reason}`);
@@ -1072,7 +1040,7 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
         ...(def.kit?.length ? { kit: def.kit.map(needLabel) } : {}),
         stops,
     });
-    startRateLogged = opts.tickRate?.get() !== undefined;
+    rateLog.started();
     say(
         `start: ${def.phases.map(p => p.name).join(', ')}${stops.length ? ` until ${stops.map(describeStop).join(' | ')}` : ''}`,
     );
@@ -1092,7 +1060,8 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
         const failure = await resolveKit();
         if (failure) return failure;
         started = observe(opts.state());
-        invBefore = inventoryCounts(started);
+        // So the result's inventoryDelta does not count kit items as gained.
+        ledger.invBefore = inventoryCounts(started);
     }
 
     /** `bankNeeds` not yet checked: they wait for the first sight of the open bank. */
@@ -1137,7 +1106,7 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
     try {
         for (;;) {
             const s = observe(opts.state());
-            noteTickRate();
+            rateLog.note();
             const selectedAt = now();
             // A respawn no phase reported (between two phase runs): the plan's inventory and position
             // assumptions died with the bot, so the runner must look, not carry on.
