@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { openshopCalls, ownerlessPricing } from '../../generate-shops';
+import { openshopCalls, ownerlessPricing, pageSlug } from '../../generate-shops';
 
 describe('openshopCalls', () => {
     test("reads each call's inv, line and buy, sell and haggle literals, skipping commented-out ones", () => {
@@ -47,4 +47,18 @@ describe('ownerlessPricing', () => {
 
     test('no call at all keeps the defaults and says so', () =>
         expect(ownerlessPricing([]).note).toContain('and no `~openshop` call opens it, so these prices use'));
+});
+
+describe('pageSlug', () => {
+    test('a later shop sharing a title gets its own slug and a distinct README label', () => {
+        const taken = new Map<string, string>();
+        const first = pageSlug({ shopTitle: "Ifaba's Arrow Shop", shopName: 'ifaba_shop' }, taken);
+        expect(first).toEqual({ slug: 'ifabas-arrow-shop', label: "Ifaba's Arrow Shop" });
+        taken.set(`${first.slug}.md`, 'ifaba_shop');
+        const second = pageSlug({ shopTitle: "Ifaba's Arrow Shop", shopName: 'mm_magic_shop' }, taken);
+        expect(second).toEqual({
+            slug: 'ifabas-arrow-shop-mm-magic-shop',
+            label: "Ifaba's Arrow Shop (mm_magic_shop)",
+        });
+    });
 });

@@ -854,7 +854,7 @@ export const GATE_LIST: readonly CuratedGate[] = [
     ),
     ...(['aploc1,loc_5138', 'oploc1,loc_5138'] as const).map((trigger, i) =>
         gate(trigger, `skill_agility/scripts/werewolf_course.rs2:${156 + i}`, 'skill:agility:60', {
-            why: "The stepping stones: ~werewolf_course_level (werewolf_course.rs2:146) asks Agility 60, a proc's boolean the scan doesn't read. Each jump is to the next stone only, from the bank to stone 1 and on to 5 (~werewolf_stone_number, werewolf_course.rs2:159-167, and the checks at :176, :180), which no Side says: the stones cross both ways here.",
+            why: "The stepping stones: ~werewolf_course_level (werewolf_course.rs2:146) asks Agility 60, a proc's boolean the scan doesn't read. Each jump is to the next stone only, from the bank to stone 1 and on to 5, north and east up the course (~werewolf_stone_number, werewolf_course.rs2:159-167, and the check at :176): a jump to the same or an earlier stone is refused (:176-179), so the stones cross one way only. A Side and oneWay cannot say it: the scan sees the stones crossed from both the east and the west, which `from` would make a build error.",
             scan: 'eb739ac6',
         }),
     ),
@@ -2778,14 +2778,14 @@ export const GATE_LIST: readonly CuratedGate[] = [
         'not-a-gate',
         'oploc2,ahzarhoon_entrance_fissure',
         'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:366',
-        "Never placed: ahzarhoon_entrance turns into it for 50 ticks (quest_zombiequeen.rs2:338, 336), and that loc's own op is the gate.",
+        "Never placed: ahzarhoon_entrance turns into it for 50 ticks (quest_zombiequeen.rs2:342), and that loc's own op is the gate.",
         '3f0aca9b',
     ),
     no(
         'not-a-gate',
         'oploc2,ahzarhoon_entrance_fissure_withrope',
         'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:504',
-        "Never placed: ahzarhoon_entrance turns into it for 50 ticks (quest_zombiequeen.rs2:338, 336), and that loc's own op is the gate.",
+        "Never placed: ahzarhoon_entrance turns into it for 50 ticks (quest_zombiequeen.rs2:338), and that loc's own op is the gate.",
         '644dd009',
     ),
     gate('oploc1,zqclimbingrocks', 'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:532', 'skill:agility:15', {

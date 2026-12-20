@@ -457,6 +457,20 @@ function slugify(name: string): string {
         .replace(/^-|-$/g, '');
 }
 
+/**
+ * A shop page's file slug and its README label. Two shops can share a title (Tutab's mm_magic_shop carries Ifaba's
+ * shop_title): the first by shop name keeps the title's slug, a later one adds its own name to both.
+ */
+export function pageSlug(
+    page: { shopTitle: string; shopName: string },
+    nameOfFile: ReadonlyMap<string, string>,
+): { slug: string; label: string } {
+    const taken = nameOfFile.has(`${slugify(page.shopTitle)}.md`);
+    return taken
+        ? { slug: slugify(`${page.shopTitle} ${page.shopName}`), label: `${page.shopTitle} (${page.shopName})` }
+        : { slug: slugify(page.shopTitle), label: page.shopTitle };
+}
+
 // ─── Main Pipeline ───────────────────────────────────────────────────────────
 
 /**
@@ -618,10 +632,7 @@ export function shopPages(
     const nameOfFile = new Map<string, string>();
 
     for (const page of built) {
-        // Two shops can share a title (Tutab's mm_magic_shop carries Ifaba's shop_title): the first by shop name
-        // keeps the title's slug, a later one adds its own name.
-        const plain = `${slugify(page.shopTitle)}.md`;
-        const slug = nameOfFile.has(plain) ? slugify(`${page.shopTitle} ${page.shopName}`) : slugify(page.shopTitle);
+        const { slug, label } = pageSlug(page, nameOfFile);
         const fileName = `${slug}.md`;
         const first = nameOfFile.get(fileName);
         if (first !== undefined) throw new Error(`two pages slug to ${fileName}: ${first} and ${page.shopName}`);
@@ -629,7 +640,7 @@ export function shopPages(
         const path = `${SHOP_DIR}/${fileName}`;
         files.set(path, generateShopMarkdown(page, objData, locate(page.shopName, path), openers.get(page.shopName)?.calls ?? []));
 
-        pageIndex.push({ name: page.shopTitle, file: fileName, location: page.location });
+        pageIndex.push({ name: label, file: fileName, location: page.location });
     }
 
     log(`  Generated ${pageIndex.length} shop pages`);
