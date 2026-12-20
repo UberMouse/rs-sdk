@@ -49,6 +49,10 @@ you never commit, and you only touch the bot you were given.
   dropped items with a script while another agent was mining). If the bot is busy past your
   wait budget, or its inventory or position blocks your smoke test, stop and report that
   instead of working around it.
+- **Machine load is not a reason to stop.** Heavy commands wait on
+  `kx-build-slot --label <what> -- <command>`; run targeted `bun test <file>` while iterating
+  and the full `bun test conductor` once at the end; finish the smoke test, or name the exact
+  command that is blocked (retro #7: an author stopped PARTIAL on load after 100 min).
 - One file per task: `conductor/tasks/<name>.ts`, `name` matching the filename. Put shared
   helpers in `conductor/lib/` only when a second task needs them.
 - The catalog text is what the conductor and runners read (`--list` is the index, `--list <task>` a

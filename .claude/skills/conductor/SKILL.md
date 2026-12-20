@@ -236,7 +236,18 @@ it orchestrated (2026-10-11). After every goal, for each method it used:
    `Verdict at risk: yes`, re-test its setup on a worker before recording; record the verdict
    with the setup it holds for ("melee only"). Briefs for an experiment name the expert setup
    up front (style and distance, prayer, gear per slot, stand tile), so the first measurement
-   is the one worth having.
+   is the one worth having: for a method not yet measured, dispatch `method-skeptic` (the real
+   agent type, ~100 s) **before** the author or runner brief and paste its setup list into the
+   brief (retro #7: the Ranged skeptic ran after w7 had measured with a willow shortbow and
+   mithril arrows, so the 1.28M/h had to be re-measured).
+5. **Check a quest's gates before an author dispatch.** A quest author first gets a read-only
+   pass over the quest script for drop-only items, quest and shield gates, and fees (a Door man
+   who takes a diamond): the Watchtower author spent 80 min before finding the Ogre relic needs
+   dragon bones behind Dragon Slayer, which `watchtower.rs2` said up front (retro #7).
+
+**Machine load.** Keep at most 3 heavy agents (authors, implementers, reviews running suites)
+at once, and repeat `kx-build-slot --label <what> -- <command>` in every brief (retro #7: load
+31 on 16 cores with 5+ at once; an author stopped PARTIAL on it).
 
 Mining iron went 924k to 1.155M XP/h by dropping each ore in the click's tick (02b861cd5); a
 stand tile reaching several rocks removes the walking left in it.
