@@ -13,42 +13,58 @@
 // Start save: lib:biohazard-start (Plague City done, East Ardougne market, a Priest gown and a Priest robe in the pack:
 // the Fancy clothes store sells both under one name, which the shop task cannot tell apart).
 // Restart-safe: gates read held items, the position and the dialog and message history, never run counts.
-import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
-import { QUEST_TAB_REQUIRED } from '@conductor/lib/quests';
-import interact from '@conductor/tasks/interact';
-import items from '@conductor/tasks/items';
+import { phase, type PlanView } from '@conductor/lib/plan';
+import {
+    at,
+    dialog,
+    F,
+    interactUse,
+    itemOp,
+    locOp,
+    openLoc,
+    search,
+    stairs,
+    talkTo,
+    tile,
+    walk,
+    wear,
+} from '@conductor/plans/lib/phases';
+import { progressFlags, questPlan } from '@conductor/plans/lib/quest-plan';
+import {
+    box,
+    has,
+    heardPage as heard,
+    lastIs,
+    lvl as level,
+    px,
+    pz,
+    started as questStarted,
+    wears,
+} from '@conductor/plans/lib/view';
 import pickup from '@conductor/tasks/pickup';
-import talk from '@conductor/tasks/talk';
-import travel from '@conductor/tasks/travel';
 
 const ID = 'biohazard';
 const n = (v: PlanView, name: string) => v.inv(name);
-const said = (v: PlanView, re: RegExp) => v.state.recentDialogs.some(d => re.test(d.text.join(' ')));
-const heard = (v: PlanView, re: RegExp) => said(v, re) || v.state.gameMessages.some(m => re.test(m.text));
-const px = (v: PlanView) => v.state.player?.worldX ?? 0;
-const pz = (v: PlanView) => v.state.player?.worldZ ?? 0;
-const started = (v: PlanView) => v.quest(ID) === 'started';
+const started = (v: PlanView) => questStarted(v, ID);
 const none = (v: PlanView) => v.quest(ID) === 'none';
-const done = (v: PlanView) => v.questDone(ID);
 const surface = (v: PlanView) => pz(v) < 6000;
 const east = (v: PlanView) => surface(v) && px(v) >= 2557;
 const west = (v: PlanView) => surface(v) && px(v) < 2557;
 
 const spokeJerico = (v: PlanView) => heard(v, /Omart is waiting for you/i);
-const hasFeed = (v: PlanView) => n(v, 'Bird feed') > 0;
+const hasFeed = (v: PlanView) => has(v, 'Bird feed');
 const fed = (v: PlanView) => heard(v, /do not seem to notice|hand full of seeds/i);
 const poisoned = (v: PlanView) => heard(v, /dissolves into the stew/i);
 // The HQ dining room with the cauldron: its door is locked until the stew is poisoned; the fence (2541,3331) is climbed.
-const inDining = (v: PlanView) => west(v) && px(v) >= 2542 && px(v) <= 2550 && pz(v) >= 3329 && pz(v) <= 3333;
-const gownWorn = (v: PlanView) => v.state.equipment.some(i => /^Doctors' gown$/i.test(i.name));
-const hasGown = (v: PlanView) => gownWorn(v) || n(v, "Doctors' gown") > 0;
-const inHut = (v: PlanView) => west(v) && px(v) >= 2515 && px(v) <= 2519 && pz(v) >= 3272 && pz(v) <= 3276;
-const level = (v: PlanView) => v.state.player?.level ?? 0;
-const hasKey = (v: PlanView) => n(v, 'Key') > 0;
+const inDining = (v: PlanView) => west(v) && box(v, 2542, 2550, 3329, 3333);
+const gownWorn = (v: PlanView) => wears(v, /^Doctors' gown$/i);
+const hasGown = (v: PlanView) => gownWorn(v) || has(v, "Doctors' gown");
+const inHut = (v: PlanView) => west(v) && box(v, 2515, 2519, 3272, 3276);
+const hasKey = (v: PlanView) => has(v, 'Key');
 // The inventory view lags the crate search, so the finds message counts too until Elena has been handed it.
 const hasDistillator = (v: PlanView) =>
-    n(v, 'Distillator') > 0 || (heard(v, /find Elena.s distillator/i) && !heard(v, /hand Elena the distillator/i));
-const inHQ = (v: PlanView) => west(v) && px(v) >= 2543 && px(v) <= 2556 && pz(v) >= 3321 && pz(v) <= 3334;
+    has(v, 'Distillator') || (heard(v, /find Elena.s distillator/i) && !heard(v, /hand Elena the distillator/i));
+const inHQ = (v: PlanView) => west(v) && box(v, 2543, 2556, 3321, 3334);
 const honey = (v: PlanView) => n(v, 'Liquid honey');
 const broline = (v: PlanView) => n(v, 'Sulphuric broline');
 const ethanea = (v: PlanView) => n(v, 'Ethanea');
@@ -56,8 +72,8 @@ const sample = (v: PlanView) => n(v, 'Plague sample');
 const paper = (v: PlanView) => n(v, 'Touch paper');
 const anyVial = (v: PlanView) => honey(v) + broline(v) + ethanea(v) > 0;
 const allVials = (v: PlanView) => honey(v) > 0 && broline(v) > 0 && ethanea(v) > 0;
-const nearChem = (v: PlanView) => surface(v) && px(v) >= 2915 && px(v) <= 2950 && pz(v) >= 3200 && pz(v) <= 3230;
-const nearDonkey = (v: PlanView) => surface(v) && px(v) >= 3255 && px(v) <= 3295 && pz(v) >= 3375 && pz(v) <= 3400;
+const nearChem = (v: PlanView) => surface(v) && box(v, 2915, 2950, 3200, 3230);
+const nearDonkey = (v: PlanView) => surface(v) && box(v, 3255, 3295, 3375, 3400);
 const priestWorn = (v: PlanView) => v.state.equipment.filter(i => /^Priest gown$/i.test(i.name)).length >= 2;
 // Guidor takes the sample, the touch paper and the three vials: with the Key still held, none of them left is "after Guidor".
 const guidorDone = (v: PlanView) =>
@@ -70,506 +86,350 @@ const guidorDone = (v: PlanView) =>
         !hasDistillator(v));
 const reported = (v: PlanView) => heard(v, /King of East Ardougne/i);
 // A step of the way out of the HQ has just ended: the position view lags, so a no-op walk settles it before the next pick.
-const exitStep = (v: PlanView) => ['gate-out', 'hq-door-up', 'hq-stairs-down'].includes(v.last?.phase ?? '');
+const exitStep = (v: PlanView) => lastIs(v, 'gate-out', 'hq-door-up', 'hq-stairs-down');
 const released = (v: PlanView) => heard(v, /pigeons fly towards|mourners frantically/i);
+// Leaving with the distillator: the West, the distillator held, on that floor.
+const leaving = (v: PlanView, floor: number) => started(v) && west(v) && hasDistillator(v) && level(v) === floor;
+// The gown errand in the West: the stew poisoned and no gown yet.
+const nurse = (v: PlanView) => started(v) && west(v) && poisoned(v) && !hasGown(v);
+// The East before the bird feed: no feed, not fed, the pigeons not released and no Key yet.
+const jericoStage = (v: PlanView) => started(v) && east(v) && !hasFeed(v) && !fed(v) && !released(v) && !hasKey(v);
+// The HQ front door (in and out) and Jerico's cupboard (search and open), each the target of several phases.
+const HQ_DOOR = tile(2551, 3320);
+const JERICO_CUPBOARD = tile(2611, 3326);
 
-export default definePlan({
+export default questPlan(ID, {
     name: 'biohazard',
     description:
         'Biohazard: Elena, Jerico (bird feed, pigeons), the wall, the HQ stew and gown, the distillator, the vials via Rimmington to Varrock and Guidor, Elena, King Lathas.',
-    requires: { ...QUEST_TAB_REQUIRED },
-    until: v => done(v),
     // The quest tab and the story's key items and events; the vial errands and walking cycles do not count.
     progress: v =>
-        [
-            v.quest(ID),
-            hasFeed(v) ? 'feed' : '',
-            fed(v) ? 'fed' : '',
-            poisoned(v) ? 'poisoned' : '',
-            hasGown(v) ? 'gown' : '',
-            hasDistillator(v) ? 'distillator' : '',
-            allVials(v) ? 'vials' : '',
-            guidorDone(v) ? 'guidor' : '',
-            reported(v) ? 'reported' : '',
-        ].join('|'),
+        progressFlags(v, ID, [
+            ['feed', hasFeed],
+            ['fed', fed],
+            ['poisoned', poisoned],
+            ['gown', hasGown],
+            ['distillator', hasDistillator],
+            ['vials', allVials],
+            ['guidor', guidorDone],
+            ['reported', reported],
+        ]),
     phases: [
         // --- the finish: Elena, then King Lathas ---
-        phase(
-            talk,
-            { npc: '^King Lathas$', at: { x: 2578, z: 3293, level: 1, tolerance: 2 }, choices: ['understand'] },
-            { name: 'lathas', when: v => started(v) && guidorDone(v) && reported(v), maxFails: 3 },
+        talkTo(
+            'lathas',
+            { npc: '^King Lathas$', at: at(2578, 3293, 2, 1) },
+            v => started(v) && guidorDone(v) && reported(v),
+            { maxFails: 3 },
+            { choices: ['understand'] },
         ),
-        phase(
-            talk,
-            { npc: '^Elena$', at: { x: 2592, z: 3337, tolerance: 2 } },
-            { name: 'elena-report', when: v => started(v) && guidorDone(v) && !reported(v), maxFails: 3 },
+        talkTo(
+            'elena-report',
+            { npc: '^Elena$', at: at(2592, 3337, 2) },
+            v => started(v) && guidorDone(v) && !reported(v),
+            {
+                maxFails: 3,
+            },
         ),
         // --- Guidor in Varrock: priest gown and robe worn, the vials back from the errand boys ---
-        phase(
-            talk,
-            {
-                npc: '^Guidor$',
-                at: { x: 3285, z: 3381, tolerance: 2 },
-                choices: ['assistance', 'pupil Elena', 'Elena wanted'],
-            },
-            {
-                name: 'guidor',
-                when: v => started(v) && !guidorDone(v) && allVials(v) && paper(v) > 0 && priestWorn(v) && !nearChem(v),
-                maxFails: 3,
-            },
+        talkTo(
+            'guidor',
+            { npc: '^Guidor$', at: at(3285, 3381, 2) },
+            v => started(v) && !guidorDone(v) && allVials(v) && paper(v) > 0 && priestWorn(v) && !nearChem(v),
+            { maxFails: 3 },
+            { choices: ['assistance', 'pupil Elena', 'Elena wanted'] },
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Door$',
-                option: '^Open$',
-                tile: { x: 3282, z: 3382 },
-                at: { x: 3284, z: 3382, tolerance: 1 },
-            },
-            {
-                name: 'guidor-door',
-                when: v =>
-                    started(v) &&
-                    !guidorDone(v) &&
-                    allVials(v) &&
-                    priestWorn(v) &&
-                    px(v) >= 3283 &&
-                    px(v) <= 3300 &&
-                    v.last?.phase !== 'guidor-door' &&
-                    v.last?.phase !== 'guidor',
-                onFail: 'continue',
-                maxFails: 3,
-            },
+        openLoc(
+            'guidor-door',
+            '^Door$',
+            at(3284, 3382),
+            v =>
+                started(v) &&
+                !guidorDone(v) &&
+                allVials(v) &&
+                priestWorn(v) &&
+                px(v) >= 3283 &&
+                px(v) <= 3300 &&
+                !lastIs(v, 'guidor-door', 'guidor'),
+            F(3),
+            tile(3282, 3382),
         ),
-        phase(
-            items,
-            {
-                equip: [
-                    { name: 'Priest gown', id: 426 },
-                    { name: 'Priest gown', id: 428 },
-                ],
-            },
-            { name: 'wear-priest', when: v => started(v) && allVials(v) && !priestWorn(v) && paper(v) > 0 },
+        wear(
+            'wear-priest',
+            [
+                { name: 'Priest gown', id: 426 },
+                { name: 'Priest gown', id: 428 },
+            ],
+            v => started(v) && allVials(v) && !priestWorn(v) && paper(v) > 0,
         ),
-        phase(
-            talk,
-            { npc: '^DeVinci$', at: { x: 3274, z: 3390, tolerance: 2 } },
-            {
-                name: 'get-devinci',
-                when: v => started(v) && nearDonkey(v) && ethanea(v) === 0 && paper(v) > 0,
-                maxFails: 3,
-            },
+        talkTo(
+            'get-devinci',
+            { npc: '^DeVinci$', at: at(3274, 3390, 2) },
+            v => started(v) && nearDonkey(v) && ethanea(v) === 0 && paper(v) > 0,
+            { maxFails: 3 },
         ),
-        phase(
-            talk,
-            { npc: '^Hops$', at: { x: 3268, z: 3389, tolerance: 2 } },
-            {
-                name: 'get-hops',
-                when: v => started(v) && nearDonkey(v) && broline(v) === 0 && paper(v) > 0,
-                maxFails: 3,
-            },
+        talkTo(
+            'get-hops',
+            { npc: '^Hops$', at: at(3268, 3389, 2) },
+            v => started(v) && nearDonkey(v) && broline(v) === 0 && paper(v) > 0,
+            { maxFails: 3 },
         ),
-        phase(
-            talk,
-            { npc: '^Chancy$', at: { x: 3270, z: 3391, tolerance: 2 } },
-            {
-                name: 'get-chancy',
-                when: v => started(v) && nearDonkey(v) && honey(v) === 0 && paper(v) > 0,
-                maxFails: 3,
-            },
+        talkTo(
+            'get-chancy',
+            { npc: '^Chancy$', at: at(3270, 3391, 2) },
+            v => started(v) && nearDonkey(v) && honey(v) === 0 && paper(v) > 0,
+            { maxFails: 3 },
         ),
-        phase(
-            travel,
-            { to: { x: 3271, z: 3390 }, tolerance: 4 },
-            {
-                name: 'to-varrock',
-                when: v => started(v) && paper(v) > 0 && sample(v) > 0 && !anyVial(v) && !nearDonkey(v),
-                maxFails: 3,
-            },
+        walk(
+            'to-varrock',
+            { x: 3271, z: 3390 },
+            v => started(v) && paper(v) > 0 && sample(v) > 0 && !anyVial(v) && !nearDonkey(v),
+            { maxFails: 3 },
+            { tolerance: 4 },
         ),
         // --- the errand boys outside the Chemist's house (Rimmington) ---
-        phase(
-            talk,
-            { npc: '^DeVinci$', at: { x: 2933, z: 3219, tolerance: 2 }, choices: ['ethanea|ethenea'] },
-            {
-                name: 'give-devinci',
-                when: v => started(v) && paper(v) > 0 && ethanea(v) > 0 && !nearDonkey(v),
-                maxFails: 3,
-            },
+        talkTo(
+            'give-devinci',
+            { npc: '^DeVinci$', at: at(2933, 3219, 2) },
+            v => started(v) && paper(v) > 0 && ethanea(v) > 0 && !nearDonkey(v),
+            { maxFails: 3 },
+            { choices: ['ethanea|ethenea'] },
         ),
-        phase(
-            talk,
-            { npc: '^Hops$', at: { x: 2931, z: 3219, tolerance: 2 }, choices: ['sulphuric'] },
-            {
-                name: 'give-hops',
-                when: v => started(v) && paper(v) > 0 && broline(v) > 0 && !nearDonkey(v),
-                maxFails: 3,
-            },
+        talkTo(
+            'give-hops',
+            { npc: '^Hops$', at: at(2931, 3219, 2) },
+            v => started(v) && paper(v) > 0 && broline(v) > 0 && !nearDonkey(v),
+            { maxFails: 3 },
+            { choices: ['sulphuric'] },
         ),
-        phase(
-            talk,
-            { npc: '^Chancy$', at: { x: 2935, z: 3219, tolerance: 2 }, choices: ['liquid honey'] },
-            {
-                name: 'give-chancy',
-                when: v => started(v) && paper(v) > 0 && honey(v) > 0 && !nearDonkey(v),
-                maxFails: 3,
-            },
+        talkTo(
+            'give-chancy',
+            { npc: '^Chancy$', at: at(2935, 3219, 2) },
+            v => started(v) && paper(v) > 0 && honey(v) > 0 && !nearDonkey(v),
+            { maxFails: 3 },
+            { choices: ['liquid honey'] },
         ),
-        phase(
-            talk,
-            { npc: '^Chemist$', at: { x: 2934, z: 3211, tolerance: 2 }, choices: ['Elena.s friend', 'Guidor'] },
-            { name: 'chemist', when: v => started(v) && sample(v) > 0 && paper(v) === 0 && anyVial(v), maxFails: 3 },
+        talkTo(
+            'chemist',
+            { npc: '^Chemist$', at: at(2934, 3211, 2) },
+            v => started(v) && sample(v) > 0 && paper(v) === 0 && anyVial(v),
+            { maxFails: 3 },
+            { choices: ['Elena.s friend', 'Guidor'] },
         ),
         // The inventory view lags the crate search by a tick: a no-op walk lets it catch up before the next pick.
-        phase(
-            travel,
-            { to: { x: 2554, z: 3326, level: 1 }, tolerance: 3 },
-            {
-                name: 'settle-crate',
-                when: v => started(v) && west(v) && hasKey(v) && v.last?.phase === 'crate',
-                maxFails: 3,
-            },
+        walk(
+            'settle-crate',
+            { x: 2554, z: 3326, level: 1 },
+            v => started(v) && west(v) && hasKey(v) && lastIs(v, 'crate'),
+            { maxFails: 3 },
+            { tolerance: 3 },
         ),
         // --- the finish of the West trip: the distillator back to Elena (Kilron takes you over the wall) ---
-        phase(
-            talk,
-            { npc: '^Elena$', at: { x: 2592, z: 3337, tolerance: 2 } },
-            { name: 'elena-distillator', when: v => started(v) && east(v) && hasDistillator(v), maxFails: 3 },
+        talkTo(
+            'elena-distillator',
+            { npc: '^Elena$', at: at(2592, 3337, 2) },
+            v => started(v) && east(v) && hasDistillator(v),
+            { maxFails: 3 },
         ),
-        phase(
-            travel,
-            { to: { x: 2549, z: 3326, level: 1 }, tolerance: 8 },
+        walk(
+            'settle-exit-up',
+            { x: 2549, z: 3326, level: 1 },
+            v => leaving(v, 1) && exitStep(v),
+            { maxFails: 3 },
             {
-                name: 'settle-exit-up',
-                when: v => started(v) && west(v) && hasDistillator(v) && level(v) === 1 && exitStep(v),
-                maxFails: 3,
+                tolerance: 8,
             },
         ),
-        phase(
-            travel,
-            { to: { x: 2545, z: 3325 }, tolerance: 6 },
-            {
-                name: 'settle-exit-stairs',
-                when: v =>
-                    started(v) && west(v) && hasDistillator(v) && level(v) === 0 && v.last?.phase === 'hq-stairs-down',
-                maxFails: 3,
-            },
+        walk(
+            'settle-exit-stairs',
+            { x: 2545, z: 3325 },
+            v => leaving(v, 0) && lastIs(v, 'hq-stairs-down'),
+            { maxFails: 3 },
+            { tolerance: 6 },
         ),
-        phase(
-            travel,
-            { to: { x: 2551, z: 3316 }, tolerance: 8 },
-            {
-                name: 'settle-exit-door',
-                when: v =>
-                    started(v) &&
-                    west(v) &&
-                    hasDistillator(v) &&
-                    level(v) === 0 &&
-                    v.last?.phase?.startsWith('hq-door-out') === true &&
-                    v.last?.status === 'done',
-                maxFails: 3,
-            },
+        walk(
+            'settle-exit-door',
+            { x: 2551, z: 3316 },
+            v => leaving(v, 0) && v.last?.phase?.startsWith('hq-door-out') === true && v.last?.status === 'done',
+            { maxFails: 3 },
+            { tolerance: 8 },
         ),
         // The stairs room (2542-2546) is walled off from the kitchen by a door the long walk to the front door gets stuck in.
-        phase(
-            travel,
-            { to: { x: 2547, z: 3325 }, tolerance: 1 },
+        walk(
+            'hq-kitchen',
+            { x: 2547, z: 3325 },
+            v => leaving(v, 0) && box(v, 2541, 2546, 3320, 3334) && !lastIs(v, 'hq-stairs-down', 'hq-kitchen'),
+            { maxFails: 3 },
+            { tolerance: 1 },
+        ),
+        openLoc(
+            'hq-door-out-a',
+            '^Door$',
+            at(2551, 3322),
+            v =>
+                started(v) &&
+                west(v) &&
+                hasDistillator(v) &&
+                !lastIs(v, 'hq-door-out-a') &&
+                level(v) === 0 &&
+                inHQ(v) &&
+                (px(v) >= 2547 || lastIs(v, 'hq-kitchen')),
+            F(3),
+            HQ_DOOR,
+        ),
+        openLoc(
+            'hq-door-out-b',
+            '^Door$',
+            at(2551, 3322),
+            v =>
+                started(v) &&
+                west(v) &&
+                hasDistillator(v) &&
+                lastIs(v, 'hq-door-out-a') &&
+                v.last?.status === 'failed' &&
+                level(v) === 0 &&
+                inHQ(v) &&
+                px(v) >= 2547,
+            F(3),
+            HQ_DOOR,
+        ),
+        stairs(
+            'hq-stairs-down',
+            '^Staircase$',
+            '^Climb-down$',
+            at(2544, 3325, 1, 1),
+            v => leaving(v, 1) && px(v) <= 2546,
             {
-                name: 'hq-kitchen',
-                when: v =>
-                    started(v) &&
-                    west(v) &&
-                    hasDistillator(v) &&
-                    level(v) === 0 &&
-                    px(v) >= 2541 &&
-                    px(v) <= 2546 &&
-                    pz(v) >= 3320 &&
-                    pz(v) <= 3334 &&
-                    v.last?.phase !== 'hq-stairs-down' &&
-                    v.last?.phase !== 'hq-kitchen',
                 maxFails: 3,
             },
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Door$',
-                option: '^Open$',
-                tile: { x: 2551, z: 3320 },
-                at: { x: 2551, z: 3322, tolerance: 1 },
-            },
-            {
-                name: 'hq-door-out-a',
-                when: v =>
-                    started(v) &&
-                    west(v) &&
-                    hasDistillator(v) &&
-                    v.last?.phase !== 'hq-door-out-a' &&
-                    level(v) === 0 &&
-                    inHQ(v) &&
-                    (px(v) >= 2547 || v.last?.phase === 'hq-kitchen'),
-                onFail: 'continue',
-                maxFails: 3,
-            },
+        openLoc(
+            'hq-door-up',
+            '^Door$',
+            at(2548, 3325, 1, 1),
+            v => leaving(v, 1) && px(v) >= 2547 && px(v) <= 2551,
+            { maxFails: 3 },
+            tile(2547, 3325, 1),
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Door$',
-                option: '^Open$',
-                tile: { x: 2551, z: 3320 },
-                at: { x: 2551, z: 3322, tolerance: 1 },
-            },
-            {
-                name: 'hq-door-out-b',
-                when: v =>
-                    started(v) &&
-                    west(v) &&
-                    hasDistillator(v) &&
-                    v.last?.phase === 'hq-door-out-a' &&
-                    v.last?.status === 'failed' &&
-                    level(v) === 0 &&
-                    inHQ(v) &&
-                    px(v) >= 2547,
-                onFail: 'continue',
-                maxFails: 3,
-            },
+        openLoc(
+            'gate-out',
+            '^Gate$',
+            at(2552, 3326, 1, 1),
+            v => leaving(v, 1) && px(v) >= 2552 && !lastIs(v, 'gate-out'),
+            F(3),
+            tile(2551, 3326, 1),
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Staircase$',
-                option: '^Climb-down$',
-                at: { x: 2544, z: 3325, level: 1, tolerance: 1 },
-            },
-            {
-                name: 'hq-stairs-down',
-                when: v => started(v) && west(v) && hasDistillator(v) && level(v) === 1 && px(v) <= 2546,
-                maxFails: 3,
-            },
+        talkTo(
+            'kilron',
+            { npc: '^Kilron$', at: at(2556, 3266, 2) },
+            v => started(v) && west(v) && hasDistillator(v) && !exitStep(v),
+            { maxFails: 3 },
+            { choices: ['Yes I do'] },
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Door$',
-                option: '^Open$',
-                tile: { x: 2547, z: 3325, level: 1 },
-                at: { x: 2548, z: 3325, level: 1, tolerance: 1 },
-            },
-            {
-                name: 'hq-door-up',
-                when: v =>
-                    started(v) && west(v) && hasDistillator(v) && level(v) === 1 && px(v) >= 2547 && px(v) <= 2551,
-                maxFails: 3,
-            },
+        search(
+            'crate',
+            '^Crate$',
+            tile(2554, 3327, 1),
+            at(2554, 3326, 1, 1),
+            'distillator',
+            v =>
+                started(v) &&
+                west(v) &&
+                hasKey(v) &&
+                !hasDistillator(v) &&
+                level(v) === 1 &&
+                (px(v) >= 2551 || lastIs(v, 'gate')) &&
+                !lastIs(v, 'crate', 'settle-crate'),
+            { maxFails: 3 },
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Gate$',
-                option: '^Open$',
-                tile: { x: 2551, z: 3326, level: 1 },
-                at: { x: 2552, z: 3326, level: 1, tolerance: 1 },
-            },
-            {
-                name: 'gate-out',
-                when: v =>
-                    started(v) &&
-                    west(v) &&
-                    hasDistillator(v) &&
-                    level(v) === 1 &&
-                    px(v) >= 2552 &&
-                    v.last?.phase !== 'gate-out',
-                onFail: 'continue',
-                maxFails: 3,
-            },
+        openLoc(
+            'gate',
+            '^Gate$',
+            at(2550, 3326, 1, 1),
+            v =>
+                started(v) &&
+                west(v) &&
+                hasKey(v) &&
+                !hasDistillator(v) &&
+                level(v) === 1 &&
+                px(v) <= 2550 &&
+                !lastIs(v, 'gate'),
+            { maxFails: 3 },
         ),
-        phase(
-            talk,
-            { npc: '^Kilron$', at: { x: 2556, z: 3266, tolerance: 2 }, choices: ['Yes I do'] },
-            { name: 'kilron', when: v => started(v) && west(v) && hasDistillator(v) && !exitStep(v), maxFails: 3 },
+        talkTo(
+            'sick-mourner',
+            { npc: '^Mourner$', at: at(2549, 3326, 2, 1) },
+            v =>
+                started(v) && gownWorn(v) && west(v) && !hasKey(v) && !hasDistillator(v) && (inHQ(v) || level(v) === 1),
+            { maxFails: 3 },
+            { choices: ['hold your breath'] },
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Crate$',
-                option: '^Search$',
-                tile: { x: 2554, z: 3327, level: 1 },
-                at: { x: 2554, z: 3326, level: 1, tolerance: 1 },
-                expect: 'distillator',
-            },
-            {
-                name: 'crate',
-                when: v =>
-                    started(v) &&
-                    west(v) &&
-                    hasKey(v) &&
-                    !hasDistillator(v) &&
-                    level(v) === 1 &&
-                    (px(v) >= 2551 || v.last?.phase === 'gate') &&
-                    v.last?.phase !== 'crate' &&
-                    v.last?.phase !== 'settle-crate',
-                maxFails: 3,
-            },
+        openLoc(
+            'hq-door',
+            '^Door$',
+            at(2551, 3318),
+            v =>
+                started(v) &&
+                gownWorn(v) &&
+                west(v) &&
+                !hasKey(v) &&
+                !hasDistillator(v) &&
+                !inHQ(v) &&
+                level(v) === 0 &&
+                !lastIs(v, 'hq-door'),
+            { maxFails: 3 },
+            HQ_DOOR,
         ),
-        phase(
-            interact,
-            { target: 'loc', name: '^Gate$', option: '^Open$', at: { x: 2550, z: 3326, level: 1, tolerance: 1 } },
-            {
-                name: 'gate',
-                when: v =>
-                    started(v) &&
-                    west(v) &&
-                    hasKey(v) &&
-                    !hasDistillator(v) &&
-                    level(v) === 1 &&
-                    px(v) <= 2550 &&
-                    v.last?.phase !== 'gate',
-                maxFails: 3,
-            },
+        wear('wear-gown', ["Doctors' gown"], v => started(v) && west(v) && has(v, "Doctors' gown")),
+        openLoc(
+            'nurse-door',
+            '^Door$',
+            at(2520, 3275),
+            v => nurse(v) && !inHut(v) && !lastIs(v, 'nurse-door'),
+            F(4),
+            tile(2519, 3275),
         ),
-        phase(
-            talk,
-            { npc: '^Mourner$', at: { x: 2549, z: 3326, level: 1, tolerance: 2 }, choices: ['hold your breath'] },
-            {
-                name: 'sick-mourner',
-                when: v =>
-                    started(v) &&
-                    gownWorn(v) &&
-                    west(v) &&
-                    !hasKey(v) &&
-                    !hasDistillator(v) &&
-                    (inHQ(v) || level(v) === 1),
-                maxFails: 3,
-            },
-        ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Door$',
-                option: '^Open$',
-                tile: { x: 2551, z: 3320 },
-                at: { x: 2551, z: 3318, tolerance: 1 },
-            },
-            {
-                name: 'hq-door',
-                when: v =>
-                    started(v) &&
-                    gownWorn(v) &&
-                    west(v) &&
-                    !hasKey(v) &&
-                    !hasDistillator(v) &&
-                    !inHQ(v) &&
-                    level(v) === 0 &&
-                    v.last?.phase !== 'hq-door',
-                maxFails: 3,
-            },
-        ),
-        phase(
-            items,
-            { equip: ["Doctors' gown"] },
-            { name: 'wear-gown', when: v => started(v) && west(v) && n(v, "Doctors' gown") > 0 },
-        ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Door$',
-                option: '^Open$',
-                tile: { x: 2519, z: 3275 },
-                at: { x: 2520, z: 3275, tolerance: 1 },
-            },
-            {
-                name: 'nurse-door',
-                when: v =>
-                    started(v) && west(v) && poisoned(v) && !hasGown(v) && !inHut(v) && v.last?.phase !== 'nurse-door',
-                onFail: 'continue',
-                maxFails: 4,
-            },
-        ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Cupboard$',
-                option: '^Search$',
-                tile: { x: 2517, z: 3276 },
-                at: { x: 2518, z: 3276, tolerance: 1 },
-                expect: 'find a',
-            },
-            {
-                name: 'nurse-search',
-                when: v => started(v) && west(v) && poisoned(v) && !hasGown(v) && v.last?.phase !== 'nurse-open',
-                onFail: 'continue',
-                maxFails: 6,
-            },
+        search(
+            'nurse-search',
+            '^Cupboard$',
+            tile(2517, 3276),
+            at(2518, 3276),
+            'find a',
+            v => nurse(v) && !lastIs(v, 'nurse-open'),
+            F(6),
         ),
         // The opened cupboard shows its Search option some 15 s late: Nurse Sarah's chat fills the time.
-        phase(
-            talk,
-            { npc: '^Nurse Sarah$', at: { x: 2517, z: 3274, tolerance: 1 } },
-            {
-                name: 'nurse-talk',
-                when: v => started(v) && west(v) && poisoned(v) && !hasGown(v) && v.last?.phase === 'nurse-open',
-                onFail: 'continue',
-                maxFails: 3,
-            },
+        talkTo(
+            'nurse-talk',
+            { npc: '^Nurse Sarah$', at: at(2517, 3274) },
+            v => nurse(v) && lastIs(v, 'nurse-open'),
+            F(3),
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Cupboard$',
-                option: '^Open$',
-                tile: { x: 2517, z: 3276 },
-                at: { x: 2518, z: 3276, tolerance: 1 },
-            },
-            {
-                name: 'nurse-open',
-                when: v => started(v) && west(v) && poisoned(v) && !hasGown(v) && v.last?.phase !== 'nurse-open',
-                onFail: 'continue',
-                maxFails: 6,
-            },
+        openLoc(
+            'nurse-open',
+            '^Cupboard$',
+            at(2518, 3276),
+            v => nurse(v) && !lastIs(v, 'nurse-open'),
+            F(6),
+            tile(2517, 3276),
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Fence$',
-                option: '^Climb-over$',
-                tile: { x: 2541, z: 3331 },
-                at: { x: 2541, z: 3333, tolerance: 1 },
-            },
-            {
-                name: 'fence',
-                when: v =>
-                    started(v) && west(v) && n(v, 'Rotten apples') > 0 && !inDining(v) && v.last?.phase !== 'fence',
-                maxFails: 3,
-            },
+        locOp(
+            'fence',
+            '^Fence$',
+            '^Climb-over$',
+            at(2541, 3333),
+            v => started(v) && west(v) && has(v, 'Rotten apples') && !inDining(v) && !lastIs(v, 'fence'),
+            { maxFails: 3 },
+            { tile: tile(2541, 3331) },
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Cauldron$',
-                use: { item: '^Rotten apples$' },
-                at: { x: 2543, z: 3331, tolerance: 1 },
-                expect: 'dissolves into the stew',
-            },
-            {
-                name: 'poison',
-                when: v =>
-                    started(v) && west(v) && n(v, 'Rotten apples') > 0 && (inDining(v) || v.last?.phase === 'fence'),
-                maxFails: 3,
-            },
+        interactUse(
+            'poison',
+            '^Rotten apples$',
+            '^Cauldron$',
+            at(2543, 3331),
+            v => started(v) && west(v) && has(v, 'Rotten apples') && (inDining(v) || lastIs(v, 'fence')),
+            { maxFails: 3 },
+            { expect: 'dissolves into the stew' },
         ),
         phase(
             pickup,
@@ -581,46 +441,29 @@ export default definePlan({
             },
         ),
         // Omart's chat closes (if_close, a rope throw) before the crossing question, which opens as a new dialog.
-        phase(
-            talk,
-            { continue: true, choices: ['lets do it|let.s do it'] },
-            {
-                name: 'omart-cross',
-                when: v => started(v) && east(v) && released(v) && (v.last?.phase === 'omart' || v.state.dialog.isOpen),
-                onFail: 'continue',
-                maxFails: 3,
-            },
+        dialog(
+            'omart-cross',
+            v => started(v) && east(v) && released(v) && (lastIs(v, 'omart') || v.state.dialog.isOpen),
+            F(3),
+            { choices: ['lets do it|let.s do it'] },
         ),
-        phase(
-            talk,
-            { npc: '^Omart$', at: { x: 2559, z: 3267, tolerance: 2 } },
-            { name: 'omart', when: v => started(v) && east(v) && released(v), onFail: 'continue', maxFails: 4 },
+        talkTo('omart', { npc: '^Omart$', at: at(2559, 3267, 2) }, v => started(v) && east(v) && released(v), F(4)),
+        itemOp(
+            'release',
+            '^Pigeon cage$',
+            '^Open$',
+            v => started(v) && east(v) && fed(v) && !released(v) && has(v, 'Pigeon cage'),
+            { maxFails: 3 },
+            { at: at(2565, 3304), expect: 'fly towards' },
         ),
-        phase(
-            interact,
-            {
-                target: 'item',
-                name: '^Pigeon cage$',
-                option: '^Open$',
-                at: { x: 2565, z: 3304, tolerance: 1 },
-                expect: 'fly towards',
-            },
-            {
-                name: 'release',
-                when: v => started(v) && east(v) && fed(v) && !released(v) && n(v, 'Pigeon cage') > 0,
-                maxFails: 3,
-            },
-        ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Watchtower$',
-                use: { item: '^Bird feed$' },
-                at: { x: 2565, z: 3304, tolerance: 1 },
-                expect: 'do not seem to notice',
-            },
-            { name: 'feed', when: v => started(v) && east(v) && hasFeed(v) && n(v, 'Pigeon cage') > 0, maxFails: 3 },
+        interactUse(
+            'feed',
+            '^Bird feed$',
+            '^Watchtower$',
+            at(2565, 3304),
+            v => started(v) && east(v) && hasFeed(v) && has(v, 'Pigeon cage'),
+            { maxFails: 3 },
+            { expect: 'do not seem to notice' },
         ),
         phase(
             pickup,
@@ -631,54 +474,32 @@ export default definePlan({
                 maxFails: 3,
             },
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Cupboard$',
-                option: '^Search$',
-                tile: { x: 2611, z: 3326 },
-                at: { x: 2612, z: 3326, tolerance: 1 },
-            },
-            {
-                name: 'cupboard-search',
-                when: v =>
-                    started(v) && east(v) && spokeJerico(v) && !hasFeed(v) && !fed(v) && !released(v) && !hasKey(v),
-                onFail: 'continue',
-                maxFails: 6,
-            },
+        search(
+            'cupboard-search',
+            '^Cupboard$',
+            JERICO_CUPBOARD,
+            at(2612, 3326),
+            undefined,
+            v => jericoStage(v) && spokeJerico(v),
+            F(6),
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Cupboard$',
-                option: '^Open$',
-                tile: { x: 2611, z: 3326 },
-                at: { x: 2612, z: 3326, tolerance: 1 },
-            },
-            {
-                name: 'cupboard-open',
-                when: v =>
-                    started(v) && east(v) && spokeJerico(v) && !hasFeed(v) && !fed(v) && !released(v) && !hasKey(v),
-                onFail: 'continue',
-                maxFails: 6,
-            },
+        openLoc(
+            'cupboard-open',
+            '^Cupboard$',
+            at(2612, 3326),
+            v => jericoStage(v) && spokeJerico(v),
+            F(6),
+            JERICO_CUPBOARD,
         ),
-        phase(
-            talk,
-            { npc: '^Jerico$', at: { x: 2612, z: 3324, tolerance: 2 } },
-            {
-                name: 'jerico',
-                when: v =>
-                    started(v) && east(v) && !spokeJerico(v) && !hasFeed(v) && !fed(v) && !released(v) && !hasKey(v),
-                maxFails: 3,
-            },
-        ),
-        phase(
-            talk,
-            { npc: '^Elena$', at: { x: 2592, z: 3337, tolerance: 2 }, choices: ['retrieve it'] },
-            { name: 'elena-start', when: v => none(v) && east(v), maxFails: 3 },
+        talkTo('jerico', { npc: '^Jerico$', at: at(2612, 3324, 2) }, v => jericoStage(v) && !spokeJerico(v), {
+            maxFails: 3,
+        }),
+        talkTo(
+            'elena-start',
+            { npc: '^Elena$', at: at(2592, 3337, 2) },
+            v => none(v) && east(v),
+            { maxFails: 3 },
+            { choices: ['retrieve it'] },
         ),
     ],
 });
