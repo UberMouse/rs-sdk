@@ -595,3 +595,45 @@ describe('goal skills from the run CLI stops', () => {
         expect(signals({ kind: 'level', skill: 'crafting', level: 80 }, {})).toContain('loop');
     });
 });
+
+const report = (t: number, coins: number): LogEvent => ({
+    t,
+    type: 'progress',
+    stepRuns: { steal: 9 },
+    gained: 'Thieving +3336173',
+    inventory: { Coins: coins },
+});
+
+const other = (t: number, n: number): LogEvent => ({ ...report(t, 1000), inventory: { Coins: 1000, Logs: n } });
+const bare = (t: number): LogEvent => ({ t, type: 'progress', stepRuns: { steal: 9 }, gained: 'Thieving +1' });
+
+describe('an item goal banked only when the phase ends', () => {
+    const planEvents: LogEvent[] = [
+        { t: 0, type: 'start', plan: 'knight-coins', phases: [{ phase: 'thieving', task: 'thieving' }] },
+        { t: 1000, type: 'select', phase: 'thieving', planReads: { "bank('Coins')": 43554 } },
+        { t: 2000, type: 'phase-start', phase: 'thieving', runId: 'r1' },
+    ];
+    const now = 2000 + FAST_STALL_MS + 5 * 60_000;
+    const stalls = (reports: LogEvent[]) =>
+        check({ events: planEvents, phaseEvents: reports, now }).filter(f => f.signal === 'stall');
+
+    test('coins rising in the pack is progress, not a stall', () => {
+        expect(stalls([report(60_000, 1000), report(now - 60_000, 81_450)])).toEqual([]);
+    });
+
+    test('a pack and bank that do not move still stall', () => {
+        expect(stalls([report(60_000, 1000), report(now - 60_000, 1000)]).length).toBe(1);
+    });
+
+    test('a non-goal item rising still stalls', () => {
+        expect(stalls([other(60_000, 1), other(now - 60_000, 20)]).length).toBe(1);
+    });
+
+    test('progress events without an inventory stall without throwing', () => {
+        expect(stalls([bare(60_000), bare(now - 60_000)]).length).toBe(1);
+    });
+
+    test('a pack drop (deposit) then a rise below the earlier peak is progress', () => {
+        expect(stalls([report(60_000, 50_000), report(120_000, 0), report(now - 60_000, 30_000)])).toEqual([]);
+    });
+});

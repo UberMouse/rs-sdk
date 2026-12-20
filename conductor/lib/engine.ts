@@ -26,7 +26,7 @@ import {
     wildernessGuard,
 } from './interrupts';
 import { unknownParamsReason } from './param-keys';
-import { endWorld, gainsSince, runLedger, tickRateLog } from './run-ledger';
+import { endWorld, gainsSince, inventoryCounts, runLedger, tickRateLog } from './run-ledger';
 import { tickRateFields, type TickRateSource } from './tick-rate';
 import { checkStops, describeStop, validateStops, type StopCondition } from './stop';
 import {
@@ -679,7 +679,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
             say(
                 `progress ${Math.round((t - startedAt) / 1000)}s: ${gained || 'no xp yet'}; steps ${JSON.stringify(stepRuns)}`,
             );
-            emit({ type: 'progress', stepRuns, gained });
+            emit({ type: 'progress', stepRuns, gained, inventory: inventoryCounts(s) });
         }
         return null;
     };

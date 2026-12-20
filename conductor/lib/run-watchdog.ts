@@ -15,7 +15,9 @@
 //
 // Progress is a signature read at every plan selection: the `select` event's `progress` (PlanDef.progress) or, for
 // a plan that declares none, what its `until` read (`planReads`). A signature not seen at an earlier selection is a
-// move; so is XP in a skill the plan's goal is a level of (`level('X')` in the reads, or a `level` / `xp` stop). XP in
+// move; so is XP in a skill the plan's goal is a level of (`level('X')` in the reads, or a `level` / `xp` stop). The pack
+// holding more of an item the goal counts in the bank (`bank('X')` in the reads) than at the previous progress report in
+// the running phase is progress too. XP in
 // other skills is no progress: fishing XP is what a fish/bank loop earns while the quest stands still.
 import { starvedFinding } from './run-efficiency';
 import { parseNdjson as parseLog } from './run-logs';
@@ -133,6 +135,18 @@ const signatureOf = (e: LogEvent): string | null => {
 /** CLI stops name a skill in lower case (`level:crafting:80`), XP records in title case: compare folded. */
 const isGoal = (goals: Set<string>, skill: string) => goals.has(skill.toLowerCase());
 
+/** The items the plan's goal counts in the bank (`bank('Coins') >= n`): carrying more of one is progress toward it. */
+function goalItems(events: LogEvent[]): Set<string> {
+    const items = new Set<string>();
+    for (const e of events)
+        if (e.type === 'select' && e.planReads && typeof e.planReads === 'object')
+            for (const k of Object.keys(e.planReads)) {
+                const m = /^bank\('([^']+)'\)/.exec(k);
+                if (m) items.add(m[1]!);
+            }
+    return items;
+}
+
 /** The skills the plan's goal is a level or XP of. */
 function goalSkills(events: LogEvent[]): Set<string> {
     const skills = new Set<string>();
@@ -161,6 +175,7 @@ export function check(input: WatchdogInput): Finding[] {
     const now = input.now;
     const findings: Finding[] = [];
     const goals = goalSkills(events);
+    const items = goalItems(events);
     const tasks = new Map<string, string>();
     for (const p of (start.phases as { phase: string; task: string }[] | undefined) ?? []) tasks.set(p.phase, p.task);
 
@@ -208,6 +223,24 @@ export function check(input: WatchdogInput): Finding[] {
                 lastMoveWhy = `${[...goals].join('/')} XP in ${phaseName}`;
             }
             prev = got;
+        }
+        // A goal item banked only when the phase ends (coins thieved): the pack holding more of it than at the
+        // previous report is progress. A pack that does not grow is no progress.
+        if (items.size > 0) {
+            const held = (e: LogEvent) => {
+                const inv = e.inventory as Record<string, number>;
+                return [...items].reduce((n, k) => n + (inv[k] ?? 0), 0);
+            };
+            let before: number | null = null;
+            for (const e of phaseEvents) {
+                if (e.type !== 'progress' || !e.inventory || typeof e.inventory !== 'object') continue;
+                const n = held(e);
+                if (before !== null && n > before && e.t > lastMove) {
+                    lastMove = e.t;
+                    lastMoveWhy = `${[...items].join('/')} carried rose to ${n}`;
+                }
+                before = n;
+            }
         }
     }
 
