@@ -14,14 +14,28 @@
 //   liquid, Terry names them; mix with ground charcoal and the root; compound on the Brick, tinderbox from the exact
 //   tile (3379,9826) -> blast; Stone tablet (ground, skeleton cave) -> Terry.
 // Restart-safe: phases come from held items, the quest tab, the floor and the position.
-import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
-import { QUEST_TAB_REQUIRED } from '@conductor/lib/quests';
+import { phase, type PlanView, type Predicate } from '@conductor/lib/plan';
+import {
+    at,
+    buy,
+    combine,
+    dialog,
+    F,
+    interactUse,
+    itemOp,
+    locOp,
+    one,
+    search,
+    talkTo,
+    talkUse,
+    tile,
+    walk,
+} from '@conductor/plans/lib/phases';
+import { progressFlags, questPlan } from '@conductor/plans/lib/quest-plan';
+import { dialogOpen, hasId, lvl, px, pz, started as questStarted } from '@conductor/plans/lib/view';
 import interact from '@conductor/tasks/interact';
 import items from '@conductor/tasks/items';
 import pickup from '@conductor/tasks/pickup';
-import shop from '@conductor/tasks/shop';
-import talk from '@conductor/tasks/talk';
-import travel from '@conductor/tasks/travel';
 
 const ID = 'itexam';
 // obj ids of items that share a name
@@ -31,10 +45,7 @@ const MIX_PRE = 705;
 const MIX_POST = 706;
 
 const n = (v: PlanView, name: string) => v.inv(name);
-const hasId = (v: PlanView, id: number) => v.state.inventory.some(i => i.id === id);
-const px = (v: PlanView) => v.state.player?.worldX ?? 0;
-const pz = (v: PlanView) => v.state.player?.worldZ ?? 0;
-const surface = (v: PlanView) => pz(v) < 6000 && (v.state.player?.level ?? 0) === 0;
+const surface = (v: PlanView) => pz(v) < 6000 && lvl(v) === 0;
 const near = (v: PlanView, x: number, z: number, r: number) =>
     surface(v) && Math.max(Math.abs(px(v) - x), Math.abs(pz(v) - z)) <= r;
 const inCave153 = (v: PlanView) => pz(v) >= 9790 && pz(v) <= 9860 && px(v) >= 3330;
@@ -48,12 +59,13 @@ const nearS1 = (v: PlanView) => near(v, S1.x, S1.z, 5);
 const nearS3 = (v: PlanView) => near(v, S3.x, S3.z, 5);
 const nearS2 = (v: PlanView) => near(v, S2.x, S2.z, 5);
 const nearAnyStudent = (v: PlanView) => nearS1(v) || nearS3(v) || nearS2(v);
-const spot = (s: { x: number; z: number }) => ({ x: s.x, z: s.z, level: 0, tolerance: 1 });
-const EXAMINER = { npc: 'Examiner', at: { x: 3361, z: 3343, level: 0, tolerance: 3 } };
-const TERRY = { npc: 'Archaeological expert', at: { x: 3355, z: 3334, level: 0, tolerance: 3 } };
+const spot = (s: { x: number; z: number }) => at(s.x, s.z, 1, 0);
+const student = (s: { x: number; z: number }) => ({ npc: 'Student', at: spot(s) });
+const EXAMINER = { npc: 'Examiner', at: at(3361, 3343, 3, 0) };
+const TERRY = { npc: 'Archaeological expert', at: at(3355, 3334, 3, 0) };
 
 // stage by items
-const started = (v: PlanView) => v.quest(ID) === 'started';
+const started = (v: PlanView) => questStarted(v, ID);
 const cert1 = (v: PlanView) => n(v, 'Level 1 certificate') > 0;
 const cert2 = (v: PlanView) => n(v, 'Level 2 certificate') > 0;
 const cert3 = (v: PlanView) => n(v, 'Level 3 certificate') > 0;
@@ -119,6 +131,12 @@ const JUNK = [
     'Ceramic remains',
 ];
 
+// Use an item on an NPC: lib/phases has no builder for it (interactUse targets locs), and eight phases here do it.
+const giveNpc = (name: string, npc: string, item: string, spotAt: { x: number; z: number }, when: Predicate) =>
+    phase(interact, { target: 'npc', name: npc, use: { item }, at: spotAt }, { name, when });
+const giveTerry = (name: string, item: string, when: Predicate) =>
+    giveNpc(name, '^Archaeological expert$', item, TERRY.at, when);
+
 // A steal that fails changes nothing, and the plan's idle rail ends the plan on it: two phases that walk the bot
 // between the west and east side of the dig site make every run move.
 const stealPhases = (name: string, wanted: (v: PlanView) => boolean) =>
@@ -128,28 +146,29 @@ const stealPhases = (name: string, wanted: (v: PlanView) => boolean) =>
     ].map(a =>
         phase(
             interact,
-            {
-                target: 'npc',
-                name: '^Digsite workman$',
-                option: '^Steal-from$',
-                at: { x: a.x, z: a.z, level: 0, tolerance: 1 },
-            },
-            {
-                name: `${name}-${a.suffix}`,
-                when: v => wanted(v) && a.side(v),
-                onFail: 'continue',
-                maxFails: 40,
-            },
+            { target: 'npc', name: '^Digsite workman$', option: '^Steal-from$', at: at(a.x, a.z, 1, 0) },
+            { name: `${name}-${a.suffix}`, when: v => wanted(v) && a.side(v), ...F(40) },
         ),
     );
 
-export default definePlan({
+// The quest tab and the exam certificates and key items held; the stealing and winch cycles do not count.
+const FLAGS: [string, (v: PlanView) => boolean][] = [
+    ['cert1', cert1],
+    ['cert2', cert2],
+    ['cert3', cert3],
+    ['letters', v => letters(v) > 0],
+    ['samples', v => samples(v) > 0],
+    ['permit', permit],
+    ['root', v => root(v) > 0],
+    ['compound', v => compound(v) > 0],
+];
+
+export default questPlan(ID, {
     name: 'digsite',
     description:
         'Digsite Quest: shop, examiner + curator, three exams (student rock samples, tips, opal), talisman dig, mine shaft permit, chemicals and compound, blast the bricks, stone tablet to Terry.',
-    requires: { ...QUEST_TAB_REQUIRED },
     phases: [
-        phase(talk, { continue: true }, { name: 'dialog', when: v => v.state.dialog.isOpen, onFail: 'continue' }),
+        dialog('dialog', dialogOpen, { onFail: 'continue' }),
 
         // ---- junk dropped when the pack runs low ----
         ...JUNK.map(name =>
@@ -173,15 +192,13 @@ export default definePlan({
         ),
 
         // ---- the end: tablet ----
-        phase(
-            interact,
-            { target: 'npc', name: '^Archaeological expert$', use: { item: '^Stone tablet$' }, at: TERRY.at },
-            { name: 'tablet-hand', when: v => n(v, 'Stone tablet') > 0 && surface(v) },
-        ),
-        phase(
-            interact,
-            { target: 'loc', name: '^Rope$', option: '^Climb-up$', at: { x: 3370, z: 9763, level: 0, tolerance: 1 } },
-            { name: 'ladder-out', when: v => n(v, 'Stone tablet') > 0 && inCave152(v) },
+        giveTerry('tablet-hand', '^Stone tablet$', v => n(v, 'Stone tablet') > 0 && surface(v)),
+        locOp(
+            'ladder-out',
+            '^Rope$',
+            '^Climb-up$',
+            at(3370, 9763, 1, 0),
+            v => n(v, 'Stone tablet') > 0 && inCave152(v),
         ),
         phase(
             pickup,
@@ -190,48 +207,44 @@ export default definePlan({
         ),
 
         // ---- the cave before the blast ----
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Brick$',
-                tile: { x: 3379, z: 9825 },
-                use: { item: '^Tinderbox$' },
-                at: { x: BRICK.x, z: BRICK.z, level: 0, tolerance: 1 },
-                expect: 'explosion|noise|bones',
-            },
-            {
-                name: 'ignite',
-                when: v => nearBrick(v) && compound(v) === 0 && n(v, 'Tinderbox') > 0,
-                onFail: 'continue',
-            },
+        interactUse(
+            'ignite',
+            '^Tinderbox$',
+            '^Brick$',
+            at(BRICK.x, BRICK.z, 1, 0),
+            v => nearBrick(v) && compound(v) === 0 && n(v, 'Tinderbox') > 0,
+            { onFail: 'continue' },
+            { tile: tile(3379, 9825), expect: 'explosion|noise|bones' },
         ),
-        phase(
-            interact,
+        interactUse(
+            'pour',
+            '^Chemical compound$',
+            '^Brick$',
+            at(BRICK.x, BRICK.z, 1, 0),
+            v => inCave153(v) && compound(v) > 0,
+            undefined,
+            { tile: tile(3379, 9825) },
+        ),
+        locOp(
+            'ladder-up-west',
+            '^Rope$',
+            '^Climb-up$',
+            at(3353, 9817, 1, 0),
+            v => west(v) && root(v) > 0 && n(v, 'Chest key') > 0,
+        ),
+        locOp(
+            'ladder-up-east',
+            '^Rope$',
+            '^Climb-up$',
+            at(3370, 9827, 1, 0),
+            v => east(v) && compound(v) === 0 && !nearBrick(v),
+        ),
+        talkTo(
+            'workman-key',
+            { npc: 'Digsite workman', at: at(3352, 9821, 2, 0) },
+            v => west(v) && root(v) > 0 && n(v, 'Chest key') === 0 && powderChain(v) === 0,
+            F(4),
             {
-                target: 'loc',
-                name: '^Brick$',
-                tile: { x: 3379, z: 9825 },
-                use: { item: '^Chemical compound$' },
-                at: { x: BRICK.x, z: BRICK.z, level: 0, tolerance: 1 },
-            },
-            { name: 'pour', when: v => inCave153(v) && compound(v) > 0 },
-        ),
-        phase(
-            interact,
-            { target: 'loc', name: '^Rope$', option: '^Climb-up$', at: { x: 3353, z: 9817, level: 0, tolerance: 1 } },
-            { name: 'ladder-up-west', when: v => west(v) && root(v) > 0 && n(v, 'Chest key') > 0 },
-        ),
-        phase(
-            interact,
-            { target: 'loc', name: '^Rope$', option: '^Climb-up$', at: { x: 3370, z: 9827, level: 0, tolerance: 1 } },
-            { name: 'ladder-up-east', when: v => east(v) && compound(v) === 0 && !nearBrick(v) },
-        ),
-        phase(
-            talk,
-            {
-                npc: 'Digsite workman',
-                at: { x: 3352, z: 9821, level: 0, tolerance: 2 },
                 choices: [
                     'invited to research',
                     'chest key',
@@ -242,12 +255,6 @@ export default definePlan({
                     'sugar on top',
                 ],
             },
-            {
-                name: 'workman-key',
-                when: v => west(v) && root(v) > 0 && n(v, 'Chest key') === 0 && powderChain(v) === 0,
-                onFail: 'continue',
-                maxFails: 4,
-            },
         ),
         phase(
             pickup,
@@ -256,85 +263,63 @@ export default definePlan({
         ),
 
         // ---- surface chemistry (permit given) ----
-        phase(
-            items,
-            { combine: { use: '^Arcenia root$', on: { name: '^Mixed chemicals$', id: MIX_POST } } },
-            { name: 'mix-compound', when: v => root(v) > 0 && post(v) > 0 },
+        combine(
+            'mix-compound',
+            { use: '^Arcenia root$', on: { name: '^Mixed chemicals$', id: MIX_POST } },
+            v => root(v) > 0 && post(v) > 0,
         ),
-        phase(
-            items,
-            { combine: { use: '^Ground charcoal$', on: { name: '^Mixed chemicals$', id: MIX_PRE } } },
-            { name: 'mix-charcoal', when: v => n(v, 'Ground charcoal') > 0 && pre(v) > 0 },
+        combine(
+            'mix-charcoal',
+            { use: '^Ground charcoal$', on: { name: '^Mixed chemicals$', id: MIX_PRE } },
+            v => n(v, 'Ground charcoal') > 0 && pre(v) > 0,
         ),
-        phase(
-            items,
-            { combine: { use: '^Nitroglycerin$', on: '^Ammonium nitrate$' } },
-            { name: 'mix-nitro', when: v => n(v, 'Nitroglycerin') > 0 && n(v, 'Ammonium nitrate') > 0 },
+        combine(
+            'mix-nitro',
+            { use: '^Nitroglycerin$', on: '^Ammonium nitrate$' },
+            v => n(v, 'Nitroglycerin') > 0 && n(v, 'Ammonium nitrate') > 0,
         ),
-        phase(
-            items,
-            { combine: { use: '^Pestle and mortar$', on: '^Charcoal$' } },
-            { name: 'grind', when: v => n(v, 'Charcoal') > 0 && n(v, 'Pestle and mortar') > 0 },
+        combine(
+            'grind',
+            { use: '^Pestle and mortar$', on: '^Charcoal$' },
+            v => n(v, 'Charcoal') > 0 && n(v, 'Pestle and mortar') > 0,
         ),
-        phase(
-            interact,
-            { target: 'npc', name: '^Archaeological expert$', use: { item: '^Chemical powder$' }, at: TERRY.at },
-            { name: 'terry-powder', when: v => n(v, 'Chemical powder') > 0 && surface(v) },
+        giveTerry('terry-powder', '^Chemical powder$', v => n(v, 'Chemical powder') > 0 && surface(v)),
+        giveTerry('terry-liquid', '^Unidentified liquid$', v => n(v, 'Unidentified liquid') > 0 && surface(v)),
+        talkUse(
+            'barrel',
+            ['^Trowel$', '^Vial$'],
+            '^Barrel$',
+            undefined,
+            at(3364, 3377, 2, 0),
+            v => permit(v) && surface(v) && n(v, 'Vial') > 0,
         ),
-        phase(
-            interact,
-            { target: 'npc', name: '^Archaeological expert$', use: { item: '^Unidentified liquid$' }, at: TERRY.at },
-            { name: 'terry-liquid', when: v => n(v, 'Unidentified liquid') > 0 && surface(v) },
+        interactUse(
+            'chest-open',
+            '^Chest key$',
+            '^Chest$',
+            at(3374, 3378, 2, 0),
+            v => permit(v) && surface(v) && n(v, 'Chest key') > 0,
         ),
-        phase(
-            talk,
-            {
-                use: { items: ['^Trowel$', '^Vial$'], onLoc: '^Barrel$' },
-                at: { x: 3364, z: 3377, level: 0, tolerance: 2 },
-            },
-            { name: 'barrel', when: v => permit(v) && surface(v) && n(v, 'Vial') > 0 },
+        search(
+            'chest-search',
+            '^Chest$',
+            undefined,
+            at(3374, 3378, 2, 0),
+            undefined,
+            v => permit(v) && surface(v) && root(v) > 0 && n(v, 'Chest key') === 0 && powderChain(v) === 0,
+            { onFail: 'continue' },
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Chest$',
-                use: { item: '^Chest key$' },
-                at: { x: 3374, z: 3378, level: 0, tolerance: 2 },
-            },
-            { name: 'chest-open', when: v => permit(v) && surface(v) && n(v, 'Chest key') > 0 },
-        ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Chest$',
-                option: '^Search$',
-                at: { x: 3374, z: 3378, level: 0, tolerance: 2 },
-            },
-            {
-                name: 'chest-search',
-                when: v => permit(v) && surface(v) && root(v) > 0 && n(v, 'Chest key') === 0 && powderChain(v) === 0,
-                onFail: 'continue',
-            },
-        ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Specimen tray$',
-                option: '^Search$',
-                expect: '^\\s*You find',
-                at: { x: 3367, z: 3386, level: 0, tolerance: 2 },
-            },
-            {
-                name: 'charcoal',
-                when: v =>
-                    permit(v) &&
-                    surface(v) &&
-                    n(v, 'Specimen jar') > 0 &&
-                    n(v, 'Charcoal') + n(v, 'Ground charcoal') + post(v) + compound(v) === 0,
-            },
+        search(
+            'charcoal',
+            '^Specimen tray$',
+            undefined,
+            at(3367, 3386, 2, 0),
+            '^\\s*You find',
+            v =>
+                permit(v) &&
+                surface(v) &&
+                n(v, 'Specimen jar') > 0 &&
+                n(v, 'Charcoal') + n(v, 'Ground charcoal') + post(v) + compound(v) === 0,
         ),
         ...stealPhases(
             'steal-tools',
@@ -346,177 +331,112 @@ export default definePlan({
                     (n(v, 'Rope') < 2 && n(v, 'Book on chemicals') === 0) ||
                     (wantDown1(v) && n(v, 'Rope') === 0)),
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Winch$',
-                use: { item: '^Rope$' },
-                tile: WINCH2,
-                at: { x: WINCH2.x, z: WINCH2.z, level: 0, tolerance: 2 },
-            },
-            { name: 'tie-1', when: v => wantDown1(v) && n(v, 'Rope') === 2 },
+        interactUse(
+            'tie-1',
+            '^Rope$',
+            '^Winch$',
+            at(WINCH2.x, WINCH2.z, 2, 0),
+            v => wantDown1(v) && n(v, 'Rope') === 2,
+            undefined,
+            { tile: WINCH2 },
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Winch$',
-                option: '^Operate$',
-                tile: WINCH2,
-                at: { x: WINCH2.x, z: WINCH2.z, level: 0, tolerance: 2 },
-            },
-            { name: 'descend-1', when: v => wantDown1(v) && n(v, 'Rope') === 1 },
+        locOp(
+            'descend-1',
+            '^Winch$',
+            '^Operate$',
+            at(WINCH2.x, WINCH2.z, 2, 0),
+            v => wantDown1(v) && n(v, 'Rope') === 1,
+            undefined,
+            { tile: WINCH2 },
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Winch$',
-                use: { item: '^Rope$' },
-                tile: WINCH1,
-                at: { x: WINCH1.x, z: WINCH1.z, level: 0, tolerance: 2 },
-            },
-            { name: 'tie-2', when: v => wantDown2(v) && n(v, 'Rope') > 0 },
+        interactUse(
+            'tie-2',
+            '^Rope$',
+            '^Winch$',
+            at(WINCH1.x, WINCH1.z, 2, 0),
+            v => wantDown2(v) && n(v, 'Rope') > 0,
+            undefined,
+            { tile: WINCH1 },
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Winch$',
-                option: '^Operate$',
-                tile: WINCH1,
-                at: { x: WINCH1.x, z: WINCH1.z, level: 0, tolerance: 2 },
-            },
-            { name: 'descend-2', when: v => wantDown2(v) && nearW(v, WINCH1) && n(v, 'Rope') === 0 },
+        locOp(
+            'descend-2',
+            '^Winch$',
+            '^Operate$',
+            at(WINCH1.x, WINCH1.z, 2, 0),
+            v => wantDown2(v) && nearW(v, WINCH1) && n(v, 'Rope') === 0,
+            undefined,
+            { tile: WINCH1 },
         ),
 
         // ---- permit: Terry's letter, the marker book, the workman ----
-        phase(
-            interact,
-            {
-                target: 'npc',
-                name: '^Digsite workman$',
-                use: { item: '^Invitation letter$' },
-                at: { x: 3354, z: 3408, level: 0, tolerance: 3 },
-            },
-            { name: 'workman-letter', when: v => n(v, 'Invitation letter') > 0 && n(v, 'Book on chemicals') > 0 },
+        giveNpc(
+            'workman-letter',
+            '^Digsite workman$',
+            '^Invitation letter$',
+            at(3354, 3408, 3, 0),
+            v => n(v, 'Invitation letter') > 0 && n(v, 'Book on chemicals') > 0,
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Bookcase$',
-                option: '^Search$',
-                tile: { x: 3366, z: 3334 },
-                at: { x: 3366, z: 3335, level: 0, tolerance: 1 },
-            },
-            { name: 'book', when: v => n(v, 'Invitation letter') > 0 && n(v, 'Book on chemicals') === 0 },
+        search(
+            'book',
+            '^Bookcase$',
+            tile(3366, 3334),
+            at(3366, 3335, 1, 0),
+            undefined,
+            v => n(v, 'Invitation letter') > 0 && n(v, 'Book on chemicals') === 0,
         ),
-        phase(
-            interact,
-            { target: 'npc', name: '^Archaeological expert$', use: { item: '^Talisman of zaros$' }, at: TERRY.at },
-            { name: 'terry-talisman', when: v => n(v, 'Talisman of zaros') > 0 },
-        ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Soil$',
-                use: { item: '^Trowel$' },
-                at: { x: 3353, z: 3408, level: 0, tolerance: 2 },
-                expect: 'find|clean',
-            },
-            {
-                name: 'dig',
-                when: v =>
-                    surface(v) &&
-                    cert3(v) &&
-                    n(v, 'Book on chemicals') === 0 &&
-                    n(v, 'Invitation letter') === 0 &&
-                    n(v, 'Talisman of zaros') === 0 &&
-                    n(v, 'Specimen jar') > 0 &&
-                    n(v, 'Specimen brush') > 0 &&
-                    n(v, 'Trowel') > 0 &&
-                    v.free >= 3,
-                onFail: 'continue',
-                maxFails: 30,
-            },
+        giveTerry('terry-talisman', '^Talisman of zaros$', v => n(v, 'Talisman of zaros') > 0),
+        interactUse(
+            'dig',
+            '^Trowel$',
+            '^Soil$',
+            at(3353, 3408, 2, 0),
+            v =>
+                surface(v) &&
+                cert3(v) &&
+                n(v, 'Book on chemicals') === 0 &&
+                n(v, 'Invitation letter') === 0 &&
+                n(v, 'Talisman of zaros') === 0 &&
+                n(v, 'Specimen jar') > 0 &&
+                n(v, 'Specimen brush') > 0 &&
+                n(v, 'Trowel') > 0 &&
+                v.free >= 3,
+            F(30),
+            { expect: 'find|clean' },
         ),
 
         // ---- exam 3 ----
-        phase(
-            talk,
-            {
-                ...EXAMINER,
-                choices: ['ready for the last exam', 'specimen jars', 'short strokes', 'keep them away'],
-            },
-            { name: 'exam3', when: v => cert2(v) && !cert3(v) && nearS2(v) && n(v, 'Opal') === 0 },
-        ),
-        phase(
-            talk,
-            { npc: 'Student', at: spot(S2) },
-            { name: 'student2-opal', when: v => cert2(v) && !cert3(v) && nearS2(v) && n(v, 'Opal') > 0 },
-        ),
-        phase(
-            talk,
-            { npc: 'Student', at: spot(S2) },
-            { name: 'student2-ask', when: v => cert2(v) && !cert3(v) && nearS3(v) && n(v, 'Opal') > 0 },
-        ),
-        phase(
-            talk,
-            { npc: 'Student', at: spot(S3) },
-            { name: 'student3-tip3', when: v => cert2(v) && !cert3(v) && nearS1(v) && n(v, 'Opal') > 0 },
-        ),
-        phase(
-            talk,
-            { npc: 'Student', at: spot(S1) },
-            { name: 'student1-tip3', when: v => cert2(v) && !cert3(v) && !nearAnyStudent(v) && n(v, 'Opal') > 0 },
-        ),
+        talkTo('exam3', EXAMINER, v => cert2(v) && !cert3(v) && nearS2(v) && n(v, 'Opal') === 0, undefined, {
+            choices: ['ready for the last exam', 'specimen jars', 'short strokes', 'keep them away'],
+        }),
+        talkTo('student2-opal', student(S2), v => cert2(v) && !cert3(v) && nearS2(v) && n(v, 'Opal') > 0),
+        talkTo('student2-ask', student(S2), v => cert2(v) && !cert3(v) && nearS3(v) && n(v, 'Opal') > 0),
+        talkTo('student3-tip3', student(S3), v => cert2(v) && !cert3(v) && nearS1(v) && n(v, 'Opal') > 0),
+        talkTo('student1-tip3', student(S1), v => cert2(v) && !cert3(v) && !nearAnyStudent(v) && n(v, 'Opal') > 0),
 
         // ---- exam 2 ----
-        phase(
-            talk,
-            {
-                ...EXAMINER,
-                choices: ['ready for the next exam', 'rough form', 'carefully handled', 'cleaving point'],
-            },
-            { name: 'exam2', when: v => cert1(v) && !cert2(v) && nearS2(v) },
-        ),
-        phase(
-            talk,
-            { npc: 'Student', at: spot(S2) },
-            { name: 'student2-tip2', when: v => cert1(v) && !cert2(v) && nearS3(v) },
-        ),
-        phase(
-            talk,
-            { npc: 'Student', at: spot(S3) },
-            { name: 'student3-tip2', when: v => cert1(v) && !cert2(v) && nearS1(v) },
-        ),
-        phase(
-            talk,
-            { npc: 'Student', at: spot(S1) },
-            { name: 'student1-tip2', when: v => cert1(v) && !cert2(v) && !nearAnyStudent(v) },
-        ),
+        talkTo('exam2', EXAMINER, v => cert1(v) && !cert2(v) && nearS2(v), undefined, {
+            choices: ['ready for the next exam', 'rough form', 'carefully handled', 'cleaving point'],
+        }),
+        talkTo('student2-tip2', student(S2), v => cert1(v) && !cert2(v) && nearS3(v)),
+        talkTo('student3-tip2', student(S3), v => cert1(v) && !cert2(v) && nearS1(v)),
+        talkTo('student1-tip2', student(S1), v => cert1(v) && !cert2(v) && !nearAnyStudent(v)),
 
         // ---- opal (any stage after the quest starts, while none is held) ----
-        phase(
-            items,
-            { combine: { use: '^Chisel$', on: '^Uncut opal$' } },
-            {
-                name: 'cut-opal',
-                when: v => n(v, 'Uncut opal') > 0 && n(v, 'Opal') === 0 && n(v, 'Chisel') > 0,
-                // a low Crafting level smashes some opals ("Nothing interesting happens", a Crushed gemstone): pan another
-                onFail: 'continue',
-                maxFails: 15,
-            },
+        combine(
+            'cut-opal',
+            { use: '^Chisel$', on: '^Uncut opal$' },
+            v => n(v, 'Uncut opal') > 0 && n(v, 'Opal') === 0 && n(v, 'Chisel') > 0,
+            // a low Crafting level smashes some opals ("Nothing interesting happens", a Crushed gemstone): pan another
+            F(15),
         ),
 
         // ---- exam 1 ----
-        phase(
-            talk,
+        talkTo(
+            'exam1',
+            EXAMINER,
+            v => started(v) && !cert1(v) && letters(v) === 0 && nearS2(v) && samples(v) === 0,
+            undefined,
             {
-                ...EXAMINER,
                 choices: [
                     'certainly',
                     'study of the earth',
@@ -524,59 +444,43 @@ export default definePlan({
                     'Gloves and boots',
                 ],
             },
-            {
-                name: 'exam1',
-                when: v => started(v) && !cert1(v) && letters(v) === 0 && nearS2(v) && samples(v) === 0,
-            },
         ),
-        phase(
-            interact,
-            { target: 'npc', name: '^Student$', use: { item: '^Rock sample 3$' }, at: spot(S2) },
-            { name: 'deliver-2', when: v => stage2(v) && n(v, 'Rock sample 3') > 0 && samples(v) === 1 },
+        giveNpc(
+            'deliver-2',
+            '^Student$',
+            '^Rock sample 3$',
+            spot(S2),
+            v => stage2(v) && n(v, 'Rock sample 3') > 0 && samples(v) === 1,
         ),
-        phase(
-            interact,
-            { target: 'npc', name: '^Student$', use: { item: '^Rock sample 2$' }, at: spot(S3) },
-            {
-                name: 'deliver-3',
-                when: v => stage2(v) && n(v, 'Rock sample 3') > 0 && n(v, 'Rock sample 2') > 0 && samples(v) === 2,
-            },
+        giveNpc(
+            'deliver-3',
+            '^Student$',
+            '^Rock sample 2$',
+            spot(S3),
+            v => stage2(v) && n(v, 'Rock sample 3') > 0 && n(v, 'Rock sample 2') > 0 && samples(v) === 2,
         ),
-        phase(
-            interact,
-            { target: 'npc', name: '^Student$', use: { item: '^Rock sample 1$' }, at: spot(S1) },
-            { name: 'deliver-1', when: v => stage2(v) && samples(v) === 3 && opalReady(v) },
+        giveNpc(
+            'deliver-1',
+            '^Student$',
+            '^Rock sample 1$',
+            spot(S1),
+            v => stage2(v) && samples(v) === 3 && opalReady(v),
         ),
-        phase(
-            interact,
-            {
-                target: 'item',
-                name: '^Panning tray$',
-                option: '^Search$',
-            },
-            { name: 'pan-search', when: v => stage2(v) && trayMud(v) },
-        ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Panning point$',
-                option: '^Look$',
-                expect: 'lift the full tray',
-                at: { x: 3378, z: 3374, level: 0, tolerance: 2 },
-            },
-            {
-                name: 'pan',
-                onFail: 'continue',
-                maxFails: 30,
-                when: v =>
-                    stage2(v) &&
-                    trayEmpty(v) &&
-                    n(v, 'Cup of tea') === 0 &&
-                    n(v, 'Rock sample 1') > 0 &&
-                    n(v, 'Rock sample 3') > 0 &&
-                    (n(v, 'Rock sample 2') === 0 || !opalReady(v)),
-            },
+        itemOp('pan-search', '^Panning tray$', '^Search$', v => stage2(v) && trayMud(v)),
+        locOp(
+            'pan',
+            '^Panning point$',
+            '^Look$',
+            at(3378, 3374, 2, 0),
+            v =>
+                stage2(v) &&
+                trayEmpty(v) &&
+                n(v, 'Cup of tea') === 0 &&
+                n(v, 'Rock sample 1') > 0 &&
+                n(v, 'Rock sample 3') > 0 &&
+                (n(v, 'Rock sample 2') === 0 || !opalReady(v)),
+            F(30),
+            { expect: 'lift the full tray' },
         ),
         phase(
             pickup,
@@ -591,157 +495,102 @@ export default definePlan({
                     n(v, 'Rock sample 3') > 0,
             },
         ),
-        phase(
-            talk,
-            { npc: 'Panning guide', at: { x: 3376, z: 3377, level: 0, tolerance: 2 } },
-            {
-                name: 'guide-tea',
-                when: v =>
-                    stage2(v) && n(v, 'Cup of tea') > 0 && n(v, 'Rock sample 1') > 0 && n(v, 'Rock sample 3') > 0,
-            },
+        talkTo(
+            'guide-tea',
+            { npc: 'Panning guide', at: at(3376, 3377, 2, 0) },
+            v => stage2(v) && n(v, 'Cup of tea') > 0 && n(v, 'Rock sample 1') > 0 && n(v, 'Rock sample 3') > 0,
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Bush$',
-                option: '^Search$',
-                tile: { x: 3357, z: 3372 },
-                at: { x: 3357, z: 3373, level: 0, tolerance: 1 },
-            },
-            {
-                name: 'bush',
-                when: v =>
-                    stage2(v) &&
-                    n(v, 'Rock sample 1') > 0 &&
-                    n(v, 'Rock sample 3') === 0 &&
-                    n(v, 'Rock sample 2') === 0,
-            },
+        search(
+            'bush',
+            '^Bush$',
+            tile(3357, 3372),
+            at(3357, 3373, 1, 0),
+            undefined,
+            v => stage2(v) && n(v, 'Rock sample 1') > 0 && n(v, 'Rock sample 3') === 0 && n(v, 'Rock sample 2') === 0,
         ),
         ...stealPhases('steal', v => stage2(v) && samples(v) === 0 && v.free >= 4),
 
         // ---- stage 5: the dig needs a jar and a brush; the winch needs a rope ----
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Sacks$',
-                option: '^Search$',
-                tile: { x: 3359, z: 3398 },
-                at: { x: 3359, z: 3399, level: 0, tolerance: 1 },
-            },
-            { name: 'jar', when: v => cert3(v) && n(v, 'Specimen jar') === 0 && n(v, 'Stone tablet') === 0 },
+        search(
+            'jar',
+            '^Sacks$',
+            tile(3359, 3398),
+            at(3359, 3399, 1, 0),
+            undefined,
+            v => cert3(v) && n(v, 'Specimen jar') === 0 && n(v, 'Stone tablet') === 0,
         ),
 
         // ---- the start: the stamp, the letter, the shopping ----
-        phase(
-            talk,
-            {
-                ...EXAMINER,
-                choices: ['.', '.', '.'],
-            },
-            { name: 'letter-in', when: v => started(v) && n(v, 'Stamped letter') > 0 },
+        talkTo('letter-in', EXAMINER, v => started(v) && n(v, 'Stamped letter') > 0, undefined, {
+            choices: ['.', '.', '.'],
+        }),
+        talkTo(
+            'curator',
+            { npc: 'Curator', at: at(3255, 3445, 3, 0) },
+            v => started(v) && n(v, 'Unstamped letter') > 0,
         ),
-        phase(
-            talk,
-            { npc: 'Curator', at: { x: 3255, z: 3445, level: 0, tolerance: 3 } },
-            { name: 'curator', when: v => started(v) && n(v, 'Unstamped letter') > 0 },
+        talkTo(
+            'start',
+            EXAMINER,
+            v =>
+                v.quest(ID) === 'none' &&
+                n(v, 'Tinderbox') > 0 &&
+                n(v, 'Chisel') > 0 &&
+                n(v, 'Vial') > 0 &&
+                n(v, 'Pestle and mortar') > 0 &&
+                n(v, 'Cup of tea') > 0,
+            undefined,
+            { choices: ['take an exam'] },
         ),
-        phase(
-            talk,
-            { ...EXAMINER, choices: ['take an exam'] },
+        walk(
+            'to-varrock',
+            { x: 3253, z: 3420, level: 0 },
+            v =>
+                v.quest(ID) === 'none' &&
+                n(v, 'Cup of tea') === 0 &&
+                n(v, 'Vial') > 0 &&
+                n(v, 'Pestle and mortar') > 0 &&
+                px(v) < 3150,
+            undefined,
             {
-                name: 'start',
-                when: v =>
-                    v.quest(ID) === 'none' &&
-                    n(v, 'Tinderbox') > 0 &&
-                    n(v, 'Chisel') > 0 &&
-                    n(v, 'Vial') > 0 &&
-                    n(v, 'Pestle and mortar') > 0 &&
-                    n(v, 'Cup of tea') > 0,
-            },
-        ),
-        phase(
-            travel,
-            {
-                to: { x: 3253, z: 3420, level: 0 },
                 tolerance: 4,
                 waypoints: [
                     { x: 3080, z: 3420 },
                     { x: 3185, z: 3436 },
                 ],
             },
-            {
-                name: 'to-varrock',
-                when: v =>
-                    v.quest(ID) === 'none' &&
-                    n(v, 'Cup of tea') === 0 &&
-                    n(v, 'Vial') > 0 &&
-                    n(v, 'Pestle and mortar') > 0 &&
-                    px(v) < 3150,
-            },
         ),
-        phase(
-            shop,
-            { npc: 'Tea seller', at: { x: 3271, z: 3411 }, buy: [{ item: 'Cup of tea', count: 1 }] },
-            {
-                name: 'shop-tea',
-                when: v =>
-                    v.quest(ID) === 'none' &&
-                    n(v, 'Cup of tea') === 0 &&
-                    n(v, 'Tinderbox') > 0 &&
-                    n(v, 'Chisel') > 0 &&
-                    n(v, 'Vial') > 0 &&
-                    n(v, 'Pestle and mortar') > 0,
-            },
+        buy(
+            'shop-tea',
+            'Tea seller',
+            { x: 3271, z: 3411 },
+            one('Cup of tea'),
+            v =>
+                v.quest(ID) === 'none' &&
+                n(v, 'Cup of tea') === 0 &&
+                n(v, 'Tinderbox') > 0 &&
+                n(v, 'Chisel') > 0 &&
+                n(v, 'Vial') > 0 &&
+                n(v, 'Pestle and mortar') > 0,
         ),
-        phase(
-            shop,
-            {
-                npc: 'Jatix',
-                at: { x: 2899, z: 3427 },
-                buy: [
-                    { item: 'Vial', count: 1 },
-                    { item: 'Pestle and mortar', count: 1 },
-                ],
-            },
-            {
-                name: 'shop-jatix',
-                when: v =>
-                    v.quest(ID) === 'none' &&
-                    n(v, 'Tinderbox') > 0 &&
-                    n(v, 'Chisel') > 0 &&
-                    (n(v, 'Vial') === 0 || n(v, 'Pestle and mortar') === 0),
-            },
+        buy(
+            'shop-jatix',
+            'Jatix',
+            { x: 2899, z: 3427 },
+            one('Vial', 'Pestle and mortar'),
+            v =>
+                v.quest(ID) === 'none' &&
+                n(v, 'Tinderbox') > 0 &&
+                n(v, 'Chisel') > 0 &&
+                (n(v, 'Vial') === 0 || n(v, 'Pestle and mortar') === 0),
         ),
-        phase(
-            shop,
-            {
-                npc: 'Shop keeper',
-                at: { x: 2956, z: 3388 },
-                buy: [
-                    { item: 'Tinderbox', count: 1 },
-                    { item: 'Chisel', count: 1 },
-                ],
-            },
-            {
-                name: 'shop-falador',
-                when: v => v.quest(ID) === 'none' && (n(v, 'Tinderbox') === 0 || n(v, 'Chisel') === 0),
-            },
+        buy(
+            'shop-falador',
+            'Shop keeper',
+            { x: 2956, z: 3388 },
+            one('Tinderbox', 'Chisel'),
+            v => v.quest(ID) === 'none' && (n(v, 'Tinderbox') === 0 || n(v, 'Chisel') === 0),
         ),
     ],
-    until: v => v.questDone(ID),
-    // The quest tab and the exam certificates and key items held; the stealing and winch cycles do not count.
-    progress: v =>
-        [
-            v.quest(ID),
-            cert1(v) ? 'cert1' : '',
-            cert2(v) ? 'cert2' : '',
-            cert3(v) ? 'cert3' : '',
-            letters(v) > 0 ? 'letters' : '',
-            samples(v) > 0 ? 'samples' : '',
-            permit(v) ? 'permit' : '',
-            root(v) > 0 ? 'root' : '',
-            compound(v) > 0 ? 'compound' : '',
-        ].join('|'),
+    progress: v => progressFlags(v, ID, FLAGS),
 });

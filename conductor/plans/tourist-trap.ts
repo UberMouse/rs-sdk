@@ -19,35 +19,57 @@
 // Heat: every ~150 ticks in the desert a waterskin charge is drunk (none left: 1-10 damage); the camp is exempt.
 // Start save: lib:tourist-trap-start (Thieving 80, Fletching 10, 1000 coins, a Hammer, 3 Bronze bars and 100 Feathers; the plan buys the pass, desert clothes and waterskins at the Shantay shop).
 // Restart-safe: gates read held items, worn items, position and the dialog and message history, never run counts.
-import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
-import { QUEST_TAB_REQUIRED } from '@conductor/lib/quests';
+import { phase, type PlanView } from '@conductor/lib/plan';
+import {
+    at,
+    buy,
+    combine,
+    dialog,
+    F,
+    interactUse,
+    ladderDown,
+    ladderUp,
+    locOp,
+    one,
+    openLoc,
+    search,
+    talkTo,
+    tile,
+    unequipAll,
+    walk,
+    wear,
+} from '@conductor/plans/lib/phases';
+import { progressFlags, questPlan } from '@conductor/plans/lib/quest-plan';
+import {
+    box,
+    dialogOpen,
+    heardPage as heard,
+    inCombat,
+    lastIs,
+    lvl,
+    px,
+    pz,
+    started as questStarted,
+    wears as worn,
+} from '@conductor/plans/lib/view';
 import combat from '@conductor/tasks/combat';
 import interact from '@conductor/tasks/interact';
 import items from '@conductor/tasks/items';
-import shop from '@conductor/tasks/shop';
-import talk from '@conductor/tasks/talk';
-import travel from '@conductor/tasks/travel';
 
 const ID = 'desertrescue';
 // The two XP picks (116,250 XP each): any of Fletching, Agility, Smithing, Thieving.
 const PICKS = ['Agility', 'Thieving'];
 
 const n = (v: PlanView, name: string) => v.inv(name);
-const said = (v: PlanView, re: RegExp) => v.state.recentDialogs.some(d => re.test(d.text.join(' ')));
-const heard = (v: PlanView, re: RegExp) => said(v, re) || v.state.gameMessages.some(m => re.test(m.text));
-const px = (v: PlanView) => v.state.player?.worldX ?? 0;
-const pz = (v: PlanView) => v.state.player?.worldZ ?? 0;
-const lvl = (v: PlanView) => v.state.player?.level ?? 0;
-const started = (v: PlanView) => v.quest(ID) === 'started';
+const started = (v: PlanView) => questStarted(v, ID);
 const under = (v: PlanView) => pz(v) > 9000;
 const surface = (v: PlanView) => pz(v) < 6000;
-const worn = (v: PlanView, re: RegExp) => v.state.equipment.some(i => re.test(i.name));
-const inCamp = (v: PlanView) => surface(v) && px(v) >= 3274 && px(v) <= 3312 && pz(v) >= 3010 && pz(v) <= 3046;
-const inTent = (v: PlanView) => surface(v) && px(v) >= 3166 && px(v) <= 3174 && pz(v) >= 3046 && pz(v) <= 3050;
+const inCamp = (v: PlanView) => surface(v) && box(v, 3274, 3312, 3010, 3046);
+const inTent = (v: PlanView) => surface(v) && box(v, 3166, 3174, 3046, 3050);
 const slaveWorn = (v: PlanView) => worn(v, /^Slaves' shirt$/i) && worn(v, /^Slave robe$/i) && worn(v, /^Slave boots$/i);
 const slaveHeld = (v: PlanView) => n(v, "Slaves' shirt") > 0 && n(v, 'Slave robe') > 0 && n(v, 'Slave boots') > 0;
 
-const slaveTried = (v: PlanView) => v.last?.phase === 'slave' || v.last?.phase === 'slave-retry';
+const slaveTried = (v: PlanView) => lastIs(v, 'slave', 'slave-retry');
 const key = (v: PlanView) => n(v, 'Metal key');
 const bkey = (v: PlanView) => n(v, 'Bedobin key');
 const plans = (v: PlanView) => n(v, 'Technical plans');
@@ -87,37 +109,42 @@ const slaveChoices = [
     "Yes, I'll trade|different instead",
 ];
 
-export default definePlan({
+const SHABIM = { npc: '^Al Shabim$', at: at(3171, 3027, 2) };
+const SLAVE = { npc: '^Male slave$', at: at(3301, 3017) };
+const MINE_DOOR_BELOW = tile(3278, 9426);
+const CART_ABOVE = tile(3287, 3023);
+const CART_ANA = tile(3318, 9430);
+
+// The quest tab and the dialog and message events and the key items of the quest in order; the picks and food are
+// not progress.
+const FLAGS: [string, (v: PlanView) => boolean][] = [
+    ['challenged', challenged],
+    ['hint', hintDone],
+    ['slave', v => slaveHeld(v) || slaveWorn(v)],
+    ['key', v => key(v) > 0],
+    ['bedobin', v => bkey(v) > 0],
+    ['plans', v => plans(v) > 0],
+    ['tip', v => tip(v) > 0],
+    ['dart', v => dart(v) > 0],
+    ['bronze-darts', bd],
+    ['sailing', sailing],
+    ['distracted', distracted],
+    ['curious', curious],
+    ['cart', sentOut],
+    ['lift', liftDone],
+    ['pulled', pulled],
+    ['pickedup', pickedUp],
+    ['ready', ready],
+    ['ana', v => ana(v) > 0],
+];
+
+export default questPlan(ID, {
     name: 'tourist-trap',
     description:
         'Tourist Trap: Shantay shop, pass, Irena, the Mercenary Captain, slave clothes, Al Shabim, Captain Siad plans, dart, Ana in a barrel by cart, winch and cart out, Irena.',
-    requires: { ...QUEST_TAB_REQUIRED },
-    // The quest tab, the dialog and message events and the key items of the quest in order, and the place; the picks
-    // and food are not progress.
+    // The flags, then the place.
     progress: v =>
-        [
-            v.quest(ID),
-            challenged(v) ? 'challenged' : '',
-            hintDone(v) ? 'hint' : '',
-            slaveHeld(v) || slaveWorn(v) ? 'slave' : '',
-            key(v) > 0 ? 'key' : '',
-            bkey(v) > 0 ? 'bedobin' : '',
-            plans(v) > 0 ? 'plans' : '',
-            tip(v) > 0 ? 'tip' : '',
-            dart(v) > 0 ? 'dart' : '',
-            bd(v) ? 'bronze-darts' : '',
-            sailing(v) ? 'sailing' : '',
-            distracted(v) ? 'distracted' : '',
-            curious(v) ? 'curious' : '',
-            sentOut(v) ? 'cart' : '',
-            liftDone(v) ? 'lift' : '',
-            pulled(v) ? 'pulled' : '',
-            pickedUp(v) ? 'pickedup' : '',
-            ready(v) ? 'ready' : '',
-            ana(v) > 0 ? 'ana' : '',
-            anaZone(v) ? 'ana-zone' : loading(v) ? 'loading' : under(v) ? 'under' : inCamp(v) ? 'camp' : '',
-        ].join('|'),
-    until: v => v.questDone(ID),
+        `${progressFlags(v, ID, FLAGS)}|${anaZone(v) ? 'ana-zone' : loading(v) ? 'loading' : under(v) ? 'under' : inCamp(v) ? 'camp' : ''}`,
     phases: [
         phase(
             combat,
@@ -131,7 +158,7 @@ export default definePlan({
             },
             {
                 name: 'fight',
-                when: v => started(v) && key(v) === 0 && (challenged(v) || v.state.player?.combat.inCombat === true),
+                when: v => started(v) && key(v) === 0 && (challenged(v) || inCombat(v)),
                 until: v => key(v) > 0,
                 maxFails: 4,
             },
@@ -141,15 +168,11 @@ export default definePlan({
             { unequip: ['weapon'] },
             {
                 name: 'unwield',
-                when: v =>
-                    key(v) > 0 &&
-                    surface(v) &&
-                    worn(v, /scimitar/i) &&
-                    !(inCamp(v) && v.state.player?.combat.inCombat === true),
+                when: v => key(v) > 0 && surface(v) && worn(v, /scimitar/i) && !(inCamp(v) && inCombat(v)),
                 maxFails: 2,
             },
         ),
-        phase(talk, { continue: true }, { name: 'dialog', when: v => v.state.dialog.isOpen, onFail: 'continue' }),
+        dialog('dialog', dialogOpen, { onFail: 'continue' }),
         phase(
             combat,
             {
@@ -163,12 +186,7 @@ export default definePlan({
                 eatBelow: 0.5,
                 maxLevelGap: 20,
             },
-            {
-                name: 'defend',
-                when: v => v.state.player?.combat.inCombat === true && inCamp(v),
-                until: v => v.state.player?.combat.inCombat !== true,
-                maxFails: 4,
-            },
+            { name: 'defend', when: v => inCombat(v) && inCamp(v), until: v => !inCombat(v), maxFails: 4 },
         ),
         phase(
             combat,
@@ -184,46 +202,37 @@ export default definePlan({
             },
             {
                 name: 'defend-mine',
-                when: v =>
-                    v.state.player?.combat.inCombat === true && under(v) && !/settle|mine$/.test(v.last?.phase ?? ''),
-                until: v => v.state.player?.combat.inCombat !== true,
+                when: v => inCombat(v) && under(v) && !/settle|mine$/.test(v.last?.phase ?? ''),
+                until: v => !inCombat(v),
                 maxFails: 4,
             },
         ),
         // --- the finish: Ana in a barrel to the Shantay pass from the south ---
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Shantay pass$',
-                option: '^Go-through$',
-                at: { x: 3302, z: 3113, tolerance: 2 },
-                choices: PICKS,
-            },
-            { name: 'rescue', when: v => ana(v) > 0 && surface(v) && !inCamp(v), maxFails: 3 },
+        locOp(
+            'rescue',
+            '^Shantay pass$',
+            '^Go-through$',
+            at(3302, 3113, 2),
+            v => ana(v) > 0 && surface(v) && !inCamp(v),
+            { maxFails: 3 },
+            { choices: PICKS },
         ),
         // --- on the surface with Ana ---
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Mine Cart$',
-                option: '^Search$',
-                tile: { x: 3287, z: 3023 },
-                at: { x: 3286, z: 3023, tolerance: 2 },
-                choices: ["Yes, I'll get on"],
-            },
-            {
-                name: 'ride-out',
-                when: v => inCamp(v) && ana(v) === 0 && (ready(v) || v.last?.phase === 'driver'),
-                maxFails: 3,
-            },
+        locOp(
+            'ride-out',
+            '^Mine Cart$',
+            '^Search$',
+            at(3286, 3023, 2),
+            v => inCamp(v) && ana(v) === 0 && (ready(v) || lastIs(v, 'driver')),
+            { maxFails: 3 },
+            { tile: CART_ABOVE, choices: ["Yes, I'll get on"] },
         ),
-        phase(
-            talk,
+        talkTo(
+            'driver',
+            { npc: '^Mine cart driver$', at: at(3287, 3021, 2) },
+            v => inCamp(v) && ana(v) === 0 && pickedUp(v) && !ready(v) && n(v, 'Coins') >= 100 && !lastIs(v, 'driver'),
+            F(3),
             {
-                npc: '^Mine cart driver$',
-                at: { x: 3287, z: 3021, tolerance: 2 },
                 choices: [
                     'Nice cart',
                     'wagon wheel',
@@ -235,593 +244,384 @@ export default definePlan({
                     'hundred it is',
                 ],
             },
-            {
-                name: 'driver',
-                when: v =>
-                    inCamp(v) &&
-                    ana(v) === 0 &&
-                    pickedUp(v) &&
-                    !ready(v) &&
-                    n(v, 'Coins') >= 100 &&
-                    v.last?.phase !== 'driver',
-                onFail: 'continue',
-                maxFails: 3,
-            },
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Mine Cart$',
-                use: { item: '^Ana in a barrel$' },
-                tile: { x: 3287, z: 3023 },
-                at: { x: 3286, z: 3023, tolerance: 2 },
-            },
-            { name: 'cart-place', when: v => inCamp(v) && ana(v) > 0, maxFails: 3 },
+        interactUse(
+            'cart-place',
+            '^Ana in a barrel$',
+            '^Mine Cart$',
+            at(3286, 3023, 2),
+            v => inCamp(v) && ana(v) > 0,
+            { maxFails: 3 },
+            { tile: CART_ABOVE },
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Barrel$',
-                option: '^Search$',
-                tile: { x: 3278, z: 3017 },
-                at: { x: 3278, z: 3019, tolerance: 2 },
-            },
-            {
-                name: 'take-upper',
-                when: v => inCamp(v) && ana(v) === 0 && liftDone(v) && pulled(v) && !pickedUp(v),
-                maxFails: 3,
-            },
+        search(
+            'take-upper',
+            '^Barrel$',
+            tile(3278, 3017),
+            at(3278, 3019, 2),
+            undefined,
+            v => inCamp(v) && ana(v) === 0 && liftDone(v) && pulled(v) && !pickedUp(v),
+            { maxFails: 3 },
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Winch$',
-                option: '^Use$',
-                expect: 'OUT OF HERE',
-                tile: { x: 3279, z: 3017 },
-                at: { x: 3279, z: 3019, tolerance: 2 },
-            },
-            {
-                name: 'winch',
-                when: v => inCamp(v) && ana(v) === 0 && liftDone(v) && !pulled(v) && !pickedUp(v),
-                maxFails: 3,
-            },
+        locOp(
+            'winch',
+            '^Winch$',
+            '^Use$',
+            at(3279, 3019, 2),
+            v => inCamp(v) && ana(v) === 0 && liftDone(v) && !pulled(v) && !pickedUp(v),
+            { maxFails: 3 },
+            { expect: 'OUT OF HERE', tile: tile(3279, 3017) },
         ),
         // --- underground with Ana ---
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Mine door entrance$',
-                option: '^Open$',
-                tile: { x: 3278, z: 9426 },
-                at: { x: 3278, z: 9424, tolerance: 2 },
-            },
-            {
-                name: 'exit-mine',
-                when: v => under(v) && ana(v) === 0 && liftDone(v) && px(v) <= 3283,
-                onFail: 'continue',
-                maxFails: 4,
-            },
+        openLoc(
+            'exit-mine',
+            '^Mine door entrance$',
+            at(3278, 9424, 2),
+            v => under(v) && ana(v) === 0 && liftDone(v) && px(v) <= 3283,
+            F(4),
+            MINE_DOOR_BELOW,
+        ),
+        locOp(
+            'cave-out',
+            '^Mine cave$',
+            '^Walk.through$',
+            at(3285, 9415),
+            v => under(v) && ana(v) === 0 && liftDone(v) && px(v) >= 3284,
+            { maxFails: 3 },
+        ),
+        interactUse(
+            'winch-help',
+            '^Ana in a barrel$',
+            '^Winch bucket$',
+            at(3292, 9421, 2),
+            v => loading(v) && ana(v) > 0,
+            { maxFails: 3 },
+            { choices: ['Yes please', 'gregarious'] },
+        ),
+        search(
+            'find-ana',
+            '^Barrel$',
+            tile(3303, 9418),
+            at(3302, 9418, 2),
+            undefined,
+            v => loading(v) && barrel(v) === 0 && ana(v) === 0 && sentOut(v) && !liftDone(v),
+            { maxFails: 3 },
+        ),
+        locOp(
+            'ride-2',
+            '^Mine Cart$',
+            '^Search$',
+            at(3318, 9429),
+            v => anaZone(v) && barrel(v) === 0 && ana(v) === 0 && sentOut(v),
+            F(10),
+            { tile: CART_ANA, choices: ['Yes, of course'] },
+        ),
+        interactUse(
+            'ana-cart',
+            '^Ana in a barrel$',
+            '^Mine Cart$',
+            at(3318, 9429),
+            v => anaZone(v) && ana(v) > 0,
+            { maxFails: 3 },
+            { tile: CART_ANA },
         ),
         phase(
             interact,
-            { target: 'loc', name: '^Mine cave$', option: '^Walk.through$', at: { x: 3285, z: 9415, tolerance: 1 } },
-            { name: 'cave-out', when: v => under(v) && ana(v) === 0 && liftDone(v) && px(v) >= 3284, maxFails: 3 },
-        ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Winch bucket$',
-                use: { item: '^Ana in a barrel$' },
-                at: { x: 3292, z: 9421, tolerance: 2 },
-                choices: ['Yes please', 'gregarious'],
-            },
-            { name: 'winch-help', when: v => loading(v) && ana(v) > 0, maxFails: 3 },
-        ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Barrel$',
-                option: '^Search$',
-                tile: { x: 3303, z: 9418 },
-                at: { x: 3302, z: 9418, tolerance: 2 },
-            },
-            {
-                name: 'find-ana',
-                when: v => loading(v) && barrel(v) === 0 && ana(v) === 0 && sentOut(v) && !liftDone(v),
-                maxFails: 3,
-            },
-        ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Mine Cart$',
-                option: '^Search$',
-                tile: { x: 3318, z: 9430 },
-                at: { x: 3318, z: 9429, tolerance: 1 },
-                choices: ['Yes, of course'],
-            },
-            {
-                name: 'ride-2',
-                when: v => anaZone(v) && barrel(v) === 0 && ana(v) === 0 && sentOut(v),
-                onFail: 'continue',
-                maxFails: 10,
-            },
-        ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Mine Cart$',
-                use: { item: '^Ana in a barrel$' },
-                tile: { x: 3318, z: 9430 },
-                at: { x: 3318, z: 9429, tolerance: 1 },
-            },
-            { name: 'ana-cart', when: v => anaZone(v) && ana(v) > 0, maxFails: 3 },
-        ),
-        phase(
-            interact,
-            { target: 'npc', name: '^Ana$', use: { item: '^Barrel$' }, at: { x: 3302, z: 9464, tolerance: 3 } },
+            { target: 'npc', name: '^Ana$', use: { item: '^Barrel$' }, at: at(3302, 9464, 3) },
             { name: 'ana-barrel', when: v => anaZone(v) && barrel(v) > 0, maxFails: 3 },
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Mine Cart$',
-                option: '^Search$',
-                tile: { x: 3303, z: 9417 },
-                at: { x: 3302, z: 9418, tolerance: 1 },
-                choices: ['Yes, of course'],
-            },
-            { name: 'ride-1', when: v => loading(v) && barrel(v) > 0, onFail: 'continue', maxFails: 10 },
+        locOp('ride-1', '^Mine Cart$', '^Search$', at(3302, 9418), v => loading(v) && barrel(v) > 0, F(10), {
+            tile: tile(3303, 9417),
+            choices: ['Yes, of course'],
+        }),
+        locOp(
+            'take-barrel',
+            '^Barrel$',
+            '^Search$',
+            at(3302, 9418, 2),
+            v => loading(v) && barrel(v) === 0 && ana(v) === 0 && !sentOut(v) && !liftDone(v) && bd(v) && pine(v) === 0,
+            { maxFails: 3 },
+            { tile: tile(3303, 9418), choices: ['Yeah, cool'] },
+        ),
+        locOp(
+            'cave-in',
+            '^Mine cave$',
+            '^Walk.through$',
+            at(3279, 9415),
+            v => under(v) && px(v) <= 3280 && bd(v) && pine(v) === 0 && !liftDone(v) && ana(v) === 0,
+            { maxFails: 3 },
         ),
         phase(
             interact,
-            {
-                target: 'loc',
-                name: '^Barrel$',
-                option: '^Search$',
-                tile: { x: 3303, z: 9418 },
-                at: { x: 3302, z: 9418, tolerance: 2 },
-                choices: ['Yeah, cool'],
-            },
-            {
-                name: 'take-barrel',
-                when: v =>
-                    loading(v) &&
-                    barrel(v) === 0 &&
-                    ana(v) === 0 &&
-                    !sentOut(v) &&
-                    !liftDone(v) &&
-                    bd(v) &&
-                    pine(v) === 0,
-                maxFails: 3,
-            },
-        ),
-        phase(
-            interact,
-            { target: 'loc', name: '^Mine cave$', option: '^Walk.through$', at: { x: 3279, z: 9415, tolerance: 1 } },
-            {
-                name: 'cave-in',
-                when: v => under(v) && px(v) <= 3280 && bd(v) && pine(v) === 0 && !liftDone(v) && ana(v) === 0,
-                maxFails: 3,
-            },
-        ),
-        phase(
-            interact,
-            {
-                target: 'npc',
-                name: '^Mercenary$',
-                use: { item: '^Tenti pineapple$' },
-                at: { x: 3278, z: 9417, tolerance: 2 },
-            },
+            { target: 'npc', name: '^Mercenary$', use: { item: '^Tenti pineapple$' }, at: at(3278, 9417, 2) },
             { name: 'give-pineapple', when: v => under(v) && pine(v) > 0 && slaveWorn(v), maxFails: 3 },
         ),
         // --- the tent: darts ---
-        phase(
-            talk,
-            { npc: '^Al Shabim$', at: { x: 3171, z: 3027, tolerance: 2 } },
-            { name: 'show-dart', when: v => surface(v) && !inTent(v) && dart(v) > 0, maxFails: 3 },
+        talkTo('show-dart', SHABIM, v => surface(v) && !inTent(v) && dart(v) > 0, { maxFails: 3 }),
+        locOp('tent-out', '^Tent door$', '^Walk-through$', at(3169, 3047), v => inTent(v) && dart(v) > 0, {
+            maxFails: 3,
+        }),
+        combine(
+            'feathers',
+            { use: '^Feather$', on: '^Prototype dart tip$', product: 'Prototype dart' },
+            v => tip(v) > 0 && n(v, 'Feather') >= 10,
+            F(12),
         ),
-        phase(
-            interact,
-            { target: 'loc', name: '^Tent door$', option: '^Walk-through$', at: { x: 3169, z: 3047, tolerance: 1 } },
-            { name: 'tent-out', when: v => inTent(v) && dart(v) > 0, maxFails: 3 },
-        ),
-        phase(
-            items,
-            { combine: { use: '^Feather$', on: '^Prototype dart tip$', product: 'Prototype dart' } },
-            { name: 'feathers', when: v => tip(v) > 0 && n(v, 'Feather') >= 10, onFail: 'continue', maxFails: 12 },
-        ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: 'experimental anvil',
-                use: { item: '^Bronze bar$' },
-                at: { x: 3171, z: 3047, tolerance: 1 },
-                choices: ["Yes, I'd like to try"],
-            },
-            {
-                name: 'anvil',
-                when: v => inTent(v) && plans(v) > 0 && n(v, 'Bronze bar') > 0 && tip(v) === 0 && dart(v) === 0,
-                onFail: 'continue',
-                maxFails: 5,
-            },
+        interactUse(
+            'anvil',
+            '^Bronze bar$',
+            'experimental anvil',
+            at(3171, 3047),
+            v => inTent(v) && plans(v) > 0 && n(v, 'Bronze bar') > 0 && tip(v) === 0 && dart(v) === 0,
+            F(5),
+            { choices: ["Yes, I'd like to try"] },
         ),
         // The anvil's result lands a few seconds after the task ends: walk between two tiles until it shows.
         ...[
             { x: 3168, z: 3048 },
             { x: 3172, z: 3047 },
         ].map((t, i) =>
-            phase(
-                travel,
-                { to: t, tolerance: 1 },
-                {
-                    name: `settle-${i}`,
-                    when: v =>
-                        inTent(v) &&
-                        plans(v) > 0 &&
-                        tip(v) === 0 &&
-                        dart(v) === 0 &&
-                        n(v, 'Bronze bar') === 0 &&
-                        v.state.tick % 2 === i,
-                    maxFails: 3,
-                },
+            walk(
+                `settle-${i}`,
+                t,
+                v =>
+                    inTent(v) &&
+                    plans(v) > 0 &&
+                    tip(v) === 0 &&
+                    dart(v) === 0 &&
+                    n(v, 'Bronze bar') === 0 &&
+                    v.state.tick % 2 === i,
+                { maxFails: 3 },
+                { tolerance: 1 },
             ),
         ),
-        phase(
-            talk,
-            { npc: '^Bedabin Nomad Guard$', at: { x: 3170, z: 3043, tolerance: 2 } },
-            {
-                name: 'tent-guard',
-                when: v => surface(v) && !inTent(v) && plans(v) > 0 && curious(v) && tip(v) === 0 && dart(v) === 0,
-                maxFails: 3,
-            },
+        talkTo(
+            'tent-guard',
+            { npc: '^Bedabin Nomad Guard$', at: at(3170, 3043, 2) },
+            v => surface(v) && !inTent(v) && plans(v) > 0 && curious(v) && tip(v) === 0 && dart(v) === 0,
+            { maxFails: 3 },
         ),
-        phase(
-            talk,
-            {
-                npc: '^Al Shabim$',
-                at: { x: 3171, z: 3027, tolerance: 2 },
-                choices: ['very interested', 'kind of curious'],
-            },
-            {
-                name: 'shabim-plans',
-                when: v =>
-                    surface(v) &&
-                    !inCamp(v) &&
-                    plans(v) > 0 &&
-                    !curious(v) &&
-                    n(v, 'Bronze bar') > 0 &&
-                    n(v, 'Feather') >= 10,
-                maxFails: 3,
-            },
+        talkTo(
+            'shabim-plans',
+            SHABIM,
+            v =>
+                surface(v) &&
+                !inCamp(v) &&
+                plans(v) > 0 &&
+                !curious(v) &&
+                n(v, 'Bronze bar') > 0 &&
+                n(v, 'Feather') >= 10,
+            { maxFails: 3 },
+            { choices: ['very interested', 'kind of curious'] },
         ),
         // --- Captain Siad's office (level 1) ---
-        phase(
-            interact,
+        ladderDown(
+            'office-down',
+            at(3289, 3036, 1, 1),
+            v => lvl(v) === 1 && plans(v) > 0,
+            { maxFails: 3 },
             {
-                target: 'loc',
-                name: '^Ladder$',
-                option: '^Climb-down$',
-                tile: { x: 3290, z: 3036 },
-                at: { x: 3289, z: 3036, level: 1, tolerance: 1 },
-            },
-            { name: 'office-down', when: v => lvl(v) === 1 && plans(v) > 0, maxFails: 3 },
-        ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Chest$',
-                option: '^Open$',
-                tile: { x: 3292, z: 3033 },
-                at: { x: 3291, z: 3034, level: 1, tolerance: 1 },
-            },
-            {
-                name: 'chest',
-                when: v => lvl(v) === 1 && bkey(v) > 0 && plans(v) === 0 && distracted(v),
-                maxFails: 4,
+                tile: tile(3290, 3036),
             },
         ),
-        phase(
-            talk,
-            {
-                npc: '^Captain Siad$',
-                at: { x: 3290, z: 3034, level: 1, tolerance: 2 },
-                choices: ['I wanted to have a chat', 'lot of books', 'interested in sailing', 'cut of your jib'],
-            },
-            {
-                name: 'siad',
-                when: v => lvl(v) === 1 && bkey(v) > 0 && plans(v) === 0 && sailing(v) && !distracted(v),
-                maxFails: 3,
-            },
+        openLoc(
+            'chest',
+            '^Chest$',
+            at(3291, 3034, 1, 1),
+            v => lvl(v) === 1 && bkey(v) > 0 && plans(v) === 0 && distracted(v),
+            { maxFails: 4 },
+            tile(3292, 3033),
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Bookcase$',
-                option: '^Search$',
-                tile: { x: 3284, z: 3032 },
-                at: { x: 3285, z: 3033, level: 1, tolerance: 1 },
-                expect: 'sailing',
-            },
-            {
-                name: 'bookcase',
-                when: v => lvl(v) === 1 && bkey(v) > 0 && plans(v) === 0 && !sailing(v),
-                maxFails: 3,
-            },
+        talkTo(
+            'siad',
+            { npc: '^Captain Siad$', at: at(3290, 3034, 2, 1) },
+            v => lvl(v) === 1 && bkey(v) > 0 && plans(v) === 0 && sailing(v) && !distracted(v),
+            { maxFails: 3 },
+            { choices: ['I wanted to have a chat', 'lot of books', 'interested in sailing', 'cut of your jib'] },
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Ladder$',
-                option: '^Climb-up$',
-                tile: { x: 3290, z: 3036 },
-                at: { x: 3290, z: 3035, tolerance: 1 },
-            },
-            {
-                name: 'office-up',
-                when: v => inCamp(v) && lvl(v) === 0 && bkey(v) > 0 && plans(v) === 0 && tip(v) === 0 && dart(v) === 0,
-                maxFails: 3,
-            },
+        search(
+            'bookcase',
+            '^Bookcase$',
+            tile(3284, 3032),
+            at(3285, 3033, 1, 1),
+            'sailing',
+            v => lvl(v) === 1 && bkey(v) > 0 && plans(v) === 0 && !sailing(v),
+            { maxFails: 3 },
+        ),
+        ladderUp(
+            'office-up',
+            at(3290, 3035),
+            v => inCamp(v) && lvl(v) === 0 && bkey(v) > 0 && plans(v) === 0 && tip(v) === 0 && dart(v) === 0,
+            { maxFails: 3 },
+            { tile: tile(3290, 3036) },
         ),
         // --- Al Shabim for the key ---
-        phase(
-            talk,
-            {
-                npc: '^Al Shabim$',
-                at: { x: 3171, z: 3027, tolerance: 2 },
-                choices: ['looking for a pineapple', "Yes, I'm interested"],
-            },
-            {
-                name: 'shabim-key',
-                when: v =>
-                    surface(v) &&
-                    !inCamp(v) &&
-                    hintDone(v) &&
-                    !bd(v) &&
-                    bkey(v) === 0 &&
-                    plans(v) === 0 &&
-                    tip(v) === 0 &&
-                    dart(v) === 0,
-                maxFails: 3,
-            },
+        talkTo(
+            'shabim-key',
+            SHABIM,
+            v =>
+                surface(v) &&
+                !inCamp(v) &&
+                hintDone(v) &&
+                !bd(v) &&
+                bkey(v) === 0 &&
+                plans(v) === 0 &&
+                tip(v) === 0 &&
+                dart(v) === 0,
+            { maxFails: 3 },
+            { choices: ['looking for a pineapple', "Yes, I'm interested"] },
         ),
         // --- the camp gate, both ways ---
-        phase(
-            items,
-            { unequip: ['all'] },
-            {
-                name: 'strip',
-                when: v => inCamp(v) && slaveWorn(v) && !wantInside(v) && under(v) === false,
-                maxFails: 2,
-            },
+        unequipAll('strip', v => inCamp(v) && slaveWorn(v) && !wantInside(v) && under(v) === false, { maxFails: 2 }),
+        walk(
+            'step-in',
+            { x: 3277, z: 3029 },
+            v => surface(v) && px(v) === 3273 && wantInside(v) && ana(v) === 0,
+            { maxFails: 3 },
+            { tolerance: 1 },
         ),
-        phase(
-            travel,
-            { to: { x: 3277, z: 3029 }, tolerance: 1 },
-            {
-                name: 'step-in',
-                when: v => surface(v) && px(v) === 3273 && wantInside(v) && ana(v) === 0,
-                maxFails: 3,
-            },
+        walk(
+            'step-out',
+            { x: 3268, z: 3029 },
+            v => surface(v) && px(v) === 3273 && !wantInside(v),
+            { maxFails: 3 },
+            { tolerance: 1 },
         ),
-        phase(
-            travel,
-            { to: { x: 3268, z: 3029 }, tolerance: 1 },
-            { name: 'step-out', when: v => surface(v) && px(v) === 3273 && !wantInside(v), maxFails: 3 },
+        openLoc(
+            'gate-out',
+            '^Gate$',
+            at(3275, 3029),
+            v => inCamp(v) && !wantInside(v) && !slaveWorn(v),
+            { maxFails: 3 },
+            tile(3273, 3029),
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Gate$',
-                option: '^Open$',
-                tile: { x: 3273, z: 3029 },
-                at: { x: 3275, z: 3029, tolerance: 1 },
-            },
-            { name: 'gate-out', when: v => inCamp(v) && !wantInside(v) && !slaveWorn(v), maxFails: 3 },
+        openLoc(
+            'gate-in',
+            '^Gate$',
+            at(3271, 3029),
+            v =>
+                started(v) &&
+                key(v) > 0 &&
+                surface(v) &&
+                !inCamp(v) &&
+                !inTent(v) &&
+                px(v) <= 3272 &&
+                px(v) > 3240 &&
+                wantInside(v) &&
+                ana(v) === 0 &&
+                !worn(v, /scimitar/i),
+            { maxFails: 3 },
+            tile(3273, 3029),
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Gate$',
-                option: '^Open$',
-                tile: { x: 3273, z: 3029 },
-                at: { x: 3271, z: 3029, tolerance: 1 },
-            },
-            {
-                name: 'gate-in',
-                when: v =>
-                    started(v) &&
-                    key(v) > 0 &&
-                    surface(v) &&
-                    !inCamp(v) &&
-                    !inTent(v) &&
-                    px(v) <= 3272 &&
-                    px(v) > 3240 &&
-                    wantInside(v) &&
-                    ana(v) === 0 &&
-                    !worn(v, /scimitar/i),
-                maxFails: 3,
-            },
-        ),
-        phase(
-            travel,
-            { to: { x: 3268, z: 3029 }, tolerance: 4 },
-            {
-                name: 'to-camp',
-                when: v =>
-                    started(v) &&
-                    key(v) > 0 &&
-                    surface(v) &&
-                    !inCamp(v) &&
-                    !inTent(v) &&
-                    wantInside(v) &&
-                    ana(v) === 0 &&
-                    (px(v) <= 3240 || px(v) > 3312 || pz(v) < 3015 || pz(v) > 3046),
-                maxFails: 3,
-            },
+        walk(
+            'to-camp',
+            { x: 3268, z: 3029 },
+            v =>
+                started(v) &&
+                key(v) > 0 &&
+                surface(v) &&
+                !inCamp(v) &&
+                !inTent(v) &&
+                wantInside(v) &&
+                ana(v) === 0 &&
+                (px(v) <= 3240 || px(v) > 3312 || pz(v) < 3015 || pz(v) > 3046),
+            { maxFails: 3 },
+            { tolerance: 4 },
         ),
         // The Rowdy Guards (3280,3026) (3287,3030) (3296,3026) attack anyone who passes within a tile: go round them.
-        phase(
-            travel,
-            { to: { x: 3284, z: 3014 }, tolerance: 2, waypoints: [{ x: 3275, z: 3021 }] },
-            {
-                name: 'camp-route',
-                when: v =>
-                    inCamp(v) &&
-                    lvl(v) === 0 &&
-                    px(v) < 3282 &&
-                    pz(v) > 3014 &&
-                    ana(v) === 0 &&
-                    ((!hintDone(v) && !slaveHeld(v)) || bd(v)),
-                maxFails: 3,
-            },
+        walk(
+            'camp-route',
+            { x: 3284, z: 3014 },
+            v =>
+                inCamp(v) &&
+                lvl(v) === 0 &&
+                px(v) < 3282 &&
+                pz(v) > 3014 &&
+                ana(v) === 0 &&
+                ((!hintDone(v) && !slaveHeld(v)) || bd(v)),
+            { maxFails: 3 },
+            { tolerance: 2, waypoints: [{ x: 3275, z: 3021 }] },
         ),
         // --- inside the camp, going into the mine ---
-        phase(
-            talk,
-            {
-                npc: '^Mercenary$',
-                at: { x: 3278, z: 9418, tolerance: 2 },
-                choices: ['different area', 'quite right', 'understand each other'],
-            },
-            { name: 'cave-guard', when: v => under(v) && slaveWorn(v) && !hintDone(v), maxFails: 3 },
+        talkTo(
+            'cave-guard',
+            { npc: '^Mercenary$', at: at(3278, 9418, 2) },
+            v => under(v) && slaveWorn(v) && !hintDone(v),
+            { maxFails: 3 },
+            { choices: ['different area', 'quite right', 'understand each other'] },
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Mine door entrance$',
-                option: '^Open$',
-                tile: { x: 3278, z: 9426 },
-                at: { x: 3278, z: 9424, tolerance: 2 },
-            },
-            {
-                name: 'leave-mine',
-                when: v => under(v) && hintDone(v) && !bd(v),
-                onFail: 'continue',
-                maxFails: 4,
-            },
+        openLoc(
+            'leave-mine',
+            '^Mine door entrance$',
+            at(3278, 9424, 2),
+            v => under(v) && hintDone(v) && !bd(v),
+            F(4),
+            MINE_DOOR_BELOW,
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Mine door entrance$',
-                option: '^Open$',
-                tile: { x: 3301, z: 3036 },
-                at: { x: 3301, z: 3034, tolerance: 2 },
-            },
-            {
-                name: 'mine-door',
-                when: v => inCamp(v) && lvl(v) === 0 && slaveWorn(v) && wantInside(v) && ana(v) === 0 && !liftDone(v),
-                maxFails: 3,
-            },
+        openLoc(
+            'mine-door',
+            '^Mine door entrance$',
+            at(3301, 3034, 2),
+            v => inCamp(v) && lvl(v) === 0 && slaveWorn(v) && wantInside(v) && ana(v) === 0 && !liftDone(v),
+            { maxFails: 3 },
+            tile(3301, 3036),
         ),
-        phase(
-            items,
-            { equip: ["Slaves' shirt", 'Slave robe', 'Slave boots'] },
-            {
-                name: 'dress',
-                when: v => inCamp(v) && slaveHeld(v) && !slaveWorn(v) && wantInside(v) && (!hintDone(v) || bd(v)),
-                maxFails: 2,
-            },
+        wear(
+            'dress',
+            ["Slaves' shirt", 'Slave robe', 'Slave boots'],
+            v => inCamp(v) && slaveHeld(v) && !slaveWorn(v) && wantInside(v) && (!hintDone(v) || bd(v)),
+            { maxFails: 2 },
         ),
-        phase(
-            talk,
-            { npc: '^Male slave$', at: { x: 3301, z: 3017, tolerance: 1 }, choices: slaveChoices.slice(5) },
-            {
-                name: 'slave-retry',
-                when: v =>
-                    inCamp(v) &&
-                    !slaveHeld(v) &&
-                    n(v, 'Desert robe') > 0 &&
-                    (heard(v, /suppose you want something/i) || slaveTried(v)),
-                maxFails: 4,
-            },
+        talkTo(
+            'slave-retry',
+            SLAVE,
+            v =>
+                inCamp(v) &&
+                !slaveHeld(v) &&
+                n(v, 'Desert robe') > 0 &&
+                (heard(v, /suppose you want something/i) || slaveTried(v)),
+            { maxFails: 4 },
+            { choices: slaveChoices.slice(5) },
         ),
-        phase(
-            talk,
-            { npc: '^Male slave$', at: { x: 3301, z: 3017, tolerance: 1 }, choices: slaveChoices },
-            {
-                name: 'slave',
-                when: v => inCamp(v) && !slaveHeld(v) && !slaveWorn(v) && n(v, 'Desert robe') > 0 && !slaveTried(v),
-                onFail: 'continue',
-                maxFails: 3,
-            },
+        talkTo(
+            'slave',
+            SLAVE,
+            v => inCamp(v) && !slaveHeld(v) && !slaveWorn(v) && n(v, 'Desert robe') > 0 && !slaveTried(v),
+            F(3),
+            { choices: slaveChoices },
         ),
         // --- the Captain ---
-        phase(
-            talk,
-            {
-                npc: '^Mercenary Captain$',
-                at: { x: 3267, z: 3029, tolerance: 3 },
-                choices: ['Wow! A real captain', 'tough guy', "Can't I do something", 'Sorry Sir', 'funny captain'],
-            },
-            {
-                name: 'captain',
-                when: v => started(v) && key(v) === 0 && surface(v) && !challenged(v) && !inCamp(v),
-                maxFails: 3,
-            },
+        talkTo(
+            'captain',
+            { npc: '^Mercenary Captain$', at: at(3267, 3029, 3) },
+            v => started(v) && key(v) === 0 && surface(v) && !challenged(v) && !inCamp(v),
+            { maxFails: 3 },
+            { choices: ['Wow! A real captain', 'tough guy', "Can't I do something", 'Sorry Sir', 'funny captain'] },
         ),
         // --- the start ---
-        phase(
-            talk,
-            {
-                npc: '^Irena$',
-                at: { x: 3303, z: 3112, tolerance: 2 },
-                choices: ["What's the matter", 'Is there a reward', 'calm down'],
-            },
-            { name: 'irena', when: v => v.quest(ID) === 'none' && pz(v) < 3116, maxFails: 3 },
+        talkTo(
+            'irena',
+            { npc: '^Irena$', at: at(3303, 3112, 2) },
+            v => v.quest(ID) === 'none' && pz(v) < 3116,
+            { maxFails: 3 },
+            { choices: ["What's the matter", 'Is there a reward', 'calm down'] },
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Shantay pass$',
-                option: '^Go-through$',
-                at: { x: 3302, z: 3119, tolerance: 2 },
-                choices: ["poster doesn't scare"],
-            },
-            {
-                name: 'cross',
-                when: v => v.quest(ID) === 'none' && pz(v) >= 3116 && n(v, 'Desert robe') > 0,
-                maxFails: 3,
-            },
+        locOp(
+            'cross',
+            '^Shantay pass$',
+            '^Go-through$',
+            at(3302, 3119, 2),
+            v => v.quest(ID) === 'none' && pz(v) >= 3116 && n(v, 'Desert robe') > 0,
+            { maxFails: 3 },
+            { choices: ["poster doesn't scare"] },
         ),
-        phase(
-            shop,
-            {
-                npc: 'Shantay',
-                at: { x: 3304, z: 3121 },
-                buy: [
-                    { item: 'Shantay pass', count: 1 },
-                    { item: 'Desert shirt', count: 1 },
-                    { item: 'Desert robe', count: 1 },
-                    { item: 'Desert boots', count: 1 },
-                    { item: 'Waterskin(4)', count: 2 },
-                ],
-            },
-            {
-                name: 'shop',
-                when: v => v.quest(ID) === 'none' && pz(v) >= 3116 && n(v, 'Desert robe') === 0,
-                maxFails: 2,
-            },
+        buy(
+            'shop',
+            'Shantay',
+            { x: 3304, z: 3121 },
+            [...one('Shantay pass', 'Desert shirt', 'Desert robe', 'Desert boots'), { item: 'Waterskin(4)', count: 2 }],
+            v => v.quest(ID) === 'none' && pz(v) >= 3116 && n(v, 'Desert robe') === 0,
+            { maxFails: 2 },
         ),
     ],
 });
