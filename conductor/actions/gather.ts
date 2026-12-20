@@ -1,0 +1,47 @@
+// The shared body of chop, mine and pick: send an option on a loc, then wait until the item is gained or
+// the loc is gone. Each caller keeps its own option, wait label, wait length, reasons and messages.
+import type { BotWorldState, NearbyLoc } from '../../sdk/types';
+import { type Op, wait } from '../core/op';
+import { countItems } from '../lib/util';
+import type { ActionContext } from './context';
+import { type InteractResult, interactLoc } from './interact';
+
+export interface GatherOptions {
+    option: RegExp;
+    label: string;
+    /** How long to wait for the item or the loc gone. */
+    ticks: number;
+    /**
+     * Count a gain from the lowest count seen since the start rather than from the count at the start,
+     * so items still leaving the inventory (a drop sent just before) don't hide the gain.
+     */
+    lowWatermark?: boolean;
+}
+
+/** `gained` wins over the other two: an item that lands as the loc goes is a gain. */
+export type GatherOutcome = 'gained' | 'timeout' | 'gone';
+
+/**
+ * Sends `opts.option` on `loc` and waits until more `item` is held or the loc (same tile and id) is gone.
+ * A failed send is returned as is.
+ */
+export function* gather(
+    ctx: ActionContext,
+    loc: NearbyLoc,
+    item: RegExp,
+    opts: GatherOptions,
+): Op<Exclude<InteractResult, { ok: true }> | { ok: true; outcome: GatherOutcome }> {
+    let low = countItems(ctx.state(), item);
+    const sent = yield* interactLoc(loc, opts.option);
+    if (!sent.ok) return sent;
+    // With lowWatermark it also lowers the mark; safe to call repeatedly on the same state.
+    const gained = (s: BotWorldState) => {
+        const held = countItems(s, item);
+        if (opts.lowWatermark) low = Math.min(low, held);
+        return held > low;
+    };
+    const gone = (s: BotWorldState) => !s.nearbyLocs.some(l => l.x === loc.x && l.z === loc.z && l.id === loc.id);
+    const waited = yield* wait(opts.label, s => gained(s) || gone(s), opts.ticks);
+    if (gained(waited.state)) return { ok: true, outcome: 'gained' };
+    return { ok: true, outcome: waited.kind === 'timeout' ? 'timeout' : 'gone' };
+}

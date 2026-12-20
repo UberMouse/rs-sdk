@@ -2,11 +2,11 @@
 // animation wait that mining doesn't need.
 // Takes the ore pattern from the caller, interacts by the loc's published Mine option, and leaves
 // threats and dialogs (a level-up as the ore lands) to the guards.
-import type { BotWorldState, NearbyLoc } from '../../sdk/types';
-import { type Op, wait } from '../core/op';
-import { countItems, TICK_MS } from '../lib/util';
+import type { NearbyLoc } from '../../sdk/types';
+import type { Op } from '../core/op';
+import { TICK_MS } from '../lib/util';
 import type { ActionContext, Failure } from './context';
-import { interactLoc } from './interact';
+import { gather } from './gather';
 
 /** How long to wait for ore or the rock vanishing (30 s). */
 export const MINE_WAIT_TICKS = Math.ceil(30_000 / TICK_MS);
@@ -26,20 +26,15 @@ export type MineResult = { ok: true } | Failure<'rock-gone' | 'timeout' | 'send-
  * refuse that in preflight.
  */
 export function* mine(ctx: ActionContext, rock: NearbyLoc, ore: RegExp): Op<MineResult> {
-    // Lowest count seen so far: a pending drop shrinks the count first, and the replacement ore is the gain.
-    let low = countItems(ctx.state(), ore);
-    const sent = yield* interactLoc(rock, MINE_OPTION);
-    if (!sent.ok) return { ok: false, reason: sent.reason, message: sent.message };
-    // Also tracks the lowest count; safe to call repeatedly on the same state.
-    const gained = (s: BotWorldState) => {
-        const held = countItems(s, ore);
-        low = Math.min(low, held);
-        return held > low;
-    };
-    const gone = (s: BotWorldState) => !s.nearbyLocs.some(l => l.x === rock.x && l.z === rock.z && l.id === rock.id);
-    const waited = yield* wait(`mine rock (${rock.x},${rock.z})`, s => gained(s) || gone(s), MINE_WAIT_TICKS);
-    if (gained(waited.state)) return { ok: true };
-    if (waited.kind === 'timeout')
+    const got = yield* gather(ctx, rock, ore, {
+        option: MINE_OPTION,
+        label: `mine rock (${rock.x},${rock.z})`,
+        ticks: MINE_WAIT_TICKS,
+        lowWatermark: true,
+    });
+    if (!got.ok) return got;
+    if (got.outcome === 'gained') return { ok: true };
+    if (got.outcome === 'timeout')
         return { ok: false, reason: 'timeout', message: 'timed out waiting for ore from rock' };
     return {
         ok: false,
