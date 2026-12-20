@@ -153,7 +153,7 @@ export default defineTask({
     silent: SILENT,
     startInCombat: params => params.flee,
     allowWilderness: params => params.wilderness,
-    // Walking away is the answer to low HP when fleeing: in combat with no food the low-hp guard must not end the run.
+    // Walking away is the answer to low HP when fleeing: at low HP with no food the low-hp guard neither ends the run nor rests in place.
     keepGoingWithoutFood: params => params.flee,
 
     preflight(ctx) {

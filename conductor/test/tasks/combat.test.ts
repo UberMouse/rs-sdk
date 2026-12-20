@@ -379,7 +379,7 @@ describe('combat: starting in a fight', () => {
     test('food given as one string is the same as a one-item list', async () => {
         const hurt = attackedBy('Chicken', CHICKEN, 1, 4).inv('Shrimps', 3);
         const r = await simulate(combat, {
-            params: { ...PARAMS, food: 'Shrimps' as unknown as string[] },
+            params: { ...PARAMS, food: 'Shrimps' },
             timeline: hurt.series(12, (f, i) =>
                 i >= 8 ? f.fighting(false).skill('Attack', 1, 25) : f.player({ lastDamageTick: 0, hp: i >= 2 ? 8 : 4 }),
             ),

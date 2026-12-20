@@ -280,7 +280,7 @@ const Params = z
             ])
             .default([])
             .describe(
-                `Food to eat when HP falls below \`eatBelow\`, by exact item name, one or a list. The engine's low-HP guard, which eats or ends the run when HP is low, also eats any food carried below ${Math.round(lowHpFraction(1) * 100)}% of max HP, ${Math.round(lowHpFraction(2) * 100)}% with two attackers on the bot and ${Math.round(LOW_HP_MAX_FRACTION * 100)}% with three or more.`,
+                `Food to eat (default none) when HP falls below \`eatBelow\`, by exact item name, one or a list. The engine's low-HP guard, which eats or ends the run when HP is low, also eats any food carried below ${Math.round(lowHpFraction(1) * 100)}% of max HP, ${Math.round(lowHpFraction(2) * 100)}% with two attackers on the bot and ${Math.round(LOW_HP_MAX_FRACTION * 100)}% with three or more.`,
             ),
         eatBelow: z
             .number()

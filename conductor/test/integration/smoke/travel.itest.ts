@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { Items } from '../../../../sdk/test/utils/save-generator';
+import { lowHpFraction } from '../../../lib/threat';
 import { disconnectQuietly } from '../../../lib/env';
 import { itestTimeout, runTask, withFixtureBot } from '../harness';
 
@@ -82,29 +83,26 @@ test(
 );
 
 test(
-    'travel flees an attacker at low HP with no food',
+    'travel flees at low HP with no food and walks on out of combat',
     async () => {
-        // No food, and the wizards wear the bot below half its HP before the run starts: the low-hp guard
-        // must not end a flee run while it is under fire. The setup depends on their hits landing, so a bot that
-        // never gets hurt that way (or dies first) leaves nothing to test and the test returns early.
+        // No food. The wizards wear the bot below the low-hp guard line (a fixture cannot start it hurt, and they
+        // never leave it out of combat for long). The flee walk then takes it out of the fight at low HP: the guard
+        // must neither rest in place nor end the run. If the setup does not hold the test fails, it does not skip.
         await withFixtureBot({ position: STONE_CIRCLE, skills: { Hitpoints: 30 } }, async ({ name, sdk }) => {
-            const hurt = await sdk
-                .waitForCondition(
-                    s => !!s.player?.combat.inCombat && s.player.hp > 0 && s.player.hp < s.player.maxHp / 2,
-                    ATTACKED_WAIT_MS * 2,
-                )
-                .catch(() => null);
-            if (!hurt?.player || hurt.player.hp <= 0) {
-                console.warn('travel low-HP flee: the bot was not hurt (or died) in time; nothing to test');
-                return;
-            }
+            const ready = await sdk.waitForCondition(
+                s => !!s.player && s.player.hp > 0 && s.player.hp < s.player.maxHp * lowHpFraction(1),
+                ATTACKED_WAIT_MS * 2,
+            );
+            expect(ready.player!.hp, 'hp below the low-hp line before the run').toBeLessThan(
+                ready.player!.maxHp * lowHpFraction(1),
+            );
             await disconnectQuietly(sdk);
             const run = await runTask(name, 'travel', { to: FLEE_TO, flee: true }, ['minutes:3']);
             const detail = `${JSON.stringify(run.result)}\n${run.stderr}`;
-            // Out of the fight the low-hp guard must not rest in place or fail the run: the walk goes on to FLEE_TO.
-            expect(run.result.reason ?? '', detail).not.toContain('low-hp');
             expect(run.result.status, detail).toBe('done');
-            expect(run.result.stepRuns.walk, detail).toBeGreaterThan(0);
+            expect(run.result.stepRuns['interrupt:low-hp'], detail).toBeUndefined();
+            const p = run.result.finalPos!;
+            expect(Math.max(Math.abs(p.x - FLEE_TO.x), Math.abs(p.z - FLEE_TO.z)), detail).toBeLessThanOrEqual(3);
         });
     },
     itestTimeout({ taskMinutes: 3, extraMs: ATTACKED_WAIT_MS * 2 }),

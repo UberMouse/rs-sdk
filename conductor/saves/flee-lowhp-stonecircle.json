@@ -1,6 +1,6 @@
 {
     "name": "flee-lowhp-stonecircle",
-    "purpose": "Hitpoints 30, no food, at the Varrock stone circle where dark wizards attack. Tests travel flee at low HP with no food.",
+    "purpose": "Hitpoints 30, no food, at the Varrock stone circle where dark wizards attack. Tests travel flee out of combat, below the low-HP line, with no food (the wizards must first hurt the bot).",
     "source": {
         "kind": "generated",
         "spec": {
