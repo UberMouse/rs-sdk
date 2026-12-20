@@ -538,6 +538,13 @@ their shapes. Miscellania's coal, maples and fish need the kingdom quest and los
 
 ## Experiments
 
+- **Method-skeptic audit, skilling (2026-12-21); decisions, reconciled with the combat audit:**
+  1. **Watchtower dropped.** Magic 66 (Magic Guild natures) = Grand Tree (+53,750 Magic, 5 QP) + Witch's Potion (+8,125) + ~15k of combat casts; then superheat **iron** at Varrock East carries both: Magic needs ~690 casts from 66 (fewer with alch), and at ~937 Smithing XP per iron cast that covers Smithing's 551k. (The combat audit's "adamant ore" fix assumed Watchtower's Magic lump; without it iron is enough and its ore is the easy one.) Add the missing "mine ~600 iron and bank it" phase (~25 min); High Alch the plates from Magic 55 (+1,625 Magic, 336 gp each) to pay for natures.
+  2. **QP 32 through XP quests** instead of Romeo & Juliet + Ernest: Grand Tree 5 + Witch's Potion 1 + Jungle Potion 1 + Shilo Village 2 (+96,875 Crafting) = 33.
+  3. **Herblore loop unmeasured**: 247 herbs/h is modelled, 140/h measured (Taverley) -> 4 h may be 7 h; measure at Edgeville before committing (herblore author told). Chocolate dust stock 5, restock 1/100 ticks.
+  4. Blue dragon hides (1 per kill, ~1,750 Crafting each as d'hide bodies) could replace the flax hour if the ranged + shield + flicked-prayer re-test pays.
+  5. Coin target drops to ~15-25k once alching pays for natures.
+
 - **Method-skeptic audit, combat (2026-12-21, after the melee blue-dragon miss).** Verified in server content; decisions:
   1. **Ranged rides on Slayer** instead of the 2.3 h baby-blue block: chickens 1 -> 40 for feathers and the first levels, then a self-fletched yew (40) / magic (50) shortbow with self-smithed adamant arrows (Smithing 87; rune heads at 90) on Chaeldar tasks. Slayer XP is HP x 10 per kill whatever the style, so the 99 melee skills add nothing now. Price one Chaeldar task (ranged vs Dragon longsword, damage/h and food/h) before switching; within 15% -> Ranged is free.
   2. **Superheat adamant (6 coal) or mithril ore, not iron**: iron gives ~625 Smithing XP a cast, so 460-740 Magic casts leave ~260k Smithing short; adamant ~1,875 a cast finishes both together. From Magic 55 high-alch the plates (1,625 Magic XP, adamant platebody +7,680 gp) to pay for natures. Re-test on a worker before step 5.
