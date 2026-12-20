@@ -3,7 +3,7 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import { loadWorld } from '../load';
 import { expectedSwings, hitpointsXpPerKill, type Swing } from '../model/combat';
-import { DEATH_SOURCE, readDeathTicks } from '../model/families/combat';
+import { DEATH_SOURCE, MELEE_IMMUNE_NPC, readDeathTicks } from '../model/families/combat';
 import { buildFamilies, readGameData } from '../model/families/index';
 import { ModelError, ProfileError, type ActionModel } from '../model/family';
 import { readEquipment } from '../model/items';
@@ -313,4 +313,14 @@ describe('what is not modelled', () => {
         ]);
         expect(pairs[8]).toEqual({ from: tiles[1]!, to: tiles[0]! });
     });
+});
+
+test('the melee-immune Dagannoth Mother forms are the five pvm_combat_damage.rs2 zeroes, not her other forms', () => {
+    const text = readFileSync(join(SCRIPTS, 'skill_combat/scripts/player/pvm_combat_damage.rs2'), 'utf8');
+    const line = text.split('\n').find(l => l.includes('npc_type = horror_dagganoth_air'))!;
+    const listed = [...line.matchAll(/npc_type = horror_dagganoth_(\w+)/g)].map(m => m[1]);
+    expect(listed.toSorted()).toEqual(['air', 'earth', 'fire', 'ranged', 'water']);
+    for (const form of listed) expect(MELEE_IMMUNE_NPC.test(`horror_dagganoth_${form}`)).toBe(true);
+    for (const other of ['horror_dagganoth_melee', 'horror_dagganoth_jr', 'horror_dagganoth_aira'])
+        expect(MELEE_IMMUNE_NPC.test(other)).toBe(false);
 });

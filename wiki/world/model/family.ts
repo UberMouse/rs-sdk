@@ -10,7 +10,7 @@ export interface ActionModel {
     ticksPerAttempt: number;
     /** Probability an attempt succeeds, in (0, 1]. */
     success: number;
-    /** XP per success by skill, in the script's tenths, before XP_RATE. */
+    /** XP per success by skill, in the script's tenths, before the skill's XP rate (xpRateOf). */
     xpTenths: Partial<Record<Skill, number>>;
     /** Items expected per success. */
     products: { obj: string; count: number }[];

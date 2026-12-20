@@ -172,12 +172,12 @@ export function killGaps(
 }
 
 /**
- * The npcs whose melee rolls take a special case, not modelled: the TBWT beast's accuracy (pvm_hit_roll.rs2:3-8),
- * Count Draynor's garlic (pvm_combat_damage.rs2:28-30) and the Dagannoth Mother's forms, which melee never hurts
- * (:25-27).
+ * The npcs whose melee rolls take a special case, not modelled: the TBWT beast's accuracy (pvm_hit_roll.rs2:3-8)
+ * and Count Draynor's garlic (pvm_combat_damage.rs2:28-30).
  */
 const SPECIAL_NPCS = ['tbwt_beast', 'count_draynor'];
-const SPECIAL_NPC = /^horror_dagganoth_/;
+/** The Dagannoth Mother forms melee never hurts (pvm_combat_damage.rs2:25-27); her `_melee` form and the rest do take it. */
+export const MELEE_IMMUNE_NPC = /^horror_dagganoth_(air|water|earth|fire|ranged)$/;
 /**
  * The slayer categories only a leaf-bladed spear hurts in melee (`~slayer_needs_leafblade`, pvm_combat_damage.rs2:11-15,
  * :31-33).
@@ -332,7 +332,7 @@ export const combat: FamilyFactory = data => {
                 throw new ModelError(
                     `npc ${subtype}'s melee AI is overridden: ${npc.aiOverrides.map(o => `[${o.trigger}] at ${o.at}`).join(', ')}`,
                 );
-            if (SPECIAL_NPCS.includes(subtype) || SPECIAL_NPC.test(subtype))
+            if (SPECIAL_NPCS.includes(subtype) || MELEE_IMMUNE_NPC.test(subtype))
                 throw new ModelError(`npc ${subtype} takes a special case in the melee scripts: not modelled`);
             const npcConfig = data.npcs.get(subtype)!;
             const category = paramValue(npcConfig, 'slayer_category', data, subtype);

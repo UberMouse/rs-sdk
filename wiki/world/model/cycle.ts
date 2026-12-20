@@ -45,7 +45,7 @@ import { SCRIPTS } from '../paths';
 import { ModelError, ProfileError, type ActionModel } from './family';
 import { INVENTORY_SLOTS, type Items } from './items';
 import { resourceCap, ticksPerItem } from './rate';
-import { readDefault, TICKS_PER_HOUR, USER_EVENTS_PER_TICK, XP_RATE, type ServerDefault, type Skill } from './server';
+import { readDefault, TICKS_PER_HOUR, USER_EVENTS_PER_TICK, xpRateOf, type ServerDefault, type Skill } from './server';
 
 /**
  * Packets the re-click after a full drop carries: a MOVE_OPCLICK, then the op (OPLOC1) it pairs with. The client
@@ -247,7 +247,7 @@ export type Binding = 'player' | 'resource' | 'travel';
 export interface CycleRates {
     trip: Trip;
     binding: Binding;
-    /** Game XP per hour, XP_RATE included. */
+    /** Game XP per hour, the skill's XP rate (xpRateOf) included. */
     xpPerHour: Partial<Record<Skill, number>>;
     /** The products the method ends with per hour: the gather's, with process inputs replaced by what they make. */
     itemsPerHour: { obj: string; count: number }[];
@@ -587,7 +587,7 @@ export function cycle({ gather, sink, items, food: named, loot, boneXp, uncalibr
     return {
         trip: { successes: n, gather: gatherTicks, process, bury, travel, bank, drop, eat, wait, total },
         binding,
-        xpPerHour: Object.fromEntries([...xp].map(([skill, t]) => [skill, (t / 10) * XP_RATE * perHour])),
+        xpPerHour: Object.fromEntries([...xp].map(([skill, t]) => [skill, (t / 10) * xpRateOf(skill) * perHour])),
         itemsPerHour,
         gpPerHour: value(dropped ? itemsPerHour.filter(x => items(x.obj).stackable) : itemsPerHour),
         suppliesPerHour,

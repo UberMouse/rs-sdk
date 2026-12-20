@@ -78,7 +78,7 @@ export interface ProcessStepDef {
 }
 
 export interface Measured {
-    /** Game XP per hour, XP_RATE included, as stats.ts prints it. */
+    /** Game XP per hour, the skill's XP rate (xpRateOf) included, as stats.ts prints it. */
     xpPerHour: Partial<Record<Skill, number>>;
     /**
      * The base level at the start of the measured runs, boosts excluded: of each skill the method trains, and for a
