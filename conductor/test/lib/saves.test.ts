@@ -1,9 +1,16 @@
 // Saves built byte for byte as the engine writes them (Player.save, server/engine/src/engine/entity/Player.ts)
 // read back through decodeSave and verifySave.
 import { describe, expect, test } from 'bun:test';
-import { readdirSync, readFileSync } from 'fs';
+import { existsSync, readdirSync, readFileSync } from 'fs';
 import { join } from 'path';
-import { decodeSave, LIBRARY_DIR, unstackableStacks, verifySave } from '../../lib/saves';
+import {
+    decodeSave,
+    ironmanLoss,
+    ironmanReasonName,
+    LIBRARY_DIR,
+    unstackableStacks,
+    verifySave,
+} from '../../lib/saves';
 
 /** Packet.getcrc (server/engine/src/io/Packet.ts): CRC-32, as a signed int. */
 const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
@@ -59,8 +66,16 @@ class Writer {
 
 type Inv = { type: number; capacity: number; items: { slot: number; id: number; count: number }[] };
 
-/** Player.save's field order. Version 9 adds 21 level-playtime ints before the CRC. */
-function engineSave(version: number, opts: { stats: number[]; varps: [number, number][]; invs: Inv[] }) {
+/** Player.save's field order. Version 9 adds 21 level-playtime ints before the CRC; version 10 adds playtimeMs, 21 level playtimes in ms and an optional IRON block then an RLOG block. */
+function engineSave(
+    version: number,
+    opts: {
+        stats: number[];
+        varps: [number, number][];
+        invs: Inv[];
+        ironman?: { eligible: boolean; reason: number; tag?: number; cut?: boolean };
+    },
+) {
     const w = new Writer();
     w.p2(0x2004);
     w.p2(version);
@@ -108,6 +123,21 @@ function engineSave(version: number, opts: { stats: number[]; varps: [number, nu
     w.p2(995);
     w.p4(50);
     if (version >= 9) for (let i = 0; i < 21; i++) w.p4(1000 + i); // level playtimes
+    if (version >= 10) {
+        w.p8(5_000_000n); // playtimeMs
+        for (let i = 0; i < 21; i++) w.p8(BigInt(i));
+        if (opts.ironman) {
+            w.p4(opts.ironman.tag ?? 0x49524f4e);
+            w.p1(opts.ironman.eligible ? 1 : 0);
+            if (opts.ironman.cut) return w.finish(); // block cut off after the eligible byte
+            w.p1(opts.ironman.reason);
+            w.p4(0);
+            w.p4(0);
+            w.p4(0x524c4f47); // RLOG block
+            w.p4(3);
+            for (let i = 0; i < 21; i++) w.p4(i);
+        }
+    }
     return w.finish();
 }
 
@@ -136,7 +166,7 @@ const content = {
 };
 
 describe('saves in the engine format', () => {
-    for (const version of [8, 9]) {
+    for (const version of [8, 9, 10]) {
         test(`a version ${version} save verifies and decodes`, () => {
             const bytes = engineSave(version, content);
             expect(verifySave(bytes)).toBe(version);
@@ -160,10 +190,43 @@ describe('saves in the engine format', () => {
         expect(() => verifySave(bytes)).toThrow('save CRC mismatch');
     });
 
-    test('a version 10 save is refused', () => {
-        const bytes = engineSave(10, content);
-        expect(() => verifySave(bytes)).toThrow('save version 10 is newer than the engine');
-        expect(() => decodeSave(bytes)).toThrow('save version 10 is newer than the engine');
+    test('a version 11 save is refused', () => {
+        const bytes = engineSave(11, content);
+        expect(() => verifySave(bytes)).toThrow('save version 11 is newer than the engine');
+        expect(() => decodeSave(bytes)).toThrow('save version 11 is newer than the engine');
+    });
+
+    test('the Iron Man block of a version 10 save decodes; without it the field is null', () => {
+        const eligible = decodeSave(engineSave(10, { ...content, ironman: { eligible: true, reason: 0 } }));
+        expect(eligible.ironman).toEqual({ eligible: true, reason: 'none' });
+        expect(eligible.varps).toEqual({ 281: 1000, 400: 1 << 20 });
+        const traded = decodeSave(engineSave(10, { ...content, ironman: { eligible: false, reason: 2 } }));
+        expect(traded.ironman).toEqual({ eligible: false, reason: 'trade' });
+        expect(decodeSave(engineSave(10, content)).ironman).toBeNull();
+        expect(decodeSave(engineSave(9, content)).ironman).toBeNull();
+        expect(ironmanReasonName(99)).toBe('unknown_99');
+    });
+
+    test('a version 10 save with a wrong tag or a cut IRON block decodes with no Iron Man block', () => {
+        const wrongTag = engineSave(10, { ...content, ironman: { eligible: true, reason: 0, tag: 0x12345678 } });
+        expect(decodeSave(wrongTag).ironman).toBeNull();
+        const cut = engineSave(10, { ...content, ironman: { eligible: true, reason: 0, cut: true } });
+        expect(decodeSave(cut).ironman).toBeNull();
+    });
+
+    test('a version 8 save has no Iron Man block', () => {
+        expect(decodeSave(engineSave(8, content)).ironman).toBeNull();
+    });
+
+    test('restoring over an eligible account is refused unless the save is eligible too', () => {
+        const iron = engineSave(10, { ...content, ironman: { eligible: true, reason: 0 } });
+        const lost = engineSave(10, { ...content, ironman: { eligible: false, reason: 2 } });
+        expect(ironmanLoss(iron, engineSave(10, content))).toContain('strip the Iron Man status');
+        expect(ironmanLoss(iron, engineSave(9, content))).toContain('no Iron Man block');
+        expect(ironmanLoss(iron, lost)).toContain('ineligible (trade)');
+        expect(ironmanLoss(iron, iron)).toBeUndefined();
+        expect(ironmanLoss(lost, engineSave(10, content))).toBeUndefined();
+        expect(ironmanLoss(engineSave(10, content), engineSave(10, content))).toBeUndefined();
     });
 });
 
@@ -172,10 +235,22 @@ describe('a save written by the real engine', () => {
         const name = 'rune-mysteries-done';
         const bytes = new Uint8Array(readFileSync(join(LIBRARY_DIR, `${name}.sav`)));
         const { summary } = JSON.parse(readFileSync(join(LIBRARY_DIR, `${name}.json`), 'utf8'));
-        const { saveVersion, ...decoded } = decodeSave(bytes);
+        // The library JSON predates the ironman field, so compare without it.
+        const { saveVersion, ironman, ...decoded } = decodeSave(bytes);
+        expect(ironman).toBeNull();
         expect(saveVersion).toBe(8);
         expect(decoded).toEqual(summary);
         verifySave(bytes);
+    });
+});
+
+describe('a version 10 save written by the real engine', () => {
+    // Runs are gitignored, so this only runs where a worker's snapshot exists.
+    const file = join(import.meta.dir, '../../runs/conductor4w1/saves/2026-12-20T01-58-00-992Z-smoke1.sav');
+    test.skipIf(!existsSync(file))('decodes its Iron Man block', () => {
+        const summary = decodeSave(new Uint8Array(readFileSync(file)));
+        expect(summary.saveVersion).toBe(10);
+        expect(summary.ironman).toEqual({ eligible: false, reason: 'legacy' });
     });
 });
 

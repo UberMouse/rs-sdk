@@ -109,7 +109,7 @@ player is out of scope: kick, write, relog.
     the engine and fails unless the engine serves exactly those bytes from the file. A tool run
     from another worktree, or racing a login, can't report a write the engine never sees;
   - `decodeSave`: position, base levels, inv/worn/bank with item names from the content pack,
-    and non-zero varps; save versions 5–8;
+    and non-zero varps; save versions 5–10, and the v10 Iron Man block (eligible and reason, null if absent);
   - `pre-` snapshot labels are reserved for those backups (`save.ts snapshot` refuses them);
   - every read checks the body against the engine's `X-Save-Sha1`;
   - the library: `writeLibrarySave` (refuses to replace an entry unless asked; a failed replace
@@ -195,12 +195,15 @@ Rules on a worker (conductor skill, `task-author.md`; the first two also in `CLA
   - skipping past a newer snapshot needs `--force` (its own `pre-*` backups don't count as
     newer, unless the pick is itself a backup);
   - a library save or a file over an existing save needs `--force`: nothing shows it came from
-    this account (workers use `load.ts`).
+    this account (workers use `load.ts`);
+  - a save with no or an ineligible Iron Man block over an Iron Man eligible account needs
+    `--force` (it would silently strip the status; an unreadable save on either side is refused
+    too).
 
   It refuses while a controller is attached, online or offline (a task waiting for its client
   would resume on the restored save), unless `--takeover`. Then it kicks a bot in the world, and
   `writeSave` keeps the replaced save as `pre-restore` and writes.
-- **list** also lists the library.
+- **list** also lists the library. `list` and `snapshot` print each save's Iron Man state.
 
 ### Gateway controller lease
 

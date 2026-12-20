@@ -18,7 +18,8 @@
 // existing save, needs --force (worker accounts load scenarios with load.ts instead). Refused
 // while a script or task is attached to the bot, in the world or not (it would resume on the
 // restored save), unless --takeover; a bot in the world is then logged out server-side first.
-// The replaced save is kept as a `pre-restore` snapshot. Restart the bot's client afterwards.
+// Also refused without --force: a save with no (or an ineligible) Iron Man block over an
+// Iron Man eligible account. The replaced save is kept as a `pre-restore` snapshot. Restart the bot's client afterwards.
 // Local server only, with the Grand Exchange off (conductor/docs/parallel-bots.md).
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -26,8 +27,11 @@ import { isLocalServer } from '../../sdk/runner';
 import { loadBotEnvOrFail, REPO_ROOT } from '../lib/env';
 import {
     atomicWrite,
+    decodeSave,
+    describeIronman,
     exportSave,
     inWorld,
+    ironmanLoss,
     isBackupLabel,
     LIBRARY_DIR,
     RESERVED_LABEL_PREFIX,
@@ -125,15 +129,34 @@ function resolveSave(spec: string): Pick | undefined {
     };
 }
 
+/** The Iron Man state of a save's bytes, or why it can't be read. */
+function describeSaved(bytes: Uint8Array): string {
+    try {
+        return describeIronman(decodeSave(bytes).ironman);
+    } catch (e) {
+        return `unreadable (${errMessage(e)})`;
+    }
+}
+
 try {
     switch (cmd) {
         case 'list': {
             const all = snapshots();
             if (!all.length) console.log(`no snapshots for ${name}`);
-            for (const f of all) console.log(`${f}  ${statSync(join(dir, f)).size} bytes`);
+            for (const f of all) {
+                const bytes = new Uint8Array(readFileSync(join(dir, f)));
+                console.log(`${f}  ${bytes.length} bytes; ${describeSaved(bytes)}`);
+            }
             const { entries, invalid } = listLibrary();
             if (entries.length) console.log(`\nlibrary (${LIBRARY_DIR}), restore with lib:<name>:`);
-            for (const entry of entries) console.log(`  ${entry.name}  ${entry.purpose}`);
+            for (const entry of entries) {
+                const iron = entry.summary.ironman;
+                const state =
+                    iron === undefined
+                        ? 'Iron Man state not recorded (entry predates v10 support)'
+                        : describeIronman(iron);
+                console.log(`  ${entry.name}  ${entry.purpose} [${state}]`);
+            }
             for (const bad of invalid) console.log(`  ${bad.file}  INVALID: ${bad.error}`);
             break;
         }
@@ -155,7 +178,7 @@ try {
             const save = await exportSave(env);
             const out = join(dir, `${fileStamp()}-${arg}.sav`);
             atomicWrite(out, save.bytes);
-            console.log(`${out}  (${save.source}, sha1 ${save.sha1.slice(0, 12)})`);
+            console.log(`${out}  (${save.source}, sha1 ${save.sha1.slice(0, 12)}; ${describeSaved(save.bytes)})`);
             if (flags.library && purpose) {
                 const entry = writeLibrarySave(arg, save.bytes, {
                     purpose,
@@ -184,6 +207,18 @@ try {
                 fail(
                     `not restoring ${pick.from} over ${name}'s save: ${pick.needsForce}. Pass --force to restore anyway`,
                 );
+            }
+            if (status.source !== 'none' && !flags.force) {
+                let loss: string | undefined;
+                try {
+                    loss = ironmanLoss(status.bytes, pick.bytes);
+                } catch (e) {
+                    fail(
+                        `not restoring ${pick.from} over ${name}'s save: cannot check its Iron Man status (${errMessage(e)}). Pass --force if you are sure`,
+                    );
+                }
+                if (loss)
+                    fail(`not restoring ${pick.from} over ${name}'s save: ${loss}. Pass --force to restore anyway`);
             }
             await prepareForWrite(env, status, 'restoring', flags.takeover);
             const { path, backup } = await writeSave(env, pick.bytes, { backupDir: dir, label: 'restore' });

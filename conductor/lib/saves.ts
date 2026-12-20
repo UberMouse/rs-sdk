@@ -14,7 +14,7 @@ import { configName, objInfo, packFile } from './packs';
 import { errMessage, fileStamp } from './util';
 
 /** Newest save format the engine reads (PlayerLoading.SAV_VERSION). */
-const SAV_VERSION = 9;
+const SAV_VERSION = 10;
 const SAV_MAGIC = 0x2004;
 /** Oldest format decodeSave reads: earlier ones omit inventory sizes. */
 const MIN_DECODE_VERSION = 5;
@@ -51,9 +51,28 @@ const STATS = [
     null,
     'Runecraft',
 ] as const;
+/** Tags the optional Iron Man block of a v10 save ('IRON'; Ironman.ts IRONMAN_SAVE_TAG) and its size: tag, eligible, reason, two counters. */
+const IRONMAN_SAVE_TAG = 0x49524f4e;
+const IRONMAN_SAVE_BYTES = 14;
 const MAX_LEVEL = 99;
 /** Bytes between the position and the stats: body (7), colours (5), gender, run energy (2), playtime (4, v2+). */
 const APPEARANCE_AND_ENERGY_BYTES = 7 + 5 + 1 + 2 + 4;
+
+/** Mirror of Ironman.ts ironmanReasonName (server/ is not imported from here). */
+const IRONMAN_REASONS = [
+    'none',
+    'legacy',
+    'trade',
+    'grand_exchange',
+    'duel_stake',
+    'ground_pickup',
+    'pvp_loot',
+    'party_room',
+    'shop_unstocked',
+    'shop_price_manipulation',
+    'pvp_xp',
+] as const;
+export const ironmanReasonName = (reason: number): string => IRONMAN_REASONS[reason] ?? `unknown_${reason}`;
 
 export function sha1(bytes: Uint8Array): string {
     return createHash('sha1').update(bytes).digest('hex');
@@ -335,12 +354,32 @@ export interface SaveSummary {
     bank: SaveItem[];
     /** Non-zero perm varps (quest and tutorial progress among them). */
     varps: Record<number, number>;
+    /** The v10 Iron Man block; null when the save has none (the engine loads that as ineligible, reason legacy). */
+    ironman: { eligible: boolean; reason: string } | null;
+}
+
+/** "Iron Man eligible", "Iron Man ineligible (trade)" or "no Iron Man block: loads as ineligible, legacy". */
+export function describeIronman(ironman: SaveSummary['ironman']): string {
+    if (!ironman) return 'no Iron Man block: loads as ineligible, legacy';
+    return ironman.eligible ? 'Iron Man eligible' : `Iron Man ineligible (${ironman.reason})`;
 }
 
 /**
- * Decode the parts of a save worth describing. Mirrors PlayerLoading.load for versions 5-9 up to the
- * inventories; what follows them (AFK zones, chat modes, last login, recovery items, v9's level playtimes)
- * is left unread.
+ * Why writing `incoming` over `current` would strip the account's Iron Man status, or undefined when
+ * it would not (the current save is not eligible, or the incoming one is).
+ */
+export function ironmanLoss(current: Uint8Array, incoming: Uint8Array): string | undefined {
+    const now = decodeSave(current).ironman;
+    if (!now?.eligible) return undefined;
+    const next = decodeSave(incoming).ironman;
+    if (next?.eligible) return undefined;
+    return `the account's current save is Iron Man eligible and the one being restored is not: ${describeIronman(next)}. Restoring it would silently strip the Iron Man status`;
+}
+
+/**
+ * Decode the parts of a save worth describing. Mirrors PlayerLoading.load for versions 5-10 up to the
+ * inventories, then skips AFK zones, chat modes, last login, recovery items and the playtimes to read the
+ * optional Iron Man block (v10).
  */
 export function decodeSave(bytes: Uint8Array): SaveSummary {
     const saveVersion = verifySave(bytes);
@@ -390,6 +429,19 @@ export function decodeSave(bytes: Uint8Array): SaveSummary {
         }
         invs.set(type, items);
     }
+    let ironman: SaveSummary['ironman'] = null;
+    if (saveVersion >= 10) {
+        const afkZones = g1();
+        pos += afkZones * 4 + 2; // afk zones, last afk zone
+        pos += 1 + 8; // chat modes, last login
+        const recovery = g2();
+        pos += recovery * 6; // recovery items
+        pos += 21 * 4 + 8 * 22; // level playtimes, playtimeMs and level playtimeMs
+        if (pos + IRONMAN_SAVE_BYTES <= bytes.length - 4 && g4s() === IRONMAN_SAVE_TAG) {
+            const eligible = g1() === 1;
+            ironman = { eligible, reason: ironmanReasonName(g1()) };
+        }
+    }
     return {
         saveVersion,
         position,
@@ -398,6 +450,7 @@ export function decodeSave(bytes: Uint8Array): SaveSummary {
         worn: invs.get(INV.worn) ?? [],
         bank: invs.get(INV.bank) ?? [],
         varps,
+        ironman,
     };
 }
 
@@ -422,6 +475,7 @@ const LibraryEntrySchema = z.object({
         worn: z.array(ItemSchema),
         bank: z.array(ItemSchema),
         varps: z.record(z.string(), z.number()),
+        ironman: z.object({ eligible: z.boolean(), reason: z.string() }).nullable().optional(),
     }),
 });
 /** conductor/saves/<name>.json: what a library save is for, where it came from, what it holds. */
