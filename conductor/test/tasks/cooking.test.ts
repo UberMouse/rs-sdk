@@ -358,9 +358,28 @@ describe('cooking: preflight', () => {
         expect(await refusal(kit.inv('Raw trout', 1, { id: 335 }), { ...PARAMS, food: 'Raw trout' })).toBe(
             'preflight: Raw trout needs cooking 15, bot has 1',
         );
-        expect(await refusal(kit.inv('Raw shark', 1, { id: 383 }), { ...PARAMS, food: 'Raw shark' })).toStartWith(
-            'preflight: unknown or members-only food "Raw shark" (known: raw shrimps,',
+        expect(await refusal(kit.inv('Raw shark', 1, { id: 383 }), { ...PARAMS, food: 'Raw shark' })).toBe(
+            'preflight: Raw shark needs cooking 80, bot has 1',
         );
+        expect(
+            await refusal(kit.inv('Raw monkfish', 1, { id: 9998 }), { ...PARAMS, food: 'Raw monkfish' }),
+        ).toStartWith('preflight: unknown food "Raw monkfish" (known: raw shrimps,');
+    });
+
+    test('members fish are known, with their levels', async () => {
+        const levels = { 'Raw cod': 18, 'Raw mackerel': 10, 'Raw bass': 43, 'Raw sea turtle': 82, 'Raw manta ray': 91 };
+        for (const [food, need] of Object.entries(levels))
+            expect(await refusal(kit.inv(food, 1, { id: 9999 }), { ...PARAMS, food })).toBe(
+                `preflight: ${food} needs cooking ${need}, bot has 1`,
+            );
+    });
+
+    test('Raw shark passes at Cooking 80', async () => {
+        const r = await simulate(cooking, {
+            params: { ...PARAMS, food: 'Raw shark' },
+            timeline: kit.skill('Cooking', 80, 0).inv('Raw shark', 1, { id: 383 }).inv('Raw shrimps', 0).series(1),
+        });
+        expect(r.result.reason).not.toStartWith('preflight');
     });
 
     test('a high enough level passes', async () => {

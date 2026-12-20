@@ -12,10 +12,10 @@ import { countItems, exactName, findSkill } from '../lib/util';
 import { isInWilderness } from '../lib/wilderness';
 
 /**
- * Raw foods this task cooks (free-world ones), by lowercase item name: the Cooking level from
+ * Raw foods this task cooks, by lowercase item name: the Cooking level from
  * server/content/scripts/skill_cooking/configs/cooking_source/cooking_generic.dbrow (levelrequired).
- * The members-only foods (cod, mackerel, bass, shark, manta ray, sea turtle, lava eel, ugthanki meat) are left out:
- * the game refuses them on this world. A name missing here is refused in preflight.
+ * Left out: foods with a special cooking row (karambwan, lava eel, ugthanki meat) and fish the game content lacks
+ * (monkfish). A name missing here is refused in preflight.
  */
 const FOOD_LEVELS: Record<string, number | undefined> = {
     'raw shrimps': 1,
@@ -28,6 +28,12 @@ const FOOD_LEVELS: Record<string, number | undefined> = {
     'raw tuna': 30,
     'raw lobster': 40,
     'raw swordfish': 45,
+    'raw cod': 18,
+    'raw mackerel': 10,
+    'raw bass': 43,
+    'raw shark': 80,
+    'raw sea turtle': 82,
+    'raw manta ray': 91,
     'raw beef': 1,
     'raw chicken': 1,
     'raw rat meat': 1,
@@ -40,7 +46,7 @@ const FOOD_LEVELS: Record<string, number | undefined> = {
  */
 const SOURCE = /^(range|fire|fireplace|cooking pot)$/i;
 /** What cooking the foods above leaves behind when it burns. */
-const BURNT = /^burnt (fish|meat|chicken|lobster|swordfish)$/i;
+const BURNT = /^burnt (fish|meat|chicken|lobster|swordfish|shark|sea turtle|manta ray)$/i;
 /** Within this many tiles of the source the client's own pathing reaches it; further, the task walks first. */
 const SOURCE_REACH = 2;
 const COOK_FAIL_LIMIT = 4;
@@ -75,7 +81,9 @@ const Params = z.object({
     dropBurnt: z
         .boolean()
         .default(false)
-        .describe('Drop the burnt food (fish, meat, chicken, lobster, swordfish) once nothing is left to cook.'),
+        .describe(
+            'Drop the burnt food (fish, meat, chicken, lobster, swordfish, shark, sea turtle, manta ray) once nothing is left to cook.',
+        ),
 });
 
 type CookingParams = z.infer<typeof Params>;
@@ -213,7 +221,7 @@ export default defineTask({
         if (rawHeld(ctx) === 0) return `no "${ctx.params.food}" in inventory`;
         const need = FOOD_LEVELS[ctx.params.food.toLowerCase()];
         if (need === undefined)
-            return `unknown or members-only food "${ctx.params.food}" (known: ${Object.keys(FOOD_LEVELS).join(', ')})`;
+            return `unknown food "${ctx.params.food}" (known: ${Object.keys(FOOD_LEVELS).join(', ')})`;
         const skill = findSkill(s, 'Cooking');
         if (!skill) return 'no Cooking skill in state';
         if (skill.baseLevel < need) return `${ctx.params.food} needs cooking ${need}, bot has ${skill.baseLevel}`;
