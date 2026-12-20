@@ -552,9 +552,65 @@ hand-picked tile.
   commits it with the runs' results in the message: git history is the plan's review.
 - Imports go through a tsconfig path alias, `@conductor/lib/plan` and `@conductor/tasks/<task>`
   (Bun resolves tsconfig `paths`), so a plan reads the same in either place and promotion is a
-  move. A plan imports nothing else.
+  move. Shared helpers come from `@conductor/plans/lib/<module>` (see Plan helpers), never a relative
+  path: run-task copies only the plan file beside the run's log for the viewer.
 - Run: `bun conductor/run-task.ts <bot> --plan <path> [--until ...]`. The format and lint hook runs
   on drafts as on any conductor file.
+
+## Plan helpers
+
+`conductor/plans/lib/` holds what the plans used to re-declare one by one. A file in it is no plan:
+everything that lists plans reads only the `.ts` files directly in `conductor/plans/`. A helper is
+added only for a shape plans already repeat, and each copies one plan variant exactly, so swapping
+it in changes no behaviour (`plan-equiv` proves it, see Equivalence oracle). A helper a plan needs
+and the lib lacks stays in the plan file.
+
+- **`view.ts`**: predicate helpers, view first (`near(v, x, z, r)`). They read `v.state` as the
+  plans did, not the view's members (`v.x`, `v.within`, `v.said`, `v.lastDone`), whose edge cases
+  differ. Where plans' variants differ, each has its own name:
+
+    | helper                                    | what it is                                                                  | instead of                                                                                           |
+    | ----------------------------------------- | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+    | `px` `pz` `lvl`                           | the player's x, z, floor; 0 with no player                                  | the local `px`/`pz`/`lvl`/`level` (or via `pos(v)`) of the quest plans                               |
+    | `started(v, id)`                          | quest tab yellow                                                            | `started` in 34 quest plans                                                                          |
+    | `begun(v, id)`                            | quest tab yellow or green                                                   | `started` of fremennik-trials and merlins-crystal                                                    |
+    | `box(v, x0, x1, z0, z1, level?)`          | inside the box; on `level` when given                                       | `box` of holy-grail, merlins-crystal; death-plateau, fremennik-trials pass `0`; waterfall `within`   |
+    | `near(v, x, z, r, level?)`                | Chebyshev, reading px/pz (0, 0 with no player)                              | grand-tree, scorpion-catcher; ernest-the-chicken, fremennik-trials, nature-spirit pass `0`           |
+    | `nearSpot(v, {x, z}, r, level?)`          | Chebyshev, false with no player, `p.level` unset is no floor                | cooks-assistant; goblin-diplomacy, prince-ali-rescue, romeo-juliet, knights-sword pass `0`; fm-wc-99 |
+    | `has(v, item)` `hasId(v, id)`             | at least one by `v.inv` / by obj id                                         | `has` (by name: fremennik, waterfall; by id: clock-tower, demon-slayer, ...), `hasId`                |
+    | `count(v, re)` `idCount(v, id)`           | pack count by name pattern / by obj id                                      | fremennik `n`; `idCount` of five plans                                                               |
+    | `foodCount(v, names)` `wears(v, re)`      | summed `v.inv` of names / something worn matches                            | `food`/`foodN` over a name list; `worn` of temple-of-ikov, tourist-trap                              |
+    | `saidLine(v, re)`                         | one line of a recent dialog page matches                                    | `said` of nine plans, `seen` of holy-grail, merlins-crystal                                          |
+    | `saidPage(v, re)`                         | a recent page, lines joined by spaces, matches                              | `said` of biohazard, death-plateau, tourist-trap, troll-stronghold, big-chompy; fight-arena `seen`   |
+    | `heard(v, re)` `heardPage(v, re)`         | the matching said, else a game message                                      | `heard` (by the plan's `said` variant); fremennik's `heard` is `heardPage`                           |
+    | `lastIs(v, ...names)` `lastDone(v, name)` | previous run was one of names / was name and done; unknown names read false | waterfall pair, witchs-house                                                                         |
+    | `ran(v, name)`                            | `v.runs(name) > 0` (throws on an unknown name)                              | clock-tower, sea-slug                                                                                |
+    | `hpFrac` `inFight`                        | hp fraction; `!!combat?.inCombat`                                           | waterfall pair                                                                                       |
+    | `inCombat`                                | `combat.inCombat === true` (throws on a player with no combat)              | `inCombat`/`fighting` of six plans, restless-ghost                                                   |
+    | `dialogOpen` `nearNpc` `nearLoc`          | dialog open; an NPC / loc nearby matches                                    | `dlg`; `nearNpc`, `nearLoc`                                                                          |
+
+    No coordinate argument defaults a floor: a plan whose variant defaulted `level = 0` passes `0`.
+    fremennik-trials' `heard` tests game messages before the page, which `heardPage` does in the
+    other order: the same on any state with both lists and a pattern without the `g`/`y` flag.
+
+- **`phases.ts`**: builders for the repeated phase shapes, `(name, ...target, when, opts?,
+extra?)`, each `phase(task, params, { ...opts, name, when })` with params type-checked. They set
+  no option you did not pass: `F(n)` is `{ onFail: 'continue', maxFails: n }`. `at(x, z, tol = 1,
+level?)` and `tile(x, z, level?)` hold a floor only when given. `talkTo` (talk to `{ npc, at }`),
+  `dialog` (talk `continue: true`), `talkUse` (talk's `use` on a loc); `locOp` (any loc option),
+  `ladderUp`, `ladderDown`, `stairs`, `openLoc`, `search`, `interactUse`, `itemOp`, `eat`; `walk`,
+  `flee` (travel `flee: true`); `bankAt(name, area, { keep, take })` with `one(...items)` and
+  `upTo(item, n)`; `buy`; `wear`, `unequipAll`, `combine`. An omitted `at`, `tile`, `expect` or
+  bank list is left out of the params, not set empty. The lint checks a builder's first argument
+  names a phase of the plan, as it checks `lastDone('x')`.
+- **`quest-plan.ts`**: `questPlan(id, def)` is `definePlan` with QUEST_TAB_REQUIRED ahead of the
+  plan's `requires` and `until` defaulting to `v.questDone(id)`; `progressFlags(v, id, [[tag,
+pred], ...])` is the `[v.quest(id), ...(pred(v) ? tag : '')].join('|')` progress most quests
+  spell out.
+
+The plan lint (`lib/plan-lint.ts`) refuses a relative import in a plan, and `test/plans.test.ts`
+lints each lib module against every plan that imports it, so a phase name a shared module uses is
+checked against each of those plans.
 
 ## Goals: how the conductor and task-runners split the work
 

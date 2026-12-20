@@ -4,8 +4,36 @@
 import ts from 'typescript';
 import { invalidParams, type PlanDef } from './plan';
 
-/** Calls whose string-literal arguments name phases: the view's methods and the plans' own helpers of those names. */
-const PHASE_CALLS = new Set(['runs', 'ran', 'lastDone', 'lastFailed', 'lastWas', 'lastIs']);
+/**
+ * Calls whose string-literal arguments name phases: the view's methods and the plans' own helpers of those names (each
+ * argument), and the phase builders of plans/lib/phases.ts (the first, the name of the phase built).
+ */
+const PHASE_CALLS = new Map<string, 'each' | 'first'>([
+    ...['runs', 'ran', 'lastDone', 'lastFailed', 'lastWas', 'lastIs'].map(n => [n, 'each'] as const),
+    ...[
+        'talkTo',
+        'dialog',
+        'talkUse',
+        'locOp',
+        'ladderUp',
+        'ladderDown',
+        'stairs',
+        'openLoc',
+        'search',
+        'interactUse',
+        'itemOp',
+        'eat',
+        'walk',
+        'flee',
+        'bankAt',
+        'buy',
+        'wear',
+        'unequipAll',
+        'combine',
+    ].map(n => [n, 'first'] as const),
+]);
+/** Where plans import shared helpers from: run-task copies only the plan file for the viewer, so not a relative path. */
+const HELPERS = '@conductor/plans/lib/';
 /** Item names a woodcutting-axe pattern must tell apart: an unanchored `/axe$/i` takes both. */
 const AXE_TRAP = ['Bronze axe', 'Bronze pickaxe'];
 
@@ -76,11 +104,20 @@ const afterCodeCheck = (n: ts.Node): boolean => {
 export function lintPlan(def: PlanDef, source: string): string[] {
     const problems = invalidParams(def);
     const names = def.phases.map(p => p.name);
-    const phases = new Set(names);
     const dups = [...new Set(names.filter((n, i) => names.indexOf(n) !== i))];
     // definePlan refuses these at load; a draft that fails there never reaches the other checks
     if (dups.length)
         problems.push(`phase name(s) used twice: ${dups.join(', ')}; give a repeated task a distinct \`name\``);
+    return [...problems, ...lintSource(def, source)];
+}
+
+/**
+ * The problems of source text read against the plan `def`: a plan's own file, or a shared module under
+ * conductor/plans/lib/ it imports (its phase names checked against each importing plan's phases).
+ */
+export function lintSource(def: PlanDef, source: string): string[] {
+    const problems: string[] = [];
+    const phases = new Set(def.phases.map(p => p.name));
     const file = ts.createSourceFile('plan.ts', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
     const where = (n: ts.Node) => `line ${file.getLineAndCharacterOfPosition(n.getStart(file)).line + 1}`;
     const checkName = (lit: ts.Node, context: string) => {
@@ -88,10 +125,30 @@ export function lintPlan(def: PlanDef, source: string): string[] {
             problems.push(`${where(lit)}: ${context} names "${lit.text}", which is no phase of plan "${def.name}"`);
     };
 
+    // A builder's first argument names a phase only when it is the helpers' builder, not a plan's own of that name:
+    // each imported builder by the name the source calls it.
+    const builders = new Map<string, string>();
+    for (const st of file.statements) {
+        if (!ts.isImportDeclaration(st) || !ts.isStringLiteral(st.moduleSpecifier)) continue;
+        const from = st.moduleSpecifier.text;
+        if (from.startsWith('.'))
+            problems.push(`${where(st)}: imports '${from}': import shared plan helpers from '${HELPERS}...'`);
+        const bindings = st.importClause?.namedBindings;
+        if (from.startsWith(HELPERS) && bindings && ts.isNamedImports(bindings))
+            for (const el of bindings.elements)
+                if (PHASE_CALLS.get((el.propertyName ?? el.name).text) === 'first')
+                    builders.set(el.name.text, (el.propertyName ?? el.name).text);
+    }
+
     const visit = (n: ts.Node): void => {
         if (ts.isCallExpression(n)) {
             const name = calleeName(n.expression);
-            if (name !== undefined && PHASE_CALLS.has(name)) for (const a of n.arguments) checkName(a, `${name}(...)`);
+            const builder = ts.isIdentifier(n.expression) ? builders.get(n.expression.text) : undefined;
+            if (builder !== undefined) {
+                const first = n.arguments[0];
+                if (first) checkName(first, `${builder}(...)`);
+            } else if (name !== undefined && PHASE_CALLS.get(name) === 'each')
+                for (const a of n.arguments) checkName(a, `${name}(...)`);
             if (matchesReason(n) && !afterCodeCheck(n))
                 problems.push(
                     `${where(n)}: ${n.getText(file)} matches a reason's text, which may be reworded: branch on \`last.code\``,

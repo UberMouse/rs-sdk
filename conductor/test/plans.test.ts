@@ -1,6 +1,6 @@
 // The promoted plans (conductor/plans/) against the curated methods (world.json `methods`): a plan's `method` and a
 // method's `plans` record the same link, so neither drifts. Plans that name no method are printed as a to-do list.
-// Every promoted plan also passes lib/plan-lint.ts.
+// Every promoted plan also passes lib/plan-lint.ts, and so does each shared module of conductor/plans/lib/.
 import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -8,7 +8,7 @@ import { REPO_ROOT } from '../lib/env';
 import { checkPlanMethods } from '../lib/methods';
 import { paramKeys, unknownParams } from '../lib/param-keys';
 import { isPlan, type PlanDef } from '../lib/plan';
-import { lintPlan } from '../lib/plan-lint';
+import { lintPlan, lintSource } from '../lib/plan-lint';
 import { planWarnings } from '../lib/plan-warnings';
 import { WORLD } from '../lib/world-index';
 
@@ -40,6 +40,22 @@ test('every promoted plan passes the plan lint', async () => {
     const problems = (await promotedPlans()).flatMap(({ file, def, source }) =>
         lintPlan(def, source).map(p => `conductor/plans/${file}: ${p}`),
     );
+    expect(problems).toEqual([]);
+});
+
+// A shared module's phase names (a `lastDone(v, 'x')`, a builder's name) are checked against each plan that imports it.
+test('every shared plan module passes the plan lint against each plan importing it', async () => {
+    const plans = await promotedPlans();
+    const lib = join(PLANS_DIR, 'lib');
+    const problems: string[] = [];
+    for (const file of readdirSync(lib).filter(f => f.endsWith('.ts'))) {
+        const source = readFileSync(join(lib, file), 'utf8');
+        const spec = new RegExp(`from '@conductor/plans/lib/${file.replace(/\.ts$/, '')}'`);
+        for (const plan of plans.filter(p => spec.test(p.source)))
+            problems.push(
+                ...lintSource(plan.def, source).map(p => `conductor/plans/lib/${file} (for ${plan.file}): ${p}`),
+            );
+    }
     expect(problems).toEqual([]);
 });
 

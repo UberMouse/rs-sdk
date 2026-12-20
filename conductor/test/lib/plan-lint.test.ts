@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { definePlan, phase, type PlanDef } from '../../lib/plan';
-import { lintPlan } from '../../lib/plan-lint';
+import { lintPlan, lintSource } from '../../lib/plan-lint';
 import waitTask from '../../tasks/wait';
 
 /** A plan of `wait` phases with these names; the lint reads the source text separately. */
@@ -120,6 +120,35 @@ describe('lintPlan', () => {
             "const won = v => v.last?.phase === 'a' && v.last.code === 'dialog' && (/Not hurt Dad/i.test(v.last.reason));";
         expect(lintPlan(plan('a'), src)).toEqual([]);
         expect(lintPlan(plan('a'), "const ok = v => v.last?.code === 'attacked';")).toEqual([]);
+    });
+});
+
+describe('shared plan helpers', () => {
+    const IMPORT = "import { ladderUp, openLoc as door } from '@conductor/plans/lib/phases';\n";
+
+    test("an imported builder's first argument names a phase; its other strings do not", () => {
+        const src = `${IMPORT}const ps = [ladderUp('a', at(1, 2), v => true), door('gone', '^Door$', undefined, v => true)];`;
+        expect(lintPlan(plan('a'), src)).toEqual([
+            'line 2: openLoc(...) names "gone", which is no phase of plan "lint-test"',
+        ]);
+    });
+
+    test("a plan's own helper of a builder's name is not checked", () => {
+        expect(lintPlan(plan('a'), "const ladderUp = (n, x) => x;\nconst p = ladderUp('^Ladder$', 1);")).toEqual([]);
+    });
+
+    test('a relative import is a problem: run-task copies only the plan file', () => {
+        expect(lintPlan(plan('a'), "import { px } from './lib/view';")).toEqual([
+            "line 1: imports './lib/view': import shared plan helpers from '@conductor/plans/lib/...'",
+        ]);
+        expect(lintPlan(plan('a'), "import { px } from '@conductor/plans/lib/view';")).toEqual([]);
+    });
+
+    test("lintSource reads a shared module against an importing plan's phases, without the plan's own checks", () => {
+        const def = { ...plan('a'), phases: [...plan('a').phases, ...plan('a').phases] };
+        expect(lintSource(def, "export const p = v => lastDone(v, 'a') || v.runs('b') > 0;")).toEqual([
+            'line 1: runs(...) names "b", which is no phase of plan "lint-test"',
+        ]);
     });
 });
 
