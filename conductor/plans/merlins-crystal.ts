@@ -184,6 +184,8 @@ export default definePlan({
                 loot: ['Bat bones'],
                 food: FOOD,
                 respawnWaitTicks: 100,
+                skill: 'Strength',
+                allowMaxed: true,
             },
             {
                 name: 'bats',
@@ -290,6 +292,8 @@ export default definePlan({
                 // Eat early: a low-HP meal when the scene opens closes Morgan's choice dialog.
                 eatBelow: 0.85,
                 respawnWaitTicks: 100,
+                skill: 'Strength',
+                allowMaxed: true,
             },
             { name: 'mordred', when: v => inKeep(v) && !morganSeen(v) && !s4(v), maxFails: 4 },
         ),

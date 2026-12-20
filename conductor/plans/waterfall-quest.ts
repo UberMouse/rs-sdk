@@ -43,9 +43,9 @@ const lastDone = (v: PlanView, name: string) => v.last?.phase === name && v.last
 // Hadley's house and the wash-up bank south of the falls (where the swim lands)
 const nearHadley = (v: PlanView) => within(v, 2505, 2535, 3405, 3440);
 const nearCellarLadder = (v: PlanView) => within(v, 2525, 2540, 3150, 3160);
-const GEAR = ['Rune scimitar', 'Adamant full helm', 'Adamant platebody', 'Adamant platelegs', 'Adamant kiteshield'];
-const gearHeld = (v: PlanView) => v.inv('Rune scimitar') > 0;
-const geared = (v: PlanView) => v.state.equipment.length >= 4;
+const GEAR = ['Adamant longsword', 'Mithril platebody', 'Mithril platelegs'];
+const gearHeld = (v: PlanView) => v.inv('Adamant longsword') > 0;
+const geared = (v: PlanView) => v.state.equipment.length >= 3;
 const AMULET = "Glarial's amulet";
 const URN = "Glarial's urn";
 const KEY = 'A key';
@@ -100,7 +100,7 @@ export default definePlan({
             { drop: [{ item: '^Swordfish$', count: 6 }] },
             {
                 name: 'make-room',
-                when: v => inDungeon(v) && has(v, URN) && !has(v, AMULET) && pos(v).x >= 2596 && v.free < 5,
+                when: v => inDungeon(v) && v.free < 2 && v.inv('Swordfish') > 8,
                 maxFails: 3,
             },
         ),

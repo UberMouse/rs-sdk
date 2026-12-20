@@ -71,7 +71,7 @@ const secondTrip = (v: PlanView) => whistles(v) === 1 && grail(v) === 0;
 const wantIn = (v: PlanView) => firstTrip(v) || secondTrip(v);
 const prayerPoints = (v: PlanView) => v.state.skills.find(k => k.name === 'Prayer')?.level ?? 0;
 const titanReady = (v: PlanView) => blighted(v) && bell(v) === 0 && !west(v) && !fishSeen(v) && excWorn(v);
-const hasGear = (v: PlanView) => excWorn(v) && v.state.equipment.length >= 4;
+const hasGear = (v: PlanView) => excWorn(v) && v.state.equipment.length >= 2;
 
 const arthur = { npc: '^King Arthur$', at: { x: 2764, z: 3515, tolerance: 3 } };
 const gang = (x: number, z: number) => ({
@@ -269,6 +269,8 @@ export default definePlan({
                 weapon: 'Excalibur',
                 food: ['Swordfish', 'Lobster'],
                 maxLevelGap: 40,
+                skill: 'Strength',
+                allowMaxed: true,
                 prayers: ['Protect from Melee'],
             },
             {
@@ -287,6 +289,8 @@ export default definePlan({
                 weapon: 'Excalibur',
                 food: ['Swordfish', 'Lobster'],
                 maxLevelGap: 40,
+                skill: 'Strength',
+                allowMaxed: true,
             },
             {
                 name: 'titan-melee',
@@ -367,14 +371,7 @@ export default definePlan({
         phase(
             items,
             {
-                equip: [
-                    'Excalibur',
-                    'Rune full helm',
-                    'Rune chainbody',
-                    'Rune platelegs',
-                    'Rune kiteshield',
-                    'Leather boots',
-                ],
+                equip: ['Excalibur', 'Mithril platebody', 'Mithril platelegs'],
             },
             { name: 'wear', when: v => v.inv('Excalibur') > 0, maxFails: 3 },
         ),
@@ -384,12 +381,9 @@ export default definePlan({
                 area: { x: 2726, z: 3492, radius: 5 },
                 withdraw: [
                     { item: 'Excalibur', count: 1 },
-                    { item: 'Rune full helm', count: 1 },
-                    { item: 'Rune chainbody', count: 1 },
-                    { item: 'Rune platelegs', count: 1 },
-                    { item: 'Rune kiteshield', count: 1 },
-                    { item: 'Leather boots', count: 1 },
-                    { item: 'Lobster', count: 20 },
+                    { item: 'Mithril platebody', count: 1 },
+                    { item: 'Mithril platelegs', count: 1 },
+                    { item: 'Swordfish', count: 10, upTo: true },
                 ],
             },
             { name: 'gear', when: v => napkin(v) > 0 && excTotal(v) === 0 && mainland(v), maxFails: 3 },
