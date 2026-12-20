@@ -23,7 +23,6 @@ const withdraw = [
 
 export default definePlan({
     name: 'thieving99',
-    method: 'guard-then-knight-pickpocket',
     description: 'Falador guards to 55, Ardougne knights to 99, then until 60k coins banked',
     until: v => v.level('Thieving') >= 99 && v.inv('Coins') === 0 && (v.bank('Coins') ?? 0) >= 60000,
     requires: { 'combat level 5+': v => (v.state.player?.combatLevel ?? 0) >= 5 },
