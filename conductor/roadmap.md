@@ -193,6 +193,8 @@ status (`idea` / `authoring` / `in review` / `in catalog`).
   lure/bait for trout/salmon.
 - Done: `fletching` Make 10 batching and mixed-log tolerance; gates for stairs/ladders.
 
+- **Iron Man-safe `pickup`** (2026-12-20): `pickup` takes any matching ground item in its area; a foreign drop there disqualifies conductor4. Guard: take an item only on a known world-spawn tile for its id, which needs a ground-spawn index in `wiki/world` (from the engine map spawn data). Until then, plans using `pickup` run only where no worker or other player drops that item.
+
 ## Framework
 
 Changes to the conductor system itself, decided with the user; not for the conductor to start
