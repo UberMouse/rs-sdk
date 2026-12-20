@@ -2021,6 +2021,21 @@ describe('combat: kills, loot and full-pack diagnostics', () => {
             stops: xp(25),
         });
         expect(open.result.diagnostics?.fullPackTicks).toBe(0);
+        expect(open.result.warnings).toBeUndefined();
+    });
+
+    test('a full pack that left wanted loot warns once per distinct drop, naming the item', async () => {
+        const r = await simulate(combat, {
+            params: { ...PARAMS, loot: ['Feather'] },
+            timeline: fightThenGone(8, w => fullPack(feathersDropped(w))),
+            stops: xp(25),
+        });
+        expect(r.result.warnings).toHaveLength(1);
+        const line = r.result.warnings?.[0] ?? '';
+        expect(line).toContain('Feather');
+        expect(line).toContain('1 distinct drop,');
+        expect(line).toContain('fullPackTicks');
+        expect(line).toContain('onFull: "stop"');
     });
 
     test('onFull stop ends done after the fight, naming the full pack', async () => {

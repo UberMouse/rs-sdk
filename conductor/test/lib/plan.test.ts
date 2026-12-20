@@ -1348,6 +1348,20 @@ describe('rails', () => {
 });
 
 describe('phase runs', () => {
+    test("a phase's RESULT warnings reach the plan's recent runs", async () => {
+        const warned = defineTask({
+            name: 'warned',
+            description: 'plan test warning',
+            params: z.object({}),
+            diagnostics: () => ({ warnings: ['fullPackLoot: left'] }),
+            steps: train.steps,
+        });
+        const r = await sim(plan([phase(warned, {})], v => v.runs('warned') >= 1));
+        expect(r.result.recent.map(x => x.warnings)).toEqual([['fullPackLoot: left']]);
+        const plain = await sim(plan([phase(train, {})], v => v.runs('train') >= 1));
+        expect(plain.result.recent[0]).not.toHaveProperty('warnings');
+    });
+
     test('a close that throws is logged, and the run still counts', async () => {
         const closed: string[] = [];
         const r = await sim(

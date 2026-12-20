@@ -492,6 +492,8 @@ export interface PhaseRunRef {
     logFile: string;
     status: TaskStatus;
     reason: string;
+    /** The phase's own RESULT warnings (a task's advice, e.g. loot left for a full pack), absent when it had none. */
+    warnings?: string[];
 }
 
 /**
@@ -1291,6 +1293,7 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
                     logFile: run.logFile,
                     status: result.status,
                     reason: result.reason,
+                    ...(result.warnings && result.warnings.length > 0 && { warnings: result.warnings }),
                 },
                 result.durationMs,
                 result.xpGained,

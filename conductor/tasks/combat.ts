@@ -411,7 +411,8 @@ const Params = z
                     'full so it cannot be picked up, after any fight in progress ends: a plan then goes on to a bank phase. ' +
                     'Wanted loot includes bones when `buryBones` is set. Meant for non-stackable loot (herbs, hides, bones): ' +
                     'a full pack counts as blocking whatever the loot, even stackable loot already held (coins, runes, ' +
-                    'feathers) that the game would still pick up. `continue`: combat goes on fighting with the loot left on the ground. ' +
+                    'feathers) that the game would still pick up. `continue`: combat goes on fighting with the loot left on the ground; the RESULT then warns ' +
+                    '`fullPackLoot: <items>` when wanted loot was in reach while the pack was full (a plan carries it in `recent[].warnings`). ' +
                     '`fullPackTicks` in the diagnostics is approximate (ticks between looks that both saw the pack blocking loot).',
             ),
     })
@@ -454,6 +455,8 @@ interface CombatMemory {
     fullPackTicks: number;
     /** The tick the full-pack count was last brought up to date, or null when the pack was not blocking loot then. */
     fullPackNotedAt: number | null;
+    /** Wanted ground items (`lootKey` to item name) seen in reach while the pack was full (it may have been left on the ground; stackables can still be picked up). */
+    skippedLoot: Map<string, string>;
 }
 /**
  * Iron Man safety: picking up an item another player dropped disqualifies the account, silently, and the client
@@ -743,6 +746,7 @@ function notePackFull(ctx: Ctx) {
         ctx.memory.fullPackNotedAt = null;
         return;
     }
+    for (const i of lootItems(ctx)) ctx.memory.skippedLoot.set(lootKey(i), i.name);
     ctx.memory.fullPackTicks += now - (ctx.memory.fullPackNotedAt ?? now);
     ctx.memory.fullPackNotedAt = now;
 }
@@ -1033,7 +1037,16 @@ export default defineTask({
         settleKill(ctx, ctx.state(), true);
         const { kills, lootPicked, fullPackTicks } = ctx.memory;
         const area = areaWatchReport(ctx.memory.areaWatch, ctx.params.area);
-        return { diagnostics: { ...area.diagnostics, kills, lootPicked, fullPackTicks }, warnings: area.warnings };
+        const warnings = [...area.warnings];
+        const { skippedLoot } = ctx.memory;
+        if (ctx.params.onFull === 'continue' && skippedLoot.size > 0) {
+            const names = [...new Set(skippedLoot.values())].join(', ');
+            warnings.push(
+                `fullPackLoot: ${names} in reach while the pack was full, possibly left on the ground (${skippedLoot.size} distinct ${skippedLoot.size === 1 ? 'drop' : 'drops'}, ` +
+                    `fullPackTicks ${fullPackTicks}); set onFull: "stop" to end the run for a bank phase, or free slots first`,
+            );
+        }
+        return { diagnostics: { ...area.diagnostics, kills, lootPicked, fullPackTicks }, warnings };
     },
     memory: (): CombatMemory => ({
         areaWatch: newAreaWatch(),
@@ -1051,6 +1064,7 @@ export default defineTask({
         lootPicked: 0,
         fullPackTicks: 0,
         fullPackNotedAt: null,
+        skippedLoot: new Map(),
     }),
     stepTimeoutMs: STEP_TIMEOUT_MS,
     silent: SILENT,
