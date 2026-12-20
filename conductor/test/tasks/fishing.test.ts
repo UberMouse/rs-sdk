@@ -267,16 +267,6 @@ describe('fishing: no spot, area', () => {
         expect(r.result.reason).toBe('fish: no reachable net fishing spot nearby for 280s');
     });
 
-    test('a spot appearing during the wait is fished', async () => {
-        const r = await simulate(fishing, {
-            timeline: base.series(40, (w, i) => (i >= 20 ? caught(shore, i >= 25 ? 1 : 0) : w)),
-            stops: xp(10),
-        });
-        expect(r.result.reason).toBe('reached +10 Fishing xp');
-        expect(logged(r)).toEqual(['no net fishing spot available, waiting']);
-        expect(r.sends).toEqual([NET]);
-    });
-
     test('far from the area, walks back first', async () => {
         const r = await simulate(fishing, {
             params: { area: { x: 3500, z: 3228, radius: 5 } },
@@ -438,11 +428,5 @@ describe('fishing: seenOutsideArea diagnostic', () => {
         expect(r.result.diagnostics).toMatchObject({ idleTicks: 700, seenOutsideAreaTicks: 700 });
         expect(r.result.warnings?.[0]).toContain('seenOutsideArea');
         expect(r.result.warnings?.[0]).toContain('(3100,3228)');
-    });
-
-    test('no spot in view: idle ticks, no warning', async () => {
-        const r = await simulate(fishing, { params, timeline: base.player({ at: SPOT }).series(1) });
-        expect(r.result.diagnostics).toEqual({ idleTicks: 700, seenOutsideAreaTicks: 0 });
-        expect(r.result.warnings).toBeUndefined();
     });
 });

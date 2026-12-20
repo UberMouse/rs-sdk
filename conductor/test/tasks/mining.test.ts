@@ -314,26 +314,6 @@ describe('mining: no rock', () => {
         expect(r.result.reason).toBe('mine: no reachable copper rock nearby for 120s');
         expect(r.sends).toEqual([]);
     });
-
-    test('the budget runs from the first tick with no rock, across an interrupted wait', async () => {
-        const r = await simulate(mining, {
-            params: PARAMS,
-            timeline: mined.inv('Shrimps', 1).series(150, (w, i) => w.player({ hp: i === 100 ? 4 : 10 })),
-        });
-        expect(r.sends).toEqual(['Eat Shrimps']);
-        expect(r.result.reason).toBe('mine: no reachable copper rock nearby for 120s');
-        expect(r.driver.state().tick).toBe(300);
-    });
-
-    test('a rock that respawns ends the wait', async () => {
-        const r = await simulate(mining, {
-            params: PARAMS,
-            timeline: mined.series(30, (w, i) => (i >= 10 ? ore(quarry.tick(i), i >= 14 ? 1 : 0) : w)),
-            stops: xp(25),
-        });
-        expect(r.result.reason).toBe('reached +25 Mining xp');
-        expect(logged(r)).toEqual(['no copper rock available, waiting for a respawn']);
-    });
 });
 
 const refusal = refusalReason(mining, PARAMS);

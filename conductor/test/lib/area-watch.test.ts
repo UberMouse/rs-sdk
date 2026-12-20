@@ -41,6 +41,15 @@ describe('areaWatchReport', () => {
         expect(areaWatchReport(newAreaWatch(), AREA)).toEqual({ diagnostics: {}, warnings: [] });
     });
 
+    test('idle ticks with nothing seen outside: counted, nothing named, no warning', () => {
+        const watch = newAreaWatch();
+        noteIdle(watch, 300, undefined, undefined);
+        expect(areaWatchReport(watch, AREA)).toEqual({
+            diagnostics: { idleTicks: 300, seenOutsideAreaTicks: 0 },
+            warnings: [],
+        });
+    });
+
     test('warns past ten percent, not at it', () => {
         const watch = newAreaWatch();
         noteIdle(watch, 9, undefined);

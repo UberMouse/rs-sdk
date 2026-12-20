@@ -106,11 +106,6 @@ describe('pick: no plant', () => {
         expect(r.driver.state().tick).toBe(100);
         expect(r.sends).toEqual([]);
     });
-
-    test('without an area the reason says nearby', async () => {
-        const r = await simulate(pick, { params: PARAMS, timeline: bare.series(1) });
-        expect(r.result.reason).toBe('pick: no reachable Flax nearby for 40s');
-    });
 });
 
 describe('pick: area and guards', () => {
@@ -178,11 +173,5 @@ describe('pick: seenOutsideArea diagnostic', () => {
         expect(r.result.diagnostics).toMatchObject({ idleTicks: 100, seenOutsideAreaTicks: 100 });
         expect(r.result.warnings?.[0]).toContain('seenOutsideArea');
         expect(r.result.warnings?.[0]).toContain('(2760,3445)');
-    });
-
-    test('nothing in view: idle ticks, no warning', async () => {
-        const r = await simulate(pick, { params, timeline: base.series(1) });
-        expect(r.result.diagnostics).toEqual({ idleTicks: 100, seenOutsideAreaTicks: 0 });
-        expect(r.result.warnings).toBeUndefined();
     });
 });

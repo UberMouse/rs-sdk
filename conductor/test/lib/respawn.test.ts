@@ -5,7 +5,7 @@ import { newAreaWatch } from '../../lib/area-watch';
 import { type RespawnWait, waitForRespawn } from '../../lib/respawn';
 import type { Step } from '../../lib/task';
 import { ticksToSeconds } from '../../lib/util';
-import { runTask } from '../engine/harness';
+import { type RunOptions, runTask } from '../engine/harness';
 import { loggedAll } from '../simulate';
 import { world } from '../world';
 
@@ -17,9 +17,15 @@ const hasTree = (s: BotWorldState) => s.nearbyLocs.some(l => l.name === 'Tree');
 
 /**
  * A task that ends done at `endAt`, gathers (clearing "none since", as the tasks do) while a tree is in view, and
- * otherwise waits for one with `opts` over the defaults.
+ * otherwise waits for one with `opts` over the defaults; `sim` goes to the run (stops, ...).
  */
-function run(states: BotWorldState[], opts: Partial<RespawnWait> = {}, endAt = Infinity, since0: number | null = null) {
+function run(
+    states: BotWorldState[],
+    opts: Partial<RespawnWait> = {},
+    endAt = Infinity,
+    since0: number | null = null,
+    sim: RunOptions = {},
+) {
     const mem = { since: since0 };
     const waitStarts: number[] = [];
     const steps: Step[] = [
@@ -52,7 +58,7 @@ function run(states: BotWorldState[], opts: Partial<RespawnWait> = {}, endAt = I
             },
         },
     ];
-    return runTask(steps, states).then(r => ({ ...r, mem, waitStarts }));
+    return runTask(steps, states, sim).then(r => ({ ...r, mem, waitStarts }));
 }
 
 describe('waitForRespawn', () => {
@@ -137,5 +143,22 @@ describe('waitForRespawn', () => {
         expect(r.result.reason).toBe(
             `wait: area depleted: no reachable tree in radius 5 for ${ticksToSeconds(GIVE_UP)}s; Rock`,
         );
+    });
+
+    test('a guard interrupting the wait does not restart the give-up', async () => {
+        const r = await run(base.inv('Shrimps', 1).series(GIVE_UP, (w, i) => w.player({ hp: i === 10 ? 4 : 10 })));
+        expect(r.sends).toEqual(['Eat Shrimps']);
+        expect(r.result.reason).toBe(`wait: no reachable tree nearby for ${ticksToSeconds(GIVE_UP)}s`);
+        expect(r.driver.state().tick).toBe(GIVE_UP);
+    });
+
+    test('a stop that cancels the wait still counts the ticks it idled', async () => {
+        const watch = newAreaWatch();
+        const sighting = { name: 'Tree', x: 3240, z: 3218, distance: 18 };
+        const r = await run(base.series(1), { area: AREA, watch, seen: () => sighting }, Infinity, null, {
+            stops: [{ kind: 'minutes', minutes: (10 * 400) / 60_000 }],
+        });
+        expect(r.result.status).toBe('done');
+        expect(watch).toMatchObject({ idleTicks: 10, seenOutsideAreaTicks: 10 });
     });
 });
