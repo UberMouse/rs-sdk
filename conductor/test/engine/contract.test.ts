@@ -366,7 +366,20 @@ describe('low HP with nothing to eat', () => {
             { stuckAfterMs: 10 * 60 * 60_000 },
         );
         expect(r.result.status).toBe('failed');
-        expect(r.result.reason).toBe('interrupt:low-hp: hp 4/10 at (3222,3218) not regenerating after 500 ticks');
+        expect(r.result.reason).toBe(
+            'interrupt:low-hp: hp 4/10 at (3222,3218) not regenerating: no HP gained in 500 ticks',
+        );
+    });
+
+    test('HP that keeps rising slowly is waited out past the cap, not failed', async () => {
+        // One HP per 100 ticks from 1/10 stays under the line (half) for 400 ticks, then a second run of 1500
+        // ticks would be failed by a cap of 500 in total; counted per HP gained it is not.
+        const r = await runTask(
+            [finishAt(1500), idleStep],
+            timeline(1600, t => ({ food: 0, hp: Math.min(10, 1 + Math.floor(t / 100)) })),
+            { stuckAfterMs: 10 * 60 * 60_000 },
+        );
+        expect(r.result.reason).toBe('finish: at tick 1500');
     });
 
     test('regenerating HP ends the wait without failing', async () => {

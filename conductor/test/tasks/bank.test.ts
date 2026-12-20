@@ -533,6 +533,31 @@ describe('bank: preflight', () => {
 });
 
 describe('bank: guards', () => {
+    const food = [{ name: 'Shrimps', count: 5 }];
+    const hurt = world()
+        .player({ at: { x: AREA.x, z: AREA.z }, hp: 3 })
+        .loc('Bank booth', BOOTH.x, BOOTH.z, { options: ['Bank', 'Collect'] });
+
+    test('low HP with no food does not rest: the bank trip withdraws the food', async () => {
+        const r = await simulate(bank, {
+            params: { area: AREA, withdraw: [{ item: 'Shrimps', count: 2 }] },
+            timeline: hurt.series(40, (w, i) => w.player({ hp: i < 8 ? 3 : 10 })),
+            react: bankReact(food),
+        });
+        expect(r.result.status).toBe('done');
+        // The bank opens and withdraws before anything else; the guard only eats the withdrawn food afterwards.
+        expect(r.sends.slice(0, 2)).toEqual([OPEN, 'withdraw Shrimps']);
+    });
+
+    test('a deposit-only trip at low HP with no food still lets the guard act', async () => {
+        const r = await simulate(bank, {
+            params: { area: AREA, deposit: [{ item: 'Logs' }] },
+            timeline: hurt.inv('Logs', 1).series(40, w => w.player({ hp: 3 })),
+            react,
+        });
+        expect(r.result.stepRuns['interrupt:low-hp']).toBeGreaterThan(0);
+    });
+
     test('low HP mid-deposit closes the bank before eating, then the trip resumes where it stopped', async () => {
         // The second deposit send is the one that does not land before HP drops; the bank must be
         // closed by the time the guard eats, as the open bank hides the food.

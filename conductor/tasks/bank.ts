@@ -286,6 +286,7 @@ export default defineTask({
         'Needs at least one of `deposit`, `depositAllExcept` and `withdraw`.',
         'Every `deposit` item must be in the inventory, and its counts together (an entry without `count` means all) must not exceed what is held: an item listed twice needs a `count` on each entry.',
         'Without `area` it refuses off the surface (another floor or underground) with no bank in view, and where no walk reaches a bank, e.g. inside an agility course.',
+        'With any `withdraw` list and no food held, the low-HP guard stands down, in combat too (a bank trip has no flee, so an attacked bot carries on instead of failing for no food); it still eats held food, and a deposit-only trip keeps the guard.',
         'Without `area` the walk can be long, and NPCs attack unarmed low-level bots on the walks out of Lumbridge (learnings/hazards.md): wield a weapon first.',
     ],
     spots: [
@@ -298,6 +299,10 @@ export default defineTask({
     memory: (): BankMemory => ({ opsMade: 0, inFlight: null, chosen: null, upToShort: [] }),
     stepTimeoutMs: STEP_TIMEOUT_MS,
     silent: SILENT,
+    // A withdrawal may be the food the bot lacks, so resting at low HP with none held would strand it short of the bank.
+    // The cost: with any withdrawal (food or not) and no food held the guard stands down in combat as well as out of it;
+    // the bank has no flee, so an attacked trip carries on rather than failing 'no food'. Deposit-only trips keep the guard.
+    keepGoingWithoutFood: params => params.withdraw.length > 0,
 
     preflight(ctx) {
         const { deposit: deposits, depositAllExcept, withdraw: withdrawals, area } = ctx.params;

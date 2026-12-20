@@ -33,7 +33,11 @@ const MAX_FIRE_RETRIES = 3;
 const HOLD_WAIT_TICKS = 20;
 /** Ticks waited per slice while regenerating HP with nothing to eat. */
 const REGEN_SLICE_TICKS = 5;
-/** Ticks of regeneration waiting per low-HP episode before giving up. */
+/**
+ * Ticks of regeneration waiting without a single HP gained before giving up. Natural regeneration is about 1 HP per
+ * 100 game ticks, so this is several gains' worth; the count restarts at each HP gained, so a bot climbing back to the
+ * eat line (which can take over 500 ticks from half of max) is never failed while it regenerates.
+ */
 const REGEN_CAP_TICKS = 500;
 /**
  * The run fails on the dialog guard's Nth consecutive stuck pass (stuckRuns) within one episode: a pass that does not
@@ -179,6 +183,7 @@ interface LowHpEpisode {
     /** HP when the guard last ran, to tell whether the bot is still losing HP. */
     lastHp: number | null;
     eats: number;
+    /** Ticks waited since HP last rose (or since the episode began). */
     regenTicks: number;
 }
 
@@ -198,14 +203,16 @@ export const lowHpGuard: TaskGuard<LowHpEpisode, GuardName> = {
         const p = s.player;
         const where = `hp ${p?.hp}/${p?.maxHp} at (${p?.worldX},${p?.worldZ})`;
         const hpFell = episode.lastHp !== null && !!p && p.hp < episode.lastHp;
+        const hpRose = episode.lastHp !== null && !!p && p.hp > episode.lastHp;
         episode.lastHp = p?.hp ?? null;
 
         const food = findFood(s);
         if (!food) {
             if (p?.combat.inCombat || hpFell) return { fail: `${where}, no food` };
+            if (hpRose) episode.regenTicks = 0;
             episode.regenTicks += REGEN_SLICE_TICKS;
             if (episode.regenTicks > REGEN_CAP_TICKS)
-                return { fail: `${where} not regenerating after ${REGEN_CAP_TICKS} ticks` };
+                return { fail: `${where} not regenerating: no HP gained in ${REGEN_CAP_TICKS} ticks` };
             yield* ticks(REGEN_SLICE_TICKS);
             return;
         }
@@ -213,9 +220,11 @@ export const lowHpGuard: TaskGuard<LowHpEpisode, GuardName> = {
         let eaten = food;
         let from = p;
         // Under fire a dead 13-tick wait is the worst case: try short and send again (an eat within 2 ticks of the last is ignored).
+        // The same holds for a second eat of the episode, sent right after one that landed with HP still under the line.
         const fire = underFire(s);
-        const maxTries = fire ? MAX_FIRE_RETRIES : 0;
-        let r = yield* eat(run, food, fire ? EAT_ATTEMPT_TICKS : undefined);
+        const quick = fire || episode.eats > 1;
+        const maxTries = quick ? MAX_FIRE_RETRIES : 0;
+        let r = yield* eat(run, food, quick ? EAT_ATTEMPT_TICKS : undefined);
         for (let tries = 0; !r.ok && r.reason === 'timeout' && tries < maxTries; tries++) {
             const now = run.state();
             const f = findFood(now);

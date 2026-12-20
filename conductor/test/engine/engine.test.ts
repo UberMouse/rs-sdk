@@ -122,6 +122,18 @@ const held = (holdEnd: number, healAt: number) =>
 const ignoring = { react: () => undefined };
 
 describe('guards during a generator step', () => {
+    test('a second eat of the episode ignored by the eat delay is sent again, not waited out', async () => {
+        // The first eat lands at tick 4 (HP still under the line); the second is ignored until tick 9.
+        const states = timeline(30, t => ({
+            hp: t >= 2 && t < 9 ? 4 : 10,
+            food: t < 4 ? 3 : t < 9 ? 2 : 1,
+            xp: t >= 14 ? 25 : 0,
+        }));
+        const r = await runTask([step('chop', chop)], states, ignoring);
+        expect(r.result.status).toBe('done');
+        expect(r.sends.slice(0, 5)).toEqual(['chop', 'cleanup', 'Eat Shrimps', 'Eat Shrimps', 'Eat Shrimps']);
+    });
+
     test('low HP mid-wait aborts the step, runs its finally, eats, and the step runs again', async () => {
         const states = timeline(20, t => ({ hp: t === 3 || t === 4 ? 4 : 10, food: 2, xp: t >= 10 ? 25 : 0 }));
         const r = await runTask([step('chop', chop)], states);
