@@ -131,9 +131,10 @@ const BANK_TO_MINE = [
   conductor `walkTo` op opens the front pair on its way in, and `bot.walkTo` gets back out through
   them shut again. [v 2026-10-10 integration-tests local]
 - A diagonal door (shape 9, e.g. the Varrock house door at (3160, 3440)) opens with op1 and the
-  script steps the player aside; the SDK's own pathfinder still reads its tile blocked, so
-  `bot.walkTo` finds no path through it, but a raw `sdk.sendWalk` after opening walks in (the
-  conductor's walker knows these doors, `conductor/actions/paths.ts` EXTRA_DOORS). [v 2026-10-19 t9check1 local]
+  script steps the player aside. [v 2026-10-19 t9check1 local] `sdk/collision-data.json` lists every
+  diagonal door (upstream `becf9a8ef`, `a31129887`): the SDK pathfinder routes through its tile and
+  marks the tile the open door swings onto blocked, so `bot.walkTo` and the conductor's walker find
+  paths through them.
 - The Lumber Yard's broken fence at (3305, 3493), climbed from the south (members), leaves the
   player standing on the fence's own tile; from there a walk goes on into the yard. [v 2026-10-19 t9check1 local]
 - Plan steps (`interact`, `talk`) take `at: {x, z, tolerance}` with a minimum tolerance of 1. A stand tile right beside a wall therefore lets the walker open the door itself and walk through. For a door step omit `at`, or put it two tiles from the door on the near side. Item pickup on level 1 works with `area.level: 1`. [v 2026-10-23 questw1 local]

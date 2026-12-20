@@ -35,8 +35,8 @@ test('a tile in a zone with no collision data is not walkable', () => {
 });
 
 test('every placed closed diagonal door is a door the walk knows', () => {
-    // The collision data's door list has no shape-9 door (conductor/actions/paths.ts EXTRA_DOORS), whose tile stays
-    // blocked unless listed; the plain door script opens every door_closed loc (doors/scripts/doors.rs2:1).
+    // A shape-9 door's tile stays blocked unless sdk/collision-data.json lists it; the plain door script opens every
+    // door_closed loc (doors/scripts/doors.rs2:1).
     const locs = readConfigs('loc');
     const names = readPack('loc').name;
     const placed = readAllMapSquares().locs.filter(l => {
@@ -52,7 +52,7 @@ test('every placed closed diagonal door is a door the walk knows', () => {
 });
 
 // A west-wall door in Lumbridge the bundle lists (sdk/collision-data.json doors, masked open), and the Wizards' Tower
-// ground-layer door (EXTRA_DOORS), which edited opens as the walk does: whether a step goes through each.
+// ground-layer (diagonal) door, which edited opens as the walk does: whether a step goes through each.
 const wall = (): boolean => reachCollision.canStep(0, 3213, 3220, -1, 0);
 const STEPS_IN: [number, number][] = [
     [-1, 0],
