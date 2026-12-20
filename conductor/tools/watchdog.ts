@@ -11,7 +11,7 @@
 // a plain background command wakes its agent either way. `--ignore <signal>` (repeatable) drops a signal judged a
 // false alarm. `--since-last` keeps a seen-file per bot so two watchers on one bot do not both report a finding the
 // other reported in the last REPORT_AGAIN_MS. `--digest-every <game-minutes>` (with --exit-on-finding) is the
-// check-in for a Claude: after that much game time (400 ms ticks, scaled by the log's tickMs) with no finding it
+// check-in for a Claude: after that much game time (400 ms ticks, scaled by the log's tick length, lib/tick-rate.ts) with no finding it
 // prints a compact digest of each live run (last phase runs, pack, time split, XP rate) and exits 3, to be judged for
 // inefficiency no heuristic names, and the watcher restarted. The signals and thresholds are in lib/run-watchdog.ts.
 //
@@ -26,6 +26,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { REPO_ROOT } from '../lib/env';
+import { logTickMs, wallMs } from '../lib/tick-rate';
 import {
     type Finding,
     type HistoryEntry,
@@ -198,7 +199,7 @@ if (exitOnFinding && !values.watch) fail(`--exit-on-finding needs --watch\n${usa
 const printed = new Set<string>();
 /** Live runs of the latest check, for the digest. */
 let liveRuns: { bot: string; c: Checked }[] = [];
-let lastDigestAt = startedAt;
+const lastDigestAt = startedAt;
 
 function once(): void {
     let history: HistoryEntry[] | null = null;
@@ -253,12 +254,11 @@ function once(): void {
     if (digestEveryMin !== null && liveRuns.length > 0) {
         const now = Date.now();
         // game minutes to wall time by each log's own tick length; every live run must have had its share
-        const tickMsOf = (c: Checked) => Number(c.events.find(e => e.type === 'start')?.tickMs) || 400;
-        const wall = (c: Checked) => (digestEveryMin * 60_000 * tickMsOf(c)) / 400;
+        const wall = (c: Checked) => wallMs(digestEveryMin * 60_000, logTickMs(c.events));
         if (liveRuns.every(r => now - lastDigestAt >= wall(r.c))) {
             for (const { bot, c } of liveRuns) {
                 console.log(`DIGEST ${bot}`);
-                for (const line of digest(c.events, now, now - lastDigestAt, tickMsOf(c))) console.log(line);
+                for (const line of digest(c.events, now, now - lastDigestAt, logTickMs(c.events))) console.log(line);
             }
             process.exit(3);
         }

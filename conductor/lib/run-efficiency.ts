@@ -2,12 +2,14 @@
 // calls `starvedFinding` from `check`); the periodic digest a Claude reads over a live run is built here too.
 //
 //   starved  a gather phase ended with a full pack twice running, each time with a small haul (under a third of the
-//            pack), and each trip spent most of its time outside the gather (the overhead is STARVED_OVERHEAD_FACTOR
+//            pack), and the latest trip spent most of its time outside the gather (the overhead is STARVED_OVERHEAD_FACTOR
 //            times the gather). A pack full of quest junk does this: 3 ores, then a walk to the hand-over and back.
 
+import { INVENTORY_SLOTS as PACK_SLOTS } from './util';
+import { BASE_TICK_MS, gameMs } from './tick-rate';
 import type { Finding, LogEvent } from './run-watchdog';
 
-export const PACK_SLOTS = 28;
+export { PACK_SLOTS };
 /** A haul under this many slots, a third of the pack, is small. */
 export const STARVED_MAX_HAUL = Math.floor((PACK_SLOTS - 1) / 3);
 /** Consecutive small full hauls of one phase that make a finding. */
@@ -37,7 +39,7 @@ interface Trip {
     free: number | null;
 }
 
-/** The phase runs that ended with a full pack, with the time each trip took. */
+/** Every phase run with the time its trip took; a haul is known only for runs that ended with a full pack. */
 function trips(events: LogEvent[]): Trip[] {
     const out: Trip[] = [];
     const lastEnd = new Map<string, number>();
@@ -52,11 +54,12 @@ function trips(events: LogEvent[]): Trip[] {
             const startT =
                 starts.get(String(e.runId)) ?? (typeof e.durationMs === 'number' ? e.t - e.durationMs : null);
             const before = lastEnd.get(phase);
-            if (m && startT !== null)
+            // a run of the phase that did not fill the pack is a Trip too, with an unbounded haul: it breaks the streak
+            if (startT !== null)
                 out.push({
                     phase,
-                    haul: Number(m[1]),
-                    what: m[2]!,
+                    haul: m ? Number(m[1]) : Infinity,
+                    what: m?.[2] ?? '',
                     gatherMs: e.t - startT,
                     overheadMs: before === undefined ? null : startT - before,
                     free,
@@ -80,7 +83,7 @@ export function starvedFinding(events: LogEvent[], plan: string): Finding | null
             signal: 'starved',
             plan,
             key: `starved:${phase}`,
-            evidence: `${phase} filled the pack ${STARVED_RUNS} times running with only ${last.map(t => t.haul).join(' and ')} ${latest.what} (a pack is ${PACK_SLOTS}${latest.free === null ? '' : `; ${latest.free} slots were free`}); each trip spent ${fmt(latest.overheadMs)} outside the ${fmt(latest.gatherMs)} gather: clear the pack or bank nearer`,
+            evidence: `${phase} filled the pack ${STARVED_RUNS} times running with only ${last.map(t => t.haul).join(' and ')} ${latest.what} (a pack is ${PACK_SLOTS}${latest.free === null ? '' : `; ${latest.free} slots were free`}); the latest trip spent ${fmt(latest.overheadMs)} outside the ${fmt(latest.gatherMs)} gather: clear the pack or bank nearer`,
             detail: {
                 phase,
                 hauls: last.map(t => t.haul),
@@ -102,12 +105,12 @@ const clock = (t: number) => new Date(t).toISOString().slice(11, 16);
  * A compact read of a live run for a periodic check-in: the last phase runs, the pack at the latest selection, where
  * the time over the last `windowMs` went and the XP rate. `tickMs` normalises game time to 400 ms ticks.
  */
-export function digest(events: LogEvent[], now: number, windowMs: number, tickMs = 400): string[] {
+export function digest(events: LogEvent[], now: number, windowMs: number, tickMs = BASE_TICK_MS): string[] {
     const start = events.find(e => e.type === 'start');
     const plan = String(start?.plan ?? '?');
     const tasks = new Map<string, string>();
     for (const p of (start?.phases as { phase: string; task: string }[] | undefined) ?? []) tasks.set(p.phase, p.task);
-    const gameMin = (ms: number) => Math.round((ms * 400) / tickMs / 60_000);
+    const gameMin = (ms: number) => Math.round(gameMs(ms, tickMs) / 60_000);
     const from = Math.max(now - windowMs, start?.t ?? 0);
     const lines = [`digest ${plan}: last ${gameMin(now - from)} game-min`];
 
@@ -137,7 +140,9 @@ export function digest(events: LogEvent[], now: number, windowMs: number, tickMs
     const byTask = new Map<string, number>();
     const add = (phase: string, a: number, b: number) => {
         const ms = Math.min(b, now) - Math.max(a, from);
-        if (ms > 0) byTask.set(tasks.get(phase) ?? phase, (byTask.get(tasks.get(phase) ?? phase) ?? 0) + ms);
+        if (ms <= 0) return;
+        const task = tasks.get(phase) ?? phase;
+        byTask.set(task, (byTask.get(task) ?? 0) + ms);
     };
     const begun = new Map<string, number>();
     for (const e of events) {
@@ -160,7 +165,7 @@ export function digest(events: LogEvent[], now: number, windowMs: number, tickMs
     for (const e of ends)
         if (e.t > from)
             for (const [k, v] of Object.entries((e.xpGained ?? {}) as Record<string, number>)) xp[k] = (xp[k] ?? 0) + v;
-    const hours = ((now - from) * 400) / tickMs / 3_600_000;
+    const hours = gameMs(now - from, tickMs) / 3_600_000;
     const rates = Object.entries(xp).map(([k, v]) => `${k} ${Math.round(v / hours)}/h`);
     lines.push(`  xp per game-hour: ${rates.join(', ') || 'none'}`);
     const sig = events.findLast(e => e.type === 'select' && (e.progress ?? e.planReads) !== undefined);

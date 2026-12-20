@@ -501,6 +501,14 @@ describe('starved', () => {
         ];
         expect(check({ events, now: 310_000 }).filter(f => f.signal === 'starved')).toEqual([]);
     });
+
+    test('a run that did not fill the pack in between resets it', () => {
+        const mid = ended(180_000, 'chop', 3, 5_000).map(e =>
+            e.type === 'phase-end' ? { ...e, status: 'done', reason: 'finish: out of time' } : e,
+        );
+        const events = [...base, ...ended(60_000, 'chop', 3, 5_000), ...mid, ...ended(300_000, 'chop', 3, 5_000)];
+        expect(check({ events, now: 310_000 }).filter(f => f.signal === 'starved')).toEqual([]);
+    });
 });
 
 describe('the digest', () => {
