@@ -27,6 +27,22 @@ B. **Then the quest lump sweep (Next goals 1 below)**: ~5M XP in 3-4 h. Order vs
    goes next, while Chaeldar lands.
 C. Slayer 64 -> 99 via Chaeldar stays the long pole (11-13 h); land the plan, then run it unattended with the watchdog.
 
+**Status 2026-12-21 (retro #7): total 1713/1980, 71.5% of max XP.** Left (XP to 99): Ranged 998k, Magic 975k, Herblore 942k, Slayer 856k, Prayer 638k, Crafting 595k,
+Smithing 551k, HP 146k (~5.7M). **Defence, Strength, Attack are 99, so retro #6 step 3 (Dragon Slayer for +466k Defence) is dead; Watchtower and nature-runecraft are
+dropped.** Dragon Slayer is only the anti-dragon shield (needed solely if the ranged blue-dragon re-test is run), so it is off the route. **Order to max, revised
+(bot wall-clock; authors run the next item in parallel):**
+ 1. **Finish the Dragon longsword errand (in flight, coins50k runner)**, then **Slayer 70 -> 99 unattended** with the watchdog: measured 146k Slayer/h with an adamant
+    longsword, DL + sharks make it ~6 h, and HP 99 rides. Run it FIRST among the long jobs because it needs no author and every other block (below) is authored in the
+    meantime; it also buries bloodveld/kurask bones (Prayer rides; measure Prayer XP/h from its digest). First digest rule: below ~100k Slayer/h, stop and fix the plan.
+ 2. **QP 32 via XP quests** (Grand Tree 5 + Witch's Potion 1 + Jungle Potion 1 + Shilo 2 = 33 QP; +54k +8k Magic, +97k Crafting; Jungle Potion also feeds Herblore).
+ 3. **Superheat block, Smithing 87 -> 99 + Magic 45 -> 99** (Magic 43 is enough to cast; natures from alching plates, Magic Guild only from 66): comes BEFORE Ranged
+    because Smithing 90 (~52k from now) unlocks rune arrowheads (+31% max hit). Run the worker measurement below first (three conflicting per-cast numbers).
+ 4. **Ranged 1 -> 99** (~1 h, magic shortbow, adamant then rune arrows, per the 2026-12-21 skeptic). Shield-free.
+ 5. **Herblore**: measure the herb loop at Edgeville first (140 herbs/h measured vs 247 modelled); Eadgar's Ruse only if Troll Stronghold lands (see Backlog retro #7); Jungle Potion rides step 2.
+ 6. **Crafting 595k**: flax-gnome-spin (342k/h) after step 2's +97k = ~1.5 h.
+ 7. **Prayer last** (whatever Slayer bones and the Ranged block leave): baby blues 112k/h; blue-dragon ranged re-test only if the shield exists.
+ Est. ~19-23 h wall. Slayer is ~6 h of it; the free 99s (HP) fall out of it.
+
 **Status 2026-12-20 21:30 (retro #6): total 1693/1980, 67.6% of max XP, QP 24, bank ~5.7k coins.** Since #5: Runecraft 99, quest sweeps 1-2 (Druidic, Digsite,
 Knight's Sword, Merlin, Grail, Waterfall, Lost City, EW: Def 88, Smithing 87, Crafting 85, Prayer 84, Str 99, HP 93). Left (XP to 99): Ranged 998k, Magic 976k,
 Herblore 942k, Slayer 909k, Prayer 638k, Smithing 551k, Crafting 595k, Defence 527k, HP 326k (~6.5M). **Order to max, priced in bot wall-clock** (one bot, so
@@ -34,7 +50,7 @@ total time = the sum; order only decides risk, gating and what rides along; auth
  1. **QP 24 -> 32** (Romeo & Juliet 5 + Ernest 4 or Goblin 5; all plans promoted, R&J 218 s from a fresh load): ~20 min with preps. Not Cook (1 QP).
  2. **Coins 40-50k** (`knight-thieve-bankfood`, ~1.6k gp/min, Iron Man safe): ~30 min. Gates natures (~16k for ~800), Dragon Slayer (ship + errands ~4k),
     Herblore secondaries (~10-15k), arrows. Do it before 3-6; it also tops up the thieving-held food.
- 3. **Dragon Slayer** (plan `dragon-slayer`, 695 lines, proven by conductor3 2026-10-31): ~1 h incl. prep. +466k Defence (88 -> ~97, Strength wasted) and the
+ 3. **(Obsolete 2026-12-21: Defence is already 99; see retro #7.)** **Dragon Slayer** (plan `dragon-slayer`, 695 lines, proven by conductor3 2026-10-31): ~1 h incl. prep. +466k Defence (88 -> ~97, Strength wasted) and the
     Dragonfire shield that Ranged needs.
  4. **Ranged 1 -> 99** (`ranged-prep` chickens 1 -> 40, then `ranged-dragons` at baby blues; measured on conductor4w7 2026-12-21: 1 -> 40 in ~3 min,
     steel 40 -> 60 ~570k/h, iron 60 -> 71, Willow shortbow + mithril 71 -> 78 ~1.28M/h, 100 Ranged XP per damage, ~1 arrow per swing): ~1 h block, no
@@ -154,6 +170,32 @@ Plague City's dig blocks Plague City. Other top quest XP after the route: Dragon
 ## Backlog
 
 Tasks the catalog needs, roughly in the order the account needs them. Each line: what, why,
+- **Retro #7 (conductor4, 2026-12-20 21:31 to 2026-12-21 ~12:00; Slayer 70, coins, refactor, method-skeptic)**:
+  - **(1) Authors hand back "PARTIAL" on machine load, not on the task** (Eadgar author a152b2624fcc091de turn 460: "I stopped here because the machine was
+    overloaded and the worker was left in a messy state", 100 min in, 37M cache-read, Troll Stronghold still failing, no smoke run). Cause: the conductor started
+    5+ sdd-implementers and authors at once (main turn 2495-2507: load 37 on 16 cores, then a SendMessage "Throttle" to each). Fix (conductor SKILL + brief): cap
+    concurrent heavy agents at 3, and put `kx-build-slot --label <what> --` in the standing brief (it is in CLAUDE.md, but the briefs did not repeat it until
+    after the overload). Task-author prompt line: "Machine load is not a stopping reason: wait on `kx-build-slot`, run targeted `bun test <file>`, finish the smoke or
+    say which exact command is blocked." Rerun Eadgar/Troll Stronghold as an author with a worker save; today's partial leaves the Herblore chain unproven.
+  - **(2) A quest-plan author ran 80 min / 43M cache-read to a dead end** (Watchtower author afbbf4f7231e4e075: city entry needs Toban's dragon bones -> shield). The
+    dependency was in the quest script the brief pointed at; only the draft remains. Rule: before dispatching a quest author, a 10-minute read-only prerequisites check
+    (`wiki/quests/<q>.md` plus the quest script's gates for items drop-only or behind another quest) answers "can the account do every stage"; do not author in
+    parallel with an unresolved route decision.
+  - **(3) Method-skeptic runs after the measurement, not before.** The Ranged skeptic (agent-ade40b525cd3ad2ab, 98 s, 0.5M tokens, cheap) found the biggest levers
+    (magic shortbow 69 vs willow 20 rangeattack, adamant/rune arrows, safespot) after w7 had already measured with willow + mithril, and the blue-dragon miss before it
+    was a user catch. Move step 4 of Optimizing a method to **brief time**: the author's brief includes the skeptic's setup list, so the first measurement is on the
+    strong setup. Also: the audits ran as general-purpose "Act as method-skeptic" prompts (main turns 2483-2484), so they are not counted as agentType method-skeptic.
+  - **(4) coins50k runner drafted `buy-dragon-longsword` that started at Ardougne and walked to Jakut's coordinates**: runs 1-2 failed in 16 s and 11 s with the same
+    `No connector from level 0` (journal 23:07-23:08), run 3 reached Zanaris but `Shopkeeper not found Jakut`. Root cause was world data (Zanaris not a named connector
+    area, fixed 043e338ed), diagnosed by the runner at turn 71 and cost ~2 min, so the "3 failed plans" cap worked. Gap: `wiki/shops/jakut.md` lists coordinates with no
+    Requires (Dramen staff, shed entry); add a Requires for Zanaris shops at the source (`wiki/world/areas.ts`), and plan-lint a shop phase whose coordinates are in an
+    underground/Zanaris area with no earlier travel phase.
+  - **(5) Review/refactor spend is the largest non-play line**: task-author 65 agents 488M cache-read (top: slayer assignment coverage 46M, Watchtower 43M, gear-gated 39M,
+    Eadgar 37M), sdd-implementer 17 + Plan 3 + spec/code reviewers ~95M for the runtime refactor, task-reviewer 139 agents 42M (cheap each; 5 lenses x ~10 landings), runners
+    92M for 14 runs. Defer further refactor slices until the Slayer run is under way and cap them at one implementer at a time.
+  - **(6) Eat-under-attack death** (journal 22:31, bloodveld at the Morytania gate, `Failed to use inventory item`): the eat fix is in review (author 23:04, smoke w5 24 eats
+    0 failures). Landing it gates the unattended Slayer run: do not start step 1's long run on main before it lands.
+
 - **Retro #5 (conductor4, 2026-12-20 13:12-15:55; goals slayer75, runecraft99, Chaeldar authoring)**:
   - **(1) Runecraft price vs reality (experiment first)**: air plan 126k RC in 81 min (journal 15:31), the `stats` row for it reads 45k RC/h over 162 min incl.
     the earlier run; roadmap Max route says 292k/h. Causes to separate: altar (air 5 vs earth 6.5 xp/ess), 24 not 28 essence (`stop-full: inventory full: 24
@@ -543,6 +585,11 @@ stall family's guard check first). Big-net, karambwan and lava eel catches are M
 their shapes. Miscellania's coal, maples and fish need the kingdom quest and lose their yield to the intercept procs.
 
 ## Experiments
+
+- **Superheat per-cast price (retro #7, run on a worker before step 3).** Three numbers conflict in this file: "~1.55M Smithing/h floor" (Max route), "~625 Smithing XP a
+  cast for iron, ~937 with the plate" (skeptic) and "463k/h measured at 60" (line ~602), while `smelting.struct` gives iron `productexp,125` = 312 XP/bar at 25x. At 312/cast
+  Smithing 551k needs ~1,770 casts, not the ~700 Magic needs, so Magic overshoots and the block may be ~1.2 h, not 1.3 h and not shorter. Measure 10 min of iron, mithril and
+  adamant (6 coal) superheat + smith the bar on a worker: Smithing XP/h, Magic XP/h, gp of natures/h. Pick the ore from the numbers; fix the Max route row.
 
 - **Method-skeptic audit, skilling (2026-12-21); decisions, reconciled with the combat audit:**
   1. **Watchtower dropped.** Magic 66 (Magic Guild natures) = Grand Tree (+53,750 Magic, 5 QP) + Witch's Potion (+8,125) + ~15k of combat casts; then superheat **iron** at Varrock East carries both: Magic needs ~690 casts from 66 (fewer with alch), and at ~937 Smithing XP per iron cast that covers Smithing's 551k. (The combat audit's "adamant ore" fix assumed Watchtower's Magic lump; without it iron is enough and its ore is the easy one.) Add the missing "mine ~600 iron and bank it" phase (~25 min); High Alch the plates from Magic 55 (+1,625 Magic, 336 gp each) to pay for natures.
