@@ -6,6 +6,7 @@ import { EAT_WAIT_TICKS } from '../../actions/eat';
 import { EQUIP_WAIT_TICKS } from '../../actions/equip';
 import { USE_WAIT_TICKS } from '../../actions/use';
 import { PRAYER_WAIT_TICKS, prayerConflict, prayerIndex } from '../../actions/prayer';
+import { FLICK_PERIOD_TICKS, FLICK_PRAYERS } from '../../lib/prayer-flick';
 import { PICKUP_GRACE_TICKS, PICKUP_WAIT_TICKS } from '../../actions/pickup';
 import { WALK_MAX_TICKS } from '../../actions/walk';
 import { type AreaWatch } from '../../lib/area-watch';
@@ -389,6 +390,14 @@ export const Params = z
                     'picked (before the attack); those this run turned on go off when it ends. The run fails when the ' +
                     'prayer points run out.',
             ),
+        flick: z
+            .enum(FLICK_PRAYERS)
+            .optional()
+            .describe(
+                'A protection prayer (also named in `prayers`, and the only prayer named there) to keep up at no prayer-point cost: switched off and on ' +
+                    `again in the same tick every ${FLICK_PERIOD_TICKS} ticks while the fight and the walking in its area go on, so the drain ` +
+                    'timer never fires and the prayer is up at every hit; with a second prayer on the timer would keep running. Left alone while a dialog or interface is open.',
+            ),
         keepPrayersOn: z
             .boolean()
             .default(false)
@@ -416,6 +425,14 @@ export const Params = z
     .refine(p => p.minLevel === undefined || p.maxLevel === undefined || p.minLevel <= p.maxLevel, {
         message: 'minLevel is above maxLevel',
         path: ['minLevel'],
+    })
+    .refine(p => p.flick === undefined || p.prayers.some(n => prayerIndex(n) === prayerIndex(p.flick!)), {
+        message: '`flick` must also be named in `prayers`',
+        path: ['flick'],
+    })
+    .refine(p => p.flick === undefined || p.prayers.every(n => prayerIndex(n) === prayerIndex(p.flick!)), {
+        message: '`flick` only stops the drain when it is the only prayer in `prayers`',
+        path: ['flick'],
     })
     .refine(p => p.level === undefined || (p.minLevel === undefined && p.maxLevel === undefined), {
         message: '`level` cannot be combined with minLevel / maxLevel',

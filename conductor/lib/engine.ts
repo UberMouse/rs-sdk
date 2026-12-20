@@ -292,17 +292,22 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
     // `outcomes` fails the run once it has started.
     let stuckAfterMs = DEFAULT_STUCK_AFTER_MS;
     let badDeclaration: string | null = null;
+    // The params' own guards count with the task's: their names and outcome codes are checked and mapped alike.
+    const paramGuards = parsed.success ? (def.guardsFor?.(parsed.data) ?? []) : [];
     try {
         stuckAfterMs = taskStuckWindowMs(def);
         checkOutcomes(`task "${def.name}"`, def.outcomes);
-        for (const g of [...GUARDS, ...(def.guards ?? [])])
+        for (const g of [...GUARDS, ...(def.guards ?? []), ...paramGuards])
             checkOutcomes(`guard "${g.name}" of task "${def.name}"`, g.outcomes);
     } catch (e) {
         badDeclaration = errMessage(e);
     }
     const taskCodes = new Set(Object.keys(def.outcomes ?? {}));
     const guardCodes = new Map(
-        [...GUARDS, ...(def.guards ?? [])].map(g => [guardLabel(g.name), new Set(Object.keys(g.outcomes ?? {}))]),
+        [...GUARDS, ...(def.guards ?? []), ...paramGuards].map(g => [
+            guardLabel(g.name),
+            new Set(Object.keys(g.outcomes ?? {})),
+        ]),
     );
     /** `ended` for a step (the task's codes) or a guard, by its label (the guard's own). */
     const endOf = (name: string, outcome: Outcome): End | null => {
@@ -557,7 +562,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
     const critical = GUARDS.filter(g => g.critical && allowed.includes(g.name)).map(g => g.name);
     if (critical.length) return finish('error', `task allows critical guard(s): ${critical.join(', ')}`);
     // Guards share episodes, step counts and the suspend bookkeeping by name.
-    const names = [...GUARDS, ...(def.guards ?? [])].map(g => g.name);
+    const names = [...GUARDS, ...(def.guards ?? []), ...paramGuards].map(g => g.name);
     const clashes = names.filter((n, i) => names.indexOf(n) !== i);
     if (clashes.length) return finish('error', `task guard name(s) taken: ${[...new Set(clashes)].join(', ')}`);
     // A plain `z.object` drops a key it does not have, so a misspelt or stale param would run on its default.
@@ -583,7 +588,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
     const episodes = new Map<string, object>();
     const inWilderness = !!def.allowWilderness?.(ctx.params);
     const shared = GUARDS.filter(g => !allowed.includes(g.name) && !(inWilderness && g.name === wildernessGuard.name));
-    const enabled = [...shared, ...(def.guards ?? [])];
+    const enabled = [...shared, ...(def.guards ?? []), ...paramGuards];
     // At low HP with no food a task that keeps going holds the guard off, in a fight or not: out of combat the guard would
     // wait in place for HP to regenerate (re-firing every loop and aborting the walk), where the task's own walk
     // reaches somewhere it can regenerate or bank. `when` is pure, so food is read here.
@@ -612,8 +617,8 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         },
     });
     const guards = enabled.map(wrap);
-    /** The settle runs under the shared guards only, sharing their per-guard state by name. */
-    const settleGuards = shared.map(wrap);
+    /** The settle runs under the shared guards and the params' own (a prayer flick must go on in the fight it waits out), sharing their per-guard state by name. */
+    const settleGuards = [...shared, ...paramGuards].map(wrap);
 
     let signature = progressSignature(initial);
     let lastProgressAt = now();

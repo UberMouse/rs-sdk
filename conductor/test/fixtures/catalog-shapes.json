@@ -298,6 +298,10 @@
                     "type": "string"
                 }
             },
+            "flick": {
+                "type": "string",
+                "enum": ["Protect from Melee", "Protect from Missiles", "Protect from Magic"]
+            },
             "keepPrayersOn": {
                 "default": false,
                 "type": "boolean"

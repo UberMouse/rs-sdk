@@ -144,6 +144,12 @@ export interface TaskDef<S extends z.ZodType = z.ZodType, M extends object = Unt
      */
     guards?: readonly TaskGuard[];
     /**
+     * Guards that depend on the params (a prayer flick for the prayer the run names), added after `guards`. Unlike
+     * `guards` they also stay on in the settle after a stop or an end, so only a guard that is safe there (it never
+     * ends the run) belongs here.
+     */
+    guardsFor?(params: z.infer<S>): readonly TaskGuard[];
+    /**
      * The engine refuses to start a run in combat. A task that is the way out of a fight (travel with
      * `flee`) opts in here, per its params and the state the run starts in (combat starts when its attacker
      * is one of its targets); every other task keeps the refusal.

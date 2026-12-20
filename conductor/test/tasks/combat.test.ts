@@ -1614,6 +1614,142 @@ describe('combat: stopOnDialog failures and wording', () => {
     });
 });
 
+/** Toggles keep a running flag, as the game does for two toggles in one tick (the scripted states are one per tick). */
+const flickReact = (): TimelineOptions['react'] => {
+    let on: boolean | undefined;
+    return (action, state) => {
+        if (action.type !== 'togglePrayer') return undefined;
+        on = !(on ?? state.prayers.activePrayers[action.prayerIndex]);
+        const next = on;
+        return s => ({
+            ...s,
+            prayers: {
+                ...s.prayers,
+                activePrayers: s.prayers.activePrayers.map((v, i) => (i === action.prayerIndex ? next : v)),
+            },
+        });
+    };
+};
+
+/** The scripted states with the prayer reading off on ticks `from` to `until`, as if the server turned it off. */
+const prayerOffBetween = (ws: BotWorldState[], from: number, until: number) =>
+    ws.map(s =>
+        s.tick >= from && s.tick < until
+            ? { ...s, prayers: { ...s.prayers, activePrayers: s.prayers.activePrayers.map(() => false) } }
+            : s,
+    );
+
+const flicks = (sends: string[]) => sends.filter(s => s.includes('flick'));
+
+describe('combat: prayer flick', () => {
+    const params = { ...PARAMS, prayers: ['Protect from Melee'], flick: 'Protect from Melee' };
+
+    test('flicks the prayer off and on every few ticks through the fight, turns it on once and off at the end', async () => {
+        const r = await simulate(combat, {
+            params,
+            timeline: tab(kill(coop, 40, 24)),
+            react: flickReact(),
+            stops: xp(25),
+        });
+        expect(r.result.reason).toBe('reached +25 Attack xp');
+        const f = flicks(r.sends);
+        expect(f.length).toBeGreaterThanOrEqual(6);
+        f.forEach((s, i) => expect(s).toBe(`Protect from Melee flick ${i % 2 === 0 ? 'off' : 'on'}`));
+        expect(r.sends.filter(s => s === 'Protect from Melee on')).toHaveLength(1);
+        expect(r.sends.at(-1)).toBe('Protect from Melee off');
+        expect(r.driver.state().prayers.activePrayers[MELEE]).toBe(false);
+    });
+
+    test('without `flick` the prayer is never switched on the schedule', async () => {
+        const r = await simulate(combat, {
+            params: { ...PARAMS, prayers: ['Protect from Melee'] },
+            timeline: tab(kill(coop, 40, 24)),
+            react: flickReact(),
+            stops: xp(25),
+        });
+        expect(flicks(r.sends)).toEqual([]);
+    });
+
+    test('the prayer is turned on once by the prayer-on step; the flicks are not counted as turning it on', async () => {
+        const r = await simulate(combat, {
+            params,
+            timeline: tab(kill(coop, 40, 24)),
+            react: flickReact(),
+            stops: xp(25),
+        });
+        expect(r.steps.filter(s => s === 'prayer-on')).toHaveLength(1);
+    });
+
+    test('onEnd turns the prayer off even when a flick fired within the settle window', async () => {
+        // The run stops on tick 7 right after a flick on tick 6; the state then still shows the prayer off.
+        const r = await simulate(combat, {
+            params,
+            timeline: prayerOffBetween(tab(kill(coop, 40, 24)), 7, 9),
+            react: flickReact(),
+            stops: [{ kind: 'ticks', amount: 7 }] as unknown as StopCondition[],
+        });
+        expect(r.sends.at(-1)).toBe('Protect from Melee off');
+    });
+
+    test('the flick goes on in the settle after a stop while the fight is still on', async () => {
+        const r = await simulate(combat, {
+            params,
+            timeline: tab(
+                base.series(60, (w, i) =>
+                    i >= 2 ? chickenAt(w.fighting(CHICKEN)).skill('Attack', 1, i >= 8 ? 25 : 0) : chickenAt(w),
+                ),
+            ),
+            react: flickReact(),
+            stops: xp(25),
+        });
+        expect(r.result.reason).toContain('still in combat after');
+        // Ticks 3 to 8 allow two flicks (4 sends); the rest of the 100-tick settle is a fight too.
+        expect(flicks(r.sends).length).toBeGreaterThan(10);
+    });
+
+    test('keepPrayersOn leaves it on after the last flick', async () => {
+        const r = await simulate(combat, {
+            params: { ...params, keepPrayersOn: true },
+            timeline: tab(kill(coop, 40, 24)),
+            react: flickReact(),
+            stops: xp(25),
+        });
+        expect(r.driver.state().prayers.activePrayers[MELEE]).toBe(true);
+    });
+
+    test('`flick` with another prayer named is refused: the drain timer would keep running', async () => {
+        const r = await simulate(combat, {
+            params: { ...params, prayers: ['Protect from Melee', 'Thick Skin'] },
+            timeline: tab(kill(coop, 10, 6)),
+            react: flickReact(),
+            stops: xp(25),
+        });
+        expect(r.result.status).toBe('error');
+        expect(r.result.reason).toContain('only prayer');
+    });
+
+    test('`flick` must be one of `prayers`', async () => {
+        const r = await simulate(combat, {
+            params: { ...PARAMS, flick: 'Protect from Melee' },
+            timeline: tab(kill(coop, 10, 6)),
+            react: flickReact(),
+            stops: xp(25),
+        });
+        expect(r.result.status).toBe('error');
+        expect(r.result.reason).toContain('`flick` must also be named in `prayers`');
+    });
+
+    test('only a protection prayer can be flicked', async () => {
+        const r = await simulate(combat, {
+            params: { ...PARAMS, prayers: ['Thick Skin'], flick: 'Thick Skin' },
+            timeline: tab(kill(coop, 10, 6)),
+            react: flickReact(),
+            stops: xp(25),
+        });
+        expect(r.result.status).toBe('error');
+    });
+});
+
 describe('combat: prayers', () => {
     const params = { ...PARAMS, prayers: ['Protect from Melee'] };
 

@@ -2,6 +2,7 @@
 import { type BotWorldState, type NearbyNpc } from '../../../sdk/types';
 import { attack } from '../../actions/attack';
 import { prayerActive, prayerIndex } from '../../actions/prayer';
+import { flickInFlight } from '../../lib/prayer-flick';
 import { walkTo } from '../../actions/walk';
 import { type Op, ticks, wait } from '../../core/op';
 import { trackIdle } from '../../lib/area-watch';
@@ -63,7 +64,12 @@ export function refuseSpell(s: BotWorldState, p: CombatParams): string | null {
 
 /** The configured prayers that are off. */
 export const prayersOff = (s: BotWorldState, p: CombatParams) =>
-    p.prayers.filter(n => !prayerActive(s, prayerIndex(n) ?? -1));
+    p.prayers.filter(
+        n =>
+            !prayerActive(s, prayerIndex(n) ?? -1) &&
+            // A flicked prayer reads off while its flick's on is in flight, not when it needs turning on.
+            !(p.flick !== undefined && prayerIndex(n) === prayerIndex(p.flick) && flickInFlight(p, s.tick)),
+    );
 
 const notContinue = (x: string) => x !== '' && !/^click here to continue$/i.test(x.trim());
 /**

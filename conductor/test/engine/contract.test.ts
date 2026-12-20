@@ -511,6 +511,20 @@ describe('task guards', () => {
         expect(r.result.reason).toBe('task guard name(s) taken: dialog');
         expect(r.sends).toEqual([]);
     });
+
+    test('a guard from `guardsFor` named like a shared one ends the run in error before it starts', async () => {
+        const def = defineTask({
+            name: 'test',
+            description: 'engine test',
+            params: z.object({}),
+            steps: [idleStep],
+            guardsFor: () => [{ ...north, name: 'dialog' }],
+        });
+        const r = await runDef(def, timeline(5));
+        expect(r.result.status).toBe('error');
+        expect(r.result.reason).toBe('task guard name(s) taken: dialog');
+        expect(r.sends).toEqual([]);
+    });
 });
 
 /** A task that finishes at tick 4; `allowGuards` and `onEnd` come from the caller. */

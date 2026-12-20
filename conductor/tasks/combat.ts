@@ -3,6 +3,7 @@ import { CAST_DELAY_TICKS, cast } from '../actions/cast';
 import { equip } from '../actions/equip';
 import { useItemOnNpc } from '../actions/use';
 import { prayerActive, prayerIndex, setPrayer } from '../actions/prayer';
+import { FLICK_SETTLE_TICKS, prayerFlickGuard } from '../lib/prayer-flick';
 import { pickup } from '../actions/pickup';
 import { log, send, ticks, wait } from '../core/op';
 import { areaWatchReport, newAreaWatch, WILDERNESS_MARGIN } from '../lib/area-watch';
@@ -119,7 +120,8 @@ export default defineTask({
         '`stopOnTaskComplete`, on the Slayer task-complete message; `finisher` uses a Rock hammer (gargoyle) or ' +
         'Bag of salt (rockslug) at low HP; `wear` puts on Slayer gear. Level-gap refusals use code `too-strong`. ' +
         'Refuses an area reaching the Wilderness. ' +
-        `Loot is only what first appears beside a fight or a kill of the last ${KILL_LOOT_WINDOW_TICKS} ticks.`,
+        `Loot is only what first appears beside a fight or a kill of the last ${KILL_LOOT_WINDOW_TICKS} ticks. ` +
+        '`flick` keeps a prayer up free.',
     rules: [
         'Ranged needs `weapon` (a bow) and `ammo`; Magic needs `spell`, the Magic level for it and its runes.',
         `A cast of Wind Strike takes ${Object.entries(COMBAT_SPELLS['Wind Strike'].runes)
@@ -129,7 +131,7 @@ export default defineTask({
         "NPCs more than `maxLevelGap` levels above the bot's combat level are refused. The engine waits out low HP " +
             `when there is no food, so without food the task refuses NPCs above combat level ${NO_FOOD_MAX_NPC_LEVEL}.`,
         '`level` cannot be combined with `minLevel` / `maxLevel`, and `minLevel` must not be above `maxLevel`.',
-        'Each of `prayers` needs its Prayer level, and the bot needs prayer points left to start.',
+        'Each of `prayers` needs its Prayer level, and the bot needs prayer points left to start. `flick` must be named there and be the only prayer there.',
         '`finisher` needs `target` to be a gargoyle or rockslug and the item carried at the start; no other Slayer monster is finished by item in this game revision.',
         "A Slayer assignment is read from the master's dialog (`talk`), not by this task: a plan sets `target`, `kills` or `stopOnTaskComplete` per monster.",
     ],
@@ -165,6 +167,7 @@ export default defineTask({
         }
         return { diagnostics: { ...area.diagnostics, kills, lootPicked, fullPackTicks }, warnings };
     },
+    guardsFor: p => (p.flick ? [prayerFlickGuard(p.flick, p)] : []),
     memory: (): CombatMemory => ({
         areaWatch: newAreaWatch(),
         ground: newGroundWatch(),
@@ -201,7 +204,10 @@ export default defineTask({
      * `keepPrayersOn` leaves them on whatever ended the run (the plan's explicit choice).
      */
     *onEnd(ctx) {
-        const s = ctx.state();
+        // A flick's off and on may straddle a game tick: reading in between would see the prayer off and leave it on and
+        // draining, so with a flick the settle is always waited out. (A failure screenshot taken before onEnd lets the
+        // prayer drain a little; it is small and only on failure paths.)
+        const s = ctx.params.flick !== undefined ? yield* ticks(FLICK_SETTLE_TICKS) : ctx.state();
         const on = ctx.memory.prayersTurnedOn.filter(n => prayerActive(s, prayerIndex(n) ?? -1));
         if (on.length === 0) return;
         if (ctx.params.keepPrayersOn) {
