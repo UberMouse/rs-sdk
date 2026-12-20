@@ -167,6 +167,8 @@ describe('combat: fighting', () => {
         const taken = base.npc('Chicken', COOP.x + 1, COOP.z, { options: ['Attack'], inCombat: true });
         const r = await simulate(combat, { params: PARAMS, timeline: taken.series(1) });
         expect(r.result.reason).toBe('fight: no free reachable Chicken in the area');
+        // Nothing was attacked or killed: the code a plan leaves the spot on.
+        expect(r.result.code).toBe('nothing-reached');
         expect(r.driver.state().tick).toBe(19 * 3);
         expect(r.sends).toEqual([]);
     });

@@ -7,7 +7,7 @@
 //
 // Zanaris: the Lumbridge Swamp shed door leads in with the Dramen staff WORN, and the ladder at (3222,9588) leads out beside
 // the shed. The plan wields the staff (`wield-dramen`) before any walk to Zanaris (her task, her shop, the Zanaris bank),
-// keeps it on inside, walks out when nothing is due there (`leave-zanaris`) and puts the bot's own weapon back (`regear-weapon`),
+// keeps it on inside, walks out when nothing is due there (`leave-zanaris`) and puts the bot's own weapon back (`regear-weapon-<metal>`),
 // so no fight is fought with the staff. A weapon the kit names (a metal sword, longsword or scimitar) is the one put back.
 //
 // Fought (Chaeldar's list): hellhounds and baby blue dragons (Taverley, Dusty key), basilisks, cockatrice, pyrefiends, jellies,

@@ -117,6 +117,7 @@ describe('catalogEntry', () => {
             'died',
             'kills',
             'no-finisher',
+            'nothing-reached',
             'task-complete',
             'too-strong',
         ]);

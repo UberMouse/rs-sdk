@@ -16,7 +16,9 @@ const COINS = 995;
 const SKILLS = { Attack: 90, Strength: 80, Defence: 64, Hitpoints: 80, Slayer: 64 };
 const SWORDFISH_PACK = Array.from({ length: 12 }, () => ({ id: SWORDFISH, count: 1 }));
 const runsOf = (run: { result: { phases?: { phase: string; runs: number }[] } }, phase: string) =>
-    run.result.phases?.find(p => p.phase === phase)?.runs ?? 0;
+    (run.result.phases ?? [])
+        .filter(p => p.phase === phase || p.phase.startsWith(`${phase}-`))
+        .reduce((n, p) => n + p.runs, 0);
 
 // The bot arrives in Zanaris by the Lumbridge Swamp shed (a Dramen staff worn), asks Chaeldar, and walks out again: no other
 // itest stands in Zanaris or at Chaeldar (3212, 9551).

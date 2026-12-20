@@ -36,7 +36,7 @@ import turael from '../../plans/slayer-turael';
 import chaeldar from '../../plans/slayer-chaeldar';
 
 const FISH = ['Lobster', 'Swordfish', 'Salmon', 'Trout'];
-const FOODS = FISH;
+const FOODS = ['Shark', 'Swordfish', 'Lobster', 'Tuna', 'Salmon', 'Trout'];
 interface Opts {
     /** undefined: not known yet; null: no task; else the task as the game words it. */
     task?: string | null;
@@ -72,7 +72,7 @@ interface Opts {
     /** Lost City done (default true: Chaeldar's plan needs it). */
     lostCity?: boolean;
     /** The previous phase run: its name and how it ended. */
-    last?: { phase: string; status: 'done' | 'failed' };
+    last?: { phase: string; status: 'done' | 'failed'; code?: string };
 }
 
 /** The equipment slot of a worn item, by its name (server obj `wearpos`): helm 0, weapon 3, shield 5. */
@@ -152,7 +152,9 @@ function view(o: Opts = {}): PlanView {
 const chosenRaw = (plan: PlanDef, v: PlanView): string | undefined => plan.phases.find(p => p.when?.(v) ?? true)?.name;
 /** As `chosenRaw`, without the melee skill a fight phase is named for (the training choice has its own tests). */
 const chosen = (plan: PlanDef, v: PlanView): string | undefined =>
-    chosenRaw(plan, v)?.replace(/-(attack|strength|defence)$/, '');
+    chosenRaw(plan, v)
+        ?.replace(/-(attack|strength|defence)$/, '')
+        .replace(/^(regear-(?:weapon|shield|head))-[a-z]+$/, '$1');
 const phaseOf = (plan: PlanDef, name: string): Phase => {
     const p = plan.phases.find(x => x.name === name);
     if (!p) throw new Error(`no phase ${name}`);
@@ -170,7 +172,8 @@ describe('slayer-vannaka: choosing the phase', () => {
     test('a restart reads the gem once; with no gem it asks the master', () => {
         expect(chosen(vannaka, view({ task: undefined }))).toBe('slayer-check');
         expect(chosen(vannaka, view({ task: undefined, checked: true }))).toBeUndefined();
-        expect(chosen(vannaka, view({ task: undefined, gem: false }))).toBe('slayer-assign');
+        // The bank known to hold no coins: nothing to fetch for the gem, so the master is asked.
+        expect(chosen(vannaka, view({ task: undefined, gem: false, bankCoins: 0 }))).toBe('slayer-assign');
         expect(chosen(vannaka, view({ task: null }))).toBe('slayer-assign');
     });
 
@@ -187,8 +190,18 @@ describe('slayer-vannaka: choosing the phase', () => {
         ).toBeUndefined();
         // The buy is tried once per plan run; a failed one falls through to the assignment.
         expect(chosen(vannaka, view({ ...lost, ran: { 'slayer-gem': 1 } }))).toBe('slayer-assign');
-        // No coins for it: the assignment is asked.
-        expect(chosen(vannaka, view({ ...lost, coins: 0 }))).toBe('slayer-assign');
+        // No coins in the pack: the bank's are fetched once for the gem (the 13:10 run asked the master four times and was refused each time).
+        expect(chosen(vannaka, view({ ...lost, coins: 0 }))).toBe('coins-gem-edgeville-bank');
+        expect(chosen(vannaka, view({ ...lost, coins: 0, ran: { 'coins-gem-edgeville-bank': 1 } }))).toBe(
+            'slayer-assign',
+        );
+        // No coins in the bank either: the assignment is asked.
+        expect(chosen(vannaka, view({ ...lost, coins: 0, bankCoins: 0 }))).toBe('slayer-assign');
+        // A refusal (a task is live) is not asked again: the gem is what says it.
+        const refused = { ...lost, last: { phase: 'slayer-assign', status: 'failed' as const, code: 'task-active' } };
+        expect(chosen(vannaka, view(refused))).toBe('slayer-gem');
+        expect(chosen(vannaka, view({ ...refused, coins: 0 }))).toBe('coins-gem-edgeville-bank');
+        expect(chosen(vannaka, view({ ...refused, coins: 0, bankCoins: 0 }))).toBeUndefined();
         // A task known to be finished needs no gem.
         expect(chosen(vannaka, view({ ...lost, task: null }))).toBe('slayer-assign');
     });
@@ -253,14 +266,24 @@ describe('slayer-vannaka: choosing the phase', () => {
     });
 
     test('the Slayer Tower tasks need Priest in Peril done: entered through Drezel and the barrier, rerolled without', () => {
-        // Quest done (tab green, stage 60 or 61): Drezel's barrier talk first, once a run, then the barrier itself.
-        expect(chosen(vannaka, view({ task: 'Bloodveld', pip: true }))).toBe('tower-drezel');
-        const talked = { 'tower-drezel': 1 };
-        expect(chosen(vannaka, view({ task: 'Bloodveld', pip: true, ran: talked, at: [3440, 9895] }))).toBe(
+        // Quest done (tab green, stage 60 or 61): the barrier first; Drezel's barrier talk (once a run) only after a refusal.
+        expect(chosen(vannaka, view({ task: 'Bloodveld', pip: true }))).toBe('tower-barrier');
+        const refusedOnce = {
+            task: 'Bloodveld',
+            pip: true,
+            ran: { 'tower-barrier': 1 },
+            at: [3440, 9889] as [number, number],
+        };
+        expect(chosen(vannaka, view({ ...refusedOnce, last: { phase: 'tower-barrier', status: 'failed' } }))).toBe(
+            'tower-drezel',
+        );
+        // After the talk the barrier is tried again (not a third time: a second refusal is `denied`).
+        const talked = { ...refusedOnce, ran: { 'tower-barrier': 1, 'tower-drezel': 1 } };
+        expect(chosen(vannaka, view({ ...talked, last: { phase: 'tower-drezel', status: 'failed' } }))).toBe(
             'tower-barrier',
         );
         // A crawling hand is Turael's own kind: with no quest it cannot be rerolled, and the plan ends.
-        expect(chosen(vannaka, view({ task: 'Crawling Hands', pip: true }))).toBe('tower-drezel');
+        expect(chosen(vannaka, view({ task: 'Crawling Hands', pip: true }))).toBe('tower-barrier');
         expect(chosen(vannaka, view({ task: 'Bloodveld', pip: false }))).toBe('reroll');
         expect(chosen(vannaka, view({ task: 'Crawling Hands', pip: false }))).toBeUndefined();
         // Short of fish before the way in: the bank of the way in, not Canifis behind the barrier.
@@ -308,22 +331,22 @@ describe('slayer-vannaka: choosing the phase', () => {
         expect(chosen(vannaka, view({ ...outside, fish: 7 }))).toBe('topup-edgeville-bank');
         expect(chosen(vannaka, view({ ...outside, fish: 15 }))).toBe('topup-edgeville-bank');
         // At what this bank takes, though under the spot's 24: on to the barrier talk, and not back to the bank after it.
-        expect(chosen(vannaka, view({ ...outside, fish: 16 }))).toBe('tower-drezel');
+        expect(chosen(vannaka, view({ ...outside, fish: 16 }))).toBe('tower-barrier');
         expect(chosen(vannaka, view({ ...outside, fish: 16, last: { phase: 'tower-drezel', status: 'done' } }))).toBe(
-            'tower-drezel',
+            'tower-barrier',
         );
         // A failed top-up is skipped, not retried or fatal.
         expect(
             chosen(vannaka, view({ ...outside, fish: 7, last: { phase: 'topup-edgeville-bank', status: 'failed' } })),
-        ).toBe('tower-drezel');
+        ).toBe('tower-barrier');
         expect(phaseOf(vannaka, 'topup-edgeville-bank')).toMatchObject({ onFail: 'continue', maxFails: 2 });
         // Just topped up (the bank held too little to fill it): not again, the way in goes on.
         expect(
             chosen(vannaka, view({ ...outside, fish: 10, last: { phase: 'topup-edgeville-bank', status: 'done' } })),
-        ).toBe('tower-drezel');
+        ).toBe('tower-barrier');
         // The bank not seen yet, or seen with no fish: no trip to make.
-        expect(chosen(vannaka, view({ task: 'Bloodveld', pip: true, fish: 7 }))).toBe('tower-drezel');
-        expect(chosen(vannaka, view({ ...outside, bankFish: 0, fish: 7 }))).toBe('tower-drezel');
+        expect(chosen(vannaka, view({ task: 'Bloodveld', pip: true, fish: 7 }))).toBe('tower-barrier');
+        expect(chosen(vannaka, view({ ...outside, bankFish: 0, fish: 7 }))).toBe('tower-barrier');
         // Below the minimum it is the restock; at the spot, a retry of the fight is no reason to leave.
         expect(chosen(vannaka, view({ ...outside, fish: 3 }))).toBe('restock-edgeville-bank');
         expect(
@@ -357,7 +380,7 @@ describe('slayer-vannaka: choosing the phase', () => {
 
     test('a barrier that refused the bot (stage 60 only) is not tried again: out of the dungeon, then rerolled', () => {
         const dungeon: [number, number] = [3440, 9889];
-        const refused = { task: 'Bloodveld', pip: true, at: dungeon, ran: { 'tower-drezel': 1, 'tower-barrier': 1 } };
+        const refused = { task: 'Bloodveld', pip: true, at: dungeon, ran: { 'tower-drezel': 1, 'tower-barrier': 2 } };
         // Right after the failed pass-through, and in every later state with tries but no exit.
         const fail = { phase: 'tower-barrier', status: 'failed' as const };
         expect(chosen(vannaka, view({ ...refused, last: fail }))).toBe('leave-paterdomus');
@@ -366,13 +389,13 @@ describe('slayer-vannaka: choosing the phase', () => {
         );
         expect(chosen(vannaka, view({ ...refused, at: [3405, 3504] }))).toBe('reroll');
         // A Turael kind with no reroll: nothing fightable, the requirement ends the plan.
-        const hands = view({ task: 'Crawling Hands', pip: true, ran: { 'tower-drezel': 1, 'tower-barrier': 1 } });
+        const hands = view({ task: 'Crawling Hands', pip: true, ran: { 'tower-drezel': 1, 'tower-barrier': 2 } });
         expect(fails(turael, hands).join()).toMatch(/a task with a spot/);
         // A bot that went through once and came back out may try again (stage 61 stays).
         const again = view({
             task: 'Bloodveld',
             pip: true,
-            ran: { 'tower-drezel': 1, 'tower-barrier': 1, 'morytania-climb': 1 },
+            ran: { 'tower-barrier': 1, 'morytania-climb': 1 },
         });
         expect(chosen(vannaka, again)).toBe('tower-barrier');
     });
@@ -447,6 +470,12 @@ describe('slayer-vannaka: choosing the phase', () => {
         expect(chosen(vannaka, view({ task: 'Hill Giants', fish: 0 }))).toBe('restock-edgeville-bank');
         expect(chosen(vannaka, view({ task: 'Hill Giants', fighting: 'Hill giant' }))).toBe('fight-hill-giants');
         expect(phaseOf(vannaka, 'flee-edgeville-bank').params).toMatchObject({ flee: true });
+    });
+
+    test('one fish left with an attacker on the bot: flee, not a restock the combat refuses', () => {
+        const hit = { fighting: 'Hill giant', fish: 1 };
+        expect(chosen(vannaka, view({ task: 'Hill Giants', ...hit }))).toBe('flee-edgeville-bank');
+        expect(chosen(vannaka, view({ task: 'Ice Giants', ...hit, at: [3050, 9570] }))).toBe('flee-ice-dungeon');
     });
 
     test('fish: up to the take in all, shared by the kinds in preference order', () => {
@@ -698,7 +727,7 @@ describe('Slayer gear: bought once at the master, worn by the fight, put back af
             ),
         ).toBe('fight-aberrant-specters');
         // Not in Morytania yet: the barrier first, as for the bloodveld.
-        expect(chosen(vannaka, view({ task: 'Banshees', pack: pack(EARMUFFS), pip: true }))).toBe('tower-drezel');
+        expect(chosen(vannaka, view({ task: 'Banshees', pack: pack(EARMUFFS), pip: true }))).toBe('tower-barrier');
         expect(chosen(vannaka, view({ task: 'Banshees', pack: pack(EARMUFFS), pip: true, at: [3430, 3500] }))).toBe(
             'via-banshees',
         );
@@ -806,15 +835,15 @@ describe('Slayer gear: bought once at the master, worn by the fight, put back af
                 view({ task: 'Cockatrice', worn: ['Mirror shield'], pack: ['Rune kiteshield'], at: dungeon }),
             ),
         ).toBe('fight-cockatrice');
-        expect(phaseOf(vannaka, 'regear-head').params).toEqual({
+        expect(phaseOf(vannaka, 'regear-head-rune').params).toEqual({
             equip: [expect.stringMatching(/full helm\|med helm/)],
         });
     });
 
     test('Turael without gear spots has no gear phases beyond his banshees', () => {
         const names = turael.phases.map(p => p.name);
-        expect(names).toContain('regear-head');
-        expect(names.filter(n => n.startsWith('regear-'))).toEqual(['regear-head']);
+        expect(names).toContain('regear-head-rune');
+        expect([...new Set(names.filter(n => n.startsWith('regear-')).map(n => n.split('-')[1]))]).toEqual(['head']);
         expect(names.filter(n => n.startsWith('buy-'))).toEqual(['buy-earmuffs']);
     });
 });
@@ -949,8 +978,10 @@ describe('the kit the Slayer gear displaces', () => {
     test('square shields are the sq shields of the item list: kept at a restock and put back', () => {
         const keep = (phaseOf(vannaka, 'restock-edgeville-bank').params as { depositAllExcept: string[] })
             .depositAllExcept;
+        // The Dragon one too: it is never put on (its Legends' Quest is not checked), but it is the bot's own and is not banked.
         for (const metal of ['Bronze', 'Iron', 'Steel', 'Black', 'Mithril', 'Adamant', 'Rune', 'Dragon'])
             expect(keep).toContain(`${metal} sq shield`);
+        expect(keep).toContain('Dragon scimitar');
         expect(keep).not.toContain('Rune square shield');
         expect(chosen(vannaka, view({ task: 'Hill Giants', worn: ['Mirror shield'], ...kitPack }))).toBe(
             'regear-shield',
@@ -960,17 +991,25 @@ describe('the kit the Slayer gear displaces', () => {
     test('the kit names and the slots come from one table: every item of the keep list is in an equip pattern', () => {
         const keep = (phaseOf(vannaka, 'restock-edgeville-bank').params as { depositAllExcept: string[] })
             .depositAllExcept;
-        const patterns = ['regear-weapon', 'regear-shield', 'regear-head'].map(
-            n => new RegExp((phaseOf(vannaka, n).params as { equip: string[] }).equip[0]!, 'i'),
-        );
+        const patterns = vannaka.phases
+            .filter(p => /^regear-(weapon|shield|head)-/.test(p.name))
+            .map(p => new RegExp((p.params as { equip: string[] }).equip[0]!, 'i'));
         const kit = keep.filter(
             n =>
                 !['Coins', 'Enchanted gem', 'Dusty key', 'Jail key', 'Dramen staff', 'Rope', 'Shantay pass'].includes(
                     n,
                 ),
         );
+        // One equip pattern each, except the Dragon pieces the plan keeps but never wears.
+        const neverWorn = [
+            'Dragon scimitar',
+            'Dragon sword',
+            'Dragon kiteshield',
+            'Dragon sq shield',
+            'Dragon full helm',
+        ];
         for (const n of kit.filter(k => !SLAYER_GEAR.some(g => g.item === k)))
-            expect(patterns.filter(re => re.test(n)).length, n).toBe(1);
+            expect(patterns.filter(re => re.test(n)).length, n).toBe(neverWorn.includes(n) ? 0 : 1);
         // Never the Wolfbane dagger (the citizens do not turn into werewolves for it), nor a spear or a whip.
         for (const n of ['Wolfbane dagger', 'Abyssal whip', 'Leaf-bladed spear']) {
             expect(keep).not.toContain(n === 'Leaf-bladed spear' ? 'x' : n);
@@ -1046,8 +1085,8 @@ describe('werewolves: the Canifis townsfolk, from Morytania', () => {
     const inTown = { pip: true, at: canifis, fish: 24 };
 
     test('the task is fought, not the end of the plan: through the barrier, to Canifis, in the town', () => {
-        expect(chosen(vannaka, view({ task: 'Werewolves', pip: true, fish: 24 }))).toBe('tower-drezel');
-        expect(chosen(turael, view({ task: 'Werewolves', pip: true, fish: 24 }))).toBe('tower-drezel');
+        expect(chosen(vannaka, view({ task: 'Werewolves', pip: true, fish: 24 }))).toBe('tower-barrier');
+        expect(chosen(turael, view({ task: 'Werewolves', pip: true, fish: 24 }))).toBe('tower-barrier');
         expect(chosen(vannaka, view({ task: 'Werewolves', pip: true, fish: 24, at: [3430, 3500] }))).toBe(
             'via-werewolves',
         );
@@ -1243,6 +1282,199 @@ describe('the spot tables against the content', () => {
     });
 });
 
+const reachedNothing = (spot: string) => ({
+    phase: `fight-${spot}-attack`,
+    status: 'failed' as const,
+    code: 'nothing-reached',
+});
+
+describe('regear picks the best piece the bot can wield', () => {
+    const base = { task: 'Hill Giants', worn: [] as string[] };
+    test('the highest metal in the pack goes on, within the Attack or Defence level', () => {
+        const owned = ['Adamant scimitar', 'Rune scimitar', 'Steel scimitar'];
+        expect(chosenRaw(vannaka, view({ ...base, pack: owned }))).toBe('regear-weapon-rune');
+        // Attack 35: the rune is not wieldable, the adamant is.
+        expect(chosenRaw(vannaka, view({ ...base, pack: owned, levels: { Attack: 35 } }))).toBe(
+            'regear-weapon-adamant',
+        );
+        expect(chosenRaw(vannaka, view({ ...base, pack: owned, levels: { Attack: 10 } }))).toBe('regear-weapon-steel');
+        // Defence gates the helm, not Attack.
+        expect(chosenRaw(vannaka, view({ ...base, pack: ['Rune full helm'], levels: { Defence: 30 } }))).toMatch(
+            /^fight-/,
+        );
+    });
+    test('a Dragon longsword needs Lost City; the Dragon scimitar is never put on', () => {
+        expect(chosenRaw(vannaka, view({ ...base, pack: ['Dragon longsword'], levels: { Attack: 70 } }))).toBe(
+            'regear-weapon-dragon',
+        );
+        expect(chosenRaw(vannaka, view({ ...base, pack: ['Dragon longsword'], lostCity: false }))).toMatch(/^fight-/);
+        expect(chosenRaw(vannaka, view({ ...base, pack: ['Dragon scimitar'] }))).toMatch(/^fight-/);
+    });
+});
+
+describe('bones are buried at the spots that drop big ones', () => {
+    test('bloodveld and kurask fights bury bones', () => {
+        for (const plan of [vannaka, chaeldar]) {
+            const params = (name: string) => plan.phases.find(p => p.name === name)?.params;
+            for (const name of ['fight-bloodveld-attack', 'fight-kurask-attack']) {
+                const p = params(name);
+                if (p) expect(p, name).toMatchObject({ buryBones: true });
+            }
+        }
+        expect(spotOfKey('bloodveld').bones).toBe(true);
+        expect(spotOfKey('kurask').bones).toBe(true);
+        expect(chaeldar.phases.find(p => p.name === 'fight-kurask-attack')?.params).toMatchObject({ buryBones: true });
+        expect(vannaka.phases.find(p => p.name === 'fight-bloodveld-attack')?.params).toMatchObject({
+            buryBones: true,
+        });
+    });
+});
+
+describe('slayer plans: time spent not fighting', () => {
+    const edgeville: [number, number] = [3094, 3492];
+
+    test('a spot whose run reached nothing is left: the task is rerolled, not retried (a Turael kind keeps its retries)', () => {
+        const mossGiant = { task: 'Moss Giant', at: edgeville };
+        expect(chosen(vannaka, view(mossGiant))).toBe('fight-moss-giant');
+        // The failed run is latched at once (a one-tick wait), then the task goes back to Turael.
+        expect(chosen(vannaka, view({ ...mossGiant, last: reachedNothing('moss-giant') }))).toBe('slayer-park');
+        const latched = { ...mossGiant, ran: { 'slayer-park': 1 } };
+        expect(chosen(vannaka, view({ ...latched, last: { phase: 'slayer-park', status: 'done' } }))).toBe(
+            'reroll-parked',
+        );
+        // The same failure with kills or XP in it carries no code: retried as before.
+        expect(
+            chosen(vannaka, view({ ...mossGiant, last: { phase: 'fight-moss-giant-attack', status: 'failed' } })),
+        ).toBe('fight-moss-giant');
+        expect(chosen(vannaka, view({ task: 'Cows', at: edgeville, last: reachedNothing('cows') }))).toBe('fight-cows');
+        // It fails the plan for no spot with a respawn wait only when the task cannot be rerolled (the old rule).
+        const fight = phaseOf(vannaka, 'fight-moss-giant-attack').onFail as (r: TaskResult) => string;
+        const none = {
+            ...failure(),
+            code: 'nothing-reached',
+            reason: 'no free reachable x',
+            xpGained: {},
+        } as TaskResult;
+        expect(fight(none)).toBe('retry');
+        // A plan with no reroll behaves as before: such a run fails the plan, and nothing is latched.
+        const noReroll = slayerPhases({ master: 'Vannaka', spots: VANNAKA_SPOTS, reroll: false });
+        const old = noReroll.find(p => p.name === 'fight-hill-giants-attack')!.onFail as (r: TaskResult) => string;
+        expect(old(none)).toBe('fail');
+        const rerolled = phaseOf(vannaka, 'fight-hill-giants-attack').onFail as (r: TaskResult) => string;
+        expect(rerolled(none)).toBe('retry');
+        expect(noReroll.some(p => p.name === 'reroll-parked')).toBe(false);
+        expect(noReroll.some(p => p.name === 'slayer-park')).toBe(false);
+    });
+
+    test('a park outlives the phases between the empty run and the reroll: a ladder spot, a restock', () => {
+        // Ice giants: a ladder spot. The empty run inside the dungeon is latched, the way out is taken, and the bot is not sent back in.
+        const dungeon: [number, number] = [3050, 9570];
+        const ice = { task: 'Ice Giants', at: dungeon, ran: { 'slayer-park': 1 } };
+        expect(chosen(vannaka, view({ task: 'Ice Giants', at: dungeon, last: reachedNothing('ice-giants') }))).toBe(
+            'slayer-park',
+        );
+        const out = chosen(vannaka, view({ ...ice, last: { phase: 'slayer-park', status: 'done' } }));
+        expect(out).toBe('leave-ice-dungeon');
+        // On the surface after the leave (the last run is now the ladder): the reroll, not the entrance.
+        const top: [number, number] = [3015, 3335];
+        const left = { phase: 'leave-ice-dungeon', status: 'done' as const };
+        expect(chosen(vannaka, view({ ...ice, at: top, last: left }))).toBe('reroll-parked');
+        // Short of fish: the restock runs between, and the park still stands afterwards.
+        const afterLeave = { ...ice, at: top, fish: 1, last: left };
+        expect(chosen(vannaka, view(afterLeave))).toMatch(/^restock-/);
+        expect(
+            chosen(vannaka, view({ ...afterLeave, fish: 10, last: { phase: 'restock-draynor-bank', status: 'done' } })),
+        ).toBe('reroll-parked');
+        // The reroll answered it: a new task of the same kind is fought again.
+        expect(chosen(vannaka, view({ ...ice, at: top, ran: { 'slayer-park': 1, 'reroll-parked': 1 } }))).toBe(
+            'enter-ice-dungeon',
+        );
+        // A reroll for another reason (a task with no spot) does not answer a park.
+        expect(chosen(vannaka, view({ ...ice, at: top, ran: { 'slayer-park': 1, reroll: 3 } }))).toBe('reroll-parked');
+    });
+
+    test('the Tower is tried at the barrier before the walk and talk to Drezel', () => {
+        const site: [number, number] = [3094, 3492];
+        expect(chosen(vannaka, view({ task: 'Bloodveld', pip: true, at: site }))).toBe('tower-barrier');
+        const refused = { task: 'Bloodveld', pip: true, at: site, ran: { 'tower-barrier': 1 } };
+        expect(chosen(vannaka, view({ ...refused, last: { phase: 'tower-barrier', status: 'failed' } }))).toBe(
+            'tower-drezel',
+        );
+    });
+
+    test('Chaeldar: a live task is restocked at the bank nearest the bot, Zanaris only from inside it', () => {
+        const staff = 'Dramen staff';
+        const kit = { gem: true, checked: true, combat: 126, slayer: 90, pip: true, pack: [staff], fish: 2 };
+        const falador: [number, number] = [2930, 3380];
+        expect(chosen(chaeldar, view({ ...kit, task: 'Bloodveld', at: falador }))).toBe('restock-falador-west-bank');
+        // No task: the Zanaris bank is by her, on the way to the errand.
+        expect(chosen(chaeldar, view({ ...kit, task: null, at: falador }))).toBe('wield-dramen');
+        expect(chosen(chaeldar, view({ ...kit, task: 'Bloodveld', at: [3212, 9553] }))).toBe('restock-zanaris-bank');
+    });
+
+    test('a hard monster still on the bot at the fish buffer is fought out before the restock walk', () => {
+        const inTower = {
+            task: 'Bloodveld',
+            pip: true,
+            at: [3418, 3562] as [number, number],
+            level: 1,
+            fighting: 'Bloodveld',
+        };
+        expect(chosen(vannaka, view({ ...inTower, fish: 20 }))).toBe('fight-bloodveld');
+        expect(chosen(vannaka, view({ ...inTower, fish: 5 }))).toBe('finish-bloodveld');
+        // With no fish left the flee phase runs instead.
+        expect(chosen(vannaka, view({ ...inTower, fish: 0 }))).toMatch(/^flee-/);
+        // Out of combat: the restock.
+        expect(chosen(vannaka, view({ ...inTower, fighting: undefined, fish: 5 }))).toBe('restock-canifis-bank');
+    });
+});
+
+describe('counts, not the last run, decide the Tower talk and the checks', () => {
+    const site: [number, number] = [3094, 3492];
+    test('Drezel is talked to after a refusal even if another phase ran in between', () => {
+        const refused = { task: 'Bloodveld', pip: true, at: site, ran: { 'tower-barrier': 1 } };
+        expect(chosen(vannaka, view({ ...refused, last: { phase: 'restock-edgeville-bank', status: 'done' } }))).toBe(
+            'tower-drezel',
+        );
+        // Not when a pass was followed by the exit (the bot is back out, stage 61), nor once the talk ran.
+        expect(chosen(vannaka, view({ ...refused, ran: { 'tower-barrier': 1, 'morytania-climb': 1 } }))).toBe(
+            'tower-barrier',
+        );
+        expect(chosen(vannaka, view({ ...refused, ran: { 'tower-barrier': 1, 'tower-drezel': 1 } }))).toBe(
+            'tower-barrier',
+        );
+    });
+    test('a second lost task in the same run is checked again', () => {
+        const lost = {
+            task: undefined,
+            gem: true,
+            checked: true,
+            last: { phase: 'slayer-assign', status: 'failed' as const, code: 'task-active' },
+        };
+        expect(chosen(vannaka, view(lost))).toBe('slayer-check');
+        expect(
+            chosen(vannaka, view({ ...lost, last: { phase: 'restock-edgeville-bank', status: 'done' } })),
+        ).toBeUndefined();
+    });
+});
+
+describe('the finish fights leave with fish in the pack', () => {
+    test('a long fight ends at the fish floor, and does not start at it', () => {
+        const inTower = {
+            task: 'Bloodveld',
+            pip: true,
+            at: [3418, 3562] as [number, number],
+            level: 1,
+            fighting: 'Bloodveld',
+        };
+        const until = phaseOf(vannaka, 'finish-bloodveld-attack').until!;
+        expect(until(view({ ...inTower, fish: 3 }))).toBe(false);
+        expect(until(view({ ...inTower, fish: 1 }))).toBe(true);
+        expect(chosen(vannaka, view({ ...inTower, fish: 5 }))).toBe('finish-bloodveld');
+        expect(chosen(vannaka, view({ ...inTower, fish: 1 }))).not.toBe('finish-bloodveld');
+    });
+});
+
 // ---- slayer-chaeldar
 
 describe('slayer-chaeldar: Zanaris, the Dramen staff and her task list', () => {
@@ -1323,7 +1555,7 @@ describe('slayer-chaeldar: Zanaris, the Dramen staff and her task list', () => {
             .depositAllExcept;
         expect(keep).toContain('Dramen staff');
         expect(keep).toContain('Rune scimitar');
-        const equip = (phaseOf(chaeldar, 'regear-weapon').params as { equip: string[] }).equip[0]!;
+        const equip = (phaseOf(chaeldar, 'regear-weapon-rune').params as { equip: string[] }).equip[0]!;
         expect(new RegExp(equip, 'i').test('Rune scimitar')).toBe(true);
         expect(new RegExp(equip, 'i').test('Dramen staff')).toBe(false);
         // The Vannaka plan never touches the staff.

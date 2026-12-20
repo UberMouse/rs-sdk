@@ -79,6 +79,8 @@ const NO_TARGET_LIMIT = 20;
 const NO_TARGET_WAIT_TICKS = 3;
 /** The start of the failure reason when no target stood free and reachable for the whole wait (a plan matches it). */
 export const NO_FREE_REACHABLE = 'no free reachable';
+/** The code of a `no free reachable` run that attacked and killed nothing. */
+export const NOTHING_REACHED = 'nothing-reached';
 /** The most `respawnWaitTicks` may ask for; the watchdog window counts it. */
 export const MAX_RESPAWN_WAIT_TICKS = 600;
 const ATTACK_FAIL_LIMIT = 6;
@@ -939,6 +941,8 @@ function* chooseTarget(ctx: Ctx, engaged?: NearbyNpc): Op<{ target: NearbyNpc } 
         return {
             outcome: {
                 fail: `${NO_FREE_REACHABLE} ${targetLabel(ctx.params)} ${ctx.params.targetRange === 'visible' ? 'in view' : 'in the area'}`,
+                // A run that never fought nor killed: the area is empty or walled off (a plan moves on from it).
+                ...(ctx.memory.kills === 0 && !ctx.memory.fought && { code: NOTHING_REACHED }),
             },
         };
     observeGround(ctx, ctx.state());
@@ -1024,6 +1028,8 @@ export default defineTask({
         'task-complete': 'With `stopOnTaskComplete`, the Slayer task completion message arrived (done).',
         'no-finisher':
             'With `finisher`, the target is at finishing HP and the finisher item is no longer carried (failed).',
+        [NOTHING_REACHED]:
+            'No free reachable target stood in the area for the whole run, and nothing was attacked or killed (failed).',
         'too-strong':
             'The only matching NPCs in reach are above the level limit; raise `maxLevelGap` or train first (failed).',
     },
