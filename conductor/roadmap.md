@@ -36,6 +36,14 @@ task varps: assignments are read from dialog. Catalog support: `slayer-master` t
 `magic-blast-giants` and four tests name 'Giant': fix queued). New quest: Fenkenstrain (250k Thieving lump; needs Priest
 in Peril, Restless Ghost, Crafting 20, Thieving 25; no plan).
 
+**Status 2026-12-20 04:47 (retro #1):** done: melee 20, Thieving 40 (9 min, nochicken variant), Fishing 66 / Cooking 76, Thieving 99
+(51 min, `thieving99`; 2.5M XP). Slayer support (`slayer-master`, combat kills/stop/wear/finisher, ironman loot) landed.
+Quests goal is **open and failing**: waterfall-quest promoted from conductor3 does not work from a fresh account (see Backlog
+"Promoted quest plans assume their proving save"); bot is hurt (HP 21/49, no food) near Ardougne at 04:46, Catherby bank
+holds ~230 raw tuna/swordfish. Do Imp Catcher, Rune Mysteries, Restless Ghost before Waterfall (they have no such gear/food
+dependency); Waterfall after Att/Str 60+ with a sword on and food (the cellar hobgoblins L28 and giant bats hit an unarmed bot).
+Watchdog (branch `watchdog`, 469ad5891) is in task-review; it lands on main by ff-merge when the review passes.
+
 **Opening queue** (milestone goals, in order; revise as goals report):
 1. Melee 20 (`melee-chickens`) + Thieving 40 (`thieving-40`).
 2. Tools and food (`tools-food`): Fishing 60, Cooking 55, 50 cooked fish banked.
@@ -76,6 +84,37 @@ Plague City's dig blocks Plague City. Other top quest XP after the route: Dragon
 ## Backlog
 
 Tasks the catalog needs, roughly in the order the account needs them. Each line: what, why,
+- **Retro #1 (conductor4, 2026-12-20)**:
+  - **Promoted quest plans assume their proving save (task-author + plan-lint)**: `waterfall-quest` was proven from `lib:waterfall-start`
+    (20 swordfish in the pack, rune scimitar + adamant set in the bank, 500 coins, Fishing 79, Att/Str/Def 45) and declares only
+    `requires: QUEST_TAB_REQUIRED`, no `needs`. On conductor4 (Fishing 66, empty bank, coins 3k, pack full of raw fish) it failed
+    five ways: run 1 `bank-start` deposited the Harpoon and coins ("no phase applies"); run 2 looped fish -> bank-start for 43 min
+    (`bank-start` fired on raw fish); `buy-rope` "No inventory space" x3; `cell-key` "in combat ... handle the attacker first" x3
+    (no weapon, cellar hobgoblins); the runner wrote `waterfall-prep.ts` and three draft edits (journal 03:33-04:46). Cheap guards,
+    in order: (1) `plan-lint` rule: a promoted plan whose header or `method` names a proving save must declare `needs`/`requires` for
+    what that save held (weapon, food count, Fishing level, coins), so a fresh account fails in preflight with a reason, not after 40 min;
+    (2) a `provenFrom: 'lib:<save>'` field on `definePlan` and a plans test that loads the plan's `phases` against a minimal fresh
+    view (empty bank, pack with only starter items) and asserts some phase applies or preflight refuses (the simulate harness in
+    `conductor/test/simulate.ts` runs scripted worlds with no server); (3) the task-runner brief says: first run of a plan from another
+    account is a "new draft" (check-in at 120 s), not "a promoted plan run unchanged". Evidence: transcript 94b4fceb runner
+    abc1de1d turn 22/24 "no phase applies (last: bank-start done ...)", turn 54 conductor kill message, lessons "waterfall-quest needs
+    Harpoon+Coins held at start; bank-start deposits everything else".
+  - **Watchdog gaps (judged from its code, branch `watchdog`)**: it would have caught the 42-min fish/bank loop (loop signal: cycle <= 4
+    phases x3 over >= 2 min with no `progress` change; `progress` was added to waterfall-quest) within ~10 min, if the runner starts it
+    (a prompt line, not enforced) and the conductor's Monitor backstop is up. It would **not** have caught the thieving-40 `chicken`
+    phase (12 min, Attack 20 -> 56, Thieving 1): `STALL_MS` is 30 min and `overrun` needs an earlier run of that phase (none: first
+    run). Proposal: scale stall by the phase's `until` skill: a phase that gains XP only in a skill other than the goal skill and
+    runs past ~2x its method's expected time is a finding; or give `PlanDef` a per-phase `budgetMinutes`. It also does not see a
+    cross-run loop (the runner restarted the plan five times in 40 min: the `failed` -> fix -> restart pattern is a runner loop, not a plan
+    loop): count consecutive runs of one plan with `failed`/SIGTERM in the runner state (`failedInARow` exists, 4 at 04:46) and have
+    the runner return to the conductor at 3, not keep patching drafts at 4 (pendingDecision was set but the runner kept running
+    combat/travel one-offs at 04:30-04:46 with HP 15/49 and no food).
+  - **`combat` accepts `food` as a string? (task-author)**: `food: "Swordfish"` fails `expected array, received string` (journal 04:32);
+    accept a string and wrap it, as the runner is the third author in a row to write it that way.
+  - **`travel` flee at HP < 50% with no food dies slowly**: `interrupt:low-hp` fired 109 loops in 4 min (journal 04:46, "not
+    regenerating after 500 ticks"); travel with `flee: true` and no food should bank/eat or end, not spin. idea
+  - **Review spend**: one author (`Slayer plans: assignment coverage`) ran 526 turns / 100 min / 40M cache-read tokens, 6.4x the next
+    author; give plan-authoring a milestone cut (one master, one plan per dispatch).
 status (`idea` / `authoring` / `in review` / `in catalog`).
 
 - Retro #9 (task-author): (1) `combat` RESULT reports `kills` (NPC deaths seen, plus `lootPicked`, `fullPackTicks`): the runner divided Strength XP by `stepRuns.fight` and reported 1,190 kills/h for a true ~450. (2) `combat` with `loot` set and a full pack for over ~60 s ends `failed: pack full, loot skipped` (or sets a RESULT warning) instead of fighting on: the 85-min `herblore-druids` run (11-01) fought 85 min with 9 herbs. (3) Wilderness-margin opt-in for combat at Wilderness level <= 3 (Edgeville dungeon chaos druids: 11 spawns, bank 20 tiles away, `WILDERNESS_MARGIN` refuses today). (4) Eadgar's Ruse plan: stairs connectors, free Eadgar, the ridge (see Queue retro #9). (5) Shades of Mort'ton and Watchtower plans (none in `conductor/plans/`). (6) Index gap: the chaos druid clusters at (2613,9485) and (2614,9522) (11 spawns) and the druid warriors (2584,9500) sit in an unnamed area (place column `-`); name it and give its entrance and requirement so kill-speed research can price it.
