@@ -395,8 +395,10 @@ report, and they are reviewed and committed with the task.
 5. Per `runners`: read its `stateFile` to see where the goal stands (plans tried, the current
    plan, a `running` plan run, a pending decision) without asking the runner. A runner that is
    not running but waits on you (a `pendingDecision`, or a script fault whose fix is committed):
-   answer with `SendMessage` to its `agentId`. One whose agent is gone (a `resume` ends every
-   background agent): dispatch a fresh `task-runner` with the same brief; it reads the state file
+   answer with `SendMessage` to its `agentId`. Whether an agent is gone is a check made now, not
+   a line in the summary (durable-state §Resuming step 3: an interim "completed" notice is a live
+   agent, and a restart the summary quotes may be hours old). One whose agent is gone (a `resume`
+   ends every background agent): dispatch a fresh `task-runner` with the same brief; it reads the state file
    first and carries on. A `stateFile` that is missing (the runner died before its first write,
    or the file was lost): dispatch a fresh runner on the goal from your own record (the
    objective's `title`, the last journal lines for it, roadmap §Now), with constraints and budget

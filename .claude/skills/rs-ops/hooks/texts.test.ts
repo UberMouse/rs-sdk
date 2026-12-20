@@ -41,3 +41,17 @@ test('every rs-ops text names rs-ops first', () => {
     expect({ name, isNamed: opens.test(text) }).toEqual({ name, isNamed: true })
   }
 })
+
+// Lessons from conductor transcripts (2026-10..12): a summary that called a 4-hour-old user
+// message the latest made a resumed conductor take live runners for dead; estimated counters and
+// interim agent notices misled resumes too. Every rule's instructions carry these lines.
+test('every compaction asks for timed user messages; the conductor also for exact counters, runner directives and interim notices', () => {
+  const timed = /Give every user message you keep its time \(UTC\)/
+  for (const text of [conductorInstructions(BRIEF), failsafeInstructions(80), staleInstructions(30, 7 * 3_600_000)]) {
+    expect(timed.test(text)).toBe(true)
+  }
+  const conductor = conductorInstructions(BRIEF)
+  expect(conductor).toContain('never estimate them')
+  expect(conductor).toContain('what it was last told and when')
+  expect(conductor).toContain('waiting on its own background work is still in flight')
+})

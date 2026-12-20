@@ -48,7 +48,7 @@ jq -n '{skill:"conductor", sessionId:"s1", phase:"run", goal:"get conductor1 to 
   openGate:{kind:"script-approval", doc:"/abs/conductor/tasks/fish.ts", taskId:"T3"},
   notes:["client runs headless"]}' > "$C/.durable-state/state.json"
 
-row "owner skill pointer" "$C" s1 compact 'Read \.claude/skills/conductor/SKILL\.md §Resuming'
+row "owner skill pointer" "$C" s1 compact 'follow \.claude/skills/conductor/SKILL\.md §Resuming'
 row "in-progress outranks pending" "$C" s1 compact 'next task: T2 bank \[in-progress\]'
 row "standing instructions verbatim" "$C" s1 compact '> use the local server only'
 row "invariants printed" "$C" s1 compact 'Only one controller per bot\.'
@@ -63,7 +63,7 @@ row "foreign session on resume" "$C" s2 resume 'only if it is your own run' 'Dur
 U="$WORK/unowned"
 mkdir -p "$U/.durable-state"
 jq -n '{skill:"nonexistent", phase:"x"}' > "$U/.durable-state/state.json"
-row "unknown skill -> generic" "$U" s1 resume 'Read \.claude/skills/durable-state/SKILL\.md'
+row "unknown skill -> generic" "$U" s1 resume 'follow \.claude/skills/durable-state/SKILL\.md'
 row "no owner recorded" "$U" s1 resume 'no owning session recorded'
 
 # Garbage in -> no crash, says so.
@@ -71,6 +71,60 @@ G="$WORK/garbage"
 mkdir -p "$G/.durable-state"
 printf '{not json' > "$G/.durable-state/state.json"
 row "garbled state" "$G" s1 compact 'did not parse'
+
+# Shapes seen in real runs: openGate as a list, inFlight entries keyed agent/task. Neither may cost
+# the rest of the summary (a list-valued openGate once made the whole summary "did not parse").
+L="$WORK/shapes"
+mkdir -p "$L/.durable-state"
+jq -n '{skill:"durable-state", sessionId:"s1", phase:"run",
+  standingInstructions:["keep sonnet for subagents"],
+  openGate:[{kind:"task-review", doc:"/abs/a.ts"},{kind:"task-review", doc:"/abs/b.ts"}],
+  inFlight:[{agent:"task-runner", id:"a9", task:"qp32 goblin diplomacy"}, "a bare string entry"],
+  tasks:"not a list"}' > "$L/.durable-state/state.json"
+row "openGate list prints each gate" "$L" s1 compact 'OPEN GATE: task-review on /abs/b\.ts'
+row "openGate list keeps the rest" "$L" s1 compact '> keep sonnet for subagents' 'did not parse'
+row "inFlight agent/task keys" "$L" s1 compact 'task-runner a9: qp32 goblin diplomacy' 'null'
+row "inFlight string entry" "$L" s1 compact '    - a bare string entry'
+row "odd field shape is named, not fatal" "$L" s1 compact 'tasks has an unexpected shape'
+row "interim notices explained" "$L" s1 compact 'waiting on its own background work means it is still running'
+
+# A state file that is JSON but not an object.
+A="$WORK/array"
+mkdir -p "$A/.durable-state"
+printf '[1,2]' > "$A/.durable-state/state.json"
+row "non-object state" "$A" s1 compact 'did not parse'
+
+# A drifted shell: inside .durable-state, or in a subdirectory of the worktree.
+row "cwd is .durable-state" "$C/.durable-state" s1 compact 'next task: T2 bank'
+R="$WORK/repo"
+mkdir -p "$R/sub/dir"
+git -C "$R" init -q
+git -C "$R" -c user.name=t -c user.email=t@t commit -q --allow-empty -m init
+mkdir -p "$R/.durable-state"
+jq -n '{skill:"durable-state", sessionId:"s2", phase:"run", goal:"main checkout run"}' > "$R/.durable-state/state.json"
+row "cwd in a subdirectory walks up" "$R/sub/dir" s2 compact 'goal: main checkout run'
+
+# The session's own run in another worktree, while the shell sits in a checkout whose run is
+# another session's (or that has none): found by session id.
+git -C "$R" worktree add -q "$WORK/wt" 2>/dev/null
+mkdir -p "$WORK/wt/.durable-state" "$WORK/other"
+jq -n '{skill:"durable-state", sessionId:"s1", phase:"run", goal:"worktree run"}' > "$WORK/wt/.durable-state/state.json"
+row "own run found in another worktree" "$R" s1 compact 'goal: worktree run' 'not yours'
+row "found-by-id says where" "$R/sub" s1 compact 'found by this session.s id'
+row "foreign run still refused when none is ours" "$R" s3 compact 'not yours to resume' 'Durable state'
+jq '.phase = "done"' "$WORK/wt/.durable-state/state.json" > "$WORK/wt/s.tmp" && mv "$WORK/wt/s.tmp" "$WORK/wt/.durable-state/state.json"
+row "a done run elsewhere is not resumed" "$R" s1 compact 'not yours to resume'
+
+# Notes go last and only the newest that fit: the harness shows a 2 KB preview of a big output.
+N="$WORK/notes"
+mkdir -p "$N/.durable-state"
+jq -n '{skill:"durable-state", sessionId:"s1", phase:"run",
+  standingInstructions:["the user rule"],
+  notes:[range(0;60) | "note \(.) " + ("x" * 300)]}' > "$N/.durable-state/state.json"
+row "newest note kept" "$N" s1 compact 'note 59 x' 'note 0 x'
+row "older notes counted" "$N" s1 compact 'older ones are in state\.json'
+size=$(jq -n --arg cwd "$N" '{cwd: $cwd, session_id: "s1", source: "compact"}' | bash "$HOOK" | wc -c)
+if (( size <= 8200 )); then printf 'ok   output within budget (%s)\n' "$size"; else printf 'FAIL output over budget: %s\n' "$size"; fail=1; fi
 
 # Garbled payload -> silent.
 out=$(printf 'nope' | bash "$HOOK" 2>&1)

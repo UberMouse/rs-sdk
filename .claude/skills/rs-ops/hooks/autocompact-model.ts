@@ -352,6 +352,21 @@ export function provenanceLine(rule: AutocompactRule, percent: number): string {
   return `Begin the summary with this line, verbatim: "${COMPACTION_MARK} (rule ${RULE_NUMBER[rule]}, ${percent}%)."`
 }
 
+/**
+ * A summary that kept "Latest user instruction: <a message hours old>" made a resumed conductor act
+ * on it as current (it took live runners for dead after a restart the user had long recovered
+ * from). Every kept user message carries its time and whether it was acted on.
+ */
+const TIMED_USER_LINE =
+  "Give every user message you keep its time (UTC) and say whether it was already acted on; call one the latest only if nothing came after it."
+
+/** Summaries estimated counters ("runsSinceRetro about 4" when it was 7); the resumed session trusts them. */
+const COUNTERS_LINE = 'Quote counts and numbers from state.json exactly, or leave them out; never estimate them.'
+
+/** A resumed conductor read interim agent notices as deaths and dispatched duplicates. */
+const INTERIM_NOTICE_LINE =
+  "An agent whose notification says it completed but is waiting on its own background work is still in flight: list it as running, not done."
+
 /** Rule 1's compaction instructions: what a conductor must still know when it wakes. */
 export function conductorInstructions(brief: ConductorBrief): string {
   const items = brief.inFlight.map(itemLine)
@@ -371,6 +386,10 @@ export function conductorInstructions(brief: ConductorBrief): string {
       ? ['Keep any standingInstructions from state.json verbatim.']
       : ['Keep these standingInstructions from state.json verbatim:', ...standing]),
     'Keep the current goal and task (id, status, the agent and bot or worker account on it) and any open gate.',
+    'For each runner, keep what it was last told and when (UTC), and what you expect from it next.',
+    INTERIM_NOTICE_LINE,
+    COUNTERS_LINE,
+    TIMED_USER_LINE,
     'Drop tool payloads: file contents, command output, logs and diffs; keep only their conclusions.',
   ].join('\n')
 }
@@ -382,6 +401,7 @@ export function failsafeInstructions(percent: number): string {
     `rs-ops failsafe autocompact: this session was idle at ${percent}% context.`,
     "Keep the thread: the user's current request and goal, decisions made and why, open questions, and the next step.",
     'Keep every instruction the user gave verbatim.',
+    TIMED_USER_LINE,
     'Drop tool payloads: file contents, command output, logs and diffs; keep only their conclusions.',
   ].join('\n')
 }
@@ -393,6 +413,7 @@ export function staleInstructions(percent: number, idleMs: number): string {
     `rs-ops idle-hours autocompact: this session was idle ${formatAge(idleMs)} at ${percent}% context.`,
     "Keep the thread: the user's current request and goal, decisions made and why, open questions, and the next step.",
     'Keep every instruction the user gave verbatim, and any background work still in flight (ids and what it is).',
+    TIMED_USER_LINE,
     'Drop tool payloads: file contents, command output, logs and diffs; keep only their conclusions.',
   ].join('\n')
 }

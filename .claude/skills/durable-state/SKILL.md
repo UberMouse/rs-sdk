@@ -55,9 +55,9 @@ resume so you know to read them.
 | `invariants` | rules of the owner skill that drift after compaction; the hook prints them on every resume |
 | `loop` | ≤4 lines: the repeating procedure you are executing |
 | `tasks` | `[{id, title, status, …owner fields}]`, `status` ∈ `pending` / `in-progress` / `done` / `blocked-needs-human` / `skipped` |
-| `inFlight` | `[{kind: "agent"\|"monitor"\|"shell"\|"gate", id, what}]`: everything running that will notify you |
-| `openGate` | `null` or `{kind, doc, taskId?}`: a human-input surface left open (e.g. a script change awaiting approval) |
-| `notes` | `[string]`: facts worth surviving a compaction that fit nowhere else |
+| `inFlight` | `[{kind: "agent"\|"monitor"\|"shell"\|"gate", id, what}]`: everything running that will notify you. Use these three keys: the hook prints `kind id: what` |
+| `openGate` | `null` or `{kind, doc, taskId?}`: a human-input surface left open (e.g. a script change awaiting approval). Several at once: a list of those objects |
+| `notes` | `[string]`: facts worth surviving a compaction that fit nowhere else. One line each, newest last; the hook prints only the newest that fit its output budget, so drop notes that no longer matter |
 
 Owner skills add their own fields as further top-level keys, and say what they mean.
 
@@ -86,7 +86,10 @@ Owner skills add their own fields as further top-level keys, and say what they m
    on resume, or when another agent may have changed it.
 4. **Set-once fields are read back, never re-derived.** A value captured at the start of the run
    (a baseline XP snapshot, a base commit) is written once; a resume reads it.
-5. **Absolute paths** for anything the hook prints: its reader cannot assume a cwd.
+5. **Absolute paths** for anything the hook prints: its reader cannot assume a cwd. Keep the
+   shell at the worktree root, too: `cd` elsewhere only in a subshell (`(cd <dir> && …)`). The
+   hook looks for the file from the shell's directory first (it falls back to searching every
+   worktree for the run that names this session).
 6. **`inFlight` is a claim.** Add an entry when you dispatch, remove it when its notification
    arrives. `[]` asserts "nothing is running". A missing or non-array `inFlight` means
    "unknown" — omit it if you aren't tracking background work. Autocompact reads it to decide
@@ -98,9 +101,11 @@ Owner skills add their own fields as further top-level keys, and say what they m
 
 ## Resuming — after compaction, a resume, or a handoff
 
-The SessionStart hook `.claude/hooks/durable-state-resume.sh` (matcher `compact|resume`) prints,
-when the file exists: a pointer to the owner skill's §Resuming, then a summary (phase, next task,
-open gate, in-flight entries, standing instructions, invariants, loop, notes, other keys).
+The SessionStart hook `.claude/hooks/durable-state-resume.sh` (matcher `compact|resume`) finds
+the file (the shell's directory and its parents up to the worktree root, else the run in any
+worktree whose `sessionId` is this session) and prints a pointer to the owner skill's §Resuming,
+then a summary (phase, next task, open gates, in-flight entries, standing instructions, loop,
+other keys, invariants, then the newest notes that fit its output budget).
 
 1. **Read the owner skill's §Resuming first**, and every file it names for the recorded phase.
    Whatever you remember about the procedure, re-read it.
@@ -112,6 +117,14 @@ open gate, in-flight entries, standing instructions, invariants, loop, notes, ot
 3. **Check every `inFlight` entry is still alive.** After a `compact` the process survived and
    background tasks may still be running; after a `resume` (a new process) every one of them,
    gates included, is gone. Drop dead entries; re-dispatch or resume what they were doing.
+   Judge alive or dead from the live session, never from the summary:
+   - A notification (or a re-attached task status) saying an agent *completed* but is waiting on
+     its own background work is interim. The agent and its child process are still running.
+   - A user message the summary quotes, such as "the system was restarted", happened when it
+     happened, not now. A restart is real only if this SessionStart's source is `resume`, or a
+     check run now shows the processes are gone (`ListAgents`, `pgrep`). A replacement
+     dispatched for a live agent puts two drivers on one job, and stopping the old one with
+     `TaskStop` kills its child run.
 4. **Re-launch `openGate`** if it is set and its background task is gone.
 5. Continue from the first `in-progress` task, then the first `pending` one.
 
