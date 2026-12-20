@@ -225,3 +225,4 @@ Members world. Generated saves (`conductor/tools/library.ts generate`, spec keys
 - `merlins-crystal-summon`: the same stats; varps `{"14":4,"15":1}` (stage 4, altar words read); inventory lit black
   candle (32), bat bones (530), Excalibur (35), 5 lobsters; at (2780, 3512) in the library save (the symbol is (2780, 3515)); exists, untested. Tests steps 11-13 (the
   drop-and-chant gap) without the Wilderness. A wrong phrase there costs the only candle.
+- Conductor4 (combat ~107): done in 460 s on the second run; the first failed at preflight with a full pack (22 swordfish + pickaxe). The Wilderness Chaos altar step was uneventful. [v 2026-12-21 conductor4 local]

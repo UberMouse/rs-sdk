@@ -396,3 +396,4 @@ Promoted: `conductor/plans/waterfall-armour.ts` (waterfall-quest with a Defence-
 - The statue phase's second run failing "no connector from (2603,9914) to (2565,9915)" after the chalice is harmless.
 - The run ends with interface 297 (quest-complete scroll) open in the chalice room (2603, 9912).
 - Loot kept: Glarial's urn, 2 Diamond, 2 Gold bar, 40 Mithril seeds.
+- Run notes (conductor4, Attack 99): the key crate (2588,9888) gives the key only with a free pack slot (a run stopped there with a full pack); free a slot before the dungeon. The Ardougne North bank (2617,3331) held only Air runes for this account; Earth and Water runes (for the Glarial's tomb/pebble step) came from Betty (3012,3259) for 48 gp. A run idle-railed at the wear step; the revised plan finished in 89 s from the parked dungeon state (Attack +343,750, Strength +343,750). [v 2026-12-21 conductor4 local]
