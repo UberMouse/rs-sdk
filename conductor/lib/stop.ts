@@ -10,9 +10,9 @@ export type StopCondition =
     | { kind: 'ticks'; ticks: number };
 
 /**
- * Parse `level:woodcutting:15`, `xp:woodcutting:500`, `minutes:5`, `ticks:750`. `minutes` is wall-clock minutes
- * (at a 200 ms tick it is twice the game time it is at 400 ms); `ticks` counts game ticks from the run's start, the
- * stop to use when the run's game time matters (lib/tick-rate.ts): 150 ticks is a game minute at 400 ms.
+ * Parse `level:woodcutting:15`, `xp:woodcutting:500`, `minutes:5`, `ticks:750`. Under run-task `minutes` is wall-clock
+ * minutes (at a 200 ms tick it is twice the game time it is at 400 ms); `ticks` counts game ticks from the run's
+ * start, the stop to use when the run's game time matters (lib/tick-rate.ts): 150 ticks is a game minute at 400 ms.
  */
 export function parseStop(spec: string): StopCondition {
     const parts = spec.split(':');
@@ -68,7 +68,7 @@ export function checkStops(
     state: BotWorldState,
     xpBefore: Record<string, number>,
     elapsedMs: number,
-    elapsedTicks = 0,
+    elapsedTicks: number,
 ): string | null {
     for (const c of stops) {
         if (c.kind === 'minutes' && elapsedMs >= c.minutes * 60_000) {

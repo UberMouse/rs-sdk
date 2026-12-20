@@ -26,6 +26,7 @@ import {
     wildernessGuard,
 } from './interrupts';
 import { unknownParamsReason } from './param-keys';
+import { tickRateFields, type TickRateSource } from './tick-rate';
 import { checkStops, describeStop, validateStops, type StopCondition } from './stop';
 import {
     checkOutcomes,
@@ -130,8 +131,11 @@ const CHECKPOINT: Command = { type: 'wait', label: 'command cap', until: () => f
 export interface ExecuteOptions {
     driver: Driver;
     sinks: Sinks;
-    /** The engine's tick length in ms (lib/tick-rate.ts): logged in the start event and the result. */
-    tickMs?: number;
+    /**
+     * The engine's tick length (lib/tick-rate.ts), which may still be measuring when the run starts: logged in the
+     * start event when known then, else in a `tick-rate` event once it is; the result waits for it.
+     */
+    tickRate?: TickRateSource;
     /** Wall-clock milliseconds for the watchdog, `minutes:` stops and progress lines. Default `driver.now()`. */
     now?: () => number;
     /** Routes for the walkTo op (TaskContext.pathfinder); default the SDK's collision data. */
@@ -485,6 +489,14 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         }
     };
 
+    /** Whether the tick rate is in the log: in the start event, else a `tick-rate` event once measured. */
+    let startRateLogged = false;
+    const noteTickRate = (): void => {
+        const rate = opts.tickRate?.get();
+        if (!rate || startRateLogged) return;
+        startRateLogged = true;
+        emit({ type: 'tick-rate', ...tickRateFields(rate) });
+    };
     const finish = async (
         endStatus: TaskStatus,
         endReason: string,
@@ -500,6 +512,9 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         // Eating first: a slow onEnd must not delay it at low HP.
         if (by !== guardLabel(deathGuard.name) && !keepsDialog) await eatIfHurt();
         await runOnEnd();
+        // Resolved by now but for a run shorter than the measurement; bounded by it.
+        const rate = await opts.tickRate?.done;
+        noteTickRate();
         const s = stateOrNull();
         const xpGained = s ? xpGainedSince(s, xpBefore) : {};
         const levelsGained: Record<string, { from: number; to: number }> = {};
@@ -523,7 +538,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
             bot: botName,
             runId,
             ...(opts.partOf !== undefined && { partOf: opts.partOf }),
-            ...(opts.tickMs !== undefined && { tickMs: opts.tickMs }),
+            ...tickRateFields(rate),
             status,
             reason,
             ...(by !== undefined && { endedBy: by }),
@@ -557,8 +572,9 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         bot: botName,
         params: opts.rawParams,
         stops,
-        ...(opts.tickMs !== undefined && { tickMs: opts.tickMs }),
+        ...tickRateFields(opts.tickRate?.get()),
     });
+    startRateLogged = opts.tickRate?.get() !== undefined;
 
     if (!parsed.success) {
         return finish(
@@ -639,6 +655,8 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
     let signature = progressSignature(initial);
     let lastProgressAt = now();
     let lastTick = initial.tick;
+    /** Game ticks since the run started (a `ticks:` stop). */
+    let elapsedTicks = 0;
     let lastTickAt = now();
     let lastReportAt = now();
     let idleLoops = 0;
@@ -661,11 +679,14 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         const t = now();
         // Watchdog: the client must keep ticking, and the bot must keep changing something.
         if (s.tick !== lastTick) {
+            // The client's counter restarts with the client: a drop rebases instead of rewinding the run.
+            elapsedTicks += Math.max(0, s.tick - lastTick);
             lastTick = s.tick;
             lastTickAt = t;
         } else if (t - lastTickAt > TICK_STALL_MS) {
             return { status: 'stuck', reason: `client stopped publishing ticks for ${TICK_STALL_MS / 1000}s` };
         }
+        noteTickRate();
         const sig = progressSignature(s);
         if (sig !== signature) {
             signature = sig;
@@ -676,7 +697,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
                 reason: `no XP, position, HP or inventory change for ${Math.round(stuckAfterMs / 1000)}s (last step: ${lastStep})`,
             };
         }
-        const stop = checkStops(stops, s, xpBefore, t - startedAt, s.tick - initial.tick);
+        const stop = checkStops(stops, s, xpBefore, t - startedAt, elapsedTicks);
         if (stop) return { status: 'done', reason: stop };
         if (opts.externalStop) {
             const check = ++externalChecks;

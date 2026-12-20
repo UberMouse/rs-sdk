@@ -41,8 +41,9 @@ export interface RunInputs {
     progressEveryMs?: number;
     /** The plan's runId, for a phase run (ExecuteOptions.partOf). */
     partOf?: string;
-    /** The engine's tick length in ms when the run began (lib/tick-rate.ts); absent: 400. */
+    /** The engine's tick length in ms when the run began and it was measured by then (lib/tick-rate.ts); absent: unknown or 400. */
     tickMs?: number;
+    tickMsAssumed?: true;
     /** The plan's bank record at the phase's start (ExecuteOptions.bank). */
     bank?: Record<string, number>;
 }

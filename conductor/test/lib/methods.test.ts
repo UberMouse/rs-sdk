@@ -181,6 +181,29 @@ const dressed = (worn: string[]): Record<string, RunStart> => ({
 /** A start at Magic 50 and Smithing 40, wearing `worn`. */
 const caster = (worn: string[]): RunStart => ({ levels: { magic: 50, smithing: 40 }, held: worn, worn });
 
+/** The iron-bank entry with the plan runs of RESULTS logged at `tickMs`. */
+const atTickMs = (tickMs?: number) =>
+    methodRuns(
+        input({ results: RESULTS.map(r => (r.task === 'plan:iron-bulk' ? { ...r, ...(tickMs && { tickMs }) } : r)) }),
+    )[0]!;
+
+describe('methodRuns at another tick length', () => {
+    test('equal wall time is twice the game time at 200 ms: half the XP per game hour', () => {
+        expect(atTickMs().xpPerHour.mining).toBe(100_000);
+        expect(atTickMs(200)).toMatchObject({ hours: 2, xpPerHour: { mining: 50_000 } });
+    });
+
+    test('runs counted at an assumed tick length are reported', () => {
+        const assumed = RESULTS.map(r =>
+            r.task === 'plan:iron-bulk' ? { ...r, tickMs: 400, tickMsAssumed: true as const } : r,
+        );
+        const r = methodRuns(input({ results: assumed }))[0]!;
+        expect(r.assumedTickRuns).toBe(2);
+        expect(formatMethodRuns([r]).join('\n')).toContain('2 runs with an assumed 400 ms tick length');
+        expect(methodRuns(input())[0]!.assumedTickRuns).toBeUndefined();
+    });
+});
+
 describe('methodRuns', () => {
     test("the method's plans' whole runs: its skills' XP over their total hours, other plans and skills left out", () => {
         const [r] = methodRuns(input());

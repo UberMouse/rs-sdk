@@ -6,8 +6,9 @@
 //   either form also takes --objective <title> --journal <abs path> (together): when the run ends, run-task
 //   appends its journal line itself (kind run; nothing for a run that never opened a log)
 //
-//   <stop>: level:<skill>:<n> | xp:<skill>:<n> | minutes:<n>   (any one ends the run; for a plan,
-//   counted from the plan's start)
+//   <stop>: level:<skill>:<n> | xp:<skill>:<n> | minutes:<n> | ticks:<n>   (any one ends the run; for a plan,
+//   counted from the plan's start). `minutes` is wall clock; `ticks` is game ticks (400 ms upstream, 200 ms on
+//   the local stack: see lib/tick-rate.ts), so use it when a run's game time matters
 //
 // The last stdout line is always `RESULT <json>` (a TaskResult; a PlanResult for a plan). Exit 0 for
 // status "done", 1 otherwise, 2 for a usage error (an error RESULT is printed first). A plain task run
@@ -32,6 +33,7 @@ import {
     epilogueSummary,
     needsEpilogue,
     runEpilogue,
+    EPILOGUE_GRACE_TICKS,
     SIGNAL_EPILOGUE_TICKS,
     type SafeSpot,
     trackSafeSpot,
@@ -57,7 +59,7 @@ import {
 import { captureScreenshot } from './lib/screenshot';
 import type { TaskDef, TaskResult } from './lib/task';
 import { errMessage, fileStamp } from './lib/util';
-import { BASE_TICK_MS, measureTickMs } from './lib/tick-rate';
+import { BASE_TICK_MS, startTickRate, tickRateFields, type TickRateSource } from './lib/tick-rate';
 import { describeCommand } from './lib/journal';
 
 const argv = process.argv.slice(2);
@@ -91,12 +93,12 @@ type LoadedPlan = { def: PlanDef; path: string };
 /** The plan being run, once its file has loaded. */
 let plan: LoadedPlan | null = null;
 
-/** The engine's tick length, once measured (at the start of the job). */
-let measuredTickMs: number | undefined;
+/** The engine's tick length, measuring from the start of the job (the run does not wait for it). */
+let tickRate: TickRateSource | undefined;
 
 /** Who the result of a run that never produced one is for. */
 function resultBase(): ResultBase {
-    const tick = measuredTickMs !== undefined ? { tickMs: measuredTickMs } : {};
+    const tick = tickRateFields(tickRate?.get());
     if (plan) return { task: `plan:${plan.def.name}`, bot: botName, params: planParams(plan.def), ...tick };
     // A plan that never loaded is named by the file asked for.
     if (args.plan !== null) return { task: `plan:${args.plan}`, bot: botName, params: {}, ...tick };
@@ -301,15 +303,20 @@ function withEpilogue(
     return flow;
 }
 
-/**
- * Wall-clock backstop for the epilogue of a killed run: (50 + 12 grace) ticks of 400 ms is 24.8 s, so 30 s is slack.
- * It also bounds the wait for a run's own 150-tick (60 s) epilogue when a signal arrives during it: that one is
- * cut at 30 s and the run's RESULT prints without its epilogue.
- */
-const KILL_EPILOGUE_WALL_MS = 30_000;
+/** Slack on the kill epilogue's wall backstop, over the ticks it may take. */
+const KILL_EPILOGUE_SLACK_MS = 5000;
 
 /**
- * Waits for `epilogue` at most KILL_EPILOGUE_WALL_MS. When the backstop wins (the game stopped ticking) the
+ * Wall-clock backstop for the epilogue of a killed run: its SIGNAL_EPILOGUE_TICKS plus grace at the engine's tick
+ * length (24.8 s at 400 ms, 12.4 s at 200 ms; 400 until measured) and slack. It also bounds the wait for a run's own
+ * EPILOGUE_TICKS epilogue when a signal arrives during it: that one is cut there and the run's RESULT prints without
+ * its epilogue.
+ */
+const killEpilogueWallMs = (): number =>
+    (SIGNAL_EPILOGUE_TICKS + EPILOGUE_GRACE_TICKS) * (tickRate?.get()?.tickMs ?? BASE_TICK_MS) + KILL_EPILOGUE_SLACK_MS;
+
+/**
+ * Waits for `epilogue` at most `killEpilogueWallMs()`. When the backstop wins (the game stopped ticking) the
  * epilogue's driver is closed so it stops sending, and `fallback` stands in. The timer is always cleared.
  */
 async function withinWall(epilogue: Promise<TaskResult>, fallback: TaskResult): Promise<TaskResult> {
@@ -321,7 +328,7 @@ async function withinWall(epilogue: Promise<TaskResult>, fallback: TaskResult): 
                 timer = setTimeout(() => {
                     epilogueDriver?.close();
                     resolve(fallback);
-                }, KILL_EPILOGUE_WALL_MS);
+                }, killEpilogueWallMs());
             }),
         ]);
     } finally {
@@ -414,9 +421,8 @@ const run = await runScript(
 );
 
 async function runJob(sdk: BotSDK): Promise<void> {
-    // 400 when the gateway can't say: a measurement never fails a run.
-    const tickMs = (await measureTickMs(env.webOrigin)) ?? BASE_TICK_MS;
-    measuredTickMs = tickMs;
+    // Measured while the run goes (it takes seconds); a run reads it at its end. 400, flagged, when the gateway can't say.
+    const rate = (tickRate = startTickRate(env.webOrigin, botName, warn));
     if ('task' in job) {
         const { task } = job;
         const live = openLiveRun(sdk, {
@@ -425,7 +431,7 @@ async function runJob(sdk: BotSDK): Promise<void> {
             bot: botName,
             params: rawParams,
             stops,
-            tickMs,
+            tickRate: rate,
             print,
             warn,
         });
@@ -442,7 +448,7 @@ async function runJob(sdk: BotSDK): Promise<void> {
                 logFile: live.logFile,
                 rawParams,
                 stops,
-                tickMs,
+                tickRate: rate,
             });
             // `ranResult` already holds the run's own result: a signal during the epilogue prints that.
             ranResult = await withEpilogue(sdk, ranResult, safe, live.append, print);
@@ -479,7 +485,7 @@ async function runJob(sdk: BotSDK): Promise<void> {
                 screenshot: label => captureScreenshot(sdk, botName, undefined, label),
             },
             stops,
-            tickMs,
+            tickRate: rate,
             onKillable: killed => {
                 killPlan = killed;
             },
@@ -502,7 +508,7 @@ async function runJob(sdk: BotSDK): Promise<void> {
                     params: p.params,
                     stops: [],
                     partOf: runId,
-                    tickMs,
+                    tickRate: rate,
                     ...(inputs?.bank && { bank: inputs.bank }),
                     print,
                     warn,

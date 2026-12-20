@@ -8,27 +8,88 @@ export const BASE_TICK_MS = 400;
 
 /** How long `measureTickMs` watches the tick counter: ~12 ticks at 200 ms, ~6 at 400 ms. */
 export const MEASURE_MS = 2500;
-
+/** How often `measureTickMs` reads the counter: fine against a tick, so the moments it changes are caught. */
+export const MEASURE_POLL_MS = 50;
+/** One `/status` request's limit: a hung gateway ends the measurement (null) instead of the run waiting on it. */
+export const STATUS_TIMEOUT_MS = 2000;
+/** Measured tick lengths are rounded to this. */
 const MEASURE_STEP_MS = 10;
 
 /** A log's tick length: its `tickMs`, else 400 (a log written before the field existed). */
-export function tickMsOf(v: { tickMs?: unknown } | null | undefined): number {
-    const n = v?.tickMs;
+export function tickMsOf(v: object | null | undefined): number {
+    const n = (v as { tickMs?: unknown } | null | undefined)?.tickMs;
     return typeof n === 'number' && Number.isFinite(n) && n > 0 ? n : BASE_TICK_MS;
+}
+
+/**
+ * The tick length a log records: the `tickMs` of its `start` event, or of the `tick-rate` event a run logs when it
+ * measured it after starting; 400 for a log with neither (written before the field existed).
+ */
+export function logTickMs(events: readonly { type: string; tickMs?: unknown }[]): number {
+    const e = events.find(x => (x.type === 'start' || x.type === 'tick-rate') && x.tickMs !== undefined);
+    return tickMsOf(e);
 }
 
 /** Wall-clock milliseconds of a run at `tickMs`, as 400 ms game milliseconds. */
 export const gameMs = (wallMs: number, tickMs: number = BASE_TICK_MS): number => (wallMs * BASE_TICK_MS) / tickMs;
 
-/** Game hours (400 ms ticks) a run lasted: its tick count when known, else its wall duration at `tickMs`. */
-export function gameHours(run: { durationMs: number; tickMs?: number; ticks?: number }): number {
-    const ms = run.ticks !== undefined ? run.ticks * BASE_TICK_MS : gameMs(run.durationMs, tickMsOf(run));
-    return ms / 3_600_000;
+/** Game hours (400 ms ticks) a run lasted: its wall duration at its `tickMs`. */
+export function gameHours(run: { durationMs: number; tickMs?: number }): number {
+    return gameMs(run.durationMs, tickMsOf(run)) / 3_600_000;
 }
 
 /** Wall-clock milliseconds `gameMsSpan` of 400 ms game time takes at `tickMs` (a watchdog threshold on a log). */
 export const wallMs = (gameMsSpan: number, tickMs: number = BASE_TICK_MS): number =>
     (gameMsSpan * tickMs) / BASE_TICK_MS;
+
+/**
+ * What a run records of the engine's tick length: `tickMs`, and `tickMsAssumed` when the gateway could not say and
+ * 400 stands in, so stats can flag the run instead of trusting it.
+ */
+export interface TickRate {
+    tickMs: number;
+    tickMsAssumed?: true;
+}
+
+/** The record's fields as they sit in an event or a result (nothing when it is unknown). */
+export const tickRateFields = (r: TickRate | undefined): TickRate | Record<string, never> =>
+    r ? { tickMs: r.tickMs, ...(r.tickMsAssumed && { tickMsAssumed: true as const }) } : {};
+
+/**
+ * A run's tick rate, which is measured while the run already goes: `get()` is undefined until it is known, `done`
+ * resolves (never rejects) with it, so a run reads it where it can wait, at its end.
+ */
+export interface TickRateSource {
+    get(): TickRate | undefined;
+    done: Promise<TickRate>;
+}
+
+/** A source already known (a test, a caller that measured). */
+export function knownTickRate(rate: TickRate | number): TickRateSource {
+    const r = typeof rate === 'number' ? { tickMs: rate } : rate;
+    return { get: () => r, done: Promise.resolve(r) };
+}
+
+/**
+ * Starts measuring and returns at once. A failed measurement is `warn`ed and recorded as 400 with
+ * `tickMsAssumed`: a measurement never fails a run.
+ */
+export function startTickRate(
+    webOrigin: string,
+    bot: string,
+    warn: (msg: string) => void,
+    opts: MeasureOptions = {},
+): TickRateSource {
+    let rate: TickRate | undefined;
+    const done = measureTickMs(webOrigin, bot, opts).then(ms => {
+        if (ms === null) {
+            warn(`could not measure the engine's tick length from the gateway; assuming ${BASE_TICK_MS} ms`);
+            rate = { tickMs: BASE_TICK_MS, tickMsAssumed: true };
+        } else rate = { tickMs: ms };
+        return rate;
+    });
+    return { get: () => rate, done };
+}
 
 /** The tick length from two samples of one bot's tick counter, rounded to 10 ms; null when it did not advance. */
 export function tickMsFromSamples(a: { tick: number; at: number }, b: { tick: number; at: number }): number | null {
@@ -39,8 +100,15 @@ export function tickMsFromSamples(a: { tick: number; at: number }, b: { tick: nu
 
 type Fetch = (url: string, init?: { signal?: AbortSignal }) => Promise<{ ok: boolean; json(): Promise<unknown> }>;
 
+export interface MeasureOptions {
+    waitMs?: number;
+    fetch?: Fetch;
+    now?: () => number;
+    sleep?: (ms: number) => Promise<void>;
+}
+
 async function sampleTicks(webOrigin: string, fetcher: Fetch, now: () => number) {
-    const res = await fetcher(`${webOrigin}/status`, { signal: AbortSignal.timeout(2000) });
+    const res = await fetcher(`${webOrigin}/status`, { signal: AbortSignal.timeout(STATUS_TIMEOUT_MS) });
     if (!res.ok) return null;
     const at = now();
     const bots = ((await res.json()) as { bots?: Record<string, { inGame?: boolean; tick?: number }> }).bots ?? {};
@@ -51,33 +119,29 @@ async function sampleTicks(webOrigin: string, fetcher: Fetch, now: () => number)
     return { at, ticks: out };
 }
 
-/** How often `measureTickMs` reads the counter: fine against a tick, so the moments it changes are caught. */
-export const MEASURE_POLL_MS = 50;
-
 /**
  * The live engine's tick length in ms, measured from the gateway's `/status` tick counters: polled every
- * `MEASURE_POLL_MS` for `MEASURE_MS`, the tick length being the time between the first and the last change of
- * one in-game bot's counter over the ticks between them (a two-sample reading is off by a whole tick of 12).
- * Returns null when no bot is in game, the counter never advanced twice or the gateway is unreachable, so a
- * caller can fall back (`?? BASE_TICK_MS`) rather than fail a run on a measurement. This is the one source: the
- * engine has no endpoint for it, and a file up.sh wrote would be stale when the engine is started by hand.
+ * `MEASURE_POLL_MS` until `MEASURE_MS` have passed, the tick length being the time between the first and the last
+ * change of a counter over the ticks between them (a two-sample reading is off by a whole tick of 12). `bot`'s own
+ * counter is preferred (the client the run drives); failing that, any other in-game bot's that moved. Every client
+ * of the one engine counts the same ticks. Returns null when no bot is in game, no counter advanced twice or the
+ * gateway is unreachable, so a caller can fall back rather than fail a run on a measurement. This is the one
+ * source: the engine has no endpoint for it, and a file up.sh wrote would be stale when the engine is started by hand.
  */
-export async function measureTickMs(
-    webOrigin: string,
-    opts: { waitMs?: number; fetch?: Fetch; now?: () => number; sleep?: (ms: number) => Promise<void> } = {},
-): Promise<number | null> {
-    const fetcher = opts.fetch ?? (fetch as unknown as Fetch);
+export async function measureTickMs(webOrigin: string, bot: string, opts: MeasureOptions = {}): Promise<number | null> {
+    const fetcher = opts.fetch ?? ((url, init) => fetch(url, init));
     const now = opts.now ?? (() => performance.now());
     const sleep = opts.sleep ?? ((ms: number) => new Promise<void>(r => setTimeout(r, ms)));
     const waitMs = opts.waitMs ?? MEASURE_MS;
     try {
+        const begun = now();
         const start = await sampleTicks(webOrigin, fetcher, now);
         if (!start || start.ticks.size === 0) return null;
         // Per bot: where its counter was first seen to change, and where it last changed.
         const last = new Map<string, { tick: number; at: number }>();
         const first = new Map<string, { tick: number; at: number }>();
         for (const [name, tick] of start.ticks) last.set(name, { tick, at: start.at });
-        for (let waited = 0; waited < waitMs; waited += MEASURE_POLL_MS) {
+        while (now() - begun < waitMs) {
             await sleep(MEASURE_POLL_MS);
             const sample = await sampleTicks(webOrigin, fetcher, now);
             if (!sample) return null;
@@ -88,8 +152,10 @@ export async function measureTickMs(
                 last.set(name, { tick, at: sample.at });
             }
         }
-        for (const [name, from] of first) {
-            const ms = tickMsFromSamples(from, last.get(name)!);
+        const seen = [...first].sort(([a], [b]) => Number(b === bot) - Number(a === bot));
+        for (const [name, from] of seen) {
+            const to = last.get(name);
+            const ms = to ? tickMsFromSamples(from, to) : null;
             if (ms !== null) return ms;
         }
         return null;

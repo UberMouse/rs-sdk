@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
     applyPhaseEvent,
+    applyTaskEvent,
     applyPlanEvent,
     applyRunEvent,
     foldPhase,
@@ -277,7 +278,7 @@ describe('sessions', () => {
 });
 
 /** A plan of walk, fish and bank phases, at t (ms) from 0. */
-const plan = () => {
+const plan = (extra: Record<string, unknown> = {}) => {
     const run = newRun('plan', '2026-10-11T01-00-00-000Z-plan-p', 'b');
     const apply = (t: number, e: Record<string, unknown>) => applyPlanEvent(run, { t, ...e } as LogEvent);
     apply(0, {
@@ -290,11 +291,52 @@ const plan = () => {
         ],
         requires: [],
         stops: [],
+        ...extra,
     });
     const select = (t: number, phase: string) =>
         apply(t, { type: 'select', phase, checks: {}, last: null, inventory: {}, free: 28, bank: null });
     return { run, apply, select };
 };
+
+/** The plan() run with `start` fields on its start event, or a tick-rate event after it. */
+const ratedPlan = (start: Record<string, unknown>, late?: Record<string, unknown>) => {
+    const { run, apply, select } = plan(start);
+    if (late) apply(500, { type: 'tick-rate', ...late });
+    select(1_000, 'fish');
+    apply(61_000, {
+        type: 'phase-end',
+        status: 'done',
+        reason: 'full',
+        durationMs: 60_000,
+        xpGained: { Fishing: 100 },
+    });
+    return run;
+};
+
+const xpTime = (run: ReturnType<typeof plan>['run']) => planStats(run, 61_000).phases[1]!.xpTimeMs;
+
+describe('planStats at another tick length', () => {
+    test('the XP time is game time: doubled at 200 ms, from the start event or a later tick-rate event', () => {
+        expect(xpTime(ratedPlan({}))).toBe(60_000);
+        expect(xpTime(ratedPlan({ tickMs: 200 }))).toBe(120_000);
+        expect(xpTime(ratedPlan({}, { tickMs: 200 }))).toBe(120_000);
+        const st = planStats(ratedPlan({ tickMs: 200 }), 61_000);
+        expect(st.xpTimeMs).toBe(122_000);
+        // wall time is not scaled
+        expect(st.phases[1]!.timeMs).toBe(60_000);
+    });
+
+    test('a task log reads the rate from either event too', () => {
+        const run = newRun('task', '2026-10-11T01-00-00-000Z-fishing', 'b');
+        applyTaskEvent(run, { t: 0, type: 'start', task: 'fishing', params: {}, stops: [] } as LogEvent);
+        expect(run.tickMs).toBe(400);
+        applyTaskEvent(run, { t: 500, type: 'tick-rate', tickMs: 200 } as LogEvent);
+        expect(run.tickMs).toBe(200);
+        const early = newRun('task', '2026-10-11T01-00-00-000Z-fishing', 'b');
+        applyTaskEvent(early, { t: 0, type: 'start', task: 'fishing', params: {}, stops: [], tickMs: 200 } as LogEvent);
+        expect(early.tickMs).toBe(200);
+    });
+});
 
 describe('planStats', () => {
     test('a running plan: time per phase with the open run, XP over finished runs, and the gaps between', () => {

@@ -123,6 +123,8 @@ export interface MethodRuns {
     plans: string[];
     runs: number;
     hours: number;
+    /** Runs whose tick length was not measured and counted at 400 ms (`tickMsAssumed`); absent when none. */
+    assumedTickRuns?: number;
     /** Each skill the method trains: its XP over all the runs' time. */
     xpPerHour: Partial<Record<Skill, number>>;
     /** The last run's date (YYYY-MM-DD). */
@@ -213,6 +215,8 @@ function methodRunsOf(
         gap: {},
     };
     if (!runs.length) return out;
+    const assumed = runs.filter(r => r.tickMsAssumed).length;
+    if (assumed) out.assumedTickRuns = assumed;
 
     const xpOf = (r: TimedResult): Partial<Record<Skill, number>> => {
         const xp: Partial<Record<Skill, number>> = {};
@@ -486,6 +490,7 @@ export function formatMethodRuns(list: MethodRuns[]): string[] {
         }
         const plans = r.plans.length ? r.plans.join(', ') : 'none';
         out.push(`${r.method} (plans: ${plans}) · runs ${r.runs} · ${r.hours.toFixed(2)} h · last ${r.last}`);
+        if (r.assumedTickRuns) out.push(`  ${plural(r.assumedTickRuns, 'run')} with an assumed 400 ms tick length`);
         if (!r.counted) {
             out.push(`  measured ${rates(r.xpPerHour)}`);
             out.push('  no run recording shows the start levels: no floor, no entry');

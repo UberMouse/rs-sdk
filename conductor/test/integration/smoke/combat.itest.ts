@@ -3,6 +3,7 @@ import { expect, test } from 'bun:test';
 import { Items } from '../../../../sdk/test/utils/save-generator';
 import { StateDecoder, readRecording, recordingFile } from '../../../core/drivers/recording';
 import { TICK_MS } from '../../../lib/util';
+import { gameMs, tickMsOf } from '../../../lib/tick-rate';
 import { REPO_ROOT } from '../../../lib/env';
 import { itestTimeout, runTask, withFixtureBot } from '../harness';
 
@@ -194,7 +195,9 @@ test(
                 expect(first.result.status, detail).toBe('done');
                 const settled = /^reached \+150 attack xp; fight settled in (\d+) ticks$/i.exec(first.result.reason);
                 expect(settled, detail).not.toBeNull();
-                expect(first.result.durationMs, detail).toBeGreaterThan(Number(settled![1]) * TICK_MS);
+                // Game time: the wall duration shrinks with the engine's tick length (200 ms vs 400 ms).
+                const gameDurationMs = gameMs(first.result.durationMs, tickMsOf(first.result));
+                expect(gameDurationMs, detail).toBeGreaterThan(Number(settled![1]) * TICK_MS);
 
                 const second = await runTask(name, 'combat', params, ['xp:Attack:1', 'minutes:3']);
                 const again = `${JSON.stringify(second.result)}\n${second.stderr}`;

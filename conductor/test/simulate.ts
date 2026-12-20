@@ -6,6 +6,7 @@ import { TimelineDriver, type TimelineOptions } from '../core/drivers/timeline';
 import type { Command } from '../core/op';
 import { executeTask, type ExecuteOptions } from '../lib/engine';
 import { type PhaseRun, type PlanDef, type PlanResult, runPlan, type RunPlanOptions } from '../lib/plan';
+import type { TickRateSource } from '../lib/tick-rate';
 import type { StopCondition } from '../lib/stop';
 import type { Sinks, TaskResult } from '../lib/task';
 import { straightPaths } from './paths';
@@ -36,6 +37,8 @@ export interface SimulateOptions {
     /** Passed to executeTask as they are (ExecuteOptions). */
     externalStop?: ExecuteOptions['externalStop'];
     partOf?: string;
+    /** The tick rate the run is given (ExecuteOptions.tickRate). */
+    tickRate?: TickRateSource;
 }
 
 export interface Simulation {
@@ -76,6 +79,7 @@ export async function simulate(task: Parameters<typeof executeTask>[0], opts: Si
         ...(opts.bank && { bank: opts.bank }),
         ...(opts.externalStop && { externalStop: opts.externalStop }),
         ...(opts.partOf !== undefined && { partOf: opts.partOf }),
+        ...(opts.tickRate && { tickRate: opts.tickRate }),
     });
     return {
         result,
@@ -106,6 +110,8 @@ export interface SimulatePlanOptions {
     phaseRun?: (run: PhaseRun) => PhaseRun;
     /** RunPlanOptions.onKillable. */
     onKillable?: RunPlanOptions['onKillable'];
+    /** RunPlanOptions.tickRate. */
+    tickRate?: TickRateSource;
 }
 
 /** One phase run of a simulated plan: its own log, and the result it ended with. */
@@ -159,6 +165,7 @@ export async function simulatePlan(plan: PlanDef, opts: SimulatePlanOptions): Pr
         ...(opts.maxWaits !== undefined && { maxWaits: opts.maxWaits }),
         ...(opts.now && { now: opts.now }),
         ...(opts.onKillable && { onKillable: opts.onKillable }),
+        ...(opts.tickRate && { tickRate: opts.tickRate }),
     });
     const runs = logs.map(r => ({
         ...r,

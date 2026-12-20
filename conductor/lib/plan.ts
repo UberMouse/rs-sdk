@@ -17,6 +17,7 @@ import { unknownParamsReason } from './param-keys';
 import { executeTask, inventoryCounts, progressSignature } from './engine';
 import { guardLabel } from './interrupts';
 import { type QuestProgress, QUESTS, questProgress } from './quests';
+import { tickRateFields, type TickRateSource } from './tick-rate';
 import { checkStops, describeStop, type StopCondition, validateStops } from './stop';
 import type { Sinks, TaskDef, TaskResult, TaskStatus } from './task';
 import { countItems, errMessage, exactName, findSkill, INVENTORY_SLOTS, TICK_MS, xpGainedSince } from './util';
@@ -398,8 +399,8 @@ export interface RunPlanOptions {
     stops: StopCondition[];
     /** Wall-clock milliseconds for durations and `minutes:` stops, also given to each phase run. Default game ticks × TICK_MS. */
     now?: () => number;
-    /** The engine's tick length in ms (lib/tick-rate.ts), logged and passed to each phase run. */
-    tickMs?: number;
+    /** The engine's tick length (lib/tick-rate.ts), possibly still measuring: logged and passed to each phase run. */
+    tickRate?: TickRateSource;
     pathfinder?: Pathfinder;
     /** Reads the world between phases. */
     state(): BotWorldState;
@@ -565,7 +566,12 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
     /** The Slayer task as last said in any state the plan or a phase read. */
     const slayerSeen = slayerMemory(change => emit({ type: 'slayer', ...change }));
     let seen: BotWorldState | null = null;
+    /** Game ticks since the plan started (a `ticks:` stop), summed over the states seen; a counter reset rebases. */
+    let planTicks = 0;
+    let lastPlanTick: number | null = null;
     const observe = (s: BotWorldState): BotWorldState => {
+        if (lastPlanTick !== null) planTicks += Math.max(0, s.tick - lastPlanTick);
+        lastPlanTick = s.tick;
         seen = s;
         bankSeen.observe(s);
         bankFirst ??= bankSeen.counts();
@@ -757,7 +763,7 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
             task: `plan:${def.name}`,
             bot: botName,
             runId,
-            ...(opts.tickMs !== undefined && { tickMs: opts.tickMs }),
+            ...tickRateFields(opts.tickRate?.get()),
             status,
             reason,
             params,
@@ -832,10 +838,21 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
         return prev;
     };
 
+    /** Whether the tick rate is in the log: in the start event, else a `tick-rate` event once measured. */
+    let startRateLogged = false;
+    const noteTickRate = (): void => {
+        const rate = opts.tickRate?.get();
+        if (!rate || startRateLogged) return;
+        startRateLogged = true;
+        emit({ type: 'tick-rate', ...tickRateFields(rate) });
+    };
     const finish = async (status: TaskStatus, reason: string): Promise<PlanResult> => {
         // The plan's duration is up to its end; the settle's ticks are not the plan's work.
         endedAt = now();
         if (status === 'done') await settleXp();
+        // Resolved by now but for a plan shorter than the measurement; bounded by it.
+        await opts.tickRate?.done;
+        noteTickRate();
         const result = build(status, reason);
         emit({ type: 'result', ...result });
         say(`${status}: ${reason}`);
@@ -875,12 +892,13 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
         type: 'start',
         plan: def.name,
         bot: botName,
-        ...(opts.tickMs !== undefined && { tickMs: opts.tickMs }),
+        ...tickRateFields(opts.tickRate?.get()),
         phases: params.phases,
         requires: Object.keys(def.requires ?? {}),
         ...(def.needs?.length ? { needs: def.needs.map(needLabel) } : {}),
         stops,
     });
+    startRateLogged = opts.tickRate?.get() !== undefined;
     say(
         `start: ${def.phases.map(p => p.name).join(', ')}${stops.length ? ` until ${stops.map(describeStop).join(' | ')}` : ''}`,
     );
@@ -933,6 +951,7 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
     try {
         for (;;) {
             const s = observe(opts.state());
+            noteTickRate();
             const selectedAt = now();
             // A respawn no phase reported (between two phase runs): the plan's inventory and position
             // assumptions died with the bot, so the runner must look, not carry on.
@@ -942,7 +961,7 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
                     'failed',
                     `died between phases (${respawns} respawn${respawns === 1 ? '' : 's'} since the plan started)${last ? `; last: ${last.phase} ${last.status}: ${last.reason}` : ''}`,
                 );
-            const stop = checkStops(stops, s, xpBefore, selectedAt - startedAt, s.tick - first.tick);
+            const stop = checkStops(stops, s, xpBefore, selectedAt - startedAt, planTicks);
             if (stop) return finish('done', stop);
             const v = view(s);
             // No fight to wait out here: no phase is running, and none is started.
@@ -1026,7 +1045,7 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
             const phaseNow = () => (checkedAt = now());
             const externalStop = (state: BotWorldState): string | null => {
                 const st = observe(state);
-                const planStop = checkStops(stops, st, xpBefore, checkedAt - startedAt, st.tick - first.tick);
+                const planStop = checkStops(stops, st, xpBefore, checkedAt - startedAt, planTicks);
                 if (planStop) {
                     ext.planEnd = { status: 'done', reason: planStop };
                     return planStop;
@@ -1087,7 +1106,7 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
                     rawParams: chosen.params,
                     stops: [],
                     partOf: runId,
-                    ...(opts.tickMs !== undefined && { tickMs: opts.tickMs }),
+                    ...(opts.tickRate && { tickRate: opts.tickRate }),
                     externalStop,
                     // One clock for the plan's stops and the phase's watchdog and durations.
                     now: phaseNow,

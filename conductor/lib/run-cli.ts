@@ -12,6 +12,7 @@ import { readDurableState, REPO_ROOT } from './env';
 import { appendJournalLine, runJournalLine, type JournalLine } from './journal';
 import { isPlan, type PlanDef } from './plan';
 import { captureScreenshot } from './screenshot';
+import { tickRateFields, type TickRateSource } from './tick-rate';
 import { parseStop, type StopCondition } from './stop';
 import type { Sinks, TaskResult } from './task';
 import { errMessage, fileStamp } from './util';
@@ -106,6 +107,8 @@ export interface ResultBase {
     partOf?: string;
     /** The engine's tick length in ms (lib/tick-rate.ts), when known. */
     tickMs?: number;
+    /** `tickMs` is the 400 fallback: the gateway could not say. */
+    tickMsAssumed?: true;
 }
 
 /** The result of a run that never produced one (a usage error, a failed connection, a kill). */
@@ -121,7 +124,9 @@ export function errorResult(
         runId: log?.runId ?? '',
         // Where the engine puts it, so a killed phase's result reads like a finished one's.
         ...(base.partOf !== undefined && { partOf: base.partOf }),
-        ...(base.tickMs !== undefined && { tickMs: base.tickMs }),
+        ...tickRateFields(
+            base.tickMs === undefined ? undefined : { tickMs: base.tickMs, tickMsAssumed: base.tickMsAssumed },
+        ),
         status: 'error',
         reason,
         params: base.params,
@@ -299,6 +304,8 @@ export interface LiveRunOptions extends ResultBase {
     /** The plan's bank record at the phase's start, recorded with the run's inputs (RunInputs.bank). */
     bank?: Record<string, number>;
     stops: StopCondition[];
+    /** The engine's tick length, possibly still measuring: the recording's header holds it when known by then. */
+    tickRate?: TickRateSource;
     print(line: string): void;
     warn(msg: string): void;
 }
@@ -327,7 +334,7 @@ export function openLiveRun(sdk: BotSDK, o: LiveRunOptions): LiveRun {
             params: o.params,
             stops: o.stops,
             ...(o.partOf !== undefined && { partOf: o.partOf }),
-            ...(o.tickMs !== undefined && { tickMs: o.tickMs }),
+            ...tickRateFields(o.tickRate?.get()),
             ...(o.bank && { bank: o.bank }),
         },
         o.warn,
@@ -354,7 +361,8 @@ export function openLiveRun(sdk: BotSDK, o: LiveRunOptions): LiveRun {
         kill(reason, durationMs = Date.now() - startedAt) {
             recorder?.close();
             const open = !log.ended;
-            const result = errorResult(o, reason, durationMs, open ? log : null);
+            const rate = o.tickRate?.get();
+            const result = errorResult({ ...o, ...tickRateFields(rate) }, reason, durationMs, open ? log : null);
             if (open) log.append({ type: 'result', ...result });
             return result;
         },

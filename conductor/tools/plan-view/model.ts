@@ -66,7 +66,7 @@ export interface Run {
     /** The plan's or task's name; from the runId until the start event. */
     name: string;
     startedAt: number;
-    /** The engine's tick length in ms, from the start event (400 when the log has none): XP rates are per 400 ms game hour. */
+    /** The engine's tick length in ms, from the start or tick-rate event (400 when the log has none): XP rates are per 400 ms game hour. */
     tickMs: number;
     endedAt: number | null;
     state: RunState;
@@ -309,10 +309,14 @@ export function applyPlanEvent(run: Run, e: LogEvent): void {
             run.pid = num(e.pid);
             run.session = str(e.session);
             return;
+        case 'tick-rate':
+            // Measured after the run started (lib/tick-rate.ts).
+            run.tickMs = tickMsOf(e);
+            return;
         case 'start':
             run.name = str(e.plan) ?? run.name;
             run.startedAt = e.t;
-            run.tickMs = tickMsOf({ tickMs: e.tickMs });
+            run.tickMs = tickMsOf(e);
             run.phases = phasesOf(e.phases);
             run.requires = Array.isArray(e.requires) ? e.requires.filter(x => typeof x === 'string') : [];
             run.stops = Array.isArray(e.stops) ? e.stops : [];
@@ -398,10 +402,13 @@ export function applyTaskEvent(run: Run, e: LogEvent): void {
             run.pid = num(e.pid);
             run.session = str(e.session);
             return;
+        case 'tick-rate':
+            run.tickMs = tickMsOf(e);
+            return;
         case 'start':
             run.name = str(e.task) ?? run.name;
             run.startedAt = e.t;
-            run.tickMs = tickMsOf({ tickMs: e.tickMs });
+            run.tickMs = tickMsOf(e);
             run.phases = [{ phase: run.name, task: run.name, params: e.params ?? null }];
             run.stops = Array.isArray(e.stops) ? e.stops : [];
             run.runs = [

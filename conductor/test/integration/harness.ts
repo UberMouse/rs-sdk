@@ -40,9 +40,17 @@ const TIMEOUT_MARGIN_MS = 30_000;
 /** Variables loadBotEnv exports (sdk/runner.ts loadEnvFile) from the last bot's bot.env; children read their own bot.env. */
 const BOT_ENV_KEYS = ['BOT_USERNAME', 'PASSWORD', 'SERVER', 'GATEWAY_URL', 'SHOW_CHAT', 'TELEMETRY'];
 
-/** Task run time from the `minutes:N` stops (the earliest ends the run), if any. */
+/** The slowest tick length (upstream's 400 ms): a `ticks:N` stop takes at most this long however fast the engine runs. */
+const SLOWEST_TICK_MS = 400;
+
+/** Task run time from the `minutes:N` and `ticks:N` stops (the earliest ends the run), if any. */
 function taskMinutes(until: string[]): number | undefined {
-    const m = until.flatMap(u => (/^minutes:(\d+(?:\.\d+)?)$/.exec(u) ? [Number(u.slice('minutes:'.length))] : []));
+    const m = until.flatMap(u => {
+        const wall = /^minutes:(\d+(?:\.\d+)?)$/.exec(u);
+        if (wall) return [Number(wall[1])];
+        const ticks = /^ticks:(\d+(?:\.\d+)?)$/.exec(u);
+        return ticks ? [(Number(ticks[1]) * SLOWEST_TICK_MS) / 60_000] : [];
+    });
     return m.length > 0 ? Math.min(...m) : undefined;
 }
 

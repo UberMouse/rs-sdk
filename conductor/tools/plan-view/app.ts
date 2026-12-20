@@ -420,7 +420,8 @@ function runHeader(reply: RunReply): HTMLElement {
         .map(x => {
             const minutes =
                 typeof x === 'object' && x !== null && 'kind' in x && x.kind === 'minutes' && 'minutes' in x;
-            return minutes ? `${x.minutes} min` : JSON.stringify(x);
+            const ticks = typeof x === 'object' && x !== null && 'kind' in x && x.kind === 'ticks' && 'ticks' in x;
+            return minutes ? `${x.minutes} min` : ticks ? `${x.ticks} ticks` : JSON.stringify(x);
         })
         .join(', ');
     return h(
