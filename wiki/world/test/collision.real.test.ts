@@ -82,3 +82,14 @@ test('walled shuts every door for its run, a nested edit too, and opens them aga
     ).toThrow('mid-run');
     expect(doors()).toEqual([true, true]);
 });
+
+// Door (3107,3162) has angle 3: it swings onto (3106,3162), which the open model blocks.
+const swing = (): boolean => collisionPaths.walkable(0, 3106, 3162);
+test('walling a diagonal door frees the tile it swings onto, and the undo blocks it again', () => {
+    expect(swing()).toBe(false);
+    expect(reachCollision.walled!(() => swing())).toBe(true);
+    expect(swing()).toBe(false);
+    const door = { tile: { level: 0, x: 3107, z: 3162 }, shape: 9, angle: 3 };
+    expect(reachCollision.edited({ close: [door], open: [] }, swing)).toBe(true);
+    expect(swing()).toBe(false);
+});

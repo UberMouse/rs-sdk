@@ -3,7 +3,7 @@
 // imports 23 MB of JSON), so place.ts and connectors.ts take the interface and only the build imports this.
 import { collisionPaths, SLASH_WEBS } from '../../conductor/actions/paths';
 import collisionData from '../../sdk/collision-data.json';
-import { initPathfinding, isZoneAllocated } from '../../sdk/pathfinding';
+import { initPathfinding, isZoneAllocated, setDoorCollision } from '../../sdk/pathfinding';
 import * as rsmod from '../../server/vendor/rsmod-pathfinder';
 import type { StepCollision } from './place';
 import type { ReachCollision, WallEdit } from './reach';
@@ -88,17 +88,23 @@ export const reachCollision: ReachCollision & TeleportCollision & Pick<StepColli
                     undo.push(() => rsmod.changeLoc(d.x, d.z, d.level, 1, 1, d.blockrange, false, true));
                 }
             // A gated door the bundle has open (sdk/pathfinding.ts masks every door it lists) is walled again
-            // as the data placed it; one it left walled (a one-way door, a door the data's list lacks) stays so.
+            // as the data placed it; one it left walled (a one-way door) stays so.
             // Inside a walled run each is walled already; walling it again would open it on the undo.
             for (const { tile } of walling ? [] : edits.close) {
                 const { level, x, z } = tile;
                 const d = collisionPaths.doorAt(level, x, z);
                 if (!d || !once(closed, level, x, z)) continue;
                 if (d.shape === 9 || d.shape === 10) {
-                    // A ground-layer door (a diagonal door, a web): its whole tile.
+                    // A ground-layer door (a diagonal door, a web): its whole tile. A diagonal door (shape 9) is closed
+                    // the SDK's way, which also frees the tile it swings onto; a web (shape 10) has no such tile.
                     if (!collisionPaths.walkable(level, x, z)) continue;
-                    rsmod.changeLoc(x, z, level, 1, 1, d.blockrange, false, true);
-                    undo.push(() => rsmod.changeLoc(x, z, level, 1, 1, d.blockrange, false, false));
+                    if (d.shape === 9) {
+                        setDoorCollision(d, true);
+                        undo.push(() => setDoorCollision(d, false));
+                    } else {
+                        rsmod.changeLoc(x, z, level, 1, 1, d.blockrange, false, true);
+                        undo.push(() => rsmod.changeLoc(x, z, level, 1, 1, d.blockrange, false, false));
+                    }
                 } else {
                     rsmod.changeWall(x, z, level, d.angle, d.shape, d.blockrange, false, true);
                     undo.push(() => rsmod.changeWall(x, z, level, d.angle, d.shape, d.blockrange, false, false));

@@ -87,23 +87,22 @@ export const SLASH_WEBS: readonly DoorInfo[] = [
     // Varrock Sewers, the way to the moss giants.
     slashWeb(0, 3210, 9898, 1),
 ];
-/** The webs, masked open in the collision index and known as doors. */
-const MASKED: readonly DoorInfo[] = SLASH_WEBS;
-let maskedOpenDone = false;
-/** Unblocks the MASKED tiles (SLASH_WEBS), once, after the SDK's own door index has been built. */
-function maskDoorsAndWebs(): void {
+let websOpenDone = false;
+/** Unblocks the SLASH_WEBS tiles, once, after the SDK's own door index has been built. */
+function maskWebs(): void {
     initPathfinding();
-    if (maskedOpenDone) return;
-    maskedOpenDone = true;
-    for (const d of MASKED) rsmod.changeLoc(d.x, d.z, d.level, 1, 1, d.blockrange, false, false);
+    if (websOpenDone) return;
+    websOpenDone = true;
+    for (const d of SLASH_WEBS) rsmod.changeLoc(d.x, d.z, d.level, 1, 1, d.blockrange, false, false);
 }
 const sameDoor = (a: DoorInfo, b: DoorInfo) => a.level === b.level && a.x === b.x && a.z === b.z;
-const isMasked = (d: DoorInfo) => MASKED.some(e => sameDoor(e, d));
-const maskedAt = (level: number, x: number, z: number) => MASKED.find(d => d.level === level && d.x === x && d.z === z);
+const isWeb = (d: DoorInfo) => SLASH_WEBS.some(e => sameDoor(e, d));
+const webAt = (level: number, x: number, z: number) =>
+    SLASH_WEBS.find(d => d.level === level && d.x === x && d.z === z);
 
-/** A door of the SDK's index or one of MASKED stands on the tile. */
+/** A door of the SDK's index or one of SLASH_WEBS stands on the tile. */
 const doorKnownAt = (level: number, x: number, z: number): boolean =>
-    maskedAt(level, x, z) !== undefined || getDoorAt(level, x, z) !== undefined;
+    webAt(level, x, z) !== undefined || getDoorAt(level, x, z) !== undefined;
 
 /**
  * The route with a waypoint on each door's tile (any door of the SDK's index, a web, a diagonal door) and on the
@@ -165,9 +164,9 @@ export const collisionPaths: Pathfinder = {
                 waypoints: [],
                 error: 'Source zone not allocated (no collision data for current position)',
             };
-        maskDoorsAndWebs();
-        // A door the walk gave up on is walled again for this query; the SDK re-walls only its own kind.
-        const shut = avoid.filter(isMasked);
+        maskWebs();
+        // A web the walk gave up on is walled again for this query; the SDK re-walls only its own kind.
+        const shut = avoid.filter(isWeb);
         // An occupied tile is walled for this query only, if it is open now (a tile with a wall or loc keeps its
         // flags) and its zone is allocated (walling an unallocated zone would allocate it, open, for every later query).
         const taken = occupied.filter(
@@ -190,7 +189,7 @@ export const collisionPaths: Pathfinder = {
                 to.x,
                 to.z,
                 MAX_WAYPOINTS,
-                avoid.filter(d => !isMasked(d)),
+                avoid.filter(d => !isWeb(d)),
             );
         } finally {
             for (const d of shut) rsmod.changeLoc(d.x, d.z, d.level, 1, 1, d.blockrange, false, false);
@@ -218,16 +217,16 @@ export const collisionPaths: Pathfinder = {
     },
     doorsAlong: waypoints => {
         // The door index fills on load, which findDoorsAlongPath alone does not trigger.
-        maskDoorsAndWebs();
+        maskWebs();
         const found = findDoorsAlongPath([...waypoints]);
         for (const wp of waypoints)
             for (const [dx, dz] of CROSS_OFFSETS) {
-                const d = maskedAt(wp.level, wp.x + dx, wp.z + dz);
+                const d = webAt(wp.level, wp.x + dx, wp.z + dz);
                 if (d && !found.some(f => sameDoor(f, d))) found.push(d);
             }
         return found;
     },
-    doorAt: (level, x, z) => getDoorAt(level, x, z) ?? maskedAt(level, x, z),
+    doorAt: (level, x, z) => getDoorAt(level, x, z) ?? webAt(level, x, z),
     walkable: isTileWalkable,
     // The server's `lineofwalk` between the two tiles (hasLineOfWalk, as skill_firemaking's push_player uses it).
     canStep(level, x, z, dx, dz) {

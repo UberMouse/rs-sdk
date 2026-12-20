@@ -103,7 +103,7 @@ const DIAGONAL_DOOR_OPEN_OFFSET: ReadonlyArray<readonly [number, number]> = [[0,
  * Switch a door between closed (add=true) and open (add=false) collision.
  * The SDK's default model is every door open.
  */
-function setDoorCollision(door: DoorInfo, add: boolean): void {
+export function setDoorCollision(door: DoorInfo, add: boolean): void {
     if (door.shape === WALL_DIAGONAL) {
         const [dx, dz] = DIAGONAL_DOOR_OPEN_OFFSET[door.angle & 3]!;
         rsmod.changeLoc(door.x, door.z, door.level, 1, 1, door.blockrange, false, add);

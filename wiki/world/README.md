@@ -115,9 +115,9 @@ gate row makes (`deriveScriptedMoves` in `sources/gate-landings.ts`, below); tel
 `DBROW_TELEPORTS` in `gates.ts` (`sources/dbrow-teleports.ts`, below), and the curated teleports and moves of
 `CURATED_CROSSINGS` (`sources/curated-crossings.ts`, below).
 Every curated entry cites its script, and the build fails on a candidate nobody reviewed. The doors the collision
-data lists are walked through as the walker opens them; its list has no diagonal (shape 9) door, so every placed
-one the plain door script opens is in `EXTRA_DOORS` (`conductor/actions/paths.ts`), shared by the walker and the
-fill, and `test/collision.real.test.ts` fails on one left out.
+data lists are walked through as the walker opens them. Since the rev 291 collision refresh `sdk/collision-data.json`
+lists every diagonal (shape 9) door too: `sdk/pathfinding.ts` masks each one open and blocks the tile it swings onto,
+and the walker (`conductor/actions/paths.ts`) masks only `SLASH_WEBS` itself.
 
 ### The crossing model
 
