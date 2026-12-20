@@ -317,3 +317,31 @@ test(
     },
     itestTimeout({ taskMinutes: 6 }),
 );
+
+// The Lumbridge cow field east of the chicken coop: cows drop a Cowhide and bones on the kill tile.
+const COWS = { x: 3257, z: 3277, radius: 12 };
+
+test(
+    'combat loot picks up the Cowhide of its own kill and buries the bones (Iron Man safe loot)',
+    async () => {
+        await withFixtureBot(
+            { position: { x: 3253, z: 3279 }, skills: { Attack: 40, Strength: 40, Defence: 40, Hitpoints: 40 } },
+            async ({ name }) => {
+                const run = await runTask(
+                    name,
+                    'combat',
+                    { target: 'Cow', skill: 'Strength', area: COWS, loot: ['Cowhide'], buryBones: true },
+                    ['xp:Strength:2400', 'minutes:4'],
+                );
+                const detail = `${JSON.stringify(run.result)}\n${run.stderr}`;
+                // The field's cows are shared and slow to respawn: running out of free ones is no failure of the loot.
+                if (run.result.status !== 'done')
+                    expect(run.result.reason, detail).toBe('fight: no free reachable Cow in the area');
+                expect(run.result.diagnostics?.lootPicked, detail).toBeGreaterThan(0);
+                expect(run.result.inventoryDelta.Cowhide, detail).toBeGreaterThan(0);
+            },
+            { connect: false },
+        );
+    },
+    itestTimeout({ taskMinutes: 4 }),
+);

@@ -5,7 +5,7 @@ import { type Effect, TimelineDriver, type TimelineOptions } from '../../core/dr
 import { WALK_MAX_TICKS } from '../../actions/walk';
 import type { StopCondition } from '../../lib/stop';
 import { stepBudgetTicks } from '../../lib/task';
-import combat, { AFTER_WALK_TICKS, ATTACK_RETRY_TICKS } from '../../tasks/combat';
+import combat, { AFTER_WALK_TICKS, ATTACK_RETRY_TICKS, KILL_LOOT_WINDOW_TICKS } from '../../tasks/combat';
 import { fakePaths } from '../paths';
 import { consume, walking } from '../react';
 import { simulate, type Simulation } from '../simulate';
@@ -18,7 +18,7 @@ const CHICKEN = 5;
 const FEATHER = 314;
 /** Unarmed, on Punch (trains Attack), standing in the coop. */
 const base = world().player({ at: COOP }).skill('Attack', 1, 0).combatStyle(0);
-const chickenAt = (w: World, x = COOP.x + 1, z = COOP.z, opts: { combatLevel?: number } = {}) =>
+const chickenAt = (w: World, x = COOP.x + 1, z = COOP.z, opts: NonNullable<Parameters<World['npc']>[3]> = {}) =>
     w.npc('Chicken', x, z, { index: CHICKEN, options: ['Attack'], ...opts });
 const coop = chickenAt(base);
 const ATTACK = 'Attack Chicken';
@@ -44,6 +44,16 @@ const fightBetween = (from: number, until: number, w: World, i: number) =>
 
 /** Five feathers dropped beside the bot. */
 const feathersDropped = (w: World) => w.ground('Feather', COOP.x + 1, COOP.z, 5, { id: FEATHER });
+
+/**
+ * A fight from tick 2 to `killAt` with the chicken at COOP+1; whatever `drop` adds from the kill on lies where it died
+ * (the bot's own drop, so loot takes it). `drop` applies from tick `killAt` only.
+ */
+const killedThenDrop = (drop: (w: World) => World, killAt = 6, n = 40) =>
+    base.series(n, (w, i) => {
+        if (i >= killAt) return drop(w.fighting(false).skill('Attack', 1, 25));
+        return chickenAt(i >= 2 ? w.fighting(CHICKEN) : w);
+    });
 
 /** Food eaten heals `hp` on top of the scripted HP, besides leaving the inventory (`consume`). */
 const healing =
@@ -543,6 +553,14 @@ describe('combat: style and equipment', () => {
     });
 });
 
+/** Nine feathers on the nine tiles around the chicken's. */
+const nineFeathers = (w: World) => {
+    let ground = w;
+    for (let i = 0; i < 9; i++)
+        ground = ground.ground('Feather', COOP.x + (i % 3), COOP.z - 1 + Math.floor(i / 3), 1, { id: FEATHER });
+    return ground;
+};
+
 describe('combat: bones and loot', () => {
     const bury = { options: [{ text: 'Bury', opIndex: 1 }] };
 
@@ -557,13 +575,12 @@ describe('combat: bones and loot', () => {
     });
 
     test('big bones (a giant drops them) are picked up and buried like bones', async () => {
-        const ground = coop.ground('Big bones', COOP.x + 1, COOP.z + 1, 1, { id: 532 });
         const picked = await simulate(combat, {
             params: { ...PARAMS, buryBones: true },
-            timeline: ground.series(1),
+            timeline: killedThenDrop(w => w.ground('Big bones', COOP.x + 1, COOP.z + 1, 1, { id: 532 })),
             respond: a => (a.type === 'pickupItem' ? { success: false, message: 'stop here' } : undefined),
         });
-        expect(picked.sends[0]).toBe('take Big bones');
+        expect(picked.sends).toContain('take Big bones');
         const buried = await simulate(combat, {
             params: { ...PARAMS, buryBones: true },
             timeline: [coop.inv('Big bones', 1, bury).build(), ...kill(coop).slice(1)],
@@ -576,10 +593,10 @@ describe('combat: bones and loot', () => {
         for (const name of ['Babydragon bones', 'Dragon bones']) {
             const picked = await simulate(combat, {
                 params: { ...PARAMS, buryBones: true },
-                timeline: coop.ground(name, COOP.x + 1, COOP.z + 1, 1, { id: 534 }).series(1),
+                timeline: killedThenDrop(w => w.ground(name, COOP.x + 1, COOP.z + 1, 1, { id: 534 })),
                 respond: a => (a.type === 'pickupItem' ? { success: false, message: 'stop here' } : undefined),
             });
-            expect(picked.sends[0]).toBe(`take ${name}`);
+            expect(picked.sends).toContain(`take ${name}`);
             const buried = await simulate(combat, {
                 params: { ...PARAMS, buryBones: true },
                 timeline: [coop.inv(name, 1, { ...bury, id: 534 }).build(), ...kill(coop).slice(1)],
@@ -634,34 +651,40 @@ describe('combat: bones and loot', () => {
     });
 
     test('loot that fails is skipped, and nine failures in a row fail the run', async () => {
-        let ground = base;
-        for (let i = 0; i < 9; i++)
-            ground = ground.ground('Feather', COOP.x + (i % 3), COOP.z + Math.floor(i / 3), 1, { id: FEATHER });
         const r = await simulate(combat, {
             params: { ...PARAMS, loot: ['Feather'] },
-            timeline: ground.series(1),
+            timeline: killedThenDrop(nineFeathers),
             respond: a => (a.type === 'pickupItem' ? { success: false, message: 'not connected' } : undefined),
         });
         expect(r.result.reason).toBe('loot: looting keeps failing (last: not connected)');
-        expect(r.sends).toEqual(Array<string>(9).fill('take Feather'));
+        expect(r.sends.filter(s => s === 'take Feather')).toHaveLength(9);
         expect(logged(r)).toEqual(Array<string>(9).fill('loot Feather failed: not connected'));
     });
 });
 
-/** The k-th feather's own tile within reach; it is present for three ticks, and once skipped loot does not apply until the next. */
-const tile = (k: number) => ({ x: COOP.x - 2 + (k % 5), z: COOP.z - 1 + Math.floor(k / 5) });
+/** Where the k-th chicken stands: a second set of nine tiles after the ninth, as a pile that left view is not new within a grace. */
+const chickenSpot = (k: number) => ({ x: COOP.x + 1 + 3 * Math.floor(k / 9), z: COOP.z });
 
-/** One feather per three ticks, each on its own tile; with `gained`, a feather is in the inventory after that one. */
+/** The k-th feather's own tile, within one of where its chicken stands. */
+const tile = (k: number) => {
+    const c = chickenSpot(k);
+    return { x: c.x + (k % 3) - 1, z: c.z + (Math.floor(k / 3) % 3) - 1 };
+};
+
+/** Ticks per feather in `spaced`: the chicken is fought on ticks 1 to 4 (long enough that no idle wait skips the fight) and the feather lies on the rest. */
+const PERIOD = 10;
+
+/** One kill and its feather per PERIOD ticks, each feather on its own tile; with `gained`, a feather is in the inventory after that one. */
 const spaced = (items: number, gained?: { k: number }) =>
-    base.series(items * 3 + 90, (w, i) => {
-        const k = Math.floor(i / 3);
+    base.series(items * PERIOD + 90, (w, i) => {
+        const k = Math.floor(i / PERIOD);
+        const phase = i % PERIOD;
         let out = w;
-        if (gained && i > gained.k * 3) out = out.inv('Feather', 1, { id: FEATHER });
-        if (k < items) {
-            const t = tile(k);
-            out = out.ground('Feather', t.x, t.z, 1, { id: FEATHER });
-        }
-        return out;
+        if (gained && i > gained.k * PERIOD + 9) out = out.inv('Feather', 1, { id: FEATHER });
+        if (k >= items) return out;
+        if (phase < 5) return chickenAt(phase >= 1 ? out.fighting(CHICKEN) : out, chickenSpot(k).x, chickenSpot(k).z);
+        const t = tile(k);
+        return out.ground('Feather', t.x, t.z, 1, { id: FEATHER });
     });
 
 describe('combat: loot failure limits', () => {
@@ -678,21 +701,23 @@ describe('combat: loot failure limits', () => {
     test('a successful pickup resets the count', async () => {
         const winner = tile(8);
         const r = await simulate(combat, {
-            params: { ...PARAMS, loot: ['Feather'] },
+            params: { ...PARAMS, loot: ['Feather'], respawnWaitTicks: 500 },
             timeline: spaced(17, { k: 8 }),
+            react: walking(),
+            stops: [{ kind: 'ticks', amount: 17 * PERIOD }] as unknown as StopCondition[],
             respond: a =>
                 a.type === 'pickupItem' && !(a.x === winner.x && a.z === winner.z)
                     ? { success: false, message: 'not connected' }
                     : undefined,
         });
-        expect(r.sends.filter(s => s === 'take Feather')).toHaveLength(17);
+        expect(r.sends.filter(s => s === 'take Feather').length).toBeGreaterThanOrEqual(17);
         expect(r.result.reason).not.toContain('looting keeps failing');
     });
 
     test('a skipped item is lootable again after the skip window', async () => {
         const r = await simulate(combat, {
             params: { ...PARAMS, loot: ['Feather'] },
-            timeline: chickenAt(feathersDropped(base)).series(1),
+            timeline: killedThenDrop(feathersDropped, 6, 120),
             respond: a => (a.type === 'pickupItem' ? { success: false, message: 'not connected' } : undefined),
         });
         expect(r.sends.filter(s => s === 'take Feather').length).toBeGreaterThanOrEqual(2);
@@ -871,18 +896,22 @@ describe('combat: targetRange visible', () => {
         });
 
         test('loot outside the area is picked up in visible mode only', async () => {
-            const w = away.ground('Feather', FAR.x + 2, FAR.z, 1, { id: FEATHER });
+            const w = away.series(40, (f, i) =>
+                i >= 6
+                    ? f.fighting(false).ground('Feather', FAR.x + 2, FAR.z, 1, { id: FEATHER })
+                    : chickenAt(i >= 2 ? f.fighting(CHICKEN) : f, FAR.x + 1, FAR.z),
+            );
             const params = { ...VISIBLE, loot: ['Feather'] };
             const visible = await simulate(combat, {
                 params,
-                timeline: w.series(2),
+                timeline: w,
                 respond: a => (a.type === 'pickupItem' ? { success: false, message: 'stop here' } : undefined),
             });
-            expect(visible.steps[0]).toBe('loot');
-            expect(visible.sends[0]).toBe('take Feather');
+            expect(visible.steps).toContain('loot');
+            expect(visible.sends).toContain('take Feather');
             const area = await simulate(combat, {
                 params: { ...PARAMS, loot: ['Feather'] },
-                timeline: w.series(2),
+                timeline: w,
                 pathfinder: noRoute,
             });
             expect(area.steps[0]).toBe('return-to-area');
@@ -997,19 +1026,20 @@ describe('combat: Ranged', () => {
     });
 
     test('arrows on the ground are looted before giving up, then wielded again', async () => {
-        const empty = archerAlone(0);
-        const fallen = empty.ground(ARROW, COOP.x + 2, COOP.z, 3, { id: 882 });
         const r = await simulate(combat, {
             params: { ...BOW_PARAMS, loot: [ARROW] },
-            // The last arrow is gone on tick 1, the idle wait ends on tick 3, the pickup lands on tick 4, the wield on 5.
-            timeline: [
-                archerAlone(1).build(),
-                ...[1, 2, 3].map(t => fallen.tick(t).build()),
-                archerAlone(0, 3).tick(4).build(),
-                ...archerAlone(3).series(40, (w, i) => w.tick(5 + i)),
-            ],
+            // The last arrow is shot on tick 1 and lands beside the chicken, which dies on tick 3; the pickup lands on tick 6.
+            timeline: base.series(60, (_, i) => {
+                const at = COOP.x + 2;
+                if (i === 0) return chickenAt(archerAlone(1), at);
+                if (i < 3) return chickenAt(archerAlone(0).fighting(CHICKEN), at);
+                if (i < 6) return archerAlone(0).ground(ARROW, at, COOP.z, 3, { id: 882 });
+                return i < 8 ? archerAlone(0, 3) : archerAlone(3);
+            }),
         });
-        expect(r.sends.slice(0, 2)).toEqual([`take ${ARROW}`, `Wield ${ARROW}`]);
+        expect(r.sends).toContain(`take ${ARROW}`);
+        expect(r.sends).toContain(`Wield ${ARROW}`);
+        expect(r.sends.indexOf(`take ${ARROW}`)).toBeLessThan(r.sends.indexOf(`Wield ${ARROW}`));
         expect(r.result.reason).toBe('fight: no free reachable Chicken in the area');
     });
 
@@ -1966,14 +1996,15 @@ describe('combat: kills, loot and full-pack diagnostics', () => {
     test('fullPackTicks grows while loot lies in reach and the pack is full; a free slot stops it', async () => {
         const r = await simulate(combat, {
             params: { ...PARAMS, loot: ['Feather'] },
-            timeline: fightThenGone(8, w => fullPack(feathersDropped(w))),
-            stops: xp(25),
+            // The feathers drop with the kill on tick 8, and the pack is full from then on.
+            timeline: fightThenGone(8, (w, i) => (i >= 8 ? fullPack(feathersDropped(w)) : w)),
+            stops: [{ kind: 'ticks', amount: 16 }] as unknown as StopCondition[],
         });
         expect(r.result.diagnostics?.fullPackTicks).toBeGreaterThan(0);
         expect(r.result.diagnostics?.lootPicked).toBe(0);
         const open = await simulate(combat, {
             params: { ...PARAMS, loot: ['Feather'] },
-            timeline: fightThenGone(8, w => feathersDropped(w)),
+            timeline: fightThenGone(8, (w, i) => (i >= 8 ? feathersDropped(w) : w)),
             stops: xp(25),
         });
         expect(open.result.diagnostics?.fullPackTicks).toBe(0);
@@ -2108,5 +2139,168 @@ describe('combat: seenOutsideArea diagnostic', () => {
             const b = await simulate(combat, { params: edgeParams, timeline: far.series(1) });
             expect(b.result.warnings).toHaveLength(1);
         });
+    });
+});
+
+const takes = (r: Simulation) => r.sends.filter(s => s.startsWith('take'));
+
+const stack = (n: number) => (w: World) => w.ground('Feather', COOP.x + 1, COOP.z, n, { id: FEATHER });
+
+// Fight 2-5, drop 6-9, picked up (gone) 10-15, fight again 16-19, second drop from 20.
+const rekill = (second: boolean) =>
+    base.series(60, (w, i) => {
+        if (i < 2) return chickenAt(w);
+        if (i < 6) return chickenAt(w.fighting(CHICKEN));
+        if (i < 10) return stack(1)(w.fighting(false));
+        if (i < 16) return w.fighting(false);
+        if (second && i < 20) return chickenAt(w.fighting(CHICKEN));
+        return second && i >= 20 ? stack(1)(w.fighting(false)) : w.fighting(false);
+    });
+
+describe("combat: loot is limited to the bot's own kills (Iron Man safety)", () => {
+    const FAR_TILE = { x: COOP.x - 3, z: COOP.z + 3 };
+    const params = { ...PARAMS, loot: ['Feather'] };
+    const run = (timeline: ReturnType<typeof killedThenDrop>) =>
+        simulate(combat, { params, timeline, stops: [{ kind: 'ticks', amount: 30 }] as unknown as StopCondition[] });
+
+    test('an item that appears on the kill tile after the kill is looted', async () => {
+        const r = await run(killedThenDrop(feathersDropped));
+        expect(takes(r)).toContain('take Feather');
+    });
+
+    test('an item already on the ground before the kill is not looted, even on the kill tile', async () => {
+        const r = await run(killedThenDrop(w => w, 6).map(s => feathersDropped(world(s)).build()));
+        expect(takes(r)).toEqual([]);
+    });
+
+    test('an item that appears far from any kill tile after the kill is not looted', async () => {
+        const r = await run(killedThenDrop(w => w.ground('Feather', FAR_TILE.x, FAR_TILE.z, 1, { id: FEATHER })));
+        expect(takes(r)).toEqual([]);
+    });
+
+    test('an item that appears long after the kill is not looted', async () => {
+        const r = await run(
+            killedThenDrop(w => w, 6).map((s, i) =>
+                i >= 6 + KILL_LOOT_WINDOW_TICKS + 2 ? feathersDropped(world(s)).build() : s,
+            ),
+        );
+        expect(takes(r)).toEqual([]);
+    });
+
+    test('a stack added to on the kill tile (already in view before) is not looted', async () => {
+        // One feather lay there already; the kill adds more to the same item id and tile: it is one shared stack.
+        const tl = killedThenDrop(w => w.ground('Feather', COOP.x + 1, COOP.z, 6, { id: FEATHER })).map((s, i) =>
+            i < 6
+                ? world(s)
+                      .ground('Feather', COOP.x + 1, COOP.z, 1, { id: FEATHER })
+                      .build()
+                : s,
+        );
+        const r = await run(tl);
+        expect(takes(r)).toEqual([]);
+    });
+
+    test('a fight that stops with the NPC alive leaves loot rights for the window only', async () => {
+        // Fighting from tick 2, broken off on tick 6 with the chicken still standing; a pile shows up 60 ticks later.
+        const alive = base.series(100, (w, i) => chickenAt(i >= 2 && i < 6 ? w.fighting(CHICKEN) : w));
+        const late = alive.map((s, i) => (i >= 66 ? feathersDropped(world(s)).build() : s));
+        const r = await simulate(combat, {
+            params,
+            timeline: late,
+            stops: [{ kind: 'ticks', amount: 90 }] as unknown as StopCondition[],
+        });
+        expect(takes(r)).toEqual([]);
+    });
+
+    test('fighting that flickers off for a look before the kill does not lose its loot', async () => {
+        // Fighting 2-5, a look at tick 6 where it reads off with the chicken alive, the chicken gone from tick 7.
+        const tl = base.series(40, (w, i) => {
+            if (i < 2) return chickenAt(w);
+            if (i < 6) return chickenAt(w.fighting(CHICKEN));
+            if (i === 6) return chickenAt(w);
+            return i >= 9 ? feathersDropped(w) : w;
+        });
+        const r = await run(tl);
+        expect(takes(r)).toContain('take Feather');
+    });
+
+    test('a pile that leaves view for a tick and returns beside a fresh kill is not looted', async () => {
+        const tl = killedThenDrop(w => w, 6).map((s, i) => (i < 4 || i >= 8 ? feathersDropped(world(s)).build() : s));
+        const r = await run(tl);
+        expect(takes(r)).toEqual([]);
+    });
+
+    test('a stack that grows after it became ours stops being ours', async () => {
+        const grew = killedThenDrop(w => w, 6).map((s, i) => (i >= 8 ? stack(i >= 12 ? 8 : 5)(world(s)).build() : s));
+        const steady = killedThenDrop(w => w, 6).map((s, i) => (i >= 8 ? stack(5)(world(s)).build() : s));
+        const a = await run(grew);
+        const b = await run(steady);
+        expect(takes(b).length).toBeGreaterThan(0);
+        expect(takes(a).length).toBeLessThan(takes(b).length);
+    });
+
+    test('a second kill on the same tile soon after the first drop was picked up is looted', async () => {
+        const a = await run(rekill(true));
+        const b = await run(rekill(false));
+        expect(takes(b).length).toBeGreaterThan(0);
+        expect(takes(a).length).toBeGreaterThan(takes(b).length);
+    });
+
+    test('an item joining our non-stackable item on its tile (a second entry) stops being ours', async () => {
+        const joined = killedThenDrop(w => w, 6).map((s, i) =>
+            i >= 8 ? stack(1)(stack(1)(world(s))).build() : i >= 6 ? stack(1)(world(s)).build() : s,
+        );
+        const alone = killedThenDrop(w => w, 6).map((s, i) => (i >= 6 ? stack(1)(world(s)).build() : s));
+        const a = await run(joined);
+        const b = await run(alone);
+        expect(takes(b).length).toBeGreaterThan(0);
+        expect(takes(a).length).toBeLessThan(takes(b).length);
+    });
+
+    test('an item dropped beside the chicken mid-fight (arrows) counts once the fight is observed', async () => {
+        const r = await run(
+            killedThenDrop(w => w, 12, 40).map((s, i) => (i >= 4 ? feathersDropped(world(s)).build() : s)),
+        );
+        expect(takes(r)).toContain('take Feather');
+    });
+});
+
+describe('combat: loot after a recorded chicken kill (conductor4 ticks 1263-1284)', () => {
+    const RAW = { id: 2138 };
+    const OLD = { x: COOP.x - 4, z: COOP.z };
+    const SECOND = 6;
+    // Chicken 5 dies on tick 6 (the corpse stays listed at 0 HP for ticks), its drop appears three ticks later on its tile,
+    // by when the bot has already turned on a second chicken; that fight ends on tick 16. A pile from an earlier kill lies
+    // in view from the start and is never the bot's.
+    const timeline = base.series(40, (w, i) => {
+        let f = w.ground('Raw chicken', OLD.x, OLD.z, 1, RAW);
+        if (i >= 9) f = f.ground('Raw chicken', COOP.x + 1, COOP.z, 1, RAW);
+        if (i < 2) return chickenAt(f);
+        if (i < 6) return chickenAt(f.fighting(CHICKEN));
+        if (i < 9) {
+            const dying = chickenAt(f.fighting(i >= 8 ? SECOND : -1), COOP.x + 1, COOP.z, { healthPercent: 0 });
+            return i >= 8
+                ? dying.npc('Chicken', COOP.x + 2, COOP.z + 1, { index: SECOND, options: ['Attack'] })
+                : dying;
+        }
+        const corpse = chickenAt(f, COOP.x + 1, COOP.z, { healthPercent: 0 });
+        return i < 16
+            ? corpse.npc('Chicken', COOP.x + 2, COOP.z + 1, { index: SECOND, options: ['Attack'] }).fighting(SECOND)
+            : corpse;
+    });
+
+    test('the bot loots its own drop that appears after the next fight began, and never the old pile', async () => {
+        const r = await simulate(combat, {
+            params: { ...PARAMS, loot: ['Raw chicken'] },
+            timeline,
+            stops: [{ kind: 'ticks', amount: 30 }] as unknown as StopCondition[],
+        });
+        expect(takes(r)).toContain('take Raw chicken');
+        expect(r.commands.filter(c => c.type === 'send' && c.action.type === 'pickupItem')).toEqual(
+            expect.arrayContaining([expect.objectContaining({ action: expect.objectContaining({ x: COOP.x + 1 }) })]),
+        );
+        expect(r.commands.some(c => c.type === 'send' && c.action.type === 'pickupItem' && c.action.x === OLD.x)).toBe(
+            false,
+        );
     });
 });

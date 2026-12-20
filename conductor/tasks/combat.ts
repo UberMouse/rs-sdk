@@ -1,5 +1,5 @@
 import { z } from 'zod/v4';
-import { type BotWorldState, type NearbyNpc, PRAYER_LEVELS } from '../../sdk/types';
+import { type BotWorldState, type GroundItem, type NearbyNpc, PRAYER_LEVELS } from '../../sdk/types';
 import { ATTACK_OPTION, ATTACK_WAIT_TICKS, attack } from '../actions/attack';
 import { CAST_DELAY_TICKS, CAST_WAIT_TICKS, cast } from '../actions/cast';
 import { EAT_WAIT_TICKS } from '../actions/eat';
@@ -86,6 +86,14 @@ const EAT_FAIL_LIMIT = 3;
 const LOOT_SKIP_TICKS = Math.ceil(20_000 / TICK_MS);
 /** The longest a fight wait can run past the timeout: the check happens between kill slices. */
 const FIGHT_GIVE_UP_TICKS = FIGHT_TIMEOUT_TICKS + FIGHT_SLICE_TICKS;
+/**
+ * How long after an NPC's kill a ground item first seen on its tile still counts as its drop. The bot's own drops
+ * show at the kill itself; this only covers the lag between the kill and the look that notices both (a pickup or walk
+ * in between). It stays short because another player's drop becomes visible to us only after 100 ticks, so the
+ * longer the window, the likelier such a drop lands in it by coincidence on a kill tile.
+ */
+export const KILL_LOOT_WINDOW_TICKS = 30;
+
 /** The loot give-up: LOOT_FAIL_LIMIT pickups each waiting out a full timeout and grace. */
 const LOOT_GIVE_UP_TICKS = LOOT_FAIL_LIMIT * (PICKUP_WAIT_TICKS + PICKUP_GRACE_TICKS);
 /** One failed attack: a walk to a far NPC that never moves the bot, then the attack's send, wait and retry wait. */
@@ -189,8 +197,8 @@ const Params = z
             .describe(
                 'Which NPCs are targets. "area": only those inside `area`. "visible": the nearest free reachable matching NPC ' +
                     'anywhere in view, for targets that roam, flee or teleport (imps); `area` then only anchors the run: the ' +
-                    'bot walks back to it only when no target is in view and no wanted loot lies near. Loot is picked up ' +
-                    'wherever it lies near the bot.',
+                    'bot walks back to it only when no target is in view and no wanted loot lies near. Loot is only what ' +
+                    'drops beside a fight or a recent kill, wherever that happens near the bot.',
             ),
         weapon: z
             .string()
@@ -238,7 +246,9 @@ const Params = z
             .array(z.string().trim())
             .default([])
             .describe(
-                'Ground items to pick up after a kill, by exact name (case-insensitive), e.g. ["Feather", "Cowhide"].',
+                'Ground items to pick up, by exact name (case-insensitive), e.g. ["Feather", "Cowhide"]. Only items that first ' +
+                    `appear beside an NPC the bot is fighting, or one it killed in the last ${KILL_LOOT_WINDOW_TICKS} ticks, ` +
+                    'are taken (Iron Man safe); items already on the ground are never picked up.',
             ),
         maxLevelGap: z
             .number()
@@ -339,6 +349,8 @@ interface CombatMemory {
     noAmmoSinceTick: number | null;
     /** Ground items (`lootKey`) a pickup failed on, with the tick they are skippable until. */
     lootSkipped: Map<string, number>;
+    /** Ownership guess for ground items: see `observeGround`. */
+    ground: GroundWatch;
     /** The NPC the Magic step is casting at, and the casts so far. */
     castTarget: { index: number; casts: number } | null;
     /** An attack or cast has been sent this run (or a fight was found on): a dialog after that may be the fight's. */
@@ -356,6 +368,28 @@ interface CombatMemory {
     /** The tick the full-pack count was last brought up to date, or null when the pack was not blocking loot then. */
     fullPackNotedAt: number | null;
 }
+/**
+ * Iron Man safety: picking up an item another player dropped disqualifies the account, silently, and the client
+ * sees no owner. So loot is limited to items that first became visible beside an NPC this bot was fighting (or
+ * had just killed): `seen` holds every item key in view since its first look (an item already there before a
+ * kill is never ours), `owned` the ones that first showed up beside a fight, `sites` the places the bot's kills
+ * happened, and `engaged` the NPC the bot is fighting now (its drops, or arrows, land on its tile).
+ */
+interface Site {
+    x: number;
+    z: number;
+    radius: number;
+    tick: number;
+}
+interface GroundWatch {
+    /** Item key to the tick it was last in view. */
+    seen: Map<string, number>;
+    /** Item key to the stack size and the number of ground entries it had when it became ours. */
+    owned: Map<string, { count: number; entries: number }>;
+    sites: Site[];
+    engaged: { index: number; name: string; x: number; z: number; radius: number } | null;
+}
+const newGroundWatch = (): GroundWatch => ({ seen: new Map(), owned: new Map(), sites: [], engaged: null });
 type Ctx = TaskContext<CombatParams, CombatMemory>;
 
 const BURY_OPTION = /^bury$/i;
@@ -470,9 +504,124 @@ const nearWilderness = (state: BotWorldState, p: CombatParams, at: { x: number; 
 const inRange = (state: BotWorldState, p: CombatParams, at: { x: number; z: number }) =>
     p.targetRange === 'visible' ? !nearWilderness(state, p, at) : inArea(p.area, at);
 
+/** The NPC is listed at 0 HP. */
+const npcDead = (n: NearbyNpc) => n.hp === 0 || n.healthPercent === 0;
+
+/** Ticks an item key stays remembered after leaving view: a pile that comes back within it is not new. */
+const SEEN_GRACE_TICKS = 200;
+
 const lootKey = (i: { id: number; x: number; z: number }) => `${i.id}@${i.x},${i.z}`;
 
 const lootNames = (p: CombatParams) => (p.buryBones ? [...p.loot, ...BONE_NAMES] : p.loot);
+
+/** NPC drops spawn on its route tile (`tileX`/`tileZ`; `x`/`z` is the render position); a bigger NPC's drop may be a little off it. */
+const npcSpot = (n: NearbyNpc) => ({ x: n.tileX ?? n.x, z: n.tileZ ?? n.z, radius: Math.max(1, n.size ?? 1) });
+
+/** The sites an item first seen now would count as the bot's: recent kills, and the NPC being fought (a pure read). */
+function currentSites(w: GroundWatch, state: BotWorldState): Site[] {
+    const sites = w.sites.filter(s => state.tick - s.tick <= KILL_LOOT_WINDOW_TICKS);
+    const e = w.engaged;
+    if (!e) return sites;
+    // Gone or at 0 HP: it died where it last stood, and its drop shows now.
+    if (targetEnded(state, e)) return [...sites, { ...e, tick: state.tick }];
+    const npc = state.nearbyNpcs.find(n => n.index === e.index && n.name === e.name)!;
+    return [...sites, { ...npcSpot(npc), tick: state.tick }];
+}
+
+const beside = (s: { x: number; z: number; radius: number }, i: { x: number; z: number }) =>
+    Math.max(Math.abs(s.x - i.x), Math.abs(s.z - i.z)) <= s.radius;
+
+/** The item is the bot's own: first seen beside a fight or a recent kill, never one in view before it. A pure read. */
+function ownedItem(w: GroundWatch, sites: Site[], i: GroundItem) {
+    const key = lootKey(i);
+    const owned = w.owned.get(key);
+    if (owned !== undefined) return i.count <= owned.count;
+    return !w.seen.has(key) && sites.some(s => beside(s, i));
+}
+
+/** Ground items within this many tiles of the player are certainly in the client's scan (radius 15): out of view means gone. */
+const SCAN_SURE_TILES = 10;
+
+/** Adds a kill site, first dropping the ones past the kill window. */
+function addSite(w: GroundWatch, state: BotWorldState, site: Omit<Site, 'tick'>) {
+    w.sites = w.sites.filter(s => state.tick - s.tick <= KILL_LOOT_WINDOW_TICKS);
+    w.sites.push({ ...site, tick: state.tick });
+}
+
+/**
+ * Brings the ground watch up to date with `state`: records the kill of the NPC being fought once it is gone or at 0
+ * HP, follows the NPC now being fought, and files each item newly in view as owned or not. Call it at every look
+ * (step starts and each tick of a fight's waits); `ownedItem` reads the result. An item out of view stops being
+ * ours at once but stays "seen" for SEEN_GRACE_TICKS, so a pile that returns is never new; a stack that grows after
+ * it became ours is no longer ours; a fight that breaks off with its NPC alive leaves a kill-window site, not a
+ * standing one.
+ */
+function observeGround(ctx: Ctx, state: BotWorldState) {
+    const w = ctx.memory.ground;
+    const e = w.engaged;
+    if (e && !state.nearbyNpcs.some(n => n.index === e.index && n.name === e.name && !npcDead(n))) {
+        addSite(w, state, e);
+        w.engaged = null;
+    }
+    // A fight that broke off with the NPC alive: its tile counts for the usual window, then no longer.
+    if (w.engaged && !fighting(state)) {
+        const eng = w.engaged;
+        const npc = state.nearbyNpcs.find(n => n.index === eng.index && n.name === eng.name);
+        if (npc) addSite(w, state, npcSpot(npc));
+        w.engaged = null;
+    }
+    // An NPC only just engaged stands over nothing of the bot's yet: items already there were there before the fight.
+    const sites = currentSites(w, state);
+    const p = state.player;
+    if (p && fighting(state) && p.combat.targetType === 'npc') {
+        const npc = state.nearbyNpcs.find(n => n.index === p.combat.targetIndex);
+        if (npc && !npcDead(npc)) w.engaged = { index: npc.index, name: npc.name, ...npcSpot(npc) };
+    }
+    const entries = new Map<string, { count: number; entries: number }>();
+    for (const i of state.groundItems) {
+        const key = lootKey(i);
+        const listed = entries.get(key);
+        if (listed) {
+            listed.entries++;
+            listed.count = Math.max(listed.count, i.count);
+        } else entries.set(key, { count: i.count, entries: 1 });
+    }
+    for (const [key, now] of entries) {
+        const first = !w.seen.has(key);
+        w.seen.set(key, state.tick);
+        const owned = w.owned.get(key);
+        if (first) {
+            const at = state.groundItems.find(i => lootKey(i) === key)!;
+            if (sites.some(s => beside(s, at))) w.owned.set(key, now);
+        } else if (owned && (now.count > owned.count || now.entries > owned.entries)) {
+            // A stack that grew, or another item that joined it, after it became ours may be someone else's.
+            w.owned.delete(key);
+        }
+    }
+    for (const [key, last] of w.seen)
+        if (!entries.has(key)) {
+            // An item of ours that left view beside the player was picked up or despawned, not carried off by a
+            // walk away: the next drop with its id on that tile is new. Others stay seen for the grace.
+            if (w.owned.delete(key) && nearPlayer(state, key)) w.seen.delete(key);
+            else if (state.tick - last > SEEN_GRACE_TICKS) w.seen.delete(key);
+        }
+}
+
+/** The tile of an item key is well inside the ground scan around the player. */
+function nearPlayer(state: BotWorldState, key: string) {
+    const p = state.player;
+    const [tx = NaN, tz = NaN] = key
+        .slice(key.indexOf('@') + 1)
+        .split(',')
+        .map(Number);
+    return !!p && Math.max(Math.abs(p.worldX - tx), Math.abs(p.worldZ - tz)) <= SCAN_SURE_TILES;
+}
+
+/** `observeGround` as a wait's predicate sees it: the state back, for the predicate to read. */
+function observed(ctx: Ctx, state: BotWorldState) {
+    observeGround(ctx, state);
+    return state;
+}
 
 /** Reachable wanted ground items near the fight spot, nearest first (none while the pack is full). */
 function wantedGroundItems(ctx: Ctx) {
@@ -484,11 +633,13 @@ function wantedGroundItems(ctx: Ctx) {
 function lootItems(ctx: Ctx) {
     const names = lootNames(ctx.params);
     if (names.length === 0) return [];
-    return ctx
-        .state()
-        .groundItems.filter(i => names.some(n => exactName(n).test(i.name)))
-        .filter(i => i.reachable !== false && i.distance <= LOOT_RADIUS && inRange(ctx.state(), ctx.params, i))
-        .filter(i => (ctx.memory.lootSkipped.get(lootKey(i)) ?? -Infinity) <= ctx.state().tick)
+    const state = ctx.state();
+    const sites = currentSites(ctx.memory.ground, state);
+    return state.groundItems
+        .filter(i => names.some(n => exactName(n).test(i.name)))
+        .filter(i => i.reachable !== false && i.distance <= LOOT_RADIUS && inRange(state, ctx.params, i))
+        .filter(i => (ctx.memory.lootSkipped.get(lootKey(i)) ?? -Infinity) <= state.tick)
+        .filter(i => ownedItem(ctx.memory.ground, sites, i))
         .sort((a, b) => a.distance - b.distance);
 }
 
@@ -512,7 +663,7 @@ function notePackFull(ctx: Ctx) {
 /** The engaged NPC is gone from view, or still listed at 0 HP. */
 const targetEnded = (state: BotWorldState, e: { index: number; name: string }) => {
     const npc = state.nearbyNpcs.find(n => n.index === e.index && n.name === e.name);
-    return !npc || npc.hp === 0 || npc.healthPercent === 0;
+    return !npc || npcDead(npc);
 };
 
 /**
@@ -615,14 +766,16 @@ function* waitForKill(ctx: Ctx): Op<Outcome> {
     }
     ctx.memory.fought = true;
     noteEngaged(ctx, state);
+    observeGround(ctx, state);
     const { stopOnDialog } = ctx.params;
     const w = yield* wait(
         'kill',
-        s => !fighting(s) || wantsToEat(s, ctx.params) || (stopOnDialog && s.dialog.isOpen),
+        s => !fighting(observed(ctx, s)) || wantsToEat(s, ctx.params) || (stopOnDialog && s.dialog.isOpen),
         FIGHT_SLICE_TICKS,
     );
     // The fight being timed is over; a later fight starts a fresh clock.
     if (!fighting(w.state)) ctx.memory.fightStartedAtTick = null;
+    observeGround(ctx, w.state);
     settleKill(ctx, w.state);
     // The fight's end (Sir Mordred's scripted death) reaches the bot a tick or so before the dialog it opens; an attack
     // sent in that gap closes the dialog before the plan's `talk` can answer it. Give the dialog a moment to show.
@@ -670,7 +823,9 @@ function* chooseTarget(ctx: Ctx, engaged?: NearbyNpc): Op<{ target: NearbyNpc } 
                 fail: `no free reachable ${targetLabel(ctx.params)} ${ctx.params.targetRange === 'visible' ? 'in view' : 'in the area'}`,
             },
         };
+    observeGround(ctx, ctx.state());
     yield* trackIdle(ctx, ctx.memory.areaWatch, s => outsideTarget(s, ctx.params), ticks(NO_TARGET_WAIT_TICKS));
+    observeGround(ctx, ctx.state());
     return { outcome: undefined };
 }
 
@@ -729,7 +884,8 @@ export default defineTask({
         `Targets and loot within ${WILDERNESS_MARGIN} tiles of the Wilderness are never taken (an attacker is still ` +
         'fought). Ranged fails "out of <ammo>" when none are left; Magic fails when runes run out or the Magic level ' +
         "is too low. The RESULT's diagnostics carry `kills` (targets seen dead or gone after a fight; an NPC that left " +
-        'view counts too, a heuristic), `lootPicked` and `fullPackTicks`. Refuses an area reaching the Wilderness.',
+        'view counts too, a heuristic), `lootPicked` and `fullPackTicks`. Refuses an area reaching the Wilderness. ' +
+        `Loot is only what first appears beside a fight or a kill of the last ${KILL_LOOT_WINDOW_TICKS} ticks.`,
     rules: [
         'Ranged needs `weapon` (a bow) and `ammo`; Magic needs `spell`, the Magic level for it and its runes.',
         `A cast of Wind Strike takes ${Object.entries(COMBAT_SPELLS['Wind Strike'].runes)
@@ -758,6 +914,7 @@ export default defineTask({
     },
     memory: (): CombatMemory => ({
         areaWatch: newAreaWatch(),
+        ground: newGroundWatch(),
         fightStartedAtTick: null,
         noAmmoSinceTick: null,
         lootSkipped: new Map(),
@@ -1037,6 +1194,7 @@ export default defineTask({
                 const tick = ctx.state().tick;
                 for (const [key, until] of ctx.memory.lootSkipped)
                     if (until <= tick) ctx.memory.lootSkipped.delete(key);
+                observeGround(ctx, ctx.state());
                 const item = wantedGroundItems(ctx)[0];
                 if (!item) return;
                 // Run-scoped, not a streak: loot stops applying between failures (skipped items), which
@@ -1079,6 +1237,7 @@ export default defineTask({
                     yield* ticks(NO_PLAYER_WAIT_TICKS);
                     return;
                 }
+                observeGround(ctx, state);
                 settleKill(ctx, state);
                 notePackFull(ctx);
                 forgetGoneCastTarget(ctx, state);
@@ -1091,6 +1250,7 @@ export default defineTask({
                 if (!('target' in chosen)) return chosen.outcome;
                 const { target } = chosen;
                 setFightTarget(ctx, state, target);
+                observeGround(ctx, state);
 
                 ctx.memory.fought = true;
                 const r = yield* cast(ctx, target, COMBAT_SPELLS[name].component, name);
@@ -1100,7 +1260,11 @@ export default defineTask({
                     if (casts >= CASTS_PER_TARGET_LIMIT)
                         return { fail: `${casts} casts did not kill ${target.name} at (${target.x},${target.z})` };
                     // The server holds the next cast back this long; waking early when the target is gone.
-                    yield* wait('cast delay', s => !s.nearbyNpcs.some(n => n.index === target.index), CAST_DELAY_TICKS);
+                    yield* wait(
+                        'cast delay',
+                        s => !observed(ctx, s).nearbyNpcs.some(n => n.index === target.index),
+                        CAST_DELAY_TICKS,
+                    );
                     return;
                 }
                 if (r.reason === 'no-runes') return { fail: `out of runes for ${name}: ${r.message}` };
