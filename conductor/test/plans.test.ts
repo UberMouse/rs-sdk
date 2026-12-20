@@ -9,6 +9,7 @@ import { checkPlanMethods } from '../lib/methods';
 import { paramKeys, unknownParams } from '../lib/param-keys';
 import { isPlan, type PlanDef } from '../lib/plan';
 import { lintPlan } from '../lib/plan-lint';
+import { planWarnings } from '../lib/plan-warnings';
 import { WORLD } from '../lib/world-index';
 
 const PLANS_DIR = join(REPO_ROOT, 'conductor/plans');
@@ -40,6 +41,15 @@ test('every promoted plan passes the plan lint', async () => {
         lintPlan(def, source).map(p => `conductor/plans/${file}: ${p}`),
     );
     expect(problems).toEqual([]);
+});
+
+// Warnings do not fail the suite (conductor/tools/plan-lint.ts prints them); the plans fixed for one stay clean.
+test('the plans fixed for a plan warning stay clean', async () => {
+    const plans = await promotedPlans();
+    const total = plans.reduce((n, { def }) => n + planWarnings(def).length, 0);
+    console.log(`plan warnings over ${plans.length} promoted plans: ${total} (bun conductor/tools/plan-lint.ts)`);
+    for (const f of ['earth-runecraft.ts', 'earth-runecraft-28.ts'])
+        expect(planWarnings(plans.find(p => p.file === f)!.def)).toEqual([]);
 });
 
 // A plain `z.object` drops a key it does not have, so a misspelt or stale param would run on the task's default.

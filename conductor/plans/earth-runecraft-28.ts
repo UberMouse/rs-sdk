@@ -12,6 +12,8 @@ import runecraft from '@conductor/tasks/runecraft';
 const ESS = /^rune essence$/i;
 const PICK = /^adamant pickaxe$/i;
 const SCIM = /^(steel|mithril) scimitar$/i;
+/** Fewer free slots than this at the start of a trip is junk: the talisman and the runes take about 2 of 28. */
+const JUNK_FREE = 20;
 const BANK_AREA = place('bank:varrock-east-bank').area(5);
 const pickWorn = (v: { state: { equipment: { name: string }[] } }) => v.state.equipment.some(i => PICK.test(i.name));
 
@@ -19,7 +21,11 @@ export default definePlan({
     name: 'earth-runecraft-28',
     method: 'earth-runecraft-aubury-essence',
     description: 'Earth runecraft loop carrying only the Earth talisman and essence (pickaxe wielded)',
-    requires: { 'Earth talisman or banked': v => v.inv('Earth talisman') > 0 || v.runs('bank-1') === 0 },
+    requires: {
+        'Earth talisman or banked': v => v.inv('Earth talisman') > 0 || v.runs('bank-1') === 0,
+        'Adamant pickaxe held, worn or banked': v =>
+            v.inv(PICK) > 0 || pickWorn(v) || (v.bank('Adamant pickaxe') ?? 0) > 0 || v.runs('bank-1') > 0,
+    },
     phases: [
         phase(
             bank,
@@ -52,6 +58,16 @@ export default definePlan({
             bank,
             { area: BANK_AREA, depositAllExcept: ['Earth talisman'] },
             { name: 'bank-2', when: v => v.inv(SCIM) > 0 && !inEssenceMine(v.state) },
+        ),
+        // a pack of junk (a resumed run, drops) shrinks every essence haul: clear it before the mine, never the essence
+        phase(
+            bank,
+            { area: BANK_AREA, depositAllExcept: ['Earth talisman'] },
+            {
+                name: 'bank-junk',
+                when: v => pickWorn(v) && v.free < JUNK_FREE && v.inv(ESS) === 0 && !inEssenceMine(v.state),
+                onFail: 'continue',
+            },
         ),
         phase(
             runecraft,

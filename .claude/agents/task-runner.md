@@ -45,12 +45,16 @@ script walked the bot under attack and it died, 2026-10-11).
    2026-10-11). A message that arrives mid-run and changes the plan: stop the run (`kill <pid>` of
    the anchored `pgrep` match below; the first SIGTERM runs a capped safety epilogue, then prints its RESULT and
    exits 143: allow about 35 s before SIGKILL), then act on it.
-   **Watchdog.** Whenever you start a plan run, also start in the background, as a bare command:
+   **Watchdog.** `run-task.ts --plan` runs the watchdog's checks in its own process: a finding is a `WATCHDOG <bot> <signal> ...`
+   line in its output and plan log and the `watchdog` array of its RESULT, with nothing for you to start. What it cannot do is wake
+   you mid-run, or notice its own process dying, so also start in the background, as a bare command:
    `bun conductor/tools/watchdog.ts <bot> --watch --exit-on-finding --since-last --digest-every 10`. It exits 0 when the run ends
-   with a result and 2 on a finding (also a run whose process died with no result: an `idle` line) (`WATCHDOG <bot> <loop|stall|idle|overrun|starved> ...` plus the logs and recent phase runs); you
+   with a result and 2 on a finding (also a run whose process died with no result: an `idle` line) (the same `WATCHDOG` line plus the logs and recent phase runs); you
    wake on either. On 2, read the evidence and decide: a real problem (a loop of phases, no goal progress) ->
    SIGTERM your run (it prints its RESULT), journal it, fix the plan; a false alarm -> restart the watchdog with
-   `--ignore <signal>` and note why in your state file. The conductor backstops you: a finding you leave unhandled
+   `--ignore <signal>` and note why in your state file (the run's own line stays in its RESULT). To stop a background
+   watchdog, `kill <pid>` of the pid you started it with; never `pkill -f` on its command line (the pattern matches your own
+   shell and kills it). The conductor backstops you: a finding you leave unhandled
    for 10 minutes gets your run stopped.
    On exit 3 (10 game-minutes with no finding) it printed a `DIGEST`: ask one question of it, is this the fastest way
    to the goal? Signs it is not: hauls far below pack size, travel dominating a cycle that could bank nearer,

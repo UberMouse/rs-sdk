@@ -10,6 +10,8 @@ import mining from '@conductor/tasks/mining';
 import runecraft from '@conductor/tasks/runecraft';
 
 const ESS = /^rune essence$/i;
+/** Fewer free slots than this at the start of a trip is junk: the kept items and the runes take about 5 of 28. */
+const JUNK_FREE = 20;
 const ROCK_AREA = { x: 2891, z: 4847, radius: 6 };
 const earthReady = (v: { inv(n: string): number; level(s: string): number }) =>
     v.inv('Earth talisman') > 0 && v.level('Runecraft') >= 9;
@@ -30,6 +32,19 @@ export default definePlan({
                 withdraw: [{ item: 'Air talisman', count: 1 }],
             },
             { when: v => v.runs('bank') === 0 },
+        ),
+        // a pack of junk (hunt drops, a resumed run) shrinks every essence haul: clear it before the mine, never the essence
+        phase(
+            bank,
+            {
+                area: place('bank:varrock-west-bank').area(6),
+                depositAllExcept: ['Adamant pickaxe', 'Coins', 'Air talisman', 'Earth talisman'],
+            },
+            {
+                name: 'bank-junk',
+                when: v => v.runs('bank') > 0 && v.free < JUNK_FREE && v.inv(ESS) === 0 && !inEssenceMine(v.state),
+                onFail: 'continue',
+            },
         ),
         phase(
             runecraft,

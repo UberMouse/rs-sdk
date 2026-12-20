@@ -301,6 +301,8 @@ export interface TaskResult {
     epilogue?: Epilogue;
     /** A nudge run-task adds for the runner reading the RESULT (a chain of plain runs); absent normally. */
     hint?: string;
+    /** The plan run's own watchdog findings, as WATCHDOG lines (lib/live-watchdog.ts); run-task adds it, absent when none. */
+    watchdog?: string[];
 }
 
 /** Where a run's output goes: its NDJSON log, the console and screenshots. Tests pass in-memory ones. */

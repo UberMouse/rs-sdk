@@ -20,7 +20,9 @@
 // LIVE_LOG_MS. With no `result` and a dead process (and a log written in the last CRASH_REPORT_MS) the run crashed:
 // that is reported as an `idle` line ("process <pid> died without a result") and exits 2 under --exit-on-finding. Exit
 // 0 comes only when the bots' runs have all ended with a result, or none appeared within NO_RUN_GRACE_MS. A plain task
-// run (no plan) is not checked: the engine's own watchdog covers one task. `--json` cannot be combined with
+// run (no plan) is not checked: the engine's own watchdog covers one task. `run-task.ts --plan` runs the same
+// checks in its own process (lib/live-watchdog.ts: WATCHDOG lines in its output and log, `watchdog` in its RESULT),
+// so this tool is for what needs another process: the digest and exit-3 check-in, and a crash of the run itself. `--json` cannot be combined with
 // --exit-on-finding or --since-last. It never connects to the bot and writes only the seen-file.
 
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -36,13 +38,12 @@ import {
     check,
     crashFinding,
     evidenceBlock,
-    historyOf,
     isRunTaskOf,
     lastPhaseEvent,
     mayExitClean,
-    parseNdjson,
     runStatus,
 } from '../lib/run-watchdog';
+import { loadHistory as loadRunHistory, readEvents } from '../lib/live-watchdog';
 import { digest } from '../lib/run-efficiency';
 import { claimSeen } from '../lib/watchdog-seen';
 import { errMessage, fail, parseCli } from '../lib/util';
@@ -76,13 +77,7 @@ if (digestEveryMin !== null && !(digestEveryMin > 0))
     fail(`bad --digest-every "${values['digest-every']}"\n${usage}`, 2);
 if (digestEveryMin !== null && !values['exit-on-finding']) fail(`--digest-every needs --exit-on-finding\n${usage}`, 2);
 
-const read = (file: string): LogEvent[] => {
-    try {
-        return parseNdjson(readFileSync(file, 'utf8'));
-    } catch {
-        return [];
-    }
-};
+const read = readEvents;
 
 /** Whether the process `pid` is a run-task.ts run of `bot`. */
 function processAlive(pid: unknown, bot: string): boolean {
@@ -96,27 +91,7 @@ function processAlive(pid: unknown, bot: string): boolean {
 
 /** Finished phase runs of every plan log of every bot, for the overrun baseline; each file read once. */
 const historyCache = new Map<string, HistoryEntry[]>();
-function loadHistory(): HistoryEntry[] {
-    const runs = join(root, 'conductor/runs');
-    if (!existsSync(runs)) return [];
-    for (const bot of readdirSync(runs)) {
-        const dir = join(runs, bot);
-        let files: string[];
-        try {
-            files = readdirSync(dir).filter(f => /-plan-.*\.ndjson$/.test(f));
-        } catch {
-            continue;
-        }
-        for (const f of files) {
-            const file = join(dir, f);
-            if (historyCache.has(file)) continue;
-            const events = read(file);
-            // only a finished log is cached: one still being written is read again next time
-            if (events.some(e => e.type === 'result')) historyCache.set(file, historyOf(file, events));
-        }
-    }
-    return [...historyCache.values()].flat();
-}
+const loadHistory = (): HistoryEntry[] => loadRunHistory(join(root, 'conductor/runs'), historyCache);
 
 /** Bots seen with a live (or crashed) plan run, so the end of one can be told from none ever starting. */
 const seenLive = new Set<string>();

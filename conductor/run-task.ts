@@ -39,7 +39,7 @@ import {
     trackSafeSpot,
     withEpilogueResult,
 } from './lib/epilogue';
-import { controllerCount, loadBotEnv, type BotEnv } from './lib/env';
+import { controllerCount, loadBotEnv, REPO_ROOT, type BotEnv } from './lib/env';
 import { type PlanDef, planParams, type PlanResult, runPlan } from './lib/plan';
 import {
     emitResult as emit,
@@ -61,6 +61,8 @@ import type { TaskDef, TaskResult } from './lib/task';
 import { errMessage, fileStamp } from './lib/util';
 import { BASE_TICK_MS, startTickRate, tickRateFields, type TickRateSource } from './lib/tick-rate';
 import { describeCommand } from './lib/journal';
+import { planWarnings } from './lib/plan-warnings';
+import { startLiveWatchdog, type LiveWatchdog } from './lib/live-watchdog';
 
 const argv = process.argv.slice(2);
 
@@ -81,13 +83,19 @@ const startedAt = Date.now();
 const resultLine = new ResultLine();
 const exitCode = () => (resultLine.printed?.status === 'done' ? 0 : 1);
 
-const emitResult = (result: TaskResult | PlanResult): boolean =>
-    emit(result, {
+const emitResult = (result: TaskResult | PlanResult): boolean => {
+    // a plan's RESULT carries what its own watchdog found
+    const found = liveWatchdog?.finish() ?? [];
+    return emit(found.length > 0 ? { ...result, watchdog: found } : result, {
         resultLine,
         runsDir: runsDir(botName),
         isPlan: args.plan !== null,
         journal: journal && { ...journal, command: describeCommand(args) },
     });
+};
+
+/** The plan's own run watchdog (lib/live-watchdog.ts), once its log is open. */
+let liveWatchdog: LiveWatchdog | null = null;
 
 type LoadedPlan = { def: PlanDef; path: string };
 /** The plan being run, once its file has loaded. */
@@ -471,6 +479,18 @@ async function runJob(sdk: BotSDK): Promise<void> {
     const copy = join(dir, `${runId}.plan.ts`);
     copyFileSync(path, copy);
     log.append(sourceEvent({ file: path, copy }));
+    // a plan that only works from the state it was proven in: said at the start, where a runner can still fix the draft
+    for (const w of planWarnings(def)) {
+        warn(`plan ${def.name}: ${w}`);
+        log.append({ type: 'warning', plan: def.name, warning: w });
+    }
+    liveWatchdog = startLiveWatchdog({
+        bot: botName,
+        planFile: log.logFile,
+        runsRoot: join(REPO_ROOT, 'conductor/runs'),
+        print,
+        log: log.append,
+    });
     const safe = trackSafeSpot(sdk);
     liveSafe = safe;
     try {

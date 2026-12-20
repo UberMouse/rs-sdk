@@ -1,0 +1,83 @@
+import { describe, expect, test } from 'bun:test';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { loadHistory, startLiveWatchdog } from '../../lib/live-watchdog';
+import { check, parseNdjson, SIGNALS } from '../../lib/run-watchdog';
+
+// The waterfall fish/bank loop (conductor4, 2026-12-20): a loop finding at the third cycle, as run-watchdog.test.ts pins.
+const WATERFALL = '2026-12-20T03-34-22-087Z-plan-waterfall-quest.ndjson';
+const events = parseNdjson(readFileSync(join(import.meta.dir, '../fixtures/watchdog', WATERFALL), 'utf8')).filter(
+    e => e.type !== 'result' && e.type !== 'source',
+);
+const LINE = /^WATCHDOG \S+ (loop|stall|idle|overrun|starved) \S+ .+$/;
+
+/** A runs root holding `bot`'s plan log with these events; returns the plan log's path. */
+function setup(evs = events) {
+    const root = mkdtempSync(join(tmpdir(), 'live-watchdog-'));
+    mkdirSync(join(root, 'botx'), { recursive: true });
+    const planFile = join(root, 'botx', WATERFALL);
+    writeFileSync(planFile, evs.map(e => JSON.stringify(e)).join('\n') + '\n');
+    return { root, planFile };
+}
+const loopAt = events.find((_, i) =>
+    check({ events: events.slice(0, i + 1), now: events[i]!.t }).some(f => f.signal === 'loop'),
+)!.t;
+
+describe('the in-process run watchdog', () => {
+    test('prints a finding once, in the WATCHDOG line format, logs it, and keeps it for the RESULT', () => {
+        const { root, planFile } = setup();
+        const printed: string[] = [];
+        const logged: Record<string, unknown>[] = [];
+        const wd = startLiveWatchdog({
+            bot: 'botx',
+            planFile,
+            runsRoot: root,
+            print: l => printed.push(l),
+            log: e => logged.push(e),
+            now: () => loopAt,
+        });
+        expect(wd.tick()).toHaveLength(1);
+        expect(wd.tick()).toEqual([]);
+        const lines = wd.finish();
+        expect(lines).toEqual(printed);
+        expect(printed).toHaveLength(1);
+        expect(printed[0]).toMatch(LINE);
+        expect(printed[0]).toStartWith('WATCHDOG botx loop ');
+        expect(logged).toMatchObject([{ type: 'watchdog', signal: 'loop', line: printed[0] }]);
+        expect(SIGNALS).toContain(logged[0]!.signal as never);
+    });
+
+    test('a healthy run prints nothing', () => {
+        const { root, planFile } = setup(events.slice(0, 3));
+        const printed: string[] = [];
+        const wd = startLiveWatchdog({
+            bot: 'botx',
+            planFile,
+            runsRoot: root,
+            print: l => printed.push(l),
+            log: () => {},
+            now: () => events[2]!.t,
+        });
+        expect(wd.finish()).toEqual([]);
+        expect(printed).toEqual([]);
+    });
+
+    test('a missing plan log is no finding and no throw', () => {
+        const wd = startLiveWatchdog({
+            bot: 'botx',
+            planFile: join(tmpdir(), 'no-such-plan-log.ndjson'),
+            runsRoot: join(tmpdir(), 'no-such-runs-root'),
+            print: () => {},
+            log: () => {},
+        });
+        expect(wd.finish()).toEqual([]);
+    });
+
+    test('history is read from the finished plan logs of every bot, once', () => {
+        const { root } = setup([...events, { t: events.at(-1)!.t + 1, type: 'result', status: 'done' }]);
+        const cache = new Map();
+        loadHistory(root, cache);
+        expect(cache.size).toBe(1);
+    });
+});

@@ -16,10 +16,25 @@ import travel from '@conductor/tasks/travel';
 
 const AMULET = /^Ghostspeak amulet$/i;
 const COFFIN_SPOT = { x: 3248, z: 3195, tolerance: 2 };
+// West of the Lumbridge road (Draynor, the Wizards' Tower): the walker's route from there to Lumbridge dies at the river
+// bank ((3104,3163) inside the tower: "path ends 129 tiles away at (3113,3160)"), so the first leg goes out of the
+// tower door at (3109,3168) and along the road. Any other start walks on its own.
+const WEST_OF_LUMBRIDGE = 3170;
+/** Underground areas (the tower basement) sit at z >= 6400 on floor 0 of the same map. */
+const UNDERGROUND_Z = 6400;
+const TOWER_DOOR = { x: 3109, z: 3168 };
 const SKULL_SPOT = { x: 3120, z: 9567 };
 
 const worn = (v: PlanView) => v.state.equipment.some(i => AMULET.test(i.name));
 const inCombat = (v: PlanView) => !!v.state.player?.combat.inCombat;
+/** On the surface west of Lumbridge, before the amulet: the quest's first half starts from the chapel and the swamp house. */
+const westStart = (v: PlanView) =>
+    v.floor === 0 &&
+    v.z < UNDERGROUND_Z &&
+    v.x < WEST_OF_LUMBRIDGE &&
+    v.inv('Skull') === 0 &&
+    v.inv(AMULET) === 0 &&
+    !worn(v);
 const lastWas = (v: PlanView, name: string) => v.last?.phase === name;
 
 export default definePlan({
@@ -27,6 +42,11 @@ export default definePlan({
     description:
         'The Restless Ghost: Father Aereck -> Father Urhney (amulet) -> wear it -> ghost at the coffin -> Wizards Tower basement skull -> skull on the coffin; resumes from the inventory.',
     phases: [
+        phase(
+            travel,
+            { to: { x: 3244, z: 3200, level: 0 }, tolerance: 6, waypoints: [TOWER_DOOR] },
+            { name: 'to-lumbridge', when: westStart },
+        ),
         // The finish: the coffin was just opened (or already was): use the skull on it.
         phase(
             talk,

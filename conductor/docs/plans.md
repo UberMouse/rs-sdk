@@ -263,6 +263,11 @@ progress (...): <names>`) if any ended failed or stuck, a real stall. It catches
 
 ## The watchdog
 
+`run-task.ts --plan` starts the same checks in its own process (`lib/live-watchdog.ts`, every 60 s on the plan's log): a
+finding prints its `WATCHDOG` line once, goes to the plan log as a `watchdog` event and into the RESULT's `watchdog`
+array. The external tool below is for what needs another process: waking a runner mid-run (`--exit-on-finding`), the
+`--digest-every` check-in, and a crash of the run's own process.
+
 `bun conductor/tools/watchdog.ts <bot>... [--watch [--interval <s>] [--exit-on-finding]] [--ignore <signal>]...
 [--since-last] [--json]` reads a live plan run's logs (read-only) and prints `WATCHDOG <bot> <signal> <plan>
 <evidence>` for a run that is busy but not getting anywhere, nothing when healthy. Every line matches
