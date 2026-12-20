@@ -49,7 +49,14 @@ export default definePlan({
         ),
         phase(
             shop,
-            { npc: 'Gerrant', at: { x: 3013, z: 3225 }, buy: [{ item: 'Fly fishing rod', count: 1 }] },
+            {
+                npc: 'Gerrant',
+                at: { x: 3013, z: 3225 },
+                buy: [
+                    { item: 'Fly fishing rod', count: 1 },
+                    { item: 'Feather', count: 70 },
+                ],
+            },
             { name: 'buy-rod', when: v => v.runs('buy-rod') === 0 && v.inv('Fly fishing rod') === 0 },
         ),
         phase(
