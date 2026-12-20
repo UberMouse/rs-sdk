@@ -7,7 +7,8 @@
 
 | Site | Centre | Box | Roam | Area to copy | Counts | F2P | Multiway | Wilderness | Requires |
 |---|---|---|---|---|---|---|---|---|---|
-| `shop:shilo-village:0` | (2870, 2972) | (2870, 2972) | x 2868-2872, z 2970-2974 | `{ x: 2870, z: 2972, radius: 6 }` | Fernahai's Fishing Hut. (shilofishingshop) 1 | no | no | - | 30 coins + Shilo Village done or The Grand Tree done + Shilo Village done |
+| `shop:shilo-village:0` | (2869, 2982) L1 | (2869, 2982) L1 | x 2864-2874, z 2977-2987 L1 | `{ x: 2869, z: 2982, radius: 11, level: 1 }` | Slayer Equipment (slayershop) 1 | no | no | - | 30 coins + Shilo Village done or The Grand Tree done + Shilo Village done |
+| `shop:shilo-village:1` | (2870, 2972) | (2870, 2972) | x 2868-2872, z 2970-2974 | `{ x: 2870, z: 2972, radius: 6 }` | Fernahai's Fishing Hut. (shilofishingshop) 1 | no | no | - | 30 coins + Shilo Village done or The Grand Tree done + Shilo Village done |
 
 ## [Furnaces](../services/furnace.md)
 

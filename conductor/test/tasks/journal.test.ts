@@ -12,7 +12,7 @@ import { withJournal } from '../journal';
 import { simulate, simulatePlan } from '../simulate';
 import { world } from '../world';
 
-// "The Cook's Quest": the journal's title, not the tab's "Cook's Assistant".
+// "The Cooks' Quest": the journal's title, not the tab's "Cook's Assistant".
 const COOK = journalTitle(QUESTS.cook!);
 const COOK_ENTRY = resolveComponent('questlist:cook')!.componentId;
 const LINES = ['I can start this quest by speaking to the', 'Cook in the kitchen of Lumbridge Castle.'];
@@ -160,13 +160,13 @@ describe('journal', () => {
     });
 
     test("fails on another quest's journal, and on one titled with the tab name, closing it", async () => {
-        // The cook quest's tab reads "Cook's Assistant", but its journal is titled "The Cook's Quest".
+        // The cook quest's tab reads "Cook's Assistant", but its journal is titled "The Cooks' Quest".
         expect(COOK).not.toBe(QUESTS.cook!.name);
         for (const title of ['Dragon Slayer', QUESTS.cook!.name]) {
             const r = await read({ title });
             expect(r.result).toMatchObject({
                 status: 'failed',
-                reason: `journal: the journal opened is ${JSON.stringify(title)}, not "The Cook's Quest"`,
+                reason: `journal: the journal opened is ${JSON.stringify(title)}, not "The Cooks' Quest"`,
             });
             expect(r.sends).toEqual(['click questlist:cook', 'close journal']);
             expect(r.driver.state().interface.isOpen).toBe(false);

@@ -318,11 +318,6 @@ export const STAND_ALLOW: readonly Allowed[] = [
         source: 'quests/quest_dragon/scripts/melzars_maze.rs2:14',
     },
     {
-        keys: [siteAt('npc', 2659, 3438)],
-        reason: shutOff("the Ranging Guild's door (40 Ranged)"),
-        source: 'minigames/game_ranging/scripts/ranging_guild_door.rs2:17',
-    },
-    {
         keys: [siteAt('npc', 2930, 9699)],
         reason: shutOff("Taverley Dungeon's jail doors (the jail key)"),
         source: 'areas/area_taverly/dungeon/scripts/jail_doors.rs2:3',
@@ -383,7 +378,7 @@ export const STAND_ALLOW: readonly Allowed[] = [
     ]),
     ...all(
         unpriced("the climb up the Shilo Village cavern's waterfall rocks"),
-        'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:1043',
+        'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:1048',
         [
             siteAt('npc', 2886, 9360),
             siteAt('npc', 2892, 9384),
@@ -424,7 +419,7 @@ export const STAND_ALLOW: readonly Allowed[] = [
     ...all(closed('the rope swing at (2705, 3209) (10 Agility)'), 'skill_agility/scripts/shortcuts.rs2:121', [
         siteAt('npc', 2691, 3215),
     ]),
-    ...all(closed("Ape Atoll's hole under the crate"), 'quests/quest_mm/scripts/quest_mm.rs2:978', [
+    ...all(closed("Ape Atoll's hole under the crate"), 'quests/quest_mm/scripts/quest_mm.rs2:989', [
         siteAt('npc', 2767, 9163),
         siteAt('npc', 2776, 9163),
         siteAt('npc', 2800, 9162),
@@ -437,13 +432,6 @@ export const STAND_ALLOW: readonly Allowed[] = [
         siteAt('rock', 2783, 4436),
         siteAt('rock', 2798, 4449),
     ]),
-    {
-        keys: [siteAt('tree', 3415, 3522)],
-        reason: closed(
-            'a one-way step (the collision lets (3456, 3519) step to (3455, 3520) and not back) north of the holy barrier',
-        ),
-        source: 'maps/m53_55.jm2:14016',
-    },
     {
         keys: [siteAt('npc', 2509, 3087)],
         reason:
@@ -514,6 +502,9 @@ const ELEMENTAL =
 const SKINNER =
     "monkey skinner: no kind, and 2.6 plans none: skin and bones per corpse, repeatable after Tamayu's part";
 const GHAST = 'ghast: a druid pouch makes it fightable, a fight and no feature';
+const SALT = 'rockslug salt: a bag of salt finishes a rockslug at 4 hitpoints or less, a fight and no feature';
+const WEREWOLF_STICK =
+    "werewolf course stick: the Werewolf Agility course's lap bonus, paid for the stick a trainer throws; sources/courses.ts reads a lap only from a progress varp's proc, which this course has none of, so no agility-course site";
 // Agility moves with no crossing in the reach graph: why the build has none.
 const GATE_CANDIDATE =
     'passage, no feature, and no crossing: gate-list.ts keeps its trigger out of the gates, and deriveScriptedMoves leaves gate candidates to the gate list; doc §2.6 lists it';
@@ -540,7 +531,7 @@ export const UNCLAIMED_ALLOW: readonly ConfigAllowed[] = [
     configs(PICKABLE, 'areas/area_brimhaven/scripts/pineapple_plants.rs2:1', ['loc pineapple_plant']),
     configs(PICKABLE, 'areas/area_desert/scripts/kharidian_cactus.rs2:1', ['loc desert_cactus_full']),
     configs(PICKABLE, 'areas/area_karamja/scripts/banana_tree.rs2:1', ['loc bananatreefull', 'loc mm_bananatreefull']),
-    configs(PICKABLE, 'quests/quest_mm/scripts/quest_mm.rs2:957', ['loc mm_pineapple_plant_one']),
+    configs(PICKABLE, 'quests/quest_mm/scripts/quest_mm.rs2:968', ['loc mm_pineapple_plant_one']),
     configs(QUEST_PICKABLE, 'quests/quest_junglepotion/scripts/quest_junglepotion.rs2:3', [
         'loc ardrigal_palm_full',
         'loc rogues_purse_cave_full',
@@ -600,6 +591,8 @@ export const UNCLAIMED_ALLOW: readonly ConfigAllowed[] = [
     ]),
     configs(SKINNER, 'quests/quest_tbwt/scripts/tbwt_tamayu.rs2:27', ['npc tbwt_tamayu']),
     configs(GHAST, 'quests/quest_druidspirit/scripts/ghast.rs2:39', ['npc ghast_invis']),
+    configs(SALT, 'skill_slayer/scripts/npcs/rockslug.rs2:46', ['npc slayer_rockslug']),
+    configs(WEREWOLF_STICK, 'skill_agility/scripts/werewolf_course.rs2:84', ['npc werewolf_trainer_stick']),
     configs(QUEST_WATER, 'areas/area_mausoleum/scripts/well.rs2:8', ['loc priestperil_well']),
     configs(QUEST_ITEM, 'quests/quest_hauntedmine/scripts/hauntedmine_fungus.rs2:1', [
         'loc glowing_mushroom',
@@ -611,7 +604,7 @@ export const UNCLAIMED_ALLOW: readonly ConfigAllowed[] = [
     configs(QUEST_ITEM, 'quests/quest_regicide/scripts/regicide_fractionalizing_still.rs2:4', [
         'loc regicide_fractionalizing_still',
     ]),
-    configs(QUEST_ITEM, 'quests/quest_upass/scripts/quest_upass.rs2:421', ['loc upassdwarfbrewbarrel']),
+    configs(QUEST_ITEM, 'quests/quest_upass/scripts/quest_upass.rs2:422', ['loc upassdwarfbrewbarrel']),
     configs(QUEST_ITEM, 'quests/quest_viking/scripts/viking_peer.rs2:513', [
         'loc viking_seers_drain',
         'loc viking_seers_tap',
@@ -623,7 +616,7 @@ export const UNCLAIMED_ALLOW: readonly ConfigAllowed[] = [
     ]),
     configs(GATE_CANDIDATE, 'quests/quest_desertrescue/scripts/quest_desertrescue.rs2:231', ['loc ttcellclimbrock1']),
     configs(GATE_CANDIDATE, 'quests/quest_upass/scripts/upass_obstacles.rs2:61', ['loc upass_pipe4']),
-    configs(GATE_CANDIDATE, 'quests/quest_upass/scripts/upass_obstacles.rs2:330', ['loc upass_pipe6']),
+    configs(GATE_CANDIDATE, 'quests/quest_upass/scripts/upass_obstacles.rs2:331', ['loc upass_pipe6']),
     configs(FREE_GATE_CONFIG, 'skill_agility/scripts/shortcuts.rs2:115', ['loc tree_ropeswing2']),
     configs(NO_PASSAGE_READ, 'minigames/game_agilityarena/scripts/agilityarena.rs2:119', [
         'loc agilityarena_ropeswing',
@@ -638,7 +631,7 @@ export const UNCLAIMED_ALLOW: readonly ConfigAllowed[] = [
         'loc zqrockjump2',
         'loc zqrockjump3',
     ]),
-    configs(QUEST, 'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:837', ['loc secretrubblebook']),
+    configs(QUEST, 'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:842', ['loc secretrubblebook']),
     configs(MINIGAME, 'areas/area_gnome/scripts/aluft_gianne.rs2:2', ['npc aluft_gianne']),
     configs(MINIGAME, 'minigames/game_gnomeball/scripts/gnomeball_shoot.rs2:1', ['loc goal_gnomeball_game']),
     configs(MINIGAME, 'minigames/game_mortton/scripts/mortton_catacombs.rs2:441', [
@@ -667,7 +660,7 @@ export const UNCLAIMED_ALLOW: readonly ConfigAllowed[] = [
         'loc templewallcorner_base',
     ]),
     configs(MINIGAME, 'minigames/game_ranging/scripts/target.rs2:2', ['loc loc_2513']),
-    configs(MINIGAME, 'minigames/game_trawler/scripts/trawler_net.rs2:60', [
+    configs(MINIGAME, 'minigames/game_trawler/scripts/trawler_net.rs2:64', [
         'loc trawlernet_top_l',
         'loc trawlernet_top_r',
         'loc trawlernetland',
@@ -713,7 +706,7 @@ export const UNCLAIMED_ALLOW: readonly ConfigAllowed[] = [
         'loc priestperil_grave_base6',
         'loc priestperil_grave_base7',
     ]),
-    configs(QUEST, 'areas/area_shilo/scripts/yanni_salika.rs2:52', ['npc shiloantiques']),
+    configs(QUEST, 'areas/area_shilo/scripts/yanni_salika.rs2:56', ['npc shiloantiques']),
     configs(QUEST, 'areas/area_varrock/scripts/bartender.rs2:110', [
         'npc bluemoon_bartender',
         'npc blurberry',
@@ -756,6 +749,7 @@ export const UNCLAIMED_ALLOW: readonly ConfigAllowed[] = [
         'loc eadgar_aviary_wall_hatch',
         'npc eadgar_troll_chief_cook',
     ]),
+    configs(QUEST, 'quests/quest_fenk/scripts/fenk_fenkenstrain.rs2:19', ['npc fenk_fenkenstrain']),
     configs(QUEST, 'quests/quest_fishingcompo/scripts/quest_fishingcompo.rs2:75', ['loc garlicpipe']),
     configs(QUEST, 'quests/quest_fluffs/scripts/quest_fluffs.rs2:195', ['npc gertrudescat']),
     configs(QUEST, 'quests/quest_grandtree/scripts/quest_grandtree.rs2:71', ['loc grandtree_chestclosed']),
@@ -815,7 +809,7 @@ export const UNCLAIMED_ALLOW: readonly ConfigAllowed[] = [
         'loc broken_multicannon',
         'loc dwarf_multicannon1',
     ]),
-    configs(QUEST, 'quests/quest_mm/scripts/quest_mm.rs2:1064', [
+    configs(QUEST, 'quests/quest_mm/scripts/quest_mm.rs2:1075', [
         'loc mm_iban_firewall_diagonal',
         'loc mm_iban_firewall_straight',
         'loc mm_jail_door',
@@ -840,7 +834,7 @@ export const UNCLAIMED_ALLOW: readonly ConfigAllowed[] = [
         'npc troll_prison_guard1',
         'npc troll_prison_guard2',
     ]),
-    configs(QUEST, 'quests/quest_upass/scripts/quest_upass.rs2:348', [
+    configs(QUEST, 'quests/quest_upass/scripts/quest_upass.rs2:349', [
         'loc bloodwell_upass',
         'loc cave_railings2',
         'loc cave_railings5',
@@ -860,12 +854,12 @@ export const UNCLAIMED_ALLOW: readonly ConfigAllowed[] = [
         'loc viking_seers_mural',
         'loc viking_small_table_frozen',
     ]),
-    configs(QUEST, 'quests/quest_waterfall/scripts/quest_waterfall.rs2:460', [
+    configs(QUEST, 'quests/quest_waterfall/scripts/quest_waterfall.rs2:461', [
         'loc baxtorian_chalice_waterfall_quest',
         'loc statue_queen_waterfall_quest',
         'loc stonepillar_small_waterfall_quest',
     ]),
-    configs(QUEST, 'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:1399', [
+    configs(QUEST, 'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:1404', [
         'loc thzq_tombrooml1',
         'loc thzq_tombroomr1',
         'loc zqdolmen',

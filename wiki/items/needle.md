@@ -18,3 +18,4 @@
 - Sold by: [Rommiks Crafty Supplies](../shops/rommiks-crafty-supplies.md) for 1 gp
 - Sold by: [Craftingshop Free](../shops/craftingshop-free.md) for 1 gp
 - Sold by: [Fancy Clothes Store](../shops/fancy-clothes-store.md) for 1 gp
+- Sold by: [Hamab's Crafting Emporium](../shops/hamabs-crafting-emporium.md) for 1 gp

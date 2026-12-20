@@ -14,10 +14,9 @@ against the code at that date: `wiki/world/` has `collision.ts` (the SDK bundle 
 ## Assumptions (2026-10-16)
 
 - **Collision is the SDK bundle as the bot's walker sees it**: `collisionPaths` in
-  `conductor/actions/paths.ts` (`canStep`, `walkable`, with `EXTRA_DOORS` masked), the same data
-  phase 1 places stand tiles with. Reach therefore means "a bot can walk there". Known gaps in the
-  bundle (shape-9 ground doors other than the one in `EXTRA_DOORS`) are not patched here; they show
-  up in the unreached report.
+  `conductor/actions/paths.ts` (`canStep`, `walkable`, with the SDK's masked doors and `SLASH_WEBS`), the same data
+  phase 1 places stand tiles with. Reach therefore means "a bot can walk there". The bundle lists every shape-9
+  (diagonal) door since the rev 291 refresh, so no door gap is patched here.
 - **The bundle has every door open** (`initPathfinding` masks door walls). A door that `gates.ts`
   names is walled again inside the fill (from its loc tile, shape and angle), and the fill crosses
   it only as an edge that carries the gate's requirements. A one-way door (`ONE_WAY_DOORS`, left

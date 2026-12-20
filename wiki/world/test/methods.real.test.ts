@@ -228,7 +228,7 @@ describe('the game data the cycle reads', () => {
         expect(wornRead({ family: 'combat', sink: { mode: 'bank' } }, ctx)).toBe('all');
     });
 
-    test('smelting iron reads the ring of forging worn (smelting.rs2:200-202), so a measured run keeps it', () => {
+    test('smelting iron reads the ring of forging worn (smelting.rs2:204-206), so a measured run keeps it', () => {
         const read = wornRead(seed('iron-se-varrock-smelt-lumbridge-kiteshield'), ctx);
         expect(read).not.toBe('all');
         expect((read as Set<string>).has('ring_of_forging')).toBe(true);
@@ -278,7 +278,7 @@ describe('the game data the cycle reads', () => {
         expect(unchecked).toEqual([]);
     });
 
-    // No seed smelts gold, so the guard above never sees the goldsmith gauntlets read (smelting.rs2:216): iron's
+    // No seed smelts gold, so the guard above never sees the goldsmith gauntlets read (smelting.rs2:220): iron's
     // record with its smelting step on a gold bar.
     test('smelting a gold bar reads the goldsmith gauntlets worn, and the record declares them', () => {
         const base = methods.find(m => m.def.id === 'iron-se-varrock-smelt-lumbridge-kiteshield')!;

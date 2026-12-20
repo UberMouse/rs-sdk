@@ -3,7 +3,7 @@
 | Detail | Info |
 |---|---|
 | Difficulty | Novice |
-| Quest points | 1 (`general/configs/quest.constant:104`) |
+| Quest points | 1 (`general/configs/quest.constant:105`) |
 | Quest id (plans, `v.quest('imp')`) | `imp` |
 | Reward | Amulet of accuracy, 875 Magic XP base = **21,875 Magic XP** at 25x (Magic 1 -> 44 on this server's level table) |
 
@@ -16,7 +16,7 @@ tile at a given moment is a separate matter (next section).
 
 - No quest or skill requirement: Mizgog's start dialog checks nothing (`areas/area_wizard_tower/scripts/wizard_mizgog.rs2:1-5`).
 - Imps are level 2, 8 HP, not aggressive (no `huntmode`, `givechase=false`), with -42 attack and -37 strength bonuses
-  (`_unpack/225/all.npc:5266-5294`): a combat-3 bot kills them; no food needed.
+  (`_unpack/225/all.npc:5321-5349`): a combat-3 bot kills them; no food needed.
 - Imps teleport: a hit that does not kill has a 1 in 10 chance to send the imp to a random tile up to 20 away
   (`npc/scripts/imp.rs2:10-23`), and out of combat for 8 ticks it may teleport every 50-200 ticks (`imp.rs2:1-8`). An
   imp at 4 HP or less runs from its attacker (`param=retreat,4`, `skill_combat/scripts/npc/npc_combat.rs2:12-14`).

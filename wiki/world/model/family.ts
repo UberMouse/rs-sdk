@@ -10,7 +10,7 @@ export interface ActionModel {
     ticksPerAttempt: number;
     /** Probability an attempt succeeds, in (0, 1]. */
     success: number;
-    /** XP per success by skill, in the script's tenths, before XP_RATE. */
+    /** XP per success by skill, in the script's tenths, before the skill's XP rate (xpRateOf). */
     xpTenths: Partial<Record<Skill, number>>;
     /** Items expected per success. */
     products: { obj: string; count: number }[];
@@ -28,12 +28,12 @@ export interface ActionModel {
     /**
      * Hitpoints a success is expected to cost besides failDamage's (an agility lap's falls, at the profile's
      * hitpoints). The food that covers it is eaten in no ticks of its own: an eat has no `p_delay`
-     * (player/scripts/consumption/consume.rs2:115-131). 0: the action can hurt, not at this profile.
+     * (player/scripts/consumption/consume.rs2:116-132). 0: the action can hurt, not at this profile.
      */
     damage?: number;
     /**
      * On an action that swings on `%action_delay` (a kill): the ticks from one swing to the next, the weapon's
-     * `attackrate` (skill_combat/scripts/player/player_melee.rs2:55-60). An eat adds to that delay, so the food
+     * `attackrate` (skill_combat/scripts/player/player_melee.rs2:45-50). An eat adds to that delay, so the food
      * `damage` takes costs EAT_DELAY ticks each; a bury fits between two swings when this is at least
      * BURY_SWING_GAP (cycle.ts).
      */

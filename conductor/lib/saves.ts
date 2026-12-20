@@ -47,7 +47,7 @@ const STATS = [
     'Herblore',
     'Agility',
     'Thieving',
-    null,
+    'Slayer',
     null,
     'Runecraft',
 ] as const;

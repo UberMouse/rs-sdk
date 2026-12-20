@@ -43,6 +43,7 @@
 - Sold by: [Bandit Duty Free](../shops/bandit-duty-free.md) for 1 gp
 - Sold by: [Dal's General Ogre Supplies](../shops/dals-general-ogre-supplies.md) for 1 gp
 - Sold by: [Frenita's Cookery Shop](../shops/frenitas-cookery-shop.md) for 1 gp
+- Sold by: [Ifaba's General Store](../shops/ifabas-general-store.md) for 1 gp
 - Sold by: [Regicide General Shop](../shops/regicide-general-shop.md) for 1 gp
 - Sold by: [Quatermaster's Stores](../shops/quatermasters-stores.md) for 1 gp
 - Dropped by: [Imp](../npcs/imp.md) (2/128)

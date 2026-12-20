@@ -42,7 +42,7 @@ later, closing takes two ticks, and the click destroys an open chat dialog or ma
 
 **Amendment (2026-11-14, found by Task 2's smoke test):** the journal's title is the name the
 quest's journal script passes to `~quest_journal("<name>", ...)`, which differs from the tab name
-for 16 of the 68 quests (Cook's Assistant shows "The Cook's Quest"). So wherever Tasks 1 and 2 say
+for 16 of the 68 quests (Cook's Assistant shows "The Cooks' Quest"). So wherever Tasks 1 and 2 say
 the title is mapped or compared through `QUESTS[id].name`, read: through the quest's journal
 title, `QuestInfo.journalTitle` where it is set and `name` otherwise. `quests.test.ts` checks each
 row's journal title against the `quest_journal` literal of the quest's journal script. Task 2's

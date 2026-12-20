@@ -1080,6 +1080,7 @@ export function buildWorld({ generatedFrom, areas, collision }: BuildInput): {
             constants,
             scripts,
             hunts: readConfigs('hunt'),
+            enums: movementEnums,
         },
         zones,
     );

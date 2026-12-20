@@ -4,7 +4,7 @@
 |---|---|
 | **Combat Level** | 246 |
 | **Hitpoints** | 210 |
-| **Description** | It's scales seem to be made of steel. |
+| **Description** | Its scales seem to be made of steel. |
 | **Aggressive** | No |
 | **Movement** | Wander (range 5) |
 | **Respawn** | 60 ticks |
@@ -54,6 +54,8 @@ Always drops: Dragon bones
 | Super defence(2) | 3/128 |
 | Curry | 1/128 |
 | Curry (x2) | 1/128 |
+| Rare drop table | 4/128 |
+| Gems (varies) | 4/128 |
 
 ## Notes
 

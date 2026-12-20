@@ -10,7 +10,7 @@ import {
 } from '../model/cycle';
 import { ModelError, ProfileError, type ActionModel } from '../model/family';
 import { INVENTORY_SLOTS, readItems } from '../model/items';
-import { TICKS_PER_HOUR, USER_EVENTS_PER_TICK, XP_RATE } from '../model/server';
+import { SLAYER_XP_RATE, TICKS_PER_HOUR, USER_EVENTS_PER_TICK, XP_RATE } from '../model/server';
 import { parseConfigs } from '../sources/configs';
 
 // Synthetic objs: a worn pick, a carried rod, stackable feathers and coins (coins with no cost: the engine's 1); for
@@ -368,6 +368,11 @@ test('XP is the script tenths over 10 times the server rate', () => {
     // One success a tick, 100 tenths: 10 XP x XP_RATE x 9000.
     const once: ActionModel = { ticksPerAttempt: 1, success: 1, xpTenths: { magic: 100 }, products: [], consumes: [] };
     expect(run({ gather: once, sink: { mode: 'drop' } }).xpPerHour.magic).toBe(10 * XP_RATE * TICKS_PER_HOUR);
+});
+
+test('Slayer XP is paid at the server Slayer rate, not the general one', () => {
+    const once: ActionModel = { ticksPerAttempt: 1, success: 1, xpTenths: { slayer: 100 }, products: [], consumes: [] };
+    expect(run({ gather: once, sink: { mode: 'drop' } }).xpPerHour.slayer).toBe(10 * SLAYER_XP_RATE * TICKS_PER_HOUR);
 });
 
 describe('process sink, chained steps', () => {

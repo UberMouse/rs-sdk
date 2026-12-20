@@ -12,7 +12,7 @@
 
 | Area | Centre | Box | Spawns | Wander | Roam | Respawn | Moves | Area to copy | F2P |
 |------|--------|-----|--------|--------|------|---------|-------|--------------|-----|
-| [Wizards' Guild (Yanille)](../places/wizards-guild.md) | (2595, 3087) L1 | (2595, 3087) L1 | 1 | 0 | (2595, 3087) L1 | 100 ticks | - | `{ x: 2595, z: 3087, radius: 3, level: 1 }` | no |
+| [Wizards' Guild (Yanille)](../places/wizards-guild.md) | (2595, 3087) L1 | x 2595, z 3087-3088 L1 | 1 | 0 | x 2595, z 3087-3088 L1 | 100 ticks | - | `{ x: 2595, z: 3088, radius: 4, level: 1 }` | no |
 
 ## Interactions
 

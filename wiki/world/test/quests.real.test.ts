@@ -23,7 +23,7 @@ describe('the quest table', () => {
     test('every quest a journal call names is read, from its calls or an override, and no override is stale', () => {
         expect(unread).toEqual([]);
         expect(stale).toEqual([]);
-        expect(quests).toHaveLength(68);
+        expect(quests).toHaveLength(69);
     });
 
     test('the overrides are the forms the scan can not read', () =>

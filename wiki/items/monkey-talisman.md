@@ -7,5 +7,9 @@
 | **Type** | Quest Item |
 | **Members** | Yes |
 | **Weight** | 3oz |
-| **Value** | 1000 gp |
+| **Value** | 1 gp |
 | **Tradeable** | No |
+
+## Sources
+
+- Sold by: [Ifaba's General Store](../shops/ifabas-general-store.md) for 1 gp

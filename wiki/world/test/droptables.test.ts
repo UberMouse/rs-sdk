@@ -57,7 +57,7 @@ category=birds
 [barer]
 `);
 
-// The global default (skill_combat/scripts/npc/npc_combat.rs2:3,96-101), the random_range proc
+// The global default (skill_combat/scripts/npc/npc_combat.rs2:3,99-104), the random_range proc
 // (general/scripts/misc/random_range.rs2:1-2), the drop_table proc (drop tables/scripts/drop_table.rs2:1-20).
 const DEFAULT = `[ai_queue3,_] gosub(npc_default_death);
 [proc,npc_default_death]

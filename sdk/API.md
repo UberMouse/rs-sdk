@@ -179,7 +179,7 @@
 | `getStateAge(): number` | Age of the current state in milliseconds. 0 when there is none yet (a fresh attach starts empty), so check getState() for null before trusting a small age. |
 | `getChat(opts: { limit?: number; types?: readonly number[]; includeSelf?: boolean } = {}): GameMessage[]` | Read recent chat messages. Returns player chat (public + PMs) by default, newest last. Reads from the SDK's accumulated history — up to 500 messages retained since connect — so old lines survive both system spam (level-ups, combat) and the client's own 100-deep ring eviction. |
 | `getNewChat(opts: { types?: readonly number[]; includeSelf?: boolean } = {}): GameMessage[]` | Read only chat messages that have arrived since the last call (cursor-based, newest last). Repeat polls never re-show the same message — no need to hand-roll a baseline. The first call returns everything seen since connect. Excludes your own messages by default. |
-| `getChatFrom(name: string, opts: { limit?: number } = {}): GameMessage[]` | Read recent chat from a specific sender (case-insensitive, substring match on name), newest last, from the accumulated history. Handy for "what did my partner say?" without regex-matching the sender field yourself. |
+| `getChatFrom(name: string, opts: { limit?: number } = {}): GameMessage[]` | Read recent chat from a specific sender (case-insensitive, substring match on display or login name), newest last, from the accumulated history. Handy for "what did my partner say?" without regex-matching the sender field yourself. |
 | `getSkill(name: string): SkillState \| null` | Get a skill by name (case-insensitive; "hp"/"hitpoint" alias Hitpoints). |
 | `getSkillXp(name: string): number \| null` | Get XP for a skill by name. |
 | `getSkills(): SkillState[]` | Get all skills. |
@@ -262,7 +262,7 @@
 | `async sendWalk(x: number, z: number, running: boolean = true): Promise<ActionResult>` | Send walk command to coordinates. |
 | `async sendInteractLoc(x: number, z: number, locId: number, option: number = 1): Promise<ActionResult>` | Interact with a location (tree, rock, door, etc). |
 | `async sendInteractNpc(npcIndex: number, option: number = 1): Promise<ActionResult>` | Interact with an NPC by index and option. |
-| `async sendInteractPlayer(playerIndex: number, option: number = 2): Promise<ActionResult>` | Interact with a player by index and option (1-5). Option 2 = Attack (wilderness), 3 = Follow, 4 = Trade. |
+| `async sendInteractPlayer(playerIndex: number, option: number = 2, options: { approach?: boolean } = {}): Promise<ActionResult>` | Interact with a player by index and option (1-5). Option 2 = Attack (wilderness), 3 = Follow, 4 = Trade. |
 | `async sendTalkToNpc(npcIndex: number): Promise<ActionResult>` | Talk to an NPC by index. |
 | `async sendPickup(x: number, z: number, itemId: number): Promise<ActionResult>` | Pick up a ground item. |
 | `async sendUseItem(slot: number, option: number = 1, interfaceId?: number): Promise<ActionResult>` | Use an inventory item (eat, equip, etc). `interfaceId` selects which inventory component holds the item. The main inventory (3214, the default) dispatches OPHELD1-5; any other component (trade offer, bank side inventory, ...) dispatches INV_BUTTON1-5, which is the packet family the engine actually handles for interface-defined item options - OPHELD with a foreign component id is silently dropped. |
@@ -289,12 +289,14 @@
 | `async sendAcceptTrade(): Promise<ActionResult>` | Accept the currently open trade screen (first or confirm). The trade only advances when both players accept; an offer change resets accepts. |
 | `async sendDeclineTrade(): Promise<ActionResult>` | Decline the open trade (closes the screen; both sides get their items back and the partner sees "Other player declined trade."). |
 | `async sendSetCombatStyle(style: number): Promise<ActionResult>` | Set combat style (0-3). |
+| `async sendSpecialAttack(on: boolean = true): Promise<ActionResult>` | Turn the special attack on (default) or off. Idempotent: it reads the current state and only clicks the bar when that changes something, so it never toggles an already-on special off. The equipped weapon must have a special; fails with `no_special_attack` or `insufficient_energy` (`data.specialEnergy` and `data.needed` are percent). Waits for the server to apply the click. Dragon battleaxe and Excalibur fire at once and never stay on. |
 | `async sendTogglePrayer(prayer: PrayerName \| number): Promise<ActionResult>` | Toggle a prayer on or off by name or index (0-14). |
 | `async sendSpellOnNpc(npcIndex: number, spellComponent: number): Promise<ActionResult>` | Cast spell on NPC using spell component ID (OPNPCT). |
 | `async sendSpellOnPlayer(playerIndex: number, spellComponent: number): Promise<ActionResult>` | Cast spell on another player using spell component ID (OPPLAYERT). `playerIndex` is a world slot from `nearbyPlayers`, a different space from npc indices - use {@link sendSpellOnTarget} to avoid mixing them up. |
 | `async sendSpellOnTarget(target: NearbyNpc \| NearbyPlayer, spellComponent: number): Promise<ActionResult>` | Cast a spell on whatever the target is - npc or player - picking the right packet from `target.kind`. This is the one to reach for in code that fights both, e.g. `sdk.sendSpellOnTarget(sdk.findNearbyPlayer('Zezima'), Spells.WIND_STRIKE)`. |
 | `async sendSpellOnItem(slot: number, spellComponent: number): Promise<ActionResult>` | Cast spell on inventory item. |
 | `async sendSpellOnGroundItem(x: number, z: number, itemId: number, spellComponent: number): Promise<ActionResult>` | Cast spell on ground item (e.g., Telekinetic Grab). |
+| `async sendSpellOnLoc(x: number, z: number, locId: number, spellComponent: number): Promise<ActionResult>` | Cast spell on a location (scenery) - OPLOCT. e.g. Legends' Quest's Charge Orb on the Ancient Gate: `sdk.sendSpellOnLoc(loc.x, loc.z, loc.id, component)` with a loc from `findNearbyLoc` and `Spells.CHARGE_WATER_ORB` (or earth, fire, air). |
 | `async sendSetTab(tabIndex: number): Promise<ActionResult>` | Switch to a UI tab by index. |
 | `async sendSay(message: string): Promise<ActionResult>` | Send a single chat message. The server caps public chat at {@link maxMessageLength} chars (400 on rs-sdk servers) and runs a word filter; `result.data` reports `{ sent, truncated, filtered, finalText }` so you know if your message was clipped or censored. For longer text that shouldn't be silently truncated, use {@link say}. |
 | `async say(text: string, opts: { maxLen?: number; delayTicks?: number } = {}): Promise<ActionResult[]>` | Send a message of any length, auto-split into chunks on word boundaries and sent in order (so a multi-sentence plan isn't lost to the chat-length cap). Waits a tick between chunks so they don't collide. Returns one ActionResult per chunk. |
@@ -399,6 +401,8 @@ interface InterfaceState {
   isOpen: boolean;
   interfaceId: number;
   options: InterfaceOption[];
+  /** The client's component dump of the open interface (one line per component: id, type, button, text). */
+  debugInfo?: string[];
 }
 ```
 
@@ -457,7 +461,7 @@ interface TradeResult {
   gave: TradeItem[];
   /** Items added to your inventory (by the completed trade). */
   received: TradeItem[];
-  reason?: 'player_not_found' | 'no_response' | 'declined' | 'busy' | 'offer_failed' | 'want_not_met' | 'no_space' | 'not_open' | 'timeout' | 'error';
+  reason?: | 'player_not_found' | 'no_response' | 'declined' | 'busy' | 'offer_failed' | 'want_not_met' | 'no_space' | 'not_open' | 'timeout' | 'error';
   /** Items from the partner's final offer that did not reach the inventory (dropped on the ground on overflow). */
   possiblyDropped?: TradeItem[];
 }
@@ -508,7 +512,7 @@ interface PrayerState {
 interface PrayerResult {
   success: boolean;
   message: string;
-  reason?: 'invalid_prayer' | 'no_prayer_points' | 'level_too_low' | 'already_active' | 'already_inactive' | 'timeout';
+  reason?: | 'invalid_prayer' | 'no_prayer_points' | 'level_too_low' | 'already_active' | 'already_inactive' | 'timeout';
 }
 ```
 
@@ -568,10 +572,16 @@ interface BotWorldState {
   combatStyle?: CombatStyleState;
   combatEvents: CombatEvent[];
   prayers: PrayerState;
+  /** The quest tab entries with the colour the server gave each; absent on a client that predates it. */
+  questTab?: QuestTabEntry[];
   /** Absent when the connected client predates authoritative PK-skull telemetry. */
   isSkulled?: boolean;
   /** Absent when the connected client predates authoritative auto-retaliate telemetry. */
   autoRetaliateEnabled?: boolean;
+  /** Special attack energy in percent (0-100). Absent when the connected client predates it. */
+  specialEnergy?: number;
+  /** The special attack is switched on for the next hit. Absent when the connected client predates it. */
+  specialActive?: boolean;
   /** Absent when the connected client predates the signal. */
   opFeedback?: OpFeedbackState;
 }
@@ -673,7 +683,7 @@ interface ShopResult {
   amountBought?: number;
   /** Some but not all of the requested amount was bought. */
   partial?: boolean;
-  reason?: 'invalid_amount' | 'shop_not_open' | 'item_not_found' | 'partial_fill' | 'timeout' | 'out_of_stock' | 'no_inventory_space';
+  reason?: | 'invalid_amount' | 'shop_not_open' | 'item_not_found' | 'partial_fill' | 'timeout' | 'out_of_stock' | 'no_inventory_space';
 }
 ```
 
@@ -729,7 +739,7 @@ interface AttackResult {
   success: boolean;
   message: string;
   /** `npc_not_found` also covers players: no target matched. */
-  reason?: 'npc_not_found' | 'no_attack_option' | 'out_of_reach' | 'already_in_combat' | 'not_attackable' | 'died' | 'timeout';
+  reason?: | 'npc_not_found' | 'no_attack_option' | 'out_of_reach' | 'already_in_combat' | 'not_attackable' | 'died' | 'timeout';
   /** What the resolved target was, when one was found. */
   targetType?: 'npc' | 'player';
 }
@@ -780,7 +790,7 @@ interface CraftLeatherResult {
   message: string;
   xpGained?: number;
   itemsCrafted?: number;
-  reason?: 'no_needle' | 'no_leather' | 'no_thread' | 'interface_not_opened' | 'level_too_low' | 'timeout' | 'no_xp_gained';
+  reason?: | 'no_needle' | 'no_leather' | 'no_thread' | 'interface_not_opened' | 'level_too_low' | 'timeout' | 'no_xp_gained';
 }
 ```
 
@@ -793,7 +803,7 @@ interface SmithResult {
   xpGained?: number;
   itemsSmithed?: number;
   product?: InventoryItem;
-  reason?: 'no_hammer' | 'no_bars' | 'no_anvil' | 'cant_reach' | 'interface_not_opened' | 'level_too_low' | 'timeout' | 'no_xp_gained';
+  reason?: | 'no_hammer' | 'no_bars' | 'no_anvil' | 'cant_reach' | 'interface_not_opened' | 'level_too_low' | 'timeout' | 'no_xp_gained';
 }
 ```
 
@@ -888,7 +898,7 @@ interface PickpocketResult {
   message: string;
   xpGained?: number;
   /** 'dispatch_failed' = never reached the game (client stalled or dropped it). 'rejected' = the server discarded the op. Retryable, cheaply. 'not_started' = no attempt message and no rejection either; unaccounted for. 'timeout' = the attempt did start, then never resolved. */
-  reason?: 'npc_not_found' | 'no_pickpocket_option' | 'cant_reach' | 'stunned' | 'timeout' | 'dispatch_failed' | 'rejected' | 'not_started';
+  reason?: | 'npc_not_found' | 'no_pickpocket_option' | 'cant_reach' | 'stunned' | 'timeout' | 'dispatch_failed' | 'rejected' | 'not_started';
 }
 ```
 

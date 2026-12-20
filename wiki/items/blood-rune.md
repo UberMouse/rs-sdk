@@ -23,6 +23,7 @@
 - Dropped by: [Bandit](../npcs/bandit.md) (1/128 (members))
 - Dropped by: [Black Demon](../npcs/black-demon.md) (4/128)
 - Dropped by: [Black dragon](../npcs/black-dragon.md) (3/128)
+- Dropped by: [Bloodveld](../npcs/bloodveld.md) (3/128)
 - Dropped by: [Bronze dragon](../npcs/bronze-dragon.md) (3/128)
 - Dropped by: [Colonel Radick](../npcs/colonel-radick.md) (1/128)
 - Dropped by: [Dark wizard](../npcs/dark-wizard.md) (2/128 (members))

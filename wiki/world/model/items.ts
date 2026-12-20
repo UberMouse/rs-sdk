@@ -141,7 +141,7 @@ export interface Equipment {
     /** Each bonus param, its `.param` default (0) when the obj sets none. */
     bonuses: Record<Bonus, number>;
     /**
-     * `attackrate` (default 4): a weapon's ticks between swings (skill_combat/scripts/player/player_melee.rs2:59). No
+     * `attackrate` (default 4): a weapon's ticks between swings (skill_combat/scripts/player/player_melee.rs2:49). No
      * weapon swings at UNARMED_ATTACK_RATE, not by this param.
      */
     attackRate: number;
@@ -157,7 +157,7 @@ export const MELEE_SOURCE = 'skill_combat/scripts/player/player_melee.rs2';
 
 /**
  * The ticks between a player's swings with no weapon: `%action_delay = add(map_clock, <n>)` under `if ($weapon =
- * null)` in `text` (player_melee.rs2:56-57). Throws when the script has no such line.
+ * null)` in `text` (player_melee.rs2:46-47). Throws when the script has no such line.
  */
 export function readUnarmedAttackRate(text: string): ServerDefault {
     const m = text.match(/if \(\$weapon = null\) \{\s*%action_delay = add\(map_clock, (\d+)\);/);
@@ -220,10 +220,10 @@ export type CombatStyles = (category: string | undefined) => { table: string; st
 export const STYLE_SOURCE = { file: 'skill_combat/scripts/combat.rs2', proc: '[proc,combat_get_weapon_style_data]' };
 
 /**
- * The style tables `~combat_get_weapon_style_data` picks (combat.rs2:15-39): no weapon is the `if ($weapon = null
+ * The style tables `~combat_get_weapon_style_data` picks (combat.rs2:15-40): no weapon is the `if ($weapon = null
  * ...)` table, each `case <category>` its table, and any other category the `case default` one. A table is a
  * combat_style_table dbrow (skill_combat/configs/combat.dbrow) whose `damagestyle` and `damagetype` lists are in the
- * order of the weapon interface's style buttons (`db_getfield(..., $attackstyle)`, combat.rs2:43-47). Members-only
+ * order of the weapon interface's style buttons (`db_getfield(..., $attackstyle)`, combat.rs2:44-48). Members-only
  * weapons count as worlds are members (`map_members`).
  */
 export function readCombatStyles(data: {

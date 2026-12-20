@@ -25,4 +25,5 @@
 ## Sources
 
 - Dropped by: [Greater demon](../npcs/greater-demon.md) (1/128)
+- Dropped by: [Jelly](../npcs/jelly.md) (1/128)
 - Dropped by: [Steel dragon](../npcs/steel-dragon.md) (1/128)

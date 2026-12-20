@@ -131,9 +131,10 @@ const BANK_TO_MINE = [
   conductor `walkTo` op opens the front pair on its way in, and `bot.walkTo` gets back out through
   them shut again. [v 2026-10-10 integration-tests local]
 - A diagonal door (shape 9, e.g. the Varrock house door at (3160, 3440)) opens with op1 and the
-  script steps the player aside; the SDK's own pathfinder still reads its tile blocked, so
-  `bot.walkTo` finds no path through it, but a raw `sdk.sendWalk` after opening walks in (the
-  conductor's walker knows these doors, `conductor/actions/paths.ts` EXTRA_DOORS). [v 2026-10-19 t9check1 local]
+  script steps the player aside. [v 2026-10-19 t9check1 local] `sdk/collision-data.json` lists every
+  diagonal door (upstream `becf9a8ef`, `a31129887`): the SDK pathfinder routes through its tile and
+  marks the tile the open door swings onto blocked, so `bot.walkTo` and the conductor's walker find
+  paths through them.
 - The Lumber Yard's broken fence at (3305, 3493), climbed from the south (members), leaves the
   player standing on the fence's own tile; from there a walk goes on into the yard. [v 2026-10-19 t9check1 local]
 - Plan steps (`interact`, `talk`) take `at: {x, z, tolerance}` with a minimum tolerance of 1. A stand tile right beside a wall therefore lets the walker open the door itself and walk through. For a door step omit `at`, or put it two tiles from the door on the near side. Item pickup on level 1 works with `area.level: 1`. [v 2026-10-23 questw1 local]
@@ -247,7 +248,7 @@ function isInAlKharid() {
 - Underground areas sit on level 0 at the surface x with z + 6400 (Falador mine 3059,3376 -> 3059,9776; Wizards' Tower basement 3104,3162 -> 3104,9576). The Dwarven Mine region is x 2880..3071, z 9728..9855, not the Wilderness (the Edgeville dungeon, x 2944..3391, z >= 9920, is). [v 2026-10-11 conductor2w1 local]
 - A ladder `interact` (Climb-down/Climb-up) ends on the animation, before the view shows the new level: follow it with a settle phase (`travel` with `onFail:'continue'`) before the next op. With no `tile`, `interact` picks the nearest ladder of that name, which can be the wrong one (Monk's Friend: use `tile`; see [Monk's Friend](../wiki/quests/monks-friend.md)). [v 2026-10-24 questw3 local]
 - Ladders and stairs shift the player's own tile by +/-6400 in z (`ladder_from_cellar` in `server/content/scripts/ladders+stairs/scripts/ladders.rs2`), not the ladder's: you land at your stand tile +/-6400, so the stand tile decides where you arrive. Some ladders have a forceapproach side that must be used (Taverley Dungeon surface ladder: approach from the east). [v 2026-10-16 server data + review]
-- Gap class: shape-9 (diagonal) ground-layer doors are missing from `sdk/collision-data.json`, so the SDK finds no route through them. The known case is the Wizards' Tower stairs/ladder room (x 3103..3107, z 3159..3163), entered through the door at (3107,3162) (loc 1536). `conductor/actions/paths.ts` (`EXTRA_DOORS`, commit c0593d7f1) unblocks that tile and reports the door, so `walkTo` opens it and reaches the basement ladder: a bot walked Lumbridge -> tower -> basement -> Sedridor in the Rune Mysteries plan. [v 2026-10-11 conductor2w3 local]
+- Diagonal (shape 9) ground-layer doors: since the rev 291 collision refresh `sdk/collision-data.json` lists every one, `sdk/pathfinding.ts` masks each open and blocks the tile it swings onto, and the walker masks only `SLASH_WEBS` itself (the former `EXTRA_DOORS` patch, commit c0593d7f1, is gone). The Wizards' Tower stairs/ladder room (x 3103..3107, z 3159..3163) is entered through the door at (3107,3162) (loc 1536, swinging onto (3106,3162)); a bot walked Lumbridge -> tower -> basement -> Sedridor in the Rune Mysteries plan through it, before the refresh. [v 2026-10-11 conductor2w3 local; collision data 2026-12-20 code]
 - The Asgarnian Ice Dungeon (Thurgo's ladder) has no up-connector in the index: `travel` down works, but `travel` from (3049,9567) to the surface fails "No connector from level 0 ... to (3011, 3152)". Use `interact` Climb-up on the ladder (3008,9550). [v 2026-10-23 questw4 local]
 - Falador castle level 2 (Sir Vyvin's cupboard, (2987,3341)) has no walk path to the Falador bank ("No path to (3013,3355) ... no waypoints"): `travel` down to level 0 first. [v 2026-10-23 questw4 local]
 - Hazards at the landings (Falador mine scorpions, Wizards' Tower lesser demon): `learnings/hazards.md`; a combat-20 worker was not attacked on its Falador mine trips (safe level still unverified).

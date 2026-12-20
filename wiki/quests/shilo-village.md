@@ -9,8 +9,8 @@
 ## Requirements
 
 - Jungle Potion quest complete (`mosol_rei.rs2:2`, `trufitus.rs2`); Druidic Ritual is needed only through it [server data, unverified in game 2026-10-23]
-- 32 Agility mid-quest (`quest_zombiequeen.rs2:390,619`), 15 Agility at a crossing (`:527`) [server data, unverified in game 2026-10-23]
-- Crafting 15, 16 and 20 for the beads (`quest_zombiequeen.rs2:1254,1270,1285`) [server data, unverified in game 2026-10-23]
+- 32 Agility mid-quest (`quest_zombiequeen.rs2:395,624`), 15 Agility at a crossing (`:527`) [server data, unverified in game 2026-10-23]
+- Crafting 15, 16 and 20 for the beads (`quest_zombiequeen.rs2:1259,1275,1290`) [server data, unverified in game 2026-10-23]
 
 ## Items Needed
 
@@ -48,9 +48,9 @@
 7. **Craft the Beads of the Dead.** Using the bone items and your crafting supplies, create the Beads of the Dead required to enter the final area.
 
 8. **Fight the undead.** Defeat 3 undead opponents in succession:
-   - Nazastarool, three forms: levels 91, 68 and 93 (`quest_zombiequeen.npc:234,272,310`) [server data, unverified in game 2026-10-23]
+   - Nazastarool, three forms: levels 91, 68 and 93 (`quest_zombiequeen.npc:238,277,316`) [server data, unverified in game 2026-10-23]
 
-   Each defeated form is saved in the quest varp; the next form spawns when you try to take the corpse, and nothing resets on leaving (`quest_zombiequeen.rs2:1545-1573`). [server data, unverified in game 2026-10-23]
+   Each defeated form is saved in the quest varp; the next form spawns when you try to take the corpse, and nothing resets on leaving (`quest_zombiequeen.rs2:1550-1578`). [server data, unverified in game 2026-10-23]
 
 9. **Retrieve the corpse.** After defeating all three undead, retrieve Rashiliyia's corpse.
 

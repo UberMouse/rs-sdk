@@ -106,7 +106,7 @@ describe('places behind a requirement', () => {
 
     test('the Dwarven Mine with no requirement, through the Ice Mountain trapdoor or the Falador stairs', () => {
         // trapdoor_open (3019, 3450) climbs down to (3018, 9850) (general_use/scripts/trapdoors.rs2:11), and
-        // stairs_cellar (3059, 3376) to (3058, 9776) (ladders+stairs/scripts/stairs.rs2:135).
+        // stairs_cellar (3059, 3376) to (3058, 9776) (ladders+stairs/scripts/stairs.rs2:133).
         const [iceMountain, falador] = [at(0, 3019, 3450), at(0, 3059, 3376)];
         const mine = stand('rock:dwarven-mine:2');
         for (const t of [at(0, 3018, 9850), at(0, 3058, 9776), mine]) expect(reach.setsAt(t)).toEqual([[]]);

@@ -114,6 +114,7 @@ function engineSave(version: number, opts: { stats: number[]; varps: [number, nu
 const stats = Array.from({ length: 21 }, () => 0);
 stats[3] = 9800; // Hitpoints: getExpByLevel(10), in tenths
 stats[8] = 73450; // Woodcutting: getExpByLevel(30)
+stats[18] = 73450; // Slayer (save stat 18, between Thieving and the unused slot): level 30 too
 const content = {
     stats,
     varps: [
@@ -142,7 +143,7 @@ describe('saves in the engine format', () => {
             const summary = decodeSave(bytes);
             expect(summary.saveVersion).toBe(version);
             expect(summary.position).toEqual({ x: 3222, z: 3218, level: 0 });
-            expect(summary.levels).toEqual({ Hitpoints: 10, Woodcutting: 30 });
+            expect(summary.levels).toEqual({ Hitpoints: 10, Woodcutting: 30, Slayer: 30 });
             expect(summary.varps).toEqual({ 281: 1000, 400: 1 << 20 });
             expect(summary.inventory.map(i => [i.id, i.count])).toEqual([
                 [1351, 1],

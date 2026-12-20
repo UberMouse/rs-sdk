@@ -948,7 +948,7 @@ describe('smelting', () => {
     });
 
     test('gold with goldsmith gauntlets: scale(5, 2, 225) = 562 tenths; no ring wear on any bar but iron', () => {
-        // smelting.rs2:216-217. A ring worn while smelting gold is never asked for (:198).
+        // smelting.rs2:220-221. A ring worn while smelting gold is never asked for (:198).
         const worn = ['gauntlets_of_goldsmithing', 'ring_of_forging'];
         const m = family('smelting').model(furnace.site, { bar: 'gold_bar' }, profile(40, { worn }), furnace.world);
         expect([m.xpTenths, m.consumes]).toEqual([{ smithing: 562 }, [{ obj: 'gold_ore', count: 1 }]]);

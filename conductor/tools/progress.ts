@@ -34,7 +34,7 @@ try {
     const state = sdk.getState();
     if (!state) throw new Error('game state vanished after the tick wait');
     snap = { t: Date.now(), skills: {} };
-    // Stat18/Stat19 are unused slots in this revision's skill list.
+    // Stat19 is the unused slot in this revision's skill list (rev 291 made Stat18 Slayer).
     for (const k of state.skills.filter(skill => !/^Stat\d+$/.test(skill.name))) {
         snap.skills[k.name] = { level: k.baseLevel, xp: k.experience };
     }

@@ -136,7 +136,7 @@ describe('the style follows the queried skill', () => {
             expect(Object.keys(r.rates.xpPerHour).sort()).toEqual([skill, 'hitpoints', 'prayer'].sort());
             expect(r.xpPerHour).toBeGreaterThan(0);
         }
-        // Hitpoints XP is 4/3 per damage whatever the style (combat.rs2:167): the best style deals the most per hour.
+        // Hitpoints XP is 4/3 per damage whatever the style (combat.rs2:168): the best style deals the most per hour.
         const hp = rated('hitpoints').xpPerHour;
         for (const skill of ['attack', 'strength', 'defence'] as const)
             expect(hp).toBeGreaterThanOrEqual(rated(skill).rates.xpPerHour.hitpoints!);

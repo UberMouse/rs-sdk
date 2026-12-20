@@ -10,6 +10,7 @@
 | `shop:canifis:0` | (3475, 3497) | (3475, 3497) | x 3472-3478, z 3494-3500 | `{ x: 3475, z: 3497, radius: 8 }` | General Store (werewolfgeneralstore) 1 | no | no | - | Priest in Peril at stage 61 |
 | `shop:canifis:1` | (3499, 3506) | (3499, 3506) | x 3497-3501, z 3504-3508 | `{ x: 3499, z: 3506, radius: 6 }` | Barkers' Habidashery (werewolfstore2) 1 | no | no | - | Priest in Peril at stage 61 |
 | `shop:canifis:2` | (3507, 3496) | (3507, 3496) | x 3505-3509, z 3494-3498 | `{ x: 3507, z: 3496, radius: 6 }` | Rufus' Meat Emporium (werewolfstore1) 1 | no | no | - | Priest in Peril at stage 61 |
+| `shop:canifis:3` | (3511, 3509) | (3511, 3509) | x 3506-3516, z 3504-3514 | `{ x: 3511, z: 3509, radius: 11 }` | Slayer Equipment (slayershop) 1 | no | no | - | Priest in Peril at stage 61 |
 
 ## [Tanners](../services/tanner.md)
 

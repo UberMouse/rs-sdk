@@ -856,7 +856,7 @@ describe('formatReport', () => {
                 oneWay: ['ladder (1, 2) op1 Climb-up -> (1, 3) L1 (ladders.rs2:81)'],
                 offLand: ['ladder (5, 5) op1 Climb-up -> (5, 6) L4 (ladders.rs2:62)'],
                 underived: {
-                    '`@unhandled_stairs(loc_coord)` (stairs.rs2:42) does not move the player': [
+                    '`@unhandled_stairs(loc_coord)` (stairs.rs2:41) does not move the player': [
                         'stairs (9, 9) op1',
                         'stairs (8, 8) op1',
                     ],
@@ -870,7 +870,7 @@ describe('formatReport', () => {
             'warning: 1 connectors land off walkable land:',
             '  ladder (5, 5) op1 Climb-up -> (5, 6) L4 (ladders.rs2:62)',
             'warning: 2 connector ops with no landing, by what stopped them:',
-            '  `@unhandled_stairs(loc_coord)` (stairs.rs2:42) does not move the player: 2',
+            '  `@unhandled_stairs(loc_coord)` (stairs.rs2:41) does not move the player: 2',
             '    stairs (9, 9) op1, stairs (8, 8) op1',
             ...tail,
         ]);

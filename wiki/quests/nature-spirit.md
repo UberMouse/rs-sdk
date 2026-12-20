@@ -10,7 +10,7 @@
 
 - Priest in Peril at stage 61 (one more talk with Drezel after completion) and the Wolfbane dagger held (`drezel.rs2:14-18`). A fresh save at Paterdomus with varps priestperil = 61 started the quest. [v 2026-10-24 questw1 local]
 - Ghostspeak amulet worn; The Restless Ghost only needs to be started, its completion is never checked (`father_urhney.rs2:5,50`). [server data, unverified in game 2026-10-23]
-- 18 Crafting for the sickle (`jewellery.rs2:307`); the sickle cast at Crafting 18 worked. [v 2026-10-24 questw1 local]
+- 18 Crafting for the sickle (`jewellery.rs2:313`); the sickle cast at Crafting 18 worked. [v 2026-10-24 questw1 local]
 - Melee: three Ghasts to kill; the proof run (Att 40, Str 54, Def 40, HP 47, mithril scimitar) used under 1 swordfish per kill (6 of 12 in all). [v 2026-10-24 questw1 local]
 - Walk tokens for a plan: `quest:priestperil>=4/5/6/8` (temple) plus `quest:druidspirit>=1` (Mort Myre gate, open once started: gate locs 3506/3507 at (3443,3458)/(3444,3458), `quest_druidspirit.rs2:5`).
 

@@ -294,22 +294,22 @@
 | `npc:wilderness:42` | (3091, 3861) | (3091, 3861) | x 3085-3097, z 3855-3867 | `{ x: 3091, z: 3861, radius: 12 }` | Lesser demon 1 | yes | no | 43 | - |
 | `npc:wilderness:43` | (3092, 3692) | (3092, 3692) | x 3084-3100, z 3684-3700 | `{ x: 3092, z: 3692, radius: 15 }` | Ghost 1 | yes | no | 22 | - |
 | `npc:wilderness:44` | (3092, 3810) | (3092, 3810) | x 3088-3096, z 3806-3814 | `{ x: 3092, z: 3810, radius: 9 }` | Green dragon 1 | yes | no | 37 | - |
-| `npc:wilderness:45` | (3094, 3849) | (3094, 3849) | x 3091-3097, z 3846-3852 | `{ x: 3094, z: 3849, radius: 8 }` | Giant 1 | yes | no | 42 | - |
+| `npc:wilderness:45` | (3094, 3849) | (3094, 3849) | x 3091-3097, z 3846-3852 | `{ x: 3094, z: 3849, radius: 8 }` | Hill giant 1 | yes | no | 42 | - |
 | `npc:wilderness:46` | (3094, 3869) | (3094, 3869) | x 3088-3100, z 3863-3875 | `{ x: 3094, z: 3869, radius: 12 }` | Lesser demon 1 | yes | no | 44 | - |
 | `npc:wilderness:47` | (3096, 3559) | (3096, 3559) | x 3088-3104, z 3551-3567 | `{ x: 3096, z: 3559, radius: 15 }` | Skeleton (skeleton_unarmed) 1 | yes | no | 5 | - |
 | `npc:wilderness:48` | (3097, 3700) | (3097, 3700) | x 3089-3105, z 3692-3708 | `{ x: 3097, z: 3700, radius: 15 }` | Ghost 1 | yes | no | 23 | - |
 | `npc:wilderness:49` | (3098, 3821) | (3098, 3821) | x 3094-3102, z 3817-3825 | `{ x: 3098, z: 3821, radius: 9 }` | Green dragon 1 | yes | no | 38 | - |
 | `npc:wilderness:50` | (3104, 3568) | x 3102-3106, z 3566-3570 | x 3093-3115, z 3557-3579 | `{ x: 3104, z: 3568, radius: 19 }` | Skeleton (skeleton_armed) 5 | yes | no | 7 | - |
-| `npc:wilderness:51` | (3104, 3875) | (3104, 3875) | x 3101-3107, z 3872-3878 | `{ x: 3104, z: 3875, radius: 8 }` | Giant 1 | yes | no | 45 | - |
+| `npc:wilderness:51` | (3104, 3875) | (3104, 3875) | x 3101-3107, z 3872-3878 | `{ x: 3104, z: 3875, radius: 8 }` | Hill giant 1 | yes | no | 45 | - |
 | `npc:wilderness:52` | (3105, 3696) | (3105, 3696) | x 3097-3113, z 3688-3704 | `{ x: 3105, z: 3696, radius: 15 }` | Ghost 1 | yes | no | 23 | - |
 | `npc:wilderness:53` | (3106, 3548) | (3106, 3548) | x 3098-3114, z 3540-3556 | `{ x: 3106, z: 3548, radius: 15 }` | Skeleton (skeleton_unarmed) 1 | yes | no | 4 | - |
 | `npc:wilderness:54` | (3107, 3528) | (3107, 3528) | x 3099-3115, z 3520-3536 | `{ x: 3107, z: 3528, radius: 15 }` | Skeleton (skeleton_unarmed) 1 | yes | no | 2 | - |
 | `npc:wilderness:55` | (3107, 3812) | (3107, 3812) | x 3103-3111, z 3808-3816 | `{ x: 3107, z: 3812, radius: 9 }` | Green dragon 1 | yes | no | 37 | - |
-| `npc:wilderness:56` | (3110, 3854) | (3110, 3854) | x 3107-3113, z 3851-3857 | `{ x: 3110, z: 3854, radius: 8 }` | Giant 1 | yes | no | 42 | - |
+| `npc:wilderness:56` | (3110, 3854) | (3110, 3854) | x 3107-3113, z 3851-3857 | `{ x: 3110, z: 3854, radius: 8 }` | Hill giant 1 | yes | no | 42 | - |
 | `npc:wilderness:57` | (3115, 3535) | x 3112-3117, z 3532-3538 | x 3104-3125, z 3524-3546 | `{ x: 3115, z: 3535, radius: 19 }` | Skeleton (skeleton_unarmed) 2 | yes | no | 3 | - |
 | `npc:wilderness:58` | (3113, 3689) | (3113, 3689) | x 3105-3121, z 3681-3697 | `{ x: 3113, z: 3689, radius: 15 }` | Ghost 1 | yes | no | 22 | - |
 | `npc:wilderness:59` | (3116, 3524) | (3116, 3524) | x 3108-3124, z 3516-3532 | `{ x: 3116, z: 3524, radius: 15 }` | Skeleton (skeleton_unarmed) 1 | yes | no | 1 | - |
-| `npc:wilderness:60` | (3117, 3854) | (3117, 3854) | x 3114-3120, z 3851-3857 | `{ x: 3117, z: 3854, radius: 8 }` | Giant 1 | yes | no | 42 | - |
+| `npc:wilderness:60` | (3117, 3854) | (3117, 3854) | x 3114-3120, z 3851-3857 | `{ x: 3117, z: 3854, radius: 8 }` | Hill giant 1 | yes | no | 42 | - |
 | `npc:wilderness:61` | (3118, 3820) | (3118, 3820) | x 3114-3122, z 3816-3824 | `{ x: 3118, z: 3820, radius: 9 }` | Green dragon 1 | yes | no | 38 | - |
 | `npc:wilderness:62` | (3139, 3818) | (3139, 3818) | x 3136-3142, z 3815-3821 | `{ x: 3139, z: 3818, radius: 8 }` | Moss giant 1 | yes | no | 38 | - |
 | `npc:wilderness:63` | (3142, 3804) | x 3140-3143, z 3802-3805 | x 3131-3152, z 3793-3814 | `{ x: 3142, z: 3804, radius: 19 }` | Moss giant 1, Skeleton (skeleton_armed) 1 | yes | no | 36 | - |
@@ -356,9 +356,9 @@
 | `npc:wilderness:104` | (3296, 3828) | x 3286-3306, z 3818-3834 | x 3276-3316, z 3808-3844 | `{ x: 3296, z: 3826, radius: 30 }` | Poison spider 11 | yes | yes | 40 | - |
 | `npc:wilderness:105` | (3289, 3652) | x 3288-3290, z 3650-3653 | x 3280-3298, z 3642-3661 | `{ x: 3289, z: 3652, radius: 17 }` | Ghost 2 | yes | yes | 17 | - |
 | `npc:wilderness:106` | (3302, 3788) | x 3297-3304, z 3785-3793 | x 3287-3314, z 3775-3803 | `{ x: 3301, z: 3789, radius: 23 }` | Poison spider 4 | yes | yes | 35 | - |
-| `npc:wilderness:107` | (3300, 3649) | (3300, 3649) | x 3297-3303, z 3646-3652 | `{ x: 3300, z: 3649, radius: 8 }` | Giant 1 | yes | yes | 17 | - |
+| `npc:wilderness:107` | (3300, 3649) | (3300, 3649) | x 3297-3303, z 3646-3652 | `{ x: 3300, z: 3649, radius: 8 }` | Hill giant 1 | yes | yes | 17 | - |
 | `npc:wilderness:108` | (3308, 3816) | x 3306-3310, z 3808-3821 | x 3296-3320, z 3798-3831 | `{ x: 3308, z: 3815, radius: 24 }` | Poison spider 5 | yes | yes | 38 | - |
-| `npc:wilderness:109` | (3308, 3661) | (3308, 3661) | x 3305-3311, z 3658-3664 | `{ x: 3308, z: 3661, radius: 8 }` | Giant 1 | yes | yes | 18 | - |
+| `npc:wilderness:109` | (3308, 3661) | (3308, 3661) | x 3305-3311, z 3658-3664 | `{ x: 3308, z: 3661, radius: 8 }` | Hill giant 1 | yes | yes | 18 | - |
 | `npc:wilderness:110` | (3312, 3769) | x 3310-3313, z 3769 | x 3300-3323, z 3759-3779 | `{ x: 3312, z: 3769, radius: 19 }` | Black Knight 2 | yes | yes | 32 | - |
 | `npc:wilderness:111` | (3311, 3845) | (3311, 3845) | x 3305-3317, z 3839-3851 | `{ x: 3311, z: 3845, radius: 12 }` | Lesser demon 1 | yes | yes | 41 | - |
 | `npc:wilderness:112` | (3320, 3797) | x 3317-3323, z 3794-3799 | x 3307-3333, z 3784-3809 | `{ x: 3320, z: 3797, radius: 22 }` | Poison spider 4 | yes | yes | 35 | - |

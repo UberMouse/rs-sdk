@@ -312,10 +312,10 @@ export const GATE_LIST: readonly CuratedGate[] = [
         'not-a-gate',
         'oploc2,shilocart',
         'areas/area_shilo/scripts/vigroy.rs2:3',
-        "The cart's Pay-fare opens Vigroy's dialogue, the cart transport gates.ts CURATED_TRANSPORTS already has.",
-        'ed6460a3',
+        "The cart's Pay-fare opens Vigroy's dialogue, the cart transport gates.ts CURATED_TRANSPORTS already has (with the Shilo Village check, vigroy.rs2:17); the npc_find only finds Vigroy.",
+        '3b56ae8b',
     ),
-    gate('oploc1,shilofurnacedoor', 'areas/area_shilo/scripts/yohnus.rs2:11', 'coins:20', { from: 'loc' }),
+    gate('oploc1,shilofurnacedoor', 'areas/area_shilo/scripts/yohnus.rs2:12', 'coins:20', { from: 'loc' }),
     gate('oplocu,dungeonjail', 'areas/area_taverly/dungeon/scripts/jail_doors.rs2:3', 'item:jail_key:held'),
     gate('oplocu,deepdungeondoor', 'areas/area_taverly/dungeon/scripts/jail_doors.rs2:10', 'item:dusty_key:held'),
     no(
@@ -380,21 +380,21 @@ export const GATE_LIST: readonly CuratedGate[] = [
     no(
         'not-a-gate',
         'oploc1,castlewars_topstair',
-        'ladders+stairs/scripts/stairs.rs2:549',
+        'ladders+stairs/scripts/stairs.rs2:547',
         'Castle Wars stairs: the check stops a player carrying their own banner, inside the minigame.',
         '32f10f29',
     ),
     no(
         'not-a-gate',
         'oploc1,castlewars_outsidestairs_saradomin_linked',
-        'ladders+stairs/scripts/stairs.rs2:592',
+        'ladders+stairs/scripts/stairs.rs2:590',
         'Castle Wars stairs: the check stops a player carrying their own banner, inside the minigame.',
         '2e0b4022',
     ),
     no(
         'not-a-gate',
         'oploc1,castlewars_outsidestairs_zamorak_linked',
-        'ladders+stairs/scripts/stairs.rs2:611',
+        'ladders+stairs/scripts/stairs.rs2:609',
         'Castle Wars stairs: the check stops a player carrying their own banner, inside the minigame.',
         'fe8a10cd',
     ),
@@ -837,6 +837,64 @@ export const GATE_LIST: readonly CuratedGate[] = [
     gate('oploc1,mine_log_balance1', 'skill_agility/scripts/shortcuts.rs2:27', 'skill:agility:20'),
     gate('oploc1,loc_2309', 'skill_agility/scripts/wilderness_course.rs2:2', 'skill:agility:52'),
     gate('oploc1,obstical_pipe2', 'skill_agility/scripts/wilderness_course.rs2:53', 'skill:agility:49'),
+    // The Werewolf Agility course (werewolf_course.rs2), in the cavern under the Canifis trapdoor.
+    no(
+        'not-a-gate',
+        'oploc1,waa_trapdoor_open',
+        'skill_agility/scripts/werewolf_course.rs2:41',
+        "A loc never placed: the map places the shut waa_trapdoor, whose Open (asking the ring too, werewolf_course.rs2:32; a loc_change, :38) makes this one, whose Climb-down takes a player wearing the ring of charos to the cavern (:42, :46). The scan's gate is right, but a gate row needs a placed loc and an act is one op, so the cavern stays unreached until an act can say the two ops in turn.",
+        '094fce86',
+    ),
+    no(
+        'side-effect',
+        'oploc1,waa_ladder',
+        'skill_agility/scripts/werewolf_course.rs2:56',
+        'The ladder out always climbs to the trapdoor (werewolf_course.rs2:62); the check only takes the course stick from the player (~werewolf_stick_stays).',
+        '6de4eda7',
+    ),
+    ...(['aploc1,loc_5138', 'oploc1,loc_5138'] as const).map((trigger, i) =>
+        gate(trigger, `skill_agility/scripts/werewolf_course.rs2:${156 + i}`, 'skill:agility:60', {
+            why: "The stepping stones: ~werewolf_course_level (werewolf_course.rs2:146) asks Agility 60, a proc's boolean the scan doesn't read. Each jump is to the next stone only, from the bank to stone 1 and on to 5, north and east up the course (~werewolf_stone_number, werewolf_course.rs2:159-167, and the check at :176): a jump to the same or an earlier stone is refused (:176-179), so the stones cross one way only. A Side and oneWay cannot say it: the scan sees the stones crossed from both the east and the west, which `from` would make a build error.",
+            scan: 'eb739ac6',
+        }),
+    ),
+    ...(['werewolf_hurdle_mid', 'werewolf_hurdle_end', 'werewolf_hurdle_end_mirror'] as const).map((loc, i) =>
+        gate(`oploc1,${loc}`, `skill_agility/scripts/werewolf_course.rs2:${232 + i}`, 'skill:agility:60', {
+            from: 'south',
+            oneWay: true,
+            why: "The hurdles: ~werewolf_course_level (werewolf_course.rs2:146) asks Agility 60, a proc's boolean the scan doesn't read; from the north the script refuses (werewolf_course.rs2:240).",
+            scan: '549bd891',
+        }),
+    ),
+    gate('oploc1,waa_pipe', 'skill_agility/scripts/werewolf_course.rs2:250', 'skill:agility:60', {
+        from: 'south',
+        oneWay: true,
+        why: "The pipes: ~werewolf_course_level (werewolf_course.rs2:146) asks Agility 60, a proc's boolean the scan doesn't read; from the north the script refuses (werewolf_course.rs2:254).",
+        scan: '549bd891',
+    }),
+    gate('oploc1,werewolf_skull_climb_1', 'skill_agility/scripts/werewolf_course.rs2:268', 'skill:agility:60', {
+        from: 'east',
+        oneWay: true,
+        why: "The skull slope: ~werewolf_course_level (werewolf_course.rs2:146) asks Agility 60, a proc's boolean the scan doesn't read; from the west the script refuses (werewolf_course.rs2:272).",
+        scan: '004e4e36',
+    }),
+    ...(['werewolf_slide_center', 'loc_5140', 'werewolf_slide_side_mirror'] as const).map((loc, i) =>
+        gate(
+            `oploc1,${loc}`,
+            `skill_agility/scripts/werewolf_course.rs2:${288 + i}`,
+            [
+                [
+                    'other:no headgear worn (inv_getobj(worn, ^wearpos_hat) = null, skill_agility/scripts/werewolf_course.rs2:296)',
+                    'skill:agility:60',
+                ],
+            ],
+            {
+                to: '0_55_154_8_17',
+                why: "The deathslide: ~werewolf_course_level (werewolf_course.rs2:146) asks Agility 60, a proc's boolean the scan doesn't read, and no hat. It slides from ^waa_zipline_start to ^waa_zipline_end (werewolf_course.rs2:326); the scan's moves are the slide's start and the falls' mid-air tiles. A fall (random(161) against Agility plus Strength less the weight, :322) lands further up the pit, hurt (:335-357), which no roll here says.",
+                scan: '6a8e65fe',
+            },
+        ),
+    ),
     gate('oploc1,chefdoor', 'skill_cooking/scripts/cooking_guild.rs2:4', 'item:chefs_hat:worn skill:cooking:32', {
         from: 'far',
     }),
@@ -966,7 +1024,7 @@ export const GATE_LIST: readonly CuratedGate[] = [
     no(
         'side-effect',
         'oploc1,jewellersdoor',
-        'quests/quest_arthur/scripts/quest_arthur.rs2:211',
+        'quests/quest_arthur/scripts/quest_arthur.rs2:210',
         'The Excalibur checks only spawn the lake beggar; the door always opens.',
         '83d1dd66',
     ),
@@ -984,9 +1042,9 @@ export const GATE_LIST: readonly CuratedGate[] = [
         "The door key on the Witch's House door: as oploc1, in only during the quest.",
         '75e62830',
     ),
-    gate('oploc1,witchbackdoor', 'quests/quest_ball/scripts/quest_ball.rs2:120', 'quest:ball>=3'),
-    gate('oploc1,witchsheddoor', 'quests/quest_ball/scripts/quest_ball.rs2:128', 'quest:ball>=6'),
-    gate('oplocu,witchsheddoor', 'quests/quest_ball/scripts/quest_ball.rs2:135', 'item:witches_shedkey:held'),
+    gate('oploc1,witchbackdoor', 'quests/quest_ball/scripts/quest_ball.rs2:119', 'quest:ball>=3'),
+    gate('oploc1,witchsheddoor', 'quests/quest_ball/scripts/quest_ball.rs2:127', 'quest:ball>=6'),
+    gate('oplocu,witchsheddoor', 'quests/quest_ball/scripts/quest_ball.rs2:134', 'item:witches_shedkey:held'),
     gate('oploc1,_ball_irongate', 'quests/quest_ball/scripts/quest_ball.rs2:34', 'item:leather_gloves:worn'),
     gate(
         'oploc1,guidordoor',
@@ -1412,6 +1470,63 @@ export const GATE_LIST: readonly CuratedGate[] = [
         to: '0_39_51_33_40',
         notes: 'The sewer pipe into West Ardougne; mid-quest it opens from ^quest_elena_opened_pipe with the gas mask too.',
     }),
+    // Creature of Fenkenstrain: each key is used up the first time and the door stays unlocked (a varp), and every
+    // door opens once the quest is done.
+    gate(
+        'oploc1,fenk_coffin',
+        'quests/quest_fenk/scripts/fenk_graves.rs2:96',
+        [
+            [
+                'other:the star amulet set in the memorial (%fenk_coffin = 1, quests/quest_fenk/scripts/fenk_graves.rs2:127)',
+            ],
+        ],
+        {
+            at: ['0_55_55_58_7'],
+            to: '0_55_155_57_7',
+            why: "The memorial at 0_55_55_58_7 lets the player down only once the star amulet is set in it (fenk_graves.rs2:98), a varbit the scan doesn't read; the one at 0_54_55_49_51 always does (:101), a gates.ts CURATED_CROSSINGS row, and the third never moves.",
+            scan: '1fd4d8bb',
+        },
+    ),
+    gate(
+        'oploc1,fenk_mausoleum_door',
+        'quests/quest_fenk/scripts/fenk_graves.rs2:165',
+        'item:fenk_mausoleum_key:held | quest:creatureoffenkenstrain',
+        {
+            why: 'Locked until a mausoleum key is used on it once (fenk_graves.rs2:161-163, then %fenk_unlocked_cavern), or the quest is done; the scan reads the unlock as a side effect.',
+            scan: '83d1dd66',
+        },
+    ),
+    gate(
+        'oploc1,fenk_shed_door',
+        'quests/quest_fenk/scripts/fenk_castle.rs2:54',
+        'item:fenk_shed_key:held | quest:creatureoffenkenstrain',
+        {
+            why: 'Locked until the shed key is used on it once (fenk_castle.rs2:59-60, then %fenk_unlocked_shed), or the quest is done; the scan reads the unlock as a side effect.',
+            scan: '83d1dd66',
+        },
+    ),
+    gate(
+        'oploc1,fenk_tower_door',
+        'quests/quest_fenk/scripts/fenk_castle.rs2:66',
+        'item:fenk_tower_key:held | quest:creatureoffenkenstrain',
+        {
+            why: 'Locked until the tower key is used on it once (fenk_castle.rs2:71-72, then %fenk_unlocked_tower), or the quest is done; the scan reads the unlock as a side effect.',
+            scan: '83d1dd66',
+        },
+    ),
+    ...(
+        [
+            ['oploc1,fenk_door', 77, '1_55_55_29_23'],
+            ['oploc1,fenk_door_mirror', 86, '1_55_55_28_23'],
+        ] as const
+    ).map(([trigger, line, at]) =>
+        gate(trigger, `quests/quest_fenk/scripts/fenk_castle.rs2:${line}`, 'quest:creatureoffenkenstrain>=3', {
+            at: [at],
+            stages: { 'quest:creatureoffenkenstrain>=3': '^fenk_fix_conductor' },
+            why: "The castle's double doors; only the pair upstairs to the lightning conductor (a loc_coord case) is locked until ^fenk_fix_conductor (~fenk_can_reach_conductor, fenk_castle.rs2:95), a proc's boolean the scan doesn't read.",
+            scan: '065cd04c',
+        }),
+    ),
     gate('oploc1,tunnelstairstop', 'quests/quest_fishingcompo/scripts/quest_fishingcompo.rs2:8', 'quest:fishingcompo', {
         to: '0_44_154_4_26',
         notes: 'The dwarven tunnel under White Wolf Mountain, west end.',
@@ -1880,8 +1995,12 @@ export const GATE_LIST: readonly CuratedGate[] = [
             },
         ),
     ),
-    gate('oploc1,legendsguilddoorl', 'quests/quest_legends/scripts/legends_door.rs2:5', 'quest:legends>=50'),
-    gate('oploc1,legendsguilddoorr', 'quests/quest_legends/scripts/legends_door.rs2:5', 'quest:legends>=50'),
+    gate('oploc1,legendsguilddoorl', 'quests/quest_legends/scripts/legends_door.rs2:6', 'quest:legends>=50', {
+        from: 'loc',
+    }),
+    gate('oploc1,legendsguilddoorr', 'quests/quest_legends/scripts/legends_door.rs2:6', 'quest:legends>=50', {
+        from: 'loc',
+    }),
     gate('oploc1,legendsguildgatel', 'quests/quest_legends/scripts/legends_gate.rs2:17', 'quest:legends>=1', {
         from: 'loc',
     }),
@@ -2046,13 +2165,13 @@ export const GATE_LIST: readonly CuratedGate[] = [
         'quests/quest_mm/scripts/ape_atoll_dungeon.rs2:19',
         'item:woodplank:held',
     ),
-    gate('oploc1,mm_bamboo_largedoor', 'quests/quest_mm/scripts/quest_mm.rs2:1114', 'category:mm_greegree:worn'),
-    gate('oploc1,mm_bamboo_largedoor_left', 'quests/quest_mm/scripts/quest_mm.rs2:1114', 'category:mm_greegree:worn'),
+    gate('oploc1,mm_bamboo_largedoor', 'quests/quest_mm/scripts/quest_mm.rs2:1125', 'category:mm_greegree:worn'),
+    gate('oploc1,mm_bamboo_largedoor_left', 'quests/quest_mm/scripts/quest_mm.rs2:1125', 'category:mm_greegree:worn'),
     no(
         'side-effect',
         'oploc1,mm_jumping_square',
-        'quests/quest_mm/scripts/quest_mm.rs2:1037',
-        'Only a player wearing a monkey greegree is refused (quest_mm.rs2:1037), and taking it off lets them jump.',
+        'quests/quest_mm/scripts/quest_mm.rs2:1048',
+        'Only a player wearing a monkey greegree is refused (quest_mm.rs2:1048), and taking it off lets them jump.',
         '570d9f72',
     ),
     gate(
@@ -2293,36 +2412,36 @@ export const GATE_LIST: readonly CuratedGate[] = [
         "Sledding down Troll Romance's piste is a ride, not passage a bot walks: gates.ts CURATED_TRANSPORTS has the sled rides.",
         'df3c36f8',
     ),
-    gate('oplocu,upass_mud', 'quests/quest_upass/scripts/quest_upass.rs2:211', 'item:spade:held', {
+    gate('oplocu,upass_mud', 'quests/quest_upass/scripts/quest_upass.rs2:212', 'item:spade:held', {
         to: '0_37_150_24_46',
     }),
-    gate('oploc1,cave_railings5', 'quests/quest_upass/scripts/quest_upass.rs2:248', 'skill:thieving:50'),
-    gate('oploc1,upass_unicorn_doorr', 'quests/quest_upass/scripts/quest_upass.rs2:322', 'quest:upass>=4', {
+    gate('oploc1,cave_railings5', 'quests/quest_upass/scripts/quest_upass.rs2:249', 'skill:thieving:50'),
+    gate('oploc1,upass_unicorn_doorr', 'quests/quest_upass/scripts/quest_upass.rs2:323', 'quest:upass>=4', {
         to: '0_37_150_8_10',
     }),
-    gate('oploc1,upass_unicorn_doorl', 'quests/quest_upass/scripts/quest_upass.rs2:322', 'quest:upass>=4', {
+    gate('oploc1,upass_unicorn_doorl', 'quests/quest_upass/scripts/quest_upass.rs2:323', 'quest:upass>=4', {
         to: '0_37_150_8_10',
     }),
     gate(
         'oploc1,upass_templedoor_closed_right',
-        'quests/quest_upass/scripts/quest_upass.rs2:576',
+        'quests/quest_upass/scripts/quest_upass.rs2:577',
         'quest:regicide>=2',
         {
             from: 'east',
             stages: { 'quest:regicide>=2': '^regicide_spoken_lathas' },
-            notes: 'Before Underground Pass is done the door also lets in a player wearing the Zamorak robes and nothing else (quest_upass.rs2:586); once it is done the temple is in ruins (quest_upass.rs2:592), so that route is a quest window.',
+            notes: 'Before Underground Pass is done the door also lets in a player wearing the Zamorak robes and nothing else (quest_upass.rs2:587); once it is done the temple is in ruins (quest_upass.rs2:593), so that route is a quest window.',
         },
     ),
-    gate('oploc1,upass_templedoor_closed_left', 'quests/quest_upass/scripts/quest_upass.rs2:576', 'quest:regicide>=2', {
+    gate('oploc1,upass_templedoor_closed_left', 'quests/quest_upass/scripts/quest_upass.rs2:577', 'quest:regicide>=2', {
         from: 'east',
         stages: { 'quest:regicide>=2': '^regicide_spoken_lathas' },
-        notes: 'Before Underground Pass is done the door also lets in a player wearing the Zamorak robes and nothing else (quest_upass.rs2:586); once it is done the temple is in ruins (quest_upass.rs2:592), so that route is a quest window.',
+        notes: 'Before Underground Pass is done the door also lets in a player wearing the Zamorak robes and nothing else (quest_upass.rs2:587); once it is done the temple is in ruins (quest_upass.rs2:593), so that route is a quest window.',
     }),
     no(
         'quest-window',
         'oplocu,cave_temple_altar',
-        'quests/quest_upass/scripts/quest_upass.rs2:653',
-        'Throwing the completed doll of Iban into the pit, an Underground Pass step: only until Iban is defeated (%upass <= ^upass_confronted_iban, quest_upass.rs2:654).',
+        'quests/quest_upass/scripts/quest_upass.rs2:654',
+        'Throwing the completed doll of Iban into the pit, an Underground Pass step: only until Iban is defeated (%upass <= ^upass_confronted_iban, quest_upass.rs2:655).',
         '96018e02',
     ),
     gate(
@@ -2355,7 +2474,7 @@ export const GATE_LIST: readonly CuratedGate[] = [
     no(
         'side-effect',
         'oploc1,upass_pipe6',
-        'quests/quest_upass/scripts/upass_obstacles.rs2:351',
+        'quests/quest_upass/scripts/upass_obstacles.rs2:352',
         'The pipe always lets the player through; from ^upass_killed_unicorn it carries them 26 tiles on instead of 1.',
         'b07ba6ca',
     ),
@@ -2383,10 +2502,10 @@ export const GATE_LIST: readonly CuratedGate[] = [
     ),
     gate(
         'oploc1,cave_well',
-        'quests/quest_upass/scripts/quest_upass.rs2:122',
+        'quests/quest_upass/scripts/quest_upass.rs2:123',
         [
             [
-                'other:the four orbs of light destroyed (bits ^upass_orb1_bit to ^upass_orb4_bit of %ibanmulti, quests/quest_upass/scripts/quest_upass.rs2:122)',
+                'other:the four orbs of light destroyed (bits ^upass_orb1_bit to ^upass_orb4_bit of %ibanmulti, quests/quest_upass/scripts/quest_upass.rs2:123)',
             ],
             ['quest:upass'],
         ],
@@ -2398,31 +2517,31 @@ export const GATE_LIST: readonly CuratedGate[] = [
     ),
     gate(
         'oploc1,cavetempledoor2l',
-        'quests/quest_upass/scripts/quest_upass.rs2:399',
+        'quests/quest_upass/scripts/quest_upass.rs2:400',
         [
             [
-                "other:the three knights' badges and the unicorn horn thrown in the well (~upass_unicorn_door_unlocked, quests/quest_upass/scripts/quest_upass.rs2:340)",
+                "other:the three knights' badges and the unicorn horn thrown in the well (~upass_unicorn_door_unlocked, quests/quest_upass/scripts/quest_upass.rs2:341)",
             ],
             ['quest:upass'],
         ],
         {
             to: '1_33_73_61_53',
-            why: "Through the temple door once the badges and the horn are in the well, bits of %ibanmulti the quest sets and never clears; the scan does not read the proc. The door's other placement leads back free (quest_upass.rs2:396).",
+            why: "Through the temple door once the badges and the horn are in the well, bits of %ibanmulti the quest sets and never clears; the scan does not read the proc. The door's other placement leads back free (quest_upass.rs2:397).",
             scan: '6375a54a',
         },
     ),
     gate(
         'oploc1,cavetempledoor2r',
-        'quests/quest_upass/scripts/quest_upass.rs2:399',
+        'quests/quest_upass/scripts/quest_upass.rs2:400',
         [
             [
-                "other:the three knights' badges and the unicorn horn thrown in the well (~upass_unicorn_door_unlocked, quests/quest_upass/scripts/quest_upass.rs2:340)",
+                "other:the three knights' badges and the unicorn horn thrown in the well (~upass_unicorn_door_unlocked, quests/quest_upass/scripts/quest_upass.rs2:341)",
             ],
             ['quest:upass'],
         ],
         {
             to: '1_33_73_61_53',
-            why: "Through the temple door once the badges and the horn are in the well, bits of %ibanmulti the quest sets and never clears; the scan does not read the proc. The door's other placement leads back free (quest_upass.rs2:396).",
+            why: "Through the temple door once the badges and the horn are in the well, bits of %ibanmulti the quest sets and never clears; the scan does not read the proc. The door's other placement leads back free (quest_upass.rs2:397).",
             scan: '6375a54a',
         },
     ),
@@ -2443,7 +2562,7 @@ export const GATE_LIST: readonly CuratedGate[] = [
     no(
         'side-effect',
         'oploc1,upass_last_out',
-        'quests/quest_upass/scripts/quest_upass.rs2:702',
+        'quests/quest_upass/scripts/quest_upass.rs2:703',
         'Koftik leads the player out after his dialogue (@koftik_whereami, koftik.rs2:133-143); the npc_find only finds him.',
         '41290923',
     ),
@@ -2496,66 +2615,66 @@ export const GATE_LIST: readonly CuratedGate[] = [
     ),
     gate(
         'oplocu,glarials_tombstone_waterfall_quest',
-        'quests/quest_waterfall/scripts/quest_waterfall.rs2:103',
+        'quests/quest_waterfall/scripts/quest_waterfall.rs2:104',
         'item:glarials_pebble_waterfall_quest:held loadout:glarials_tomb',
         { to: '0_39_153_58_52' },
     ),
     gate(
         'oploc1,lograft_waterfall_quest',
-        'quests/quest_waterfall/scripts/quest_waterfall.rs2:155',
+        'quests/quest_waterfall/scripts/quest_waterfall.rs2:156',
         'quest:waterfall>=1',
         { to: '0_39_54_16_25' },
     ),
     gate(
         'aplocu,crossing_rock_waterfall_quest',
-        'quests/quest_waterfall/scripts/quest_waterfall.rs2:214',
+        'quests/quest_waterfall/scripts/quest_waterfall.rs2:215',
         'item:rope:held',
         {
             from: 'north',
-            why: 'Thrown from the north bank, within 0_39_54_14_20..0_39_54_18_25 (quest_waterfall.rs2:218, 222), a zone the scan does not name as a side.',
+            why: 'Thrown from the north bank, within 0_39_54_14_20..0_39_54_18_25 (quest_waterfall.rs2:219, 222), a zone the scan does not name as a side.',
             scan: 'edcdf4f5',
         },
     ),
     gate(
         'oplocu,overhanging_tree1_waterfall_quest',
-        'quests/quest_waterfall/scripts/quest_waterfall.rs2:255',
+        'quests/quest_waterfall/scripts/quest_waterfall.rs2:256',
         'item:rope:held',
         { to: '0_39_54_15_7' },
     ),
     gate(
         'oploc1,waterfall_ledge_door',
-        'quests/quest_waterfall/scripts/quest_waterfall.rs2:267',
+        'quests/quest_waterfall/scripts/quest_waterfall.rs2:268',
         'item:glarials_amulet_waterfall_quest:held | item:glarials_amulet_waterfall_quest:worn',
         { to: '0_40_154_15_5' },
     ),
     no(
         'not-a-gate',
         'oploc1,golrie_gate_waterfall_quest',
-        'quests/quest_waterfall/scripts/quest_waterfall.rs2:333',
+        'quests/quest_waterfall/scripts/quest_waterfall.rs2:334',
         "Open lets the player out only; in, the gate takes Golrie's key (oplocu).",
         '83d1dd66',
     ),
     gate(
         'oplocu,golrie_gate_waterfall_quest',
-        'quests/quest_waterfall/scripts/quest_waterfall.rs2:352',
+        'quests/quest_waterfall/scripts/quest_waterfall.rs2:353',
         'item:golrie_key_waterfall_quest:held',
     ),
     gate(
         'oplocu,baxtorian_door_2_waterfall_quest',
-        'quests/quest_waterfall/scripts/quest_waterfall.rs2:393',
+        'quests/quest_waterfall/scripts/quest_waterfall.rs2:394',
         'item:baxtorian_key_waterfall_quest:held',
     ),
     no(
         'not-a-gate',
         'oplocu,statue_queen_waterfall_quest',
-        'quests/quest_waterfall/scripts/quest_waterfall.rs2:414',
+        'quests/quest_waterfall/scripts/quest_waterfall.rs2:415',
         "Placing Glarial's amulet on the statue, a Waterfall Quest step; not passage.",
         '5eeca4ea',
     ),
     no(
         'not-a-gate',
         'oploc1,baxtorian_chalice_waterfall_quest',
-        'quests/quest_waterfall/scripts/quest_waterfall.rs2:442',
+        'quests/quest_waterfall/scripts/quest_waterfall.rs2:443',
         'Taking from the chalice floods the cavern and washes the player downstream (a trap); not passage.',
         '83612878',
     ),
@@ -2563,130 +2682,130 @@ export const GATE_LIST: readonly CuratedGate[] = [
         from: 'far',
         to: '0_50_149_20_56',
     }),
-    gate('oploc1,_shilo_woodengate', 'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:102', 'quest:zombiequeen'),
-    gate('oploc1,_zqtombdoor', 'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:1353', 'quest:zombiequeen>=12'),
+    gate('oploc1,_shilo_woodengate', 'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:104', 'quest:zombiequeen'),
+    gate('oploc1,_zqtombdoor', 'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:1358', 'quest:zombiequeen>=12'),
     no(
         'quest-window',
         'oplocu,_zqtombdoor',
-        'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:1403',
-        'Bones placed in the tomb door, a Shilo Village step, only until ^zombiequeen_unlocked_tombdoor (quest_zombiequeen.rs2:1403); after that Open (oploc1,_zqtombdoor) is the gate.',
+        'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:1408',
+        'Bones placed in the tomb door, a Shilo Village step, only until ^zombiequeen_unlocked_tombdoor (quest_zombiequeen.rs2:1408); after that Open (oploc1,_zqtombdoor) is the gate.',
         '9e91bdd0',
     ),
     gate(
         'oploc1,zq_rashrocks',
-        'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:1464',
+        'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:1469',
         'item:zqdeadbeads:worn | quest:zombiequeen',
         { from: 'north', to: '0_45_148_48_39' },
     ),
     no(
         'not-a-gate',
         'oploc1,zqrashdolmen',
-        'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:1509',
-        "Searching Rashiliyia's dolmen, a Shilo Village quest step: it summons Nazastarool or gives up her remains, and its only move steps the player one tile back from the dolmen (quest_zombiequeen.rs2:1540-1541); not passage.",
+        'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:1514',
+        "Searching Rashiliyia's dolmen, a Shilo Village quest step: it summons Nazastarool or gives up her remains, and its only move steps the player one tile back from the dolmen (quest_zombiequeen.rs2:1545-1546); not passage.",
         'b64efe9a',
     ),
     no(
         'not-a-gate',
         'oploc2,zqrashdolmen',
-        'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:1509',
-        "Searching Rashiliyia's dolmen, a Shilo Village quest step: it summons Nazastarool or gives up her remains, and its only move steps the player one tile back from the dolmen (quest_zombiequeen.rs2:1540-1541); not passage.",
+        'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:1514',
+        "Searching Rashiliyia's dolmen, a Shilo Village quest step: it summons Nazastarool or gives up her remains, and its only move steps the player one tile back from the dolmen (quest_zombiequeen.rs2:1545-1546); not passage.",
         'b64efe9a',
     ),
     no(
         'not-a-gate',
         'oploc1,_rashiliyia_tomb_door_opened',
-        'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:181',
+        'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:186',
         'Never placed: the closed tomb doors (category rashiliyia_tomb_door_closed) turn into it.',
         '37f28961',
     ),
     no(
         'not-a-gate',
         'oplocu,_rashiliyia_tomb_door_opened',
-        'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:181',
+        'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:186',
         'Never placed: the closed tomb doors (category rashiliyia_tomb_door_closed) turn into it.',
         '37f28961',
     ),
     no(
         'side-effect',
         'oploc1,hillsideexitclosedl',
-        'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:229',
+        'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:234',
         "Rashiliyia's tomb exit opens unless the player holds the bone key; the checks only summon her.",
         'a415e1d1',
     ),
     no(
         'side-effect',
         'oploc1,hillsideexitclosedr',
-        'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:229',
+        'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:234',
         "Rashiliyia's tomb exit opens unless the player holds the bone key; the checks only summon her.",
         'a415e1d1',
     ),
     no(
         'side-effect',
         'oplocu,hillsideexitclosedl',
-        'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:220',
+        'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:225',
         "Rashiliyia's tomb exit opens unless the player holds the bone key; the checks only summon her.",
         '716f6181',
     ),
     no(
         'side-effect',
         'oplocu,hillsideexitclosedr',
-        'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:220',
+        'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:225',
         "Rashiliyia's tomb exit opens unless the player holds the bone key; the checks only summon her.",
         '716f6181',
     ),
     gate(
         'oploc1,zombiequeengateclosedl',
-        'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:256',
+        'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:261',
         'item:zqdeadbeads:worn',
         { from: 'north', to: '0_45_148_49_43' },
     ),
     gate(
         'oploc1,zombiequeengateclosedr',
-        'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:256',
+        'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:261',
         'item:zqdeadbeads:worn',
         { from: 'north', to: '0_45_148_49_43' },
     ),
-    gate('oploc1,_shilo_metalgate', 'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:30', 'quest:zombiequeen', {
+    gate('oploc1,_shilo_metalgate', 'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:32', 'quest:zombiequeen', {
         from: 'east',
     }),
     gate(
         'oploc2,ahzarhoon_entrance',
-        'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:331',
+        'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:336',
         'quest:zombiequeen>=7 skill:agility:32',
         { to: '0_45_146_18_57', stages: { 'quest:zombiequeen>=7': '^zombiequeen_entered_ah_za_rhoon' } },
     ),
     no(
         'not-a-gate',
         'oploc2,ahzarhoon_entrance_fissure',
-        'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:361',
-        "Never placed: ahzarhoon_entrance turns into it for 50 ticks (quest_zombiequeen.rs2:333, 336), and that loc's own op is the gate.",
+        'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:366',
+        "Never placed: ahzarhoon_entrance turns into it for 50 ticks (quest_zombiequeen.rs2:342), and that loc's own op is the gate.",
         '3f0aca9b',
     ),
     no(
         'not-a-gate',
         'oploc2,ahzarhoon_entrance_fissure_withrope',
-        'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:499',
-        "Never placed: ahzarhoon_entrance turns into it for 50 ticks (quest_zombiequeen.rs2:333, 336), and that loc's own op is the gate.",
+        'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:504',
+        "Never placed: ahzarhoon_entrance turns into it for 50 ticks (quest_zombiequeen.rs2:338), and that loc's own op is the gate.",
         '644dd009',
     ),
-    gate('oploc1,zqclimbingrocks', 'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:527', 'skill:agility:15', {
+    gate('oploc1,zqclimbingrocks', 'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:532', 'skill:agility:15', {
         from: 'east',
         why: "Checked from the east only; the scan's side for it also names the loc's far tile.",
         scan: 'e6e52948',
     }),
     gate(
         'oploc2,zqrocks',
-        'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:619',
+        'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:624',
         [
             [
-                'other:read the tattered scroll (bit ^zq_read_tattered_scroll of %zq_map_mechanisms, set at quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:866)',
+                'other:read the tattered scroll (bit ^zq_read_tattered_scroll of %zq_map_mechanisms, set at quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:871)',
                 'skill:agility:32',
             ],
             ['quest:zombiequeen', 'skill:agility:32'],
         ],
         {
             to: '0_43_146_8_45',
-            why: 'The crawl-way shows only once the tattered scroll is read (quest_zombiequeen.rs2:615), a bit of %zq_map_mechanisms the quest sets and never clears; the scan does not read testbit. Doing the quest reads it. The gated move is the teleport into the tomb (quest_zombiequeen.rs2:643); the crossing the scan also sees is the failed squeeze, which puts the player back (quest_zombiequeen.rs2:625-634).',
+            why: 'The crawl-way shows only once the tattered scroll is read (quest_zombiequeen.rs2:620), a bit of %zq_map_mechanisms the quest sets and never clears; the scan does not read testbit. Doing the quest reads it. The gated move is the teleport into the tomb (quest_zombiequeen.rs2:648); the crossing the scan also sees is the failed squeeze, which puts the player back (quest_zombiequeen.rs2:630-639).',
             scan: '7f1981be',
         },
     ),
@@ -2723,8 +2842,8 @@ export const GATE_LIST: readonly CuratedGate[] = [
     no(
         'not-a-gate',
         'oploc2,zqtableraft',
-        'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:655',
-        'Making a ladder, raft or pole vault from the table, a Shilo Village quest step (quest_zombiequeen.rs2:660); not passage.',
+        'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:660',
+        'Making a ladder, raft or pole vault from the table, a Shilo Village quest step (quest_zombiequeen.rs2:665); not passage.',
         '7e9b0fbc',
     ),
     // tutorial/, macro events/

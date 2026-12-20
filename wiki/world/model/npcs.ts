@@ -12,11 +12,11 @@ import { ModelError } from './family';
 import { paramInt, paramName, type ParamData } from './params';
 import { readDefault, type ServerDefault } from './server';
 
-/** The damage types an NPC defends against by its own param (npc_combat.rs2:345-351), by `^<type>_style` stem. */
+/** The damage types an NPC defends against by its own param (npc_combat.rs2:348-354), by `^<type>_style` stem. */
 export const DAMAGE_TYPES = ['stab', 'slash', 'crush', 'ranged', 'magic'] as const;
 export type DamageType = (typeof DAMAGE_TYPES)[number];
 
-/** The npc param each damage type's defence bonus is read from: `~npc_combat_defencebonus` (npc_combat.rs2:345-351). */
+/** The npc param each damage type's defence bonus is read from: `~npc_combat_defencebonus` (npc_combat.rs2:348-354). */
 const DEFENCE_PARAM: Record<DamageType, string> = {
     stab: 'stabdefence',
     slash: 'slashdefence',
@@ -79,9 +79,9 @@ export interface NpcCombat {
     visLevel: number;
     /** Config `respawnrate=` in ticks, before the engine's player-count scaling. */
     respawnRate: number;
-    /** `death_drop`, what `npc_default_death` drops (npc_combat.rs2:96-99); undefined for `null`. */
+    /** `death_drop`, what `npc_default_death` drops (npc_combat.rs2:99-102); undefined for `null`. */
     deathDrop: string | undefined;
-    /** `max_dealt`: caps a player's max hit on it (`min($maxhit, npc_param(max_dealt))`, npc_combat.rs2:438). */
+    /** `max_dealt`: caps a player's max hit on it (`$maxhit = min($maxhit, npc_param(max_dealt))`, pvm_combat_damage.rs2:41). */
     maxDealt: number;
     /** `combat_xp_multiplier`, 1000 for 1x. */
     xpMultiplier: number;

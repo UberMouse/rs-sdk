@@ -56,9 +56,13 @@ describe('server constants from the engine', () => {
         expect(INVENTORY_SLOTS).toBe(28);
     });
 
-    test('the world ticks at NODE_TICKRATE and addXp multiplies by node.xpRate', () => {
+    test('the world ticks at NODE_TICKRATE and addXp multiplies by node.xpRate (Slayer by node.slayerXpRate)', () => {
         expect(engine('engine/World.ts')).toContain('TICKRATE: number = Environment.NODE_TICKRATE;');
-        expect(engine('engine/entity/Player.ts')).toContain('const multi = allowMulti ? Environment.node.xpRate : 1;');
+        const player = engine('engine/entity/Player.ts');
+        expect(player).toContain(
+            'const rate = stat === PlayerStat.SLAYER ? Environment.node.slayerXpRate : Environment.node.xpRate;',
+        );
+        expect(player).toContain('const multi = allowMulti ? rate : 1;');
     });
 });
 

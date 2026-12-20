@@ -58,7 +58,7 @@ export const QUEST_OVERRIDES: readonly QuestOverride[] = [
         varp: 'haunted',
         complete: '^haunted_complete',
         source: 'areas/area_draynor/scripts/veronica.rs2:17',
-        notes: 'Veronica passes the literal 3, which is ^haunted_complete; the journal list passes the constant (general/scripts/quests.rs2:322).',
+        notes: 'Veronica passes the literal 3, which is ^haunted_complete; the journal list passes the constant (general/scripts/quests.rs2:325).',
     },
     {
         id: 'ikov',
@@ -83,7 +83,7 @@ export const QUEST_OVERRIDES: readonly QuestOverride[] = [
         complete: '^upass_complete',
         source: 'general/scripts/quests.rs2:233',
         notes:
-            'One journal call passes the literal 1 while a bit of %ibanmulti marks the first stage (general/scripts/quests.rs2:358); ' +
+            'One journal call passes the literal 1 while a bit of %ibanmulti marks the first stage (general/scripts/quests.rs2:361); ' +
             'done is %upass at ^upass_complete.',
     },
 ];
@@ -133,11 +133,11 @@ export const CURATED_TRANSPORTS: readonly CuratedTransport[] = [
         npc: 'shilocartdriver',
         to: '0_43_50_24_14',
         fare: 10,
-        requires: ['coins:10'],
-        source: 'areas/area_shilo/scripts/vigroy.rs2:31',
-        paidAt: ['areas/area_shilo/scripts/vigroy.rs2:29'],
+        requires: ['coins:10', 'quest:zombiequeen'],
+        source: 'areas/area_shilo/scripts/vigroy.rs2:35',
+        paidAt: ['areas/area_shilo/scripts/vigroy.rs2:33'],
         notes:
-            'Vigroy, Shilo Village to Brimhaven; no quest check in the script (Shilo is behind the quest anyway). The fare is ' +
+            'Vigroy, Shilo Village to Brimhaven, refuses until Shilo Village is done (vigroy.rs2:17). The fare is ' +
             'as Hajedy’s (~calc_shilocart_cost, areas/area_brimhaven/scripts/hajedy.rs2:50).',
     },
     {
@@ -156,7 +156,7 @@ export const CURATED_TRANSPORTS: readonly CuratedTransport[] = [
         notes:
             "Troll Romance's piste near Trollheim: sledding down needs 28 Agility and a waxed sled worn " +
             '(quest_troll_love.rs2:2, 6); the barrier picks the ride by loc_coord, each landing at its foot ' +
-            '(~trollromance_first_sled_ride, quest_troll_love.rs2:219; ~trollromance_second_sled_ride, :288). The first ride ' +
+            '(~trollromance_first_sled_ride, quest_troll_love.rs2:220; ~trollromance_second_sled_ride, :288). The first ride ' +
             'crashes 1 time in 250 (random(250), :144) and drops the player at 0_43_59_47_18 instead.',
     },
     {
@@ -450,7 +450,7 @@ export const CURATED_CROSSINGS: readonly CuratedCrossing[] = [
         requires: [['item:magic_whistle:held', 'members']],
         source: 'quests/quest_grail/scripts/quest_grail.rs2:46',
     },
-    // The Burthorpe Games Room stairs land at random: x by ~random_range(-1, 1), z by random(2) (stairs.rs2:489,
+    // The Burthorpe Games Room stairs land at random: x by ~random_range(-1, 1), z by random(2) (stairs.rs2:487,
     // :513), round the coord each one's switch_coord case moves to; sources/connectors.ts reads no random landing.
     {
         via: 'scripted',
@@ -459,7 +459,7 @@ export const CURATED_CROSSINGS: readonly CuratedCrossing[] = [
         to: ['1_34_77_30_5'],
         draw: { x: [-1, 1], z: [0, 1] },
         requires: [[]],
-        source: 'ladders+stairs/scripts/stairs.rs2:491',
+        source: 'ladders+stairs/scripts/stairs.rs2:489',
     },
     {
         via: 'scripted',
@@ -468,11 +468,11 @@ export const CURATED_CROSSINGS: readonly CuratedCrossing[] = [
         to: ['0_45_55_19_44'],
         draw: { x: [-1, 1], z: [0, 1] },
         requires: [[]],
-        source: 'ladders+stairs/scripts/stairs.rs2:515',
+        source: 'ladders+stairs/scripts/stairs.rs2:513',
     },
     // Waterfall Quest: the Door (2566, 9901) between the pillar room and the corridor. The dungeon key used on it,
     // once the amulet is on the statue (%waterfall_quest >= ^waterfall_placed_amulet), moves the player to the raised
-    // room's door (2604, 9901) in the chalice room (quest_waterfall.rs2:399-401), from either side [2026-10-24
+    // room's door (2604, 9901) in the chalice room (quest_waterfall.rs2:400-402), from either side [2026-10-24
     // conductor3w2 local: used from the pillar room side at stage 8, landed on (2604, 9901)]. The script tests the
     // door by `loc_coord = 0_40_154_6_46`, a tile north of where the map places it (0_40_154_6_45), and the move
     // happened all the same, so the entry names the placed tile. The way back is the derived Open of the Door
@@ -484,12 +484,12 @@ export const CURATED_CROSSINGS: readonly CuratedCrossing[] = [
         where: {
             placed: {
                 tiles: ['0_40_154_6_45'],
-                at: 'quests/quest_waterfall/scripts/quest_waterfall.rs2:399',
+                at: 'quests/quest_waterfall/scripts/quest_waterfall.rs2:400',
             },
         },
         to: ['0_40_154_44_45'],
         requires: [['item:baxtorian_key_waterfall_quest:held', 'quest:waterfall>=8']],
-        source: 'quests/quest_waterfall/scripts/quest_waterfall.rs2:401',
+        source: 'quests/quest_waterfall/scripts/quest_waterfall.rs2:402',
     },
     // Entrana's dungeon ladder: Climb-down starts the cave monk's warning (entrana_dungeon.rs2:2, cave_monk.rs2:3) and
     // choosing to go climbs down and drains Prayer (cave_monk.rs2:11-14). One way: "this ladder only goes one way", the
@@ -502,6 +502,18 @@ export const CURATED_CROSSINGS: readonly CuratedCrossing[] = [
         requires: [[]],
         source: 'areas/area_entrana/scripts/cave_monk.rs2:13',
         notes: 'One way down; the dungeon is left by its Wilderness portal only.',
+    },
+    // Creature of Fenkenstrain: the memorial at (3505, 3571) south of the castle always slides its capstone and lets
+    // the player down into the caverns (fenk_graves.rs2:101, @fenk_move_capstone :106-110); the one at (3578, 3527),
+    // which asks the star amulet, is its gate-list.ts row.
+    {
+        via: 'scripted',
+        trigger: 'oploc1,fenk_coffin',
+        act: { kind: 'loc-op', loc: 'fenk_coffin', op: 1 },
+        where: { placed: { tiles: ['0_54_55_49_51'], at: 'quests/quest_fenk/scripts/fenk_graves.rs2:101' } },
+        to: ['0_54_155_48_49'],
+        requires: [[]],
+        source: 'quests/quest_fenk/scripts/fenk_graves.rs2:102',
     },
 ];
 

@@ -14,7 +14,7 @@ import {
     type Swing,
 } from '../model/combat';
 
-// Paths under server/content/scripts/. The hill giant (_unpack/225/all.npc:2968): attack 18, defence 26, strength 22,
+// Paths under server/content/scripts/. The hill giant (_unpack/225/all.npc:3005): attack 18, defence 26, strength 22,
 // hitpoints 35, attackbonus 18, strengthbonus 16, defence bonuses 0. The chicken (all.npc:1025): 1/1/1, hitpoints 3,
 // defence bonuses -42, attackbonus -47, strengthbonus -42. A Mithril scimitar: slash 21, strength 20.
 
@@ -145,7 +145,7 @@ describe('expectedSwings: the DP over remaining HP', () => {
     });
 });
 
-describe('XP per kill: each hit truncated (combat.rs2:146-167)', () => {
+describe('XP per kill: each hit truncated (combat.rs2:147-168)', () => {
     test('Hitpoints at 4 HP, max 4: 53 for one hit of 4, else 52; the first damaging hit is 4 a quarter of the time', () => {
         // trunc(13.3d): 13, 26, 39, 53. Any split of 4 into smaller hits sums to 52 tenths.
         expect(hitpointsXpPerKill({ hit: 0.6, max: 4 }, 4, 1000)).toBeCloseTo(52.25, 9);

@@ -46,7 +46,7 @@ Equip a staff and select an elemental spell from the combat style menu to auto-c
 
 - **Location:** Yanille; store at (2595, 3087) level 1 ([shop page](../shops/magic-guild-store.md)).
 - **Requirement:** Magic 66 to pass the door (`areas/area_yanille/scripts/magic_guild.rs2:11-13`), no quest.
-- **Store stock:** nature 1000, fire 3000, death/law/chaos/blood 1000 each, staves 2 (`areas/area_yanille/configs/magic_guild/magic_guild.inv:15-31`). The only shops with nature runes are this one and Lundail (250, Mage Arena cellar, Wilderness ~55). Prices ramp 1% per unit bought (delta 10, `shop/scripts/shop.rs2:139-146`), so 1,000 nature runes (base 20) cost ~94,750 gp in one visit. [server data, unverified in game 2026-10-16]
+- **Store stock:** nature 1000, fire 3000, death/law/chaos/blood 1000 each, staves 2 (`areas/area_yanille/configs/magic_guild/magic_guild.inv:15-31`). The only shops with nature runes are this one and Lundail (250, Mage Arena cellar, Wilderness ~55). Prices ramp 1% per unit bought (delta 10, `shop/scripts/shop.rs2:145-152`), so 1,000 nature runes (base 20) cost ~94,750 gp in one visit. [server data, unverified in game 2026-10-16]
 
 ## Superheat Item
 

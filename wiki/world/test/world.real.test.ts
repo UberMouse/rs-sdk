@@ -103,7 +103,7 @@ describe('the unreached report', () => {
 
 describe('the near misses', () => {
     test('a diagonal door the collision data lacks opens: the Varrock house and the Hemenster anvil are reached', () => {
-        // loc_1533 at (3160, 3440), loc_1530 at (2639, 3415): conductor/actions/paths.ts EXTRA_DOORS.
+        // loc_1533 at (3160, 3440), loc_1530 at (2639, 3415): diagonal doors sdk/collision-data.json lists.
         expect(reachOf('pickpocket:misthalin:3')).toEqual([[]]);
         expect(reachOf('range:misthalin:2')).toEqual([[]]);
         expect(reachOf('anvil:hemenster:0')).toEqual([[]]);

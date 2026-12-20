@@ -198,6 +198,6 @@
 | [Brimhaven](brimhaven.md) | shop 1, range 1, fire 1, water-source 1, fishing-spot 1, npc 5, connector 4 |
 | [Cairn Isle](cairn-isle.md) | npc 1 |
 | [Kharazi Jungle](kharazi-jungle.md) | tree 1, npc 2 |
-| [Shilo Village](shilo-village.md) | bank 1, shop 1, furnace 1, rock 1, fishing-spot 1, npc 1, connector 10 |
+| [Shilo Village](shilo-village.md) | bank 1, shop 2, furnace 1, rock 1, fishing-spot 1, npc 1, connector 10 |
 | [Ship Yard](ship-yard.md) | npc 4, connector 2 |
 | [Tai Bwo Wannai](tai-bwo-wannai.md) | shop 1, npc 2, connector 4 |

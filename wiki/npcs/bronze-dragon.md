@@ -3,8 +3,8 @@
 | Detail | |
 |---|---|
 | **Combat Level** | 131 |
-| **Hitpoints** | 112 |
-| **Description** | It's scales seem to be made of bronze. |
+| **Hitpoints** | 122 |
+| **Description** | Its scales seem to be made of bronze. |
 | **Aggressive** | No |
 | **Movement** | Wander (range 5) |
 | **Respawn** | 60 ticks |

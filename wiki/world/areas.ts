@@ -1049,7 +1049,7 @@ export const AREAS: readonly Area[] = [
         id: 'burthorpe-games-room',
         name: 'Burthorpe Games Room',
         rects: [{ x1: 2176, z1: 4928, x2: 2239, z2: 4991 }],
-        notes: "minigames/game_gamesroom. Entered by the stairs in Burthorpe (board_game_stairs_grey_all at (2899, 3566), ladders+stairs/scripts/stairs.rs2:485), which land on one of six tiles at random (stairs.rs2:491), so sources/connectors.ts derives no landing: gates.ts CURATED_CROSSINGS has the stairs each way. The barmaid is traded with from up to 3 tiles off, across her bar (minigames/game_gamesroom/general/scripts/boardgames_barmaid.rs2:12), so the shop's stand is in front of it.",
+        notes: "minigames/game_gamesroom. Entered by the stairs in Burthorpe (board_game_stairs_grey_all at (2899, 3566), ladders+stairs/scripts/stairs.rs2:483), which land on one of six tiles at random (stairs.rs2:489), so sources/connectors.ts derives no landing: gates.ts CURATED_CROSSINGS has the stairs each way. The barmaid is traded with from up to 3 tiles off, across her bar (minigames/game_gamesroom/general/scripts/boardgames_barmaid.rs2:12), so the shop's stand is in front of it.",
     },
     {
         id: 'fisher-realm',
@@ -1182,6 +1182,12 @@ export const AREAS: readonly Area[] = [
         name: 'Edgeville Dungeon',
         rects: [{ x1: 3072, z1: 9824, x2: 3151, z2: 10047 }],
         notes: 'Ladder up to Edgeville at (3096, 3467); its part at z >= 9920 is Wilderness (sources/zones.ts).',
+    },
+    {
+        id: 'fremennik-slayer-dungeon',
+        name: 'Fremennik Slayer Dungeon',
+        rects: [{ x1: 2688, z1: 9984, x2: 2815, z2: 10047 }],
+        notes: 'Slayer monsters (cave crawlers, rockslugs, cockatrices, pyrefiends, basilisks, jellies, turoths, kurasks). The cave entrance south of Rellekka at (2797, 3614) comes down at (2808, 10002), and its exit goes back up (areas/area_slayer/scripts/slayer_dungeon.rs2:3, :7). The scripts call it slayer_dungeon; the name is the one players use.',
     },
     {
         id: 'goblin-cave',
@@ -1399,7 +1405,7 @@ export const EXPECTED_UNREACHED: readonly ExpectedUnreached[] = [
     {
         site: siteAt('pickpocket', 3286, 3939, 2),
         reason: "walled in on the castle's second floor: the stairs land beside their own loc, and the map places no door on that floor (maps/m51_61.jm2), so no walk gets from the landing to the rogues' room",
-        source: 'ladders+stairs/scripts/stairs.rs2:249',
+        source: 'ladders+stairs/scripts/stairs.rs2:247',
     },
     walledIn(
         siteAt('tree', 2903, 2701),
@@ -1541,12 +1547,6 @@ export const EXPECTED_UNREACHED: readonly ExpectedUnreached[] = [
                 "Elena's house's cooking pot, used only from nooks the stairs, chairs and walls close in",
                 'stairs at maps/m40_52.jm2:5505',
                 'skill_cooking/scripts/cooking.rs2:2',
-            ],
-            [
-                siteAt('pottery-wheel', 2595, 3321),
-                "two wheels whose forceapproach (east, turned with the loc to south) puts the tile they are used from under the house's wall and a table",
-                'potters_wheels.loc:5; paintedbrickwall at maps/m40_51.jm2:7098, bigtable at :7101',
-                'skill_crafting/scripts/pottery/pottery.rs2:8',
             ],
             [
                 siteAt('pottery-wheel', 3358, 3332),
@@ -1766,7 +1766,7 @@ export const EXPECTED_UNREACHED: readonly ExpectedUnreached[] = [
     ...[siteAt('altar', 2414, 9680), siteAt('fire', 2454, 9678), siteAt('furnace', 2454, 9682)].map(
         (site): ExpectedUnreached => ({
             site,
-            reason: "in the Underground Pass past its spear traps, whose moves no bound run settles (the build report's scripted moves with no settled landing): the other ops on its edge give no way in from land a walk gets to (the mud pile, quest_upass.rs2:149, the railings, :226, and the ledge, upass_obstacles.rs2:246), and the pipe (upass_pipe4, upass_obstacles.rs2:61) is a side-effect gate candidate, which gives no edge",
+            reason: "in the Underground Pass past its spear traps, whose moves no bound run settles (the build report's scripted moves with no settled landing): the other ops on its edge give no way in from land a walk gets to (the mud pile, quest_upass.rs2:150, the railings, :226, and the ledge, upass_obstacles.rs2:246), and the pipe (upass_pipe4, upass_obstacles.rs2:61) is a side-effect gate candidate, which gives no edge",
             source: 'quests/quest_upass/scripts/upass_obstacles.rs2:150',
         }),
     ),
@@ -1797,8 +1797,8 @@ export const EXPECTED_UNREACHED: readonly ExpectedUnreached[] = [
     },
     {
         site: siteAt('tree', 2510, 3463),
-        reason: "on the Baxtorian Falls ledge, which the rope tied to the overhanging tree lets the player down to (quest_waterfall.rs2:262; its gate row lands); the tree is used from the river's islet, reached only by the rope thrown on the crossing rock (aplocu,crossing_rock_waterfall_quest, :213), whose script throws from the bank north of it (inzone, :222) while a gate row is run from the tiles beside its loc, so that row derives no landing (the fill's rows it could not use)",
-        source: 'quests/quest_waterfall/scripts/quest_waterfall.rs2:222',
+        reason: "on the Baxtorian Falls ledge, which the rope tied to the overhanging tree lets the player down to (quest_waterfall.rs2:263; its gate row lands); the tree is used from the river's islet, reached only by the rope thrown on the crossing rock (aplocu,crossing_rock_waterfall_quest, :213), whose script throws from the bank north of it (inzone, :222) while a gate row is run from the tiles beside its loc, so that row derives no landing (the fill's rows it could not use)",
+        source: 'quests/quest_waterfall/scripts/quest_waterfall.rs2:223',
     },
     {
         site: siteAt('tree', 2166, 3091),
@@ -1807,8 +1807,8 @@ export const EXPECTED_UNREACHED: readonly ExpectedUnreached[] = [
     },
     {
         site: siteAt('fire', 2424, 9720),
-        reason: "in the Underground Pass, past obstacles the index does not settle: the collapsed bridges' moves no bound run settles (upass_obstacles.rs2:368, the build report's scripted moves with no settled landing), the tunnels down from the level above (cavewalltunnel_upass_down, quest_upass.rs2:407) start on land no walk gets to, and the pipe (upass_pipe6, upass_obstacles.rs2:330) is a side-effect gate candidate, which gives no edge",
-        source: 'quests/quest_upass/scripts/upass_obstacles.rs2:368',
+        reason: "in the Underground Pass, past obstacles the index does not settle: the collapsed bridges' moves no bound run settles (upass_obstacles.rs2:369, the build report's scripted moves with no settled landing), the tunnels down from the level above (cavewalltunnel_upass_down, quest_upass.rs2:408) start on land no walk gets to, and the pipe (upass_pipe6, upass_obstacles.rs2:331) is a side-effect gate candidate, which gives no edge",
+        source: 'quests/quest_upass/scripts/upass_obstacles.rs2:369',
     },
     {
         site: siteAt('fire', 2439, 9697),

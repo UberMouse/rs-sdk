@@ -50,7 +50,7 @@ export const GOLDSMITH = 'gauntlets_of_goldsmithing';
 
 /**
  * A bar's Smithing XP in tenths: the struct's productexp, `scale(5, 2, xp)` (xp * 5 / 2, truncated) for a gold bar
- * with goldsmith gauntlets worn (smelting.rs2:216-217, superheat.rs2:57-58).
+ * with goldsmith gauntlets worn (smelting.rs2:220-221, superheat.rs2:57-58).
  */
 export function barXp(s: BarStruct, profile: Profile): number {
     return s.product === 'gold_bar' && profile.worn.includes(GOLDSMITH)
@@ -58,7 +58,7 @@ export function barXp(s: BarStruct, profile: Profile): number {
         : s.productexp;
 }
 
-/** Worn, it stops the iron bar's fail roll on a members world (smelting.rs2:200-202). */
+/** Worn, it stops the iron bar's fail roll on a members world (smelting.rs2:204-206). */
 const RING_OF_FORGING = 'ring_of_forging';
 
 /** Iron bars a ring of forging lasts: the 140th melts it (~lose_charge_ring_of_forging, ring_of_forging.rs2:3-9). */
@@ -80,7 +80,7 @@ export const smelting: FamilyFactory = data => ({
         // ~validate_first_smelt (smelting.rs2:117-135).
         requireLevel(profile, 'smithing', s.levelrequired, `smelting ${p.bar}`);
         // An iron bar fails on randominc(1) = 1, half the time, unless a ring of forging is worn; a fail still takes
-        // the ore (smelting.rs2:198-209).
+        // the ore (smelting.rs2:202-213).
         const iron = s.product === 'iron_bar';
         const ring = iron && profile.worn.includes(RING_OF_FORGING);
         const made = iron && !ring ? 0.5 : 1;

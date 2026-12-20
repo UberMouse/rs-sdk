@@ -26,6 +26,7 @@
 - Sold by: [Fremennik Fish Monger](../shops/fremennik-fish-monger.md) for 3 gp
 - Sold by: [Fishing Guild Shop](../shops/fishing-guild-shop.md) for 3 gp
 - Dropped by: [Al-Kharid warrior](../npcs/al-kharid-warrior.md) (5/128)
+- Dropped by: [Banshee](../npcs/banshee.md) (22/128)
 - Dropped by: [Farmer](../npcs/farmer.md) (5/128)
 - Dropped by: [Man](../npcs/man.md) (5/128)
 - Dropped by: [Mugger](../npcs/mugger.md) (6/128)

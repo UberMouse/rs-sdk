@@ -12,6 +12,7 @@
 ## Sources
 
 - Sold by: [Drogo's Mining Emporium](../shops/drogos-mining-emporium.md) for 17 gp
+- Dropped by: [Banshee](../npcs/banshee.md) (1/128)
 - Dropped by: [Colonel Radick](../npcs/colonel-radick.md) (1/128)
 - Dropped by: [Dark warrior](../npcs/dark-warrior.md) (1/128)
 - Dropped by: [Dwarf](../npcs/dwarf.md) (4/128)

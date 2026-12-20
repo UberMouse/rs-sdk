@@ -41,4 +41,5 @@ Always drops: Bones
 | Vial of water | 10/128 |
 | Bronze longsword | 1/128 |
 | Snape grass | 1/128 |
-| Gems (varies) | 2/128 |
+| Unholy mould | 1/128 |
+| Gems (varies) | 1/128 |

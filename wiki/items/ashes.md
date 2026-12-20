@@ -11,6 +11,7 @@
 
 ## Sources
 
+- Dropped by: [Abyssal demon](../npcs/abyssal-demon.md) (Always)
 - Dropped by: [Black Demon](../npcs/black-demon.md) (Always)
 - Dropped by: [Chronozon](../npcs/chronozon.md) (Always)
 - Dropped by: [Delrith](../npcs/delrith.md) (Always)
@@ -22,3 +23,4 @@
 - Dropped by: [Jungle Demon](../npcs/jungle-demon.md) (Always)
 - Dropped by: [Lesser demon](../npcs/lesser-demon.md) (Always)
 - Dropped by: [Othainian](../npcs/othainian.md) (Always)
+- Dropped by: [Pyrefiend](../npcs/pyrefiend.md) (Always)

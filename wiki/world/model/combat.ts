@@ -12,7 +12,7 @@ import { SKILLS, type Skill } from './server';
 /** A melee damage style, by its `^style_melee_*` constant. */
 export type MeleeStyle = 'accurate' | 'aggressive' | 'defensive' | 'controlled';
 
-/** Each melee style's attack, strength and defence bonus: skill_combat/scripts/combat.rs2:51-57. */
+/** Each melee style's attack, strength and defence bonus: skill_combat/scripts/combat.rs2:52-58. */
 export const MELEE_STYLE_BONUS: Record<MeleeStyle, { attack: number; strength: number; defence: number }> = {
     accurate: { attack: 3, strength: 0, defence: 0 },
     aggressive: { attack: 0, strength: 3, defence: 0 },
@@ -26,7 +26,7 @@ export const XP_SOURCE = { file: 'skill_combat/scripts/combat.rs2', proc: '[proc
 /**
  * The skills each damage style trains, by its `^style_<kind>_<style>` constant: the `stat_advance(<skill>, ...)` lines
  * under each `case` of the last `switch_int($damagestyle)` in give_combat_experience, the one off Tutorial Island
- * (combat.rs2:144-166). Hitpoints, which every style pays after the switch (:167), is not listed. Throws naming the
+ * (combat.rs2:145-167). Hitpoints, which every style pays after the switch (:167), is not listed. Throws naming the
  * file and line when the proc or its switch is missing, or a stat_advance names no skill.
  */
 export function readStyleSkills(text: string): Map<string, Skill[]> {
@@ -68,7 +68,7 @@ export function effectiveLevel(level: number, styleBonus: number, prayer = 100):
 
 /**
  * An NPC's effective level: no prayer and a fixed +9 ("'style bonus' of 1" on the +8) for its attack, strength and
- * defence (skill_combat/scripts/npc/npc_combat_melee.rs2:5-6,14-15; npc_combat.rs2:331-332).
+ * defence (skill_combat/scripts/npc/npc_combat_melee.rs2:5-6,14-15; npc_combat.rs2:334-335).
  */
 export function npcEffectiveLevel(level: number): number {
     return level + 9;
@@ -80,7 +80,7 @@ export function combatRoll(effective: number, bonus: number): number {
 }
 
 /**
- * The chance a swing hits: it hits when `randominc(attack) > randominc(defence)` (player_combat.rs2:65 for the player,
+ * The chance a swing hits: it hits when `randominc(attack) > randominc(defence)` (player_combat.rs2:55 for the player,
  * npc_combat_melee.rs2:27 for an NPC), each `randominc(n)` uniform on 0..n (engine
  * engine/script/handlers/NumberOps.ts:37-40). Summed over the defence draw: with A > D, 1 - (D+2)/(2(A+1)); else
  * A/(2(D+1)).
@@ -106,7 +106,7 @@ export interface Swing {
 
 /**
  * The damage one swing deals with `remaining` HP left: a hit rolls `randominc(max)`, 0..max uniform, so a hit can
- * deal 0 (player_melee.rs2:31); a miss deals 0. The damage is capped at the remaining HP (:32), so every roll at or
+ * deal 0 (pvm_combat_damage.rs2:18, player_melee.rs2:21); a miss deals 0. The damage is capped at the remaining HP (player_melee.rs2:22), so every roll at or
  * past it lands on `remaining`. Entry k is the chance of k damage, for k in 0..min(max, remaining).
  */
 export function swingDamage(swing: Swing, remaining: number): number[] {
@@ -145,18 +145,18 @@ export function expectedSwings(swing: Swing, hp: number): number {
     return perKill(swing, hp, () => 1);
 }
 
-/** Hitpoints' XP rate per 100 of damage*10, for every style (combat.rs2:167). */
+/** Hitpoints' XP rate per 100 of damage*10, for every style (combat.rs2:168). */
 const HITPOINTS_XP_RATE = 133;
-/** The rate per 100 for accurate, aggressive and defensive melee, to the one skill the style trains (combat.rs2:145-150). */
+/** The rate per 100 for accurate, aggressive and defensive melee, to the one skill the style trains (combat.rs2:146-151). */
 const STYLE_XP_RATE = 400;
-/** The rate per 100 for controlled melee, to each of Attack, Strength and Defence; written apart from Hitpoints' (combat.rs2:151-153). */
+/** The rate per 100 for controlled melee, to each of Attack, Strength and Defence; written apart from Hitpoints' (combat.rs2:152-154). */
 const CONTROLLED_XP_RATE = 133;
 
 /**
  * The XP, in the script's tenths before the XP_RATE multiplier (model/server.ts), one hit of `damage` pays at `rate`
  * per 100 (HITPOINTS_XP_RATE, STYLE_XP_RATE or CONTROLLED_XP_RATE above)
  * and the NPC's `combat_xp_multiplier` per 1000: `scale(mult, 1000, scale(rate, 100, damage*10))`, each scale
- * truncated (combat.rs2:89,146-167).
+ * truncated (combat.rs2:90,147-168).
  */
 function hitXp(damage: number, rate: number, multiplier: number): number {
     return Math.trunc((multiplier * Math.trunc((rate * damage * 10) / 100)) / 1000);
@@ -164,7 +164,7 @@ function hitXp(damage: number, rate: number, multiplier: number): number {
 
 /**
  * The expected Hitpoints XP a kill pays, in tenths before XP_RATE: every hit pays `scale(133, 100, damage*10)`, so
- * trunc(13.3·d), whatever the style (combat.rs2:167), on the damage capped at the NPC's HP (player_melee.rs2:32-33).
+ * trunc(13.3·d), whatever the style (combat.rs2:168), on the damage capped at the NPC's HP (player_melee.rs2:22-23).
  * `multiplier` is the NPC's `combat_xp_multiplier` param.
  */
 export function hitpointsXpPerKill(swing: Swing, hp: number, multiplier: number): number {
@@ -175,7 +175,7 @@ export function hitpointsXpPerKill(swing: Swing, hp: number, multiplier: number)
  * The expected XP a kill pays the skills a melee style trains, in tenths before XP_RATE (Hitpoints apart:
  * hitpointsXpPerKill): accurate, aggressive and defensive pay `scale(400, 100, damage*10)` to the one skill
  * STYLE_SKILLS gives them (Attack, Strength or Defence); controlled pays `scale(133, 100, ...)` to each of its three
- * (combat.rs2:145-154). With the capped damage summing to the NPC's HP, a single-skill style pays 40·hp at a
+ * (combat.rs2:146-155). With the capped damage summing to the NPC's HP, a single-skill style pays 40·hp at a
  * multiplier of 1000, whatever the accuracy.
  */
 export function styleXpPerKill(

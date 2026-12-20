@@ -34,7 +34,7 @@ function cut(log: string, product: string, count: number, level: number, xp: num
     requireLevel(p, 'fletching', level, `cutting ${product}`);
     return {
         // After a log the queue sets %action_delay to the clock + 2 and @process_fletch_logs queues the next log
-        // that far on, from inside the queue (cut_logs.rs2:103-104, 83-86): 3 ticks a log. The first: the knife's
+        // that far on, from inside the queue (cut_logs.rs2:108-109, 83-86): 3 ticks a log. The first: the knife's
         // click opens the menu, the button the tick after sets it to + 2 and queues from a dialog (:83-86): 3
         // ticks from the click too.
         ticksPerAttempt: queueTicks(2, true),

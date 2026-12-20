@@ -4,7 +4,7 @@
 |---|---|
 | **Combat Level** | 25-64 |
 | **Hitpoints** | 34-69 |
-| **Description** | Not mans' best friend. |
+| **Description** | Not man's best friend. |
 | **Aggressive** | No |
 | **Movement** | Wander (range 6) |
 | **Respawn** | 180 ticks |

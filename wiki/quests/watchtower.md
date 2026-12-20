@@ -43,7 +43,7 @@
 
 4. Travel to the ogre settlement to the west. Meet **Og**, one of the ogre chieftains.
 5. Use a rope to **swing to the island** where a jangerberry bush grows (or bring your own jangerberries).
-6. Fight and defeat **Gorad** (level 68, `ogre.npc:164`) [server data, unverified in game 2026-10-23], another ogre chieftain.
+6. Fight and defeat **Gorad** (level 68, `ogre.npc:167`) [server data, unverified in game 2026-10-23], another ogre chieftain.
 7. Obtain a **gold bar** from **Toban**, the third chieftain, through dialogue.
 8. **Assemble the statue** using the gold bar and other components to gain access to the Ogre city.
 

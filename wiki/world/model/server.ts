@@ -29,6 +29,7 @@ export const SKILLS = [
     'herblore',
     'agility',
     'thieving',
+    'slayer',
     'runecraft',
 ] as const;
 export type Skill = (typeof SKILLS)[number];
@@ -45,6 +46,7 @@ export const TICK_RATE_SOURCE = {
     line: /^\s*NODE_TICKRATE:\s*tryParseInt\(process\.env\.NODE_TICKRATE,\s*(\d+)\),\s*$/,
 };
 export const XP_RATE_SOURCE = { file: 'util/WorldConfig.ts', line: /^\s*xpRate:\s*(\d+),/ };
+export const SLAYER_XP_RATE_SOURCE = { file: 'util/WorldConfig.ts', line: /^\s*slayerXpRate:\s*(\d+),/ };
 export const USER_EVENTS_SOURCE = {
     file: 'network/game/client/ClientGameProtCategory.ts',
     line: /^\s*static readonly USER_EVENT = new ClientGameProtCategory\(\d+, (\d+)\);\s*$/,
@@ -79,6 +81,11 @@ export const TICKS_PER_HOUR = 3_600_000 / TICK_MS;
  */
 export const XP_RATE_DEFAULT = fromEngine(XP_RATE_SOURCE);
 export const XP_RATE = XP_RATE_DEFAULT.value;
+/** Slayer XP is paid at `node.slayerXpRate` instead (Player.ts addXp, WorldConfig.ts). */
+export const SLAYER_XP_RATE_DEFAULT = fromEngine(SLAYER_XP_RATE_SOURCE);
+export const SLAYER_XP_RATE = SLAYER_XP_RATE_DEFAULT.value;
+/** The XP multiplier the server pays `skill` at. */
+export const xpRateOf = (skill: Skill): number => (skill === 'slayer' ? SLAYER_XP_RATE : XP_RATE);
 
 /**
  * The most user-event packets (an item op, an interface button, a move or op click) the server takes from a player in

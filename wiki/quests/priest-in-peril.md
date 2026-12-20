@@ -3,7 +3,7 @@
 | Detail | Info |
 |---|---|
 | Difficulty | Novice |
-| Quest points | 1 (`general/configs/quest.constant:114`) |
+| Quest points | 1 (`general/configs/quest.constant:115`) |
 | Quest id (plans, `v.quest('priestperil')`) | `priestperil` |
 | Reward | Wolfbane dagger, 1,406 Prayer XP base = **35,150 Prayer XP** at 25x (Prayer 1 -> 51 on this server's level table); after one more talk to Drezel, the holy barrier into Morytania |
 
@@ -20,7 +20,7 @@ Roald, monks, Golden key, cell door, "Tell me anyway", "Yes" [v 2026-10-23 quest
 - Combat: the `combat` task refuses NPCs more than 5 levels above the bot (`maxLevelGap`), so combat **25+** to fight
   the level-30 dog and the level-30 monks; 30+ with 5-10 cooked fish is comfortable.
 - The dog takes melee or ranged only: spells are refused with "Your spells do not seem to affect it."
-  (`skill_combat/scripts/npc/npc_combat.rs2:227-232`).
+  (`skill_combat/scripts/npc/npc_combat.rs2:230-235`).
 
 ## Hazards
 

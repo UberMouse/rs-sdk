@@ -19,3 +19,4 @@
 
 - Sold by: [Drogo's Mining Emporium](../shops/drogos-mining-emporium.md) for 300 gp
 - Dropped by: [Greater demon](../npcs/greater-demon.md) (2/128)
+- Dropped by: [Jelly](../npcs/jelly.md) (2/128)

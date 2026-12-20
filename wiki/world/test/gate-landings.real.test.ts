@@ -106,7 +106,7 @@ describe('every gate row on an object has an outcome', () => {
     });
 
     test("the Underground Pass railing's lock pick is behind its thieving roll; a failure leaves the player there", () => {
-        expect(lineAt('quests/quest_upass/scripts/quest_upass.rs2:254')).toBe(
+        expect(lineAt('quests/quest_upass/scripts/quest_upass.rs2:255')).toBe(
             'if (stat_random(thieving, 128, 400) = false) {',
         );
         const rows = rowsOf('oploc1,cave_railings5');
@@ -116,7 +116,7 @@ describe('every gate row on an object has an outcome', () => {
                 stat: 'thieving',
                 low: 128,
                 high: 400,
-                source: 'quests/quest_upass/scripts/quest_upass.rs2:254',
+                source: 'quests/quest_upass/scripts/quest_upass.rs2:255',
                 fail: { ticks: 0, damage: 0, hpDamage: { a: 0, b: 1, c: 0 } },
             });
     });

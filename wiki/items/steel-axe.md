@@ -28,11 +28,14 @@
 - Sold by: [Gulluck and Sons](../shops/gulluck-and-sons.md) for 200 gp
 - Sold by: [Bob's Brilliant Axes](../shops/bobs-brilliant-axes.md) for 200 gp
 - Dropped by: [Bandit](../npcs/bandit.md) (1/128)
+- Dropped by: [Bloodveld](../npcs/bloodveld.md) (4/128)
 - Dropped by: [Fire giant](../npcs/fire-giant.md) (3/128)
 - Dropped by: [Greater demon](../npcs/greater-demon.md) (3/128)
 - Dropped by: [Ice giant](../npcs/ice-giant.md) (4/128)
+- Dropped by: [Jelly](../npcs/jelly.md) (3/128)
 - Dropped by: [Kalphite Soldier](../npcs/kalphite-soldier.md) (4/128)
 - Dropped by: [Lesser demon](../npcs/lesser-demon.md) (4/128)
+- Dropped by: [Pyrefiend](../npcs/pyrefiend.md) (4/128)
 - Dropped by: [Thug](../npcs/thug.md) (1/128)
 - Dropped by: [Wolfman](../npcs/wolfman.md) (32/512)
 - Dropped by: [Wolfwoman](../npcs/wolfwoman.md) (32/512)

@@ -25,8 +25,8 @@
 - Sold by: [Lowe's Archery Emporium](../shops/lowes-archery-emporium.md) for 12 gp
 - Sold by: [Dargaud's Bow and Arrows](../shops/dargauds-bow-and-arrows.md) for 12 gp
 - Dropped by: [Colonel Radick](../npcs/colonel-radick.md) (4/128)
-- Dropped by: [Giant](../npcs/giant.md) (2/128)
 - Dropped by: [Guard](../npcs/guard.md) (14/128)
+- Dropped by: [Hill giant](../npcs/hill-giant.md) (2/128)
 - Dropped by: [Moss giant](../npcs/moss-giant.md) (1/128)
 - Dropped by: [Skeleton](../npcs/skeleton.md) (1/128)
 - Dropped by: [Soldier](../npcs/soldier.md) (4/128)

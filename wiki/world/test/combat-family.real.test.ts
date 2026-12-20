@@ -3,7 +3,7 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import { loadWorld } from '../load';
 import { expectedSwings, hitpointsXpPerKill, type Swing } from '../model/combat';
-import { DEATH_SOURCE, readDeathTicks } from '../model/families/combat';
+import { DEATH_SOURCE, MELEE_IMMUNE_NPC, readDeathTicks } from '../model/families/combat';
 import { buildFamilies, readGameData } from '../model/families/index';
 import { ModelError, ProfileError, type ActionModel } from '../model/family';
 import { readEquipment } from '../model/items';
@@ -101,7 +101,7 @@ describe('the game data the hand-worked cases rest on', () => {
         expect([rune.bonuses.slashattack, rune.bonuses.strengthbonus, rune.attackRate]).toEqual([45, 44, 4]);
         expect(readDeathTicks(readFileSync(join(SCRIPTS, DEATH_SOURCE), 'utf8'))).toEqual({
             value: 4,
-            at: `${DEATH_SOURCE}:23`,
+            at: `${DEATH_SOURCE}:24`,
         });
     });
 });
@@ -181,7 +181,7 @@ describe('moss giants, 5 spawns in Kandarin', () => {
         // (44 + 64) = 7668; 7988 / 640 = 12.
         const swing = { hit: 1 - 2498 / (2 * 7413), max: 12 };
         const m = kill(
-            'npc:kandarin:107',
+            'npc:kandarin:108',
             { npc: 'mossgiant', style: 'aggressive' },
             profile({ attack: 60, strength: 60, defence: 60, hitpoints: 60 }, ['rune_scimitar']),
             2,
@@ -205,7 +205,7 @@ describe('chickens, 9 spawns in Lumbridge', () => {
         // 3 HP take 6 / hit swings.
         const hit = 1 - 222 / (2 * 769);
         const m = kill('npc:misthalin:38', { npc: 'chicken', style: 'accurate' }, profile({ hitpoints: 10 }), 6);
-        // Unarmed swings every 4 (player_melee.rs2:56-57); runs of 6 are 2 past it.
+        // Unarmed swings every 4 (player_melee.rs2:46-47); runs of 6 are 2 past it.
         expect(m.attackRate).toBe(4);
         expect(m.ticksPerAttempt).toBeCloseTo((6 / hit) * 4 + 2, 9);
         // Accurate: 40 x 3 = 120 Attack tenths; three hits of 1, trunc(13.3) = 13 each, 39 Hitpoints.
@@ -240,12 +240,43 @@ describe('what is not modelled', () => {
     });
 
     test("a worn obj that changes the roll against the npc's kind", () => {
-        // player_combat.rs2:62-64: the crystalshard necklace scales the attack roll against an undead npc.
+        // pvm_hit_roll.rs2:10-12: the crystalshard necklace scales the melee attack roll against an undead npc.
         const skeletons = site('npc:bone-yard:1');
         const worn = profile({ hitpoints: 10 }, ['crystalshard_necklace']);
         expect(() => combat.model(skeletons, { npc: 'skeleton_armed', style: 'accurate' }, worn, world, [])).toThrow(
             /crystalshard_necklace worn against npc skeleton_armed \(undead\) is not modelled/,
         );
+    });
+
+    test('a slayer monster takes damage only at its Slayer level', () => {
+        // pvm_combat_damage.rs2:3-8, :22-24: below slayer_req's level for the npc's slayer_category every hit deals 0;
+        // cave crawlers (^slayer_cavecrawler) need 10 (slayer_req.enum).
+        const npc = 'slayer_cave_crawler_1';
+        const crawlers = world.sites.find(s => s.counts?.[npc])!;
+        const levels = { hitpoints: 30, attack: 30, strength: 30 };
+        const model = (slayer: number) =>
+            combat.model(
+                crawlers,
+                { npc, style: 'accurate' },
+                profile({ ...levels, slayer }),
+                world,
+                combat.walks!(crawlers, { npc, style: 'accurate' }, world).map(() => 6),
+            );
+        expect(() => model(9)).toThrow(ProfileError);
+        expect(() => model(9)).toThrow(/needs slayer 10/);
+        expect(model(10).ticksPerAttempt).toBeGreaterThan(0);
+    });
+
+    test('a turoth takes melee damage only from a worn leaf-bladed spear', () => {
+        // pvm_combat_damage.rs2:11-15, :31-33.
+        const npc = 'slayer_turoth_child';
+        const turoths = world.sites.find(s => s.counts?.[npc])!;
+        const levels = { hitpoints: 60, attack: 60, strength: 60, slayer: 55 };
+        const model = (worn: string[], style: string) =>
+            combat.model(turoths, { npc, style }, profile(levels, worn), world, []);
+        expect(() => model([], 'accurate')).toThrow(/only from a worn slayer_leafbladed_spear/);
+        // With the spear the next check is its own styles: the spear table has no accurate style.
+        expect(() => model(['slayer_leafbladed_spear'], 'accurate')).toThrow(/has no accurate melee style/);
     });
 
     test('a style the weapon lacks is the profile’s, not the record’s', () => {
@@ -282,4 +313,14 @@ describe('what is not modelled', () => {
         ]);
         expect(pairs[8]).toEqual({ from: tiles[1]!, to: tiles[0]! });
     });
+});
+
+test('the melee-immune Dagannoth Mother forms are the five pvm_combat_damage.rs2 zeroes, not her other forms', () => {
+    const text = readFileSync(join(SCRIPTS, 'skill_combat/scripts/player/pvm_combat_damage.rs2'), 'utf8');
+    const line = text.split('\n').find(l => l.includes('npc_type = horror_dagganoth_air'))!;
+    const listed = [...line.matchAll(/npc_type = horror_dagganoth_(\w+)/g)].map(m => m[1]);
+    expect(listed.toSorted()).toEqual(['air', 'earth', 'fire', 'ranged', 'water']);
+    for (const form of listed) expect(MELEE_IMMUNE_NPC.test(`horror_dagganoth_${form}`)).toBe(true);
+    for (const other of ['horror_dagganoth_melee', 'horror_dagganoth_jr', 'horror_dagganoth_aira'])
+        expect(MELEE_IMMUNE_NPC.test(other)).toBe(false);
 });

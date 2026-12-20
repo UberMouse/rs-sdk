@@ -20,13 +20,14 @@
 ## Sources
 
 - Dropped by: [Berry](../npcs/berry.md) (Always)
+- Dropped by: [Bloodveld](../npcs/bloodveld.md) (7/128)
 - Dropped by: [City guard](../npcs/city-guard.md) (Always)
 - Dropped by: [Cyclops](../npcs/cyclops.md) (Always)
 - Dropped by: [Dad](../npcs/dad.md) (Always)
 - Dropped by: [Enclave guard](../npcs/enclave-guard.md) (Always)
 - Dropped by: [Fire giant](../npcs/fire-giant.md) (Always)
-- Dropped by: [Giant](../npcs/giant.md) (Always)
 - Dropped by: [Gorad](../npcs/gorad.md) (Always)
+- Dropped by: [Hill giant](../npcs/hill-giant.md) (Always)
 - Dropped by: [Ice giant](../npcs/ice-giant.md) (Always)
 - Dropped by: [Ice Troll](../npcs/ice-troll.md) (Always)
 - Dropped by: [Jogre](../npcs/jogre.md) (3/128)
