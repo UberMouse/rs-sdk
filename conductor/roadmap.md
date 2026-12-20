@@ -60,6 +60,9 @@ total time = the sum; order only decides risk, gating and what rides along; auth
     Skeptic (2026-12-21): magic shortbow (rangeattack 69 vs willow 20) is the biggest lever; rapid style; adamant (+31) over mithril (+22), rune heads
     need Smithing 90 (so Smithing 99 before Ranged makes self-made rune arrows, +31% max hit); Dargaud/Aaron (Ranging Guild) sell heads, studded
     armour, coif, vambraces at default stock; 11 fish/14 min is not from baby blues (attack bonus 0): find a safespot / range-7 tile.
+    **Measured 2026-12-21 (w7, pipeline in review): Ranged 1 -> 95 on the worker; Magic shortbow + Iron arrows + Rapid ~1.6M/h at 84-95
+    (Willow ~1.3M/h). Ammo was a pickup bug (second arrow on a tile ended ownership), not supply: ~20% lost, ~500 arrows for 78 -> 99,
+    Lowe's Iron arrows suffice; no mining/smelting chain needed. Food 2 swordfish / 6 min. Block ~45 min, no longer waits for Smithing 90.**
  5. **Watchtower -> Magic ~82** (no plan exists: author it NOW while 1-4 run; `wiki/quests/watchtower.md`; Magic Guild natures need Magic 66 and sell 1,000 at
     20 gp, Lundail's Wilderness shop 250 at 20 gp), then **superheat iron at Varrock East** (`superheat-banked`/`khazard-superheat`, ~1.55M Smithing/h floor;
     ~55-60% measured): Smithing 87 -> 99 (551k) **and** Magic -> 99 (~460 casts, 1,325 XP each) together: ~1-1.3 h. Natures ~10-16k gp.
