@@ -51,3 +51,12 @@ Tag server-dependent numbers elsewhere with `local` / `hosted` (see `.claude/ski
 - Death: the bot kept its 3 most valuable items (Adamant pickaxe, bronze sword, wooden shield) and lost the rest (5 anchovies); it reappeared near (3226, 3330) at full hp, observed after a death at the Varrock stone circle (3223, 3373), not the Lumbridge spawn. [v 2026-10-11 conductor2 local]
 
 - Death item rule (`player_death_lose_items`, `death.rs2`): an unskulled player keeps its 3 most valuable items (worn or carried), 4 with Protect Item; the rest drops where it died (`inv_dropall`, lootdrop_duration). [server data; v 2026-10-31 conductor3 local]
+
+## Iron Man accounts
+
+A conductor4-style account is an Iron Man; the first disqualification is permanent. Source: `server/engine/src/engine/entity/Ironman.ts` and the hooks named below (read from code, rev 291). [v 2026-12-20 conductor4 local]
+
+- Check status any time, no auth: `curl -s "http://localhost:8888/api/ironman?player=<bot>"` returns `ironman`, `reason` (`ground_pickup`, `shop_unstocked`, `shop_price_manipulation`, `trade`, `grand_exchange`, `duel_stake`, `pvp_loot`, `pvp_xp`, `legacy`, ...), `shopAdvantageGp`. Live for an online bot.
+- Disqualifies: taking a ground item another account dropped or killed for (owned, `DESPAWN`) once its 100-tick private window ends (`Obj.ironmanReasonFor`, `ObjOps.ts` OBJ_TAKEITEM); a stackable pile (feathers, arrows, coins, runes) another account added to merges and is tainted for everyone, including the first owner; buying any unit of an item not in the shop's default list with base stock > 0 (`shop.rs2`; an item the bot or a worker sold to a general store, or Hickton's mithril arrows, stock 0); buying below 90% of normal price (stock over base, e.g. after anyone sold that item to the shop) for more than 1,000 gp cumulative; trade, duel stake, Grand Exchange; more than 10,000 PvP XP.
+- Safe: own drops and own kills' drops (incl. bones, death piles), world spawns (`RESPAWN`), firemaking on own logs, thieving, quest rewards, buying default stock (buying only raises the price). The SDK's ground items carry no owner, so a worker must not train or drop in the area where the Iron Man loots; workers must not sell to shops.
+- A `.sav` without the Iron Man tag block loads as ineligible (`legacy`); after any `save.ts`/`load.ts` restore of the account, check the status.
