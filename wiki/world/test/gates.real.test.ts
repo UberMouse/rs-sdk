@@ -235,7 +235,10 @@ describe('gates.ts', () => {
         for (const g of USE_GATES) {
             const [file, at] = g.source.split(':') as [string, string];
             const lines = text.get(file)!.split('\n');
-            expect(lines[Number(at) - 1]).toContain(`loc_type = ${g.config}`);
+            // Either a shared trigger that tests the loc's config, or the loc's own use-on trigger.
+            expect(
+                [`loc_type = ${g.config}`, `[oplocu,${g.config}]`].some(t => lines[Number(at) - 1]!.includes(t)),
+            ).toBe(true);
             for (const r of g.requires) {
                 const quest = quests.find(q => `quest:${q.id}` === r)!;
                 expect(lines.slice(Number(at) - 1, Number(at) + 2).join('\n')).toContain(`%${quest.varp} `);
