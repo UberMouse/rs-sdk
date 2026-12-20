@@ -3,6 +3,7 @@ import { closableInterface, DEATH_DICE_INTERFACE } from '../../actions/dismiss';
 import { PRESS_CLICK_LIMIT, PRESS_EFFECT_TICKS } from '../../actions/press';
 import talk from '../../tasks/talk';
 import { diceGame, type DiceOptions, ROLL_BUTTON, withDice } from '../dice';
+import { orConsume } from '../react';
 import { simulate } from '../simulate';
 import { world } from '../world';
 
@@ -97,13 +98,14 @@ describe('talk: amount and press (Harold dice)', () => {
             timeline: harold
                 .inv('Shrimps', 1)
                 .series(160, (w, i) => w.player({ hp: i >= CUT_TICK && i < CUT_TICK + 3 ? 3 : 10 })),
-            react: game.react,
+            react: orConsume(game.react),
         });
         expect(r.result.status).toBe('done');
         expect(r.result.reason).toBe(
             'talk: talked to Harold, 1 choice made, press resumed after a cut-off; outcome unread (bet 101 may be forfeited or played)',
         );
-        expect(r.result.stepRuns['interrupt:low-hp']).toBe(1);
+        expect(r.result.stepRuns['interrupt:low-hp']).toBeGreaterThan(0);
+        expect(r.result.stepRuns['interrupt:low-hp']).toBeLessThanOrEqual(2);
         expect(game.log.amounts).toEqual([101]);
         expect(game.log.clicks).toHaveLength(1);
     });

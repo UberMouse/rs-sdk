@@ -235,6 +235,73 @@ describe('guards during a generator step', () => {
             expect(r.events.some(e => String(e.msg).includes('eat ignored while held'))).toBe(false);
         });
 
+        test('a refused eat send (a slot the last eat emptied) is sent again a tick later, not failed', async () => {
+            let refused = false;
+            const respond = (a: { type: string; reason?: string }) => {
+                if (a.type === 'useInventoryItem' && !refused) {
+                    refused = true;
+                    return { success: false, message: 'Failed to use inventory item' };
+                }
+                return undefined;
+            };
+            const states = timeline(30, t => ({
+                hp: t >= 2 && t < 7 ? 4 : 10,
+                food: t < 7 ? 2 : 1,
+                xp: t >= 12 ? 25 : 0,
+            }));
+            const r = await runTask([step('chop', chop)], states, { respond: respond as never });
+            expect(r.result.status).toBe('done');
+            expect(r.sends.filter(x => x === 'Eat Shrimps').length).toBeGreaterThanOrEqual(2);
+        });
+
+        test('a refused eat send with HP healthy on the next tick returns without failing', async () => {
+            let refused = false;
+            const respond = (a: { type: string }) => {
+                if (a.type === 'useInventoryItem' && !refused) {
+                    refused = true;
+                    return { success: false, message: 'Failed to use inventory item' };
+                }
+                return undefined;
+            };
+            const states = timeline(30, t => ({
+                hp: t === 2 ? 4 : 10,
+                food: t < 4 ? 2 : 1,
+                xp: t >= 12 ? 25 : 0,
+            }));
+            const r = await runTask([step('chop', chop)], states, { respond: respond as never });
+            expect(r.result.status).toBe('done');
+            expect(r.result.code).toBeUndefined();
+            expect(r.events.some(e => String(e.msg).includes('refused eat, HP recovered'))).toBe(true);
+        });
+
+        test('hitting the eat cap under fire gives up with losing-fight', async () => {
+            // HP creeps up a little each eat (so the no-gain rule never trips) but stays under the line.
+            const fight = timeline(200, t => ({
+                hp: Math.min(5, 4 + Math.floor(t / 40)),
+                food: Math.max(0, 20 - Math.floor(t / 3)),
+                inCombat: t >= 2,
+                xp: 0,
+            })).map(s => ({ ...s, player: s.player && { ...s.player, animId: 5 } }));
+            const r = await runTask([step('chop', chop)], fight, ignoring);
+            expect(r.result.status).toBe('failed');
+            expect(r.result.reason).toContain('eats');
+            expect(r.result.code).toBe('losing-fight');
+        });
+
+        test('eating under fire that never raises HP gives up instead of standing to be hit', async () => {
+            // Each eat lands (food drops) but the attackers take the HP straight back: 4 stays 4.
+            const fight = timeline(80, t => ({
+                hp: t >= 2 ? 4 : 10,
+                food: Math.max(0, 9 - Math.floor(t / 3)),
+                inCombat: t >= 2,
+                xp: 0,
+            })).map(s => ({ ...s, player: s.player && { ...s.player, animId: 5 } }));
+            const r = await runTask([step('chop', chop)], fight, ignoring);
+            expect(r.result.status).toBe('failed');
+            expect(r.result.reason).toContain('HP no higher than');
+            expect(r.result.code).toBe('losing-fight');
+        });
+
         test('an eat ignored while standing still is not retried', async () => {
             const r = await runTask([step('chop', chop)], held(0, 1000), ignoring);
             expect(r.result.status).toBe('failed');

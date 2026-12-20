@@ -3,7 +3,7 @@ import type { BotAction, BotWorldState } from '../../../sdk/types';
 import type { Effect } from '../../core/drivers/timeline';
 import agility from '../../tasks/agility';
 import { simulate, logged } from '../simulate';
-import { walking } from '../react';
+import { walking, orConsume } from '../react';
 import { world, type World } from '../world';
 
 /** Every loc of the Gnome course as the map data has it (server/content/maps/m38_53.jm2); the log is not listed by the SDK. */
@@ -242,7 +242,7 @@ describe('agility: guards', () => {
             timeline: startAt(course, { x: 2473, z: 3423, level: 1 })
                 .inv('Shrimps', 1)
                 .series(200, (w, i) => w.player({ hp: i === 2 ? 4 : 19 })),
-            react: courseReact((_, c, n) => (n === 0 ? null : c)),
+            react: orConsume(courseReact((_, c, n) => (n === 0 ? null : c))),
         });
         expect(r.sends.slice(0, 3)).toEqual([BRANCH_UP, 'Eat Shrimps', BRANCH_UP]);
         expect(r.result.reason).toBe('stop-laps: 1 laps');

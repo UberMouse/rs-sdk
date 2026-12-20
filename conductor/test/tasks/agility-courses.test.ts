@@ -3,7 +3,7 @@ import type { BotAction, BotWorldState } from '../../../sdk/types';
 import type { Effect } from '../../core/drivers/timeline';
 import agility from '../../tasks/agility';
 import { simulate, logged } from '../simulate';
-import { consume, walking } from '../react';
+import { consume, walking, orConsume } from '../react';
 import { noCrossings } from '../paths';
 import { attackedFrom, world, type NpcOptions, type World } from '../world';
 
@@ -280,7 +280,7 @@ describe('agility: barbarian course', () => {
             timeline: at(course, { x: 2541, z: 3546, level: 0 }).series(300, (w, i) =>
                 w.player({ hp: i === 2 ? 20 : 50 }),
             ),
-            react: barbarianReactor((_, c, n) => (n === 0 ? null : c)),
+            react: orConsume(barbarianReactor((_, c, n) => (n === 0 ? null : c))),
         });
         expect(r.sends.slice(0, 3)).toEqual([NET, 'Eat Salmon', NET]);
         expect(r.result.reason).toBe('stop-laps: 1 laps');
@@ -660,7 +660,7 @@ describe('agility: wilderness course', () => {
             timeline: at(course, { x: 3005, z: 3951, level: 0 }).series(400, (w, i) =>
                 w.player({ hp: i === 2 ? 20 : 50 }),
             ),
-            react: wildernessReactor((_, c, n) => (n === 0 ? null : c)),
+            react: orConsume(wildernessReactor((_, c, n) => (n === 0 ? null : c))),
         });
         expect(r.sends.slice(0, 3)).toEqual([ROPE, 'Eat Salmon', ROPE]);
         expect(r.result.reason).toBe(`stop-laps: 1 laps${LEAVE_NOTE}`);

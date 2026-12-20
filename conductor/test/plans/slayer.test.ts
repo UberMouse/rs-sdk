@@ -468,6 +468,23 @@ describe('slayer-vannaka: choosing the phase', () => {
         expect(chosen(vannaka, view({ task: 'Ice Giants', ...hit, at: [3050, 9570] }))).toBe('flee-ice-dungeon');
         // The restock after it; with fish left the guards eat and the fight goes on.
         expect(chosen(vannaka, view({ task: 'Hill Giants', fish: 0 }))).toBe('restock-edgeville-bank');
+        // A fight the low-HP guard gave up as `losing-fight` (eating without gaining HP) flees too, fish left or not.
+        const lost = { last: { phase: 'fight-hill-giants', status: 'failed' as const, code: 'losing-fight' } };
+        expect(chosen(vannaka, view({ task: 'Hill Giants', fighting: 'Hill giant', fish: 6, ...lost }))).toBe(
+            'flee-edgeville-bank',
+        );
+        expect(chosen(vannaka, view({ task: 'Hill Giants', fish: 6, ...lost }))).not.toBe('flee-edgeville-bank');
+        expect(
+            chosen(
+                vannaka,
+                view({
+                    task: 'Hill Giants',
+                    fighting: 'Hill giant',
+                    fish: 6,
+                    last: { ...lost.last, code: 'attacked' },
+                }),
+            ),
+        ).not.toBe('flee-edgeville-bank');
         expect(chosen(vannaka, view({ task: 'Hill Giants', fighting: 'Hill giant' }))).toBe('fight-hill-giants');
         expect(phaseOf(vannaka, 'flee-edgeville-bank').params).toMatchObject({ flee: true });
     });

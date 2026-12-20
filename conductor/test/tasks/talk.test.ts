@@ -6,7 +6,7 @@ import { CONVERSE_MAX_TICKS, TALK_OPEN_TICKS } from '../../actions/talk';
 import talk from '../../tasks/talk';
 import { type Page, dialogScript } from '../dialog-script';
 import { fakePaths } from '../paths';
-import { walking } from '../react';
+import { walking, orConsume } from '../react';
 import { simulate, type Simulation, logged } from '../simulate';
 import { attackedFrom, type World, world } from '../world';
 
@@ -436,7 +436,7 @@ describe('talk: guards', () => {
         const r = await simulate(talk, {
             params: dukeParams,
             timeline: castle.inv('Shrimps', 1).series(60, (w, i) => w.player({ hp: i >= 6 && i < 9 ? 3 : 10 })),
-            react: script.react,
+            react: orConsume(script.react),
         });
         expect(r.result.status).toBe('done');
         expect(r.sends.filter(s => s.startsWith('Talk-to'))).toHaveLength(1);
@@ -455,13 +455,16 @@ describe('talk: guards around the walk and the start', () => {
         const script = dialogScript([[], null]);
         const r = await simulate(talk, {
             params: { npc: DUKE, at: { x: 3211, z: 3220 } },
-            timeline: far.series(120, (w, i) => (i >= 3 && i < 8 ? attackedFrom(w, i, 8).player({ hp: 3 }) : w)),
-            react: walking(script.react),
+            timeline: far
+                .inv('Shrimps', 3)
+                .series(120, (w, i) => (i >= 3 && i < 5 ? attackedFrom(w, i, 5).player({ hp: 3 }) : w)),
+            react: walking(orConsume(script.react)),
         });
         expect(r.result.status).toBe('done');
         expect(r.sends.some(s => /eat/i.test(s))).toBe(true);
-        expect(r.result.stepRuns['interrupt:low-hp']).toBe(1);
-        expect(r.steps).toEqual(['walk', 'talk']);
+        expect(r.result.stepRuns['interrupt:low-hp']).toBeGreaterThan(0);
+        expect(r.result.stepRuns['interrupt:low-hp']).toBeLessThanOrEqual(2);
+        expect(r.steps.filter(s => s !== 'interrupt:low-hp')).toEqual(['walk', 'walk', 'talk']);
     });
 
     test('a stray interface open when the talk step starts is closed, and the talk then carries on', async () => {

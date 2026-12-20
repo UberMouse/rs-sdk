@@ -7,7 +7,7 @@ import { stepBudgetTicks } from '../../lib/task';
 import interact from '../../tasks/interact';
 import { type Page, dialogScript } from '../dialog-script';
 import { fakePaths } from '../paths';
-import { walking } from '../react';
+import { walking, orConsume } from '../react';
 import { simulate } from '../simulate';
 import { attackedFrom, world } from '../world';
 
@@ -980,10 +980,11 @@ describe('interact: a dialog the interaction opens', () => {
         const r = await simulate(interact, {
             params: { ...doorParams, choices: ['Yes certainly'] },
             timeline: doorWorld.inv('Shrimps', 1).series(80, (x, i) => x.player({ hp: i >= 3 && i < 7 ? 3 : 10 })),
-            react: script.react,
+            react: orConsume(script.react),
         });
         expect(r.result.status).toBe('done');
         expect(r.result.stepRuns['interrupt:low-hp']).toBeGreaterThan(0);
+        expect(r.result.stepRuns['interrupt:low-hp']).toBeLessThanOrEqual(2);
         expect(r.sends.filter(x => x === 'Open Door')).toHaveLength(1);
         expect(r.result.reason).toContain('1 choice made');
     });
@@ -996,14 +997,15 @@ describe('interact: a dialog the interaction opens', () => {
         const r = await simulate(interact, {
             params: { target: 'loc', name: '^Door$', use: { item: '^Door key$' }, choices: ['Yes certainly'] },
             timeline: keyDoor.inv('Shrimps', 1).series(80, (x, i) => x.player({ hp: i >= 3 && i < 7 ? 3 : 10 })),
-            react: (a, st) => {
+            react: orConsume((a, st) => {
                 const e = script.react(a, st);
                 // The key is used up by the door.
                 return a.type === 'useItemOnLoc' && e ? s => world(e(s)).inv('Door key', 0).build() : e;
-            },
+            }),
         });
         expect(r.result.status).toBe('done');
         expect(r.result.stepRuns['interrupt:low-hp']).toBeGreaterThan(0);
+        expect(r.result.stepRuns['interrupt:low-hp']).toBeLessThanOrEqual(2);
         expect(r.sends.filter(x => x === 'use Door key on Door')).toHaveLength(1);
     });
 });

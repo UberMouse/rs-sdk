@@ -21,7 +21,7 @@ export type EatResult = { ok: true; hpGained: number } | Failure<'no-option' | '
 const hpOf = (s: BotWorldState) => s.player?.hp ?? 0;
 
 /**
- * Eats (or drinks) `food` and waits up to `waitTicks` until HP rises or one is used up; `hpGained` may be 0 at full HP.
+ * Eats (or drinks) `food` and waits up to `waitTicks` until one is used up; `hpGained` may be 0 at full HP.
  * Healing items that are drunk (beer, wine) publish Drink rather than Eat; both are accepted.
  */
 export function* eat(ctx: ActionContext, food: InventoryItem, waitTicks = EAT_WAIT_TICKS): Op<EatResult> {
@@ -39,7 +39,9 @@ export function* eat(ctx: ActionContext, food: InventoryItem, waitTicks = EAT_WA
         reason: `${option.text} ${food.name}`,
     });
     if (!sent.success) return { ok: false, reason: 'send-failed', message: sent.message };
-    const w = yield* wait(`eat ${food.name}`, s => hpOf(s) > hpBefore || countItemId(s, food.id) < held, waitTicks);
+    // Only the food being used up shows the eat landed: HP alone rises by itself (regeneration, a ring) and ended the
+    // wait one tick early under fire, so the next eat went to a slot the eat had just emptied (a client_rejected).
+    const w = yield* wait(`eat ${food.name}`, s => countItemId(s, food.id) < held, waitTicks);
     if (w.kind === 'timeout') return { ok: false, reason: 'timeout', message: `Failed to eat ${food.name}` };
     return { ok: true, hpGained: hpOf(w.state) - hpBefore };
 }

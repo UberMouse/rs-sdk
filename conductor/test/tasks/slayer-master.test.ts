@@ -4,7 +4,7 @@ import type { Effect } from '../../core/drivers/timeline';
 import { SLAYER_MASTERS } from '../../lib/slayer';
 import slayerMaster, { ASSIGN_CHOICES, GEM_CHOICES, MASTER_MIN_COMBAT } from '../../tasks/slayer-master';
 import { fakePaths } from '../paths';
-import { walking } from '../react';
+import { walking, orConsume } from '../react';
 import { simulate, type Simulation, logged } from '../simulate';
 import { world } from '../world';
 
@@ -491,7 +491,7 @@ describe('slayer-master: guards', () => {
         const r = await simulate(slayerMaster, {
             params: {},
             timeline: dungeon.inv('Shrimps', 1).series(80, (w, i) => w.player({ hp: i >= 6 && i < 9 ? 3 : 10 })),
-            react: s.react,
+            react: orConsume(s.react),
         });
         expect(r.result.status).toBe('done');
         expect(r.result.code).toBe('assigned');

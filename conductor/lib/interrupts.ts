@@ -29,6 +29,10 @@ const MAX_EATS_PER_EPISODE = 8;
 const MAX_HELD_RETRIES = 3;
 /** Eats re-sent within one low-HP episode when an eat under fire showed no effect (the server's 2-tick eat delay); not counted against MAX_EATS_PER_EPISODE. */
 const MAX_FIRE_RETRIES = 3;
+/** Eats re-sent after the client refused the send (a slot the last eat just emptied, seen through a lagging state), each after a tick for the state to catch up. */
+const MAX_REFUSED_RETRIES = 2;
+/** Eats under fire after which the guard gives up if HP is no higher than when the episode began: the attackers out-damage the food, so standing to eat only feeds them. */
+const FIRE_EAT_NO_GAIN_LIMIT = 3;
 /** Ticks the guard waits for a hold (obstacle script, forced walk) to end before it re-sends the eat. */
 const HOLD_WAIT_TICKS = 20;
 /** Ticks waited per slice while regenerating HP with nothing to eat. */
@@ -182,6 +186,8 @@ export function lowForAttackers(s: BotWorldState): boolean {
 interface LowHpEpisode {
     /** HP when the guard last ran, to tell whether the bot is still losing HP. */
     lastHp: number | null;
+    /** HP when the episode's first eat began. */
+    startHp: number | null;
     eats: number;
     /** Ticks waited since HP last rose (or since the episode began). */
     regenTicks: number;
@@ -194,7 +200,11 @@ interface LowHpEpisode {
 export const lowHpGuard: TaskGuard<LowHpEpisode, GuardName> = {
     name: 'low-hp',
     policy: 'abort',
-    episode: () => ({ lastHp: null, eats: 0, regenTicks: 0 }),
+    outcomes: {
+        'losing-fight':
+            'The low-HP guard gave up under fire: repeated eats without HP gain, or the eat cap reached; a plan may flee on it.',
+    },
+    episode: () => ({ lastHp: null, startHp: null, eats: 0, regenTicks: 0 }),
     when: s => lowForAttackers(s),
     *run(_fired, run, episode) {
         // The aborted step's cleanup may have taken ticks since the guard fired: decide on the state now.
@@ -205,6 +215,7 @@ export const lowHpGuard: TaskGuard<LowHpEpisode, GuardName> = {
         const hpFell = episode.lastHp !== null && !!p && p.hp < episode.lastHp;
         const hpRose = episode.lastHp !== null && !!p && p.hp > episode.lastHp;
         episode.lastHp = p?.hp ?? null;
+        episode.startHp ??= p?.hp ?? null;
 
         const food = findFood(s);
         if (!food) {
@@ -216,7 +227,21 @@ export const lowHpGuard: TaskGuard<LowHpEpisode, GuardName> = {
             yield* ticks(REGEN_SLICE_TICKS);
             return;
         }
-        if (++episode.eats > MAX_EATS_PER_EPISODE) return { fail: `${where} after ${MAX_EATS_PER_EPISODE} eats` };
+        if (++episode.eats > MAX_EATS_PER_EPISODE) {
+            const fail = `${where} after ${MAX_EATS_PER_EPISODE} eats`;
+            return underFire(s) ? { fail, code: 'losing-fight' } : { fail };
+        }
+        if (
+            underFire(s) &&
+            episode.eats > FIRE_EAT_NO_GAIN_LIMIT &&
+            p &&
+            episode.startHp !== null &&
+            p.hp <= episode.startHp
+        )
+            return {
+                fail: `${where}: ${episode.eats - 1} eats under fire and HP no higher than the ${episode.startHp} it began at`,
+                code: 'losing-fight',
+            };
         let eaten = food;
         let from = p;
         // Under fire a dead 13-tick wait is the worst case: try short and send again (an eat within 2 ticks of the last is ignored).
@@ -229,6 +254,19 @@ export const lowHpGuard: TaskGuard<LowHpEpisode, GuardName> = {
             const now = run.state();
             const f = findFood(now);
             if (!f || !lowForAttackers(now)) break;
+            eaten = f;
+            r = yield* eat(run, f, EAT_ATTEMPT_TICKS);
+        }
+        // A refused send (client_rejected) means the slot was already emptied by an eat the state has not shown yet:
+        // look again a tick later and eat from the food the state then shows.
+        for (let tries = 0; !r.ok && r.reason === 'send-failed' && tries < MAX_REFUSED_RETRIES; tries++) {
+            const now = yield* ticks(1);
+            if (!lowForAttackers(now)) {
+                yield* log(`low hp: ${where}: refused eat, HP recovered`);
+                return;
+            }
+            const f = findFood(now);
+            if (!f) return { fail: `${where}, no food` };
             eaten = f;
             r = yield* eat(run, f, EAT_ATTEMPT_TICKS);
         }

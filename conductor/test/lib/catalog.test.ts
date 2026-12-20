@@ -13,12 +13,15 @@ import {
     taskNames,
     undescribedFields,
 } from '../../lib/catalog';
-import { deathGuard, dialogGuard, UNDER_ATTACK_NOTE, underAttackGuard } from '../../lib/interrupts';
+import { deathGuard, dialogGuard, lowHpGuard, UNDER_ATTACK_NOTE, underAttackGuard } from '../../lib/interrupts';
 import { Pattern, PATTERN_NOTE, patternParam } from '../../lib/spot';
 import type { TaskDef } from '../../lib/task';
 
 /** The death guard's code, which every task lists: no task can turn that guard off. */
 const DIED = deathGuard.outcomes?.died ?? '';
+/** The low-HP guard's code, which every task lists too. */
+const LOSING = lowHpGuard.outcomes?.['losing-fight'] ?? '';
+const SHARED = { died: DIED, 'losing-fight': LOSING };
 
 /** The outcome codes `--list <name>` shows, sorted. */
 const codes = async (name: string) => Object.keys(catalogEntry(await loadTask(name)).outcomes ?? {}).sort();
@@ -68,7 +71,7 @@ describe('catalogEntry', () => {
             name: 't',
             description: 'Does a thing. Then more.',
             rules: ['a rule'],
-            outcomes: { died: DIED },
+            outcomes: SHARED,
             spots: ['a spot'],
             params: z.toJSONSchema(params, { io: 'input' }),
         });
@@ -87,8 +90,8 @@ describe('catalogEntry', () => {
             def(params, { rules: ['a rule'], outcomes: { attacked: 'The step saw it.' }, guards: [guard] }),
         );
         expect(Object.keys(entry)).toEqual(['name', 'description', 'rules', 'outcomes', 'params']);
-        expect(entry.outcomes).toEqual({ attacked: 'The step saw it. A guard saw it.', died: DIED, fled: 'It ran.' });
-        expect(catalogEntry(def(params, { outcomes: {} })).outcomes).toEqual({ died: DIED });
+        expect(entry.outcomes).toEqual({ attacked: 'The step saw it. A guard saw it.', ...SHARED, fled: 'It ran.' });
+        expect(catalogEntry(def(params, { outcomes: {} })).outcomes).toEqual(SHARED);
     });
 
     test('a code declared twice with the same sentence shows it once', () => {
@@ -102,27 +105,28 @@ describe('catalogEntry', () => {
         const before = dialogGuard.outcomes;
         dialogGuard.outcomes = { stuck: 'A dialog stayed open.' };
         try {
-            expect(catalogEntry(def(z.object({}))).outcomes).toEqual({ died: DIED, stuck: 'A dialog stayed open.' });
-            expect(catalogEntry(def(z.object({}), { allow: ['dialog'] })).outcomes).toEqual({ died: DIED });
+            expect(catalogEntry(def(z.object({}))).outcomes).toEqual({ ...SHARED, stuck: 'A dialog stayed open.' });
+            expect(catalogEntry(def(z.object({}), { allow: ['dialog'] })).outcomes).toEqual(SHARED);
         } finally {
             dialogGuard.outcomes = before;
         }
     });
 
     test('pickup, talk, interact and combat list the codes their plans branch on', async () => {
-        expect(await codes('pickup')).toEqual(['attacked', 'died']);
-        expect(await codes('talk')).toEqual(['died', 'unreachable']);
+        expect(await codes('pickup')).toEqual(['attacked', 'died', 'losing-fight']);
+        expect(await codes('talk')).toEqual(['died', 'losing-fight', 'unreachable']);
         expect(await codes('combat')).toEqual([
             'dialog',
             'died',
             'kills',
+            'losing-fight',
             'no-finisher',
             'nothing-reached',
             'task-complete',
             'too-strong',
         ]);
-        expect(await codes('woodcutting')).toEqual(['attacked', 'died']);
-        expect(await codes('interact')).toEqual(['died', 'unreachable']);
+        expect(await codes('woodcutting')).toEqual(['attacked', 'died', 'losing-fight']);
+        expect(await codes('interact')).toEqual(['died', 'losing-fight', 'unreachable']);
     });
 });
 

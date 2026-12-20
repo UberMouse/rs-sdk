@@ -18,6 +18,13 @@ describe('eat', () => {
         ]);
     });
 
+    test('HP rising on its own (regeneration) is not an eat that landed', async () => {
+        const { result } = await runOp([hurt.build(), hurt.player({ hp: 5 }).tick(1).build()], ctx =>
+            eat(ctx, shrimps, EAT_ATTEMPT_TICKS),
+        );
+        expect(result).toMatchObject({ ok: false, reason: 'timeout' });
+    });
+
     test('one used up is enough at full HP: nothing to gain', async () => {
         const full = world().inv('Shrimps', 2);
         const food = full.build().inventory[0]!;

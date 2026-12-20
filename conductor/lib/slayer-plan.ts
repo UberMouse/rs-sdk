@@ -756,6 +756,10 @@ const foodN = (v: PlanView) => FOOD.reduce((n, f) => n + v.inv(f), 0);
 const FINISH_FOOD_FLOOR = 1;
 /** Down to the last fish (or none) with something still hitting the bot: a `finish-*` fight has ended here, so the flee phases take over. */
 const starving = (v: PlanView) => v.state.player?.combat.inCombat === true && foodN(v) <= FINISH_FOOD_FLOOR;
+/** The fight just ended on the low-HP guard's `losing-fight`: the food no longer outheals the attackers, so run like a starving bot. */
+const losingFight = (v: PlanView) => v.state.player?.combat.inCombat === true && v.last?.code === 'losing-fight';
+/** Down to the last fish, or the last fight was lost despite eating, with something still hitting the bot. */
+const mustFlee = (v: PlanView) => starving(v) || losingFight(v);
 const GEM_ITEM = 'Enchanted gem';
 const hasGem = (v: PlanView) => v.inv(GEM_ITEM) > 0;
 /** The bank has food for a restock: not known to be empty (undefined until the bank was seen open). */
@@ -1508,7 +1512,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                 },
                 {
                     name: `flee-${l.name}`,
-                    when: v => insideLadder(l, v) && starving(v),
+                    when: v => insideLadder(l, v) && mustFlee(v),
                     onFail: 'continue',
                     maxFails: 3,
                 },
@@ -1522,7 +1526,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                 { to: { x: bankArea(id).x, z: bankArea(id).z, level: bankArea(id).level }, tolerance: 4, flee: true },
                 {
                     name: `flee-${id}`,
-                    when: v => outside(v) && starving(v) && bankNow(spec, v) === id,
+                    when: v => outside(v) && mustFlee(v) && bankNow(spec, v) === id,
                     onFail: 'continue',
                     maxFails: 3,
                 },

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import locate, { parseDirection } from '../../tasks/locate';
 import { fakePaths, straightPaths } from '../paths';
-import { walking } from '../react';
+import { consume, walking } from '../react';
 import { type Simulation, simulate, logged } from '../simulate';
 import { world } from '../world';
 
@@ -307,15 +307,18 @@ describe('locate: limits and refusals', () => {
 describe('locate: guards', () => {
     test('low HP between hops: the guard eats, then the hunt resumes', async () => {
         const q: Quarry = { at: { x: START.x + 12, z: START.z + 12 }, locates: 0 };
+        const hunting = hunt(q);
         const r = await simulate(locate, {
             params: PARAMS,
             timeline: base
                 .inv('Swordfish', 2, { id: 373 })
                 .series(400, (w, i) => w.player({ hp: i === 3 ? 4 : 20, maxHp: 20 })),
-            react: hunt(q),
+            // The talisman reads any inventory use as a Locate; an eat is the food leaving the pack.
+            react: (a, st) => (a.reason.startsWith('Eat') ? consume(a, st) : hunting(a, st)),
         });
         expect(r.result.status).toBe('done');
         expect(r.result.stepRuns['interrupt:low-hp']).toBeGreaterThan(0);
+        expect(r.result.stepRuns['interrupt:low-hp']).toBeLessThanOrEqual(2);
     });
 });
 

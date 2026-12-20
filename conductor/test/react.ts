@@ -280,3 +280,9 @@ export function smithyReact(work: SmithyWork | null, menu: string[] = []) {
         return project;
     };
 }
+
+/** `react`, with `consume` for the sends it leaves alone: a script that models a dialog or a course still has its food eaten. */
+export const orConsume =
+    (react: React): React =>
+    (action, state) =>
+        react(action, state) ?? consume(action, state);
