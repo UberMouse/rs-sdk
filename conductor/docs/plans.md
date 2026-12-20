@@ -693,6 +693,20 @@ phase(combat, { target: 'Cow', area: COWS, food: ['Trout'], loot: ['Cowhide'] },
   string.
 - Smoke (`conductor/test/integration/smoke/plan.itest.ts`): chop-burn on a worker, two full cycles.
 
+### Equivalence oracle
+
+A refactor that must leave plans unchanged proves it with `bun conductor/tools/plan-equiv.ts --base <ref>
+[<plan file>...]` (no file: every plan). It loads each file's version at `<ref>` (written to the git-ignored
+`conductor/runs/plan-equiv/<sha>/`) beside the working tree's and compares them (`conductor/lib/plan-equiv.ts`):
+structure (each phase's parsed params, the phase order, every phase's `onFail`/`maxFails`/`settle`/`obtains` and the
+plan's fields and `requires` keys), then behaviour: every `when`, `until`, `requires`, `progress` and `needsUnless`
+of both versions on the same seeded corpus of views (states sampled from the plan's recordings in this checkout and
+the main one, `last` over every phase and status, run counts, quest tab and dialog varied, and synthetic states from
+the sources' item names and coordinates), a throw counted as an outcome, and each function `onFail` on synthetic
+results. It prints one line per difference and a summary line, and exits 1 on any. Zero differences is evidence, not
+proof: a predicate whose true region no case reaches can still differ there, so a helper swap still needs its own
+unit test.
+
 ## Later, not in the first cut
 
 - Plan-level replay: re-derive the phase choices from the recordings at each phase boundary.
