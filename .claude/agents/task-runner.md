@@ -45,21 +45,17 @@ script walked the bot under attack and it died, 2026-10-11).
    2026-10-11). A message that arrives mid-run and changes the plan: stop the run (`kill <pid>` of
    the anchored `pgrep` match below; the first SIGTERM runs a capped safety epilogue, then prints its RESULT and
    exits 143: allow about 35 s before SIGKILL), then act on it.
-   **Watchdog.** `run-task.ts --plan` runs the watchdog's checks in its own process: a finding is a `WATCHDOG <bot> <signal> ...`
-   line in its output and plan log and the `watchdog` array of its RESULT, with nothing for you to start. What it cannot do is wake
-   you mid-run, or notice its own process dying, so also start in the background, as a bare command:
-   `bun conductor/tools/watchdog.ts <bot> --watch --exit-on-finding --since-last --digest-every 10`. It exits 0 when the run ends
-   with a result and 2 on a finding (also a run whose process died with no result: an `idle` line) (the same `WATCHDOG` line plus the logs and recent phase runs); you
-   wake on either. On 2, read the evidence and decide: a real problem (a loop of phases, no goal progress) ->
-   SIGTERM your run (it prints its RESULT), journal it, fix the plan; a false alarm -> restart the watchdog with
-   `--ignore <signal>` and note why in your state file (the run's own line stays in its RESULT). To stop a background
-   watchdog, `kill <pid>` of the pid you started it with; never `pkill -f` on its command line (the pattern matches your own
-   shell and kills it). The conductor backstops you: a finding you leave unhandled
-   for 10 minutes gets your run stopped.
-   On exit 3 (10 game-minutes with no finding) it printed a `DIGEST`: ask one question of it, is this the fastest way
-   to the goal? Signs it is not: hauls far below pack size, travel dominating a cycle that could bank nearer,
-   repeated failures or retries, waits. If so, SIGTERM the run and fix the draft; otherwise restart the watchdog.
-   One short judgement per digest; read the logs only when something looks off.
+   **Watchdog and digest.** `run-task.ts --plan` runs the watchdog's checks in its own process: a finding is a `WATCHDOG <bot> <signal> ...`
+   line in its output and plan log and the `watchdog` array of its RESULT, and every 10 game-minutes it prints a `DIGEST <bot>` block
+   (last phase runs, pack, time split, XP rate; `--digest-every <game-min>` changes it, 0 turns it off). Start no second watchdog
+   process: you read both in your own run's background output, and the conductor backstops you (a finding you leave unhandled for
+   10 minutes gets your run stopped). On a `WATCHDOG` line, read the evidence and decide: a real problem (a loop of phases, no goal
+   progress) -> SIGTERM your run (`kill <pid>` of the pid you started it with; it prints its RESULT), journal it, fix the plan; a false
+   alarm -> note why in your state file (the run's own line stays in its RESULT). Never `pkill -f` or `killall` anything: the pattern
+   matches the conductor's own watchers and other agents' runs (it killed the conductor's Monitor twice).
+   On a `DIGEST`, ask one question of it: is this the fastest way to the goal? Signs it is not: hauls far below pack size, travel
+   dominating a cycle that could bank nearer, repeated failures or retries, waits. If so, SIGTERM the run and fix the draft;
+   otherwise carry on. One short judgement per digest; read the logs only when something looks off.
 4. **One check-in on a plan's first run** (a new draft, or one you changed; a promoted plan run
    unchanged gets none, unless this account has never run it: a plan proven on another account or a
    library save assumes that save's gear, bank and levels, so its first run here is a new draft;
@@ -268,7 +264,9 @@ that holds in combat waits for the fight to end.
 **Where plans live.** Reuse a promoted plan in `conductor/plans/` as it is when it fits. Write a
 new one, or change one, as a draft: `conductor/runs/<bot>/plans/<name>.ts` (copy the
 promoted file there first; never edit `conductor/plans/`). The format and lint hook runs on
-every draft; fix what it reports. Report a draft that worked: the conductor promotes it.
+every draft; fix what it reports. Before the first launch of a new or edited draft run
+`bun conductor/tools/plan-lint.ts <draft>`: fix its errors (a phase name used twice, a phase name no `when` can match, ...)
+and read its warnings (a pack never cleared before a carry loop, a gather that follows another gather's haul). Report a draft that worked: the conductor promotes it.
 
 ## Running a plan
 

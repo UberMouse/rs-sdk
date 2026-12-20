@@ -13,7 +13,13 @@
 // other reported in the last REPORT_AGAIN_MS. `--digest-every <game-minutes>` (with --exit-on-finding) is the
 // check-in for a Claude: after that much game time (400 ms ticks, scaled by the log's tick length, lib/tick-rate.ts) with no finding it
 // prints a compact digest of each live run (last phase runs, pack, time split, XP rate) and exits 3, to be judged for
-// inefficiency no heuristic names, and the watcher restarted. The signals and thresholds are in lib/run-watchdog.ts.
+// inefficiency no heuristic names, and the watcher restarted. (`run-task.ts --plan` prints the same digest on its own
+// stdout every 10 game-minutes, so a runner needs no second process for it.) The signals and thresholds are in lib/run-watchdog.ts.
+//
+// A `--watch` run keeps a pidfile per bot and invoker (`--as <name>`, default "default"):
+// conductor/runs/<bot>/.watchdog-<name>.pid. `--stop <bot>... [--as <name>]` signals only the pid that file names (and
+// only while it is still a watchdog.ts of that bot), never a command-line match: do not `pkill -f` a watchdog. A second
+// `--watch` with the same bot and name while the first lives refuses to start.
 //
 // A bot's run is its newest plan log. It is live when the log has no `result` event and its `run-task.ts <bot>`
 // process (the pid in the log's `source` event) still runs, or, for a log with no pid, was written to in the last
@@ -45,11 +51,12 @@ import {
 } from '../lib/run-watchdog';
 import { loadHistory as loadRunHistory, readEvents } from '../lib/live-watchdog';
 import { digest } from '../lib/run-efficiency';
+import { claimPidfile, DEFAULT_INVOKER, pidPath, releasePidfile, stopWatchdog } from '../lib/watchdog-pid';
 import { claimSeen } from '../lib/watchdog-seen';
 import { errMessage, fail, parseCli } from '../lib/util';
 
 const usage =
-    'usage: bun conductor/tools/watchdog.ts <bot>... [--watch [--interval <s>] [--exit-on-finding [--digest-every <game-minutes>]]] [--ignore <signal>]... [--since-last] [--json] [--root <checkout>]';
+    'usage: bun conductor/tools/watchdog.ts <bot>... [--watch [--interval <s>] [--exit-on-finding [--digest-every <game-minutes>]]] [--ignore <signal>]... [--since-last] [--json] [--as <name>] [--root <checkout>]\n       bun conductor/tools/watchdog.ts --stop <bot>... [--as <name>] [--root <checkout>]';
 const DEFAULT_INTERVAL_S = 60;
 
 const { values, positionals: bots } = parseCli(
@@ -62,11 +69,27 @@ const { values, positionals: bots } = parseCli(
         ignore: { type: 'string', multiple: true },
         'since-last': { type: 'boolean' },
         'digest-every': { type: 'string' },
+        stop: { type: 'boolean' },
+        as: { type: 'string' },
     },
     usage,
 );
 if (bots.length === 0) fail(usage, 2);
 const root = values.root ?? REPO_ROOT;
+const invoker = values.as ?? DEFAULT_INVOKER;
+if (values.stop) {
+    for (const bot of bots) {
+        const r = stopWatchdog(pidPath(root, bot, invoker), bot);
+        console.log(
+            'stopped' in r
+                ? `watchdog ${bot} (${invoker}): stopped pid ${r.stopped}`
+                : 'stale' in r
+                  ? `watchdog ${bot} (${invoker}): pidfile named ${r.stale ?? 'no pid'}, not a running watchdog; removed it`
+                  : `watchdog ${bot} (${invoker}): no pidfile, nothing to stop`,
+        );
+    }
+    process.exit(0);
+}
 const intervalS = values.interval === undefined ? DEFAULT_INTERVAL_S : Number(values.interval);
 if (!(intervalS > 0)) fail(`bad --interval "${values.interval}"\n${usage}`, 2);
 if (values.json && (values['exit-on-finding'] || values['since-last']))
@@ -244,5 +267,20 @@ function once(): void {
     }
 }
 
+if (values.watch) {
+    // one pidfile per bot: the first bot's names the process, the rest are written alike
+    const files = bots.map(bot => ({ bot, file: pidPath(root, bot, invoker) }));
+    for (const { bot, file } of files) {
+        if (!existsSync(join(root, 'conductor/runs', bot))) continue;
+        const held = claimPidfile(file, bot, process.pid);
+        if (held !== null) fail(`watchdog ${bot} (${invoker}) already runs as pid ${held}; --stop ${bot} first`, 2);
+    }
+    const release = () => {
+        for (const { file } of files) releasePidfile(file, process.pid);
+    };
+    process.on('exit', release);
+    for (const sig of ['SIGTERM', 'SIGINT'] as const)
+        process.on(sig, () => process.exit(sig === 'SIGTERM' ? 143 : 130));
+}
 once();
 if (values.watch) setInterval(once, intervalS * 1000);

@@ -7,7 +7,11 @@
 //   dirty-pack     a gather phase (mining, woodcutting, fishing, thieving) that stops on a full pack feeds a later carry
 //                  or bank, with no phase before it that clears the pack on a free-slots test (priest-in-peril carried
 //                  3 essence a trip with a pack of junk: 14 min for a 4 min job).
-// Both read the plan as loaded (phase params, `needs`) and the text of each `when`; the lint is a heuristic, so it warns.
+//   mixed-pack    a gather phase that stops on a full pack and can run right after a different gather phase (round the
+//                 loop too) with nothing between that clears the pack (a bank, a burn, a cook, a fletch...): the first
+//                 gather's haul is still there and the second one's hauls shrink (fm-wc-99: 17 logs left by
+//                 `chop-trees` made the Draynor willow hauls 8 logs, not 25).
+// All read the plan as loaded (phase params, `needs`) and the text of each `when`; the lint is a heuristic, so it warns.
 import type { PlanDef, PlanNeed } from './plan';
 
 /** Gathering tasks whose `onFull: 'stop'` ends the run on a full pack, keeping the haul for a later phase. */
@@ -54,6 +58,27 @@ const startOnly = (p: { name: string; when?: unknown }) => {
     const when = whenText(p);
     const own = p.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     return !testsFree(when) && new RegExp(`runs\\(\\s*['"\`]${own}['"\`]\\s*\\)\\s*(===?|<)\\s*[01]`).test(when);
+};
+
+/** Tasks that use up or put away what a gather phase left in the pack. */
+const CONSUMER_TASKS = new Set([
+    'bank',
+    'firemaking',
+    'cooking',
+    'fletching',
+    'smithing',
+    'crafting',
+    'herblore',
+    'spinning',
+    'runecraft',
+    'prayer',
+]);
+type Phase = PlanDef['phases'][number];
+/** A gather phase's `onFull` as its task parses it; undefined for any other phase. */
+const gatherOnFull = (p: Phase): unknown => {
+    if (!GATHER_TASKS.has(p.task.name)) return undefined;
+    const parsed = p.task.params.safeParse(p.params);
+    return parsed.success ? (parsed.data as Params).onFull : undefined;
 };
 
 const search = (p: { params: unknown }) => JSON.stringify(p.params ?? {}).toLowerCase();
@@ -104,6 +129,35 @@ export function planWarnings(def: PlanDef): string[] {
                 `dirty-pack: phase "${p.name}" (${p.task.name}, onFull stop) is cleared only by ${clears.map(q => `"${q.name}"`).join(', ')}, ` +
                     'which runs once: a resumed run, or junk picked up since, reaches it with a dirty pack; re-clear on a `v.free < N` `when`',
             );
+    });
+
+    // mixed-pack: each stop-on-full gather phase against the nearest earlier phase (round the loop) that gathers too
+    const n = def.phases.length;
+    // a phase that uses up leftovers on an item test alone (`v.inv('Logs') > 0`, no full-pack test) drains the pack
+    // wherever the plan lists it, as fm-wc-99's `burn-leftover` does
+    const drains = def.phases.some(q => {
+        const w = whenText(q);
+        return (
+            q.task.name !== 'bank' && CONSUMER_TASKS.has(q.task.name) && /\.inv\(/.test(w) && !/\.(full|free)\b/.test(w)
+        );
+    });
+    def.phases.forEach((p, j) => {
+        if (drains || gatherOnFull(p) !== 'stop' || testsFree(whenText(p))) return;
+        // a gather bound to a count it checks (`when` and `until` on `v.inv(...)`) is not hauling full packs
+        if (typeof p.until === 'function' && /\.inv\(/.test(whenText(p))) return;
+        for (let back = 1; back < n; back++) {
+            const q = def.phases[(((j - back) % n) + n) % n]!;
+            if (CONSUMER_TASKS.has(q.task.name)) return;
+            const onFull = gatherOnFull(q);
+            if (onFull === undefined) continue;
+            // a gather that drops or carries on leaves no haul
+            if (onFull !== 'stop') return;
+            out.push(
+                `mixed-pack: phase "${p.name}" (${p.task.name}, onFull stop) can run right after "${q.name}" (${q.task.name}, onFull stop) ` +
+                    'with no bank, burn, cook or fletch phase between: the earlier haul is still in the pack and shrinks this one; clear it between them',
+            );
+            return;
+        }
     });
     return out;
 }

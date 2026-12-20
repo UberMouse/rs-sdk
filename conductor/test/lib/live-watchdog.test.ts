@@ -63,6 +63,60 @@ describe('the in-process run watchdog', () => {
         expect(printed).toEqual([]);
     });
 
+    test('prints a DIGEST block every digestEveryMin game minutes, once per interval, never after a result', () => {
+        const { root, planFile } = setup(events.slice(0, 3));
+        const printed: string[] = [];
+        const logged: Record<string, unknown>[] = [];
+        let at = events[2]!.t;
+        const wd = startLiveWatchdog({
+            bot: 'botx',
+            planFile,
+            runsRoot: root,
+            print: l => printed.push(l),
+            log: e => logged.push(e),
+            digestEveryMin: 10,
+            now: () => at,
+        });
+        expect(wd.digest()).toEqual([]);
+        at += 9 * 60_000;
+        expect(wd.digest()).toEqual([]);
+        at += 60_000;
+        const lines = wd.digest();
+        expect(lines[0]).toBe('DIGEST botx');
+        expect(lines[1]).toStartWith('digest ');
+        expect(printed).toEqual(lines);
+        expect(logged).toMatchObject([{ type: 'digest', lines }]);
+        expect(wd.digest()).toEqual([]);
+        // a finished run needs no check-in
+        writeFileSync(
+            planFile,
+            [...events.slice(0, 3), { t: at, type: 'result', status: 'done' }].map(e => JSON.stringify(e)).join('\n') +
+                '\n',
+        );
+        at += 20 * 60_000;
+        expect(wd.digest()).toEqual([]);
+        wd.finish();
+    });
+
+    test('no digestEveryMin, or 0, prints no digest', () => {
+        const { root, planFile } = setup(events.slice(0, 3));
+        let at = events[2]!.t;
+        for (const digestEveryMin of [undefined, 0]) {
+            const wd = startLiveWatchdog({
+                bot: 'botx',
+                planFile,
+                runsRoot: root,
+                print: () => {},
+                log: () => {},
+                ...(digestEveryMin !== undefined && { digestEveryMin }),
+                now: () => at,
+            });
+            at += 60 * 60_000;
+            expect(wd.digest()).toEqual([]);
+            wd.finish();
+        }
+    });
+
     test('a missing plan log is no finding and no throw', () => {
         const wd = startLiveWatchdog({
             bot: 'botx',

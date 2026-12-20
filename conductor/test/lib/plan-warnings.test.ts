@@ -3,7 +3,9 @@ import { definePlan, phase, type PlanDef, type Predicate } from '../../lib/plan'
 import { itemsAssumed, planWarnings } from '../../lib/plan-warnings';
 import bankTask from '../../tasks/bank';
 import combat from '../../tasks/combat';
+import firemaking from '../../tasks/firemaking';
 import miningTask from '../../tasks/mining';
+import woodcutting from '../../tasks/woodcutting';
 
 const area = { x: 3185, z: 3436, radius: 5 };
 const withdraw = (...items: string[]) => ({ area, withdraw: items.map(item => ({ item, count: 1 })) });
@@ -96,5 +98,67 @@ describe('planWarnings: dirty pack', () => {
         expect(planWarnings(plan({ phases: [mining('mine'), startOnlyBank] }))).toHaveLength(1);
         const dropper = phase(miningTask, { rock: 'copper', onFull: 'drop' }, { name: 'mine' });
         expect(planWarnings(plan({ phases: [dropper] }))).toEqual([]);
+    });
+});
+
+const chop = (name: string, tree: 'tree' | 'willow' | 'oak', when?: Predicate, onFull: 'stop' | 'drop' = 'stop') =>
+    phase(woodcutting, { tree, onFull }, { name, ...(when && { when }) });
+const burn = (name: string, when: Predicate) => phase(firemaking, { logs: 'Logs', area }, { name, when });
+const burning = (name: string) => burn(name, v => v.full && v.inv('Logs') > 0);
+const mixed = (w: string[]) => w.filter(x => x.startsWith('mixed-pack'));
+const run = (...phases: PlanDef['phases']) => mixed(planWarnings(plan({ phases })));
+
+describe('planWarnings: mixed pack', () => {
+    const bankClear = phase(bankTask, clear, { name: 'bank-all' });
+
+    test('a stop-on-full gather right after a different one names both phases', () => {
+        const w = mixed(
+            planWarnings(plan({ phases: [bankClear, chop('chop-trees', 'tree'), chop('chop-willow', 'willow')] })),
+        );
+        expect(w).toHaveLength(1);
+        expect(w[0]).toStartWith(
+            'mixed-pack: phase "chop-willow" (woodcutting, onFull stop) can run right after "chop-trees"',
+        );
+    });
+
+    test('it counts round the loop: the first gather follows the last', () => {
+        const w = mixed(planWarnings(plan({ phases: [chop('a', 'tree'), bankClear, chop('b', 'willow')] })));
+        expect(w).toHaveLength(1);
+        expect(w[0]).toStartWith('mixed-pack: phase "a" (woodcutting, onFull stop) can run right after "b"');
+    });
+
+    test('a bank or a burn between them, round the loop too, is clean', () => {
+        expect(run(chop('a', 'tree'), burning('burn-1'), chop('b', 'willow'), burning('burn-2'))).toEqual([]);
+        const bank2 = phase(bankTask, clear, { name: 'bank-2' });
+        expect(run(chop('a', 'tree'), bankClear, chop('b', 'willow'), bank2)).toEqual([]);
+    });
+
+    test('a leftover drain anywhere (an item test with no full-pack test) is clean', () => {
+        const drain = burn('burn-leftover', v => v.inv('Logs') > 0);
+        const phases = [drain, chop('a', 'tree', v => v.level('Woodcutting') < 30), chop('b', 'willow')];
+        expect(mixed(planWarnings(plan({ phases: [bankClear, ...phases] })))).toEqual([]);
+    });
+
+    test('a gather that drops its haul, or one gated on free slots or a count it checks, is not flagged', () => {
+        const base = [bankClear, chop('a', 'tree')];
+        expect(mixed(planWarnings(plan({ phases: [...base, chop('b', 'oak', undefined, 'drop')] })))).toEqual([]);
+        expect(
+            mixed(planWarnings(plan({ phases: [bankClear, chop('a', 'tree', undefined, 'drop'), chop('b', 'oak')] }))),
+        ).toEqual([]);
+        expect(mixed(planWarnings(plan({ phases: [...base, chop('b', 'oak', v => v.free >= 20)] })))).toEqual([]);
+        const counted = phase(
+            woodcutting,
+            { tree: 'oak', onFull: 'stop' },
+            {
+                name: 'b',
+                when: v => v.inv('Oak logs') < 6,
+                until: v => v.inv('Oak logs') >= 6,
+            },
+        );
+        expect(mixed(planWarnings(plan({ phases: [...base, counted] })))).toEqual([]);
+    });
+
+    test('one gather phase alone is not flagged', () => {
+        expect(mixed(planWarnings(plan({ phases: [bankClear, chop('a', 'tree')] })))).toEqual([]);
     });
 });

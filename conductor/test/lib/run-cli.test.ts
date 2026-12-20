@@ -47,9 +47,17 @@ describe('parseRunArgs', () => {
                 params: { tree: 'oak' },
                 stops: [{ kind: 'minutes', minutes: 2 }],
                 takeover: true,
+                digestEvery: 10,
                 journal: null,
             },
         });
+    });
+
+    test('--digest-every sets the plan digest interval, 0 turns it off, a bad value is a usage error', () => {
+        expect(parseRunArgs(['bot1', '--plan', 'p.ts', '--digest-every', '2']).args.digestEvery).toBe(2);
+        expect(parseRunArgs(['bot1', '--plan', 'p.ts', '--digest-every', '0']).args.digestEvery).toBe(0);
+        expect(parseRunArgs(['bot1', '--plan', 'p.ts', '--digest-every', 'x']).error).toContain('--digest-every');
+        expect(parseRunArgs(['bot1', '--plan', 'p.ts', '--digest-every']).error).toContain('--digest-every');
     });
 
     test('a plan run', () => {
@@ -61,6 +69,7 @@ describe('parseRunArgs', () => {
                 params: {},
                 stops: [{ kind: 'minutes', minutes: 2 }],
                 takeover: false,
+                digestEvery: 10,
                 journal: null,
             },
         });

@@ -75,7 +75,12 @@ const afterCodeCheck = (n: ts.Node): boolean => {
 /** The problems of a plan module: its default export `def` and its source text. Empty when it is clean. */
 export function lintPlan(def: PlanDef, source: string): string[] {
     const problems = invalidParams(def);
-    const phases = new Set(def.phases.map(p => p.name));
+    const names = def.phases.map(p => p.name);
+    const phases = new Set(names);
+    const dups = [...new Set(names.filter((n, i) => names.indexOf(n) !== i))];
+    // definePlan refuses these at load; a draft that fails there never reaches the other checks
+    if (dups.length)
+        problems.push(`phase name(s) used twice: ${dups.join(', ')}; give a repeated task a distinct \`name\``);
     const file = ts.createSourceFile('plan.ts', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
     const where = (n: ts.Node) => `line ${file.getLineAndCharacterOfPosition(n.getStart(file)).line + 1}`;
     const checkName = (lit: ts.Node, context: string) => {

@@ -12,6 +12,7 @@ import { readDurableState, REPO_ROOT } from './env';
 import { appendJournalLine, runJournalLine, type JournalLine } from './journal';
 import { isPlan, type PlanDef } from './plan';
 import { captureScreenshot } from './screenshot';
+import { DEFAULT_DIGEST_EVERY_MIN } from './live-watchdog';
 import { tickRateFields, type TickRateSource } from './tick-rate';
 import { parseStop, type StopCondition } from './stop';
 import type { Sinks, TaskResult } from './task';
@@ -20,6 +21,8 @@ import { errMessage, fileStamp } from './util';
 export const USAGE = `usage: bun conductor/run-task.ts <bot> <task> [--params '<json>'] [--until level:<skill>:<n>|xp:<skill>:<n>|minutes:<n>|ticks:<n>]... [--takeover]
        bun conductor/run-task.ts <bot> --plan <file> [--until ...]... [--takeover]
        bun conductor/run-task.ts --list [<task>... | --all]
+  --digest-every <game-minutes>: a plan prints a "DIGEST <bot>" check-in (last phase runs, pack, time split, XP rate)
+  that often on its own output (default 10; 0 turns it off)
   --objective <title> --journal <abs path> (given together): when the run ends, append its journal line
   (kind run: task, command, result, a verdict from status and reason) to that file; nothing if it never ran`;
 
@@ -32,6 +35,8 @@ export interface RunArgs {
     params: unknown;
     stops: StopCondition[];
     takeover: boolean;
+    /** `--digest-every`: game minutes between a plan's digests; 0 for none. */
+    digestEvery: number;
     /** `--objective` and `--journal`, both or neither: the run journals itself when it ends. */
     journal: { objective: string; file: string } | null;
 }
@@ -39,7 +44,16 @@ export interface RunArgs {
 /** The arguments after `--list` is ruled out; `error` is a usage error, with what was parsed before it. */
 export function parseRunArgs(argv: string[]): { args: RunArgs; error?: string } {
     const positional: string[] = [];
-    const args: RunArgs = { bot: '', task: '', plan: null, params: {}, stops: [], takeover: false, journal: null };
+    const args: RunArgs = {
+        bot: '',
+        task: '',
+        plan: null,
+        params: {},
+        stops: [],
+        takeover: false,
+        digestEvery: DEFAULT_DIGEST_EVERY_MIN,
+        journal: null,
+    };
     let objective: string | undefined;
     let journalFile: string | undefined;
     let paramsGiven = false;
@@ -52,7 +66,11 @@ export function parseRunArgs(argv: string[]): { args: RunArgs; error?: string } 
                 paramsGiven = true;
             } else if (a === '--until') args.stops.push(parseStop(argv[++i] ?? ''));
             else if (a === '--takeover') args.takeover = true;
-            else if (a === '--objective') objective = argv[++i];
+            else if (a === '--digest-every') {
+                const n = Number(argv[++i]);
+                if (!(n >= 0)) throw new Error('--digest-every needs game minutes (0 for none)');
+                args.digestEvery = n;
+            } else if (a === '--objective') objective = argv[++i];
             else if (a === '--journal') journalFile = argv[++i];
             else if (a === '--plan') {
                 if (args.plan !== null) throw new Error('--plan given twice');

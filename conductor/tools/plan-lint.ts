@@ -2,6 +2,7 @@
 //
 //   bun conductor/tools/plan-lint.ts [<plan file>...]     (no file: every promoted plan in conductor/plans/)
 //
+// An error is also a plan that will not load (a phase name used twice).
 // Prints `<file>: <problem>` per error and `<file>: warning: <warning>` per warning; exits 1 on an error, 0 otherwise
 // (a warning never fails). The same warnings print when `run-task.ts --plan` starts.
 import { readdirSync, readFileSync } from 'node:fs';
@@ -9,6 +10,7 @@ import { basename, join, resolve } from 'node:path';
 import { REPO_ROOT } from '../lib/env';
 import { isPlan } from '../lib/plan';
 import { lintPlan } from '../lib/plan-lint';
+import { errMessage } from '../lib/util';
 import { planWarnings } from '../lib/plan-warnings';
 
 const PLANS_DIR = join(REPO_ROOT, 'conductor/plans');
@@ -23,7 +25,15 @@ const files = given.length
 let errors = 0;
 let warnings = 0;
 for (const file of files) {
-    const def = ((await import(file)) as { default?: unknown }).default;
+    let def: unknown;
+    try {
+        def = ((await import(file)) as { default?: unknown }).default;
+    } catch (e) {
+        // definePlan throws on a plan it refuses (a phase name used twice): an error here, before a launch finds it
+        console.log(`${basename(file)}: can't load: ${errMessage(e)}`);
+        errors++;
+        continue;
+    }
     if (!isPlan(def)) {
         console.log(`${basename(file)}: does not default-export a plan`);
         errors++;

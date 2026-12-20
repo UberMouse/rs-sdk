@@ -1,14 +1,20 @@
 // The run watchdog inside `run-task.ts --plan`: the same checks as `tools/watchdog.ts --watch` (lib/run-watchdog.ts),
 // run on the plan's own log while it is written. A finding prints its WATCHDOG line once, goes to the plan log as a
-// `watchdog` event and into the RESULT's `watchdog` array. The external tool stays for what needs another process:
-// the digest and exit-3 check-in for a runner Claude, and a crash of this process itself.
+// `watchdog` event and into the RESULT's `watchdog` array. The check-in digest for a runner Claude (`DIGEST <bot>` and
+// its lines, as `tools/watchdog.ts --digest-every` prints it) prints here too, every `digestEveryMin` game minutes, so
+// a runner reads it from its own run's output. The external tool stays for what needs another process: a crash of this
+// process itself.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { digest } from './run-efficiency';
+import { logTickMs, wallMs } from './tick-rate';
 import { check, historyOf, lastPhaseEvent, parseNdjson, type HistoryEntry, type LogEvent } from './run-watchdog';
 import { errMessage } from './util';
 
 /** How often the live watchdog checks the plan's log (wall clock, as the external tool's --interval). */
 export const LIVE_WATCHDOG_INTERVAL_MS = 60_000;
+/** Game minutes between digests unless `--digest-every` says otherwise. */
+export const DEFAULT_DIGEST_EVERY_MIN = 10;
 
 /** The events of an ndjson log; none for a file that is missing or being rewritten. */
 export function readEvents(file: string): LogEvent[] {
@@ -53,6 +59,8 @@ export interface LiveWatchdogOptions {
     print(line: string): void;
     /** Writes a finding to the plan's log. */
     log(event: Record<string, unknown>): void;
+    /** Game minutes (400 ms ticks, scaled by the log's tick length) between digests; 0 or none: no digest. */
+    digestEveryMin?: number;
     intervalMs?: number;
     now?: () => number;
 }
@@ -60,6 +68,8 @@ export interface LiveWatchdogOptions {
 export interface LiveWatchdog {
     /** Checks now; returns the findings new since the last check. */
     tick(): string[];
+    /** The digest if one is due now (and prints it); `[]` when not due or the run has a result. */
+    digest(): string[];
     /** One last check, stops the timer, and returns every WATCHDOG line of the run. */
     finish(): string[];
     /** The lines so far. */
@@ -73,6 +83,8 @@ export function startLiveWatchdog(o: LiveWatchdogOptions): LiveWatchdog {
     const lines: string[] = [];
     const cache = new Map<string, HistoryEntry[]>();
     let broken = false;
+    const startedAt = now();
+    let lastDigestAt = startedAt;
 
     const tick = (): string[] => {
         const fresh: string[] = [];
@@ -103,10 +115,35 @@ export function startLiveWatchdog(o: LiveWatchdogOptions): LiveWatchdog {
         return fresh;
     };
 
-    const timer = setInterval(tick, o.intervalMs ?? LIVE_WATCHDOG_INTERVAL_MS);
+    const emitDigest = (): string[] => {
+        const out: string[] = [];
+        const every = o.digestEveryMin ?? 0;
+        if (!(every > 0)) return out;
+        try {
+            const events = readEvents(o.planFile);
+            const at = now();
+            if (events.some(e => e.type === 'result')) return out;
+            const tickMs = logTickMs(events);
+            if (at - lastDigestAt < wallMs(every * 60_000, tickMs)) return out;
+            out.push(`DIGEST ${o.bot}`, ...digest(events, at, at - lastDigestAt, tickMs));
+            lastDigestAt = at;
+            for (const line of out) o.print(line);
+            o.log({ type: 'digest', lines: out });
+        } catch (e) {
+            if (!broken) console.error(`run-task: watchdog digest failed: ${errMessage(e)}`);
+            broken = true;
+        }
+        return out;
+    };
+
+    const timer = setInterval(() => {
+        tick();
+        emitDigest();
+    }, o.intervalMs ?? LIVE_WATCHDOG_INTERVAL_MS);
     timer.unref();
     return {
         tick,
+        digest: emitDigest,
         lines: () => lines,
         finish: () => {
             clearInterval(timer);

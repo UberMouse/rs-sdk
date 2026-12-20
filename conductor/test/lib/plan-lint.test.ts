@@ -1,4 +1,7 @@
 import { describe, expect, test } from 'bun:test';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { definePlan, phase, type PlanDef } from '../../lib/plan';
 import { lintPlan } from '../../lib/plan-lint';
 import waitTask from '../../tasks/wait';
@@ -21,6 +24,13 @@ describe('lintPlan', () => {
                 phase(wait, { ticks: 1 }, { when: v => v.inv(/^(bronze|rune) axe$/i) > 0 && v.inv(/pickaxe$/i) > 0 }),
             ] });`;
         expect(lintPlan(plan('a', 'b', 'wait'), src)).toEqual([]);
+    });
+
+    test('a phase name used twice is a problem (definePlan refuses it at load; the lint reports it on a plan built otherwise)', () => {
+        const def = { ...plan('a', 'b'), phases: [...plan('agility').phases, ...plan('agility').phases] };
+        expect(lintPlan(def, '')).toEqual([
+            'phase name(s) used twice: agility; give a repeated task a distinct `name`',
+        ]);
     });
 
     test('a phase whose params do not parse against its task schema', () => {
@@ -110,5 +120,22 @@ describe('lintPlan', () => {
             "const won = v => v.last?.phase === 'a' && v.last.code === 'dialog' && (/Not hurt Dad/i.test(v.last.reason));";
         expect(lintPlan(plan('a'), src)).toEqual([]);
         expect(lintPlan(plan('a'), "const ok = v => v.last?.code === 'attacked';")).toEqual([]);
+    });
+});
+
+describe('tools/plan-lint.ts', () => {
+    test('a draft with a phase name used twice fails the lint (exit 1) instead of crashing on import', () => {
+        const dir = mkdtempSync(join(tmpdir(), 'plan-lint-'));
+        const file = join(dir, 'dup.ts');
+        const root = join(import.meta.dir, '../..');
+        writeFileSync(
+            file,
+            `import { definePlan, phase } from '${root}/lib/plan';\nimport wait from '${root}/tasks/wait';\n` +
+                `export default definePlan({ name: 'dup', phases: [phase(wait, { ticks: 1 }, { name: 'agility' }), phase(wait, { ticks: 1 }, { name: 'agility' })] });\n`,
+        );
+        const r = Bun.spawnSync(['bun', join(root, 'tools/plan-lint.ts'), file]);
+        expect(r.exitCode).toBe(1);
+        expect(r.stdout.toString()).toContain('phase name(s) used twice: agility');
+        expect(r.stdout.toString()).toContain('1 errors');
     });
 });

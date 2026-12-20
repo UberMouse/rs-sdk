@@ -490,6 +490,7 @@ async function runJob(sdk: BotSDK): Promise<void> {
         runsRoot: join(REPO_ROOT, 'conductor/runs'),
         print,
         log: log.append,
+        digestEveryMin: args.digestEvery,
     });
     const safe = trackSafeSpot(sdk);
     liveSafe = safe;

@@ -272,8 +272,11 @@ progress (...): <names>`) if any ended failed or stuck, a real stall. It catches
 
 `run-task.ts --plan` starts the same checks in its own process (`lib/live-watchdog.ts`, every 60 s on the plan's log): a
 finding prints its `WATCHDOG` line once, goes to the plan log as a `watchdog` event and into the RESULT's `watchdog`
-array. The external tool below is for what needs another process: waking a runner mid-run (`--exit-on-finding`), the
-`--digest-every` check-in, and a crash of the run's own process.
+array. It also prints the check-in `DIGEST <bot>` block (as `--digest-every` below) every 10 game-minutes of the run's own
+stdout (`run-task.ts --digest-every <game-min>` changes it, 0 turns it off), so a runner needs no second process. The
+external tool below is for what needs another process: waking an agent mid-run (`--exit-on-finding`) and a crash of the run's
+own process. A `--watch` run keeps a pidfile `conductor/runs/<bot>/.watchdog-<name>.pid` (`--as <name>`, default `default`) and
+`watchdog.ts --stop <bot> [--as <name>]` signals only the pid that file names; never `pkill -f` a watchdog.
 
 `bun conductor/tools/watchdog.ts <bot>... [--watch [--interval <s>] [--exit-on-finding]] [--ignore <signal>]...
 [--since-last] [--json]` reads a live plan run's logs (read-only) and prints `WATCHDOG <bot> <signal> <plan>
@@ -657,7 +660,7 @@ phase(combat, { target: 'Cow', area: COWS, food: ['Trout'], loot: ['Cowhide'] },
   plan, in `v.runs`/`lastDone`/`lastFailed` (and the helpers `ran`, `lastWas`, `lastIs`) arguments or
   compared with `.phase` by `===`/`!==`; (3) a RegExp literal that matches both `Bronze axe` and
   `Bronze pickaxe` (an unanchored `/axe$/i`), skipping one passed to `.replace`, `.replaceAll` or
-  `.split`; (4) a failure reason matched by text (`.test`, `includes`, `match`, `matchAll`, `search`,
+  `.split`; (4) a phase name used twice (definePlan refuses it at load, so the tool reports the load failure as an error); (5) a failure reason matched by text (`.test`, `includes`, `match`, `matchAll`, `search`,
   `startsWith`, `endsWith`, `indexOf`, a literal `===`/`!==`), unless an earlier operand of the same `&&`
   chain tests `.code`. It cannot see a phase name inside an array literal
   (`['a', 'b'].includes(v.last?.phase ?? '')`), a name held in a variable or built by a template
