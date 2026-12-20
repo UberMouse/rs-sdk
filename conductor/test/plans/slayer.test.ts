@@ -9,14 +9,17 @@ import type { Phase, PlanDef, PlanView } from '../../lib/plan';
 import { slayerKey, type SlayerTask } from '../../lib/slayer';
 import {
     BAG_OF_SALT,
+    CHAELDAR_SPOTS,
     EARMUFFS,
     FREMENNIK_SPOTS,
     type Gear,
+    KALPHITE_SPOTS,
     LEAF_BLADED_SPEAR,
     MELEE,
     MIRROR_SHIELD,
     NOSE_PEG,
     slayerPhases,
+    slayerRequires,
     SLAYER_GEAR,
     SPECTER_SPOTS,
     TOWER_SPOTS,
@@ -30,6 +33,7 @@ import type { TaskResult } from '../../lib/task';
 import interact from '../../tasks/interact';
 import vannaka from '../../plans/slayer-vannaka';
 import turael from '../../plans/slayer-turael';
+import chaeldar from '../../plans/slayer-chaeldar';
 
 const FISH = ['Lobster', 'Swordfish', 'Salmon', 'Trout'];
 const FOODS = FISH;
@@ -45,6 +49,8 @@ interface Opts {
     /** The floor the bot stands on. */
     level?: number;
     bankFish?: number;
+    /** Other items the bank was seen holding, by name. */
+    bankItems?: Record<string, number>;
     /** Coins in the bank as last seen open (default: the bank not seen, or empty when `bankFish` says it was). */
     bankCoins?: number;
     checked?: boolean;
@@ -63,6 +69,8 @@ interface Opts {
     slayer?: number;
     /** Finished runs of phases, by name (default 0). */
     ran?: Record<string, number>;
+    /** Lost City done (default true: Chaeldar's plan needs it). */
+    lostCity?: boolean;
     /** The previous phase run: its name and how it ended. */
     last?: { phase: string; status: 'done' | 'failed' };
 }
@@ -105,15 +113,17 @@ function view(o: Opts = {}): PlanView {
         combatLevel: o.combat ?? 80,
         inv: (item: string | RegExp) => held(String(item)),
         bank: (item: string) =>
-            item === 'Coins' && o.bankCoins !== undefined
-                ? o.bankCoins
-                : o.bankFish === undefined
-                  ? undefined
-                  : FISH.includes(item)
-                    ? item === 'Lobster'
-                        ? o.bankFish
-                        : 0
-                    : 0,
+            o.bankItems?.[item] !== undefined
+                ? o.bankItems[item]
+                : item === 'Coins' && o.bankCoins !== undefined
+                  ? o.bankCoins
+                  : o.bankFish === undefined
+                    ? undefined
+                    : FISH.includes(item)
+                      ? item === 'Lobster'
+                          ? o.bankFish
+                          : 0
+                      : 0,
         x,
         z,
         within: (s: { x: number; z: number; radius?: number; level?: number }) =>
@@ -132,7 +142,9 @@ function view(o: Opts = {}): PlanView {
             o.last?.status === 'done' && (names.length === 0 || names.includes(o.last.phase)),
         lastFailed: (...names: string[]) =>
             o.last?.status === 'failed' && (names.length === 0 || names.includes(o.last.phase)),
-        questDone: (id: string) => id === 'priestperil' && o.pip === true,
+        floor: o.level ?? 0,
+        questDone: (id: string) =>
+            (id === 'priestperil' && o.pip === true) || (id === 'zanaris' && o.lostCity !== false),
     } as unknown as PlanView;
 }
 
@@ -951,7 +963,12 @@ describe('the kit the Slayer gear displaces', () => {
         const patterns = ['regear-weapon', 'regear-shield', 'regear-head'].map(
             n => new RegExp((phaseOf(vannaka, n).params as { equip: string[] }).equip[0]!, 'i'),
         );
-        const kit = keep.filter(n => !['Coins', 'Enchanted gem', 'Dusty key', 'Jail key'].includes(n));
+        const kit = keep.filter(
+            n =>
+                !['Coins', 'Enchanted gem', 'Dusty key', 'Jail key', 'Dramen staff', 'Rope', 'Shantay pass'].includes(
+                    n,
+                ),
+        );
         for (const n of kit.filter(k => !SLAYER_GEAR.some(g => g.item === k)))
             expect(patterns.filter(re => re.test(n)).length, n).toBe(1);
         // Never the Wolfbane dagger (the citizens do not turn into werewolves for it), nor a spear or a whip.
@@ -1142,11 +1159,13 @@ const levels = (f: string) =>
 
 const ALL_SPOTS = [
     ...VANNAKA_SPOTS,
+    ...CHAELDAR_SPOTS,
     ...TURAEL_SPOTS,
     ...TOWER_SPOTS,
     ...WEREWOLF_SPOTS,
     ...SPECTER_SPOTS,
     ...FREMENNIK_SPOTS,
+    ...KALPHITE_SPOTS,
 ];
 
 describe('the spot tables against the content', () => {
@@ -1221,5 +1240,425 @@ describe('the spot tables against the content', () => {
         expect(new Set(keys).size).toBe(keys.length);
         for (const s of [...VANNAKA_SPOTS, ...SPECTER_SPOTS, ...FREMENNIK_SPOTS])
             expect(TURAEL_KINDS).not.toContain(s.key);
+    });
+});
+
+// ---- slayer-chaeldar
+
+describe('slayer-chaeldar: Zanaris, the Dramen staff and her task list', () => {
+    const lumbridge: [number, number] = [3222, 3218];
+    const shed: [number, number] = [3202, 3173];
+    const zanaris: [number, number] = [3212, 9553];
+    const ready = { at: lumbridge, combat: 101, slayer: 70, gem: true, checked: true };
+    const bareStaff = 'Dramen staff';
+    const sword = 'Rune scimitar';
+
+    test('the plan: Lost City and combat 70 are required, a Dramen staff is the kit, the master is Chaeldar', () => {
+        const reqs = chaeldar.requires!;
+        expect(Object.keys(reqs)).toContain('Lost City done');
+        expect(reqs['Lost City done']!(view({ lostCity: false }))).toBe(false);
+        expect(reqs['Lost City done']!(view({ lostCity: true }))).toBe(true);
+        expect(reqs['combat level 70+']!(view({ combat: 69 }))).toBe(false);
+        expect(reqs['combat level 70+']!(view({ combat: 70 }))).toBe(true);
+        expect(chaeldar.kit).toEqual([{ item: 'Dramen staff' }]);
+        expect(phaseOf(chaeldar, 'slayer-assign').params).toMatchObject({ master: 'Chaeldar' });
+        expect(phaseOf(chaeldar, 'slayer-gem').params).toMatchObject({
+            npc: 'Chaeldar',
+            at: { x: 3212, z: 9551 },
+        });
+    });
+
+    test('with no task the staff is wielded before the walk to Zanaris, then the task is asked', () => {
+        const noTask = { ...ready, task: null as null, pack: [bareStaff, sword] };
+        expect(chosen(chaeldar, view(noTask))).toBe('wield-dramen');
+        // Worn (the pack holds the sword it displaced): nothing more to do before the walk.
+        expect(chosen(chaeldar, view({ ...noTask, worn: [bareStaff], pack: [sword] }))).toBe('slayer-assign');
+        // The bot is in Zanaris already with the staff worn: it asks, it does not wield again.
+        expect(chosen(chaeldar, view({ ...noTask, at: zanaris, worn: [bareStaff], pack: [sword] }))).toBe(
+            'slayer-assign',
+        );
+        // No staff held at all (a lost one): the plan cannot wield it and asks anyway; `kit` fetched it at the start.
+        expect(chosen(chaeldar, view({ ...noTask, pack: [sword] }))).toBe('slayer-assign');
+    });
+
+    test('a restock at the Zanaris bank also wears the staff first, and fish are taken there', () => {
+        const low = { ...ready, task: null as null, fish: 0, bankFish: 50, pack: [bareStaff, sword] };
+        expect(chosen(chaeldar, view(low))).toBe('wield-dramen');
+        expect(chosen(chaeldar, view({ ...low, worn: [bareStaff], pack: [sword] }))).toBe('restock-zanaris-bank');
+        const take = (phaseOf(chaeldar, 'restock-zanaris-bank').params as { withdraw: { count: number }[] })
+            .withdraw[0]!.count;
+        expect(take).toBe(24);
+    });
+
+    test('in Zanaris with nothing due the bot walks out by the ladder first, staff still on; outside, its weapon goes back', () => {
+        const fighting = { ...ready, task: 'Pyrefiends', worn: [bareStaff], pack: [sword], pip: true };
+        expect(chosen(chaeldar, view({ ...fighting, at: zanaris }))).toBe('leave-zanaris');
+        expect(phaseOf(chaeldar, 'leave-zanaris').params).toMatchObject({ to: { x: 3202, z: 3173 } });
+        // Out (at the shed): the sword is wielded again before any fight.
+        expect(chosen(chaeldar, view({ ...fighting, at: shed }))).toBe('regear-weapon');
+        // With the sword back on and the staff in the pack nothing wields the staff for a fight task.
+        expect(chosen(chaeldar, view({ ...fighting, at: shed, worn: [sword], pack: [bareStaff] }))).not.toBe(
+            'wield-dramen',
+        );
+        // Never in Zanaris: the way out asks for the staff.
+        expect(chosen(chaeldar, view({ ...fighting, at: zanaris, worn: [bareStaff], pack: [sword] }))).not.toBe(
+            'regear-weapon',
+        );
+    });
+
+    test('the staff is wielded only over a weapon the plan puts back; any other weapon ends the plan on its requirement', () => {
+        const due = { ...ready, task: null, worn: [sword], pack: [bareStaff] };
+        expect(chosen(chaeldar, view(due))).toBe('wield-dramen');
+        expect(chosen(chaeldar, view({ ...due, worn: [] }))).toBe('wield-dramen');
+        expect(chosen(chaeldar, view({ ...due, worn: ['Abyssal whip'] }))).not.toBe('wield-dramen');
+        const req = chaeldar.requires![Object.keys(chaeldar.requires!).find(k => k.startsWith('a metal sword'))!]!;
+        expect(req(view({ worn: [sword] }))).toBe(true);
+        expect(req(view({ worn: [] }))).toBe(true);
+        expect(req(view({ worn: [bareStaff] }))).toBe(true);
+        expect(req(view({ worn: ['Abyssal whip'] }))).toBe(false);
+    });
+
+    test("the staff is kept through a restock and is not the bot's kit: the weapon put back is the sword", () => {
+        const keep = (phaseOf(chaeldar, 'restock-zanaris-bank').params as { depositAllExcept: string[] })
+            .depositAllExcept;
+        expect(keep).toContain('Dramen staff');
+        expect(keep).toContain('Rune scimitar');
+        const equip = (phaseOf(chaeldar, 'regear-weapon').params as { equip: string[] }).equip[0]!;
+        expect(new RegExp(equip, 'i').test('Rune scimitar')).toBe(true);
+        expect(new RegExp(equip, 'i').test('Dramen staff')).toBe(false);
+        // The Vannaka plan never touches the staff.
+        expect(vannaka.phases.some(p => p.name === 'wield-dramen' || p.name === 'leave-zanaris')).toBe(false);
+    });
+
+    test('gargoyles, nechryael and abyssal demons are not fought (live: 28 swordfish in 3 minutes on nechryael): rerolled at Turael', () => {
+        const kit = { ...ready, at: [3094, 3492] as [number, number], pip: true, worn: [sword], pack: [bareStaff] };
+        for (const task of ['Gargoyles', 'Nechryael', 'Abyssal Demons'])
+            expect(chosen(chaeldar, view({ ...kit, task, slayer: 90, combat: 126 })), task).toBe('reroll');
+        for (const k of ['nechryael', 'abyssal demons']) expect(ALL_SPOTS.some(sp => sp.key === k)).toBe(false);
+    });
+
+    test('black demons are behind the Dusty key, banked at Falador West; cave crawlers are the Fremennik dungeon at Seers', () => {
+        expect(spotOfKey('black demons')).toMatchObject({
+            item: 'Dusty key',
+            bank: 'falador-west-bank',
+            target: 'Black Demon',
+        });
+        expect(spotOfKey('cave crawlers')).toMatchObject({ bank: 'seers-village-bank', slayer: 10 });
+        const base = { ...ready, combat: 120, at: [3094, 3492] as [number, number], worn: [sword], pack: [bareStaff] };
+        expect(spotOfKey('black demons').minCombat).toBe(115);
+        // Under the floor the task is rerolled.
+        expect(chosen(chaeldar, view({ ...base, combat: 114, task: 'Black Demons', key: true }))).toBe('reroll');
+        expect(chosen(chaeldar, view({ ...base, task: 'Black Demons', key: true }))).toMatch(/^fight-black-demons/);
+        // Without the key the Jailer errand is due, as for the dragons.
+        expect(chosen(chaeldar, view({ ...base, task: 'Black Demons', key: false }))).toMatch(/^key-/);
+    });
+
+    test('a task nobody can fight is rerolled; one of Turael own kinds with no spot (Kalphite) ends the plan', () => {
+        const kit = { ...ready, at: [3094, 3492] as [number, number], pip: true, worn: [sword], pack: [bareStaff] };
+        for (const task of [
+            'Fire Giants',
+            'Greater Demons',
+            'Iron Dragons',
+            'Steel Dragons',
+            'Lesser Demons',
+            'Trolls',
+        ])
+            expect(chosen(chaeldar, view({ ...kit, task })), task).toBe('reroll');
+        const needs = Object.entries(slayerRequires({ master: 'Chaeldar', spots: chaeldar_spots(), reroll: true }, 70));
+        const task = needs.find(([k]) => k.startsWith('a task with'))![1];
+        // Kalphite has a spot (the lair) from combat 100: below it, or with no rope and none in the bank, the plan ends.
+        expect(task(view({ ...kit, task: 'Kalphite', combat: 99, pack: [bareStaff, 'Rope', 'Shantay pass'] }))).toBe(
+            false,
+        );
+        expect(task(view({ ...kit, task: 'Kalphite', combat: 101, bankFish: 60 }))).toBe(false);
+        expect(task(view({ ...kit, task: 'Kalphite', combat: 101, pack: ['Rope', 'Shantay pass'] }))).toBe(true);
+        expect(task(view({ ...kit, task: 'Greater Demons' }))).toBe(true);
+    });
+
+    describe('Kalphite: the lair under the desert, by a Rope on the tunnel entrance and a Shantay pass for the gate', () => {
+        const kharid: [number, number] = [3270, 3167];
+        const inLair: [number, number] = [3490, 9515];
+        const base = {
+            ...ready,
+            task: 'Kalphite',
+            combat: 105,
+            worn: [sword],
+            pack: [bareStaff, 'Rope', 'Shantay pass'] as string[],
+            at: kharid,
+        };
+        const spot = spotOfKey('kalphite');
+
+        test('the spot: workers (28) of the lair, conservative floor over the soldiers (85), banked at Al Kharid', () => {
+            expect(spot).toMatchObject({
+                target: 'Kalphite Worker',
+                bank: 'al-kharid-bank',
+                carry: ['Rope', 'Shantay pass'],
+                area: { level: 2 },
+            });
+            expect(spot.minCombat).toBeGreaterThanOrEqual(100);
+            expect(spot.ladder).toMatchObject({ name: 'kalphite-lair', down: { rope: 'Rope' }, footLevel: 2 });
+            // The workers' spawns of the content (wiki/npcs/kalphite-worker.md) are inside the area.
+            for (const [x, z] of [
+                [3496, 9511],
+                [3504, 9523],
+                [3482, 9526],
+            ] as const)
+                expect(Math.max(Math.abs(x - spot.area.x), Math.abs(z - spot.area.z))).toBeLessThanOrEqual(
+                    spot.area.radius,
+                );
+        });
+
+        test('with the rope and the pass the way in is the rope on the entrance, then the climb; the walk plans the gate itself', () => {
+            expect(chosen(chaeldar, view(base))).toBe('rope-kalphite-lair');
+            expect(phaseOf(chaeldar, 'rope-kalphite-lair').params).toMatchObject({
+                target: 'loc',
+                name: '^Tunnel entrance$',
+                use: { item: 'Rope' },
+                at: { x: 3227, z: 3110, level: 0 },
+            });
+            expect(chosen(chaeldar, view({ ...base, last: { phase: 'rope-kalphite-lair', status: 'done' } }))).toBe(
+                'enter-kalphite-lair',
+            );
+            // A rope the entrance refused (already attached): the climb goes on from there; a failed climb ropes again.
+            expect(chosen(chaeldar, view({ ...base, last: { phase: 'rope-kalphite-lair', status: 'failed' } }))).toBe(
+                'enter-kalphite-lair',
+            );
+            expect(chosen(chaeldar, view({ ...base, last: { phase: 'enter-kalphite-lair', status: 'failed' } }))).toBe(
+                'rope-kalphite-lair',
+            );
+            expect(phaseOf(chaeldar, 'enter-kalphite-lair').params).toMatchObject({
+                name: '^Tunnel entrance$',
+                option: '^Climb-down$',
+            });
+        });
+
+        test('past the gate the pass is gone and the bot goes on; at the entrance the rope is used', () => {
+            const desert = { ...base, at: [3260, 3110] as [number, number], pack: [bareStaff, 'Rope'] };
+            expect(chosen(chaeldar, view(desert))).toBe('rope-kalphite-lair');
+            // No rope left (used; the entrance is still up): the climb.
+            expect(
+                chosen(
+                    chaeldar,
+                    view({ ...desert, pack: [bareStaff], last: { phase: 'rope-kalphite-lair', status: 'done' } }),
+                ),
+            ).toBe('enter-kalphite-lair');
+        });
+
+        test('a pack without the rope or the pass restocks at Al Kharid for them, with one of each withdrawn', () => {
+            expect(chosen(chaeldar, view({ ...base, pack: [bareStaff, 'Rope'] }))).toBe('restock-al-kharid-bank');
+            expect(chosen(chaeldar, view({ ...base, pack: [bareStaff, 'Shantay pass'] }))).toBe(
+                'restock-al-kharid-bank',
+            );
+            // From Zanaris (task just given): the way to the bank comes first, the bank is the spot's.
+            const params = phaseOf(chaeldar, 'restock-al-kharid-bank').params as {
+                depositAllExcept: string[];
+                withdraw: { item: string; count: number; upTo: boolean; fillTo?: { items: string[]; count: number } }[];
+            };
+            expect(params.depositAllExcept).toEqual(expect.arrayContaining(['Rope', 'Shantay pass']));
+            expect(params.withdraw.slice(-2)).toEqual([
+                { item: 'Rope', count: 1, upTo: true, fillTo: { items: ['Rope'], count: 1 } },
+                { item: 'Shantay pass', count: 1, upTo: true, fillTo: { items: ['Shantay pass'], count: 1 } },
+            ]);
+            // A restock that failed (the bank has none) does not loop; the plan ends on its requirement.
+            expect(
+                chosen(
+                    chaeldar,
+                    view({ ...base, pack: [bareStaff], last: { phase: 'restock-al-kharid-bank', status: 'failed' } }),
+                ),
+            ).not.toBe('restock-al-kharid-bank');
+            // The bank seen to hold none, and none in the pack: not fightable, so rerolling is impossible and nothing is chosen.
+            const none = view({ ...base, pack: [bareStaff], bankFish: 60 });
+            expect(chosen(chaeldar, none) ?? '').not.toMatch(/kalphite|al-kharid/);
+            expect(
+                chaeldar.requires![Object.keys(chaeldar.requires!).find(k => k.startsWith('a task with'))!]!(none),
+            ).toBe(false);
+            expect(
+                chosen(
+                    chaeldar,
+                    view({ ...base, pack: [bareStaff], bankItems: { Rope: 2, 'Shantay pass': 2 }, bankFish: 60 }),
+                ),
+            ).toBe('restock-al-kharid-bank');
+        });
+
+        test('at the tunnel top or the lair exit with no rope the plan restocks for one; the gate landing counts as past the gate', () => {
+            const top = { ...base, at: [3227, 3110] as [number, number], pack: [bareStaff], bankItems: { Rope: 2 } };
+            expect(chosen(chaeldar, view(top))).toBe('restock-al-kharid-bank');
+            expect(chosen(chaeldar, view({ ...top, at: [3226, 3108] }))).toBe('restock-al-kharid-bank');
+            // The gate landing (3304,3115): past the gate, no pass needed, the rope is.
+            const landing = { ...base, at: [3304, 3115] as [number, number], pack: [bareStaff, 'Rope'] };
+            expect(chosen(chaeldar, view(landing))).toBe('rope-kalphite-lair');
+            // A restock that finished does not repeat for an item the bank did not hold.
+            expect(
+                chosen(chaeldar, view({ ...top, last: { phase: 'restock-al-kharid-bank', status: 'done' } })),
+            ).not.toBe('restock-al-kharid-bank');
+        });
+
+        test('inside the lair the workers are fought with neither item; leaving is by the lair rope, at the low fish or the end', () => {
+            const inside = { ...base, at: inLair, level: 2, pack: [bareStaff] };
+            expect(chosen(chaeldar, view(inside))).toBe('fight-kalphite');
+            expect(phaseOf(chaeldar, 'fight-kalphite-attack').params).toMatchObject({
+                target: 'Kalphite Worker',
+                stopOnTaskComplete: true,
+            });
+            expect(chosen(chaeldar, view({ ...inside, task: null }))).toBe('leave-kalphite-lair');
+            expect(chosen(chaeldar, view({ ...inside, fish: 2 }))).toBe('leave-kalphite-lair');
+            expect(phaseOf(chaeldar, 'leave-kalphite-lair').params).toMatchObject({
+                name: '^Rope$',
+                option: '^Climb-up$',
+                at: { x: 3483, z: 9509, level: 2 },
+                escape: true,
+            });
+            expect(chosen(chaeldar, view({ ...inside, fish: 0, fighting: 'Kalphite Worker' }))).toBe(
+                'flee-kalphite-lair',
+            );
+            expect(phaseOf(chaeldar, 'flee-kalphite-lair').params).toMatchObject({
+                to: { x: 3483, z: 9509, level: 2 },
+            });
+            // The workers keep coming (a defend fight ran 3 minutes live and ate every fish): the rope is climbed in combat.
+            expect(chosen(chaeldar, view({ ...inside, task: null, fighting: 'Kalphite Worker' }))).toBe(
+                'leave-kalphite-lair',
+            );
+            expect(chaeldar.phases.some(p => p.name.startsWith('defend-kalphite'))).toBe(false);
+        });
+
+        test('combat 99 and under does not take the task: the plan ends on its requirement', () => {
+            const low = view({ ...base, combat: 99 });
+            expect(chosen(chaeldar, low) ?? '').not.toMatch(/kalphite/);
+            expect(
+                chaeldar.requires![Object.keys(chaeldar.requires!).find(k => k.startsWith('a task with'))!]!(low),
+            ).toBe(false);
+        });
+    });
+
+    test('every dungeon or tower spot leaves its fight below the fish buffer and restocks: the minimum is sized for the walk out', () => {
+        const cases: [string, string, [number, number], number | undefined, number, string][] = [
+            // task, spot spotKey, a tile in the area, floor, floor of the minimum, the bank restocked at
+            ['Cave Crawlers', 'cave crawlers', [2788, 9996], undefined, 5, 'restock-seers-village-bank'],
+            ['Black Demons', 'black demons', [2861, 9775], undefined, 10, 'restock-falador-west-bank'],
+            ['Kalphite', 'kalphite', [3492, 9518], 2, 5, 'restock-al-kharid-bank'],
+        ];
+        for (const [task, spotKey, pos, level, min, restock] of cases) {
+            const spot = spotOfKey(spotKey);
+            expect(spot.food.min, spotKey).toBe(min);
+            // Sized above the hard-spot floor (7) where the way out is hit or long; and a restock fills at least min + the buffer.
+            expect(spot.food.take, spotKey).toBeGreaterThan(spot.food.min);
+            const o = {
+                ...ready,
+                combat: 120,
+                slayer: 90,
+                pip: true,
+                worn: [sword],
+                pack: [bareStaff],
+                key: true,
+                task,
+                at: pos,
+                level,
+            };
+            const fight = chaeldar.phases.find(p => p.name.startsWith(`fight-${spotKey.replace(/\s+/g, '-')}-`))!;
+            // At the minimum the fight goes on; one below it the fight's `until` holds and the plan restocks (or leaves the dungeon).
+            expect(fight.until!(view({ ...o, fish: min })), `${spotKey} at ${min}`).toBe(false);
+            expect(fight.until!(view({ ...o, fish: min - 1 })), `${spotKey} at ${min - 1}`).toBe(true);
+            const next = chosen(chaeldar, view({ ...o, fish: min - 1, bankFish: 60 }));
+            expect(next, spotKey).not.toMatch(/^fight-/);
+            if (spot.ladder) expect(next, spotKey).toBe(`leave-${spot.ladder.name}`);
+            else expect(next, spotKey).toBe(restock);
+        }
+    });
+
+    test('the Slayer Tower spots restock at Canifis with 24 fish a trip, in both the Vannaka and the Chaeldar plan', () => {
+        for (const k of ['bloodveld', 'infernal mages', 'aberrant specters']) {
+            const s = spotOfKey(k);
+            expect(s.bank, k).toBe('canifis-bank');
+            expect(s.food.take, k).toBeGreaterThanOrEqual(24);
+        }
+        for (const plan of [vannaka, chaeldar]) {
+            const p = phaseOf(plan, 'restock-canifis-bank').params as {
+                area: { level: number };
+                withdraw: { count: number }[];
+            };
+            expect(p.area.level).toBe(0);
+            expect(p.withdraw[0]!.count).toBeGreaterThanOrEqual(24);
+        }
+    });
+
+    test("the Tower's west edge (x 3409, the bloodveld area) is Morytania: low on fish there restocks at Canifis, not at the master bank", () => {
+        const west = {
+            ...ready,
+            task: 'Bloodveld',
+            pip: true,
+            at: [3410, 3573] as [number, number],
+            level: 1,
+            fish: 5,
+        };
+        const worn = { worn: ['Rune scimitar'], pack: ['Dramen staff'] };
+        expect(chosen(chaeldar, view({ ...west, ...worn, bankFish: 50 }))).toBe('restock-canifis-bank');
+        expect(chosen(vannaka, view({ ...west, ...worn, bankFish: 50 }))).toBe('restock-canifis-bank');
+        // South of the Tower, by the Paterdomus temple, x 3410 is still the Misthalin side.
+        const temple = { ...west, at: [3410, 3490] as [number, number], level: 0 };
+        expect(chosen(vannaka, view({ ...temple, ...worn, bankFish: 50 }))).not.toBe('restock-canifis-bank');
+    });
+
+    test('a death or a failed Zanaris walk is not special: the shared phases hold (death ends the plan)', () => {
+        const fight = phaseOf(chaeldar, 'fight-pyrefiends-strength');
+        expect(typeof fight.onFail).toBe('function');
+        expect((fight.onFail as (r: TaskResult) => string)(failure(guardLabel('death')))).toBe('fail');
+        expect(phaseOf(chaeldar, 'leave-zanaris').maxFails).toBe(3);
+    });
+});
+
+/** The spots of Chaeldar's plan, as the plan holds them. */
+function chaeldar_spots() {
+    const names = new Set(
+        chaeldar.phases
+            .filter(p => p.name.startsWith('fight-'))
+            .map(p => p.name.replace(/-(attack|strength|defence)$/, '')),
+    );
+    return ALL_SPOTS.filter(s => names.has(`fight-${s.key.replace(/\s+/g, '-')}`));
+}
+
+describe("slayer-chaeldar against the content's own list", () => {
+    const hers = table('chaeldar_task_table');
+    const herKeys = new Set(hers.map(r => key(r.task)));
+    const herSpots = chaeldar_spots();
+
+    test('every spot of the plan is a task she hands out, or one of Turael or the reroll (Turael list)', () => {
+        const turaelTasks = new Set(table('turael_task_table').map(r => key(r.task)));
+        for (const s of herSpots) expect(herKeys.has(s.key) || turaelTasks.has(s.key), s.key).toBe(true);
+        // Her own-only spots are all in her table.
+        for (const s of CHAELDAR_SPOTS) expect(herKeys.has(s.key), s.key).toBe(true);
+    });
+
+    test('her list is 30 tasks of 55-85 kills (the dragons 10-20), no Slayer level below the tasks she gives', () => {
+        expect(hers.length).toBe(30);
+        const slayerReq = levels('slayer_req.enum');
+        for (const r of hers) expect(slayerReq.get(key(r.task)) ?? 0).toBeLessThanOrEqual(85);
+        const text = read('slayer_tasks.dbrow');
+        for (const row of ['chaeldar_gargoyles', 'chaeldar_nechryael', 'chaeldar_abyssaldemons'])
+            expect(text).toMatch(new RegExp(`\\[${row}\\][^\\[]*min_amount,55[^\\[]*max_amount,85`));
+    });
+
+    test('the tasks the plan cannot fight are named: each is in her list with no spot, so it is rerolled (Kalphite, which Turael cannot take back, has its spot)', () => {
+        const unsupported = [
+            'gargoyles',
+            'nechryael',
+            'abyssal demons',
+            'fire giants',
+            'bronze dragons',
+            'iron dragons',
+            'steel dragons',
+            'greater demons',
+            'lesser demons',
+            'trolls',
+            'dagannoth',
+            'elves',
+            'shadow warriors',
+        ];
+        const spotKeys = new Set(herSpots.map(s => s.key));
+        for (const k of unsupported) {
+            expect(herKeys.has(k), `${k} is hers`).toBe(true);
+            expect(spotKeys.has(k), `${k} has no spot`).toBe(false);
+        }
+        // Everything else she hands out has a spot.
+        for (const k of herKeys) if (!unsupported.includes(k)) expect(spotKeys.has(k), `${k} has a spot`).toBe(true);
     });
 });

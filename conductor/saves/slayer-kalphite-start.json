@@ -1,0 +1,313 @@
+{
+    "name": "slayer-kalphite-start",
+    "purpose": "Slayer Kalphite start: at the Al Kharid bank (3270,3167), a Kalphite task x30 (394=30, 395=53), Lost City and Priest in Peril done, Dramen staff + Enchanted gem + 1 Rope + 2 Shantay passes + 1000 coins + 10 swordfish in the pack, rope 3 + pass 3 + 80 swordfish + 5000 coins banked, rune set worn, Att 99 Str 80 Def 64 HP 87 Slayer 64 (combat ~101). Tests the slayer-chaeldar plan's Kalphite lair fight (rope entrance, workers).",
+    "source": {
+        "kind": "generated",
+        "spec": {
+            "position": {
+                "x": 3270,
+                "z": 3167,
+                "level": 0
+            },
+            "skills": {
+                "Attack": 99,
+                "Strength": 80,
+                "Defence": 64,
+                "Hitpoints": 87,
+                "Prayer": 43,
+                "Slayer": 64
+            },
+            "inventory": [
+                {
+                    "id": 995,
+                    "count": 1000
+                },
+                {
+                    "id": 772,
+                    "count": 1
+                },
+                {
+                    "id": 4155,
+                    "count": 1
+                },
+                {
+                    "id": 954,
+                    "count": 1
+                },
+                {
+                    "id": 1854,
+                    "count": 2
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                }
+            ],
+            "equipment": [
+                {
+                    "id": 1163,
+                    "count": 1,
+                    "slot": 0
+                },
+                {
+                    "id": 1333,
+                    "count": 1,
+                    "slot": 3
+                },
+                {
+                    "id": 1127,
+                    "count": 1,
+                    "slot": 4
+                },
+                {
+                    "id": 1201,
+                    "count": 1,
+                    "slot": 5
+                },
+                {
+                    "id": 1079,
+                    "count": 1,
+                    "slot": 7
+                }
+            ],
+            "bank": [
+                {
+                    "id": 373,
+                    "count": 80
+                },
+                {
+                    "id": 954,
+                    "count": 3
+                },
+                {
+                    "id": 1854,
+                    "count": 3
+                },
+                {
+                    "id": 995,
+                    "count": 5000
+                }
+            ],
+            "varps": {
+                "147": 6,
+                "302": 61,
+                "394": 30,
+                "395": 53
+            }
+        }
+    },
+    "sha1": "83aaff8ad1f4db65c557dcd7873c33482283b417",
+    "createdAt": "2026-12-20T15:24:15.869Z",
+    "saveVersion": 6,
+    "summary": {
+        "position": {
+            "x": 3270,
+            "z": 3167,
+            "level": 0
+        },
+        "levels": {
+            "Attack": 99,
+            "Defence": 64,
+            "Strength": 80,
+            "Hitpoints": 87,
+            "Prayer": 43,
+            "Slayer": 64
+        },
+        "inventory": [
+            {
+                "id": 995,
+                "name": "coins",
+                "count": 1000
+            },
+            {
+                "id": 772,
+                "name": "dramen_staff",
+                "count": 1
+            },
+            {
+                "id": 4155,
+                "name": "slayer_gem",
+                "count": 1
+            },
+            {
+                "id": 954,
+                "name": "rope",
+                "count": 1
+            },
+            {
+                "id": 1854,
+                "name": "shantay_pass",
+                "count": 2
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            }
+        ],
+        "worn": [
+            {
+                "id": 1163,
+                "name": "rune_full_helm",
+                "count": 1
+            },
+            {
+                "id": 1333,
+                "name": "rune_scimitar",
+                "count": 1
+            },
+            {
+                "id": 1127,
+                "name": "rune_platebody",
+                "count": 1
+            },
+            {
+                "id": 1201,
+                "name": "rune_kiteshield",
+                "count": 1
+            },
+            {
+                "id": 1079,
+                "name": "rune_platelegs",
+                "count": 1
+            }
+        ],
+        "bank": [
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 80
+            },
+            {
+                "id": 954,
+                "name": "rope",
+                "count": 3
+            },
+            {
+                "id": 1854,
+                "name": "shantay_pass",
+                "count": 3
+            },
+            {
+                "id": 995,
+                "name": "coins",
+                "count": 5000
+            }
+        ],
+        "varps": {
+            "4": -1,
+            "9": -1,
+            "13": -1,
+            "16": -1,
+            "28": -1,
+            "41": -1,
+            "54": -1,
+            "55": -1,
+            "56": -1,
+            "64": -1,
+            "104": -1,
+            "119": -1,
+            "120": -1,
+            "121": -1,
+            "123": -1,
+            "126": -1,
+            "147": 6,
+            "163": -1,
+            "181": -1,
+            "205": -1,
+            "209": -1,
+            "217": -1,
+            "218": -1,
+            "257": -1,
+            "275": -1,
+            "276": -1,
+            "281": 1000,
+            "284": -1,
+            "302": 61,
+            "394": 30,
+            "395": 53
+        },
+        "ironman": null
+    }
+}

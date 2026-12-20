@@ -526,6 +526,10 @@ const ONE_WAY = [
     'up 0:3049,3208',
     'down 1:3057,3483',
     'down 1:3187,3414',
+    // Zanaris: the ladder out comes back by the shed door, a crossing with a Dramen staff worn; the attendant's ladders (3253,9591) lead up to his dialogue.
+    'up 0:3222,9588',
+    'up 1:3253,9591',
+    'up 2:3253,9591',
     'down 0:3422,3485',
 ];
 

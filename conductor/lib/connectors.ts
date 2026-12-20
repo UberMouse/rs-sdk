@@ -42,6 +42,12 @@ export interface Connector {
 export const UNDERGROUND_Z = 6400;
 
 /**
+ * Zanaris (wiki/world/areas.ts zanaris: x 3136..3263, z 9472..9599, all floors): entered by the Lumbridge Swamp shed door with a
+ * Dramen staff worn (a crossing), left by the ladder at (3222, 9588), which comes out beside the shed at (3201, 3169).
+ */
+export const ZANARIS_AREA = { id: 'zanaris', minX: 3136, maxX: 3263, minZ: 9472, maxZ: 9599 } as const;
+
+/**
  * The underground areas, as boxes of tiles (inclusive), the first match wins: the Taverley Dungeon (m44..46_152..153,
  * which interleaves with the mine's west edge, so it is two boxes listed before the mine), the mapsquares of
  * m45..47_152..153 (the Dwarven Mine under Falador, with the Mining Guild), the Varrock Sewers, the Edgeville
@@ -103,6 +109,7 @@ const UNDERGROUND_AREAS: readonly {
     // quest_troll.rs2:204-220: x 2821..2870, z 10049..10110; level 0 is two pockets, the prison side and the
     // Rack side, 2 tiles of margin). Its Exit (2823, 10048) and door are scripted moves, not connectors.
     { id: 'troll-stronghold', minX: 2819, maxX: 2872, minZ: 10047, maxZ: 10112 },
+    ZANARIS_AREA,
 ];
 
 /** The plane a tile is on: its level; at level 0 underground, `u` and the area appended. */
@@ -202,6 +209,8 @@ export const OVERRIDES: ReadonlyMap<string, Override> = new Map([
     // Draynor Manor: the basement stairs up to the manor's ground floor (stairs.rs2:421); the way down is the
     // manor's staircase at (3115, 3357) (stairs.rs2:411).
     [key(0, 3077, 9768), { name: 'Draynor Manor basement stairs' }],
+    // Zanaris: the ladder up to the Lumbridge Swamp, beside the shed whose door leads in.
+    [key(0, 3222, 9588), { name: 'Zanaris ladder to the Lumbridge Swamp' }],
     // Seers' Village, the spinning wheel's house (door at (2716, 3472)): the ladder to the first floor and back.
     [key(0, 2715, 3470), { name: "Seers' Village spinning house ladder" }],
     [key(1, 2715, 3470), { name: "Seers' Village spinning house ladder" }],

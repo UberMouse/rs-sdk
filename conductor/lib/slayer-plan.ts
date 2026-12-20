@@ -10,6 +10,7 @@ import { phase } from './plan';
 import { guardLabel } from './interrupts';
 import type { TaskResult } from './task';
 import { exactName, INVENTORY_SLOTS } from './util';
+import { ZANARIS_AREA } from './connectors';
 import { place } from './places';
 import { SLAYER_MASTERS, type SlayerMaster } from './slayer';
 import bank from '../tasks/bank';
@@ -58,6 +59,11 @@ export interface SlayerSpot {
     /** A dungeon the walker cannot plan a way into (its floor is off the world index's graph): entered by its ladder. */
     ladder?: Ladder;
     /**
+     * Items the way in uses up (a Rope for the Kalphite tunnel, the Shantay pass of the desert gate): the restock at the spot's bank
+     * withdraws one of each, and the fight starts with them in the pack. Not needed once inside the spot's `ladder` dungeon.
+     */
+    carry?: string[];
+    /**
      * A tile the bot goes to first, by `travel`, while `pending` holds: the combat walk plans its own route and neither
      * knows a quest (`met`) nor keeps out of the Wilderness when the way round is long.
      */
@@ -103,8 +109,16 @@ export interface Ladder {
     /** Where to stand on the surface to climb down, and where to stand below to climb up. */
     top: { x: number; z: number };
     foot: { x: number; z: number };
+    /** The floor of `foot` (default 0: the ice dungeon's tiles are asked on the surface plane). */
+    footLevel?: number;
+    /** The entrance and exit locs when they are not a `Ladder` climbed down and up; `rope` is the item used on the entrance first. */
+    down?: { loc: string; option: string; rope?: string };
+    up?: { loc: string; option: string };
     /** Whether a tile is inside the dungeon. */
     inside(x: number, z: number): boolean;
+    /** Whether a tile is on the way in, past a gate that used up some of the spot's `carry` (`gateItems`): those are not needed there. */
+    pastGate?(x: number, z: number): boolean;
+    gateItems?: string[];
     /** The NPCs there that attack the bot on its way out: fought off before the climb (a ladder is refused in combat). */
     defend: string[];
 }
@@ -126,7 +140,32 @@ const ICE_DUNGEON: Ladder = {
     defend: ['Ice warrior', 'Ice giant'],
 };
 
+/** What the way into the Kalphite Lair uses up: a Rope on the tunnel entrance, a Shantay pass at the desert gate. */
+const ROPE = 'Rope';
+const SHANTAY_PASS = 'Shantay pass';
+/**
+ * The Kalphite Lair under the Kharidian desert (server/content/scripts/areas/area_kalphite: the burrow entrance at (3227,3108) takes a
+ * Rope used on it, then `Climb-down` lands at (3483,9510); the lair's rope loc (3483,9509) climbs back up to (3226,3108)). The world
+ * index has the exit but not the entrance, so the plan makes the trip itself; the walker takes the Shantay pass gate on the way.
+ */
+const KALPHITE_LAIR: Ladder = {
+    name: 'kalphite-lair',
+    top: { x: 3227, z: 3110 },
+    foot: { x: 3483, z: 9509 },
+    footLevel: 2,
+    down: { loc: '^Tunnel entrance$', option: '^Climb-down$', rope: ROPE },
+    up: { loc: '^Rope$', option: '^Climb-up$' },
+    inside: (x, z) => z >= 9400 && z <= 9600 && x >= 3400 && x <= 3560,
+    // South of the Shantay Pass gate (3304,3117), landing included ((3304,3115), shantay_pass.rs2): the desert, where the gate has taken the pass.
+    pastGate: (x, z) => z >= 3000 && z <= 3115 && x >= 3150 && x <= 3320,
+    gateItems: [SHANTAY_PASS],
+    // None: the lair's workers keep coming, so a fight "until out of combat" went on for minutes and ate all the fish (live); the rope
+    // climbs in combat.
+    defend: [],
+};
+
 export type BankId =
+    | 'al-kharid-bank'
     | 'edgeville-bank'
     | 'draynor-bank'
     | 'falador-west-bank'
@@ -134,7 +173,8 @@ export type BankId =
     | 'varrock-east-bank'
     | 'catherby-bank'
     | 'canifis-bank'
-    | 'seers-village-bank';
+    | 'seers-village-bank'
+    | 'zanaris-bank';
 
 /** Falador's west bank: the surface route from Edgeville to the spots around it that keeps out of the Wilderness. */
 const FALADOR_VIA: Via = {
@@ -165,8 +205,10 @@ const TOWER_VIA: Via = {
 };
 /** Paterdomus: the mausoleum dungeon under the temple, where Drezel and the barrier's dungeon side are. */
 const inPaterdomusDungeon = (v: PlanView) => v.x >= 3395 && v.x <= 3445 && v.z >= 9856 && v.z <= 9919;
+/** The z from which the Tower's west wall reaches x 3400 (its first-floor bloodveld area reaches x 3409), north of the Paterdomus temple. */
+const TOWER_WEST_Z = 3520;
 /** The Morytania side of the holy barrier, any floor: the Tower, Canifis, the temple's east trapdoor. */
-const inMorytania = (v: PlanView) => v.x >= 3420 && v.z > 3400 && v.z < 4000;
+const inMorytania = (v: PlanView) => v.z > 3400 && v.z < 4000 && (v.x >= 3420 || (v.x >= 3400 && v.z >= TOWER_WEST_Z));
 /** Walk tokens (Priest in Peril stages 4, 5, 6, 8) for the temple door, the dungeon's two gates and the cell door: a bot with the quest done passes them all. */
 const DUNGEON_MET = ['quest:priestperil>=4', 'quest:priestperil>=5', 'quest:priestperil>=6', 'quest:priestperil>=8'];
 const DREZEL = { npc: '^Drezel$', at: { x: 3438, z: 9895, tolerance: 3, met: DUNGEON_MET } };
@@ -214,6 +256,9 @@ const JAIL_KEY = 'Jail key';
 const EASY = { take: 10, min: 3 };
 const MEDIUM = { take: 16, min: 5 };
 const HARD = { take: 24, min: 7 };
+/** The fight ends below `min` fish (`until` of the fight phases) so the walk out is made on fish: more than HARD where that walk is long. Crawlers poison, the black demons stand deep in the Taverley Dungeon. */
+const DEEP_FOOD = { take: 24, min: 10 };
+const CRAWLER_FOOD = { take: 16, min: 5 };
 
 /**
  * What Vannaka hands out that the bot can fight with the catalog as it is (no head or hand gear, no use-item
@@ -352,6 +397,11 @@ export const TOWER_SPOTS: SlayerSpot[] = [
 const SPECTER_COMBAT = 110;
 const SPECTER_FOOD = { take: 28, min: 14 };
 /**
+ * A level-172 demon with 157 HP, a guess no run has measured: above the specter floor (110, where a combat-97 bot died) and the hellhound
+ * floor (90).
+ */
+const BLACK_DEMON_COMBAT = 115;
+/**
  * Vannaka's Slayer Tower task that needs the Nose peg: aberrant specters (level 96, aggressive, 90 HP) on the first floor.
  * Worn, their goo hits for at most 8; without it for 14 with every stat drained by 80%, so the fight needs it (Slayer 60,
  * skill_slayer/scripts/npcs/aberrant_specter.rs2). The area is the roaming south half, which the bloodveld areas above keep out of.
@@ -489,6 +539,57 @@ export const FREMENNIK_SPOTS: SlayerSpot[] = [
         slayer: 70,
         gear: [LEAF_BLADED_SPEAR],
         gap: 30,
+    },
+];
+
+/**
+ * What only Chaeldar hands out (skill_slayer/configs/slayer_master_tasks.dbrow chaeldar_task_table), beside the spots of
+ * Vannaka and Turael she shares: cave crawlers in the Fremennik Slayer Dungeon, black demons in the Taverley Dungeon (level 172).
+ * Not fought, and rerolled: gargoyles, and the Slayer Tower's second floor (nechryael 80, abyssal demons 85): see plans/slayer-chaeldar.ts.
+ */
+export const CHAELDAR_SPOTS: SlayerSpot[] = [
+    {
+        key: 'cave crawlers',
+        target: 'Cave crawler',
+        // The wiki's spawn box x 2781-2795, z 9992-10000 (8 spawns) and its wander.
+        area: { x: 2788, z: 9996, radius: 18 },
+        bank: SEERS,
+        minCombat: 40,
+        food: CRAWLER_FOOD,
+        slayer: 10,
+    },
+    // Level 172, 157 HP, not aggressive: the Taverley Dungeon's four spawns (x 2854-2869, z 9769-9781), behind the Dusty-key gate
+    // like the blue dragons (the world index: reach `item:dusty_key:held`).
+    {
+        key: 'black demons',
+        target: 'Black Demon',
+        area: { x: 2861, z: 9775, radius: 14 },
+        bank: 'falador-west-bank',
+        minCombat: BLACK_DEMON_COMBAT,
+        food: DEEP_FOOD,
+        item: DUSTY_KEY,
+        gap: 80,
+        respawn: 60,
+    },
+];
+
+/**
+ * Kalphite (Turael's own kind, so no reroll takes it back; Chaeldar weight 11): the workers (level 28, 40 HP, not aggressive, ~800
+ * Slayer XP a kill live) of the lair's east side, with the Rope and Shantay pass the way in uses up. The soldiers (85) beside them are
+ * not aggressive either and the guardians (141) stay in the queen's chamber; the floor is a margin over the soldiers' level.
+ */
+const KALPHITE_COMBAT = 100;
+export const KALPHITE_SPOTS: SlayerSpot[] = [
+    {
+        key: 'kalphite',
+        target: 'Kalphite Worker',
+        // The workers' spawns of wiki/npcs/kalphite-worker.md east of the entrance landing (the soldiers' are west of x 3495, z 9491-9501).
+        area: { x: 3492, z: 9518, radius: 26, level: 2 },
+        bank: 'al-kharid-bank',
+        minCombat: KALPHITE_COMBAT,
+        food: MEDIUM,
+        ladder: KALPHITE_LAIR,
+        carry: [ROPE, SHANTAY_PASS],
     },
 ];
 
@@ -632,7 +733,11 @@ export const TURAEL_KINDS: readonly string[] = [
 ];
 
 /** Where each master stands: the bank the bot restocks at on the way to him (Burthorpe has none). */
-const MASTER_BANK: Record<'Vannaka' | 'Turael', BankId> = { Vannaka: 'edgeville-bank', Turael: 'falador-west-bank' };
+const MASTER_BANK: Record<SlayerPlanSpec['master'], BankId> = {
+    Vannaka: 'edgeville-bank',
+    Turael: 'falador-west-bank',
+    Chaeldar: 'zanaris-bank',
+};
 
 /** West of this, with no task, Vannaka is reached from Falador (Barbarian Village); east of it from Edgeville. */
 const VANNAKA_WEST_X = 3070;
@@ -663,6 +768,21 @@ const GEM_MAX_PRICE = 25;
 /** The task is unknown and so is the way to read it: the gem is bought once per plan run, before any assignment is asked. */
 const gemDue = (v: PlanView) =>
     v.slayer === undefined && !hasGem(v) && v.inv(COINS) >= GEM_MAX_PRICE && v.runs(GEM_PHASE) === 0;
+/**
+ * Zanaris (wiki/world/areas.ts: x 3136-3263, z 9472-9599), where Chaeldar and the Zanaris bank are. The shed door of Lumbridge
+ * Swamp leads in only with a Dramen staff WORN, and the walker's way out of Zanaris asks the same (the world index's connector
+ * `item:dramen_staff:worn`), so the staff stays on from the first walk toward Zanaris until the bot is out of it again.
+ */
+const DRAMEN_STAFF = 'Dramen staff';
+/** Outside the shed door of Lumbridge Swamp (3202,3169): where the way out of Zanaris comes out. */
+const ZANARIS_EXIT = { x: 3202, z: 3173 };
+const STAFF_GEAR: Gear = { item: DRAMEN_STAFF, cost: 0, slot: 'weapon' };
+const inZanaris = (v: PlanView) =>
+    v.x >= ZANARIS_AREA.minX &&
+    v.x <= ZANARIS_AREA.maxX &&
+    v.z >= ZANARIS_AREA.minZ &&
+    v.z <= ZANARIS_AREA.maxZ &&
+    v.floor === 0;
 /** The completion message (or the gem saying no task) ends a fight. */
 const finished = (v: PlanView) => v.slayer === null;
 /** The phase names of the shared phases. */
@@ -705,7 +825,17 @@ const KIT_SLOTS: KitSlot[] = ['weapon', 'shield', 'head'];
 const kitNames = (slot: KitSlot) => METALS.flatMap(m => KIT_PIECES[slot].map(p => `${m} ${p}`));
 const kitPattern = (slot: KitSlot) => new RegExp(`^(${METALS.join('|')}) (${KIT_PIECES[slot].join('|')})$`, 'i');
 /** The restock's keep list: the Slayer gear, the kit it displaces, and the keys that open the way. */
-const KEEP = [COINS, GEM_ITEM, DUSTY_KEY, JAIL_KEY, ...SLAYER_GEAR.map(g => g.item), ...KIT_SLOTS.flatMap(kitNames)];
+const KEEP = [
+    COINS,
+    GEM_ITEM,
+    DUSTY_KEY,
+    JAIL_KEY,
+    DRAMEN_STAFF,
+    // The Kalphite way in (KALPHITE_SPOTS' `carry`).
+    ...new Set(KALPHITE_SPOTS.flatMap(s => s.carry ?? [])),
+    ...SLAYER_GEAR.map(g => g.item),
+    ...KIT_SLOTS.flatMap(kitNames),
+];
 const packKit = (v: PlanView, re: RegExp) => v.state.inventory.some(i => re.test(i.name));
 const slug = (s: string) => s.replace(/\s+/g, '-');
 
@@ -729,10 +859,10 @@ export function trainSkill(policy: TrainPolicy, v: PlanView): Melee {
 }
 
 export interface SlayerPlanSpec {
-    master: Extract<SlayerMaster, 'Vannaka' | 'Turael'>;
+    master: Extract<SlayerMaster, 'Vannaka' | 'Turael' | 'Chaeldar'>;
     /** The spots this plan fights, by task. */
     spots: SlayerSpot[];
-    /** A task with no spot is rerolled through Turael (Vannaka's plan) rather than refused. */
+    /** A task with no spot is rerolled through Turael (Vannaka's and Chaeldar's plans) rather than refused. */
     reroll: boolean;
     /** The melee skill the fights train (Slayer carries Attack, Strength and Defence on the route to max); default `cutover`. */
     train?: TrainPolicy;
@@ -749,6 +879,19 @@ const denied = (v: PlanView) =>
 /** The pack or the worn gear holds the item. */
 const worn = (v: PlanView, item: string) => v.state.equipment.some(i => exactName(item).test(i.name));
 const held = (v: PlanView, item: string) => v.inv(item) > 0 || worn(v, item);
+/**
+ * The Dramen staff may be wielded: the weapon slot is empty, holds a weapon the kit puts back (`regear-weapon`: a metal sword, longsword
+ * or scimitar), a piece of Slayer gear or the staff itself. Any other weapon (a whip, an axe) would go to the pack, be deposited by the
+ * restock and never be restored.
+ */
+const staffWieldable = (v: PlanView) => {
+    const occupant = v.state.equipment.find(i => i.slot === WORN_SLOTS.weapon);
+    return (
+        occupant === undefined ||
+        kitPattern('weapon').test(occupant.name) ||
+        [...SLAYER_GEAR, STAFF_GEAR].some(g => g.slot === 'weapon' && exactName(g.item).test(occupant.name))
+    );
+};
 /** The gear is in hand: a wearable carried or worn, a stack with at least its `min`. */
 const gearHeld = (g: Gear, v: PlanView) => (g.slot === 'stack' ? v.inv(g.item) >= (g.min ?? 1) : held(v, g.item));
 /** What buying the gear costs now: a stack's `take` at the shop price. */
@@ -779,11 +922,22 @@ const ready = (s: SlayerSpot, v: PlanView) =>
     (s.slayer === undefined || v.level('Slayer') >= s.slayer) &&
     (s.item === undefined || v.inv(s.item) > 0 || keyGettable(s, v)) &&
     (s.gear ?? []).every(g => gearGettable(g, v)) &&
-    (s.quest === undefined || (v.questDone(s.quest) && !denied(v)));
+    (s.quest === undefined || (v.questDone(s.quest) && !denied(v))) &&
+    // The bank is unknown until seen open (`bankHasFood`'s convention): the restock finds out, and a bank without it fails the restock.
+    (s.carry ?? []).every(i => v.inv(i) > 0 || (v.bank(i) ?? 1) > 0 || carryUsed(s, v, i));
 /** The item and gear the fight needs are in hand (what `ready` allows the plan to fetch is not yet). */
 const equipped = (s: SlayerSpot, v: PlanView) =>
-    (s.item === undefined || v.inv(s.item) > 0) && (s.gear ?? []).every(g => gearHeld(g, v));
+    (s.item === undefined || v.inv(s.item) > 0) && (s.gear ?? []).every(g => gearHeld(g, v)) && !carryDue(s, v);
 const insideLadder = (l: Ladder, v: PlanView) => l.inside(v.x, v.z);
+/** Inside the spot's dungeon, or past the gate that took the pass, the way in has been paid for: what it used up is not needed. */
+const carryUsed = (s: SlayerSpot, v: PlanView, item: string) =>
+    s.ladder !== undefined &&
+    (insideLadder(s.ladder, v) ||
+        (s.ladder.pastGate?.(v.x, v.z) === true && s.ladder.gateItems?.includes(item) === true) ||
+        // The rope just used on the entrance: the climb that follows needs none.
+        (item === s.ladder.down?.rope && v.lastDone(`rope-${s.ladder.name}`)));
+/** The way in's items are not all in the pack (the restock at the spot's bank fetches them). */
+const carryDue = (s: SlayerSpot, v: PlanView) => (s.carry ?? []).some(i => v.inv(i) === 0 && !carryUsed(s, v, i));
 /** The spot's task is the current one, the bot can fight it and carries the food. */
 const fightReady = (s: SlayerSpot, v: PlanView) =>
     v.slayer?.key === s.key && ready(s, v) && equipped(s, v) && foodN(v) >= minFood(s, v);
@@ -800,9 +954,13 @@ const leavingMorytania = (spec: SlayerPlanSpec, v: PlanView) => {
     const s = spotOf(spec, v.slayer?.key);
     return !(s?.quest !== undefined && ready(s, v) && (foodN(v) >= minFood(s, v) || bankHasFood(v)));
 };
-/** The fish a restock or top-up at a bank takes up to: the most of any spot banked there, at least 10. */
-const takeAt = (spec: SlayerPlanSpec, id: BankId) =>
-    Math.max(...spec.spots.filter(s => s.bank === id).map(s => s.food.take), 10);
+/** The fish a restock or top-up at a bank takes up to: the most of any spot banked there, at least `MIN_TAKE` (24 at Chaeldar's bank). */
+const MIN_TAKE = 10;
+const takeAt = (spec: SlayerPlanSpec, id: BankId) => {
+    // Chaeldar's bank is no spot's: it is where a Tower or dungeon task starts, which carries a hard spot's fish.
+    const masterBank = spec.master === 'Chaeldar' && id === MASTER_BANK.Chaeldar ? HARD.take : 0;
+    return Math.max(...spec.spots.filter(s => s.bank === id).map(s => s.food.take), MIN_TAKE, masterBank);
+};
 /** Fish of any kind the bank is known to hold (0 until the bank was seen open: a top-up needs it seen, a restock does not). */
 const bankFood = (v: PlanView) => FOOD.reduce((n, f) => n + (v.bank(f) ?? 0), 0);
 /**
@@ -834,6 +992,17 @@ export const fightable = (spec: SlayerPlanSpec, v: PlanView): boolean => {
     const s = spotOf(spec, v.slayer?.key);
     return s !== undefined && ready(s, v);
 };
+/** The task's spot is fightable, its way in needs items (`carry`) the pack lacks and the bank may hold: a restock fetches them. */
+const wayInDue = (spec: SlayerPlanSpec, v: PlanView) => {
+    const s = spotOf(spec, v.slayer?.key);
+    return (
+        s !== undefined &&
+        ready(s, v) &&
+        carryDue(s, v) &&
+        !v.lastFailed(`restock-${s.bank}`) &&
+        !v.lastDone(`restock-${s.bank}`)
+    );
+};
 /** The task can be got rid of at Turael: it is not one of his own kinds. */
 const rerollable = (spec: SlayerPlanSpec, v: PlanView) =>
     spec.reroll && v.slayer !== null && v.slayer !== undefined && !TURAEL_KINDS.includes(v.slayer.key);
@@ -863,13 +1032,19 @@ const bankNow = (spec: SlayerPlanSpec, v: PlanView): BankId => {
 };
 const foodLow = (spec: SlayerPlanSpec, v: PlanView) => {
     const s = spotOf(spec, v.slayer?.key);
-    return foodN(v) < (s ? minFood(s, v) : 4);
+    // A task that will be rerolled needs only the reroll's fish, not the spot's fight minimum.
+    return foodN(v) < (s && ready(s, v) ? minFood(s, v) : 4);
 };
 
 /** The requirement entries a Slayer plan holds throughout. */
 export function slayerRequires(spec: SlayerPlanSpec, minCombat: number): Record<string, (v: PlanView) => boolean> {
     const how = spec.reroll ? 'a spot or a Turael reroll' : 'a spot';
     return {
+        // The walk into Zanaris needs the Dramen staff worn, which takes the weapon slot: only a weapon the plan puts back may be there.
+        ...(spec.master === 'Chaeldar' && {
+            'a metal sword, longsword or scimitar wielded, or no weapon (the Dramen staff takes the slot for Zanaris)':
+                staffWieldable,
+        }),
         [`combat level ${minCombat}+`]: v => v.combatLevel >= minCombat,
         'fish in the pack or the bank': v => foodN(v) > 0 || bankHasFood(v),
         [`a task with ${how} (${spec.spots.map(s => s.key).join(', ')})`]: v =>
@@ -1096,11 +1271,14 @@ const displaces = (g: Gear, slot: KitSlot) => g.slot === slot || (slot === 'shie
  * wait in the pack (the restock keeps them); a bot with none of them in the pack has nothing to put back. A slot is only
  * refilled when it is empty or holds Slayer gear: never a worn weapon or helm of the bot's that the kit patterns do not name.
  */
-function regearPhases(spec: SlayerPlanSpec): Phase[] {
-    const used = new Set(spec.spots.flatMap(s => (s.gear ?? []).map(g => g.item)));
+function regearPhases(spec: SlayerPlanSpec, keepStaff: (v: PlanView) => boolean): Phase[] {
+    // Chaeldar's plan wields the Dramen staff for Zanaris: it takes the weapon slot like a piece of Slayer gear.
+    const staff = spec.master === 'Chaeldar' ? [STAFF_GEAR] : [];
+    const all = [...SLAYER_GEAR, ...staff];
+    const used = new Set([...spec.spots.flatMap(s => (s.gear ?? []).map(g => g.item)), ...staff.map(g => g.item)]);
     // Only the slots a spot's gear takes: a plan with banshees only has the helm to put back.
     return KIT_SLOTS.flatMap(slot => {
-        const gear = SLAYER_GEAR.filter(g => displaces(g, slot));
+        const gear = all.filter(g => displaces(g, slot));
         if (!gear.some(g => used.has(g.item))) return [];
         const re = kitPattern(slot);
         const free = (v: PlanView) => {
@@ -1113,7 +1291,11 @@ function regearPhases(spec: SlayerPlanSpec): Phase[] {
                 { equip: [re.source] },
                 {
                     name: `regear-${slot}`,
-                    when: v => free(v) && packKit(v, re) && !gear.some(g => needsGear(spec, v, g)),
+                    when: v =>
+                        free(v) &&
+                        packKit(v, re) &&
+                        !gear.some(g => needsGear(spec, v, g)) &&
+                        !(slot === 'weapon' && keepStaff(v)),
                     onFail: 'continue',
                     maxFails: 2,
                     // The kit is whatever the bot wore into the plan and the restock kept in the pack (never a need of its own).
@@ -1139,6 +1321,21 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
     /** Not inside a ladder's dungeon: a walk out of one ends `no-connector` (its floor is off the graph). */
     const outside = (v: PlanView) => !ladders.some(l => insideLadder(l, v));
     const train = spec.train ?? 'cutover';
+    const assignDue = (v: PlanView) => outside(v) && (v.slayer === null || (v.slayer === undefined && !hasGem(v)));
+    /**
+     * Chaeldar's plan: something is due in Zanaris (her task, her shop and the gear she sells, the Zanaris bank), so the staff must be
+     * worn for the walk in and kept on in there (the way out asks it too). Out of Zanaris with nothing due the staff comes off
+     * (`regear-weapon`); in Zanaris with nothing due the bot walks out first (`leave-zanaris`), so no fight is fought with the staff.
+     */
+    const zanarisDue = (v: PlanView) =>
+        spec.master === 'Chaeldar' &&
+        outside(v) &&
+        (assignDue(v) ||
+            gemDue(v) ||
+            missingGear(spec, v) !== undefined ||
+            (bankNow(spec, v) === MASTER_BANK.Chaeldar && foodLow(spec, v) && bankHasFood(v)));
+    const toZanaris = (v: PlanView) => zanarisDue(v) && !inZanaris(v);
+    const keepStaff = (v: PlanView) => inZanaris(v) || zanarisDue(v);
     const phases: Phase[] = [
         // After a restart the task is unknown: the gem says it (a first task has no gem, and goes to the master).
         phase(
@@ -1151,13 +1348,35 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             },
         ),
     ];
+    if (spec.master === 'Chaeldar')
+        phases.push(
+            phase(
+                travel,
+                { to: ZANARIS_EXIT, tolerance: 3 },
+                { name: 'leave-zanaris', when: v => inZanaris(v) && !zanarisDue(v), maxFails: 3 },
+            ),
+            phase(
+                items,
+                { equip: [`^${DRAMEN_STAFF}$`] },
+                {
+                    name: 'wield-dramen',
+                    when: v => toZanaris(v) && v.inv(DRAMEN_STAFF) > 0 && !worn(v, DRAMEN_STAFF) && staffWieldable(v),
+                    onFail: 'continue',
+                    maxFails: 2,
+                },
+            ),
+        );
     // Out of fish with something still hitting the bot: run for the bank (or the dungeon's ladder) until out of combat. The
     // restock walk and a ladder climb are refused in combat and the low-hp guard fails a plain walk with no food.
     for (const l of ladders) {
         phases.push(
             phase(
                 travel,
-                { to: l.foot, tolerance: 2, flee: true },
+                {
+                    to: { ...l.foot, ...(l.footLevel !== undefined && { level: l.footLevel }) },
+                    tolerance: 2,
+                    flee: true,
+                },
                 {
                     name: `flee-${l.name}`,
                     when: v => insideLadder(l, v) && starving(v),
@@ -1215,14 +1434,18 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                 );
             }
         }
+        const down = l.down ?? { loc: '^Ladder$', option: '^Climb-down$' };
+        const rope = down.rope;
+        const ropePhase = `rope-${l.name}`;
+        const enterNow = (v: PlanView) => !insideLadder(l, v) && here.some(s => fightOn(s, v));
         phases.push(
             phase(
                 interact,
                 {
                     target: 'loc',
-                    name: '^Ladder$',
-                    option: '^Climb-up$',
-                    at: { ...l.foot, level: 0, tolerance: 1 },
+                    name: l.up?.loc ?? '^Ladder$',
+                    option: l.up?.option ?? '^Climb-up$',
+                    at: { ...l.foot, level: l.footLevel ?? 0, tolerance: 1 },
                     // After a flee with no fish and low HP the low-HP guard would rest in place and fail: the climb is the way out.
                     escape: true,
                 },
@@ -1232,12 +1455,34 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                     maxFails: 4,
                 },
             ),
+            // A rope used on the entrance first (it stays up a while, so the climb that follows needs no second one); a use the
+            // entrance answered "already a rope attached" fails, and the climb goes on from there.
+            ...(rope === undefined
+                ? []
+                : [
+                      phase(
+                          interact,
+                          {
+                              target: 'loc',
+                              name: down.loc,
+                              use: { item: rope },
+                              at: { ...l.top, level: 0, tolerance: 1 },
+                          },
+                          {
+                              name: ropePhase,
+                              when: v =>
+                                  enterNow(v) && v.inv(rope) > 0 && !v.lastDone(ropePhase) && !v.lastFailed(ropePhase),
+                              onFail: 'continue',
+                              maxFails: 3,
+                          },
+                      ),
+                  ]),
             phase(
                 interact,
-                { target: 'loc', name: '^Ladder$', option: '^Climb-down$', at: { ...l.top, level: 0, tolerance: 1 } },
+                { target: 'loc', name: down.loc, option: down.option, at: { ...l.top, level: 0, tolerance: 1 } },
                 {
                     name: `enter-${l.name}`,
-                    when: v => !insideLadder(l, v) && here.some(s => fightOn(s, v)),
+                    when: enterNow,
                     maxFails: 4,
                 },
             ),
@@ -1247,11 +1492,16 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
     /** The restock's bank task params: up to `take` fish in all, the kinds in preference order. */
     const restockParams = (id: BankId) => {
         const take = takeAt(spec, id);
+        // One of each item the way into a spot banked here uses up (`carry`), skipped by the bank task when it has none.
+        const carry = [...new Set(spec.spots.filter(s => s.bank === id).flatMap(s => s.carry ?? []))];
         return {
             area: bankArea(id),
             depositAllExcept: KEEP,
             // The shortfall of the first kind the bank holds, then the next.
-            withdraw: FOOD.map(item => ({ item, count: take, upTo: true, fillTo: { items: FOOD, count: take } })),
+            withdraw: [
+                ...FOOD.map(item => ({ item, count: take, upTo: true, fillTo: { items: FOOD, count: take } })),
+                ...carry.map(item => ({ item, count: 1, upTo: true, fillTo: { items: [item], count: 1 } })),
+            ],
         };
     };
     // Before the way in (the barrier and the walk to the spot): a pack above the spot's minimum but short of its target is
@@ -1276,7 +1526,10 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
         phases.push(
             phase(bank, restockParams(id), {
                 name: `restock-${id}`,
-                when: v => outside(v) && foodLow(spec, v) && bankHasFood(v) && bankNow(spec, v) === id,
+                when: v =>
+                    outside(v) &&
+                    bankNow(spec, v) === id &&
+                    ((foodLow(spec, v) && bankHasFood(v)) || wayInDue(spec, v)),
             }),
         );
     }
@@ -1298,7 +1551,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             ),
         );
     }
-    phases.push(...keyPhases(spec, train), ...regearPhases(spec));
+    phases.push(...keyPhases(spec, train), ...regearPhases(spec, keepStaff));
     for (const s of spec.spots) {
         for (const skill of MELEE) {
             phases.push(
@@ -1354,7 +1607,6 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             ),
         );
     }
-    const assignDue = (v: PlanView) => outside(v) && (v.slayer === null || (v.slayer === undefined && !hasGem(v)));
     if (spec.master === 'Vannaka') {
         // The route from the Falador side (and the mine under it) to Vannaka's trapdoor can cross the Wilderness and is
         // refused; the way by Barbarian Village is not, and starts at Falador.

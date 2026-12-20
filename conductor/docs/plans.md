@@ -460,8 +460,8 @@ Params are static, so there is one combat phase per supported monster and melee 
 `lowest`), with `stopOnTaskComplete` ending the run on the completion message and `until: v => v.slayer === null` behind it; a `requires` entry that tests the key against the supported list ends the
 plan on an assignment it has no phase for. Only lines said after the plan's first state count, so a plan started mid-task reads
 `v.slayer === undefined` and runs `slayer-master` with `mode: 'check'` (the gem) first. The promoted plans `slayer-vannaka` and
-`slayer-turael` build those phases from one table of spots (`lib/slayer-plan.ts`: monster, area, bank, food, the Dusty key or
-quest a spot needs, a dungeon ladder the walker cannot plan into); a task with no spot is replaced at Turael
+`slayer-turael` (and `slayer-chaeldar`, which also wields the Dramen staff for Zanaris) build those phases from one table of spots (`lib/slayer-plan.ts`: monster, area, bank, food, the Dusty key or
+quest a spot needs, a dungeon ladder the walker cannot plan into, which `Ladder` generalises with `down`/`up` locs, `footLevel` and `pastGate`; `carry` items the way in uses up, such as the Kalphite Lair's Rope and Shantay pass, withdrawn at the spot's bank); a task with no spot is replaced at Turael
 (`slayer-master` with `reroll`), which takes only a task that is not one of his own kinds. The Slayer Tower tasks need the holy barrier,
 which opens at Priest in Peril stage 61 (quest done is 60) while the client sees the tab green from 60: the plan talks to Drezel
 once, passes the barrier, and a bot still outside after it takes the reroll path (`lib/slayer-plan.ts`, `towerPhases`).
