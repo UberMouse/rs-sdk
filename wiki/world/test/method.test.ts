@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { MethodDef, ProcessStepDef } from '../methods';
 import { ModelError, type Family } from '../model/family';
-import type { GameData } from '../model/families/index';
 import { legFinder } from '../model/legs';
 import {
     fromWorldMethod,
@@ -19,140 +18,13 @@ import {
 import { profileAt } from '../model/profile';
 import { locSizes } from '../place';
 import { reachGraph } from '../reach';
-import { parseConfigs } from '../sources/configs';
-import { parseDbrows } from '../sources/dbrows';
 import { zoneKey, type Zones } from '../sources/zones';
 import type { Feature, FeatureKind, Nearest, Rect, Site, Tile } from '../types';
 import { at, Grid } from './grid';
+import { gameData, withRowEdited } from './real';
 
-// Small copies of the real rows (families.real.test.ts checks the real ones).
-const DBROWS = `
-[iron_rock_table]
-table=mining_table
-data=rock,ironrock1
-data=ore_name,iron
-data=rock_output,iron_ore
-data=rock_level,15
-data=rock_exp,350
-data=rock_successchance,96,350
-data=rock_respawnrate,20
-
-[pickpocket_guard]
-table=pickpocket
-data=npc,guard1
-data=level,40
-data=experience,468
-data=stun_ticks,8
-data=stun_damage,2
-data=success_chance,50,240
-data=loot,coins,30,30,128
-
-[cooking_generic_trout]
-table=cooking_generic
-data=uncooked,raw_trout
-data=cooked,trout
-data=burnt,burntfish2
-data=levelrequired,15
-data=experience,700
-data=successchance,88,432
-
-[cooking_generic_salmon]
-table=cooking_generic
-data=uncooked,raw_salmon
-data=cooked,salmon
-data=burnt,burntfish2
-data=levelrequired,25
-data=experience,900
-data=successchance,68,392
-
-[heal_7]
-table=consume_table
-data=consumable,trout
-data=stat_heal,hitpoints,7,0
-`;
-
-const pickaxe = (name: string, level: number, rate: number) =>
-    `[${name}]\nwearpos=righthand\nparam=levelrequire,${level}\nparam=mining_rate,${rate}\n`;
-const OBJS = [
-    pickaxe('rune_pickaxe', 41, 2),
-    pickaxe('adamant_pickaxe', 31, 3),
-    pickaxe('mithril_pickaxe', 21, 4),
-    pickaxe('steel_pickaxe', 6, 5),
-    pickaxe('iron_pickaxe', 1, 6),
-    pickaxe('bronze_pickaxe', 1, 7),
-    `
-[iron_ore]
-cost=17
-[uncut_diamond]
-[uncut_ruby]
-[uncut_emerald]
-[uncut_sapphire]
-[raw_trout]
-param=fishing_struct,fishing_struct_trout
-[raw_salmon]
-param=fishing_struct,fishing_struct_salmon
-[trout]
-category=category_58
-[salmon]
-[burntfish2]
-[fly_fishing_rod]
-[feather]
-stackable=yes
-[coins]
-stackable=yes
-`,
-].join('');
-
-const LOCS = `
-[ironrock1]
-category=mining_rock_fast
-[fire]
-category=cooking_fire
-`;
-
-const STRUCTS = `
-[fishing_struct_trout]
-param=productexp,500
-param=success_low,32
-param=success_high,192
-[fishing_struct_salmon]
-param=productexp,700
-param=success_low,16
-param=success_high,96
-`;
-
-const FRESHFISH = `[opnpc4,_freshfish]
-@fish_trout_salmon;
-
-[label,fish_trout_salmon]
-if (stat(fishing) < 20) {
-    return;
-}
-if (~check_fish_equipment(fly_fishing_rod) = false) {
-    return;
-}
-if (%action_delay < map_clock) {
-    %action_delay = calc(map_clock + 4);
-} else if (%action_delay = map_clock) {
-    if (stat(fishing) >= 30) {
-        ~fish_roll(raw_trout, raw_salmon, fly_fishing_rod, feather);
-    } else {
-        ~fish_roll(raw_trout, null, fly_fishing_rod, feather);
-    }
-}
-p_opnpc(4);
-`;
-
-const data: GameData = {
-    dbrows: parseDbrows(DBROWS),
-    objs: parseConfigs(OBJS),
-    locs: parseConfigs(LOCS),
-    structs: parseConfigs(STRUCTS),
-    npcs: new Map(),
-    params: new Map(),
-    constants: new Map(),
-    scripts: [['skill_fishing/scripts/fishing_spots/freshfish.rs2', FRESHFISH]],
-};
+// The real game data; the sites are small ones built here.
+const data = gameData();
 
 // The sites, on the open 32x32 grid: a step is half a tick, diagonals too, so a leg is ceil(Chebyshev / 2).
 const features: Feature[] = [];
@@ -508,7 +380,10 @@ describe('a record that does not resolve stops the build, naming it and why', ()
         // A stun that hits for 0 (stun_damage 0) costs no hitpoints, so the food it names is refused.
         const harmless: MethodContext = {
             ...ctx,
-            ...methodModel({ ...data, dbrows: parseDbrows(DBROWS.replace('stun_damage,2', 'stun_damage,0')) }, zones),
+            ...methodModel(
+                withRowEdited('pickpocket_guard', d => ({ ...d, stun_damage: [['0']] })),
+                zones,
+            ),
         };
         expect(() => resolveMethod(guards, harmless, finder)).toThrow(
             /methods\.ts guard-pickpocket: no level models it \(at 99: food trout is named but the action costs no hitpoints\)/,

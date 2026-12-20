@@ -6,7 +6,6 @@ import { readSpots } from '../model/families/fishing';
 import { buildFamilies } from '../model/families/index';
 import { profileAt, readTools } from '../model/profile';
 import { SCRIPTS } from '../paths';
-import { first } from '../sources/configs';
 import type { Site } from '../types';
 import { realWorld, gameData } from './real';
 
@@ -15,8 +14,6 @@ const families = buildFamilies(data);
 const world = realWorld();
 const tools = readTools(data.objs);
 const script = (file: string): string => readFileSync(join(SCRIPTS, file), 'utf8');
-const row = (name: string) => data.dbrows.find(r => r.row === name)!.data;
-const paramsOf = (map: ReadonlyMap<string, Record<string, string[]>>, name: string) => map.get(name)?.param ?? [];
 
 /** The first site of `kind` whose id starts with `prefix` and that has `subtype`. */
 function site(kind: Site['kind'], prefix: string, subtype: string): Site {
@@ -25,108 +22,8 @@ function site(kind: Site['kind'], prefix: string, subtype: string): Site {
     return s;
 }
 
-describe('the game data the hand-worked cases rest on', () => {
-    test('rows, structs and obj params', () => {
-        const yew = row('yew_tree_table');
-        expect(yew.successchance).toContainEqual(['rune_axe', '14', '44']);
-        expect([yew.levelrequired, yew.productexp, yew.respawnrate]).toEqual([[['60']], [['1750']], [['200']]]);
-        expect(row('normal_tree_table').respawnrate).toEqual([['0']]);
-        const iron = row('iron_rock_table');
-        expect([iron.rock_level, iron.rock_exp, iron.rock_successchance, iron.rock_respawnrate]).toEqual([
-            [['15']],
-            [['350']],
-            [['96', '350']],
-            [['20']],
-        ]);
-        expect(first(data.locs.get('ironrock1'), 'category')).toBe('mining_rock_fast');
-        expect(first(data.locs.get('copperrock1'), 'category')).toBe('mining_rock_normal');
-        expect(paramsOf(data.objs, 'adamant_pickaxe')).toEqual(
-            expect.arrayContaining(['levelrequire,31', 'mining_rate,3']),
-        );
-        expect(paramsOf(data.objs, 'raw_trout')).toContain('fishing_struct,fishing_struct_trout');
-        expect(paramsOf(data.objs, 'raw_salmon')).toContain('fishing_struct,fishing_struct_salmon');
-        expect(paramsOf(data.structs, 'fishing_struct_trout')).toEqual(
-            expect.arrayContaining(['productexp,500', 'success_low,32', 'success_high,192']),
-        );
-        expect(paramsOf(data.structs, 'fishing_struct_salmon')).toEqual(
-            expect.arrayContaining(['productexp,700', 'success_low,16', 'success_high,96']),
-        );
-        const guard = row('pickpocket_guard');
-        expect(guard.npc).toContainEqual(['guard1']);
-        expect([guard.level, guard.experience, guard.stun_ticks, guard.stun_damage, guard.success_chance]).toEqual([
-            [['40']],
-            [['468']],
-            [['8']],
-            [['2']],
-            [['50', '240']],
-        ]);
-        expect(guard.loot).toEqual([['coins', '30', '30', '128']]);
-        const salmon = row('cooking_generic_salmon');
-        expect([
-            salmon.levelrequired,
-            salmon.experience,
-            salmon.successchance,
-            salmon.successchance_cookomatic,
-        ]).toEqual([[['25']], [['900']], [['68', '392']], [['78', '402']]]);
-        expect(salmon.successchance_range).toBeUndefined();
-        expect(first(data.locs.get('cooksquestrange'), 'category')).toBe('cooking_oven');
-        const bakery = row('stealing_bakery_stall');
-        expect([bakery.respawn_ticks, bakery.loot_total, bakery.experience]).toEqual([[['8']], [['20']], [['160']]]);
-        const spell = row('magic_spell_superheat');
-        expect([spell.spell, spell.levelrequired, spell.runesrequired, spell.experience]).toEqual([
-            [['^superheat_item']],
-            [['43']],
-            [['naturerune', '1', 'firerune', '4', 'null', 'null']],
-            [['530']],
-        ]);
-        expect(row('magic_staff_fire').staff).toContainEqual(['staff_of_fire']);
-        expect(row('magic_staff_fire').rune).toEqual([['firerune']]);
-        expect(row('magic_staff_fire').staff).toContainEqual(['lava_battlestaff']);
-        expect(row('magic_staff_earth').staff).toContainEqual(['lava_battlestaff']);
-        const plate = row('iron_platebody');
-        expect([plate.product, plate.product_amount, plate.levelrequired, plate.bar, plate.bar_amount]).toEqual([
-            [['iron_platebody']],
-            [['1']],
-            [['33']],
-            [['iron_bar']],
-            [['5']],
-        ]);
-        for (const [ore, bar] of [
-            ['iron_ore', 'iron_bar'],
-            ['tin_ore', 'bronze_bar'],
-            ['gold_ore', 'gold_bar'],
-        ] as const)
-            expect(paramsOf(data.objs, ore)).toContain(`smeltsto,${bar}`);
-        expect(paramsOf(data.objs, 'coal').some(x => x.startsWith('smeltsto,'))).toBe(false);
-        expect(paramsOf(data.objs, 'iron_bar')).toEqual(
-            expect.arrayContaining(['smelting_struct,smelting_iron_bar', 'smithing_anvil_struct,smithing_iron_bar']),
-        );
-        expect(paramsOf(data.structs, 'smelting_iron_bar')).toEqual(
-            expect.arrayContaining([
-                'product,iron_bar',
-                'levelrequired,15',
-                'productexp,125',
-                'ingredient,iron_ore',
-                'bar_count,1',
-            ]),
-        );
-        expect(paramsOf(data.structs, 'smelting_bronze_bar')).toEqual(
-            expect.arrayContaining([
-                'productexp,62',
-                'ingredient,copper_ore',
-                'ingredient_secondary,tin_ore',
-                'ingredient_secondary_count,1',
-            ]),
-        );
-        expect(paramsOf(data.structs, 'smelting_gold_bar')).toEqual(
-            expect.arrayContaining(['levelrequired,40', 'productexp,225', 'ingredient,gold_ore']),
-        );
-        expect(paramsOf(data.structs, 'smithing_iron_bar')).toEqual(
-            expect.arrayContaining(['levelrequired,15', 'xpperbar,250']),
-        );
-    });
-
-    test('the inline script values the families port', () => {
+describe('the script values the families port as constants (families.test.ts runs them on the real rows)', () => {
+    test('woodcutting, mining, thieving, cooking, superheat, smelting and smithing', () => {
         const woodcut = script('skill_woodcutting/scripts/woodcut.rs2');
         expect(woodcut.split('%action_delay = calc(map_clock + 3);').length - 1).toBe(2);
         expect(woodcut).toContain('def_int $deplete_chance = 8; // 1/8 chance to deplete');
@@ -196,148 +93,7 @@ describe('the game data the hand-worked cases rest on', () => {
         );
     });
 
-    test('the lure catch is read from freshfish.rs2', () => {
-        expect(readSpots(data.scripts).get('freshfish')!.catches.get('fly_fishing_rod')).toEqual({
-            tool: 'fly_fishing_rod',
-            level: 20,
-            delay: 4,
-            fish1: 'raw_trout',
-            fish2: { obj: 'raw_salmon', level: 30 },
-            bait: 'feather',
-            source: 'skill_fishing/scripts/fishing_spots/freshfish.rs2:59',
-        });
-    });
-});
-
-describe('the families on the real world (hand-worked in families.test.ts)', () => {
-    test('yew with a rune axe at Woodcutting 60', () => {
-        const yew = site('tree', 'tree:', 'yew');
-        const p = profileAt('woodcutting', 60, { tools });
-        expect(p.axe).toBe('rune_axe');
-        const m = families.get('woodcutting')!.model(yew, { tree: 'yew' }, p, world);
-        expect([m.ticksPerAttempt, m.success, m.deplete]).toEqual([4, 32 / 256, { chance: 1 / 8, respawnTicks: 199 }]);
-    });
-
-    test('iron at Varrock East with an adamant pickaxe at Mining 60', () => {
-        const iron = site('rock', 'rock:varrock-east-mine', 'iron');
-        const p = { ...profileAt('mining', 60, { tools }), pickaxe: 'adamant_pickaxe' };
-        const m = families.get('mining')!.model(iron, { rock: 'iron' }, p, world);
-        expect([m.ticksPerAttempt, m.success, m.successTicks, m.deplete]).toEqual([
-            4,
-            63495 / 65536,
-            undefined,
-            { chance: 1, respawnTicks: 19 },
-        ]);
-    });
-
-    test('trout and salmon at Lumbridge at Fishing 40', () => {
-        const spot = site('fishing-spot', 'fishing-spot:lumbridge', 'freshfish');
-        const m = families
-            .get('fishing')!
-            .model(spot, { tool: 'fly_fishing_rod' }, profileAt('fishing', 40, { tools }), world);
-        expect([m.ticksPerAttempt, m.success, m.products]).toEqual([
-            5,
-            126 / 256,
-            [
-                { obj: 'raw_trout', count: 78 / 126 },
-                { obj: 'raw_salmon', count: 48 / 126 },
-            ],
-        ]);
-    });
-
-    test('Falador guards at Thieving 40', () => {
-        const guards = site('pickpocket', 'pickpocket:falador', 'guard1');
-        expect(guards.areaPath).toContain('falador');
-        const m = families
-            .get('pickpocket')!
-            .model(guards, { npc: 'guard1' }, profileAt('thieving', 40, { tools }), world);
-        expect([m.ticksPerAttempt, m.success, m.failTicks, m.failDamage, m.products]).toEqual([
-            2,
-            126 / 256,
-            9,
-            2,
-            [{ obj: 'coins', count: 30 }],
-        ]);
-    });
-
-    test('salmon at Cooking 30: 164/256 on a fire, 173/256 on the Lumbridge cook-o-matic', () => {
-        const p = profileAt('cooking', 30, { tools });
-        const fire = world.sites.find(s => s.kind === 'fire')!;
-        expect(families.get('cooking')!.model(fire, { food: 'raw_salmon' }, p, world).products[0]).toEqual({
-            obj: 'salmon',
-            count: 164 / 256,
-        });
-        const kitchen = world.sites.find(
-            s => s.kind === 'range' && s.features.some(i => world.features[i]!.config === 'cooksquestrange'),
-        )!;
-        expect(kitchen.areaPath).toContain('lumbridge');
-        expect(families.get('cooking')!.model(kitchen, { food: 'raw_salmon' }, p, world).products[0]).toEqual({
-            obj: 'salmon',
-            count: 173 / 256,
-        });
-    });
-
-    test('superheat, smelting and smithing on a real furnace and anvil', () => {
-        const p = profileAt('smithing', 43, { tools, worn: ['staff_of_fire'] });
-        const furnace = world.sites.find(s => s.kind === 'furnace')!;
-        const anvil = world.sites.find(s => s.kind === 'anvil')!;
-        const heat = families.get('superheat')!.model(furnace, { ore: 'iron_ore' }, p, world);
-        expect([heat.ticksPerAttempt, heat.xpTenths, heat.consumes]).toEqual([
-            3,
-            { magic: 530, smithing: 125 },
-            [
-                { obj: 'iron_ore', count: 1 },
-                { obj: 'naturerune', count: 1 },
-            ],
-        ]);
-        const smelt = families.get('smelting')!.model(furnace, { bar: 'iron_bar' }, p, world);
-        expect([smelt.ticksPerAttempt, smelt.products]).toEqual([5, [{ obj: 'iron_bar', count: 0.5 }]]);
-        const lava = families
-            .get('superheat')!
-            .model(furnace, { ore: 'iron_ore' }, { ...p, worn: ['lava_battlestaff'] }, world);
-        expect(lava.consumes).toEqual(heat.consumes);
-        const smith = families.get('smithing')!.model(anvil, { product: 'iron_platebody' }, p, world);
-        expect([smith.ticksPerAttempt, smith.xpTenths, smith.batch, smith.tools]).toEqual([
-            5,
-            { smithing: 1250 },
-            5,
-            ['hammer'],
-        ]);
-    });
-});
-
-describe('spinning, fletching, firemaking and flax picking (hand-worked in families.test.ts)', () => {
-    test('the rows, structs and obj params they read', () => {
-        expect(paramsOf(data.objs, 'flax')).toContain('crafting_spinning_struct,flax');
-        expect(paramsOf(data.objs, 'wool')).toContain('crafting_spinning_struct,wool');
-        expect(paramsOf(data.structs, 'flax')).toEqual(
-            expect.arrayContaining(['product,bow_string', 'levelrequire,10', 'productexp,150', 'ingredient,flax']),
-        );
-        expect(paramsOf(data.structs, 'wool').some(x => x.startsWith('levelrequire,'))).toBe(false);
-        expect(script('skill_combat/configs/combat.param')).toContain('[levelrequire]\ntype=int\ndefault=0');
-        const normal = row('fletching_normal');
-        expect([normal.log, normal.shafts]).toEqual([[['logs']], [['15']]]);
-        const willow = row('fletching_willow');
-        expect([willow.log, willow.shafts, willow.longbow]).toEqual([
-            [['willow_logs']],
-            undefined,
-            [['unstrung_willow_longbow', '40', '415']],
-        ]);
-        const string = row('stringing_willow_longbow');
-        expect([string.item, string.product, string.level, string.experience]).toEqual([
-            [['unstrung_willow_longbow']],
-            [['willow_longbow', '1']],
-            [['40']],
-            [['415']],
-        ]);
-        expect(first(data.objs.get('unstrung_willow_longbow'), 'category')).toBe('unstrung_bow');
-        expect(first(data.objs.get('willow_logs'), 'category')).toBe('category_22');
-        expect(paramsOf(data.objs, 'willow_logs')).toEqual(
-            expect.arrayContaining(['levelrequire,30', 'productexp,900']),
-        );
-    });
-
-    test('the inline script values they port', () => {
+    test('spinning, fletching, firemaking and flax picking', () => {
         const spin = script('skill_crafting/scripts/spinning/spinning.rs2');
         expect(spin).toContain('weakqueue*(crafting_spinning, 3)($obj, $struct, $amt, loc_type, loc_coord);');
         expect(spin).toContain('weakqueue*(crafting_spinning, 2)($spinning_obj, $struct, $amt, $loc, $coord);');
@@ -369,55 +125,7 @@ describe('spinning, fletching, firemaking and flax picking (hand-worked in famil
         expect(flax).toContain('if (random(16) < 3) {\n        loc_del(10);');
     });
 
-    test('on the real Seers wheel and flax field', () => {
-        const p = profileAt('crafting', 40, { tools });
-        const wheel = world.sites.find(s => s.id === 'spinning-wheel:seers-village:0')!;
-        const spin = families.get('spinning')!.model(wheel, { obj: 'flax' }, p, world);
-        expect([spin.ticksPerAttempt, spin.start, spin.xpTenths, spin.products]).toEqual([
-            3,
-            1,
-            { crafting: 150 },
-            [{ obj: 'bow_string', count: 1 }],
-        ]);
-        const rellekka = world.sites.find(s => s.id === 'spinning-wheel:rellekka:0')!;
-        expect(families.get('spinning')!.model(rellekka, { obj: 'flax' }, p, world)).toEqual(spin);
-        const field = world.sites.find(s => s.id === 'flax:flax:0')!;
-        const pick = families.get('pick')!.model(field, {}, p, world);
-        expect([pick.ticksPerAttempt, pick.deplete, pick.features]).toEqual([
-            2,
-            { chance: 3 / 16, respawnTicks: 10 },
-            48,
-        ]);
-        const cut = families.get('fletching')!.model(field, { product: 'unstrung_willow_longbow' }, p, world);
-        const strung = families.get('fletching')!.model(field, { product: 'willow_longbow' }, p, world);
-        expect([cut.ticksPerAttempt, cut.xpTenths, strung.perTick, strung.consumes]).toEqual([
-            3,
-            { fletching: 415 },
-            5,
-            [
-                { obj: 'unstrung_willow_longbow', count: 1 },
-                { obj: 'bow_string', count: 1 },
-            ],
-        ]);
-        const fire = families
-            .get('firemaking')!
-            .model(field, { log: 'willow_logs' }, profileAt('firemaking', 30, { tools }), world);
-        expect([fire.ticksPerAttempt, fire.success, fire.xpTenths]).toEqual([4, 197 / 256, { firemaking: 900 }]);
-    });
-});
-
-describe('runecraft (hand-worked in families.test.ts)', () => {
-    test('the row, the altar param and the script lines it ports', () => {
-        const earth = row('runecraft_earth');
-        expect([earth.type, earth.level, earth.experience, earth.rune, earth.talisman, earth.multiplier]).toEqual([
-            [['4']],
-            [['9']],
-            [['65']],
-            [['earthrune']],
-            [['earth_talisman']],
-            [['26']],
-        ]);
-        expect(paramsOf(data.locs, 'earth_altar')).toContain('rune_type,4');
+    test('the runecraft script lines it ports', () => {
         const rc = script('skill_runecraft/scripts/runecraft.rs2');
         expect(rc).toContain('[oploc1,_rc_altar] @runecraft_runes;');
         const craft = rc.split('[label,runecraft_runes]')[1]!.split('\n[')[0]!;
@@ -432,20 +140,32 @@ describe('runecraft (hand-worked in families.test.ts)', () => {
         // One delay, after the runes.
         expect(craft.match(/p_delay\((\d+)\);/g)).toEqual(['p_delay(3);']);
     });
+});
 
-    test('on the real earth altar at Runecraft 55', () => {
-        const altar = world.sites.find(s => s.id === 'rc-altar:earth-altar:0')!;
+describe('the real sites the hand-worked cases stand for (their numbers are in families.test.ts)', () => {
+    test('a profile at Woodcutting 60 holds a rune axe', () => {
+        expect(profileAt('woodcutting', 60, { tools }).axe).toBe('rune_axe');
+    });
+
+    test('the Falador guards, the Lumbridge cook-o-matic and the earth altar', () => {
+        expect(site('pickpocket', 'pickpocket:falador', 'guard1').areaPath).toContain('falador');
+        const kitchen = world.sites.find(
+            s => s.kind === 'range' && s.features.some(i => world.features[i]!.config === 'cooksquestrange'),
+        )!;
+        expect(kitchen.areaPath).toContain('lumbridge');
         // The ruins outside let in only a player holding the talisman: the altar's reach says so.
-        expect(altar.reach).toEqual([['item:earth_talisman:held']]);
-        const m = families.get('runecraft')!.model(altar, {}, profileAt('runecraft', 55, { tools }), world);
-        expect([m.ticksPerAttempt, m.perTick, m.xpTenths, m.products, m.consumes, m.tools]).toEqual([
-            5,
-            28,
-            { runecraft: 65 },
-            [{ obj: 'earthrune', count: 3 }],
-            [{ obj: 'blankrune', count: 1 }],
-            ['earth_talisman'],
-        ]);
+        expect(world.sites.find(s => s.id === 'rc-altar:earth-altar:0')!.reach).toEqual([['item:earth_talisman:held']]);
+    });
+
+    test('the Rellekka wheel spins as the Seers one; the Seers flax field picks 48 plants in turn', () => {
+        const p = profileAt('crafting', 40, { tools });
+        const wheel = world.sites.find(s => s.id === 'spinning-wheel:seers-village:0')!;
+        const rellekka = world.sites.find(s => s.id === 'spinning-wheel:rellekka:0')!;
+        expect(families.get('spinning')!.model(rellekka, { obj: 'flax' }, p, world)).toEqual(
+            families.get('spinning')!.model(wheel, { obj: 'flax' }, p, world),
+        );
+        const field = world.sites.find(s => s.id === 'flax:flax:0')!;
+        expect(families.get('pick')!.model(field, {}, p, world).features).toBe(48);
     });
 });
 

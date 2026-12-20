@@ -1,372 +1,21 @@
 import { describe, expect, test } from 'bun:test';
 import { ModelError, ProfileError, type Family } from '../model/family';
-import { lootExpectation, lootRows, scaleByPlayercount, type GameData } from '../model/families/common';
+import { lootExpectation, lootRows, scaleByPlayercount } from '../model/families/common';
 import { runesPerEssence } from '../model/families/runecraft';
 import { parseCatch, readSpots } from '../model/families/fishing';
 import { buildFamilies, FAMILIES } from '../model/families/index';
 import type { Profile } from '../model/profile';
 import { SKILLS, type Skill } from '../model/server';
-import { parseConfigs } from '../sources/configs';
-import { parseDbrows } from '../sources/dbrows';
+import { parseDbrows, type DbRow } from '../sources/dbrows';
 import { WORLD_FORMAT, type Feature, type FeatureKind, type Site, type World } from '../types';
+import { gameData, withRowEdited } from './real';
 
-// Small copies of the real rows and scripts (families.real.test.ts checks the real ones still say this).
-const DBROWS = `
-[runecraft_earth]
-table=runecraft_table
-data=type,4
-data=level,9
-data=experience,65
-data=rune,earthrune
-data=talisman,earth_talisman
-data=multiplier,26
-
-[runecraft_death]
-table=runecraft_table
-data=type,13
-data=level,65
-data=experience,100
-data=rune,deathrune
-data=talisman,death_talisman
-
-[normal_tree_table]
-table=woodcutting_trees
-data=tree,tree
-data=levelrequired,0
-data=productexp,250
-data=product,logs
-data=respawnrate,0
-data=successchance,rune_axe,200,255
-
-[yew_tree_table]
-table=woodcutting_trees
-data=tree,yewtree
-data=levelrequired,60
-data=productexp,1750
-data=product,yew_logs
-data=respawnrate,200
-data=successchance,adamant_axe,12,37
-data=successchance,rune_axe,14,44
-
-[rune_essence_table]
-table=mining_table
-data=rock,blankrunestone
-data=ore_name,rune stones
-data=rock_output,blankrune
-data=rock_level,1
-data=rock_exp,50
-data=rock_successchance,256,256
-
-[copper_rock_table]
-table=mining_table
-data=rock,copperrock1
-data=ore_name,copper
-data=rock_output,copper_ore
-data=rock_level,1
-data=rock_exp,175
-data=rock_successchance,128,400
-data=rock_respawnrate,10
-
-[iron_rock_table]
-table=mining_table
-data=rock,ironrock1
-data=rock,loc_4982
-data=ore_name,iron
-data=rock_output,iron_ore
-data=rock_level,15
-data=rock_exp,350
-data=rock_successchance,96,350
-data=rock_respawnrate,20
-
-[gem_rock]
-table=mining_table
-data=rock,gemrock
-data=ore_name,gems
-data=rock_level,40
-data=rock_exp,650
-data=rock_successchance,28,70
-data=rock_respawnrate,200
-
-[pickpocket_guard]
-table=pickpocket
-data=npc,guard1
-data=level,40
-data=experience,468
-data=stun_ticks,8
-data=stun_damage,2
-data=success_chance,50,240
-data=loot,coins,30,30,128
-
-[stealing_bakery_stall]
-table=stealing
-data=loc,bakers_stall_stealing
-data=level,5
-data=experience,160
-data=respawn_ticks,8
-data=loot,cake,1,1,13,a cake
-data=loot,bread,1,1,5,some bread
-data=loot,chocolate_slice,1,1,2,a chocolate slice
-data=loot_total,20
-
-[cooking_generic_salmon]
-table=cooking_generic
-data=uncooked,raw_salmon
-data=cooked,salmon
-data=burnt,burntfish2
-data=levelrequired,25
-data=experience,900
-data=successchance,68,392
-data=successchance_cookomatic,78,402
-
-[cooking_generic_meat]
-table=cooking_generic
-data=uncooked,raw_beef
-data=cooked,cooked_meat
-data=burnt,burnt_meat
-data=levelrequired,1
-data=experience,300
-data=successchance,128,512
-data=successchance_range,1,1
-data=cantcookmessage_fire,
-
-[cooking_generic_cake]
-table=cooking_generic
-data=uncooked,uncooked_cake
-data=cooked,cake
-data=burnt,burnt_cake
-data=additional,cake_tin
-data=levelrequired,40
-data=experience,1800
-data=successchance,0,0
-data=cantcookmessage_fire,You can't cook that on a fire.
-
-[magic_spell_superheat]
-table=magic_spell_table
-data=spell,^superheat_item
-data=levelrequired,43
-data=runesrequired,naturerune,1,firerune,4,null,null
-data=experience,530
-
-[magic_staff_fire]
-table=magic_staff_table
-data=staff,staff_of_fire
-data=staff,lava_battlestaff
-data=rune,firerune
-
-[magic_staff_earth]
-table=magic_staff_table
-data=staff,staff_of_earth
-data=staff,lava_battlestaff
-data=rune,earthrune
-
-[iron_platebody]
-table=smithing
-data=ifproduct,iron_platebody
-data=product,iron_platebody
-data=product_amount,1
-data=levelrequired,33
-data=bar,iron_bar
-data=bar_amount,5
-
-[iron_dart_tip]
-table=smithing
-data=ifproduct,iron_dart_tip
-data=product,iron_dart_tip
-data=product_amount,10
-data=levelrequired,19
-data=bar,iron_bar
-data=bar_amount,1
-
-[fletching_normal]
-table=fletch_bow_table
-data=log,logs
-data=shafts,15
-data=objchoices,shortbow,longbow
-data=shortbow,unstrung_shortbow,5,50
-data=longbow,unstrung_longbow,10,100
-
-[fletching_willow]
-table=fletch_bow_table
-data=log,willow_logs
-data=objchoices,willow_shortbow,willow_longbow
-data=shortbow,unstrung_willow_shortbow,35,333
-data=longbow,unstrung_willow_longbow,40,415
-
-[stringing_willow_longbow]
-table=fletching_table
-data=item,unstrung_willow_longbow
-data=product,willow_longbow,1
-data=level,40
-data=experience,415
-
-[fletching_bronze_arrow]
-table=fletching_table
-data=item,bronze_arrowheads
-data=metal,bronze
-data=product,bronze_arrow,15
-data=level,1
-data=experience,13
-`;
-
-const OBJS = `
-[adamant_pickaxe]
-param=levelrequire,31
-param=mining_rate,3
-[rune_pickaxe]
-param=levelrequire,41
-param=mining_rate,2
-[raw_trout]
-param=fishing_struct,fishing_struct_trout
-[raw_salmon]
-param=fishing_struct,fishing_struct_salmon
-[iron_ore]
-param=smeltsto,iron_bar
-[tin_ore]
-param=smeltsto,bronze_bar
-[gold_ore]
-param=smeltsto,gold_bar
-[coal]
-[iron_bar]
-param=smelting_struct,smelting_iron_bar
-param=smithing_anvil_struct,smithing_iron_bar
-[bronze_bar]
-param=smelting_struct,smelting_bronze_bar
-[gold_bar]
-param=smelting_struct,smelting_gold_bar
-[flax]
-param=crafting_spinning_struct,flax
-[wool]
-param=crafting_spinning_struct,wool
-[logs]
-category=category_22
-param=levelrequire,1
-param=productexp,400
-[willow_logs]
-category=category_22
-param=levelrequire,30
-param=productexp,900
-[unstrung_willow_longbow]
-category=unstrung_bow
-[bronze_arrowheads]
-`;
-
-const LOCS = `
-[copperrock1]
-category=mining_rock_normal
-[ironrock1]
-category=mining_rock_fast
-[loc_4982]
-category=mining_rock_normal
-[blankrunestone]
-[earth_altar]
-param=rune_type,4
-[death_altar]
-param=rune_type,13
-[lost_altar]
-param=rune_type,99
-[gemrock]
-[range]
-category=cooking_oven
-[cooksquestrange]
-category=cooking_oven
-[fire]
-category=cooking_fire
-`;
-
-const STRUCTS = `
-[fishing_struct_trout]
-param=productexp,500
-param=success_low,32
-param=success_high,192
-[fishing_struct_salmon]
-param=productexp,700
-param=success_low,16
-param=success_high,96
-[smelting_bronze_bar]
-param=product,bronze_bar
-param=levelrequired,1
-param=productexp,62
-param=ingredient,copper_ore
-param=bar_count,1
-param=ingredient_secondary,tin_ore
-param=ingredient_secondary_count,1
-[smelting_iron_bar]
-param=product,iron_bar
-param=levelrequired,15
-param=productexp,125
-param=ingredient,iron_ore
-param=bar_count,1
-[smelting_gold_bar]
-param=product,gold_bar
-param=levelrequired,40
-param=productexp,225
-param=ingredient,gold_ore
-param=bar_count,1
-[smithing_iron_bar]
-param=levelrequired,15
-param=xpperbar,250
-[flax]
-param=product,bow_string
-param=levelrequire,10
-param=productexp,150
-param=ingredient,flax
-[wool]
-param=product,ball_of_wool
-param=productexp,25
-param=ingredient,wool
-`;
-
-// freshfish.rs2's lure trigger and continue label, cut down; memberfish's big net, whose roll is its own proc.
-const FRESHFISH = `[opnpc4,_freshfish]
-@fish_trout_salmon;
-
-[label,fish_trout_salmon]
-if (stat(fishing) < 20) {
-    return;
-}
-if (~check_fish_equipment(fly_fishing_rod) = false) {
-    return;
-}
-if (%action_delay < map_clock) {
-    %action_delay = calc(map_clock + 4);
-} else if (%action_delay = map_clock) {
-    if (stat(fishing) >= 30) {
-        ~fish_roll(raw_trout, raw_salmon, fly_fishing_rod, feather);
-    } else {
-        ~fish_roll(raw_trout, null, fly_fishing_rod, feather);
-    }
-}
-p_opnpc(4);
-`;
-const MEMBERFISH = `[opnpc4,_memberfish] @fish_mackerel;
-[label,fish_mackerel]
-if (~check_fish_equipment(big_net) = false) {
-    return;
-}
-if (%action_delay < map_clock) {
-    %action_delay = calc(map_clock + 5);
-} else if (%action_delay = map_clock) {
-    ~fish_roll_big_net;
-}
-`;
-
-const data: GameData = {
-    dbrows: parseDbrows(DBROWS),
-    objs: parseConfigs(OBJS),
-    locs: parseConfigs(LOCS),
-    structs: parseConfigs(STRUCTS),
-    npcs: new Map(),
-    params: new Map(),
-    constants: new Map(),
-    scripts: [
-        ['skill_fishing/scripts/fishing_spots/freshfish.rs2', FRESHFISH],
-        ['skill_fishing/scripts/fishing_spots/memberfish.rs2', MEMBERFISH],
-    ],
-};
+// The cases run on the real game data; the sites and worlds they run at are small ones built here.
+const data = gameData();
 const families = buildFamilies(data);
 const family = (id: string): Family => families.get(id)!;
-/** The families over `dbrows` in place of DBROWS. */
-const withRows = (dbrows: string) => buildFamilies({ ...data, dbrows: parseDbrows(dbrows) });
+/** The families over the real rows, with row `name`'s data passed through `edit` (real.ts withRowEdited). */
+const withRow = (name: string, edit: (d: DbRow['data']) => DbRow['data']) => buildFamilies(withRowEdited(name, edit));
 
 /** A site of `kind` holding one feature per [config, subtype], and the world they are in. */
 function at(kind: FeatureKind, features: [config: string, subtype: string][]): { site: Site; world: World } {
@@ -423,18 +72,34 @@ const profile = (level: number, tools: Partial<Profile> = {}): Profile => ({
 });
 
 /** What running a family throws (it must throw). */
-function thrown(id: string, where: { site: Site; world: World }, params: unknown, p: Profile): unknown {
+function thrown(
+    id: string,
+    where: { site: Site; world: World },
+    params: unknown,
+    p: Profile,
+    from: Map<string, Family> = families,
+): unknown {
     try {
-        family(id).model(where.site, params, p, where.world);
+        from.get(id)!.model(where.site, params, p, where.world);
     } catch (e) {
         return e;
     }
     throw new Error(`${id} modelled it`);
 }
 
-/** Runs a family, expecting a ModelError whose message matches `re` that is not a ProfileError: a site, param or data fault. */
-function fails(id: string, where: { site: Site; world: World }, params: unknown, p: Profile, re: RegExp): void {
-    const e = thrown(id, where, params, p);
+/**
+ * Runs a family (of `from`, the real data's by default), expecting a ModelError whose message matches `re` that is not
+ * a ProfileError: a site, param or data fault.
+ */
+function fails(
+    id: string,
+    where: { site: Site; world: World },
+    params: unknown,
+    p: Profile,
+    re: RegExp,
+    from: Map<string, Family> = families,
+): void {
+    const e = thrown(id, where, params, p, from);
     expect(e).toBeInstanceOf(ModelError);
     expect(e).not.toBeInstanceOf(ProfileError);
     expect((e as Error).message).toMatch(re);
@@ -524,7 +189,12 @@ describe('woodcutting', () => {
         fails('woodcutting', yew, { tree: 'magic' }, rune, /has no tree magic/);
         refuses('woodcutting', yew, { tree: 'yew' }, profile(59, { axe: 'rune_axe' }), /needs woodcutting 60.*has 59/);
         refuses('woodcutting', yew, {}, profile(60), /needs an axe/);
-        fails('woodcutting', yew, {}, profile(60, { axe: 'bronze_axe' }), /no successchance for bronze_axe/);
+        // The real yew row has a chance for every axe: drop bronze's.
+        const noBronze = withRow('yew_tree_table', d => ({
+            ...d,
+            successchance: d.successchance!.filter(([axe]) => axe !== 'bronze_axe'),
+        }));
+        fails('woodcutting', yew, {}, profile(60, { axe: 'bronze_axe' }), /no successchance for bronze_axe/, noBronze);
         fails('woodcutting', yew, { axe: 'rune_axe' }, rune, /no param axe/);
         fails('woodcutting', at('rock', [['ironrock1', 'iron']]), {}, rune, /rock site, not a tree site/);
         const mixed = at('tree', [
@@ -611,6 +281,40 @@ describe('mining', () => {
 
 describe('fishing', () => {
     const lure = at('fishing-spot', [['fishing_spot_lure', 'freshfish']]);
+    // The parser's inputs, whose line numbers and ops are this case's own, not the real files': freshfish.rs2's lure
+    // trigger and label, cut down; memberfish's big net, whose roll is its own proc.
+    const FRESHFISH = `[opnpc4,_freshfish]
+@fish_trout_salmon;
+
+[label,fish_trout_salmon]
+if (stat(fishing) < 20) {
+    return;
+}
+if (~check_fish_equipment(fly_fishing_rod) = false) {
+    return;
+}
+if (%action_delay < map_clock) {
+    %action_delay = calc(map_clock + 4);
+} else if (%action_delay = map_clock) {
+    if (stat(fishing) >= 30) {
+        ~fish_roll(raw_trout, raw_salmon, fly_fishing_rod, feather);
+    } else {
+        ~fish_roll(raw_trout, null, fly_fishing_rod, feather);
+    }
+}
+p_opnpc(4);
+`;
+    const MEMBERFISH = `[opnpc4,_memberfish] @fish_mackerel;
+[label,fish_mackerel]
+if (~check_fish_equipment(big_net) = false) {
+    return;
+}
+if (%action_delay < map_clock) {
+    %action_delay = calc(map_clock + 5);
+} else if (%action_delay = map_clock) {
+    ~fish_roll_big_net;
+}
+`;
 
     test('parseCatch reads a spot label; readSpots finds it by the spot subtype', () => {
         expect(parseCatch(FRESHFISH.split('\n\n')[1]!, 'f:4')).toEqual({
@@ -634,7 +338,10 @@ describe('fishing', () => {
             .replace(/raw_trout/g, 'raw_shrimp')
             .replace(/feather/g, 'null');
         expect(parseCatch(shrimp, 's:1')!.level).toBe(1);
-        const spots = readSpots(data.scripts);
+        const spots = readSpots([
+            ['skill_fishing/scripts/fishing_spots/freshfish.rs2', FRESHFISH],
+            ['skill_fishing/scripts/fishing_spots/memberfish.rs2', MEMBERFISH],
+        ]);
         expect([...spots.get('freshfish')!.catches.keys()]).toEqual(['fly_fishing_rod']);
         expect(spots.get('freshfish')!.catches.get('fly_fishing_rod')!.source).toBe(
             'skill_fishing/scripts/fishing_spots/freshfish.rs2:4',
@@ -709,7 +416,13 @@ describe('fishing', () => {
 
     test('fails with a reason', () => {
         refuses('fishing', lure, { tool: 'fly_fishing_rod' }, profile(19), /needs fishing 20/);
-        fails('fishing', lure, { tool: 'harpoon' }, profile(40), /no harpoon catch \(modelled: fly_fishing_rod\)/);
+        fails(
+            'fishing',
+            lure,
+            { tool: 'harpoon' },
+            profile(40),
+            /no harpoon catch \(modelled: fishing_rod, fly_fishing_rod\)/,
+        );
         fails('fishing', lure, {}, profile(40), /needs a tool param/);
         fails('fishing', lure, { tool: 1 }, profile(40), /tool must be a string/);
         const big = at('fishing-spot', [['fishing_spot_big', 'memberfish']]);
@@ -746,10 +459,15 @@ describe('pickpocket', () => {
         expect(() => lootRows(parseDbrows('[r]\ntable=pickpocket\ndata=loot,coins,x,30,128')[0]!)).toThrow(
             /r has a malformed loot\[0\]: coins,x,30,128/,
         );
-        const stunless = parseDbrows(DBROWS.replace('data=stun_ticks,8', 'data=stun_ticks,0'));
-        const zero = buildFamilies({ ...data, dbrows: stunless }).get('pickpocket')!;
+        const zero = withRow('pickpocket_guard', d => ({ ...d, stun_ticks: [['0']] })).get('pickpocket')!;
         expect(() => zero.model(guards.site, { npc: 'guard1' }, profile(40), guards.world)).toThrow(/stun_ticks 0/);
-        fails('pickpocket', at('pickpocket', [['man', 'man']]), {}, profile(40), /no pickpocket row lists npc man/);
+        fails(
+            'pickpocket',
+            at('pickpocket', [['chicken', 'chicken']]),
+            {},
+            profile(40),
+            /no pickpocket row lists npc chicken/,
+        );
     });
 });
 
@@ -773,8 +491,10 @@ describe('stall', () => {
 
     test('fails with a reason', () => {
         refuses('stall', bakery, {}, profile(4), /needs thieving 5/);
-        const bad = parseDbrows(DBROWS.replace('data=loot,cake,1,1,13,a cake', 'data=loot,cake,1,,13,a cake'));
-        const stall = buildFamilies({ ...data, dbrows: bad }).get('stall')!;
+        const stall = withRow('stealing_bakery_stall', d => ({
+            ...d,
+            loot: [['cake', '1', '', '13', 'a cake'], ...d.loot!.slice(1)],
+        })).get('stall')!;
         expect(() => stall.model(bakery.site, {}, profile(5), bakery.world)).toThrow(/malformed loot\[0\]/);
         fails('stall', bakery, { stall: 'tea_stall' }, profile(5), /has no stall tea_stall/);
     });
@@ -809,16 +529,20 @@ describe('cooking', () => {
         ]);
         const salmon = family('cooking').model(kitchen.site, { food: 'raw_salmon' }, profile(30), kitchen.world);
         expect(salmon.products[0]).toEqual({ obj: 'salmon', count: 173 / 256 });
-        // A range uses successchance_range when the row has one (:117-122): 1,1 never burns.
+        // A range uses successchance_range when the row has one (:117-122): 1,1 never burns. No real row has a range
+        // chance of 1,1 with a fire chance that rolls (seaweed's fire is 1,1 too): the beef row is given one.
         const range = at('range', [['range', '']]);
-        const beef = family('cooking').model(range.site, { food: 'raw_beef' }, profile(1), range.world);
+        const rangeBeef = withRow('cooking_generic_beef', d => ({ ...d, successchance_range: [['1', '1']] }));
+        const beef = rangeBeef.get('cooking')!.model(range.site, { food: 'raw_beef' }, profile(1), range.world);
         expect(beef.products).toEqual([{ obj: 'cooked_meat', count: 1 }]);
         // On a fire the same row rolls 128,512: at 1, 128 + 0 + 1 = 129/256.
         expect(
-            family('cooking').model(fire.site, { food: 'raw_beef' }, profile(1), fire.world).products[0]!.count,
+            rangeBeef.get('cooking')!.model(fire.site, { food: 'raw_beef' }, profile(1), fire.world).products[0]!.count,
         ).toBe(129 / 256);
-        // 0,0 always burns (:144-145), still a 3-tick item, and its additional item comes either way (:192-194).
-        const cake = family('cooking').model(range.site, { food: 'uncooked_cake' }, profile(40), range.world);
+        // 0,0 always burns (:144-145), still a 3-tick item, and its additional item comes either way (:192-194). No
+        // real row is 0,0: the cake row made one.
+        const burnt = withRow('cooking_generic_cake', d => ({ ...d, successchance: [['0', '0']] }));
+        const cake = burnt.get('cooking')!.model(range.site, { food: 'uncooked_cake' }, profile(40), range.world);
         expect(cake.xpTenths).toEqual({ cooking: 0 });
         expect(cake.products).toEqual([
             { obj: 'burnt_cake', count: 1 },
@@ -828,7 +552,7 @@ describe('cooking', () => {
 
     test('fails with a reason', () => {
         refuses('cooking', fire, { food: 'raw_salmon' }, profile(24), /needs cooking 25/);
-        fails('cooking', fire, { food: 'raw_shark' }, profile(99), /no cooking_generic row cooks raw_shark/);
+        fails('cooking', fire, { food: 'iron_ore' }, profile(99), /no cooking_generic row cooks iron_ore/);
         fails('cooking', fire, {}, profile(99), /needs a food param/);
         fails('cooking', fire, { food: 'uncooked_cake' }, profile(99), /can't be cooked on site fire:test:0/);
         fails('cooking', at('tree', [['tree', 'normal']]), { food: 'raw_salmon' }, profile(99), /not a range or fire/);
@@ -872,6 +596,7 @@ describe('superheat', () => {
     test('a lava battlestaff, in the fire and the earth staff rows, saves the fire runes too', () => {
         // magic_staff_table: lava_battlestaff in magic_staff_fire and magic_staff_earth; ~staff_runes (magic.rs2:53-88)
         // frees every rune of the worn staff's rows. Superheat takes no earth: 1 nature is left.
+        expect(data.dbrows.find(r => r.row === 'magic_staff_earth')!.data.staff).toContainEqual(['lava_battlestaff']);
         const m = family('superheat').model(
             rocks.site,
             { ore: 'iron_ore' },
@@ -954,6 +679,8 @@ describe('smelting', () => {
         expect([m.xpTenths, m.consumes]).toEqual([{ smithing: 562 }, [{ obj: 'gold_ore', count: 1 }]]);
         const bare = family('smelting').model(furnace.site, { bar: 'gold_bar' }, profile(40), furnace.world);
         expect(bare.xpTenths).toEqual({ smithing: 225 });
+        // smelting_gold_bar's levelrequired 40.
+        refuses('smelting', furnace, { bar: 'gold_bar' }, profile(39), /needs smithing 40/);
     });
 
     test('bronze takes a copper and a tin a bar', () => {
@@ -1000,7 +727,13 @@ describe('smithing', () => {
     test('fails with a reason', () => {
         refuses('smithing', anvil, { product: 'iron_platebody' }, profile(32), /needs smithing 33/);
         refuses('smithing', anvil, { product: 'iron_platebody' }, profile(14), /working iron_bar needs smithing 15/);
-        fails('smithing', anvil, { product: 'rune_platebody' }, profile(99), /no smithing row makes rune_platebody/);
+        fails(
+            'smithing',
+            anvil,
+            { product: 'dragon_platebody' },
+            profile(99),
+            /no smithing row makes dragon_platebody/,
+        );
         fails('smithing', anvil, {}, profile(99), /needs a product param/);
         // Dart tips wait on Tourist Trap's ^desertrescue_learned_darts (smithing.rs2:224-230).
         fails(
@@ -1124,16 +857,15 @@ describe('fletching', () => {
 
     test('a bow two rows make fails the build of the family, naming both', () => {
         expect(() =>
-            withRows(DBROWS.replace('data=shortbow,unstrung_willow_shortbow', 'data=shortbow,unstrung_longbow')),
+            withRow('fletching_willow', d => ({ ...d, shortbow: [['unstrung_longbow', '35', '333']] })),
         ).toThrow('fletch_bow_table cuts unstrung_longbow in both fletching_normal and fletching_willow');
         expect(() =>
-            withRows(
-                DBROWS.replace(
-                    'data=item,bronze_arrowheads\ndata=metal,bronze\ndata=product,bronze_arrow,15',
-                    'data=item,unstrung_willow_longbow\ndata=metal,bronze\ndata=product,willow_longbow,15',
-                ),
-            ),
-        ).toThrow('fletching_table strings willow_longbow in both stringing_willow_longbow and fletching_bronze_arrow');
+            withRow('fletching_bronze_arrow', d => ({
+                ...d,
+                item: [['unstrung_willow_longbow']],
+                product: [['willow_longbow', '15']],
+            })),
+        ).toThrow('fletching_table strings willow_longbow in both fletching_bronze_arrow and stringing_willow_longbow');
     });
 });
 

@@ -5,8 +5,6 @@ import { expectedSwings, hitpointsXpPerKill, type Swing } from '../model/combat'
 import { DEATH_SOURCE, MELEE_IMMUNE_NPC, readDeathTicks } from '../model/families/combat';
 import { buildFamilies } from '../model/families/index';
 import { ModelError, ProfileError, type ActionModel } from '../model/family';
-import { readEquipment } from '../model/items';
-import { readNpcCombat } from '../model/npcs';
 import { profileOf, readTools, type Profile } from '../model/profile';
 import { resourceCap } from '../model/rate';
 import { SKILLS, type Skill } from '../model/server';
@@ -18,8 +16,6 @@ const data = gameData();
 const combat = buildFamilies(data).get('combat')!;
 const world = realWorld();
 const tools = readTools(data.objs);
-const npcs = readNpcCombat(data);
-const equipment = readEquipment(data);
 
 const profile = (levels: Partial<Record<Skill, number>>, worn: string[] = []): Profile =>
     profileOf(Object.fromEntries(SKILLS.map(s => [s, levels[s] ?? 1])) as Record<Skill, number>, { tools, worn });
@@ -67,42 +63,10 @@ function npcSwingsBySum(swing: Swing, hp: number, playerRate: number, npcRate: n
     return sum;
 }
 
-describe('the game data the hand-worked cases rest on', () => {
-    test('npcs, the scimitars and the death delay', () => {
-        const giant = npcs('giant');
-        expect([giant.levels, giant.attackBonus, giant.strengthBonus, giant.defenceBonus.slash]).toEqual([
-            { attack: 18, defence: 26, strength: 22, hitpoints: 35, ranged: 1, magic: 1 },
-            18,
-            16,
-            0,
-        ]);
-        expect([giant.attackRate, giant.damageType, giant.respawnRate, giant.aiOverrides]).toEqual([
-            6,
-            'crush',
-            60,
-            [],
-        ]);
-        const moss = npcs('mossgiant');
-        expect([moss.levels.attack, moss.levels.defence, moss.levels.strength, moss.levels.hitpoints]).toEqual([
-            30, 30, 30, 60,
-        ]);
-        expect([moss.attackBonus, moss.strengthBonus, moss.defenceBonus.slash, moss.attackRate]).toEqual([
-            33, 31, 0, 6,
-        ]);
-        const chicken = npcs('chicken');
-        expect([chicken.levels.defence, chicken.levels.hitpoints, chicken.defenceBonus.crush]).toEqual([1, 3, -42]);
-        expect([chicken.levels.strength, chicken.strengthBonus, chicken.respawnRate, chicken.retreat]).toEqual([
-            1, -42, 50, 1,
-        ]);
-        const mith = equipment('mithril_scimitar');
-        expect([mith.bonuses.slashattack, mith.bonuses.strengthbonus, mith.bonuses.crushdefence]).toEqual([21, 20, 0]);
-        expect(mith.attackRate).toBe(4);
-        const rune = equipment('rune_scimitar');
-        expect([rune.bonuses.slashattack, rune.bonuses.strengthbonus, rune.attackRate]).toEqual([45, 44, 4]);
-        expect(readDeathTicks(readFileSync(join(SCRIPTS, DEATH_SOURCE), 'utf8'))).toEqual({
-            value: 4,
-            at: `${DEATH_SOURCE}:24`,
-        });
+test('the death delay is read from the real npc_death.rs2: 4 ticks', () => {
+    expect(readDeathTicks(readFileSync(join(SCRIPTS, DEATH_SOURCE), 'utf8'))).toEqual({
+        value: 4,
+        at: `${DEATH_SOURCE}:24`,
     });
 });
 
