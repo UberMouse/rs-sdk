@@ -1,0 +1,143 @@
+// Combat targets: name, level and range filters, the level limit, fight and kill state, the pick, the finisher.
+import { type BotWorldState, type NearbyNpc } from '../../../sdk/types';
+import { ATTACK_OPTION } from '../../actions/attack';
+import { outsideSighting, type Sighting, WILDERNESS_MARGIN } from '../../lib/area-watch';
+import { inArea } from '../../lib/area';
+import { attackers, PLAYER_TARGET_OFFSET, recentlyHit } from '../../lib/interrupts';
+import { squareReachesWilderness } from '../../lib/wilderness';
+import { exactName } from '../../lib/util';
+import { foodInInventory } from '../../lib/eat-step';
+import { type CombatParams, type Ctx, FINISH_COOLDOWN_TICKS, finisherFor, NO_FOOD_MAX_NPC_LEVEL } from './params';
+
+/**
+ * The bot has a target and is fighting it. `combat.inCombat` alone stays true for about 20 ticks after the
+ * kill (the combat timer, with `targetIndex` already -1): waiting for it to clear idles through the ticks the
+ * next attack could use, and holds loot back. The target is what the next step needs.
+ */
+export const fighting = (s: BotWorldState) => !!s.player?.combat.inCombat && s.player.combat.targetIndex >= 0;
+
+/** Highest NPC combat level to fight; without food the engine can only wait out low HP, so it is capped. */
+export function levelLimit(s: BotWorldState, p: CombatParams) {
+    const limit = uncappedLimit(s, p);
+    return foodInInventory(s, p) ? limit : Math.min(limit, NO_FOOD_MAX_NPC_LEVEL);
+}
+
+/** The level limit before the no-food cap: combat level + `maxLevelGap`. */
+const uncappedLimit = (s: BotWorldState, p: CombatParams) => (s.player?.combatLevel ?? 0) + p.maxLevelGap;
+
+/** True when the no-food cap, not combat level + `maxLevelGap`, is what holds the limit down. */
+export const cappedWithoutFood = (s: BotWorldState, p: CombatParams) =>
+    !foodInInventory(s, p) && uncappedLimit(s, p) > NO_FOOD_MAX_NPC_LEVEL;
+
+export const matches = (npc: NearbyNpc, p: CombatParams) => exactName(p.target).test(npc.name);
+
+/** The NPC's combat level passes the `level` / `minLevel` / `maxLevel` filter. */
+export const levelWanted = (npc: NearbyNpc, p: CombatParams) =>
+    (p.level === undefined || npc.combatLevel === p.level) &&
+    (p.minLevel === undefined || npc.combatLevel >= p.minLevel) &&
+    (p.maxLevel === undefined || npc.combatLevel <= p.maxLevel);
+
+/** The target as the filter names it, for messages: `Monk of Zamorak (level 30)`. */
+export function targetLabel(p: CombatParams): string {
+    const range =
+        p.level !== undefined
+            ? `level ${p.level}`
+            : p.minLevel !== undefined || p.maxLevel !== undefined
+              ? `level ${p.minLevel ?? 1}-${p.maxLevel ?? '+'}`
+              : '';
+    return range ? `${p.target} (${range})` : p.target;
+}
+
+/** `visible` mode only (Wilderness coordinates apply on the surface, hence `level === 0`): the point is on the surface within WILDERNESS_MARGIN of the Wilderness, where the bot must not go. */
+const nearWilderness = (state: BotWorldState, p: CombatParams, at: { x: number; z: number }) =>
+    p.targetRange === 'visible' && state.player?.level === 0 && squareReachesWilderness(at.x, at.z, WILDERNESS_MARGIN);
+
+/** A target or loot at `at` is allowed by the range mode: inside the area, or (visible) anywhere safe in view. */
+export const inRange = (state: BotWorldState, p: CombatParams, at: { x: number; z: number }) =>
+    p.targetRange === 'visible' ? !nearWilderness(state, p, at) : inArea(p.area, at);
+
+/** The NPC is listed at 0 HP. */
+export const npcDead = (n: NearbyNpc) => n.hp === 0 || n.healthPercent === 0;
+
+/** The engaged NPC is gone from view, or still listed at 0 HP. */
+export const targetEnded = (state: BotWorldState, e: { index: number; name: string }) => {
+    const npc = state.nearbyNpcs.find(n => n.index === e.index && n.name === e.name);
+    return !npc || npcDead(npc);
+};
+
+/** A matching NPC the bot may attack now, wherever it stands: free, reachable, attackable, of a level the task wants. */
+const freeTarget = (n: BotWorldState['nearbyNpcs'][number], p: CombatParams) =>
+    matches(n, p) &&
+    n.reachable !== false &&
+    !n.inCombat &&
+    levelWanted(n, p) &&
+    n.options.some(o => ATTACK_OPTION.test(o));
+
+/**
+ * Diagnostic only: the nearest free in-limit target in view outside the area, for the idle count. Nothing in
+ * `visible` mode (it takes those) and nothing within WILDERNESS_MARGIN of the Wilderness (never taken).
+ */
+export function outsideTarget(state: BotWorldState, p: CombatParams): Sighting | undefined {
+    if (p.targetRange !== 'area') return undefined;
+    const limit = levelLimit(state, p);
+    return outsideSighting(state, p.area, state.nearbyNpcs, n => freeTarget(n, p) && n.combatLevel <= limit);
+}
+
+/**
+ * The in-limit target: first a matching NPC that is already fighting the bot (the server refuses an attack on
+ * any other NPC while one is on the bot, "I'm already under attack!", and the bot would repeat it until the
+ * attacker died to its auto-retaliate), else the nearest free one, or else a free matching NPC that is too strong.
+ */
+export function pickTarget(state: BotWorldState, p: CombatParams) {
+    const limit = levelLimit(state, p);
+    // `attackers` cannot tell the bot's attacker from an NPC fighting another player; a recent hit on the bot can,
+    // and so can having no listed player (Elvarg faces the bot long before its first hit; a player the client does
+    // not list cannot be seen, so this is a heuristic). Whatever the hit, an NPC facing a listed player, or one a
+    // listed player targets, is that player's fight.
+    const mine = recentlyHit(state) || state.nearbyPlayers.length === 0;
+    const othersFight = (n: BotWorldState['nearbyNpcs'][number]) =>
+        state.nearbyPlayers.some(
+            pl =>
+                n.targetIndex - PLAYER_TARGET_OFFSET === pl.index ||
+                (pl.combatTargetType === 'npc' && pl.combatTargetIndex === n.index),
+        );
+    const attacker = (mine ? attackers(state) : []).find(
+        n =>
+            !othersFight(n) &&
+            matches(n, p) &&
+            n.reachable !== false &&
+            n.combatLevel <= limit &&
+            n.options.some(o => ATTACK_OPTION.test(o)),
+    );
+    if (attacker) return { target: attacker, tooStrong: undefined, limit };
+    const candidates = state.nearbyNpcs.filter(n => freeTarget(n, p) && inRange(state, p, n));
+    const target = candidates.filter(n => n.combatLevel <= limit).sort((a, b) => a.distance - b.distance)[0];
+    return { target, tooStrong: candidates.find(n => n.combatLevel > limit), limit };
+}
+
+/** The NPC the bot is fighting if it is a `finisher` target at or under its finishing HP, with its finisher. */
+export function finishDue(ctx: Ctx, state: BotWorldState) {
+    const { params: p, memory: m } = ctx;
+    const fin = p.finisher ? finisherFor(p.target) : undefined;
+    const me = state.player;
+    if (!fin || !me || me.combat.targetType !== 'npc' || me.combat.targetIndex < 0) return undefined;
+    const npc = state.nearbyNpcs.find(n => n.index === me.combat.targetIndex);
+    if (!npc || !matches(npc, p) || npc.hp === null || npc.hp <= 0 || npc.hp > fin.hp) return undefined;
+    if (m.finishedUse?.index === npc.index && state.tick - m.finishedUse.tick < FINISH_COOLDOWN_TICKS) return undefined;
+    return { npc, ...fin };
+}
+
+/**
+ * Combat may start in a fight (arriving at aggressive hill giants, an attack mid-plan, a mining phase swarmed in a
+ * dungeon) when something faces the bot and at least one such attacker is a target of this task, or every one is
+ * winnable (its level no higher than the bot's). Fighting is this task's purpose, and the plan has no other way
+ * out: eat/interact tasks are refused under attack. Low HP does not refuse: the low-HP guard eats during the run.
+ * An unknown attacker (a hit with none next to the bot) keeps the engine's refusal. The pick step fights the
+ * attacker first.
+ */
+export function startsInCombat(p: CombatParams, state: BotWorldState): boolean {
+    const foes = attackers(state);
+    const me = state.player;
+    if (!me || foes.length === 0) return false;
+    return foes.some(n => matches(n, p)) || foes.every(n => n.combatLevel <= me.combatLevel);
+}

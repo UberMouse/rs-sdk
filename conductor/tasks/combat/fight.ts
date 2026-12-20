@@ -1,0 +1,254 @@
+// Combat fight helpers: gear, style, spell, prayer and dialog checks, kill counting, the kill wait and the attack.
+import { type BotWorldState, type NearbyNpc } from '../../../sdk/types';
+import { attack } from '../../actions/attack';
+import { prayerActive, prayerIndex } from '../../actions/prayer';
+import { walkTo } from '../../actions/walk';
+import { type Op, ticks, wait } from '../../core/op';
+import { trackIdle } from '../../lib/area-watch';
+import { returnToAreaStep } from '../../lib/area';
+import { attackers, isLevelUp } from '../../lib/interrupts';
+import { COMBAT_SPELLS, STAFF_RUNES } from '../../lib/spells';
+import { type Outcome, type Step } from '../../lib/task';
+import { countItems, exactName, findSkill } from '../../lib/util';
+import { wantsToEat } from '../../lib/eat-step';
+import {
+    ATTACK_WALK_BEYOND,
+    AFTER_WALK_TICKS,
+    type CombatMemory,
+    type CombatParams,
+    type Ctx,
+    DIALOG_LAG_TICKS,
+    FIGHT_SLICE_TICKS,
+    FIGHT_TIMEOUT_MS,
+    FIGHT_TIMEOUT_TICKS,
+    LEVEL_UP_WAIT_TICKS,
+    NO_AMMO_GRACE_TICKS,
+    NO_FREE_REACHABLE,
+    NO_TARGET_LIMIT,
+    NO_TARGET_WAIT_TICKS,
+    NOTHING_REACHED,
+} from './params';
+import { observed, observeGround, wantedGroundItems } from './loot';
+import { cappedWithoutFood, finishDue, fighting, outsideTarget, pickTarget, targetEnded, targetLabel } from './targets';
+
+export const worn = (s: BotWorldState, name: string) => s.equipment.some(i => exactName(name).test(i.name));
+export const carried = (s: BotWorldState, name: string) => s.inventory.some(i => exactName(name).test(i.name));
+export const wornOrCarried = (s: BotWorldState, name: string) => worn(s, name) || carried(s, name);
+
+/** Ammunition left, worn plus carried (a stack counts as its size). */
+export const ammoLeft = (s: BotWorldState, name: string) =>
+    [...s.inventory, ...s.equipment].filter(i => exactName(name).test(i.name)).reduce((n, i) => n + i.count, 0);
+
+/** The style that trains `skill`, preferring one that trains only it (not a controlled style). */
+export function styleFor(s: BotWorldState, skill: string) {
+    const styles = s.combatStyle?.styles.filter(o => o.trainsSkills.includes(skill)) ?? [];
+    return styles.find(o => o.trainsSkills.length === 1) ?? styles[0];
+}
+
+/** Why the spell cannot be cast from this state (level, or a rune short that no worn staff covers), or null. */
+export function refuseSpell(s: BotWorldState, p: CombatParams): string | null {
+    if (!p.spell) return 'Magic needs `spell` (e.g. "Wind Strike")';
+    const spell = COMBAT_SPELLS[p.spell];
+    const level = findSkill(s, 'Magic')?.level ?? 0;
+    if (level < spell.level) return `${p.spell} needs Magic ${spell.level}, the bot has ${level}`;
+    // Only a worn staff counts, and only for its own element's rune.
+    const supplied = s.equipment.map(i => STAFF_RUNES[i.name]).find(Boolean);
+    for (const [rune, n] of Object.entries(spell.runes)) {
+        if (rune === supplied) continue;
+        const have = countItems(s, exactName(rune));
+        if (have < n) return `${p.spell} needs ${n} ${rune}, the bot has ${have}`;
+    }
+    return null;
+}
+
+/** The configured prayers that are off. */
+export const prayersOff = (s: BotWorldState, p: CombatParams) =>
+    p.prayers.filter(n => !prayerActive(s, prayerIndex(n) ?? -1));
+
+const notContinue = (x: string) => x !== '' && !/^click here to continue$/i.test(x.trim());
+/**
+ * A dialog's text for a log or a reason: what the NPC says, or the choices on offer. The "Click here to
+ * continue" button label is dropped: the speaker and the line sit in `allComponents` beside it.
+ */
+export const dialogText = (s: BotWorldState) => {
+    const choices = s.dialog.options.map(o => o.text).filter(notContinue);
+    const shown = choices.length > 0 ? choices : (s.dialog.allComponents ?? []).map(c => c.text);
+    const parts = [...new Set([s.dialog.text ?? '', ...shown].filter(notContinue))];
+    return (parts.length > 0 ? parts.join(' | ') : s.dialog.options.map(o => o.text).join(' | ')).slice(0, 80);
+};
+/** What the dialog shows, to tell that a click moved it to another page. */
+export const dialogPage = (s: BotWorldState) =>
+    JSON.stringify([
+        s.dialog.pageId,
+        s.dialog.text,
+        s.dialog.options.map(o => o.text),
+        s.dialog.allComponents?.map(c => c.text),
+    ]);
+/**
+ * A dialog `stopOnDialog` leaves for the next phase: open, and neither a level-up box nor (`unlock`) the unlock page
+ * after one's click. The step passes whether it is within UNLOCK_PAGE_TICKS of its click; the engine's hook has no
+ * click memory and takes any unlock-looking page as one, the safe side (an eat may then close it).
+ */
+export const keptDialog = (s: BotWorldState, unlock: boolean) => s.dialog.isOpen && !isLevelUp(s) && !unlock;
+/** How long after a level-up click an unlock page still counts as part of it. */
+export const UNLOCK_PAGE_TICKS = LEVEL_UP_WAIT_TICKS + 2;
+
+/**
+ * Counts the kill of the NPC the bot was fighting once it is gone or at 0 HP, and forgets it. Waits for the fight to
+ * end unless `atEnd` (the run is over: `inCombat` outlasts a kill by ~20 ticks). An NPC still alive stays uncounted:
+ * a fight that broke off is no kill. A guard can cut a wait short, so any step may be the first to see the end.
+ */
+export function settleKill(ctx: Ctx, state: BotWorldState = ctx.state(), atEnd = false) {
+    const e = ctx.memory.fightTarget;
+    if (!e || (!atEnd && fighting(state)) || !targetEnded(state, e)) return;
+    if (isTarget(ctx, e)) ctx.memory.kills++;
+    ctx.memory.fightTarget = null;
+}
+
+/** The NPC is of the kind `target` names (an attacker of another kind that the bot fought back is no kill of it). */
+const isTarget = (ctx: Ctx, e: { name: string }) => exactName(ctx.params.target).test(e.name);
+
+/** Kills of `target` so far, counting the one just ended that no step has settled yet. A pure read. */
+export function killsSoFar(ctx: Ctx, state: BotWorldState): number {
+    const e = ctx.memory.fightTarget;
+    const pending = e && !fighting(state) && targetEnded(state, e) && isTarget(ctx, e) ? 1 : 0;
+    return ctx.memory.kills + pending;
+}
+
+/** Makes `next` the fight target, first settling the previous one: counted if gone or at 0 HP, else dropped. */
+export function setFightTarget(ctx: Ctx, state: BotWorldState, next: { index: number; name: string }) {
+    const prev = ctx.memory.fightTarget;
+    if (prev && prev.index !== next.index && targetEnded(state, prev) && isTarget(ctx, prev)) ctx.memory.kills++;
+    ctx.memory.fightTarget = { index: next.index, name: next.name };
+}
+
+/** Remembers the NPC the bot is fighting, for `settleKill`. */
+export function noteEngaged(ctx: Ctx, state: BotWorldState) {
+    const p = state.player;
+    if (!p || !fighting(state) || p.combat.targetType !== 'npc') return;
+    if (ctx.memory.fightTarget?.index === p.combat.targetIndex) return;
+    const npc = state.nearbyNpcs.find(n => n.index === p.combat.targetIndex);
+    if (npc) setFightTarget(ctx, state, npc);
+}
+
+/**
+ * Wait one slice for the kill, waking early for the eat step. The guards stay on: the low-HP guard
+ * cancels the wait and eats, death ends the run, and the fight's clock survives into the next slice.
+ */
+export function* waitForKill(ctx: Ctx): Op<Outcome> {
+    const state = ctx.state();
+    const now = state.tick;
+    const startedAt = ctx.memory.fightStartedAtTick ?? now;
+    ctx.memory.fightStartedAtTick = startedAt;
+    const { skill, ammo } = ctx.params;
+    if (skill === 'Ranged' && ammo && ammoLeft(state, ammo) === 0) {
+        // `out-of-ammo`'s `when` is false mid-fight with the arrow on the loot list, so this is its bound.
+        const since = ctx.memory.noAmmoSinceTick ?? now;
+        ctx.memory.noAmmoSinceTick = since;
+        if (now - since > NO_AMMO_GRACE_TICKS) return { fail: `out of ${ammo}` };
+    } else ctx.memory.noAmmoSinceTick = null;
+    if (now - startedAt > FIGHT_TIMEOUT_TICKS) {
+        const p = state.player;
+        return { fail: `fight lasted over ${FIGHT_TIMEOUT_MS / 1000}s at (${p?.worldX},${p?.worldZ})` };
+    }
+    ctx.memory.fought = true;
+    noteEngaged(ctx, state);
+    observeGround(ctx, state);
+    const { stopOnDialog } = ctx.params;
+    const w = yield* wait(
+        'kill',
+        s =>
+            !fighting(observed(ctx, s)) ||
+            wantsToEat(s, ctx.params) ||
+            !!finishDue(ctx, s) ||
+            (stopOnDialog && s.dialog.isOpen),
+        FIGHT_SLICE_TICKS,
+    );
+    // The fight being timed is over; a later fight starts a fresh clock.
+    if (!fighting(w.state)) ctx.memory.fightStartedAtTick = null;
+    observeGround(ctx, w.state);
+    settleKill(ctx, w.state);
+    // The fight's end (Sir Mordred's scripted death) reaches the bot a tick or so before the dialog it opens; an attack
+    // sent in that gap closes the dialog before the plan's `talk` can answer it. Give the dialog a moment to show.
+    if (stopOnDialog && !fighting(w.state) && !w.state.dialog.isOpen)
+        yield* wait('dialog after the fight', st => st.dialog.isOpen, DIALOG_LAG_TICKS);
+}
+
+/** bot.attack's walk to a far NPC, then the attack op; a failed walk reads as upstream's out-of-reach. */
+export function* walkAndAttack(ctx: Ctx, npc: NearbyNpc): Op<{ ok: true } | { ok: false; message: string }> {
+    if (npc.distance > ATTACK_WALK_BEYOND) {
+        const walked = yield* walkTo(ctx, npc.x, npc.z, ATTACK_WALK_BEYOND, { reserveTicks: AFTER_WALK_TICKS });
+        if (!walked.ok) return { ok: false, message: `Cannot reach ${npc.name}: ${walked.message}` };
+    }
+    ctx.memory.fought = true;
+    return yield* attack(ctx, npc);
+}
+
+/**
+ * The NPC to act on: `engaged` if given, else the nearest free in-limit one. With none, `outcome` is what
+ * the step returns: a fail (only too-strong targets, or none for NO_TARGET_LIMIT looks) or nothing after a
+ * short wait.
+ */
+export function* chooseTarget(ctx: Ctx, engaged?: NearbyNpc): Op<{ target: NearbyNpc } | { outcome: Outcome }> {
+    const picked = engaged ? undefined : pickTarget(ctx.state(), ctx.params);
+    const target = engaged ?? picked?.target;
+    const noTarget = ctx.streak('noTarget');
+    if (target) {
+        noTarget.reset();
+        return { target };
+    }
+    if (picked?.tooStrong) {
+        const limitLabel = cappedWithoutFood(ctx.state(), ctx.params)
+            ? `no-food limit ${picked.limit} (no food held; restock)`
+            : `limit ${picked.limit}`;
+        return {
+            outcome: {
+                fail: `${picked.tooStrong.name} is level ${picked.tooStrong.combatLevel}, above the ${limitLabel}`,
+                code: 'too-strong',
+            },
+        };
+    }
+    const lookLimit = Math.max(NO_TARGET_LIMIT, Math.ceil(ctx.params.respawnWaitTicks / NO_TARGET_WAIT_TICKS));
+    if (noTarget.add() >= lookLimit)
+        return {
+            outcome: {
+                fail: `${NO_FREE_REACHABLE} ${targetLabel(ctx.params)} ${ctx.params.targetRange === 'visible' ? 'in view' : 'in the area'}`,
+                // A run that never fought nor killed: the area is empty or walled off (a plan moves on from it).
+                ...(ctx.memory.kills === 0 && !ctx.memory.fought && { code: NOTHING_REACHED }),
+            },
+        };
+    observeGround(ctx, ctx.state());
+    yield* trackIdle(ctx, ctx.memory.areaWatch, s => outsideTarget(s, ctx.params), ticks(NO_TARGET_WAIT_TICKS));
+    observeGround(ctx, ctx.state());
+    return { outcome: undefined };
+}
+
+/** Drops the cast count once the NPC it counts is gone, so a respawn reusing its index starts afresh. */
+export function forgetGoneCastTarget(ctx: Ctx, state: BotWorldState) {
+    const tracked = ctx.memory.castTarget;
+    if (tracked && !state.nearbyNpcs.some(n => n.index === tracked.index)) ctx.memory.castTarget = null;
+}
+
+/** Counts one more cast at `target` and returns the casts so far at it. */
+export function countCast(ctx: Ctx, target: NearbyNpc) {
+    const prev = ctx.memory.castTarget;
+    const casts = prev?.index === target.index ? prev.casts + 1 : 1;
+    ctx.memory.castTarget = { index: target.index, casts };
+    return casts;
+}
+
+const returnToAreaBase = returnToAreaStep<CombatParams>(params => params.area);
+/**
+ * The walk back to the area. In `visible` mode the bot may have chased targets out of it: it keeps going
+ * after what it sees (a target, or loot to pick up) and walks back only when there is none.
+ */
+export const returnToArea: Step<CombatParams, CombatMemory> = {
+    ...returnToAreaBase,
+    when: (ctx: Ctx) =>
+        returnToAreaBase.when(ctx) &&
+        (ctx.params.targetRange === 'area' ||
+            (!fighting(ctx.state()) &&
+                attackers(ctx.state()).length === 0 &&
+                !pickTarget(ctx.state(), ctx.params).target &&
+                wantedGroundItems(ctx).length === 0)),
+};

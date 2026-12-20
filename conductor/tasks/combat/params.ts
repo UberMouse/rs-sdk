@@ -1,0 +1,480 @@
+// The combat task's params schema, memory types and constants (limits, waits, fail streaks, finishers, bones).
+import { z } from 'zod/v4';
+import { ATTACK_WAIT_TICKS } from '../../actions/attack';
+import { CAST_WAIT_TICKS } from '../../actions/cast';
+import { EAT_WAIT_TICKS } from '../../actions/eat';
+import { EQUIP_WAIT_TICKS } from '../../actions/equip';
+import { USE_WAIT_TICKS } from '../../actions/use';
+import { PRAYER_WAIT_TICKS, prayerConflict, prayerIndex } from '../../actions/prayer';
+import { PICKUP_GRACE_TICKS, PICKUP_WAIT_TICKS } from '../../actions/pickup';
+import { WALK_MAX_TICKS } from '../../actions/walk';
+import { type AreaWatch } from '../../lib/area-watch';
+import { AreaSchema, WALK_TO_AREA_SILENT_TICKS } from '../../lib/area';
+import { HOLD_HP_FLOOR_FRACTION, HOLD_HP_FLOOR_MIN } from '../../lib/engine';
+import { LOW_HP_MAX_FRACTION, lowHpFraction } from '../../lib/threat';
+import { COMBAT_SPELL_NAMES } from '../../lib/spells';
+import { type TaskContext } from '../../lib/task';
+import { TICK_MS } from '../../lib/util';
+import { failStreak } from '../../lib/streak';
+
+const SKILLS = ['Attack', 'Strength', 'Defence', 'Ranged', 'Magic'] as const;
+
+/**
+ * An NPC may be this many levels above the bot's combat level before the task refuses to fight it. Low on purpose:
+ * a plan that fights far stronger monsters (Slayer: fire giants 86, abyssal demons 124) sets `maxLevelGap` itself.
+ */
+const DEFAULT_MAX_LEVEL_GAP = 5;
+/**
+ * The game message of the last kill of a Slayer assignment (skill_slayer/scripts/slayer_task.rs2, `progress_task`).
+ * Task state is not transmitted to the client, so this message is the only sign of it.
+ */
+export const SLAYER_TASK_COMPLETE = /you've completed your task, return to a slayer master/i;
+/** Extra equips a run may make beyond one per `wear` item before it fails: two items of one slot swap for ever. */
+export const WEAR_SWAP_SLACK = 3;
+/**
+ * Monsters that are killed by using an item on them once their HP is low, from the game's own scripts
+ * (skill_slayer/scripts/npcs/gargoyle.rs2 `opnpcu`: Rock hammer at 8 HP or less; rockslug.rs2: Bag of salt at
+ * 4 or less, one bag used per try). Keyed by lower-case NPC name. The other Slayer finishers (ice cooler,
+ * fungicide) do not exist in this revision.
+ */
+export const FINISHERS: Record<string, { item: string; hp: number }> = {
+    gargoyle: { item: 'Rock hammer', hp: 8 },
+    rockslug: { item: 'Bag of salt', hp: 4 },
+};
+/** What the finisher scripts say on a use, at or above the finishing HP (gargoyle.rs2, rockslug.rs2). */
+export const FINISHER_MESSAGE = /isn't weak enough|cracks apart|shrivels up and dies/i;
+export const finisherFor = (target: string) => FINISHERS[target.trim().toLowerCase()];
+const DEFAULT_EAT_BELOW = 0.6;
+/** How long one fight may last before it counts as stuck (a chicken dies in a handful of ticks). */
+export const FIGHT_TIMEOUT_MS = 90_000;
+export const FIGHT_TIMEOUT_TICKS = Math.ceil(FIGHT_TIMEOUT_MS / TICK_MS);
+/** Each wait for the kill is this long (6 s); the fight timeout is checked between them. */
+export const FIGHT_SLICE_TICKS = Math.ceil(6_000 / TICK_MS);
+/**
+ * How long a Ranged fight may go on with no ammo left (the last arrow is fired mid-fight; the kill may
+ * still land, so the fallen arrows can be looted) before the run fails as out of ammo, not as a stuck fight.
+ */
+export const NO_AMMO_GRACE_TICKS = 20;
+/** How long the combat tab gets to show a style change (3 s). */
+export const STYLE_WAIT_TICKS = Math.ceil(3_000 / TICK_MS);
+export const STYLE_LIST_WAIT_TICKS = 3;
+/** How long a bone gets to leave the inventory after Bury (5 s). */
+export const BURY_WAIT_TICKS = Math.ceil(5_000 / TICK_MS);
+/** The wait for player state to appear, in ticks. */
+export const NO_PLAYER_WAIT_TICKS = 1;
+export const NO_TARGET_LIMIT = 20;
+export const NO_TARGET_WAIT_TICKS = 3;
+/** The start of the failure reason when no target stood free and reachable for the whole wait (a plan matches it). */
+export const NO_FREE_REACHABLE = 'no free reachable';
+/** The code of a `no free reachable` run that attacked and killed nothing. */
+export const NOTHING_REACHED = 'nothing-reached';
+/** The most `respawnWaitTicks` may ask for; the watchdog window counts it. */
+export const MAX_RESPAWN_WAIT_TICKS = 600;
+const ATTACK_FAIL_LIMIT = 6;
+export const ATTACK_RETRY_TICKS = 1;
+/** The attack's own send takes a tick; walkTo's reserveTicks must count it (WALK_RESERVE_TICKS). */
+const SEND_TICKS = 1;
+/** What the fight step does after its walk to an NPC: the attack's send, its wait, then the retry wait on a failure. */
+export const AFTER_WALK_TICKS = SEND_TICKS + ATTACK_WAIT_TICKS + ATTACK_RETRY_TICKS;
+/**
+ * An NPC further than this is walked to first, to within this: the walkTo op opens the doors and gates
+ * on the way, which the client's own pathing for the attack does not.
+ */
+export const ATTACK_WALK_BEYOND = 2;
+const STYLE_FAIL_LIMIT = 3;
+const EQUIP_FAIL_LIMIT = 3;
+const BURY_FAIL_LIMIT = 3;
+const PRAYER_FAIL_LIMIT = 3;
+const LEVEL_UP_FAIL_LIMIT = 3;
+/** How long a click on a level-up box gets to show the next page or close it (3 s). */
+export const LEVEL_UP_WAIT_TICKS = Math.ceil(3_000 / TICK_MS);
+const CAST_FAIL_LIMIT = 6;
+/** Casts at one target before the run gives up on it: a chicken takes two or three, a level-gap cow ten. */
+export const CASTS_PER_TARGET_LIMIT = 40;
+export const LOOT_FAIL_LIMIT = 9;
+const EAT_FAIL_LIMIT = 3;
+/**
+ * How long a ground item a pickup failed on is left alone (20 s): long enough not to retry in a tight
+ * loop, short enough that a transient failure (another player's fight in the way, a momentary block)
+ * does not skip every later drop of the same item on that tile (feathers at a chicken spot) for the run.
+ */
+export const LOOT_SKIP_TICKS = Math.ceil(20_000 / TICK_MS);
+/** The longest a fight wait can run past the timeout: the check happens between kill slices. */
+const FIGHT_GIVE_UP_TICKS = FIGHT_TIMEOUT_TICKS + FIGHT_SLICE_TICKS;
+/**
+ * How long after an NPC's kill a ground item first seen on its tile still counts as its drop. The bot's own drops
+ * show at the kill itself; this only covers the lag between the kill and the look that notices both (a pickup or walk
+ * in between). It stays short because another player's drop becomes visible to us only after 100 ticks, so the
+ * longer the window, the likelier such a drop lands in it by coincidence on a kill tile.
+ */
+export const KILL_LOOT_WINDOW_TICKS = 30;
+
+/** The loot give-up: LOOT_FAIL_LIMIT pickups each waiting out a full timeout and grace. */
+const LOOT_GIVE_UP_TICKS = LOOT_FAIL_LIMIT * (PICKUP_WAIT_TICKS + PICKUP_GRACE_TICKS);
+/** One failed attack: a walk to a far NPC that never moves the bot, then the attack's send, wait and retry wait. */
+export const ATTACK_FAILS = failStreak({
+    name: 'attackFails',
+    limit: ATTACK_FAIL_LIMIT,
+    worstTicks: WALK_MAX_TICKS + AFTER_WALK_TICKS,
+    what: 'attacks',
+});
+/** One failed eat: its wait (EAT_WAIT_TICKS). */
+export const EAT_FAILS = failStreak({ name: 'eatFails', limit: EAT_FAIL_LIMIT, worstTicks: EAT_WAIT_TICKS });
+/** One failed cast: the cast's wait and the retry tick. */
+export const CAST_FAILS = failStreak({
+    name: 'castFails',
+    limit: CAST_FAIL_LIMIT,
+    worstTicks: CAST_WAIT_TICKS + 1,
+    what: 'casts',
+});
+/** One unanswered level-up click: its send, the wait for the next page and the retry tick. */
+export const LEVEL_UP_FAILS = failStreak({
+    name: 'levelUpFails',
+    limit: LEVEL_UP_FAIL_LIMIT,
+    worstTicks: SEND_TICKS + LEVEL_UP_WAIT_TICKS + 1,
+});
+/** One failed equip: the wait for the item to show as worn (EQUIP_WAIT_TICKS). */
+export const EQUIP_FAILS = failStreak({ name: 'equipFails', limit: EQUIP_FAIL_LIMIT, worstTicks: EQUIP_WAIT_TICKS });
+const FINISH_FAIL_LIMIT = 3;
+/**
+ * How long after a finisher use the same NPC is left alone: the game kills it by a queued script, so it still stands
+ * a tick or two, and a second use would burn another bag of salt (each try uses one up).
+ */
+export const FINISH_COOLDOWN_TICKS = 5;
+/** One failed finisher use: the use's wait (USE_WAIT_TICKS) and the retry tick. */
+export const FINISH_FAILS = failStreak({
+    name: 'finishFails',
+    limit: FINISH_FAIL_LIMIT,
+    worstTicks: USE_WAIT_TICKS + 1,
+    what: 'finisher uses',
+});
+/** One failed style try: the wait for the style list, or a send and the wait for the combat tab to show the style. */
+export const STYLE_FAILS = failStreak({
+    name: 'styleFails',
+    limit: STYLE_FAIL_LIMIT,
+    worstTicks: Math.max(STYLE_LIST_WAIT_TICKS, SEND_TICKS + STYLE_WAIT_TICKS),
+});
+/** One failed prayer click: the wait for the prayer to show as on (PRAYER_WAIT_TICKS). */
+export const PRAYER_FAILS = failStreak({
+    name: 'prayerFails',
+    limit: PRAYER_FAIL_LIMIT,
+    worstTicks: PRAYER_WAIT_TICKS,
+});
+/** One failed bury: its send and the wait for a bone to leave the inventory. */
+export const BURY_FAILS = failStreak({
+    name: 'buryFails',
+    limit: BURY_FAIL_LIMIT,
+    worstTicks: SEND_TICKS + BURY_WAIT_TICKS,
+});
+/**
+ * The watchdog waits for the longest of the specific failures, so each can report its reason:
+ * the fight and loot give-ups, the walks back to the area, the wait for a respawn, the eat step's failed eats
+ * (each waiting out EAT_WAIT_TICKS) and each fail streak. The send tick of the cast, equip and prayer streaks is
+ * inside the window's margin.
+ */
+export const SILENT = [
+    FIGHT_GIVE_UP_TICKS,
+    MAX_RESPAWN_WAIT_TICKS + NO_TARGET_WAIT_TICKS,
+    LOOT_GIVE_UP_TICKS,
+    WALK_TO_AREA_SILENT_TICKS,
+    EAT_FAILS,
+    ATTACK_FAILS,
+    CAST_FAILS,
+    LEVEL_UP_FAILS,
+    EQUIP_FAILS,
+    FINISH_FAILS,
+    STYLE_FAILS,
+    PRAYER_FAILS,
+    BURY_FAILS,
+];
+/** Ground items further than this are not worth leaving the fight spot for. */
+export const LOOT_RADIUS = 6;
+/** Ticks the dialog may trail the end of the fight that opens it (the client's state packets and the interface update are separate). */
+export const DIALOG_LAG_TICKS = 3;
+export const STEP_TIMEOUT_MS = 300_000;
+/** Without food, preflight refuses NPCs above this combat level (chickens are 1, cows 2). */
+export const NO_FOOD_MAX_NPC_LEVEL = 5;
+
+/**
+ * The bones `buryBones` picks up and buries: the `bones` category items monsters drop that the bury script accepts
+ * (skill_prayer/configs/bones.obj, scripts/bury_bone.rs2). The burnt and pasted quest bones are left out.
+ */
+export const BONE_NAMES = [
+    'Bones',
+    'Big bones',
+    'Bat bones',
+    'Wolf bones',
+    'Babydragon bones',
+    'Dragon bones',
+    'Jogre bones',
+    'Shaikahan bones',
+];
+
+export const Params = z
+    .object({
+        target: z
+            .string()
+            .trim()
+            .min(1)
+            .describe('The NPC to fight, by exact name (case-insensitive, not a regex), e.g. "Chicken", "Cow".'),
+        skill: z
+            .enum(SKILLS)
+            .default('Attack')
+            .describe('The skill to train. Attack, Strength and Defence pick the melee style that trains it.'),
+        allowMaxed: z
+            .boolean()
+            .optional()
+            .describe('Train `skill` even at level 99 (otherwise refused; Magic is never refused).'),
+        area: AreaSchema.describe(
+            'Where to fight: the bot never wanders beyond `radius` of this centre, and walks back to it when away.',
+        ),
+        targetRange: z
+            .enum(['area', 'visible'])
+            .default('area')
+            .describe(
+                'Which NPCs are targets. "area": only those inside `area`. "visible": the nearest free reachable matching NPC ' +
+                    'anywhere in view, for targets that roam, flee or teleport (imps); `area` then only anchors the run: the ' +
+                    'bot walks back to it only when no target is in view and no wanted loot lies near. Loot is only what ' +
+                    'drops beside a fight or a recent kill, wherever that happens near the bot.',
+            ),
+        weapon: z
+            .string()
+            .trim()
+            .optional()
+            .describe('An item to wield if not already worn, by exact name (e.g. "Bronze sword"); a bow for Ranged.'),
+        shield: z
+            .string()
+            .trim()
+            .optional()
+            .describe('A shield to wield if not already worn, by exact name; it adds defence for the fight.'),
+        wear: z
+            .array(z.string().trim())
+            .default([])
+            .describe(
+                'Other items to wear if not already worn, by exact name, put on before the fight: the Slayer gear ' +
+                    '(Earmuffs, Nose peg, Facemask, Mirror shield). Each must be carried or worn and the bot must meet its ' +
+                    'wear requirement; items that share a slot replace each other, so the run fails rather than swap them for ever.',
+            ),
+        ammo: z
+            .string()
+            .trim()
+            .optional()
+            .describe(
+                'Ranged: the ammunition to wield, by exact name (e.g. "Bronze arrow"); list it in `loot` too to pick fallen ones up and re-wield them.',
+            ),
+        spell: z
+            .enum(COMBAT_SPELL_NAMES)
+            .optional()
+            .describe(
+                'Magic: the combat spell cast on each target, e.g. "Wind Strike"; its runes come from the inventory, and a ' +
+                    'worn Staff of air, water, earth or fire covers only its own rune.',
+            ),
+        food: z
+            .union([
+                z.array(z.string().trim()),
+                z
+                    .string()
+                    .trim()
+                    .transform(name => [name]),
+            ])
+            .default([])
+            .describe(
+                `Food to eat (default none) when HP falls below \`eatBelow\`, by exact item name, one or a list. The engine's low-HP guard, which eats or ends the run when HP is low, also eats any food carried below ${Math.round(lowHpFraction(1) * 100)}% of max HP, ${Math.round(lowHpFraction(2) * 100)}% with two attackers on the bot and ${Math.round(LOW_HP_MAX_FRACTION * 100)}% with three or more.`,
+            ),
+        eatBelow: z
+            .number()
+            .min(0.1)
+            .max(0.9)
+            .default(DEFAULT_EAT_BELOW)
+            .describe(
+                'The fraction of max HP to eat `food` below; needs `food` held, and with none the bot does not eat here.',
+            ),
+        buryBones: z
+            .boolean()
+            .default(false)
+            .describe(`Bury bones for Prayer XP, picking them up too: ${BONE_NAMES.join(', ')}.`),
+        loot: z
+            .array(z.string().trim())
+            .default([])
+            .describe(
+                'Ground items to pick up, by exact name (case-insensitive), e.g. ["Feather", "Cowhide"]. Only items that first ' +
+                    `appear beside an NPC the bot is fighting, or one it killed in the last ${KILL_LOOT_WINDOW_TICKS} ticks, ` +
+                    'are taken (Iron Man safe); items already on the ground are never picked up.',
+            ),
+        maxLevelGap: z
+            .number()
+            .min(0)
+            .default(DEFAULT_MAX_LEVEL_GAP)
+            .describe(
+                "Refuse (and never attack) NPCs with a combat level above the bot's combat level plus this. A plan that " +
+                    'fights far stronger monsters (Slayer: fire giant 86, abyssal demon 124) raises it for that phase and ' +
+                    'carries food; without food the limit stays at a low cap whatever this says.',
+            ),
+        level: z
+            .number()
+            .int()
+            .min(1)
+            .optional()
+            .describe(
+                'Only attack NPCs of this exact combat level, for NPCs that share a name across levels (the Monks of ' +
+                    'Zamorak are 17, 22 and 30; only the level-30 one drops the Golden key). An NPC already attacking the ' +
+                    'bot is fought whatever its level, as the server refuses any other attack while one is on the bot.',
+            ),
+        minLevel: z.number().int().min(1).optional().describe('Only attack NPCs of at least this combat level.'),
+        maxLevel: z.number().int().min(1).optional().describe('Only attack NPCs of at most this combat level.'),
+        kills: z
+            .number()
+            .int()
+            .min(1)
+            .optional()
+            .describe(
+                "End the run `done` after this many kills of `target` in this run (the diagnostics' `kills` count: a heuristic, " +
+                    "an NPC that leaves view after a fight counts), once the last kill's loot is picked up and the fight is over.",
+            ),
+        stopOnTaskComplete: z
+            .boolean()
+            .default(false)
+            .describe(
+                'End the run `done` when the Slayer task completion message ("You\'ve completed your task, return to a Slayer ' +
+                    'Master.") arrives during this run, once the last kill\'s loot is picked up and the fight is over. ' +
+                    'Task state is not visible to the client, so this message is the only signal.',
+            ),
+        finisher: z
+            .boolean()
+            .default(false)
+            .describe(
+                'Finish the target with its item when its HP is low enough: ' +
+                    Object.entries(FINISHERS)
+                        .map(([npc, f]) => `${f.item} on a ${npc} at ${f.hp} HP or less`)
+                        .join(', ') +
+                    '. The item must be carried (a bag of salt is used up per try); `target` must be one of these NPCs.',
+            ),
+        stopOnDialog: z
+            .boolean()
+            .default(false)
+            .describe(
+                'End the run `done` the moment a quest dialog opens, leaving it open for a following `talk` (Sir ' +
+                    "Mordred's death opens Morgan Le Faye's choice, which the engine's dialog guard would answer \"No. He " +
+                    'deserves to die."). The guard is off for the run, so the task clicks level-up dialogs away itself. ' +
+                    `While the dialog is open the engine holds it while HP is above the larger of ${HOLD_HP_FLOOR_MIN} HP and ` +
+                    `${Math.round(HOLD_HP_FLOOR_FRACTION * 100)}% of max HP (rounded up) and eats at or below it; a dialog open before any fight fails the run.`,
+            ),
+        respawnWaitTicks: z
+            .number()
+            .int()
+            .min(0)
+            .max(MAX_RESPAWN_WAIT_TICKS)
+            .default(0)
+            .describe(
+                'How long to keep waiting for a target to appear (a single imp or boss respawns in 50-100 ticks) before ' +
+                    `failing "no free reachable ...". The default wait is ${NO_TARGET_LIMIT} looks, about ` +
+                    `${NO_TARGET_LIMIT * NO_TARGET_WAIT_TICKS} ticks; a value under that changes nothing.`,
+            ),
+        prayers: z
+            .array(
+                z
+                    .string()
+                    .trim()
+                    .refine(n => prayerIndex(n) !== undefined, { message: 'not a prayer name' }),
+            )
+            .superRefine((names, c) => {
+                // Each of a group switches the others off, so the prayer-on step would turn them on in turn for ever.
+                const conflict = prayerConflict(names);
+                if (conflict) c.addIssue({ code: 'custom', message: conflict });
+            })
+            .default([])
+            .describe(
+                'Prayers to hold on for the fight, by whole name, case-insensitive, not a regex (e.g. ["Protect from ' +
+                    'Melee"]); prayers that switch each other off cannot be named together. Turned on once a target is ' +
+                    'picked (before the attack); those this run turned on go off when it ends. The run fails when the ' +
+                    'prayer points run out.',
+            ),
+        keepPrayersOn: z
+            .boolean()
+            .default(false)
+            .describe(
+                "Leave the prayers this run turned on when it ends, for a plan's following non-combat phases (walk, pick " +
+                    'up, climb) in a hostile area; they drain the points until the `prayer` task turns them off. They also ' +
+                    "stay on when `stopOnDialog`'s kept dialog is still open at the end (a prayer click would close it), and the " +
+                    "run's `done` reason then names them. A prayer " +
+                    "an earlier phase kept on, or already on at the start, is not this run's: a later combat phase never " +
+                    'turns it off, only the `prayer` task does.',
+            ),
+        onFull: z
+            .enum(['continue', 'stop'])
+            .default('continue')
+            .describe(
+                '`stop` ends the run `done` when `loot` (or `buryBones`) is set, a wanted ground item lies in reach and the pack is ' +
+                    'full so it cannot be picked up, after any fight in progress ends: a plan then goes on to a bank phase. ' +
+                    'Wanted loot includes bones when `buryBones` is set. Meant for non-stackable loot (herbs, hides, bones): ' +
+                    'a full pack counts as blocking whatever the loot, even stackable loot already held (coins, runes, ' +
+                    'feathers) that the game would still pick up. `continue`: combat goes on fighting with the loot left on the ground; the RESULT then warns ' +
+                    '`fullPackLoot: <items>` when wanted loot was in reach while the pack was full (a plan carries it in `recent[].warnings`). ' +
+                    '`fullPackTicks` in the diagnostics is approximate (ticks between looks that both saw the pack blocking loot).',
+            ),
+    })
+    .refine(p => p.minLevel === undefined || p.maxLevel === undefined || p.minLevel <= p.maxLevel, {
+        message: 'minLevel is above maxLevel',
+        path: ['minLevel'],
+    })
+    .refine(p => p.level === undefined || (p.minLevel === undefined && p.maxLevel === undefined), {
+        message: '`level` cannot be combined with minLevel / maxLevel',
+        path: ['level'],
+    });
+
+export type CombatParams = z.infer<typeof Params>;
+export interface CombatMemory {
+    /** Idle ticks and the ones with a target in view outside the area (diagnostic, lib/area-watch.ts). */
+    areaWatch: AreaWatch;
+    /** The tick the fight being waited out was first seen, until the bot is out of combat. */
+    fightStartedAtTick: number | null;
+    /** The tick a fight was first seen with no ammo left (Ranged), or null while ammo remains. */
+    noAmmoSinceTick: number | null;
+    /** Ground items (`lootKey`) a pickup failed on, with the tick they are skippable until. */
+    lootSkipped: Map<string, number>;
+    /** Ownership guess for ground items: see `observeGround`. */
+    ground: GroundWatch;
+    /** The NPC the Magic step is casting at, and the casts so far. */
+    castTarget: { index: number; casts: number } | null;
+    /** An attack or cast has been sent this run (or a fight was found on): a dialog after that may be the fight's. */
+    fought: boolean;
+    /** The tick a level-up page was last clicked: its unlock page ("You can now wield Steel Weaponry!") follows. */
+    levelUpClickedAtTick: number | null;
+    /** The prayers this run turned on, which `onEnd` turns off again (a prayer already on at the start is not ours). */
+    prayersTurnedOn: string[];
+    /** The NPC the bot is fighting (the cast step's `engaged` is its own local), until the fight is seen to end (a kill when it is gone or at 0 HP). */
+    fightTarget: { index: number; name: string } | null;
+    /** The NPC (and tick) a finisher was last used on, for FINISH_COOLDOWN_TICKS. */
+    finishedUse: { index: number; tick: number } | null;
+    /** Run totals for the RESULT's diagnostics. */
+    kills: number;
+    lootPicked: number;
+    fullPackTicks: number;
+    /** The tick the full-pack count was last brought up to date, or null when the pack was not blocking loot then. */
+    fullPackNotedAt: number | null;
+    /** Wanted ground items (`lootKey` to item name) seen in reach while the pack was full (it may have been left on the ground; stackables can still be picked up). */
+    skippedLoot: Map<string, string>;
+}
+/**
+ * Iron Man safety: picking up an item another player dropped disqualifies the account, silently, and the client
+ * sees no owner. So loot is limited to items that first became visible beside an NPC this bot was fighting (or
+ * had just killed): `seen` holds every item key in view since its first look (an item already there before a
+ * kill is never ours), `owned` the ones that first showed up beside a fight, `sites` the places the bot's kills
+ * happened, and `engaged` the NPC the bot is fighting now (its drops, or arrows, land on its tile).
+ */
+export interface Site {
+    x: number;
+    z: number;
+    radius: number;
+    tick: number;
+}
+export interface GroundWatch {
+    /** Item key to the tick it was last in view. */
+    seen: Map<string, number>;
+    /** Item key to the stack size and the number of ground entries it had when it became ours. */
+    owned: Map<string, { count: number; entries: number }>;
+    sites: Site[];
+    engaged: { index: number; name: string; x: number; z: number; radius: number } | null;
+}
+export const newGroundWatch = (): GroundWatch => ({ seen: new Map(), owned: new Map(), sites: [], engaged: null });
+export type Ctx = TaskContext<CombatParams, CombatMemory>;
