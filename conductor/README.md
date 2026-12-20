@@ -128,6 +128,22 @@ start the engine until that file is retired.
 On NixOS, `conductor/local/migrate-sqlite.ts` stands in for `bun run sqlite:migrate` (Prisma has
 no engines for NixOS); `up.sh` runs it.
 
+## Tick rate
+
+`up.sh` runs the engine at `NODE_TICKRATE=200` (the user's 2x decision of 2026-12-20; upstream is 400, and
+`NODE_TICKRATE=400 up.sh` restores it). The tick length is not fixed, so every figure is in 400 ms game time:
+
+- `run-task.ts` measures it at the start of a run (`lib/tick-rate.ts`, `measureTickMs`: the gateway `/status` tick
+  counters over 2.5 s, 400 when it can't tell) and records `tickMs` in the RESULT, the task and plan log start events
+  and the ticks file header. A log with no `tickMs` is a 400 ms run (everything before 2026-12-20 ~05:15Z).
+- `stats.ts` XP/hr (and `--methods`, so the `measured` figures and percent of floor) divide by game hours:
+  tick count x 400 ms, i.e. wall duration x tickMs / 400. plan-view's XP/h likewise. The run-watchdog's thresholds
+  (loop, stall, idle, overrun) are game time, scaled by the log's tickMs: 30 game minutes of stall is 15 wall minutes at 200 ms.
+- `--until minutes:N` is wall-clock minutes (twice the game time at 200 ms). `--until ticks:N` counts game ticks
+  from the run's start (150 = one 400 ms game minute): use it when the game time matters.
+- The SDK's millisecond timeouts and the engine's `silent` windows (tick counts x 400 ms) are left alone: at 200 ms they
+  only get more lenient.
+
 ## Tasks
 
 ```bash

@@ -6,9 +6,14 @@ import { findSkill, skillXpGained } from './util';
 export type StopCondition =
     | { kind: 'level'; skill: string; level: number }
     | { kind: 'xp'; skill: string; amount: number }
-    | { kind: 'minutes'; minutes: number };
+    | { kind: 'minutes'; minutes: number }
+    | { kind: 'ticks'; ticks: number };
 
-/** Parse `level:woodcutting:15`, `xp:woodcutting:500`, `minutes:5`. */
+/**
+ * Parse `level:woodcutting:15`, `xp:woodcutting:500`, `minutes:5`, `ticks:750`. `minutes` is wall-clock minutes
+ * (at a 200 ms tick it is twice the game time it is at 400 ms); `ticks` counts game ticks from the run's start, the
+ * stop to use when the run's game time matters (lib/tick-rate.ts): 150 ticks is a game minute at 400 ms.
+ */
 export function parseStop(spec: string): StopCondition {
     const parts = spec.split(':');
     const n = Number(parts[parts.length - 1]);
@@ -23,8 +28,11 @@ export function parseStop(spec: string): StopCondition {
         case 'minutes':
             if (parts.length !== 2) break;
             return { kind: 'minutes', minutes: n };
+        case 'ticks':
+            if (parts.length !== 2) break;
+            return { kind: 'ticks', ticks: n };
     }
-    throw new Error(`bad --until "${spec}": expected level:<skill>:<n>, xp:<skill>:<n> or minutes:<n>`);
+    throw new Error(`bad --until "${spec}": expected level:<skill>:<n>, xp:<skill>:<n>, minutes:<n> or ticks:<n>`);
 }
 
 /** A stop as `--until` takes it (the inverse of `parseStop`). */
@@ -36,6 +44,8 @@ export function formatStop(c: StopCondition): string {
             return `xp:${c.skill}:${c.amount}`;
         case 'minutes':
             return `minutes:${c.minutes}`;
+        case 'ticks':
+            return `ticks:${c.ticks}`;
     }
 }
 
@@ -47,20 +57,24 @@ export function describeStop(c: StopCondition): string {
             return `+${c.amount} ${c.skill} xp`;
         case 'minutes':
             return `${c.minutes} min`;
+        case 'ticks':
+            return `${c.ticks} ticks`;
     }
 }
 
-/** Returns a reason when any condition is met, else null. `elapsedMs`: wall time since the run started. */
+/** Returns a reason when any condition is met, else null. `elapsedMs`: wall time since the run started; `elapsedTicks`: game ticks since it started. */
 export function checkStops(
     stops: StopCondition[],
     state: BotWorldState,
     xpBefore: Record<string, number>,
     elapsedMs: number,
+    elapsedTicks = 0,
 ): string | null {
     for (const c of stops) {
         if (c.kind === 'minutes' && elapsedMs >= c.minutes * 60_000) {
             return `reached ${describeStop(c)}`;
         }
+        if (c.kind === 'ticks' && elapsedTicks >= c.ticks) return `reached ${describeStop(c)}`;
         if (c.kind === 'level') {
             const k = findSkill(state, c.skill);
             if (k && k.baseLevel >= c.level) return `reached ${describeStop(c)}`;

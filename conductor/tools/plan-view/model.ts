@@ -5,6 +5,7 @@
 import type { PlanParams, PlanResult } from '../../lib/plan';
 import type { TaskResult, TaskStatus } from '../../lib/task';
 import { stampTime } from '../../lib/stamp';
+import { BASE_TICK_MS, gameMs, tickMsOf } from '../../lib/tick-rate';
 
 export { stampTime };
 
@@ -65,6 +66,8 @@ export interface Run {
     /** The plan's or task's name; from the runId until the start event. */
     name: string;
     startedAt: number;
+    /** The engine's tick length in ms, from the start event (400 when the log has none): XP rates are per 400 ms game hour. */
+    tickMs: number;
     endedAt: number | null;
     state: RunState;
     /** The Claude Code session that ran it (conductorSession); null for logs without one. */
@@ -97,6 +100,7 @@ export function newRun(kind: RunKind, runId: string, bot: string): Run {
         bot,
         name: nameOf(kind, runId),
         startedAt: stampTime(runId) ?? 0,
+        tickMs: BASE_TICK_MS,
         endedAt: null,
         state: 'running',
         session: null,
@@ -192,6 +196,7 @@ export interface PhaseStats {
     timeMs: number;
     /** XP of its finished runs and their time, the rate being one over the other; xp is null while a finished run has none logged. */
     xp: Record<string, number> | null;
+    /** In 400 ms game time (lib/tick-rate.ts), so rates compare across tick lengths. */
     xpTimeMs: number;
 }
 
@@ -233,7 +238,7 @@ export function planStats(run: Run, now: number, open?: { xp: Record<string, num
                 fails,
                 timeMs: summary.durationMs,
                 xp: summary.xpGained,
-                xpTimeMs: summary.durationMs,
+                xpTimeMs: gameMs(summary.durationMs, run.tickMs),
             };
         let timeMs = 0;
         let xpTimeMs = 0;
@@ -257,7 +262,14 @@ export function planStats(run: Run, now: number, open?: { xp: Record<string, num
                 xpTimeMs += ms;
             }
         }
-        return { phase, runs: mine.length, fails, timeMs, xp: unknown ? null : xp, xpTimeMs };
+        return {
+            phase,
+            runs: mine.length,
+            fails,
+            timeMs,
+            xp: unknown ? null : xp,
+            xpTimeMs: gameMs(xpTimeMs, run.tickMs),
+        };
     });
     const elapsedMs = (run.endedAt ?? now) - run.startedAt;
     const sum = (f: (p: PhaseStats) => boolean) => phases.filter(f).reduce((n, p) => n + p.timeMs, 0);
@@ -278,9 +290,13 @@ export function planStats(run: Run, now: number, open?: { xp: Record<string, num
         betweenMs: Math.max(0, elapsedMs - productiveMs - overheadMs - unratedMs),
         xp: known ? xp : null,
         // To the end of the last finished run, or to the open run's latest progress when it is counted.
-        xpTimeMs:
+        xpTimeMs: gameMs(
             elapsedMs -
-            (openEntry && !totals ? now - (open ? Math.max(openEntry.startedAt, open.at) : openEntry.startedAt) : 0),
+                (openEntry && !totals
+                    ? now - (open ? Math.max(openEntry.startedAt, open.at) : openEntry.startedAt)
+                    : 0),
+            run.tickMs,
+        ),
     };
 }
 
@@ -296,6 +312,7 @@ export function applyPlanEvent(run: Run, e: LogEvent): void {
         case 'start':
             run.name = str(e.plan) ?? run.name;
             run.startedAt = e.t;
+            run.tickMs = tickMsOf({ tickMs: e.tickMs });
             run.phases = phasesOf(e.phases);
             run.requires = Array.isArray(e.requires) ? e.requires.filter(x => typeof x === 'string') : [];
             run.stops = Array.isArray(e.stops) ? e.stops : [];
@@ -384,6 +401,7 @@ export function applyTaskEvent(run: Run, e: LogEvent): void {
         case 'start':
             run.name = str(e.task) ?? run.name;
             run.startedAt = e.t;
+            run.tickMs = tickMsOf({ tickMs: e.tickMs });
             run.phases = [{ phase: run.name, task: run.name, params: e.params ?? null }];
             run.stops = Array.isArray(e.stops) ? e.stops : [];
             run.runs = [

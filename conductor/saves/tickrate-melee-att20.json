@@ -1,0 +1,146 @@
+{
+    "name": "tickrate-melee-att20",
+    "purpose": "Attack 20, HP 16, Prayer 9, bronze sword and wooden shield worn, 3 shrimps, 3 bread, at the Lumbridge chickens (3227,3300): the 400 ms melee-chickens strength phase start. Tick-rate A/B.",
+    "source": {
+        "kind": "generated",
+        "spec": {
+            "position": {
+                "x": 3227,
+                "z": 3300
+            },
+            "skills": {
+                "Attack": 20,
+                "Hitpoints": 16,
+                "Prayer": 9
+            },
+            "inventory": [
+                {
+                    "id": 315,
+                    "count": 1
+                },
+                {
+                    "id": 315,
+                    "count": 1
+                },
+                {
+                    "id": 315,
+                    "count": 1
+                },
+                {
+                    "id": 2309,
+                    "count": 1
+                },
+                {
+                    "id": 2309,
+                    "count": 1
+                },
+                {
+                    "id": 2309,
+                    "count": 1
+                }
+            ],
+            "equipment": [
+                {
+                    "id": 1277,
+                    "count": 1,
+                    "slot": 3
+                },
+                {
+                    "id": 1171,
+                    "count": 1,
+                    "slot": 5
+                }
+            ]
+        }
+    },
+    "sha1": "30b5ac8fb830fa596432ff350f474e46e0611916",
+    "createdAt": "2026-12-20T05:25:01.674Z",
+    "saveVersion": 6,
+    "summary": {
+        "position": {
+            "x": 3227,
+            "z": 3300,
+            "level": 0
+        },
+        "levels": {
+            "Attack": 20,
+            "Hitpoints": 16,
+            "Prayer": 9
+        },
+        "inventory": [
+            {
+                "id": 315,
+                "name": "shrimp",
+                "count": 1
+            },
+            {
+                "id": 315,
+                "name": "shrimp",
+                "count": 1
+            },
+            {
+                "id": 315,
+                "name": "shrimp",
+                "count": 1
+            },
+            {
+                "id": 2309,
+                "name": "bread",
+                "count": 1
+            },
+            {
+                "id": 2309,
+                "name": "bread",
+                "count": 1
+            },
+            {
+                "id": 2309,
+                "name": "bread",
+                "count": 1
+            }
+        ],
+        "worn": [
+            {
+                "id": 1277,
+                "name": "bronze_sword",
+                "count": 1
+            },
+            {
+                "id": 1171,
+                "name": "wooden_shield",
+                "count": 1
+            }
+        ],
+        "bank": [],
+        "varps": {
+            "4": -1,
+            "9": -1,
+            "13": -1,
+            "16": -1,
+            "28": -1,
+            "41": -1,
+            "54": -1,
+            "55": -1,
+            "56": -1,
+            "64": -1,
+            "104": -1,
+            "119": -1,
+            "120": -1,
+            "121": -1,
+            "123": -1,
+            "126": -1,
+            "163": -1,
+            "181": -1,
+            "205": -1,
+            "209": -1,
+            "217": -1,
+            "218": -1,
+            "257": -1,
+            "275": -1,
+            "276": -1,
+            "281": 1000,
+            "284": -1
+        },
+        "ironman": null
+    }
+}

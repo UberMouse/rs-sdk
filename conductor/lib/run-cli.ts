@@ -16,7 +16,7 @@ import { parseStop, type StopCondition } from './stop';
 import type { Sinks, TaskResult } from './task';
 import { errMessage, fileStamp } from './util';
 
-export const USAGE = `usage: bun conductor/run-task.ts <bot> <task> [--params '<json>'] [--until level:<skill>:<n>|xp:<skill>:<n>|minutes:<n>]... [--takeover]
+export const USAGE = `usage: bun conductor/run-task.ts <bot> <task> [--params '<json>'] [--until level:<skill>:<n>|xp:<skill>:<n>|minutes:<n>|ticks:<n>]... [--takeover]
        bun conductor/run-task.ts <bot> --plan <file> [--until ...]... [--takeover]
        bun conductor/run-task.ts --list [<task>... | --all]
   --objective <title> --journal <abs path> (given together): when the run ends, append its journal line
@@ -104,6 +104,8 @@ export interface ResultBase {
     bot: string;
     params: unknown;
     partOf?: string;
+    /** The engine's tick length in ms (lib/tick-rate.ts), when known. */
+    tickMs?: number;
 }
 
 /** The result of a run that never produced one (a usage error, a failed connection, a kill). */
@@ -119,6 +121,7 @@ export function errorResult(
         runId: log?.runId ?? '',
         // Where the engine puts it, so a killed phase's result reads like a finished one's.
         ...(base.partOf !== undefined && { partOf: base.partOf }),
+        ...(base.tickMs !== undefined && { tickMs: base.tickMs }),
         status: 'error',
         reason,
         params: base.params,
@@ -324,6 +327,7 @@ export function openLiveRun(sdk: BotSDK, o: LiveRunOptions): LiveRun {
             params: o.params,
             stops: o.stops,
             ...(o.partOf !== undefined && { partOf: o.partOf }),
+            ...(o.tickMs !== undefined && { tickMs: o.tickMs }),
             ...(o.bank && { bank: o.bank }),
         },
         o.warn,

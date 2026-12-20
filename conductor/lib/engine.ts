@@ -130,6 +130,8 @@ const CHECKPOINT: Command = { type: 'wait', label: 'command cap', until: () => f
 export interface ExecuteOptions {
     driver: Driver;
     sinks: Sinks;
+    /** The engine's tick length in ms (lib/tick-rate.ts): logged in the start event and the result. */
+    tickMs?: number;
     /** Wall-clock milliseconds for the watchdog, `minutes:` stops and progress lines. Default `driver.now()`. */
     now?: () => number;
     /** Routes for the walkTo op (TaskContext.pathfinder); default the SDK's collision data. */
@@ -521,6 +523,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
             bot: botName,
             runId,
             ...(opts.partOf !== undefined && { partOf: opts.partOf }),
+            ...(opts.tickMs !== undefined && { tickMs: opts.tickMs }),
             status,
             reason,
             ...(by !== undefined && { endedBy: by }),
@@ -548,7 +551,14 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         return result;
     };
 
-    emit({ type: 'start', task: def.name, bot: botName, params: opts.rawParams, stops });
+    emit({
+        type: 'start',
+        task: def.name,
+        bot: botName,
+        params: opts.rawParams,
+        stops,
+        ...(opts.tickMs !== undefined && { tickMs: opts.tickMs }),
+    });
 
     if (!parsed.success) {
         return finish(
@@ -666,7 +676,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
                 reason: `no XP, position, HP or inventory change for ${Math.round(stuckAfterMs / 1000)}s (last step: ${lastStep})`,
             };
         }
-        const stop = checkStops(stops, s, xpBefore, t - startedAt);
+        const stop = checkStops(stops, s, xpBefore, t - startedAt, s.tick - initial.tick);
         if (stop) return { status: 'done', reason: stop };
         if (opts.externalStop) {
             const check = ++externalChecks;

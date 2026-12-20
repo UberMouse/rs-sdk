@@ -24,6 +24,7 @@ import { SKILLS, type Skill } from '../../wiki/world/model/server';
 import { methodQuery } from '../../wiki/world/query';
 import type { World, WorldMethod } from '../../wiki/world/types';
 import { selectResults, type TimedResult } from './runs';
+import { gameHours } from './tick-rate';
 import { errMessage } from './util';
 
 /** The plan<->method link disagreements (`errors`), and the plans that name no method (`unlinked`, a to-do list). */
@@ -168,7 +169,6 @@ export interface MethodRunsInput {
     floor(method: Pick<WorldMethod, 'id' | 'skill'>, measured: Measured, skill: Skill): CycleRates;
 }
 
-const HOUR_MS = 3_600_000;
 const day = (t: number): string => new Date(t).toISOString().slice(0, 10);
 const perHourOf = (xp: number, hours: number): number => (hours > 0 ? Math.round(xp / hours) : 0);
 
@@ -228,7 +228,7 @@ function methodRunsOf(
     const expected: Partial<Record<Skill, number>> = {};
     let floorFailed = false;
     for (const r of runs) {
-        const hours = r.durationMs / HOUR_MS;
+        const hours = gameHours(r);
         const xp = xpOf(r);
         out.hours += hours;
         for (const s of skills) total[s] = (total[s] ?? 0) + (xp[s] ?? 0);

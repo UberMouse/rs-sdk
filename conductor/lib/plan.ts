@@ -398,6 +398,8 @@ export interface RunPlanOptions {
     stops: StopCondition[];
     /** Wall-clock milliseconds for durations and `minutes:` stops, also given to each phase run. Default game ticks × TICK_MS. */
     now?: () => number;
+    /** The engine's tick length in ms (lib/tick-rate.ts), logged and passed to each phase run. */
+    tickMs?: number;
     pathfinder?: Pathfinder;
     /** Reads the world between phases. */
     state(): BotWorldState;
@@ -755,6 +757,7 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
             task: `plan:${def.name}`,
             bot: botName,
             runId,
+            ...(opts.tickMs !== undefined && { tickMs: opts.tickMs }),
             status,
             reason,
             params,
@@ -872,6 +875,7 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
         type: 'start',
         plan: def.name,
         bot: botName,
+        ...(opts.tickMs !== undefined && { tickMs: opts.tickMs }),
         phases: params.phases,
         requires: Object.keys(def.requires ?? {}),
         ...(def.needs?.length ? { needs: def.needs.map(needLabel) } : {}),
@@ -938,7 +942,7 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
                     'failed',
                     `died between phases (${respawns} respawn${respawns === 1 ? '' : 's'} since the plan started)${last ? `; last: ${last.phase} ${last.status}: ${last.reason}` : ''}`,
                 );
-            const stop = checkStops(stops, s, xpBefore, selectedAt - startedAt);
+            const stop = checkStops(stops, s, xpBefore, selectedAt - startedAt, s.tick - first.tick);
             if (stop) return finish('done', stop);
             const v = view(s);
             // No fight to wait out here: no phase is running, and none is started.
@@ -1022,7 +1026,7 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
             const phaseNow = () => (checkedAt = now());
             const externalStop = (state: BotWorldState): string | null => {
                 const st = observe(state);
-                const planStop = checkStops(stops, st, xpBefore, checkedAt - startedAt);
+                const planStop = checkStops(stops, st, xpBefore, checkedAt - startedAt, st.tick - first.tick);
                 if (planStop) {
                     ext.planEnd = { status: 'done', reason: planStop };
                     return planStop;
@@ -1083,6 +1087,7 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
                     rawParams: chosen.params,
                     stops: [],
                     partOf: runId,
+                    ...(opts.tickMs !== undefined && { tickMs: opts.tickMs }),
                     externalStop,
                     // One clock for the plan's stops and the phase's watchdog and durations.
                     now: phaseNow,

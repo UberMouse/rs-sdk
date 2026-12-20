@@ -253,6 +253,8 @@ export interface TaskResult {
     runId: string;
     /** The runId of the plan this run was a phase of; absent for a run of its own. */
     partOf?: string;
+    /** The engine's tick length in ms when the run began (see lib/tick-rate.ts); absent in a run before it was recorded: 400. */
+    tickMs?: number;
     status: TaskStatus;
     reason: string;
     /**

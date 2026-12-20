@@ -46,7 +46,10 @@ if listening 8888; then echo "engine already up"; else
   # SAVE_ENDPOINTS: GET /save and POST /kick on the management port, for save.ts and load.ts.
   # WORLD_FEED: ws://localhost:8888/worldfeed, the read-only live world the plan viewer's 3D panel
   # (rs-world) streams. See conductor/docs/plan-view.md.
-  (cd "$ROOT/server/engine" && GE_ENABLED=false SAVE_ENDPOINTS=true WORLD_FEED=true nohup bun run src/app.ts > "$LOGS/engine.log" 2>&1 &)
+  # NODE_TICKRATE: the engine's tick length in ms. The user chose 2x speed locally on 2026-12-20 (200);
+  # upstream runs 400, so every conductor figure is kept in 400 ms game time and each run logs `tickMs`
+  # (conductor/lib/tick-rate.ts measures it from the gateway's /status). Override: NODE_TICKRATE=400 up.sh.
+  (cd "$ROOT/server/engine" && NODE_TICKRATE="${NODE_TICKRATE:-200}" GE_ENABLED=false SAVE_ENDPOINTS=true WORLD_FEED=true nohup bun run src/app.ts > "$LOGS/engine.log" 2>&1 &)
   echo "engine starting (log: $LOGS/engine.log)"
 fi
 

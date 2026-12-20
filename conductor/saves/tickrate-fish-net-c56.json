@@ -1,0 +1,134 @@
+{
+    "name": "tickrate-fish-net-c56",
+    "purpose": "Att 56 Def 20 Str 20 HP 43 (conductor4 at the 400 ms log) at Al Kharid (3269,3164) with small fishing net and 6 other items: scorpions at the net spot ignore it. Fishing net A/B (area 3268,3148 r5, onFull stop). Tick-rate A/B.",
+    "source": {
+        "kind": "generated",
+        "spec": {
+            "position": {
+                "x": 3269,
+                "z": 3164
+            },
+            "skills": {
+                "Attack": 56,
+                "Defence": 20,
+                "Strength": 20,
+                "Hitpoints": 43
+            },
+            "inventory": [
+                {
+                    "id": 1351,
+                    "count": 1
+                },
+                {
+                    "id": 590,
+                    "count": 1
+                },
+                {
+                    "id": 303,
+                    "count": 1
+                },
+                {
+                    "id": 315,
+                    "count": 1
+                },
+                {
+                    "id": 2309,
+                    "count": 1
+                },
+                {
+                    "id": 1265,
+                    "count": 1
+                },
+                {
+                    "id": 995,
+                    "count": 50
+                }
+            ]
+        }
+    },
+    "sha1": "5a3d1cb99b5479f88bf948135f841a8987e79ac5",
+    "createdAt": "2026-12-20T05:28:19.783Z",
+    "saveVersion": 6,
+    "summary": {
+        "position": {
+            "x": 3269,
+            "z": 3164,
+            "level": 0
+        },
+        "levels": {
+            "Attack": 56,
+            "Defence": 20,
+            "Strength": 20,
+            "Hitpoints": 43
+        },
+        "inventory": [
+            {
+                "id": 1351,
+                "name": "bronze_axe",
+                "count": 1
+            },
+            {
+                "id": 590,
+                "name": "tinderbox",
+                "count": 1
+            },
+            {
+                "id": 303,
+                "name": "net",
+                "count": 1
+            },
+            {
+                "id": 315,
+                "name": "shrimp",
+                "count": 1
+            },
+            {
+                "id": 2309,
+                "name": "bread",
+                "count": 1
+            },
+            {
+                "id": 1265,
+                "name": "bronze_pickaxe",
+                "count": 1
+            },
+            {
+                "id": 995,
+                "name": "coins",
+                "count": 50
+            }
+        ],
+        "worn": [],
+        "bank": [],
+        "varps": {
+            "4": -1,
+            "9": -1,
+            "13": -1,
+            "16": -1,
+            "28": -1,
+            "41": -1,
+            "54": -1,
+            "55": -1,
+            "56": -1,
+            "64": -1,
+            "104": -1,
+            "119": -1,
+            "120": -1,
+            "121": -1,
+            "123": -1,
+            "126": -1,
+            "163": -1,
+            "181": -1,
+            "205": -1,
+            "209": -1,
+            "217": -1,
+            "218": -1,
+            "257": -1,
+            "275": -1,
+            "276": -1,
+            "281": 1000,
+            "284": -1
+        },
+        "ironman": null
+    }
+}

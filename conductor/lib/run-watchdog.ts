@@ -15,6 +15,7 @@
 // a plan that declares none, what its `until` read (`planReads`). A signature not seen at an earlier selection is a
 // move; so is XP in a skill the plan's goal is a level of (`level('X')` in the reads, or a `level` / `xp` stop). XP in
 // other skills is no progress: fishing XP is what a fish/bank loop earns while the quest stands still.
+import { BASE_TICK_MS, gameMs, tickMsOf } from './tick-rate';
 
 export const LOOP_MAX_PERIOD = 4;
 export const LOOP_MIN_REPEATS = 3;
@@ -53,10 +54,13 @@ export interface LogEvent {
 }
 
 /** A finished phase run of some plan log, for the overrun baseline. */
+// The thresholds below are 400 ms game time: `check` scales them by the log's own tick length (a run at
+// 200 ms has half the wall time for the same game time), and the overrun baseline is in game milliseconds.
 export interface HistoryEntry {
     file: string;
     /** `<task>/<phase name>` */
     key: string;
+    /** Game milliseconds (400 ms ticks, lib/tick-rate.ts), so a run at another tick length compares. */
     ms: number;
 }
 
@@ -95,7 +99,11 @@ export function historyOf(file: string, events: LogEvent[]): HistoryEntry[] {
         if (e.type !== 'phase-end' || e.status !== 'done') continue;
         const task = tasks.get(String(e.phase));
         if (task && typeof e.durationMs === 'number')
-            out.push({ file, key: `${task}/${String(e.phase)}`, ms: e.durationMs });
+            out.push({
+                file,
+                key: `${task}/${String(e.phase)}`,
+                ms: gameMs(e.durationMs, tickMsOf({ tickMs: start?.tickMs })),
+            });
     }
     return out;
 }
@@ -156,6 +164,8 @@ export function check(input: WatchdogInput): Finding[] {
     const start = events.find(e => e.type === 'start');
     if (!start || events.some(e => e.type === 'result')) return [];
     const plan = String(start.plan ?? '?');
+    // Wall milliseconds per game millisecond: the thresholds are game time.
+    const slow = tickMsOf({ tickMs: start.tickMs }) / BASE_TICK_MS;
     const now = input.now;
     const findings: Finding[] = [];
     const goals = goalSkills(events);
@@ -233,7 +243,7 @@ export function check(input: WatchdogInput): Finding[] {
         if (!judged) moved ||= windowEnds.some(x => Object.keys((x.e.xpGained ?? {}) as object).length > 0);
         // An old log wrote no xpGained: with no signature either, nothing says whether the plan moved.
         if (!signed && windowEnds.some(x => x.e.xpGained === undefined)) continue;
-        if (moved || windowEnds.at(-1)!.e.t - openedAt < LOOP_MIN_MS) continue;
+        if (moved || windowEnds.at(-1)!.e.t - openedAt < LOOP_MIN_MS * slow) continue;
         const xp: Record<string, number> = {};
         for (const x of windowEnds)
             for (const [k, v] of Object.entries((x.e.xpGained ?? {}) as Record<string, number>))
@@ -255,7 +265,7 @@ export function check(input: WatchdogInput): Finding[] {
     }
 
     // stall
-    if (judged && now - lastMove > STALL_MS)
+    if (judged && now - lastMove > STALL_MS * slow)
         findings.push({
             signal: 'stall',
             plan,
@@ -271,7 +281,7 @@ export function check(input: WatchdogInput): Finding[] {
         const gained = parseGained(phaseEvents.filter(e => e.type === 'progress').at(-1)?.gained);
         const other = Object.entries(gained).filter(([k, v]) => !goals.has(k) && v > 0);
         const goalGot = Object.entries(gained).some(([k, v]) => goals.has(k) && v > 0);
-        if (phaseMs > FAST_STALL_MS && now - lastMove > FAST_STALL_MS && other.length > 0 && !goalGot)
+        if (phaseMs > FAST_STALL_MS * slow && now - lastMove > FAST_STALL_MS * slow && other.length > 0 && !goalGot)
             findings.push({
                 signal: 'stall',
                 plan,
@@ -299,7 +309,7 @@ export function check(input: WatchdogInput): Finding[] {
             for (let i = progress.length - 1; i >= 0 && payload(progress[i]!) === payload(progress.at(-1)!); i--)
                 since = progress[i]!.t;
             const quiet = now - phaseEvents.reduce((m, e) => Math.max(m, e.t), -Infinity);
-            if (progress.length >= 2 && now - since >= IDLE_MS)
+            if (progress.length >= 2 && now - since >= IDLE_MS * slow)
                 findings.push({
                     signal: 'idle',
                     plan,
@@ -307,7 +317,7 @@ export function check(input: WatchdogInput): Finding[] {
                     evidence: `${phaseName} (${task}) shows the same steps and XP for ${fmtMin(now - since)}: ${String(progress.at(-1)!.gained || 'no xp')}; ${JSON.stringify(progress.at(-1)!.stepRuns)}`,
                     detail: { phase: phaseName, runId, sinceMs: now - since },
                 });
-            else if (quiet >= IDLE_MS)
+            else if (quiet >= IDLE_MS * slow)
                 findings.push({
                     signal: 'idle',
                     plan,
@@ -320,12 +330,14 @@ export function check(input: WatchdogInput): Finding[] {
         // overrun
         const key = `${task}/${phaseName}`;
         const earlier = [
-            ...ends.filter(x => x.e.phase === phaseName && x.e.status === 'done').map(x => Number(x.e.durationMs)),
+            ...ends
+                .filter(x => x.e.phase === phaseName && x.e.status === 'done')
+                .map(x => Number(x.e.durationMs) / slow),
             ...(input.history ?? []).filter(h => h.key === key && h.file !== input.planFile).map(h => h.ms),
         ].filter(n => Number.isFinite(n) && n > 0);
         if (earlier.length > 0) {
             const longest = Math.max(...earlier);
-            const elapsed = now - running.t;
+            const elapsed = (now - running.t) / slow;
             if (elapsed > Math.max(OVERRUN_FLOOR_MS, OVERRUN_FACTOR * longest))
                 findings.push({
                     signal: 'overrun',

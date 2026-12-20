@@ -57,6 +57,7 @@ import {
 import { captureScreenshot } from './lib/screenshot';
 import type { TaskDef, TaskResult } from './lib/task';
 import { errMessage, fileStamp } from './lib/util';
+import { BASE_TICK_MS, measureTickMs } from './lib/tick-rate';
 import { describeCommand } from './lib/journal';
 
 const argv = process.argv.slice(2);
@@ -90,12 +91,16 @@ type LoadedPlan = { def: PlanDef; path: string };
 /** The plan being run, once its file has loaded. */
 let plan: LoadedPlan | null = null;
 
+/** The engine's tick length, once measured (at the start of the job). */
+let measuredTickMs: number | undefined;
+
 /** Who the result of a run that never produced one is for. */
 function resultBase(): ResultBase {
-    if (plan) return { task: `plan:${plan.def.name}`, bot: botName, params: planParams(plan.def) };
+    const tick = measuredTickMs !== undefined ? { tickMs: measuredTickMs } : {};
+    if (plan) return { task: `plan:${plan.def.name}`, bot: botName, params: planParams(plan.def), ...tick };
     // A plan that never loaded is named by the file asked for.
-    if (args.plan !== null) return { task: `plan:${args.plan}`, bot: botName, params: {} };
-    return { task: taskName, bot: botName, params: rawParams };
+    if (args.plan !== null) return { task: `plan:${args.plan}`, bot: botName, params: {}, ...tick };
+    return { task: taskName, bot: botName, params: rawParams, ...tick };
 }
 
 /**
@@ -409,6 +414,9 @@ const run = await runScript(
 );
 
 async function runJob(sdk: BotSDK): Promise<void> {
+    // 400 when the gateway can't say: a measurement never fails a run.
+    const tickMs = (await measureTickMs(env.webOrigin)) ?? BASE_TICK_MS;
+    measuredTickMs = tickMs;
     if ('task' in job) {
         const { task } = job;
         const live = openLiveRun(sdk, {
@@ -417,6 +425,7 @@ async function runJob(sdk: BotSDK): Promise<void> {
             bot: botName,
             params: rawParams,
             stops,
+            tickMs,
             print,
             warn,
         });
@@ -433,6 +442,7 @@ async function runJob(sdk: BotSDK): Promise<void> {
                 logFile: live.logFile,
                 rawParams,
                 stops,
+                tickMs,
             });
             // `ranResult` already holds the run's own result: a signal during the epilogue prints that.
             ranResult = await withEpilogue(sdk, ranResult, safe, live.append, print);
@@ -469,6 +479,7 @@ async function runJob(sdk: BotSDK): Promise<void> {
                 screenshot: label => captureScreenshot(sdk, botName, undefined, label),
             },
             stops,
+            tickMs,
             onKillable: killed => {
                 killPlan = killed;
             },
@@ -491,6 +502,7 @@ async function runJob(sdk: BotSDK): Promise<void> {
                     params: p.params,
                     stops: [],
                     partOf: runId,
+                    tickMs,
                     ...(inputs?.bank && { bank: inputs.bank }),
                     print,
                     warn,

@@ -17,6 +17,7 @@
 // The conductor uses this to pick the best method for an objective and to compare a new
 // variant (a different spot, target or mode) against the incumbent; the curator copies XP/hr
 // into the knowledge base from here, not from a single run.
+import { gameHours } from '../lib/tick-rate';
 import { join, resolve } from 'node:path';
 import { readGameData } from '../../wiki/world/model/families/index';
 import { readObjNames } from '../../wiki/world/model/items';
@@ -127,7 +128,7 @@ for (const r of results) {
     };
     v.runs++;
     v.status[r.status] = (v.status[r.status] ?? 0) + 1;
-    v.hours += r.durationMs / 3_600_000;
+    v.hours += gameHours(r);
     for (const [skill, n] of Object.entries(r.xpGained ?? {})) v.xp[skill] = (v.xp[skill] ?? 0) + n;
     if (r.status !== 'done') {
         // Numbers vary run to run ("for 90s", coordinates); strip them so reasons group.
