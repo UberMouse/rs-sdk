@@ -24,6 +24,8 @@ export interface GameData {
     scripts: [file: string, text: string][];
     /** The `.hunt` configs, the npcs' hunt modes (an npc's aggression); absent in a test's data that has none. */
     hunts?: ReadonlyMap<string, Config>;
+    /** The `.enum` configs (the Slayer level each slayer category needs); absent in a test's data that has none. */
+    enums?: ReadonlyMap<string, Config>;
 }
 
 export const readGameData = (): GameData => ({
@@ -36,6 +38,7 @@ export const readGameData = (): GameData => ({
     constants: readConstants(),
     scripts: readScripts(),
     hunts: readConfigs('hunt'),
+    enums: readConfigs('enum'),
 });
 
 /** A family module: built once from the game data, then asked for any number of models. */

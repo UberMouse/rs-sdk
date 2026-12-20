@@ -29,6 +29,7 @@ export const SKILLS = [
     'herblore',
     'agility',
     'thieving',
+    'slayer',
     'runecraft',
 ] as const;
 export type Skill = (typeof SKILLS)[number];

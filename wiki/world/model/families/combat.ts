@@ -6,6 +6,7 @@
 // (ActionModel.retreat) and its wandering off its spawn. An aggressive npc's swings before the player's first are a
 // hazard, not modelled damage.
 import { readDropTables, type DropTable, type DropTables } from '../../sources/droptables';
+import type { Config } from '../../sources/configs';
 import type { Site, Tile, World } from '../../types';
 import { cmp } from '../../util';
 import {
@@ -36,7 +37,14 @@ import {
 import { paramValue } from '../params';
 import { gearOf, readPrayers, type Prayers } from '../profile';
 import { readDefault, type ServerDefault } from '../server';
-import { scaleByPlayercount, stringParams, targetFeatures, type FamilyFactory, type GameData } from './common';
+import {
+    requireLevel,
+    scaleByPlayercount,
+    stringParams,
+    targetFeatures,
+    type FamilyFactory,
+    type GameData,
+} from './common';
 
 /**
  * `npc`: the npc config (`giant`), omitted when the site has one kind of npc; `style`: the melee style swung
@@ -52,14 +60,14 @@ export const DEATH_SOURCE = 'skill_combat/scripts/npc/npc_death.rs2';
 
 /**
  * Ticks from the killing swing to the npc's `npc_del`, when its drop lands. The swing queues the damage
- * (`npc_queue(2, $damage, 0)`, player_melee.rs2:50), which runs in the npc's turn the next tick (Npc.processQueue,
+ * (`npc_queue(2, $damage, 0)`, player_melee.rs2:40), which runs in the npc's turn the next tick (Npc.processQueue,
  * entity/Npc.ts:561-580; the npcs' turns come before the players', World.ts:414,425): +1. Its 0 HP queues the death
- * (`npc_queue(3, 0, 0)`, npc_combat.rs2:93) on the tail of the list being walked, which the walk does not reach
+ * (`npc_queue(3, 0, 0)`, npc_combat.rs2:96) on the tail of the list being walked, which the walk does not reach
  * (datastruct/LinkList.ts:97-111 restores the cursor past the old tail): the next turn, +1. `npc_death` then waits
  * `npc_arrivedelay` (none for an npc that has not moved in two ticks, script/handlers/NpcOps.ts:580-593: one standing
  * in melee range) and `npc_delay(n)`, which resumes the script n + 1 turns on (NpcOps.ts:120-124, Npc.ts:112-117),
- * then `npc_del` (npc_death.rs2:23-24) and the drop's obj_add (npc_combat.rs2:96-101). So 2 + n + 1, from the one
- * `npc_delay(n)` line of `text` (npc_death.rs2:23, n = 1: 4 ticks).
+ * then `npc_del` (npc_death.rs2:24-25) and the drop's obj_add (npc_combat.rs2:99-104). So 2 + n + 1, from the one
+ * `npc_delay(n)` line of `text` (npc_death.rs2:24, n = 1: 4 ticks).
  */
 export function readDeathTicks(text: string): ServerDefault {
     const d = readDefault(DEATH_SOURCE, text, /^\s*npc_delay\((\d+)\);/);
@@ -68,7 +76,7 @@ export function readDeathTicks(text: string): ServerDefault {
 
 /**
  * The expected npc swings at the player during a kill that takes the player `swing`'s swings, `playerRate` ticks
- * apart, from `hp`. The first swing queues the retaliation (`~npc_retaliate(0)`, player_melee.rs2:49), which runs in
+ * apart, from `hp`. The first swing queues the retaliation (`~npc_retaliate(0)`, player_melee.rs2:39), which runs in
  * the npc's next turn, T0 + 1, and as the npc is not yet fighting sets `%npc_action_delay = map_clock + attackrate/2`
  * (npc_combat.rs2:16-24, `~npc_retal_ready` :318-322); later swings' retaliations find it fighting and change nothing.
  * Its attack waits on that delay (npc_combat.rs2:62) and each swing sets it `attackrate` on
@@ -144,7 +152,7 @@ function survivalOf(swing: Swing, hp: number): number[] | undefined {
 /**
  * Ticks of a kill's gap past the player's swing cooldown, as the mean over the spawns (`walks`: each spawn's run
  * ticks to its nearest other spawn), and the ticks a pickup of the drop adds to it. The next kill starts the tick after
- * the killing swing (its damage and XP show the kill that tick: player_melee.rs2:31-33): the click is read at the start
+ * the killing swing (its damage and XP show the kill that tick: player_melee.rs2:21-23): the click is read at the start
  * of T + 1 (World.ts:402) and a run of w ticks lands the op at T + max(1, w), as the op runs in the tick the walk
  * arrives (processInteraction tries the op after the move, entity/Player.ts:1343-1347); the swing waits for `%action_delay` (player_melee.rs2:8-11), so it comes at
  * T + max(attackRate, w), w at least 1. A pickup waits for the drop, `deathTicks` after the swing; the take is the
@@ -163,9 +171,31 @@ export function killGaps(
     };
 }
 
-/** The npcs whose melee scripts take a special case (player_combat.rs2:56-64, player_melee.rs2:22-30), not modelled. */
+/**
+ * The npcs whose melee rolls take a special case, not modelled: the TBWT beast's accuracy (pvm_hit_roll.rs2:3-8),
+ * Count Draynor's garlic (pvm_combat_damage.rs2:28-30) and the Dagannoth Mother's forms, which melee never hurts
+ * (:25-27).
+ */
 const SPECIAL_NPCS = ['tbwt_beast', 'count_draynor'];
-/** Worn objs that change a melee roll against an npc with a param (player_combat.rs2:62-64, player_melee.rs2:25-30). */
+const SPECIAL_NPC = /^horror_dagganoth_/;
+/**
+ * The slayer categories only a leaf-bladed spear hurts in melee (`~slayer_needs_leafblade`, pvm_combat_damage.rs2:11-15,
+ * :31-33).
+ */
+const LEAFBLADE_CATEGORIES = ['^slayer_kurask', '^slayer_turoth'];
+const LEAFBLADE = 'slayer_leafbladed_spear';
+/**
+ * The Slayer level an npc's `slayer_category` needs for a hit to do damage (`~slayer_level_met`,
+ * pvm_combat_damage.rs2:3-8: below it every hit deals 0); a category the slayer_req enum lacks needs none.
+ */
+function slayerLevel(category: string, enums: ReadonlyMap<string, Config> | undefined): number | undefined {
+    if (category === 'null') return undefined;
+    const table = enums?.get('slayer_req');
+    if (!table) throw new ModelError('no slayer_req enum: the Slayer level an npc needs is unknown');
+    const row = (table.val ?? []).find(v => v.slice(0, v.indexOf(',')) === category);
+    return row === undefined ? undefined : Number(row.slice(row.indexOf(',') + 1));
+}
+/** Worn objs that change a melee roll against an npc with a param (pvm_hit_roll.rs2:10-12, pvm_combat_damage.rs2:34-39). */
 const SPECIAL_WORN: [obj: string, npcParam: string][] = [
     ['crystalshard_necklace', 'undead'],
     ['silverlight', 'demonbane_vulnerable'],
@@ -302,13 +332,16 @@ export const combat: FamilyFactory = data => {
                 throw new ModelError(
                     `npc ${subtype}'s melee AI is overridden: ${npc.aiOverrides.map(o => `[${o.trigger}] at ${o.at}`).join(', ')}`,
                 );
-            if (SPECIAL_NPCS.includes(subtype))
+            if (SPECIAL_NPCS.includes(subtype) || SPECIAL_NPC.test(subtype))
                 throw new ModelError(`npc ${subtype} takes a special case in the melee scripts: not modelled`);
+            const npcConfig = data.npcs.get(subtype)!;
+            const category = paramValue(npcConfig, 'slayer_category', data, subtype);
+            const slayer = slayerLevel(category, data.enums);
+            if (slayer !== undefined) requireLevel(profile, 'slayer', slayer, `damaging npc ${subtype} (${category})`);
+            if (LEAFBLADE_CATEGORIES.includes(category) && !profile.worn.includes(LEAFBLADE))
+                throw new ProfileError(`npc ${subtype} (${category}) takes melee damage only from a worn ${LEAFBLADE}`);
             for (const [obj, key] of SPECIAL_WORN)
-                if (
-                    profile.worn.includes(obj) &&
-                    TRUE.includes(paramValue(data.npcs.get(subtype)!, key, data, subtype))
-                )
+                if (profile.worn.includes(obj) && TRUE.includes(paramValue(npcConfig, key, data, subtype)))
                     throw new ModelError(`${obj} worn against npc ${subtype} (${key}) is not modelled`);
             const gear = gearOf(profile, read);
             const chosen = gear.styles.styles.filter(s => s.kind === 'melee' && s.style === style);
@@ -320,7 +353,7 @@ export const combat: FamilyFactory = data => {
             const bonus = MELEE_STYLE_BONUS[style];
             // The player's swing (player_combat_stat.rs2:63-99): of the style's damage types (a weapon may list the
             // style twice), the one that kills fastest. The damage roll is capped by the npc's max_dealt
-            // (`~npc_max_dealt`, npc_combat.rs2:438, player_melee.rs2:31).
+            // (`~pvm_melee_maxhit`, pvm_combat_damage.rs2:41, player_melee.rs2:21).
             const max = Math.min(
                 maxHit(
                     effectiveLevel(profile.levels.strength, bonus.strength, prayer.strength),
