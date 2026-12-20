@@ -1,0 +1,568 @@
+// The Waterfall Quest plan both waterfall plans run (wiki/quests/waterfall-quest.md): fish + cook swordfish at
+// Catherby, rope (Arhein), runes (Betty), bank the runes (the tomb refuses them), Almera, raft, Hudon, swim off,
+// Hadley's book, Golrie's cellar (key, pebble), Glarial's tomb (amulet, urn), bank runes back, raft, rope rock + dead
+// tree, ledge door, key crate, two doors, six pillars, statue, chalice. Phases are chosen from the held items, the
+// quest tab and the position. A plan differs in the gear it wears after the tomb, how it gets that gear (its `prep`
+// phases) and the checks that go with it.
+import { phase, type Phase, type PlanDef, type PlanView, type Predicate } from '@conductor/lib/plan';
+import {
+    at,
+    bankAt,
+    buy,
+    dialog,
+    eat,
+    F,
+    flee,
+    interactUse,
+    itemOp,
+    ladderDown,
+    ladderUp,
+    locOp,
+    one,
+    openLoc,
+    search,
+    talkTo,
+    talkUse,
+    tile,
+    unequipAll,
+    upTo,
+    walk,
+    wear,
+} from '@conductor/plans/lib/phases';
+import { questPlan } from '@conductor/plans/lib/quest-plan';
+import { box, foodCount, has, hpFrac, inFight, lastDone, lastIs, pz, px } from '@conductor/plans/lib/view';
+import cooking from '@conductor/tasks/cooking';
+import fishing from '@conductor/tasks/fishing';
+import interact from '@conductor/tasks/interact';
+import items from '@conductor/tasks/items';
+
+export const Q = 'waterfall';
+const FOODS = ['Swordfish', 'Tuna', 'Lobster', 'Salmon', 'Trout'];
+const food = (v: PlanView) => foodCount(v, FOODS);
+const inCellar = (v: PlanView) => box(v, 2505, 2555, 9550, 9590);
+const inTomb = (v: PlanView) => box(v, 2520, 2565, 9805, 9850);
+export const inDungeon = (v: PlanView) => box(v, 2560, 2612, 9855, 9925);
+const puzzleRoom = (v: PlanView) => box(v, 2560, 2575, 9902, 9925);
+const onIsland = (v: PlanView) => box(v, 2510, 2514, 3476, 3481);
+const onIslet = (v: PlanView) => box(v, 2511, 2513, 3465, 3468);
+const onLedge = (v: PlanView) => box(v, 2510, 2512, 3462, 3464);
+const surface = (v: PlanView) => pz(v) < 9000;
+const runesMin = (v: PlanView) => Math.min(v.inv('Air rune'), v.inv('Earth rune'), v.inv('Water rune'));
+const runesAny = (v: PlanView) => v.inv('Air rune') + v.inv('Earth rune') + v.inv('Water rune') > 0;
+const bankRunes = (v: PlanView) =>
+    Math.min(v.bank('Air rune') ?? 0, v.bank('Earth rune') ?? 0, v.bank('Water rune') ?? 0);
+// Hadley's house and the wash-up bank south of the falls (where the swim lands)
+const nearHadley = (v: PlanView) => box(v, 2505, 2535, 3405, 3440);
+const nearCellarLadder = (v: PlanView) => box(v, 2525, 2540, 3150, 3160);
+const geared = (v: PlanView) => v.state.equipment.length >= 3;
+export const AMULET = "Glarial's amulet";
+export const URN = "Glarial's urn";
+const KEY = 'A key';
+const PEBBLE = "Glarial's pebble";
+const BOOK = 'Book on baxtorian';
+const catherbyBank = { x: 2809, z: 3441, radius: 5 };
+const northBank = { x: 2617, z: 3331, radius: 6 };
+const EAT = '^(Swordfish|Tuna)$';
+
+const pillar = (k: number, pillarX: number, pillarZ: number, stand: { x: number; z: number }) =>
+    talkUse(
+        `pillar-${k}`,
+        ['^Air rune$', '^Earth rune$', '^Water rune$'],
+        '^Pillar$',
+        tile(pillarX, pillarZ),
+        at(stand.x, stand.z, 1, 0),
+        v => puzzleRoom(v) && has(v, AMULET) && v.inv('Air rune') === 7 - k,
+        F(4),
+    );
+
+export interface WaterfallSpec {
+    name: string;
+    /** What the plan wears for the dungeon fights after the tomb; the first item held stands for all of it. */
+    gear: string[];
+    bankNeeds: PlanDef['bankNeeds'];
+    needsUnless?: PlanDef['needsUnless'];
+    /** When given, progress also tags the gear bought (after the quest tab) and each quest item held (after the runes). */
+    progressExtra?: { gearBought: Predicate };
+    /** The make-room phase's `when`: the drop of 6 swordfish before the chalice. */
+    makeRoomWhen: Predicate;
+    /** Phases run just before `unequip` (getting the gear). */
+    prep?: Phase[];
+    /** A further conjunct of the unequip phase's `when`. */
+    unequipExtra?: Predicate;
+}
+
+export function waterfallPlan(spec: WaterfallSpec): PlanDef {
+    const { gear, progressExtra, unequipExtra } = spec;
+    const gearHeld = (v: PlanView) => v.inv(gear[0]!) > 0;
+    const unequipWhen = (v: PlanView) => v.state.equipment.length > 0 && v.free >= 4 && !has(v, URN);
+    return questPlan(Q, {
+        name: spec.name,
+        description:
+            'Waterfall Quest: food, rope, runes, Almera, Hudon, Hadley book, Golrie cellar, Glarial tomb, falls, pillars, statue, chalice.',
+        bankNeeds: spec.bankNeeds,
+        ...(spec.needsUnless ? { needsUnless: spec.needsUnless } : {}),
+        // The stage as far as the client can show it (the quest varp is not published). The fish phases and the food
+        // they gather do not enter, so a fish/bank cycle is no progress.
+        progress: v =>
+            [
+                v.quest(Q),
+                ...(progressExtra ? [progressExtra.gearBought(v) ? 'gear' : ''] : []),
+                has(v, 'Rope') ? 'rope' : '',
+                runesMin(v) >= 6 || bankRunes(v) >= 6 ? 'runes' : '',
+                ...(progressExtra
+                    ? [
+                          has(v, BOOK) ? 'book' : '',
+                          has(v, PEBBLE) ? 'pebble' : '',
+                          has(v, KEY) ? 'key' : '',
+                          has(v, AMULET) ? 'amulet' : '',
+                          has(v, URN) ? 'urn' : '',
+                      ]
+                    : []),
+                surface(v) ? (onIsland(v) || onIslet(v) || onLedge(v) ? 'island' : 'surface') : '',
+                inCellar(v) ? 'cellar' : inTomb(v) ? 'tomb' : inDungeon(v) ? 'dungeon' : '',
+            ].join('|'),
+        phases: [
+            // ---- the falls, latest stage first ----
+            // the reward needs 5 free slots (the chalice refuses otherwise): shed food first
+            phase(
+                items,
+                { drop: [{ item: '^Swordfish$', count: 6 }] },
+                { name: 'make-room', when: spec.makeRoomWhen, maxFails: 3 },
+            ),
+            // Under attack in the dungeon (Skeletons 45 and Skeleton Mages by the key crate, Fire giants 86 by door 1) a
+            // task will not start, so wait the fight out where we stand: a flee travel to the spot eats held food at low
+            // HP while auto-retaliate (scimitar + adamant) fights back, and is done once out of combat.
+            // (two phases per fight so each failed wait hands the turn to the other, never to "no phase applies")
+            ...[
+                ['dungeon-fight', 'dungeon-wait'],
+                ['giant-fight', 'giant-wait'],
+            ].flatMap(([a, b], k) =>
+                [a!, b!].map(name =>
+                    flee(
+                        name,
+                        k === 0 ? { x: 2588, z: 9888, level: 0 } : { x: 2568, z: 9892, level: 0 },
+                        v => inDungeon(v) && inFight(v) && (k === 0 ? px(v) >= 2580 && pz(v) <= 9892 : px(v) < 2580),
+                        F(40),
+                        { tolerance: 3 },
+                    ),
+                ),
+            ),
+            talkUse(
+                'chalice',
+                [`^Glarial's urn$`],
+                '^Chalice of eternity$',
+                undefined,
+                at(2603, 9912, 1, 0),
+                v => inDungeon(v) && has(v, URN) && !has(v, AMULET) && px(v) >= 2596,
+                F(4),
+            ),
+            talkUse(
+                'statue',
+                [`^Glarial's amulet$`],
+                '^Statue of Glarial$',
+                undefined,
+                at(2565, 9915, 1, 0),
+                v => puzzleRoom(v) && has(v, AMULET) && !runesAny(v),
+                F(4),
+            ),
+            pillar(1, 2562, 9910, { x: 2563, z: 9910 }),
+            pillar(2, 2562, 9912, { x: 2563, z: 9912 }),
+            pillar(3, 2562, 9914, { x: 2563, z: 9914 }),
+            pillar(4, 2569, 9910, { x: 2568, z: 9910 }),
+            pillar(5, 2569, 9912, { x: 2568, z: 9912 }),
+            pillar(6, 2569, 9914, { x: 2568, z: 9914 }),
+            talkUse(
+                'door2',
+                ['^A key$'],
+                '^Door$',
+                tile(2566, 9901),
+                at(2566, 9901, 1, 0),
+                v => inDungeon(v) && has(v, KEY) && has(v, AMULET) && box(v, 2560, 2575, 9894, 9901),
+                F(10),
+            ),
+            talkUse(
+                'door1',
+                ['^A key$'],
+                '^Door$',
+                tile(2568, 9893),
+                at(2568, 9893, 1, 0),
+                v => inDungeon(v) && has(v, KEY) && has(v, AMULET) && box(v, 2560, 2612, 9855, 9893),
+                F(10),
+            ),
+            // the key lands a tick after the search: the view is stale right after it
+            search(
+                'key-crate',
+                '^Crate$',
+                tile(2589, 9888),
+                at(2588, 9888),
+                'large key|key',
+                v => inDungeon(v) && !inFight(v) && !has(v, KEY) && has(v, AMULET) && !lastDone(v, 'key-crate'),
+                F(12),
+            ),
+            // the key lands a tick after the search: walk a few tiles so the next phase sees it
+            walk(
+                'dkey-settle',
+                { x: 2590, z: 9886, level: 0 },
+                v => inDungeon(v) && !has(v, KEY) && lastDone(v, 'key-crate'),
+                F(2),
+                { tolerance: 1 },
+            ),
+            eat('dungeon-eat', EAT, v => inDungeon(v) && !inFight(v) && hpFrac(v) < 0.6 && food(v) > 0, {
+                onFail: 'continue',
+            }),
+            walk(
+                'ledge-door',
+                { x: 2575, z: 9861, level: 0 },
+                v => onLedge(v) && has(v, AMULET),
+                { maxFails: 4 },
+                { tolerance: 1 },
+            ),
+            interactUse(
+                'rope-tree',
+                '^Rope$',
+                '^Dead tree$',
+                at(2512, 3466),
+                v => onIslet(v) && has(v, 'Rope'),
+                { maxFails: 4 },
+                { tile: tile(2512, 3465), unreachable: true },
+            ),
+            interactUse(
+                'rope-rock',
+                '^Rope$',
+                '^Rock$',
+                at(2512, 3477),
+                v => onIsland(v) && has(v, AMULET) && has(v, 'Rope'),
+                { maxFails: 4 },
+                { tile: tile(2512, 3468), unreachable: true },
+            ),
+            // after the tomb: runes (and food) back out of the bank
+            // gear is allowed again once the tomb is behind us (the dungeon fights)
+            bankAt(
+                'bank-gear',
+                northBank,
+                {
+                    keep: ['Coins', 'Rope', AMULET, URN],
+                    take: [
+                        { item: 'Air rune', count: 6 },
+                        { item: 'Earth rune', count: 6 },
+                        { item: 'Water rune', count: 6 },
+                        ...one(...gear),
+                        upTo('Swordfish', 14),
+                    ],
+                },
+                v => has(v, AMULET) && has(v, URN) && surface(v) && !geared(v) && !gearHeld(v) && runesMin(v) < 6,
+            ),
+            bankAt(
+                'bank-food',
+                northBank,
+                { take: [upTo('Swordfish', 5)] },
+                v =>
+                    has(v, AMULET) &&
+                    has(v, URN) &&
+                    surface(v) &&
+                    geared(v) &&
+                    food(v) < 20 &&
+                    runesMin(v) >= 6 &&
+                    !lastIs(v, 'bank-food'),
+            ),
+            wear('wear', gear, v => has(v, AMULET) && has(v, URN) && gearHeld(v) && !inTomb(v), { onFail: 'continue' }),
+            walk(
+                'to-island-2',
+                { x: 2512, z: 3478, level: 0 },
+                v =>
+                    has(v, AMULET) &&
+                    has(v, URN) &&
+                    has(v, 'Rope') &&
+                    runesMin(v) >= 6 &&
+                    geared(v) &&
+                    surface(v) &&
+                    !onIsland(v) &&
+                    !onIslet(v) &&
+                    !onLedge(v),
+                { maxFails: 4 },
+                { tolerance: 1, met: [`quest:${Q}>=1`] },
+            ),
+            // ---- Glarial's tomb ----
+            // Protocol: the roamers (Zombie 24, Skeleton 22, Moss giant 42) hit hard and the bot has no weapon. Under
+            // attack and hurt: flee to the exit ladder (2555, 9844), climb out, eat to full, re-enter by the pebble.
+            ladderUp(
+                'tomb-bail',
+                at(2555, 9844),
+                v => inTomb(v) && !inFight(v) && hpFrac(v) < 0.5 && box(v, 2550, 2557, 9840, 9848),
+                { maxFails: 4 },
+            ),
+            flee('tomb-flee', { x: 2555, z: 9844, level: 0 }, v => inTomb(v) && inFight(v), F(4), { tolerance: 1 }),
+            eat('tomb-eat', EAT, v => inTomb(v) && !inFight(v) && hpFrac(v) < 0.6 && food(v) > 0, {
+                onFail: 'continue',
+            }),
+            // the position is a tick stale after the climb: do not climb a ladder that is no longer there
+            ladderUp(
+                'tomb-exit',
+                at(2555, 9844),
+                v => inTomb(v) && has(v, AMULET) && has(v, URN) && !lastDone(v, 'tomb-exit'),
+                { maxFails: 4 },
+            ),
+            walk(
+                'exit-settle',
+                { x: 2561, z: 3448, level: 0 },
+                v => inTomb(v) && lastDone(v, 'tomb-exit'),
+                { maxFails: 2 },
+                { tolerance: 1 },
+            ),
+            search(
+                'tomb-urn',
+                '^Tomb of glarial$',
+                undefined,
+                at(2541, 9811),
+                undefined,
+                v => inTomb(v) && has(v, AMULET) && !has(v, URN),
+                { maxFails: 4 },
+            ),
+            locOp(
+                'tomb-chest',
+                '^(Closed|Open) chest$',
+                '^(Open|Search)$',
+                at(2530, 9845),
+                v => inTomb(v) && !has(v, AMULET),
+                {
+                    maxFails: 6,
+                },
+            ),
+            eat(
+                'surface-eat',
+                EAT,
+                v => surface(v) && has(v, PEBBLE) && !has(v, URN) && !runesAny(v) && hpFrac(v) < 0.8 && food(v) >= 9,
+                { onFail: 'continue' },
+            ),
+            // the pebble teleports into the tomb: interact ends on the move (talk walks back out to its tile)
+            interactUse(
+                'tombstone',
+                "^Glarial's pebble$",
+                '^Tombstone of glarial$',
+                at(2560, 3444),
+                v =>
+                    has(v, PEBBLE) &&
+                    !has(v, URN) &&
+                    !runesAny(v) &&
+                    surface(v) &&
+                    food(v) >= 8 &&
+                    hpFrac(v) >= 0.8 &&
+                    v.state.equipment.length === 0,
+                F(4),
+            ),
+            // the tomb refuses runes: bank them (Ardougne North) before it
+            bankAt(
+                'bank-runes',
+                northBank,
+                { keep: ['Coins', 'Rope', ...FOODS] },
+                v => runesAny(v) && !has(v, AMULET) && surface(v),
+            ),
+            // ---- Golrie's cellar ----
+            openLoc('cell-door', '^Door$', at(2515, 9577), v => inCellar(v) && has(v, PEBBLE) && pz(v) >= 9576, {
+                maxFails: 4,
+            }),
+            ladderUp('cellar-up', at(2533, 9556), v => inCellar(v) && has(v, PEBBLE) && pz(v) < 9576, { maxFails: 4 }),
+            talkTo(
+                'golrie',
+                { npc: '^Golrie$', at: at(2515, 9579, 2, 0) },
+                v => inCellar(v) && !has(v, PEBBLE) && has(v, KEY) && pz(v) >= 9576,
+                { maxFails: 4 },
+            ),
+            talkUse(
+                'cell-key',
+                ['^A key$'],
+                '^Door$',
+                tile(2515, 9575),
+                at(2515, 9575, 1, 0),
+                v => inCellar(v) && !has(v, PEBBLE) && has(v, KEY) && pz(v) < 9576,
+                F(4),
+            ),
+            // the key lands a tick after the search: the view is stale right after it (see key-settle)
+            search(
+                'cellar-crate',
+                '^Crate$',
+                tile(2548, 9565),
+                at(2548, 9566),
+                'key',
+                v => inCellar(v) && !has(v, PEBBLE) && !has(v, KEY) && !lastIs(v, 'cellar-crate'),
+                { maxFails: 4 },
+            ),
+            walk(
+                'key-settle',
+                { x: 2545, z: 9566, level: 0 },
+                v => inCellar(v) && !has(v, KEY) && lastDone(v, 'cellar-crate'),
+                { maxFails: 2 },
+                { tolerance: 1 },
+            ),
+            ladderDown(
+                'cellar-down',
+                at(2533, 3156),
+                v =>
+                    has(v, BOOK) &&
+                    !has(v, PEBBLE) &&
+                    !has(v, KEY) &&
+                    !has(v, AMULET) &&
+                    surface(v) &&
+                    nearCellarLadder(v),
+                { maxFails: 4 },
+            ),
+            walk(
+                'to-cellar',
+                { x: 2533, z: 3157, level: 0 },
+                v =>
+                    has(v, BOOK) &&
+                    lastIs(v, 'read-book', 'to-cellar') &&
+                    !has(v, PEBBLE) &&
+                    !has(v, KEY) &&
+                    !has(v, AMULET) &&
+                    surface(v) &&
+                    !nearCellarLadder(v),
+                { maxFails: 4 },
+                { tolerance: 1 },
+            ),
+            // reading again is harmless; the last phase orders it ahead of the walk to the cellar
+            itemOp(
+                'read-book',
+                '^Book on baxtorian$',
+                '^Read$',
+                v =>
+                    has(v, BOOK) &&
+                    !lastIs(v, 'read-book', 'to-cellar') &&
+                    !has(v, PEBBLE) &&
+                    !has(v, KEY) &&
+                    !has(v, AMULET) &&
+                    surface(v) &&
+                    !nearCellarLadder(v),
+            ),
+            // the book lands a tick after the search: wait it out (a walk down the stairs) so read-book sees it
+            walk(
+                'book-settle',
+                { x: 2518, z: 3431, level: 0 },
+                v => !has(v, BOOK) && lastDone(v, 'bookcase'),
+                { maxFails: 2 },
+                { tolerance: 1 },
+            ),
+            search(
+                'bookcase',
+                '^Bookcase$',
+                tile(2520, 3426),
+                at(2519, 3427, 1, 1),
+                'Book on Baxtorian',
+                v =>
+                    !has(v, BOOK) &&
+                    !has(v, PEBBLE) &&
+                    !has(v, AMULET) &&
+                    surface(v) &&
+                    nearHadley(v) &&
+                    !lastDone(v, 'bookcase'),
+                { maxFails: 4 },
+            ),
+            // ---- island ----
+            locOp(
+                'swim',
+                '^Rock$',
+                'wim',
+                at(2512, 3477),
+                v => onIsland(v) && !has(v, AMULET) && lastIs(v, 'hudon-talk', 'hudon-dialog'),
+                { maxFails: 4 },
+                { tile: tile(2512, 3468), unreachable: true, expect: 'washed downstream' },
+            ),
+            dialog('hudon-dialog', v => onIsland(v) && !has(v, AMULET) && v.state.dialog.isOpen, {
+                onFail: 'continue',
+            }),
+            // Hudon's tile is off the island: Talk-to is an approach op, so take it unreachable from inside the island zone
+            phase(
+                interact,
+                {
+                    target: 'npc',
+                    name: '^Hudon$',
+                    option: '^Talk-?to$',
+                    unreachable: true,
+                    at: at(2512, 3478),
+                },
+                {
+                    name: 'hudon-talk',
+                    when: v => onIsland(v) && !has(v, AMULET) && !lastIs(v, 'hudon-talk', 'hudon-dialog'),
+                    onFail: 'continue',
+                },
+            ),
+            walk(
+                'to-island-1',
+                { x: 2512, z: 3478, level: 0 },
+                v =>
+                    v.quest(Q) === 'started' &&
+                    !has(v, BOOK) &&
+                    !has(v, PEBBLE) &&
+                    !has(v, AMULET) &&
+                    surface(v) &&
+                    !nearHadley(v) &&
+                    !onIsland(v),
+                { maxFails: 4 },
+                { tolerance: 1, met: [`quest:${Q}>=1`] },
+            ),
+            talkTo(
+                'almera',
+                { npc: '^Almera$', at: at(2522, 3496, 2, 0) },
+                v => v.quest(Q) === 'none' && has(v, 'Rope') && food(v) >= 8 && bankRunes(v) >= 6,
+                { maxFails: 4 },
+                { choices: ['How can I help'] },
+            ),
+            ...(spec.prep ?? []),
+            unequipAll('unequip', unequipExtra ? v => unequipWhen(v) && unequipExtra(v) : unequipWhen, {
+                onFail: 'continue',
+            }),
+            // start: strip the gear (the tomb refuses it) and bank what the account has
+            bankAt(
+                'bank-start',
+                catherbyBank,
+                { keep: ['Harpoon', 'Coins'], take: [upTo('Rope', 1), upTo('Swordfish', 14), upTo('Tuna', 8)] },
+                v =>
+                    v.quest(Q) === 'none' &&
+                    !has(v, 'Rope') &&
+                    food(v) < 20 &&
+                    v.state.equipment.length === 0 &&
+                    !lastIs(v, 'bank-start'),
+            ),
+            // ---- errands ----
+            buy(
+                'buy-runes',
+                'Betty',
+                { x: 3012, z: 3259 },
+                [
+                    { item: 'Air rune', count: 6 },
+                    { item: 'Earth rune', count: 6 },
+                    { item: 'Water rune', count: 6 },
+                ],
+                v => v.quest(Q) === 'none' && runesMin(v) < 6 && bankRunes(v) < 6 && has(v, 'Rope') && food(v) >= 8,
+                { maxFails: 4 },
+            ),
+            buy(
+                'buy-rope',
+                'Arhein',
+                { x: 2803, z: 3430 },
+                one('Rope'),
+                v => v.quest(Q) === 'none' && !has(v, 'Rope') && food(v) >= 20,
+                { maxFails: 4 },
+            ),
+            phase(
+                cooking,
+                { food: 'Raw tuna', area: { x: 2817, z: 3444, radius: 6 }, dropBurnt: true },
+                { name: 'cook-tuna', when: v => has(v, 'Raw tuna'), onFail: 'continue' },
+            ),
+            phase(
+                cooking,
+                { food: 'Raw swordfish', area: { x: 2817, z: 3444, radius: 6 }, dropBurnt: true },
+                { name: 'cook-swordfish', when: v => has(v, 'Raw swordfish'), onFail: 'continue' },
+            ),
+            phase(
+                fishing,
+                { method: 'harpoon', onFull: 'stop', area: { x: 2841, z: 3431, radius: 8 } },
+                {
+                    name: 'fish',
+                    when: v =>
+                        v.quest(Q) === 'none' && food(v) < 20 && has(v, 'Harpoon') && !has(v, /^raw /i) && v.free > 0,
+                },
+            ),
+        ],
+    });
+}
