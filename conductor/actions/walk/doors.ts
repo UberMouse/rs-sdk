@@ -1,0 +1,380 @@
+// The doors a walk opens (openDoorBy, tryOpenDoor, openDoorAt, payTollAt, slashWebAt, tryOpen, walkBeside), the locked-door memory, and what the plane walk shares with them: the Walk state, its budget helpers, and the leg send and wait (sendWalk, awaitLeg).
+import type { BotWorldState, NearbyLoc } from '../../../sdk/types';
+import { log, type Op, send, wait } from '../../core/op';
+import { chebyshev } from '../../lib/connectors';
+import { TICK_MS } from '../../lib/util';
+import type { ActionContext } from '../context';
+import { interactLoc } from '../interact';
+import { isEastOfToll, isTollGate, payToll, TOLL_MAX_TICKS } from '../toll';
+import { messageCursor, messageSince } from '../messages';
+import type { DoorInfo, Pathfinder } from '../paths';
+
+/** Slashes of one web a walk tries (each cuts it half the time) before it routes around. */
+export const WEB_SLASH_ATTEMPTS = 6;
+/** Blocking-door opens a walk tries when it is stuck (upstream MAX_DOOR_RETRIES). */
+const MAX_DOOR_RETRIES = 3;
+/** Failed opens of one door before the walk routes around it. */
+const DOOR_FAIL_LIMIT = 3;
+/** How far a door may be to be opened: a door on the route, or the nearest openable when stuck. */
+export const DOOR_REACH = 15;
+
+/** openDoorAt's 8 s wait for the door to change, in ticks. */
+export const DOOR_OPEN_TICKS = Math.ceil(8000 / TICK_MS);
+/** Running speed, in tiles a tick. */
+const RUN_TILES_PER_TICK = 2;
+/**
+ * A leg gets this many times the ticks running straight to its waypoint takes: the server's route there
+ * can be longer than the straight line (round a corner, a door), and the send itself can cost a tick.
+ */
+const LEG_SLACK = 1.5;
+
+/** A leg has stopped when the bot has not moved for this many ticks. */
+const STOPPED_TICKS = 2;
+const MIN_LEG_TICKS = 3;
+
+// The door ops the walker sends: Open, or Unlock (a door whose script lets a bot through unkeyed, or fails "You need a key.").
+const OPEN = /^(open|unlock)$/i;
+const SLASH = /^slash$/i;
+const LOCKED = /locked|need a key/i;
+const NO_BLADE = /sharp blade/i;
+const WEB_CUT_FAILED = /fail to cut/i;
+// A web has no locked outcome, so its stop set differs from DOOR_REFUSAL; NO_BLADE is a subset of WEB_STOP.
+const WEB_STOP = /sharp blade|can't reach|cannot reach/i;
+const DOOR_REFUSAL = /locked|need a key|can't reach|cannot reach/i;
+
+export type Point = { x: number; z: number };
+type DoorOpen = 'opened' | 'already-open' | 'locked' | 'cant-reach' | 'not-found' | 'no-blade' | 'unslashed';
+
+/** One walk's shared state: its budget and the doors it has given up on. */
+export interface Walk {
+    ctx: ActionContext;
+    paths: Pathfinder;
+    target: Point;
+    startTick: number;
+    /** The tick the walk ends `timeout` at. */
+    deadline: number;
+    /** Doors given up on, routed around (upstream's temporary door blocklist). */
+    avoided: Map<string, DoorInfo>;
+    /** The keys of `avoided` that came from the memory of earlier walks (lockedDoors), not this walk's own finds. */
+    remembered: Set<string>;
+    /** Failed opens per door. */
+    doorFails: Map<string, number>;
+    /** Blocking-door opens tried so far. */
+    doorRetries: number;
+    /** The web the server said needs a sharper weapon: ends the walk `no-blade`. */
+    noBlade?: Point;
+}
+
+export const posOf = (p: { worldX: number; worldZ: number }): Point => ({ x: p.worldX, z: p.worldZ });
+export const tileKey = (p: Point) => `${p.x},${p.z}`;
+const doorKey = (d: DoorInfo) => `${d.level},${d.x},${d.z}`;
+const hasOpen = (l: NearbyLoc) => l.optionsWithIndex.some(o => OPEN.test(o.text));
+/** A closed door, gate or web: it has an Open or Slash option (an open one has neither). */
+const isShut = (l: NearbyLoc) => l.optionsWithIndex.some(o => OPEN.test(o.text) || SLASH.test(o.text));
+const adjacent = (a: Point, b: Point) => chebyshev(a, b) === 1;
+
+/** Ticks of `n` the walk's budget still allows. */
+export const allowed = (w: Walk, n: number) => Math.max(0, Math.min(n, w.deadline - w.ctx.state().tick));
+export const outOfTime = (w: Walk, s: BotWorldState = w.ctx.state()) => s.tick >= w.deadline;
+
+/** Walks `n` ticks, or what is left of the budget. */
+export function* pause(w: Walk, n: number): Op<void> {
+    yield* wait(`ticks:${n}`, () => false, allowed(w, n));
+}
+
+/**
+ * The doors this process's walks found locked, by player and doorKey, and the tick each was found at. A locked door
+ * stays locked, and finding it out again costs the walk to it and the refused open (6-9 ticks); a plan's task runs
+ * each walk afresh (one ctx per run), so the memory is the process's, as the SDK's is for its 30 s. It lasts
+ * LOCKED_DOOR_TTL_TICKS (a quest or key may open it since), and an entry stamped after the present tick is from an
+ * earlier session of the same name and is dropped.
+ */
+const lockedDoors = new Map<string, Map<string, { door: DoorInfo; tick: number }>>();
+/** How long a door found locked is routed around by every walk of the process, in ticks (about 20 minutes). */
+export const LOCKED_DOOR_TTL_TICKS = 3000;
+
+/** The doors still known locked for the player in `s`, to start a walk's `avoided` with. */
+export function knownLocked(s: BotWorldState): Map<string, DoorInfo> {
+    const out = new Map<string, DoorInfo>();
+    const known = lockedDoors.get(s.player?.name ?? '');
+    if (!known) return out;
+    for (const [k, e] of known) {
+        if (e.tick <= s.tick && s.tick < e.tick + LOCKED_DOOR_TTL_TICKS) out.set(k, e.door);
+        else known.delete(k);
+    }
+    return out;
+}
+
+/** Forgets every remembered locked door (for tests: the memory is the process's). */
+export function clearLockedDoors(): void {
+    lockedDoors.clear();
+}
+
+/**
+ * A walk with no way left while it avoids doors remembered from earlier walks: forgets them (memory and this walk's
+ * avoided set) so the next route tries them afresh; once per walk. False when there was nothing remembered to retry.
+ */
+export function retryRemembered(w: Walk): boolean {
+    const keys = [...w.remembered].filter(k => w.avoided.has(k));
+    w.remembered.clear();
+    if (!keys.length) return false;
+    const known = lockedDoors.get(w.ctx.state().player?.name ?? '');
+    for (const k of keys) {
+        w.avoided.delete(k);
+        known?.delete(k);
+    }
+    return true;
+}
+
+function noteLocked(s: BotWorldState, door: DoorInfo): void {
+    const name = s.player?.name ?? '';
+    let known = lockedDoors.get(name);
+    if (!known) lockedDoors.set(name, (known = new Map()));
+    known.set(doorKey(door), { door, tick: s.tick });
+}
+
+/**
+ * Opens the first route door within a tile (Manhattan) of `wp`, as upstream does: one opened (or open
+ * already) leaves `shut`; a locked one is routed around from the next route on; one out of reach three
+ * times is too; one the scene does not show (the collision data has a door the map does not) is skipped
+ * for the next. Only one door is tried per waypoint, and the walk goes on either way.
+ */
+export function* openDoorBy(w: Walk, doors: readonly DoorInfo[], shut: Set<string>, wp: Point): Op<void> {
+    for (const door of doors) {
+        if (w.avoided.has(doorKey(door))) return;
+        if (Math.abs(door.x - wp.x) + Math.abs(door.z - wp.z) > 1) continue;
+        const key = tileKey(door);
+        // The toll gate is crossed (and paid) only when this waypoint is on its far side: the route may
+        // run through it and back to a destination on the bot's own side, and a waypoint on the near side
+        // leaves it for the next one. `continue` (not 'already-open') keeps the door in `shut`, so that next waypoint retries it.
+        if (isTollGate(door) && !crossesToll(w, wp)) continue;
+        const r = yield* openDoorAt(w, door, wp);
+        if (r === 'not-found') {
+            shut.delete(key);
+            continue;
+        }
+        if (r === 'opened' || r === 'already-open') {
+            shut.delete(key);
+            yield* pause(w, 1);
+        } else if (r === 'locked') {
+            w.avoided.set(doorKey(door), door);
+            // The toll gate is locked only while the bot has no coins, which changes: not remembered.
+            if (!isTollGate(door)) noteLocked(w.ctx.state(), door);
+            shut.delete(key);
+            yield* log(`walk: door at (${door.x}, ${door.z}) is locked; routing around it`);
+        } else if (r === 'no-blade') {
+            w.noBlade = { x: door.x, z: door.z };
+            yield* log(`walk: web at (${door.x}, ${door.z}): only a sharp blade can cut it`);
+        } else if (r === 'unslashed') {
+            w.avoided.set(doorKey(door), door);
+            shut.delete(key);
+            yield* log(
+                `walk: web at (${door.x}, ${door.z}) not cut in ${WEB_SLASH_ATTEMPTS} slashes; routing around it`,
+            );
+        } else {
+            const fails = (w.doorFails.get(key) ?? 0) + 1;
+            w.doorFails.set(key, fails);
+            if (fails >= DOOR_FAIL_LIMIT) {
+                w.avoided.set(doorKey(door), door);
+                shut.delete(key);
+                yield* log(`walk: door at (${door.x}, ${door.z}) out of reach ${fails} times; routing around it`);
+            } else
+                yield* log(`walk: door at (${door.x}, ${door.z}) out of reach (attempt ${fails}/${DOOR_FAIL_LIMIT})`);
+        }
+        return;
+    }
+}
+
+/**
+ * When stuck: opens the nearest openable loc (door, gate, fence) within DOOR_REACH, at most
+ * MAX_DOOR_RETRIES times a walk. When none opens, counts a failure against the nearest openable and
+ * routes around it once it has DOOR_FAIL_LIMIT. True if something opened.
+ */
+export function* tryOpenDoor(w: Walk): Op<boolean> {
+    if (w.doorRetries >= MAX_DOOR_RETRIES) return false;
+    const nearest = openables(w.ctx.state())[0];
+    if (nearest) {
+        const r = yield* openDoorAt(w, nearest);
+        if (r === 'no-blade') {
+            w.noBlade = { x: nearest.x, z: nearest.z };
+            return false;
+        }
+        if (r === 'opened' || r === 'already-open') {
+            w.doorRetries++;
+            yield* pause(w, 1);
+            return true;
+        }
+    }
+    // Upstream looks again after the failed open: the nearest may have changed as the bot moved.
+    const s = w.ctx.state();
+    const blocking = openables(s)[0];
+    if (blocking) {
+        const level = s.player?.level ?? 0;
+        const key = tileKey(blocking);
+        const fails = (w.doorFails.get(key) ?? 0) + 1;
+        w.doorFails.set(key, fails);
+        const door = w.paths.doorAt(level, blocking.x, blocking.z);
+        if (fails >= DOOR_FAIL_LIMIT && door && !w.avoided.has(doorKey(door))) {
+            w.avoided.set(doorKey(door), door);
+            yield* log(`walk: door at (${door.x}, ${door.z}) will not open; routing around it`);
+        }
+    }
+    return false;
+}
+
+/** Locs with an Open or Slash option within DOOR_REACH, nearest first. */
+const openables = (s: BotWorldState) =>
+    s.nearbyLocs.filter(l => isShut(l) && l.distance <= DOOR_REACH).sort((a, b) => a.distance - b.distance);
+
+/**
+ * Opens the door at `at`: Open on it, letting the server walk the bot there; if that neither opens it
+ * nor shows it locked, walks beside it first (the server's route to it may run through the door) and
+ * tries once more. The Al Kharid toll gate is paid for (10 coins, toll.ts) when the route crosses it.
+ */
+function* openDoorAt(w: Walk, at: Point, toward: Point = w.target): Op<DoorOpen> {
+    const here = w.ctx.state().nearbyLocs.filter(l => l.x === at.x && l.z === at.z);
+    const door = here.find(isShut) ?? here[0];
+    if (!door) return 'not-found';
+    const slash = door.optionsWithIndex.find(o => SLASH.test(o.text));
+    if (slash) return yield* slashWebAt(w, door, slash.opIndex);
+    const open = door.optionsWithIndex.find(o => OPEN.test(o.text));
+    if (!open) return 'already-open';
+    if (isTollGate(door)) {
+        // Only to cross it: a bot already on the side it is heading for (just through, or the route runs beside it) pays nothing.
+        if (!crossesToll(w, toward)) return 'already-open';
+        return yield* payTollAt(w);
+    }
+    const first = yield* tryOpen(w, door, open.opIndex);
+    if (first === 'opened' || first === 'locked') return first;
+    if (!(yield* walkBeside(w, door))) return 'cant-reach';
+    const second = yield* tryOpen(w, door, open.opIndex);
+    return second === 'opened' || second === 'locked' ? second : 'cant-reach';
+}
+
+/** Going to `toward` from where the bot stands crosses the toll gate's line. */
+function crossesToll(w: Walk, toward: Point): boolean {
+    const here = w.ctx.state().player;
+    return !!here && isEastOfToll(here.worldX) !== isEastOfToll(toward.x);
+}
+
+/** The Al Kharid toll gate: pays and passes it (toll.ts), or is `locked` when the bot cannot pay, which routes around it. */
+function* payTollAt(w: Walk): Op<DoorOpen> {
+    const r = yield* payToll(w.ctx, { maxTicks: Math.min(TOLL_MAX_TICKS, allowed(w, TOLL_MAX_TICKS)) });
+    if (r.ok) {
+        yield* log('walk: paid the Al Kharid toll and passed the gate');
+        return 'opened';
+    }
+    yield* log(`walk: Al Kharid toll gate: ${r.message}`);
+    return r.reason === 'no-coins' ? 'locked' : 'cant-reach';
+}
+
+/**
+ * Slashes the web until it is cut: Slash, then wait for the web to change or the game's answer. "You fail
+ * to cut through it." slashes again (up to WEB_SLASH_ATTEMPTS); "Only a sharp blade ..." is `no-blade` (no
+ * slash weapon wielded); a refused or unanswered slash is `cant-reach`.
+ */
+function* slashWebAt(w: Walk, web: NearbyLoc, option: number): Op<DoorOpen> {
+    const intact = (s: BotWorldState) =>
+        s.nearbyLocs.some(l => l.x === web.x && l.z === web.z && l.id === web.id && isShut(l));
+    for (let attempt = 1; attempt <= WEB_SLASH_ATTEMPTS; attempt++) {
+        const cursor = messageCursor(w.ctx.state());
+        const sent = yield* interactLoc(web, option);
+        if (!sent.ok) {
+            yield* log(`walk: Slash on ${web.name} at (${web.x}, ${web.z}) not sent: ${sent.message}`);
+            return 'cant-reach';
+        }
+        const stop = (s: BotWorldState) => messageSince(s, cursor, WEB_STOP);
+        const failed = (s: BotWorldState) => messageSince(s, cursor, WEB_CUT_FAILED);
+        const waited = yield* wait(
+            `slash ${web.name}`,
+            s => !!stop(s) || !!failed(s) || !intact(s),
+            allowed(w, DOOR_OPEN_TICKS),
+        );
+        const said = stop(waited.state);
+        if (said) return NO_BLADE.test(said) ? 'no-blade' : 'cant-reach';
+        if (!intact(waited.state)) {
+            yield* log(
+                `walk: slashed the ${web.name} at (${web.x}, ${web.z})${attempt > 1 ? ` in ${attempt} attempts` : ''}`,
+            );
+            return 'opened';
+        }
+        if (!failed(waited.state)) return 'cant-reach';
+    }
+    return 'unslashed';
+}
+
+/** Sends Open on `door` and waits for it to open (gone, or no Open option), or the game's refusal. */
+function* tryOpen(w: Walk, door: NearbyLoc, option: number): Op<'opened' | 'locked' | 'cant-reach' | 'timeout'> {
+    const cursor = messageCursor(w.ctx.state());
+    const sent = yield* interactLoc(door, option);
+    if (!sent.ok) {
+        yield* log(`walk: Open on ${door.name} at (${door.x}, ${door.z}) not sent: ${sent.message}`);
+        return 'timeout';
+    }
+    const closed = (s: BotWorldState) =>
+        s.nearbyLocs.some(l => l.x === door.x && l.z === door.z && l.id === door.id && hasOpen(l));
+    const refusal = (s: BotWorldState) => messageSince(s, cursor, DOOR_REFUSAL);
+    const waited = yield* wait(`open ${door.name}`, s => !!refusal(s) || !closed(s), allowed(w, DOOR_OPEN_TICKS));
+    const said = refusal(waited.state);
+    if (said) return LOCKED.test(said) ? 'locked' : 'cant-reach';
+    return closed(waited.state) ? 'timeout' : 'opened';
+}
+
+/** Walks to a tile beside `door`, trying each cardinal side nearest first. True once beside it. */
+function* walkBeside(w: Walk, door: Point): Op<boolean> {
+    const p = w.ctx.state().player;
+    if (!p) return false;
+    const at = posOf(p);
+    if (adjacent(at, door)) return true;
+    const manhattan = (c: Point) => Math.abs(c.x - at.x) + Math.abs(c.z - at.z);
+    const sides = [
+        { x: door.x, z: door.z - 1 },
+        { x: door.x, z: door.z + 1 },
+        { x: door.x - 1, z: door.z },
+        { x: door.x + 1, z: door.z },
+    ].sort((a, b) => manhattan(a) - manhattan(b));
+    // The nearest side may be across a wall.
+    for (const side of sides) {
+        if (outOfTime(w)) return false;
+        yield* sendWalk(side);
+        const moved = yield* awaitLeg(w, side, 1);
+        if (moved.arrived) return true;
+        const q = moved.state.player;
+        if (q && adjacent(posOf(q), door)) return true;
+    }
+    return false;
+}
+
+export function* sendWalk(to: Point): Op<void> {
+    // A walk the client refuses shows as no movement, which the leg's wait reports.
+    yield* send({ type: 'walkTo', x: to.x, z: to.z, running: true, reason: `walk to (${to.x}, ${to.z})` });
+}
+
+/**
+ * Waits a tick at a time until the bot is within `tolerance` of `to`, has not moved for STOPPED_TICKS,
+ * or has had LEG_SLACK times the ticks running there takes (at least MIN_LEG_TICKS), within the walk's budget.
+ * Like upstream it judges only the states after the send, never the one it was sent on: a leg re-sent
+ * to a waypoint already passed takes a tick, in which the bot carries on along its last walk. One tick
+ * per wait, so the stop can compare positions; the guards act at every one.
+ */
+export function* awaitLeg(w: Walk, to: Point, tolerance: number): Op<{ arrived: boolean; state: BotWorldState }> {
+    const start = w.ctx.state();
+    if (!start.player) return { arrived: false, state: start };
+    let last = posOf(start.player);
+    const legTicks = Math.max(
+        MIN_LEG_TICKS,
+        Math.ceil(Math.ceil(chebyshev(last, to) / RUN_TILES_PER_TICK) * LEG_SLACK),
+    );
+    let lastMoveTick = start.tick;
+    for (;;) {
+        const s = (yield* wait(`walk to (${to.x}, ${to.z})`, () => false, allowed(w, 1))).state;
+        const p = s.player;
+        if (p && chebyshev(posOf(p), to) <= tolerance) return { arrived: true, state: s };
+        if (p && (p.worldX !== last.x || p.worldZ !== last.z)) {
+            last = posOf(p);
+            lastMoveTick = s.tick;
+        }
+        if (s.tick - lastMoveTick >= STOPPED_TICKS || s.tick - start.tick >= legTicks || outOfTime(w, s))
+            return { arrived: false, state: s };
+    }
+}

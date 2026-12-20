@@ -1,0 +1,422 @@
+// The walk on one plane: walkOnPlane, its routes (route, npcTiles, routeTiles) and legs (walkLeg), its budget (walkBudget, walkBudgetTicks), and the WalkResult and WalkOptions types with their tick constants.
+import type { BotWorldState } from '../../../sdk/types';
+import type { Op } from '../../core/op';
+import { chebyshev } from '../../lib/connectors';
+import { npcBlocksPlayers } from '../../lib/packs';
+import { isInWilderness } from '../../lib/wilderness';
+import type { ActionContext, Failure } from '../context';
+import { canPayToll, TOLL_GATE_LOCS, TOLL_LEVEL } from '../toll';
+import { collisionPaths, type PathResult, type Waypoint } from '../paths';
+import {
+    awaitLeg,
+    DOOR_OPEN_TICKS,
+    DOOR_REACH,
+    knownLocked,
+    openDoorBy,
+    outOfTime,
+    pause,
+    type Point,
+    posOf,
+    retryRemembered,
+    sendWalk,
+    tileKey,
+    tryOpenDoor,
+    type Walk,
+} from './doors';
+
+/** bot.walkTo's default tolerance, in tiles (Chebyshev, the game's metric). */
+export const WALK_TOLERANCE = 3;
+
+/** Route queries before the walk gives up (upstream MAX_ITERATIONS). */
+const MAX_ROUTES = 50;
+
+/** How close an intermediate waypoint must be passed. */
+const WAYPOINT_PASS = 2;
+/** Waypoints in a row the bot does not move toward before it tries a door and re-routes. */
+const STUCK_WAYPOINTS = 3;
+/** Routes in a row that bring the bot no closer before it tries a door, then gives up. */
+const POOR_PROGRESS_LIMIT = 3;
+
+/**
+ * A leg that stopped short having moved less than this (straight line) is stuck: under one running
+ * tick's distance, so something blocked the bot rather than the leg running out of ticks mid-stride.
+ */
+const STUCK_MOVE_TILES = 2;
+
+/** The most ticks one walk takes, whatever its route; a step's ticks left may cap it lower (WalkOptions). */
+export const WALK_MAX_TICKS = 200;
+/**
+ * Ticks a walk leaves its step by default: enough to act on the result (a log, a count) and return. A
+ * `reserveTicks` passed in its place must count the send that follows the walk, one tick, as well as
+ * the waits after it.
+ */
+export const WALK_RESERVE_TICKS = 3;
+/** A walk's ticks on top of its route's: one door taking both open attempts and the walk beside it. */
+export const WALK_BASE_TICKS = 2 * DOOR_OPEN_TICKS + 20;
+/** Ticks per tile of route: walking pace (1 tile a tick) with as much again for slack. */
+export const WALK_TICKS_PER_TILE = 2;
+
+export type WalkResult =
+    | { ok: true; message: string }
+    | (Failure<
+          | 'bad-coordinates'
+          | 'no-player'
+          | 'no-path'
+          | 'no-blade'
+          | 'no-connector'
+          | 'climb-failed'
+          | 'cross-failed'
+          | 'dead-end'
+          | 'stuck'
+          | 'gave-up'
+          | 'no-progress'
+          | 'timeout'
+          | 'no-time'
+      > & {
+          /** A `timeout` of a walk across planes that was still on its way (see timedOutAdvancing). */
+          advancing?: boolean;
+      });
+
+/** Matches the `no-path` message of a walk refused by `WalkOptions.maxRouteTiles`. */
+export const ROUTE_TOO_LONG = /tiles, over the \d+ allowed$/;
+
+export interface WalkOptions {
+    /**
+     * The destination's level. Default: the bot's own level (so a bot on an upper floor walking to a tile
+     * outside its building says `level: 0`), or level 0 when the destination is on the other side of the
+     * surface/underground divide (z >= 6400). A destination on another plane than the bot is reached by
+     * staircase or ladder (lib/connectors.ts).
+     */
+    level?: number;
+    /** The most ticks the walk may take; default WALK_MAX_TICKS. */
+    maxTicks?: number;
+    /**
+     * Ticks the step still needs once the walk is over (the op and waits that follow it, and the one
+     * tick of its send); default WALK_RESERVE_TICKS. The walk takes at most the step's ticks left (ActionContext.stepTicksLeft) less
+     * these, so the step finishes inside its tick budget instead of the engine ending the run `stuck`.
+     */
+    reserveTicks?: number;
+    /**
+     * Requirement tokens the caller has checked the account meets that its state does not show: a quest done
+     * (`quest:runemysteries`), the wizard it came into the essence mine by (`other:came from aubury`). A move that
+     * asks one is planned only with it (lib/account.ts).
+     */
+    met?: Iterable<string>;
+    /**
+     * Refuse (`no-path`, message matching `ROUTE_TOO_LONG`) a walk whose first direct route on the plane is longer than
+     * this many tiles, before taking a step: for a short hop toward a spot that is near as the crow flies but far round
+     * (across a pond, past a cliff). A walk planned through graph hops (connectors) is not limited. Default: no limit.
+     */
+    maxRouteTiles?: number;
+    /**
+     * Whether the walk may cast a spellbook teleport (actions/teleport.ts TELEPORTS) when it is at least
+     * SPELL_MIN_SAVING_TICKS shorter than the way without: the runes held (or a worn staff) and the Magic level
+     * decide, and it spends the runes (law runes above all, which a plan may carry for something else, such as a
+     * teleport out of a quest area). Default false: opt in with `true` only when no rune is carried for another purpose.
+     */
+    spells?: boolean;
+}
+
+/**
+ * A walk that ended `timeout` nearer its destination than it started (`before` and `after` are the
+ * distances): it ran out of ticks still closing in, and walking again carries on, so a caller counting
+ * failed walks does not count it. A walk across planes (to a staircase, then a floor above) cannot be
+ * judged by distance, so it says itself (`advancing`).
+ */
+export const timedOutAdvancing = (r: WalkResult, before: number, after: number): boolean =>
+    !r.ok && r.reason === 'timeout' && (after < before || r.advancing === true);
+
+/**
+ * The tick budget of a walk whose first route is `tiles` long (a partial one to the destination),
+ * capped at `maxTicks`.
+ */
+export const walkBudgetTicks = (tiles: number, maxTicks = WALK_MAX_TICKS): number =>
+    Math.min(maxTicks, WALK_BASE_TICKS + WALK_TICKS_PER_TILE * tiles);
+
+/** A route's last waypoint; undefined for a failed or empty route. */
+const lastWaypoint = (p: PathResult) => (p.success ? p.waypoints.at(-1) : undefined);
+/** A tile's own offset and its four cardinal neighbours'. */
+const NEIGHBOURS: readonly (readonly [number, number])[] = [
+    [0, 0],
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+];
+
+/**
+ * The ticks a walk may take: `opts.maxTicks` (default WALK_MAX_TICKS) and the step's ticks left less the
+ * ticks it still needs after the walk. `noTime` is the `no-time` result when none is left (nothing to send).
+ */
+export function walkBudget(
+    ctx: ActionContext,
+    opts: WalkOptions,
+    what: string,
+): { maxTicks: number; reserve: number; noTime?: WalkResult } {
+    const left = ctx.stepTicksLeft?.();
+    const reserve = opts.reserveTicks ?? WALK_RESERVE_TICKS;
+    const maxTicks = Math.min(opts.maxTicks ?? WALK_MAX_TICKS, left === undefined ? Infinity : left - reserve);
+    if (maxTicks > 0) return { maxTicks, reserve };
+    const noTime: WalkResult = {
+        ok: false,
+        reason: 'no-time',
+        message: `No time to walk to ${what}: the step has ${left} ticks left and needs ${reserve} after the walk`,
+    };
+    return { maxTicks, reserve, noTime };
+}
+
+/**
+ * Walks to within `tolerance` tiles of (x, z) on the bot's level, along routes from the pathfinder, one
+ * waypoint at a time, opening the doors and gates on the way. A route that stops short is walked once
+ * (doors open and the map loads along it); stopping at the same tile again is `dead-end`. `stuck` is
+ * no closer after three routes and no door to open; `no-path` is no route at all; `gave-up` is 50 routes
+ * without arriving; `timeout` is the tick budget spent (walkBudgetTicks, capped to the step's ticks left
+ * less `reserveTicks`), wherever the bot then stands; `no-time` is a step with no ticks left to walk in,
+ * nothing sent. A route through the Wilderness (surface or Edgeville dungeon) to a destination outside it is
+ * `no-path` too, unless the walk starts in it.
+ */
+export function* walkOnPlane(
+    ctx: ActionContext,
+    x: number,
+    z: number,
+    tolerance = WALK_TOLERANCE,
+    opts: WalkOptions = {},
+): Op<WalkResult> {
+    if (!Number.isFinite(x) || !Number.isFinite(z))
+        return {
+            ok: false,
+            reason: 'bad-coordinates',
+            message: `walkTo requires numeric coordinates - got (${x}, ${z}). Nearby entities (players included) expose them as .x/.z; your own position is state.player.worldX/.worldZ`,
+        };
+    const start = ctx.state();
+    if (!start.player) return { ok: false, reason: 'no-player', message: 'No player state' };
+    const target = { x, z };
+    let pos = posOf(start.player);
+    if (chebyshev(pos, target) <= tolerance) return { ok: true, message: 'Already at destination' };
+
+    // The step's budget caps the walk's, keeping back what the step does after it.
+    const { maxTicks, noTime } = walkBudget(ctx, opts, `(${x}, ${z})`);
+    if (noTime) return noTime;
+    const avoided = knownLocked(start);
+    const w: Walk = {
+        ctx,
+        paths: ctx.pathfinder ?? collisionPaths,
+        target,
+        startTick: start.tick,
+        deadline: start.tick + maxTicks,
+        avoided,
+        remembered: new Set(avoided.keys()),
+        doorFails: new Map(),
+        doorRetries: 0,
+    };
+    const timedOut = (): WalkResult => {
+        const p = ctx.state().player;
+        const at = p ? `(${p.worldX}, ${p.worldZ})` : 'an unknown tile';
+        return {
+            ok: false,
+            reason: 'timeout',
+            message: `Walk to (${x}, ${z}) ran out of its ${w.deadline - w.startTick} ticks at ${at}`,
+        };
+    };
+
+    let budgeted = false;
+    let poorProgress = 0;
+    // Where the last partial route stopped: walking the same dead end twice cannot succeed.
+    let lastPartialEnd: Point | null = null;
+    // Progress is closing on the destination, not distance walked: an oscillating route moves every
+    // time without getting closer.
+    let bestRemaining = chebyshev(pos, target);
+    // A walk to a destination outside the Wilderness never takes a route through it (PvP, items lost on death),
+    // unless it starts inside: its first waypoints are then in the Wilderness too, and refusing them would
+    // keep a bot there from ever walking out (the critical Wilderness guard ends task runs; this is for
+    // manual and recovery use).
+    const destinationTame =
+        !isInWilderness(start.player.level, x, z) && !isInWilderness(start.player.level, pos.x, pos.z);
+
+    for (let i = 0; i < MAX_ROUTES; i++) {
+        if (outOfTime(w)) return timedOut();
+        let path = route(w);
+        let end = lastWaypoint(path);
+        if (!end) {
+            yield* pause(w, 1);
+            path = route(w);
+            end = lastWaypoint(path);
+            if (!end) {
+                // The usual cause is a destination that is itself blocked (a wall, a loc's tile), not
+                // broken collision data: say which.
+                if (retryRemembered(w)) continue;
+                const level = ctx.state().player?.level ?? 0;
+                const why =
+                    path.error ?? (w.paths.walkable(level, x, z) ? 'no waypoints' : 'destination tile is blocked');
+                return {
+                    ok: false,
+                    reason: 'no-path',
+                    message: `No path to (${x}, ${z}) from (${pos.x}, ${pos.z}): ${why}`,
+                };
+            }
+        }
+        const { waypoints } = path;
+        const wild = destinationTame ? waypoints.find(wp => isInWilderness(wp.level, wp.x, wp.z)) : undefined;
+        if (wild)
+            return {
+                ok: false,
+                reason: 'no-path',
+                message: `Route to (${x}, ${z}) crosses the Wilderness at (${wild.x}, ${wild.z}); not walking it`,
+            };
+        if (!budgeted && opts.maxRouteTiles !== undefined) {
+            const tiles = routeTiles(pos, waypoints, target);
+            if (tiles > opts.maxRouteTiles)
+                return {
+                    ok: false,
+                    reason: 'no-path',
+                    message: `Route to (${x}, ${z}) from (${pos.x}, ${pos.z}) is ${tiles} tiles, over the ${opts.maxRouteTiles} allowed`,
+                };
+        }
+        if (!budgeted) {
+            w.deadline = w.startTick + walkBudgetTicks(routeTiles(pos, waypoints, target), maxTicks);
+            budgeted = true;
+        }
+
+        // A partial route is worth walking once; a re-query from its end that ends there again loops.
+        const partial = path.reachedDestination === false && chebyshev(end, target) > tolerance;
+        if (partial && lastPartialEnd && end.x === lastPartialEnd.x && end.z === lastPartialEnd.z) {
+            if (!(yield* tryOpenDoor(w))) {
+                if (w.noBlade) return noBladeFailure(w.noBlade, x, z);
+                if (retryRemembered(w)) {
+                    lastPartialEnd = null;
+                    continue;
+                }
+                const short = Math.round(chebyshev(end, target));
+                return {
+                    ok: false,
+                    reason: 'dead-end',
+                    message: `Path to (${x}, ${z}) stops ${short} tiles short at (${end.x}, ${end.z}) - the rest is unroutable from here (locked door or separate room?)`,
+                };
+            }
+            lastPartialEnd = null;
+            continue;
+        }
+        lastPartialEnd = partial ? { x: end.x, z: end.z } : null;
+
+        // Doors the route crosses, opened as the bot comes within reach of them.
+        const doors = w.paths.doorsAlong(waypoints);
+        const shut = new Set(doors.map(tileKey));
+        let stuckInARow = 0;
+        for (const wp of waypoints) {
+            if (outOfTime(w)) return timedOut();
+            if (shut.size > 0 && nearDoor(shut, wp) && chebyshev(pos, wp) <= DOOR_REACH) {
+                yield* openDoorBy(w, doors, shut, wp);
+                if (w.noBlade) return noBladeFailure(w.noBlade, x, z);
+            }
+
+            // Intermediate waypoints only need passing near; the last must honour the caller's
+            // tolerance, or a tolerance under 2 could never be met.
+            const last = wp === end;
+            const leg = yield* walkLeg(w, wp, last ? Math.min(WAYPOINT_PASS, tolerance) : WAYPOINT_PASS, pos);
+            // Stuck legs move the bot too: the next leg and the route's progress are judged from here.
+            pos = leg.pos;
+            if (chebyshev(pos, target) <= tolerance) return { ok: true, message: 'Arrived' };
+            if (leg.status === 'stuck') {
+                if (++stuckInARow >= STUCK_WAYPOINTS) {
+                    yield* tryOpenDoor(w);
+                    if (w.noBlade) return noBladeFailure(w.noBlade, x, z);
+                    break;
+                }
+            } else stuckInARow = 0;
+        }
+
+        const remaining = chebyshev(pos, target);
+        if (remaining < bestRemaining) {
+            bestRemaining = remaining;
+            poorProgress = 0;
+        } else if (++poorProgress >= POOR_PROGRESS_LIMIT) {
+            if (!(yield* tryOpenDoor(w))) {
+                if (w.noBlade) return noBladeFailure(w.noBlade, x, z);
+                return { ok: false, reason: 'stuck', message: `Stuck at (${pos.x}, ${pos.z})` };
+            }
+            poorProgress = 0;
+        }
+    }
+    if (outOfTime(w)) return timedOut();
+    return { ok: false, reason: 'gave-up', message: `Could not reach (${x}, ${z}) - stopped at (${pos.x}, ${pos.z})` };
+}
+
+/** The walk's end when a web needs a slash weapon the bot does not wield. */
+function noBladeFailure(web: Point, x: number, z: number): WalkResult {
+    return {
+        ok: false,
+        reason: 'no-blade',
+        message: `No slash weapon: the web at (${web.x}, ${web.z}) on the way to (${x}, ${z}) needs a sword, scimitar, axe or other slashing weapon wielded`,
+    };
+}
+
+/** A route from where the bot stands now, around the doors this walk gave up on. */
+function route(w: Walk): PathResult {
+    const p = w.ctx.state().player;
+    if (!p) return { success: false, waypoints: [], error: 'No player state available' };
+    // Without the toll the Al Kharid gate is a wall: the route goes round it.
+    const avoid = [...w.avoided.values()];
+    if (p.level === TOLL_LEVEL && !canPayToll(w.ctx.state()))
+        for (const g of TOLL_GATE_LOCS) {
+            const door = w.paths.doorAt(TOLL_LEVEL, g.x, g.z);
+            if (door && !avoid.includes(door)) avoid.push(door);
+        }
+    const from = { x: p.worldX, z: p.worldZ, level: p.level };
+    // Round the NPCs standing now: the server's walk does not pass through them, so a route through one
+    // leaves the bot where it stands. When they leave no route to where the open ground does reach (a doorway
+    // one of them fills), the plain route is walked: it moves when they do.
+    const occupied = npcTiles(w.ctx.state());
+    if (occupied.length === 0) return w.paths.findPath(from, w.target, avoid);
+    const round = w.paths.findPath(from, w.target, avoid, occupied);
+    if (round.success && round.reachedDestination !== false) return round;
+    const plain = w.paths.findPath(from, w.target, avoid);
+    return plain.success && plain.reachedDestination !== false ? plain : round.success ? round : plain;
+}
+
+/**
+ * The tiles the NPCs near the bot that block players (`blockwalk=all`; a cow or a guard is walked through) stand on (a larger NPC's whole footprint from its south-west tile). `x`/`z` are
+ * the render position, which trails a moving NPC and is offset for a larger one: the route tile is `tileX`/`tileZ`.
+ */
+export function npcTiles(state: BotWorldState): Point[] {
+    const out: Point[] = [];
+    for (const n of state.nearbyNpcs ?? []) {
+        if (!npcBlocksPlayers(n.id)) continue;
+        const size = Math.max(1, n.size ?? 1);
+        const sw = { x: n.tileX ?? n.x, z: n.tileZ ?? n.z };
+        for (let dx = 0; dx < size; dx++) for (let dz = 0; dz < size; dz++) out.push({ x: sw.x + dx, z: sw.z + dz });
+    }
+    return out;
+}
+
+/** Tiles from `from` along `waypoints`, and on to `target` in a line where a partial route stops short. */
+function routeTiles(from: Point, waypoints: readonly Waypoint[], target: Point): number {
+    let tiles = 0;
+    let at = from;
+    for (const wp of waypoints) {
+        tiles += chebyshev(at, wp);
+        at = wp;
+    }
+    return tiles + chebyshev(at, target);
+}
+
+/** A door on the route is on the waypoint's tile or a cardinal neighbour of it. */
+const nearDoor = (shut: Set<string>, wp: Point) =>
+    NEIGHBOURS.some(([dx, dz]) => shut.has(tileKey({ x: wp.x + dx, z: wp.z + dz })));
+
+/** One leg toward a waypoint: `arrived` within `tolerance`, `stuck` (moved under STUCK_MOVE_TILES), else `progress`. */
+function* walkLeg(
+    w: Walk,
+    wp: Point,
+    tolerance: number,
+    from: Point,
+): Op<{ status: 'arrived' | 'progress' | 'stuck'; pos: Point }> {
+    yield* sendWalk(wp);
+    const moved = yield* awaitLeg(w, wp, tolerance);
+    const p = moved.state.player;
+    if (!p) return { status: 'stuck', pos: from };
+    const now = posOf(p);
+    if (chebyshev(now, wp) <= tolerance) return { status: 'arrived', pos: now };
+    // Every leg that did not arrive has stopped (or run out of ticks), so little movement is stuck.
+    if (Math.hypot(now.x - from.x, now.z - from.z) < STUCK_MOVE_TILES) return { status: 'stuck', pos: now };
+    return { status: 'progress', pos: now };
+}

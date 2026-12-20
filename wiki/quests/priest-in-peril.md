@@ -158,7 +158,7 @@ Timing: Roald, knock, bucket shop and the dog fight took about 3.5 min in total,
 - **Temple, stage 4-59**: the world index gates entering by the Large door (`quest:priestperil>=4`, from outside
   only, `wiki/world/gate-list.ts`), and the bot's account knows only "started" (`conductor/lib/account.ts:69-74`), so the
   walk graph walls the way in. A walk to a level-0 tile inside falls back to the SDK pathfinder, which opens the door
-  (`conductor/actions/walk.ts` walkRoute, same-plane fallback). A walk from outside to level 1 or 2 fails
+  (`conductor/actions/walk/hops.ts` walkRoute, same-plane fallback). A walk from outside to level 1 or 2 fails
   `no-connector`. Walk to a level-0 tile inside first (or use the stairs and ladder with `interact`); from inside, an
   `at` on level 1 or 2 plans through the temple stairs and ladder. The way out is ungated.
 - **Gate tokens (walk `met`)**: the dungeon gates in `wiki/world/gate-list.ts` (:299-300, :2084) are

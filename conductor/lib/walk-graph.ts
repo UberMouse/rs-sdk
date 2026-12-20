@@ -75,7 +75,7 @@ const sig = (graph: ReachGraph, alts: readonly number[]): string =>
  */
 const DIAGONAL_DOORS: ReadonlySet<number> = new Set([9]);
 
-/** The op actions/walk.ts sends on a closed door (its `OPEN`); actions/toll.ts handles the Al Kharid toll gate. */
+/** The op actions/walk/doors.ts sends on a closed door (its `OPEN`); actions/toll.ts handles the Al Kharid toll gate. */
 const WALKER_OPENS = /^(open|unlock)$/i;
 /** A trigger an op on the loc runs (`oploc1,x`), and its op; a use-item trigger (`oplocu`) has none. */
 const triggerOp = (trigger: string): number | undefined => {
@@ -128,7 +128,7 @@ const keyOf = (g: Gate): string | undefined => {
 
 /**
  * Why a walk does not cross a gated door row (World.gates, a wall with no `to`) by opening it, or undefined when it
- * does: the walker sends Open (actions/walk.ts openDoorAt) and pays only the Al Kharid toll (actions/toll.ts).
+ * does: the walker sends Open (actions/walk/doors.ts openDoorAt) and pays only the Al Kharid toll (actions/toll.ts).
  * `opName` is the loc config's name for an op (`op1=Open`). A door it does not open may still be a move
  * (moveRefusal).
  */
