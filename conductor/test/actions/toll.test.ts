@@ -22,6 +22,11 @@ const toX =
             .player({ at: { x, z: 3228 } })
             .build();
 
+const page = (text: string) => (s: Parameters<Effect>[0]) =>
+    world(s)
+        .dialog({ text, options: ['Click here to continue'] })
+        .build();
+
 describe('payToll', () => {
     test('opens the gate, picks "Yes, ok." and ends on the east side', async () => {
         const r = await runOp(states(), ctx => payToll(ctx), {
@@ -91,6 +96,79 @@ describe('payToll', () => {
         });
         expect(r.result).toMatchObject({ ok: false, reason: 'timeout', message: expect.stringContaining('paid') });
         expect(r.sends.filter(isOpen)).toHaveLength(1);
+    });
+
+    // The dialog guard is off in a task that allows `dialog` (talk), so the op clicks the pages itself.
+    const pages = ['Can I come through this gate?', 'You must pay a toll of 10 gold coins to pass.'];
+
+    test('clicks the continue pages before the choice, then Yes, ok.', async () => {
+        let shown = 0;
+        const r = await runOp(states(base(3267), 30), ctx => payToll(ctx), {
+            react: a => {
+                if (isOpen(a) || (a.type === 'clickDialogOption' && shown < pages.length)) return page(pages[shown++]!);
+                if (a.type === 'clickDialogOption' && shown === pages.length) {
+                    shown++;
+                    return s => world(s).dialog({ options: choice }).build();
+                }
+                return a.type === 'clickDialogOption' ? toX(3268) : undefined;
+            },
+        });
+        expect(r.result).toEqual({ ok: true });
+        expect(r.sends.map(s => s.type)).toEqual([
+            'interactLoc',
+            'clickDialogOption',
+            'clickDialogOption',
+            'clickDialogOption',
+        ]);
+        expect(r.sends[3]).toMatchObject({ optionIndex: 2 });
+    });
+
+    test('a stale continue page at the start is clicked before the Open click', async () => {
+        const w = base(3268).dialog({ text: 'Old page', options: ['Click here to continue'] });
+        const r = await runOp(states(w, 30), ctx => payToll(ctx), {
+            react: a =>
+                a.type === 'clickDialogOption' && a.reason === 'continue dialog'
+                    ? s => world(s).dialog(false).build()
+                    : isOpen(a)
+                      ? s => world(s).dialog({ options: choice }).build()
+                      : a.type === 'clickDialogOption'
+                        ? toX(3267)
+                        : undefined,
+        });
+        expect(r.result).toEqual({ ok: true });
+        expect(r.sends.map(s => s.type)).toEqual(['clickDialogOption', 'interactLoc', 'clickDialogOption']);
+        expect(r.sends[2]).toMatchObject({ optionIndex: 2 });
+    });
+
+    test('a choice already open at the start is answered without another Open click', async () => {
+        const r = await runOp(states(base(3267).dialog({ options: choice }), 30), ctx => payToll(ctx), {
+            react: a => (a.type === 'clickDialogOption' ? toX(3268) : undefined),
+        });
+        expect(r.result).toEqual({ ok: true });
+        expect(r.sends.map(s => s.type)).toEqual(['clickDialogOption']);
+    });
+
+    test('a stale continue page that never clears is no-dialog, with no Open click sent', async () => {
+        const w = base(3268).dialog({ text: 'Old page', options: ['Click here to continue'] });
+        const r = await runOp(states(w, 3), ctx => payToll(ctx));
+        expect(r.result).toMatchObject({ ok: false, reason: 'no-dialog' });
+        expect(r.sends.filter(isOpen)).toHaveLength(0);
+    });
+
+    test('a continue page that never advances ends within the dialog budget', async () => {
+        const stuck = page('You must pay a toll of 10 gold coins to pass.');
+        const r = await runOp(states(), ctx => payToll(ctx), { react: a => (isOpen(a) ? stuck : undefined) });
+        expect(r.result).toMatchObject({ ok: false });
+        expect(r.sends.filter(isOpen)).toHaveLength(1);
+        expect(r.sends.filter(a => a.type === 'clickDialogOption').length).toBeGreaterThan(0);
+        expect(r.driver.state().tick).toBeLessThanOrEqual(TOLL_ATTEMPTS * (TOLL_DIALOG_TICKS + 20));
+    });
+
+    test('a choice already open without "Yes, ok." is no-dialog', async () => {
+        const w = base(3267).dialog({ options: ['Option A', 'Option B', 'Option C'] });
+        const r = await runOp(states(w, 3), ctx => payToll(ctx));
+        expect(r.result).toMatchObject({ ok: false, reason: 'no-dialog' });
+        expect(r.sends.filter(a => a.type === 'clickDialogOption')).toHaveLength(0);
     });
 
     test('a refused click is send-failed', async () => {
