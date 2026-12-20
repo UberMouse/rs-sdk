@@ -5,6 +5,7 @@ import { type ChildProcess, spawn } from 'node:child_process';
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { REPO_ROOT, sleep } from './env';
+import { readCmdline } from './run-logs';
 
 /** Printed by the lite runner once it is logged in and attached to the gateway. */
 const READY = 'Gateway connected';
@@ -15,12 +16,8 @@ const PID_FILE = 'lite-client.pid';
 
 /** Is `pid` still this bot's lite runner? Checks the command line, so a recycled pid is never signalled. */
 function isRunner(pid: number, botName: string): boolean {
-    try {
-        const argv = readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0');
-        return argv.some(a => a.endsWith('lite/runner.ts')) && argv.includes(botName);
-    } catch {
-        return false;
-    }
+    const argv = readCmdline(pid)?.split('\0');
+    return argv !== undefined && argv.some(a => a.endsWith('lite/runner.ts')) && argv.includes(botName);
 }
 
 /** Send a signal; false when the process is already gone. */

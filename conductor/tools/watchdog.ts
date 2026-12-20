@@ -31,7 +31,7 @@
 // so this tool is for what needs another process: the digest and exit-3 check-in, and a crash of the run itself. `--json` cannot be combined with
 // --exit-on-finding or --since-last. It never connects to the bot and writes only the seen-file.
 
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { REPO_ROOT } from '../lib/env';
 import { logTickMs, wallMs } from '../lib/tick-rate';
@@ -51,6 +51,7 @@ import {
 } from '../lib/run-watchdog';
 import { loadHistory as loadRunHistory, readEvents } from '../lib/live-watchdog';
 import { digest } from '../lib/run-efficiency';
+import { PLAN_LOG, readCmdline } from '../lib/run-logs';
 import { claimPidfile, DEFAULT_INVOKER, pidPath, releasePidfile, stopWatchdog } from '../lib/watchdog-pid';
 import { claimSeen } from '../lib/watchdog-seen';
 import { errMessage, fail, parseCli } from '../lib/util';
@@ -105,11 +106,8 @@ const read = readEvents;
 /** Whether the process `pid` is a run-task.ts run of `bot`. */
 function processAlive(pid: unknown, bot: string): boolean {
     if (typeof pid !== 'number') return false;
-    try {
-        return isRunTaskOf(readFileSync(`/proc/${pid}/cmdline`, 'utf8'), bot);
-    } catch {
-        return false;
-    }
+    const cmdline = readCmdline(pid);
+    return cmdline !== null && isRunTaskOf(cmdline, bot);
 }
 
 /** Finished phase runs of every plan log of every bot, for the overrun baseline; each file read once. */
@@ -132,7 +130,7 @@ function newestRun(bot: string): Run | null {
     const dir = join(root, 'conductor/runs', bot);
     if (!existsSync(dir)) return null;
     const newest = readdirSync(dir)
-        .filter(f => /-plan-.*\.ndjson$/.test(f))
+        .filter(f => PLAN_LOG.test(f))
         .sort()
         .at(-1);
     if (!newest) return null;

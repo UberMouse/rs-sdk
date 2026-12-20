@@ -1,6 +1,7 @@
 // A nudge for a runner that chains plain task runs: work that repeats belongs in a plan.
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { PLAN_LOG } from './run-logs';
 import { readResultEvent } from './runs';
 
 export const CHAINED_PLAIN_HINT = '2nd plain task run in a row: work that repeats belongs in a plan (--plan)';
@@ -8,7 +9,6 @@ export const CHAINED_PLAIN_HINT = '2nd plain task run in a row: work that repeat
 /** How close in time the earlier plain run must have started for the two to count as a chain. */
 export const CHAIN_WINDOW_MS = 30 * 60_000;
 
-const PLAN_LOG = /Z-plan-[^.]*\.ndjson$/;
 const STAMP = /^(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z/;
 
 /** The UTC time a run id or log name starts with (`YYYY-MM-DDTHH-MM-SS-mmmZ-...`), or NaN. */

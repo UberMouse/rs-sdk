@@ -18,6 +18,7 @@
 // move; so is XP in a skill the plan's goal is a level of (`level('X')` in the reads, or a `level` / `xp` stop). XP in
 // other skills is no progress: fishing XP is what a fish/bank loop earns while the quest stands still.
 import { starvedFinding } from './run-efficiency';
+import { parseNdjson as parseLog } from './run-logs';
 import { gameMs, logTickMs, wallMs } from './tick-rate';
 
 // The thresholds below are 400 ms game time: `check` scales them by the log's own tick length (a run at
@@ -78,19 +79,8 @@ export interface WatchdogInput {
     now: number;
 }
 
-export const parseNdjson = (text: string): LogEvent[] => {
-    const out: LogEvent[] = [];
-    for (const line of text.split('\n')) {
-        if (!line.trim()) continue;
-        try {
-            const e: unknown = JSON.parse(line);
-            if (e && typeof e === 'object' && typeof (e as LogEvent).t === 'number') out.push(e as LogEvent);
-        } catch {
-            // a line half written
-        }
-    }
-    return out;
-};
+/** A log's events: its JSON lines that carry a numeric `t`. */
+export const parseNdjson = (text: string): LogEvent[] => parseLog<LogEvent>(text, e => typeof e.t === 'number');
 
 /** The history entries of one plan log's events (finished runs only). */
 export function historyOf(file: string, events: LogEvent[]): HistoryEntry[] {

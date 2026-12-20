@@ -3,6 +3,7 @@
 // matches other agents' processes: the conductor's own Monitor watchdog died of one, exit 144).
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { readCmdline } from './run-logs';
 
 /** The invoker name when `--as` is not given. */
 export const DEFAULT_INVOKER = 'default';
@@ -12,12 +13,8 @@ export const pidPath = (root: string, bot: string, invoker: string): string =>
 
 /** Whether the process `pid` is a `tools/watchdog.ts` that watches `bot` (not a recycled pid). */
 export function isWatchdogOf(pid: number, bot: string): boolean {
-    try {
-        const parts = readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0');
-        return parts.some(p => p.endsWith('watchdog.ts')) && parts.includes(bot);
-    } catch {
-        return false;
-    }
+    const parts = readCmdline(pid)?.split('\0');
+    return parts !== undefined && parts.some(p => p.endsWith('watchdog.ts')) && parts.includes(bot);
 }
 
 /** The pid in a pidfile, or null when it is missing or unreadable. */

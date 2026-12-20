@@ -8,6 +8,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { digest } from './run-efficiency';
 import { logTickMs, wallMs } from './tick-rate';
+import { PLAN_LOG } from './run-logs';
 import { check, historyOf, lastPhaseEvent, parseNdjson, type HistoryEntry, type LogEvent } from './run-watchdog';
 import { errMessage } from './util';
 
@@ -35,7 +36,7 @@ export function loadHistory(runsRoot: string, cache: Map<string, HistoryEntry[]>
         const dir = join(runsRoot, bot);
         let files: string[];
         try {
-            files = readdirSync(dir).filter(f => /-plan-.*\.ndjson$/.test(f));
+            files = readdirSync(dir).filter(f => PLAN_LOG.test(f));
         } catch {
             continue;
         }

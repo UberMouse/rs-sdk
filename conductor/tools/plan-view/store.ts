@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { readDurableState, REPO_ROOT } from '../../lib/env';
+import { parseNdjson, pidAlive, PLAN_LOG, TASK_LOG } from '../../lib/run-logs';
 import {
     foldPhase,
     foldRun,
@@ -17,10 +18,6 @@ import {
     stampTime,
     summarize,
 } from './model';
-
-const PLAN_LOG = /^(.+-plan-[a-z0-9-]+)\.ndjson$/;
-/** A task run's log, `<fileStamp>-<task>.ndjson`: a phase of a plan's, or a run of its own. */
-const TASK_LOG = /^(\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-\d{3}Z-[a-z0-9-]+)\.ndjson$/;
 
 /** A runId the API takes: a log's basename, nothing that climbs out of a runs directory. */
 export const RUN_ID = /^[\w-]+$/;
@@ -61,16 +58,6 @@ export function findRoots(): string[] {
     return [...new Set(paths)].filter(p => existsSync(join(p, 'conductor/runs')));
 }
 
-export function pidAlive(pid: number): boolean {
-    try {
-        process.kill(pid, 0);
-        return true;
-    } catch (e) {
-        // EPERM: it exists, under another user.
-        return (e as NodeJS.ErrnoException).code === 'EPERM';
-    }
-}
-
 /**
  * When a process started, from Linux's /proc (its start in clock ticks after boot, plus the boot
  * time); null where /proc can't tell, which leaves liveness to the pid alone.
@@ -97,20 +84,8 @@ const mtime = (file: string): number => {
     }
 };
 
-/** Parses NDJSON, skipping blank and malformed lines (a line still being written among them). */
-export function parseLines(text: string): LogEvent[] {
-    const out: LogEvent[] = [];
-    for (const line of text.split('\n')) {
-        if (!line.trim()) continue;
-        try {
-            const e: unknown = JSON.parse(line);
-            if (e && typeof e === 'object' && typeof (e as LogEvent).type === 'string') out.push(e as LogEvent);
-        } catch {
-            // malformed: skipped
-        }
-    }
-    return out;
-}
+/** A log's events: its JSON lines that carry a string `type`. */
+const parseLines = (text: string): LogEvent[] => parseNdjson<LogEvent>(text, e => typeof e.type === 'string');
 
 /**
  * Reads the events appended to a log since the last read. A line without its newline yet is held
