@@ -4,6 +4,7 @@ import { place } from '@conductor/lib/places';
 import bank from '@conductor/tasks/bank';
 import cooking from '@conductor/tasks/cooking';
 import fishing from '@conductor/tasks/fishing';
+import shop from '@conductor/tasks/shop';
 import travel from '@conductor/tasks/travel';
 
 const cooked = /^(shark|swordfish|tuna|trout|salmon)$/i;
@@ -23,12 +24,25 @@ export default definePlan({
             {
                 to: { x: 2812, z: 3441 },
                 waypoints: [
-                    { x: 2650, z: 3295 },
                     { x: 2725, z: 3485 },
                     { x: 2800, z: 3440 },
                 ],
             },
-            { name: 'to-catherby', when: v => (v.state.player?.worldX ?? 9999) < 2780 },
+            { name: 'to-catherby', when: v => v.runs('prep') === 0 && !v.within({ x: 2812, z: 3441, radius: 15 }) },
+        ),
+        phase(
+            bank,
+            {
+                area: bankArea,
+                depositAllExcept: ['Coins'],
+                withdraw: [{ item: 'Harpoon', count: 1, upTo: true }],
+            },
+            { name: 'prep', when: v => v.runs('prep') === 0 },
+        ),
+        phase(
+            shop,
+            { npc: 'Harry', at: { x: 2836, z: 3441 }, buy: [{ item: 'Harpoon', count: 1 }] },
+            { name: 'buy-harpoon', when: v => v.runs('prep') > 0 && v.inv('Harpoon') === 0 && v.inv('Coins') >= 100 },
         ),
         phase(
             bank,
@@ -58,6 +72,30 @@ export default definePlan({
             cooking,
             { food: 'Raw tuna', area: range, dropBurnt: true },
             { name: 'cook-tuna', when: v => v.level('Cooking') < 99 && v.inv('Raw tuna') > 0 },
+        ),
+        phase(
+            bank,
+            {
+                area: bankArea,
+                depositAllExcept: ['Harpoon', 'Coins'],
+                withdraw: [{ item: 'Raw swordfish', count: 26, upTo: true }],
+            },
+            {
+                name: 'withdraw-swordfish',
+                when: v => v.level('Cooking') < 99 && v.inv(rawAny) === 0 && (v.bank('Raw swordfish') ?? 0) > 0,
+            },
+        ),
+        phase(
+            bank,
+            {
+                area: bankArea,
+                depositAllExcept: ['Harpoon', 'Coins'],
+                withdraw: [{ item: 'Raw tuna', count: 26, upTo: true }],
+            },
+            {
+                name: 'withdraw-tuna',
+                when: v => v.level('Cooking') < 99 && v.inv(rawAny) === 0 && (v.bank('Raw tuna') ?? 0) > 0,
+            },
         ),
         phase(fishing, {
             method: 'harpoon',
