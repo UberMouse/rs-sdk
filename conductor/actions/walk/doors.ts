@@ -1,4 +1,7 @@
-// The doors a walk opens (openDoorBy, tryOpenDoor, openDoorAt, payTollAt, slashWebAt, tryOpen, walkBeside), the locked-door memory, and what the plane walk shares with them: the Walk state, its budget helpers, and the leg send and wait (sendWalk, awaitLeg).
+// The doors a walk opens (openDoorBy, tryOpenDoor, openDoorAt, payTollAt, slashWebAt, tryOpen, walkBeside) and the
+// locked-door memory. Also the lowest module of walk/: it holds the Walk state, its budget helpers (allowed,
+// outOfTime, pause) and the leg send and wait (sendWalk, awaitLeg), which walkBeside needs and plane.ts shares, so
+// doors <- plane <- hops <- walk has no cycle.
 import type { BotWorldState, NearbyLoc } from '../../../sdk/types';
 import { log, type Op, send, wait } from '../../core/op';
 import { chebyshev } from '../../lib/connectors';

@@ -4,7 +4,7 @@
 // - Routes come from `ctx.pathfinder` (default `collisionPaths`, the SDK's collision data as
 //   sdk.findPath reads it), so a unit test supplies its own.
 // - A door given up on (out of reach three times, a web not cut) is routed around for the rest of this walk
-//   only; one found locked is routed around by every later walk of the process for LOCKED_DOOR_TTL_TICKS (lockedDoors). Upstream blocks
+//   only; one found locked is routed around by every later walk of the process for LOCKED_DOOR_TTL_TICKS (lockedDoors in walk/doors.ts). Upstream blocks
 //   either for 30 s of wall clock across the SDK session.
 // - No death check and no dismissBlockingUI: the death guard ends the run (cancelling the walk), and the
 //   dialog and interface guards clear what would block it.
@@ -25,7 +25,7 @@
 //   ground, or walks to the gate and passes it outward (leaveEnclosure); upstream fails `no-path`.
 // - A spellbook teleport (teleport.ts TELEPORTS) is a hop of the plan, priced as SPELL_CAST_TICKS plus the way on from its
 //   landing and cast only when the account holds the runes and has the level and it saves SPELL_MIN_SAVING_TICKS
-//   (planRoute, spellWay); upstream never casts.
+//   (planRoute, spellWay in walk/hops.ts); upstream never casts.
 // - A walk is planned over the world index's graph (lib/walk-graph.ts planWay) before it is walked: a destination on
 //   another plane (a level above or below, or underground at z >= 6400) is reached through the level connectors of
 //   lib/connectors.ts (staircases, ladders), used with the climb op, and a way on any plane through the moves the

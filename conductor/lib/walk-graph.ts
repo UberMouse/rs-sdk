@@ -16,7 +16,7 @@
 //   actions/cross.ts makes it;
 // - an opened loc's tiles (Gate.opens), when the account meets its requirement.
 //
-// Not a tile in the Wilderness, unless the way starts or ends there (actions/walk.ts refuses such a route), and not a
+// Not a tile in the Wilderness, unless the way starts or ends there (actions/walk/plane.ts refuses such a route), and not a
 // transport (no walk takes a ship or a cart). The tick model is distance.ts's: half a tick a step, CROSSING_TICKS a
 // crossing plus its landing's spread (a random landing at its longest), a roll's expected ticks at the bot's current
 // level (crossingTicks: failures and the way back to try again included), summed in half ticks and rounded up once.

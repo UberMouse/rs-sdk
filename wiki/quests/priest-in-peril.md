@@ -205,7 +205,7 @@ Timing: Roald, knock, bucket shop and the dog fight took about 3.5 min in total,
    Needs a server-to-client signal for quest varps, or a stage inferred from what each step leaves (the "Plan sees"
    column). Until then, test each leg from a library save at a known stage.
 2. **Walking into the temple's upper floors mid-quest** in one walk. Needs a `met` param on `travel`, `talk`,
-   `interact` and `combat` passed to the walk (`WalkOptions.met` in `conductor/actions/walk.ts` exists; no task
+   `interact` and `combat` passed to the walk (`WalkOptions.met` in `conductor/actions/walk/plane.ts`, re-exported from `walk.ts`, exists; no task
    exposes it), e.g. `met:["quest:priestperil>=4"]`.
 3. **Routing in and out of the dungeon and into Morytania.** Needs a `paterdomus` box (about x 3392-3455,
    z 9856-9919, level 0) in `UNDERGROUND_AREAS` (`conductor/lib/connectors.ts`) so the mausoleum Trapdoor and Ladder

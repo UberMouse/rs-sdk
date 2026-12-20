@@ -58,7 +58,7 @@ export interface Pathfinder {
  * Every closed slashable web (loc 733 `bigweb_slashable`, from server/content/maps/*.jm2; the `webwall` loc 1810
  * is placed on no map). A web fills its tile (ground-layer collision, blockwalk) until slashed, when it becomes
  * `bigweb_slashed` (no collision) for 100 ticks, so the walk treats it like a closed door: the route may run
- * through its tile and the walk slashes it open on the way (walk.ts). Masked open in the collision index and known as
+ * through its tile and the walk slashes it open on the way (walk/doors.ts). Masked open in the collision index and known as
  * doors (sdk/collision-data.json lists every door, the diagonal ones included, since the rev 291 refresh).
  */
 const slashWeb = (level: number, x: number, z: number, angle: number): DoorInfo => ({
