@@ -7,13 +7,14 @@ Min is the level the whole method needs, every skill of it at that level togethe
 
 | Method | Where | Min | 10 | 20 | 30 | 40 | 50 | 60 | 70 | 80 | 90 | 99 | gp/hr | Binding | Measured |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| `flax-gnome-spin-bank` | [Tree Gnome Stronghold (Kandarin)](../places/tree-gnome-stronghold.md) `flax:tree-gnome-stronghold:8` | 490k at 10 | 490k | 490k | 490k | 490k | 490k | 490k | 490k | 490k | 490k | 490k | 13.1k | player | - |
+| `flax-gnome-spin-bank` | [Tree Gnome Stronghold (Kandarin)](../places/tree-gnome-stronghold.md) `flax:tree-gnome-stronghold:8` | 490k at 10 | 490k | 490k | 490k | 490k | 490k | 490k | 490k | 490k | 490k | 490k | 13.1k | player | 343k at 85 (70%) |
 | `flax-seers-spin-bank` | [Flax (Kandarin)](../places/flax.md) `flax:flax:0` | 452k at 10 | 452k | 452k | 452k | 452k | 452k | 452k | 452k | 452k | 452k | 452k | 12.1k | player | 292k at 43 (65%) |
 
-- `flax-gnome-spin-bank`: Flax picked in the Gnome Stronghold, spun into bow strings at its wheel, banked there. The Seers flax-spin method's Stronghold twin, a higher floor. Run 2026-10-24 by conductor3 as the flax stage of plan crafting80 (Crafting 10-80): ~332k XP/h over the loop phases (68% of the floor), time split spin 42%, pick 33%, bank 14%, walk down to the field 11%. That plan also shears and spins wool, so it names no method; a flax-only plan would carry the measured entry.
+- `flax-gnome-spin-bank`: Flax picked in the Gnome Stronghold, spun into bow strings at its wheel, banked there. Plans: flax-gnome-spin. The Seers flax-spin method's Stronghold twin, a higher floor. Run 2026-10-24 by conductor3 as the flax stage of plan crafting80 (Crafting 10-80): ~332k XP/h over the loop phases (68% of the floor), time split spin 42%, pick 33%, bank 14%, walk down to the field 11%. Plan flax-gnome-spin (flax only) measured 342k XP/h at Crafting 85-92 (time split spin 39%, pick 35%, bank 15%, stairs 10%).
   - **Requires**: Reach: none. Levels: Crafting 10. Tools: none.
   - **Sink**: spinning at [Tree Gnome Stronghold (Kandarin)](../places/tree-gnome-stronghold.md) `spinning-wheel:tree-gnome-stronghold:0`, then bank at [Gnome Stronghold south bank (Tree Gnome Stronghold)](../places/gnome-stronghold-bank.md) `bank:gnome-stronghold-bank:0`; legs 4 + 24 + 23 run ticks.
   - **Supplies/hr** at 99: none.
+  - **Measured**: 343k at 85 by conductor4w8 on 2026-12-21.
 - `flax-seers-spin-bank`: Flax picked at Seers' Village, spun into bow strings at the Seers wheel, banked at Seers. Plans: flax-spin. The plan's to-seers travel is a one-time prologue (the measured runs started at Seers and never ran it).
   - **Requires**: Reach: none. Levels: Crafting 10. Tools: none.
   - **Sink**: spinning at [Seers' Village (Kandarin)](../places/seers-village.md) `spinning-wheel:seers-village:0`, then bank at [Seers' Village bank (Seers' Village)](../places/seers-village-bank.md) `bank:seers-village-bank:0`; legs 22 + 17 + 28 run ticks.

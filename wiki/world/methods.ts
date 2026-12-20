@@ -870,11 +870,22 @@ export const METHODS: MethodDef[] = [
             end: 'bank',
             bank: { level: 1, x: 2445, z: 3425 },
         },
+        plans: ['flax-gnome-spin'],
+        measured: [
+            {
+                xpPerHour: { crafting: 342_563 },
+                level: { crafting: 85 },
+                bot: 'conductor4w8',
+                date: '2026-12-21',
+                hours: 0.6667,
+                from: 'plan flax-gnome-spin, 22 laps, +228,375 Crafting XP (85 -> 92) in 6,000 ticks',
+            },
+        ],
         notes:
             "The Seers flax-spin method's Stronghold twin, a higher floor. Run 2026-10-24 by conductor3 as the flax " +
             'stage of plan crafting80 (Crafting 10-80): ~332k XP/h over the loop phases (68% of the floor), time split ' +
-            'spin 42%, pick 33%, bank 14%, walk down to the field 11%. That plan also shears and spins wool, so it ' +
-            'names no method; a flax-only plan would carry the measured entry.',
+            'spin 42%, pick 33%, bank 14%, walk down to the field 11%. Plan flax-gnome-spin (flax only) measured ' +
+            '342k XP/h at Crafting 85-92 (time split spin 39%, pick 35%, bank 15%, stairs 10%).',
         source: 'research-artisan 2026-10-23',
     },
     {
