@@ -42,14 +42,23 @@ for (const name of names) {
     if (applied.has(name)) continue;
     const sql = readFileSync(join(migrationsDir, name, 'migration.sql'), 'utf8');
     const checksum = createHash('sha256').update(sql).digest('hex');
-    db.transaction(() => {
-        db.exec(sql);
+    const record = () =>
         db.run(
             `INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, applied_steps_count)
              VALUES (?, ?, current_timestamp, ?, 1)`,
             [randomUUID(), checksum, name],
         );
-    })();
+    // A migration that opens its own transaction (`BEGIN IMMEDIATE; ... COMMIT;`, e.g.
+    // 20261022000000_hiscore_playtime_ms) commits itself: wrapping it leaves the wrapper nothing to commit.
+    if (/^\s*BEGIN\b/im.test(sql)) {
+        db.exec(sql);
+        record();
+    } else {
+        db.transaction(() => {
+            db.exec(sql);
+            record();
+        })();
+    }
     console.log(`applied ${name}`);
     count++;
 }
