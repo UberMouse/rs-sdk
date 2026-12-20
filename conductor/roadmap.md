@@ -27,7 +27,34 @@ B. **Then the quest lump sweep (Next goals 1 below)**: ~5M XP in 3-4 h. Order vs
    goes next, while Chaeldar lands.
 C. Slayer 64 -> 99 via Chaeldar stays the long pole (11-13 h); land the plan, then run it unattended with the watchdog.
 
-**Next goals, in order** (milestone goals; cheapest XP/min first, the melee-dependent pole last because chaos-druid herb
+**Status 2026-12-20 21:30 (retro #6): total 1693/1980, 67.6% of max XP, QP 24, bank ~5.7k coins.** Since #5: Runecraft 99, quest sweeps 1-2 (Druidic, Digsite,
+Knight's Sword, Merlin, Grail, Waterfall, Lost City, EW: Def 88, Smithing 87, Crafting 85, Prayer 84, Str 99, HP 93). Left (XP to 99): Ranged 998k, Magic 976k,
+Herblore 942k, Slayer 909k, Prayer 638k, Smithing 551k, Crafting 595k, Defence 527k, HP 326k (~6.5M). **Order to max, priced in bot wall-clock** (one bot, so
+total time = the sum; order only decides risk, gating and what rides along; authors work in parallel on the next item while the bot runs the current one):
+ 1. **QP 24 -> 32** (Romeo & Juliet 5 + Ernest 4 or Goblin 5; all plans promoted, R&J 218 s from a fresh load): ~20 min with preps. Not Cook (1 QP).
+ 2. **Coins 40-50k** (`knight-thieve-bankfood`, ~1.6k gp/min, Iron Man safe): ~30 min. Gates natures (~16k for ~800), Dragon Slayer (ship + errands ~4k),
+    Herblore secondaries (~10-15k), arrows. Do it before 3-6; it also tops up the thieving-held food.
+ 3. **Dragon Slayer** (plan `dragon-slayer`, 695 lines, proven by conductor3 2026-10-31): ~1 h incl. prep. +466k Defence (88 -> ~97, Strength wasted) and the
+    Dragonfire shield that Ranged needs.
+ 4. **Ranged 1 -> 99** (`ranged-prep` chickens 1 -> 40 ~7 min, then `ranged-dragons` baby blues ~480k Ranged/h, +71k Prayer/h, +160k HP/h): ~2.3 h; rides
+    ~155k Prayer. Ammo: Lowe's default stock (steel then iron), self-fletched bow.
+ 5. **Watchtower -> Magic ~82** (no plan exists: author it NOW while 1-4 run; `wiki/quests/watchtower.md`; Magic Guild natures need Magic 66 and sell 1,000 at
+    20 gp, Lundail's Wilderness shop 250 at 20 gp), then **superheat iron at Varrock East** (`superheat-banked`/`khazard-superheat`, ~1.55M Smithing/h floor;
+    ~55-60% measured): Smithing 87 -> 99 (551k) **and** Magic -> 99 (~460 casts, 1,325 XP each) together: ~1-1.3 h. Natures ~10-16k gp.
+ 6. **Herblore**: **Eadgar's Ruse first (no plan: author it; needs Death Plateau + Troll Stronghold, both plans promoted, Herblore 31 base) = +275k, plus Jungle
+    Potion 19k** = Herblore ~83 for ~1-1.3 h of quests; then the herb loop for the remaining ~650k at chaos druids (247 herbs/h at melee 85+, 643 XP/herb with
+    bought secondaries = ~160k/h): ~4 h. Without Eadgar it is ~6 h.
+ 7. **Crafting 85 -> 99** (595k): flax-gnome-spin loop 332k/h = ~1.8 h; crafting quests (Nature Spirit 75k, Shilo 97k, Observatory 56k, Murder Mystery 35k,
+    Fremennik 70k + 70k Def/HP) run ~340k/h too, so take only those whose side lumps matter; flax for the rest.
+ 8. **Prayer ~480k left** (638k - ~155k from Ranged): baby blues melee ~112k/h = ~4.3 h and it **also finishes HP (253k/h) and Defence (764k/h)**. Experiment
+    first (below): blue dragons drop dragon bones (1,800 XP each at 25x vs 750).
+ 9. **Slayer 64 -> 99** (909k, 11-13 h at 85k/h floor, unmeasured on main): last, unattended with the watchdog. Defence/HP/Prayer should be done before it,
+    so its melee XP is the only gain; enable `bones` burial on its spots that drop bones.
+ Total ~28-31 h wall. Biggest levers, in order: Slayer (12 h, only a faster spot choice or Ranged-while-Slayer shortens it), Prayer (4.3 h -> ~2 h if blue
+ dragons work), Herblore (Eadgar saves ~2 h), Magic+Smithing together (saves ~1 h vs separate). The in-flight Slayer runner: let it reach 75 only as a
+ measurement of the true Chaeldar XP/h (decides the 12 h estimate); if its first digest is below ~60k Slayer/h, stop and run 1-8 first.
+
+**(Superseded by retro #6 above; kept for the reasons.)** **Next goals, in order** (milestone goals; cheapest XP/min first, the melee-dependent pole last because chaos-druid herb
 rate scales with melee: 126/203/247 herbs/h at melee 40/60/85):
 0. **Preflight fix first** (task-author, see Backlog Retro #4 (1)): 5 of 11 fletch-craft runs died on an axe, knife or coins left in the bank.
    Land it before further plan runs; every goal below crosses a bank-to-plan hand-over.
@@ -137,6 +164,12 @@ Tasks the catalog needs, roughly in the order the account needs them. Each line:
     Task-author 9 agents 59M cache-read; the Chaeldar author alone 29M (+12.5M gap-fix): give it a milestone cut like Vannaka's.
   - **(5) Stale facts**: `save.ts snapshot: save version 10 is newer than the engine's 9` (main turn 89) means the saves tool and engine disagree on
     version; fix or the library loads of worker saves break silently.
+- **Experiment (retro #6, Prayer)**: blue dragons (Taverley Dungeon, the `blue dragons` Vannaka/Chaeldar spot, Dragonfire shield, `buryBones`) vs baby blues
+  (112k Prayer/h, 54% of floor). A blue dragon drops Dragon bones (72 xp = 1,800 at 25x); at ~2 kills/min that is ~200k+ Prayer/h if the kill rate holds. Measure on a
+  worker with 10 min `combat` (food + antifire/shield) before step 8; if >=180k Prayer/h, Prayer replaces the baby-blue block.
+- **Experiment (retro #6, Ranged while Slayer)**: Att/Str are 99, so every Slayer kill could be shot instead: Ranged + Slayer + HP all gain ~100 XP/damage, Ranged
+  99 (998k) would ride on ~1.5 h of the 12 h. Cost: ~6k arrows over the whole pole (self-fletched, Smithing 87 tips) and spots that need a melee weapon (gargoyles).
+  Price on one task with `combat` `weapon/ammo/skill:'Ranged'` before step 4; keep step 4 as the default.
 - **Experiment (retro #5)**: the earth-altar price (292k/h, worker) is checked on the main run's first ~20 min instead of a separate worker run; below
   200k/h, evaluate nature/cosmic/law altars (9/8/9.5 xp per essence) behind their quests before the remaining XP.
 - **Retro #4 (conductor4, 2026-12-20 08:18-13:10; goals slayer60, slayer-gear review, fletch-craft)**:
