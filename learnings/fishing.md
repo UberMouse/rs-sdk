@@ -76,6 +76,8 @@ while (true) {
 | Al Kharid river | (3267, 3148), (3276, 3140) | Net/Bait | Spots `0_51_49_saltfish` (npc 330), from map data; behind the 10gp Lumbridge/Al Kharid toll gate; bank (3269, 3167), range (3271, 3180) nearby. Scorpions (level 14) roam the south spot (3276, 3140) and attacked a combat-29 bot netting there (hp 25 -> 15; `under-attack` failed the run); the north spot (3267, 3148) with net area `{3268,3148,r5}` was fished to Fishing 10 unattacked [v 2026-10-23 conductor3 local]. |
 | Barbarian Village   | (3110, 3434)     | Lure/Bait    | Fly fishing (level 20+). Second spot at (3104, 3424).                                                                                     |
 
+- Catherby harpoon spot yields swordfish, tuna and shark mixed (the Harpoon option of the Cage/Harpoon spot): 26 fish per 80 s at Fishing 99. At Cooking 99 a plan's bank-raw phase banks the raw fish, so a cooked-count `until` is never met by it. [v 2026-12-20 conductor4 local]
+
 **COMMON MISTAKE**: Lumbridge area (3238, 3251) has NO level-1 fishing spots; the two spots there (River Lum, npc 329, both at (3238, 3252)) are Lure/Bait (level 20+). Use Draynor! Lure fishing there works from level 20 (area (3239, 3248) r10; see wiki/skills/fishing.md). [v 2026-10-11 conductor2 local]
 
 **COMMON MISTAKE**: Lumbridge Swamp **(3239, 3147)** has NO fishing spots _at all_ — not net, not lure/bait. Verified against map spawn data: nearest spot is 28 tiles east at (3267, 3148) across the toll gate. Do not walk here to fish.
