@@ -19,7 +19,8 @@ export default waterfallPlan({
     // between pack and bank. Once the gear is bought, or the quest is under way, the gp is spent: no check.
     bankNeeds: [{ item: 'Coins', count: 12400 }],
     needsUnless: v => bought(v) || v.quest(Q) !== 'none',
-    progressExtra: { gearBought: bought },
+    gearBought: bought,
+    itemTags: true,
     makeRoomWhen: v => inDungeon(v) && has(v, URN) && !has(v, AMULET) && px(v) >= 2596 && v.free < 5,
     prep: [
         bankAt(

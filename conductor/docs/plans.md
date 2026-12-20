@@ -612,7 +612,9 @@ pred], ...])` is the `[v.quest(id), ...(pred(v) ? tag : '')].join('|')` progress
 The plan lint (`lib/plan-lint.ts`) refuses a relative import in a plan, and `test/plans.test.ts`
 lints each lib module against every plan that imports it, so a phase name a shared module uses is
 checked against each of those plans. The plan viewer (`tools/plan-view/source.ts`) finds a builder-made phase by
-the builder call naming it and shows its `when` argument and its options' `until` and `onFail`.
+the builder call naming it and shows its `when` argument and its options' `until` and `onFail`. Phases built inside a
+plans/lib module (`waterfall.ts`) are not in the plan file run-task copies for the viewer, so its source panel
+shows only the thin plan: the accepted cost of sharing a whole plan body.
 
 ## Goals: how the conductor and task-runners split the work
 

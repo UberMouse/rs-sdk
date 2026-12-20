@@ -81,18 +81,23 @@ export interface WaterfallSpec {
     gear: string[];
     bankNeeds: PlanDef['bankNeeds'];
     needsUnless?: PlanDef['needsUnless'];
-    /** When given, progress also tags the gear bought (after the quest tab) and each quest item held (after the runes). */
-    progressExtra?: { gearBought: Predicate };
+    /** When given, progress tags `gear` (after the quest tab) while it holds. */
+    gearBought?: Predicate;
+    /** Progress tags each quest item held (book, pebble, key, amulet, urn; after the runes). */
+    itemTags?: boolean;
     /** The make-room phase's `when`: the drop of 6 swordfish before the chalice. */
     makeRoomWhen: Predicate;
-    /** Phases run just before `unequip` (getting the gear). */
+    /**
+     * Phases spliced just before `unequip` (getting the gear). Their predicates may read this module's phase names
+     * (waterfall-armour's read `v.runs('bank-start')`): a rename here must follow there.
+     */
     prep?: Phase[];
     /** A further conjunct of the unequip phase's `when`. */
     unequipExtra?: Predicate;
 }
 
 export function waterfallPlan(spec: WaterfallSpec): PlanDef {
-    const { gear, progressExtra, unequipExtra } = spec;
+    const { gear, gearBought, itemTags, unequipExtra } = spec;
     const gearHeld = (v: PlanView) => v.inv(gear[0]!) > 0;
     const unequipWhen = (v: PlanView) => v.state.equipment.length > 0 && v.free >= 4 && !has(v, URN);
     return questPlan(Q, {
@@ -106,10 +111,10 @@ export function waterfallPlan(spec: WaterfallSpec): PlanDef {
         progress: v =>
             [
                 v.quest(Q),
-                ...(progressExtra ? [progressExtra.gearBought(v) ? 'gear' : ''] : []),
+                ...(gearBought ? [gearBought(v) ? 'gear' : ''] : []),
                 has(v, 'Rope') ? 'rope' : '',
                 runesMin(v) >= 6 || bankRunes(v) >= 6 ? 'runes' : '',
-                ...(progressExtra
+                ...(itemTags
                     ? [
                           has(v, BOOK) ? 'book' : '',
                           has(v, PEBBLE) ? 'pebble' : '',
