@@ -115,7 +115,7 @@ export default definePlan({
 settle? }`; `name` defaults to the task's name and must be unique in the plan when a task appears
   twice (two bank phases).
 - `definePlan({ name, description?, phases, until?, requires?, defaults?, settle?, needs?,
-needsUnless?, bankNeeds?, method? })`. The plan's own `until(v)` ends the whole plan `done`. `requires` maps what the plan needs throughout to a predicate
+needsUnless?, bankNeeds?, kit?, method? })`. The plan's own `until(v)` ends the whole plan `done`. `requires` maps what the plan needs throughout to a predicate
   (`'combat level 5+'` above: the walk between the spots passes Giant spiders that attack lower
   levels): each is checked before every phase choice, and one that does not hold ends the plan
   `failed` with `plan requires <key>`. A `when` on every phase would refuse the same, but only as
@@ -138,6 +138,20 @@ needsUnless?, bankNeeds?, method? })`. The plan's own `until(v)` ends the whole 
   `plan needs 1 Rune scimitar (held 0, bank 0)`. A plan that never opens the bank is never checked. `needsUnless` skips it
   too. Where an item can be bought from default shop stock, add the errand phase instead of declaring a need; a phase that
   gets or makes an item its params do not name says so with `obtains: ['Shears']` so `assumed-items` (plan-lint) is satisfied.
+- `kit` (optional, the same entries as `needs`) declares the tools and coins the plan's tasks refuse to start
+  without: `[{ item: /^(bronze|iron|steel|black|mithril) axe$/i, label: 'axe' }, { item: 'Knife' }, { item: 'Coins', count: 200 }]`.
+  Resolved at the start, before `needs` and the first phase: when one is held short of its count (pack plus worn)
+  the runner runs the `bank` task (nearest bank, its `kit` param) as a phase run named `kit` (in the events and
+  the recent runs, not in the phase summaries), which withdraws what is missing, depositing other pack items one
+  name at a time to make room (never a kit item or a `needs` item), and then reads the state again for `needs`. A
+  bank without it ends the plan `failed` with `plan kit: operate: kit: bank holds 0 <pattern>, need 1 more (held 0)`.
+  A kit held at the start runs nothing; it is not re-checked mid-run (a tool lost later is the plan's phases'
+  to fetch). A `bank` phase's `depositAllExcept` keeps the pack's kit items implicitly, so `depositAllExcept: []`
+  keeps the axe, knife and coins. No kit is implied: a plan that needs no knife declares none, or it would cost a
+  pack slot. `warnPlan` (`lib/plan-lint.ts`) warns `kit-assumed` for a phase whose task needs a tool (axe, pickaxe,
+  knife, tinderbox, hammer, coins to buy) that no `kit`/`needs` entry or earlier phase (a bank withdraw, pickup or
+  shop purchase) obtains; `conductor/test/plans.test.ts` prints the promoted plans' warnings and fails only
+  one that declares a kit and still warns.
 - `method` (optional) is the id of the training method the plan runs, a record of
   `wiki/world/methods.ts` whose `plans` lists this plan back. `conductor/test/plans.test.ts` fails
   when the two disagree either way (a method world.json lacks, or one that doesn't list the plan; a

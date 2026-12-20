@@ -29,11 +29,13 @@ import type { StopCondition } from '../../lib/stop';
 import { defineTask, type Outcome } from '../../lib/task';
 import { countItems, TICK_MS } from '../../lib/util';
 import chopBurnPlan from '../../plans/chop-burn';
+import bankTask from '../../tasks/bank';
 import waitTask from '../../tasks/wait';
 import woodcutting from '../../tasks/woodcutting';
 import { act } from '../core/fixtures';
 import { withJournal } from '../journal';
 import { type PlanSimulation, simulatePlan, type SimulatePlanOptions } from '../simulate';
+import { bankReact } from '../react';
 import { LUMBRIDGE, world } from '../world';
 
 const LOGS = /^Logs$/;
@@ -591,6 +593,106 @@ describe('bankNeeds', () => {
             { timeline: opened([]) },
         );
         expect(r.result.status).toBe('done');
+    });
+});
+
+const withKit = (kit: PlanDef['kit'], planNeeds?: PlanDef['needs']) =>
+    definePlan({
+        name: 'test-plan',
+        phases: [phase(train, {})],
+        kit,
+        needs: planNeeds,
+        until: v => v.runs('train') > 0,
+    });
+
+const ran = (r: PlanSimulation) => r.runs.map(x => x.phase);
+
+describe('kit', () => {
+    const BANKED = [
+        { name: 'Steel axe', count: 1, id: 1353 },
+        { name: 'Knife', count: 1 },
+        { name: 'Coins', count: 500 },
+    ];
+    const react = (action: BotAction, state: BotWorldState) => plant(action) ?? bankReact(BANKED)(action, state);
+    const AXE = { item: /^(bronze|iron|steel|black|mithril) axe$/i, label: 'axe' };
+    const KIT = [AXE, { item: 'Knife' }, { item: 'Coins', count: 200 }];
+    const AT_BANK = world()
+        .skill('Woodcutting', 1, 0)
+        .player({ at: { x: LUMBRIDGE.x, z: LUMBRIDGE.z } })
+        .loc('Bank booth', LUMBRIDGE.x, LUMBRIDGE.z + 3, { options: ['Bank', 'Collect'] });
+
+    test('a kit held (a worn axe counts) runs no bank trip', async () => {
+        const w = AT_BANK.equipment({ name: 'Steel axe', id: 1353 }).inv('Knife').inv('Coins', 250, { id: 995 });
+        const r = await sim(withKit(KIT), { timeline: [w.build()], react });
+        expect(r.result.status).toBe('done');
+        expect(ran(r)).toEqual(['train']);
+        expect(r.events[0]!.kit).toEqual(['axe', 'Knife', 'Coins']);
+    });
+
+    test('a kit short is withdrawn from the bank first, then the needs are checked and the first phase runs', async () => {
+        const r = await sim(withKit(KIT, [{ item: 'Knife' }]), {
+            timeline: [AT_BANK.inv('Coins', 150, { id: 995 }).build()],
+            react,
+        });
+        expect(r.result.status).toBe('done');
+        expect(ran(r)).toEqual(['kit', 'train']);
+        expect(r.runs[0]!.result).toMatchObject({
+            status: 'done',
+            inventoryDelta: { 'Steel axe': 1, Knife: 1, Coins: 50 },
+        });
+        expect(r.events.filter(e => e.type === 'phase-end').map(e => e.phase)).toEqual(['kit', 'train']);
+        expect(selected(r)).toEqual(['train']);
+    });
+
+    test('an item the bank lacks ends the plan failed naming it, before any phase', async () => {
+        const w = AT_BANK.inv('Knife').inv('Coins', 500, { id: 995 });
+        const r = await sim(withKit([{ item: 'Needle' }, ...KIT]), { timeline: [w.build()], react });
+        expect(r.result.status).toBe('failed');
+        expect(r.result.reason).toStartWith('plan kit: operate: kit: bank holds 0 ^Needle$, need 1 more (held 0)');
+        expect(ran(r)).toEqual(['kit']);
+    });
+
+    test('a full pack makes room by depositing what is not kit or a need', async () => {
+        let w = AT_BANK.inv('Pot').inv('Logs', 14, { id: 1511 });
+        w = w.inv('Bones', 13);
+        const r = await sim(withKit([{ item: 'Knife' }], [{ item: 'Pot' }]), { timeline: [w.build()], react });
+        expect(r.result.status).toBe('done');
+        expect(r.runs[0]!.result.inventoryDelta).toEqual({ Bones: -13, Knife: 1 });
+    });
+
+    test("a phase's depositAllExcept names are never deposited to make room, and worn items are untouched", async () => {
+        const def = definePlan({
+            name: 'test-plan',
+            kit: [{ item: 'Knife' }],
+            phases: [
+                phase(bankTask, { depositAllExcept: ['Shrimps'] }, { name: 'deposit', when: () => false }),
+                phase(train, {}),
+            ],
+            until: v => v.runs('train') > 0,
+        });
+        let w = AT_BANK.equipment({ name: 'Steel axe', id: 1353 });
+        for (let i = 0; i < 25; i++) w = w.inv(`Junk ${i}`, 1, { id: 20_000 + i });
+        // last in the pack: the make-room deposit takes the last unprotected item, so only the keep list saves the food
+        w = w.inv('Shrimps', 3);
+        const r = await sim(def, { timeline: [w.build()], react });
+        expect(r.result.status).toBe('done');
+        expect(r.runs[0]!.result.inventoryDelta).toEqual({ 'Junk 24': -1, Knife: 1 });
+    });
+
+    test("a bank phase's depositAllExcept keeps the kit items implicitly", async () => {
+        const def = definePlan({
+            name: 'test-plan',
+            kit: [AXE],
+            phases: [
+                phase(bankTask, { depositAllExcept: [] }, { name: 'deposit', when: v => v.runs('deposit') === 0 }),
+                phase(train, {}),
+            ],
+            until: v => v.runs('train') > 0,
+        });
+        const w = AT_BANK.inv('Steel axe', 1, { id: 1353 }).inv('Bones', 2);
+        const r = await sim(def, { timeline: [w.build()], react });
+        expect(r.result.status).toBe('done');
+        expect(r.runs[0]!.result.inventoryDelta).toEqual({ Bones: -2 });
     });
 });
 

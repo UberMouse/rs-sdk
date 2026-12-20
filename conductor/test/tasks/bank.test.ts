@@ -549,6 +549,16 @@ describe('bank: guards', () => {
         expect(r.sends.slice(0, 2)).toEqual([OPEN, 'withdraw Shrimps']);
     });
 
+    test('low HP with no food and a kit to fetch does not rest either', async () => {
+        const r = await simulate(bank, {
+            params: { area: AREA, kit: [{ item: '^Shrimps$', count: 2 }] },
+            timeline: hurt.series(40, (w, i) => w.player({ hp: i < 8 ? 3 : 10 })),
+            react: bankReact(food),
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.sends.slice(0, 2)).toEqual([OPEN, 'withdraw Shrimps']);
+    });
+
     test('a deposit-only trip at low HP with no food still lets the guard act', async () => {
         const r = await simulate(bank, {
             params: { area: AREA, deposit: [{ item: 'Logs' }] },
@@ -732,5 +742,80 @@ describe('bank: one name in several bank slots', () => {
             react: herbReact,
         });
         expect(short.result.reason).toBe('operate: bank holds 26 Herb, need 27');
+    });
+});
+
+describe('bank: kit', () => {
+    const KIT_BANK = [
+        { name: 'Steel axe', count: 1, id: 1353 },
+        { name: 'Bronze axe', count: 1 },
+        { name: 'Knife', count: 1 },
+        { name: 'Coins', count: 500 },
+        { name: 'Logs', count: 9 },
+    ];
+    const kitReact = bankReact(KIT_BANK);
+    const AXE = '(^|\\s)axe$';
+    const run = (kit: unknown, w: World = standing, extra: object = {}) =>
+        simulate(bank, { params: { kit, ...extra }, timeline: w.series(1), react: kitReact });
+
+    test('withdraws what is held short of, as many as it lacks, and nothing it holds', async () => {
+        const r = await run(
+            [{ item: '^Knife$' }, { item: '^Coins$', count: 200 }, { item: AXE }],
+            standing.inv('Coins', 120, { id: 995 }).inv('Knife', 1),
+        );
+        expect(r.result.status).toBe('done');
+        expect(r.sends).toEqual([OPEN, 'withdraw Coins', 'withdraw Steel axe', CLOSE]);
+        expect(r.result.inventoryDelta).toEqual({ Coins: 80, 'Steel axe': 1 });
+    });
+
+    test('a worn item counts as held', async () => {
+        const r = await run([{ item: AXE }], standing.equipment({ name: 'Rune axe', id: 1359 }));
+        expect(r.result.status).toBe('done');
+        expect(r.sends).toEqual([OPEN, CLOSE]);
+    });
+
+    test('a pack with no room deposits a non-kit item (not a kept one) for each slot it needs', async () => {
+        let full = standing.inv('Shrimps', 1).inv('Bones', 1);
+        for (let i = 0; i < 26; i++) full = full.inv(`Junk ${i}`, 1, { id: 20_000 + i });
+        const r = await run([{ item: AXE }, { item: '^Knife$' }], full, { keep: ['^Junk 2[45]$'] });
+        expect(r.result.status).toBe('done');
+        expect(r.sends).toEqual([
+            OPEN,
+            'deposit Junk 23',
+            'withdraw Steel axe',
+            'deposit Junk 22',
+            'withdraw Knife',
+            CLOSE,
+        ]);
+    });
+
+    test('fails naming the shortfall when the bank lacks the item', async () => {
+        const r = await run([{ item: '^Needle$' }]);
+        expect(r.result.status).toBe('failed');
+        expect(r.result.reason).toContain('kit: bank holds 0 ^Needle$, need 1 more (held 0)');
+        expect(r.sends).toEqual([OPEN, CLOSE]);
+    });
+
+    test('fails when the bank holds fewer than the count lacks', async () => {
+        const r = await run([{ item: '^Logs$', count: 12 }]);
+        expect(r.result.reason).toContain('kit: bank holds 9 ^Logs$, need 12 more (held 0)');
+    });
+
+    test('fails when the pack is full of kit and kept items alone', async () => {
+        let full = standing;
+        for (let i = 0; i < 28; i++) full = full.inv(`Junk ${i}`, 1, { id: 20_000 + i });
+        const r = await run([{ item: '^Knife$' }], full, { keep: ['^Junk'] });
+        expect(r.result.reason).toContain('kit: no free inventory slot for Knife and nothing to deposit');
+    });
+
+    test('a stackable kit item needs no slot in a full pack that holds none of it', async () => {
+        let full = standing;
+        for (let i = 0; i < 28; i++) full = full.inv(`Junk ${i}`, 1, { id: 20_000 + i });
+        const r = await run([{ item: '^Coins$', count: 100 }], full);
+        expect(r.sends).toEqual([OPEN, 'deposit Junk 27', 'withdraw Coins', CLOSE]);
+    });
+
+    test('kit alone is an operation: the empty-params refusal names it', async () => {
+        expect((await refusal({})).reason).toContain('nothing to deposit or withdraw');
     });
 });

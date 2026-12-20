@@ -154,3 +154,61 @@ test(
     },
     itestTimeout({ taskMinutes: 3 }),
 );
+
+test(
+    'bank task kit withdraws the tool into a full pack, depositing one non-kept item for room',
+    async () => {
+        await withFixtureBot(
+            {
+                position: BANK,
+                // 14 Logs (kept) then 14 Bones fill the pack: the Bones are what the kit deposits for the slot.
+                inventory: [
+                    ...Array.from({ length: 14 }, () => ({ id: Items.LOGS, count: 1 })),
+                    ...Array.from({ length: 14 }, () => ({ id: Items.BONES, count: 1 })),
+                ],
+                bank: [{ id: Items.BRONZE_AXE, count: 1 }],
+            },
+            async ({ name }) => {
+                const run = await runTask(
+                    name,
+                    'bank',
+                    {
+                        area: { x: BANK.x, z: BANK.z, radius: 6 },
+                        kit: [{ item: '^Bronze axe$' }],
+                        keep: ['^Logs$'],
+                    },
+                    ['minutes:3'],
+                );
+                const detail = `${JSON.stringify(run.result)}\n${run.stderr}`;
+                expect(run.result.status, detail).toBe('done');
+                expect(run.result.inventoryDelta['Bronze axe'], detail).toBe(1);
+                expect(run.result.inventoryDelta.Bones, detail).toBe(-14);
+                expect(run.result.inventoryDelta.Logs ?? 0, detail).toBe(0);
+            },
+            { connect: false },
+        );
+    },
+    itestTimeout({ taskMinutes: 3 }),
+);
+
+test(
+    'bank task kit fails naming the shortfall when the bank lacks the item',
+    async () => {
+        await withFixtureBot(
+            { position: BANK, inventory: [{ id: Items.LOGS, count: 1 }], bank: [{ id: Items.BONES, count: 5 }] },
+            async ({ name }) => {
+                const run = await runTask(
+                    name,
+                    'bank',
+                    { area: { x: BANK.x, z: BANK.z, radius: 6 }, kit: [{ item: '^Bronze axe$' }] },
+                    ['minutes:3'],
+                );
+                const detail = `${JSON.stringify(run.result)}\n${run.stderr}`;
+                expect(run.result.status, detail).toBe('failed');
+                expect(run.result.reason, detail).toContain('kit: bank holds 0 ^Bronze axe$, need 1 more (held 0)');
+            },
+            { connect: false },
+        );
+    },
+    itestTimeout({ taskMinutes: 3 }),
+);

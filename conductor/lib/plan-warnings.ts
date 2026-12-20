@@ -4,6 +4,8 @@
 //                  (`bankNeeds` is for banked items, as `needs` sees the pack and worn gear only; a `requires` label
 //                  naming it also counts, and so does a phase's `obtains`)
 //                  (waterfall-quest's `bank-gear` assumed a Rune scimitar and an adamant set: 43 min lost);
+//   kit-assumed    a phase whose task refuses to start without a tool (axe, pickaxe, knife, tinderbox, hammer, coins to
+//                  buy) that no `kit` or `needs` entry and no earlier phase obtains;
 //   dirty-pack     a gather phase (mining, woodcutting, fishing, thieving) that stops on a full pack feeds a later carry
 //                  or bank, with no phase before it that clears the pack on a free-slots test (priest-in-peril carried
 //                  3 essence a trip with a pack of junk: 14 min for a 4 min job).
@@ -83,10 +85,87 @@ const gatherOnFull = (p: Phase): unknown => {
 
 const search = (p: { params: unknown }) => JSON.stringify(p.params ?? {}).toLowerCase();
 
+/** A tool a task's preflight refuses to start without: how an item name is told to be it, and sample names a pattern is tried on. */
+interface Tool {
+    label: string;
+    is: RegExp;
+    samples: string[];
+}
+const AXE: Tool = { label: 'an axe', is: /(^|\s)axe$/i, samples: ['Bronze axe', 'Rune axe'] };
+const PICKAXE: Tool = { label: 'a pickaxe', is: /pickaxe$/i, samples: ['Bronze pickaxe', 'Rune pickaxe'] };
+const KNIFE: Tool = { label: 'a knife', is: /^knife$/i, samples: ['Knife'] };
+const TINDERBOX: Tool = { label: 'a tinderbox', is: /^tinderbox$/i, samples: ['Tinderbox'] };
+const HAMMER: Tool = { label: 'a hammer', is: /^hammer$/i, samples: ['Hammer'] };
+const COINS: Tool = { label: 'coins', is: /^coins$/i, samples: ['Coins'] };
+
+const stateless = (re: RegExp) => (re.global || re.sticky ? new RegExp(re.source, re.flags.replace(/[gy]/g, '')) : re);
+const listOf = (p: Params, key: string): Params[] =>
+    Array.isArray(p[key]) ? (p[key] as unknown[]).filter((x): x is Params => typeof x === 'object' && !!x) : [];
+
+/** The tool a phase of `task` with `params` needs from the pack at its start, from the task's own preflight. */
+function toolOf(task: string, params: Params): Tool | undefined {
+    switch (task) {
+        case 'woodcutting':
+            return AXE;
+        case 'mining':
+            return PICKAXE;
+        case 'fletching':
+            return KNIFE;
+        case 'firemaking':
+            return TINDERBOX;
+        case 'smithing':
+            return params.product !== undefined ? HAMMER : undefined;
+        case 'shop':
+            return listOf(params, 'buy').length > 0 && listOf(params, 'sell').length === 0 ? COINS : undefined;
+    }
+    return undefined;
+}
+
+/** Whether `phase` brings `tool` into the pack: a bank withdraw or kit entry, a pickup, or a shop purchase of it. */
+function obtains(phase: PlanDef['phases'][number], tool: Tool): boolean {
+    const params = (phase.params ?? {}) as Params;
+    const names = (key: string): string[] =>
+        listOf(params, key).flatMap(e => (typeof e.item === 'string' ? [e.item] : []));
+    const isTool = (name: string) => tool.is.test(name);
+    switch (phase.task.name) {
+        case 'bank':
+            return names('withdraw').some(isTool) || names('kit').some(isTool);
+        case 'pickup':
+            return names('items').some(isTool);
+        case 'shop':
+            return names('buy').some(isTool);
+    }
+    return false;
+}
+
+/**
+ * Warnings about a plan that are not errors (a plan may meet the tool some other way): `kit-assumed` for a phase whose
+ * task refuses to start without a tool (axe, pickaxe, knife, tinderbox, hammer, coins to buy) that no `kit` or `needs`
+ * entry and no earlier phase obtains (a bank withdraw, a pickup, a shop purchase). Phase order is the plan's priority
+ * order, which is not always the order of time: a warning on a plan that fetches the tool in a later phase is its
+ * author's to read.
+ */
+function kitAssumed(def: PlanDef): string[] {
+    const declared = [...(def.kit ?? []), ...(def.needs ?? [])];
+    const covered = (tool: Tool) =>
+        declared.some(({ item }) =>
+            typeof item === 'string' ? tool.is.test(item) : tool.samples.some(s => stateless(item).test(s)),
+        );
+    const out: string[] = [];
+    def.phases.forEach((p, i) => {
+        const tool = toolOf(p.task.name, (p.params ?? {}) as Params);
+        if (!tool || covered(tool) || def.phases.slice(0, i).some(e => obtains(e, tool))) return;
+        out.push(
+            `kit-assumed: phase "${p.name}" (${p.task.name}) needs ${tool.label} in the pack and no \`kit\`/\`needs\` entry or earlier phase obtains it: declare it in \`kit\``,
+        );
+    });
+    return out;
+}
+
 /** The warnings for a plan, empty when it states its assumptions and clears its pack. */
 export function planWarnings(def: PlanDef): string[] {
-    const out: string[] = [];
-    const needs = [...(def.needs ?? []), ...(def.bankNeeds ?? [])];
+    const out: string[] = [...kitAssumed(def)];
+    const needs = [...(def.needs ?? []), ...(def.bankNeeds ?? []), ...(def.kit ?? [])];
     // `needs` reads the pack and worn gear only: what a plan withdraws from the bank is stated by `bankNeeds`
     // (a `requires` label naming the item is still taken, for the plans that state it that way)
     const requireLabels = Object.keys(def.requires ?? {}).map(l => l.toLowerCase());

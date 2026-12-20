@@ -1,5 +1,7 @@
 // Fletching 1 -> 99 (99 = ~998k XP on this server's level table; 40 = 15.8k).
-// 1 -> 40: knife from the Lumbridge ground spawn, Lumbridge trees -> arrow shafts (187.5 XP/log, stack).
+// Kit: any axe and a Knife, fetched from the bank at the start when the pack lacks them (no knife phase: a bot with
+// neither in the bank is not this plan's start).
+// 1 -> 40: Lumbridge trees -> arrow shafts (187.5 XP/log, stack).
 // 40 -> 99: Seers willows -> Willow longbow -> string, 13 per trip, strings from the Seers bank; when the
 // bank holds < 13 strings, a flax trip (27 flax -> 27 strings) refills it. Slots at Seers: Knife + Steel axe + 13 strings + 13 logs
 // = 28; flax trip: Knife + 27 flax = 28.
@@ -7,7 +9,6 @@ import { definePlan, phase } from '@conductor/lib/plan';
 import bank from '@conductor/tasks/bank';
 import fletching from '@conductor/tasks/fletching';
 import interact from '@conductor/tasks/interact';
-import pickup from '@conductor/tasks/pickup';
 import pick from '@conductor/tasks/pick';
 import spinning from '@conductor/tasks/spinning';
 import travel from '@conductor/tasks/travel';
@@ -27,6 +28,7 @@ export default definePlan({
     name: 'fletch-99',
     description: 'Fletching 1-99: Lumbridge arrow shafts to 40, then Seers willow longbows (strung, flax refills)',
     until: v => v.level('fletching') >= 99,
+    kit: [{ item: /^(bronze|iron|steel|black|mithril) axe$/i, label: 'axe' }, { item: 'Knife' }],
     bankNeeds: [{ item: 'Steel axe' }],
     requires: { 'combat level 5+': v => (v.state.player?.combatLevel ?? 0) >= 5 },
     phases: [
@@ -154,11 +156,6 @@ export default definePlan({
             },
         ),
         // ---- 1-40: Lumbridge shafts
-        phase(
-            pickup,
-            { items: [{ item: 'Knife', count: 1 }], area: { x: 3224, z: 3202, radius: 4 } },
-            { name: 'knife', when: v => v.level('fletching') < 40 && v.inv('Knife') === 0 },
-        ),
         phase(
             fletching,
             { product: 'arrow shaft', logs: 'Logs' },

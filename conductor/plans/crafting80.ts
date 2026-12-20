@@ -19,6 +19,8 @@ const WHEEL = { x: 2475, z: 3398, level: 1 };
 export default definePlan({
     name: 'crafting80',
     description: 'Wool to Crafting 10, then Gnome Stronghold flax -> bow string -> bank loop',
+    // The shears are bought when none are banked or held; the shop refuses a bot with no coins.
+    kit: [{ item: 'Coins', count: 10 }],
     phases: [
         phase(
             interact,

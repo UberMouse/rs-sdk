@@ -43,13 +43,24 @@ test('every promoted plan passes the plan lint', async () => {
     expect(problems).toEqual([]);
 });
 
+const isKit = (w: string) => w.startsWith('kit-assumed');
+const notKit = (w: string) => !isKit(w);
+
 // Warnings do not fail the suite (conductor/tools/plan-lint.ts prints them); the plans fixed for one stay clean.
 test('the plans fixed for a plan warning stay clean', async () => {
     const plans = await promotedPlans();
     const total = plans.reduce((n, { def }) => n + planWarnings(def).length, 0);
     console.log(`plan warnings over ${plans.length} promoted plans: ${total} (bun conductor/tools/plan-lint.ts)`);
     for (const f of ['earth-runecraft.ts', 'earth-runecraft-28.ts'])
-        expect(planWarnings(plans.find(p => p.file === f)!.def)).toEqual([]);
+        expect(planWarnings(plans.find(p => p.file === f)!.def).filter(notKit)).toEqual([]);
+    // `kit` is new: the plans that declare one are clean, the rest are a to-do list.
+    for (const { file, def } of plans)
+        if (def.kit?.length)
+            expect(
+                planWarnings(def)
+                    .filter(isKit)
+                    .map(w => `${file}: ${w}`),
+            ).toEqual([]);
 });
 
 // A plain `z.object` drops a key it does not have, so a misspelt or stale param would run on the task's default.

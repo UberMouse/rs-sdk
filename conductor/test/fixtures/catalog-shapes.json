@@ -113,6 +113,32 @@
                     },
                     "required": ["item", "count"]
                 }
+            },
+            "kit": {
+                "default": [],
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "item": {
+                            "type": "string"
+                        },
+                        "count": {
+                            "default": 1,
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 9007199254740991
+                        }
+                    },
+                    "required": ["item"]
+                }
+            },
+            "keep": {
+                "default": [],
+                "type": "array",
+                "items": {
+                    "type": "string"
+                }
             }
         }
     },

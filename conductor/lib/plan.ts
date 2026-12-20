@@ -10,11 +10,13 @@ import type { z } from 'zod/v4';
 import { type BotWorldState, isPlayerChat } from '../../sdk/types';
 import type { Pathfinder } from '../actions/paths';
 import type { Driver } from '../core/interpret';
+// The one task the engine runs itself: the plan's `kit` is fetched by a `bank` run (see resolveKit).
+import bankTask from '../tasks/bank';
 import { bankMemory, watchBank } from './bank-memory';
 import { journalMemory } from './journal-memory';
 import { type SlayerTask, slayerMemory } from './slayer';
 import { unknownParamsReason } from './param-keys';
-import { executeTask, inventoryCounts, progressSignature } from './engine';
+import { type ExecuteOptions, executeTask, inventoryCounts, progressSignature } from './engine';
 import { guardLabel } from './interrupts';
 import { type QuestProgress, QUESTS, questProgress } from './quests';
 import { tickRateFields, type TickRateSource } from './tick-rate';
@@ -176,6 +178,8 @@ const PLAN_BRAND = Symbol.for('conductor.plan');
 
 const PHASE_UNTIL = 'until met';
 const PLAN_UNTIL = 'plan until met';
+/** The name of the bank run that resolves `PlanDef.kit`, in the plan's events. */
+const KIT_PHASE = 'kit';
 /** States a plan that ended done reads on for XP the client publishes a state late (a quest reward lump), see `settleXp`. */
 export const PLAN_SETTLE_TICKS = 4;
 /** Most states the runner reads after a phase run waiting for two in a row with one idleSignature, see `PlanDef.settle`. */
@@ -303,6 +307,15 @@ export interface PlanDef {
      * need is exact.
      */
     bankNeeds?: PlanNeed[];
+    /**
+     * The tools and coins the plan's tasks need and no phase fetches (an axe, a knife, 200 Coins), held pack plus worn.
+     * Resolved before `needs` and the first phase: when one is held short of its count, the runner runs a `bank` task
+     * (nearest bank) that withdraws what is missing, depositing other pack items (never a kit item, a `needs` item or a phase's `depositAllExcept` name) to
+     * make room; a plan whose bank lacks it ends `failed` with `plan kit: <why>`. Nothing is run when the kit is held.
+     * A `bank` phase's `depositAllExcept` keeps the kit items in the pack implicitly. Declare it for every tool the
+     * phases' tasks refuse to start without (plan-lint warns `kit-assumed` where none is declared).
+     */
+    kit?: PlanNeed[];
     /**
      * The training method it runs: a method id of wiki/world/methods.ts, whose record lists this plan in its `plans`
      * (conductor/test/plans.test.ts checks both ways). `stats.ts --methods` sets its runs beside the method's floor.
@@ -583,6 +596,29 @@ const argText = (a: unknown) =>
 const idleSignature = (s: BotWorldState) => progressSignature(s, { hp: false });
 const totalXp = (s: BotWorldState) => s.skills.reduce((n, k) => n + k.experience, 0);
 
+/** `chosen`'s params; a `bank` phase's `depositAllExcept` gets the exact names of the pack's kit items appended (see `PlanDef.kit`). */
+function keepKit(def: PlanDef, chosen: Phase, s: BotWorldState): unknown {
+    const given = (chosen.params as { depositAllExcept?: unknown } | null)?.depositAllExcept;
+    if (!def.kit?.length || chosen.task.name !== 'bank' || !Array.isArray(given)) return chosen.params;
+    const res = def.kit.map(k => pattern(k.item));
+    const names = new Set(s.inventory.filter(i => res.some(re => re.test(i.name))).map(i => i.name));
+    return { ...(chosen.params as object), depositAllExcept: [...given, ...names] };
+}
+
+/**
+ * The items a kit run must not deposit to make room: the plan's `needs` and every name in a phase's `depositAllExcept`
+ * (a resumed start holds the food and stock those phases keep).
+ */
+function keptNames(def: PlanDef): string[] {
+    const listed = def.phases.flatMap(p => {
+        const given = (p.params as { depositAllExcept?: unknown } | null)?.depositAllExcept;
+        return Array.isArray(given) ? given.filter((n): n is string => typeof n === 'string') : [];
+    });
+    return [
+        ...new Set([...(def.needs ?? []).map(n => pattern(n.item).source), ...listed.map(n => exactName(n).source)]),
+    ];
+}
+
 export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult> {
     const { botName, runId, logFile, sinks, stops } = opts;
     const maxIdlePhases = opts.maxIdlePhases ?? DEFAULT_MAX_IDLE_PHASES;
@@ -634,7 +670,8 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
         xpBefore[k.name] = k.experience;
         levelBefore[k.name] = k.baseLevel;
     }
-    const invBefore = inventoryCounts(first);
+    // Rebased onto the post-kit state when a kit ran, so the result's inventoryDelta does not count kit items as gained.
+    let invBefore = inventoryCounts(first);
     const respawnsBefore = first.player?.respawnCount ?? 0;
 
     /** Each phase with its running summary, in plan order. */
@@ -926,6 +963,86 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
         return build('error', reason, { phases, recent: runs, lastStep: f.phase });
     });
 
+    /** What every phase run's executeTask gets; `extra` is what differs (the clock, the external stop). */
+    const phaseOptions = (
+        run: PhaseRun,
+        rawParams: unknown,
+        bank: ExecuteOptions['bank'],
+        extra: Pick<ExecuteOptions, 'now' | 'externalStop'>,
+    ): ExecuteOptions => ({
+        driver: watched(run.driver),
+        sinks: run.sinks,
+        botName,
+        runId: run.runId,
+        logFile: run.logFile,
+        rawParams,
+        stops: [],
+        partOf: runId,
+        ...(opts.tickRate && { tickRate: opts.tickRate }),
+        ...extra,
+        ...(opts.pathfinder && { pathfinder: opts.pathfinder }),
+        ...(bank && { bank }),
+    });
+    /** Closes a phase run. Never throws: a failed close is logged, so it can't replace the run's outcome or its error. */
+    const closeRun = async (name: string, run: PhaseRun) => {
+        try {
+            await run.close?.();
+        } catch (e) {
+            emit({ type: 'close-error', phase: name, runId: run.runId, message: errMessage(e) });
+            say(`phase ${name}: closing run ${run.runId} threw: ${errMessage(e)}`);
+        }
+    };
+    /** The phase-end event of a run (per run, so a viewer can rate a phase while the plan runs). */
+    const emitPhaseEnd = (name: string, run: PhaseRun, result: TaskResult, onFail?: OnFailDecision) =>
+        emit({
+            type: 'phase-end',
+            phase: name,
+            runId: run.runId,
+            status: result.status,
+            reason: result.reason,
+            durationMs: result.durationMs,
+            xpGained: result.xpGained,
+            ...(onFail && { onFail }),
+        });
+
+    /**
+     * Runs the `bank` task for the plan's kit (`PlanDef.kit`) as a phase run of its own, outside the phase summaries.
+     * Returns the plan's end when it fails, else null.
+     */
+    const resolveKit = async (): Promise<PlanResult | null> => {
+        const kit = def.kit ?? [];
+        const kitParams = {
+            kit: kit.map(k => ({ item: pattern(k.item).source, count: k.count ?? 1 })),
+            keep: keptNames(def),
+        };
+        const kitPhase = phase(bankTask, kitParams, { name: KIT_PHASE });
+        const index = loops++;
+        const bank = bankRecord() ?? undefined;
+        const run = opts.newPhaseRun(kitPhase, index, bank && { bank });
+        say(`kit: fetching ${shortNeeds(first, kit).join(', ')} from the bank`);
+        emit({ type: 'phase-start', phase: KIT_PHASE, index, runId: run.runId, logFile: run.logFile });
+        const flight = {
+            phase: KIT_PHASE,
+            run,
+            startedAt: now(),
+            xpAtStart: Object.fromEntries(first.skills.map(k => [k.name, k.experience])),
+            result: null as TaskResult | null,
+        };
+        inFlight = flight;
+        let result: TaskResult;
+        try {
+            result = await executeTask(bankTask, phaseOptions(run, kitParams, bank, { now }));
+            flight.result = result;
+        } finally {
+            await closeRun(KIT_PHASE, run);
+        }
+        inFlight = null;
+        screenshots.push(...result.screenshots);
+        emitPhaseEnd(KIT_PHASE, run, result);
+        if (result.status === 'done') return null;
+        return finish(result.status === 'error' ? 'error' : 'failed', `plan kit: ${result.reason}`);
+    };
+
     emit({
         type: 'start',
         plan: def.name,
@@ -935,6 +1052,7 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
         requires: Object.keys(def.requires ?? {}),
         ...(def.needs?.length ? { needs: def.needs.map(needLabel) } : {}),
         ...(def.bankNeeds?.length ? { bankNeeds: def.bankNeeds.map(needLabel) } : {}),
+        ...(def.kit?.length ? { kit: def.kit.map(needLabel) } : {}),
         stops,
     });
     startRateLogged = opts.tickRate?.get() !== undefined;
@@ -951,15 +1069,24 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
         return finish('error', errMessage(e));
     }
 
+    // The kit before the needs: a tool left in the bank is fetched, so neither the needs nor a phase's preflight refuse it.
+    let started = first;
+    if (def.kit?.length && shortNeeds(first, def.kit).length) {
+        const failure = await resolveKit();
+        if (failure) return failure;
+        started = observe(opts.state());
+        invBefore = inventoryCounts(started);
+    }
+
     /** `bankNeeds` not yet checked: they wait for the first sight of the open bank. */
     let bankNeedsPending = !!def.bankNeeds?.length;
     // `needs` are start-only (a resumed plan has used some up); `needsUnless` also cancels the later bankNeeds check.
     if (def.needs?.length || def.bankNeeds?.length) {
         try {
-            const fv = view(first);
+            const fv = view(started);
             const resumed = def.needsUnless ? ask(null, 'needsUnless', () => def.needsUnless!(fv)) : false;
             if (resumed) bankNeedsPending = false;
-            const short = resumed || !def.needs?.length ? [] : shortNeeds(first, def.needs);
+            const short = resumed || !def.needs?.length ? [] : shortNeeds(started, def.needs);
             if (short.length) return finish('failed', `plan needs ${short.join(', ')}`);
         } catch (e) {
             if (e instanceof PredicateError) return finish('error', e.message);
@@ -1133,38 +1260,21 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
                 result: null as TaskResult | null,
             };
             inFlight = flight;
-            /** Never throws: a failed close is logged, so it can't replace the run's outcome or its error. */
-            const close = async () => {
-                try {
-                    await run.close?.();
-                } catch (e) {
-                    emit({ type: 'close-error', phase: chosen.name, runId: run.runId, message: errMessage(e) });
-                    say(`phase ${chosen.name}: closing run ${run.runId} threw: ${errMessage(e)}`);
-                }
-            };
             let result: TaskResult;
             journalChanged = false;
             try {
-                result = await executeTask(chosen.task, {
-                    driver: watched(run.driver),
-                    sinks: run.sinks,
-                    botName,
-                    runId: run.runId,
-                    logFile: run.logFile,
-                    rawParams: chosen.params,
-                    stops: [],
-                    partOf: runId,
-                    ...(opts.tickRate && { tickRate: opts.tickRate }),
-                    externalStop,
-                    // One clock for the plan's stops and the phase's watchdog and durations.
-                    now: phaseNow,
-                    ...(opts.pathfinder && { pathfinder: opts.pathfinder }),
-                    ...(bank && { bank }),
-                });
+                result = await executeTask(
+                    chosen.task,
+                    phaseOptions(run, keepKit(def, chosen, s), bank, {
+                        externalStop,
+                        // One clock for the plan's stops and the phase's watchdog and durations.
+                        now: phaseNow,
+                    }),
+                );
                 flight.result = result;
                 holdsDialog = result.holdsDialog === true;
             } finally {
-                await close();
+                await closeRun(chosen.name, run);
             }
             running = null;
             /** What the run read changed a journal: progress the idle signature does not see. */
@@ -1196,18 +1306,7 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
                     ...(result.code !== undefined && { code: result.code }),
                     ...(result.endedBy !== undefined && { endedBy: result.endedBy }),
                 };
-            const phaseEnd = (onFail?: OnFailDecision) =>
-                emit({
-                    type: 'phase-end',
-                    phase: chosen.name,
-                    runId: run.runId,
-                    status: result.status,
-                    reason: result.reason,
-                    // Per run, so a viewer can rate a phase while the plan runs; the result has only totals.
-                    durationMs: result.durationMs,
-                    xpGained: result.xpGained,
-                    ...(onFail && { onFail }),
-                });
+            const phaseEnd = (onFail?: OnFailDecision) => emitPhaseEnd(chosen.name, run, result, onFail);
             // onFail is consulted only for a failed or stuck run the plan can go on from (see the exits below).
             const consult =
                 result.status !== 'done' &&

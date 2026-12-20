@@ -71,6 +71,8 @@ you never commit, and you only touch the bot you were given.
   declared ends the run `error`. A guard declares its own in `TaskGuard.outcomes`. A plan branches on
   `v.last.code`, never on reason text: plan lint flags a plan that matches a reason. Add a code when a
   plan needs one, not for every ending. The codes show in `--list <task>` after `rules`.
+- A promoted plan declares `kit` (or `needs`) for every tool its tasks need (axe, pickaxe, knife, tinderbox, hammer, coins
+  to buy): the plan engine fetches a kit from the bank before the first phase, and plan lint warns `kit-assumed` without one.
 - Params: a key the schema does not have is refused at preflight, so a renamed param needs no alias and
   every plan using the old name must change. Spell the same choice the same way across tasks
   (`onFull`: `'continue' | 'stop'` where a full pack does not block the work, `'drop' | 'stop'` where it does); a pattern param to an item is `patternParam`.

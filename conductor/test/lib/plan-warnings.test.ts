@@ -1,16 +1,19 @@
 import { describe, expect, test } from 'bun:test';
 import { definePlan, phase, type PlanDef, type Predicate } from '../../lib/plan';
-import { itemsAssumed, planWarnings } from '../../lib/plan-warnings';
+import { itemsAssumed, planWarnings as allWarnings } from '../../lib/plan-warnings';
 import bankTask from '../../tasks/bank';
 import combat from '../../tasks/combat';
 import firemaking from '../../tasks/firemaking';
 import miningTask from '../../tasks/mining';
+import shopTask from '../../tasks/shop';
 import woodcutting from '../../tasks/woodcutting';
 
 const area = { x: 3185, z: 3436, radius: 5 };
 const withdraw = (...items: string[]) => ({ area, withdraw: items.map(item => ({ item, count: 1 })) });
 const clear = { area, depositAllExcept: ['Bronze pickaxe'] };
 const mine = { rock: 'copper', onFull: 'stop' } as const;
+/** The warnings but `kit-assumed`, which these fixtures' tool-less plans would all raise (tested below). */
+const planWarnings = (def: PlanDef) => allWarnings(def).filter(w => !w.startsWith('kit-assumed'));
 const plan = (def: Partial<PlanDef> & Pick<PlanDef, 'phases'>) => definePlan({ name: 'warn-test', ...def });
 
 describe('planWarnings: assumed items', () => {
@@ -160,5 +163,53 @@ describe('planWarnings: mixed pack', () => {
 
     test('one gather phase alone is not flagged', () => {
         expect(mixed(planWarnings(plan({ phases: [bankClear, chop('a', 'tree')] })))).toEqual([]);
+    });
+});
+
+const kitWarnings = (def: PlanDef) => allWarnings(def).filter(w => w.startsWith('kit-assumed'));
+const chopper = (kit?: PlanDef['kit'], extra: PlanDef['phases'] = []) =>
+    definePlan({
+        name: 'lint-test',
+        kit,
+        phases: [...extra, phase(woodcutting, { tree: 'tree' }, { name: 'chop' })],
+    });
+
+const buy = (kit?: PlanDef['kit']) =>
+    definePlan({
+        name: 'lint-test',
+        kit,
+        phases: [phase(shopTask, { npc: 'Shop keeper', buy: [{ item: 'Shears', count: 1 }] })],
+    });
+
+describe('planWarnings: kit-assumed', () => {
+    test('a phase whose task needs a tool nothing obtains is warned', () => {
+        expect(kitWarnings(chopper())).toEqual([
+            expect.stringContaining('kit-assumed: phase "chop" (woodcutting) needs an axe'),
+        ]);
+    });
+
+    test('a kit entry, a pattern kit entry or a needs entry for the tool clears it', () => {
+        expect(kitWarnings(chopper([{ item: 'Steel axe' }]))).toEqual([]);
+        expect(kitWarnings(chopper([{ item: /^(bronze|iron|steel|black|mithril) axe$/i }]))).toEqual([]);
+        expect(kitWarnings(chopper([{ item: 'Knife' }]))).toHaveLength(1);
+        expect(
+            kitWarnings(definePlan({ name: 'lint-test', needs: [{ item: 'Bronze axe' }], phases: chopper().phases })),
+        ).toEqual([]);
+    });
+
+    test('an earlier phase that withdraws or buys the tool clears it, a later one does not', () => {
+        const fetch = phase(bankTask, { withdraw: [{ item: 'Rune axe', count: 1 }] }, { name: 'fetch' });
+        expect(kitWarnings(chopper(undefined, [fetch]))).toEqual([]);
+        expect(kitWarnings(definePlan({ name: 'lint-test', phases: [...chopper().phases, fetch] }))).toHaveLength(1);
+    });
+
+    test('a shop buy needs coins, a shop sell does not; a sell-only shop needs none', () => {
+        expect(kitWarnings(buy())).toEqual([expect.stringContaining('needs coins')]);
+        expect(kitWarnings(buy([{ item: 'Coins', count: 200 }]))).toEqual([]);
+        const sell = definePlan({
+            name: 'lint-test',
+            phases: [phase(shopTask, { npc: 'Shop keeper', sell: [{ item: 'Logs' }] })],
+        });
+        expect(kitWarnings(sell)).toEqual([]);
     });
 });

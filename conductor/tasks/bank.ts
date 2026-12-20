@@ -1,4 +1,5 @@
 import { z } from 'zod/v4';
+import type { BotWorldState } from '../../sdk/types';
 import { deposit, OPEN_BANK_WAIT_TICKS, withBank, withdraw } from '../actions/bank';
 import { CLEANUP_CLOSE_WAIT_TICKS } from '../actions/modal';
 import { log, type Op } from '../core/op';
@@ -6,6 +7,7 @@ import { type Area, AreaSchema, refuseArea, WALK_TO_AREA_SILENT_TICKS, walkToAre
 import { accountOf } from '../lib/account';
 import { type BankSite, bankArea, nearestBank } from '../lib/banks';
 import { configName, objInfo } from '../lib/packs';
+import { matcher, patternParam } from '../lib/spot';
 import { failStreak } from '../lib/streak';
 import { defineTask, type TaskContext } from '../lib/task';
 import { countItems, exactName, INVENTORY_SLOTS } from '../lib/util';
@@ -78,6 +80,21 @@ const Params = z.object({
         )
         .default([])
         .describe('Bank items to withdraw.'),
+    kit: z
+        .array(
+            z.object({
+                item: patternParam('An item to end up holding, pack plus worn gear, by its name.'),
+                count: z.number().int().positive().default(1).describe('How many of it to hold.'),
+            }),
+        )
+        .default([])
+        .describe(
+            "Items to hold when done (a plan's tools): each one the bot holds fewer of is withdrawn from the bank, the banked item of that name with most in stock, as many as it lacks. When the pack has no room, deposits one other item at a time (never one that matches a kit or `keep` entry) until it has. Fails when the bank holds too few. Runs last, after the deposits and withdrawals.",
+        ),
+    keep: z
+        .array(patternParam('A pack item `kit` must not deposit to make room.'))
+        .default([])
+        .describe('Pack items `kit` may not deposit to make room, besides the kit items themselves.'),
 });
 
 type BankParams = z.infer<typeof Params>;
@@ -106,13 +123,15 @@ type Ctx = TaskContext<BankParams, BankMemory>;
 type Operation =
     | { kind: 'deposit'; item: string; count?: number }
     | { kind: 'depositAllExcept'; keep: string[] }
-    | { kind: 'withdraw'; item: string; count: number; upTo: boolean; fillTo?: { items: string[]; count: number } };
+    | { kind: 'withdraw'; item: string; count: number; upTo: boolean; fillTo?: { items: string[]; count: number } }
+    | { kind: 'kit'; kit: { item: string; count: number }[]; keep: string[] };
 
 /** Deposits first, then withdrawals, so freed slots can be refilled in one trip. */
 const operationsOf = (params: BankParams): Operation[] => [
     ...params.deposit.map(d => ({ kind: 'deposit' as const, ...d })),
     ...(params.depositAllExcept ? [{ kind: 'depositAllExcept' as const, keep: params.depositAllExcept }] : []),
     ...params.withdraw.map(w => ({ kind: 'withdraw' as const, ...w })),
+    ...(params.kit.length ? [{ kind: 'kit' as const, kit: params.kit, keep: params.keep }] : []),
 ];
 
 /** The next operation to make, or undefined when all are made. */
@@ -190,6 +209,7 @@ function* perform(ctx: Ctx, op: Operation): Op<string | null> {
         }
         return null;
     }
+    if (op.kind === 'kit') return yield* performKit(ctx, op);
     const moved = recordOrMoved(ctx, op) ?? 0;
     const want = op.count - moved;
     if (want <= 0) {
@@ -232,6 +252,47 @@ function* perform(ctx: Ctx, op: Operation): Op<string | null> {
         return null;
     }
     return `withdraw ${op.item} x${amount} failed (${r.reason}, got ${r.amountWithdrawn}): ${r.message}`;
+}
+
+/** What the pack and worn gear hold of items matching `re`. */
+const heldOf = (s: BotWorldState, re: RegExp) =>
+    countItems(s, re) + s.equipment.filter(i => re.test(i.name)).reduce((n, i) => n + i.count, 0);
+
+/**
+ * The kit: each entry held short is withdrawn, the banked row with the most in stock, making room by depositing
+ * one non-kit item at a time. Stateless, so an aborted step that runs it again finds what already landed in the
+ * state and sends only what is still missing.
+ */
+function* performKit(ctx: Ctx, op: Extract<Operation, { kind: 'kit' }>): Op<string | null> {
+    const protectedBy = [...op.kit.map(k => k.item), ...op.keep].map(matcher);
+    for (const entry of op.kit) {
+        const re = matcher(entry.item);
+        const lacks = entry.count - heldOf(ctx.state(), re);
+        if (lacks <= 0) continue;
+        const rows = ctx.state().bank.items.filter(i => re.test(i.name));
+        const row = rows.reduce<(typeof rows)[number] | undefined>(
+            (a, b) => (a && a.count >= b.count ? a : b),
+            undefined,
+        );
+        if (!row || row.count < lacks)
+            return `kit: bank holds ${row?.count ?? 0} ${entry.item}, need ${lacks} more (held ${entry.count - lacks})`;
+        const exact = exactName(row.name);
+        let lastMessage = 'nothing deposited';
+        for (let made = 0; inventoryRoom(ctx, exact) < 1; made++) {
+            if (made >= INVENTORY_SLOTS)
+                return `kit: no free inventory slot for ${row.name} after ${made} deposits (last: ${lastMessage})`;
+            const extra = ctx.state().inventory.findLast(i => !protectedBy.some(p => p.test(i.name)));
+            if (!extra) return `kit: no free inventory slot for ${row.name} and nothing to deposit`;
+            const r = yield* deposit(ctx, exactName(extra.name));
+            lastMessage = r.message;
+            yield* log(`kit: deposit ${extra.name} for room: ${r.message}`);
+            if (!r.ok) return `deposit ${extra.name} failed (${r.reason}): ${r.message}`;
+        }
+        const r = yield* withdraw(ctx, exact, lacks);
+        yield* log(`kit: withdraw ${row.name} x${lacks}: ${r.message}`);
+        if (!r.ok) return `withdraw ${row.name} x${lacks} failed (${r.reason}, got ${r.amountWithdrawn}): ${r.message}`;
+    }
+    return null;
 }
 
 /** The operations still to make, in order, with the bank open; the first failure message ends them. */
@@ -280,13 +341,13 @@ export default defineTask({
     name: 'bank',
     description:
         'Walks to a bank, opens it, deposits, withdraws and closes it; done when every operation is made. ' +
-        'Deposits run first (`deposit`, then `depositAllExcept`), then withdrawals, so freed slots can be refilled in one trip. ' +
+        'Deposits run first (`deposit`, then `depositAllExcept`), then withdrawals, then `kit`, so freed slots can be refilled in one trip. ' +
         `An \`upTo\` entry can share one total with others through \`fillTo\` (several kinds of fish up to N in all; it needs \`upTo\`). Never sells or drops. Fails (no looping) if the walk cannot get there, if the bank holds fewer of an item than asked (unless \`upTo\`), or after ${OPEN_FAIL_LIMIT} failed opens.`,
     rules: [
-        'Needs at least one of `deposit`, `depositAllExcept` and `withdraw`.',
+        'Needs at least one of `deposit`, `depositAllExcept`, `withdraw` and `kit`.',
         'Every `deposit` item must be in the inventory, and its counts together (an entry without `count` means all) must not exceed what is held: an item listed twice needs a `count` on each entry.',
         'Without `area` it refuses off the surface (another floor or underground) with no bank in view, and where no walk reaches a bank, e.g. inside an agility course.',
-        'With any `withdraw` list and no food held, the low-HP guard stands down, in combat too (a bank trip has no flee, so an attacked bot carries on instead of failing for no food); it still eats held food, and a deposit-only trip keeps the guard.',
+        'With any `withdraw` or `kit` list and no food held, the low-HP guard stands down, in combat too (a bank trip has no flee, so an attacked bot carries on instead of failing for no food); it still eats held food, and a deposit-only trip keeps the guard.',
         'Without `area` the walk can be long, and NPCs attack unarmed low-level bots on the walks out of Lumbridge (learnings/hazards.md): wield a weapon first.',
     ],
     spots: [
@@ -299,14 +360,14 @@ export default defineTask({
     memory: (): BankMemory => ({ opsMade: 0, inFlight: null, chosen: null, upToShort: [] }),
     stepTimeoutMs: STEP_TIMEOUT_MS,
     silent: SILENT,
-    // A withdrawal may be the food the bot lacks, so resting at low HP with none held would strand it short of the bank.
-    // The cost: with any withdrawal (food or not) and no food held the guard stands down in combat as well as out of it;
+    // A withdrawal or kit may be the food the bot lacks, so resting at low HP with none held would strand it short of the bank.
+    // The cost: with any withdrawal or kit (food or not) and no food held the guard stands down in combat as well as out of it;
     // the bank has no flee, so an attacked trip carries on rather than failing 'no food'. Deposit-only trips keep the guard.
-    keepGoingWithoutFood: params => params.withdraw.length > 0,
+    keepGoingWithoutFood: params => params.withdraw.length > 0 || params.kit.length > 0,
 
     preflight(ctx) {
-        const { deposit: deposits, depositAllExcept, withdraw: withdrawals, area } = ctx.params;
-        if (deposits.length === 0 && !depositAllExcept && withdrawals.length === 0)
+        const { deposit: deposits, depositAllExcept, withdraw: withdrawals, kit, area } = ctx.params;
+        if (deposits.length === 0 && !depositAllExcept && withdrawals.length === 0 && kit.length === 0)
             return 'nothing to deposit or withdraw';
         const refused = refuseArea(area);
         if (refused) return refused;
