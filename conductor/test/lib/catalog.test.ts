@@ -112,7 +112,14 @@ describe('catalogEntry', () => {
     test('pickup, talk, interact and combat list the codes their plans branch on', async () => {
         expect(await codes('pickup')).toEqual(['attacked', 'died']);
         expect(await codes('talk')).toEqual(['died', 'unreachable']);
-        expect(await codes('combat')).toEqual(['dialog', 'died']);
+        expect(await codes('combat')).toEqual([
+            'dialog',
+            'died',
+            'kills',
+            'no-finisher',
+            'task-complete',
+            'too-strong',
+        ]);
         expect(await codes('woodcutting')).toEqual(['attacked', 'died']);
         expect(await codes('interact')).toEqual(['died', 'unreachable']);
     });

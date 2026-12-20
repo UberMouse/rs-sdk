@@ -4,6 +4,7 @@ import { ATTACK_OPTION, ATTACK_WAIT_TICKS, attack } from '../actions/attack';
 import { CAST_DELAY_TICKS, CAST_WAIT_TICKS, cast } from '../actions/cast';
 import { EAT_WAIT_TICKS } from '../actions/eat';
 import { EQUIP_WAIT_TICKS, equip } from '../actions/equip';
+import { USE_WAIT_TICKS, useItemOnNpc } from '../actions/use';
 import { PRAYER_WAIT_TICKS, prayerActive, prayerConflict, prayerIndex, setPrayer } from '../actions/prayer';
 import { PICKUP_GRACE_TICKS, PICKUP_WAIT_TICKS, pickup } from '../actions/pickup';
 import { WALK_MAX_TICKS, walkTo } from '../actions/walk';
@@ -31,8 +32,31 @@ import { eatStep, foodInInventory, wantsToEat } from '../lib/eat-step';
 
 const SKILLS = ['Attack', 'Strength', 'Defence', 'Ranged', 'Magic'] as const;
 
-/** An NPC may be this many levels above the bot's combat level before the task refuses to fight it. */
+/**
+ * An NPC may be this many levels above the bot's combat level before the task refuses to fight it. Low on purpose:
+ * a plan that fights far stronger monsters (Slayer: fire giants 86, abyssal demons 124) sets `maxLevelGap` itself.
+ */
 const DEFAULT_MAX_LEVEL_GAP = 5;
+/**
+ * The game message of the last kill of a Slayer assignment (skill_slayer/scripts/slayer_task.rs2, `progress_task`).
+ * Task state is not transmitted to the client, so this message is the only sign of it.
+ */
+export const SLAYER_TASK_COMPLETE = /you've completed your task, return to a slayer master/i;
+/** Extra equips a run may make beyond one per `wear` item before it fails: two items of one slot swap for ever. */
+const WEAR_SWAP_SLACK = 3;
+/**
+ * Monsters that are killed by using an item on them once their HP is low, from the game's own scripts
+ * (skill_slayer/scripts/npcs/gargoyle.rs2 `opnpcu`: Rock hammer at 8 HP or less; rockslug.rs2: Bag of salt at
+ * 4 or less, one bag used per try). Keyed by lower-case NPC name. The other Slayer finishers (ice cooler,
+ * fungicide) do not exist in this revision.
+ */
+export const FINISHERS: Record<string, { item: string; hp: number }> = {
+    gargoyle: { item: 'Rock hammer', hp: 8 },
+    rockslug: { item: 'Bag of salt', hp: 4 },
+};
+/** What the finisher scripts say on a use, at or above the finishing HP (gargoyle.rs2, rockslug.rs2). */
+const FINISHER_MESSAGE = /isn't weak enough|cracks apart|shrivels up and dies/i;
+const finisherFor = (target: string) => FINISHERS[target.trim().toLowerCase()];
 const DEFAULT_EAT_BELOW = 0.6;
 /** How long one fight may last before it counts as stuck (a chicken dies in a handful of ticks). */
 const FIGHT_TIMEOUT_MS = 90_000;
@@ -120,6 +144,19 @@ const LEVEL_UP_FAILS = failStreak({
 });
 /** One failed equip: the wait for the item to show as worn (EQUIP_WAIT_TICKS). */
 const EQUIP_FAILS = failStreak({ name: 'equipFails', limit: EQUIP_FAIL_LIMIT, worstTicks: EQUIP_WAIT_TICKS });
+const FINISH_FAIL_LIMIT = 3;
+/**
+ * How long after a finisher use the same NPC is left alone: the game kills it by a queued script, so it still stands
+ * a tick or two, and a second use would burn another bag of salt (each try uses one up).
+ */
+export const FINISH_COOLDOWN_TICKS = 5;
+/** One failed finisher use: the use's wait (USE_WAIT_TICKS) and the retry tick. */
+const FINISH_FAILS = failStreak({
+    name: 'finishFails',
+    limit: FINISH_FAIL_LIMIT,
+    worstTicks: USE_WAIT_TICKS + 1,
+    what: 'finisher uses',
+});
 /** One failed style try: the wait for the style list, or a send and the wait for the combat tab to show the style. */
 const STYLE_FAILS = failStreak({
     name: 'styleFails',
@@ -146,6 +183,7 @@ const SILENT = [
     CAST_FAILS,
     LEVEL_UP_FAILS,
     EQUIP_FAILS,
+    FINISH_FAILS,
     STYLE_FAILS,
     PRAYER_FAILS,
     BURY_FAILS,
@@ -210,6 +248,14 @@ const Params = z
             .trim()
             .optional()
             .describe('A shield to wield if not already worn, by exact name; it adds defence for the fight.'),
+        wear: z
+            .array(z.string().trim())
+            .default([])
+            .describe(
+                'Other items to wear if not already worn, by exact name, put on before the fight: the Slayer gear ' +
+                    '(Earmuffs, Nose peg, Facemask, Mirror shield). Each must be carried or worn and the bot must meet its ' +
+                    'wear requirement; items that share a slot replace each other, so the run fails rather than swap them for ever.',
+            ),
         ammo: z
             .string()
             .trim()
@@ -254,7 +300,11 @@ const Params = z
             .number()
             .min(0)
             .default(DEFAULT_MAX_LEVEL_GAP)
-            .describe("Refuse (and never attack) NPCs with a combat level above the bot's combat level plus this."),
+            .describe(
+                "Refuse (and never attack) NPCs with a combat level above the bot's combat level plus this. A plan that " +
+                    'fights far stronger monsters (Slayer: fire giant 86, abyssal demon 124) raises it for that phase and ' +
+                    'carries food; without food the limit stays at a low cap whatever this says.',
+            ),
         level: z
             .number()
             .int()
@@ -267,6 +317,33 @@ const Params = z
             ),
         minLevel: z.number().int().min(1).optional().describe('Only attack NPCs of at least this combat level.'),
         maxLevel: z.number().int().min(1).optional().describe('Only attack NPCs of at most this combat level.'),
+        kills: z
+            .number()
+            .int()
+            .min(1)
+            .optional()
+            .describe(
+                "End the run `done` after this many kills of `target` in this run (the diagnostics' `kills` count: a heuristic, " +
+                    "an NPC that leaves view after a fight counts), once the last kill's loot is picked up and the fight is over.",
+            ),
+        stopOnTaskComplete: z
+            .boolean()
+            .default(false)
+            .describe(
+                'End the run `done` when the Slayer task completion message ("You\'ve completed your task, return to a Slayer ' +
+                    'Master.") arrives during this run, once the last kill\'s loot is picked up and the fight is over. ' +
+                    'Task state is not visible to the client, so this message is the only signal.',
+            ),
+        finisher: z
+            .boolean()
+            .default(false)
+            .describe(
+                'Finish the target with its item when its HP is low enough: ' +
+                    Object.entries(FINISHERS)
+                        .map(([npc, f]) => `${f.item} on a ${npc} at ${f.hp} HP or less`)
+                        .join(', ') +
+                    '. The item must be carried (a bag of salt is used up per try); `target` must be one of these NPCs.',
+            ),
         stopOnDialog: z
             .boolean()
             .default(false)
@@ -361,6 +438,8 @@ interface CombatMemory {
     prayersTurnedOn: string[];
     /** The NPC the bot is fighting (the cast step's `engaged` is its own local), until the fight is seen to end (a kill when it is gone or at 0 HP). */
     fightTarget: { index: number; name: string } | null;
+    /** The NPC (and tick) a finisher was last used on, for FINISH_COOLDOWN_TICKS. */
+    finishedUse: { index: number; tick: number } | null;
     /** Run totals for the RESULT's diagnostics. */
     kills: number;
     lootPicked: number;
@@ -674,14 +753,24 @@ const targetEnded = (state: BotWorldState, e: { index: number; name: string }) =
 function settleKill(ctx: Ctx, state: BotWorldState = ctx.state(), atEnd = false) {
     const e = ctx.memory.fightTarget;
     if (!e || (!atEnd && fighting(state)) || !targetEnded(state, e)) return;
-    ctx.memory.kills++;
+    if (isTarget(ctx, e)) ctx.memory.kills++;
     ctx.memory.fightTarget = null;
+}
+
+/** The NPC is of the kind `target` names (an attacker of another kind that the bot fought back is no kill of it). */
+const isTarget = (ctx: Ctx, e: { name: string }) => exactName(ctx.params.target).test(e.name);
+
+/** Kills of `target` so far, counting the one just ended that no step has settled yet. A pure read. */
+function killsSoFar(ctx: Ctx, state: BotWorldState): number {
+    const e = ctx.memory.fightTarget;
+    const pending = e && !fighting(state) && targetEnded(state, e) && isTarget(ctx, e) ? 1 : 0;
+    return ctx.memory.kills + pending;
 }
 
 /** Makes `next` the fight target, first settling the previous one: counted if gone or at 0 HP, else dropped. */
 function setFightTarget(ctx: Ctx, state: BotWorldState, next: { index: number; name: string }) {
     const prev = ctx.memory.fightTarget;
-    if (prev && prev.index !== next.index && targetEnded(state, prev)) ctx.memory.kills++;
+    if (prev && prev.index !== next.index && targetEnded(state, prev) && isTarget(ctx, prev)) ctx.memory.kills++;
     ctx.memory.fightTarget = { index: next.index, name: next.name };
 }
 
@@ -744,6 +833,18 @@ function pickTarget(state: BotWorldState, p: CombatParams) {
     return { target, tooStrong: candidates.find(n => n.combatLevel > limit), limit };
 }
 
+/** The NPC the bot is fighting if it is a `finisher` target at or under its finishing HP, with its finisher. */
+function finishDue(ctx: Ctx, state: BotWorldState) {
+    const { params: p, memory: m } = ctx;
+    const fin = p.finisher ? finisherFor(p.target) : undefined;
+    const me = state.player;
+    if (!fin || !me || me.combat.targetType !== 'npc' || me.combat.targetIndex < 0) return undefined;
+    const npc = state.nearbyNpcs.find(n => n.index === me.combat.targetIndex);
+    if (!npc || !matches(npc, p) || npc.hp === null || npc.hp <= 0 || npc.hp > fin.hp) return undefined;
+    if (m.finishedUse?.index === npc.index && state.tick - m.finishedUse.tick < FINISH_COOLDOWN_TICKS) return undefined;
+    return { npc, ...fin };
+}
+
 /**
  * Wait one slice for the kill, waking early for the eat step. The guards stay on: the low-HP guard
  * cancels the wait and eats, death ends the run, and the fight's clock survives into the next slice.
@@ -770,7 +871,11 @@ function* waitForKill(ctx: Ctx): Op<Outcome> {
     const { stopOnDialog } = ctx.params;
     const w = yield* wait(
         'kill',
-        s => !fighting(observed(ctx, s)) || wantsToEat(s, ctx.params) || (stopOnDialog && s.dialog.isOpen),
+        s =>
+            !fighting(observed(ctx, s)) ||
+            wantsToEat(s, ctx.params) ||
+            !!finishDue(ctx, s) ||
+            (stopOnDialog && s.dialog.isOpen),
         FIGHT_SLICE_TICKS,
     );
     // The fight being timed is over; a later fight starts a fresh clock.
@@ -813,6 +918,7 @@ function* chooseTarget(ctx: Ctx, engaged?: NearbyNpc): Op<{ target: NearbyNpc } 
         return {
             outcome: {
                 fail: `${picked.tooStrong.name} is level ${picked.tooStrong.combatLevel}, above the ${limitLabel}`,
+                code: 'too-strong',
             },
         };
     }
@@ -878,27 +984,36 @@ export default defineTask({
     name: 'combat',
     description:
         'Trains a combat skill by fighting one kind of NPC. It wields the given weapon and shield, sets the attack ' +
-        'style for `skill`, attacks the nearest reachable matching NPC that is not fighting someone else, waits ' +
-        'for the kill, and repeats; an NPC already attacking the bot is fought first. Starts even while under ' +
-        'attack when an attacker is a target or all attackers are weaker than the bot. ' +
-        `Targets and loot within ${WILDERNESS_MARGIN} tiles of the Wilderness are never taken (an attacker is still ` +
-        'fought). Ranged fails "out of <ammo>" when none are left; Magic fails when runes run out or the Magic level ' +
-        "is too low. The RESULT's diagnostics carry `kills` (targets seen dead or gone after a fight; an NPC that left " +
-        'view counts too, a heuristic), `lootPicked` and `fullPackTicks`. Refuses an area reaching the Wilderness. ' +
+        'style for `skill`, attacks the nearest reachable matching NPC not fighting someone else, waits for the ' +
+        'kill, and repeats; an NPC already attacking the bot is fought first. Starts under attack when an attacker ' +
+        'is a target or all are weaker than the bot. ' +
+        `Targets and loot within ${WILDERNESS_MARGIN} tiles of the Wilderness are never taken. Ranged fails ` +
+        'when out of ammo, Magic when out of runes. Ends done after `kills` kills or, with ' +
+        '`stopOnTaskComplete`, on the Slayer task-complete message; `finisher` uses a Rock hammer (gargoyle) or ' +
+        'Bag of salt (rockslug) at low HP; `wear` puts on Slayer gear. Level-gap refusals use code `too-strong`. ' +
+        'Refuses an area reaching the Wilderness. ' +
         `Loot is only what first appears beside a fight or a kill of the last ${KILL_LOOT_WINDOW_TICKS} ticks.`,
     rules: [
         'Ranged needs `weapon` (a bow) and `ammo`; Magic needs `spell`, the Magic level for it and its runes.',
         `A cast of Wind Strike takes ${Object.entries(COMBAT_SPELLS['Wind Strike'].runes)
             .map(([rune, n]) => `${n} ${rune}`)
             .join(' and ')}.`,
-        '`weapon`, `shield` and `ammo` must be worn or in the inventory, and the bot must meet their wield requirement.',
+        '`weapon`, `shield`, `ammo` and `wear` items must be worn or in the inventory, and the bot must meet their wield requirement.',
         "NPCs more than `maxLevelGap` levels above the bot's combat level are refused. The engine waits out low HP " +
             `when there is no food, so without food the task refuses NPCs above combat level ${NO_FOOD_MAX_NPC_LEVEL}.`,
         '`level` cannot be combined with `minLevel` / `maxLevel`, and `minLevel` must not be above `maxLevel`.',
         'Each of `prayers` needs its Prayer level, and the bot needs prayer points left to start.',
+        '`finisher` needs `target` to be a gargoyle or rockslug and the item carried at the start; no other Slayer monster is finished by item in this game revision.',
+        "A Slayer assignment is read from the master's dialog (`talk`), not by this task: a plan sets `target`, `kills` or `stopOnTaskComplete` per monster.",
     ],
     outcomes: {
         dialog: 'With `stopOnDialog`, a dialog opens after a fight and is left open for the next phase (done).',
+        kills: 'With `kills`, that many targets were killed this run (done).',
+        'task-complete': 'With `stopOnTaskComplete`, the Slayer task completion message arrived (done).',
+        'no-finisher':
+            'With `finisher`, the target is at finishing HP and the finisher item is no longer carried (failed).',
+        'too-strong':
+            'The only matching NPCs in reach are above the level limit; raise `maxLevelGap` or train first (failed).',
     },
     spots: [
         'Lumbridge chickens: `area` {x:3231,z:3295,radius:8}; fenced coop with a gate; verified.',
@@ -923,6 +1038,7 @@ export default defineTask({
         levelUpClickedAtTick: null,
         prayersTurnedOn: [],
         fightTarget: null,
+        finishedUse: null,
         kills: 0,
         lootPicked: 0,
         fullPackTicks: 0,
@@ -968,8 +1084,15 @@ export default defineTask({
     preflight(ctx) {
         const s = ctx.state();
         const p = ctx.params;
-        for (const item of [p.weapon, p.shield, p.ammo]) {
+        for (const item of [p.weapon, p.shield, p.ammo, ...p.wear]) {
             if (item && !wornOrCarried(s, item)) return `${item} is neither worn nor in the inventory`;
+        }
+        if (!p.finisher && finisherFor(p.target))
+            return `${p.target} is finished by item (${finisherFor(p.target)?.item}): set \`finisher: true\``;
+        if (p.finisher) {
+            const fin = finisherFor(p.target);
+            if (!fin) return `\`finisher\` has no item for ${p.target} (known: ${Object.keys(FINISHERS).join(', ')})`;
+            if (!carried(s, fin.item)) return `${fin.item} (the finisher for ${p.target}) is not in the inventory`;
         }
         if (!s.player) return 'no player state';
         if (p.skill === 'Ranged' && (!p.weapon || !p.ammo)) return 'Ranged needs `weapon` (a bow) and `ammo`';
@@ -1046,20 +1169,29 @@ export default defineTask({
             name: 'equip',
             when: ctx => {
                 const s = ctx.state();
-                const { weapon, shield, ammo } = ctx.params;
+                const { weapon, shield, ammo, wear } = ctx.params;
                 const pending = (n?: string) => !!n && !worn(s, n) && carried(s, n);
                 // Carried ammo is wielded even with some already worn: arrows picked up land in the inventory.
-                return pending(weapon) || pending(shield) || (!!ammo && carried(s, ammo));
+                return pending(weapon) || pending(shield) || wear.some(pending) || (!!ammo && carried(s, ammo));
             },
             *run(ctx) {
-                for (const n of [ctx.params.weapon, ctx.params.shield, ctx.params.ammo]) {
+                const { weapon, shield, ammo, wear } = ctx.params;
+                const swaps = ctx.counter('wearEquips');
+                for (const n of [weapon, shield, ...wear, ammo]) {
                     // Fresh state per item: equipping the weapon may have moved the shield's slot.
                     const s = ctx.state();
-                    if (!n || (worn(s, n) && n !== ctx.params.ammo)) continue;
+                    if (!n || (worn(s, n) && n !== ammo)) continue;
                     const item = s.inventory.find(i => exactName(n).test(i.name));
                     if (!item) continue;
                     const r = yield* equip(ctx, item);
-                    if (r.ok) continue;
+                    if (r.ok) {
+                        // Two items of one slot take each other off: bound the loop (each equip is progress to the watchdog).
+                        if (wear.includes(n) && swaps.add() > wear.length + WEAR_SWAP_SLACK)
+                            return {
+                                fail: `\`wear\` items keep replacing each other (${wear.join(', ')}): they share a slot`,
+                            };
+                        continue;
+                    }
                     const failed = EQUIP_FAILS.missWith(ctx, `cannot equip ${n}: ${r.message}`);
                     if (failed) return failed;
                 }
@@ -1152,6 +1284,33 @@ export default defineTask({
             failText: (food, r) => `could not eat ${food.name}: ${r.message}`,
         }),
         {
+            name: 'finish',
+            // The fight's wait wakes on this too, so the use lands while the target is still at finishing HP.
+            when: ctx => !!finishDue(ctx, ctx.state()),
+            *run(ctx) {
+                const due = finishDue(ctx, ctx.state());
+                if (!due) return;
+                // The item may kill before any wait saw the fight: the kill still counts.
+                noteEngaged(ctx, ctx.state());
+                const item = ctx.state().inventory.find(i => exactName(due.item).test(i.name));
+                if (!item)
+                    return {
+                        fail: `out of ${due.item} with a ${due.npc.name} at ${due.npc.hp} HP`,
+                        code: 'no-finisher',
+                    };
+                const r = yield* useItemOnNpc(ctx, item, due.npc, FINISHER_MESSAGE);
+                if (r.ok) {
+                    FINISH_FAILS.clear(ctx);
+                    ctx.memory.finishedUse = { index: due.npc.index, tick: ctx.state().tick };
+                    yield* log(`${item.name} used on ${due.npc.name} at ${due.npc.hp} HP`);
+                    return;
+                }
+                const failed = FINISH_FAILS.miss(ctx, r.message);
+                if (failed) return failed;
+                yield* ticks(ATTACK_RETRY_TICKS);
+            },
+        },
+        {
             name: 'bury-bones',
             when: ctx => ctx.params.buryBones && countBones(ctx.state()) > 0,
             *run(ctx) {
@@ -1210,6 +1369,32 @@ export default defineTask({
                 ctx.memory.lootSkipped.set(lootKey(item), ctx.state().tick + LOOT_SKIP_TICKS);
                 yield* log(`loot ${item.name} failed: ${r.message}`);
                 if (lootFails.add() >= LOOT_FAIL_LIMIT) return { fail: `looting keeps failing (last: ${r.message})` };
+            },
+        },
+        {
+            name: 'kills-reached',
+            // After `loot`, so the last kill's drops are taken first; not while a fight is on.
+            when: ctx => {
+                const { kills } = ctx.params;
+                return kills !== undefined && !fighting(ctx.state()) && killsSoFar(ctx, ctx.state()) >= kills;
+            },
+            run(ctx) {
+                settleKill(ctx);
+                return { done: `${ctx.memory.kills} kills of ${ctx.params.target}`, code: 'kills' };
+            },
+        },
+        {
+            name: 'task-complete',
+            when: ctx =>
+                ctx.params.stopOnTaskComplete &&
+                !fighting(ctx.state()) &&
+                ctx.state().gameMessages.some(m => m.tick >= ctx.startTick && SLAYER_TASK_COMPLETE.test(m.text)),
+            run(ctx) {
+                settleKill(ctx);
+                return {
+                    done: `Slayer task complete (${ctx.params.target})`,
+                    code: 'task-complete',
+                };
             },
         },
         {

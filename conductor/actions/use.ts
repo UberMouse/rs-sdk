@@ -4,6 +4,8 @@
 // SDK has no bot.* method for item on item, only sdk.sendUseItemOnItem; useItemOnItem here waits for
 // the same evidence useItemOnLoc does. Both also end at once on the game's refusal ("Nothing
 // interesting happens."), which upstream waits out to its timeout.
+// useItemOnNpc is ported from sdk/actions.ts useItemOnNpc @ 4c2069cc0 the same way: the caller passes the item and
+// the NPC and walks first itself (the combat task is already beside its target), and the wait is the loc use's.
 import type { BotAction, BotWorldState, InventoryItem, NearbyLoc, NearbyNpc } from '../../sdk/types';
 import { type Op, send, wait } from '../core/op';
 import { TICK_MS } from '../lib/util';
@@ -26,11 +28,19 @@ const inventorySignature = (s: BotWorldState) => s.inventory.map(i => `${i.slot}
 /**
  * Sends `action` (`item` used on `on`) and waits for evidence that the game acted on it: the inventory
  * changed, a dialog or modal opened, the player started an animation (one already playing at the send,
- * from an earlier action, does not count), the game moved the player (a teleporting use: Glarial's pebble on her tombstone), or a refusal message arrived.
+ * from an earlier action, does not count; with `effect` no animation counts, since a fighting player's swings are
+ * animations too, and a game message matching `effect` does instead), the game moved the player (a teleporting use: Glarial's pebble on her tombstone), or a refusal message arrived.
  * Some uses (a flour bin) only swap an item, so the inventory change counts on its own. `walks` is false when
  * the use never walks the player (an item on an item), so any change of tile is the game's move.
  */
-function* used(ctx: ActionContext, item: InventoryItem, on: string, action: BotAction, walks = true): Op<UseResult> {
+function* used(
+    ctx: ActionContext,
+    item: InventoryItem,
+    on: string,
+    action: BotAction,
+    walks = true,
+    effect?: RegExp,
+): Op<UseResult> {
     const label = `use ${item.name} on ${on}`;
     const before = ctx.state();
     const cursor = messageCursor(before);
@@ -45,7 +55,9 @@ function* used(ctx: ActionContext, item: InventoryItem, on: string, action: BotA
             !!messageSince(s, cursor, NOTHING) ||
             (s.dialog.isOpen && !before.dialog.isOpen) ||
             (s.interface.isOpen && !before.interface.isOpen) ||
-            (!!s.player && s.player.animId !== -1 && s.player.animId !== before.player?.animId) ||
+            (effect
+                ? !!messageSince(s, cursor, effect)
+                : !!s.player && s.player.animId !== -1 && s.player.animId !== before.player?.animId) ||
             inventorySignature(s) !== inventory ||
             moved(s) !== null,
         USE_WAIT_TICKS,
@@ -96,3 +108,12 @@ export const useOnNpcAction = (item: InventoryItem, npc: NearbyNpc): BotAction =
     npcIndex: npc.index,
     reason: `use ${item.name} on ${npc.name}`,
 });
+
+/**
+ * Uses inventory `item` on `npc` (a rock hammer on a gargoyle, a bag of salt on a rockslug). It waits for the same
+ * evidence as the loc use, except that with `effect` (the use's own game message) an animation is no evidence: in
+ * combat an ordinary attack swing is one, and a rock hammer is not consumed.
+ */
+export function* useItemOnNpc(ctx: ActionContext, item: InventoryItem, npc: NearbyNpc, effect?: RegExp): Op<UseResult> {
+    return yield* used(ctx, item, npc.name, useOnNpcAction(item, npc), true, effect);
+}

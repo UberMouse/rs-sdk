@@ -357,7 +357,7 @@ describe('combat: starting in a fight', () => {
     });
 
     test('is refused against a non-target attacker above the bot, as before', async () => {
-        const r = await simulate(combat, { params: PARAMS, timeline: attackedBy('Giant', 20, 28).series(3) });
+        const r = await simulate(combat, { params: PARAMS, timeline: attackedBy('Hill giant', 20, 28).series(3) });
         expect(r.result.status).toBe('failed');
         expect(r.result.reason).toStartWith('in combat at');
         expect(r.sends).toEqual([]);
@@ -387,7 +387,7 @@ describe('combat: starting in a fight', () => {
     });
 
     test('starts when one of several attackers is a target, though another is stronger than the bot', async () => {
-        const mixed = attackedBy('Chicken', CHICKEN, 1).npc('Giant', COOP.x - 1, COOP.z, {
+        const mixed = attackedBy('Chicken', CHICKEN, 1).npc('Hill giant', COOP.x - 1, COOP.z, {
             index: 21,
             options: ['Attack'],
             attacking: true,

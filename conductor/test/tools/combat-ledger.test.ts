@@ -57,7 +57,7 @@ function states(steps: Step[]): BotWorldState[] {
             bank: { isOpen: s.bank ?? false },
             inventory: Array.from({ length: lobsters }, () => ({ name: 'Lobster', count: 1 })),
             nearbyNpcs: [
-                ...giants.map(([index, npcHp]) => ({ name: 'Giant', index, hp: npcHp })),
+                ...giants.map(([index, npcHp]) => ({ name: 'Hill giant', index, hp: npcHp })),
                 ...(moss ? [{ name: 'Moss giant', index: 3, hp: 20 }] : []),
             ],
             combatEvents: [...events],
@@ -103,11 +103,11 @@ const twoKills = (between: Step) =>
             { tick: 121, splat: [6, 5] },
             { tick: 125, splat: [6, 30], giants: [[6, 0]] },
         ]),
-        { npc: 'Giant' },
+        { npc: 'Hill giant' },
     );
 
 describe('combatLedger', () => {
-    const ledger = combatLedger(run, { npc: 'Giant', food: ['Lobster'] });
+    const ledger = combatLedger(run, { npc: 'Hill giant', food: ['Lobster'] });
 
     test('each kill: its ticks, gap, fight, swings, damage, HP and food', () => {
         expect(ledger.kills).toEqual([
@@ -164,7 +164,7 @@ describe('combatLedger', () => {
             { tick: 101, splat: [3, 1] },
             ...runSteps.slice(1),
         ]);
-        expect(combatLedger(withMoss, { npc: 'Giant' }).kills.map(k => [k.fight, k.playerSwings])).toEqual([
+        expect(combatLedger(withMoss, { npc: 'Hill giant' }).kills.map(k => [k.fight, k.playerSwings])).toEqual([
             [4, 2],
             [6, 2],
         ]);
@@ -201,7 +201,7 @@ describe('combatLedger', () => {
                 },
                 { tick: 112, splat: [3, 31], giants: [[3, 0]] },
             ]),
-            { npc: 'Giant' },
+            { npc: 'Hill giant' },
         );
         expect(l.kills.map(k => [k.tick, k.fight, k.gap, k.playerSwings])).toEqual([
             [105, 4, null, 3],
@@ -219,7 +219,7 @@ describe('combatLedger', () => {
                 { tick: 140, giants: [[5, 20]] },
                 { tick: 141, giants: [[5, 0]] },
             ]),
-            { npc: 'Giant' },
+            { npc: 'Hill giant' },
         );
         expect(l.kills).toEqual([]);
     });
@@ -233,7 +233,7 @@ describe('combatLedger', () => {
                 { tick: 103, splat: ['player', 2, 5] },
                 { tick: 105, splat: [5, 30], giants: [[5, 0]] },
             ]),
-            { npc: 'Giant' },
+            { npc: 'Hill giant' },
         );
         expect(l.unattributed).toBe(1);
         expect(l.kills.map(k => [k.npcSwings, k.damage])).toEqual([[1, 2]]);
@@ -264,7 +264,7 @@ describe('combatLedger', () => {
         const [first, ...rest] = run;
         const bare = { ...first!.combatEvents[0], observationId: undefined } as CombatEvent;
         const s = { ...rest[0]!, combatEvents: [bare] } as BotWorldState;
-        expect(() => combatLedger([first!, s], { npc: 'Giant' })).toThrow(/has no observationId/);
+        expect(() => combatLedger([first!, s], { npc: 'Hill giant' })).toThrow(/has no observationId/);
     });
 
     test("a client restart's events, their ids from 1 again, are counted", () => {
@@ -274,7 +274,9 @@ describe('combatLedger', () => {
             tick: s.tick + 100,
             combatEvents: s.combatEvents.map(e => ({ ...e, tick: e.tick + 100 })),
         }));
-        expect(combatLedger([...run, ...again], { npc: 'Giant' }).kills.map(k => k.tick)).toEqual([106, 116, 206, 216]);
+        expect(combatLedger([...run, ...again], { npc: 'Hill giant' }).kills.map(k => k.tick)).toEqual([
+            106, 116, 206, 216,
+        ]);
     });
 
     test('two runs pooled: their kills, the hitsplats summed', () => {

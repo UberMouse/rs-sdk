@@ -2,7 +2,7 @@
 // player (hitsplats, zeros included) and their damage, the HP lost and healed, the food eaten. The damage
 // calibration (conductor/test/integration/smoke/combat-calibration.itest.ts) sets these beside the world index's model.
 //
-//   bun conductor/tools/combat-ledger.ts <recording.ticks.ndjson.gz>... --npc Giant [--food Lobster]... [--json]
+//   bun conductor/tools/combat-ledger.ts <recording.ticks.ndjson.gz>... --npc 'Hill giant' [--food Lobster]... [--json]
 //
 // A kill is an npc of the name the player has hit showing 0 HP (`nearbyNpcs`), whoever's swing finished it: the
 // player's swings went into it (a fixture run fights alone). An npc leaving view is forgotten: a later npc of its

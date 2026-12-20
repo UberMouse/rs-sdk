@@ -146,6 +146,13 @@
             "shield": {
                 "type": "string"
             },
+            "wear": {
+                "default": [],
+                "type": "array",
+                "items": {
+                    "type": "string"
+                }
+            },
             "ammo": {
                 "type": "string"
             },
@@ -209,6 +216,19 @@
                 "type": "integer",
                 "minimum": 1,
                 "maximum": 9007199254740991
+            },
+            "kills": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+            },
+            "stopOnTaskComplete": {
+                "default": false,
+                "type": "boolean"
+            },
+            "finisher": {
+                "default": false,
+                "type": "boolean"
             },
             "stopOnDialog": {
                 "default": false,

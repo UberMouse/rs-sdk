@@ -97,7 +97,7 @@ describe('npcTiles', () => {
         const state = world()
             .player({ at: START })
             .npc('Crate', 3300, 3500, { id: CRATE_ID })
-            .npc('Giant', 3310, 3510, { id: CRATE_ID })
+            .npc('Hill giant', 3310, 3510, { id: CRATE_ID })
             .build();
         const [crate, giant] = state.nearbyNpcs;
         // A moving NPC's render position trails its route tile; a 2x2 one is offset by floor(size/2).

@@ -127,6 +127,9 @@ export interface NpcOptions extends EntityOptions {
     combatLevel?: number;
     inCombat?: boolean;
     healthPercent?: number;
+    /** Current hit points (the max stays `maxHp`, default the same); default unknown (null), as before the server reveals it. */
+    hp?: number;
+    maxHp?: number;
     /** Faces a player (target index PLAYER_TARGET_OFFSET + 1), as an NPC attacking the bot does. */
     attacking?: boolean;
 }
@@ -177,6 +180,8 @@ export class World {
         inCombat?: boolean;
         combatLevel?: number;
         lastDamageTick?: number;
+        /** The animation the player is playing (default: unchanged, -1 idle). */
+        animId?: number;
     }): World {
         const cur = this.s.player;
         if (!cur) throw new Error('world: the base state has no player');
@@ -190,6 +195,7 @@ export class World {
             worldZ: p.at?.z ?? cur.worldZ,
             level: p.at?.level ?? cur.level,
             combatLevel: p.combatLevel ?? cur.combatLevel,
+            animId: p.animId ?? cur.animId,
             combat: {
                 ...cur.combat,
                 inCombat: p.inCombat ?? cur.combat.inCombat,
@@ -271,8 +277,8 @@ export class World {
             tileZ: z,
             size: 1,
             distance: tiles(this.at, { x, z }),
-            hp: null,
-            maxHp: null,
+            hp: opts.hp ?? null,
+            maxHp: opts.maxHp ?? opts.hp ?? null,
             healthPercent: opts.healthPercent ?? null,
             targetIndex: opts.attacking ? PLAYER_TARGET_OFFSET + 1 : -1,
             inCombat: opts.inCombat ?? opts.attacking ?? false,

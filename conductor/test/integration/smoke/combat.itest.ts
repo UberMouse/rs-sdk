@@ -345,3 +345,29 @@ test(
     },
     itestTimeout({ taskMinutes: 4 }),
 );
+
+test(
+    'combat kills stops done after that many kills of the target, with the kills code and count',
+    async () => {
+        await withFixtureBot(
+            { position: { x: 3253, z: 3279 }, skills: { Attack: 40, Strength: 40, Defence: 40, Hitpoints: 40 } },
+            async ({ name }) => {
+                const run = await runTask(name, 'combat', { target: 'Cow', skill: 'Strength', area: COWS, kills: 2 }, [
+                    'minutes:4',
+                ]);
+                const detail = `${JSON.stringify(run.result)}\n${run.stderr}`;
+                // The field's cows are shared and slow to respawn: running out of free ones is no failure of the stop.
+                if (run.result.status !== 'done')
+                    expect(run.result.reason, detail).toBe('fight: no free reachable Cow in the area');
+                else {
+                    expect(run.result.code, detail).toBe('kills');
+                    expect(run.result.reason, detail).toMatch(/^kills-reached: 2 kills of Cow/);
+                    expect(run.result.diagnostics?.kills, detail).toBe(2);
+                }
+                expect(run.result.xpGained.Strength, detail).toBeGreaterThan(0);
+            },
+            { connect: false },
+        );
+    },
+    itestTimeout({ taskMinutes: 4 }),
+);

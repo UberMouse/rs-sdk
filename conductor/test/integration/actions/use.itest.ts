@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import type { BotSDK } from '../../../../sdk/index';
 import { Items } from '../../../../sdk/test/utils/save-generator';
-import { useItemOnItem, useItemOnLoc } from '../../../actions/use';
+import { useItemOnItem, useItemOnLoc, useItemOnNpc } from '../../../actions/use';
 import { type FixtureBot, itestTimeout, withFixtureBot } from '../harness';
 import { runLive } from './live';
 
@@ -63,6 +63,28 @@ test(
                 const r = await runLive(sdk, ctx => useItemOnItem(ctx, feathers, shafts));
                 expect(r).toEqual({ ok: true });
                 await sdk.waitForCondition(s => s.inventory.some(i => /^headless arrows?$/i.test(i.name)), 5000);
+            },
+        );
+    },
+    itestTimeout({ extraMs: BODY_MS }),
+);
+
+test(
+    'useItemOnNpc milks a cow with a bucket (the one NPC use nearby that needs no Slayer gear)',
+    async () => {
+        // The Lumbridge cow field; a cow in view is walked to by the client's own pathing.
+        await withFixtureBot(
+            { position: { x: 3253, z: 3279 }, inventory: [{ id: Items.BUCKET, count: 1 }] },
+            async ({ sdk }) => {
+                const cow = await sdk.waitForCondition(
+                    s => s.nearbyNpcs.some(n => /^cow$/i.test(n.name) && n.reachable !== false),
+                    10_000,
+                );
+                expect(cow, 'no cow in view').toBeDefined();
+                const npc = sdk.getState()!.nearbyNpcs.find(n => /^cow$/i.test(n.name) && n.reachable !== false)!;
+                const r = await runLive(sdk, ctx => useItemOnNpc(ctx, sdk.findInventoryItem(BUCKET)!, npc));
+                expect(r).toEqual({ ok: true });
+                await sdk.waitForCondition(s => s.inventory.some(i => /^bucket of milk$/i.test(i.name)), 5000);
             },
         );
     },

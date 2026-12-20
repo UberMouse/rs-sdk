@@ -4,7 +4,7 @@
 // (killFigures). It prints a RESULT line of each: damage, fight ticks (first swing to killing swing), whole-kill ticks
 // and the gap between kills, the last two reported only. run.ts gives a file 10 minutes, so a run stops at 7 and gets
 // a dozen-odd kills; the calibration pools several runs' recordings (`bun conductor/tools/combat-ledger.ts
-// <recordings>... --npc Giant`).
+// <recordings>... --npc 'Hill giant'`).
 // Each run's RESULT lines are also written to <runId>.calibration.ndjson beside its log. Damage and fight ticks that
 // agree within CALIBRATION_TOLERANCE are copied into wiki/world/methods.ts CALIBRATIONS by hand. The 25% model gate
 // lives on the pooled record (wiki/world/test/combat-method.real.test.ts): a single run's standard error (~0.9 HP on
@@ -109,7 +109,7 @@ test(
                     name,
                     'combat',
                     {
-                        target: 'Giant',
+                        target: 'Hill giant',
                         skill: 'Strength',
                         weapon: 'Mithril scimitar',
                         food: ['Lobster'],
@@ -121,7 +121,10 @@ test(
                     [`minutes:${MINUTES}`],
                 );
                 const detail = `${JSON.stringify(run.result)}\n${run.stderr.split('\n').slice(-40).join('\n')}`;
-                const ledger = recordingLedger(recordingFile(run.result.logFile), { npc: 'Giant', food: ['Lobster'] });
+                const ledger = recordingLedger(recordingFile(run.result.logFile), {
+                    npc: 'Hill giant',
+                    food: ['Lobster'],
+                });
                 const { perKill } = ledger;
                 // The gate's figures: damage and fight ticks a kill. Whole-kill ticks and the gap are reported only.
                 const agreement = {

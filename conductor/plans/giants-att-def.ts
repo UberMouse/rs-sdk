@@ -31,7 +31,7 @@ export default definePlan({
         phase(
             combat,
             {
-                target: 'Giant',
+                target: 'Hill giant',
                 skill: 'Attack',
                 weapon: 'Mithril scimitar',
                 shield: 'Iron kiteshield',
@@ -50,7 +50,7 @@ export default definePlan({
         phase(
             combat,
             {
-                target: 'Giant',
+                target: 'Hill giant',
                 skill: 'Defence',
                 weapon: 'Mithril scimitar',
                 shield: 'Iron kiteshield',

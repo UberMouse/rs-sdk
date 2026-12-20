@@ -41,7 +41,7 @@ export default definePlan({
         phase(
             combat,
             {
-                target: 'Giant',
+                target: 'Hill giant',
                 skill: 'Magic',
                 spell: 'Wind Blast',
                 weapon: 'Staff of air',

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { USE_WAIT_TICKS, useItemOnItem, useItemOnLoc } from '../../actions/use';
+import { USE_WAIT_TICKS, useItemOnItem, useItemOnLoc, useItemOnNpc } from '../../actions/use';
 import { type World, world } from '../world';
 import { refuse, runOp } from './harness';
 
@@ -155,5 +155,77 @@ describe('a use that moves the player', () => {
         );
         const { result } = await runOp([tomb.build(), ...walking], ctx => useItemOnLoc(ctx, pebble, stone));
         expect(result).toMatchObject({ ok: false, reason: 'timeout' });
+    });
+});
+
+describe('useItemOnNpc', () => {
+    const GARGOYLE = 7;
+    const ROCK_HAMMER = 4162;
+    const BAG_OF_SALT = 4161;
+    const hammered = world()
+        .inv('Rock hammer', 1, { id: ROCK_HAMMER })
+        .npc('Gargoyle', 3226, 3295, { index: GARGOYLE, hp: 6 })
+        .tick(1);
+    const [hammer] = hammered.build().inventory;
+    const [gargoyle] = hammered.build().nearbyNpcs;
+
+    test('sends the use on the NPC index and succeeds on the animation it starts', async () => {
+        const swing = hammered.tick(2).player({ animId: 401 });
+        const { result, sends } = await runOp([hammered.build(), swing.build()], ctx =>
+            useItemOnNpc(ctx, hammer!, gargoyle!),
+        );
+        expect(result).toEqual({ ok: true });
+        expect(sends).toEqual([
+            { type: 'useItemOnNpc', itemSlot: 0, npcIndex: GARGOYLE, reason: 'use Rock hammer on Gargoyle' },
+        ]);
+    });
+
+    test("with `effect` an attack swing is no evidence, the use's own message is", async () => {
+        const effect = /cracks apart|isn't weak enough/i;
+        const swing = hammered.tick(2).player({ animId: 401 });
+        const swung = await runOp(
+            [hammered.build(), ...Array.from({ length: USE_WAIT_TICKS + 2 }, (_, i) => swing.tick(2 + i).build())],
+            ctx => useItemOnNpc(ctx, hammer!, gargoyle!, effect),
+        );
+        expect(swung.result).toMatchObject({ ok: false, reason: 'timeout' });
+        const said = hammered.tick(2).player({ animId: 401 }).message("The gargoyle isn't weak enough to be harmed.");
+        const { result } = await runOp([hammered.build(), said.build()], ctx =>
+            useItemOnNpc(ctx, hammer!, gargoyle!, effect),
+        );
+        expect(result).toEqual({ ok: true });
+    });
+
+    test('a bag of salt used up (the stack shrinks) is evidence', async () => {
+        const salted = world()
+            .inv('Bag of salt', 5, { id: BAG_OF_SALT })
+            .npc('Rockslug', 3226, 3295, { index: 8, hp: 3 })
+            .tick(1);
+        const [bag] = salted.build().inventory;
+        const [slug] = salted.build().nearbyNpcs;
+        const used = salted.inv('Bag of salt', 4, { id: BAG_OF_SALT }).tick(2);
+        const { result } = await runOp([salted.build(), used.build()], ctx => useItemOnNpc(ctx, bag!, slug!));
+        expect(result).toEqual({ ok: true });
+    });
+
+    test('a refused send, the cant-reach message and a silent target are each a failure', async () => {
+        const refused = await runOp([hammered.build()], ctx => useItemOnNpc(ctx, hammer!, gargoyle!), {
+            respond: refuse,
+        });
+        expect(refused.result).toMatchObject({ ok: false, reason: 'send-failed' });
+
+        const cant = await runOp([hammered.build(), hammered.tick(2).message("I can't reach that!").build()], ctx =>
+            useItemOnNpc(ctx, hammer!, gargoyle!),
+        );
+        expect(cant.result).toEqual({ ok: false, reason: 'cant-reach', message: 'Cannot reach Gargoyle' });
+
+        const silent = await runOp(
+            Array.from({ length: USE_WAIT_TICKS + 2 }, (_, i) => hammered.tick(1 + i).build()),
+            ctx => useItemOnNpc(ctx, hammer!, gargoyle!),
+        );
+        expect(silent.result).toEqual({
+            ok: false,
+            reason: 'timeout',
+            message: 'Timeout using Rock hammer on Gargoyle',
+        });
     });
 });
