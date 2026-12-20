@@ -556,6 +556,8 @@ export interface UseGate {
 /** Features a quest locks: their op scripts read the quest's varp before anything else. */
 export const USE_GATES: readonly UseGate[] = [
     // %doricquest 0 or 10 refuses: done is the only stage past them (smithing.rs2:53-64).
+    // Only the use-on op (oplocu) checks it; below cook_complete the Cook refuses ("Who said you could use that?").
+    { config: 'cooksquestrange', requires: ['quest:cook'], source: 'quests/quest_cook/scripts/quest_cook.rs2:94' },
     { config: 'doric_anvil', requires: ['quest:doric'], source: 'skill_smithing/scripts/smithing/smithing.rs2:53' },
     { config: 'viking_anvil', requires: ['quest:viking'], source: 'skill_smithing/scripts/smithing/smithing.rs2:66' },
     // Both the use-on op and the Smelt op (oploc2) check it.

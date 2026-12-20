@@ -19,6 +19,7 @@ Tag server-dependent numbers elsewhere with `local` / `hosted` (see `.claude/ski
 - Tick rate is 400 ms, not 600: `server/engine/src/util/Environment.ts` defaults `NODE_TICKRATE` to
   400, and `conductor/local/up.sh` and the engine's env set nothing else. (`::speed <ms>` changes it
   until restart.) Same as hosted, so learned timings transfer. [v 2026-10-09 conductor1 local]
+- Since 2026-12-20 05:20Z the conductor4 engine runs at `NODE_TICKRATE=200`: runs before that are 400 ms ticks, so XP/hr in `stats.ts` across that boundary is not comparable. [v 2026-12-20 conductor4 local]
 
 ## Accounts and saves
 

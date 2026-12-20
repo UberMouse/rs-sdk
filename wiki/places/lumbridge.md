@@ -20,7 +20,7 @@
 
 | Site | Centre | Box | Area to copy | Counts | F2P | Multiway | Wilderness | Requires |
 |---|---|---|---|---|---|---|---|---|
-| `range:lumbridge:0` | (3212, 3215) | (3212, 3215) | `{ x: 3212, z: 3215, radius: 3 }` | Cooking range 1 | yes | no | - | - |
+| `range:lumbridge:0` | (3212, 3215) | (3212, 3215) | `{ x: 3212, z: 3215, radius: 3 }` | Cooking range 1 | yes | no | - | Cook's Assistant done |
 
 ## [Fires](../services/fire.md)
 
