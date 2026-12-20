@@ -1,7 +1,8 @@
 // Warnings about a plan that only works from the state it was proven in. Not errors (lib/plan-lint.ts holds those and
 // fails the plan test): a plan may be right to rely on a bank it set up itself. Two shapes, both seen to cost a run:
-//   assumed-items  a phase withdraws or wields an item no earlier phase obtains and `needs` does not name
-//                  (a `requires` label naming it also counts, as `needs` sees the pack and worn gear only)
+//   assumed-items  a phase withdraws or wields an item no earlier phase obtains and `needs` or `bankNeeds` does not name
+//                  (`bankNeeds` is for banked items, as `needs` sees the pack and worn gear only; a `requires` label
+//                  naming it also counts, and so does a phase's `obtains`)
 //                  (waterfall-quest's `bank-gear` assumed a Rune scimitar and an adamant set: 43 min lost);
 //   dirty-pack     a gather phase (mining, woodcutting, fishing, thieving) that stops on a full pack feeds a later carry
 //                  or bank, with no phase before it that clears the pack on a free-slots test (priest-in-peril carried
@@ -60,8 +61,9 @@ const search = (p: { params: unknown }) => JSON.stringify(p.params ?? {}).toLowe
 /** The warnings for a plan, empty when it states its assumptions and clears its pack. */
 export function planWarnings(def: PlanDef): string[] {
     const out: string[] = [];
-    const needs = def.needs ?? [];
-    // `needs` reads the pack and worn gear only: what a plan withdraws from the bank is stated by a `requires` entry
+    const needs = [...(def.needs ?? []), ...(def.bankNeeds ?? [])];
+    // `needs` reads the pack and worn gear only: what a plan withdraws from the bank is stated by `bankNeeds`
+    // (a `requires` label naming the item is still taken, for the plans that state it that way)
     const requireLabels = Object.keys(def.requires ?? {}).map(l => l.toLowerCase());
 
     // assumed-items
@@ -70,14 +72,18 @@ export function planWarnings(def: PlanDef): string[] {
         for (const item of itemsAssumed(p.params)) {
             if (needs.some(n => needCovers(n, item)) || requireLabels.some(l => l.includes(item.toLowerCase())))
                 continue;
-            const earlier = def.phases.slice(0, i).some(q => search(q).includes(item.toLowerCase()));
-            if (!earlier && !missing.includes(item)) missing.push(item);
+            const lower = item.toLowerCase();
+            // a phase that declares it `obtains` the item counts wherever it stands: it may run on the way round the loop
+            const obtained =
+                def.phases.slice(0, i).some(q => search(q).includes(lower)) ||
+                def.phases.some(q => q.obtains?.some(o => o.toLowerCase() === lower));
+            if (!obtained && !missing.includes(item)) missing.push(item);
         }
     });
     if (missing.length > 0)
         out.push(
-            `assumed-items: ${def.needs?.length ? 'needs does not name' : 'no needs;'} ${missing.join(', ')} ` +
-                '(withdrawn or wielded with no earlier phase that obtains it): a run from another save fails late: name them in `needs` (pack or worn) or a `requires` entry (bank, `v.bank(...)`)',
+            `assumed-items: ${needs.length ? 'needs does not name' : 'no needs;'} ${missing.join(', ')} ` +
+                '(withdrawn or wielded with no earlier phase that obtains it): a run from another save fails late: name them in `needs` (pack or worn) or `bankNeeds` (pack, worn and bank)',
         );
 
     // dirty-pack

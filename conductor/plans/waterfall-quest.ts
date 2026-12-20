@@ -78,6 +78,8 @@ export default definePlan({
     name: 'waterfall-quest',
     description:
         'Waterfall Quest: food, rope, runes, Almera, Hudon, Hadley book, Golrie cellar, Glarial tomb, falls, pillars, statue, chalice.',
+    // The Waterfall gear the bank-gear phase withdraws: no default shop sells it (waterfall-armour buys a Mithril set).
+    bankNeeds: GEAR.map(item => ({ item })),
     requires: { ...QUEST_TAB_REQUIRED },
     until: v => v.questDone(Q),
     // The stage as far as the client can show it (the quest varp is not published): the quest tab, the quest items

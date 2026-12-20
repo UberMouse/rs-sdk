@@ -79,8 +79,8 @@ export default definePlan({
                 area: place('bank:ardougne-south-bank').area(5),
                 depositAllExcept: [],
                 withdraw: [
-                    { item: 'Shears', count: 1 },
-                    { item: 'Wool', count: 5 },
+                    { item: 'Shears', count: 1, upTo: true },
+                    { item: 'Wool', count: 5, upTo: true },
                 ],
             },
             {
@@ -141,7 +141,11 @@ export default definePlan({
         phase(
             shop,
             { npc: 'Shop keeper', at: { x: 2641, z: 3171 }, buy: [{ item: 'Shears', count: 1 }] },
-            { name: 'buy-shears', when: v => v.inv('Shears') === 0 && v.inv('Wool') < 18 && v.level('Crafting') < 10 },
+            {
+                name: 'buy-shears',
+                obtains: ['Shears'],
+                when: v => v.inv('Shears') === 0 && v.inv('Wool') < 18 && v.level('Crafting') < 10,
+            },
         ),
         phase(
             pick,

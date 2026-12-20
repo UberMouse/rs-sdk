@@ -85,6 +85,7 @@ export interface QuestDef {
     /** Merged over QUEST_TAB_REQUIRED. */
     requires?: PlanDef['requires'];
     needs?: PlanNeed[];
+    bankNeeds?: PlanNeed[];
     needsUnless?: Predicate;
     /**
      * Merged over QUEST_DEFAULTS. A function `onFail` is allowed (as on a plan); the string 'continue' is refused:
@@ -292,6 +293,7 @@ export function defineQuest(q: QuestDef): PlanDef {
         requires: { ...QUEST_TAB_REQUIRED, ...q.requires },
         defaults: { ...QUEST_DEFAULTS, ...q.defaults },
         ...(q.needs && { needs: q.needs }),
+        ...(q.bankNeeds && { bankNeeds: q.bankNeeds }),
         ...(q.needsUnless && { needsUnless: q.needsUnless }),
         ...(q.settle !== undefined && { settle: q.settle }),
     });

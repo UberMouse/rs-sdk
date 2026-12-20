@@ -36,6 +36,23 @@ describe('planWarnings: assumed items', () => {
         );
     });
 
+    test('bankNeeds naming the item, by name or pattern, clears it', () => {
+        const phases = [phase(bankTask, withdraw('Rune scimitar'), { name: 'gear' })];
+        expect(planWarnings(plan({ phases, bankNeeds: [{ item: 'Rune scimitar' }] }))).toEqual([]);
+        expect(planWarnings(plan({ phases, bankNeeds: [{ item: /scimitar$/i }] }))).toEqual([]);
+        expect(planWarnings(plan({ phases, bankNeeds: [{ item: 'Pot' }] }))[0]).toStartWith(
+            'assumed-items: needs does not name Rune scimitar',
+        );
+    });
+
+    test('a phase that obtains the item clears it, before or after the withdraw', () => {
+        const gear = phase(bankTask, withdraw('Shears'), { name: 'gear' });
+        const buy = phase(bankTask, withdraw('Pot'), { name: 'buy', obtains: ['shears'] });
+        expect(planWarnings(plan({ phases: [gear, buy] })).join()).not.toContain('Shears');
+        expect(planWarnings(plan({ phases: [buy, gear] })).join()).not.toContain('Shears');
+        expect(planWarnings(plan({ phases: [gear] }))[0]).toContain('Shears');
+    });
+
     test('a requires label naming a banked item clears it, as needs cannot see the bank', () => {
         const phases = [phase(bankTask, withdraw('Air talisman'), { name: 'gear' })];
         expect(planWarnings(plan({ phases, requires: { 'Air talisman banked': () => true } }))).toEqual([]);

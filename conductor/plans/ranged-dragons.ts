@@ -35,8 +35,25 @@ export default definePlan({
     method: 'baby-blue-dragons-taverley',
     description: 'Ranged (Oak shortbow, Steel arrows) and Prayer on Taverley baby blue dragons',
     requires: { 'Dusty key': v => v.inv('Dusty key') > 0 || !below(v) },
+    // the Excalibur is the one thing no shop sells (the bow and arrows are bought at Lowe's)
+    bankNeeds: [{ item: 'Excalibur' }],
     until: v => v.level('Ranged') >= 99,
     phases: [
+        // the errand first, so the bow it buys is known to the plan before the fights name it
+        phase(
+            shop,
+            {
+                npc: 'Lowe',
+                at: { x: 3232, z: 3423 },
+                buy: [
+                    { item: 'Oak shortbow', count: 1, maxUnitPrice: 150 },
+                    { item: 'Steel arrow', count: 100, maxUnitPrice: 40 },
+                    { item: 'Steel arrow', count: 100, maxUnitPrice: 40 },
+                    { item: 'Steel arrow', count: 100, maxUnitPrice: 40 },
+                ],
+            },
+            { name: 'lowes', when: v => !below(v) && held(v, 'Oak shortbow') === 0 && v.runs('lowes') === 0 },
+        ),
         phase(
             combat,
             {
@@ -87,20 +104,6 @@ export default definePlan({
                 when: v => below(v) && (foodN(v) < 3 || (steel(v) === 0 && iron(v) === 0)),
                 maxFails: 4,
             },
-        ),
-        phase(
-            shop,
-            {
-                npc: 'Lowe',
-                at: { x: 3232, z: 3423 },
-                buy: [
-                    { item: 'Oak shortbow', count: 1, maxUnitPrice: 150 },
-                    { item: 'Steel arrow', count: 100, maxUnitPrice: 40 },
-                    { item: 'Steel arrow', count: 100, maxUnitPrice: 40 },
-                    { item: 'Steel arrow', count: 100, maxUnitPrice: 40 },
-                ],
-            },
-            { name: 'lowes', when: v => !below(v) && held(v, 'Oak shortbow') === 0 && v.runs('lowes') === 0 },
         ),
         phase(
             bank,

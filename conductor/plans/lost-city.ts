@@ -97,7 +97,7 @@ export default definePlan({
         phase(
             items,
             { combine: { use: '^Knife$', on: '^Dramen branch$', product: 'Dramen staff' } },
-            { name: 'carve', when: v => hasBranch(v), maxFails: 2 },
+            { name: 'carve', obtains: ['Dramen staff'], when: v => hasBranch(v), maxFails: 2 },
         ),
         // --- the tree: fight the spirit it raises, then cut the branch ---
         phase(

@@ -52,8 +52,10 @@ const KEY = 'A key';
 const PEBBLE = "Glarial's pebble";
 const BOOK = 'Book on baxtorian';
 const prepOn = (v: PlanView) => v.quest(Q) === 'none' && v.runs('bank-start') === 0 && v.runs('prep-bank') > 0;
+const scimitarHeld = (v: PlanView) =>
+    has(v, 'Mithril scimitar') || v.state.equipment.some(i => /^mithril scimitar$/i.test(i.name));
 const bought = (v: PlanView) =>
-    has(v, 'Adamant full helm') && has(v, 'Mithril platebody') && has(v, 'Mithril platelegs');
+    scimitarHeld(v) && has(v, 'Adamant full helm') && has(v, 'Mithril platebody') && has(v, 'Mithril platelegs');
 const catherbyBank = { x: 2809, z: 3441, radius: 5 };
 const ardougneBank = { x: 2617, z: 3331, radius: 6 };
 const northBank = ardougneBank;
@@ -658,17 +660,42 @@ export default definePlan({
         phase(
             shop,
             { npc: 'Peksa', at: { x: 3076, z: 3429 }, buy: [{ item: 'Adamant full helm', count: 1 }] },
-            { name: 'buy-helm', when: v => prepOn(v) && !has(v, 'Adamant full helm'), maxFails: 3 },
+            {
+                name: 'buy-helm',
+                obtains: ['Adamant full helm'],
+                when: v => prepOn(v) && !has(v, 'Adamant full helm'),
+                maxFails: 3,
+            },
         ),
         phase(
             shop,
             { npc: 'Horvik', at: { x: 3229, z: 3438 }, buy: [{ item: 'Mithril platebody', count: 1 }] },
-            { name: 'buy-body', when: v => prepOn(v) && !has(v, 'Mithril platebody'), maxFails: 3 },
+            {
+                name: 'buy-body',
+                obtains: ['Mithril platebody'],
+                when: v => prepOn(v) && !has(v, 'Mithril platebody'),
+                maxFails: 3,
+            },
         ),
         phase(
             shop,
             { npc: 'Louie Legs', at: { x: 3316, z: 3175 }, buy: [{ item: 'Mithril platelegs', count: 1 }] },
-            { name: 'buy-legs', when: v => prepOn(v) && !has(v, 'Mithril platelegs'), maxFails: 3 },
+            {
+                name: 'buy-legs',
+                obtains: ['Mithril platelegs'],
+                when: v => prepOn(v) && !has(v, 'Mithril platelegs'),
+                maxFails: 3,
+            },
+        ),
+        phase(
+            shop,
+            { npc: 'Zeke', at: { x: 3288, z: 3190 }, buy: [{ item: 'Mithril scimitar', count: 1 }] },
+            {
+                name: 'buy-scimitar',
+                obtains: ['Mithril scimitar'],
+                when: v => prepOn(v) && !scimitarHeld(v),
+                maxFails: 3,
+            },
         ),
         phase(
             items,

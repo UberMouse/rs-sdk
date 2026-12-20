@@ -25,9 +25,36 @@ export default definePlan({
     method: 'hill-giants-edgeville',
     description:
         'Attack 70 then Defence 70 on Edgeville Dungeon hill giants with a Mithril scimitar, burying big bones',
+    // Checked only without a scimitar (the errand's bank trip: coins for Zeke's, the shield, fish; default stock is bought,
+    // not declared). With one held the plan is resumed and the restock phase fetches fish as it goes.
+    bankNeeds: [
+        { item: 'Coins', count: 1600 },
+        { item: 'Iron kiteshield' },
+        { item: /^(Salmon|Trout)$/i, count: MIN_FOOD, label: 'Salmon or Trout' },
+    ],
+    needsUnless: hasScim,
     requires: { 'combat level 5+': v => (v.state.player?.combatLevel ?? 0) >= 5 },
     until: v => v.level('Attack') >= 70 && v.level('Defence') >= 70,
     phases: [
+        // the errand first: with no scimitar held, nothing below applies (each of those `when`s needs one)
+        phase(
+            bank,
+            {
+                depositAllExcept: [],
+                withdraw: [
+                    { item: 'Coins', count: 1600 },
+                    { item: 'Salmon', count: 12, upTo: true },
+                    { item: 'Trout', count: 12, upTo: true },
+                    { item: 'Iron kiteshield', count: 1 },
+                ],
+            },
+            { name: 'bank-west', when: v => !hasScim(v) && v.runs('bank-west') === 0 },
+        ),
+        phase(
+            shop,
+            { npc: 'Zeke', at: { x: 3288, z: 3190 }, buy: [{ item: 'Mithril scimitar', count: 1 }] },
+            { name: 'scimitar', when: v => !hasScim(v) && v.runs('bank-west') > 0 && v.inv('Coins') >= 1040 },
+        ),
         phase(
             combat,
             {
@@ -101,24 +128,6 @@ export default definePlan({
             travel,
             { to: { x: 3107, z: 9834 }, tolerance: 6 },
             { name: 'to-giants', when: v => hasScim(v) && foodN(v) >= MIN_FOOD && !below(v) },
-        ),
-        phase(
-            bank,
-            {
-                depositAllExcept: [],
-                withdraw: [
-                    { item: 'Coins', count: 1600 },
-                    { item: 'Salmon', count: 12, upTo: true },
-                    { item: 'Trout', count: 12, upTo: true },
-                    { item: 'Iron kiteshield', count: 1 },
-                ],
-            },
-            { name: 'bank-west', when: v => !hasScim(v) && v.runs('bank-west') === 0 },
-        ),
-        phase(
-            shop,
-            { npc: 'Zeke', at: { x: 3288, z: 3190 }, buy: [{ item: 'Mithril scimitar', count: 1 }] },
-            { name: 'scimitar', when: v => !hasScim(v) && v.runs('bank-west') > 0 && v.inv('Coins') >= 1040 },
         ),
     ],
 });

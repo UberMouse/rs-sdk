@@ -115,7 +115,7 @@ export default definePlan({
 settle? }`; `name` defaults to the task's name and must be unique in the plan when a task appears
   twice (two bank phases).
 - `definePlan({ name, description?, phases, until?, requires?, defaults?, settle?, needs?,
-needsUnless?, method? })`. The plan's own `until(v)` ends the whole plan `done`. `requires` maps what the plan needs throughout to a predicate
+needsUnless?, bankNeeds?, method? })`. The plan's own `until(v)` ends the whole plan `done`. `requires` maps what the plan needs throughout to a predicate
   (`'combat level 5+'` above: the walk between the spots passes Giant spiders that attack lower
   levels): each is checked before every phase choice, and one that does not hold ends the plan
   `failed` with `plan requires <key>`. A `when` on every phase would refuse the same, but only as
@@ -131,6 +131,13 @@ needsUnless?, method? })`. The plan's own `until(v)` ends the whole plan `done`.
   tasks only, not plans; the RESULT's reason carries it). It is not `requires`, as the plan consumes the items. A plan is
   restart-safe and resumed mid-quest with some needs already used, so `needsUnless(v)` skips the check when it holds, e.g.
   `v => v.quest(ID) !== 'none'`. The `start` event lists the need labels.
+- `bankNeeds` (optional, a `PlanNeed[]` as `needs`) declares the items a plan expects to find in the bank (gear a `bank`
+  phase withdraws that nothing in the plan obtains), counted over the pack, what is worn and the bank. The bank is not
+  known until a phase has opened it, so the plan checks it at the first selection after the bank has been seen open
+  (its first bank phase), once, before any later phase is chosen: a short one ends the plan `failed` with
+  `plan needs 1 Rune scimitar (held 0, bank 0)`. A plan that never opens the bank is never checked. `needsUnless` skips it
+  too. Where an item can be bought from default shop stock, add the errand phase instead of declaring a need; a phase that
+  gets or makes an item its params do not name says so with `obtains: ['Shears']` so `assumed-items` (plan-lint) is satisfied.
 - `method` (optional) is the id of the training method the plan runs, a record of
   `wiki/world/methods.ts` whose `plans` lists this plan back. `conductor/test/plans.test.ts` fails
   when the two disagree either way (a method world.json lacks, or one that doesn't list the plan; a

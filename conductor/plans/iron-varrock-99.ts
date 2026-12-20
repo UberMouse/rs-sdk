@@ -8,6 +8,7 @@ export default definePlan({
     description: 'Adamant pickaxe from the Falador West bank, SE Varrock iron (dropped) to Mining 99',
     method: 'iron-se-varrock-drop',
     requires: { 'combat level 5+': v => (v.state.player?.combatLevel ?? 0) >= 5 },
+    bankNeeds: [{ item: 'Adamant pickaxe' }],
     until: v => v.level('Mining') >= 99,
     phases: [
         phase(

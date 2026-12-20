@@ -26,6 +26,7 @@ export default definePlan({
     name: 'fletch-99',
     description: 'Fletching 1-99: Lumbridge arrow shafts to 40, then Seers willow longbows (strung, flax refills)',
     until: v => v.level('fletching') >= 99,
+    bankNeeds: [{ item: 'Adamant axe' }],
     requires: { 'combat level 5+': v => (v.state.player?.combatLevel ?? 0) >= 5 },
     phases: [
         // ---- 40+: Seers
@@ -51,7 +52,11 @@ export default definePlan({
         phase(
             spinning,
             { material: 'flax', wheel: { x: 2711, z: 3471, level: 1 } },
-            { name: 'spin', when: v => v.level('fletching') >= 40 && v.inv('Flax') > 0 && v.full },
+            {
+                name: 'spin',
+                obtains: ['Bow string'],
+                when: v => v.level('fletching') >= 40 && v.inv('Flax') > 0 && v.full,
+            },
         ),
         phase(
             bank,

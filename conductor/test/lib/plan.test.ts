@@ -515,6 +515,85 @@ describe('needs', () => {
     });
 });
 
+const opened = (items: { name: string; count: number; id?: number }[], base = BASE) =>
+    base.series(10, (w, i) => (i === 2 || i === 3 ? w.bank(items) : w));
+
+describe('bankNeeds', () => {
+    const SCIMITAR = [{ item: 'Rune scimitar' }];
+    const SHORT = 'plan needs 1 Rune scimitar (held 0, bank 0)';
+    /** A watch phase while the bank is open at ticks 2 and 3, then train; `bank` is what the open bank lists. */
+    const withBankNeeds = (needsUnless?: Predicate, list: PlanDef['bankNeeds'] = SCIMITAR) =>
+        definePlan({
+            name: 'test-plan',
+            phases: [
+                phase(watch, {}, { when: v => v.runs('watch') === 0, until: v => v.state.tick >= 5 }),
+                phase(train, {}),
+            ],
+            bankNeeds: list,
+            needsUnless,
+            until: v => v.runs('train') > 0,
+        });
+    test('a bank that holds the item lets the plan go on past its first bank look', async () => {
+        const r = await sim(withBankNeeds(), { timeline: opened([{ name: 'Rune scimitar', count: 1, id: 1333 }]) });
+        expect(r.result.status).toBe('done');
+        expect(selected(r)).toEqual(['watch', 'train']);
+        expect(r.events[0]!.bankNeeds).toEqual(['Rune scimitar']);
+    });
+
+    test('a bank that lacks it fails the plan before the next phase, naming the shortfall', async () => {
+        const r = await sim(withBankNeeds(), { timeline: opened([{ name: 'Bronze bar', count: 3 }]) });
+        expect(r.result).toMatchObject({ status: 'failed', reason: SHORT });
+        expect(selected(r)).toEqual(['watch']);
+    });
+
+    test('an item held in the pack or worn counts with the bank, and the counts add up', async () => {
+        const held = await sim(withBankNeeds(), { timeline: opened([], BASE.inv('Rune scimitar', 1, { id: 1333 })) });
+        expect(held.result.status).toBe('done');
+        const worn = await sim(withBankNeeds(), {
+            timeline: opened([], BASE.equipment({ name: 'Rune scimitar', id: 1333 })),
+        });
+        expect(worn.result.status).toBe('done');
+        const two = [{ item: 'Rune scimitar', count: 2 }];
+        const sum = await sim(withBankNeeds(undefined, two), {
+            timeline: opened(
+                [{ name: 'Rune scimitar', count: 1, id: 1333 }],
+                BASE.inv('Rune scimitar', 1, { id: 1333 }),
+            ),
+        });
+        expect(sum.result.status).toBe('done');
+        const short = await sim(withBankNeeds(undefined, two), {
+            timeline: opened([{ name: 'Rune scimitar', count: 1, id: 1333 }]),
+        });
+        expect(short.result.reason).toBe('plan needs 2 Rune scimitar (held 0, bank 1)');
+    });
+
+    test('a bank the plan never opens is not checked: the need waits for the first look', async () => {
+        const r = await sim(withBankNeeds(), { timeline: [BASE.build()] });
+        expect(r.result.status).toBe('done');
+        expect(selected(r)).toEqual(['watch', 'train']);
+    });
+
+    test('the check is made once, on the first look: a later bank that lacks it does not fail the plan', async () => {
+        const timeline = BASE.series(12, (w, i) =>
+            i === 2 || i === 3
+                ? w.bank([{ name: 'Rune scimitar', count: 1, id: 1333 }])
+                : i === 8 || i === 9
+                  ? w.bank([])
+                  : w,
+        );
+        const r = await sim(withBankNeeds(), { timeline });
+        expect(r.result.status).toBe('done');
+    });
+
+    test('a resumed plan (needsUnless holds) is not checked', async () => {
+        const r = await sim(
+            withBankNeeds(v => v.inv('Bones') > 0),
+            { timeline: opened([]) },
+        );
+        expect(r.result.status).toBe('done');
+    });
+});
+
 describe('requires', () => {
     test('a requirement that does not hold fails the plan naming it, before any phase', async () => {
         const r = await sim(needs({ 'woodcutting 5+': v => v.level('Woodcutting') >= 5 }));

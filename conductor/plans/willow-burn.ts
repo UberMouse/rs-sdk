@@ -12,6 +12,12 @@ export default definePlan({
     name: 'willow-burn',
     method: 'willow-draynor-burn',
     description: 'Draynor willows: chop until full, line-burn the willow logs, repeat.',
+    // the fetch phase withdraws these from the Draynor bank; a trout is the food it takes along
+    bankNeeds: [
+        { item: /^(Adamant|Mithril|Black|Steel) axe$/i, label: 'axe' },
+        { item: 'Tinderbox' },
+        { item: 'Trout' },
+    ],
     requires: { 'combat level 45+': v => (v.state.player?.combatLevel ?? 0) >= 45 },
     phases: [
         phase(

@@ -147,10 +147,18 @@ export interface Phase {
     maxFails?: number;
     /** Whether the runner settles after this phase's runs (see `PlanDef.settle`); default the plan's. */
     settle?: boolean;
+    /**
+     * Items this phase gets or makes (bought, spun, carved) that its params do not name, for the `assumed-items`
+     * warning (lib/plan-warnings.ts): a bank phase that withdraws one is then not assumed to find it in the bank.
+     * Documentation to the lint only; the runner does not read it.
+     */
+    obtains?: string[];
 }
 
 /** A phase's optional fields, as `phase()` takes them. */
-export type PhaseOptions = Partial<Pick<Phase, 'name' | 'when' | 'until' | 'onFail' | 'maxFails' | 'settle'>>;
+export type PhaseOptions = Partial<
+    Pick<Phase, 'name' | 'when' | 'until' | 'onFail' | 'maxFails' | 'settle' | 'obtains'>
+>;
 
 export const DEFAULT_MAX_FAILS = 3;
 export const DEFAULT_MAX_IDLE_PHASES = 3;
@@ -214,6 +222,23 @@ export function shortNeeds(s: BotWorldState, needs: PlanNeed[]): string[] {
     return out;
 }
 
+/**
+ * The bank needs a state and a bank record are short of, as `N Label (held H, bank B)` phrases: a need counts the pack,
+ * what is worn and the bank, so an item withdrawn since the bank was read still counts.
+ */
+export function shortBankNeeds(s: BotWorldState, bank: ReadonlyMap<string, number>, needs: PlanNeed[]): string[] {
+    const out: string[] = [];
+    for (const n of needs) {
+        const want = n.count ?? 1;
+        const re = pattern(n.item);
+        const held = heldCount(s, re);
+        let banked = 0;
+        for (const [name, count] of bank) if (re.test(name)) banked += count;
+        if (held + banked < want) out.push(`${want} ${needLabel(n)} (held ${held}, bank ${banked})`);
+    }
+    return out;
+}
+
 /** A `requires` entry to spread into it: the player's combat level is at least `n`. */
 export const combatAtLeast = (n: number): Record<string, Predicate> => ({
     [`combat level ${n}+`]: v => v.combatLevel >= n,
@@ -265,6 +290,15 @@ export interface PlanDef {
      */
     needs?: PlanNeed[];
     needsUnless?: Predicate;
+    /**
+     * Items the plan expects to find in the bank (gear a `bank` phase withdraws that no earlier phase obtains), counted
+     * over the pack, what is worn and the bank. The bank is not known until a phase has opened it, so this is checked at
+     * the first loop after it has been seen open (the plan's first bank phase), before any later phase is chosen: a
+     * short one ends the plan `failed` with `plan needs 1 Rune scimitar (held 0, bank 0)`. Named here, `assumed-items`
+     * (lib/plan-warnings.ts) takes the item as declared. `needsUnless` skips this check too. A plan that never opens
+     * the bank is never checked.
+     */
+    bankNeeds?: PlanNeed[];
     /**
      * The training method it runs: a method id of wiki/world/methods.ts, whose record lists this plan in its `plans`
      * (conductor/test/plans.test.ts checks both ways). `stats.ts --methods` sets its runs beside the method's floor.
@@ -896,6 +930,7 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
         phases: params.phases,
         requires: Object.keys(def.requires ?? {}),
         ...(def.needs?.length ? { needs: def.needs.map(needLabel) } : {}),
+        ...(def.bankNeeds?.length ? { bankNeeds: def.bankNeeds.map(needLabel) } : {}),
         stops,
     });
     startRateLogged = opts.tickRate?.get() !== undefined;
@@ -913,11 +948,14 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
     }
 
     // Start-only needs: a resumed plan (the gate holds) has used some up.
-    if (def.needs?.length) {
+    /** `bankNeeds` not yet checked: they wait for the first sight of the open bank. */
+    let bankNeedsPending = !!def.bankNeeds?.length;
+    if (def.needs?.length || def.bankNeeds?.length) {
         try {
             const fv = view(first);
             const resumed = def.needsUnless ? ask(null, 'needsUnless', () => def.needsUnless!(fv)) : false;
-            const short = resumed ? [] : shortNeeds(first, def.needs);
+            if (resumed) bankNeedsPending = false;
+            const short = resumed || !def.needs?.length ? [] : shortNeeds(first, def.needs);
             if (short.length) return finish('failed', `plan needs ${short.join(', ')}`);
         } catch (e) {
             if (e instanceof PredicateError) return finish('error', e.message);
@@ -970,6 +1008,12 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
                 return finish('done', PLAN_UNTIL);
             for (const [need, holds] of Object.entries(def.requires ?? {}))
                 if (!ask(null, `requires "${need}"`, () => holds(v))) return finish('failed', `plan requires ${need}`);
+            const banked = bankNeedsPending ? bankSeen.counts() : null;
+            if (banked) {
+                bankNeedsPending = false;
+                const short = shortBankNeeds(s, banked, def.bankNeeds ?? []);
+                if (short.length) return finish('failed', `plan needs ${short.join(', ')}`);
+            }
 
             /** What each phase's predicates answered, in plan order up to the one chosen, and what they read. */
             const checks: Record<string, string> = {};

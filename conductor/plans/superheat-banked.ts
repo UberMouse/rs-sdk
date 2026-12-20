@@ -20,6 +20,10 @@ export default definePlan({
     name: 'superheat-banked',
     method: 'superheat-iron-varrock-east-platebody',
     description: 'Banked iron ore: superheat at Varrock East bank, smith platebodies at the SE anvil, bank',
+    bankNeeds: [
+        { item: 'Nature rune', count: 30 },
+        { item: 'Iron ore', count: 25 },
+    ],
     requires: { 'Magic 43+': v => v.level('Magic') >= 43 },
     phases: [
         phase(

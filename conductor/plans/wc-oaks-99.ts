@@ -8,6 +8,7 @@ export default definePlan({
     description: 'Draynor oaks (logs dropped) to WC 99',
     method: 'oak-draynor-drop',
     requires: { 'combat level 5+': v => (v.state.player?.combatLevel ?? 0) >= 5 },
+    bankNeeds: [{ item: 'Adamant axe' }],
     until: v => v.level('Woodcutting') >= 99,
     phases: [
         phase(

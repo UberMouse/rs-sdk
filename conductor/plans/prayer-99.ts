@@ -16,6 +16,7 @@ export default definePlan({
     name: 'prayer-99',
     method: 'baby-blue-dragons-taverley',
     description: 'Prayer from baby blue dragon bones in Taverley Dungeon, food from Falador West',
+    bankNeeds: [{ item: 'Excalibur' }],
     until: v => v.level('Prayer') >= 99,
     requires: { 'Dusty key': v => v.inv('Dusty key') > 0 || !below(v) },
     phases: [

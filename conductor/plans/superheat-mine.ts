@@ -23,6 +23,7 @@ export default definePlan({
     name: 'superheat-mine',
     method: 'iron-se-varrock-superheat-platebody-bank',
     description: 'Mine iron at SE Varrock, superheat at the mine, smith platebodies at the SE anvil, bank East',
+    bankNeeds: [{ item: 'Nature rune', count: 30 }],
     requires: { 'Magic 43+': v => v.level('Magic') >= 43 },
     phases: [
         phase(
