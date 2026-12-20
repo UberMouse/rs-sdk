@@ -4,17 +4,14 @@
 // jug, bowl or bucket of water, `shape` uses soft clay on a potter's wheel and answers its make menu
 // (skill_multi3), `fire` uses an unfired item on a pottery oven. Each makes exactly one item per call:
 // shape clicks the make-1 button (the one labelled with the product) so the XP wait ends with the
-// item, and the oven's use-on-loc fires one item. Like `fletch`, shape owns its menu: an open chat-modal
-// menu freezes the player's queues until a packet closes it, so it closes the menu on every path that
-// leaves it open, and a stale one before it starts. The dialog guard leaves a skill make menu alone
-// (isSkillMenu). A level-up that lands on the shaping tick is the guard's, not the op's.
-import { resolveSkillDialogProduct, skillDialogProductLabels } from '../../sdk/action-quantity';
-import type { ActionResult, BotWorldState, NearbyLoc } from '../../sdk/types';
+// item, and the oven's use-on-loc fires one item. Shape's menu is skill-menu.ts's, as `fletch`'s is. A
+// level-up that lands on the shaping tick is the dialog guard's, not the op's.
+import type { BotWorldState, NearbyLoc } from '../../sdk/types';
 import { type Op, send, wait } from '../core/op';
 import { countItems, findSkill, TICK_MS } from '../lib/util';
-import type { ActionContext, Failure } from './context';
-import { isSkillMenu } from './dismiss';
-import { CANT_REACH, dialogSince, messageCursor, messageSince } from './messages';
+import type { ActionContext, Failure, ReasonOf } from './context';
+import { CANT_REACH, messageCursor, messageSince } from './messages';
+import { MENU_CLOSE_TICKS, skillMenu } from './skill-menu';
 
 /** Pottery products, by the make menu's labels. `unfired` and `fired` are the exact inventory item names. */
 export const POTTERY_PRODUCTS = ['pot', 'pie dish', 'bowl'] as const;
@@ -34,8 +31,7 @@ export const unfiredOf = (product: PotteryProduct) => new RegExp(`^${POTTERY[pro
 export const SOFTEN_WAIT_TICKS = 8;
 /** Ticks to wait for the make menu: fletching's 5s, doubled because the wait includes the walk up to the wheel. */
 export const SHAPE_MENU_TICKS = Math.ceil(10_000 / TICK_MS);
-/** Ticks a closeModal gets to take the make menu away. */
-export const SHAPE_CLOSE_TICKS = 5;
+export const SHAPE_CLOSE_TICKS = MENU_CLOSE_TICKS;
 /** The shaping queue's 2-tick delay, with room for lag. */
 export const SHAPE_MAKE_TICKS = 12;
 /** An oven use is 2 + 2 ticks of animation and delay, plus the walk up to the oven. */
@@ -50,7 +46,6 @@ const SOFTENED = /soft workable clay/i;
 const NOTHING = /nothing interesting happens/i;
 
 const xpOf = (s: BotWorldState) => findSkill(s, 'Crafting')?.experience ?? 0;
-const label = (text: string) => text.replaceAll('\\n', '').trim();
 
 export type SoftenResult = { ok: true } | Failure<'no-clay' | 'no-water' | 'send-failed' | 'timeout'>;
 
@@ -94,92 +89,38 @@ export type ShapeResult =
           | 'timeout'
       >;
 
-/** Closes the open modal and waits (bounded) for the make menu to go; the caller checks whether it did. */
-function* closeMenu(): Op<ActionResult> {
-    const sent = yield* send({ type: 'closeModal', reason: 'close make menu' });
-    if (sent.success) yield* wait('make menu closed', st => !isSkillMenu(st.dialog), SHAPE_CLOSE_TICKS);
-    return sent;
-}
-
 /** Uses soft clay on the potter's wheel `wheel`, picks `product` in its menu and waits for the Crafting XP: one item. */
 export function* shape(ctx: ActionContext, wheel: NearbyLoc, product: PotteryProduct): Op<ShapeResult> {
     const s = ctx.state();
     const clay = s.inventory.find(i => SOFT_CLAY.test(i.name));
     if (!clay) return { ok: false, reason: 'no-clay', message: 'No soft clay in inventory' };
-    const xpBefore = xpOf(s);
-    const cursor = messageCursor(s);
-    const said = (st: BotWorldState, pattern: RegExp) =>
-        messageSince(st, cursor, pattern) ?? dialogSince(st, cursor, pattern);
-
-    if (isSkillMenu(s.dialog)) {
-        const closed = yield* closeMenu();
-        if (!closed.success) return { ok: false, reason: 'send-failed', message: closed.message };
-        if (isSkillMenu(ctx.state().dialog))
-            return { ok: false, reason: 'timeout', message: 'A make menu was already open and would not close' };
-    }
-
-    let used = false;
-    let clicked = false;
-    try {
-        const sent = yield* send({
+    const r = yield* skillMenu<ReasonOf<ShapeResult>>(ctx, s, {
+        skill: 'Crafting',
+        name: 'pottery',
+        open: {
             type: 'useItemOnLoc',
             itemSlot: clay.slot,
             x: wheel.x,
             z: wheel.z,
             locId: wheel.id,
             reason: `use ${clay.name} on ${wheel.name}`,
-        });
-        if (!sent.success) return { ok: false, reason: 'send-failed', message: sent.message };
-        used = true;
-        const menu = yield* wait(
-            'pottery menu',
-            st =>
-                isSkillMenu(st.dialog) ||
-                !!messageSince(st, cursor, CANT_REACH) ||
-                !!said(st, NOT_ALLOWED) ||
-                !!messageSince(st, cursor, NOTHING),
-            SHAPE_MENU_TICKS,
-        );
-        if (!isSkillMenu(menu.state.dialog)) {
-            if (messageSince(menu.state, cursor, CANT_REACH))
-                return { ok: false, reason: 'cant-reach', message: `Cannot reach ${wheel.name}` };
-            const denied = said(menu.state, NOT_ALLOWED);
-            if (denied) return { ok: false, reason: 'not-allowed', message: denied };
-            return { ok: false, reason: 'no-menu', message: 'Pottery menu did not open' };
-        }
-        const options = menu.state.dialog.options;
-        const choice = resolveSkillDialogProduct(options, product);
-        if (!choice) {
-            const available = skillDialogProductLabels(options)
-                .map(l => `"${label(l)}"`)
-                .join(', ');
-            return {
-                ok: false,
-                reason: 'no-product',
-                message: `No pottery product matched "${product}". Available: ${available}`,
-            };
-        }
-        const click = yield* send({
-            type: 'clickDialogOption',
-            optionIndex: choice.index,
-            reason: `shape ${label(choice.text)}`,
-        });
-        if (!click.success) return { ok: false, reason: 'send-failed', message: click.message };
-        clicked = true;
-        const made = yield* wait(
-            `shape ${product}`,
-            st => xpOf(st) > xpBefore || !!said(st, TOO_LOW),
-            SHAPE_MAKE_TICKS,
-        );
-        const xpGained = xpOf(made.state) - xpBefore;
-        if (xpGained > 0) return { ok: true, xpGained };
-        const tooLow = said(made.state, TOO_LOW);
-        if (tooLow) return { ok: false, reason: 'level-too-low', message: tooLow };
-        return { ok: false, reason: 'timeout', message: 'Shaping timed out' };
-    } finally {
-        // The menu is the op's from the use until the click answers it: a bailout or a cancel must not leave it open.
-        if (used && !clicked && isSkillMenu(ctx.state().dialog)) yield* closeMenu();
-    }
+        },
+        menuTicks: SHAPE_MENU_TICKS,
+        refusals: [
+            { reason: 'cant-reach', pattern: CANT_REACH, message: `Cannot reach ${wheel.name}` },
+            { reason: 'not-allowed', pattern: NOT_ALLOWED, dialogs: true },
+            // "Nothing interesting happens" ends the wait as the menu not opening.
+            { reason: 'no-menu', pattern: NOTHING, message: 'Pottery menu did not open' },
+        ],
+        noMenu: 'Pottery menu did not open',
+        product,
+        clickReason: chosen => `shape ${chosen}`,
+        makeLabel: () => `shape ${product}`,
+        makeTicks: SHAPE_MAKE_TICKS,
+        makeRefusals: [{ reason: 'level-too-low', pattern: TOO_LOW, dialogs: true }],
+        timeout: 'Shaping timed out',
+    });
+    return r.ok ? { ok: true, xpGained: r.xpGained } : r;
 }
 
 export type FireResult =
