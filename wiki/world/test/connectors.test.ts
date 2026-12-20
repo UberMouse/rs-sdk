@@ -12,6 +12,7 @@ import { parseConstants } from '../sources/constants';
 import { coordTile, tileCoord } from '../sources/runescript';
 import { parseCallables, parseTriggers } from '../sources/triggers';
 import type { Feature, Tile } from '../types';
+import { at, lineOf } from './grid';
 
 // Scripts in the three forms ladders+stairs/scripts/*.rs2 use (tables keyed by the loc's tile, jumps
 // relative to the player or the loc, labels called with coords), and the constructs that stop them.
@@ -106,10 +107,6 @@ const STAIRS_FILE = 'ladders+stairs/scripts/stairs.rs2';
 const triggers = [...parseTriggers(LADDERS_FILE, LADDERS), ...parseTriggers(STAIRS_FILE, STAIRS)];
 const callables = [...parseCallables(LADDERS_FILE, LADDERS), ...parseCallables(STAIRS_FILE, STAIRS)];
 
-/** `file:line` of the first line of `text` holding `needle`. */
-const lineOf = (file: string, text: string, needle: string): string =>
-    `${file}:${text.split('\n').findIndex(l => l.includes(needle)) + 1}`;
-
 const configs = new Map<string, Config>([
     ['ladder', { op1: ['Climb-up'] }],
     ['laddertop', { op1: ['Climb-down'] }],
@@ -123,7 +120,6 @@ const configs = new Map<string, Config>([
 ]);
 const size = locSizes(configs);
 
-const at = (level: number, x: number, z: number): Tile => ({ level, x, z });
 const loc = (config: string, tile: Tile, rotation = 0): Feature => ({
     source: 'loc',
     id: 1,

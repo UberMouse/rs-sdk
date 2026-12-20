@@ -8,7 +8,6 @@ import { GATES, LOADOUT_PROCS, QUEST_OVERRIDES } from '../gates';
 import { SCRIPTS } from '../paths';
 import { locSizes } from '../place';
 import { toolCheckers } from '../sources/conditions';
-import { readConfigs } from '../sources/configs';
 import { readConstants } from '../sources/constants';
 import { deriveGateLandings, type GateLandingInput } from '../sources/gate-landings';
 import { placeGates, scanGates, type GateScanInput } from '../sources/gate-scan';
@@ -18,6 +17,7 @@ import { deriveQuests, scanQuestCalls } from '../sources/quests';
 import { coordTile } from '../sources/runescript';
 import { parseCallables, parseQueues, parseTriggers, readScripts } from '../sources/triggers';
 import type { Gate, Tile } from '../types';
+import { configs } from './real';
 
 // Built when the file loads, where no timeout applies (as world.real.test.ts does).
 const scripts = readScripts();
@@ -28,12 +28,12 @@ const { quests } = deriveQuests({
     scan: scanQuestCalls(scripts),
     constants,
     varps: readPack('varp'),
-    varbits: readConfigs('varbit'),
+    varbits: configs('varbit'),
     overrides: QUEST_OVERRIDES,
     decreasing: {},
 });
-const locConfigs = readConfigs('loc');
-const objConfigs = readConfigs('obj');
+const locConfigs = configs('loc');
+const objConfigs = configs('obj');
 const { tools } = toolCheckers(
     callables,
     new Map([...objConfigs].flatMap(([obj, cfg]) => (cfg.category?.[0] ? [[obj, cfg.category[0]]] : []))),
@@ -45,7 +45,7 @@ const scan: GateScanInput = {
     constants,
     quests,
     loadoutProcs: LOADOUT_PROCS,
-    names: new Set([...objConfigs.keys(), ...locConfigs.keys(), ...readConfigs('npc').keys()]),
+    names: new Set([...objConfigs.keys(), ...locConfigs.keys(), ...configs('npc').keys()]),
     tools,
 };
 const candidates = scanGates(scan);

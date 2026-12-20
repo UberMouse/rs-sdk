@@ -4,6 +4,13 @@ import { wallTiles, type ReachCollision } from '../reach';
 import type { Tile } from '../types';
 
 export const at = (level: number, x: number, z: number): Tile => ({ level, x, z });
+
+/** `file:line` of the first line of `text` holding `needle`, from the line holding `after` on. */
+export const lineOf = (file: string, text: string, needle: string, after = ''): string => {
+    const lines = text.split('\n');
+    const from = lines.findIndex(l => l.includes(after));
+    return `${file}:${lines.findIndex((l, i) => i >= from && l.includes(needle)) + 1}`;
+};
 const key = (l: number, x: number, z: number) => `${l} ${x} ${z}`;
 
 /**

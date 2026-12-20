@@ -3,11 +3,11 @@
 import { describe, expect, test } from 'bun:test';
 import { OVERRIDES } from '../../../conductor/lib/banks';
 import { EXPECTED_UNREACHED } from '../areas';
-import { loadWorld } from '../load';
 import { resolveSiteKeys, type SiteKey } from '../site-key';
 import type { Site, World } from '../types';
+import { realWorld } from './real';
 
-const world = loadWorld();
+const world = realWorld();
 const keys: SiteKey[] = [
     ...EXPECTED_UNREACHED.flatMap(e => ('site' in e ? [e.site] : [])),
     ...OVERRIDES.map(([key]) => key),

@@ -1,18 +1,18 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { loadWorld } from '../load';
 import { ModelError } from '../model/family';
 import { readSpots } from '../model/families/fishing';
-import { buildFamilies, readGameData } from '../model/families/index';
+import { buildFamilies } from '../model/families/index';
 import { profileAt, readTools } from '../model/profile';
 import { SCRIPTS } from '../paths';
 import { first } from '../sources/configs';
 import type { Site } from '../types';
+import { realWorld, gameData } from './real';
 
-const data = readGameData();
+const data = gameData();
 const families = buildFamilies(data);
-const world = loadWorld();
+const world = realWorld();
 const tools = readTools(data.objs);
 const script = (file: string): string => readFileSync(join(SCRIPTS, file), 'utf8');
 const row = (name: string) => data.dbrows.find(r => r.row === name)!.data;

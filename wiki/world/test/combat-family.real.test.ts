@@ -1,10 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { loadWorld } from '../load';
 import { expectedSwings, hitpointsXpPerKill, type Swing } from '../model/combat';
 import { DEATH_SOURCE, MELEE_IMMUNE_NPC, readDeathTicks } from '../model/families/combat';
-import { buildFamilies, readGameData } from '../model/families/index';
+import { buildFamilies } from '../model/families/index';
 import { ModelError, ProfileError, type ActionModel } from '../model/family';
 import { readEquipment } from '../model/items';
 import { readNpcCombat } from '../model/npcs';
@@ -13,10 +12,11 @@ import { resourceCap } from '../model/rate';
 import { SKILLS, type Skill } from '../model/server';
 import { SCRIPTS } from '../paths';
 import type { Site } from '../types';
+import { realWorld, gameData } from './real';
 
-const data = readGameData();
+const data = gameData();
 const combat = buildFamilies(data).get('combat')!;
-const world = loadWorld();
+const world = realWorld();
 const tools = readTools(data.objs);
 const npcs = readNpcCombat(data);
 const equipment = readEquipment(data);

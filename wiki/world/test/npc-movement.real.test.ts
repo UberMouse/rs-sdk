@@ -1,15 +1,14 @@
 // Npc movement over the real game data and the committed world.json: wander, respawn and scripted moves as the
 // reader takes them from the configs and scripts, and the roam every npc cluster and npc site carries.
 import { describe, expect, test } from 'bun:test';
-import { loadWorld } from '../load';
-import { readConfigs } from '../sources/configs';
 import { readConstants } from '../sources/constants';
 import { npcMovements, readMovementDefaults } from '../sources/npc-movement';
 import { readScripts } from '../sources/triggers';
 import type { NpcRoam, Rect } from '../types';
+import { realWorld, configs } from './real';
 
-const world = loadWorld();
-const movements = npcMovements(readConfigs('npc'), readScripts(), readMovementDefaults(), readConstants());
+const world = realWorld();
+const movements = npcMovements(configs('npc'), readScripts(), readMovementDefaults(), readConstants());
 const npcSites = world.sites.filter(s => s.features.every(i => world.features[i]!.source === 'npc'));
 
 describe('npcMovements', () => {

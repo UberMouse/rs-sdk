@@ -4,22 +4,20 @@
 import { describe, expect, test } from 'bun:test';
 import { reachCollision } from '../collision';
 import { wayFinder } from '../distance';
-import { loadWorld } from '../load';
 import { agility, lapOf, triggerFor } from '../model/families/agility';
-import { readGameData } from '../model/families/index';
 import type { Profile } from '../model/profile';
 import { SKILLS, type Skill } from '../model/server';
 import { locSizes } from '../place';
 import { codeOf } from '../classify';
 import { reachGraph } from '../reach';
-import { readConfigs } from '../sources/configs';
 import { parseCallables, parseTriggers } from '../sources/triggers';
 import type { Site, Tile } from '../types';
 import { tileKey } from '../util';
+import { realWorld, gameData, configs } from './real';
 
-const world = loadWorld();
-const finder = wayFinder(reachGraph({ world, collision: reachCollision, size: locSizes(readConfigs('loc')) }));
-const data = readGameData();
+const world = realWorld();
+const finder = wayFinder(reachGraph({ world, collision: reachCollision, size: locSizes(configs('loc')) }));
+const data = gameData();
 const family = agility(data);
 
 const course = (name: string): Site => {

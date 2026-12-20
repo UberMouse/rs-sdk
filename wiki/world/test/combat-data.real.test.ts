@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test';
-import { readGameData } from '../model/families/index';
 import { STYLE_SKILLS } from '../model/combat';
 import { readBoneXp, readCombatStyles, readEquipment, UNARMED_ATTACK_RATE } from '../model/items';
 import { NPC_DEFAULTS, readNpcCombat } from '../model/npcs';
+import { gameData } from './real';
 
-const data = readGameData();
+const data = gameData();
 const npcs = readNpcCombat(data);
 const equipment = readEquipment(data);
 const styles = readCombatStyles(data);

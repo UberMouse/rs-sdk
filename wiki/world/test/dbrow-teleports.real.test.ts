@@ -5,12 +5,12 @@
 import { describe, expect, test } from 'bun:test';
 import { EXPECTED_UNREACHED } from '../areas';
 import { TRANSPORTS_OUT_OF_SCOPE } from '../gates';
-import { loadWorld } from '../load';
 import { readDbrows } from '../sources/dbrows';
 import { coordTile } from '../sources/runescript';
 import type { Crossing } from '../types';
+import { realWorld } from './real';
 
-const world = loadWorld();
+const world = realWorld();
 const runes = new Map(
     readDbrows()
         .filter(r => r.table === 'runecraft_table')

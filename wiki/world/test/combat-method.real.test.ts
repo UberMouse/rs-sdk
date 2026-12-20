@@ -4,10 +4,8 @@
 // giant's calibration record (methods.ts CALIBRATIONS), none without it.
 import { describe, expect, test } from 'bun:test';
 import { reachCollision } from '../collision';
-import { loadWorld } from '../load';
 import { CALIBRATIONS, type MethodDef } from '../methods';
 import { combatLevel } from '../model/combat';
-import { readGameData } from '../model/families/index';
 import { legFinder } from '../model/legs';
 import {
     agrees,
@@ -28,14 +26,14 @@ import { locSizes } from '../place';
 import { methodQuery } from '../query';
 import { reachGraph } from '../reach';
 import { questFacts } from '../requirements';
-import { readConfigs } from '../sources/configs';
+import { realWorld, gameData, configs } from './real';
 
-const world = loadWorld();
-const data = readGameData();
+const world = realWorld();
+const data = gameData();
 const model = methodModel(data);
 const ctx: MethodContext = { world, ...model, quests: questFacts(world.quests) };
 const legs = legFinder(
-    reachGraph({ world, collision: reachCollision, size: locSizes(readConfigs('loc')) }),
+    reachGraph({ world, collision: reachCollision, size: locSizes(configs('loc')) }),
     world.crossings,
 );
 

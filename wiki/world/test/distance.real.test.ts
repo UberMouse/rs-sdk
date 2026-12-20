@@ -3,15 +3,14 @@
 import { describe, expect, test } from 'bun:test';
 import { reachCollision } from '../collision';
 import { nearestSinks } from '../distance';
-import { loadWorld } from '../load';
 import { locSizes } from '../place';
 import { reachGraph } from '../reach';
-import { readConfigs } from '../sources/configs';
 import { cameFromContext } from '../sources/npc-teleports';
 import type { Tile } from '../types';
+import { realWorld, configs } from './real';
 
-const world = loadWorld();
-const graph = reachGraph({ world, collision: reachCollision, size: locSizes(readConfigs('loc')) });
+const world = realWorld();
+const graph = reachGraph({ world, collision: reachCollision, size: locSizes(configs('loc')) });
 // As the build searches them: a context takes the essence mine's came-from requirements.
 const context = cameFromContext(world.crossings);
 const { nearest } = nearestSinks(graph, world.sites, { context });

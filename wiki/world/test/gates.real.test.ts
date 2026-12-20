@@ -3,13 +3,13 @@
 import { describe, expect, test } from 'bun:test';
 import { GATES, LOADOUT_PROCS, QUEST_OVERRIDES, USE_GATES } from '../gates';
 import { toolCheckers } from '../sources/conditions';
-import { readConfigs } from '../sources/configs';
 import { readConstants } from '../sources/constants';
 import { CROSS, gatedSets, placeGates, reviewGates, scanGates, type CuratedGate } from '../sources/gate-scan';
 import { readAllMapSquares } from '../sources/maps';
 import { readPack } from '../sources/packs';
 import { deriveQuests, scanQuestCalls } from '../sources/quests';
 import { parseCallables, parseQueues, parseTriggers, readScripts } from '../sources/triggers';
+import { configs as realConfigs } from './real';
 
 const scripts = readScripts();
 const triggers = scripts.flatMap(([f, t]) => parseTriggers(f, t));
@@ -19,12 +19,12 @@ const { quests } = deriveQuests({
     scan: scanQuestCalls(scripts),
     constants,
     varps: readPack('varp'),
-    varbits: readConfigs('varbit'),
+    varbits: realConfigs('varbit'),
     overrides: QUEST_OVERRIDES,
     decreasing: {},
 });
-const locConfigs = readConfigs('loc');
-const objConfigs = readConfigs('obj');
+const locConfigs = realConfigs('loc');
+const objConfigs = realConfigs('obj');
 const { tools, skipped } = toolCheckers(
     callables,
     new Map([...objConfigs].flatMap(([obj, cfg]) => (cfg.category?.[0] ? [[obj, cfg.category[0]]] : []))),
@@ -36,7 +36,7 @@ const candidates = scanGates({
     constants,
     quests,
     loadoutProcs: LOADOUT_PROCS,
-    names: new Set([...objConfigs.keys(), ...locConfigs.keys(), ...readConfigs('npc').keys()]),
+    names: new Set([...objConfigs.keys(), ...locConfigs.keys(), ...realConfigs('npc').keys()]),
     tools,
 });
 const scanned = (trigger: string) => candidates.find(c => c.trigger === trigger);

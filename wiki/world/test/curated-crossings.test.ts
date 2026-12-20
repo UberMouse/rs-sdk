@@ -10,7 +10,7 @@ import { deriveCuratedCrossings, refuseDerivedTwins, type CuratedCrossing } from
 import { scanTrigger, type GateScanInput } from '../sources/gate-scan';
 import { parseCallables, parseTriggers } from '../sources/triggers';
 import type { Tile } from '../types';
-import { at, Grid } from './grid';
+import { at, Grid, lineOf as lineIn } from './grid';
 
 const FILE = 'areas/area_test/scripts/test.rs2';
 const SCRIPT = `[opnpc1,pilot]
@@ -40,7 +40,7 @@ if(inzone(0_50_50_2_2, 0_50_50_3_3, coord) = true) {
 p_teleport(map_findsquare($dest, 0, 1, ^map_findsquare_lineofwalk));
 `;
 /** `FILE:<line>` of the first line holding `needle`. */
-const lineOf = (needle: string): string => `${FILE}:${SCRIPT.split('\n').findIndex(l => l.includes(needle)) + 1}`;
+const lineOf = (needle: string): string => lineIn(FILE, SCRIPT, needle);
 
 const constant = (value: string): Constant => ({ value, at: 'test.constant:1' });
 const CONSTANTS = new Map([

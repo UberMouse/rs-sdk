@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import { classifier } from '../classify';
-import { readConfigs } from '../sources/configs';
 import { readDbrows } from '../sources/dbrows';
 import { readCourses } from '../sources/courses';
 import { readCallables, readTriggers } from '../sources/triggers';
+import { configs as realConfigs } from './real';
 
-const locConfigs = readConfigs('loc');
-const npcConfigs = readConfigs('npc');
+const locConfigs = realConfigs('loc');
+const npcConfigs = realConfigs('npc');
 const triggers = readTriggers();
 const callables = readCallables();
 const c = classifier({

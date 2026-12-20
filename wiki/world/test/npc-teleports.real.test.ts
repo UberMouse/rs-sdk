@@ -5,13 +5,13 @@
 // came-from.
 import { describe, expect, test } from 'bun:test';
 import { TRANSPORTS_OUT_OF_SCOPE } from '../gates';
-import { loadWorld } from '../load';
 import { CAME_FROM } from '../requirements';
 import { readConstants } from '../sources/constants';
 import { coordTile } from '../sources/runescript';
 import type { Tile } from '../types';
+import { realWorld } from './real';
 
-const world = loadWorld();
+const world = realWorld();
 const rows = world.crossings.filter(c => c.source.startsWith('skill_runecraft/scripts/essence_mine.rs2:'));
 const MINE = world.areas.find(a => a.id === 'rune-essence-mine')!.rects[0]!;
 const inMine = (t: Tile) => t.level === 0 && t.x >= MINE.x1 && t.x <= MINE.x2 && t.z >= MINE.z1 && t.z <= MINE.z2;

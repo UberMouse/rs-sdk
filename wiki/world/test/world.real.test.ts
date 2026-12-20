@@ -9,7 +9,6 @@ import { buildWorld, COVERED } from '../build';
 import { reachCollision, siteCollision } from '../collision';
 import { SCRIPTS, WIKI } from '../paths';
 import { locSizes } from '../place';
-import { readConfigs } from '../sources/configs';
 import { readDbrows } from '../sources/dbrows';
 import { readAllMapSquares } from '../sources/maps';
 import { readPack } from '../sources/packs';
@@ -17,6 +16,7 @@ import { readCallables, readTriggers } from '../sources/triggers';
 import { coord } from '../reach';
 import { damageAt } from '../roll';
 import type { Feature, Site, Tile } from '../types';
+import { configs } from './real';
 
 // Built when the file loads, where no timeout applies: the build reads all the game data, 3-4s here,
 // too close to the 5s bun gives a beforeAll hook (and bun-types 1.2 declares no hook timeout).
@@ -408,7 +408,7 @@ describe('banks', () => {
         // centre and banks.ts has (3185, 3436) at the row's south end. Each reaches a booth by the engine's reach
         // test (collision.real.test.ts pins the banks.ts one), so that test is the check. A site of bankers only
         // has no loc to reach.
-        const size = locSizes(readConfigs('loc'));
+        const size = locSizes(configs('loc'));
         const banks = new Map(sitesOf('bank').map(s => [s.id, s]));
         for (const b of BANKS) {
             const tile = b.stand;

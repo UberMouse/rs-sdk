@@ -12,7 +12,7 @@ import type { Constant } from '../sources/constants';
 import { cameFromContext, deriveNpcTeleports, joinWaysIn, type NpcTeleport } from '../sources/npc-teleports';
 import { parseCallables, parseTriggers } from '../sources/triggers';
 import type { Crossing, Tile } from '../types';
-import { at, Grid } from './grid';
+import { at, Grid, lineOf as lineIn } from './grid';
 
 const FILE = 'skill_test/scripts/test_mine.rs2';
 const SCRIPT = `[label,test_teleport](coord $back)
@@ -45,7 +45,7 @@ def_coord $coord = map_findsquare(%test_back, 0, 2, ^map_findsquare_lineofwalk);
 p_telejump($coord);
 `;
 /** `FILE:<line>` of the first line holding `needle`. */
-const lineOf = (needle: string): string => `${FILE}:${SCRIPT.split('\n').findIndex(l => l.includes(needle)) + 1}`;
+const lineOf = (needle: string): string => lineIn(FILE, SCRIPT, needle);
 
 const ENTRY: NpcTeleport = {
     label: 'test_teleport',

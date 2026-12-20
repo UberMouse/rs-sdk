@@ -5,21 +5,21 @@ import { describe, expect, test } from 'bun:test';
 import { UNCLAIMED_ALLOW } from '../allow';
 import { applyConfigAllow, crossedConfigs, placedConfigs, unclaimedTriggers } from '../checks';
 import { classification } from '../classify';
-import { loadWorld } from '../load';
-import { first, readConfigs } from '../sources/configs';
+import { first } from '../sources/configs';
 import { readCourses } from '../sources/courses';
 import { readDbrows } from '../sources/dbrows';
 import { readAllMapSquares } from '../sources/maps';
 import { readPack } from '../sources/packs';
 import { parseCallables, parseTriggers, readScripts } from '../sources/triggers';
+import { realWorld, configs } from './real';
 
-const configs = { loc: readConfigs('loc'), npc: readConfigs('npc') };
+const byKind = { loc: configs('loc'), npc: configs('npc') };
 const scripts = readScripts();
 const triggers = scripts.flatMap(([f, text]) => parseTriggers(f, text));
 const callables = scripts.flatMap(([f, text]) => parseCallables(f, text));
 const classified = classification({
-    locConfigs: configs.loc,
-    npcConfigs: configs.npc,
+    locConfigs: byKind.loc,
+    npcConfigs: byKind.npc,
     dbrows: readDbrows(),
     triggers,
     callables,
@@ -29,7 +29,12 @@ const map = readAllMapSquares();
 const packs = { loc: readPack('loc'), npc: readPack('npc') };
 const placed = placedConfigs(map, packs);
 // The crossings the build modelled, as world.json has them.
-const found = unclaimedTriggers({ placed, configs, classification: classified, crossed: crossedConfigs(loadWorld()) });
+const found = unclaimedTriggers({
+    placed,
+    configs: byKind,
+    classification: classified,
+    crossed: crossedConfigs(realWorld()),
+});
 const detail = new Map(found.map(f => [f.config, f.detail]));
 
 /** The placed configs of `on` with a trigger in `file`. */
@@ -46,7 +51,7 @@ describe('unclaimed triggers', () => {
     });
 
     test('finds every placed loc of category well (audit B2)', () => {
-        const wells = [...placed.loc].filter(c => first(configs.loc.get(c), 'category') === 'well');
+        const wells = [...placed.loc].filter(c => first(byKind.loc.get(c), 'category') === 'well');
         expect(wells.sort()).toEqual(['desertwell', 'well']);
         for (const c of wells) expect(detail.get(`loc ${c}`)).toContain('[oplocu,_well] use');
     });

@@ -14,6 +14,7 @@ import { scanGates, scanTrigger, type GateScanInput } from '../sources/gate-scan
 import { coordTile } from '../sources/runescript';
 import { parseCallables, parseTriggers } from '../sources/triggers';
 import type { Gate, Tile } from '../types';
+import { lineOf as lineIn } from './grid';
 
 const FILE = 'areas/test.rs2';
 const SCRIPT = `[oploc1,gnomelog]
@@ -125,11 +126,7 @@ if (loc_find($merge_pos, loc_type) = true) {
 damage(uid, 1, $amount);
 `;
 /** `file:line` of the first line of SCRIPT holding `needle`, from the line holding `after` on. */
-const lineOf = (needle: string, after = ''): string => {
-    const lines = SCRIPT.split('\n');
-    const from = lines.findIndex(l => l.includes(after));
-    return `${FILE}:${lines.findIndex((l, i) => i >= from && l.includes(needle)) + 1}`;
-};
+const lineOf = (needle: string, after = ''): string => lineIn(FILE, SCRIPT, needle, after);
 
 const scan: GateScanInput = {
     triggers: parseTriggers(FILE, SCRIPT),

@@ -3,19 +3,18 @@
 import { describe, expect, test } from 'bun:test';
 import { EXPECTED_UNREACHED } from '../areas';
 import { reachCollision } from '../collision';
-import { loadWorld } from '../load';
 import { locSizes } from '../place';
 import { fillReach, LUMBRIDGE_SPAWN, MAX_SETS, type ReachInput } from '../reach';
 import { siteKeyMatches } from '../site-key';
-import { readConfigs } from '../sources/configs';
 import type { Tile, World } from '../types';
+import { at } from './grid';
+import { realWorld, configs } from './real';
 
-const world = loadWorld();
-const size = locSizes(readConfigs('loc'));
+const world = realWorld();
+const size = locSizes(configs('loc'));
 const fill = (w: ReachInput['world'] = world) => fillReach({ world: w, collision: reachCollision, size });
 const reach = fill();
 
-const at = (level: number, x: number, z: number): Tile => ({ level, x, z });
 const stand = (id: string): Tile => {
     const s = world.sites.find(site => site.id === id);
     if (!s?.stand) throw new Error(`no site ${id} with a stand`);

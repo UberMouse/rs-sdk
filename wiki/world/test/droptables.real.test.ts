@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test';
-import { readGameData } from '../model/families/index';
 import { parseConfigs } from '../sources/configs';
 import { readDropTables, type DropContext } from '../sources/droptables';
+import { gameData } from './real';
 
 // Paths are under server/content/scripts/drop tables/scripts/ unless they say otherwise.
-const data = readGameData();
+const data = gameData();
 const tables = readDropTables(data);
 
 /** The counts are `expected` exactly (to float rounding), no obj more or less. */

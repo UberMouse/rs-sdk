@@ -2,7 +2,6 @@
 // sources/loadout.ts), and the curated transports (gates.ts) placed on the real spawns.
 import { describe, expect, test } from 'bun:test';
 import { CURATED_TRANSPORTS, LOADOUT_PROCS, QUEST_OVERRIDES, TRANSPORTS_OUT_OF_SCOPE } from '../gates';
-import { readConfigs } from '../sources/configs';
 import { readConstants } from '../sources/constants';
 import { deriveLoadoutRules } from '../sources/loadout';
 import { readAllMapSquares } from '../sources/maps';
@@ -11,6 +10,7 @@ import { deriveQuests, scanQuestCalls } from '../sources/quests';
 import { curatedTransports, deriveSails } from '../sources/transports';
 import { parseCallables, parseTriggers, readScripts } from '../sources/triggers';
 import type { Transport } from '../types';
+import { configs } from './real';
 
 const scripts = readScripts();
 const triggers = scripts.flatMap(([f, t]) => parseTriggers(f, t));
@@ -31,7 +31,7 @@ const { quests } = deriveQuests({
     scan: scanQuestCalls(scripts),
     constants,
     varps: readPack('varp'),
-    varbits: readConfigs('varbit'),
+    varbits: configs('varbit'),
     overrides: QUEST_OVERRIDES,
     decreasing: {},
 });
@@ -40,7 +40,7 @@ const sails = deriveSails({
     triggers,
     callables,
     constants,
-    npcConfigs: readConfigs('npc'),
+    npcConfigs: configs('npc'),
     spawns,
     quests,
     loadoutProcs: LOADOUT_PROCS,

@@ -4,10 +4,10 @@
 // what each needs; and the transports left out of scope are only the Trawler's and Holgart's.
 import { describe, expect, test } from 'bun:test';
 import { TRANSPORTS_OUT_OF_SCOPE } from '../gates';
-import { loadWorld } from '../load';
 import type { Crossing } from '../types';
+import { realWorld } from './real';
 
-const world = loadWorld();
+const world = realWorld();
 const site = (id: string) => world.sites.find(s => s.id === id)!;
 const rowsBy = (source: string): Crossing[] => world.crossings.filter(c => c.source.startsWith(source));
 const button = (c: Crossing) => (c.act.kind === 'interface' ? c.act.component : '');

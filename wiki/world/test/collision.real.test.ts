@@ -1,9 +1,10 @@
 import { expect, test } from 'bun:test';
 import { collisionPaths } from '../../../conductor/actions/paths';
 import { reachCollision, siteCollision } from '../collision';
-import { first, readConfigs } from '../sources/configs';
+import { first } from '../sources/configs';
 import { readAllMapSquares } from '../sources/maps';
 import { readPack } from '../sources/packs';
+import { configs } from './real';
 
 // A Varrock West bank booth: `0 50 44: 2213 10 3` in server/content/maps/m49_53.jm2 (loc 2213 is
 // bankbooth in server/content/pack/loc.pack), a 1x1 centrepiece turned to angle 3, with no forceapproach.
@@ -37,7 +38,7 @@ test('a tile in a zone with no collision data is not walkable', () => {
 test('every placed closed diagonal door is a door the walk knows', () => {
     // A shape-9 door's tile stays blocked unless sdk/collision-data.json lists it; the plain door script opens every
     // door_closed loc (doors/scripts/doors.rs2:1).
-    const locs = readConfigs('loc');
+    const locs = configs('loc');
     const names = readPack('loc').name;
     const placed = readAllMapSquares().locs.filter(l => {
         const config = l.shape === 9 ? names.get(l.id) : undefined;

@@ -11,6 +11,7 @@ import { scanGates, type GateScanInput } from '../sources/gate-scan';
 import { coordTile } from '../sources/runescript';
 import { parseCallables, parseQueues, parseTriggers } from '../sources/triggers';
 import type { Gate, Quest, Tile } from '../types';
+import { lineOf as lineIn } from './grid';
 
 const SCRIPT = `[oploc1,guildladder]
 if (stat(mining) < 60) {
@@ -292,11 +293,7 @@ p_teleport(movecoord(coord, $mx, 0, $mz));
 `;
 const FILE = 'quests/test.rs2';
 /** `file:line` of the first line of SCRIPT holding `needle`, from the line holding `after` on. */
-const lineOf = (needle: string, after = ''): string => {
-    const lines = SCRIPT.split('\n');
-    const from = lines.findIndex(l => l.includes(after));
-    return `${FILE}:${lines.findIndex((l, i) => i >= from && l.includes(needle)) + 1}`;
-};
+const lineOf = (needle: string, after = ''): string => lineIn(FILE, SCRIPT, needle, after);
 
 const quest: Quest = { id: 'cook', varp: 'cookquest', varpId: 1, complete: 3, stages: {}, source: '' };
 const scan: GateScanInput = {

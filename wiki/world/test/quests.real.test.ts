@@ -1,11 +1,11 @@
 // The quest table read from the real scripts (sources/quests.ts), and the check that quest varps only grow.
 import { describe, expect, test } from 'bun:test';
 import { QUEST_OVERRIDES, QUEST_VARP_EXCEPTIONS } from '../gates';
-import { readConfigs } from '../sources/configs';
 import { readConstants } from '../sources/constants';
 import { readPack } from '../sources/packs';
 import { deriveQuests, questVarpDecreases, scanQuestCalls } from '../sources/quests';
 import { readScripts } from '../sources/triggers';
+import { configs } from './real';
 
 const scripts = readScripts();
 const constants = readConstants();
@@ -13,7 +13,7 @@ const { quests, unread, stale } = deriveQuests({
     scan: scanQuestCalls(scripts),
     constants,
     varps: readPack('varp'),
-    varbits: readConfigs('varbit'),
+    varbits: configs('varbit'),
     overrides: QUEST_OVERRIDES,
     decreasing: QUEST_VARP_EXCEPTIONS,
 });

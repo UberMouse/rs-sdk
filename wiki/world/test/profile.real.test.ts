@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import { ProfileError } from '../model/family';
-import { readGameData } from '../model/families/index';
 import { readCombatStyles, readEquipment } from '../model/items';
 import { gearOf, profileOf, readPrayers, readTools, type Profile } from '../model/profile';
 import { SKILLS, type Skill } from '../model/server';
+import { gameData } from './real';
 
-const game = readGameData();
+const game = gameData();
 const data = { equipment: readEquipment(game), styles: readCombatStyles(game), prayers: readPrayers(game) };
 const tools = readTools(game.objs);
 const wearing = (level: number, worn: string[]): Profile =>

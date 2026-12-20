@@ -3,9 +3,7 @@
 // above its floor is a model bug (cycle.ts, a family, distance.ts) to find, never a test to loosen.
 import { describe, expect, test } from 'bun:test';
 import { reachCollision } from '../collision';
-import { loadWorld } from '../load';
 import { METHODS } from '../methods';
-import { readGameData } from '../model/families/index';
 import { legFinder } from '../model/legs';
 import {
     isTileStop,
@@ -27,11 +25,11 @@ import { locSizes } from '../place';
 import { reachGraph } from '../reach';
 import { methodQuery } from '../query';
 import { questFacts } from '../requirements';
-import { readConfigs } from '../sources/configs';
+import { realWorld, gameData, configs } from './real';
 
-const world = loadWorld();
-const graph = reachGraph({ world, collision: reachCollision, size: locSizes(readConfigs('loc')) });
-const data = readGameData();
+const world = realWorld();
+const graph = reachGraph({ world, collision: reachCollision, size: locSizes(configs('loc')) });
+const data = gameData();
 const ctx: MethodContext = {
     world,
     ...methodModel(data),

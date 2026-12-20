@@ -6,23 +6,22 @@ import { COVERED, useSets } from '../build';
 import { applyAllow, nearMissAreas, splitResources, standConnectivity, type Finding } from '../checks';
 import { reachCollision } from '../collision';
 import { USE_GATES } from '../gates';
-import { loadWorld } from '../load';
 import { locSizes } from '../place';
 import { fillReach, reachGraph } from '../reach';
 import { resolveSiteKeys, siteAt, type SiteKey } from '../site-key';
-import { readConfigs } from '../sources/configs';
 import { readConstants } from '../sources/constants';
 import { npcMovements, readMovementDefaults } from '../sources/npc-movement';
 import { cameFromContext } from '../sources/npc-teleports';
 import { readScripts } from '../sources/triggers';
+import { realWorld, configs } from './real';
 
-const world = loadWorld();
+const world = realWorld();
 const near = nearMissAreas(world, COVERED);
 const split = splitResources(world, COVERED);
 // As the build walks it: the graph over world.json's rows and the collision the SDK bundles, the fill from the
 // Lumbridge spawn, the npc configs' movement, the use gates and the essence mine's came-from context.
-const size = locSizes(readConfigs('loc'));
-const movements = npcMovements(readConfigs('npc'), readScripts(), readMovementDefaults(), readConstants());
+const size = locSizes(configs('loc'));
+const movements = npcMovements(configs('npc'), readScripts(), readMovementDefaults(), readConstants());
 const graph = reachGraph({ world, collision: reachCollision, size });
 const stand = standConnectivity(world, {
     graph,
