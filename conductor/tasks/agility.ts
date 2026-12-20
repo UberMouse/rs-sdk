@@ -17,10 +17,11 @@ import { log, type Op, ticks } from '../core/op';
 import { walkToArea, WALK_TO_AREA_SILENT_TICKS } from '../lib/area';
 import { findFood, foodCount } from '../lib/interrupts';
 import { eatStep } from '../lib/eat-step';
+import { refuseSkillLevel } from '../lib/preflight';
 import { failStreak } from '../lib/streak';
 import { hpBelow } from '../lib/threat';
 import { defineTask, type Outcome, type TaskContext } from '../lib/task';
-import { findSkill } from '../lib/util';
+
 import { failStreakTicks } from '../lib/watchdog';
 
 /** Consecutive obstacles that did not pay out (refused, no effect, not found) before the task fails. */
@@ -226,10 +227,8 @@ export default defineTask({
     preflight(ctx) {
         const course = courseOf(ctx);
         const s = ctx.state();
-        const skill = findSkill(s, 'Agility');
-        if (!skill) return 'no Agility skill in state';
-        if (skill.baseLevel < course.agilityLevel)
-            return `the ${ctx.params.course} course needs agility ${course.agilityLevel}, bot has ${skill.baseLevel}`;
+        const low = refuseSkillLevel(s, 'Agility', course.agilityLevel, `the ${ctx.params.course} course`);
+        if (low) return low;
         const p = spotOf(s);
         if (!p) return 'no player in state';
         if (!nextObstacle(course, s) && !onCourseGround(course, p))

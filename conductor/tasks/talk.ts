@@ -1,13 +1,6 @@
 import { z } from 'zod/v4';
 import type { BotWorldState, NearbyLoc, NearbyNpc } from '../../sdk/types';
-import {
-    CONVERSE_MAX_TICKS,
-    converse,
-    startTalk,
-    TALK_OPEN_TICKS,
-    TALK_OPTION,
-    type TalkProgress,
-} from '../actions/talk';
+import { CONVERSE_MAX_TICKS, converse, TALK_OPEN_TICKS, TALK_OPTION, type TalkProgress } from '../actions/talk';
 import { CLEANUP_CLOSE_WAIT_TICKS, closeModalUntil } from '../actions/modal';
 import {
     COMPONENT_NAME,
@@ -19,6 +12,7 @@ import {
 } from '../actions/press';
 import { USE_WAIT_TICKS, useItemOnLoc } from '../actions/use';
 import { log, type Op, send, ticks, wait } from '../core/op';
+import { openConversation } from '../lib/preflight';
 import {
     AtSchema,
     atSpot,
@@ -432,24 +426,18 @@ export default defineTask({
                 if (!ctx.memory.talked && !ctx.state().dialog.isOpen) {
                     // A new conversation; an open dialog is one a cut-off step left, resumed where it was.
                     progress.answered = 0;
-                    const npc = findNpc(ctx);
-                    if (!npc) {
-                        const note = unreachableNote(ctx);
-                        const failed = NO_NPC.missWith(ctx, `no reachable /${ctx.params.npc}/ in sight${note}`);
-                        if (failed) return note ? { ...failed, code: 'unreachable' } : failed;
-                        yield* ticks(MISSING_WAIT_TICKS);
-                        return;
-                    }
-                    NO_NPC.clear(ctx);
-                    const started = yield* startTalk(ctx, npc, matcher(ctx.params.option));
-                    if (!started.ok) {
-                        yield* log(`talking to ${npc.name} failed: ${started.message}`);
-                        return TALK_FAILS.missWith(
-                            ctx,
-                            `${FAIL_LIMIT} tries to talk to ${npc.name} failed (last: ${started.message})`,
-                        );
-                    }
-                    TALK_FAILS.clear(ctx);
+                    const opened = yield* openConversation(ctx, findNpc(ctx), matcher(ctx.params.option), {
+                        noNpc: NO_NPC,
+                        talkFails: TALK_FAILS,
+                        missing: () => {
+                            const note = unreachableNote(ctx);
+                            return {
+                                text: `no reachable /${ctx.params.npc}/ in sight${note}`,
+                                code: note && 'unreachable',
+                            };
+                        },
+                    });
+                    if (opened !== true) return opened;
                     // Recorded once the dialog is open: the walk to the NPC is not the journey.
                     const me = ctx.state().player;
                     ctx.memory.from = me ? { x: me.worldX, z: me.worldZ, level: me.level } : null;

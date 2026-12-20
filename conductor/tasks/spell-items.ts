@@ -2,10 +2,10 @@ import { z } from 'zod/v4';
 import { Spells } from '../../sdk/spells';
 import { CAST_ITEM_WAIT_TICKS, castOnItem } from '../actions/cast-item';
 import { log } from '../core/op';
+import { refuseSkillLevel } from '../lib/preflight';
 import { patternParam } from '../lib/spot';
 import { failStreak } from '../lib/streak';
 import { defineTask, type TaskContext } from '../lib/task';
-import { findSkill } from '../lib/util';
 
 interface SpellInfo {
     name: string;
@@ -99,10 +99,8 @@ export default defineTask({
     preflight(ctx) {
         const spell = SPELLS[ctx.params.spell];
         const s = ctx.state();
-        const magic = findSkill(s, 'Magic');
-        if (!magic) return 'no Magic skill in state';
-        if (magic.baseLevel < spell.level)
-            return `${spell.name} needs magic ${spell.level}, bot has ${magic.baseLevel}`;
+        const low = refuseSkillLevel(s, 'Magic', spell.level, spell.name);
+        if (low) return low;
         if (itemsLeft(ctx) === 0) return `no inventory item matches /${ctx.params.item}/i`;
         return null;
     },

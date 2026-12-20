@@ -6,10 +6,11 @@ import { log, type Op } from '../core/op';
 import { areaWatchReport, type AreaWatch, newAreaWatch, outsideSighting } from '../lib/area-watch';
 import { AreaSchema, inArea, refuseArea, returnToAreaStep, WALK_TO_AREA_SILENT_TICKS } from '../lib/area';
 import { UNDER_ATTACK_NOTE, underAttackGuard } from '../lib/interrupts';
+import { refuseSkillLevel, stopWhenFullStep } from '../lib/preflight';
 import { failStreak } from '../lib/streak';
 import { defineTask, type Outcome, type TaskContext } from '../lib/task';
 import { waitForRespawn } from '../lib/respawn';
-import { countItems, findSkill, TICK_MS } from '../lib/util';
+import { countItems, TICK_MS } from '../lib/util';
 
 // Each tree drops exactly one log item; dropping by that exact name keeps other *logs items safe.
 const TREES = {
@@ -127,21 +128,11 @@ export default defineTask({
         const s = ctx.state();
         if (![...s.inventory, ...s.equipment].some(i => AXE.test(i.name))) return 'no axe in inventory or equipped';
         const need = TREES[ctx.params.tree].level;
-        const skill = findSkill(s, 'Woodcutting');
-        if (!skill) return 'no Woodcutting skill in state';
-        if (skill.baseLevel < need) return `${ctx.params.tree} needs woodcutting ${need}, bot has ${skill.baseLevel}`;
-        return refuseArea(ctx.params.area);
+        return refuseSkillLevel(s, 'Woodcutting', need, ctx.params.tree) ?? refuseArea(ctx.params.area);
     },
 
     steps: [
-        {
-            name: 'stop-full',
-            when: ctx => ctx.params.onFull === 'stop' && ctx.inventoryFull(),
-            run(ctx) {
-                const held = logsHeld(ctx);
-                return held === 0 ? fullWithoutLogs(ctx) : { done: `inventory full: ${held} logs` };
-            },
-        },
+        stopWhenFullStep('logs', logsHeld, fullWithoutLogs),
         {
             name: 'drop-logs',
             when: ctx => ctx.params.onFull === 'drop' && ctx.inventoryFull(),

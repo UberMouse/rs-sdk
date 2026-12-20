@@ -7,15 +7,15 @@ import {
     converse,
     PAGE_WAIT_TICKS,
     pageOf,
-    startTalk,
     TALK_OPEN_TICKS,
     TALK_OPTION,
     type TalkProgress,
 } from '../actions/talk';
-import { log, type Op, send, ticks, wait } from '../core/op';
+import { log, type Op, send, wait } from '../core/op';
+import { openConversation } from '../lib/preflight';
 import { SLAYER_MASTER_NAMES, SLAYER_MASTERS, type SlayerEvent, slayerSaid, type SlayerMaster } from '../lib/slayer';
 import { type At, walkToSpotSilentTicks, walkToSpotStep } from '../lib/spot';
-import { failStreak, MISSING_WAIT_TICKS, missingTargetStreak } from '../lib/streak';
+import { failStreak, missingTargetStreak } from '../lib/streak';
 import { defineTask, type TaskContext } from '../lib/task';
 
 /** Failed walks or talks in a row before the task fails. */
@@ -279,23 +279,12 @@ export default defineTask({
                 m.startTick ??= ctx.state().tick;
                 // A new conversation; an open dialog is one a cut-off step left, resumed where it was.
                 if (!ctx.state().dialog.isOpen) {
-                    const npc = findMaster(ctx);
-                    if (!npc) {
-                        const failed = NO_NPC.missWith(ctx, `no reachable ${ctx.params.master} in sight`);
-                        if (failed) return failed;
-                        yield* ticks(MISSING_WAIT_TICKS);
-                        return;
-                    }
-                    NO_NPC.clear(ctx);
-                    const started = yield* startTalk(ctx, npc, TALK_OPTION);
-                    if (!started.ok) {
-                        yield* log(`talking to ${npc.name} failed: ${started.message}`);
-                        return TALK_FAILS.missWith(
-                            ctx,
-                            `${FAIL_LIMIT} tries to talk to ${npc.name} failed (last: ${started.message})`,
-                        );
-                    }
-                    TALK_FAILS.clear(ctx);
+                    const opened = yield* openConversation(ctx, findMaster(ctx), TALK_OPTION, {
+                        noNpc: NO_NPC,
+                        talkFails: TALK_FAILS,
+                        missing: () => ({ text: `no reachable ${ctx.params.master} in sight` }),
+                    });
+                    if (opened !== true) return opened;
                 }
                 const r = yield* answer(ctx, ctx.params.reroll ? [REROLL_CHOICE, ...ASSIGN_CHOICES] : ASSIGN_CHOICES);
                 if (!r.ok) {

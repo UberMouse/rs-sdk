@@ -15,10 +15,11 @@ import { log, type Op, ticks, wait } from '../core/op';
 import { areaWatchReport, type AreaWatch, newAreaWatch, outsideSighting, trackIdle } from '../lib/area-watch';
 import { AreaSchema, inArea, refuseArea, returnToAreaStep, WALK_TO_AREA_SILENT_TICKS, walkToArea } from '../lib/area';
 import { eatStep, foodInInventory, wantsToEat } from '../lib/eat-step';
+import { refuseSkillLevel } from '../lib/preflight';
 import { failStreak } from '../lib/streak';
 import { defineTask, type TaskContext } from '../lib/task';
 import { LOW_HP_FRACTION } from '../lib/threat';
-import { exactName, findSkill } from '../lib/util';
+import { exactName } from '../lib/util';
 import { isInWilderness } from '../lib/wilderness';
 
 /**
@@ -216,10 +217,7 @@ export default defineTask({
         const need = levelNeeded(p.npc);
         if (need === undefined)
             return `${p.npc} has no pickpocket config (known: ${Object.keys(PICKPOCKET_LEVELS).join(', ')})`;
-        const skill = findSkill(ctx.state(), 'Thieving');
-        if (!skill) return 'no Thieving skill in state';
-        if (skill.baseLevel < need) return `${p.npc} needs thieving ${need}, bot has ${skill.baseLevel}`;
-        return refuseArea(p.area);
+        return refuseSkillLevel(ctx.state(), 'Thieving', need, p.npc) ?? refuseArea(p.area);
     },
 
     steps: [

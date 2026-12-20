@@ -6,10 +6,11 @@ import { log, type Op } from '../core/op';
 import { areaWatchReport, type AreaWatch, newAreaWatch, outsideSighting } from '../lib/area-watch';
 import { AreaSchema, inArea, refuseArea, returnToAreaStep, WALK_TO_AREA_SILENT_TICKS } from '../lib/area';
 import { UNDER_ATTACK_NOTE, underAttackGuard } from '../lib/interrupts';
+import { refuseSkillLevel, stopWhenFullStep } from '../lib/preflight';
 import { failStreak } from '../lib/streak';
 import { defineTask, type Outcome, type TaskContext } from '../lib/task';
 import { waitForRespawn } from '../lib/respawn';
-import { countItems, findSkill, ticksToSeconds, TICK_MS } from '../lib/util';
+import { countItems, ticksToSeconds, TICK_MS } from '../lib/util';
 
 interface Method {
     /** The spot option that starts this method. */
@@ -282,11 +283,10 @@ export default defineTask({
     preflight(ctx) {
         const refused = missingSupply(ctx);
         if (refused) return refused;
-        const skill = findSkill(ctx.state(), 'Fishing');
-        if (!skill) return 'no Fishing skill in state';
+        const s = ctx.state();
         for (const k of kinds(ctx.params)) {
-            const need = METHODS[k].level;
-            if (skill.baseLevel < need) return `${k} needs fishing ${need}, bot has ${skill.baseLevel}`;
+            const low = refuseSkillLevel(s, 'Fishing', METHODS[k].level, k);
+            if (low) return low;
         }
         return refuseArea(ctx.params.area);
     },
@@ -298,14 +298,7 @@ export default defineTask({
             // `when` held a tick ago, so a reason exists; the fallback only satisfies the type.
             run: ctx => ({ fail: missingSupply(ctx) ?? 'no supplies' }),
         },
-        {
-            name: 'stop-full',
-            when: ctx => ctx.params.onFull === 'stop' && ctx.inventoryFull(),
-            run(ctx) {
-                const held = fishHeld(ctx);
-                return held === 0 ? fullWithoutFish(ctx) : { done: `inventory full: ${held} fish` };
-            },
-        },
+        stopWhenFullStep('fish', fishHeld, fullWithoutFish),
         {
             name: 'drop-fish',
             when: ctx => ctx.params.onFull === 'drop' && ctx.inventoryFull(),

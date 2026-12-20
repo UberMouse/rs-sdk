@@ -2,9 +2,10 @@ import { z } from 'zod/v4';
 import { FLETCH_CLOSE_TICKS, FLETCH_MAKE_TICKS, FLETCH_MENU_TICKS, fletch } from '../actions/fletch';
 import { USE_WAIT_TICKS, useItemOnItem } from '../actions/use';
 import { log, wait } from '../core/op';
+import { refuseSkillLevel } from '../lib/preflight';
 import { failStreak } from '../lib/streak';
 import { defineTask, type TaskContext } from '../lib/task';
-import { countItems, exactName, findSkill, TICK_MS } from '../lib/util';
+import { countItems, exactName, TICK_MS } from '../lib/util';
 
 const NORMAL_LOGS = 'logs';
 const SHAFT_LEVEL = 1;
@@ -164,10 +165,8 @@ export default defineTask({
         }
         const need = requiredLevel(normalizeProduct(ctx.params.product), ctx.params.logs);
         if ('error' in need) return need.error;
-        const skill = findSkill(s, 'Fletching');
-        if (!skill) return 'no Fletching skill in state';
-        if (skill.baseLevel < need.level)
-            return `${ctx.params.product} from ${ctx.params.logs} needs fletching ${need.level}, bot has ${skill.baseLevel}`;
+        const low = refuseSkillLevel(s, 'Fletching', need.level, `${ctx.params.product} from ${ctx.params.logs}`);
+        if (low) return low;
         if (ctx.params.attachFeathers && !wantsFeathers(ctx))
             return 'attachFeathers only works with product "arrow shaft"';
         if (wantsFeathers(ctx) && countItems(s, FEATHERS) === 0)

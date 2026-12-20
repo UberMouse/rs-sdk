@@ -4,6 +4,7 @@ import { interactLoc } from '../actions/interact';
 import { useItemOnLoc } from '../actions/use';
 import { timedOutAdvancing, WALK_MAX_TICKS, walkTo } from '../actions/walk';
 import { log, ticks, wait } from '../core/op';
+import { refuseSkillLevel } from '../lib/preflight';
 import {
     ALTAR_NAMES,
     ALTARS,
@@ -16,7 +17,7 @@ import {
 } from '../lib/runecraft';
 import { failStreak, MISSING_WAIT_TICKS, missingTargetStreak } from '../lib/streak';
 import { defineTask, type TaskContext } from '../lib/task';
-import { countItems, findSkill } from '../lib/util';
+import { countItems } from '../lib/util';
 import { squareReachesWilderness } from '../lib/wilderness';
 
 const CRAFT_OPTION = /^craft-?rune$/i;
@@ -91,10 +92,8 @@ export default defineTask({
     preflight(ctx) {
         const s = ctx.state();
         const a = altarOf(ctx);
-        const skill = findSkill(s, 'Runecraft');
-        if (!skill) return 'no Runecraft skill in state';
-        if (skill.baseLevel < a.level)
-            return `${ctx.params.altar} runes need runecraft ${a.level}, bot has ${skill.baseLevel}`;
+        const low = refuseSkillLevel(s, 'Runecraft', a.level, `${ctx.params.altar} runes`, 'need');
+        if (low) return low;
         if (inEssenceMine(s)) return 'in the Rune Essence Mine: leave it first (essence-mine task, action "leave")';
         if (squareReachesWilderness(a.ruins.x, a.ruins.z, 0))
             return `the ${ctx.params.altar} ruins are in the Wilderness`;

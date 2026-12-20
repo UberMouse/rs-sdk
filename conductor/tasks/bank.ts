@@ -7,6 +7,7 @@ import { type Area, AreaSchema, refuseArea, WALK_TO_AREA_SILENT_TICKS, walkToAre
 import { accountOf } from '../lib/account';
 import { type BankSite, bankArea, nearestBank } from '../lib/banks';
 import { configName, objInfo } from '../lib/packs';
+import { refuseOverdraw } from '../lib/preflight';
 import { matcher, patternParam } from '../lib/spot';
 import { failStreak } from '../lib/streak';
 import { defineTask, type TaskContext } from '../lib/task';
@@ -378,21 +379,7 @@ export default defineTask({
         // A walk the world index sees no way out of (an agility course entered by a jump), or a point no bot stands on.
         if (!area && s.player && !bankInView(ctx) && !chosenSiteOf(ctx))
             return 'no bank a walk reaches from here (lib/banks.ts): pass an explicit `area` for the bank to walk to';
-        const requested = new Map<string, { entries: number; all: boolean; total: number }>();
-        for (const t of deposits) {
-            const have = countItems(s, exactName(t.item));
-            if (have === 0) return `cannot deposit ${t.item}: not in inventory`;
-            const key = t.item.toLowerCase();
-            const acc = requested.get(key) ?? { entries: 0, all: false, total: 0 };
-            acc.entries++;
-            acc.all ||= !t.count;
-            acc.total += t.count ?? 0;
-            requested.set(key, acc);
-            if (acc.entries > 1 && acc.all)
-                return `cannot deposit ${t.item}: listed more than once and an entry has no count (all)`;
-            if (acc.total > have) return `cannot deposit ${acc.total} ${t.item}: only ${have} in inventory`;
-        }
-        return null;
+        return refuseOverdraw(deposits, s, 'deposit');
     },
 
     steps: [

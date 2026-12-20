@@ -6,9 +6,10 @@ import { collisionPaths } from '../actions/paths';
 import { WALK_MAX_TICKS, timedOutAdvancing, walkTo } from '../actions/walk';
 import { type Op, log, scan, ticks } from '../core/op';
 import { AreaSchema, inArea, refuseArea, returnToAreaStep, WALK_TO_AREA_SILENT_TICKS } from '../lib/area';
+import { refuseSkillLevel } from '../lib/preflight';
 import { failStreak } from '../lib/streak';
 import { defineTask, stepBudgetTicks, type TaskContext } from '../lib/task';
-import { countItems, exactName, findSkill } from '../lib/util';
+import { countItems, exactName } from '../lib/util';
 import { isInWilderness } from '../lib/wilderness';
 
 /**
@@ -222,10 +223,7 @@ export default defineTask({
         const need = FOOD_LEVELS[ctx.params.food.toLowerCase()];
         if (need === undefined)
             return `unknown food "${ctx.params.food}" (known: ${Object.keys(FOOD_LEVELS).join(', ')})`;
-        const skill = findSkill(s, 'Cooking');
-        if (!skill) return 'no Cooking skill in state';
-        if (skill.baseLevel < need) return `${ctx.params.food} needs cooking ${need}, bot has ${skill.baseLevel}`;
-        return refuseArea(ctx.params.area);
+        return refuseSkillLevel(s, 'Cooking', need, ctx.params.food) ?? refuseArea(ctx.params.area);
     },
 
     steps: [

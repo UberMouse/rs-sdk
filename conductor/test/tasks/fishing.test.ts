@@ -170,6 +170,11 @@ describe('fishing: preflight', () => {
         expect(r.result.reason).toBe('preflight: cage needs fishing 40, bot has 1');
     });
 
+    test('no Fishing skill in state', async () => {
+        const r = await simulate(fishing, { timeline: world().inv('Small fishing net', 1).series(1) });
+        expect(r.result.reason).toBe('preflight: no Fishing skill in state');
+    });
+
     test('an area reaching the Wilderness', async () => {
         const r = await simulate(fishing, {
             params: { area: { x: 3087, z: 3520, radius: 10 } },

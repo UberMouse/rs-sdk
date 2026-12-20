@@ -14,6 +14,7 @@ import {
     WALK_TO_AREA_SILENT_TICKS,
 } from '../lib/area';
 import { UNDER_ATTACK_NOTE, underAttackGuard } from '../lib/interrupts';
+import { refuseSkillLevel, stopWhenFullStep } from '../lib/preflight';
 import { ESSENCE_ROCK_SPOTS, inEssenceMine, nearestPoint } from '../lib/runecraft';
 import { failStreak } from '../lib/streak';
 import { defineTask, type Outcome, type TaskContext } from '../lib/task';
@@ -254,24 +255,19 @@ export default defineTask({
         if (!skill) return 'no Mining skill in state';
         const usable = pickaxes.some(n => skill.baseLevel >= pickaxeLevel(n));
         if (!usable) return `no usable pickaxe at mining ${skill.baseLevel}: found ${pickaxes.join(', ')}`;
-        for (const r of d.rocks)
-            if (skill.baseLevel < ROCKS[r].level)
-                return `${r} needs mining ${ROCKS[r].level}, bot has ${skill.baseLevel}`;
+        for (const r of d.rocks) {
+            const low = refuseSkillLevel(s, 'Mining', ROCKS[r].level, r);
+            if (low) return low;
+        }
         if (d.rocks.includes('essence') && ctx.params.onFull === 'drop')
             return 'rune essence must be mined with onFull "stop" ("drop" would drop it)';
         return refuseArea(ctx.params.area);
     },
 
     steps: [
-        {
-            name: 'stop-full',
-            when: ctx => ctx.params.onFull === 'stop' && ctx.inventoryFull(),
-            run(ctx) {
-                const ores = oresHeld(ctx);
-                if (ores === 0) return { fail: `inventory full with no ${derive(ctx.params).oreNames.join('/')}` };
-                return { done: `inventory full: ${ores} ores` };
-            },
-        },
+        stopWhenFullStep('ores', oresHeld, ctx => ({
+            fail: `inventory full with no ${derive(ctx.params).oreNames.join('/')}`,
+        })),
         {
             name: 'drop-ores',
             when: ctx => ctx.params.onFull === 'drop' && ctx.inventoryFull(),

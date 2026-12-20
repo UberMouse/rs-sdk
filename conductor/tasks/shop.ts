@@ -13,6 +13,7 @@ import {
 } from '../actions/shop';
 import { timedOutAdvancing, WALK_MAX_TICKS, walkTo } from '../actions/walk';
 import { log, type Op } from '../core/op';
+import { refuseOverdraw } from '../lib/preflight';
 import { isInWilderness } from '../lib/wilderness';
 import { failStreak } from '../lib/streak';
 import { defineTask, type TaskContext } from '../lib/task';
@@ -327,21 +328,7 @@ export default defineTask({
         if (at && isInWilderness(0, at.x, at.z)) return `shop location (${at.x},${at.z}) is in the Wilderness`;
         const s = ctx.state();
         if (sells.length === 0 && countItems(s, COINS) === 0) return 'cannot buy: no coins in inventory';
-        const requested = new Map<string, { entries: number; all: boolean; total: number }>();
-        for (const t of sells) {
-            const have = countItems(s, exactName(t.item));
-            if (have === 0) return `cannot sell ${t.item}: not in inventory`;
-            const key = t.item.toLowerCase();
-            const acc = requested.get(key) ?? { entries: 0, all: false, total: 0 };
-            acc.entries++;
-            acc.all ||= !t.count;
-            acc.total += t.count ?? 0;
-            requested.set(key, acc);
-            if (acc.entries > 1 && acc.all)
-                return `cannot sell ${t.item}: listed more than once and an entry has no count (all)`;
-            if (acc.total > have) return `cannot sell ${acc.total} ${t.item}: only ${have} in inventory`;
-        }
-        return null;
+        return refuseOverdraw(sells, s, 'sell');
     },
 
     steps: [

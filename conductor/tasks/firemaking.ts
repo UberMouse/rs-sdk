@@ -5,9 +5,10 @@ import { collisionPaths } from '../actions/paths';
 import { timedOutAdvancing, WALK_MAX_TICKS, walkTo } from '../actions/walk';
 import { log, wait } from '../core/op';
 import { AreaSchema, inArea, refuseArea, returnToAreaStep, WALK_TO_AREA_SILENT_TICKS } from '../lib/area';
+import { refuseSkillLevel } from '../lib/preflight';
 import { failStreak } from '../lib/streak';
 import { defineTask, type TaskContext } from '../lib/task';
-import { countItems, exactName, findSkill } from '../lib/util';
+import { countItems, exactName } from '../lib/util';
 
 /**
  * Firemaking level per log type, from server/content/scripts/skill_firemaking/configs/firemaking.obj
@@ -159,10 +160,7 @@ export default defineTask({
         const need = LOG_LEVELS[ctx.params.logs.toLowerCase()];
         if (need === undefined)
             return `unknown log type "${ctx.params.logs}" (known: ${Object.keys(LOG_LEVELS).join(', ')})`;
-        const skill = findSkill(s, 'Firemaking');
-        if (!skill) return 'no Firemaking skill in state';
-        if (skill.baseLevel < need) return `${ctx.params.logs} needs firemaking ${need}, bot has ${skill.baseLevel}`;
-        return refuseArea(ctx.params.area);
+        return refuseSkillLevel(s, 'Firemaking', need, ctx.params.logs) ?? refuseArea(ctx.params.area);
     },
 
     steps: [

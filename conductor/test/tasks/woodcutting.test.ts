@@ -108,6 +108,14 @@ describe('woodcutting: a full inventory', () => {
     });
 });
 
+describe('woodcutting: preflight', () => {
+    test('refuses a tree above the Woodcutting level', async () => {
+        const r = await simulate(woodcutting, { params: { tree: 'oak' }, timeline: forest.series(1) });
+        expect(r.result.reason).toBe('preflight: oak needs woodcutting 15, bot has 1');
+        expect(r.sends).toEqual([]);
+    });
+});
+
 describe('woodcutting: no tree', () => {
     test('with an area, fails "area depleted" once the give-up budget is spent; trees outside do not count', async () => {
         const r = await simulate(woodcutting, {
