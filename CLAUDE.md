@@ -163,6 +163,10 @@ Rules for every agent working in this repo:
   `bun test conductor` (`bun run fmt` formats in place). A Claude Code hook formats and lints each
   edited file there, and the git pre-commit hook (`.githooks/`, enabled by `bun install`) refuses
   staged files that fail.
+- **Heavy commands take a build slot.** Wrap `bun test conductor`, `bun run verify:conductor`,
+  `tsc`, `bun run world` and `wiki/world/build.ts --check` in the machine-wide semaphore:
+  `kx-build-slot --label <what> -- <command>` (it fails open where no controller runs). Many
+  agents share this machine; unthrottled suites took it to load 40 on 16 cores (2026-12-21).
 
 ## Session Workflow
 
