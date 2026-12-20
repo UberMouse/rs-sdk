@@ -438,10 +438,16 @@ read costs about four ticks.
 **The Slayer task** (`lib/slayer.ts`, `tasks/slayer-master.ts`). The client never sees the task varps, so the plan keeps a
 memory of what the game says (the master's "Your new task is to kill N <Name>." page, the Enchanted gem's "assigned to kill
 <name>; only N more to go", the "You've completed your task" message), fed every state a phase reads as the journals are.
-Params are static, so there is one combat phase per supported monster, chosen by `v.slayer?.key`, with
-`until: v => v.slayer === null` for the completion; a `requires` entry that tests the key against the supported list ends the
+Params are static, so there is one combat phase per supported monster and melee skill (`fight-<task>-<skill>`), chosen by
+`v.slayer?.key` and by the plan's `train` policy read from the levels (`cutover`: Attack to 99, then Strength, then Defence;
+`lowest`), with `stopOnTaskComplete` ending the run on the completion message and `until: v => v.slayer === null` behind it; a `requires` entry that tests the key against the supported list ends the
 plan on an assignment it has no phase for. Only lines said after the plan's first state count, so a plan started mid-task reads
-`v.slayer === undefined` and runs `slayer-master` with `mode: 'check'` (the gem) first. Draft: `plans/slayer-vannaka.ts`.
+`v.slayer === undefined` and runs `slayer-master` with `mode: 'check'` (the gem) first. The promoted plans `slayer-vannaka` and
+`slayer-turael` build those phases from one table of spots (`lib/slayer-plan.ts`: monster, area, bank, food, the Dusty key or
+quest a spot needs, a dungeon ladder the walker cannot plan into); a task with no spot is replaced at Turael
+(`slayer-master` with `reroll`), which takes only a task that is not one of his own kinds. The Slayer Tower tasks need the holy barrier,
+which opens at Priest in Peril stage 61 (quest done is 60) while the client sees the tab green from 60: the plan talks to Drezel
+once, passes the barrier, and a bot still outside after it takes the reroll path (`lib/slayer-plan.ts`, `towerPhases`).
 
 **The `journal` task** (`tasks/journal.ts`; params `quest`, `expect?`, `withinTicks?`) clicks the
 quest's tab entry (`questlist:<id>`), sees interface 8134 open, closes it and ends `done` with the

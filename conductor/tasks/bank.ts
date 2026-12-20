@@ -65,6 +65,15 @@ const Params = z.object({
                     .describe(
                         'Take the lesser of `count`, what the open bank lists (a same-trip deposit of the item counts) and what the inventory can take (its free slots; a stackable item per the obj configs needs one free slot, or none if a stack is held). An item the bank holds none of, or that has no room, is skipped, not a failure; a short or skipped entry is named in the done reason.',
                     ),
+                fillTo: z
+                    .object({
+                        items: z.array(z.string().min(1)).min(1).describe('The kinds that make up the shared total.'),
+                        count: z.number().int().positive().describe('The total to hold of them.'),
+                    })
+                    .optional()
+                    .describe(
+                        "Only the shortfall: take no more than `count` minus what the inventory holds of `items` (exact names, whole name, case-insensitive; this entry's item included), so entries for several kinds of one thing (fish) share one total, in order. Only with `upTo`; a full total skips the entry.",
+                    ),
             }),
         )
         .default([])
@@ -97,7 +106,7 @@ type Ctx = TaskContext<BankParams, BankMemory>;
 type Operation =
     | { kind: 'deposit'; item: string; count?: number }
     | { kind: 'depositAllExcept'; keep: string[] }
-    | { kind: 'withdraw'; item: string; count: number; upTo: boolean };
+    | { kind: 'withdraw'; item: string; count: number; upTo: boolean; fillTo?: { items: string[]; count: number } };
 
 /** Deposits first, then withdrawals, so freed slots can be refilled in one trip. */
 const operationsOf = (params: BankParams): Operation[] => [
@@ -201,7 +210,16 @@ function* perform(ctx: Ctx, op: Operation): Op<string | null> {
     }
     if (have < want && !op.upTo) return `bank holds ${have} ${op.item}, need ${want}`;
     const room = op.upTo ? inventoryRoom(ctx, pattern) : Infinity;
-    const amount = Math.min(want, have, room);
+    // A shared total (`fillTo`): what the inventory holds of the kinds counts, including this run's earlier entries.
+    const short = op.fillTo
+        ? op.fillTo.count - op.fillTo.items.reduce((n, k) => n + countItems(ctx.state(), exactName(k)), 0)
+        : Infinity;
+    if (short <= 0) {
+        yield* log(`withdraw ${op.item} x${want} (up to): skipped, the shared total of ${op.fillTo!.count} is held`);
+        noteUpToShort(ctx, op, moved, 'total held');
+        return null;
+    }
+    const amount = Math.min(want, have, room, short);
     if (amount === 0) {
         yield* log(`withdraw ${op.item} x${want} (up to): skipped, no free inventory slot`);
         noteUpToShort(ctx, op, moved, 'no free inventory slot');
@@ -263,7 +281,7 @@ export default defineTask({
     description:
         'Walks to a bank, opens it, deposits, withdraws and closes it; done when every operation is made. ' +
         'Deposits run first (`deposit`, then `depositAllExcept`), then withdrawals, so freed slots can be refilled in one trip. ' +
-        `Never sells or drops. Fails (no looping) if the walk cannot get there, if the bank holds fewer of an item than asked (unless \`upTo\`), or after ${OPEN_FAIL_LIMIT} failed opens.`,
+        `An \`upTo\` entry can share one total with others through \`fillTo\` (several kinds of fish up to N in all; it needs \`upTo\`). Never sells or drops. Fails (no looping) if the walk cannot get there, if the bank holds fewer of an item than asked (unless \`upTo\`), or after ${OPEN_FAIL_LIMIT} failed opens.`,
     rules: [
         'Needs at least one of `deposit`, `depositAllExcept` and `withdraw`.',
         'Every `deposit` item must be in the inventory, and its counts together (an entry without `count` means all) must not exceed what is held: an item listed twice needs a `count` on each entry.',
@@ -287,6 +305,7 @@ export default defineTask({
             return 'nothing to deposit or withdraw';
         const refused = refuseArea(area);
         if (refused) return refused;
+        if (withdrawals.some(w => w.fillTo && !w.upTo)) return '`fillTo` needs `upTo` on the same entry';
         if (!area && !bankInView(ctx) && offSurface(ctx))
             return 'not on the surface and no bank in view: pass an explicit `area` for the bank to walk to';
         const s = ctx.state();

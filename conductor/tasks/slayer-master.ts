@@ -54,6 +54,8 @@ export const ASSIGN_CHOICES: readonly RegExp[] = [
     // leaves the "still hunting" line as the outcome (task-active).
     /^No, thanks\./i,
 ];
+/** Turael's offer to replace a task of another master's kind (slayer_master.rs2 slayer_master_assign): wanted only for a reroll. */
+const REROLL_CHOICE = /^Yes, please\./i;
 /** The gem (slayer_gem.rs2): ask how the task goes, then leave. */
 export const GEM_CHOICES: readonly RegExp[] = [/^How am I doing so far\?/i, /^That's all thanks/i];
 
@@ -69,6 +71,12 @@ const Params = z.object({
         .default('assign')
         .describe(
             "`assign` walks to the master and asks for a new task. `check` reads the task from the Enchanted gem, wherever the bot is, to learn a task the plan did not see assigned (a restart, a lost count); the master's name then plays no part.",
+        ),
+    reroll: z
+        .boolean()
+        .default(false)
+        .describe(
+            "Only with `assign` and Turael: take the new task he offers in place of the current one, which another master gave and is not one of Turael's own kinds. Without it the offer is declined, and a task he would not replace ends `task-active`.",
         ),
 });
 type SlayerParams = z.infer<typeof Params>;
@@ -185,9 +193,9 @@ function* closeDialog(ctx: Ctx, reason: string): Op<void> {
 export default defineTask({
     name: 'slayer-master',
     description:
-        'Asks a Slayer Master for a task, or reads the current one from the Enchanted gem. In `assign` mode it walks to the master, talks, takes a new task (the first-time dialog or the repeat one) and ends done saying the monster and kill count; in `check` mode it activates the gem and ends done saying the task or that there is none. A plan reads the task from what the game said (`v.slayer`). A master who still has the old task unfinished ends it failed (`task-active`).',
+        'Asks a Slayer Master for a task, or reads the current one from the Enchanted gem. In `assign` mode it walks to the master, talks, takes a new task (the first-time dialog or the repeat one) and ends done saying the monster and kill count; in `check` mode it activates the gem and ends done saying the task or that there is none. A plan reads the task from what the game said (`v.slayer`). A master who still has the old task unfinished ends it failed (`task-active`); with `reroll`, Turael replaces a task that is not one of his own kinds and ends done (`assigned`), while his own kinds still end `task-active`.',
     rules: [
-        'No new task while one is unfinished: a master refuses, and nothing cancels or skips one but Turael (never used here).',
+        'No new task while one is unfinished: a master refuses, and nothing cancels or skips one but Turael: with `reroll` he replaces, once, a task that is not one of his own kinds (his easy list: monkeys, spiders, dwarves, bats, bears, ghosts, Kalphite, dogs, goblins, wolves, skeletons, crawling hands, banshees, werewolves, rats, cows, birds, scorpions, zombies, cave crawlers) with one of those, which must then be finished.',
         '`check` needs an Enchanted gem in the pack (the first task from any master gives one).',
         'Chaeldar needs combat level 70, Duradel 100; both also need quests to reach.',
         "Only Vannaka's spot is verified. Mazchna's spot (Canifis) needs Priest in Peril to reach and Turael's (Burthorpe area) needs Asgarnia access; when the walk cannot reach the master it fails with the walk's reason (`can't walk to <master>` or `3 walks in a row failed toward <master>`).",
@@ -202,6 +210,7 @@ export default defineTask({
     },
     spots: [
         'Vannaka, Edgeville Dungeon (3147,9914), no quest, all combat levels: `{"master":"Vannaka"}`.',
+        'Replace a task the plan cannot fight (a Vannaka task of some other kind): `{"master":"Turael","reroll":true}`.',
         'Read the task after a restart: `{"mode":"check"}`.',
     ],
     params: Params,
@@ -213,6 +222,8 @@ export default defineTask({
     preflight(ctx) {
         const { master, mode } = ctx.params;
         const s = ctx.state();
+        if (ctx.params.reroll && (master !== 'Turael' || mode !== 'assign'))
+            return '`reroll` only goes with `assign` and Turael: no other master replaces a task';
         if (mode === 'check') {
             if (!s.inventory.some(i => GEM_NAME.test(i.name)))
                 return 'no Enchanted gem in the pack: a master gives one with the first task';
@@ -286,7 +297,7 @@ export default defineTask({
                     }
                     TALK_FAILS.clear(ctx);
                 }
-                const r = yield* answer(ctx, ASSIGN_CHOICES);
+                const r = yield* answer(ctx, ctx.params.reroll ? [REROLL_CHOICE, ...ASSIGN_CHOICES] : ASSIGN_CHOICES);
                 if (!r.ok) {
                     yield* closeDialog(ctx, 'close the dialog after a failed talk');
                     return { fail: r.message };

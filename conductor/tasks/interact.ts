@@ -112,6 +112,12 @@ const Params = z
             .describe(
                 'Opt in to a target (and `at`) in the Wilderness: the Wilderness guard stands down, the bot eats at low HP and death still ends the run, as `travel` does. Carry only food and no valuables: the bot is left in the Wilderness, so whatever runs next (a plan phase, a `travel` out) must opt in too.',
             ),
+        escape: z
+            .boolean()
+            .default(false)
+            .describe(
+                'The interaction is the way out of danger (a ladder up from a dungeon, with nothing left to eat): at low HP with no food the low-HP guard neither fails the run nor rests in place, as for `travel` with `flee`. Death still ends the run.',
+            ),
         minFood: z
             .number()
             .int()
@@ -276,6 +282,7 @@ export default defineTask({
     // The dialog an interaction opens is answered by its own `choices`; the guard clicks under nothing then.
     allowGuards: params => (params.choices.length > 0 ? ['dialog'] : []),
     allowWilderness: params => params.wilderness,
+    keepGoingWithoutFood: params => params.escape,
     stepTimeoutMs: STEP_TIMEOUT_MS,
     silent: SILENT,
 

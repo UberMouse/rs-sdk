@@ -108,3 +108,49 @@ test(
     },
     itestTimeout({ taskMinutes: 3 }),
 );
+
+test(
+    'bank task fillTo withdraws only the shortfall of a total shared by several kinds of fish',
+    async () => {
+        await withFixtureBot(
+            {
+                position: BANK,
+                // Two Trout already carried; the bank has Lobster (3), Salmon (10) and Trout (10), no Swordfish.
+                inventory: [
+                    { id: 333, count: 1 },
+                    { id: 333, count: 1 },
+                ],
+                bank: [
+                    { id: 379, count: 3 },
+                    { id: 329, count: 10 },
+                    { id: 333, count: 10 },
+                ],
+            },
+            async ({ name }) => {
+                const fish = ['Lobster', 'Swordfish', 'Salmon', 'Trout'];
+                const run = await runTask(
+                    name,
+                    'bank',
+                    {
+                        area: { x: BANK.x, z: BANK.z, radius: 6 },
+                        withdraw: fish.map(item => ({
+                            item,
+                            count: 6,
+                            upTo: true,
+                            fillTo: { items: fish, count: 6 },
+                        })),
+                    },
+                    ['minutes:3'],
+                );
+                const detail = `${JSON.stringify(run.result)}\n${run.stderr}`;
+                expect(run.result.status, detail).toBe('done');
+                // 6 in all: the 2 carried, 3 Lobster, then 1 Salmon; Swordfish (none banked) and Trout (total held) skipped.
+                expect(run.result.inventoryDelta.Lobster, detail).toBe(3);
+                expect(run.result.inventoryDelta.Salmon, detail).toBe(1);
+                expect(run.result.inventoryDelta.Trout ?? 0, detail).toBe(0);
+            },
+            { connect: false },
+        );
+    },
+    itestTimeout({ taskMinutes: 3 }),
+);

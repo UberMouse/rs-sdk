@@ -90,6 +90,25 @@
                         "upTo": {
                             "default": false,
                             "type": "boolean"
+                        },
+                        "fillTo": {
+                            "type": "object",
+                            "properties": {
+                                "items": {
+                                    "minItems": 1,
+                                    "type": "array",
+                                    "items": {
+                                        "type": "string",
+                                        "minLength": 1
+                                    }
+                                },
+                                "count": {
+                                    "type": "integer",
+                                    "exclusiveMinimum": 0,
+                                    "maximum": 9007199254740991
+                                }
+                            },
+                            "required": ["items", "count"]
                         }
                     },
                     "required": ["item", "count"]
@@ -834,6 +853,10 @@
                 "default": false,
                 "type": "boolean"
             },
+            "escape": {
+                "default": false,
+                "type": "boolean"
+            },
             "minFood": {
                 "default": 3,
                 "type": "integer",
@@ -1394,6 +1417,10 @@
                 "default": "assign",
                 "type": "string",
                 "enum": ["assign", "check"]
+            },
+            "reroll": {
+                "default": false,
+                "type": "boolean"
             }
         }
     },

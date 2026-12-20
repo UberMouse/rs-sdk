@@ -196,6 +196,66 @@ describe('slayer-master: assign', () => {
         expect(logged(r)).toContain('dialog: choosing "No, thanks."');
     });
 
+    describe('reroll at Turael', () => {
+        const OFFER = "You're still hunting something, although it's a tougher assignment than I'd normally give...";
+        const turael = world()
+            .player({ at: SLAYER_MASTERS.Turael, combatLevel: 70 })
+            .npcBeside('Turael', { options: ['Talk-to', 'Trade'] });
+        const rerolled = (): Page[] => [
+            GREETING,
+            pick('I need another assignment.', 'Do you have anything for trade?', 'Er...nothing...'),
+            cont('I need another assignment.'),
+            { say: OFFER, options: ['Yes, please.', 'No, thanks.'] },
+            cont('Yes, please.'),
+            cont("Excellent, you're doing great. Your new task is to kill 25 Cows."),
+            TIPS_OR_GREAT,
+            ...GOOD_LUCK,
+        ];
+
+        test("takes his offer of a new task in place of another master's", async () => {
+            const { r } = await run(rerolled(), { master: 'Turael', reroll: true }, turael);
+            expect(r.result.status).toBe('done');
+            expect(r.result.code).toBe('assigned');
+            expect(r.result.reason).toBe('talk: Turael assigned: kill 25 Cows');
+            expect(logged(r)).toContain('dialog: choosing "Yes, please."');
+            expect(logged(r)).not.toContain('dialog: choosing "No, thanks."');
+        });
+
+        test('without reroll the same offer is declined', async () => {
+            // The script goes on as if "Yes" had been clicked: only the choice is what counts here.
+            const { r } = await run(rerolled(), { master: 'Turael' }, turael);
+            expect(logged(r)).toContain('dialog: choosing "No, thanks."');
+            expect(logged(r)).not.toContain('dialog: choosing "Yes, please."');
+        });
+
+        test('a task of his own kind gets no offer: the plain refusal ends task-active', async () => {
+            const own: Page[] = [
+                GREETING,
+                pick('I need another assignment.', 'Do you have anything for trade?', 'Er...nothing...'),
+                cont('I need another assignment.'),
+                cont("You're still hunting something; come back when you've finished your task."),
+                null,
+            ];
+            const { r } = await run(own, { master: 'Turael', reroll: true }, turael);
+            expect(r.result.status).toBe('failed');
+            expect(r.result.code).toBe('task-active');
+        });
+
+        test('is refused for any other master, and in check mode', async () => {
+            const vannaka = await simulate(slayerMaster, {
+                params: { master: 'Vannaka', reroll: true },
+                timeline: dungeon.series(5),
+            });
+            expect(vannaka.result.status).toBe('failed');
+            expect(vannaka.result.reason).toMatch(/^preflight: `reroll` only goes with `assign` and Turael/);
+            const check = await simulate(slayerMaster, {
+                params: { master: 'Turael', mode: 'check', reroll: true },
+                timeline: turael.series(5),
+            });
+            expect(check.result.reason).toMatch(/^preflight: `reroll` only goes with `assign` and Turael/);
+        });
+    });
+
     test('a completion message during a conversation assigns nothing: not no-task', async () => {
         const done: Page[] = [
             GREETING,

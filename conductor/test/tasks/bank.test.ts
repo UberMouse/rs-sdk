@@ -338,6 +338,32 @@ describe('bank: failures', () => {
         expect(sentAs(r, 'withdraw Bones')).toMatchObject([{ amount: 5 }]);
     });
 
+    test('fillTo takes only the shortfall of a total shared by several entries, in order', async () => {
+        const r = await simulate(bank, {
+            params: {
+                withdraw: [
+                    { item: 'Bones', count: 9, upTo: true, fillTo: { items: ['Bones', 'Copper ore'], count: 3 } },
+                    { item: 'Copper ore', count: 9, upTo: true, fillTo: { items: ['Bones', 'Copper ore'], count: 3 } },
+                ],
+            },
+            timeline: carrying.series(1),
+            react,
+        });
+        expect(r.result.status).toBe('done');
+        expect(sentAs(r, 'withdraw Bones')).toMatchObject([{ amount: 3 }]);
+        expect(sentAs(r, 'withdraw Copper ore')).toEqual([]);
+        expect(logged(r)).toContain('withdraw Copper ore x9 (up to): skipped, the shared total of 3 is held');
+    });
+
+    test('fillTo without upTo is refused', async () => {
+        const r = await simulate(bank, {
+            params: { withdraw: [{ item: 'Bones', count: 9, fillTo: { items: ['Bones'], count: 3 } }] },
+            timeline: carrying.series(1),
+            react,
+        });
+        expect(r.result.reason).toBe('preflight: `fillTo` needs `upTo` on the same entry');
+    });
+
     test('upTo with none in the bank skips the entry and is done', async () => {
         const r = await simulate(bank, {
             params: { withdraw: [{ item: 'Cowhide', count: 4, upTo: true }] },
