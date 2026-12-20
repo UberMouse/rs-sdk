@@ -45,6 +45,14 @@ class FakeSdk {
         this.calls.push(['sendWalk', ...args]);
         return OK;
     }
+    async sendSpecialAttack(...args: unknown[]) {
+        this.calls.push(['sendSpecialAttack', ...args]);
+        return OK;
+    }
+    async sendSpellOnLoc(...args: unknown[]) {
+        this.calls.push(['sendSpellOnLoc', ...args]);
+        return OK;
+    }
     async scanNearbyLocs(...args: unknown[]) {
         this.calls.push(['scanNearbyLocs', ...args]);
         return [];
@@ -164,6 +172,22 @@ describe('LiveDriver', () => {
         expect(fake.calls).toEqual([
             ['sendWalk', 1, 2, undefined],
             ['scanNearbyLocs', 5],
+        ]);
+        d.close();
+    });
+
+    test('send maps setSpecialAttack and spellOnLoc to their SDK calls', async () => {
+        const fake = new FakeSdk();
+        const d = driverOn(fake);
+        expect(await d.send({ type: 'setSpecialAttack', on: true, reason: 'test' })).toEqual(OK);
+        expect(await d.send({ type: 'setSpecialAttack', on: false, reason: 'test' })).toEqual(OK);
+        expect(await d.send({ type: 'spellOnLoc', x: 3, z: 4, locId: 5, spellComponent: 6, reason: 'test' })).toEqual(
+            OK,
+        );
+        expect(fake.calls).toEqual([
+            ['sendSpecialAttack', true],
+            ['sendSpecialAttack', false],
+            ['sendSpellOnLoc', 3, 4, 5, 6],
         ]);
         d.close();
     });
