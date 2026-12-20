@@ -15,7 +15,12 @@
 
 ## Items Needed
 
-- Knife (or any slash weapon), Hammer, Pickaxe, Needle, Thread, Leather, 4 coal, and food: 14 lobsters were all used (with 10 the bot ran out and `combat` then refused)
+- Knife (or any slash weapon; it must be in the pack, a wielded Bronze sword does not satisfy the `cut` phase's preflight), Hammer, Pickaxe, Needle, Thread, Leather, 4 coal, and food: 14 lobsters were all used (with 10 the bot ran out and `combat` then refused)
+
+## Plan gotchas
+
+- At Attack 99 the `defend` combat phase fails preflight unless it sets skill Strength and `allowMaxed`. [v 2026-12-21 conductor4 local]
+- Needle, thread and hammer are not in a typical bank: buy the hammer at the Rimmington general store and needle and thread at Rommik (2946,3205) ([shops](../../learnings/shops.md)); coal from the Falador rocks (2907,3360). The `qs-ew-prep` draft fetched all three in 100 s. [v 2026-12-21 conductor4 local]
 
 ## Rewards
 

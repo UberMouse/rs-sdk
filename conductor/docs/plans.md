@@ -146,7 +146,9 @@ needsUnless?, bankNeeds?, kit?, method? })`. The plan's own `until(v)` ends the 
   name at a time to make room (never a kit item or a `needs` item), and then reads the state again for `needs`. A
   bank without it ends the plan `failed` with `plan kit: operate: kit: bank holds 0 <pattern>, need 1 more (held 0)`.
   A kit held at the start runs nothing; it is not re-checked mid-run (a tool lost later is the plan's phases'
-  to fetch). A `bank` phase's `depositAllExcept` keeps the pack's kit items implicitly, so `depositAllExcept: []`
+  to fetch). A kit entry is satisfied by the pack or worn, but `bank` deposits only the pack: a worn pickaxe stays worn,
+  so a kit asking the bank for an Adamant pickaxe fails while one is equipped (unequip it first). [v 2026-12-21 conductor4 local]
+  A `bank` phase's `depositAllExcept` keeps the pack's kit items implicitly, so `depositAllExcept: []`
   keeps the axe, knife and coins. No kit is implied: a plan that needs no knife declares none, or it would cost a
   pack slot. `warnPlan` (`lib/plan-lint.ts`) warns `kit-assumed` for a phase whose task needs a tool (axe, pickaxe,
   knife, tinderbox, hammer, coins to buy) that no `kit`/`needs` entry or earlier phase (a bank withdraw, pickup or

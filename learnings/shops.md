@@ -41,8 +41,9 @@ overstocked on that item, not that the sale failed.
 | Pickaxe | Bob's Brilliant Axes, Lumbridge | bronze 1 gp | 2026-10-09 conductor1 local |
 | Tinderbox | Lumbridge General Store (not Bob's) | 1 gp | 2026-12-20 conductor4 local |
 | Knife | ground spawn (3224, 3202), no Lumbridge shop sells it | free | 2026-10-09 conductor1 local |
-| Hammer | Lumbridge General Store (per stock list, wiki/shops/lumbridge-general-store.md); Falador General Store (2956, 3388) | 1 gp | Falador 2026-10-24 conductor3 local |
-| Chisel, shears, needle, others | Chisel and shears are in the Lumbridge General Store list above; needle and the rest unknown | | unverified |
+| Hammer | Lumbridge General Store (per stock list, wiki/shops/lumbridge-general-store.md); Falador General Store (2956, 3388); Rimmington General Store (2947, 3217), default stock | 1 gp | Falador 2026-10-24 conductor3 local; Rimmington 2026-12-21 conductor4 local |
+| Needle, thread | Rommik's crafting shop, Rimmington (2946, 3205) | | 2026-12-21 conductor4 local |
+| Chisel, shears, others | Chisel and shears are in the Lumbridge General Store list above; the rest unknown | | unverified |
 
 ## Opening a Shop
 
