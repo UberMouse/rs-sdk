@@ -567,6 +567,8 @@ export default definePlan({
             },
             {
                 name: 'pan',
+                onFail: 'continue',
+                maxFails: 30,
                 when: v =>
                     stage2(v) &&
                     trayEmpty(v) &&
