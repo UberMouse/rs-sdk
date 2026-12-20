@@ -1990,6 +1990,19 @@ describe('the result and the plan log', () => {
         });
     });
 
+    test("a declared progress is logged on each select, and a plan with none logs no 'progress'", async () => {
+        const def = definePlan({
+            name: 'test-plan',
+            phases: [phase(train, {})],
+            until: v => v.runs('train') >= 2,
+            progress: v => `runs:${v.runs('train')}`,
+        });
+        const r = await sim(def);
+        expect(r.events.filter(e => e.type === 'select').map(e => e.progress)).toEqual(['runs:0', 'runs:1']);
+        const bare = await sim(plan([phase(train, {})], v => v.runs('train') >= 2));
+        expect(bare.events.some(e => 'progress' in e)).toBe(false);
+    });
+
     test('the plan log has start, a select, phase-start and phase-end per run, and the result', async () => {
         const r = await sim(plan([phase(train, {})], v => v.runs('train') >= 2));
         expect(r.events.map(e => e.type)).toEqual([

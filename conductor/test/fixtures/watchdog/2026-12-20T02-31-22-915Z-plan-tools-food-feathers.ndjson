@@ -1,0 +1,24 @@
+{"t":1797733882916,"type":"source","pid":934194}
+{"t":1797733882923,"type":"start","plan":"tools-food-feathers","bot":"conductor4","phases":[{"phase":"bank-start","task":"bank"},{"phase":"buy-axe","task":"shop"},{"phase":"buy-rod","task":"shop"},{"phase":"bank-cooked","task":"bank"},{"phase":"cook-salmon","task":"cooking"},{"phase":"cook-trout","task":"cooking"},{"phase":"fishing","task":"fishing"}],"stops":[{"kind":"minutes","minutes":30}],"requires":["combat level 5+","Fishing 30+","Cooking 25+"]}
+{"t":1797733882925,"type":"select","phase":"cook-salmon","planReads":{"level('Fishing')":60,"level('Cooking')":55,"inv(/^(trout|salmon)$/i)":0,"bank('Trout')":null,"bank('Salmon')":null},"last":{"phase":null,"status":null}}
+{"t":1797733882926,"type":"phase-start","phase":"cook-salmon","index":0,"runId":"2026-12-20T02-31-22-925Z-cooking","logFile":"/home/taylorl/code/rs-sdk/conductor/runs/conductor4/2026-12-20T02-31-22-925Z-cooking.ndjson"}
+{"t":1797733918107,"type":"phase-end","phase":"cook-salmon","runId":"2026-12-20T02-31-22-925Z-cooking","status":"done","durationMs":35177,"xpGained":{"Cooking":15750}}
+{"t":1797733918502,"type":"select","phase":"cook-trout","planReads":{"level('Fishing')":60,"level('Cooking')":59,"inv(/^(trout|salmon)$/i)":7},"last":{"phase":"cook-salmon","status":"done"}}
+{"t":1797733918503,"type":"phase-start","phase":"cook-trout","index":1,"runId":"2026-12-20T02-31-58-502Z-cooking","logFile":"/home/taylorl/code/rs-sdk/conductor/runs/conductor4/2026-12-20T02-31-58-502Z-cooking.ndjson"}
+{"t":1797733934501,"type":"phase-end","phase":"cook-trout","runId":"2026-12-20T02-31-58-502Z-cooking","status":"done","durationMs":15997,"xpGained":{"Cooking":14000}}
+{"t":1797733934891,"type":"select","phase":"bank-cooked","planReads":{"level('Fishing')":60,"level('Cooking')":62,"inv(/^(trout|salmon)$/i)":15},"last":{"phase":"cook-trout","status":"done"}}
+{"t":1797733934892,"type":"phase-start","phase":"bank-cooked","index":2,"runId":"2026-12-20T02-32-14-892Z-bank","logFile":"/home/taylorl/code/rs-sdk/conductor/runs/conductor4/2026-12-20T02-32-14-892Z-bank.ndjson"}
+{"t":1797733994899,"type":"phase-end","phase":"bank-cooked","runId":"2026-12-20T02-32-14-892Z-bank","status":"done","durationMs":60006,"xpGained":{}}
+{"t":1797733995280,"type":"select","phase":"fishing","planReads":{"level('Fishing')":60,"level('Cooking')":62,"inv(/^(trout|salmon)$/i)":0,"bank('Trout')":21,"bank('Salmon')":15},"last":{"phase":"bank-cooked","status":"done"}}
+{"t":1797733995281,"type":"phase-start","phase":"fishing","index":3,"runId":"2026-12-20T02-33-15-280Z-fishing","logFile":"/home/taylorl/code/rs-sdk/conductor/runs/conductor4/2026-12-20T02-33-15-280Z-fishing.ndjson"}
+{"t":1797734152906,"type":"phase-end","phase":"fishing","runId":"2026-12-20T02-33-15-280Z-fishing","status":"done","durationMs":157624,"xpGained":{"Fishing":36250}}
+{"t":1797734153281,"type":"select","phase":"cook-salmon","planReads":{"level('Fishing')":66,"level('Cooking')":62,"inv(/^(trout|salmon)$/i)":0,"bank('Trout')":21,"bank('Salmon')":15},"last":{"phase":"fishing","status":"done"}}
+{"t":1797734153282,"type":"phase-start","phase":"cook-salmon","index":4,"runId":"2026-12-20T02-35-53-281Z-cooking","logFile":"/home/taylorl/code/rs-sdk/conductor/runs/conductor4/2026-12-20T02-35-53-281Z-cooking.ndjson"}
+{"t":1797734187295,"type":"phase-end","phase":"cook-salmon","runId":"2026-12-20T02-35-53-281Z-cooking","status":"done","durationMs":34012,"xpGained":{"Cooking":22500}}
+{"t":1797734187690,"type":"select","phase":"cook-trout","planReads":{"level('Fishing')":66,"level('Cooking')":65,"inv(/^(trout|salmon)$/i)":10},"last":{"phase":"cook-salmon","status":"done"}}
+{"t":1797734187691,"type":"phase-start","phase":"cook-trout","index":5,"runId":"2026-12-20T02-36-27-690Z-cooking","logFile":"/home/taylorl/code/rs-sdk/conductor/runs/conductor4/2026-12-20T02-36-27-690Z-cooking.ndjson"}
+{"t":1797734214888,"type":"phase-end","phase":"cook-trout","runId":"2026-12-20T02-36-27-690Z-cooking","status":"done","durationMs":27196,"xpGained":{"Cooking":26250}}
+{"t":1797734215303,"type":"select","phase":"bank-cooked","planReads":{"level('Fishing')":66,"level('Cooking')":69,"inv(/^(trout|salmon)$/i)":25},"last":{"phase":"cook-trout","status":"done"}}
+{"t":1797734215304,"type":"phase-start","phase":"bank-cooked","index":6,"runId":"2026-12-20T02-36-55-303Z-bank","logFile":"/home/taylorl/code/rs-sdk/conductor/runs/conductor4/2026-12-20T02-36-55-303Z-bank.ndjson"}
+{"t":1797734274888,"type":"phase-end","phase":"bank-cooked","runId":"2026-12-20T02-36-55-303Z-bank","status":"done","durationMs":59582,"xpGained":{}}
+{"t":1797734276482,"type":"result","status":"done","reason":"plan until met","xpGained":{"Cooking":78500,"Fishing":36250}}

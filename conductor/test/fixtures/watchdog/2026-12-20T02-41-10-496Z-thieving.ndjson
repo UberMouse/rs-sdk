@@ -1,0 +1,6 @@
+{"t":1797734470497,"type":"start","task":"thieving"}
+{"t":1797734500507,"type":"progress","stepRuns":{"return-to-area":1,"pickpocket":7,"interrupt:dialog":2,"stunned":3},"gained":"Thieving +3510"}
+{"t":1797734530883,"type":"progress","stepRuns":{"return-to-area":1,"pickpocket":13,"interrupt:dialog":3,"stunned":9},"gained":"Thieving +4680"}
+{"t":1797734560904,"type":"progress","stepRuns":{"return-to-area":1,"pickpocket":23,"interrupt:dialog":8,"stunned":12,"eat":1},"gained":"Thieving +12870"}
+{"t":1797734591282,"type":"progress","stepRuns":{"return-to-area":1,"pickpocket":33,"interrupt:dialog":10,"stunned":16,"eat":2},"gained":"Thieving +19890"}
+{"t":1797734621283,"type":"progress","stepRuns":{"return-to-area":1,"pickpocket":44,"interrupt:dialog":13,"stunned":20,"eat":3},"gained":"Thieving +26910"}

@@ -1,0 +1,339 @@
+// The run watchdog's analysis: a plan run's log (and its current phase's task log) in, findings out. Pure: no
+// clock, no files; `now` is a time on the logs' own clock (events carry wall-clock `t` in ms), so a finished log
+// can be checked as of any moment of it. conductor/tools/watchdog.ts reads the files and prints the findings.
+//
+// Four signals, each a way a run can be busy and still not get anywhere:
+//   loop     the last phase runs repeat a cycle of at most LOOP_MAX_PERIOD phases, LOOP_MIN_REPEATS times, over at
+//            least LOOP_MIN_MS, and the plan's progress did not move over them
+//   stall    the plan's progress has not moved for STALL_MS
+//   idle     the running phase's task log shows no change for IDLE_MS (it prints XP and step counts every 30 s)
+//   overrun  the running phase has taken OVERRUN_FACTOR times its longest earlier run (this plan run, or any plan
+//            log's runs of the same task and phase name), and at least OVERRUN_FLOOR_MS
+//
+// Progress is a signature read at every plan selection: the `select` event's `progress` (PlanDef.progress) or, for
+// a plan that declares none, what its `until` read (`planReads`). A signature not seen at an earlier selection is a
+// move; so is XP in a skill the plan's goal is a level of (`level('X')` in the reads, or a `level` / `xp` stop). XP in
+// other skills is no progress: fishing XP is what a fish/bank loop earns while the quest stands still.
+
+export const LOOP_MAX_PERIOD = 4;
+export const LOOP_MIN_REPEATS = 3;
+/** A cycle that went round this fast is the plan's own idle rail's to end, not a run to stop by hand. */
+export const LOOP_MIN_MS = 2 * 60_000;
+export const STALL_MS = 30 * 60_000;
+export const IDLE_MS = 6 * 60_000;
+export const OVERRUN_FACTOR = 4;
+export const OVERRUN_FLOOR_MS = 5 * 60_000;
+/** Tasks that wait on purpose: their phase can sit unchanged for as long as its `until` takes. */
+const WAITING_TASKS = new Set(['wait']);
+
+export type Signal = 'loop' | 'stall' | 'idle' | 'overrun';
+
+export interface Finding {
+    signal: Signal;
+    plan: string;
+    /** Same for the same problem in the same run, so a watcher prints it once. */
+    key: string;
+    /** One line, no newline. */
+    evidence: string;
+    detail: Record<string, unknown>;
+}
+
+/** One log line, as the engine wrote it. */
+export interface LogEvent {
+    t: number;
+    type: string;
+    [k: string]: unknown;
+}
+
+/** A finished phase run of some plan log, for the overrun baseline. */
+export interface HistoryEntry {
+    file: string;
+    /** `<task>/<phase name>` */
+    key: string;
+    ms: number;
+}
+
+export interface WatchdogInput {
+    /** The plan log's events. */
+    events: LogEvent[];
+    /** The running phase's task log, when there is one. */
+    phaseEvents?: LogEvent[];
+    /** The plan log's path: its own entries are left out of `history`. */
+    planFile?: string;
+    history?: HistoryEntry[];
+    now: number;
+}
+
+export const parseNdjson = (text: string): LogEvent[] => {
+    const out: LogEvent[] = [];
+    for (const line of text.split('\n')) {
+        if (!line.trim()) continue;
+        try {
+            const e: unknown = JSON.parse(line);
+            if (e && typeof e === 'object' && typeof (e as LogEvent).t === 'number') out.push(e as LogEvent);
+        } catch {
+            // a line half written
+        }
+    }
+    return out;
+};
+
+/** The history entries of one plan log's events (finished runs only). */
+export function historyOf(file: string, events: LogEvent[]): HistoryEntry[] {
+    const start = events.find(e => e.type === 'start');
+    const tasks = new Map<string, string>();
+    for (const p of (start?.phases as { phase: string; task: string }[] | undefined) ?? []) tasks.set(p.phase, p.task);
+    const out: HistoryEntry[] = [];
+    for (const e of events) {
+        if (e.type !== 'phase-end' || e.status !== 'done') continue;
+        const task = tasks.get(String(e.phase));
+        if (task && typeof e.durationMs === 'number')
+            out.push({ file, key: `${task}/${String(e.phase)}`, ms: e.durationMs });
+    }
+    return out;
+}
+
+const fmtMin = (ms: number) => {
+    const s = Math.round(ms / 1000);
+    return s < 120 ? `${s}s` : `${Math.round(s / 60)}m`;
+};
+const clock = (t: number) => new Date(t).toISOString().slice(11, 16);
+
+/** `Fishing +4500, Hitpoints +12` -> { Fishing: 4500, Hitpoints: 12 } */
+const parseGained = (text: unknown): Record<string, number> => {
+    const out: Record<string, number> = {};
+    for (const part of String(text ?? '').split(', ')) {
+        const m = /^(.+) \+(\d+)$/.exec(part);
+        if (m) out[m[1]!] = Number(m[2]);
+    }
+    return out;
+};
+
+interface Select {
+    index: number;
+    t: number;
+    sig: string | null;
+}
+
+const signatureOf = (e: LogEvent): string | null => {
+    if (e.progress !== undefined && e.progress !== null) return String(e.progress);
+    if (e.planReads && typeof e.planReads === 'object') return JSON.stringify(e.planReads);
+    return null;
+};
+
+/** The skills the plan's goal is a level or XP of. */
+function goalSkills(events: LogEvent[]): Set<string> {
+    const skills = new Set<string>();
+    for (const e of events) {
+        if (e.type === 'select' && e.planReads && typeof e.planReads === 'object')
+            for (const k of Object.keys(e.planReads)) {
+                const m = /^(?:level|xp)\('([^']+)'\)/.exec(k);
+                if (m) skills.add(m[1]!);
+            }
+        if (e.type === 'start')
+            for (const s of (e.stops as { kind: string; skill?: string }[] | undefined) ?? [])
+                if ((s.kind === 'level' || s.kind === 'xp') && s.skill) skills.add(s.skill);
+    }
+    return skills;
+}
+
+const goalXp = (xp: unknown, goals: Set<string>) =>
+    Object.entries((xp ?? {}) as Record<string, number>).some(([k, v]) => goals.has(k) && v > 0);
+
+export function check(input: WatchdogInput): Finding[] {
+    const events = input.events.filter(e => e.t <= input.now);
+    const start = events.find(e => e.type === 'start');
+    if (!start || events.some(e => e.type === 'result')) return [];
+    const plan = String(start.plan ?? '?');
+    const now = input.now;
+    const findings: Finding[] = [];
+    const goals = goalSkills(events);
+    const tasks = new Map<string, string>();
+    for (const p of (start.phases as { phase: string; task: string }[] | undefined) ?? []) tasks.set(p.phase, p.task);
+
+    const selects: Select[] = [];
+    const ends: { index: number; e: LogEvent }[] = [];
+    events.forEach((e, index) => {
+        if (e.type === 'select') selects.push({ index, t: e.t, sig: signatureOf(e) });
+        else if (e.type === 'phase-end') ends.push({ index, e });
+    });
+    const signed = selects.some(s => s.sig !== null);
+    const judged = signed || goals.size > 0;
+
+    // Moves: when the plan last got somewhere.
+    const seen = new Set<string>();
+    let lastMove = start.t;
+    let lastMoveWhy = 'plan start';
+    for (const s of selects) {
+        if (s.sig === null) continue;
+        if (seen.size > 0 && !seen.has(s.sig)) {
+            lastMove = s.t;
+            lastMoveWhy = `progress became ${s.sig}`;
+        }
+        seen.add(s.sig);
+    }
+    for (const { e } of ends)
+        if (goalXp(e.xpGained, goals) && e.t > lastMove) {
+            lastMove = e.t;
+            lastMoveWhy = `${[...goals].join('/')} XP`;
+        }
+
+    // The running phase: the last event is its start.
+    const lastEvent = [...events].toReversed().find(e => e.type === 'phase-start' || e.type === 'phase-end');
+    const running = lastEvent?.type === 'phase-start' ? lastEvent : null;
+    const phaseName = running ? String(running.phase) : '';
+    const phaseEvents = (input.phaseEvents ?? []).filter(e => e.t <= now);
+
+    if (running) {
+        // Goal XP gained inside the running phase counts as the plan moving.
+        let prev = 0;
+        for (const e of phaseEvents) {
+            if (e.type !== 'progress') continue;
+            const got = Object.entries(parseGained(e.gained)).reduce((n, [k, v]) => (goals.has(k) ? n + v : n), 0);
+            if (got > prev && e.t > lastMove) {
+                lastMove = e.t;
+                lastMoveWhy = `${[...goals].join('/')} XP in ${phaseName}`;
+            }
+            prev = got;
+        }
+    }
+
+    // loop
+    const names = ends.map(x => String(x.e.phase));
+    for (let p = 1; p <= LOOP_MAX_PERIOD; p++) {
+        const n = LOOP_MIN_REPEATS * p;
+        if (names.length < n) continue;
+        const tail = names.slice(-n);
+        if (!tail.every((x, i) => x === tail[i % p])) continue;
+        // a cycle of one name repeated is the period 1 case; a longer period must not be a shorter one
+        if (p > 1 && tail.every(x => x === tail[0])) continue;
+        const first = ends[ends.length - n]!;
+        // An old log has no phase-start: the window then opens at the first run's end.
+        const startEvt = events.findIndex(e => e.type === 'phase-start' && e.runId === first.e.runId);
+        const opened = startEvt >= 0 ? startEvt : first.index;
+        const openedAt = startEvt >= 0 ? events[startEvt]!.t : first.e.t - (Number(first.e.durationMs) || 0);
+        const before = selects.filter(s => s.index < opened).at(-1);
+        const baseSigs = new Set(selects.filter(s => before && s.index <= before.index).map(s => s.sig));
+        const windowSelects = selects.filter(s => before && s.index > before.index);
+        const windowEnds = ends.slice(-n);
+        let moved = windowEnds.some(x => goalXp(x.e.xpGained, goals));
+        if (signed) moved ||= windowSelects.some(s => s.sig !== null && !baseSigs.has(s.sig));
+        // No signature and no goal skill to judge by: any XP at all is the only sign of progress.
+        if (!judged) moved ||= windowEnds.some(x => Object.keys((x.e.xpGained ?? {}) as object).length > 0);
+        // An old log wrote no xpGained: with no signature either, nothing says whether the plan moved.
+        if (!signed && windowEnds.some(x => x.e.xpGained === undefined)) continue;
+        if (moved || windowEnds.at(-1)!.e.t - openedAt < LOOP_MIN_MS) continue;
+        const xp: Record<string, number> = {};
+        for (const x of windowEnds)
+            for (const [k, v] of Object.entries((x.e.xpGained ?? {}) as Record<string, number>))
+                xp[k] = (xp[k] ?? 0) + v;
+        const cycle = tail.slice(0, p);
+        const sig = windowSelects.at(-1)?.sig ?? before?.sig ?? null;
+        findings.push({
+            signal: 'loop',
+            plan,
+            key: `loop:${[...cycle].sort().join(',')}`,
+            evidence: `${cycle.join(' > ')} repeated ${LOOP_MIN_REPEATS} times in ${fmtMin(windowEnds.at(-1)!.e.t - openedAt)} with progress unchanged${sig ? ` (${sig})` : ''}; xp meanwhile: ${
+                Object.entries(xp)
+                    .map(([k, v]) => `${k} +${v}`)
+                    .join(', ') || 'none'
+            }`,
+            detail: { cycle, repeats: LOOP_MIN_REPEATS, signature: sig, xp },
+        });
+        break;
+    }
+
+    // stall
+    if (judged && now - lastMove > STALL_MS)
+        findings.push({
+            signal: 'stall',
+            plan,
+            key: 'stall',
+            evidence: `no progress for ${fmtMin(now - lastMove)} (last: ${lastMoveWhy} at ${clock(lastMove)}); now in ${phaseName || 'between phases'}`,
+            detail: { sinceMs: now - lastMove, last: lastMoveWhy },
+        });
+
+    if (running) {
+        const task = tasks.get(phaseName) ?? '?';
+        const runId = String(running.runId);
+
+        // idle
+        if (!WAITING_TASKS.has(task) && phaseEvents.length > 0) {
+            const progress = phaseEvents.filter(e => e.type === 'progress');
+            const payload = (e: LogEvent) => JSON.stringify([e.stepRuns, e.gained]);
+            let since = progress.at(-1)?.t ?? running.t;
+            for (let i = progress.length - 1; i >= 0 && payload(progress[i]!) === payload(progress.at(-1)!); i--)
+                since = progress[i]!.t;
+            const quiet = now - Math.max(...phaseEvents.map(e => e.t));
+            if (progress.length >= 2 && now - since >= IDLE_MS)
+                findings.push({
+                    signal: 'idle',
+                    plan,
+                    key: `idle:${runId}`,
+                    evidence: `${phaseName} (${task}) shows the same steps and XP for ${fmtMin(now - since)}: ${String(progress.at(-1)!.gained || 'no xp')}; ${JSON.stringify(progress.at(-1)!.stepRuns)}`,
+                    detail: { phase: phaseName, runId, sinceMs: now - since },
+                });
+            else if (quiet >= IDLE_MS)
+                findings.push({
+                    signal: 'idle',
+                    plan,
+                    key: `idle:${runId}`,
+                    evidence: `${phaseName} (${task}) wrote nothing to its log for ${fmtMin(quiet)}`,
+                    detail: { phase: phaseName, runId, quietMs: quiet },
+                });
+        }
+
+        // overrun
+        const key = `${task}/${phaseName}`;
+        const earlier = [
+            ...ends.filter(x => x.e.phase === phaseName && x.e.status === 'done').map(x => Number(x.e.durationMs)),
+            ...(input.history ?? []).filter(h => h.key === key && h.file !== input.planFile).map(h => h.ms),
+        ].filter(n => Number.isFinite(n) && n > 0);
+        if (earlier.length > 0) {
+            const longest = Math.max(...earlier);
+            const elapsed = now - running.t;
+            if (elapsed > Math.max(OVERRUN_FLOOR_MS, OVERRUN_FACTOR * longest))
+                findings.push({
+                    signal: 'overrun',
+                    plan,
+                    key: `overrun:${runId}`,
+                    evidence: `${phaseName} (${task}) running ${fmtMin(elapsed)}, over ${OVERRUN_FACTOR}x its longest earlier run (${fmtMin(longest)}, ${earlier.length} runs)`,
+                    detail: { phase: phaseName, runId, elapsedMs: elapsed, longestMs: longest, runs: earlier.length },
+                });
+        }
+    }
+    return findings;
+}
+
+/** Phase runs shown in the evidence block. */
+export const EVIDENCE_RUNS = 6;
+
+/**
+ * What whoever is woken by a finding reads first: the logs' paths, the last phase runs with their durations and
+ * reasons, and the progress signatures in the order the plan saw them (a repeat is not listed again).
+ */
+export function evidenceBlock(events: LogEvent[], files: { plan?: string; phase?: string }): string[] {
+    const lines = [`  plan log:  ${files.plan ?? '?'}`, `  phase log: ${files.phase ?? '(none: between phases)'}`];
+    const ends = events.filter(e => e.type === 'phase-end').slice(-EVIDENCE_RUNS);
+    lines.push(`  last ${ends.length} phase runs:`);
+    for (const e of ends) {
+        const xp = Object.entries((e.xpGained ?? {}) as Record<string, number>)
+            .map(([k, v]) => `${k} +${v}`)
+            .join(', ');
+        lines.push(
+            `    ${clock(e.t)} ${String(e.phase)} ${String(e.status)} ${fmtMin(Number(e.durationMs) || 0)}${xp ? ` [${xp}]` : ''}: ${String(e.reason ?? '').slice(0, 120)}`,
+        );
+    }
+    lines.push('  progress signatures, in order seen:');
+    const seen = new Set<string>();
+    for (const e of events)
+        if (e.type === 'select') {
+            const sig = signatureOf(e);
+            if (sig !== null && !seen.has(sig)) {
+                seen.add(sig);
+                lines.push(`    ${clock(e.t)} ${sig.slice(0, 160)}`);
+            }
+        }
+    if (seen.size === 0) lines.push('    (the plan declares none and its until reads nothing)');
+    return lines;
+}

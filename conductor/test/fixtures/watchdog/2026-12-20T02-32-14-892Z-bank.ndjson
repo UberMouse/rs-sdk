@@ -1,0 +1,3 @@
+{"t":1797733934893,"type":"start","task":"bank"}
+{"t":1797733964894,"type":"progress","stepRuns":{"walk-to-bank":1},"gained":""}
+{"t":1797733994895,"type":"progress","stepRuns":{"walk-to-bank":1,"operate":1},"gained":""}

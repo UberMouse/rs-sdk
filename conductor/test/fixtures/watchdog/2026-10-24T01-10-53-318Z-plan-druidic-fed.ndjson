@@ -1,0 +1,12 @@
+{"t":1792804253325,"type":"start","plan":"druidic-fed","phases":[{"phase":"bank-food","task":"bank"},{"phase":"suit","task":"combat"},{"phase":"kaqemeex-finish","task":"talk"},{"phase":"sanfew-turnin","task":"talk"},{"phase":"cauldron","task":"talk"},{"phase":"sanfew-start","task":"talk"},{"phase":"kaqemeex-start","task":"talk"},{"phase":"chicken","task":"combat"},{"phase":"cow","task":"combat"},{"phase":"rat","task":"combat"},{"phase":"bear","task":"combat"}]}
+{"t":1792804274537,"type":"phase-end","phase":"bank-food","runId":"2026-10-24T01-10-53-326Z-bank","status":"done","durationMs":21206,"xpGained":{}}
+{"t":1792804361717,"type":"phase-end","phase":"chicken","runId":"2026-10-24T01-11-14-539Z-combat","status":"done","durationMs":87177,"xpGained":{"Strength":600,"Hitpoints":195}}
+{"t":1792804388519,"type":"phase-end","phase":"cow","runId":"2026-10-24T01-12-41-718Z-combat","status":"done","durationMs":26800,"xpGained":{"Strength":1600,"Hitpoints":525}}
+{"t":1792804453328,"type":"phase-end","phase":"rat","runId":"2026-10-24T01-13-08-520Z-combat","status":"done","durationMs":64806,"xpGained":{"Strength":2000,"Hitpoints":658}}
+{"t":1792804594936,"type":"phase-end","phase":"bear","runId":"2026-10-24T01-14-13-329Z-combat","status":"done","durationMs":141605,"xpGained":{"Strength":7600,"Hitpoints":2505}}
+{"t":1792804643724,"type":"phase-end","phase":"kaqemeex-start","runId":"2026-10-24T01-16-34-936Z-talk","status":"done","durationMs":48785,"xpGained":{}}
+{"t":1792804673325,"type":"phase-end","phase":"sanfew-start","runId":"2026-10-24T01-17-23-724Z-talk","status":"done","durationMs":29599,"xpGained":{}}
+{"t":1792804713330,"type":"phase-end","phase":"cauldron","runId":"2026-10-24T01-17-53-326Z-talk","status":"done","durationMs":40002,"xpGained":{"Strength":2200,"Hitpoints":727}}
+{"t":1792804746135,"type":"phase-end","phase":"suit","runId":"2026-10-24T01-18-33-330Z-combat","status":"failed","durationMs":32803,"xpGained":{}}
+{"t":1792804778913,"type":"phase-end","phase":"sanfew-turnin","runId":"2026-10-24T01-19-06-135Z-talk","status":"done","durationMs":32776,"xpGained":{"Strength":800,"Hitpoints":265}}
+{"t":1792804800119,"type":"phase-end","phase":"kaqemeex-finish","runId":"2026-10-24T01-19-38-913Z-talk","status":"done","durationMs":21203,"xpGained":{}}

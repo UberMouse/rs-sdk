@@ -1,0 +1,5 @@
+{"t":1797739830889,"type":"start","task":"fishing"}
+{"t":1797739861294,"type":"progress","stepRuns":{"return-to-area":1,"fish":5},"gained":"Fishing +6500"}
+{"t":1797739891683,"type":"progress","stepRuns":{"return-to-area":1,"fish":13,"interrupt:dialog":1},"gained":"Fishing +25000"}
+{"t":1797739921689,"type":"progress","stepRuns":{"return-to-area":1,"fish":19,"interrupt:dialog":1},"gained":"Fishing +39000"}
+{"t":1797739951693,"type":"progress","stepRuns":{"return-to-area":1,"fish":25,"interrupt:dialog":1},"gained":"Fishing +53000"}

@@ -1,0 +1,6 @@
+{"t":1797731402981,"type":"start","task":"combat"}
+{"t":1797731433017,"type":"progress","stepRuns":{"equip":1,"return-to-area":1,"fight":2,"interrupt:dialog":1},"gained":"Attack +100, Hitpoints +32"}
+{"t":1797731463043,"type":"progress","stepRuns":{"equip":1,"return-to-area":1,"fight":9,"interrupt:dialog":6},"gained":"Attack +600, Hitpoints +195"}
+{"t":1797731493099,"type":"progress","stepRuns":{"equip":1,"return-to-area":1,"fight":15,"interrupt:dialog":12,"loot":2,"bury-bones":2},"gained":"Attack +1200, Hitpoints +390, Prayer +225"}
+{"t":1797731523109,"type":"progress","stepRuns":{"equip":1,"return-to-area":1,"fight":21,"interrupt:dialog":19,"loot":5,"bury-bones":4},"gained":"Attack +2000, Hitpoints +650, Prayer +450"}
+{"t":1797731553157,"type":"progress","stepRuns":{"equip":1,"return-to-area":1,"fight":27,"interrupt:dialog":23,"loot":7,"bury-bones":6},"gained":"Attack +2600, Hitpoints +845, Prayer +675"}

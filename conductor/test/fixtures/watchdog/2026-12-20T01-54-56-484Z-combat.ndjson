@@ -1,0 +1,3 @@
+{"t":1797731696485,"type":"start","task":"combat"}
+{"t":1797731726495,"type":"progress","stepRuns":{"set-style":1,"loot":3,"bury-bones":3,"fight":9,"interrupt:dialog":7},"gained":"Defence +1200, Hitpoints +390, Prayer +338"}
+{"t":1797731756504,"type":"progress","stepRuns":{"set-style":1,"loot":8,"bury-bones":8,"fight":16,"interrupt:dialog":15},"gained":"Defence +2400, Hitpoints +780, Prayer +788"}

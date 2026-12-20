@@ -1,0 +1,5 @@
+{"t":1797731795283,"type":"source","pid":897216}
+{"t":1797731795289,"type":"start","plan":"thieving-40","bot":"conductor4","phases":[{"phase":"warriors","task":"thieving"},{"phase":"cooking","task":"cooking"},{"phase":"net","task":"fishing"},{"phase":"bank","task":"bank"},{"phase":"men","task":"thieving"},{"phase":"chicken","task":"combat"}],"stops":[{"kind":"level","skill":"Thieving","level":40},{"kind":"minutes","minutes":33}],"requires":[]}
+{"t":1797731795290,"type":"select","phase":"chicken","planReads":{"level('Thieving')":1},"last":{"phase":null,"status":null}}
+{"t":1797731795291,"type":"phase-start","phase":"chicken","index":0,"runId":"2026-12-20T01-56-35-290Z-combat","logFile":"/home/taylorl/code/rs-sdk/conductor/runs/conductor4/2026-12-20T01-56-35-290Z-combat.ndjson"}
+{"t":1797732536395,"type":"result","status":"error","reason":"killed by SIGTERM","xpGained":{"Attack":49200,"Hitpoints":15990}}

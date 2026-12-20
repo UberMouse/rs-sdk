@@ -1,0 +1,12 @@
+{"t":1797731402972,"type":"source","pid":888440}
+{"t":1797731402977,"type":"start","plan":"melee-chickens","bot":"conductor4","phases":[{"phase":"attack","task":"combat"},{"phase":"strength","task":"combat"},{"phase":"defence","task":"combat"}],"stops":[{"kind":"level","skill":"Defence","level":20},{"kind":"minutes","minutes":40}],"requires":[]}
+{"t":1797731402978,"type":"select","phase":"attack","planReads":{"level('Attack')":1},"last":{"phase":null,"status":null}}
+{"t":1797731402979,"type":"phase-start","phase":"attack","index":0,"runId":"2026-12-20T01-50-02-978Z-combat","logFile":"/home/taylorl/code/rs-sdk/conductor/runs/conductor4/2026-12-20T01-50-02-978Z-combat.ndjson"}
+{"t":1797731589619,"type":"phase-end","phase":"attack","runId":"2026-12-20T01-50-02-978Z-combat","status":"done","durationMs":186636,"xpGained":{"Attack":3400,"Hitpoints":1105,"Prayer":900}}
+{"t":1797731590017,"type":"select","phase":"strength","planReads":{"level('Attack')":20,"level('Strength')":1},"last":{"phase":"attack","status":"done"}}
+{"t":1797731590018,"type":"phase-start","phase":"strength","index":1,"runId":"2026-12-20T01-53-10-017Z-combat","logFile":"/home/taylorl/code/rs-sdk/conductor/runs/conductor4/2026-12-20T01-53-10-017Z-combat.ndjson"}
+{"t":1797731696085,"type":"phase-end","phase":"strength","runId":"2026-12-20T01-53-10-017Z-combat","status":"done","durationMs":106065,"xpGained":{"Strength":3300,"Hitpoints":1072,"Prayer":1237}}
+{"t":1797731696484,"type":"select","phase":"defence","planReads":{"level('Attack')":20,"level('Strength')":20,"level('Defence')":1},"last":{"phase":"strength","status":"done"}}
+{"t":1797731696484,"type":"phase-start","phase":"defence","index":2,"runId":"2026-12-20T01-54-56-484Z-combat","logFile":"/home/taylorl/code/rs-sdk/conductor/runs/conductor4/2026-12-20T01-54-56-484Z-combat.ndjson"}
+{"t":1797731783694,"type":"phase-end","phase":"defence","runId":"2026-12-20T01-54-56-484Z-combat","status":"done","durationMs":87207,"xpGained":{"Defence":3300,"Hitpoints":1073,"Prayer":1125}}
+{"t":1797731785301,"type":"result","status":"done","reason":"reached Defence level 20","xpGained":{"Attack":3400,"Defence":3300,"Strength":3300,"Hitpoints":3250,"Prayer":3262}}

@@ -234,6 +234,13 @@ export interface PlanDef {
     /** Ends the whole plan `done`. Without it a plan runs until a stop or a failure. */
     until?: Predicate;
     /**
+     * Where the plan is on the way to its goal, as a short string or number, read at every selection and logged on the
+     * `select` event as `progress`. `watchdog.ts` treats a signature it has not seen before as progress and flags a plan
+     * whose phases repeat without one (a quest plan returns its stage, so fishing XP cannot pass for a step). Without it
+     * the watchdog falls back on the `until`'s reads (`planReads`). Pure, like a `when`.
+     */
+    progress?: (v: PlanView) => string | number;
+    /**
      * What the plan needs throughout, each keyed by what it needs (`'combat level 5+'`): checked
      * before every phase choice, and one that does not hold ends the plan `failed` with
      * `plan requires <key>`. A `when` on every phase would refuse the same, but as `no phase applies`.
@@ -968,12 +975,14 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
             const observes = entry?.phase.task.observes === true;
             // A look between an acting run and the next leaves that run's skip for the next acting selection.
             if (!observes) skip = null;
+            const progress = def.progress;
             emit({
                 type: 'select',
                 phase: entry?.phase.name ?? null,
                 checks,
                 reads,
                 ...(planUntil && { planReads }),
+                ...(progress && { progress: ask(null, 'progress', () => progress(v)) }),
                 last,
                 inventory: inventoryCounts(s),
                 free: v.free,

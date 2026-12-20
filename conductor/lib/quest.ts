@@ -287,6 +287,8 @@ export function defineQuest(q: QuestDef): PlanDef {
         ...(q.description !== undefined && { description: q.description }),
         phases,
         until: v => v.questDone(q.id),
+        // The quest tab and the step the story is at: a plan that cycles over the same steps has not moved.
+        progress: v => `${v.quest(q.id)}:${cursor(q, v) ?? 'end'}`,
         requires: { ...QUEST_TAB_REQUIRED, ...q.requires },
         defaults: { ...QUEST_DEFAULTS, ...q.defaults },
         ...(q.needs && { needs: q.needs }),

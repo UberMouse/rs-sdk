@@ -1,0 +1,6 @@
+{"t":1797734646086,"type":"start","task":"travel"}
+{"t":1797734676094,"type":"progress","stepRuns":{"interrupt:dialog":1,"walk":1},"gained":""}
+{"t":1797734706095,"type":"progress","stepRuns":{"interrupt:dialog":1,"walk":1},"gained":""}
+{"t":1797734736111,"type":"progress","stepRuns":{"interrupt:dialog":1,"walk":2},"gained":""}
+{"t":1797734766485,"type":"progress","stepRuns":{"interrupt:dialog":1,"walk":3},"gained":""}
+{"t":1797734796503,"type":"progress","stepRuns":{"interrupt:dialog":1,"walk":4},"gained":""}

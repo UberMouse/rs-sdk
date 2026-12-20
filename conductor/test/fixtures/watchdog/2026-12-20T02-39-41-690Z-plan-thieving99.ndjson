@@ -1,0 +1,24 @@
+{"t":1797734381693,"type":"source","pid":939737}
+{"t":1797734381698,"type":"start","plan":"thieving99","bot":"conductor4","phases":[{"phase":"bank-coins","task":"bank"},{"phase":"knights","task":"thieving"},{"phase":"restock-ard","task":"bank"},{"phase":"stock-up","task":"bank"},{"phase":"to-ardougne","task":"travel"},{"phase":"guards","task":"thieving"},{"phase":"restock-fal","task":"bank"}],"stops":[{"kind":"minutes","minutes":70}],"requires":["combat level 5+"]}
+{"t":1797734381699,"type":"select","phase":"restock-fal","planReads":{"level('Thieving')":40},"last":{"phase":null,"status":null}}
+{"t":1797734381700,"type":"phase-start","phase":"restock-fal","index":0,"runId":"2026-12-20T02-39-41-699Z-bank","logFile":"/home/taylorl/code/rs-sdk/conductor/runs/conductor4/2026-12-20T02-39-41-699Z-bank.ndjson"}
+{"t":1797734470100,"type":"phase-end","phase":"restock-fal","runId":"2026-12-20T02-39-41-699Z-bank","status":"done","durationMs":88396,"xpGained":{}}
+{"t":1797734470496,"type":"select","phase":"guards","planReads":{"level('Thieving')":40},"last":{"phase":"restock-fal","status":"done"}}
+{"t":1797734470497,"type":"phase-start","phase":"guards","index":1,"runId":"2026-12-20T02-41-10-496Z-thieving","logFile":"/home/taylorl/code/rs-sdk/conductor/runs/conductor4/2026-12-20T02-41-10-496Z-thieving.ndjson"}
+{"t":1797734645690,"type":"phase-end","phase":"guards","runId":"2026-12-20T02-41-10-496Z-thieving","status":"done","durationMs":175191,"xpGained":{"Thieving":31590}}
+{"t":1797734646085,"type":"select","phase":"to-ardougne","planReads":{"level('Thieving')":55},"last":{"phase":"guards","status":"done"}}
+{"t":1797734646085,"type":"phase-start","phase":"to-ardougne","index":2,"runId":"2026-12-20T02-44-06-085Z-travel","logFile":"/home/taylorl/code/rs-sdk/conductor/runs/conductor4/2026-12-20T02-44-06-085Z-travel.ndjson"}
+{"t":1797734817287,"type":"phase-end","phase":"to-ardougne","runId":"2026-12-20T02-44-06-085Z-travel","status":"done","durationMs":171201,"xpGained":{}}
+{"t":1797734818082,"type":"select","phase":"knights","planReads":{"level('Thieving')":55},"last":{"phase":"to-ardougne","status":"done"}}
+{"t":1797734818082,"type":"phase-start","phase":"knights","index":3,"runId":"2026-12-20T02-46-58-082Z-thieving","logFile":"/home/taylorl/code/rs-sdk/conductor/runs/conductor4/2026-12-20T02-46-58-082Z-thieving.ndjson"}
+{"t":1797735809684,"type":"phase-end","phase":"knights","runId":"2026-12-20T02-46-58-082Z-thieving","status":"done","durationMs":991600,"xpGained":{"Thieving":674400}}
+{"t":1797735810078,"type":"select","phase":"restock-ard","planReads":{"level('Thieving')":94},"last":{"phase":"knights","status":"done"}}
+{"t":1797735810079,"type":"phase-start","phase":"restock-ard","index":4,"runId":"2026-12-20T03-03-30-078Z-bank","logFile":"/home/taylorl/code/rs-sdk/conductor/runs/conductor4/2026-12-20T03-03-30-078Z-bank.ndjson"}
+{"t":1797735823682,"type":"phase-end","phase":"restock-ard","runId":"2026-12-20T03-03-30-078Z-bank","status":"done","durationMs":13602,"xpGained":{}}
+{"t":1797735824076,"type":"select","phase":"knights","planReads":{"level('Thieving')":94},"last":{"phase":"restock-ard","status":"done"}}
+{"t":1797735824076,"type":"phase-start","phase":"knights","index":5,"runId":"2026-12-20T03-03-44-076Z-thieving","logFile":"/home/taylorl/code/rs-sdk/conductor/runs/conductor4/2026-12-20T03-03-44-076Z-thieving.ndjson"}
+{"t":1797737397689,"type":"phase-end","phase":"knights","runId":"2026-12-20T03-03-44-076Z-thieving","status":"done","durationMs":1573612,"xpGained":{"Thieving":1827202}}
+{"t":1797737398080,"type":"select","phase":"bank-coins","planReads":{"level('Thieving')":99,"inv('Coins')":43350},"last":{"phase":"knights","status":"done"}}
+{"t":1797737398081,"type":"phase-start","phase":"bank-coins","index":6,"runId":"2026-12-20T03-29-58-080Z-bank","logFile":"/home/taylorl/code/rs-sdk/conductor/runs/conductor4/2026-12-20T03-29-58-080Z-bank.ndjson"}
+{"t":1797737412094,"type":"phase-end","phase":"bank-coins","runId":"2026-12-20T03-29-58-080Z-bank","status":"done","durationMs":14013,"xpGained":{}}
+{"t":1797737413697,"type":"result","status":"done","reason":"plan until met","xpGained":{"Thieving":2533192}}

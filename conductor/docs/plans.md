@@ -261,6 +261,35 @@ progress (...): <names>`) if any ended failed or stuck, a real stall. It catches
   as well; each opted-in phase needs its own `minFood` food at its start.
 - **One controller connection for the whole plan**, so nothing can take the bot between phases.
 
+## The watchdog
+
+`bun conductor/tools/watchdog.ts <bot>... [--watch [--interval <s>] [--exit-on-finding]] [--ignore <signal>]...
+[--since-last] [--json]` reads a live plan run's logs (read-only) and prints `WATCHDOG <bot> <signal> <plan>
+<evidence>` for a run that is busy but not getting anywhere, nothing when healthy. Every line matches
+`^WATCHDOG \S+ (loop|stall|idle|overrun) \S+ .+$`. The signals (thresholds in `lib/run-watchdog.ts`):
+
+- **loop**: the last phase runs repeat a cycle of at most 4 phases, 3 times over at least 2 minutes, with the
+  plan's progress unmoved. The waterfall run's fish/bank loop fires at the third cycle.
+- **stall**: progress unmoved for 30 minutes.
+- **idle**: the running phase's task log shows the same step counts and XP for 6 minutes, or wrote nothing.
+- **overrun**: the running phase has taken over 4x its longest earlier run (this plan run, or any plan log's
+  runs of the same task and phase name) and at least 5 minutes.
+
+**Progress** is a signature read at each selection, logged on the `select` event: `PlanDef.progress`
+(`(v) => string | number`) when declared, else what the plan's `until` read (`planReads`). A signature not seen
+at an earlier selection is a move, and so is XP in a skill the goal is a level of (`level('X')` in the reads, or a
+`level`/`xp` stop). XP in other skills is not: a loop of XP-earning phases is still a loop. A quest plan declares
+its stage (`defineQuest` does: tab state and step; a hand-written one like `waterfall-quest.ts` lists the quest
+items and place), as the quest varp is not published to the client. It sits on `select`, not `phase-end`, because
+that is read from the settled state with no extra state read to put a replay out of step; the signature after a
+phase run is the next select's. An old log with neither has no loop judgement unless its phase-ends carry XP.
+
+`--exit-on-finding` (with `--watch`) is for an agent that cannot use Monitor: it prints the findings and an
+evidence block (log paths, last phase runs, signatures) and exits 2, or exits 0 when the run ends, so a plain
+background command wakes the agent. `--ignore` drops a signal judged a false alarm; `--since-last` skips a
+finding another watcher reported in the last 10 minutes (seen-file `conductor/runs/<bot>/.watchdog-seen.json`).
+Escalation: the runner's watchdog first, the conductor's (under Monitor) as the backstop.
+
 ## Stops and the engine hooks
 
 - `--until` applies to the plan: `minutes:` counts from the plan's start, `xp:` from the plan's

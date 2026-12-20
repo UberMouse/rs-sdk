@@ -45,6 +45,13 @@ script walked the bot under attack and it died, 2026-10-11).
    2026-10-11). A message that arrives mid-run and changes the plan: stop the run (`kill <pid>` of
    the anchored `pgrep` match below; the first SIGTERM runs a capped safety epilogue, then prints its RESULT and
    exits 143: allow about 35 s before SIGKILL), then act on it.
+   **Watchdog.** Whenever you start a plan run, also start in the background, as a bare command:
+   `bun conductor/tools/watchdog.ts <bot> --watch --exit-on-finding --since-last`. It exits 0 when the run ends
+   and 2 on a finding (`WATCHDOG <bot> <loop|stall|idle|overrun> ...` plus the logs and recent phase runs); you
+   wake on either. On 2, read the evidence and decide: a real problem (a loop of phases, no goal progress) ->
+   SIGTERM your run (it prints its RESULT), journal it, fix the plan; a false alarm -> restart the watchdog with
+   `--ignore <signal>` and note why in your state file. The conductor backstops you: a finding you leave unhandled
+   for about two intervals gets your run stopped.
 4. **One check-in on a plan's first run** (a new draft, or one you changed; a promoted plan run
    unchanged gets none): right after starting it, start one check-in in the background, its sleep
    sized to when the riskiest untried phase should have run (the errands and the first loop: 120 to

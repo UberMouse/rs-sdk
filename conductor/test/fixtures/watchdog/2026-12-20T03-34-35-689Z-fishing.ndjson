@@ -1,0 +1,9 @@
+{"t":1797737675690,"type":"start","task":"fishing"}
+{"t":1797737705699,"type":"progress","stepRuns":{"return-to-area":1,"fish":3},"gained":"Fishing +4500"}
+{"t":1797737736080,"type":"progress","stepRuns":{"return-to-area":1,"fish":6,"interrupt:dialog":1},"gained":"Fishing +11000"}
+{"t":1797737766083,"type":"progress","stepRuns":{"return-to-area":1,"fish":11,"interrupt:dialog":3},"gained":"Fishing +23000"}
+{"t":1797737796481,"type":"progress","stepRuns":{"return-to-area":1,"fish":15,"interrupt:dialog":4},"gained":"Fishing +30500"}
+{"t":1797737826491,"type":"progress","stepRuns":{"return-to-area":1,"fish":15,"interrupt:dialog":4},"gained":"Fishing +30500"}
+{"t":1797737856492,"type":"progress","stepRuns":{"return-to-area":1,"fish":19,"interrupt:dialog":4},"gained":"Fishing +37000"}
+{"t":1797737886888,"type":"progress","stepRuns":{"return-to-area":1,"fish":20,"interrupt:dialog":5},"gained":"Fishing +39500"}
+{"t":1797737917288,"type":"progress","stepRuns":{"return-to-area":1,"fish":25,"interrupt:dialog":6},"gained":"Fishing +51500"}

@@ -1,0 +1,2 @@
+{"t":1797734153283,"type":"start","task":"cooking"}
+{"t":1797734183290,"type":"progress","stepRuns":{"interrupt:dialog":4,"return-to-area":1,"cook":8},"gained":"Cooking +18000"}
