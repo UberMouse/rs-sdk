@@ -347,8 +347,18 @@ Promoted: `conductor/plans/waterfall-quest.ts`. A fresh load of `lib:waterfall-s
     twice); keep food at about 16 or fewer.
   - Golrie's cellar needs a weapon. The plan unequips everything (the tomb refuses gear), so the bot went into the
     cellar unarmed: hobgoblins (28), zombies and giant bats (27) all attacked, 22 food drained in about 5 min, and
-    `cell-key` failed three times "in combat at (2548,9566) / (2515,9575)". Wield a weapon (the next run tries a Bronze sword
-    and Wooden shield; unverified) for the cellar and unequip only before the tombstone.
+    `cell-key` failed three times "in combat at (2548,9566) / (2515,9575)". With a Bronze sword and Wooden shield
+    wielded the bot cleared the cellar (9 hobgoblins, zombies, bats) and then the tomb; unequip only before the
+    tombstone. Golrie's pebble dialogue is cut short by a hit, so clear the hobgoblins at his gate first (draft phases
+    `cellar-fight`, `golrie-fight`). [v 2026-12-20 conductor4 local]
+  - The tomb refuses carried weapons and armour too, not only worn: a bank phase (`stash-gear`) must deposit the
+    cellar gear before the tombstone. [v 2026-12-20 conductor4 local]
+  - The promoted plan's `bank-gear` phase withdraws a Rune scimitar and an adamant set; on a fresh account the bank
+    holds none ("bank holds 0 Rune scimitar, need 1") and the plan stops there, after cellar and tomb worked.
+    [v 2026-12-20 conductor4 local]
+  - Not done: the dungeon. Fire giants (86, max 11, hunt every player) against combat 43 / HP 52 with no armour was
+    judged too risky; the quest is parked at the dungeon (Glarial's amulet and urn held) until the account has armour
+    and a better weapon.
   - A flee `travel` out of the cellar on a low-HP interrupt (HP 21/49) ended on the surface at (2543, 3156).
 - Hudon: Talk-to works from the island with `interact` `unreachable` at (2512, 3478); the bookcase gives the book
   only after that talk. The forced dialog on landing does not set stage 2.
