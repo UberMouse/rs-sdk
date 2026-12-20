@@ -538,6 +538,13 @@ their shapes. Miscellania's coal, maples and fish need the kingdom quest and los
 
 ## Experiments
 
+- **Method-skeptic audit, combat (2026-12-21, after the melee blue-dragon miss).** Verified in server content; decisions:
+  1. **Ranged rides on Slayer** instead of the 2.3 h baby-blue block: chickens 1 -> 40 for feathers and the first levels, then a self-fletched yew (40) / magic (50) shortbow with self-smithed adamant arrows (Smithing 87; rune heads at 90) on Chaeldar tasks. Slayer XP is HP x 10 per kill whatever the style, so the 99 melee skills add nothing now. Price one Chaeldar task (ranged vs Dragon longsword, damage/h and food/h) before switching; within 15% -> Ranged is free.
+  2. **Superheat adamant (6 coal) or mithril ore, not iron**: iron gives ~625 Smithing XP a cast, so 460-740 Magic casts leave ~260k Smithing short; adamant ~1,875 a cast finishes both together. From Magic 55 high-alch the plates (1,625 Magic XP, adamant platebody +7,680 gp) to pay for natures. Re-test on a worker before step 5.
+  3. Slayer estimate is ~6-9 h at the measured 146k/h, not 11-13 h; upgrades in order: Dragon longsword (in progress), sharks (cooking fixed 664c991a2, slayer food list now Shark first), adamant armour.
+  4. Blue dragons re-test needs: eat fix landed, Dragon longsword or magic shortbow, shield, Protect from Melee (drains 1 point / 5 ticks: only flicked or with potions). Break-even is ~90 kills/h. The anti-dragon shield does nothing at baby blues (melee-only).
+  5. Cannon ruled out (750k gp, 2 XP/damage, no HP XP).
+
 - **Nature runes self-supplied (2026-12-20, conductor4w4, generated save with a Nature talisman):** a bank -> Aubury essence -> Port Sarim ship -> Karamja ruins -> Musa ship back loop made ~780-880 natures/h (52 a trip, ~3.5-4 min, sailing and walking dominate) = ~16-18k gp/h of runes, vs Knights of Ardougne thieving ~96k gp/h. **Rejected: buy natures (Magic Guild after Magic 66).** The Nature talisman is drop-only (surface gem-table roll), so the account cannot run it anyway; law/chaos/cosmic loops price the same or worse. Plan not landed (draft kept in the author's report). Walker gap found: from Musa Point the route west round Brimhaven sticks on the (2766,3147) -> (2803,3110) diagonal; queue a walker fix after the spell-teleport change lands.
 
 Variants worth comparing with `bun conductor/tools/stats.ts`. Each line: hypothesis, variants, status.
