@@ -1,0 +1,721 @@
+// The Slayer plans' spot tables: the fight spots by master, the Slayer-shop gear, the ways in (vias, ladders) and the banks.
+import type { PlanView } from '../plan';
+import { place } from '../places';
+
+/** A fight spot: one task's monster, where to meet it, and the bank to restock at. */
+export interface SlayerSpot {
+    /** The task as `slayerKey` words it (task_name.enum lower-cased: 'hill giants', 'moss giant'). */
+    key: string;
+    /** The NPC to fight, by exact name as the combat task matches it. */
+    target: string;
+    area: { x: number; z: number; radius: number; level?: number };
+    /** The bank to restock at, a `bank:` place id (conductor/tools/places.ts). */
+    bank: BankId;
+    /** Combat level the spot is fought from (the master's own floor for the task, or a margin for hazards). */
+    minCombat: number;
+    /** Fish carried at the start of a fight and the least a fight carries on (a restock when fewer are left). */
+    food: { take: number; min: number };
+    /**
+     * A quest (lib/quests.ts id) the way to the spot needs done: Priest in Peril opens Morytania. Its tab colour is not
+     * the whole truth (the barrier needs one more talk): the spot is fought only from Morytania, which the plan enters
+     * through the barrier phases and leaves by the east trapdoor.
+     */
+    quest?: string;
+    /**
+     * An item the way to the spot needs in the pack (the Dusty key of the Taverley gate). The key is got by the plan's
+     * errand (the Jailer's key, Velrak's cell, Velrak) when the bot has none and fights from `JAILER_COMBAT`.
+     */
+    item?: string;
+    /** The Slayer level the monster needs to be hurt (skill_slayer/configs/slayer_req.enum); assignment already needs it. */
+    slayer?: number;
+    /** Slayer-shop gear the fight needs (bought once at the master's shop, worn or used by the fight). */
+    gear?: Gear[];
+    /** Finish the monster with its item at low HP (a Bag of salt on a rockslug): the `combat` finisher. */
+    finisher?: boolean;
+    /** Bury the bones the kills drop (big bones, dragon bones) for Prayer XP. */
+    bones?: boolean;
+    /** Ticks to wait for a respawn before the fight fails (a spot with few spawns). */
+    respawn?: number;
+    /** A dungeon the walker cannot plan a way into (its floor is off the world index's graph): entered by its ladder. */
+    ladder?: Ladder;
+    /**
+     * Items the way in uses up (a Rope for the Kalphite tunnel, the Shantay pass of the desert gate): the restock at the spot's bank
+     * withdraws one of each, and the fight starts with them in the pack. Not needed once inside the spot's `ladder` dungeon.
+     */
+    carry?: string[];
+    /**
+     * A tile the bot goes to first, by `travel`, while `pending` holds: the combat walk plans its own route and neither
+     * knows a quest (`met`) nor keeps out of the Wilderness when the way round is long.
+     */
+    via?: Via;
+    /** How far above the bot's combat level the monster may stand (the combat task's `maxLevelGap`). */
+    gap?: number;
+}
+
+/**
+ * A piece of Slayer-shop gear. Wearables (`head`, `shield`, `weapon`) are bought once and worn by the fight; a `stack` is
+ * used up (bags of salt), bought `take` at a time whenever fewer than `min` are left.
+ */
+export interface Gear {
+    item: string;
+    /** The shop's price for one (skill_slayer/configs/slayer.obj `cost`; every master's shop sells it at that price). */
+    cost: number;
+    slot: 'head' | 'shield' | 'weapon' | 'stack';
+    take?: number;
+    min?: number;
+    /** Wielded with both hands: the shield slot is empty while it is worn. */
+    twoHanded?: boolean;
+    /** The base level a skill needs to wield or wear it, beyond the Slayer level (slayer_equipment.rs2). */
+    wield?: { skill: 'Attack' | 'Defence'; level: number };
+}
+
+export interface Via {
+    x: number;
+    z: number;
+    level?: number;
+    /** Requirement tokens the route needs that the state does not show (`travel`'s `met`). */
+    met?: string[];
+    /** The trip is still to make. */
+    pending(v: PlanView): boolean;
+}
+
+/**
+ * A ladder into a dungeon whose floor the walker's graph does not hold: a route from the surface to a tile below ends
+ * `no-connector`, so the plan climbs the ladder itself (`interact` walks to its foot on the plane) and fights inside.
+ */
+export interface Ladder {
+    /** The dungeon's name, for the phase names. */
+    name: string;
+    /** Where to stand on the surface to climb down, and where to stand below to climb up. */
+    top: { x: number; z: number };
+    foot: { x: number; z: number };
+    /** The floor of `foot` (default 0: the ice dungeon's tiles are asked on the surface plane). */
+    footLevel?: number;
+    /** The entrance and exit locs when they are not a `Ladder` climbed down and up; `rope` is the item used on the entrance first. */
+    down?: { loc: string; option: string; rope?: string };
+    up?: { loc: string; option: string };
+    /** Whether a tile is inside the dungeon. */
+    inside(x: number, z: number): boolean;
+    /** Whether a tile is on the way in, past a gate that used up some of the spot's `carry` (`gateItems`): those are not needed there. */
+    pastGate?(x: number, z: number): boolean;
+    gateItems?: string[];
+    /** The NPCs there that attack the bot on its way out: fought off before the climb (a ladder is refused in combat). */
+    defend: string[];
+}
+
+/** Combat 52 and 55 bots died to the dungeon's ice warriors and giants; a combat-60 one passed (learnings/hazards.md). */
+const ICE_DUNGEON_COMBAT = 60;
+/** Taverley Dungeon: its skeletons hunt combat 50 and under, and bats and ghosts share the way (learnings/hazards.md). */
+const TAVERLEY_COMBAT = 51;
+/** The Dwarven Mine under Falador: king scorpions hunt combat 64 and under at the stairs landing (learnings/hazards.md). */
+const DWARVEN_MINE_COMBAT = 65;
+/** White wolves (level 38) hunt combat 76 and under (learnings/hazards.md). */
+const WHITE_WOLF_COMBAT = 77;
+/** The Asgarnian Ice Dungeon's ladder at Mudskipper Point (wiki/quests/knights-sword.md; the Knight's Sword plan climbs it). */
+const ICE_DUNGEON: Ladder = {
+    name: 'ice-dungeon',
+    top: { x: 3009, z: 3150 },
+    foot: { x: 3009, z: 9550 },
+    inside: (x, z) => z >= 9500 && z <= 9620 && x >= 2975 && x <= 3080,
+    defend: ['Ice warrior', 'Ice giant'],
+};
+
+/** What the way into the Kalphite Lair uses up: a Rope on the tunnel entrance, a Shantay pass at the desert gate. */
+const ROPE = 'Rope';
+const SHANTAY_PASS = 'Shantay pass';
+/**
+ * The Kalphite Lair under the Kharidian desert (server/content/scripts/areas/area_kalphite: the burrow entrance at (3227,3108) takes a
+ * Rope used on it, then `Climb-down` lands at (3483,9510); the lair's rope loc (3483,9509) climbs back up to (3226,3108)). The world
+ * index has the exit but not the entrance, so the plan makes the trip itself; the walker takes the Shantay pass gate on the way.
+ */
+const KALPHITE_LAIR: Ladder = {
+    name: 'kalphite-lair',
+    top: { x: 3227, z: 3110 },
+    foot: { x: 3483, z: 9509 },
+    footLevel: 2,
+    down: { loc: '^Tunnel entrance$', option: '^Climb-down$', rope: ROPE },
+    up: { loc: '^Rope$', option: '^Climb-up$' },
+    inside: (x, z) => z >= 9400 && z <= 9600 && x >= 3400 && x <= 3560,
+    // South of the Shantay Pass gate (3304,3117), landing included ((3304,3115), shantay_pass.rs2): the desert, where the gate has taken the pass.
+    pastGate: (x, z) => z >= 3000 && z <= 3115 && x >= 3150 && x <= 3320,
+    gateItems: [SHANTAY_PASS],
+    // None: the lair's workers keep coming, so a fight "until out of combat" went on for minutes and ate all the fish (live); the rope
+    // climbs in combat.
+    defend: [],
+};
+
+export type BankId =
+    | 'al-kharid-bank'
+    | 'edgeville-bank'
+    | 'draynor-bank'
+    | 'falador-west-bank'
+    | 'falador-east-bank'
+    | 'varrock-east-bank'
+    | 'catherby-bank'
+    | 'canifis-bank'
+    | 'seers-village-bank'
+    | 'zanaris-bank';
+
+/** Falador's west bank: the surface route from Edgeville to the spots around it that keeps out of the Wilderness. */
+export const FALADOR_VIA: Via = {
+    x: 3012,
+    z: 3355,
+    pending: v => v.z < 9000 && v.x > 3012 + 60,
+};
+const TOWER_GROUND_VIA: Via = {
+    x: 3420,
+    z: 3556,
+    level: 0,
+    met: ['quest:priestperil>=61'],
+    pending: v => !v.within({ x: 3420, z: 3556, radius: 45, level: 0 }),
+};
+/**
+ * Aggressive level-96 aberrant specters (no nose peg) roam the first floor's z 3545-3556 (x 3408-3443); the areas keep to
+ * z 3558 and up, where the bloodveld and infernal mage spawns are (wiki/npcs/aberrant-specter.md, bloodveld.md, infernal-mage.md).
+ */
+const TOWER_BLOODVELD_AREA = { x: 3418, z: 3568, radius: 9, level: 1 };
+const TOWER_MAGE_AREA = { x: 3440, z: 3568, radius: 10, level: 1 };
+/** The Slayer Tower's first floor, which the combat walk cannot plan to: the way in is the Paterdomus trapdoor, with the quest. */
+const TOWER_VIA: Via = {
+    x: 3425,
+    z: 3566,
+    level: 1,
+    met: ['quest:priestperil>=61'],
+    pending: v => !v.within({ x: 3425, z: 3566, radius: 45, level: 1 }),
+};
+/** Paterdomus: the mausoleum dungeon under the temple, where Drezel and the barrier's dungeon side are. */
+export const inPaterdomusDungeon = (v: PlanView) => v.x >= 3395 && v.x <= 3445 && v.z >= 9856 && v.z <= 9919;
+/** The z from which the Tower's west wall reaches x 3400 (its first-floor bloodveld area reaches x 3409), north of the Paterdomus temple. */
+const TOWER_WEST_Z = 3520;
+/** The Morytania side of the holy barrier, any floor: the Tower, Canifis, the temple's east trapdoor. */
+export const inMorytania = (v: PlanView) =>
+    v.z > 3400 && v.z < 4000 && (v.x >= 3420 || (v.x >= 3400 && v.z >= TOWER_WEST_Z));
+/** Walk tokens (Priest in Peril stages 4, 5, 6, 8) for the temple door, the dungeon's two gates and the cell door: a bot with the quest done passes them all. */
+export const DUNGEON_MET = [
+    'quest:priestperil>=4',
+    'quest:priestperil>=5',
+    'quest:priestperil>=6',
+    'quest:priestperil>=8',
+];
+export const DREZEL = { npc: '^Drezel$', at: { x: 3438, z: 9895, tolerance: 3, met: DUNGEON_MET } };
+export const BARRIER = {
+    target: 'loc' as const,
+    name: '^Holy barrier$',
+    option: '^Pass-through$',
+    expect: 'pass through the holy barrier',
+    at: { x: 3440, z: 9889, tolerance: 2 },
+};
+/** The temple's east trapdoor, on the Morytania side: lands by Drezel at (3440,9887). */
+export const EAST_TRAPDOOR = { x: 3422, z: 3485, tolerance: 1 };
+/** Floor 0 explicitly: a walk with no floor stays on the bot's own, and from the Tower's first floor the surface bank is then unreachable. */
+export const bankArea = (id: BankId) => ({ ...place(`bank:${id}`).area(4), level: 0 });
+
+/**
+ * The Slayer shop's gear (skill_slayer/configs/slayershop.inv, slayer.obj, scripts/slayer_equipment.rs2 for the wear
+ * levels), sold at the same price by every master. Default stock only: nothing here needs a player's trade.
+ */
+export const EARMUFFS: Gear = { item: 'Earmuffs', cost: 200, slot: 'head' };
+export const NOSE_PEG: Gear = { item: 'Nose peg', cost: 200, slot: 'head' };
+export const MIRROR_SHIELD: Gear = {
+    item: 'Mirror shield',
+    cost: 5000,
+    slot: 'shield',
+    wield: { skill: 'Defence', level: 20 },
+};
+export const LEAF_BLADED_SPEAR: Gear = {
+    item: 'Leaf-bladed spear',
+    cost: 31000,
+    slot: 'weapon',
+    twoHanded: true,
+    wield: { skill: 'Attack', level: 50 },
+};
+/** A rockslug task is up to 60 kills and a bag is used up per try: a stack for the task. */
+export const BAG_OF_SALT: Gear = { item: 'Bag of salt', cost: 10, slot: 'stack', take: 70, min: 5 };
+export const SLAYER_GEAR: readonly Gear[] = [EARMUFFS, NOSE_PEG, MIRROR_SHIELD, LEAF_BLADED_SPEAR, BAG_OF_SALT];
+/** Combat level the Jailer (level 47, aggressive) is fought from for the Dusty key's Jail key. */
+export const JAILER_COMBAT = 60;
+/** The key of the Taverley gate, and the Jailer's drop that opens Velrak's cell (the way to it). */
+export const DUSTY_KEY = 'Dusty key';
+export const COINS = 'Coins';
+export const JAIL_KEY = 'Jail key';
+
+const EASY = { take: 10, min: 3 };
+const MEDIUM = { take: 16, min: 5 };
+export const HARD = { take: 24, min: 7 };
+/** The fight ends below `min` fish (`until` of the fight phases) so the walk out is made on fish: more than HARD where that walk is long. Crawlers poison, the black demons stand deep in the Taverley Dungeon. */
+const DEEP_FOOD = { take: 24, min: 10 };
+const CRAWLER_FOOD = { take: 16, min: 5 };
+
+/**
+ * What Vannaka hands out that the bot can fight with the catalog as it is (no head or hand gear, no use-item
+ * finisher, no Slayer level), at combat 60 to 90. Weights and amounts: skill_slayer/configs/slayer_master_tasks.dbrow.
+ */
+export const VANNAKA_SPOTS: SlayerSpot[] = [
+    {
+        key: 'hill giants',
+        target: 'Hill giant',
+        area: { x: 3107, z: 9834, radius: 12 },
+        bank: 'edgeville-bank',
+        minCombat: 40,
+        food: MEDIUM,
+        bones: true,
+    },
+    {
+        key: 'ice giants',
+        target: 'Ice giant',
+        area: { x: 3053, z: 9576, radius: 16 },
+        bank: 'draynor-bank',
+        minCombat: ICE_DUNGEON_COMBAT,
+        food: MEDIUM,
+        bones: true,
+        respawn: 60,
+        ladder: ICE_DUNGEON,
+    },
+    {
+        key: 'ice warriors',
+        target: 'Ice warrior',
+        area: { x: 3053, z: 9576, radius: 16 },
+        bank: 'draynor-bank',
+        minCombat: ICE_DUNGEON_COMBAT,
+        food: MEDIUM,
+        ladder: ICE_DUNGEON,
+    },
+    {
+        key: 'moss giant',
+        target: 'Moss giant',
+        area: { x: 3161, z: 9894, radius: 15 },
+        bank: 'varrock-east-bank',
+        minCombat: 40,
+        food: MEDIUM,
+        bones: true,
+        respawn: 60,
+    },
+    {
+        key: 'blue dragons',
+        target: 'Baby blue dragon',
+        area: { x: 2898, z: 9766, radius: 13 },
+        bank: 'falador-west-bank',
+        minCombat: 65,
+        food: MEDIUM,
+        item: DUSTY_KEY,
+        bones: true,
+        respawn: 60,
+    },
+    {
+        key: 'hellhounds',
+        target: 'Hellhound',
+        area: { x: 2859, z: 9845, radius: 19 },
+        bank: 'falador-west-bank',
+        minCombat: 90,
+        food: HARD,
+        item: DUSTY_KEY,
+        gap: 50,
+        respawn: 60,
+    },
+];
+
+/**
+ * The Slayer Tower (Morytania, Priest in Peril), for the tasks that need a Slayer level but no gear: bloodveld
+ * (Slayer 50, Vannaka's most common task once the quest is done), infernal mages (45) and crawling hands (5, also
+ * Turael's). The way in is Paterdomus's holy barrier, which opens only at quest stage 61: the quest done (60) plus Drezel's
+ * talk about the barrier afterwards (`drezel_access_holy_barrier`). The client sees the tab green from 60 and never the
+ * varp, so the plan tries the barrier first (`tower-barrier`, the real test). After a refusal it talks to Drezel
+ * (`tower-drezel`, once a run; at stage 61 it ends failed and harmless) and tries the barrier again. A second refusal locks the
+ * Tower out for the run (`denied`; the plan view holds no memory across runs) and the task is rerolled (a Turael kind ends
+ * `plan requires ...`). Wiki: npcs/bloodveld.md, infernal-mage.md, crawling-hand.md, quests/priest-in-peril.md.
+ */
+export const TOWER_SPOTS: SlayerSpot[] = [
+    {
+        key: 'bloodveld',
+        target: 'Bloodveld',
+        area: TOWER_BLOODVELD_AREA,
+        bank: 'canifis-bank',
+        minCombat: 60,
+        food: HARD,
+        quest: 'priestperil',
+        gap: 30,
+        via: TOWER_VIA,
+        // Big bones among the drops (wiki/npcs): buried inline for Prayer XP.
+        bones: true,
+    },
+    {
+        key: 'infernal mages',
+        target: 'Infernal Mage',
+        area: TOWER_MAGE_AREA,
+        bank: 'canifis-bank',
+        minCombat: 60,
+        food: HARD,
+        quest: 'priestperil',
+        gap: 30,
+        via: TOWER_VIA,
+    },
+    {
+        key: 'crawling hands',
+        target: 'Crawling Hand',
+        area: { x: 3420, z: 3556, radius: 18 },
+        bank: 'canifis-bank',
+        minCombat: 30,
+        food: EASY,
+        quest: 'priestperil',
+        via: TOWER_GROUND_VIA,
+    },
+    // Level 23, a screech that drains the stats and hits for a tenth of the hitpoints unless Earmuffs are worn (Slayer 15;
+    // skill_slayer/scripts/npcs/banshee.rs2). `cowardly`: it hunts combat 46 and under, so the floor is above it.
+    {
+        key: 'banshees',
+        target: 'Banshee',
+        // The four spawn rows of wiki/npcs/banshee.md (x 3424-3444, z 3537-3569) and their wander, ground floor.
+        area: { x: 3436, z: 3552, radius: 18 },
+        bank: 'canifis-bank',
+        minCombat: 50,
+        food: EASY,
+        quest: 'priestperil',
+        slayer: 15,
+        gear: [EARMUFFS],
+        via: TOWER_GROUND_VIA,
+    },
+];
+
+/**
+ * Several aggressive specters hit a worn-nose-peg bot for up to 8 each, and a kill costs a dozen fish or more (learnings/hazards.md:
+ * combat 97 does not survive, combat 126 does; 110 is between the two, not yet tried).
+ */
+const SPECTER_COMBAT = 110;
+const SPECTER_FOOD = { take: 28, min: 14 };
+/**
+ * A level-172 demon with 157 HP, a guess no run has measured: above the specter floor (110, where a combat-97 bot died) and the hellhound
+ * floor (90).
+ */
+const BLACK_DEMON_COMBAT = 115;
+/**
+ * Vannaka's Slayer Tower task that needs the Nose peg: aberrant specters (level 96, aggressive, 90 HP) on the first floor.
+ * Worn, their goo hits for at most 8; without it for 14 with every stat drained by 80%, so the fight needs it (Slayer 60,
+ * skill_slayer/scripts/npcs/aberrant_specter.rs2). The area is the roaming south half, which the bloodveld areas above keep out of.
+ * The fight is long: see SPECTER_COMBAT.
+ */
+export const SPECTER_SPOTS: SlayerSpot[] = [
+    {
+        key: 'aberrant specters',
+        target: 'Aberrant specter',
+        area: { x: 3424, z: 3541, radius: 15, level: 1 },
+        bank: 'canifis-bank',
+        minCombat: SPECTER_COMBAT,
+        food: SPECTER_FOOD,
+        quest: 'priestperil',
+        slayer: 60,
+        gear: [NOSE_PEG],
+        gap: 30,
+        via: TOWER_VIA,
+    },
+];
+
+/** Canifis, east of the Tower: its barrier is the same, the town is on the ground floor and walked to from the east side. */
+const CANIFIS_VIA: Via = {
+    x: 3500,
+    z: 3490,
+    level: 0,
+    met: ['quest:priestperil>=61'],
+    pending: v => !v.within({ x: 3500, z: 3490, radius: 40, level: 0 }),
+};
+/**
+ * A Wolfman (combat 88, 100 HP) costs about five fish a kill at Attack 64 to 77 and Defence 64: carried by the dozen, restocked at
+ * twelve (learnings/hazards.md).
+ */
+const WEREWOLF_FOOD = { take: 24, min: 12 };
+/**
+ * Werewolves, a task of both masters' lists (Slayer 1, combat 60; Priest in Peril for the way in): the townsfolk of Canifis. A
+ * `Man` or `Woman` turns into a `Wolfman` when it is attacked, and only that form is a werewolf to the task (canifis.npc); it
+ * does so only when the attacker wears no Wolfbane dagger (canafis_citizen.rs2), which the plan never wields. The fight target is
+ * the citizen: a `Wolfman` is not there before one is hit. Canifis's bank is 20 tiles away.
+ */
+export const WEREWOLF_SPOTS: SlayerSpot[] = [
+    {
+        key: 'werewolves',
+        target: 'Man',
+        area: { x: 3500, z: 3490, radius: 22 },
+        bank: 'canifis-bank',
+        minCombat: 75,
+        food: WEREWOLF_FOOD,
+        quest: 'priestperil',
+        gap: 30,
+        via: CANIFIS_VIA,
+    },
+];
+
+/**
+ * The Fremennik Slayer Dungeon (cave south-east of Rellekka, (2797,3614) down to (2808,10002): a crossing of the world
+ * index, so the walker plans in and out), for Vannaka's tasks that need a Slayer level or Slayer gear. No bank near:
+ * Seers' Village's is the nearest (~190 run ticks to the rockslugs). Spawns and levels: wiki/npcs/<monster>.md and
+ * wiki/places/fremennik-slayer-dungeon.md; the floors follow the monster levels and what they hit with (none is in
+ * learnings/hazards.md yet). Pyrefiends and jellies need no gear.
+ */
+const SEERS = 'seers-village-bank' as const;
+export const FREMENNIK_SPOTS: SlayerSpot[] = [
+    {
+        key: 'rockslugs',
+        target: 'Rockslug',
+        area: { x: 2799, z: 10018, radius: 12 },
+        bank: SEERS,
+        minCombat: 30,
+        food: EASY,
+        slayer: 20,
+        gear: [BAG_OF_SALT],
+        finisher: true,
+    },
+    {
+        key: 'cockatrice',
+        target: 'Cockatrice',
+        area: { x: 2792, z: 10034, radius: 14 },
+        bank: SEERS,
+        minCombat: 45,
+        food: MEDIUM,
+        slayer: 25,
+        gear: [MIRROR_SHIELD],
+    },
+    {
+        key: 'pyrefiends',
+        target: 'Pyrefiend',
+        area: { x: 2761, z: 10005, radius: 15 },
+        bank: SEERS,
+        minCombat: 45,
+        food: MEDIUM,
+        slayer: 30,
+    },
+    {
+        key: 'basilisks',
+        target: 'Basilisk',
+        area: { x: 2742, z: 10009, radius: 17 },
+        bank: SEERS,
+        minCombat: 65,
+        food: HARD,
+        slayer: 40,
+        gear: [MIRROR_SHIELD],
+        gap: 30,
+    },
+    {
+        key: 'jellies',
+        target: 'Jelly',
+        area: { x: 2704, z: 10027, radius: 12 },
+        bank: SEERS,
+        minCombat: 70,
+        food: HARD,
+        slayer: 52,
+        gap: 30,
+    },
+    // Hurt only by the leaf-bladed spear (two-handed: the shield comes off), Slayer 55 and Attack 50 to wield it.
+    {
+        key: 'turoth',
+        target: 'Turoth',
+        area: { x: 2723, z: 10004, radius: 14 },
+        bank: SEERS,
+        minCombat: 80,
+        food: HARD,
+        slayer: 55,
+        gear: [LEAF_BLADED_SPEAR],
+        gap: 30,
+    },
+    // Level 106 and aggressive (hunts any player): the floor is the combat that survives its hits.
+    {
+        key: 'kurask',
+        target: 'Kurask',
+        area: { x: 2698, z: 9997, radius: 11 },
+        bank: SEERS,
+        minCombat: 90,
+        food: HARD,
+        slayer: 70,
+        gear: [LEAF_BLADED_SPEAR],
+        gap: 30,
+        // Big bones among the drops (wiki/npcs): buried inline for Prayer XP.
+        bones: true,
+    },
+];
+
+/**
+ * What only Chaeldar hands out (skill_slayer/configs/slayer_master_tasks.dbrow chaeldar_task_table), beside the spots of
+ * Vannaka and Turael she shares: cave crawlers in the Fremennik Slayer Dungeon, black demons in the Taverley Dungeon (level 172).
+ * Not fought, and rerolled: gargoyles, and the Slayer Tower's second floor (nechryael 80, abyssal demons 85): see plans/slayer-chaeldar.ts.
+ */
+export const CHAELDAR_SPOTS: SlayerSpot[] = [
+    {
+        key: 'cave crawlers',
+        target: 'Cave crawler',
+        // The wiki's spawn box x 2781-2795, z 9992-10000 (8 spawns) and its wander.
+        area: { x: 2788, z: 9996, radius: 18 },
+        bank: SEERS,
+        minCombat: 40,
+        food: CRAWLER_FOOD,
+        slayer: 10,
+    },
+    // Level 172, 157 HP, not aggressive: the Taverley Dungeon's four spawns (x 2854-2869, z 9769-9781), behind the Dusty-key gate
+    // like the blue dragons (the world index: reach `item:dusty_key:held`).
+    {
+        key: 'black demons',
+        target: 'Black Demon',
+        area: { x: 2861, z: 9775, radius: 14 },
+        bank: 'falador-west-bank',
+        minCombat: BLACK_DEMON_COMBAT,
+        food: DEEP_FOOD,
+        item: DUSTY_KEY,
+        gap: 80,
+        respawn: 60,
+    },
+];
+
+/**
+ * Kalphite (Turael's own kind, so no reroll takes it back; Chaeldar weight 11): the workers (level 28, 40 HP, not aggressive, ~800
+ * Slayer XP a kill live) of the lair's east side, with the Rope and Shantay pass the way in uses up. The soldiers (85) beside them are
+ * not aggressive either and the guardians (141) stay in the queen's chamber; the floor is a margin over the soldiers' level.
+ */
+const KALPHITE_COMBAT = 100;
+export const KALPHITE_SPOTS: SlayerSpot[] = [
+    {
+        key: 'kalphite',
+        target: 'Kalphite Worker',
+        // The workers' spawns of wiki/npcs/kalphite-worker.md east of the entrance landing (the soldiers' are west of x 3495, z 9491-9501).
+        area: { x: 3492, z: 9518, radius: 26, level: 2 },
+        bank: 'al-kharid-bank',
+        minCombat: KALPHITE_COMBAT,
+        food: MEDIUM,
+        ladder: KALPHITE_LAIR,
+        carry: [ROPE, SHANTAY_PASS],
+    },
+];
+
+/** What Turael hands out that the bot can fight with no quest and no Slayer level. */
+export const TURAEL_SPOTS: SlayerSpot[] = [
+    {
+        key: 'goblins',
+        target: 'Goblin',
+        area: { x: 3000, z: 3208, radius: 18 },
+        bank: 'draynor-bank',
+        minCombat: 20,
+        food: EASY,
+    },
+    {
+        key: 'cows',
+        target: 'Cow',
+        area: { x: 3034, z: 3306, radius: 14 },
+        bank: 'falador-east-bank',
+        minCombat: 20,
+        food: EASY,
+    },
+    {
+        key: 'birds',
+        target: 'Chicken',
+        area: { x: 3017, z: 3290, radius: 14 },
+        bank: 'falador-east-bank',
+        minCombat: 20,
+        food: EASY,
+    },
+    {
+        key: 'scorpions',
+        target: 'Scorpion',
+        area: { x: 3045, z: 9779, radius: 14 },
+        bank: 'falador-east-bank',
+        minCombat: DWARVEN_MINE_COMBAT,
+        food: EASY,
+        via: FALADOR_VIA,
+    },
+    {
+        key: 'dwarves',
+        target: 'Dwarf',
+        area: { x: 3018, z: 9815, radius: 14 },
+        bank: 'falador-east-bank',
+        minCombat: DWARVEN_MINE_COMBAT,
+        food: EASY,
+        via: FALADOR_VIA,
+    },
+    {
+        key: 'zombies',
+        target: 'Zombie',
+        area: { x: 3125, z: 9863, radius: 12 },
+        bank: 'edgeville-bank',
+        minCombat: 30,
+        food: EASY,
+    },
+    {
+        key: 'skeletons',
+        target: 'Skeleton',
+        area: { x: 3141, z: 9873, radius: 12 },
+        bank: 'edgeville-bank',
+        minCombat: 30,
+        food: EASY,
+    },
+    {
+        key: 'rats',
+        target: 'Giant rat',
+        area: { x: 3119, z: 9885, radius: 12 },
+        bank: 'edgeville-bank',
+        minCombat: 20,
+        food: EASY,
+    },
+    {
+        key: 'spiders',
+        target: 'Giant spider',
+        area: { x: 3097, z: 9878, radius: 8 },
+        bank: 'edgeville-bank',
+        minCombat: 20,
+        food: EASY,
+        respawn: 60,
+    },
+    {
+        key: 'bats',
+        target: 'Giant bat',
+        area: { x: 2915, z: 9833, radius: 14 },
+        bank: 'falador-west-bank',
+        minCombat: TAVERLEY_COMBAT,
+        food: EASY,
+    },
+    {
+        key: 'ghosts',
+        target: 'Ghost',
+        area: { x: 2911, z: 9850, radius: 16 },
+        bank: 'falador-west-bank',
+        minCombat: TAVERLEY_COMBAT,
+        food: EASY,
+    },
+    {
+        key: 'bears',
+        target: 'Bear',
+        area: { x: 2973, z: 3488, radius: 26 },
+        bank: 'falador-west-bank',
+        minCombat: 30,
+        food: EASY,
+        respawn: 100,
+        via: FALADOR_VIA,
+    },
+    {
+        key: 'wolves',
+        target: 'White wolf',
+        area: { x: 2850, z: 3490, radius: 22 },
+        bank: 'catherby-bank',
+        minCombat: WHITE_WOLF_COMBAT,
+        food: EASY,
+        respawn: 60,
+        via: FALADOR_VIA,
+    },
+];
+
+/** The task kinds Turael hands out: he rerolls only a task that is not one of these (slayer_task.rs2 has_turael_task). */
+export const TURAEL_KINDS: readonly string[] = [
+    'monkeys',
+    'spiders',
+    'dwarves',
+    'bats',
+    'bears',
+    'ghosts',
+    'kalphite',
+    'dogs',
+    'goblins',
+    'wolves',
+    'skeletons',
+    'crawling hands',
+    'banshees',
+    'werewolves',
+    'rats',
+    'cows',
+    'birds',
+    'scorpions',
+    'zombies',
+    'cave crawlers',
+];

@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { itestTimeout, runPlan, withFixtureBot } from '../harness';
 
-// The Dusty key errand of slayer-vannaka (lib/slayer-plan.ts keyPhases): a file of its own, as the Jailer fight and the
+// The Dusty key errand of slayer-vannaka (lib/slayer/phases.ts keyPhases): a file of its own, as the Jailer fight and the
 // walks take most of the file budget.
 const SLAYER_COUNT = 394;
 const SLAYER_TARGET = 395;
