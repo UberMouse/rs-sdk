@@ -36,16 +36,17 @@ task varps: assignments are read from dialog. Catalog support: `slayer-master` t
 `magic-blast-giants` and four tests name 'Giant': fix queued). New quest: Fenkenstrain (250k Thieving lump; needs Priest
 in Peril, Restless Ghost, Crafting 20, Thieving 25; no plan).
 
-**Status 2026-12-20 06:15 (retro #2):** engine at NODE_TICKRATE=200 since 05:20Z (earlier runs are 400 ms ticks; XP/hr in `stats` before
-then is not comparable). Total 621/1980. Done: melee 20, Thieving 99 (50 min, 3.0M/h), Fishing 92 / Cooking 81, and the **quests1
-goal except Waterfall**: Rune Mysteries (4 min), Imp Catcher (25 min: Str 43 -> 61, Magic 1 -> 44), Restless Ghost (3 min, Prayer 20 -> 49),
-Priest in Peril (Prayer 49 -> 60, Mining 18 -> 31; 4 min once the pack was cleared, after two SIGTERM kills at 14 min). Waterfall is
-parked at the fire-giant dungeon: the promoted plan's `bank-gear` needs a Rune scimitar + adamant set (Att 64 / Str 62 / Def 20,
-Bronze sword worn, ~2.9k coins). Come back with Defence 40+ and bought gear, or let Slayer melee carry Att/Str past it.
-**Next goals:** (1) Fishing/Cooking 99 (`fish-cook99` draft at `conductor/runs/conductor4/plans/`, Catherby harpoon -> range -> bank; a
-runner was dispatched at 06:20), (2) Slayer 1 -> 60 with Vannaka once the slayer plans pass review, melee gear first (Defence 20
-only: buy/make a real weapon and body; the account fights with a Bronze sword at Attack 64). Watchdog (`e4a09caf4`) is on main; the
-`starved` signal (a carry loop moving < N items per trip) is in review.
+**Status 2026-12-20 08:20 (retro #3):** engine at NODE_TICKRATE=200. Total 943/1980. Done since retro #2, one plan each:
+Fishing 99 + Cooking 99 (16 min; `fish-cook99`), Firemaking 99 + Woodcutting 99 (26 min after a 12-min first attempt; `fm-wc-99`),
+Agility 99 (36 min: gnome course to 52, Wilderness course 52 -> 99 at ~2.2M/h; `agility-99`). Overheads were small (agility: 1575 s laps,
+~290 s travel/bank). **Slayer 1 -> 60 is blocked**: `slayer-gear` (mithril helm/body/legs + adamant longsword, 12.4k gp, Att/Str 64 Def 20) is
+bought and worn, but `slayer-vannaka` stuck at the Al Kharid toll gate dialog (task-author fixing; Louie's legs are in Al Kharid, so the
+errand itself leaves the bot on the wrong side of that gate). The gear also covers the Waterfall `bank-gear` need (Rune scimitar is not
+required: adamant longsword); revisit Waterfall after the first Slayer levels.
+**Next goals:** (1) Slayer 1 -> 60 (`slayer-vannaka`) once the toll gate fix lands, gear is already worn; (2) after Slayer, the batch of
+cheap gathering/production 99s by §Max route: Mining/Smithing, Crafting, Fletching, Herblore, Runecraft; (3) quests with XP lumps
+(Waterfall, Fenkenstrain) while Slayer melee rides along. The three goals' plans are promoted: `catherby-shark-fallback`
+(3cb971027), `fm-wc-99` (5419f9388), `agility-99` (5ed8ba4fe).
 
 **Opening queue** (milestone goals, in order; revise as goals report):
 1. Melee 20 (`melee-chickens`) + Thieving 40 (`thieving-40`).
@@ -87,6 +88,36 @@ Plague City's dig blocks Plague City. Other top quest XP after the route: Dragon
 ## Backlog
 
 Tasks the catalog needs, roughly in the order the account needs them. Each line: what, why,
+- **Retro #3 (conductor4, 2026-12-20 06:19-08:20; goals fish-cook99, fm-wc99, agility99, slayer60 start)**:
+  - **Where the time went**: no idle gaps worth a fix. Plan time was 16 / 38 / 36 min for goals worth 1.1M / 1.5M / 1.0M XP; the loss was
+    (a) fm-wc-99 first attempt: Lumbridge `chop-trees` left 17 logs in the pack, so Draynor willow hauls were 8 logs not 25 (journal
+    06:39-06:51, ndjson `chop-willow` reasons "inventory full: 8 logs" x14); the runner saw it in the 10-min digest, SIGTERMed and
+    added `burn-leftover` (runner aa2422a4 turn 74); `starved` did not fire because burn is in the loop and overhead < 2x gather. Same
+    "pack not cleared before a carry loop" shape as retro #2: a `when`-less gather after a different gather needs a clear/burn phase;
+    (b) agility-99 first launch failed at load (`phase name(s) used twice: agility`, a3446c22 turn 21): the plan loader catches it,
+    plan-lint should flag it in the draft the author writes (a cheap `bun run-task.ts --lint <plan>`); (c) slayer gear errand, 5 min:
+    `bank --deposit []` refused ("nothing to deposit or withdraw", ad9c873d turn 16), then `shop` "Cannot reach Peksa" (the helmet shop
+    door at (3076,3427) is closed; the runner fixed it with an `interact` Door phase). Peksa's door is now in `learnings/equipment.md`
+    (0c8661836). Louie legs (Al Kharid) in the same errand forced a toll-gate crossing both ways: prefer a shop on the Varrock side.
+  - **Runner `pkill -f` killed the conductor's Monitor (orchestration)**: task-runner.md line 56 says never `pkill -f` a watchdog, but the
+    agility runner ran `pkill -f "watchdog.ts conductor4"` at 07:23:04 (a3446c22 turn 23) and the slayer runner the same at 08:14 (ad9c873d
+    turn 72); the conductor's own Monitor watchdog died "exit 144" ten seconds after (main 94b4fceb turn 898, "script failed (exit
+    144)"). Three watchdogs run per goal (in-process `live-watchdog`, runner's `--exit-on-finding --digest-every 10`, conductor Monitor)
+    and all are started by prompt line. Fix in the tool: `watchdog.ts --stop <bot>` / pidfile-based stop that only matches its own
+    pidfile, and drop the runner's separate process: `run-task.ts --plan` prints the digest itself every 10 game-min on stdout, so the
+    runner reads its own background output and needs no second process (runner watchdog restarts: 6x per goal, "repeat-command" friction
+    in aa2422a4/a3446c22).
+  - **Conductor false alarm**: main turn 903-910 `pgrep -af ... | cut -c1-140` truncated `minutes:120` to `minutes:1`, the conductor told
+    the runner "no 1-minute test runs" and had to retract (turn 910). Conductor skill: read the command line with `ps -o args= -p <pid>`
+    (what the runner did), never `cut`. A line for `.claude/skills/conductor/SKILL.md`.
+  - **Review spend (in-window)**: 20 task-reviewer + 10 general-purpose task-review wrappers + 4 verifiers = 34M cache-read, vs 7M for the four
+    runners that played ~100 min. `plan-lint` review: 5 lenses, found 10, fixed 0, dropped 10 (journal 07:08); `tickrate` 17 found /
+    13 fixed is fine. The retro #2 proposal (one robustness+contract lens for diffs < 100 lines) is not applied: plan-lint was 573 lines
+    over 15 files so would not qualify either; so add a rule: tooling-only changes (conductor/tools, no task or catalog code) get
+    contract + robustness lenses only. Slayer plans author: 18M cache-read for round-0 fixes alone.
+- **Experiment (retro #3)**: Agility 52 -> 99 on the Wilderness course measured ~2.2M XP/h; Thieving at knights 3.0M/h. Before the
+  Slayer-lower skills, test whether Runecraft (Rune Mysteries done) via the earth altar at 25x beats 1M/h; one 20-min run on a worker.
+
 - **Retro #2 (conductor4, 2026-12-20 04:50-06:15)**:
   - **Pack not cleared before a carry loop (task-author, plan-lint)**: `priest-in-peril` ran 14 min with 3 rune essence per trip (pack held
     swordfish, coins, junk) and was killed twice by the conductor (runner turns 391-404); fixed in the draft by `wear-amulet` + `bank-junk`
