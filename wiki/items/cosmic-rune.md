@@ -19,10 +19,11 @@
 ## Sources
 
 - Sold by: [Lundail's Arena-side Rune Shop](../shops/lundails-arena-side-rune-shop.md) for 15 gp
+- Dropped by: [Banshee](../npcs/banshee.md) (3/128)
 - Dropped by: [Black Knight](../npcs/black-knight.md) (1/128)
 - Dropped by: [Chaos dwarf](../npcs/chaos-dwarf.md) (2/128)
 - Dropped by: [Dark wizard](../npcs/dark-wizard.md) (1/128)
-- Dropped by: [Giant](../npcs/giant.md) (2/128)
+- Dropped by: [Hill giant](../npcs/hill-giant.md) (2/128)
 - Dropped by: [Hobgoblin](../npcs/hobgoblin.md) (1/128)
 - Dropped by: [Ice giant](../npcs/ice-giant.md) (1/128)
 - Dropped by: [Ice warrior](../npcs/ice-warrior.md) (5/128)

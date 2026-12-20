@@ -100,7 +100,7 @@ export const SINKS: Partial<Record<FeatureKind, readonly SinkKind[]>> = {
  * - ship: the sail proc's `p_delay($delay)` at sea, 7 ticks on the sailors' routes (interface_boat/scripts/sail.rs2:22,
  *   areas/area_port_sarim/scripts/sailors.rs2:31; Entrana's monks take 13-14), plus about 5 ticks of talking to the
  *   sailor and paying, 12 ticks;
- * - cart: only dialogue, about 8 pages of it before and after the teleport (areas/area_shilo/scripts/vigroy.rs2:20-31),
+ * - cart: only dialogue, about 8 pages of it before and after the teleport (areas/area_shilo/scripts/vigroy.rs2:24-35),
  *   8 ticks;
  * - sled: the toboggan ride's op and its teleport (quests/quest_troll_love/scripts/quest_troll_love.rs2:1), an
  *   estimate of 4 ticks;

@@ -10,9 +10,9 @@
 
 ## Location
 
-| Area | Map | Coordinate samples |
-|------|-----|--------------------|
-| m54_54 | m54_54 | (3511, 3509) |
+| Area | Centre | Box | Spawns | Wander | Roam | Respawn | Moves | Area to copy | F2P |
+|------|--------|-----|--------|--------|------|---------|-------|--------------|-----|
+| [Canifis (Morytania)](../places/canifis.md) | (3511, 3509) | (3511, 3509) | 1 | 5 | x 3506-3516, z 3504-3514 | 100 ticks | - | `{ x: 3511, z: 3509, radius: 11 }` | no |
 
 ## Interactions
 

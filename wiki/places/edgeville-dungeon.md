@@ -3,6 +3,12 @@
 
 Ladder up to Edgeville at (3096, 3467); its part at z >= 9920 is Wilderness (sources/zones.ts).
 
+## [Shops](../services/shop.md)
+
+| Site | Centre | Box | Roam | Area to copy | Counts | F2P | Multiway | Wilderness | Requires |
+|---|---|---|---|---|---|---|---|---|---|
+| `shop:edgeville-dungeon:0` | (3147, 9914) | (3147, 9914) | x 3142-3152, z 9909-9919 | `{ x: 3147, z: 9914, radius: 11 }` | Slayer Equipment (slayershop) 1 | yes | no | - | - |
+
 ## [Fires](../services/fire.md)
 
 | Site | Centre | Box | Area to copy | Counts | F2P | Multiway | Wilderness | Requires |
@@ -24,10 +30,10 @@ Ladder up to Edgeville at (3096, 3467); its part at z >= 9920 is Wilderness (sou
 | `npc:edgeville-dungeon:2` | (3095, 9894) | x 3094-3096, z 9889-9899 | x 3091-3099, z 9886-9902 | `{ x: 3095, z: 9894, radius: 12 }` | Skeleton (skeleton_unagressive) 3 | yes | no | - | - |
 | `npc:edgeville-dungeon:3` | (3097, 9909) | x 3095-3099, z 9906-9912 | x 3092-3102, z 9903-9915 | `{ x: 3097, z: 9909, radius: 11 }` | Skeleton (skeleton_unagressive) 3 | yes | no | - | - |
 | `npc:edgeville-dungeon:4` | (3097, 9878) | x 3096-3097, z 9878 | x 3086-3107, z 9868-9888 | `{ x: 3097, z: 9878, radius: 18 }` | Giant spider 2 | yes | no | - | - |
-| `npc:edgeville-dungeon:5` | (3100, 9834) | x 3099-3100, z 9832-9836 | x 3096-3103, z 9829-9839 | `{ x: 3100, z: 9834, radius: 10 }` | Giant 2 | yes | no | - | - |
+| `npc:edgeville-dungeon:5` | (3100, 9834) | x 3099-3100, z 9832-9836 | x 3096-3103, z 9829-9839 | `{ x: 3100, z: 9834, radius: 10 }` | Hill giant 2 | yes | no | - | - |
 | `npc:edgeville-dungeon:6` | (3116, 9954) | x 3101-3128, z 9948-9958 | x 3091-3138, z 9938-9968 | `{ x: 3115, z: 9953, radius: 32 }` | Deadly red spider 9, Skeleton (giantskeleton) 7 | no | no | 5 | - |
-| `npc:edgeville-dungeon:7` | (3106, 9827) | (3106, 9827) | x 3103-3109, z 9824-9830 | `{ x: 3106, z: 9827, radius: 8 }` | Giant 1 | yes | no | - | - |
-| `npc:edgeville-dungeon:8` | (3114, 9840) | x 3107-3122, z 9831-9850 | x 3104-3125, z 9828-9853 | `{ x: 3115, z: 9841, radius: 21 }` | Giant 9 | yes | no | - | - |
+| `npc:edgeville-dungeon:7` | (3106, 9827) | (3106, 9827) | x 3103-3109, z 9824-9830 | `{ x: 3106, z: 9827, radius: 8 }` | Hill giant 1 | yes | no | - | - |
+| `npc:edgeville-dungeon:8` | (3114, 9840) | x 3107-3122, z 9831-9850 | x 3104-3125, z 9828-9853 | `{ x: 3115, z: 9841, radius: 21 }` | Hill giant 9 | yes | no | - | - |
 | `npc:edgeville-dungeon:9` | (3112, 9884) | (3112, 9884) | x 3097-3127, z 9869-9899 | `{ x: 3112, z: 9884, radius: 25 }` | Rat 1 | yes | no | - | - |
 | `npc:edgeville-dungeon:10` | (3114, 9910) | (3114, 9910) | x 3106-3122, z 9902-9918 | `{ x: 3114, z: 9910, radius: 15 }` | Skeleton (skeleton_unarmed) 1 | yes | no | - | - |
 | `npc:edgeville-dungeon:11` | (3122, 9992) | x 3116-3126, z 9988-9996 | x 3112-3130, z 9984-10000 | `{ x: 3121, z: 9992, radius: 16 }` | Earth warrior 7 | no | no | 10 | 15 Agility |

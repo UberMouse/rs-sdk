@@ -24,9 +24,9 @@
 
 ## Location
 
-| Area | Map | Coordinate samples |
-|------|-----|--------------------|
-| m53_55 | m53_55 | (3434, 3563) L1 |
+| Area | Centre | Box | Spawns | Wander | Roam | Respawn | Moves | Area to copy | F2P |
+|------|--------|-----|--------|--------|------|---------|-------|--------------|-----|
+| [Morytania](../places/morytania.md) | (3440, 3566) L1 | x 3434-3446, z 3556-3575 L1 | 9 | 5 | x 3429-3451, z 3551-3580 L1 | 30 ticks | - | `{ x: 3440, z: 3566, radius: 22, level: 1 }` | no |
 
 ## Drops
 

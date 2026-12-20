@@ -4,7 +4,7 @@
 |---|---|
 | **Owner** | [Daga](../npcs/daga.md) |
 | **Location** | Quests |
-| **Coordinates** | (2759, 2775) |
+| **Coordinates** | (2759, 2775) in [Ape Atoll](../places/ape-atoll.md) |
 | **Type** | Specialty Shop |
 
 ## Stock

@@ -47,7 +47,7 @@ The world index's walk from the Lumbridge spawn reaches Isafdar through Regicide
 | `tree:tirannwn:25` | (2350, 3468) | x 2348-2351, z 3466-3470 | `{ x: 2350, z: 3468, radius: 6 }` | [normal](../resources/tree/normal.md) 4 | no | no | - | unreached |
 | `tree:tirannwn:26` | (2349, 3072) | (2349, 3072) | `{ x: 2349, z: 3072, radius: 3 }` | [normal](../resources/tree/normal.md) 1 | no | no | - | unreached |
 | `tree:tirannwn:27` | (2358, 3104) | x 2354-2362, z 3093-3115 | `{ x: 2358, z: 3104, radius: 15 }` | [normal](../resources/tree/normal.md) 6 | no | no | - | unreached |
-| `tree:tirannwn:28` | (2363, 3409) | x 2355-2372, z 3375-3453 | `{ x: 2364, z: 3414, radius: 44 }` | [magic](../resources/tree/magic.md) 1, [normal](../resources/tree/normal.md) 41, [oak](../resources/tree/oak.md) 10 | no | no | - | - |
+| `tree:tirannwn:28` | (2363, 3410) | x 2355-2372, z 3375-3453 | `{ x: 2364, z: 3414, radius: 44 }` | [magic](../resources/tree/magic.md) 1, [normal](../resources/tree/normal.md) 40, [oak](../resources/tree/oak.md) 10 | no | no | - | - |
 | `tree:tirannwn:29` | (2367, 3199) | x 2359-2371, z 3194-3208 | `{ x: 2365, z: 3201, radius: 13 }` | [normal](../resources/tree/normal.md) 9 | no | no | - | unreached |
 | `tree:tirannwn:30` | (2361, 3074) | (2361, 3074) | `{ x: 2361, z: 3074, radius: 3 }` | [normal](../resources/tree/normal.md) 1 | no | no | - | unreached |
 | `tree:tirannwn:31` | (2370, 3176) | x 2368-2371, z 3174-3178 | `{ x: 2370, z: 3176, radius: 6 }` | [normal](../resources/tree/normal.md) 2 | no | no | - | unreached |
@@ -95,6 +95,7 @@ The world index's walk from the Lumbridge spawn reaches Isafdar through Regicide
 | `npc:tirannwn:14` | (2296, 3176) | x 2293-2297, z 3175-3177 | x 2288-2302, z 3170-3182 | `{ x: 2295, z: 3176, radius: 13 }` | Rabbit (regicide_bunny1) 1, Rabbit (regicide_bunny2) 1, Rabbit (regicide_rabbit) 3 | no | no | - | Regicide at stage 13 + 56 Agility |
 | `npc:tirannwn:15` | (2296, 3250) | x 2295-2296, z 3249-3250 | x 2290-2301, z 3244-3255 | `{ x: 2296, z: 3250, radius: 12 }` | Rabbit (regicide_bunny1) 1, Rabbit (regicide_bunny2) 1, Rabbit (regicide_rabbit) 1 | no | no | - | Regicide at stage 13 |
 | `npc:tirannwn:16` | (2371, 3377) | x 2369-2372, z 3374-3379 | x 2359-2382, z 3364-3389 | `{ x: 2371, z: 3377, radius: 21 }` | Giant spider 2 | no | no | - | - |
+| `npc:tirannwn:17` | (2370, 3399) | x 2369-2372, z 3394-3404 | x 2366-2375, z 3391-3407 | `{ x: 2371, z: 3399, radius: 13 }` | Hill giant 6 | no | no | - | - |
 
 ## Ladders and stairs
 

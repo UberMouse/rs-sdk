@@ -241,7 +241,7 @@ export interface Connector {
      * from another tile the climb lands as far off it.
      */
     relative?: true;
-    /** The script line the landing comes from, as `ladders+stairs/scripts/stairs.rs2:185`. */
+    /** The script line the landing comes from, as `ladders+stairs/scripts/stairs.rs2:183`. */
     source: string;
     /**
      * `op` turns the loc into another (`loc_change` in place, with no condition or move: a trapdoor's

@@ -45,3 +45,4 @@
 - Sold by: [The Lighthouse Store](../shops/the-lighthouse-store.md) for 1 gp
 - Sold by: [Bandit Duty Free](../shops/bandit-duty-free.md) for 1 gp
 - Sold by: [Dal's General Ogre Supplies](../shops/dals-general-ogre-supplies.md) for 1 gp
+- Sold by: [Hamab's Crafting Emporium](../shops/hamabs-crafting-emporium.md) for 1 gp

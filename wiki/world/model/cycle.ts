@@ -89,7 +89,7 @@ export interface EatDelay {
 /**
  * The `$skill_delay` (third argument) each `[opheld1,<subject>]` trigger of `text` (consume.rs2) passes to
  * @player_consume_item, by subject: an obj, or `_<category>` for the objs of a category. The label adds it to
- * `%action_delay` (consume.rs2:129-131). Normal food passes 3; gnome food, karambwan and potions pass null.
+ * `%action_delay` (consume.rs2:130-132). Normal food passes 3; gnome food, karambwan and potions pass null.
  */
 export function readEatDelays(text: string): Map<string, EatDelay> {
     const found = new Map<string, { values: Set<string>; at: string }>();
@@ -125,7 +125,7 @@ export function normalEatDelay(delays: ReadonlyMap<string, EatDelay>): ServerDef
 }
 
 /**
- * The ticks a normal food's eat adds to `%action_delay` (consume.rs2:129-131), which the pickpocket op
+ * The ticks a normal food's eat adds to `%action_delay` (consume.rs2:130-132), which the pickpocket op
  * (pickpocket.rs2:134-137) and a swing (player_melee.rs2:8-11) wait on.
  */
 export const EAT_DELAY = normalEatDelay(EAT_DELAYS).value;
@@ -531,7 +531,7 @@ export function cycle({ gather, sink, items, food: named, loot, boneXp, uncalibr
     // A process sink that drops drops what is left that fills a slot, at the last step, with the click away.
     const left = [...held].filter(([o]) => !items(o).stackable).reduce((t, [, c]) => t + c, 0);
     const drop = !trips ? 0 : sink.mode === 'drop' ? dropTicks(free) : end === 'drop' ? dropTicks(n * left) : 0;
-    // An eat has no p_delay (player/scripts/consumption/consume.rs2:115-131) but adds EAT_DELAY to %action_delay
+    // An eat has no p_delay (player/scripts/consumption/consume.rs2:116-132) but adds EAT_DELAY to %action_delay
     // (:129-131), so it costs ticks only where the next action waits on that. A stun's eats cost eatTicksPerFail. On a
     // kill (an attackRate) each food for `damage` holds the next swing EAT_DELAY ticks (player_melee.rs2:8-11), however
     // many a kill takes: each adds its own, and the %eat_delay gate (:122-126) lets the next in 3 ticks on, before the
@@ -548,7 +548,7 @@ export function cycle({ gather, sink, items, food: named, loot, boneXp, uncalibr
     // eats (EAT_DELAY 3, a gap of 2 and an eat every second kill: 0 charged, 0.5 paid); none at a gap of 0, or one no
     // kill's eats outrun. And it assumes every eat lands in the gap after the killing swing: an eat mid-fight (where a
     // bot eating at low HP mostly eats) adds its whole EAT_DELAY to the pending swing's %action_delay
-    // (consume.rs2:130) with no gap to absorb it, so there play pays the full EAT_DELAY an eat.
+    // (consume.rs2:131) with no gap to absorb it, so there play pays the full EAT_DELAY an eat.
     //
     // The buries are charged as if the swings ran back to back: a bury holds the player (p_delay), so it can't go
     // during a run.

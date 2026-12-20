@@ -25,6 +25,7 @@
 
 - Sold by: [Cassies' Shield Shop](../shops/cassies-shield-shop.md) for 1560 gp
 - Dropped by: [Berry](../npcs/berry.md) (4/128)
+- Dropped by: [Bloodveld](../npcs/bloodveld.md) (1/128)
 - Dropped by: [Chaos dwarf](../npcs/chaos-dwarf.md) (1/128)
 - Dropped by: [Fire giant](../npcs/fire-giant.md) (2/128)
 - Dropped by: [Ice giant](../npcs/ice-giant.md) (1/128)

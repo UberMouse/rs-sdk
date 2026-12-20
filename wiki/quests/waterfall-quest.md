@@ -5,7 +5,7 @@
 | Quest id (`conductor/lib/quests.ts`, plan `v.quest`) | `waterfall` |
 | Varps | 65 `%waterfall_quest` (stage), 66 `%pillar_waterfall_quest` (runes placed); both `scope=perm` (`_unpack/225/all.varp:88`, `:91`; ids `pack/varp.pack:66-67`) |
 | Complete at | stage 10 (`general/configs/quest.constant:60`) |
-| Quest points | 1 (`general/configs/quest.constant:127`) |
+| Quest points | 1 (`general/configs/quest.constant:128`) |
 | Members | yes (all quest objs `members=yes`, `configs/waterfall.obj`) |
 | Skill or quest requirements | none |
 
@@ -17,7 +17,7 @@ Most of this page is from the server scripts, map files and the world index [ser
 
 ## Rewards
 
-Granted by `[queue,waterfall_quest_complete]` (`quest_waterfall.rs2:486-494`) once the urn is used on the chalice:
+Granted by `[queue,waterfall_quest_complete]` (`quest_waterfall.rs2:487-495`) once the urn is used on the chalice:
 
 - 1 Quest Point.
 - `stat_advance(attack, 137500)` and `stat_advance(strength, 137500)`: 13,750 XP each, x25 on this server = 343,750
@@ -32,9 +32,9 @@ Granted by `[queue,waterfall_quest_complete]` (`quest_waterfall.rs2:486-494`) on
 |---|---|---|---|
 | 0 | not started | - | |
 | 1 | started | Almera: choose "How can I help?" | `almera.rs2:6`, `:14` |
-| 2 | spoken to Hudon | boarding the Log raft at stage 1 (forced Hudon dialog on landing), or Talk-to Hudon from the island | `quest_waterfall.rs2:168-178`, `hudon.rs2:5`, `:22` |
+| 2 | spoken to Hudon | boarding the Log raft at stage 1 (forced Hudon dialog on landing), or Talk-to Hudon from the island | `quest_waterfall.rs2:169-179`, `hudon.rs2:5`, `:22` |
 | 3 | opened book | Read the Book on baxtorian (any stage < 3) | `baxtorian_book.rs2:6-7` |
-| 4 | entered Glarial's tomb | Glarial's pebble used on the Tombstone of glarial, only from stage 3 | `quest_waterfall.rs2:120` |
+| 4 | entered Glarial's tomb | Glarial's pebble used on the Tombstone of glarial, only from stage 3 | `quest_waterfall.rs2:121` |
 | 5 | entered waterfall | Open the Ledge door holding or wearing Glarial's amulet, only from stage 4 | `:269-270` |
 | 6 | entered puzzle room | the key used on the puzzle-room Door (2566, 9901), only from stage 5 | `:396-398` |
 | 8 | placed amulet | Glarial's amulet used on the Statue of Glarial at stage 6 with all 18 runes placed | `:414-425` |
@@ -74,7 +74,7 @@ Traps (each lands the player at (2527, 3413), the river bank south of the falls,
 
 | Action | Effect | Source |
 |---|---|---|
-| Swim to on the Rock from the island | washed downstream, no damage | `quest_waterfall.rs2:187-210` |
+| Swim to on the Rock from the island | washed downstream, no damage | `quest_waterfall.rs2:188-211` |
 | Climb on the Dead tree (2512, 3465) | 8 damage | `:244-252` |
 | Open the Ledge door without Glarial's amulet | 8 damage | `:275-285` |
 | Get in the Barrel on the ledge | washed down, no damage (also the way off the ledge) | `:291-297` |
@@ -88,7 +88,7 @@ weapon and a few food below combat 57.
 
 ### Glarial's tomb rule
 
-The pebble opens the tomb only if `~waterfall_can_enter_glarials_tomb` passes (`quest_waterfall.rs2:44-100`); else
+The pebble opens the tomb only if `~waterfall_can_enter_glarials_tomb` passes (`quest_waterfall.rs2:44-101`); else
 "But nothing happens." (`:113`). Refused, worn or carried: any armour (hands, helmet, body, legs, shield, cape, god
 cape), any weapon (staff, slash, blunt, stab, crossbow, axe, pickaxe, javelin, 2h, spear, spiked, thrown, scythe,
 bow, claws, polearm), arrows. Refused carried: runes (category 149), headless arrows, arrow shafts, bow string,
@@ -123,34 +123,34 @@ collision). Display names are the config `name=`.
 1. **Start.** Talk-to **Almera** (`almera_waterfall_quest`) in her house (2522, 3498); stand (2522, 3496). Choose
    "How can I help?" (`almera.rs2:6`); stage 1. The other pages are continue only.
 2. **Hudon.** Board the **Log raft** (`lograft_waterfall_quest`, 1x2 at (2509, 3493)) from the bank west of
-   Almera's house; it refuses at stage 0 (`quest_waterfall.rs2:156`). It drops the player on the island at
+   Almera's house; it refuses at stage 0 (`quest_waterfall.rs2:157`). It drops the player on the island at
    (2512, 3481) (`:163`). At stage 1 a forced dialog with **Hudon** (spawn (2511, 3484), wanders 1) opens on landing,
    continue pages only, and sets stage 2 (`:168-181`). The island is 8 tiles, x 2511-2512, z 3476-3481. Talking to
    Hudon also sets stage 2, but only from inside (2510-2514, 3476-3481) (`hudon.rs2:5`), and his tile is off the
    island's walkable tiles.
 3. **Off the island.** Either swim: Swim to on the **Rock** (`crossing_rock_waterfall_quest`, (2512, 3468)) from the
-   island, landing at (2527, 3413) unhurt (`quest_waterfall.rs2:187-210`); or rope: see step 9. Both are approach
+   island, landing at (2527, 3413) unhurt (`quest_waterfall.rs2:188-211`); or rope: see step 9. Both are approach
    ops on a loc no route reaches: the script needs the player inside (2510-2514, 3476-3481) and north of the rock
    (`:189`, `:193`), and the engine fires an approach op within 10 tiles with line of sight
    (`server/engine/src/engine/entity/PathingEntity.ts:422-436`, `apRange` 10), so stand at (2512, 3476)-(2512, 3478).
 4. **The book.** Hadley's house: **Hadley** (2516, 3428) is optional. Up the staircase (2517, 3429) to level 1;
    Search the **Bookcase** `bookcase_waterfall_quest` at (2520, 3426, 1) (1x2, approached from its west side; stand
    (2519, 3427, 1)). At stage 2+ it gives the **Book on baxtorian** ("You find a book named 'Book on Baxtorian'")
-   (`quest_waterfall.rs2:300-312`); before stage 2 "You find nothing of interest." Three other Bookcases on that
+   (`quest_waterfall.rs2:301-313`); before stage 2 "You find nothing of interest." Three other Bookcases on that
    floor, (2517, 3424), (2519, 3424), (2520, 3430), give nothing.
 5. **Read** the Book on baxtorian (inventory op): stage 3 (`baxtorian_book.rs2:1-8`). It opens a 5-page book
    interface; close it.
 6. **Golrie's key.** Tree Gnome Village: the **Ladder** `ladder_cellar` (2533, 3155) Climb-down lands at
    (2533, 9556) (`ladders+stairs/scripts/ladders.rs2:83-85`). Search the **Crate** `golrie_crate_waterfall_quest`
    at (2548, 9565), reachable only from (2548, 9566): at stage 3+ it gives **A key** ("and find a large key")
-   (`quest_waterfall.rs2:315-328`); before stage 3 nothing. The Crate `crate3_old` at (2549, 9566) is beside that
+   (`quest_waterfall.rs2:316-329`); before stage 3 nothing. The Crate `crate3_old` at (2549, 9566) is beside that
    stand tile and gives nothing.
 7. **Golrie.** Use A key on the **Door** `golrie_gate_waterfall_quest` (2515, 9575) from its south side, standing on
    (2515, 9575): "The key fits the gate", and the player is walked through to (2515, 9576) (`:351-367`). The key is not
    used up here. Open on the gate from outside only says "The gate is locked." (`:344`). Talk-to **Golrie**
    (`golrie_waterfall_quest`, spawn (2515, 9581), wanders 3): no choices; he gives **Glarial's pebble** if none is
    held and takes A key (`golrie.rs2:10-27`). Leave with Open on the Door from inside (2515, 9576), which works without
-   the key (`quest_waterfall.rs2:333-334`), and Climb-up the **Ladder** (2533, 9555) to (2533, 3156).
+   the key (`quest_waterfall.rs2:334-335`), and Climb-up the **Ladder** (2533, 9555) to (2533, 3156).
 8. **Glarial's tomb.** Bank everything the tomb rule refuses (runes, weapons, armour). Use Glarial's pebble on the
    **Tombstone of glarial** (2x2 at (2558, 3444); stand (2560, 3444)): the player is moved to (2554, 9844), stage 4
    (`:102-122`). The pebble is kept. In the tomb:
@@ -162,7 +162,7 @@ collision). Display names are the config `name=`.
 9. **Into the falls.** Bank: take the rope, the 18 runes, food and gear; the amulet and urn stay in the inventory
    (the amulet may be worn for the door, but it must be in the inventory at the statue). Board the Log raft (stage 2+:
    no dialog) to (2512, 3481); walk to (2512, 3476). Use the **Rope** on the **Rock** (2512, 3468): the player is
-   walked to (2512, 3476), throws, and is pulled across to (2513, 3468) on the islet (`quest_waterfall.rs2:213-241`;
+   walked to (2512, 3476), throws, and is pulled across to (2513, 3468) on the islet (`quest_waterfall.rs2:214-242`;
    the islet is (2512-2513, 3466-3467) and (2513, 3468)). From (2512, 3466) use the Rope on the **Dead tree**
    `overhanging_tree1_waterfall_quest` (2512, 3465): the player lands on the one-tile ledge (2511, 3463) (`:254-262`).
    Open the **Ledge** `waterfall_ledge_door` (2511, 3464) with the amulet held or worn: the player is moved to
@@ -183,7 +183,7 @@ collision). Display names are the config `name=`.
     the other two rooms (x 2536-2543 level 1, x 2600-2607) do nothing.
 13. **Statue.** Use **Glarial's amulet** (from the inventory) on the **Statue of Glarial** (2565, 9916; stand
     (2565, 9915)), not the Statue of Baxtorian beside it: with all 18 runes placed the amulet is used up, the player
-    is moved to (2603, 9914), stage 8 (`quest_waterfall.rs2:411-426`); else 20 damage (`:428-435`).
+    is moved to (2603, 9914), stage 8 (`quest_waterfall.rs2:412-427`); else 20 damage (`:428-435`).
 14. **Chalice.** Use **Glarial's urn** on the **Chalice of eternity** (2x2 at (2603, 9910); stand (2603, 9912)) with
     5 free slots: stage 10, rewards (`:460-494`). Never Take treasure on it before stage 10.
 15. **Out.** Open the Door (2604, 9900) from (2604, 9901): moved to (2566, 9901) (`:380-390`). Use A key on the Door
@@ -198,10 +198,10 @@ After stage 8, the key on the Door (2566, 9901) moves the player straight to the
 
 | Item | Get it again | Source |
 |---|---|---|
-| Book on baxtorian | not needed after stage 3; before that, Search the bookcase again (stage 2+, none held) | `quest_waterfall.rs2:306` |
+| Book on baxtorian | not needed after stage 3; before that, Search the bookcase again (stage 2+, none held) | `quest_waterfall.rs2:307` |
 | Golrie's key (A key) | Search Golrie's crate again (stage 3+, none held) | `:319-327` |
 | Glarial's pebble | key from the crate, gate, Talk-to Golrie again (gives one if none held) | `golrie.rs2:10-15` |
-| Glarial's amulet | pebble on the tombstone (tomb rule applies), Search the open chest (none held; no stage check) | `quest_waterfall.rs2:146` |
+| Glarial's amulet | pebble on the tombstone (tomb rule applies), Search the open chest (none held; no stage check) | `quest_waterfall.rs2:147` |
 | Glarial's urn | Search the Tomb of glarial (no full urn held) | `:128` |
 | Dungeon key (A key) | Search the dungeon crate (none held) | `:373` |
 | Rope, runes | buy again; runes already placed stay placed (varp 66) | `waterfall_pillars.rs2:11-20` |
@@ -216,11 +216,11 @@ route, checked with `nearestWay` on the world index graph [2026-10-23]:
 
 | Connector | Row in `wiki/world.json` | Walker crosses it | Why not |
 |---|---|---|---|
-| Log raft, bank (2509, 3493) to the island (2512, 3481) | gate, `oploc1`, `quest:waterfall>=1`, `quest_waterfall.rs2:155` | yes, once the quest tab shows the quest started (Almera to the island: 9 run ticks) | |
+| Log raft, bank (2509, 3493) to the island (2512, 3481) | gate, `oploc1`, `quest:waterfall>=1`, `quest_waterfall.rs2:156` | yes, once the quest tab shows the quest started (Almera to the island: 9 run ticks) | |
 | Swim to on the Rock, island to (2527, 3413) | none | no | no row (`aploc1` swim), and the rock is unreachable on foot |
 | Rope on the Rock, island to the islet | gate, `aplocu`, `item:rope:held`, `from: north`, no landing (`gate-list.ts:2510`) | no | `moveRefusal` refuses use-item triggers (`walk-graph.ts:108-114`); the row derives no landing (roadmap: approach-op gates used from range) |
 | Rope on the Dead tree, islet to the ledge (2511, 3463) | gate, `oplocu`, `item:rope:held`, to (2511, 3463) | no | use-item trigger |
-| Climb on the Dead tree, islet to (2527, 3413), 8 damage | crossing, `quest_waterfall.rs2:249` | yes | |
+| Climb on the Dead tree, islet to (2527, 3413), 8 damage | crossing, `quest_waterfall.rs2:250` | yes | |
 | Ledge door, ledge to the dungeon (2575, 9861) | gate, `oploc1`, amulet held or worn, `:267` | yes (ledge to dungeon entry: 2 run ticks with the amulet held) | |
 | Door (2575, 9861), dungeon to the ledge | crossing, `:289` | yes | |
 | Barrel, ledge to (2527, 3413) | crossing, `:297` | yes | |
@@ -284,7 +284,7 @@ regardless, using `interact` with `unreachable` / `use`, `onFail: continue` and 
    interface, an animation or a refusal, and now also for the game to move the player (`conductor/actions/use.ts` `used`, `movement.ts`). The pebble on the tombstone, the rope on
    the Dead tree, the key on Golrie's gate and on the dungeon Doors only move the player and print messages (nothing
    is used up), so each timed out after 10 s and was retried; on a key door the retry runs from the far side and walks
-   the bot back through (`quest_waterfall.rs2:357-367`, `:392-407`), and after the rope the retry finds the other
+   the bot back through (`quest_waterfall.rs2:358-368`, `:392-407`), and after the rope the retry finds the other
    Dead tree (2510, 3463) beside the ledge. `interact` also takes an item on a loc (`use`), sent once.
 3. **Pick a loc by tile.** Both tasks pick the nearest loc of that name; a tie goes to the one scanned first, smaller
    x then smaller z (`server/webclient/src/bot/StateCollector.ts:1117-1124`, stable sort at `:1272`), and `at` only

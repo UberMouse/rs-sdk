@@ -5,7 +5,7 @@
 | Quest id (`v.quest`, `conductor/lib/quests.ts:88`) | `grail` |
 | Varp | `%grail` (varp 5, `quests/quest_grail/configs/quest_grail.varp:1`) |
 | Complete at | 10 (`general/configs/quest.constant:27`) |
-| Quest points | 2 (`general/configs/quest.constant:95`) |
+| Quest points | 2 (`general/configs/quest.constant:96`) |
 | Members | yes (the whistle and the Entrana boat check `map_members`) |
 
 Read from the server scripts and game data on 2026-10-23 (paths under `server/content/scripts/`) unless a line
@@ -56,7 +56,7 @@ and the previous phase, and the plan ends on `v.questDone('grail')`.
    (`quest_grail.rs2:1-14`); at stage 0 "The door won't open." Talk: one choice at the end, "Thank you for the
    advice." (or "Where can I find Sir Galahad?"). Stage 2 -> 3.
 3. **Entrana**: no weapon or armour carried or worn (Excalibur, axes and pickaxes included;
-   `areas/area_port_sarim/scripts/monk_of_entrana.rs2:26-53`). Bank them first.
+   `areas/area_port_sarim/scripts/monk_of_entrana.rs2:26-54`). Bank them first.
    - **Monk of Entrana** at Port Sarim (3045-3049, 3234-3236): "Yes, okay, I'm ready to go." Lands on the ship
      deck (2834, 3331) L1; cross the **Gangplank** (2834, 3333) L1 to (2834, 3335).
    - **High Priest** (2851, 3349), Entrana church. No choice of his own: at stage 3-7 he spawns the **Crone** at

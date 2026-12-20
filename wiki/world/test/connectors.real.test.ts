@@ -153,7 +153,7 @@ describe('every row', () => {
 describe('the build report', () => {
     test('has a way back for every curated connector', () => {
         // Glarial's tomb ladder is curated for its name but genuinely one-way: the tomb is entered by using Glarial's
-        // pebble on the tombstone (oplocu glarials_tombstone_waterfall_quest, quest_waterfall.rs2:103), an item-on-loc
+        // pebble on the tombstone (oplocu glarials_tombstone_waterfall_quest, quest_waterfall.rs2:104), an item-on-loc
         // move that is no connector row.
         // The Temple of Ikov dungeon's west ladder (2637, 9808) climbs out to the surface at (2637, 3407)
         // (ladder_from_cellar, ladders.rs2:94); the surface has no ladder down to it, the dungeon is entered by the

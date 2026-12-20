@@ -39,7 +39,7 @@
 | Site | Centre | Box | Area to copy | Counts | F2P | Multiway | Wilderness | Requires |
 |---|---|---|---|---|---|---|---|---|
 | `pottery-wheel:east-ardougne:0` | (2587, 3327) | x 2586-2588, z 3327 | `{ x: 2587, z: 3327, radius: 4 }` | Potter's Wheel 2 | no | no | - | - |
-| `pottery-wheel:east-ardougne:1` | (2595, 3323) | x 2595, z 3321-3324 | `{ x: 2595, z: 3323, radius: 5 }` | Potter's Wheel 2 | no | no | - | no stand |
+| `pottery-wheel:east-ardougne:1` | (2595, 3323) | x 2595, z 3321-3324 | `{ x: 2595, z: 3323, radius: 5 }` | Potter's Wheel 2 | no | no | - | - |
 
 ## [Pottery ovens](../services/pottery-oven.md)
 

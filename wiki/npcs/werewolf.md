@@ -10,9 +10,9 @@
 
 ## Location
 
-| Area | Map | Coordinate samples |
-|------|-----|--------------------|
-| m55_54 | m55_54 | (3544, 3462) |
+| Area | Centre | Box | Spawns | Wander | Roam | Respawn | Moves | Area to copy | F2P |
+|------|--------|-----|--------|--------|------|---------|-------|--------------|-----|
+| [Morytania](../places/morytania.md) | (3544, 3462) | (3544, 3462) | 1 | 0 | (3544, 3462) | 100 ticks | - | `{ x: 3544, z: 3462, radius: 3 }` | no |
 
 ## Interactions
 

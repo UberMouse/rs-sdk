@@ -75,7 +75,7 @@ describe('journalMemory', () => {
         expect(sights).toEqual([
             { quest: 'cook', text: 'I can start this quest by speaking to the Cook.', changed: false },
         ]);
-        expect(journalOf(withQuestJournal(BASE, 'cook', ['a line']))?.title).toBe("The Cook's Quest");
+        expect(journalOf(withQuestJournal(BASE, 'cook', ['a line']))?.title).toBe("The Cooks' Quest");
     });
 
     test('a title that names no quest is ignored', () => {

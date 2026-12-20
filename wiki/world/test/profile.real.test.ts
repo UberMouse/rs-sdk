@@ -67,7 +67,7 @@ describe('gearOf on the game data (paths under server/content/scripts/skill_comb
         );
     });
 
-    test('no weapon: 4 ticks a swing (player_melee.rs2:57), the unarmed style table (combat.rs2:16-17)', () => {
+    test('no weapon: 4 ticks a swing (player_melee.rs2:47), the unarmed style table (combat.rs2:16-17)', () => {
         const g = gearOf(wearing(1, []), data);
         expect(g.attackRate).toBe(4);
         expect(g.styles.table).toBe('weapon_unarmed_table');

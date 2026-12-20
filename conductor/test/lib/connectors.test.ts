@@ -717,7 +717,7 @@ describe('the Temple of Ikov dungeon, the Draynor Manor basement and the Entrana
         expect(planConnectors(at(0, 2677, 9804), at(0, 2677, 3400))?.map(c => c.direction)).toEqual(['up']);
     });
 
-    test('the Draynor Manor basement stairs lead up to the manor and on to Lumbridge (stairs.rs2:423)', () => {
+    test('the Draynor Manor basement stairs lead up to the manor and on to Lumbridge (stairs.rs2:421)', () => {
         expect(CONNECTORS.filter(c => c.loc.x === 3077 && c.loc.z === 9768).map(row)).toEqual([
             'up Draynor Manor basement stairs loc 0:3077,9768 stand 0:3077,9771 to 0:3115,3356',
         ]);

@@ -13,7 +13,7 @@ Min is the level the whole method needs, every skill of it at that level togethe
 | `moss-giants-varrock-sewers` † | [Varrock Sewers](../places/varrock-sewers.md) `npc:varrock-sewers:0` | 208k at 20 | 106k | 208k | 330k | 443k | 621k | 724k | 823k | 992k | 1.08M | 1.17M | 195 | 7.5k | player | - |
 | `scorpions-dwarven-mine` † | [Dwarven Mine](../places/dwarven-mine.md) `npc:dwarven-mine:15` | 477k at 30 | 252k | 330k | 477k | 650k | 747k | 908k | 965k | 994k | 1.02M | 1.03M | 605 | 0 | resource | - |
 | `baby-blue-dragons-taverley` † | [Taverley Dungeon](../places/taverley-dungeon.md) `npc:taverley-dungeon:19` | 436k at 40 | 154k | 252k | 345k | 436k | 618k | 794k | 908k | 1.07M | 1.22M | 1.37M | 273 | 0 | player | - |
-| `moss-giants-kandarin` † | [Kandarin](../places/kandarin.md) `npc:kandarin:46` | 702k at 40 | 250k | 407k | 558k | 702k | 883k | 1.06M | 1.15M | 1.31M | 1.47M | 1.61M | 269 | 10.3k | player | - |
+| `moss-giants-kandarin` † | [Kandarin](../places/kandarin.md) `npc:kandarin:47` | 702k at 40 | 250k | 407k | 558k | 702k | 883k | 1.06M | 1.15M | 1.31M | 1.47M | 1.61M | 269 | 10.3k | player | - |
 
 - `chickens-lumbridge`: Chickens north of Lumbridge, bones buried, feathers kept. Plans: melee-chickens. A first melee method, no food. ranged-magic-chickens fights these chickens with a bow and spells, which come later, so it names no method.
   - **Requires**: Reach: none. Levels: Attack 1, Defence 1, Strength 1, Hitpoints 1, Prayer 1, each with the other skills at 99; every skill at once: 1. Tools: none. Gear: Bronze scimitar.
@@ -29,7 +29,7 @@ Min is the level the whole method needs, every skill of it at that level togethe
 - `hill-giants-edgeville`: Hill giants in the Edgeville dungeon, big bones buried, food from Edgeville. Plans: hill-giants, giants-att-def. The plans eat trout and salmon; the record names trout, the smaller heal of the two. A rune scimitar (Attack 40) is the next weapon tier. Unmeasured: the plans' runs (conductor2, 2026-10-16) fought on the food they started with and never banked, so none is a whole cycle; test/methods.real.test.ts holds the fight-only floor above them.
   - **Requires**: Reach: none. Levels: Attack 20, Defence 1, Strength 1, Hitpoints 1, Prayer 1, each with the other skills at 99; every skill at once: 20. Tools: none. Gear: Mithril scimitar, Iron kiteshield. Food: Trout.
   - **Sink**: bank at [Edgeville bank (Edgeville)](../places/edgeville-bank.md) `bank:edgeville-bank:0`; legs 105 + 105 run ticks.
-  - **Hazard**: Giant hunts players of combat 56 and below; the npcs there hit for at most 4; single-way.
+  - **Hazard**: Hill giant hunts players of combat 56 and below; the npcs there hit for at most 4; single-way.
   - **Supplies/hr** at 99: 41.3 Trout; 826 gp; eat ticks charged as if eaten between kills (a floor).
 - `moss-giants-varrock-sewers`: Moss giants in the Varrock Sewers, big bones buried, food from Varrock East. The four spawns of the sewers' west pocket. No promoted plan: a draft (moss-giants, 2026-10-16) named the hill giants' gear and food, and its first run failed on the path in.
   - **Requires**: Reach: none. Levels: Attack 20, Defence 1, Strength 1, Hitpoints 1, Prayer 1, each with the other skills at 99; every skill at once: 20. Tools: none. Gear: Mithril scimitar, Iron kiteshield. Food: Trout.

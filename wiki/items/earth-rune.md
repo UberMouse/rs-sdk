@@ -24,11 +24,13 @@
 - Sold by: [Betty's Magic Emporium](../shops/bettys-magic-emporium.md) for 4 gp
 - Sold by: [Aubury's Rune Shop](../shops/auburys-rune-shop.md) for 4 gp
 - Sold by: [Magic Guild Store](../shops/magic-guild-store.md) for 4 gp
+- Sold by: [Ifaba's General Store](../shops/ifabas-general-store.md) for 4 gp
 - Dropped by: [Al-Kharid warrior](../npcs/al-kharid-warrior.md) (2/128)
 - Dropped by: [Barbarian woman](../npcs/barbarian-woman.md) (3/128)
 - Dropped by: [Barbarian](../npcs/barbarian.md) (3/128)
 - Dropped by: [Berry](../npcs/berry.md) (4/128)
 - Dropped by: [Black Knight](../npcs/black-knight.md) (3/128)
+- Dropped by: [Cave crawler](../npcs/cave-crawler.md) (2/128)
 - Dropped by: [Chaos druid warrior](../npcs/chaos-druid-warrior.md) (2/128)
 - Dropped by: [Chaos druid](../npcs/chaos-druid.md) (2/128)
 - Dropped by: [Colonel Radick](../npcs/colonel-radick.md) (2/128)

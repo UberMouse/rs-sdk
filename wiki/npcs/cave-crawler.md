@@ -24,9 +24,9 @@
 
 ## Location
 
-| Area | Map | Coordinate samples |
-|------|-----|--------------------|
-| m43_156 | m43_156 | (2784, 9998) |
+| Area | Centre | Box | Spawns | Wander | Roam | Respawn | Moves | Area to copy | F2P |
+|------|--------|-----|--------|--------|------|---------|-------|--------------|-----|
+| [Fremennik Slayer Dungeon](../places/fremennik-slayer-dungeon.md) | (2787, 9996) | x 2781-2795, z 9992-10000 | 8 | 5 | x 2776-2800, z 9987-10005 | 30 ticks | - | `{ x: 2788, z: 9996, radius: 18 }` | no |
 
 ## Drops
 

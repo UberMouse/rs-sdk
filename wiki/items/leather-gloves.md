@@ -31,3 +31,4 @@
 - Sold by: [Obli's General Store](../shops/oblis-general-store.md) for 9 gp
 - Sold by: [Fancy Clothes Store](../shops/fancy-clothes-store.md) for 7 gp
 - Sold by: [Thessalia Fine Clothes](../shops/thessalia-fine-clothes.md) for 6 gp
+- Dropped by: [Crawling Hand](../npcs/crawling-hand.md) (21/128)

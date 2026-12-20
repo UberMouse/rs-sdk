@@ -53,9 +53,9 @@ describe('the Entrana loadout rule', () => {
     test('is read from has_entrana_restricted_items', () =>
         expect(entrana?.source).toBe('areas/area_port_sarim/scripts/monk_of_entrana.rs2:26'));
 
-    test('bans 23 armour and weapon categories carried or worn, and cannon parts carried', () => {
+    test('bans 24 armour and weapon categories carried or worn, and cannon parts carried', () => {
         const categories = Object.entries(entrana!.forbidCategories);
-        expect(categories.filter(([, scope]) => scope === 'both').map(([c]) => c)).toHaveLength(23);
+        expect(categories.filter(([, scope]) => scope === 'both').map(([c]) => c)).toHaveLength(24);
         expect(categories.filter(([c]) => !/^(armour|weapon)_/.test(c))).toEqual([['cannon_parts', 'carried']]);
         // By category, not equip slot: axes and pickaxes are weapons to the monk.
         expect(entrana!.forbidCategories).toMatchObject({ weapon_axe: 'both', weapon_pickaxe: 'both' });
@@ -64,7 +64,7 @@ describe('the Entrana loadout rule', () => {
 
 describe('the loadout rules read from procs that return true when the player is clear', () => {
     const rules = deriveLoadoutRules(LOADOUT_PROCS, callables);
-    // The 21 armour and weapon categories both procs ban carried or worn.
+    // The 22 armour and weapon categories both procs ban carried or worn.
     const arms = Object.fromEntries(
         [
             'armour_body',
@@ -88,6 +88,7 @@ describe('the loadout rules read from procs that return true when the player is 
             'weapon_spiked',
             'weapon_stab',
             'weapon_thrown',
+            'weapon_whip',
         ].map(c => [c, 'both']),
     );
     const clues = Object.fromEntries(
@@ -228,8 +229,13 @@ test('the curated transports land on the spawns of their npcs and the placed loc
             { level: 0, x: 2834, z: 2951 },
             ['coins:10', 'quest:zombiequeen'],
         ],
-        ['shilocartdriver', { level: 0, x: 2834, z: 2954 }, { level: 0, x: 2776, z: 3214 }, ['coins:10']],
-        // Troll Romance's sled: each barrier tile rides to the foot of its own piste (quest_troll_love.rs2:219, 288).
+        [
+            'shilocartdriver',
+            { level: 0, x: 2834, z: 2954 },
+            { level: 0, x: 2776, z: 3214 },
+            ['coins:10', 'quest:zombiequeen'],
+        ],
+        // Troll Romance's sled: each barrier tile rides to the foot of its own piste (quest_troll_love.rs2:220, 288).
         ...[
             [
                 { level: 0, x: 2785, z: 3771 },

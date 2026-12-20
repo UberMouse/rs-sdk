@@ -606,7 +606,7 @@ export function shopPages(
     }
 
     // Sort by shop title
-    built.sort((a, b) => cmp(a.shopTitle, b.shopTitle));
+    built.sort((a, b) => cmp(a.shopTitle, b.shopTitle) || cmp(a.shopName, b.shopName));
     log(`  Built ${built.length} shop pages`);
 
     // ─── Step 5: Generate markdown ──────────────────────────────────────
@@ -618,7 +618,10 @@ export function shopPages(
     const nameOfFile = new Map<string, string>();
 
     for (const page of built) {
-        const slug = slugify(page.shopTitle);
+        // Two shops can share a title (Tutab's mm_magic_shop carries Ifaba's shop_title): the first by shop name
+        // keeps the title's slug, a later one adds its own name.
+        const plain = `${slugify(page.shopTitle)}.md`;
+        const slug = nameOfFile.has(plain) ? slugify(`${page.shopTitle} ${page.shopName}`) : slugify(page.shopTitle);
         const fileName = `${slug}.md`;
         const first = nameOfFile.get(fileName);
         if (first !== undefined) throw new Error(`two pages slug to ${fileName}: ${first} and ${page.shopName}`);

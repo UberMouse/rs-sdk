@@ -4,7 +4,7 @@ The conductor's long-range plan. The conductor keeps **Now** and **Backlog** cur
 retrospective agent proposes changes; knowledge (where things are, how they work) lives in
 `learnings/` and `wiki/`, not here. Progress numbers come from `bun conductor/tools/progress.ts`.
 
-Goal: 99 in all 19 skills (total level 1881) on the local server (members world, 25× XP).
+Goal: 99 in all 20 skills (total level 1980; Slayer joined with rev 291) on the local server (members world, 25× XP, Slayer 10×: `server/engine/src/util/WorldConfig.ts:103-104`).
 
 ## Now
 

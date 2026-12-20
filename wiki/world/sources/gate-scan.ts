@@ -326,7 +326,7 @@ interface Settled {
  * account takes.
  *
  * Holding at 0 but not once the quest is done (`%upass < ^upass_complete`, Iban's temple turning the
- * player away once Underground Pass is done, quests/quest_upass/scripts/quest_upass.rs2:592) needs
+ * player away once Underground Pass is done, quests/quest_upass/scripts/quest_upass.rs2:593) needs
  * nothing, and is listed in `before` for propose (beforeOnly) to judge: on a settled account the path may
  * be shut.
  */

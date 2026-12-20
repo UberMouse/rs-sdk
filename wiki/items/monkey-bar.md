@@ -8,3 +8,7 @@
 | **Members** | Yes |
 | **Weight** | 150g |
 | **Value** | 50 gp |
+
+## Sources
+
+- Sold by: [Solihib's Food Stall](../shops/solihibs-food-stall.md) for 50 gp

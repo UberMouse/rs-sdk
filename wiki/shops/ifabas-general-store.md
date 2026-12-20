@@ -4,7 +4,7 @@
 |---|---|
 | **Owner** | [Ifaba](../npcs/ifaba.md) |
 | **Location** | Quests |
-| **Coordinates** | (2754, 2775) |
+| **Coordinates** | (2754, 2775) in [Ape Atoll](../places/ape-atoll.md) |
 | **Type** | General Store |
 
 ## Stock

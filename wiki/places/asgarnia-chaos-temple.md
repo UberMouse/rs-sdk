@@ -3,6 +3,12 @@
 
 [Asgarnia](asgarnia.md) › Chaos Temple
 
+## [Shops](../services/shop.md)
+
+| Site | Centre | Box | Roam | Area to copy | Counts | F2P | Multiway | Wilderness | Requires |
+|---|---|---|---|---|---|---|---|---|---|
+| `shop:asgarnia-chaos-temple:0` | (2931, 3536) | (2931, 3536) | x 2926-2936, z 3531-3541 | `{ x: 2931, z: 3536, radius: 11 }` | Slayer Equipment (slayershop) 1 | no | no | - | - |
+
 ## [Fires](../services/fire.md)
 
 | Site | Centre | Box | Area to copy | Counts | F2P | Multiway | Wilderness | Requires |

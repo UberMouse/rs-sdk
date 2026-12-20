@@ -6,7 +6,7 @@
 | Varp | `%arthur` (varp 14, `quests/quest_arthur/configs/quest_arthur.varp:1`) |
 | Side varp | `%excalibur_components_progress` (varp 15, bit flags, `quest_arthur.varp:4`) |
 | Complete at | 7 (`general/configs/quest.constant:4`) |
-| Quest points | 6 (`general/configs/quest.constant:73`) |
+| Quest points | 6 (`general/configs/quest.constant:74`) |
 | Members | yes (Excalibur, black candle and bat bones are members objs) |
 
 Everything on this page is read from the server scripts and game data on 2026-10-23 (paths are under
@@ -22,7 +22,7 @@ level 0.
 
 ## Rewards
 
-- 6 quest points and the quest-complete scroll (`quests/quest_arthur/scripts/quest_arthur.rs2:273-276`). No XP:
+- 6 quest points and the quest-complete scroll (`quests/quest_arthur/scripts/quest_arthur.rs2:272-275`). No XP:
   the quest has no `stat_advance`.
 - Excalibur stays with the player. Completing Merlin's Crystal is what lets King Arthur start Holy Grail
   (`areas/area_camelot/scripts/king_arthur.rs2:43`).
@@ -39,8 +39,8 @@ level 0.
 | 3 | `^arthur_spoken_lancelot` | Sir Lancelot, "Any ideas on how to get into Morgan Le Faye's stronghold?", offered only at stage 2 (`sir_lancelot.rs2:15`, `:30-34`) |
 | 4 | `^arthur_spoken_morgan_lefaye` | Morgan Le Faye after Sir Mordred is beaten, "Tell me how to untrap Merlin and I might." (`sir_mordred.rs2:28-41`) |
 | 5 | `^arthur_excalibur_bound` | Thrantax bound with the right words at the magic symbol (`quest_arthur.rs2:181-193`) |
-| 6 | `^arthur_freed_merlin` | Excalibur used on the Giant crystal at stage 5 (`quest_arthur.rs2:249-267`) |
-| 7 | `^arthur_complete` | King Arthur at stage 6 (`king_arthur.rs2:48-51`, queue at `quest_arthur.rs2:273`) |
+| 6 | `^arthur_freed_merlin` | Excalibur used on the Giant crystal at stage 5 (`quest_arthur.rs2:248-266`) |
+| 7 | `^arthur_complete` | King Arthur at stage 6 (`king_arthur.rs2:48-51`, queue at `quest_arthur.rs2:272`) |
 
 Bits of `%excalibur_components_progress` (`quest_arthur.constant:9-13`), none shown in the quest tab:
 
@@ -108,21 +108,21 @@ Each step: who or what (config display name), where, the exact dialog choices, i
     - **The Lady of the Lake** (2924, 3405), south of Taverley. At stage 4+ with no Excalibur in inventory, bank
       or worn, choose "I seek the sword Excalibur." (sets bit 2; `lady_of_the_lake.rs2:4-5`, `:37-43`).
     - Port Sarim jeweller's **Door** (`jewellersdoor`, "Open") at (3016, 3246). With bit 2 set, opening it puts a
-      **Beggar** at (3016, 3247) and starts his dialog (`quest_arthur.rs2:210-223`). Hold one **Bread** and choose
+      **Beggar** at (3016, 3247) and starts his dialog (`quest_arthur.rs2:209-222`). Hold one **Bread** and choose
       "Yes certainly.": the bread is taken, he turns into the Lady and gives **Excalibur** (bit 4,
       `beggar.rs2:18-46`). The Ladder (3013, 3244) inside only gets "I don't think you are worthy enough"
-      (`quest_arthur.rs2:225-237`).
+      (`quest_arthur.rs2:224-236`).
 11. **Summon Thrantax** at the magic symbol (2780, 3515), Camelot (`^camelot_magic_symbol`,
     `quest_arthur.constant:18`). Stand within one tile of it (x 2779-2781, z 3514-3516) at exactly stage 4, with
     bit 0 set and a Lit black candle held, and **Drop** the Bat bones (`opheld5`, `quest_arthur.rs2:150-206`). The
     bones are not used up and the drop does not happen inside that square. The player is forced 2 tiles west,
     **Thrantax The Mighty** appears, and a choice of three phrases opens in random order. Choose "Snarthon
     Candtrick Termanto": stage 4 -> 5, bits 0-1 cleared. Either wrong phrase deletes the lit candle and Thrantax
-    attacks (level 92, 80 HP; `_unpack/225/all.npc:4789`). Without bit 0: "I think I'd better learn the words of
+    attacks (level 92, 80 HP; `_unpack/225/all.npc:4843`). Without bit 0: "I think I'd better learn the words of
     binding..."; without the candle or at another stage: "You can sense a powerful presence here...".
 12. **Giant crystal** (`merlins_crystal`, 2x2) at (2767, 3493) L2, Camelot's south-east tower: ladder (2769, 3493)
     up to (2768, 3493) L1, ladder (2767, 3491) up to (2766, 3491) L2. Use **Excalibur** (from the inventory, not
-    worn) on it at stage 5: stage 5 -> 6, the side varp is reset to 0 (`quest_arthur.rs2:239-267`). Before stage 5:
+    worn) on it at stage 5: stage 5 -> 6, the side varp is reset to 0 (`quest_arthur.rs2:238-266`). Before stage 5:
     "... but it seems to be protected by a dark force."
 13. **King Arthur** at stage 6: no choices (`king_arthur.rs2:42`, `:48-51`). Stage 6 -> 7, quest complete.
 
@@ -165,7 +165,7 @@ for Camelot; Falador East / Draynor for Port Sarim; Edgeville for the Chaos Temp
 ## Recovery
 
 - Lost bread before the beggar: open the jeweller's Door again with bread held; the Beggar respawns (bit 3 set:
-  he asks "Have you got any bread for me yet?", choose "Yes, here you go.", `beggar.rs2:1-13`, `quest_arthur.rs2:212-215`).
+  he asks "Have you got any bread for me yet?", choose "Yes, here you go.", `beggar.rs2:1-13`, `quest_arthur.rs2:211-214`).
 - Refused the beggar ("No I don't have any bread with me.", which the dialog guard's decline would pick): bit 3 is set;
   as above.
 - Catalog recipe for the beggar door: `interact {target:"loc", name:"^Door$", option:"^Open$", tile:{x:3016,z:3246}, choices:["Yes certainly"]}` from (3015,3246) answers the dialog the Door opens (without `choices` the guard would pick the decline). The Chaos altar `interact` Check ends done on its inscription page. [v 2026-10-24 questw3 local]

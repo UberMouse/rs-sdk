@@ -4,7 +4,7 @@
 |---|---|
 | **Owner** | [Turael](../npcs/turael.md), [Mazchna](../npcs/mazchna.md), [Vannaka](../npcs/vannaka.md), [Chaeldar](../npcs/chaeldar.md), [Duradel](../npcs/duradel.md) |
 | **Location** | Skill Slayer |
-| **Coordinates** | Turael: (2931, 3536); Mazchna: (3511, 3509); Vannaka: (3147, 9914); Chaeldar: (3212, 9551); Duradel: (2869, 2982) L1 |
+| **Coordinates** | (3511, 3509) in [Canifis (Morytania)](../places/canifis.md); (2931, 3536) in [Chaos Temple (Asgarnia)](../places/asgarnia-chaos-temple.md); (3147, 9914) in [Edgeville Dungeon](../places/edgeville-dungeon.md); (2869, 2982) L1 in [Shilo Village (Karamja)](../places/shilo-village.md); (3212, 9551) in [Zanaris](../places/zanaris.md) |
 | **Type** | Specialty Shop |
 
 ## Stock

@@ -58,7 +58,7 @@ describe('QUESTS', () => {
     test('journal titles are unique, since the journal is matched to its quest by title', () => {
         const titles = Object.values(QUESTS).map(journalTitle);
         expect(new Set(titles).size).toBe(titles.length);
-        expect(questIdByJournalTitle("The Cook's Quest")).toBe('cook');
+        expect(questIdByJournalTitle("The Cooks' Quest")).toBe('cook');
         expect(questIdByJournalTitle("Cook's Assistant")).toBeUndefined();
     });
 

@@ -195,7 +195,7 @@ describe('obj categories, quest points and conditions the scan cannot read', () 
         const c = scanned('oploc1,upass_templedoor_closed_right');
         expect(gatedSets(c?.moves[0])).toEqual([['quest:regicide>=2']]);
         expect(c?.windows).toEqual([
-            'cross: `%upass < ^upass_complete` (quests/quest_upass/scripts/quest_upass.rs2:592)',
+            'cross: `%upass < ^upass_complete` (quests/quest_upass/scripts/quest_upass.rs2:593)',
         ]);
         expect(curated('oploc1,upass_templedoor_closed_right')).toMatchObject({
             kind: 'gate',

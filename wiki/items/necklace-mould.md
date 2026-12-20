@@ -21,3 +21,4 @@
 - Sold by: [Craftingshop2 Free](../shops/craftingshop2-free.md) for 5 gp
 - Sold by: [Rommiks Crafty Supplies](../shops/rommiks-crafty-supplies.md) for 5 gp
 - Sold by: [Craftingshop Free](../shops/craftingshop-free.md) for 5 gp
+- Sold by: [Hamab's Crafting Emporium](../shops/hamabs-crafting-emporium.md) for 5 gp

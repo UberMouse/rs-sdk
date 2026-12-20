@@ -99,7 +99,7 @@ describe('the seed NPCs (phase 4 survey §1.5 table; _unpack/225/all.npc)', () =
         ]);
     });
 
-    test('retreat: unicorn_foal_1 flees at 5 HP (quest_viking/configs/viking.npc:2083)', () => {
+    test('retreat: unicorn_foal_1 flees at 5 HP (quest_viking/configs/viking.npc:2085)', () => {
         expect(npcs('unicorn_foal_1').retreat).toBe(5);
     });
 
@@ -168,11 +168,11 @@ describe('the scimitars (skill_combat/configs/melee/scimitars.obj)', () => {
 });
 
 describe('the unarmed swing and the styles each skill (player_melee.rs2, combat.rs2)', () => {
-    test('no weapon swings every 4 ticks (player_melee.rs2:57)', () => {
-        expect(UNARMED_ATTACK_RATE).toEqual({ value: 4, at: 'skill_combat/scripts/player/player_melee.rs2:57' });
+    test('no weapon swings every 4 ticks (player_melee.rs2:47)', () => {
+        expect(UNARMED_ATTACK_RATE).toEqual({ value: 4, at: 'skill_combat/scripts/player/player_melee.rs2:47' });
     });
 
-    test("give_combat_experience's off-island switch (combat.rs2:144-165)", () => {
+    test("give_combat_experience's off-island switch (combat.rs2:145-166)", () => {
         expect(Object.fromEntries(STYLE_SKILLS)).toEqual({
             '^style_melee_accurate': ['attack'],
             '^style_melee_aggressive': ['strength'],

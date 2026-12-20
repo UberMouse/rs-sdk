@@ -9,3 +9,7 @@
 | **Weight** | 200g |
 | **Value** | 500 gp |
 | **Tradeable** | No |
+
+## Sources
+
+- Sold by: [Ifaba's General Store](../shops/ifabas-general-store.md) for 500 gp

@@ -22,5 +22,7 @@
 
 ## Sources
 
+- Dropped by: [Bloodveld](../npcs/bloodveld.md) (2/128)
 - Dropped by: [Lesser demon](../npcs/lesser-demon.md) (2/128)
+- Dropped by: [Pyrefiend](../npcs/pyrefiend.md) (8/128)
 - Dropped by: [Tribesman](../npcs/tribesman.md) (5/138)

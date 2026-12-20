@@ -19,7 +19,7 @@ import { XP_RATE } from '../model/server';
 import { parseConfigs } from '../sources/configs';
 
 // Synthetic objs: stackable coins (cost 1, the engine's default), non-stackable bones and a hide, a normal food (its
-// category's trigger, consume.rs2:3, passes skill delay 3) and a gnome batta (consume.rs2:31 passes null).
+// category's trigger, consume.rs2:3, passes skill delay 3) and a gnome batta (consume.rs2:32 passes null).
 const items = readItems(
     parseConfigs(`
 [coins]
@@ -81,9 +81,9 @@ describe('eat delay', () => {
         // passing 3; every other trigger passes 3 or null.
         expect(normalEatDelay(EAT_DELAYS)).toEqual({ value: 3, at: at(3) });
         expect(EAT_DELAY).toBe(3);
-        // :31 passes null; :70-75 passes 3 beside a $eat_delay variable; :54-57's switch passes 3 in both cases.
-        expect(EAT_DELAYS.get('_gnome_batta')).toEqual({ value: null, at: at(31) });
-        expect(EAT_DELAYS.get('_category_129')).toEqual({ value: 3, at: at(70) });
+        // :32 passes null; :71-76 passes 3 beside a $eat_delay variable; :55-66's switches pass 3 wherever they consume.
+        expect(EAT_DELAYS.get('_gnome_batta')).toEqual({ value: null, at: at(32) });
+        expect(EAT_DELAYS.get('_category_129')).toEqual({ value: 3, at: at(71) });
         expect(EAT_DELAYS.get('_gnome_cocktail')?.value).toBe(3);
     });
 
@@ -290,7 +290,7 @@ describe('food with kept loot', () => {
     });
 
     test('a food whose trigger adds another skill delay is not modelled', () => {
-        // consume.rs2:31 `[opheld1,_gnome_batta] @player_consume_item(consume_effect_stat, null, null)`.
+        // consume.rs2:32 `[opheld1,_gnome_batta] @player_consume_item(consume_effect_stat, null, null)`.
         fails(
             {
                 gather: { ...kill, damage: 6 },
@@ -299,7 +299,7 @@ describe('food with kept loot', () => {
                 loot: { bones: 'leave', keep: ['hide'] },
                 boneXp,
             },
-            /batta's trigger \(player\/scripts\/consumption\/consume.rs2:31\) passes skill delay null/,
+            /batta's trigger \(player\/scripts\/consumption\/consume.rs2:32\) passes skill delay null/,
         );
     });
 

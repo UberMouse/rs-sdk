@@ -17,7 +17,7 @@
 ### Skill Requirements
 
 - 25 Ranged, base level (`king_lathas.rs2:95`) [server data, unverified in game 2026-10-23]
-- 50 Thieving to pick the cage lock (`quest_upass.rs2:248`); whether that cage is on the required path is unverified [server data, unverified in game 2026-10-23]
+- 50 Thieving to pick the cage lock (`quest_upass.rs2:249`); whether that cage is on the required path is unverified [server data, unverified in game 2026-10-23]
 - Ability to defeat the demons Kalrag (89), Othainian, Doomion and Holthion (91) (`quest_upass.npc:617,654,685,716`) [server data, unverified in game 2026-10-23]
 - Agility and Prayer are not checked: ledge obstacles only roll Agility for a fall chance (`upass_obstacles.rs2:22,113`) [server data, unverified in game 2026-10-23]
 
@@ -32,7 +32,7 @@
 
 - 3,000 Agility XP
 - 3,000 Attack XP
-- Staff of Iban (wielding needs 50 Magic and 50 Attack; Iban Blast needs 50 Magic), 15 death runes and 30 fire runes, all given when the doll destroys Iban, before the quest ends (`quest_upass.rs2:673-678`) [server data, unverified in game 2026-10-23]
+- Staff of Iban (wielding needs 50 Magic and 50 Attack; Iban Blast needs 50 Magic), 15 death runes and 30 fire runes, all given when the doll destroys Iban, before the quest ends (`quest_upass.rs2:674-679`) [server data, unverified in game 2026-10-23]
 
 ## Walkthrough
 

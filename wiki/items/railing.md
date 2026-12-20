@@ -6,5 +6,5 @@
 |---|---|
 | **Type** | Quest Item |
 | **Members** | Yes |
-| **Value** | 0 gp |
+| **Value** | 1 gp |
 | **Tradeable** | No |

@@ -4,7 +4,7 @@
 |---|---|
 | **Owner** | [Solihib](../npcs/solihib.md) |
 | **Location** | Quests |
-| **Coordinates** | (2769, 2789) |
+| **Coordinates** | (2769, 2789) in [Ape Atoll](../places/ape-atoll.md) |
 | **Type** | Specialty Shop |
 
 ## Stock

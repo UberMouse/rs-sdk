@@ -10,9 +10,9 @@
 
 ## Location
 
-| Area | Map | Coordinate samples |
-|------|-----|--------------------|
-| m45_55 | m45_55 | (2931, 3536) |
+| Area | Centre | Box | Spawns | Wander | Roam | Respawn | Moves | Area to copy | F2P |
+|------|--------|-----|--------|--------|------|---------|-------|--------------|-----|
+| [Chaos Temple (Asgarnia)](../places/asgarnia-chaos-temple.md) | (2931, 3536) | (2931, 3536) | 1 | 5 | x 2926-2936, z 3531-3541 | 100 ticks | - | `{ x: 2931, z: 3536, radius: 11 }` | no |
 
 ## Interactions
 

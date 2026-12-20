@@ -104,7 +104,7 @@ Fresh load of `lib:temple-of-ikov-start` to quest done in one run of 2808 s (Arm
 
 - Fire Warrior of Lesarkus (level 84 in the scripts). Opening its door (2646,9870) spawns it at (2646,9866) with "You will not pass!"; its death opens the door (ikov >= 40). Lesser demons (82) and a skeleton are further in. [v 2026-10-31 questw5 local]
 - Its attack is magic (`~npc_cast_spell_with_forced_max_hit(^fire_blast, 4, 8)`, `fire_warrior_of_leskarus.rs2:15-18`). Protect from Magic (on through the combat task's `prayers`) stops the blast entirely: HP stayed full and the fight took about 1 min. Hitpoints 59, defence 78 (`quest_ikov.npc:210-250`). [v 2026-10-31 questw5 local]
-- It takes damage only from a ranged style with ice arrows worn (`npc_combat.rs2:169`); about 30 ice arrows at Ranged 90 (ice arrows are steel-grade, rangebonus 16). Fired arrows land on the floor and can be picked up. [v 2026-10-31 questw5 local]
+- It takes damage only from a ranged style with ice arrows worn (`npc_combat.rs2:172`); about 30 ice arrows at Ranged 90 (ice arrows are steel-grade, rangebonus 16). Fired arrows land on the floor and can be picked up. [v 2026-10-31 questw5 local]
 - Without prayer, 12 arrows and 2 swordfish at HP 90 ended in death at (2645,9867) (hits of 2-5 every 4 ticks). [v 2026-10-24 questw5 local]
 
 ## Gotchas (catalog gaps, not game facts)

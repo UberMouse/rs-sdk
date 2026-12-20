@@ -9,11 +9,14 @@
 | **Movement** | Wander |
 | **Respawn** | 42 ticks |
 
-## Location
+## Locations
 
-| Area | Map | Coordinate samples |
-|------|-----|--------------------|
-| m53_55 | m53_55 | (3417, 3565) L1 |
+| Area | Centre | Box | Spawns | Wander | Roam | Respawn | Moves | Area to copy | F2P |
+|------|--------|-----|--------|--------|------|---------|-------|--------------|-----|
+| [Morytania](../places/morytania.md) | (3410, 3574) L1 | x 3409-3411, z 3571-3576 L1 | 2 | 5 | x 3404-3416, z 3566-3581 L1 | 42 ticks | - | `{ x: 3410, z: 3574, radius: 13, level: 1 }` | no |
+| [Morytania](../places/morytania.md) | (3412, 3560) L1 | (3412, 3560) L1 | 1 | 5 | x 3407-3417, z 3555-3565 L1 | 42 ticks | - | `{ x: 3412, z: 3560, radius: 11, level: 1 }` | no |
+| [Morytania](../places/morytania.md) | (3420, 3563) L1 | x 3417-3424, z 3559-3565 L1 | 3 | 5 | x 3412-3429, z 3554-3570 L1 | 42 ticks | - | `{ x: 3421, z: 3562, radius: 16, level: 1 }` | no |
+| [Morytania](../places/morytania.md) | (3421, 3574) L1 | (3421, 3574) L1 | 1 | 5 | x 3416-3426, z 3569-3579 L1 | 42 ticks | - | `{ x: 3421, z: 3574, radius: 11, level: 1 }` | no |
 
 ## Drops
 

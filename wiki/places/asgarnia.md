@@ -273,7 +273,7 @@
 |---|---|
 | [Black Knights' Fortress](black-knights-fortress.md) | altar 1, npc 5, connector 18 |
 | [Burthorpe](burthorpe.md) | shop 1, fire 2, water-source 1, tree 5, npc 11, connector 13 |
-| [Chaos Temple](asgarnia-chaos-temple.md) | fire 1, tree 1, npc 1 |
+| [Chaos Temple](asgarnia-chaos-temple.md) | shop 1, fire 1, tree 1, npc 1 |
 | [Crafting Guild](crafting-guild.md) | pottery-oven 1, npc 1, connector 2 |
 | [Dark Wizards' Tower](dark-wizards-tower.md) | tree 1, npc 3, connector 3 |
 | [Death Plateau](death-plateau.md) | npc 1 |

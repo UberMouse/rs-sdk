@@ -23,7 +23,7 @@
 // - `obj_add` of a null obj or a -1 count adds nothing (script/handlers/ObjOps.ts:20-25).
 // Tertiary drops are left out: the `~trail_*` clue procs (`~trail_easycluedrop(128, npc_coord)`, drop
 // tables/scripts/man.rs2:20-21; `gosub(trail_checkmediumdrop)`, chicken.rs2:11). So are the effects that drop nothing:
-// `gosub(npc_death)` (the death animation and despawn, skill_combat/scripts/npc/npc_death.rs2:10-24), `npc_say`, `mes`
+// `gosub(npc_death)` (the death animation and despawn, skill_combat/scripts/npc/npc_death.rs2:10-25), `npc_say`, `mes`
 // and `session_log`. Anything else the evaluator can't settle is a ModelError naming its script line, raised only when
 // the table that reaches it is asked for.
 import { ModelError } from '../model/family';

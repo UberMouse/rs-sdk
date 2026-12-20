@@ -7,7 +7,7 @@
 
 | Site | Centre | Box | Roam | Area to copy | Counts | F2P | Multiway | Wilderness | Requires |
 |---|---|---|---|---|---|---|---|---|---|
-| `shop:wizards-guild:0` | (2595, 3087) L1 | (2595, 3087) L1 | (2595, 3087) L1 | `{ x: 2595, z: 3087, radius: 3, level: 1 }` | Magic Guild Store (magicguildshop) 1 | no | no | - | 66 Magic |
+| `shop:wizards-guild:0` | (2595, 3088) L1 | x 2595, z 3087-3088 L1 | x 2595, z 3087-3088 L1 | `{ x: 2595, z: 3088, radius: 4, level: 1 }` | Magic Guild Store (magicguildshop) 1, Magic Guild Store (magicguildshop2) 1 | no | no | - | 66 Magic |
 
 ## Trees
 

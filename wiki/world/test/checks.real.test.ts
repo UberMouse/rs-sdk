@@ -102,14 +102,13 @@ describe('stand connectivity', () => {
     test("Catherby's shore stand, out of Harry's shop since main's fix, sees its spots and a bank", () =>
         expect(of(siteAt('fishing-spot', 2836, 3431))).toBeUndefined());
 
-    test('the tree stands with no bank: a Mort Myre pocket and the Shilo Village cavern', () =>
+    test('the tree stands with no bank: the Shilo Village cavern', () =>
         expect(
             stand
                 .filter(f => f.keys[0]!.kind === 'tree' && f.detail.includes('no bank'))
                 .map(f => f.ids[0])
                 .sort(),
         ).toEqual([
-            'tree:morytania:3',
             'tree:shilo-village-quest-dungeon:0',
             'tree:shilo-village-quest-dungeon:1',
             'tree:shilo-village-quest-dungeon:2',
@@ -124,18 +123,18 @@ describe('stand connectivity', () => {
         );
     });
 
-    test("audit E4's groups: 17 stands with members cut off, 37 with no bank or one asking more, none in both", () => {
+    test("audit E4's groups: 16 stands with members cut off, 36 with no bank or one asking more, none in both", () => {
         const cut = stand.filter(f => f.detail.includes('members usable from the stand'));
         const bank = stand.filter(f => /no bank from the stand|more than any member's way in/.test(f.detail));
-        expect([cut.length, bank.length]).toEqual([17, 37]);
+        expect([cut.length, bank.length]).toEqual([16, 36]);
         expect(cut.filter(f => bank.includes(f))).toEqual([]);
         expect(stand.filter(f => f.detail.includes('MAX_WANDER'))).toEqual([]);
     });
 
-    test('by kind: npc 37, rock 6, tree 9, pickpocket 2', () => {
+    test('by kind: npc 36, rock 6, tree 8, pickpocket 2', () => {
         const kinds = new Map<string, number>();
         for (const f of stand) kinds.set(f.keys[0]!.kind, (kinds.get(f.keys[0]!.kind) ?? 0) + 1);
-        expect(Object.fromEntries(kinds)).toEqual({ npc: 37, pickpocket: 2, rock: 6, tree: 9 });
+        expect(Object.fromEntries(kinds)).toEqual({ npc: 36, pickpocket: 2, rock: 6, tree: 8 });
     });
 });
 

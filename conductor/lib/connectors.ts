@@ -159,8 +159,7 @@ export const OVERRIDES: ReadonlyMap<string, Override> = new Map([
     [key(2, 3205, 3208), { name: 'Lumbridge castle stairs' }],
     // The Wizards' Tower: the staircase in the south-west corner of the ground floor, to the floor above and the top,
     // and its ladder down to the basement, where Sedridor is. The stairs and the ladder share one small room
-    // (x 3103..3107, z 3159..3163) entered by a diagonal door at (3107, 3162) that sdk/collision-data.json does not
-    // list as a door; actions/paths.ts adds it (EXTRA_DOORS), so a walk opens it.
+    // (x 3103..3107, z 3159..3163) entered by a diagonal door at (3107, 3162), which a walk opens.
     [key(0, 3103, 3159), { name: "Wizards' Tower stairs" }],
     [key(1, 3103, 3159), { name: "Wizards' Tower stairs" }],
     [key(1, 3103, 3159, 'up'), { hazard: LESSER_DEMON }],
@@ -200,8 +199,8 @@ export const OVERRIDES: ReadonlyMap<string, Override> = new Map([
     [key(0, 2677, 3405), { name: 'Temple of Ikov ladder' }],
     [key(0, 2677, 9805), { name: 'Temple of Ikov ladder' }],
     [key(0, 2637, 9808), { name: 'Temple of Ikov exit ladder' }],
-    // Draynor Manor: the basement stairs up to the manor's ground floor (stairs.rs2:423); the way down is the
-    // manor's staircase at (3115, 3357) (stairs.rs2:413).
+    // Draynor Manor: the basement stairs up to the manor's ground floor (stairs.rs2:421); the way down is the
+    // manor's staircase at (3115, 3357) (stairs.rs2:411).
     [key(0, 3077, 9768), { name: 'Draynor Manor basement stairs' }],
     // Seers' Village, the spinning wheel's house (door at (2716, 3472)): the ladder to the first floor and back.
     [key(0, 2715, 3470), { name: "Seers' Village spinning house ladder" }],

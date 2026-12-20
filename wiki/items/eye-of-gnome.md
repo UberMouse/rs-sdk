@@ -8,3 +8,7 @@
 | **Members** | Yes |
 | **Weight** | 7g |
 | **Value** | 3 gp |
+
+## Sources
+
+- Sold by: [Ifaba's General Store](../shops/ifabas-general-store.md) for 3 gp

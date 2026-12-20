@@ -8,7 +8,7 @@
 
 ## Requirements
 
-- Ability to defeat enemies of levels 44, 63 and 137 (all safespottable) [server data, unverified in game 2026-10-23] (`quest_arena.npc:488,518,463`)
+- Ability to defeat enemies of levels 44, 63 and 137 (all safespottable) [server data, unverified in game 2026-10-23] (`quest_arena.npc:489,519,463`)
 
 ## Items Needed
 

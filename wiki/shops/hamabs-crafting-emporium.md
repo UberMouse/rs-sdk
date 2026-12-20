@@ -4,7 +4,7 @@
 |---|---|
 | **Owner** | [Hamab](../npcs/hamab.md) |
 | **Location** | Quests |
-| **Coordinates** | (2781, 2793) |
+| **Coordinates** | (2781, 2793) in [Ape Atoll](../places/ape-atoll.md) |
 | **Type** | Specialty Shop |
 
 ## Stock

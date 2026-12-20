@@ -219,7 +219,7 @@ export interface Gear {
     bonuses: Record<Bonus, number>;
     /** The obj in the weapon slot, null for none. */
     weapon: Equipment | null;
-    /** Ticks between swings: the weapon's `attackrate`, UNARMED_ATTACK_RATE with none (player_melee.rs2:56-59). */
+    /** Ticks between swings: the weapon's `attackrate`, UNARMED_ATTACK_RATE with none (player_melee.rs2:46-49). */
     attackRate: number;
     /** The weapon's style table (readCombatStyles), the unarmed one with no weapon. */
     styles: ReturnType<CombatStyles>;
@@ -228,7 +228,7 @@ export interface Gear {
 }
 
 /**
- * The slot the weapon is in: player_melee.rs2:37 reads `inv_getobj(worn, ^wearpos_rhand)`, `^wearpos_rhand = 3`
+ * The slot the weapon is in: player_melee.rs2:27 reads `inv_getobj(worn, ^wearpos_rhand)`, `^wearpos_rhand = 3`
  * (player/configs/equip.constant:5), the slot ObjType.getWearPosId gives `wearpos=righthand`
  * (server/engine/src/cache/config/ObjType.ts:106-107). An obj goes in the slot of its first wearpos
  * (`oc_wearpos`, equip.rs2:376).

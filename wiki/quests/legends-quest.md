@@ -51,7 +51,7 @@
 
 ## Rewards
 
-- Four picks of 7,650 XP each from 12 skills, repeats allowed (`radimus_erkle.rs2:87-122`) [server data, unverified in game 2026-10-23]
+- Four picks of 7,650 XP each from 12 skills, repeats allowed (`radimus_erkle.rs2:95-130`) [server data, unverified in game 2026-10-23]
 - Access to the Legends' Guild
 - Dragon square shield (ability to combine halves)
 

@@ -10,9 +10,9 @@
 
 ## Location
 
-| Area | Map | Coordinate samples |
-|------|-----|--------------------|
-| m55_154 | m55_154 | (3540, 9873) |
+| Area | Centre | Box | Spawns | Wander | Roam | Respawn | Moves | Area to copy | F2P |
+|------|--------|-----|--------|--------|------|---------|-------|--------------|-----|
+| - | (3540, 9873) | (3540, 9873) | 1 | 0 | (3540, 9873) | 100 ticks | - | `{ x: 3540, z: 9873, radius: 3 }` | no |
 
 ## Interactions
 

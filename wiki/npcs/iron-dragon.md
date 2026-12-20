@@ -4,7 +4,7 @@
 |---|---|
 | **Combat Level** | 189 |
 | **Hitpoints** | 165 |
-| **Description** | It's scales seem to be made of iron. |
+| **Description** | Its scales seem to be made of iron. |
 | **Aggressive** | No |
 | **Movement** | Wander (range 5) |
 | **Respawn** | 60 ticks |

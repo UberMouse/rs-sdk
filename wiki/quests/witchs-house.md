@@ -32,7 +32,7 @@
 5. Back on the ground floor, use the **cheese** on the **mouse hole** (2903, 3466): the mouse appears for 50 ticks.
 6. Use the **magnet** on the mouse: this unlocks the back door (2901, 3465) to the garden. [v 2026-11-01 questw4 local]
 7. Go out to the yard. Be careful to avoid the **witch** who patrols the garden -- if she sees you, she curses you and teleports you out, and if the mouse-door stage is done it resets to started, deleting the shed key and ball (`witch.rs2:24-29`). Time your movements to stay out of her path. [server data, unverified in game 2026-10-23]
-8. **Check** the **fountain** (2909, 3470) in the yard (op2, not Search): the compartment holds the shed key. There is no combination to enter (`quest_ball.rs2:162-168`). [v 2026-11-01 questw4 local]
+8. **Check** the **fountain** (2909, 3470) in the yard (op2, not Search): the compartment holds the shed key. There is no combination to enter (`quest_ball.rs2:161-167`). [v 2026-11-01 questw4 local]
 9. Use the key to open the **shed** in the backyard.
 10. Inside the shed, the **Witch's Experiment** attacks. It has 4 phases, each a different form with increasing combat level:
     - Phase 1: Level 19

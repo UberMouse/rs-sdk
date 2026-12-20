@@ -10,9 +10,9 @@
 
 ## Location
 
-| Area | Map | Coordinate samples |
-|------|-----|--------------------|
-| Ardougne area | m40_48 | (2595, 3088) L1 |
+| Area | Centre | Box | Spawns | Wander | Roam | Respawn | Moves | Area to copy | F2P |
+|------|--------|-----|--------|--------|------|---------|-------|--------------|-----|
+| [Wizards' Guild (Yanille)](../places/wizards-guild.md) | (2595, 3088) L1 | x 2595, z 3087-3088 L1 | 1 | 0 | x 2595, z 3087-3088 L1 | 100 ticks | - | `{ x: 2595, z: 3088, radius: 4, level: 1 }` | no |
 
 ## Interactions
 

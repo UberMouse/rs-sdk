@@ -24,9 +24,9 @@
 
 ## Location
 
-| Area | Map | Coordinate samples |
-|------|-----|--------------------|
-| m53_55 | m53_55 | (3412, 3562) L2 |
+| Area | Centre | Box | Spawns | Wander | Roam | Respawn | Moves | Area to copy | F2P |
+|------|--------|-----|--------|--------|------|---------|-------|--------------|-----|
+| [Morytania](../places/morytania.md) | (3419, 3566) L2 | x 3412-3426, z 3558-3573 L2 | 6 | 5 | x 3407-3431, z 3553-3578 L2 | 30 ticks | teleports (skill_slayer/scripts/npcs/abyssal_demon.rs2:106) | `{ x: 3419, z: 3566, radius: 21, level: 2 }` | no |
 
 ## Drops
 

@@ -16,5 +16,3 @@
 - Dropped by: [Bronze dragon](../npcs/bronze-dragon.md) (3/128)
 - Dropped by: [Iron dragon](../npcs/iron-dragon.md) (3/128)
 - Dropped by: [Red dragon](../npcs/red-dragon.md) (1/128)
-- Dropped by: [Iron dragon](../npcs/iron-dragon.md) (3/128)
-- Dropped by: [Bronze dragon](../npcs/bronze-dragon.md) (3/128)

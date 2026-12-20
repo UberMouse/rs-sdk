@@ -38,4 +38,3 @@
 - Dropped by: [Gunthor the brave](../npcs/gunthor-the-brave.md) (6/128)
 - Dropped by: [Skeletal miner](../npcs/skeletal-miner.md) (2/128)
 - Dropped by: [Zombie](../npcs/zombie.md) (1/128)
-- Dropped by: [Skeletal miner](../npcs/skeletal-miner.md) (2/128)

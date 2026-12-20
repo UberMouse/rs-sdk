@@ -15,7 +15,7 @@ const button = (c: Crossing) => (c.act.kind === 'interface' ? c.act.component : 
 describe('Ape Atoll, by Monkey Madness', () => {
     test('its beach is reached once the quest and its training are done, its town with a greegree worn too', () => {
         // Daero takes a player past the training to the hangar (mm_daero.rs2:8, :235), Waydar flies them to Crash
-        // Island, Lumdo rows them to the atoll; the town's gates ask a greegree (quest_mm.rs2:1114).
+        // Island, Lumdo rows them to the atoll; the town's gates ask a greegree (quest_mm.rs2:1125).
         expect(site('tree:ape-atoll:22').reach).toEqual([['quest:mm>=10']]);
         expect(site('fishing-spot:ape-atoll:0').reach).toEqual([['quest:mm>=10']]);
         expect(site('shop:ape-atoll:0').reach).toEqual([['category:mm_greegree:worn', 'quest:mm>=10']]);
@@ -105,7 +105,7 @@ describe('the spirit trees and the gliders', () => {
 });
 
 test('the Burthorpe Games Room stairs land on the six tiles their random draw gives, each way', () => {
-    for (const source of ['ladders+stairs/scripts/stairs.rs2:491', 'ladders+stairs/scripts/stairs.rs2:515']) {
+    for (const source of ['ladders+stairs/scripts/stairs.rs2:489', 'ladders+stairs/scripts/stairs.rs2:513']) {
         const [row, ...more] = rowsBy(source);
         expect(more).toEqual([]);
         expect(row!.landings).toHaveLength(6);

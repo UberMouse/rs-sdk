@@ -10,9 +10,9 @@
 
 ## Location
 
-| Area | Map | Coordinate samples |
-|------|-----|--------------------|
-| m55_154 | m55_154 | (3549, 9867) |
+| Area | Centre | Box | Spawns | Wander | Roam | Respawn | Moves | Area to copy | F2P |
+|------|--------|-----|--------|--------|------|---------|-------|--------------|-----|
+| - | (3549, 9867) | (3549, 9867) | 1 | 0 | (3549, 9867) | 100 ticks | - | `{ x: 3549, z: 9867, radius: 3 }` | no |
 
 ## Interactions
 

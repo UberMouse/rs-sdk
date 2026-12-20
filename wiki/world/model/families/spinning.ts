@@ -39,7 +39,7 @@ export const spinning: FamilyFactory = data => ({
         const level = param(struct, 'levelrequire') === undefined ? LEVEL_DEFAULT : num('levelrequire');
         requireLevel(profile, 'crafting', level, `spinning ${p.obj}`);
         return {
-            // After a string, @process_spin queues the next with weakqueue 2 from inside the queue (spinning.rs2:98,
+            // After a string, @process_spin queues the next with weakqueue 2 from inside the queue (spinning.rs2:102,
             // 110): 3 ticks a string.
             ticksPerAttempt: queueTicks(2, true),
             // The wheel's op opens the menu on the arrival tick; the button the tick after queues the first string

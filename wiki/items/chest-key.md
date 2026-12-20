@@ -1,11 +1,11 @@
 # Chest key
 
-*This fits a chest.*
+*A key to One eyed Hector's chest.*
 
 | Detail | |
 |---|---|
 | **Type** | Quest Item |
-| **Members** | Yes |
+| **Members** | No |
 | **Weight** | 10g |
 | **Value** | 1 gp |
 | **Tradeable** | No |

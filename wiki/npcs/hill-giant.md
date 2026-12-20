@@ -1,4 +1,4 @@
-# Giant
+# Hill giant
 
 | Detail | |
 |---|---|
@@ -30,8 +30,10 @@
 | [Edgeville Dungeon](../places/edgeville-dungeon.md) | (3100, 9834) | x 3099-3100, z 9832-9836 | 2 | 3 | x 3096-3103, z 9829-9839 | 60 ticks | - | `{ x: 3100, z: 9834, radius: 10 }` | yes |
 | [Edgeville Dungeon](../places/edgeville-dungeon.md) | (3106, 9827) | (3106, 9827) | 1 | 3 | x 3103-3109, z 9824-9830 | 60 ticks | - | `{ x: 3106, z: 9827, radius: 8 }` | yes |
 | [Edgeville Dungeon](../places/edgeville-dungeon.md) | (3114, 9840) | x 3107-3122, z 9831-9850 | 9 | 3 | x 3104-3125, z 9828-9853 | 60 ticks | - | `{ x: 3115, z: 9841, radius: 21 }` | yes |
+| [Kandarin](../places/kandarin.md) | (2441, 3213) | x 2438-2445, z 3208-3218 | 6 | 3 | x 2435-2448, z 3205-3221 | 60 ticks | - | `{ x: 2442, z: 3213, radius: 14 }` | no |
 | [Kandarin](../places/kandarin.md) | (2507, 3149) | (2507, 3149) | 1 | 3 | x 2504-2510, z 3146-3152 | 60 ticks | - | `{ x: 2507, z: 3149, radius: 8 }` | no |
 | [Kandarin](../places/kandarin.md) | (2547, 3146) | x 2545-2548, z 3144-3147 | 2 | 3 | x 2542-2551, z 3141-3150 | 60 ticks | - | `{ x: 2547, z: 3146, radius: 11 }` | no |
+| [Tirannwn](../places/tirannwn.md) | (2370, 3399) | x 2369-2372, z 3394-3404 | 6 | 3 | x 2366-2375, z 3391-3407 | 60 ticks | - | `{ x: 2371, z: 3399, radius: 13 }` | no |
 | [Wilderness](../places/wilderness.md) | (3094, 3849) | (3094, 3849) | 1 | 3 | x 3091-3097, z 3846-3852 | 60 ticks | - | `{ x: 3094, z: 3849, radius: 8 }` | yes |
 | [Wilderness](../places/wilderness.md) | (3104, 3875) | (3104, 3875) | 1 | 3 | x 3101-3107, z 3872-3878 | 60 ticks | - | `{ x: 3104, z: 3875, radius: 8 }` | yes |
 | [Wilderness](../places/wilderness.md) | (3110, 3854) | (3110, 3854) | 1 | 3 | x 3107-3113, z 3851-3857 | 60 ticks | - | `{ x: 3110, z: 3854, radius: 8 }` | yes |

@@ -8,8 +8,9 @@ Members: the shed door in Lumbridge Swamp at (3202, 3169) with a dramen staff wi
 | Site | Centre | Box | Roam | Area to copy | Counts | F2P | Multiway | Wilderness | Requires |
 |---|---|---|---|---|---|---|---|---|---|
 | `shop:zanaris:0` | (3145, 9567) | x 3144-3146, z 9567 | x 3142-3148, z 9565-9569 | `{ x: 3145, z: 9567, radius: 7 }` | Zanaris General Store (generalshop8) 2 | no | no | - | wear Dramen staff |
-| `shop:zanaris:1` | (3247, 9589) | (3247, 9589) | x 3244-3250, z 9586-9592 | `{ x: 3247, z: 9589, radius: 8 }` | irksol (cheapringshop) 1 | no | no | - | 1 Diamond (used up) + wear Dramen staff |
-| `shop:zanaris:2` | (3252, 9572) | (3252, 9572) | x 3250-3254, z 9570-9574 | `{ x: 3252, z: 9572, radius: 6 }` | jakut (dragonswordshop) 1 | no | no | - | 1 Diamond (used up) + wear Dramen staff |
+| `shop:zanaris:1` | (3212, 9551) | (3212, 9551) | x 3207-3217, z 9546-9556 | `{ x: 3212, z: 9551, radius: 11 }` | Slayer Equipment (slayershop) 1 | no | no | - | wear Dramen staff |
+| `shop:zanaris:2` | (3247, 9589) | (3247, 9589) | x 3244-3250, z 9586-9592 | `{ x: 3247, z: 9589, radius: 8 }` | irksol (cheapringshop) 1 | no | no | - | 1 Diamond (used up) + wear Dramen staff |
+| `shop:zanaris:3` | (3252, 9572) | (3252, 9572) | x 3250-3254, z 9570-9574 | `{ x: 3252, z: 9572, radius: 6 }` | jakut (dragonswordshop) 1 | no | no | - | 1 Diamond (used up) + wear Dramen staff |
 
 ## [Furnaces](../services/furnace.md)
 
