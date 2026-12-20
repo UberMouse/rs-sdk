@@ -52,6 +52,7 @@ Tag server-dependent numbers elsewhere with `local` / `hosted` (see `.claude/ski
 - Death: the bot kept its 3 most valuable items (Adamant pickaxe, bronze sword, wooden shield) and lost the rest (5 anchovies); it reappeared near (3226, 3330) at full hp, observed after a death at the Varrock stone circle (3223, 3373), not the Lumbridge spawn. [v 2026-10-11 conductor2 local]
 
 - Death item rule (`player_death_lose_items`, `death.rs2`): an unskulled player keeps its 3 most valuable items (worn or carried), 4 with Protect Item; the rest drops where it died (`inv_dropall`, lootdrop_duration). [server data; v 2026-10-31 conductor3 local]
+- Items dropped on death stay 200 ticks (~40 s at 200 ms) and then despawn; quest items drop too, and the quest NPCs (Watchtower: Og, Grew, Toban) replace them through "lost" dialogs. [v 2026-12-20 conductor4w1 local]
 
 ## Iron Man accounts
 
