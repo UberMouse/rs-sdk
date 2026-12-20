@@ -45,6 +45,12 @@ Below the level you can attack, but every hit does 0 damage.
 - The Slayer Tower is northwest of Canifis. The Fremennik Slayer Dungeon is near Rellekka.
 - Scripts: match names exactly, e.g. `/^aberrant specter$/i` (this version spells it "specter").
 
+## Verified training spots
+
+| Spot | Centre (x, z) | Level | Notes | XP/hr | Verified |
+|---|---|---|---|---|---|
+| Scorpions, Dwarven Mine under Falador (Turael/Vannaka task) | (3045, 9779), radius 14 | combat 20+ (scorpions hunt combat 28 and under: `learnings/hazards.md`) | one 50-kill task, `combat` with train `lowest`/Defence at Defence 20, Block (Defensive) style, swordfish food; 50 kills in 280.6 s at 200 ms ticks gave Defence +86,000 (20 -> 64), Hitpoints +28,378 (59 -> 64), Slayer +8,500 (1 -> 31; 170 per kill). Not a rate to extrapolate: the task ends after 50 kills | per task: ~110k Slayer (local) | 2026-12-20 conductor4 local |
+
 ## Bot support (conductor)
 
 - `slayer-master` task (`conductor/tasks/slayer-master.ts`): `assign` walks to the master, talks and takes a task; `check` activates the Enchanted gem ("How am I doing so far?"). Verified on Vannaka: first visit "Who are you?" -> "What's a slayer?" -> "Wow, can you teach me?" -> "Okay, great!" (the gem arrives in the pack); later visits "I need another assignment." -> "Okay, great!"; the dialog history carries the NPC lines, so the assignment is read from it. [v 2026-12-20 conductor4w3 local]
