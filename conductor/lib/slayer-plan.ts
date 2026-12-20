@@ -644,9 +644,24 @@ export const SLAYER_BANK_NEEDS = [
 const foodN = (v: PlanView) => FOOD.reduce((n, f) => n + v.inv(f), 0);
 /** Out of fish with something still hitting the bot. */
 const starving = (v: PlanView) => v.state.player?.combat.inCombat === true && foodN(v) === 0;
-const hasGem = (v: PlanView) => v.inv('Enchanted gem') > 0;
+const GEM_ITEM = 'Enchanted gem';
+const hasGem = (v: PlanView) => v.inv(GEM_ITEM) > 0;
 /** The bank has food for a restock: not known to be empty (undefined until the bank was seen open). */
 const bankHasFood = (v: PlanView) => FOOD.reduce((n, f) => n + (v.bank(f) ?? 1), 0) > 0;
+/**
+ * A master refuses a new task while one is unfinished and never says which (slayer_master.rs2), so a run that lost the
+ * task's memory and the gem (a restart, a gem left in the bank) could only fail on the refusal. Every master's shop sells
+ * the gem (skill_slayer/configs/slayershop.inv; the master's dialog: "you can buy another from any Slayer Master"), and it
+ * says the task. The shop stock is slayershop.inv `stock1=slayer_gem`; the price is the item's default cost (1 gp, see
+ * wiki/shops/slayer-equipment.md) and GEM_MAX_PRICE is a margin over it. The coins must already be in the pack (the plans
+ * carry coins; a bank-only purse skips the buy and the master's refusal fails the assignment with its code), and a fresh
+ * account that never had a task buys one gem it does not need (1 gp).
+ */
+export const GEM_PHASE = 'slayer-gem';
+const GEM_MAX_PRICE = 25;
+/** The task is unknown and so is the way to read it: the gem is bought once per plan run, before any assignment is asked. */
+const gemDue = (v: PlanView) =>
+    v.slayer === undefined && !hasGem(v) && v.inv(COINS) >= GEM_MAX_PRICE && v.runs(GEM_PHASE) === 0;
 /** The completion message (or the gem saying no task) ends a fight. */
 const finished = (v: PlanView) => v.slayer === null;
 /** The phase names of the shared phases. */
@@ -689,14 +704,7 @@ const KIT_SLOTS: KitSlot[] = ['weapon', 'shield', 'head'];
 const kitNames = (slot: KitSlot) => METALS.flatMap(m => KIT_PIECES[slot].map(p => `${m} ${p}`));
 const kitPattern = (slot: KitSlot) => new RegExp(`^(${METALS.join('|')}) (${KIT_PIECES[slot].join('|')})$`, 'i');
 /** The restock's keep list: the Slayer gear, the kit it displaces, and the keys that open the way. */
-const KEEP = [
-    COINS,
-    'Enchanted gem',
-    DUSTY_KEY,
-    JAIL_KEY,
-    ...SLAYER_GEAR.map(g => g.item),
-    ...KIT_SLOTS.flatMap(kitNames),
-];
+const KEEP = [COINS, GEM_ITEM, DUSTY_KEY, JAIL_KEY, ...SLAYER_GEAR.map(g => g.item), ...KIT_SLOTS.flatMap(kitNames)];
 const packKit = (v: PlanView, re: RegExp) => v.state.inventory.some(i => re.test(i.name));
 const slug = (s: string) => s.replace(/\s+/g, '-');
 
@@ -1106,7 +1114,11 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
         phase(
             slayerMaster,
             { mode: 'check' },
-            { name: CHECK_PHASE, when: v => v.slayer === undefined && hasGem(v) && v.runs(CHECK_PHASE) === 0 },
+            {
+                name: CHECK_PHASE,
+                // Once: at the start, or after the gem bought for it (the buy runs only with no gem, so no read came before).
+                when: v => v.slayer === undefined && hasGem(v) && v.runs(CHECK_PHASE) === 0,
+            },
         ),
     ];
     // Out of fish with something still hitting the bot: run for the bank (or the dungeon's ladder) until out of combat. The
@@ -1319,6 +1331,22 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
         );
     }
     phases.push(
+        phase(
+            shop,
+            {
+                npc: spec.master,
+                at: shopAt(spec.master),
+                buy: [{ item: GEM_ITEM, count: 1, maxUnitPrice: GEM_MAX_PRICE }],
+            },
+            // Not gettable (no stock, a price change): the assignment is asked anyway, and a refusal fails it with its code.
+            {
+                name: GEM_PHASE,
+                when: v => outside(v) && gemDue(v),
+                obtains: [GEM_ITEM],
+                onFail: 'continue',
+                maxFails: 2,
+            },
+        ),
         phase(
             slayerMaster,
             { master: spec.master },

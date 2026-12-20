@@ -140,6 +140,9 @@ const signatureOf = (e: LogEvent): string | null => {
     return null;
 };
 
+/** CLI stops name a skill in lower case (`level:crafting:80`), XP records in title case: compare folded. */
+const isGoal = (goals: Set<string>, skill: string) => goals.has(skill.toLowerCase());
+
 /** The skills the plan's goal is a level or XP of. */
 function goalSkills(events: LogEvent[]): Set<string> {
     const skills = new Set<string>();
@@ -147,17 +150,17 @@ function goalSkills(events: LogEvent[]): Set<string> {
         if (e.type === 'select' && e.planReads && typeof e.planReads === 'object')
             for (const k of Object.keys(e.planReads)) {
                 const m = /^(?:level|xp)\('([^']+)'\)/.exec(k);
-                if (m) skills.add(m[1]!);
+                if (m) skills.add(m[1]!.toLowerCase());
             }
         if (e.type === 'start')
             for (const s of (e.stops as { kind: string; skill?: string }[] | undefined) ?? [])
-                if ((s.kind === 'level' || s.kind === 'xp') && s.skill) skills.add(s.skill);
+                if ((s.kind === 'level' || s.kind === 'xp') && s.skill) skills.add(s.skill.toLowerCase());
     }
     return skills;
 }
 
 const goalXp = (xp: unknown, goals: Set<string>) =>
-    Object.entries((xp ?? {}) as Record<string, number>).some(([k, v]) => goals.has(k) && v > 0);
+    Object.entries((xp ?? {}) as Record<string, number>).some(([k, v]) => isGoal(goals, k) && v > 0);
 
 export function check(input: WatchdogInput): Finding[] {
     const events = input.events.filter(e => e.t <= input.now);
@@ -209,7 +212,7 @@ export function check(input: WatchdogInput): Finding[] {
         let prev = 0;
         for (const e of phaseEvents) {
             if (e.type !== 'progress') continue;
-            const got = Object.entries(parseGained(e.gained)).reduce((n, [k, v]) => (goals.has(k) ? n + v : n), 0);
+            const got = Object.entries(parseGained(e.gained)).reduce((n, [k, v]) => (isGoal(goals, k) ? n + v : n), 0);
             if (got > prev && e.t > lastMove) {
                 lastMove = e.t;
                 lastMoveWhy = `${[...goals].join('/')} XP in ${phaseName}`;
@@ -278,8 +281,8 @@ export function check(input: WatchdogInput): Finding[] {
     if (judged && running && !findings.some(f => f.signal === 'stall')) {
         const phaseMs = now - running.t;
         const gained = parseGained(phaseEvents.filter(e => e.type === 'progress').at(-1)?.gained);
-        const other = Object.entries(gained).filter(([k, v]) => !goals.has(k) && v > 0);
-        const goalGot = Object.entries(gained).some(([k, v]) => goals.has(k) && v > 0);
+        const other = Object.entries(gained).filter(([k, v]) => !isGoal(goals, k) && v > 0);
+        const goalGot = Object.entries(gained).some(([k, v]) => isGoal(goals, k) && v > 0);
         if (
             phaseMs > wallMs(FAST_STALL_MS, tickMs) &&
             now - lastMove > wallMs(FAST_STALL_MS, tickMs) &&

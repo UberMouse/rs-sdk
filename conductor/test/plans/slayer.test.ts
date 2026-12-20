@@ -162,6 +162,25 @@ describe('slayer-vannaka: choosing the phase', () => {
         expect(chosen(vannaka, view({ task: null }))).toBe('slayer-assign');
     });
 
+    test('no memory of the task and no gem: the gem is bought, read, and the task fought, not refused at the master', () => {
+        // The log case (11:34): Vannaka would refuse a new task and never says which one is current.
+        const lost = { task: undefined, gem: false, coins: 2550, at: [3147, 9914] as [number, number] };
+        expect(chosen(vannaka, view(lost))).toBe('slayer-gem');
+        expect(phaseOf(vannaka, 'slayer-gem').params).toMatchObject({ npc: 'Vannaka' });
+        expect(phaseOf(turael, 'slayer-gem').params).toMatchObject({ npc: 'Turael' });
+        // With the gem bought, it is read once more (the buy runs only with no gem, so no read came before).
+        expect(chosen(vannaka, view({ ...lost, gem: true, ran: { 'slayer-gem': 1 } }))).toBe('slayer-check');
+        expect(
+            chosen(vannaka, view({ ...lost, gem: true, ran: { 'slayer-gem': 1, 'slayer-check': 1 } })),
+        ).toBeUndefined();
+        // The buy is tried once per plan run; a failed one falls through to the assignment.
+        expect(chosen(vannaka, view({ ...lost, ran: { 'slayer-gem': 1 } }))).toBe('slayer-assign');
+        // No coins for it: the assignment is asked.
+        expect(chosen(vannaka, view({ ...lost, coins: 0 }))).toBe('slayer-assign');
+        // A task known to be finished needs no gem.
+        expect(chosen(vannaka, view({ ...lost, task: null }))).toBe('slayer-assign');
+    });
+
     test('a task with a spot is fought with fish, restocked at the spot bank without', () => {
         expect(chosen(vannaka, view({ task: 'Hill Giants' }))).toBe('fight-hill-giants');
         expect(chosen(vannaka, view({ task: 'Hill Giants', fish: 1 }))).toBe('restock-edgeville-bank');

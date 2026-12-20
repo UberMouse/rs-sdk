@@ -549,3 +549,49 @@ describe('the digest', () => {
         expect(run(live(), '--watch', '--exit-on-finding', '--digest-every', '0').exitCode).toBe(2);
     });
 });
+
+// `--until level:crafting:80` is stored lower case; xpGained keys are title case.
+const start = (stop: object): LogEvent => ({
+    t: 0,
+    type: 'start',
+    plan: 'crafting80',
+    phases: [{ phase: 'spin', task: 'crafting' }],
+    stops: [stop],
+});
+const cycle = (i: number, xp: Record<string, number>): LogEvent[] => [
+    { t: i * 600_000 + 1, type: 'select', phase: 'spin' },
+    { t: i * 600_000 + 2, type: 'phase-start', phase: 'spin', index: 0, runId: `r${i}`, logFile: 'x.ndjson' },
+    {
+        t: i * 600_000 + 500_000,
+        type: 'phase-end',
+        phase: 'spin',
+        runId: `r${i}`,
+        status: 'done',
+        durationMs: 500_000,
+        xpGained: xp,
+    },
+];
+
+const events = (stop: object, xp: Record<string, number>) => [start(stop), ...[0, 1, 2, 3].flatMap(i => cycle(i, xp))];
+
+describe('goal skills from the run CLI stops', () => {
+    const now = 4 * 600_000;
+    const signals = (stop: object, xp: Record<string, number>) =>
+        check({ events: events(stop, xp), phaseEvents: [], now })
+            .map(f => f.signal)
+            .filter(s => s === 'loop' || s === 'stall');
+
+    test('rising goal XP is no loop and no stall', () => {
+        expect(signals({ kind: 'level', skill: 'crafting', level: 80 }, { Crafting: 6000 })).toEqual([]);
+        expect(signals({ kind: 'xp', skill: 'crafting', amount: 1e6 }, { Crafting: 6000 })).toEqual([]);
+    });
+
+    test('a phase repeating with XP only in other skills still fires', () => {
+        const got = signals({ kind: 'level', skill: 'slayer', level: 60 }, { Attack: 6000 });
+        expect(got).toContain('loop');
+    });
+
+    test('a phase repeating with no XP at all still fires', () => {
+        expect(signals({ kind: 'level', skill: 'crafting', level: 80 }, {})).toContain('loop');
+    });
+});
