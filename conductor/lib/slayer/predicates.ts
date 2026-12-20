@@ -1,4 +1,4 @@
-// The Slayer plans' predicates: food, gear, task and spot state read from the plan view, the bank choice, and the phase names they test.
+// The Slayer plans' predicates and tunables: food, gear, task and spot state read from the plan view, the bank choice, the phase names they test, the plan spec, and the melee kit tables (STAFF_GEAR, KIT_*, KEEP) and limits (FOOD, MASTER_BANK, GEM_MAX_PRICE, FIGHT_MAX_FAILS, SPARSE_MAX_FAILS).
 import type { PlanView } from '../plan';
 import type { TaskResult } from '../task';
 import { exactName, INVENTORY_SLOTS } from '../util';

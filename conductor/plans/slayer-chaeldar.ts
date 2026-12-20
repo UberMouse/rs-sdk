@@ -1,6 +1,6 @@
 // Slayer from Chaeldar (Zanaris, combat 70, Lost City done, a Dramen staff): take a task, fight the assigned monster until
 // the game says it is done, ask for the next, restocking fish at the bank nearest the fight. The task is read from what the
-// game said (`v.slayer`, lib/slayer.ts), so each supported monster has its own combat phase (lib/slayer-plan.ts: the spots,
+// game said (`v.slayer`, lib/slayer.ts), so each supported monster has its own combat phase (lib/slayer/spots.ts: the spots,
 // with their banks, gear and combat floors). A task with no phase here is replaced at Turael (Burthorpe), who offers his
 // easy list instead of any task that is not one of his own kinds: that task is then fought here too (plans/slayer-turael.ts).
 // Chaeldar has no points and no skips; her list is skill_slayer/configs/slayer_master_tasks.dbrow chaeldar_task_table.

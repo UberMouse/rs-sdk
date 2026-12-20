@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { itestTimeout, runPlan, withFixtureBot } from '../harness';
 
 // The Slayer task varps (server/content/pack/varp.pack): kills left and the task id (skill_slayer/configs/slayer.constant).
-// The gear errands of slayer-vannaka (lib/slayer-plan.ts): a file of its own, as the plans' file runs close to the file budget.
+// The gear errands of slayer-vannaka (lib/slayer/phases.ts, lib/slayer/spots.ts): a file of its own, as the plans' file runs close to the file budget.
 const SLAYER_COUNT = 394;
 const SLAYER_TARGET = 395;
 const ROCKSLUGS = 51;

@@ -5,7 +5,8 @@
 // wiki/places/); the task names and what each master hands out are the content's (skill_slayer/configs/
 // task_name.enum, slayer_master_tasks.dbrow, slayer_tasks.dbrow). Used by plans/slayer-vannaka.ts and
 // plans/slayer-turael.ts.
-// The code is in lib/slayer/: spots.ts (the spot and gear tables), predicates.ts (the plan-view tests), phases.ts (the phases).
+// The code is in lib/slayer/: spots.ts (spot tables, ways in, banks and the Slayer-shop gear), predicates.ts (the plan-view tests, the spec, the kit tables and tunables), phases.ts (the phases).
+// Note: lib/slayer/ sits beside lib/slayer.ts, and `'../slayer'` inside the folder resolves to the file (a file wins over a directory), so a lib/slayer/index.ts would be shadowed.
 export {
     BAG_OF_SALT,
     type BankId,

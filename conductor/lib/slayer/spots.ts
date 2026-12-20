@@ -1,4 +1,4 @@
-// The Slayer plans' spot tables: the fight spots by master, the Slayer-shop gear, the ways in (vias, ladders) and the banks.
+// The Slayer plans' spot tables: the fight spots by master (and their kinds), the ways in (vias, ladders, Morytania tower), the banks, and the Slayer-shop gear (SLAYER_GEAR and its pieces).
 import type { PlanView } from '../plan';
 import { place } from '../places';
 

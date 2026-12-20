@@ -1,6 +1,6 @@
 // Slayer from Turael (Burthorpe, any combat level, no quest): his easy list, for an account too weak for Vannaka or
 // to finish the task he replaced. Fights the monsters of Turael's list that need no quest, Slayer level or gear
-// (lib/slayer-plan.ts TURAEL_SPOTS) at the combat level the spot's hazards ask (hunting monsters of the Dwarven Mine,
+// (lib/slayer/spots.ts TURAEL_SPOTS) at the combat level the spot's hazards ask (hunting monsters of the Dwarven Mine,
 // Taverley Dungeon and White Wolf Mountain: learnings/hazards.md); a task outside the list, or below its floor, ends the
 // plan `plan requires ...`. Banshees (Slayer 15, Priest in Peril done) are fought in the Slayer Tower with Earmuffs, bought once at
 // Turael's shop with the coins in the pack or the bank (200 gp; with fewer the plan ends `plan requires ...`). Werewolves (Canifis townsfolk,
@@ -8,7 +8,7 @@
 // Fremennik dungeon), dogs (the Guard dogs stand at the Ardougne market).
 // Crawling hands are fought in the Slayer Tower with Priest in Peril done (the plan makes Drezel's barrier talk, then passes
 // the barrier); with the barrier shut the plan ends `plan requires ...` there, as Turael takes back none of his own kinds.
-// Melee training: Attack to 99, then Strength, then Defence (`train: 'cutover'`, lib/slayer-plan.ts).
+// Melee training: Attack to 99, then Strength, then Defence (`train: 'cutover'`, lib/slayer/predicates.ts trainSkill).
 // Burthorpe has no bank: fish come from Falador West.
 import { definePlan } from '@conductor/lib/plan';
 import {
