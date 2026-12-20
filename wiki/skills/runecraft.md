@@ -42,3 +42,7 @@ Runecraft turns rune essence into runes at an altar. Sources: `server/content/sc
 The air altar loop also fits a first trip: one 25-essence air trip took Runecraft 1 -> 9+ (+3,125 XP; craft phase ~87 s including the Falador walk). [v 2026-10-16 conductor2 local]
 
 Earth talisman source: one 172 s combat hunt on "Man" in Varrock (area (3238, 3404) radius 14, near Aubury and the Varrock East bank) dropped one; a single sample consistent with the 2/128 table above. [v 2026-10-16 conductor2 local]
+
+A 200-kill Man hunt at (3238, 3404) dropped the Earth talisman (id 1440) 3 times, again consistent with 2/128 (`server/content/scripts/drop tables/scripts/man.rs2`; farmer and rogue tables drop it too), but picked up none: the pack was full (see [combat](../../learnings/combat.md#looting-ground-items)). [v 2026-12-21 conductor4 local]
+
+Air runecrafting from Aubury's essence with an Air talisman: Runecraft 20 -> 69 (+123,125 XP) with Mining 35 -> 70 riding along in 81 min, ~96k Runecraft XP/h at the 200 ms tick (draft `air-runecraft` plan). Earth is ~3x faster (292k/h, `earth-runecraft-28`), so the talisman hunt pays. [v 2026-12-21 conductor4 local]

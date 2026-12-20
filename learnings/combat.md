@@ -125,6 +125,8 @@ async function findTarget(pattern) {
 
 ## Looting Ground Items
 
+- A combat loot hunt needs a free pack slot, or `onFull: "stop"`: with `onFull: "continue"` and a full pack, wanted loot stays on the ground (200 Man kills, 3 Earth talismans dropped, 0 picked up). [v 2026-12-21 conductor4 local]
+
 **CRITICAL**: Use `sdk.scanGroundItems()` NOT `state.nearbyLocs` for dropped items!
 
 ```typescript
