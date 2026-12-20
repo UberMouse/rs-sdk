@@ -1,12 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import spellItems from '../../tasks/spell-items';
-import { simulate, type Simulation } from '../simulate';
+import { simulate, logged } from '../simulate';
 import { type World, world } from '../world';
 
 const base = world().skill('Magic', 43, 0).inv('Nature rune', 30);
 const CAST = 'cast Superheat Item on Iron ore';
-const logged = (r: Simulation) =>
-    r.events.flatMap(e => (e.type === 'log' && !String(e.msg).startsWith('guard ') ? [e.msg] : []));
 /** `n` ores held at the start, the first cast landing on tick 2 and one more every 3 ticks (cast, XP two ticks later, a hold). */
 const castsDone = (n: number, i: number) => (i < 2 ? 0 : Math.min(n, 1 + Math.floor((i - 2) / 3)));
 const atTick = (n: number, w: World, i: number) => {

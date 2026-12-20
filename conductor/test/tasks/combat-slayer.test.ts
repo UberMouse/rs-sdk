@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { BotWorldState } from '../../../sdk/types';
 import combat, { FINISHERS, SLAYER_TASK_COMPLETE } from '../../tasks/combat';
-import { simulate, type Simulation } from '../simulate';
+import { simulate, logged } from '../simulate';
 import { type World, world } from '../world';
 import { consume } from '../react';
 
@@ -21,8 +21,6 @@ const COMPLETE = "You've completed your task, return to a Slayer Master.";
 
 const base = world().player({ at: SPOT }).skill('Attack', 1, 0).combatStyle(0);
 const chickenAt = (w: World) => w.npc('Chicken', SPOT.x + 1, SPOT.z, { index: CHICKEN, options: ['Attack'] });
-const logged = (r: Simulation) =>
-    r.events.flatMap(e => (e.type === 'log' && !String(e.msg).startsWith('guard ') ? [e.msg] : []));
 
 const rat = (w: World) => w.npc('Giant rat', SPOT.x + 1, SPOT.z, { index: 9, options: ['Attack'] });
 

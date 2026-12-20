@@ -6,10 +6,10 @@ import { WALK_MAX_TICKS } from '../../actions/walk';
 import type { StopCondition } from '../../lib/stop';
 import { stepBudgetTicks } from '../../lib/task';
 import combat, { AFTER_WALK_TICKS, ATTACK_RETRY_TICKS, KILL_LOOT_WINDOW_TICKS } from '../../tasks/combat';
-import { fakePaths } from '../paths';
 import { consume, walking } from '../react';
-import { simulate, type Simulation } from '../simulate';
+import { simulate, type Simulation, logged } from '../simulate';
 import { type World, world } from '../world';
+import { noRoute, refusalReason } from '../stops';
 
 const COOP = { x: 3231, z: 3295 };
 const AREA = { x: COOP.x, z: COOP.z, radius: 8 };
@@ -22,11 +22,7 @@ const chickenAt = (w: World, x = COOP.x + 1, z = COOP.z, opts: NonNullable<Param
     w.npc('Chicken', x, z, { index: CHICKEN, options: ['Attack'], ...opts });
 const coop = chickenAt(base);
 const ATTACK = 'Attack Chicken';
-const noRoute = fakePaths(() => ({ success: false, waypoints: [], error: 'no path' }));
 const xp = (amount: number, skill = 'Attack'): StopCondition[] => [{ kind: 'xp', skill, amount }];
-/** What the task logged, guards' reports left out. */
-const logged = (r: Simulation) =>
-    r.events.flatMap(e => (e.type === 'log' && !String(e.msg).startsWith('guard ') ? [e.msg] : []));
 
 /**
  * One kill: attacked on tick 0, the fight runs from tick 2 until `killAt`, when the chicken is gone and
@@ -737,8 +733,7 @@ describe('combat: loot failure limits', () => {
     });
 });
 
-const refusal = async (w: World, params: object = PARAMS) =>
-    (await simulate(combat, { params, timeline: w.series(1) })).result.reason;
+const refusal = refusalReason(combat, PARAMS);
 
 describe('combat: preflight', () => {
     test('needs the weapon and shield worn or carried', async () => {

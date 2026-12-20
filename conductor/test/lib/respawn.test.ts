@@ -6,7 +6,7 @@ import { type RespawnWait, waitForRespawn } from '../../lib/respawn';
 import type { Step } from '../../lib/task';
 import { ticksToSeconds } from '../../lib/util';
 import { runTask } from '../engine/harness';
-import type { Simulation } from '../simulate';
+import { loggedAll } from '../simulate';
 import { world } from '../world';
 
 const GIVE_UP = 20;
@@ -55,8 +55,6 @@ function run(states: BotWorldState[], opts: Partial<RespawnWait> = {}, endAt = I
     return runTask(steps, states).then(r => ({ ...r, mem, waitStarts }));
 }
 
-const logged = (r: Simulation) => r.events.flatMap(e => (e.type === 'log' ? [e.msg] : []));
-
 describe('waitForRespawn', () => {
     test('a target before the give-up ends the wait, with no failure', async () => {
         const r = await run(
@@ -66,7 +64,7 @@ describe('waitForRespawn', () => {
         );
         expect(r.result.status).toBe('done');
         expect(r.steps).toEqual(['wait', 'gather', 'end']);
-        expect(logged(r)).toEqual(['no tree, waiting']);
+        expect(loggedAll(r)).toEqual(['no tree, waiting']);
     });
 
     test('without an area, the give-up fails "nearby"', async () => {
@@ -94,7 +92,7 @@ describe('waitForRespawn', () => {
         const r = await run(base.series(1), { chunkTicks: 8 });
         expect(r.waitStarts).toEqual([0, 8, 16]);
         expect(r.steps).toEqual(['wait']);
-        expect(logged(r)).toEqual(['no tree, waiting']);
+        expect(loggedAll(r)).toEqual(['no tree, waiting']);
         expect(r.result.reason).toBe(`wait: no reachable tree nearby for ${ticksToSeconds(GIVE_UP)}s`);
         expect(r.driver.state().tick).toBe(GIVE_UP);
     });
@@ -102,7 +100,7 @@ describe('waitForRespawn', () => {
     test('the caller clearing "none since" starts a new give-up, logged again', async () => {
         // No tree for ticks 0-4, a tree for 5-9, none after.
         const r = await run(base.series(11, (w, i) => (i >= 5 && i < 10 ? withTree.tick(i) : w)));
-        expect(logged(r)).toEqual(['no tree, waiting', 'no tree, waiting']);
+        expect(loggedAll(r)).toEqual(['no tree, waiting', 'no tree, waiting']);
         expect(r.mem.since).toBe(10);
         expect(r.driver.state().tick).toBe(10 + GIVE_UP);
         expect(r.result.reason).toBe(`wait: no reachable tree nearby for ${ticksToSeconds(GIVE_UP)}s`);
@@ -125,7 +123,7 @@ describe('waitForRespawn', () => {
     test('the give-up is measured from "since" across re-entered calls, unchunked too', async () => {
         const r = await run(base.series(1), {}, Infinity, -5);
         expect(r.waitStarts).toEqual([0]);
-        expect(logged(r)).toEqual([]);
+        expect(loggedAll(r)).toEqual([]);
         expect(r.driver.state().tick).toBe(GIVE_UP - 5);
         expect(r.result.reason).toBe(`wait: no reachable tree nearby for ${ticksToSeconds(GIVE_UP)}s`);
     });

@@ -13,6 +13,7 @@ import { type Guard, interpret } from '../../core/interpret';
 import type { Step } from '../../lib/task';
 import { runTask } from '../engine/harness';
 import { type World, world } from '../world';
+import { levelUp } from '../stops';
 import { refuse, runOp } from './harness';
 
 const LOGS = /^logs$/i;
@@ -42,7 +43,6 @@ const choose = (optionIndex: number, label: string): BotAction => ({
 
 /** The box the game shows instead of making a bow the bot lacks the level for. */
 const box = (w: World) => w.recentDialog(['You need a Fletching level of at least 5 to make a shortbow.']);
-const levelUp = (w: World) => w.dialog({ options: ['Click here to continue'] });
 
 /** Knife used at tick 1, the menu open at ticks 2-3, the product made at tick 5. */
 const fletching = (made: (w: World) => World = cut) => [

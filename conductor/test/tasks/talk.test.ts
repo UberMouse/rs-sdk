@@ -7,7 +7,7 @@ import talk from '../../tasks/talk';
 import { type Page, dialogScript } from '../dialog-script';
 import { fakePaths } from '../paths';
 import { walking } from '../react';
-import { simulate, type Simulation } from '../simulate';
+import { simulate, type Simulation, logged } from '../simulate';
 import { attackedFrom, type World, world } from '../world';
 
 const DUKE = 'Duke Horacio';
@@ -28,8 +28,6 @@ const DUKE_PAGES: Page[] = [
 ];
 const clicks = (r: Simulation) =>
     r.driver.commands.filter(c => c.type === 'send' && c.action.type === 'clickDialogOption');
-const logged = (r: Simulation) =>
-    r.events.flatMap(e => (e.type === 'log' && !String(e.msg).startsWith('guard ') ? [e.msg] : []));
 const isClose = (c: { type: string; action?: BotAction }) => c.type === 'send' && c.action?.type === 'closeModal';
 
 describe('talk: conversation', () => {

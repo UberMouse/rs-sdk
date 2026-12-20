@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test';
-import type { StopCondition } from '../../lib/stop';
 import mining from '../../tasks/mining';
 import { fakePaths } from '../paths';
 import { walking } from '../react';
-import { simulate, type Simulation } from '../simulate';
+import { simulate, logged } from '../simulate';
 import { attackedFrom, type World, world } from '../world';
+import { xpStop, refusalReason } from '../stops';
 
 const ROCK = { x: 3224, z: 3220 };
 const COPPER = 2090;
@@ -19,10 +19,7 @@ const mined = rocks(base, DEPLETED);
 const PARAMS = { rock: 'copper' };
 /** `n` copper ore mined since the start: the ore, and 25 xp each. */
 const ore = (w: World, n: number) => w.inv('Copper ore', n).skill('Mining', 1, 25 * n);
-const xp = (amount: number): StopCondition[] => [{ kind: 'xp', skill: 'Mining', amount }];
-/** What the task logged, guards' reports left out. */
-const logged = (r: Simulation) =>
-    r.events.flatMap(e => (e.type === 'log' && !String(e.msg).startsWith('guard ') ? [e.msg] : []));
+const xp = xpStop('Mining');
 const MINE = 'Mine Rocks';
 
 describe('mining: rune essence', () => {
@@ -339,8 +336,7 @@ describe('mining: no rock', () => {
     });
 });
 
-const refusal = async (w: World, params: object = PARAMS) =>
-    (await simulate(mining, { params, timeline: w.series(1) })).result.reason;
+const refusal = refusalReason(mining, PARAMS);
 
 describe('mining: preflight', () => {
     test('refuses runite', async () => {

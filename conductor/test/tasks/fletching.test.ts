@@ -3,8 +3,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { FLETCH_MENU_TICKS } from '../../actions/fletch';
 import fletching from '../../tasks/fletching';
-import { simulate, type Simulation } from '../simulate';
+import { simulate, logged } from '../simulate';
 import { type World, world } from '../world';
+import { refusalReason } from '../stops';
 
 const SHAFT = 52;
 /** Normal logs' make menu as the live client publishes it (see actions/fletch.test.ts). */
@@ -27,8 +28,6 @@ const made = (w: World, n: number, logs = 2 - n) =>
         .inv('Logs', logs)
         .inv('Arrow shaft', n, { id: SHAFT })
         .skill('Fletching', 1, 75 * n);
-const logged = (r: Simulation) =>
-    r.events.flatMap(e => (e.type === 'log' && !String(e.msg).startsWith('guard ') ? [e.msg] : []));
 
 /**
  * Batches of five ticks from tick 0: the knife is used on the first, the menu is open on the second and
@@ -181,8 +180,7 @@ const STRING = 1777;
 const OAK_LONGBOW_U = 56;
 const WILLOW_LOGS = 1519;
 
-const refusal = async (w: World, params: object = PARAMS) =>
-    (await simulate(fletching, { params, timeline: w.series(1) })).result.reason;
+const refusal = refusalReason(fletching, PARAMS);
 
 describe('fletching: stringing', () => {
     const WILLOW = { product: 'long bow', logs: 'Willow logs', batch: 1 as const, string: true };

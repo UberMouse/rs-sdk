@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import teleport from '../../tasks/teleport';
 import { TELEPORT_WAIT_TICKS } from '../../actions/teleport';
-import { simulate, type Simulation } from '../simulate';
+import { simulate, logged } from '../simulate';
 import { attackedFrom, type World, world } from '../world';
 
 const FALADOR = { x: 3012, z: 3355 };
@@ -14,8 +14,6 @@ const ready = world()
     .inv('Earth rune', 1)
     .inv('Law rune', 1);
 const params = { spell: 'lumbridge' } as const;
-const logged = (r: Simulation) =>
-    r.events.flatMap(e => (e.type === 'log' && !String(e.msg).startsWith('guard ') ? [e.msg] : []));
 /** XP on tick 2, the jump on tick 4, the runes gone from tick 2. */
 const casting = (w: World, i: number) => {
     const cast = i >= 2 ? w.skill('Magic', 31, 410).inv('Air rune', 0).inv('Earth rune', 0).inv('Law rune', 0) : w;

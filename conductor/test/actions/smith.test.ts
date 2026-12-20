@@ -19,6 +19,7 @@ import { type Guard, interpret } from '../../core/interpret';
 import type { Step } from '../../lib/task';
 import { runTask } from '../engine/harness';
 import { type World, world } from '../world';
+import { levelUp } from '../stops';
 import { refuse, runOp } from './harness';
 
 const ANVIL_AT = { x: 3188, z: 3421 };
@@ -75,7 +76,6 @@ const closes: TimelineOptions['react'] = action =>
     action.type === 'closeModal'
         ? s => (s.interface.isOpen || s.dialog.isOpen ? world(s).modal(false).dialog(false).build() : s)
         : undefined;
-const levelUp = (w: World) => w.dialog({ options: ['Click here to continue'] });
 /** Iron's failure: the ore goes into the furnace and no bar comes out. */
 const impure = (w: World) => w.inv('Copper ore', 0).message('The ore is too impure and you fail to refine it.');
 const sentOf = (driver: TimelineDriver) => driver.commands.flatMap(c => (c.type === 'send' ? [c.action] : []));

@@ -6,7 +6,7 @@ import { stepBudgetTicks } from '../../lib/task';
 import fill, { ATTEMPT_SILENT_TICKS, FAIL_LIMIT, SOURCE_WALK_TICKS } from '../../tasks/fill';
 import { fakePaths, straightPaths } from '../paths';
 import { consume, walking } from '../react';
-import { simulate, type Simulation } from '../simulate';
+import { simulate, logged } from '../simulate';
 import { attackedFrom, type World, world } from '../world';
 
 const ID: Record<string, number> = {
@@ -46,8 +46,6 @@ function filling(action: BotAction, state: BotWorldState): Effect | undefined {
 
 const empties = (name: string, n: number, w: World = base) => w.inv(name, n, { id: ID[name] });
 const fountain = (w: World = base) => w.loc('Fountain', FOUNTAIN.x, FOUNTAIN.z, { options: ['Use'] });
-const logged = (r: Simulation) =>
-    r.events.flatMap(e => (e.type === 'log' && !String(e.msg).startsWith('guard ') ? [e.msg] : []));
 const USE = (what: string, at = 'Fountain') => `use ${what} on ${at}`;
 
 describe('fill', () => {

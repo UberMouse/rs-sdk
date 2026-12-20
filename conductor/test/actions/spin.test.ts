@@ -5,6 +5,7 @@ import { SPIN_CLOSE_TICKS, SPIN_MENU_TICKS, SPIN_START_TICKS, SPIN_STALL_TICKS, 
 import { TimelineDriver, type TimelineOptions } from '../../core/drivers/timeline';
 import { type Guard, interpret } from '../../core/interpret';
 import { type World, world } from '../world';
+import { levelUp } from '../stops';
 import { refuse, runOp } from './harness';
 
 /** The wheel's menu: Wool then Flax, each Make X, Make 10, Make 5 and the product's own button (label after a literal "\n\n\n\n"). */
@@ -13,7 +14,6 @@ const wheel = world().loc('Spinning wheel', 3209, 3213, { id: 2644, options: ['S
 const target = wheel.build().nearbyLocs[0]!;
 const kit = wheel.skill('Crafting', 35, 0).inv('Flax', 10).tick(1);
 const menu = (w: World) => w.dialog({ options: MENU });
-const levelUp = (w: World) => w.dialog({ options: ['Click here to continue'] });
 
 const spinSend: BotAction = {
     type: 'interactLoc',

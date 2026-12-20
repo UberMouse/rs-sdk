@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import runecraft from '../../tasks/runecraft';
-import { simulate, type Simulation } from '../simulate';
+import { simulate, logged } from '../simulate';
 import { walking } from '../react';
 import { type World, world } from '../world';
 
@@ -28,8 +28,6 @@ const temple = (n: number) =>
         .loc('Altar', TEMPLE.x + 1, TEMPLE.z, { options: ['Craft-rune'] })
         .loc('Portal', TEMPLE.x + 3, TEMPLE.z - 4, { options: ['Use'] });
 const crafted = (w: World) => w.inv('Rune essence', 0).inv('Air rune', 5).skill('Runecraft', 1, 250);
-const logged = (r: Simulation) =>
-    r.events.flatMap(e => (e.type === 'log' && !String(e.msg).startsWith('guard ') ? [e.msg] : []));
 
 describe('runecraft: the trip', () => {
     test('uses the talisman on the ruins, crafts, leaves by the portal and is done outside', async () => {

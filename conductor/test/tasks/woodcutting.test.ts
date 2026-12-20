@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import type { StopCondition } from '../../lib/stop';
 import woodcutting from '../../tasks/woodcutting';
-import { simulate, type Simulation } from '../simulate';
+import { simulate, logged } from '../simulate';
 import { attackedFrom, type World, world } from '../world';
+import { xpStop } from '../stops';
 
 const TREE = { x: 3224, z: 3220 };
 const base = world().skill('Woodcutting', 1, 0).inv('Bronze axe', 1);
@@ -11,10 +11,7 @@ const forest = base.loc('Tree', TREE.x, TREE.z, { options: ['Chop down'] });
 const stumps = base.loc('Tree stump', TREE.x, TREE.z, { id: 1342 });
 /** `n` logs chopped since the start: the logs, and 25 xp each. */
 const chopped = (w: World, n: number) => w.inv('Logs', n).skill('Woodcutting', 1, 25 * n);
-const xp = (amount: number): StopCondition[] => [{ kind: 'xp', skill: 'Woodcutting', amount }];
-/** What the task logged, guards' reports left out. */
-const logged = (r: Simulation) =>
-    r.events.flatMap(e => (e.type === 'log' && !String(e.msg).startsWith('guard ') ? [e.msg] : []));
+const xp = xpStop('Woodcutting');
 const CHOP = 'Chop down Tree';
 
 describe('woodcutting: chopping', () => {

@@ -4,7 +4,7 @@ import type { Effect } from '../../core/drivers/timeline';
 import items from '../../tasks/items';
 import { type Page, dialogScript } from '../dialog-script';
 import { walking } from '../react';
-import { simulate, type Simulation } from '../simulate';
+import { simulate, logged } from '../simulate';
 import { type World, world } from '../world';
 
 const WIELD = [{ text: 'Wield', opIndex: 2 }];
@@ -27,8 +27,6 @@ const geared = (extra: (w: World) => World = w => w) =>
                 .inv('Rope', 1, { id: 954 }),
         ).build(),
     );
-const logged = (r: Simulation) =>
-    r.events.flatMap(e => (e.type === 'log' && !String(e.msg).startsWith('guard ') ? [e.msg] : []));
 
 /** A worn item taken off lands in the inventory; a wielded one leaves it for the equipment, next tick. */
 function gearReact(action: BotAction, state: BotWorldState): Effect | undefined {

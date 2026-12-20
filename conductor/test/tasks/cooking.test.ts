@@ -4,8 +4,9 @@ import cooking from '../../tasks/cooking';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import { fakePaths } from '../paths';
 import { walking } from '../react';
-import { simulate, type Simulation } from '../simulate';
+import { simulate, logged } from '../simulate';
 import { type World, world } from '../world';
+import { refusalReason } from '../stops';
 
 const RANGE = { x: 3230, z: 3196 };
 const AREA = { ...RANGE, radius: 6 };
@@ -31,8 +32,6 @@ const cooks = (w: World, outcomes: boolean[], ticks = 30) =>
         const done = Math.min(outcomes.length, Math.floor(i / 4));
         return after(s, done, outcomes.slice(0, done).filter(Boolean).length);
     });
-const logged = (r: Simulation) =>
-    r.events.flatMap(e => (e.type === 'log' && !String(e.msg).startsWith('guard ') ? [e.msg] : []));
 
 describe('cooking: the run', () => {
     test('cooks every raw food, one use each, and counts cooked and burnt', async () => {
@@ -349,8 +348,7 @@ describe('cooking: a source reachable from one side only', () => {
     });
 });
 
-const refusal = async (w: World, params: object = PARAMS) =>
-    (await simulate(cooking, { params, timeline: w.series(1) })).result.reason;
+const refusal = refusalReason(cooking, PARAMS);
 
 describe('cooking: preflight', () => {
     test('needs the food, a known free-world food and the level', async () => {

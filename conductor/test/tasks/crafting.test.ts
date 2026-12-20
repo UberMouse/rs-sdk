@@ -4,7 +4,7 @@ import crafting, { ATTEMPT_SILENT_TICKS, FAIL_LIMIT, OP_MAX_TICKS, STATION_WALK_
 import { stepBudgetTicks } from '../../lib/task';
 import { consume } from '../react';
 import { fakePaths } from '../paths';
-import { simulate, type Simulation } from '../simulate';
+import { simulate, type Simulation, logged } from '../simulate';
 import { attackedFrom, type World, world } from '../world';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import { isSkillMenu } from '../../actions/dismiss';
@@ -99,8 +99,6 @@ function pottery(outcomes: boolean[] = []) {
     };
 }
 
-const logged = (r: Simulation) =>
-    r.events.flatMap(e => (e.type === 'log' && !String(e.msg).startsWith('guard ') ? [e.msg] : []));
 const run = (w: World, params: object = {}, outcomes: boolean[] = []) =>
     simulate(crafting, { params, timeline: w.series(1), react: pottery(outcomes) });
 

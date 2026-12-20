@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import type { Effect } from '../../core/drivers/timeline';
 import agility from '../../tasks/agility';
-import { simulate, type Simulation } from '../simulate';
+import { simulate, logged } from '../simulate';
 import { consume, walking } from '../react';
 import { noCrossings } from '../paths';
 import { attackedFrom, world, type NpcOptions, type World } from '../world';
@@ -37,8 +37,6 @@ function react(crossing: Crossing, agilityLevel: number, override: Override = (_
     };
 }
 
-const logged = (r: Simulation) =>
-    r.events.flatMap(e => (e.type === 'log' && !String(e.msg).startsWith('guard ') ? [e.msg] : []));
 const withoutWalks = (sends: string[]) => sends.filter(s => !s.startsWith('walk to'));
 const at = (w: World, p: Spot) => w.player({ at: p });
 

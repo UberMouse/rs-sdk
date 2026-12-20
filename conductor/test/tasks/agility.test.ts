@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import type { Effect } from '../../core/drivers/timeline';
 import agility from '../../tasks/agility';
-import { simulate, type Simulation } from '../simulate';
+import { simulate, logged } from '../simulate';
 import { walking } from '../react';
 import { world, type World } from '../world';
 
@@ -78,8 +78,6 @@ function courseReact(
     };
 }
 
-const logged = (r: Simulation) =>
-    r.events.flatMap(e => (e.type === 'log' && !String(e.msg).startsWith('guard ') ? [e.msg] : []));
 const startAt = (w: World, p: { x: number; z: number; level: number }) => w.player({ at: p });
 
 describe('agility: gnome course laps', () => {

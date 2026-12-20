@@ -3,7 +3,7 @@ import type { BotAction, BotWorldState } from '../../../sdk/types';
 import locate, { parseDirection } from '../../tasks/locate';
 import { fakePaths, straightPaths } from '../paths';
 import { walking } from '../react';
-import { type Simulation, simulate } from '../simulate';
+import { type Simulation, simulate, logged } from '../simulate';
 import { world } from '../world';
 
 // The hunt as server/content/scripts/quests/quest_viking/scripts/viking_sigil.rs2 plays it: a hidden butterfly,
@@ -73,8 +73,6 @@ function hunt(q: Quarry) {
 
 const walkGoals = (r: Simulation) =>
     r.driver.commands.flatMap(c => (c.type === 'send' && c.action.type === 'walkTo' ? [c.action] : []));
-const logged = (r: Simulation) =>
-    r.events.flatMap(e => (e.type === 'log' && !String(e.msg).startsWith('guard ') ? [String(e.msg)] : []));
 
 describe('locate: parsing a hint', () => {
     test('maps each compass word to its axes (north is +z, east is +x)', () => {

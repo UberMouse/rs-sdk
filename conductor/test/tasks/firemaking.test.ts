@@ -4,8 +4,9 @@ import { TimelineDriver } from '../../core/drivers/timeline';
 import firemaking, { pickLine } from '../../tasks/firemaking';
 import { fakePaths } from '../paths';
 import { walking } from '../react';
+import { refusalReason } from '../stops';
 import type { Outcome } from '../../lib/task';
-import { simulate, type Simulation } from '../simulate';
+import { simulate, type Simulation, logged } from '../simulate';
 import { type World, world } from '../world';
 
 const CENTRE = { x: 3230, z: 3240 };
@@ -23,9 +24,6 @@ const lit = (w: World, n: number) =>
         .player({ at: { x: CENTRE.x - n, z: CENTRE.z } });
 /** `n` logs lit, the bot not moved: for runs where `walking` does the moving. */
 const litInPlace = (w: World, n: number) => w.inv('Logs', 3 - n).skill('Firemaking', 1, 40 * n);
-/** What the task logged, guards' reports left out. */
-const logged = (r: Simulation) =>
-    r.events.flatMap(e => (e.type === 'log' && !String(e.msg).startsWith('guard ') ? [e.msg] : []));
 
 /**
  * Routes straight to any tile but the `blocked` ones, which have none, and walks that move the bot
@@ -262,8 +260,7 @@ describe('firemaking: other steps', () => {
     });
 });
 
-const refusal = async (w: World, params: object = PARAMS) =>
-    (await simulate(firemaking, { params, timeline: w.series(1) })).result.reason;
+const refusal = refusalReason(firemaking, PARAMS);
 
 describe('firemaking: preflight', () => {
     test('needs a tinderbox, the logs, a known log type and the level', async () => {

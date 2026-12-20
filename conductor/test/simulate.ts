@@ -178,3 +178,10 @@ export async function simulatePlan(plan: PlanDef, opts: SimulatePlanOptions): Pr
     }));
     return { result, events, runs, printed, driver };
 }
+
+/** The task's own log lines, without the engine's `guard ` lines. */
+export const logged = (r: Simulation) =>
+    r.events.flatMap(e => (e.type === 'log' && !String(e.msg).startsWith('guard ') ? [String(e.msg)] : []));
+
+/** Every log line, the engine's `guard ` lines included. */
+export const loggedAll = (r: Simulation) => r.events.flatMap(e => (e.type === 'log' ? [e.msg] : []));

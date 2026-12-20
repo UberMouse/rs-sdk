@@ -3,7 +3,7 @@ import type { BotAction, BotWorldState } from '../../../sdk/types';
 import type { Effect } from '../../core/drivers/timeline';
 import herblore, { herbKey, HERBS, RECIPES, SECONDARIES } from '../../tasks/herblore';
 import { consume } from '../react';
-import { simulate, type Simulation } from '../simulate';
+import { simulate, logged } from '../simulate';
 import { type World, world } from '../world';
 
 const GUAM = 199;
@@ -99,8 +99,6 @@ function game(action: BotAction, state: BotWorldState) {
 
 const run = (p: World, params: object = {}, ticks = 400, tweak: (w: World, i: number) => World = w => w) =>
     simulate(herblore, { params, timeline: p.series(ticks, tweak), react: game });
-const logged = (r: Simulation) =>
-    r.events.flatMap(e => (e.type === 'log' && !String(e.msg).startsWith('guard ') ? [e.msg] : []));
 const CLEAN = 'Identify Herb';
 const UNF = 'use Clean guam on Vial of water';
 const FINISH = 'use Eye of newt on Unfinished potion';

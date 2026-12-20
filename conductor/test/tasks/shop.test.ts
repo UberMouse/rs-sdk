@@ -9,8 +9,9 @@ import { TICK_MS } from '../../lib/util';
 import shop from '../../tasks/shop';
 import { door, fakePaths, noCrossings } from '../paths';
 import { shopReact, walking } from '../react';
+import { refusalResult } from '../stops';
 import { withSilentTicks } from '../silent';
-import { simulate, type Simulation } from '../simulate';
+import { simulate, type Simulation, logged } from '../simulate';
 import { type World, world } from '../world';
 
 const KEEPER = { x: 3212, z: 3247 };
@@ -30,9 +31,6 @@ const standing = world()
     .npc('Shop keeper', KEEPER.x, KEEPER.z + 1, { index: 4, options: ['Talk-to', 'Trade'] });
 const carrying = standing.inv('Coins', 100).inv('Logs', 3).inv('Shrimps', 1);
 const NPC = { npc: 'Shop keeper' };
-/** What the task logged, guards' reports left out. */
-const logged = (r: Simulation) =>
-    r.events.flatMap(e => (e.type === 'log' && !String(e.msg).startsWith('guard ') ? [e.msg] : []));
 /** A shop that opens but whose items never move. */
 const opensOnly: TimelineOptions['react'] = (action, state) =>
     action.type === 'interactNpc' || action.type === 'closeShop' ? react(action, state) : undefined;
@@ -46,8 +44,7 @@ const staysOpen: TimelineOptions['react'] = (action, state) =>
 const hurtOnLanding = (w: World) => w.series(60, (x, i) => x.player({ hp: i >= 2 && i < 4 ? 3 : 10 }));
 const sentAs = (r: Simulation, reason: string) =>
     r.commands.flatMap(c => (c.type === 'send' && c.action.reason === reason ? [c.action] : []));
-const refusal = async (params: unknown, w: World = carrying) =>
-    (await simulate(shop, { params, timeline: w.series(1) })).result;
+const refusal = refusalResult(shop, carrying);
 /** A message the server answers a sell with, arriving from tick 2 on. */
 const answers = (w: World, text: string) => w.series(60, (x, i) => (i >= 2 ? x.message(text) : x));
 

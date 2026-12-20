@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import { FISH_RESUME_WAIT_TICKS } from '../../actions/fish';
-import type { StopCondition } from '../../lib/stop';
 import fishing from '../../tasks/fishing';
 import { fakePaths } from '../paths';
-import { simulate, type Simulation } from '../simulate';
+import { simulate, logged } from '../simulate';
 import { type World, world } from '../world';
+import { xpStop } from '../stops';
 
 const SPOT = { x: 3086, z: 3228 };
 const HOP = { x: 3085, z: 3230 };
@@ -15,9 +15,7 @@ const shore = base.npc('Fishing spot', SPOT.x, SPOT.z, { index: 7, options: NET_
 const hopped = base.npc('Fishing spot', HOP.x, HOP.z, { index: 7, options: NET_OPTIONS });
 /** `n` shrimps caught since the start, 10 xp each. */
 const caught = (w: World, n: number) => w.inv('Raw shrimps', n).skill('Fishing', 1, 10 * n);
-const xp = (amount: number): StopCondition[] => [{ kind: 'xp', skill: 'Fishing', amount }];
-const logged = (r: Simulation) =>
-    r.events.flatMap(e => (e.type === 'log' && !String(e.msg).startsWith('guard ') ? [e.msg] : []));
+const xp = xpStop('Fishing');
 const NET = 'Net Fishing spot';
 /** A level-2 Goblin (the bot is level 3) fights the bot from tick 3 (the engine refuses to start a run in combat) until tick `until`. */
 const attackedFrom = (w: World, i: number, until = Infinity, foeLevel = 2) =>

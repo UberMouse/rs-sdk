@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import pick from '../../tasks/pick';
 import { fakePaths } from '../paths';
 import { walking } from '../react';
-import { simulate, type Simulation } from '../simulate';
+import { simulate, logged } from '../simulate';
 import { attackedFrom, world } from '../world';
 
 const FLAX = { x: 2740, z: 3440 };
@@ -13,9 +13,6 @@ const field = base.loc('Flax', FLAX.x, FLAX.z, { id: 2646, options: ['Pick'] });
 /** The plant is gone (the engine deletes a picked flax 3 times in 16 for 10 ticks). */
 const bare = base;
 const PICK = 'Pick Flax';
-/** What the task logged, guards' reports left out. */
-const logged = (r: Simulation) =>
-    r.events.flatMap(e => (e.type === 'log' && !String(e.msg).startsWith('guard ') ? [e.msg] : []));
 
 describe('pick: picking', () => {
     test('picks the nearest plant and again after each flax, until count is held', async () => {

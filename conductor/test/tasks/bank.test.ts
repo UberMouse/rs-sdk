@@ -7,8 +7,9 @@ import { TICK_MS } from '../../lib/util';
 import bank from '../../tasks/bank';
 import { fakePaths } from '../paths';
 import { bankReact, walking } from '../react';
-import { simulate, type Simulation } from '../simulate';
+import { simulate, type Simulation, logged } from '../simulate';
 import { type World, world } from '../world';
+import { refusalResult } from '../stops';
 
 const AREA = { x: 3185, z: 3436, radius: 6 };
 const BOOTH = { x: 3185, z: 3433 };
@@ -25,9 +26,6 @@ const standing = world()
     .player({ at: { x: AREA.x, z: AREA.z } })
     .loc('Bank booth', BOOTH.x, BOOTH.z, { options: ['Bank', 'Collect'] });
 const carrying = standing.inv('Logs', 2).inv('Bronze axe', 1).inv('Shrimps', 1);
-/** What the task logged, guards' reports left out. */
-const logged = (r: Simulation) =>
-    r.events.flatMap(e => (e.type === 'log' && !String(e.msg).startsWith('guard ') ? [String(e.msg)] : []));
 /** A bank that opens but whose items never move. */
 const opensOnly: TimelineOptions['react'] = (action, state) =>
     action.type === 'interactLoc' || action.type === 'closeModal' ? react(action, state) : undefined;
@@ -43,8 +41,7 @@ const hurtOnLanding = (w: World) => w.series(40, (x, i) => x.player({ hp: i >= 2
 /** The actions sent with this reason, in order. */
 const sentAs = (r: Simulation, reason: string) =>
     r.commands.flatMap(c => (c.type === 'send' && c.action.reason === reason ? [c.action] : []));
-const refusal = async (params: unknown, w: World = carrying) =>
-    (await simulate(bank, { params, timeline: w.series(1) })).result;
+const refusal = refusalResult(bank, carrying);
 
 describe('bank: the trip', () => {
     test('opens the bank, deposits, withdraws, closes, and is done', async () => {

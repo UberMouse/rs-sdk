@@ -4,13 +4,12 @@ import type { BotAction, BotWorldState } from '../../../sdk/types';
 import { PICKPOCKET_ACK_TICKS, PICKPOCKET_RESOLVE_TICKS, STUN_TICKS } from '../../actions/pickpocket';
 import { WALK_MAX_TICKS } from '../../actions/walk';
 import type { Effect } from '../../core/drivers/timeline';
-import type { StopCondition } from '../../lib/stop';
 import { stepBudgetTicks } from '../../lib/task';
 import thieving, { AFTER_WALK_TICKS, PICKPOCKET_LEVELS } from '../../tasks/thieving';
-import { fakePaths } from '../paths';
 import { consume, walking } from '../react';
-import { simulate, type Simulation } from '../simulate';
+import { simulate, logged } from '../simulate';
 import { type World, world } from '../world';
+import { xpStop, noRoute, refusalReason } from '../stops';
 
 const SPOT = { x: 3222, z: 3218 };
 const AREA = { x: SPOT.x, z: SPOT.z, radius: 6 };
@@ -21,10 +20,7 @@ const base = world().player({ at: SPOT }).skill('Thieving', 1, 0);
 const manAt = (w: World, x = SPOT.x + 1, z = SPOT.z, index = MAN) =>
     w.npc('Man', x, z, { index, options: ['Talk-to', 'Attack', 'Pickpocket'] });
 const castle = manAt(base);
-const xp = (amount: number): StopCondition[] => [{ kind: 'xp', skill: 'Thieving', amount }];
-const logged = (r: Simulation) =>
-    r.events.flatMap(e => (e.type === 'log' && !String(e.msg).startsWith('guard ') ? [e.msg] : []));
-const noRoute = fakePaths(() => ({ success: false, waypoints: [], error: 'no path' }));
+const xp = xpStop('Thieving');
 
 const text = (t: string) => ({ type: 0, text: t, sender: '', tick: 0, fromSelf: false }) as const;
 
@@ -400,8 +396,7 @@ describe('thieving: inventory, guards and area', () => {
     });
 });
 
-const refusal = async (w: World, params: object = PARAMS) =>
-    (await simulate(thieving, { params, timeline: w.series(1) })).result.reason;
+const refusal = refusalReason(thieving, PARAMS);
 
 describe('thieving: preflight', () => {
     test('refuses an NPC above the Thieving level', async () => {

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import pickup from '../../tasks/pickup';
 import { fakePaths } from '../paths';
 import { walking } from '../react';
-import { simulate, type Simulation } from '../simulate';
+import { simulate, logged } from '../simulate';
 import { type World, world } from '../world';
 
 const AREA = { x: 3224, z: 3202, radius: 4 };
@@ -16,9 +16,6 @@ const inside = world().player({ at: KNIFE });
 const spawn = inside.ground('Knife', KNIFE.x, KNIFE.z);
 /** The knife is in the inventory (the test removes it from the ground by building from `inside`). */
 const taken = (w: World) => w.inv('Knife', 1);
-/** What the task logged, guards' reports left out. */
-const logged = (r: Simulation) =>
-    r.events.flatMap(e => (e.type === 'log' && !String(e.msg).startsWith('guard ') ? [e.msg] : []));
 /** A game message that arrives afresh every tick from tick 1, so each pickup sees its own. */
 const refusedWith = (text: string) => spawn.series(40, (w, i) => (i >= 1 ? w.message(text) : w));
 

@@ -5,7 +5,7 @@ import { SLAYER_MASTERS } from '../../lib/slayer';
 import slayerMaster, { ASSIGN_CHOICES, GEM_CHOICES, MASTER_MIN_COMBAT } from '../../tasks/slayer-master';
 import { fakePaths } from '../paths';
 import { walking } from '../react';
-import { simulate, type Simulation } from '../simulate';
+import { simulate, type Simulation, logged } from '../simulate';
 import { world } from '../world';
 
 /** A page: what the NPC says (recorded in the dialog history), and the options of a choice page (none: a continue page). */
@@ -82,8 +82,6 @@ const clicks = (r: Simulation) =>
     r.driver.commands.flatMap(c =>
         c.type === 'send' && c.action.type === 'clickDialogOption' ? [c.action.optionIndex] : [],
     );
-const logged = (r: Simulation) =>
-    r.events.flatMap(e => (e.type === 'log' && !String(e.msg).startsWith('guard ') ? [e.msg] : []));
 const run = (pages: Page[], params: object = {}, w = dungeon) => {
     const s = script(pages, talkOpens);
     return simulate(slayerMaster, { params, timeline: w.series(200), react: s.react }).then(r => ({ r, s }));

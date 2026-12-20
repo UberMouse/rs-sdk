@@ -14,8 +14,9 @@ import smithing, {
 } from '../../tasks/smithing';
 import { fakePaths } from '../paths';
 import { smithyReact, walking } from '../react';
-import { simulate, type Simulation } from '../simulate';
+import { simulate, type Simulation, logged } from '../simulate';
 import { type World, world } from '../world';
+import { levelUp, refusalResult } from '../stops';
 
 const FURNACE = { x: 3226, z: 3255 };
 const ANVIL = { x: 3188, z: 3421 };
@@ -23,17 +24,12 @@ const IRON_ORE = 440;
 const COAL = 453;
 const PLATEBODY = 1117;
 
-/** What the task logged, guards' reports left out. */
-const logged = (r: Simulation) =>
-    r.events.flatMap(e => (e.type === 'log' && !String(e.msg).startsWith('guard ') ? [e.msg] : []));
 /** No route anywhere; each walk asks it twice (a retry a tick later). */
 const blocked = () => fakePaths(() => ({ success: false, waypoints: [], error: 'blocked' }));
 /** The run's result when preflight refuses `params` on `w`. */
-const refusal = async (params: unknown, w: World) =>
-    (await simulate(smithing, { params, timeline: w.series(1) })).result;
+const refusal = refusalResult(smithing);
 /** `xs` `n` times over, in order. */
 const times = <T>(n: number, ...xs: T[]): T[] => Array.from({ length: n }, () => xs).flat();
-const levelUp = (w: World) => w.dialog({ options: ['Click here to continue'] });
 /** A bot that walks one tile a tick, where `walking` runs it two: each tick's second step is refused. */
 const crawl = () => {
     let movedAt = -1;

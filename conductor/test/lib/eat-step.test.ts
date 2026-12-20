@@ -7,14 +7,13 @@ import { failStreak } from '../../lib/streak';
 import { defineTask } from '../../lib/task';
 import { runDef } from '../engine/harness';
 import { consume } from '../react';
-import type { Simulation } from '../simulate';
+import { loggedAll } from '../simulate';
 import { world } from '../world';
 
 const EAT_FAILS = failStreak({ name: 'eatFails', limit: 3, worstTicks: EAT_WAIT_TICKS });
 // At 5/10 HP: under the step's 0.6, not under the low-HP guard's half, so only the step eats.
 const hurt = world().player({ hp: 5, maxHp: 10 }).inv('Shrimps', 10);
 const params = { food: ['Shrimps'], eatBelow: 0.6 };
-const logged = (r: Simulation) => r.events.flatMap(e => (e.type === 'log' ? [e.msg] : []));
 
 /**
  * Runs the eat step (with `opts` over combat's options) on a bot that stays hurt; eat n lands when `lands[n]` is
@@ -73,7 +72,7 @@ describe('eatStep', () => {
         expect(r.result.status).toBe('failed');
         expect(r.result.reason).toBe('eat: could not eat Shrimps: Failed to eat Shrimps');
         expect(r.sends).toHaveLength(3);
-        expect(logged(r)).toEqual([]);
+        expect(loggedAll(r)).toEqual([]);
     });
 
     test('a successful eat clears the streak', async () => {
@@ -91,7 +90,7 @@ describe('eatStep', () => {
         expect(r.result.status).toBe('failed');
         expect(r.result.reason).toBe('eat: 3 eats in a row failed (last: Failed to eat Shrimps)');
         expect(r.sends).toHaveLength(4);
-        expect(logged(r)).toEqual(Array(3).fill('eat Shrimps failed (timeout): Failed to eat Shrimps'));
+        expect(loggedAll(r)).toEqual(Array(3).fill('eat Shrimps failed (timeout): Failed to eat Shrimps'));
     });
 });
 

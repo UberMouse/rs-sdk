@@ -10,8 +10,9 @@ import spinning, {
 } from '../../tasks/spinning';
 import { fakePaths } from '../paths';
 import { consume, walking } from '../react';
-import { simulate, type Simulation } from '../simulate';
+import { simulate, logged } from '../simulate';
 import { attackedFrom, type World, world } from '../world';
+import { levelUp } from '../stops';
 
 const WHEEL = { x: 2711, z: 3471 };
 const PARAMS = { wheel: { ...WHEEL, level: 1 } };
@@ -29,10 +30,6 @@ const kit = (n: number, level = 35) =>
         .skill('Crafting', level, 0)
         .inv('Flax', n);
 const menu = (w: World) => w.dialog({ options: MENU });
-const levelUp = (w: World) => w.dialog({ options: ['Click here to continue'] });
-/** What the task logged, guards' reports left out. */
-const logged = (r: Simulation) =>
-    r.events.flatMap(e => (e.type === 'log' && !String(e.msg).startsWith('guard ') ? [e.msg] : []));
 
 /**
  * `n` flax: the menu opens at ticks 2-3 and the queue spins one every 2 ticks from tick 6 (375 xp and a
