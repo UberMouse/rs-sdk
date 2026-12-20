@@ -8,348 +8,43 @@ Goal: 99 in all 20 skills (total level 1980; Slayer joined with rev 291) on the 
 
 ## Now
 
-conductor3, a fresh account started 2026-10-23 (local, members, 25x XP). conductor2's rows (to 2026-10-22) are in
-git: `git show b7d3bcdc1:conductor/roadmap.md`. The route was re-planned from the world index alone, not from
-`learnings/` (user, 2026-10-23): four research agents rated candidates with the rate model
-(`resolveMethods([...METHODS, ...scratch])` rates a record not yet in `methods.ts`, as
-`wiki/world/test/methods.real.test.ts` does); their reports are summarised in Max route below.
+conductor4, a fresh **Iron Man** account started 2026-12-20 on upstream rev 291 (local, members, 25x XP, Slayer 10x).
+conductor3's §Now (2026-10-23 to 11-01, the run that measured most of §Max route) is in git:
+`git show ad6d60760:conductor/roadmap.md`. This run **executes** §Max route with the measured promoted plans and
+explores only the gaps: Slayer (new), Runecraft, the Herblore loop, Magic/Smithing by Watchtower + superheat.
 
 **The XP curve.** This server's 99 is 998,458 XP (`conductor/lib/xp.ts`; it doubles every 10 levels, not 7), so a
-max is ~19M XP. Low and mid bands, unlock timing and quest rewards weigh far more than on the standard curve: quest XP
-goes through `stat_advance` at 25x, so Waterfall Quest alone is Attack and Strength 83.
+max is ~20M XP. Quest XP goes through `stat_advance` at 25x, so quest lumps skip whole bands (Waterfall: Att/Str 83).
 
-**Floor hours to 99** (model, tick-perfect; bots measure ~55-85% of it): ~27 h in all, ~40 h expected. Long poles:
-Herblore 7-11 h (herbs only drop: no shop sells one), Runecraft ~5.6 h (earth, travel-bound), Prayer 3-6 h (bones only; retro #4), HP ~3 h of combat
-after the quests. Every other skill is 0.3-2 h. Explore goals go to the long poles first: herb sources (chaos
-druids, Edgeville dungeon), Runecraft altar and essence layouts, Prayer by quests and dragons.
+**Iron Man** (`server/engine/src/engine/entity/Ironman.ts`; research `.durable-state/research-ironman-2026-12-20.md`):
+eligibility is lost silently and for good on a trade or staked duel, the Grand Exchange, picking up another player's
+drop (own drops, own-kill loot and world spawns are safe), burning another player's logs, buying an item a shop does not
+stock by default (base stock 0 counts: Hickton's mithril arrows; Dargaud's are fine), saving >1,000 gp in all on
+overstocked items, or >10k PvP XP. Check `curl -s "localhost:8888/api/ironman?player=conductor4"` after every goal.
+Workers never sell to shops and never drop items where conductor4 loots. Every promoted plan passed the audit; combat
+`loot` and the `pickup` task had no owner filter (combat fixed by own-kill-tile looting).
 
-**Drops** (research 2026-10-23, `.durable-state/research-2026-10-23.md` §Drops; the user asked for drop tables and
-time-to-drop): no drop is worth hunting.
-- The rune scimitar drops only from Fire giants (1/128): 93 min expected at melee 60 with rune, trains 8-25% slower
-  than moss giants, and has a 13.5% chance of nothing after twice that. The rune sword (20.8k, Champions' Guild,
-  32 QP, which Dragon Slayer needs anyway) gives 92-99% of its Strength rate. Otherwise smith one (Mining 85,
-  Smithing 90).
-- Axes: smith them (mithril 51, adamant 71, rune 86); the dragon and troll drops aren't modelled.
-- Pickaxes: buy the adamant one.
-- Armour: buy it; it doesn't change the XP floor.
-- Arrows and food: buy the arrows and fish the food.
-- Runes: buy them from Lundail or the Magic Guild.
+**Slayer is the new long pole and it carries melee** (research `.durable-state/research-slayer-2026-12-20.md`): a task
+kill pays monster HP x 10 Slayer XP, ~85k/h floor at ~7.5k damage/h, ~11-13 h to 99. The same damage is ~10M melee XP,
+which covers Attack, Strength, Defence and Hitpoints 99: **no dedicated melee/HP training past the quest lumps**; Prayer
+last with `allowMaxed`. Masters: Vannaka (Edgeville Dungeon, no reqs) to ~60, then Chaeldar (Zanaris: combat 70, Lost
+City + Dramen staff); Duradel is poor for a bot (55% dragon/kalphite). No skips or points; Turael rerolls to an easy
+task. Gear is default stock (earmuffs/nose peg 200, mirror shield 5k, leaf-bladed spear 31k). The client never sees the
+task varps: assignments are read from dialog. Catalog support: `slayer-master` task (authoring 2026-12-20).
 
-**Pairings** (processing takes minutes; gathering sets the time): WC + FM/Fletching (willows win for chop-and-process),
-Fishing + Cooking, flax + Crafting (strings feed Fletching), iron + Smithing + Magic (superheat), essence + Runecraft,
-chaos druids + Herblore + melee + Prayer.
+**Rev 291 changes the plans hit:** NPC "Giant" is now "Hill giant" (`hill-giants`, `giants-att-def`,
+`magic-blast-giants` and four tests name 'Giant': fix queued). New quest: Fenkenstrain (250k Thieving lump; needs Priest
+in Peril, Restless Ghost, Crafting 20, Thieving 25; no plan).
 
-**Opening queue** (objectives in order; revise as goals report):
-1. Thieving 40 (Lumbridge men, then Al-Kharid warriors with shrimp food) and a raw chicken banked: done (thieving-40, 11 min).
-2. Tools and food: steel axe (Bob, Lumbridge, 200; the best axe any shop sells), fly rod (5); Fishing net 1-20, lure
-   to ~50 with Cooking alongside; ~40 cooked trout/salmon banked (food for thieving and the Wilderness course): done
-   (tools-food, Fishing 68, Cooking 71, 50+ fish banked, 15 min).
-3. Quests with XP lumps or unlocks: Restless Ghost (Prayer 47) and Rune Mysteries (essence) done 07:06; Imp Catcher (Magic 44,
-   superheat at 43), Waterfall (Att/Str 83). Druidic Ritual is optional (Herblore is not gated in this revision).
-4. (done, Thieving 99 at 09:00; knights 72-99 in 17 min, 2.96M/h) Thieving 40-55 guards (Falador: guard-thieve; measured 40 -> 62 in 5.8 min, +65,520 XP, ~678k/h, ~280 gp/min, 9 trout), 55-99
-   knights (in progress, 07:30: bot at Catherby (2834,3443) after `travel` Falador -> Ardougne crossed White Wolf Mountain
-   and a lvl 38 wolf took ~10 HP in 30 s at combat 32; Catherby -> Ardougne is west of the wolves; to 25k coins banked); stay on knights for the gp (~100k/h thieving, ~70k/h with trips; a full pack without a Coins stack loses every payout) the route needs: adamant
-   pickaxe 3.2k, staff of fire 1.5k, natures (Magic Guild at Magic 66), mithril arrows ~72k.
-5. Agility: gnome course 1-52, Wilderness course 52-99.
-6. Gathering 99s with their pairings. Melee: mithril scimitar (Zeke, 1,040), then the rune sword once at 32 QP. No
-   fire giant hunt. Melee 50+ at Edgeville chaos druids doubles as the herb source.
-
-**Goal sizing (retro, 07:30).** Seven runner dispatches in 80 min each got a 4-15 min goal; a runner costs 0.7-9 M cache
-reads (melee-20: 9.1 M for a 7 min run, thieving-gp 7.6 M) and 3 of 8 plan runs were killed or restarted by plan
-bugs (below), not by the game. At these curves, size a goal to a milestone that unlocks something, not to levels:
-"melee 40 + Prayer 49 -> 60 (hill giants, one plan)", "Thieving 99 + 100k gp banked", "Fishing/Cooking 99 +
-Agility 52", with each plan phase carrying its own `until` and `when` gates written up front. Runners keep driving the bot, on
-Sonnet (user, 07:37: "Keep runners, bigger goals, run them on sonnet instead of opus"); the conductor's general-purpose
-dispatches pass `model: sonnet` too.
-
-**Goal sizing worked (retro #2, 09:00).** After the milestone rule a runner cost ~1 M cache reads for a 17-50 min goal
-(Kandarin agility+swordfish 1.0 M, knights 99 1.0 M) against 0.7-9 M for 4-15 min goals before; the one 5 M runner
-(thieve-55-coins, 263 turns) was dispatched before the rule and spent its turns polling (four `sleep` calls blocked by
-the harness, a nonexistent Monitor tool, three SubagentHandback repeats refused as "already delivered").
-
-**Account 2026-10-24 02:15 (retro #4):** total 940 (22.5% of max XP). Thieving/Cooking/Fishing 99, Mining 85, Smithing 82,
-Crafting 80, Str 60, Herblore 57, Agility 52, HP 50, Prayer 49, Magic 44, Att 40, Def 40, Woodcutting 45 (oak runner in
-flight), Ranged/Fletching/Firemaking/Runecraft 1. 10 QP (RG, RM, Imp, Druidic 4, Digsite 2, Knight's Sword 1). The bot holds a
-**bronze pickaxe and a steel axe**; >= 25k coins banked; ~768 in the pack.
-
-**Retro #4 finding: quest lumps beat grinding, and the queue ran grinds first.** At 25x the quest rewards are whole bands
-(`wiki/quests/README.md` XP column; 99 = 998,458 XP). Crafting 1-80 cost 56 min of flax at 332k/h; the quests left would
-have paid ~530k of the remaining 730k Crafting XP (Elemental Workshop 125k, Shilo 97k, Nature Spirit 75k, Fremennik 70k,
-Observatory 56k, Shades 50k, Murder Mystery 35k, Dwarf Cannon 19k). The same holds for melee, so do the **quest sweep
-before any more melee, Crafting or Herblore grinding**:
-- Attack (16k now): Death Plateau 75k (1 QP, no fight), Vampire Slayer 120k (Count Draynor 34), Tree Gnome Village 286k
-  (plan promoted; Khazard warlord 112), Fight Arena 304k (no plan; Khazard ogre 63, Bouncer 137), Waterfall 343k = 1.13M
-  >= 99 with no Attack grind. Grand Tree 460k is spare (black demon 172).
-- Strength (68k): Scorpion Catcher 165k (1 QP, no fights), Waterfall 343k, Dragon Slayer 466k = 1.04M >= 99.
-- Defence (16k): Dragon Slayer 466k + Holy Grail 382k (Merlin first; both plans promoted) = 864k; Nature Spirit and
-  Observatory top it to ~925k, a ~70k grind remains.
-- Prayer (31k): Holy Grail 275k + Priest in Peril 35k -> ~340k (level ~79); the remaining ~650k is bones.
-- Ranged/Fletching: Big Chompy Bird Hunting (Ranged 18k -> 42, which Temple of Ikov's "Ranged 40 base" needs), then Temple of
-  Ikov (Ranged 262k -> 79, Fletching 200k -> 75; plan in progress), Tourist Trap (Fletching 232k -> 77, mid Smithing 20,
-  Fletching 10); Fremennik Trials 70k each to 60 in WC, Fletching, Agility, Fishing, HP (mid WC 40, Fletching 25).
-- Woodcutting: Monk's Friend 50k (1 QP, no fight), Fremennik 70k. Magic: Watchtower 382k -> 85 (mid Agility 25, Magic 14,
-  Mining 40, Herblore 14; Gorad 68). Mining: Plague City 60k (plan in progress), Doric 32k. Herblore: Death Plateau ->
-  Troll Stronghold (Dad 101, Troll General 113) -> **Eadgar's Ruse 275k** (needs Herblore 31, has it; no fight of its own),
-  Jungle Potion 19k, Shades 50k. Agility: Grand Tree 197k -> 75, Regicide 343k (needs Underground Pass, Biohazard).
-- QP: 10 now; Waterfall 1, TGV 2, PiP 1, Merlin 6, Grail 2, Elemental Workshop 1, Romeo 5, Goblin 5, Ernest 4, Cook 1 = 38
-  >= 32, so Dragon Slayer opens with the quests the sweep does anyway.
-- HP is the melee pole the quests do not touch (HP 33k; HP gets 1/3 of one style's XP per hit: 965k HP XP needs ~2.9M
-  combat XP; Witch's House 158k, Nature Spirit 50k, Fremennik 70k help). After the sweep, one long combat grind at the
-  best bones+herbs site (baby blue dragons or hill giants, chaos druids) finishes HP, Prayer and the Defence remainder,
-  with the style set to whichever of Att/Str/Def is still short.
-- Prayer is longer than "~3 h": the Prayer training page rates bones at 109k/h (hill giants) to 206k/h (baby blue dragons)
-  at 99, so ~650k left is 3-6 h even after Grail; the Max route row below said ~3 h after melee. Treat it as the long pole
-  with Runecraft and HP, and start the dusty-key/baby-blue work early.
-
-**Account 2026-10-24 04:00 (retro #5):** total 1097 (28.6% of max XP). Thieving/Cooking/Fishing 99, Str 87, Smithing 87,
-Mining 86, Crafting 85, Attack 84, Woodcutting 68, Herblore 57, HP 57, Agility 52, Prayer 49, Magic 44, Defence 40;
-Ranged/Fletching/Firemaking/Runecraft 1. QP 12. Adamant pickaxe and axe held; ~8.7k coins (the waterfall armour and the
-adamant tools spent the rest). Merlin's Crystal + Holy Grail in flight on a runner (merlins-crystal run 3 SIGTERMed by host
-memory at beggar-door; restarting).
-
-**Retro #5 finding: lumps pay 5-10x the grind per bot-minute, but the chain is bound by pack items, coins and plan bugs.**
-Measured since retro #4: Waterfall 27 min = +711k Att/Str; Elemental Workshop 86 s of quest + ~25 min of prep and six
-plan runs = +125k Crafting +126k Smithing; Digsite/Knight's Sword/Druidic ~59 min = Mining 1-85, Smithing 20-82. Against
-that, WC oaks with the adamant axe is ~1.1M/h and WC 68-99 (881k) is ~0.8 h with no prep, so the grind is the right
-filler when a quest waits on a pack item or coins. The prep and plan debugging, not the quest, is the cost: a runner that
-adapts a promoted plan spends ~10 M cache reads (grail-chain, 175 turns, 45 min).
-
-**Queue now (retro #5), in order.**
-1. ~~Finish Merlin + Holy Grail~~ done 2026-10-24 (Defence 40 -> 85, Prayer 49 -> 81).
-2. ~~Coins goal~~ done 2026-10-24: bank + pack >= 60k in 32 min (knight-thieve-bankfood with `until` on `v.bank('Coins') + v.inv('Coins')`, a one-line copy; pack +11,126). **Coins goal: Knights of Ardougne thieving to 60k gp** (plan knight-thieve-bankfood, ~1,160 gp/min, so ~45 min after the
-   walk). Needed for: the rune sword (20.8k), Dragon Slayer costs, Plague City / Observatory pack items, Fremennik. One runner,
-   milestone "60k banked", not a level. Do it before Dragon Slayer, and batch the Kandarin errands (Monk's Friend starts E
-   Ardougne; Plague City; Observatory's dome is Kandarin) while at Ardougne.
-3. ~~32-QP set~~ done 2026-10-31 (conductor3, one runner, QP 20 -> ~41): Monk's Friend 272 s, TGV 206 + 319 s (Attack +303k), Ernest 144 s (swordfish markers), Vampire Slayer ~8 min incl. Morgan/manor walker dead ends, Goblin Diplomacy 1,874 s (1,441 s of it the goblin-mail drop grind), Cook's ~5 min, Romeo ~5 min, Priest in Peril 505 s (Prayer +35k); the cost was walker dead ends after quests (Draynor Manor, Morgan, crypt; Spirit tree loop fixed b4d25b0b9) and one host-memory SIGTERM. **32-QP set** (QP 12 + Merlin 6 + Grail 2 = 20; Romeo 5, Goblin 5, Ernest 4, Cook 1 = 35; all promoted, cheap, no
-   combat): one runner, four plans in a row. Add Monk's Friend (319 s, E Ardougne, bronze axe + 500 gp, Woodcutting 50k) and
-   Vampire Slayer (312 s, Draynor, 10 swordfish + 200 gp; Attack 120k) in the same runner.
-4. Dragon Slayer (plan promoted; needs 32 QP, ~466k Str/Def; expect a boat and anti-dragon prep: snapshot first).
-5. **Woodcutting 68-99** on conductor3 with `oak-draynor-drop` north oaks (raise `until` to level:99 or a variant plan),
-   ~0.8 h at ~1.1M/h, one runner, no prep: use it as the filler whenever 2-4 are blocked. Then Firemaking/Fletching from level 1
-   alongside (willows).
-6. Pack-item quests, after a prep plan: **Plague City** (bucket of milk, chocolate dust, snape grass in the pack; not
-   Biohazard first; Mining 60k) and **Observatory** (3 planks, bronze bar, molten glass; Crafting 85 makes the glass; 56k
-   Crafting). The `lib:observatory-start` save shows the pack. Jungle-potion (Herblore 19k), Tree Gnome Village, Priest in Peril,
-   Death Plateau (blocked in review), Fight Arena/Nature Spirit/Dwarf Cannon (peer authoring) follow.
-7. Then Mining 86-99 / Smithing 87-99 superheat, Crafting remainder, Ranged/Fletching quests (Big Chompy -> Ikov), and the long
-   combat grind (HP, Prayer, Runecraft long poles).
-Before each run, check the plan's `until`/`when` gates and the combat floor.
-
-**Account 2026-10-31 07:32 (retro #6):** total 1207 (35.9% of max XP). Thieving/Cooking/Fishing 99, Attack 95, Strength 91,
-Smithing 87, Mining 86, Defence 85, Crafting 85, Prayer 83, Woodcutting 73, HP 67, Herblore 57, Agility 53, Magic 44;
-Ranged/Fletching/Firemaking/Runecraft 1. QP ~41. Adamant axe and pickaxe, 24,855 coins in the pack (the bank held only ~13k, not the 48k the state recorded). Dragon Slayer is
-on a runner (Lost City stretch). Left to 99: Herblore 942k, Agility 957k, Magic 977k, HP 890k, Woodcutting 827k, Prayer 657k,
-Defence 600k, Crafting 600k, Mining 572k, Smithing 549k, Strength 405k, Attack 198k, and 998k each in the four level-1 skills.
-
-**Where the qp32-set wall time went (retro #6, runner agent-a8ed683cf81dc5772, 05:22-07:32 = 130 min, journal `qp32-set`).**
-Quest plan runs that finished: ~50 min (Monk's 4.5, TGV 9, Ernest ~8, Vampire 5, Cook's 5, Romeo 5, PiP 8, plus Goblin's
-non-grind 7). The rest:
-- **Spirit tree loop 05:39-06:04, ~25 min (19%)**: `ernest-lawrune` phase `veronica` bounced between the maze railing and
-  `stronghold_ent` (2543,3168) for 18 min, SIGTERMed by the runner at 05:57 after the user's message (runner turn 108: "Waiting
-  for Ernest to finish." was its last look at 05:42; 14 min with no check), then ~7 min of escape `travel` legs (one wrong param,
-  `area` for `to`, journal 05:57:20) and a second Ernest start killed after 2 min.
-- **Goblin mail grind 24 min (18%)**: see Drops below.
-- **Walker dead ends after quests ~6 min of hand `interact` calls**: Draynor Manor top floor / Morgan's house (journal 06:12-06:15, four
-  failed interacts and two failed Vampire runs), vampire crypt (06:20-06:21, `No connector from level 0 (3077, 9774)`), fixed in the
-  walker b4d25b0b9 and `learnings/draynor-manor.md`.
-- **Priest in Peril reap 07:04-07:22 (18 min run, killed)**: the harness reaped the background shell ("stopped because the system
-  is running low on memory", runner turn 290), not a `kill`; the rerun at 07:23 resumed and finished in 8 min.
-- Prep: qp-prep 3 min (logs for TGV, its bronze axe), pip-prep 21 s (Pot, pickaxe). Small.
-So ~54 of 130 min (42%) was the loop, the grind, dead ends and the reap; the quests themselves were 40%. The loop was the one
-avoidable cost with a cheap detector (below).
-
-**Retro #6 findings that change the order.**
-1. **Melee deficits are now small, and combat feeds HP and Prayer which no quest does.** Left: Attack 198k, Strength 405k, Defence
-   600k = 1.2M style XP, against HP 890k (needs ~2.7M combat XP at 1/3 per hit, so ~1.5M more than the deficits yield) and Prayer
-   657k (bones). The training pages rate baby blue dragons at Taverley 1.38M/h Attack, 1.37M Strength, 456k HP, 206k Prayer at 99
-   (HP ~320-370k/h at 70-80); moss giants Kandarin 1.6M/h melee but 101k/h Prayer. So retro #4's "lumps before grinding" stops
-   paying after Dragon Slayer (932k Str+Def, a 75-min budget with prep, against ~1 h of grind that also gives HP and Prayer).
-   After Dragon Slayer, skip Fight Arena (Bouncer 137, Att 304k for a 198k need) and Grand Tree's black demon; the one combat
-   site is **baby blue dragons (dusty key) for Att/Def tail + HP 67 -> 99 + Prayer 83 -> 99, ~3.5-4 h, Prayer binding**. Dragon
-   Slayer's anti-dragon shield is for exactly that site. This is the biggest block of remaining hours.
-2. **The four level-1 skills and Herblore have the quest lumps left**: Ranged/Fletching (Big Chompy or Ranged 1 -> 40 by hand, then Temple
-   of Ikov 262k Ranged + 200k Fletching; Tourist Trap 232k Fletching if the pick is Fletching, needs Fletching 10 mid), Herblore
-   (Death Plateau -> Troll Stronghold -> Eadgar's Ruse 275k; Jungle Potion 19k), Agility (Grand Tree 197k, Tourist Trap pick 116k),
-   Magic (Watchtower 382k), Crafting (Observatory 56k, Nature Spirit 75k, Dwarf Cannon 19k), Mining (Plague City 60k).
-3. **Runecraft is the one long pole with no run yet** (floor 5.6 h; plans `earth-runecraft` and `earth-runecraft-28` exist): put a
-   measured run in the next idle slot, and Firemaking from level 1 beside Woodcutting.
-
-**Queue (retro #6), in order.**
-1. ~~Dragon Slayer~~ done 2026-10-31 (conductor3): Strength 91 -> 99, Defence 85 -> 96 (+529k / +466k in the final run's RESULT), total 1229 (40.7%). Cost: ~15 min of prep (ds-prep: silk, Barbarian Outpost planks, clay bowl, Dwarven Mine iron+coal, Falador steel, nails, pot, mind bomb), one death in the lair (the `elvarg` phase named a Rune scimitar; save rolled back, fixed 30a5d3535, run-end epilogue b24c5f09d), a Maze drift fix (96e923f16), final run 1,091 s. Lost City stretch not reached (budget).
-2. **Woodcutting 73 -> 99 filler** (`oak-draynor-drop` north oaks, `until` level:99, ~0.75 h, no prep) with willows + Firemaking 1-30
-   beside it if a variant plan exists; also the slot to run Runecraft 1 -> 28 once (`earth-runecraft-28`, measure).
-3. ~~**Dusty key then baby blue dragons**~~ key held and grind measured 2026-10-31 (retro #7); (new objective; Prayer 83 -> 99, HP, Attack tail): jailer kill at (2933,9693), Velrak's
-   cell, Taverley dungeon site `baby-blue-dragons-taverley`; combat plan with bone burying and the anti-dragon shield. One runner,
-   milestone "dusty key held", then "HP 80 + Prayer 90".
-4. **Ranged/Fletching/Herblore/Agility quest batch** (one runner, plans on main): Death Plateau (Att 75k, 1 QP) -> Troll Stronghold
-   (Dad 101, down to 20 HP) -> Eadgar's Ruse; Tourist Trap with the pick set to Fletching (proven 748 s; save
-   `tourist-trap-start` holds Fletching 10 feathers); Temple of Ikov after Ranged 40 (Ranged 1 -> 40 on chickens or cows with a
-   shortbow, ~10 min); Grand Tree (Agility 197k; black demon 172 fight, do it after the dragon grind raises HP); Plague City (60k
-   Mining, bucket of milk, chocolate dust, snape grass), Biohazard (1,241 s, Thieving 31k; prerequisite of Underground Pass),
-   Nature Spirit (needs PiP stage 61 done), Observatory.
-5. Mining 86-99 and Smithing 87-99 (superheat), Crafting remainder, Magic (Watchtower 382k), then Herblore from chaos druids.
-Each batch runner gets a prep line in its brief (below) and a stop rule for loops.
-
-**Account 2026-10-31 11:37 (retro #7):** total 1272 (46.5% of max XP). Thieving/Strength/Cooking/Fishing 99, Woodcutting 97, Defence 96,
-Attack 96, Smithing 87, Mining 87, Crafting 85, Prayer 85, HP 85, Herblore 57, Agility 53, Magic 44; Ranged/Fletching/Firemaking/
-Runecraft 1. Left: Prayer 601k, HP 614k, Herblore 942k, Agility 957k, Magic 977k, Mining 552k, Smithing 541k, Crafting 600k, Defence 134k,
-Attack 142k, Woodcutting 93k, and 998k each in the four level-1 skills. Dragon Slayer done (Dragonfire shield, Excalibur worn); the
-Dusty key is held; the dragon runner is on Attack then Defence to 99 with Prayer 90 as the stop.
-
-**Retro #7 findings (55 runs, 07:36-11:37; two runners, 11 task-author dispatches, 29 lens reviewers).**
-1. **Dragon Slayer cost 118 min of runner time against the plan's 1,022 s** (runner a659fcf30428c9f13, 07:33-09:31): ds-prep 4 runs
-   (planks looked up at a wiki spawn that is an NPC, `wiki/items/plank.md`; Razmire's shop closed), 6 failed quest-plan runs (klarense
-   gate read the coin count, 24.8k held against "exactly 12000"; maze-red-door), then the death. The plan was "proven" from `lib:dragon-slayer-start`
-   and carried that pack's assumptions into the real account: `weapon: 'Rune scimitar'` on the `elvarg` phase (since 2fe631eab) failed
-   preflight ("Rune scimitar is neither worn nor in the inventory"), the plan ended `no phase applies` in the lair mid-fight, HP 47/68,
-   and the bot died with nothing running. Fixed: weapon dropped (30a5d3535), `needs` start check, run-end epilogue (b24c5f09d). A
-   restore of `dragon-slayer-start` plus ~25 min of redo prep was the price.
-2. **The Dusty-key stretch was 38 journal runs for one objective** (dragons-prayer): 18 plan runs (14 failed, 2 SIGTERM), 8 `travel`, 8
-   `interact`, 4 other one-offs. Ten of the plan failures were one cause, **the bot started on Crandor**: the Dragon Slayer plan ends in
-   the lair, the walker has no connector off the island (`No connector from level 0 (2846, 9636) to (2932, 9700)` x8, 09:35-09:42).
-   The runner spent 8 min reading quest scripts, found the volcano secret door and the Musa Point ferry, and hand-walked it
-   (promoted as `karamja-home`, 5e8d86693). The second cause was the gate at (2924,9803) (`deepdungeondoor`, takes the Dusty key): the walker
-   called it locked, Lesser demons (82) camp it and break the by-hand `interact` ("in combat at (2924,9802)"), and the bones are
-   `Babydragon bones`, which `buryBones` did not know. The runner found the gate by reading the loc config and the nearby-object list (turns
-   247-266), stopped at 55 of 90 min with a DECISION NEEDED, and 0643ee05b fixed both. **Fix upstream: the Dragon Slayer plan should end
-   off Crandor** (rope, secret door, `karamja-home`) so the next objective starts at Port Sarim.
-3. **Strength was trained at 99 for 48 minutes (+660k Strength XP: 321.8k in the 09:51 run, 322.3k in the 11:09 run).** The conductor's
-   brief listed "Strength 99" in the stat line and asked the runner to report "the melee skill trained", but never named the style;
-   the runner's plan (turn 238, copied from the giants plans) hard-codes `skill: 'Strength'` (combat's own default is Attack). The conductor
-   caught it from the RESULT at 11:35, 25 min after the second run began. Combat has no maxed-skill check.
-4. **Host memory SIGTERM at 11:08** killed the 3-min baby-blues run, bot left mid-fight at 67/79 HP: another session's `bun test conductor wiki`
-   (pid 2636834, ~10.4 GB). Our own footprint is steady: each `run-task.ts` is 575-625 MB RSS and the 4-6 concurrent worker runs
-   (3.5 GB) plus `bun wiki/world/build.ts` (4.2 GB seen at retro time) are the baseline the host reaps against. SIGTERM skips the epilogue (below).
-5. **Epilogue gaps.** `needsEpilogue` is `status !== 'done'` and the signal handler prints the RESULT and exits in 6 s, so two bot-in-combat
-   states had no guard: the SIGTERM at 11:08 (0 epilogue lines in `2026-10-31T11-05-14-443Z-plan-baby-blues-prayer.ndjson`) and the `done: reached 25 min`
-   at 11:34 (the bot was idle in combat 66 s until the runner relaunched). Both were short only because a runner was awake.
-6. **A fail message read wrong:** `fight: Baby blue dragon is level 48, above limit 5` (10:14) is the food-out cap (`NO_FOOD_MAX_NPC_LEVEL`,
-   `combat.ts:276`), not a level problem; the runner took 30 s to see it. The plan had no restock trigger before the last food.
-
-**Ranged + Prayer route (research 2026-10-31 13:20Z, after the dragons closed at Prayer 90 / melee 99).** Melee at the dragons now wastes ~700k/h of combat XP, so train Ranged there while burying: (1) `knight-thieve-bankfood` 2-3 runs for ~40-60k gp (~70k gp/h measured on 2026-10-23 with an empty pack; a full pack gave 1,526 coins in 15 min on 2026-10-31, retro #8), willow shortbow (Ranged 20) + ~500 mithril arrows (32 gp) at Dargaud, Ranged 1 -> 40 on Lumbridge chickens (~20 min, bronze arrows); (2) a Ranged variant of `baby-blues-prayer` (`skill: Ranged`, `weapon`, `ammo`, arrows in `loot`, `buryBones`) 60-90 min: measure Prayer/h, Ranged/h, arrows lost, kills/h (estimates: ~500-650k Ranged/h, ~85-105k Prayer/h, ~10k gp/h mithril lost); (3) repeat to Ranged 99 (~2 h), then melee to finish Prayer 99. Magic comes with Smithing superheat; Fletching by willow longbows (~971k/h) separately. Adult blue dragons only ~15-20% over baby blues on Prayer (estimate). Gaps: no Ranged method record or combat model in the index; 100 XP/damage Ranged rule, arrow pickup, Dargaud stock unverified.
-
-**Queue (retro #7), in order.**
-1. **Dragons, now**: Prayer 90 stop kept, melee `skill` Attack then Defence to 99 (HP and Prayer ride along); one runner, milestone "Attack 99 + Defence 99
-   + Prayer 90", food from Falador West. Then Prayer 99 (~4 h) as the long pole: dispatch it in 90-min runner goals and use the waits for
-   the quest batch on workers, not the conductor's bot.
-2. **Plan guards (task-author, one batch, Backlog below)**: combat refuses a maxed `skill`; plans check `weapon` against held items at start;
-   epilogue for SIGTERM and for a `done` run that ends in combat; clearer food-out message.
-3. Woodcutting 97 -> 99 (93k, ~6 min) as a filler when any run waits.
-4. Quest batch (Death Plateau -> Troll Stronghold -> Eadgar's Ruse; Tourist Trap; Big Chompy -> Temple of Ikov; Grand Tree now that HP is 85) and Runecraft 1 -> 28
-   once, per the retro #6 queue below; peers have landed plans and saves for Troll Stronghold, Tribal Totem, Sea Slug, Scorpion Catcher, Big Chompy.
-5. Mining/Smithing 87 -> 99, Crafting remainder, Magic (Watchtower), Herblore: unchanged.
-
-**Account 2026-11-01 17:00 (retro #8):** total 1406 (59.8% of max XP). 99: Thieving, Strength, Mining, Defence, Attack, Cooking,
-Woodcutting, Fishing. HP 98, Ranged 95, Prayer 92, Smithing 87, Crafting 85, Herblore 57, Agility 53, Magic 44; Fletching/Firemaking/
-Runecraft 1. Left: Prayer 353k, Ranged 226k, HP 42k, Smithing 541k, Crafting 600k, Herblore 942k, Agility 955k, Magic 977k, and 998k
-each in the three level-1 skills. Bank ~48k coins, adamant pickaxe and axe; pack 9.7k coins, Excalibur, Dragonfire shield; at Falador West.
-
-**Retro #8 findings (17 runs, 11:43-17:00; one runner for 222 min, 10 author dispatches, 29 lens reviewers).**
-1. **Spend (cache reads, window): main 20.3 M (36%, 116 turns, ~175k context each), authors 16.5 M (29%, 10 dispatches), reviews 13.1 M
-   (23%: 6 task-review orchestrators 7.3 M + 29 lens reviewers 4.6 M + 5 verifiers 1.1 M), the one runner 7.2 M (13%, 252 turns, ~28k a turn).**
-   Against the Oct 9-18 baseline (implementers 32.5%, main 29.8%, reviews 18%): authors are level, main is up 6 points, reviews up 5.
-   The runner is cheap: it slept through 70-min runs in 2 turns (`echo ok` then the completion notification) and the 17 `echo ok`
-   turns are the wait, not polling. Reviews are where to cut: 26 of 42 findings in five reviews were dropped as C/D (guild-doors 7 of 7,
-   engine-guard 7 of 9, spinning 5 of 7, combat 5 of 8), each review costing 1-2.3 M. All subagent cache writes are 5 m TTL (lever holds).
-2. **Wrong numbers in briefs cost real runs.** (a) The ranged-prep brief said 11k coins banked; the bank held 48k (runner lessons). So
-   `knight-coins-50k` (14:37-14:56, 18 min of runner play) was not needed, and it earned 1,526 coins: the pack was full with no Coins stack, so
-   502 successes dropped 469 payouts (242cafe2f; investigation 1.0 M reads). The fixed plans have not been re-run: the "~100k gp/h" in the
-   Now queue is unconfirmed after the fix. Thieving was already 99, so the 1.06 M Thieving XP was waste too. (b) The 12k arrow budget came
-   from the same wrong 11k, and stopped Ranged at 95; 48k was banked. (c) The plan assumed the Ranging Guild door: 3 of the 4 ranged-prep
-   failures (14:58-15:12) were Dargaud's shop (x2) and `to-guild`, the fourth `no-inventory-space` at Lowe's; two `wc-oaks-99` runs (14:30) failed preflight `no axe` (the pickaxe-only pack); the walker fix (e6bcec877, 3.9 M author + 0.45 M
-   review) landed but the dragons plan never used Dargaud, it bought at Lowe's. Fix landed, no consumer yet.
-3. **Mining 87 -> 99 ran 75 min, ~25 min past 99** (the iron phase had no level `until`): `iron-varrock-99` carries one now. +1.44 M Mining XP.
-4. **Ranged at the dragons trains Prayer slower than melee**: 71k/h Prayer (94.5k in 80 min) against 104-112k/h with melee; Ranged 480k/h,
-   HP 160k/h. Steel arrows 300 lasted 36 min, ~800 arrows in 90 min; shop price ramps ~1% per unit (500 iron = 4,954 gp, oak bow + 300 steel =
-   8,875). The first run failed at Ranged 45 on combat's 90 s fight cap (`FIGHT_TIMEOUT_MS`), then ran clean for 80 min. The epilogue works, but the plan itself ends mid-fight at HP 50/98 when `until minutes` fires.
-5. **Plan-gate pitfall written to runner lessons only**: `/axe$/` also matches "pickaxe"; a phase needs its own level `until`.
-
-**Queue (retro #8), in order. Superseded by the retro #9 queue below: items 1-2 done (Ranged 99, Prayer 99, 2026-10-31), 3 is the Herblore loop below, 4-7 reordered.**
-1. **Ranged 95 -> 99** (226k, ~28 min at 480k/h): rerun `ranged-dragons` with a 40k coin arrow budget (about 600 iron arrows or a steel/iron mix,
-   buy two Lowe's trips because the ramp is 1%/unit); give the brief the true bank (read it with a `bank` withdraw `upTo`, not a remembered number).
-   Prayer rides along (~33k).
-2. **Prayer 92 -> 99 (~320k) with melee `allowMaxed`** on `baby-blues-prayer`: 104-112k/h (3 h) beats Ranged's 71k/h (4.5 h). Finish HP 98 -> 99 on the way (42k).
-   Magic at the dragons is not worth it: Magic 44 -> 99 comes from superheat (below) and combat spells would be slower than a bow (Prayer ~70k/h or less) and cost runes.
-   Run the adult-blue-dragon experiment only if a 25-min melee run falls under 100k/h.
-3. **Explore the long poles on a worker NOW, while the bot trains Prayer** (nothing yet exists for them): Herblore (942k; no plan, herbs from chaos druids
-   at Edgeville; melee 99 makes the kills safe) and Runecraft (998k, 5.6 h floor; `earth-runecraft(-28)` plans exist, nothing run on conductor3). Dispatch two
-   authors (worker `conductor3w*`), each ending in a promoted plan with a measured rate. **Research 2026-10-31 (server content):** Herblore = Edgeville chaos druids (0.445 herbs/kill, ~247 herbs/h measured at melee 85) + bought eye of newt (3 gp Jatix), chocolate dust (Funch's), vials of water (2 gp Aemad's): ~643 XP/herb avg, ~7 h to 99 (~4.9 h after Eadgar's Ruse 275k), <5k gp; no herbs/unf sold, no toadflax/snapdragon/torstol drops; `herblore` task in catalog (70954393f: clean/unfinished/finish by obj id, 2 ticks per action; herb sources: Edgeville druids are Wilderness (combat refuses), Yanille tower locked, so Taverley chaos druids with the main bot) and a herblore world-index family. Runecraft = existing earth plans (no quest lumps, no pure essence, higher altars lose the XP to walking), ~5.4-7 h, 0 gp; natures for superheat are bought (20 gp, Lundail's or Magic Guild at Magic 66), not crafted.
-4. **Smithing 87 -> 99 + Magic 44 -> 99 (superheat at Varrock East)**: `iron-varrock-99` / `superheat-banked` / `khazard-superheat`; ~1,055 natures (~22k gp, bank has it);
-   also gives both skills in ~1-1.5 h. Natures at Magic Guild need Magic 66: buy elsewhere (Rune shops) and verify the supply before the run.
-5. **Fletching + Firemaking 1 -> 99 as WC pairs** (WC is 99, so logs are free): `chop-fletch`, `chop-burn` at 0.5-0.6 h each; run before Crafting.
-6. **Crafting 85 -> 99** (600k): quest lumps first (Shilo, Nature Spirit, Fremennik, Observatory, Murder Mystery listed in retro #4), then flax at ~330k/h (~1.8 h) for the rest.
-7. **Agility 53 -> 99** (955k): Wilderness course, ~1 h; needs food (stocked) and the 15-minute-run guard.
-Total: ~25-30 h of bot time left, of which Herblore 7-11 h and Runecraft 5.6 h are unplanned; exploring them early is the point of item 3.
-
-**Account 2026-11-01 00:20 (retro #9):** total 1429 (63.3% of max XP). 99: Strength, Thieving, HP, Mining, Defence, Cooking, Attack, Fishing,
-Ranged, Woodcutting, Prayer (11 skills). Smithing 87, Crafting 85, Herblore 65, Agility 56, Magic 44; Fletching/Firemaking/Runecraft 1 (Firemaking
-on a runner now). Left to 99: Herblore 902k, Agility 948k, Magic 977k, Runecraft/Fletching/Firemaking 998k each, Crafting 600k, Smithing 541k.
-Prayer and Ranged closed on the dragons in ~3 runner goals (0.7 M reads each).
-
-**Retro #9 findings (runs 11-01 00:20 back to 17:04; one Herblore runner for 3 h, 4 author dispatches, 9 lens reviewers).**
-1. **Herblore is ~19 h at the measured loop (33k/h) but the loop leaves ~2x on the table with no new code.** The loop finishes only Guam
-   (Attack potion 625 XP). The 11-01 research (general-purpose agent a1c8f5237c34948c7, handback) had already priced **Harralander + chocolate
-   dust = Energy potion 1,687 XP** (dust 2 gp, Funch's and Grand Tree Groceries, Tree Gnome Stronghold; Harralander is 14/128 of herbs, 22 of the
-   first 147 cleaned). The runner's brief and `herblore-finish`/`herblore-brew` pairs name only Eye of newt, so Harralander, Tarromin, Marrentill,
-   Kwuarm and Ranarr sit banked as clean-only XP. Model: guam 27% x 687 + harralander 15% x 1,844 + the rest ~100 = ~490 XP/herb against ~240 now
-   (x2, ~65k/h at 140 herbs/h). Irit was not in the runner's bank deltas, but chaos druids roll the shared `~randomherb` table (`chaos_druid.rs2:25-28`), which has Irit at
-   8/128 (`shared_droptables.rs2`), and the deltas don't sum to the 147 herbs banked: read the bank before concluding (conductor check 2026-11-01).
-2. **The 85-min plan run that did nothing was a pack off-by-one the runner's one check-in could not see.** `herblore-druids` ended its `druids`
-   phase on `v.inv('Herb') >= 10` (`BATCH`), with 13 food + Dusty key + Dragonfire shield + Coins + 3 Vials (from `loot: ['Herb','Snape grass','Vial of water']`)
-   = 19 slots, so 9 herbs filled the pack and `combat` kept fighting with `inventoryFull()` loot off (`combat.ts:367`) for 85 min
-   (runner aa3008e4f1e698234 turn 41 "the first check-in looks fine" at 3 min, turn 49 "pack full of food (13 slots) so only 9 herbs fit"; 1.32 M Strength XP, nothing banked).
-3. **Kill counts from XP are wrong when the divisor is a fight step.** Turn 93 "about 850 in 43 min, about 1,190 kills/h. That is from Strength xp / 737 per
-   kill" and turn 124 "1,190/h at about 0.18 herbs/kill": 737 = 14,000 Strength XP / 19 `stepRuns.fight` at the first progress line, and a fight step
-   is not a kill (a druid is 20 HP x 4 x 25 = 2,000 XP). True: ~450 kills/h, 0.47 herbs/kill, 8 s/kill (the 400 ms tick makes the 6-spawn
-   50-tick ceiling 1,080/h, so the bot reaches 42% of it).
-4. **Stage-split worked once the bank bug was fixed**: kill stage 64 min = ~147 herbs banked (~140/h incl. trips), brew 21.6 s per 26 herbs cleaned; the
-   herblore task is fast (2 ticks/action); the whole cost is the kill stage.
-5. **Spend since retro #8 (cache reads, window 17:04-00:20):** main 10.3 M (70 turns, ~148k context, 31%), authors 10.9 M (4 dispatches, 33%:
-   herblore task 8.7 M for 131 turns and a 25.6 s smoke), research general-purpose 3.2 M (10%, its answer was right and then not used, finding 1), lens reviews
-   + verifiers + review orchestrators 3.0 M (9%, down from 23% in retro #8: 2 reviews instead of 6), runners 4.9 M (15%: Ranged-99+Prayer 0.71 M, Prayer 95-99 0.73 M,
-   Herblore 3.0 M over three goals, Firemaking 0.4 M so far). Against the Oct 9-18 baseline (implementers 32.5%, main 29.8%, reviews 18%): authors and main level,
-   reviews cut to half, runners cheap (~1 M per 3-hour goal when the runner sleeps; Herblore's 3.0 M includes 125 turns of two failures and plan rewrites).
-6. **Natures for superheat are not reachable below Magic 66 outside the Wilderness**: only the Magic Guild store (Magic 66, Yanille) and Lundail's
-   (Mage Arena cellar, ladder (3091,3957) = Wilderness level ~55) sell them; chaos druids drop 3 at 1/128. So Watchtower (Magic 382k -> 85) goes before any
-   superheat. The roadmap's "~1,055 natures, ~22k gp" is also at odds with `wiki/skills/magic.md` ("1,000 natures ~94,750 gp in one visit", 1%/unit
-   ramp); the first Guild visit must read the price ramp and buy per visit (the shop restocks) before the plan is sized. Magic 85 -> 99 is only ~450 casts.
-
-**Queue (retro #9), in order.** Herblore is the long pole; every item here either shortens it or runs while its stages wait.
-1. **Firemaking 1 -> 99** (runner in flight), then **Fletching 1 -> 99** (`chop-fletch`): ~0.6 h each, no prep; WC is 99.
-2. **Herblore x2, no new code** (one runner, ~1 h): buy ~300 chocolate dust at Funch's (Tree Gnome Stronghold, 2 gp; ramps ~1%/unit, so two stacks), add
-   `{ unf: 'harralander', secondary: 'Chocolate dust' }` to the `herblore-finish`/`herblore-brew` pairs, brew the banked Harralander (20+) and keep the stage
-   split (stockpile -> brew). Keep the Irit + Eye of newt (super attack) pair too. Measure XP/herb over the next 150 herbs.
-3. **Eadgar's Ruse (275k = ~4-8 h of the loop, the biggest single lump left)**: Death Plateau and Troll Stronghold plans are promoted; Troll Stronghold frees only
-   Godric, so the Eadgar free (Berry's cell key 2, cell (2832,10082)) and the quest need an authored plan (`eadgars-ruse`, draft in `conductor/runs/questw6/plans/`,
-   three worker deaths at the Thrower Troll ridge (2889-2891,3697-3698) at melee 85). The main bot is 99/99/99, HP 99, Prayer 99: run Protect from Missiles on
-   the ridge (the questw2 note: 0 hp lost with it, 20 prayer points). One author (stairs connectors, ridge, Eadgar free) + one runner; do it before more Herblore hours.
-   Jungle Potion 19k (Druidic Ritual done, plan promoted) in the same trip; Shades of Mort'ton (8k + 50k Herblore, 50k Crafting) has no plan: author it too.
-4. **Kill speed for the druid stage** (8 s/kill, ceiling 3.3 s; 0.47 herbs/kill; a 22-slot trip is 18 herbs): worker experiments below.
-5. **Agility 56 -> 99** (948k): Wilderness course `agility-wilderness` (~1 h, needs food; check how the Wilderness margin treats the course first), then Grand Tree 197k / Troll Romance 200k if
-   Eadgar's trip is done anyway (Troll Romance needs Troll Stronghold, Agility 28).
-6. **Watchtower** (Magic 44 -> 85, +382k; mid Agility 25, Thieving 15, Herblore 14, Magic 14, Mining 40, all held; Gorad 68; plan needed), then
-   **Smithing 87 -> 99 + Magic 85 -> 99 by superheat** (`superheat-banked`; Magic Guild natures at 66, read the ramp first; thieving coin top-up `knight-thieve-bankfood` if the bank is under ~60k).
-7. **Runecraft 1 -> 99** (measured 140k/h earth = ~7 h, no quest lump: this is now the second pole after Herblore, longer than the Herblore tail once
-   items 2-3 land). Run `earth-runecraft-28` once on conductor3 to price it (nothing has run), then the full plan in 90-min goals. Candidate to shorten: body altar via Falador
-   Teleport (~150k/h, 2 laws per trip, unverified) and a faster pickaxe is already held (adamant 4 ticks).
-8. **Crafting 85 -> 99** (600k): quest lumps (Shilo, Nature Spirit, Fremennik, Observatory, Murder Mystery) or flax 330k/h ~1.8 h.
-Expected bot time left: Herblore ~8-10 h after items 2-3 (19 h without), Runecraft ~7, Agility ~2, Smithing+Magic ~2-3, Crafting ~2, Fletching/FM ~1.2 = ~25 h.
-
-**Adamant axe pays back; the rune pickaxe does not.** Rate model (`methodRate` with the tool forced), WC oaks at Draynor,
-dropped: steel -> adamant is 672k -> 1.00M/h at WC 15, 847k -> 1.25M at 30, 1.07M -> 1.57M at 50, 1.27M -> 1.88M at 70
-(+50%); rune adds 6-17% more. Willows banked at Draynor: 739k -> 1.09M at 30. Willow burn (FM pair): 625k -> 857k at 30. An
-adamant axe needs Smithing 71 (have 82), one adamantite bar (Smithing 70: one ore + 6 coal), Attack 31 to wield (have 40) and
-no Woodcutting level (`woodcut.rs2:197`). Adamantite is at the Dwarven Mine (3044,9773), 3 rocks, 43 ticks from Falador East
-bank, ~9% per attempt at Mining 85 (~20 s an ore, 800-tick respawn); coal is in the same mine. About 6 min of trip against
-~20 min saved on oaks and 10+ min on the FM/Fletch willow pairs (the oak runner already at WC 45 would still save
-~15 min). A **rune axe** (Smithing 86, runite ore; wield needs Attack 41) adds under 10%: skip. Pickaxes are not smithable;
-rune over adamant is +4.6% on iron (1.026M -> 1.073M, respawn-bound): 32k gp never repays. Estimates are model floors; the
-bot measures 55-85% of them.
-
-Account (2026-10-23 09:00): total 490; Thieving 99, Cooking 95, Fishing 91, Agility 52, Prayer 49, Attack 28, HP 26,
-Str/Def 20, the other nine skills at 1; ~25.5k coins banked; at Ardougne.
-Next milestone: Fishing 99 + Cooking 99 (sharks, see Experiments), then melee/Prayer (Waterfall, hill giants), then the
-gathering/production 99s from level 1.
+**Opening queue** (milestone goals, in order; revise as goals report):
+1. Melee 20 (`melee-chickens`) + Thieving 40 (`thieving-40`).
+2. Tools and food (`tools-food`): Fishing 60, Cooking 55, 50 cooked fish banked.
+3. Quests: Restless Ghost, Rune Mysteries, Imp Catcher, Waterfall (Att/Str 83).
+4. Thieving 99 + 100k gp banked (`guard-thieve`, `knight-thieve-bankfood`: 2.96M/h at knights).
+5. Priest in Peril (Mazchna).
+6. Slayer 1 -> 60 with Vannaka (`slayer-vannaka`, once reviewed).
+7. Lost City + Dragon Slayer, then Chaeldar Slayer 60 -> 99 with melee/HP riding along.
+8. Gathering/production 99s by their measured plans (§Max route), batched by area; Runecraft and Herblore as long poles.
 
 ## Unlocks
 
@@ -615,6 +310,7 @@ to 99, what conductor3 measured, and the next step. Explore goals target the lon
 | Herblore | 65 | herbs from chaos druids, Edgeville dungeon (11 spawns, 0.445 herbs/kill; 126/203/247 herbs/h at melee 40/60/85; Wilderness 2 at the thugs beside them), with melee trained there (0.9-1.1M Str/h). Yanille druid warriors (Agility 40) are second, at 50-144/h; Taverley has only 6 spawns. XP per herb: 146 identify-only, 643 with buyable secondaries (eye of newt, chocolate dust), 1,261 with snape grass and limpwurt (tribesmen on Karamja give both at 37-50 and 22-30/h, and poison). Druidic Ritual 28 then 1,542 herbs: 6.2 h at melee 85; Eadgar's Ruse 80 cuts it to 4.6 h | 6-8 | Druidic Ritual 1 -> 28, Digsite 28 -> 57 (56.4k); **Taverley druids 57 -> 65 (conductor3 2026-10-31/11-01)**: kill stage (plan draft `herblore-stockpile`, area (2933,9849) r16, 4 food, Falador West bank) ~450 kills/h (8 s/kill vs the 6-spawn ceiling of ~1,080/h), 0.47 herbs/kill, ~18 herbs per 7-min trip, ~140 herbs/h incl. trips; brew (plans `herblore-brew` clean, `herblore-finish` promoted: Guam + Eye of newt at Jatix/Taverley fountain) clean 0.83 s/herb, Attack potion 625 XP, 8 per 13.8 s, brew wall clock ~265k/h incl. supply trips; **whole loop ~33k Herblore/h** (kill time 8:1 over brew; only Guam had a buyable secondary, ~240 XP per herb, no Irit dropped); ~50 clean herbs banked without secondaries | **long pole, ~19 h at the measured loop (retro #9)**: next, in order: (1) add Harralander + Chocolate dust (Energy 1,687 XP; dust 2 gp at Funch's) to the brew pairs: ~2x XP/herb, no code; (2) Eadgar's Ruse 275k (author the Eadgar free + ridge with Protect from Missiles); (3) kill-speed experiments (Experiments below); (4) limpwurt (hobgoblin 22/128, giant 11/128) would add Tarromin/Kwuarm potions (+~1,450 XP per root) but ~1,500 hobgoblin kills for the roots is no better than druids per kill: skip unless a dense hobgoblin spawn sits by a bank |
 | Runecraft | 1 | Rune Mysteries, then earth via Aubury's essence (140k flat, travel-bound) | 5.6 | - (measured 140k/h earth in conductor2; nothing run on conductor3) | **second pole (~7 h)**: run `earth-runecraft-28` once to price it, then 90-min goals (retro #9 queue 7) |
 | Attack / Strength / Defence | 95/99/96 | cows Falador 1-25 -> scorpions Dwarven Mine 25-50 -> moss giants Kandarin (2549,3408) 50-99 (1.03-1.59M, rune scimitar); Waterfall Att/Str 83; maybe chaos druids alongside Herblore instead | 0.77 each | chickens 1-20 in 7 min (Att ~58k/h incl. the walk, Str ~110k, Def ~122k; melee-chickens); cows Falador (`melee40`, Zeke mithril scimitar, combat targetRange visible r22) Att 28-40 + Def 20-40 in 9.6 min: fight phases ~441k/h Att, ~403k/h Def, above the steel-scimitar floor (~430k at 40), no idle waits (conductor3 2026-10-24) | no scimitar hunt: mithril scimitar (Zeke), then the rune sword at 32 QP (Str 1,083k at 60 vs 1,098k for the rune scimitar); chaos druids for 50+ (herbs) |
+| Slayer | 1 | Vannaka 1-60 (~1 h, no reqs) -> Chaeldar 60-99 (Lost City + Dramen staff, combat 70); HP x 10 Slayer XP per task kill, ~85k/h floor at ~7.5k damage/h; carries Attack/Strength/Defence/HP 99 (~10M melee XP) | 11-13 (estimate, unmodelled) | - (new in rev 291; conductor4 2026-12-20) | author `slayer-master` + `slayer-vannaka` (in progress), then Slayer 60 |
 | Hitpoints | 57 | rides along melee (3 x 99 melee gives ~993k) | 0 | - | |
 | Prayer | 99 | Restless Ghost 47 (done: 20 -> 49 in 359 s) -> big bones at hill giants to ~60 -> baby blue dragons 60-99 (dusty key); Priest in Peril, Holy Grail lumps | 3-6 (retro #4: bones 109-206k/h at 99) | **baby-blue-dragons-taverley measured (conductor3 2026-10-31, plan `baby-blues-prayer`, one 25.3-min run, Prayer 83 -> 85, Def 96, HP ~80): ~112k Prayer/h (61 kills = 61 Babydragon bones at 750 XP, ~2.4 kills/min), ~253k HP/h, ~764k/h in the trained melee skill; 8 Swordfish in 25 min.** That is ~54% of the 206k/h floor. The run before it (23 min, 09:51) buried nothing (bones named `Babydragon bones`, fixed in 0643ee05b) and trained maxed Strength | **long pole**: Holy Grail done (49 -> 81, 2026-10-24); Dusty key held, gate walked (0643ee05b). 85 -> 99 is ~600k = ~5.4 h at 112k/h (HP 614k left is 2.4 h at 253k/h, Attack 142k + Defence 134k are 0.4 h at 764k/h, all in the same hours): the dragons are the critical path now, so every hour there must train a melee skill that is not 99. Experiment: Prayer/h with Attack 99 (kills die faster); **full run (plan `baby-blues-prayer` promoted 1d6bfbe0f, 2026-10-31): Prayer 83 -> 90, Att 95 -> 99, Def 96 -> 99 in ~107 min of fight, Prayer 104-112k/h = 70-77% of floor (145k/h); gap = restock walks 220 s per ~40 min + kill walking (~47 s/kill). Next: melee is 99, so the remaining 90 -> 99 (~463k, ~4.3 h) should train Ranged (or Magic) at the same time - research dispatched 13:10Z**; Ranged at the dragons (2026-10-31, 90 min): Prayer 90 -> 92 at only ~71k/h (kills slower than melee's 104-112k/h). After Ranged 99, 353k left: melee with `allowMaxed` (~3.3 h) unless Magic at the dragons pays; **plan `prayer-99` (promoted 2026-10-31: baby blues, melee `allowMaxed`, Excalibur): Prayer 93 -> 95 +91.5k in 55 min = ~100k/h**; **99 done 2026-10-31: 95 -> 98 in ~145 min (~91k/h with 5 restocks, ~105k/h fighting; the bank's 54 fish ran out at ~21 food/h), 24 fish fished+cooked at Catherby in ~5 min (catherby-swordfish with a 40-fish until), last 9k in 2 min** |
 | Ranged | 99 | chickens 1-40 (shortbow, iron arrows) -> baby blue dragons 40-99 with bones buried (Oak shortbow, steel then iron arrows from Lowe's) | 0.48 (measured) | ranged-prep chickens 1 -> 40 in 398 s (~143k/h, arrow pickup costs ticks); **plan `ranged-dragons` (promoted 2026-10-31, method baby-blue-dragons-taverley): Ranged 45 -> 95 in ~90 min, ~480k Ranged/h, ~71k Prayer/h, ~160k HP/h**; ~800 arrows used in ~90 min (300 steel in 36 min, then most of 500 iron) | 226k left (~28 min): ~300 iron arrows; the first run failed on combat's 90 s fight cap at Ranged 45 (oak shortbow), harmless at 90+. **99 done 2026-10-31: draft ranged-99 (ranged-dragons + a Lowe's iron-arrow phase, 300 arrows 2,082 gp), 95 -> 99 +226.7k in 29 min (~470k/h incl. the shop trip)** |
