@@ -8,13 +8,13 @@ Expands `conductor/docs/refactor-runtime-design.md` (approved; its "Conductor de
 - S2: LANDED 96be0b542
 - S3: LANDED 6e3f10ec9
 - S4: LANDED (preflight.ts)
-- S5: in progress (rt-s5), cleared; one slice at a time, kx-build-slot for heavy cmds
-- S6: cleared, queued after S5
-- S7: cleared (rebase onto 4359030bc+), queued after S6
+- S5: LANDED c00926cf5
+- S6: LANDED 3a915e10a
+- S7: LANDED 206052c7e
 - S8: LANDED (run-ledger.ts)
-- S9: WAITS for plans refactor S1 (`planView` in lib/plan.ts)
-- S10: WAITS for S2-S7
-- S11: WAITS for tests/tools refactor slice 9 (lib/run-logs.ts)
+- S9: in progress (rt-s9; planView landed 5e570f164)
+- S10: unblocked, after S9
+- S11: unblocked (run-logs fb42d9686 landed), after S10
 - S12: last
 - S13: skipped (decision)
 
