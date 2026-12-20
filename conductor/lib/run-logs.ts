@@ -17,7 +17,7 @@ export function parseNdjson<T>(text: string, keep: (e: Record<string, unknown>) 
         if (!line.trim()) continue;
         try {
             const e: unknown = JSON.parse(line);
-            if (e && typeof e === 'object' && keep(e as Record<string, unknown>)) out.push(e as T);
+            if (e && typeof e === 'object' && !Array.isArray(e) && keep(e as Record<string, unknown>)) out.push(e as T);
         } catch {
             // malformed: skipped
         }

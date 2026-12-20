@@ -7,8 +7,8 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { digest } from './run-efficiency';
-import { logTickMs, wallMs } from './tick-rate';
 import { PLAN_LOG } from './run-logs';
+import { logTickMs, wallMs } from './tick-rate';
 import { check, historyOf, lastPhaseEvent, parseNdjson, type HistoryEntry, type LogEvent } from './run-watchdog';
 import { errMessage } from './util';
 

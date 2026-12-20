@@ -29,6 +29,10 @@ describe('parseNdjson', () => {
         expect(parseNdjson(text, e => typeof e.t === 'number')).toEqual([{ t: 1, type: 'a' }, { t: 3 }]);
     });
 
+    test('an array line is skipped even when keep accepts anything', () => {
+        expect(parseNdjson('[1,2]\n{"a":1}', () => true)).toEqual([{ a: 1 }]);
+    });
+
     test('empty text gives no events', () => {
         expect(parseNdjson('', () => true)).toEqual([]);
     });
