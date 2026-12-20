@@ -58,6 +58,10 @@ const when = (v: PlanView) => v.free > 3;
 const own = (v: PlanView) => v.free > 0;
 const until = (v: PlanView) => v.free > 9;
 
+/** A Gate-opening phase's shape with `spot` as its `at`. */
+const gateAt = (spot: Phase['params']) =>
+    shape(phase(interact, { target: 'loc', name: '^Gate$', option: '^Open$', at: spot as never }, { name: 'g' }));
+
 describe('phase builders equal the hand-written phase', () => {
     test.each<[string, Phase, Phase]>([
         [
@@ -347,6 +351,11 @@ describe('phase builders equal the hand-written phase', () => {
     test('a builder sets no option it was not given, and none for a phase without when', () => {
         expect(Object.keys(ladderUp('up', at(1, 2), when)).sort()).toEqual(['name', 'params', 'task', 'when']);
         expect(Object.keys(dialog('d', undefined)).sort()).toEqual(['name', 'params', 'task']);
+    });
+
+    test("at's tolerance defaults to 1, not the schema's 3: a bare { x, z } is at(x, z, 3)", () => {
+        expect(gateAt(at(3000, 3000))).not.toEqual(gateAt({ x: 3000, z: 3000 }));
+        expect(gateAt(at(3000, 3000, 3))).toEqual(gateAt({ x: 3000, z: 3000 }));
     });
 
     test('at and tile hold a floor only when given', () => {

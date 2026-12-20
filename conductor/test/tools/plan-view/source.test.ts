@@ -1,5 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import { conditionReads, phaseConditions, planUntil, sourceLine } from '../../../tools/plan-view/source';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import ts from 'typescript';
+import { BUILDER_ARGS, conditionReads, phaseConditions, planUntil, sourceLine } from '../../../tools/plan-view/source';
 
 const PLAN = `import { definePlan, phase } from '@conductor/lib/plan';
 
@@ -83,6 +86,77 @@ describe('sourceLine', () => {
         expect(lines[sourceLine(lines, 'fish-more', 'fish-more')]).toContain('phase(fishMore');
         expect(lines[sourceLine(lines, 'fletching', 'fletching')]).toContain('phase(');
         expect(sourceLine(lines, 'gone', 'gone')).toBe(-1);
+    });
+});
+
+const BUILT = `import { definePlan, phase } from '@conductor/lib/plan';
+import { F, at, ladderUp, openLoc as door, walk } from '@conductor/plans/lib/phases';
+
+const search = (name: string) => phase(interact, { target: 'loc', name, option: '^Search$' }, { name: 'own' });
+
+export default definePlan({
+    name: 'built',
+    phases: [
+        phase(interact, { target: 'loc', name: '^Crate$', option: '^Search$' }, { name: 'crate' }),
+        door('cell-door', '^Door$', at(2515, 9577), v => v.inv('Pebble') > 0, { maxFails: 4, until: v => v.free === 0 }),
+        ladderUp(
+            // up the ladder
+            'cellar-up',
+            at(2533, 9556),
+            (v) => v.inv('Pebble') > 0 && v.runs('cell-door') > 0,
+        ),
+        walk('settle', { x: 1, z: 2 }, undefined, F(2), { tolerance: 1 }),
+        search('stash'),
+    ],
+});
+`;
+
+describe('builder-made phases (conductor/plans/lib/phases.ts)', () => {
+    const tasks = [
+        { phase: 'crate', task: 'interact' },
+        { phase: 'cell-door', task: 'interact' },
+        { phase: 'cellar-up', task: 'interact' },
+        { phase: 'settle', task: 'travel' },
+        { phase: 'interact', task: 'interact' },
+        { phase: 'stash', task: 'interact' },
+    ];
+    const c = phaseConditions(BUILT, tasks);
+    const lines = BUILT.split('\n');
+
+    test("an imported builder's when, and its options' until and onFail; an alias is the builder", () => {
+        expect(c['cell-door']).toEqual({ when: "v.inv('Pebble') > 0", until: 'v.free === 0', onFail: null });
+        expect(c['cellar-up']).toEqual({
+            when: "v.inv('Pebble') > 0 && v.runs('cell-door') > 0",
+            until: null,
+            onFail: null,
+        });
+        expect(c.settle).toEqual({ when: null, until: null, onFail: "'continue'" });
+    });
+
+    test('its line is the builder call, not another phase(interact, ...) call', () => {
+        expect(lines[sourceLine(lines, 'cell-door', 'interact')]).toContain("door('cell-door'");
+        expect(lines[sourceLine(lines, 'cellar-up', 'interact')]).toContain('ladderUp(');
+        expect(lines[sourceLine(lines, 'settle', 'travel')]).toContain("walk('settle'");
+    });
+
+    test("a plan's own helper of a builder's name is no builder", () => {
+        expect(c.stash).toBeNull();
+    });
+
+    test("BUILDER_ARGS gives each builder's when and opts position as plans/lib/phases.ts declares them", () => {
+        const path = join(import.meta.dir, '../../../plans/lib/phases.ts');
+        const file = ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest, true);
+        const declared: Record<string, { when: number; opts: number }> = {};
+        for (const st of file.statements)
+            if (ts.isVariableStatement(st) && st.modifiers?.some(m => m.kind === ts.SyntaxKind.ExportKeyword))
+                for (const d of st.declarationList.declarations) {
+                    const fn = d.initializer;
+                    if (!ts.isIdentifier(d.name) || !fn || !ts.isArrowFunction(fn)) continue;
+                    const names = fn.parameters.map(p => p.name.getText(file));
+                    if (names.includes('when'))
+                        declared[d.name.text] = { when: names.indexOf('when'), opts: names.indexOf('opts') };
+                }
+        expect(declared).toEqual({ ...BUILDER_ARGS });
     });
 });
 

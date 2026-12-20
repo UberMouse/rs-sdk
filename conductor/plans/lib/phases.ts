@@ -31,7 +31,10 @@ type Buy = NonNullable<ShopIn['buy']>[number];
 /** `{ onFail: 'continue', maxFails: n }`: a phase whose failure hands the turn on, `n` in a row failing the plan. */
 export const F = (n: number) => ({ onFail: 'continue', maxFails: n }) as const;
 
-/** A spot (x, z) with that tolerance; the floor only when given. */
+/**
+ * A spot (x, z) with that tolerance; the floor only when given. The tolerance defaults to 1, not the schema's 3: a
+ * bare `{ x, z }` (tolerance 3) becomes `at(x, z, 3)`, never `at(x, z)`.
+ */
 export const at = (x: number, z: number, tolerance = 1, level?: number): At =>
     level === undefined ? { x, z, tolerance } : { x, z, level, tolerance };
 /** The tile (x, z); the floor only when given. */

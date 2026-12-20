@@ -596,7 +596,8 @@ and the lib lacks stays in the plan file.
 - **`phases.ts`**: builders for the repeated phase shapes, `(name, ...target, when, opts?,
 extra?)`, each `phase(task, params, { ...opts, name, when })` with params type-checked. They set
   no option you did not pass: `F(n)` is `{ onFail: 'continue', maxFails: n }`. `at(x, z, tol = 1,
-level?)` and `tile(x, z, level?)` hold a floor only when given. `talkTo` (talk to `{ npc, at }`),
+level?)` and `tile(x, z, level?)` hold a floor only when given. Mind `at`'s tolerance default of 1, where the `at`
+  schema's is 3: a bare `{ x, z }` migrates to `at(x, z, 3)`, not `at(x, z)`. `talkTo` (talk to `{ npc, at }`),
   `dialog` (talk `continue: true`), `talkUse` (talk's `use` on a loc); `locOp` (any loc option),
   `ladderUp`, `ladderDown`, `stairs`, `openLoc`, `search`, `interactUse`, `itemOp`, `eat`; `walk`,
   `flee` (travel `flee: true`); `bankAt(name, area, { keep, take })` with `one(...items)` and
@@ -610,7 +611,8 @@ pred], ...])` is the `[v.quest(id), ...(pred(v) ? tag : '')].join('|')` progress
 
 The plan lint (`lib/plan-lint.ts`) refuses a relative import in a plan, and `test/plans.test.ts`
 lints each lib module against every plan that imports it, so a phase name a shared module uses is
-checked against each of those plans.
+checked against each of those plans. The plan viewer (`tools/plan-view/source.ts`) finds a builder-made phase by
+the builder call naming it and shows its `when` argument and its options' `until` and `onFail`.
 
 ## Goals: how the conductor and task-runners split the work
 
