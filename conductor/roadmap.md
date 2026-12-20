@@ -17,6 +17,16 @@ explores only the gaps: Slayer (new), Runecraft, the Herblore loop, Magic/Smithi
 HP 82 riding along), Fletching 40 -> 99 (`fletch-99`, ~45 min), Crafting 80 (`crafting80`, 28 min). Left (XP to 99): Strength 908k, Defence 909k,
 Prayer 918k, Slayer 931k, Magic 977k, Mining 990k, Smithing / Herblore / Runecraft / Ranged ~998k, HP 671k, Crafting 721k, Attack 189k.
 
+**Status 2026-12-20 15:55 (retro #5): total 1426/1980, 49.2% of max XP.** Since retro #4: Slayer 60 -> 64 (two script faults, one death), Runecraft 1 -> 69
+(air altar, no Earth talisman), Strength 74 -> 88 and HP 89 from the fights. **Re-ordered by wall-clock to max** (the bot is the only serial resource; author
+and review time is parallel, so never leave it idle while an author is in flight):
+A. **Runecraft 69 -> 99 on the earth altar (in flight)**: the runner re-hunts the talisman with free slots, then runs `earth-runecraft` (28 essence,
+   292k/h measured on a worker). The air run's 91k/h is explained by air (5 vs 6.5 xp/ess), 24 essence and its trip; it is not the earth price. Conductor
+   check: the earth run's RC/h after ~20 min from its digest; below 200k/h, stop it and switch to B.
+B. **Then the quest lump sweep (Next goals 1 below)**: ~5M XP in 3-4 h. Order vs Runecraft does not change total time to max (both are needed), so it
+   goes next, while Chaeldar lands.
+C. Slayer 64 -> 99 via Chaeldar stays the long pole (11-13 h); land the plan, then run it unattended with the watchdog.
+
 **Next goals, in order** (milestone goals; cheapest XP/min first, the melee-dependent pole last because chaos-druid herb
 rate scales with melee: 126/203/247 herbs/h at melee 40/60/85):
 0. **Preflight fix first** (task-author, see Backlog Retro #4 (1)): 5 of 11 fletch-craft runs died on an axe, knife or coins left in the bank.
@@ -111,6 +121,24 @@ Plague City's dig blocks Plague City. Other top quest XP after the route: Dragon
 ## Backlog
 
 Tasks the catalog needs, roughly in the order the account needs them. Each line: what, why,
+- **Retro #5 (conductor4, 2026-12-20 13:12-15:55; goals slayer75, runecraft99, Chaeldar authoring)**:
+  - **(1) Runecraft price vs reality (experiment first)**: air plan 126k RC in 81 min (journal 15:31), the `stats` row for it reads 45k RC/h over 162 min incl.
+    the earlier run; roadmap Max route says 292k/h. Causes to separate: altar (air 5 vs earth 6.5 xp/ess), 24 not 28 essence (`stop-full: inventory full: 24
+    ores`, 83 of 85 trips), trip time 1.9 min vs ~0.9 min priced. Task-author: the pack should hold 28 essence (deposit the pickaxe? mine with the
+    pickaxe equipped; wield it, leave the talisman in the bank once the altar is reached by the ruins click) = +17% for free.
+  - **(2) Talisman hunt cost 40 min + a full pack** (journal 15:32-15:52 `hunt-talisman`: +140k Strength, so not wasted XP, but zero RC); the drop left on the
+    ground by combat `onFull: continue`. In flight: RESULT warning. Add: any plan with an item-gated phase fetches the item through `kit` or a
+    banked-item check at plan start, so a missing talisman fails in preflight, not after 40 min of runs.
+  - **(3) Script faults each cost a run or a death**: Vannaka refusal (fixed c3dc9f5b2), Canifis bank walk `No path to (3512,3480) from (3422,3564)`,
+    Tower exit at HP 15 with no food killed the bot and lost a gem, helm, amulet, shield (fixed 1ac705e15). Rule for the Chaeldar plan: every phase that
+    leaves a dungeon has a preflight food count, and a plan run on the main account for the first time goes `--until minutes:10` with a digest.
+  - **(4) Review spend still above the retro #3 rule**: 18 task-reviewer + 3 verifiers + 5 general-purpose wrappers, 4 landings (watchdog 10 found/3 fixed,
+    kit 12/8, restock 6/3), vs one runner. Apply the rule: tooling-only diffs and diffs < 100 lines get contract + robustness lenses only.
+    Task-author 9 agents 59M cache-read; the Chaeldar author alone 29M (+12.5M gap-fix): give it a milestone cut like Vannaka's.
+  - **(5) Stale facts**: `save.ts snapshot: save version 10 is newer than the engine's 9` (main turn 89) means the saves tool and engine disagree on
+    version; fix or the library loads of worker saves break silently.
+- **Experiment (retro #5)**: the earth-altar price (292k/h, worker) is checked on the main run's first ~20 min instead of a separate worker run; below
+  200k/h, evaluate nature/cosmic/law altars (9/8/9.5 xp per essence) behind their quests before the remaining XP.
 - **Retro #4 (conductor4, 2026-12-20 08:18-13:10; goals slayer60, slayer-gear review, fletch-craft)**:
   - **(1) Plans fail preflight on tools the previous goal banked (task-author + engine, systemic)**: fletch-craft 11 runs, 5 died on a kit item
     (journal 11:52 `chop-lumbridge: preflight: no axe in inventory or equipped`; 11:52 `plan needs 1 Adamant axe (held 0, bank 0)`; 12:01
