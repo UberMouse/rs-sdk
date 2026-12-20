@@ -678,4 +678,18 @@ export default definePlan({
         }),
     ],
     until: v => v.questDone(ID),
+    // The quest tab and the map pieces, keys and shield gathered; planks, coins and the maze walk do not count.
+    progress: v =>
+        [
+            v.quest(ID),
+            hired(v) ? 'hired' : '',
+            key(v) ? 'key' : '',
+            p1(v) > 0 ? 'p1' : '',
+            p2(v) > 0 ? 'p2' : '',
+            p3(v) > 0 ? 'p3' : '',
+            four(v) ? 'four' : '',
+            map(v) ? 'map' : '',
+            shieldHeld(v) ? 'shield' : '',
+            given(v) ? 'given' : '',
+        ].join('|'),
 });

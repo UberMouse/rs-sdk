@@ -63,6 +63,8 @@ export default definePlan({
         'Clock Tower: Kojo, red/black/white (rat poison on the trough)/blue (surface ladder 2621,3261, secret wall) cogs from the dungeon to their spindles, Kojo.',
     requires: { ...QUEST_TAB_REQUIRED },
     until: v => v.questDone(ID),
+    // The quest tab and the cogs already placed: fetching and climbing cycles do not count.
+    progress: v => [v.quest(ID), ...['red', 'black', 'blue', 'white'].filter(c => placed(v, c))].join('|'),
     phases: [
         phase(
             combat,

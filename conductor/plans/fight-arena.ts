@@ -285,4 +285,16 @@ export default definePlan({
         ),
     ],
     until: v => v.questDone(ID),
+    // The quest tab and the story markers (the fights fall in order); eating and walking cycles do not count.
+    progress: v =>
+        [
+            v.quest(ID),
+            armourWorn(v) ? 'armour' : '',
+            sawDrunk(v) ? 'drunk' : '',
+            keys(v) > 0 ? 'keys' : '',
+            ogreDown(v) ? 'ogre' : '',
+            jailed(v) ? 'jailed' : '',
+            scorpionDown(v) ? 'scorpion' : '',
+            bouncerDown(v) ? 'bouncer' : '',
+        ].join('|'),
 });

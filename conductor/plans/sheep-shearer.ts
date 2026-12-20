@@ -39,6 +39,9 @@ export default definePlan({
     description:
         'Sheep Shearer: Fred, shear 20 wool in his pen, spin it at the Lumbridge Castle wheel, hand in 20 balls.',
     requires: { ...QUEST_TAB_REQUIRED },
+    // The quest tab, then the wool gathered (any, half the 20) and the balls spun.
+    progress: v =>
+        [v.quest(ID), wool(v) > 0 ? 'wool' : '', wool(v) >= 10 ? 'half' : '', balls(v) > 0 ? 'balls' : ''].join('|'),
     until: v => v.questDone(ID),
     phases: [
         phase(

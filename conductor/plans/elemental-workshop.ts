@@ -348,4 +348,13 @@ export default definePlan({
         ),
     ],
     until: done,
+    // The quest tab, the workshop and the quest items made; puzzle turns and retries do not count.
+    progress: v =>
+        [
+            v.quest(ID),
+            inWorkshop(v) ? 'workshop' : '',
+            ore(v) > 0 ? 'ore' : '',
+            bar(v) > 0 ? 'bar' : '',
+            bowls(v) > 0 ? 'bowl' : '',
+        ].join('|'),
 });

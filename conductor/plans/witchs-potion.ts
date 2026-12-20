@@ -33,6 +33,17 @@ export default definePlan({
     description:
         "Witch's Potion: Hetty, rat's tail, onion field, eye of newt at Betty's, hand in, drink from the cauldron.",
     requires: QUEST_TAB_REQUIRED,
+    // The quest tab and the four ingredients as they are fetched, then Hetty's give and the drink.
+    progress: v =>
+        [
+            v.quest(ID),
+            hasTail(v) ? 'tail' : '',
+            hasBurnt(v) ? 'meat' : '',
+            hasOnion(v) ? 'onion' : '',
+            hasNewt(v) ? 'newt' : '',
+            v.runs('give') > 0 ? 'give' : '',
+            v.runs('drink') > 0 ? 'drink' : '',
+        ].join('|'),
     until: v => v.questDone(ID),
     phases: [
         phase(interact, DRINK, { name: 'drink-b', when: v => v.runs('drink') > 0, maxFails: 3 }),

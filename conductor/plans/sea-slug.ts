@@ -43,6 +43,28 @@ export default definePlan({
     description:
         'Sea Slug: Caroline, Holgart boat with swamp paste, Kennith, Kent on the island, Bailey torch, glass and sticks lit, ladder, panel, crane, home.',
     requires: { ...QUEST_TAB_REQUIRED },
+    // The quest tab and the phases that have run once each, in quest order, and the torch lit.
+    progress: v =>
+        [
+            v.quest(ID),
+            ...[
+                'caroline',
+                'holgart1',
+                'holgart2',
+                'kennith1',
+                'sail',
+                'kent',
+                'back',
+                'bailey',
+                'ladder',
+                'kennith2',
+                'panel',
+                'kennith3',
+                'crane',
+                'home',
+            ].map(p => (ran(v, p) ? p : '')),
+            litTorch(v) > 0 ? 'torch' : '',
+        ].join('|'),
     until: v => v.questDone(ID),
     phases: [
         phase(talk, { continue: true }, { name: 'dialog', when: v => v.state.dialog.isOpen, onFail: 'continue' }),

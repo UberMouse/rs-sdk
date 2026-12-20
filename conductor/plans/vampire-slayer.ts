@@ -163,5 +163,14 @@ export default definePlan({
             { name: 'morgan', when: v => v.quest(ID) === 'none' },
         ),
     ],
+    // The quest tab, the three things the Count needs as they are gathered, and the crypt.
+    progress: v =>
+        [
+            v.quest(ID),
+            v.inv('Garlic') > 0 ? 'garlic' : '',
+            v.inv('Hammer') > 0 ? 'hammer' : '',
+            v.inv('Stake') > 0 ? 'stake' : '',
+            inCrypt(v) ? 'crypt' : '',
+        ].join('|'),
     until: v => v.questDone(ID),
 });

@@ -78,6 +78,22 @@ export default definePlan({
             (v.inv('Bread') > 0 && v.inv('Tinderbox') > 0 && bucket(v) > 0),
     },
     until: v => done(v),
+    // The quest tab, the story markers and the quest items held; the walking and fetching cycles do not count.
+    progress: v =>
+        [
+            v.quest(ID),
+            gawainDone(v) ? 'gawain' : '',
+            lancelotDone(v) ? 'lancelot' : '',
+            morganSeen(v) ? 'morgan' : '',
+            ladySeen(v) ? 'lady' : '',
+            altarSeen(v) ? 'altar' : '',
+            boundSeen(v) ? 'bound' : '',
+            freedSeen(v) ? 'freed' : '',
+            repel(v) > 0 ? 'repellent' : '',
+            wax(v) > 0 ? 'wax' : '',
+            candle(v) + lit(v) > 0 ? 'candle' : '',
+            exc(v) > 0 ? 'excalibur' : '',
+        ].join('|'),
     phases: [
         // --- open dialogs left by interact / combat, answered first ---
         phase(

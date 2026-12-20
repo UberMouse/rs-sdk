@@ -35,6 +35,14 @@ export default definePlan({
     description:
         'Tribal Totem: Kangai Mau, ship to Ardougne, RPDT crate label swapped, Cromperty teleport into Handelmort Mansion, KURT door, trapped stairs searched, chest, ship back, Kangai Mau.',
     requires: { ...QUEST_TAB_REQUIRED },
+    // The quest tab, the totem and its label, and the side of the sea or the mansion floor the bot is on.
+    progress: v =>
+        [
+            v.quest(ID),
+            has(v, LABEL) ? 'label' : '',
+            has(v, TOTEM) ? 'totem' : '',
+            inMansion(v) ? 'mansion' : upstairs(v) ? 'upstairs' : brimhaven(v) ? 'brimhaven' : 'ardougne',
+        ].join('|'),
     until: v => v.questDone(ID),
     phases: [
         phase(

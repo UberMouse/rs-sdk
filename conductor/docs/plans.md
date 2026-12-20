@@ -112,10 +112,10 @@ export default definePlan({
 
 - `phase(task, params, opts?)` takes the task's default export, so `params` is type-checked
   against `z.input<typeof task.params>`. `opts`: `{ name?, when?, until?, onFail?, maxFails?,
-  settle? }`; `name` defaults to the task's name and must be unique in the plan when a task appears
+settle? }`; `name` defaults to the task's name and must be unique in the plan when a task appears
   twice (two bank phases).
 - `definePlan({ name, description?, phases, until?, requires?, defaults?, settle?, needs?,
-  needsUnless?, method? })`. The plan's own `until(v)` ends the whole plan `done`. `requires` maps what the plan needs throughout to a predicate
+needsUnless?, method? })`. The plan's own `until(v)` ends the whole plan `done`. `requires` maps what the plan needs throughout to a predicate
   (`'combat level 5+'` above: the walk between the spots passes Giant spiders that attack lower
   levels): each is checked before every phase choice, and one that does not hold ends the plan
   `failed` with `plan requires <key>`. A `when` on every phase would refuse the same, but only as
@@ -145,28 +145,28 @@ export default definePlan({
 Predicates get one read-only view and must be pure: no I/O, no clock, no state of their own. That
 keeps every phase choice re-derivable from a run's recorded states.
 
-| Member              | Meaning                                                                 |
-| ------------------- | ----------------------------------------------------------------------- |
-| `v.state`           | the current `BotWorldState`, for anything below not covering it         |
-| `v.inv(item)`       | inventory count; `item` is an exact name (case-insensitive) or a RegExp |
-| `v.full` / `v.free` | every slot used / free slots                                            |
-| `v.bank(item)`      | bank count as last seen open during this plan; `undefined` before that  |
-| `v.level(skill)`    | base level                                                              |
-| `v.hp`              | `{ current, max }`                                                      |
-| `v.quest(id)`       | `'none'`, `'started'` or `'done'` from the quest tab (see below)        |
-| `v.questDone(id)`   | the quest tab shows the quest green                                     |
-| `v.runs(phase)`     | times that phase has run in this plan                                   |
-| `v.last`            | the previous phase's `{ phase, status, reason, code?, endedBy? }`, or `null`; branch on `code` (an outcome the task declares, see `--list <task>`), never on `reason` text |
-| `v.x` / `v.z`       | the player's tile; `v.floor` its level (0 the surface); 0 with no player |
-| `v.within(spot)`    | at `spot` (`{ x, z, radius?, tolerance?, level? }`, an `area` or `at` param), Chebyshev; with neither `radius` nor `tolerance`, the exact tile |
-| `v.held(item)`      | count in the pack plus worn; `v.worn(item)` worn only (`v.inv` is the pack only) |
-| `v.npcs(name, within?)` / `v.locs(...)` | nearby NPCs / locs of that name, at most `within` tiles away |
-| `v.ground(item, within?)` | ground piles of that name (piles, not the items stacked in them)  |
-| `v.said(pattern, sinceTicks?)` | a recent dialog line or page, the open dialog or a game message matches; `sinceTicks` filters the recent pages and messages, never the open dialog |
-| `v.lastDone(...names)` / `v.lastFailed(...names)` | the previous run ended `done` / `failed` or `stuck`, as one of `names` when given; an unknown name throws |
-| `v.combatLevel` / `v.coins` | the player's combat level; Coins in the pack                    |
-| `v.questStarted(id)` | the quest tab shows the quest yellow                                   |
-| `v.slayer` | the Slayer task as the game last said it in a state this plan run read: `{ name, key, count, left }` (`key` is the name lower-cased, `'hill giants'`), `null` once it said there is none (completion message, or the gem), `undefined` before it said anything (see below) |
+| Member                                            | Meaning                                                                                                                                                                                                                                                                    |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `v.state`                                         | the current `BotWorldState`, for anything below not covering it                                                                                                                                                                                                            |
+| `v.inv(item)`                                     | inventory count; `item` is an exact name (case-insensitive) or a RegExp                                                                                                                                                                                                    |
+| `v.full` / `v.free`                               | every slot used / free slots                                                                                                                                                                                                                                               |
+| `v.bank(item)`                                    | bank count as last seen open during this plan; `undefined` before that                                                                                                                                                                                                     |
+| `v.level(skill)`                                  | base level                                                                                                                                                                                                                                                                 |
+| `v.hp`                                            | `{ current, max }`                                                                                                                                                                                                                                                         |
+| `v.quest(id)`                                     | `'none'`, `'started'` or `'done'` from the quest tab (see below)                                                                                                                                                                                                           |
+| `v.questDone(id)`                                 | the quest tab shows the quest green                                                                                                                                                                                                                                        |
+| `v.runs(phase)`                                   | times that phase has run in this plan                                                                                                                                                                                                                                      |
+| `v.last`                                          | the previous phase's `{ phase, status, reason, code?, endedBy? }`, or `null`; branch on `code` (an outcome the task declares, see `--list <task>`), never on `reason` text                                                                                                 |
+| `v.x` / `v.z`                                     | the player's tile; `v.floor` its level (0 the surface); 0 with no player                                                                                                                                                                                                   |
+| `v.within(spot)`                                  | at `spot` (`{ x, z, radius?, tolerance?, level? }`, an `area` or `at` param), Chebyshev; with neither `radius` nor `tolerance`, the exact tile                                                                                                                             |
+| `v.held(item)`                                    | count in the pack plus worn; `v.worn(item)` worn only (`v.inv` is the pack only)                                                                                                                                                                                           |
+| `v.npcs(name, within?)` / `v.locs(...)`           | nearby NPCs / locs of that name, at most `within` tiles away                                                                                                                                                                                                               |
+| `v.ground(item, within?)`                         | ground piles of that name (piles, not the items stacked in them)                                                                                                                                                                                                           |
+| `v.said(pattern, sinceTicks?)`                    | a recent dialog line or page, the open dialog or a game message matches; `sinceTicks` filters the recent pages and messages, never the open dialog                                                                                                                         |
+| `v.lastDone(...names)` / `v.lastFailed(...names)` | the previous run ended `done` / `failed` or `stuck`, as one of `names` when given; an unknown name throws                                                                                                                                                                  |
+| `v.combatLevel` / `v.coins`                       | the player's combat level; Coins in the pack                                                                                                                                                                                                                               |
+| `v.questStarted(id)`                              | the quest tab shows the quest yellow                                                                                                                                                                                                                                       |
+| `v.slayer`                                        | the Slayer task as the game last said it in a state this plan run read: `{ name, key, count, left }` (`key` is the name lower-cased, `'hill giants'`), `null` once it said there is none (completion message, or the gem), `undefined` before it said anything (see below) |
 
 `v.quest` and `v.questDone` take the id of `conductor/lib/quests.ts` (the content's `questlist:` name:
 `imp`, `runemysteries`, `priest`, `fortress`, ...; an unknown id throws). Quest varps are not sent to the
@@ -270,7 +270,9 @@ progress (...): <names>`) if any ended failed or stuck, a real stall. It catches
 
 - **loop**: the last phase runs repeat a cycle of at most 4 phases, 3 times over at least 2 minutes, with the
   plan's progress unmoved. The waterfall run's fish/bank loop fires at the third cycle.
-- **stall**: progress unmoved for 30 minutes.
+- **stall**: progress unmoved for 30 minutes; or, with no history needed, for 8 minutes while the running phase has
+  run that long and gained XP only in skills that are not the goal's (`chicken` fighting while Thieving stands still).
+  A phase with no XP at all is `idle`'s, not judged here.
 - **idle**: the running phase's task log shows the same step counts and XP for 6 minutes, or wrote nothing.
 - **overrun**: the running phase has taken over 4x its longest earlier run (this plan run, or any plan log's
   runs of the same task and phase name) and at least 5 minutes.
@@ -285,8 +287,10 @@ that is read from the settled state with no extra state read to put a replay out
 phase run is the next select's. An old log with neither has no loop judgement unless its phase-ends carry XP.
 
 `--exit-on-finding` (with `--watch`) is for an agent that cannot use Monitor: it prints the findings and an
-evidence block (log paths, last phase runs, signatures) and exits 2, or exits 0 when the run ends, so a plain
-background command wakes the agent. `--ignore` drops a signal judged a false alarm; `--since-last` skips a
+evidence block (log paths, last phase runs, signatures) and exits 2, or exits 0 when every listed bot's run has ended with a result (or none appeared within 2 minutes), so a plain
+background command wakes the agent. A run whose process died without a result, seen by this watcher (live to it, or its log written after the watcher started; a deliberate stop leaves the same log, so a run already dead at the first check is no run), is a crash: an `idle` line
+(`process <pid> died without a result (last event <iso>)`, never ignorable) and exit 2. `--json` cannot be combined
+with `--exit-on-finding` or `--since-last`. `--ignore` drops a signal judged a false alarm; `--since-last` skips a
 finding another watcher reported in the last 10 minutes (seen-file `conductor/runs/<bot>/.watchdog-seen.json`).
 Escalation: the runner's watchdog first, the conductor's (under Monitor) as the backstop.
 

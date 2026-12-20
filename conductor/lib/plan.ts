@@ -975,14 +975,23 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
             const observes = entry?.phase.task.observes === true;
             // A look between an acting run and the next leaves that run's skip for the next acting selection.
             if (!observes) skip = null;
-            const progress = def.progress;
+            // A throwing progress is the watchdog's signal lost, not the plan's problem: logged as null.
+            let progress: string | number | null = null;
+            let progressError: string | undefined;
+            if (def.progress)
+                try {
+                    progress = def.progress(v);
+                } catch (e) {
+                    progressError = errMessage(e);
+                }
             emit({
                 type: 'select',
                 phase: entry?.phase.name ?? null,
                 checks,
                 reads,
                 ...(planUntil && { planReads }),
-                ...(progress && { progress: ask(null, 'progress', () => progress(v)) }),
+                ...(def.progress && { progress }),
+                ...(progressError !== undefined && { progressError }),
                 last,
                 inventory: inventoryCounts(s),
                 free: v.free,

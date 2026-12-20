@@ -101,6 +101,21 @@ export default definePlan({
         'coins for the four fares (120+) unless the quest is far on': v => coins(v) >= 30 || done(v) || grail(v) > 0,
     },
     until: v => done(v),
+    // The quest tab, the story markers and the key items held; walking and fighting cycles do not count.
+    progress: v =>
+        [
+            v.quest(ID),
+            merlinSeen(v) ? 'merlin' : '',
+            croneSeen(v) ? 'crone' : '',
+            fishSeen(v) ? 'fisher' : '',
+            ringSeen(v) ? 'castle' : '',
+            fkSeen(v) ? 'knight' : '',
+            excTotal(v) > 0 ? 'excalibur' : '',
+            whistles(v) > 0 ? 'whistle' : '',
+            napkin(v) > 0 ? 'napkin' : '',
+            bell(v) > 0 ? 'bell' : '',
+            grail(v) > 0 ? 'grail' : '',
+        ].join('|'),
     phases: [
         // The whistle room (south of the door) has no walk out: pass back through the door, which swings the player north.
         phase(

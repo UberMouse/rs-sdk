@@ -12,32 +12,39 @@
 // false alarm. `--since-last` keeps a seen-file per bot so two watchers on one bot do not both report a finding the
 // other reported in the last REPORT_AGAIN_MS. The signals and thresholds are in lib/run-watchdog.ts.
 //
-// A live run is one of the bot's newest plan logs with no `result` event whose `run-task.ts` process (the pid in the
-// log's `source` event) is still running, or, for a log with no pid, one written to in the last LIVE_LOG_MS. A plain
-// task run (no plan) is not checked: the engine's own watchdog covers one task. It never connects to the bot and writes only the seen-file.
+// A bot's run is its newest plan log. It is live when the log has no `result` event and its `run-task.ts <bot>`
+// process (the pid in the log's `source` event) still runs, or, for a log with no pid, was written to in the last
+// LIVE_LOG_MS. With no `result` and a dead process (and a log written in the last CRASH_REPORT_MS) the run crashed:
+// that is reported as an `idle` line ("process <pid> died without a result") and exits 2 under --exit-on-finding. Exit
+// 0 comes only when the bots' runs have all ended with a result, or none appeared within NO_RUN_GRACE_MS. A plain task
+// run (no plan) is not checked: the engine's own watchdog covers one task. `--json` cannot be combined with
+// --exit-on-finding or --since-last. It never connects to the bot and writes only the seen-file.
 
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { REPO_ROOT } from '../lib/env';
 import {
     type Finding,
     type HistoryEntry,
     type LogEvent,
+    type RunStatus,
+    SIGNALS,
     check,
+    crashFinding,
     evidenceBlock,
     historyOf,
+    isRunTaskOf,
+    lastPhaseEvent,
+    mayExitClean,
     parseNdjson,
+    runStatus,
 } from '../lib/run-watchdog';
+import { claimSeen } from '../lib/watchdog-seen';
 import { errMessage, fail, parseCli } from '../lib/util';
 
 const usage =
     'usage: bun conductor/tools/watchdog.ts <bot>... [--watch [--interval <s>] [--exit-on-finding]] [--ignore <signal>]... [--since-last] [--json] [--root <checkout>]';
-const LIVE_LOG_MS = 10 * 60_000;
 const DEFAULT_INTERVAL_S = 60;
-/** A finding another watcher reported (--since-last) is reported again after this, if the run still shows it. */
-const REPORT_AGAIN_MS = 10 * 60_000;
-/** With --exit-on-finding: how long to wait for a bot's plan run to appear before exiting 0. */
-const NO_RUN_GRACE_MS = 2 * 60_000;
 
 const { values, positionals: bots } = parseCli(
     {
@@ -55,6 +62,8 @@ if (bots.length === 0) fail(usage, 2);
 const root = values.root ?? REPO_ROOT;
 const intervalS = values.interval === undefined ? DEFAULT_INTERVAL_S : Number(values.interval);
 if (!(intervalS > 0)) fail(`bad --interval "${values.interval}"\n${usage}`, 2);
+if (values.json && (values['exit-on-finding'] || values['since-last']))
+    fail(`--json prints every finding and cannot be combined with --exit-on-finding or --since-last\n${usage}`, 2);
 
 const read = (file: string): LogEvent[] => {
     try {
@@ -64,11 +73,11 @@ const read = (file: string): LogEvent[] => {
     }
 };
 
-/** Whether the run-task.ts process that wrote a log (its `source` event's pid) is still running. */
-function processAlive(pid: unknown): boolean {
+/** Whether the process `pid` is a run-task.ts run of `bot`. */
+function processAlive(pid: unknown, bot: string): boolean {
     if (typeof pid !== 'number') return false;
     try {
-        return readFileSync(`/proc/${pid}/cmdline`, 'utf8').includes('run-task.ts');
+        return isRunTaskOf(readFileSync(`/proc/${pid}/cmdline`, 'utf8'), bot);
     } catch {
         return false;
     }
@@ -90,36 +99,42 @@ function loadHistory(): HistoryEntry[] {
         for (const f of files) {
             const file = join(dir, f);
             if (historyCache.has(file)) continue;
-            // a log still being written is read again next time, once it has a result
             const events = read(file);
-            historyCache.set(file, historyOf(file, events));
+            // only a finished log is cached: one still being written is read again next time
+            if (events.some(e => e.type === 'result')) historyCache.set(file, historyOf(file, events));
         }
     }
     return [...historyCache.values()].flat();
 }
 
+/** Bots seen with a live (or crashed) plan run, so the end of one can be told from none ever starting. */
+const seenLive = new Set<string>();
+const startedAt = Date.now();
+
 interface Run {
     file: string;
     events: LogEvent[];
+    status: RunStatus;
+    pid: unknown;
 }
 
-/** The bot's newest plan log, when it has no result and its process runs (or, with no pid, it was written lately). */
-function liveRun(bot: string): Run | null {
+/** The bot's newest plan log with its status: older logs are history, not the bot's current run. */
+function newestRun(bot: string): Run | null {
     const dir = join(root, 'conductor/runs', bot);
     if (!existsSync(dir)) return null;
-    const files = readdirSync(dir)
+    const newest = readdirSync(dir)
         .filter(f => /-plan-.*\.ndjson$/.test(f))
         .sort()
-        .toReversed();
-    for (const f of files.slice(0, 3)) {
-        const file = join(dir, f);
-        const events = read(file);
-        if (events.some(e => e.type === 'result')) continue;
-        const pid = events.find(e => e.type === 'source')?.pid;
-        if (pid === undefined ? Date.now() - statSync(file).mtimeMs < LIVE_LOG_MS : processAlive(pid))
-            return { file, events };
-    }
-    return null;
+        .at(-1);
+    if (!newest) return null;
+    const file = join(dir, newest);
+    const events = read(file);
+    const pid = events.find(e => e.type === 'source')?.pid;
+    const mtimeMs = statSync(file).mtimeMs;
+    // a crash counts only when this watcher saw it: the bot was live to it, or the log was written since it started
+    const witnessed = seenLive.has(bot) || mtimeMs >= startedAt;
+    const status = runStatus(events, pid, processAlive(pid, bot), Date.now() - mtimeMs, witnessed);
+    return { file, events, status, pid };
 }
 
 interface Checked {
@@ -127,13 +142,23 @@ interface Checked {
     events: LogEvent[];
     planFile: string;
     phaseFile?: string;
+    /** The run's process died without a result. */
+    crashed: boolean;
 }
 
-/** The bot's live plan run checked, or null when it has none. */
+/** The bot's live or crashed plan run checked, or null when it has neither. */
 function checkBot(bot: string, history: () => HistoryEntry[]): Checked | null {
-    const planRun = liveRun(bot);
+    const planRun = newestRun(bot);
     if (!planRun) return null;
-    const last = [...planRun.events].toReversed().find(e => e.type === 'phase-start' || e.type === 'phase-end');
+    if (planRun.status === 'crashed')
+        return {
+            findings: [crashFinding(planRun.events, planRun.pid as number)],
+            events: planRun.events,
+            planFile: planRun.file,
+            crashed: true,
+        };
+    if (planRun.status !== 'live') return null;
+    const last = lastPhaseEvent(planRun.events);
     const phaseFile = last?.type === 'phase-start' ? String(last.logFile) : undefined;
     const findings = check({
         events: planRun.events,
@@ -142,51 +167,39 @@ function checkBot(bot: string, history: () => HistoryEntry[]): Checked | null {
         history: history(),
         now: Date.now(),
     });
-    return { findings, events: planRun.events, planFile: planRun.file, ...(phaseFile && { phaseFile }) };
+    return {
+        findings,
+        events: planRun.events,
+        planFile: planRun.file,
+        crashed: false,
+        ...(phaseFile && { phaseFile }),
+    };
 }
 
 /** Findings already reported, per bot, in conductor/runs/<bot>/.watchdog-seen.json: id -> when first reported. */
 const seenPath = (bot: string) => join(root, 'conductor/runs', bot, '.watchdog-seen.json');
-function readSeen(bot: string): Record<string, number> {
-    try {
-        return JSON.parse(readFileSync(seenPath(bot), 'utf8')) as Record<string, number>;
-    } catch {
-        return {};
-    }
-}
-function writeSeen(bot: string, seen: Record<string, number>): void {
-    try {
-        writeFileSync(seenPath(bot), JSON.stringify(seen));
-    } catch {
-        // no runs dir: nothing to remember
-    }
-}
 
 const ignored = new Set(values.ignore ?? []);
 for (const sig of ignored)
-    if (!['loop', 'stall', 'idle', 'overrun'].includes(sig)) fail(`bad --ignore "${sig}"\n${usage}`, 2);
+    if (!(SIGNALS as readonly string[]).includes(sig)) fail(`bad --ignore "${sig}"\n${usage}`, 2);
 const exitOnFinding = values['exit-on-finding'] === true;
 if (exitOnFinding && !values.watch) fail(`--exit-on-finding needs --watch\n${usage}`, 2);
 
 const printed = new Set<string>();
-/** Bots seen with a live run, and the ticks a bot has had none while never seen live. */
-const wasLive = new Set<string>();
-const startedAt = Date.now();
 
 function once(): void {
     let history: HistoryEntry[] | null = null;
     const lazy = () => (history ??= loadHistory());
     const all: { bot: string; f: Finding; c: Checked }[] = [];
-    const ended: string[] = [];
+    const live = new Set<string>();
     for (const bot of bots) {
         try {
             const c = checkBot(bot, lazy);
-            if (!c) {
-                if (wasLive.delete(bot)) ended.push(bot);
-                continue;
-            }
-            wasLive.add(bot);
-            for (const f of c.findings) if (!ignored.has(f.signal)) all.push({ bot, f, c });
+            if (!c) continue;
+            seenLive.add(bot);
+            if (!c.crashed) live.add(bot);
+            // a crash is never a false alarm to ignore
+            for (const f of c.findings) if (c.crashed || !ignored.has(f.signal)) all.push({ bot, f, c });
         } catch (e) {
             console.error(`watchdog ${bot}: ${errMessage(e)}`);
         }
@@ -195,22 +208,18 @@ function once(): void {
         console.log(JSON.stringify({ at: new Date().toISOString(), findings: all.map(x => ({ bot: x.bot, ...x.f })) }));
         return;
     }
-    const fresh: typeof all = [];
-    const seenByBot = new Map<string, Record<string, number>>();
-    for (const x of all) {
-        const id = `${x.bot}|${basename(x.c.planFile)}|${x.f.key}`;
-        if (values.watch && printed.has(id)) continue;
-        if (values['since-last']) {
-            const seen = seenByBot.get(x.bot) ?? readSeen(x.bot);
-            seenByBot.set(x.bot, seen);
-            // reported by another watcher lately: left to whoever it woke, until REPORT_AGAIN_MS passed
-            if (seen[id] !== undefined && Date.now() - seen[id]! < REPORT_AGAIN_MS) continue;
-            seen[id] = Date.now();
+    const idOf = (x: (typeof all)[number]) => `${x.bot}|${basename(x.c.planFile)}|${x.f.key}`;
+    let fresh = all.filter(x => !(values.watch && printed.has(idOf(x))));
+    if (values['since-last']) {
+        // reported by another watcher lately: left to whoever it woke, until REPORT_AGAIN_MS passed
+        const claimed = new Set<string>();
+        for (const bot of new Set(fresh.map(x => x.bot))) {
+            const ids = fresh.filter(x => x.bot === bot).map(idOf);
+            for (const id of claimSeen(seenPath(bot), ids, Date.now())) claimed.add(id);
         }
-        printed.add(id);
-        fresh.push(x);
+        fresh = fresh.filter(x => claimed.has(idOf(x)));
     }
-    for (const [bot, seen] of seenByBot) writeSeen(bot, seen);
+    for (const x of fresh) printed.add(idOf(x));
     for (const { bot, f } of fresh) console.log(`WATCHDOG ${bot} ${f.signal} ${f.plan} ${f.evidence}`);
     if (exitOnFinding && fresh.length > 0) {
         for (const bot of new Set(fresh.map(x => x.bot))) {
@@ -224,11 +233,9 @@ function once(): void {
         }
         process.exit(2);
     }
-    if (exitOnFinding) {
-        if (wasLive.size === 0 && (ended.length > 0 || Date.now() - startedAt > NO_RUN_GRACE_MS)) {
-            console.log(`watchdog: no live plan run left on ${bots.join(', ')}`);
-            process.exit(0);
-        }
+    if (exitOnFinding && mayExitClean({ bots, live, seenLive, startedAt, now: Date.now() })) {
+        console.log(`watchdog: no live plan run left on ${bots.join(', ')}`);
+        process.exit(0);
     }
 }
 

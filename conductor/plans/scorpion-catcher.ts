@@ -52,6 +52,22 @@ export default definePlan({
     description:
         'Scorpion Catcher: Thormac, a Seer, the scorpions in the Outpost, Taverley Dungeon and the Monastery upstairs, Thormac again.',
     requires: { ...QUEST_TAB_REQUIRED },
+    // The quest tab, the three scorpions caged (each id set is one), the keys and the dialog and message events.
+    progress: v =>
+        [
+            v.quest(ID),
+            hinted(v) ? 'hinted' : '',
+            joined(v) ? 'joined' : '',
+            gateOpened(v) ? 'gate' : '',
+            foundWall(v) ? 'wall' : '',
+            dusty(v) > 0 ? 'dusty' : '',
+            jail(v) > 0 ? 'jail' : '',
+            cellOpen(v) ? 'cell' : '',
+            hasA(v) ? 'A' : '',
+            hasB(v) ? 'B' : '',
+            hasC(v) ? 'C' : '',
+            full(v) ? 'full' : '',
+        ].join('|'),
     until: v => v.questDone(ID),
     phases: [
         phase(

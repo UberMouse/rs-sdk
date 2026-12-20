@@ -79,6 +79,19 @@ export default definePlan({
         'Biohazard: Elena, Jerico (bird feed, pigeons), the wall, the HQ stew and gown, the distillator, the vials via Rimmington to Varrock and Guidor, Elena, King Lathas.',
     requires: { ...QUEST_TAB_REQUIRED },
     until: v => done(v),
+    // The quest tab and the story's key items and events; the vial errands and walking cycles do not count.
+    progress: v =>
+        [
+            v.quest(ID),
+            hasFeed(v) ? 'feed' : '',
+            fed(v) ? 'fed' : '',
+            poisoned(v) ? 'poisoned' : '',
+            hasGown(v) ? 'gown' : '',
+            hasDistillator(v) ? 'distillator' : '',
+            allVials(v) ? 'vials' : '',
+            guidorDone(v) ? 'guidor' : '',
+            reported(v) ? 'reported' : '',
+        ].join('|'),
     phases: [
         // --- the finish: Elena, then King Lathas ---
         phase(

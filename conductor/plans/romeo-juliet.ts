@@ -106,5 +106,13 @@ export default definePlan({
             { name: 'romeo-probe', when: v => started(v) && noItems(v), onFail: 'continue', maxFails: 8 },
         ),
     ],
+    // The quest tab and the quest item in the pack (message, berries, potion) in the order they come.
+    progress: v =>
+        [
+            v.quest(ID),
+            v.inv('Message') > 0 ? 'message' : '',
+            v.inv('Cadava berries') > 0 ? 'berries' : '',
+            v.inv('Cadava potion') > 0 ? 'potion' : '',
+        ].join('|'),
     until: v => v.questDone(ID),
 });

@@ -189,4 +189,14 @@ export default definePlan({
         ),
     ],
     until: v => v.questDone(ID),
+    // The quest tab and the quest items held; mining and smelting cycles do not count.
+    progress: v =>
+        [
+            v.quest(ID),
+            v.inv('Redberry pie') > 0 ? 'pie' : '',
+            portrait(v) ? 'portrait' : '',
+            bars(v) >= 2 ? 'bars' : '',
+            blurite(v) ? 'blurite' : '',
+            sword(v) ? 'sword' : '',
+        ].join('|'),
 });

@@ -1,18 +1,31 @@
 import { describe, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import {
     check,
+    crashFinding,
     evidenceBlock,
+    isRunTaskOf,
+    lastPhaseEvent,
+    mayExitClean,
+    NO_RUN_GRACE_MS,
+    parseSeen,
+    pruneSeen,
+    REPORT_AGAIN_MS,
+    runStatus,
+    CRASH_REPORT_MS,
+    LIVE_LOG_MS,
     historyOf,
     type Finding,
     type HistoryEntry,
     IDLE_MS,
+    FAST_STALL_MS,
     type LogEvent,
     OVERRUN_FLOOR_MS,
     parseNdjson,
 } from '../../lib/run-watchdog';
+import { claimSeen } from '../../lib/watchdog-seen';
 
 // Trimmed copies of real plan logs and their phase task logs (conductor4, 2026-12-20); see the fixture folder.
 const DIR = join(import.meta.dir, '../fixtures/watchdog');
@@ -136,6 +149,16 @@ describe('the thieving-40 chicken phase that never looted', () => {
 
     test('is not idle: it gained XP the whole time', () => {
         expect(firstFinding(THIEVING40, 'idle')).toBeNull();
+    });
+
+    test('stalls fast with no baseline: Attack XP only, the goal (Thieving) unmoved, past 8 minutes', () => {
+        const hit = firstFinding(THIEVING40, 'stall', [])!;
+        const phaseStart = load(THIEVING40).find(e => e.type === 'phase-start')!.t;
+        expect(hit.f.evidence).toMatch(
+            /^chicken running \d+m, gained XP only in other skills \(Attack \+\d+.*\) and goal progress unmoved/,
+        );
+        expect(hit.t - phaseStart).toBeGreaterThan(FAST_STALL_MS);
+        expect(hit.t - phaseStart).toBeLessThan(FAST_STALL_MS + 2 * 60_000);
     });
 
     test('the log ends in an error result, so the watchdog has nothing to say about a finished run', () => {
@@ -275,7 +298,137 @@ describe('the command', () => {
         expect(run(root).stdout.toString()).toContain('WATCHDOG botx loop');
     });
 
+    test('a plan whose process died without a result is a crash: an idle line and exit 2', () => {
+        const root = live();
+        const file = join(root, 'conductor/runs/botx', WATERFALL);
+        // a pid no process has
+        const lines = readFileSync(file, 'utf8').split('\n').filter(Boolean);
+        lines.splice(1, 0, JSON.stringify({ t: 1, type: 'source', pid: 2 ** 22 + 1 }));
+        writeFileSync(file, lines.join('\n') + '\n');
+        // a log already dead when the watcher starts (a deliberate stop) is no run and no crash
+        const before = run(root);
+        expect(before.exitCode).toBe(0);
+        expect(before.stdout.toString()).toBe('');
+        // one written after the watcher started died under it
+        const later = new Date(Date.now() + 60_000);
+        utimesSync(file, later, later);
+        const r = run(root, '--watch', '--exit-on-finding', '--ignore', 'idle');
+        expect(r.exitCode).toBe(2);
+        expect(r.stdout.toString()).toMatch(/^WATCHDOG botx idle waterfall-quest process \d+ died without a result/m);
+    });
+
+    test('only the newest plan log counts: an older live one is not the bot run', () => {
+        const root = live();
+        writeFileSync(
+            join(root, 'conductor/runs/botx', '9999-plan-later.ndjson'),
+            '{"t":1,"type":"start","plan":"x"}\n{"t":2,"type":"result"}\n',
+        );
+        expect(run(root).stdout.toString()).toBe('');
+    });
+
+    test('--json with --exit-on-finding or --since-last is refused', () => {
+        expect(run(live(), '--json', '--since-last').exitCode).toBe(2);
+        expect(run(live(), '--json', '--watch', '--exit-on-finding').exitCode).toBe(2);
+    });
+
     test('--exit-on-finding without --watch is a usage error', () => {
         expect(run(live(), '--exit-on-finding').exitCode).toBe(2);
+    });
+});
+
+const ev = (...types: string[]): LogEvent[] => types.map((type, t) => ({ t, type }));
+const file = () => join(mkdtempSync(join(tmpdir(), 'seen-')), '.watchdog-seen.json');
+
+describe('run status', () => {
+    test('a result means finished, whatever the process', () => {
+        expect(runStatus(ev('start', 'result'), 5, true, 0, true)).toBe('finished');
+        expect(runStatus(ev('start', 'result'), 5, false, 0, true)).toBe('finished');
+    });
+    test('a log with a pid is live while the process is, crashed when it died lately, stale when long ago', () => {
+        expect(runStatus(ev('start'), 5, true, 99 * 3_600_000, false)).toBe('live');
+        expect(runStatus(ev('start'), 5, false, 60_000, true)).toBe('crashed');
+        expect(runStatus(ev('start'), 5, false, CRASH_REPORT_MS + 1, true)).toBe('stale');
+    });
+    test('a dead pid whose death this watcher did not see is no crash: a deliberate stop leaves the same log', () => {
+        expect(runStatus(ev('start'), 5, false, 60_000, false)).toBe('stale');
+        expect(runStatus(ev('start'), 5, false, 60_000, true)).toBe('crashed');
+    });
+    test('a log with no pid is live while written to lately', () => {
+        expect(runStatus(ev('start'), undefined, false, LIVE_LOG_MS - 1, false)).toBe('live');
+        expect(runStatus(ev('start'), undefined, false, LIVE_LOG_MS, false)).toBe('stale');
+    });
+    test('only a run-task.ts command line naming the bot is its process', () => {
+        expect(isRunTaskOf('bun\0conductor/run-task.ts\0botx\0--plan\0p', 'botx')).toBe(true);
+        expect(isRunTaskOf('bun\0conductor/run-task.ts\0boty', 'botx')).toBe(false);
+        expect(isRunTaskOf('vim\0botx', 'botx')).toBe(false);
+    });
+    test('the crash finding is a line the format accepts', () => {
+        const events: LogEvent[] = [
+            { t: 0, type: 'start', plan: 'p' },
+            { t: 1000, type: 'select' },
+        ];
+        const f = crashFinding(events, 42);
+        expect(`WATCHDOG botx ${f.signal} ${f.plan} ${f.evidence}`).toMatch(
+            /^WATCHDOG \S+ (loop|stall|idle|overrun) \S+ .+$/,
+        );
+        expect(f.evidence).toBe('process 42 died without a result (last event 1970-01-01T00:00:01.000Z)');
+    });
+    test('lastPhaseEvent is the latest start or end', () => {
+        expect(
+            lastPhaseEvent([
+                { t: 1, type: 'phase-start' },
+                { t: 2, type: 'select' },
+            ])?.t,
+        ).toBe(1);
+        expect(lastPhaseEvent([])).toBeUndefined();
+    });
+});
+
+describe('the exit decision', () => {
+    const base = { bots: ['a', 'b'], startedAt: 0, now: 1 };
+    test('never while a run is live', () => {
+        expect(mayExitClean({ ...base, live: new Set(['a']), seenLive: new Set(['a', 'b']), now: 1e9 })).toBe(false);
+    });
+    test('not when one bot ended and the other has not started, until the grace passed', () => {
+        const a = { ...base, live: new Set<string>(), seenLive: new Set(['a']) };
+        expect(mayExitClean(a)).toBe(false);
+        expect(mayExitClean({ ...a, now: NO_RUN_GRACE_MS + 1 })).toBe(true);
+    });
+    test('when every bot was seen and ended', () => {
+        expect(mayExitClean({ ...base, live: new Set(), seenLive: new Set(['a', 'b']) })).toBe(true);
+    });
+    test('when none ever started, after the grace', () => {
+        expect(mayExitClean({ ...base, live: new Set(), seenLive: new Set() })).toBe(false);
+        expect(mayExitClean({ ...base, live: new Set(), seenLive: new Set(), now: NO_RUN_GRACE_MS + 1 })).toBe(true);
+    });
+});
+
+describe('the seen-file', () => {
+    test('parses a torn or foreign file as empty and keeps only numbers', () => {
+        expect(parseSeen('{"a":1')).toEqual({});
+        expect(parseSeen('[1]')).toEqual({});
+        expect(parseSeen('{"a":1,"b":"x"}')).toEqual({ a: 1 });
+    });
+    test('prunes entries older than the report-again time', () => {
+        expect(pruneSeen({ old: 0, new: REPORT_AGAIN_MS }, REPORT_AGAIN_MS + 1)).toEqual({ new: REPORT_AGAIN_MS });
+    });
+    test('a claim suppresses a second one until the time passed, and leaves no temp file', () => {
+        const f = file();
+        expect(claimSeen(f, ['x', 'y'], 1000)).toEqual(['x', 'y']);
+        expect(claimSeen(f, ['x', 'z'], 2000)).toEqual(['z']);
+        expect(claimSeen(f, ['x'], 1000 + REPORT_AGAIN_MS)).toEqual(['x']);
+        expect(readdirSync(join(f, '..'))).toEqual(['.watchdog-seen.json']);
+    });
+    test('a claim keeps what another watcher wrote, drops what is old, and survives a torn file', () => {
+        const f = file();
+        writeFileSync(f, JSON.stringify({ other: 5000, ancient: 0 }));
+        claimSeen(f, ['mine'], 5000 + REPORT_AGAIN_MS - 1);
+        expect(JSON.parse(readFileSync(f, 'utf8'))).toEqual({ other: 5000, mine: 5000 + REPORT_AGAIN_MS - 1 });
+        writeFileSync(f, '{"torn":');
+        expect(claimSeen(f, ['x'], 1)).toEqual(['x']);
+        expect(JSON.parse(readFileSync(f, 'utf8'))).toEqual({ x: 1 });
+    });
+    test('a missing directory still reports', () => {
+        expect(claimSeen('/nonexistent-dir-x/.seen', ['x'], 1)).toEqual(['x']);
     });
 });

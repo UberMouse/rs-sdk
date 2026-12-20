@@ -1237,4 +1237,19 @@ export default definePlan({
         ),
     ],
     until: v => done(v),
+    // The quest tab and the trials' milestones and key items; drinking, bucket and jug fiddling cycles do not count.
+    progress: v =>
+        [
+            v.quest(ID),
+            mazeDone(v) ? 'maze' : '',
+            koscheiDone(v) ? 'koschei' : '',
+            absorbed(v) ? 'draugen' : '',
+            peerDone(v) ? 'peer' : '',
+            waterDone(v) ? 'vase' : '',
+            seerKey(v) > 0 ? 'seerkey' : '',
+            has(v, 'Enchanted lyre') ? 'lyre' : '',
+            has(v, 'Golden fleece') ? 'fleece' : '',
+            has(v, 'Legendary cocktail') ? 'cocktail' : '',
+            has(v, 'Fiscal statement') ? 'statement' : '',
+        ].join('|'),
 });

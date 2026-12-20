@@ -101,6 +101,17 @@ export default definePlan({
         'Big Chompy Bird Hunting: Rantz, knife and chisel from Bugs, ogre arrows (achey logs, wolf bones, feathers), the chest bellows, bloated toads as bait, the ogre bow, a chompy shot and cooked with the family seasonings.',
     requires: { ...QUEST_TAB_REQUIRED },
     until: v => v.questDone(ID),
+    // The quest tab and the stage items reached; hunting and bellows cycles repeat, so only these milestones count.
+    progress: v =>
+        [
+            v.quest(ID),
+            bellows(v) > 0 ? 'bellows' : '',
+            bow(v) > 0 ? 'bow' : '',
+            gave(v) ? 'gave' : '',
+            flavoursKnown(v) ? 'flavours' : '',
+            raw(v) > 0 ? 'raw' : '',
+            seasoned(v) > 0 ? 'seasoned' : '',
+        ].join('|'),
     phases: [
         phase(talk, { continue: true }, { name: 'dialog', when: v => v.state.dialog.isOpen, onFail: 'continue' }),
         // wolves and ogres around the swamp attack: walk out of the fight to the bait zone

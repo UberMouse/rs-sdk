@@ -109,4 +109,12 @@ export default definePlan({
         hunt('bear', 'Bear', 'Raw bear meat', { x: 2965, z: 3470, radius: 12 }),
     ],
     until: v => v.questDone('druid'),
+    // The quest tab and which meats are held, enchanted or taken to Sanfew; hunting more of one meat does not count.
+    progress: v =>
+        [
+            v.quest('druid'),
+            ...raws.map(r => (v.inv(r) > 0 ? r : '')),
+            anyEnch(v) ? 'enchanted' : '',
+            atSanfewOrBelow(v) ? 'sanfew' : '',
+        ].join('|'),
 });

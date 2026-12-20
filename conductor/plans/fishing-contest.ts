@@ -36,6 +36,16 @@ export default definePlan({
         'Fishing Contest: dwarf start, red vine worms from McGrubor Wood, Morris gate, Bonzo entry, garlic in the pipe, fish giant carp at the pipes, trophy to the dwarf.',
     requires: { ...QUEST_TAB_REQUIRED },
     until: v => v.questDone(ID),
+    // The quest tab and the pass, worms, garlic and trophy: fishing and digging cycles do not count.
+    progress: v =>
+        [
+            v.quest(ID),
+            pass(v) > 0 ? 'pass' : '',
+            worms(v) >= WORMS ? 'worms' : '',
+            n(v, 'Garlic') > 0 ? 'garlic' : '',
+            inside(v) ? 'inside' : '',
+            trophy(v) > 0 ? 'trophy' : '',
+        ].join('|'),
     phases: [
         phase(talk, { continue: true }, { name: 'dialog', when: v => v.state.dialog.isOpen, onFail: 'continue' }),
         phase(

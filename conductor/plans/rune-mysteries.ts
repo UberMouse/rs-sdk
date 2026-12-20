@@ -41,5 +41,13 @@ export default definePlan({
         phase(talk, { ...duke, choices: ['quests for me', 'Sure, no problem'] }, { name: 'duke' }),
     ],
     requires: { ...QUEST_TAB_REQUIRED },
+    // The quest tab and the item handed on: talisman, package, notes.
+    progress: v =>
+        [
+            v.quest('runemysteries'),
+            v.inv('Air talisman') > 0 ? 'talisman' : '',
+            v.inv('Research package') > 0 ? 'package' : '',
+            v.inv(/^notes$/i) > 0 ? 'notes' : '',
+        ].join('|'),
     until: v => v.questDone('runemysteries'),
 });

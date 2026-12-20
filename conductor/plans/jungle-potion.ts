@@ -127,4 +127,6 @@ export default definePlan({
         ),
     ],
     until: v => v.questDone(ID),
+    // The quest tab, the clue stage Trufitus reached and whether a herb is held; the herb searches do not count.
+    progress: v => [v.quest(ID), stage(v), herbs(v) > 0 ? 'herb' : '', unid(v) > 0 ? 'unid' : ''].join('|'),
 });

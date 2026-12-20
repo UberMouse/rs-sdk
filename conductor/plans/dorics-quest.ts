@@ -18,6 +18,8 @@ export default definePlan({
     description: "Doric's Quest: mine 6 clay, 4 copper ore and 2 iron ore at Rimmington, talk to Doric twice.",
     requires: { ...QUEST_TAB_REQUIRED },
     until: v => v.questDone(ID),
+    // The quest tab and whether the ores are all gathered: mining more of the same does not count.
+    progress: v => `${v.quest(ID)}|${haveAll(v) ? 'ores' : ''}`,
     phases: [
         phase(
             talk,

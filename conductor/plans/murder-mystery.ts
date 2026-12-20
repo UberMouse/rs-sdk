@@ -250,6 +250,17 @@ export default definePlan({
     description:
         'Murder Mystery: guard, thread (colour names the suspect pair), dagger and two suspects dusted for prints to find the murderer, poison salesman, ask the murderer, investigate their poison place, guard.',
     requires: { ...QUEST_TAB_REQUIRED },
+    // The quest tab, the thread's colour (the suspect pair), the murderer once found, and the proofs gathered in order.
+    progress: v =>
+        [
+            v.quest(ID),
+            threadColour(v) ?? '',
+            has(v, DAGGER) ? 'dagger' : '',
+            has(v, KILLERS_PRINT) ? 'print' : '',
+            murderer(v)?.key ?? '',
+            v.runs('salesman') > 0 ? 'salesman' : '',
+            searched(v) ? 'place' : '',
+        ].join('|'),
     until: v => v.questDone(ID),
     phases: [
         phase(

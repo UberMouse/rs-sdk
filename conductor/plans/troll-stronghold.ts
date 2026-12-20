@@ -53,6 +53,24 @@ export default definePlan({
     description:
         'Troll Stronghold: Denulth, the secret path, the rocks, Dad, the stronghold, the keys, Godric, Dunstan.',
     requires: { ...QUEST_TAB_REQUIRED },
+    // The quest tab, the fights won, the keys and the place in the stronghold; the food and the arena retries are not progress.
+    progress: v =>
+        [
+            v.quest(ID),
+            dadBeaten(v) ? 'dad' : '',
+            hasKey(v) ? 'prison-key' : '',
+            hasCellKey(v) ? 'cell-key' : '',
+            freedGodric(v) ? 'freed' : '',
+            inGeneralRoom(v)
+                ? 'general'
+                : inDungeon(v)
+                  ? 'dungeon'
+                  : northSide(v)
+                    ? 'north'
+                    : inArena(v)
+                      ? 'arena'
+                      : '',
+        ].join('|'),
     until: v => v.questDone(ID),
     phases: [
         phase(

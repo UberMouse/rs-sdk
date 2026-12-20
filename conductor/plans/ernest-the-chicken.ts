@@ -404,4 +404,16 @@ export default definePlan({
         ),
     ],
     until: v => v.questDone(ID),
+    // The quest tab and the quest items and places reached; puzzle marks and lever retries do not count.
+    progress: v =>
+        [
+            v.quest(ID),
+            v.inv('Poison') > 0 ? 'poison' : '',
+            v.inv('Poisoned fish food') > 0 ? 'poisoned' : '',
+            v.inv('Key') > 0 ? 'key' : '',
+            inBasement(v) ? 'basement' : '',
+            v.inv('Oil can') > 0 ? 'oil' : '',
+            v.inv('Rubber tube') > 0 ? 'tube' : '',
+            v.inv('Pressure gauge') > 0 ? 'gauge' : '',
+        ].join('|'),
 });

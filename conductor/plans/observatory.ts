@@ -46,6 +46,19 @@ export default definePlan({
     description:
         'Observatory Quest: the Professor, planks, bronze bar, molten glass, the dungeon (keep key chest, gate, lens mould sack), the lens, the telescope.',
     requires: { ...QUEST_TAB_REQUIRED },
+    // The quest tab, the parts of the telescope in the pack, the professor's word and the place: the bank cycle is no progress.
+    progress: v =>
+        [
+            v.quest(ID),
+            planks(v) > 0 ? 'planks' : '',
+            bar(v) > 0 ? 'bar' : '',
+            glass(v) > 0 ? 'glass' : '',
+            mould(v) > 0 ? 'mould' : '',
+            lens(v) > 0 ? 'lens' : '',
+            key(v) > 0 ? 'key' : '',
+            told(v) ? 'told' : '',
+            dungeon(v) ? 'dungeon' : '',
+        ].join('|'),
     until: v => v.questDone(ID),
     phases: [
         // --- the finish: the telescope in the dome ---

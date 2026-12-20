@@ -232,5 +232,17 @@ export default definePlan({
             },
         ),
     ],
+    // The quest tab, the dialog events and the orbs held in order, and the keep; the logs and food are not progress.
+    progress: v =>
+        [
+            v.quest(ID),
+            quick(v) ? 'quick' : '',
+            braver(v) ? 'braver' : '',
+            rubble(v) ? 'rubble' : '',
+            safeguard(v) ? 'safeguard' : '',
+            orb(v) > 0 ? 'orb' : '',
+            orbs(v) > 0 ? 'orbs' : '',
+            inKeep(v) ? 'keep' : '',
+        ].join('|'),
     until: done,
 });

@@ -54,6 +54,16 @@ export default definePlan({
             v.level('Woodcutting') >= 36 && v.level('Crafting') >= 31 && v.level('Magic') >= 31,
     },
     until: v => done(v),
+    // The quest tab, the story markers and the Dramen items; chopping and walking cycles do not count.
+    progress: v =>
+        [
+            v.quest(ID),
+            spoken(v) ? 'spoken' : '',
+            inDungeon(v) ? 'dungeon' : '',
+            spiritDead(v) ? 'spirit' : '',
+            hasBranch(v) ? 'branch' : '',
+            hasStaff(v) || wornStaff(v) ? 'staff' : '',
+        ].join('|'),
     phases: [
         // --- the end: staff on, through the shed door ---
         phase(

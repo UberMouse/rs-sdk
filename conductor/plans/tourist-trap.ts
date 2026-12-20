@@ -92,6 +92,31 @@ export default definePlan({
     description:
         'Tourist Trap: Shantay shop, pass, Irena, the Mercenary Captain, slave clothes, Al Shabim, Captain Siad plans, dart, Ana in a barrel by cart, winch and cart out, Irena.',
     requires: { ...QUEST_TAB_REQUIRED },
+    // The quest tab, the dialog and message events and the key items of the quest in order, and the place; the picks
+    // and food are not progress.
+    progress: v =>
+        [
+            v.quest(ID),
+            challenged(v) ? 'challenged' : '',
+            hintDone(v) ? 'hint' : '',
+            slaveHeld(v) || slaveWorn(v) ? 'slave' : '',
+            key(v) > 0 ? 'key' : '',
+            bkey(v) > 0 ? 'bedobin' : '',
+            plans(v) > 0 ? 'plans' : '',
+            tip(v) > 0 ? 'tip' : '',
+            dart(v) > 0 ? 'dart' : '',
+            bd(v) ? 'bronze-darts' : '',
+            sailing(v) ? 'sailing' : '',
+            distracted(v) ? 'distracted' : '',
+            curious(v) ? 'curious' : '',
+            sentOut(v) ? 'cart' : '',
+            liftDone(v) ? 'lift' : '',
+            pulled(v) ? 'pulled' : '',
+            pickedUp(v) ? 'pickedup' : '',
+            ready(v) ? 'ready' : '',
+            ana(v) > 0 ? 'ana' : '',
+            anaZone(v) ? 'ana-zone' : loading(v) ? 'loading' : under(v) ? 'under' : inCamp(v) ? 'camp' : '',
+        ].join('|'),
     until: v => v.questDone(ID),
     phases: [
         phase(

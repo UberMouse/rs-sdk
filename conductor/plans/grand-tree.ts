@@ -702,4 +702,18 @@ export default definePlan({
         ),
     ],
     until: done,
+    // The quest tab, the story markers and the quest items held; searching and walking cycles do not count.
+    progress: v =>
+        [
+            v.quest(ID),
+            ...[m30, m40, m50, m60, m80, m100, m110, m130, m150].map((m, i) => (m(v) ? `m${i}` : '')),
+            bark(v) > 0 ? 'bark' : '',
+            scroll(v) > 0 ? 'scroll' : '',
+            journal(v) > 0 ? 'journal' : '',
+            order(v) > 0 ? 'order' : '',
+            key(v) > 0 ? 'key' : '',
+            plans(v) > 0 ? 'plans' : '',
+            twigs(v) > 0 ? 'twigs' : '',
+            rock(v) > 0 ? 'rock' : '',
+        ].join('|'),
 });

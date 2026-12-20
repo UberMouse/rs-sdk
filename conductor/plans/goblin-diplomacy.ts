@@ -213,4 +213,15 @@ export default definePlan({
         ),
     ],
     until: v => v.questDone(ID),
+    // The quest tab and the dyed mails gathered; fetching more of the same does not count.
+    progress: v =>
+        [
+            v.quest(ID),
+            hasRed(v) ? 'red' : '',
+            hasYellow(v) ? 'yellow' : '',
+            hasBlue(v) ? 'blue' : '',
+            orange(v) > 0 ? 'orange' : '',
+            blue(v) > 0 ? 'bluemail' : '',
+            gathering(v) ? 'mails' : '',
+        ].join('|'),
 });

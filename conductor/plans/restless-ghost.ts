@@ -83,5 +83,15 @@ export default definePlan({
         ),
     ],
     requires: { ...QUEST_TAB_REQUIRED },
+    // The quest tab and the steps in order: the amulet, the ghost spoken to, the skull.
+    progress: v =>
+        [
+            v.quest('priest'),
+            v.runs('aerick') > 0 ? 'aereck' : '',
+            v.runs('urhney') > 0 ? 'urhney' : '',
+            v.inv(AMULET) > 0 || worn(v) ? 'amulet' : '',
+            v.runs('ghost-talk') > 0 ? 'ghost' : '',
+            v.inv('Skull') > 0 ? 'skull' : '',
+        ].join('|'),
     until: v => v.questDone('priest'),
 });

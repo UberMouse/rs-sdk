@@ -213,5 +213,7 @@ export default definePlan({
             when: v => started(v) && stage(v) < 0 && surface(v),
         }),
     ],
+    // The stage from the dialog history, the blanket and the place: the jug, water and logs of a buy/fill/chop cycle are not progress.
+    progress: v => [v.quest(ID), stage(v), blanket(v) > 0 ? 'blanket' : '', underground(v) ? 'den' : ''].join('|'),
     until: v => v.questDone(ID),
 });

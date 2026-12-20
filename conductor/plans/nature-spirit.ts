@@ -521,6 +521,18 @@ export default definePlan({
             { name: 'start', when: v => none(v) && anySickle(v) > 0, maxFails: 3 },
         ),
     ],
+    // The quest tab and the key items and events of the quest in order; the food and the fungi picked are not progress.
+    progress: v =>
+        [
+            v.quest(ID),
+            mirror(v) > 0 ? 'mirror' : '',
+            journal(v) > 0 ? 'journal' : '',
+            spell(v) + used(v) > 0 ? 'spell' : '',
+            anySickle(v) > 0 ? (blessed(v) > 0 ? 'blessed-sickle' : 'sickle') : '',
+            pouchFilled(v) ? 'pouch' : '',
+            allThree(v) ? 'ghasts' : '',
+            inGrotto(v) ? 'grotto' : '',
+        ].join('|'),
     until: v => v.questDone(ID),
 });
 

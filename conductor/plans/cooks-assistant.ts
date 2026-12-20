@@ -137,4 +137,12 @@ export default definePlan({
         ),
     ],
     until: v => v.questDone(ID),
+    // The quest tab and the three ingredients fetched.
+    progress: v =>
+        [
+            v.quest(ID),
+            v.inv('Egg') > 0 ? 'egg' : '',
+            v.inv('Bucket of milk') > 0 ? 'milk' : '',
+            v.inv('Pot of flour') > 0 ? 'flour' : '',
+        ].join('|'),
 });

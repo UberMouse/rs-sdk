@@ -5,7 +5,8 @@
 // Four signals, each a way a run can be busy and still not get anywhere:
 //   loop     the last phase runs repeat a cycle of at most LOOP_MAX_PERIOD phases, LOOP_MIN_REPEATS times, over at
 //            least LOOP_MIN_MS, and the plan's progress did not move over them
-//   stall    the plan's progress has not moved for STALL_MS
+//   stall    the plan's progress has not moved for STALL_MS, or for FAST_STALL_MS while the running phase has run that
+//            long gaining XP only in other skills
 //   idle     the running phase's task log shows no change for IDLE_MS (it prints XP and step counts every 30 s)
 //   overrun  the running phase has taken OVERRUN_FACTOR times its longest earlier run (this plan run, or any plan
 //            log's runs of the same task and phase name), and at least OVERRUN_FLOOR_MS
@@ -20,13 +21,19 @@ export const LOOP_MIN_REPEATS = 3;
 /** A cycle that went round this fast is the plan's own idle rail's to end, not a run to stop by hand. */
 export const LOOP_MIN_MS = 2 * 60_000;
 export const STALL_MS = 30 * 60_000;
+/**
+ * The faster stall, for a first run with no history: the running phase has gone this long earning XP only in skills
+ * that are not the plan's goal, with the progress unmoved over the same time.
+ */
+export const FAST_STALL_MS = 8 * 60_000;
 export const IDLE_MS = 6 * 60_000;
 export const OVERRUN_FACTOR = 4;
 export const OVERRUN_FLOOR_MS = 5 * 60_000;
 /** Tasks that wait on purpose: their phase can sit unchanged for as long as its `until` takes. */
 const WAITING_TASKS = new Set(['wait']);
 
-export type Signal = 'loop' | 'stall' | 'idle' | 'overrun';
+export const SIGNALS = ['loop', 'stall', 'idle', 'overrun'] as const;
+export type Signal = (typeof SIGNALS)[number];
 
 export interface Finding {
     signal: Signal;
@@ -92,6 +99,10 @@ export function historyOf(file: string, events: LogEvent[]): HistoryEntry[] {
     }
     return out;
 }
+
+/** The last phase-start or phase-end of a plan log: a start means that phase is running. */
+export const lastPhaseEvent = (events: LogEvent[]): LogEvent | undefined =>
+    events.findLast(e => e.type === 'phase-start' || e.type === 'phase-end');
 
 const fmtMin = (ms: number) => {
     const s = Math.round(ms / 1000);
@@ -179,7 +190,7 @@ export function check(input: WatchdogInput): Finding[] {
         }
 
     // The running phase: the last event is its start.
-    const lastEvent = [...events].toReversed().find(e => e.type === 'phase-start' || e.type === 'phase-end');
+    const lastEvent = lastPhaseEvent(events);
     const running = lastEvent?.type === 'phase-start' ? lastEvent : null;
     const phaseName = running ? String(running.phase) : '';
     const phaseEvents = (input.phaseEvents ?? []).filter(e => e.t <= now);
@@ -253,6 +264,29 @@ export function check(input: WatchdogInput): Finding[] {
             detail: { sinceMs: now - lastMove, last: lastMoveWhy },
         });
 
+    // fast stall: the phase earns XP, but none of it is the goal's (no XP at all is `idle`'s, and a quest phase that
+    // gathers is not judged: it must have gained something in another skill)
+    if (judged && running && !findings.some(f => f.signal === 'stall')) {
+        const phaseMs = now - running.t;
+        const gained = parseGained(phaseEvents.filter(e => e.type === 'progress').at(-1)?.gained);
+        const other = Object.entries(gained).filter(([k, v]) => !goals.has(k) && v > 0);
+        const goalGot = Object.entries(gained).some(([k, v]) => goals.has(k) && v > 0);
+        if (phaseMs > FAST_STALL_MS && now - lastMove > FAST_STALL_MS && other.length > 0 && !goalGot)
+            findings.push({
+                signal: 'stall',
+                plan,
+                key: 'stall',
+                evidence: `${phaseName} running ${fmtMin(phaseMs)}, gained XP only in other skills (${other.map(([k, v]) => `${k} +${v}`).join(', ')}) and goal progress unmoved (last: ${lastMoveWhy} at ${clock(lastMove)})`,
+                detail: {
+                    sinceMs: now - lastMove,
+                    last: lastMoveWhy,
+                    phase: phaseName,
+                    fast: true,
+                    xp: Object.fromEntries(other),
+                },
+            });
+    }
+
     if (running) {
         const task = tasks.get(phaseName) ?? '?';
         const runId = String(running.runId);
@@ -264,7 +298,7 @@ export function check(input: WatchdogInput): Finding[] {
             let since = progress.at(-1)?.t ?? running.t;
             for (let i = progress.length - 1; i >= 0 && payload(progress[i]!) === payload(progress.at(-1)!); i--)
                 since = progress[i]!.t;
-            const quiet = now - Math.max(...phaseEvents.map(e => e.t));
+            const quiet = now - phaseEvents.reduce((m, e) => Math.max(m, e.t), -Infinity);
             if (progress.length >= 2 && now - since >= IDLE_MS)
                 findings.push({
                     signal: 'idle',
@@ -337,3 +371,84 @@ export function evidenceBlock(events: LogEvent[], files: { plan?: string; phase?
     if (seen.size === 0) lines.push('    (the plan declares none and its until reads nothing)');
     return lines;
 }
+
+/** A finding another watcher reported (--since-last) is reported again after this, if the run still shows it. */
+export const REPORT_AGAIN_MS = 10 * 60_000;
+/** A log with no pid counts as live when it was written to this recently. */
+export const LIVE_LOG_MS = 10 * 60_000;
+/**
+ * A run whose process died without a result is reported as crashed while its log is this fresh, and only when this
+ * watcher saw it happen; an older one is history.
+ */
+export const CRASH_REPORT_MS = 30 * 60_000;
+/** With --exit-on-finding: how long to wait for a bot's plan run to appear before it counts as having none. */
+export const NO_RUN_GRACE_MS = 2 * 60_000;
+
+/** `live`: still running. `finished`: has a result. `crashed`: its process died with no result, lately. `stale`: neither (old). */
+export type RunStatus = 'live' | 'finished' | 'crashed' | 'stale';
+
+/**
+ * What a plan log's state is, from its events, its writer's pid (when the log names one) and how long ago it was written.
+ * `witnessed`: this watcher saw the run live, or the log was written after the watcher started. A deliberate stop
+ * (SIGINT, a kill before connect) leaves the same log as a crash, so a dead pid no watcher saw die is `stale`.
+ */
+export function runStatus(
+    events: LogEvent[],
+    pid: unknown,
+    pidAlive: boolean,
+    logAgeMs: number,
+    witnessed: boolean,
+): RunStatus {
+    if (events.some(e => e.type === 'result')) return 'finished';
+    if (typeof pid !== 'number') return logAgeMs < LIVE_LOG_MS ? 'live' : 'stale';
+    if (pidAlive) return 'live';
+    return witnessed && logAgeMs < CRASH_REPORT_MS ? 'crashed' : 'stale';
+}
+
+/** Whether a process's command line (NUL-separated, as /proc gives it) is a run-task.ts run of this bot. */
+export const isRunTaskOf = (cmdline: string, bot: string): boolean =>
+    cmdline.includes('run-task.ts') && cmdline.split('\0').includes(bot);
+
+/** The finding for a run whose process died with no result. It rides the `idle` signal, so its line fits the format. */
+export function crashFinding(events: LogEvent[], pid: number): Finding {
+    const plan = String(events.find(e => e.type === 'start')?.plan ?? '?');
+    const last = events.at(-1)?.t ?? 0;
+    const at = new Date(last).toISOString();
+    return {
+        signal: 'idle',
+        plan,
+        key: `crashed:${pid}`,
+        evidence: `process ${pid} died without a result (last event ${at})`,
+        detail: { pid, lastEventAt: at, crashed: true },
+    };
+}
+
+/**
+ * Whether `--exit-on-finding` may exit 0: no run is live now, every bot has been seen live (and has ended) or has had
+ * the grace period to start one. One bot ending while another has not started yet is not the end.
+ */
+export function mayExitClean(a: {
+    bots: string[];
+    live: ReadonlySet<string>;
+    seenLive: ReadonlySet<string>;
+    startedAt: number;
+    now: number;
+}): boolean {
+    if (a.live.size > 0) return false;
+    return a.bots.every(b => a.seenLive.has(b) || a.now - a.startedAt > NO_RUN_GRACE_MS);
+}
+
+/** Parse a seen-file: id -> when first reported. A torn or foreign file is an empty one. */
+export function parseSeen(text: string): Record<string, number> {
+    try {
+        const v: unknown = JSON.parse(text);
+        if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
+        return Object.fromEntries(Object.entries(v).filter(([, t]) => typeof t === 'number')) as Record<string, number>;
+    } catch {
+        return {};
+    }
+}
+
+/** The entries still within REPORT_AGAIN_MS. */
+export const pruneSeen = (seen: Record<string, number>, now: number): Record<string, number> =>
+    Object.fromEntries(Object.entries(seen).filter(([, t]) => now - t < REPORT_AGAIN_MS));

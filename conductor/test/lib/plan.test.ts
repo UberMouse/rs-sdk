@@ -2003,6 +2003,22 @@ describe('the result and the plan log', () => {
         expect(bare.events.some(e => 'progress' in e)).toBe(false);
     });
 
+    test('a progress that throws is logged as null with its error and does not end the plan', async () => {
+        const def = definePlan({
+            name: 'test-plan',
+            phases: [phase(train, {})],
+            until: v => v.runs('train') >= 2,
+            progress: () => {
+                throw new Error('boom');
+            },
+        });
+        const r = await sim(def);
+        expect(r.result.status).toBe('done');
+        const selects = r.events.filter(e => e.type === 'select');
+        expect(selects.map(e => e.progress)).toEqual([null, null]);
+        expect(selects[0]!.progressError).toBe('boom');
+    });
+
     test('the plan log has start, a select, phase-start and phase-end per run, and the result', async () => {
         const r = await sim(plan([phase(train, {})], v => v.runs('train') >= 2));
         expect(r.events.map(e => e.type)).toEqual([

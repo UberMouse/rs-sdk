@@ -729,4 +729,17 @@ export default definePlan({
         ),
     ],
     until: v => v.questDone(ID),
+    // The quest tab and the exam certificates and key items held; the stealing and winch cycles do not count.
+    progress: v =>
+        [
+            v.quest(ID),
+            cert1(v) ? 'cert1' : '',
+            cert2(v) ? 'cert2' : '',
+            cert3(v) ? 'cert3' : '',
+            letters(v) > 0 ? 'letters' : '',
+            samples(v) > 0 ? 'samples' : '',
+            permit(v) ? 'permit' : '',
+            root(v) > 0 ? 'root' : '',
+            compound(v) > 0 ? 'compound' : '',
+        ].join('|'),
 });

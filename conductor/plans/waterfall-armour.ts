@@ -82,6 +82,22 @@ export default definePlan({
     description:
         'Waterfall Quest: food, rope, runes, Almera, Hudon, Hadley book, Golrie cellar, Glarial tomb, falls, pillars, statue, chalice.',
     requires: { ...QUEST_TAB_REQUIRED },
+    // The stage as far as the client can show it: the quest tab, the gear bought, the quest items fetched and the place.
+    // The fish phases and the food they gather do not enter, so a fish/bank cycle is no progress.
+    progress: v =>
+        [
+            v.quest(Q),
+            bought(v) ? 'gear' : '',
+            has(v, 'Rope') ? 'rope' : '',
+            runesMin(v) >= 6 || bankRunes(v) >= 6 ? 'runes' : '',
+            has(v, BOOK) ? 'book' : '',
+            has(v, PEBBLE) ? 'pebble' : '',
+            has(v, KEY) ? 'key' : '',
+            has(v, AMULET) ? 'amulet' : '',
+            has(v, URN) ? 'urn' : '',
+            surface(v) ? (onIsland(v) || onIslet(v) || onLedge(v) ? 'island' : 'surface') : '',
+            inCellar(v) ? 'cellar' : inTomb(v) ? 'tomb' : inDungeon(v) ? 'dungeon' : '',
+        ].join('|'),
     until: v => v.questDone(Q),
     phases: [
         // ---- the falls, latest stage first ----

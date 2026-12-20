@@ -77,6 +77,19 @@ export default definePlan({
     description:
         'Prince Ali Rescue: Hassan, Osman, onions, redberry, pink skirt, Ned wig and rope, Aggie dye and paste, Keli key print, beers, Osman, Leela key, Joe beers, rope on Keli, door, Prince Ali, Hassan.',
     requires: { ...QUEST_TAB_REQUIRED },
+    // The quest tab and the disguise and key as they come together; the coins and the errand ingredients are not progress.
+    progress: v =>
+        [
+            v.quest(ID),
+            spoken(v) ? 'spoken' : '',
+            hasId(v, BLONDE_WIG) ? 'wig' : '',
+            v.inv('Pink skirt') > 0 ? 'skirt' : '',
+            v.inv('Paste') > 0 ? 'paste' : '',
+            v.inv('Key print') > 0 ? 'print' : '',
+            v.inv('Bronze key') > 0 ? 'key' : '',
+            v.runs('leela') > 0 ? 'leela' : '',
+            v.runs('prince') > 0 ? 'prince' : '',
+        ].join('|'),
     until: v => v.questDone(ID),
     phases: [
         // The talk task's own walk fails at the Al Kharid toll gate (its dialog guard is off, the guard's continue pages

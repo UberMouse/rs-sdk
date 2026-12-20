@@ -82,6 +82,22 @@ export default definePlan({
         ...QUEST_TAB_REQUIRED,
         'Agility 32, Crafting 20': v => v.level('Agility') >= 32 && v.level('Crafting') >= 20,
     },
+    // The quest tab, the scrolls, bones and keys of the quest in order, and the place under Shilo; the coins and food are not progress.
+    progress: v =>
+        [
+            v.quest(ID),
+            tatt(v) > 0 ? 'tattered' : '',
+            crum(v) > 0 ? 'crumpled' : '',
+            zbones(v) > 0 ? 'zadimus' : '',
+            shard(v) > 0 ? 'shard' : '',
+            key(v) > 0 ? 'key' : '',
+            corpse(v) > 0 ? 'corpse' : '',
+            pommel(v) > 0 ? 'pommel' : '',
+            bbeads(v) > 0 ? 'bone-beads' : '',
+            beadsHeld(v) > 0 ? 'beads' : '',
+            bervDone(v) ? 'berv' : '',
+            temple(v) ? 'temple' : berv(v) ? 'berv-cave' : rash(v) ? 'tomb' : onIsle(v) ? 'isle' : '',
+        ].join('|'),
     until: v => done(v),
     phases: [
         // Rashiliyia's undead roam the temple and attack on sight: finish them before any dialog is needed.

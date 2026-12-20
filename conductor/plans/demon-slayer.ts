@@ -41,6 +41,15 @@ export default definePlan({
         'Demon Slayer: the Gypsy, Sir Prysin, Traiborn (25 bones), Captain Rovin, the kitchen drain key in the sewers, Silverlight, Delrith.',
     requires: { ...QUEST_TAB_REQUIRED },
     until: v => v.questDone(ID),
+    // The quest tab and the keys and sword gathered; underground trips and bone fetching do not count.
+    progress: v =>
+        [
+            v.quest(ID),
+            has(v, KEY1) ? 'key1' : '',
+            has(v, KEY2) ? 'key2' : '',
+            has(v, KEY3) ? 'key3' : '',
+            has(v, SILVERLIGHT) || armed(v) ? 'sword' : '',
+        ].join('|'),
     phases: [
         // The incantation page (and the story pages after it) once Delrith has been brought low.
         phase(

@@ -53,6 +53,16 @@ export default definePlan({
         'combat able to kill Alomone (level 13)': v => (v.state.player?.combatLevel ?? 0) >= 20,
     },
     until: v => done(v),
+    // The quest tab and the stages passed (Clivet refused, valves set, armour taken and handed in, cupboard opened).
+    progress: v =>
+        [
+            v.quest(ID),
+            clivetDone(v) ? 'clivet' : '',
+            valvesSet(v) ? 'valves' : '',
+            hasArmour(v) ? 'armour' : '',
+            gaveArmour(v) ? 'gave' : '',
+            v.runs('open-cupboard') > 0 ? 'cupboard' : '',
+        ].join('|'),
     phases: [
         // --- the end: Jones exposed in the cupboard upstairs ---
         phase(

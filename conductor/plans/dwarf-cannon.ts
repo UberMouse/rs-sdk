@@ -107,6 +107,21 @@ export default definePlan({
         'Dwarf Cannon: the Commander, six railings, the watchtower remains, Lollk in the goblin cave, the cannon repair in the shed, Nulodion at Ice Mountain, back to the Commander.',
     requires: { ...QUEST_TAB_REQUIRED },
     until: v => v.questDone(ID),
+    // The quest tab and the story's key items and events; railing and nudge retries do not count.
+    progress: v =>
+        [
+            v.quest(ID),
+            toldTower(v) ? 'tower' : '',
+            remains(v) > 0 ? 'remains' : '',
+            handedRemains(v) ? 'handed' : '',
+            freedChild(v) ? 'child' : '',
+            railings(v) > 0 ? 'railings' : '',
+            fixedCannon(v) ? 'fixed' : '',
+            sentToNulodion(v) ? 'nulodion' : '',
+            notes(v) > 0 ? 'notes' : '',
+            mould(v) > 0 ? 'mould' : '',
+            kit(v) > 0 ? 'kit' : '',
+        ].join('|'),
     phases: [
         phase(talk, { continue: true }, { name: 'dialog', when: v => v.state.dialog.isOpen, onFail: 'continue' }),
         // --- the finish ---

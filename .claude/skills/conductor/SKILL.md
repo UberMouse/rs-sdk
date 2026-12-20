@@ -152,9 +152,10 @@ Seed `invariants` with the list below on the first write.
    a clean point for the user to `/clear` and resume the conductor, then carry on.
    **Watchdog backstop**: after dispatching, start `bun conductor/tools/watchdog.ts <bot> --watch --since-last`
    under Monitor (the runner has its own, `--exit-on-finding`). On a `WATCHDOG` line, check whether the runner
-   already acted (journal, state file, the run's log); if not, `SendMessage` it the line. A runner that does not
-   act within one more interval (the line repeats after 10 minutes) gets its run stopped by you (`kill` the
-   `run-task.ts` pid, SIGTERM), and the finding sent as its next instruction.
+   already acted (journal, state file, the run's log; a note that it judged the finding a false alarm counts as
+   acted: do not kill); if not, `SendMessage` it the line. A runner that does not act within 10 minutes (the line
+   repeats then) gets its run stopped by you, only when the bot is not mid-fight at low HP (`bun sdk/cli.ts <bot>`
+   first): `kill` the `run-task.ts` pid (SIGTERM), and the finding sent as its next instruction.
 5. **On the runner's report** (it journaled its own runs):
    1. Drop the `inFlight` entry. Recount `runsSinceRetro`:
       `jq -s --arg t "<lastRetroAt>" '[.[] | select(.kind == "run" and .at > $t)] | length' <journal>`.

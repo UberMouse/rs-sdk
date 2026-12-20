@@ -135,6 +135,20 @@ export default definePlan({
         'Death Plateau: Denulth, Eohric, Harold (ale, dice for the IOU), the stone-ball door puzzle, Saba, Tenzing, Dunstan (spiked boots), the secret path, Denulth.',
     requires: { ...QUEST_TAB_REQUIRED },
     until: v => done(v),
+    // The quest tab and the story markers (they only go up); the gambling and walking cycles do not count.
+    progress: v =>
+        [
+            v.quest(ID),
+            eohricA(v) ? 'eohric' : '',
+            haroldDuty(v) ? 'harold' : '',
+            eohricB(v) ? 'eohric2' : '',
+            aleGiven(v) ? 'ale' : '',
+            unlocked(v) ? 'unlocked' : '',
+            sabaDone(v) ? 'saba' : '',
+            smithyDeal(v) ? 'smithy' : '',
+            scouted(v) ? 'scouted' : '',
+            sboots(v) + map(v) > 0 ? 'boots' : '',
+        ].join('|'),
     phases: [
         phase(talk, { continue: true }, { name: 'dialog', when: v => v.state.dialog.isOpen, onFail: 'continue' }),
         // --- the end ---

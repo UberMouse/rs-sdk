@@ -323,5 +323,18 @@ export default definePlan({
         ),
         phase(talk, { ...roald, choices: ['^Sure'] }, { name: 'roald-start', when: v => v.quest(ID) === 'none' }),
     ],
+    // The quest tab, the keys and waters of the quest, the dialog events and the place; the food and essence are not progress.
+    progress: v =>
+        [
+            v.quest(ID),
+            talked61(v) ? 'werewolf' : '',
+            cellDone(v) ? 'cell' : '',
+            gold(v) > 0 ? 'gold' : '',
+            iron(v) > 0 ? 'iron' : '',
+            id(v, MURKY) > 0 ? 'murky' : '',
+            id(v, BLESSED) > 0 ? 'blessed' : '',
+            insideTemple(v) ? 'temple' : '',
+            dungeon(v) ? 'dungeon' : inMine(v) ? 'mine' : '',
+        ].join('|'),
     until: v => done(v) && east(v),
 });

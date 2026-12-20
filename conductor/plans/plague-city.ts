@@ -456,5 +456,24 @@ export default definePlan({
             { name: 'start', when: v => v.quest(ID) === 'none', maxFails: 3 },
         ),
     ],
+    // The quest tab, the dialog and message events that mark each step, the mask and the place under the city; the
+    // berries and food of a fetch cycle are not progress.
+    progress: v =>
+        [
+            v.quest(ID),
+            hasMask(v) ? 'mask' : '',
+            filled(v) ? 'filled' : '',
+            softened(v) ? 'soft' : '',
+            ropeTied(v) ? 'rope' : '',
+            pipeOpen(v) ? 'pipe' : '',
+            shown(v) ? 'shown' : '',
+            bookReturned(v) ? 'book' : '',
+            tedTalked(v) ? 'ted' : '',
+            milliTalked(v) ? 'milli' : '',
+            houseAsked(v) ? 'house' : '',
+            clerkAsked(v) ? 'clerk' : '',
+            freed(v) ? 'freed' : '',
+            sewer(v) ? 'sewer' : basement(v) ? 'basement' : insideHouse(v) ? 'house' : '',
+        ].join('|'),
     until: done,
 });

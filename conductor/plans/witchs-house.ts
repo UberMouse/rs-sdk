@@ -124,6 +124,22 @@ export default definePlan({
         ...QUEST_TAB_REQUIRED,
         'combat level 45+': v => (v.state.player?.combatLevel ?? 0) >= 45,
     },
+    // The quest tab, the key items of the quest in order, the phases that have run once each and the place underground.
+    progress: v =>
+        [
+            v.quest(ID),
+            v.inv('Door key') > 0 ? 'door-key' : '',
+            v.runs('enter') > 0 ? 'enter' : '',
+            v.inv('Diary') > 0 ? 'diary' : '',
+            v.runs('read') > 0 ? 'read' : '',
+            v.inv('Magnet') > 0 ? 'magnet' : '',
+            v.runs('gate-out') > 0 ? 'gate' : '',
+            v.runs('magnet') > 0 ? 'mouse' : '',
+            hasShedKey(v) ? 'shed-key' : '',
+            ...[1, 2, 3, 4].map(i => (v.runs(`form${i}`) > 0 ? `form${i}` : '')),
+            coming(v) ? 'ball' : '',
+            underground(v) ? 'underground' : '',
+        ].join('|'),
     until: v => v.questDone(ID),
     phases: [
         phase(

@@ -187,6 +187,19 @@ export default definePlan({
     name: 'temple-of-ikov',
     description: 'Temple of Ikov (draft).',
     requires: { ...QUEST_TAB_REQUIRED },
+    // The quest tab, the boots, lever, arrows, roots and pendant of the quest in order, and the place; the fish and the
+    // arrows and roots gathered are no progress until the full set is held.
+    progress: v =>
+        [
+            v.quest(ID),
+            bootsHeld(v) || bootsOn(v) ? 'boots' : '',
+            lever(v) > 0 || mendedLever(v) ? 'lever' : '',
+            mendedLever(v) ? 'mended' : '',
+            ice(v) >= ARROWS ? 'arrows' : '',
+            armed(v) ? 'roots' : '',
+            hasArmadyl(v) ? 'pendant' : '',
+            inTemple(v) ? 'temple' : startRoom(v) ? 'start-room' : southCave(v) ? 'south-cave' : '',
+        ].join('|'),
     until: v => done(v),
     phases: [
         defend('Skeleton'),
