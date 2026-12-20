@@ -404,7 +404,8 @@ report, and they are reviewed and committed with the task.
    objective's `title`, the last journal lines for it, roadmap §Now), with constraints and budget
    set afresh; it starts the goal from that brief.
    A Claude Code restart can leave both the old runner agent and its `run-task` alive: `pgrep -af run-task`
-   first. Never `TaskStop` a runner whose bot has a live run (stopping an agent kills its child run); let the
+   first. Read a run's full command line with `ps -o args= -p <pid>`, never a `cut` of `pgrep` output:
+   one cut at 140 characters read `--until minutes:120` as `minutes:1` and sent a runner a false correction (retro #3). Never `TaskStop` a runner whose bot has a live run (stopping an agent kills its child run); let the
    fresh runner wait on that pid and stop the stale agent only once the run has exited. Journal any result
    you read from a live run's logs the moment you read it.
 6. Per `inFlight`: a runner or author that died across the boundary may have left the bot

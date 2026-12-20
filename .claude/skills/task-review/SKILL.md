@@ -44,7 +44,9 @@ on it.
 If the change touches only a task's catalog text (`description`, param `.describe()`, `rules`, `spots`) or comments, run `contract` and
 `code-quality` alone. If it changes one file and fewer than ~80 lines (tests aside), run
 `contract`, `robustness` and `safety`, plus `game-semantics` when it encodes a game rule (a
-requirement, a loc's behaviour, a drop). Otherwise run all five. Retro #8: 62% of findings were
+requirement, a loc's behaviour, a drop). If it touches only tooling (`conductor/tools/`, the plan
+linter, run-task flags; no task, action or engine code), run `contract` and `robustness` alone, at any size
+(retro #3: the 573-line plan-lint change got 10 findings and 0 fixes from five lenses). Otherwise run all five. Retro #8: 62% of findings were
 C/D and dropped, and a one-file walker change got 7 findings and 0 fixes from all five. The lenses are written for the generator-step
 pattern in `.claude/agents/task-author.md`.
 
