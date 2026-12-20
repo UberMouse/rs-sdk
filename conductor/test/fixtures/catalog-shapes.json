@@ -174,11 +174,17 @@
                 ]
             },
             "food": {
-                "default": [],
-                "type": "array",
-                "items": {
-                    "type": "string"
-                }
+                "anyOf": [
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "type": "string"
+                    }
+                ]
             },
             "eatBelow": {
                 "default": 0.6,

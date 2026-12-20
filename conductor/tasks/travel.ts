@@ -57,8 +57,8 @@ const Params = z.object({
         .default(false)
         .describe(
             'Run from a fight: the task may start in combat (every other task refuses to) and is done only once out of ' +
-                'combat at `to`. In combat at low HP with no food held it keeps walking instead of failing (out of combat ' +
-                'it still rests to regenerate).',
+                'combat at `to`. At low HP with no food held it keeps walking to `to` ' +
+                '(in a fight or not) instead of failing or resting in place; HP regenerates or is banked there.',
         ),
     wilderness: z
         .boolean()

@@ -257,11 +257,13 @@ describe('guards during a generator step', () => {
             expect(failed.result.reason).toStartWith('interrupt:low-hp');
         });
 
-        test('such a task out of combat still rests to regenerate', async () => {
-            const resting = timeline(30, t => ({ hp: t >= 6 ? 10 : 4, food: 0, xp: t >= 12 ? 25 : 0 }));
+        test('such a task out of combat keeps going too, without resting in place', async () => {
+            const resting = timeline(30, t => ({ hp: 4, food: 0, xp: t >= 12 ? 25 : 0 }));
             const r = await runDef(walker, resting, { params: { keep: true } });
             expect(r.result.status).toBe('done');
-            expect(r.result.stepRuns['interrupt:low-hp']).toBeGreaterThan(0);
+            expect(r.result.stepRuns['interrupt:low-hp']).toBeUndefined();
+            const rests = await runDef(walker, resting, { params: { keep: false } });
+            expect(rests.result.stepRuns['interrupt:low-hp']).toBeGreaterThan(0);
         });
 
         test('such a task hit out of combat (ranged, flickering flag) keeps going too', async () => {

@@ -155,9 +155,9 @@ export interface TaskDef<S extends z.ZodType = z.ZodType, M extends object = Unt
      */
     allowWilderness?(params: z.infer<S>): boolean;
     /**
-     * The low-hp guard eats held food as always, but in combat at low HP with none held it does not
-     * end the run: for a task whose way of surviving low HP is to keep going (travel with `flee` walks
-     * out of the fight). Out of combat the guard still rests to regenerate. Every other task keeps the
+     * The low-hp guard eats held food as always, but at low HP with none held it neither ends
+     * the run nor rests in place (resting would abort the step every loop): for a task whose way of surviving
+     * low HP is to keep going (travel with `flee` walks out of the fight to somewhere safe). Every other task keeps the
      * guard's fail. `death` still ends the run.
      */
     keepGoingWithoutFood?(params: z.infer<S>): boolean;

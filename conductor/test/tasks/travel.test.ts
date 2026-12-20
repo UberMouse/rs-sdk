@@ -357,10 +357,21 @@ describe('travel: flee', () => {
         expect(r.result.stepRuns['interrupt:low-hp']).toBeUndefined();
     });
 
-    test('fleeing at low HP with no food, out of combat, still rests to regenerate', async () => {
+    test('fleeing at low HP with no food, out of combat, keeps walking and arrives without the low-hp interrupt', async () => {
         const r = await simulate(travel, {
             params: { to, flee: true },
-            timeline: base.series(80, (w, i) => w.player({ inCombat: i === 0, hp: i < 6 ? 4 : 10 })),
+            timeline: base.series(80, w => w.player({ inCombat: false, hp: 4 })),
+            react: walking(),
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.result.finalPos).toMatchObject({ x: 3298, z: 3250 });
+        expect(r.result.stepRuns['interrupt:low-hp']).toBeUndefined();
+    });
+
+    test('without flee, low HP with no food out of combat still rests to regenerate', async () => {
+        const r = await simulate(travel, {
+            params: { to },
+            timeline: base.series(80, (w, i) => w.player({ hp: i < 6 ? 4 : 10 })),
             react: walking(),
         });
         expect(r.result.status).toBe('done');

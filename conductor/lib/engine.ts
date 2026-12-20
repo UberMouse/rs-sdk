@@ -23,7 +23,6 @@ import {
     isAttacked,
     lowHpGuard,
     ownFight,
-    underFire,
     wildernessGuard,
 } from './interrupts';
 import { unknownParamsReason } from './param-keys';
@@ -596,8 +595,9 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
     const inWilderness = !!def.allowWilderness?.(ctx.params);
     const shared = GUARDS.filter(g => !allowed.includes(g.name) && !(inWilderness && g.name === wildernessGuard.name));
     const enabled = [...shared, ...(def.guards ?? [])];
-    // In a fight (or just hit) at low HP with no food (where the guard would fail the run) a task that keeps going holds the guard
-    // off; out of combat the guard still waits for HP to regenerate. `when` is pure, so food is read here.
+    // At low HP with no food a task that keeps going holds the guard off, in a fight or not: out of combat the guard would
+    // wait in place for HP to regenerate (re-firing every loop and aborting the walk), where the task's own walk
+    // reaches somewhere it can regenerate or bank. `when` is pure, so food is read here.
     const goesOnWithoutFood = !!def.keepGoingWithoutFood?.(ctx.params);
     const wrap = (g: (typeof enabled)[number]): Guard => ({
         name: guardLabel(g.name),
@@ -605,7 +605,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         critical: g.critical,
         when: s =>
             g.when(s, ctx) &&
-            !(goesOnWithoutFood && g.name === lowHpGuard.name && underFire(s) && !findFood(s)) &&
+            !(goesOnWithoutFood && g.name === lowHpGuard.name && !findFood(s)) &&
             !(g.name === lowHpGuard.name && holdsDialog(s)),
         cleared: () => episodes.delete(g.name),
         run: s => {

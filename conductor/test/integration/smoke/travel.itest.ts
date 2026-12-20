@@ -101,8 +101,7 @@ test(
             await disconnectQuietly(sdk);
             const run = await runTask(name, 'travel', { to: FLEE_TO, flee: true }, ['minutes:3']);
             const detail = `${JSON.stringify(run.result)}\n${run.stderr}`;
-            // The run ends done on arrival or at its minute limit (once out of the fight the guard rests to
-            // regenerate, slow at Hitpoints 30); either way it must not fail with the low-hp guard's reason.
+            // Out of the fight the low-hp guard must not rest in place or fail the run: the walk goes on to FLEE_TO.
             expect(run.result.reason ?? '', detail).not.toContain('low-hp');
             expect(run.result.status, detail).toBe('done');
             expect(run.result.stepRuns.walk, detail).toBeGreaterThan(0);
