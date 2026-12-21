@@ -248,3 +248,4 @@ This pattern enabled balanced 60+ in all melee stats.
 
 ## combat `targetRange: "visible"`
 - Works for cows at the Falador farm (area (3027, 3307) radius 22): the cows were not thin, the first fight settled in 17 ticks, and two phases (Attack 79 s, Defence 115 s) had no "no free", wait or walk-back lines. [v 2026-10-24 conductor3 local]
+- A plan's watchdog reports "overrun" on a long single fight phase (`fight-strength` in `prayer-99` ran ~2 h as one phase); that is expected, not a stall, when the log still shows kills and XP rising. [v 2026-12-21 conductor4 local]
