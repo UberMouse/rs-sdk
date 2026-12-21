@@ -14,8 +14,11 @@
 //                 gather's haul is still there and the second one's hauls shrink (fm-wc-99: 17 logs left by
 //                 `chop-trees` made the Draynor willow hauls 8 logs, not 25).
 //   setup-*        a combat phase whose setup a strong player would fix (lib/setup-audit.ts).
+//   no-progress    the plan's `until` reads nothing that moves on the way (no `level`, `xp` or `bank`: a drop, a
+//                  finished task, a quest flag) and it declares no `progress`: the run watchdog can't tell a slow hunt
+//                  from a stuck one, so it waits the full 30-minute stall (lib/run-watchdog.ts).
 // All read the plan as loaded (phase params, `needs`) and the text of each `when`; the lint is a heuristic, so it warns.
-import type { PlanDef, PlanNeed } from './plan';
+import type { PlanDef, PlanNeed, PlanView } from './plan';
 import { itemData } from './combat-data';
 import {
     ARMOUR_SLOTS,
@@ -229,9 +232,56 @@ function groupSetupWarnings(def: PlanDef): string[] {
     });
 }
 
+/**
+ * The reads an `until` makes, as the watchdog sees them (`planReads` keys: `bank(...)`, `level(...)`): it is
+ * run once on a stand-in view where every read is 0, so reads behind a helper (`arrowsBanked(v)`) count too. Null when
+ * it throws on the stand-in (iterating the state, say).
+ */
+function untilReads(until: (v: PlanView) => unknown): Set<string> | null {
+    const seen = new Set<string>();
+    const node = (path: string): unknown =>
+        new Proxy(() => undefined, {
+            get(_t, key) {
+                // every read compares and adds as 0
+                if (key === Symbol.toPrimitive) return () => 0;
+                if (typeof key === 'symbol') return undefined;
+                const at = path ? `${path}.${key}` : key;
+                seen.add(at);
+                return node(at);
+            },
+            apply: () => node(`${path}()`),
+        });
+    try {
+        until(node('') as PlanView);
+        return seen;
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * A read the watchdog counts as moving on the way to the goal: a level or a banked count. Raw XP read from
+ * `state.skills` is not one: the watchdog's reads hand arrays over unrecorded, so it never sees which skill.
+ */
+const measuredRead = (key: string) => /^(level|xp|bank)$/.test(key);
+/** The same, from the `until`'s text, for one the stand-in cannot run. */
+const MEASURED_TEXT = /\.(level|xp|bank)\(/;
+
+/** The `no-progress` warning, when the plan's goal is one event and it declares no `progress`. */
+function noProgress(def: PlanDef): string[] {
+    if (typeof def.until !== 'function' || def.progress) return [];
+    const reads = untilReads(def.until);
+    if (reads ? [...reads].some(measuredRead) : MEASURED_TEXT.test(def.until.toString())) return [];
+    return [
+        'no-progress: the `until` reads nothing that moves on the way (no level, xp or bank) and there is no `progress`: ' +
+            'the watchdog cannot tell a slow hunt from a stuck one and waits 30 minutes; declare `progress` ' +
+            '(kills, Slayer task left, quest stage)',
+    ];
+}
+
 /** The warnings for a plan, empty when it states its assumptions and clears its pack. */
 export function planWarnings(def: PlanDef): string[] {
-    const out: string[] = [...kitAssumed(def), ...groupSetupWarnings(def)];
+    const out: string[] = [...kitAssumed(def), ...groupSetupWarnings(def), ...noProgress(def)];
     const needs = [...(def.needs ?? []), ...(def.bankNeeds ?? []), ...(def.kit ?? [])];
     // `needs` reads the pack and worn gear only: what a plan withdraws from the bank is stated by `bankNeeds`
     // (a `requires` label naming the item is still taken, for the plans that state it that way)

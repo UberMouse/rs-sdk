@@ -240,3 +240,36 @@ describe('emitResult', () => {
         expect(lines).toHaveLength(1);
     });
 });
+
+const cli = (...args: string[]) => {
+    const file = join(tmp, `alarm-${Math.random().toString(36).slice(2)}.jsonl`);
+    const p = Bun.spawnSync(['bun', join(import.meta.dir, '../../tools/journal.ts'), ...args, '--file', file]);
+    return { code: p.exitCode, err: String(p.stderr ?? ''), file };
+};
+
+describe('tools/journal.ts alarm lines', () => {
+    const run = '--field=run=2026-12-20T20-54-57-456Z-plan-qs2-law-rune';
+
+    test('takes a real or false verdict on a run and signal', () => {
+        const ok = cli(
+            'alarm',
+            'quest-sweep2',
+            '--verdict',
+            'false',
+            run,
+            '--field=signal=stall',
+            '--field=why=drop hunt',
+        );
+        expect(ok.code).toBe(0);
+        const line = JSON.parse(readFileSync(ok.file, 'utf8'));
+        expect(line).toMatchObject({ kind: 'alarm', verdict: 'false', signal: 'stall', why: 'drop hunt' });
+    });
+
+    test('refuses any other verdict, a missing run or an unknown signal', () => {
+        expect(cli('alarm', 'o', '--verdict', 'maybe', run, '--field=signal=stall').err).toContain(
+            'an alarm verdict is real or false',
+        );
+        expect(cli('alarm', 'o', '--verdict', 'real', '--field=signal=stall').err).toContain('--field run=');
+        expect(cli('alarm', 'o', '--verdict', 'real', run, '--field=signal=slow').err).toContain('--field signal=');
+    });
+});

@@ -74,7 +74,7 @@ Agents (all dispatched in the background):
 | `bot` | the bot's name. Set once |
 | `client` | `"windowed"` / `"headless"` / `"lite"`: how the game client is being run |
 | `baseline` | set once at run start: `{ at, totalLevel }` from `progress.ts` |
-| `journal` | **absolute** path to `.durable-state/journal.jsonl`. One line per plan or task run (`kind: "run"`, written by the runner that ran it) and per other finished dispatch (`author`, `review`, `curate`, `retro`, written by you): `{at, kind, objective, task?, command?, result?, verdict, commit?}`. Append with `bun conductor/tools/journal.ts <kind> <objective> --verdict ... [--result ...]` (`--help`), which stamps the real UTC time; never type `at` by hand. You don't journal a runner's runs again |
+| `journal` | **absolute** path to `.durable-state/journal.jsonl`. One line per plan or task run (`kind: "run"`, written by the runner that ran it) and per other finished dispatch (`author`, `review`, `curate`, `retro`, written by you), and `alarm` per judged WATCHDOG line: `{at, kind, objective, task?, command?, result?, verdict, commit?}`. Append with `bun conductor/tools/journal.ts <kind> <objective> --verdict ... [--result ...]` (`--help`), which stamps the real UTC time; never type `at` by hand. You don't journal a runner's runs again |
 | `tasks` | the objective queue (generic `tasks` field). Each: `{id, title, status, attempts}`; `title` is the goal's end state in game terms ("Woodcutting 30 for willows"); `attempts` counts runners dispatched onto it |
 | `runsSinceRetro` | plan and task runs since the last retrospective: the journal's `kind: "run"` lines since `lastRetroAt`, recounted on every runner report (Loop step 5) |
 | `runners` | `{ <bot>: { agentId, stateFile, goal } }`: the runner that owns the bot's current goal, its agent ID (for `SendMessage`), the **absolute** path of its state file, and the objective id it works. Set on dispatch; kept while it waits on a `DECISION NEEDED` answer or a script fix; removed when the goal closes |
@@ -152,11 +152,13 @@ Seed `invariants` with the list below on the first write.
    When a goal closes with nothing in flight, the state is complete: say in one line that this is
    a clean point for the user to `/clear` and resume the conductor, then carry on.
    **Watchdog backstop**: after dispatching, start `bun conductor/tools/watchdog.ts <bot> --watch --since-last`
-   under Monitor (the runner has its own, `--exit-on-finding`); it also shows `starved` (a full pack twice with a tiny haul) and `detour` (a walk or bank leg over 1.5x its shortest route, or three game minutes long by itself on a leg it already ran: move the bank or spot, not the walk). On a `WATCHDOG` line, check whether the runner
-   already acted (journal, state file, the run's log; a note that it judged the finding a false alarm counts as
+   under Monitor (the runner reads the checks `run-task.ts --plan` runs in its own process and starts no watcher of its own); it also shows `starved` (a full pack twice with a tiny haul) and `detour` (a walk or bank leg over 1.5x its shortest route, or three game minutes long by itself on a leg it already ran: move the bank or spot, not the walk). On a `WATCHDOG` line, check whether the runner
+   already acted (an `alarm` journal line, state file, the run's log; a verdict that it was a false alarm counts as
    acted: do not kill); if not, `SendMessage` it the line. A runner that does not act within 10 minutes (the line
    repeats then) gets its run stopped by you, only when the bot is not mid-fight at low HP (`bun sdk/cli.ts <bot>`
-   first): `kill` the `run-task.ts` pid (SIGTERM), and the finding sent as its next instruction.
+   first): `kill` the `run-task.ts` pid (SIGTERM), and the finding sent as its next instruction. Whoever judges a
+   line journals the verdict (`journal.ts alarm`, `--help` for its fields); `tools/watchdog-replay.ts` scores the signals by them, so run
+   it before changing a watchdog threshold.
 5. **On the runner's report** (it journaled its own runs):
    1. Drop the `inFlight` entry. Recount `runsSinceRetro`:
       `jq -s --arg t "<lastRetroAt>" '[.[] | select(.kind == "run" and .at > $t)] | length' <journal>`.

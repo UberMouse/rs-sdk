@@ -6,10 +6,12 @@
 //   loop     the last phase runs repeat a cycle of at most LOOP_MAX_PERIOD phases, LOOP_MIN_REPEATS times, over at
 //            least LOOP_MIN_MS, and the plan's progress did not move over them
 //   stall    the plan's progress has not moved for STALL_MS, or for FAST_STALL_MS while the running phase has run that
-//            long gaining XP only in other skills
+//            long gaining XP only in other skills (only when the goal has a measure that moves on the way: a goal
+//            skill, a banked goal item or a declared `progress`; a goal that is one event, such as a drop, has none)
 //   idle     the running phase's task log shows no change for IDLE_MS (it prints XP and step counts every 30 s)
 //   overrun  the running phase has taken OVERRUN_FACTOR times its longest earlier run (this plan run, or any plan
-//            log's runs of the same task and phase name), and at least OVERRUN_FLOOR_MS
+//            log's runs of the same task and phase name), and at least OVERRUN_FLOOR_MS, once it has OVERRUN_MIN_RUNS
+//            earlier runs to go by
 //   starved  a gather phase filled the pack twice running with a small haul and spent most of each trip elsewhere
 //            (lib/run-efficiency.ts): the run progresses, but a pack full of junk makes it many times slower
 //   detour   the running travel or bank phase's leg is a detour (lib/detour.ts): it projects over DETOUR_RATIO times the
@@ -31,6 +33,7 @@ import {
     type LegEstimator,
     type Sample,
 } from './detour';
+import { type Sleep, sleptBetween } from './awake-clock';
 import { starvedFinding } from './run-efficiency';
 import { parseNdjson as parseLog } from './run-logs';
 import { gameMs, logTickMs, wallMs } from './tick-rate';
@@ -51,6 +54,11 @@ export const FAST_STALL_MS = 8 * 60_000;
 export const IDLE_MS = 6 * 60_000;
 export const OVERRUN_FACTOR = 4;
 export const OVERRUN_FLOOR_MS = 5 * 60_000;
+/**
+ * Earlier runs the overrun baseline needs: one quick run is luck, not a norm (hunt-talisman's 98 s drop hunt made a
+ * 7-minute one an overrun; every overrun flagged on 20 Dec 2026 went by a single run).
+ */
+export const OVERRUN_MIN_RUNS = 3;
 /** Tasks that wait on purpose: their phase can sit unchanged for as long as its `until` takes. */
 const WAITING_TASKS = new Set(['wait']);
 
@@ -123,7 +131,8 @@ const fmtMin = (ms: number) => {
     const s = Math.round(ms / 1000);
     return s < 120 ? `${s}s` : `${Math.round(s / 60)}m`;
 };
-const clock = (t: number) => new Date(t).toISOString().slice(11, 16);
+/** `13:59`, UTC. */
+export const clock = (t: number) => new Date(t).toISOString().slice(11, 16);
 
 /** `Fishing +4500, Hitpoints +12` -> { Fishing: 4500, Hitpoints: 12 } */
 const parseGained = (text: unknown): Record<string, number> => {
@@ -139,6 +148,8 @@ interface Select {
     index: number;
     t: number;
     sig: string | null;
+    /** The signature is the plan's own `progress`, not the reads of its `until`. */
+    declared: boolean;
 }
 
 const signatureOf = (e: LogEvent): string | null => {
@@ -246,6 +257,21 @@ export function check(input: WatchdogInput): Finding[] {
     const plan = String(start.plan ?? '?');
     const tickMs = logTickMs(events);
     const now = input.now;
+    // The host's sleeps (`sleep` events, lib/awake-clock.ts): no run gets anywhere while it sleeps, so none counts.
+    // run-task writes each to the plan log and the phase log: counted once.
+    const sleepsByEnd = new Map<number, Sleep>();
+    for (const e of [...events, ...(input.phaseEvents ?? [])])
+        if (
+            e.type === 'sleep' &&
+            e.t <= now &&
+            typeof e.from === 'number' &&
+            typeof e.to === 'number' &&
+            typeof e.ms === 'number'
+        )
+            sleepsByEnd.set(e.to, { from: e.from, to: e.to, ms: e.ms });
+    const sleeps = [...sleepsByEnd.values()];
+    /** Wall time from `from` to `to` (default now) with the sleeps left out. */
+    const span = (from: number, to = now) => to - from - sleptBetween(sleeps, from, to);
     const findings: Finding[] = [];
     const goals = goalSkills(events);
     const items = goalItems(events);
@@ -255,11 +281,21 @@ export function check(input: WatchdogInput): Finding[] {
     const selects: Select[] = [];
     const ends: { index: number; e: LogEvent }[] = [];
     events.forEach((e, index) => {
-        if (e.type === 'select') selects.push({ index, t: e.t, sig: signatureOf(e) });
+        if (e.type === 'select')
+            selects.push({
+                index,
+                t: e.t,
+                sig: signatureOf(e),
+                declared: e.progress !== undefined && e.progress !== null,
+            });
         else if (e.type === 'phase-end') ends.push({ index, e });
     });
     const signed = selects.some(s => s.sig !== null);
     const judged = signed || goals.size > 0;
+    // A goal with a measure that moves on the way: a goal skill, a goal item in the bank, or a declared `progress`. A
+    // goal that is one event (a drop, a finished task: `inv('Law rune') > 0`, `said(...)`) reads the same until it is
+    // met, so a phase that hunts for it shows no progress however well it goes.
+    const measured = goals.size > 0 || items.size > 0 || selects.some(s => s.declared);
 
     // Moves: when the plan last got somewhere.
     const seen = new Set<string>();
@@ -341,7 +377,7 @@ export function check(input: WatchdogInput): Finding[] {
         if (!judged) moved ||= windowEnds.some(x => Object.keys((x.e.xpGained ?? {}) as object).length > 0);
         // An old log wrote no xpGained: with no signature either, nothing says whether the plan moved.
         if (!signed && windowEnds.some(x => x.e.xpGained === undefined)) continue;
-        if (moved || windowEnds.at(-1)!.e.t - openedAt < wallMs(LOOP_MIN_MS, tickMs)) continue;
+        if (moved || span(openedAt, windowEnds.at(-1)!.e.t) < wallMs(LOOP_MIN_MS, tickMs)) continue;
         const xp: Record<string, number> = {};
         for (const x of windowEnds)
             for (const [k, v] of Object.entries((x.e.xpGained ?? {}) as Record<string, number>))
@@ -352,7 +388,7 @@ export function check(input: WatchdogInput): Finding[] {
             signal: 'loop',
             plan,
             key: `loop:${[...cycle].sort().join(',')}`,
-            evidence: `${cycle.join(' > ')} repeated ${LOOP_MIN_REPEATS} times in ${fmtMin(windowEnds.at(-1)!.e.t - openedAt)} with progress unchanged${sig ? ` (${sig})` : ''}; xp meanwhile: ${
+            evidence: `${cycle.join(' > ')} repeated ${LOOP_MIN_REPEATS} times in ${fmtMin(span(openedAt, windowEnds.at(-1)!.e.t))} with progress unchanged${sig ? ` (${sig})` : ''}; xp meanwhile: ${
                 Object.entries(xp)
                     .map(([k, v]) => `${k} +${v}`)
                     .join(', ') || 'none'
@@ -363,25 +399,27 @@ export function check(input: WatchdogInput): Finding[] {
     }
 
     // stall
-    if (judged && now - lastMove > wallMs(STALL_MS, tickMs))
+    if (judged && span(lastMove) > wallMs(STALL_MS, tickMs))
         findings.push({
             signal: 'stall',
             plan,
             key: 'stall',
-            evidence: `no progress for ${fmtMin(now - lastMove)} (last: ${lastMoveWhy} at ${clock(lastMove)}); now in ${phaseName || 'between phases'}`,
-            detail: { sinceMs: now - lastMove, last: lastMoveWhy },
+            evidence: `no progress for ${fmtMin(span(lastMove))} (last: ${lastMoveWhy} at ${clock(lastMove)}); now in ${phaseName || 'between phases'}`,
+            detail: { sinceMs: span(lastMove), last: lastMoveWhy },
         });
 
     // fast stall: the phase earns XP, but none of it is the goal's (no XP at all is `idle`'s, and a quest phase that
-    // gathers is not judged: it must have gained something in another skill)
-    if (judged && running && !findings.some(f => f.signal === 'stall')) {
-        const phaseMs = now - running.t;
+    // gathers is not judged: it must have gained something in another skill). Not for a one-event goal: nothing
+    // between start and done to see it move by (qs2-law-rune's ice warriors, werewolves' Slayer task), so only the
+    // plain stall applies.
+    if (judged && measured && running && !findings.some(f => f.signal === 'stall')) {
+        const phaseMs = span(running.t);
         const gained = parseGained(phaseEvents.filter(e => e.type === 'progress').at(-1)?.gained);
         const other = Object.entries(gained).filter(([k, v]) => !isGoal(goals, k) && v > 0);
         const goalGot = Object.entries(gained).some(([k, v]) => isGoal(goals, k) && v > 0);
         if (
             phaseMs > wallMs(FAST_STALL_MS, tickMs) &&
-            now - lastMove > wallMs(FAST_STALL_MS, tickMs) &&
+            span(lastMove) > wallMs(FAST_STALL_MS, tickMs) &&
             other.length > 0 &&
             !goalGot
         )
@@ -391,7 +429,7 @@ export function check(input: WatchdogInput): Finding[] {
                 key: 'stall',
                 evidence: `${phaseName} running ${fmtMin(phaseMs)}, gained XP only in other skills (${other.map(([k, v]) => `${k} +${v}`).join(', ')}) and goal progress unmoved (last: ${lastMoveWhy} at ${clock(lastMove)})`,
                 detail: {
-                    sinceMs: now - lastMove,
+                    sinceMs: span(lastMove),
                     last: lastMoveWhy,
                     phase: phaseName,
                     fast: true,
@@ -411,14 +449,14 @@ export function check(input: WatchdogInput): Finding[] {
             let since = progress.at(-1)?.t ?? running.t;
             for (let i = progress.length - 1; i >= 0 && payload(progress[i]!) === payload(progress.at(-1)!); i--)
                 since = progress[i]!.t;
-            const quiet = now - phaseEvents.reduce((m, e) => Math.max(m, e.t), -Infinity);
-            if (progress.length >= 2 && now - since >= wallMs(IDLE_MS, tickMs))
+            const quiet = span(phaseEvents.reduce((m, e) => Math.max(m, e.t), -Infinity));
+            if (progress.length >= 2 && span(since) >= wallMs(IDLE_MS, tickMs))
                 findings.push({
                     signal: 'idle',
                     plan,
                     key: `idle:${runId}`,
-                    evidence: `${phaseName} (${task}) shows the same steps and XP for ${fmtMin(now - since)}: ${String(progress.at(-1)!.gained || 'no xp')}; ${JSON.stringify(progress.at(-1)!.stepRuns)}`,
-                    detail: { phase: phaseName, runId, sinceMs: now - since },
+                    evidence: `${phaseName} (${task}) shows the same steps and XP for ${fmtMin(span(since))}: ${String(progress.at(-1)!.gained || 'no xp')}; ${JSON.stringify(progress.at(-1)!.stepRuns)}`,
+                    detail: { phase: phaseName, runId, sinceMs: span(since) },
                 });
             else if (quiet >= wallMs(IDLE_MS, tickMs))
                 findings.push({
@@ -438,9 +476,9 @@ export function check(input: WatchdogInput): Finding[] {
                 .map(x => gameMs(Number(x.e.durationMs), tickMs)),
             ...(input.history ?? []).filter(h => h.key === key && h.file !== input.planFile).map(h => h.ms),
         ].filter(n => Number.isFinite(n) && n > 0);
-        if (earlier.length > 0) {
+        if (earlier.length >= OVERRUN_MIN_RUNS) {
             const longest = Math.max(...earlier);
-            const elapsed = gameMs(now - running.t, tickMs);
+            const elapsed = gameMs(span(running.t), tickMs);
             if (elapsed > Math.max(OVERRUN_FLOOR_MS, OVERRUN_FACTOR * longest))
                 findings.push({
                     signal: 'overrun',

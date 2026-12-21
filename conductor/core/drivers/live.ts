@@ -1,4 +1,4 @@
-// The Driver over a connected BotSDK, for real runs. It holds the only wall clock in a run: `now()`
+// The Driver over a connected BotSDK, for real runs. It holds the only wall clock in a run: `now()` (host sleeps left out)
 // for the engine's watchdog and `minutes:` stops, and the tick-stall timer that keeps a wait from
 // hanging on a client that stopped publishing. Given a Recorder, it records what the run's code
 // observes through it (recording.ts), for replay.
@@ -7,6 +7,7 @@ import type { ActionResult, BotAction, BotWorldState, NearbyLoc } from '../../..
 import type { Sinks } from '../../lib/task';
 import { type Driver, TickStall } from '../interpret';
 import type { Recorder } from './recording';
+import { processAwakeClock } from '../../lib/awake-clock';
 
 interface Pending {
     promise: Promise<BotWorldState>;
@@ -265,7 +266,8 @@ export class LiveDriver implements Driver {
     }
 
     now(): number {
-        const t = Date.now();
+        // the host's sleeps left out (lib/awake-clock.ts): a suspended VM must not run out a `minutes:` stop
+        const t = processAwakeClock().now();
         this.recorder?.now(t);
         return t;
     }

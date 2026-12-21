@@ -21,6 +21,8 @@ import {
     type HistoryEntry,
     IDLE_MS,
     FAST_STALL_MS,
+    OVERRUN_MIN_RUNS,
+    STALL_MS,
     type LogEvent,
     OVERRUN_FLOOR_MS,
     parseNdjson,
@@ -134,11 +136,16 @@ describe('the waterfall fish/bank loop', () => {
 });
 
 describe('the thieving-40 chicken phase that never looted', () => {
-    test('overruns the 87 s it took in an earlier plan, once past 4x that', () => {
-        const hit = firstFinding(THIEVING40, 'overrun')!;
+    test('says nothing by the one 87 s run of an earlier plan: one run is no norm', () => {
+        expect(firstFinding(THIEVING40, 'overrun')).toBeNull();
+    });
+
+    test(`overruns an 87 s phase once it has ${OVERRUN_MIN_RUNS} earlier runs, past 4x that`, () => {
+        const three = [history, history, history].flat();
+        const hit = firstFinding(THIEVING40, 'overrun', three)!;
         const phaseStart = load(THIEVING40).find(e => e.type === 'phase-start')!.t;
         expect(hit.f.evidence).toMatch(
-            /^chicken \(combat\) running 6m, over 4x its longest earlier run \(87s, 1 runs\)/,
+            /^chicken \(combat\) running 6m, over 4x its longest earlier run \(87s, 3 runs\)/,
         );
         expect(hit.t - phaseStart).toBeGreaterThan(4 * 87_000);
         expect(hit.t - phaseStart).toBeLessThan(6.5 * 60_000);
@@ -164,6 +171,46 @@ describe('the thieving-40 chicken phase that never looted', () => {
 
     test('the log ends in an error result, so the watchdog has nothing to say about a finished run', () => {
         expect(at(THIEVING40, load(THIEVING40).at(-1)!.t)).toEqual([]);
+    });
+});
+
+// A drop hunt: `until: law(v) > 0`, no declared progress, no goal skill. It took 12 minutes of ice warriors, Strength
+// XP the whole way, and the watchdog called it a stall at 4 (20 Dec 2026).
+const LAW_RUNE = '2026-12-20T20-54-57-456Z-plan-qs2-law-rune.ndjson';
+
+describe('a goal that is one event (qs2-law-rune hunting a Law rune drop)', () => {
+    test('no fast stall: nothing between start and done to see it move by', () => {
+        expect(firstFinding(LAW_RUNE, 'stall', [])).toBeNull();
+    });
+
+    test('the plain stall still applies once STALL_MS passes', () => {
+        const events = running(LAW_RUNE);
+        const hunt = events.findLast(e => e.type === 'phase-start')!;
+        const hold = events.filter(e => e.t <= hunt.t);
+        const stall = check({ events: hold, phaseEvents: [], now: events[0]!.t + STALL_MS + 60_000 }).find(
+            f => f.signal === 'stall',
+        );
+        expect(stall?.evidence).toMatch(/^no progress for/);
+    });
+
+    test('a declared progress makes the goal measured again: the fast stall is back', () => {
+        const events: LogEvent[] = [
+            { t: 0, type: 'start', plan: 'p', phases: [{ phase: 'hunt', task: 'combat' }], stops: [] },
+            { t: 1, type: 'select', phase: 'hunt', progress: 'kills:0' },
+            { t: 2, type: 'phase-start', phase: 'hunt', index: 0, runId: 'r1', logFile: 'h.ndjson' },
+        ];
+        const phaseEvents = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(m => ({
+            t: 2 + m * 60_000,
+            type: 'progress',
+            stepRuns: { fight: m },
+            gained: `Strength +${m * 1000}`,
+        }));
+        const now = 2 + FAST_STALL_MS + 60_000;
+        expect(check({ events, phaseEvents, now }).find(f => f.signal === 'stall')?.detail.fast).toBe(true);
+        const oneEvent = events.map(e =>
+            e.type === 'select' ? { ...e, progress: undefined, planReads: { "inv('Law rune')": 0 } } : e,
+        );
+        expect(check({ events: oneEvent, phaseEvents, now }).some(f => f.signal === 'stall')).toBe(false);
     });
 });
 
@@ -222,6 +269,35 @@ describe('idle', () => {
     });
 });
 
+describe('a host sleep (a `sleep` event from lib/awake-clock.ts)', () => {
+    const H = 3_600_000;
+    const plan: LogEvent[] = [
+        { t: 0, type: 'start', plan: 'p', phases: [{ phase: 'a', task: 'mining' }], stops: [] },
+        { t: 1, type: 'select', phase: 'a', planReads: { "level('Mining')": 5 } },
+        { t: 2, type: 'phase-start', phase: 'a', index: 0, runId: 'r1', logFile: 'a.ndjson' },
+    ];
+    const log = [progress(30_000, 'Mining +100'), progress(60_000, 'Mining +200')];
+    const sleep: LogEvent = { t: 60_000 + 5 * H, type: 'sleep', from: 60_000, to: 60_000 + 5 * H, ms: 5 * H - 5_000 };
+    const now = 60_000 + 5 * H + 60_000;
+
+    test('without the event, five hours asleep read as a stalled, silent run', () => {
+        const signals = check({ events: plan, phaseEvents: log, now }).map(f => f.signal);
+        expect(signals).toContain('stall');
+        expect(signals).toContain('idle');
+    });
+
+    test('with it, in the plan log or the phase log or both, the sleep counts for nothing', () => {
+        expect(check({ events: [...plan, sleep], phaseEvents: log, now })).toEqual([]);
+        expect(check({ events: plan, phaseEvents: [...log, sleep], now })).toEqual([]);
+        expect(check({ events: [...plan, sleep], phaseEvents: [...log, sleep], now })).toEqual([]);
+    });
+
+    test('time awake after the wake still counts', () => {
+        const late = now + IDLE_MS;
+        expect(check({ events: [...plan, sleep], phaseEvents: log, now: late }).map(f => f.signal)).toEqual(['idle']);
+    });
+});
+
 describe('overrun', () => {
     test('needs the floor as well as the factor', () => {
         const events: LogEvent[] = [
@@ -229,7 +305,7 @@ describe('overrun', () => {
             { t: 1, type: 'select', phase: 'a', progress: 1 },
             { t: 2, type: 'phase-start', phase: 'a', index: 0, runId: 'r1', logFile: 'a.ndjson' },
         ];
-        const h: HistoryEntry[] = [{ file: 'x', key: 'mining/a', ms: 10_000 }];
+        const h: HistoryEntry[] = [10_000, 8_000, 9_000].map(ms => ({ file: 'x', key: 'mining/a', ms }));
         const phaseEvents: LogEvent[] = [{ t: 3, type: 'progress', stepRuns: {}, gained: 'Mining +1' }];
         expect(check({ events, phaseEvents, history: h, now: 2 + 5 * 60_000 }).some(f => f.signal === 'overrun')).toBe(
             false,
@@ -242,15 +318,35 @@ describe('overrun', () => {
     test("the plan log's own history entries are left out, its earlier runs in the log are used", () => {
         const events: LogEvent[] = [
             { t: 0, type: 'start', plan: 'p', phases: [{ phase: 'a', task: 'mining' }], stops: [] },
-            { t: 2, type: 'phase-start', phase: 'a', index: 0, runId: 'r1', logFile: 'a' },
-            { t: 3, type: 'phase-end', phase: 'a', runId: 'r1', status: 'done', durationMs: 60_000, xpGained: {} },
-            { t: 4, type: 'phase-start', phase: 'a', index: 1, runId: 'r2', logFile: 'a' },
+            ...[1, 2, 3].flatMap((i): LogEvent[] => [
+                { t: 2 * i, type: 'phase-start', phase: 'a', index: i - 1, runId: `r${i}`, logFile: 'a' },
+                {
+                    t: 2 * i + 1,
+                    type: 'phase-end',
+                    phase: 'a',
+                    runId: `r${i}`,
+                    status: 'done',
+                    durationMs: 60_000,
+                    xpGained: {},
+                },
+            ]),
+            { t: 8, type: 'phase-start', phase: 'a', index: 3, runId: 'r4', logFile: 'a' },
         ];
         const own: HistoryEntry[] = [{ file: 'me', key: 'mining/a', ms: 3_600_000 }];
-        const f = check({ events, history: own, planFile: 'me', now: 4 + 6 * 60_000 }).find(
+        const f = check({ events, history: own, planFile: 'me', now: 8 + 6 * 60_000 }).find(
             x => x.signal === 'overrun',
         );
-        expect(f?.evidence).toContain('longest earlier run (60s, 1 runs)');
+        expect(f?.evidence).toContain('longest earlier run (60s, 3 runs)');
+    });
+
+    test(`says nothing with fewer than ${OVERRUN_MIN_RUNS} earlier runs, however long it runs`, () => {
+        const events: LogEvent[] = [
+            { t: 0, type: 'start', plan: 'p', phases: [{ phase: 'a', task: 'mining' }], stops: [] },
+            { t: 1, type: 'select', phase: 'a', progress: 1 },
+            { t: 2, type: 'phase-start', phase: 'a', index: 0, runId: 'r1', logFile: 'a.ndjson' },
+        ];
+        const h: HistoryEntry[] = [10_000, 8_000].map(ms => ({ file: 'x', key: 'mining/a', ms }));
+        expect(check({ events, history: h, now: 2 + 60 * 60_000 }).some(f => f.signal === 'overrun')).toBe(false);
     });
 });
 

@@ -52,7 +52,9 @@ script walked the bot under attack and it died, 2026-10-11).
    process: you read both in your own run's background output, and the conductor backstops you (a finding you leave unhandled for
    10 minutes gets your run stopped). On a `WATCHDOG` line, read the evidence and decide: a real problem (a loop of phases, no goal
    progress) -> SIGTERM your run (`kill <pid>` of the pid you started it with; it prints its RESULT), journal it, fix the plan; a false
-   alarm -> note why in your state file (the run's own line stays in its RESULT). Never `pkill -f` or `killall` anything: the pattern
+   alarm -> note why in your state file (the run's own line stays in its RESULT). Either way, journal the verdict:
+   `bun conductor/tools/journal.ts alarm <objective> --file <journal path> --verdict real|false --field
+   run=<plan run id> --field signal=<signal> --field why='<one line>'` (one line per WATCHDOG line; it is how the watchdog's accuracy is measured). Never `pkill -f` or `killall` anything: the pattern
    matches the conductor's own watchers and other agents' runs (it killed the conductor's Monitor twice).
    On a `DIGEST`, ask one question of it: is this the fastest way to the goal? Signs it is not: hauls far below pack size, travel
    dominating a cycle that could bank nearer, repeated failures or retries, waits. If so, SIGTERM the run and fix the draft;

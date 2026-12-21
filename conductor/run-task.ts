@@ -66,6 +66,8 @@ import { accountOf, NO_ACCOUNT } from './lib/account';
 import { floorCheck } from './lib/floor-check';
 import { legEstimator } from './lib/detour';
 import { startLiveWatchdog, type LiveWatchdog } from './lib/live-watchdog';
+import { processAwakeClock } from './lib/awake-clock';
+import { clock } from './lib/run-watchdog';
 
 const argv = process.argv.slice(2);
 
@@ -432,6 +434,16 @@ const run = await runScript(
 );
 
 async function runJob(sdk: BotSDK): Promise<void> {
+    // A host sleep (a suspended VM): the run's clock leaves it out of `minutes:` stops and durations
+    // (lib/awake-clock.ts); the logs mark it, so the watchdog leaves it out too.
+    processAwakeClock().onSleep(s => {
+        print(
+            `run-task: the host slept ${Math.round(s.ms / 60_000)}m (${clock(s.from)} to ${clock(s.to)} UTC); the run's clock leaves it out`,
+        );
+        const event = { type: 'sleep', from: s.from, to: s.to, ms: s.ms };
+        planLog?.append(event);
+        current?.append(event);
+    });
     // Measured while the run goes (it takes seconds); a run reads it at its end. 400, flagged, when the gateway can't say.
     const rate = (tickRate = startTickRate(env.webOrigin, botName, warn));
     if ('task' in job) {
@@ -494,6 +506,7 @@ async function runJob(sdk: BotSDK): Promise<void> {
         print,
         log: log.append,
         digestEveryMin: args.digestEvery,
+        beforeCheck: () => processAwakeClock().beat(),
         // the detour signal's shortest route, at what the bot carries and meets now
         estimate: legEstimator(() => {
             const s = sdk.getState();
@@ -520,8 +533,8 @@ async function runJob(sdk: BotSDK): Promise<void> {
                 killPlan = killed;
             },
             // Through the running phase's driver, so each phase's recording holds every clock read its
-            // run made and replays them; the wall clock directly between phases.
-            now: () => current?.driver.now() ?? Date.now(),
+            // run made and replays them; the awake clock directly between phases.
+            now: () => current?.driver.now() ?? processAwakeClock().now(),
             state: () => {
                 const s = sdk.getState();
                 if (!s) throw new Error('no world state from client');

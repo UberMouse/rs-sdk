@@ -105,6 +105,7 @@ out server-side. MCP `execute_code` keeps a bot's control lease between calls un
 | Code quality | `.claude/skills/task-review` with lenses in `.claude/review-lenses/` |
 | How the agents themselves work | the retrospective reads transcripts via `.claude/skills/session-forensics` |
 | Undo a bad experiment | `bun conductor/tools/save.ts snapshot <bot> <label>` before it, `restore <bot> <label>` after |
+| What a watchdog change would say about past plan runs, and how often its alarms were real | `bun conductor/tools/watchdog-replay.ts <bot>... [--since <date>]` (verdicts from `journal.ts alarm`) |
 | Would changed code decide differently on a past run | `bun conductor/tools/replay.ts conductor/runs/<bot>/<runId>.ticks.ndjson.gz [--task-dir <dir>]` |
 
 ## Local stack

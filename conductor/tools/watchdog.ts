@@ -55,6 +55,7 @@ import { digest } from '../lib/run-efficiency';
 import { PLAN_LOG, readCmdline } from '../lib/run-logs';
 import { claimPidfile, DEFAULT_INVOKER, pidPath, releasePidfile, stopWatchdog } from './lib/watchdog-pid';
 import { claimSeen } from './lib/watchdog-seen';
+import { SLEEP_GAP_MS, startAwakeClock } from '../lib/awake-clock';
 import { errMessage, fail, parseCli } from '../lib/util';
 
 const usage =
@@ -291,4 +292,17 @@ if (values.watch) {
         process.on(sig, () => process.exit(sig === 'SIGTERM' ? 143 : 130));
 }
 once();
-if (values.watch) setInterval(once, intervalS * 1000);
+if (values.watch) {
+    // This process sleeps with the host too. The first round after a wake is skipped: the run's own `sleep` event
+    // (lib/awake-clock.ts), which keeps the sleep out of the checks, may not be in its log yet.
+    const clock = startAwakeClock({
+        timer: false,
+        beatMs: intervalS * 1000,
+        gapMs: Math.max(2 * intervalS * 1000, SLEEP_GAP_MS),
+    });
+    setInterval(() => {
+        const before = clock.sleeps().length;
+        clock.beat();
+        if (clock.sleeps().length === before) once();
+    }, intervalS * 1000);
+}

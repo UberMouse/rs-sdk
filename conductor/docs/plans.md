@@ -303,10 +303,14 @@ own process. A `--watch` run keeps a pidfile `conductor/runs/<bot>/.watchdog-<na
   plan's progress unmoved. The waterfall run's fish/bank loop fires at the third cycle.
 - **stall**: progress unmoved for 30 minutes; or, with no history needed, for 8 minutes while the running phase has
   run that long and gained XP only in skills that are not the goal's (`chicken` fighting while Thieving stands still).
-  A phase with no XP at all is `idle`'s, not judged here.
+  A phase with no XP at all is `idle`'s, not judged here. The 8-minute stall needs a goal with a measure that moves on
+  the way: a goal skill, a banked goal item or a declared `progress`. A goal that is one event (`until: v =>
+  v.inv('Law rune') > 0`, a Slayer task done) reads the same until it is met, so a drop hunt gets only the 30-minute
+  stall; plan-lint's `no-progress` warning asks such a plan to declare `progress` (kills, task left).
 - **idle**: the running phase's task log shows the same step counts and XP for 6 minutes, or wrote nothing.
 - **overrun**: the running phase has taken over 4x its longest earlier run (this plan run, or any plan log's
-  runs of the same task and phase name) and at least 5 minutes.
+  runs of the same task and phase name) and at least 5 minutes, once there are 3 earlier runs: one quick run is luck,
+  not a norm.
 - **starved** (`lib/run-efficiency.ts`): the run progresses but wastefully. A gather phase ended with a full pack
   (`inventory full: N <items>` in its reason) twice running with hauls of at most 9 (under a third of the pack), and
   the trip around the second spent over twice its gather time elsewhere (walking to a hand-over or bank). A pack full
@@ -350,6 +354,19 @@ waste: after that much game time with no finding (scaled by the log's `tickMs`),
 task over the window; XP per game-hour; progress) and exits 3. The reader judges whether it is the fastest way to the
 goal and restarts the watcher.
 Escalation: the runner's watchdog first, the conductor's (under Monitor) as the backstop.
+
+**Host sleep.** A suspended VM stops the game and every timer, but the wall clock jumps on. A run's clock
+(`lib/awake-clock.ts`: the driver's `now()` and the plan's between phases) leaves each sleep out, so `minutes:` stops,
+durations and the overrun baseline count only time awake. run-task prints `run-task: the host slept <n>m ...` and writes a
+`sleep` event to the plan and phase logs; the checks leave the slept time out of every span, and the external watcher
+skips its first round after a wake.
+
+**Verdicts and replay.** Whoever handles a `WATCHDOG` line journals the verdict: `bun conductor/tools/journal.ts alarm
+<objective> --verdict real|false --field run=<plan run id> --field signal=<signal> --field why='<one line>'`.
+`bun conductor/tools/watchdog-replay.ts <bot>... [--since <date>] [--until <date>] [--json]` re-runs the current checks
+over finished plan logs, a check a minute as the live watchdog runs them, and prints each run's findings with their
+verdict and a score per signal (runs fired in; judged real, false, not judged). Run it before and after changing a
+threshold or a signal.
 
 ## Stops and the engine hooks
 

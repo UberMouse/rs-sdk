@@ -6,7 +6,12 @@ import { dirname } from 'node:path';
 import { formatStop, type StopCondition } from './stop';
 import type { TaskResult } from './task';
 
-export const JOURNAL_KINDS = ['run', 'author', 'review', 'curate', 'retro'] as const;
+export const JOURNAL_KINDS = ['run', 'author', 'review', 'curate', 'retro', 'alarm'] as const;
+/**
+ * An `alarm` line is a runner's or the conductor's verdict on one WATCHDOG line: `verdict` is one of these, `run` the
+ * plan run's id and `signal` the watchdog signal (tools/watchdog-replay.ts scores the signals by them).
+ */
+export const ALARM_VERDICTS = ['real', 'false'] as const;
 export type JournalKind = (typeof JOURNAL_KINDS)[number];
 
 export interface JournalLine {

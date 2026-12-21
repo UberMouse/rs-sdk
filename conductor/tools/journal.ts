@@ -7,7 +7,15 @@
 // the current git worktree root. Prints the line to stdout and the file path to stderr.
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { appendJournalLine, JOURNAL_KINDS, type JournalKind, type JournalLine, journalStamp } from '../lib/journal';
+import {
+    ALARM_VERDICTS,
+    appendJournalLine,
+    JOURNAL_KINDS,
+    type JournalKind,
+    type JournalLine,
+    journalStamp,
+} from '../lib/journal';
+import { SIGNALS } from '../lib/run-watchdog';
 
 const isKind = (s: string | undefined): s is JournalKind => JOURNAL_KINDS.some(k => k === s);
 const RESERVED = ['at', 'kind', 'objective', 'task', 'command', 'result', 'verdict', 'commit'];
@@ -16,6 +24,8 @@ const USAGE = `usage: bun conductor/tools/journal.ts <kind> <objective> --verdic
          [--command '<text>'] [--commit <sha>] [--task <name>] [--field key=value ...] [--file <path>]
   kind: ${JOURNAL_KINDS.join(' | ')}
   review lines also require --task and numeric --field ${REVIEW_FIELDS.join(', ')}
+  alarm lines (a verdict on a WATCHDOG line) take --verdict ${ALARM_VERDICTS.join(' | ')} and require
+    --field run=<plan run id> --field signal=<${SIGNALS.join(' | ')}>; say why in --field why='<text>'
   --field adds extra keys (plain decimal numbers like 2 or -1.5 become numbers, anything else stays a string), e.g. --field rounds=2
   --file defaults to .durable-state/journal.jsonl under the current git worktree root`;
 
@@ -78,6 +88,14 @@ if (kind === 'review') {
         ...REVIEW_FIELDS.filter(k => typeof line[k] !== 'number').map(k => `--field ${k}=<number>`),
     ];
     if (missing.length) fail(`review line is missing ${missing.join(', ')}`);
+}
+
+if (kind === 'alarm') {
+    if (!(ALARM_VERDICTS as readonly string[]).includes(line.verdict))
+        fail(`an alarm verdict is ${ALARM_VERDICTS.join(' or ')} (got '${line.verdict}')`);
+    if (typeof line.run !== 'string' || !line.run) fail('alarm line is missing --field run=<plan run id>');
+    if (!(SIGNALS as readonly string[]).includes(String(line.signal)))
+        fail(`alarm line needs --field signal=<${SIGNALS.join(' | ')}> (got '${String(line.signal ?? '')}')`);
 }
 
 let file: string;

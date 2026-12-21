@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { definePlan, phase, type PlanDef, type Predicate } from '../../lib/plan';
+import { definePlan, phase, type PlanDef, type PlanView, type Predicate } from '../../lib/plan';
 import { itemsAssumed, planWarnings as allWarnings } from '../../lib/plan-warnings';
 import bankTask from '../../tasks/bank';
 import combat from '../../tasks/combat';
@@ -235,5 +235,41 @@ describe('planWarnings: setup lines', () => {
         const lines = setupLines(['x']);
         expect(lines.length).toBeGreaterThan(0);
         for (const l of lines) expect(l).toEndWith('(phase "x")');
+    });
+});
+
+const banked = (v: PlanView) => (v.bank('Rune arrow') ?? 0) + v.held('Rune arrow');
+const law = (v: PlanView) => v.inv('Law rune');
+const rawXpUntil = (v: PlanView) => (v.state.skills.find(k => k.name === 'Strength')?.experience ?? 0) > 1e6;
+const hunt = phase(combat, { target: 'Ice warrior', area }, { name: 'hunt' });
+const noProgress = (def: Partial<PlanDef> & Pick<PlanDef, 'phases'>) =>
+    planWarnings(plan(def)).filter(w => w.startsWith('no-progress'));
+
+describe('planWarnings: no-progress', () => {
+    test('an until on a drop with no progress is flagged', () => {
+        const w = noProgress({ phases: [hunt], until: v => v.inv('Law rune') > 0 });
+        expect(w).toHaveLength(1);
+        expect(w[0]).toContain('declare `progress`');
+    });
+
+    test('an until on a level or banked count is measured: not flagged', () => {
+        expect(noProgress({ phases: [hunt], until: v => v.level('Strength') >= 90 })).toEqual([]);
+        expect(noProgress({ phases: [hunt], until: v => (v.bank('Coins') ?? 0) >= 50_000 })).toEqual([]);
+    });
+
+    test('raw XP from state.skills is not: the watchdog cannot tell which skill it read', () => {
+        expect(noProgress({ phases: [hunt], until: rawXpUntil })).toHaveLength(1);
+    });
+
+    test('a measure read through a helper counts, as the watchdog reads it', () => {
+        expect(noProgress({ phases: [hunt], until: v => banked(v) >= 5000 })).toEqual([]);
+        expect(noProgress({ phases: [hunt], until: v => law(v) > 0 && v.floor === 0 })).toHaveLength(1);
+    });
+
+    test('a declared progress clears it, and a plan with no until is not judged', () => {
+        expect(
+            noProgress({ phases: [hunt], until: v => v.inv('Law rune') > 0, progress: v => v.runs('hunt') }),
+        ).toEqual([]);
+        expect(noProgress({ phases: [hunt] })).toEqual([]);
     });
 });

@@ -1,0 +1,70 @@
+{"t":1797800199061,"type":"start","task":"combat","bot":"conductor4","params":{"target":"Ice warrior","skill":"Strength","allowMaxed":true,"area":{"x":3057,"z":9577,"radius":20},"loot":["Law rune"],"food":["Swordfish"],"respawnWaitTicks":100},"stops":[],"tickMs":190}
+{"t":1797800199062,"type":"step","step":"return-to-area"}
+{"t":1797800210265,"type":"step","step":"fight"}
+{"t":1797800229250,"type":"progress","stepRuns":{"return-to-area":1,"fight":10},"gained":"Strength +14400, Hitpoints +4770"}
+{"t":1797800259261,"type":"progress","stepRuns":{"return-to-area":1,"fight":23},"gained":"Strength +28800, Hitpoints +9540"}
+{"t":1797800280449,"type":"step","step":"eat"}
+{"t":1797800280849,"type":"step","step":"fight"}
+{"t":1797800289261,"type":"progress","stepRuns":{"return-to-area":1,"fight":37,"eat":1},"gained":"Strength +41200, Hitpoints +13640"}
+{"t":1797800319262,"type":"progress","stepRuns":{"return-to-area":1,"fight":49,"eat":1},"gained":"Strength +52800, Hitpoints +17475"}
+{"t":1797800334056,"type":"log","msg":"guard interrupt:dialog (suspend)","data":{"tick":252462}}
+{"t":1797800338058,"type":"log","msg":"guard interrupt:dialog (suspend)","data":{"tick":252482}}
+{"t":1797800349460,"type":"progress","stepRuns":{"return-to-area":1,"fight":64,"eat":1,"interrupt:dialog":2},"gained":"Strength +66200, Hitpoints +21910"}
+{"t":1797800355049,"type":"step","step":"eat"}
+{"t":1797800355452,"type":"step","step":"fight"}
+{"t":1797800379661,"type":"progress","stepRuns":{"return-to-area":1,"fight":76,"eat":2,"interrupt:dialog":2},"gained":"Strength +80900, Hitpoints +26775"}
+{"t":1797800394661,"type":"step","step":"eat"}
+{"t":1797800395049,"type":"step","step":"fight"}
+{"t":1797800409662,"type":"progress","stepRuns":{"return-to-area":1,"fight":89,"eat":3,"interrupt:dialog":2},"gained":"Strength +93100, Hitpoints +30808"}
+{"t":1797800416457,"type":"step","step":"eat"}
+{"t":1797800416856,"type":"step","step":"fight"}
+{"t":1797800439864,"type":"progress","stepRuns":{"return-to-area":1,"fight":103,"eat":4,"interrupt:dialog":2},"gained":"Strength +103800, Hitpoints +34348"}
+{"t":1797800444854,"type":"step","step":"eat"}
+{"t":1797800445275,"type":"step","step":"fight"}
+{"t":1797800465645,"type":"step","step":"eat"}
+{"t":1797800466046,"type":"step","step":"fight"}
+{"t":1797800470062,"type":"progress","stepRuns":{"return-to-area":1,"fight":118,"eat":6,"interrupt:dialog":2},"gained":"Strength +118000, Hitpoints +39043"}
+{"t":1797800491060,"type":"step","step":"eat"}
+{"t":1797800491462,"type":"step","step":"fight"}
+{"t":1797800495845,"type":"log","msg":"guard interrupt:dialog (suspend)","data":{"tick":253271}}
+{"t":1797800500262,"type":"progress","stepRuns":{"return-to-area":1,"fight":131,"eat":7,"interrupt:dialog":3},"gained":"Strength +129500, Hitpoints +42848"}
+{"t":1797800527863,"type":"step","step":"eat"}
+{"t":1797800528261,"type":"step","step":"fight"}
+{"t":1797800530456,"type":"progress","stepRuns":{"return-to-area":1,"fight":146,"eat":8,"interrupt:dialog":3},"gained":"Strength +147600, Hitpoints +48843"}
+{"t":1797800560468,"type":"progress","stepRuns":{"return-to-area":1,"fight":160,"eat":8,"interrupt:dialog":3},"gained":"Strength +160500, Hitpoints +53110"}
+{"t":1797800562058,"type":"step","step":"eat"}
+{"t":1797800562458,"type":"step","step":"fight"}
+{"t":1797800584250,"type":"step","step":"eat"}
+{"t":1797800584649,"type":"step","step":"fight"}
+{"t":1797800590666,"type":"progress","stepRuns":{"return-to-area":1,"fight":177,"eat":10,"interrupt:dialog":3},"gained":"Strength +178300, Hitpoints +59005"}
+{"t":1797800615053,"type":"step","step":"eat"}
+{"t":1797800615454,"type":"step","step":"fight"}
+{"t":1797800616864,"type":"log","msg":"guard interrupt:dialog (suspend)","data":{"tick":253876}}
+{"t":1797800620845,"type":"progress","stepRuns":{"return-to-area":1,"fight":192,"eat":11,"interrupt:dialog":4},"gained":"Strength +191200, Hitpoints +63270"}
+{"t":1797800650860,"type":"progress","stepRuns":{"return-to-area":1,"fight":205,"eat":11,"interrupt:dialog":4},"gained":"Strength +206900, Hitpoints +68465"}
+{"t":1797800671866,"type":"step","step":"eat"}
+{"t":1797800672263,"type":"step","step":"fight"}
+{"t":1797800680862,"type":"progress","stepRuns":{"return-to-area":1,"fight":218,"eat":12,"interrupt:dialog":4},"gained":"Strength +218700, Hitpoints +72368"}
+{"t":1797800711042,"type":"progress","stepRuns":{"return-to-area":1,"fight":231,"eat":12,"interrupt:dialog":4},"gained":"Strength +231500, Hitpoints +76598"}
+{"t":1797800732058,"type":"step","step":"eat"}
+{"t":1797800732461,"type":"step","step":"fight"}
+{"t":1797800741050,"type":"progress","stepRuns":{"return-to-area":1,"fight":245,"eat":13,"interrupt:dialog":4},"gained":"Strength +241400, Hitpoints +79870"}
+{"t":1797800769451,"type":"step","step":"eat"}
+{"t":1797800769851,"type":"step","step":"fight"}
+{"t":1797800771053,"type":"progress","stepRuns":{"return-to-area":1,"fight":259,"eat":14,"interrupt:dialog":4},"gained":"Strength +257000, Hitpoints +85043"}
+{"t":1797800801259,"type":"progress","stepRuns":{"return-to-area":1,"fight":271,"eat":14,"interrupt:dialog":4},"gained":"Strength +269400, Hitpoints +89140"}
+{"t":1797800820254,"type":"step","step":"eat"}
+{"t":1797800820657,"type":"step","step":"fight"}
+{"t":1797800831263,"type":"progress","stepRuns":{"return-to-area":1,"fight":288,"eat":15,"interrupt:dialog":4},"gained":"Strength +291100, Hitpoints +96328"}
+{"t":1797800852055,"type":"step","step":"eat"}
+{"t":1797800852462,"type":"step","step":"fight"}
+{"t":1797800861464,"type":"progress","stepRuns":{"return-to-area":1,"fight":301,"eat":16,"interrupt:dialog":4},"gained":"Strength +302400, Hitpoints +100070"}
+{"t":1797800885867,"type":"step","step":"eat"}
+{"t":1797800886266,"type":"step","step":"fight"}
+{"t":1797800891644,"type":"progress","stepRuns":{"return-to-area":1,"fight":316,"eat":17,"interrupt:dialog":4},"gained":"Strength +317200, Hitpoints +104960"}
+{"t":1797800900250,"type":"step","step":"eat"}
+{"t":1797800900454,"type":"log","msg":"guard interrupt:dialog (suspend)","data":{"tick":255294}}
+{"t":1797800900669,"type":"step","step":"fight"}
+{"t":1797800918053,"type":"step","step":"loot"}
+{"t":1797800919444,"type":"external-stop","reason":"until met","tick":255389,"check":4522}
+{"t":1797800919445,"type":"result","task":"combat","bot":"conductor4","runId":"2026-12-20T20-56-39-060Z-combat","partOf":"2026-12-20T20-54-57-456Z-plan-qs2-law-rune","tickMs":190,"status":"done","reason":"until met","params":{"target":"Ice warrior","skill":"Strength","allowMaxed":true,"area":{"x":3057,"z":9577,"radius":20},"targetRange":"area","wear":[],"food":["Swordfish"],"eatBelow":0.6,"buryBones":false,"loot":["Law rune"],"maxLevelGap":5,"stopOnTaskComplete":false,"finisher":false,"stopOnDialog":false,"respawnWaitTicks":100,"prayers":[],"keepPrayersOn":false,"onFull":"continue"},"durationMs":720384,"loops":347,"stepRuns":{"return-to-area":1,"fight":327,"eat":18,"interrupt:dialog":5,"loot":1},"lastStep":"loot","xpGained":{"Strength":332800,"Hitpoints":110123},"levelsGained":{"Strength":{"from":97,"to":99},"Hitpoints":{"from":90,"to":93}},"inventoryDelta":{"Swordfish":-18,"Law rune":2},"finalPos":{"x":3048,"z":9574,"level":0},"hp":{"current":58,"max":93},"inCombat":true,"screenshots":[],"logFile":"/home/taylorl/code/rs-sdk/conductor/runs/conductor4/2026-12-20T20-56-39-060Z-combat.ndjson","diagnostics":{"kills":56,"lootPicked":0,"fullPackTicks":0}}

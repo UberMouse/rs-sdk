@@ -67,6 +67,11 @@ export interface LiveWatchdogOptions {
     estimate?: LegEstimator;
     intervalMs?: number;
     now?: () => number;
+    /**
+     * Runs before each check: run-task's awake-clock heartbeat (lib/awake-clock.ts), so a host sleep is in the log as
+     * a `sleep` event before the first check after the wake reads it, whichever timer fires first.
+     */
+    beforeCheck?: () => void;
 }
 
 export interface LiveWatchdog {
@@ -92,6 +97,7 @@ export function startLiveWatchdog(o: LiveWatchdogOptions): LiveWatchdog {
     const tick = (): string[] => {
         const fresh: string[] = [];
         try {
+            o.beforeCheck?.();
             const events = readEvents(o.planFile);
             const last = lastPhaseEvent(events);
             const phaseFile = last?.type === 'phase-start' ? String(last.logFile) : undefined;

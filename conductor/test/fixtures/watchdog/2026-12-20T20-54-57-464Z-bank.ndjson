@@ -1,0 +1,14 @@
+{"t":1797800097467,"type":"start","task":"bank","bot":"conductor4","params":{"area":{"x":3013,"z":3355,"radius":4},"withdraw":[{"item":"Adamant longsword","count":1,"upTo":true},{"item":"Mithril platebody","count":1,"upTo":true},{"item":"Mithril platelegs","count":1,"upTo":true},{"item":"Swordfish","count":20,"upTo":true}]},"stops":[]}
+{"t":1797800097468,"type":"step","step":"walk-to-bank"}
+{"t":1797800100058,"type":"tick-rate","tickMs":190}
+{"t":1797800127475,"type":"progress","stepRuns":{"walk-to-bank":1},"gained":""}
+{"t":1797800137453,"type":"log","msg":"walk to area (3013,3355) not there yet: walking to the loc-op 1 castlecrumbly at (2935, 3355): Walk to (2934, 3355) ran out of its 200 ticks at (2847, 3477)"}
+{"t":1797800157647,"type":"progress","stepRuns":{"walk-to-bank":2},"gained":""}
+{"t":1797800162853,"type":"log","msg":"walk: crossed loc-op 1 castlecrumbly at (2935, 3355)"}
+{"t":1797800173061,"type":"step","step":"operate"}
+{"t":1797800173650,"type":"log","msg":"withdraw Adamant longsword x1 (up to): skipped, the bank holds none"}
+{"t":1797800173650,"type":"log","msg":"withdraw Mithril platebody x1 (up to): skipped, the bank holds none"}
+{"t":1797800173650,"type":"log","msg":"withdraw Mithril platelegs x1 (up to): skipped, the bank holds none"}
+{"t":1797800174260,"type":"log","msg":"withdraw Swordfish x15: Withdrew Swordfish x15"}
+{"t":1797800174662,"type":"step","step":"finish"}
+{"t":1797800174665,"type":"result","task":"bank","bot":"conductor4","runId":"2026-12-20T20-54-57-464Z-bank","partOf":"2026-12-20T20-54-57-456Z-plan-qs2-law-rune","tickMs":190,"status":"done","reason":"finish: all 4 bank operations made; up to: Adamant longsword skipped (bank held none), Mithril platebody skipped (bank held none), Mithril platelegs skipped (bank held none), Swordfish 15/20","endedBy":"finish","params":{"area":{"x":3013,"z":3355,"radius":4},"deposit":[],"withdraw":[{"item":"Adamant longsword","count":1,"upTo":true},{"item":"Mithril platebody","count":1,"upTo":true},{"item":"Mithril platelegs","count":1,"upTo":true},{"item":"Swordfish","count":20,"upTo":true}],"kit":[],"keep":[]},"durationMs":77199,"loops":4,"stepRuns":{"walk-to-bank":2,"operate":1,"finish":1},"lastStep":"finish","xpGained":{"Agility":312},"levelsGained":{},"inventoryDelta":{"Swordfish":15},"finalPos":{"x":3011,"z":3355,"level":0},"hp":{"current":90,"max":90},"inCombat":false,"screenshots":[],"logFile":"/home/taylorl/code/rs-sdk/conductor/runs/conductor4/2026-12-20T20-54-57-464Z-bank.ndjson"}
