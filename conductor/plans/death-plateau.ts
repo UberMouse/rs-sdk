@@ -11,6 +11,7 @@
 // Restart-safe within reason: gates read held items, position and the dialog and message history, never run counts.
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { QUEST_TAB_REQUIRED } from '@conductor/lib/quests';
+import bank from '@conductor/tasks/bank';
 import interact from '@conductor/tasks/interact';
 import pickup from '@conductor/tasks/pickup';
 import shop from '@conductor/tasks/shop';
@@ -55,7 +56,7 @@ const SECRET_PATH = [
 ];
 const northSide = (v: PlanView) =>
     lvl(v) === 0 &&
-    ((px(v) <= 2822 && pz(v) >= 3564 && pz(v) <= 3612) ||
+    ((px(v) <= 2822 && pz(v) >= 3563 && pz(v) <= 3612) ||
         (px(v) >= 2812 && px(v) <= 2872 && pz(v) >= 3585 && pz(v) <= 3612));
 const nearBar = (v: PlanView) => box(v, 2902, 2910, 3534, 3541, 0);
 const inHut = (v: PlanView) => box(v, 2815, 2822, 3552, 3559);
@@ -91,6 +92,10 @@ const tenzing1 = (v: PlanView) =>
 const tenzing2 = (v: PlanView) =>
     started(v) && sboots(v) > 0 && n(v, 'Bread') >= 10 && n(v, 'Trout') >= 10 && map(v) === 0 && !scouted(v);
 const needSaba = (v: PlanView) => started(v) && combo(v) > 0 && unlocked(v) && !sabaDone(v);
+
+// Bread is wanted until Tenzing has taken it (the map, or the scouted secret path, follows).
+const needBread = (v: PlanView) =>
+    !done(v) && combo(v) > 0 && n(v, 'Bread') < 10 && map(v) === 0 && !scouted(v) && v.inv('Coins') >= 120;
 
 const DENULTH = { npc: '^Denulth$', at: { x: 2896, z: 3526, tolerance: 2 } };
 const EOHRIC = { npc: '^Eohric$', at: { x: 2902, z: 3565, level: 1, tolerance: 2 } };
@@ -151,6 +156,25 @@ export default definePlan({
         ].join('|'),
     phases: [
         phase(talk, { continue: true }, { name: 'dialog', when: v => v.state.dialog.isOpen, onFail: 'continue' }),
+        // The dice game's stake, the trout Tenzing takes and the iron bar Dunstan spikes the boots with, from the bank before the
+        // quest starts (they are used up on the way, so a resumed run must not fetch them again).
+        phase(
+            bank,
+            {
+                kit: [{ item: 'Coins', count: 5000 }, { item: '^Trout$', count: 10 }, { item: '^Iron bar$' }],
+            },
+            {
+                name: 'supplies',
+                when: v =>
+                    v.quest(ID) === 'none' && (v.inv('Coins') < 5000 || n(v, 'Trout') < 10 || n(v, 'Iron bar') < 1),
+            },
+        ),
+        // The ten bread Tenzing takes: the Ardougne baker's stall sells them (12 gp, stock 10).
+        phase(
+            shop,
+            { npc: 'Baker', at: { x: 2656, z: 3314 }, buy: [{ item: 'Bread', count: 10 }] },
+            { name: 'buy-bread', when: v => needBread(v) },
+        ),
         // --- the end ---
         phase(
             talk,

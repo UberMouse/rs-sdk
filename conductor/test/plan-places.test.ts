@@ -26,6 +26,8 @@ const TABLE: Row[] = [
     ['range:asgarnia', { x: 3039, z: 3366 }, { x: 3039, z: 3366, level: 0 }],
     ['anvil:varrock', { x: 3247, z: 3404 }, { x: 3247, z: 3404, level: 0 }],
     ['anvil:varrock', { x: 3187, z: 3424 }, { x: 3187, z: 3424, level: 0 }],
+    ['altar:druids-circle', undefined, { x: 2924, z: 3483, level: 0 }],
+    ['altar:east-ardougne', undefined, { x: 2616, z: 3309, level: 0 }],
     ['pottery-wheel:barbarian-village', undefined, { x: 3086, z: 3410, level: 0 }],
 ];
 

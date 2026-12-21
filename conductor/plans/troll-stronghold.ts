@@ -1,9 +1,18 @@
 // Troll Stronghold (server/content/scripts/quests/quest_troll; id troll, varp troll_quest 0/10/20/30/40/50).
-// Start save: lib:troll-stronghold-start (Burthorpe, Death Plateau done).
+// Start save: lib:troll-stronghold-start (Burthorpe, Death Plateau done). The plan also frees Mad Eadgar (Berry's Cell key 2,
+// the cell beside Godric's): Eadgar's Ruse starts from that, and the cave north of the ridge is closed to anyone who has not.
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
+import { attackers } from '@conductor/lib/interrupts';
+import { journalReadBlocker } from '@conductor/lib/journal-memory';
+import { place } from '@conductor/lib/places';
 import { QUEST_TAB_REQUIRED } from '@conductor/lib/quests';
+import { inCombat } from '@conductor/plans/lib/view';
+import { prayerActive, prayerIndex } from '@conductor/actions/prayer';
+import bank from '@conductor/tasks/bank';
 import combat from '@conductor/tasks/combat';
 import interact from '@conductor/tasks/interact';
+import journal from '@conductor/tasks/journal';
+import items from '@conductor/tasks/items';
 import pickup from '@conductor/tasks/pickup';
 import prayer from '@conductor/tasks/prayer';
 import talk from '@conductor/tasks/talk';
@@ -16,21 +25,52 @@ const lvl = (v: PlanView) => v.state.player?.level ?? 0;
 const said = (v: PlanView, re: RegExp) => v.state.recentDialogs.some(d => re.test(d.text.join(' ')));
 const heard = (v: PlanView, re: RegExp) => said(v, re) || v.state.gameMessages.some(m => re.test(m.text));
 const inArena = (v: PlanView) => lvl(v) === 0 && px(v) >= 2897 && px(v) <= 2920 && pz(v) >= 3604 && pz(v) <= 3628;
-const dadBeaten = (v: PlanView) => heard(v, /Not hurt Dad|You win/i) || v.runs('dad') >= 2 || v.runs('dialog') >= 2;
+// The markers that outlive a restart are the quest journal's lines (read by the `journal-read` phase); the dialog and
+// message history only covers what happened since the plan started.
+const journalHas = (v: PlanView, re: RegExp) => v.journalSays(ID, re) === true;
+const dadBeaten = (v: PlanView) =>
+    heard(v, /Not hurt Dad|You win|don't need to fight him again/i) || journalHas(v, /defeated the Troll Champion/);
+// A troll that is on the bot: facing a player and close (the bot's own combat flag lingers after a kill, so it is not read).
 const trollOnMe = (v: PlanView) =>
-    v.state.nearbyNpcs.some(n => /^Mountain Troll$|^Thrower Troll$/.test(n.name) && n.inCombat && n.distance <= 8);
+    attackers(v.state).some(n => /^Mountain Troll$|^Thrower Troll$/.test(n.name)) ||
+    v.state.nearbyNpcs.some(n => /^Mountain Troll$|^Thrower Troll$/.test(n.name) && n.inCombat && n.distance <= 8) ||
+    // a troll at arm's length while the bot's own flag is up: fighting it (a lingering flag alone does not count)
+    (inCombat(v) && v.state.nearbyNpcs.some(n => /^Mountain Troll$|^Thrower Troll$/.test(n.name) && n.distance <= 2));
 const hasKey = (v: PlanView) => v.inv('Prison key') > 0;
 const keyOnGround = (v: PlanView) => v.state.groundItems.some(g => /^Prison key$/i.test(g.name));
 const inGeneralRoom = (v: PlanView) =>
     lvl(v) === 2 && px(v) >= 2818 && px(v) <= 2840 && pz(v) >= 10065 && pz(v) <= 10110;
 const hasCellKey = (v: PlanView) => v.inv('Cell key 1') > 0;
-const freedGodric = (v: PlanView) => heard(v, /Thank you, my friend|You unlock the cell door/i);
+// Godric's thanks as his cell opens (Eadgar's cell gives the same "You unlock the cell door" message, so not that).
+const freedGodric = (v: PlanView) => heard(v, /Thank you, my friend/i) || journalHas(v, /rescued Godric/);
 const inDungeon = (v: PlanView) => px(v) >= 2800 && px(v) <= 2900 && pz(v) >= 10000;
 const generalOnMe = (v: PlanView) =>
     v.state.nearbyNpcs.some(n => /^Troll General$/.test(n.name) && n.inCombat && n.distance <= 8);
 const dadWon = (v: PlanView) =>
     v.last?.phase === 'dad' && v.last.code === 'dialog' && /Not hurt Dad|You win/i.test(v.last.reason);
+// Dad's end-of-fight choice is open (a restart lost the fight's history).
+const dadMenu = (v: PlanView) =>
+    inArena(v) && v.state.dialog.isOpen && v.state.dialog.options.some(o => /going now/i.test(o.text));
 const started = (v: PlanView) => v.quest(ID) === 'started';
+const hasCellKey2 = (v: PlanView) => v.inv('Cell key 2') > 0;
+const freedEadgar = (v: PlanView) => heard(v, /off back home/i) || journalHas(v, /Mad Eadgar/);
+const eadgarHandled = freedEadgar;
+// The journal is read when the plan starts and again after each step that changes what it says.
+const wantJournal = (v: PlanView) =>
+    started(v) &&
+    journalReadBlocker(v.state) === null &&
+    !inCombat(v) &&
+    !trollOnMe(v) &&
+    !generalOnMe(v) &&
+    (v.journalAge(ID) === undefined ||
+        ((v.journalAge(ID) ?? 0) >= 1 &&
+            ['dad', 'dad-end', 'cell-godric', 'cell-eadgar'].includes(v.last?.phase ?? '')));
+const prayerPoints = (v: PlanView) => v.state.skills.find(k => k.name === 'Prayer')?.level ?? 0;
+// Burthorpe and the road to the Taverley altar: where the pack can be topped up before the fights.
+const nearHome = (v: PlanView) => lvl(v) === 0 && px(v) >= 2840 && px(v) <= 2960 && pz(v) >= 3360 && pz(v) <= 3562;
+const boots = (v: PlanView) => v.held('Climbing boots');
+const inHut = (v: PlanView) => lvl(v) === 0 && px(v) >= 2815 && px(v) <= 2822 && pz(v) >= 3552 && pz(v) <= 3559;
+const FOOD = ['Swordfish', 'Tuna'];
 
 // The Death Plateau secret path from the stile (2817,3562) to the foot of the rocks at (2856,3612).
 const SECRET_PATH = [
@@ -60,7 +100,10 @@ export default definePlan({
             dadBeaten(v) ? 'dad' : '',
             hasKey(v) ? 'prison-key' : '',
             hasCellKey(v) ? 'cell-key' : '',
+            hasCellKey2(v) ? 'cell-key-2' : '',
+            freedEadgar(v) ? 'eadgar' : '',
             freedGodric(v) ? 'freed' : '',
+            boots(v) > 0 ? 'boots' : '',
             inGeneralRoom(v)
                 ? 'general'
                 : inDungeon(v)
@@ -73,17 +116,33 @@ export default definePlan({
         ].join('|'),
     until: v => v.questDone(ID),
     phases: [
+        phase(journal, { quest: ID }, { name: 'journal-read', when: wantJournal, onFail: 'continue', maxFails: 6 }),
         phase(
             prayer,
             { off: ['Protect from Melee'] },
             { name: 'prayer-off', when: v => lvl(v) <= 1 && inDungeon(v) && v.runs('prayer-off') === 0 },
+        ),
+        // Dad's fight leaves Protect from Melee on, which would drain the points the Generals' fight needs on the long way round.
+        phase(
+            prayer,
+            { off: ['Protect from Melee'] },
+            {
+                name: 'prayer-off-dad',
+                when: v =>
+                    inArena(v) &&
+                    !v.state.dialog.isOpen &&
+                    dadBeaten(v) &&
+                    prayerActive(v.state, prayerIndex('Protect from Melee') ?? -1),
+                onFail: 'continue',
+                maxFails: 3,
+            },
         ),
         phase(
             talk,
             { continue: true, choices: ['going now'] },
             {
                 name: 'dad-end',
-                when: v => v.state.dialog.isOpen && (dadWon(v) || (dadBeaten(v) && inArena(v))),
+                when: v => v.state.dialog.isOpen && (dadWon(v) || (dadBeaten(v) && inArena(v)) || dadMenu(v)),
                 onFail: 'continue',
             },
         ),
@@ -94,7 +153,7 @@ export default definePlan({
                 skill: 'Strength',
                 allowMaxed: true,
                 area: { x: 2916, z: 3632, radius: 8 },
-                food: ['Swordfish'],
+                food: FOOD,
                 eatBelow: 0.6,
                 maxLevelGap: 30,
             },
@@ -105,6 +164,26 @@ export default definePlan({
                 onFail: 'continue',
             },
         ),
+        // The trolls round the Stronghold door refuse the Enter click while they are on the bot: fight them off first.
+        phase(
+            combat,
+            {
+                target: 'Mountain Troll',
+                skill: 'Strength',
+                allowMaxed: true,
+                area: { x: 2846, z: 3688, radius: 10 },
+                food: FOOD,
+                eatBelow: 0.6,
+                maxLevelGap: 30,
+            },
+            {
+                name: 'troll-defend-door',
+                when: v => lvl(v) === 0 && px(v) <= 2890 && pz(v) >= 3640 && trollOnMe(v) && !v.state.dialog.isOpen,
+                until: v => !trollOnMe(v),
+                onFail: 'continue',
+                maxFails: 6,
+            },
+        ),
         phase(
             combat,
             {
@@ -112,7 +191,7 @@ export default definePlan({
                 skill: 'Strength',
                 allowMaxed: true,
                 area: { x: 2835, z: 10091, radius: 6, level: 2 },
-                food: ['Swordfish'],
+                food: FOOD,
                 eatBelow: 0.6,
                 maxLevelGap: 30,
             },
@@ -128,8 +207,25 @@ export default definePlan({
             { continue: true },
             {
                 name: 'dialog',
-                when: v => v.state.dialog.isOpen && !dadWon(v) && !(inArena(v) && dadBeaten(v)),
+                when: v => v.state.dialog.isOpen && !dadWon(v) && !(inArena(v) && dadBeaten(v)) && !dadMenu(v),
                 onFail: 'continue',
+            },
+        ),
+        // The combat flag lingers after Dad's opening dialog with nobody yet fighting the bot, and a combat task refuses to
+        // start then: a walk that is already there waits for the flag to clear (or Dad to attack) instead.
+        phase(
+            travel,
+            { to: { x: 2910, z: 3614 }, tolerance: 12, flee: true },
+            {
+                name: 'dad-settle',
+                when: v =>
+                    started(v) &&
+                    inArena(v) &&
+                    inCombat(v) &&
+                    attackers(v.state).length === 0 &&
+                    !v.state.dialog.isOpen,
+                onFail: 'continue',
+                maxFails: 3,
             },
         ),
         phase(
@@ -139,12 +235,21 @@ export default definePlan({
                 skill: 'Strength',
                 allowMaxed: true,
                 area: { x: 2910, z: 3614, radius: 10 },
-                food: ['Swordfish'],
+                food: FOOD,
+                prayers: ['Protect from Melee'],
+                flick: 'Protect from Melee',
                 eatBelow: 0.6,
                 maxLevelGap: 30,
                 stopOnDialog: true,
             },
-            { name: 'dad', when: v => started(v) && inArena(v) && !dadBeaten(v), maxFails: 2 },
+            {
+                name: 'dad',
+                when: v => started(v) && inArena(v) && !dadBeaten(v),
+                // the prayer flick can miss the dialog that ends the fight; Dad's refusal to fight again says the same
+                until: dadBeaten,
+                onFail: 'continue',
+                maxFails: 2,
+            },
         ),
         phase(
             talk,
@@ -352,7 +457,41 @@ export default definePlan({
                 tile: { x: 2823, z: 10048 },
                 at: { x: 2824, z: 10051, tolerance: 2 },
             },
-            { name: 'leave-stronghold', when: v => started(v) && freedGodric(v) && lvl(v) === 0 && inDungeon(v) },
+            {
+                name: 'leave-stronghold',
+                when: v => started(v) && freedGodric(v) && eadgarHandled(v) && lvl(v) === 0 && inDungeon(v),
+            },
+        ),
+        phase(
+            interact,
+            {
+                target: 'loc',
+                name: '^Cell Door$',
+                option: '^Unlock$',
+                tile: { x: 2832, z: 10082 },
+                at: { x: 2833, z: 10082, tolerance: 1 },
+            },
+            {
+                name: 'cell-eadgar',
+                when: v => lvl(v) === 0 && inDungeon(v) && hasCellKey2(v) && !freedEadgar(v),
+                maxFails: 3,
+            },
+        ),
+        phase(
+            interact,
+            {
+                target: 'npc',
+                name: '^Berry$',
+                option: '^Pickpocket$',
+                expect: 'find a key',
+                at: { x: 2833, z: 10081, tolerance: 2 },
+            },
+            {
+                name: 'berry-key',
+                when: v => lvl(v) === 0 && inDungeon(v) && !hasCellKey2(v) && !eadgarHandled(v) && started(v),
+                onFail: 'continue',
+                maxFails: 4,
+            },
         ),
         phase(
             interact,
@@ -421,9 +560,10 @@ export default definePlan({
                 skill: 'Strength',
                 allowMaxed: true,
                 area: { x: 2831, z: 10090, radius: 12, level: 2 },
-                food: ['Swordfish'],
+                food: FOOD,
                 eatBelow: 0.6,
                 prayers: ['Protect from Melee'],
+                flick: 'Protect from Melee',
                 keepPrayersOn: true,
                 maxLevelGap: 30,
             },
@@ -454,6 +594,17 @@ export default definePlan({
                 maxFails: 6,
             },
         ),
+        // The Generals stand in the hall's west: walk there under Protect from Melee (the first Enter click lands at its east end).
+        phase(
+            prayer,
+            { on: ['Protect from Melee'] },
+            {
+                name: 'prayer-room',
+                when: v =>
+                    inGeneralRoom(v) && px(v) > 2834 && !hasKey(v) && !keyOnGround(v) && v.runs('prayer-room') === 0,
+                onFail: 'continue',
+            },
+        ),
         phase(
             travel,
             { to: { x: 2831, z: 10088, level: 2 }, tolerance: 3 },
@@ -470,9 +621,10 @@ export default definePlan({
                 skill: 'Strength',
                 allowMaxed: true,
                 area: { x: 2831, z: 10090, radius: 12, level: 2 },
-                food: ['Swordfish'],
+                food: FOOD,
                 eatBelow: 0.6,
                 prayers: ['Protect from Melee'],
+                flick: 'Protect from Melee',
                 keepPrayersOn: true,
                 maxLevelGap: 30,
             },
@@ -480,18 +632,20 @@ export default definePlan({
                 name: 'general',
                 until: v => keyOnGround(v) || hasKey(v),
                 when: v => inGeneralRoom(v) && !hasKey(v) && !keyOnGround(v),
-                maxFails: 2,
+                // a General that is busy or between respawns (100 ticks) is waited for, not a failed plan
+                onFail: 'retry',
+                maxFails: 4,
             },
         ),
         phase(
             interact,
-            { target: 'item', name: '^Swordfish$', option: '^Eat$' },
+            { target: 'item', name: '^(Swordfish|Tuna)$', option: '^Eat$' },
             {
                 name: 'eat',
                 when: v =>
-                    (v.hp.current < 48 || (v.last?.phase === 'to-door' && v.inv('Swordfish') > 18)) &&
+                    (v.hp.current < 48 || (v.last?.phase === 'to-door' && v.inv(/^(Swordfish|Tuna)$/) > 18)) &&
                     v.last?.phase !== 'eat' &&
-                    v.inv('Swordfish') > 0 &&
+                    v.inv(/^(Swordfish|Tuna)$/) > 0 &&
                     !v.state.dialog.isOpen,
                 onFail: 'continue',
             },
@@ -517,6 +671,26 @@ export default definePlan({
                 name: 'pass-in',
                 when: v =>
                     started(v) && lvl(v) === 0 && px(v) >= 2895 && px(v) <= 2912 && pz(v) >= 3636 && pz(v) <= 3646,
+            },
+        ),
+        // The Enter click is refused while the bot is flagged in combat, though nothing attacks it any more (the flag lingers
+        // after a kill): a walk that is already there waits for the flag to clear.
+        phase(
+            travel,
+            { to: { x: 2846, z: 3688 }, tolerance: 12, flee: true },
+            {
+                name: 'door-settle',
+                when: v =>
+                    started(v) &&
+                    lvl(v) === 0 &&
+                    px(v) >= 2830 &&
+                    px(v) <= 2870 &&
+                    pz(v) >= 3650 &&
+                    pz(v) <= 3700 &&
+                    inCombat(v) &&
+                    attackers(v.state).length === 0,
+                onFail: 'continue',
+                maxFails: 3,
             },
         ),
         phase(
@@ -648,8 +822,32 @@ export default definePlan({
             {
                 name: 'hut-door',
                 when: v =>
-                    started(v) && lvl(v) === 0 && px(v) >= 2823 && px(v) <= 2828 && pz(v) >= 3550 && pz(v) <= 3560,
+                    started(v) &&
+                    boots(v) === 0 &&
+                    !(v.last?.phase === 'hut-door' && v.last.status === 'done') &&
+                    lvl(v) === 0 &&
+                    px(v) >= 2823 &&
+                    px(v) <= 2828 &&
+                    pz(v) >= 3550 &&
+                    pz(v) <= 3560,
             },
+        ),
+        phase(
+            talk,
+            {
+                npc: '^Tenzing$',
+                choices: ['buy some Climbing boots', 'sounds good', 'Nothing, thanks'],
+            },
+            {
+                name: 'boots-buy',
+                when: v => started(v) && inHut(v) && boots(v) === 0 && v.inv('Coins') >= 12,
+                maxFails: 3,
+            },
+        ),
+        phase(
+            items,
+            { equip: ['Climbing boots'] },
+            { name: 'boots-wear', when: v => v.inv('Climbing boots') > 0 && lvl(v) === 0, maxFails: 3 },
         ),
         phase(
             travel,
@@ -676,7 +874,50 @@ export default definePlan({
                 ],
                 tolerance: 1,
             },
-            { name: 'to-stile', when: v => started(v) && lvl(v) === 0 && px(v) >= 2830 && pz(v) < 3580 },
+            {
+                name: 'to-stile',
+                when: v => started(v) && boots(v) > 0 && lvl(v) === 0 && px(v) >= 2830 && pz(v) < 3580,
+            },
+        ),
+        // The climbing boots first: Tenzing sells them in his hut, the rocks beyond the secret path need them worn.
+        phase(
+            travel,
+            {
+                to: { x: 2825, z: 3555 },
+                waypoints: [
+                    { x: 2857, z: 3576 },
+                    { x: 2833, z: 3583 },
+                    { x: 2833, z: 3567 },
+                ],
+                tolerance: 1,
+            },
+            {
+                name: 'to-hut',
+                when: v => started(v) && boots(v) === 0 && lvl(v) === 0 && px(v) >= 2830 && pz(v) < 3580,
+            },
+        ),
+        // Food for the fights and the climb, from the bank before the quest starts (it is eaten on the way, so a resumed run
+        // must not fetch it again); the Climbing boots cost 12 gp at Tenzing's hut.
+        phase(
+            bank,
+            {
+                kit: [
+                    { item: '^Coins$', count: 12 },
+                    { item: '^Swordfish$', count: 8 },
+                    { item: '^Tuna$', count: 16 },
+                ],
+            },
+            { name: 'supplies', when: v => v.quest(ID) === 'none' && v.inv(/^(Swordfish|Tuna)$/) < 24 },
+        ),
+        phase(
+            interact,
+            { target: 'loc', name: '^Altar', option: '^Pray', at: place('altar:druids-circle').at({ tolerance: 2 }) },
+            {
+                name: 'altar',
+                when: v =>
+                    !v.questDone(ID) && nearHome(v) && v.level('Prayer') >= 40 && prayerPoints(v) < v.level('Prayer'),
+                maxFails: 3,
+            },
         ),
         phase(
             talk,

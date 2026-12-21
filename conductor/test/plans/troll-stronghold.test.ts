@@ -1,0 +1,116 @@
+// The Troll Stronghold plan's markers: what survives a restart (the quest journal) and what does not (dialog history).
+// Eadgar's cell gives the same "You unlock the cell door" message as Godric's, which once ended the plan at Dunstan with
+// Godric still in his cell.
+import { describe, expect, test } from 'bun:test';
+import type { PlanView } from '../../lib/plan';
+import plan from '../../plans/troll-stronghold';
+
+interface Opts {
+    x: number;
+    z: number;
+    level?: number;
+    journal?: string;
+    journalAge?: number;
+    messages?: string[];
+    dialogs?: string[];
+    held?: string[];
+    last?: { phase: string; status: string };
+}
+
+const view = (o: Opts): PlanView =>
+    ({
+        quest: () => 'started',
+        questDone: () => false,
+        questStarted: () => true,
+        held: (item: string) => (o.held ?? []).filter(h => h === item).length,
+        inv: (item: string | RegExp) =>
+            (o.held ?? []).filter(h => (typeof item === 'string' ? h === item : item.test(h))).length,
+        runs: () => 0,
+        last: o.last,
+        journalSays: (_id: string, re: RegExp) => (o.journal === undefined ? undefined : re.test(o.journal)),
+        journalAge: () => (o.journal === undefined ? undefined : (o.journalAge ?? 0)),
+        hp: { current: 90, max: 93 },
+        state: {
+            player: { worldX: o.x, worldZ: o.z, level: o.level ?? 0, combat: { inCombat: false } },
+            recentDialogs: (o.dialogs ?? []).map(t => ({ text: [t] })),
+            gameMessages: (o.messages ?? []).map(text => ({ text, type: 0 })),
+            nearbyNpcs: [],
+            groundItems: [],
+            dialog: { isOpen: false, options: [] },
+            interface: { isOpen: false },
+            modalOpen: false,
+            skills: [],
+        },
+    }) as unknown as PlanView;
+
+const phase = (name: string) => plan.phases.find(p => p.name === name)!;
+// Burthorpe side, where Dunstan stands.
+const AT_DUNSTAN = { x: 2919, z: 3573 };
+const JOURNAL_EADGAR_ONLY = "I've rescued Mad Eadgar. I have to rescue Godric I have to rescue Godric";
+const JOURNAL_BOTH = "I've rescued Godric and Mad Eadgar. I should return and tell Dunstan his son is safe.";
+
+describe('troll-stronghold markers', () => {
+    test('Eadgar\'s "You unlock the cell door" does not make Godric freed', () => {
+        const v = view({ ...AT_DUNSTAN, messages: ['You unlock the cell door.'], journal: JOURNAL_EADGAR_ONLY });
+        expect(phase('dunstan').when!(v)).toBe(false);
+    });
+
+    test("Godric's thanks, or a journal that says he is rescued, send the plan to Dunstan", () => {
+        expect(phase('dunstan').when!(view({ ...AT_DUNSTAN, dialogs: ['Thank you, my friend.'] }))).toBe(true);
+        expect(phase('dunstan').when!(view({ ...AT_DUNSTAN, journal: JOURNAL_BOTH }))).toBe(true);
+    });
+
+    test('the journal is read when the plan starts and after a step that changes it, not while mid-read', () => {
+        const read = phase('journal-read');
+        expect(read.when!(view({ x: 2850, z: 3560 }))).toBe(true);
+        expect(read.when!(view({ x: 2850, z: 3560, journal: JOURNAL_BOTH, journalAge: 0 }))).toBe(false);
+        expect(read.when!(view({ x: 2850, z: 3560, journal: JOURNAL_BOTH, journalAge: 3 }))).toBe(false);
+        expect(
+            read.when!(
+                view({
+                    x: 2833,
+                    z: 10080,
+                    journal: JOURNAL_EADGAR_ONLY,
+                    journalAge: 1,
+                    last: { phase: 'cell-godric', status: 'done' },
+                }),
+            ),
+        ).toBe(true);
+    });
+
+    test('Mad Eadgar counts as freed from the journal, so Berry is not pickpocketed again after a restart', () => {
+        const berry = phase('berry-key');
+        expect(berry.when!(view({ x: 2833, z: 10080, level: 0, journal: JOURNAL_EADGAR_ONLY }))).toBe(false);
+        expect(berry.when!(view({ x: 2833, z: 10080, level: 0, journal: 'I have to rescue Godric' }))).toBe(true);
+    });
+
+    test("Dad's refusal to fight again ends the fight the prayer flick left running", () => {
+        const dad = phase('dad');
+        const IN_ARENA = { x: 2906, z: 3615 };
+        expect(dad.until!(view({ ...IN_ARENA }))).toBe(false);
+        expect(dad.until!(view({ ...IN_ARENA, messages: ["You don't need to fight him again."] }))).toBe(true);
+    });
+
+    test('the journal is not read while the bot is in a fight', () => {
+        const base = view({ x: 2850, z: 3560 });
+        const fighting = {
+            ...base,
+            state: { ...base.state, player: { ...base.state.player, combat: { inCombat: true } } },
+        };
+        expect(phase('journal-read').when!(base)).toBe(true);
+        expect(phase('journal-read').when!(fighting as PlanView)).toBe(false);
+    });
+
+    test('a lingering combat flag with no attacker is waited out before the arena exit and the stronghold door', () => {
+        const flagged = (x: number, z: number) => {
+            const base = view({ x, z, journal: JOURNAL_EADGAR_ONLY });
+            return {
+                ...base,
+                state: { ...base.state, player: { ...base.state.player, combat: { inCombat: true } } },
+            } as PlanView;
+        };
+        expect(phase('dad-settle').when!(flagged(2906, 3615))).toBe(true);
+        expect(phase('door-settle').when!(flagged(2851, 3683))).toBe(true);
+        expect(phase('door-settle').when!(view({ x: 2851, z: 3683 }))).toBe(false);
+    });
+});
