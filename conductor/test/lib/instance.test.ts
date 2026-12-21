@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { BotEnv } from '../../lib/env';
-import { managementOrigin } from '../../lib/saves';
+import { managementOrigin } from '../../tools/lib/saves';
 import { instanceOfServer, instancePorts, managementPortFor, parseInstance, pointBotEnvAt } from '../../lib/instance';
 
 describe('instancePorts', () => {
