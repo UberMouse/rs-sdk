@@ -1,16 +1,15 @@
 // Prayer on Taverley Dungeon baby blue dragons: combat buries the Babydragon bones, bank food at Falador West, defend against Lesser demons at the Dusty-key gate.
 import { definePlan, phase } from '@conductor/lib/plan';
 import type { PlanView } from '@conductor/lib/plan';
-import bank from '@conductor/tasks/bank';
+import { bankAt, flee, upTo, walk } from '@conductor/plans/lib/phases';
+import { foodCount, inCombat, px, pz } from '@conductor/plans/lib/view';
 import combat from '@conductor/tasks/combat';
-import travel from '@conductor/tasks/travel';
 
 const food = ['Swordfish', 'Tuna', 'Lobster', 'Salmon'];
-const foodN = (v: PlanView) => food.reduce((n, f) => n + v.inv(f), 0);
-const below = (v: PlanView) => (v.state.player?.worldZ ?? 0) > 9000;
-const inCombat = (v: PlanView) => v.state.player?.combat.inCombat === true;
+const foodN = (v: PlanView) => foodCount(v, food);
+const below = (v: PlanView) => pz(v) > 9000;
 // the gate approach: outside the baby-dragon room, near the Dusty-key gate (2924,9803)
-const nearGate = (v: PlanView) => (v.state.player?.worldX ?? 0) > 2908 && (v.state.player?.worldZ ?? 0) > 9780;
+const nearGate = (v: PlanView) => px(v) > 2908 && pz(v) > 9780;
 
 export default definePlan({
     name: 'prayer-99',
@@ -62,29 +61,16 @@ export default definePlan({
                 maxFails: 6,
             },
         ),
-        phase(
-            travel,
-            { to: { x: 2947, z: 3370 }, tolerance: 3, flee: true },
-            { name: 'leave', when: v => below(v) && foodN(v) < 3, maxFails: 4 },
-        ),
-        phase(
-            bank,
+        flee('leave', { x: 2947, z: 3370 }, v => below(v) && foodN(v) < 3, { maxFails: 4 }, { tolerance: 3 }),
+        bankAt(
+            'restock',
+            { x: 2947, z: 3367, radius: 6 },
             {
-                area: { x: 2947, z: 3367, radius: 6 },
-                depositAllExcept: ['Dusty key', 'Coins', 'Excalibur', 'Dragonfire shield'],
-                withdraw: [
-                    { item: 'Swordfish', count: 8, upTo: true },
-                    { item: 'Lobster', count: 8, upTo: true },
-                    { item: 'Tuna', count: 6, upTo: true },
-                    { item: 'Salmon', count: 4, upTo: true },
-                ],
+                keep: ['Dusty key', 'Coins', 'Excalibur', 'Dragonfire shield'],
+                take: [upTo('Swordfish', 8), upTo('Lobster', 8), upTo('Tuna', 6), upTo('Salmon', 4)],
             },
-            { name: 'restock', when: v => foodN(v) < 3 },
+            v => foodN(v) < 3,
         ),
-        phase(
-            travel,
-            { to: { x: 2898, z: 9768 }, tolerance: 5 },
-            { name: 'to-dragons', when: v => !below(v) && foodN(v) >= 3 },
-        ),
+        walk('to-dragons', { x: 2898, z: 9768 }, v => !below(v) && foodN(v) >= 3, undefined, { tolerance: 5 }),
     ],
 });

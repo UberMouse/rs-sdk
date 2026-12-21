@@ -1,11 +1,9 @@
 // A Law rune for Lost City's Lumbridge Teleport (no default shop sells one; ice warriors drop them 7/128): Falador bank for
 // gear + food, Thurgo's ladder down, kill ice warriors until one drops a Law rune, climb out.
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
-import bank from '@conductor/tasks/bank';
+import { at, bankAt, flee, ladderDown, ladderUp, upTo, wear } from '@conductor/plans/lib/phases';
+import { inCombat } from '@conductor/plans/lib/view';
 import combat from '@conductor/tasks/combat';
-import interact from '@conductor/tasks/interact';
-import items from '@conductor/tasks/items';
-import travel from '@conductor/tasks/travel';
 
 const inDungeon = (v: PlanView) => v.z > 9000 && v.x >= 2980 && v.x <= 3090;
 const law = (v: PlanView) => v.inv('Law rune');
@@ -16,19 +14,13 @@ export default definePlan({
     description: 'Ice warriors in the Asgarnian Ice Dungeon until a Law rune drops',
     until: v => law(v) > 0 && !inDungeon(v),
     phases: [
-        phase(
-            interact,
-            { target: 'loc', name: '^Ladder$', option: '^Climb-up$', at: { x: 3009, z: 9550, tolerance: 1 } },
-            { name: 'exit', when: v => inDungeon(v) && law(v) > 0, maxFails: 5 },
-        ),
-        phase(
-            travel,
-            { to: { x: 3009, z: 9551, level: 0 }, tolerance: 1, flee: true },
-            {
-                name: 'flee',
-                when: v => inDungeon(v) && v.state.player?.combat.inCombat === true && food(v) < 4,
-                maxFails: 5,
-            },
+        ladderUp('exit', at(3009, 9550), v => inDungeon(v) && law(v) > 0, { maxFails: 5 }),
+        flee(
+            'flee',
+            { x: 3009, z: 9551, level: 0 },
+            v => inDungeon(v) && inCombat(v) && food(v) < 4,
+            { maxFails: 5 },
+            { tolerance: 1 },
         ),
         phase(
             combat,
@@ -43,40 +35,29 @@ export default definePlan({
             },
             { name: 'hunt', when: v => inDungeon(v) && food(v) >= 4, until: v => law(v) > 0, maxFails: 6 },
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Ladder$',
-                option: '^Climb-down$',
-                at: { x: 3009, z: 3150, level: 0, tolerance: 1 },
-            },
-            {
-                name: 'enter',
-                when: v => !inDungeon(v) && law(v) === 0 && v.worn('Adamant longsword') > 0 && food(v) >= 12,
-                maxFails: 5,
-            },
+        ladderDown(
+            'enter',
+            at(3009, 3150, 1, 0),
+            v => !inDungeon(v) && law(v) === 0 && v.worn('Adamant longsword') > 0 && food(v) >= 12,
+            { maxFails: 5 },
         ),
-        phase(
-            items,
-            { equip: ['Adamant longsword', 'Mithril platebody', 'Mithril platelegs'] },
-            {
-                name: 'wear',
-                when: v => !inDungeon(v) && v.inv('Adamant longsword') > 0,
-            },
+        wear(
+            'wear',
+            ['Adamant longsword', 'Mithril platebody', 'Mithril platelegs'],
+            v => !inDungeon(v) && v.inv('Adamant longsword') > 0,
         ),
-        phase(
-            bank,
+        bankAt(
+            'gear',
+            { x: 3013, z: 3355, radius: 4 },
             {
-                area: { x: 3013, z: 3355, radius: 4 },
-                withdraw: [
-                    { item: 'Adamant longsword', count: 1, upTo: true },
-                    { item: 'Mithril platebody', count: 1, upTo: true },
-                    { item: 'Mithril platelegs', count: 1, upTo: true },
-                    { item: 'Swordfish', count: 20, upTo: true },
+                take: [
+                    upTo('Adamant longsword', 1),
+                    upTo('Mithril platebody', 1),
+                    upTo('Mithril platelegs', 1),
+                    upTo('Swordfish', 20),
                 ],
             },
-            { name: 'gear', when: v => !inDungeon(v) && law(v) === 0 && food(v) < 12 },
+            v => !inDungeon(v) && law(v) === 0 && food(v) < 12,
         ),
     ],
 });

@@ -2,18 +2,13 @@
 import { definePlan, phase } from '@conductor/lib/plan';
 import type { PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
-import bank from '@conductor/tasks/bank';
+import { at, bankAt, buy, one, stairs, walk } from '@conductor/plans/lib/phases';
+import { nearSpot, wears } from '@conductor/plans/lib/view';
 import combat from '@conductor/tasks/combat';
-import interact from '@conductor/tasks/interact';
-import shop from '@conductor/tasks/shop';
-import travel from '@conductor/tasks/travel';
-import { chebyshev } from '@conductor/lib/util';
 
 const farm = { x: 3027, z: 3307, radius: 22 };
-const hasScim = (v: PlanView) =>
-    v.inv('Mithril scimitar') > 0 || v.state.equipment.some(i => /^mithril scimitar$/i.test(i.name));
-const dist = (v: PlanView) => chebyshev({ x: v.state.player?.worldX ?? 0, z: v.state.player?.worldZ ?? 0 }, farm);
-const atFarm = (v: PlanView) => v.state.player?.level === 0 && dist(v) <= 30;
+const hasScim = (v: PlanView) => v.inv('Mithril scimitar') > 0 || wears(v, /^mithril scimitar$/i);
+const atFarm = (v: PlanView) => nearSpot(v, farm, 30, 0);
 const done = (v: PlanView) => v.level('Attack') >= 40 && v.level('Defence') >= 40;
 
 export default definePlan({
@@ -56,38 +51,28 @@ export default definePlan({
                 when: v => hasScim(v) && atFarm(v) && v.level('Attack') >= 40 && v.level('Defence') < 40,
             },
         ),
-        phase(
-            travel,
-            { to: { x: 3027, z: 3307 }, tolerance: 6 },
-            { name: 'to-farm', when: v => hasScim(v) && v.state.player?.level === 0 && !atFarm(v) },
+        walk('to-farm', { x: 3027, z: 3307 }, v => hasScim(v) && v.state.player?.level === 0 && !atFarm(v), undefined, {
+            tolerance: 6,
+        }),
+        buy(
+            'scimitar',
+            'Zeke',
+            { x: 3288, z: 3190 },
+            one('Mithril scimitar'),
+            v => !hasScim(v) && v.runs('bank-start') > 0 && v.state.player?.level === 0 && v.inv('Coins') >= 1040,
         ),
-        phase(
-            shop,
-            { npc: 'Zeke', at: { x: 3288, z: 3190 }, buy: [{ item: 'Mithril scimitar', count: 1 }] },
-            {
-                name: 'scimitar',
-                when: v =>
-                    !hasScim(v) && v.runs('bank-start') > 0 && v.state.player?.level === 0 && v.inv('Coins') >= 1040,
-            },
+        stairs(
+            'descend',
+            '^Staircase$',
+            '^Climb-down$',
+            at(2475, 3401, 2, 1),
+            v => v.runs('bank-start') > 0 && v.state.player?.level === 1,
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Staircase$',
-                option: '^Climb-down$',
-                at: { x: 2475, z: 3401, level: 1, tolerance: 2 },
-            },
-            { name: 'descend', when: v => v.runs('bank-start') > 0 && v.state.player?.level === 1 },
-        ),
-        phase(
-            bank,
-            {
-                area: place('bank:gnome-stronghold-bank').area(4),
-                depositAllExcept: [],
-                withdraw: [{ item: 'Coins', count: 2000 }],
-            },
-            { name: 'bank-start', when: v => v.runs('bank-start') === 0 },
+        bankAt(
+            'bank-start',
+            place('bank:gnome-stronghold-bank').area(4),
+            { keep: [], take: [{ item: 'Coins', count: 2000 }] },
+            v => v.runs('bank-start') === 0,
         ),
     ],
 });

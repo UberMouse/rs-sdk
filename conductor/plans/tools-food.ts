@@ -2,10 +2,9 @@
 // at Lumbridge/Varrock East until Fishing 60, Cooking 55 and 50 cooked trout/salmon are banked.
 import { definePlan, phase } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
-import bank from '@conductor/tasks/bank';
+import { bankAt, buy, one, upTo } from '@conductor/plans/lib/phases';
 import cooking from '@conductor/tasks/cooking';
 import fishing from '@conductor/tasks/fishing';
-import shop from '@conductor/tasks/shop';
 
 const cooked = /^(trout|salmon)$/i;
 const raw = /^raw (trout|salmon)$/i;
@@ -27,42 +26,31 @@ export default definePlan({
         v.inv(cooked) === 0 &&
         (v.bank('Trout') ?? 0) + (v.bank('Salmon') ?? 0) >= 50,
     phases: [
-        phase(
-            bank,
-            {
-                area: place('bank:al-kharid-bank').area(3),
-                depositAllExcept: ['Coins'],
-                withdraw: [{ item: 'Feather', count: 155, upTo: true }],
-            },
-            {
-                name: 'bank-start',
-                when: v => v.runs('bank-start') === 0 && v.inv('Steel axe') === 0 && v.inv('Fly fishing rod') === 0,
-            },
+        bankAt(
+            'bank-start',
+            place('bank:al-kharid-bank').area(3),
+            { keep: ['Coins'], take: [upTo('Feather', 155)] },
+            v => v.runs('bank-start') === 0 && v.inv('Steel axe') === 0 && v.inv('Fly fishing rod') === 0,
         ),
-        phase(
-            shop,
-            { npc: 'Bob', at: { x: 3232, z: 3203 }, buy: [{ item: 'Steel axe', count: 1 }] },
-            {
-                name: 'buy-axe',
-                when: v => v.runs('buy-axe') === 0 && v.inv('Steel axe') === 0 && v.inv('Coins') >= 200,
-            },
+        buy(
+            'buy-axe',
+            'Bob',
+            { x: 3232, z: 3203 },
+            one('Steel axe'),
+            v => v.runs('buy-axe') === 0 && v.inv('Steel axe') === 0 && v.inv('Coins') >= 200,
         ),
-        phase(
-            shop,
-            {
-                npc: 'Gerrant',
-                at: { x: 3013, z: 3225 },
-                buy: [
-                    { item: 'Fly fishing rod', count: 1 },
-                    { item: 'Feather', count: 70 },
-                ],
-            },
-            { name: 'buy-rod', when: v => v.runs('buy-rod') === 0 && v.inv('Fly fishing rod') === 0 },
+        buy(
+            'buy-rod',
+            'Gerrant',
+            { x: 3013, z: 3225 },
+            [...one('Fly fishing rod'), { item: 'Feather', count: 70 }],
+            v => v.runs('buy-rod') === 0 && v.inv('Fly fishing rod') === 0,
         ),
-        phase(
-            bank,
-            { area: vbank, depositAllExcept: keep, withdraw: [{ item: 'Feather', count: 150, upTo: true }] },
-            { name: 'bank-cooked', when: v => v.inv(cooked) > 0 && v.inv(raw) === 0 },
+        bankAt(
+            'bank-cooked',
+            vbank,
+            { keep, take: [upTo('Feather', 150)] },
+            v => v.inv(cooked) > 0 && v.inv(raw) === 0,
         ),
         phase(
             cooking,

@@ -1,11 +1,9 @@
 // Dusty key from a fresh start in Taverley Dungeon: kill the Jailer (drops Jail key), unlock Velrak's cell, ask Velrak for the Dusty key.
 import { definePlan, phase } from '@conductor/lib/plan';
+import { at, interactUse, talkTo, tile, walk } from '@conductor/plans/lib/phases';
+import { has } from '@conductor/plans/lib/view';
 import combat from '@conductor/tasks/combat';
-import interact from '@conductor/tasks/interact';
-import talk from '@conductor/tasks/talk';
-import travel from '@conductor/tasks/travel';
 
-const has = (v: { inv: (n: string) => number }, n: string) => v.inv(n) > 0;
 /** Velrak's cell: the door at (2931,9690) shuts behind the bot, and the talk leaves it on the cell side. */
 const inCell = (v: { x: number; z: number; floor: number }) => v.x >= 2929 && v.x <= 2934 && v.z >= 9680 && v.z <= 9689;
 
@@ -16,36 +14,30 @@ export default definePlan({
     requires: { 'combat level 47+': v => (v.state.player?.combatLevel ?? 0) >= 47 },
     phases: [
         // The Jail key opens the door from either side and walks the bot through it.
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Door$',
-                use: { item: '^Jail key$' },
-                tile: { x: 2931, z: 9690 },
-                at: { x: 2931, z: 9689, tolerance: 0 },
-            },
-            { name: 'leave-cell', when: v => has(v, 'Dusty key') && has(v, 'Jail key') && inCell(v) },
+        interactUse(
+            'leave-cell',
+            '^Jail key$',
+            '^Door$',
+            at(2931, 9689, 0),
+            v => has(v, 'Dusty key') && has(v, 'Jail key') && inCell(v),
+            undefined,
+            { tile: tile(2931, 9690) },
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Door$',
-                use: { item: '^Jail key$' },
-                tile: { x: 2931, z: 9690 },
-                at: { x: 2931, z: 9691, tolerance: 0 },
-            },
-            { name: 'door', when: v => has(v, 'Jail key') && !has(v, 'Dusty key') && v.runs('door') === 0 },
+        interactUse(
+            'door',
+            '^Jail key$',
+            '^Door$',
+            at(2931, 9691, 0),
+            v => has(v, 'Jail key') && !has(v, 'Dusty key') && v.runs('door') === 0,
+            undefined,
+            { tile: tile(2931, 9690) },
         ),
-        phase(
-            talk,
-            {
-                npc: '^Velrak the explorer$',
-                at: { x: 2931, z: 9685, tolerance: 2 },
-                choices: ['know anywhere good', 'Yes please'],
-            },
-            { name: 'velrak', when: v => has(v, 'Jail key') && !has(v, 'Dusty key') && v.runs('door') > 0 },
+        talkTo(
+            'velrak',
+            { npc: '^Velrak the explorer$', at: at(2931, 9685, 2) },
+            v => has(v, 'Jail key') && !has(v, 'Dusty key') && v.runs('door') > 0,
+            undefined,
+            { choices: ['know anywhere good', 'Yes please'] },
         ),
         phase(
             combat,
@@ -70,10 +62,9 @@ export default definePlan({
                 until: v => has(v, 'Jail key'),
             },
         ),
-        phase(
-            travel,
-            { to: { x: 2925, z: 9700 }, tolerance: 3, met: ['quest:dragon'] },
-            { name: 'to-jailer', when: v => !has(v, 'Jail key') && !has(v, 'Dusty key') },
-        ),
+        walk('to-jailer', { x: 2925, z: 9700 }, v => !has(v, 'Jail key') && !has(v, 'Dusty key'), undefined, {
+            tolerance: 3,
+            met: ['quest:dragon'],
+        }),
     ],
 });
