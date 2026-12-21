@@ -15,7 +15,7 @@ import {
     down,
     finished,
     heard,
-    type If,
+    type Cond,
     inBox,
     inv,
     mix,
@@ -52,7 +52,7 @@ const alcove = inBox(2388, 2393, 9449, 9457);
 
 const prof = who('Observatory professor', [2438, 3184, 2]);
 /** A hand-in at the Professor, on the surface. */
-const hand = (name: string, ...c: If[]) => talk(name, prof, [surface, ...c]);
+const hand = (name: string, ...c: Cond[]) => talk(name, prof, [surface, ...c]);
 const CHEST = [2428, 9419] as const;
 const AT_CHEST = [2428, 9420] as const;
 
