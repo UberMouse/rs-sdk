@@ -26,7 +26,7 @@ const view = (o: Opts): PlanView =>
         inv: (item: string | RegExp) =>
             (o.held ?? []).filter(h => (typeof item === 'string' ? h === item : item.test(h))).length,
         runs: () => 0,
-        last: o.last,
+        last: o.last ?? null,
         journalSays: (_id: string, re: RegExp) => (o.journal === undefined ? undefined : re.test(o.journal)),
         journalAge: () => (o.journal === undefined ? undefined : (o.journalAge ?? 0)),
         hp: { current: 90, max: 93 },

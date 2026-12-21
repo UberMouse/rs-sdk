@@ -35,6 +35,8 @@ const view = (o: Opts): PlanView => {
         inv: count,
         runs: () => 0,
         last: o.last ?? null,
+        lastFailed: (name: string) => o.last?.phase === name && o.last.status !== 'done',
+        free: 28 - Object.keys(held).length,
         floor: o.level ?? 0,
         level: () => 57,
         journalSays: (_id: string, re: RegExp) => (o.journal === undefined ? undefined : re.test(o.journal)),
@@ -115,6 +117,23 @@ describe('eadgars-ruse regions', () => {
     test('going back south from the cave, the way out is the cave exit', () => {
         const o = { held, journal: J.potion, journalAge: 0, ...CAVE };
         expect(active(o)).toContain('cave-out');
+    });
+});
+
+/** The phase the runner would choose. */
+const next = (o: Opts) => active(o)[0];
+
+describe('eadgars-ruse next step', () => {
+    test('with the parrot hidden, Eadgar is told of it in his cave', () => {
+        const held = { ...HELD, 'Unfinished potion': 1, Grain: 10, 'Raw chicken': 5 };
+        expect(next({ held, journal: J.hid, journalAge: 0, ...CAVE })).toBe('eadgar-3');
+    });
+
+    test("no druid in reach at the tower: its locked door is picked before the pack's junk is banked", () => {
+        const held = { ...HELD, 'Drunk parrot': 1, 'Vial of water': 1 };
+        const o = { held, journal: J.plan, journalAge: 0, x: 2566, z: 3356 };
+        expect(next({ ...o, last: { phase: 'druids', status: 'failed' } })).toBe('druids-door');
+        expect(next(o)).toBe('junk-herbs');
     });
 });
 

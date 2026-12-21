@@ -128,6 +128,7 @@ for (const file of files) {
     });
     compared++;
     cases += result.cases;
+    if (result.unchosen?.length) report(`never chosen in any case (unproven): ${result.unchosen.join(', ')}`);
     for (const d of result.differences) report(d);
     differences += result.differences.length;
 }

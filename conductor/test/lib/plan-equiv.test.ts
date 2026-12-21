@@ -142,6 +142,9 @@ describe('comparePlans', () => {
 const decide = (base: PlanDef, head: PlanDef) =>
     compareDecisions(base, head, { states: STATES, sources: [SOURCE], randomCases: 300 }).differences;
 
+const tells = (progress: PlanDef['progress']): PlanDef => ({ ...plan(), progress });
+const over = (order: 'ab' | 'ba'): PlanDef => ({ ...plan({ order, bWhen: () => true }), until: () => true });
+
 describe('compareDecisions', () => {
     test('phases that exclude each other may be reordered', () => {
         const apart: Variant = { bWhen: v => v.inv('Bronze axe') === 0 };
@@ -151,6 +154,32 @@ describe('compareDecisions', () => {
     test('phases that overlap may not', () => {
         const d = decide(plan({ bWhen: () => true }), plan({ bWhen: () => true, order: 'ba' }));
         expect(d).toEqual([expect.stringContaining('behaviour: next phase:')]);
+    });
+
+    test('progress is compared by what it tells apart, not by its text', () => {
+        const logs = tells(v => `${v.inv('Logs')}`);
+        expect(
+            decide(
+                logs,
+                tells(v => `logs|${v.inv('Logs')}`),
+            ),
+        ).toEqual([]);
+        expect(
+            decide(
+                logs,
+                tells(v => String(v.inv('Logs') > 0)),
+            ),
+        ).toEqual([expect.stringContaining('behaviour: progress')]);
+    });
+
+    test('a phase no case reaches is named', () => {
+        const never = plan({ bWhen: () => false });
+        const opts = { states: STATES, sources: [SOURCE], randomCases: 50 };
+        expect(compareDecisions(never, never, opts).unchosen).toEqual(['b']);
+    });
+
+    test('nothing is chosen once the plan is over', () => {
+        expect(decide(over('ab'), over('ba'))).toEqual([]);
     });
 
     test('the chosen phase is compared with its params and fail rule', () => {

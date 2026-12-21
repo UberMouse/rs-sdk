@@ -797,6 +797,12 @@ results. It prints one line per difference and a summary line, and exits 1 on an
 proof: a predicate whose true region no case reaches can still differ there, so a helper swap still needs its own
 unit test.
 
+With `--decisions` it compares only what the runner would do on each case: whether the plan is over, which phase it
+chooses, and that phase's params and fail rules. Use it when phases were reordered or re-expressed. After the random
+cases it searches: it keeps the cases that showed something new and changes one or a few things about them, which is how
+it gets deep into a quest. It names the phases no case had chosen; those are unproven, so run more seeds (`--seed N`)
+and pin what is left with unit tests.
+
 ## Later, not in the first cut
 
 - Plan-level replay: re-derive the phase choices from the recordings at each phase boundary.

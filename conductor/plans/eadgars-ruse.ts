@@ -204,15 +204,6 @@ const tale = story({ south, prison, kitchen, cave, plateau }, [
         'druids',
         any(gotUnf, ranarr.some, herb.some),
         undefined,
-        // The druids' tower door is locked (Thieving 82 picks it); the picked door stays open for a while.
-        op(
-            'druids-door',
-            'Door',
-            'Pick Lock',
-            [2566, 3356, 1],
-            [inBox(2552, 2575, 3350, 3362, 0), v => v.lastFailed('druids')],
-            { on: [2565, 3356], skip: 4 },
-        ),
         fight('druids', 'Chaos druid', [2562, 3357, 13], {
             p: { ...FIGHT, food: FOOD, eatBelow: 0.5, loot: ['Herb'], maxLevelGap: 30 },
             until: any(herb.some, ranarr.some),
@@ -371,10 +362,43 @@ export default questSteps(ID, {
                 skip: 6,
             },
         ),
+        // --- inside the stronghold ---
+        // The Secret Door lands on the prison side; the way to the kitchen goes up the prison stairs and out through the
+        // prison door (it opens for anyone past Troll Stronghold's prison stage), and back through it on the way out.
+        op(
+            'prison-door-in',
+            'Prison Door',
+            'Unlock',
+            [2846, 10106, 1, 1],
+            [not(toStronghold), inBox(2840, 2847, 10100, 10112, 1)],
+            { on: [2848, 10107], skip: 3 },
+        ),
+        op(
+            'prison-door-out',
+            'Prison Door',
+            'Unlock',
+            [2850, 10106, 1, 1],
+            [bound('kitchen'), inBox(2849, Infinity, 10100, 10112, 1)],
+            { on: [2848, 10107], skip: 3 },
+        ),
+        // A walk keeps the bot's floor unless told another: these take the stairs.
+        go('stairs-up', { x: 2844, z: 10056, level: 1 }, [bound('kitchen'), prison], { tol: 2, skip: 4 }),
+        go('stairs-down', { x: 2870, z: 10085, level: 0 }, [bound('prison'), kitchen], { tol: 2, skip: 4 }),
+
+        // --- between errands ---
         // Back down from Funch's floor before the next errand.
         go('funch-down', { x: 2496, z: 3488, level: 0 }, [inBox(2480, 2505, 3475, 3500, 1), not(isNext('funch'))], {
             tol: 2,
         }),
+        // The druids' tower door is locked (Thieving 82 picks it); the picked door stays open for a while.
+        op(
+            'druids-door',
+            'Door',
+            'Pick Lock',
+            [2566, 3356, 1],
+            [isNext('druids'), inBox(2552, 2575, 3350, 3362, 0), v => v.lastFailed('druids')],
+            { on: [2565, 3356], skip: 4 },
+        ),
         // Clean junk herbs fill the pack and the loot then fails ("no free reachable druid"): bank them, and take a banked
         // Ranarr weed if an earlier grind left one.
         bank(
@@ -407,29 +431,6 @@ export default questSteps(ID, {
                 all(isNext('wheat', 'chickens'), v => v.free < 4, grain.lt(10)),
             ),
         ),
-
-        // --- inside the stronghold ---
-        // The Secret Door lands on the prison side; the way to the kitchen goes up the prison stairs and out through the
-        // prison door (it opens for anyone past Troll Stronghold's prison stage), and back through it on the way out.
-        op(
-            'prison-door-in',
-            'Prison Door',
-            'Unlock',
-            [2846, 10106, 1, 1],
-            [not(toStronghold), inBox(2840, 2847, 10100, 10112, 1)],
-            { on: [2848, 10107], skip: 3 },
-        ),
-        op(
-            'prison-door-out',
-            'Prison Door',
-            'Unlock',
-            [2850, 10106, 1, 1],
-            [bound('kitchen'), inBox(2849, Infinity, 10100, 10112, 1)],
-            { on: [2848, 10107], skip: 3 },
-        ),
-        // A walk keeps the bot's floor unless told another: these take the stairs.
-        go('stairs-up', { x: 2844, z: 10056, level: 1 }, [bound('kitchen'), prison], { tol: 2, skip: 4 }),
-        go('stairs-down', { x: 2870, z: 10085, level: 0 }, [bound('prison'), kitchen], { tol: 2, skip: 4 }),
 
         ...tale.steps,
 

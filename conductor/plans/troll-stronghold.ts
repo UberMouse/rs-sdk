@@ -1,942 +1,330 @@
 // Troll Stronghold (server/content/scripts/quests/quest_troll; id troll, varp troll_quest 0/10/20/30/40/50).
 // Start save: lib:troll-stronghold-start (Burthorpe, Death Plateau done). The plan also frees Mad Eadgar (Berry's Cell key 2,
 // the cell beside Godric's): Eadgar's Ruse starts from that, and the cave north of the ridge is closed to anyone who has not.
-import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
+import { prayerActive, prayerIndex } from '@conductor/actions/prayer';
 import { attackers } from '@conductor/lib/interrupts';
 import { journalReadBlocker } from '@conductor/lib/journal-memory';
+import type { PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
-import { QUEST_TAB_REQUIRED } from '@conductor/lib/quests';
-import { inCombat } from '@conductor/plans/lib/view';
-import { prayerActive, prayerIndex } from '@conductor/actions/prayer';
-import bank from '@conductor/tasks/bank';
-import combat from '@conductor/tasks/combat';
+import {
+    all,
+    any,
+    type Cond,
+    cont,
+    dialogOpen,
+    fight,
+    floor,
+    go,
+    inBox,
+    inCombat,
+    inv,
+    item,
+    just,
+    lastDone,
+    not,
+    op,
+    posX,
+    posZ,
+    questSteps,
+    ran,
+    said,
+    started,
+    talk,
+    task,
+    wear,
+    who,
+} from '@conductor/plans/lib/quest-steps';
+import { climbed, HUT_WAY, northSide, pathNorth, pathSouth } from '@conductor/plans/lib/troll-path';
+import bankTask from '@conductor/tasks/bank';
 import interact from '@conductor/tasks/interact';
 import journal from '@conductor/tasks/journal';
-import items from '@conductor/tasks/items';
 import pickup from '@conductor/tasks/pickup';
 import prayer from '@conductor/tasks/prayer';
-import talk from '@conductor/tasks/talk';
-import travel from '@conductor/tasks/travel';
+import talkTask from '@conductor/tasks/talk';
 
 const ID = 'troll';
-const px = (v: PlanView) => v.state.player?.worldX ?? 0;
-const pz = (v: PlanView) => v.state.player?.worldZ ?? 0;
-const lvl = (v: PlanView) => v.state.player?.level ?? 0;
-const said = (v: PlanView, re: RegExp) => v.state.recentDialogs.some(d => re.test(d.text.join(' ')));
-const heard = (v: PlanView, re: RegExp) => said(v, re) || v.state.gameMessages.some(m => re.test(m.text));
-const inArena = (v: PlanView) => lvl(v) === 0 && px(v) >= 2897 && px(v) <= 2920 && pz(v) >= 3596 && pz(v) <= 3628;
-// The markers that outlive a restart are the quest journal's lines (read by the `journal-read` phase); the dialog and
-// message history only covers what happened since the plan started.
-const journalHas = (v: PlanView, re: RegExp) => v.journalSays(ID, re) === true;
-const dadBeaten = (v: PlanView) =>
-    heard(v, /Not hurt Dad|You win|don't need to fight him again/i) || journalHas(v, /defeated the Troll Champion/);
-// A troll that is on the bot: facing a player and close (the bot's own combat flag lingers after a kill, so it is not read).
-const trollOnMe = (v: PlanView) =>
-    attackers(v.state).some(n => /^Mountain Troll$|^Thrower Troll$/.test(n.name)) ||
-    v.state.nearbyNpcs.some(n => /^Mountain Troll$|^Thrower Troll$/.test(n.name) && n.inCombat && n.distance <= 8) ||
-    // a troll at arm's length while the bot's own flag is up: fighting it (a lingering flag alone does not count)
-    (inCombat(v) && v.state.nearbyNpcs.some(n => /^Mountain Troll$|^Thrower Troll$/.test(n.name) && n.distance <= 2));
-const hasKey = (v: PlanView) => v.inv('Prison key') > 0;
-const keyOnGround = (v: PlanView) => v.state.groundItems.some(g => /^Prison key$/i.test(g.name));
-const inGeneralRoom = (v: PlanView) =>
-    lvl(v) === 2 && px(v) >= 2818 && px(v) <= 2840 && pz(v) >= 10065 && pz(v) <= 10110;
-const hasCellKey = (v: PlanView) => v.inv('Cell key 1') > 0;
-// Godric's thanks as his cell opens (Eadgar's cell gives the same "You unlock the cell door" message, so not that).
-const freedGodric = (v: PlanView) => heard(v, /Thank you, my friend/i) || journalHas(v, /rescued Godric/);
-const inDungeon = (v: PlanView) => px(v) >= 2800 && px(v) <= 2900 && pz(v) >= 10000;
-const generalOnMe = (v: PlanView) =>
-    v.state.nearbyNpcs.some(n => /^Troll General$/.test(n.name) && n.inCombat && n.distance <= 8);
-const dadWon = (v: PlanView) =>
-    v.last?.phase === 'dad' && v.last.code === 'dialog' && /Not hurt Dad|You win/i.test(v.last.reason);
-// Dad's end-of-fight choice is open (a restart lost the fight's history).
-const dadMenu = (v: PlanView) =>
-    inArena(v) && v.state.dialog.isOpen && v.state.dialog.options.some(o => /going now/i.test(o.text));
-const started = (v: PlanView) => v.quest(ID) === 'started';
-const hasCellKey2 = (v: PlanView) => v.inv('Cell key 2') > 0;
-const freedEadgar = (v: PlanView) => heard(v, /off back home/i) || journalHas(v, /Mad Eadgar/);
-const eadgarHandled = freedEadgar;
-// The journal is read when the plan starts and again after each step that changes what it says.
-const wantJournal = (v: PlanView) =>
-    started(v) &&
-    journalReadBlocker(v.state) === null &&
-    !inCombat(v) &&
-    !trollOnMe(v) &&
-    !generalOnMe(v) &&
-    (v.journalAge(ID) === undefined ||
-        ((v.journalAge(ID) ?? 0) >= 1 &&
-            ['dad', 'dad-end', 'cell-godric', 'cell-eadgar'].includes(v.last?.phase ?? '')));
-const prayerPoints = (v: PlanView) => v.state.skills.find(k => k.name === 'Prayer')?.level ?? 0;
-// Burthorpe and the road to the Taverley altar: where the pack can be topped up before the fights.
-const nearHome = (v: PlanView) => lvl(v) === 0 && px(v) >= 2840 && px(v) <= 2960 && pz(v) >= 3360 && pz(v) <= 3562;
-const boots = (v: PlanView) => v.held('Climbing boots');
-const inHut = (v: PlanView) => lvl(v) === 0 && px(v) >= 2815 && px(v) <= 2822 && pz(v) >= 3552 && pz(v) <= 3559;
 const FOOD = ['Swordfish', 'Tuna'];
+const MELEE = 'Protect from Melee' as const;
+const TROLL = /^Mountain Troll$|^Thrower Troll$/;
 
-// The Death Plateau secret path from the stile (2817,3562) to the foot of the rocks at (2856,3612).
-const SECRET_PATH = [
-    { x: 2817, z: 3566 },
-    { x: 2817, z: 3578 },
-    { x: 2817, z: 3584 },
-    { x: 2821, z: 3589 },
-    { x: 2827, z: 3591 },
-    { x: 2831, z: 3597 },
-    { x: 2836, z: 3601 },
-    { x: 2842, z: 3605 },
-    { x: 2847, z: 3608 },
-    { x: 2853, z: 3609 },
-    { x: 2857, z: 3609 },
-];
-const northSide = (v: PlanView) => lvl(v) === 0 && px(v) <= 2822 && pz(v) >= 3563 && pz(v) <= 3612;
+// --- what is behind: the quest journal's lines outlive a restart, the dialog and message history does not ---
+const written =
+    (re: RegExp): Cond =>
+    v =>
+        v.journalSays(ID, re) === true;
+const on = started(ID);
+const notStarted: Cond = v => v.quest(ID) === 'none';
+const dadBeaten = any(
+    said(/Not hurt Dad|You win|don't need to fight him again/i),
+    written(/defeated the Troll Champion/),
+);
+// Godric's thanks as his cell opens (Eadgar's cell gives the same "You unlock the cell door" message, so not that).
+const freedGodric = any(said(/Thank you, my friend/i), written(/rescued Godric/));
+const freedEadgar = any(said(/off back home/i), written(/Mad Eadgar/));
+const boots: Cond = v => v.held('Climbing boots') > 0;
+const noKeyYet = all('!Prison key', v => !v.state.groundItems.some(g => /^Prison key$/i.test(g.name)));
+const food = inv(/^(Swordfish|Tuna)$/);
 
-export default definePlan({
+// --- places ---
+const surface = floor(0);
+const arena = inBox(2897, 2920, 3596, 3628, 0);
+const dungeon = inBox(2800, 2900, 10000, Infinity);
+const prison = all(surface, dungeon);
+const generals = inBox(2818, 2840, 10065, 10110, 2);
+const hut = inBox(2815, 2822, 3552, 3559, 0);
+const passMouth = inBox(2895, 2912, 3636, 3646, 0);
+
+// --- fights ---
+// A troll that is on the bot: facing a player and close, or at arm's length while the bot's own flag is up (the flag
+// lingers after a kill, so alone it does not count).
+const trollOnMe = (v: PlanView) =>
+    attackers(v.state).some(n => TROLL.test(n.name)) ||
+    v.state.nearbyNpcs.some(
+        n => TROLL.test(n.name) && ((n.inCombat && n.distance <= 8) || (inCombat(v) && n.distance <= 2)),
+    );
+const generalOnMe: Cond = v =>
+    v.state.nearbyNpcs.some(n => /^Troll General$/.test(n.name) && n.inCombat && n.distance <= 8);
+/** Flagged in combat with nothing attacking: a combat task and an Enter click are refused until the flag clears. */
+const flagLingers: Cond = v => inCombat(v) && attackers(v.state).length === 0;
+const FIGHT = { skill: 'Strength', allowMaxed: true, food: FOOD, eatBelow: 0.6, maxLevelGap: 30 } as const;
+const PRAY = { prayers: [MELEE], flick: MELEE };
+const defend = (name: string, area: [number, number, number, number?], where: Cond, skip: number | true) =>
+    fight(name, 'Mountain Troll', area, [where, trollOnMe, not(dialogOpen)], { p: FIGHT, until: not(trollOnMe), skip });
+const fightGeneral = { ...FIGHT, ...PRAY, keepPrayersOn: true };
+/** A walk that is already there waits for the lingering flag to clear (or an attack). */
+const settle = (name: string, x: number, z: number, tol: number, when: Cond[]) =>
+    go(name, { x, z }, [on, ...when, flagLingers], { tol, p: { flee: true }, skip: 3 });
+
+// --- Dad's end-of-fight choice ---
+const dadWon: Cond = v =>
+    v.last?.phase === 'dad' && v.last.code === 'dialog' && /Not hurt Dad|You win/i.test(v.last.reason);
+// Open after a restart that lost the fight's history.
+const dadMenu = all(arena, dialogOpen, v => v.state.dialog.options.some(o => /going now/i.test(o.text)));
+const dadChoice = any(dadWon, all(dadBeaten, arena), dadMenu);
+
+// The journal is read when the plan starts and again after each step that changes what it says.
+const wantJournal: Cond = v => {
+    const age = v.journalAge(ID);
+    return age === undefined || (age >= 1 && just('dad', 'dad-end', 'cell-godric', 'cell-eadgar')(v));
+};
+const prayerPoints = (v: PlanView) => v.state.skills.find(k => k.name === 'Prayer')?.level ?? 0;
+const pickpocket = (guard: string, x: number, z: number) =>
+    ({
+        target: 'npc',
+        name: `^${guard}$`,
+        option: '^Pickpocket$',
+        expect: 'find a key',
+        at: { x, z, tolerance: 2 },
+    }) as const;
+const cellDoor = (z: number) => ({ on: [2832, z] as const });
+
+export default questSteps(ID, {
     name: 'troll-stronghold',
     description:
         'Troll Stronghold: Denulth, the secret path, the rocks, Dad, the stronghold, the keys, Godric, Dunstan.',
-    requires: { ...QUEST_TAB_REQUIRED },
     // The quest tab, the fights won, the keys and the place in the stronghold; the food and the arena retries are not progress.
-    progress: v =>
-        [
-            v.quest(ID),
-            dadBeaten(v) ? 'dad' : '',
-            hasKey(v) ? 'prison-key' : '',
-            hasCellKey(v) ? 'cell-key' : '',
-            hasCellKey2(v) ? 'cell-key-2' : '',
-            freedEadgar(v) ? 'eadgar' : '',
-            freedGodric(v) ? 'freed' : '',
-            boots(v) > 0 ? 'boots' : '',
-            inGeneralRoom(v)
-                ? 'general'
-                : inDungeon(v)
-                  ? 'dungeon'
-                  : northSide(v)
-                    ? 'north'
-                    : inArena(v)
-                      ? 'arena'
-                      : '',
-        ].join('|'),
-    until: v => v.questDone(ID),
-    phases: [
+    flags: {
+        dad: dadBeaten,
+        'prison-key': 'Prison key',
+        'cell-key': 'Cell key 1',
+        'cell-key-2': 'Cell key 2',
+        eadgar: freedEadgar,
+        freed: freedGodric,
+        boots,
+        general: generals,
+        dungeon: all(dungeon, not(generals)),
+        north: northSide,
+        arena,
+    },
+    steps: [
         // One-shot: bank the superheat leftovers (runes, hammer, claws, ore) so slots are free for boots, and take the
         // melee weapon (the fights need it; the pack arrives with the Staff of fire worn).
-        phase(
-            bank,
+        task(
+            'prep',
+            bankTask,
             {
-                depositAllExcept: ['Coins', 'Swordfish', 'Tuna', 'Dragon longsword'],
+                depositAllExcept: ['Coins', ...FOOD, 'Dragon longsword'],
                 kit: [{ item: '^Dragon longsword$', count: 1 }],
             },
-            {
-                name: 'prep',
-                when: v => v.runs('prep') === 0 && v.worn('Dragon longsword') === 0 && v.inv('Dragon longsword') === 0,
-            },
+            [ran('prep').none, '!Dragon longsword', v => v.worn('Dragon longsword') === 0],
         ),
-        phase(
-            items,
-            { equip: ['Dragon longsword'] },
-            { name: 'wield-dl', when: v => v.inv('Dragon longsword') > 0, maxFails: 2 },
+        wear('wield-dl', ['Dragon longsword'], 'Dragon longsword'),
+        task(
+            'journal-read',
+            journal,
+            { quest: ID },
+            [on, v => journalReadBlocker(v.state) === null, not(any(inCombat, trollOnMe, generalOnMe)), wantJournal],
+            { skip: 6 },
         ),
-        phase(journal, { quest: ID }, { name: 'journal-read', when: wantJournal, onFail: 'continue', maxFails: 6 }),
-        phase(
+        task('prayer-off', prayer, { off: [MELEE] }, [v => v.floor <= 1, dungeon, ran('prayer-off').none]),
+        // Dad's fight leaves the prayer on, which would drain the points the Generals' fight needs on the long way round.
+        task(
+            'prayer-off-dad',
             prayer,
-            { off: ['Protect from Melee'] },
-            { name: 'prayer-off', when: v => lvl(v) <= 1 && inDungeon(v) && v.runs('prayer-off') === 0 },
+            { off: [MELEE] },
+            [arena, not(dialogOpen), dadBeaten, v => prayerActive(v.state, prayerIndex(MELEE) ?? -1)],
+            { skip: 3 },
         ),
-        // Dad's fight leaves Protect from Melee on, which would drain the points the Generals' fight needs on the long way round.
-        phase(
-            prayer,
-            { off: ['Protect from Melee'] },
-            {
-                name: 'prayer-off-dad',
-                when: v =>
-                    inArena(v) &&
-                    !v.state.dialog.isOpen &&
-                    dadBeaten(v) &&
-                    prayerActive(v.state, prayerIndex('Protect from Melee') ?? -1),
-                onFail: 'continue',
-                maxFails: 3,
-            },
-        ),
-        phase(
-            talk,
-            { continue: true, choices: ['going now'] },
-            {
-                name: 'dad-end',
-                when: v => v.state.dialog.isOpen && (dadWon(v) || (dadBeaten(v) && inArena(v)) || dadMenu(v)),
-                onFail: 'continue',
-            },
-        ),
-        phase(
-            combat,
-            {
-                target: 'Mountain Troll',
-                skill: 'Strength',
-                allowMaxed: true,
-                area: { x: 2916, z: 3632, radius: 8 },
-                food: FOOD,
-                eatBelow: 0.6,
-                maxLevelGap: 30,
-            },
-            {
-                name: 'troll-defend',
-                when: v => lvl(v) === 0 && px(v) > 2890 && trollOnMe(v) && !v.state.dialog.isOpen,
-                until: v => !trollOnMe(v),
-                onFail: 'continue',
-            },
-        ),
+        cont('dad-end', { if: [dialogOpen, dadChoice], ch: ['going now'], skip: true }),
+        defend('troll-defend', [2916, 3632, 8], all(surface, posX.gt(2890)), true),
         // The trolls round the Stronghold door refuse the Enter click while they are on the bot: fight them off first.
-        phase(
-            combat,
-            {
-                target: 'Mountain Troll',
-                skill: 'Strength',
-                allowMaxed: true,
-                area: { x: 2846, z: 3688, radius: 10 },
-                food: FOOD,
-                eatBelow: 0.6,
-                maxLevelGap: 30,
-            },
-            {
-                name: 'troll-defend-door',
-                when: v => lvl(v) === 0 && px(v) <= 2890 && pz(v) >= 3640 && trollOnMe(v) && !v.state.dialog.isOpen,
-                until: v => !trollOnMe(v),
-                onFail: 'continue',
-                maxFails: 6,
-            },
+        defend('troll-defend-door', [2846, 3688, 10], all(surface, posX.le(2890), posZ.ge(3640)), 6),
+        defend('troll-defend-room', [2835, 10091, 6, 2], floor(2), true),
+        cont('dialog', [dialogOpen, not(dadChoice)], { skip: true }),
+        settle('dad-settle', 2910, 3614, 12, [arena, not(dialogOpen)]),
+        fight('dad', 'Dad', [2910, 3614, 10], [on, arena, not(dadBeaten)], {
+            p: { ...FIGHT, ...PRAY, stopOnDialog: true },
+            // the prayer flick can miss the dialog that ends the fight; Dad's refusal to fight again says the same
+            until: dadBeaten,
+            skip: 2,
+        }),
+
+        // --- Godric is free: home to his father ---
+        talk('dunstan', who('Dunstan', [2919, 3573, 2]), [on, freedGodric, surface, posX.ge(2878), posZ.lt(3600)]),
+        ...pathSouth(all(on, freedGodric)),
+        op('leave-stronghold', 'Exit', 'Open', [2824, 10051, 2], [on, freedGodric, freedEadgar, prison], {
+            on: [2823, 10048],
+        }),
+
+        // --- the prison ---
+        op(
+            'cell-eadgar',
+            'Cell Door',
+            'Unlock',
+            [2833, 10082, 1],
+            [prison, 'Cell key 2', not(freedEadgar)],
+            cellDoor(10082),
         ),
-        phase(
-            combat,
-            {
-                target: 'Mountain Troll',
-                skill: 'Strength',
-                allowMaxed: true,
-                area: { x: 2835, z: 10091, radius: 6, level: 2 },
-                food: FOOD,
-                eatBelow: 0.6,
-                maxLevelGap: 30,
-            },
-            {
-                name: 'troll-defend-room',
-                when: v => lvl(v) === 2 && trollOnMe(v) && !v.state.dialog.isOpen,
-                until: v => !trollOnMe(v),
-                onFail: 'continue',
-            },
+        task('berry-key', interact, pickpocket('Berry', 2833, 10081), [prison, '!Cell key 2', not(freedEadgar), on], {
+            skip: 4,
+        }),
+        op(
+            'cell-godric',
+            'Cell Door',
+            'Unlock',
+            [2833, 10078, 1],
+            [prison, any('Cell key 1', lastDone('guard-key')), not(freedGodric)],
+            cellDoor(10078),
         ),
-        phase(
-            talk,
-            { continue: true },
-            {
-                name: 'dialog',
-                when: v => v.state.dialog.isOpen && !dadWon(v) && !(inArena(v) && dadBeaten(v)) && !dadMenu(v),
-                onFail: 'continue',
-            },
-        ),
-        // The combat flag lingers after Dad's opening dialog with nobody yet fighting the bot, and a combat task refuses to
-        // start then: a walk that is already there waits for the flag to clear (or Dad to attack) instead.
-        phase(
-            travel,
-            { to: { x: 2910, z: 3614 }, tolerance: 12, flee: true },
-            {
-                name: 'dad-settle',
-                when: v =>
-                    started(v) &&
-                    inArena(v) &&
-                    inCombat(v) &&
-                    attackers(v.state).length === 0 &&
-                    !v.state.dialog.isOpen,
-                onFail: 'continue',
-                maxFails: 3,
-            },
-        ),
-        phase(
-            combat,
-            {
-                target: 'Dad',
-                skill: 'Strength',
-                allowMaxed: true,
-                area: { x: 2910, z: 3614, radius: 10 },
-                food: FOOD,
-                prayers: ['Protect from Melee'],
-                flick: 'Protect from Melee',
-                eatBelow: 0.6,
-                maxLevelGap: 30,
-                stopOnDialog: true,
-            },
-            {
-                name: 'dad',
-                when: v => started(v) && inArena(v) && !dadBeaten(v),
-                // the prayer flick can miss the dialog that ends the fight; Dad's refusal to fight again says the same
-                until: dadBeaten,
-                onFail: 'continue',
-                maxFails: 2,
-            },
-        ),
-        phase(
-            talk,
-            { npc: '^Dunstan$', at: { x: 2919, z: 3573, tolerance: 2 } },
-            {
-                name: 'dunstan',
-                when: v => started(v) && freedGodric(v) && lvl(v) === 0 && px(v) >= 2878 && pz(v) < 3600,
-            },
-        ),
-        phase(
-            travel,
-            {
-                to: { x: 2880, z: 3556 },
-                waypoints: [
-                    { x: 2833, z: 3567 },
-                    { x: 2833, z: 3583 },
-                    { x: 2857, z: 3576 },
-                ],
-                tolerance: 2,
-            },
-            {
-                name: 'to-burthorpe',
-                when: v => started(v) && freedGodric(v) && lvl(v) === 0 && px(v) < 2878 && pz(v) < 3566 && px(v) > 2822,
-            },
-        ),
-        phase(
-            travel,
-            { to: { x: 2825, z: 3555 }, tolerance: 1 },
-            {
-                name: 'hut-back',
-                when: v =>
-                    started(v) &&
-                    freedGodric(v) &&
-                    lvl(v) === 0 &&
-                    px(v) <= 2822 &&
-                    (pz(v) < 3563 || (v.last?.phase === 'stile-back' && v.last.status === 'done' && pz(v) < 3568)),
-            },
-        ),
-        phase(
-            interact,
-            { target: 'loc', name: '^Stile$', option: '^Climb-over$', at: { x: 2817, z: 3564, tolerance: 1 } },
-            {
-                name: 'stile-back',
-                when: v =>
-                    !(v.last?.phase === 'stile-back' && v.last.status === 'done') &&
-                    started(v) &&
-                    freedGodric(v) &&
-                    lvl(v) === 0 &&
-                    px(v) <= 2822 &&
-                    pz(v) >= 3563 &&
-                    pz(v) < 3568,
-            },
-        ),
-        phase(
-            travel,
-            { to: { x: 2817, z: 3566 }, waypoints: SECRET_PATH.toReversed().slice(1), tolerance: 1 },
-            {
-                name: 'path-back',
-                when: v =>
-                    started(v) &&
-                    freedGodric(v) &&
-                    lvl(v) === 0 &&
-                    px(v) <= 2890 &&
-                    pz(v) >= 3568 &&
-                    (pz(v) <= 3611 || ((v.last?.phase ?? '').startsWith('rocks-back') && v.last?.status === 'done')),
-            },
-        ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Rocks$',
-                option: '^Climb$',
-                tile: { x: 2857, z: 3612 },
-                at: { x: 2857, z: 3613, tolerance: 1 },
-                expect: 'step down the other side',
-            },
-            {
-                name: 'rocks-back',
-                onFail: 'continue',
-                maxFails: 8,
-                when: v =>
-                    started(v) &&
-                    freedGodric(v) &&
-                    lvl(v) === 0 &&
-                    px(v) >= 2850 &&
-                    px(v) <= 2862 &&
-                    pz(v) >= 3612 &&
-                    pz(v) <= 3614 &&
-                    !((v.last?.phase === 'rocks-back' || v.last?.phase === 'rocks-back-b') && v.last.status === 'done'),
-            },
-        ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Rocks$',
-                option: '^Climb$',
-                tile: { x: 2857, z: 3612 },
-                at: { x: 2857, z: 3613, tolerance: 1 },
-                expect: 'step down the other side',
-            },
-            {
-                name: 'rocks-back-b',
-                onFail: 'continue',
-                maxFails: 8,
-                when: v =>
-                    started(v) &&
-                    freedGodric(v) &&
-                    lvl(v) === 0 &&
-                    px(v) >= 2850 &&
-                    px(v) <= 2862 &&
-                    pz(v) >= 3612 &&
-                    pz(v) <= 3614 &&
-                    !((v.last?.phase === 'rocks-back' || v.last?.phase === 'rocks-back-b') && v.last.status === 'done'),
-            },
-        ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Rocks$',
-                option: '^Climb$',
-                tile: { x: 2834, z: 3628 },
-                expect: 'step down the other side',
-            },
-            {
-                name: 'rocks-south',
-                onFail: 'continue',
-                maxFails: 8,
-                when: v =>
-                    started(v) &&
-                    freedGodric(v) &&
-                    lvl(v) === 0 &&
-                    px(v) >= 2826 &&
-                    px(v) <= 2842 &&
-                    pz(v) >= 3629 &&
-                    pz(v) <= 3633 &&
-                    !(
-                        (v.last?.phase === 'rocks-south' || v.last?.phase === 'rocks-south-b') &&
-                        v.last.status === 'done'
-                    ),
-            },
-        ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Rocks$',
-                option: '^Climb$',
-                tile: { x: 2834, z: 3628 },
-                expect: 'step down the other side',
-            },
-            {
-                name: 'rocks-south-b',
-                onFail: 'continue',
-                maxFails: 8,
-                when: v =>
-                    started(v) &&
-                    freedGodric(v) &&
-                    lvl(v) === 0 &&
-                    px(v) >= 2826 &&
-                    px(v) <= 2842 &&
-                    pz(v) >= 3629 &&
-                    pz(v) <= 3633 &&
-                    !(
-                        (v.last?.phase === 'rocks-south' || v.last?.phase === 'rocks-south-b') &&
-                        v.last.status === 'done'
-                    ),
-            },
-        ),
-        phase(
-            travel,
-            { to: { x: 2834, z: 3629 }, tolerance: 1 },
-            {
-                name: 'to-rocks-south',
-                when: v =>
-                    started(v) && freedGodric(v) && lvl(v) === 0 && px(v) < 2850 && pz(v) >= 3634 && pz(v) < 3660,
-            },
-        ),
-        phase(
-            travel,
-            {
-                to: { x: 2857, z: 3613 },
-                tolerance: 1,
-            },
-            {
-                name: 'to-rocks-back',
-                when: v =>
-                    started(v) &&
-                    freedGodric(v) &&
-                    lvl(v) === 0 &&
-                    px(v) < 2870 &&
-                    pz(v) >= 3614 &&
-                    (pz(v) < 3628 ||
-                        ((v.last?.phase ?? '').startsWith('rocks-south') && v.last?.status === 'done' && pz(v) < 3634)),
-            },
-        ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Exit$',
-                option: '^Open$',
-                tile: { x: 2823, z: 10048 },
-                at: { x: 2824, z: 10051, tolerance: 2 },
-            },
-            {
-                name: 'leave-stronghold',
-                when: v => started(v) && freedGodric(v) && eadgarHandled(v) && lvl(v) === 0 && inDungeon(v),
-            },
-        ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Cell Door$',
-                option: '^Unlock$',
-                tile: { x: 2832, z: 10082 },
-                at: { x: 2833, z: 10082, tolerance: 1 },
-            },
-            {
-                name: 'cell-eadgar',
-                when: v => lvl(v) === 0 && inDungeon(v) && hasCellKey2(v) && !freedEadgar(v),
-                maxFails: 3,
-            },
-        ),
-        phase(
-            interact,
-            {
-                target: 'npc',
-                name: '^Berry$',
-                option: '^Pickpocket$',
-                expect: 'find a key',
-                at: { x: 2833, z: 10081, tolerance: 2 },
-            },
-            {
-                name: 'berry-key',
-                when: v => lvl(v) === 0 && inDungeon(v) && !hasCellKey2(v) && !eadgarHandled(v) && started(v),
-                onFail: 'continue',
-                maxFails: 4,
-            },
-        ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Cell Door$',
-                option: '^Unlock$',
-                tile: { x: 2832, z: 10078 },
-                at: { x: 2833, z: 10078, tolerance: 1 },
-            },
-            {
-                name: 'cell-godric',
-                when: v =>
-                    lvl(v) === 0 &&
-                    inDungeon(v) &&
-                    (hasCellKey(v) || (v.last?.phase === 'guard-key' && v.last.status === 'done')) &&
-                    !freedGodric(v),
-                maxFails: 3,
-            },
-        ),
-        phase(
-            interact,
-            {
-                target: 'npc',
-                name: '^Twig$',
-                option: '^Pickpocket$',
-                expect: 'find a key',
-                at: { x: 2834, z: 10080, tolerance: 2 },
-            },
-            {
-                name: 'guard-key',
-                when: v =>
-                    !(v.last?.phase === 'guard-key' && v.last.status === 'done') &&
-                    lvl(v) === 0 &&
-                    inDungeon(v) &&
-                    !hasCellKey(v) &&
-                    !freedGodric(v),
-                maxFails: 6,
-            },
-        ),
-        phase(
-            interact,
-            { target: 'loc', name: '^Stone Staircase$', option: '^Climb-down$', tile: { x: 2852, z: 10107 } },
-            { name: 'stairs-prison', when: v => lvl(v) === 1 && px(v) >= 2848 && pz(v) >= 10100 && pz(v) <= 10112 },
-        ),
-        phase(
-            interact,
-            { target: 'loc', name: '^Prison Door$', option: '^Unlock$', tile: { x: 2848, z: 10107 } },
-            { name: 'prison-door', when: v => lvl(v) === 1 && px(v) < 2848 && hasKey(v) },
-        ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Stone Staircase$',
-                option: '^Climb-down$',
-                tile: { x: 2843, z: 10108 },
-                at: { x: 2841, z: 10106, level: 2, tolerance: 2 },
-            },
-            { name: 'stairs-down', when: v => lvl(v) === 2 && hasKey(v) },
-        ),
-        phase(
-            combat,
-            {
-                target: 'Troll General',
-                skill: 'Strength',
-                allowMaxed: true,
-                area: { x: 2831, z: 10090, radius: 12, level: 2 },
-                food: FOOD,
-                eatBelow: 0.6,
-                prayers: ['Protect from Melee'],
-                flick: 'Protect from Melee',
-                keepPrayersOn: true,
-                maxLevelGap: 30,
-            },
-            {
-                name: 'general-defend',
-                when: v => lvl(v) === 2 && generalOnMe(v) && !v.state.dialog.isOpen,
-                until: v => !generalOnMe(v),
-                onFail: 'continue',
-            },
-        ),
-        phase(
-            pickup,
-            { area: { x: 2831, z: 10090, radius: 14, level: 2 }, items: [{ item: 'Prison key', count: 1 }] },
-            {
-                name: 'key-pickup',
-                when: v => inGeneralRoom(v) && keyOnGround(v) && !hasKey(v),
-                onFail: 'continue',
-                maxFails: 6,
-            },
-        ),
-        phase(
-            pickup,
-            { area: { x: 2831, z: 10090, radius: 14, level: 2 }, items: [{ item: 'Prison key', count: 1 }] },
-            {
-                name: 'key-pickup-b',
-                when: v => inGeneralRoom(v) && keyOnGround(v) && !hasKey(v),
-                onFail: 'continue',
-                maxFails: 6,
-            },
+        task('guard-key', interact, pickpocket('Twig', 2834, 10080), [
+            prison,
+            '!Cell key 1',
+            not(lastDone('guard-key')),
+            not(freedGodric),
+        ]),
+        op('stairs-prison', 'Stone Staircase', 'Climb-down', undefined, inBox(2848, Infinity, 10100, 10112, 1), {
+            on: [2852, 10107],
+        }),
+        op('prison-door', 'Prison Door', 'Unlock', undefined, [floor(1), posX.lt(2848), 'Prison key'], {
+            on: [2848, 10107],
+        }),
+
+        // --- the Generals' hall ---
+        op('stairs-down', 'Stone Staircase', 'Climb-down', [2841, 10106, 2, 2], [floor(2), 'Prison key'], {
+            on: [2843, 10108],
+        }),
+        fight('general-defend', 'Troll General', [2831, 10090, 12, 2], [floor(2), generalOnMe, not(dialogOpen)], {
+            p: fightGeneral,
+            until: not(generalOnMe),
+            skip: true,
+        }),
+        ...['key-pickup', 'key-pickup-b'].map(name =>
+            task(
+                name,
+                pickup,
+                { area: { x: 2831, z: 10090, radius: 14, level: 2 }, items: [{ item: 'Prison key', count: 1 }] },
+                [generals, '!Prison key', not(noKeyYet)],
+                { skip: 6 },
+            ),
         ),
         // The Generals stand in the hall's west: walk there under Protect from Melee (the first Enter click lands at its east end).
-        phase(
-            prayer,
-            { on: ['Protect from Melee'] },
-            {
-                name: 'prayer-room',
-                when: v =>
-                    inGeneralRoom(v) && px(v) > 2834 && !hasKey(v) && !keyOnGround(v) && v.runs('prayer-room') === 0,
-                onFail: 'continue',
-            },
+        task('prayer-room', prayer, { on: [MELEE] }, [generals, posX.gt(2834), noKeyYet, ran('prayer-room').none], {
+            skip: true,
+        }),
+        go('to-generals', { x: 2831, z: 10088, level: 2 }, [generals, posX.gt(2834), noKeyYet], { tol: 3 }),
+        // A General that is busy or between respawns (100 ticks) is waited for, not a failed plan.
+        fight('general', 'Troll General', [2831, 10090, 12, 2], [generals, noKeyYet], {
+            p: fightGeneral,
+            until: not(noKeyYet),
+            retry: 4,
+        }),
+
+        // --- from the arena to the Stronghold's door ---
+        item(
+            'eat',
+            '^(Swordfish|Tuna)$',
+            'Eat',
+            [
+                any(v => v.hp.current < 48, all(just('to-door'), food.gt(18))),
+                not(just('eat')),
+                food.some,
+                not(dialogOpen),
+            ],
+            { skip: true },
         ),
-        phase(
-            travel,
-            { to: { x: 2831, z: 10088, level: 2 }, tolerance: 3 },
-            {
-                name: 'to-generals',
-                when: v => inGeneralRoom(v) && px(v) > 2834 && !hasKey(v) && !keyOnGround(v),
-                maxFails: 3,
-            },
+        op('pass-through', 'Cave Exit', 'Exit', [2906, 10034, 1], inBox(2900, 2925, 10010, 10040, 0), {
+            on: [2906, 10036],
+        }),
+        settle('pass-settle', 2905, 3643, 8, [passMouth]),
+        op('pass-in', 'Cave Entrance', 'Enter', undefined, [on, passMouth], { on: [2903, 3644] }),
+        settle('door-settle', 2846, 3688, 12, [inBox(2830, 2870, 3650, 3700, 0)]),
+        op('stronghold-door', 'Stronghold', 'Enter', undefined, [on, inBox(2830, 2852, 3650, 3700, 0)], {
+            on: [2839, 3689],
+        }),
+        go('to-door', { x: 2846, z: 3688 }, [on, inBox(2853, Infinity, 3650, 3700, 0)], { tol: 2 }),
+        op('arena-exit', 'Arena Exit', 'Open', [2916, 3627, 1], [on, dadBeaten, arena], { on: [2916, 3629] }),
+        go('after-arena', { x: 2905, z: 3643 }, [on, inBox(2896, Infinity, 3629, 3644, 0)], { tol: 2 }),
+        op('arena-gate', 'Arena Entrance', 'Open', undefined, [on, not(dadBeaten), inBox(2890, 2896, 3612, 3625, 0)], {
+            on: [2897, 3618],
+        }),
+        go(
+            'to-arena',
+            { x: 2897, z: 3617 },
+            [
+                on,
+                not(freedGodric),
+                surface,
+                posX.lt(2895),
+                any(posZ.ge(3612), all(posZ.is(3611), climbed('rocks-1'))),
+                posZ.lt(3660),
+            ],
+            { tol: 2 },
         ),
-        phase(
-            combat,
-            {
-                target: 'Troll General',
-                skill: 'Strength',
-                allowMaxed: true,
-                area: { x: 2831, z: 10090, radius: 12, level: 2 },
-                food: FOOD,
-                eatBelow: 0.6,
-                prayers: ['Protect from Melee'],
-                flick: 'Protect from Melee',
-                keepPrayersOn: true,
-                maxLevelGap: 30,
-            },
-            {
-                name: 'general',
-                until: v => keyOnGround(v) || hasKey(v),
-                when: v => inGeneralRoom(v) && !hasKey(v) && !keyOnGround(v),
-                // a General that is busy or between respawns (100 ticks) is waited for, not a failed plan
-                onFail: 'retry',
-                maxFails: 4,
-            },
-        ),
-        phase(
-            interact,
-            { target: 'item', name: '^(Swordfish|Tuna)$', option: '^Eat$' },
-            {
-                name: 'eat',
-                when: v =>
-                    (v.hp.current < 48 || (v.last?.phase === 'to-door' && v.inv(/^(Swordfish|Tuna)$/) > 18)) &&
-                    v.last?.phase !== 'eat' &&
-                    v.inv(/^(Swordfish|Tuna)$/) > 0 &&
-                    !v.state.dialog.isOpen,
-                onFail: 'continue',
-            },
-        ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Cave Exit$',
-                option: '^Exit$',
-                tile: { x: 2906, z: 10036 },
-                at: { x: 2906, z: 10034, tolerance: 1 },
-            },
-            {
-                name: 'pass-through',
-                when: v => lvl(v) === 0 && px(v) >= 2900 && px(v) <= 2925 && pz(v) >= 10010 && pz(v) <= 10040,
-            },
-        ),
-        // The same lingering flag at the pass cave's mouth, where the Enter click is refused too.
-        phase(
-            travel,
-            { to: { x: 2905, z: 3643 }, tolerance: 8, flee: true },
-            {
-                name: 'pass-settle',
-                when: v =>
-                    started(v) &&
-                    lvl(v) === 0 &&
-                    px(v) >= 2895 &&
-                    px(v) <= 2912 &&
-                    pz(v) >= 3636 &&
-                    pz(v) <= 3646 &&
-                    inCombat(v) &&
-                    attackers(v.state).length === 0,
-                onFail: 'continue',
-                maxFails: 3,
-            },
-        ),
-        phase(
-            interact,
-            { target: 'loc', name: '^Cave Entrance$', option: '^Enter$', tile: { x: 2903, z: 3644 } },
-            {
-                name: 'pass-in',
-                when: v =>
-                    started(v) && lvl(v) === 0 && px(v) >= 2895 && px(v) <= 2912 && pz(v) >= 3636 && pz(v) <= 3646,
-            },
-        ),
-        // The Enter click is refused while the bot is flagged in combat, though nothing attacks it any more (the flag lingers
-        // after a kill): a walk that is already there waits for the flag to clear.
-        phase(
-            travel,
-            { to: { x: 2846, z: 3688 }, tolerance: 12, flee: true },
-            {
-                name: 'door-settle',
-                when: v =>
-                    started(v) &&
-                    lvl(v) === 0 &&
-                    px(v) >= 2830 &&
-                    px(v) <= 2870 &&
-                    pz(v) >= 3650 &&
-                    pz(v) <= 3700 &&
-                    inCombat(v) &&
-                    attackers(v.state).length === 0,
-                onFail: 'continue',
-                maxFails: 3,
-            },
-        ),
-        phase(
-            interact,
-            { target: 'loc', name: '^Stronghold$', option: '^Enter$', tile: { x: 2839, z: 3689 } },
-            {
-                name: 'stronghold-door',
-                when: v =>
-                    started(v) && lvl(v) === 0 && px(v) >= 2830 && px(v) <= 2852 && pz(v) >= 3650 && pz(v) <= 3700,
-            },
-        ),
-        phase(
-            travel,
-            { to: { x: 2846, z: 3688 }, tolerance: 2 },
-            {
-                name: 'to-door',
-                when: v => started(v) && lvl(v) === 0 && px(v) > 2852 && pz(v) >= 3650 && pz(v) <= 3700,
-            },
-        ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Arena Exit$',
-                option: '^Open$',
-                tile: { x: 2916, z: 3629 },
-                at: { x: 2916, z: 3627, tolerance: 1 },
-            },
-            { name: 'arena-exit', when: v => started(v) && dadBeaten(v) && inArena(v) },
-        ),
-        phase(
-            travel,
-            { to: { x: 2905, z: 3643 }, tolerance: 2 },
-            {
-                name: 'after-arena',
-                when: v => started(v) && lvl(v) === 0 && pz(v) >= 3629 && pz(v) < 3645 && px(v) > 2895,
-            },
-        ),
-        phase(
-            interact,
-            { target: 'loc', name: '^Arena Entrance$', option: '^Open$', tile: { x: 2897, z: 3618 } },
-            {
-                name: 'arena-gate',
-                when: v =>
-                    started(v) &&
-                    !dadBeaten(v) &&
-                    lvl(v) === 0 &&
-                    px(v) >= 2890 &&
-                    px(v) < 2897 &&
-                    pz(v) >= 3612 &&
-                    pz(v) <= 3625,
-            },
-        ),
-        phase(
-            travel,
-            { to: { x: 2897, z: 3617 }, tolerance: 2 },
-            {
-                name: 'to-arena',
-                when: v =>
-                    !freedGodric(v) &&
-                    started(v) &&
-                    lvl(v) === 0 &&
-                    px(v) < 2895 &&
-                    (pz(v) >= 3612 ||
-                        (pz(v) === 3611 && (v.last?.phase ?? '').startsWith('rocks-1') && v.last?.status === 'done')) &&
-                    pz(v) < 3660,
-            },
-        ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Rocks$',
-                option: '^Climb$',
-                tile: { x: 2857, z: 3612 },
-                at: { x: 2857, z: 3610, tolerance: 1 },
-                expect: 'step down the other side',
-            },
-            {
-                name: 'rocks-1',
-                onFail: 'continue',
-                maxFails: 8,
-                when: v =>
-                    started(v) &&
-                    !((v.last?.phase === 'rocks-1' || v.last?.phase === 'rocks-1-b') && v.last.status === 'done') &&
-                    lvl(v) === 0 &&
-                    pz(v) >= 3606 &&
-                    pz(v) <= 3611 &&
-                    px(v) >= 2850,
-            },
-        ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Rocks$',
-                option: '^Climb$',
-                tile: { x: 2857, z: 3612 },
-                at: { x: 2857, z: 3610, tolerance: 1 },
-                expect: 'step down the other side',
-            },
-            {
-                name: 'rocks-1-b',
-                onFail: 'continue',
-                maxFails: 8,
-                when: v =>
-                    started(v) &&
-                    !((v.last?.phase === 'rocks-1' || v.last?.phase === 'rocks-1-b') && v.last.status === 'done') &&
-                    lvl(v) === 0 &&
-                    pz(v) >= 3606 &&
-                    pz(v) <= 3611 &&
-                    px(v) >= 2850,
-            },
-        ),
-        phase(
-            travel,
-            { to: { x: 2857, z: 3609 }, waypoints: SECRET_PATH.slice(1), tolerance: 1 },
-            { name: 'path-forth', when: v => !freedGodric(v) && started(v) && northSide(v) && pz(v) < 3606 },
-        ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Door$',
-                tile: { x: 2822, z: 3555 },
-                option: '^Open$',
-                at: { x: 2824, z: 3555, tolerance: 1 },
-            },
-            {
-                name: 'hut-door',
-                when: v =>
-                    started(v) &&
-                    boots(v) === 0 &&
-                    !(v.last?.phase === 'hut-door' && v.last.status === 'done') &&
-                    lvl(v) === 0 &&
-                    px(v) >= 2823 &&
-                    px(v) <= 2828 &&
-                    pz(v) >= 3550 &&
-                    pz(v) <= 3560,
-            },
-        ),
-        phase(
-            talk,
-            {
-                npc: '^Tenzing$',
-                choices: ['buy some Climbing boots', 'sounds good', 'Nothing, thanks'],
-            },
-            {
-                name: 'boots-buy',
-                when: v => started(v) && inHut(v) && boots(v) === 0 && v.inv('Coins') >= 12 && v.free > 0,
-                maxFails: 3,
-            },
-        ),
-        phase(
-            items,
-            { equip: ['Climbing boots'] },
-            { name: 'boots-wear', when: v => v.inv('Climbing boots') > 0 && lvl(v) === 0, maxFails: 3 },
-        ),
-        phase(
-            travel,
-            { to: { x: 2817, z: 3561 }, tolerance: 1 },
-            {
-                name: 'through-hut',
-                when: v =>
-                    started(v) && lvl(v) === 0 && px(v) >= 2815 && px(v) <= 2822 && pz(v) >= 3552 && pz(v) <= 3559,
-            },
-        ),
-        phase(
-            interact,
-            { target: 'loc', name: '^Stile$', option: '^Climb-over$', at: { x: 2817, z: 3561, tolerance: 1 } },
-            { name: 'stile', when: v => started(v) && !northSide(v) && lvl(v) === 0 && px(v) < 2830 && pz(v) < 3563 },
-        ),
-        phase(
-            travel,
-            {
-                to: { x: 2817, z: 3561 },
-                waypoints: [
-                    { x: 2857, z: 3576 },
-                    { x: 2833, z: 3583 },
-                    { x: 2833, z: 3567 },
-                ],
-                tolerance: 1,
-            },
-            {
-                name: 'to-stile',
-                when: v => started(v) && boots(v) > 0 && lvl(v) === 0 && px(v) >= 2830 && pz(v) < 3580,
-            },
-        ),
-        // The climbing boots first: Tenzing sells them in his hut, the rocks beyond the secret path need them worn.
-        phase(
-            travel,
-            {
-                to: { x: 2825, z: 3555 },
-                waypoints: [
-                    { x: 2857, z: 3576 },
-                    { x: 2833, z: 3583 },
-                    { x: 2833, z: 3567 },
-                ],
-                tolerance: 1,
-            },
-            {
-                name: 'to-hut',
-                when: v => started(v) && boots(v) === 0 && lvl(v) === 0 && px(v) >= 2830 && pz(v) < 3580,
-            },
-        ),
-        // Food for the fights and the climb, from the bank before the quest starts (it is eaten on the way, so a resumed run
-        // must not fetch it again); the Climbing boots cost 12 gp at Tenzing's hut.
-        phase(
-            bank,
+
+        // --- the secret path; the rocks beyond it need Climbing boots worn, which Tenzing sells in his hut ---
+        ...pathNorth(all(on, not(freedGodric)), {
+            rocks: on,
+            stile: on,
+            toStile: all(on, boots),
+            atHut: [
+                op(
+                    'hut-door',
+                    'Door',
+                    'Open',
+                    [2824, 3555, 1],
+                    [on, not(boots), not(lastDone('hut-door')), inBox(2823, 2828, 3550, 3560, 0)],
+                    { on: [2822, 3555] },
+                ),
+                task(
+                    'boots-buy',
+                    talkTask,
+                    { npc: '^Tenzing$', choices: ['buy some Climbing boots', 'sounds good', 'Nothing, thanks'] },
+                    [on, hut, not(boots), inv('Coins').ge(12), v => v.free > 0],
+                ),
+                wear('boots-wear', ['Climbing boots'], ['Climbing boots', surface]),
+                go('through-hut', { x: 2817, z: 3561 }, [on, hut], { tol: 1 }),
+            ],
+        }),
+        go('to-hut', { x: 2825, z: 3555 }, [on, not(boots), surface, posX.ge(2830), posZ.lt(3580)], {
+            tol: 1,
+            p: { waypoints: HUT_WAY },
+        }),
+
+        // --- before the quest ---
+        // Food for the fights and the climb: it is eaten on the way, so a resumed run must not fetch it again.
+        task(
+            'supplies',
+            bankTask,
             {
                 kit: [
                     { item: '^Coins$', count: 12 },
@@ -944,26 +332,15 @@ export default definePlan({
                     { item: '^Tuna$', count: 15 },
                 ],
             },
-            { name: 'supplies', when: v => v.quest(ID) === 'none' && v.inv(/^(Swordfish|Tuna)$/) < 23 },
+            [notStarted, food.lt(23)],
         ),
-        phase(
-            interact,
-            { target: 'loc', name: '^Altar', option: '^Pray', at: place('altar:druids-circle').at({ tolerance: 2 }) },
-            {
-                name: 'altar',
-                when: v =>
-                    !v.questDone(ID) && nearHome(v) && v.level('Prayer') >= 40 && prayerPoints(v) < v.level('Prayer'),
-                maxFails: 3,
-            },
-        ),
-        phase(
-            talk,
-            {
-                npc: '^Denulth$',
-                at: { x: 2896, z: 3526, tolerance: 2 },
-                choices: ['fight with the trolls', 'anything I can do', 'get Godric back'],
-            },
-            { name: 'start', when: v => v.quest(ID) === 'none' },
-        ),
+        // On the road by the Taverley altar.
+        op('altar', /^Altar/, /^Pray/, place('altar:druids-circle').at({ tolerance: 2 }), [
+            inBox(2840, 2960, 3360, 3562, 0),
+            v => v.level('Prayer') >= 40 && prayerPoints(v) < v.level('Prayer'),
+        ]),
+        talk('start', who('Denulth', [2896, 3526, 2]), notStarted, {
+            ch: ['fight with the trolls', 'anything I can do', 'get Godric back'],
+        }),
     ],
 });

@@ -37,14 +37,19 @@ export interface EquivOptions {
     seed?: number;
     /** Plan-wide random cases on top of one per `last` value; default DEFAULT_RANDOM_CASES. */
     randomCases?: number;
+    /** Cases the search of `compareDecisions` tries; default DEFAULT_SEARCH_CASES. */
+    searchCases?: number;
 }
 
 export interface EquivReport {
     differences: string[];
     cases: number;
+    /** Decisions only: base phases no case had the runner choose, whose reordering or rewording is therefore unproven. */
+    unchosen?: string[];
 }
 
 export const DEFAULT_RANDOM_CASES = 600;
+export const DEFAULT_SEARCH_CASES = 40_000;
 export const DEFAULT_SEED = 1;
 
 /** mulberry32: a small seeded generator, so a corpus is the same on every run. */
@@ -748,37 +753,196 @@ const failRules = (def: PlanDef, p: Phase) => {
     return onFail === 'fail' ? 'fail' : { onFail, maxFails: p.maxFails ?? def.defaults?.maxFails ?? DEFAULT_MAX_FAILS };
 };
 
+type Judge = (def: PlanDef, c: Case) => Map<string, string>;
+
 /**
  * What the runner does next on one case, keyed by the question: which phase it chooses (one that just failed under
  * 'continue' sits out) and all that decides how that runs, whether the plan is over, and whether the run in progress
  * (the case's `last` phase) would be ended by its `until`. Phases never chosen, and the order of ones that exclude each
- * other, do not show.
+ * other, do not show. The runner only asks whether `progress` changed, so its texts are numbered as they first appear: two
+ * versions agree when they tell the same cases apart, however they write them.
  */
-function decide(def: PlanDef, c: Case): Map<string, string> {
-    const v = viewOfCase(def, c);
-    const last = def.phases.find(p => p.name === c.last?.phase);
-    const skip = last && c.last?.status !== 'done' && failRules(def, last) !== 'fail' ? last.name : null;
-    const chosen = () => {
-        const p = def.phases.find(x => x.name !== skip && (x.when?.(v) ?? true) && !x.until?.(v));
-        if (!p) return 'no phase applies';
-        const raw: unknown = typeof p.params === 'function' ? (p.params as (v: PlanView) => unknown)(v) : p.params;
-        const parsed = p.task.params.safeParse(raw ?? {});
-        return {
-            phase: p.name,
-            task: p.task.name,
-            params: parsed.success ? parsed.data : raw,
-            fails: failRules(def, p),
-            settle: p.settle ?? def.settle ?? true,
-            until: !!p.until,
+const decider = (seenChosen: Set<string>): Judge => {
+    const progress = new Map<string, number>();
+    return (def, c) => {
+        const v = viewOfCase(def, c);
+        const last = def.phases.find(p => p.name === c.last?.phase);
+        const skip = last && c.last?.status !== 'done' && failRules(def, last) !== 'fail' ? last.name : null;
+        const over = def.until?.(v) ?? false;
+        const chosen = () => {
+            if (over) return 'the plan is over';
+            const p = def.phases.find(x => x.name !== skip && (x.when?.(v) ?? true) && !x.until?.(v));
+            if (!p) return 'no phase applies';
+            seenChosen.add(p.name);
+            const raw: unknown = typeof p.params === 'function' ? (p.params as (v: PlanView) => unknown)(v) : p.params;
+            const parsed = p.task.params.safeParse(raw ?? {});
+            return {
+                phase: p.name,
+                task: p.task.name,
+                params: parsed.success ? parsed.data : raw,
+                fails: failRules(def, p),
+                settle: p.settle ?? def.settle ?? true,
+                obtains: p.obtains,
+                counts: p.counts,
+                keeps: p.keeps,
+                until: !!p.until,
+            };
         };
+        const text = outcome(() => def.progress?.(v), false);
+        return new Map([
+            ['until', String(over)],
+            ['requires', outcome(() => Object.values(def.requires ?? {}).every(f => f(v)), true)],
+            ['progress', String(progress.get(text) ?? progress.set(text, progress.size).size - 1)],
+            ['next phase', outcome(chosen, false)],
+            [`until of the running "${last?.name}"`, outcome(() => last?.until?.(v), true)],
+        ]);
     };
-    return new Map([
-        ['until', outcome(() => def.until?.(v), true)],
-        ['requires', outcome(() => Object.values(def.requires ?? {}).every(f => f(v)), true)],
-        ['progress', outcome(() => def.progress?.(v), false)],
-        ['next phase', outcome(chosen, false)],
-        [`until of the running "${last?.name}"`, outcome(() => last?.until?.(v), true)],
-    ]);
+};
+
+/** Every `{ x, z, level? }` inside the phases' params: where the plan sends the bot. */
+function paramPoints(def: PlanDef): { x: number; z: number; level: number }[] {
+    const out = new Map<string, { x: number; z: number; level: number }>();
+    const visit = (o: unknown): void => {
+        if (!o || typeof o !== 'object') return;
+        const { x, z, level } = o as { x?: unknown; z?: unknown; level?: unknown };
+        if (typeof x === 'number' && typeof z === 'number')
+            out.set(`${x},${z},${String(level)}`, { x, z, level: typeof level === 'number' ? level : 0 });
+        Object.values(o).forEach(visit);
+    };
+    planParams(def).phases.forEach(visit);
+    return [...out.values()];
+}
+
+/** The phases whose `when` holds on `c`. */
+const applying = (def: PlanDef, c: Case): string[] => {
+    const v = viewOfCase(def, c);
+    return def.phases.filter(p => outcome(() => p.when?.(v) ?? true, true) === 'true').map(p => p.name);
+};
+
+/** The odds that a changed case stands exactly on one of the plan's own tiles, not a few tiles off. */
+const ON_TILE = 0.5;
+/** The furthest a changed case stands from one of the plan's own tiles. */
+const NEAR_TILES = 12;
+
+/** `c` with one thing about it changed, drawn from what the plan reads: a step of the search in `searchCases`. */
+function changeOne(def: PlanDef, c: Case, rng: Rng, p: Pools, points: { x: number; z: number; level: number }[]): Case {
+    const s = c.state;
+    const out = { ...c, label: 'searched' };
+    const phases = def.phases.map(x => x.name);
+    const say = () => (p.texts.length ? pick(rng, p.texts) : '');
+    const changes: (() => void)[] = [
+        () => {
+            if (!s.player || !points.length) return;
+            const at = pick(rng, points);
+            const off = () => (chance(rng, ON_TILE) ? 0 : Math.floor(rng() * (2 * NEAR_TILES + 1)) - NEAR_TILES);
+            const level = chance(rng, 0.8) ? at.level : Math.floor(rng() * 3);
+            out.state = { ...s, player: { ...s.player, worldX: at.x + off(), worldZ: at.z + off(), level } };
+        },
+        () => {
+            if (!p.names.length || s.inventory.length >= INVENTORY_SLOTS) return;
+            const added = item(s.inventory.length, pick(rng, p.names), countFor(rng, p));
+            out.state = { ...s, inventory: [...s.inventory, added] };
+        },
+        () => {
+            const gone = Math.floor(rng() * s.inventory.length);
+            out.state = { ...s, inventory: s.inventory.filter((_, i) => i !== gone) };
+        },
+        () => {
+            const worn = s.equipment.length && chance(rng, 0.5);
+            out.state = { ...s, equipment: worn || !p.names.length ? [] : [item(0, pick(rng, p.names), 1)] };
+        },
+        () => {
+            const status = chance(rng, 0.7) ? 'done' : pick(rng, STATUSES);
+            out.last = chance(rng, 0.1) ? null : { phase: pick(rng, phases), status, reason: say() };
+        },
+        () => {
+            // One that applies here has just failed: what comes after it shows.
+            const here = applying(def, c);
+            if (here.length) out.last = { phase: pick(rng, here), status: 'failed', reason: say() };
+        },
+        () => {
+            const on = s.prayers?.activePrayers;
+            if (!on) return;
+            const all = chance(rng, 0.5);
+            out.state = { ...s, prayers: { ...s.prayers, activePrayers: on.map(() => all) } };
+        },
+        () => {
+            const [name, n, was] = [pick(rng, phases), Math.floor(rng() * 3), c.runs];
+            out.runs = phase => (phase === name ? n : was(phase));
+        },
+        () => {
+            out.runs = () => 0;
+        },
+        () => {
+            out.state = withQuests(s, pick(rng, ['none', 'started', 'started', 'done'] as const), p.quests, rng);
+        },
+        () => {
+            out.journal = new Map(p.quests.map(id => [id, { text: say(), age: Math.floor(rng() * 3) }]));
+        },
+        () => {
+            const options = [{ index: 1, text: say() } as never];
+            out.state = { ...s, dialog: { ...s.dialog, isOpen: !s.dialog.isOpen, text: say(), options } };
+        },
+        () => {
+            const text = [say()];
+            out.state = chance(rng, 0.5)
+                ? { ...s, recentDialogs: [], gameMessages: [] }
+                : { ...s, recentDialogs: [{ text, tick: s.tick, interfaceId: 0 }] };
+        },
+        () => {
+            if (!s.player) return;
+            const inCombat = !s.player.combat.inCombat;
+            const hp = Math.ceil(rng() * (s.player.maxHp || 10));
+            out.state = { ...s, player: { ...s.player, hp, combat: { ...s.player.combat, inCombat } } };
+        },
+        () => {
+            const npc = { kind: 'npc', id: 1, index: 1, combatLevel: 2, x: 0, z: 0, distance: Math.floor(rng() * 10) };
+            const near = { ...npc, name: p.names.length ? pick(rng, p.names) : 'x', inCombat: chance(rng, 0.7) };
+            out.state = { ...s, nearbyNpcs: chance(rng, 0.5) ? [] : [near as never] };
+        },
+        () => {
+            const drop = { id: 1, name: p.names.length ? pick(rng, p.names) : 'x', count: 1, x: 0, z: 0, distance: 1 };
+            out.state = { ...s, groundItems: chance(rng, 0.5) ? [] : [drop as never] };
+        },
+        () => {
+            const level = 1 + Math.floor(rng() * 99);
+            out.state = { ...s, skills: s.skills.map(k => (chance(rng, 0.3) ? { ...k, level } : k)) };
+        },
+    ];
+    pick(rng, changes)();
+    return out;
+}
+
+/** Changes made to a kept case at once, at most. */
+const STEPS_AT_ONCE = 3;
+/** The odds that the search goes on from its newest cases rather than any it kept. */
+const FROM_NEWEST = 0.5;
+const NEWEST = 20;
+
+/**
+ * Random cases rarely get far into a quest: a late phase needs the pack, the place and the journal right together. This
+ * walks there: from `start`, change a thing or two about a case it kept, and keep the result when `check` says it showed
+ * something new or a phase applies that never did before.
+ */
+function searchCases(
+    def: PlanDef,
+    start: Case[],
+    p: Pools,
+    rng: Rng,
+    tries: number,
+    check: (c: Case) => boolean,
+): number {
+    const points = [...paramPoints(def), ...p.points.map(({ x, z, level = 0 }) => ({ x, z, level }))];
+    const kept = [...start];
+    const applied = new Set<string>();
+    for (let i = 0; i < tries; i++) {
+        let c = pick(rng, chance(rng, FROM_NEWEST) ? kept.slice(-NEWEST) : kept);
+        for (let n = 1 + Math.floor(rng() * STEPS_AT_ONCE); n > 0; n--) c = changeOne(def, c, rng, p, points);
+        const isNew = applying(def, c).filter(n => !applied.has(n));
+        for (const n of isNew) applied.add(n);
+        if (check(c) || isNew.length) kept.push(c);
+    }
+    return tries;
 }
 
 /** The fields of a plan the runner reads outside its phases. */
@@ -786,23 +950,39 @@ const PLAN_FIELDS = ['plan name', 'plan needs', 'plan bankNeeds', 'plan kit', 'p
 
 /**
  * As `comparePlans`, for a plan whose phases were reordered, merged or re-expressed: only what the runner would do is
- * compared (see `decide`), not each phase's predicate on its own.
+ * compared (see `decider`), not each phase's predicate on its own.
  */
 export function compareDecisions(base: PlanDef, head: PlanDef, opts: EquivOptions): EquivReport {
-    return compare(base, head, opts, decide, k => PLAN_FIELDS.includes(k));
+    const chosen = new Set<string>();
+    const report = compare(
+        base,
+        head,
+        opts,
+        () => decider(chosen),
+        k => PLAN_FIELDS.includes(k),
+        true,
+    );
+    return { ...report, unchosen: base.phases.map(p => p.name).filter(n => !chosen.has(n)) };
 }
 
 /** The differences between two versions of a plan: none means equal on every check and case. */
 export function comparePlans(base: PlanDef, head: PlanDef, opts: EquivOptions): EquivReport {
-    return compare(base, head, opts, evaluate, () => true);
+    return compare(
+        base,
+        head,
+        opts,
+        () => evaluate,
+        () => true,
+    );
 }
 
 function compare(
     base: PlanDef,
     head: PlanDef,
     opts: EquivOptions,
-    judge: (def: PlanDef, c: Case) => Map<string, string>,
+    judge: () => Judge,
     fields: (key: string) => boolean,
+    search = false,
 ): EquivReport {
     if (!opts.states.length) throw new Error('plan-equiv needs at least one corpus state');
     const differences: string[] = [];
@@ -824,9 +1004,10 @@ function compare(
     };
     // An outcome of either version that no case gave before makes a case worth keeping (see generateCases).
     const seen = new Set<string>();
+    const [judgeBase, judgeHead] = [judge(), judge()];
     const check = (c: Case): boolean => {
-        const eb = judge(base, c);
-        const eh = judge(head, c);
+        const eb = judgeBase(base, c);
+        const eh = judgeHead(head, c);
         let novel = false;
         for (const k of new Set([...eb.keys(), ...eh.keys()])) {
             const b = eb.get(k);
@@ -838,9 +1019,12 @@ function compare(
                     novel = true;
                 }
         }
+        if (novel) kept.push(c);
         return novel;
     };
-    const cases = generateCases(phases, opts.states, p, targets, rng, opts.randomCases ?? DEFAULT_RANDOM_CASES, check);
+    const kept: Case[] = [];
+    let cases = generateCases(phases, opts.states, p, targets, rng, opts.randomCases ?? DEFAULT_RANDOM_CASES, check);
+    if (search) cases += searchCases(base, kept, p, rng, opts.searchCases ?? DEFAULT_SEARCH_CASES, check);
     const results = syntheticResults(p, rng, 60);
     const fb = onFails(base, results);
     const fh = onFails(head, results);
