@@ -35,7 +35,7 @@ positional `when` and `if` are one or the other, and options go in the `when` sl
 
 | kind                                                                        | names it takes                        | treatment                                                                                               |
 | --------------------------------------------------------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `talk`, `who`                                                               | NPC                                   | anchored and regex-escaped (`'Silver sickle(b)'` matches literally); a leading `^` keeps a real pattern |
+| `talk`, `who`                                                               | NPC                                   | anchored and regex-escaped (`'Silver sickle(b)'` matches literally); a leading `^` keeps a real pattern; a RegExp is used as its source, unanchored (`/experimental anvil/`) |
 | `use`, `mix`, `op`, `up`/`down`, `open`, `search`, `stairs`, `item`, `drop` | loc, item, option                     | same                                                                                                    |
 | `eat`, `wear`, `buy`, `bank`, `get`, `fight`, `go`                          | food, gear, ware, ground item, target | verbatim (task params are plain names or patterns the plan writes)                                      |
 | `ch` (dialog choices)                                                       | text                                  | never anchored (the talk task matches them as patterns)                                                 |
@@ -52,6 +52,8 @@ B.at(5, ...steps); // stage B.is(5), `ask` and `tick` bound to Bones
 B.when(5, begun(ID), ...steps); // the same plus a condition
 ```
 
+`all`, `any` and `not` take conditions and item names alike (`any('Knife', all('Rune axe', not('Bones')))`).
+
 `inv(item)`/`stack(re)`/`total(...)` give a `Count` (`.is .ge .le .some .none`); `held lacks worn said unsaid heard floor
 inBox within begun started just all any not` are the conditions. They are the `lib/view.ts` helpers curried, with no
 semantic of their own: `said` is `heardPage`, `floor(n)` is `lvl(v) === n`.
@@ -64,9 +66,10 @@ semantic of their own: `said` is `heardPage`, `floor(n)` is `lvl(v) === n`.
 | `cont(name, when?, { ch })`                            | `dialog(name, when, opts, { choices: ch })`                                                                              |
 | `ask(name, who, marker, ...)` (ledger stage)           | two phases: `tick-name` (`when` = stage and `said(marker)`) then `name` talk (stage and not said)                        |
 | `tick(name, when?)` (ledger stage)                     | `phase(items, { drop: [{ item: '^Bones$', count: 1 }] })`, fails default `{ maxFails: 4 }` (set by `ledger(item, opts)`) |
-| `use(name, item, loc, spot, when?, { on })`            | `interactUse(name, '^item$', '^loc$', at, when, opts, { tile })`                                                         |
+| `use(name, item, loc, spot, when?, { on, ch, expect })` | `interactUse(name, '^item$', '^loc$', at, when, opts, { tile })`                                                         |
 | `mix(name, a, on, product?, when?, { at })`            | `combine(name, { use, on, product }, when, opts, { at })`                                                                |
-| `op(name, loc, option, spot, when?, { on })`           | `locOp`                                                                                                                  |
+| `op(name, loc, option, spot, when?, { on, ch, expect })` | `locOp` (`up`/`down` take the same `on`, `ch`, `expect`)                                                              |
+| `give(name, npc, item, spot, when?)`                   | `phase(interact, { target: 'npc', name, use: { item }, at })`: an item used on an NPC                                    |
 | `up` / `down` / `open` / `search` / `stairs`           | `ladderUp` / `ladderDown` / `openLoc` / `searchPhase` / `stairs`                                                         |
 | `item(name, it, option, ...)`, `eat`, `wear`, `drop`   | `itemOp`, `eat`, `wear`, `phase(items, { drop })`                                                                        |
 | `go(name, to, when?, { tol, p })`, `flee`              | `walk`, `flee`; `to` is `{ x, z }` or `[x, z]`                                                                           |

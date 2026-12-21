@@ -184,7 +184,6 @@ export interface Ctx {
     stage: readonly Cond[];
     /** The ledger of the stage it sits in, for `ask` and `tick`. */
     ledger?: { item: string; tick: Opts };
-    /** `onFail` and `maxFails` for a step that sets none. */
     /** The plan's `fails`: applies to a step with none of its own. */
     fails?: Pick<Opts, 'onFail' | 'maxFails'>;
 }
@@ -283,8 +282,8 @@ const dropOf = (list: readonly (string | { item: string; count?: number })[], an
 // Every kind below is `kind(name, ...arguments, when?, options?)`: `when` is an `If` (a function, a list, an item
 // name), and a plain object in its place is the options. `ch` are dialog choices, `on` the loc's tile.
 type OnTile = O & { on?: TileIn };
-type Tiled = O & { on?: TileIn; ch?: string[]; expect?: string };
-const tileOf = (x: Tiled) =>
+type LocO = O & { on?: TileIn; ch?: string[]; expect?: string };
+const locExtra = (x: LocO) =>
     x.on || x.ch || x.expect
         ? {
               ...(x.on ? { tile: tl(x.on) } : {}),
@@ -341,9 +340,9 @@ export const use = (
     item: string | RegExp,
     loc: string | RegExp,
     spot?: Spot,
-    w?: If | Tiled,
-    o?: Tiled,
-): Step => st(w, o, (x, when, opts) => interactUse(name, rx(item), rx(loc), sp(spot), when, opts, tileOf(x)));
+    w?: If | LocO,
+    o?: LocO,
+): Step => st(w, o, (x, when, opts) => interactUse(name, rx(item), rx(loc), sp(spot), when, opts, locExtra(x)));
 /** Use one pack item on another: `a` on `on`, making `product` when given; `at` a spot to stand at. */
 export const mix = (
     name: string,
@@ -363,22 +362,22 @@ export const mix = (
         ),
     );
 /** Send `option` to the loc `loc`. */
-export const op = (name: string, loc: string | RegExp, option: string, spot?: Spot, w?: If | Tiled, o?: Tiled): Step =>
-    st(w, o, (x, when, opts) => locOp(name, rx(loc), rx(option), sp(spot), when, opts, tileOf(x)));
-export const up = (name: string, spot?: Spot, w?: If | Tiled, o?: Tiled): Step =>
-    st(w, o, (x, when, opts) => ladderUp(name, sp(spot), when, opts, tileOf(x)));
-export const down = (name: string, spot?: Spot, w?: If | Tiled, o?: Tiled): Step =>
-    st(w, o, (x, when, opts) => ladderDown(name, sp(spot), when, opts, tileOf(x)));
+export const op = (name: string, loc: string | RegExp, option: string, spot?: Spot, w?: If | LocO, o?: LocO): Step =>
+    st(w, o, (x, when, opts) => locOp(name, rx(loc), rx(option), sp(spot), when, opts, locExtra(x)));
+export const up = (name: string, spot?: Spot, w?: If | LocO, o?: LocO): Step =>
+    st(w, o, (x, when, opts) => ladderUp(name, sp(spot), when, opts, locExtra(x)));
+export const down = (name: string, spot?: Spot, w?: If | LocO, o?: LocO): Step =>
+    st(w, o, (x, when, opts) => ladderDown(name, sp(spot), when, opts, locExtra(x)));
 export const stairs = (
     name: string,
     loc: 'Staircase' | 'Stairs',
     option: string,
     spot?: Spot,
-    w?: If | Tiled,
-    o?: Tiled,
+    w?: If | LocO,
+    o?: LocO,
 ): Step =>
     st(w, o, (x, when, opts) =>
-        stairsPhase(name, rx(loc) as '^Staircase$', rx(option), sp(spot), when, opts, tileOf(x)),
+        stairsPhase(name, rx(loc) as '^Staircase$', rx(option), sp(spot), when, opts, locExtra(x)),
     );
 export const open = (name: string, loc: string, spot?: Spot, w?: If | OnTile, o?: OnTile): Step =>
     st(w, o, (x, when, opts) => openLoc(name, rx(loc), sp(spot), when, opts, tl(x.on)));
@@ -531,6 +530,9 @@ export interface QuestStepsDef extends Omit<PlanDef, 'phases' | 'progress'> {
     progress?: PlanDef['progress'];
 }
 
+/** The name of the opening dialog phase (a constant: the plan lint checks string literals against each importing plan). */
+const DIALOG = 'dialog';
+
 /** questPlan for the quest `id` with `steps` compiled to its phases. */
 export function questSteps(
     id: string,
@@ -547,7 +549,7 @@ export function questSteps(
               : {}),
     };
     const phases = [
-        ...(opens ? [dialog('dialog', view.dialogOpen, { onFail: 'continue' })] : []),
+        ...(opens ? [dialog(DIALOG, view.dialogOpen, { onFail: 'continue' })] : []),
         ...flat(steps).flatMap(s => s(c)),
     ];
     const tags = flags && Object.entries(flags).map(([tag, f]) => [tag, toCond(f)] as const);

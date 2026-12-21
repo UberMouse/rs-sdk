@@ -125,7 +125,7 @@ const slaveChoices = [
     "let's give it a go",
     "Yes, I'll trade|different instead",
 ];
-// The Rowdy Guards and the fights with them.
+// Fight params shared by the Captain and the Rowdy Guards.
 const FIGHT = { skill: 'Strength' as const, allowMaxed: true, food: ['Swordfish'], eatBelow: 0.5 };
 
 const SHABIM = who('Al Shabim', [3171, 3027, 2]);
@@ -175,6 +175,7 @@ export default questSteps(ID, {
         task('unwield', items, { unequip: ['weapon'] }, [key.some, surface, scimitar, not(all(inCamp, inCombat))], {
             max: 2,
         }),
+        // Must follow `unwield`.
         raw(dialog('dialog', dialogOpen, { onFail: 'continue' })),
         fight('defend', 'Rowdy Guard', [3290, 3025, 20], [inCombat, inCamp], {
             until: not(inCombat),
@@ -272,11 +273,13 @@ export default questSteps(ID, {
             ch: ["Yes, I'd like to try"],
         }),
         // The anvil's result lands a few seconds after the task ends: walk between two tiles until it shows.
-        ...[
-            [3168, 3048],
-            [3172, 3047],
-        ].map(([x, z], i) =>
-            go(`settle-${i}`, [x!, z!], [inTent, plans.some, ...noDart, '!Bronze bar', v => v.state.tick % 2 === i], {
+        ...(
+            [
+                [3168, 3048],
+                [3172, 3047],
+            ] as const
+        ).map(([x, z], i) =>
+            go(`settle-${i}`, [x, z], [inTent, plans.some, ...noDart, '!Bronze bar', v => v.state.tick % 2 === i], {
                 tol: 1,
             }),
         ),
