@@ -1,6 +1,7 @@
-// Withdraw staff + 100k + mithril, wear staff, Zanaris Jakut buys Dragon longsword, wield it, bank staff.
+// Withdraw staff + 100k + a cut Diamond (the Zanaris door man's fee, one a visit) + mithril, wear staff, buy the Dragon
+// longsword from Jakut, wield it, bank staff.
 import { definePlan, type PlanView } from '@conductor/lib/plan';
-import { at, bankAt, buy, locOp, one, tile, walk, wear } from '@conductor/plans/lib/phases';
+import { at, bankAt, buy, locOp, tile, upTo, walk, wear } from '@conductor/plans/lib/phases';
 import { pz, wears } from '@conductor/plans/lib/view';
 
 const wornStaff = (v: PlanView) => wears(v, /^dramen staff$/i);
@@ -9,9 +10,10 @@ const wornDL = (v: PlanView) => wears(v, /^dragon longsword$/i);
 export default definePlan({
     name: 'buy-dragon-longsword',
     description: 'Buy and wield a Dragon longsword at Jakut, Zanaris.',
-    // Jakut asks 100,000 gp: the bank and pack must hold it until the sword is bought.
-    bankNeeds: [{ item: 'Coins', count: 100000 }],
-    needsUnless: v => v.inv('Dragon longsword') > 0 || wornDL(v),
+    // Jakut asks 100,000 gp and the door man a cut Diamond: the bank and pack must hold them until the sword is bought.
+    bankNeeds: [{ item: 'Coins', count: 100000 }, { item: 'Diamond' }],
+    // past the door (underground) the Diamond is already paid
+    needsUnless: v => v.inv('Dragon longsword') > 0 || wornDL(v) || pz(v) > 9000,
     until: v => v.runs('bank-end') > 0,
     phases: [
         wear('wear-armour', ['Mithril platebody', 'Mithril platelegs'], v => v.inv('Mithril platebody') > 0, {
@@ -28,7 +30,7 @@ export default definePlan({
         walk(
             'to-zanaris',
             { x: 3212, z: 9551 },
-            v => pz(v) < 9000 && wornStaff(v) && v.inv('Coins') >= 100000 && !wornDL(v),
+            v => pz(v) < 9000 && wornStaff(v) && v.inv('Coins') >= 100000 && v.inv('Diamond') > 0 && !wornDL(v),
             { maxFails: 2 },
             { tolerance: 3 },
         ),
@@ -58,12 +60,18 @@ export default definePlan({
             {
                 keep: [],
                 take: [
-                    ...one('Dramen staff'),
+                    upTo('Dramen staff', 1),
                     { item: 'Coins', count: 100000 },
-                    ...one('Mithril platebody', 'Mithril platelegs'),
+                    upTo('Diamond', 1),
+                    upTo('Mithril platebody', 1),
+                    upTo('Mithril platelegs', 1),
                 ],
             },
-            v => v.inv('Dramen staff') === 0 && !wornStaff(v) && !wornDL(v) && v.inv('Dragon longsword') === 0,
+            v =>
+                !wornDL(v) &&
+                v.inv('Dragon longsword') === 0 &&
+                ((v.inv('Dramen staff') === 0 && !wornStaff(v)) ||
+                    (pz(v) < 9000 && (v.inv('Coins') < 100000 || v.inv('Diamond') === 0))),
             { maxFails: 2 },
         ),
     ],

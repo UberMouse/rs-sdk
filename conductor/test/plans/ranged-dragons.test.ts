@@ -65,6 +65,11 @@ describe('ranged-dragons: what applies', () => {
         expect(phaseNames(view({ items, ranged: 49 }))).toEqual(['fight-willow-iron']);
     });
 
+    test('no fight flicks a prayer: the loop has no recharge', () => {
+        for (const p of plan.phases.filter(ph => ph.name.startsWith('fight-')))
+            expect(p.params).not.toHaveProperty('flick');
+    });
+
     test('with no arrows left underground the bot leaves, and nothing fights', () => {
         expect(phaseNames(view({ items: { ...FOOD, 'Willow shortbow': 1 } }))).toEqual(['leave']);
     });

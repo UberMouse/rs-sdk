@@ -16,7 +16,7 @@ const KEEP = ['Harpoon', 'Coins'];
 export const bankedFood = (v: PlanView): number => (v.bank('Shark') ?? 0) + (v.bank('Swordfish') ?? 0);
 
 // A run asks for another count from a draft plan file:
-// `import { foodStock } from '@conductor/plans/food-stock'; export default foodStock(300);`
+// `import { foodStock } from '@conductor/plans/food-stock'; export default foodStock(600);`
 // The count is checked against the bank, so the last catch is banked (bank-cooked) before the plan ends.
 export const foodStock = (target: number) =>
     definePlan({
@@ -73,4 +73,7 @@ export const foodStock = (target: number) =>
         ],
     });
 
-export default foodStock(600);
+// The fresh Iron Man route's top-up: conductor/docs/route-342k.md right-sizes food-stock to about 150 (the Catherby legs
+// already bank surplus fish); 200 leaves a margin over it.
+export const IRONMAN_FOOD = 200;
+export default foodStock(IRONMAN_FOOD);

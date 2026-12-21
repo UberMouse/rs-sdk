@@ -1,20 +1,23 @@
-// Pickpocket Knights of Ardougne with swordfish/tuna from the bank; coins and food at Ardougne South.
+// Pickpocket Knights of Ardougne with swordfish/tuna from the bank (Shark when Swordfish is short); coins and food at
+// Ardougne South.
 import { definePlan, phase } from '@conductor/lib/plan';
 import bank from '@conductor/tasks/bank';
 import thieving from '@conductor/tasks/thieving';
 import interact from '@conductor/tasks/interact';
 import talk from '@conductor/tasks/talk';
+import { orShark, upTo, walk } from '@conductor/plans/lib/phases';
+import { onKaramja } from '@conductor/plans/lib/view';
 import type { PlanView } from '@conductor/lib/plan';
 
 const area = { x: 2659, z: 3308, radius: 20 };
 const bankArea = { x: 2657, z: 3285, radius: 4 };
-const food = /^(swordfish|tuna|salmon|trout)$/i;
+const FOOD = ['Swordfish', 'Tuna', 'Salmon', 'Trout', 'Shark'];
+const food = /^(swordfish|tuna|salmon|trout|shark)$/i;
 const px = (v: PlanView): number => v.state.player?.worldX ?? 0;
 const nearArdougne = (v: PlanView): boolean => px(v) < 2720 && v.floor === 0;
 // A success pays into the Coins stack or a free slot; a full pack with no Coins stack loses every payout.
 const coinsLost = (v: PlanView): boolean => v.inv('Coins') === 0 && v.state.inventory.length >= 28;
-const bankFood = (v: PlanView): number =>
-    (v.bank('Swordfish') ?? 0) + (v.bank('Tuna') ?? 0) + (v.bank('Salmon') ?? 0) + (v.bank('Trout') ?? 0);
+const bankFood = (v: PlanView): number => FOOD.reduce((n, f) => n + (v.bank(f) ?? 0), 0);
 
 const banked = (v: PlanView): number => v.bank('Coins') ?? 0;
 // Banked plus carried: the banked count only changes when a bank phase opens the bank, so a thieving phase
@@ -22,18 +25,19 @@ const banked = (v: PlanView): number => v.bank('Coins') ?? 0;
 const total = (v: PlanView): number => banked(v) + v.inv('Coins');
 
 // The plan ends once `target` coins are in the bank. A run asks for another target from a draft plan file:
-// `import { knightCoins } from '@conductor/plans/knight-coins'; export default knightCoins(190_000);`
+// `import { knightCoins } from '@conductor/plans/knight-coins'; export default knightCoins(100_000);`
 export const knightCoins = (target: number) =>
     definePlan({
         name: 'knight-coins',
         method: 'knight-ardougne-pickpocket',
-        description: 'Knights of Ardougne with banked swordfish/tuna; coins banked at Ardougne South',
+        description:
+            'Knights of Ardougne with banked swordfish/tuna (Shark when Swordfish is short); coins banked at Ardougne South',
         until: v => banked(v) >= target,
         requires: { 'combat level 5+': v => (v.state.player?.combatLevel ?? 0) >= 5 },
         phases: [
             phase(
                 bank,
-                { area: bankArea, deposit: [], depositAllExcept: ['Swordfish', 'Tuna', 'Salmon', 'Trout'] },
+                { area: bankArea, deposit: [], depositAllExcept: FOOD },
                 {
                     name: 'bank-coins',
                     when: v => nearArdougne(v) && banked(v) < target && total(v) >= target && v.inv('Coins') > 0,
@@ -41,12 +45,12 @@ export const knightCoins = (target: number) =>
             ),
             phase(
                 bank,
-                { area: bankArea, deposit: [], depositAllExcept: ['Swordfish', 'Tuna', 'Salmon', 'Trout'] },
+                { area: bankArea, deposit: [], depositAllExcept: FOOD },
                 { name: 'clear-pack', when: v => nearArdougne(v) && coinsLost(v) },
             ),
             phase(
                 thieving,
-                { npc: 'Knight of Ardougne', area, food: ['Swordfish', 'Tuna', 'Salmon', 'Trout'], eatBelow: 0.6 },
+                { npc: 'Knight of Ardougne', area, food: FOOD, eatBelow: 0.6 },
                 {
                     when: v => v.inv(food) > 0 && nearArdougne(v) && total(v) < target,
                     until: v => v.inv(food) === 0 || total(v) >= target,
@@ -58,10 +62,7 @@ export const knightCoins = (target: number) =>
                     area: bankArea,
                     deposit: [],
                     depositAllExcept: [],
-                    withdraw: [
-                        { item: 'Swordfish', count: 16, upTo: true },
-                        { item: 'Tuna', count: 8, upTo: true },
-                    ],
+                    withdraw: [...orShark('Swordfish', 16), upTo('Tuna', 8)],
                 },
                 {
                     name: 'restock',
@@ -82,9 +83,18 @@ export const knightCoins = (target: number) =>
                     choices: ['Can I journey', 'Search away', '^Ok'],
                     travels: true,
                 },
-                { name: 'sail-to-ardougne', when: v => px(v) >= 2720, maxFails: 3 },
+                { name: 'sail-to-ardougne', when: v => onKaramja(v), maxFails: 3 },
+            ),
+            walk(
+                'to-ardougne',
+                { x: 2657, z: 3285 },
+                v => px(v) >= 2720 && !onKaramja(v),
+                { maxFails: 3 },
+                { tolerance: 4 },
             ),
         ],
     });
 
-export default knightCoins(100_000);
+// The fresh Iron Man route's budget: the Dragon longsword (100k), gear, arrows and runes.
+export const IRONMAN_COINS = 190_000;
+export default knightCoins(IRONMAN_COINS);

@@ -6,7 +6,7 @@ import shop from '@conductor/tasks/shop';
 import type { PlanView } from '@conductor/lib/plan';
 
 const chickens = { x: 3231, z: 3295, radius: 8 };
-const food = ['Swordfish', 'Tuna'];
+const food = ['Swordfish', 'Tuna', 'Shark'];
 const MIN_ARROWS = 30;
 
 const arrows = (v: PlanView): number => v.held('Iron arrow');
@@ -65,7 +65,16 @@ export default definePlan({
             bank,
             {
                 area: { x: 3254, z: 3420, radius: 3 },
-                depositAllExcept: ['Dusty key', 'Coins', 'Swordfish', 'Tuna', 'Salmon', 'Shortbow', 'Iron arrow'],
+                depositAllExcept: [
+                    'Dusty key',
+                    'Coins',
+                    'Swordfish',
+                    'Tuna',
+                    'Salmon',
+                    'Shark',
+                    'Shortbow',
+                    'Iron arrow',
+                ],
             },
             {
                 name: 'tidy',

@@ -895,7 +895,7 @@ export const METHODS: MethodDef[] = [
             "Prayer 60-99 band: the best Prayer floor the index rates. The way in needs the dusty key (the site's " +
             'Requires: carry Dusty key). Only adult dragons breathe fire (npc/scripts/dragon.rs2). `gear` is the kit plan ' +
             'prayer-99 wears: the Dragon longsword needs Attack 60 and Lost City (varp zanaris), so the floor model asks for both. ' +
-            'Plan prayer-99 (Dragon longsword kit, protection + Ultimate Strength flick) measured ~122k-130k Prayer per game hour (~240-260k/h wall at 200 ms).',
+            'Plan prayer-99 (Dragon longsword kit) flicks no prayer by default and trains Strength, then Attack, then Defence; that default is unmeasured. The measured profile and ~122k-130k Prayer per game hour (~240-260k/h wall at 200 ms) are of its flicked variant (protection + Ultimate Strength).',
         source: 'research-combat 2026-10-23',
     },
     {

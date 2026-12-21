@@ -198,6 +198,11 @@ export const bankAt = (
 export const one = (...names: string[]) => names.map(item => ({ item, count: 1 }));
 /** A withdraw entry topping the pack up to `count`. */
 export const upTo = (item: string, count: number): Withdraw => ({ item, count, upTo: true });
+/** Top the pack up to `count` of `food`, what the bank is short of it made up in Shark (the Catherby legs bank many). */
+export const orShark = (food: string, count: number): Withdraw[] => [
+    upTo(food, count),
+    { ...upTo('Shark', count), fillTo: { items: [food, 'Shark'], count } },
+];
 
 /** Buy `wares` from `npc`'s shop at `atShop` (`{ x, z }`). */
 export const buy = (

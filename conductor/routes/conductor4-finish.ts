@@ -75,8 +75,9 @@ export default defineRoute({
             maxTicks: 5_000,
         },
         {
-            // The plan ends on Nature runes in the pack; the route ends on what superheat can still use: banked, held, or
-            // already cast. Law and air runes are the separate magic-guild-law-air plan (Slayer teleports), not this leg.
+            // The plan's own until (Nature runes in the pack, its full count) ends the run. The leg's skips a leg whose stock
+            // superheat can still use (banked, held or already cast) and checks it afterwards; a pending leg buys the full
+            // count. Law and air runes are the separate magic-guild-law-air plan (Slayer teleports), not this leg.
             name: 'natures-magic-guild',
             plan: 'magic-guild-natures',
             until: v =>
@@ -85,9 +86,10 @@ export default defineRoute({
             maxTicks: 3_000,
         },
         {
-            // The plan ends on the runes in the pack; the route ends on them banked or held. Only the Slayer leg spends them
-            // (its teleports, lib/slayer/rules.ts TELEPORT_RUNES) and it runs last, so once superheat and Herblore are
-            // done the leg stays met whatever Slayer has left of them.
+            // The plan's own until (the runes in the pack, its full counts) ends the run; the leg's skips it with them banked
+            // or held and checks it afterwards, and a pending leg buys the full counts. Only the Slayer leg spends them (its
+            // teleports, lib/slayer/rules.ts TELEPORT_RUNES) and it runs last, so once superheat and Herblore are done the
+            // leg stays met whatever Slayer has left of them.
             name: 'law-air-magic-guild',
             plan: 'magic-guild-law-air',
             until: v =>

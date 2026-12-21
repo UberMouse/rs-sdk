@@ -15,11 +15,20 @@ const names = (p: ReturnType<typeof knightCoins>, v: PlanView) =>
     p.phases.filter(ph => !ph.when || ph.when(v)).map(ph => ph.name);
 const thieving = (p: ReturnType<typeof knightCoins>) => p.phases.find(ph => ph.task.name === 'thieving')!;
 
+/** No food, standing at (x, z). */
+const at = (x: number, z: number) =>
+    ({ ...view({ food: 0, x }), state: { player: { worldX: x, worldZ: z }, inventory: [] } }) as unknown as PlanView;
+
 describe('knight-coins target', () => {
     const plan = knightCoins(190_000);
-    test('the default export keeps the 100k goal', () => {
-        expect(defaultPlan.until!(view({ bank: 100_000 }))).toBe(true);
-        expect(defaultPlan.until!(view({ bank: 99_999 }))).toBe(false);
+    test("the default export is the fresh route's 190k", () => {
+        expect(defaultPlan.until!(view({ bank: 190_000 }))).toBe(true);
+        expect(defaultPlan.until!(view({ bank: 189_999 }))).toBe(false);
+    });
+    test('from Seers or Catherby it walks to Ardougne; only Karamja sails', () => {
+        expect(names(plan, at(2721, 3490))).toEqual(['to-ardougne']);
+        expect(names(plan, at(2809, 3441))).toEqual(['to-ardougne']);
+        expect(names(plan, at(2954, 3147))).toEqual(['sail-to-ardougne']);
     });
     test('until reads only banked coins', () => {
         expect(plan.until!(view({ bank: 189_999, coins: 50_000 }))).toBe(false);
@@ -40,5 +49,17 @@ describe('knight-coins target', () => {
     });
     test('restock still runs when food is out and under target', () => {
         expect(names(plan, view({ bank: 10, coins: 100, food: 0 }))).toContain('restock');
+    });
+});
+
+describe('knight-coins: a bank with only Shark', () => {
+    test('restock still runs, and takes sharks for the swordfish it lacks', () => {
+        const restock = defaultPlan.phases.find(p => p.name === 'restock')!;
+        const v = view({ food: 0 });
+        expect(restock.when!({ ...v, bank: (n: string) => (n === 'Shark' ? 50 : 0) } as unknown as PlanView)).toBe(
+            true,
+        );
+        const take = (restock.params as { withdraw: { item: string; fillTo?: unknown }[] }).withdraw;
+        expect(take.find(w => w.item === 'Shark')!.fillTo).toEqual({ items: ['Swordfish', 'Shark'], count: 16 });
     });
 });

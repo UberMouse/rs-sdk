@@ -33,7 +33,7 @@ export default definePlan({
             bank,
             {
                 area: SEERS_BANK,
-                depositAllExcept: ['Knife', 'Bow string', 'Steel axe'],
+                depositAllExcept: ['Knife', 'Bow string', 'Steel axe', 'Dusty key'],
                 withdraw: [
                     { item: 'Knife', count: 1, upTo: true },
                     { item: 'Bow string', count: 1, upTo: true },

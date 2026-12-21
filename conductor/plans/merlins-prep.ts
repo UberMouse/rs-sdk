@@ -14,7 +14,20 @@ export default definePlan({
         phase(
             bank,
             {
-                depositAllExcept: ['Coins', 'Bread', 'Tinderbox', 'Bucket', 'Swordfish'],
+                depositAllExcept: [
+                    'Coins',
+                    'Bread',
+                    'Tinderbox',
+                    'Bucket',
+                    'Swordfish',
+                    // the quest's own items, should the prep run on a quest under way
+                    'Excalibur',
+                    'Insect repellent',
+                    'Bucket of wax',
+                    'Black candle',
+                    'Lit black candle',
+                    'Bat bones',
+                ],
                 withdraw: [
                     { item: 'Bucket', count: 1, upTo: true },
                     { item: 'Tinderbox', count: 1, upTo: true },

@@ -2,6 +2,9 @@
 import { describe, expect, test } from 'bun:test';
 import type { PlanView } from '../../lib/plan';
 import plan from '../../plans/dusty-key';
+import interact from '../../tasks/interact';
+import { simulate } from '../simulate';
+import { world } from '../world';
 
 const view = (x: number, z: number, items: string[], runs: Record<string, number> = {}): PlanView =>
     ({
@@ -27,5 +30,42 @@ describe('dusty-key: the cell door', () => {
     test('the plan is done once the Dusty key is held outside the cell, not before', () => {
         expect(plan.until!(view(2932, 9686, ['Dusty key']))).toBe(false);
         expect(plan.until!(view(2931, 9691, ['Dusty key']))).toBe(true);
+    });
+});
+
+describe('dusty-key: the Jailer weapon', () => {
+    const jailer = plan.phases.find(p => p.name === 'jailer')!;
+    const weapon = (...held: string[]) => {
+        const v = { held: (re: RegExp) => held.filter(n => re.test(n)).length } as unknown as PlanView;
+        return (jailer.params as (v: PlanView) => { weapon?: string })(v).weapon;
+    };
+
+    test('the best weapon held or worn, and none named when none is', () => {
+        expect(weapon('Adamant longsword', 'Dragon longsword')).toBe('Dragon longsword');
+        expect(weapon('Adamant longsword', 'Mithril scimitar')).toBe('Adamant longsword');
+        expect(weapon('Bronze sword')).toBeUndefined();
+    });
+});
+
+describe('dusty-key: leaving the cell with Velrak facing the bot', () => {
+    const params = plan.phases.find(p => p.name === 'leave-cell')!.params as Record<string, unknown>;
+    // the state right after the talk: Velrak beside the bot, facing it, and the fight's combat flag not yet gone
+    const cell = world()
+        .player({ at: { x: 2931, z: 9689 }, inCombat: true })
+        .inv('Jail key', 1, { id: 1591 })
+        .inv('Dusty key', 1, { id: 1590 })
+        .loc('Door', 2931, 9690, { options: ['Open'] })
+        .npcBeside('Velrak the explorer', { attacking: true, inCombat: true });
+    const run = (p: Record<string, unknown>) => simulate(interact, { params: p, timeline: cell.series(40) });
+
+    test('the door use is sent at once, with no refused start to wait through', async () => {
+        const r = await run(params);
+        expect(r.sends[0]).toBe('use Jail key on Door');
+    });
+
+    test('without `escape` the run would be refused', async () => {
+        const r = await run({ ...params, escape: false });
+        expect(r.result.reason).toStartWith('in combat at (2931,9689)');
+        expect(r.sends).toEqual([]);
     });
 });

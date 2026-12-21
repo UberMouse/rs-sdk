@@ -1,0 +1,195 @@
+// The fresh Iron Man routes (conductor/routes/ironman*.ts): every leg names a committed plan that loads, the routes lint
+// without errors, and a check of a fresh account with an empty bank starts at the first leg.
+import { describe, expect, test } from 'bun:test';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { REPO_ROOT } from '../lib/env';
+import { shortNeeds } from '../lib/plan/kit';
+import { type Leg, type LegSpec, routeCheck, routeView } from '../lib/route';
+import { lintRoute, loadRoute, loadRoutePlans } from '../lib/run-cli';
+import bank from '../tasks/bank';
+import dkPrep, { dkReady } from '../plans/dk-prep';
+import { bankReact } from './react';
+import { simulate } from './simulate';
+import { type World, world } from './world';
+
+const PARTS = [
+    'ironman-1-start',
+    'ironman-2-fishing',
+    'ironman-3-quests-crafting',
+    'ironman-4-unlocks',
+    'ironman-5-ranged-prayer',
+];
+
+describe.each([...PARTS, 'ironman'])('%s', async name => {
+    const { def } = await loadRoute(name, REPO_ROOT);
+    const { plans, errors } = await loadRoutePlans(def, REPO_ROOT);
+    const specs = def.legs.flatMap(l => [l, ...(l.prep ?? [])]);
+
+    test('every leg and prep runs a committed plan or a task, and the route lints without errors', () => {
+        expect(errors).toEqual([]);
+        expect(lintRoute(def, plans).errors).toEqual([]);
+        for (const s of specs) {
+            expect(s.draft).toBeUndefined();
+            if (s.plan) expect(existsSync(join(REPO_ROOT, 'conductor/plans', `${s.plan}.ts`))).toBe(true);
+        }
+    });
+
+    test('a check from a fresh account with an empty bank names the first leg as next', () => {
+        const check = routeCheck(def, {
+            bot: 'fresh',
+            state: world().build(),
+            plan: spec => plans.get(spec)!.def,
+            shortOf: shortNeeds,
+        });
+        expect(check.legs[0]).toMatchObject({ leg: def.legs[0]!.name, status: 'pending' });
+    });
+});
+
+const legNames = async (name: string): Promise<string[]> =>
+    (await loadRoute(name, REPO_ROOT)).def.legs.map((l: Leg) => l.name);
+
+test('ironman is the five parts in order', async () => {
+    expect(await legNames('ironman')).toEqual((await Promise.all(PARTS.map(legNames))).flat());
+});
+
+/** A part's leg (or `<leg>/<prep>`)'s `until` on a world with that bank. */
+async function met(route: string, name: string, w: World, banked: Record<string, number> = {}): Promise<boolean> {
+    const legs = (await loadRoute(route, REPO_ROOT)).def.legs;
+    const specs = new Map<string, LegSpec>(
+        legs.flatMap(l => [[l.name, l], ...(l.prep ?? []).map(p => [`${l.name}/${p.name}`, p] as const)]),
+    );
+    return specs.get(name)!.until(routeView(w.build(), new Map(Object.entries(banked))));
+}
+const PART5 = 'ironman-5-ranged-prayer';
+const ID: Record<string, number> = {
+    'Jail key': 1591,
+    'Dusty key': 1590,
+    'Dragon longsword': 1305,
+    Swordfish: 373,
+    Shark: 385,
+    'Dramen staff': 772,
+    'Steel scimitar': 1325,
+};
+const held = (w: World, name: string, count = 1) => w.inv(name, count, { id: ID[name] });
+/** A bot with the levels the route's predicates read. */
+const low = () => world().skill('Ranged', 1).skill('Attack', 1).skill('Fishing', 1).skill('Cooking', 1);
+
+describe('a leg stays met once a later leg has spent its stock', () => {
+    test('knight-coins: the sword money withdrawn, held beside what stays banked, or with the staff', async () => {
+        const w = low();
+        expect(await met(PART5, 'knight-coins', w, { Coins: 90_000 })).toBe(false);
+        expect(await met(PART5, 'knight-coins', w.inv('Coins', 100_000), { Coins: 90_000 })).toBe(true);
+        expect(await met(PART5, 'knight-coins', held(w.inv('Coins', 100_000), 'Dramen staff'))).toBe(true);
+        expect(await met(PART5, 'knight-coins', w.inv('Coins', 100_000))).toBe(false);
+    });
+
+    test('food-stock: 12 withdrawn after it, with the sword or the Dusty key got', async () => {
+        const short = { Swordfish: 188 };
+        expect(await met(PART5, 'food-stock', low(), short)).toBe(false);
+        expect(await met(PART5, 'food-stock', held(low(), 'Dragon longsword'), short)).toBe(true);
+        expect(await met(PART5, 'food-stock', held(low(), 'Dusty key'), short)).toBe(true);
+        expect(await met(PART5, 'food-stock', low(), { Shark: 200 })).toBe(true);
+    });
+
+    test('tools-food: the fish eaten by thieving99', async () => {
+        const w = low().skill('Fishing', 60).skill('Cooking', 55);
+        expect(await met('ironman-1-start', 'tools-food', w.skill('Thieving', 48))).toBe(false);
+        expect(await met('ironman-1-start', 'tools-food', w.skill('Thieving', 50))).toBe(true);
+    });
+
+    test('thieving-40: the coins spent on the scimitar', async () => {
+        const w = low().skill('Thieving', 41).inv('Coins', 300);
+        expect(await met('ironman-1-start', 'thieving-40', w)).toBe(false);
+        expect(
+            await met(
+                'ironman-1-start',
+                'thieving-40',
+                w.equipment({ name: 'Steel scimitar', id: ID['Steel scimitar'] }),
+            ),
+        ).toBe(true);
+    });
+});
+
+const questStarted = (quest: string) => world().quests({ [quest]: 'started' });
+
+describe('a prep is left out once its quest has begun', () => {
+    test.each([
+        ['ironman-3-quests-crafting', 'priest-in-peril/priest-kit', 'priestperil'],
+        ['ironman-4-unlocks', 'waterfall/to-falador', 'waterfall'],
+        ['ironman-4-unlocks', 'waterfall/waterfall-armour', 'waterfall'],
+        ['ironman-4-unlocks', 'knights-sword/clear-pack', 'squire'],
+        ['ironman-4-unlocks', 'knights-sword/ks-prep', 'squire'],
+        ['ironman-4-unlocks', 'elemental-workshop/ew-prep', 'elemental_workshop'],
+        ['ironman-4-unlocks', 'holy-grail/grail-prep', 'grail'],
+        ['ironman-4-unlocks', 'lost-city/knife-prep', 'zanaris'],
+    ])('%s %s', async (route, prep, quest) => {
+        // Oak logs: clear-pack's own end holds on a pack with none of what it banks
+        expect(await met(route, prep, world().quests({}).inv('Oak logs'))).toBe(false);
+        expect(await met(route, prep, questStarted(quest).inv('Oak logs'))).toBe(true);
+    });
+
+    test('merlins-prep: Excalibur held, not the quest begun or the repellent', async () => {
+        const prep = 'merlins-crystal/merlins-prep';
+        const w = questStarted('arthur');
+        expect(await met('ironman-4-unlocks', prep, w)).toBe(false);
+        expect(await met('ironman-4-unlocks', prep, w.inv('Insect repellent', 1, { id: 28 }))).toBe(false);
+        expect(await met('ironman-4-unlocks', prep, w.inv('Excalibur', 1, { id: 35 }))).toBe(true);
+    });
+});
+
+describe('ranged-bow kit', () => {
+    test('keeps the Dusty key when it banks the pack', async () => {
+        const kit = (await import('../plans/ranged-bow')).default.phases.find(p => p.name === 'kit')!;
+        const r = await simulate(bank, {
+            params: kit.params as Record<string, unknown>,
+            timeline: held(held(world().player({ at: { x: 2726, z: 3495 } }), 'Dusty key'), 'Swordfish')
+                .loc('Bank booth', 2727, 3495, { options: ['Use-quickly'] })
+                .bank([{ name: 'Knife', count: 1 }])
+                .series(30),
+            react: bankReact([{ name: 'Knife', count: 1 }]),
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.result.inventoryDelta).not.toHaveProperty('Dusty key');
+        expect(r.result.inventoryDelta).toHaveProperty('Swordfish');
+    });
+});
+
+const dkPhases = (w: World) =>
+    dkPrep.phases.filter(p => !p.when || p.when(routeView(w.build(), new Map()))).map(p => p.name);
+const bankParams = (w: World) =>
+    (dkPrep.phases.at(-1)!.params as (v: ReturnType<typeof routeView>) => { area?: unknown })(
+        routeView(w.build(), new Map()),
+    );
+
+describe('dk-prep', () => {
+    test('from Taverley Dungeon it banks at the nearest bank, not Zanaris', () => {
+        const dungeon = world().player({ at: { x: 2925, z: 9700 } });
+        expect(dkPhases(dungeon)).toEqual(['bank-staff']);
+        expect(bankParams(dungeon).area).toBeUndefined();
+        expect(bankParams(world().player({ at: { x: 3212, z: 9551 } })).area).toBeDefined();
+    });
+
+    test('a banked sword is fetched, and the Jail key leaves nothing to prepare', () => {
+        const fed = held(world(), 'Swordfish', 8);
+        expect(dkPhases(fed)).toEqual(['bank-staff']);
+        expect(dkReady(routeView(held(fed, 'Dragon longsword').build(), null))).toBe(true);
+        expect(dkReady(routeView(held(world(), 'Jail key').build(), null))).toBe(true);
+    });
+
+    test('with a bank of Shark only, it takes sharks and is ready', async () => {
+        const stock = [{ name: 'Shark', count: 20, id: ID.Shark }];
+        const start = held(world().player({ at: { x: 3153, z: 9578 } }), 'Dragon longsword')
+            .loc('Bank booth', 3154, 9578, { options: ['Use-quickly'] })
+            .bank(stock);
+        const r = await simulate(bank, {
+            params: bankParams(start) as Record<string, unknown>,
+            timeline: start.series(30),
+            react: bankReact(stock),
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.result.inventoryDelta).toEqual({ Shark: 12 });
+        const fedOnShark = held(held(world(), 'Dragon longsword'), 'Shark', 8);
+        expect(dkReady(routeView(fedOnShark.build(), null))).toBe(true);
+    });
+});

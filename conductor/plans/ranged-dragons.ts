@@ -1,14 +1,17 @@
 // Ranged 40 -> 99 on Taverley baby blue dragons: the best bow held (Magic, Willow or Oak shortbow) and the best arrows held (Steel, Iron), bones buried, food from Falador West.
+// No prayers: with a Protect from Melee flick the fight was refused once the points ran out (no recharge in the loop), and
+// without one Ranged 41 to 99 ran on the food alone.
 // The arrows come from the bank (a `bank` restock takes what is there); with none anywhere, one Lowe's trip buys Iron arrows (and an Oak shortbow if no bow is held), and a bot still without arrows ends `no phase applies`.
 // About 20% of the shots delete the arrow; the rest land in a pile that combat loots back (the bot's own arrow pile).
 import { definePlan, phase } from '@conductor/lib/plan';
 import type { PlanView } from '@conductor/lib/plan';
+import { orShark } from '@conductor/plans/lib/phases';
 import bank from '@conductor/tasks/bank';
 import combat from '@conductor/tasks/combat';
 import shop from '@conductor/tasks/shop';
 import travel from '@conductor/tasks/travel';
 
-const food = ['Swordfish', 'Tuna', 'Lobster', 'Salmon'];
+const food = ['Swordfish', 'Tuna', 'Lobster', 'Salmon', 'Shark'];
 const foodN = (v: PlanView) => food.reduce((n, f) => n + v.inv(f), 0);
 /** Count in the pack plus worn, by exact name. */
 const held = (v: PlanView, name: string): number => v.held(new RegExp(`^${name}$`, 'i'));
@@ -47,8 +50,6 @@ const dragons = {
     area: { x: 2898, z: 9766, radius: 13 },
     respawnWaitTicks: 60,
     maxLevelGap: 60,
-    prayers: ['Protect from Melee' as const],
-    flick: 'Protect from Melee' as const,
 };
 
 const fights = BOWS.flatMap(bow =>
@@ -74,7 +75,8 @@ const fights = BOWS.flatMap(bow =>
 export default definePlan({
     name: 'ranged-dragons',
     method: 'baby-blue-dragons-taverley-ranged',
-    description: 'Ranged (best bow and arrows held, rapid style) and Prayer on Taverley baby blue dragons',
+    description:
+        'Ranged (best bow and arrows held, rapid style) and Prayer (bones buried) on Taverley baby blue dragons',
     requires: { 'Dusty key': v => v.inv('Dusty key') > 0 || !below(v) },
     // The Excalibur (no shop sells it) is optional: the defend phase continues without it, so it is no bankNeed.
     // With no arrows anywhere, Lowe's sells a bow (100 gp) and 1,200 Iron arrows (3,600 gp): 3,700 gp. A run holding arrows buys nothing.
@@ -105,7 +107,7 @@ export default definePlan({
                     { item: 'Shortbow', count: 1, upTo: true },
                     { item: 'Steel arrow', count: 1000, upTo: true },
                     { item: 'Iron arrow', count: 1000, upTo: true },
-                    { item: 'Swordfish', count: 12, upTo: true },
+                    ...orShark('Swordfish', 12),
                     { item: 'Coins', count: 11000, upTo: true },
                 ],
             },
@@ -123,7 +125,7 @@ export default definePlan({
                 at: { x: 3232, z: 3423 },
                 buy: [
                     { item: 'Oak shortbow', count: 1, maxUnitPrice: 150 },
-                    { item: 'Iron arrow', count: 400, maxUnitPrice: 40 },
+                    { item: 'Iron arrow', count: 400, minCount: 100, maxUnitPrice: 40 },
                 ],
             },
             {
@@ -138,7 +140,12 @@ export default definePlan({
         ),
         phase(
             shop,
-            { npc: 'Lowe', at: { x: 3232, z: 3423 }, buy: [{ item: 'Iron arrow', count: 800, maxUnitPrice: 40 }] },
+            // Lowe's stock runs short of a full quiver: whatever is left above minCount is worth the trip
+            {
+                npc: 'Lowe',
+                at: { x: 3232, z: 3423 },
+                buy: [{ item: 'Iron arrow', count: 800, minCount: 200, maxUnitPrice: 40 }],
+            },
             {
                 name: 'lowes-arrows',
                 when: v =>
@@ -173,6 +180,8 @@ export default definePlan({
                 name: 'leave',
                 when: v => below(v) && (foodN(v) < 3 || arrowsHeld(v) === 0),
                 maxFails: 4,
+                // "still in combat after fleeing there" clears on a second go
+                onFail: 'retry',
             },
         ),
         phase(

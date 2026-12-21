@@ -31,9 +31,9 @@ const names = (p: ReturnType<typeof foodStock>, v: PlanView) =>
 
 describe('food-stock', () => {
     const plan = foodStock(300);
-    test('default is 600', () => {
-        expect(defaultPlan.until!(view({ shark: 300, sword: 299 }))).toBe(false);
-        expect(defaultPlan.until!(view({ shark: 300, sword: 300 }))).toBe(true);
+    test('default is 200', () => {
+        expect(defaultPlan.until!(view({ shark: 100, sword: 99 }))).toBe(false);
+        expect(defaultPlan.until!(view({ shark: 100, sword: 100 }))).toBe(true);
     });
     test('until counts banked sharks plus swordfish and needs the pack emptied of cooked fish', () => {
         expect(plan.until!(view({ shark: 200, sword: 99 }))).toBe(false);
