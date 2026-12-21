@@ -42,7 +42,7 @@ const foodHeld = (v: PlanView) => v.inv(/^(Swordfish|Tuna)$/);
 // --- the story stage, from the journal as last read (0 before the quest, 110 done) ---
 const says = (v: PlanView, re: RegExp) => v.journalSays(ID, re) === true;
 const STAGE_MARKS: [number, RegExp][] = [
-    [100, /unlocked the storeroom/],
+    [100, /unlocked the storeroom|sneak in and get some goutweed/],
     [90, /Troll Cook told me the key to the storeroom/],
     [87, /got Eadgar's fake man/],
     [86, /fetched the parrot back/],
@@ -149,7 +149,7 @@ const PASSED: Record<Step, (v: PlanView) => boolean> = {
     'drawers-open': v => n(v, 'Storeroom key') > 0 || stage(v) >= 100 || v.runs('drawers-open') > 0,
     'drawers-search': v => n(v, 'Storeroom key') > 0 || stage(v) >= 100,
     // the door shuts again behind the player: once unlocked it is opened again from the east side
-    'storeroom-door': v => stage(v) >= 100 && !(inside(v) && lvl(v) === 0 && px(v) >= 2869 && px(v) <= 2880),
+    'storeroom-door': v => stage(v) >= 100 && !(inside(v) && lvl(v) === 0 && px(v) >= 2870 && px(v) <= 2880),
     crate: v => n(v, 'Goutweed') > 0 || v.questDone(ID),
     'sanfew-end': v => v.questDone(ID),
 };
@@ -545,7 +545,7 @@ export default definePlan({
                 when: v =>
                     isNext(v, 'druids') &&
                     lvl(v) === 0 &&
-                    px(v) >= 2563 &&
+                    px(v) >= 2552 &&
                     px(v) <= 2575 &&
                     pz(v) >= 3350 &&
                     pz(v) <= 3362 &&
@@ -553,6 +553,42 @@ export default definePlan({
                     v.last?.phase !== 'druids-door',
                 onFail: 'continue',
                 maxFails: 4,
+            },
+        ),
+        // Clean junk herbs fill the pack and the loot then fails ("no free reachable druid"): bank them, and take a banked
+        // Ranarr weed if an earlier grind left one.
+        phase(
+            bank,
+            {
+                depositAllExcept: [
+                    'Coins',
+                    'Pestle and mortar',
+                    'Tinderbox',
+                    'Knife',
+                    'Willow logs',
+                    'Swordfish',
+                    'Tuna',
+                    'Vial of water',
+                    'Drunk parrot',
+                    'Ranarr weed',
+                    'Herb',
+                    'Unfinished potion',
+                    'Troll potion',
+                    'Grain',
+                    'Raw chicken',
+                    'Alco-chunks',
+                    'Pineapple chunks',
+                    'Vodka',
+                    'Pineapple',
+                ],
+                withdraw: [{ item: 'Ranarr weed', count: 1, upTo: true }],
+            },
+            {
+                name: 'junk-herbs',
+                when: v =>
+                    (isNext(v, 'druids') && (v.free < 4 || v.runs('junk-herbs') === 0)) ||
+                    ((isNext(v, 'wheat') || isNext(v, 'chickens')) && v.free < 4 && v.inv('Grain') < 10),
+                maxFails: 3,
             },
         ),
         phase(
@@ -593,6 +629,27 @@ export default definePlan({
                 maxFails: 3,
             },
         ),
+        // The yard's chickens are behind the hut's back door (2820,3557): open it when the fight finds none reachable.
+        phase(
+            interact,
+            {
+                target: 'loc',
+                name: '^Door$',
+                option: '^Open$',
+                tile: { x: 2820, z: 3557 },
+                at: { x: 2820, z: 3556, tolerance: 1 },
+            },
+            {
+                name: 'chickens-door',
+                when: v =>
+                    isNext(v, 'chickens') &&
+                    v.within({ x: 2820, z: 3556, radius: 5 }) &&
+                    v.lastFailed('chickens') &&
+                    v.last?.phase !== 'chickens-door',
+                onFail: 'continue',
+                maxFails: 4,
+            },
+        ),
         phase(
             combat,
             {
@@ -609,6 +666,17 @@ export default definePlan({
                 until: v => n(v, 'Raw chicken') >= 5,
                 onFail: 'retry',
                 maxFails: 4,
+            },
+        ),
+        // The wheat field is walled (the east side at x 2656 is closed): walk in through the farm's doors first.
+        phase(
+            travel,
+            { to: { x: 2649, z: 3347 }, tolerance: 2 },
+            {
+                name: 'wheat-in',
+                when: v => isNext(v, 'wheat') && !v.within({ x: 2648, z: 3347, radius: 6 }),
+                onFail: 'continue',
+                maxFails: 2,
             },
         ),
         phase(

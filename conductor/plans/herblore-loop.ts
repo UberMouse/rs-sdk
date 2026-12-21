@@ -164,7 +164,11 @@ export default definePlan({
             },
             {
                 name: 'bank',
-                when: v => !below(v) && (v.free < PACK_FREE || food(v) < MIN_FOOD || v.runs('bank') === 0),
+                when: v =>
+                    !below(v) &&
+                    (v.free < PACK_FREE - Math.max(0, food(v) - MIN_FOOD) ||
+                        food(v) < MIN_FOOD ||
+                        v.runs('bank') === 0),
             },
         ),
         phase(

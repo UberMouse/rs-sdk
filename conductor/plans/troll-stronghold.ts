@@ -24,7 +24,7 @@ const pz = (v: PlanView) => v.state.player?.worldZ ?? 0;
 const lvl = (v: PlanView) => v.state.player?.level ?? 0;
 const said = (v: PlanView, re: RegExp) => v.state.recentDialogs.some(d => re.test(d.text.join(' ')));
 const heard = (v: PlanView, re: RegExp) => said(v, re) || v.state.gameMessages.some(m => re.test(m.text));
-const inArena = (v: PlanView) => lvl(v) === 0 && px(v) >= 2897 && px(v) <= 2920 && pz(v) >= 3604 && pz(v) <= 3628;
+const inArena = (v: PlanView) => lvl(v) === 0 && px(v) >= 2897 && px(v) <= 2920 && pz(v) >= 3596 && pz(v) <= 3628;
 // The markers that outlive a restart are the quest journal's lines (read by the `journal-read` phase); the dialog and
 // message history only covers what happened since the plan started.
 const journalHas = (v: PlanView, re: RegExp) => v.journalSays(ID, re) === true;
@@ -116,6 +116,24 @@ export default definePlan({
         ].join('|'),
     until: v => v.questDone(ID),
     phases: [
+        // One-shot: bank the superheat leftovers (runes, hammer, claws, ore) so slots are free for boots, and take the
+        // melee weapon (the fights need it; the pack arrives with the Staff of fire worn).
+        phase(
+            bank,
+            {
+                depositAllExcept: ['Coins', 'Swordfish', 'Tuna', 'Dragon longsword'],
+                kit: [{ item: '^Dragon longsword$', count: 1 }],
+            },
+            {
+                name: 'prep',
+                when: v => v.runs('prep') === 0 && v.worn('Dragon longsword') === 0 && v.inv('Dragon longsword') === 0,
+            },
+        ),
+        phase(
+            items,
+            { equip: ['Dragon longsword'] },
+            { name: 'wield-dl', when: v => v.inv('Dragon longsword') > 0, maxFails: 2 },
+        ),
         phase(journal, { quest: ID }, { name: 'journal-read', when: wantJournal, onFail: 'continue', maxFails: 6 }),
         phase(
             prayer,
@@ -859,7 +877,7 @@ export default definePlan({
             },
             {
                 name: 'boots-buy',
-                when: v => started(v) && inHut(v) && boots(v) === 0 && v.inv('Coins') >= 12,
+                when: v => started(v) && inHut(v) && boots(v) === 0 && v.inv('Coins') >= 12 && v.free > 0,
                 maxFails: 3,
             },
         ),
@@ -923,10 +941,10 @@ export default definePlan({
                 kit: [
                     { item: '^Coins$', count: 12 },
                     { item: '^Swordfish$', count: 8 },
-                    { item: '^Tuna$', count: 16 },
+                    { item: '^Tuna$', count: 15 },
                 ],
             },
-            { name: 'supplies', when: v => v.quest(ID) === 'none' && v.inv(/^(Swordfish|Tuna)$/) < 24 },
+            { name: 'supplies', when: v => v.quest(ID) === 'none' && v.inv(/^(Swordfish|Tuna)$/) < 23 },
         ),
         phase(
             interact,
