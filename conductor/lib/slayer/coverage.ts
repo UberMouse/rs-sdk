@@ -7,8 +7,8 @@ import { parseDbrows } from '../../../wiki/world/sources/dbrows';
 import { REPO_ROOT } from '../env';
 import { slayerKey } from '../slayer';
 import type { Phase } from '../plan';
-import type { SlayerPlanSpec } from './predicates';
-import { TURAEL_KINDS } from './spots';
+import type { SlayerPlanSpec } from './rules';
+import { TURAEL_KINDS, UNFIGHTABLE_KINDS } from './spots';
 
 const specs = new WeakMap<readonly Phase[], SlayerPlanSpec>();
 
@@ -49,6 +49,6 @@ export function masterKinds(master: SlayerPlanSpec['master']): string[] {
 export function unhandledKinds(spec: SlayerPlanSpec): string[] {
     const fought = new Set(spec.spots.map(s => s.key));
     return [...new Set(masterKinds(spec.master))].filter(
-        k => !fought.has(k) && !(spec.reroll && !TURAEL_KINDS.includes(k)),
+        k => !fought.has(k) && !(k in UNFIGHTABLE_KINDS) && !(spec.reroll && !TURAEL_KINDS.includes(k)),
     );
 }

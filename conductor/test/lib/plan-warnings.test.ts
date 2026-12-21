@@ -5,6 +5,7 @@ import bankTask from '../../tasks/bank';
 import combat from '../../tasks/combat';
 import firemaking from '../../tasks/firemaking';
 import miningTask from '../../tasks/mining';
+import waitTask from '../../tasks/wait';
 import shopTask from '../../tasks/shop';
 import woodcutting from '../../tasks/woodcutting';
 import cooking from '../../tasks/cooking';
@@ -359,5 +360,18 @@ describe('planWarnings: weapon-vs-style', () => {
                 }),
             ).some(w => w.startsWith('setup weapon-style')),
         ).toBe(true);
+    });
+});
+
+describe('planWarnings: computed phases', () => {
+    test('a phase whose params are a function is read as no params', () => {
+        const def = plan({
+            phases: [
+                phase(waitTask, () => ({ ticks: 3 })),
+                phase(bankTask, { area, withdraw: [{ item: 'Shark', count: 1 }] }),
+            ],
+        });
+        expect(() => planWarnings(def)).not.toThrow();
+        expect(planWarnings(def).some(w => w.startsWith('assumed-items') && w.includes('Shark'))).toBe(true);
     });
 });

@@ -17,7 +17,7 @@ import {
     type Case,
     type CorpusState,
 } from './plan-equiv';
-import { type PlanDef, planView } from './plan';
+import { type PlanDef, planView, staticParams } from './plan';
 import { slayerSpecOf, unhandledKinds } from './slayer/coverage';
 
 /** Skill names as the game state spells them (Runecrafting is the SDK's name for the engine's runecraft). */
@@ -145,9 +145,7 @@ export function levelGaps(def: PlanDef, source: string, skill: string, goal: num
     const rng = seededRng(SEED);
     const lits = planLiterals(source);
     const named = (p: PlanDef['phases'][number]) =>
-        JSON.stringify(p.params ?? {})
-            .toLowerCase()
-            .includes(`"${skill.toLowerCase()}"`);
+        JSON.stringify(staticParams(p)).toLowerCase().includes(`"${skill.toLowerCase()}"`);
     // the levels a threshold in the source can flip a `when` at: the value of a `when` is the same between two of these
     const marks = new Set<number>([1, goal - 1]);
     for (const n of lits.numbers)

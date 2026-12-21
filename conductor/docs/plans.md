@@ -476,15 +476,21 @@ destroys an open chat dialog or shop, with no rejection and no way back. It is r
 while a journal-mark step is passed only provisionally and the journal has not been read since. A
 read costs about four ticks.
 
+**Computed params and counts.** `Phase.params` is raw params or a function `(v: PlanView) => params`, evaluated at the selection that
+chose the phase; the task parses it when the phase starts, so a computed phase is checked by its tests, not by the plan's start-up
+check (`planParams` shows it as `computed`). `Phase.counts: (result, view) => string[]` names counters to bump when a run of the phase
+ends, whatever its status, and `v.count(name)` reads them: the plan's memory for what the runs of phases cannot say (a fight lost, a
+task parked), instead of a one-tick `wait` phase per latch. Counters only grow: read "since" as one count above another.
+
 **The Slayer task** (`lib/slayer.ts`, `tasks/slayer-master.ts`). The client never sees the task varps, so the plan keeps a
 memory of what the game says (the master's "Your new task is to kill N <Name>." page, the Enchanted gem's "assigned to kill
 <name>; only N more to go", the "You've completed your task" message), fed every state a phase reads as the journals are.
-Params are static, so there is one combat phase per supported monster and melee skill (`fight-<task>-<skill>`), chosen by
-`v.slayer?.key` and by the plan's `train` policy read from the levels (`cutover`: Attack to 99, then Strength, then Defence;
-`lowest`), with `stopOnTaskComplete` ending the run on the completion message and `until: v => v.slayer === null` behind it; a `requires` entry that tests the key against the supported list ends the
+A phase's params may be a function of the view (`phase(task, v => ({...}), opts)`), so one `fight` phase serves every task: it reads
+the spot from `v.slayer?.key`, the melee skill from the levels (Attack to 99, then Strength, then Defence) and the protection prayer
+from the monster's attack style, with `stopOnTaskComplete` ending the run on the completion message and `until: v => v.slayer === null` behind it; a `requires` entry that tests the key against the supported list ends the
 plan on an assignment it has no phase for. Only lines said after the plan's first state count, so a plan started mid-task reads
 `v.slayer === undefined` and runs `slayer-master` with `mode: 'check'` (the gem) first. The promoted plans `slayer-vannaka` and
-`slayer-turael` (and `slayer-chaeldar`, which also wields the Dramen staff for Zanaris) build those phases from one table of spots (`lib/slayer/spots.ts`: monster, area, bank, food, the Dusty key or
+`slayer-turael` (and `slayer-chaeldar`, which also wields the Dramen staff for Zanaris) build those phases (`lib/slayer/phases.ts`, `rules.ts`; design in `docs/slayer-design.md`) from one table of spots (`lib/slayer/spots.ts`: monster, area, bank, food, the Dusty key or
 quest a spot needs, a dungeon ladder the walker cannot plan into, which `Ladder` generalises with `down`/`up` locs, `footLevel` and `pastGate`; `carry` items the way in uses up, such as the Kalphite Lair's Rope and Shantay pass, withdrawn at the spot's bank); a task with no spot is replaced at Turael
 (`slayer-master` with `reroll`), which takes only a task that is not one of his own kinds. The Slayer Tower tasks need the holy barrier,
 which opens at Priest in Peril stage 61 (quest done is 60) while the client sees the tab green from 60: the plan talks to Drezel

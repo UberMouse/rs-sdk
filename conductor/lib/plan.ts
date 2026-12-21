@@ -72,6 +72,12 @@ export interface PlanView {
     /** Finished runs of that phase in this plan; throws on a name the plan has no phase for. */
     runs(phase: string): number;
     /**
+     * How often a phase's `counts` named `name` so far in this plan run; 0 for a name nobody has counted. The plan's
+     * memory for what the runs of phases cannot say (a fight lost, a task parked): a name a phase counts, kept by
+     * the plan, never reset (a later count above an earlier one says "since").
+     */
+    count(name: string): number;
+    /**
      * The previous phase run, or null before the first has ended. `code` and `endedBy` are its result's
      * (TaskResult.code, TaskResult.endedBy), absent where the result has none: branch on `code`, not on `reason`.
      */
@@ -146,7 +152,8 @@ export type Predicate = (v: PlanView) => boolean;
  * another takes the turn; 'retry' leaves it eligible at once, and its failure stays out of the idle rail.
  */
 export type OnFailDecision = 'fail' | 'continue' | 'retry';
-export type OnFail = OnFailDecision | ((r: TaskResult) => OnFailDecision);
+/** A function decides from the run's result and the view of the selection that chose the phase. */
+export type OnFail = OnFailDecision | ((r: TaskResult, v: PlanView) => OnFailDecision);
 
 /** Any task, whatever its params and memory types: the runner only hands it to executeTask. */
 type AnyTaskDef = TaskDef<TaskDef['params'], object>;
@@ -155,14 +162,29 @@ export interface Phase {
     /** Unique in the plan; the task's name unless given. */
     name: string;
     task: AnyTaskDef;
-    /** Raw params, parsed against the task's schema before the plan acts. */
+    /**
+     * Raw params, parsed against the task's schema before the plan acts. A function computes them from the view at the
+     * selection that chose the phase (`phase(fight, v => ({ target: spotOf(v).target }), ...)`), so one phase can serve
+     * every task or skill instead of one declared phase each; its result is parsed by the task when the phase starts,
+     * so a bad one ends that run `error`, and nothing checks it beforehand (the plan's lints see the phase as computed).
+     */
     params: unknown;
+    /**
+     * Names to count once a run of this phase has ended (any status), for `PlanView.count`. Given the result and the view
+     * of the selection that chose the phase; a throw ends the plan `error`.
+     */
+    counts?: (r: TaskResult, v: PlanView) => string[];
     /** Whether the phase may start; default always. */
     when?: Predicate;
     /** Ends the phase `done`, checked at every tick of it; a phase whose `until` holds is not started. */
     until?: Predicate;
     /** What a `failed` or `stuck` run means for the plan; default the plan's `defaults`, else 'fail'. */
     onFail?: OnFail;
+    /**
+     * Names the phase's `bank` run keeps in the pack (its `depositAllExcept`), for a phase whose `params` is a function: the kit run
+     * reads them without a view, so it does not deposit them to make room. A static `depositAllExcept` needs no declaring.
+     */
+    keeps?: readonly string[];
     /**
      * Consecutive failures of this phase that fail the plan even under 'continue' or 'retry'. Default the plan's
      * `defaults`, else DEFAULT_MAX_FAILS.
@@ -180,7 +202,7 @@ export interface Phase {
 
 /** A phase's optional fields, as `phase()` takes them. */
 export type PhaseOptions = Partial<
-    Pick<Phase, 'name' | 'when' | 'until' | 'onFail' | 'maxFails' | 'settle' | 'obtains'>
+    Pick<Phase, 'name' | 'when' | 'until' | 'onFail' | 'maxFails' | 'settle' | 'obtains' | 'counts' | 'keeps'>
 >;
 
 export const DEFAULT_MAX_FAILS = 3;
@@ -198,10 +220,14 @@ const PLAN_BRAND = Symbol.for('conductor.plan');
 const PHASE_UNTIL = 'until met';
 const PLAN_UNTIL = 'plan until met';
 
-/** A phase of `task`; `params` are type-checked against the task's schema input. */
+/** A phase's params as data: `{}` for a computed phase (a function of the view), whose params cannot be read before it runs. */
+export const staticParams = (p: { params: unknown }): unknown =>
+    typeof p.params === 'function' ? {} : (p.params ?? {});
+
+/** A phase of `task`; `params` (or the function that computes them from the view) are type-checked against the task's schema input. */
 export function phase<S extends z.ZodType, M extends object>(
     task: TaskDef<S, M>,
-    params: z.input<S>,
+    params: z.input<S> | ((v: PlanView) => z.input<S>),
     opts: PhaseOptions = {},
 ): Phase {
     return { ...opts, name: opts.name ?? task.name, task, params };
@@ -302,6 +328,8 @@ interface ParsedPhase {
     phase: Phase;
     result: ReturnType<AnyTaskDef['params']['safeParse']>;
 }
+/** What a computed phase's params parse to before it runs: nothing to check, shown as this word. */
+const COMPUTED = { success: true, data: 'computed' } as ReturnType<AnyTaskDef['params']['safeParse']>;
 
 /** An idle run's record, for the idle rail. */
 interface IdleRun {
@@ -340,7 +368,10 @@ function idleEnd(
 
 /** Each phase's params parsed against its task's schema, in plan order: the one parse a plan run reads. */
 function parsePhases(def: PlanDef): ParsedPhase[] {
-    return def.phases.map(p => ({ phase: p, result: p.task.params.safeParse(p.params ?? {}) }));
+    return def.phases.map(p => ({
+        phase: p,
+        result: typeof p.params === 'function' ? COMPUTED : p.task.params.safeParse(p.params ?? {}),
+    }));
 }
 
 /**
@@ -353,7 +384,7 @@ export function invalidParams(def: PlanDef, parsed: ParsedPhase[] = parsePhases(
             return [
                 `phase "${p.name}" has invalid params: ${r.error.issues.map(i => `${i.path.join('.') || '(root)'}: ${i.message}`).join('; ')}`,
             ];
-        const unknown = unknownParamsReason(p.task, p.params ?? {});
+        const unknown = typeof p.params === 'function' ? null : unknownParamsReason(p.task, p.params ?? {});
         return unknown ? [`phase "${p.name}" has ${unknown}`] : [];
     });
 }
@@ -753,7 +784,7 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
             try {
                 result = await executeTask(
                     chosen.task,
-                    phaseOptions(run, phaseRun, keepKit(def, chosen, s), bank, {
+                    phaseOptions(run, phaseRun, keepKit(def, chosen, s, v), bank, {
                         externalStop,
                         // One clock for the plan's stops and the phase's watchdog and durations.
                         now: phaseNow,
@@ -796,6 +827,10 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
                     ...(result.code !== undefined && { code: result.code }),
                     ...(result.endedBy !== undefined && { endedBy: result.endedBy }),
                 };
+            const counted = chosen.counts;
+            if (counted)
+                for (const name of ask(chosen, 'counts', () => counted(result, v)))
+                    run.counted.set(name, run.count(name) + 1);
             const phaseEnd = (onFail?: OnFailDecision) =>
                 emitPhaseEnd(run, chosen.name, phaseRun, result, s.tick, onFail);
             // onFail is consulted only for a failed or stuck run the plan can go on from (see the exits below).
@@ -809,7 +844,7 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
             if (consult) {
                 const onFail = chosen.onFail ?? def.defaults?.onFail ?? 'fail';
                 try {
-                    const d = typeof onFail === 'function' ? ask(chosen, 'onFail', () => onFail(result)) : onFail;
+                    const d = typeof onFail === 'function' ? ask(chosen, 'onFail', () => onFail(result, v)) : onFail;
                     decision = d === 'continue' || d === 'retry' ? d : 'fail';
                 } catch (e) {
                     // A throwing onFail ends the plan in error; the run still ended, so its end is logged first.

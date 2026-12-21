@@ -20,7 +20,7 @@
 //                  bow with bolts, a crossbow with arrows, a melee skill with a thrown weapon or only a bow in the kit.
 //   coverage-*     levels or Slayer task kinds no phase handles, a `minutes:` budget (lib/plan-coverage.ts).
 // All read the plan as loaded (phase params, `needs`) and the text of each `when`; the lint is a heuristic, so it warns.
-import type { PlanDef, PlanNeed } from './plan';
+import { type PlanDef, type PlanNeed, staticParams } from './plan';
 import { itemData } from './combat-data';
 import { coverageWarnings } from './plan-coverage';
 import { unsuppliedItems } from './plan-supply';
@@ -69,7 +69,7 @@ const testsFree = (when: string) => /\.free\b/.test(when);
 
 /** A bank phase that deposits everything but a keep list: it clears the pack. */
 const clearsPack = (p: { task: { name: string }; params: unknown }) =>
-    p.task.name === 'bank' && Array.isArray(asParams(p.params).depositAllExcept);
+    p.task.name === 'bank' && Array.isArray(asParams(staticParams(p)).depositAllExcept);
 
 /**
  * Whether a phase's `when` holds only until it has run once (`v.runs('bank-1') === 0`, no `free` test): it clears the
@@ -98,11 +98,11 @@ type Phase = PlanDef['phases'][number];
 /** A gather phase's `onFull` as its task parses it; undefined for any other phase. */
 const gatherOnFull = (p: Phase): unknown => {
     if (!GATHER_TASKS.has(p.task.name)) return undefined;
-    const parsed = p.task.params.safeParse(p.params);
+    const parsed = p.task.params.safeParse(staticParams(p));
     return parsed.success ? (parsed.data as Params).onFull : undefined;
 };
 
-const search = (p: { params: unknown }) => JSON.stringify(p.params ?? {}).toLowerCase();
+const search = (p: { params: unknown }) => JSON.stringify(staticParams(p)).toLowerCase();
 
 /** A tool a task's preflight refuses to start without: how an item name is told to be it, and sample names a pattern is tried on. */
 interface Tool {
@@ -142,10 +142,12 @@ function toolOf(task: string, params: Params): Tool | undefined {
 
 /** Whether `phase` brings `tool` into the pack: a bank withdraw or kit entry, a pickup, or a shop purchase of it. */
 function obtains(phase: PlanDef['phases'][number], tool: Tool): boolean {
-    const params = (phase.params ?? {}) as Params;
+    const params = staticParams(phase) as Params;
     const names = (key: string): string[] =>
         listOf(params, key).flatMap(e => (typeof e.item === 'string' ? [e.item] : []));
     const isTool = (name: string) => tool.is.test(name);
+    // Computed params cannot be read here: a phase says what it fetches with `obtains`.
+    if (typeof phase.params === 'function' && phase.obtains?.some(isTool)) return true;
     switch (phase.task.name) {
         case 'bank':
             return names('withdraw').some(isTool) || names('kit').some(isTool);
@@ -172,7 +174,7 @@ function kitAssumed(def: PlanDef): string[] {
         );
     const out: string[] = [];
     def.phases.forEach((p, i) => {
-        const tool = toolOf(p.task.name, (p.params ?? {}) as Params);
+        const tool = toolOf(p.task.name, staticParams(p) as Params);
         if (!tool || covered(tool) || def.phases.slice(0, i).some(e => obtains(e, tool))) return;
         out.push(
             `kit-assumed: phase "${p.name}" (${p.task.name}) needs ${tool.label} in the pack and no \`kit\`/\`needs\` entry or earlier phase obtains it: declare it in \`kit\``,
@@ -191,7 +193,7 @@ function kitAssumed(def: PlanDef): string[] {
 export function planSetupWarnings(def: PlanDef): { phase: string; warning: SetupWarning }[] {
     const combat = def.phases.flatMap(p => {
         if (p.task.name !== 'combat') return [];
-        const parsed = p.task.params.safeParse(p.params);
+        const parsed = p.task.params.safeParse(staticParams(p));
         return parsed.success ? [{ name: p.name, params: parsed.data as SetupPhase }] : [];
     });
     if (combat.length === 0) return [];
@@ -199,7 +201,7 @@ export function planSetupWarnings(def: PlanDef): { phase: string; warning: Setup
     const named = [...(def.needs ?? []), ...(def.bankNeeds ?? []), ...(def.kit ?? [])].flatMap(n =>
         typeof n.item === 'string' ? [n.item] : [],
     );
-    const assumed = [...named, ...def.phases.flatMap(p => itemsAssumed(p.params))];
+    const assumed = [...named, ...def.phases.flatMap(p => itemsAssumed(staticParams(p)))];
     const worn =
         styles.size === 1
             ? assumed.filter(n => {
@@ -308,7 +310,7 @@ export function planWarnings(def: PlanDef, source?: string): string[] {
     // assumed-items
     const missing: string[] = [];
     def.phases.forEach((p, i) => {
-        for (const item of itemsAssumed(p.params)) {
+        for (const item of itemsAssumed(staticParams(p))) {
             if (needs.some(n => needCovers(n, item)) || requireLabels.some(l => l.includes(item.toLowerCase())))
                 continue;
             const lower = item.toLowerCase();
@@ -328,7 +330,7 @@ export function planWarnings(def: PlanDef, source?: string): string[] {
     // dirty-pack
     def.phases.forEach((p, i) => {
         if (!GATHER_TASKS.has(p.task.name)) return;
-        const parsed = p.task.params.safeParse(p.params);
+        const parsed = p.task.params.safeParse(staticParams(p));
         if (!parsed.success || (parsed.data as Params).onFull !== 'stop') return;
         if (testsFree(whenText(p))) return;
         const before = def.phases.slice(0, i);

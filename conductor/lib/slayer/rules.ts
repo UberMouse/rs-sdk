@@ -1,0 +1,551 @@
+// The Slayer plans' rules: what the plan view says about the task, the supplies and the spot, as plain functions of one
+// plan's spec (`slayerRules`). The phases (phases.ts) only name when to run and compute their params from these.
+// The plan's memory is the view's `count`s (lib/plan.ts, `Phase.counts`): `lost`, `lost:<key>`, `fled`, `recovered`,
+// `rested`, `parked:<key>` and `rerolled:<key>`, bumped by the phases that end in them.
+import type { PlanView } from '../plan';
+import type { TaskResult } from '../task';
+import { worn as wornBy } from '../items';
+import { exactName, INVENTORY_SLOTS } from '../util';
+import { ZANARIS_AREA } from '../connectors';
+import type { SlayerMaster } from '../slayer';
+import { NO_FREE_REACHABLE, NOTHING_REACHED } from '../../tasks/combat';
+import { WORN_SLOTS } from '../../tasks/items';
+import {
+    type BankId,
+    bankArea,
+    COINS,
+    DUSTY_KEY,
+    type Gear,
+    HARD,
+    inMorytania,
+    JAILER_COMBAT,
+    JAIL_KEY,
+    KALPHITE_SPOTS,
+    type Ladder,
+    SLAYER_GEAR,
+    type SlayerSpot,
+    TURAEL_KINDS,
+    UNFIGHTABLE_KINDS,
+} from './spots';
+
+export interface SlayerPlanSpec {
+    master: Extract<SlayerMaster, 'Vannaka' | 'Turael' | 'Chaeldar'>;
+    /** The spots this plan fights, by task. */
+    spots: SlayerSpot[];
+    /** A task with no spot is rerolled through Turael (Vannaka's and Chaeldar's plans) rather than refused. */
+    reroll: boolean;
+}
+
+/** The melee skills a fight can train, in the order `trainSkill` takes them. */
+export const MELEE = ['Attack', 'Strength', 'Defence'] as const;
+export type Melee = (typeof MELEE)[number];
+
+/** The skill the next fight trains: Attack to 99, then Strength, then Defence; with all three at 99, Strength (the fight still runs, `allowMaxed`). */
+export const trainSkill = (v: PlanView): Melee => MELEE.find(m => v.level(m) < 99) ?? 'Strength';
+
+/** Where each master stands: the bank the bot restocks at on the way to him (Burthorpe has none). */
+const MASTER_BANK: Record<SlayerPlanSpec['master'], BankId> = {
+    Vannaka: 'edgeville-bank',
+    Turael: 'falador-west-bank',
+    Chaeldar: 'zanaris-bank',
+};
+/** West of this, with no task, Vannaka is reached from Falador (Barbarian Village); east of it from Edgeville. */
+export const VANNAKA_WEST_X = 3070;
+/** Fish the plan eats, best heal first (Shark 20, Swordfish 14, Lobster 12, Tuna 10, Salmon 9, Trout 7): a pack of the best kind lasts longest. */
+export const FOOD = ['Shark', 'Swordfish', 'Lobster', 'Tuna', 'Salmon', 'Trout'];
+/** The plans' `bankNeeds`: some of the fish the restock withdraws, in the pack, worn or the bank. */
+export const SLAYER_BANK_NEEDS = [
+    { item: new RegExp(`^(${FOOD.join('|')})$`, 'i'), count: 4, label: `fish (${FOOD.join(', ')})` },
+];
+export const foodN = (v: PlanView) => FOOD.reduce((n, f) => n + v.inv(f), 0);
+/** The bank has food for a restock: not known to be empty (undefined until the bank was seen open). */
+export const bankHasFood = (v: PlanView) => FOOD.reduce((n, f) => n + (v.bank(f) ?? 1), 0) > 0;
+/** Fish of any kind the bank is known to hold (0 until the bank was seen open: a top-up needs it seen, a restock does not). */
+const bankFood = (v: PlanView) => FOOD.reduce((n, f) => n + (v.bank(f) ?? 0), 0);
+
+/** The fish a finish fight keeps in the pack: at or below it the fight is left and the bot flees. */
+export const FINISH_FOOD_FLOOR = 1;
+/** The least fish a task to be rerolled, or a bank trip, is begun with. */
+const REROLL_FOOD = 4;
+/** Fish a flicked fight at a spot with no way out to guard leaves with at least (the protection stops the hits of its kind, not a stray other style). */
+const FLICK_MIN_FOOD = 4;
+/** Hill giants hunt players below combat 56 (learnings/hazards.md): more fish then. */
+const HUNTED_MIN_FOOD = 8;
+/** Lost fights of one monster that park its task: a second loss means the fight is not winnable with this kit, and the next would be a death. */
+const LOSS_LIMIT = 2;
+/** Rest after a lost fight until HP is at this share of the maximum, the wait capped at `REST_TICKS` (HP regenerates slowly; the low-HP guard eats the rest of the way). */
+export const REST_HP_SHARE = 0.9;
+export const REST_TICKS = 300;
+/** Consecutive failed runs of one fight before the plan gives up on it; a spot with a respawn wait (few spawns) ends runs `no free reachable` after every couple of kills, so it is given as many as kills. */
+export const FIGHT_MAX_FAILS = 8;
+export const SPARSE_MAX_FAILS = 60;
+
+export const GEM_ITEM = 'Enchanted gem';
+/** Every master's shop sells the gem at its default cost (1 gp, wiki/shops/slayer-equipment.md); this is a margin over it. */
+export const GEM_MAX_PRICE = 25;
+export const DRAMEN_STAFF = 'Dramen staff';
+const STAFF_GEAR: Gear = { item: DRAMEN_STAFF, cost: 0, slot: 'weapon' };
+/** Outside the shed door of Lumbridge Swamp (3202,3169): where the way out of Zanaris comes out. */
+export const ZANARIS_EXIT = { x: 3202, z: 3173 };
+/** Phase names the rules read back through `v.last` and `v.runs`. */
+export const ASSIGN_PHASE = 'slayer-assign';
+export const CHECK_PHASE = 'slayer-check';
+export const GEM_PHASE = 'slayer-gem';
+export const GEM_COINS_PHASE = 'gem-coins';
+export const RESTOCK_PHASE = 'restock';
+export const SPARSE_FIGHT_PHASE = 'fight-sparse';
+export const DREZEL_PHASE = 'tower-drezel';
+export const BARRIER_PHASE = 'tower-barrier';
+export const EXIT_PHASE = 'morytania-climb';
+export const OPEN_PHASE = 'morytania-open';
+/** The phases whose run can end on the low-HP guard's `losing-fight`. */
+const FIGHT_PHASES = ['fight', SPARSE_FIGHT_PHASE, 'finish'];
+
+export const hasGem = (v: PlanView) => v.inv(GEM_ITEM) > 0;
+/** The master just refused a new task (one is live, and the bot does not know which): not asked again, the gem says it. */
+const taskActive = (v: PlanView) => v.last?.phase === ASSIGN_PHASE && v.last.code === 'task-active';
+/** The task is not known, or the master says one is live that the plan thinks done. */
+export const taskUnknown = (v: PlanView) => v.slayer === undefined || taskActive(v);
+/** The completion message (or the gem saying no task) ends a fight. */
+export const finished = (v: PlanView) => v.slayer === null;
+export const inZanaris = (v: PlanView) =>
+    v.x >= ZANARIS_AREA.minX &&
+    v.x <= ZANARIS_AREA.maxX &&
+    v.z >= ZANARIS_AREA.minZ &&
+    v.z <= ZANARIS_AREA.maxZ &&
+    v.floor === 0;
+export const worn = (v: PlanView, item: string) => wornBy(v.state, item);
+const held = (v: PlanView, item: string) => v.inv(item) > 0 || worn(v, item);
+export const inCombat = (v: PlanView) => v.state.player?.combat.inCombat === true;
+
+/** The protection prayer flicked against each way of hitting, and the Prayer level it asks (skill_prayer/configs). */
+const PROTECTION = {
+    melee: { prayer: 'Protect from Melee', level: 43 },
+    ranged: { prayer: 'Protect from Missiles', level: 40 },
+    magic: { prayer: 'Protect from Magic', level: 37 },
+} as const;
+/** The protection against a monster's attack style (melee when absent), or none when no prayer stops it. */
+const protectionOf = (attack: SlayerSpot['attack']) => (attack === 'none' ? undefined : PROTECTION[attack ?? 'melee']);
+/** The bot can flick the protection prayer against that attack style now: the level, and a point to turn it on (a flick never drains one). */
+const flickReady = (attack: SlayerSpot['attack'], v: PlanView) => {
+    const protection = protectionOf(attack);
+    return (
+        protection !== undefined && v.level('Prayer') >= protection.level && (v.state.prayers?.prayerPoints ?? 0) > 0
+    );
+};
+/**
+ * Combat flicks a set of prayers at no drain (`flick` the protection, named first, with the rest in `prayers`). The set adds Ultimate
+ * Strength (measured on the Tower's bloodveld: +9% Strength XP/h; Incredible Reflexes adds nothing and a third prayer overflows the
+ * server's five clicks a tick). The one switch: false leaves the protection alone.
+ */
+const PRAYER_SET_FLICK = true;
+const ULTIMATE_STRENGTH = { prayer: 'Ultimate Strength', level: 31 };
+/** The combat params of the prayers a fight runs on: the one place that names them. */
+export const prayerParams = (attack: SlayerSpot['attack'], v: PlanView) => {
+    const protection = protectionOf(attack);
+    if (!protection || !flickReady(attack, v)) return {};
+    const offensive =
+        PRAYER_SET_FLICK && v.level('Prayer') >= ULTIMATE_STRENGTH.level ? [ULTIMATE_STRENGTH.prayer] : [];
+    return { flick: protection.prayer, prayers: [protection.prayer, ...offensive] };
+};
+
+/** The bot's own armour and weapon, which the Slayer gear takes the place of in the pack, by the slot each piece fills. */
+const KIT_PIECES = {
+    head: ['full helm', 'med helm'],
+    shield: ['kiteshield', 'sq shield'],
+    weapon: ['scimitar', 'longsword', 'sword'],
+} as const;
+type KitSlot = keyof typeof KIT_PIECES;
+/** In the order they go back on: the weapon first (a two-handed one held the shield off). */
+const KIT_SLOTS: KitSlot[] = ['weapon', 'shield', 'head'];
+/**
+ * The metals in the order of their worth with the base level the kit needs (levelrequire/scripts/tier*.rs2: Attack for a weapon, Defence for
+ * armour). Dragon is the exception: only the med helm (Defence 60) and the longsword (Lost City done, a weapon's `quest`) are wielded here; the scimitar and
+ * the square shield ask a quest the plan does not check (Monkey Madness, Legends' Quest).
+ */
+const KIT_TIERS: { metal: string; level: number; quest?: string }[] = [
+    { metal: 'Bronze', level: 1 },
+    { metal: 'Iron', level: 1 },
+    { metal: 'Steel', level: 5 },
+    { metal: 'Black', level: 10 },
+    { metal: 'Mithril', level: 20 },
+    { metal: 'Adamant', level: 30 },
+    { metal: 'Rune', level: 40 },
+    { metal: 'Dragon', level: 60, quest: 'zanaris' },
+];
+const kitPieces = (tier: (typeof KIT_TIERS)[number], slot: KitSlot) =>
+    KIT_PIECES[slot].filter(
+        p =>
+            tier.metal !== 'Dragon' ||
+            (slot === 'head' && p === 'med helm') ||
+            (slot === 'weapon' && p === 'longsword'),
+    );
+/** The kit names of a slot that the plan wears. */
+const kitNames = (slot: KitSlot) => KIT_TIERS.flatMap(t => kitPieces(t, slot).map(p => `${t.metal} ${p}`));
+/** Every piece of every metal, worn here or not: the restock keeps them all (a Dragon scimitar is the bot's own, though never put on). */
+const ALL_KIT_NAMES = KIT_TIERS.flatMap(t => KIT_SLOTS.flatMap(slot => KIT_PIECES[slot].map(p => `${t.metal} ${p}`)));
+export const ANTI_DRAGON_SHIELD = 'Anti-dragon shield';
+/** The restock's keep list: the Slayer gear, the kit it displaces, and the keys that open the way. */
+export const KEEP = [
+    COINS,
+    GEM_ITEM,
+    DUSTY_KEY,
+    JAIL_KEY,
+    DRAMEN_STAFF,
+    ...new Set(KALPHITE_SPOTS.flatMap(s => s.carry ?? [])),
+    ANTI_DRAGON_SHIELD,
+    ...SLAYER_GEAR.map(g => g.item),
+    ...ALL_KIT_NAMES,
+];
+const insideLadder = (l: Ladder, v: PlanView) => l.inside(v.x, v.z);
+
+// --- Lost fights: counted, not remembered by the last run -------------------------------------------------------
+/** A fight was lost (`losing-fight`) and the bank trip that answers it has not been made (nor is there nothing to refill from). */
+const recovering = (v: PlanView) => v.count('lost') > v.count('recovered') && (inCombat(v) || bankHasFood(v));
+const losingFight = (v: PlanView) =>
+    inCombat(v) && v.last?.code === 'losing-fight' && FIGHT_PHASES.includes(v.last.phase);
+/** The one flee a recovery makes has been made. */
+const fledOnce = (v: PlanView) => v.count('fled') >= v.count('lost');
+const lostKey = (key: string) => `lost:${key}`;
+const parkKey = (key: string) => `parked:${key}`;
+const rerollKey = (key: string) => `rerolled:${key}`;
+// --- Quest spots: the Tower and Canifis, behind the holy barrier -------------------------------------------------
+/** The barrier was refused again after Drezel's talk: the attempt is the only test (the client never sees the quest stage). */
+const denied = (v: PlanView) =>
+    !inMorytania(v) && v.runs(DREZEL_PHASE) > 0 && v.runs(BARRIER_PHASE) > v.runs(EXIT_PHASE) + 1;
+/** The barrier was tried without a pass since and Drezel has not been talked to this run: his barrier talk (stage 60 -> 61) is due. */
+const drezelDue = (v: PlanView) => v.runs(DREZEL_PHASE) === 0 && v.runs(BARRIER_PHASE) > v.runs(EXIT_PHASE);
+
+// --- Gear -------------------------------------------------------------------------------------------------------
+const gearHeld = (g: Gear, v: PlanView) => (g.slot === 'stack' ? v.inv(g.item) >= (g.min ?? 1) : held(v, g.item));
+const gearCost = (g: Gear) => g.cost * (g.take ?? 1);
+/** Coins the bank may add: whatever it was last seen holding, or unknown (counts as enough). None in Morytania: the bank is beyond the barrier. */
+const bankCoins = (v: PlanView) => (inMorytania(v) ? 0 : (v.bank(COINS) ?? Infinity));
+/** The last phase run was a gear errand and failed: the shop or the bank cannot supply it. */
+const acquireFailed = (v: PlanView) =>
+    (v.last?.status === 'failed' || v.last?.status === 'stuck') && ['gear-coins', 'gear-buy'].includes(v.last.phase);
+const keyGettable = (s: SlayerSpot, v: PlanView) => s.item === DUSTY_KEY && v.combatLevel >= JAILER_COMBAT;
+/** Inside the spot's dungeon, or past the gate that took the pass, the way in has been paid for: what it used up is not needed. */
+const carryUsed = (s: SlayerSpot, v: PlanView, item: string) =>
+    s.ladder !== undefined &&
+    (insideLadder(s.ladder, v) ||
+        (s.ladder.pastGate?.(v.x, v.z) === true && s.ladder.gateItems?.includes(item) === true) ||
+        // The rope just used on the entrance: the climb that follows needs none.
+        (item === s.ladder.down?.rope && v.lastDone('rope')));
+const carryDue = (s: SlayerSpot, v: PlanView) => (s.carry ?? []).some(i => v.inv(i) === 0 && !carryUsed(s, v, i));
+/** The item and gear the fight needs are in hand (what `ready` allows the plan to fetch is not yet). */
+const equipped = (s: SlayerSpot, v: PlanView) =>
+    (s.item === undefined || v.inv(s.item) > 0) && (s.gear ?? []).every(g => gearHeld(g, v)) && !carryDue(s, v);
+/**
+ * Fish a fight starts with at least, and leaves at. A flicked fight takes fewer, except at a quest spot: its way out (the
+ * Tower's stairs, past hunters of other styles) is made on that buffer, flicked or not.
+ */
+const minFood = (s: SlayerSpot, v: PlanView) => {
+    if (s.key === 'hill giants' && v.combatLevel < 56) return HUNTED_MIN_FOOD;
+    if (s.quest === undefined && flickReady(s.attack, v)) return Math.max(FLICK_MIN_FOOD, Math.ceil(s.food.min / 2));
+    return s.food.min;
+};
+/** Underground tiles are 6400 north of the surface above them (the dungeons' z 9400-9999). */
+const surfaceZ = (z: number) => (z >= 6400 ? z - 6400 : z);
+/**
+ * The Dramen staff may be wielded: the weapon slot is empty, holds a weapon the kit puts back, a piece of Slayer gear or the staff
+ * itself. Any other weapon would go to the pack, be deposited by the restock and never be restored.
+ */
+const staffWieldable = (v: PlanView) => {
+    const occupant = v.state.equipment.find(i => i.slot === WORN_SLOTS.weapon);
+    return (
+        occupant === undefined ||
+        kitNames('weapon').some(n => exactName(n).test(occupant.name)) ||
+        [...SLAYER_GEAR, STAFF_GEAR].some(g => g.slot === 'weapon' && exactName(g.item).test(occupant.name))
+    );
+};
+
+/** The rules of one plan's spec. */
+export function slayerRules(spec: SlayerPlanSpec) {
+    const spotOf = (v: PlanView): SlayerSpot | undefined => spec.spots.find(s => s.key === v.slayer?.key);
+    const ladders = [
+        ...new Map(spec.spots.flatMap(s => (s.ladder ? [[s.ladder.name, s.ladder] as const] : []))).values(),
+    ];
+    /** The ladder whose dungeon the bot stands in. */
+    const ladderHere = (v: PlanView) => ladders.find(l => insideLadder(l, v));
+    /** Not inside a ladder's dungeon: a walk out of one ends `no-connector` (its floor is off the graph). */
+    const outside = (v: PlanView) => ladderHere(v) === undefined;
+    const rerolls = (s: SlayerSpot) => spec.reroll && !TURAEL_KINDS.includes(s.key);
+
+    /** Something the bot can fight off stands beside it: the task's monster, or what hunts it on its way out of a ladder's dungeon. */
+    const attackerNear = (v: PlanView) => {
+        const s = spotOf(v);
+        if (s && !s.ladder && v.npcs(s.target, 3) > 0) return true;
+        return (ladderHere(v)?.defend ?? []).some(n => v.npcs(n, 3) > 0);
+    };
+    /** A finish fight applies: an attacker beside the bot, fish left. */
+    const finishable = (v: PlanView) => foodN(v) > FINISH_FOOD_FLOOR && inCombat(v) && attackerNear(v);
+    /** Down to the last fish with something still hitting the bot, or the fight just ended lost, or a recovery's flee is still due (once, and only when a finish fight can take the attacker on). */
+    const mustFlee = (v: PlanView) =>
+        inCombat(v) &&
+        (foodN(v) <= FINISH_FOOD_FLOOR ||
+            losingFight(v) ||
+            (recovering(v) && !(fledOnce(v) && attackerNear(v) && foodN(v) > FINISH_FOOD_FLOOR)));
+    /** What a fight's end counts: a loss (the low-HP guard gave up), or a run that reached nothing at a spot whose task can be rerolled. */
+    const fightCounts = (r: TaskResult, v: PlanView): string[] => {
+        const key = v.slayer?.key;
+        const s = spotOf(v);
+        if (key === undefined || !s) return [];
+        if (r.code === 'losing-fight') return ['lost', lostKey(key)];
+        return r.code === NOTHING_REACHED && rerolls(s) ? [parkKey(key)] : [];
+    };
+    /** The task's monster ended the fight on `losing-fight` `LOSS_LIMIT` times since its last reroll. */
+    const lossParked = (s: SlayerSpot, v: PlanView) =>
+        !TURAEL_KINDS.includes(s.key) && v.count(lostKey(s.key)) >= LOSS_LIMIT * (1 + v.count(rerollKey(s.key)));
+    /** The spot's fight reached nothing (targets caged or gone) and the task has not been rerolled since. */
+    const parked = (s: SlayerSpot, v: PlanView) =>
+        !TURAEL_KINDS.includes(s.key) && v.count(parkKey(s.key)) > v.count(rerollKey(s.key));
+    /**
+     * A fight run at a spot with no respawn wait that found no target and gained no XP: the targets are caged, behind a gate
+     * the walker does not open or gone, which more runs will not change. Fails the plan, except one that ended
+     * `nothing-reached` at a spot whose task is rerolled (that is parked).
+     */
+    const unreachable = (s: SlayerSpot, r: TaskResult) =>
+        !s.respawn &&
+        r.reason.startsWith(NO_FREE_REACHABLE) &&
+        Object.values(r.xpGained).every(x => x === 0) &&
+        !(r.code === NOTHING_REACHED && rerolls(s));
+
+    const gearGettable = (g: Gear, v: PlanView) =>
+        (g.wield === undefined || v.level(g.wield.skill) >= g.wield.level) &&
+        (gearHeld(g, v) || (!acquireFailed(v) && v.inv(COINS) + bankCoins(v) >= gearCost(g)));
+
+    /** Whether the bot can fight the spot now: its levels, and the item, gear or quest its way needs. */
+    const ready = (s: SlayerSpot, v: PlanView) =>
+        v.combatLevel >= s.minCombat &&
+        !parked(s, v) &&
+        !lossParked(s, v) &&
+        (s.slayer === undefined || v.level('Slayer') >= s.slayer) &&
+        (s.item === undefined || v.inv(s.item) > 0 || keyGettable(s, v)) &&
+        (s.gear ?? []).every(g => gearGettable(g, v)) &&
+        (s.quest === undefined || (v.questDone(s.quest) && !denied(v))) &&
+        // The bank is unknown until seen open (`bankHasFood`'s convention): the restock finds out.
+        (s.carry ?? []).every(i => v.inv(i) > 0 || (v.bank(i) ?? 1) > 0 || carryUsed(s, v, i));
+    const fightReady = (s: SlayerSpot, v: PlanView) =>
+        v.slayer?.key === s.key && ready(s, v) && equipped(s, v) && foodN(v) >= minFood(s, v) && !recovering(v);
+    /** The spot's fight is on: ready, and a quest spot is fought from Morytania (the barrier phases take the bot there). */
+    const fightOn = (s: SlayerSpot, v: PlanView) => fightReady(s, v) && (s.quest === undefined || inMorytania(v));
+    const fightable = (v: PlanView) => {
+        const s = spotOf(v);
+        return s !== undefined && ready(s, v);
+    };
+    const towerEntry = (v: PlanView) => {
+        const s = spotOf(v);
+        return s?.quest !== undefined && fightReady(s, v) && !inMorytania(v);
+    };
+    /** In Morytania with nothing to fight there (task done or not fightable, or no fish and no bank to restock from). */
+    const leavingMorytania = (v: PlanView) => {
+        if (!inMorytania(v)) return false;
+        const s = spotOf(v);
+        return !(s?.quest !== undefined && ready(s, v) && (foodN(v) >= minFood(s, v) || bankHasFood(v)));
+    };
+    const rerollable = (v: PlanView) =>
+        spec.reroll && v.slayer !== null && v.slayer !== undefined && !TURAEL_KINDS.includes(v.slayer.key);
+    /** The task is to be rerolled at Turael: parked, lost too often, or no spot the bot can fight. */
+    const rerollDue = (v: PlanView) => {
+        const s = spotOf(v);
+        return (
+            outside(v) &&
+            foodN(v) >= REROLL_FOOD &&
+            ((s !== undefined && (parked(s, v) || lossParked(s, v))) || (rerollable(v) && !fightable(v)))
+        );
+    };
+    const missingGear = (v: PlanView): Gear | undefined => {
+        const s = spotOf(v);
+        return s && ready(s, v) ? (s.gear ?? []).find(g => !gearHeld(g, v)) : undefined;
+    };
+    const keyDue = (v: PlanView) => {
+        const s = spotOf(v);
+        return s?.item === DUSTY_KEY && ready(s, v) && v.inv(s.item) === 0;
+    };
+
+    // --- Banks ------------------------------------------------------------------------------------------------------
+    /** The bank on the way to the master: west of Edgeville the way to Vannaka is by Falador (the Wilderness-crossing route to his bank is refused). */
+    const masterBankNow = (v: PlanView): BankId =>
+        spec.master === 'Vannaka' && v.x < VANNAKA_WEST_X ? 'falador-west-bank' : MASTER_BANK[spec.master];
+    /**
+     * Chaeldar's task is live but the bot is not at its spot (a Tower task entered through the barrier, a task to reroll at Turael): the
+     * restock is at the plan's bank nearest the bot, not in Zanaris (a walk of hundreds of ticks that no errand needs). Canifis only from Morytania.
+     */
+    const nearestBank = (v: PlanView): BankId => {
+        if (inZanaris(v)) return MASTER_BANK.Chaeldar;
+        const candidates = [...new Set(spec.spots.map(s => s.bank))].filter(
+            id => inMorytania(v) || id !== 'canifis-bank',
+        );
+        const dist = (id: BankId) => {
+            const a = bankArea(id);
+            return Math.max(Math.abs(a.x - v.x), Math.abs(surfaceZ(a.z) - surfaceZ(v.z)));
+        };
+        return candidates.reduce((best, id) => (dist(id) < dist(best) ? id : best), candidates[0]!);
+    };
+    /** The bank to restock at now: the fight spot's, else the master's. */
+    const bankNow = (v: PlanView): BankId => {
+        const s = spotOf(v);
+        // A bank behind the barrier is no restock before the way in.
+        if (s && (s.quest === undefined || inMorytania(v))) return s.bank;
+        if (spec.master === 'Chaeldar' && v.slayer) return nearestBank(v);
+        return masterBankNow(v);
+    };
+    /** The fish a restock or top-up at a bank takes up to: the most of any spot banked there, at least 10; Chaeldar's bank carries a hard spot's. */
+    const takeAt = (id: BankId) => {
+        const masterBank = spec.master === 'Chaeldar' && id === MASTER_BANK.Chaeldar ? HARD.take : 0;
+        return Math.max(...spec.spots.filter(s => s.bank === id).map(s => s.food.take), 10, masterBank);
+    };
+    const foodLow = (v: PlanView) => {
+        const s = spotOf(v);
+        // A task that will be rerolled needs only the reroll's fish, not the spot's fight minimum.
+        return foodN(v) < (s && ready(s, v) ? minFood(s, v) : REROLL_FOOD);
+    };
+    /**
+     * The bot is bound for a fightable spot, carries the fish to enter it but not its target, and the bank is known to hold some: it tops
+     * up first. Not once at the spot (a quest spot: in Morytania; any other: near its area), where a retry of the fight is no reason for a trip.
+     */
+    const topUpDue = (v: PlanView) => {
+        const s = spotOf(v);
+        // A flicked fight eats little: no trip for a fuller pack, the restock comes when the fish run low.
+        if (!s || !ready(s, v) || !equipped(s, v) || flickReady(s.attack, v)) return false;
+        const n = foodN(v);
+        const reach = Math.min(s.food.take, takeAt(bankNow(v)), INVENTORY_SLOTS - (v.state.inventory.length - n));
+        if (n < minFood(s, v) || n >= reach || bankFood(v) === 0) return false;
+        if (s.quest !== undefined) return !inMorytania(v);
+        return !v.within({ ...s.area, radius: s.area.radius + 25 });
+    };
+    /** The task's spot is fightable, its way in needs items (`carry`) the pack lacks and the bank may hold: a restock fetches them. */
+    const wayInDue = (v: PlanView) => {
+        const s = spotOf(v);
+        return s !== undefined && ready(s, v) && carryDue(s, v);
+    };
+    /** The restock's bank params: up to the bank's `take` fish in all, the kinds in preference order, and one of each item the way into a spot banked there uses up. */
+    const restockParams = (v: PlanView) => {
+        const id = bankNow(v);
+        const take = takeAt(id);
+        const carry = [...new Set(spec.spots.filter(s => s.bank === id).flatMap(s => s.carry ?? []))];
+        return {
+            area: bankArea(id),
+            depositAllExcept: KEEP,
+            // The shortfall of the first kind the bank holds, then the next.
+            withdraw: [
+                ...FOOD.map(item => ({ item, count: take, upTo: true, fillTo: { items: FOOD, count: take } })),
+                ...carry.map(item => ({ item, count: 1, upTo: true, fillTo: { items: [item], count: 1 } })),
+            ],
+        };
+    };
+
+    // --- Zanaris (Chaeldar): the Dramen staff is worn for the walk in and kept on in there ----------------------------
+    const assignDue = (v: PlanView) =>
+        outside(v) && !taskActive(v) && (v.slayer === null || (v.slayer === undefined && !hasGem(v)));
+    const gemDue = (v: PlanView) =>
+        outside(v) && taskUnknown(v) && !hasGem(v) && v.inv(COINS) >= GEM_MAX_PRICE && v.runs(GEM_PHASE) === 0;
+    /** The gem is wanted and the pack lacks its coins: the bank may have them (once). */
+    const gemCoinsDue = (v: PlanView) =>
+        outside(v) &&
+        taskUnknown(v) &&
+        !hasGem(v) &&
+        v.inv(COINS) < GEM_MAX_PRICE &&
+        !inMorytania(v) &&
+        bankCoins(v) >= GEM_MAX_PRICE &&
+        v.runs(GEM_COINS_PHASE) === 0;
+    /** Something is due in Zanaris (her task, her shop and the gear she sells, the Zanaris bank): the staff must be worn for the walk in. */
+    const zanarisDue = (v: PlanView) =>
+        spec.master === 'Chaeldar' &&
+        outside(v) &&
+        (assignDue(v) ||
+            gemDue(v) ||
+            gemCoinsDue(v) ||
+            missingGear(v) !== undefined ||
+            (bankNow(v) === MASTER_BANK.Chaeldar && foodLow(v) && bankHasFood(v)));
+
+    // --- The bot's own kit, put back once the Slayer gear is not needed -------------------------------------------------
+    /** The pieces to put on now: for each slot the Slayer gear (or the staff) left free, the best metal in the pack the bot can wield. */
+    const regear = (v: PlanView): string[] => {
+        const staff = spec.master === 'Chaeldar' ? [STAFF_GEAR] : [];
+        const slayerGear = [...SLAYER_GEAR, ...staff];
+        const used = new Set([...spec.spots.flatMap(s => (s.gear ?? []).map(g => g.item)), ...staff.map(g => g.item)]);
+        const needed = spotOf(v)?.gear ?? [];
+        return KIT_SLOTS.flatMap(slot => {
+            // A two-handed piece of Slayer gear takes the shield slot too.
+            const gear = slayerGear.filter(g => g.slot === slot || (slot === 'shield' && g.twoHanded === true));
+            if (!gear.some(g => used.has(g.item))) return [];
+            const occupant = v.state.equipment.find(i => i.slot === WORN_SLOTS[slot]);
+            if (occupant !== undefined && !gear.some(g => exactName(g.item).test(occupant.name))) return [];
+            if (gear.some(g => needed.some(x => x.item === g.item))) return [];
+            if (slot === 'weapon' && (inZanaris(v) || zanarisDue(v))) return [];
+            const tier = KIT_TIERS.toReversed().find(
+                t =>
+                    v.level(slot === 'weapon' ? 'Attack' : 'Defence') >= t.level &&
+                    (slot !== 'weapon' || t.quest === undefined || v.questDone(t.quest)) &&
+                    kitPieces(t, slot).some(p => v.inv(`${t.metal} ${p}`) > 0),
+            );
+            return tier ? [`^${tier.metal} (${kitPieces(tier, slot).join('|')})$`] : [];
+        });
+    };
+
+    return {
+        spotOf,
+        ladders,
+        ladderHere,
+        outside,
+        recovering,
+        fledOnce,
+        mustFlee,
+        finishable,
+        attackerNear,
+        fightCounts,
+        rerollKey,
+        unreachable,
+        denied,
+        drezelDue,
+        gearCost,
+        ready,
+        fightOn,
+        fightable,
+        towerEntry,
+        leavingMorytania,
+        rerollDue,
+        rerollable,
+        minFood,
+        missingGear,
+        keyDue,
+        masterBankNow,
+        bankNow,
+        foodLow,
+        topUpDue,
+        wayInDue,
+        restockParams,
+        assignDue,
+        gemDue,
+        gemCoinsDue,
+        zanarisDue,
+        staffWieldable,
+        regear,
+        bankCoins,
+    };
+}
+export type SlayerRules = ReturnType<typeof slayerRules>;
+
+/** The label of the requirement that a task has a spot: it also names the kinds known to be unfightable, which stop the plan. */
+export function taskRequirement(spec: SlayerPlanSpec): string {
+    const how = spec.reroll ? 'a spot or a Turael reroll' : 'a spot';
+    const never = Object.entries(UNFIGHTABLE_KINDS).map(([k, why]) => `${k}: ${why}`);
+    return `a task with ${how} (${spec.spots.map(s => s.key).join(', ')}; never ${never.join('; ')})`;
+}
+
+/** The requirement entries a Slayer plan holds throughout. */
+export function slayerRequires(spec: SlayerPlanSpec, minCombat: number): Record<string, (v: PlanView) => boolean> {
+    const r = slayerRules(spec);
+    return {
+        // The walk into Zanaris needs the Dramen staff worn, which takes the weapon slot: only a weapon the plan puts back may be there.
+        ...(spec.master === 'Chaeldar' && {
+            'a metal sword, longsword or scimitar wielded, or no weapon (the Dramen staff takes the slot for Zanaris)':
+                r.staffWieldable,
+        }),
+        [`combat level ${minCombat}+`]: v => v.combatLevel >= minCombat,
+        'fish in the pack or the bank': v => foodN(v) > 0 || bankHasFood(v),
+        [taskRequirement(spec)]: v => !v.slayer || (r.spotOf(v) !== undefined && r.fightable(v)) || r.rerollable(v),
+    };
+}

@@ -8,10 +8,7 @@ export interface SlayerSpot {
     key: string;
     /** The NPC to fight, by exact name as the combat task matches it. */
     target: string;
-    /**
-     * How the monster hits, which picks the protection prayer flicked against it: `melee` when absent, `none` when no prayer stops
-     * its hits (the specter's goo never checks protection). From its attack script in server/content (a plain NPC is melee).
-     */
+    /** How the monster hits, which picks the protection prayer flicked against it: `melee` when absent, `none` when no prayer stops its hits. */
     attack?: 'melee' | 'ranged' | 'magic' | 'none';
     area: { x: number; z: number; radius: number; level?: number };
     /** The bank to restock at, a `bank:` place id (conductor/tools/places.ts). */
@@ -20,22 +17,15 @@ export interface SlayerSpot {
     minCombat: number;
     /** Fish carried at the start of a fight and the least a fight carries on (a restock when fewer are left). */
     food: { take: number; min: number };
-    /**
-     * A quest (lib/quests.ts id) the way to the spot needs done: Priest in Peril opens Morytania. Its tab colour is not
-     * the whole truth (the barrier needs one more talk): the spot is fought only from Morytania, which the plan enters
-     * through the barrier phases and leaves by the east trapdoor.
-     */
+    /** A quest (lib/quests.ts id) the way needs done: Priest in Peril opens Morytania, fought from beyond the barrier. */
     quest?: string;
-    /**
-     * An item the way to the spot needs in the pack (the Dusty key of the Taverley gate). The key is got by the plan's
-     * errand (the Jailer's key, Velrak's cell, Velrak) when the bot has none and fights from `JAILER_COMBAT`.
-     */
+    /** An item the way needs in the pack (the Dusty key of the Taverley gate), got by the plan's Jailer errand. */
     item?: string;
-    /** The Slayer level the monster needs to be hurt (skill_slayer/configs/slayer_req.enum); assignment already needs it. */
+    /** The Slayer level the monster needs to be hurt (skill_slayer/configs/slayer_req.enum). */
     slayer?: number;
     /** Slayer-shop gear the fight needs (bought once at the master's shop, worn or used by the fight). */
     gear?: Gear[];
-    /** Finish the monster with its item at low HP (a Bag of salt on a rockslug): the `combat` finisher. */
+    /** Finish the monster with its item at low HP (a Bag of salt on a rockslug). */
     finisher?: boolean;
     /** Bury the bones the kills drop (big bones, dragon bones) for Prayer XP. */
     bones?: boolean;
@@ -43,27 +33,18 @@ export interface SlayerSpot {
     respawn?: number;
     /** A dungeon the walker cannot plan a way into (its floor is off the world index's graph): entered by its ladder. */
     ladder?: Ladder;
-    /**
-     * Items the way in uses up (a Rope for the Kalphite tunnel, the Shantay pass of the desert gate): the restock at the spot's bank
-     * withdraws one of each, and the fight starts with them in the pack. Not needed once inside the spot's `ladder` dungeon.
-     */
+    /** Items the way in uses up (a Rope for the Kalphite tunnel, the desert's Shantay pass): the restock at the spot's bank withdraws one of each. */
     carry?: string[];
-    /**
-     * A tile the bot goes to first, by `travel`, while `pending` holds: the combat walk plans its own route and neither
-     * knows a quest (`met`) nor keeps out of the Wilderness when the way round is long.
-     */
+    /** A tile the bot goes to first, by `travel`, while `pending` holds: the combat walk neither knows a quest (`met`) nor keeps out of the Wilderness. */
     via?: Via;
     /** How far above the bot's combat level the monster may stand (the combat task's `maxLevelGap`). */
     gap?: number;
 }
 
-/**
- * A piece of Slayer-shop gear. Wearables (`head`, `shield`, `weapon`) are bought once and worn by the fight; a `stack` is
- * used up (bags of salt), bought `take` at a time whenever fewer than `min` are left.
- */
+/** A piece of Slayer-shop gear: a wearable is bought once and worn by the fight; a `stack` (bags of salt) is bought `take` at a time when fewer than `min` are left. */
 export interface Gear {
     item: string;
-    /** The shop's price for one (skill_slayer/configs/slayer.obj `cost`; every master's shop sells it at that price). */
+    /** The shop's price for one (skill_slayer/configs/slayer.obj `cost`; every master sells it at that price). */
     cost: number;
     slot: 'head' | 'shield' | 'weapon' | 'stack';
     take?: number;
@@ -84,24 +65,21 @@ export interface Via {
     pending(v: PlanView): boolean;
 }
 
-/**
- * A ladder into a dungeon whose floor the walker's graph does not hold: a route from the surface to a tile below ends
- * `no-connector`, so the plan climbs the ladder itself (`interact` walks to its foot on the plane) and fights inside.
- */
+/** A ladder into a dungeon whose floor the walker's graph does not hold: the plan climbs it itself (`interact` walks to its foot) and fights inside. */
 export interface Ladder {
-    /** The dungeon's name, for the phase names. */
+    /** The dungeon's name. */
     name: string;
     /** Where to stand on the surface to climb down, and where to stand below to climb up. */
     top: { x: number; z: number };
     foot: { x: number; z: number };
     /** The floor of `foot` (default 0: the ice dungeon's tiles are asked on the surface plane). */
     footLevel?: number;
-    /** The entrance and exit locs when they are not a `Ladder` climbed down and up; `rope` is the item used on the entrance first. */
+    /** The entrance and exit locs when they are not a `Ladder`; `rope` is the item used on the entrance first. */
     down?: { loc: string; option: string; rope?: string };
     up?: { loc: string; option: string };
     /** Whether a tile is inside the dungeon. */
     inside(x: number, z: number): boolean;
-    /** Whether a tile is on the way in, past a gate that used up some of the spot's `carry` (`gateItems`): those are not needed there. */
+    /** Whether a tile is past a gate that used up some of the spot's `carry` (`gateItems`): those are not needed there. */
     pastGate?(x: number, z: number): boolean;
     gateItems?: string[];
     /** The NPCs there that attack the bot on its way out: fought off before the climb (a ladder is refused in combat). */
@@ -159,6 +137,8 @@ export type BankId =
     | 'catherby-bank'
     | 'canifis-bank'
     | 'seers-village-bank'
+    | 'ardougne-north-bank'
+    | 'ardougne-south-bank'
     | 'zanaris-bank';
 
 /** Falador's west bank: the surface route from Edgeville to the spots around it that keeps out of the Wilderness. */
@@ -457,12 +437,21 @@ export const WEREWOLF_SPOTS: SlayerSpot[] = [
  * learnings/hazards.md yet). Pyrefiends and jellies need no gear.
  */
 const SEERS = 'seers-village-bank' as const;
+/** The cave mouth: a crossing of the world from the south is longer than one combat walk, so it is its own repeatable step. */
+const FREMENNIK_VIA: Via = {
+    x: 2797,
+    z: 3611,
+    level: 0,
+    pending: v =>
+        !v.within({ x: 2797, z: 3614, radius: 40, level: 0 }) && !v.within({ x: 2760, z: 10005, radius: 90, level: 0 }),
+};
 export const FREMENNIK_SPOTS: SlayerSpot[] = [
     {
         key: 'rockslugs',
         target: 'Rockslug',
         area: { x: 2799, z: 10018, radius: 12 },
         bank: SEERS,
+        via: FREMENNIK_VIA,
         minCombat: 30,
         food: EASY,
         slayer: 20,
@@ -474,6 +463,7 @@ export const FREMENNIK_SPOTS: SlayerSpot[] = [
         target: 'Cockatrice',
         area: { x: 2792, z: 10034, radius: 14 },
         bank: SEERS,
+        via: FREMENNIK_VIA,
         minCombat: 45,
         food: MEDIUM,
         slayer: 25,
@@ -484,6 +474,7 @@ export const FREMENNIK_SPOTS: SlayerSpot[] = [
         target: 'Pyrefiend',
         area: { x: 2761, z: 10005, radius: 15 },
         bank: SEERS,
+        via: FREMENNIK_VIA,
         minCombat: 45,
         food: MEDIUM,
         slayer: 30,
@@ -493,6 +484,7 @@ export const FREMENNIK_SPOTS: SlayerSpot[] = [
         target: 'Basilisk',
         area: { x: 2742, z: 10009, radius: 17 },
         bank: SEERS,
+        via: FREMENNIK_VIA,
         minCombat: 65,
         food: HARD,
         slayer: 40,
@@ -504,6 +496,7 @@ export const FREMENNIK_SPOTS: SlayerSpot[] = [
         target: 'Jelly',
         area: { x: 2704, z: 10027, radius: 12 },
         bank: SEERS,
+        via: FREMENNIK_VIA,
         minCombat: 70,
         food: HARD,
         slayer: 52,
@@ -515,6 +508,7 @@ export const FREMENNIK_SPOTS: SlayerSpot[] = [
         target: 'Turoth',
         area: { x: 2723, z: 10004, radius: 14 },
         bank: SEERS,
+        via: FREMENNIK_VIA,
         minCombat: 80,
         food: HARD,
         slayer: 55,
@@ -527,6 +521,7 @@ export const FREMENNIK_SPOTS: SlayerSpot[] = [
         target: 'Kurask',
         area: { x: 2698, z: 9997, radius: 11 },
         bank: SEERS,
+        via: FREMENNIK_VIA,
         minCombat: 90,
         food: HARD,
         slayer: 70,
@@ -549,6 +544,7 @@ export const CHAELDAR_SPOTS: SlayerSpot[] = [
         // The wiki's spawn box x 2781-2795, z 9992-10000 (8 spawns) and its wander.
         area: { x: 2788, z: 9996, radius: 18 },
         bank: SEERS,
+        via: FREMENNIK_VIA,
         minCombat: 40,
         food: CRAWLER_FOOD,
         slayer: 10,
@@ -691,6 +687,21 @@ export const TURAEL_SPOTS: SlayerSpot[] = [
         respawn: 100,
         via: FALADOR_VIA,
     },
+    // The guard and wild dogs: only a few plain monsters carry that Turael kind (slayer_category in the content). A Turael task of a
+    // kind cannot be rerolled (slayer_task.rs2 has_turael_task) or swapped by another master, so a Turael reroll is only safe while
+    // every kind he hands out has a spot here or is listed in UNFIGHTABLE_KINDS (the tests check it).
+    {
+        key: 'dogs',
+        target: 'Guard dog',
+        // The four East Ardougne spawns (wiki/npcs/guard-dog.md: x 2621-2649, z 3312-3330), level 44, not aggressive, by the north bank.
+        // Centred outdoors: the middle of the box is a closed building (a walk to it ends inside, cut off from the dogs).
+        area: { x: 2641, z: 3319, radius: 21 },
+        bank: 'ardougne-north-bank',
+        minCombat: 50,
+        // The way here crosses White Wolf Mountain (the flick halves the minimum): a floor for a crossing that is not 4 fish.
+        food: { take: 16, min: 8 },
+        respawn: 60,
+    },
     {
         key: 'wolves',
         target: 'White wolf',
@@ -702,6 +713,14 @@ export const TURAEL_SPOTS: SlayerSpot[] = [
         via: FALADOR_VIA,
     },
 ];
+
+/**
+ * Turael kinds no plan can fight, with why: they have no spot, so a task of one ends a plan with `plan requires` naming the kind
+ * (the coverage lint skips them). Add a spot and remove the entry when a way in is built.
+ */
+export const UNFIGHTABLE_KINDS: Readonly<Record<string, string>> = {
+    monkeys: 'zoo pen fenced, Karamja has no inland path',
+};
 
 /** The task kinds Turael hands out: he rerolls only a task that is not one of these (slayer_task.rs2 has_turael_task). */
 export const TURAEL_KINDS: readonly string[] = [

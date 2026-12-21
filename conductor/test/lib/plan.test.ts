@@ -707,6 +707,28 @@ describe('kit', () => {
         expect(r.runs[0]!.result.inventoryDelta).toEqual({ 'Junk 24': -1, Knife: 1 });
     });
 
+    test("a computed bank phase's `keeps` are never deposited to make room", async () => {
+        const def = definePlan({
+            name: 'test-plan',
+            kit: [{ item: 'Knife' }],
+            phases: [
+                phase(bankTask, () => ({ depositAllExcept: ['Shrimps'] }), {
+                    name: 'deposit',
+                    keeps: ['Shrimps'],
+                    when: () => false,
+                }),
+                phase(train, {}),
+            ],
+            until: v => v.runs('train') > 0,
+        });
+        let w = AT_BANK.equipment({ name: 'Steel axe', id: 1353 });
+        for (let i = 0; i < 25; i++) w = w.inv(`Junk ${i}`, 1, { id: 20_000 + i });
+        w = w.inv('Shrimps', 3);
+        const r = await sim(def, { timeline: [w.build()], react });
+        expect(r.result.status).toBe('done');
+        expect(r.runs[0]!.result.inventoryDelta).toEqual({ 'Junk 24': -1, Knife: 1 });
+    });
+
     test("a bank phase's depositAllExcept keeps the kit items implicitly", async () => {
         const def = definePlan({
             name: 'test-plan',
@@ -2890,5 +2912,66 @@ describe('runPlan: a phase run that holds its dialog', () => {
         );
         expect(killed).not.toBeNull();
         expect('holdsDialog' in killed!).toBe(false);
+    });
+});
+
+const reasons = (r: PlanSimulation) => r.events.filter(e => e.type === 'phase-end').map(e => e.reason as string);
+
+describe('computed params and counts', () => {
+    /** Ends done, with its `say` param as the reason. */
+    const echo = defineTask({
+        name: 'echo',
+        description: 'plan test echo',
+        params: z.object({ say: z.string() }),
+        steps: [{ name: 'echo', when: () => true, run: ctx => ({ done: ctx.params.say }) }],
+    });
+
+    test('a phase whose params are a function gets them computed from the view that chose it', async () => {
+        const r = await sim(
+            plan(
+                [
+                    phase(echo, v => ({ say: `bones ${v.inv('Bones')}` }), { when: v => v.runs('echo') < 2 }),
+                    phase(train, {}),
+                ],
+                v => v.runs('train') > 0,
+            ),
+        );
+        expect(reasons(r).slice(0, 2)).toEqual(['echo: bones 24', 'echo: bones 24']);
+        // The plan's params show the phase as computed, not as a guess.
+        expect(planParams(plan([phase(echo, () => ({ say: 'x' }))])).phases[0]!.params).toBe('computed');
+    });
+
+    test('a computed params that does not parse ends that phase run in error when it is chosen', async () => {
+        const r = await sim(plan([phase(echo, (() => ({ say: 5 })) as never)]));
+        expect(r.result.status).toBe('error');
+    });
+
+    test('the counts a phase names are kept by the plan and read with v.count, whatever the run ended in', async () => {
+        const seen: number[] = [];
+        const r = await sim(
+            plan(
+                [
+                    phase(
+                        failing('flaky'),
+                        {},
+                        { onFail: 'continue', counts: () => ['flaky'], when: v => v.count('flaky') < 2 },
+                    ),
+                    phase(
+                        train,
+                        {},
+                        {
+                            when: v => {
+                                seen.push(v.count('flaky'));
+                                return true;
+                            },
+                        },
+                    ),
+                ],
+                v => v.runs('train') > 1,
+            ),
+        );
+        expect(r.result.status).toBe('done');
+        expect(seen.includes(2)).toBe(true);
+        expect(selected(r).filter(p => p === 'flaky')).toHaveLength(2);
     });
 });

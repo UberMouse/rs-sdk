@@ -4,11 +4,11 @@
 // Taverley Dungeon and White Wolf Mountain: learnings/hazards.md); a task outside the list, or below its floor, ends the
 // plan `plan requires ...`. Banshees (Slayer 15, Priest in Peril done) are fought in the Slayer Tower with Earmuffs, bought once at
 // Turael's shop with the coins in the pack or the bank (200 gp; with fewer the plan ends `plan requires ...`). Werewolves (Canifis townsfolk,
-// combat 75, same barrier) are fought too. Not fought, one reason each: monkeys (Ape Atoll), Kalphite, cave crawlers (Slayer 10 and the
-// Fremennik dungeon), dogs (the Guard dogs stand at the Ardougne market).
+// combat 75, same barrier) are fought too. Not fought (a task of his own kind: the plan ends `plan requires ...`): Kalphite and cave crawlers (Slayer 10 and the
+// Fremennik dungeon; see plans/slayer-chaeldar.ts for both).
 // Crawling hands are fought in the Slayer Tower with Priest in Peril done (the plan makes Drezel's barrier talk, then passes
 // the barrier); with the barrier shut the plan ends `plan requires ...` there, as Turael takes back none of his own kinds.
-// Melee training: Attack to 99, then Strength, then Defence (`train: 'cutover'`, lib/slayer/predicates.ts trainSkill).
+// Melee training: Attack to 99, then Strength, then Defence (lib/slayer/rules.ts trainSkill).
 // Burthorpe has no bank: fish come from Falador West.
 // Prayer and losses: with the Prayer level and a point, a fight flicks the protection prayer of the monster's attack style (not the
 // specters', whose goo no prayer stops). After a fight lost on `losing-fight` the bot flees to the bank, rests and refills to the full kit
@@ -17,6 +17,8 @@
 import { definePlan } from '@conductor/lib/plan';
 import {
     slayerPhases,
+    CHAELDAR_SPOTS,
+    KALPHITE_SPOTS,
     slayerRequires,
     SLAYER_BANK_NEEDS,
     type SlayerPlanSpec,
@@ -25,9 +27,16 @@ import {
     WEREWOLF_SPOTS,
 } from '@conductor/lib/slayer-plan';
 
-const spec: SlayerPlanSpec = {
+export const spec: SlayerPlanSpec = {
     master: 'Turael',
-    spots: [...TURAEL_SPOTS, ...TOWER_SPOTS, ...WEREWOLF_SPOTS],
+    // Cave crawlers (Slayer 10) and kalphite are Turael kinds too, and the only master that hands them back is not an option: each has a spot.
+    spots: [
+        ...TURAEL_SPOTS,
+        ...CHAELDAR_SPOTS.filter(s => s.key === 'cave crawlers'),
+        ...KALPHITE_SPOTS,
+        ...TOWER_SPOTS,
+        ...WEREWOLF_SPOTS,
+    ],
     reroll: false,
 };
 

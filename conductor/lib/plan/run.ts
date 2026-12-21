@@ -70,6 +70,11 @@ export class PlanRun {
     readonly recent: PhaseRunRef[] = [];
     readonly screenshots: string[] = [];
     loops = 0;
+    /** What phases' `counts` have named, and how often (`PlanView.count`). */
+    readonly counted = new Map<string, number>();
+    count(name: string): number {
+        return this.counted.get(name) ?? 0;
+    }
     /** The last acting phase run (`TaskDef.observes` runs are not). */
     last: PlanView['last'] = null;
     /** The phase of the last phase run, of any task: the result's `lastStep`. */

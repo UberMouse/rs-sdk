@@ -70,7 +70,7 @@ test(
                 const run = await runPlan(name, 'conductor/plans/slayer-chaeldar.ts', ['minutes:6']);
                 const detail = `${JSON.stringify(run.result)}\n${run.stderr}`;
                 expect(runsOf(run, 'leave-zanaris'), detail).toBeGreaterThanOrEqual(1);
-                expect(runsOf(run, 'regear-weapon'), detail).toBeGreaterThanOrEqual(1);
+                expect(runsOf(run, 'regear'), detail).toBeGreaterThanOrEqual(1);
                 expect(run.result.xpGained.Slayer, detail).toBeGreaterThan(0);
                 expect(runsOf(run, 'slayer-assign'), detail).toBeGreaterThanOrEqual(1);
             },

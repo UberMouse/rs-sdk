@@ -1,11 +1,8 @@
-// The Slayer plans' shared part: which monster a task is fought as and where (a spot per task), and the phases that
-// work a task off: restock, fight until the game says the task is done, ask the master for the next one.
-// The task is read from what the game said (`v.slayer`, lib/slayer.ts), and a phase's params are static, so each
-// task gets its own combat phase, chosen by `v.slayer.key` (and one per melee skill it may train, see `train`). Spots are from the world index (wiki/npcs/<npc>.md,
-// wiki/places/); the task names and what each master hands out are the content's (skill_slayer/configs/
-// task_name.enum, slayer_master_tasks.dbrow, slayer_tasks.dbrow). Used by plans/slayer-vannaka.ts and
-// plans/slayer-turael.ts.
-// The code is in lib/slayer/: spots.ts (spot tables, ways in, banks and the Slayer-shop gear), predicates.ts (the plan-view tests, the spec, the kit tables and tunables), phases.ts (the phases).
+// The Slayer plans' shared part (plans/slayer-chaeldar.ts, slayer-vannaka.ts, slayer-turael.ts): `slayerPhases(spec)` builds the phases that work a
+// task off (restock, fight until the game says it is done, ask the master for the next), from a table of spots.
+// The task is read from what the game said (`v.slayer`, lib/slayer.ts); each phase computes its params from it, so a spot is a row of
+// data, not a phase. Design: docs/slayer-design.md. The code is in lib/slayer/: spots.ts (the spot tables, ways in, banks and Slayer-shop
+// gear), rules.ts (what the view says: task, supplies, spot, losses), phases.ts (the phases).
 // Note: lib/slayer/ sits beside lib/slayer.ts, and `'../slayer'` inside the folder resolves to the file (a file wins over a directory), so a lib/slayer/index.ts would be shadowed.
 export {
     BAG_OF_SALT,
@@ -14,7 +11,6 @@ export {
     EARMUFFS,
     FREMENNIK_SPOTS,
     type Gear,
-    JAILER_COMBAT,
     KALPHITE_SPOTS,
     type Ladder,
     LEAF_BLADED_SPEAR,
@@ -25,21 +21,19 @@ export {
     SPECTER_SPOTS,
     TOWER_SPOTS,
     TURAEL_KINDS,
+    UNFIGHTABLE_KINDS,
     TURAEL_SPOTS,
     VANNAKA_SPOTS,
     type Via,
     WEREWOLF_SPOTS,
 } from './slayer/spots';
 export {
-    CHECK_PHASE,
-    fightable,
-    GEM_PHASE,
     MELEE,
     type Melee,
     SLAYER_BANK_NEEDS,
     type SlayerPlanSpec,
     slayerRequires,
-    type TrainPolicy,
+    taskRequirement,
     trainSkill,
-} from './slayer/predicates';
+} from './slayer/rules';
 export { slayerPhases } from './slayer/phases';

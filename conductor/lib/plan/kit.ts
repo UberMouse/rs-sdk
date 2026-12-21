@@ -7,7 +7,7 @@ import { inventoryCounts } from '../run-ledger';
 import type { TaskResult } from '../task';
 import { heldCount } from '../items';
 import { exactName } from '../util';
-import type { Phase, PlanDef, PlanNeed, PlanResult } from '../plan';
+import type { Phase, PlanDef, PlanNeed, PlanResult, PlanView } from '../plan';
 import { finish } from './result';
 import {
     bankRecord,
@@ -58,22 +58,24 @@ export function shortBankNeeds(s: BotWorldState, bank: ReadonlyMap<string, numbe
 }
 
 /** `chosen`'s params; a `bank` phase's `depositAllExcept` gets the exact names of the pack's kit items appended (see `PlanDef.kit`). */
-export function keepKit(def: PlanDef, chosen: Phase, s: BotWorldState): unknown {
-    const given = (chosen.params as { depositAllExcept?: unknown } | null)?.depositAllExcept;
-    if (!def.kit?.length || chosen.task.name !== 'bank' || !Array.isArray(given)) return chosen.params;
+export function keepKit(def: PlanDef, chosen: Phase, s: BotWorldState, v: PlanView): unknown {
+    const params = typeof chosen.params === 'function' ? (chosen.params as (v: PlanView) => unknown)(v) : chosen.params;
+    const given = (params as { depositAllExcept?: unknown } | null)?.depositAllExcept;
+    if (!def.kit?.length || chosen.task.name !== 'bank' || !Array.isArray(given)) return params;
     const res = def.kit.map(k => pattern(k.item));
     const names = new Set(s.inventory.filter(i => res.some(re => re.test(i.name))).map(i => i.name));
-    return { ...(chosen.params as object), depositAllExcept: [...given, ...names] };
+    return { ...(params as object), depositAllExcept: [...given, ...names] };
 }
 
 /**
- * The items a kit run must not deposit to make room: the plan's `needs` and every name in a phase's `depositAllExcept`
+ * The items a kit run must not deposit to make room: the plan's `needs` and every name in a phase's `depositAllExcept` (or its `keeps`, for computed params)
  * (a resumed start holds the food and stock those phases keep).
  */
 function keptNames(def: PlanDef): string[] {
     const listed = def.phases.flatMap(p => {
         const given = (p.params as { depositAllExcept?: unknown } | null)?.depositAllExcept;
-        return Array.isArray(given) ? given.filter((n): n is string => typeof n === 'string') : [];
+        const names = Array.isArray(given) ? given.filter((n): n is string => typeof n === 'string') : [];
+        return [...names, ...(p.keeps ?? [])];
     });
     return [
         ...new Set([...(def.needs ?? []).map(n => pattern(n.item).source), ...listed.map(n => exactName(n).source)]),
