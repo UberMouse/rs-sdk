@@ -21,6 +21,7 @@ const BOWS = [
     { name: 'Magic shortbow', level: 50 },
     { name: 'Willow shortbow', level: 20 },
     { name: 'Oak shortbow', level: 5 },
+    { name: 'Shortbow', level: 1 },
 ] as const;
 const AMMO = ['Steel arrow', 'Iron arrow'] as const;
 const FOOD_MIN = 8;
@@ -46,6 +47,8 @@ const dragons = {
     area: { x: 2898, z: 9766, radius: 13 },
     respawnWaitTicks: 60,
     maxLevelGap: 60,
+    prayers: ['Protect from Melee'],
+    flick: 'Protect from Melee',
 };
 
 const fights = BOWS.flatMap(bow =>
@@ -61,8 +64,8 @@ const fights = BOWS.flatMap(bow =>
                     held(v, ammo) > 0 &&
                     (ammo === 'Iron arrow' ? held(v, 'Steel arrow') === 0 : true),
                 until: v => v.level('Ranged') >= 99,
-                onFail: 'continue',
-                maxFails: 6,
+                onFail: 'retry',
+                maxFails: 10,
             },
         ),
     ),
@@ -88,6 +91,7 @@ export default definePlan({
                     'Magic shortbow',
                     'Willow shortbow',
                     'Oak shortbow',
+                    'Shortbow',
                     'Steel arrow',
                     'Iron arrow',
                 ],
@@ -95,9 +99,11 @@ export default definePlan({
                     { item: 'Magic shortbow', count: 1, upTo: true },
                     { item: 'Willow shortbow', count: 1, upTo: true },
                     { item: 'Oak shortbow', count: 1, upTo: true },
+                    { item: 'Shortbow', count: 1, upTo: true },
                     { item: 'Steel arrow', count: 1000, upTo: true },
                     { item: 'Iron arrow', count: 1000, upTo: true },
                     { item: 'Swordfish', count: 12, upTo: true },
+                    { item: 'Coins', count: 11000, upTo: true },
                 ],
             },
             {
@@ -129,16 +135,11 @@ export default definePlan({
         ),
         phase(
             shop,
-            { npc: 'Lowe', at: { x: 3232, z: 3423 }, buy: [{ item: 'Iron arrow', count: 400, maxUnitPrice: 40 }] },
+            { npc: 'Lowe', at: { x: 3232, z: 3423 }, buy: [{ item: 'Iron arrow', count: 800, maxUnitPrice: 40 }] },
             {
                 name: 'lowes-arrows',
                 when: v =>
-                    !below(v) &&
-                    bowHeld(v) &&
-                    arrowsHeld(v) < MIN_ARROWS &&
-                    v.runs('restock') > 0 &&
-                    v.runs('lowes-arrows') === 0 &&
-                    v.free >= 3,
+                    !below(v) && bowHeld(v) && arrowsHeld(v) < MIN_ARROWS && v.runs('restock') > 0 && v.free >= 3,
             },
         ),
         phase(
