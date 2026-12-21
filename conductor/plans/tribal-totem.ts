@@ -5,36 +5,35 @@
 // delivery address: inside Handelmort Mansion (2638,3321). The mansion's combination door (2634,3323) takes the fixed word
 // KURT (combolock task); the stairs (2631,3322) are trapped unless Investigated first (Thieving 21), then Climb-up; the
 // chest upstairs (2638,3324, level 1) is Opened then Searched for the totem; Kangai Mau takes it (ship back first).
-import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
-import { QUEST_TAB_REQUIRED } from '@conductor/lib/quests';
+import { phase, type PlanView } from '@conductor/lib/plan';
+import { at, F, interactUse, locOp, openLoc, stairs, talkTo, tile, walk } from '@conductor/plans/lib/phases';
+import { questPlan } from '@conductor/plans/lib/quest-plan';
+import { hasId as has, lvl, px, pz, ran, started as questStarted } from '@conductor/plans/lib/view';
 import combolock from '@conductor/tasks/combolock';
-import interact from '@conductor/tasks/interact';
-import travel from '@conductor/tasks/travel';
-import talk from '@conductor/tasks/talk';
 
 const ID = 'totem';
 const TOTEM = 1857;
 const LABEL = 1858;
-const has = (v: PlanView, id: number) => v.state.inventory.some(i => i.id === id);
-const px = (v: PlanView) => v.state.player?.worldX ?? 0;
-const lvl = (v: PlanView) => v.state.player?.level ?? 0;
 const brimhaven = (v: PlanView) => px(v) >= 2740;
 const ardougne = (v: PlanView) => px(v) < 2740;
 /** On a ship's deck (level 1 at a quay), not upstairs in the mansion (x 2631). */
 const onDeck = (v: PlanView) => lvl(v) === 1 && px(v) >= 2670;
-const inMansion = (v: PlanView) =>
-    lvl(v) === 0 && px(v) >= 2625 && px(v) <= 2645 && (v.state.player?.worldZ ?? 0) >= 3315;
+const inMansion = (v: PlanView) => lvl(v) === 0 && px(v) >= 2625 && px(v) <= 2645 && pz(v) >= 3315;
 const upstairs = (v: PlanView) => lvl(v) === 1 && px(v) >= 2625 && px(v) <= 2645;
-const started = (v: PlanView) => v.quest(ID) === 'started';
-const R = { onFail: 'continue', maxFails: 6 } as const;
+const started = (v: PlanView) => questStarted(v, ID);
+const R = F(6);
+const M3 = { maxFails: 3 };
+const M4 = { maxFails: 4 };
 
-const KANGAI = { npc: '^Kangai Mau$', at: { x: 2791, z: 3182, tolerance: 3 } };
+const KANGAI = { npc: '^Kangai Mau$', at: at(2791, 3182, 3) };
+const gangplank = (name: string, x: number, z: number, when: (v: PlanView) => boolean) =>
+    locOp(name, '^Gangplank$', 'Cross', undefined, when, M3, { tile: tile(x, z, 1) });
+const AT_STAIRS = at(2631, 3325, 1, 0);
 
-export default definePlan({
+export default questPlan(ID, {
     name: 'tribal-totem',
     description:
         'Tribal Totem: Kangai Mau, ship to Ardougne, RPDT crate label swapped, Cromperty teleport into Handelmort Mansion, KURT door, trapped stairs searched, chest, ship back, Kangai Mau.',
-    requires: { ...QUEST_TAB_REQUIRED },
     // The quest tab, the totem and its label, and the side of the sea or the mansion floor the bot is on.
     progress: v =>
         [
@@ -43,179 +42,104 @@ export default definePlan({
             has(v, TOTEM) ? 'totem' : '',
             inMansion(v) ? 'mansion' : upstairs(v) ? 'upstairs' : brimhaven(v) ? 'brimhaven' : 'ardougne',
         ].join('|'),
-    until: v => v.questDone(ID),
     phases: [
-        phase(
-            talk,
-            { ...KANGAI },
-            {
-                name: 'finish',
-                when: v => has(v, TOTEM) && brimhaven(v) && lvl(v) === 0,
-                maxFails: 4,
-            },
+        talkTo('finish', { ...KANGAI }, v => has(v, TOTEM) && brimhaven(v) && lvl(v) === 0, M4),
+        gangplank('disembark-brimhaven', 2774, 3234, v => onDeck(v) && brimhaven(v)),
+        locOp('down', '^Stair', '^Climb-down$', undefined, v => has(v, TOTEM) && upstairs(v), M3, {
+            tile: tile(2631, 3322, 1),
+        }),
+        walk(
+            'leave',
+            { x: 2679, z: 3275, level: 0 },
+            v => has(v, TOTEM) && px(v) >= 2625 && px(v) <= 2645 && pz(v) >= 3315,
+            M3,
+            { tolerance: 3, minFood: 0 },
         ),
-        phase(
-            interact,
-            { target: 'loc', name: '^Gangplank$', option: 'Cross', tile: { x: 2774, z: 3234, level: 1 } },
-            { name: 'disembark-brimhaven', when: v => onDeck(v) && brimhaven(v), maxFails: 3 },
+        talkTo(
+            'sail-home',
+            { npc: '^Captain Barnaby$', at: at(2679, 3275, 3) },
+            v => has(v, TOTEM) && ardougne(v) && lvl(v) === 0,
+            M4,
+            { choices: ['Yes please'], travels: true },
         ),
-        phase(
-            interact,
-            { target: 'loc', name: '^Stair', option: '^Climb-down$', tile: { x: 2631, z: 3322, level: 1 } },
-            { name: 'down', when: v => has(v, TOTEM) && upstairs(v), maxFails: 3 },
-        ),
-        phase(
-            travel,
-            { to: { x: 2679, z: 3275, level: 0 }, tolerance: 3, minFood: 0 },
-            {
-                name: 'leave',
-                when: v => has(v, TOTEM) && px(v) >= 2625 && px(v) <= 2645 && (v.state.player?.worldZ ?? 0) >= 3315,
-                maxFails: 3,
-            },
-        ),
-        phase(
-            talk,
-            {
-                npc: '^Captain Barnaby$',
-                at: { x: 2679, z: 3275, tolerance: 3 },
-                choices: ['Yes please'],
-                travels: true,
-            },
-            { name: 'sail-home', when: v => has(v, TOTEM) && ardougne(v) && lvl(v) === 0, maxFails: 4 },
-        ),
-        phase(
-            travel,
-            { to: { x: 2638, z: 3323, level: 1 }, tolerance: 1, minFood: 0 },
-            { name: 'to-chest', when: v => upstairs(v) && v.runs('to-chest') === 0 && !has(v, TOTEM), maxFails: 3 },
+        walk(
+            'to-chest',
+            { x: 2638, z: 3323, level: 1 },
+            v => upstairs(v) && v.runs('to-chest') === 0 && !has(v, TOTEM),
+            M3,
+            { tolerance: 1, minFood: 0 },
         ),
         // The chest: Open turns it into the open chest, whose Search lags the Open (a failing Search first).
-        phase(
-            interact,
-            { target: 'loc', name: '^Chest$', option: '^Search$' },
-            {
-                name: 'search-chest',
-                when: v => v.runs('step-back') > 0 && !has(v, TOTEM),
-                ...R,
-            },
-        ),
+        locOp('search-chest', '^Chest$', '^Search$', undefined, v => ran(v, 'step-back') && !has(v, TOTEM), R),
         // A step away and back lets the open chest's Search show (it lags the Open by more than 10 s standing still).
-        phase(
-            travel,
-            { to: { x: 2638, z: 3321, level: 1 }, tolerance: 1, minFood: 0 },
-            {
-                name: 'step-back',
-                when: v => v.runs('open-chest') > 0 && v.runs('step-back') === 0 && !has(v, TOTEM),
-                ...R,
-            },
+        walk(
+            'step-back',
+            { x: 2638, z: 3321, level: 1 },
+            v => ran(v, 'open-chest') && v.runs('step-back') === 0 && !has(v, TOTEM),
+            R,
+            { tolerance: 1, minFood: 0 },
         ),
-        phase(
-            interact,
-            { target: 'loc', name: '^Chest$', option: '^Open$' },
-            {
-                name: 'open-chest',
-                when: v => v.runs('to-chest') > 0 && v.runs('open-chest') === 0 && !has(v, TOTEM),
-                ...R,
-            },
+        openLoc(
+            'open-chest',
+            '^Chest$',
+            undefined,
+            v => ran(v, 'to-chest') && v.runs('open-chest') === 0 && !has(v, TOTEM),
+            R,
         ),
-        phase(
-            interact,
-            { target: 'loc', name: '^Stairs$', option: '^Climb-up$', at: { x: 2631, z: 3325, level: 0, tolerance: 1 } },
-            {
-                name: 'climb',
-                when: v => v.runs('trap') > 0 && v.runs('climb') === 0 && lvl(v) === 0 && !has(v, TOTEM),
-                maxFails: 3,
-            },
+        stairs(
+            'climb',
+            '^Stairs$',
+            '^Climb-up$',
+            AT_STAIRS,
+            v => ran(v, 'trap') && v.runs('climb') === 0 && lvl(v) === 0 && !has(v, TOTEM),
+            M3,
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Stairs$',
-                option: '^Investigate$',
-                at: { x: 2631, z: 3325, level: 0, tolerance: 1 },
-            },
-            { name: 'trap', when: v => v.runs('door') > 0 && v.runs('trap') === 0, maxFails: 3 },
-        ),
+        locOp('trap', '^Stairs$', '^Investigate$', AT_STAIRS, v => ran(v, 'door') && v.runs('trap') === 0, M3),
         phase(
             combolock,
             { door: 'tribal' },
-            {
-                name: 'door',
-                when: v => inMansion(v) && v.runs('approach') > 0 && v.runs('door') === 0,
-                maxFails: 3,
-            },
+            { name: 'door', when: v => inMansion(v) && ran(v, 'approach') && v.runs('door') === 0, ...M3 },
         ),
-        phase(
-            travel,
-            { to: { x: 2634, z: 3322, level: 0 }, tolerance: 1, minFood: 0 },
-            { name: 'approach', when: v => inMansion(v) && v.runs('approach') === 0, maxFails: 3 },
+        walk('approach', { x: 2634, z: 3322, level: 0 }, v => inMansion(v) && v.runs('approach') === 0, M3, {
+            tolerance: 1,
+            minFood: 0,
+        }),
+        talkTo(
+            'teleport',
+            { npc: '^Wizard Cromperty$', at: at(2683, 3326, 3) },
+            v => ran(v, 'employee') && v.runs('teleport') === 0,
+            M3,
+            { choices: ['So what have you invented', 'Can I be teleported', 'Yes, that sounds good'] },
         ),
-        phase(
-            talk,
-            {
-                npc: '^Wizard Cromperty$',
-                at: { x: 2683, z: 3326, tolerance: 3 },
-                choices: ['So what have you invented', 'Can I be teleported', 'Yes, that sounds good'],
-            },
-            { name: 'teleport', when: v => v.runs('employee') > 0 && v.runs('teleport') === 0, maxFails: 3 },
+        talkTo(
+            'employee',
+            { npc: '^RPDT employee$', at: at(2645, 3274, 4) },
+            v => ran(v, 'mark') && v.runs('employee') === 0,
+            M4,
+            { choices: ['when are you going to deliver'] },
         ),
-        phase(
-            talk,
-            {
-                npc: '^RPDT employee$',
-                at: { x: 2645, z: 3274, tolerance: 4 },
-                choices: ['when are you going to deliver'],
-            },
-            { name: 'employee', when: v => v.runs('mark') > 0 && v.runs('employee') === 0, maxFails: 4 },
+        interactUse('mark', { id: LABEL }, '^Crate$', undefined, v => has(v, LABEL) && v.runs('mark') === 0, M3, {
+            tile: tile(2650, 3271, 0),
+        }),
+        locOp(
+            'label',
+            '^Crate$',
+            '^Investigate$',
+            at(2649, 3273, 2),
+            v => started(v) && ardougne(v) && lvl(v) === 0 && !has(v, LABEL) && v.runs('mark') === 0,
+            M3,
+            { tile: tile(2650, 3273, 0) },
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Crate$',
-                use: { item: { id: LABEL } },
-                tile: { x: 2650, z: 3271, level: 0 },
-            },
-            {
-                name: 'mark',
-                when: v => has(v, LABEL) && v.runs('mark') === 0,
-                maxFails: 3,
-            },
+        gangplank('disembark-ardougne', 2683, 3269, v => onDeck(v) && ardougne(v)),
+        talkTo(
+            'sail-out',
+            { npc: '^Customs officer$', at: at(2772, 3228, 3) },
+            v => started(v) && brimhaven(v) && lvl(v) === 0 && !has(v, TOTEM),
+            M4,
+            { choices: ['Can I journey', 'Search away', '^Ok'], travels: true },
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Crate$',
-                option: '^Investigate$',
-                tile: { x: 2650, z: 3273, level: 0 },
-                at: { x: 2649, z: 3273, tolerance: 2 },
-            },
-            {
-                name: 'label',
-                when: v => started(v) && ardougne(v) && lvl(v) === 0 && !has(v, LABEL) && v.runs('mark') === 0,
-                maxFails: 3,
-            },
-        ),
-        phase(
-            interact,
-            { target: 'loc', name: '^Gangplank$', option: 'Cross', tile: { x: 2683, z: 3269, level: 1 } },
-            { name: 'disembark-ardougne', when: v => onDeck(v) && ardougne(v), maxFails: 3 },
-        ),
-        phase(
-            talk,
-            {
-                npc: '^Customs officer$',
-                at: { x: 2772, z: 3228, tolerance: 3 },
-                choices: ['Can I journey', 'Search away', '^Ok'],
-                travels: true,
-            },
-            { name: 'sail-out', when: v => started(v) && brimhaven(v) && lvl(v) === 0 && !has(v, TOTEM), maxFails: 4 },
-        ),
-        phase(
-            talk,
-            { ...KANGAI, choices: ["I'm in search of adventure", 'Ok, I will get it back'] },
-            { name: 'start', when: v => v.quest(ID) === 'none', maxFails: 3 },
-        ),
+        talkTo('start', KANGAI, v => v.quest(ID) === 'none', M3, {
+            choices: ["I'm in search of adventure", 'Ok, I will get it back'],
+        }),
     ],
 });

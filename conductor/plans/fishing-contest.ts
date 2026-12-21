@@ -7,82 +7,63 @@
 // the 3rd catch makes Bonzo hand over the trophy); the trophy to the dwarf completes it.
 // Start save: lib:fishing-contest-start (Fishing 15, Fishing rod, Spade, Garlic, 100 coins, at 2810,3480).
 // Restart-safe: gates read held items and position, never run counts (except the one-shot Bonzo entry).
-import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
-import { QUEST_TAB_REQUIRED } from '@conductor/lib/quests';
+import { phase, type PlanView } from '@conductor/lib/plan';
+import { at, dialog, F, interactUse, locOp, openLoc, talkTo, tile, walk } from '@conductor/plans/lib/phases';
+import { progressFlags, questPlan } from '@conductor/plans/lib/quest-plan';
+import { box, dialogOpen, has, inCombat as fighting, lastIs, px, pz } from '@conductor/plans/lib/view';
 import combat from '@conductor/tasks/combat';
 import interact from '@conductor/tasks/interact';
-import travel from '@conductor/tasks/travel';
-import talk from '@conductor/tasks/talk';
 
 const ID = 'fishingcompo';
 const WORMS = 6;
 const n = (v: PlanView, name: string) => v.inv(name);
-const px = (v: PlanView) => v.state.player?.worldX ?? 0;
-const pz = (v: PlanView) => v.state.player?.worldZ ?? 0;
-const inside = (v: PlanView) => px(v) >= 2625 && px(v) <= 2642 && pz(v) >= 3430 && pz(v) <= 3450;
-const inWood = (v: PlanView) => px(v) >= 2620 && px(v) <= 2661 && pz(v) >= 3485 && pz(v) <= 3503;
+const inside = (v: PlanView) => box(v, 2625, 2642, 3430, 3450);
+const inWood = (v: PlanView) => box(v, 2620, 2661, 3485, 3503);
 const nearRail = (v: PlanView) => Math.abs(px(v) - 2664) <= 4 && Math.abs(pz(v) - 3500) <= 4;
 const out = (v: PlanView) => px(v) >= 2663 && pz(v) >= 3475;
-const fighting = (v: PlanView) => v.state.player?.combat.inCombat === true;
 const pass = (v: PlanView) => n(v, 'Fishing pass');
 const worms = (v: PlanView) => n(v, 'Red vine worm');
 const trophy = (v: PlanView) => n(v, 'Fishing trophy');
+const M3 = { maxFails: 3 };
 
-const dwarf = { npc: '^Mountain Dwarf$', at: { x: 2821, z: 3487, tolerance: 2 } };
+const dwarf = { npc: '^Mountain Dwarf$', at: at(2821, 3487, 2) };
+/** One defend phase per attacker in the wood, the same fight but its target. */
+const defend = (name: string, target: string) =>
+    phase(
+        combat,
+        {
+            target,
+            skill: 'Strength',
+            allowMaxed: true,
+            targetRange: 'visible',
+            area: { x: 2655, z: 3485, radius: 40 },
+            food: ['Swordfish'],
+            eatBelow: 0.5,
+            maxLevelGap: 20,
+        },
+        { name, when: v => fighting(v), until: v => !fighting(v), ...F(4) },
+    );
+const squeeze = (name: string, atX: number, when: (v: PlanView) => boolean) =>
+    locOp(name, '^Loose Railing$', '^Squeeze-through$', at(atX, 3500), when, M3);
 
-export default definePlan({
+export default questPlan(ID, {
     name: 'fishing-contest',
     description:
         'Fishing Contest: dwarf start, red vine worms from McGrubor Wood, Morris gate, Bonzo entry, garlic in the pipe, fish giant carp at the pipes, trophy to the dwarf.',
-    requires: { ...QUEST_TAB_REQUIRED },
-    until: v => v.questDone(ID),
     // The quest tab and the pass, worms, garlic and trophy: fishing and digging cycles do not count.
     progress: v =>
-        [
-            v.quest(ID),
-            pass(v) > 0 ? 'pass' : '',
-            worms(v) >= WORMS ? 'worms' : '',
-            n(v, 'Garlic') > 0 ? 'garlic' : '',
-            inside(v) ? 'inside' : '',
-            trophy(v) > 0 ? 'trophy' : '',
-        ].join('|'),
+        progressFlags(v, ID, [
+            ['pass', w => pass(w) > 0],
+            ['worms', w => worms(w) >= WORMS],
+            ['garlic', w => has(w, 'Garlic')],
+            ['inside', inside],
+            ['trophy', w => trophy(w) > 0],
+        ]),
     phases: [
-        phase(talk, { continue: true }, { name: 'dialog', when: v => v.state.dialog.isOpen, onFail: 'continue' }),
-        phase(
-            combat,
-            {
-                target: 'Forester',
-                skill: 'Strength',
-                allowMaxed: true,
-                targetRange: 'visible',
-                area: { x: 2655, z: 3485, radius: 40 },
-                food: ['Swordfish'],
-                eatBelow: 0.5,
-                maxLevelGap: 20,
-            },
-            {
-                name: 'defend-forester',
-                when: v => fighting(v),
-                until: v => !fighting(v),
-                onFail: 'continue',
-                maxFails: 4,
-            },
-        ),
-        phase(
-            combat,
-            {
-                target: 'Guard dog',
-                skill: 'Strength',
-                allowMaxed: true,
-                targetRange: 'visible',
-                area: { x: 2655, z: 3485, radius: 40 },
-                food: ['Swordfish'],
-                eatBelow: 0.5,
-                maxLevelGap: 20,
-            },
-            { name: 'defend-guard', when: v => fighting(v), until: v => !fighting(v), onFail: 'continue', maxFails: 4 },
-        ),
-        phase(talk, { ...dwarf }, { name: 'turn-in', when: v => trophy(v) > 0, maxFails: 3 }),
+        dialog('dialog', v => dialogOpen(v), { onFail: 'continue' }),
+        defend('defend-forester', 'Forester'),
+        defend('defend-guard', 'Guard dog'),
+        talkTo('turn-in', { ...dwarf }, v => trophy(v) > 0, M3),
         phase(
             interact,
             {
@@ -90,143 +71,85 @@ export default definePlan({
                 name: '^Fishing spot$',
                 option: '^Fish$',
                 expect: 'You catch',
-                tile: { x: 2637, z: 3444 },
-                at: { x: 2637, z: 3443, tolerance: 1 },
+                tile: tile(2637, 3444),
+                at: at(2637, 3443),
             },
             {
                 name: 'fish',
-                onFail: 'continue',
                 when: v =>
                     inside(v) && (v.runs('garlic') > 0 || n(v, 'Garlic') === 0) && worms(v) > 0 && trophy(v) === 0,
-                maxFails: 4,
+                ...F(4),
             },
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Wall Pipe$',
-                use: { item: '^Garlic$' },
-                at: { x: 2637, z: 3444, tolerance: 1 },
-            },
-            {
-                name: 'garlic',
-                when: v => inside(v) && n(v, 'Garlic') > 0 && v.runs('bonzo') > 0 && v.runs('garlic') === 0,
-                maxFails: 3,
-            },
+        interactUse(
+            'garlic',
+            '^Garlic$',
+            '^Wall Pipe$',
+            at(2637, 3444),
+            v => inside(v) && has(v, 'Garlic') && v.runs('bonzo') > 0 && v.runs('garlic') === 0,
+            M3,
         ),
-        phase(
-            talk,
-            {
-                npc: '^Bonzo$',
-                at: { x: 2640, z: 3439, tolerance: 1 },
-                choices: ["I'll enter the competition"],
-            },
-            { name: 'bonzo', when: v => inside(v) && n(v, 'Garlic') > 0 && v.runs('bonzo') === 0, maxFails: 3 },
+        talkTo(
+            'bonzo',
+            { npc: '^Bonzo$', at: at(2640, 3439) },
+            v => inside(v) && has(v, 'Garlic') && v.runs('bonzo') === 0,
+            M3,
+            { choices: ["I'll enter the competition"] },
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Gate$',
-                option: '^Open$',
-                tile: { x: 2642, z: 3441 },
-                at: { x: 2644, z: 3441, tolerance: 1 },
-            },
-            {
-                name: 'gate',
-                when: v => !inside(v) && !inWood(v) && !out(v) && pass(v) > 0 && worms(v) >= WORMS && trophy(v) === 0,
-                maxFails: 3,
-            },
+        openLoc(
+            'gate',
+            '^Gate$',
+            at(2644, 3441),
+            v => !inside(v) && !inWood(v) && !out(v) && pass(v) > 0 && worms(v) >= WORMS && trophy(v) === 0,
+            M3,
+            tile(2642, 3441),
         ),
         // The view lags a step after a squeeze: walk on from the railing before the next choice.
-        phase(
-            travel,
-            { to: { x: 2658, z: 3500 }, tolerance: 1 },
-            { name: 'settle-in', when: v => v.last?.phase === 'squeeze-in' },
-        ),
-        phase(
-            travel,
-            { to: { x: 2664, z: 3500 }, tolerance: 1 },
-            { name: 'settle-out', when: v => v.last?.phase === 'squeeze-out' },
-        ),
+        walk('settle-in', { x: 2658, z: 3500 }, v => lastIs(v, 'squeeze-in'), undefined, { tolerance: 1 }),
+        walk('settle-out', { x: 2664, z: 3500 }, v => lastIs(v, 'squeeze-out'), undefined, { tolerance: 1 }),
         // Out of the wood the way in, in reverse, so the walker never plans through the locked gate (2649-2650,3469).
-        phase(
-            travel,
-            { to: { x: 2675, z: 3465 }, tolerance: 2, waypoints: [{ x: 2680, z: 3485 }] },
-            { name: 'exit', when: v => out(v) && !inside(v) && worms(v) >= WORMS && pass(v) > 0, maxFails: 3 },
+        walk('exit', { x: 2675, z: 3465 }, v => out(v) && !inside(v) && worms(v) >= WORMS && pass(v) > 0, M3, {
+            tolerance: 2,
+            waypoints: [{ x: 2680, z: 3485 }],
+        }),
+        locOp(
+            'dig',
+            '^Vine$',
+            '^Check$',
+            at(2630, 3495, 6),
+            v => pass(v) > 0 && worms(v) < WORMS && inWood(v),
+            { maxFails: 6 },
+            { expect: 'You find a red vine worm' },
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Vine$',
-                option: '^Check$',
-                expect: 'You find a red vine worm',
-                at: { x: 2630, z: 3495, tolerance: 6 },
-            },
-            { name: 'dig', when: v => pass(v) > 0 && worms(v) < WORMS && inWood(v), maxFails: 6 },
-        ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Loose Railing$',
-                option: '^Squeeze-through$',
-                at: { x: 2660, z: 3500, tolerance: 1 },
-            },
-            {
-                name: 'squeeze-out',
-                when: v => inWood(v) && worms(v) >= WORMS && v.last?.phase !== 'squeeze-out',
-                maxFails: 3,
-            },
-        ),
+        squeeze('squeeze-out', 2660, v => inWood(v) && worms(v) >= WORMS && !lastIs(v, 'squeeze-out')),
         // The Forester's gate (2649,3469) is locked, so the walker must come to the railing around the east side.
-        phase(
-            travel,
+        walk(
+            'approach',
+            { x: 2664, z: 3500 },
+            v => pass(v) > 0 && worms(v) < WORMS && !inWood(v) && !inside(v) && !nearRail(v),
+            M3,
             {
-                to: { x: 2664, z: 3500 },
                 tolerance: 1,
                 waypoints: [
                     { x: 2675, z: 3465 },
                     { x: 2680, z: 3485 },
                 ],
             },
-            {
-                name: 'approach',
-                when: v => pass(v) > 0 && worms(v) < WORMS && !inWood(v) && !inside(v) && !nearRail(v),
-                maxFails: 3,
-            },
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Loose Railing$',
-                option: '^Squeeze-through$',
-                at: { x: 2664, z: 3500, tolerance: 1 },
-            },
-            {
-                name: 'squeeze-in',
-                when: v =>
-                    pass(v) > 0 && worms(v) < WORMS && !inWood(v) && !inside(v) && v.last?.phase !== 'squeeze-in',
-                maxFails: 3,
-            },
+        squeeze(
+            'squeeze-in',
+            2664,
+            v => pass(v) > 0 && worms(v) < WORMS && !inWood(v) && !inside(v) && !lastIs(v, 'squeeze-in'),
         ),
-        phase(
-            talk,
-            {
-                ...dwarf,
-                choices: [
-                    'wondering what was down',
-                    'Why not',
-                    'If you were my friend',
-                    "let's be friends",
-                    'how am I meant',
-                    'Fortunately',
-                ],
-            },
-            { name: 'start', when: v => pass(v) === 0 && v.quest(ID) !== 'done' && trophy(v) === 0 },
-        ),
+        talkTo('start', dwarf, v => pass(v) === 0 && v.quest(ID) !== 'done' && trophy(v) === 0, undefined, {
+            choices: [
+                'wondering what was down',
+                'Why not',
+                'If you were my friend',
+                "let's be friends",
+                'how am I meant',
+                'Fortunately',
+            ],
+        }),
     ],
 });
