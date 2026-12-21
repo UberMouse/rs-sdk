@@ -7,7 +7,7 @@ import type { TaskResult, TaskStatus } from '../task';
 import type { PlanEnd, RunPlanOptions } from './run';
 import { idleSignature, stableSignature } from './settle';
 
-const DEFAULT_MAX_FAILS = 3;
+export const DEFAULT_MAX_FAILS = 3;
 const DEFAULT_MAX_IDLE_PHASES = 3;
 /**
  * The same phase ending `done` this many times in a row, each leaving the world as it found it apart from coins, fails

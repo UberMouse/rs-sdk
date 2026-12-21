@@ -243,13 +243,16 @@ describe('a stage condition is declared once and shared', () => {
     test('a step with its options or its when given twice, or skip and max, throws', () => {
         expect(() => build(up('u', [1, 2], { max: 4 }, { skip: 2 }))).toThrow(/options once/);
         expect(() => build(up('u', [1, 2], 'Knife', { if: 'Rune axe' }))).toThrow(/twice/);
-        expect(() => build(up('u', [1, 2], { skip: 2, max: 3 }))).toThrow(/not both/);
+        expect(() => build(up('u', [1, 2], { skip: 2, max: 3 }))).toThrow(/one of skip, max and retry/);
         expect(() => questSteps(ID, { name: 'qs', steps: [cont('a')], fails: { skip: 1, max: 2 } })).toThrow(
-            /not both/,
+            /one of skip, max and retry/,
         );
         expect(() => questSteps(ID, { name: 'qs', steps: [cont('a')], flags: {}, progress: () => 'x' })).toThrow(
             /not both/,
         );
+    });
+    test('retry tries the phase again at once', () => {
+        expect(build(up('u', [1, 2], { retry: 3 }))[0]).toMatchObject({ onFail: 'retry', maxFails: 3 });
     });
     test('tol 0 and wait 0 are kept', () => {
         expect(build(go('g', [1, 2], { tol: 0 }))[0]?.params).toEqual({ to: { x: 1, z: 2 }, tolerance: 0 });

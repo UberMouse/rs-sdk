@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { Recorder } from '../../core/drivers/recording';
 import { definePlan, phase, type PlanDef, type PlanView } from '../../lib/plan';
 import {
+    compareDecisions,
     comparePlans,
     type CorpusState,
     planPoints,
@@ -46,7 +47,7 @@ interface Variant {
     toLevel?: boolean;
     spot?: { x: number; z: number; radius: number; level?: number };
     bWhen?: (v: PlanView) => boolean;
-    onFail?: 'fail' | ((r: TaskResult) => 'fail' | 'continue');
+    onFail?: 'fail' | 'continue' | ((r: TaskResult) => 'fail' | 'continue');
 }
 
 /** A two-phase plan; each test changes one thing about it. */
@@ -135,6 +136,26 @@ describe('comparePlans', () => {
     test('the same seed gives the same cases; another seed other ones', () => {
         expect(seeded(7)).toEqual(seeded(7));
         expect(seeded(7).differences).not.toEqual(seeded(8).differences);
+    });
+});
+
+const decide = (base: PlanDef, head: PlanDef) =>
+    compareDecisions(base, head, { states: STATES, sources: [SOURCE], randomCases: 300 }).differences;
+
+describe('compareDecisions', () => {
+    test('phases that exclude each other may be reordered', () => {
+        const apart: Variant = { bWhen: v => v.inv('Bronze axe') === 0 };
+        expect(decide(plan(apart), plan({ ...apart, order: 'ba' }))).toEqual([]);
+    });
+
+    test('phases that overlap may not', () => {
+        const d = decide(plan({ bWhen: () => true }), plan({ bWhen: () => true, order: 'ba' }));
+        expect(d).toEqual([expect.stringContaining('behaviour: next phase:')]);
+    });
+
+    test('the chosen phase is compared with its params and fail rule', () => {
+        expect(decide(plan(), plan({ toX: 3223 }))).toEqual([expect.stringContaining('next phase')]);
+        expect(decide(plan(), plan({ onFail: 'continue' }))).toContainEqual(expect.stringContaining('next phase'));
     });
 });
 

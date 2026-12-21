@@ -246,6 +246,8 @@ export interface O {
     /** `F(n)`; `true` is `{ onFail: 'continue' }` with no failure limit. */
     skip?: number | true;
     max?: number;
+    /** Failures in a row it is tried again after, at once. */
+    retry?: number;
     /** No fail options at all, not even the plan's default. */
     bare?: boolean;
     until?: Predicate;
@@ -261,9 +263,11 @@ const conj = (cs: readonly Cond[]): Predicate | undefined =>
 function failsOf(f: {
     skip?: number | true;
     max?: number;
+    retry?: number;
     bare?: boolean;
 }): Pick<Opts, 'onFail' | 'maxFails'> | undefined {
-    if (f.skip !== undefined && f.max !== undefined) throw new Error('skip or max, not both');
+    if ([f.skip, f.max, f.retry].filter(x => x !== undefined).length > 1) throw new Error('one of skip, max and retry');
+    if (f.retry !== undefined) return { onFail: 'retry', maxFails: f.retry };
     if (f.bare && (f.skip !== undefined || f.max !== undefined)) throw new Error('a bare step sets no skip or max');
     return f.bare
         ? {}

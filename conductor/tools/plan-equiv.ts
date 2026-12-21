@@ -1,12 +1,14 @@
 // Checks that plans are unchanged in behaviour against a git ref: the equivalence proof of a plan refactor.
 //
-//   bun conductor/tools/plan-equiv.ts --base <ref> [<plan file>...] [--seed N] [--cases N]
+//   bun conductor/tools/plan-equiv.ts --base <ref> [<plan file>...] [--decisions] [--seed N] [--cases N]
 //
 // No file: every plan in conductor/plans/. Each file's version at <ref> (`git show <ref>:<path>`) is written to the
 // git-ignored conductor/runs/plan-equiv/<sha>/ and loaded beside the working-tree version; lib/plan-equiv.ts compares
 // the two (structure, then every predicate over a seeded corpus: the plan's recordings from conductor/runs in this
 // checkout and the main one, with varied context and states built from the sources' literals). `--cases` sets the
 // random cases per plan (default DEFAULT_RANDOM_CASES), `--seed` the corpus seed (default DEFAULT_SEED).
+// `--decisions` compares only what the runner would do on each case (the phase chosen, its params and fail rules), for a
+// plan whose phases were reordered or re-expressed.
 // Prints `<plan>: <difference>` per difference and a final `plan-equiv: ...` summary line; exits 1 on any difference
 // or a plan that won't load, 2 on usage.
 import { execFileSync } from 'node:child_process';
@@ -15,6 +17,7 @@ import { basename, dirname, join, relative, resolve } from 'node:path';
 import { REPO_ROOT } from '../lib/env';
 import { isPlan, type PlanDef } from '../lib/plan';
 import {
+    compareDecisions,
     comparePlans,
     type CorpusState,
     DEFAULT_RANDOM_CASES,
@@ -25,12 +28,14 @@ import {
 } from '../lib/plan-equiv';
 import { errMessage, fail } from '../lib/util';
 
-const USAGE = 'usage: bun conductor/tools/plan-equiv.ts --base <ref> [<plan file>...] [--seed N] [--cases N]';
+const USAGE =
+    'usage: bun conductor/tools/plan-equiv.ts --base <ref> [<plan file>...] [--decisions] [--seed N] [--cases N]';
 const PLANS_DIR = join(REPO_ROOT, 'conductor/plans');
 
 let baseRef: string | undefined;
 let seed = DEFAULT_SEED;
 let randomCases = DEFAULT_RANDOM_CASES;
+let decisions = false;
 const given: string[] = [];
 const argv = process.argv.slice(2);
 for (let i = 0; i < argv.length; i++) {
@@ -41,6 +46,7 @@ for (let i = 0; i < argv.length; i++) {
         return n;
     };
     if (a === '--base') baseRef = argv[++i];
+    else if (a === '--decisions') decisions = true;
     else if (a === '--seed') seed = num();
     else if (a === '--cases') randomCases = num();
     else if (a.startsWith('--')) fail(`unknown option ${a}\n${USAGE}`, 2);
@@ -114,7 +120,7 @@ for (const file of files) {
     const own: CorpusState[] = recordingStates(recs, seededRng(seed));
     if (own.length) withRecordings++;
     realStates += own.length;
-    const result = comparePlans(base, head, {
+    const result = (decisions ? compareDecisions : comparePlans)(base, head, {
         states: [...own, ...shared],
         sources: [baseSource, readFileSync(file, 'utf8')],
         seed,

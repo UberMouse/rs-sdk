@@ -15,7 +15,8 @@ import { basename, dirname, join } from 'node:path';
 import ts from 'typescript';
 import type { BotWorldState, GameMessage, InventoryItem } from '../../sdk/types';
 import { type Rec, readRecording, StateDecoder } from '../core/drivers/recording';
-import { type PlanDef, type PlanView, planParams } from './plan';
+import { type Phase, type PlanDef, type PlanView, planParams } from './plan';
+import { DEFAULT_MAX_FAILS } from './plan/rails';
 import { planView } from './plan/view';
 import { QUESTS } from './quests';
 import { slayerKey, type SlayerTask } from './slayer';
@@ -657,9 +658,7 @@ const outcome = (f: () => unknown, asBool: boolean): string => {
 
 /** Each predicate's outcome on one case, keyed by what it is. */
 function evaluate(def: PlanDef, c: Case): Map<string, string> {
-    const summaries = new Map(def.phases.map(p => [p.name, { runs: c.runs(p.name) }]));
-    const journal = { text: (id: string) => c.journal.get(id)?.text, age: (id: string) => c.journal.get(id)?.age };
-    const v = planView(c.state, { def, summaries, last: c.last, bank: c.bank, journal, slayer: c.slayer });
+    const v = viewOfCase(def, c);
     const out = new Map<string, string>();
     for (const [k, pred] of Object.entries(def.requires ?? {}))
         out.set(
@@ -737,14 +736,80 @@ function onFails(def: PlanDef, results: TaskResult[]): Map<string, string[]> {
     return out;
 }
 
+const viewOfCase = (def: PlanDef, c: Case): PlanView => {
+    const summaries = new Map(def.phases.map(p => [p.name, { runs: c.runs(p.name) }]));
+    const journal = { text: (id: string) => c.journal.get(id)?.text, age: (id: string) => c.journal.get(id)?.age };
+    return planView(c.state, { def, summaries, last: c.last, bank: c.bank, journal, slayer: c.slayer });
+};
+
+/** What the runner does with a phase of this name's failures: `maxFails` counts only where a failure is survived. */
+const failRules = (def: PlanDef, p: Phase) => {
+    const onFail = p.onFail ?? def.defaults?.onFail ?? 'fail';
+    return onFail === 'fail' ? 'fail' : { onFail, maxFails: p.maxFails ?? def.defaults?.maxFails ?? DEFAULT_MAX_FAILS };
+};
+
+/**
+ * What the runner does next on one case, keyed by the question: which phase it chooses (one that just failed under
+ * 'continue' sits out) and all that decides how that runs, whether the plan is over, and whether the run in progress
+ * (the case's `last` phase) would be ended by its `until`. Phases never chosen, and the order of ones that exclude each
+ * other, do not show.
+ */
+function decide(def: PlanDef, c: Case): Map<string, string> {
+    const v = viewOfCase(def, c);
+    const last = def.phases.find(p => p.name === c.last?.phase);
+    const skip = last && c.last?.status !== 'done' && failRules(def, last) !== 'fail' ? last.name : null;
+    const chosen = () => {
+        const p = def.phases.find(x => x.name !== skip && (x.when?.(v) ?? true) && !x.until?.(v));
+        if (!p) return 'no phase applies';
+        const raw: unknown = typeof p.params === 'function' ? (p.params as (v: PlanView) => unknown)(v) : p.params;
+        const parsed = p.task.params.safeParse(raw ?? {});
+        return {
+            phase: p.name,
+            task: p.task.name,
+            params: parsed.success ? parsed.data : raw,
+            fails: failRules(def, p),
+            settle: p.settle ?? def.settle ?? true,
+            until: !!p.until,
+        };
+    };
+    return new Map([
+        ['until', outcome(() => def.until?.(v), true)],
+        ['requires', outcome(() => Object.values(def.requires ?? {}).every(f => f(v)), true)],
+        ['progress', outcome(() => def.progress?.(v), false)],
+        ['next phase', outcome(chosen, false)],
+        [`until of the running "${last?.name}"`, outcome(() => last?.until?.(v), true)],
+    ]);
+}
+
+/** The fields of a plan the runner reads outside its phases. */
+const PLAN_FIELDS = ['plan name', 'plan needs', 'plan bankNeeds', 'plan kit', 'plan method', 'plan has needsUnless'];
+
+/**
+ * As `comparePlans`, for a plan whose phases were reordered, merged or re-expressed: only what the runner would do is
+ * compared (see `decide`), not each phase's predicate on its own.
+ */
+export function compareDecisions(base: PlanDef, head: PlanDef, opts: EquivOptions): EquivReport {
+    return compare(base, head, opts, decide, k => PLAN_FIELDS.includes(k));
+}
+
 /** The differences between two versions of a plan: none means equal on every check and case. */
 export function comparePlans(base: PlanDef, head: PlanDef, opts: EquivOptions): EquivReport {
+    return compare(base, head, opts, evaluate, () => true);
+}
+
+function compare(
+    base: PlanDef,
+    head: PlanDef,
+    opts: EquivOptions,
+    judge: (def: PlanDef, c: Case) => Map<string, string>,
+    fields: (key: string) => boolean,
+): EquivReport {
     if (!opts.states.length) throw new Error('plan-equiv needs at least one corpus state');
     const differences: string[] = [];
     const sb = planStructure(base);
     const sh = planStructure(head);
     for (const k of new Set([...sb.keys(), ...sh.keys()]))
-        if (sb.get(k) !== sh.get(k))
+        if (fields(k) && sb.get(k) !== sh.get(k))
             differences.push(`structure: ${k}: base ${short(sb.get(k))}, head ${short(sh.get(k))}`);
 
     const rng = seededRng((opts.seed ?? DEFAULT_SEED) ^ hash(head.name));
@@ -760,8 +825,8 @@ export function comparePlans(base: PlanDef, head: PlanDef, opts: EquivOptions): 
     // An outcome of either version that no case gave before makes a case worth keeping (see generateCases).
     const seen = new Set<string>();
     const check = (c: Case): boolean => {
-        const eb = evaluate(base, c);
-        const eh = evaluate(head, c);
+        const eb = judge(base, c);
+        const eh = judge(head, c);
         let novel = false;
         for (const k of new Set([...eb.keys(), ...eh.keys()])) {
             const b = eb.get(k);
