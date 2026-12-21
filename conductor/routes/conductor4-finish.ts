@@ -1,7 +1,9 @@
 // conductor4's road to max: Prayer (in progress when the route was written), then the superheat block in the order its
-// gates need: Magic 66 by Wind Blast (the Magic Guild door), the natures, the banked iron ore, then superheat to Magic
-// and Smithing 99. Slayer and Herblore last: neither feeds another leg, so their order does not change the total;
-// Herblore is a placeholder until its plan is chosen.
+// gates need: Magic 66 by Wind Blast (the Magic Guild door), the natures and the Slayer teleport runes (both bought at
+// the Guild store, neither plan needs the other: the natures first, as superheat spends them sooner), the banked iron
+// ore, then superheat to Magic and Smithing 99. Then Herblore: Death Plateau and Troll Stronghold (which frees Mad
+// Eadgar) unlock Eadgar's Ruse (+275k), and the Taverley herb loop runs on to 99. Slayer last, unattended (roadmap §Now
+// row 5): nothing after it needs the bot.
 //
 // maxTicks: at least twice the leg's measured or modelled duration, in game ticks (each leg says its margin). A rate
 // per hour is converted at 18,000 ticks an hour (200 ms ticks, the faster engine rate), which over-counts the ticks of
@@ -19,6 +21,9 @@ const budget = (hours: number) => Math.ceil(2 * hours * TICKS_PER_HOUR);
 export const NATURES = 820;
 /** What `iron-ore-bank-khazard` banks (its ORE; routes.test.ts pins it to the plan's until). */
 export const ORE = 811;
+/** What `magic-guild-law-air` buys (its LAW and AIR; routes.test.ts pins them to the plan's until). */
+export const LAW = 400;
+export const AIR = 600;
 /** Magic XP a superheat cast gives on this server (roadmap §Now row 2, verified). */
 const XP_PER_CAST = 1325;
 
@@ -35,8 +40,8 @@ export const LEVEL_GOALS: Record<string, Readonly<Record<string, number>>> = {
     'prayer-to-99': { Prayer: 99 },
     'magic-to-66-blast': { Magic: 66 },
     'superheat-magic-smithing-99': { Magic: 99, Smithing: 99 },
-    'slayer-to-99-chaeldar': { Slayer: 99 },
     'herblore-to-99': { Herblore: 99 },
+    'slayer-to-99-chaeldar': { Slayer: 99 },
 };
 
 /** A level leg's until: every skill of its LEVEL_GOALS row at its level. */
@@ -47,6 +52,10 @@ const reached =
 
 /** The superheat leg's goal: past it the natures and ore legs are done whatever stock is left. */
 const superheatDone = reached('superheat-magic-smithing-99');
+/** The herb loop's goal: past it the quests are moot, as they are run only for Eadgar's Ruse's Herblore XP. */
+const herbloreDone = reached('herblore-to-99');
+/** Each quest leg: done in the quest tab (the plan's own end), or Herblore 99 already. */
+const quest = (id: string) => (v: PlanView) => herbloreDone(v) || v.questDone(id);
 
 export default defineRoute({
     name: 'conductor4-finish',
@@ -76,6 +85,19 @@ export default defineRoute({
             maxTicks: 3_000,
         },
         {
+            // The plan ends on the runes in the pack; the route ends on them banked or held. Only the Slayer leg spends them
+            // (its teleports, lib/slayer/rules.ts TELEPORT_RUNES) and it runs last, so once superheat and Herblore are
+            // done the leg stays met whatever Slayer has left of them.
+            name: 'law-air-magic-guild',
+            plan: 'magic-guild-law-air',
+            until: v =>
+                (superheatDone(v) && herbloreDone(v)) ||
+                ((v.bank('Law rune') ?? 0) + v.inv('Law rune') >= LAW &&
+                    (v.bank('Air rune') ?? 0) + v.inv('Air rune') >= AIR),
+            // unmeasured: the natures leg ends in the same store, so a bank trip and one visit with six trades
+            maxTicks: 3_000,
+        },
+        {
             name: 'iron-ore-khazard',
             plan: 'iron-ore-bank-khazard',
             until: v => superheatDone(v) || (v.bank('Iron ore') ?? 0) + v.inv('Iron ore') + castsSince66(v) >= ORE,
@@ -90,16 +112,44 @@ export default defineRoute({
             maxTicks: 15_000,
         },
         {
+            name: 'death-plateau',
+            plan: 'death-plateau',
+            until: quest('death'),
+            // the plan's proof run took 603 s from its start save (wiki/quests/death-plateau.md): at most ~3,000 ticks
+            // (200 ms), so over 3x; the dice game's bets vary
+            maxTicks: 10_000,
+        },
+        {
+            name: 'troll-stronghold',
+            plan: 'troll-stronghold',
+            until: quest('troll'),
+            // the proof run took ~460 s (wiki/quests/troll-stronghold.md, at most ~2,300 ticks) before the plan also freed
+            // Mad Eadgar and flicked prayers on Dad and the General; the plan as it is now is unmeasured in one run, so ~4x
+            maxTicks: 10_000,
+        },
+        {
+            name: 'eadgars-ruse',
+            plan: 'eadgars-ruse',
+            until: quest('eadgar'),
+            // unmeasured end to end (proven in segments): the roadmap prices it with Jungle Potion at ~1-1.3 h
+            maxTicks: budget(1.3),
+        },
+        {
+            // herblore-loop (Taverley) over herblore-edgeville: the A/B from one save measured ~79k vs ~81k Herblore/h, a tie
+            // within noise, and Taverley carries no Wilderness risk (wiki/skills/herblore.md). herblore-finish only brews
+            // banked Guam leaves: it is no loop to 99.
+            name: 'herblore-to-99',
+            plan: 'herblore-loop',
+            until: herbloreDone,
+            // ~669k Herblore left from the ~83 Eadgar's Ruse ends on, at ~79k/h (that A/B): ~8.5 h
+            maxTicks: budget(8.5),
+        },
+        {
             name: 'slayer-to-99-chaeldar',
             plan: 'slayer-chaeldar',
             until: reached('slayer-to-99-chaeldar'),
             // 846k Slayer left at ~144k/h (wiki/skills/slayer.md, reworked plan): ~5.9 h
             maxTicks: budget(6),
-        },
-        {
-            name: 'herblore-to-99',
-            skip: "herblore plan not written yet; Eadgar's Ruse first per roadmap §Now row 4, and the Edgeville herb loop is unmeasured",
-            until: reached('herblore-to-99'),
         },
     ],
 });

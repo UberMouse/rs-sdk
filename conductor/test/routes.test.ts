@@ -5,10 +5,10 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { REPO_ROOT } from '../lib/env';
 import { shortNeeds } from '../lib/plan/kit';
-import { nextLeg, type Leg, routeCheck, type RouteCheckRow, routeView } from '../lib/route';
+import { nextLeg, type Leg, routeCheck, routeView } from '../lib/route';
 import { lintRoute, loadRoute, loadRoutePlans } from '../lib/run-cli';
 import { xpForLevel } from '../lib/xp';
-import { LEVEL_GOALS, NATURES, ORE } from '../routes/conductor4-finish';
+import { AIR, LAW, LEVEL_GOALS, NATURES, ORE } from '../routes/conductor4-finish';
 import { world, type World } from './world';
 
 const ROADMAP = readFileSync(join(REPO_ROOT, 'conductor/roadmap.md'), 'utf8');
@@ -41,15 +41,20 @@ const at = (lvl: number, magicXp?: number): World =>
 const { def: route } = await loadRoute('conductor4-finish', REPO_ROOT);
 const { plans, errors } = await loadRoutePlans(route, REPO_ROOT);
 const leg = (name: string): Leg => route.legs.find(l => l.name === name)!;
+/** Every skill 99 but Herblore, at the ~83 Eadgar's Ruse ends on. */
+const herblore83 = () => at(99).skill('Herblore', 83, xpForLevel(83));
+/** The rune leg's until on `w` with `bank` (null: unknown). */
+const lawAirUntil = (w: World, bank: [string, number][] | null) =>
+    leg('law-air-magic-guild').until(routeView(w.build(), bank && new Map(bank)));
 
 describe('conductor4-finish', () => {
     test('every leg plan loads and the route lints clean', () => {
         expect(errors).toEqual([]);
         const { errors: lintErrors, warnings } = lintRoute(route, plans);
         expect(lintErrors).toEqual([]);
-        // Only the route's own findings are checked: the plans' own warnings (kit-assumed) and the shadow's shop caveat
-        // are tolerated, as the plans change under other authors and are fixed there.
-        expect(warnings.filter(w => !/^(shadow-optimistic: |leg "[^"]+": kit-assumed: )/.test(w))).toEqual([]);
+        // Only the route's own findings are checked: the plans' own warnings (each prefixed with its leg) and the shadow's
+        // shop caveat are tolerated, as the plans change under other authors and are fixed there.
+        expect(warnings.filter(w => !/^(shadow-optimistic: |leg "[^"]+": )/.test(w))).toEqual([]);
     });
 
     test('the legs run in the roadmap order, each on its promoted plan, each capped', () => {
@@ -57,12 +62,19 @@ describe('conductor4-finish', () => {
             ['prayer-to-99', 'prayer-99'],
             ['magic-to-66-blast', 'magic-blast-giants'],
             ['natures-magic-guild', 'magic-guild-natures'],
+            ['law-air-magic-guild', 'magic-guild-law-air'],
             ['iron-ore-khazard', 'iron-ore-bank-khazard'],
             ['superheat-magic-smithing-99', 'superheat-banked-west'],
+            ['death-plateau', 'death-plateau'],
+            ['troll-stronghold', 'troll-stronghold'],
+            ['eadgars-ruse', 'eadgars-ruse'],
+            ['herblore-to-99', 'herblore-loop'],
             ['slayer-to-99-chaeldar', 'slayer-chaeldar'],
-            ['herblore-to-99', null],
         ]);
-        for (const l of route.legs) if (l.skip === undefined) expect(l.maxTicks).toBeGreaterThan(0);
+        for (const l of route.legs) {
+            expect(l.skip).toBeUndefined();
+            expect(l.maxTicks).toBeGreaterThan(0);
+        }
     });
 
     test('each level goal is a roadmap row: 99 on a §Max route skill, or a step §Now names', () => {
@@ -83,17 +95,94 @@ describe('conductor4-finish', () => {
                 expect(until(routeView(reached.skill(s, n - 1, xpForLevel(n - 1)).build(), null))).toBe(false);
         }
         // every leg ending on levels is listed, so none escapes the check above
-        const stock = new Set(['natures-magic-guild', 'iron-ore-khazard']);
-        expect(route.legs.filter(l => !stock.has(l.name)).map(l => l.name)).toEqual(Object.keys(LEVEL_GOALS));
+        const notLevels = new Set([
+            'natures-magic-guild',
+            'law-air-magic-guild',
+            'iron-ore-khazard',
+            'death-plateau',
+            'troll-stronghold',
+            'eadgars-ruse',
+        ]);
+        expect(route.legs.filter(l => !notLevels.has(l.name)).map(l => l.name)).toEqual(Object.keys(LEVEL_GOALS));
     });
 
-    test('NATURES and ORE are what the plans themselves stop on', () => {
+    test('NATURES, ORE, LAW and AIR are what the plans themselves stop on', () => {
         const natures = plans.get(leg('natures-magic-guild'))!.def.until!;
         expect(natures(routeView(holding(at(66), 'Nature rune', NATURES).build(), null))).toBe(true);
         expect(natures(routeView(holding(at(66), 'Nature rune', NATURES - 1).build(), null))).toBe(false);
         const ore = plans.get(leg('iron-ore-khazard'))!.def.until!;
         expect(ore(routeView(at(66).build(), new Map([['Iron ore', ORE]])))).toBe(true);
         expect(ore(routeView(at(66).build(), new Map([['Iron ore', ORE - 1]])))).toBe(false);
+        const lawAir = plans.get(leg('law-air-magic-guild'))!.def.until!;
+        const runes = (law: number, air: number) =>
+            lawAir(routeView(holding(holding(at(66), 'Law rune', law), 'Air rune', air).build(), null));
+        expect(runes(LAW, AIR)).toBe(true);
+        expect(runes(LAW - 1, AIR)).toBe(false);
+        expect(runes(LAW, AIR - 1)).toBe(false);
+    });
+
+    describe('law-air-magic-guild until (Slayer teleport runes)', () => {
+        const until = lawAirUntil;
+
+        test('holds on both stocks banked, held, or split between them', () => {
+            expect(
+                until(at(66), [
+                    ['Law rune', LAW],
+                    ['Air rune', AIR],
+                ]),
+            ).toBe(true);
+            expect(
+                until(holding(at(66), 'Law rune', 8), [
+                    ['Law rune', LAW - 8],
+                    ['Air rune', AIR],
+                ]),
+            ).toBe(true);
+            expect(
+                until(holding(at(66), 'Law rune', 8), [
+                    ['Law rune', LAW - 9],
+                    ['Air rune', AIR],
+                ]),
+            ).toBe(false);
+            expect(
+                until(at(66), [
+                    ['Law rune', LAW],
+                    ['Air rune', AIR - 1],
+                ]),
+            ).toBe(false);
+            expect(until(at(66), null)).toBe(false);
+        });
+
+        test('holds with none left once only Slayer, which spends them, is left to run', () => {
+            const slayerLeft = at(99).skill('Slayer', 80, xpForLevel(80));
+            expect(until(slayerLeft, [])).toBe(true);
+            expect(until(slayerLeft.skill('Herblore', 98, xpForLevel(98)), [])).toBe(false);
+            expect(until(slayerLeft.skill('Smithing', 98, xpForLevel(98)), [])).toBe(false);
+        });
+    });
+
+    describe.each([
+        ['death-plateau', 'death'],
+        ['troll-stronghold', 'troll'],
+        ['eadgars-ruse', 'eadgar'],
+    ] as const)('%s until (a quest for the Herblore lump)', (name, id) => {
+        const until = (w: World) => leg(name).until(routeView(w.build(), null));
+
+        test("holds once the quest tab shows it done, as the plan's own until", () => {
+            const plan = plans.get(leg(name))!.def.until!;
+            for (const [progress, done] of [
+                ['done', true],
+                ['started', false],
+            ] as const) {
+                const w = herblore83().quests({ [id]: progress });
+                expect(until(w)).toBe(done);
+                expect(plan(routeView(w.build(), null))).toBe(done);
+            }
+            expect(until(herblore83())).toBe(false);
+        });
+
+        test('holds at Herblore 99 with the quest not done: its XP is moot', () => {
+            expect(until(at(99).quests({}))).toBe(true);
+        });
     });
 
     describe.each([
@@ -123,22 +212,33 @@ describe('conductor4-finish', () => {
         });
     });
 
-    test('the herblore placeholder is skipped with its reason, never pending work', () => {
-        const herblore = leg('herblore-to-99');
-        const reason = herblore.skip!;
-        expect(reason).toMatch(/herblore plan not written yet/);
-        const check = (state: ReturnType<World['build']>) =>
-            routeCheck(route, { bot: 'conductor4', state, plan: spec => plans.get(spec)!.def, shortOf: shortNeeds });
-        const skippedRow: RouteCheckRow = { leg: 'herblore-to-99', plan: null, status: 'skipped', reason };
-        // every leg before it met: nothing is left to run, and a check calls the route done
-        const done = at(99).skill('Herblore', 98, xpForLevel(98)).build();
-        const selected = nextLeg(route.legs, routeView(done, null));
-        expect(selected.pending).toEqual([]);
-        expect(selected.skipped.find(s => s.leg === herblore)?.reason).toBe(reason);
-        expect(check(done)).toMatchObject({ status: 'done', legs: expect.arrayContaining([skippedRow]) });
-        // with Slayer still to run, the check reports it pending and the placeholder after it skipped
-        const slayer = check(at(99).skill('Slayer', 98, xpForLevel(98)).skill('Herblore', 98, xpForLevel(98)).build());
-        expect(slayer.legs.filter(r => r.status === 'pending').map(r => r.leg)).toEqual(['slayer-to-99-chaeldar']);
-        expect(slayer.legs.at(-1)).toEqual(skippedRow);
+    test('a resume starts at the first unmet leg, and a check calls the route done when every leg is met', () => {
+        const first = (w: World, bank: [string, number][]) =>
+            nextLeg(route.legs, routeView(w.build(), new Map(bank))).pending[0]?.name;
+        const runes: [string, number][] = [
+            ['Law rune', LAW],
+            ['Air rune', AIR],
+        ];
+        const herb83 = herblore83().skill('Slayer', 80, xpForLevel(80));
+        // superheat done but no teleport runes banked: the rune leg, though it comes before superheat
+        expect(first(herb83, [])).toBe('law-air-magic-guild');
+        // the runes banked: the quests in order, then the herb loop
+        expect(first(herb83, runes)).toBe('death-plateau');
+        expect(first(herb83.quests({ death: 'done' }), runes)).toBe('troll-stronghold');
+        expect(first(herb83.quests({ death: 'done', troll: 'done' }), runes)).toBe('eadgars-ruse');
+        expect(first(herb83.quests({ death: 'done', troll: 'done', eadgar: 'done' }), runes)).toBe('herblore-to-99');
+        // Herblore 99: only Slayer, with its runes spent
+        expect(first(at(99).skill('Slayer', 80, xpForLevel(80)), [])).toBe('slayer-to-99-chaeldar');
+        // every skill 99: nothing left, whatever the quest tab or the rune stock says, and a check (no bank) agrees
+        const done = at(99);
+        expect(nextLeg(route.legs, routeView(done.build(), new Map())).pending).toEqual([]);
+        const check = routeCheck(route, {
+            bot: 'conductor4',
+            state: done.build(),
+            plan: spec => plans.get(spec)!.def,
+            shortOf: shortNeeds,
+        });
+        expect(check).toMatchObject({ status: 'done' });
+        expect(check.legs.every(r => r.status === 'skipped')).toBe(true);
     });
 });
