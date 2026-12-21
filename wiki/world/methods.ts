@@ -848,15 +848,15 @@ export const METHODS: MethodDef[] = [
         area: 12,
         params: { npc: 'babybluedragon' },
         plans: ['baby-blues-prayer', 'prayer-99'],
-        gear: ['rune_scimitar', 'amulet_of_strength'],
+        gear: ['dragon_longsword', 'mithril_platebody', 'mithril_platelegs', 'elemental_shield'],
         food: 'lobster',
         loot: { bones: 'bury' },
         sink: { mode: 'bank' },
         notes:
             "Prayer 60-99 band: the best Prayer floor the index rates. The way in needs the dusty key (the site's " +
-            'Requires: carry Dusty key). Only adult dragons breathe fire (npc/scripts/dragon.rs2). `gear` is the floor ' +
-            "model's stand-in: the Dragon longsword's wield check reads the zanaris varp, which world.quests has no quest for, so the " +
-            'record cannot name it. Plan prayer-99 (Dragon longsword kit, protection + Ultimate Strength flick) measured ~239k Prayer/h.',
+            'Requires: carry Dusty key). Only adult dragons breathe fire (npc/scripts/dragon.rs2). `gear` is the kit plan ' +
+            'prayer-99 wears: the Dragon longsword needs Attack 60 and Lost City (varp zanaris), so the floor model asks for both. ' +
+            'Plan prayer-99 (Dragon longsword kit, protection + Ultimate Strength flick) measured ~239k Prayer/h.',
         source: 'research-combat 2026-10-23',
     },
     {

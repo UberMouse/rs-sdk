@@ -153,6 +153,21 @@ describe('setup audit: prayers', () => {
         );
     });
 
+    test('protection plus one offensive prayer fills the 2-prayer flick: no further offensive prayer is asked for', () => {
+        const full = bloodveld({
+            prayers: ['Protect from Melee', 'Ultimate Strength'],
+            flick: 'Protect from Melee',
+        });
+        expect(codes(full, account({ levels: { prayer: 84 } }))).not.toContain('no-offensive-prayer');
+    });
+
+    test('without protection on, the attack and strength pair is still suggested', () => {
+        const w = auditSetup(bloodveld({ prayers: [] }), account({ levels: { prayer: 84 } }));
+        const m = w.find(x => x.code === 'no-offensive-prayer')!.message;
+        expect(m).toContain('Ultimate Strength');
+        expect(m).toContain('Incredible Reflexes');
+    });
+
     test('no offensive prayer for a ranged phase or a weak target', () => {
         expect(codes(phaseOf({ skill: 'Ranged', target: 'Bloodveld' }), account({}))).not.toContain(
             'no-offensive-prayer',
