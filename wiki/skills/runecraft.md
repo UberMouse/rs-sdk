@@ -61,13 +61,17 @@ The first two columns are measured; the last is computed from the shortest route
 - Mining the essence is the floor of any loop: 3 ticks a piece with a rune pickaxe, about 40% of the trip. No item action shortens it (food, log cutting and bullroarer delays were checked against `mining.rs2`). [server data, unverified in game 2026-12-22]
 - On a full pack the next swing opens an "inventory is too full" box; casting on the tick the pack fills avoids closing it. [v 2026-12-22 c5rune local]
 - Cromperty walks up to 4 tiles about his spawn. A bot that arrives where he stood when it was clicked can stop there with the click gone: click again when it stands still away from him. [v 2026-12-22 c5rune local]
+- Keep spare gear out of the pack. `body-runecraft` wears the rune pickaxe, which left the Mithril scimitar it replaced in the pack for the whole run: 23 essence and 4,312.5 XP a trip instead of 24 and 4,500. 107 body trips took 18,871 ticks (176.4 a trip, 24.4 Runecraft XP a tick; 100 ms ticks). The whole plan run, two air trips and bank included, took 19,267 ticks and gave Runecraft 1 -> 88 (+466,937), Magic +298,550 and Mining 96 -> 99 (+313,125). With the teleport to Ardougne before it, 329 Law runes were spent. [v 2026-12-21 conductor5 local]
 - The pack is full on the long run, so the free item actions in [walking](../../learnings/walking.md) (fletching, herbs) do not fit this loop. [v 2026-12-22 c5rune local]
 - Runes for 1 to 99: about 670 of each. At the Magic Guild 670 Law cost about 111k gp in one visit and 72k in two with a full restock between (1% of the base price more per rune bought, up to six times it); 670 Water and 670 Air about 11k each. [server data, unverified in game 2026-12-22]
+- One Magic Guild visit bought 360 Law, 330 Water and 305 Air runes for 46,293 gp. [v 2026-12-21 conductor5 local]
 
 The air altar loop also fits a first trip: one 25-essence air trip took Runecraft 1 -> 9+ (+3,125 XP; craft phase ~87 s including the Falador walk). [v 2026-10-16 conductor2 local]
 
 Earth talisman source: one 172 s combat hunt on "Man" in Varrock (area (3238, 3404) radius 14, near Aubury and the Varrock East bank) dropped one; a single sample consistent with the 2/128 table above. [v 2026-10-16 conductor2 local]
 
 A 200-kill Man hunt at (3238, 3404) dropped the Earth talisman (id 1440) 3 times, again consistent with 2/128 (`server/content/scripts/drop tables/scripts/man.rs2`; farmer and rogue tables drop it too), but picked up none: the pack was full (see [combat](../../learnings/combat.md#looting-ground-items)). [v 2026-12-21 conductor4 local]
+
+Body talisman source: a `combat` hunt on Guards in East Ardougne market (area (2659, 3308) radius 26) dropped one in 65 kills, about 1,500 ticks; a single sample against the 3/128 above. [v 2026-12-21 conductor5 local]
 
 Air runecrafting from Aubury's essence with an Air talisman: Runecraft 20 -> 69 (+123,125 XP) with Mining 35 -> 70 riding along in 81 min, ~96k Runecraft XP/h at the 200 ms tick (draft `air-runecraft` plan). Earth is ~3x faster (292k/h, `earth-runecraft-28`), and body with teleports faster again. [v 2026-12-21 conductor4 local]

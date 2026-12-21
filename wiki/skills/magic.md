@@ -54,6 +54,10 @@ Equip a staff and select an elemental spell from the combat style menu to auto-c
 - Run in game: banked loop of 25 iron ore per trip (Varrock West bank to the Varrock West anvil) cast Superheat from 811 banked ore and took Magic 66 -> 99 and Smithing 87 -> 99 together (plan `superheat-banked-west`, 0.45 game hours). Measured 1,990,701 Magic XP and 1,301,714 Smithing XP per game hour. [v 2026-12-21 conductor4 local] A later run reached 99/99 in 3,636 ticks, about 678 casts, about 134 ticks per 25 casts. [v 2026-12-21 conductor5 local]
 - `superheat-banked-west` has no phase for iron ore held while the Nature runes are still banked (the state `iron-ore-bank-khazard` can leave) and fails "no phase applies (last: wield-fire done)": deposit the ore before starting it. [v 2026-12-21 conductor5 local]
 
+## High Level Alchemy
+
+- Alching armour already in the bank is a fast source of coins: 120 Iron platebodies with banked Nature runes, at Varrock West, gave 40,320 gp (336 each) and 195,000 Magic XP (1,625 a cast) in 651 ticks, 61.9 gp a tick, banking included (26 platebodies withdrawn at a time at most). The figure leaves out the cost of making the platebodies and buying the runes, so it does not compare the whole method with [thieving](thieving.md). [v 2026-12-21 conductor5 local]
+
 ## Notes
 
 - Staffs provide unlimited runes of their element, saving money on common spells.
