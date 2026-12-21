@@ -5,226 +5,188 @@
 // Bouncer -> General Khazard himself -> out by the arena door -> Lady Servil.
 // The quest tab shows none/started/done only, so the stage rides on items (armour, brew, keys), position and the dialog
 // history. Start: lib:fight-arena-start.
-import { phase, type PlanView } from '@conductor/lib/plan';
+import type { PlanView } from '@conductor/lib/plan';
 import {
-    at,
-    dialog,
-    F,
-    interactUse,
-    itemOp,
-    locOp,
-    openLoc,
-    search,
-    talkTo,
-    tile,
-    walk,
-} from '@conductor/plans/lib/phases';
-import { progressFlags, questPlan } from '@conductor/plans/lib/quest-plan';
-import {
-    box,
-    has,
+    all,
+    any,
+    begun,
+    type Cond,
+    cont,
+    fight,
+    go,
+    type If,
+    inBox,
     inCombat,
-    lastIs,
-    px,
-    pz,
+    inv,
+    item,
+    just,
+    not,
+    op,
+    open,
+    questSteps,
     saidPage as seen,
-    started as questStarted,
-} from '@conductor/plans/lib/view';
-import combat from '@conductor/tasks/combat';
+    search,
+    stage,
+    started,
+    talk,
+    use,
+    who,
+} from '@conductor/plans/lib/quest-steps';
+import { px, pz } from '@conductor/plans/lib/view';
 
 const ID = 'arena';
 
-const near = (v: PlanView, name: string, d = 14) => v.state.nearbyNpcs.some(n => n.name === name && n.distance <= d);
-const chestOpt = (v: PlanView, o: string) =>
-    v.state.nearbyLocs.some(l => l.name === 'Chest' && l.x === 2613 && l.z === 3189 && l.options.includes(o));
+const near =
+    (name: string, d = 14): Cond =>
+    v =>
+        v.state.nearbyNpcs.some(n => n.name === name && n.distance <= d);
+const chestOpt =
+    (o: string): Cond =>
+    v =>
+        v.state.nearbyLocs.some(l => l.name === 'Chest' && l.x === 2613 && l.z === 3189 && l.options.includes(o));
 const worn = (v: PlanView, name: string) => v.state.equipment.some(i => i.name === name);
 
-const started = (v: PlanView) => questStarted(v, ID);
-const armourWorn = (v: PlanView) => worn(v, 'Khazard armour') && worn(v, 'Khazard helmet');
-const brew = (v: PlanView) => v.inv('Khali brew');
-const keys = (v: PlanView) => v.inv('Khazard cell keys');
+const armourWorn: Cond = v => worn(v, 'Khazard armour') && worn(v, 'Khazard helmet');
+const brew = inv('Khali brew');
+const keys = inv('Khazard cell keys');
 // The arena floor (quest_arena.constant arena_lower/upper_coord), and the cells under the guard house.
-const inArena = (v: PlanView) => box(v, 2581, 2607, 3152, 3171);
-const inJail = (v: PlanView) => box(v, 2584, 2606, 3138, 3145);
+const inArena = inBox(2581, 2607, 3152, 3171);
+const inJail = inBox(2584, 2606, 3138, 3145);
 
 // The cell block's west door (2585,3141) is a scripted one: the walk cannot open it, an Open does (guard 1 outside lets
 // a Khazard-armoured player in) and the script walks the player through. Inside is east of it, south of the arena.
 const inBlock = (v: PlanView) => px(v) >= 2585 && pz(v) >= 3141 && pz(v) <= 3150;
-const sawDrunk = (v: PlanView) => seen(v, /decent drink/i);
-const ogreDown = (v: PlanView) => seen(v, /saved my life|well done, well done/i);
-const jailed = (v: PlanView) => seen(v, /liking to you|take him to the cells/i);
-const scorpionDown = (v: PlanView) => seen(v, /tougher challenge|your puppy|Bring on Bouncer/i);
-const bouncerDown = (v: PlanView) => seen(v, /only friend|Nooooo/i);
+const sawDrunk = seen(/decent drink/i);
+const ogreDown = seen(/saved my life|well done, well done/i);
+const jailed = seen(/liking to you|take him to the cells/i);
+const scorpionDown = seen(/tougher challenge|your puppy|Bring on Bouncer/i);
+const bouncerDown = seen(/only friend|Nooooo/i);
 
-const FOOD = ['Swordfish'];
 // Protect from Melee lasts about 6 ticks a point: only the Bouncer and the General need it
 const PROTECT = ['Protect from Melee'];
-const fight = (target: string, prayers: string[] = []) => ({
-    target,
-    skill: 'Strength' as const,
-    allowMaxed: true,
-    area: { x: 2595, z: 3161, radius: 20 },
-    food: FOOD,
-    eatBelow: 0.5,
-    prayers,
-    maxLevelGap: 100,
-    stopOnDialog: true,
-});
+const beast = (name: string, target: string, when: If, prayers: string[] = []) =>
+    fight(name, target, [2595, 3161, 20], when, {
+        p: {
+            skill: 'Strength',
+            allowMaxed: true,
+            food: ['Swordfish'],
+            eatBelow: 0.5,
+            prayers,
+            maxLevelGap: 100,
+            stopOnDialog: true,
+        },
+        skip: 8,
+    });
 
-const servil = { npc: '^Lady Servil$', at: at(2566, 3199, 3) };
-const guard = { npc: '^Khazard Guard$', at: at(2615, 3141, 4) };
-const CHEST = tile(2613, 3189);
-const AT_CHEST = at(2613, 3190);
+const servil = who('Lady Servil', [2566, 3199, 3]);
+const guard = who('Khazard Guard', [2615, 3141, 4]);
+const CHEST = [2613, 3189] as const;
+const AT_CHEST = [2613, 3190] as const;
 
-export default questPlan(ID, {
+export default questSteps(ID, {
     name: 'fight-arena',
     description:
         'Fight Arena: armour from the chest, Khali brew for the drunk guard, Jeremy, then the ogre, scorpion, Bouncer and General Khazard.',
-    phases: [
-        dialog('dismiss', v => v.state.dialog?.isOpen === true, { onFail: 'continue' }),
+    fails: { skip: 6 },
+    // The quest tab and the story markers (the fights fall in order); eating and walking cycles do not count.
+    flags: {
+        armour: armourWorn,
+        drunk: sawDrunk,
+        keys: keys.some,
+        ogre: ogreDown,
+        jailed,
+        scorpion: scorpionDown,
+        bouncer: bouncerDown,
+    },
+    steps: [
+        cont('dismiss', v => v.state.dialog?.isOpen === true, { skip: true }),
         // --- the end ---
-        talkTo('finish', servil, v => started(v) && bouncerDown(v) && !inArena(v), F(6)),
+        talk('finish', servil, [started(ID), bouncerDown, not(inArena)]),
         // The General turns on the player once the Bouncer is dead (the quest is then at its last stage); the door out
         // of the arena cannot be used under attack.
-        phase(combat, fight('General Khazard'), {
-            name: 'khazard',
-            when: v => bouncerDown(v) && inArena(v) && inCombat(v),
-            ...F(8),
-        }),
-        openLoc(
-            'arena-exit',
-            '^Door$',
-            at(2604, 3153),
-            v => bouncerDown(v) && inArena(v) && !lastIs(v, 'arena-exit'),
-            { maxFails: 4 },
-            tile(2606, 3152),
+        stage(
+            [bouncerDown, inArena],
+            beast('khazard', 'General Khazard', inCombat),
+            open('arena-exit', 'Door', [2604, 3153], not(just('arena-exit')), { max: 4, on: [2606, 3152] }),
         ),
-        phase(combat, fight('Bouncer', PROTECT), {
-            name: 'bouncer',
-            when: v => inArena(v) && scorpionDown(v) && !bouncerDown(v) && near(v, 'Bouncer'),
-            ...F(8),
-        }),
-        phase(combat, fight('Khazard Scorpion'), {
-            name: 'scorpion',
-            when: v => inArena(v) && jailed(v) && !scorpionDown(v) && near(v, 'Khazard Scorpion'),
-            ...F(8),
-        }),
-        talkTo(
-            'hengrad',
-            { npc: '^Hengrad$', at: at(2598, 3142, 2) },
-            v => inJail(v) && jailed(v) && !scorpionDown(v) && !lastIs(v, 'hengrad'),
-            { until: v => !inJail(v), ...F(6) },
-        ),
-        // Hengrad's talk ends before the guard has walked the player to the arena (a forced move of about 10 ticks)
-        walk(
-            'cell-settle',
-            { x: 2603, z: 3155, level: 0 },
-            v => jailed(v) && !scorpionDown(v) && !inArena(v) && lastIs(v, 'hengrad', 'cell-settle'),
-            F(4),
-            { tolerance: 1 },
+        beast('bouncer', 'Bouncer', [inArena, scorpionDown, not(bouncerDown), near('Bouncer')], PROTECT),
+        beast('scorpion', 'Khazard Scorpion', [inArena, jailed, not(scorpionDown), near('Khazard Scorpion')]),
+        stage(
+            [jailed, not(scorpionDown)],
+            talk('hengrad', who('Hengrad', [2598, 3142, 2]), [inJail, not(just('hengrad'))], { until: not(inJail) }),
+            // Hengrad's talk ends before the guard has walked the player to the arena (a forced move of about 10 ticks)
+            go('cell-settle', { x: 2603, z: 3155, level: 0 }, [not(inArena), just('hengrad', 'cell-settle')], {
+                skip: 4,
+                tol: 1,
+            }),
         ),
         // The cutscene that frees the next beast runs when Jeremy (in the arena) is talked to, in every stage up to the Bouncer
-        talkTo(
-            'nudge',
-            { npc: '^Jeremy Servil$', at: at(2602, 3154, 2) },
-            v =>
-                inArena(v) &&
-                !bouncerDown(v) &&
-                !lastIs(v, 'nudge') &&
-                ((!ogreDown(v) && !near(v, 'Khazard Ogre')) ||
-                    (jailed(v) && !scorpionDown(v) && !near(v, 'Khazard Scorpion')) ||
-                    (scorpionDown(v) && !near(v, 'Bouncer'))),
-            F(6),
-        ),
-        phase(combat, fight('Khazard Ogre'), {
-            name: 'ogre',
-            when: v => inArena(v) && near(v, 'Khazard Ogre') && !ogreDown(v),
-            ...F(8),
-        }),
+        talk('nudge', who('Jeremy Servil', [2602, 3154, 2]), [
+            inArena,
+            not(bouncerDown),
+            not(just('nudge')),
+            any(
+                all(not(ogreDown), not(near('Khazard Ogre'))),
+                all(jailed, not(scorpionDown), not(near('Khazard Scorpion'))),
+                all(scorpionDown, not(near('Bouncer'))),
+            ),
+        ]),
+        beast('ogre', 'Khazard Ogre', [inArena, near('Khazard Ogre'), not(ogreDown)]),
         // --- Jeremy ---
-        interactUse(
+        // The keys are matched unanchored: a RegExp name is used as its source.
+        use(
             'free-jeremy',
-            'Khazard cell keys',
-            '^Prison Door$',
-            at(2615, 3167, 2),
-            v => keys(v) > 0 && !inArena(v) && !inJail(v) && !ogreDown(v),
-            { maxFails: 4 },
-            { tile: tile(2617, 3167) },
+            /Khazard cell keys/,
+            'Prison Door',
+            [2615, 3167, 2],
+            [keys.some, not(inArena), not(inJail), not(ogreDown)],
+            {
+                max: 4,
+                on: [2617, 3167],
+            },
         ),
         // --- the keys ---
-        openLoc(
-            'block-door',
-            '^Door$',
-            at(2584, 3141),
-            v =>
-                started(v) &&
-                armourWorn(v) &&
-                keys(v) === 0 &&
-                !inBlock(v) &&
-                !inArena(v) &&
-                (brew(v) > 0 || sawDrunk(v) === false),
-            { maxFails: 4 },
-            tile(2585, 3141),
-        ),
-        talkTo('give-brew', guard, v => started(v) && armourWorn(v) && brew(v) > 0 && keys(v) === 0, F(6)),
-        talkTo(
-            'buy-brew',
-            { npc: '^Khazard barman$', at: at(2566, 3140, 3) },
-            v => started(v) && sawDrunk(v) && brew(v) === 0 && keys(v) === 0,
-            F(6),
-            { choices: ['Khali brew'] },
-        ),
-        talkTo(
-            'drunk-guard',
-            guard,
-            v => started(v) && armourWorn(v) && !sawDrunk(v) && brew(v) === 0 && keys(v) === 0,
-            F(6),
+        stage(
+            [started(ID), keys.none],
+            open(
+                'block-door',
+                'Door',
+                [2584, 3141],
+                [armourWorn, not(inBlock), not(inArena), any(brew.some, not(sawDrunk))],
+                {
+                    max: 4,
+                    on: [2585, 3141],
+                },
+            ),
+            talk('give-brew', guard, [armourWorn, brew.some]),
+            talk('buy-brew', who('Khazard barman', [2566, 3140, 3]), [sawDrunk, brew.none], { ch: ['Khali brew'] }),
+            talk('drunk-guard', guard, [armourWorn, not(sawDrunk), brew.none]),
         ),
         // --- the armour ---
-        itemOp('wear-armour', '^Khazard armour$', '^Wear$', v => has(v, 'Khazard armour'), { maxFails: 3 }),
-        itemOp('wear-helmet', '^Khazard helmet$', '^Wear$', v => has(v, 'Khazard helmet'), { maxFails: 3 }),
-        // the chest's loc swap reaches the view a few ticks after the Open message: a Search that finds only "Open" is
-        // retried (a phase skipped by onFail comes back after the next one)
-        ...['chest-search', 'chest-search2', 'chest-search3'].map((name, i, all) =>
-            search(
-                name,
-                '^Chest$',
-                CHEST,
-                AT_CHEST,
-                undefined,
-                v =>
-                    started(v) &&
-                    !armourWorn(v) &&
-                    v.inv('Khazard armour') === 0 &&
-                    (i === 0 ? chestOpt(v, 'Search') || lastIs(v, 'chest-open') : v.last?.phase === all[i - 1]),
-                F(4),
+        item('wear-armour', 'Khazard armour', 'Wear', 'Khazard armour', { max: 3 }),
+        item('wear-helmet', 'Khazard helmet', 'Wear', 'Khazard helmet', { max: 3 }),
+        stage(
+            [started(ID), not(armourWorn), inv('Khazard armour').none],
+            // the chest's loc swap reaches the view a few ticks after the Open message: a Search that finds only "Open" is
+            // retried (a phase skipped by onFail comes back after the next one)
+            ...['chest-search', 'chest-search2', 'chest-search3'].map((name, i, names) =>
+                search(
+                    name,
+                    'Chest',
+                    AT_CHEST,
+                    i === 0 ? any(chestOpt('Search'), just('chest-open')) : just(names[i - 1]!),
+                    {
+                        on: CHEST,
+                        skip: 4,
+                    },
+                ),
             ),
+            op('chest-open', 'Chest', 'Open', AT_CHEST, [not(chestOpt('Search')), not(just('chest-open'))], {
+                skip: 4,
+                expect: 'open the chest',
+                on: CHEST,
+            }),
         ),
-        locOp(
-            'chest-open',
-            '^Chest$',
-            '^Open$',
-            AT_CHEST,
-            v =>
-                started(v) &&
-                !armourWorn(v) &&
-                v.inv('Khazard armour') === 0 &&
-                !chestOpt(v, 'Search') &&
-                !lastIs(v, 'chest-open'),
-            F(4),
-            { expect: 'open the chest', tile: CHEST },
-        ),
-        talkTo('start', servil, v => v.quest(ID) === 'none', F(6), { choices: ['Can I help you'] }),
+        talk('start', servil, not(begun(ID)), { ch: ['Can I help you'] }),
     ],
-    // The quest tab and the story markers (the fights fall in order); eating and walking cycles do not count.
-    progress: v =>
-        progressFlags(v, ID, [
-            ['armour', armourWorn],
-            ['drunk', sawDrunk],
-            ['keys', w => keys(w) > 0],
-            ['ogre', ogreDown],
-            ['jailed', jailed],
-            ['scorpion', scorpionDown],
-            ['bouncer', bouncerDown],
-        ]),
 });
