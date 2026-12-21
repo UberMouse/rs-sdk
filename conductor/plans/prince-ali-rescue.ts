@@ -11,27 +11,21 @@
 // Start save lib:prince-ali-rescue-start carries what has no cheap source: 3 balls of wool, pot of flour, ashes, bucket of
 // water, soft clay, bronze bar; plus 250 coins, 5 swordfish. The plan gathers onions, a redberry, the skirt, rope, beers.
 // Both wigs are named "Wig" (plain id 2421, blonde id 2419). The Draynor jail guards (level 26) attack through the fence.
-import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
-import { QUEST_TAB_REQUIRED } from '@conductor/lib/quests';
+import { type PlanView, phase } from '@conductor/lib/plan';
+import { at, buy, combine, interactUse, one, talkTo, tile, walk } from '@conductor/plans/lib/phases';
+import { progressFlags, questPlan } from '@conductor/plans/lib/quest-plan';
+import { hasId, nearSpot, pz, px, started as questStarted } from '@conductor/plans/lib/view';
 import combat from '@conductor/tasks/combat';
 import interact from '@conductor/tasks/interact';
-import items from '@conductor/tasks/items';
 import pick from '@conductor/tasks/pick';
 import pickup from '@conductor/tasks/pickup';
-import shop from '@conductor/tasks/shop';
-import talk from '@conductor/tasks/talk';
-import travel from '@conductor/tasks/travel';
 
 const ID = 'prince';
 const PLAIN_WIG = 2421;
 const BLONDE_WIG = 2419;
-const hasId = (v: PlanView, id: number) => v.state.inventory.some(i => i.id === id);
 const coins = (v: PlanView) => v.inv('Coins');
-const near = (v: PlanView, c: { x: number; z: number }, r: number) => {
-    const p = v.state.player;
-    return !!p && p.level === 0 && Math.max(Math.abs(p.worldX - c.x), Math.abs(p.worldZ - c.z)) <= r;
-};
-const started = (v: PlanView) => v.quest(ID) === 'started';
+const near = (v: PlanView, c: { x: number; z: number }, r: number) => nearSpot(v, c, r, 0);
+const started = (v: PlanView) => questStarted(v, ID);
 const progressed = (v: PlanView) =>
     ['Wig', 'Paste', 'Pink skirt', 'Key print', 'Bronze key', 'Rope', 'Yellow dye'].some(n => v.inv(n) > 0);
 const spoken = (v: PlanView) => started(v) && (v.runs('osman1') > 0 || progressed(v));
@@ -57,13 +51,13 @@ const shopped = (v: PlanView) =>
 const needYellow = (v: PlanView) =>
     v.inv('Onion') < 2 && v.inv('Yellow dye') === 0 && !hasId(v, BLONDE_WIG) && v.inv('Paste') === 0;
 
-const hassan = { npc: '^Hassan$', at: { x: 3302, z: 3163, level: 0, tolerance: 3 } };
-const osman = { npc: '^Osman$', at: { x: 3286, z: 3180, level: 0, tolerance: 3 } };
-const ned = { npc: '^Ned$', at: { x: 3100, z: 3258, level: 0, tolerance: 3 } };
-const aggie = { npc: '^Aggie$', at: { x: 3086, z: 3259, level: 0, tolerance: 3 } };
-const keli = { npc: '^Lady Keli$', at: { x: 3128, z: 3244, level: 0, tolerance: 2 } };
-const joe = { npc: '^Joe$', at: { x: 3125, z: 3245, level: 0, tolerance: 2 } };
-const leela = { npc: '^Leela$', at: { x: 3113, z: 3263, level: 0, tolerance: 4 } };
+const hassan = { npc: '^Hassan$', at: at(3302, 3163, 3, 0) };
+const osman = { npc: '^Osman$', at: at(3286, 3180, 3, 0) };
+const ned = { npc: '^Ned$', at: at(3100, 3258, 3, 0) };
+const aggie = { npc: '^Aggie$', at: at(3086, 3259, 3, 0) };
+const keli = { npc: '^Lady Keli$', at: at(3128, 3244, 2, 0) };
+const joe = { npc: '^Joe$', at: at(3125, 3245, 2, 0) };
+const leela = { npc: '^Leela$', at: at(3113, 3263, 4, 0) };
 const JAIL_AT = { x: 3126, z: 3245 };
 const guardsNear = (v: PlanView) =>
     v.state.nearbyNpcs.some(n => /^Jail guard$/i.test(n.name) && n.reachable !== false && n.distance <= 12);
@@ -72,90 +66,50 @@ const keliReady = (v: PlanView) =>
     spoken(v) && v.inv('Soft clay') > 0 && v.inv('Key print') === 0 && disguise(v) && v.runs('keli-print') < 4;
 const R = { onFail: 'continue', maxFails: 4 } as const;
 
-export default definePlan({
+export default questPlan(ID, {
     name: 'prince-ali-rescue',
     description:
         'Prince Ali Rescue: Hassan, Osman, onions, redberry, pink skirt, Ned wig and rope, Aggie dye and paste, Keli key print, beers, Osman, Leela key, Joe beers, rope on Keli, door, Prince Ali, Hassan.',
-    requires: { ...QUEST_TAB_REQUIRED },
     // The quest tab and the disguise and key as they come together; the coins and the errand ingredients are not progress.
     progress: v =>
-        [
-            v.quest(ID),
-            spoken(v) ? 'spoken' : '',
-            hasId(v, BLONDE_WIG) ? 'wig' : '',
-            v.inv('Pink skirt') > 0 ? 'skirt' : '',
-            v.inv('Paste') > 0 ? 'paste' : '',
-            v.inv('Key print') > 0 ? 'print' : '',
-            v.inv('Bronze key') > 0 ? 'key' : '',
-            v.runs('leela') > 0 ? 'leela' : '',
-            v.runs('prince') > 0 ? 'prince' : '',
-        ].join('|'),
-    until: v => v.questDone(ID),
+        progressFlags(v, ID, [
+            ['spoken', spoken],
+            ['wig', w => hasId(w, BLONDE_WIG)],
+            ['skirt', w => w.inv('Pink skirt') > 0],
+            ['paste', w => w.inv('Paste') > 0],
+            ['print', w => w.inv('Key print') > 0],
+            ['key', w => w.inv('Bronze key') > 0],
+            ['leela', w => w.runs('leela') > 0],
+            ['prince', w => w.runs('prince') > 0],
+        ]),
     phases: [
         // The talk task's own walk fails at the Al Kharid toll gate (its dialog guard is off, the guard's continue pages
         // stay open), so every crossing is a travel phase first.
-        phase(
-            travel,
-            { to: { ...HASSAN_AT, level: 0 }, tolerance: 3 },
-            { name: 'to-hassan', when: v => endReady(v) && !near(v, HASSAN_AT, 10), ...R },
-        ),
-        phase(
-            travel,
-            { to: { ...LEELA_AT, level: 0 }, tolerance: 4 },
-            { name: 'to-leela', when: v => leelaReady(v) && !near(v, LEELA_AT, 15), ...R },
-        ),
-        phase(
-            travel,
-            { to: { ...OSMAN_AT, level: 0 }, tolerance: 3 },
-            { name: 'to-osman', when: v => osman2Ready(v) && !near(v, OSMAN_AT, 10), ...R },
-        ),
+        walk('to-hassan', { ...HASSAN_AT, level: 0 }, v => endReady(v) && !near(v, HASSAN_AT, 10), R, { tolerance: 3 }),
+        walk('to-leela', { ...LEELA_AT, level: 0 }, v => leelaReady(v) && !near(v, LEELA_AT, 15), R, { tolerance: 4 }),
+        walk('to-osman', { ...OSMAN_AT, level: 0 }, v => osman2Ready(v) && !near(v, OSMAN_AT, 10), R, { tolerance: 3 }),
         // --- the end ---
-        phase(
-            talk,
-            { ...hassan },
-            {
-                name: 'hassan-end',
-                when: v => endReady(v) && v.runs('hassan-end') === 0,
-                ...R,
-            },
+        talkTo('hassan-end', hassan, v => endReady(v) && v.runs('hassan-end') === 0, R),
+        talkTo('hassan-end-b', hassan, v => endReady(v) && v.runs('hassan-end') > 0, R),
+        talkTo(
+            'prince',
+            { npc: '^Prince Ali$', at: at(3123, 3242, 2, 0) },
+            v => kit(v) && v.inv('Rope') === 0 && v.runs('door') > v.runs('prince') && v.runs('prince') < 4,
+            R,
         ),
-        phase(
-            talk,
-            { ...hassan },
-            {
-                name: 'hassan-end-b',
-                when: v => endReady(v) && v.runs('hassan-end') > 0,
-                ...R,
-            },
-        ),
-        phase(
-            talk,
-            { npc: '^Prince Ali$', at: { x: 3123, z: 3242, level: 0, tolerance: 2 } },
-            {
-                name: 'prince',
-                when: v => kit(v) && v.inv('Rope') === 0 && v.runs('door') > v.runs('prince') && v.runs('prince') < 4,
-                ...R,
-            },
-        ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Prison Door$',
-                use: { item: '^Bronze key$' },
-                tile: { x: 3123, z: 3243 },
-                at: { x: 3123, z: 3244, level: 0, tolerance: 1 },
-            },
-            {
-                name: 'door',
-                when: v =>
-                    kit(v) &&
-                    v.inv('Rope') === 0 &&
-                    v.inv('Beer') === 0 &&
-                    v.runs('door') <= v.runs('prince') &&
-                    v.runs('door') < 4,
-                ...R,
-            },
+        interactUse(
+            'door',
+            '^Bronze key$',
+            '^Prison Door$',
+            at(3123, 3244, 1, 0),
+            v =>
+                kit(v) &&
+                v.inv('Rope') === 0 &&
+                v.inv('Beer') === 0 &&
+                v.runs('door') <= v.runs('prince') &&
+                v.runs('door') < 4,
+            R,
+            { tile: tile(3123, 3243) },
         ),
         phase(
             interact,
@@ -186,178 +140,117 @@ export default definePlan({
                 ...R,
             },
         ),
-        phase(
-            travel,
-            { to: { ...JAIL_AT, level: 0 }, tolerance: 1 },
-            {
-                name: 'to-jail',
-                when: v =>
-                    (keliReady(v) || (jailReady(v) && v.inv('Beer') >= 3 && v.inv('Rope') > 0)) &&
-                    !near(v, JAIL_AT, 6) &&
-                    v.runs('to-jail') < 8,
-                ...R,
-            },
+        walk(
+            'to-jail',
+            { ...JAIL_AT, level: 0 },
+            v =>
+                (keliReady(v) || (jailReady(v) && v.inv('Beer') >= 3 && v.inv('Rope') > 0)) &&
+                !near(v, JAIL_AT, 6) &&
+                v.runs('to-jail') < 8,
+            R,
+            { tolerance: 1 },
         ),
-        phase(
-            talk,
-            { ...joe, choices: ['some beer'] },
-            {
-                name: 'joe',
-                when: v => kit(v) && v.inv('Rope') > 0 && v.inv('Beer') >= 3 && v.runs('joe') < 4,
-                ...R,
-            },
-        ),
-        phase(
-            talk,
-            { ...leela },
-            {
-                name: 'leela',
-                when: leelaReady,
-                ...R,
-            },
-        ),
-        phase(
-            talk,
-            { ...osman, choices: ['Thank you'] },
-            {
-                name: 'osman2',
-                when: osman2Ready,
-                ...R,
-            },
-        ),
+        talkTo('joe', joe, v => kit(v) && v.inv('Rope') > 0 && v.inv('Beer') >= 3 && v.runs('joe') < 4, R, {
+            choices: ['some beer'],
+        }),
+        talkTo('leela', leela, leelaReady, R),
+        talkTo('osman2', osman, osman2Ready, R, { choices: ['Thank you'] }),
         // --- Draynor / Port Sarim ---
-        phase(
-            talk,
-            {
-                npc: '^Bartender$',
-                at: { x: 3045, z: 3257, level: 0, tolerance: 3 },
-                choices: ['buy a beer'],
-            },
-            {
-                name: 'beers',
-                when: v =>
-                    disguise(v) &&
-                    coins(v) >= 2 &&
-                    v.runs('beers') < 12 &&
-                    v.inv('Beer') < 3 &&
-                    ((v.inv('Key print') > 0 && v.inv('Bronze key') === 0) ||
-                        (v.inv('Bronze key') > 0 && v.inv('Beer') > 0)),
-                ...R,
-            },
+        talkTo(
+            'beers',
+            { npc: '^Bartender$', at: at(3045, 3257, 3, 0) },
+            v =>
+                disguise(v) &&
+                coins(v) >= 2 &&
+                v.runs('beers') < 12 &&
+                v.inv('Beer') < 3 &&
+                ((v.inv('Key print') > 0 && v.inv('Bronze key') === 0) ||
+                    (v.inv('Bronze key') > 0 && v.inv('Beer') > 0)),
+            R,
+            { choices: ['buy a beer'] },
         ),
-        phase(
-            talk,
+        talkTo('keli-print', keli, keliReady, R, {
+            choices: ['famous in RuneScape', 'latest plan', 'not try to get him out', 'see the key', 'touch the key'],
+        }),
+        combine(
+            'blonde',
             {
-                ...keli,
-                choices: [
-                    'famous in RuneScape',
-                    'latest plan',
-                    'not try to get him out',
-                    'see the key',
-                    'touch the key',
-                ],
+                use: { name: '^Yellow dye$' },
+                on: { name: '^Wig$', id: PLAIN_WIG },
+                product: { name: '^Wig$', id: BLONDE_WIG },
             },
-            {
-                name: 'keli-print',
-                when: keliReady,
-                ...R,
-            },
+            v => v.inv('Yellow dye') > 0 && hasId(v, PLAIN_WIG),
+            R,
         ),
-        phase(
-            items,
-            {
-                combine: {
-                    use: { name: '^Yellow dye$' },
-                    on: { name: '^Wig$', id: PLAIN_WIG },
-                    product: { name: '^Wig$', id: BLONDE_WIG },
-                },
-            },
-            { name: 'blonde', when: v => v.inv('Yellow dye') > 0 && hasId(v, PLAIN_WIG), ...R },
+        talkTo(
+            'paste',
+            aggie,
+            v =>
+                shopped(v) &&
+                v.inv('Redberries') > 0 &&
+                v.inv('Pot of flour') > 0 &&
+                v.inv('Ashes') > 0 &&
+                v.inv('Bucket of water') > 0 &&
+                v.inv('Paste') === 0 &&
+                v.runs('paste') < 3,
+            R,
+            { choices: ['skin paste', 'Mix me some'] },
         ),
-        phase(
-            talk,
-            { ...aggie, choices: ['skin paste', 'Mix me some'] },
-            {
-                name: 'paste',
-                when: v =>
-                    shopped(v) &&
-                    v.inv('Redberries') > 0 &&
-                    v.inv('Pot of flour') > 0 &&
-                    v.inv('Ashes') > 0 &&
-                    v.inv('Bucket of water') > 0 &&
-                    v.inv('Paste') === 0 &&
-                    v.runs('paste') < 3,
-                ...R,
-            },
+        talkTo(
+            'yellow',
+            aggie,
+            v =>
+                shopped(v) &&
+                v.inv('Onion') >= 2 &&
+                v.inv('Yellow dye') === 0 &&
+                !hasId(v, BLONDE_WIG) &&
+                coins(v) >= 5 &&
+                v.runs('yellow') < 3,
+            R,
+            { choices: ['dyes for me', 'make yellow dye', 'make me some yellow dye'] },
         ),
-        phase(
-            talk,
-            { ...aggie, choices: ['dyes for me', 'make yellow dye', 'make me some yellow dye'] },
-            {
-                name: 'yellow',
-                when: v =>
-                    shopped(v) &&
-                    v.inv('Onion') >= 2 &&
-                    v.inv('Yellow dye') === 0 &&
-                    !hasId(v, BLONDE_WIG) &&
-                    coins(v) >= 5 &&
-                    v.runs('yellow') < 3,
-                ...R,
-            },
-        ),
-        phase(
-            talk,
-            { ...ned, choices: ['like some rope', 'sell me some rope'] },
-            {
-                name: 'rope',
-                when: v => shopped(v) && v.inv('Rope') === 0 && coins(v) >= 15 && v.runs('rope') < 3,
-                ...R,
-            },
-        ),
-        phase(
-            talk,
-            { ...ned, choices: ['other things from wool', 'sort of wig', 'make me a wig'] },
-            {
-                name: 'wig',
-                when: v =>
-                    shopped(v) &&
-                    v.inv('Ball of wool') >= 3 &&
-                    !hasId(v, PLAIN_WIG) &&
-                    !hasId(v, BLONDE_WIG) &&
-                    v.runs('wig') < 3,
-                ...R,
-            },
+        talkTo('rope', ned, v => shopped(v) && v.inv('Rope') === 0 && coins(v) >= 15 && v.runs('rope') < 3, R, {
+            choices: ['like some rope', 'sell me some rope'],
+        }),
+        talkTo(
+            'wig',
+            ned,
+            v =>
+                shopped(v) &&
+                v.inv('Ball of wool') >= 3 &&
+                !hasId(v, PLAIN_WIG) &&
+                !hasId(v, BLONDE_WIG) &&
+                v.runs('wig') < 3,
+            R,
+            { choices: ['other things from wool', 'sort of wig', 'make me a wig'] },
         ),
         // --- the shopping leg ---
-        phase(
-            travel,
-            { to: { x: 3092, z: 3268, level: 0 }, tolerance: 6 },
-            {
-                name: 'to-draynor',
-                when: v =>
-                    spoken(v) &&
-                    v.inv('Pink skirt') > 0 &&
-                    (v.inv('Redberries') > 0 || v.inv('Paste') > 0) &&
-                    ((v.state.player?.worldZ ?? 0) > 3300 || (v.state.player?.worldX ?? 0) > 3140) &&
-                    v.inv('Bronze key') === 0 &&
-                    !near(v, { x: 3286, z: 3180 }, 30),
-                ...R,
-            },
+        walk(
+            'to-draynor',
+            { x: 3092, z: 3268, level: 0 },
+            v =>
+                spoken(v) &&
+                v.inv('Pink skirt') > 0 &&
+                (v.inv('Redberries') > 0 || v.inv('Paste') > 0) &&
+                (pz(v) > 3300 || px(v) > 3140) &&
+                v.inv('Bronze key') === 0 &&
+                !near(v, { x: 3286, z: 3180 }, 30),
+            R,
+            { tolerance: 6 },
         ),
-        phase(
-            shop,
-            { npc: 'Thessalia', at: { x: 3204, z: 3417 }, buy: [{ item: 'Pink skirt', count: 1 }] },
-            {
-                name: 'skirt',
-                when: v =>
-                    spoken(v) &&
-                    v.inv('Pink skirt') === 0 &&
-                    (v.inv('Redberries') > 0 || v.inv('Paste') > 0) &&
-                    !needYellow(v) &&
-                    coins(v) >= 2 &&
-                    v.runs('skirt') < 3,
-                ...R,
-            },
+        buy(
+            'skirt',
+            'Thessalia',
+            { x: 3204, z: 3417 },
+            one('Pink skirt'),
+            v =>
+                spoken(v) &&
+                v.inv('Pink skirt') === 0 &&
+                (v.inv('Redberries') > 0 || v.inv('Paste') > 0) &&
+                !needYellow(v) &&
+                coins(v) >= 2 &&
+                v.runs('skirt') < 3,
+            R,
         ),
         phase(
             pickup,
@@ -372,33 +265,28 @@ export default definePlan({
                     near(v, { x: 3272, z: 3370 }, 14),
             },
         ),
-        phase(
-            travel,
-            { to: { x: 3268, z: 3364, level: 0 }, tolerance: 4, waypoints: [{ x: 3260, z: 3335 }] },
-            {
-                name: 'to-berries',
-                when: v =>
-                    spoken(v) &&
-                    v.inv('Redberries') === 0 &&
-                    v.inv('Paste') === 0 &&
-                    !needYellow(v) &&
-                    !near(v, { x: 3272, z: 3370 }, 14),
-            },
+        walk(
+            'to-berries',
+            { x: 3268, z: 3364, level: 0 },
+            v =>
+                spoken(v) &&
+                v.inv('Redberries') === 0 &&
+                v.inv('Paste') === 0 &&
+                !needYellow(v) &&
+                !near(v, { x: 3272, z: 3370 }, 14),
+            undefined,
+            { tolerance: 4, waypoints: [{ x: 3260, z: 3335 }] },
         ),
         phase(
             pick,
             { loc: 'Onion', item: 'Onion', count: 2, area: { x: 3190, z: 3267, radius: 8 } },
             { name: 'onions', when: v => spoken(v) && needYellow(v) },
         ),
-        phase(
-            talk,
-            { ...osman, choices: ['first thing', 'better go find'] },
-            { name: 'osman1', when: v => started(v) && v.runs('osman1') === 0 && !progressed(v), ...R },
-        ),
-        phase(
-            talk,
-            { ...hassan, choices: ['Can I help you'] },
-            { name: 'hassan-start', when: v => v.quest(ID) === 'none' && v.runs('hassan-start') < 3, ...R },
-        ),
+        talkTo('osman1', osman, v => started(v) && v.runs('osman1') === 0 && !progressed(v), R, {
+            choices: ['first thing', 'better go find'],
+        }),
+        talkTo('hassan-start', hassan, v => v.quest(ID) === 'none' && v.runs('hassan-start') < 3, R, {
+            choices: ['Can I help you'],
+        }),
     ],
 });

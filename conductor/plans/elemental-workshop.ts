@@ -15,20 +15,30 @@
 // start: a Knife or Bronze sword in the pack (not wielded: it cuts the key), a hammer, a needle, thread, 4 coal. Leather comes from the Boxes at
 // (2724,9894). Buy the hammer, needle and thread at the Rimmington general store (Rommik, (2946, 3205)), the coal from the
 // Falador mine's rocks.
-import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
-import { QUEST_TAB_REQUIRED } from '@conductor/lib/quests';
+import { type PlanView, phase, type Predicate } from '@conductor/lib/plan';
+import {
+    at,
+    combine,
+    eat,
+    F,
+    interactUse,
+    itemOp,
+    locOp,
+    type Opts,
+    search,
+    stairs,
+    tile,
+} from '@conductor/plans/lib/phases';
+import { progressFlags, questPlan } from '@conductor/plans/lib/quest-plan';
+import { begun, idCount, inCombat, px, pz } from '@conductor/plans/lib/view';
 import combat from '@conductor/tasks/combat';
-import interact from '@conductor/tasks/interact';
-import items from '@conductor/tasks/items';
 import pickup from '@conductor/tasks/pickup';
 
 const ID = 'elemental_workshop';
 const BOWL_EMPTY = 2888;
 const BOWL_FULL = 2889;
 
-const pos = (v: PlanView) => v.state.player;
-const inWorkshop = (v: PlanView) => (pos(v)?.worldZ ?? 0) > 9000 && (pos(v)?.worldX ?? 0) < 2760;
-const idCount = (v: PlanView, n: number) => v.state.inventory.filter(i => i.id === n).reduce((a, i) => a + i.count, 0);
+const inWorkshop = (v: PlanView) => pz(v) > 9000 && px(v) < 2760;
 
 interface Puzzle {
     turns: number;
@@ -70,20 +80,23 @@ const bowls = (v: PlanView) => idCount(v, BOWL_EMPTY) + idCount(v, BOWL_FULL);
 // Prep runs once the ore is held and the bar not yet made.
 const prep = (v: PlanView) => inWorkshop(v) && !done(v) && ore(v) > 0 && bar(v) === 0;
 
-const loc = (name: string, option: string, x: number, z: number, extra: object = {}) => ({
-    target: 'loc' as const,
-    name,
-    option,
-    at: { x, z, tolerance: 2 },
-    tile: { x, z },
-    ...extra,
-});
+// A puzzle loc on its tile (x, z), worked from within 2 of it.
+const puzzleLoc = (
+    name: string,
+    loc: string,
+    option: string,
+    x: number,
+    z: number,
+    expect: string,
+    when: Predicate,
+    opts: Opts,
+) => locOp(name, loc, option, at(x, z, 2), when, opts, { tile: tile(x, z), expect });
+const FOOD = '^(Swordfish|Lobster)$';
 
-export default definePlan({
+export default questPlan(ID, {
     name: 'elemental-workshop',
     description:
         'Elemental Workshop: book, key, odd wall, stairs, ore from the rock elemental, bowl, valves, lever, bellows, lava, furnace, shield.',
-    requires: { ...QUEST_TAB_REQUIRED },
     // Start-only: the key cut, the tools, the coal. A run resumed past the key has used the knife; later needs are met by the
     // phases' own failures (a missing tool ends its phase).
     needs: [
@@ -109,152 +122,131 @@ export default definePlan({
             {
                 name: 'defend',
                 when: v =>
-                    inWorkshop(v) &&
-                    !done(v) &&
-                    v.state.player?.combat.inCombat === true &&
-                    v.hp.current > 0 &&
-                    v.inv(/^(Swordfish|Lobster)$/) > 0,
-                until: v => v.state.player?.combat.inCombat !== true,
-                onFail: 'continue',
-                maxFails: 10,
+                    inWorkshop(v) && !done(v) && inCombat(v) && v.hp.current > 0 && v.inv(/^(Swordfish|Lobster)$/) > 0,
+                until: v => !inCombat(v),
+                ...F(10),
             },
         ),
         // --- the finish: bar to shield ---
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Workbench$',
-                use: { item: '^Elemental metal$' },
-                at: { x: 2717, z: 9888, tolerance: 2 },
-                expect: 'you make an elemental shield',
-            },
-            { name: 'shield', when: v => inWorkshop(v) && bar(v) > 0 && !done(v), maxFails: 3 },
+        interactUse(
+            'shield',
+            '^Elemental metal$',
+            '^Workbench$',
+            at(2717, 9888, 2),
+            v => inWorkshop(v) && bar(v) > 0 && !done(v),
+            { maxFails: 3 },
+            { expect: 'you make an elemental shield' },
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Furnace$',
-                use: { item: '^Elemental ore$' },
-                at: { x: 2724, z: 9876, tolerance: 2 },
-                expect: 'retrieve a bar of elemental metal|needs to be hotter|furnace is cold|four heaps',
+        interactUse(
+            'smelt',
+            '^Elemental ore$',
+            '^Furnace$',
+            at(2724, 9876, 2),
+            v => {
+                const p = puzzle(v);
+                return prep(v) && p.water && p.air && p.lit;
             },
-            {
-                name: 'smelt',
-                when: v => {
-                    const p = puzzle(v);
-                    return prep(v) && p.water && p.air && p.lit;
-                },
-                maxFails: 4,
-            },
+            { maxFails: 4 },
+            { expect: 'retrieve a bar of elemental metal|needs to be hotter|furnace is cold|four heaps' },
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Furnace$',
-                use: { item: { id: BOWL_FULL } },
-                at: { x: 2724, z: 9876, tolerance: 2 },
-                expect: 'bursts in to life|little difference',
-            },
-            { name: 'light', when: v => prep(v) && idCount(v, BOWL_FULL) > 0, maxFails: 4 },
+        interactUse(
+            'light',
+            { id: BOWL_FULL },
+            '^Furnace$',
+            at(2724, 9876, 2),
+            v => prep(v) && idCount(v, BOWL_FULL) > 0,
+            { maxFails: 4 },
+            { expect: 'bursts in to life|little difference' },
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Lava trough$',
-                use: { item: { id: BOWL_EMPTY } },
-                at: { x: 2714, z: 9873, tolerance: 2 },
-                expect: 'fill the bowl with hot lava',
+        interactUse(
+            'fill',
+            { id: BOWL_EMPTY },
+            '^Lava trough$',
+            at(2714, 9873, 2),
+            v => {
+                const p = puzzle(v);
+                return prep(v) && p.water && p.air && !p.lit && idCount(v, BOWL_EMPTY) > 0;
             },
-            {
-                name: 'fill',
-                when: v => {
-                    const p = puzzle(v);
-                    return prep(v) && p.water && p.air && !p.lit && idCount(v, BOWL_EMPTY) > 0;
-                },
-                maxFails: 4,
-            },
+            { maxFails: 4 },
+            { expect: 'fill the bowl with hot lava' },
         ),
-        phase(
-            interact,
-            loc('^Lever$', '^Pull$', 2734, 9887, { expect: 'bellows pump air down|nothing happens|bellows stop' }),
-            {
-                name: 'air-lever',
-                when: v => {
-                    const p = puzzle(v);
-                    // The mended message can scroll out of the window: no leather left after a bellows run also says they are mended.
-                    const mended =
-                        p.fixed === true || (p.fixed === null && v.inv('Leather') === 0 && v.runs('bellows') > 0);
-                    return prep(v) && p.water && !p.air && mended;
-                },
-                // A pulled lever has no option for 3 ticks: the next try finds it reset.
-                onFail: 'continue',
-                maxFails: 6,
+        puzzleLoc(
+            'air-lever',
+            '^Lever$',
+            '^Pull$',
+            2734,
+            9887,
+            'bellows pump air down|nothing happens|bellows stop',
+            v => {
+                const p = puzzle(v);
+                // The mended message can scroll out of the window: no leather left after a bellows run also says they are mended.
+                const mended =
+                    p.fixed === true || (p.fixed === null && v.inv('Leather') === 0 && v.runs('bellows') > 0);
+                return prep(v) && p.water && !p.air && mended;
             },
+            // A pulled lever has no option for 3 ticks: the next try finds it reset.
+            F(6),
         ),
-        phase(
-            interact,
-            loc('^Bellows$', '^Fix$', 2734, 9882, {
-                expect: 'stitch the leather|already look fixed|need a piece of leather',
-            }),
-            {
-                name: 'bellows',
-                // With leather it mends them; without, once, it asks whether a resumed run already did.
-                when: v => {
-                    const p = puzzle(v);
-                    return (
-                        prep(v) &&
-                        p.water &&
-                        p.fixed !== true &&
-                        ((v.inv('Leather') > 0 && v.inv('Needle') > 0 && v.inv('Thread') > 0) ||
-                            v.runs('bellows') === 0)
-                    );
-                },
-                maxFails: 4,
+        puzzleLoc(
+            'bellows',
+            '^Bellows$',
+            '^Fix$',
+            2734,
+            9882,
+            'stitch the leather|already look fixed|need a piece of leather',
+            // With leather it mends them; without, once, it asks whether a resumed run already did.
+            v => {
+                const p = puzzle(v);
+                return (
+                    prep(v) &&
+                    p.water &&
+                    p.fixed !== true &&
+                    ((v.inv('Leather') > 0 && v.inv('Needle') > 0 && v.inv('Thread') > 0) || v.runs('bellows') === 0)
+                );
             },
+            { maxFails: 4 },
         ),
-        phase(
-            interact,
-            loc('^Lever$', '^Pull$', 2722, 9906, { expect: 'water wheel starting up|flow gates resetting' }),
-            {
-                name: 'water-lever',
-                when: v => prep(v) && bowls(v) > 0 && !puzzle(v).water && puzzle(v).turns >= 2,
-                onFail: 'continue',
-                maxFails: 6,
-            },
+        puzzleLoc(
+            'water-lever',
+            '^Lever$',
+            '^Pull$',
+            2722,
+            9906,
+            'water wheel starting up|flow gates resetting',
+            v => prep(v) && bowls(v) > 0 && !puzzle(v).water && puzzle(v).turns >= 2,
+            F(6),
         ),
-        phase(interact, loc('^Water Valve$', '^Turn$', 2713, 9908, { expect: 'you turn the handle|locked off' }), {
-            name: 'valve-left',
-            when: v => prep(v) && bowls(v) > 0 && !puzzle(v).water && puzzle(v).turns === 1,
-            maxFails: 4,
-        }),
-        phase(interact, loc('^Water Valve$', '^Turn$', 2726, 9908, { expect: 'you turn the handle|locked off' }), {
-            name: 'valve-right',
-            when: v => prep(v) && bowls(v) > 0 && !puzzle(v).water && puzzle(v).turns === 0,
-            maxFails: 4,
-        }),
-        phase(
-            interact,
-            { target: 'item', name: '^(Swordfish|Lobster)$', option: '^Eat$' },
-            {
-                name: 'make-room',
-                when: v => prep(v) && v.free < 2 && v.inv(/^(Swordfish|Lobster)$/) > 8,
-                onFail: 'continue',
-                maxFails: 6,
-            },
+        puzzleLoc(
+            'valve-left',
+            '^Water Valve$',
+            '^Turn$',
+            2713,
+            9908,
+            'you turn the handle|locked off',
+            v => prep(v) && bowls(v) > 0 && !puzzle(v).water && puzzle(v).turns === 1,
+            { maxFails: 4 },
         ),
-        phase(interact, loc('^Boxes$', '^Search$', 2724, 9894), {
-            name: 'leather',
-            when: v => prep(v) && v.inv('Leather') === 0 && v.runs('leather') === 0,
-            onFail: 'continue',
-            maxFails: 3,
-        }),
-        phase(interact, loc('^Crate$', '^Search$', 2717, 9894), {
-            name: 'bowl',
-            when: v => prep(v) && bowls(v) === 0,
+        puzzleLoc(
+            'valve-right',
+            '^Water Valve$',
+            '^Turn$',
+            2726,
+            9908,
+            'you turn the handle|locked off',
+            v => prep(v) && bowls(v) > 0 && !puzzle(v).water && puzzle(v).turns === 0,
+            { maxFails: 4 },
+        ),
+        eat('make-room', FOOD, v => prep(v) && v.free < 2 && v.inv(/^(Swordfish|Lobster)$/) > 8, F(6)),
+        search(
+            'leather',
+            '^Boxes$',
+            tile(2724, 9894),
+            at(2724, 9894, 2),
+            undefined,
+            v => prep(v) && v.inv('Leather') === 0 && v.runs('leather') === 0,
+            F(3),
+        ),
+        search('bowl', '^Crate$', tile(2717, 9894), at(2717, 9894, 2), undefined, v => prep(v) && bowls(v) === 0, {
             maxFails: 4,
         }),
         phase(
@@ -267,10 +259,9 @@ export default definePlan({
                     !done(v) &&
                     ore(v) === 0 &&
                     bar(v) === 0 &&
-                    v.state.player?.combat.inCombat !== true &&
+                    !inCombat(v) &&
                     v.state.groundItems.some(g => /^elemental ore$/i.test(g.name)),
-                onFail: 'continue',
-                maxFails: 10,
+                ...F(10),
             },
         ),
         // --- the ore: mine the rock, kill the elemental it calls, take the ore ---
@@ -291,115 +282,81 @@ export default definePlan({
                     !done(v) &&
                     ore(v) === 0 &&
                     bar(v) === 0 &&
-                    v.state.player?.combat.inCombat === true &&
+                    inCombat(v) &&
                     v.state.nearbyNpcs.some(n => /^earth elemental$/i.test(n.name)),
                 until: v => ore(v) > 0,
                 maxFails: 4,
             },
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Pile of Rock$',
-                option: '^Mine$',
-                at: { x: 2706, z: 9903, tolerance: 2 },
-                expect: 'Ge.roff my rock|earth elemental',
-            },
-            {
-                name: 'rock',
-                when: v => inWorkshop(v) && !done(v) && ore(v) === 0 && bar(v) === 0,
-                onFail: 'continue',
-                maxFails: 8,
-            },
+        locOp(
+            'rock',
+            '^Pile of Rock$',
+            '^Mine$',
+            at(2706, 9903, 2),
+            v => inWorkshop(v) && !done(v) && ore(v) === 0 && bar(v) === 0,
+            F(8),
+            { expect: 'Ge.roff my rock|earth elemental' },
         ),
         // --- down into the workshop (stairs first: it fails until the wall is open, and the wall phase follows) ---
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Staircase$',
-                option: '^Climb-down$',
-                at: { x: 2710, z: 3498, tolerance: 1 },
-                tile: { x: 2710, z: 3497 },
-            },
-            {
-                name: 'stairs',
-                when: v => !inWorkshop(v) && !done(v) && v.inv('Battered key') > 0,
-                onFail: 'continue',
-                maxFails: 6,
-            },
+        stairs(
+            'stairs',
+            '^Staircase$',
+            '^Climb-down$',
+            at(2710, 3498),
+            v => !inWorkshop(v) && !done(v) && v.inv('Battered key') > 0,
+            F(6),
+            { tile: tile(2710, 3497) },
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Odd looking wall$',
-                use: { item: '^Battered key$' },
-                at: { x: 2710, z: 3494, tolerance: 1 },
-                expect: 'wall|door|open',
-            },
-            {
-                name: 'wall',
-                when: v => !inWorkshop(v) && !done(v) && v.inv('Battered key') > 0,
-                onFail: 'continue',
-                maxFails: 6,
-            },
+        interactUse(
+            'wall',
+            '^Battered key$',
+            '^Odd looking wall$',
+            at(2710, 3494),
+            v => !inWorkshop(v) && !done(v) && v.inv('Battered key') > 0,
+            F(6),
+            { expect: 'wall|door|open' },
         ),
-        phase(
-            items,
-            { combine: { use: '^(Knife|Bronze sword)$', on: '^Battered book$', product: '^Battered key$' } },
-            {
-                name: 'cut',
-                // The knife or sword must be in the pack: a wielded one cannot be used on the book.
-                when: v =>
-                    !inWorkshop(v) &&
-                    !done(v) &&
-                    v.inv('Battered book') > 0 &&
-                    v.inv('Battered key') === 0 &&
-                    v.inv(/^(Knife|Bronze sword)$/) > 0 &&
-                    v.quest(ID) !== 'none',
-                maxFails: 3,
-            },
+        combine(
+            'cut',
+            { use: '^(Knife|Bronze sword)$', on: '^Battered book$', product: '^Battered key$' },
+            // The knife or sword must be in the pack: a wielded one cannot be used on the book.
+            v =>
+                !inWorkshop(v) &&
+                !done(v) &&
+                v.inv('Battered book') > 0 &&
+                v.inv('Battered key') === 0 &&
+                v.inv(/^(Knife|Bronze sword)$/) > 0 &&
+                begun(v, ID),
+            { maxFails: 3 },
         ),
-        phase(
-            interact,
-            { target: 'item', name: '^Battered book$', option: '^Read$' },
-            {
-                name: 'read',
-                when: v =>
-                    !inWorkshop(v) &&
-                    !done(v) &&
-                    v.inv('Battered book') > 0 &&
-                    v.inv('Battered key') === 0 &&
-                    v.quest(ID) === 'none',
-                maxFails: 3,
-            },
+        itemOp(
+            'read',
+            '^Battered book$',
+            '^Read$',
+            v =>
+                !inWorkshop(v) &&
+                !done(v) &&
+                v.inv('Battered book') > 0 &&
+                v.inv('Battered key') === 0 &&
+                v.quest(ID) === 'none',
+            { maxFails: 3 },
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Bookcase$',
-                option: '^Search$',
-                at: { x: 2714, z: 3481, tolerance: 1 },
-                tile: { x: 2716, z: 3481 },
-            },
-            {
-                name: 'bookcase',
-                when: v => !inWorkshop(v) && !done(v) && v.inv('Battered book') === 0 && v.inv('Battered key') === 0,
-                maxFails: 3,
-            },
+        search(
+            'bookcase',
+            '^Bookcase$',
+            tile(2716, 3481),
+            at(2714, 3481),
+            undefined,
+            v => !inWorkshop(v) && !done(v) && v.inv('Battered book') === 0 && v.inv('Battered key') === 0,
+            { maxFails: 3 },
         ),
     ],
-    until: done,
     // The quest tab, the workshop and the quest items made; puzzle turns and retries do not count.
     progress: v =>
-        [
-            v.quest(ID),
-            inWorkshop(v) ? 'workshop' : '',
-            ore(v) > 0 ? 'ore' : '',
-            bar(v) > 0 ? 'bar' : '',
-            bowls(v) > 0 ? 'bowl' : '',
-        ].join('|'),
+        progressFlags(v, ID, [
+            ['workshop', inWorkshop],
+            ['ore', w => ore(w) > 0],
+            ['bar', w => bar(w) > 0],
+            ['bowl', w => bowls(w) > 0],
+        ]),
 });
