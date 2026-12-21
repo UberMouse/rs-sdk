@@ -36,6 +36,11 @@ you never commit, and you only touch the bot you were given.
 
 ## Rules
 
+- **A plan covers its whole range.** A phase exists for every level in the plan's range (a bow or
+  weapon tier the account can hold at each level) and for every kind a slayer master can assign
+  (a spot or a skip). Missing coverage ends a run "no phase applies" or "plan requires a task with
+  a spot" (retro #8: ranged-dragons at Ranged 45-49, slayer Monkeys and Bronze Dragons). Use
+  `ticks:` stops, never `minutes:` (wall clock).
 - **The working tree is shared.** Other agents have uncommitted work in it, and the main bot runs
   its code. Never `git stash`, `git checkout -- <file>`, `git restore`, or swap a file to its
   HEAD version, even briefly: for a before/after comparison, copy `git show HEAD:<file>` into

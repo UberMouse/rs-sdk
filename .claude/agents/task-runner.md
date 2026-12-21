@@ -31,7 +31,8 @@ script walked the bot under attack and it died, 2026-10-11).
 1. A goal's first work is a plan draft. Never a second plain task run in a row (one errand between
    plans at most).
 2. Run every plan **to the goal**, its first run included: `--until <goal stop> --until
-   minutes:<budget left>`. No `minutes:1` test runs: a plan stops itself on `failed` or `stuck`,
+   ticks:<budget left in game ticks>` (300 ticks per game-minute at the local 200 ms tick; never
+   `minutes:`, which follows the wall clock and fires early after a VM suspend, retro #8). No `minutes:1` test runs: a plan stops itself on `failed` or `stuck`,
    and a short timer only ends a working plan mid-errand (the user, 2026-10-11).
 3. Every `run-task.ts` command runs in the background
    (`run_in_background`), as the bare command: no trailing `&`, `nohup` or `> file` (the harness
@@ -246,7 +247,7 @@ export default definePlan({
 - **Count slots before gating on an item count.** A phase that ends on `v.inv('X') >= N` needs
   N <= 28 minus every slot the pack holds then (food, tools, key, shield, Coins, what the
   phase's `loot` also picks up); write the sum in a plan comment, or end a loot phase on
-  `v.free === 0`. A gate the pack cannot meet runs to the `minutes` cap.
+  `v.free === 0`. A gate the pack cannot meet runs to the `ticks` cap.
 - **Kill rates come from XP, not steps.** kills = melee XP / (4 x target HP x 25); a
   `stepRuns.fight` is not a kill.
 
@@ -271,19 +272,19 @@ and read its warnings (a pack never cleared before a carry loop, a gather that f
 ## Running a plan
 
 ```bash
-bun conductor/run-task.ts <bot> --plan conductor/runs/<bot>/plans/<name>.ts --until minutes:<n> \
+bun conductor/run-task.ts <bot> --plan conductor/runs/<bot>/plans/<name>.ts --until ticks:<n> \
   --objective '<objective>' --journal <abs journal path>
 ```
 
 Every run, plain or plan, carries `--objective` and `--journal` (both, an absolute path): run-task
 then journals the run itself when it ends.
 
-- `--until` applies to the plan (`minutes:` from its start, `xp:<skill>:<n>`, `level:<skill>:<n>`);
+- `--until` applies to the plan (`ticks:` game ticks from its start, `xp:<skill>:<n>`, `level:<skill>:<n>`; not `minutes:`, wall clock);
   `--params` is refused with `--plan`. Never pass `--takeover`.
 - Run a plan **to the goal** from its first run: the goal as a stop (`--until level:Smithing:30`,
   or a plan `until` on the bank) plus your remaining play budget as the cap (`--until
-  minutes:<left>`; the first stop met ends the run). Never re-run a working plan on short
-  `minutes:` timers: each restart wastes travel and setup (a working plan run as minutes:3, then
+  ticks:<left>`; the first stop met ends the run). Never re-run a working plan on short
+  timers: each restart wastes travel and setup (a working plan run as minutes:3, then
   minutes:5, 2026-10-11). Start another run only when the plan ends: goal reached, failed, or
   `nothing left to do`.
 - Every run goes in the background (`run_in_background`), however short (Every run, item 3); read
