@@ -17,6 +17,7 @@ const TABLE: Row[] = [
     ['bank:al-kharid-bank', undefined, { x: 3269, z: 3167, level: 0 }],
     ['bank:catherby-bank', undefined, { x: 2809, z: 3441, level: 0 }],
     ['bank:gnome-stronghold-bank', undefined, { x: 2445, z: 3425, level: 1 }],
+    ['bank:grand-tree-bank', undefined, { x: 2448, z: 3482, level: 1 }],
     ['bank:ardougne-south-bank', undefined, { x: 2655, z: 3283, level: 0 }],
     ['range:catherby', { x: 2817, z: 3443 }, { x: 2817, z: 3443, level: 0 }],
     ['range:asgarnia', { x: 3039, z: 3366 }, { x: 3039, z: 3366, level: 0 }],

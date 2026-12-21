@@ -34,7 +34,7 @@ None.
 
 ### Verified route
 
-Run by `conductor/plans/witchs-potion.ts`: a fresh load of `lib:witchs-potion-start` to quest done in 110 s (Hetty 20 s, rat 24 s, onion 17 s, Betty 20 s, hand-in 28 s, cauldron 2 s). The save holds the burnt meat: at Cooking 1, four raw beef on the Rimmington range all came out cooked, so burning is too unreliable to plan around. [v 2026-11-01 questw6 local]
+Run by `conductor/plans/witchs-potion.ts`: a fresh load of `lib:witchs-potion-start` to quest done in 110 s (Hetty 20 s, rat 24 s, onion 17 s, Betty 20 s, hand-in 28 s, cauldron 2 s). The save holds the burnt meat: at Cooking 1, four raw beef on the Rimmington range all came out cooked, so burning raw meat is too unreliable to plan around. A reliable source: cooking already **Cooked meat** on a range or fire always burns it (`cooking_burn_meat`, success chance 1/1, in `skill_cooking/configs/cooking_source/cooking_generic.dbrow`); the `cooking` task takes `food: 'Cooked meat'` for it. [v 2026-11-01 questw6 local]
 
 - Hetty's start choices: "I am in search of a quest." then "Yes help me become one with my darker side." Varp `%hetty` goes 0 -> 1 on starting, 2 when the four ingredients are handed over, 3 after drinking. [v 2026-11-01 questw6 local]
 - A rat drops a rat's tail only while the quest is started and none is held (`drop tables/scripts/rat.rs2`), so talk to Hetty before the kill. Rats around the start tile (2957, 3204) in Rimmington serve. [v 2026-11-01 questw6 local]

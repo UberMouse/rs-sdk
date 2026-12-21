@@ -39,6 +39,9 @@ const FOOD_LEVELS: Record<string, number | undefined> = {
     'raw chicken': 1,
     'raw rat meat': 1,
     'raw bear meat': 1,
+    // Cooking cooked meat again always burns it (cooking_burn_meat, successchance 1/1): the way to burnt meat (Witch's
+    // Potion) at a Cooking level that no longer burns.
+    'cooked meat': 1,
 };
 
 /**
@@ -74,7 +77,7 @@ const Params = z.object({
     food: z
         .string()
         .describe(
-            'The raw food to cook, by its exact item name (whole name, case-insensitive, e.g. "Raw shrimps"); only this food is cooked.',
+            'The food to cook, by its exact item name (whole name, case-insensitive, e.g. "Raw shrimps", or "Cooked meat" to burn it deliberately); only this food is cooked.',
         ),
     area: AreaSchema.optional().describe(
         'Cook at a source within `radius` of this centre, walking there when further. Omit to use one in sight of the bot; a source in sight further off is walked to.',

@@ -10,6 +10,7 @@ import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { QUEST_TAB_REQUIRED } from '@conductor/lib/quests';
 import interact from '@conductor/tasks/interact';
 import talk from '@conductor/tasks/talk';
+import travel from '@conductor/tasks/travel';
 
 const ID = 'junglepotion';
 const HERBS = /^(Snake weed|Ardrigal|Sito foil|Volencia moss|Rogues purse)$/i;
@@ -55,6 +56,16 @@ export default definePlan({
     description: 'Jungle Potion: boat to Karamja, Trufitus, five herbs searched, identified and handed in one by one.',
     requires: { ...QUEST_TAB_REQUIRED },
     phases: [
+        // Anywhere else on the mainland: walk to Captain Tobias at the Port Sarim quay first.
+        phase(
+            travel,
+            { to: { x: 3028, z: 3216, level: 0 }, tolerance: 3 },
+            {
+                name: 'to-port-sarim',
+                when: v => !karamja(v) && !portSarim(v) && !onDeck(v) && v.quest(ID) === 'none',
+                maxFails: 3,
+            },
+        ),
         // --- consumers first ---
         phase(
             interact,

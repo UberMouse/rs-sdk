@@ -364,6 +364,13 @@ describe('cooking: preflight', () => {
         ).toStartWith('preflight: unknown food "Raw monkfish" (known: raw shrimps,');
     });
 
+    test('cooked meat is a known food (cooking it again burns it: the way to burnt meat)', async () => {
+        // Past preflight: the (unscripted) cook itself is what fails.
+        expect(
+            await refusal(kit.inv('Cooked meat', 1, { id: 2142 }), { ...PARAMS, food: 'Cooked meat' }),
+        ).not.toStartWith('preflight');
+    });
+
     test('members fish are known, with their levels', async () => {
         const levels = { 'Raw cod': 18, 'Raw mackerel': 10, 'Raw bass': 43, 'Raw sea turtle': 82, 'Raw manta ray': 91 };
         for (const [food, need] of Object.entries(levels))

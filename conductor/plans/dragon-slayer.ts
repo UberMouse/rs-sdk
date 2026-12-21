@@ -132,6 +132,26 @@ export default definePlan({
     ],
     needsUnless: v => v.quest(ID) !== 'none',
     phases: [
+        // Elvarg is fought under Protect from Melee: an account that trained Slayer or Prayer elsewhere may arrive with its
+        // points spent (the combat task refuses prayers with none). The Port Sarim altar (2991,3176) is some 40 tiles west
+        // of the quay.
+        phase(
+            interact,
+            { target: 'loc', name: '^Altar$', option: '^Pray-at$', at: { x: 2991, z: 3176, level: 0, tolerance: 2 } },
+            {
+                name: 'altar',
+                when: v =>
+                    started(v) &&
+                    !done(v) &&
+                    given(v) &&
+                    !inShip(v) &&
+                    !onCrandor(v) &&
+                    !inLair(v) &&
+                    v.state.prayers.prayerPoints < 20 &&
+                    v.state.prayers.prayerLevel >= 20,
+                maxFails: 4,
+            },
+        ),
         // --- Crandor: the lair, then the island ---
         // The lair: the armed Skeletons and Giant skeletons stand between the rope (2833,9657) and the double Gate
         // (2847,9636/7); Elvarg is out of sight until inside it, so walk first (a travel is not stopped by attacks).
@@ -155,6 +175,7 @@ export default definePlan({
                 food: ['Swordfish'],
                 eatBelow: 0.5,
                 prayers: ['Protect from Melee'],
+                flick: 'Protect from Melee',
                 maxLevelGap: 20,
             },
             { name: 'elvarg', when: v => inLair(v) && !done(v) && elvargNear(v), onFail: 'continue', maxFails: 8 },
@@ -170,6 +191,7 @@ export default definePlan({
                 area: { x: 2843, z: 9640, radius: 14 },
                 food: ['Swordfish'],
                 prayers: ['Protect from Melee'],
+                flick: 'Protect from Melee',
                 maxLevelGap: 40,
             },
             {

@@ -8,8 +8,10 @@
 // The quest tab shows only none/started/done, so stages ride on held items and dialog markers (see the predicates).
 // Needs: melee able to kill the Black demon (level 172: Att/Str/Def 80, rune set), swordfish, 3000 coins (the ship, Femi's fee
 // if the boxes were declined), Agility 25 (the climb-tree in Glough's house).
-import { definePlan, phase, type PhaseOptions, type PlanView, type Predicate } from '@conductor/lib/plan';
+import { definePlan, levelAtLeast, phase, type PhaseOptions, type PlanView, type Predicate } from '@conductor/lib/plan';
 import { QUEST_TAB_REQUIRED } from '@conductor/lib/quests';
+import { place } from '@conductor/lib/places';
+import bank from '@conductor/tasks/bank';
 import combat from '@conductor/tasks/combat';
 import interact from '@conductor/tasks/interact';
 import items from '@conductor/tasks/items';
@@ -18,6 +20,28 @@ import travel from '@conductor/tasks/travel';
 
 const ID = 'grandtree';
 const FOOD = ['Swordfish'];
+// The Black demon is fought geared: a weapon worn and this set put on, fetched from the bank when the account keeps
+// its gear banked between jobs.
+const GEAR = ['Adamant longsword', 'Mithril platebody', 'Mithril platelegs'];
+// The food the demon fight starts with (the bank phase fails the plan when the bank holds fewer); the fight itself
+// carries on with any food left.
+const MIN_FOOD = 10;
+const BANK = place('bank:grand-tree-bank').area(4);
+const armed = (v: PlanView) => v.state.equipment.some(i => /sword|scimitar|whip|mace|dagger|battleaxe/i.test(i.name));
+const BODY = /platebody|chainbody|body|hauberk|top$/i;
+const LEGS = /platelegs|plateskirt|legs|skirt|chaps/i;
+const slug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+// What the demon needs: a weapon, a body and legs of any metal (the account's own, else the GEAR set from the bank),
+// each worn, or carried when it is a GEAR piece (only those have a wear phase), and food.
+const WEAPON = GEAR[0]!;
+const wornAs = (v: PlanView, re: RegExp) => v.state.equipment.some(i => re.test(i.name));
+const hasWeapon = (v: PlanView) => armed(v) || v.inv(WEAPON) > 0;
+const hasBody = (v: PlanView) => wornAs(v, BODY) || v.inv(GEAR[1]!) > 0;
+const hasLegs = (v: PlanView) => wornAs(v, LEGS) || v.inv(GEAR[2]!) > 0;
+const hasFood = (v: PlanView) => v.inv('Swordfish') >= MIN_FOOD;
+const geared = (v: PlanView) => hasWeapon(v) && hasBody(v) && hasLegs(v) && hasFood(v);
+// What the fight starts on: weapon, body and legs worn, and some food to eat.
+const readyToFight = (v: PlanView) => armed(v) && wornAs(v, BODY) && wornAs(v, LEGS) && v.inv('Swordfish') > 0;
 const TWIG_T = 789;
 const TWIG_U = 790;
 const TWIG_Z = 791;
@@ -215,8 +239,36 @@ export default definePlan({
     name: 'grand-tree',
     description:
         'The Grand Tree: King Narnode, Hazelmere, translation, Glough, Charlie, journal, Karamja foreman, Anita key, chest plans, twigs on the pillars, Black demon, Daconia rock.',
-    requires: { ...QUEST_TAB_REQUIRED },
+    requires: {
+        ...QUEST_TAB_REQUIRED,
+        // The demon gear (Adamant longsword, Mithril armour) and the climb-tree in Glough's house.
+        ...levelAtLeast('attack', 30),
+        ...levelAtLeast('defence', 20),
+        ...levelAtLeast('agility', 25),
+    },
+    bankNeeds: [
+        ...GEAR.map(item => ({ item })),
+        { item: 'Swordfish', count: MIN_FOOD },
+        { item: 'Coins', count: 3000 },
+    ],
     phases: [
+        // Done below ground: the roots' ladder leads back up. It is not in the walker's connector index: put in, it would drag in three one-way ladder rows at (2492, 9864) on levels 1-3 and have no way back to list.
+        phase(
+            interact,
+            { target: 'loc', name: '^Ladder$', option: '^Climb-up$', at: { x: 2463, z: 9897, level: 0, tolerance: 1 } },
+            { name: 'exit-roots', when: v => done(v) && inDungeon(v), onFail: 'continue', maxFails: 3 },
+        ),
+        // The ship fares and Femi's fee, from the bank (an Iron Man keeps its coins there between jobs).
+        phase(
+            bank,
+            // The King hands over 4 odd twigs: the pack must have room, so a fresh start banks everything but the coins.
+            { area: BANK, depositAllExcept: ['Coins'], withdraw: [{ item: 'Coins', count: 3000, upTo: true }] },
+            {
+                name: 'start-bank',
+                when: v => v.runs('start-bank') === 0 && v.quest(ID) === 'none' && !onKaramja(v),
+                maxFails: 3,
+            },
+        ),
         // Open dialogs with no choice to make (conversations that close and reopen mid-script).
         phase(
             talk,
@@ -318,16 +370,56 @@ export default definePlan({
                 !nearNpc(v, /^black demon$/i) &&
                 !m150(v) &&
                 !said(v, /set a demon on me/i) &&
-                said(v, /headache/i) &&
-                !cutscene(v),
+                // The demon fought, or its cutscene seen: the dialog history alone rolls over (the fight's level-ups).
+                (v.runs('demon') > 0 || (said(v, /headache/i) && !cutscene(v))),
             o => phase(talk, { ...tk(king), at: { x: 2467, z: 9899, tolerance: 1 } }, o),
             { onFail: 'continue', maxFails: 6 },
         ),
         // --- stage 130: the trapdoor and the Black demon ---
+        // A failed demon run is not retried through the bank: the plan fails fast (accepted).
+        // Before the trapdoor (the key from Anita on): the demon waits below, so what it needs comes from the bank first,
+        // each missing piece on its own so a bank without it fails the plan naming it. Never after the fight began (food
+        // eaten is not a reason to walk to the bank again), and only from the Stronghold: the way down has no way back.
+        ...[
+            ...GEAR.map(g => ({
+                name: slug(g),
+                item: g,
+                missing: (v: PlanView) => (g === WEAPON ? !hasWeapon(v) : g === GEAR[1] ? !hasBody(v) : !hasLegs(v)),
+                count: 1,
+            })),
+            { name: 'food', item: 'Swordfish', missing: (v: PlanView) => !hasFood(v), count: MIN_FOOD },
+        ].map(n =>
+            phase(
+                bank,
+                { area: BANK, withdraw: [{ item: n.item, count: n.count }] },
+                {
+                    name: `gear-bank-${n.name}`,
+                    when: v =>
+                        started(v) &&
+                        key(v) > 0 &&
+                        plans(v) === 0 &&
+                        v.runs('demon') === 0 &&
+                        !inDungeon(v) &&
+                        !geared(v) &&
+                        n.missing(v) &&
+                        inStronghold(v),
+                    maxFails: 1,
+                },
+            ),
+        ),
+        ...GEAR.map(g =>
+            phase(
+                items,
+                { equip: [`^${g}$`] },
+                { name: `wear-${slug(g)}`, when: v => v.inv(g) > 0, onFail: 'continue', maxFails: 3 },
+            ),
+        ),
         phase(
             combat,
             {
                 target: 'Black Demon',
+                skill: 'Strength',
+                allowMaxed: true,
                 area: { x: 2482, z: 9866, radius: 16 },
                 food: FOOD,
                 maxLevelGap: 100,
@@ -336,7 +428,11 @@ export default definePlan({
             },
             {
                 name: 'demon',
-                when: v => started(v) && inDungeon(v) && nearNpc(v, /^black demon$/i),
+                when: v =>
+                    started(v) &&
+                    inDungeon(v) &&
+                    nearNpc(v, /^black demon$/i) &&
+                    (v.runs('demon') > 0 || readyToFight(v)),
                 onFail: 'continue',
                 maxFails: 4,
             },
@@ -701,7 +797,7 @@ export default definePlan({
             o => phase(talk, tk(king, ['worried']), o),
         ),
     ],
-    until: done,
+    until: v => done(v) && !inDungeon(v),
     // The quest tab, the story markers and the quest items held; searching and walking cycles do not count.
     progress: v =>
         [

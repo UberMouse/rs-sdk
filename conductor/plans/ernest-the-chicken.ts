@@ -5,9 +5,9 @@
 //   Key again to get out -> ladder in the west garden to the lever basement -> Oil can (lever puzzle) -> back up ->
 //   stairs to the top floor -> Professor Oddenstein (stage 1: asks for the parts, stage 2: takes them).
 // Restart-safe: phases come from held items, the quest tab, the floor and the position. The lever basement keeps its
-// lever bits only on the server, so its steps are keyed on (where the bot stands, how many Salmon were dropped as
-// step markers): the ladder resets every lever, and a basement position no step knows climbs out and starts over.
-// Start: 10 Salmon (the lumbridge-quests save), a weapon. Manor facts: learnings/draynor-manor.md (the front door
+// lever bits only on the server, so its steps are keyed on (where the bot stands, the step that just finished or
+// failed, v.last): the ladder resets every lever, and a basement position no step knows climbs out and starts over.
+// Start: a weapon (the manor fights back). Manor facts: learnings/draynor-manor.md (the front door
 // opens from the south only; the back door at (3123,3360) leaves).
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { QUEST_TAB_REQUIRED } from '@conductor/lib/quests';
@@ -18,14 +18,12 @@ import talk from '@conductor/tasks/talk';
 import { chebyshev } from '@conductor/lib/util';
 
 const ID = 'haunted';
-const SALMON = 10;
 const lvl = (v: PlanView) => v.state.player?.level ?? 0;
 const px = (v: PlanView) => v.state.player?.worldX ?? 0;
 const pz = (v: PlanView) => v.state.player?.worldZ ?? 0;
 const near = (v: PlanView, x: number, z: number, r: number, level = 0) =>
     lvl(v) === level && chebyshev({ x: px(v), z: pz(v) }, { x, z }) <= r;
 const inBasement = (v: PlanView) => pz(v) > 9700 && px(v) > 3085 && px(v) < 3125;
-const marks = (v: PlanView) => SALMON - v.inv('Salmon');
 const allThree = (v: PlanView) => v.inv('Pressure gauge') > 0 && v.inv('Oil can') > 0 && v.inv('Rubber tube') > 0;
 const inCloset = (v: PlanView) => near(v, 3110, 3367, 2);
 
@@ -35,19 +33,19 @@ const inCloset = (v: PlanView) => near(v, 3110, 3367, 2);
 //   door 5-8 (to R5), 5-6, 3-6 (to R3); pull E, F; door 2-3, 1-2 (E4); pull C; 1-2 back, 2-3; pull E; 2-3; 2-5; 5-8
 //   (H); 8-9 (oil can room).
 // Door landings are exact (the door script teleports to the tile on the far side); a pull leaves the bot within one
-// tile of the lever. Salmon drops (marks) tell apart the visits that would look the same.
+// tile of the lever. The step that just finished tells apart the visits that would look the same.
 interface Spot {
     x: number;
     z: number;
     r: number;
-    marks: number;
     /** Narrows the square: levers E and F are two tiles apart, so their squares are split. */
     zone?: (x: number, z: number) => boolean;
 }
 interface Step {
     name: string;
     gate: Spot;
-    task: 'interact' | 'items';
+    /** The step that must have just finished (done): the lever bits live only on the server, so the chain is the state. */
+    after: string[];
     params: object;
 }
 const lever = (n: string, x: number, z: number) => ({
@@ -73,16 +71,9 @@ const LEV = {
     E: [3097, 9767],
     F: [3096, 9765],
 } as const;
-const at = (x: number, z: number, m: number, r = 0): Spot => ({ x, z, r, marks: m });
-const atLever = (n: keyof typeof LEV, m: number): Spot => at(LEV[n][0], LEV[n][1], m, 1);
-const step = (name: string, gate: Spot, task: 'lever' | 'door' | 'mark', params: object): Step => ({
-    name,
-    gate,
-    task: task === 'mark' ? 'items' : 'interact',
-    params,
-});
+const at = (x: number, z: number, r = 0): Spot => ({ x, z, r });
+const atLever = (n: keyof typeof LEV): Spot => at(LEV[n][0], LEV[n][1], 1);
 const pull = (n: keyof typeof LEV) => lever(n, LEV[n][0], LEV[n][1]);
-const MARK = { drop: [{ item: '^Salmon$', count: 1 }] };
 const LAND = {
     ladder: [3116, 9754],
     d47N: [3108, 9758],
@@ -98,45 +89,63 @@ const LAND = {
     d25S: [3102, 9762],
     d89W: [3099, 9755],
 } as const;
-const L = (k: keyof typeof LAND, m: number) => at(LAND[k][0], LAND[k][1], m);
-const atExact = (n: 'E' | 'F', m: number): Spot => ({
-    ...at(LEV[n][0], LEV[n][1], m, 1),
+const L = (k: keyof typeof LAND): Spot => at(LAND[k][0], LAND[k][1]);
+const atExact = (n: 'E' | 'F'): Spot => ({
+    ...at(LEV[n][0], LEV[n][1], 1),
     zone: n === 'E' ? (x, z) => x >= 3097 && z >= 9766 : (x, z) => !(x >= 3097 && z >= 9766),
 });
+// The first pull starts a fresh attempt: only the ladder down (or the reset climb) leads to it.
+const ENTRY = ['ladder-down', 'basement-reset'];
 const puzzle: Step[] = [
-    step('pull-A1', L('ladder', 0), 'lever', pull('A')),
-    step('pull-B1', atLever('A', 0), 'lever', pull('B')),
-    step('door-47', atLever('B', 0), 'door', door(3108, 9758)),
-    step('pull-D', L('d47N', 0), 'lever', pull('D')),
-    step('door-45', atLever('D', 0), 'door', door(3105, 9760)),
-    step('door-58-to-H', L('d45W', 0), 'door', door(3102, 9758)),
-    step('mark-1', L('d58S', 0), 'mark', MARK),
-    step('pull-A2', L('d58S', 1), 'lever', pull('A')),
-    step('pull-B2', atLever('A', 1), 'lever', pull('B')),
-    step('door-58-to-R5', atLever('B', 1), 'door', door(3102, 9758, { x: 3102, z: 9756 })),
-    step('door-56', L('d58N', 1), 'door', door(3100, 9760)),
-    step('door-36', L('d56W', 1), 'door', door(3097, 9763)),
-    step('pull-E1', L('d36N', 1), 'lever', pull('E')),
-    step('pull-F', atExact('E', 1), 'lever', pull('F')),
-    step('mark-2', atExact('F', 1), 'mark', MARK),
-    step('door-23-to-R2', atExact('F', 2), 'door', door(3100, 9765)),
-    step('door-12-to-E4', L('d23E', 2), 'door', door(3105, 9765)),
-    step('pull-C', L('d12E', 2), 'lever', pull('C')),
-    step('door-12-to-R2', atLever('C', 2), 'door', door(3105, 9765)),
-    step('door-23-to-R3', L('d12W', 2), 'door', door(3100, 9765)),
-    step('pull-E2', L('d23W', 2), 'lever', pull('E')),
-    step('mark-3', atExact('E', 2), 'mark', MARK),
-    step('door-23-to-R2b', atExact('E', 3), 'door', door(3100, 9765)),
-    step('door-25', L('d23E', 3), 'door', door(3102, 9763)),
-    step('door-58-to-H2', L('d25S', 3), 'door', door(3102, 9758)),
-    step('door-89', L('d58S', 3), 'door', door(3100, 9755)),
+    { name: 'pull-A1', gate: L('ladder'), after: ENTRY, params: pull('A') },
+    { name: 'pull-B1', gate: atLever('A'), after: ['pull-A1'], params: pull('B') },
+    { name: 'door-47', gate: atLever('B'), after: ['pull-B1'], params: door(3108, 9758) },
+    { name: 'pull-D', gate: L('d47N'), after: ['door-47'], params: pull('D') },
+    { name: 'door-45', gate: atLever('D'), after: ['pull-D'], params: door(3105, 9760) },
+    { name: 'door-58-to-H', gate: L('d45W'), after: ['door-45'], params: door(3102, 9758) },
+    { name: 'pull-A2', gate: L('d58S'), after: ['door-58-to-H'], params: pull('A') },
+    { name: 'pull-B2', gate: atLever('A'), after: ['pull-A2'], params: pull('B') },
+    {
+        name: 'door-58-to-R5',
+        gate: atLever('B'),
+        after: ['pull-B2'],
+        params: door(3102, 9758, { x: 3102, z: 9756 }),
+    },
+    { name: 'door-56', gate: L('d58N'), after: ['door-58-to-R5'], params: door(3100, 9760) },
+    { name: 'door-36', gate: L('d56W'), after: ['door-56'], params: door(3097, 9763) },
+    { name: 'pull-E1', gate: L('d36N'), after: ['door-36'], params: pull('E') },
+    { name: 'pull-F', gate: atExact('E'), after: ['pull-E1'], params: pull('F') },
+    { name: 'door-23-to-R2', gate: atExact('F'), after: ['pull-F'], params: door(3100, 9765) },
+    { name: 'door-12-to-E4', gate: L('d23E'), after: ['door-23-to-R2'], params: door(3105, 9765) },
+    { name: 'pull-C', gate: L('d12E'), after: ['door-12-to-E4'], params: pull('C') },
+    { name: 'door-12-to-R2', gate: atLever('C'), after: ['pull-C'], params: door(3105, 9765) },
+    { name: 'door-23-to-R3', gate: L('d12W'), after: ['door-12-to-R2'], params: door(3100, 9765) },
+    { name: 'pull-E2', gate: L('d23W'), after: ['door-23-to-R3'], params: pull('E') },
+    { name: 'door-23-to-R2b', gate: atExact('E'), after: ['pull-E2'], params: door(3100, 9765) },
+    { name: 'door-25', gate: L('d23E'), after: ['door-23-to-R2b'], params: door(3102, 9763) },
+    { name: 'door-58-to-H2', gate: L('d25S'), after: ['door-25'], params: door(3102, 9758) },
+    { name: 'door-89', gate: L('d58S'), after: ['door-58-to-H2'], params: door(3100, 9755) },
 ];
-const holds = (v: PlanView, s: Spot) =>
-    v.inv('Oil can') === 0 && marks(v) === s.marks && near(v, s.x, s.z, s.r) && (s.zone?.(px(v), pz(v)) ?? true);
-const puzzlePhases = puzzle.map(st => {
-    const opts = { name: st.name, when: (v: PlanView) => holds(v, st.gate), onFail: 'continue' as const, maxFails: 4 };
-    return st.task === 'items' ? phase(items, st.params as never, opts) : phase(interact, st.params as never, opts);
-});
+// A step holds when the chain says it is next (the previous phase run was done and is one of its `after`), or to retry
+// itself after it failed at its own gate (a refused click leaves the bot where it stood; the levers are unchanged). After
+// an intervening dialog phase the chain is gone, so a gate no other step shares still identifies the step. With no
+// previous run at all (a plan restart in the basement) the lever bits are unknown: no step holds and `basement-reset`
+// climbs out and starts the puzzle over, on purpose.
+const gateKey = (s: Step) => `${s.gate.x},${s.gate.z},${s.gate.r}`;
+const uniqueGate = (s: Step) => puzzle.filter(o => gateKey(o) === gateKey(s)).length === 1;
+const holds = (v: PlanView, s: Step) =>
+    v.inv('Oil can') === 0 &&
+    (v.lastDone(...s.after) || v.lastFailed(s.name) || (v.lastDone('dialog') && uniqueGate(s))) &&
+    near(v, s.gate.x, s.gate.z, s.gate.r) &&
+    (s.gate.zone?.(px(v), pz(v)) ?? true);
+const puzzlePhases = puzzle.map(st =>
+    phase(interact, st.params as never, {
+        name: st.name,
+        when: (v: PlanView) => holds(v, st),
+        onFail: 'continue' as const,
+        maxFails: 4,
+    }),
+);
 
 export default definePlan({
     name: 'ernest-the-chicken',
@@ -239,7 +248,7 @@ export default definePlan({
                 when: v =>
                     inBasement(v) &&
                     v.inv('Oil can') === 0 &&
-                    !puzzle.some(s => holds(v, s.gate)) &&
+                    !puzzle.some(s => holds(v, s)) &&
                     !(px(v) >= 3090 && px(v) <= 3099 && pz(v) >= 9753 && pz(v) <= 9757),
             },
         ),
