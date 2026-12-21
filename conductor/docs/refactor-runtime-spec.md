@@ -14,8 +14,8 @@ Expands `conductor/docs/refactor-runtime-design.md` (approved; its "Conductor de
 - S8: LANDED (run-ledger.ts)
 - S9: LANDED b3052513b
 - S10: LANDED
-- S11: in progress (rt-s11)
-- S12: last
+- S11: LANDED d50f137b2
+- S12: LANDED (lib 0c2f48e14: 6 lines; tasks+actions: -81)
 - S13: skipped (decision)
 
 ## Global rules (bind every slice)
