@@ -44,6 +44,7 @@ import {
     LOOT_FAIL_LIMIT,
     LOOT_SKIP_TICKS,
     newGroundWatch,
+    NO_ATTACKER_GRACE_TICKS,
     NO_FOOD_MAX_NPC_LEVEL,
     NO_PLAYER_WAIT_TICKS,
     NOTHING_REACHED,
@@ -154,6 +155,7 @@ export default defineTask({
     outcomes: {
         dialog: 'With `stopOnDialog`, a dialog opens after a fight and is left open for the next phase (done).',
         kills: 'With `kills`, that many targets were killed this run (done).',
+        'no-attackers': 'With `onlyAttackers`, the current fight is over and no `target` faces the bot (done).',
         'task-complete': 'With `stopOnTaskComplete`, the Slayer task completion message arrived (done).',
         'no-finisher':
             'With `finisher`, the target is at finishing HP and the finisher item is no longer carried (failed).',
@@ -585,6 +587,26 @@ export default defineTask({
             run(ctx) {
                 settleKill(ctx);
                 return { done: `${ctx.memory.kills} kills of ${ctx.params.target}`, code: 'kills' };
+            },
+        },
+        {
+            name: 'no-attackers',
+            // `onlyAttackers`: the fight is over and no target of the task faces the bot any more.
+            when: ctx =>
+                ctx.params.onlyAttackers && !fighting(ctx.state()) && !pickTarget(ctx.state(), ctx.params).target,
+            *run(ctx) {
+                // They arrive one after another: another may turn on the bot a moment after the last fell.
+                const w = yield* wait(
+                    'another attacker',
+                    s => pickTarget(s, ctx.params).target !== undefined,
+                    NO_ATTACKER_GRACE_TICKS,
+                );
+                if (w.kind === 'met') return;
+                settleKill(ctx);
+                return {
+                    done: `no ${ctx.params.target} attacks the bot; ${ctx.memory.kills} kills`,
+                    code: 'no-attackers',
+                };
             },
         },
         {

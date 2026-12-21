@@ -2,6 +2,7 @@
 // plan's spec (`slayerRules`). The phases (phases.ts) only name when to run and compute their params from these.
 // The plan's memory is the view's `count`s (lib/plan.ts, `Phase.counts`): `lost`, `lost:<key>`, `fled`, `recovered`,
 // `rested`, `parked:<key>` and `rerolled:<key>`, bumped by the phases that end in them.
+import { attackers } from '../interrupts';
 import type { PlanView } from '../plan';
 import type { TaskResult } from '../task';
 import { worn as wornBy } from '../items';
@@ -266,8 +267,11 @@ const carryUsed = (s: SlayerSpot, v: PlanView, item: string) =>
         // The rope just used on the entrance: the climb that follows needs none.
         (item === s.ladder.down?.rope && v.lastDone('rope')));
 const onIsle = (isle: Isle, v: PlanView) => isle.inside(v.x, v.z);
+/** Coins both boat legs of an island cost: there and back. */
+const roundTripFare = (isle: Isle) => isle.fare * 2;
 /** Coins a spot's boat legs still cost: both from the mainland, the way back once on the island. */
-const isleFare = (s: SlayerSpot, v: PlanView) => (s.isle ? s.isle.fare * (onIsle(s.isle, v) ? 1 : 2) : 0);
+const isleFare = (s: SlayerSpot, v: PlanView) =>
+    s.isle ? (onIsle(s.isle, v) ? s.isle.fare : roundTripFare(s.isle)) : 0;
 const carryDue = (s: SlayerSpot, v: PlanView) =>
     (s.carry ?? []).some(i => v.inv(i) === 0 && !carryUsed(s, v, i)) || v.inv(COINS) < isleFare(s, v);
 /** The item and gear the fight needs are in hand (what `ready` allows the plan to fetch is not yet). */
@@ -297,6 +301,9 @@ const staffWieldable = (v: PlanView) => {
     );
 };
 
+/** The spot's monster stands beside the bot, or faces it from farther off (the engine refuses a wait or a talk under that attack). */
+const besideOrAttacking = (s: SlayerSpot, v: PlanView) =>
+    v.npcs(s.target, 3) > 0 || attackers(v.state).some(n => exactName(s.target).test(n.name));
 /** The rules of one plan's spec. */
 export function slayerRules(spec: SlayerPlanSpec) {
     const spotOf = (v: PlanView): SlayerSpot | undefined => spec.spots.find(s => s.key === v.slayer?.key);
@@ -313,17 +320,22 @@ export function slayerRules(spec: SlayerPlanSpec) {
     const rerolls = (s: SlayerSpot) => spec.reroll && !TURAEL_KINDS.includes(s.key);
 
     /**
-     * The task just ended (the completion message) at a fight that left monsters of its kind on the bot (three lesser demons on one kill):
-     * the spot whose monster stands beside the bot. The `finish` fight takes them on, as the engine refuses a run begun under attack.
+     * The task just ended (the completion message) at a fight that left monsters on the bot: the spot of any non-ladder kind whose monster
+     * stands beside the bot. It matches any such spot, deliberately: `v.slayer` is null once the task ended, so the task's kind is gone.
+     * The `finish` fight that took them on and found none left (`no-attackers`) does not arm it again, unless one has begun to attack since.
      */
     const leftover = (v: PlanView): SlayerSpot | undefined =>
-        v.slayer === null && inCombat(v) && v.last !== null && FIGHT_PHASES.includes(v.last.phase)
-            ? spec.spots.find(s => !s.ladder && v.npcs(s.target, 3) > 0)
+        v.slayer === null &&
+        inCombat(v) &&
+        v.last !== null &&
+        FIGHT_PHASES.includes(v.last.phase) &&
+        !(v.last.phase === 'finish' && v.last.code === 'no-attackers' && attackers(v.state).length === 0)
+            ? spec.spots.find(s => !s.ladder && besideOrAttacking(s, v))
             : undefined;
     /** Something the bot can fight off stands beside it: the task's monster, or what hunts it on its way out of a ladder's dungeon. */
     const attackerNear = (v: PlanView) => {
         const s = spotOf(v) ?? leftover(v);
-        if (s && !s.ladder && v.npcs(s.target, 3) > 0) return true;
+        if (s && !s.ladder && besideOrAttacking(s, v)) return true;
         return (ladderHere(v)?.defend ?? []).some(n => v.npcs(n, 3) > 0);
     };
     /** A finish fight applies: an attacker beside the bot, fish left. */
@@ -495,7 +507,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         const carry = carryAt(id);
         const take = foodTake(v, id);
         // The fares of the island spots banked here, there and back: carried (no bank on the island) so the way out is paid.
-        const fares = Math.max(0, ...spec.spots.filter(s => s.bank === id && s.isle).map(s => s.isle!.fare * 2));
+        const fares = Math.max(0, ...spec.spots.flatMap(s => (s.bank === id && s.isle ? [roundTripFare(s.isle)] : [])));
         return {
             area: bankArea(id),
             depositAllExcept: KEEP,

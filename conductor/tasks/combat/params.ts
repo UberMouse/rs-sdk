@@ -67,6 +67,8 @@ export const BURY_WAIT_TICKS = Math.ceil(5_000 / TICK_MS);
 export const NO_PLAYER_WAIT_TICKS = 1;
 export const NO_TARGET_LIMIT = 20;
 export const NO_TARGET_WAIT_TICKS = 3;
+/** `onlyAttackers`: ticks to wait for another attacker to turn on the bot (they arrive one after another) before the run ends. */
+export const NO_ATTACKER_GRACE_TICKS = 6;
 /** The start of the failure reason when no target stood free and reachable for the whole wait (a plan matches it). */
 export const NO_FREE_REACHABLE = 'no free reachable';
 /** The code of a `no free reachable` run that attacked and killed nothing. */
@@ -356,6 +358,13 @@ export const Params = z
             .describe(
                 "End the run `done` after this many kills of `target` in this run (the diagnostics' `kills` count: a heuristic, " +
                     "an NPC that leaves view after a fight counts), once the last kill's loot is picked up and the fight is over.",
+            ),
+        onlyAttackers: z
+            .boolean()
+            .default(false)
+            .describe(
+                'Fight only the `target`s already attacking the bot; never pick a free one. The run ends `done` (code `no-attackers`) ' +
+                    'once the current fight is over and none faces the bot: for the monsters a finished Slayer task left on it.',
             ),
         stopOnTaskComplete: z
             .boolean()

@@ -61,6 +61,8 @@ export interface Isle {
     /** Whether a tile is on the island: its surface and the dungeon under it (underground tiles are 6400 north of the surface above). */
     inside(x: number, z: number): boolean;
     fare: number;
+    /** The foot of the way up out of the island's dungeon (a rope): a flee from underground goes there before the quay. */
+    dungeonExit?: { x: number; z: number };
     in: Leg;
     out: Leg;
 }
@@ -160,9 +162,13 @@ export const KARAMJA: Isle = {
     name: 'karamja',
     inside: (x, z) => {
         const sz = z >= 6400 ? z - 6400 : z;
+        // Not the mainland's Rimmington (x 2925+ and z 3175+ on the surface), which the box's corner would cover.
+        if (z < 6400 && x >= 2925 && z >= 3175) return false;
         return x >= 2740 && x <= 2995 && sz >= 2880 && sz <= 3250;
     },
     fare: 30,
+    // The rope out of the volcano dungeon (learnings/hazards.md).
+    dungeonExit: { x: 2856, z: 9569 },
     in: {
         sailor: { npc: 'Captain Tobias', at: { x: 3028, z: 3216, tolerance: 3 }, choices: ['Yes please'] },
         deck: { x: 2956, z: 3143 },
@@ -596,19 +602,19 @@ export const FREMENNIK_SPOTS: SlayerSpot[] = [
     },
 ];
 
-/**
- * Lesser demons (Chaeldar and Vannaka; combat 60 for the task): the six spawns under Karamja's volcano (wiki/places/karamja-volcano-dungeon.md,
- * x 2831-2843, z 9552-9568, wander 6), level 82 with 79 HP, slash, not aggressive. The dungeon is a crossing of the world index (its
- * `volcano_entrance` connector at (2856,3168)), so the walker plans the way in from Musa Point; the Taverley ones (caged) are not used.
- * Deadly red spiders and skeletons stand north of them (z 9566 and up), and with three demons on the bot an unprotected fight cost 50 HP
- * in half a minute: the floor is above hellhounds'. No bank on Karamja: the fish are carried, the way out is the rope at (2856,9569).
- */
+/** The combat level a lesser demon task is fought from: level 82 with 79 HP and a hit that costs about 50 HP in half a minute with three on the bot. */
 const LESSER_DEMON_COMBAT = 90;
+/**
+ * Karamja's Slayer spots. The lesser demons (Chaeldar and Vannaka; combat 60 for the task) are the six spawns under the volcano
+ * (wiki/places/karamja-volcano-dungeon.md: x 2831-2843, z 9552-9568, wander 6), level 82, slash, not aggressive; the dungeon is a connector
+ * of the world index (`volcano_entrance` at (2856,3168)), so the walker plans the way in. The area stays south of the deadly red spiders and
+ * skeletons at z 9566 and up (learnings/hazards.md); no bank on Karamja: the fish are carried, the way out is the rope at (2856,9569).
+ */
 export const KARAMJA_SPOTS: SlayerSpot[] = [
     {
         key: 'lesser demons',
         target: 'Lesser demon',
-        area: { x: 2837, z: 9560, radius: 24 },
+        area: { x: 2837, z: 9560, radius: 12 },
         bank: 'draynor-bank',
         minCombat: LESSER_DEMON_COMBAT,
         food: { take: 20, min: 8 },

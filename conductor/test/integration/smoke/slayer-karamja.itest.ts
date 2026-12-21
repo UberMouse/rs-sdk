@@ -67,6 +67,8 @@ test(
                 // The kill ended the task: the boat back, then the master.
                 expect(runs(run, 'sail-home'), detail).toBeGreaterThanOrEqual(1);
                 expect(run.result.xpGained.Slayer, detail).toBeGreaterThan(500);
+                // Demons left on the bot are fought out once, not hunted down across the area.
+                expect(runs(run, 'finish'), detail).toBeLessThanOrEqual(5);
             },
             { connect: false },
         );

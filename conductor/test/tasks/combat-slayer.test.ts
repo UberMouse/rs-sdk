@@ -347,3 +347,66 @@ describe('combat: maxLevelGap', () => {
         expect(r.result.reason).toBe('fight: Fire giant is level 86, above the limit 85');
     });
 });
+
+// Chicken 6 attacks the bot from tick 3 (the engine refuses to start in combat) and is killed at tick 9; chicken 7 stands free beside it.
+const attacker = (w: World) =>
+    w
+        .player({ inCombat: true, lastDamageTick: 3 })
+        .npc('Chicken', SPOT.x + 1, SPOT.z, { index: 6, options: ['Attack'], attacking: true, inCombat: true });
+const free = (w: World) => w.npc('Chicken', SPOT.x + 2, SPOT.z, { index: 7, options: ['Attack'] });
+const sentAt = (r: Awaited<ReturnType<typeof simulate>>) => r.sends.filter(s => s.startsWith('Attack'));
+
+describe('combat: onlyAttackers', () => {
+    test('fights the attacker, then ends done with its code and never attacks the free one', async () => {
+        const timeline = base.series(20, (w, i) => {
+            if (i < 3) return free(w);
+            if (i < 9) return free(attacker(w)).fighting(6);
+            return free(w).fighting(false);
+        });
+        const r = await simulate(combat, { params: { ...PARAMS, onlyAttackers: true }, timeline });
+        expect(r.result.status).toBe('done');
+        expect(r.result.code).toBe('no-attackers');
+        expect(sentAt(r).length).toBeLessThanOrEqual(1);
+        expect(sentAt(r)).not.toContain('Attack Chicken 7');
+    });
+
+    test('a second attacker turning on the bot within the grace ticks is fought too', async () => {
+        const timeline = base.series(24, (w, i) => {
+            if (i < 8) return free(attacker(w)).fighting(6);
+            // The first fell; chicken 7 starts attacking three ticks later.
+            if (i < 11) return free(w).fighting(false);
+            if (i < 18)
+                return w
+                    .player({ inCombat: true, lastDamageTick: i })
+                    .npc('Chicken', SPOT.x + 2, SPOT.z, {
+                        index: 7,
+                        options: ['Attack'],
+                        attacking: true,
+                        inCombat: true,
+                    })
+                    .fighting(7);
+            return w.fighting(false);
+        });
+        const r = await simulate(combat, { params: { ...PARAMS, onlyAttackers: true }, timeline });
+        expect(r.result.code).toBe('no-attackers');
+        // Not ended at the kill (tick 8): the run lasted through the second fight (to tick 18).
+        expect(r.driver.ticksElapsed).toBeGreaterThanOrEqual(18);
+    });
+
+    test('with no attacker at all it ends at once, though a free target stands in the area', async () => {
+        const timeline = base.series(6, w => free(w));
+        const r = await simulate(combat, { params: { ...PARAMS, onlyAttackers: true }, timeline });
+        expect(r.result.code).toBe('no-attackers');
+        expect(r.sends).toEqual([]);
+    });
+
+    test('without it the free target is attacked', async () => {
+        const timeline = base.series(8, w => free(w));
+        const r = await simulate(combat, {
+            params: PARAMS,
+            timeline,
+            stops: [{ kind: 'ticks', ticks: 6 }],
+        });
+        expect(sentAt(r)).toContain('Attack Chicken');
+    });
+});

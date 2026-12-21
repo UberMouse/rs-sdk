@@ -120,6 +120,7 @@ describe('catalogEntry', () => {
             'died',
             'kills',
             'losing-fight',
+            'no-attackers',
             'no-finisher',
             'nothing-reached',
             'task-complete',

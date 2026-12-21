@@ -213,8 +213,8 @@ const sparse = (s: SlayerSpot) => (s.respawn ?? 0) >= 60;
 /** A dragon task: an Anti-dragon shield in the pack is worn against the breath (the one-handed weapon leaves the slot free). */
 const DRAGON_TASK = /dragon/;
 
-/** The most kills a finish fight makes of the monsters a finished task left on the bot (a few stand beside it). */
-const LEFTOVER_KILLS = 3;
+/** Tiles from a dungeon's rope within which a flee counts as at its foot. */
+const ISLE_EXIT_TOLERANCE = 2;
 
 /** Ticks the bot waits for the combat flag to drop when nothing it can fight is on it (poison keeps it set between hits). */
 const SETTLE_TICKS = 40;
@@ -304,15 +304,20 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             v => {
                 const l = r.ladderHere(v);
                 const isle = r.isleHere(v);
-                // On an island no walk reaches the bank: the way out is the boat, from the quay.
-                const to = isle
-                    ? { ...isle.out.sailor.at, level: 0 }
-                    : l
-                      ? { ...l.foot, ...(l.footLevel !== undefined && { level: l.footLevel }) }
-                      : bankArea(r.bankNow(v));
+                // On an island no walk reaches the bank: the way out is the boat, from the quay; from its dungeon the rope's foot first.
+                const exit = isle?.dungeonExit;
+                const underground =
+                    v.z >= 6400 && exit !== undefined && !v.within({ ...exit, radius: ISLE_EXIT_TOLERANCE });
+                const to: { x: number; z: number; level?: number } = underground
+                    ? exit
+                    : isle
+                      ? { ...isle.out.sailor.at, level: 0 }
+                      : l
+                        ? { ...l.foot, ...(l.footLevel !== undefined && { level: l.footLevel }) }
+                        : bankArea(r.bankNow(v));
                 return {
                     to: { x: to.x, z: to.z, ...(to.level !== undefined && { level: to.level }) },
-                    tolerance: l ? 2 : 4,
+                    tolerance: l || underground ? 2 : 4,
                     flee: true,
                 };
             },
@@ -338,8 +343,8 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                     eatBelow: 0.5,
                     area: s.area,
                     maxLevelGap: s.ladder ? 60 : (s.gap ?? 60),
-                    // What a finished task left on the bot is a few kills, not the spot: the fight takes the next demon of the area otherwise.
-                    ...(r.leftover(v) && { kills: LEFTOVER_KILLS }),
+                    // What a finished task left on the bot is fought out, not the spot: no next monster of the area is picked.
+                    ...(r.leftover(v) && { onlyAttackers: true }),
                     ...prayerParams(s.attack, v),
                 };
             },

@@ -287,6 +287,10 @@
                 "minimum": 1,
                 "maximum": 9007199254740991
             },
+            "onlyAttackers": {
+                "default": false,
+                "type": "boolean"
+            },
             "stopOnTaskComplete": {
                 "default": false,
                 "type": "boolean"

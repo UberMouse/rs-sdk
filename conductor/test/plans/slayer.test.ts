@@ -5,7 +5,7 @@ import { describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { REPO_ROOT } from '../../lib/env';
-import { guardLabel } from '../../lib/interrupts';
+import { guardLabel, PLAYER_TARGET_OFFSET } from '../../lib/interrupts';
 import type { Phase, PlanDef, PlanView } from '../../lib/plan';
 import { slayerKey, type SlayerTask } from '../../lib/slayer';
 import { KEEP } from '../../lib/slayer/rules';
@@ -129,6 +129,7 @@ function view(o: Opts = {}): PlanView {
         hp: { current: o.hp?.[0] ?? 100, max: o.hp?.[1] ?? 100 },
         state: {
             prayers: { prayerPoints: o.prayer?.points ?? 0 },
+            nearbyNpcs: [],
             player: { combat: { inCombat: o.fighting !== undefined } },
             equipment: (o.worn ?? []).map(name => ({ name, slot: wornSlot(name) })),
             inventory: (o.pack ?? []).map(p => ({ name: typeof p === 'string' ? p : p[0] })),
@@ -1122,7 +1123,7 @@ describe('Karamja: monkeys and the lesser demons under the volcano (a boat from 
             [2831, 9552],
             [2843, 9568],
         ] as [number, number][])
-            expect(Math.hypot(x - a.x, z - a.z)).toBeLessThanOrEqual(a.radius - 6);
+            expect(Math.hypot(x - a.x, z - a.z)).toBeLessThanOrEqual(a.radius - 2);
         const v = view({ task: 'Lesser Demons', at: [2837, 9565], coins: 30, combat: 126, prayer: { points: 40 } });
         expect(chosen(chaeldar, v)).toBe('fight-sparse');
         expect(paramsOf(chaeldar, v)).toMatchObject({
@@ -1170,6 +1171,34 @@ describe('Karamja: monkeys and the lesser demons under the volcano (a boat from 
             area: spotOfKey('lesser demons').area,
         });
         // Nothing of the plan's near the bot, or a flag with no fight run behind it: not a finish fight.
+        // Only what attacks the bot is fought (no next demon of the area), with the protection prayer on.
+        expect(paramsOf(chaeldar, ended)).toMatchObject({ onlyAttackers: true });
+        const prayed = view({
+            task: null,
+            at: [2833, 9563],
+            coins: 30,
+            combat: 126,
+            fighting: 'Lesser demon',
+            prayer: { points: 40 },
+            last: { phase: 'fight-sparse', status: 'done' },
+        });
+        expect(paramsOf(chaeldar, prayed)).toMatchObject({ onlyAttackers: true, flick: 'Protect from Melee' });
+        // Once the finish fight found none left, it is not armed again while the combat flag lingers.
+        const settled = view({
+            task: null,
+            at: [2833, 9563],
+            coins: 30,
+            combat: 126,
+            fighting: 'Lesser demon',
+            last: { phase: 'finish', status: 'done', code: 'no-attackers' },
+        });
+        expect(chosen(chaeldar, settled)).not.toBe('finish');
+        // ... unless one has turned on the bot since.
+        const turned = {
+            ...settled,
+            state: { ...settled.state, nearbyNpcs: [{ targetIndex: PLAYER_TARGET_OFFSET, distance: 1 }] },
+        } as PlanView;
+        expect(chosen(chaeldar, turned)).toBe('finish');
         expect(chosen(chaeldar, { ...ended, npcs: () => 0 } as PlanView)).toBe('settle');
         expect(chosen(chaeldar, view({ task: null, at: [2833, 9563], coins: 30, fighting: 'Lesser demon' }))).toBe(
             'settle',
@@ -1186,12 +1215,33 @@ describe('Karamja: monkeys and the lesser demons under the volcano (a boat from 
             fighting: 'Lesser demon',
         });
         expect(chosen(chaeldar, v)).toBe('flee');
-        expect(paramsOf(chaeldar, v)).toMatchObject({ to: { x: 2954, z: 3147 }, flee: true });
+        // From the dungeon the rope's foot comes first; at the foot, the quay.
+        expect(paramsOf(chaeldar, v)).toMatchObject({ to: { x: 2856, z: 9569 }, flee: true });
+        const atRope = view({
+            task: 'Lesser Demons',
+            at: [2856, 9569],
+            coins: 30,
+            combat: 126,
+            fish: 1,
+            fighting: 'Lesser demon',
+        });
+        expect(paramsOf(chaeldar, atRope)).toMatchObject({ to: { x: 2954, z: 3147 }, flee: true });
+        // On the surface of the island: the quay at once.
+        const onSurface = view({
+            task: 'Monkeys',
+            at: [2878, 3157],
+            coins: 30,
+            combat: 126,
+            fish: 1,
+            fighting: 'Monkey',
+        });
+        expect(paramsOf(turael, onSurface)).toMatchObject({ to: { x: 2954, z: 3147 }, flee: true });
     });
 
     test('Karamja is the island of its box: the volcano dungeon and the surface, not Port Sarim, Crandor or the Taverley dungeon', () => {
         for (const [x, z] of [
             [2956, 3143],
+            [2954, 3147],
             [2877, 3156],
             [2837, 9560],
             [2775, 3234],
@@ -1199,6 +1249,7 @@ describe('Karamja: monkeys and the lesser demons under the volcano (a boat from 
             expect(KARAMJA.inside(x, z), `${x},${z}`).toBe(true);
         for (const [x, z] of [
             [3028, 3216],
+            [2957, 3214],
             [2835, 3279],
             [2898, 9766],
             [2679, 3275],

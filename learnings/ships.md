@@ -8,8 +8,8 @@ Recipe per crossing (committed in 539323a31, smoke itest 3/3 passing): a `talk` 
 
 | Route | Fare | talk params | Arrives (L1) | Gangplank tile (L1) | Quay |
 |---|---|---|---|---|---|
-| Port Sarim -> Musa Point | 30 | `{npc:"Captain Tobias", at:{x:3028,z:3216,tolerance:3}, choices:["Yes please"], travels:true}` | (2956,3143) | (2956,3144) | ~(2956,3146) |
-| Musa Point -> Port Sarim | 30 | `{npc:"Customs officer", choices:["Can I journey","Search away","^Ok"], travels:true}` | (3032,3217) | (3031,3217) | ~(3029,3217) |
+| Port Sarim -> Musa Point | 30 | `{npc:"Captain Tobias", at:{x:3028,z:3216,tolerance:3}, choices:["Yes please"], travels:true}` (Tobias stands at (3028,3216)) | (2956,3143) | (2956,3144) | ~(2956,3146) [v 2026-12-21 conductor4w9 local; slayer-karamja.itest] |
+| Musa Point -> Port Sarim | 30 | `{npc:"Customs officer", at:{x:2954,z:3147,tolerance:2}, choices:["Can I journey","Search away","^Ok"], travels:true}` (the officer stands at (2954,3147)) | (3032,3217) | (3031,3217) | ~(3029,3217) |
 | Port Sarim -> Entrana (members world only) | free | `{npc:"Monk of Entrana", at:{x:3047,z:3236,tolerance:2}, choices:["Yes, okay"], travels:true}` | (2834,3331) | (2834,3333) | |
 | Entrana -> Port Sarim | free | `{npc:"Monk of Entrana", at:{x:2835,z:3336,tolerance:2}, choices:["Yes, I'm ready"], travels:true}` | (3048,3231) | (3048,3232) | |
 | Ardougne -> Brimhaven | 30 | `{npc:"Captain Barnaby", at:{x:2679,z:3275,tolerance:3}, choices:["Yes please"], travels:true}` | (2775,3234) | (2774,3234) | (2772,3234) |

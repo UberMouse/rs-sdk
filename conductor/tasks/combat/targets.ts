@@ -116,7 +116,7 @@ export function pickTarget(state: BotWorldState, p: CombatParams) {
             n.options.some(o => ATTACK_OPTION.test(o)),
     );
     if (attacker) return { target: attacker, tooStrong: undefined, limit };
-    const candidates = state.nearbyNpcs.filter(n => freeTarget(n, p) && inRange(state, p, n));
+    const candidates = p.onlyAttackers ? [] : state.nearbyNpcs.filter(n => freeTarget(n, p) && inRange(state, p, n));
     const target = candidates.filter(n => n.combatLevel <= limit).sort((a, b) => a.distance - b.distance)[0];
     return { target, tooStrong: candidates.find(n => n.combatLevel > limit), limit };
 }
