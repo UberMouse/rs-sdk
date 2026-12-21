@@ -99,3 +99,15 @@ describe('prayer', () => {
         }
     });
 });
+
+describe('prayer under attack', () => {
+    test('a protection prayer goes on while a monster is hitting the bot', async () => {
+        const attacked = {
+            ...world().npc('Blue dragon', 3223, 3218, { attacking: true }).player({ inCombat: true }).build(),
+            prayers: tab().prayers,
+        };
+        const r = await simulate(prayer, { params: { on: ['Protect from Magic'] }, timeline: [attacked], react });
+        expect(r.result.status).toBe('done');
+        expect(r.sends).toEqual(['Protect from Magic on']);
+    });
+});

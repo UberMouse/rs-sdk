@@ -69,13 +69,15 @@ export default defineTask({
         'dialog, so run it before a dialog is the next thing to answer, not between a dialog and its answer. ' +
         'Plans use it after a `combat` run with `keepPrayersOn: true`, to switch the protection prayer off once the ' +
         'hostile area is left, or on before a walk through it. A prayer drains points while on (70 points last ' +
-        "about 155 s with Protect from Melee), so leaving one on is the plan's explicit choice.",
+        "about 155 s with Protect from Melee), so leaving one on is the plan's explicit choice. May start in combat.",
     rules: [
         'Name a prayer in `on` or `off`; no prayer in both.',
         `Prayers that switch each other off cannot be named together in \`on\`: ${PRAYER_CONFLICTS.map(g => g.map(i => PRAYERS[i]).join('/')).join('; ')}.`,
         "A prayer to switch on needs the bot's Prayer level and prayer points left; short of either, the task fails.",
     ],
     params: Params,
+    // Protection prayers are switched while under attack.
+    startInCombat: () => true,
     silent: [SET_FAILS, DEFAULT_WINDOW_TICKS],
 
     preflight(ctx) {

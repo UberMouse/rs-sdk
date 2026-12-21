@@ -377,4 +377,4 @@ run`, the wall-clock step grace and `abandoned-step-error` are gone.
 
 ## Starting in combat
 
-The engine refuses to start a run in combat. A task opts in with `startInCombat(params, state)`: `travel` with `flee`, and `combat` when something faces the bot and every such attacker is one of its targets or winnable (level no higher than the bot's, HP above the eat threshold). The fight step then fights the attacker first.
+The engine refuses to start a run in combat. A task opts in with `startInCombat(params, state)`: `travel` with `flee`, and `combat` when something faces the bot and every such attacker is one of its targets or winnable (level no higher than the bot's, HP above the eat threshold). The fight step then fights the attacker first. `teleport` and `prayer` always opt in, and `pickup` when `wilderness` or `ignoreAttackers` is set.
