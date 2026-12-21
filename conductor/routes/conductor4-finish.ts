@@ -94,7 +94,7 @@ export default defineRoute({
                 (superheatDone(v) && herbloreDone(v)) ||
                 ((v.bank('Law rune') ?? 0) + v.inv('Law rune') >= LAW &&
                     (v.bank('Air rune') ?? 0) + v.inv('Air rune') >= AIR),
-            // unmeasured: the natures leg ends in the same store, so a bank trip and one visit with six trades
+            // unmeasured: the natures leg ends in the same store, so a bank trip and one visit with five trades
             maxTicks: 3_000,
         },
         {
