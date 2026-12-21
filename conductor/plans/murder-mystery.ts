@@ -14,11 +14,26 @@
 // Barrels: Anna (2733,3575) and Bob (2733,3578) on the ground floor, David (2733,3578), Carol (2733,3581), Frank
 // (2747,3577) and Elizabeth (2747,3581) upstairs. Dagger (2746,3578) is a ground item in the study; flour barrel
 // (2735,3582); flypaper in the sacks (2731,3582). The flour barrel and the sacks and barrels all need the quest started.
-import { phase, type PlanView } from '@conductor/lib/plan';
+import { type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
-import { at, bankAt, combine, locOp, search, talkTo, tile } from '@conductor/plans/lib/phases';
-import { questPlan } from '@conductor/plans/lib/quest-plan';
-import { hasId, ran, started as questStarted } from '@conductor/plans/lib/view';
+import { combine } from '@conductor/plans/lib/phases';
+import {
+    bank,
+    begun,
+    type Cond,
+    finished,
+    mix,
+    not,
+    op,
+    questSteps,
+    raw,
+    search,
+    started,
+    talk,
+    task,
+    who,
+} from '@conductor/plans/lib/quest-steps';
+import { hasId, ran } from '@conductor/plans/lib/view';
 import pickup from '@conductor/tasks/pickup';
 
 const ID = 'murder';
@@ -144,98 +159,28 @@ const barrelNeeded = (v: PlanView, s: Suspect) =>
     !hasId(v, s.print) &&
     !hasId(v, KILLERS_PRINT) &&
     (s.slot === 'B' || !checkedA(v));
-const started = (v: PlanView) => questStarted(v, ID);
 const searched = (v: PlanView) => SUSPECTS.some(s => ran(v, `loc-${s.key}`));
+const has =
+    (id: number): Cond =>
+    v =>
+        hasId(v, id);
+const did =
+    (name: string): Cond =>
+    v =>
+        ran(v, name);
+const guard = who('Guard', [2741, 3562, 3, 0]);
+const FLOUR = { name: '^Pot of flour$', id: POT_FLOUR };
+const FLY = { name: '^Flypaper$', id: PAPER };
+const DAGGER_NAME = '^Criminals. dagger$';
 
-const R = { onFail: 'continue', maxFails: 6 } as const;
-const guard = { npc: '^Guard$', at: at(2741, 3562, 3, 0) };
-
-const perSuspect = SUSPECTS.flatMap(s => [
-    // 5: the murderer's own place, after they were asked about the poison
-    locOp(
-        `loc-${s.key}`,
-        s.spot.name === 'crest' ? 'family crest' : s.spot.name,
-        '^Investigate$',
-        at(s.spot.x, s.spot.z, 3, s.spot.level),
-        v => murderer(v) === s && ran(v, `ask-${s.key}`) && v.runs(`loc-${s.key}`) === 0,
-        { maxFails: 4 },
-        { tile: tile(s.spot.x, s.spot.z, s.spot.level) },
-    ),
-    talkTo(
-        `ask-${s.key}`,
-        { npc: `^${s.name}$`, at: { ...s.at, tolerance: 3 } },
-        v => murderer(v) === s && ran(v, 'salesman') && v.runs(`ask-${s.key}`) === 0,
-        { maxFails: 4 },
-        { choices: ["Why'd you buy poison"] },
-    ),
-]);
-
-const checks = SUSPECTS.map(s =>
-    combine(
-        `check-${s.key}`,
-        { use: { name: 'print$', id: s.print }, on: { name: 'print$', id: DAGGER_PRINT } },
-        v => {
-            if (!inPair(v, s) || !hasId(v, s.print) || !hasId(v, DAGGER_PRINT)) return false;
-            if (s.slot === 'A') return !checkedA(v) && hasId(v, pairOf(v, 'B')?.print ?? -1);
-            return checkedA(v) && v.runs(`check-${s.key}`) === 0;
-        },
-        { maxFails: 4 },
-    ),
-);
-
-const lifts = [
-    combine(
-        'lift-dagger',
-        { use: { name: '^Flypaper$', id: PAPER }, on: { name: '^Criminals. dagger$', id: DAGGER_DUST } },
-        v => hasId(v, DAGGER_DUST) && hasId(v, PAPER),
-        R,
-    ),
-    ...SUSPECTS.map(s =>
-        combine(
-            `lift-${s.key}`,
-            { use: { name: '^Flypaper$', id: PAPER }, on: { name: s.item.name, id: s.item.id + 1 } },
-            v => inPair(v, s) && hasId(v, s.item.id + 1) && hasId(v, PAPER),
-            R,
-        ),
-    ),
-];
-
-const dusts = [
-    combine(
-        'dust-dagger',
-        { use: { name: '^Pot of flour$', id: POT_FLOUR }, on: { name: '^Criminals. dagger$', id: DAGGER } },
-        v => hasId(v, POT_FLOUR) && daggerPending(v),
-        R,
-    ),
-    ...SUSPECTS.map(s =>
-        combine(
-            `dust-${s.key}`,
-            { use: { name: '^Pot of flour$', id: POT_FLOUR }, on: { name: s.item.name, id: s.item.id } },
-            v => hasId(v, POT_FLOUR) && dustPending(v, s),
-            R,
-        ),
-    ),
-];
-
-const barrels = SUSPECTS.map(s =>
-    search(
-        `barrel-${s.key}`,
-        s.barrel.name,
-        tile(s.barrel.x, s.barrel.z, s.barrel.level),
-        at(s.barrel.x, s.barrel.z, 2, s.barrel.level),
-        undefined,
-        v => barrelNeeded(v, s),
-        R,
-    ),
-);
-
-export default questPlan(ID, {
+export default questSteps(ID, {
     name: 'murder-mystery',
     description:
         'Murder Mystery: guard, thread (colour names the suspect pair), dagger and two suspects dusted for prints to find the murderer, poison salesman, ask the murderer, investigate their poison place, guard.',
     // The flour barrel is taken from into an empty Pot (the account keeps its one in the bank).
     kit: [{ item: 'Pot' }],
     bankNeeds: [{ item: 'Swordfish', count: 5 }],
+    fails: { skip: 6 },
     // The quest tab, the thread's colour (the suspect pair), the murderer once found, and the proofs gathered in order.
     progress: v =>
         [
@@ -247,77 +192,104 @@ export default questPlan(ID, {
             ran(v, 'salesman') ? 'salesman' : '',
             searched(v) ? 'place' : '',
         ].join('|'),
-    phases: [
+    steps: [
         // The quest holds a dozen items at once (two prints, the dagger, thread, pot, paper, a suspect's silver item): a pack
         // of 21 food leaves no room, so the food goes to the Seers' Village bank and five swordfish come back.
-        bankAt(
+        bank(
             'free-pack',
             place('bank:seers-village-bank').area(4),
             { keep: ['Pot', 'Coins'], take: [{ item: 'Swordfish', count: 5 }] },
-            v => v.free < 14 && v.runs('free-pack') === 0 && !v.questDone(ID),
-            { maxFails: 3 },
+            [v => v.free < 14, not(did('free-pack')), not(finished(ID))],
+            { max: 3 },
         ),
-        talkTo(
-            'accuse',
-            guard,
-            v => started(v) && hasId(v, KILLERS_PRINT) && searched(v),
-            { maxFails: 4 },
-            {
-                choices: ['I know who did it'],
-            },
+        talk('accuse', guard, [started(ID), has(KILLERS_PRINT), searched], { max: 4, ch: ['I know who did it'] }),
+        SUSPECTS.flatMap(s => {
+            const isMurderer: Cond = v => murderer(v) === s;
+            return [
+                // 5: the murderer's own place, after they were asked about the poison. A RegExp: the place names match
+                // as written, unanchored.
+                op(
+                    `loc-${s.key}`,
+                    new RegExp(s.spot.name === 'crest' ? 'family crest' : s.spot.name),
+                    'Investigate',
+                    [s.spot.x, s.spot.z, 3, s.spot.level],
+                    [isMurderer, did(`ask-${s.key}`), not(did(`loc-${s.key}`))],
+                    { max: 4, on: [s.spot.x, s.spot.z, s.spot.level] },
+                ),
+                talk(
+                    `ask-${s.key}`,
+                    who(s.name, [s.at.x, s.at.z, 3, s.at.level]),
+                    [isMurderer, did('salesman'), not(did(`ask-${s.key}`))],
+                    { max: 4, ch: ["Why'd you buy poison"] },
+                ),
+            ];
+        }),
+        // `raw`: the prints match by the name suffix 'print$', which `mix` would anchor.
+        SUSPECTS.map(s =>
+            raw(
+                combine(
+                    `check-${s.key}`,
+                    { use: { name: 'print$', id: s.print }, on: { name: 'print$', id: DAGGER_PRINT } },
+                    v => {
+                        if (!inPair(v, s) || !hasId(v, s.print) || !hasId(v, DAGGER_PRINT)) return false;
+                        if (s.slot === 'A') return !checkedA(v) && hasId(v, pairOf(v, 'B')?.print ?? -1);
+                        return checkedA(v) && v.runs(`check-${s.key}`) === 0;
+                    },
+                    { maxFails: 4 },
+                ),
+            ),
         ),
-        ...perSuspect,
-        ...checks,
-        ...lifts,
-        ...dusts,
-        locOp(
-            'take-flour',
-            '^Barrel of flour$',
-            '^Take From$',
-            at(2735, 3581, 2, 0),
-            v => hasId(v, POT) && !hasId(v, POT_FLOUR) && anyDust(v),
-            R,
-            { tile: tile(2735, 3582, 0) },
+        mix('lift-dagger', FLY, { name: DAGGER_NAME, id: DAGGER_DUST }, undefined, [has(DAGGER_DUST), has(PAPER)]),
+        SUSPECTS.map(s =>
+            mix(`lift-${s.key}`, FLY, { name: s.item.name, id: s.item.id + 1 }, undefined, [
+                v => inPair(v, s),
+                has(s.item.id + 1),
+                has(PAPER),
+            ]),
         ),
-        locOp(
-            'take-paper',
-            '^Sacks$',
-            '^Investigate$',
-            at(2732, 3581, 2, 0),
-            v => !hasId(v, PAPER) && (anyDust(v) || anyLift(v)),
-            R,
-            { choices: ['Yes, it might be useful'] },
+        mix('dust-dagger', FLOUR, { name: DAGGER_NAME, id: DAGGER }, undefined, [has(POT_FLOUR), daggerPending]),
+        SUSPECTS.map(s =>
+            mix(`dust-${s.key}`, FLOUR, { name: s.item.name, id: s.item.id }, undefined, [
+                has(POT_FLOUR),
+                v => dustPending(v, s),
+            ]),
         ),
-        ...barrels,
-        phase(
+        op('take-flour', 'Barrel of flour', 'Take From', [2735, 3581, 2, 0], [has(POT), not(has(POT_FLOUR)), anyDust], {
+            on: [2735, 3582, 0],
+        }),
+        op('take-paper', 'Sacks', 'Investigate', [2732, 3581, 2, 0], [not(has(PAPER)), v => anyDust(v) || anyLift(v)], {
+            ch: ['Yes, it might be useful'],
+        }),
+        SUSPECTS.map(s =>
+            search(
+                `barrel-${s.key}`,
+                s.barrel.name,
+                [s.barrel.x, s.barrel.z, 2, s.barrel.level],
+                v => barrelNeeded(v, s),
+                {
+                    on: [s.barrel.x, s.barrel.z, s.barrel.level],
+                },
+            ),
+        ),
+        task(
+            'dagger',
             pickup,
             { area: { x: 2746, z: 3578, radius: 4, level: 0 }, items: [{ item: "Criminals' dagger", count: 1 }] },
-            {
-                name: 'dagger',
-                when: v =>
-                    started(v) &&
-                    !hasId(v, DAGGER) &&
-                    !hasId(v, DAGGER_DUST) &&
-                    !hasId(v, DAGGER_PRINT) &&
-                    !hasId(v, KILLERS_PRINT),
-                ...R,
-            },
+            [started(ID), not(has(DAGGER)), not(has(DAGGER_DUST)), not(has(DAGGER_PRINT)), not(has(KILLERS_PRINT))],
         ),
-        talkTo(
+        talk(
             'salesman',
-            { npc: '^Poison Salesman$', at: at(2737, 3491, 4, 0) },
-            v => started(v) && v.runs('salesman') === 0 && threadColour(v) !== undefined,
-            { maxFails: 4 },
-            { choices: ['Who did you sell Poison to'] },
+            who('Poison Salesman', [2737, 3491, 4, 0]),
+            [started(ID), not(did('salesman')), v => threadColour(v) !== undefined],
+            { max: 4, ch: ['Who did you sell Poison to'] },
         ),
-        locOp(
+        op(
             'thread',
-            'Smashed window',
-            '^Investigate$',
-            at(2747, 3576, 2, 0),
-            v => started(v) && threadColour(v) === undefined,
-            R,
+            /Smashed window/,
+            'Investigate',
+            [2747, 3576, 2, 0],
+            [started(ID), v => threadColour(v) === undefined],
         ),
-        talkTo('start', guard, v => v.quest(ID) === 'none', { maxFails: 3 }, { choices: ["Sure, I'll help"] }),
+        talk('start', guard, not(begun(ID)), { max: 3, ch: ["Sure, I'll help"] }),
     ],
 });
