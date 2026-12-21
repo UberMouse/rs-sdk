@@ -3157,7 +3157,12 @@ const retargets = (over: Record<string, unknown>, hp: number) => {
     const w = coop.fighting(CHICKEN).player({ hp, maxHp: 10 }).inv('Shrimps', 1).build();
     const op = guard!.run(prayerTab(w, { active: [MELEE] }), undefined as never, {}) as Op<unknown>;
     const sent: string[] = [];
-    for (let r = op.next(); !r.done; r = op.next({ success: true, message: 'ok' }))
+    const state = prayerTab(w, { active: [MELEE] });
+    for (
+        let r = op.next();
+        !r.done;
+        r = op.next(r.value.type === 'wait' ? { state } : { success: true, message: 'ok' })
+    )
         if (r.value.type === 'send') sent.push(r.value.action.type);
     return sent.includes('interactNpc');
 };
@@ -3215,5 +3220,101 @@ describe('combat: the flick re-take', () => {
         expect(sentTakes[0], r.sends.join('\n')).toBe('take Feather');
         expect(sentTakes.slice(1).length, r.sends.join('\n')).toBeGreaterThan(1);
         expect(sentTakes[1], r.sends.join('\n')).toBe('take Feather (retake)');
+    });
+});
+
+/**
+ * The server's side of a flicked run with burying, replayed over the sends. A send made on the state of tick s is read
+ * on s+1. A bury read on T delays the player until the packets of T+1 are read, so a click read after it on either tick
+ * does nothing; the drain timer a flick starts fires 5 ticks later.
+ */
+function buryServer(initial: { bones?: number } = {}) {
+    const sends: { tick: number; action: BotAction }[] = [];
+    const prayers = flickReact()!;
+    const bone = { id: 526, name: 'Bones', count: 1, optionsWithIndex: [{ text: 'Bury', opIndex: 1 }] };
+    let nextSlot = initial.bones ?? 0;
+    const react: TimelineOptions['react'] = (action, state) => {
+        sends.push({ tick: state.tick, action });
+        // The bone leaves the pack on T+1, which the state two ticks after the send shows.
+        const due = state.tick + 2;
+        if (action.type === 'useInventoryItem')
+            return s => {
+                if (!s.inventory.some(i => i.slot === action.slot)) return s;
+                if (s.tick < due) return { ...s };
+                return { ...s, inventory: s.inventory.filter(i => i.slot !== action.slot) };
+            };
+        if (action.type === 'pickupItem') {
+            const slot = 20 + nextSlot++;
+            let taken = false;
+            return s => {
+                if (s.tick < due) return { ...s };
+                const inventory = taken ? s.inventory : [...s.inventory, { ...bone, slot }];
+                taken = true;
+                return { ...s, inventory, groundItems: s.groundItems.filter(g => g.id !== action.itemId) };
+            };
+        }
+        return prayers(action, state);
+    };
+    /** The ticks the flicks that did something were read on. */
+    const effective = () => {
+        let buried = -Infinity;
+        const ticks: number[] = [];
+        for (const { tick, action } of sends) {
+            if (action.type === 'useInventoryItem') buried = tick + 1;
+            else if (action.type === 'togglePrayer' && action.reason.endsWith('flick on') && tick + 1 > buried + 1)
+                ticks.push(tick + 1);
+        }
+        return ticks;
+    };
+    const gaps = () => effective().flatMap((t, i, all) => (i === 0 ? [] : [t - all[i - 1]!]));
+    const buries = () => sends.filter(s => s.action.type === 'useInventoryItem');
+    return { react, sends, gaps, buries };
+}
+
+const reasonsAt = (sends: { tick: number; action: BotAction }[], tick: number) =>
+    sends.filter(s => s.tick === tick).map(s => s.action.reason);
+
+describe('combat: burying under a flick', () => {
+    const params = { ...PARAMS, prayers: ['Protect from Melee'], flick: 'Protect from Melee', buryBones: true };
+    const stops = [{ kind: 'ticks', amount: 40 }] as unknown as StopCondition[];
+    test('several bones in a row: each bury leaves after a flick in its tick, and no flick is more than 5 ticks late', async () => {
+        const server = buryServer();
+        const w = base.inv('Bones', 8, { options: [{ text: 'Bury', opIndex: 1 }] });
+        await simulate(combat, {
+            params,
+            timeline: tab(
+                w.series(50, f => f),
+                { active: [MELEE] },
+            ),
+            react: server.react,
+            stops,
+        });
+        expect(server.buries()).toHaveLength(8);
+        for (const b of server.buries())
+            expect(reasonsAt(server.sends, b.tick).slice(-3)).toEqual([
+                'Protect from Melee flick off',
+                'Protect from Melee flick on',
+                'Bury Bones',
+            ]);
+        expect(Math.max(...server.gaps()), server.gaps().join()).toBeLessThanOrEqual(5);
+    });
+
+    test('a re-taken drop buried between flicks: no flick is more than 5 ticks late', async () => {
+        for (const dropAt of [6, 7, 8]) {
+            const server = buryServer();
+            const drop = base.series(60, (w, i) =>
+                i >= dropAt
+                    ? w.fighting(false).ground('Bones', COOP.x + 1, COOP.z, 1, { id: 526 })
+                    : chickenAt(i >= 2 ? w.fighting(CHICKEN) : w),
+            );
+            await simulate(combat, {
+                params: { ...params, loot: ['Bones'] },
+                timeline: tab(drop, { active: [MELEE] }),
+                react: server.react,
+                stops,
+            });
+            expect(server.buries().length, `drop at ${dropAt}`).toBeGreaterThan(0);
+            expect(Math.max(...server.gaps()), `drop at ${dropAt}: ${server.gaps()}`).toBeLessThanOrEqual(5);
+        }
     });
 });

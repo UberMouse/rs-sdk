@@ -24,7 +24,12 @@
 // the attack (two packets when the item is not underfoot, so with two prayers the take itself lands a tick later).
 // The attack replaces whatever the bot was doing, so it is held back while a step walks (`withoutReattack`) and when the
 // task says so (`reattack`, such as an eat that is due: the eat would be the sixth packet).
-import { type Op, send, log } from '../core/op';
+// A prayer script needs `p_finduid`, which fails while the player is delayed: the click does nothing. `bury_bone.rs2`
+// does `p_delay(0)` when the server reads the bury (tick T), and the delay ends only after the packets of T+1 are read,
+// so a click the server reads after the bury on T, or on T+1, does nothing, and the timer (set F, fires F+5) takes points. A step about to bury therefore
+// calls `flickAhead` first: clicks and bury leave in one tick, the clicks run first, and the next scheduled flick is
+// read at T+3 at the earliest.
+import { type Op, send, log, ticks, uninterruptible } from '../core/op';
 import { prayerActive, prayerIndex } from '../actions/prayer';
 import type { BotWorldState, GroundItem } from '../../sdk/types';
 import { ATTACK_OPTION } from '../actions/attack';
@@ -77,6 +82,19 @@ export function* withRetake<T>(key: object, item: GroundItem, op: Op<T>): Op<T> 
     }
 }
 
+/** Each run's flick, made by its guard: what `flickAhead` sends. */
+const flickers = new WeakMap<object, (s: BotWorldState) => Op<void>>();
+
+/**
+ * Flicks `key`'s prayers now, ahead of an action that delays the player (see the header), unless one already fired on
+ * this tick. Nothing for a run with no flick, none of its prayers on, or a dialog or interface open.
+ */
+export function* flickAhead(key: object, s: BotWorldState): Op<void> {
+    const flick = flickers.get(key);
+    // Uninterruptible: a guard that cut in between an off and its on would leave the prayer off.
+    if (flick && lastFired.get(key) !== s.tick && clear(s)) yield* uninterruptible(flick(s));
+}
+
 /**
  * Every prayer click closes an open dialog (`if_close`), so a flick leaves a dialog or modal alone: the dialog guard
  * answers it, and a quest dialog `stopOnDialog` keeps stays open.
@@ -115,34 +133,42 @@ export function prayerFlickGuard(
         if (index === undefined) throw new Error(`no prayer called ${name}`);
         return { name, index };
     });
+    const anyOn = (s: BotWorldState) => flicked.some(f => prayerActive(s, f.index));
+    /** Off then on for each of the set that is on in `s`: a toggle of one that is off would turn it on. */
+    function* click(s: BotWorldState): Op<void> {
+        const held = flicked.filter(f => prayerActive(s, f.index));
+        if (held.length === 0) return;
+        lastFired.set(key, s.tick);
+        for (const verb of ['off', 'on']) {
+            for (const f of held) {
+                const r = yield* send({
+                    type: 'togglePrayer',
+                    prayerIndex: f.index,
+                    reason: `${f.name} flick ${verb}`,
+                });
+                if (!r.success) yield* log(`prayer flick: ${f.name} ${verb} send failed: ${r.message}`);
+            }
+        }
+    }
     lastFired.set(key, -Infinity);
+    flickers.set(key, click);
     return {
         name: 'prayer-flick',
         policy: 'suspend',
         episode: () => ({}),
         // The guard is checked several times a tick (between steps and in waits): the period also stops a second fire in one tick.
-        when: s =>
-            s.tick - (lastFired.get(key) ?? -Infinity) >= FLICK_PERIOD_TICKS &&
-            flicked.some(f => prayerActive(s, f.index)) &&
-            clear(s),
-        *run(fired): Op<void> {
-            lastFired.set(key, fired.tick);
-            // Only the prayers on now: a toggle of one that is off would turn it on.
-            const held = flicked.filter(f => prayerActive(fired, f.index));
-            for (const verb of ['off', 'on']) {
-                for (const f of held) {
-                    const r = yield* send({
-                        type: 'togglePrayer',
-                        prayerIndex: f.index,
-                        reason: `${f.name} flick ${verb}`,
-                    });
-                    if (!r.success) yield* log(`prayer flick: ${f.name} ${verb} send failed: ${r.message}`);
-                }
-            }
+        when: s => s.tick - (lastFired.get(key) ?? -Infinity) >= FLICK_PERIOD_TICKS && anyOn(s) && clear(s),
+        *run(): Op<void> {
+            // The state it fired on may be ticks old (a guard found during a slow send runs once that settles). Stamped
+            // with that tick, the next flick would follow this one at once, while some prayers still read off in flight,
+            // and a flick of part of the set drains.
+            const s = yield* ticks(0);
+            if (!clear(s)) return;
+            yield* click(s);
             // The clicks cleared a pending take or the combat target: set it again in this tick, after them.
             const item = taking.get(key);
             if (item) {
-                if (!fired.groundItems.some(g => g.x === item.x && g.z === item.z && g.id === item.id)) return;
+                if (!s.groundItems.some(g => g.x === item.x && g.z === item.z && g.id === item.id)) return;
                 const r = yield* send({
                     type: 'pickupItem',
                     x: item.x,
@@ -153,7 +179,7 @@ export function prayerFlickGuard(
                 if (!r.success) yield* log(`prayer flick: re-take send failed: ${r.message}`);
                 return;
             }
-            const retarget = !walking.has(key) && reattack(fired) ? fightTarget(fired) : undefined;
+            const retarget = !walking.has(key) && reattack(s) ? fightTarget(s) : undefined;
             if (retarget) {
                 const r = yield* send({ type: 'interactNpc', ...retarget });
                 if (!r.success) yield* log(`prayer flick: re-attack send failed: ${r.message}`);

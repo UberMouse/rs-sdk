@@ -1,9 +1,12 @@
 import { describe, expect, test } from 'bun:test';
-import type { GuardOutcome } from '../../core/interpret';
+import type { BotAction } from '../../../sdk/types';
+import { TimelineDriver } from '../../core/drivers/timeline';
+import { type GuardOutcome, interpret } from '../../core/interpret';
 import { type Op, ticks } from '../../core/op';
 import {
     FLICK_PERIOD_TICKS,
     FLICK_SETTLE_TICKS,
+    flickAhead,
     flickInFlight,
     prayerFlickGuard,
     withoutReattack,
@@ -22,11 +25,16 @@ const withPrayers = (tick: number, on: number[]) => {
 const withPrayer = (tick: number, on = true) => withPrayers(tick, on ? [MELEE] : []);
 const run = {} as GuardRun;
 
-/** Runs the guard's op for a state, as the engine does, with every send succeeding. */
-const fire = (g: ReturnType<typeof prayerFlickGuard>, s: ReturnType<typeof withPrayer>) => {
+/**
+ * Runs the guard's op for a state, as the engine does, with every send succeeding. `now` is the state by the time the
+ * op runs, the fired one unless a slow send held the guard back.
+ */
+const fire = (g: ReturnType<typeof prayerFlickGuard>, s: ReturnType<typeof withPrayer>, now = s) => {
     const sent: string[] = [];
     const op = g.run(s, run, g.episode()) as Op<GuardOutcome>;
-    for (let r = op.next(); !r.done; r = op.next({ success: true, message: 'ok' })) {
+    const reply = (c: { type: string }) =>
+        c.type === 'wait' ? { kind: 'timeout', state: now } : { success: true, message: 'ok' };
+    for (let r = op.next(); !r.done; r = op.next(reply(r.value))) {
         if (r.value.type === 'send' && r.value.action.type === 'togglePrayer') sent.push(r.value.action.reason);
         if (r.value.type === 'send' && r.value.action.type === 'interactNpc')
             sent.push(`attack ${r.value.action.npcIndex}`);
@@ -249,5 +257,66 @@ describe('flickInFlight', () => {
         const mine = {};
         fire(prayerFlickGuard('Protect from Melee', mine), withPrayer(4));
         expect(flickInFlight({}, 4)).toBe(false);
+    });
+});
+
+/** What `flickAhead` sends for `key` on `s`. */
+const ahead = (key: object, s: ReturnType<typeof fighting>) => {
+    const sent: string[] = [];
+    const op = flickAhead(key, s);
+    for (let r = op.next(); !r.done; r = op.next({ success: true, message: 'ok' }))
+        if (r.value.type === 'send') sent.push(r.value.action.reason);
+    return sent;
+};
+
+describe('a flick held back by a slow send', () => {
+    test('counts its period from the tick it sends on, not the older one it fired on', () => {
+        const g = prayerFlickGuard('Protect from Melee', {});
+        fire(g, fighting(57, [MELEE]), fighting(59, [MELEE]));
+        expect(g.when(fighting(60, [MELEE]), run)).toBe(false);
+        expect(g.when(fighting(62, [MELEE]), run)).toBe(true);
+    });
+});
+
+describe('flickAhead', () => {
+    const clicks = ['Protect from Melee flick off', 'Protect from Melee flick on'];
+
+    test('sends the clicks alone whenever the last flick was, and restarts the period', () => {
+        const key = {};
+        const g = prayerFlickGuard('Protect from Melee', key);
+        fire(g, fighting(3, [MELEE]));
+        expect(ahead(key, fighting(4, [MELEE]))).toEqual(clicks);
+        expect(g.when(fighting(6, [MELEE]), run)).toBe(false);
+        expect(g.when(fighting(7, [MELEE]), run)).toBe(true);
+    });
+
+    test('an abort guard that fires between the off and the on does not cut the pair short', async () => {
+        class SlowSends extends TimelineDriver {
+            override async send(action: BotAction) {
+                // Still pending when the interpreter asks for a tick, as a live send is over a tick boundary.
+                for (let i = 0; i < 100; i++) await Promise.resolve();
+                await this.nextTick();
+                return super.send(action);
+            }
+        }
+        const key = {};
+        prayerFlickGuard('Protect from Melee', key);
+        const driver = new SlowSends([fighting(3, [MELEE])]);
+        await interpret(flickAhead(key, driver.state()), {
+            driver,
+            guards: [{ name: 'low-hp', policy: 'abort', when: s => s.tick > 3, run: () => undefined }],
+        });
+        const sent = driver.commands.flatMap(c =>
+            c.type === 'send' && c.action.type === 'togglePrayer' ? [c.action.reason] : [],
+        );
+        expect(sent).toEqual(clicks);
+    });
+
+    test('sends nothing on the tick a flick fired, with the prayer off, or for a run with no flick', () => {
+        const key = {};
+        fire(prayerFlickGuard('Protect from Melee', key), fighting(3, [MELEE]));
+        expect(ahead(key, fighting(3, [MELEE]))).toEqual([]);
+        expect(ahead(key, fighting(9, []))).toEqual([]);
+        expect(ahead({}, fighting(9, [MELEE]))).toEqual([]);
     });
 });

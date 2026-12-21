@@ -5,7 +5,7 @@ import { eat } from '../actions/eat';
 import { equip } from '../actions/equip';
 import { useItemOnNpc } from '../actions/use';
 import { prayerActive, prayerIndex, setPrayer } from '../actions/prayer';
-import { FLICK_END_PASSES, FLICK_SETTLE_TICKS, prayerFlickGuard, withRetake } from '../lib/prayer-flick';
+import { FLICK_END_PASSES, FLICK_SETTLE_TICKS, flickAhead, prayerFlickGuard, withRetake } from '../lib/prayer-flick';
 import { pickup } from '../actions/pickup';
 import { log, rethrowIfCancelled, send, ticks, wait } from '../core/op';
 import { areaWatchReport, newAreaWatch, WILDERNESS_MARGIN } from '../lib/area-watch';
@@ -565,6 +565,8 @@ export default defineTask({
                 const opt = bones?.optionsWithIndex.find(o => BURY_OPTION.test(o.text));
                 if (!bones || !opt) return { fail: 'bones have no Bury option' };
                 const before = countBones(s);
+                // The bury delays the player, and a flick sent meanwhile is lost: flick first (lib/prayer-flick.ts).
+                yield* flickAhead(ctx.params, s);
                 // No op buries: one send, and the effect (one bone fewer) is checked below.
                 const sent = yield* send({
                     type: 'useInventoryItem',
