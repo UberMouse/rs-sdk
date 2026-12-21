@@ -98,12 +98,6 @@ export default defineRoute({
             maxTicks: 1500,
         },
         {
-            name: 'imp-catcher',
-            plan: 'c5-imp-catcher',
-            until: v => v.questDone('imp'),
-            maxTicks: 12000,
-        },
-        {
             name: 'merlins-crystal',
             plan: 'merlins-crystal',
             prep: [
