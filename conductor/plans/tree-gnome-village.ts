@@ -9,161 +9,114 @@
 //   * "braver than most" = stage 4, "reduced to rubble" = stage 5 (ballista fired), the Orb of protection = stage 6,
 //     "safeguard this orb" (Bolren) = stage 7, the Orb*s* of protection = stage 8.
 // Needs: melee able to kill the Khazard warlord (level 112: Att/Str/Def 80, rune set), swordfish, six Logs.
-import { phase, type PlanView } from '@conductor/lib/plan';
-import { at, dialog, F, ladderDown, ladderUp, locOp, openLoc, search, talkTo } from '@conductor/plans/lib/phases';
-import { progressFlags, questPlan } from '@conductor/plans/lib/quest-plan';
+import type { PlanView } from '@conductor/lib/plan';
 import {
-    box,
+    any,
+    begun,
+    cont,
     dialogOpen,
+    down,
+    fight,
+    finished,
+    floor,
     heard,
-    idCount,
-    inCombat as fighting,
-    lvl as level,
+    inBox,
+    inCombat,
+    inv,
     nearLoc,
-    nearNpc,
-    started as questStarted,
-} from '@conductor/plans/lib/view';
-import combat from '@conductor/tasks/combat';
+    not,
+    op,
+    open,
+    questSteps,
+    search,
+    stage,
+    started,
+    talk,
+    tally,
+    up,
+    who,
+} from '@conductor/plans/lib/quest-steps';
+import { idCount, nearNpc } from '@conductor/plans/lib/view';
 
 const ID = 'tree';
 const ORB = 587;
 const ORBS = 588;
 const FOOD = ['Swordfish'];
 
-const done = (v: PlanView) => v.questDone(ID);
-const started = (v: PlanView) => questStarted(v, ID);
-const orb = (v: PlanView) => idCount(v, ORB);
-const orbs = (v: PlanView) => idCount(v, ORBS);
-const logs = (v: PlanView) => v.inv('Logs');
-const quick = (v: PlanView) => heard(v, /as quick as you can/i);
-const braver = (v: PlanView) => heard(v, /braver than most/i);
-const rubble = (v: PlanView) => heard(v, /reduced to rubble/i);
-const safeguard = (v: PlanView) => heard(v, /safeguard this orb/i);
+const done = finished(ID);
+const orb = tally(v => idCount(v, ORB));
+const orbs = tally(v => idCount(v, ORBS));
+const logs = inv('Logs');
+const quick = heard(/as quick as you can/i);
+const braver = heard(/braver than most/i);
+const rubble = heard(/reduced to rubble/i);
+const safeguard = heard(/safeguard this orb/i);
 // The stronghold compound lies around (2496-2516, 3250-3262); level 1 is the cannon deck with the chest.
-const inKeep = (v: PlanView) => box(v, 2496, 2520, 3254, 3264) || box(v, 2500, 2505, 3251, 3253);
-const M3 = { maxFails: 3 };
-const M4 = { maxFails: 4 };
+const inKeep = any(inBox(2496, 2520, 3254, 3264), inBox(2500, 2505, 3251, 3253));
 
-const MONTAI = { npc: '^Commander Montai$', at: at(2523, 3209, 2) };
-const BOLREN = { npc: '^King Bolren$', at: at(2542, 3171, 1) };
+const MONTAI = who('Commander Montai', [2523, 3209, 2]);
+const BOLREN = who('King Bolren', [2542, 3171, 1]);
 /** One defend phase per guard kind, each with its own area. */
-const defend = (name: string, target: string, re: RegExp, area: { x: number; z: number; radius: number }) =>
-    phase(
-        combat,
-        { target, area, food: FOOD, maxLevelGap: 80 },
-        {
-            name,
-            when: v => !done(v) && fighting(v) && nearNpc(v, re) && v.inv('Swordfish') > 0,
-            until: v => !fighting(v),
-            ...F(10),
-        },
-    );
+const defend = (name: string, target: string, re: RegExp, area: readonly [number, number, number]) =>
+    fight(name, target, area, [not(done), inCombat, (v: PlanView) => nearNpc(v, re), 'Swordfish'], {
+        p: { food: FOOD, maxLevelGap: 80 },
+        until: not(inCombat),
+        skip: 10,
+    });
 
-export default questPlan(ID, {
+export default questSteps(ID, {
     name: 'tree-gnome-village',
     description:
         'Tree Gnome Village: Bolren, six logs and the plan to Montai, ballista (4,3,5), wall, ladder, chest orb, Bolren, the Khazard warlord, Bolren.',
     // Start-only: the six Logs go to Montai; a started quest has them or has used them.
     needs: [{ item: 'Logs', count: 6 }],
-    needsUnless: v => v.quest(ID) !== 'none',
-    phases: [
+    needsUnless: begun(ID),
+    fails: { max: 3 },
+    steps: [
         // Troopers and commanders in the stronghold and on the battlefield attack: whatever hits is fought first.
-        defend('defend-commander', 'Khazard commander', /^khazard commander$/i, { x: 2506, z: 3256, radius: 14 }),
-        defend('defend-trooper', 'Khazard trooper', /^khazard trooper$/i, { x: 2515, z: 3235, radius: 40 }),
-        ladderDown('ladder-down', at(2503, 3253, 1, 1), v => level(v) === 1 && orb(v) > 0, M4),
+        defend('defend-commander', 'Khazard commander', /^khazard commander$/i, [2506, 3256, 14]),
+        defend('defend-trooper', 'Khazard trooper', /^khazard trooper$/i, [2515, 3235, 40]),
+        down('ladder-down', [2503, 3253, 1, 1], [floor(1), orb.some], { max: 4 }),
         // --- the finish: both orbs to Bolren ---
-        talkTo('finish', BOLREN, v => !done(v) && orbs(v) > 0, M3),
-        // --- stage 7: the warlord (north of the stronghold) drops the two orbs ---
-        phase(
-            combat,
-            {
-                target: 'Khazard warlord',
-                area: { x: 2457, z: 3302, radius: 14 },
-                food: FOOD,
-                maxLevelGap: 80,
-                stopOnDialog: false,
-            },
-            {
-                name: 'warlord',
-                when: v => started(v) && orbs(v) === 0 && orb(v) === 0 && safeguard(v),
-                until: v => orbs(v) > 0,
-                ...M4,
-            },
+        talk('finish', BOLREN, [not(done), orbs.some]),
+        stage(
+            started(ID),
+            // --- stage 7: the warlord (north of the stronghold) drops the two orbs ---
+            fight('warlord', 'Khazard warlord', [2457, 3302, 14], [orbs.none, orb.none, safeguard], {
+                p: { food: FOOD, maxLevelGap: 80, stopOnDialog: false },
+                until: orbs.some,
+                max: 4,
+            }),
+            // --- stage 6: the orb to Bolren ---
+            talk('give-orb', BOLREN, orb.some, { ch: ['I will find the warlord'] }),
+            // --- stage 5: into the keep and the chest on the cannon deck ---
+            stage(
+                [floor(1), orb.none],
+                open('open-chest', 'Closed chest', [2506, 3258, 1, 1], nearLoc(/^closed chest$/i), { skip: 4 }),
+                search('search-chest', 'Open chest', [2506, 3258, 1, 1], nearLoc(/^open chest$/i), { max: 4 }),
+            ),
+            stage(
+                [floor(0), orb.none, rubble, not(safeguard)],
+                up('ladder-up', [2503, 3253], inKeep, { max: 4 }),
+                op('wall', 'Crumbled wall', 'Climb-over', [2509, 3251], [not(inKeep), orbs.none], { skip: 4 }),
+            ),
+            // --- stage 4: the ballista ---
+            stage(
+                [braver, not(rubble)],
+                cont('fire-set', dialogOpen, { ch: ['^0004$', '^0003$', '^0005$'] }),
+                op('fire', 'Ballista', 'Fire', [2509, 3208], orb.none),
+            ),
+            // --- stages 1-3: Montai ---
+            talk('montai-plan', MONTAI, [logs.lt(6), not(braver), quick], { ch: ['try my best'], skip: 4 }),
+            stage(
+                logs.ge(6),
+                talk('montai-logs', MONTAI, quick, { skip: 4 }),
+                talk('montai-start', MONTAI, not(quick), { ch: ['gather some wood'], skip: 4 }),
+            ),
         ),
-        // --- stage 6: the orb to Bolren ---
-        talkTo('give-orb', BOLREN, v => started(v) && orb(v) > 0, M3, { choices: ['I will find the warlord'] }),
-        // --- stage 5: into the keep and the chest on the cannon deck ---
-        openLoc(
-            'open-chest',
-            '^Closed chest$',
-            at(2506, 3258, 1, 1),
-            v => started(v) && level(v) === 1 && orb(v) === 0 && nearLoc(v, /^closed chest$/i),
-            F(4),
-        ),
-        search(
-            'search-chest',
-            '^Open chest$',
-            undefined,
-            at(2506, 3258, 1, 1),
-            undefined,
-            v => started(v) && level(v) === 1 && orb(v) === 0 && nearLoc(v, /^open chest$/i),
-            M4,
-        ),
-        ladderUp(
-            'ladder-up',
-            at(2503, 3253),
-            v => started(v) && level(v) === 0 && inKeep(v) && orb(v) === 0 && rubble(v) && !safeguard(v),
-            M4,
-        ),
-        locOp(
-            'wall',
-            '^Crumbled wall$',
-            '^Climb-over$',
-            at(2509, 3251),
-            v =>
-                started(v) &&
-                level(v) === 0 &&
-                !inKeep(v) &&
-                orb(v) === 0 &&
-                orbs(v) === 0 &&
-                rubble(v) &&
-                !safeguard(v),
-            F(4),
-        ),
-        // --- stage 4: the ballista ---
-        dialog('fire-set', v => started(v) && dialogOpen(v) && braver(v) && !rubble(v), M3, {
-            choices: ['^0004$', '^0003$', '^0005$'],
-        }),
-        locOp(
-            'fire',
-            '^Ballista$',
-            '^Fire$',
-            at(2509, 3208),
-            v => started(v) && braver(v) && !rubble(v) && orb(v) === 0,
-            M3,
-        ),
-        // --- stages 1-3: Montai ---
-        talkTo('montai-plan', MONTAI, v => started(v) && logs(v) < 6 && !braver(v) && quick(v), F(4), {
-            choices: ['try my best'],
-        }),
-        talkTo('montai-logs', MONTAI, v => started(v) && logs(v) >= 6 && quick(v), F(4)),
-        talkTo('montai-start', MONTAI, v => started(v) && logs(v) >= 6 && !quick(v), F(4), {
-            choices: ['gather some wood'],
-        }),
         // --- the start ---
-        talkTo('bolren', BOLREN, v => v.quest(ID) === 'none', M3, {
-            choices: ['Can I help at all', 'I would be glad'],
-        }),
+        talk('bolren', BOLREN, not(begun(ID)), { ch: ['Can I help at all', 'I would be glad'] }),
     ],
     // The quest tab, the dialog events and the orbs held in order, and the keep; the logs and food are not progress.
-    progress: v =>
-        progressFlags(v, ID, [
-            ['quick', quick],
-            ['braver', braver],
-            ['rubble', rubble],
-            ['safeguard', safeguard],
-            ['orb', w => orb(w) > 0],
-            ['orbs', w => orbs(w) > 0],
-            ['keep', inKeep],
-        ]),
+    flags: { quick, braver, rubble, safeguard, orb: orb.some, orbs: orbs.some, keep: inKeep },
 });
