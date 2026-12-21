@@ -35,6 +35,7 @@ import {
 } from './detour';
 import { type Sleep, sleptBetween } from './awake-clock';
 import { starvedFinding } from './run-efficiency';
+import { type MethodRate, rateFindings } from './run-rate';
 import { parseNdjson as parseLog } from './run-logs';
 import { gameMs, logTickMs, wallMs } from './tick-rate';
 import { BANK_TASKS, TRAVEL_TASKS } from './time-share';
@@ -62,7 +63,7 @@ export const OVERRUN_MIN_RUNS = 3;
 /** Tasks that wait on purpose: their phase can sit unchanged for as long as its `until` takes. */
 const WAITING_TASKS = new Set(['wait']);
 
-export const SIGNALS = ['loop', 'stall', 'idle', 'overrun', 'starved', 'detour'] as const;
+export const SIGNALS = ['loop', 'stall', 'idle', 'overrun', 'starved', 'detour', 'lowrate', 'crowded'] as const;
 export type Signal = (typeof SIGNALS)[number];
 
 export interface Finding {
@@ -101,6 +102,8 @@ export interface WatchdogInput {
     history?: HistoryEntry[];
     /** The shortest-route estimator of the detour signal (lib/detour.ts); without one only its length rule applies. */
     estimate?: LegEstimator;
+    /** The measured rate of the plan's method (lib/run-rate.ts); without one the rate signals stay off. */
+    methodRate?: MethodRate;
     now: number;
 }
 
@@ -500,6 +503,15 @@ export function check(input: WatchdogInput): Finding[] {
             input.estimate,
         );
         if (detour) findings.push(detour);
+        findings.push(
+            ...rateFindings({
+                plan,
+                phase: phaseName,
+                runId: String(running.runId),
+                rate: input.methodRate,
+                phaseEvents,
+            }),
+        );
     }
     const starved = starvedFinding(events, plan);
     if (starved) findings.push(starved);

@@ -28,6 +28,7 @@ import {
 import { unknownParamsReason } from './param-keys';
 import { endWorld, gainsSince, inventoryCounts, runLedger, tickRateLog } from './run-ledger';
 import { tickRateFields, type TickRateSource } from './tick-rate';
+import { playersNear } from './run-rate';
 import { checkStops, describeStop, validateStops, type StopCondition } from './stop';
 import {
     checkOutcomes,
@@ -687,6 +688,8 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
             say(
                 `progress ${Math.round((t - startedAt) / 1000)}s: ${gained || 'no xp yet'}; steps ${JSON.stringify(stepRuns)}`,
             );
+            // `players`: others near the bot, for the watchdog's `crowded` signal (lib/run-rate.ts)
+            const others = playersNear(s.nearbyPlayers);
             // `tick` and `pos` are what the run watchdog's detour signal measures a leg by (lib/detour.ts): game ticks, not wall time.
             emit({
                 type: 'progress',
@@ -694,6 +697,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
                 gained,
                 inventory: inventoryCounts(s),
                 tick: s.tick,
+                ...(others.length > 0 && { players: others }),
                 ...(s.player && { pos: { x: s.player.worldX, z: s.player.worldZ, level: s.player.level } }),
             });
         }

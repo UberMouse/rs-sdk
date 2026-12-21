@@ -15,7 +15,8 @@
 //                 `chop-trees` made the Draynor willow hauls 8 logs, not 25).
 //   setup-*        a combat phase whose setup a strong player would fix (lib/setup-audit.ts).
 //   unsupplied-item  an item a phase consumes (a `use`, the food cooked) or the plan waits on (`v.inv('X')`) that no phase
-//                  obtains and no `needs`, `bankNeeds`, `kit` or `obtains` names (lib/plan-supply.ts).
+//                  obtains and no `needs`, `bankNeeds`, `kit` or `obtains` names; also Coins, when a shop phase buys for
+//                  more than any declaration, earning phase or withdrawal covers (lib/plan-supply.ts).
 //   weapon-vs-style  a combat phase whose weapon (or the kit's) cannot train its `skill`: Ranged with no weapon or ammo, a
 //                  bow with bolts, a crossbow with arrows, a melee skill with a thrown weapon or only a bow in the kit.
 //   coverage-*     levels or Slayer task kinds no phase handles, a `minutes:` budget (lib/plan-coverage.ts).
@@ -26,7 +27,7 @@
 import { type PlanDef, type PlanNeed, type PlanView, staticParams } from './plan';
 import { itemData } from './combat-data';
 import { coverageWarnings } from './plan-coverage';
-import { unsuppliedItems } from './plan-supply';
+import { unsuppliedCoins, unsuppliedItems } from './plan-supply';
 import {
     ARMOUR_SLOTS,
     auditSetup,
@@ -348,6 +349,7 @@ export function planWarnings(def: PlanDef, source?: string): string[] {
     const out: string[] = [
         ...kitAssumed(def),
         ...unsuppliedItems(def, source),
+        ...unsuppliedCoins(def),
         ...weaponVsStyle(def),
         ...groupSetupWarnings(def),
         ...coverageWarnings(def, source),

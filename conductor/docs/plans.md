@@ -304,7 +304,7 @@ own process. A `--watch` run keeps a pidfile `conductor/runs/<bot>/.watchdog-<na
 `bun conductor/tools/watchdog.ts <bot>... [--watch [--interval <s>] [--exit-on-finding]] [--ignore <signal>]...
 [--since-last] [--json]` reads a live plan run's logs (read-only) and prints `WATCHDOG <bot> <signal> <plan>
 <evidence>` for a run that is busy but not getting anywhere, nothing when healthy. Every line matches
-`^WATCHDOG \S+ (loop|stall|idle|overrun|starved|detour) \S+ .+$`. The signals (thresholds in `lib/run-watchdog.ts`):
+`^WATCHDOG \S+ (loop|stall|idle|overrun|starved|detour|lowrate|crowded) \S+ .+$`. The signals (thresholds in `lib/run-watchdog.ts`):
 
 - **loop**: the last phase runs repeat a cycle of at most 4 phases, 3 times over at least 2 minutes, with the
   plan's progress unmoved. The waterfall run's fish/bank loop fires at the third cycle.
@@ -323,6 +323,12 @@ v.inv('Law rune') > 0`, a Slayer task done) reads the same until it is met, so a
   the trip around the second spent over twice its gather time elsewhere (walking to a hand-over or bank). A pack full
   of quest junk makes `priest-in-peril`'s essence loop do 3 ores a trip: flagged at the second trip. A chop-then-burn
   cycle at the spot has little overhead and is not flagged; a phase with no durations in its log is not judged.
+- **lowrate** (`lib/run-rate.ts`): the plan names a `method` with a `measured` XP/h in wiki/world/methods.ts, and the
+  running phase's XP/h in the method's skill (game ticks) stayed under 70% of it over two consecutive 5-game-minute
+  windows. A phase that never gained the skill (bank, travel) is not rated. A method with no `measured` entry is not
+  watched: seed one after a goal (`stats.ts --methods`).
+- **crowded**: with `lowrate`, another player (the progress events' `players`, within 10 tiles) stood near the bot in at
+  least half the samples of both windows. Names who: a worker or a bot sharing the spot.
 - **detour** (`lib/detour.ts`, L2 of `docs/setup-quality.md`): the running `travel` or `bank` phase's leg, measured in
   game ticks (`tick` and `pos` on the phase-start and progress events), not wall time. The projection is the ticks
   spent plus the walker planner's estimate from where the bot stands (`lib/detour.ts`, at the bot's own levels

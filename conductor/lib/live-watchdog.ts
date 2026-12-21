@@ -8,6 +8,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { LegEstimator } from './detour';
 import { digest } from './run-efficiency';
+import type { MethodRate } from './run-rate';
 import { PLAN_LOG } from './run-logs';
 import { logTickMs, wallMs } from './tick-rate';
 import { check, historyOf, lastPhaseEvent, parseNdjson, type HistoryEntry, type LogEvent } from './run-watchdog';
@@ -71,6 +72,8 @@ export interface LiveWatchdogOptions {
     leg?: string;
     /** The shortest-route estimator of the `detour` signal (lib/detour.ts); without one only its length rule applies. */
     estimate?: LegEstimator;
+    /** The measured rate of the plan's method, for the `lowrate` and `crowded` signals (lib/run-rate.ts). */
+    methodRate?: MethodRate;
     intervalMs?: number;
     now?: () => number;
     /**
@@ -113,6 +116,7 @@ export function startLiveWatchdog(o: LiveWatchdogOptions): LiveWatchdog {
                 planFile: o.planFile,
                 history: loadHistory(o.runsRoot, cache),
                 ...(o.estimate && { estimate: o.estimate }),
+                ...(o.methodRate && { methodRate: o.methodRate }),
                 now: now(),
             });
             for (const f of findings) {

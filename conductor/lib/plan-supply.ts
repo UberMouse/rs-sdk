@@ -12,6 +12,9 @@
 // purchase, loot or bank withdrawal, and what its task makes of its own: a gather task its resource (logs, ore, raw
 // fish), a skilling task anything (its products have too many names to list). Only items a skill makes are read (MADE_ITEM):
 // a miss is better than a false positive.
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { REPO_ROOT } from './env';
 import type { PlanDef, PlanNeed } from './plan';
 
 type Phase = PlanDef['phases'][number];
@@ -171,4 +174,100 @@ export function unsuppliedItems(def: PlanDef, source?: string): string[] {
         );
     }
     return out;
+}
+
+// Coins: a plan that buys is held to a price, since coins have no producer a name can show. The price comes from the
+// shop's page in wiki/shops (generated game data), by the shopkeeper's name.
+
+/** What `npc` (lower-case) asks for `item` (lower-case), in gp, or undefined when no shop page says. */
+export type PriceOf = (npc: string, item: string) => number | undefined;
+
+let prices: Map<string, Map<string, number>> | undefined;
+/** The cheapest quoted price per shopkeeper and item, from wiki/shops/*.md (read once). */
+export const wikiPrice: PriceOf = (npc, item) => {
+    if (!prices) {
+        prices = new Map();
+        const dir = join(REPO_ROOT, 'wiki/shops');
+        for (const file of existsSync(dir) ? readdirSync(dir) : []) {
+            const text = readFileSync(join(dir, file), 'utf8');
+            const owner = /\*\*Owner\*\* \| \[([^\]]+)\]/.exec(text)?.[1]?.toLowerCase();
+            if (!owner) continue;
+            const shop = prices.get(owner) ?? new Map<string, number>();
+            for (const m of text.matchAll(/^\| \[([^\]]+)\]\([^)]*\) \| [^|]* \| ([\d,]+) gp \|/gm)) {
+                const gp = Number(m[2]!.replace(/,/g, ''));
+                const key = m[1]!.toLowerCase();
+                shop.set(key, Math.min(shop.get(key) ?? Infinity, gp));
+            }
+            prices.set(owner, shop);
+        }
+    }
+    return prices.get(npc)?.get(item);
+};
+
+/** Whether the phase hands the plan coins of its own (thieving, a sale, loot or a pick-up of Coins). */
+function earnsCoins(phase: Phase): boolean {
+    const p = asParams(phase.params);
+    if (phase.obtains?.some(o => o.toLowerCase() === 'coins')) return true;
+    switch (phase.task.name) {
+        case 'thieving':
+            return true;
+        case 'shop':
+            return asList(p.sell).length > 0;
+        case 'combat':
+            return strings(p.loot).some(l => plainName(l)?.toLowerCase() === 'coins');
+        case 'pickup':
+            return entryStrings(p, 'items', 'item').some(l => plainName(l)?.toLowerCase() === 'coins');
+    }
+    return false;
+}
+
+/** The coins a bank phase withdraws, or 0. */
+const withdrawnCoins = (phase: Phase): number =>
+    phase.task.name !== 'bank'
+        ? 0
+        : asList(asParams(phase.params).withdraw).reduce<number>((n, e) => {
+              const w = asParams(e);
+              return typeof w.item === 'string' && w.item.toLowerCase() === 'coins' ? n + (Number(w.count) || 0) : n;
+          }, 0);
+
+/**
+ * The `unsupplied-item` warning for Coins: the plan's shop phases ask more than anything covers. Covered is coins
+ * declared (`needs`, `bankNeeds`, `kit` of Coins with a count of at least the price, or none), a `requires` label that
+ * names coins, a phase that earns them (thieving, a sale, Coins looted or picked up), or a bank phase that withdraws
+ * at least the price: a withdrawal asks for it, and only a declared `bankNeeds` knows the bank holds it, so a plan
+ * that relies on a withdrawal alone is still told.
+ */
+export function unsuppliedCoins(def: PlanDef, priceOf: PriceOf = wikiPrice): string[] {
+    let total = 0;
+    const lines: string[] = [];
+    for (const phase of def.phases) {
+        if (phase.task.name !== 'shop') continue;
+        const p = asParams(phase.params);
+        const npc = typeof p.npc === 'string' ? plainName(p.npc)?.toLowerCase() : undefined;
+        if (!npc) continue;
+        for (const e of asList(p.buy)) {
+            const b = asParams(e);
+            if (typeof b.item !== 'string') continue;
+            const price = priceOf(npc, b.item.toLowerCase());
+            if (price === undefined) continue;
+            const cost = price * (Number(b.count) || 1);
+            total += cost;
+            lines.push(`${b.item} x${Number(b.count) || 1} from ${npc} costs ${cost} (phase "${phase.name}")`);
+        }
+    }
+    if (total === 0) return [];
+    const declared = [...(def.needs ?? []), ...(def.bankNeeds ?? []), ...(def.kit ?? [])].filter(n =>
+        covers(n, 'coins'),
+    );
+    if (declared.some(n => n.count === undefined || n.count >= total)) return [];
+    if (Object.keys(def.requires ?? {}).some(l => /\b(coins|gp)\b/i.test(l))) return [];
+    if (def.phases.some(earnsCoins)) return [];
+    const drawn = def.phases.reduce((n, ph) => n + withdrawnCoins(ph), 0);
+    return [
+        `unsupplied-item: Coins (the plan buys ${total} gp: ${lines.join('; ')}) but nothing guarantees them: ` +
+            (drawn >= total
+                ? `a bank phase withdraws ${drawn} but \`bankNeeds\` does not name Coins, so a bank with fewer ends the plan with no phase to run; `
+                : 'no phase earns them and `needs`, `bankNeeds` and `kit` do not name them; ') +
+            "declare `bankNeeds: [{ item: 'Coins', count }]` (or `needs`) or add a phase that earns them",
+    ];
 }

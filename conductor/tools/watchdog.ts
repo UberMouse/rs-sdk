@@ -3,7 +3,7 @@
 //   bun conductor/tools/watchdog.ts <bot>... [--watch [--interval <s>]] [--json] [--root <checkout>]
 //
 // Prints one line per finding, nothing when every run is healthy:
-//   WATCHDOG <bot> <loop|stall|idle|overrun|starved|detour> <plan> <evidence>
+//   WATCHDOG <bot> <loop|stall|idle|overrun|starved|detour|lowrate|crowded> <plan> <evidence>
 // `--watch` checks every --interval seconds (default 60) and prints only findings it has not printed yet, so a
 // `Monitor` on it wakes the conductor on each new one. `--json` prints the findings with their detail as one JSON
 // object per check. `--exit-on-finding` (with --watch) prints the first findings with an evidence block (the logs'
@@ -56,6 +56,7 @@ import {
 import { digestHead, loadHistory as loadRunHistory, readEvents } from '../lib/live-watchdog';
 import { accountOfPack, legEstimator, type LegEstimator } from '../lib/detour';
 import { digest } from '../lib/run-efficiency';
+import { methodRateOf } from '../lib/method-rate';
 import { PLAN_LOG, readCmdline } from '../lib/run-logs';
 import { claimPidfile, DEFAULT_INVOKER, pidPath, releasePidfile, stopWatchdog } from './lib/watchdog-pid';
 import { claimSeen } from './lib/watchdog-seen';
@@ -204,6 +205,12 @@ const estimateFor = (events: LogEvent[]): LegEstimator => {
     return estimate;
 };
 
+/** The method rate of the run's `start` event, for the `lowrate` and `crowded` signals. */
+const rateOf = (events: LogEvent[]) => {
+    const methodRate = methodRateOf(String(events.find(e => e.type === 'start')?.method ?? '') || undefined);
+    return methodRate ? { methodRate } : {};
+};
+
 /** The bot's live or crashed plan run checked, or null when it has neither. */
 function checkBot(bot: string, history: () => HistoryEntry[]): Checked | null {
     const planRun = newestRun(bot);
@@ -226,6 +233,7 @@ function checkBot(bot: string, history: () => HistoryEntry[]): Checked | null {
     const findings = check({
         events: planRun.events,
         estimate: estimateFor(planRun.events),
+        ...rateOf(planRun.events),
         ...(phaseFile && { phaseEvents: read(phaseFile) }),
         planFile: planRun.file,
         history: history(),

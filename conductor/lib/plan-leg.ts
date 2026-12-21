@@ -9,6 +9,7 @@ import { processAwakeClock } from './awake-clock';
 import { legEstimator } from './detour';
 import type { SafeSpot } from './epilogue';
 import { floorCheck } from './floor-check';
+import { methodRateOf } from './method-rate';
 import { type LiveWatchdog, startLiveWatchdog } from './live-watchdog';
 import { type PlanDef, type PlanResult, runPlan } from './plan';
 import { planWarnings } from './plan-warnings';
@@ -94,6 +95,7 @@ export async function runPlanLeg(sdk: BotSDK, def: PlanDef, ctx: PlanLegContext)
         warn(`plan ${def.name}: ${w}`);
         log.append({ type: 'warning', plan: def.name, warning: w });
     }
+    const methodRate = methodRateOf(def.method);
     handles.watchdog = startLiveWatchdog({
         bot,
         planFile: log.logFile,
@@ -103,6 +105,7 @@ export async function runPlanLeg(sdk: BotSDK, def: PlanDef, ctx: PlanLegContext)
         digestEveryMin: ctx.digestEvery,
         ...(ctx.route && { leg: ctx.route.leg }),
         beforeCheck: () => processAwakeClock().beat(),
+        ...(methodRate && { methodRate }),
         // the detour signal's shortest route, at what the bot carries and meets now
         estimate: legEstimator(() => {
             const s = sdk.getState();

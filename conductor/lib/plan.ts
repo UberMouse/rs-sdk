@@ -564,6 +564,7 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
         type: 'start',
         plan: def.name,
         bot: botName,
+        ...(def.method && { method: def.method }),
         ...tickRateFields(opts.tickRate?.get()),
         phases: params.phases,
         requires: Object.keys(def.requires ?? {}),

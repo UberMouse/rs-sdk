@@ -12,6 +12,8 @@ import cooking from '../../tasks/cooking';
 import fishing from '../../tasks/fishing';
 import pick from '../../tasks/pick';
 import talk from '../../tasks/talk';
+import thievingTask from '../../tasks/thieving';
+import { unsuppliedCoins } from '../../lib/plan-supply';
 
 const area = { x: 3185, z: 3436, radius: 5 };
 const withdraw = (...items: string[]) => ({ area, withdraw: items.map(item => ({ item, count: 1 })) });
@@ -409,5 +411,56 @@ describe('planWarnings: computed phases', () => {
         });
         expect(() => planWarnings(def)).not.toThrow();
         expect(planWarnings(def).some(w => w.startsWith('assumed-items') && w.includes('Shark'))).toBe(true);
+    });
+});
+
+const coinWarnings = (def: PlanDef) => allWarnings(def).filter(w => w.startsWith('unsupplied-item: Coins'));
+
+describe('planWarnings: unsupplied-item (Coins)', () => {
+    const zeke = phase(shopTask, { npc: 'Zeke', buy: [{ item: 'Mithril scimitar', count: 1 }] }, { name: 'scimitar' });
+    const thieve = phase(thievingTask, { target: 'Man', area } as never, { name: 'thieve' });
+
+    test('a buy no declaration or earning phase covers is flagged, with the price from the shop page', () => {
+        const w = coinWarnings(plan({ phases: [zeke] }));
+        expect(w).toHaveLength(1);
+        expect(w[0]).toContain('1040');
+        expect(w[0]).toContain('phase "scimitar"');
+    });
+
+    test('Coins in needs, bankNeeds or kit at the price or more, or with no count, cover it', () => {
+        for (const key of ['needs', 'bankNeeds', 'kit'] as const) {
+            expect(coinWarnings(plan({ phases: [zeke], [key]: [{ item: 'Coins', count: 1040 }] }))).toEqual([]);
+            expect(coinWarnings(plan({ phases: [zeke], [key]: [{ item: 'Coins' }] }))).toEqual([]);
+            expect(coinWarnings(plan({ phases: [zeke], [key]: [{ item: 'Coins', count: 371 }] }))).toHaveLength(1);
+        }
+    });
+
+    test('a requires label naming coins, or a phase that earns them, covers it', () => {
+        expect(coinWarnings(plan({ phases: [zeke], requires: { '1040 coins': () => true } }))).toEqual([]);
+        expect(coinWarnings(plan({ phases: [thieve, zeke] }))).toEqual([]);
+        expect(
+            coinWarnings(plan({ phases: [zeke, phase(bankTask, withdraw('Pot'), { name: 'b', obtains: ['Coins'] })] })),
+        ).toEqual([]);
+    });
+
+    test('a bank withdrawal of Coins alone is still told to declare bankNeeds (a fresh account holds 371)', () => {
+        const take = phase(bankTask, { area, withdraw: [{ item: 'Coins', count: 2000 }] }, { name: 'take' });
+        const w = coinWarnings(plan({ phases: [take, zeke] }));
+        expect(w).toHaveLength(1);
+        expect(w[0]).toContain('withdraws 2000');
+        expect(coinWarnings(plan({ phases: [take, zeke], bankNeeds: [{ item: 'Coins', count: 1040 }] }))).toEqual([]);
+    });
+
+    test('a shop the pages do not price, or a plan that buys nothing, is not read', () => {
+        const none = phase(shopTask, { npc: 'Nobody', buy: [{ item: 'Pot', count: 1 }] }, { name: 'x' });
+        expect(coinWarnings(plan({ phases: [none] }))).toEqual([]);
+        expect(coinWarnings(plan({ phases: [phase(bankTask, withdraw('Pot'), { name: 'b' })] }))).toEqual([]);
+    });
+
+    test('prices add up over the plan, and an injected price table is read', () => {
+        const w = unsuppliedCoins(plan({ phases: [zeke] }), (npc, item) =>
+            npc === 'zeke' && item === 'mithril scimitar' ? 5 : undefined,
+        );
+        expect(w[0]).toContain('buys 5 gp');
     });
 });
