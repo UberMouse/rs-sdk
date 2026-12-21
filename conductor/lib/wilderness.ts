@@ -1,4 +1,4 @@
-// The Wilderness, on the surface and in the Edgeville dungeon, which no task enters: PvP, and death drops
+// The Wilderness, on the surface and in the Edgeville dungeon, which tasks stay out of unless they opt in with `allowWilderness` (travel, interact, agility, combat): PvP, and death drops
 // items. The guard that ends a run there (lib/interrupts.ts), the area and shop refusals and the walk
 // op's route check share these boxes.
 
@@ -50,4 +50,23 @@ export const WILDERNESS_MIN_FOOD = 3;
 export function wildernessFoodRefusal(food: number, minFood: number, what: string): string | null {
     const needed = Math.max(1, minFood);
     return food < needed ? `${what} needs ${needed} food (minFood), bot has ${food}` : null;
+}
+
+/** The deepest Wilderness level a `wilderness` combat run may work in (the Edgeville dungeon's chaos druids are at 1-4). */
+export const WILDERNESS_MAX_WORK_LEVEL = 5;
+/** The last underground z at or below `WILDERNESS_MAX_WORK_LEVEL`: level n starts at 9920 + 8 (n - 1). */
+export const WILDERNESS_MAX_WORK_Z = Z_BANDS[1][0] + 8 * WILDERNESS_MAX_WORK_LEVEL - 1;
+
+/**
+ * Why `area` may not be worked with a Wilderness opt-in, or null: it must reach no surface Wilderness and, underground
+ * (z >= 9920), nothing deeper than Wilderness level `WILDERNESS_MAX_WORK_LEVEL`.
+ */
+export function wildernessWorkRefusal(area: { x: number; z: number; radius: number }): string | null {
+    const overX = area.x + area.radius >= WILDERNESS_MIN_X && area.x - area.radius <= WILDERNESS_MAX_X;
+    const [surfaceLo, surfaceHi] = Z_BANDS[0];
+    if (overX && area.z + area.radius >= surfaceLo && area.z - area.radius <= surfaceHi)
+        return `area (${area.x},${area.z}) radius ${area.radius} reaches the surface Wilderness; only the underground one is allowed`;
+    if (overX && area.z + area.radius > WILDERNESS_MAX_WORK_Z)
+        return `area (${area.x},${area.z}) radius ${area.radius} reaches z ${area.z + area.radius}, deeper than Wilderness level ${WILDERNESS_MAX_WORK_LEVEL} (z ${WILDERNESS_MAX_WORK_Z})`;
+    return null;
 }

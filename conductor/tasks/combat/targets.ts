@@ -3,7 +3,7 @@ import { type BotWorldState, type NearbyNpc } from '../../../sdk/types';
 import { ATTACK_OPTION } from '../../actions/attack';
 import { outsideSighting, type Sighting, WILDERNESS_MARGIN } from '../../lib/area-watch';
 import { inArea } from '../../lib/area';
-import { attackers, PLAYER_TARGET_OFFSET, recentlyHit } from '../../lib/interrupts';
+import { attackers, facingPlayer, PLAYER_TARGET_OFFSET, recentlyHit } from '../../lib/interrupts';
 import { squareReachesWilderness } from '../../lib/wilderness';
 import { exactName } from '../../lib/util';
 import { foodInInventory } from '../../lib/eat-step';
@@ -104,7 +104,10 @@ export function pickTarget(state: BotWorldState, p: CombatParams) {
                 n.targetIndex - PLAYER_TARGET_OFFSET === pl.index ||
                 (pl.combatTargetType === 'npc' && pl.combatTargetIndex === n.index),
         );
-    const attacker = (mine ? attackers(state) : []).find(
+    // The Wilderness druids cast from up to 8 tiles (attackrange 8), so an attacker may stand beyond ATTACKER_REACH; the
+    // server still refuses any other target ("I'm already under attack!").
+    const facing = p.wilderness ? [...facingPlayer(state)].sort((a, b) => a.distance - b.distance) : attackers(state);
+    const attacker = (mine ? facing : []).find(
         n =>
             !othersFight(n) &&
             matches(n, p) &&

@@ -4,7 +4,7 @@ import { attack } from '../../actions/attack';
 import { prayerActive, prayerIndex } from '../../actions/prayer';
 import { flickInFlight } from '../../lib/prayer-flick';
 import { walkTo } from '../../actions/walk';
-import { type Op, ticks, wait } from '../../core/op';
+import { log, type Op, ticks, wait } from '../../core/op';
 import { trackIdle } from '../../lib/area-watch';
 import { returnToAreaStep } from '../../lib/area';
 import { attackers, isLevelUp } from '../../lib/interrupts';
@@ -28,6 +28,8 @@ import {
     NO_TARGET_LIMIT,
     NO_TARGET_WAIT_TICKS,
     NOTHING_REACHED,
+    STALL_MARK_STALE_TICKS,
+    STALL_TICKS,
 } from './params';
 import { ammoLeft, observed, observeGround, wantedGroundItems } from './loot';
 import { cappedWithoutFood, finishDue, fighting, outsideTarget, pickTarget, targetEnded, targetLabel } from './targets';
@@ -120,7 +122,12 @@ export function killsSoFar(ctx: Ctx, state: BotWorldState): number {
 /** Makes `next` the fight target, first settling the previous one: counted if gone or at 0 HP, else dropped. */
 export function setFightTarget(ctx: Ctx, state: BotWorldState, next: { index: number; name: string }) {
     const prev = ctx.memory.fightTarget;
-    if (prev && prev.index !== next.index && targetEnded(state, prev) && isTarget(ctx, prev)) ctx.memory.kills++;
+    if (prev && prev.index !== next.index && targetEnded(state, prev) && isTarget(ctx, prev)) {
+        ctx.memory.kills++;
+        // The fight clock bounds one target: where the next attacker is already on the bot (the Wilderness druids
+        // hunt it), combat never ends between kills and a run of kills would otherwise outlast it.
+        ctx.memory.fightStartedAtTick = state.tick;
+    }
     ctx.memory.fightTarget = { index: next.index, name: next.name };
 }
 
@@ -157,6 +164,7 @@ export function* waitForKill(ctx: Ctx): Op<Outcome> {
     noteEngaged(ctx, state);
     observeGround(ctx, state);
     const { stopOnDialog } = ctx.params;
+    if (ctx.params.wilderness) yield* breakStall(ctx, state);
     const w = yield* wait(
         'kill',
         s =>
@@ -254,3 +262,18 @@ export const returnToArea: Step<CombatParams, CombatMemory> = {
                 !pickTarget(ctx.state(), ctx.params).target &&
                 wantedGroundItems(ctx).length === 0)),
 };
+
+/** A `wilderness` fight whose combat XP has not moved for STALL_TICKS: walk to the area's centre (see STALL_TICKS). */
+function* breakStall(ctx: Ctx, state: BotWorldState): Op<void> {
+    const xp = findSkill(state, ctx.params.skill)?.experience ?? 0;
+    const mark = ctx.memory.xpMark;
+    if (!mark || mark.xp !== xp || state.tick - mark.tick > STALL_MARK_STALE_TICKS) {
+        ctx.memory.xpMark = { xp, tick: state.tick };
+        return;
+    }
+    if (state.tick - mark.tick < STALL_TICKS) return;
+    ctx.memory.xpMark = { xp, tick: state.tick };
+    const { area } = ctx.params;
+    yield* log(`no ${ctx.params.skill} XP for ${STALL_TICKS} ticks in a fight: stepping back to (${area.x},${area.z})`);
+    yield* walkTo(ctx, area.x, area.z, 2, { reserveTicks: FIGHT_SLICE_TICKS });
+}

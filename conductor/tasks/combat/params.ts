@@ -10,6 +10,7 @@ import { FLICK_PERIOD_TICKS, FLICK_PRAYERS } from '../../lib/prayer-flick';
 import { PICKUP_GRACE_TICKS, PICKUP_WAIT_TICKS } from '../../actions/pickup';
 import { WALK_MAX_TICKS } from '../../actions/walk';
 import { type AreaWatch } from '../../lib/area-watch';
+import { WILDERNESS_MAX_WORK_LEVEL, WILDERNESS_MIN_FOOD } from '../../lib/wilderness';
 import { AreaSchema, WALK_TO_AREA_SILENT_TICKS } from '../../lib/area';
 import { HOLD_HP_FLOOR_FRACTION, HOLD_HP_FLOOR_MIN } from '../../lib/engine';
 import { LOW_HP_MAX_FRACTION, lowHpFraction } from '../../lib/threat';
@@ -193,6 +194,15 @@ export const SILENT = [
 export const LOOT_RADIUS = 6;
 /** Ticks the dialog may trail the end of the fight that opens it (the client's state packets and the interface update are separate). */
 export const DIALOG_LAG_TICKS = 3;
+/**
+ * A `wilderness` fight with no XP gained for this long is stuck: a druid casts from behind a rock or fence the bot cannot
+ * melee across ("I can't reach that!"), and the server refuses any other target while it is attacked. The bot steps back to
+ * the area's centre, which breaks the line. The XP watched is that of `params.skill`.
+ */
+export const STALL_TICKS = 40;
+/** A mark older than this predates a gap between fights (the fight step did not run), so it is restarted, not read as a stall. */
+export const STALL_MARK_STALE_TICKS = 2 * STALL_TICKS;
+
 export const STEP_TIMEOUT_MS = 300_000;
 /** Without food, preflight refuses NPCs above this combat level (chickens are 1, cows 2). */
 export const NO_FOOD_MAX_NPC_LEVEL = 5;
@@ -230,6 +240,20 @@ export const Params = z
         area: AreaSchema.describe(
             'Where to fight: the bot never wanders beyond `radius` of this centre, and walks back to it when away.',
         ),
+        wilderness: z
+            .boolean()
+            .default(false)
+            .describe(
+                `Opt in to the underground Wilderness (the Edgeville dungeon, z >= 9920): the Wilderness guard stands down (death still ends the run) and \`area\` may lie in it, down to Wilderness level ${WILDERNESS_MAX_WORK_LEVEL}. Needs \`targetRange\` "area" and food held at the start (\`minFood\`).`,
+            ),
+        minFood: z
+            .number()
+            .int()
+            .min(0)
+            .default(WILDERNESS_MIN_FOOD)
+            .describe(
+                'Food items (anything with an Eat option) a `wilderness` run must carry to start; at least 1 whatever this is set to.',
+            ),
         targetRange: z
             .enum(['area', 'visible'])
             .default('area')
@@ -448,6 +472,8 @@ export interface CombatMemory {
     areaWatch: AreaWatch;
     /** The tick the fight being waited out was first seen, until the bot is out of combat. */
     fightStartedAtTick: number | null;
+    /** `wilderness` runs: the combat XP and the tick it was last seen to change, to catch a fight that goes nowhere. */
+    xpMark: { xp: number; tick: number } | null;
     /** The tick a fight was first seen with no ammo left (Ranged), or null while ammo remains. */
     noAmmoSinceTick: number | null;
     /** Ground items (`lootKey`) a pickup failed on, with the tick they are skippable until. */

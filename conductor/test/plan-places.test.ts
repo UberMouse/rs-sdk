@@ -12,6 +12,7 @@ const TABLE: Row[] = [
     ['bank:varrock-east-bank', undefined, { x: 3254, z: 3420, level: 0 }],
     ['bank:varrock-west-bank', undefined, { x: 3185, z: 3436, level: 0 }],
     ['bank:draynor-bank', undefined, { x: 3092, z: 3243, level: 0 }],
+    ['bank:edgeville-bank', undefined, { x: 3094, z: 3491, level: 0 }],
     ['bank:falador-east-bank', undefined, { x: 3013, z: 3355, level: 0 }],
     ['bank:seers-village-bank', undefined, { x: 2727, z: 3493, level: 0 }],
     ['bank:falador-west-bank', undefined, { x: 2947, z: 3368, level: 0 }],

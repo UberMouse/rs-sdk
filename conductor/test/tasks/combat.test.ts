@@ -6,6 +6,7 @@ import { WALK_MAX_TICKS } from '../../actions/walk';
 import { withoutInterim } from '../paths';
 import type { StopCondition } from '../../lib/stop';
 import { stepBudgetTicks } from '../../lib/task';
+import { wildernessWorkRefusal } from '../../lib/wilderness';
 import combat, { AFTER_WALK_TICKS, ATTACK_RETRY_TICKS, KILL_LOOT_WINDOW_TICKS } from '../../tasks/combat';
 import { lootItems } from '../../tasks/combat/loot';
 import { consume, walking } from '../react';
@@ -203,6 +204,32 @@ describe('combat: fighting', () => {
         // The fight is first seen on tick 2, and checked every 15-tick slice until past 225 ticks.
         expect(r.driver.state().tick).toBe(2 + 16 * 15);
         expect(r.sends).toEqual([ATTACK]);
+    });
+
+    test('the fight clock restarts with each kill when the next attacker is already on the bot', async () => {
+        // Four chickens of 100 ticks each with no tick out of combat (the Wilderness druids hunt the bot): 400 ticks in
+        // all, over the timeout, but never one target for that long.
+        const r = await simulate(combat, {
+            params: PARAMS,
+            stops: xp(75),
+            timeline: base.series(420, (w, i) => {
+                const k = Math.min(3, Math.floor((i - 2) / 100));
+                if (i < 2) return w;
+                return chickenAt(
+                    w
+                        .fighting(CHICKEN + k)
+                        .skill('Attack', 1, 25 * k)
+                        .player({ hp: 10 - (i % 2) }),
+                    COOP.x + 1,
+                    COOP.z,
+                    {
+                        index: CHICKEN + k,
+                    },
+                );
+            }),
+        });
+        expect(r.result.reason).toStartWith('reached +75 Attack xp');
+        expect(r.result.status).toBe('done');
     });
 
     test('the fight clock restarts with each fight', async () => {
@@ -2675,5 +2702,159 @@ describe('combat: setup audit (L1)', () => {
     test('no faults leave setupWarnings out of the RESULT', async () => {
         const r = await simulate(combat, { params: PARAMS, timeline: kill(coop), stops: xp(25) });
         expect(r.result.diagnostics).not.toHaveProperty('setupWarnings');
+    });
+});
+
+describe('combat: the underground Wilderness opt-in', () => {
+    const DRUID = 8;
+    const AREA_EDGE = { x: 3113, z: 9936, radius: 23 };
+    const EDGE = { target: 'Chaos druid', skill: 'Strength' as const, allowMaxed: true, area: AREA_EDGE };
+    const edgeBase = world()
+        .player({ at: { x: 3110, z: 9934 } })
+        .skill('Strength', 99, 13_034_431)
+        .combatStyle(1)
+        .inv('Shrimps', 3);
+    const druidAt = (w: World) => w.npc('Chaos druid', 3111, 9934, { index: DRUID, options: ['Attack'] });
+    const edgeRefusal = refusalReason(combat, EDGE);
+
+    test('without the flag the area is refused and the Wilderness guard ends a run there', async () => {
+        expect(await edgeRefusal(druidAt(edgeBase))).toBe(
+            'preflight: area (3113,9936) radius 23 reaches the Wilderness',
+        );
+    });
+
+    test('with it an area within Wilderness level 5 and food held starts', async () => {
+        expect(await edgeRefusal(druidAt(edgeBase), { ...EDGE, wilderness: true })).not.toContain('preflight');
+    });
+
+    test('with it a kill underground in the Wilderness is done: the guard stands down', async () => {
+        const r = await simulate(combat, {
+            params: { ...EDGE, wilderness: true, kills: 1 },
+            timeline: edgeBase.series(20, (w, i) => {
+                if (i >= 6) return w.fighting(false).skill('Strength', 99, 13_036_431);
+                return druidAt(i >= 2 ? w.fighting(DRUID) : w);
+            }),
+            react: walking(consume),
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.result.code).toBe('kills');
+    });
+
+    test('with it the druid casting from range is fought first, not a nearer free one', async () => {
+        const r = await simulate(combat, {
+            params: { ...EDGE, wilderness: true },
+            timeline: edgeBase.series(6, (w, i) =>
+                i < 1
+                    ? w
+                    : w
+                          .npc('Chaos druid', 3111, 9934, { index: 20, options: ['Attack'] })
+                          .npc('Chaos druid', 3116, 9934, { index: 21, options: ['Attack'], attacking: true }),
+            ),
+            react: walking(consume),
+        });
+        // It walks to the caster (6 tiles off), not the free druid beside it.
+        expect(r.sends[0]).toBe('walk to (3116, 9934)');
+    });
+
+    test('with it a fight with no XP for 40 ticks (a druid casting across a rock) steps back to the area centre', async () => {
+        const r = await simulate(combat, {
+            params: { ...EDGE, wilderness: true },
+            timeline: edgeBase
+                .player({ at: { x: 3104, z: 9941 } })
+                .series(120, (w, i) =>
+                    (i >= 1 ? w.fighting(DRUID) : w)
+                        .npc('Chaos druid', 3105, 9941, { index: DRUID, options: ['Attack'] })
+                        .player({ hp: 90 - (i % 2) }),
+                ),
+            react: walking(consume),
+        });
+        expect(r.sends).toContain('walk to (3113, 9936)');
+    });
+
+    test('the stall breaker stays quiet while the combat XP rises', async () => {
+        const r = await simulate(combat, {
+            params: { ...EDGE, wilderness: true },
+            timeline: edgeBase.player({ at: { x: 3104, z: 9941 } }).series(300, (w, i) =>
+                (i >= 1 ? w.fighting(DRUID) : w)
+                    .npc('Chaos druid', 3105, 9941, { index: DRUID, options: ['Attack'] })
+                    .skill('Strength', 99, 13_034_431 + 10 * i)
+                    .player({ hp: 90 - (i % 2) }),
+            ),
+            react: walking(consume),
+        });
+        expect(r.sends).not.toContain('walk to (3113, 9936)');
+    });
+
+    test('without the flag no fight steps back to the centre', async () => {
+        const r = await simulate(combat, {
+            params: { ...EDGE, area: { x: 3113, z: 9900, radius: 3 }, targetRange: 'area' },
+            timeline: world()
+                .player({ at: { x: 3113, z: 9901 } })
+                .skill('Strength', 99, 13_034_431)
+                .combatStyle(1)
+                .inv('Shrimps', 3)
+                .series(120, (w, i) =>
+                    (i >= 1 ? w.fighting(DRUID) : w).npc('Chaos druid', 3113, 9902, {
+                        index: DRUID,
+                        options: ['Attack'],
+                    }),
+                ),
+            react: walking(consume),
+        });
+        expect(r.sends).not.toContain('walk to (3113, 9900)');
+    });
+
+    test('minFood 0 still needs one food, and minFood 5 needs five', async () => {
+        const none = druidAt(
+            world()
+                .player({ at: { x: 3110, z: 9934 } })
+                .skill('Strength', 99, 13_034_431),
+        );
+        expect(await edgeRefusal(none, { ...EDGE, wilderness: true, minFood: 0 })).toBe(
+            'preflight: a Wilderness fight needs 1 food (minFood), bot has 0',
+        );
+        expect(await edgeRefusal(druidAt(edgeBase), { ...EDGE, wilderness: true, minFood: 5 })).toBe(
+            'preflight: a Wilderness fight needs 5 food (minFood), bot has 3',
+        );
+    });
+
+    test('with it an area deeper than Wilderness level 5 is refused', async () => {
+        expect(
+            await edgeRefusal(druidAt(edgeBase), { ...EDGE, wilderness: true, area: { x: 3113, z: 9940, radius: 23 } }),
+        ).toBe('preflight: area (3113,9940) radius 23 reaches z 9963, deeper than Wilderness level 5 (z 9959)');
+    });
+
+    test('with it an area on the surface Wilderness is refused', async () => {
+        expect(await edgeRefusal(coop, { ...PARAMS, wilderness: true, area: { x: 3100, z: 3530, radius: 5 } })).toBe(
+            'preflight: area (3100,3530) radius 5 reaches the surface Wilderness; only the underground one is allowed',
+        );
+    });
+
+    test('with it the run needs food, and the visible range is refused', async () => {
+        expect(
+            await edgeRefusal(
+                druidAt(
+                    world()
+                        .player({ at: { x: 3110, z: 9934 } })
+                        .skill('Strength', 99, 13_034_431),
+                ),
+                { ...EDGE, wilderness: true },
+            ),
+        ).toBe('preflight: a Wilderness fight needs 3 food (minFood), bot has 0');
+        expect(await edgeRefusal(druidAt(edgeBase), { ...EDGE, wilderness: true, targetRange: 'visible' })).toBe(
+            'preflight: `wilderness` needs targetRange "area" so the fight stays inside its bounded area',
+        );
+    });
+});
+
+describe('wildernessWorkRefusal', () => {
+    test('a surface-reaching area is refused', () => {
+        expect(wildernessWorkRefusal({ x: 3100, z: 3530, radius: 5 })).toContain('reaches the surface Wilderness');
+    });
+    test('deeper than Wilderness level 5 is refused', () => {
+        expect(wildernessWorkRefusal({ x: 3113, z: 9940, radius: 23 })).toContain('deeper than Wilderness level 5');
+    });
+    test('the chaos druid area is allowed', () => {
+        expect(wildernessWorkRefusal({ x: 3113, z: 9936, radius: 23 })).toBeNull();
     });
 });

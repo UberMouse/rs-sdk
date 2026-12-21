@@ -374,3 +374,50 @@ test(
     },
     itestTimeout({ taskMinutes: 4 }),
 );
+
+// Edgeville Dungeon chaos druids, Wilderness level 1-4 (underground): the `wilderness` opt-in. Combat 99 so the
+// druids (level 13) pass the level cap with food (a bot with none is capped at level 5, which refuses first); the spawns are a bounded area no other test stands in.
+const DRUIDS = { x: 3113, z: 9936, radius: 23 };
+const DRUID_FIGHTER = { Attack: 99, Strength: 99, Defence: 99, Hitpoints: 99 };
+const DRAGON_LONGSWORD = 1305;
+const WIELD_SLOT = 3;
+const SWORDFISH = 373;
+const DRUID_PARAMS = { target: 'Chaos druid', skill: 'Strength', allowMaxed: true, area: DRUIDS, wilderness: true };
+
+test(
+    'combat refuses a Wilderness fight below minFood and fights the druids with food',
+    async () => {
+        await withFixtureBot(
+            {
+                position: { x: 3110, z: 9934 },
+                skills: DRUID_FIGHTER,
+                equipment: [{ id: DRAGON_LONGSWORD, count: 1, slot: WIELD_SLOT }],
+            },
+            async ({ name }) => {
+                const refused = await runTask(name, 'combat', DRUID_PARAMS, ['minutes:1']);
+                expect(refused.result.status, refused.stderr).toBe('failed');
+                expect(refused.result.reason ?? '', refused.stderr).toMatch(/food/);
+            },
+            { connect: false },
+        );
+        await withFixtureBot(
+            {
+                position: { x: 3110, z: 9934 },
+                skills: DRUID_FIGHTER,
+                equipment: [{ id: DRAGON_LONGSWORD, count: 1, slot: WIELD_SLOT }],
+                inventory: Array.from({ length: 4 }, () => ({ id: SWORDFISH, count: 1 })),
+            },
+            async ({ name }) => {
+                const run = await runTask(name, 'combat', { ...DRUID_PARAMS, food: ['Swordfish'] }, [
+                    'xp:Strength:5000',
+                    'minutes:4',
+                ]);
+                const detail = `${JSON.stringify(run.result)}\n${run.stderr}`;
+                expect(run.result.status, detail).toBe('done');
+                expect(run.result.xpGained.Strength, detail).toBeGreaterThan(0);
+            },
+            { connect: false },
+        );
+    },
+    itestTimeout({ taskMinutes: 6 }),
+);

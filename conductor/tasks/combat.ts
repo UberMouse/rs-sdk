@@ -1,4 +1,4 @@
-import { PRAYER_LEVELS } from '../../sdk/types';
+import { PRAYER_LEVELS, type BotWorldState } from '../../sdk/types';
 import { CAST_DELAY_TICKS, cast } from '../actions/cast';
 import { equip } from '../actions/equip';
 import { useItemOnNpc } from '../actions/use';
@@ -8,7 +8,13 @@ import { pickup } from '../actions/pickup';
 import { log, rethrowIfCancelled, send, ticks, wait } from '../core/op';
 import { areaWatchReport, newAreaWatch, WILDERNESS_MARGIN } from '../lib/area-watch';
 import { refuseArea } from '../lib/area';
-import { attackers, isUnlockPage } from '../lib/interrupts';
+import {
+    WILDERNESS_MAX_WORK_LEVEL,
+    WILDERNESS_MAX_WORK_Z,
+    wildernessFoodRefusal,
+    wildernessWorkRefusal,
+} from '../lib/wilderness';
+import { attackers, foodCount, isUnlockPage } from '../lib/interrupts';
 import { COMBAT_SPELLS } from '../lib/spells';
 import { defineTask } from '../lib/task';
 import { carried, held, worn } from '../lib/items';
@@ -45,6 +51,7 @@ import {
     PRAYER_FAILS,
     SILENT,
     SLAYER_TASK_COMPLETE,
+    STALL_TICKS,
     STEP_TIMEOUT_MS,
     STYLE_FAILS,
     STYLE_LIST_WAIT_TICKS,
@@ -108,6 +115,13 @@ export {
 } from './combat/params';
 export { startsInCombat } from './combat/targets';
 
+/** Why a `wilderness` run may not start (its range, work area or food), or null. */
+function wildernessRefusal(s: BotWorldState, p: CombatParams): string | null {
+    if (p.targetRange !== 'area')
+        return '`wilderness` needs targetRange "area" so the fight stays inside its bounded area';
+    return wildernessWorkRefusal(p.area) ?? wildernessFoodRefusal(foodCount(s), p.minFood, 'a Wilderness fight');
+}
+
 export default defineTask({
     name: 'combat',
     description:
@@ -118,11 +132,12 @@ export default defineTask({
         `Targets and loot within ${WILDERNESS_MARGIN} tiles of the Wilderness are never taken. Ranged fails ` +
         'when out of ammo, Magic when out of runes. Ends done after `kills` kills or, with ' +
         '`stopOnTaskComplete`, on the Slayer task-complete message; `finisher` uses a Rock hammer (gargoyle) or ' +
-        'Bag of salt (rockslug) at low HP; `wear` puts on Slayer gear. Level-gap refusals use code `too-strong`. ' +
-        'Refuses an area reaching the Wilderness. ' +
+        'Bag of salt (rockslug) at low HP; `wear` puts on Slayer gear. Level-gap refusals: code `too-strong`. ' +
+        'Refuses an area reaching the Wilderness unless `wilderness`. ' +
         `Loot is only what first appears beside a fight or a kill of the last ${KILL_LOOT_WINDOW_TICKS} ticks. ` +
         '`flick` keeps the prayers free.',
     rules: [
+        `\`wilderness\` needs \`targetRange\` "area" with an \`area\` that reaches no surface Wilderness and nothing deeper than Wilderness level ${WILDERNESS_MAX_WORK_LEVEL} (z ${WILDERNESS_MAX_WORK_Z}), and food held at the start; the Wilderness guard stands down, so PvP and aggressive NPCs there are the plan's risk (carry only food and worn gear). A fight with no XP for ${STALL_TICKS} ticks steps back to the area centre, and attackers casting from range are fought first.`,
         'Ranged needs `weapon` (a bow) and `ammo`; Magic needs `spell`, the Magic level for it and its runes.',
         `A cast of Wind Strike takes ${Object.entries(COMBAT_SPELLS['Wind Strike'].runes)
             .map(([rune, n]) => `${n} ${rune}`)
@@ -149,6 +164,7 @@ export default defineTask({
     },
     spots: [
         'Lumbridge chickens: `area` {x:3231,z:3295,radius:8}; fenced coop with a gate; verified.',
+        'Edgeville dungeon chaos druids (herbs): `area` {x:3113,z:9936,radius:23}, `wilderness: true`, Wilderness level 1-5.',
         'Lumbridge cows: `area` {x:3253,z:3290,radius:12}; south gate at 3253,3266; unverified.',
     ],
     params: Params,
@@ -189,6 +205,7 @@ export default defineTask({
         ground: newGroundWatch(),
         fightStartedAtTick: null,
         noAmmoSinceTick: null,
+        xpMark: null,
         lootSkipped: new Map(),
         castTarget: null,
         fought: false,
@@ -205,6 +222,7 @@ export default defineTask({
     stepTimeoutMs: STEP_TIMEOUT_MS,
     silent: SILENT,
     startInCombat: startsInCombat,
+    allowWilderness: p => p.wilderness,
     // The dialog is kept open past the end of the run, so neither the low-hp eat nor the engine's fight settle and
     // eat before leaving may close it (the engine only holds above its HP floor).
     holdsDialog: (p, s) => p.stopOnDialog && keptDialog(s, isUnlockPage(s)),
@@ -287,7 +305,7 @@ export default defineTask({
         const limit = levelLimit(s, p);
         if (seen.length > 0 && lowest > limit)
             return `${targetLabel(p)} is level ${lowest}, above the limit ${limit} (combat ${s.player.combatLevel} + ${p.maxLevelGap}${foodInInventory(s, p) ? '' : `, capped at ${NO_FOOD_MAX_NPC_LEVEL} without food`})`;
-        const refusedArea = refuseArea(p.area);
+        const refusedArea = p.wilderness ? wildernessRefusal(s, p) : refuseArea(p.area);
         if (refusedArea) return refusedArea;
         // Warn only: a failed audit must not refuse a run.
         try {
