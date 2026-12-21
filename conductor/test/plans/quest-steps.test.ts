@@ -63,6 +63,7 @@ import {
     said,
     search,
     stage,
+    toCond,
     unsaid,
     stairs,
     staged,
@@ -214,6 +215,30 @@ describe('a stage condition is declared once and shared', () => {
             build(up('u', spot, held('Knife'), { max: 4 })),
             ladderUp('u', at(1, 2), v => lib.has(v, 'Knife'), { maxFails: 4 }),
         );
+    });
+    test('a plain name with regex characters is escaped; a leading ^ is a pattern', () => {
+        same(
+            build(use('u', 'Silver sickle(b)', 'Door|Gate', undefined, 'Silver sickle(b)')),
+            interactUse('u', '^Silver sickle\\(b\\)$', '^Door\\|Gate$', undefined, v => lib.has(v, 'Silver sickle(b)')),
+        );
+        same(build(use('u', '^(Axe|Pick)$', 'Door')), interactUse('u', '^(Axe|Pick)$', '^Door$', undefined, undefined));
+        const v = mock({ inv: { 'Silver sickle(b)': 1 } });
+        expect(toCond('Silver sickle(b)')(v)).toBe(true);
+    });
+    test('a step with its options or its when given twice, or skip and max, throws', () => {
+        expect(() => build(up('u', [1, 2], { max: 4 }, { skip: 2 }))).toThrow(/options once/);
+        expect(() => build(up('u', [1, 2], 'Knife', { if: 'Rune axe' }))).toThrow(/twice/);
+        expect(() => build(up('u', [1, 2], { skip: 2, max: 3 }))).toThrow(/not both/);
+        expect(() => questSteps(ID, { name: 'qs', steps: [cont('a')], fails: { skip: 1, max: 2 } })).toThrow(
+            /not both/,
+        );
+        expect(() => questSteps(ID, { name: 'qs', steps: [cont('a')], flags: {}, progress: () => 'x' })).toThrow(
+            /not both/,
+        );
+    });
+    test('tol 0 and wait 0 are kept', () => {
+        expect(build(go('g', [1, 2], { tol: 0 }))[0]?.params).toEqual({ to: { x: 1, z: 2 }, tolerance: 0 });
+        expect(build(get('k', [1, 2, 3], ['Bones'], { wait: 0 }))[0]?.params).toMatchObject({ maxWaitTicks: 0 });
     });
     test('counts compare and sum', () => {
         const v = mock({ inv: { Bones: 3, 'Big bones': 2 } });

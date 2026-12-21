@@ -166,8 +166,8 @@ export type TileIn = Tile | readonly [x: number, z: number, level?: number];
 const sp = (s: Spot | undefined): At | undefined => (Array.isArray(s) ? at(...(s as [number, number])) : (s as At));
 const tl = (t: TileIn | undefined): Tile | undefined =>
     Array.isArray(t) ? tile(...(t as [number, number])) : (t as Tile);
-/** A plain name as the anchored pattern a plan writes by hand; a pattern (leading `^`) as it is. */
-const rx = (s: string) => (s.startsWith('^') ? s : `^${s}$`);
+/** A plain name as an anchored, regex-escaped pattern; a string with a leading `^` is a pattern and kept as it is. */
+const rx = (s: string) => (s.startsWith('^') ? s : `^${s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`);
 /** An NPC to talk to: `who('Brundt the Chieftain', [2659, 3669, 3])`; `extra` rides along (`{ option }`). */
 export const who = (npc: string, spot: Spot, extra?: object) => ({ npc: rx(npc), at: sp(spot) as At, ...extra }) as Who;
 
@@ -180,6 +180,7 @@ export interface Ctx {
     /** The ledger of the stage it sits in, for `ask` and `tick`. */
     ledger?: { item: string; tick: Opts };
     /** `onFail` and `maxFails` for a step that sets none. */
+    /** The plan's `fails`: applies to a step with none of its own. */
     fails?: Pick<Opts, 'onFail' | 'maxFails'>;
 }
 export type Step = (c: Ctx) => Phase[];
@@ -200,6 +201,7 @@ const conj = (cs: readonly Cond[]): Predicate | undefined =>
 
 /** The `when` and options of a step's phases; `extra` stage conditions go after the step's own. */
 function resolve(c: Ctx, o: O = {}, extra: readonly Cond[] = []) {
+    if (o.skip !== undefined && o.max !== undefined) throw new Error('a step sets skip or max, not both');
     const fails = o.skip !== undefined ? F(o.skip) : o.max !== undefined ? { maxFails: o.max } : c.fails;
     const opts: Opts = { ...fails };
     if (o.until) opts.until = o.until;
@@ -220,7 +222,7 @@ export const stage =
     (cond: If, ...steps: Steps): Step =>
     c =>
         flat(steps).flatMap(s => s({ ...c, stage: [...c.stage, toCond(cond)] }));
-/** `make` three times (or `n`): the name, then `name-b`, `name-c`: a done phase picked twice in a row ends the plan. */
+/** `make` n times: the name, then `name-b`, `name-c`: a done phase picked twice in a row ends the plan. */
 export const rep =
     (name: string, n: number, make: (name: string) => Step): Step =>
     c =>
@@ -252,7 +254,11 @@ export function ledger(item: string, tick: Opts = { maxFails: 4 }) {
 
 /** The `when` a kind takes right after its arguments, or the options when that slot holds them. */
 const opt = <X extends O>(w?: If | X, o?: X): X => {
-    if (typeof w === 'object' && w !== null && !Array.isArray(w)) return w as X;
+    if (typeof w === 'object' && w !== null && !Array.isArray(w)) {
+        if (o) throw new Error('a step takes its options once: either in the `when` slot or after it');
+        return w as X;
+    }
+    if (w !== undefined && o?.if !== undefined) throw new Error('a step has its `when` twice: positional and `if`');
     return { ...o, ...(w === undefined ? {} : { if: w as If }) } as X;
 };
 const st = <X extends O>(
@@ -404,10 +410,14 @@ export const go = (
     w?: If | (O & { tol?: number; p?: Parameters<typeof walk>[4] }),
     o?: O & { tol?: number; p?: Parameters<typeof walk>[4] },
 ): Step =>
-    st(w, o, (x, when, opts) => walk(name, pt(to), when, opts, { ...(x.tol ? { tolerance: x.tol } : {}), ...x.p }));
+    st(w, o, (x, when, opts) =>
+        walk(name, pt(to), when, opts, { ...(x.tol !== undefined ? { tolerance: x.tol } : {}), ...x.p }),
+    );
 /** Run to `to` out of a fight. */
 export const flee = (name: string, to: Pt, w?: If | (O & { tol?: number }), o?: O & { tol?: number }): Step =>
-    st(w, o, (x, when, opts) => fleePhase(name, pt(to), when, opts, x.tol ? { tolerance: x.tol } : undefined));
+    st(w, o, (x, when, opts) =>
+        fleePhase(name, pt(to), when, opts, x.tol !== undefined ? { tolerance: x.tol } : undefined),
+    );
 
 type CombatIn = z.input<typeof combat.params>;
 type FightO = O & { p?: Omit<CombatIn, 'target' | 'area'> };
@@ -439,7 +449,7 @@ export const get = (
             {
                 area: { x: area[0], z: area[1], radius: area[2] },
                 items: dropOf(list, false) as { item: string; count?: number }[],
-                ...(x.wait ? { maxWaitTicks: x.wait } : {}),
+                ...(x.wait !== undefined ? { maxWaitTicks: x.wait } : {}),
             },
             { ...opts, name, ...(when ? { when } : {}) },
         ),
@@ -498,9 +508,15 @@ export function questSteps(
     id: string,
     { steps, fails, dialog: opens, flags, progress, ...def }: QuestStepsDef,
 ): PlanDef {
+    if (fails?.skip !== undefined && fails.max !== undefined) throw new Error('fails sets skip or max, not both');
+    if (flags && progress) throw new Error('questSteps takes flags or progress, not both');
     const c: Ctx = {
         stage: [],
-        ...(fails ? { fails: fails.skip !== undefined ? F(fails.skip) : { maxFails: fails.max } } : {}),
+        ...(fails?.skip !== undefined
+            ? { fails: F(fails.skip) }
+            : fails?.max !== undefined
+              ? { fails: { maxFails: fails.max } }
+              : {}),
     };
     const phases = [
         ...(opens ? [dialog('dialog', view.dialogOpen, { onFail: 'continue' })] : []),
