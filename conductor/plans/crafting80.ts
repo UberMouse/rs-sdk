@@ -1,19 +1,28 @@
 // Crafting 1 -> 80: Khazard shears -> shear sheep north of Ardougne -> spin wool at the Gnome Stronghold wheel
 // (to Crafting 10), then pick Stronghold flax -> spin bow strings -> bank them at the Stronghold bank, looping.
-import { definePlan, phase } from '@conductor/lib/plan';
+import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
-import bank from '@conductor/tasks/bank';
+import { at, bankAt, buy, F, one, stairs, upTo, walk } from '@conductor/plans/lib/phases';
+import { lvl, nearSpot, px } from '@conductor/plans/lib/view';
 import interact from '@conductor/tasks/interact';
 import pick from '@conductor/tasks/pick';
-import shop from '@conductor/tasks/shop';
 import spinning from '@conductor/tasks/spinning';
-import travel from '@conductor/tasks/travel';
 
-type V = { state: { player?: { worldX: number; worldZ: number } | null } };
-const far = (v: V) => {
-    const p = v.state.player;
-    return !p || Math.abs(p.worldX - 2465) > 60 || Math.abs(p.worldZ - 3410) > 60;
-};
+const far = (v: PlanView) => !nearSpot(v, { x: 2465, z: 3410 }, 60);
+// shear1 and shear2 are one phase listed twice (each with its own fail count), so one factory builds both.
+const shear = (name: string) =>
+    phase(
+        interact,
+        {
+            target: 'npc',
+            name: '^Sheep$',
+            use: { item: '^Shears$' },
+            npcId: 43,
+            expect: 'you get some wool',
+            at: { x: 2653, z: 3367, tolerance: 2 },
+        },
+        { name, ...F(15), when: v => v.inv('Shears') > 0 && v.inv('Wool') < 18 && v.level('Crafting') < 10 },
+    );
 const WHEEL = { x: 2475, z: 3398, level: 1 };
 
 export default definePlan({
@@ -22,27 +31,20 @@ export default definePlan({
     // The shears are bought when none are banked or held; the shop refuses a bot with no coins.
     kit: [{ item: 'Coins', count: 10 }],
     phases: [
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Staircase$',
-                option: '^Climb-down$',
-                at: { x: 3104, z: 3160, level: 1, tolerance: 3 },
-            },
-            {
-                name: 'tower-down',
-                maxFails: 4,
-                when: v =>
-                    (v.state.player?.level ?? 0) > 0 &&
-                    (v.state.player?.worldX ?? 0) > 3050 &&
-                    (v.state.player?.worldX ?? 0) < 3150,
-            },
+        stairs(
+            'tower-down',
+            '^Staircase$',
+            '^Climb-down$',
+            at(3104, 3160, 3, 1),
+            v => lvl(v) > 0 && px(v) > 3050 && px(v) < 3150,
+            { maxFails: 4 },
         ),
-        phase(
-            travel,
-            { to: { x: 2478, z: 3402 }, tolerance: 6 },
-            { name: 'to-stronghold', when: v => far(v) && (v.level('Crafting') >= 10 || v.inv('Wool') >= 18) },
+        walk(
+            'to-stronghold',
+            { x: 2478, z: 3402 },
+            v => far(v) && (v.level('Crafting') >= 10 || v.inv('Wool') >= 18),
+            undefined,
+            { tolerance: 6 },
         ),
         phase(
             spinning,
@@ -54,101 +56,48 @@ export default definePlan({
             { material: 'flax', wheel: WHEEL },
             { name: 'spin-flax', when: v => v.inv('Flax') > 0 && v.full && v.level('Crafting') >= 10 },
         ),
-        phase(
-            bank,
-            { area: place('bank:gnome-stronghold-bank').area(4), depositAllExcept: [] },
-            { name: 'bank-strings', when: v => v.inv('Bow string') > 0 && v.inv('Flax') === 0 },
+        bankAt(
+            'bank-strings',
+            place('bank:gnome-stronghold-bank').area(4),
+            { keep: [] },
+            v => v.inv('Bow string') > 0 && v.inv('Flax') === 0,
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Staircase$',
-                option: '^Climb-down$',
-                at: { x: 2475, z: 3401, level: 1, tolerance: 2 },
-            },
-            {
-                name: 'descend',
-                when: v =>
-                    v.state.player?.level === 1 &&
-                    ((v.inv('Shears') > 0 && v.inv('Wool') < 18 && v.level('Crafting') < 10) ||
-                        (v.level('Crafting') >= 10 && !v.full && v.inv('Flax') < 28)),
-            },
+        stairs(
+            'descend',
+            '^Staircase$',
+            '^Climb-down$',
+            at(2475, 3401, 2, 1),
+            v =>
+                v.state.player?.level === 1 &&
+                ((v.inv('Shears') > 0 && v.inv('Wool') < 18 && v.level('Crafting') < 10) ||
+                    (v.level('Crafting') >= 10 && !v.full && v.inv('Flax') < 28)),
         ),
-        phase(
-            bank,
-            {
-                area: place('bank:ardougne-south-bank').area(5),
-                depositAllExcept: [],
-                withdraw: [
-                    { item: 'Shears', count: 1, upTo: true },
-                    { item: 'Wool', count: 5, upTo: true },
-                    { item: 'Coins', count: 200, upTo: true },
-                ],
-            },
-            {
-                name: 'get-shears',
-                when: v =>
-                    v.inv('Shears') === 0 &&
-                    v.runs('get-shears') === 0 &&
-                    v.inv('Wool') < 18 &&
-                    v.level('Crafting') < 10,
-            },
+        bankAt(
+            'get-shears',
+            place('bank:ardougne-south-bank').area(5),
+            { keep: [], take: [upTo('Shears', 1), upTo('Wool', 5), upTo('Coins', 200)] },
+            v => v.inv('Shears') === 0 && v.runs('get-shears') === 0 && v.inv('Wool') < 18 && v.level('Crafting') < 10,
         ),
-        phase(
-            travel,
-            { to: { x: 2653, z: 3368 }, tolerance: 2 },
-            {
-                name: 'to-sheep',
-                when: v => {
-                    const p = v.state.player;
-                    const away = !p || Math.abs(p.worldX - 2650) > 30 || Math.abs(p.worldZ - 3372) > 30;
-                    return away && v.inv('Shears') > 0 && v.inv('Wool') < 18 && v.level('Crafting') < 10;
-                },
-            },
+        walk(
+            'to-sheep',
+            { x: 2653, z: 3368 },
+            v =>
+                !nearSpot(v, { x: 2650, z: 3372 }, 30) &&
+                v.inv('Shears') > 0 &&
+                v.inv('Wool') < 18 &&
+                v.level('Crafting') < 10,
+            undefined,
+            { tolerance: 2 },
         ),
-        phase(
-            interact,
-            {
-                target: 'npc',
-                name: '^Sheep$',
-                use: { item: '^Shears$' },
-                npcId: 43,
-                expect: 'you get some wool',
-                at: { x: 2653, z: 3367, tolerance: 2 },
-            },
-            {
-                name: 'shear1',
-                maxFails: 15,
-                onFail: 'continue',
-                when: v => v.inv('Shears') > 0 && v.inv('Wool') < 18 && v.level('Crafting') < 10,
-            },
-        ),
-        phase(
-            interact,
-            {
-                target: 'npc',
-                name: '^Sheep$',
-                use: { item: '^Shears$' },
-                npcId: 43,
-                expect: 'you get some wool',
-                at: { x: 2653, z: 3367, tolerance: 2 },
-            },
-            {
-                name: 'shear2',
-                maxFails: 15,
-                onFail: 'continue',
-                when: v => v.inv('Shears') > 0 && v.inv('Wool') < 18 && v.level('Crafting') < 10,
-            },
-        ),
-        phase(
-            shop,
-            { npc: 'Shop keeper', at: { x: 2641, z: 3171 }, buy: [{ item: 'Shears', count: 1 }] },
-            {
-                name: 'buy-shears',
-                obtains: ['Shears'],
-                when: v => v.inv('Shears') === 0 && v.inv('Wool') < 18 && v.level('Crafting') < 10,
-            },
+        shear('shear1'),
+        shear('shear2'),
+        buy(
+            'buy-shears',
+            'Shop keeper',
+            { x: 2641, z: 3171 },
+            one('Shears'),
+            v => v.inv('Shears') === 0 && v.inv('Wool') < 18 && v.level('Crafting') < 10,
+            { obtains: ['Shears'] },
         ),
         phase(
             pick,

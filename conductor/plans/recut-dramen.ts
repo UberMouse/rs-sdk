@@ -1,17 +1,11 @@
 // Re-cut the Dramen staff after Lost City: Draynor bank kit, Port Sarim ship, cave monk ladder, zombie axe, tree, carve, tele-out, bank.
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
-import bank from '@conductor/tasks/bank';
+import { at, bankAt, combine, F, locOp, one, talkTo, tile, upTo } from '@conductor/plans/lib/phases';
+import { lvl, nearNpc, px, pz, saidLine as said } from '@conductor/plans/lib/view';
 import combat from '@conductor/tasks/combat';
-import interact from '@conductor/tasks/interact';
-import items from '@conductor/tasks/items';
-import talk from '@conductor/tasks/talk';
 import teleport from '@conductor/tasks/teleport';
 
-const px = (v: PlanView) => v.state.player?.worldX ?? 0;
-const pz = (v: PlanView) => v.state.player?.worldZ ?? 0;
-const lvl = (v: PlanView) => v.state.player?.level ?? 0;
-const nearNpc = (v: PlanView, re: RegExp) => v.state.nearbyNpcs.some(n => re.test(n.name));
-const said = (v: PlanView, re: RegExp) => v.state.recentDialogs.some(d => d.text.some(t => re.test(t)));
+const DRAYNOR_BANK = { x: 3092, z: 3243, radius: 3 };
 const AXE = /^(bronze|iron|steel|black|mithril|adamant|rune) axe$/i;
 const hasAxe = (v: PlanView) => v.inv(AXE) > 0;
 const hasStaff = (v: PlanView) => v.inv('Dramen staff') > 0;
@@ -35,11 +29,7 @@ export default definePlan({
             onEntrana(v) ? 'entrana' : '',
         ].join('|'),
     phases: [
-        phase(
-            bank,
-            { area: { x: 3092, z: 3243, radius: 3 }, deposit: [], depositAllExcept: [] },
-            { name: 'bank-staff', when: v => mainland(v) && hasStaff(v), maxFails: 2 },
-        ),
+        bankAt('bank-staff', DRAYNOR_BANK, { keep: [] }, v => mainland(v) && hasStaff(v), { maxFails: 2 }),
         phase(
             teleport,
             { spell: 'lumbridge' },
@@ -50,11 +40,10 @@ export default definePlan({
                 maxFails: 3,
             },
         ),
-        phase(
-            items,
-            { combine: { use: '^Knife$', on: '^Dramen branch$', product: 'Dramen staff' } },
-            { name: 'carve', obtains: ['Dramen staff'], when: v => hasBranch(v), maxFails: 2 },
-        ),
+        combine('carve', { use: '^Knife$', on: '^Dramen branch$', product: 'Dramen staff' }, v => hasBranch(v), {
+            obtains: ['Dramen staff'],
+            maxFails: 2,
+        }),
         phase(
             combat,
             {
@@ -74,15 +63,13 @@ export default definePlan({
                 maxFails: 2,
             },
         ),
-        phase(
-            interact,
-            { target: 'loc', name: '^Dramen tree$', option: '^Chop', at: { ...TREE, tolerance: 2 } },
-            {
-                name: 'chop-dramen',
-                when: v => inDungeon(v) && hasAxe(v) && !hasBranch(v) && !hasStaff(v),
-                onFail: 'continue',
-                maxFails: 6,
-            },
+        locOp(
+            'chop-dramen',
+            '^Dramen tree$',
+            '^Chop',
+            at(TREE.x, TREE.z, 2),
+            v => inDungeon(v) && hasAxe(v) && !hasBranch(v) && !hasStaff(v),
+            F(6),
         ),
         phase(
             combat,
@@ -102,51 +89,51 @@ export default definePlan({
                 maxFails: 3,
             },
         ),
-        phase(
-            talk,
-            { npc: '^Cave monk$', at: { x: 2822, z: 3374, tolerance: 2 }, choices: ['risk'] },
-            { name: 'ladder', when: v => onEntrana(v) && lvl(v) === 0 && !hasStaff(v) && !hasBranch(v), maxFails: 2 },
+        talkTo(
+            'ladder',
+            { npc: '^Cave monk$', at: at(2822, 3374, 2) },
+            v => onEntrana(v) && lvl(v) === 0 && !hasStaff(v) && !hasBranch(v),
+            { maxFails: 2 },
+            { choices: ['risk'] },
         ),
-        phase(
-            interact,
-            { target: 'loc', name: '^Gangplank$', option: 'Cross', tile: { x: 2834, z: 3333, level: 1 } },
-            { name: 'off-deck', when: v => onDeck(v), maxFails: 3 },
+        locOp(
+            'off-deck',
+            '^Gangplank$',
+            'Cross',
+            undefined,
+            v => onDeck(v),
+            { maxFails: 3 },
+            { tile: tile(2834, 3333, 1) },
         ),
-        phase(
-            talk,
-            { npc: 'Monk of Entrana', at: { x: 3047, z: 3236, tolerance: 2 }, choices: ['Yes, okay'], travels: true },
+        talkTo(
+            'board',
+            { npc: 'Monk of Entrana', at: at(3047, 3236, 2) },
+            v =>
+                mainland(v) &&
+                v.inv('Knife') > 0 &&
+                v.inv('Law rune') > 0 &&
+                !hasAxe(v) &&
+                !hasStaff(v) &&
+                !hasBranch(v) &&
+                v.inv('Mithril platebody') === 0,
+            { maxFails: 3 },
+            { choices: ['Yes, okay'], travels: true },
+        ),
+        bankAt(
+            'bank-kit',
+            DRAYNOR_BANK,
             {
-                name: 'board',
-                when: v =>
-                    mainland(v) &&
-                    v.inv('Knife') > 0 &&
-                    v.inv('Law rune') > 0 &&
-                    !hasAxe(v) &&
-                    !hasStaff(v) &&
-                    !hasBranch(v) &&
-                    v.inv('Mithril platebody') === 0,
-                maxFails: 3,
-            },
-        ),
-        phase(
-            bank,
-            {
-                area: { x: 3092, z: 3243, radius: 3 },
-                deposit: [],
-                depositAllExcept: [],
-                withdraw: [
-                    { item: 'Knife', count: 1, upTo: true },
-                    { item: 'Air rune', count: 6, upTo: true },
-                    { item: 'Earth rune', count: 2, upTo: true },
-                    { item: 'Law rune', count: 1 },
+                keep: [],
+                take: [
+                    upTo('Knife', 1),
+                    upTo('Air rune', 6),
+                    upTo('Earth rune', 2),
+                    ...one('Law rune'),
                     { item: 'Swordfish', count: 5 },
                 ],
             },
-            {
-                name: 'bank-kit',
-                when: v => mainland(v) && v.inv('Law rune') === 0 && !hasStaff(v) && !hasBranch(v),
-                maxFails: 2,
-            },
+            v => mainland(v) && v.inv('Law rune') === 0 && !hasStaff(v) && !hasBranch(v),
+            { maxFails: 2 },
         ),
     ],
 });

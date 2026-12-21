@@ -3,13 +3,11 @@
 // a pie dish at the Barbarian Village wheel, dough, pie shell, uncooked pie, cooked on a Falador range.
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
+import { buy, combine, interactUse, one } from '@conductor/plans/lib/phases';
 import bank from '@conductor/tasks/bank';
 import crafting from '@conductor/tasks/crafting';
 import fill from '@conductor/tasks/fill';
-import interact from '@conductor/tasks/interact';
-import items from '@conductor/tasks/items';
 import mining from '@conductor/tasks/mining';
-import shop from '@conductor/tasks/shop';
 import smithing from '@conductor/tasks/smithing';
 
 const FURN = { x: 2975, z: 3368, radius: 5 };
@@ -27,35 +25,30 @@ export default definePlan({
     description: "Knight's Sword prep: Smithing 15 via bronze, 2 iron bars, Redberry pie",
     until: v => v.inv('Redberry pie') > 0 && v.inv('Iron bar') >= 2,
     phases: [
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Range$',
-                at: RANGE,
-                use: { item: '^Uncooked berry pie$' },
-                expect: 'successfully|burn',
-            },
-            { name: 'cook-pie', when: v => v.inv('Uncooked berry pie') > 0 },
+        interactUse(
+            'cook-pie',
+            '^Uncooked berry pie$',
+            '^Range$',
+            RANGE,
+            v => v.inv('Uncooked berry pie') > 0,
+            undefined,
+            { expect: 'successfully|burn' },
         ),
-        phase(
-            items,
-            { combine: { use: '^Pie shell$', on: '^Redberries$' } },
-            { name: 'combine-berries', when: v => v.inv('Pie shell') > 0 && v.inv('Redberries') > 0 },
+        combine(
+            'combine-berries',
+            { use: '^Pie shell$', on: '^Redberries$' },
+            v => v.inv('Pie shell') > 0 && v.inv('Redberries') > 0,
         ),
-        phase(
-            items,
-            { combine: { use: '^Pie dish$', on: '^Pastry dough$' } },
-            { name: 'combine-shell', when: v => v.inv('Pie dish') > 0 && v.inv('Pastry dough') > 0 },
+        combine(
+            'combine-shell',
+            { use: '^Pie dish$', on: '^Pastry dough$' },
+            v => v.inv('Pie dish') > 0 && v.inv('Pastry dough') > 0,
         ),
-        phase(
-            items,
-            // The dough combine opens a menu (bread/pastry/pizza/pitta): pick pastry.
-            { combine: { use: '^Pot of flour$', on: '^(Bucket|Jug) of water$', choice: '^Pastry dough' } },
-            {
-                name: 'make-dough',
-                when: v => v.inv('Pot of flour') > 0 && water(v) > 0 && v.inv('Pie dish') > 0,
-            },
+        // The dough combine opens a menu (bread/pastry/pizza/pitta): pick pastry.
+        combine(
+            'make-dough',
+            { use: '^Pot of flour$', on: '^(Bucket|Jug) of water$', choice: '^Pastry dough' },
+            v => v.inv('Pot of flour') > 0 && water(v) > 0 && v.inv('Pie dish') > 0,
         ),
         phase(
             crafting,
@@ -94,17 +87,12 @@ export default definePlan({
             },
         ),
         // Rimmington and Port Sarim errands, once Smithing 15 is reached.
-        phase(
-            shop,
-            {
-                npc: 'Shop keeper',
-                at: { x: 2947, z: 3217 },
-                buy: [
-                    { item: 'Bucket', count: 1 },
-                    { item: 'Jug', count: 1 },
-                ],
-            },
-            { name: 'shop-containers', when: v => L15(v) && v.runs('shop-containers') === 0 },
+        buy(
+            'shop-containers',
+            'Shop keeper',
+            { x: 2947, z: 3217 },
+            one('Bucket', 'Jug'),
+            v => L15(v) && v.runs('shop-containers') === 0,
         ),
         phase(
             fill,
@@ -134,20 +122,12 @@ export default definePlan({
                 until: v => v.inv('Iron ore') >= 8,
             },
         ),
-        phase(
-            shop,
-            {
-                npc: 'Wydin',
-                at: { x: 3014, z: 3204 },
-                buy: [
-                    { item: 'Pot of flour', count: 1 },
-                    { item: 'Redberries', count: 1 },
-                ],
-            },
-            {
-                name: 'shop-flour',
-                when: v => v.inv('Iron ore') > 0 && v.inv('Pot of flour') === 0 && v.runs('shop-flour') === 0,
-            },
+        buy(
+            'shop-flour',
+            'Wydin',
+            { x: 3014, z: 3204 },
+            one('Pot of flour', 'Redberries'),
+            v => v.inv('Iron ore') > 0 && v.inv('Pot of flour') === 0 && v.runs('shop-flour') === 0,
         ),
         // Smithing 1 -> 15: 13 tin + 13 copper -> 13 bronze bars.
         phase(
