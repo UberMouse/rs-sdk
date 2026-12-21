@@ -97,9 +97,6 @@ Seed `invariants` with the list below on the first write.
 - Curator, reviewers and retrospective don't drive a bot and may run alongside.
 - Workers share one world with the main bot: don't send a worker to the spot the runner is
   using, and workers never trade with other accounts.
-  Before a long main-bot run, log out or move to an instance any worker with a live client in
-  the main bot's area: an idle worker auto-retaliating in the prayer-99 room halved its XP/h for
-  80 min (retro #10).
 - The conductor never plays the game, writes task code or writes plans itself: it decides,
   dispatches, reviews diffs and commits. (Its own edits are limited to the roadmap, state,
   promoting a runner's draft plan, small agent-prompt fixes a retrospective evidenced, and
