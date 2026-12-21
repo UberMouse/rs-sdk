@@ -10,12 +10,22 @@
 //         (2621,9661); the secret "Wall" (2575,9631) is pushed from the corridor side (2576,9631); leave by the same ladder.
 // The tower ladder (2566,3242) goes down to the main dungeon (2566,9643). Stairs (2572,3240): Staircase Climb-up / Climb-down.
 // Start save: lib:clock-tower-start (ice gloves worn, 8 swordfish).
-import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
-import { QUEST_TAB_REQUIRED } from '@conductor/lib/quests';
+import { phase, type PlanView } from '@conductor/lib/plan';
+import {
+    at,
+    dialog,
+    interactUse,
+    ladderDown,
+    ladderUp,
+    locOp,
+    stairs,
+    talkTo,
+    tile,
+} from '@conductor/plans/lib/phases';
+import { questPlan } from '@conductor/plans/lib/quest-plan';
+import { dialogOpen, hasId, lvl, px, pz, ran, started as questStarted } from '@conductor/plans/lib/view';
 import combat from '@conductor/tasks/combat';
-import interact from '@conductor/tasks/interact';
 import pickup from '@conductor/tasks/pickup';
-import talk from '@conductor/tasks/talk';
 
 const ID = 'cog';
 const WHITE = 20;
@@ -23,12 +33,8 @@ const BLACK = 21;
 const BLUE = 22;
 const RED = 23;
 const POISON = 24;
-const has = (v: PlanView, id: number) => v.state.inventory.some(i => i.id === id);
-const holdsCog = (v: PlanView) => [WHITE, BLACK, BLUE, RED].some(id => has(v, id));
-const lvl = (v: PlanView) => v.state.player?.level ?? 0;
-const pz = (v: PlanView) => v.state.player?.worldZ ?? 0;
+const holdsCog = (v: PlanView) => [WHITE, BLACK, BLUE, RED].some(id => hasId(v, id));
 const below = (v: PlanView) => pz(v) > 9000;
-const ran = (v: PlanView, name: string) => v.runs(name) > 0;
 const placed = (v: PlanView, c: string) => ran(v, `place-${c}`);
 const allPlaced = (v: PlanView) => placed(v, 'red') && placed(v, 'black') && placed(v, 'white') && placed(v, 'blue');
 /** The cog still to fetch: red, black, white, blue in that order. */
@@ -42,27 +48,21 @@ const next = (v: PlanView) =>
             : !placed(v, 'blue')
               ? 'blue'
               : 'none';
-const started = (v: PlanView) => v.quest(ID) === 'started';
+const started = (v: PlanView) => questStarted(v, ID);
 /** Wanting a cog from the ground: started, empty-handed, not all placed. */
 const fetching = (v: PlanView, c: string) => started(v) && !holdsCog(v) && next(v) === c;
 const R = { onFail: 'continue', maxFails: 6 } as const;
+const kojo = { npc: '^Brother Kojo$', at: at(2569, 3249, 3) };
 
-const spindle = (id: number, tile: { x: number; z: number; level: number }) =>
-    ({
-        target: 'loc',
-        name: '^Clock spindle$',
-        use: { item: { id } },
-        tile,
-        at: { x: tile.x, z: tile.z + 1, level: tile.level, tolerance: 2 },
-    }) as const;
+/** Use the cog `id` on the spindle at `on`, from within 2 tiles of (x, z + 1). */
+const place = (name: string, id: number, on: { x: number; z: number; level: number }, when: (v: PlanView) => boolean) =>
+    interactUse(name, { id }, '^Clock spindle$', at(on.x, on.z + 1, 2, on.level), when, R, { tile: on });
 const grab = (x: number, z: number) => ({ area: { x, z, radius: 2 }, items: [{ item: 'Cog', count: 1 }] });
 
-export default definePlan({
+export default questPlan(ID, {
     name: 'clock-tower',
     description:
         'Clock Tower: Kojo, red/black/white (rat poison on the trough)/blue (surface ladder 2621,3261, secret wall) cogs from the dungeon to their spindles, Kojo.',
-    requires: { ...QUEST_TAB_REQUIRED },
-    until: v => v.questDone(ID),
     // The quest tab and the cogs already placed: fetching and climbing cycles do not count.
     progress: v => [v.quest(ID), ...['red', 'black', 'blue', 'white'].filter(c => placed(v, c))].join('|'),
     phases: [
@@ -87,124 +87,64 @@ export default definePlan({
                 maxFails: 6,
             },
         ),
-        phase(talk, { continue: true }, { name: 'dialog', when: v => v.state.dialog.isOpen, onFail: 'continue' }),
-        phase(
-            talk,
-            { npc: '^Brother Kojo$', at: { x: 2569, z: 3249, tolerance: 3 } },
-            { name: 'finish', when: v => allPlaced(v) && !below(v) && lvl(v) === 0, maxFails: 3 },
-        ),
+        dialog('dialog', v => dialogOpen(v), { onFail: 'continue' }),
+        talkTo('finish', kojo, v => allPlaced(v) && !below(v) && lvl(v) === 0, { maxFails: 3 }),
         // Place the cogs.
-        phase(interact, spindle(RED, { x: 2568, z: 3243, level: 0 }), {
-            name: 'place-red',
-            when: v => has(v, RED) && !below(v) && lvl(v) === 0,
-            ...R,
-        }),
-        phase(interact, spindle(BLACK, { x: 2570, z: 9642, level: 0 }), {
-            name: 'place-black',
-            when: v => has(v, BLACK) && below(v),
-            ...R,
-        }),
-        phase(interact, spindle(BLUE, { x: 2569, z: 3240, level: 1 }), {
-            name: 'place-blue',
-            when: v => has(v, BLUE) && !below(v) && lvl(v) === 1,
-            ...R,
-        }),
-        phase(interact, spindle(WHITE, { x: 2567, z: 3241, level: 2 }), {
-            name: 'place-white',
-            when: v => has(v, WHITE) && !below(v) && lvl(v) === 2,
-            ...R,
-        }),
+        place('place-red', RED, { x: 2568, z: 3243, level: 0 }, v => hasId(v, RED) && !below(v) && lvl(v) === 0),
+        place('place-black', BLACK, { x: 2570, z: 9642, level: 0 }, v => hasId(v, BLACK) && below(v)),
+        place('place-blue', BLUE, { x: 2569, z: 3240, level: 1 }, v => hasId(v, BLUE) && !below(v) && lvl(v) === 1),
+        place('place-white', WHITE, { x: 2567, z: 3241, level: 2 }, v => hasId(v, WHITE) && !below(v) && lvl(v) === 2),
         // Up the tower with white (level 2) or blue (level 1).
-        phase(
-            interact,
-            { target: 'loc', name: '^Staircase$', option: '^Climb-up$', at: { x: 2572, z: 3242, tolerance: 2 } },
-            {
-                name: 'up0',
-                when: v => !below(v) && lvl(v) === 0 && (has(v, WHITE) || has(v, BLUE)),
-                ...R,
-            },
+        stairs(
+            'up0',
+            '^Staircase$',
+            '^Climb-up$',
+            at(2572, 3242, 2),
+            v => !below(v) && lvl(v) === 0 && (hasId(v, WHITE) || hasId(v, BLUE)),
+            R,
         ),
-        phase(
-            interact,
-            { target: 'loc', name: '^Staircase$', option: '^Climb-up$' },
-            {
-                name: 'up',
-                when: v => !below(v) && lvl(v) > 0 && has(v, WHITE) && lvl(v) < 2,
-                ...R,
-            },
+        stairs(
+            'up',
+            '^Staircase$',
+            '^Climb-up$',
+            undefined,
+            v => !below(v) && lvl(v) > 0 && hasId(v, WHITE) && lvl(v) < 2,
+            R,
         ),
         // Down the tower empty-handed (after a placement upstairs).
-        phase(
-            interact,
-            { target: 'loc', name: '^Staircase$', option: '^Climb-down$' },
-            { name: 'down-stairs', when: v => !below(v) && lvl(v) > 0 && !holdsCog(v), ...R },
+        stairs(
+            'down-stairs',
+            '^Staircase$',
+            '^Climb-down$',
+            undefined,
+            v => !below(v) && lvl(v) > 0 && !holdsCog(v),
+            R,
         ),
         // Out of the dungeon with a cog: blue by the east ladder, the others by the tower ladder.
         // The secret wall closes behind the player: push it again from inside the cell.
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Wall$',
-                option: '^Push$',
-                tile: { x: 2575, z: 9631 },
-                at: { x: 2574, z: 9631, tolerance: 1 },
-            },
-            {
-                name: 'repush',
-                when: v =>
-                    has(v, BLUE) &&
-                    below(v) &&
-                    (v.state.player?.worldX ?? 0) <= 2575 &&
-                    pz(v) >= 9630 &&
-                    pz(v) <= 9634 &&
-                    !ran(v, 'repush'),
-                ...R,
-            },
+        locOp(
+            'repush',
+            '^Wall$',
+            '^Push$',
+            at(2574, 9631),
+            v => hasId(v, BLUE) && below(v) && px(v) <= 2575 && pz(v) >= 9630 && pz(v) <= 9634 && !ran(v, 'repush'),
+            R,
+            { tile: tile(2575, 9631) },
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Ladder$',
-                option: '^Climb-up$',
-                tile: { x: 2621, z: 9661 },
-                at: { x: 2620, z: 9661, tolerance: 2 },
-            },
-            { name: 'leave-blue', when: v => has(v, BLUE) && below(v), ...R },
-        ),
+        ladderUp('leave-blue', at(2620, 9661, 2), v => hasId(v, BLUE) && below(v), R, { tile: tile(2621, 9661) }),
         // Back out of the white cog's room through the same gate (it opens from either side once the rats are dead).
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Gate$',
-                option: '^Go-through$',
-                tile: { x: 2579, z: 9656 },
-                at: { x: 2578, z: 9656, tolerance: 1 },
-            },
-            {
-                name: 'regate',
-                when: v =>
-                    has(v, WHITE) &&
-                    below(v) &&
-                    (v.state.player?.worldX ?? 0) < 2579 &&
-                    pz(v) >= 9650 &&
-                    !ran(v, 'regate'),
-                ...R,
-            },
+        locOp(
+            'regate',
+            '^Gate$',
+            '^Go-through$',
+            at(2578, 9656),
+            v => hasId(v, WHITE) && below(v) && px(v) < 2579 && pz(v) >= 9650 && !ran(v, 'regate'),
+            R,
+            { tile: tile(2579, 9656) },
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Ladder$',
-                option: '^Climb-up$',
-                tile: { x: 2566, z: 9642 },
-                at: { x: 2566, z: 9643, tolerance: 2 },
-            },
-            { name: 'leave', when: v => (has(v, RED) || has(v, WHITE)) && below(v), ...R },
-        ),
+        ladderUp('leave', at(2566, 9643, 2), v => (hasId(v, RED) || hasId(v, WHITE)) && below(v), R, {
+            tile: tile(2566, 9642),
+        }),
         // Black.
         phase(pickup, grab(2613, 9639), { name: 'get-black', when: v => fetching(v, 'black') && below(v), ...R }),
         // Red.
@@ -215,104 +155,71 @@ export default definePlan({
             when: v => fetching(v, 'blue') && below(v) && ran(v, 'push'),
             ...R,
         }),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Wall$',
-                option: '^Push$',
-                tile: { x: 2575, z: 9631 },
-                at: { x: 2576, z: 9631, tolerance: 1 },
-            },
-            { name: 'push', when: v => fetching(v, 'blue') && below(v) && ran(v, 'enter-c') && !ran(v, 'push'), ...R },
+        locOp(
+            'push',
+            '^Wall$',
+            '^Push$',
+            at(2576, 9631),
+            v => fetching(v, 'blue') && below(v) && ran(v, 'enter-c') && !ran(v, 'push'),
+            R,
+            { tile: tile(2575, 9631) },
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Ladder$',
-                option: '^Climb-down$',
-                tile: { x: 2621, z: 3261 },
-                at: { x: 2621, z: 3262, tolerance: 2 },
-            },
-            {
-                name: 'enter-c',
-                when: v => fetching(v, 'blue') && !below(v) && lvl(v) === 0 && v.runs('enter-c') < 3,
-                ...R,
-            },
+        ladderDown(
+            'enter-c',
+            at(2621, 3262, 2),
+            v => fetching(v, 'blue') && !below(v) && lvl(v) === 0 && v.runs('enter-c') < 3,
+            R,
+            { tile: tile(2621, 3261) },
         ),
         // White: poison, lever, trough, then the cog.
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Gate$',
-                option: '^Go-through$',
-                tile: { x: 2579, z: 9656 },
-                at: { x: 2580, z: 9656, tolerance: 1 },
-            },
-            { name: 'gate', when: v => fetching(v, 'white') && below(v) && ran(v, 'trough') && !ran(v, 'gate'), ...R },
+        locOp(
+            'gate',
+            '^Gate$',
+            '^Go-through$',
+            at(2580, 9656),
+            v => fetching(v, 'white') && below(v) && ran(v, 'trough') && !ran(v, 'gate'),
+            R,
+            { tile: tile(2579, 9656) },
         ),
         phase(pickup, grab(2577, 9655), {
             name: 'get-white',
             when: v => fetching(v, 'white') && below(v) && ran(v, 'trough'),
             ...R,
         }),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Food trough$',
-                use: { item: { id: POISON } },
-                at: { x: 2585, z: 9654, tolerance: 2 },
-            },
-            {
-                name: 'trough',
-                when: v => fetching(v, 'white') && has(v, POISON) && ran(v, 'lever') && !ran(v, 'trough'),
-                ...R,
-            },
+        interactUse(
+            'trough',
+            { id: POISON },
+            '^Food trough$',
+            at(2585, 9654, 2),
+            v => fetching(v, 'white') && hasId(v, POISON) && ran(v, 'lever') && !ran(v, 'trough'),
+            R,
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Lever$',
-                option: '^Pull$',
-                tile: { x: 2591, z: 9661 },
-                at: { x: 2591, z: 9660, tolerance: 1 },
-            },
-            { name: 'lever', when: v => fetching(v, 'white') && has(v, POISON) && !ran(v, 'lever'), ...R },
+        locOp(
+            'lever',
+            '^Lever$',
+            '^Pull$',
+            at(2591, 9660),
+            v => fetching(v, 'white') && hasId(v, POISON) && !ran(v, 'lever'),
+            R,
+            { tile: tile(2591, 9661) },
         ),
         phase(
             pickup,
             { area: { x: 2564, z: 9662, radius: 2 }, items: [{ item: 'Rat poison', count: 1 }] },
             {
                 name: 'get-poison',
-                when: v => fetching(v, 'white') && below(v) && !has(v, POISON) && !ran(v, 'trough'),
+                when: v => fetching(v, 'white') && below(v) && !hasId(v, POISON) && !ran(v, 'trough'),
                 ...R,
             },
         ),
         // Into the dungeon by the tower ladder (red, black, white).
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Ladder$',
-                option: '^Climb-down$',
-                tile: { x: 2566, z: 3242 },
-                at: { x: 2569, z: 3242, tolerance: 2 },
-            },
-            {
-                name: 'down',
-                when: v =>
-                    started(v) && !holdsCog(v) && !below(v) && lvl(v) === 0 && next(v) !== 'blue' && next(v) !== 'none',
-                ...R,
-            },
+        ladderDown(
+            'down',
+            at(2569, 3242, 2),
+            v => started(v) && !holdsCog(v) && !below(v) && lvl(v) === 0 && next(v) !== 'blue' && next(v) !== 'none',
+            R,
+            { tile: tile(2566, 3242) },
         ),
-        phase(
-            talk,
-            { npc: '^Brother Kojo$', at: { x: 2569, z: 3249, tolerance: 3 }, choices: ['OK old monk'] },
-            { name: 'start', when: v => v.quest(ID) === 'none', maxFails: 3 },
-        ),
+        talkTo('start', kojo, v => v.quest(ID) === 'none', { maxFails: 3 }, { choices: ['OK old monk'] }),
     ],
 });

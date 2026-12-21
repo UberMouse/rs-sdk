@@ -14,15 +14,13 @@
 // Barrels: Anna (2733,3575) and Bob (2733,3578) on the ground floor, David (2733,3578), Carol (2733,3581), Frank
 // (2747,3577) and Elizabeth (2747,3581) upstairs. Dagger (2746,3578) is a ground item in the study; flour barrel
 // (2735,3582); flypaper in the sacks (2731,3582). The flour barrel and the sacks and barrels all need the quest started.
-import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
-import { QUEST_TAB_REQUIRED } from '@conductor/lib/quests';
-import interact from '@conductor/tasks/interact';
-import items from '@conductor/tasks/items';
+import { phase, type PlanView } from '@conductor/lib/plan';
+import { at, combine, locOp, search, talkTo, tile } from '@conductor/plans/lib/phases';
+import { questPlan } from '@conductor/plans/lib/quest-plan';
+import { hasId, ran, started as questStarted } from '@conductor/plans/lib/view';
 import pickup from '@conductor/tasks/pickup';
-import talk from '@conductor/tasks/talk';
 
 const ID = 'murder';
-const has = (v: PlanView, id: number) => v.state.inventory.some(i => i.id === id);
 
 const POT = 1931;
 const POT_FLOUR = 1933;
@@ -116,187 +114,166 @@ const SUSPECTS: Suspect[] = [
     },
 ];
 
-const threadColour = (v: PlanView) => (Object.keys(THREAD) as (keyof typeof THREAD)[]).find(c => has(v, THREAD[c]));
+const threadColour = (v: PlanView) => (Object.keys(THREAD) as (keyof typeof THREAD)[]).find(c => hasId(v, THREAD[c]));
 const inPair = (v: PlanView, s: Suspect) => threadColour(v) === s.colour;
 const pairOf = (v: PlanView, slot: 'A' | 'B') => SUSPECTS.find(s => s.colour === threadColour(v) && s.slot === slot);
-const checkedA = (v: PlanView) => SUSPECTS.some(s => s.slot === 'A' && v.runs(`check-${s.key}`) > 0);
+const checkedA = (v: PlanView) => SUSPECTS.some(s => s.slot === 'A' && ran(v, `check-${s.key}`));
 
 /** The murderer, read from the pack once the Killers' print is held (see the header); null before. */
 function murderer(v: PlanView): Suspect | null {
     const a = pairOf(v, 'A');
     const b = pairOf(v, 'B');
-    if (!a || !b || !has(v, KILLERS_PRINT)) return null;
-    return has(v, a.print) ? a : b;
+    if (!a || !b || !hasId(v, KILLERS_PRINT)) return null;
+    return hasId(v, a.print) ? a : b;
 }
 
 const dustPending = (v: PlanView, s: Suspect) =>
-    inPair(v, s) && has(v, s.item.id) && !has(v, s.print) && !has(v, KILLERS_PRINT) && (s.slot === 'B' || !checkedA(v));
-const daggerPending = (v: PlanView) => has(v, DAGGER) && !has(v, DAGGER_PRINT) && !has(v, KILLERS_PRINT);
+    inPair(v, s) &&
+    hasId(v, s.item.id) &&
+    !hasId(v, s.print) &&
+    !hasId(v, KILLERS_PRINT) &&
+    (s.slot === 'B' || !checkedA(v));
+const daggerPending = (v: PlanView) => hasId(v, DAGGER) && !hasId(v, DAGGER_PRINT) && !hasId(v, KILLERS_PRINT);
 const anyDust = (v: PlanView) => daggerPending(v) || SUSPECTS.some(s => dustPending(v, s));
-const anyLift = (v: PlanView) => has(v, DAGGER_DUST) || SUSPECTS.some(s => inPair(v, s) && has(v, s.item.id + 1));
+const anyLift = (v: PlanView) => hasId(v, DAGGER_DUST) || SUSPECTS.some(s => inPair(v, s) && hasId(v, s.item.id + 1));
 const barrelNeeded = (v: PlanView, s: Suspect) =>
     inPair(v, s) &&
-    !has(v, s.item.id) &&
-    !has(v, s.item.id + 1) &&
-    !has(v, s.print) &&
-    !has(v, KILLERS_PRINT) &&
+    !hasId(v, s.item.id) &&
+    !hasId(v, s.item.id + 1) &&
+    !hasId(v, s.print) &&
+    !hasId(v, KILLERS_PRINT) &&
     (s.slot === 'B' || !checkedA(v));
-const started = (v: PlanView) => v.quest(ID) === 'started';
-const searched = (v: PlanView) => SUSPECTS.some(s => v.runs(`loc-${s.key}`) > 0);
+const started = (v: PlanView) => questStarted(v, ID);
+const searched = (v: PlanView) => SUSPECTS.some(s => ran(v, `loc-${s.key}`));
 
 const R = { onFail: 'continue', maxFails: 6 } as const;
-const guard = { npc: '^Guard$', at: { x: 2741, z: 3562, tolerance: 3 } };
+const guard = { npc: '^Guard$', at: at(2741, 3562, 3) };
 
 const perSuspect = SUSPECTS.flatMap(s => [
     // 5: the murderer's own place, after they were asked about the poison
-    phase(
-        interact,
-        {
-            target: 'loc',
-            name: s.spot.name === 'crest' ? 'family crest' : s.spot.name,
-            option: '^Investigate$',
-            tile: { x: s.spot.x, z: s.spot.z, level: s.spot.level },
-            at: { x: s.spot.x, z: s.spot.z, level: s.spot.level, tolerance: 3 },
-        },
-        {
-            name: `loc-${s.key}`,
-            when: v => murderer(v) === s && v.runs(`ask-${s.key}`) > 0 && v.runs(`loc-${s.key}`) === 0,
-            maxFails: 4,
-        },
+    locOp(
+        `loc-${s.key}`,
+        s.spot.name === 'crest' ? 'family crest' : s.spot.name,
+        '^Investigate$',
+        at(s.spot.x, s.spot.z, 3, s.spot.level),
+        v => murderer(v) === s && ran(v, `ask-${s.key}`) && v.runs(`loc-${s.key}`) === 0,
+        { maxFails: 4 },
+        { tile: tile(s.spot.x, s.spot.z, s.spot.level) },
     ),
-    phase(
-        talk,
-        { npc: `^${s.name}$`, at: { ...s.at, tolerance: 3 }, choices: ["Why'd you buy poison"] },
-        {
-            name: `ask-${s.key}`,
-            when: v => murderer(v) === s && v.runs('salesman') > 0 && v.runs(`ask-${s.key}`) === 0,
-            maxFails: 4,
-        },
+    talkTo(
+        `ask-${s.key}`,
+        { npc: `^${s.name}$`, at: { ...s.at, tolerance: 3 } },
+        v => murderer(v) === s && ran(v, 'salesman') && v.runs(`ask-${s.key}`) === 0,
+        { maxFails: 4 },
+        { choices: ["Why'd you buy poison"] },
     ),
 ]);
 
 const checks = SUSPECTS.map(s =>
-    phase(
-        items,
-        { combine: { use: { name: 'print$', id: s.print }, on: { name: 'print$', id: DAGGER_PRINT } } },
-        {
-            name: `check-${s.key}`,
-            when: v => {
-                if (!inPair(v, s) || !has(v, s.print) || !has(v, DAGGER_PRINT)) return false;
-                if (s.slot === 'A') return !checkedA(v) && has(v, pairOf(v, 'B')?.print ?? -1);
-                return checkedA(v) && v.runs(`check-${s.key}`) === 0;
-            },
-            maxFails: 4,
+    combine(
+        `check-${s.key}`,
+        { use: { name: 'print$', id: s.print }, on: { name: 'print$', id: DAGGER_PRINT } },
+        v => {
+            if (!inPair(v, s) || !hasId(v, s.print) || !hasId(v, DAGGER_PRINT)) return false;
+            if (s.slot === 'A') return !checkedA(v) && hasId(v, pairOf(v, 'B')?.print ?? -1);
+            return checkedA(v) && v.runs(`check-${s.key}`) === 0;
         },
+        { maxFails: 4 },
     ),
 );
 
 const lifts = [
-    phase(
-        items,
-        {
-            combine: {
-                use: { name: '^Flypaper$', id: PAPER },
-                on: { name: '^Criminals. dagger$', id: DAGGER_DUST },
-            },
-        },
-        { name: 'lift-dagger', when: v => has(v, DAGGER_DUST) && has(v, PAPER), ...R },
+    combine(
+        'lift-dagger',
+        { use: { name: '^Flypaper$', id: PAPER }, on: { name: '^Criminals. dagger$', id: DAGGER_DUST } },
+        v => hasId(v, DAGGER_DUST) && hasId(v, PAPER),
+        R,
     ),
     ...SUSPECTS.map(s =>
-        phase(
-            items,
-            { combine: { use: { name: '^Flypaper$', id: PAPER }, on: { name: s.item.name, id: s.item.id + 1 } } },
-            { name: `lift-${s.key}`, when: v => inPair(v, s) && has(v, s.item.id + 1) && has(v, PAPER), ...R },
+        combine(
+            `lift-${s.key}`,
+            { use: { name: '^Flypaper$', id: PAPER }, on: { name: s.item.name, id: s.item.id + 1 } },
+            v => inPair(v, s) && hasId(v, s.item.id + 1) && hasId(v, PAPER),
+            R,
         ),
     ),
 ];
 
 const dusts = [
-    phase(
-        items,
-        {
-            combine: {
-                use: { name: '^Pot of flour$', id: POT_FLOUR },
-                on: { name: '^Criminals. dagger$', id: DAGGER },
-            },
-        },
-        { name: 'dust-dagger', when: v => has(v, POT_FLOUR) && daggerPending(v), ...R },
+    combine(
+        'dust-dagger',
+        { use: { name: '^Pot of flour$', id: POT_FLOUR }, on: { name: '^Criminals. dagger$', id: DAGGER } },
+        v => hasId(v, POT_FLOUR) && daggerPending(v),
+        R,
     ),
     ...SUSPECTS.map(s =>
-        phase(
-            items,
-            { combine: { use: { name: '^Pot of flour$', id: POT_FLOUR }, on: { name: s.item.name, id: s.item.id } } },
-            { name: `dust-${s.key}`, when: v => has(v, POT_FLOUR) && dustPending(v, s), ...R },
+        combine(
+            `dust-${s.key}`,
+            { use: { name: '^Pot of flour$', id: POT_FLOUR }, on: { name: s.item.name, id: s.item.id } },
+            v => hasId(v, POT_FLOUR) && dustPending(v, s),
+            R,
         ),
     ),
 ];
 
 const barrels = SUSPECTS.map(s =>
-    phase(
-        interact,
-        {
-            target: 'loc',
-            name: s.barrel.name,
-            option: '^Search$',
-            tile: { x: s.barrel.x, z: s.barrel.z, level: s.barrel.level },
-            at: { x: s.barrel.x, z: s.barrel.z, level: s.barrel.level, tolerance: 2 },
-        },
-        { name: `barrel-${s.key}`, when: v => barrelNeeded(v, s), ...R },
+    search(
+        `barrel-${s.key}`,
+        s.barrel.name,
+        tile(s.barrel.x, s.barrel.z, s.barrel.level),
+        at(s.barrel.x, s.barrel.z, 2, s.barrel.level),
+        undefined,
+        v => barrelNeeded(v, s),
+        R,
     ),
 );
 
-export default definePlan({
+export default questPlan(ID, {
     name: 'murder-mystery',
     description:
         'Murder Mystery: guard, thread (colour names the suspect pair), dagger and two suspects dusted for prints to find the murderer, poison salesman, ask the murderer, investigate their poison place, guard.',
-    requires: { ...QUEST_TAB_REQUIRED },
     // The quest tab, the thread's colour (the suspect pair), the murderer once found, and the proofs gathered in order.
     progress: v =>
         [
             v.quest(ID),
             threadColour(v) ?? '',
-            has(v, DAGGER) ? 'dagger' : '',
-            has(v, KILLERS_PRINT) ? 'print' : '',
+            hasId(v, DAGGER) ? 'dagger' : '',
+            hasId(v, KILLERS_PRINT) ? 'print' : '',
             murderer(v)?.key ?? '',
-            v.runs('salesman') > 0 ? 'salesman' : '',
+            ran(v, 'salesman') ? 'salesman' : '',
             searched(v) ? 'place' : '',
         ].join('|'),
-    until: v => v.questDone(ID),
     phases: [
-        phase(
-            talk,
-            { ...guard, choices: ['I know who did it'] },
+        talkTo(
+            'accuse',
+            guard,
+            v => started(v) && hasId(v, KILLERS_PRINT) && searched(v),
+            { maxFails: 4 },
             {
-                name: 'accuse',
-                when: v => started(v) && has(v, KILLERS_PRINT) && searched(v),
-                maxFails: 4,
+                choices: ['I know who did it'],
             },
         ),
         ...perSuspect,
         ...checks,
         ...lifts,
         ...dusts,
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Barrel of flour$',
-                option: '^Take From$',
-                tile: { x: 2735, z: 3582, level: 0 },
-                at: { x: 2735, z: 3581, level: 0, tolerance: 2 },
-            },
-            { name: 'take-flour', when: v => has(v, POT) && !has(v, POT_FLOUR) && anyDust(v), ...R },
+        locOp(
+            'take-flour',
+            '^Barrel of flour$',
+            '^Take From$',
+            at(2735, 3581, 2, 0),
+            v => hasId(v, POT) && !hasId(v, POT_FLOUR) && anyDust(v),
+            R,
+            { tile: tile(2735, 3582, 0) },
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Sacks$',
-                option: '^Investigate$',
-                choices: ['Yes, it might be useful'],
-                at: { x: 2732, z: 3581, level: 0, tolerance: 2 },
-            },
-            { name: 'take-paper', when: v => !has(v, PAPER) && (anyDust(v) || anyLift(v)), ...R },
+        locOp(
+            'take-paper',
+            '^Sacks$',
+            '^Investigate$',
+            at(2732, 3581, 2, 0),
+            v => !hasId(v, PAPER) && (anyDust(v) || anyLift(v)),
+            R,
+            { choices: ['Yes, it might be useful'] },
         ),
         ...barrels,
         phase(
@@ -306,40 +283,28 @@ export default definePlan({
                 name: 'dagger',
                 when: v =>
                     started(v) &&
-                    !has(v, DAGGER) &&
-                    !has(v, DAGGER_DUST) &&
-                    !has(v, DAGGER_PRINT) &&
-                    !has(v, KILLERS_PRINT),
+                    !hasId(v, DAGGER) &&
+                    !hasId(v, DAGGER_DUST) &&
+                    !hasId(v, DAGGER_PRINT) &&
+                    !hasId(v, KILLERS_PRINT),
                 ...R,
             },
         ),
-        phase(
-            talk,
-            {
-                npc: '^Poison Salesman$',
-                at: { x: 2737, z: 3491, tolerance: 4 },
-                choices: ['Who did you sell Poison to'],
-            },
-            {
-                name: 'salesman',
-                when: v => started(v) && v.runs('salesman') === 0 && threadColour(v) !== undefined,
-                maxFails: 4,
-            },
+        talkTo(
+            'salesman',
+            { npc: '^Poison Salesman$', at: at(2737, 3491, 4) },
+            v => started(v) && v.runs('salesman') === 0 && threadColour(v) !== undefined,
+            { maxFails: 4 },
+            { choices: ['Who did you sell Poison to'] },
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: 'Smashed window',
-                option: '^Investigate$',
-                at: { x: 2747, z: 3576, level: 0, tolerance: 2 },
-            },
-            { name: 'thread', when: v => started(v) && threadColour(v) === undefined, ...R },
+        locOp(
+            'thread',
+            'Smashed window',
+            '^Investigate$',
+            at(2747, 3576, 2, 0),
+            v => started(v) && threadColour(v) === undefined,
+            R,
         ),
-        phase(
-            talk,
-            { ...guard, choices: ["Sure, I'll help"] },
-            { name: 'start', when: v => v.quest(ID) === 'none', maxFails: 3 },
-        ),
+        talkTo('start', guard, v => v.quest(ID) === 'none', { maxFails: 3 }, { choices: ["Sure, I'll help"] }),
     ],
 });
