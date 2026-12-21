@@ -1,20 +1,47 @@
 // Gertrude's Cat (quest id fluffs; server/content/scripts/quests/quest_fluffs/; route: wiki/quests/gertudes-cat.md).
 // Start save: lib:gertrudes-cat-start (150 coins, bucket of milk, raw sardine).
+// The quest tab shows only none/started/done, so the stages ride on held items, the floor, the dialog history and
+// this run's phase runs: paid (the boy's payment page, or his "Weren't you listening?" once paid), milk fed (the
+// Bucket of milk gone), sardine fed (the Seasoned sardine gone too), kitten found (held), kitten returned (gone again
+// after return-kitten ran, or every crate searched with no kitten found).
 import type { PlanView } from '@conductor/lib/plan';
-import { defineQuest, journal, step } from '@conductor/lib/quest';
+import {
+    all,
+    any,
+    begun,
+    down,
+    finished,
+    floor,
+    get,
+    give,
+    lastDone,
+    mix,
+    not,
+    open,
+    questSteps,
+    ran,
+    said,
+    stage,
+    started,
+    talk,
+    task,
+    up,
+    who,
+} from '@conductor/plans/lib/quest-steps';
 import interact from '@conductor/tasks/interact';
-import items from '@conductor/tasks/items';
-import pickup from '@conductor/tasks/pickup';
-import talk from '@conductor/tasks/talk';
-const gertrude = { x: 3151, z: 3410, tolerance: 4 };
-const cat = '^Gertrudes cat$';
-const catAt = { x: 3306, z: 3512, level: 1, tolerance: 4 };
-const up = (v: PlanView) => v.state.player?.level === 1;
-const down = (v: PlanView) => v.state.player?.level === 0;
-const hasSeasoned = (v: PlanView) => v.inv(/^Seasoned sardine$/i) > 0;
-const hasKitten = (v: PlanView) => v.inv("Fluffs' kitten") > 0;
-// Her door shut reads as Gertrude unreachable (the door: wiki/quests/gertudes-cat.md).
-const gertrudeReachable = (v: PlanView) => v.state.nearbyNpcs.some(n => n.name === 'Gertrude' && n.reachable === true);
+import wait from '@conductor/tasks/wait';
+
+const ID = 'fluffs';
+const GERTRUDE = who('Gertrude', [3151, 3410, 4]);
+const CAT = 'Gertrudes cat';
+const CAT_AT = [3306, 3512, 4, 1] as const;
+const LADDER = [3309, 3509] as const;
+const LADDER_UP = [3309, 3509, 1, 1] as const;
+const DOOR = [3150, 3414, 2] as const;
+const DOOR_TILE = [3150, 3412] as const;
+const MILK = 'Bucket of milk';
+const SEASONED = 'Seasoned sardine';
+const KITTEN = "Fluffs' kitten";
 const crates: [number, number][] = [
     [3305, 3500],
     [3310, 3499],
@@ -23,100 +50,73 @@ const crates: [number, number][] = [
     [3298, 3514],
     [3311, 3511],
 ];
-const door = {
-    target: 'loc',
-    name: '^Door$',
-    option: '^Open$',
-    tile: { x: 3150, z: 3412 },
-    at: { x: 3150, z: 3414, tolerance: 2 },
-} as const;
-const ladderUp = {
-    target: 'loc',
-    name: '^Ladder$',
-    option: '^Climb-up$',
-    at: { x: 3309, z: 3509, tolerance: 1 },
-} as const;
-const ladderDown = {
-    target: 'loc',
-    name: '^Ladder$',
-    option: '^Climb-down$',
-    at: { x: 3309, z: 3509, level: 1, tolerance: 1 },
-} as const;
+const crateName = (i: number) => `crate-${i}`;
 
-export default defineQuest({
-    id: 'fluffs',
+// Her door shut reads as Gertrude unreachable (the door: wiki/quests/gertudes-cat.md).
+const gertrudeReachable = (v: PlanView) => v.state.nearbyNpcs.some(n => n.name === 'Gertrude' && n.reachable === true);
+// The boy's payment page, or his answer to a talk once paid (quest_fluffs.rs2, fluffs_boy_dialogue).
+const paid = said(/give the lad 100 coins|Weren't you listening/i);
+// The sardine fed and no kitten in the pack: the crates' stage, or the kitten already returned.
+const fed = all(`!${MILK}`, `!${SEASONED}`, `!${KITTEN}`);
+// One crate of six holds the kitten while the sardine is fed, so all six searched with none held means it went back.
+const cratesSearched = all(...crates.map((_, i) => ran(crateName(i)).some));
+const kittenBack = all(fed, any(ran('return-kitten').some, cratesSearched));
+
+export default questSteps(ID, {
     name: 'gertrudes-cat',
     description:
         "Gertrude's Cat: season a sardine, pay Shilop, feed Fluffs upstairs at the lumber yard, search the crates, return the kitten.",
+    defaults: { onFail: 'retry', maxFails: 3 },
+    flags: { seasoned: SEASONED, paid, milk: MILK, kitten: KITTEN, up: floor(1), back: kittenBack },
     steps: [
-        step(
-            'leaves',
-            pickup,
-            { area: { x: 3153, z: 3400, radius: 6 }, items: [{ item: 'Doogle leaves' }] },
-            { done: v => v.inv('Doogle leaves') > 0 || hasSeasoned(v) },
+        stage(
+            not(begun(ID)),
+            get('leaves', [3153, 3400, 6], ['Doogle leaves'], ['!Doogle leaves', `!${SEASONED}`]),
+            mix('season', 'Doogle leaves', 'Raw sardine', SEASONED, `!${SEASONED}`),
+            open('open-door', 'Door', DOOR, not(gertrudeReachable), { on: DOOR_TILE }),
+            talk('start', GERTRUDE, { ch: ['Well, I suppose I could'] }),
         ),
-        step(
-            'season',
-            items,
-            { combine: { use: 'Doogle leaves', on: 'Raw sardine', product: 'Seasoned sardine' } },
-            { done: hasSeasoned },
-        ),
-        step('open-door', interact, door, { skip: gertrudeReachable }),
-        step(
-            'start',
-            talk,
-            { npc: '^Gertrude$', at: gertrude, choices: ['Well, I suppose I could'] },
-            { reached: v => v.quest('fluffs') !== 'none' },
-        ),
-        // The journal says whether a talk paid: one that closed early runs again.
-        step(
-            'pay',
-            talk,
-            {
-                npc: '^(Shilop|Wilough)$',
-                at: { x: 3217, z: 3432, tolerance: 5 },
-                choices: ['What will make you tell me', "Okay then, I'll pay"],
-            },
-            { reached: journal(/I spoke to Shilop/) },
-        ),
-        step('climb-up', interact, ladderUp, { until: up }),
-        step(
-            'feed-milk',
-            interact,
-            { target: 'npc', name: cat, use: { item: '^Bucket of milk$' }, at: catAt },
-            { reached: journal(/I found the lost cat but it won't come back/) },
-        ),
-        step(
-            'feed-sardine',
-            interact,
-            { target: 'npc', name: cat, use: { item: '^Seasoned sardine$' }, at: catAt },
-            { reached: journal(/I gave the cat milk and sardines/) },
-        ),
-        step('climb-down', interact, ladderDown, { until: down, skip: hasKitten }),
-        ...crates.map(([x, z], i) =>
-            step(
-                `crate-${i}`,
-                interact,
-                {
-                    target: 'npc',
-                    name: '^Crate$',
-                    option: '^Search$',
-                    expect: '^You find',
-                    tile: { x, z },
-                    at: { x, z: z - 1, level: 0, tolerance: 2 },
-                },
-                { skip: hasKitten, onFail: 'continue', maxFails: 8 },
+        stage(
+            started(ID),
+            talk('pay', who('^(Shilop|Wilough)$', [3217, 3432, 5]), [not(paid), MILK], {
+                ch: ['What will make you tell me', "Okay then, I'll pay"],
+            }),
+            // --- upstairs: the milk, then the sardine ---
+            up('climb-up', LADDER, [floor(0), any(all(paid, MILK), all(`!${MILK}`, SEASONED))], { until: floor(1) }),
+            give('feed-milk', CAT, MILK, CAT_AT, [floor(1), paid, MILK]),
+            give('feed-sardine', CAT, SEASONED, CAT_AT, [floor(1), `!${MILK}`, SEASONED]),
+            // --- downstairs: the crates, until the kitten is in the pack ---
+            stage(
+                [fed, not(kittenBack)],
+                down('climb-down', LADDER_UP, floor(1), { until: floor(0) }),
+                ...crates.map(([x, z], i) =>
+                    task(
+                        crateName(i),
+                        interact,
+                        {
+                            target: 'npc',
+                            name: '^Crate$',
+                            option: '^Search$',
+                            expect: '^You find',
+                            tile: { x, z },
+                            at: { x, z: z - 1, level: 0, tolerance: 2 },
+                        },
+                        ran(crateName(i)).none,
+                        { skip: 8 },
+                    ),
+                ),
+            ),
+            // --- the kitten back upstairs, then Gertrude ---
+            up('climb-up-2', LADDER, [floor(0), KITTEN], { until: floor(1) }),
+            give('return-kitten', CAT, KITTEN, CAT_AT, [floor(1), KITTEN]),
+            stage(
+                kittenBack,
+                down('climb-down-2', LADDER_UP, floor(1), { until: floor(0) }),
+                open('open-door-2', 'Door', DOOR, not(gertrudeReachable), { on: DOOR_TILE }),
+                // The quest tab shows it done some ticks after Gertrude's last page.
+                task('complete', wait, { ticks: 20, orFail: true }, lastDone('finish'), { until: finished(ID) }),
+                talk('finish', GERTRUDE),
             ),
         ),
-        step('climb-up-2', interact, ladderUp, { until: up }),
-        step(
-            'return-kitten',
-            interact,
-            { target: 'npc', name: cat, use: { item: "Fluffs' kitten" }, at: catAt },
-            { reached: journal(/I gave Fluffs her kitten back/) },
-        ),
-        step('climb-down-2', interact, ladderDown, { until: down }),
-        step('open-door-2', interact, door, { skip: gertrudeReachable }),
-        step('finish', talk, { npc: '^Gertrude$', at: gertrude }),
     ],
 });
