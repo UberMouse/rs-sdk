@@ -60,6 +60,16 @@ From `brew_potion_level` / `brew_potion_exp` (tenths) in `configs/brewing/brew_p
 - Chaos druid loot fills the pack with junk clean herbs when the loot filter takes them; when `combat` fails "no free reachable Chaos druid" the loot is blocked by a full pack: bank them. An unidentified `Herb` x1 left in the pack stalls `herblore` clean (preflight "nothing to do" at Herblore 62). Taverley druid loop from Herblore 62 to 92 (plans eadgars-ruse/herblore-loop run): ~77k Herblore XP per game hour (9,000 ticks) while the banked herb stockpile lasts, ~42k once it runs out (Herblore 90+). [v 2026-12-22 conductor4 local]
 - Quest lumps (x25, all implemented): Jungle Potion 19,375 (Druidic Ritual only), Digsite 50,000 (Herblore 10, Agility 10, Thieving 25), Eadgar's Ruse 275,000 (Herblore 31 at start, Death Plateau + Troll Stronghold done, a troll potion), Shades of Mort'ton 8,375 + 50,000 (+50,000 Crafting). ~403k together, ~40% of the 99 total on this server's XP curve. [server data, unverified in game 2026-10-16]
 
+## Goutweed (after Eadgar's Ruse)
+
+Task `goutweed`, draft plan `conductor/plans/goutweed.ts`. [v 2026-12-22 conductor4w7 local]
+
+- Each Goutweed Crate search gives 1 goutweed and the sleeping guard knocks you out (0-6 damage) back to (2865,10088). Sanfew swaps every goutweed held for one druid-table herb each (identical slot count; talk choice "goutweed").
+- The patrol guards look in the four cardinal directions only, own tile plus one, plus two while between patrol points. Running a path the guard model clears: about 24 ticks per goutweed, about 40 ticks per herb over whole trips (chaos druids: 78-87). A walk that lands a tick late gets caught (seen at 150 ms ticks, not at 180-210 ms or 400 ms).
+- At 400 ms ticks (the real server's): no catches in three fills, 24-25 ticks per goutweed, and two whole trips of 816 ticks for 19 herbs and 866 for 21, about 42 ticks a herb. [v 2026-12-22 conductor4w7 local instance 3]
+- Falador Teleport to Sanfew 115 ticks (with dialog), Sanfew to Falador West bank and restock ~99, Trollheim Teleport 13, walk into the storeroom ~146. Food goes mostly to the knockouts.
+- The walk in crosses the Troll Generals' room ([hazards](../../learnings/hazards.md)). At combat 126 / 99 HP no General targeted the bot in 15 crossings; lower levels are untested, and the plan's Hitpoints 85 and Defence 85 follow the hazards row's survival profile (in rune armour), so an unarmoured crossing is still unproven. [v 2026-12-22 conductor4w7 local]
+
 ## Secondary Ingredients & Sources
 
 | Ingredient | Source |

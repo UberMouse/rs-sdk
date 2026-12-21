@@ -673,6 +673,23 @@
         },
         "required": ["product"]
     },
+    "goutweed": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+            "count": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+            },
+            "eatBelow": {
+                "default": 0.6,
+                "type": "number",
+                "minimum": 0.55,
+                "maximum": 1
+            }
+        }
+    },
     "herblore": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",

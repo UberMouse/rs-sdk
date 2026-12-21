@@ -2,6 +2,10 @@
 
 Successful patterns for movement and pathfinding.
 
+## The published state trails the server by a tick (lite client)
+
+The lite client publishes each tick's state on PLAYER_INFO, before NPC_INFO is applied and before it snaps its own player: at tick T, `nearbyNpcs` tiles and `player.worldX/Z` are the server's positions at the end of T-1. Timing against a patrol must add that tick (`conductor/lib/patrol.ts`, `tasks/goutweed.ts` `STATE_LAG_TICKS`); a walk sent at T arrives at end of T+1 and shows at T+2. [v 2026-12-22 conductor4w7 local]
+
 ## Basic Walking
 
 `bot.walkTo()` performs pathfinding for both short and long routes:
