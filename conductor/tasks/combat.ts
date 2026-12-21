@@ -156,9 +156,9 @@ export default defineTask({
         `Targets and loot within ${WILDERNESS_MARGIN} tiles of the Wilderness are never taken. Ranged fails ` +
         'when out of ammo, Magic when out of runes. Ends done after `kills` kills or, with ' +
         '`stopOnTaskComplete`, on the Slayer task-complete message; `finisher` uses a Rock hammer (gargoyle) or ' +
-        'Bag of salt (rockslug) at low HP; `wear` puts on Slayer gear.' +
+        'Bag of salt (rockslug) at low HP; `wear` puts on Slayer gear. ' +
         'Refuses an area reaching the Wilderness unless `wilderness`. ' +
-        'Wanted loot a full pack cannot take stays on the ground; `lootMakeRoom` fails the run (`pack-full-loot`) or makes room. ' +
+        'A full pack leaves wanted loot down: `lootMakeRoom` ignores, fails (`pack-full-loot`) or makes room. ' +
         `Loot is only what first appears beside a fight or a kill of the last ${KILL_LOOT_WINDOW_TICKS} ticks. ` +
         '`flick` keeps the prayers free.',
     rules: [
