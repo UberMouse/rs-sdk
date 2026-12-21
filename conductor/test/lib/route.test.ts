@@ -1,4 +1,7 @@
-import { describe, expect, test } from 'bun:test';
+import { afterAll, describe, expect, test } from 'bun:test';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { z } from 'zod/v4';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import { type Effect, TimelineDriver } from '../../core/drivers/timeline';
@@ -14,6 +17,7 @@ import {
     type RouteDeps,
     type RouteResult,
     predicateReads,
+    routeCheck,
     routeReadsBank,
     routeView,
     routeWarnings,
@@ -21,6 +25,8 @@ import {
 } from '../../lib/route';
 import { defineTask, type TaskStatus } from '../../lib/task';
 import { countItems } from '../../lib/util';
+import { appendRunLine } from '../../lib/journal';
+import { shortNeeds } from '../../lib/plan/kit';
 import shopTask from '../../tasks/shop';
 import { act } from '../core/fixtures';
 import { simulatePlan } from '../simulate';
@@ -757,5 +763,136 @@ describe('routeWarnings', () => {
         expect(w.some(x => /^unknown-plan: leg "gone".*no-such-plan/.test(x))).toBe(true);
         expect(w.some(x => x.startsWith('bad-params: leg "errand"'))).toBe(true);
         expect(w.some(x => x.includes('later'))).toBe(false);
+    });
+});
+
+describe('runRoute with the CLI journal (appendRunLine)', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'route-journal-'));
+    afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+    test("each leg's line is in the journal file before the next leg starts", async () => {
+        const file = join(dir, 'journal.jsonl');
+        const lines = () => readFileSync(file, 'utf8').trim().split('\n').filter(Boolean);
+        const route = defineRoute({ name: 'r', legs: LEGS });
+        /** The journal's line count as each leg starts. */
+        const seenAtStart: Record<string, number> = {};
+        const { deps } = scripted(BASE.build(), {
+            attack: { to: setLevel('Attack', 10) },
+            mining: { to: setLevel('Mining', 10) },
+            smithing: { to: setLevel('Smithing', 10) },
+        });
+        const runLeg = deps.runLeg;
+        const r = await runRoute(route, {
+            ...deps,
+            runLeg: lr => {
+                seenAtStart[lr.leg.name] = (() => {
+                    try {
+                        return lines().length;
+                    } catch {
+                        return 0;
+                    }
+                })();
+                return runLeg(lr);
+            },
+            appendJournal: (row, result) =>
+                void appendRunLine(result, {
+                    objective: 'r',
+                    file,
+                    command: `run-task tester --route r (leg ${row.leg})`,
+                }),
+        });
+        expect(r.status).toBe('done');
+        expect(seenAtStart).toEqual({ attack: 0, mining: 1, smithing: 2 });
+        expect(lines().map(l => JSON.parse(l).command)).toEqual([
+            'run-task tester --route r (leg attack)',
+            'run-task tester --route r (leg mining)',
+            'run-task tester --route r (leg smithing)',
+        ]);
+    });
+});
+
+describe('routeCheck', () => {
+    const plans: Record<string, PlanDef> = {
+        'attack-plan': definePlan({
+            name: 'attack-plan',
+            phases: [phase(chop, {})],
+            requires: { 'Magic 5+': level('Magic', 5) },
+            needs: [{ item: 'Bronze sword' }],
+            kit: [{ item: 'Bronze axe' }],
+        }),
+        'mining-plan': chopPlan('mining-plan'),
+    };
+    const check = (legs: Leg[], state: BotWorldState, from?: string) =>
+        routeCheck(defineRoute({ name: 'r', legs }), {
+            bot: 'tester',
+            state,
+            plan: spec => plans[spec.plan!]!,
+            shortOf: shortNeeds,
+            ...(from !== undefined && { from }),
+        });
+
+    test("reports each pending leg's requires, needs and kit on the state now; the next leg decides the status", () => {
+        const legs: Leg[] = [
+            { name: 'met', plan: 'mining-plan', until: level('Mining', 1) },
+            {
+                name: 'attack',
+                plan: 'attack-plan',
+                until: level('Attack', 10),
+                requires: { 'Smithing 1+': level('Smithing', 1) },
+            },
+            {
+                name: 'later',
+                plan: 'mining-plan',
+                until: level('Mining', 10),
+                requires: { 'Attack 60+': level('Attack', 60) },
+            },
+        ];
+        const r = check(legs, BASE.build());
+        expect(r).toMatchObject({ task: 'route:r', bot: 'tester', check: true, status: 'failed' });
+        expect(r.legs).toEqual([
+            { leg: 'met', plan: 'mining-plan', status: 'skipped', reason: 'until met' },
+            {
+                leg: 'attack',
+                plan: 'attack-plan',
+                status: 'pending',
+                requires: { 'Magic 5+': false, 'Smithing 1+': true },
+                needsShort: ['1 Bronze sword (held 0)'],
+                kitShort: ['1 Bronze axe (held 0)'],
+                ok: false,
+            },
+            {
+                leg: 'later',
+                plan: 'mining-plan',
+                status: 'pending',
+                requires: { 'Attack 60+': false },
+                needsShort: [],
+                kitShort: [],
+                ok: false,
+            },
+        ]);
+        // the next leg's gates hold: a later leg waiting on earlier legs does not fail the check
+        const ready = check(legs, BASE.skill('Magic', 5).inv('Bronze sword', 1).build());
+        expect(ready.status).toBe('done');
+        expect(ready.legs[1]).toMatchObject({ ok: true, needsShort: [], kitShort: ['1 Bronze axe (held 0)'] });
+    });
+
+    test('a leg that reads the bank is reported bank unknown, never opened; --from starts the selection', () => {
+        const legs: Leg[] = [
+            { name: 'a', plan: 'mining-plan', until: level('Mining', 10) },
+            {
+                name: 'b',
+                plan: 'mining-plan',
+                until: level('Mining', 20),
+                requires: { 'banked coins': v => (v.bank('Coins') ?? 0) >= 100 },
+            },
+        ];
+        const r = check(legs, BASE.build(), 'b');
+        expect(r.legs[0]).toEqual({ leg: 'a', plan: 'mining-plan', status: 'skipped', reason: 'before --from b' });
+        expect(r.legs[1]).toMatchObject({ requires: { 'banked coins': 'bank unknown' }, bank: 'unknown', ok: true });
+        expect(r.status).toBe('done');
+    });
+
+    test('every leg met: nothing pending, done', () => {
+        expect(check([{ name: 'a', plan: 'mining-plan', until: () => true }], BASE.build()).status).toBe('done');
     });
 });

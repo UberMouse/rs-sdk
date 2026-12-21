@@ -10,8 +10,11 @@ import { replayRun } from '../../tools/lib/replay';
 import {
     conductorSession,
     errorResult,
+    lintRoute,
     type LiveRun,
     loadPlan,
+    loadRoute,
+    loadRoutePlans,
     openLiveRun,
     openRunLog,
     parseRunArgs,
@@ -22,6 +25,8 @@ import {
 import type { TaskResult } from '../../lib/task';
 import * as util from '../../lib/util';
 import { chopper, FakeGame, logsOf } from '../core/fake-game';
+import { REPO_ROOT } from '../../lib/env';
+import { defineRoute } from '../../lib/route';
 
 const FIXTURES = join(import.meta.dir, '../fixtures/plans');
 
@@ -101,6 +106,106 @@ describe('parseRunArgs', () => {
         const { args, error } = parseRunArgs(['bot1', 'woodcutting', '--params', '{"a":1}', '--until', 'bogus']);
         expect(error).toBeDefined();
         expect(args).toMatchObject({ bot: 'bot1', task: 'woodcutting', params: { a: 1 } });
+    });
+});
+
+describe('parseRunArgs --route', () => {
+    test('a route run, with --from and a ticks stop', () => {
+        expect(parseRunArgs(['bot1', '--route', 'r.ts', '--from', 'leg-b', '--until', 'ticks:100'])).toEqual({
+            args: {
+                bot: 'bot1',
+                task: '',
+                plan: null,
+                route: 'r.ts',
+                from: 'leg-b',
+                params: {},
+                stops: [{ kind: 'ticks', ticks: 100 }],
+                takeover: false,
+                digestEvery: 10,
+                journal: null,
+            },
+        });
+    });
+
+    test('--check marks a read-only route run', () => {
+        expect(parseRunArgs(['bot1', '--route', 'r', '--check']).args).toMatchObject({ route: 'r', check: true });
+    });
+
+    test("a route's journal objective may be left to the route's name ('' until it loads)", () => {
+        expect(parseRunArgs(['bot1', '--route', 'r', '--journal', '/a/j.jsonl']).args.journal).toEqual({
+            objective: '',
+            file: '/a/j.jsonl',
+        });
+        expect(
+            parseRunArgs(['bot1', '--route', 'r', '--objective', 'O', '--journal', '/a/j.jsonl']).args.journal,
+        ).toEqual({ objective: 'O', file: '/a/j.jsonl' });
+    });
+
+    test.each([
+        [['bot1', '--route', 'r', '--params', '{}'], "--params is for a task; a route's params are in its legs"],
+        [['bot1', '--route', 'r', '--plan', 'p.ts'], '--route and --plan are mutually exclusive'],
+        [['bot1', '--plan', 'p.ts', '--route', 'r'], '--route and --plan are mutually exclusive'],
+        [['bot1', 'woodcutting', '--route', 'r'], '--route and a <task> are mutually exclusive'],
+        [['bot1', '--route', 'r', 'woodcutting'], '--route and a <task> are mutually exclusive'],
+        [['--route', 'r'], 'expected <bot> --route <file>'],
+        [['bot1', '--route'], '--route needs a file or a route name'],
+        [['bot1', '--route', 'a', '--route', 'b'], '--route given twice'],
+        [['bot1', '--route', 'r', '--from'], '--from needs a leg name'],
+        [['bot1', '--route', 'r', '--until', 'minutes:5'], '--route stops are game time: ticks:<n>, not minutes'],
+        [['bot1', 'woodcutting', '--from', 'a'], '--from and --check go with --route'],
+        [['bot1', 'woodcutting', '--check'], '--from and --check go with --route'],
+        [['bot1', '--plan', 'p.ts', '--check'], '--from and --check go with --route'],
+        [['bot1', '--plan', 'p.ts', '--from', 'a'], '--from and --check go with --route'],
+        [
+            ['bot1', 'woodcutting', '--journal', '/a/j.jsonl'],
+            '--objective and --journal go together (--objective <title> --journal <abs path>)',
+        ],
+    ])('%j is a usage error', (argv, error) => {
+        expect(parseRunArgs(argv).error).toBe(error);
+    });
+});
+
+describe('loadRoute and its plans', () => {
+    const SMOKE = 'conductor/test/fixtures/routes/smoke.ts';
+
+    test('loads a route by path, checked by defineRoute, and the draft its fail leg names', async () => {
+        const { def, path } = await loadRoute(SMOKE, REPO_ROOT);
+        expect(path).toBe(join(REPO_ROOT, SMOKE));
+        expect(def.name).toBe('smoke-route');
+        const { plans, errors } = await loadRoutePlans(def, REPO_ROOT);
+        expect(errors).toEqual([]);
+        // the task legs need no plan file
+        expect([...plans.keys()].map(l => l.name)).toEqual(['fail']);
+        expect(plans.get(def.legs[2]!)?.def.name).toBe('needs-missing');
+        expect(plans.get(def.legs[2]!)?.source).toContain('Dragon longsword');
+        expect(lintRoute(def, plans).errors).toEqual([]);
+    });
+
+    test('a missing route names where a route name is looked for', async () => {
+        await expect(loadRoute('no-such-route', REPO_ROOT)).rejects.toThrow(
+            'no route file no-such-route (a path, or a name under conductor/routes/)',
+        );
+    });
+
+    test('a module whose default export is not a route is refused', async () => {
+        await expect(loadRoute(join(FIXTURES, 'chop.ts'), REPO_ROOT)).rejects.toThrow(
+            'does not default-export a route',
+        );
+    });
+
+    test('a plan that does not load is reported, and the lint refuses it as unknown-plan; a warning only warns', async () => {
+        const route = defineRoute({
+            name: 'r',
+            legs: [
+                { name: 'a', plan: 'no-such-plan', until: v => v.level('Attack') >= 2 },
+                { name: 'b', draft: join(FIXTURES, 'chop.ts'), until: v => v.inv('Logs') >= 5 },
+            ],
+        });
+        const { plans, errors } = await loadRoutePlans(route, REPO_ROOT);
+        expect(errors).toEqual([expect.stringContaining('a (no-such-plan): no plan file')]);
+        const lint = lintRoute(route, plans);
+        expect(lint.errors).toEqual([expect.stringMatching(/^unknown-plan: leg "a"/)]);
+        expect(lint.warnings).toContainEqual(expect.stringMatching(/^inv-until: leg "b"/));
     });
 });
 

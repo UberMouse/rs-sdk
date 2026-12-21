@@ -1,0 +1,164 @@
+import { afterAll, describe, expect, test } from 'bun:test';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { BotSDK } from '../../../sdk/index';
+import { definePlan, phase, type PlanResult, runPlan } from '../../lib/plan';
+import { newPlanLegHandles, runPlanLeg } from '../../lib/plan-leg';
+import { openLiveRun } from '../../lib/run-cli';
+import { knownTickRate } from '../../lib/tick-rate';
+import { chopper, FakeGame, logsOf } from '../core/fake-game';
+
+const dir = mkdtempSync(join(tmpdir(), 'plan-leg-'));
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+const logEvents = (file: string) =>
+    readFileSync(file, 'utf8')
+        .trim()
+        .split('\n')
+        .map(line => JSON.parse(line) as Record<string, unknown>);
+
+const chopTwice = () =>
+    definePlan({
+        name: 'chop-twice',
+        phases: [phase(chopper({ dropAt: 10 }), {}, { until: v => logsOf(v.state) >= 2 * (v.runs('chopper') + 1) })],
+        until: v => v.runs('chopper') >= 2,
+    });
+
+/** The fake game as the SDK runPlanLeg drives, with the `waitForTicks` a plan reads late XP through. */
+function sdkOf(game: FakeGame): BotSDK {
+    const nextTick = () =>
+        new Promise(resolve => {
+            const off = game.onStateUpdate(s => {
+                off();
+                resolve(s);
+            });
+        });
+    return Object.assign(game, { waitForTicks: nextTick }) as unknown as BotSDK;
+}
+
+/** What a plan's own events say, without the parts that differ from run to run. */
+const shape = (events: Record<string, unknown>[]) =>
+    events.map(e => ({ type: e.type, phase: e.phase, status: e.status, reason: e.reason }));
+
+describe('runPlanLeg', () => {
+    test("logs the plan's own events between its source and its epilogue, as runPlan emits them", async () => {
+        // The same plan on the same scripted world, once through runPlan directly.
+        const direct: Record<string, unknown>[] = [];
+        const bare = new FakeGame();
+        bare.start();
+        let directResult: PlanResult;
+        try {
+            directResult = await runPlan(chopTwice(), {
+                botName: 'tester',
+                runId: 'direct',
+                logFile: join(dir, 'direct.ndjson'),
+                sinks: { event: e => void direct.push(e), print: () => {}, screenshot: async () => null },
+                stops: [],
+                state: () => bare.getState(),
+                nextTick: () => sdkOf(bare).waitForTicks(1) as Promise<never>,
+                newPhaseRun: p => {
+                    const run = openLiveRun(bare as unknown as BotSDK, {
+                        dir: join(dir, 'direct'),
+                        task: p.task.name,
+                        bot: 'tester',
+                        params: p.params,
+                        stops: [],
+                        partOf: 'direct',
+                        print: () => {},
+                        warn: () => {},
+                    });
+                    return run;
+                },
+            });
+        } finally {
+            bare.stop();
+        }
+
+        const game = new FakeGame();
+        const handles = newPlanLegHandles();
+        const held: PlanResult[] = [];
+        const sdk = sdkOf(game);
+        game.start();
+        let result: PlanResult;
+        try {
+            result = await runPlanLeg(sdk, chopTwice(), {
+                bot: 'tester',
+                dir,
+                runsRoot: dir,
+                stops: [],
+                tickRate: knownTickRate(200),
+                digestEvery: 0,
+                safe: { spot: () => null },
+                handles,
+                killed: () => false,
+                onResult: r => void held.push(r),
+                epilogue: async (r, append) => {
+                    append({ type: 'epilogue', marker: true });
+                    return { ...r, epilogue: { marker: true } } as unknown as PlanResult;
+                },
+                print: () => {},
+                warn: () => {},
+            });
+        } finally {
+            game.stop();
+            handles.watchdog?.finish();
+        }
+
+        expect(result).toMatchObject({ status: 'done', reason: 'plan until met' });
+        expect(result.runId).toEndWith('-plan-chop-twice');
+        expect(directResult).toMatchObject({ status: 'done', reason: 'plan until met' });
+
+        const events = logEvents(result.logFile);
+        // no plan file: the source names only the process
+        expect(events[0]).toMatchObject({ type: 'source', pid: process.pid });
+        expect(events.at(-1)).toMatchObject({ type: 'epilogue', marker: true });
+        // the plan lint's warnings, then the plan's own events
+        const between = events.slice(1, -1);
+        const lint = between.findIndex(e => e.type !== 'warning');
+        expect(between.slice(0, lint).every(e => e.plan === 'chop-twice')).toBe(true);
+        expect(shape(between.slice(lint))).toEqual(shape(direct));
+
+        // the handles hold the plan's log and kill totals; the phase run is closed by the end
+        expect(handles.log?.logFile).toBe(result.logFile);
+        expect(handles.killPlan?.('x')).toMatchObject({ status: 'error', reason: 'x' });
+        expect(handles.current).toBeNull();
+        // the plan's own result is held before the epilogue's
+        expect(held.map(r => 'epilogue' in r)).toEqual([false, true]);
+        // each phase run's log points back at the plan
+        const phaseEnds = events.filter(e => e.type === 'phase-end');
+        expect(phaseEnds).toHaveLength(2);
+        for (const end of phaseEnds) {
+            const own = logEvents(join(dir, `${end.runId}.ndjson`)).find(e => e.type === 'result');
+            expect(own?.partOf).toBe(result.runId);
+        }
+    });
+
+    test('a killed run starts no further phase', async () => {
+        const game = new FakeGame();
+        const handles = newPlanLegHandles();
+        game.start();
+        let result: PlanResult;
+        try {
+            result = await runPlanLeg(sdkOf(game), chopTwice(), {
+                bot: 'tester',
+                dir,
+                runsRoot: dir,
+                stops: [],
+                tickRate: knownTickRate(200),
+                digestEvery: 0,
+                safe: { spot: () => null },
+                handles,
+                killed: () => true,
+                onResult: () => {},
+                print: () => {},
+                warn: () => {},
+            });
+        } finally {
+            game.stop();
+            handles.watchdog?.finish();
+        }
+        expect(result.reason).toContain('the run was killed');
+        expect(logEvents(result.logFile).filter(e => e.type === 'phase-end')).toEqual([]);
+    });
+});

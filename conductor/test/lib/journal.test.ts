@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { CHAINED_PLAIN_HINT, CHAIN_WINDOW_MS, chainedPlainHint } from '../../lib/chain-hint';
 import {
     appendJournalLine,
+    appendRunLine,
     describeCommand,
     formatDuration,
     formatXp,
@@ -52,6 +53,49 @@ describe('runJournalLine', () => {
 
     test('nothing when the run never opened a log', () => {
         expect(runJournalLine(ended({ runId: '' }), opts)).toBeNull();
+    });
+
+    test("a plan's end code is carried; a run without one has no code field", () => {
+        const r = { ...ended({ status: 'failed', reason: 'plan needs 1 Pot (held 0)' }), code: 'plan-needs' };
+        expect(runJournalLine(r, opts)?.code).toBe('plan-needs');
+        expect(runJournalLine(ended({}), opts)).not.toHaveProperty('code');
+    });
+});
+
+describe('appendRunLine', () => {
+    test("appends the run's line to the journal file and returns it; nothing for a run that never ran", () => {
+        const file = join(tmp, 'append-run-line.jsonl');
+        const journal = { objective: 'route-x', file, command: 'run-task b --route x (leg a)' };
+        const line = appendRunLine(ended({}), journal);
+        expect(line).toMatchObject({ kind: 'run', objective: 'route-x', command: 'run-task b --route x (leg a)' });
+        expect(appendRunLine(ended({ runId: '' }), journal)).toBeNull();
+        expect(
+            readFileSync(file, 'utf8')
+                .trim()
+                .split('\n')
+                .map(l => JSON.parse(l)),
+        ).toEqual([line]);
+    });
+
+    test('writes through the append it is given', () => {
+        const seen: [string, unknown][] = [];
+        appendRunLine(ended({}), { objective: 'o', file: '/j.jsonl', command: 'c' }, (f, l) => seen.push([f, l]));
+        expect(seen).toEqual([['/j.jsonl', expect.objectContaining({ objective: 'o', command: 'c' })]]);
+    });
+});
+
+describe('describeCommand', () => {
+    test('a route run names the route file and its stops', () => {
+        expect(
+            describeCommand({
+                bot: 'b',
+                task: '',
+                plan: null,
+                route: 'r.ts',
+                params: {},
+                stops: [{ kind: 'ticks', ticks: 100 }],
+            }),
+        ).toBe('run-task b --route r.ts --until ticks:100');
     });
 });
 
