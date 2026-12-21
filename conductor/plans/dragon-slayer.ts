@@ -20,7 +20,15 @@
 import { phase, type PlanView, type Predicate } from '@conductor/lib/plan';
 import { at, combine, F, interactUse, locOp, talkTo, tile, walk, wear, type Opts } from '@conductor/plans/lib/phases';
 import { progressFlags, questPlan } from '@conductor/plans/lib/quest-plan';
-import { idCount, lvl, px, pz, saidPage as dialogSeen, started as questStarted } from '@conductor/plans/lib/view';
+import {
+    idCount,
+    inCombat,
+    lvl,
+    px,
+    pz,
+    saidPage as dialogSeen,
+    started as questStarted,
+} from '@conductor/plans/lib/view';
 import combat from '@conductor/tasks/combat';
 import interact from '@conductor/tasks/interact';
 
@@ -84,6 +92,7 @@ const inLair = (v: PlanView) => pz(v) >= 9590 && pz(v) <= 9680 && px(v) >= 2800 
 const maze = (v: PlanView) =>
     started(v) && key(v) && p2(v) > 0 && p3(v) > 0 && p1(v) === 0 && !map(v) && planks(v) === 0;
 
+// { maxFails } alone deliberately leaves onFail at its default (unlike F(n)).
 const FAIL4 = { maxFails: 4 };
 /** Talk to `npc` at (x, z) on `level`, picking `choices`. */
 const ask = (
@@ -209,8 +218,8 @@ export default questPlan(ID, {
             },
             {
                 name: 'lair-defend',
-                when: v => inLair(v) && !done(v) && v.state.player?.combat.inCombat === true && !elvargNear(v),
-                until: v => v.state.player?.combat.inCombat !== true,
+                when: v => inLair(v) && !done(v) && inCombat(v) && !elvargNear(v),
+                until: v => !inCombat(v),
                 ...F(8),
             },
         ),

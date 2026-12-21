@@ -28,6 +28,7 @@ import {
 } from '@conductor/plans/lib/phases';
 import { progressFlags, questPlan } from '@conductor/plans/lib/quest-plan';
 import {
+    dialogOpen,
     heard,
     idCount,
     lvl as level,
@@ -37,6 +38,7 @@ import {
     pz,
     saidLine as said,
     started as questStarted,
+    wears,
 } from '@conductor/plans/lib/view';
 import combat from '@conductor/tasks/combat';
 import interact from '@conductor/tasks/interact';
@@ -51,21 +53,20 @@ const GEAR = ['Adamant longsword', 'Mithril platebody', 'Mithril platelegs'];
 // carries on with any food left.
 const MIN_FOOD = 10;
 const BANK = place('bank:grand-tree-bank').area(4);
-const armed = (v: PlanView) => v.state.equipment.some(i => /sword|scimitar|whip|mace|dagger|battleaxe/i.test(i.name));
+const armed = (v: PlanView) => wears(v, /sword|scimitar|whip|mace|dagger|battleaxe/i);
 const BODY = /platebody|chainbody|body|hauberk|top$/i;
 const LEGS = /platelegs|plateskirt|legs|skirt|chaps/i;
 const slug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 // What the demon needs: a weapon, a body and legs of any metal (the account's own, else the GEAR set from the bank),
 // each worn, or carried when it is a GEAR piece (only those have a wear phase), and food.
 const WEAPON = GEAR[0]!;
-const wornAs = (v: PlanView, re: RegExp) => v.state.equipment.some(i => re.test(i.name));
 const hasWeapon = (v: PlanView) => armed(v) || v.inv(WEAPON) > 0;
-const hasBody = (v: PlanView) => wornAs(v, BODY) || v.inv(GEAR[1]!) > 0;
-const hasLegs = (v: PlanView) => wornAs(v, LEGS) || v.inv(GEAR[2]!) > 0;
+const hasBody = (v: PlanView) => wears(v, BODY) || v.inv(GEAR[1]!) > 0;
+const hasLegs = (v: PlanView) => wears(v, LEGS) || v.inv(GEAR[2]!) > 0;
 const hasFood = (v: PlanView) => v.inv('Swordfish') >= MIN_FOOD;
 const geared = (v: PlanView) => hasWeapon(v) && hasBody(v) && hasLegs(v) && hasFood(v);
 // What the fight starts on: weapon, body and legs worn, and some food to eat.
-const readyToFight = (v: PlanView) => armed(v) && wornAs(v, BODY) && wornAs(v, LEGS) && v.inv('Swordfish') > 0;
+const readyToFight = (v: PlanView) => armed(v) && wears(v, BODY) && wears(v, LEGS) && v.inv('Swordfish') > 0;
 const TWIG_T = 789;
 const TWIG_U = 790;
 const TWIG_Z = 791;
@@ -277,7 +278,7 @@ export default questPlan(ID, {
             { maxFails: 3 },
         ),
         // Open dialogs with no choice to make (conversations that close and reopen mid-script).
-        dialog('continue', v => !done(v) && v.state.dialog.isOpen && v.state.dialog.options.length <= 1, F(12)),
+        dialog('continue', v => !done(v) && dialogOpen(v) && v.state.dialog.options.length <= 1, F(12)),
         // Spent quest items go, so the King has the four free slots for the twigs.
         drop('drop-journal', "^Glough's journal$", v => journal(v) > 0 && order(v) > 0),
         drop('drop-scroll', "^Hazelmere's scroll$", v => scroll(v) > 0 && order(v) > 0),
@@ -294,7 +295,7 @@ export default questPlan(ID, {
                 rock(v) === 0 &&
                 !m150(v) &&
                 said(v, /set a demon on me/i) &&
-                v.state.dialog.isOpen,
+                dialogOpen(v),
             F(12),
         ),
         // ...and the gaps between its pages, with the dialog closed (the guard walks up): wait for the next page.
@@ -307,7 +308,7 @@ export default questPlan(ID, {
                     rock(v) === 0 &&
                     !m150(v) &&
                     said(v, /set a demon on me/i) &&
-                    !v.state.dialog.isOpen &&
+                    !dialogOpen(v) &&
                     Math.floor(v.state.tick / 4) % 2 === parity,
                 F(20),
             ),
@@ -328,7 +329,7 @@ export default questPlan(ID, {
                         !m150(v) &&
                         !nearNpc(v, /^black demon$/i) &&
                         cutscene(v) &&
-                        !v.state.dialog.isOpen &&
+                        !dialogOpen(v) &&
                         (here ? near(v, prev[0], prev[1], 1) : k === 0)
                     );
                 },
@@ -569,7 +570,7 @@ export default questPlan(ID, {
                     order(v) === 0 &&
                     !m80(v) &&
                     said(v, /Guards! Guards!/) &&
-                    !v.state.dialog.isOpen &&
+                    !dialogOpen(v) &&
                     Math.floor(v.state.tick / 4) % 2 === parity,
                 F(20),
             ),
@@ -632,15 +633,11 @@ export default questPlan(ID, {
         ),
         ...visit('hazelmere', HAZELMERE, 4, v => started(v) && bark(v) > 0, talksTo({ npc: '^Hazelmere$' })),
         // --- the start ---
-        dialog('king-help', v => v.quest(ID) === 'none' && kfollow(v) && v.state.dialog.isOpen, F(6), {
+        dialog('king-help', v => v.quest(ID) === 'none' && kfollow(v) && dialogOpen(v), F(6), {
             choices: ['happy to help'],
         }),
         // The King walks to the trapdoor first: wait for the conversation to reopen below.
-        dialog(
-            'king-start-gap',
-            v => v.quest(ID) === 'none' && kfollow(v) && !inDungeon(v) && !v.state.dialog.isOpen,
-            F(12),
-        ),
+        dialog('king-start-gap', v => v.quest(ID) === 'none' && kfollow(v) && !inDungeon(v) && !dialogOpen(v), F(12)),
         // The King's script walks the bot back up the trapdoor after the start: wait for it.
         dialog('king-up-gap', v => started(v) && bark(v) > 0 && inDungeon(v), F(12)),
         // The conversation runs on below the tree once the King has walked down; talking again reopens it.

@@ -1,5 +1,3 @@
-// Proven on questw5: a fresh load of lib:shilo-village-start to quest done in one run (about 20 min, 2026-11-01). Random failures
-// (temple undead, bridge/rock falls, stale views) are covered by onFail continue and fallback phases; resume from a failed phase.
 // Shilo Village (quest id zombiequeen; server/content/scripts/quests/quest_zombiequeen, areas/area_karamja/scripts/trufitus.rs2),
 // start to done. Jungle Potion must be done (varp 175 = 12 in the start save).
 // Stages: 1 Trufitus (Wampum belt on him); 4 dig the Mound of earth at (2921,2999) with a spade; 5 lit candle on the fissure; 6 rope on
@@ -13,7 +11,19 @@ import { phase, type PlanView } from '@conductor/lib/plan';
 import { chebyshev } from '@conductor/lib/util';
 import { at, combine, dialog, F, interactUse, itemOp, locOp, tile, walk, wear } from '@conductor/plans/lib/phases';
 import { progressFlags, questPlan } from '@conductor/plans/lib/quest-plan';
-import { near, nearLoc, nearNpc, px, pz, saidLine as said, started, wears } from '@conductor/plans/lib/view';
+import {
+    dialogOpen,
+    lastDone,
+    lastIs,
+    near,
+    nearLoc,
+    nearNpc,
+    px,
+    pz,
+    saidLine as said,
+    started,
+    wears,
+} from '@conductor/plans/lib/view';
 import combat from '@conductor/tasks/combat';
 import interact from '@conductor/tasks/interact';
 import prayer from '@conductor/tasks/prayer';
@@ -104,9 +114,7 @@ export default questPlan(ID, {
         walk(
             'leave-bank',
             { x: 2921, z: 2997 },
-            v =>
-                (surface(v) && px(v) > 2900 && pz(v) < 2960) ||
-                (v.last?.phase === 'waterfall' && v.last.status === 'done'),
+            v => (surface(v) && px(v) > 2900 && pz(v) < 2960) || lastDone(v, 'waterfall'),
             F(6),
             { tolerance: 3 },
         ),
@@ -317,14 +325,14 @@ export default questPlan(ID, {
                 zbones(v) > 0 &&
                 surface(v) &&
                 bervDone(v) &&
-                !v.state.dialog.isOpen &&
-                v.last?.phase !== 'bury' &&
-                v.last?.phase !== 'bury-continue',
+                !dialogOpen(v) &&
+                !lastIs(v, 'bury') &&
+                !lastIs(v, 'bury-continue'),
             F(3),
             { at: at(2796, 3088), expect: 'released me|torture|apparition' },
         ),
         // Zadimus' ghost speaks a few pages after the bury; the dialog is cleared before anything else is chosen.
-        dialog('bury-continue', v => v.last?.phase === 'bury', F(4)),
+        dialog('bury-continue', v => lastIs(v, 'bury'), F(4)),
         // --- Bervirius' tomb ---
         locOp(
             'berv-out',
@@ -353,7 +361,7 @@ export default questPlan(ID, {
             '^Waterfall rocks$',
             '^Search$',
             at(2938, 9349, 2),
-            v => temple146(v) && keyOrShard(v) > 0 && crum(v) > 0 && tatt(v) > 0 && v.last?.phase !== 'waterfall',
+            v => temple146(v) && keyOrShard(v) > 0 && crum(v) > 0 && tatt(v) > 0 && !lastIs(v, 'waterfall'),
             F(6),
             { choices: ['follow the path'] },
         ),
@@ -423,14 +431,14 @@ export default questPlan(ID, {
                 surface(v) &&
                 started(v, ID) &&
                 v.inv('Lit candle') > 0 &&
-                (nearLoc(v, /^Fissure$/) || v.last?.phase === 'dig'),
+                (nearLoc(v, /^Fissure$/) || lastIs(v, 'dig')),
             F(6),
         ),
         // the fissure appears a few ticks after the dig starts: wait at the mound, then the light is tried again
         walk(
             'dig-wait',
             { x: 2921, z: 2997 },
-            v => v.inv('Lit candle') > 0 && (v.last?.phase === 'light' || v.last?.phase === 'dig-wait'),
+            v => v.inv('Lit candle') > 0 && lastIs(v, 'light', 'dig-wait'),
             { maxFails: 3 },
             { tolerance: 3 },
         ),
@@ -444,7 +452,7 @@ export default questPlan(ID, {
                 started(v, ID) &&
                 v.inv('Lit candle') > 0 &&
                 !nearLoc(v, /^Fissure$/) &&
-                v.last?.phase !== 'dig',
+                !lastIs(v, 'dig'),
             { maxFails: 3 },
         ),
         // fallbacks so a `continue` failure of a retried crawl or climb is followed by a retry, not by "no phase applies"
