@@ -152,7 +152,11 @@ needsUnless?, bankNeeds?, kit?, method? })`. The plan's own `until(v)` ends the 
   keeps the axe, knife and coins. No kit is implied: a plan that needs no knife declares none, or it would cost a
   pack slot. `warnPlan` (`tools/lib/plan-lint.ts`) warns `kit-assumed` for a phase whose task needs a tool (axe, pickaxe,
   knife, tinderbox, hammer, coins to buy) that no `kit`/`needs` entry or earlier phase (a bank withdraw, pickup or
-  shop purchase) obtains; `conductor/test/plans.test.ts` prints the promoted plans' warnings and fails only
+  shop purchase) obtains; `unsupplied-item` for a skilling product (burnt/cooked/raw food, logs, ore, bars...)
+  a phase uses as an input or the plan source waits on (`has(v, 'Burnt meat')`, never tested as missing) that no
+  phase obtains and no `needs`/`bankNeeds`/`kit`/`obtains` names (lib/plan-supply.ts); `weapon-vs-style` for a
+  combat phase whose weapon, ammo or kit weapon cannot train its `skill` (Ranged without weapon and ammo, bolts
+  from a bow, a thrown weapon for a melee skill); `conductor/test/plans.test.ts` prints the promoted plans' warnings and fails only
   one that declares a kit and still warns.
 - `method` (optional) is the id of the training method the plan runs, a record of
   `wiki/world/methods.ts` whose `plans` lists this plan back. `conductor/test/plans.test.ts` fails
@@ -221,7 +225,9 @@ today's chain step "withdraw first". A one-shot chain ends through the plan's `u
 phase below it gets the turn. A phase that fails `continue` this many times in a row (`maxFails`,
 default `defaults.maxFails`, else 3) fails the plan. A preflight refusal is a `failed` phase like
 any other: preflight is never used as an implicit `when`, so a missing tinderbox fails loudly
-rather than leaving the plan chopping forever.
+rather than leaving the plan chopping forever. The same phase refused with the same reason twice in a
+row (nothing in between fixed it) fails the plan at once, `<phase> refused at preflight twice in a row:
+<reason>`, whatever `onFail` and `maxFails` say (`ranged-dragons` retried "no prayer points left" 10 times).
 
 A phase that fails `continue` with no fallback phase whose `when` holds leaves nothing to select, so the plan ends `failed` with `no phase applies` after that one failure; give a `continue` phase a fallback (a restock, a travel phase). [v 2026-10-23 conductor3 local]
 

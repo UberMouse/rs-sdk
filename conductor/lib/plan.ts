@@ -13,7 +13,7 @@ import type { z } from 'zod/v4';
 import type { BotWorldState } from '../../sdk/types';
 import type { Pathfinder } from '../actions/paths';
 import type { Driver } from '../core/interpret';
-import { executeTask } from './engine';
+import { executeTask, PREFLIGHT_REASON } from './engine';
 import { unknownParamsReason } from './param-keys';
 import { guardLabel } from './interrupts';
 import type { QuestProgress } from './quests';
@@ -567,6 +567,11 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
 
     /** Consecutive failures per phase, cleared when it ends `done`. */
     const fails = new Map<string, number>();
+    /**
+     * The reason of each phase's last preflight refusal, cleared by its next run of any other end: a second refusal with
+     * the same reason fails the plan (see PREFLIGHT_REASON), whatever `onFail` and `maxFails` say.
+     */
+    const refused = new Map<string, string>();
     /** The phase of each consecutive `until`-ended wait run, of any phase; cleared by any other run. */
     let waitRun: string[] = [];
     /** The phase of each consecutive `TaskDef.observes` run, of any phase; cleared by any acting run. */
@@ -826,6 +831,17 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
                 return result.status === 'done'
                     ? finish(run, ext.planEnd.status, ext.planEnd.reason)
                     : finish(run, result.status, `${chosen.name}: ${result.reason}`);
+            const refusal = result.status === 'failed' && result.reason.startsWith(PREFLIGHT_REASON);
+            if (refusal) {
+                // The same refusal again changes nothing a retry or another phase could have fixed: end it now.
+                if (refused.get(chosen.name) === result.reason)
+                    return finish(
+                        run,
+                        'failed',
+                        `${chosen.name} refused at preflight twice in a row: ${result.reason.slice(PREFLIGHT_REASON.length)}`,
+                    );
+                refused.set(chosen.name, result.reason);
+            } else refused.delete(chosen.name);
             if (result.status === 'done') {
                 fails.delete(chosen.name);
             } else {

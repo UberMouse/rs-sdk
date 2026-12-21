@@ -249,6 +249,18 @@ const withDefaults = (phases: Phase[]) =>
     definePlan({ name: 'test-plan', phases, defaults: { onFail: 'retry', maxFails: 2 } });
 /** A phase task that always fails. */
 const busy = () => scripted('primary', [{ fail: 'busy' }]);
+/** A task whose preflight refuses with `reasons` in turn (the last repeating), then never runs. */
+const refusing = (name: string, reasons: (string | null)[]) => {
+    let n = 0;
+    return defineTask({
+        name,
+        description: 'plan test preflight refusal',
+        params: z.object({}),
+        preflight: () => reasons[Math.min(n++, reasons.length - 1)] ?? null,
+        steps: [{ name: 'try', when: () => true, run: () => ({ done: 'ran' }) }],
+    });
+};
+
 /** Each phase run's status and the onFail decision its phase-end logged ('-' for none). */
 const decisions = (r: PlanSimulation) =>
     r.events.filter(e => e.type === 'phase-end').map(e => `${e.status} ${e.onFail ?? '-'}`);
@@ -1019,6 +1031,52 @@ describe('onFail', () => {
         );
         expect(selected(r)).toEqual(['train', 'primary', 'train', 'primary', 'train', 'primary']);
         expect(r.result).toMatchObject({ status: 'failed', reason: 'primary failed 3 times in a row: try: busy' });
+    });
+
+    describe('identical preflight refusals', () => {
+        test('the same refusal twice in a row fails the plan, though onFail retries and maxFails is high', async () => {
+            const r = await sim(
+                plan([phase(refusing('primary', ['no prayer points']), {}, { onFail: 'retry', maxFails: 10 })]),
+            );
+            expect(selected(r)).toEqual(['primary', 'primary']);
+            expect(r.result).toMatchObject({
+                status: 'failed',
+                reason: 'primary refused at preflight twice in a row: no prayer points',
+            });
+        });
+
+        test('it holds under continue, with another phase between the refusals', async () => {
+            const r = await sim(
+                plan([
+                    phase(refusing('primary', ['no food']), {}, { onFail: 'continue', maxFails: 10 }),
+                    phase(train, {}),
+                ]),
+            );
+            expect(selected(r)).toEqual(['primary', 'train', 'primary']);
+            expect(r.result.reason).toBe('primary refused at preflight twice in a row: no food');
+        });
+
+        test('a different reason, or a run in between that was not a refusal, starts the count again', async () => {
+            const differs = await sim(
+                plan([
+                    phase(refusing('primary', ['no food', 'no axe', 'no pack']), {}, { onFail: 'retry', maxFails: 3 }),
+                ]),
+            );
+            expect(selected(differs)).toEqual(['primary', 'primary', 'primary']);
+            expect(differs.result.reason).toBe('primary failed 3 times in a row: preflight: no pack');
+            const recovered = await sim(
+                plan([phase(refusing('primary', ['no food', null, 'no food']), {}, { onFail: 'retry', maxFails: 9 })]),
+            );
+            // refusal, a done run, a refusal: not in a row, so the plan runs on to the next refusal
+            expect(selected(recovered)).toEqual(['primary', 'primary', 'primary', 'primary']);
+            expect(recovered.result.reason).toBe('primary refused at preflight twice in a row: no food');
+        });
+
+        test('non-preflight failures still retry up to maxFails', async () => {
+            const r = await sim(plan([phase(busy(), {}, { onFail: 'retry', maxFails: 4 })]));
+            expect(selected(r)).toHaveLength(4);
+            expect(r.result.reason).toBe('primary failed 4 times in a row: try: busy');
+        });
     });
 
     test('the function form may return retry; a death still ends the plan', async () => {
