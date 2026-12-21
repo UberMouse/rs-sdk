@@ -38,7 +38,7 @@ styles come from the server scripts. The bank comes from the account read (`bank
 |---|---|---|---|---|
 | 2026-12-20 | Melee on blue dragons; a crossbow and dragonfire shield wanted | user | L3 | skeptic agent created |
 | 2026-12-21 | No prayer flick (food-bound slayer) | user | L1 (protection prayer) | flick landed; L1 `no-protection-prayer` (b422aa5ba) |
-| 2026-12-21 | Offensive prayers not flicked | user | L1 (offensive prayers) | L1 `no-offensive-prayer` (b422aa5ba); multi-prayer flick in review |
+| 2026-12-21 | Offensive prayers not flicked | user | L1 (offensive prayers) | L1 `no-offensive-prayer` (b422aa5ba); multi-prayer flick landed 718a0311d |
 | 2026-12-21 | Mithril plate on ranged-dragons (-17 Range Attack) | user | L1 (slot vs style) | skeptic reads every slot; L1 `slot-vs-style` (b422aa5ba) |
 | 2026-12-21 | Herblore loop made only 2 potions; Edgeville has more druids | skeptic | L3 | worked |
 | 2026-12-21 | Slayer walked Stronghold -> Zanaris via Yanille (0 XP for an hour of game time) | conductor | L2 (detour) | `detour` watchdog signal (`lib/detour.ts`), RESULT `timeShare` and `floorCheck`, `tools/time-share.ts`; by game ticks the walk was 689, the planner's own route (the wall-clock hour was a VM suspend), so it is flagged as `long` (a repeated leg), not `over-route` |
