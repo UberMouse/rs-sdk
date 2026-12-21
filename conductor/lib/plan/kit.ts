@@ -81,7 +81,7 @@ async function resolveKit(run: PlanRun): Promise<PlanResult | null> {
         kit: kit.map(k => ({ item: pattern(k.item).source, count: k.count ?? 1 })),
         keep: keptNames(def),
     };
-    // As `phase()` builds it.
+    // Not `phase()`: plan/* import only types from ../plan, so a value import would be a cycle; keep this literal in step with what `phase()` builds.
     const kitPhase: Phase = { name: KIT_PHASE, task: bankTask, params: kitParams };
     const index = run.loops++;
     const bank = bankRecord(run) ?? undefined;
