@@ -3,7 +3,7 @@ import { countsDelta, endWorld, gainsSince } from '../run-ledger';
 import { tickRateFields } from '../tick-rate';
 import type { TaskStatus } from '../task';
 import { xpGainedSince } from '../util';
-import type { PhaseRunRef, PhaseSummary, PlanResult } from '../plan';
+import type { PhaseRunRef, PhaseSummary, PlanEndCode, PlanResult } from '../plan';
 import { phaseEndTick, type PlanRun, stateOrNull } from './run';
 import { settleXp } from './settle';
 import { addRun, emptyShare, resultOf } from '../time-share';
@@ -48,6 +48,7 @@ function build(
     run: PlanRun,
     status: TaskStatus,
     reason: string,
+    code: PlanEndCode | undefined,
     runs: { phases: PhaseSummary[]; recent: PhaseRunRef[]; lastStep: string | null } = {
         phases: [...run.summaries.values()],
         recent: run.recent,
@@ -66,6 +67,7 @@ function build(
         ...tickRateFields(run.opts.tickRate?.get()),
         status,
         reason,
+        ...(code && { code }),
         params: run.params,
         durationMs: (run.endedAt ?? run.now()) - run.startedAt,
         loops: run.loops,
@@ -87,14 +89,19 @@ function build(
 }
 
 /** Ends the plan: its clock stops, a plan that ended done settles its XP, and its result is emitted and logged. */
-export async function finish(run: PlanRun, status: TaskStatus, reason: string): Promise<PlanResult> {
+export async function finish(
+    run: PlanRun,
+    status: TaskStatus,
+    reason: string,
+    code?: PlanEndCode,
+): Promise<PlanResult> {
     // The plan's duration is up to its end; the settle's ticks are not the plan's work.
     run.endedAt = run.now();
     if (status === 'done') await settleXp(run);
     // Resolved by now but for a plan shorter than the measurement; bounded by it.
     await run.opts.tickRate?.done;
     run.rateLog.note();
-    const result = build(run, status, reason);
+    const result = build(run, status, reason, code);
     run.emit({ type: 'result', ...result });
     run.say(`${status}: ${reason}`);
     return result;
@@ -113,7 +120,7 @@ export function killedResult(run: PlanRun, reason: string): PlanResult {
     }));
     const runs = [...run.recent];
     const f = run.inFlight;
-    if (!f) return build(run, 'error', reason, { phases, recent: runs, lastStep: run.lastPhase });
+    if (!f) return build(run, 'error', reason, undefined, { phases, recent: runs, lastStep: run.lastPhase });
     const own = f.result;
     const summary = phases.find(p => p.phase === f.phase);
     if (summary)
@@ -131,5 +138,5 @@ export function killedResult(run: PlanRun, reason: string): PlanResult {
             own?.xpGained ?? xpGainedSince(stateOrNull(run) ?? run.seen ?? run.first, f.xpAtStart),
             phaseEndTick(run, f.startTick) - f.startTick,
         );
-    return build(run, 'error', reason, { phases, recent: runs, lastStep: f.phase });
+    return build(run, 'error', reason, undefined, { phases, recent: runs, lastStep: f.phase });
 }

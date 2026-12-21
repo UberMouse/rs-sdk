@@ -496,6 +496,12 @@ describe('needs', () => {
         expect(selected(r)).toEqual(['train']);
     });
 
+    test('a short need ends the plan with code plan-needs, on the result and its result event', async () => {
+        const r = await sim(withNeeds(NEEDS), { timeline: [EMPTY.build()] });
+        expect(r.result).toMatchObject({ status: 'failed', code: 'plan-needs' });
+        expect(r.events.find(e => e.type === 'result')!.code).toBe('plan-needs');
+    });
+
     test('a resumed plan (needsUnless holds) is not checked', async () => {
         const r = await sim(
             withNeeds(NEEDS, v => v.quest('imp') !== 'none'),
@@ -558,6 +564,14 @@ describe('bankNeeds', () => {
         const r = await sim(withBankNeeds(), { timeline: opened([{ name: 'Bronze bar', count: 3 }]) });
         expect(r.result).toMatchObject({ status: 'failed', reason: SHORT });
         expect(selected(r)).toEqual(['watch']);
+    });
+
+    test('a bank that lacks it ends the plan with code plan-needs; a plan that goes on to done has no code', async () => {
+        const short = await sim(withBankNeeds(), { timeline: opened([{ name: 'Bronze bar', count: 3 }]) });
+        expect(short.result).toMatchObject({ status: 'failed', code: 'plan-needs' });
+        const ok = await sim(withBankNeeds(), { timeline: opened([{ name: 'Rune scimitar', count: 1, id: 1333 }]) });
+        expect(ok.result.status).toBe('done');
+        expect(ok.result.code).toBeUndefined();
     });
 
     test('an item held in the pack or worn counts with the bank, and the counts add up', async () => {
@@ -680,6 +694,12 @@ describe('kit', () => {
         expect(ran(r)).toEqual(['kit']);
     });
 
+    test('a kit fetch that fails ends the plan with code plan-kit', async () => {
+        const w = AT_BANK.inv('Knife').inv('Coins', 500, { id: 995 });
+        const r = await sim(withKit([{ item: 'Needle' }, ...KIT]), { timeline: [w.build()], react });
+        expect(r.result).toMatchObject({ status: 'failed', code: 'plan-kit' });
+    });
+
     test('a full pack makes room by depositing what is not kit or a need', async () => {
         let w = AT_BANK.inv('Pot').inv('Logs', 14, { id: 1511 });
         w = w.inv('Bones', 13);
@@ -753,6 +773,14 @@ describe('requires', () => {
         expect(r.runs).toEqual([]);
         expect(r.events.map(e => e.type)).toEqual(['start', 'result']);
         expect(r.events[0]!.requires).toEqual(['woodcutting 5+']);
+    });
+
+    test('a requirement that does not hold ends the plan with code plan-requires; one that throws has no code', async () => {
+        const r = await sim(needs({ 'woodcutting 5+': v => v.level('Woodcutting') >= 5 }));
+        expect(r.result).toMatchObject({ status: 'failed', code: 'plan-requires' });
+        const threw = await sim(needs({ 'mining 5+': v => v.level('Mining') >= 5 }));
+        expect(threw.result.status).toBe('error');
+        expect(threw.result.code).toBeUndefined();
     });
 
     test('requirements are checked before every phase choice', async () => {

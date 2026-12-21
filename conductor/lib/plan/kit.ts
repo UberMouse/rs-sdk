@@ -129,7 +129,7 @@ async function resolveKit(run: PlanRun): Promise<PlanResult | null> {
     emitPhaseEnd(run, KIT_PHASE, phaseRun, result, startTick);
     run.kitTicks += phaseEndTick(run, startTick) - startTick;
     if (result.status === 'done') return null;
-    return finish(run, result.status === 'error' ? 'error' : 'failed', `plan kit: ${result.reason}`);
+    return finish(run, result.status === 'error' ? 'error' : 'failed', `plan kit: ${result.reason}`, 'plan-kit');
 }
 
 /**

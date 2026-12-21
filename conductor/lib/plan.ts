@@ -516,7 +516,16 @@ export interface PlanResult extends TaskResult {
     timeShare?: TimeShareResult;
     /** A plan naming a training `method`: its XP/h against the method's floor, when it fell short (lib/floor-check.ts). */
     floorCheck?: FloorResult;
+    /** The plan's own prep end that ended it (PlanEndCode); absent on any other end, a phase run's included. */
+    code?: PlanEndCode;
 }
+
+/**
+ * The codes a plan's own ends carry on PlanResult.code, each a prep gap rather than a phase's failure:
+ * `plan-requires` a `requires` predicate is false; `plan-needs` the start is short of `needs` or the bank of
+ * `bankNeeds`; `plan-kit` the bank run fetching `kit` did not end done.
+ */
+export type PlanEndCode = 'plan-requires' | 'plan-needs' | 'plan-kit';
 
 type End = { status: TaskStatus; reason: string };
 
@@ -589,7 +598,7 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
             const resumed = def.needsUnless ? ask(null, 'needsUnless', () => def.needsUnless!(fv)) : false;
             if (resumed) bankNeedsPending = false;
             const short = resumed || !def.needs?.length ? [] : shortNeeds(started, def.needs);
-            if (short.length) return finish(run, 'failed', `plan needs ${short.join(', ')}`);
+            if (short.length) return finish(run, 'failed', `plan needs ${short.join(', ')}`, 'plan-needs');
         } catch (e) {
             if (e instanceof PredicateError) return finish(run, 'error', e.message);
             throw e;
@@ -648,12 +657,12 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
                 return finish(run, 'done', PLAN_UNTIL);
             for (const [need, holds] of Object.entries(def.requires ?? {}))
                 if (!ask(null, `requires "${need}"`, () => holds(v)))
-                    return finish(run, 'failed', `plan requires ${need}`);
+                    return finish(run, 'failed', `plan requires ${need}`, 'plan-requires');
             const banked = bankNeedsPending ? run.bankSeen.counts() : null;
             if (banked) {
                 bankNeedsPending = false;
                 const short = shortBankNeeds(s, banked, def.bankNeeds ?? []);
-                if (short.length) return finish(run, 'failed', `plan needs ${short.join(', ')}`);
+                if (short.length) return finish(run, 'failed', `plan needs ${short.join(', ')}`, 'plan-needs');
             }
 
             /** What each phase's predicates answered, in plan order up to the one chosen, and what they read. */
