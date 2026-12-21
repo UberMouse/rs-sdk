@@ -126,11 +126,10 @@ async function sampleTicks(webOrigin: string, fetcher: Fetch, now: () => number)
 
 /**
  * The live engine's tick length in ms, measured from the gateway's `/status` tick counters: polled until
- * `MEASURE_MS` have passed, every `MEASURE_POLL_MS` and then every quarter of the tick seen so far (no less than
- * `MEASURE_MIN_POLL_MS`), the tick length being the time between the first and the last change of a counter over the
- * ticks between them (the counter delta over the window from sample to sample would be off by up to a tick in
- * the delta: 1 in 6 at 400 ms). Timing changes rather than samples also keeps a poll in step with the tick
- * (every read sees one change) exact. `bot`'s own
+ * `MEASURE_MS` have passed, polled every `MEASURE_POLL_MS`, then every quarter of the tick seen so far (at least
+ * `MEASURE_MIN_POLL_MS`). The tick length is the time between a counter's first and last change over the ticks
+ * between them. A first-to-last-sample delta would be off by up to one tick in six at 400 ms; timing the changes
+ * stays exact even when the poll is in step with the tick. `bot`'s own
  * counter is preferred (the client the run drives); failing that, any other in-game bot's that moved. Every client
  * of the one engine counts the same ticks. Returns null when no bot is in game, no counter advanced twice or the
  * gateway is unreachable, so a caller can fall back rather than fail a run on a measurement. This is the one

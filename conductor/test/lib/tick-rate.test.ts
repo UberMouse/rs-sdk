@@ -107,7 +107,7 @@ describe('tick-rate normalisation', () => {
                     const { opts } = scriptedCounter(tickMs, offset, latency);
                     const ms = await measureTickMs('http://x', 'a', opts);
                     expect(ms).not.toBeNull();
-                    expect(Math.abs(ms! - tickMs)).toBeLessThanOrEqual(tickMs * 0.1);
+                    expect(Math.abs((ms ?? NaN) - tickMs)).toBeLessThanOrEqual(tickMs * 0.1);
                 }
             });
         }
