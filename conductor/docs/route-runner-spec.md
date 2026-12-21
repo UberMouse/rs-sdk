@@ -254,15 +254,17 @@ Retro #10 (3): the task-runner reruns a failed route with the identical command 
 that fails the same way every time failed 6 times in a row. The cap persists across processes:
 
 - Ledger `conductor/runs/<bot>/route-failures.json` (atomic temp+rename, as route-status.json): route name, then row
-  name (`<leg>`, `<leg>/<prep>` for a route prep), to `{leg, phase, reason, count, planFingerprint, lastAt, lastRunId}`.
+  name (`<leg>`, `<leg>/<prep>` for a route prep), to `{leg, phase, reason, count, progressedRuns, planFingerprint, lastAt, lastRunId}`.
   `phase` is the plan end code (a prep gap: `plan-needs`, `plan-kit`, `plan-requires`), else the plan's last phase run;
   `reason` has its digit runs collapsed; `planFingerprint` hashes the leg's plan/draft/task file text and its route-file
   fields (task, params, maxTicks, `requires` keys, prep names) (`RouteDeps.fingerprintOf`, the CLI's `legFingerprint`,
   which throws, warned, when there is no file text); `lastAt` is wall clock, bookkeeping only.
 - A run ending `failed`/`stuck`/`error` counts on from a record with the same phase, reason and fingerprint, else
   starts at 1; a run ending `done` clears its row; a kill or a cap never counts. The cap targets unproductive repeats
-  (the witchs-potion case): a failing run that gained XP starts the count again at 1. Count 2 stops the route
-  `repeat-failure` (the run's status: `failed`, `stuck` or `error`), resume `do not rerun the same command unchanged
+  (the witchs-potion case): a failing run that gained XP sets the count to 1. So that a leg gaining a little XP before
+  each identical failure still ends, `progressedRuns` counts the identical failures that gained XP and progress never
+  resets it (only `done`, another signature or fingerprint, or `--retry`). Count 2 (`REPEAT_FAILURES`), or
+  `progressedRuns` 5 (`PROGRESS_CEILING`), stops the route `repeat-failure` (the run's status: `failed`, `stuck` or `error`), resume `do not rerun the same command unchanged
   ... or rerun with --retry`.
 - At the start, the leg that would run (or a prep of it that would) with a record at count >= 2 and an unchanged
   fingerprint refuses the route `repeat-failure` before anything acts: no row, no journal line, the status file left

@@ -360,8 +360,14 @@ export interface LegFailure {
     phase: string;
     /** The plan's reason, digit runs collapsed (failureReason). */
     reason: string;
-    /** Identical failures in a row; 0 once `--retry` reset it. */
+    /** Identical failures in a row with no XP gained; a run that gained XP sets it to 1. 0 once `--retry` reset it. */
     count: number;
+    /**
+     * The identical failures in a row that gained XP: unlike `count`, progress does not reset it (only a `done` run,
+     * another signature or plan, or `--retry` does), so a leg that gains a little XP each time still stops at
+     * PROGRESS_CEILING. Absent in a record written before it existed: 0.
+     */
+    progressedRuns?: number;
     /** RouteDeps.fingerprintOf of what the run ran: a fix to it is a fresh signature. */
     planFingerprint: string;
     lastRunId: string | null;
@@ -381,6 +387,13 @@ export interface FailureLedger {
 
 /** The identical failures in a row that stop a route (`repeat-failure`), and refuse its rerun until fixed or `--retry`. */
 export const REPEAT_FAILURES = 2;
+
+/**
+ * The identical failures in a row that gained XP that stop a route all the same: progress resets `count`, so without
+ * this a leg that gains a point of XP and then fails the same way would be rerun forever. High enough that a leg making
+ * real headway between failures (a death mid-grind) is rerun a few times.
+ */
+export const PROGRESS_CEILING = 5;
 
 /** A failure's reason as a signature compares it: digit runs collapsed, so tick counts and amounts do not tell apart. */
 export const failureReason = (reason: string): string => reason.replace(/\d+/g, '#');
@@ -437,15 +450,24 @@ export interface RouteDeps {
     retry?: boolean;
 }
 
-/** A failure record that refuses its leg's run: REPEAT_FAILURES in a row of what is still the same plan. */
+/** Whether a record has reached a stop: REPEAT_FAILURES with no progress, or PROGRESS_CEILING with progress. */
+const repeatsOut = (rec: LegFailure): boolean =>
+    rec.count >= REPEAT_FAILURES || (rec.progressedRuns ?? 0) >= PROGRESS_CEILING;
+
+/** A failure record that refuses its leg's run: repeated out (repeatsOut) on what is still the same plan. */
 const blocks = (rec: LegFailure | undefined, fp: string): rec is LegFailure =>
-    rec !== undefined && rec.count >= REPEAT_FAILURES && rec.planFingerprint === fp;
+    rec !== undefined && repeatsOut(rec) && rec.planFingerprint === fp;
 
 /** A record's signature as a RESULT reason says it. */
 const signature = (rec: Pick<LegFailure, 'phase' | 'reason'>) => `${rec.phase}: ${rec.reason}`;
 
-const repeatReason = (row: string, count: number, sig: string) =>
-    `leg ${row} failed the same way ${count} times in a row (${sig}); fix the plan or task and rerun, or pass --retry`;
+/** A repeated-out record's RESULT reason, `sig` the failure as said. */
+const repeatReason = (rec: LegFailure, sig: string) =>
+    `leg ${rec.leg} failed the same way ${
+        rec.count >= REPEAT_FAILURES
+            ? `${rec.count} times in a row`
+            : `${rec.progressedRuns} times in a row, gaining XP each time`
+    } (${sig}); fix the plan or task and rerun, or pass --retry`;
 
 export const RESUME = 'rerun the same command';
 
@@ -527,7 +549,7 @@ export interface RepeatBlock {
 
 /**
  * Whether a run starting now would be refused `repeat-failure`: the leg that would run, or a prep of it that would,
- * failed the same way REPEAT_FAILURES times in a row and `fingerprintOf` still matches its record. Pure, so the CLI
+ * repeated out (REPEAT_FAILURES, or PROGRESS_CEILING with XP gained) and `fingerprintOf` still matches its record. Pure, so the CLI
  * calls it before the route's one bank open as well as runRoute after. Without the bank (`bankKnown` false) an `until`
  * that reads it is unknown: a blocked leg's is taken as unmet (it was unmet at its last failures), an unblocked one's
  * ends the search (runRoute decides once the bank is read). A leg whose `requires` are unmet is not refused here: its
@@ -567,8 +589,7 @@ export function repeatFailureBlock(
 }
 
 /** A `repeat-failure` refusal's reason: the first blocking record. */
-export const repeatBlockReason = (b: RepeatBlock): string =>
-    repeatReason(b.rows[0]!.row, b.rows[0]!.rec.count, signature(b.rows[0]!.rec));
+export const repeatBlockReason = (b: RepeatBlock): string => repeatReason(b.rows[0]!.rec, signature(b.rows[0]!.rec));
 
 /**
  * The RESULT of a route refused `repeat-failure` before it started (the CLI's check before the bank open): no leg run,
@@ -723,17 +744,18 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         }
     };
     /**
-     * Records a run's end in the ledger and returns how many identical failures in a row it makes (0 for none): a
-     * `done` run clears its row; a failed, stuck or error one counts on from a record of the same signature and plan,
-     * else (or when it gained XP) starts at 1. A kill, or a cap the plan did not end `done`, is no failure: the record stays as it was.
+     * Records a run's end in the ledger and returns the failure record it leaves (null for none). A `done` run clears
+     * its row. A failed, stuck or error run of the same signature and plan as the record adds 1 to `count`, or when it
+     * gained XP sets `count` to 1 and adds 1 to `progressedRuns`; any other failure starts a record. A kill, or a cap
+     * the plan did not end `done`, is no failure: the record stays as it was.
      */
-    const noteEnd = async (lr: LegRun, r: PlanResult): Promise<number> => {
+    const noteEnd = async (lr: LegRun, r: PlanResult): Promise<LegFailure | null> => {
         const row = rowName(lr);
         if (r.status === 'done') {
             if (records.has(row)) await setRecord(row, null);
-            return 0;
+            return null;
         }
-        if (deps.killed?.() || capped(lr, r)) return 0;
+        if (deps.killed?.() || capped(lr, r)) return null;
         const phase = failedPhase(r);
         const reason = failureReason(r.reason);
         const planFingerprint = fingerprintOf(lr.leg, row);
@@ -746,23 +768,28 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         // a run that gained XP made progress: not the unproductive loop the cap is for
         const progressed = Object.values(r.xpGained).some(xp => xp > 0);
         const count = same && !progressed ? prev.count + 1 : 1;
-        await setRecord(row, { leg: row, phase, reason, count, planFingerprint, lastRunId: r.runId });
-        return count;
+        const progressedRuns = (same ? (prev.progressedRuns ?? 0) : 0) + (progressed ? 1 : 0);
+        const rec = { leg: row, phase, reason, count, progressedRuns, planFingerprint, lastRunId: r.runId };
+        await setRecord(row, rec);
+        return rec;
     };
-    /** The stop for a run that failed `count` times the same way in a row, once that is REPEAT_FAILURES. */
-    const repeated = (lr: LegRun, r: PlanResult, count: number): RouteResult | null =>
-        count >= REPEAT_FAILURES
+    /** The stop for a failed run whose record (noteEnd) has repeated out, else null. */
+    const repeated = (lr: LegRun, r: PlanResult, rec: LegFailure | null): RouteResult | null =>
+        rec && repeatsOut(rec)
             ? result(
                   'repeat-failure',
                   r.status,
                   lr.prepFor ?? lr.leg.name,
-                  repeatReason(rowName(lr), count, `${failedPhase(r)}: ${r.reason}`),
+                  repeatReason(rec, `${failedPhase(r)}: ${r.reason}`),
                   r.code,
               )
             : null;
 
     /** Runs one leg or prep (of `route.legs[index]`) and records it; returns its result and the view after it. */
-    const run = async (lr: LegRun, index: number): Promise<{ r: PlanResult; v: PlanView; repeats: number }> => {
+    const run = async (
+        lr: LegRun,
+        index: number,
+    ): Promise<{ r: PlanResult; v: PlanView; failure: LegFailure | null }> => {
         const before = readState().tick;
         runStart = before;
         if (lastEnd !== null) idle += Math.max(0, before - lastEnd);
@@ -801,7 +828,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         } catch (e) {
             warnings.push(`${row.leg}: journal line not written: ${errMessage(e)}`);
         }
-        const repeats = await noteEnd(lr, r);
+        const failure = await noteEnd(lr, r);
         let fp: Fingerprint | undefined;
         if (v && !lr.prepFor)
             try {
@@ -818,7 +845,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         });
         if (!v) throw lost;
         if (r.status !== 'done' || deps.underAttack?.()) await deps.epilogue?.(r);
-        return { r, v, repeats };
+        return { r, v, failure };
     };
     /** The leg run with the route's stops as they stand now, or a reached stop's reason. */
     const prepare = (spec: LegSpec, prepFor?: string): LegRun | string => {
@@ -850,7 +877,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
 
     /**
      * The `repeat-failure` refusal of a rerun, before anything acts (no row, no journal line): the leg that would run
-     * now, or one of its preps that would, failed the same way REPEAT_FAILURES times in a row, and its plan has not
+     * now, or one of its preps that would, repeated out (repeatsOut), and its plan has not
      * changed since. `--retry` resets that record to 0 instead, and the leg runs.
      */
     async function repeatBlock(): Promise<RouteResult | null> {
@@ -862,7 +889,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         });
         if (!block) return null;
         if (!deps.retry) return result('repeat-failure', 'failed', block.leg, repeatBlockReason(block));
-        for (const { row, rec } of block.rows) await setRecord(row, { ...rec, count: 0 });
+        for (const { row, rec } of block.rows) await setRecord(row, { ...rec, count: 0, progressedRuns: 0 });
         return null;
     }
 
@@ -891,11 +918,11 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
                 if (deps.killed?.()) return result('killed', 'stopped', leg.name, 'killed');
                 const lr = prepare(prep, leg.name);
                 if (typeof lr === 'string') return result('cap', 'stopped', leg.name, lr);
-                const { r, v, repeats } = await run(lr, index);
+                const { r, v, failure } = await run(lr, index);
                 const what = `prep "${prep.name}"`;
                 if (r.status !== 'done')
                     return (
-                        repeated(lr, r, repeats) ??
+                        repeated(lr, r, failure) ??
                         result('prep-failed', r.status, leg.name, `${what}: ${failReason(r)}`, r.code)
                     );
                 if (!prep.until(v))
@@ -912,10 +939,10 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             if (deps.killed?.()) return result('killed', 'stopped', leg.name, 'killed');
             const lr = prepare(leg);
             if (typeof lr === 'string') return result('cap', 'stopped', leg.name, lr);
-            const { r, v, repeats } = await run(lr, index);
+            const { r, v, failure } = await run(lr, index);
             if (r.status !== 'done')
                 return (
-                    repeated(lr, r, repeats) ?? result(failKind(r.status), r.status, leg.name, failReason(r), r.code)
+                    repeated(lr, r, failure) ?? result(failKind(r.status), r.status, leg.name, failReason(r), r.code)
                 );
             if (leg.until(v)) continue;
             if (capped(lr, r)) return result('cap', 'stopped', leg.name, r.reason);

@@ -14,6 +14,7 @@ import {
     type FailureLedger,
     failureReason,
     type Leg,
+    PROGRESS_CEILING,
     type LegFailure,
     type LegRun,
     nextLeg,
@@ -1287,7 +1288,30 @@ describe('runRoute repeat failures', () => {
         await rerun(ledger, failedIn('fight', 'no food'));
         const r = await rerun(ledger, failedIn('fight', 'no food', { xpGained: { Attack: 400 } }));
         expect(r.r.stop.kind).toBe('failed');
-        expect(ledger.records.get('attack')!.count).toBe(1);
+        expect(ledger.records.get('attack')).toMatchObject({ count: 1, progressedRuns: 1 });
+        // a run with no XP after it is the second unproductive one: the pair still stops
+        expect((await rerun(ledger, failedIn('fight', 'no food'))).r.stop.kind).toBe('repeat-failure');
+    });
+
+    test('identical failures that each gain XP stop at PROGRESS_CEILING, and the rerun is refused', async () => {
+        const ledger = memLedger();
+        const gaining = () => failedIn('fight', 'no food', { xpGained: { Attack: 1 } });
+        for (let i = 1; i < PROGRESS_CEILING; i++) expect((await rerun(ledger, gaining())).r.stop.kind).toBe('failed');
+        const last = (await rerun(ledger, gaining())).r;
+        expect(last.stop.kind).toBe('repeat-failure');
+        expect(last.stop.reason).toBe(
+            `leg attack failed the same way ${PROGRESS_CEILING} times in a row, gaining XP each time (fight: no food); fix the plan or task and rerun, or pass --retry`,
+        );
+        expect(ledger.records.get('attack')).toMatchObject({ count: 1, progressedRuns: PROGRESS_CEILING });
+        const refused = await rerun(ledger, gaining());
+        expect(refused.calls).toEqual([]);
+        expect(refused.r.stop.kind).toBe('repeat-failure');
+        // --retry resets both counters
+        await rerun(ledger, gaining(), { retry: true });
+        expect(ledger.records.get('attack')).toMatchObject({ count: 1, progressedRuns: 1 });
+        // another signature starts the ceiling again
+        await rerun(ledger, failedIn('fight', 'out of runes', { xpGained: { Attack: 1 } }));
+        expect(ledger.records.get('attack')).toMatchObject({ count: 1, progressedRuns: 1 });
     });
 
     test('a repeated stuck leg stops repeat-failure with its status stuck', async () => {

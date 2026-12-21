@@ -776,11 +776,14 @@ async function runRouteJob(
             ...(args.from !== undefined && { from: args.from }),
             bankKnown: false,
             records: failures.records,
-            // one that cannot be taken is '' here as in runRoute, which warns it
+            // one that cannot be taken is '' here as in runRoute (which warns it in the RESULT)
             fingerprintOf: spec => {
                 try {
                     return fingerprintOf(spec);
-                } catch {
+                } catch (e) {
+                    console.error(
+                        `run-task: route ${r.def.name}: leg ${spec.name}: fingerprint not taken: ${errMessage(e)}`,
+                    );
                     return '';
                 }
             },
