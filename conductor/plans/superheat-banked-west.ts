@@ -5,7 +5,7 @@
 // + 23 bank = 137 ticks (400 ms ticks), 1.54M Smithing and 2.18M Magic XP/h.
 import { definePlan, levelAtLeast, phase, type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
-import { bankAt, upTo, walk } from '@conductor/plans/lib/phases';
+import { bankAt, upTo, walk, wear } from '@conductor/plans/lib/phases';
 import { nearSpot } from '@conductor/plans/lib/view';
 import smithing from '@conductor/tasks/smithing';
 import spellItems from '@conductor/tasks/spell-items';
@@ -26,10 +26,15 @@ export default definePlan({
         { item: 'Nature rune', count: 30 },
         { item: 'Iron ore', count: 25 },
     ],
-    kit: [{ item: 'Hammer', count: 1 }],
+    kit: [
+        { item: 'Hammer', count: 1 },
+        { item: 'Staff of fire', count: 1 },
+    ],
     until: v => v.level('Magic') >= 99 && v.level('Smithing') >= 99,
     requires: { 'Magic 43+': v => v.level('Magic') >= 43, ...levelAtLeast('Smithing', 33) },
     phases: [
+        // The runes of the Magic leg left the Staff of air worn: the kit brings the Staff of fire, this wields it.
+        wear('wield-fire', ['Staff of fire'], v => v.inv('Staff of fire') > 0),
         phase(
             smithing,
             { mode: 'smith', bar: 'iron', product: 'platebody', quantity: 5, area: anvil },
