@@ -1157,7 +1157,7 @@ describe('Karamja: monkeys and the lesser demons under the volcano (a boat from 
     });
 
     test('the task ends with two more demons on the bot: they are fought out first (the engine refuses a boat talk under attack)', () => {
-        const ended = view({
+        const endedFight = view({
             task: null,
             at: [2833, 9563],
             coins: 30,
@@ -1165,14 +1165,14 @@ describe('Karamja: monkeys and the lesser demons under the volcano (a boat from 
             fighting: 'Lesser demon',
             last: { phase: 'fight-sparse', status: 'done' },
         });
-        expect(chosen(chaeldar, ended)).toBe('finish');
-        expect(paramsOf(chaeldar, ended)).toMatchObject({
+        expect(chosen(chaeldar, endedFight)).toBe('finish');
+        expect(paramsOf(chaeldar, endedFight)).toMatchObject({
             target: 'Lesser demon',
             area: spotOfKey('lesser demons').area,
         });
         // Nothing of the plan's near the bot, or a flag with no fight run behind it: not a finish fight.
         // Only what attacks the bot is fought (no next demon of the area), with the protection prayer on.
-        expect(paramsOf(chaeldar, ended)).toMatchObject({ onlyAttackers: true });
+        expect(paramsOf(chaeldar, endedFight)).toMatchObject({ onlyAttackers: true });
         const prayed = view({
             task: null,
             at: [2833, 9563],
@@ -1199,7 +1199,7 @@ describe('Karamja: monkeys and the lesser demons under the volcano (a boat from 
             state: { ...settled.state, nearbyNpcs: [{ targetIndex: PLAYER_TARGET_OFFSET, distance: 1 }] },
         } as PlanView;
         expect(chosen(chaeldar, turned)).toBe('finish');
-        expect(chosen(chaeldar, { ...ended, npcs: () => 0 } as PlanView)).toBe('settle');
+        expect(chosen(chaeldar, { ...endedFight, npcs: () => 0 } as PlanView)).toBe('settle');
         expect(chosen(chaeldar, view({ task: null, at: [2833, 9563], coins: 30, fighting: 'Lesser demon' }))).toBe(
             'settle',
         );
