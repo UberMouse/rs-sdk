@@ -12,14 +12,13 @@
 // Needs a Hammer, Bucket and Adamant pickaxe in the bank, and the 12000 coins plus the shop budget.
 import { definePlan, phase } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
+import { bankAt, buy, one, upTo, walk } from '@conductor/plans/lib/phases';
 import bank from '@conductor/tasks/bank';
 import crafting from '@conductor/tasks/crafting';
 import fill from '@conductor/tasks/fill';
 import mining from '@conductor/tasks/mining';
 import pickup from '@conductor/tasks/pickup';
-import shop from '@conductor/tasks/shop';
 import smithing from '@conductor/tasks/smithing';
-import travel from '@conductor/tasks/travel';
 
 const BANK = place('bank:draynor-bank').area(3);
 // The mid bank is Falador's: the Dwarven Mine trapdoor is one walk from it (from Edgeville the route runs through the Wilderness).
@@ -62,25 +61,20 @@ export default definePlan({
     ],
     phases: [
         // The bank walk needs the surface (a start upstairs in a manor or a dungeon has no bank in view).
-        phase(
-            travel,
-            { to: { x: BANK.x, z: BANK.z, level: 0 } },
-            { name: 'surface', when: v => v.floor !== 0 && v.runs('surface') === 0 },
-        ),
-        phase(
-            bank,
+        walk('surface', { x: BANK.x, z: BANK.z, level: 0 }, v => v.floor !== 0 && v.runs('surface') === 0),
+        bankAt(
+            'bank-start',
+            BANK,
             {
-                area: BANK,
-                depositAllExcept: KEEP,
-                withdraw: [
-                    { item: 'Hammer', count: 1 },
-                    { item: 'Bucket', count: 1 },
-                    { item: 'Coins', count: SHOP_BUDGET, upTo: true },
-                    { item: 'Adamant pickaxe', count: 1 },
-                    { item: 'Swordfish', count: TRIP_FOOD, upTo: true },
+                keep: KEEP,
+                take: [
+                    ...one('Hammer', 'Bucket'),
+                    upTo('Coins', SHOP_BUDGET),
+                    ...one('Adamant pickaxe'),
+                    upTo('Swordfish', TRIP_FOOD),
                 ],
             },
-            { name: 'bank-start', when: v => v.runs('bank-start') === 0 && v.inv('Hammer') === 0 },
+            v => v.runs('bank-start') === 0 && v.inv('Hammer') === 0,
         ),
         phase(
             bank,
@@ -111,18 +105,19 @@ export default definePlan({
                 when: v => v.inv('Steel bar') >= 6 && v.inv('Lobster pot') > 0 && v.inv("Wizard's mind bomb") > 0,
             },
         ),
-        phase(
-            shop,
-            { npc: 'Tostig', at: { x: 2906, z: 3537 }, buy: [{ item: "Wizard's mind bomb", count: 1 }] },
-            {
-                name: 'bomb',
-                when: v => v.inv('Steel bar') >= 6 && v.inv('Lobster pot') > 0 && v.inv("Wizard's mind bomb") === 0,
-            },
+        buy(
+            'bomb',
+            'Tostig',
+            { x: 2906, z: 3537 },
+            one("Wizard's mind bomb"),
+            v => v.inv('Steel bar') >= 6 && v.inv('Lobster pot') > 0 && v.inv("Wizard's mind bomb") === 0,
         ),
-        phase(
-            shop,
-            { npc: 'Gerrant', at: { x: 3013, z: 3225 }, buy: [{ item: 'Lobster pot', count: 1 }] },
-            { name: 'pot', when: v => v.inv('Steel bar') >= 6 && v.inv('Lobster pot') === 0 },
+        buy(
+            'pot',
+            'Gerrant',
+            { x: 3013, z: 3225 },
+            one('Lobster pot'),
+            v => v.inv('Steel bar') >= 6 && v.inv('Lobster pot') === 0,
         ),
         phase(
             smithing,
@@ -147,14 +142,11 @@ export default definePlan({
                 until: v => v.inv('Coal') >= 12,
             },
         ),
-        phase(
-            bank,
-            { area: MID_BANK, depositAllExcept: MID_KEEP },
-            {
-                name: 'bank-mid',
-                when: v =>
-                    v.runs('bank-mid') === 0 && v.inv('Unfired bowl') > 0 && v.inv('Silk') > 0 && v.inv('Plank') >= 3,
-            },
+        bankAt(
+            'bank-mid',
+            MID_BANK,
+            { keep: MID_KEEP },
+            v => v.runs('bank-mid') === 0 && v.inv('Unfired bowl') > 0 && v.inv('Silk') > 0 && v.inv('Plank') >= 3,
         ),
         phase(
             crafting,
@@ -166,11 +158,7 @@ export default definePlan({
                     (v.inv('Soft clay') > 0 || (v.inv('Clay') > 0 && v.inv('Bucket of water') > 0)),
             },
         ),
-        phase(
-            shop,
-            { npc: 'Thessalia', at: { x: 3204, z: 3417 }, buy: [{ item: 'Silk', count: 1 }] },
-            { name: 'silk', when: v => v.inv('Silk') === 0 },
-        ),
+        buy('silk', 'Thessalia', { x: 3204, z: 3417 }, one('Silk'), v => v.inv('Silk') === 0),
         phase(
             mining,
             { rock: 'clay', area: { x: 3180, z: 3372, radius: 8 }, onFull: 'stop' },
@@ -190,17 +178,16 @@ export default definePlan({
             { container: 'Bucket', area: { x: 3221, z: 3210, radius: 6 } },
             { name: 'fill', when: v => v.inv('Bucket') > 0 && v.inv('Unfired bowl') === 0 },
         ),
-        phase(
-            shop,
-            { npc: 'Shop keeper', at: { x: 3211, z: 3247 }, buy: [{ item: 'Bucket', count: 1 }] },
-            {
-                name: 'bucket',
-                when: v =>
-                    v.inv('Bucket') === 0 &&
-                    v.inv('Bucket of water') === 0 &&
-                    v.inv('Unfired bowl') === 0 &&
-                    v.inv('Soft clay') === 0,
-            },
+        buy(
+            'bucket',
+            'Shop keeper',
+            { x: 3211, z: 3247 },
+            one('Bucket'),
+            v =>
+                v.inv('Bucket') === 0 &&
+                v.inv('Bucket of water') === 0 &&
+                v.inv('Unfired bowl') === 0 &&
+                v.inv('Soft clay') === 0,
         ),
     ],
     until: v => v.runs('bank-final') > 0,
