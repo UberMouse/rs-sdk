@@ -6,10 +6,10 @@ import plan from '../../plans/gertrudes-cat';
 
 interface World {
     quest?: 'none' | 'started' | 'done';
-    held?: string[];
+    held?: readonly string[];
     floor?: number;
     /** Dialog pages seen, one line each. */
-    pages?: string[];
+    pages?: readonly string[];
     runs?: Record<string, number>;
     last?: { phase: string; status: 'done' | 'failed' };
     /** Gertrude reads reachable (her door open). */
