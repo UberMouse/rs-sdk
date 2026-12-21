@@ -243,6 +243,15 @@ describe('boundaries', () => {
         expect(compareBoundaries(c.state, LEGS).divergences).toEqual([]);
     });
 
+    test('a boundary whose leg was renamed between the runs (the route changed) diverges', () => {
+        const s = recordMain(
+            at({ shadowFingerprints: { 0: fp('a0', 12) } }),
+            update(0, 'done', { fingerprint: fp('a', 12) }),
+            LEGS,
+        );
+        expect(compareBoundaries(s, LEGS).divergences[0]!.diffs[0]).toMatch(/route changed/);
+    });
+
     test('a main leg that ended done with its until unmet is no boundary', () => {
         const end = ended('leg-incomplete', 'a', update(0, 'done', { fingerprint: fp('a', 1) }) as RouteStatusUpdate);
         expect(recordMain(at({}), end, LEGS).mainFingerprints).toEqual({});

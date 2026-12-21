@@ -257,7 +257,11 @@ export function compareBoundaries(
         const mine = state.shadowFingerprints[leg];
         if (!mine || compared.includes(leg)) continue;
         compared.push(leg);
-        const diffs = diffFingerprints(fp, mine);
+        // the same index naming another leg: the route file changed between the two runs, so the boundary is not the same
+        const diffs =
+            fp.afterLeg === mine.afterLeg
+                ? diffFingerprints(fp, mine)
+                : [`boundary after "${fp.afterLeg}" on main is after "${mine.afterLeg}" on the shadow (route changed)`];
         if (diffs.length) divergences.push({ leg, diffs });
     }
     const last = divergences.at(-1);
