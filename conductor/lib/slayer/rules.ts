@@ -19,6 +19,7 @@ import {
     type Gear,
     HARD,
     inMorytania,
+    type Isle,
     JAILER_COMBAT,
     JAIL_KEY,
     KALPHITE_SPOTS,
@@ -264,7 +265,11 @@ const carryUsed = (s: SlayerSpot, v: PlanView, item: string) =>
         (s.ladder.pastGate?.(v.x, v.z) === true && s.ladder.gateItems?.includes(item) === true) ||
         // The rope just used on the entrance: the climb that follows needs none.
         (item === s.ladder.down?.rope && v.lastDone('rope')));
-const carryDue = (s: SlayerSpot, v: PlanView) => (s.carry ?? []).some(i => v.inv(i) === 0 && !carryUsed(s, v, i));
+const onIsle = (isle: Isle, v: PlanView) => isle.inside(v.x, v.z);
+/** Coins a spot's boat legs still cost: both from the mainland, the way back once on the island. */
+const isleFare = (s: SlayerSpot, v: PlanView) => (s.isle ? s.isle.fare * (onIsle(s.isle, v) ? 1 : 2) : 0);
+const carryDue = (s: SlayerSpot, v: PlanView) =>
+    (s.carry ?? []).some(i => v.inv(i) === 0 && !carryUsed(s, v, i)) || v.inv(COINS) < isleFare(s, v);
 /** The item and gear the fight needs are in hand (what `ready` allows the plan to fetch is not yet). */
 const equipped = (s: SlayerSpot, v: PlanView) =>
     (s.item === undefined || v.inv(s.item) > 0) && (s.gear ?? []).every(g => gearHeld(g, v)) && !carryDue(s, v);
@@ -298,15 +303,26 @@ export function slayerRules(spec: SlayerPlanSpec) {
     const ladders = [
         ...new Map(spec.spots.flatMap(s => (s.ladder ? [[s.ladder.name, s.ladder] as const] : []))).values(),
     ];
+    const isles = [...new Map(spec.spots.flatMap(s => (s.isle ? [[s.isle.name, s.isle] as const] : []))).values()];
     /** The ladder whose dungeon the bot stands in. */
     const ladderHere = (v: PlanView) => ladders.find(l => insideLadder(l, v));
-    /** Not inside a ladder's dungeon: a walk out of one ends `no-connector` (its floor is off the graph). */
-    const outside = (v: PlanView) => ladderHere(v) === undefined;
+    /** The island of the plan's spots the bot stands on: no walk leaves it (a boat does). */
+    const isleHere = (v: PlanView) => isles.find(i => onIsle(i, v));
+    /** Not inside a ladder's dungeon or on an island: a walk out of one ends `no-connector` / `no-path` (its floor is off the graph). */
+    const outside = (v: PlanView) => ladderHere(v) === undefined && isleHere(v) === undefined;
     const rerolls = (s: SlayerSpot) => spec.reroll && !TURAEL_KINDS.includes(s.key);
 
+    /**
+     * The task just ended (the completion message) at a fight that left monsters of its kind on the bot (three lesser demons on one kill):
+     * the spot whose monster stands beside the bot. The `finish` fight takes them on, as the engine refuses a run begun under attack.
+     */
+    const leftover = (v: PlanView): SlayerSpot | undefined =>
+        v.slayer === null && inCombat(v) && v.last !== null && FIGHT_PHASES.includes(v.last.phase)
+            ? spec.spots.find(s => !s.ladder && v.npcs(s.target, 3) > 0)
+            : undefined;
     /** Something the bot can fight off stands beside it: the task's monster, or what hunts it on its way out of a ladder's dungeon. */
     const attackerNear = (v: PlanView) => {
-        const s = spotOf(v);
+        const s = spotOf(v) ?? leftover(v);
         if (s && !s.ladder && v.npcs(s.target, 3) > 0) return true;
         return (ladderHere(v)?.defend ?? []).some(n => v.npcs(n, 3) > 0);
     };
@@ -357,7 +373,9 @@ export function slayerRules(spec: SlayerPlanSpec) {
         (s.gear ?? []).every(g => gearGettable(g, v)) &&
         (s.quest === undefined || (v.questDone(s.quest) && !denied(v))) &&
         // The bank is unknown until seen open (`bankHasFood`'s convention): the restock finds out.
-        (s.carry ?? []).every(i => v.inv(i) > 0 || (v.bank(i) ?? 1) > 0 || carryUsed(s, v, i));
+        (s.carry ?? []).every(i => v.inv(i) > 0 || (v.bank(i) ?? 1) > 0 || carryUsed(s, v, i)) &&
+        // The boat's fare, there and back: in the pack, or the bank (unknown until seen: enough).
+        v.inv(COINS) + bankCoins(v) >= isleFare(s, v);
     const fightReady = (s: SlayerSpot, v: PlanView) =>
         v.slayer?.key === s.key && ready(s, v) && equipped(s, v) && foodN(v) >= minFood(s, v) && !recovering(v);
     /** The spot's fight is on: ready, and a quest spot is fought from Morytania (the barrier phases take the bot there). */
@@ -467,13 +485,17 @@ export function slayerRules(spec: SlayerPlanSpec) {
         if (toWithdraw === 0 && !runesHeld) return wanted;
         // Carry items are in KEEP too: the pack's count of them is `carry`'s, not twice.
         const kept = v.state.inventory.filter(i => KEEP.includes(i.name) && !carry.includes(i.name)).length;
-        return Math.min(wanted, INVENTORY_SLOTS - kept - toWithdraw - carry.length - RESERVED_SLOTS);
+        // The boat fare's coins take a slot too when an island spot is banked here and none are held (they are in KEEP, so `kept` has them otherwise).
+        const fareSlot = v.inv(COINS) === 0 && spec.spots.some(s => s.bank === id && s.isle) ? 1 : 0;
+        return Math.min(wanted, INVENTORY_SLOTS - kept - toWithdraw - carry.length - fareSlot - RESERVED_SLOTS);
     };
     /** The restock's bank params: up to the bank's `take` fish in all, the kinds in preference order, and one of each item the way into a spot banked there uses up. */
     const restockParams = (v: PlanView) => {
         const id = bankNow(v);
         const carry = carryAt(id);
         const take = foodTake(v, id);
+        // The fares of the island spots banked here, there and back: carried (no bank on the island) so the way out is paid.
+        const fares = Math.max(0, ...spec.spots.filter(s => s.bank === id && s.isle).map(s => s.isle!.fare * 2));
         return {
             area: bankArea(id),
             depositAllExcept: KEEP,
@@ -489,6 +511,9 @@ export function slayerRules(spec: SlayerPlanSpec) {
                 })),
                 ...FOOD.map(item => ({ item, count: take, upTo: true, fillTo: { items: FOOD, count: take } })),
                 ...carry.map(item => ({ item, count: 1, upTo: true, fillTo: { items: [item], count: 1 } })),
+                ...(fares > 0
+                    ? [{ item: COINS, count: fares, upTo: true, fillTo: { items: [COINS], count: fares } }]
+                    : []),
             ],
         };
     };
@@ -544,8 +569,11 @@ export function slayerRules(spec: SlayerPlanSpec) {
 
     return {
         spotOf,
+        leftover,
         ladders,
         ladderHere,
+        isles,
+        isleHere,
         outside,
         recovering,
         fledOnce,
@@ -590,7 +618,7 @@ export type SlayerRules = ReturnType<typeof slayerRules>;
 export function taskRequirement(spec: SlayerPlanSpec): string {
     const how = spec.reroll ? 'a spot or a Turael reroll' : 'a spot';
     const never = Object.entries(UNFIGHTABLE_KINDS).map(([k, why]) => `${k}: ${why}`);
-    return `a task with ${how} (${spec.spots.map(s => s.key).join(', ')}; never ${never.join('; ')})`;
+    return `a task with ${how} (${spec.spots.map(s => s.key).join(', ')}${never.length ? `; never ${never.join('; ')}` : ''})`;
 }
 
 /** The requirement entries a Slayer plan holds throughout. */

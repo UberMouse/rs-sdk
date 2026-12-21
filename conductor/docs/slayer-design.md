@@ -37,7 +37,7 @@ What the logs say about the earlier claims:
 - **Task choice**: the content has no cancel. Turael replaces any task that is **not** of his own kinds, and **cannot** replace one that is
   (`has_turael_task`, slayer_task.rs2); no other master replaces any held task. So a reroll is safe only if every kind he hands out is
   a task the bot can finish: dogs, which only a few plain monsters count (`slayer_category`: the East Ardougne guard dogs), have a spot.
-  Monkeys is a known-unfightable kind (`UNFIGHTABLE_KINDS`, lib/slayer/spots.ts: zoo pen fenced, Karamja has no inland path): it has no spot and a plan holding one stops with `plan requires`. The live failure ("plan requires a task with a spot", holding 40 Monkeys) was exactly this.
+  Monkeys used to be a known-unfightable kind (the live failure "plan requires a task with a spot", holding 40 Monkeys); they are now fought on Karamja (section 7), and `UNFIGHTABLE_KINDS` (lib/slayer/spots.ts) is empty: a kind with no spot goes there and ends a plan with `plan requires`.
 - **Banks**: the bank of the spot (Canifis for the Tower, Seers for the Fremennik dungeon, Falador west for Taverley, Draynor, Edgeville,
   East Ardougne); Zanaris only when something is due there.
 - **Gear, food, prayer**: flick the protection prayer of the monster's attack style (melee for most, magic for infernal mages, none for
@@ -97,7 +97,7 @@ which params, and the spot tables against the content).
 - **Anti-dragon shield**: a dragon task wears it when the pack holds it (`wear` of the fight; the one-handed sword leaves the slot free, and
   `regear` puts the kite shield back only when the slot holds the bot's own kit). It is not in any shop; the plan never fetches it.
 - **Offensive prayers**: the protection and Ultimate Strength (Prayer 31) flick together (`PRAYER_SET_FLICK` in `lib/slayer/rules.ts` is the switch).
-- **Known gap**: Monkeys is a known-unfightable kind (see above); the guard dogs (East Ardougne, outdoors) work.
+- **Island spots**: Karamja (monkeys, lesser demons) is section 7; the guard dogs (East Ardougne, outdoors) work.
 - **Long walks**: the Fremennik dungeon spots have a `via` (the cave mouth), a repeatable step, as one combat walk from Zanaris ran over its
   budget and failed the fight run once.
 
@@ -123,3 +123,18 @@ The old figure is a failed run; the gain is mostly that the new plan keeps going
   the shop at the content price.
 - Computed params parse against the task's schema in each state of a table of states.
 - A plan has fewer than 40 phases.
+
+## 7. Karamja: spots across the water (monkeys, lesser demons)
+
+No walk takes a ship (learnings/ships.md), so an island spot is a `SlayerSpot.isle` (lib/slayer/spots.ts `Isle`: a box that says which tiles are on it, a fare and two
+boat `Leg`s). Four phases make the crossing, `disembark` (the gangplank, first of all: nothing else is done on a deck), `sail-in` (the talk with the
+sailor, once the spot's fish and fare are in the pack), `via` (a tile to walk on to: Karamja's walk from Musa Point is longer than one combat walk) and `sail-home`
+(the customs officer, whenever the island has nothing left to fight: the task is done or is not an island one, the fish ran under the spot's minimum, a fight
+was lost). `outside(v)` is false on the island, so nothing there tries a walk to a bank (it ends `no-path`), and `flee` runs to the quay instead.
+
+- No bank on Karamja: the restock at Draynor carries the fares there and back (60 coins, `isleFare`: 30 once on the island), a spot is `ready` only when the pack
+  or the bank holds them, and the food is carried (`take`/`min` of the spot).
+- Monkeys (Turael's kind, so every plan fights them): the three spawns by the volcano's road (2873-2877, 3148-3154 and (2879,3161)), area radius 22; the
+  Brimhaven ones and the zoo are not used. Wiki's jungle spawn east of Tai Bwo (2893-2909, 3077-3084) has 3 of its 6 monkeys in the Shaikahan's cage (unreachable).
+- Lesser demons (Chaeldar 9, Vannaka): the dungeon under the volcano through the `volcano_entrance` connector, which the walker plans; level 82, 79 HP, floor
+  combat 90 (three on the bot without the protection prayer took 50 HP in half a minute).

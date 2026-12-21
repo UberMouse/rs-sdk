@@ -15,6 +15,8 @@ import {
     EARMUFFS,
     FREMENNIK_SPOTS,
     KALPHITE_SPOTS,
+    KARAMJA,
+    KARAMJA_SPOTS,
     LEAF_BLADED_SPEAR,
     MIRROR_SHIELD,
     NOSE_PEG,
@@ -177,6 +179,7 @@ const ALL_SPOTS = [
     ...SPECTER_SPOTS,
     ...FREMENNIK_SPOTS,
     ...KALPHITE_SPOTS,
+    ...KARAMJA_SPOTS,
 ];
 const spotsOf = (plan: PlanDef) =>
     (plan === chaeldar ? chaeldarSpec : plan === turael ? turaelSpec : vannakaSpec).spots;
@@ -277,14 +280,14 @@ describe('choosing the phase', () => {
         expect(spotOfKey('dogs').target).toBe('Guard dog');
     });
 
-    test('Monkeys is known-unfightable: no spot, and a Monkeys task ends the Turael and Chaeldar plans cleanly', () => {
-        expect(UNFIGHTABLE_KINDS.monkeys).toBeString();
-        expect(ALL_SPOTS.some(sp => sp.key === 'monkeys')).toBe(false);
+    test('Monkeys has a spot on Karamja (the boat from Port Sarim, then the road by the volcano): nothing is left unfightable', () => {
+        expect(UNFIGHTABLE_KINDS).toEqual({});
+        expect(spotOfKey('monkeys')).toMatchObject({ target: 'Monkey', isle: KARAMJA });
         for (const plan of [turael, chaeldar]) {
             const spec = plan === turael ? turaelSpec : chaeldarSpec;
             const label = taskRequirement(spec);
-            expect(label).toContain('never monkeys: ' + UNFIGHTABLE_KINDS.monkeys);
-            expect(plan.requires![label]!(view({ task: 'Monkeys', combat: 120 }))).toBe(false);
+            expect(label).not.toContain('never');
+            expect(plan.requires![label]!(view({ task: 'Monkeys', combat: 120 }))).toBe(true);
         }
     });
 
@@ -973,7 +976,6 @@ describe("slayer-chaeldar against the content's own list", () => {
             'iron dragons',
             'steel dragons',
             'greater demons',
-            'lesser demons',
             'trolls',
             'dagannoth',
             'elves',
@@ -1044,5 +1046,163 @@ describe('banking is kept to what the fight needs', () => {
         const base = { ...GOBLINS, bankFish: 40 };
         expect(chosen(chaeldar, view({ ...base, fish: 12 }))).not.toBe('topup');
         expect(chosen(chaeldar, view({ ...base, fish: 0 }))).not.toBe('fight');
+    });
+});
+
+describe('Karamja: monkeys and the lesser demons under the volcano (a boat from Port Sarim, no bank there)', () => {
+    const PORT_SARIM: [number, number] = [3030, 3218];
+    const MUSA: [number, number] = [2956, 3143];
+    const COINS60 = { coins: 60, combat: 120 };
+
+    test('every spot of the island is reached by the boat and its fare is carried: a pack short of both legs restocks coins first', () => {
+        const v = view({ task: 'Monkeys', at: PORT_SARIM, coins: 30, combat: 120, bankFish: 40, bankCoins: 5000 });
+        expect(chosen(turael, v)).toBe('restock');
+        expect(paramsOf(turael, v).withdraw).toContainEqual({
+            item: 'Coins',
+            count: 60,
+            upTo: true,
+            fillTo: { items: ['Coins'], count: 60 },
+        });
+    });
+
+    test('with the fare in the pack the bot talks to the Port Sarim sailor, paying the way in', () => {
+        const v = view({ task: 'Monkeys', at: PORT_SARIM, ...COINS60 });
+        expect(chosen(turael, v)).toBe('sail-in');
+        expect(paramsOf(turael, v)).toMatchObject({
+            npc: 'Captain Tobias',
+            choices: ['Yes please'],
+            travels: true,
+        });
+    });
+
+    test('no fare in the pack or the bank: the task is not fightable (a Turael kind ends the plan, a lesser demon is rerolled)', () => {
+        const none = { at: PORT_SARIM, coins: 0, combat: 120, bankCoins: 0, bankFish: 40 };
+        expect(turael.requires![taskRequirement(turaelSpec)]!(view({ task: 'Monkeys', ...none }))).toBe(false);
+        expect(chosen(chaeldar, view({ task: 'Lesser Demons', ...none }))).toBe('reroll');
+    });
+
+    test('on the ship deck the gangplank is crossed first, at the deck the ship landed on', () => {
+        for (const [at, plank] of [
+            [MUSA, KARAMJA.in.gangplank],
+            [[3032, 3217], KARAMJA.out.gangplank],
+        ] as const) {
+            const v = view({ task: 'Monkeys', at: [...at], level: 1, ...COINS60 });
+            expect(chosen(turael, v)).toBe('disembark');
+            expect(paramsOf(turael, v)).toMatchObject({ name: '^Gangplank$', tile: { ...plank, level: 1 } });
+        }
+    });
+
+    test('on Karamja the monkeys are walked to by a via, then fought as a sparse spot with their area', () => {
+        const far = view({ task: 'Monkeys', at: MUSA, level: 0, coins: 30, combat: 120 });
+        expect(chosen(turael, far)).toBe('via');
+        expect(paramsOf(turael, far)).toMatchObject({ to: { x: 2877, z: 3156 } });
+        const near = view({ task: 'Monkeys', at: [2878, 3157], coins: 30, combat: 120 });
+        expect(chosen(turael, near)).toBe('fight-sparse');
+        expect(paramsOf(turael, near)).toMatchObject({
+            target: 'Monkey',
+            area: spotOfKey('monkeys').area,
+            respawnWaitTicks: 74,
+        });
+    });
+
+    test("the monkeys' area holds every spawn of the wiki page with the wander range", () => {
+        const a = spotOfKey('monkeys').area;
+        // The (2875,3151) box x 2873-2877, z 3148-3154 and the single spawn (2879,3161), each wandering 11.
+        for (const [x, z] of [
+            [2873, 3148],
+            [2877, 3154],
+            [2879, 3161],
+        ] as [number, number][])
+            expect(Math.hypot(x - a.x, z - a.z) + 0).toBeLessThanOrEqual(a.radius);
+    });
+
+    test('the lesser demons are fought flicked against melee from the dungeon, with their six spawns inside the area', () => {
+        const a = spotOfKey('lesser demons').area;
+        for (const [x, z] of [
+            [2831, 9552],
+            [2843, 9568],
+        ] as [number, number][])
+            expect(Math.hypot(x - a.x, z - a.z)).toBeLessThanOrEqual(a.radius - 6);
+        const v = view({ task: 'Lesser Demons', at: [2837, 9565], coins: 30, combat: 126, prayer: { points: 40 } });
+        expect(chosen(chaeldar, v)).toBe('fight-sparse');
+        expect(paramsOf(chaeldar, v)).toMatchObject({
+            target: 'Lesser demon',
+            flick: 'Protect from Melee',
+            prayers: ['Protect from Melee', 'Ultimate Strength'],
+        });
+        // Not before the way in: from the surface of Karamja the entrance is walked to first.
+        expect(chosen(chaeldar, view({ task: 'Lesser Demons', at: MUSA, coins: 30, combat: 126 }))).toBe('via');
+        // Below the floor the task is rerolled at Turael on the mainland.
+        expect(chosen(chaeldar, view({ task: 'Lesser Demons', at: PORT_SARIM, ...COINS60, combat: 80 }))).toBe(
+            'reroll',
+        );
+    });
+
+    test('Vannaka hands out lesser demons too, and fights them', () => {
+        expect(vannakaSpec.spots.map(sp => sp.key)).toContain('lesser demons');
+        expect(chosen(vannaka, view({ task: 'Lesser Demons', at: PORT_SARIM, ...COINS60 }))).toBe('sail-in');
+    });
+
+    test('on the island with nothing to fight (task done, no fish) the boat home is taken, not a walk to the bank', () => {
+        const done = view({ task: null, at: [2900, 3150], coins: 30, combat: 120 });
+        expect(chosen(turael, done)).toBe('sail-home');
+        expect(paramsOf(turael, done)).toMatchObject({ npc: 'Customs officer', travels: true });
+        // Out of fish (the walk to the bank is not planned from there): same.
+        expect(chosen(turael, view({ task: 'Monkeys', at: [2878, 3157], fish: 0, coins: 30, combat: 120 }))).toBe(
+            'sail-home',
+        );
+        // With the wrong task for the island, too.
+        expect(chosen(turael, view({ task: 'Goblins', at: [2878, 3157], coins: 30, combat: 120 }))).toBe('sail-home');
+    });
+
+    test('the task ends with two more demons on the bot: they are fought out first (the engine refuses a boat talk under attack)', () => {
+        const ended = view({
+            task: null,
+            at: [2833, 9563],
+            coins: 30,
+            combat: 126,
+            fighting: 'Lesser demon',
+            last: { phase: 'fight-sparse', status: 'done' },
+        });
+        expect(chosen(chaeldar, ended)).toBe('finish');
+        expect(paramsOf(chaeldar, ended)).toMatchObject({
+            target: 'Lesser demon',
+            area: spotOfKey('lesser demons').area,
+        });
+        // Nothing of the plan's near the bot, or a flag with no fight run behind it: not a finish fight.
+        expect(chosen(chaeldar, { ...ended, npcs: () => 0 } as PlanView)).toBe('settle');
+        expect(chosen(chaeldar, view({ task: null, at: [2833, 9563], coins: 30, fighting: 'Lesser demon' }))).toBe(
+            'settle',
+        );
+    });
+
+    test('a lost fight on the island flees to the quay, not the bank', () => {
+        const v = view({
+            task: 'Lesser Demons',
+            at: [2837, 9560],
+            coins: 30,
+            combat: 126,
+            fish: 1,
+            fighting: 'Lesser demon',
+        });
+        expect(chosen(chaeldar, v)).toBe('flee');
+        expect(paramsOf(chaeldar, v)).toMatchObject({ to: { x: 2954, z: 3147 }, flee: true });
+    });
+
+    test('Karamja is the island of its box: the volcano dungeon and the surface, not Port Sarim, Crandor or the Taverley dungeon', () => {
+        for (const [x, z] of [
+            [2956, 3143],
+            [2877, 3156],
+            [2837, 9560],
+            [2775, 3234],
+        ] as [number, number][])
+            expect(KARAMJA.inside(x, z), `${x},${z}`).toBe(true);
+        for (const [x, z] of [
+            [3028, 3216],
+            [2835, 3279],
+            [2898, 9766],
+            [2679, 3275],
+        ] as [number, number][])
+            expect(KARAMJA.inside(x, z), `${x},${z}`).toBe(false);
     });
 });

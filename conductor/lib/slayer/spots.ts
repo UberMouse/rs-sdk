@@ -39,6 +39,30 @@ export interface SlayerSpot {
     via?: Via;
     /** How far above the bot's combat level the monster may stand (the combat task's `maxLevelGap`). */
     gap?: number;
+    /** An island the spot is on, reached by a boat the walker does not take: the plan sails in, fights and sails back to the bank. */
+    isle?: Isle;
+}
+
+/** One boat leg: the sailor to talk to, and where the ship lands (its deck on floor 1, and the gangplank that leads off it). */
+export interface Leg {
+    /** The sailor (or customs officer) to talk to, and where to stand to do it. */
+    sailor: { npc: string; at: { x: number; z: number; tolerance: number }; choices: string[] };
+    /** The deck the ship arrives on (floor 1) and its gangplank tile: `Cross` lands on the quay. */
+    deck: { x: number; z: number };
+    gangplank: { x: number; z: number };
+}
+
+/**
+ * An island whose spots are off the walker's graph: no walk takes a ship (learnings/ships.md). `in` is the leg from the mainland
+ * dock to the island, `out` the way back; each costs `fare` coins and the plan carries both before it sails.
+ */
+export interface Isle {
+    name: string;
+    /** Whether a tile is on the island: its surface and the dungeon under it (underground tiles are 6400 north of the surface above). */
+    inside(x: number, z: number): boolean;
+    fare: number;
+    in: Leg;
+    out: Leg;
 }
 
 /** A piece of Slayer-shop gear: a wearable is bought once and worn by the fight; a `stack` (bags of salt) is bought `take` at a time when fewer than `min` are left. */
@@ -127,6 +151,35 @@ const KALPHITE_LAIR: Ladder = {
     defend: [],
 };
 
+/**
+ * Karamja, from Port Sarim to Musa Point and back (learnings/ships.md; captain Tobias and the customs officer, 30 coins each way).
+ * Its box is the whole island: the surface from Brimhaven (x 2740) to Musa Point and the volcano dungeon beneath it; the ship's
+ * deck at Port Sarim is outside it, so a bot there is on the mainland. Crandor (z above 3250), Entrana and Port Sarim are not on it.
+ */
+export const KARAMJA: Isle = {
+    name: 'karamja',
+    inside: (x, z) => {
+        const sz = z >= 6400 ? z - 6400 : z;
+        return x >= 2740 && x <= 2995 && sz >= 2880 && sz <= 3250;
+    },
+    fare: 30,
+    in: {
+        sailor: { npc: 'Captain Tobias', at: { x: 3028, z: 3216, tolerance: 3 }, choices: ['Yes please'] },
+        deck: { x: 2956, z: 3143 },
+        gangplank: { x: 2956, z: 3144 },
+    },
+    out: {
+        // The customs officer on Musa Point's quay; the boat leaves from the south-east.
+        sailor: {
+            npc: 'Customs officer',
+            at: { x: 2954, z: 3147, tolerance: 2 },
+            choices: ['Can I journey', 'Search away', '^Ok'],
+        },
+        deck: { x: 3032, z: 3217 },
+        gangplank: { x: 3031, z: 3217 },
+    },
+};
+
 export type BankId =
     | 'al-kharid-bank'
     | 'edgeville-bank'
@@ -147,6 +200,13 @@ export const FALADOR_VIA: Via = {
     z: 3355,
     pending: v => v.z < 9000 && v.x > 3012 + 60,
 };
+/** A tile on Karamja to walk to first, from the dock: the combat walk would take the whole way from Musa Point in one step. */
+const karamjaVia = (x: number, z: number, radius: number): Via => ({
+    x,
+    z,
+    level: 0,
+    pending: v => KARAMJA.inside(v.x, v.z) && v.floor === 0 && !v.within({ x, z, radius, level: 0 }),
+});
 const TOWER_GROUND_VIA: Via = {
     x: 3420,
     z: 3556,
@@ -537,6 +597,34 @@ export const FREMENNIK_SPOTS: SlayerSpot[] = [
 ];
 
 /**
+ * Lesser demons (Chaeldar and Vannaka; combat 60 for the task): the six spawns under Karamja's volcano (wiki/places/karamja-volcano-dungeon.md,
+ * x 2831-2843, z 9552-9568, wander 6), level 82 with 79 HP, slash, not aggressive. The dungeon is a crossing of the world index (its
+ * `volcano_entrance` connector at (2856,3168)), so the walker plans the way in from Musa Point; the Taverley ones (caged) are not used.
+ * Deadly red spiders and skeletons stand north of them (z 9566 and up), and with three demons on the bot an unprotected fight cost 50 HP
+ * in half a minute: the floor is above hellhounds'. No bank on Karamja: the fish are carried, the way out is the rope at (2856,9569).
+ */
+const LESSER_DEMON_COMBAT = 90;
+export const KARAMJA_SPOTS: SlayerSpot[] = [
+    {
+        key: 'lesser demons',
+        target: 'Lesser demon',
+        area: { x: 2837, z: 9560, radius: 24 },
+        bank: 'draynor-bank',
+        minCombat: LESSER_DEMON_COMBAT,
+        food: { take: 20, min: 8 },
+        respawn: 60,
+        isle: KARAMJA,
+        via: {
+            x: 2856,
+            z: 3166,
+            level: 0,
+            pending: v =>
+                KARAMJA.inside(v.x, v.z) && v.z < 6400 && !v.within({ x: 2856, z: 3166, radius: 45, level: 0 }),
+        },
+    },
+];
+
+/**
  * What only Chaeldar hands out (skill_slayer/configs/slayer_master_tasks.dbrow chaeldar_task_table), beside the spots of
  * Vannaka and Turael she shares: cave crawlers in the Fremennik Slayer Dungeon, black demons in the Taverley Dungeon (level 172).
  * Not fought, and rerolled: gargoyles, and the Slayer Tower's second floor (nechryael 80, abyssal demons 85): see plans/slayer-chaeldar.ts.
@@ -691,6 +779,20 @@ export const TURAEL_SPOTS: SlayerSpot[] = [
         respawn: 100,
         via: FALADOR_VIA,
     },
+    // Karamja's monkeys (wiki/npcs/monkey.md): three spawns beside the volcano's road (x 2873-2877, z 3148-3154, and (2879,3161)), level 3,
+    // roaming 11 tiles; reached from Musa Point on foot (the zoo pen of East Ardougne is fenced, and the jungle spawns east of the
+    // Tai Bwo road share a cage with the Shaikahan). Snakes (5) and scorpions (14) stand among them, none hunts a combat-30 bot.
+    {
+        key: 'monkeys',
+        target: 'Monkey',
+        area: { x: 2877, z: 3156, radius: 22 },
+        bank: 'draynor-bank',
+        minCombat: 30,
+        food: EASY,
+        respawn: 74,
+        isle: KARAMJA,
+        via: karamjaVia(2877, 3156, 30),
+    },
     // The guard and wild dogs: only a few plain monsters carry that Turael kind (slayer_category in the content). A Turael task of a
     // kind cannot be rerolled (slayer_task.rs2 has_turael_task) or swapped by another master, so a Turael reroll is only safe while
     // every kind he hands out has a spot here or is listed in UNFIGHTABLE_KINDS (the tests check it).
@@ -722,9 +824,7 @@ export const TURAEL_SPOTS: SlayerSpot[] = [
  * Turael kinds no plan can fight, with why: they have no spot, so a task of one ends a plan with `plan requires` naming the kind
  * (the coverage lint skips them). Add a spot and remove the entry when a way in is built.
  */
-export const UNFIGHTABLE_KINDS: Readonly<Record<string, string>> = {
-    monkeys: 'zoo pen fenced, Karamja has no inland path',
-};
+export const UNFIGHTABLE_KINDS: Readonly<Record<string, string>> = {};
 
 /** The task kinds Turael hands out: he rerolls only a task that is not one of these (slayer_task.rs2 has_turael_task). */
 export const TURAEL_KINDS: readonly string[] = [

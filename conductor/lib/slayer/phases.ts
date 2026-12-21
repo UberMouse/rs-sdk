@@ -30,6 +30,7 @@ import {
     inMorytania,
     inPaterdomusDungeon,
     JAIL_KEY,
+    type Leg,
     type SlayerSpot,
 } from './spots';
 import {
@@ -212,17 +213,39 @@ const sparse = (s: SlayerSpot) => (s.respawn ?? 0) >= 60;
 /** A dragon task: an Anti-dragon shield in the pack is worn against the breath (the one-handed weapon leaves the slot free). */
 const DRAGON_TASK = /dragon/;
 
+/** The most kills a finish fight makes of the monsters a finished task left on the bot (a few stand beside it). */
+const LEFTOVER_KILLS = 3;
+
 /** Ticks the bot waits for the combat flag to drop when nothing it can fight is on it (poison keeps it set between hits). */
 const SETTLE_TICKS = 40;
+
+/** The phase that takes a bot off a ship's deck. */
+const DISEMBARK_PHASE = 'disembark';
+const SAIL_HOME_PHASE = 'sail-home';
+const SAIL_IN_PHASE = 'sail-in';
+/** The boat legs of the plan's islands whose deck (floor 1) the bot stands on, if any. */
+const deckLeg = (r: SlayerRules, v: PlanView): Leg | undefined =>
+    r.isles
+        .flatMap(i => [i.in, i.out])
+        .find(l => v.within({ x: l.deck.x, z: l.deck.z, radius: DECK_RADIUS, level: 1 }));
+/** Tiles around a ship's arrival tile that count as on its deck. */
+const DECK_RADIUS = 5;
+/** The sailor's talk: walks to him, pays the fare and sails (the game puts the bot on the destination deck). */
+const sail = (leg: Leg) => ({
+    npc: leg.sailor.npc,
+    at: leg.sailor.at,
+    choices: leg.sailor.choices,
+    travels: true,
+});
 
 /** The phases that work Slayer tasks off, in the order a plan runs them. */
 export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
     const r = slayerRules(spec);
     const spotNow = (v: PlanView) => r.spotOf(v)!;
-    /** The spot a finish fight is at: the task's, or from inside a ladder's dungeon its first spot (what hunts the bot there). */
+    /** The spot a finish fight is at: the task's (or the monsters left on the bot when it ended), or from inside a ladder's dungeon its first spot (what hunts the bot there). */
     const finishSpot = (v: PlanView) => {
         const l = r.ladderHere(v);
-        return l ? spec.spots.find(s => s.ladder === l) : r.spotOf(v);
+        return l ? spec.spots.find(s => s.ladder === l) : (r.spotOf(v) ?? r.leftover(v));
     };
     const shopAt = { x: SLAYER_MASTERS[spec.master].x, z: SLAYER_MASTERS[spec.master].z };
     const quests = spec.spots.some(s => s.quest !== undefined);
@@ -256,6 +279,23 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             },
         ),
     ];
+    // The ship's deck (floor 1) after a talk with a sailor: the gangplank leads off it, first of all (nothing else is done on a deck).
+    if (r.isles.length)
+        phases.push(
+            phase(
+                interact,
+                v => {
+                    const l = deckLeg(r, v)!;
+                    return {
+                        target: 'loc' as const,
+                        name: '^Gangplank$',
+                        option: '^Cross$',
+                        tile: { ...l.gangplank, level: 1 },
+                    };
+                },
+                { name: DISEMBARK_PHASE, when: v => deckLeg(r, v) !== undefined, maxFails: 3 },
+            ),
+        );
     phases.push(
         // Down to the last fish, or a lost fight, with something still hitting the bot: run for the bank (or the dungeon's ladder) until
         // out of combat. The restock walk and a ladder climb are refused in combat, and the low-hp guard fails a plain walk with no food.
@@ -263,9 +303,13 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             travel,
             v => {
                 const l = r.ladderHere(v);
-                const to = l
-                    ? { ...l.foot, ...(l.footLevel !== undefined && { level: l.footLevel }) }
-                    : bankArea(r.bankNow(v));
+                const isle = r.isleHere(v);
+                // On an island no walk reaches the bank: the way out is the boat, from the quay.
+                const to = isle
+                    ? { ...isle.out.sailor.at, level: 0 }
+                    : l
+                      ? { ...l.foot, ...(l.footLevel !== undefined && { level: l.footLevel }) }
+                      : bankArea(r.bankNow(v));
                 return {
                     to: { x: to.x, z: to.z, ...(to.level !== undefined && { level: to.level }) },
                     tolerance: l ? 2 : 4,
@@ -294,6 +338,8 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                     eatBelow: 0.5,
                     area: s.area,
                     maxLevelGap: s.ladder ? 60 : (s.gap ?? 60),
+                    // What a finished task left on the bot is a few kills, not the spot: the fight takes the next demon of the area otherwise.
+                    ...(r.leftover(v) && { kills: LEFTOVER_KILLS }),
                     ...prayerParams(s.attack, v),
                 };
             },
@@ -325,6 +371,22 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             },
         ),
     );
+    if (r.isles.length)
+        phases.push(
+            // On an island with nothing to fight there (the task is done or not fought here, the fish are low, a fight was lost): the
+            // boat back, since no walk leaves it and the bank is on the mainland. Out of combat only: the talk is refused in one.
+            phase(talk, v => sail(r.isleHere(v)!.out), {
+                name: SAIL_HOME_PHASE,
+                when: v => {
+                    const isle = r.isleHere(v);
+                    const s = r.spotOf(v);
+                    return (
+                        isle !== undefined && v.floor === 0 && !inCombat(v) && !(s?.isle === isle && r.fightOn(s, v))
+                    );
+                },
+                maxFails: 3,
+            }),
+        );
     if (spec.master === 'Chaeldar')
         phases.push(
             phase(
@@ -505,6 +567,25 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             onFail: 'continue',
             maxFails: 3,
         }),
+        // An island spot, stocked and ready on the mainland: the boat over (its fare is in the pack: `carryDue`).
+        ...(r.isles.length
+            ? [
+                  phase(talk, v => sail(r.spotOf(v)!.isle!.in), {
+                      name: SAIL_IN_PHASE,
+                      when: v => {
+                          const s = r.spotOf(v);
+                          return (
+                              s?.isle !== undefined &&
+                              r.fightOn(s, v) &&
+                              r.isleHere(v) === undefined &&
+                              deckLeg(r, v) === undefined &&
+                              !inCombat(v)
+                          );
+                      },
+                      maxFails: 3,
+                  }),
+              ]
+            : []),
         // The way in that the walker cannot plan: a tile to go to first, by `travel`, while the spot's `via.pending` holds.
         phase(
             travel,

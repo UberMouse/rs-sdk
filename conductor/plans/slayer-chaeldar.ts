@@ -3,8 +3,9 @@
 // game said (`v.slayer`, lib/slayer.ts); the plan's few phases compute their params from it (lib/slayer/phases.ts) and each monster
 // is a row of lib/slayer/spots.ts: the spot with its bank, gear and combat floor. A task with no spot here is replaced at Turael
 // (Burthorpe), who offers his easy list instead of any task that is not one of his own kinds: that task is then fought here too
-// (plans/slayer-turael.ts). Every kind he hands out has a spot here but monkeys (UNFIGHTABLE_KINDS in lib/slayer/spots.ts: the plan ends `plan requires ...`),
-// as a task of his own kind can be neither rerolled nor swapped by another master (slayer_task.rs2 has_turael_task). Chaeldar never assigns Monkeys.
+// (plans/slayer-turael.ts). Every kind he hands out has a spot here (a task of his own kind can be neither rerolled nor swapped by another
+// master, slayer_task.rs2 has_turael_task); a kind that ever has none is listed in UNFIGHTABLE_KINDS (lib/slayer/spots.ts) and ends the plan `plan requires ...`.
+// Chaeldar never assigns Monkeys.
 // Chaeldar has no points and no skips; her list is skill_slayer/configs/slayer_master_tasks.dbrow chaeldar_task_table.
 //
 // Zanaris: the Lumbridge Swamp shed door leads in with the Dramen staff WORN, and the ladder at (3222,9588) leads out beside
@@ -14,14 +15,18 @@
 //
 // Fought (Chaeldar's list): hellhounds and baby blue dragons (Taverley, Dusty key), basilisks, cockatrice, pyrefiends, jellies,
 // turoth, kurask, rockslugs and cave crawlers (Fremennik Slayer Dungeon, with the Slayer gear they need), black demons (Taverley,
-// Dusty key), and with Priest in Peril done the Slayer Tower: bloodveld, infernal mages, aberrant specters, banshees, crawling
+// Dusty key), lesser demons (under Karamja's volcano: the Port Sarim boat, 30 coins each way, no bank there, see below), and with Priest in Peril done the Slayer Tower: bloodveld, infernal mages, aberrant specters, banshees, crawling
 // hands (ground floor). Fought (Turael's list, after a reroll): goblins, cows, birds, scorpions, dwarves, zombies, skeletons, rats,
-// spiders, bats, ghosts, bears, wolves, werewolves. Kalphite (Turael's own kind, which he cannot take back) is fought in the Kalphite Lair
+// spiders, bats, ghosts, bears, wolves, werewolves, monkeys (Karamja). Kalphite (Turael's own kind, which he cannot take back) is fought in the Kalphite Lair
 // (combat 100+): a Rope on the tunnel entrance and a Shantay pass for the desert gate are withdrawn at the Al Kharid bank, one of each a
 // trip, and used up on the way in; with neither in the pack or the bank the plan ends `plan requires ...` on that task.
 // Not fought, replaced at Turael: nechryael and abyssal demons (the Tower's second floor: too costly in fish live), gargoyles (need a
-// crush weapon and more fish than the plan carries), fire giants, trolls and dragons (no walker route), lesser demons (caged), the quest
+// crush weapon and more fish than the plan carries), fire giants, trolls and dragons (no walker route), the quest
 // tasks, and any task whose Slayer level, combat floor or coins the bot lacks. Figures: wiki/skills/slayer.md, learnings/hazards.md.
+//
+// Karamja (lesser demons, monkeys): the walker takes no ship, so `sail-in` talks to Captain Tobias at Port Sarim and `disembark` crosses the
+// gangplank at Musa Point; `via` walks on, and `sail-home` (the customs officer) leaves whenever nothing there is left to fight or the fish run
+// low: the bank is on the mainland (Draynor), so the restock carries the 60 coins of the two legs too (lib/slayer/rules.ts `isleFare`).
 //
 // Melee training: Attack to 99, then Strength, then Defence (lib/slayer/rules.ts trainSkill).
 // Prayer and losses: with the Prayer level and a point, a fight flicks the protection prayer of the monster's attack style (not the
@@ -33,6 +38,7 @@ import {
     CHAELDAR_SPOTS,
     FREMENNIK_SPOTS,
     KALPHITE_SPOTS,
+    KARAMJA_SPOTS,
     SLAYER_BANK_NEEDS,
     slayerPhases,
     slayerRequires,
@@ -58,6 +64,7 @@ export const spec: SlayerPlanSpec = {
         ...SPECTER_SPOTS,
         ...FREMENNIK_SPOTS,
         ...KALPHITE_SPOTS,
+        ...KARAMJA_SPOTS,
     ],
     reroll: true,
 };

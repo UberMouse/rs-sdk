@@ -3,12 +3,13 @@
 // the game said (`v.slayer`, lib/slayer.ts), so each supported monster is a row of lib/slayer/spots.ts
 // (the spot, with its bank). A task with no spot here is replaced at Turael (Burthorpe), who offers his easy
 // list instead of any task that is not one of his own kinds: that task is then fought here too (his list is in
-// plans/slayer-turael.ts). A task of Turael's own kind that this plan cannot fight (monkeys, Kalphite, cave
+// plans/slayer-turael.ts). A task of Turael's own kind that this plan cannot fight (Kalphite, cave
 // crawlers, banshees without the coins for Earmuffs, crawling hands without the Tower) cannot be replaced: the plan ends `plan requires ...` there.
 //
 // Fought (Vannaka): hill giants, ice giants, ice warriors, moss giants, blue dragons (baby blue
 // dragons, behind the Taverley Dusty-key gate), hellhounds (Dusty key). Fought (Turael's list): goblins, cows, birds,
-// scorpions, dwarves, zombies, skeletons, rats, spiders, bats, ghosts, bears, wolves.
+// scorpions, dwarves, zombies, skeletons, rats, spiders, bats, ghosts, bears, wolves, monkeys. Karamja (lesser demons in the volcano dungeon, monkeys beside
+// the volcano's road) is reached by the Port Sarim boat (30 coins each way, carried: Karamja has no bank); see plans/slayer-chaeldar.ts.
 // Werewolves (Priest in Peril done, combat 75: Canifis townsfolk, 24 fish a trip, bank Canifis) are fought from Morytania too.
 // Slayer Tower (Priest in Peril done, Slayer 50 for bloodveld, 45 infernal mages, 5 crawling hands): the plan talks to
 // Drezel once (stage 60 -> 61, the barrier talk the quest tab cannot show), passes the holy barrier, fights from Morytania
@@ -49,6 +50,7 @@ import {
     VANNAKA_SPOTS,
     WEREWOLF_SPOTS,
     KALPHITE_SPOTS,
+    KARAMJA_SPOTS,
 } from '@conductor/lib/slayer-plan';
 
 export const spec: SlayerPlanSpec = {
@@ -61,6 +63,7 @@ export const spec: SlayerPlanSpec = {
         ...SPECTER_SPOTS,
         ...FREMENNIK_SPOTS,
         ...KALPHITE_SPOTS,
+        ...KARAMJA_SPOTS,
     ],
     reroll: true,
 };
