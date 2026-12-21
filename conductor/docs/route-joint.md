@@ -23,7 +23,7 @@ Status: model, 2026-12-22. No bot was run for this document; the live rates in i
 | Input | Value used | Source | Worth against the estimate it replaces |
 | --- | --- | --- | --- |
 | Runecraft: body altar, teleports both ways | 177.6 ticks and 4,500 XP a trip, 3 law a trip, 3,000 Mining | M, c5rune, 16 trips (`wiki/skills/runecraft.md`, commit 42ec03f93 on branch `rc-faster`) | −18.2k against earth, setup and runes paid |
-| Goutweed herbs | 40 ticks a herb, herb mix of 161 herbs | M, conductor4w7, 7 trips at 150-210 ms; **400 ms untested** | −37.7k against druids |
+| Goutweed herbs | 40 ticks a herb, herb mix of 161 herbs | M, conductor4w7, 7 trips at 150-210 ms, and 42 ticks a herb over two trips at 400 ms (no catches; HP 99, combat 126). The plan asks for HP 85 and Defence 85 | −37.7k against druids |
 | Yew longbows with alchemy | 41.5 ticks a bow, adamant axe, Woodcutting 99 | M, conductor4w2, 100 bows | the model had 39.5 before the alch and 5 for it; 38.5 and 3 measured |
 | Entrana glass | 64.7 Crafting XP/tick (T: 70) | M, conductor4w2, 9 laps | 0.9k worse than 71 |
 | Prayer at baby blues, no prayers | 16.13 XP/tick (145k/gh), food trips included | M5, one run, 89-99 | −4.2k against 129k/gh |
