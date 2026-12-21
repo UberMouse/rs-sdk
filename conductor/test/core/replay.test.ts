@@ -74,6 +74,23 @@ describe('replay of a recorded run', () => {
         expect(report.recorded).toEqual({ status: result.status, reason: result.reason });
     });
 
+    test('a failed run whose screenshot never came back replays clean', async () => {
+        const def = defineTask({
+            name: 'chopper',
+            description: 'replay fixture',
+            params: z.object({}),
+            steps: [{ name: 'give-up', when: () => true, run: () => ({ fail: 'no' }) }],
+        });
+        const { result, recording } = await recordRun(def as ReturnType<typeof chopper>, new FakeGame(), {
+            screenshot: () => new Promise(() => {}),
+        });
+        expect(result).toMatchObject({ status: 'failed', screenshots: [] });
+        expect(recording!.records.at(-1)?.k).toBe('end');
+        const report = await replayRun(recording!, def);
+        expect(report.divergence).toBeNull();
+        expect(report.replayed).toEqual(result);
+    });
+
     test('a run that ends stuck on a stalled client replays to the same end', async () => {
         const { result, recording } = await recordRun(chopper(), new FakeGame({ lastTick: 110 }), { stallMs: 50 });
         expect(result.status).toBe('stuck');

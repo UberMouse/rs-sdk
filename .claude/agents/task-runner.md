@@ -330,11 +330,13 @@ then journals the run itself when it ends.
   (the last 3 phase runs: `runId`, `logFile`, `status`, `reason`). Its `logFile` is the plan's
   log, `conductor/runs/<bot>/<stamp>-plan-<name>.ndjson`, with the source as it ran beside it
   (`<runId>.plan.ts`); each phase run has its own log and recording.
-- A run of any status that ends while the bot is under attack gets a safety epilogue (eat, walk away, teleport once,
-  or hold and defend; it never starts a fight) before the RESULT prints: up to 60 s, 20 s for a `done` run and
+- A run of any status that ends while the bot is under attack or poisoned gets a safety epilogue (eat, walk away,
+  teleport once, or hold and defend; it never starts a fight; poisoned, it drinks a held antipoison, and with no food
+  either goes to a bank in reach for them) before the RESULT prints: up to 60 s, 20 s for a `done` run and
   after the first SIGTERM/SIGHUP (about 35 s at most, then the RESULT and exit 143/129). Its `epilogue` field says what
   it did (`actions`) and how it `ended`: `safe` (not under attack and no hit for 10 ticks at the last read), `timeout`,
-  `died` (also a death earlier in the run), or cut short.
+  `poisoned` (still poisoned, no antipoison drunk: get one or keep eating), `died` (also a death earlier in the run), or
+  cut short.
   Anything but `safe` means the bot may still be in danger: check `hp`/`inCombat` and act before anything else (eat
   or fight with a task, teleport); `died` means report it (`learnings/hazards.md`).
 - `bun conductor/tools/stats.ts <bot>` counts a plan once, as `plan:<name>`, with XP/hr

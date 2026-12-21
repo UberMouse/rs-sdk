@@ -18,9 +18,10 @@ import {
     trackSafeSpot,
     withEpilogueResult,
 } from '../../lib/epilogue';
+import { isPoisoned, POISON_LASTS_TICKS } from '../../lib/poison';
 import { noCrossings, straightPaths } from '../paths';
-import { walking } from '../react';
-import { type World, world } from '../world';
+import { bankReact, walking } from '../react';
+import { type BankContents, type World, world } from '../world';
 
 const AT = { x: 3222, z: 3218 };
 /** Fighting a goblin next to it, at `hp` of 40. */
@@ -610,5 +611,213 @@ describe('epilogue: a bank left open', () => {
         const sends = driver.commands.flatMap(c => (c.type === 'send' ? [c.action.type] : []));
         expect(sends[0]).toBe('closeModal');
         expect(sends.length).toBeGreaterThan(1);
+    });
+});
+
+describe('a poisoned bot with no food', () => {
+    const POISONED = 'You have been poisoned!';
+    const falador = { x: 2946, z: 3368 };
+    const booth = (w: World) => w.loc('Bank booth', falador.x, falador.z - 1, { options: ['Use-quickly'] });
+    const poisoned = (hp: number) => calm(hp).message(POISONED);
+    const bank: BankContents = [{ name: 'Shrimps', count: 9, id: 315 }];
+
+    async function recover(start: World, contents: BankContents = bank) {
+        const walk = walking((a, s) => bankReact(contents)(a, s));
+        const driver = new TimelineDriver([start.build()], {
+            // An eat also heals.
+            react: (a, s) => {
+                const effect = walk(a, s);
+                if (!effect || !a.reason.startsWith('Eat ')) return effect;
+                return st => world(effect(st)).player({ hp: 30 }).build();
+            },
+        });
+        const epilogue = await runEpilogue(driver, { pathfinder: straightPaths(), walkWorld: noCrossings() });
+        const reasons = driver.commands.flatMap(c => (c.type === 'send' ? [c.action.reason] : []));
+        return { epilogue, reasons, state: driver.state() };
+    }
+
+    test('drinks a held antipoison and ends safe', async () => {
+        const { epilogue, reasons } = await recover(
+            poisoned(12).inv('Antipoison(1)', 1, { id: 179, options: [{ text: 'Drink', opIndex: 1 }] }),
+        );
+        expect(reasons).toContain('Drink Antipoison(1)');
+        expect(epilogue).toMatchObject({ actions: ['drank antipoison'], ended: 'safe' });
+    });
+
+    test('takes food from a bank in reach and eats it', async () => {
+        const start = booth(poisoned(12).player({ at: { x: falador.x + 10, z: falador.z } }));
+        const { epilogue, state } = await recover(start);
+        expect(epilogue?.actions).toContain('withdrew Shrimps');
+        expect(epilogue?.actions).toContain('ate');
+        // Fed, but not cured: still poisoned.
+        expect(epilogue?.ended).toBe('poisoned');
+        expect(state.bank.isOpen).toBe(false);
+    });
+
+    test('reports poisoned when the bank holds no food', async () => {
+        const start = booth(poisoned(12).player({ at: falador }));
+        const { epilogue } = await recover(start, []);
+        expect(epilogue).toMatchObject({ ended: 'poisoned', actions: [] });
+    });
+
+    test('reports poisoned when no bank is in reach', async () => {
+        const { epilogue } = await recover(poisoned(12).player({ at: { x: 2856, z: 9849 } }));
+        expect(epilogue).toMatchObject({ ended: 'poisoned', actions: [] });
+    });
+
+    test('a poison the earlier states saw counts once the message is gone', async () => {
+        const driver = new TimelineDriver([
+            calm(12)
+                .player({ at: { x: 2856, z: 9849 } })
+                .tick(500)
+                .build(),
+        ]);
+        const r = await runEpilogue(driver, { poisonedAt: 400, pathfinder: straightPaths(), walkWorld: noCrossings() });
+        expect(r?.ended).toBe('poisoned');
+    });
+
+    test('a poisoned bot at half HP or more, with no food, goes to the bank too', async () => {
+        const { epilogue } = await recover(booth(poisoned(38).player({ at: falador })));
+        expect(epilogue?.actions).toContain('withdrew Shrimps');
+        expect(epilogue?.ended).toBe('poisoned');
+    });
+
+    test('with food held and no antipoison it makes no bank trip and ends poisoned', async () => {
+        const start = booth(poisoned(38).inv('Shrimps', 2, { id: 315 }).player({ at: falador }));
+        const { epilogue, reasons } = await recover(start);
+        expect(reasons).toEqual([]);
+        expect(epilogue).toMatchObject({ ended: 'poisoned', actions: [] });
+    });
+
+    test('with food and a held antipoison it drinks, eats and ends safe', async () => {
+        const start = poisoned(12)
+            .inv('Shrimps', 1, { id: 315 })
+            .inv('Antipoison(1)', 1, { id: 179, options: [{ text: 'Drink', opIndex: 1 }] });
+        const { epilogue } = await recover(start);
+        expect(epilogue).toMatchObject({ actions: ['drank antipoison', 'ate'], ended: 'safe' });
+    });
+
+    test('a full pack is deposited from before the food is withdrawn', async () => {
+        const full = booth(poisoned(12).player({ at: falador })).inv('Bones', 28, { id: 526 });
+        const { epilogue } = await recover(full);
+        expect(epilogue?.actions).toContain('deposited Bones');
+        expect(epilogue?.actions).toContain('withdrew Shrimps');
+        expect(epilogue?.actions).toContain('ate');
+    });
+
+    /** A poisoning seen at tick 0, gone from the messages; hits land at `hits` with nothing facing the bot. */
+    const tracked = (hits: number[]) => {
+        const t = safeSpotTracker();
+        t.observe(calm(30).message(POISONED).build());
+        for (const hit of hits)
+            t.observe(
+                calm(30)
+                    .tick(hit + 1)
+                    .player({ lastDamageTick: hit })
+                    .build(),
+            );
+        return t.poisonedAt!();
+    };
+    const LATE = POISON_LASTS_TICKS + 500;
+
+    test('one orphan hit after the wear-off time does not revive a poisoning', () => {
+        expect(tracked([LATE])).toBe(0);
+        const late = calm(30).message(POISONED).tick(LATE);
+        expect(isPoisoned(late.player({ lastDamageTick: late.build().tick - 1 }).build())).toBe(false);
+    });
+
+    test('two unfaced hits a poison tick apart revive it', () => {
+        expect(tracked([LATE, LATE + 30])).toBe(LATE + 30);
+        expect(tracked([LATE, LATE + 31])).toBe(LATE + 31);
+    });
+
+    test('hits at another spacing do not, and the next pair on the rhythm does', () => {
+        expect(tracked([LATE, LATE + 12])).toBe(0);
+        expect(tracked([LATE, LATE + 45])).toBe(0);
+        expect(tracked([LATE, LATE + 12, LATE + 42])).toBe(LATE + 42);
+    });
+
+    test('a hit taken from an NPC facing the bot, or seen long after it landed, is no evidence', () => {
+        const t = safeSpotTracker();
+        t.observe(calm(30).message(POISONED).build());
+        t.observe(fighting(30).tick(LATE).player({ lastDamageTick: LATE }).build());
+        t.observe(
+            calm(30)
+                .tick(LATE + 30)
+                .player({ lastDamageTick: LATE + 30 })
+                .build(),
+        );
+        t.observe(
+            calm(30)
+                .tick(LATE + 90)
+                .player({ lastDamageTick: LATE + 60 })
+                .build(),
+        );
+        expect(t.poisonedAt!()).toBe(0);
+    });
+
+    test('nothing to do for a poison that has worn off or one cured', async () => {
+        const worn = new TimelineDriver([calm(12).tick(5000).build()]);
+        expect(await runEpilogue(worn, { poisonedAt: 5000 - POISON_LASTS_TICKS - 1 })).toBeNull();
+        const cured = poisoned(12).message('You drink some of your antipoison potion.');
+        expect(await runEpilogue(new TimelineDriver([cured.build()]))).toBeNull();
+        const died = poisoned(38).message('Oh dear, you are dead!');
+        expect(await runEpilogue(new TimelineDriver([died.build()]))).toBeNull();
+    });
+
+    test('an antipoison from the bank is withdrawn and drunk, and it ends safe', async () => {
+        const start = booth(poisoned(12).player({ at: falador }));
+        const stock: BankContents = [...bank, { name: 'Antipoison(4)', count: 1, id: 2446 }];
+        const { epilogue, reasons } = await recover(start, stock);
+        expect(epilogue?.actions).toContain('withdrew Antipoison(4)');
+        expect(epilogue?.actions).toContain('drank antipoison');
+        expect(reasons).toContain('Drink Antipoison(4)');
+        expect(epilogue?.ended).toBe('safe');
+    });
+
+    test('attacked with an antipoison and no food it does not teleport out, and drinks once clear', async () => {
+        const dose = { id: 179, options: [{ text: 'Drink', opIndex: 1 }] };
+        const start = own(30).skill('Magic', 45, 0).inv('Air rune', 3).inv('Water rune', 1).inv('Law rune', 1);
+        const held = start.inv('Antipoison(1)', 1, dose).message(POISONED);
+        const timeline = held.series(40, (w, i) => (i < 5 ? w : w.fighting(false).player({ inCombat: false })));
+        const { epilogue, driver } = await run(timeline);
+        const reasons = driver.commands.flatMap(c => (c.type === 'send' ? [c.action.reason] : []));
+        expect(reasons.join()).not.toContain('Falador');
+        expect(epilogue).toMatchObject({ actions: ['drank antipoison'], ended: 'safe' });
+    });
+
+    test('under attack with no food it teleports to Falador, by its bank, rather than to Lumbridge', async () => {
+        const start = fighting(8).skill('Magic', 45, 0).inv('Air rune', 3).inv('Water rune', 1).inv('Earth rune', 1);
+        const { driver } = await run([start.inv('Law rune', 1).message(POISONED).build()]);
+        const reasons = driver.commands.flatMap(c => (c.type === 'send' ? [c.action.reason] : []));
+        expect(reasons.join()).toContain('Falador');
+    });
+
+    test('its own fight with HP to spare is not held: it teleports out', async () => {
+        const start = own(30).skill('Magic', 45, 0).inv('Air rune', 3).inv('Water rune', 1).inv('Law rune', 1);
+        const { driver } = await run([start.message(POISONED).build()]);
+        const reasons = driver.commands.flatMap(c => (c.type === 'send' ? [c.action.reason] : []));
+        expect(reasons.join()).toContain('Falador');
+    });
+
+    test('a death during the recovery is reported as a death, not as poisoned', async () => {
+        const dead = booth(poisoned(12).player({ at: falador }));
+        const driver = new TimelineDriver(
+            dead.series(40, (w, i) => (i >= 1 ? w.player({ hp: 40 }).message('Oh dear, you are dead!') : w)),
+            { react: walking() },
+        );
+        const r = await runEpilogue(driver, { pathfinder: straightPaths(), walkWorld: noCrossings() });
+        expect(r?.ended).toBe('died');
+    });
+
+    test('the tracker keeps the last poisoning until an antipoison is drunk', () => {
+        const t = safeSpotTracker();
+        t.observe(poisoned(30).tick(7).build());
+        const first = t.poisonedAt!();
+        expect(first).not.toBeNull();
+        t.observe(calm(30).tick(9).build());
+        expect(t.poisonedAt!()).toBe(first);
+        t.observe(calm(30).tick(12).message('You drink some of your antipoison potion.').build());
+        expect(t.poisonedAt!()).toBeNull();
     });
 });

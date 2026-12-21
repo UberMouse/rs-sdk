@@ -281,6 +281,8 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
     const restockForOther = (v: PlanView) =>
         (r.recovering(v) && !inCombat(v) && bankHasFood(v) && !v.lastFailed(RESTOCK_PHASE)) ||
         (r.foodLow(v) && bankHasFood(v)) ||
+        // Too few fish anywhere and away from the bank: walk there, where the plan ends on the shortage.
+        (r.foodLow(v) && r.fishShort(v) && !r.atRestockBank(v)) ||
         (r.wayInDue(v) && restockLoopGuard(v));
     /** Counts a recovery's bank trip as made, whatever way it ended, and a failed trip made for the runes alone. */
     const restockCounts = (res: TaskResult, v: PlanView) => [
@@ -391,8 +393,8 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                 maxFails: 4,
             },
         ),
-        // Hit by nothing it can fight (poison from the cave crawlers ticks the combat flag on): the walks and the bank are refused in
-        // combat, so the bot waits for the flag to drop instead of failing them.
+        // The combat flag is up and there is nothing to fight (a poison's flag is not counted, `inCombat`): the walks and the bank are
+        // refused under attack, so the bot waits for the flag to drop instead of failing them.
         phase(
             wait,
             { ticks: SETTLE_TICKS },

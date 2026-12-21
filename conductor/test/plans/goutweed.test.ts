@@ -23,6 +23,7 @@ const view = (
             },
             nearbyNpcs: [],
             nearbyPlayers: [],
+            gameMessages: [],
         },
         inv: (n: string) => held[n] ?? 0,
         last: extra.phase || extra.code ? { phase: extra.phase ?? '', code: extra.code } : null,

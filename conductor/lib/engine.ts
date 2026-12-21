@@ -71,6 +71,9 @@ const DEFAULT_PROGRESS_EVERY_MS = 30_000;
  */
 export const MAX_STEP_COMMANDS = 1000;
 
+/** Wall ms the result waits for a failure screenshot still in flight. */
+export const SCREENSHOT_GRACE_MS = 250;
+
 /** What the run-start close of a leftover modal is reported as, in `stepRuns` and the step events. */
 export const LEFTOVER_STEP = 'close-leftover';
 /** Ticks the run-start close waits for the first of its two closes (closeModalUntil). */
@@ -513,13 +516,17 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
             endStatus === 'done' && atStop && inFight(atStop) && !keepsDialog && !def.keepsFight
                 ? await settle(asked)
                 : asked;
-        if (status !== 'done') await takeScreenshot(status);
+        // Not awaited here: a client with no canvas answers only by timing out, which must not hold up the eat, the
+        // result or a plan's next phase. It joins `screenshots` when it lands; the process settles it before it exits.
+        const shot = status !== 'done' ? takeScreenshot(status) : undefined;
         // Eating first: a slow onEnd must not delay it at low HP.
         if (by !== guardLabel(deathGuard.name) && !keepsDialog) await eatIfHurt();
         await runOnEnd();
         // Resolved by now but for a run shorter than the measurement; bounded by it.
         const rate = await opts.tickRate?.done;
         rateLog.note();
+        // A rendering client answers well inside this, so the result still names its screenshot.
+        if (shot) await Promise.race([shot, sleep(SCREENSHOT_GRACE_MS)]);
         const s = stateOrNull();
         const gains = gainsSince(ledger, s);
         const extra = parsed.success ? readDiagnostics() : {};

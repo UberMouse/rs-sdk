@@ -89,7 +89,8 @@ describe('lost-city boat leg', () => {
 
 const atTree = (npcs: { name: string; targetIndex: number; distance: number }[]) => {
     const v = view({ x: 2860, z: 9738 }) as unknown as { state: Record<string, any> };
-    v.state.nearbyNpcs = npcs;
+    // Demons and zombies can all be attacked (lib/interrupts.ts `attackers`).
+    v.state.nearbyNpcs = npcs.map(n => ({ ...n, options: ['Attack'] }));
     return v as unknown as PlanView;
 };
 const PLAYER_TARGET = 32768;

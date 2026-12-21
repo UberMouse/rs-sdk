@@ -2,10 +2,11 @@
 // plan's spec (`slayerRules`). The phases (phases.ts) only name when to run and compute their params from these.
 // The plan's memory is the view's `count`s (lib/plan.ts, `Phase.counts`): `lost`, `lost:<key>`, `fled`, `recovered`,
 // `rested`, `parked:<key>` and `rerolled:<key>`, bumped by the phases that end in them.
-import { attackers } from '../interrupts';
+import { attackers, recentlyHit } from '../interrupts';
 import type { PlanView } from '../plan';
 import type { TaskResult } from '../task';
 import { worn as wornBy } from '../items';
+import { poisonOnly } from '../poison';
 import { exactName, INVENTORY_SLOTS } from '../util';
 import { ZANARIS_AREA } from '../connectors';
 import { type Place, place } from '../places';
@@ -69,11 +70,23 @@ export const FOOD = ['Shark', 'Swordfish', 'Lobster', 'Tuna', 'Salmon', 'Trout']
 export const SLAYER_BANK_NEEDS = [
     { item: new RegExp(`^(${FOOD.join('|')})$`, 'i'), count: 4, label: `fish (${FOOD.join(', ')})` },
 ];
+/**
+ * The least fish, pack and bank together, a plan leaves a bank with (more where the spot's own minimum is higher): a
+ * shortage ends the plan at the bank, not in the field.
+ */
+export const MIN_TRIP_FISH = 10;
 export const foodN = (v: PlanView) => FOOD.reduce((n, f) => n + v.inv(f), 0);
 /** The bank has food for a restock: not known to be empty (undefined until the bank was seen open). */
 export const bankHasFood = (v: PlanView) => FOOD.reduce((n, f) => n + (v.bank(f) ?? 1), 0) > 0;
 /** Fish of any kind the bank is known to hold (0 until the bank was seen open: a top-up needs it seen, a restock does not). */
 const bankFood = (v: PlanView) => FOOD.reduce((n, f) => n + (v.bank(f) ?? 0), 0);
+
+/** The combat flag is up only for a hit long past: nothing beside the bot attacks and no hit lately. */
+const flagOutlasted = (s: PlanView['state']) =>
+    (s.player?.combat.lastDamageTick ?? -1) >= 0 && !recentlyHit(s) && attackers(s).length === 0;
+
+/** Tiles past a bank's area that still count as at it: the booth the bank task stopped by. */
+const BANK_MARGIN = 3;
 
 /** Tiles within which a dungeon's hunter (a Ladder's `defend`) is taken to be on the bot: the hit that sets the combat flag comes from beside it, and a wait for the flag to drop is refused while it lasts. */
 export const HUNTER_REACH = 2;
@@ -136,7 +149,8 @@ export const worn = (v: PlanView, item: string) => wornBy(v.state, item);
 const held = (v: PlanView, item: string) => v.inv(item) > 0 || worn(v, item);
 /** The teleport runes the pack lacks and the bank holds (as last seen open): what a restock would withdraw. */
 const missingRunes = (v: PlanView) => TELEPORT_RUNES.filter(r => v.inv(r.item) === 0 && (v.bank(r.item) ?? 0) > 0);
-export const inCombat = (v: PlanView) => v.state.player?.combat.inCombat === true;
+/** The combat flag, unless only a poison holds it up (lib/poison.ts): a poisoned bot nothing faces is in no fight. */
+export const inCombat = (v: PlanView) => v.state.player?.combat.inCombat === true && !poisonOnly(v.state);
 
 /** The protection prayer flicked against each way of hitting, and the Prayer level it asks (skill_prayer/configs). */
 const PROTECTION = {
@@ -466,6 +480,8 @@ export function slayerRules(spec: SlayerPlanSpec) {
     /** Down to the last fish with something still hitting the bot, or the fight just ended lost, or a recovery's flee is still due (once, and only when a finish fight can take the attacker on). */
     const mustFlee = (v: PlanView) =>
         inCombat(v) &&
+        // Not on the flag a fight long over left up: travel `flee` is done once nothing attacks, so this would run it again at once.
+        !flagOutlasted(v.state) &&
         (foodN(v) <= FINISH_FOOD_FLOOR ||
             losingFight(v) ||
             (recovering(v) && !(fledOnce(v) && attackerNear(v) && foodN(v) > FINISH_FOOD_FLOOR)));
@@ -630,10 +646,19 @@ export function slayerRules(spec: SlayerPlanSpec) {
         if (id !== MASTER_BANK.Chaeldar || inZanaris(v)) return id;
         return spec.spots.find(s => !s.ladder && v.within(s.area))?.bank ?? nearestBank(v);
     };
-    /** The fish a restock or top-up at a bank takes up to: the most of any spot banked there, at least 10; Chaeldar's bank carries a hard spot's. */
+    /** The fish a restock or top-up at a bank takes up to: the most of any spot banked there, at least MIN_TRIP_FISH; Chaeldar's bank carries a hard spot's. */
     const takeAt = (id: BankId) => {
         const masterBank = spec.master === 'Chaeldar' && id === MASTER_BANK.Chaeldar ? HARD.take : 0;
-        return Math.max(...spec.spots.filter(s => s.bank === id).map(s => s.food.take), 10, masterBank);
+        return Math.max(...spec.spots.filter(s => s.bank === id).map(s => s.food.take), MIN_TRIP_FISH, masterBank);
+    };
+    /** The pack and the bank together hold too few fish to go out on; a bank never seen open counts as enough. */
+    const fishShort = (v: PlanView) =>
+        foodN(v) + FOOD.reduce((n, f) => n + (v.bank(f) ?? Infinity), 0) <
+        Math.max(MIN_TRIP_FISH, spotOf(v)?.food.min ?? 0);
+    /** At the bank a restock goes to (or just restocked): where a fish shortage is told. */
+    const atRestockBank = (v: PlanView) => {
+        const area = bankArea(bankNow(v));
+        return v.lastDone(RESTOCK_PHASE, 'topup') || v.within({ ...area, radius: area.radius + BANK_MARGIN });
     };
     const foodLow = (v: PlanView) => {
         const s = spotOf(v);
@@ -839,6 +864,8 @@ export function slayerRules(spec: SlayerPlanSpec) {
         bankNow,
         fleeBank,
         foodLow,
+        fishShort,
+        atRestockBank,
         topUpDue,
         wayInDue,
         runesDue,
@@ -871,7 +898,10 @@ export function slayerRequires(spec: SlayerPlanSpec, minCombat: number): Record<
                 r.staffWieldable,
         }),
         [`combat level ${minCombat}+`]: v => v.combatLevel >= minCombat,
-        'fish in the pack or the bank': v => foodN(v) > 0 || bankHasFood(v),
+        // Refused at the bank only: away from it, or under attack, the plan goes on to flee and walk there
+        // (lib/slayer/phases.ts), where a plan that ended in the field would leave the bot with no food.
+        [`${MIN_TRIP_FISH} fish (or the spot's minimum) in the pack and the bank`]: v =>
+            !r.fishShort(v) || inCombat(v) || !r.atRestockBank(v),
         [taskRequirement(spec)]: v => !v.slayer || (r.spotOf(v) !== undefined && r.fightable(v)) || r.rerollable(v),
     };
 }

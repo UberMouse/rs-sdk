@@ -7,7 +7,7 @@ import type { BotSDK } from '../../sdk/index';
 import { accountOf, NO_ACCOUNT } from './account';
 import { processAwakeClock } from './awake-clock';
 import { legEstimator } from './detour';
-import type { SafeSpot } from './epilogue';
+import type { SafeTracker } from './epilogue';
 import { floorCheck } from './floor-check';
 import { methodRateOf } from './method-rate';
 import { type LiveWatchdog, startLiveWatchdog } from './live-watchdog';
@@ -15,7 +15,7 @@ import { type PlanDef, type PlanResult, runPlan } from './plan';
 import { planWarnings } from './plan-warnings';
 import { type LiveRun, openLiveRun, openRunLog, type RunLog, sourceEvent } from './run-cli';
 import type { RouteTag } from './runs';
-import { captureScreenshot } from './screenshot';
+import { runScreenshot } from './screenshot';
 import type { StopCondition } from './stop';
 import type { TaskResult } from './task';
 import type { TickRateSource } from './tick-rate';
@@ -50,7 +50,7 @@ export interface PlanLegContext {
     /** `--digest-every`. */
     digestEvery: number;
     /** Where the bot last stood out of combat; the caller tracks it (one tracker for a whole route). */
-    safe: { spot(): SafeSpot | null };
+    safe: SafeTracker;
     /** Filled in as the run opens each: the caller's signal path reads them. */
     handles: PlanLegHandles;
     /** Whether the run is being killed: a killed plan starts no further phase. */
@@ -121,7 +121,7 @@ export async function runPlanLeg(sdk: BotSDK, def: PlanDef, ctx: PlanLegContext)
         sinks: {
             event: event => log.append(event),
             print,
-            screenshot: label => captureScreenshot(sdk, bot, undefined, label),
+            screenshot: label => runScreenshot(sdk, bot, label),
         },
         stops: ctx.stops,
         tickRate: ctx.tickRate,

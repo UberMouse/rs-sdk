@@ -344,7 +344,30 @@ describe('travel: flee', () => {
     test('still in combat at the destination fails after the settle loops', async () => {
         const r = await simulate(travel, {
             params: { to, flee: true },
-            timeline: base.series(80, w => w.player({ inCombat: true })),
+            timeline: base.series(80, (w, i) =>
+                i < 1 ? w : w.player({ inCombat: true }).npc('Goblin', 3299, 3250, { attacking: true, inCombat: true }),
+            ),
+            react: walking(),
+        });
+        expect(r.result.status).toBe('failed');
+        expect(r.result.reason).toBe('fight-at-destination: still in combat at (3300,3250) after fleeing there');
+    });
+
+    test('a combat flag left up by a fight long over does not keep a flee from being done', async () => {
+        // The last hit is at tick 2; the client keeps inCombat for ~88 ticks after it, past the settle loops.
+        const r = await simulate(travel, {
+            params: { to, flee: true },
+            timeline: base.series(80, (w, i) => w.player({ inCombat: true, lastDamageTick: Math.min(i, 2) })),
+            react: walking(),
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.result.reason).toContain('arrived within');
+    });
+
+    test('a ranged attacker still landing hits, with nothing beside the bot, is still a fight', async () => {
+        const r = await simulate(travel, {
+            params: { to, flee: true },
+            timeline: base.series(80, (w, i) => w.player({ inCombat: true, lastDamageTick: i - (i % 5) })),
             react: walking(),
         });
         expect(r.result.status).toBe('failed');

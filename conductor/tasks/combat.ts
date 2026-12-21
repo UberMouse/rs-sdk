@@ -275,8 +275,7 @@ export default defineTask({
      */
     *onEnd(ctx) {
         // A flick's off and on may straddle a game tick: reading in between would see the prayer off and leave it on and
-        // draining, so with a flick the settle is always waited out. (A failure screenshot taken before onEnd lets the
-        // prayer drain a little; it is small and only on failure paths.) A flick's late on (a set of three or more) can
+        // draining, so with a flick the settle is always waited out. A flick's late on (a set of three or more) can
         // also land after our off, so with a flick the state is read once more a tick after the offs and any prayer
         // of the set found on again is turned off again.
         const flick = ctx.params.flick !== undefined;

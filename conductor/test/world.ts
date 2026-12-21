@@ -96,6 +96,7 @@ export interface ItemOptions {
 }
 
 function itemOptions(name: string): { text: string; opIndex: number }[] {
+    if (/antipoison\(\d\)$/i.test(name)) return [{ text: 'Drink', opIndex: 1 }];
     if (FOOD.test(name)) return [{ text: 'Eat', opIndex: 1 }];
     if (/ axe$/i.test(name)) return [{ text: 'Wield', opIndex: 2 }];
     return [];
@@ -266,7 +267,8 @@ export class World {
     }
 
     npc(name: string, x: number, z: number, opts: NpcOptions = {}): World {
-        const options = opts.options ?? [];
+        // An NPC scripted as attacking can be attacked back, as most can (lib/interrupts.ts `attackers`).
+        const options = opts.options ?? (opts.attacking ? ['Attack'] : []);
         const npc: NearbyNpc = {
             kind: 'npc',
             id: entityId(name, opts.id),

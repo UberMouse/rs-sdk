@@ -40,7 +40,7 @@ import {
     runEpilogue,
     EPILOGUE_GRACE_TICKS,
     SIGNAL_EPILOGUE_TICKS,
-    type SafeSpot,
+    type SafeTracker,
     trackSafeSpot,
     withEpilogueResult,
 } from './lib/epilogue';
@@ -64,7 +64,7 @@ import {
     sourceEvent,
     USAGE,
 } from './lib/run-cli';
-import { captureScreenshot } from './lib/screenshot';
+import { runScreenshot, screenshotsPending, settleScreenshots } from './lib/screenshot';
 import type { TaskDef, TaskResult } from './lib/task';
 import { errMessage, fileStamp } from './lib/util';
 import { BASE_TICK_MS, startTickRate, tickRateFields, type TickRateSource } from './lib/tick-rate';
@@ -317,7 +317,7 @@ let signalFlow: Promise<void> | null = null;
 /** The game tick the script began at: a death since then makes the epilogue skip (the state is a respawn). */
 let startTick: number | null = null;
 /** Where the bot last stood out of combat, once a run tracks it. */
-let liveSafe: { spot(): SafeSpot | null } | null = null;
+let liveSafe: SafeTracker | null = null;
 
 /**
  * A killed run's result, written to the logs of the run (or the plan and its running phase) unless
@@ -472,15 +472,16 @@ let normalEpilogue: Promise<TaskResult> | null = null;
 let signalResult: Printable | null = null;
 
 /**
- * A run that ends with the bot under attack, `done` included, gets lib/epilogue.ts: eat, run, teleport, hold the
- * bot's own fight. Up to EPILOGUE_TICKS (60 s); SIGNAL_EPILOGUE_TICKS (20 s) for a done run and when `signalPath` is set. Before the process exits and the guards with it. The result keeps its
+ * A run that ends with the bot under attack or poisoned, `done` included, gets lib/epilogue.ts before the process
+ * exits and the guards with it: eat, run, teleport, hold the bot's own fight, cure or restock a poisoned bot. Up to
+ * EPILOGUE_TICKS (60 s); SIGNAL_EPILOGUE_TICKS (20 s) for a done run and when `signalPath` is set. The result keeps its
  * status and reason and gains an `epilogue`. Skipped when the client is gone or another controller took the bot
  * over (no connection to act through), and when the run holds its dialog open (`needsEpilogue`).
  */
 function withEpilogue(
     sdk: BotSDK,
     result: TaskResult,
-    safe: { spot(): SafeSpot | null },
+    safe: SafeTracker,
     append: (event: Record<string, unknown>) => void,
     say: (line: string) => void,
     // The signal path runs its own, capped, and the run's normal one yields to it.
@@ -496,7 +497,7 @@ function withEpilogue(
     // Its own driver, unrecorded: a recording replays the run's decisions, which end where the run did.
     const driver = new LiveDriver(
         sdk,
-        { event: append, print: say, screenshot: label => captureScreenshot(sdk, botName, undefined, label) },
+        { event: append, print: say, screenshot: label => runScreenshot(sdk, botName, label) },
         TICK_STALL_MS,
     );
     epilogueDriver = driver;
@@ -505,6 +506,7 @@ function withEpilogue(
         try {
             const epilogue = await runEpilogue(driver, {
                 safe: safe.spot(),
+                poisonedAt: safe.poisonedAt?.(),
                 ...(runStartTick !== null && { runStartTick }),
                 ...((signalPath || result.status === 'done') && { budgetTicks: SIGNAL_EPILOGUE_TICKS }),
             });
@@ -657,6 +659,9 @@ function routeSignal(sdk: BotSDK, signal: 'SIGTERM' | 'SIGHUP', finish: () => vo
     })();
 }
 
+/** The RESULT was printed before the run's screenshots settled. */
+let printedEarly = false;
+
 const run = await runScript(
     async ({ sdk }) => {
         handleKillSignals(sdk);
@@ -666,6 +671,12 @@ const run = await runScript(
         } finally {
             // A kill is being finished (epilogue, RESULT, exit): the process must not wind down under it.
             if (signalFlow) await signalFlow;
+        }
+        // A screenshot still in flight needs the connection: the RESULT goes first, then it is waited for.
+        if (screenshotsPending()) {
+            const done = ('route' in job ? job.route.result : null) ?? ranResult;
+            if (done) printedEarly = emitResult(done);
+            await settleScreenshots();
         }
     },
     { printState: false, takeover },
@@ -760,12 +771,7 @@ const killedLeg = () => new Promise<never>(() => {});
  * Runs the route's legs (runRoute) with live dependencies: each leg a plan run of its own (runPlanLeg), the bank opened
  * once first when a pending leg's predicates read it, the journal line and a `LEG` line at each leg's end.
  */
-async function runRouteJob(
-    sdk: BotSDK,
-    r: RouteRun,
-    rate: TickRateSource,
-    safe: { spot(): SafeSpot | null },
-): Promise<void> {
+async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe: SafeTracker): Promise<void> {
     // runRoute's first state read is not caught there: a lost client is a failed route here, with a RESULT.
     const first = sdk.getState();
     if (!first) {
@@ -927,11 +933,7 @@ async function runRouteJob(
  * The route's one bank open (lib/route-bank.ts) as a live task run of its own, with its log, recording and journal
  * line; the epilogue follows a run that did not open it.
  */
-async function openBankOnce(
-    sdk: BotSDK,
-    rate: TickRateSource,
-    safe: { spot(): SafeSpot | null },
-): Promise<RouteBankOpen> {
+async function openBankOnce(sdk: BotSDK, rate: TickRateSource, safe: SafeTracker): Promise<RouteBankOpen> {
     const task = await loadTask('bank');
     let bankRun: LiveRun | null = null;
     const opened = await openRouteBank({
@@ -990,4 +992,4 @@ const printed = emitResult(
 );
 // Exit explicitly, with the status's code, so nothing the run left pending keeps the process alive.
 // After a signal (which printed the RESULT) the exits armed on the signal path end the process.
-if (printed) process.exit(exitCode());
+if (printed || printedEarly) process.exit(exitCode());

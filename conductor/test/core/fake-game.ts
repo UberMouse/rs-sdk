@@ -220,6 +220,8 @@ export async function recordRun(
         warn?: (msg: string) => void;
         externalStop?: ExecuteOptions['externalStop'];
         partOf?: string;
+        /** Stands in for the screenshot sink. */
+        screenshot?: Sinks['screenshot'];
     } = {},
 ): Promise<{ result: TaskResult; recording: Recording | null; recorder: Recorder }> {
     const chunks: Uint8Array[] = [];
@@ -234,7 +236,7 @@ export async function recordRun(
             }),
         4096,
     );
-    const sinks = recorder.wrap(memorySinks());
+    const sinks = recorder.wrap({ ...memorySinks(), ...(opts.screenshot && { screenshot: opts.screenshot }) });
     const driver = new LiveDriver(game as unknown as BotSDK, sinks, opts.stallMs ?? 1000, recorder);
     game.start();
     let result: TaskResult;

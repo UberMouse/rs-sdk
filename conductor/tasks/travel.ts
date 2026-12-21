@@ -5,7 +5,7 @@ import { timedOutAdvancing, WALK_MAX_TICKS, walkTo, type WalkResult } from '../a
 import { log, ticks } from '../core/op';
 import { WALK_FAIL_LIMIT } from '../lib/area';
 import { chebyshev } from '../lib/connectors';
-import { foodCount } from '../lib/interrupts';
+import { foodCount, isAttacked } from '../lib/interrupts';
 import { FINAL_WALK_FAILURES } from '../lib/spot';
 import { failStreak } from '../lib/streak';
 import { defineTask, type TaskContext } from '../lib/task';
@@ -58,8 +58,8 @@ const Params = z.object({
         .boolean()
         .default(false)
         .describe(
-            'Run from a fight: the task may start in combat (every other task refuses to) and is done only once out of ' +
-                'combat at `to`. At low HP with no food held it keeps walking to `to` ' +
+            'Run from a fight: the task may start in combat (every other task refuses to) and is done only once nothing ' +
+                'attacks it at `to`. At low HP with no food held it keeps walking to `to` ' +
                 '(in a fight or not) instead of failing or resting in place; HP regenerates or is banked there.',
         ),
     wilderness: z
@@ -129,7 +129,8 @@ const arrived = (ctx: Ctx) => {
         !needsGnomeGate(ctx)
     );
 };
-const fighting = (ctx: Ctx) => !!here(ctx)?.combat.inCombat;
+/** Something is still attacking: the client's inCombat flag alone outlasts a fight by far longer than FLEE_SETTLE_LOOPS. */
+const fighting = (ctx: Ctx) => isAttacked(ctx.state());
 const waypointsLeft = (ctx: Ctx) => ctx.params.waypoints.slice(ctx.memory.nextWaypoint);
 
 // No underAttackGuard on purpose: the bot outwalks an aggressive monster, which a fight guard would turn
@@ -143,7 +144,7 @@ export default defineTask({
         "(declining Femi's boxes dialog once). Far trips take several walks. Attacks do not stop the walk, so " +
         "monsters en route cost HP, not the run; it eats held food at low HP, and with none the engine's low-HP guard, which ends the " +
         'run when HP is low, fails it when low in a fight or still losing HP (except with `flee`); death still ends it. Done within `tolerance` of `to` (with ' +
-        `\`flee\`, once out of combat there, failing if still in combat after ${FLEE_SETTLE_LOOPS} ticks). Fails where ` +
+        `\`flee\`, once nothing attacks there, failing if still attacked after ${FLEE_SETTLE_LOOPS} ticks). Fails where ` +
         `the route breaks: no path, a locked gate, or ${WALK_FAIL_LIMIT} failed walks in a row. Never enters the ` +
         'Wilderness unless `wilderness: true`.',
     rules: [

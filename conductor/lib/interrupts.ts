@@ -8,18 +8,17 @@ import { clearStrayChoice, closableInterface, dismiss, isSkillMenu, pageOf } fro
 import { EAT_ATTEMPT_TICKS, eat } from '../actions/eat';
 import type { GuardOutcome } from '../core/interpret';
 import { log, type Op, ticks } from '../core/op';
+import { DEATH_MESSAGE, lastSystemMessage, poisonOnly } from './poison';
+import { facingPlayer, isLowHp, PLAYER_TARGET_OFFSET } from './threat';
 import { isInWilderness } from './wilderness';
-import { isLowHp } from './threat';
 
 type InventoryItem = BotWorldState['inventory'][number];
 
-/** GameMessage.type for system/game messages (sdk/types.ts). */
-const GAME_MESSAGE_SYSTEM = 0;
-const DEATH = /oh dear,? you are dead/i;
+export { facingPlayer, PLAYER_TARGET_OFFSET };
 
 /** The bot died on or after `tick`: the server's death message is among the game messages. */
 export const diedSince = (s: BotWorldState, tick: number): boolean =>
-    s.gameMessages.some(m => m.tick >= tick && m.type === GAME_MESSAGE_SYSTEM && DEATH.test(m.text));
+    lastSystemMessage(s.gameMessages, DEATH_MESSAGE) >= tick;
 /** How many of the latest game messages go into a death reason. */
 const DEATH_REASON_MESSAGES = 3;
 
@@ -64,8 +63,6 @@ export const UNDER_ATTACK_NOTE =
 const RECENT_HIT_TICKS = 10;
 /** An NPC farther than this (tiles) is not the one fighting the bot. */
 const ATTACKER_REACH = 2;
-/** The client packs a player as an NPC's target (faceEntity) as index + 32768. */
-export const PLAYER_TARGET_OFFSET = 32768;
 /** The run fails on the interface guard's Nth close within one episode that leaves the interface open. */
 const INTERFACE_STUCK_LIMIT = 3;
 
@@ -376,14 +373,15 @@ export const GUARDS: readonly TaskGuard<object, GuardName>[] = [
  * victim, is never in this list. The bot's own index is not published and an NPC's `inCombat` is true
  * whenever it has any face target, so an NPC within reach facing another player (one fighting someone
  * else) cannot be told from the real attacker: it is treated as the attacker.
+ *
+ * An NPC with no Attack option (one just talked to faces the bot: Velrak in the Taverley cell) counts only
+ * while hits are landing: content does let some hit (the Ghast, the Kalphite Larva, an ignored Drunken Dwarf).
  */
 export function attackers(s: BotWorldState): BotWorldState['nearbyNpcs'] {
-    return facingPlayer(s).filter(n => n.distance <= ATTACKER_REACH);
-}
-
-/** The NPCs facing some player, at any distance (the client does not publish which player; ranged attackers stand off). */
-export function facingPlayer(s: BotWorldState): BotWorldState['nearbyNpcs'] {
-    return s.nearbyNpcs.filter(n => n.targetIndex >= PLAYER_TARGET_OFFSET);
+    const hit = recentlyHit(s);
+    return facingPlayer(s).filter(
+        n => n.distance <= ATTACKER_REACH && (hit || n.options.some(o => ATTACK_OPTION.test(o))),
+    );
 }
 
 /** The highest combat level among `npcs`, or undefined with none. */
@@ -408,9 +406,12 @@ export const recentlyHit = (s: BotWorldState): boolean => {
     return at >= 0 && s.tick - at <= RECENT_HIT_TICKS;
 };
 
-/** In combat, and something attacks the bot: an attacker next to it, or a hit taken lately. */
+/**
+ * In combat, and something attacks the bot: an attacker next to it, or a hit taken lately. A poisoned bot's hit
+ * with no NPC facing a player is the poison's, not an attack.
+ */
 export const isAttacked = (s: BotWorldState): boolean =>
-    !!s.player?.combat.inCombat && (attackers(s).length > 0 || recentlyHit(s));
+    !!s.player?.combat.inCombat && (attackers(s).length > 0 || (recentlyHit(s) && !poisonOnly(s)));
 
 /**
  * In combat with an NPC the bot targets, whether or not it hits back: the target is in view, alive and

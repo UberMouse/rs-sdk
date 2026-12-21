@@ -248,6 +248,9 @@ export class Recorder {
      * run was stopped and compare outcomes.
      */
     wrap(sinks: Sinks): Sinks {
+        // Screenshots not yet answered. One nobody waited for may still be out when the run ends: it is recorded as
+        // failed there, so every command has its `r` and the `end` record stays the last one.
+        const pending = new Set<number>();
         return {
             event: e => {
                 if (e.type === 'external-stop')
@@ -259,19 +262,23 @@ export class Recorder {
                             reason: String(e.reason),
                         }),
                     );
-                if (e.type === 'result')
+                if (e.type === 'result') {
+                    for (const id of pending) this.failed(id, new Error('unanswered when the run ended'));
+                    pending.clear();
                     this.guard(() => this.write({ k: 'end', status: String(e.status), reason: String(e.reason) }));
+                }
                 sinks.event(e);
             },
             print: line => sinks.print(line),
             screenshot: async label => {
                 const id = this.command({ type: 'screenshot', label });
+                pending.add(id);
                 try {
                     const path = await sinks.screenshot(label);
-                    this.settled(id, path);
+                    if (pending.delete(id)) this.settled(id, path);
                     return path;
                 } catch (e) {
-                    this.failed(id, e);
+                    if (pending.delete(id)) this.failed(id, e);
                     throw e;
                 }
             },

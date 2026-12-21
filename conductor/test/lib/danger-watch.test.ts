@@ -217,6 +217,8 @@ const recording = (states: Record<string, unknown>[], at = T0): Uint8Array =>
             .join('\n') + '\n',
     );
 
+const systemMessage = (text: string, tick: number) => ({ type: 0, text, sender: '', tick });
+
 describe('dangerSamplesOf', () => {
     test('reads HP, combat, food (an Eat option) and position from the state deltas', () => {
         const s = dangerSamplesOf(
@@ -245,6 +247,19 @@ describe('dangerSamplesOf', () => {
             ]),
         );
         expect(s.map(x => x.poisoned)).toEqual([false, true, true, false]);
+    });
+
+    test('an antipoison drink or a death ends the poisoning', () => {
+        const poisoned = systemMessage('You have been poisoned!', 10);
+        for (const cure of ['You drink some of your antipoison potion.', 'Oh dear, you are dead!']) {
+            const s = dangerSamplesOf(
+                recording([
+                    { tick: 10, player: player(30, false), inventory: [], gameMessages: [poisoned] },
+                    { tick: 12, gameMessages: [poisoned, systemMessage(cure, 12)] },
+                ]),
+            );
+            expect(s.map(x => x.poisoned)).toEqual([true, false]);
+        }
     });
 
     test('records before the first real tick are skipped, so t is not offset by the tick count', () => {

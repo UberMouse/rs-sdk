@@ -143,6 +143,7 @@ function view(o: Opts = {}): PlanView {
             nearbyNpcs: [],
             skills: Object.entries(o.boost ?? {}).map(([name, up]) => ({ name, level: 99 + up, baseLevel: 99 })),
             player: { combat: { inCombat: o.fighting !== undefined } },
+            gameMessages: [],
             equipment: (o.worn ?? []).map(name => ({ name, slot: wornSlot(name) })),
             inventory: (o.pack ?? []).map(p => ({ name: typeof p === 'string' ? p : p[0] })),
         },
@@ -1952,7 +1953,10 @@ describe('Karamja: monkeys and the lesser demons under the volcano (a boat from 
         // ... unless one has turned on the bot since.
         const turned = {
             ...settled,
-            state: { ...settled.state, nearbyNpcs: [{ targetIndex: PLAYER_TARGET_OFFSET, distance: 1 }] },
+            state: {
+                ...settled.state,
+                nearbyNpcs: [{ targetIndex: PLAYER_TARGET_OFFSET, distance: 1, options: ['Attack'] }],
+            },
         } as PlanView;
         expect(chosen(chaeldar, turned)).toBe('finish');
         expect(chosen(chaeldar, { ...endedFight, npcs: () => 0, attackedBy: () => 0 } as PlanView)).toBe('settle');
@@ -2229,5 +2233,105 @@ describe('the reroll trip and the loot of the lesser demons', () => {
         expect(paramsOf(chaeldar, view({ task: 'Greater Demons', combat: 126, at: [2637, 9490] }))).toMatchObject({
             loot: SLAYER_LOOT['greater demons'],
         });
+    });
+});
+
+/** The labels of Chaeldar's requirements the state does not meet. */
+const unmet = (v: PlanView) =>
+    Object.entries(chaeldar.requires ?? {})
+        .filter(([, holds]) => !holds(v))
+        .map(([k]) => k);
+
+describe('a fish shortage ends the plan at the bank, not in the field', () => {
+    const short = "10 fish (or the spot's minimum) in the pack and the bank";
+    /** Zanaris bank stand: where a restock with no task goes. */
+    const atBank = { at: [2384, 4458] as [number, number], task: null };
+    const hellhounds = { task: 'Hellhounds', key: true, worn: ['Dragon longsword'] };
+
+    test('after a restock the bank and pack must hold enough for a trip', () => {
+        const restocked = { last: { phase: 'restock', status: 'done' as const } };
+        expect(unmet(view({ ...atBank, ...restocked, fish: 9, bankFish: 0 }))).toEqual([short]);
+        expect(unmet(view({ ...atBank, ...restocked, fish: 10, bankFish: 0 }))).toEqual([]);
+        expect(unmet(view({ ...atBank, ...restocked, fish: 0, bankFish: 10 }))).toEqual([]);
+        // A bank never seen open is not known to be short.
+        expect(unmet(view({ ...atBank, ...restocked, fish: 0 }))).toEqual([]);
+    });
+
+    test('out of fish in the field with the bank empty, the plan goes on to flee and walk to the bank', () => {
+        const dry = { ...hellhounds, at: [2856, 9849] as [number, number], bankFish: 0, fish: 0 };
+        const attacked = view({ ...dry, fighting: 'Hellhound' });
+        expect(unmet(attacked)).toEqual([]);
+        expect(chosen(chaeldar, attacked)).toBe('flee');
+        const out = view(dry);
+        expect(unmet(out)).toEqual([]);
+        expect(chosen(chaeldar, out)).toBe('restock');
+    });
+
+    test('a combat flag left up by a fight long over is no reason to flee again', () => {
+        const v = view({ ...hellhounds, at: [2856, 9849], fish: 0, bankFish: 0, fighting: 'Hellhound' });
+        const stale = {
+            ...v,
+            attackedBy: () => 0,
+            npcs: () => 0,
+            state: { ...v.state, tick: 200, player: { combat: { inCombat: true, lastDamageTick: 100 } } },
+        } as unknown as PlanView;
+        expect(chosen(chaeldar, stale)).not.toBe('flee');
+    });
+});
+
+/** `v` poisoned at tick 27665 (the message still held), with the combat flag up and the last hit at `hitAt`. */
+const poisonedView = (v: PlanView, tick: number, hitAt: number): PlanView => {
+    const message = { type: 0, text: 'You have been poisoned!', tick: 27665 };
+    const player = { combat: { inCombat: true, lastDamageTick: hitAt } };
+    return { ...v, state: { ...v.state, tick, player, gameMessages: [message] } } as unknown as PlanView;
+};
+
+describe('poisoned in the Kalphite lair, the task done (conductor4, 2026-12-21)', () => {
+    const LAIR = { task: null, at: [3495, 9526] as [number, number], level: 2, fish: 10, coins: 100 };
+    // The live ticks: poisoned over 1200 ticks earlier, 2 damage every 30, the flag up between the hits.
+    const TIMES = [
+        ['a hit just taken', 28990, 28986],
+        ['the last hit just over 10 ticks old', 28997, 28986],
+    ] as const;
+
+    test.each(TIMES)('%s: the plan leaves the lair, and does not settle or flee', (_, tick, hitAt) => {
+        const v = poisonedView(view(LAIR), tick, hitAt);
+        expect(chosen(chaeldar, v)).toBe('leave-ladder');
+        expect(unmet(v)).toEqual([]);
+    });
+
+    test.each(TIMES)('%s: on the surface it goes on to the next task, then the bank', (_, tick, hitAt) => {
+        const surface = { ...LAIR, at: [3227, 3108] as [number, number], level: 0 };
+        const next = chosen(chaeldar, poisonedView(view(surface), tick, hitAt));
+        expect(next).toBe(chosen(chaeldar, view(surface))!);
+        expect(['settle', 'flee', 'finish']).not.toContain(next!);
+    });
+
+    test.each(TIMES)('%s: with no fish it goes to the bank, with no flee', (_, tick, hitAt) => {
+        const dry = { task: 'Kalphite', at: [3227, 3108] as [number, number], fish: 0, bankFish: 40, coins: 100 };
+        expect(chosen(chaeldar, poisonedView(view(dry), tick, hitAt))).toBe('restock');
+    });
+});
+
+describe('short of fish and of Prayer points', () => {
+    const low = {
+        task: 'hellhounds',
+        combat: 100,
+        key: true,
+        at: [2946, 3368] as [number, number],
+        prayer: { points: 0, level: 80 },
+    };
+
+    test('the restock comes first; the altar only once the fish suffice', () => {
+        expect(chosen(chaeldar, view({ ...low, fish: 0, bankFish: 40 }))).toBe('restock');
+        expect(chosen(chaeldar, view({ ...low, fish: 20, bankFish: 40 }))).toBe('altar');
+    });
+
+    test('with the bank short too, the walk is to the bank, where the plan ends, and no altar in between', () => {
+        const dry = { ...low, fish: 0, bankFish: 0 };
+        expect(chosen(chaeldar, view({ ...dry, at: [2857, 9845] }))).toBe('restock');
+        const restocked = view({ ...dry, at: [2384, 4458], last: { phase: 'restock', status: 'done' } });
+        expect(unmet(restocked)).not.toEqual([]);
+        expect(chosen(chaeldar, restocked)).not.toBe('altar');
     });
 });

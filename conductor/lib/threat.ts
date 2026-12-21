@@ -1,5 +1,5 @@
 // The low-HP line the low-HP guard (lib/interrupts.ts) eats below, and the engine eats back above as
-// a run ends.
+// a run ends; and which NPCs face a player.
 import type { BotWorldState } from '../../sdk/types';
 
 /** Eat when HP drops below this fraction of max. */
@@ -29,4 +29,12 @@ export function hpBelow(state: BotWorldState, fraction: number): boolean {
 /** HP is under the eat line for `attackerCount` NPCs on the bot (0 or 1: the plain half). */
 export function isLowHp(state: BotWorldState, attackerCount = 0): boolean {
     return hpBelow(state, lowHpFraction(attackerCount));
+}
+
+/** The client packs a player target as its index plus this. */
+export const PLAYER_TARGET_OFFSET = 32768;
+
+/** The NPCs facing some player, at any distance (the client does not publish which player; ranged attackers stand off). */
+export function facingPlayer(s: BotWorldState): BotWorldState['nearbyNpcs'] {
+    return s.nearbyNpcs.filter(n => n.targetIndex >= PLAYER_TARGET_OFFSET);
 }

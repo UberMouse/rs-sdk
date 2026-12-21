@@ -11,14 +11,15 @@
 // 40% line, and only the run's wind-down is recorded after it, so an ended phase is caught only if HP reached
 // DANGER_HP_FRACTION for DANGER_MIN_TICKS ticks within its recording.
 // Food is what the low-HP guard eats (`isFood`, lib/interrupts.ts: an inventory item with an Eat option). Poison is read
-// from the game messages and is an approximation: the server prints "You have been poisoned!" only on the
-// not-poisoned to poisoned transition, strong poison lasts longer than DANGER_POISON_TICKS, and neither a cure nor the
-// poison wearing off says so (drinking antipoison prints only that you drank it).
+// from the game messages (lib/poison.ts) and is an approximation. It does not use that module's POISON_LASTS_TICKS or
+// its renewal by later hits: this is an alarm that a bot is dying now, so a poison message counts for the short
+// DANGER_POISON_TICKS only (later damage shows as losing HP anyway) rather than flag a poison long worn off.
 import { closeSync, openSync, readSync, statSync } from 'node:fs';
 import { constants, gunzipSync } from 'node:zlib';
 import { type Header, RECORDING_VERSION, recordingFile } from '../core/drivers/recording';
-import type { InventoryItem } from '../../sdk/types';
+import type { BotWorldState, InventoryItem } from '../../sdk/types';
 import { isFood } from './interrupts';
+import { ANTIPOISON_MESSAGE, DEATH_MESSAGE, lastSystemMessage, POISONED_MESSAGE } from './poison';
 import type { Finding, LogEvent } from './run-watchdog';
 
 /** HP at or below this fraction of max, with no food, is the danger line (the low-HP guard eats below one half). */
@@ -84,12 +85,14 @@ interface Reading {
     player?: Record<string, unknown>;
     inventory?: InventoryItem[];
     poisonTick: number;
+    /** The latest antipoison drink or death, which ends a poison. */
+    curedTick: number;
     tick?: number;
     firstTick?: number;
     samples: DangerSample[];
 }
 
-const newReading = (): Reading => ({ poisonTick: -Infinity, samples: [] });
+const newReading = (): Reading => ({ poisonTick: -Infinity, curedTick: -Infinity, samples: [] });
 
 /** Adds the whole lines of `text` to `r`; a cut last line is left out. */
 function read(r: Reading, text: string): void {
@@ -119,10 +122,14 @@ function read(r: Reading, text: string): void {
             r.tick = d.tick;
             r.firstTick ??= d.tick;
         }
-        if (Array.isArray(d.gameMessages))
-            for (const m of d.gameMessages as { text?: unknown; tick?: unknown }[])
-                if (typeof m.text === 'string' && /you have been poisoned/i.test(m.text) && typeof m.tick === 'number')
-                    r.poisonTick = Math.max(r.poisonTick, m.tick);
+        if (Array.isArray(d.gameMessages)) {
+            const messages = d.gameMessages as BotWorldState['gameMessages'];
+            const last = (re: RegExp) => lastSystemMessage(messages, re);
+            const poisoned = last(POISONED_MESSAGE);
+            if (poisoned >= 0) r.poisonTick = Math.max(r.poisonTick, poisoned);
+            const cured = Math.max(last(ANTIPOISON_MESSAGE), last(DEATH_MESSAGE));
+            if (cured >= 0) r.curedTick = Math.max(r.curedTick, cured);
+        }
         const { player, inventory, tick, firstTick } = r;
         if (tick === undefined || firstTick === undefined) continue;
         if (!player || !inventory || typeof player.hp !== 'number' || typeof player.maxHp !== 'number') continue;
@@ -133,7 +140,7 @@ function read(r: Reading, text: string): void {
             maxHp: player.maxHp,
             inCombat: (player.combat as { inCombat?: unknown } | undefined)?.inCombat === true,
             noFood: !inventory.some(i => isFood(i)),
-            poisoned: tick - r.poisonTick <= DANGER_POISON_TICKS,
+            poisoned: r.curedTick < r.poisonTick && tick - r.poisonTick <= DANGER_POISON_TICKS,
             x: typeof player.worldX === 'number' ? player.worldX : -1,
             z: typeof player.worldZ === 'number' ? player.worldZ : -1,
         });

@@ -1,5 +1,5 @@
-// The end-of-run safety step: a run that ends with the bot under attack (any status, `done` included: a plan that
-// reaches its time limit mid-fight) must not leave it defenceless. Nothing runs once the process exits, so the
+// The end-of-run safety step: a run that ends with the bot under attack or poisoned (any status, `done` included: a
+// plan that reaches its time limit mid-fight) must not leave it defenceless. Nothing runs once the process exits, so the
 // low-HP and death guards stop with it and a fight the run left open goes on unwatched.
 //
 // It runs from run-task.ts after the plan or task has its result, under no guards and no stops, bounded by
@@ -13,12 +13,19 @@
 // on; a foe that follows is then fought where the bot stands), toward the last place the bot stood out of combat
 // when that lies away from the fight, else directly away, never deeper into the Wilderness. With auto-retaliate
 // off the bot would not defend itself where it stands, so it teleports at once when it can and otherwise keeps
-// walking. It never attacks, picks nothing up, and does nothing at all when the bot is not under attack. A death
+// walking. It never attacks, picks nothing up, and does nothing at all when the bot is neither under attack nor
+// poisoned. A death
 // earlier in the run (runStartTick) ends it `died` at once: the state shown is a respawn.
+//
+// A poisoned bot (lib/poison.ts) is not safe once nothing attacks it: the poison goes on taking HP with nothing
+// watching. So a run that ends poisoned gets the epilogue too, whatever its HP and food. It drinks a held antipoison
+// and eats while HP is low. With neither food nor antipoison it walks to a bank within BANK_REACH (teleporting toward
+// one when there is none in reach) for both; if something still attacks such a bot it teleports at once. Ends
+// `poisoned` when it is still poisoned, food held or not.
 import type { BotWorldState } from '../../sdk/types';
 import type { ActionContext } from '../actions/context';
 import { dismiss } from '../actions/dismiss';
-import { closeBank } from '../actions/bank';
+import { closeBank, deposit, withBank, withdraw } from '../actions/bank';
 import { EAT_ATTEMPT_TICKS, eat } from '../actions/eat';
 import type { Pathfinder } from '../actions/paths';
 import { closeShop } from '../actions/shop';
@@ -32,13 +39,17 @@ import {
     facingPlayer,
     findFood,
     isAttacked,
+    isFood,
     lowForAttackers,
     ownFight,
     recentlyHit,
 } from './interrupts';
+import { nearestBank } from './banks';
+import { FRESH_HIT_TICKS, isPoisoned, POISON_HIT_SLACK_TICKS, POISON_HIT_TICKS, poisonedAt } from './poison';
 import type { TaskResult } from './task';
-import { chebyshev, errMessage, findSkill, TICK_MS } from './util';
+import { chebyshev, errMessage, findSkill, INVENTORY_SLOTS, TICK_MS } from './util';
 import type { WalkWorld } from './walk-graph';
+import { isLowHp } from './threat';
 import { wildernessLevel } from './wilderness';
 
 /** The whole epilogue's budget: 60 s of game time (a run that did not finish, `done` aside). */
@@ -69,6 +80,33 @@ const FLEE_TOLERANCE = 2;
 const ESCAPE_SPELLS: readonly TeleportName[] = ['lumbridge', 'varrock', 'falador', 'camelot'];
 /** The server refuses a teleport above this Wilderness level. */
 const MAX_TELEPORT_WILDERNESS_LEVEL = 20;
+/** A bank at most this far (tiles) is walked to for a poisoned bot with no food. */
+export const BANK_REACH = 60;
+/** Food withdrawn at that bank, by name, best first. */
+const RECOVERY_FOODS = [
+    'Shark',
+    'Sea turtle',
+    'Manta ray',
+    'Swordfish',
+    'Lobster',
+    'Bass',
+    'Tuna',
+    'Salmon',
+    'Trout',
+    'Pike',
+    'Cake',
+    'Bread',
+    'Cooked meat',
+    'Cooked chicken',
+    'Herring',
+    'Sardine',
+    'Shrimps',
+];
+export const RECOVERY_FOOD_COUNT = 5;
+/** Antipoison and superantipoison doses, as the bank and pack name them. */
+const ANTIPOISON = /antipoison/i;
+/** The teleports tried for a poisoned bot with no food: first the ones that land near a bank on the ground floor. */
+const RECOVERY_SPELLS: readonly TeleportName[] = ['falador', 'varrock', 'camelot', 'lumbridge'];
 /** A result whose reason says the client is gone: nothing to act through. */
 const CLIENT_GONE = /client stopped publishing|the SDK disconnected|no world state from client/i;
 
@@ -83,17 +121,19 @@ export type SafeSpot = Point & { level: number };
  *   auto-retaliate (no op for it). Ranged or fire attackers (Elvarg's dragonfire) are not solved by walking:
  *   eating or teleporting is the defence;
  * - `timeout`: still under attack when the budget (EPILOGUE_TICKS, or SIGNAL_EPILOGUE_TICKS) ran out;
+ * - `poisoned`: not under attack, but still poisoned: no antipoison drunk (see the file comment);
  * - `died`: the bot died during it, or earlier in the run (the respawn clears combat, so this is not `safe`);
  * - `no player in state`: the client published no player;
  * - `out of time`: the interpreter cancelled it past the budget plus EPILOGUE_GRACE_TICKS;
  * - `cut short`: it was aborted by something else (the reason is in `cutShort`).
  */
-export type EpilogueEnd = 'safe' | 'timeout' | 'died' | 'no player in state' | 'out of time' | 'cut short';
+export type EpilogueEnd = 'safe' | 'poisoned' | 'timeout' | 'died' | 'no player in state' | 'out of time' | 'cut short';
 
 export interface Epilogue {
     /**
-     * What it did, in order: `ate`, `walked`, `teleported <town>`, repeats as `ate x2`; `retaliate off` once when
-     * auto-retaliate was off while the bot was under attack. Empty when nothing worked.
+     * What it did, in order: `ate`, `walked`, `teleported <town>`, `drank antipoison`, `deposited <item>`,
+     * `withdrew <item>`, repeats as `ate x2`; `retaliate off` once when auto-retaliate was off while the bot was under
+     * attack. Empty when nothing worked.
      */
     actions: string[];
     ended: EpilogueEnd;
@@ -117,10 +157,11 @@ export const endangered = (s: BotWorldState): boolean => isAttacked(s) || ownFig
 
 /**
  * Whether a result is one the epilogue follows: any run, `done` included, unless the client is gone. The epilogue
- * itself does nothing when the bot is not under attack, so a done run out of combat is untouched. Nor a run that holds
- * its dialog (`holdsDialog`), even under attack: every eat, walk or click would close or answer the dialog the task
- * chose to stop on, and the next phase is the one that answers it. The cost: a bot still under attack gets no eat or
- * flee after the hold; the engine holds only above its HP floor, checked once at the run's end.
+ * itself does nothing when the bot is neither under attack nor poisoned, so a done run out of combat is untouched. Nor
+ * does it follow a run that holds its dialog (`holdsDialog`), even under attack: every eat, walk or click would close
+ * or answer the dialog the task chose to stop on, and the next phase is the one that answers it. The cost: a bot still
+ * under attack or poisoned gets no help after the hold; the engine holds only above its HP floor, checked once at the
+ * run's end.
  */
 export const needsEpilogue = (r: Pick<TaskResult, 'status' | 'reason' | 'holdsDialog'>): boolean =>
     !r.holdsDialog && !CLIENT_GONE.test(r.reason);
@@ -192,16 +233,17 @@ export function fleeDestinations(s: BotWorldState, safe: SafeSpot | null): Point
     return out;
 }
 
+const antidoteIn = (s: BotWorldState) => s.inventory.find(i => ANTIPOISON.test(i.name));
+
 /** The first escape teleport the bot can cast now (level, runes, outside Wilderness level 21+), if any. */
-export function escapeSpell(s: BotWorldState): TeleportName | null {
+export function escapeSpell(s: BotWorldState, spells: readonly TeleportName[] = ESCAPE_SPELLS): TeleportName | null {
     const p = s.player;
     if (!p || wildernessLevel(p.level, p.worldX, p.worldZ) > MAX_TELEPORT_WILDERNESS_LEVEL) return null;
     const magic = findSkill(s, 'Magic');
     if (!magic) return null;
     return (
-        ESCAPE_SPELLS.find(
-            name => magic.level >= TELEPORTS[name].level && missingRunes(s, TELEPORTS[name]).length === 0,
-        ) ?? null
+        spells.find(name => magic.level >= TELEPORTS[name].level && missingRunes(s, TELEPORTS[name]).length === 0) ??
+        null
     );
 }
 
@@ -224,8 +266,8 @@ const onlyOwnFight = (s: BotWorldState): boolean =>
     ownFight(s) && attackers(s).every(n => n.index === s.player?.combat.targetIndex);
 
 /**
- * The epilogue as an op; `safe` is where the bot last stood out of combat. Null when the bot is not under attack
- * (nothing was done). Bounded by `budgetTicks` from the first state: an eat or a cast may finish a few ticks past it.
+ * The epilogue as an op; `safe` is where the bot last stood out of combat. Null when the bot is neither under attack
+ * nor poisoned (nothing was done). Bounded by `budgetTicks` from the first state: an eat or a cast may finish a few ticks past it.
  * `progress` is filled as it goes, for a caller that cuts it short.
  */
 export function* epilogue(
@@ -234,6 +276,7 @@ export function* epilogue(
     progress: EpilogueProgress = { actions: [], hpBefore: null },
     budgetTicks: number = EPILOGUE_TICKS,
     runStartTick?: number,
+    poisonSeen: number | null = null,
 ): Op<Epilogue | null> {
     const first = ctx.state();
     if (!first.player) return null;
@@ -251,7 +294,12 @@ export function* epilogue(
             ticks: 0,
         };
     }
-    if (!endangered(first)) return null;
+    if (!endangered(first) && !isPoisoned(first, poisonSeen)) return null;
+    // Set once an antipoison is drunk here, whatever the messages show yet.
+    let cured = false;
+    const poisoned = (s: BotWorldState) => !cured && isPoisoned(s, poisonSeen);
+    // Poisoned with nothing to eat and no cure: only a bank helps.
+    const stranded = (s: BotWorldState) => poisoned(s) && !findFood(s) && !antidoteIn(s);
     const deadline = startTick + budgetTicks;
     const actions = progress.actions;
     const hpBefore = first.player.hp;
@@ -267,7 +315,7 @@ export function* epilogue(
     let hpMark = hpBefore;
     let ended: EpilogueEnd = 'timeout';
     yield* log(
-        `epilogue: bot under attack at the end of the run (hp ${hpBefore}/${first.player.maxHp}); keeping it alive`,
+        `epilogue: bot ${endangered(first) ? 'under attack' : 'poisoned'} at the end of the run (hp ${hpBefore}/${first.player.maxHp}); keeping it alive`,
     );
     // A bank or shop left open (a kill mid-banking) hides the inventory: the server drops the eat and the walk
     // under it. Close it first (dismiss leaves both alone).
@@ -316,18 +364,22 @@ export function* epilogue(
         }
         // The fight came along a walk leg when HP fell by a real amount, or is under the eat line and still falling.
         const losing = legs > 0 && (hpMark - p.hp >= Math.ceil(p.maxHp * LOSING_FRACTION) || (lowHp && p.hp < hpMark));
-        const ownHold = !lowHp && onlyOwnFight(s);
+        // No fight is worth holding while stranded, whatever HP is left now.
+        const ownHold = !lowHp && !stranded(s) && onlyOwnFight(s);
         const target = destinations[destination];
         const atHold = !ownHold && (!target || legs >= MAX_FLEE_LEGS || stalled);
         // With auto-retaliate off the bot would not defend itself where it stands.
         const retaliateOff = s.autoRetaliateEnabled === false;
-        const spell = !teleported && left >= TELEPORT_WAIT_TICKS ? escapeSpell(s) : null;
+        const spell =
+            !teleported && left >= TELEPORT_WAIT_TICKS
+                ? escapeSpell(s, stranded(s) ? RECOVERY_SPELLS : ESCAPE_SPELLS)
+                : null;
         if (atHold && retaliateOff && !noted) {
             noted = true;
             actions.push('retaliate off');
             yield* log('epilogue: retaliate off, the bot would not defend itself where it stands');
         }
-        if (spell && ((lowHp && !food) || losing || (atHold && retaliateOff))) {
+        if (spell && ((lowHp && !food) || stranded(s) || losing || (atHold && retaliateOff))) {
             teleported = true;
             const r = yield* castTeleport(ctx, TELEPORTS[spell]);
             if (r.ok) actions.push(`teleported ${spell}`);
@@ -378,6 +430,41 @@ export function* epilogue(
             yield* ticks(1);
         }
     }
+    if (ended === 'safe' && poisoned(ctx.state())) {
+        const hp = () => `hp ${ctx.state().player?.hp}/${ctx.state().player?.maxHp}`;
+        const drink = function* (): Op<void> {
+            const item = antidoteIn(ctx.state());
+            if (!item || diedSince(ctx.state(), startTick)) return;
+            const r = yield* eat(ctx, item, Math.min(EAT_ATTEMPT_TICKS, Math.max(1, deadline - ctx.state().tick)));
+            if (!r.ok) return void (yield* log(`epilogue: ${r.message}`));
+            cured = true;
+            actions.push('drank antipoison');
+        };
+        const eatUp = function* (): Op<void> {
+            // A death empties the pack: the food leaving it then is no eat.
+            while (isLowHp(ctx.state()) && eats < MAX_EPILOGUE_EATS && !diedSince(ctx.state(), startTick)) {
+                const food = findFood(ctx.state());
+                if (!food) return;
+                eats++;
+                const r = yield* eat(ctx, food, EAT_ATTEMPT_TICKS);
+                if (r.ok && !diedSince(ctx.state(), startTick)) actions.push('ate');
+            }
+        };
+        yield* drink();
+        yield* eatUp();
+        // Still poisoned with nothing to eat (no antipoison, or the drink failed).
+        if (poisoned(ctx.state()) && !findFood(ctx.state())) {
+            yield* log(`epilogue: poisoned with no food at ${hp()}: going to a bank`);
+            yield* bankRecovery(ctx, deadline, actions, teleported);
+            yield* log(`epilogue: from the bank, ${hp()}`);
+            // Food first: the next hit may land before an antipoison does anything for a bot this low.
+            yield* eatUp();
+            yield* drink();
+            yield* eatUp();
+        }
+        if (diedSince(ctx.state(), startTick)) ended = 'died';
+        else if (poisoned(ctx.state())) ended = 'poisoned';
+    }
     const last = ctx.state();
     return {
         actions: collapse(actions),
@@ -388,6 +475,64 @@ export function* epilogue(
         inCombat: last.player?.combat.inCombat ?? null,
         ticks: last.tick - startTick,
     };
+}
+
+/** Walks to a bank within BANK_REACH (teleporting nearer one first if need be) and takes an antipoison and food. */
+function* bankRecovery(ctx: ActionContext, deadline: number, actions: string[], teleported: boolean): Op<void> {
+    const near = () => {
+        const p = ctx.state().player;
+        if (!p) return undefined;
+        const bank = nearestBank({ level: p.level, x: p.worldX, z: p.worldZ });
+        return bank && chebyshev({ x: p.worldX, z: p.worldZ }, bank.stand) <= BANK_REACH ? bank : undefined;
+    };
+    let bank = near();
+    const spell = !bank && !teleported ? escapeSpell(ctx.state(), RECOVERY_SPELLS) : null;
+    if (spell && deadline - ctx.state().tick >= TELEPORT_WAIT_TICKS) {
+        const r = yield* castTeleport(ctx, TELEPORTS[spell]);
+        if (r.ok) actions.push(`teleported ${spell}`);
+        else return void (yield* log(`epilogue: ${TELEPORTS[spell].name} failed: ${r.message}`));
+        bank = near();
+    }
+    if (!bank) return void (yield* log('epilogue: no bank in reach'));
+    const w = yield* walkTo(ctx, bank.stand.x, bank.stand.z, FLEE_TOLERANCE, {
+        level: bank.stand.level,
+        maxTicks: Math.max(1, deadline - ctx.state().tick),
+        reserveTicks: 0,
+    });
+    if (!w.ok) return void (yield* log(`epilogue: could not reach the bank: ${w.message}`));
+    const r = yield* withBank(ctx, takeRecovery(ctx, actions));
+    if (!r.ok) yield* log(`epilogue: ${r.message}`);
+}
+
+function* takeRecovery(ctx: ActionContext, actions: string[]): Op<void> {
+    const held = () => ctx.state().bank.items;
+    // A full pack takes nothing out: deposit what is neither food nor antipoison first (banking loses nothing).
+    const short = RECOVERY_FOOD_COUNT + 1 - (INVENTORY_SLOTS - ctx.state().inventory.length);
+    const spare = ctx.state().inventory.filter(i => !isFood(i) && !ANTIPOISON.test(i.name));
+    const names = new Set<string>();
+    for (const item of spare.slice(0, Math.max(0, short))) names.add(item.name);
+    for (const name of names) {
+        const item = ctx.state().inventory.find(i => i.name === name);
+        if (!item) continue;
+        const r = yield* deposit(ctx, item);
+        if (r.ok) actions.push(`deposited ${name}`);
+        else yield* log(`epilogue: ${r.message}`);
+    }
+    const antidote = held().find(i => ANTIPOISON.test(i.name));
+    if (antidote) {
+        const r = yield* withdraw(ctx, antidote, 1);
+        if (r.ok) actions.push(`withdrew ${antidote.name}`);
+        else yield* log(`epilogue: ${r.message}`);
+    } else yield* log('epilogue: the bank holds no antipoison');
+    if (!RECOVERY_FOODS.some(name => held().some(i => i.name === name)))
+        return void (yield* log('epilogue: the bank holds no recovery food'));
+    for (const name of RECOVERY_FOODS) {
+        const item = held().find(i => i.name === name);
+        if (!item) continue;
+        const r = yield* withdraw(ctx, item, Math.min(RECOVERY_FOOD_COUNT, item.count));
+        if (r.ok) return void actions.push(`withdrew ${name}`);
+        yield* log(`epilogue: ${r.message}`);
+    }
 }
 
 /**
@@ -403,6 +548,8 @@ export async function runEpilogue(
         budgetTicks?: number;
         /** The tick the run began: a death since then means the state shown is a respawn. */
         runStartTick?: number;
+        /** The last poisoning the run saw (safeSpotTracker), which the latest messages may no longer hold. */
+        poisonedAt?: number | null;
     } = {},
 ): Promise<Epilogue | null> {
     let startTick: number;
@@ -419,10 +566,13 @@ export async function runEpilogue(
     const progress: EpilogueProgress = { actions: [], hpBefore: null };
     const budget = opts.budgetTicks ?? EPILOGUE_TICKS;
     try {
-        const r = await interpret(epilogue(ctx, opts.safe ?? null, progress, budget, opts.runStartTick), {
-            driver,
-            onTick: s => (s.tick - startTick > budget + EPILOGUE_GRACE_TICKS ? 'epilogue out of time' : null),
-        });
+        const r = await interpret(
+            epilogue(ctx, opts.safe ?? null, progress, budget, opts.runStartTick, opts.poisonedAt),
+            {
+                driver,
+                onTick: s => (s.tick - startTick > budget + EPILOGUE_GRACE_TICKS ? 'epilogue out of time' : null),
+            },
+        );
         if (r.kind === 'returned') return r.value;
         const s = driver.state();
         return {
@@ -483,18 +633,38 @@ export function withEpilogueResult(result: TaskResult, ep: Epilogue, state: BotW
     };
 }
 
+/** What the epilogue takes from the run's state updates. */
+export interface SafeTracker {
+    spot(): SafeSpot | null;
+    poisonedAt?(): number | null;
+}
+
 /**
  * Remembers where the bot last stood out of combat, from the states it is fed (`sdk.onStateUpdate`): the place to
- * run back to. Null until it has seen one.
+ * run back to. Null until it has seen one. It also carries the last evidence of a poison (poisonedAt) across states,
+ * and renews a seen poisoning from its rhythm: two fresh hits with nothing facing a player, POISON_HIT_TICKS apart. A
+ * lone such hit (a monster's last blow before it died) does not.
  */
-export function safeSpotTracker(): { observe(s: BotWorldState): void; spot(): SafeSpot | null } {
+export function safeSpotTracker(): SafeTracker & { observe(s: BotWorldState): void } {
     let spot: SafeSpot | null = null;
+    let poisoned: number | null = null;
+    // The last fresh hit taken with nothing facing a player, since the poisoning.
+    let unfaced: number | null = null;
     return {
         observe(s) {
+            poisoned = poisonedAt(s, poisoned);
+            const hit = s.player?.combat.lastDamageTick ?? -1;
+            if (poisoned === null) unfaced = null;
+            else if (hit >= 0 && hit !== unfaced && s.tick - hit <= FRESH_HIT_TICKS && facingPlayer(s).length === 0) {
+                if (unfaced !== null && Math.abs(hit - unfaced - POISON_HIT_TICKS) <= POISON_HIT_SLACK_TICKS)
+                    poisoned = Math.max(poisoned, hit);
+                unfaced = hit;
+            }
             const p = s.player;
             if (p && !p.combat.inCombat && !endangered(s)) spot = { x: p.worldX, z: p.worldZ, level: p.level };
         },
         spot: () => spot,
+        poisonedAt: () => poisoned,
     };
 }
 
@@ -505,9 +675,9 @@ export interface StateSource {
 }
 
 /** A safe-spot tracker fed by `sdk`'s state updates from now on; `stop` unsubscribes. */
-export function trackSafeSpot(sdk: StateSource): { spot(): SafeSpot | null; stop(): void } {
+export function trackSafeSpot(sdk: StateSource): SafeTracker & { stop(): void } {
     const tracker = safeSpotTracker();
     const first = sdk.getState();
     if (first) tracker.observe(first);
-    return { spot: tracker.spot, stop: sdk.onStateUpdate(s => tracker.observe(s)) };
+    return { spot: tracker.spot, poisonedAt: tracker.poisonedAt, stop: sdk.onStateUpdate(s => tracker.observe(s)) };
 }

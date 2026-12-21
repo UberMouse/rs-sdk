@@ -21,7 +21,7 @@ import {
     type RouteResult,
     routeWarnings,
 } from './route';
-import { captureScreenshot } from './screenshot';
+import { runScreenshot } from './screenshot';
 import { DEFAULT_DIGEST_EVERY_MIN } from './live-watchdog';
 import { tickRateFields, type TickRateSource } from './tick-rate';
 import { parseStop, type StopCondition } from './stop';
@@ -473,7 +473,7 @@ export function openLiveRun(sdk: BotSDK, o: LiveRunOptions): LiveRun {
     const logSinks: Sinks = {
         event: event => log.append(event),
         print: o.print,
-        screenshot: label => captureScreenshot(sdk, o.bot, undefined, label),
+        screenshot: label => runScreenshot(sdk, o.bot, label),
     };
     const recorder = Recorder.toFile(
         recordingFile(logFile),
