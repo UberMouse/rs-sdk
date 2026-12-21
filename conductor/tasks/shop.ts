@@ -33,6 +33,12 @@ const AT_REACH = 8;
  * finished trade resets.
  */
 const FAIL_LIMIT = 3;
+/**
+ * The most units one send of a price-limited buy (`minCount` with `maxUnitPrice`) asks for, so the price
+ * is looked at again after at most this many: one Buy-10 packet. Its first send asks for one unit, which
+ * shows what the shop charges now before more is committed.
+ */
+const PRICE_CHUNK = 10;
 /** Walks to a far shop outlast the engine's default step timeout. */
 const STEP_TIMEOUT_MS = 300_000;
 /**
@@ -116,7 +122,15 @@ const Params = z.object({
                     .int()
                     .positive()
                     .describe(
-                        'How many to buy. The task fails if the shop stocks fewer, the coins run short or the inventory fills; the reason says how many arrived.',
+                        'How many to buy. The task fails if the shop stocks fewer, the coins run short or the inventory fills (unless `minCount` arrived); the reason says how many arrived.',
+                    ),
+                minCount: z
+                    .number()
+                    .int()
+                    .positive()
+                    .optional()
+                    .describe(
+                        `Enough to go on with: a purchase that stops short of \`count\` with at least this many arrived counts as made. With \`maxUnitPrice\` it buys ${PRICE_CHUNK} or fewer at a time and stops at that price. At most \`count\`; omit to need all of \`count\`.`,
                     ),
                 maxUnitPrice: z
                     .number()
@@ -124,7 +138,7 @@ const Params = z.object({
                     .nonnegative()
                     .optional()
                     .describe(
-                        "Checks the shop's current (opening) unit price and fails the run if it is higher or the item is not stocked; prices shift with stock over a multi-unit trade.",
+                        `Fails the run if the shop's opening quote is higher or the item is not stocked. With \`minCount\` it is also a stop: no more is bought once the quote, or what the last lot really cost per unit, is higher (the price may pass it within one lot of ${PRICE_CHUNK}). Without \`minCount\` only the opening quote is checked.`,
                     ),
             }),
         )
@@ -152,16 +166,22 @@ interface ShopMemory {
      * all of what it had bought. Neither exceeds the trade's amount.
      */
     inFlight: Baseline | null;
+    /** Purchases that counted as made short of `count` (`minCount`), for the done reason. */
+    short: string[];
 }
 type Ctx = TaskContext<ShopParams, ShopMemory>;
 type SellTrade = { kind: 'sell' } & ShopParams['sell'][number];
 type BuyTrade = { kind: 'buy' } & ShopParams['buy'][number];
 type Trade = SellTrade | BuyTrade;
 /**
- * How the trades in the shop ended, if they did not all go through: a failure that ends the run, or a
- * trade cut off unfinished that the step's next run resumes.
+ * How the trades in the shop ended, if they did not all go through: a failure that ends the run, a
+ * trade cut off unfinished that the step's next run resumes, or (`yield`) a long price-limited buy
+ * handing its rest to the next run before the step's budget runs short.
  */
-type Ending = { kind: 'fail'; message: string } | { kind: 'cut-off'; what: string; message: string };
+type Ending =
+    | { kind: 'fail'; message: string }
+    | { kind: 'cut-off'; what: string; message: string }
+    | { kind: 'yield' };
 
 /** Sells first, then buys, so a run funds its own purchases. */
 const tradesOf = (params: ShopParams): Trade[] => [
@@ -227,29 +247,96 @@ function* performSell(ctx: Ctx, t: SellTrade, start: Baseline, resumed: boolean)
     };
 }
 
-/** Buys what of `t` has not arrived in the inventory since `start`. */
-function* performBuy(ctx: Ctx, t: BuyTrade, start: Baseline): Op<Ending | null> {
+/**
+ * A purchase that stopped short of `t.count`: made if `minCount` arrived (noted for the done reason,
+ * with `note`), else the run fails with `failure`.
+ */
+function* shortBuy(ctx: Ctx, t: BuyTrade, got: number, why: string, note: string, failure: string): Op<Ending | null> {
+    if (t.minCount !== undefined && got >= t.minCount) {
+        yield* log(`buy ${t.item}: ${got} of ${t.count} arrived, enough (minCount ${t.minCount}): ${why}`);
+        ctx.memory.short.push(`${t.item} ${got} of ${t.count}${note}`);
+        return null;
+    }
+    return { kind: 'fail', message: failure };
+}
+
+/**
+ * Buys what of `t` has not arrived in the inventory since `start`. A price-limited buy (`minCount` and
+ * `maxUnitPrice`) goes in lots (PRICE_CHUNK), stopping before the next one once the price is over the
+ * limit; any other is one `buy` op.
+ *
+ * The client's quote (`buyPrice`) is worked out at the shop's default stock, so it does not rise as the
+ * shelf empties: what the last lot really cost, from the coins and the count the inventory shows, is
+ * the price that does.
+ */
+function* performBuy(ctx: Ctx, t: BuyTrade, start: Baseline, stepStart: number): Op<Ending | null> {
     const pattern = exactName(t.item);
-    const bought = Math.max(0, countItems(ctx.state(), pattern) - start.held);
-    if (bought >= t.count) {
-        yield* log(`buy ${t.item}: ${bought} already bought before the step was cut off`);
+    const arrived = () => Math.max(0, countItems(ctx.state(), pattern) - start.held);
+    if (arrived() >= t.count) {
+        yield* log(`buy ${t.item}: ${arrived()} already bought before the step was cut off`);
         settle(ctx, t, start);
         return null;
     }
-    const r = yield* buy(ctx, pattern, t.count - bought);
-    const coins = countItems(ctx.state(), COINS);
-    yield* log(`bought ${t.item}: ${r.message}; coins ${start.coins} -> ${coins}`);
-    if (!r.ok && r.reason === 'shop-not-open') return cutOff(t, `${r.reason}: ${r.message}`);
+    const limit = t.minCount === undefined ? undefined : t.maxUnitPrice;
+    /** What a unit of this run's last lot cost. */
+    let paid: number | undefined;
+    for (let got = arrived(); got < t.count; got = arrived()) {
+        let amount = t.count - got;
+        if (limit !== undefined) {
+            // The last lot can land in the snapshot the shop closed in; a shut shop lists no stock to check.
+            if (!ctx.state().shop.isOpen) return cutOff(t, `shop closed after ${got} of ${t.count} arrived`);
+            const over =
+                priceRefusal(ctx.state(), t) ??
+                (paid !== undefined && paid > limit
+                    ? `the last lot cost ${Number(paid.toFixed(1))} gp each, above maxUnitPrice ${limit}`
+                    : null);
+            if (over) {
+                settle(ctx, t, start);
+                const left = countItems(ctx.state(), COINS);
+                return yield* shortBuy(
+                    ctx,
+                    t,
+                    got,
+                    over,
+                    ' (price)',
+                    `buy ${t.item} x${t.count} stopped at its price limit (got ${got}): ${over}; ${left} coins left`,
+                );
+            }
+            amount = Math.min(amount, paid === undefined ? 1 : PRICE_CHUNK);
+        }
+        const before = countItems(ctx.state(), COINS);
+        const r = yield* buy(ctx, pattern, amount);
+        const coins = countItems(ctx.state(), COINS);
+        yield* log(`bought ${t.item}: ${r.message}; coins ${before} -> ${coins}`);
+        if (!r.ok && r.reason === 'shop-not-open') return cutOff(t, `${r.reason}: ${r.message}`);
+        if (!r.ok) {
+            settle(ctx, t, start);
+            // `got` in the reason is the whole trade's, not only the last lot's.
+            const total = limit === undefined ? r.amountBought : arrived();
+            return yield* shortBuy(
+                ctx,
+                t,
+                arrived(),
+                r.message,
+                '',
+                `buy ${t.item} x${t.count} failed (${r.reason}, got ${total}): ${r.message}; ${coins} coins left`,
+            );
+        }
+        if (limit === undefined) break;
+        paid = (before - coins) / r.amountBought;
+        // Not after a lot over the limit: the next run would not know it and would buy one more.
+        const goesOn = arrived() < t.count && paid <= limit;
+        if (goesOn && ctx.state().tick - stepStart >= TRADE_STEP_YIELD_TICKS) {
+            yield* log(`buy ${t.item}: ${arrived()} of ${t.count} so far; the step runs again for the rest`);
+            return { kind: 'yield' };
+        }
+    }
     settle(ctx, t, start);
-    if (r.ok) return null;
-    return {
-        kind: 'fail',
-        message: `buy ${t.item} x${t.count} failed (${r.reason}, got ${r.amountBought}): ${r.message}; ${coins} coins left`,
-    };
+    return null;
 }
 
 /** Makes the next trade with the shop open; null when it went through. */
-function* performTrade(ctx: Ctx, t: Trade): Op<Ending | null> {
+function* performTrade(ctx: Ctx, t: Trade, stepStart: number): Op<Ending | null> {
     const state = ctx.state();
     const index = ctx.memory.tradesMade;
     const resumed = ctx.memory.inFlight?.tradeIndex === index ? ctx.memory.inFlight : null;
@@ -264,7 +351,9 @@ function* performTrade(ctx: Ctx, t: Trade): Op<Ending | null> {
     }
     ctx.memory.inFlight = start;
     const ending =
-        t.kind === 'sell' ? yield* performSell(ctx, t, start, resumed !== null) : yield* performBuy(ctx, t, start);
+        t.kind === 'sell'
+            ? yield* performSell(ctx, t, start, resumed !== null)
+            : yield* performBuy(ctx, t, start, stepStart);
     if (ending) return ending;
     ctx.memory.tradesMade++;
     ctx.memory.inFlight = null;
@@ -279,7 +368,7 @@ function* performTrade(ctx: Ctx, t: Trade): Op<Ending | null> {
  */
 function* performRemaining(ctx: Ctx, stepStart: number): Op<Ending | null> {
     for (let t = nextTrade(ctx); t; t = nextTrade(ctx)) {
-        const ending = yield* performTrade(ctx, t);
+        const ending = yield* performTrade(ctx, t, stepStart);
         if (ending) return ending;
         if (nextTrade(ctx) && ctx.state().tick - stepStart >= TRADE_STEP_YIELD_TICKS) {
             yield* log(`${ctx.memory.tradesMade} trades made; the step runs again for the rest`);
@@ -311,20 +400,22 @@ export default defineTask({
     description:
         'Sells inventory items to a shop, then buys from it. ' +
         'It walks to `at` if given, opens the shop via the shopkeeper `npc` and closes it; done when every trade is made. Sells first so a run funds its own purchases. Only trades with a shop this run opened. ' +
-        'Fails (no looping) if the shop has no stock, coins run out, or it will not buy an item; the reason reports coins received.',
+        'Fails (no looping) if the shop has no stock, coins run out, or it will not buy an item; the reason reports coins received. A purchase with a `minCount` is made once that many arrived; with `maxUnitPrice` it also stops at that price.',
     rules: [
         'Needs at least one sell or buy; with nothing to sell it needs coins in the inventory. A shop in the Wilderness (`at`) is refused.',
         'Every `sell` item must be in the inventory, and its counts together (an entry without `count` means all) must not exceed what is held: an item listed twice needs a `count` on each entry.',
     ],
     spots: ['Example: `npc` "Bob", `at` {x:3232,z:3203}.', 'Shops and their npcs are in learnings/shops.md.'],
     params: Params,
-    memory: (): ShopMemory => ({ tradesMade: 0, coinsReceived: 0, coinsSpent: 0, inFlight: null }),
+    memory: (): ShopMemory => ({ tradesMade: 0, coinsReceived: 0, coinsSpent: 0, inFlight: null, short: [] }),
     stepTimeoutMs: STEP_TIMEOUT_MS,
     silent: SILENT,
 
     preflight(ctx) {
         const { sell: sells, buy: buys, at } = ctx.params;
         if (sells.length + buys.length === 0) return 'nothing to sell or buy';
+        const over = buys.find(b => (b.minCount ?? 0) > b.count);
+        if (over) return `buy ${over.item}: minCount ${over.minCount} is above count ${over.count}`;
         if (at && isInWilderness(0, at.x, at.z)) return `shop location (${at.x},${at.z}) is in the Wilderness`;
         const s = ctx.state();
         if (sells.length === 0 && countItems(s, COINS) === 0) return 'cannot buy: no coins in inventory';
@@ -406,7 +497,7 @@ export default defineTask({
                         `${ending.what} cut off ${FAIL_LIMIT} times in a row; last: ${ending.message}`,
                     );
                 }
-                if (ending) return { fail: ending.message };
+                if (ending?.kind === 'fail') return { fail: ending.message };
                 // The shop modal hides the inventory, so a shop that stays open is a failure.
                 if (!trip.closed.ok) return { fail: `cannot close the shop after trading: ${trip.closed.message}` };
             },
@@ -414,9 +505,12 @@ export default defineTask({
         {
             name: 'finish',
             when: ctx => !nextTrade(ctx),
-            run: ctx => ({
-                done: `all ${tradesOf(ctx.params).length} trades made; coins received ${ctx.memory.coinsReceived}, spent ${ctx.memory.coinsSpent}`,
-            }),
+            run: ctx => {
+                const short = ctx.memory.short.length ? `; short: ${ctx.memory.short.join(', ')}` : '';
+                return {
+                    done: `all ${tradesOf(ctx.params).length} trades made; coins received ${ctx.memory.coinsReceived}, spent ${ctx.memory.coinsSpent}${short}`,
+                };
+            },
         },
     ],
 });

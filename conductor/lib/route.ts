@@ -36,7 +36,10 @@ export interface LegSpec {
     draft?: string;
     task?: Phase['task'];
     params?: unknown;
-    /** The goal, absolute: true once the leg's work is done, and still true after later legs (a level, a bank count). */
+    /**
+     * The goal, absolute: true once the leg's work is done, and still true after later legs (a level, a bank count). The
+     * plan's own end should imply it, else the route stops `leg-incomplete`; it ends only a plan with no `until`.
+     */
     until: Predicate;
     /** Game ticks the leg may run: a `ticks:` stop on its plan; hitting it stops the route `cap`. */
     maxTicks?: number;
@@ -107,9 +110,12 @@ export function taskLegPlan(spec: LegSpec): PlanDef {
 }
 
 /**
- * The plan a leg runs: its own, ended `done` by the leg's `until` too (so settle and the result are the plan's own
- * end), gated by the leg's `requires` as well, plus the leg's `maxTicks` as a `ticks:` stop. `PlanDef` is not changed.
- * Throws on a leg `requires` key the plan already has: one would silently replace the other.
+ * The plan a leg runs: its own, gated by the leg's `requires` as well, plus the leg's `maxTicks` as a `ticks:` stop.
+ * A plan with an `until` of its own ends there and nowhere earlier: the leg's `until` is read after it, never cuts it,
+ * since the phases after the leg's goal may be what gets the bot out of where the goal was reached (a locked cell, a
+ * ship's deck). Only a plan with no `until` is ended `done` by the leg's (so settle and the result are the plan's own
+ * end). `PlanDef` is not changed. Throws on a leg `requires` key the plan already has: one would silently replace the
+ * other.
  */
 export function effectivePlan(
     def: PlanDef,
@@ -127,7 +133,7 @@ export function effectivePlan(
     return {
         def: definePlan({
             ...def,
-            until: v => own?.(v) || leg.until(v),
+            until: own ?? leg.until,
             requires: { ...def.requires, ...leg.requires },
         }),
         stops: leg.maxTicks === undefined ? [] : [{ kind: 'ticks', ticks: leg.maxTicks }],

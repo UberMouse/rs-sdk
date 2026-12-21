@@ -374,6 +374,34 @@ describe('shop: failures', () => {
         expect(short.sends.at(-1)).toBe(CLOSE);
     });
 
+    test('a short fill with minCount arrived counts as made; below it the run fails', async () => {
+        const enough = await simulate(shop, {
+            params: { ...NPC, buy: [{ item: 'Hammer', count: 8, minCount: 5 }] },
+            timeline: carrying.series(1),
+            react,
+        });
+        expect(enough.result.status).toBe('done');
+        expect(enough.result.reason).toEndWith('; short: Hammer 5 of 8');
+        expect(enough.result.inventoryDelta).toEqual({ Hammer: 5, Coins: -10 });
+        expect(logged(enough)).toContain(
+            'buy Hammer: 5 of 8 arrived, enough (minCount 5): Bought Hammer x5 of 8 requested',
+        );
+        expect(enough.sends.at(-1)).toBe(CLOSE);
+        const short = await simulate(shop, {
+            params: { ...NPC, buy: [{ item: 'Hammer', count: 8, minCount: 6 }] },
+            timeline: carrying.series(1),
+            react,
+        });
+        expect(short.result.reason).toBe(
+            'trade: buy Hammer x8 failed (partial-fill, got 5): Bought Hammer x5 of 8 requested; 90 coins left',
+        );
+    });
+
+    test('refuses a minCount above the count', async () => {
+        const r = await refusal({ ...NPC, buy: [{ item: 'Hammer', count: 2, minCount: 3 }] });
+        expect(r.reason).toBe('preflight: buy Hammer: minCount 3 is above count 2');
+    });
+
     test('a shop that will not close once the trades are made fails the run', async () => {
         const r = await simulate(shop, {
             params: { ...NPC, buy: [{ item: 'Hammer', count: 1 }] },
@@ -422,6 +450,180 @@ describe('shop: price checks', () => {
             react,
         });
         expect(missing.result.reason).toBe('trade: shop does not stock Gold, cannot check maxUnitPrice 9');
+    });
+});
+
+/**
+ * A shop whose arrows cost 3 gp at first and 1 gp more for every 10 sold, while its quote stays 3 as
+ * the client's does (worked out at default stock). `quoteRises` makes the quote follow the shelf.
+ */
+function rampingShop(opts: { quoteRises?: boolean; stock?: number } = {}): TimelineOptions['react'] {
+    const full = 100;
+    const price = (left: number) => 3 + Math.floor((full - left) / 10);
+    const stocked = shopReact([{ name: 'Iron arrow', count: opts.stock ?? full, buyPrice: 3, id: 884 }]);
+    return (action, state) => {
+        if (action.type !== 'shopBuy') return stocked(action, state);
+        return s => {
+            const line = s.shop.shopItems[0];
+            if (!line) return s;
+            const held = (id: number) => s.inventory.filter(i => i.id === id).reduce((n, i) => n + i.count, 0);
+            const coinsId = s.inventory.find(i => i.name === 'Coins')?.id ?? 995;
+            const moved = Math.min(action.amount, line.count);
+            let cost = 0;
+            for (let i = 0; i < moved; i++) cost += price(line.count - i);
+            const left = line.count - moved;
+            const next = world(s)
+                .inv('Coins', held(coinsId) - cost, { id: coinsId })
+                .inv('Iron arrow', held(line.id) + moved, { id: line.id })
+                .build();
+            const buyPrice = opts.quoteRises ? price(left) : line.buyPrice;
+            return { ...next, shop: { ...next.shop, shopItems: [{ ...line, count: left, buyPrice }] } };
+        };
+    };
+}
+
+/** The size of each arrow buy sent, in order. */
+const amounts = (r: Simulation) => sentAs(r, 'buy Iron arrow').map(a => (a.type === 'shopBuy' ? a.amount : 0));
+
+describe('shop: a price-limited buy', () => {
+    const rich = standing.inv('Coins', 1000).inv('Shrimps', 1);
+    const ARROWS = { item: 'Iron arrow', count: 80, minCount: 20, maxUnitPrice: 6 };
+    const run = (buy: object, shopping: TimelineOptions['react'], timeline = rich.series(1)) =>
+        simulate(shop, { params: { ...NPC, buy: [buy] }, timeline, react: shopping });
+
+    test('stops once a lot cost more than the limit, and is done with what arrived', async () => {
+        const r = await run(ARROWS, rampingShop());
+        expect(r.result.status).toBe('done');
+        // One to see the price, then tens: the lot of units 32 to 41 averages above 6.
+        expect(amounts(r)).toEqual([1, 10, 10, 10, 10]);
+        expect(r.result.inventoryDelta).toEqual({ 'Iron arrow': 41, Coins: -187 });
+        expect(r.result.reason).toBe(
+            'finish: all 1 trades made; coins received 0, spent 187; short: Iron arrow 41 of 80 (price)',
+        );
+        expect(logged(r)).toContain(
+            'buy Iron arrow: 41 of 80 arrived, enough (minCount 20): the last lot cost 6.1 gp each, above maxUnitPrice 6',
+        );
+        expect(r.sends.at(-1)).toBe(CLOSE);
+    });
+
+    test('stops on the quote too, where it does rise', async () => {
+        const r = await run(ARROWS, rampingShop({ quoteRises: true }));
+        expect(amounts(r)).toEqual([1, 10, 10, 10, 10]);
+        expect(r.result.reason).toEndWith('; short: Iron arrow 41 of 80 (price)');
+        expect(logged(r)).toContain(
+            'buy Iron arrow: 41 of 80 arrived, enough (minCount 20): shop asks 7 gp each for Iron arrow, above maxUnitPrice 6',
+        );
+    });
+
+    test('a price stop below minCount fails', async () => {
+        const r = await run({ ...ARROWS, minCount: 60 }, rampingShop());
+        expect(r.result.status).toBe('failed');
+        expect(r.result.reason).toBe(
+            'trade: buy Iron arrow x80 stopped at its price limit (got 41): the last lot cost 6.1 gp each, above maxUnitPrice 6; 813 coins left',
+        );
+    });
+
+    test('a shelf already dear costs one unit to find out', async () => {
+        const r = await run(ARROWS, rampingShop({ stock: 50 }));
+        expect(amounts(r)).toEqual([1]);
+        expect(r.result.reason).toBe(
+            'trade: buy Iron arrow x80 stopped at its price limit (got 1): the last lot cost 8 gp each, above maxUnitPrice 6; 992 coins left',
+        );
+    });
+
+    test('a lot that runs out of stock ends the buy', async () => {
+        const r = await run({ ...ARROWS, maxUnitPrice: 40 }, rampingShop({ stock: 25 }));
+        expect(amounts(r)).toEqual([1, 10, 10, 10]);
+        expect(r.result.reason).toEndWith('; short: Iron arrow 25 of 80');
+    });
+
+    test('without minCount only the opening quote is checked', async () => {
+        const r = await run({ item: 'Iron arrow', count: 80, maxUnitPrice: 6 }, rampingShop({ quoteRises: true }));
+        expect(r.result.status).toBe('done');
+        expect(amounts(r)).toEqual(Array(8).fill(10));
+        expect(r.result.inventoryDelta).toEqual({ 'Iron arrow': 80, Coins: -520 });
+    });
+
+    test('a buy cut off mid-way resumes from the honest count and still stops at the price', async () => {
+        const r = await run(ARROWS, rampingShop(), hurtOnLanding(rich));
+        expect(r.result.status).toBe('done');
+        expect(r.result.stepRuns).toMatchObject({ trade: 2, 'interrupt:low-hp': 1 });
+        // The unit that landed as the step was cut off counts; the resumed run looks at the price again.
+        expect(amounts(r)).toEqual([1, 1, 10, 10, 10, 10]);
+        expect(r.result.inventoryDelta).toEqual({ 'Iron arrow': 42, Shrimps: -1, Coins: -190 });
+        expect(r.result.reason).toBe(
+            'finish: all 1 trades made; coins received 0, spent 190; short: Iron arrow 42 of 80 (price)',
+        );
+    });
+
+    test('a long buy hands its rest to the next run of the step before the budget runs short', async () => {
+        // Each lot takes 12 ticks to show: 400 arrows need more than half the step's 750-tick budget.
+        const stocked = shopReact([{ name: 'Iron arrow', count: 500, buyPrice: 3, id: 884 }]);
+        const slow: TimelineOptions['react'] = (a, s) => {
+            const effect = stocked(a, s);
+            if (a.type !== 'shopBuy' || !effect) return effect;
+            const at = s.tick + 12;
+            // A copy until then: the driver drops an effect that hands its state back.
+            return now => (now.tick >= at ? effect(now) : { ...now });
+        };
+        const r = await run(
+            { item: 'Iron arrow', count: 400, minCount: 400, maxUnitPrice: 40 },
+            slow,
+            standing.inv('Coins', 2000).series(1),
+        );
+        expect(r.result.status).toBe('done');
+        expect(r.result.inventoryDelta).toEqual({ 'Iron arrow': 400, Coins: -1200 });
+        expect(r.result.stepRuns).toEqual({ trade: 2, finish: 1 });
+        expect(logged(r).filter(l => l.endsWith('the step runs again for the rest'))).toHaveLength(1);
+        expect(r.result.reason).toBe('finish: all 1 trades made; coins received 0, spent 1200');
+    });
+
+    test('a lot over the limit past half the step budget ends the buy in that run, not after another', async () => {
+        const stocked = shopReact([{ name: 'Iron arrow', count: 500, buyPrice: 3, id: 884 }]);
+        // Lots take 12 ticks; one landing from tick 375 (half the budget) on costs 50 gp a unit, not 3.
+        const slowThenDear: TimelineOptions['react'] = (a, s) => {
+            const effect = stocked(a, s);
+            if (a.type !== 'shopBuy' || !effect) return effect;
+            const at = s.tick + 12;
+            return now => {
+                if (now.tick < at) return { ...now };
+                const next = effect(now);
+                if (at < 375) return next;
+                const coins = next.inventory.find(i => i.name === 'Coins');
+                return world(next)
+                    .inv('Coins', (coins?.count ?? 0) - 47 * a.amount, { id: coins?.id })
+                    .build();
+            };
+        };
+        const r = await run(
+            { item: 'Iron arrow', count: 400, minCount: 100, maxUnitPrice: 40 },
+            slowThenDear,
+            standing.inv('Coins', 5000).series(1),
+        );
+        expect(r.result.status).toBe('done');
+        expect(r.result.stepRuns).toEqual({ trade: 1, finish: 1 });
+        const got = r.result.inventoryDelta['Iron arrow'] ?? 0;
+        // Only the last lot was charged 50.
+        expect(r.result.inventoryDelta.Coins).toBe(-(3 * got + 47 * 10));
+        expect(r.result.reason).toEndWith(`; short: Iron arrow ${got} of 400 (price)`);
+    });
+
+    test('a shop that closes as a lot arrives is reopened, not read as a price stop', async () => {
+        let buys = 0;
+        const ramp = rampingShop();
+        const closesAfterProbe: TimelineOptions['react'] = (a, s) => {
+            const effect = ramp?.(a, s);
+            if (a.type !== 'shopBuy' || !effect || ++buys > 1) return effect;
+            return t => {
+                const bought = effect(t);
+                return bought === t ? t : world(bought).shop(false).build();
+            };
+        };
+        const r = await run({ ...ARROWS, count: 21, maxUnitPrice: 40 }, closesAfterProbe);
+        expect(r.result.status).toBe('done');
+        expect(r.result.stepRuns).toEqual({ trade: 2, finish: 1 });
+        expect(r.result.inventoryDelta['Iron arrow']).toBe(21);
+        expect(r.result.reason).not.toContain('short');
     });
 });
 

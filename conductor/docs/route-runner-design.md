@@ -90,9 +90,11 @@ export default defineRoute({
   `inv('Nature rune') >= N`, which superheat then consumes) must be given a route `until` on a persistent fact (banked natures or a Magic level), or it re-runs
   on resume; the route linter warns when a leg's `until` reads `inv`/`held` only.
 - `prep` legs run, in order, only when the leg is pending and the prep's own `until` is unmet (buy a tool, one bank trip).
-- The leg's effective plan is `{...def, until: v => def.until?.(v) || leg.until(v), requires: {...def.requires, ...leg.requires}}`:
-  the route `until` ends the plan `done` through the plan's own end, so settle, epilogue-readiness and the result
-  shape are the plan's.
+- The leg's effective plan is `{...def, until: def.until ?? leg.until, requires: {...def.requires, ...leg.requires}}`:
+  a plan with its own `until` ends there and nowhere earlier (the phases past the leg's goal may be what gets the bot
+  out of where it was reached; ending dusty-key on the key left it locked in Velrak's cell), so the leg's `until` is
+  checked after it (unmet: `leg-incomplete`). Only a plan with no `until` is ended `done` by the leg's, through the
+  plan's own end, so settle, epilogue-readiness and the result shape are the plan's.
 
 ### `run-task.ts <bot> --route <file> [--until <stop>]... [--objective ... --journal ...] [--from <leg>] [--check]`
 

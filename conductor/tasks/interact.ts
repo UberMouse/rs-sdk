@@ -116,7 +116,7 @@ const Params = z
             .boolean()
             .default(false)
             .describe(
-                'The interaction is the way out of danger (a ladder up from a dungeon, with nothing left to eat): at low HP with no food the low-HP guard neither fails the run nor rests in place, as for `travel` with `flee`. Death still ends the run.',
+                'The interaction is the way out of danger (a ladder up from a dungeon with nothing left to eat, a cell door beside an NPC): the run may start while the bot is attacked, and at low HP with no food the low-HP guard neither fails the run nor rests in place, as for `travel` with `flee`. Death still ends the run.',
             ),
         minFood: z
             .number()
@@ -283,6 +283,7 @@ export default defineTask({
     allowGuards: params => (params.choices.length > 0 ? ['dialog'] : []),
     allowWilderness: params => params.wilderness,
     keepGoingWithoutFood: params => params.escape,
+    startInCombat: params => params.escape,
     stepTimeoutMs: STEP_TIMEOUT_MS,
     silent: SILENT,
 

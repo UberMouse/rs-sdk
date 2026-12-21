@@ -594,6 +594,30 @@ describe('runRoute with runPlan', () => {
         expect(logs(driver.state())).toBe(3);
     });
 
+    test("a plan with its own until is not cut by the leg's: the phases past the leg's goal still run", async () => {
+        const driver = new TimelineDriver([BASE.build()], { react: addLog });
+        const own = definePlan({ name: 'to-five', until: v => v.inv('Logs') >= 5, phases: [phase(chop, {})] });
+        const route = defineRoute({
+            name: 'r',
+            legs: [{ name: 'logs', plan: 'to-five', until: v => v.inv('Logs') >= 3 }],
+        });
+        const r = await runRoute(route, { ...realDeps(driver), plan: () => own });
+        expect(r.stop.kind).toBe('complete');
+        expect(logs(driver.state())).toBe(5);
+    });
+
+    test("a plan whose own until is short of the leg's ends there: leg-incomplete", async () => {
+        const driver = new TimelineDriver([BASE.build()], { react: addLog });
+        const own = definePlan({ name: 'to-two', until: v => v.inv('Logs') >= 2, phases: [phase(chop, {})] });
+        const route = defineRoute({
+            name: 'r',
+            legs: [{ name: 'logs', plan: 'to-two', until: v => v.inv('Logs') >= 3 }],
+        });
+        const r = await runRoute(route, { ...realDeps(driver), plan: () => own });
+        expect(r.stop).toMatchObject({ kind: 'leg-incomplete', leg: 'logs' });
+        expect(logs(driver.state())).toBe(2);
+    });
+
     test('legs hand over on their until and the route completes', async () => {
         const driver = new TimelineDriver([BASE.build()], { react: addLog });
         const route = defineRoute({
