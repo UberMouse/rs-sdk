@@ -1,5 +1,8 @@
 # conductor4 run analysis (evidence for conductor5's route)
 
+
+> **Correction (2026-12-21, `speedrun-route.md` section 0):** the 2026-12-21 runner rates this analysis uses (Slayer 146k/h, Prayer 239k/h, Ranged 1.2M/h) are per wall hour at 200 ms ticks, not per game hour. With the right unit the lower bound in section 5 is about 53 game h (26.7 wall h at 200 ms), not 38.
+
 Window: 2026-12-20T01:50:03Z to 2026-12-21T10:17:10Z = **32.45 h wall** (first run log to last log write; bot still running prayer-99).
 Account: Iron Man, rev 291, total level 1841/1980, 81.6% of max XP (`progress.ts conductor4`). Left: Prayer 373k, Smithing 551k, Slayer 846k, Herblore 922k, Magic 975k XP (3.67M).
 
