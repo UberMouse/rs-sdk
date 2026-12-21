@@ -1,10 +1,25 @@
-import { describe, expect, test } from 'bun:test';
+import { afterAll, describe, expect, test } from 'bun:test';
+import { copyFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { REPO_ROOT } from '../../lib/env';
 import type { Fingerprint } from '../../lib/fingerprint';
 import type { JournalLine } from '../../lib/journal';
 import type { Leg, RouteLegRow, RouteResult, RouteStatusUpdate, RouteStopKind } from '../../lib/route';
-import type { RouteStatusFile } from '../../lib/route-status';
+import { type RouteStatusFile, routeStatusPath } from '../../lib/route-status';
+import { loadRoute, runsDir } from '../../lib/run-cli';
 import type { ShadowRun } from '../../lib/shadow';
-import { lastResult, parseShadowArgs, type ShadowEffects, type ShadowOptions, shadowLoop } from '../../tools/shadow';
+import {
+    checkAccounts,
+    type Killable,
+    lastResult,
+    parseShadowArgs,
+    readStatus,
+    type ShadowEffects,
+    type ShadowOptions,
+    shadowCommands,
+    shadowLoop,
+    stopControl,
+} from '../../tools/shadow';
 
 const LEGS = ['a', 'b', 'c', 'd'];
 const ROUTE = { name: 'r', legs: LEGS.map(name => ({ name, plan: `${name}-plan`, until: () => false }) as Leg) };
@@ -106,6 +121,8 @@ function harness(o: {
     alive?: (pid: number) => boolean;
     /** Stops the loop at its next check besides the script running out. */
     stop?: (w: World) => boolean;
+    /** Effects in place of the scripted world's. */
+    fx?: Partial<ShadowEffects>;
 }) {
     const w: World = { main: o.main, sleeps: 0, slept: [], events: [], journal: [], running: false };
     let idle = 0;
@@ -161,6 +178,7 @@ function harness(o: {
         now: () => NOW,
         log: msg => w.events.push(`log ${msg}`),
         stopping: () => !!o.stop?.(w) || (o.runs.length === 0 && (o.stopWhenDone || idle >= 3)),
+        ...o.fx,
     };
     const run = () =>
         shadowLoop(
@@ -431,7 +449,9 @@ describe('shadowLoop, the driver surviving its world', () => {
         const h = harness({ main: update(0, 'running'), runs: [], alive: () => false });
         await h.run();
         expect(h.acts()).toEqual([]);
-        expect(h.w.events).toContain('log waiting: main has no status for this route');
+        expect(h.w.events).toContain(
+            'log waiting: main has no status for this route (its status names pid 1, which is gone)',
+        );
     });
 
     test('a complete status left from before the driver started is waited past; one written since stops it', async () => {
@@ -475,5 +495,135 @@ describe('parseShadowArgs', () => {
         expect(() => parseShadowArgs(['m1', 'm1', '--route', 'r', '--journal', '/j/x.jsonl'])).toThrow(
             /another account/,
         );
+    });
+});
+
+const cmds = (routeFile = '/r.ts') =>
+    shadowCommands({
+        main: 'conductor5',
+        shadow: 'conductor5s',
+        instance: 5,
+        routeFile,
+        objective: 'o',
+        runJournal: '/j/run.jsonl',
+    });
+const envs =
+    (e: Record<string, Record<string, string>>) =>
+    (bot: string): Record<string, string> | null =>
+        e[bot] ?? null;
+const child = () => {
+    const kills: unknown[] = [];
+    const c: Killable = { kill: sig => kills.push(sig) };
+    return { c, kills };
+};
+
+describe('the shadow of a main on any instance', () => {
+    test("the load reads main by name (its own bot.env says where it plays) and moves only the shadow, to the shadow's instance", () => {
+        expect(cmds().load).toEqual([
+            'bun',
+            'conductor/tools/load.ts',
+            'conductor5s',
+            'bot:conductor5',
+            '--instance',
+            '5',
+            '--client',
+        ]);
+    });
+
+    // a scratch bot's runs dir in this checkout, as a conductor's draft route lives under conductor/runs/<bot>/routes/
+    const scratch = runsDir(`shadow-test-${process.pid}`);
+    afterAll(() => rmSync(scratch, { recursive: true, force: true }));
+
+    test("a draft route outside conductor/routes/, by relative or absolute path, reaches the shadow's run-task absolute", async () => {
+        const draft = join(scratch, 'routes', 'draft.ts');
+        mkdirSync(dirname(draft), { recursive: true });
+        copyFileSync(join(REPO_ROOT, 'conductor/test/fixtures/routes/shadow-smoke.ts'), draft);
+        const relative = draft.slice(REPO_ROOT.length + 1);
+        for (const given of [relative, draft]) {
+            const { def, path } = await loadRoute(given, REPO_ROOT);
+            expect(def.name).toBe('shadow-smoke');
+            expect(path).toBe(draft);
+            const route = cmds(path).route;
+            expect(route[route.indexOf('--route') + 1]).toBe(draft);
+        }
+    });
+
+    test("main's status is read from this checkout's conductor/runs/<main>/route-status.json", () => {
+        const bot = `shadow-test-${process.pid}`;
+        expect(routeStatusPath(bot)).toBe(join(REPO_ROOT, 'conductor/runs', bot, 'route-status.json'));
+        expect(readStatus(bot)).toBeNull();
+        mkdirSync(scratch, { recursive: true });
+        writeFileSync(routeStatusPath(bot), JSON.stringify(file(update(1, 'running'))));
+        expect(readStatus(bot)).toEqual(file(update(1, 'running')));
+    });
+});
+
+describe('checkAccounts', () => {
+    const o = { main: 'm1', shadow: 's1', instance: 5 };
+
+    test('a main on the shared stack or another instance, and a worker shadow or none yet, pass', () => {
+        expect(() => checkAccounts(o, envs({ m1: { SERVER: 'localhost' }, s1: { WORKER: 'true' } }))).not.toThrow();
+        expect(() => checkAccounts(o, envs({ m1: { SERVER: 'localhost:18888' } }))).not.toThrow();
+    });
+
+    test("main on the shadow's instance is refused", () => {
+        expect(() => checkAccounts(o, envs({ m1: { SERVER: 'localhost:58888' } }))).toThrow(
+            "m1 plays on instance 5 (SERVER=localhost:58888), the shadow's",
+        );
+    });
+
+    test('a main with no bot.env here, or a shadow that is not a worker, is refused', () => {
+        expect(() => checkAccounts(o, envs({}))).toThrow('no bots/m1/bot.env in this checkout');
+        expect(() => checkAccounts(o, envs({ m1: { SERVER: 'localhost' }, s1: { SERVER: 'localhost' } }))).toThrow(
+            's1 is not a worker account',
+        );
+    });
+});
+
+describe('stopControl', () => {
+    test('a stop kills the tools tracked then, and one tracked after it (a spawn that raced the signal) at once', () => {
+        const ctl = stopControl();
+        const running = child();
+        const done = child();
+        ctl.track(running.c);
+        ctl.track(done.c)();
+        expect(ctl.stopping()).toBe(false);
+        ctl.stop();
+        expect(ctl.stopping()).toBe(true);
+        expect(running.kills).toEqual(['SIGTERM']);
+        expect(done.kills).toEqual([]);
+        const late = child();
+        ctl.track(late.c);
+        expect(late.kills).toEqual(['SIGTERM']);
+    });
+
+    test('a sleep ends on a stop or its own signal, not only its time', async () => {
+        const ctl = stopControl();
+        const poll = new AbortController();
+        const polled = ctl.sleep(60_000, poll.signal);
+        poll.abort();
+        await polled;
+        const sleeping = ctl.sleep(60_000);
+        ctl.stop();
+        await sleeping;
+        // a sleep begun after the stop does not wait
+        await ctl.sleep(60_000);
+    });
+
+    test('a stop during a load backoff ends the driver without waiting the backoff out', async () => {
+        const ctl = stopControl();
+        const h = harness({
+            main: update(0, 'running'),
+            runs: [{ run: shadowRun(0, 'shadow-leg', { stopLeg: 'b' }) }],
+            loadFails: 1,
+            // the first backoff is two polls: two minutes
+            options: { pollMs: 60_000 },
+            onLoad: () => setTimeout(() => ctl.stop(), 5),
+            fx: { sleep: ctl.sleep, stopping: ctl.stopping },
+        });
+        const t0 = Date.now();
+        expect(await h.run()).toBe('told to stop');
+        expect(Date.now() - t0).toBeLessThan(5_000);
+        expect(h.acts()).toEqual(['load failed']);
     });
 });

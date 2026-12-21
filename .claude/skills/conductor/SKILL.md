@@ -388,7 +388,8 @@ arrives. Set up once per run: start instance 5
 main checkout), create the shadow worker on it
 (`bun conductor/tools/load.ts <bot>s bot:<bot> --instance 5 --create --client`; names are 12
 characters at most, so truncate `<bot>` before the `s` when it is 12 already), and record
-`shadow`. `shadow.sh` leaves an instance that is already up as it is, at the tick it was
+`shadow`. The bot may live on any instance (its bot.env decides; conductor5 on instance 1 works); the
+shadow stays on 5, and the route may be a draft path under `conductor/runs/<bot>/routes/`. `shadow.sh` leaves an instance that is already up as it is, at the tick it was
 started with: another tick needs `conductor/local/down.sh --instance 5` first. With each route dispatch, from the main checkout and in the
 background: `conductor/local/shadow.sh <bot> <bot>s <route> --journal <abs journal>`; it reads
 `route-status.json`, loads `bot:<bot>` at the start and whenever it must re-sync (only between

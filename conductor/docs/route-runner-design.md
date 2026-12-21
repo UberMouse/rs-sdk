@@ -230,6 +230,11 @@ shadow (restart instance 5 at 200) before an author is spent.
 - Main's status counts only while it is current: a leg in progress whose process is gone is no status, and a `complete`
   written before the driver started is a leftover of an earlier run (the driver waits for main to run the route again
   instead of exiting). Instance 5 only, unless `--allow-instance` (`SHADOW_ALLOW_INSTANCE=1` for `shadow.sh`).
+- Main may play on any stack: `load.ts <shadow> bot:<main>` reads main's live save through main's own bot.env `SERVER`
+  (conductor5 on instance 1 works), `--instance` moves only the shadow, and main's `route-status.json` is in the main
+  checkout's `conductor/runs/<main>/` whatever the stack. The driver refuses (exit 2) a main whose bot.env is on the
+  shadow's instance, or a shadow bot.env without `WORKER=true`. `--route` takes a draft path too
+  (`conductor/runs/<bot>/routes/...`), passed to the shadow's `run-task` absolute.
 - `stateAgeP95` is the p95 of `max(0, getStateAge() - tickMs)` sampled once a tick: the state arrives once a tick, so a
   raw sample reads 0 to a tick on a healthy feed, and only the part past a tick says the client or `run-task` fell behind.
   A finding no leg ran for (a `requires` unmet) is `trusted`.

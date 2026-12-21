@@ -16,16 +16,19 @@
 // boundary whose fingerprint differs from main's as a `shadow-divergence` line. The shadow's own leg lines go to
 // --run-journal (default conductor/runs/<shadow>/shadow-journal.jsonl), never the conductor's. Main's status is
 // ignored while its leg's process is gone, and a `complete` written before the driver started is a leftover
-// (lib/shadow.ts currentMain). Instance 5 is the shadow's; another needs --allow-instance. It never restarts the
+// (lib/shadow.ts currentMain). Instance 5 is the shadow's; another needs --allow-instance. Main may play on any
+// stack but that one (load.ts reads main's save through main's bot.env SERVER; checkAccounts). It never restarts the
 // instance: an untrusted finding (trusted: false) is the conductor's to retry on a slower tick. SIGTERM ends it at
-// the next boundary, killing the tool it is waiting on (load.ts, save.ts; run-task.ts prints its RESULT first).
+// the next boundary, cutting short any wait and killing the tool it is waiting on (load.ts, save.ts; run-task.ts
+// prints its RESULT first).
 // Wall clock here is the poll between boundaries, the load pause, backoff and the stamps; every game decision is in
 // ticks.
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { loadavg } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { REPO_ROOT } from '../lib/env';
+import { instanceOfServer } from '../lib/instance';
 import { appendJournalLine, type JournalLine } from '../lib/journal';
 import type { RouteDef, RouteResult } from '../lib/route';
 import { type RouteStatusFile, routeStatusPath } from '../lib/route-status';
@@ -110,9 +113,14 @@ export async function shadowLoop(o: ShadowOptions, fx: ShadowEffects): Promise<s
         if (msg !== said) fx.log(msg);
         said = msg;
     };
+    /** Why main's status file was dropped, for the wait log: '' unless its leg's process is gone. */
+    let dropped = '';
     /** Reads main, keeps its boundary fingerprint, and journals any boundary that now diverges. */
     const observe = () => {
-        const status = currentMain(fx.readMain(), { alive: pid => fx.alive(pid), startedAt });
+        const file = fx.readMain();
+        const status = currentMain(file, { alive: pid => fx.alive(pid), startedAt });
+        dropped =
+            file && !status && !('routeEnded' in file) ? ` (its status names pid ${file.pid}, which is gone)` : '';
         state = recordMain(state, status, legs);
         compare();
         return mainPosition(status, o.route.name, legs);
@@ -142,7 +150,7 @@ export async function shadowLoop(o: ShadowOptions, fx: ShadowEffects): Promise<s
         });
         if (action.kind === 'stop') return action.reason;
         if (action.kind === 'wait') {
-            say(`waiting: ${action.reason}`);
+            say(`waiting: ${action.reason}${dropped}`);
             await fx.sleep(o.pollMs);
             continue;
         }
@@ -223,13 +231,142 @@ export function lastResult(stdout: string): RouteResult | null {
     }
 }
 
-function readStatus(bot: string): RouteStatusFile | null {
+/**
+ * A bot's route status in this checkout's conductor/runs/<bot>/, whatever instance it plays on (run-task writes it
+ * there on every stack), or null.
+ */
+export function readStatus(bot: string): RouteStatusFile | null {
     try {
         return JSON.parse(readFileSync(routeStatusPath(bot), 'utf8')) as RouteStatusFile;
     } catch {
         // none yet, or one mid-replace on a file system without atomic rename: the next look reads it
         return null;
     }
+}
+
+/**
+ * The key=value pairs of bots/<bot>/bot.env in `root`, or null when it has none. Unlike sdk/runner's loadEnvFile it
+ * leaves process.env alone: the tools the driver spawns inherit it.
+ */
+export function readBotEnvValues(bot: string, root: string = REPO_ROOT): Record<string, string> | null {
+    const path = join(root, 'bots', bot, 'bot.env');
+    if (!existsSync(path)) return null;
+    const values: Record<string, string> = {};
+    for (const line of readFileSync(path, 'utf8').split('\n')) {
+        const t = line.trim();
+        const eq = t.indexOf('=');
+        if (t && !t.startsWith('#') && eq > 0) values[t.slice(0, eq).trim()] = t.slice(eq + 1).trim();
+    }
+    return values;
+}
+
+/**
+ * Throws unless the accounts can shadow: main has a bot.env here (load.ts reads main's save through its SERVER, on
+ * whatever instance that is), main does not play on the shadow's instance (a load there would land the shadow in
+ * main's own world), and the shadow, if it has a bot.env yet, is a worker (load.ts --create makes one that is).
+ */
+export function checkAccounts(
+    o: { main: string; shadow: string; instance: number },
+    readEnv: (bot: string) => Record<string, string> | null = readBotEnvValues,
+): void {
+    const main = readEnv(o.main);
+    if (!main) throw new Error(`no bots/${o.main}/bot.env in this checkout: load.ts reads main's save through it`);
+    if (instanceOfServer(main.SERVER) === o.instance)
+        throw new Error(
+            `${o.main} plays on instance ${o.instance} (SERVER=${main.SERVER ?? ''}), the shadow's: run the shadow on another instance`,
+        );
+    const shadow = readEnv(o.shadow);
+    if (shadow && shadow.WORKER !== 'true')
+        throw new Error(
+            `${o.shadow} is not a worker account (no WORKER=true in its bot.env); load.ts never loads into it`,
+        );
+}
+
+/** The tools the driver runs: main's live save onto the shadow, a library snapshot, and one route leg. */
+export function shadowCommands(o: {
+    main: string;
+    shadow: string;
+    instance: number;
+    /** The route file, absolute (loadRoute's path), so run-task finds a draft route wherever it is. */
+    routeFile: string;
+    objective: string;
+    runJournal: string;
+}) {
+    return {
+        load: [
+            'bun',
+            'conductor/tools/load.ts',
+            o.shadow,
+            `bot:${o.main}`,
+            '--instance',
+            String(o.instance),
+            '--client',
+        ],
+        save: (name: string, purpose: string) => [
+            'bun',
+            'conductor/tools/save.ts',
+            'snapshot',
+            o.shadow,
+            name,
+            '--library',
+            '--purpose',
+            purpose,
+        ],
+        route: [
+            'bun',
+            'conductor/run-task.ts',
+            o.shadow,
+            '--route',
+            o.routeFile,
+            '--shadow',
+            '--objective',
+            o.objective,
+            '--journal',
+            o.runJournal,
+        ],
+    };
+}
+
+/** What a stop kills: a spawned tool. */
+export interface Killable {
+    kill(signal?: number | NodeJS.Signals): void;
+}
+
+/**
+ * The driver's stop: once `stop()` is called, `stopping()` holds, every tracked tool is sent SIGTERM (one tracked after
+ * the stop too, as its spawn raced the signal), and every `sleep` ends at once, so a stop during a poll or a load
+ * backoff is not waited out.
+ */
+export function stopControl() {
+    const stopped = new AbortController();
+    const children = new Set<Killable>();
+    return {
+        stop(): void {
+            stopped.abort();
+            for (const c of children) c.kill('SIGTERM');
+        },
+        stopping: (): boolean => stopped.signal.aborted,
+        /** Tracks a tool until the returned untrack is called. */
+        track(c: Killable): () => void {
+            children.add(c);
+            if (stopped.signal.aborted) c.kill('SIGTERM');
+            return () => children.delete(c);
+        },
+        /** Resolves after `ms`, when `signal` aborts, or on a stop. */
+        sleep(ms: number, signal?: AbortSignal): Promise<void> {
+            const signals = signal ? [stopped.signal, signal] : [stopped.signal];
+            return new Promise(resolve => {
+                if (signals.some(s => s.aborted)) return resolve();
+                const done = () => {
+                    clearTimeout(timer);
+                    for (const s of signals) s.removeEventListener('abort', done);
+                    resolve();
+                };
+                const timer = setTimeout(done, ms);
+                for (const s of signals) s.addEventListener('abort', done);
+            });
+        },
+    };
 }
 
 /** A non-negative number flag, `dflt` when absent. */
@@ -294,19 +431,14 @@ export function parseShadowArgs(argv: string[]) {
 }
 
 if (import.meta.main) {
-    /** The tools running now (load.ts, save.ts, run-task.ts): a stop kills them. */
-    const children = new Set<ReturnType<typeof Bun.spawn>>();
-    let stop = false;
-    for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const)
-        process.on(sig, () => {
-            // run-task prints its route RESULT on a kill; the loop then ends at the boundary
-            stop = true;
-            for (const c of children) c.kill('SIGTERM');
-        });
+    /** A stop kills the tools running now (load.ts, save.ts, run-task.ts) and ends any sleep. */
+    const control = stopControl();
+    // run-task prints its route RESULT on a kill; the loop then ends at the boundary
+    for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(sig, () => control.stop());
     /** Spawns a tool from the checkout, tracked for a stop; its stdout (passed through when `echo`) and exit code. */
     const spawnTool = async (cmd: string[], echo = false): Promise<{ out: string; code: number }> => {
         const p = Bun.spawn(cmd, { cwd: REPO_ROOT, stdout: 'pipe', stderr: 'inherit' });
-        children.add(p);
+        const untrack = control.track(p);
         try {
             let out = '';
             const decoder = new TextDecoder();
@@ -318,7 +450,7 @@ if (import.meta.main) {
             }
             return { out, code: await p.exited };
         } finally {
-            children.delete(p);
+            untrack();
         }
     };
     const runTool = async (cmd: string[], what: string): Promise<void> => {
@@ -331,6 +463,7 @@ if (import.meta.main) {
     let routeFile: string;
     try {
         args = parseShadowArgs(process.argv.slice(2));
+        checkAccounts(args);
         ({ def, path: routeFile } = await loadRoute(args.route));
     } catch (e) {
         console.error(`shadow: ${errMessage(e)}\n${USAGE}`);
@@ -338,6 +471,7 @@ if (import.meta.main) {
     }
     const { main, shadow, journal, runJournal, instance } = args;
     const objective = args.objective ?? `shadow:${def.name}`;
+    const cmd = shadowCommands({ main, shadow, instance, routeFile, objective, runJournal });
     try {
         const why = await shadowLoop(
             {
@@ -360,41 +494,11 @@ if (import.meta.main) {
                         return (e as NodeJS.ErrnoException).code === 'EPERM';
                     }
                 },
-                load: () =>
-                    runTool(
-                        [
-                            'bun',
-                            'conductor/tools/load.ts',
-                            shadow,
-                            `bot:${main}`,
-                            '--instance',
-                            String(instance),
-                            '--client',
-                        ],
-                        'load.ts',
-                    ),
-                save: (name, purpose) =>
-                    runTool(
-                        ['bun', 'conductor/tools/save.ts', 'snapshot', shadow, name, '--library', '--purpose', purpose],
-                        'save.ts',
-                    ),
+                load: () => runTool(cmd.load, 'load.ts'),
+                save: (name, purpose) => runTool(cmd.save(name, purpose), 'save.ts'),
                 runRoute: async () => {
                     // the leg's own lines (LEG, DIGEST, RESULT) pass through, for shadow.sh's log
-                    const { out, code } = await spawnTool(
-                        [
-                            'bun',
-                            'conductor/run-task.ts',
-                            shadow,
-                            '--route',
-                            routeFile,
-                            '--shadow',
-                            '--objective',
-                            objective,
-                            '--journal',
-                            runJournal,
-                        ],
-                        true,
-                    );
+                    const { out, code } = await spawnTool(cmd.route, true);
                     const result = lastResult(out);
                     return result ? { result } : { result: null, error: `run-task exited ${code} with no RESULT` };
                 },
@@ -415,21 +519,10 @@ if (import.meta.main) {
                     return p.exitCode === 0 ? p.stdout.toString().split('\n').filter(Boolean) : null;
                 },
                 loadavg: () => loadavg()[0]!,
-                sleep: (ms, signal) =>
-                    new Promise(resolve => {
-                        const timer = setTimeout(resolve, ms);
-                        signal?.addEventListener(
-                            'abort',
-                            () => {
-                                clearTimeout(timer);
-                                resolve();
-                            },
-                            { once: true },
-                        );
-                    }),
+                sleep: control.sleep,
                 now: () => new Date(),
                 log: msg => console.error(`shadow: ${msg}`),
-                stopping: () => stop,
+                stopping: control.stopping,
             },
         );
         console.error(`shadow: stopped: ${why}`);
