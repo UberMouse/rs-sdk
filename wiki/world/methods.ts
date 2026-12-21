@@ -396,7 +396,18 @@ export const METHODS: MethodDef[] = [
             end: 'bank',
         },
         plans: ['superheat-banked-west'],
-        notes: 'The anvil is 12 tiles from the bank and the platebodies are made in one Make 5 batch; the natures stay in the pack. Unmeasured by stats.ts: the author measured about 1.54M Smithing and 2.18M Magic XP/h at Smithing 87 (400 ms ticks), a 25 cast cycle of 75 + 28 + 11 + 23 ticks.',
+        measured: [
+            {
+                xpPerHour: { magic: 1_990_701, smithing: 1_301_714 },
+                level: { magic: 66, smithing: 87 },
+                worn: ['staff_of_air'],
+                bot: 'conductor4',
+                date: '2026-12-21',
+                hours: 0.4506,
+                from: 'stats.ts conductor4 --methods; the plan wields the Staff of fire in its first phase, the start state wore air',
+            },
+        ],
+        notes: 'The anvil is 12 tiles from the bank and the platebodies are made in one Make 5 batch; the natures stay in the pack. The author measured about 1.54M Smithing and 2.18M Magic XP/h at Smithing 87 (400 ms ticks), a 25 cast cycle of 75 + 28 + 11 + 23 ticks.',
     },
     {
         id: 'iron-se-varrock-superheat-platebody-bank',
