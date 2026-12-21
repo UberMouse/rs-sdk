@@ -333,7 +333,7 @@ split.
   tiles (not only the spawns' grown bbox), preferring, after main's `walked`/`free` order, the one nearest the
   movement cover's centre; `nearest` is then priced from that stand as today.
 
-**Amended (implementation):** "not only the spawns' grown bbox" is read as *instead of* it, not as a union: a site
+**Amended (implementation):** "not only the spawns' grown bbox" is read as _instead of_ it, not as a union: a site
 whose spots move takes only the tiles beside its spots' tiles (the spawns are among them), since a union would let
 bbox tiles at the spawn end win the `walked`/`free` order, and §2.3 of the design doc already says "beside its
 spots' tiles". "Beside" is one rule for the stand and check 4's use tiles (`place.ts` `besideSpot`, which

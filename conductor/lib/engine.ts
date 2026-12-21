@@ -45,6 +45,9 @@ import { distance, errMessage, INVENTORY_SLOTS, mapCounter, xpGainedSince } from
 import { DEFAULT_STUCK_AFTER_MS, taskStuckWindowMs } from './watchdog';
 
 /** The client must publish a new tick within this long, else the run is `stuck`. */
+/** How a refusal by a task's preflight (or its params) starts the result's reason; the plan runner matches on it. */
+export const PREFLIGHT_REASON = 'preflight: ';
+
 export const TICK_STALL_MS = 30_000;
 /** Consecutive loops with no applicable step before the run fails (covers mid-animation gaps). */
 const MAX_IDLE_LOOPS = 20;
@@ -567,7 +570,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
     if (clashes.length) return finish('error', `task guard name(s) taken: ${[...new Set(clashes)].join(', ')}`);
     // A plain `z.object` drops a key it does not have, so a misspelt or stale param would run on its default.
     const unknown = unknownParamsReason(def, opts.rawParams ?? {});
-    if (unknown) return finish('failed', `preflight: ${unknown}`);
+    if (unknown) return finish('failed', `${PREFLIGHT_REASON}${unknown}`);
     say(`start ${JSON.stringify(ctx.params)}${stops.length ? ` until ${stops.map(describeStop).join(' | ')}` : ''}`);
 
     const start = initial.player;
@@ -578,7 +581,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         const refused: unknown = def.preflight?.(ctx);
         if (strayPromise(refused))
             return finish('error', 'preflight returned a promise: async preflights are not supported');
-        if (refused) return finish('failed', `preflight: ${String(refused)}`);
+        if (refused) return finish('failed', `${PREFLIGHT_REASON}${String(refused)}`);
     } catch (e) {
         emit({ type: 'exception', message: errMessage(e), stack: e instanceof Error ? e.stack : undefined });
         return finish('error', `preflight threw: ${errMessage(e)}`);

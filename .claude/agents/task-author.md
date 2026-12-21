@@ -41,6 +41,11 @@ you never commit, and you only touch the bot you were given.
   (a spot or a skip). Missing coverage ends a run "no phase applies" or "plan requires a task with
   a spot" (retro #8: ranged-dragons at Ranged 45-49, slayer Monkeys and Bronze Dragons). Use
   `ticks:` stops, never `minutes:` (wall clock).
+- **Prove a plan from the real account before it is promoted.** A purpose-built library save can
+  hold what the account never will (retro #9: `witchs-potion` was proven from a save holding Burnt
+  meat, then failed 5 runs on the real account). Before a plan is promoted, smoke it once more from
+  a live copy of the main account (`load.ts <worker> bot:<main bot> --client`): every item a phase
+  consumes is either produced by an earlier phase or declared (`bankNeeds`, `kit`, `Phase.obtain`).
 - **The working tree is shared.** Other agents have uncommitted work in it, and the main bot runs
   its code. Never `git stash`, `git checkout -- <file>`, `git restore`, or swap a file to its
   HEAD version, even briefly: for a before/after comparison, copy `git show HEAD:<file>` into

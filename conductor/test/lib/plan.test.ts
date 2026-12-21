@@ -249,6 +249,18 @@ const withDefaults = (phases: Phase[]) =>
     definePlan({ name: 'test-plan', phases, defaults: { onFail: 'retry', maxFails: 2 } });
 /** A phase task that always fails. */
 const busy = () => scripted('primary', [{ fail: 'busy' }]);
+/** A task whose preflight refuses with `reasons` in turn (the last repeating), then never runs. */
+const refusing = (name: string, reasons: (string | null)[]) => {
+    let n = 0;
+    return defineTask({
+        name,
+        description: 'plan test preflight refusal',
+        params: z.object({}),
+        preflight: () => reasons[Math.min(n++, reasons.length - 1)] ?? null,
+        steps: [{ name: 'try', when: () => true, run: () => ({ done: 'ran' }) }],
+    });
+};
+
 /** Each phase run's status and the onFail decision its phase-end logged ('-' for none). */
 const decisions = (r: PlanSimulation) =>
     r.events.filter(e => e.type === 'phase-end').map(e => `${e.status} ${e.onFail ?? '-'}`);
@@ -695,6 +707,28 @@ describe('kit', () => {
         expect(r.runs[0]!.result.inventoryDelta).toEqual({ 'Junk 24': -1, Knife: 1 });
     });
 
+    test("a computed bank phase's `keeps` are never deposited to make room", async () => {
+        const def = definePlan({
+            name: 'test-plan',
+            kit: [{ item: 'Knife' }],
+            phases: [
+                phase(bankTask, () => ({ depositAllExcept: ['Shrimps'] }), {
+                    name: 'deposit',
+                    keeps: ['Shrimps'],
+                    when: () => false,
+                }),
+                phase(train, {}),
+            ],
+            until: v => v.runs('train') > 0,
+        });
+        let w = AT_BANK.equipment({ name: 'Steel axe', id: 1353 });
+        for (let i = 0; i < 25; i++) w = w.inv(`Junk ${i}`, 1, { id: 20_000 + i });
+        w = w.inv('Shrimps', 3);
+        const r = await sim(def, { timeline: [w.build()], react });
+        expect(r.result.status).toBe('done');
+        expect(r.runs[0]!.result.inventoryDelta).toEqual({ 'Junk 24': -1, Knife: 1 });
+    });
+
     test("a bank phase's depositAllExcept keeps the kit items implicitly", async () => {
         const def = definePlan({
             name: 'test-plan',
@@ -1019,6 +1053,52 @@ describe('onFail', () => {
         );
         expect(selected(r)).toEqual(['train', 'primary', 'train', 'primary', 'train', 'primary']);
         expect(r.result).toMatchObject({ status: 'failed', reason: 'primary failed 3 times in a row: try: busy' });
+    });
+
+    describe('identical preflight refusals', () => {
+        test('the same refusal twice in a row fails the plan, though onFail retries and maxFails is high', async () => {
+            const r = await sim(
+                plan([phase(refusing('primary', ['no prayer points']), {}, { onFail: 'retry', maxFails: 10 })]),
+            );
+            expect(selected(r)).toEqual(['primary', 'primary']);
+            expect(r.result).toMatchObject({
+                status: 'failed',
+                reason: 'primary refused at preflight twice in a row: no prayer points',
+            });
+        });
+
+        test('it holds under continue, with another phase between the refusals', async () => {
+            const r = await sim(
+                plan([
+                    phase(refusing('primary', ['no food']), {}, { onFail: 'continue', maxFails: 10 }),
+                    phase(train, {}),
+                ]),
+            );
+            expect(selected(r)).toEqual(['primary', 'train', 'primary']);
+            expect(r.result.reason).toBe('primary refused at preflight twice in a row: no food');
+        });
+
+        test('a different reason, or a run in between that was not a refusal, starts the count again', async () => {
+            const differs = await sim(
+                plan([
+                    phase(refusing('primary', ['no food', 'no axe', 'no pack']), {}, { onFail: 'retry', maxFails: 3 }),
+                ]),
+            );
+            expect(selected(differs)).toEqual(['primary', 'primary', 'primary']);
+            expect(differs.result.reason).toBe('primary failed 3 times in a row: preflight: no pack');
+            const recovered = await sim(
+                plan([phase(refusing('primary', ['no food', null, 'no food']), {}, { onFail: 'retry', maxFails: 9 })]),
+            );
+            // refusal, a done run, a refusal: not in a row, so the plan runs on to the next refusal
+            expect(selected(recovered)).toEqual(['primary', 'primary', 'primary', 'primary']);
+            expect(recovered.result.reason).toBe('primary refused at preflight twice in a row: no food');
+        });
+
+        test('non-preflight failures still retry up to maxFails', async () => {
+            const r = await sim(plan([phase(busy(), {}, { onFail: 'retry', maxFails: 4 })]));
+            expect(selected(r)).toHaveLength(4);
+            expect(r.result.reason).toBe('primary failed 4 times in a row: try: busy');
+        });
     });
 
     test('the function form may return retry; a death still ends the plan', async () => {
@@ -2832,5 +2912,66 @@ describe('runPlan: a phase run that holds its dialog', () => {
         );
         expect(killed).not.toBeNull();
         expect('holdsDialog' in killed!).toBe(false);
+    });
+});
+
+const reasons = (r: PlanSimulation) => r.events.filter(e => e.type === 'phase-end').map(e => e.reason as string);
+
+describe('computed params and counts', () => {
+    /** Ends done, with its `say` param as the reason. */
+    const echo = defineTask({
+        name: 'echo',
+        description: 'plan test echo',
+        params: z.object({ say: z.string() }),
+        steps: [{ name: 'echo', when: () => true, run: ctx => ({ done: ctx.params.say }) }],
+    });
+
+    test('a phase whose params are a function gets them computed from the view that chose it', async () => {
+        const r = await sim(
+            plan(
+                [
+                    phase(echo, v => ({ say: `bones ${v.inv('Bones')}` }), { when: v => v.runs('echo') < 2 }),
+                    phase(train, {}),
+                ],
+                v => v.runs('train') > 0,
+            ),
+        );
+        expect(reasons(r).slice(0, 2)).toEqual(['echo: bones 24', 'echo: bones 24']);
+        // The plan's params show the phase as computed, not as a guess.
+        expect(planParams(plan([phase(echo, () => ({ say: 'x' }))])).phases[0]!.params).toBe('computed');
+    });
+
+    test('a computed params that does not parse ends that phase run in error when it is chosen', async () => {
+        const r = await sim(plan([phase(echo, (() => ({ say: 5 })) as never)]));
+        expect(r.result.status).toBe('error');
+    });
+
+    test('the counts a phase names are kept by the plan and read with v.count, whatever the run ended in', async () => {
+        const seen: number[] = [];
+        const r = await sim(
+            plan(
+                [
+                    phase(
+                        failing('flaky'),
+                        {},
+                        { onFail: 'continue', counts: () => ['flaky'], when: v => v.count('flaky') < 2 },
+                    ),
+                    phase(
+                        train,
+                        {},
+                        {
+                            when: v => {
+                                seen.push(v.count('flaky'));
+                                return true;
+                            },
+                        },
+                    ),
+                ],
+                v => v.runs('train') > 1,
+            ),
+        );
+        expect(r.result.status).toBe('done');
+        expect(seen.includes(2)).toBe(true);
+        expect(selected(r).filter(p => p === 'flaky')).toHaveLength(2);
     });
 });

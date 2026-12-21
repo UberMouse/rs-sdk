@@ -779,8 +779,10 @@ export class BotSDK {
         const gatewayUrl = this.config.gatewayUrl || `ws://${this.config.host}:${this.config.port}`;
 
         if (gatewayUrl.includes('localhost') || gatewayUrl.includes('127.0.0.1')) {
-            // Local development: assume client on port 8888
-            return `http://localhost:8888/bot?bot=${encodeURIComponent(this.config.botUsername)}&password=${encodeURIComponent(this.config.password)}`;
+            // Local development: the engine's web port is the gateway's + 1108 (7780 -> 8888, an isolated
+            // stack 17780 -> 18888); a gateway URL without a port is the shared stack's.
+            const gatewayPort = Number(new URL(gatewayUrl.replace(/^ws/, 'http')).port) || 7780;
+            return `http://localhost:${gatewayPort + 1108}/bot?bot=${encodeURIComponent(this.config.botUsername)}&password=${encodeURIComponent(this.config.password)}`;
         }
 
         // Remote: assume same host with /bot path

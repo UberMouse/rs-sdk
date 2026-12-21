@@ -1,0 +1,581 @@
+// The quest-step layer (design: conductor/docs/refactor-r4-design.md): an ordered table of steps that compiles to the
+// `Phase` list a quest plan hand-writes. A step is a function from its context (the stage conditions around it, the
+// ledger, the plan's default fails) to phases, built through the lib/phases.ts builders, so a step emits the phase its
+// builder call would. A stage condition is declared once on `stage(...)` or `ledger(...).at(...)` and ANDed, ahead of
+// the step's own `if`, into the `when` of every phase inside.
+import { type Phase, type PlanDef, phase, type PlanView, type Predicate } from '@conductor/lib/plan';
+import type { TaskDef } from '@conductor/lib/task';
+import {
+    at,
+    bankAt,
+    type BankSpec,
+    buy as buyPhase,
+    combine,
+    dialog,
+    eat as eatPhase,
+    F,
+    flee as fleePhase,
+    interactUse,
+    itemOp,
+    ladderDown,
+    ladderUp,
+    locOp,
+    openLoc,
+    search as searchPhase,
+    stairs as stairsPhase,
+    talkTo,
+    talkUse,
+    tile,
+    walk,
+    wear as wearPhase,
+    type At,
+    type Opts,
+    type Tile,
+    type Who,
+} from '@conductor/plans/lib/phases';
+import { progressFlags, questPlan } from '@conductor/plans/lib/quest-plan';
+import * as view from '@conductor/plans/lib/view';
+import combat from '@conductor/tasks/combat';
+import interact from '@conductor/tasks/interact';
+import items from '@conductor/tasks/items';
+import pickup from '@conductor/tasks/pickup';
+import type { z } from 'zod/v4';
+
+export { one, upTo } from '@conductor/plans/lib/phases';
+export { dialogOpen, inCombat } from '@conductor/plans/lib/view';
+
+// ---- conditions: curried, declared once, shared by a stage ----
+
+export type Cond = (v: PlanView) => boolean;
+/** A condition as a step takes it: a function, an item name (held in the pack; `'!x'` not held) or a list of them (all). */
+export type If = Cond | string | readonly (Cond | string)[];
+
+export const all = (...cs: If[]): Cond => {
+    const f = cs.map(toCond);
+    return v => f.every(c => c(v));
+};
+export const any = (...cs: If[]): Cond => {
+    const f = cs.map(toCond);
+    return v => f.some(c => c(v));
+};
+export const not = (c: If): Cond => {
+    const f = toCond(c);
+    return v => !f(v);
+};
+/** A string is an item held (`'!Key'`: not held); a list is all of its entries. */
+export const toCond = (c: If): Cond => {
+    if (typeof c === 'string') return c.startsWith('!') ? lacks(c.slice(1)) : held(c);
+    if (typeof c === 'function') return c;
+    return all(...c);
+};
+
+/** A pack count with its comparisons: `bones.is(4)`, `disk.some`. */
+export type Count = ((v: PlanView) => number) & {
+    is(n: number): Cond;
+    ge(n: number): Cond;
+    le(n: number): Cond;
+    some: Cond;
+    none: Cond;
+};
+const counter = (f: (v: PlanView) => number): Count => {
+    const g = (v: PlanView) => f(v);
+    return Object.assign(g, {
+        is:
+            (n: number): Cond =>
+            v =>
+                f(v) === n,
+        ge:
+            (n: number): Cond =>
+            v =>
+                f(v) >= n,
+        le:
+            (n: number): Cond =>
+            v =>
+                f(v) <= n,
+        some: (v: PlanView) => f(v) > 0,
+        none: (v: PlanView) => f(v) === 0,
+    });
+};
+/** `v.inv(item)`: an exact name, or a pattern. */
+export const inv = (item: string | RegExp) => counter(v => v.inv(item));
+/** The pack items whose name `re` matches, summed (`view.count`). */
+export const stack = (re: RegExp) => counter(v => view.count(v, re));
+/** The sum of counts. */
+export const total = (...cs: Count[]) => counter(v => cs.reduce((a, c) => a + c(v), 0));
+/** The pack's slots in use. */
+export const packed = counter(v => v.state.inventory.length);
+
+export const held =
+    (item: string | RegExp): Cond =>
+    v =>
+        view.has(v, item);
+export const lacks =
+    (item: string | RegExp): Cond =>
+    v =>
+        !view.has(v, item);
+export const worn =
+    (re: RegExp): Cond =>
+    v =>
+        view.wears(v, re);
+/** `re` in a recent dialog page (`view.heardPage`) or a game message. */
+export const said =
+    (re: RegExp): Cond =>
+    v =>
+        view.heardPage(v, re);
+/** `re` in neither a recent dialog page nor a game message. */
+export const unsaid =
+    (re: RegExp): Cond =>
+    v =>
+        !view.heardPage(v, re);
+/** `re` in a line of a recent dialog or a game message (`view.heard`). */
+export const heard =
+    (re: RegExp): Cond =>
+    v =>
+        view.heard(v, re);
+export const floor =
+    (n: number): Cond =>
+    v =>
+        view.lvl(v) === n;
+export const inBox =
+    (x0: number, x1: number, z0: number, z1: number, level?: number): Cond =>
+    v =>
+        view.box(v, x0, x1, z0, z1, level);
+export const within =
+    (x: number, z: number, r: number, level?: number): Cond =>
+    v =>
+        view.near(v, x, z, r, level);
+/** The quest tab shows it started (yellow), or started or done. */
+export const started =
+    (id: string): Cond =>
+    v =>
+        view.started(v, id);
+export const begun =
+    (id: string): Cond =>
+    v =>
+        view.begun(v, id);
+/** The previous phase run was one of `names`. */
+export const just =
+    (...names: string[]): Cond =>
+    v =>
+        view.lastIs(v, ...names);
+
+// ---- spots ----
+
+/** A spot as `at(x, z, tolerance = 1, level?)` takes it, or as an `At`. */
+export type Spot = At | readonly [x: number, z: number, tolerance?: number, level?: number];
+/** A tile as `tile(x, z, level?)` takes it, or as a `Tile`. */
+export type TileIn = Tile | readonly [x: number, z: number, level?: number];
+const sp = (s: Spot | undefined): At | undefined => (Array.isArray(s) ? at(...(s as [number, number])) : (s as At));
+const tl = (t: TileIn | undefined): Tile | undefined =>
+    Array.isArray(t) ? tile(...(t as [number, number])) : (t as Tile);
+/**
+ * A plain name as an anchored, regex-escaped pattern; a string with a leading `^` is a pattern and kept as it is, and
+ * so is a RegExp (its source, for the one that matches by substring: `/experimental anvil/`).
+ */
+const rx = (s: string | RegExp) =>
+    typeof s !== 'string' ? s.source : s.startsWith('^') ? s : `^${s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`;
+/** An NPC to talk to: `who('Brundt the Chieftain', [2659, 3669, 3])`; `extra` rides along (`{ option }`). */
+export const who = (npc: string | RegExp, spot: Spot, extra?: object) =>
+    ({ npc: rx(npc), at: sp(spot) as At, ...extra }) as Who;
+
+// ---- steps ----
+
+/** What a step is compiled under. */
+export interface Ctx {
+    /** The stage conditions around the step, outermost first. */
+    stage: readonly Cond[];
+    /** The ledger of the stage it sits in, for `ask` and `tick`. */
+    ledger?: { item: string; tick: Opts };
+    /** The plan's `fails`: applies to a step with none of its own. */
+    fails?: Pick<Opts, 'onFail' | 'maxFails'>;
+}
+export type Step = (c: Ctx) => Phase[];
+type Steps = readonly (Step | readonly Step[])[];
+
+/** What every step takes: its own condition, its fails (`skip` = `F(n)`, `max` = `{ maxFails: n }`), phase options. */
+export interface O {
+    if?: If;
+    /** `F(n)`; `true` is `{ onFail: 'continue' }` with no failure limit. */
+    skip?: number | true;
+    max?: number;
+    until?: Predicate;
+    settle?: boolean;
+    obtains?: Phase['obtains'];
+}
+
+const conj = (cs: readonly Cond[]): Predicate | undefined =>
+    cs.length === 0 ? undefined : cs.length === 1 ? cs[0] : v => cs.every(c => c(v));
+
+/** The `when` and options of a step's phases; `extra` stage conditions go after the step's own. */
+function resolve(c: Ctx, o: O = {}, extra: readonly Cond[] = []) {
+    if (o.skip !== undefined && o.max !== undefined) throw new Error('a step sets skip or max, not both');
+    const fails =
+        o.skip === true
+            ? ({ onFail: 'continue' } as const)
+            : o.skip !== undefined
+              ? F(o.skip)
+              : o.max !== undefined
+                ? { maxFails: o.max }
+                : c.fails;
+    const opts: Opts = { ...fails };
+    if (o.until) opts.until = o.until;
+    if (o.settle !== undefined) opts.settle = o.settle;
+    if (o.obtains) opts.obtains = o.obtains;
+    return { when: conj([...c.stage, ...(o.if === undefined ? [] : [toCond(o.if)]), ...extra]), opts };
+}
+const mk =
+    (o: O | undefined, build: (when: Predicate | undefined, opts: Opts, c: Ctx) => Phase): Step =>
+    c => {
+        const r = resolve(c, o);
+        return [build(r.when, r.opts, c)];
+    };
+const flat = (steps: Steps) => steps.flat() as Step[];
+
+/** `cond` holds for every step in `steps`: it leads their `when`. */
+export const stage =
+    (cond: If, ...steps: Steps): Step =>
+    c =>
+        flat(steps).flatMap(s => s({ ...c, stage: [...c.stage, toCond(cond)] }));
+/** `make` n times: the name, then `name-b`, `name-c`: a done phase picked twice in a row ends the plan. */
+export const rep =
+    (name: string, n: number, make: (name: string) => Step): Step =>
+    c =>
+        Array.from({ length: n }, (_, i) => make(i === 0 ? name : `${name}-${String.fromCharCode(97 + i)}`)).flatMap(
+            s => s(c),
+        );
+
+/**
+ * A ledger: a stack of `item` in the pack, one dropped per finished step, so the count is the stage and a restart
+ * reads it back. `is(n)` is the stage condition, `at(n, ...steps)` a stage with `ask` and `tick` bound to the item.
+ * The drop's own options (`tick`) default to `{ maxFails: 4 }`.
+ */
+export function ledger(item: string, tick: Opts = { maxFails: 4 }) {
+    const count = inv(item);
+    const stageAt =
+        (n: number, more: Cond[], steps: Steps): Step =>
+        c =>
+            flat(steps).flatMap(s =>
+                s({ ...c, stage: [...c.stage, count.is(n), ...more], ledger: { item: rx(item), tick } }),
+            );
+    return {
+        count,
+        is: (n: number): Cond => count.is(n),
+        at: (n: number, ...steps: Steps): Step => stageAt(n, [], steps),
+        /** `at` with a further stage condition: `when(5, begun(ID), ...steps)`. */
+        when: (n: number, cond: If, ...steps: Steps): Step => stageAt(n, [toCond(cond)], steps),
+    };
+}
+
+/** The `when` a kind takes right after its arguments, or the options when that slot holds them. */
+const opt = <X extends O>(w?: If | X, o?: X): X => {
+    if (typeof w === 'object' && w !== null && !Array.isArray(w)) {
+        if (o) throw new Error('a step takes its options once: either in the `when` slot or after it');
+        return w as X;
+    }
+    if (w !== undefined && o?.if !== undefined) throw new Error('a step has its `when` twice: positional and `if`');
+    return { ...o, ...(w === undefined ? {} : { if: w as If }) } as X;
+};
+const st = <X extends O>(
+    w: If | X | undefined,
+    o: X | undefined,
+    build: (x: X, when: Predicate | undefined, opts: Opts) => Phase,
+): Step => {
+    const x = opt(w, o);
+    return mk(x, (when, opts) => build(x, when, opts));
+};
+const dropOf = (list: readonly (string | { item: string; count?: number })[], anchor: boolean) =>
+    list.map(i => {
+        const o = typeof i === 'string' ? { item: i } : i;
+        return anchor ? { ...o, item: rx(o.item) } : o;
+    });
+
+// Every kind below is `kind(name, ...arguments, when?, options?)`: `when` is an `If` (a function, a list, an item
+// name), and a plain object in its place is the options. `ch` are dialog choices, `on` the loc's tile.
+type OnTile = O & { on?: TileIn };
+type LocO = O & { on?: TileIn; ch?: string[]; expect?: string; unreachable?: boolean };
+const locExtra = (x: LocO) =>
+    x.on || x.ch || x.expect || x.unreachable
+        ? {
+              ...(x.on ? { tile: tl(x.on) } : {}),
+              ...(x.ch ? { choices: x.ch } : {}),
+              ...(x.expect ? { expect: x.expect } : {}),
+              ...(x.unreachable ? { unreachable: true } : {}),
+          }
+        : undefined;
+
+/** Talk to `npc`; `p` more talk params. */
+export const talk = (
+    name: string,
+    npc: Who,
+    w?: If | (O & { ch?: string[]; p?: Parameters<typeof talkTo>[4] }),
+    o?: O & { ch?: string[]; p?: Parameters<typeof talkTo>[4] },
+): Step => st(w, o, (x, when, opts) => talkTo(name, npc, when, opts, { ...(x.ch ? { choices: x.ch } : {}), ...x.p }));
+/** Answer the dialog already open. */
+export const cont = (name: string, w?: If | (O & { ch?: string[] }), o?: O & { ch?: string[] }): Step =>
+    st(w, o, (x, when, opts) => dialog(name, when, opts, x.ch ? { choices: x.ch } : undefined));
+/**
+ * A talk that changes no item, in a ledger stage: `name` talks while `marker` is not in the dialog history, `tick-name`
+ * drops one ledger item once it is.
+ */
+export const ask =
+    (name: string, npc: Who, marker: RegExp, w?: If | (O & { ch?: string[] }), o?: O & { ch?: string[] }): Step =>
+    c => {
+        const x = opt(w, o);
+        const own = x.if === undefined ? [] : [toCond(x.if)];
+        return [
+            ...tick(`tick-${name}`, said(marker))(c),
+            ...talk(name, npc, { ...x, if: all(unsaid(marker), ...own) })(c),
+        ];
+    };
+/** Drop one ledger item, in a ledger stage. */
+export const tick =
+    (name: string, w?: If | O, o?: O): Step =>
+    c => {
+        if (!c.ledger) throw new Error(`tick "${name}" needs a ledger stage`);
+        const x = opt(w, o);
+        const r = resolve(c, x);
+        const own = x.skip !== undefined || x.max !== undefined;
+        const { onFail: _f, maxFails: _m, ...rest } = r.opts;
+        return [
+            phase(
+                items,
+                { drop: [{ item: c.ledger.item, count: 1 }] },
+                { ...(own ? r.opts : { ...rest, ...c.ledger.tick }), name, ...(r.when ? { when: r.when } : {}) },
+            ),
+        ];
+    };
+
+/** Use the pack item `item` on the loc `loc` from `spot`. */
+export const use = (
+    name: string,
+    item: string | RegExp,
+    loc: string | RegExp,
+    spot?: Spot,
+    w?: If | LocO,
+    o?: LocO,
+): Step => st(w, o, (x, when, opts) => interactUse(name, rx(item), rx(loc), sp(spot), when, opts, locExtra(x)));
+/** Use each of the pack items `list` (repeats allowed) on the loc `loc`, the one on `on` when given, from `spot`. */
+export const useEach = (
+    name: string,
+    list: readonly (string | RegExp)[],
+    loc: string | RegExp,
+    spot?: Spot,
+    w?: If | OnTile,
+    o?: OnTile,
+): Step => st(w, o, (x, when, opts) => talkUse(name, list.map(rx), rx(loc), tl(x.on), sp(spot), when, opts));
+/** Use one pack item on another: `a` on `on`, making `product` when given; `at` a spot to stand at. */
+export const mix = (
+    name: string,
+    a: string | RegExp,
+    on: string | RegExp,
+    product?: string | RegExp,
+    w?: If | (O & { at?: Spot }),
+    o?: O & { at?: Spot },
+): Step =>
+    st(w, o, (x, when, opts) =>
+        combine(
+            name,
+            { use: rx(a), on: rx(on), ...(product ? { product: rx(product) } : {}) },
+            when,
+            opts,
+            x.at ? { at: sp(x.at) } : undefined,
+        ),
+    );
+/** Send `option` to the loc `loc`. */
+export const op = (name: string, loc: string | RegExp, option: string, spot?: Spot, w?: If | LocO, o?: LocO): Step =>
+    st(w, o, (x, when, opts) => locOp(name, rx(loc), rx(option), sp(spot), when, opts, locExtra(x)));
+export const up = (name: string, spot?: Spot, w?: If | LocO, o?: LocO): Step =>
+    st(w, o, (x, when, opts) => ladderUp(name, sp(spot), when, opts, locExtra(x)));
+export const down = (name: string, spot?: Spot, w?: If | LocO, o?: LocO): Step =>
+    st(w, o, (x, when, opts) => ladderDown(name, sp(spot), when, opts, locExtra(x)));
+export const stairs = (
+    name: string,
+    loc: 'Staircase' | 'Stairs',
+    option: string,
+    spot?: Spot,
+    w?: If | LocO,
+    o?: LocO,
+): Step =>
+    st(w, o, (x, when, opts) =>
+        stairsPhase(name, rx(loc) as '^Staircase$', rx(option), sp(spot), when, opts, locExtra(x)),
+    );
+export const open = (name: string, loc: string, spot?: Spot, w?: If | OnTile, o?: OnTile): Step =>
+    st(w, o, (x, when, opts) => openLoc(name, rx(loc), sp(spot), when, opts, tl(x.on)));
+/** `^Search$` the loc; `expect` ends it done once that text shows. */
+export const search = (
+    name: string,
+    loc: string,
+    spot?: Spot,
+    w?: If | (OnTile & { expect?: string }),
+    o?: OnTile & { expect?: string },
+): Step => st(w, o, (x, when, opts) => searchPhase(name, rx(loc), tl(x.on), sp(spot), x.expect, when, opts));
+/** Send `option` to the pack item `it`; `expect` ends it done once that text shows, `at` a spot to stand at. */
+export const item = (
+    name: string,
+    it: string,
+    option: string,
+    w?: If | (O & { at?: Spot; expect?: string }),
+    o?: O & { at?: Spot; expect?: string },
+): Step =>
+    st(w, o, (x, when, opts) =>
+        itemOp(name, rx(it), rx(option), when, opts, {
+            ...(x.expect ? { expect: x.expect } : {}),
+            ...(x.at ? { at: sp(x.at) } : {}),
+        }),
+    );
+/** Use the pack item `item` on the NPC `npc`, standing at `spot`. */
+export const give = (name: string, npc: string, it: string, spot: Spot, w?: If | O, o?: O): Step =>
+    st(w, o, (_, when, opts) =>
+        phase(
+            interact,
+            { target: 'npc', name: rx(npc), use: { item: rx(it) }, at: sp(spot) as At },
+            { ...opts, name, ...(when ? { when } : {}) },
+        ),
+    );
+export const eat = (name: string, food: string, w?: If | O, o?: O): Step =>
+    st(w, o, (_, when, opts) => eatPhase(name, food, when, opts));
+export const wear = (name: string, gear: Parameters<typeof wearPhase>[1], w?: If | O, o?: O): Step =>
+    st(w, o, (_, when, opts) => wearPhase(name, gear, when, opts));
+/** Drop pack items: names (anchored), or `{ item, count }`. */
+export const drop = (
+    name: string,
+    list: readonly (string | { item: string; count?: number })[],
+    w?: If | O,
+    o?: O,
+): Step =>
+    st(w, o, (_, when, opts) =>
+        phase(items, { drop: dropOf(list, true) }, { ...opts, name, ...(when ? { when } : {}) }),
+    );
+
+type TravelTo = Parameters<typeof walk>[1];
+type Pt = TravelTo | readonly [number, number];
+const pt = (to: Pt) => (Array.isArray(to) ? { x: to[0], z: to[1] } : to) as TravelTo;
+/** Walk to `to`, `tol` tiles of tolerance; `p` more travel params. */
+export const go = (
+    name: string,
+    to: Pt,
+    w?: If | (O & { tol?: number; p?: Parameters<typeof walk>[4] }),
+    o?: O & { tol?: number; p?: Parameters<typeof walk>[4] },
+): Step =>
+    st(w, o, (x, when, opts) =>
+        walk(name, pt(to), when, opts, { ...(x.tol !== undefined ? { tolerance: x.tol } : {}), ...x.p }),
+    );
+/** Run to `to` out of a fight. */
+export const flee = (name: string, to: Pt, w?: If | (O & { tol?: number }), o?: O & { tol?: number }): Step =>
+    st(w, o, (x, when, opts) =>
+        fleePhase(name, pt(to), when, opts, x.tol !== undefined ? { tolerance: x.tol } : undefined),
+    );
+
+type CombatIn = z.input<typeof combat.params>;
+type FightO = O & { p?: Omit<CombatIn, 'target' | 'area'> };
+/** Fight `target` in the area `[x, z, radius, level?]`; `p` more combat params (food, eatBelow, prayers...). */
+export const fight = (
+    name: string,
+    target: string,
+    area: readonly [x: number, z: number, radius: number, level?: number] | NonNullable<CombatIn['area']>,
+    w?: If | FightO,
+    o?: FightO,
+): Step =>
+    st(w, o, (x, when, opts) => {
+        const a = Array.isArray(area)
+            ? { x: area[0], z: area[1], radius: area[2], ...(area[3] === undefined ? {} : { level: area[3] }) }
+            : area;
+        return phase(combat, { target, area: a, ...x.p } as CombatIn, { ...opts, name, ...(when ? { when } : {}) });
+    });
+/** Take ground items (names as written, `{ item, count }` for more than one) in the area `[x, z, radius]`. */
+export const get = (
+    name: string,
+    area: readonly [x: number, z: number, radius: number],
+    list: readonly (string | { item: string; count?: number })[],
+    w?: If | (O & { wait?: number }),
+    o?: O & { wait?: number },
+): Step =>
+    st(w, o, (x, when, opts) =>
+        phase(
+            pickup,
+            {
+                area: { x: area[0], z: area[1], radius: area[2] },
+                items: dropOf(list, false) as { item: string; count?: number }[],
+                ...(x.wait !== undefined ? { maxWaitTicks: x.wait } : {}),
+            },
+            { ...opts, name, ...(when ? { when } : {}) },
+        ),
+    );
+/** Buy `wares` from `npc`'s shop (`atShop` is `{ x, z }`). */
+export const buy = (
+    name: string,
+    npc: string,
+    atShop: Parameters<typeof buyPhase>[2],
+    wares: Parameters<typeof buyPhase>[3],
+    w?: If | O,
+    o?: O,
+): Step => st(w, o, (_, when, opts) => buyPhase(name, npc, atShop, wares, when, opts));
+/** Bank at `area` (the nearest bank when undefined): keep and take as `bankAt` takes them. */
+export const bank = (name: string, area: Parameters<typeof bankAt>[1], spec: BankSpec, w?: If | O, o?: O): Step =>
+    st(w, o, (_, when, opts) => bankAt(name, area, spec, when, opts));
+
+/** Any task as a phase of the stage: the escape hatch for a shape no kind covers. */
+export const task =
+    <S extends z.ZodType, M extends object>(
+        name: string,
+        def: TaskDef<S, M>,
+        params: z.input<S>,
+        w?: If | O,
+        o?: O,
+    ): Step =>
+    c => {
+        const r = resolve(c, opt(w, o));
+        return [phase(def, params, { ...r.opts, name, ...(r.when ? { when: r.when } : {}) })];
+    };
+/** A hand-written phase, or a function of the context to phases (`staged(c, ...)` is the stage's `when`). */
+export const raw =
+    (p: Phase | ((c: Ctx) => Phase | Phase[])): Step =>
+    c => {
+        const r = typeof p === 'function' ? p(c) : p;
+        return Array.isArray(r) ? r : [r];
+    };
+/** The conjunction of a context's stage conditions and `own`, for a `raw` phase's `when`. */
+export const staged = (c: Ctx, ...own: Cond[]): Predicate | undefined => conj([...c.stage, ...own]);
+
+// ---- the plan ----
+
+export interface QuestStepsDef extends Omit<PlanDef, 'phases' | 'progress'> {
+    steps: Steps;
+    /** `onFail`/`maxFails` of a step with none: `{ max: 4 }` or `{ skip: 6 }`. */
+    fails?: { skip?: number; max?: number };
+    /** The plan opens with `dialog('dialog', dialogOpen, { onFail: 'continue' })`. */
+    dialog?: boolean;
+    /** progress = the quest tab and each flag's key while its condition holds (an item name = held). */
+    flags?: Record<string, If>;
+    progress?: PlanDef['progress'];
+}
+
+/** The name of the opening dialog phase (a constant: the plan lint checks string literals against each importing plan). */
+const DIALOG = 'dialog';
+
+/** questPlan for the quest `id` with `steps` compiled to its phases. */
+export function questSteps(
+    id: string,
+    { steps, fails, dialog: opens, flags, progress, ...def }: QuestStepsDef,
+): PlanDef {
+    if (fails?.skip !== undefined && fails.max !== undefined) throw new Error('fails sets skip or max, not both');
+    if (flags && progress) throw new Error('questSteps takes flags or progress, not both');
+    const c: Ctx = {
+        stage: [],
+        ...(fails?.skip !== undefined
+            ? { fails: F(fails.skip) }
+            : fails?.max !== undefined
+              ? { fails: { maxFails: fails.max } }
+              : {}),
+    };
+    const phases = [
+        ...(opens ? [dialog(DIALOG, view.dialogOpen, { onFail: 'continue' })] : []),
+        ...flat(steps).flatMap(s => s(c)),
+    ];
+    const tags = flags && Object.entries(flags).map(([tag, f]) => [tag, toCond(f)] as const);
+    return questPlan(id, {
+        ...def,
+        phases,
+        ...(tags ? { progress: v => progressFlags(v, id, tags) } : progress ? { progress } : {}),
+    });
+}

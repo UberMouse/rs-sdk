@@ -261,6 +261,7 @@ function isInAlKharid() {
 - After Tree Gnome Village, `stronghold_ent` (2543,3168) is a Spirit tree whose op opens a destination menu, and `travel` east from Ardougne plans through it ("walk: crossed loc-op 1 stronghold_ent at (2543, 3168)"). Before b4d25b0b9 the walker looped there; if a walk still loops on it, the legs Ardougne -> Catherby bank (2809,3440) -> Falador West (2946,3369) complete. [v 2026-10-31 conductor3 local]
 
 ### Gnome Stronghold exits and the Zeke leg
+- A `travel` from Draynor Manor level 1 can end inside a Rimmington house on level 1 at (2967,3209); go down by its Staircase Climb-down (2966,3215) on level 1 -> (2964,3215). [v 2026-12-21 conductor4 local]
 - Stronghold bank (2445, 3425) level 1 works as a bank area. The Staircase Climb-down at (2475, 3401) level 1 lands at (2474, 3400) level 0 (11.6 s in plan `melee40`). Stronghold -> Zeke's shop (Al Kharid) takes 270 s, crossing stiles by loc-op; Zeke -> Falador farm (3027, 3307) 82 s. [v 2026-10-24 conductor3 local]
 
 - The Kandarin prayer altar (2454, 3230) from the Stronghold wheel floor (level 1, bank (2445, 3425)): descend the staircase (2475, 3401) first, then `travel`. A `travel` straight from level 1 at (2445, 3424) fails "path ends 194 tiles away". The `slayer-prep` draft (altar recharge) worked this way on its second run. [v 2026-12-21 conductor4 local]

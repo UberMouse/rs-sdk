@@ -29,8 +29,8 @@ test(
                 const detail = `${JSON.stringify(run.result)}\n${run.stderr}`;
                 const runs = (phase: string) =>
                     run.result.phases?.find((p: { phase: string }) => p.phase === phase)?.runs ?? 0;
-                expect(runs('buy-bag-of-salt'), detail).toBe(1);
-                expect(runs('fight-rockslugs-attack'), detail).toBeGreaterThanOrEqual(1);
+                expect(runs('gear-buy'), detail).toBe(1);
+                expect(runs('fight'), detail).toBeGreaterThanOrEqual(1);
                 expect(run.result.xpGained.Slayer, detail).toBeGreaterThan(0);
             },
             { connect: false },
@@ -59,10 +59,10 @@ test(
                 const detail = `${JSON.stringify(run.result)}\n${run.stderr}`;
                 const runs = (phase: string) =>
                     run.result.phases?.find((p: { phase: string }) => p.phase === phase)?.runs ?? 0;
-                expect(runs('buy-mirror-shield'), detail).toBe(1);
-                expect(runs('fight-cockatrice-attack'), detail).toBeGreaterThanOrEqual(1);
+                expect(runs('gear-buy'), detail).toBe(1);
+                expect(runs('fight'), detail).toBeGreaterThanOrEqual(1);
                 const regear = (run.result.phases ?? [])
-                    .filter((p: { phase: string }) => p.phase.startsWith('regear-shield-'))
+                    .filter((p: { phase: string }) => p.phase.startsWith('regear'))
                     .reduce((n: number, p: { runs: number }) => n + p.runs, 0);
                 expect(regear, detail).toBeGreaterThanOrEqual(1);
                 expect(run.result.xpGained.Slayer, detail).toBeGreaterThan(0);

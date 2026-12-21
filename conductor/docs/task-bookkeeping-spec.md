@@ -44,12 +44,12 @@ for spec compliance and code quality before the next starts.
 
 - `failStreak({ name, limit, worstTicks, what })` returns a declared streak: `name` (the
   `ctx.streak` name), `limit`, `silentTicks` (`failStreakTicks(limit, worstTicks)`), and
-  - `miss(ctx, last?)`: adds one to `ctx.streak(name)`; at `limit` returns
-    `{ fail: "<limit> <what> in a row failed (last: <last>)" }` (without the parenthesis when
-    `last` is omitted), otherwise `undefined`;
-  - `missWith(ctx, reason)`: the same count, with the caller's full failure text (a string, or a
-    function of the limit) for reasons that do not fit the sentence;
-  - `clear(ctx)`: resets the count.
+    - `miss(ctx, last?)`: adds one to `ctx.streak(name)`; at `limit` returns
+      `{ fail: "<limit> <what> in a row failed (last: <last>)" }` (without the parenthesis when
+      `last` is omitted), otherwise `undefined`;
+    - `missWith(ctx, reason)`: the same count, with the caller's full failure text (a string, or a
+      function of the limit) for reasons that do not fit the sentence;
+    - `clear(ctx)`: resets the count.
 - `TaskDef.silent?: (FailStreak | number)[]`: everything that can keep the task from changing XP,
   position, HP or inventory, as declared streaks or tick counts. `defineTask` sets `stuckAfterMs`
   from it with `stuckWindowMs`. A def that gives both `silent` and `stuckAfterMs` throws at

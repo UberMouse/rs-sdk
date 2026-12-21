@@ -47,7 +47,7 @@ The task loop is UberUtils/ArteDungeon's Strategy pattern: each loop the first s
   the task's schema does not have fails the run at preflight.
 - Every run is recorded next to its log (`conductor/runs/<bot>/<runId>.ticks.ndjson.gz`, about
   47 KiB a minute, about 2.8 MB an hour): what the code observed and every command it sent. `bun conductor/tools/replay.ts
-  <file>` re-runs the current task code on it and prints the first command that differs.
+<file>` re-runs the current task code on it and prints the first command that differs.
 
 The combat preflight records `setupWarnings` (lib/setup-audit.ts, warn only) and plan lint prints the `setup-*` warnings for a plan's combat phases.
 
@@ -57,10 +57,10 @@ The combat preflight records `setupWarnings` (lib/setup-audit.ts, warn only) and
 
 ### Tests
 
-| Layer | Where | Run |
-|---|---|---|
-| Unit: ops, interpreter, engine, tasks on scripted worlds (`simulate` in `test/simulate.ts`, `world()` builders and captured fixtures in `test/world.ts`, `test/fixtures/`) | `conductor/test/` | `bun test conductor` (no server) |
-| Integration: ops, one smoke run per task and the replay of a recorded run, against the real local engine, one fresh bot each | `conductor/test/integration/` | `bun run test:integration [filter]` (needs the local stack) |
+| Layer                                                                                                                                                                      | Where                         | Run                                                         |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- | ----------------------------------------------------------- |
+| Unit: ops, interpreter, engine, tasks on scripted worlds (`simulate` in `test/simulate.ts`, `world()` builders and captured fixtures in `test/world.ts`, `test/fixtures/`) | `conductor/test/`             | `bun test conductor` (no server)                            |
+| Integration: ops, one smoke run per task and the replay of a recorded run, against the real local engine, one fresh bot each                                               | `conductor/test/integration/` | `bun run test:integration [filter]` (needs the local stack) |
 
 A new task (or a new or rewritten step in one; contract T8 in
 `.claude/review-lenses/contract.md`) has both: unit tests for its success, failure and guard
@@ -87,31 +87,32 @@ bun conductor/tools/save.ts snapshot conductor1w1 my-scenario --library --purpos
 bun conductor/tools/library.ts generate <name> --spec '<json>' --purpose "..."          # or build one from a spec
 ```
 
-Saves go through the engine's management port (`:8898`), served only when the engine runs with
+Saves go through the engine's management port (web port + 10: `:8898` on the shared stack), served only when the engine runs with
 `SAVE_ENDPOINTS=true` (`up.sh` sets it): `GET /save/<name>` exports a player's current save
 without logging it out and says which file the engine reads; `POST /kick/<name>` logs a player
 out server-side. MCP `execute_code` keeps a bot's control lease between calls until `disconnect_bot`.
 
 ## How it learns
 
-| Loop | Where it lives |
-|---|---|
-| Game knowledge: spots, requirements, hazards, gear, SDK gotchas | `learnings/`, `wiki/skills/`, `wiki/quests/` (rules: `.claude/skills/knowledge`) |
-| Which method is best | `bun conductor/tools/stats.ts <bot>` over every run; `--methods` sets each curated method's plan runs beside its floor (`wiki/world/methods.ts`); explore/exploit in the conductor loop |
-| How far from max, how fast | `bun conductor/tools/progress.ts <bot>` |
-| Names a plan may pass to `place()` (banks, furnaces, anvils, ...) | `bun conductor/tools/places.ts [kind] [text]` |
-| Journal a dispatch with a real UTC stamp | `bun conductor/tools/journal.ts <kind> <objective> --verdict ... [--result ...]` (see `--help`) |
-| What to do next | `conductor/roadmap.md` (Now, Unlocks, Backlog, Experiments, Review follow-ups) |
-| Code quality | `.claude/skills/task-review` with lenses in `.claude/review-lenses/` |
-| How the agents themselves work | the retrospective reads transcripts via `.claude/skills/session-forensics` |
-| Undo a bad experiment | `bun conductor/tools/save.ts snapshot <bot> <label>` before it, `restore <bot> <label>` after |
-| What a watchdog change would say about past plan runs, and how often its alarms were real | `bun conductor/tools/watchdog-replay.ts <bot>... [--since <date>]` (verdicts from `journal.ts alarm`) |
-| Would changed code decide differently on a past run | `bun conductor/tools/replay.ts conductor/runs/<bot>/<runId>.ticks.ndjson.gz [--task-dir <dir>]` |
+| Loop                                                              | Where it lives                                                                                                                                                                          |
+| ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Game knowledge: spots, requirements, hazards, gear, SDK gotchas   | `learnings/`, `wiki/skills/`, `wiki/quests/` (rules: `.claude/skills/knowledge`)                                                                                                        |
+| Which method is best                                              | `bun conductor/tools/stats.ts <bot>` over every run; `--methods` sets each curated method's plan runs beside its floor (`wiki/world/methods.ts`); explore/exploit in the conductor loop |
+| How far from max, how fast                                        | `bun conductor/tools/progress.ts <bot>`                                                                                                                                                 |
+| Names a plan may pass to `place()` (banks, furnaces, anvils, ...) | `bun conductor/tools/places.ts [kind] [text]`                                                                                                                                           |
+| Journal a dispatch with a real UTC stamp                          | `bun conductor/tools/journal.ts <kind> <objective> --verdict ... [--result ...]` (see `--help`)                                                                                         |
+| What to do next                                                   | `conductor/roadmap.md` (Now, Unlocks, Backlog, Experiments, Review follow-ups)                                                                                                          |
+| Code quality                                                      | `.claude/skills/task-review` with lenses in `.claude/review-lenses/`                                                                                                                    |
+| How the agents themselves work                                    | the retrospective reads transcripts via `.claude/skills/session-forensics`                                                                                                              |
+| Undo a bad experiment                                             | `bun conductor/tools/save.ts snapshot <bot> <label>` before it, `restore <bot> <label>` after                                                                                           |
+| How often watchdog alarms were real                               | `bun conductor/tools/watchdog-replay.ts <bot>... [--since <date>]` (verdicts from `journal.ts alarm`)                                                                                   |
+| Would changed code decide differently on a past run               | `bun conductor/tools/replay.ts conductor/runs/<bot>/<runId>.ticks.ndjson.gz [--task-dir <dir>]`                                                                                         |
 
 ## Local stack
 
 ```bash
 conductor/local/up.sh                              # gateway :7780 + engine :8888, builds on first run
+conductor/local/up.sh --instance 1                 # an isolated stack (gateway :17780, engine :18888); stop: down.sh --instance 1
 bun conductor/tools/client.ts conductor1           # Chrome window running the bot: watch it play
 bun conductor/tools/client.ts conductor1 --headless
 #   GPU is off by default (--gpu to opt in) and frames are capped (--fps=<n>, default 15/10):
@@ -121,8 +122,8 @@ bun conductor/tools/screenshot.ts conductor1       # PNG of the game canvas (pat
 
 Run the stack from the main checkout: its `server/engine` holds the database and player saves
 (all gitignored). Worktrees share that server; `save.ts` and `load.ts` ask the engine where its
-saves are, so they work from any checkout. A stack whose management port is not the engine host's
-`:8898` is reached with `RS_MANAGEMENT_ORIGIN=http://host:port`.
+saves are, so they work from any checkout. A stack whose management port is not its web port + 10
+is reached with `RS_MANAGEMENT_ORIGIN=http://host:port`.
 
 The Grand Exchange is off locally (`GE_ENABLED=false`): while `data/market.sqlite` exists the
 engine loads players from its checkpoints instead of their `.sav` files, so `up.sh` refuses to

@@ -14,12 +14,19 @@
 //                 gather's haul is still there and the second one's hauls shrink (fm-wc-99: 17 logs left by
 //                 `chop-trees` made the Draynor willow hauls 8 logs, not 25).
 //   setup-*        a combat phase whose setup a strong player would fix (lib/setup-audit.ts).
+//   unsupplied-item  an item a phase consumes (a `use`, the food cooked) or the plan waits on (`v.inv('X')`) that no phase
+//                  obtains and no `needs`, `bankNeeds`, `kit` or `obtains` names (lib/plan-supply.ts).
+//   weapon-vs-style  a combat phase whose weapon (or the kit's) cannot train its `skill`: Ranged with no weapon or ammo, a
+//                  bow with bolts, a crossbow with arrows, a melee skill with a thrown weapon or only a bow in the kit.
+//   coverage-*     levels or Slayer task kinds no phase handles, a `minutes:` budget (lib/plan-coverage.ts).
 //   no-progress    the plan's `until` reads nothing that moves on the way (no `level`, `xp` or `bank`: a drop, a
 //                  finished task, a quest flag) and it declares no `progress`: the run watchdog can't tell a slow hunt
 //                  from a stuck one, so it waits the full 30-minute stall (lib/run-watchdog.ts).
 // All read the plan as loaded (phase params, `needs`) and the text of each `when`; the lint is a heuristic, so it warns.
-import type { PlanDef, PlanNeed, PlanView } from './plan';
+import { type PlanDef, type PlanNeed, type PlanView, staticParams } from './plan';
 import { itemData } from './combat-data';
+import { coverageWarnings } from './plan-coverage';
+import { unsuppliedItems } from './plan-supply';
 import {
     ARMOUR_SLOTS,
     auditSetup,
@@ -65,7 +72,7 @@ const testsFree = (when: string) => /\.free\b/.test(when);
 
 /** A bank phase that deposits everything but a keep list: it clears the pack. */
 const clearsPack = (p: { task: { name: string }; params: unknown }) =>
-    p.task.name === 'bank' && Array.isArray(asParams(p.params).depositAllExcept);
+    p.task.name === 'bank' && Array.isArray(asParams(staticParams(p)).depositAllExcept);
 
 /**
  * Whether a phase's `when` holds only until it has run once (`v.runs('bank-1') === 0`, no `free` test): it clears the
@@ -94,11 +101,11 @@ type Phase = PlanDef['phases'][number];
 /** A gather phase's `onFull` as its task parses it; undefined for any other phase. */
 const gatherOnFull = (p: Phase): unknown => {
     if (!GATHER_TASKS.has(p.task.name)) return undefined;
-    const parsed = p.task.params.safeParse(p.params);
+    const parsed = p.task.params.safeParse(staticParams(p));
     return parsed.success ? (parsed.data as Params).onFull : undefined;
 };
 
-const search = (p: { params: unknown }) => JSON.stringify(p.params ?? {}).toLowerCase();
+const search = (p: { params: unknown }) => JSON.stringify(staticParams(p)).toLowerCase();
 
 /** A tool a task's preflight refuses to start without: how an item name is told to be it, and sample names a pattern is tried on. */
 interface Tool {
@@ -138,10 +145,12 @@ function toolOf(task: string, params: Params): Tool | undefined {
 
 /** Whether `phase` brings `tool` into the pack: a bank withdraw or kit entry, a pickup, or a shop purchase of it. */
 function obtains(phase: PlanDef['phases'][number], tool: Tool): boolean {
-    const params = (phase.params ?? {}) as Params;
+    const params = staticParams(phase) as Params;
     const names = (key: string): string[] =>
         listOf(params, key).flatMap(e => (typeof e.item === 'string' ? [e.item] : []));
     const isTool = (name: string) => tool.is.test(name);
+    // Computed params cannot be read here: a phase says what it fetches with `obtains`.
+    if (typeof phase.params === 'function' && phase.obtains?.some(isTool)) return true;
     switch (phase.task.name) {
         case 'bank':
             return names('withdraw').some(isTool) || names('kit').some(isTool);
@@ -168,7 +177,7 @@ function kitAssumed(def: PlanDef): string[] {
         );
     const out: string[] = [];
     def.phases.forEach((p, i) => {
-        const tool = toolOf(p.task.name, (p.params ?? {}) as Params);
+        const tool = toolOf(p.task.name, staticParams(p) as Params);
         if (!tool || covered(tool) || def.phases.slice(0, i).some(e => obtains(e, tool))) return;
         out.push(
             `kit-assumed: phase "${p.name}" (${p.task.name}) needs ${tool.label} in the pack and no \`kit\`/\`needs\` entry or earlier phase obtains it: declare it in \`kit\``,
@@ -187,7 +196,7 @@ function kitAssumed(def: PlanDef): string[] {
 export function planSetupWarnings(def: PlanDef): { phase: string; warning: SetupWarning }[] {
     const combat = def.phases.flatMap(p => {
         if (p.task.name !== 'combat') return [];
-        const parsed = p.task.params.safeParse(p.params);
+        const parsed = p.task.params.safeParse(staticParams(p));
         return parsed.success ? [{ name: p.name, params: parsed.data as SetupPhase }] : [];
     });
     if (combat.length === 0) return [];
@@ -195,7 +204,7 @@ export function planSetupWarnings(def: PlanDef): { phase: string; warning: Setup
     const named = [...(def.needs ?? []), ...(def.bankNeeds ?? []), ...(def.kit ?? [])].flatMap(n =>
         typeof n.item === 'string' ? [n.item] : [],
     );
-    const assumed = [...named, ...def.phases.flatMap(p => itemsAssumed(p.params))];
+    const assumed = [...named, ...def.phases.flatMap(p => itemsAssumed(staticParams(p)))];
     const worn =
         styles.size === 1
             ? assumed.filter(n => {
@@ -205,6 +214,58 @@ export function planSetupWarnings(def: PlanDef): { phase: string; warning: Setup
             : [];
     const account: SetupAccount = { ...PLAN_ACCOUNT, worn };
     return combat.flatMap(c => auditSetup(c.params, account).map(warning => ({ phase: c.name, warning })));
+}
+
+/** Weapons that fire or throw: their styles train Ranged, never a melee skill. */
+const THROWN_CATEGORIES = new Set(['weapon_thrown', 'weapon_javelin']);
+const RANGED_CATEGORIES = new Set(['weapon_bow', 'weapon_crossbow', ...THROWN_CATEGORIES]);
+
+/**
+ * `weapon-vs-style`: a combat phase whose gear cannot train its skill, from the params and the plan's declared kit
+ * (`kit`, `needs`, `bankNeeds` names; a weapon the plan banks is not read, as no list of them is complete). A named
+ * bow or crossbow on a melee skill, and a named non-ranged weapon on Ranged, are already `setup weapon-style` (lib/setup-audit.ts).
+ */
+function weaponVsStyle(def: PlanDef): string[] {
+    const declared = [...(def.kit ?? []), ...(def.needs ?? []), ...(def.bankNeeds ?? [])].flatMap(n =>
+        typeof n.item === 'string' ? [n.item] : [],
+    );
+    const kitWeapons = declared.flatMap(n => {
+        const d = itemData(n);
+        return d?.slot === 'weapon' && !d.skillingTool ? [d] : [];
+    });
+    const out: string[] = [];
+    for (const p of def.phases) {
+        if (p.task.name !== 'combat') continue;
+        const parsed = p.task.params.safeParse(p.params ?? {});
+        if (!parsed.success) continue;
+        const c = parsed.data as SetupPhase;
+        const weapon = c.weapon ? itemData(c.weapon) : undefined;
+        const ammo = c.ammo ? itemData(c.ammo) : undefined;
+        const say = (why: string) => out.push(`weapon-vs-style: phase "${p.name}" trains ${c.skill}: ${why}`);
+        const style = styleOf(c.skill);
+        if (style === 'ranged') {
+            if (!c.weapon || !c.ammo)
+                say(
+                    `the task refuses a Ranged phase without \`weapon\` (a bow) and \`ammo\` (missing ${[!c.weapon && '`weapon`', !c.ammo && '`ammo`'].filter(Boolean).join(' and ')})`,
+                );
+            else if (weapon && ammo && weapon.category === 'weapon_bow' && ammo.category === 'bolts')
+                say(`${c.weapon} is a bow and ${c.ammo} are bolts, which only a crossbow fires`);
+            else if (weapon && ammo && weapon.category === 'weapon_crossbow' && ammo.category !== 'bolts')
+                say(`${c.weapon} is a crossbow and ${c.ammo} is not a bolt`);
+        } else if (style === 'melee') {
+            if (weapon?.category && THROWN_CATEGORIES.has(weapon.category))
+                say(`${c.weapon} is thrown, so its styles train Ranged, not ${c.skill}`);
+            else if (
+                !c.weapon &&
+                kitWeapons.length > 0 &&
+                kitWeapons.every(w => w.category && RANGED_CATEGORIES.has(w.category))
+            )
+                say(
+                    `the only weapon the plan names (${kitWeapons.map(w => w.name).join(', ')}) fires or is thrown: no style of it trains ${c.skill}`,
+                );
+        }
+    }
+    return out;
 }
 
 /**
@@ -279,9 +340,19 @@ function noProgress(def: PlanDef): string[] {
     ];
 }
 
-/** The warnings for a plan, empty when it states its assumptions and clears its pack. */
-export function planWarnings(def: PlanDef): string[] {
-    const out: string[] = [...kitAssumed(def), ...groupSetupWarnings(def), ...noProgress(def)];
+/**
+ * The warnings for a plan, empty when it states its assumptions and clears its pack. `source` is the plan file's text, which
+ * the coverage checks (lib/plan-coverage.ts) read.
+ */
+export function planWarnings(def: PlanDef, source?: string): string[] {
+    const out: string[] = [
+        ...kitAssumed(def),
+        ...unsuppliedItems(def, source),
+        ...weaponVsStyle(def),
+        ...groupSetupWarnings(def),
+        ...coverageWarnings(def, source),
+        ...noProgress(def),
+    ];
     const needs = [...(def.needs ?? []), ...(def.bankNeeds ?? []), ...(def.kit ?? [])];
     // `needs` reads the pack and worn gear only: what a plan withdraws from the bank is stated by `bankNeeds`
     // (a `requires` label naming the item is still taken, for the plans that state it that way)
@@ -290,7 +361,7 @@ export function planWarnings(def: PlanDef): string[] {
     // assumed-items
     const missing: string[] = [];
     def.phases.forEach((p, i) => {
-        for (const item of itemsAssumed(p.params)) {
+        for (const item of itemsAssumed(staticParams(p))) {
             if (needs.some(n => needCovers(n, item)) || requireLabels.some(l => l.includes(item.toLowerCase())))
                 continue;
             const lower = item.toLowerCase();
@@ -310,7 +381,7 @@ export function planWarnings(def: PlanDef): string[] {
     // dirty-pack
     def.phases.forEach((p, i) => {
         if (!GATHER_TASKS.has(p.task.name)) return;
-        const parsed = p.task.params.safeParse(p.params);
+        const parsed = p.task.params.safeParse(staticParams(p));
         if (!parsed.success || (parsed.data as Params).onFull !== 'stop') return;
         if (testsFree(whenText(p))) return;
         const before = def.phases.slice(0, i);

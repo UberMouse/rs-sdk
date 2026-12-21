@@ -21,21 +21,21 @@ Any later test slice must keep both percentages at or above these.
   lines each. There are no giant repeated state literals left to replace.
 - Dead code: a script over every `export` in non-test `conductor/**/*.ts`, counting identifier uses in
   conductor, wiki, sdk, `.claude`, bots and the lite client (scratchpad `dead2.ts`), then confirmed by grep.
-  - No unreferenced module and no function declared and never used.
-  - 182 exports are used only inside their own file (mostly `*Result`/`*Options` types and tuning constants):
-    removing `export` changes no line count and no behaviour.
-  - 142 exports are used only by tests. All but four are tuning constants or helpers deliberately exposed as
-    test seams. The four with a single declaration (`patternsWithoutNote`, `knownTickRate`,
-    `consistentWithRecord`, `checkPlanMethods`) are test-time guards or fixture builders (a catalog lint, a
-    ledger fixture, an integration check, a plan-method guard), so deleting them would delete coverage, not dead code.
+    - No unreferenced module and no function declared and never used.
+    - 182 exports are used only inside their own file (mostly `*Result`/`*Options` types and tuning constants):
+      removing `export` changes no line count and no behaviour.
+    - 142 exports are used only by tests. All but four are tuning constants or helpers deliberately exposed as
+      test seams. The four with a single declaration (`patternsWithoutNote`, `knownTickRate`,
+      `consistentWithRecord`, `checkPlanMethods`) are test-time guards or fixture builders (a catalog lint, a
+      ledger fixture, an integration check, a plan-method guard), so deleting them would delete coverage, not dead code.
 
 ## Slices
 
-| Slice | Scope | Verdict |
-|---|---|---|
-| B1 dead code plus tests | none found beyond the 182 over-exports | not done: nothing to delete; un-exporting is churn at net 0 lines |
-| B2 giant inline state literals | none repeat enough to matter | not done: builders exist; ~30 duplicated lines in total |
-| B3 table-driving | about 43 lines | not done: under 0.1% of the suite, and each rewrite risks losing a distinct assertion |
+| Slice                          | Scope                                  | Verdict                                                                               |
+| ------------------------------ | -------------------------------------- | ------------------------------------------------------------------------------------- |
+| B1 dead code plus tests        | none found beyond the 182 over-exports | not done: nothing to delete; un-exporting is churn at net 0 lines                     |
+| B2 giant inline state literals | none repeat enough to matter           | not done: builders exist; ~30 duplicated lines in total                               |
+| B3 table-driving               | about 43 lines                         | not done: under 0.1% of the suite, and each rewrite risks losing a distinct assertion |
 
 Halving the suite is not realistic: the suite is lean (647 duplicate lines and about 43 table-drivable lines in
 50.9k, from the first measurement), and coverage of functions is 68% already.

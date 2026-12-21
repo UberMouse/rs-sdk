@@ -29,20 +29,20 @@ Builds on phase 2 (`world-index-phase2-spec.md`, "Phase 2 as built" in `world-in
 
 ## Facts the model rests on (survey 2026-10-18)
 
-| Fact | Source |
-|---|---|
-| A tick is `NODE_TICKRATE` ms, default **400** (not 600); `conductor/local/up.sh` does not override it | `server/engine/src/util/Environment.ts:54`, `engine/World.ts:126` |
-| XP is multiplied by `NODE_XPRATE`, default **25**; script XP is in tenths (`rock_exp` 175 = 17.5 base) | `util/WorldConfig.ts:102,244`, `entity/Player.ts:1871` (`addXp`) |
-| The level curve is `2^(level/10)`, not the standard `/7` | `entity/Player.ts`, `learnings/local-server.md` |
-| `stat_random(L, low, high)`: `floor(low*(99-L)/98) + floor(high*(L-1)/98) + 1 > floor(rand*256)`, L the boosted level capped at 99 | `engine/script/handlers/PlayerOps.ts:591` |
-| Woodcutting: a roll every 4 ticks (`%action_delay` set to `map_clock + 3` the tick after a roll); `trees.dbrow` `successchance` per axe; deplete `random(8)=0` after a log; normal trees (`respawnrate=0`) deplete every log and respawn `120+random(80)` | `skill_woodcutting/scripts/woodcut.rs2` |
-| Mining: a roll every pickaxe `mining_rate` + 1 ticks (`pickaxes.obj`); a `mining_rock_normal` rock's ore costs a tick more (`p_delay(0)`); a gem roll first (`random($chance) = ^true`, i.e. 1 in 256, glory 1 in 86; mining.rs2:139,194) eats the swing; ore always depletes; `mine.dbrow` respawn; essence never fails or depletes | `skill_mining/scripts/mining.rs2`, `configs/mine.dbrow` |
-| Fishing: per-spot scripts give the tool/fish pairs and levels; per-fish `success_low/high`, `productexp` on the `fishing_struct` param; bait used per catch; spots move every `280+random(250)` ticks, never deplete | `skill_fishing/scripts/fishing_spots/*.rs2`, `fishing.rs2`, `fishing.struct`, `fishing_movement.rs2` |
-| Pickpocket: `stat_random` on `pickpocket.dbrow` `success_chance`; a fail stuns for `stun_ticks` and deals `stun_damage`; loot weighted out of 128 | `skill_thieving/scripts/thieving.rs2`, `configs/pickpocking/pickpocket.dbrow` |
-| Stalls: no roll (fails only when watched); `stealing.dbrow` respawn, xp, weighted loot | `skill_thieving/scripts/stalls/stealing.rs2`, `configs/stalls/stealing.dbrow` |
-| Cooking: one item per click, 3 ticks (`p_delay(1)` refuses the next two ticks' clicks); burn by `stat_random(cooking, successchance)` from `cooking_generic.dbrow` | `skill_cooking/scripts/cooking.rs2:143-190` |
-| Banking costs no ticks of its own; the approach and the clicks are the cost | `interface_bank/scripts/bank.rs2:18`, `bank_booth.rs2`, `banker.rs2` |
-| Respawns scale by `scale(4000-players, 4000, base)`, truncated: base - 1 at one player | `~scale_by_playercount` |
+| Fact                                                                                                                                                                                                                                                                                                                                 | Source                                                                                               |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| A tick is `NODE_TICKRATE` ms, default **400** (not 600); `conductor/local/up.sh` does not override it                                                                                                                                                                                                                                | `server/engine/src/util/Environment.ts:54`, `engine/World.ts:126`                                    |
+| XP is multiplied by `NODE_XPRATE`, default **25**; script XP is in tenths (`rock_exp` 175 = 17.5 base)                                                                                                                                                                                                                               | `util/WorldConfig.ts:102,244`, `entity/Player.ts:1871` (`addXp`)                                     |
+| The level curve is `2^(level/10)`, not the standard `/7`                                                                                                                                                                                                                                                                             | `entity/Player.ts`, `learnings/local-server.md`                                                      |
+| `stat_random(L, low, high)`: `floor(low*(99-L)/98) + floor(high*(L-1)/98) + 1 > floor(rand*256)`, L the boosted level capped at 99                                                                                                                                                                                                   | `engine/script/handlers/PlayerOps.ts:591`                                                            |
+| Woodcutting: a roll every 4 ticks (`%action_delay` set to `map_clock + 3` the tick after a roll); `trees.dbrow` `successchance` per axe; deplete `random(8)=0` after a log; normal trees (`respawnrate=0`) deplete every log and respawn `120+random(80)`                                                                            | `skill_woodcutting/scripts/woodcut.rs2`                                                              |
+| Mining: a roll every pickaxe `mining_rate` + 1 ticks (`pickaxes.obj`); a `mining_rock_normal` rock's ore costs a tick more (`p_delay(0)`); a gem roll first (`random($chance) = ^true`, i.e. 1 in 256, glory 1 in 86; mining.rs2:139,194) eats the swing; ore always depletes; `mine.dbrow` respawn; essence never fails or depletes | `skill_mining/scripts/mining.rs2`, `configs/mine.dbrow`                                              |
+| Fishing: per-spot scripts give the tool/fish pairs and levels; per-fish `success_low/high`, `productexp` on the `fishing_struct` param; bait used per catch; spots move every `280+random(250)` ticks, never deplete                                                                                                                 | `skill_fishing/scripts/fishing_spots/*.rs2`, `fishing.rs2`, `fishing.struct`, `fishing_movement.rs2` |
+| Pickpocket: `stat_random` on `pickpocket.dbrow` `success_chance`; a fail stuns for `stun_ticks` and deals `stun_damage`; loot weighted out of 128                                                                                                                                                                                    | `skill_thieving/scripts/thieving.rs2`, `configs/pickpocking/pickpocket.dbrow`                        |
+| Stalls: no roll (fails only when watched); `stealing.dbrow` respawn, xp, weighted loot                                                                                                                                                                                                                                               | `skill_thieving/scripts/stalls/stealing.rs2`, `configs/stalls/stealing.dbrow`                        |
+| Cooking: one item per click, 3 ticks (`p_delay(1)` refuses the next two ticks' clicks); burn by `stat_random(cooking, successchance)` from `cooking_generic.dbrow`                                                                                                                                                                   | `skill_cooking/scripts/cooking.rs2:143-190`                                                          |
+| Banking costs no ticks of its own; the approach and the clicks are the cost                                                                                                                                                                                                                                                          | `interface_bank/scripts/bank.rs2:18`, `bank_booth.rs2`, `banker.rs2`                                 |
+| Respawns scale by `scale(4000-players, 4000, base)`, truncated: base - 1 at one player                                                                                                                                                                                                                                               | `~scale_by_playercount`                                                                              |
 
 Each ported function cites its file and line again in a comment; where this table is wrong, the game
 wins and the table is fixed.
@@ -59,7 +59,7 @@ wins and the table is fixed.
 - **Server constants are read, not hardcoded**: tick length and XP rate come from the engine defaults
   (`Environment.ts`, `WorldConfig.ts`) at build time, with a test that fails if those lines move.
 - **Conductor code (Task 6 only)** follows the conductor rules in `CLAUDE.md`: unit tests, `bun test
-  conductor`, a `task-review` pass. No other task edits `conductor/`.
+conductor`, a `task-review` pass. No other task edits `conductor/`.
 
 ## Task 1 — Model core
 
@@ -73,23 +73,23 @@ wins and the table is fixed.
   profile a page column uses (below).
 - `family.ts`: the contract a formula module implements:
 
-  ```ts
-  interface ActionModel {
-      ticksPerAttempt: number;
-      success: number;             // probability per attempt
-      xpTenths: Record<Skill, number>; // per success, before XP_RATE
-      products: { obj: string; count: number }[]; // expected per success
-      consumes: { obj: string; count: number }[]; // per success (bait) or per attempt
-      failTicks?: number;          // extra ticks a failure costs (stun)
-      deplete?: { chance: number; respawnTicks: number }; // per success, per feature
-  }
-  interface Family {
-      id: string;                  // 'woodcutting', 'fishing', ...
-      skills: Skill[];
-      /** Fails with a reason when the site, params or profile can't be modelled. */
-      model(site: Site, params: unknown, profile: Profile, world: World): ActionModel;
-  }
-  ```
+    ```ts
+    interface ActionModel {
+        ticksPerAttempt: number;
+        success: number; // probability per attempt
+        xpTenths: Record<Skill, number>; // per success, before XP_RATE
+        products: { obj: string; count: number }[]; // expected per success
+        consumes: { obj: string; count: number }[]; // per success (bait) or per attempt
+        failTicks?: number; // extra ticks a failure costs (stun)
+        deplete?: { chance: number; respawnTicks: number }; // per success, per feature
+    }
+    interface Family {
+        id: string; // 'woodcutting', 'fishing', ...
+        skills: Skill[];
+        /** Fails with a reason when the site, params or profile can't be modelled. */
+        model(site: Site, params: unknown, profile: Profile, world: World): ActionModel;
+    }
+    ```
 
 - `rate.ts`: `ticksPerItem` from an `ActionModel` (attempts per success, fail ticks), and the resource
   cap: k features each yielding `1/chance` items per depletion and down `respawnTicks`, so at most
@@ -128,27 +128,27 @@ the sources already read (`sources/dbrows.ts`, `sources/configs.ts`), with its s
 
 ```ts
 interface MethodDef {
-    id: string;                  // stable, kebab-case; plans name it
+    id: string; // stable, kebab-case; plans name it
     name: string;
-    family: string;              // the action at the site
-    at: Tile;                    // a tile in the site (sites renumber; tiles don't)
-    params: unknown;             // family-specific: tree type, tool, fish, npc ...
+    family: string; // the action at the site
+    at: Tile; // a tile in the site (sites renumber; tiles don't)
+    params: unknown; // family-specific: tree type, tool, fish, npc ...
     sink:
         | { mode: 'drop' }
-        | { mode: 'bank'; bank?: Tile }  // omitted: the site's nearest bank
+        | { mode: 'bank'; bank?: Tile } // omitted: the site's nearest bank
         | { mode: 'process-bank'; process: { family: string; at?: Tile; params: unknown }; bank?: Tile };
-    plans?: string[];            // promoted plans that run it (conductor/plans/)
+    plans?: string[]; // promoted plans that run it (conductor/plans/)
     measured?: Measured[];
     notes?: string;
-    source?: string;             // where the method came from (a goal report, a spot search)
+    source?: string; // where the method came from (a goal report, a spot search)
 }
 interface Measured {
     xpPerHour: Partial<Record<Skill, number>>; // game XP, XP_RATE included, as stats.ts prints it
-    level: Partial<Record<Skill, number>>;     // at the start of the measured runs
+    level: Partial<Record<Skill, number>>; // at the start of the measured runs
     bot: string;
-    date: string;                // YYYY-MM-DD
-    hours: number;               // run time behind the figure
-    from: string;                // e.g. "stats.ts plan:lure-cook-bank --since 2026-10-14"
+    date: string; // YYYY-MM-DD
+    hours: number; // run time behind the figure
+    from: string; // e.g. "stats.ts plan:lure-cook-bank --since 2026-10-14"
 }
 ```
 
@@ -174,14 +174,14 @@ nearest-sink tables don't already answer it.
 Seed methods, each with its plan and the measured figure copied from `stats.ts` (or the roadmap row it
 came from, cited):
 
-| id | family | sink | plan |
-|---|---|---|---|
-| `iron-se-varrock-bank` | mining | bank (Varrock East) | `iron-bulk` (mine leg) |
-| `iron-se-varrock-drop` | mining | drop | (mine-ore draft) |
-| `lure-lumbridge-cook-bank` | fishing | process-bank: cooking at the Lumbridge pot, bank Varrock East | `lure-cook-bank` |
-| `guard-falador-pickpocket` | pickpocket | bank | `guard-thieve` |
-| `knight-ardougne-pickpocket` | pickpocket | bank | `knight-thieve` |
-| `oak-chop-bank` or a willow site the plans use | woodcutting | bank | `chop-burn`'s chop leg if it fits, else unmeasured |
+| id                                             | family      | sink                                                          | plan                                               |
+| ---------------------------------------------- | ----------- | ------------------------------------------------------------- | -------------------------------------------------- |
+| `iron-se-varrock-bank`                         | mining      | bank (Varrock East)                                           | `iron-bulk` (mine leg)                             |
+| `iron-se-varrock-drop`                         | mining      | drop                                                          | (mine-ore draft)                                   |
+| `lure-lumbridge-cook-bank`                     | fishing     | process-bank: cooking at the Lumbridge pot, bank Varrock East | `lure-cook-bank`                                   |
+| `guard-falador-pickpocket`                     | pickpocket  | bank                                                          | `guard-thieve`                                     |
+| `knight-ardougne-pickpocket`                   | pickpocket  | bank                                                          | `knight-thieve`                                    |
+| `oak-chop-bank` or a willow site the plans use | woodcutting | bank                                                          | `chop-burn`'s chop leg if it fits, else unmeasured |
 
 ### Acceptance criteria
 

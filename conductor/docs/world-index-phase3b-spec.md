@@ -79,7 +79,7 @@ and `model-core*.test.ts`, `model/families/common.ts`.
 ### Acceptance criteria
 
 - [ ] Real-data tests: the Seers flax field is a `flax` site; each of the three courses is one `agility-course`
-  site with its obstacles in lap order and its lap bonus (values checked against survey §1d).
+      site with its obstacles in lap order and its lap bonus (values checked against survey §1d).
 - [ ] Budget reported.
 
 ## Task 3 — Crossing success ticks and fall damage
@@ -97,7 +97,7 @@ needs in `wiki/world/gates.ts`, `wiki/world/types.ts` (the crossing row), tests.
 ### Acceptance criteria
 
 - [ ] Tests worked by hand for a Gnome obstacle, a Wilderness obstacle with a forced walk, and a fall at HP 52
-  and 99.
+      and 99.
 - [ ] Every obstacle of the three courses has success ticks; the pipe and the rope swing are crossings.
 
 ## Task 4 — The process sink, the withdraw source, damage and walks
@@ -123,7 +123,7 @@ The contract extension of survey §4:
 ### Acceptance criteria
 
 - [ ] Synthetic cycle tests worked by hand for each new shape: a two-step chain, drop at the processor, keep, withdraw,
-  a non-stackable supply, food with `damage`.
+      a non-stackable supply, food with `damage`.
 - [ ] The migrated record's floor and the training pages are unchanged.
 - [ ] Out of scope: any new family (Tasks 5-8).
 
@@ -149,7 +149,7 @@ gather, so nothing is processed as it is gathered).
 ### Acceptance criteria
 
 - [ ] One hand-worked test per family from its script, e.g. superheat iron with a staff of fire: 3 ticks, 530 + 125
-  tenths, one nature rune.
+      tenths, one nature rune.
 
 ## Task 6 — Spinning, fletching, firemaking and flax picking
 
@@ -177,7 +177,7 @@ gather, so nothing is processed as it is gathered).
 ### Acceptance criteria
 
 - [ ] Hand-worked tests: the Wilderness lap at Agility 52 and 99, the Gnome lap at Agility 1 (no falls), the
-  Barbarian lap at its level.
+      Barbarian lap at its level.
 
 ## Task 8 — Runecraft and its legs
 
@@ -192,7 +192,7 @@ gather, so nothing is processed as it is gathered).
 ### Acceptance criteria
 
 - [ ] Hand-worked tests: earth runes per essence at RC 1, 26, 55 and 99; a leg over the 22 landings priced at their
-  mean.
+      mean.
 
 ## Task 9 — Method records and plan links
 
@@ -209,7 +209,7 @@ tests.
 ### Acceptance criteria
 
 - [ ] The build resolves every record; real-data tests show each floor at or above its measured figure (or the
-  model is fixed, never the figure loosened).
+      model is fixed, never the figure loosened).
 - [ ] `bun test conductor/test/plans.test.ts` passes and its to-do list shrinks accordingly.
 
 ## Task 10 — Docs

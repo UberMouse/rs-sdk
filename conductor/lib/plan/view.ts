@@ -73,6 +73,8 @@ export interface PlanViewContext {
     bank: ReadonlyMap<string, number> | null;
     journal: Pick<JournalMemory, 'text' | 'age'>;
     slayer: SlayerTask | null | undefined;
+    /** What the phases' `counts` have named so far (`PlanView.count`); none when absent. */
+    counted?: ReadonlyMap<string, number>;
 }
 
 /** The view a plan's predicates read of `s`, as runPlan builds it (lib/plan-equiv.ts builds it too). */
@@ -115,6 +117,7 @@ export function planView(s: BotWorldState, ctx: PlanViewContext): PlanView {
             if (!summary) throw new Error(`no phase "${name}" in plan "${def.name}"`);
             return summary.runs;
         },
+        count: name => ctx.counted?.get(name) ?? 0,
         last,
         x: p?.worldX ?? 0,
         z: p?.worldZ ?? 0,
@@ -166,4 +169,5 @@ export const viewOf = (run: PlanRun, s: BotWorldState): PlanView =>
         bank: run.bankSeen.counts(),
         journal: run.journalSeen,
         slayer: run.slayerSeen.task(),
+        counted: run.counted,
     });

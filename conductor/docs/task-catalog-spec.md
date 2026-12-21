@@ -44,15 +44,15 @@ one covers `--list`.
 - `TaskDef` gains `rules?: string[]` and `spots?: string[]`, documented as the design says, and
   the doc comment on `description` says what belongs in it.
 - `conductor/lib/catalog.ts` exports:
-  - `catalogEntry(def)`: `{ name, description, rules?, spots?, params }` with `params` the JSON
-    Schema `--list` prints today (`io: 'input'`); `rules` and `spots` left out when empty.
-  - `summaryLine(def)`: `<name>: <first sentence of description> (params: a, b, c)`, the params
-    being the top-level names in schema order, required ones first; a root that is not an object
-    (a pipe) lists its input object's fields.
-  - `undescribedFields(def)`: the path of every params field with no description, nested and
-    shared sub-schemas included (`area.radius`, `withdraw[].item`), walking objects, arrays,
-    optionals, defaults, unions and a root pipe. A field whose schema is a described shared
-    sub-schema counts as described through it; its own inner fields are still checked.
+    - `catalogEntry(def)`: `{ name, description, rules?, spots?, params }` with `params` the JSON
+      Schema `--list` prints today (`io: 'input'`); `rules` and `spots` left out when empty.
+    - `summaryLine(def)`: `<name>: <first sentence of description> (params: a, b, c)`, the params
+      being the top-level names in schema order, required ones first; a root that is not an object
+      (a pipe) lists its input object's fields.
+    - `undescribedFields(def)`: the path of every params field with no description, nested and
+      shared sub-schemas included (`area.radius`, `withdraw[].item`), walking objects, arrays,
+      optionals, defaults, unions and a root pipe. A field whose schema is a described shared
+      sub-schema counts as described through it; its own inner fields are still checked.
 - `--list` with no further argument prints `summaryLine` for every task, one per line, then one
   closing line saying how to get a task's full entry. `--list <task> [<task>...]` prints a JSON
   array of `catalogEntry` for those tasks (an unknown name is an error naming the catalog).

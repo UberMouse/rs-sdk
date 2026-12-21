@@ -48,52 +48,64 @@ wiki/world/test/real.ts (new memoized realWorld(), gameData(), configs(kind));
 wiki/world/sources/crossing-misses.ts (new Miss/OffLand/CrossingDerivation types).
 
 ## Task 1 - Shared test helpers (conductor)
+
 Move `logged` (both variants: guard lines dropped or kept) into test/simulate.ts, xp/levelUp/noRoute/refusal into
 test/stops.ts; replace the ~30 local copies (~35 files, -150). Same test count per file.
+
 - [ ] no local copy of the helpers remains where a shared one fits; every touched test file passes.
 
 ## Task 2 - One under-attack suite
+
 Move woodcutting's 12 under-attack tests into new test/lib/under-attack.test.ts (still run through woodcutting:
 the long-fight case needs a resuming task); mining keeps 2 wiring tests ("auto-retaliate off fails naming the
 attacker", "on: waits out, then mines again"); fishing/pick/spinning/crafting/fill unchanged. -250. Coverage map.
 
 ## Task 3 - Gathering-helper variants out of task files
+
 Per task keep "area depleted with its noun", "outside-area warning names the tile", onFull drop/stop tests; remove
 variants the lib tests cover; any variant with no lib counterpart moves into lib/respawn.test.ts or
 lib/area-watch.test.ts. -200. Coverage map. (Same files as Task 2: do after it.)
 
 ## Task 4 - Default-guard wiring table
+
 tasks/guards.test.ts describe.each rows {task, params, working: World, workSend, resumed: (r)=>...} for the 2
 generic scenarios (low HP eats then resumes; level-up dialog cleared); move only generic-titled tests;
 interaction cases stay (talk's "at low HP above the floor under attack the open dialog is answered", travel's
 "low HP under attack with no food"). -400. Same assertions per row (reason, sends, eat sent, resumed send).
 
 ## Task 5 - Op send-failed/timeout table
+
 actions/send-failed.test.ts describe.each over {op, make, world} asserting {ok:false, reason:'send-failed',
 message} and ticksElapsed 0, plus a timeout row per op that has one; per-op files keep all other tests. -350.
 
 ## Task 6 - wiki/world test helpers
+
 grid.ts `at` used everywhere, lineOf in grid.ts, test/real.ts memoized loaders used by the module-level loads.
 ~25 files, -200.
 
 ## Task 7 - Families/method fixtures onto real data (after Task 6)
+
 Run families.test.ts cases on gameData(); delete copies at families.test.ts:13-351 and method.test.ts:28-144 that
 have a real counterpart; delete the "rest on" describes (families.real:28-211, combat-family.real:70-108); drop
 hand-worked duplicates in families.real:212-494 once in families.test; keep tiny inline fixtures only for error
 paths real data cannot hit (row missing successchance -> ModelError). -700. Every numeric expectation kept.
 
 ## Task 8 - Crossing-derivation shape and formatter
+
 Shared types in sources/crossing-misses.ts; one crossingSection(title, source, r, noun, extras) in build.ts
 replacing the 3 formatters (exports stay as thin wrappers or tests updated). -90. build.test formatReport tests
 pass, report diff and wiki diff empty.
 
 ## Task 9 - Shared run-log module
+
 lib/run-logs.ts; point the 4 regex sites, the 2 parsers (each keeps its own predicate) and the 3 /proc readers at
 it; no CLI changes. -70. lib/run-watchdog.test, live-watchdog.test, watchdog-pid.test, tools/plan-view/server.test
 pass unchanged.
 
 ## Task 10 - Delete seed-areas
+
 Delete wiki/world/tools/seed-areas.ts and its two tests. -227. typecheck passes, wiki diff empty.
 
 ## Out of scope
+
 Retiring plan-view, dropping CLI options, thinning .real tests, deleting spec docs, mcp/.

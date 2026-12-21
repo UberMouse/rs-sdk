@@ -29,10 +29,10 @@ a survey of the 32 catalog tasks the same day. Built per
 - **`description` goes back to what it was meant to be**: what the task does, when it ends done or
   failed, what it refuses. No param walk-through.
 - **Two new optional `TaskDef` fields** hold what is neither:
-  - `rules`: plain sentences for rules that span params or come from preflight ("`use` or `option`,
-    not both", "`rock: 'essence'` needs `onFull: 'stop'`").
-  - `spots`: verified spots, examples and where the task is used, one string each. `docs/plans.md`
-    tells runners the verified spots are in the catalog; this is where.
+    - `rules`: plain sentences for rules that span params or come from preflight ("`use` or `option`,
+      not both", "`rock: 'essence'` needs `onFull: 'stop'`").
+    - `spots`: verified spots, examples and where the task is used, one string each. `docs/plans.md`
+      tells runners the verified spots are in the catalog; this is where.
 - **`--list` becomes an index.** With no argument it prints one line per task (name, the first
   sentence of its description, its param names). `--list <task> [<task>...]` prints the full JSON
   for those tasks, and `--list --all` prints today's array with the new fields. An agent reads the

@@ -1,9 +1,20 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { expectedSwings, hitpointsXpPerKill, type Swing } from '../model/combat';
+import {
+    combatRoll,
+    effectiveLevel,
+    expectedSwings,
+    hitChance,
+    hitpointsXpPerKill,
+    maxHit,
+    npcEffectiveLevel,
+    type Swing,
+} from '../model/combat';
 import { DEATH_SOURCE, MELEE_IMMUNE_NPC, readDeathTicks } from '../model/families/combat';
 import { buildFamilies } from '../model/families/index';
+import { readEquipment } from '../model/items';
+import { readNpcCombat } from '../model/npcs';
 import { ModelError, ProfileError, type ActionModel } from '../model/family';
 import { profileOf, readTools, type Profile } from '../model/profile';
 import { resourceCap } from '../model/rate';
@@ -16,6 +27,8 @@ const data = gameData();
 const combat = buildFamilies(data).get('combat')!;
 const world = realWorld();
 const tools = readTools(data.objs);
+const npcs = readNpcCombat(data);
+const equipment = readEquipment(data);
 
 const profile = (levels: Partial<Record<Skill, number>>, worn: string[] = []): Profile =>
     profileOf(Object.fromEntries(SKILLS.map(s => [s, levels[s] ?? 1])) as Record<Skill, number>, { tools, worn });
@@ -23,7 +36,12 @@ const profile = (levels: Partial<Record<Skill, number>>, worn: string[] = []): P
 const site = (id: string): Site => world.sites.find(s => s.id === id)!;
 
 /** The model at `id` with every spawn's walk to each other spawn priced `run` ticks. */
-function kill(id: string, params: { npc: string; style: string }, p: Profile, run: number): ActionModel {
+function kill(
+    id: string,
+    params: { npc: string; style: string; kind?: string; spell?: string },
+    p: Profile,
+    run: number,
+): ActionModel {
     const s = site(id);
     return combat.model(
         s,
@@ -159,6 +177,208 @@ describe('moss giants, 5 spawns in Kandarin', () => {
         expect(m.deplete).toEqual({ chance: 1, respawnTicks: 58 });
         expect(m.features).toBe(5);
         expect(resourceCap(m, 5)).toBeCloseTo(5 / (m.ticksPerAttempt + 58), 12);
+    });
+});
+
+/** Moss giants' site, the one the ranged and magic cases fight. */
+const MOSS = 'npc:kandarin:108';
+/** The sum of a worn bonus over `worn`, from the game data. */
+const wornBonus = (worn: string[], b: 'rangeattack' | 'rangebonus') =>
+    worn.reduce((n, o) => n + equipment(o).bonuses[b], 0);
+/** A cast of `spell` at the moss giants by `p`. */
+const castAtMoss = (spell: string, p: Profile) => kill(MOSS, { npc: 'mossgiant', style: 'normal', spell }, p, 2);
+/** The styles the family offers `worn` (ranged, magic and attack 60) for `params`. */
+const stylesFor = (params: object, worn: string[]) =>
+    combat.styles!(params, profile({ ranged: 60, magic: 60, attack: 60 }, worn)).styles;
+
+describe('ranged: a bow and the quiver, 5 moss giants in Kandarin', () => {
+    const giant = npcs('mossgiant');
+    const levels = { ranged: 60, hitpoints: 60, defence: 60 };
+    const gear = ['shortbow', 'iron_arrow'];
+    /** The swing the formulas give with the worn bonuses read from the game data, as player_combat_stat.rs2:51-99. */
+    const swingAt = (style: 'accurate' | 'rapid' | 'longrange'): Swing => {
+        const effective = effectiveLevel(60, style === 'accurate' ? 3 : 0);
+        return {
+            hit: hitChance(
+                combatRoll(effective, wornBonus(gear, 'rangeattack')),
+                combatRoll(npcEffectiveLevel(giant.levels.defence), giant.defenceBonus.ranged),
+            ),
+            max: maxHit(effective, wornBonus(gear, 'rangebonus')),
+        };
+    };
+
+    test('accurate pays Ranged 4 a point of damage, uses an arrow a shot, swings at the bow rate', () => {
+        const swing = swingAt('accurate');
+        expect(swing.max).toBeGreaterThan(0);
+        const n = expectedSwings(swing, 60);
+        const m = kill(MOSS, { npc: 'mossgiant', style: 'accurate', kind: 'ranged' }, profile(levels, gear), 2);
+        const rate = equipment('shortbow').attackRate;
+        expect(m.attackRate).toBe(rate);
+        expect(m.ticksPerAttempt).toBeCloseTo(n * rate + (m.freeTicks ?? 0), 9);
+        // 40 XP a point of HP at a multiplier of 1000, whatever the accuracy: 60 HP.
+        expect(m.xpTenths.ranged).toBeCloseTo(2400, 9);
+        expect(m.xpTenths.hitpoints).toBeCloseTo(hitpointsXpPerKill(swing, 60, 1000), 9);
+        expect(m.xpTenths.attack).toBeUndefined();
+        expect(m.consumes).toEqual([{ obj: 'iron_arrow', count: expect.closeTo(n, 9) }]);
+    });
+
+    test('the style omitted from kind is the weapon table’s: a bow shoots, a sword swings', () => {
+        const m = kill(MOSS, { npc: 'mossgiant', style: 'rapid' }, profile(levels, gear), 2);
+        expect(m.xpTenths.ranged).toBeCloseTo(2400, 9);
+        const sword = kill(
+            MOSS,
+            { npc: 'mossgiant', style: 'accurate' },
+            profile({ attack: 60, hitpoints: 60 }, ['rune_scimitar']),
+            2,
+        );
+        expect(sword.xpTenths.attack).toBeCloseTo(2400, 9);
+        expect(sword.consumes).toEqual([]);
+    });
+
+    test('rapid swings a tick sooner; long range pays half to Ranged and half to Defence and defends at +3', () => {
+        const rate = equipment('shortbow').attackRate;
+        const rapid = kill(MOSS, { npc: 'mossgiant', style: 'rapid', kind: 'ranged' }, profile(levels, gear), 2);
+        expect(rapid.attackRate).toBe(rate - 1);
+        expect(rapid.ticksPerAttempt).toBeCloseTo(
+            expectedSwings(swingAt('rapid'), 60) * (rate - 1) + (rapid.freeTicks ?? 0),
+            9,
+        );
+        const far = kill(MOSS, { npc: 'mossgiant', style: 'longrange', kind: 'ranged' }, profile(levels, gear), 2);
+        expect(far.xpTenths.ranged).toBeCloseTo(1200, 9);
+        expect(far.xpTenths.defence).toBeCloseTo(1200, 9);
+        // The +3 on the defence the giant's swings meet lowers the damage taken against accurate's +0.
+        const accurate = kill(MOSS, { npc: 'mossgiant', style: 'accurate', kind: 'ranged' }, profile(levels, gear), 2);
+        expect(far.damage! / (far.ticksPerAttempt - (far.freeTicks ?? 0))).toBeLessThan(
+            accurate.damage! / (accurate.ticksPerAttempt - (accurate.freeTicks ?? 0)),
+        );
+    });
+
+    test('a thrown weapon is its own ammo; a crossbow takes bolts, not arrows; the quiver must be filled', () => {
+        const knives = kill(
+            MOSS,
+            { npc: 'mossgiant', style: 'accurate', kind: 'ranged' },
+            profile(levels, ['iron_thrownaxe']),
+            2,
+        );
+        expect(knives.consumes).toEqual([{ obj: 'iron_thrownaxe', count: expect.any(Number) }]);
+        const shoot = (worn: string[]) =>
+            kill(MOSS, { npc: 'mossgiant', style: 'accurate', kind: 'ranged' }, profile(levels, worn), 2);
+        expect(shoot(['crossbow', 'bolt']).consumes[0]!.obj).toBe('bolt');
+        expect(() => shoot(['crossbow', 'iron_arrow'])).toThrow(/no ammo for crossbow \(it takes bolts\)/);
+        expect(() => shoot(['shortbow', 'bolt'])).toThrow(/it takes arrows/);
+        expect(() => shoot(['shortbow'])).toThrow(/none is worn/);
+        expect(() => shoot([])).toThrow(ProfileError);
+    });
+
+    test('a leaf-bladed slayer monster takes arrows only from a bow with broad arrows', () => {
+        const turoth = 'slayer_turoth_child';
+        const turoths = world.sites.find(s => s.counts?.[turoth])!;
+        const params = { npc: turoth, style: 'accurate', kind: 'ranged' };
+        const shoot = (worn: string[]) =>
+            combat.model(
+                turoths,
+                params,
+                profile({ ...levels, slayer: 55 }, worn),
+                world,
+                combat.walks!(turoths, params, world).map(() => 6),
+            );
+        expect(() => shoot(gear)).toThrow(/only from a bow's worn slayer_broad_arrows/);
+        expect(shoot(['shortbow', 'slayer_broad_arrows']).consumes[0]!.obj).toBe('slayer_broad_arrows');
+    });
+});
+
+describe('magic: a combat spell, 5 moss giants in Kandarin', () => {
+    const giant = npcs('mossgiant');
+    const levels = { magic: 60, hitpoints: 60, defence: 60 };
+
+    test('fire strike from a staff of fire: no fire rune, a cast every 5 ticks, the cast and the hit pay Magic', () => {
+        const effective = effectiveLevel(60, 1);
+        const swing: Swing = {
+            hit: hitChance(
+                combatRoll(effective, equipment('staff_of_fire').bonuses.magicattack),
+                combatRoll(npcEffectiveLevel(giant.levels.magic), giant.defenceBonus.magic),
+            ),
+            max: 8,
+        };
+        const n = expectedSwings(swing, 60);
+        const m = kill(
+            MOSS,
+            { npc: 'mossgiant', style: 'normal', spell: 'fire_strike' },
+            profile(levels, ['staff_of_fire']),
+            2,
+        );
+        expect(m.attackRate).toBe(5);
+        expect(m.ticksPerAttempt).toBeCloseTo(n * 5 + (m.freeTicks ?? 0), 9);
+        // dbrow experience 115 tenths a cast, and 2 XP a point of damage on a hit: 120 tenths of 60 HP... 20 x 60.
+        expect(m.xpTenths.magic).toBeCloseTo(1200 + 115 * n, 9);
+        expect(m.xpTenths.hitpoints).toBeCloseTo(hitpointsXpPerKill(swing, 60, 1000), 9);
+        // mindrune 1, firerune 3 (the staff's: free), airrune 2.
+        expect(m.consumes).toEqual([
+            { obj: 'mindrune', count: expect.closeTo(n, 9) },
+            { obj: 'airrune', count: expect.closeTo(2 * n, 9) },
+        ]);
+    });
+
+    test('without the staff every rune is paid; the level, the worn requirement and a non-damaging spell refuse', () => {
+        const cast = castAtMoss;
+        expect(cast('fire_strike', profile(levels)).consumes.map(c => c.obj)).toEqual([
+            'mindrune',
+            'firerune',
+            'airrune',
+        ]);
+        expect(() => cast('fire_strike', profile({ ...levels, magic: 12 }))).toThrow(ProfileError);
+        expect(() => cast('magic_dart', profile({ ...levels, magic: 60 }))).toThrow(/needs a worn slayer_staff/);
+        expect(() => cast('no_such_spell', profile(levels))).toThrow(ModelError);
+        expect(() => kill(MOSS, { npc: 'mossgiant', style: 'normal', kind: 'magic' }, profile(levels), 2)).toThrow(
+            /needs a spell param/,
+        );
+        expect(() =>
+            kill(MOSS, { npc: 'mossgiant', style: 'normal', kind: 'melee', spell: 'fire_strike' }, profile(levels), 2),
+        ).toThrow(/as kind magic/);
+    });
+
+    test('magic dart’s max hit is 10 + level / 10', () => {
+        const m = kill(
+            MOSS,
+            { npc: 'mossgiant', style: 'normal', spell: 'magic_dart' },
+            profile({ ...levels, magic: 70 }, ['slayer_staff']),
+            2,
+        );
+        const swing: Swing = {
+            hit: hitChance(
+                combatRoll(effectiveLevel(70, 1), equipment('slayer_staff').bonuses.magicattack),
+                combatRoll(npcEffectiveLevel(giant.levels.magic), giant.defenceBonus.magic),
+            ),
+            max: 17,
+        };
+        expect(m.ticksPerAttempt).toBeCloseTo(expectedSwings(swing, 60) * 5 + (m.freeTicks ?? 0), 9);
+    });
+});
+
+describe('Family.styles: the kind the worn weapon asks for', () => {
+    const styles = stylesFor;
+
+    test('a bow offers the three ranged styles, the skills each trains, and Hitpoints', () => {
+        const got = styles({ npc: 'mossgiant' }, ['shortbow', 'iron_arrow']);
+        expect(got.map(s => (s.params as { style: string }).style)).toEqual(['accurate', 'rapid', 'longrange']);
+        expect(got.map(s => (s.params as { kind: string }).kind)).toEqual(['ranged', 'ranged', 'ranged']);
+        expect(got[0]!.skills).toEqual(['ranged', 'hitpoints']);
+        expect(got[2]!.skills).toEqual(['ranged', 'defence', 'hitpoints']);
+    });
+
+    test('a sword offers melee only; a spell offers its one style whatever is wielded', () => {
+        expect(
+            styles({ npc: 'mossgiant' }, ['rune_scimitar']).every(s => (s.params as { kind: string }).kind === 'melee'),
+        ).toBe(true);
+        for (const worn of [[], ['staff_of_fire'], ['shortbow', 'iron_arrow']]) {
+            const got = styles({ npc: 'mossgiant', spell: 'fire_strike' }, worn);
+            expect(got).toEqual([
+                {
+                    params: { npc: 'mossgiant', spell: 'fire_strike', kind: 'magic', style: 'normal' },
+                    skills: ['magic', 'hitpoints'],
+                },
+            ]);
+        }
     });
 });
 

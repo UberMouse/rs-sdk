@@ -5,8 +5,13 @@ import bankTask from '../../tasks/bank';
 import combat from '../../tasks/combat';
 import firemaking from '../../tasks/firemaking';
 import miningTask from '../../tasks/mining';
+import waitTask from '../../tasks/wait';
 import shopTask from '../../tasks/shop';
 import woodcutting from '../../tasks/woodcutting';
+import cooking from '../../tasks/cooking';
+import fishing from '../../tasks/fishing';
+import pick from '../../tasks/pick';
+import talk from '../../tasks/talk';
 
 const area = { x: 3185, z: 3436, radius: 5 };
 const withdraw = (...items: string[]) => ({ area, withdraw: items.map(item => ({ item, count: 1 })) });
@@ -271,5 +276,138 @@ describe('planWarnings: no-progress', () => {
             noProgress({ phases: [hunt], until: v => v.inv('Law rune') > 0, progress: v => v.runs('hunt') }),
         ).toEqual([]);
         expect(noProgress({ phases: [hunt] })).toEqual([]);
+    });
+});
+
+const supply = (def: PlanDef, source?: string) => allWarnings(def, source).filter(w => w.startsWith('unsupplied-item'));
+const giveBurnt = phase(
+    talk,
+    { npc: '^Hetty$', use: { items: ['^Burnt meat$'], onLoc: '^Cauldron$' } },
+    { name: 'give' },
+);
+const cook = (food: string) => phase(cooking, { food, area }, { name: 'cook' });
+const burnt = (extra: Parameters<typeof phase>) => plan({ phases: [giveBurnt, phase(...extra)] });
+const burntSource = "const hasBurnt = (v) => has(v, 'Burnt meat');\n phase(talk, {}, { when: v => hasBurnt(v) })";
+
+describe('planWarnings: unsupplied-item', () => {
+    test('a skilling product a phase uses that nothing supplies is flagged', () => {
+        const w = supply(plan({ phases: [giveBurnt] }));
+        expect(w).toHaveLength(1);
+        expect(w[0]).toContain('Burnt meat');
+        expect(w[0]).toContain('phase "give"');
+    });
+
+    test('so is one only the plan source waits on, through has() or a helper', () => {
+        const none = plan({ phases: [phase(talk, { npc: '^Hetty$' }, { name: 'give' })] });
+        expect(supply(none)).toEqual([]);
+        expect(supply(none, burntSource)).toHaveLength(1);
+        expect(supply(none, "when: v => v.inv('Burnt meat') > 0")).toHaveLength(1);
+    });
+
+    test('an item the plan also tests as missing is one it goes to fetch: not flagged', () => {
+        const none = plan({ phases: [phase(talk, { npc: '^Hetty$' }, { name: 'give' })] });
+        expect(supply(none, burntSource + '\n when: v => !hasBurnt(v)')).toEqual([]);
+        expect(supply(none, "v.inv('Burnt meat') > 0 && v.inv('Burnt meat') === 0")).toEqual([]);
+        expect(supply(none, "has(v, 'Burnt meat') && !has(v, 'Burnt meat')")).toEqual([]);
+    });
+
+    test('needs, bankNeeds, kit and obtains cover it, by name or pattern', () => {
+        const phases = [giveBurnt];
+        expect(supply(plan({ phases, needs: [{ item: 'burnt meat' }] }))).toEqual([]);
+        expect(supply(plan({ phases, bankNeeds: [{ item: /^Burnt/i }] }))).toEqual([]);
+        expect(supply(plan({ phases, kit: [{ item: 'Burnt meat' }] }))).toEqual([]);
+        expect(supply(plan({ phases: [giveBurnt, phase(talk, {}, { name: 'x', obtains: ['Burnt meat'] })] }))).toEqual(
+            [],
+        );
+        expect(supply(plan({ phases, needs: [{ item: 'Pot' }] }))).toHaveLength(1);
+    });
+
+    test('a phase that picks, buys, loots or withdraws it supplies it, wherever it stands', () => {
+        expect(supply(burnt([pick, { loc: 'Pile', item: 'Burnt meat', count: 1, area }, { name: 'p' }]))).toEqual([]);
+        expect(
+            supply(burnt([shopTask, { npc: 'Cook', buy: [{ item: 'Burnt meat', count: 1 }] }, { name: 's' }])),
+        ).toEqual([]);
+        expect(supply(burnt([combat, { target: 'Man', area, loot: ['Burnt meat'] }, { name: 'c' }]))).toEqual([]);
+        expect(supply(burnt([bankTask, withdraw('Burnt meat'), { name: 'b' }]))).toEqual([]);
+    });
+
+    test('a cooking phase supplies burnt and cooked food, a fishing phase raw fish, and one cooks what fishing catches', () => {
+        const cooked = plan({ phases: [giveBurnt, cook('Cooked meat')] });
+        expect(supply(cooked)).toEqual([]);
+        const raw = plan({ phases: [cook('Raw trout')] });
+        expect(supply(raw)).toHaveLength(1);
+        expect(
+            supply(plan({ phases: [cook('Raw trout'), phase(fishing, { method: 'lure', area }, { name: 'f' })] })),
+        ).toEqual([]);
+        expect(
+            supply(plan({ phases: [cook('Raw trout'), phase(bankTask, withdraw('Raw trout'), { name: 'b' })] })),
+        ).toEqual([]);
+    });
+
+    test('a quest item or other non-skilling item is left alone', () => {
+        const key = phase(talk, { npc: '^Guard$', use: { items: ['^Dusty key$'], onLoc: '^Gate$' } }, { name: 'gate' });
+        expect(supply(plan({ phases: [key] }), "has(v, 'Dusty key')")).toEqual([]);
+        expect(
+            supply(plan({ phases: [phase(talk, { npc: 'x', use: { items: ['Raw.*|Burnt'], onLoc: 'Y' } })] })),
+        ).toEqual([]);
+    });
+
+    test('Coins are ignored', () => {
+        expect(supply(plan({ phases: [phase(talk, { npc: 'x' }, { name: 'x' })] }), "v.inv('Coins') > 0")).toEqual([]);
+    });
+});
+
+const gear = (params: Record<string, unknown>, extra: Partial<PlanDef> = {}) =>
+    allWarnings(
+        plan({ phases: [phase(combat, { target: 'Man', area, ...params }, { name: 'fight' })], ...extra }),
+    ).filter(w => w.startsWith('weapon-vs-style'));
+
+describe('planWarnings: weapon-vs-style', () => {
+    test('Ranged with no weapon or no ammo is flagged, naming what is missing', () => {
+        expect(gear({ skill: 'Ranged' })[0]).toContain('missing `weapon` and `ammo`');
+        expect(gear({ skill: 'Ranged', weapon: 'Oak shortbow' })[0]).toContain('missing `ammo`');
+        expect(gear({ skill: 'Ranged', weapon: 'Oak shortbow', ammo: 'Bronze arrow' })).toEqual([]);
+    });
+
+    test('a bow with bolts and a crossbow with arrows are flagged', () => {
+        expect(gear({ skill: 'Ranged', weapon: 'Oak shortbow', ammo: 'Opal bolts' })[0]).toContain('only a crossbow');
+        expect(gear({ skill: 'Ranged', weapon: 'Crossbow', ammo: 'Bronze arrow' })[0]).toContain('not a bolt');
+        expect(gear({ skill: 'Ranged', weapon: 'Crossbow', ammo: 'Opal bolts' })).toEqual([]);
+    });
+
+    test('a thrown weapon on a melee skill is flagged; a melee weapon is not', () => {
+        expect(gear({ skill: 'Strength', weapon: 'Bronze dart' })[0]).toContain('thrown');
+        expect(gear({ skill: 'Strength', weapon: 'Rune scimitar' })).toEqual([]);
+        expect(gear({ skill: 'Attack' })).toEqual([]);
+    });
+
+    test('a melee skill with only a bow in the plan kit is flagged; a melee weapon beside it clears it', () => {
+        expect(gear({ skill: 'Strength' }, { kit: [{ item: 'Oak shortbow' }] })[0]).toContain('Oak shortbow');
+        expect(gear({ skill: 'Strength' }, { kit: [{ item: 'Oak shortbow' }, { item: 'Rune scimitar' }] })).toEqual([]);
+        expect(gear({ skill: 'Strength', weapon: 'Rune scimitar' }, { kit: [{ item: 'Oak shortbow' }] })).toEqual([]);
+    });
+
+    test('a named bow on a melee skill stays the setup weapon-style line, not a second one', () => {
+        expect(gear({ skill: 'Strength', weapon: 'Oak shortbow' })).toEqual([]);
+        expect(
+            allWarnings(
+                plan({
+                    phases: [phase(combat, { target: 'Man', area, skill: 'Strength', weapon: 'Oak shortbow' })],
+                }),
+            ).some(w => w.startsWith('setup weapon-style')),
+        ).toBe(true);
+    });
+});
+
+describe('planWarnings: computed phases', () => {
+    test('a phase whose params are a function is read as no params', () => {
+        const def = plan({
+            phases: [
+                phase(waitTask, () => ({ ticks: 3 })),
+                phase(bankTask, { area, withdraw: [{ item: 'Shark', count: 1 }] }),
+            ],
+        });
+        expect(() => planWarnings(def)).not.toThrow();
+        expect(planWarnings(def).some(w => w.startsWith('assumed-items') && w.includes('Shark'))).toBe(true);
     });
 });

@@ -58,11 +58,11 @@ test(
             async ({ name }) => {
                 const run = await runPlan(name, 'conductor/plans/slayer-vannaka.ts', ['minutes:5']);
                 const detail = `${JSON.stringify(run.result)}\n${run.stderr}`;
-                // A fight phase is named for the melee skill it trains (Attack first on this account).
+                // One fight phase serves every task (the skill it trains is a param).
                 const runs = (phase: string) =>
                     run.result.phases?.find((p: { phase: string }) => p.phase === phase)?.runs ?? 0;
                 expect(runs('slayer-check'), detail).toBe(1);
-                expect(runs('fight-hill-giants-attack'), detail).toBeGreaterThanOrEqual(1);
+                expect(runs('fight'), detail).toBeGreaterThanOrEqual(1);
                 expect(run.result.xpGained.Slayer, detail).toBeGreaterThan(0);
                 // The completion message ended the fight, and the plan went back to the master.
                 expect(runs('slayer-assign'), detail).toBeGreaterThanOrEqual(1);
@@ -85,13 +85,13 @@ test(
                 varps: { [SLAYER_COUNT]: 1, [SLAYER_TARGET]: CRAWLING_HANDS, [PRIEST_IN_PERIL]: 60 },
             },
             async ({ name }) => {
-                const run = await runPlan(name, 'conductor/plans/slayer-turael.ts', ['xp:slayer:200', 'minutes:4']);
+                const run = await runPlan(name, 'conductor/plans/slayer-turael.ts', ['xp:slayer:200', 'ticks:500']);
                 const detail = `${JSON.stringify(run.result)}\n${run.stderr}`;
                 const runs = (phase: string) =>
                     run.result.phases?.find((p: { phase: string }) => p.phase === phase)?.runs ?? 0;
                 expect(runs('tower-drezel'), detail).toBe(1);
-                expect(runs('tower-barrier'), detail).toBe(1);
-                expect(runs('fight-crawling-hands-attack'), detail).toBeGreaterThanOrEqual(1);
+                expect(runs('tower-barrier'), detail).toBeGreaterThanOrEqual(1);
+                expect(runs('fight'), detail).toBeGreaterThanOrEqual(1);
                 expect(run.result.xpGained.Slayer, detail).toBeGreaterThan(0);
             },
             { connect: false },

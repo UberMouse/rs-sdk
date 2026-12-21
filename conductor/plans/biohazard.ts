@@ -13,493 +13,297 @@
 // Start save: lib:biohazard-start (Plague City done, East Ardougne market, a Priest gown and a Priest robe in the pack:
 // the Fancy clothes store sells both under one name, which the shop task cannot tell apart).
 // Restart-safe: gates read held items, the position and the dialog and message history, never run counts.
-import { phase, type PlanView } from '@conductor/lib/plan';
+import { wear as wearPhase } from '@conductor/plans/lib/phases';
 import {
-    at,
-    dialog,
-    F,
-    interactUse,
-    itemOp,
-    locOp,
-    openLoc,
+    all,
+    any,
+    begun,
+    type Cond,
+    cont,
+    dialogOpen,
+    floor,
+    get,
+    go,
+    held,
+    inBox,
+    inv,
+    item,
+    just,
+    not,
+    op,
+    open,
+    questSteps,
+    raw,
+    said,
     search,
+    stage,
     stairs,
-    talkTo,
-    tile,
-    walk,
-    wear,
-} from '@conductor/plans/lib/phases';
-import { progressFlags, questPlan } from '@conductor/plans/lib/quest-plan';
-import {
-    box,
-    has,
-    heardPage as heard,
-    lastIs,
-    lvl as level,
-    px,
-    pz,
-    started as questStarted,
-    wears,
-} from '@conductor/plans/lib/view';
-import pickup from '@conductor/tasks/pickup';
+    staged,
+    started,
+    talk,
+    unsaid,
+    use,
+    who,
+    worn,
+} from '@conductor/plans/lib/quest-steps';
+import { px, pz } from '@conductor/plans/lib/view';
 
 const ID = 'biohazard';
-const n = (v: PlanView, name: string) => v.inv(name);
-const started = (v: PlanView) => questStarted(v, ID);
-const none = (v: PlanView) => v.quest(ID) === 'none';
-const surface = (v: PlanView) => pz(v) < 6000;
-const east = (v: PlanView) => surface(v) && px(v) >= 2557;
-const west = (v: PlanView) => surface(v) && px(v) < 2557;
+const questOn = started(ID);
+const surface: Cond = v => pz(v) < 6000;
+const xIn =
+    (lo: number, hi = Infinity): Cond =>
+    v =>
+        px(v) >= lo && px(v) <= hi;
+const east = all(surface, xIn(2557));
+const west = all(surface, v => px(v) < 2557);
 
-const spokeJerico = (v: PlanView) => heard(v, /Omart is waiting for you/i);
-const hasFeed = (v: PlanView) => has(v, 'Bird feed');
-const fed = (v: PlanView) => heard(v, /do not seem to notice|hand full of seeds/i);
-const poisoned = (v: PlanView) => heard(v, /dissolves into the stew/i);
+const spokeJerico = said(/Omart is waiting for you/i);
+const fed = said(/do not seem to notice|hand full of seeds/i);
+const poisoned = said(/dissolves into the stew/i);
 // The HQ dining room with the cauldron: its door is locked until the stew is poisoned; the fence (2541,3331) is climbed.
-const inDining = (v: PlanView) => west(v) && box(v, 2542, 2550, 3329, 3333);
-const gownWorn = (v: PlanView) => wears(v, /^Doctors' gown$/i);
-const hasGown = (v: PlanView) => gownWorn(v) || has(v, "Doctors' gown");
-const inHut = (v: PlanView) => west(v) && box(v, 2515, 2519, 3272, 3276);
-const hasKey = (v: PlanView) => has(v, 'Key');
+const inDining = all(west, inBox(2542, 2550, 3329, 3333));
+const gownWorn = worn(/^Doctors' gown$/i);
+const hasGown = any(gownWorn, "Doctors' gown");
+const inHut = all(west, inBox(2515, 2519, 3272, 3276));
 // The inventory view lags the crate search, so the finds message counts too until Elena has been handed it.
-const hasDistillator = (v: PlanView) =>
-    has(v, 'Distillator') || (heard(v, /find Elena.s distillator/i) && !heard(v, /hand Elena the distillator/i));
-const inHQ = (v: PlanView) => west(v) && box(v, 2543, 2556, 3321, 3334);
-const honey = (v: PlanView) => n(v, 'Liquid honey');
-const broline = (v: PlanView) => n(v, 'Sulphuric broline');
-const ethanea = (v: PlanView) => n(v, 'Ethanea');
-const sample = (v: PlanView) => n(v, 'Plague sample');
-const paper = (v: PlanView) => n(v, 'Touch paper');
-const anyVial = (v: PlanView) => honey(v) + broline(v) + ethanea(v) > 0;
-const allVials = (v: PlanView) => honey(v) > 0 && broline(v) > 0 && ethanea(v) > 0;
-const nearChem = (v: PlanView) => surface(v) && box(v, 2915, 2950, 3200, 3230);
-const nearDonkey = (v: PlanView) => surface(v) && box(v, 3255, 3295, 3375, 3400);
-const priestWorn = (v: PlanView) => v.state.equipment.filter(i => /^Priest gown$/i.test(i.name)).length >= 2;
+const hasDistillator = any(
+    'Distillator',
+    all(said(/find Elena.s distillator/i), unsaid(/hand Elena the distillator/i)),
+);
+const inHQ = all(west, inBox(2543, 2556, 3321, 3334));
+const honey = inv('Liquid honey');
+const broline = inv('Sulphuric broline');
+const ethanea = inv('Ethanea');
+const sample = inv('Plague sample');
+const paper = inv('Touch paper');
+const anyVial = any(honey.some, broline.some, ethanea.some);
+const allVials = all('Liquid honey', 'Sulphuric broline', 'Ethanea');
+const nearChem = all(surface, inBox(2915, 2950, 3200, 3230));
+const nearDonkey = all(surface, inBox(3255, 3295, 3375, 3400));
+const priestWorn: Cond = v => v.state.equipment.filter(i => /^Priest gown$/i.test(i.name)).length >= 2;
 // Guidor takes the sample, the touch paper and the three vials: with the Key still held, none of them left is "after Guidor".
-const guidorDone = (v: PlanView) =>
-    heard(v, /there is no plague/i) ||
-    (hasKey(v) &&
-        heard(v, /three vials and a sample/i) &&
-        sample(v) === 0 &&
-        paper(v) === 0 &&
-        !anyVial(v) &&
-        !hasDistillator(v));
-const reported = (v: PlanView) => heard(v, /King of East Ardougne/i);
+const guidorDone = any(
+    said(/there is no plague/i),
+    all('Key', said(/three vials and a sample/i), sample.none, paper.none, not(anyVial), not(hasDistillator)),
+);
+const reported = said(/King of East Ardougne/i);
 // A step of the way out of the HQ has just ended: the position view lags, so a no-op walk settles it before the next pick.
-const exitStep = (v: PlanView) => lastIs(v, 'gate-out', 'hq-door-up', 'hq-stairs-down');
-const released = (v: PlanView) => heard(v, /pigeons fly towards|mourners frantically/i);
+const exitStep = just('gate-out', 'hq-door-up', 'hq-stairs-down');
+const released = said(/pigeons fly towards|mourners frantically/i);
 // Leaving with the distillator: the West, the distillator held, on that floor.
-const leaving = (v: PlanView, floor: number) => started(v) && west(v) && hasDistillator(v) && level(v) === floor;
+const leaving = (n: number) => all(west, hasDistillator, floor(n));
 // The gown errand in the West: the stew poisoned and no gown yet.
-const nurse = (v: PlanView) => started(v) && west(v) && poisoned(v) && !hasGown(v);
+const nurse = all(west, poisoned, not(hasGown));
 // The East before the bird feed: no feed, not fed, the pigeons not released and no Key yet.
-const jericoStage = (v: PlanView) => started(v) && east(v) && !hasFeed(v) && !fed(v) && !released(v) && !hasKey(v);
+const jericoStage = all(east, '!Bird feed', not(fed), not(released), '!Key');
+const lastFailed: Cond = v => v.last?.status === 'failed';
+const doorOutDone: Cond = v => v.last?.phase?.startsWith('hq-door-out') === true && v.last?.status === 'done';
 // The HQ front door (in and out) and Jerico's cupboard (search and open), each the target of several phases.
-const HQ_DOOR = tile(2551, 3320);
-const JERICO_CUPBOARD = tile(2611, 3326);
+const HQ_DOOR = [2551, 3320] as const;
+const JERICO_CUPBOARD = [2611, 3326] as const;
 
-export default questPlan(ID, {
+export default questSteps(ID, {
     name: 'biohazard',
     description:
         'Biohazard: Elena, Jerico (bird feed, pigeons), the wall, the HQ stew and gown, the distillator, the vials via Rimmington to Varrock and Guidor, Elena, King Lathas.',
+    fails: { max: 3 },
     // The quest tab and the story's key items and events; the vial errands and walking cycles do not count.
-    progress: v =>
-        progressFlags(v, ID, [
-            ['feed', hasFeed],
-            ['fed', fed],
-            ['poisoned', poisoned],
-            ['gown', hasGown],
-            ['distillator', hasDistillator],
-            ['vials', allVials],
-            ['guidor', guidorDone],
-            ['reported', reported],
-        ]),
-    phases: [
-        // --- the finish: Elena, then King Lathas ---
-        talkTo(
-            'lathas',
-            { npc: '^King Lathas$', at: at(2578, 3293, 2, 1) },
-            v => started(v) && guidorDone(v) && reported(v),
-            { maxFails: 3 },
-            { choices: ['understand'] },
+    flags: {
+        feed: 'Bird feed',
+        fed,
+        poisoned,
+        gown: hasGown,
+        distillator: hasDistillator,
+        vials: allVials,
+        guidor: guidorDone,
+        reported,
+    },
+    steps: [
+        stage(
+            questOn,
+            // --- the finish: Elena, then King Lathas ---
+            talk('lathas', who('King Lathas', [2578, 3293, 2, 1]), [guidorDone, reported], { ch: ['understand'] }),
+            talk('elena-report', who('Elena', [2592, 3337, 2]), [guidorDone, not(reported)]),
+            // --- Guidor in Varrock: priest gown and robe worn, the vials back from the errand boys ---
+            talk(
+                'guidor',
+                who('Guidor', [3285, 3381, 2]),
+                [not(guidorDone), allVials, paper.some, priestWorn, not(nearChem)],
+                {
+                    ch: ['assistance', 'pupil Elena', 'Elena wanted'],
+                },
+            ),
+            open(
+                'guidor-door',
+                'Door',
+                [3284, 3382],
+                [not(guidorDone), allVials, priestWorn, xIn(3283, 3300), not(just('guidor-door', 'guidor'))],
+                { on: [3282, 3382], skip: 3 },
+            ),
+            raw(c =>
+                wearPhase(
+                    'wear-priest',
+                    [
+                        { name: 'Priest gown', id: 426 },
+                        { name: 'Priest gown', id: 428 },
+                    ],
+                    staged(c, allVials, not(priestWorn), paper.some),
+                ),
+            ),
+            talk('get-devinci', who('DeVinci', [3274, 3390, 2]), [nearDonkey, ethanea.none, paper.some]),
+            talk('get-hops', who('Hops', [3268, 3389, 2]), [nearDonkey, broline.none, paper.some]),
+            talk('get-chancy', who('Chancy', [3270, 3391, 2]), [nearDonkey, honey.none, paper.some]),
+            go('to-varrock', [3271, 3390], [paper.some, sample.some, not(anyVial), not(nearDonkey)], { tol: 4 }),
+            // --- the errand boys outside the Chemist's house (Rimmington) ---
+            talk('give-devinci', who('DeVinci', [2933, 3219, 2]), [paper.some, ethanea.some, not(nearDonkey)], {
+                ch: ['ethanea|ethenea'],
+            }),
+            talk('give-hops', who('Hops', [2931, 3219, 2]), [paper.some, broline.some, not(nearDonkey)], {
+                ch: ['sulphuric'],
+            }),
+            talk('give-chancy', who('Chancy', [2935, 3219, 2]), [paper.some, honey.some, not(nearDonkey)], {
+                ch: ['liquid honey'],
+            }),
+            talk('chemist', who('Chemist', [2934, 3211, 2]), [sample.some, paper.none, anyVial], {
+                ch: ['Elena.s friend', 'Guidor'],
+            }),
+            // The inventory view lags the crate search by a tick: a no-op walk lets it catch up before the next pick.
+            go('settle-crate', { x: 2554, z: 3326, level: 1 }, [west, 'Key', just('crate')], { tol: 3 }),
+            // --- the finish of the West trip: the distillator back to Elena (Kilron takes you over the wall) ---
+            talk('elena-distillator', who('Elena', [2592, 3337, 2]), [east, hasDistillator]),
+            go('settle-exit-up', { x: 2549, z: 3326, level: 1 }, [leaving(1), exitStep], { tol: 8 }),
+            go('settle-exit-stairs', [2545, 3325], [leaving(0), just('hq-stairs-down')], { tol: 6 }),
+            go('settle-exit-door', [2551, 3316], [leaving(0), doorOutDone], { tol: 8 }),
+            // The stairs room (2542-2546) is walled off from the kitchen by a door the long walk to the front door gets stuck in.
+            go(
+                'hq-kitchen',
+                [2547, 3325],
+                [leaving(0), inBox(2541, 2546, 3320, 3334), not(just('hq-stairs-down', 'hq-kitchen'))],
+                { tol: 1 },
+            ),
+            open(
+                'hq-door-out-a',
+                'Door',
+                [2551, 3322],
+                [west, hasDistillator, not(just('hq-door-out-a')), floor(0), inHQ, any(xIn(2547), just('hq-kitchen'))],
+                { on: HQ_DOOR, skip: 3 },
+            ),
+            open(
+                'hq-door-out-b',
+                'Door',
+                [2551, 3322],
+                [west, hasDistillator, just('hq-door-out-a'), lastFailed, floor(0), inHQ, xIn(2547)],
+                { on: HQ_DOOR, skip: 3 },
+            ),
+            stairs('hq-stairs-down', 'Staircase', 'Climb-down', [2544, 3325, 1, 1], [leaving(1), xIn(-Infinity, 2546)]),
+            open('hq-door-up', 'Door', [2548, 3325, 1, 1], [leaving(1), xIn(2547, 2551)], { on: [2547, 3325, 1] }),
+            open('gate-out', 'Gate', [2552, 3326, 1, 1], [leaving(1), xIn(2552), not(just('gate-out'))], {
+                on: [2551, 3326, 1],
+                skip: 3,
+            }),
+            talk('kilron', who('Kilron', [2556, 3266, 2]), [west, hasDistillator, not(exitStep)], { ch: ['Yes I do'] }),
+            search(
+                'crate',
+                'Crate',
+                [2554, 3326, 1, 1],
+                [
+                    west,
+                    'Key',
+                    not(hasDistillator),
+                    floor(1),
+                    any(xIn(2551), just('gate')),
+                    not(just('crate', 'settle-crate')),
+                ],
+                { on: [2554, 3327, 1], expect: 'distillator' },
+            ),
+            open(
+                'gate',
+                'Gate',
+                [2550, 3326, 1, 1],
+                [west, 'Key', not(hasDistillator), floor(1), xIn(-Infinity, 2550), not(just('gate'))],
+            ),
+            talk(
+                'sick-mourner',
+                who('Mourner', [2549, 3326, 2, 1]),
+                [gownWorn, west, '!Key', not(hasDistillator), any(inHQ, floor(1))],
+                { ch: ['hold your breath'] },
+            ),
+            open(
+                'hq-door',
+                'Door',
+                [2551, 3318],
+                [gownWorn, west, '!Key', not(hasDistillator), not(inHQ), floor(0), not(just('hq-door'))],
+                { on: HQ_DOOR },
+            ),
+            raw(c => wearPhase('wear-gown', ["Doctors' gown"], staged(c, west, held("Doctors' gown")))),
+            open('nurse-door', 'Door', [2520, 3275], [nurse, not(inHut), not(just('nurse-door'))], {
+                on: [2519, 3275],
+                skip: 4,
+            }),
+            search('nurse-search', 'Cupboard', [2518, 3276], [nurse, not(just('nurse-open'))], {
+                on: [2517, 3276],
+                expect: 'find a',
+                skip: 6,
+            }),
+            // The opened cupboard shows its Search option some 15 s late: Nurse Sarah's chat fills the time.
+            talk('nurse-talk', who('Nurse Sarah', [2517, 3274]), [nurse, just('nurse-open')], { skip: 3 }),
+            open('nurse-open', 'Cupboard', [2518, 3276], [nurse, not(just('nurse-open'))], {
+                on: [2517, 3276],
+                skip: 6,
+            }),
+            op(
+                'fence',
+                'Fence',
+                'Climb-over',
+                [2541, 3333],
+                [west, 'Rotten apples', not(inDining), not(just('fence'))],
+                {
+                    on: [2541, 3331],
+                },
+            ),
+            use(
+                'poison',
+                'Rotten apples',
+                'Cauldron',
+                [2543, 3331],
+                [west, 'Rotten apples', any(inDining, just('fence'))],
+                {
+                    expect: 'dissolves into the stew',
+                },
+            ),
+            get(
+                'apple',
+                [2535, 3333, 4],
+                [{ item: 'Rotten apples', count: 1 }],
+                [west, '!Rotten apples', not(poisoned)],
+            ),
+            // Omart's chat closes (if_close, a rope throw) before the crossing question, which opens as a new dialog.
+            cont('omart-cross', [east, released, any(just('omart'), dialogOpen)], {
+                ch: ['lets do it|let.s do it'],
+                skip: 3,
+            }),
+            talk('omart', who('Omart', [2559, 3267, 2]), [east, released], { skip: 4 }),
+            item('release', 'Pigeon cage', 'Open', [east, fed, not(released), 'Pigeon cage'], {
+                at: [2565, 3304],
+                expect: 'fly towards',
+            }),
+            use('feed', 'Bird feed', 'Watchtower', [2565, 3304], [east, 'Bird feed', 'Pigeon cage'], {
+                expect: 'do not seem to notice',
+            }),
+            get(
+                'cage',
+                [2618, 3324, 4],
+                [{ item: 'Pigeon cage', count: 1 }],
+                [east, 'Bird feed', '!Pigeon cage', not(released)],
+            ),
+            stage(
+                [jericoStage, spokeJerico],
+                search('cupboard-search', 'Cupboard', [2612, 3326], { on: JERICO_CUPBOARD, skip: 6 }),
+                open('cupboard-open', 'Cupboard', [2612, 3326], { on: JERICO_CUPBOARD, skip: 6 }),
+            ),
+            talk('jerico', who('Jerico', [2612, 3324, 2]), [jericoStage, not(spokeJerico)]),
         ),
-        talkTo(
-            'elena-report',
-            { npc: '^Elena$', at: at(2592, 3337, 2) },
-            v => started(v) && guidorDone(v) && !reported(v),
-            {
-                maxFails: 3,
-            },
-        ),
-        // --- Guidor in Varrock: priest gown and robe worn, the vials back from the errand boys ---
-        talkTo(
-            'guidor',
-            { npc: '^Guidor$', at: at(3285, 3381, 2) },
-            v => started(v) && !guidorDone(v) && allVials(v) && paper(v) > 0 && priestWorn(v) && !nearChem(v),
-            { maxFails: 3 },
-            { choices: ['assistance', 'pupil Elena', 'Elena wanted'] },
-        ),
-        openLoc(
-            'guidor-door',
-            '^Door$',
-            at(3284, 3382),
-            v =>
-                started(v) &&
-                !guidorDone(v) &&
-                allVials(v) &&
-                priestWorn(v) &&
-                px(v) >= 3283 &&
-                px(v) <= 3300 &&
-                !lastIs(v, 'guidor-door', 'guidor'),
-            F(3),
-            tile(3282, 3382),
-        ),
-        wear(
-            'wear-priest',
-            [
-                { name: 'Priest gown', id: 426 },
-                { name: 'Priest gown', id: 428 },
-            ],
-            v => started(v) && allVials(v) && !priestWorn(v) && paper(v) > 0,
-        ),
-        talkTo(
-            'get-devinci',
-            { npc: '^DeVinci$', at: at(3274, 3390, 2) },
-            v => started(v) && nearDonkey(v) && ethanea(v) === 0 && paper(v) > 0,
-            { maxFails: 3 },
-        ),
-        talkTo(
-            'get-hops',
-            { npc: '^Hops$', at: at(3268, 3389, 2) },
-            v => started(v) && nearDonkey(v) && broline(v) === 0 && paper(v) > 0,
-            { maxFails: 3 },
-        ),
-        talkTo(
-            'get-chancy',
-            { npc: '^Chancy$', at: at(3270, 3391, 2) },
-            v => started(v) && nearDonkey(v) && honey(v) === 0 && paper(v) > 0,
-            { maxFails: 3 },
-        ),
-        walk(
-            'to-varrock',
-            { x: 3271, z: 3390 },
-            v => started(v) && paper(v) > 0 && sample(v) > 0 && !anyVial(v) && !nearDonkey(v),
-            { maxFails: 3 },
-            { tolerance: 4 },
-        ),
-        // --- the errand boys outside the Chemist's house (Rimmington) ---
-        talkTo(
-            'give-devinci',
-            { npc: '^DeVinci$', at: at(2933, 3219, 2) },
-            v => started(v) && paper(v) > 0 && ethanea(v) > 0 && !nearDonkey(v),
-            { maxFails: 3 },
-            { choices: ['ethanea|ethenea'] },
-        ),
-        talkTo(
-            'give-hops',
-            { npc: '^Hops$', at: at(2931, 3219, 2) },
-            v => started(v) && paper(v) > 0 && broline(v) > 0 && !nearDonkey(v),
-            { maxFails: 3 },
-            { choices: ['sulphuric'] },
-        ),
-        talkTo(
-            'give-chancy',
-            { npc: '^Chancy$', at: at(2935, 3219, 2) },
-            v => started(v) && paper(v) > 0 && honey(v) > 0 && !nearDonkey(v),
-            { maxFails: 3 },
-            { choices: ['liquid honey'] },
-        ),
-        talkTo(
-            'chemist',
-            { npc: '^Chemist$', at: at(2934, 3211, 2) },
-            v => started(v) && sample(v) > 0 && paper(v) === 0 && anyVial(v),
-            { maxFails: 3 },
-            { choices: ['Elena.s friend', 'Guidor'] },
-        ),
-        // The inventory view lags the crate search by a tick: a no-op walk lets it catch up before the next pick.
-        walk(
-            'settle-crate',
-            { x: 2554, z: 3326, level: 1 },
-            v => started(v) && west(v) && hasKey(v) && lastIs(v, 'crate'),
-            { maxFails: 3 },
-            { tolerance: 3 },
-        ),
-        // --- the finish of the West trip: the distillator back to Elena (Kilron takes you over the wall) ---
-        talkTo(
-            'elena-distillator',
-            { npc: '^Elena$', at: at(2592, 3337, 2) },
-            v => started(v) && east(v) && hasDistillator(v),
-            { maxFails: 3 },
-        ),
-        walk(
-            'settle-exit-up',
-            { x: 2549, z: 3326, level: 1 },
-            v => leaving(v, 1) && exitStep(v),
-            { maxFails: 3 },
-            {
-                tolerance: 8,
-            },
-        ),
-        walk(
-            'settle-exit-stairs',
-            { x: 2545, z: 3325 },
-            v => leaving(v, 0) && lastIs(v, 'hq-stairs-down'),
-            { maxFails: 3 },
-            { tolerance: 6 },
-        ),
-        walk(
-            'settle-exit-door',
-            { x: 2551, z: 3316 },
-            v => leaving(v, 0) && v.last?.phase?.startsWith('hq-door-out') === true && v.last?.status === 'done',
-            { maxFails: 3 },
-            { tolerance: 8 },
-        ),
-        // The stairs room (2542-2546) is walled off from the kitchen by a door the long walk to the front door gets stuck in.
-        walk(
-            'hq-kitchen',
-            { x: 2547, z: 3325 },
-            v => leaving(v, 0) && box(v, 2541, 2546, 3320, 3334) && !lastIs(v, 'hq-stairs-down', 'hq-kitchen'),
-            { maxFails: 3 },
-            { tolerance: 1 },
-        ),
-        openLoc(
-            'hq-door-out-a',
-            '^Door$',
-            at(2551, 3322),
-            v =>
-                started(v) &&
-                west(v) &&
-                hasDistillator(v) &&
-                !lastIs(v, 'hq-door-out-a') &&
-                level(v) === 0 &&
-                inHQ(v) &&
-                (px(v) >= 2547 || lastIs(v, 'hq-kitchen')),
-            F(3),
-            HQ_DOOR,
-        ),
-        openLoc(
-            'hq-door-out-b',
-            '^Door$',
-            at(2551, 3322),
-            v =>
-                started(v) &&
-                west(v) &&
-                hasDistillator(v) &&
-                lastIs(v, 'hq-door-out-a') &&
-                v.last?.status === 'failed' &&
-                level(v) === 0 &&
-                inHQ(v) &&
-                px(v) >= 2547,
-            F(3),
-            HQ_DOOR,
-        ),
-        stairs(
-            'hq-stairs-down',
-            '^Staircase$',
-            '^Climb-down$',
-            at(2544, 3325, 1, 1),
-            v => leaving(v, 1) && px(v) <= 2546,
-            {
-                maxFails: 3,
-            },
-        ),
-        openLoc(
-            'hq-door-up',
-            '^Door$',
-            at(2548, 3325, 1, 1),
-            v => leaving(v, 1) && px(v) >= 2547 && px(v) <= 2551,
-            { maxFails: 3 },
-            tile(2547, 3325, 1),
-        ),
-        openLoc(
-            'gate-out',
-            '^Gate$',
-            at(2552, 3326, 1, 1),
-            v => leaving(v, 1) && px(v) >= 2552 && !lastIs(v, 'gate-out'),
-            F(3),
-            tile(2551, 3326, 1),
-        ),
-        talkTo(
-            'kilron',
-            { npc: '^Kilron$', at: at(2556, 3266, 2) },
-            v => started(v) && west(v) && hasDistillator(v) && !exitStep(v),
-            { maxFails: 3 },
-            { choices: ['Yes I do'] },
-        ),
-        search(
-            'crate',
-            '^Crate$',
-            tile(2554, 3327, 1),
-            at(2554, 3326, 1, 1),
-            'distillator',
-            v =>
-                started(v) &&
-                west(v) &&
-                hasKey(v) &&
-                !hasDistillator(v) &&
-                level(v) === 1 &&
-                (px(v) >= 2551 || lastIs(v, 'gate')) &&
-                !lastIs(v, 'crate', 'settle-crate'),
-            { maxFails: 3 },
-        ),
-        openLoc(
-            'gate',
-            '^Gate$',
-            at(2550, 3326, 1, 1),
-            v =>
-                started(v) &&
-                west(v) &&
-                hasKey(v) &&
-                !hasDistillator(v) &&
-                level(v) === 1 &&
-                px(v) <= 2550 &&
-                !lastIs(v, 'gate'),
-            { maxFails: 3 },
-        ),
-        talkTo(
-            'sick-mourner',
-            { npc: '^Mourner$', at: at(2549, 3326, 2, 1) },
-            v =>
-                started(v) && gownWorn(v) && west(v) && !hasKey(v) && !hasDistillator(v) && (inHQ(v) || level(v) === 1),
-            { maxFails: 3 },
-            { choices: ['hold your breath'] },
-        ),
-        openLoc(
-            'hq-door',
-            '^Door$',
-            at(2551, 3318),
-            v =>
-                started(v) &&
-                gownWorn(v) &&
-                west(v) &&
-                !hasKey(v) &&
-                !hasDistillator(v) &&
-                !inHQ(v) &&
-                level(v) === 0 &&
-                !lastIs(v, 'hq-door'),
-            { maxFails: 3 },
-            HQ_DOOR,
-        ),
-        wear('wear-gown', ["Doctors' gown"], v => started(v) && west(v) && has(v, "Doctors' gown")),
-        openLoc(
-            'nurse-door',
-            '^Door$',
-            at(2520, 3275),
-            v => nurse(v) && !inHut(v) && !lastIs(v, 'nurse-door'),
-            F(4),
-            tile(2519, 3275),
-        ),
-        search(
-            'nurse-search',
-            '^Cupboard$',
-            tile(2517, 3276),
-            at(2518, 3276),
-            'find a',
-            v => nurse(v) && !lastIs(v, 'nurse-open'),
-            F(6),
-        ),
-        // The opened cupboard shows its Search option some 15 s late: Nurse Sarah's chat fills the time.
-        talkTo(
-            'nurse-talk',
-            { npc: '^Nurse Sarah$', at: at(2517, 3274) },
-            v => nurse(v) && lastIs(v, 'nurse-open'),
-            F(3),
-        ),
-        openLoc(
-            'nurse-open',
-            '^Cupboard$',
-            at(2518, 3276),
-            v => nurse(v) && !lastIs(v, 'nurse-open'),
-            F(6),
-            tile(2517, 3276),
-        ),
-        locOp(
-            'fence',
-            '^Fence$',
-            '^Climb-over$',
-            at(2541, 3333),
-            v => started(v) && west(v) && has(v, 'Rotten apples') && !inDining(v) && !lastIs(v, 'fence'),
-            { maxFails: 3 },
-            { tile: tile(2541, 3331) },
-        ),
-        interactUse(
-            'poison',
-            '^Rotten apples$',
-            '^Cauldron$',
-            at(2543, 3331),
-            v => started(v) && west(v) && has(v, 'Rotten apples') && (inDining(v) || lastIs(v, 'fence')),
-            { maxFails: 3 },
-            { expect: 'dissolves into the stew' },
-        ),
-        phase(
-            pickup,
-            { area: { x: 2535, z: 3333, radius: 4 }, items: [{ item: 'Rotten apples', count: 1 }] },
-            {
-                name: 'apple',
-                when: v => started(v) && west(v) && n(v, 'Rotten apples') === 0 && !poisoned(v),
-                maxFails: 3,
-            },
-        ),
-        // Omart's chat closes (if_close, a rope throw) before the crossing question, which opens as a new dialog.
-        dialog(
-            'omart-cross',
-            v => started(v) && east(v) && released(v) && (lastIs(v, 'omart') || v.state.dialog.isOpen),
-            F(3),
-            { choices: ['lets do it|let.s do it'] },
-        ),
-        talkTo('omart', { npc: '^Omart$', at: at(2559, 3267, 2) }, v => started(v) && east(v) && released(v), F(4)),
-        itemOp(
-            'release',
-            '^Pigeon cage$',
-            '^Open$',
-            v => started(v) && east(v) && fed(v) && !released(v) && has(v, 'Pigeon cage'),
-            { maxFails: 3 },
-            { at: at(2565, 3304), expect: 'fly towards' },
-        ),
-        interactUse(
-            'feed',
-            '^Bird feed$',
-            '^Watchtower$',
-            at(2565, 3304),
-            v => started(v) && east(v) && hasFeed(v) && has(v, 'Pigeon cage'),
-            { maxFails: 3 },
-            { expect: 'do not seem to notice' },
-        ),
-        phase(
-            pickup,
-            { area: { x: 2618, z: 3324, radius: 4 }, items: [{ item: 'Pigeon cage', count: 1 }] },
-            {
-                name: 'cage',
-                when: v => started(v) && east(v) && hasFeed(v) && n(v, 'Pigeon cage') === 0 && !released(v),
-                maxFails: 3,
-            },
-        ),
-        search(
-            'cupboard-search',
-            '^Cupboard$',
-            JERICO_CUPBOARD,
-            at(2612, 3326),
-            undefined,
-            v => jericoStage(v) && spokeJerico(v),
-            F(6),
-        ),
-        openLoc(
-            'cupboard-open',
-            '^Cupboard$',
-            at(2612, 3326),
-            v => jericoStage(v) && spokeJerico(v),
-            F(6),
-            JERICO_CUPBOARD,
-        ),
-        talkTo('jerico', { npc: '^Jerico$', at: at(2612, 3324, 2) }, v => jericoStage(v) && !spokeJerico(v), {
-            maxFails: 3,
-        }),
-        talkTo(
-            'elena-start',
-            { npc: '^Elena$', at: at(2592, 3337, 2) },
-            v => none(v) && east(v),
-            { maxFails: 3 },
-            { choices: ['retrieve it'] },
-        ),
+        talk('elena-start', who('Elena', [2592, 3337, 2]), [not(begun(ID)), east], { ch: ['retrieve it'] }),
     ],
 });

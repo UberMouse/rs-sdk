@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, w
 import { dirname, join } from 'node:path';
 import { z } from 'zod/v4';
 import { type BotEnv, controllerCount, FETCH_TIMEOUT_MS, REPO_ROOT } from '../../lib/env';
+import { managementPortFor } from '../../lib/instance';
 import { configName, objInfo, packFile } from '../../lib/packs';
 import { errMessage, fileStamp } from '../../lib/util';
 
@@ -20,7 +21,6 @@ const SAV_MAGIC = 0x2004;
 const MIN_DECODE_VERSION = 5;
 /** The engine waits out a combat logout delay for up to 30s before answering a kick. */
 const KICK_FETCH_TIMEOUT_MS = 40_000;
-const MANAGEMENT_PORT = 8898;
 export const LIBRARY_DIR = join(REPO_ROOT, 'conductor/saves');
 /** A library save name, and a snapshot label. */
 export const SAVE_NAME = /^[a-z0-9-]+$/i;
@@ -78,11 +78,11 @@ export function sha1(bytes: Uint8Array): string {
     return createHash('sha1').update(bytes).digest('hex');
 }
 
-/** The engine's management origin: the bot's engine host on port 8898, or RS_MANAGEMENT_ORIGIN. */
-function managementOrigin(env: BotEnv): string {
+/** The engine's management origin: the bot's engine host on its web port + 10 (8888 -> 8898), or RS_MANAGEMENT_ORIGIN. */
+export function managementOrigin(env: BotEnv): string {
     if (process.env.RS_MANAGEMENT_ORIGIN) return process.env.RS_MANAGEMENT_ORIGIN;
     const url = new URL(env.webOrigin);
-    url.port = String(MANAGEMENT_PORT);
+    url.port = String(managementPortFor(Number(url.port || 8888)));
     return url.origin;
 }
 

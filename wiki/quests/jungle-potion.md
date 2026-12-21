@@ -8,6 +8,8 @@
 
 Plan: `conductor/plans/jungle-potion.ts` (promoted). A fresh load of `lib:jungle-potion-start` reaches quest done in 401 s in one run, net cost 30 coins. [v 2026-10-24 questw3 local]
 
+A live account run (conductor4: HP 99, 12 Swordfish, started at Hetty's house in Rimmington) finished in 197 s in one run with no edits, 30 coins for the ship, Herblore +19,688 XP, ending in Tai Bwo Wannai (2811,3086). [v 2026-12-21 conductor4 local]
+
 ## Requirements
 
 - Druidic Ritual quest complete (`trufitus.rs2:280`) [server data, unverified in game 2026-10-23]

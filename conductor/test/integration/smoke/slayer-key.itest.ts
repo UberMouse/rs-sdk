@@ -35,7 +35,7 @@ test(
                 const detail = `${JSON.stringify(run.result)}\n${run.stderr}`;
                 const runs = (phase: string) =>
                     run.result.phases?.find((p: { phase: string }) => p.phase === phase)?.runs ?? 0;
-                expect(runs('key-jailer-attack'), detail).toBeGreaterThanOrEqual(1);
+                expect(runs('key-jailer'), detail).toBeGreaterThanOrEqual(1);
                 expect(runs('key-cell'), detail).toBeGreaterThanOrEqual(1);
                 expect(runs('key-velrak'), detail).toBeGreaterThanOrEqual(1);
             },

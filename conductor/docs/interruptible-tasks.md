@@ -20,9 +20,9 @@ Decisions (2026-10-09):
 
 ## Where things stand
 
-*The starting point of the port, before it landed: `INTERRUPTS`, `waitUnlessThreatened` and
+_The starting point of the port, before it landed: `INTERRUPTS`, `waitUnlessThreatened` and
 counters reset in `when` are what it replaced. The pattern as built is in
-`.claude/agents/task-author.md`, with `conductor/tasks/woodcutting.ts` as the reference.*
+`.claude/agents/task-author.md`, with `conductor/tasks/woodcutting.ts` as the reference._
 
 ### Task code (`conductor/lib`, `conductor/tasks`, ~3k lines)
 
@@ -53,9 +53,9 @@ counters reset in `when` are what it replaced. The pattern as built is in
 
 ### SDK test health (measured 2026-10-09)
 
-| Tier | What | Result |
-|---|---|---|
-| Unit, `sdk/test/*.test.ts` (in `bun run test`) | Fabricated state, `(sdk as any)` monkeypatching, no shared fake | **190 pass, 0 fail.** Covers trade/GE, chat, state summary, `walkTo` partial paths + tolerance, `dismissBlockingUI`, attack observation. ~11 of 56 `bot.*` methods. |
+| Tier                                            | What                                                                             | Result                                                                                                                                                                                                                                      |
+| ----------------------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Unit, `sdk/test/*.test.ts` (in `bun run test`)  | Fabricated state, `(sdk as any)` monkeypatching, no shared fake                  | **190 pass, 0 fail.** Covers trade/GE, chat, state summary, `walkTo` partial paths + tolerance, `dismissBlockingUI`, attack observation. ~11 of 56 `bot.*` methods.                                                                         |
 | Integration, other `sdk/test/*.ts` (52 scripts) | Puppeteer browser client + `generateSave` fixture saves against the local server | **32/33 pass** of the 33 that ran (batch stopped early), 11-44s each. The one failure (`combat-style-metadata`, Bronze mace) is a stale expectation: the game publishes 4 mace styles incl. Spike/Controlled. Not in CI, not run routinely. |
 
 Of the ~20 `bot.*` methods the tasks use, `dropItem` has no test at all and `dismissBlockingUI`
@@ -116,9 +116,9 @@ function* ticks(n: number): Op<BotWorldState> { ... }
 - **Interpreter** (`interpret(op, driver, guards)`) runs one op: forwards `send`/`scan`
   (and, in the original design, `call`; removed in Task 14) to the driver; for `wait`, re-checks on every tick, in order: guards → the wait's own
   predicate → its tick budget. When a guard fires:
-  - `abort`: `op.return()` (its `finally` may yield cleanup sends, run uninterruptibly with a
-    small tick cap), then the guard's own op runs, then the engine re-selects a step.
-  - `suspend`: the guard's op runs, then the same wait resumes (for level-up dialogs).
+    - `abort`: `op.return()` (its `finally` may yield cleanup sends, run uninterruptibly with a
+      small tick cap), then the guard's own op runs, then the engine re-selects a step.
+    - `suspend`: the guard's op runs, then the same wait resumes (for level-up dialogs).
 - `uninterruptible(op)` marks a short critical section that cannot be resumed, which guards only
   preempt for `death`/`wilderness`.
 - (As built: removed in Task 14; no `call` exists.) A `call` (opaque Promise) could only be raced: a guard firing during one waits for it to settle
@@ -143,7 +143,7 @@ Generator ops ported from `sdk/actions.ts`, only what tasks need, in rough order
 `actions-helpers.ts`).
 
 - Results are tagged unions per op (`{ ok: true, ... } | { ok: false, reason: 'cant-reach' |
-  'felled-by-other' | 'timeout' | ... }`), not `success` + free text, so tasks branch on reasons.
+'felled-by-other' | 'timeout' | ... }`), not `success` + free text, so tasks branch on reasons.
 - Ops wait only for their own effect. No threat checks inside an op: guards handle that.
 - Side effects inside waits become explicit loops (`burnLogs`' dialog click becomes
   `while (!xp) { const w = yield* wait(...); if (dialogOpen(w.state)) yield* send(click) }`).
@@ -236,7 +236,7 @@ Risk: full `BotWorldState` per tick may be large. Measure first; record a trimme
 (player, inventory, equipment, skills, dialog/interfaces, combat, nearby within ~15 tiles, new
 messages) delta-encoded against the previous tick if needed.
 
-*As built (Task 15):*
+_As built (Task 15):_
 
 **Measured (2026-10-10).** A 2-minute woodcutting run (fixture bot at the Lumbridge trees,
 Woodcutting 1, run through `run-task` with `--until minutes:2`), with a second, observe-mode SDK
@@ -244,12 +244,12 @@ connection capturing every state publication: 341 publications in 2.01 minutes, 
 ticks (about 1.1 publications a tick: some ticks publish a second revision). Sizes are the
 publications' JSON, gzipped as one stream:
 
-| Encoding | Per publication | Per minute | Per minute, gzipped |
-|---|---|---|---|
-| Full `BotWorldState` | 19.9 KiB | 3.3 MiB | 150 KiB |
-| `trimState` projection (15 tiles, last 10 messages) | 17.6 KiB | 2.9 MiB | 129 KiB |
-| Full, top-level keys changed since the last publication | 7.0 KiB | 1.2 MiB | 49.5 KiB |
-| Projection, same delta | 6.6 KiB | 1.1 MiB | 45.8 KiB |
+| Encoding                                                | Per publication | Per minute | Per minute, gzipped |
+| ------------------------------------------------------- | --------------- | ---------- | ------------------- |
+| Full `BotWorldState`                                    | 19.9 KiB        | 3.3 MiB    | 150 KiB             |
+| `trimState` projection (15 tiles, last 10 messages)     | 17.6 KiB        | 2.9 MiB    | 129 KiB             |
+| Full, top-level keys changed since the last publication | 7.0 KiB         | 1.2 MiB    | 49.5 KiB            |
+| Projection, same delta                                  | 6.6 KiB         | 1.1 MiB    | 45.8 KiB            |
 
 Where a state's bytes go: `nearbyLocs` 8.5 KB, `nearbyNpcs` 4.5 KB, `gameMessages` 3.4 KB,
 `skills` 1.2 KB, the rest under 1 KB each. The projection saves little because the client already
@@ -318,41 +318,41 @@ buffered.
 Each phase leaves `run-task.ts` working and every task runnable.
 
 0. **Safety net.**
-   - Lite-client `withFixtureBot` harness and `test:integration` runner.
-   - Smoke tests for every current task on fixture saves.
-   - Integration tests for the `bot.*` methods tasks use that lack them (`dropItem`,
-     `dismissBlockingUI`).
-   - Record the baseline.
-   - Note upstream's stale `combat-style-metadata` mace expectation (upstream issue or PR) and
-     the `generateSave` cwd path (small upstream PR: honour `RS_ENGINE_DIR`).
+    - Lite-client `withFixtureBot` harness and `test:integration` runner.
+    - Smoke tests for every current task on fixture saves.
+    - Integration tests for the `bot.*` methods tasks use that lack them (`dropItem`,
+      `dismissBlockingUI`).
+    - Record the baseline.
+    - Note upstream's stale `combat-style-metadata` mace expectation (upstream issue or PR) and
+      the `generateSave` cwd path (small upstream PR: honour `RS_ENGINE_DIR`).
 1. **Core + engine.**
-   - Commands, `Op`, interpreter, both drivers, sinks, `now()`.
-   - Engine drives generator steps.
-   - `async run` steps keep working through a `call` adapter, so no task changes yet.
-   - Engine unit tests.
+    - Commands, `Op`, interpreter, both drivers, sinks, `now()`.
+    - Engine drives generator steps.
+    - `async run` steps keep working through a `call` adapter, so no task changes yet.
+    - Engine unit tests.
 2. **Reference task.**
-   - Port woodcutting end to end: `chop` op, guards replace its threat handling, typed memory,
-     streak counters.
-   - Unit tests + integration smoke.
-   - Rewrite the task-author agent, the robustness/contract/code-quality lenses and
-     `conductor/README.md` around the new pattern, so new tasks are written the new way from
-     here on.
+    - Port woodcutting end to end: `chop` op, guards replace its threat handling, typed memory,
+      streak counters.
+    - Unit tests + integration smoke.
+    - Rewrite the task-author agent, the robustness/contract/code-quality lenses and
+      `conductor/README.md` around the new pattern, so new tasks are written the new way from
+      here on.
 3. **Action library + remaining tasks.**
-   - Port ops in the order above, each with op unit tests, an integration test and a parity
-     test.
-   - Port each task once its ops exist (combat, mining, fletching, firemaking, pickup, bank,
-     shop, smithing).
-   - `walkTo` last.
-   - Then remove `call`, `lib/threat.ts` waits and `bot`/`sdk` from `TaskContext`.
-   - As built (Task 14): done. No task, op or engine path reaches `bot` or `sdk`; `call`, `async
-     run`, the wall-clock step grace and `abandoned-step-error` are gone.
+    - Port ops in the order above, each with op unit tests, an integration test and a parity
+      test.
+    - Port each task once its ops exist (combat, mining, fletching, firemaking, pickup, bank,
+      shop, smithing).
+    - `walkTo` last.
+    - Then remove `call`, `lib/threat.ts` waits and `bot`/`sdk` from `TaskContext`.
+    - As built (Task 14): done. No task, op or engine path reaches `bot` or `sdk`; `call`, `async
+run`, the wall-clock step grace and `abandoned-step-error` are gone.
 4. **Recording + replay.** Measure state size, add the recorder and `replay.ts`, and have
    task-runner's failure diagnosis use replay.
-   - As built (Task 15): done; see Replay above.
+    - As built (Task 15): done; see Replay above.
 5. **Reactive sim (later).**
-   - Rules for the mechanics where timelines get painful: walking along `findPath` with real
-     collision, resource depletion/respawn, skilling yields.
-   - Add each rule only once a test needs it, and check it against integration results.
+    - Rules for the mechanics where timelines get painful: walking along `findPath` with real
+      collision, resource depletion/respawn, skilling yields.
+    - Add each rule only once a test needs it, and check it against integration results.
 
 ## Risks
 

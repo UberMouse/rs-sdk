@@ -1088,7 +1088,13 @@ export function buildWorld({ generatedFrom, areas, collision }: BuildInput): {
     const methods = resolveMethods(
         METHODS,
         {
-            world: { sites, features, crossings: reachInput.world.crossings, gates: reachInput.world.gates },
+            world: {
+                sites,
+                features,
+                crossings: reachInput.world.crossings,
+                gates: reachInput.world.gates,
+                quests: questRows,
+            },
             ...model,
             quests: graph.quests,
         },

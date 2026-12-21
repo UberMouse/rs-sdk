@@ -590,4 +590,25 @@ describe('measuredFloor (world.json)', () => {
         }
         expect(checked).toBeGreaterThan(0);
     });
+
+    test('a ranged plan run (a worn bow and arrows) has a Ranged floor, not "the gear has no combat style"', () => {
+        const model = methodModel(readGameData());
+        const floor = measuredFloor(WORLD, model);
+        const wm = WORLD.methods.find(m => m.id === 'baby-blue-dragons-taverley-ranged')!;
+        const entry = {
+            xpPerHour: { ranged: 500_000 },
+            level: { attack: 99, strength: 99, defence: 99, hitpoints: 99, prayer: 86, ranged: 90, magic: 45 },
+            worn: ['magic_shortbow', 'iron_arrow'],
+            bot: 'conductor4',
+            date: '2026-12-21',
+            hours: 0.3,
+            from: 'test',
+        };
+        const rated = floor(wm, entry, 'ranged');
+        expect(rated.xpPerHour.ranged).toBeGreaterThan(500_000);
+        expect(rated.suppliesPerHour.map(s => s.obj)).toContain('iron_arrow');
+        // The same worn gear on the melee record has no ranged floor of its own: it trains Ranged not at all.
+        const melee = WORLD.methods.find(m => m.id === 'baby-blue-dragons-taverley')!;
+        expect(() => floor(melee, entry, 'ranged')).toThrow();
+    });
 });

@@ -54,8 +54,8 @@ Decided by the conductor (survey §4):
 **Files:** `wiki/world/model/combat.ts` (new), `wiki/world/test/combat.test.ts`.
 
 - Pure functions, each citing its script (survey §1.1-§1.3, §1.6, §1.7): effective level (`level*prayer/100 + 8 +
-  style`; NPC `+9`), attack and defence rolls `eff*(bonus+64)`, the exact hit chance (`A>D ? 1-(D+2)/(2(A+1)) :
-  A/(2(D+1))`), melee max hit `(eff_str*(bonus+64)+320)/640`, the per-swing damage distribution (0..max uniform on a
+style`; NPC `+9`), attack and defence rolls `eff*(bonus+64)`, the exact hit chance (`A>D ? 1-(D+2)/(2(A+1)) :
+A/(2(D+1))`), melee max hit `(eff_str*(bonus+64)+320)/640`, the per-swing damage distribution (0..max uniform on a
   hit, 0 on a miss) capped at remaining HP, E[swings to kill] by DP over remaining HP, expected Hitpoints XP per kill
   with per-hit truncation of 13.3×d, trained-skill XP per kill by style, and combat level (§1.5).
 - Integer arithmetic where the scripts truncate.
@@ -63,7 +63,7 @@ Decided by the conductor (survey §4):
 ### Acceptance criteria
 
 - [ ] Hand-worked tests: the survey §2 hill giant rows (p 0.725 max 10, p 0.797 max 10) and E[swings]; a chicken; the
-  §1.6 NPC-on-player hill giant row (p 0.36, max 4); combat level for two profiles.
+      §1.6 NPC-on-player hill giant row (p 0.36, max 4); combat level for two profiles.
 
 ## Task 2 — Game-data readers
 
@@ -133,7 +133,7 @@ Decided by the conductor (survey §4):
 ### Acceptance criteria
 
 - [ ] Hand-worked tests on hill giants (two profiles), moss giants and chickens: ticks per kill, XP per kill, damage
-  per kill, the respawn cap with one bot.
+      per kill, the respawn cap with one bot.
 
 ## Task 7 — Methods, query and world
 

@@ -58,6 +58,21 @@ describe('cooking: the run', () => {
         expect(r.result.reason).toBe('finish: no Raw shrimps left: 3 cooked, 0 burnt');
     });
 
+    test("Cooked meat is cooked again into Burnt meat (Witch's Potion), for no XP, never a failure", async () => {
+        const w = world()
+            .player({ at: { x: 3229, z: 3197 } })
+            .skill('Cooking', 99, 13_034_431)
+            .inv('Cooked meat', 1, { id: 2142 })
+            .loc('Range', RANGE.x, RANGE.z);
+        const r = await simulate(cooking, {
+            params: { food: 'Cooked meat', area: AREA, dropBurnt: false },
+            timeline: w.series(8, (s, i) => (i < 4 ? s : s.inv('Cooked meat', 0).inv('Burnt meat', 1, { id: 2146 }))),
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.result.reason).toBe('finish: no Cooked meat left: 0 cooked, 1 burnt');
+        expect(r.sends).toEqual(['cook Cooked meat on Range']);
+    });
+
     test('cooks on the nearest of several sources and never on the quest-gated Cooking range', async () => {
         const w = kit.loc('Cooking range', 3229, 3198).loc('Fire', 3240, 3200);
         const r = await simulate(cooking, { params: PARAMS, timeline: cooks(w, [false, false, false]) });

@@ -49,8 +49,8 @@ test(
             async ({ name }) => {
                 const run = await runPlan(name, 'conductor/plans/slayer-chaeldar.ts', ['minutes:4']);
                 const detail = `${JSON.stringify(run.result)}\n${run.stderr}`;
-                expect(runsOf(run, 'rope-kalphite-lair'), detail).toBeGreaterThanOrEqual(1);
-                expect(runsOf(run, 'enter-kalphite-lair'), detail).toBeGreaterThanOrEqual(1);
+                expect(runsOf(run, 'rope'), detail).toBeGreaterThanOrEqual(1);
+                expect(runsOf(run, 'enter-ladder'), detail).toBeGreaterThanOrEqual(1);
                 expect(run.result.xpGained.Slayer, detail).toBeGreaterThan(0);
             },
             { connect: false },
