@@ -295,6 +295,20 @@ const bankCoins = (v: PlanView) => (inMorytania(v) ? 0 : (v.bank(COINS) ?? Infin
 const acquireFailed = (v: PlanView) =>
     (v.last?.status === 'failed' || v.last?.status === 'stuck') && ['gear-coins', 'gear-buy'].includes(v.last.phase);
 const keyGettable = (s: SlayerSpot, v: PlanView) => s.item === DUSTY_KEY && v.combatLevel >= JAILER_COMBAT;
+/** The phases of the Jailer errand: a key that is still missing after one of them is not coming from the bank. */
+const KEY_ERRAND_PHASES = ['key-jailer', 'key-velrak', 'key-cell'];
+/** The bank holds a Dusty key the pack lacks (a key is never used up: the gate only checks it). */
+const keyInBank = (s: SlayerSpot, v: PlanView) => s.item === DUSTY_KEY && !held(v, s.item) && (v.bank(s.item) ?? 0) > 0;
+/**
+ * The spot's Dusty key is not in the pack but the bank holds one: a restock fetches it instead of the Jailer errand (~900 ticks and a
+ * fight that may find no Jailer). Once only: not again right after a restock (done or failed) or after a phase of the errand, which
+ * means the pack still lacks the key (the bank read is stale or the pack had no slot) and the errand takes over. That bounds the
+ * detour to one restock per errand attempt; `key-jailer`'s own fail streak bounds the errand.
+ */
+const keyBanked = (s: SlayerSpot, v: PlanView) =>
+    keyInBank(s, v) &&
+    !v.lastFailed(RESTOCK_PHASE, ...KEY_ERRAND_PHASES) &&
+    !v.lastDone(RESTOCK_PHASE, ...KEY_ERRAND_PHASES);
 /** Inside the spot's dungeon, or past the gate that took the pass, the way in has been paid for: what it used up is not needed. */
 const carryUsed = (s: SlayerSpot, v: PlanView, item: string) =>
     s.ladder !== undefined &&
@@ -324,6 +338,7 @@ const feeDue = (s: SlayerSpot, v: PlanView) =>
 const entryCoins = (s: SlayerSpot, v: PlanView) => feeDue(s, v) + isleFare(s, v);
 /** The way into a ladder spot's dungeon needs what the pack lacks: an axe for the vines, the coins of the fee and the fares. */
 const carryDue = (s: SlayerSpot, v: PlanView) =>
+    keyBanked(s, v) ||
     (s.carry ?? []).some(i => v.inv(i) === 0 && !carryUsed(s, v, i)) ||
     v.inv(COINS) < entryCoins(s, v) ||
     (s.ladder?.axe === true && !insideLadder(s.ladder, v) && !hasAxe(v));
@@ -505,7 +520,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         !parked(s, v) &&
         !lossParked(s, v) &&
         (s.slayer === undefined || v.level('Slayer') >= s.slayer) &&
-        (s.item === undefined || held(v, s.item) || keyGettable(s, v)) &&
+        (s.item === undefined || held(v, s.item) || keyGettable(s, v) || keyBanked(s, v)) &&
         (s.gear ?? []).every(g => gearGettable(g, v)) &&
         (s.quest === undefined || (v.questDone(s.quest) && !denied(v))) &&
         // The bank is unknown until seen open (`bankHasFood`'s convention): the restock finds out.
@@ -548,7 +563,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
     };
     const keyDue = (v: PlanView) => {
         const s = spotOf(v);
-        return s?.item === DUSTY_KEY && ready(s, v) && v.inv(s.item) === 0;
+        return s?.item === DUSTY_KEY && ready(s, v) && v.inv(s.item) === 0 && !keyBanked(s, v);
     };
 
     // --- Banks ------------------------------------------------------------------------------------------------------
@@ -619,7 +634,10 @@ export function slayerRules(spec: SlayerPlanSpec) {
     const foodTake = (v: PlanView, id: BankId) => {
         const wanted = takeAt(id);
         const carry = carryAt(id);
-        const toWithdraw = TELEPORT_RUNES.filter(r => v.inv(r.item) === 0 && (v.bank(r.item) ?? 0) > 0).length;
+        // The Dusty key the restock withdraws takes a slot too: whenever this bank serves a key spot, the pack lacks the key and the bank holds one.
+        const keySlot = spec.spots.some(s => s.bank === id && keyInBank(s, v)) ? 1 : 0;
+        const toWithdraw =
+            TELEPORT_RUNES.filter(r => v.inv(r.item) === 0 && (v.bank(r.item) ?? 0) > 0).length + keySlot;
         const runesHeld = TELEPORT_RUNES.some(r => v.inv(r.item) > 0);
         // Reserve a slot for the vines' axe while this bank serves a ladder spot that needs one (as `carryDue` tests) and none is held: a pack of fish, the Dragonfire shield and the staff left it none.
         const axeSlot = spec.spots.some(sp => sp.bank === id && sp.ladder?.axe === true) && !hasAxe(v) ? 1 : 0;
@@ -661,6 +679,10 @@ export function slayerRules(spec: SlayerPlanSpec) {
                 })),
                 ...FOOD.map(item => ({ item, count: take, upTo: true, fillTo: { items: FOOD, count: take } })),
                 ...carry.map(item => ({ item, count: 1, upTo: true, fillTo: { items: [item], count: 1 } })),
+                // The Dusty key a bank holds (the bank task skips it when it has none), kept in the pack by KEEP.
+                ...(here.some(s => s.item === DUSTY_KEY)
+                    ? [{ item: DUSTY_KEY, count: 1, upTo: true, fillTo: { items: [DUSTY_KEY], count: 1 } }]
+                    : []),
                 ...(coins > 0
                     ? [{ item: COINS, count: coins, upTo: true, fillTo: { items: [COINS], count: coins } }]
                     : []),

@@ -605,6 +605,54 @@ describe('Taverley: the Dusty key', () => {
         expect(chosen(vannaka, view({ ...task, pack: ['Jail key'], ran: { 'key-cell': 1 } }))).toBe('key-velrak');
         expect(chosen(vannaka, view({ ...task, key: true }))).toBe('fight-sparse');
     });
+
+    test('a key in the bank is fetched by a restock, not fetched again from the Jailer', () => {
+        const banked = { ...task, bankItems: { 'Dusty key': 1 } };
+        expect(chosen(vannaka, view(banked))).toBe('restock');
+        const restock = phaseOf(vannaka, 'restock').params as (v: PlanView) => { withdraw: { item: string }[] };
+        expect(restock(view(banked)).withdraw.map(w => w.item)).toContain('Dusty key');
+        // After that restock the key is in the pack, and the fight is on.
+        expect(chosen(vannaka, view({ ...banked, key: true }))).toBe('fight-sparse');
+    });
+
+    test('a restock that did not bring the key, or an errand phase after it, never chooses restock again', () => {
+        const banked = { ...task, bankItems: { 'Dusty key': 1 } };
+        for (const phase of ['restock', 'key-jailer', 'key-cell', 'key-velrak'])
+            for (const status of ['done', 'failed'] as const)
+                expect(chosen(vannaka, view({ ...banked, last: { phase, status } })), `${phase} ${status}`).not.toBe(
+                    'restock',
+                );
+        expect(chosen(vannaka, view({ ...banked, last: { phase: 'key-jailer', status: 'failed' } }))).toBe(
+            'key-jailer',
+        );
+    });
+
+    test('the fish take leaves a slot for the banked key, and none when the key is held or the bank has none', () => {
+        const pack = ['Coins', 'Dramen staff', 'Enchanted gem', 'Dragonfire shield'];
+        const take = (o: Opts) =>
+            (paramsOf(vannaka, view({ ...task, fish: 2, bankFish: 40, pack, ...o })).withdraw as Withdraw[]).find(
+                w => w.item === 'Lobster',
+            )!.fillTo.count;
+        // 28 slots, the four kept items, the key and the two reserved: 21 fish; the take is otherwise 24.
+        expect(take({ bankItems: { 'Dusty key': 1, Lobster: 40 } })).toBe(21);
+        expect(take({ bankItems: { Lobster: 40 } })).toBe(24);
+        expect(take({ key: true, pack: [...pack, 'Dusty key'], bankItems: { 'Dusty key': 1, Lobster: 40 } })).toBe(24);
+        // The slot is reserved even once the once-only guard has sent the bot to the errand.
+        expect(
+            take({ bankItems: { 'Dusty key': 1, Lobster: 40 }, last: { phase: 'key-jailer', status: 'failed' } }),
+        ).toBe(21);
+    });
+
+    test('the restock withdraws no Dusty key at a bank that serves no key spot', () => {
+        const withdraw = restockParams({}).withdraw as Withdraw[];
+        expect(withdraw.map(w => w.item)).not.toContain('Dusty key');
+    });
+
+    test('a restock that did not bring the key leaves the Jailer errand, not a loop', () => {
+        const banked = { ...task, bankItems: { 'Dusty key': 1 } };
+        expect(chosen(vannaka, view({ ...banked, last: { phase: 'restock', status: 'done' } }))).toBe('key-jailer');
+        expect(chosen(vannaka, view({ ...banked, last: { phase: 'restock', status: 'failed' } }))).toBe('key-jailer');
+    });
 });
 
 describe('the Slayer Tower and Canifis', () => {
@@ -1871,13 +1919,17 @@ describe('the slow-task skip (lib/slayer/yield.ts)', () => {
         const v = skipVerdict('rockslugs', 67)!;
         expect(v.skip).toBe(true);
         expect(v.rate).toBeCloseTo(4.09, 1);
-        expect(v.floor).toBeCloseTo(4.9, 1);
+        expect(v.floor).toBeCloseTo(6.0, 1);
         for (const kills of [55, 67, 85]) expect(skipVerdict('rockslugs', kills)!.skip, `${kills}`).toBe(true);
         // A short task never pays for the detour: the reroll and a Turael task cost more than the fight's shortfall.
         expect(skipVerdict('rockslugs', 30)!.skip).toBe(false);
-        for (const kind of ['cockatrice', 'pyrefiends', 'lesser demons', 'greater demons'])
+        // Black demons (12.8 xp/tick) and the Brimhaven kinds are fought at any length Chaeldar gives: fire giants (7.7 over a whole task of 55-85) only just clear the floor.
+        for (const kind of ['cockatrice', 'pyrefiends', 'lesser demons', 'greater demons', 'black demons'])
             for (const kills of [10, 40, 70, 120])
                 expect(skipVerdict(kind, kills)!.skip, `${kind} ${kills}`).toBe(false);
+        for (const kills of [55, 70, 85])
+            expect(skipVerdict('fire giants', kills)!.skip, `fire giants ${kills}`).toBe(false);
+        expect(skipVerdict('fire giants', 85)!.rate).toBeCloseTo(7.8, 1);
         expect(skipVerdict('basilisks', 70)).toBeUndefined();
         expect(skipVerdict('rockslugs', 0)).toBeUndefined();
     });
@@ -1888,7 +1940,7 @@ describe('the slow-task skip (lib/slayer/yield.ts)', () => {
         const note = paramsOf(chaeldar, v);
         expect(note).toMatchObject({ master: 'Turael', reroll: true });
         expect(note.note).toMatch(
-            /^\[slayer-skip\] rockslugs x67: 4\.1 xp\/tick \(18090 xp in 4421 ticks\) under the 4\.9 floor/,
+            /^\[slayer-skip\] rockslugs x67: 4\.1 xp\/tick \(18090 xp in 4421 ticks\) under the 6\.0 floor/,
         );
         expect(chosen(chaeldar, slugs({ kills: 30, at: [2799, 10018], pack: [[BAG_OF_SALT.item, 30]] }))).toBe('fight');
         // The same long task at the spot with the salt, away from the master: still skipped (the decision does not depend on where the bot is).
