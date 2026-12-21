@@ -1137,6 +1137,22 @@ describe('the Brimhaven Dungeon: fire giants, greater demons and bronze dragons'
         expect(swordfish.count).toBe(21);
     });
 
+    test('the fish leave a slot for the axe too when the pack also holds the four teleport runes', () => {
+        const withRunes = view({
+            ...dock,
+            task: 'Bronze Dragons',
+            coins: 100,
+            pack: ['Dragonfire shield', 'Dramen staff', 'Enchanted gem', 'Coins', ...TELEPORT_RUNES.map(r => r.item)],
+            bankItems: { 'Steel axe': 1 },
+        });
+        expect(chosen(chaeldar, withRunes)).toBe('restock');
+        const swordfish = (paramsOf(chaeldar, withRunes).withdraw as { item: string; count: number }[]).find(
+            w => w.item === 'Swordfish',
+        )!;
+        // 28 slots less the eight held (shield, staff, gem, coins, four runes), the axe and the two reserved ones.
+        expect(swordfish.count).toBe(17);
+    });
+
     test('the entry coins are the fee and both fares, and the axe is any of the bank axes', () => {
         const ladder = spotOfKey('fire giants').ladder!;
         expect(ladder.fee!.coins).toBe(875);
