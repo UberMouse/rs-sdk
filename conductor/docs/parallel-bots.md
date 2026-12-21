@@ -307,21 +307,26 @@ Measured 2026-12-22: worker `rrspike5` loaded from `lib:mining-iron-99`, `mining
 the probes under `nice -n 10`. Machine load was 7-14 (of 16 cores) throughout, so the numbers are pessimistic for a
 quieter machine.
 
-| NODE_TICKRATE | measured tickMs (run-task / gateway ticks over wall) | engine cycle p50 / p95 / max (ms) | cycle p95 / tick | run-task skipped ticks | state inter-arrival p50 / p95 / max (ms) | loadavg before / after (1 min) | forced logouts | verdict           |
-| ------------- | ---------------------------------------------------- | --------------------------------- | ---------------- | ---------------------- | ---------------------------------------- | ------------------------------ | -------------- | ----------------- |
-| 100           | 100 (tick counter: 99.99 ms/tick over 3049 ticks)    | 15 / 19 / 36                      | 19%              | 0 of 3001              | 105 / 115 / 154                          | 11.0 / 8.4                     | 0              | healthy           |
-| 50            | 50 (tick counter: 50.00 ms/tick over 6099 ticks)     | 16 / 21 / 39                      | 42%              | 0 of 6001              | 45 / 68 / 83                             | 9.8 / 7.4                      | 0              | not shown healthy |
+| NODE_TICKRATE | measured tickMs (run-task / gateway ticks over wall) | engine cycle p50 / p95 / max (ms) | cycle p95 / tick | run-task skipped ticks | state inter-arrival p50 / p95 / max (ms) | loadavg before / after (1 min) | forced logouts | verdict                                            |
+| ------------- | ---------------------------------------------------- | --------------------------------- | ---------------- | ---------------------- | ---------------------------------------- | ------------------------------ | -------------- | -------------------------------------------------- |
+| 100           | 100 (tick counter: 99.99 ms/tick over 3049 ticks)    | 15 / 19 / 36                      | 19%              | 0 of 3001              | 105 / 115 / 154                          | 11.0 / 8.4                     | 0              | engine ok; run-task half not evaluated             |
+| 50            | 50 (tick counter: 50.00 ms/tick over 6099 ticks)     | 16 / 21 / 39                      | 42%              | 0 of 6001              | 45 / 68 / 83                             | 9.8 / 7.4                      | 0              | engine ok; run-task half not evaluated; less slack |
 
 The env is honoured per instance: the measured tickMs follows `NODE_TICKRATE` (run-task reported `tickMs` 100 and 50).
 No state update was ever dropped by run-task (its `.ticks.ndjson.gz` has every tick, none skipped) and the engine's
 window reported `overBudget` 0 on both.
 
-**Chosen shadow tick: 100 ms.** At 50 ms the engine rule holds (cycle p95 21 ms is 42% of the tick, under 50%, but with
-max 39 ms of the 50), yet the run-task half of the rule cannot be shown to hold: state updates reach an observer
-with p95 68 ms (136% of the tick; at 100 ms 115 ms, 115%, so the lag is already about a tick wide at 100 and
-the lite client's per-tick push has little slack at 50), and the 50 ms run had one task-level fault ("mine failed:
-timed out waiting for ore from rock") that the 100 ms run did not (a single occurrence, not repeated, so it
-is a flag and not a finding). Below 50 ms is out (the lite client's TICK_MS is 20 ms, too coarse for it). The engine itself would take 50.
+**Chosen shadow tick: 100 ms** (the conservative setting; 50 ms stays open). The rule's engine half passes at both
+ticks (cycle p95 19% of the tick at 100, 42% at 50). The run-task half could NOT be evaluated for either row: no
+per-tick processing time is recorded. The state inter-arrival column is only a relative indicator (it includes push
+jitter, so the 50% rule is not applied to it): there is less slack at 50 (p95 68 ms against a 50 ms tick) than at 100
+(115 ms against 100 ms). The 50 ms run also logged one "mine failed: timed out waiting for ore from rock"
+(`conductor/runs/rrspike5/2026-12-21T12-50-50-799Z-mining.ndjson`, line 11), a single unrepeated occurrence the 100 ms
+run did not have. On that basis 100 is chosen, and 50 stays open until run-task per-tick timing is recorded.
+Below 50 ms is out (the lite client's `TICK_MS` is 20 ms, `server/webclient/src/lite/runner.ts` line 29).
+
+Follow-up: record per-tick processing time in run-task (timestamp at state receipt and at step completion in the
+`.ticks.ndjson.gz` log), then re-run this spike at 50 ms to evaluate the run-task half.
 
 How measured, and what could not be:
 
