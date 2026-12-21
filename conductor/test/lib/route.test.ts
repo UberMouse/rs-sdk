@@ -1,0 +1,548 @@
+import { describe, expect, test } from 'bun:test';
+import { z } from 'zod/v4';
+import type { BotAction, BotWorldState } from '../../../sdk/types';
+import { type Effect, TimelineDriver } from '../../core/drivers/timeline';
+import { send, wait } from '../../core/op';
+import { definePlan, phase, type PlanDef, type PlanResult } from '../../lib/plan';
+import {
+    defineRoute,
+    effectivePlan,
+    type Leg,
+    type LegRun,
+    nextLeg,
+    type RouteDeps,
+    type RouteResult,
+    routeReadsBank,
+    routeView,
+    routeWarnings,
+    runRoute,
+} from '../../lib/route';
+import { defineTask, type TaskStatus } from '../../lib/task';
+import { countItems } from '../../lib/util';
+import shopTask from '../../tasks/shop';
+import { act } from '../core/fixtures';
+import { simulatePlan } from '../simulate';
+import { world } from '../world';
+
+const LOGS = /^Logs$/;
+const logs = (s: BotWorldState) => countItems(s, LOGS);
+
+/** A log a send, until stopped. */
+const chop = defineTask({
+    name: 'chop',
+    description: 'route test producer',
+    params: z.object({}),
+    steps: [
+        {
+            name: 'chop',
+            when: () => true,
+            *run(ctx) {
+                const n = logs(ctx.state());
+                yield* send(act('chop'));
+                const w = yield* wait('a log', s => logs(s) > n, 5);
+                if (w.kind === 'timeout') return { fail: 'no log' };
+            },
+        },
+    ],
+});
+
+const addLog = (action: BotAction): Effect | undefined =>
+    action.reason === 'chop'
+        ? s =>
+              world(s)
+                  .inv('Logs', logs(s) + 1)
+                  .build()
+        : undefined;
+
+const chopPlan = (name = 'chop-forever'): PlanDef => definePlan({ name, phases: [phase(chop, {})] });
+
+const level = (skill: string, n: number) => (v: { level(s: string): number }) => v.level(skill) >= n;
+
+/** A plan result with the fields the route reads; the rest are a task result's empties. */
+function planResult(status: TaskStatus, reason: string, extra: Partial<PlanResult> = {}): PlanResult {
+    return {
+        task: 'plan',
+        bot: 'tester',
+        runId: 'run',
+        status,
+        reason,
+        params: {},
+        durationMs: 0,
+        loops: 0,
+        stepRuns: {},
+        lastStep: null,
+        xpGained: {},
+        levelsGained: {},
+        inventoryDelta: {},
+        finalPos: null,
+        hp: null,
+        inCombat: null,
+        screenshots: [],
+        logFile: '/logs/run.ndjson',
+        phases: [],
+        recent: [],
+        ...extra,
+    };
+}
+
+const BASE = world().tick(100).skill('Attack', 1).skill('Mining', 1).skill('Smithing', 1).skill('Magic', 1);
+
+/**
+ * Deps over one mutable state: each leg or prep run applies its scripted effect (by name) to the state, moves the
+ * tick on by 50 and ends with its scripted result. Records every effect the route caused, in order.
+ */
+function scripted(
+    start: BotWorldState,
+    runs: Record<string, { to?: (s: BotWorldState) => BotWorldState; result?: PlanResult }>,
+    over: Partial<RouteDeps> = {},
+) {
+    let state = start;
+    const calls: string[] = [];
+    const runOne = async (lr: LegRun) => {
+        const name = lr.prepFor ? `${lr.prepFor}/${lr.leg.name}` : lr.leg.name;
+        calls.push(`run ${name}`);
+        const script = runs[name] ?? {};
+        state = { ...(script.to?.(state) ?? state), tick: state.tick + 50 };
+        return script.result ?? planResult('done', 'plan until met', { runId: `run-${name}` });
+    };
+    const deps: RouteDeps = {
+        bot: 'tester',
+        tickMs: 200,
+        stops: [],
+        plan: spec => chopPlan(spec.plan ?? 'draft'),
+        readView: () => routeView(state, null),
+        runLeg: runOne,
+        runPrep: runOne,
+        appendJournal: row => void calls.push(`journal ${row.leg}`),
+        epilogue: r => void calls.push(`epilogue ${r.runId}`),
+        ...over,
+    };
+    return { deps, calls, state: () => state };
+}
+
+const setLevel = (skill: string, n: number) => (s: BotWorldState) => world(s).skill(skill, n).build();
+
+const LEGS: Leg[] = [
+    { name: 'attack', plan: 'attack-plan', until: level('Attack', 10) },
+    { name: 'mining', plan: 'mining-plan', until: level('Mining', 10) },
+    { name: 'smithing', plan: 'smithing-plan', until: level('Smithing', 10) },
+];
+
+describe('defineRoute', () => {
+    test('a leg names exactly one thing to run, unless it is a skip placeholder', () => {
+        expect(() => defineRoute({ name: 'r', legs: [{ name: 'a', until: () => true }] })).toThrow(/exactly one/);
+        expect(() =>
+            defineRoute({ name: 'r', legs: [{ name: 'a', plan: 'p', draft: 'd.ts', until: () => true }] }),
+        ).toThrow(/exactly one/);
+        expect(defineRoute({ name: 'r', legs: [{ name: 'a', until: () => true, skip: 'later' }] }).legs).toHaveLength(
+            1,
+        );
+    });
+
+    test('leg names are distinct', () => {
+        const leg = { name: 'a', plan: 'p', until: () => true };
+        expect(() => defineRoute({ name: 'r', legs: [leg, leg] })).toThrow(/used twice/);
+    });
+});
+
+describe('nextLeg', () => {
+    test('resume starts at the first unmet leg, the ones before skipped as until met', () => {
+        const view = routeView(BASE.skill('Attack', 20).build(), null);
+        const { skipped, pending } = nextLeg(LEGS, view);
+        expect(skipped.map(s => [s.leg.name, s.reason])).toEqual([['attack', 'until met']]);
+        expect(pending.map(l => l.name)).toEqual(['mining', 'smithing']);
+    });
+
+    test('from forces the start leg though an earlier one is unmet', () => {
+        const { skipped, pending } = nextLeg(LEGS, routeView(BASE.build(), null), 'smithing');
+        expect(skipped.map(s => s.leg.name)).toEqual(['attack', 'mining']);
+        expect(skipped[0]!.reason).toMatch(/before --from smithing/);
+        expect(pending.map(l => l.name)).toEqual(['smithing']);
+        expect(() => nextLeg(LEGS, routeView(BASE.build(), null), 'fishing')).toThrow(/no leg "fishing"/);
+    });
+
+    test('a skip leg never counts as unmet', () => {
+        const legs: Leg[] = [{ name: 'herblore', until: () => false, skip: 'not written' }, ...LEGS];
+        const view = routeView(BASE.skill('Attack', 20).build(), null);
+        const { skipped, pending } = nextLeg(legs, view);
+        expect(skipped.map(s => [s.leg.name, s.reason])).toEqual([
+            ['herblore', 'not written'],
+            ['attack', 'until met'],
+        ]);
+        expect(pending[0]!.name).toBe('mining');
+    });
+});
+
+describe('runRoute', () => {
+    test('runs the pending legs back to back, the met ones skipped, and completes', async () => {
+        const route = defineRoute({ name: 'r', legs: LEGS });
+        const { deps, calls } = scripted(BASE.skill('Attack', 20).build(), {
+            mining: { to: setLevel('Mining', 10) },
+            smithing: { to: setLevel('Smithing', 10) },
+        });
+        const r = await runRoute(route, deps);
+        expect(r.stop).toEqual({
+            kind: 'complete',
+            leg: null,
+            reason: 'every leg done or skipped',
+            resume: expect.any(String),
+        });
+        expect(r.status).toBe('done');
+        expect(r.legs.map(l => [l.leg, l.status, l.reason])).toEqual([
+            ['attack', 'skipped', 'until met'],
+            ['mining', 'done', 'plan until met'],
+            ['smithing', 'done', 'plan until met'],
+        ]);
+        // each leg's journal line is written before the next leg starts; a clean done leg runs no epilogue
+        expect(calls).toEqual(['run mining', 'journal mining', 'run smithing', 'journal smithing']);
+        expect(r.ticks).toBe(100);
+        expect(r.legs[1]!.ticks).toBe(50);
+    });
+
+    test('requires-unmet stops before anything acts: no leg, no prep, no epilogue, no journal', async () => {
+        const route = defineRoute({
+            name: 'r',
+            legs: [
+                {
+                    name: 'mining',
+                    plan: 'mining-plan',
+                    until: level('Mining', 10),
+                    requires: { 'Attack 60+': level('Attack', 60) },
+                    prep: [{ name: 'kit', plan: 'kit-plan', until: () => false }],
+                },
+            ],
+        });
+        const { deps, calls, state } = scripted(BASE.build(), {});
+        const before = state();
+        const r = await runRoute(route, deps);
+        expect(calls).toEqual([]);
+        expect(state()).toBe(before);
+        expect(r.stop.kind).toBe('requires-unmet');
+        expect(r.stop.leg).toBe('mining');
+        expect(r.stop.reason).toContain('Attack 60+');
+        expect(r.status).toBe('failed');
+        expect(r.legs).toEqual([]);
+    });
+
+    test('a failed leg stops the route and the next leg never runs', async () => {
+        const route = defineRoute({ name: 'r', legs: LEGS });
+        const { deps, calls } = scripted(BASE.build(), {
+            attack: { result: planResult('failed', 'phase fight failed 3 times', { runId: 'run-attack' }) },
+        });
+        const r = await runRoute(route, deps);
+        expect(r.stop).toMatchObject({ kind: 'failed', leg: 'attack', reason: 'phase fight failed 3 times' });
+        expect(r.status).toBe('failed');
+        expect(calls).toEqual(['run attack', 'journal attack', 'epilogue run-attack']);
+        expect(r.legs.map(l => l.leg)).toEqual(['attack']);
+    });
+
+    test('a stuck leg stops the route with kind stuck', async () => {
+        const route = defineRoute({ name: 'r', legs: LEGS });
+        const { deps } = scripted(BASE.build(), { attack: { result: planResult('stuck', 'no progress') } });
+        const r = await runRoute(route, deps);
+        expect(r.stop.kind).toBe('stuck');
+        expect(r.status).toBe('stuck');
+    });
+
+    test('a plan prep end carries its code into the leg row and the stop', async () => {
+        const route = defineRoute({ name: 'r', legs: LEGS });
+        const { deps } = scripted(BASE.build(), {
+            attack: { result: planResult('failed', 'plan needs 1 Pot (held 0)', { code: 'plan-needs' }) },
+        });
+        const r = await runRoute(route, deps);
+        expect(r.stop).toMatchObject({
+            kind: 'failed',
+            code: 'plan-needs',
+            reason: 'plan-needs: plan needs 1 Pot (held 0)',
+        });
+        expect(r.legs[0]!.code).toBe('plan-needs');
+    });
+
+    test('leg-incomplete when the plan ends done with the leg until unmet', async () => {
+        const route = defineRoute({ name: 'r', legs: LEGS });
+        const { deps, calls } = scripted(BASE.build(), {
+            attack: { result: planResult('done', 'nothing left to do: fight done (out of food)') },
+        });
+        const r = await runRoute(route, deps);
+        expect(r.stop).toMatchObject({ kind: 'leg-incomplete', leg: 'attack' });
+        expect(r.stop.reason).toContain('out of food');
+        expect(calls).not.toContain('run mining');
+    });
+
+    test('prep runs only when the leg is pending and the prep until is unmet', async () => {
+        const prepped: Leg[] = [
+            {
+                name: 'attack',
+                plan: 'attack-plan',
+                until: level('Attack', 10),
+                prep: [{ name: 'kit', plan: 'kit-plan', until: v => v.held('Bronze sword') > 0 }],
+            },
+            {
+                name: 'mining',
+                plan: 'mining-plan',
+                until: level('Mining', 10),
+                prep: [
+                    { name: 'pickaxe', plan: 'kit-plan', until: v => v.held('Bronze pickaxe') > 0 },
+                    { name: 'coins', plan: 'kit-plan', until: v => v.coins >= 100 },
+                ],
+            },
+        ];
+        const route = defineRoute({ name: 'r', legs: prepped });
+        const { deps, calls } = scripted(BASE.skill('Attack', 20).inv('Bronze pickaxe').build(), {
+            'mining/coins': { to: s => world(s).inv('Coins', 100).build() },
+            mining: { to: setLevel('Mining', 10) },
+        });
+        const r = await runRoute(route, deps);
+        // attack is met, so its prep never runs; the pickaxe is held, so only the coins prep runs
+        expect(calls).toEqual(['run mining/coins', 'journal mining/coins', 'run mining', 'journal mining']);
+        expect(r.legs.map(l => l.leg)).toEqual(['attack', 'mining/coins', 'mining']);
+        expect(r.stop.kind).toBe('complete');
+    });
+
+    test('a failed prep stops the route prep-failed before the leg', async () => {
+        const route = defineRoute({
+            name: 'r',
+            legs: [{ ...LEGS[0]!, prep: [{ name: 'kit', plan: 'kit-plan', until: () => false }] }],
+        });
+        const { deps, calls } = scripted(BASE.build(), {
+            'attack/kit': {
+                result: planResult('failed', 'plan kit: no Bronze sword in the bank', { code: 'plan-kit' }),
+            },
+        });
+        const r = await runRoute(route, deps);
+        expect(r.stop).toMatchObject({ kind: 'prep-failed', leg: 'attack', code: 'plan-kit' });
+        expect(calls).not.toContain('run attack');
+    });
+
+    test('a skip leg is reported with its reason and the route goes on', async () => {
+        const route = defineRoute({
+            name: 'r',
+            legs: [LEGS[0]!, { name: 'herblore', until: () => false, skip: 'herblore plan not written yet' }, LEGS[1]!],
+        });
+        const { deps, calls } = scripted(BASE.build(), {
+            attack: { to: setLevel('Attack', 10) },
+            mining: { to: setLevel('Mining', 10) },
+        });
+        const r = await runRoute(route, deps);
+        expect(r.legs.map(l => [l.leg, l.status, l.reason])).toEqual([
+            ['attack', 'done', 'plan until met'],
+            ['herblore', 'skipped', 'herblore plan not written yet'],
+            ['mining', 'done', 'plan until met'],
+        ]);
+        expect(calls).not.toContain('run herblore');
+        expect(r.stop.kind).toBe('complete');
+    });
+
+    test('maxTicks reaches the leg as a ticks stop, and the route counts its own --until across legs', async () => {
+        const route = defineRoute({ name: 'r', legs: LEGS.map(l => ({ ...l, maxTicks: 1000 })) });
+        const seen: LegRun[] = [];
+        const { deps } = scripted(BASE.build(), {
+            attack: { to: setLevel('Attack', 10) },
+            mining: { result: planResult('done', 'reached 20 ticks') },
+        });
+        const r = await runRoute(route, {
+            ...deps,
+            stops: [{ kind: 'ticks', ticks: 70 }],
+            runLeg: lr => (seen.push(lr), deps.runLeg(lr)),
+        });
+        expect(seen[0]!.stops).toEqual([
+            { kind: 'ticks', ticks: 1000 },
+            { kind: 'ticks', ticks: 70 },
+        ]);
+        // the attack leg took 50 ticks: 20 are left for mining, which then hits the route stop
+        expect(seen[1]!.stops).toEqual([
+            { kind: 'ticks', ticks: 1000 },
+            { kind: 'ticks', ticks: 20 },
+        ]);
+        expect(r.stop).toMatchObject({ kind: 'cap', leg: 'mining', reason: 'reached 20 ticks' });
+    });
+
+    test('route stops in minutes are refused', async () => {
+        const { deps } = scripted(BASE.build(), {});
+        await expect(
+            runRoute(defineRoute({ name: 'r', legs: LEGS }), { ...deps, stops: [{ kind: 'minutes', minutes: 1 }] }),
+        ).rejects.toThrow(/ticks/);
+    });
+
+    test('killed between legs stops the route killed, and the kill path adds up the legs so far', async () => {
+        let killed = false;
+        let soFar: ((reason: string) => RouteResult) | undefined;
+        const { deps } = scripted(BASE.build(), { attack: { to: setLevel('Attack', 10) } });
+        const r = await runRoute(defineRoute({ name: 'r', legs: LEGS }), {
+            ...deps,
+            killed: () => killed,
+            onKillable: f => (soFar = f),
+            runLeg: async lr => {
+                const out = await deps.runLeg(lr);
+                killed = true;
+                return out;
+            },
+        });
+        expect(r.stop).toMatchObject({ kind: 'killed', leg: 'mining' });
+        expect(r.status).toBe('stopped');
+        expect(soFar!('SIGTERM').legs.map(l => l.leg)).toEqual(['attack']);
+    });
+});
+
+describe('runRoute with runPlan', () => {
+    const PLANS: Record<string, PlanDef> = { 'chop-forever': chopPlan() };
+
+    /** Each leg runs its effective plan through the real runPlan on one scripted world. */
+    function realDeps(driver: TimelineDriver): RouteDeps {
+        const runOne = async (lr: LegRun) => (await simulatePlan(lr.def, { driver, stops: lr.stops })).result;
+        return {
+            bot: 'tester',
+            stops: [],
+            plan: spec => PLANS[spec.plan!]!,
+            readView: () => routeView(driver.state(), null),
+            runLeg: runOne,
+            runPrep: runOne,
+            appendJournal: () => {},
+        };
+    }
+
+    test("the leg's until ends the plan done through the plan's own end", async () => {
+        const driver = new TimelineDriver([BASE.build()], { react: addLog });
+        const { def, stops } = effectivePlan(PLANS['chop-forever']!, {
+            name: 'logs',
+            plan: 'chop-forever',
+            until: v => v.inv('Logs') >= 3,
+        });
+        const { result } = await simulatePlan(def, { driver, stops });
+        expect(result.status).toBe('done');
+        expect(result.reason).toBe('plan until met');
+        expect(logs(driver.state())).toBe(3);
+    });
+
+    test('legs hand over on their until and the route completes', async () => {
+        const driver = new TimelineDriver([BASE.build()], { react: addLog });
+        const route = defineRoute({
+            name: 'r',
+            legs: [
+                { name: 'two', plan: 'chop-forever', until: v => v.inv('Logs') >= 2 },
+                { name: 'five', plan: 'chop-forever', until: v => v.inv('Logs') >= 5 },
+            ],
+        });
+        const r = await runRoute(route, realDeps(driver));
+        expect(r.stop.kind).toBe('complete');
+        expect(r.legs.map(l => [l.leg, l.status, l.reason])).toEqual([
+            ['two', 'done', 'plan until met'],
+            ['five', 'done', 'plan until met'],
+        ]);
+        expect(logs(driver.state())).toBe(5);
+    });
+
+    test('a leg that hits its maxTicks stops the route cap', async () => {
+        const driver = new TimelineDriver([BASE.build()], { react: addLog });
+        const route = defineRoute({
+            name: 'r',
+            legs: [{ name: 'many', plan: 'chop-forever', until: v => v.inv('Logs') >= 27, maxTicks: 6 }],
+        });
+        const r = await runRoute(route, realDeps(driver));
+        expect(r.stop).toMatchObject({ kind: 'cap', leg: 'many', reason: 'reached 6 ticks' });
+        expect(r.status).toBe('stopped');
+        expect(r.legs[0]!.status).toBe('done');
+    });
+
+    test('the RESULT has the shape of the design block', async () => {
+        const driver = new TimelineDriver([BASE.build()], { react: addLog });
+        const route = defineRoute({
+            name: 'r',
+            legs: [{ name: 'two', plan: 'chop-forever', until: v => v.inv('Logs') >= 2 }],
+        });
+        const r = await runRoute(route, { ...realDeps(driver), tickMs: 200 });
+        expect(Object.keys(r).sort()).toEqual(
+            ['task', 'status', 'bot', 'tickMs', 'stop', 'legs', 'ticks', 'idleTicksBetweenLegs', 'watchdog'].sort(),
+        );
+        expect(r.task).toBe('route:r');
+        expect(Object.keys(r.stop).sort()).toEqual(['kind', 'leg', 'reason', 'resume']);
+        expect(r.legs[0]).toMatchObject({
+            leg: 'two',
+            plan: 'chop-forever',
+            status: 'done',
+            ticksIdle: 0,
+            runId: 'plan-1',
+            logFile: '/logs/plan-1.ndjson',
+            reason: 'plan until met',
+            xpGained: {},
+        });
+        expect(r.legs[0]!.ticks).toBeGreaterThan(0);
+        expect(r.legs[0]!.timeShare?.total).toBeGreaterThan(0);
+        expect(JSON.parse(JSON.stringify(r))).toEqual(r);
+    });
+});
+
+/** Coins banked, read through a helper the predicate's own text does not show. */
+const banked = (v: { bank(i: string): number | undefined }) => v.bank('Coins') ?? 0;
+
+/** A resolver over these plans. */
+const resolve = (plans: Record<string, PlanDef>) => (spec: { plan?: string }) =>
+    spec.plan && plans[spec.plan] ? { def: plans[spec.plan]! } : undefined;
+
+describe('routeReadsBank', () => {
+    test('true when a pending leg reads the bank, false when only met legs do', () => {
+        const legs: Leg[] = [
+            { name: 'ore', plan: 'p', until: v => (v.bank('Iron ore') ?? 0) >= 100 },
+            { name: 'mining', plan: 'p', until: level('Mining', 10) },
+        ];
+        const route = defineRoute({ name: 'r', legs });
+        expect(routeReadsBank(route, routeView(BASE.build(), null))).toBe(true);
+        expect(routeReadsBank(route, routeView(BASE.build(), null), 'mining')).toBe(false);
+    });
+
+    test('a bank read through a helper is caught by evaluating the predicate', () => {
+        const route = defineRoute({ name: 'r', legs: [{ name: 'a', plan: 'p', until: v => banked(v) > 5 }] });
+        expect(routeReadsBank(route, routeView(BASE.build(), null))).toBe(true);
+    });
+});
+
+describe('routeWarnings', () => {
+    test('a clean route passes', () => {
+        const route = defineRoute({
+            name: 'r',
+            legs: [{ name: 'a', plan: 'chop-forever', until: level('Mining', 10) }],
+        });
+        expect(routeWarnings(route, resolve({ 'chop-forever': chopPlan() }))).toEqual([]);
+    });
+
+    test('warns on an until that reads only the pack', () => {
+        const route = defineRoute({
+            name: 'r',
+            legs: [
+                { name: 'natures', plan: 'chop-forever', until: v => v.inv('Nature rune') >= 100 },
+                { name: 'mixed', plan: 'chop-forever', until: v => v.inv('Logs') + (v.bank('Logs') ?? 0) >= 100 },
+            ],
+        });
+        const w = routeWarnings(route, resolve({ 'chop-forever': chopPlan() }));
+        expect(w).toHaveLength(1);
+        expect(w[0]).toMatch(/^inv-until: leg "natures"/);
+    });
+
+    test('warns shadow-optimistic on a shop buy phase', () => {
+        const buy = definePlan({
+            name: 'buy-axe',
+            phases: [phase(shopTask, { npc: 'Bob', buy: [{ item: 'Bronze axe', count: 1 }] })],
+        });
+        const route = defineRoute({
+            name: 'r',
+            legs: [{ name: 'axe', plan: 'buy-axe', until: v => v.worn('Bronze axe') > 0 }],
+        });
+        const w = routeWarnings(route, resolve({ 'buy-axe': buy }));
+        expect(w.filter(x => x.startsWith('shadow-optimistic'))).toHaveLength(1);
+    });
+
+    test('warns on an unknown plan and on params that do not parse, and skips a skip leg', () => {
+        const route = defineRoute({
+            name: 'r',
+            legs: [
+                { name: 'gone', plan: 'no-such-plan', until: level('Mining', 10) },
+                { name: 'errand', task: chop, params: { tree: 'oak' }, until: level('Mining', 10) },
+                { name: 'later', until: () => false, skip: 'not written' },
+            ],
+        });
+        const w = routeWarnings(route, resolve({}));
+        expect(w.some(x => /^unknown-plan: leg "gone".*no-such-plan/.test(x))).toBe(true);
+        expect(w.some(x => x.startsWith('bad-params: leg "errand"'))).toBe(true);
+        expect(w.some(x => x.includes('later'))).toBe(false);
+    });
+});

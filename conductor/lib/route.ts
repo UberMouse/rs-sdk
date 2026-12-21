@@ -1,0 +1,551 @@
+// A route: legs (plans, drafts or single tasks) run back to back toward absolute goals, resumable at the first unmet
+// leg. Pure: every effect (reading the world, running a leg, the journal, the epilogue) is injected, so run-task.ts
+// supplies the live ones and a test a scripted world. Design: conductor/docs/route-runner-design.md, "A. Route runner".
+import type { BotWorldState } from '../../sdk/types';
+import type { FloorResult } from './floor-check';
+import {
+    definePlan,
+    invalidParams,
+    type Phase,
+    type PlanDef,
+    type PlanResult,
+    planView,
+    type PlanView,
+    type Predicate,
+} from './plan';
+import { planWarnings } from './plan-warnings';
+import { checkStops, describeStop, type StopCondition } from './stop';
+import type { TaskStatus } from './task';
+import type { TimeShareResult } from './time-share';
+import { findSkill, skillXpGained } from './util';
+
+const ROUTE_NAME = /^[a-z0-9-]+$/;
+
+/**
+ * What a leg or a prep runs, exactly one of: `plan` a promoted plan's name (conductor/plans/<plan>.ts), `draft` a plan
+ * file path (a leg under debug), or `task` with `params` (one catalog task, an errand).
+ */
+export interface LegSpec {
+    /** Unique in the route; a task leg's plan takes it as its name. */
+    name: string;
+    plan?: string;
+    draft?: string;
+    task?: Phase['task'];
+    params?: unknown;
+    /** The goal, absolute: true once the leg's work is done, and still true after later legs (a level, a bank count). */
+    until: Predicate;
+    /** Game ticks the leg may run: a `ticks:` stop on its plan; hitting it stops the route `cap`. */
+    maxTicks?: number;
+}
+
+/** A leg run before its leg, in order, only when the leg is pending and the prep's own `until` is unmet. */
+export type PrepLeg = LegSpec;
+
+export interface Leg extends LegSpec {
+    /** Route-level gates checked before the leg (and its preps) start; one unmet stops the route with the bot untouched. */
+    requires?: Record<string, Predicate>;
+    prep?: PrepLeg[];
+    /** How the shadow lookahead runs this leg (design section B); carried only, the route runner does not read it. */
+    shadow?: 'full' | { capTicks: number } | 'skip';
+    /** Why the leg is never run: it is reported `skipped` with this reason and never stops the route (a placeholder). */
+    skip?: string;
+}
+
+export interface RouteDef {
+    name: string;
+    legs: Leg[];
+}
+
+/** Checks the route's shape: names, one target per leg, distinct leg and prep names. */
+export function defineRoute(def: RouteDef): RouteDef {
+    if (!ROUTE_NAME.test(def.name)) throw new Error(`route name "${def.name}" must match ${ROUTE_NAME}`);
+    if (!def.legs.length) throw new Error(`route "${def.name}" has no legs`);
+    const names = new Set<string>();
+    const check = (spec: LegSpec, where: string, needsTarget: boolean) => {
+        if (!ROUTE_NAME.test(spec.name)) throw new Error(`${where}: name must match ${ROUTE_NAME}`);
+        if (typeof spec.until !== 'function') throw new Error(`${where}: no until`);
+        const targets = [spec.plan, spec.draft, spec.task].filter(t => t !== undefined).length;
+        if (needsTarget ? targets !== 1 : targets > 1)
+            throw new Error(`${where}: give exactly one of plan, draft or task`);
+        if (spec.maxTicks !== undefined && !(spec.maxTicks > 0)) throw new Error(`${where}: maxTicks must be positive`);
+    };
+    for (const leg of def.legs) {
+        const where = `route "${def.name}" leg "${leg.name}"`;
+        if (names.has(leg.name)) throw new Error(`${where}: leg name used twice`);
+        names.add(leg.name);
+        // a placeholder leg may name nothing to run yet
+        check(leg, where, leg.skip === undefined);
+        const preps = new Set<string>();
+        for (const p of leg.prep ?? []) {
+            if (preps.has(p.name)) throw new Error(`${where}: prep name "${p.name}" used twice`);
+            preps.add(p.name);
+            check(p, `${where} prep "${p.name}"`, true);
+        }
+    }
+    return { ...def };
+}
+
+/** What a leg row's `plan` says it ran: the plan name, the draft path, `task:<name>`, or null for a placeholder. */
+export const legTarget = (spec: LegSpec): string | null =>
+    spec.plan ?? spec.draft ?? (spec.task ? `task:${spec.task.name}` : null);
+
+/** A task leg as a one-phase plan named after the leg. */
+export function taskLegPlan(spec: LegSpec): PlanDef {
+    if (!spec.task) throw new Error(`leg "${spec.name}" is not a task leg`);
+    return definePlan({
+        name: spec.name,
+        phases: [{ name: spec.task.name, task: spec.task, params: spec.params ?? {} }],
+    });
+}
+
+/**
+ * The plan a leg runs: its own, ended `done` by the leg's `until` too (so settle and the result are the plan's own
+ * end), gated by the leg's `requires` as well, plus the leg's `maxTicks` as a `ticks:` stop. `PlanDef` is not changed.
+ */
+export function effectivePlan(
+    def: PlanDef,
+    leg: LegSpec & { requires?: Record<string, Predicate> },
+): {
+    def: PlanDef;
+    stops: StopCondition[];
+} {
+    const own = def.until;
+    return {
+        def: definePlan({
+            ...def,
+            until: v => own?.(v) || leg.until(v),
+            requires: { ...def.requires, ...leg.requires },
+        }),
+        stops: leg.maxTicks === undefined ? [] : [{ kind: 'ticks', ticks: leg.maxTicks }],
+    };
+}
+
+/** A plan with no phases: what the route's own view hands planView, so `runs()` of any phase name throws. */
+const ROUTE_VIEW_DEF: PlanDef = { name: 'route', phases: [] };
+
+/**
+ * The view the route's predicates read between legs: the world now and the bank as the route last saw it open (null
+ * before: `bank()` is then undefined), with no phase runs, journal or Slayer task of its own.
+ */
+export function routeView(state: BotWorldState, bank: ReadonlyMap<string, number> | null): PlanView {
+    return planView(state, {
+        def: ROUTE_VIEW_DEF,
+        summaries: new Map(),
+        last: null,
+        bank,
+        journal: { text: () => undefined, age: () => undefined },
+        slayer: undefined,
+    });
+}
+
+/** A leg left out of a run, and why. */
+export interface SkippedLeg {
+    leg: Leg;
+    reason: string;
+}
+
+export const UNTIL_MET = 'until met';
+
+/**
+ * Where a run starts: the first leg whose `until` is unmet (the resume rule), every leg before it skipped (`until met`,
+ * or its `skip` reason), and from there on the legs in order. A `skip` leg never counts as unmet. `from` forces the
+ * start leg (the conductor's override): the legs before it are skipped `before --from`. A route with every leg met has
+ * nothing pending.
+ */
+export function nextLeg(legs: Leg[], view: PlanView, from?: string): { skipped: SkippedLeg[]; pending: Leg[] } {
+    let start: number;
+    if (from !== undefined) {
+        start = legs.findIndex(l => l.name === from);
+        if (start < 0) throw new Error(`no leg "${from}"; legs: ${legs.map(l => l.name).join(', ')}`);
+    } else {
+        start = legs.findIndex(l => l.skip === undefined && !l.until(view));
+        if (start < 0) start = legs.length;
+    }
+    const skipped = legs.slice(0, start).map(leg => ({
+        leg,
+        reason: leg.skip ?? (from !== undefined ? `before --from ${from}` : UNTIL_MET),
+    }));
+    return { skipped, pending: legs.slice(start) };
+}
+
+/** Whether a predicate's source reads `v.bank(...)`: static, so a branch the current state does not take counts too. */
+const readsBankText = (f: Predicate | undefined) => typeof f === 'function' && /\.bank\(/.test(f.toString());
+
+/**
+ * Whether a pending leg's `until`, `requires` or a prep's `until` reads the bank: then the bank must be opened once
+ * before selection, as `PlanView.bank()` is undefined until it has been seen open. A predicate that reaches the bank
+ * through a helper is caught by evaluating it on `view`, which records its calls.
+ */
+export function routeReadsBank(route: RouteDef, view: PlanView, from?: string): boolean {
+    const { pending } = nextLeg(route.legs, view, from);
+    const preds = pending
+        .filter(l => l.skip === undefined)
+        .flatMap(l => [l.until, ...Object.values(l.requires ?? {}), ...(l.prep ?? []).map(p => p.until)]);
+    if (preds.some(readsBankText)) return true;
+    let read = false;
+    const spy = new Proxy(view, {
+        get(target, key, receiver) {
+            if (key === 'bank') read = true;
+            return Reflect.get(target, key, receiver) as unknown;
+        },
+    });
+    for (const p of preds) {
+        try {
+            p(spy);
+        } catch {
+            // a predicate that throws here throws again when runRoute selects (nextLeg), which refuses the run
+        }
+    }
+    return read;
+}
+
+/** One row of the route RESULT's `legs`: a leg or prep run, or a leg left out. */
+export interface RouteLegRow {
+    /** The leg's name; a prep's is `<leg>/<prep>`. */
+    leg: string;
+    plan: string | null;
+    status: TaskStatus | 'skipped';
+    ticks: number;
+    /** Idle inside the leg is the plan's own (its timeShare); the route counts the gaps between legs. */
+    ticksIdle: 0;
+    runId: string | null;
+    logFile: string | null;
+    reason: string;
+    xpGained: Record<string, number>;
+    timeShare: TimeShareResult | null;
+    floorCheck?: FloorResult;
+    /** The plan's own prep end (PlanEndCode), when that ended it. */
+    code?: string;
+}
+
+export type RouteStopKind =
+    | 'complete'
+    | 'failed'
+    | 'stuck'
+    | 'requires-unmet'
+    | 'leg-incomplete'
+    | 'cap'
+    | 'killed'
+    | 'prep-failed';
+
+export type RouteStatus = TaskStatus | 'stopped';
+
+/** The route RESULT: one per process, after every leg's own. */
+export interface RouteResult {
+    task: string;
+    status: RouteStatus;
+    bot: string;
+    tickMs?: number;
+    stop: {
+        kind: RouteStopKind;
+        leg: string | null;
+        reason: string;
+        /** The plan end code of the run that stopped the route (a prep gap), when it had one. */
+        code?: string;
+        resume: string;
+    };
+    legs: RouteLegRow[];
+    /** Game ticks from the first state read to the last. */
+    ticks: number;
+    /** Game ticks between one leg run's end and the next one's start (epilogue, selection, prep checks). */
+    idleTicksBetweenLegs: number;
+    /** Each leg's watchdog findings, prefixed with the leg's name. */
+    watchdog: string[];
+}
+
+/** One leg or prep to run: the effective plan and the stops it gets. */
+export interface LegRun {
+    leg: LegSpec;
+    /** The leg a prep runs for; absent for a leg. */
+    prepFor?: string;
+    def: PlanDef;
+    stops: StopCondition[];
+}
+
+export interface RouteDeps {
+    bot: string;
+    tickMs?: number;
+    /** The plan a `plan` or `draft` leg names, as loaded and linted by the caller (task legs are built here). */
+    plan(spec: LegSpec): PlanDef;
+    /** The world now, with the bank record the route holds. */
+    readView(): PlanView;
+    runLeg(run: LegRun): Promise<PlanResult>;
+    runPrep(run: LegRun): Promise<PlanResult>;
+    /** Called at each leg or prep end, before anything else runs. */
+    appendJournal(row: RouteLegRow, result: PlanResult): void | Promise<void>;
+    /** The safety epilogue: after a run that did not end `done`, or one that did with the bot under attack. */
+    epilogue?(result: PlanResult): void | Promise<void>;
+    underAttack?(): boolean;
+    /** The route-level `--until`: game ticks and XP count from the route's start, levels are absolute. */
+    stops: StopCondition[];
+    /** Start at this leg (`--from`). */
+    from?: string;
+    /** Whether the process has been told to stop; checked between runs. */
+    killed?(): boolean;
+    /**
+     * Called once, before the route acts, with a function that adds up the route so far as a `killed` stop, `current`
+     * (the leg run in progress, as its own kill path reports it) counted as its last row. It emits nothing.
+     */
+    onKillable?(soFar: (reason: string, current?: { run: LegRun; result: PlanResult }) => RouteResult): void;
+}
+
+const RESUME = 'rerun the same command';
+
+const skippedRow = (spec: LegSpec, reason: string): RouteLegRow => ({
+    leg: spec.name,
+    plan: legTarget(spec),
+    status: 'skipped',
+    ticks: 0,
+    ticksIdle: 0,
+    runId: null,
+    logFile: null,
+    reason,
+    xpGained: {},
+    timeShare: null,
+});
+const ranRow = (name: string, spec: LegSpec, r: PlanResult, ticks: number): RouteLegRow => ({
+    leg: name,
+    plan: legTarget(spec),
+    status: r.status,
+    ticks,
+    ticksIdle: 0,
+    runId: r.runId,
+    logFile: r.logFile,
+    reason: r.reason,
+    xpGained: r.xpGained,
+    timeShare: r.timeShare ?? null,
+    ...(r.floorCheck && { floorCheck: r.floorCheck }),
+    ...(r.code !== undefined && { code: r.code }),
+});
+const rowName = (run: LegRun) => (run.prepFor ? `${run.prepFor}/${run.leg.name}` : run.leg.name);
+/** Whether the run ended on one of the stops it was given (a cap), not on its own end. */
+const capped = (lr: LegRun, r: PlanResult) => lr.stops.some(c => r.reason === `reached ${describeStop(c)}`);
+const failKind = (s: TaskStatus): RouteStopKind => (s === 'stuck' ? 'stuck' : 'failed');
+const failReason = (r: PlanResult) => (r.code ? `${r.code}: ${r.reason}` : r.reason);
+
+/** The route's `--until` as it applies to a leg starting now, or the reason one is already reached. */
+function legStops(
+    stops: StopCondition[],
+    s: BotWorldState,
+    xpBefore: Record<string, number>,
+    elapsed: number,
+): StopCondition[] | string {
+    const hit = checkStops(stops, s, xpBefore, 0, elapsed);
+    if (hit) return hit;
+    return stops.map(c => {
+        if (c.kind === 'ticks') return { ...c, ticks: c.ticks - elapsed };
+        if (c.kind === 'xp') {
+            const k = findSkill(s, c.skill);
+            return { ...c, amount: c.amount - (k ? skillXpGained(k, xpBefore) : 0) };
+        }
+        return c;
+    });
+}
+
+/**
+ * Runs the route's pending legs in order and adds them up. Each leg: its `requires` (an unmet one stops the route
+ * before anything acts), its preps whose `until` is unmet, then its plan; a leg whose `until` holds afterwards hands
+ * over to the next. Any other end stops the route: a failed leg is never skipped.
+ */
+export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteResult> {
+    if (deps.stops.some(c => c.kind === 'minutes'))
+        throw new Error('route stops are game time: use ticks:<n>, not minutes');
+    const first = deps.readView();
+    const startTick = first.state.tick;
+    const xpBefore = Object.fromEntries(first.state.skills.map(k => [k.name, k.experience]));
+    const rows: RouteLegRow[] = [];
+    const watchdog: string[] = [];
+    let lastTick = startTick;
+    let idle = 0;
+    /** Where the previous run ended; null before the first. */
+    let lastEnd: number | null = null;
+
+    const result = (
+        kind: RouteStopKind,
+        status: RouteStatus,
+        leg: string | null,
+        reason: string,
+        code?: string,
+    ): RouteResult => ({
+        task: `route:${route.name}`,
+        status,
+        bot: deps.bot,
+        ...(deps.tickMs !== undefined && { tickMs: deps.tickMs }),
+        stop: { kind, leg, reason, ...(code !== undefined && { code }), resume: RESUME },
+        legs: [...rows],
+        ticks: lastTick - startTick,
+        idleTicksBetweenLegs: idle,
+        watchdog: [...watchdog],
+    });
+
+    deps.onKillable?.((reason, current) => {
+        const r = result('killed', 'stopped', current ? (current.run.prepFor ?? current.run.leg.name) : null, reason);
+        if (current) r.legs.push(ranRow(rowName(current.run), current.run.leg, current.result, 0));
+        return r;
+    });
+
+    /** Runs one leg or prep and records it; returns its result and the view after it. */
+    const run = async (lr: LegRun): Promise<{ r: PlanResult; v: PlanView }> => {
+        const before = deps.readView().state.tick;
+        if (lastEnd !== null) idle += Math.max(0, before - lastEnd);
+        const r = await (lr.prepFor ? deps.runPrep(lr) : deps.runLeg(lr));
+        const v = deps.readView();
+        lastEnd = lastTick = v.state.tick;
+        const row = ranRow(rowName(lr), lr.leg, r, Math.max(0, lastEnd - before));
+        rows.push(row);
+        for (const w of r.watchdog ?? []) watchdog.push(`${row.leg}: ${w}`);
+        await deps.appendJournal(row, r);
+        if (r.status !== 'done' || deps.underAttack?.()) await deps.epilogue?.(r);
+        return { r, v };
+    };
+    /** The leg run with the route's stops as they stand now, or a reached stop's reason. */
+    const prepare = (spec: LegSpec, prepFor?: string): LegRun | string => {
+        const s = deps.readView().state;
+        lastTick = s.tick;
+        const routeStops = legStops(deps.stops, s, xpBefore, s.tick - startTick);
+        if (typeof routeStops === 'string') return routeStops;
+        const own = spec.task ? taskLegPlan(spec) : deps.plan(spec);
+        const eff = effectivePlan(own, spec);
+        return { leg: spec, ...(prepFor && { prepFor }), def: eff.def, stops: [...eff.stops, ...routeStops] };
+    };
+
+    let view = first;
+    const { skipped, pending } = nextLeg(route.legs, view, deps.from);
+    for (const s of skipped) rows.push(skippedRow(s.leg, s.reason));
+
+    for (const leg of pending) {
+        if (leg.skip !== undefined) {
+            rows.push(skippedRow(leg, leg.skip));
+            continue;
+        }
+        if (deps.killed?.()) return result('killed', 'stopped', leg.name, 'killed');
+        view = deps.readView();
+        lastTick = view.state.tick;
+        if (leg.until(view)) {
+            rows.push(skippedRow(leg, UNTIL_MET));
+            continue;
+        }
+        const unmet = Object.entries(leg.requires ?? {})
+            .filter(([, p]) => !p(view))
+            .map(([k]) => k);
+        if (unmet.length) return result('requires-unmet', 'failed', leg.name, `requires ${unmet.join(', ')}`);
+
+        for (const prep of leg.prep ?? []) {
+            if (prep.until(deps.readView())) continue;
+            if (deps.killed?.()) return result('killed', 'stopped', leg.name, 'killed');
+            const lr = prepare(prep, leg.name);
+            if (typeof lr === 'string') return result('cap', 'stopped', leg.name, lr);
+            const { r, v } = await run(lr);
+            const what = `prep "${prep.name}"`;
+            if (r.status !== 'done')
+                return result('prep-failed', r.status, leg.name, `${what}: ${failReason(r)}`, r.code);
+            if (!prep.until(v))
+                return capped(lr, r)
+                    ? result('cap', 'stopped', leg.name, `${what}: ${r.reason}`)
+                    : result('prep-failed', 'failed', leg.name, `${what} ended done with its until unmet: ${r.reason}`);
+        }
+
+        if (deps.killed?.()) return result('killed', 'stopped', leg.name, 'killed');
+        const lr = prepare(leg);
+        if (typeof lr === 'string') return result('cap', 'stopped', leg.name, lr);
+        const { r, v } = await run(lr);
+        if (r.status !== 'done') return result(failKind(r.status), r.status, leg.name, failReason(r), r.code);
+        if (leg.until(v)) continue;
+        if (capped(lr, r)) return result('cap', 'stopped', leg.name, r.reason);
+        return result('leg-incomplete', 'failed', leg.name, `plan ended done with the leg's until unmet: ${r.reason}`);
+    }
+    lastTick = deps.readView().state.tick;
+    return result('complete', 'done', null, 'every leg done or skipped');
+}
+
+/** Every PlanView member, so the lint can tell which a predicate's source reads. */
+const VIEW_KEYS = Object.keys({
+    state: 1,
+    inv: 1,
+    full: 1,
+    free: 1,
+    bank: 1,
+    level: 1,
+    quest: 1,
+    questDone: 1,
+    hp: 1,
+    runs: 1,
+    count: 1,
+    last: 1,
+    x: 1,
+    z: 1,
+    floor: 1,
+    within: 1,
+    held: 1,
+    worn: 1,
+    npcs: 1,
+    locs: 1,
+    ground: 1,
+    said: 1,
+    lastDone: 1,
+    lastFailed: 1,
+    combatLevel: 1,
+    coins: 1,
+    questStarted: 1,
+    journalSays: 1,
+    journalAge: 1,
+    slayer: 1,
+} satisfies Record<keyof PlanView, 1>);
+const PACK_KEYS = new Set(['inv', 'held']);
+
+/** The PlanView members a predicate's source names. */
+const viewReads = (f: Predicate) => {
+    const text = f.toString();
+    return VIEW_KEYS.filter(k => new RegExp(`\\.${k}\\b`).test(text));
+};
+
+/**
+ * The route's lint, one line per finding, empty for a clean route. `resolve` gives the plan a `plan` or `draft` leg
+ * names (and its file's text, for the plan lint's coverage checks), undefined when there is none.
+ */
+export function routeWarnings(
+    route: RouteDef,
+    resolve: (spec: LegSpec) => { def: PlanDef; source?: string } | undefined,
+): string[] {
+    const out: string[] = [];
+    const lint = (spec: LegSpec, where: string) => {
+        const reads = viewReads(spec.until);
+        if (reads.length > 0 && reads.every(k => PACK_KEYS.has(k)))
+            out.push(
+                `inv-until: ${where}'s until reads only ${reads.join('/')}: a later leg can use the items up, so a resume re-runs it; ` +
+                    'end it on a persistent fact (a level, a bank count, a quest)',
+            );
+        let def: PlanDef;
+        let source: string | undefined;
+        if (spec.task) def = taskLegPlan(spec);
+        else {
+            const found = resolve(spec);
+            if (!found) {
+                out.push(
+                    `unknown-plan: ${where} names ${spec.plan !== undefined ? 'plan' : 'draft'} "${legTarget(spec)}", which does not load`,
+                );
+                return;
+            }
+            ({ def, source } = found);
+        }
+        for (const bad of invalidParams(def)) out.push(`bad-params: ${where}: ${bad}`);
+        for (const w of planWarnings(def, source)) out.push(`${where}: ${w}`);
+        for (const p of def.phases) {
+            if (p.task.name !== 'shop') continue;
+            const buys =
+                typeof p.params === 'function' || (((p.params ?? {}) as { buy?: unknown[] }).buy ?? []).length > 0;
+            if (buys)
+                out.push(
+                    `shadow-optimistic: ${where} phase "${p.name}" buys from a shop: a shadow on a fresh instance finds full stock, ` +
+                        'so its pass does not prove main can buy',
+                );
+        }
+    };
+    for (const leg of route.legs) {
+        if (leg.skip !== undefined) continue;
+        const where = `leg "${leg.name}"`;
+        lint(leg, where);
+        for (const p of leg.prep ?? []) lint(p, `${where} prep "${p.name}"`);
+    }
+    return out;
+}

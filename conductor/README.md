@@ -209,3 +209,7 @@ A task-runner owns a goal and writes the plans for it as drafts in
 `@conductor/lib/plan` and `@conductor/tasks/<task>`, so promotion is a move. Design and
 rationale: [`docs/plans.md`](docs/plans.md); the plan smoke test is
 `bun run test:integration plan`.
+
+A route (`conductor/routes/<name>.ts`, `defineRoute` in `conductor/lib/route.ts`) runs legs (promoted plans, drafts or
+single tasks) back to back toward absolute goals, resuming at the first leg whose `until` is unmet: design in
+[`docs/route-runner-design.md`](docs/route-runner-design.md).
