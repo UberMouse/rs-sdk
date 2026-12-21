@@ -11,6 +11,7 @@ import pick from '@conductor/tasks/pick';
 import pickup from '@conductor/tasks/pickup';
 import shop from '@conductor/tasks/shop';
 import talk from '@conductor/tasks/talk';
+import { chebyshev } from '@conductor/lib/util';
 
 const ID = 'cook';
 const cook = { npc: 'Cook', at: { x: 3209, z: 3215, level: 0, tolerance: 3 } };
@@ -18,11 +19,7 @@ const MILL = { x: 3166, z: 3306 };
 
 const near = (v: PlanView, c: { x: number; z: number }, r: number, level?: number) => {
     const p = v.state.player;
-    return (
-        !!p &&
-        (level === undefined || p.level === level) &&
-        Math.max(Math.abs(p.worldX - c.x), Math.abs(p.worldZ - c.z)) <= r
-    );
+    return !!p && (level === undefined || p.level === level) && chebyshev({ x: p.worldX, z: p.worldZ }, c) <= r;
 };
 const level = (v: PlanView) => v.state.player?.level ?? 0;
 const potEmpty = (v: PlanView) => v.inv('Pot') > 0 && v.inv('Pot of flour') === 0;

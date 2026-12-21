@@ -68,15 +68,12 @@ export function xpGainedSince(state: BotWorldState, xpBefore: Record<string, num
 /** Inventory slots in the backpack. */
 export const INVENTORY_SLOTS = 28;
 
-/** How many items matching `pattern` the inventory holds, counting a stack as its size. */
-export function countItems(state: BotWorldState, pattern: RegExp): number {
-    return state.inventory.filter(i => pattern.test(i.name)).reduce((n, i) => n + i.count, 0);
-}
+// The item helpers live in lib/items.ts; most callers import them from here.
+export { countItemId, countItems, exactName } from './items';
 
-/** How many of item `id` the inventory holds, counting a stack as its size. */
-export function countItemId(state: BotWorldState, id: number): number {
-    return state.inventory.filter(i => i.id === id).reduce((n, i) => n + i.count, 0);
-}
+/** The distance in tiles (Chebyshev) between two points. */
+export const chebyshev = (a: { x: number; z: number }, b: { x: number; z: number }) =>
+    Math.max(Math.abs(a.x - b.x), Math.abs(a.z - b.z));
 
 /** Straight-line distance in tiles between two world points. */
 export function distance(a: { x: number; z: number }, b: { x: number; z: number }): number {
@@ -99,8 +96,3 @@ export function mapCounter(counts: Map<string, number>, key: string): Counter {
 
 // The stamp format lives in its own module so the plan viewer's page can bundle it without Node.
 export { FILE_STAMP_PREFIX, fileStamp } from './stamp';
-
-/** A pattern for exactly this item name (case-insensitive), for names that come in as task params. */
-export function exactName(name: string): RegExp {
-    return new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i');
-}

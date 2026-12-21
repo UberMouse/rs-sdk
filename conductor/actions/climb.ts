@@ -9,7 +9,7 @@
 import type { BotWorldState, NearbyLoc } from '../../sdk/types';
 import { type Op, scan, send, wait } from '../core/op';
 import { type Connector, OPENS, planeOf } from '../lib/connectors';
-import { TICK_MS } from '../lib/util';
+import { chebyshev, TICK_MS } from '../lib/util';
 import type { ActionContext, Failure } from './context';
 import { interactLoc } from './interact';
 import { CANT_REACH, messageCursor, messageSince } from './messages';
@@ -55,7 +55,7 @@ const cantReach = (c: Connector): ClimbResult => ({
 
 /** The nearest loc to the connector's tile within LOC_SLACK on its level that `ok` accepts (a multi-tile loc reports one of its tiles). */
 function nearestLoc(locs: readonly NearbyLoc[], c: Connector, ok: (l: NearbyLoc) => boolean): NearbyLoc | undefined {
-    const gap = (l: NearbyLoc) => Math.max(Math.abs(l.x - c.loc.x), Math.abs(l.z - c.loc.z));
+    const gap = (l: NearbyLoc) => chebyshev(l, c.loc);
     return locs.filter(l => l.level === c.loc.level && ok(l) && gap(l) <= LOC_SLACK).sort((a, b) => gap(a) - gap(b))[0];
 }
 

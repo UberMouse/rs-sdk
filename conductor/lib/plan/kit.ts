@@ -5,11 +5,12 @@ import bankTask from '../../tasks/bank';
 import { executeTask } from '../engine';
 import { inventoryCounts } from '../run-ledger';
 import type { TaskResult } from '../task';
+import { heldCount } from '../items';
 import { exactName } from '../util';
 import type { Phase, PlanDef, PlanNeed, PlanResult } from '../plan';
 import { finish } from './result';
 import { bankRecord, closeRun, emitPhaseEnd, observe, phaseOptions, type PlanRun } from './run';
-import { heldCount, pattern } from './view';
+import { pattern } from './view';
 
 /** The name of the bank run that resolves `PlanDef.kit`, in the plan's events. */
 const KIT_PHASE = 'kit';

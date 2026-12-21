@@ -7,6 +7,7 @@ import { timedOutAdvancing, WALK_MAX_TICKS, walkTo, type WalkResult } from '../a
 import { log } from '../core/op';
 import type { Step, TaskContext } from './task';
 import { assertWindowCovers, failStreakTicks } from './watchdog';
+import { chebyshev } from './util';
 
 const DEFAULT_TOLERANCE = 3;
 
@@ -118,8 +119,7 @@ export function atSpot(at: At | undefined, state: BotWorldState): boolean {
     const p = state.player;
     if (!at || !p) return true;
     return (
-        Math.max(Math.abs(p.worldX - at.x), Math.abs(p.worldZ - at.z)) <= at.tolerance &&
-        (at.level === undefined || p.level === at.level)
+        chebyshev({ x: p.worldX, z: p.worldZ }, at) <= at.tolerance && (at.level === undefined || p.level === at.level)
     );
 }
 

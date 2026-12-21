@@ -17,6 +17,7 @@ import items from '@conductor/tasks/items';
 import talk from '@conductor/tasks/talk';
 import prayer from '@conductor/tasks/prayer';
 import travel from '@conductor/tasks/travel';
+import { chebyshev } from '@conductor/lib/util';
 
 const ID = 'zombiequeen';
 const px = (v: PlanView) => v.state.player?.worldX ?? 0;
@@ -32,10 +33,8 @@ const nearNpc = (v: PlanView, re: RegExp) => v.state.nearbyNpcs.some(n => re.tes
 const said = (v: PlanView, re: RegExp) => v.state.recentDialogs.some(d => d.text.some(t => re.test(t)));
 const wornBeads = (v: PlanView) => v.state.equipment.some(i => /^beads of the dead$/i.test(i.name));
 const undeadClose = (v: PlanView) =>
-    v.state.nearbyNpcs.some(
-        n => /^Undead One$/i.test(n.name) && Math.max(Math.abs(n.x - px(v)), Math.abs(n.z - pz(v))) <= 7,
-    );
-const dist = (v: PlanView, x: number, z: number) => Math.max(Math.abs(px(v) - x), Math.abs(pz(v) - z));
+    v.state.nearbyNpcs.some(n => /^Undead One$/i.test(n.name) && chebyshev(n, { x: px(v), z: pz(v) }) <= 7);
+const dist = (v: PlanView, x: number, z: number) => chebyshev({ x: px(v), z: pz(v) }, { x, z });
 
 const corpse = (v: PlanView) => v.inv('Rashiliya corpse');
 const key = (v: PlanView) => v.inv('Bone key');

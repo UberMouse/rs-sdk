@@ -7,12 +7,12 @@ import combat from '@conductor/tasks/combat';
 import interact from '@conductor/tasks/interact';
 import shop from '@conductor/tasks/shop';
 import travel from '@conductor/tasks/travel';
+import { chebyshev } from '@conductor/lib/util';
 
 const farm = { x: 3027, z: 3307, radius: 22 };
 const hasScim = (v: PlanView) =>
     v.inv('Mithril scimitar') > 0 || v.state.equipment.some(i => /^mithril scimitar$/i.test(i.name));
-const dist = (v: PlanView) =>
-    Math.max(Math.abs((v.state.player?.worldX ?? 0) - farm.x), Math.abs((v.state.player?.worldZ ?? 0) - farm.z));
+const dist = (v: PlanView) => chebyshev({ x: v.state.player?.worldX ?? 0, z: v.state.player?.worldZ ?? 0 }, farm);
 const atFarm = (v: PlanView) => v.state.player?.level === 0 && dist(v) <= 30;
 const done = (v: PlanView) => v.level('Attack') >= 40 && v.level('Defence') >= 40;
 

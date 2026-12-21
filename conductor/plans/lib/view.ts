@@ -4,6 +4,7 @@
 // `x` or `floor` still works. Where two plans' variants differ, each has its own name. No coordinate argument has a
 // default: pass the floor where the plan's variant defaulted it (`near(v, x, z, r, 0)`).
 import type { PlanView } from '@conductor/lib/plan';
+import { chebyshev } from '@conductor/lib/util';
 
 /** The player's x; 0 with no player. */
 export const px = (v: PlanView) => v.state.player?.worldX ?? 0;
@@ -25,18 +26,14 @@ export const box = (v: PlanView, x0: number, x1: number, z0: number, z1: number,
  * px/pz do: for any real tile that is far, so false.
  */
 export const near = (v: PlanView, x: number, z: number, r: number, level?: number) =>
-    (level === undefined || lvl(v) === level) && Math.max(Math.abs(px(v) - x), Math.abs(pz(v) - z)) <= r;
+    (level === undefined || lvl(v) === level) && chebyshev({ x: px(v), z: pz(v) }, { x, z }) <= r;
 /**
  * The player is within `r` tiles (Chebyshev) of `c`, on `level` when it is given: false with no player, and a player
  * whose `level` is unset is on no floor.
  */
 export const nearSpot = (v: PlanView, c: { x: number; z: number }, r: number, level?: number) => {
     const p = v.state.player;
-    return (
-        !!p &&
-        (level === undefined || p.level === level) &&
-        Math.max(Math.abs(p.worldX - c.x), Math.abs(p.worldZ - c.z)) <= r
-    );
+    return !!p && (level === undefined || p.level === level) && chebyshev({ x: p.worldX, z: p.worldZ }, c) <= r;
 };
 
 /** At least one in the pack, `item` as `v.inv` takes it. */

@@ -1,6 +1,6 @@
 // Combat loot: the ground watch that tells the bot's own drops (Iron Man safety), the wanted items, bones.
 import { type BotWorldState, type GroundItem, type NearbyNpc } from '../../../sdk/types';
-import { exactName } from '../../lib/util';
+import { chebyshev, exactName } from '../../lib/util';
 import {
     BONE_NAMES,
     type CombatParams,
@@ -38,7 +38,7 @@ function currentSites(w: GroundWatch, state: BotWorldState): Site[] {
 }
 
 const beside = (s: { x: number; z: number; radius: number }, i: { x: number; z: number }) =>
-    Math.max(Math.abs(s.x - i.x), Math.abs(s.z - i.z)) <= s.radius;
+    chebyshev(s, i) <= s.radius;
 
 /** The item is the bot's own: first seen beside a fight or a recent kill, never one in view before it. A pure read. */
 function ownedItem(w: GroundWatch, sites: Site[], i: GroundItem) {
@@ -123,7 +123,7 @@ function nearPlayer(state: BotWorldState, key: string) {
         .slice(key.indexOf('@') + 1)
         .split(',')
         .map(Number);
-    return !!p && Math.max(Math.abs(p.worldX - tx), Math.abs(p.worldZ - tz)) <= SCAN_SURE_TILES;
+    return !!p && chebyshev({ x: p.worldX, z: p.worldZ }, { x: tx, z: tz }) <= SCAN_SURE_TILES;
 }
 
 /** `observeGround` as a wait's predicate sees it: the state back, for the predicate to read. */

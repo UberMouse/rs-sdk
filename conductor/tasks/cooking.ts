@@ -9,7 +9,7 @@ import { AreaSchema, inArea, refuseArea, returnToAreaStep, WALK_TO_AREA_SILENT_T
 import { refuseSkillLevel } from '../lib/preflight';
 import { failStreak } from '../lib/streak';
 import { defineTask, stepBudgetTicks, type TaskContext } from '../lib/task';
-import { countItems, exactName } from '../lib/util';
+import { chebyshev, countItems, exactName } from '../lib/util';
 import { isInWilderness } from '../lib/wilderness';
 
 /**
@@ -148,7 +148,7 @@ function* approach(ctx: Ctx, source: NearbyLoc): Op<{ fail: string } | null> {
     if (!next) {
         const ringTried = ctx.memory.approached.filter(k => {
             const [tx = 0, tz = 0] = k.split(',').map(Number);
-            return Math.max(Math.abs(tx - source.x), Math.abs(tz - source.z)) <= Math.max(...APPROACH_RINGS);
+            return chebyshev({ x: tx, z: tz }, source) <= Math.max(...APPROACH_RINGS);
         }).length;
         return {
             fail: `${source.name} at (${source.x},${source.z}) is in sight but cannot be reached from the tiles around it${ctx.params.area ? ' inside the area' : ''} (tried ${ringTried})`,

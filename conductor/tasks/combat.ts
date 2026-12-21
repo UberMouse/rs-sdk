@@ -11,6 +11,7 @@ import { refuseArea } from '../lib/area';
 import { attackers, isUnlockPage } from '../lib/interrupts';
 import { COMBAT_SPELLS } from '../lib/spells';
 import { defineTask } from '../lib/task';
+import { carried, held, worn } from '../lib/items';
 import { exactName, findSkill } from '../lib/util';
 import { MAX_XP } from '../lib/xp';
 import { eatStep, foodInInventory, wantsToEat } from '../lib/eat-step';
@@ -73,7 +74,6 @@ import {
 } from './combat/targets';
 import {
     ammoLeft,
-    carried,
     chooseTarget,
     countCast,
     dialogPage,
@@ -91,8 +91,6 @@ import {
     UNLOCK_PAGE_TICKS,
     waitForKill,
     walkAndAttack,
-    worn,
-    wornOrCarried,
 } from './combat/fight';
 
 export {
@@ -230,7 +228,7 @@ export default defineTask({
         const s = ctx.state();
         const p = ctx.params;
         for (const item of [p.weapon, p.shield, p.ammo, ...p.wear]) {
-            if (item && !wornOrCarried(s, item)) return `${item} is neither worn nor in the inventory`;
+            if (item && !held(s, item)) return `${item} is neither worn nor in the inventory`;
         }
         if (!p.finisher && finisherFor(p.target))
             return `${p.target} is finished by item (${finisherFor(p.target)?.item}): set \`finisher: true\``;

@@ -7,6 +7,7 @@ import { AreaSchema, type Area, refuseArea, returnToAreaStep, WALK_TO_AREA_SILEN
 import { ItemSpec, itemLabel, itemMatches, matcher, missingItem, patternParam } from '../lib/spot';
 import { failStreak } from '../lib/streak';
 import { defineTask } from '../lib/task';
+import { chebyshev } from '../lib/util';
 
 /** Locates that got no hint in a row before the task fails. */
 const LOCATE_FAIL_LIMIT = 3;
@@ -238,8 +239,7 @@ export default defineTask({
                 // bridge up the bank), the first goal once more by any route up to FAR_ROUTE_TILES.
                 const attempts = goals.map(goal => ({
                     goal,
-                    limit:
-                        2 * Math.max(Math.abs(goal.x - here.worldX), Math.abs(goal.z - here.worldZ)) + HOP_DETOUR_TILES,
+                    limit: 2 * chebyshev(goal, { x: here.worldX, z: here.worldZ }) + HOP_DETOUR_TILES,
                 }));
                 for (let i = 0; i <= attempts.length; i++) {
                     const last = i === attempts.length;
@@ -251,7 +251,7 @@ export default defineTask({
                     );
                     const before = ctx.distanceTo(goal.x, goal.z);
                     // Within a tile of the goal is enough (it may be a tree), except for a 1-tile hop, which would never move.
-                    const span = Math.max(Math.abs(goal.x - here.worldX), Math.abs(goal.z - here.worldZ));
+                    const span = chebyshev(goal, { x: here.worldX, z: here.worldZ });
                     const w = yield* walkTo(ctx, goal.x, goal.z, span > 1 ? 1 : 0, {
                         maxTicks: HOP_WALK_TICKS,
                         maxRouteTiles: attempt.limit,

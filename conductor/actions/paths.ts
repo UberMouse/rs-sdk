@@ -16,6 +16,7 @@ import {
     isTileWalkable,
     isZoneAllocated,
 } from '../../sdk/pathfinding';
+import { chebyshev } from '../lib/util';
 
 export type { DoorInfo };
 export type Waypoint = { x: number; z: number; level: number };
@@ -116,7 +117,7 @@ export function withDoorStops(waypoints: Waypoint[], from?: Waypoint): Waypoint[
     for (const [i, b] of waypoints.entries()) {
         const a = i === 0 ? from : waypoints[i - 1];
         if (a && a.level === b.level) {
-            const n = Math.max(Math.abs(b.x - a.x), Math.abs(b.z - a.z));
+            const n = chebyshev(b, a);
             const at = (k: number): Waypoint => ({
                 level: a.level,
                 x: a.x + Math.round(((b.x - a.x) * k) / n),

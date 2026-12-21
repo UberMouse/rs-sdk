@@ -8,6 +8,7 @@ import { failStreak } from '../lib/streak';
 import { failStreakTicks } from '../lib/watchdog';
 import { defineTask, type TaskContext } from '../lib/task';
 import { patternParam, matcher } from '../lib/spot';
+import { chebyshev } from '../lib/util';
 
 // Herding: an NPC that a prod (op1) moves one tile directly away from the player, as the diseased sheep of
 // Sheep Herder do (server/content/scripts/quests/quest_sheepherder/scripts/npcs/diseased_sheep.rs2: the larger
@@ -128,7 +129,6 @@ type Ctx = TaskContext<HerdParams, HerdMemory>;
 
 const tileOf = (n: NearbyNpc): Tile => ({ x: n.tileX ?? n.x, z: n.tileZ ?? n.z });
 const manhattan = (a: Tile, b: Tile) => Math.abs(a.x - b.x) + Math.abs(a.z - b.z);
-const cheb = (a: Tile, b: Tile) => Math.max(Math.abs(a.x - b.x), Math.abs(a.z - b.z));
 const same = (a: Tile, b: Tile) => a.x === b.x && a.z === b.z;
 const inRect = (r: z.infer<typeof RectParam>, t: Tile) =>
     t.x >= r.minX && t.x <= r.maxX && t.z >= r.minZ && t.z <= r.maxZ;
@@ -162,7 +162,7 @@ export function remaining(npc: Tile, route: Route, leg: number): number {
 /** The direction to push `npc` now, and the waypoint index it heads for. After the last waypoint, on in the last leg's direction. */
 export function nextPush(npc: Tile, route: Route, leg: number, tolerance: number): { dir: Tile; leg: number } | null {
     let l = leg;
-    while (l < route.length - 1 && cheb(npc, wp(route, l)) <= tolerance) l++;
+    while (l < route.length - 1 && chebyshev(npc, wp(route, l)) <= tolerance) l++;
     const dir = pushDirection(npc, wp(route, l));
     if (dir) return { dir, leg: l };
     // On the last waypoint: carry on the way the last leg ran.
@@ -246,7 +246,7 @@ export default defineTask({
                     const last = m.lastSeen;
                     if (params.goneIsDone && m.prods > 0 && last) {
                         const goal = params.stop ?? wp(params.route, params.route.length - 1);
-                        const dist = 'minX' in goal ? rectDistance(goal, last) : cheb(last, goal);
+                        const dist = 'minX' in goal ? rectDistance(goal, last) : chebyshev(last, goal);
                         if (dist <= GONE_NEAR_TILES) return { done: `${params.name} left view after ${m.prods} prods` };
                         return {
                             fail: `lost the NPC (#${m.npc.index}) after ${m.prods} prods, last seen (${last.x},${last.z}), ${dist} tiles from the goal, not a jump`,
@@ -300,7 +300,7 @@ export default defineTask({
                 // Standing on the stand tile, or one step behind it on the push line: the prod's own approach is that step.
                 const inLine = same(here, stand) || same(here, standTile(stand, push.dir));
                 if (!inLine) {
-                    if (cheb(here, stand) > NEAR_STAND_TILES) {
+                    if (chebyshev(here, stand) > NEAR_STAND_TILES) {
                         // Far from the NPC (the start, or after a detour): route round fences and through doors.
                         const walked = yield* walkTo(ctx, stand.x, stand.z, NEAR_STAND_TILES);
                         if (!walked.ok)

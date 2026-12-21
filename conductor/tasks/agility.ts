@@ -23,6 +23,7 @@ import { hpBelow } from '../lib/threat';
 import { defineTask, type Outcome, type TaskContext } from '../lib/task';
 
 import { failStreakTicks } from '../lib/watchdog';
+import { chebyshev } from '../lib/util';
 
 /** Consecutive obstacles that did not pay out (refused, no effect, not found) before the task fails. */
 const OBSTACLE_FAIL_LIMIT = 6;
@@ -114,7 +115,7 @@ const foodNeeded = (ctx: Ctx, atLapStart: boolean): number =>
 /** Tiles (Chebyshev, as a walk's tolerance counts) between the bot and a tile; Infinity without a player. */
 const awayFrom = (ctx: Ctx, t: { x: number; z: number }): number => {
     const p = ctx.state().player;
-    return p ? Math.max(Math.abs(p.worldX - t.x), Math.abs(p.worldZ - t.z)) : Infinity;
+    return p ? chebyshev({ x: p.worldX, z: p.worldZ }, t) : Infinity;
 };
 /** A finished Wilderness run leaves the bot in the Wilderness: say so in the done reason for the caller. */
 const leaveNote = (ctx: Ctx): string =>

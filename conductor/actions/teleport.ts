@@ -9,7 +9,7 @@
 // reason, level and runes included.
 import type { BotWorldState } from '../../sdk/types';
 import { type Op, send, wait } from '../core/op';
-import { findSkill, TICK_MS } from '../lib/util';
+import { chebyshev, findSkill, TICK_MS } from '../lib/util';
 import type { ActionContext, Failure } from './context';
 import { dialogSince, messageCursor, messageSince } from './messages';
 
@@ -127,7 +127,7 @@ export function missingRunes(state: BotWorldState, spell: TeleportSpell): string
 export function atDestination(state: BotWorldState, spell: TeleportSpell): boolean {
     const p = state.player;
     if (!p || p.level !== spell.dest.level) return false;
-    return Math.max(Math.abs(p.worldX - spell.dest.x), Math.abs(p.worldZ - spell.dest.z)) <= TELEPORT_TOLERANCE;
+    return chebyshev({ x: p.worldX, z: p.worldZ }, spell.dest) <= TELEPORT_TOLERANCE;
 }
 
 const NO_RUNES = /do not have enough|don't have enough/i;

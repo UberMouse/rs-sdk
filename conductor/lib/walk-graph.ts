@@ -50,6 +50,7 @@ import { type Account, currentLevel, meetsSet } from './account';
 import { type Connector, sameTile, type Tile } from './connectors';
 import { isInWilderness } from './wilderness';
 import { WORLD } from './world-index';
+import { chebyshev } from './util';
 
 /** No way yet. */
 const INF = 0x7fffffff;
@@ -395,7 +396,7 @@ function connectorEdges(b: WalkGraph, table: readonly Connector[]): Map<number, 
             let gap = APPROACH + 1;
             for (const i of landing.get(e.to) ?? []) {
                 const c = table[i]!;
-                const d = Math.max(Math.abs(c.loc.x - x), Math.abs(c.loc.z - z));
+                const d = chebyshev(c.loc, { x, z });
                 if (c.loc.level === level && d < gap) [best, gap] = [i, d];
             }
             if (best >= 0) m.set(pair(from, e.to), best);
@@ -416,12 +417,7 @@ function moveOf(b: WalkGraph, from: number, e: Edge): Move | undefined {
     const [level, x, z] = [index.level(from), index.x(from), index.z(from)];
     return b.jumps
         .get(e.to)
-        ?.find(
-            j =>
-                j.sigs.has(key) &&
-                j.move.at.level === level &&
-                Math.max(Math.abs(j.move.at.x - x), Math.abs(j.move.at.z - z)) <= j.reach,
-        )?.move;
+        ?.find(j => j.sigs.has(key) && j.move.at.level === level && chebyshev(j.move.at, { x, z }) <= j.reach)?.move;
 }
 
 /** What a walk plans over (actions/walk.ts): the graph, the connectors it climbs, the banks a detour may go to. */

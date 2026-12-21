@@ -1,6 +1,7 @@
 // The Slayer plans' predicates and tunables: food, gear, task and spot state read from the plan view, the bank choice, the phase names they test, the plan spec, and the melee kit tables (STAFF_GEAR, KIT_*, KEEP) and limits (FOOD, MASTER_BANK, GEM_MAX_PRICE, FIGHT_MAX_FAILS, SPARSE_MAX_FAILS).
 import type { PlanView } from '../plan';
 import type { TaskResult } from '../task';
+import { worn as wornBy } from '../items';
 import { exactName, INVENTORY_SLOTS } from '../util';
 import { ZANARIS_AREA } from '../connectors';
 import type { SlayerMaster } from '../slayer';
@@ -235,7 +236,7 @@ const denied = (v: PlanView) =>
  */
 export const drezelDue = (v: PlanView) => v.runs(DREZEL_PHASE) === 0 && v.runs(BARRIER_PHASE) > v.runs(EXIT_PHASE);
 /** The pack or the worn gear holds the item. */
-export const worn = (v: PlanView, item: string) => v.state.equipment.some(i => exactName(item).test(i.name));
+export const worn = (v: PlanView, item: string) => wornBy(v.state, item);
 const held = (v: PlanView, item: string) => v.inv(item) > 0 || worn(v, item);
 /**
  * The Dramen staff may be wielded: the weapon slot is empty, holds a weapon the kit puts back (`regear-weapon-<metal>`: a metal sword, longsword

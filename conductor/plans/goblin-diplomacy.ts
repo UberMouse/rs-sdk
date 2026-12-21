@@ -15,6 +15,7 @@ import pick from '@conductor/tasks/pick';
 import pickup from '@conductor/tasks/pickup';
 import talk from '@conductor/tasks/talk';
 import travel from '@conductor/tasks/travel';
+import { chebyshev } from '@conductor/lib/util';
 
 const ID = 'gobdip';
 const FOOD = ['Salmon', 'Trout', 'Tuna', 'Lobster', 'Swordfish'];
@@ -30,7 +31,7 @@ const mails = (v: PlanView) => plain(v) + orange(v) + blue(v);
 const started = (v: PlanView) => v.quest(ID) === 'started';
 const near = (v: PlanView, c: { x: number; z: number }, r: number) => {
     const p = v.state.player;
-    return !!p && p.level === 0 && Math.max(Math.abs(p.worldX - c.x), Math.abs(p.worldZ - c.z)) <= r;
+    return !!p && p.level === 0 && chebyshev({ x: p.worldX, z: p.worldZ }, c) <= r;
 };
 // What each colour still needs: raw ingredients, or its dye / mail already made.
 const hasRed = (v: PlanView) => v.inv('Redberries') >= 3 || inv(v, 'Red dye', 'Orange dye') > 0 || orange(v) > 0;

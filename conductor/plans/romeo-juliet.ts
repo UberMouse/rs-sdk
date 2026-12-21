@@ -10,6 +10,7 @@ import { QUEST_TAB_REQUIRED } from '@conductor/lib/quests';
 import pickup from '@conductor/tasks/pickup';
 import talk from '@conductor/tasks/talk';
 import travel from '@conductor/tasks/travel';
+import { chebyshev } from '@conductor/lib/util';
 
 const ID = 'romeojuliet';
 const juliet = { npc: 'Juliet', at: { x: 3158, z: 3425, level: 1, tolerance: 3 } };
@@ -20,7 +21,7 @@ const BERRIES = { x: 3272, z: 3369, radius: 10 };
 
 const near = (v: PlanView, c: { x: number; z: number }, r: number, level = 0) => {
     const p = v.state.player;
-    return !!p && p.level === level && Math.max(Math.abs(p.worldX - c.x), Math.abs(p.worldZ - c.z)) <= r;
+    return !!p && p.level === level && chebyshev({ x: p.worldX, z: p.worldZ }, c) <= r;
 };
 const atJuliet = (v: PlanView) => near(v, juliet.at, 8, 1);
 const atRomeo = (v: PlanView) => near(v, romeo.at, 14);

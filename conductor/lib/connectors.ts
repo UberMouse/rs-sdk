@@ -131,9 +131,7 @@ const planeAt = (t: Tile) => planeOf(t.level, t.x, t.z);
  */
 const lumped = (plane: string) => plane.endsWith('u');
 
-/** The distance in tiles (Chebyshev) between two points. */
-export const chebyshev = (a: { x: number; z: number }, b: { x: number; z: number }) =>
-    Math.max(Math.abs(a.x - b.x), Math.abs(a.z - b.z));
+export { chebyshev } from './util';
 /** The same tile: level and coordinates. */
 export const sameTile = (a: Tile, b: Tile): boolean => a.level === b.level && a.x === b.x && a.z === b.z;
 

@@ -31,6 +31,7 @@ import { isLevelUp, isUnlockPage } from '../lib/interrupts';
 import { failStreak, MISSING_WAIT_TICKS, missingTargetStreak } from '../lib/streak';
 import { defineTask, type TaskContext } from '../lib/task';
 import { squareReachesWilderness } from '../lib/wilderness';
+import { chebyshev } from '../lib/util';
 
 /** Failed walks, talks or uses in a row before the task fails. */
 const FAIL_LIMIT = 3;
@@ -466,8 +467,7 @@ export default defineTask({
                         const p = s.player;
                         if (!p || from === null) return false;
                         return (
-                            p.level !== from.level ||
-                            Math.max(Math.abs(p.worldX - from.x), Math.abs(p.worldZ - from.z)) >= TRAVEL_MIN_JUMP
+                            p.level !== from.level || chebyshev({ x: p.worldX, z: p.worldZ }, from) >= TRAVEL_MIN_JUMP
                         );
                     };
                     const w = yield* wait('journey', away, TRAVEL_WAIT_TICKS);

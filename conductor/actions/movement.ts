@@ -3,6 +3,7 @@
 // wash-up, a pass through a door, a gangplank, a whistle, a bell) from the bot's own walk is shared by
 // `interact` and `use`, so a use that teleports the player counts as having taken effect.
 import type { BotWorldState } from '../../sdk/types';
+import { chebyshev } from '../lib/util';
 
 /** Running covers two tiles a tick: a player further off than that per elapsed tick was moved by the game. */
 export const MAX_STEP_TILES = 2;
@@ -25,13 +26,13 @@ export function movementWatch(before: BotWorldState, anyMove = false): (s: BotWo
     return s => {
         const now = s.player;
         if (!seen && prev && now) {
-            const jump = Math.max(Math.abs(now.worldX - prev.worldX), Math.abs(now.worldZ - prev.worldZ));
+            const jump = chebyshev({ x: now.worldX, z: now.worldZ }, { x: prev.worldX, z: prev.worldZ });
             // A state the client skipped (or a guard's handler) covers more ticks of walking.
             const reach = MAX_STEP_TILES * Math.max(1, s.tick - prevTick);
             const away = !!start && (now.worldX !== start.worldX || now.worldZ !== start.worldZ);
             const farFromStart =
                 !!start &&
-                Math.max(Math.abs(now.worldX - start.worldX), Math.abs(now.worldZ - start.worldZ)) >
+                chebyshev({ x: now.worldX, z: now.worldZ }, { x: start.worldX, z: start.worldZ }) >
                     MAX_STEP_TILES * Math.max(1, s.tick - before.tick);
             if (
                 now.level !== prev.level ||

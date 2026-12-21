@@ -8,7 +8,7 @@ import { AreaSchema, inArea, refuseArea, returnToAreaStep, WALK_TO_AREA_SILENT_T
 import { refuseSkillLevel } from '../lib/preflight';
 import { failStreak } from '../lib/streak';
 import { defineTask, type TaskContext } from '../lib/task';
-import { countItems, exactName } from '../lib/util';
+import { chebyshev, countItems, exactName } from '../lib/util';
 
 /**
  * Firemaking level per log type, from server/content/scripts/skill_firemaking/configs/firemaking.obj
@@ -111,8 +111,7 @@ export function pickLine(ctx: Ctx, logs: number): Line | null {
     const level = p.level;
     let best: { line: Line; lights: number; dist: number } | null = null;
     const west = a.x - a.radius;
-    const seen = (x: number, tileZ: number) =>
-        Math.max(Math.abs(p.worldX - x), Math.abs(p.worldZ - tileZ)) <= SCAN_RADIUS;
+    const seen = (x: number, tileZ: number) => chebyshev({ x: p.worldX, z: p.worldZ }, { x, z: tileZ }) <= SCAN_RADIUS;
     for (let tz = a.z - a.radius; tz <= a.z + a.radius; tz++) {
         // run[x - west]: clear tiles in a row from x westward, inside the area.
         const run: number[] = [];
@@ -126,7 +125,7 @@ export function pickLine(ctx: Ctx, logs: number): Line | null {
         for (let x = a.x + a.radius; x >= west; x--) {
             const lights = Math.min((run[x - west] ?? 0) - 1, logs);
             if (lights < 1) continue;
-            const dist = Math.max(Math.abs(p.worldX - x), Math.abs(p.worldZ - tz));
+            const dist = chebyshev({ x: p.worldX, z: p.worldZ }, { x, z: tz });
             if (!best || lights > best.lights || (lights === best.lights && dist < best.dist))
                 best = { line: { z: tz, x, endX: x - lights + 1 }, lights, dist };
         }

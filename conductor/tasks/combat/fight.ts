@@ -10,6 +10,7 @@ import { returnToAreaStep } from '../../lib/area';
 import { attackers, isLevelUp } from '../../lib/interrupts';
 import { COMBAT_SPELLS, STAFF_RUNES } from '../../lib/spells';
 import { type Outcome, type Step } from '../../lib/task';
+import { heldCount } from '../../lib/items';
 import { countItems, exactName, findSkill } from '../../lib/util';
 import { wantsToEat } from '../../lib/eat-step';
 import {
@@ -32,13 +33,8 @@ import {
 import { observed, observeGround, wantedGroundItems } from './loot';
 import { cappedWithoutFood, finishDue, fighting, outsideTarget, pickTarget, targetEnded, targetLabel } from './targets';
 
-export const worn = (s: BotWorldState, name: string) => s.equipment.some(i => exactName(name).test(i.name));
-export const carried = (s: BotWorldState, name: string) => s.inventory.some(i => exactName(name).test(i.name));
-export const wornOrCarried = (s: BotWorldState, name: string) => worn(s, name) || carried(s, name);
-
 /** Ammunition left, worn plus carried (a stack counts as its size). */
-export const ammoLeft = (s: BotWorldState, name: string) =>
-    [...s.inventory, ...s.equipment].filter(i => exactName(name).test(i.name)).reduce((n, i) => n + i.count, 0);
+export const ammoLeft = (s: BotWorldState, name: string) => heldCount(s, exactName(name));
 
 /** The style that trains `skill`, preferring one that trains only it (not a controlled style). */
 export function styleFor(s: BotWorldState, skill: string) {

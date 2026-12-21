@@ -37,7 +37,7 @@ import {
     recentlyHit,
 } from './interrupts';
 import type { TaskResult } from './task';
-import { errMessage, findSkill, TICK_MS } from './util';
+import { chebyshev, errMessage, findSkill, TICK_MS } from './util';
 import type { WalkWorld } from './walk-graph';
 import { wildernessLevel } from './wilderness';
 
@@ -146,8 +146,6 @@ function foeOf(s: BotWorldState): Point | null {
     const own = c?.targetType === 'npc' ? s.nearbyNpcs.find(n => n.index === c.targetIndex) : undefined;
     return own ? tileOf(own) : null;
 }
-
-const chebyshev = (a: Point, b: Point) => Math.max(Math.abs(a.x - b.x), Math.abs(a.z - b.z));
 
 /**
  * Where to run, best first: the remembered safe spot when it lies away from the foe, then the tile

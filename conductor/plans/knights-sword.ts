@@ -12,6 +12,7 @@ import bank from '@conductor/tasks/bank';
 import interact from '@conductor/tasks/interact';
 import talk from '@conductor/tasks/talk';
 import travel from '@conductor/tasks/travel';
+import { chebyshev } from '@conductor/lib/util';
 
 const ID = 'squire';
 const squire = { npc: '^Squire$', at: { x: 2977, z: 3342, level: 0, tolerance: 3 } };
@@ -23,7 +24,7 @@ const CUPBOARD = { x: 2984, z: 3336, level: 2 };
 const pos = (v: PlanView) => v.state.player;
 const near = (v: PlanView, x: number, z: number, r: number, level = 0) => {
     const p = pos(v);
-    return !!p && p.level === level && Math.max(Math.abs(p.worldX - x), Math.abs(p.worldZ - z)) <= r;
+    return !!p && p.level === level && chebyshev({ x: p.worldX, z: p.worldZ }, { x, z }) <= r;
 };
 const inDungeon = (v: PlanView) => {
     const p = pos(v);

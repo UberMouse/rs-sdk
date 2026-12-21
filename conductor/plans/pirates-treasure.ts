@@ -11,6 +11,7 @@ import interact from '@conductor/tasks/interact';
 import items from '@conductor/tasks/items';
 import shop from '@conductor/tasks/shop';
 import talk from '@conductor/tasks/talk';
+import { chebyshev } from '@conductor/lib/util';
 
 const ID = 'hunt';
 const started = (v: PlanView) => v.quest(ID) === 'started';
@@ -57,9 +58,7 @@ const treePhase = (x: number, z: number) =>
 
 const hasMsg = (v: PlanView) => v.inv('Pirate message') > 0;
 const gardenerNear = (v: PlanView) =>
-    (v.state.nearbyNpcs ?? []).some(
-        n => /^Gardener$/.test(n.name) && Math.max(Math.abs(n.x - 2999), Math.abs(n.z - 3383)) <= 10,
-    );
+    (v.state.nearbyNpcs ?? []).some(n => /^Gardener$/.test(n.name) && chebyshev(n, { x: 2999, z: 3383 }) <= 10);
 
 export default definePlan({
     name: 'pirates-treasure',

@@ -4,7 +4,8 @@ import { QUESTS, questProgress } from '../quests';
 import type { SlayerTask } from '../slayer';
 import type { JournalMemory } from '../journal-memory';
 import type { TaskStatus } from '../task';
-import { countItems, exactName, findSkill, INVENTORY_SLOTS } from '../util';
+import { heldCount, wornCount } from '../items';
+import { chebyshev, countItems, exactName, findSkill, INVENTORY_SLOTS } from '../util';
 import type { PhaseSummary, PlanDef, PlanView } from '../plan';
 import type { PlanRun } from './run';
 
@@ -13,11 +14,6 @@ export const stateless = (re: RegExp) =>
     re.global || re.sticky ? new RegExp(re.source, re.flags.replace(/[gy]/g, '')) : re;
 export const pattern = (item: string | RegExp) => (typeof item === 'string' ? exactName(item) : stateless(item));
 const COINS = exactName('Coins');
-
-const wornCount = (s: BotWorldState, re: RegExp) =>
-    s.equipment.filter(i => re.test(i.name)).reduce((a, i) => a + i.count, 0);
-/** What `v.held` and a need count: the pack plus what is worn. */
-export const heldCount = (s: BotWorldState, re: RegExp) => countItems(s, re) + wornCount(s, re);
 
 /** How many of `xs` match `re`, at most `within` tiles away when given. */
 const countNear = (xs: { name: string; distance: number }[], re: RegExp, within?: number) =>
@@ -125,8 +121,7 @@ export function planView(s: BotWorldState, ctx: PlanViewContext): PlanView {
         floor: p?.level ?? 0,
         within: spot =>
             !!p &&
-            Math.max(Math.abs(p.worldX - spot.x), Math.abs(p.worldZ - spot.z)) <=
-                (spot.radius ?? spot.tolerance ?? 0) &&
+            chebyshev({ x: p.worldX, z: p.worldZ }, spot) <= (spot.radius ?? spot.tolerance ?? 0) &&
             (spot.level === undefined || p.level === spot.level),
         held: item => heldCount(s, pattern(item)),
         worn: item => wornCount(s, pattern(item)),

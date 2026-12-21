@@ -36,6 +36,7 @@ import { dialogOpen, hasId, lvl, px, pz, started as questStarted } from '@conduc
 import interact from '@conductor/tasks/interact';
 import items from '@conductor/tasks/items';
 import pickup from '@conductor/tasks/pickup';
+import { chebyshev } from '@conductor/lib/util';
 
 const ID = 'itexam';
 // obj ids of items that share a name
@@ -47,7 +48,7 @@ const MIX_POST = 706;
 const n = (v: PlanView, name: string) => v.inv(name);
 const surface = (v: PlanView) => pz(v) < 6000 && lvl(v) === 0;
 const near = (v: PlanView, x: number, z: number, r: number) =>
-    surface(v) && Math.max(Math.abs(px(v) - x), Math.abs(pz(v) - z)) <= r;
+    surface(v) && chebyshev({ x: px(v), z: pz(v) }, { x, z }) <= r;
 const inCave153 = (v: PlanView) => pz(v) >= 9790 && pz(v) <= 9860 && px(v) >= 3330;
 const inCave152 = (v: PlanView) => pz(v) >= 9725 && pz(v) < 9790 && px(v) >= 3330;
 
@@ -95,7 +96,7 @@ const trayMud = (v: PlanView) => hasId(v, TRAY_MUD);
 const trayEmpty = (v: PlanView) => hasId(v, TRAY_EMPTY);
 
 const BRICK = { x: 3379, z: 9826 };
-const nearBrick = (v: PlanView) => inCave153(v) && Math.max(Math.abs(px(v) - BRICK.x), Math.abs(pz(v) - BRICK.z)) <= 2;
+const nearBrick = (v: PlanView) => inCave153(v) && chebyshev({ x: px(v), z: pz(v) }, BRICK) <= 2;
 
 const JUNK = [
     'Buttons',

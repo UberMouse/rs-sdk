@@ -15,6 +15,7 @@ import interact from '@conductor/tasks/interact';
 import items from '@conductor/tasks/items';
 import pickup from '@conductor/tasks/pickup';
 import talk from '@conductor/tasks/talk';
+import { chebyshev } from '@conductor/lib/util';
 
 const ID = 'haunted';
 const SALMON = 10;
@@ -22,7 +23,7 @@ const lvl = (v: PlanView) => v.state.player?.level ?? 0;
 const px = (v: PlanView) => v.state.player?.worldX ?? 0;
 const pz = (v: PlanView) => v.state.player?.worldZ ?? 0;
 const near = (v: PlanView, x: number, z: number, r: number, level = 0) =>
-    lvl(v) === level && Math.max(Math.abs(px(v) - x), Math.abs(pz(v) - z)) <= r;
+    lvl(v) === level && chebyshev({ x: px(v), z: pz(v) }, { x, z }) <= r;
 const inBasement = (v: PlanView) => pz(v) > 9700 && px(v) > 3085 && px(v) < 3125;
 const marks = (v: PlanView) => SALMON - v.inv('Salmon');
 const allThree = (v: PlanView) => v.inv('Pressure gauge') > 0 && v.inv('Oil can') > 0 && v.inv('Rubber tube') > 0;

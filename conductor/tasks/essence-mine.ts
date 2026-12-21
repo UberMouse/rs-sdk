@@ -13,6 +13,7 @@ import {
 } from '../lib/runecraft';
 import { failStreak, MISSING_WAIT_TICKS, missingTargetStreak } from '../lib/streak';
 import { defineTask, type TaskContext } from '../lib/task';
+import { chebyshev } from '../lib/util';
 
 /** Aubury's rune shop, south-east Varrock (the rune-mysteries plan's stand). */
 const AUBURY = { name: /^aubury$/i, x: 3252, z: 3402, tolerance: 3 };
@@ -56,7 +57,7 @@ const nearestAubury = (ctx: Ctx) =>
 
 const atAubury = (ctx: Ctx) => {
     const p = ctx.state().player;
-    return !!p && Math.max(Math.abs(p.worldX - AUBURY.x), Math.abs(p.worldZ - AUBURY.z)) <= AUBURY.tolerance;
+    return !!p && chebyshev({ x: p.worldX, z: p.worldZ }, AUBURY) <= AUBURY.tolerance;
 };
 
 export default defineTask({

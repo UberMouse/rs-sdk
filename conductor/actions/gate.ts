@@ -12,7 +12,7 @@
 // clicks and the bot has passed once its z is at or below `exitZ`.
 import type { BotWorldState, NearbyLoc } from '../../sdk/types';
 import { type Op, scan, send, ticks, wait } from '../core/op';
-import { TICK_MS } from '../lib/util';
+import { chebyshev, TICK_MS } from '../lib/util';
 import type { ActionContext, Failure } from './context';
 import { interactLoc } from './interact';
 import { CANT_REACH, messageCursor, messageSince } from './messages';
@@ -80,7 +80,7 @@ const passed = (s: BotWorldState, g: GateSpec, dir: GateDirection) =>
     (dir === 'in' ? s.player.worldZ >= g.throughZ : s.player.worldZ <= g.exitZ) &&
     s.player.worldX >= g.loc.x - 1 &&
     s.player.worldX <= g.loc.x + g.width;
-const gap = (l: NearbyLoc, g: GateSpec) => Math.max(Math.abs(l.x - g.loc.x), Math.abs(l.z - g.loc.z));
+const gap = (l: NearbyLoc, g: GateSpec) => chebyshev(l, g.loc);
 const findGate = (locs: readonly NearbyLoc[], g: GateSpec) =>
     locs
         .filter(l => l.optionsWithIndex.some(o => OPEN.test(o.text)) && gap(l, g) <= LOC_SLACK)

@@ -27,7 +27,7 @@
 import { parseArgs } from 'node:util';
 import type { BotWorldState } from '../../sdk/types';
 import { readRecording, StateDecoder, type Recording } from '../core/drivers/recording';
-import { errMessage, exactName } from '../lib/util';
+import { chebyshev, errMessage, exactName } from '../lib/util';
 
 /** Tiles from the kill's tile past which the player has left the fight (the calibration's area has radius 12). */
 export const AWAY = 24;
@@ -197,9 +197,7 @@ export function combatLedger(states: Iterable<BotWorldState>, o: LedgerOptions):
             killed = true;
             const prev = kills.at(-1);
             const here = tiles.at(-1);
-            const away = tiles.some(
-                t => !here || t.level !== here.level || Math.max(Math.abs(t.x - here.x), Math.abs(t.z - here.z)) > AWAY,
-            );
+            const away = tiles.some(t => !here || t.level !== here.level || chebyshev(t, here) > AWAY);
             kills.push({
                 tick: s.tick,
                 ticks: prev ? s.tick - prev.tick : null,
