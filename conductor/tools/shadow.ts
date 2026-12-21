@@ -186,6 +186,8 @@ export async function shadowLoop(o: ShadowOptions, fx: ShadowEffects): Promise<s
             observe();
         }
         const run: ShadowRun = { ...(await running), status: fx.readShadow() };
+        // a stop killed the leg before its RESULT: no evidence of a failure, so nothing is saved or filed
+        if (!run.result && fx.stopping()) return STOPPED;
         const mainAt = observe()?.leg ?? 0;
         const applied = applyRun(state, run, { legs, mainAt, head: fx.head() });
         state = applied.state;

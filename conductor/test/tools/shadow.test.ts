@@ -653,4 +653,23 @@ describe('stopControl', () => {
         // one look before the leg, one after it
         expect(reads).toBe(2);
     });
+
+    test('a leg a stop killed before its RESULT is no finding: nothing saved or journaled', async () => {
+        const ctl = stopControl();
+        const h = harness({
+            main: update(0, 'running'),
+            runs: [],
+            fx: {
+                sleep: ctl.sleep,
+                stopping: ctl.stopping,
+                runRoute: async () => {
+                    ctl.stop();
+                    return { result: null, error: 'run-task exited 143 with no RESULT' };
+                },
+            },
+        });
+        expect(await h.run()).toBe('told to stop');
+        expect(h.acts()).toEqual(['load']);
+        expect(h.w.journal).toEqual([]);
+    });
 });
