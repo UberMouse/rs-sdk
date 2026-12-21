@@ -1,0 +1,189 @@
+{
+    "name": "route5-lost-city",
+    "purpose": "Lost City from the speedrun route (leg 26, Iron Man shaped): Seers' Village, empty pack, rune gear worn, Att/Str 83 Def 85 HP 87 Prayer 83 Crafting 88 WC 99 Magic 44 Smithing 87, bank: 150 sharks, knife, bronze axe, rune axe, 60k coins; no runes of any kind (a Law rune must be hunted), quest fresh. Tests lost-city-law-rune + lost-city.",
+    "source": {
+        "kind": "generated",
+        "spec": {
+            "position": {
+                "x": 2725,
+                "z": 3493,
+                "level": 0
+            },
+            "skills": {
+                "Attack": 83,
+                "Strength": 83,
+                "Defence": 85,
+                "Hitpoints": 87,
+                "Prayer": 83,
+                "Crafting": 88,
+                "Woodcutting": 99,
+                "Thieving": 99,
+                "Agility": 99,
+                "Fishing": 99,
+                "Cooking": 99,
+                "Smithing": 87,
+                "Magic": 44
+            },
+            "inventory": [],
+            "equipment": [
+                {
+                    "id": 1163,
+                    "count": 1,
+                    "slot": 0
+                },
+                {
+                    "id": 1333,
+                    "count": 1,
+                    "slot": 3
+                },
+                {
+                    "id": 1127,
+                    "count": 1,
+                    "slot": 4
+                },
+                {
+                    "id": 1201,
+                    "count": 1,
+                    "slot": 5
+                },
+                {
+                    "id": 1079,
+                    "count": 1,
+                    "slot": 7
+                }
+            ],
+            "bank": [
+                {
+                    "id": 385,
+                    "count": 150
+                },
+                {
+                    "id": 946,
+                    "count": 1
+                },
+                {
+                    "id": 1351,
+                    "count": 1
+                },
+                {
+                    "id": 1359,
+                    "count": 1
+                },
+                {
+                    "id": 995,
+                    "count": 60000
+                }
+            ]
+        }
+    },
+    "sha1": "79c80caab524e598ec3806835e9f64cb19d7c851",
+    "createdAt": "2026-12-21T11:07:00.269Z",
+    "saveVersion": 6,
+    "summary": {
+        "position": {
+            "x": 2725,
+            "z": 3493,
+            "level": 0
+        },
+        "levels": {
+            "Attack": 83,
+            "Defence": 85,
+            "Strength": 83,
+            "Hitpoints": 87,
+            "Prayer": 83,
+            "Magic": 44,
+            "Cooking": 99,
+            "Woodcutting": 99,
+            "Fishing": 99,
+            "Crafting": 88,
+            "Smithing": 87,
+            "Agility": 99,
+            "Thieving": 99
+        },
+        "inventory": [],
+        "worn": [
+            {
+                "id": 1163,
+                "name": "rune_full_helm",
+                "count": 1
+            },
+            {
+                "id": 1333,
+                "name": "rune_scimitar",
+                "count": 1
+            },
+            {
+                "id": 1127,
+                "name": "rune_platebody",
+                "count": 1
+            },
+            {
+                "id": 1201,
+                "name": "rune_kiteshield",
+                "count": 1
+            },
+            {
+                "id": 1079,
+                "name": "rune_platelegs",
+                "count": 1
+            }
+        ],
+        "bank": [
+            {
+                "id": 385,
+                "name": "shark",
+                "count": 150
+            },
+            {
+                "id": 946,
+                "name": "knife",
+                "count": 1
+            },
+            {
+                "id": 1351,
+                "name": "bronze_axe",
+                "count": 1
+            },
+            {
+                "id": 1359,
+                "name": "rune_axe",
+                "count": 1
+            },
+            {
+                "id": 995,
+                "name": "coins",
+                "count": 60000
+            }
+        ],
+        "varps": {
+            "4": -1,
+            "9": -1,
+            "13": -1,
+            "16": -1,
+            "28": -1,
+            "41": -1,
+            "54": -1,
+            "55": -1,
+            "56": -1,
+            "64": -1,
+            "104": -1,
+            "119": -1,
+            "120": -1,
+            "121": -1,
+            "123": -1,
+            "126": -1,
+            "163": -1,
+            "181": -1,
+            "205": -1,
+            "209": -1,
+            "217": -1,
+            "218": -1,
+            "257": -1,
+            "275": -1,
+            "276": -1,
+            "281": 1000,
+            "284": -1
+        },
+        "ironman": null
+    }
+}
