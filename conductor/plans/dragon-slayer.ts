@@ -13,7 +13,7 @@
 // one Door and is used up: Giant rat -> red, level 1 Ghost -> orange, level 2 Skeleton -> yellow, then the ladders down
 // to the south-east room and the funnel Ladder (2932,3240) into the dungeon: Zombie -> blue, Melzar the mad -> magenta,
 // Lesser demon -> green, Chest (2935,9657). The ladder (2939,3257) only leads up out of the dungeon.
-// The Port Sarim quay Gangplank (3047,3205) is served on level 0 since the client bridge-loc fix 8c1819d62.
+// The Port Sarim quay Gangplank (3047,3205) is served on level 0 (the client bridge-loc fix).
 // Start: lib:dragon-slayer-start. Elvarg is fought with whatever weapon is worn. Needs: 32 QP (varp 101), melee ~70,
 // exactly 12000 coins (the Wormbrain and Klarense gates read the coin count: 2000-9999 after Wormbrain, under 2000
 // after the ship), the four oracle items, 3 planks, 12 nails, a hammer, food.
@@ -30,16 +30,15 @@ import {
     inBox,
     inCombat,
     inv,
+    mix,
     not,
     op,
     open,
     posX,
     posZ,
     questSteps,
-    raw,
     saidPage,
     stage,
-    staged,
     started,
     talk,
     tally,
@@ -53,7 +52,6 @@ import {
     type Cond,
     type If,
 } from '@conductor/plans/lib/quest-steps';
-import { combine, F } from '@conductor/plans/lib/phases';
 import { idCount, lvl } from '@conductor/plans/lib/view';
 import type combat from '@conductor/tasks/combat';
 import interact from '@conductor/tasks/interact';
@@ -218,17 +216,13 @@ export default questSteps(ID, {
                 },
             ),
             // --- leave the maze with the map: ladder up, then the front Door with the Maze key ---
-            raw(c =>
-                combine(
-                    'combine-a',
-                    {
-                        use: { name: '^Map part$', id: 1535 },
-                        on: { name: '^Map part$', id: 1536 },
-                        product: '^Crandor map$',
-                    },
-                    staged(c, p1.some, p2.some, p3.some),
-                    F(3),
-                ),
+            mix(
+                'combine-a',
+                { name: 'Map part', id: 1535 },
+                { name: 'Map part', id: 1536 },
+                'Crandor map',
+                [p1.some, p2.some, p3.some],
+                { skip: 3 },
             ),
             up('maze-exit-ladder', [2938, 9657, 1, 0], [inDungeon, 'Crandor map'], { on: [2939, 9657, 0] }),
             door('maze-leave', 'Maze key', [2941, 3248, 0], [2940, 3248], all(inMazeSurface, 'Crandor map')),
