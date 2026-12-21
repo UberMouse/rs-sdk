@@ -94,7 +94,7 @@ which params, and the spot tables against the content).
 
 - **Style**: the fight trains `trainSkill(v)`: Attack to 99, then Strength, then Defence, and Strength once all three are 99. Strength is
   the Aggressive slash style, so a maxed account fights at the most damage with no special case (a skill below 99 still trains its own style).
-- **Anti-dragon shield**: a dragon task wears it when the pack holds it (`wear` of the fight; the one-handed sword leaves the slot free, and
+- **Dragonfire shield**: a dragon task wears it when the pack holds it (`wear` of the fight; the one-handed sword leaves the slot free, and
   `regear` puts the kite shield back only when the slot holds the bot's own kit). It is not in any shop; the plan never fetches it.
 - **Offensive prayers**: the protection and Ultimate Strength (Prayer 31) flick together (`PRAYER_SET_FLICK` in `lib/slayer/rules.ts` is the switch).
 - **Island spots**: Karamja (monkeys, lesser demons) is section 7; the guard dogs (East Ardougne, outdoors) work.

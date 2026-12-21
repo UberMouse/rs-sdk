@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { itestTimeout, runPlan, withFixtureBot } from '../harness';
 
 // A Trolls task of three kills (Chaeldar, weight 11) from the Catherby bank: the plan takes fish, walks to Death Plateau's south-east
-// corner (the Thrower Trolls stand 9+ tiles north of it) and kills the Mountain Trolls there. No other itest fights on the plateau.
+// corner (the Thrower Trolls stand 9+ tiles north of its edge) and kills the Mountain Trolls there. No other itest fights on the plateau.
 const SLAYER_COUNT = 394;
 const SLAYER_TARGET = 395;
 const LOST_CITY = 147;

@@ -414,7 +414,7 @@ describe('after a lost fight', () => {
         expect((sparse.onFail as (r: TaskResult, v: PlanView) => string)(nothing, v)).toBe('retry');
     });
 
-    test('a computed bank phase declares what it keeps, the Anti-dragon shield among them', () => {
+    test('a computed bank phase declares what it keeps, the Dragonfire shield among them', () => {
         for (const name of ['restock', 'topup']) expect(phaseOf(chaeldar, name).keeps).toContain('Dragonfire shield');
     });
 
@@ -1213,13 +1213,15 @@ describe("Death Plateau: the trolls keep out of the Thrower Trolls' range", () =
     const trolls = spotOfKey('trolls');
     const area = trolls.area;
     const THROWER_HUNT_RANGE = 8;
+    // The bot attacks from the tile next to its target, so its own tile can lie one outside the area.
+    const MELEE_REACH = 1;
 
-    test("the area is the plateau's south-east corner: every tile 9 or more from every Thrower Troll spawn", () => {
+    test("the area is the plateau's south-east corner: every tile the bot stands on, one beyond a target, is 9 or more from every Thrower Troll spawn", () => {
         const throwers = mapSpawns('m44_56', 'death_troll_thrower');
         expect(throwers.length).toBe(6);
         for (const t of throwers) {
-            const dx = Math.max(0, Math.abs(t.x - area.x) - area.radius);
-            const dz = Math.max(0, Math.abs(t.z - area.z) - area.radius);
+            const dx = Math.max(0, Math.abs(t.x - area.x) - area.radius - MELEE_REACH);
+            const dz = Math.max(0, Math.abs(t.z - area.z) - area.radius - MELEE_REACH);
             expect(Math.max(dx, dz), `thrower (${t.x},${t.z})`).toBeGreaterThan(THROWER_HUNT_RANGE);
         }
         // They are aggressive (so the area must keep off them) and the Mountain Trolls are not.
@@ -1248,7 +1250,7 @@ describe("Death Plateau: the trolls keep out of the Thrower Trolls' range", () =
     });
 
     test('a trolls task is fought from the Catherby restock, and rerolled under the combat floor', () => {
-        const at = { at: [2872, 3585] as [number, number], task: 'Trolls', combat: 126, fish: 20, bankFish: 40 };
+        const at = { at: [2872, 3584] as [number, number], task: 'Trolls', combat: 126, fish: 20, bankFish: 40 };
         expect(chosen(chaeldar, view(at))).toBe('fight-sparse');
         expect(paramsOf(chaeldar, view(at))).toMatchObject({ target: 'Mountain Troll', area, buryBones: true });
         expect(chosen(chaeldar, view({ ...at, combat: 90 }))).toBe('reroll');
@@ -1495,7 +1497,7 @@ describe('setup of a fight', () => {
         expect(skill({ Attack: 99, Strength: 99, Defence: 99 })).toBe('Strength');
     });
 
-    test('an Anti-dragon shield in the pack is worn on a dragon task only', () => {
+    test('a Dragonfire shield in the pack is worn on a dragon task only', () => {
         expect(wear('Blue Dragons', ['Dragonfire shield'])).toContain('Dragonfire shield');
         expect(wear('Blue Dragons', [])).not.toContain('Dragonfire shield');
         expect(wear('Hill Giants', ['Dragonfire shield'])).not.toContain('Dragonfire shield');

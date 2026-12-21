@@ -320,7 +320,7 @@ export const JAIL_KEY = 'Jail key';
 const EASY = { take: 10, min: 3 };
 const MEDIUM = { take: 16, min: 5 };
 export const HARD = { take: 24, min: 7 };
-/** The fight ends below `min` fish (`until` of the fight phases) so the walk out is made on fish: more than HARD where that walk is long. Crawlers poison, the black demons stand deep in the Taverley Dungeon. */
+/** The fight ends below `min` fish (`until` of the fight phases) so the walk out is made on fish: more than HARD where that walk is long. Crawlers poison, the black demons stand deep in the Taverley Dungeon, the trolls' pocket is entered and left through the Thrower Trolls' range. */
 const DEEP_FOOD = { take: 24, min: 10 };
 const CRAWLER_FOOD = { take: 16, min: 5 };
 
@@ -655,13 +655,13 @@ export const KARAMJA_SPOTS: SlayerSpot[] = [
 
 /**
  * Death Plateau's south-east trolls: the six melee Mountain Trolls' spawns (2871,3584), (2872,3584), (2871,3587), (2876,3586), (2876,3589),
- * (2873,3590) and their wander, z 3591 and under. The five Thrower Trolls (level 67, ranged 60, aggressive to any combat, huntrange 8)
- * stand still at z 3598-3600 (x 2851-2870), so the area keeps 9 tiles off them (z 3591 and under): a live fight at (2868,3600) lost 25 HP a few seconds
- * with Protect from Melee on and killed a combat-126 bot with 24 Swordfish. The plateau's other nine trolls (z 3595 and (2852,3591)) are in their range.
+ * (2873,3590) and their wander. The six Thrower Trolls (ranged, aggressive to any combat, huntrange 8) stand still at x 2851-2870, z 3598-3600,
+ * so the area ends at z 3590: a target at its edge is hit from one tile further, z 3591, still 9 from them. The pocket's only way in
+ * (walker routes from every side) runs along z 3604 inside their range, so entering costs HP: the floor and food are set for it.
  */
-const TROLL_AREA = { x: 2872, z: 3585, radius: 6 };
-/** A level-47 bot died on the plateau in 20 ticks (learnings/hazards.md); the Mountain Trolls are level 69, 90 HP, cowardly, one crush hit per 6 ticks. */
-const TROLL_COMBAT = 100;
+const TROLL_AREA = { x: 2872, z: 3584, radius: 6 };
+/** Each crossing of the Thrower range costs about 36-42 HP (learnings/hazards.md); 110 assumes about 99 Hitpoints, as the toll is absolute HP. Mountain Trolls (level 69, 90 HP, cowardly) hit once per 6 ticks. */
+const TROLL_COMBAT = 110;
 /**
  * What only Chaeldar hands out (skill_slayer/configs/slayer_master_tasks.dbrow chaeldar_task_table), beside the spots of
  * Vannaka and Turael she shares: cave crawlers in the Fremennik Slayer Dungeon, black demons in the Taverley Dungeon (level 172).
@@ -700,7 +700,7 @@ export const CHAELDAR_SPOTS: SlayerSpot[] = [
         area: TROLL_AREA,
         bank: 'catherby-bank',
         minCombat: TROLL_COMBAT,
-        food: HARD,
+        food: DEEP_FOOD,
         bones: true,
         respawn: 100,
     },
@@ -822,7 +822,7 @@ export const BRIMHAVEN_SPOTS: SlayerSpot[] = [
         isle: BRIMHAVEN_ISLE,
     },
     // Level 131, 122 HP (1,220 Slayer XP a kill), not aggressive: the three spawns of the dungeon's first layer east of the landing, (2731,9482), (2731,9491) and (2740,9492),
-    // with the wander. A headbutt, or a breath for a quarter of the attacks that is up to 30 (50 on a good roll) unless a Dragonfire shield (the Duke's anti-dragon shield) is worn,
+    // with the wander. A headbutt, or a breath for a quarter of the attacks that is up to 30 (50 on a good roll) unless a Dragonfire shield is worn,
     // which the fight wears when the pack holds one (the Duke of Lumbridge gives it after Oziach's talk: `DRAGON_TASK`) and then caps at 5.
     {
         key: 'bronze dragons',
@@ -831,7 +831,7 @@ export const BRIMHAVEN_SPOTS: SlayerSpot[] = [
         bank: 'ardougne-south-bank',
         minCombat: 100,
         food: HARD,
-        // Unshielded, a combat-126 bot killed two (20 Swordfish, HP 99 to 16, dead: the headbutts alone average 10 an attack); the task is rerolled without it.
+        // Without the shield the breath and headbutts outpace the food: the task is rerolled.
         item: ANTI_DRAGON_SHIELD,
         bones: true,
         respawn: 60,

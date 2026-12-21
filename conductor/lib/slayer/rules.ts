@@ -621,7 +621,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         const carry = carryAt(id);
         const toWithdraw = TELEPORT_RUNES.filter(r => v.inv(r.item) === 0 && (v.bank(r.item) ?? 0) > 0).length;
         const runesHeld = TELEPORT_RUNES.some(r => v.inv(r.item) > 0);
-        // The vines' axe takes a slot too when the bank is to hand one over: a pack of fish, the Dragonfire shield and the staff left it none.
+        // Reserve a slot for the vines' axe while this bank serves a ladder spot that needs one (as `carryDue` tests) and none is held: a pack of fish, the Dragonfire shield and the staff left it none.
         const axeSlot = spec.spots.some(sp => sp.bank === id && sp.ladder?.axe === true) && !hasAxe(v) ? 1 : 0;
         if (toWithdraw === 0 && !runesHeld && axeSlot === 0) return wanted;
         // Carry items are in KEEP too: the pack's count of them is `carry`'s, not twice.

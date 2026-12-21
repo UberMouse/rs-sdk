@@ -19,9 +19,9 @@
 // hands (ground floor). Fought (Turael's list, after a reroll): goblins, cows, birds, scorpions, dwarves, zombies, skeletons, rats,
 // spiders, bats, ghosts, bears, wolves, werewolves, monkeys (Karamja). Kalphite (Turael's own kind, which he cannot take back) is fought in the Kalphite Lair
 // (combat 100+): a Rope on the tunnel entrance and a Shantay pass for the desert gate are withdrawn at the Al Kharid bank, one of each a
-// trip, and used up on the way in; with neither in the pack or the bank the plan ends `plan requires ...` on that task. Trolls (combat 100+)
-// are fought on Death Plateau's south-east corner, away from the aggressive Thrower Trolls, restocking at Catherby. Fire giants (combat
-// 90+), greater demons and bronze dragons (100+) are fought in the Brimhaven Dungeon (lib/slayer/spots.ts BRIMHAVEN_SPOTS): the restock at Ardougne's south
+// trip, and used up on the way in; with neither in the pack or the bank the plan ends `plan requires ...` on that task. Trolls (combat 110+)
+// are fought on Death Plateau's south-east corner, outside the Thrower Trolls' range (the walk in crosses it), restocking at Catherby. Fire giants (combat
+// 90+), greater demons and bronze dragons (100+; only with a Dragonfire shield in the pack or worn, else rerolled) are fought in the Brimhaven Dungeon (lib/slayer/spots.ts BRIMHAVEN_SPOTS): the restock at Ardougne's south
 // bank takes 1,000 coins and an axe (the vines), the ship from the dock (Captain Barnaby, 30 coins), Saniboch's 875 coins at every entry, the
 // entrance, and on the way back the customs officer's ship (30). East Ardougne's altar tops up the Prayer points when below 60%.
 // Not fought, replaced at Turael: nechryael and abyssal demons (the Tower's second floor: too costly in fish live), gargoyles (need a

@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { itestTimeout, runPlan, withFixtureBot } from '../harness';
 
-// A Bronze dragons task of one kill (Chaeldar, weight 11) from the Ardougne dock with an Dragonfire shield (the Duke's) in the pack: the plan sails to
+// A Bronze dragons task of one kill (Chaeldar, weight 11) from the Ardougne dock with a Dragonfire shield (the Duke's) in the pack: the plan sails to
 // Brimhaven, pays Saniboch, enters the dungeon and kills a bronze dragon east of the landing. Without the shield the task is rerolled
 // (covered by the unit tests: a bare bot died in two kills).
 const SLAYER_COUNT = 394;
