@@ -55,8 +55,12 @@ const R = { onFail: 'continue', maxFails: 6 } as const;
 const kojo = { npc: '^Brother Kojo$', at: at(2569, 3249, 3) };
 
 /** Use the cog `id` on the spindle at `on`, from within 2 tiles of (x, z + 1). */
-const place = (name: string, id: number, on: { x: number; z: number; level: number }, when: (v: PlanView) => boolean) =>
-    interactUse(name, { id }, '^Clock spindle$', at(on.x, on.z + 1, 2, on.level), when, R, { tile: on });
+const spindle = (
+    name: string,
+    id: number,
+    on: { x: number; z: number; level: number },
+    when: (v: PlanView) => boolean,
+) => interactUse(name, { id }, '^Clock spindle$', at(on.x, on.z + 1, 2, on.level), when, R, { tile: on });
 const grab = (x: number, z: number) => ({ area: { x, z, radius: 2 }, items: [{ item: 'Cog', count: 1 }] });
 
 export default questPlan(ID, {
@@ -90,10 +94,15 @@ export default questPlan(ID, {
         dialog('dialog', v => dialogOpen(v), { onFail: 'continue' }),
         talkTo('finish', kojo, v => allPlaced(v) && !below(v) && lvl(v) === 0, { maxFails: 3 }),
         // Place the cogs.
-        place('place-red', RED, { x: 2568, z: 3243, level: 0 }, v => hasId(v, RED) && !below(v) && lvl(v) === 0),
-        place('place-black', BLACK, { x: 2570, z: 9642, level: 0 }, v => hasId(v, BLACK) && below(v)),
-        place('place-blue', BLUE, { x: 2569, z: 3240, level: 1 }, v => hasId(v, BLUE) && !below(v) && lvl(v) === 1),
-        place('place-white', WHITE, { x: 2567, z: 3241, level: 2 }, v => hasId(v, WHITE) && !below(v) && lvl(v) === 2),
+        spindle('place-red', RED, { x: 2568, z: 3243, level: 0 }, v => hasId(v, RED) && !below(v) && lvl(v) === 0),
+        spindle('place-black', BLACK, { x: 2570, z: 9642, level: 0 }, v => hasId(v, BLACK) && below(v)),
+        spindle('place-blue', BLUE, { x: 2569, z: 3240, level: 1 }, v => hasId(v, BLUE) && !below(v) && lvl(v) === 1),
+        spindle(
+            'place-white',
+            WHITE,
+            { x: 2567, z: 3241, level: 2 },
+            v => hasId(v, WHITE) && !below(v) && lvl(v) === 2,
+        ),
         // Up the tower with white (level 2) or blue (level 1).
         stairs(
             'up0',
