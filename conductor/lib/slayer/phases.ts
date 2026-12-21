@@ -67,6 +67,7 @@ import {
     REST_HP_SHARE,
     REST_TICKS,
     RESTOCK_PHASE,
+    RUNE_TRIP_FAILED,
     slayerRules,
     type SlayerRules,
     type SlayerPlanSpec,
@@ -221,6 +222,9 @@ const sparse = (s: SlayerSpot) => (s.respawn ?? 0) >= 60;
 /** A dragon task: a Dragonfire shield in the pack is worn against the breath (the one-handed weapon leaves the slot free). */
 const DRAGON_TASK = /dragon/;
 
+/** No restock just ended: a trip for a convenience reason is not made twice in a row. */
+const restockLoopGuard = (v: PlanView) => !v.lastFailed(RESTOCK_PHASE) && !v.lastDone(RESTOCK_PHASE);
+
 /** Tiles from a dungeon's rope within which a flee counts as at its foot. */
 const ISLE_EXIT_TOLERANCE = 2;
 
@@ -271,13 +275,18 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             s.target
         );
     };
-    /** Counts the bank trip of a recovery as made, whatever way it ended (a failed refill ends the recovery too). */
-    const restockCounts = (_: unknown, v: PlanView) => (r.recovering(v) ? ['recovered'] : []);
-    const restockDue = (v: PlanView) =>
-        r.outside(v) &&
-        ((r.recovering(v) && !inCombat(v) && bankHasFood(v) && !v.lastFailed(RESTOCK_PHASE)) ||
-            (r.foodLow(v) && bankHasFood(v)) ||
-            (r.wayInDue(v) && !v.lastFailed(RESTOCK_PHASE) && !v.lastDone(RESTOCK_PHASE)));
+    /** The restock's triggers besides the runes: recovery, food low, way-in carry. */
+    const restockForOther = (v: PlanView) =>
+        (r.recovering(v) && !inCombat(v) && bankHasFood(v) && !v.lastFailed(RESTOCK_PHASE)) ||
+        (r.foodLow(v) && bankHasFood(v)) ||
+        (r.wayInDue(v) && restockLoopGuard(v));
+    /** Counts a recovery's bank trip as made, whatever way it ended, and a failed trip made for the runes alone. */
+    const restockCounts = (res: TaskResult, v: PlanView) => [
+        ...(r.recovering(v) ? ['recovered'] : []),
+        ...(res.status === 'failed' && !restockForOther(v) && r.runesDue(v) ? [RUNE_TRIP_FAILED] : []),
+    ];
+    // Due for: recovery, low food, the way-in carry, or runes missing from the pack.
+    const restockDue = (v: PlanView) => r.outside(v) && (restockForOther(v) || (r.runesDue(v) && restockLoopGuard(v)));
 
     const phases: Phase[] = [
         // After a restart the task is unknown: the gem says it (a first task has no gem, and goes to the master).

@@ -159,6 +159,7 @@ function view(o: Opts = {}): PlanView {
         lastFailed: (...names: string[]) =>
             o.last?.status === 'failed' && (names.length === 0 || names.includes(o.last.phase)),
         floor: o.level ?? 0,
+        free: 28 - (o.pack ?? []).length,
         questDone: (id: string) => (id === 'priestperil' && o.pip === true) || id === 'zanaris',
     } as unknown as PlanView;
 }
@@ -489,6 +490,78 @@ describe('teleport runes: carried through the restock, cast on the walks back', 
     test('runes already held take their slots, which the fish then need not leave for the withdrawal', () => {
         const held = RUNES.map(([item, n]) => [item, n] as [string, number]);
         expect(fish({ ...TAKE_24, pack: [...PACK, ...held], bankRunes: true })).toBe(20);
+    });
+
+    describe('runes left in the bank (another run banked them): the restock fetches them with the fish high', () => {
+        const ENOUGH = { fish: 24, bankFish: 40, bankRunes: true, pack: PACK };
+        test('a rune short in the pack and held by the bank starts the restock away from the spot', () => {
+            const v = view({ ...TAKE_24, ...ENOUGH, at: [3000, 3208] });
+            expect(chosen(chaeldar, v)).toBe('restock');
+            const withdraw = paramsOf(chaeldar, v).withdraw as Withdraw[];
+            expect(withdraw.slice(0, 4).map(w => w.item)).toEqual(RUNES.map(([item]) => item));
+            expect(paramsOf(chaeldar, v).depositAllExcept).toEqual(expect.arrayContaining(RUNES.map(([i]) => i)));
+        });
+
+        test('with no task (an assignment is due) the trip is made too', () => {
+            // The staff is worn already (`wield-dramen` comes first otherwise).
+            expect(
+                chosen(
+                    chaeldar,
+                    view({ task: null, ...ENOUGH, pack: ['Coins'], worn: ['Dramen staff'], at: [3000, 3208] }),
+                ),
+            ).toBe('restock');
+        });
+
+        test('not when the bank holds no runes (non-strict: no trip, no failure) or the pack holds them all', () => {
+            const away = { ...TAKE_24, ...ENOUGH, at: [3000, 3208] as [number, number] };
+            expect(chosen(chaeldar, view({ ...away, bankRunes: false }))).not.toBe('restock');
+            expect(chosen(chaeldar, view({ ...away, bankRunes: undefined }))).not.toBe('restock');
+            const held = RUNES.map(([item, n]) => [item, n] as [string, number]);
+            expect(chosen(chaeldar, view({ ...away, pack: [...PACK, ...held] }))).not.toBe('restock');
+        });
+
+        test('not at the fight spot, and not again after a restock that ended', () => {
+            expect(chosen(chaeldar, view({ ...TAKE_24, ...ENOUGH, at: [2859, 9845] }))).not.toBe('restock');
+            const away = { ...TAKE_24, ...ENOUGH, at: [3000, 3208] as [number, number] };
+            expect(chosen(chaeldar, view({ ...away, last: { phase: 'restock', status: 'done' } }))).not.toBe('restock');
+            expect(chosen(chaeldar, view({ ...away, last: { phase: 'restock', status: 'failed' } }))).not.toBe(
+                'restock',
+            );
+        });
+
+        test('one rune short, the other three held: the restock withdraws it first', () => {
+            const held = RUNES.slice(1).map(([item, n]) => [item, n] as [string, number]);
+            const v = view({ ...TAKE_24, ...ENOUGH, pack: [...PACK, ...held], at: [3000, 3208] });
+            expect(chosen(chaeldar, v)).toBe('restock');
+            expect((paramsOf(chaeldar, v).withdraw as Withdraw[])[0]!.item).toBe(RUNES[0]![0]);
+        });
+
+        test('not in Morytania (a quest spot task), and not in combat away from the spot', () => {
+            expect(chosen(chaeldar, view({ ...ENOUGH, ...TOWER, task: 'Bloodveld', combat: 126 }))).not.toBe('restock');
+            const away = { ...TAKE_24, ...ENOUGH, at: [3000, 3208] as [number, number] };
+            expect(chosen(chaeldar, view({ ...away, fighting: 'Hellhound' }))).not.toBe('restock');
+        });
+
+        test('the loop guard: not after a done restock, again once another phase ran with the runes still missing', () => {
+            const away = { ...TAKE_24, ...ENOUGH, at: [3000, 3208] as [number, number] };
+            expect(chosen(chaeldar, view({ ...away, last: { phase: 'restock', status: 'done' } }))).not.toBe('restock');
+            expect(chosen(chaeldar, view({ ...away, last: { phase: 'fight', status: 'done' } }))).toBe('restock');
+        });
+
+        test('a failed rune-only trip is counted, and the rune clause stays off after another phase ran', () => {
+            const away = { ...TAKE_24, ...ENOUGH, at: [3000, 3208] as [number, number] };
+            const restock = chaeldar.phases.find(p => p.name === 'restock')!;
+            const failed = { status: 'failed' } as TaskResult;
+            expect(restock.counts!(failed, view(away))).toEqual(['runeTripFailed']);
+            expect(restock.counts!({ status: 'done' } as TaskResult, view(away))).toEqual([]);
+            const dropped = view({ ...away, counts: { runeTripFailed: 1 }, last: { phase: 'fight', status: 'done' } });
+            expect(chosen(chaeldar, dropped)).not.toBe('restock');
+        });
+
+        test('not with no room in the pack for them', () => {
+            const full = Array.from({ length: 27 }, (_, i) => `Junk${i}`);
+            expect(chosen(chaeldar, view({ ...TAKE_24, ...ENOUGH, pack: full, at: [3000, 3208] }))).not.toBe('restock');
+        });
     });
 
     test('after a restock to the capped take no top-up is due', () => {

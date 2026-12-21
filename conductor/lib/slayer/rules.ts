@@ -131,6 +131,8 @@ export const inZanaris = (v: PlanView) =>
     v.floor === 0;
 export const worn = (v: PlanView, item: string) => wornBy(v.state, item);
 const held = (v: PlanView, item: string) => v.inv(item) > 0 || worn(v, item);
+/** The teleport runes the pack lacks and the bank holds (as last seen open): what a restock would withdraw. */
+const missingRunes = (v: PlanView) => TELEPORT_RUNES.filter(r => v.inv(r.item) === 0 && (v.bank(r.item) ?? 0) > 0);
 export const inCombat = (v: PlanView) => v.state.player?.combat.inCombat === true;
 
 /** The protection prayer flicked against each way of hitting, and the Prayer level it asks (skill_prayer/configs). */
@@ -211,6 +213,8 @@ export const TELEPORT_RUNES = [
     { item: 'Earth rune', count: 8 },
     { item: 'Water rune', count: 8 },
 ] as const;
+/** The restock phase's count of a failed rune-only trip. */
+export const RUNE_TRIP_FAILED = 'runeTripFailed';
 /** Pack slots a restock leaves free: the Enchanted gem a lost task is replaced with and one piece of Slayer gear bought at the master. */
 const RESERVED_SLOTS = 2;
 /** The teleports out of Morytania, best first (their levels and runes are those of `TELEPORTS`). */
@@ -619,6 +623,21 @@ export function slayerRules(spec: SlayerPlanSpec) {
         if (s.quest !== undefined) return !inMorytania(v);
         return !v.within({ ...s.area, radius: s.area.radius + 25 });
     };
+    /**
+     * A teleport rune the pack lacks and the bank holds, with the room to take it: the restock fetches them even with the fish high,
+     * since a pack without them walks every assignment, reroll and `via` on foot. Not at the fight spot (its bank trip comes with the
+     * fish), not in Morytania (no bank to reach), not in combat (the walk is refused), and not once a rune trip has failed
+     * (`runeTripFailed`, counted by the restock phase): a convenience trip is tried once and dropped.
+     * `v.bank` is the last bank seen open, so a bank emptied since costs one wasted trip. A done restock that fetched nothing can
+     * repeat (restock, other phase, restock); the plan's no-progress rail (`DEFAULT_MAX_NO_PROGRESS_DONES`) bounds it.
+     */
+    const runesDue = (v: PlanView) => {
+        if (inMorytania(v) || inCombat(v) || v.count(RUNE_TRIP_FAILED) > 0) return false;
+        const missing = missingRunes(v).length;
+        if (missing === 0 || v.free < missing) return false;
+        const s = spotOf(v);
+        return s === undefined || !v.within({ ...s.area, radius: s.area.radius + 25 });
+    };
     /** The task's spot is fightable, its way in needs items (`carry`) the pack lacks and the bank may hold: a restock fetches them. */
     const wayInDue = (v: PlanView) => {
         const s = spotOf(v);
@@ -636,8 +655,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         const carry = carryAt(id);
         // The Dusty key the restock withdraws takes a slot too: whenever this bank serves a key spot, the pack lacks the key and the bank holds one.
         const keySlot = spec.spots.some(s => s.bank === id && keyInBank(s, v)) ? 1 : 0;
-        const toWithdraw =
-            TELEPORT_RUNES.filter(r => v.inv(r.item) === 0 && (v.bank(r.item) ?? 0) > 0).length + keySlot;
+        const toWithdraw = missingRunes(v).length + keySlot;
         const runesHeld = TELEPORT_RUNES.some(r => v.inv(r.item) > 0);
         // Reserve a slot for the vines' axe while this bank serves a ladder spot that needs one (as `carryDue` tests) and none is held: a pack of fish, the Dragonfire shield and the staff left it none.
         const axeSlot = spec.spots.some(sp => sp.bank === id && sp.ladder?.axe === true) && !hasAxe(v) ? 1 : 0;
@@ -781,6 +799,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         foodLow,
         topUpDue,
         wayInDue,
+        runesDue,
         restockParams,
         assignDue,
         gemDue,
