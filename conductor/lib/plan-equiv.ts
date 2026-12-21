@@ -796,6 +796,7 @@ const decider = (seenChosen: Set<string>): Judge => {
                 fails: failRules(def, p),
                 settle: p.settle ?? def.settle ?? true,
                 obtains: p.obtains,
+                carry: p.carry,
                 counts: p.counts,
                 keeps: p.keeps,
                 until: !!p.until,

@@ -2,7 +2,8 @@
 // Super attack from Eye of newt), and when the bot leaves the bank for Snape grass.
 import { describe, expect, test } from 'bun:test';
 import type { BotWorldState } from '../../../sdk/types';
-import { planView, type PlanView } from '../../lib/plan';
+import { type PlanView } from '../../lib/plan';
+import { planView } from '../../lib/plan/view';
 import type { TaskResult } from '../../lib/task';
 import loop from '../../plans/herblore-loop';
 import bankTask from '../../tasks/bank';

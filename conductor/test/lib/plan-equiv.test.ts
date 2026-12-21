@@ -195,6 +195,13 @@ describe('compareDecisions', () => {
         expect(decide(needs('an axe'), needs('logs'))).toContainEqual(expect.stringContaining('requires'));
     });
 
+    test('what a phase makes while it walks is compared', () => {
+        const [a, b] = plan().phases;
+        const recipe = { label: 'clean', use: 1, skill: 'Herblore', level: 3 };
+        const carrying: PlanDef = { ...plan(), phases: [{ ...a!, carry: [recipe] }, b!] };
+        expect(decide(plan(), carrying)).toEqual([expect.stringContaining('next phase')]);
+    });
+
     test('nothing is chosen once the plan is over', () => {
         expect(decide(over('ab'), over('ba'))).toEqual([]);
     });
