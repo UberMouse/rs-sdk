@@ -9,6 +9,7 @@
 //   then Snape grass) to Bravek -> 27 Warrant; door, A small key from the Barrel (2534,3268), stairs down, door (2539,9672),
 //   Elena -> 28; up, manhole, the sewer, Mud pile (2561,9738) to the garden, Edmond -> 30.
 // Start save: lib:plague-city-start (Ardougne market, rope, 4 buckets, milk, chocolate dust, snape grass in the pack).
+// Restart-safe: gates read held items, the position and the dialog and message history, never run counts.
 import { phase, type PlanView } from '@conductor/lib/plan';
 import {
     at,
