@@ -386,8 +386,10 @@ on instance 5, one leg per `run-task` process, so a leg that fails there is fixe
 arrives. Set up once per run: start instance 5
 (`NODE_TICKRATE=100 setsid -f bash conductor/local/up.sh --instance 5 > /dev/null 2>&1`, from the
 main checkout), create the shadow worker on it
-(`bun conductor/tools/load.ts <bot>s bot:<bot> --instance 5 --create --client`, 12 characters at
-most), and record `shadow`. With each route dispatch, from the main checkout and in the
+(`bun conductor/tools/load.ts <bot>s bot:<bot> --instance 5 --create --client`; names are 12
+characters at most, so truncate `<bot>` before the `s` when it is 12 already), and record
+`shadow`. `shadow.sh` leaves an instance that is already up as it is, at the tick it was
+started with: another tick needs `conductor/local/down.sh --instance 5` first. With each route dispatch, from the main checkout and in the
 background: `conductor/local/shadow.sh <bot> <bot>s <route> --journal <abs journal>`; it reads
 `route-status.json`, loads `bot:<bot>` at the start and whenever it must re-sync (only between
 legs), waits while 2 legs or 18,000 ticks ahead or while the load is over 14, and exits when the
@@ -400,8 +402,8 @@ pid (it ends at the next boundary; a running leg prints its RESULT first), then
 `trusted`) is classified by rule, not judgement:
 
 1. `trusted: false` (the shadow's state lagged half a tick or more, or it could not tell):
-   before spending an author, rerun it once at 200 ms: stop the shadow (driver and instance),
-   then `SHADOW_TICK_MS=200 conductor/local/shadow.sh` with the same arguments. The same finding
+   before spending an author, rerun it once at 200 ms: stop the shadow (driver, then
+   `down.sh --instance 5`, or the instance stays at 100), then `SHADOW_TICK_MS=200 conductor/local/shadow.sh` with the same arguments. The same finding
    again is real (go on below); a pass makes the leg timing-sensitive: give it
    `shadow: {capTicks}` or `'skip'`, and restart the shadow at 100.
 2. `stop: infra` (the shadow's `run-task` printed no RESULT): the instance, not the route.
@@ -555,8 +557,8 @@ report, and they are reviewed and committed with the task.
    orchestrator's fix author is not in `inFlight` and keeps driving its bot when its parent
    stops. A stopped runner's goal survives in its state file: keep its `runners` entry.
 2. Find this run's leftover tasks, and only those:
-   `pgrep -af "^[^ ]*bun (run )?[^ ]*run-task\.ts (<bot>|<worker1>|<worker2>|<worker3>) "` with the main bot
-   and the `workers` names (a route run is a `run-task.ts` too). The `^...bun` anchor matches the bun process itself, not the shell that
+   `pgrep -af "^[^ ]*bun (run )?[^ ]*run-task\.ts (<bot>|<bot>s|<worker1>|<worker2>|<worker3>) "` with the main bot,
+   the shadow worker and the `workers` names (a route run is a `run-task.ts` too). The `^...bun` anchor matches the bun process itself, not the shell that
    launched it (whose command line also contains the command). A match is an orphan still driving
    one of your bots: `kill <pid>` (it prints its RESULT on SIGTERM) and journal it. Other sessions share this
    machine and server: never kill a `run-task.ts` on a bot that isn't yours.
@@ -565,7 +567,7 @@ report, and they are reviewed and committed with the task.
 4. `save.ts snapshot <bot> <label> --logout` for the main bot.
 5. Worker lite clients keep running detached and their accounts stay logged in; workers hold
    nothing worth saving. To stop one: `pkill -f "lite/runner.ts <worker>$"` (the `$` keeps
-   `<bot>w1` from also matching `<bot>w10`).
+   `<bot>w1` from also matching `<bot>w10`); the shadow worker's the same way, `<bot>s$`.
 
 ## Resuming
 

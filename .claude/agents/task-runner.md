@@ -136,7 +136,8 @@ from memory at the end loses them.
 ```
 
 - `route` (a route brief only): `{ "name": "<route>", "ticks": 0, "legStops": { "leg": null, "count": 0 } }`.
-  `ticks`: the sum of your route RESULTs' `ticks`. `legStops`: the leg of the last non-complete stop
+  `ticks`: the sum of your route RESULTs' `ticks`, plus the ticks of every draft plan run you
+  made to fix a leg (the sum of its RESULT's `phases[].ticks`): they spend the same budget. `legStops`: the leg of the last non-complete stop
   and how many stops in a row it has caused (a stop on another leg starts it at 1; a stop you caused
   with SIGTERM does not count).
 - `spent.playMs`: the sum of your runs' RESULT `durationMs`. `spent.failedInARow`: +1 for each run
@@ -493,5 +494,5 @@ State file: <absolute path of your state file>
 
 A route's report has the same fields, its first line
 `ROUTE complete | budget spent | stopped <stop kind> at <leg> (<n> in a row): <reason, one line>`,
-a route RESULT per run in `reported`, and `Plans` for any draft you ran for a leg. Tick budget
-comes from each finished leg's `timeShare`.
+a route RESULT per run in `reported`, and `Plans` for any draft you ran for a leg. For Tick budget,
+use the RESULT's `ticks`.
