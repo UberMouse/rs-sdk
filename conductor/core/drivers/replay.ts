@@ -20,7 +20,7 @@ import { type Rec, type RecordedCommand, type Recording, StateDecoder } from './
  * - tick: the same command, sent on another tick.
  * - outcome: the same commands, but the run ended differently.
  */
-export type DivergenceKind = 'different' | 'extra' | 'missing' | 'tick' | 'outcome';
+type DivergenceKind = 'different' | 'extra' | 'missing' | 'tick' | 'outcome';
 
 export interface Divergence {
     kind: DivergenceKind;
@@ -33,7 +33,7 @@ export interface Divergence {
 }
 
 /** What the replayed code gets from the driver once the replay has stopped. */
-export class ReplayStopped extends Error {
+class ReplayStopped extends Error {
     override name = 'ReplayStopped';
 }
 

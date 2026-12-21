@@ -22,7 +22,7 @@ export const CAST_DELAY_TICKS = 5;
 const NO_RUNES = /do not have enough|don't have enough/i;
 const LOW_LEVEL = /magic level is not high enough/i;
 
-export type CastResult =
+type CastResult =
     | { ok: true; xpGained: number }
     | Failure<'no-runes' | 'level' | 'cant-reach' | 'target-gone' | 'send-failed' | 'timeout'>;
 

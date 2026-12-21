@@ -16,7 +16,7 @@ import { squareReachesWilderness } from '../lib/wilderness';
 /** Failed walks or ops in a row before the task fails. */
 const FAIL_LIMIT = 3;
 /** Ticks to wait after an accepted combine for its product (or a choice menu) to show: an unrelated inventory change can end the use's own wait first. */
-export const COMBINE_SETTLE_TICKS = 3;
+const COMBINE_SETTLE_TICKS = 3;
 /** A walk, then the op or a dialog of up to CONVERSE_MAX_TICKS: both fit one step. */
 const STEP_TIMEOUT_MS = 360_000;
 // worstTicks: one failed use, the wait for its effect (USE_WAIT_TICKS).

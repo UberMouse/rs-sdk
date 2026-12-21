@@ -31,7 +31,7 @@ export function taskNames(dir = TASKS_DIR): string[] {
 }
 
 /** One task's full entry, as `--list <task>` prints it. */
-export interface CatalogEntry {
+interface CatalogEntry {
     name: string;
     description: string;
     rules?: string[];

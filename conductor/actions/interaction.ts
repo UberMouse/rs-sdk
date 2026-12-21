@@ -16,7 +16,7 @@ export const INTERACT_WAIT_TICKS = Math.ceil(10_000 / TICK_MS);
  * Ticks a bare game message waits for a state change to show up beside it before it counts as the
  * effect on its own (a message is weak evidence: hunger, poison and refusals are messages too).
  */
-export const MESSAGE_GRACE_TICKS = 2;
+const MESSAGE_GRACE_TICKS = 2;
 
 /** Game messages that say the interaction did nothing. */
 export const REFUSAL =
@@ -28,7 +28,7 @@ export type InteractTarget =
     | { kind: 'loc'; loc: NearbyLoc }
     | { kind: 'item'; item: InventoryItem };
 
-export type InteractionResult =
+type InteractionResult =
     | { ok: true; effect: string }
     | Failure<'no-option' | 'send-failed' | 'cant-reach' | 'refused' | 'rejected' | 'no-effect'>;
 
@@ -40,7 +40,7 @@ export const SETTLE_MAX_TICKS = 16;
 /** Consecutive ticks with position, floor and animation unchanged that count as settled. */
 export const SETTLE_STABLE_TICKS = 3;
 
-export interface InteractOptions {
+interface InteractOptions {
     /**
      * Wait for the world to settle after the effect (position, floor and animation unchanged for
      * SETTLE_STABLE_TICKS ticks, at most SETTLE_MAX_TICKS; the effect notes when the cap ended it) before returning: for an op whose effect is a move the

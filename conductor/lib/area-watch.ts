@@ -9,7 +9,7 @@ import { distance } from './util';
 import { squareReachesWilderness } from './wilderness';
 
 /** The warning fires when more than this share of idle ticks had a matching target in view outside the area. */
-export const OUTSIDE_WARN_SHARE = 0.1;
+const OUTSIDE_WARN_SHARE = 0.1;
 /** How close to the Wilderness (surface) a target may stand and still be taken or counted: the bot walks to within two tiles of it. */
 export const WILDERNESS_MARGIN = 3;
 

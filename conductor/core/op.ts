@@ -16,7 +16,7 @@ export type Outcome = void | { done: string; code?: string } | { fail: string; c
 const critical = Symbol('critical');
 
 /** Brackets an `uninterruptible` section. Only this module can make one; the interpreter checks identity. */
-export interface CriticalMarker {
+interface CriticalMarker {
     readonly type: 'critical';
     readonly [critical]: 1 | -1;
 }

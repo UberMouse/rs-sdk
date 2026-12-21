@@ -57,7 +57,7 @@ export type Interpretation<T> =
     | { kind: 'aborted'; by: string; outcome: GuardOutcome }
     | { kind: 'cancelled'; reason: string };
 
-export interface InterpretOptions {
+interface InterpretOptions {
     driver: Driver;
     /** Priority order: the first whose `when` holds fires. */
     guards?: readonly Guard[];

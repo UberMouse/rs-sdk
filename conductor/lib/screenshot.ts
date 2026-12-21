@@ -5,7 +5,7 @@ import { REPO_ROOT } from './env';
 import { fileStamp } from './util';
 
 /** Default location: conductor/runs/<bot>/screenshots/<timestamp>-<label>.png (gitignored). */
-export function screenshotPath(bot: string, label = 'shot'): string {
+function screenshotPath(bot: string, label = 'shot'): string {
     return join(REPO_ROOT, 'conductor/runs', bot, 'screenshots', `${fileStamp()}-${label}.png`);
 }
 

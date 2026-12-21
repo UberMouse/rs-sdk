@@ -69,7 +69,7 @@ export function failStreak(spec: StreakSpec & { what?: string }): PhraseStreak |
 }
 
 /** Looks (a wait of MISSING_WAIT_TICKS between each) a target may stay out of sight before the task fails. */
-export const MISSING_LIMIT = 3;
+const MISSING_LIMIT = 3;
 export const MISSING_WAIT_TICKS = 2;
 
 /**

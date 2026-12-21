@@ -26,11 +26,11 @@ export const WHEELS = 4;
 /** Letters on a wheel, A..Z. */
 export const ALPHABET = 26;
 /** The most arrow clicks one wheel needs: the shorter way round a 26-letter wheel. */
-export const MAX_CLICKS_PER_WHEEL = ALPHABET / 2;
+const MAX_CLICKS_PER_WHEEL = ALPHABET / 2;
 /** Ticks one arrow click gets to change its letter. */
 export const WHEEL_WAIT_TICKS = 5;
 /** Consecutive arrow clicks that change nothing before the op gives up (the first is retried once). */
-export const WHEEL_STALL_LIMIT = 2;
+const WHEEL_STALL_LIMIT = 2;
 /** Ticks a close of the lock gets to land (when withModal gives none). */
 export const CLOSE_WAIT_TICKS = 5;
 /** Ticks the confirm gets to close the lock and say its verdict. */

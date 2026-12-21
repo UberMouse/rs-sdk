@@ -43,7 +43,7 @@ export const ITEM_COMPONENT = 5387;
 export type OpenBankResult =
     | { ok: true; message: string }
     | Failure<'no-bank-found' | 'cant-reach' | 'send-failed' | 'timeout'>;
-export type CloseBankResult = CloseModalResult;
+type CloseBankResult = CloseModalResult;
 
 type TransferFailure =
     | 'invalid-amount'
@@ -52,10 +52,10 @@ type TransferFailure =
     | 'partial-fill'
     | 'send-failed'
     | 'timeout';
-export type DepositResult =
+type DepositResult =
     | { ok: true; amountDeposited: number; message: string }
     | (Failure<TransferFailure> & { amountDeposited: number });
-export type WithdrawResult =
+type WithdrawResult =
     | { ok: true; amountWithdrawn: number; item: InventoryItem | undefined; message: string }
     | (Failure<TransferFailure> & { amountWithdrawn: number });
 
@@ -150,7 +150,7 @@ export function* closeBank(ctx: ActionContext, waitTicks = CLOSE_BANK_WAIT_TICKS
     };
 }
 
-export type WithBankResult<T> = WithModalResult<T, Extract<OpenBankResult, { ok: false }>>;
+type WithBankResult<T> = WithModalResult<T, Extract<OpenBankResult, { ok: false }>>;
 
 /** The bank as withModal opens and closes it. */
 const bankModal = (ctx: ActionContext): ModalOps<Extract<OpenBankResult, { ok: false }>> => ({

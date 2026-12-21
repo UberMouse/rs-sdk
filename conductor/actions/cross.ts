@@ -20,12 +20,12 @@ import { CANT_REACH, messageCursor, messageSince } from './messages';
 import { OBSTACLE_FELL, OBSTACLE_REFUSED } from './obstacle';
 
 /** Ticks for the client's walk from the approach tile to the loc or npc, before the act runs. */
-export const CROSS_APPROACH_TICKS = 10;
+const CROSS_APPROACH_TICKS = 10;
 /**
  * The move's own ticks are CROSSING_TICKS by its kind, which floors its script's delays (an npc's teleport talks
  * first); the wait gives it this many times that.
  */
-export const CROSS_SLACK = 4;
+const CROSS_SLACK = 4;
 /** Attempts of a rolled move however long `retry` holds: a bound, not a plan. */
 export const CROSS_MAX_ATTEMPTS = 10;
 /** How far from the row's tile a loc or npc may be found: a multi-tile loc reports one tile, an npc wanders. */
@@ -70,7 +70,7 @@ export type CrossResult =
      */
     | Failure<'refused' | 'fell' | 'no-move' | 'no-target' | 'no-item' | 'send-failed'>;
 
-export interface CrossOptions {
+interface CrossOptions {
     /** After a failed roll: whether to try again (the walk's plan still prices the move as the better way). */
     retry?(): boolean;
     /**

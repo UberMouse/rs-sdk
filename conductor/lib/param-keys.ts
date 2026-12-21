@@ -2,7 +2,7 @@
 import type { z } from 'zod/v4';
 
 /** The fields of a zod schema's `def` that the schema walks here and in `catalog.ts` read. */
-export interface SchemaDef {
+interface SchemaDef {
     type: string;
     innerType?: z.ZodType;
     in?: z.ZodType;

@@ -25,7 +25,7 @@ const LOW_LEVEL = /magic level is not high enough/i;
 const REFUSED =
     /^you need|not hot enough|can't|cannot|unable|isn't|aren't|can only be cast|already made of gold|feelings too|defies alchemy/i;
 
-export type CastItemResult =
+type CastItemResult =
     | { ok: true; xpGained: number }
     | Failure<'no-runes' | 'level' | 'refused' | 'send-failed' | 'timeout'>;
 

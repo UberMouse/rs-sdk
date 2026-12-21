@@ -25,7 +25,7 @@ import { errMessage } from '../../lib/util';
 
 export const RECORDING_VERSION = 1;
 /** Raw bytes buffered before they are compressed and appended as one gzip member. */
-export const RECORDING_CHUNK_BYTES = 256 * 1024;
+const RECORDING_CHUNK_BYTES = 256 * 1024;
 
 /** The recording next to a run's NDJSON log. */
 export const recordingFile = (logFile: string): string => logFile.replace(/\.ndjson$/, '') + '.ticks.ndjson.gz';

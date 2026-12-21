@@ -28,7 +28,7 @@ export const TOLL_GATE_LOCS: readonly { x: number; z: number }[] = [
     { x: 3268, z: 3228 },
 ];
 /** The bot is east of the gate at this x or more, west of it below. */
-export const TOLL_EAST_X = 3268;
+const TOLL_EAST_X = 3268;
 /** The plane the gate is on. */
 export const TOLL_LEVEL = 0;
 /** The tile column x is east of the gate. */
@@ -38,15 +38,15 @@ export const TOLL_ATTEMPTS = 2;
 /** Ticks from the Open click to the choice (the walk to the gate and the pages before it). */
 export const TOLL_DIALOG_TICKS = Math.ceil(12_000 / TICK_MS);
 /** Ticks after "Yes, ok." for the rest of the chat and the teleport. */
-export const TOLL_SETTLE_TICKS = Math.ceil(8000 / TICK_MS);
+const TOLL_SETTLE_TICKS = Math.ceil(8000 / TICK_MS);
 /** The worst case of one Open attempt, in ticks. */
-export const TOLL_ATTEMPT_TICKS = 1 + TOLL_DIALOG_TICKS + 1 + TOLL_SETTLE_TICKS;
+const TOLL_ATTEMPT_TICKS = 1 + TOLL_DIALOG_TICKS + 1 + TOLL_SETTLE_TICKS;
 /** The worst case of a whole pass, in ticks. A walk reserves this when it may pay. */
 export const TOLL_MAX_TICKS = TOLL_ATTEMPTS * TOLL_ATTEMPT_TICKS;
 const OPEN = /^open$/i;
 const YES = /yes/i;
 
-export type TollResult =
+type TollResult =
     | { ok: true }
     | Failure<'no-coins' | 'no-loc' | 'send-failed' | 'cant-reach' | 'no-dialog' | 'timeout'>;
 

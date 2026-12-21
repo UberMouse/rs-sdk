@@ -19,7 +19,7 @@ const CANT_COOK = /can't cook that|cannot cook that|already cooked|already marin
 /** The refusals of a source this account may not use: the Cook's quest-gated range, the Fremennik fires. */
 const NOT_ALLOWED = /who said you could use that|only members of the fremennik/i;
 
-export type CookResult =
+type CookResult =
     | { ok: true; burnt: boolean; xpGained: number }
     | Failure<
           | 'no-raw'

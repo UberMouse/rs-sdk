@@ -39,7 +39,7 @@ export function dialogSince(state: BotWorldState, cursor: number, pattern?: RegE
 }
 
 /** A level-up page ("Congratulations, you just advanced a Woodcutting level."), colour tags allowed in front. */
-export const LEVEL_UP_PAGE = /^(@[a-z0-9]+@)*\s*congratulations, you /i;
+const LEVEL_UP_PAGE = /^(@[a-z0-9]+@)*\s*congratulations, you /i;
 
 /**
  * The first dialog page after `cursor` that is not a level-up (a message box, an NPC line), as one line, or

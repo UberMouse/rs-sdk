@@ -37,7 +37,7 @@ const STEP_TIMEOUT_MS = 90_000;
 export const STATION_WAIT_TICKS = 3;
 const CLOSE_MAX_TICKS = SHAPE_CLOSE_TICKS + 1;
 /** The longest shape op: a stale menu closed, the menu wait, the make wait, and the close on a bailout (a bailout never waits for the make, so this over-counts). */
-export const SHAPE_MAX_TICKS = 2 * CLOSE_MAX_TICKS + SHAPE_MENU_TICKS + SHAPE_MAKE_TICKS;
+const SHAPE_MAX_TICKS = 2 * CLOSE_MAX_TICKS + SHAPE_MENU_TICKS + SHAPE_MAKE_TICKS;
 /** The longest op after a walk to a station: what the walk leaves of the step (its reserveTicks). */
 export const OP_MAX_TICKS = Math.max(SHAPE_MAX_TICKS, FIRE_WAIT_TICKS, SOFTEN_WAIT_TICKS);
 /** The longest walk to a station: walkTo caps itself to the step's budget less OP_MAX_TICKS. */

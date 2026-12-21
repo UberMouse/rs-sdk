@@ -11,15 +11,15 @@ import type { Finding, LogEvent } from './run-watchdog';
 
 export { PACK_SLOTS };
 /** A haul under this many slots, a third of the pack, is small. */
-export const STARVED_MAX_HAUL = Math.floor((PACK_SLOTS - 1) / 3);
+const STARVED_MAX_HAUL = Math.floor((PACK_SLOTS - 1) / 3);
 /** Consecutive small full hauls of one phase that make a finding. */
-export const STARVED_RUNS = 2;
+const STARVED_RUNS = 2;
 /**
  * The rest of a trip (everything between the phase's previous end and this one's start: walk, bank, hand-over) must
  * take this many times the gather's own time. A short gather-then-use cycle at the spot (chop 8 willows, burn 8)
  * keeps its overhead near the gather and is a choice, not a mistake; a walk to a far hand-over is not.
  */
-export const STARVED_OVERHEAD_FACTOR = 2;
+const STARVED_OVERHEAD_FACTOR = 2;
 
 /** `stop-full: inventory full: 3 ores` / `finish: inventory full: 9 Flax` -> the haul and what it was. */
 const FULL_REASON = /inventory full: (\d+) (.+?)(?:;|$)/;
@@ -98,7 +98,7 @@ export function starvedFinding(events: LogEvent[], plan: string): Finding | null
 }
 
 /** Phase runs listed in a digest. */
-export const DIGEST_RUNS = 8;
+const DIGEST_RUNS = 8;
 const clock = (t: number) => new Date(t).toISOString().slice(11, 16);
 
 /**

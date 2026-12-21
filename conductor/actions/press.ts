@@ -41,7 +41,7 @@ export interface PressProgress {
     clicked: boolean;
 }
 
-export type PressResult =
+type PressResult =
     | { ok: true; text: string }
     | Failure<'no-component' | 'not-open' | 'not-ready' | 'send-failed' | 'no-effect' | 'closed'>;
 

@@ -22,7 +22,7 @@ export const PLACE_KINDS = [
     'sand-pit',
     'agility-course',
 ] as const;
-export type PlaceKind = (typeof PLACE_KINDS)[number];
+type PlaceKind = (typeof PLACE_KINDS)[number];
 
 export interface Place {
     /** The name `place()` takes: `<kind>:<area-slug>`. Shared by every site of an ambiguous name. */

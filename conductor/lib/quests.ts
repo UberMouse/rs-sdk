@@ -22,7 +22,7 @@ export const QUEST_TAB_REQUIRED: Readonly<Record<string, (v: { state: Pick<BotWo
 /** What the quest tab shows of a quest: red, yellow or green. */
 export type QuestProgress = 'none' | 'started' | 'done';
 
-export interface QuestInfo {
+interface QuestInfo {
     /** The text of the quest's tab entry (questlist.if), which is how the client's tab is matched to the quest. */
     name: string;
     /** The varp (or script) holding the progress, in the server content's own name. */

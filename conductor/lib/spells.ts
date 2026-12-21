@@ -4,7 +4,7 @@
 // Only the free-to-play strike, bolt and blast spells: the wave spells need a members' world.
 import { Spells } from '../../sdk/spells';
 
-export interface CombatSpell {
+interface CombatSpell {
     /** Component id the spell packet addresses. */
     component: number;
     /** Magic level needed to cast it. */
@@ -34,7 +34,7 @@ export const COMBAT_SPELLS = {
     'Fire Blast': spell(Spells.FIRE_BLAST, 59, { 'Death rune': 1, 'Fire rune': 5, 'Air rune': 4 }),
 } as const satisfies Record<string, CombatSpell>;
 
-export type CombatSpellName = keyof typeof COMBAT_SPELLS;
+type CombatSpellName = keyof typeof COMBAT_SPELLS;
 export const COMBAT_SPELL_NAMES = Object.keys(COMBAT_SPELLS) as [CombatSpellName, ...CombatSpellName[]];
 
 /**

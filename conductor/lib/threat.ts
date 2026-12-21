@@ -6,7 +6,7 @@ import type { BotWorldState } from '../../sdk/types';
 export const LOW_HP_FRACTION = 0.5;
 
 /** Extra fraction of max HP the eat line rises by for each attacker beyond the first. */
-export const LOW_HP_PER_EXTRA_ATTACKER = 0.15;
+const LOW_HP_PER_EXTRA_ATTACKER = 0.15;
 /** The eat line never rises above this fraction of max HP, however many attack. */
 export const LOW_HP_MAX_FRACTION = 0.8;
 

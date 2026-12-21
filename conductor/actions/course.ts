@@ -185,7 +185,7 @@ const BARB_PIT_LADDER: Connector = {
  * yard: it is crossed once when the bot starts outside. A fall off the rope lands in a pit under the yard (z 9949) whose ladder
  * (2547,9951) lands the bot by the log, so the rope is retried by memory (retryFrom).
  */
-export const BARBARIAN: Course = {
+const BARBARIAN: Course = {
     start: { x: 2548, z: 3555, radius: 3 },
     reach: 40,
     // Level 1: the platform of the net, the ledge and the ladder.
@@ -414,7 +414,7 @@ export function nextObstacle(course: Course, s: BotWorldState, retry?: string): 
 }
 
 /** The obstacle's loc among `locs`: nearest to the bot of those within its `near` radius. */
-export function findObstacleLoc(o: Obstacle, locs: readonly NearbyLoc[], level: number): NearbyLoc | undefined {
+function findObstacleLoc(o: Obstacle, locs: readonly NearbyLoc[], level: number): NearbyLoc | undefined {
     return locs
         .filter(
             l =>
@@ -429,7 +429,7 @@ export function findObstacleLoc(o: Obstacle, locs: readonly NearbyLoc[], level: 
 }
 
 /** The obstacle's loc from the map data, as the SDK would list it. */
-export function knownLoc(o: Obstacle, s: BotWorldState): NearbyLoc | undefined {
+function knownLoc(o: Obstacle, s: BotWorldState): NearbyLoc | undefined {
     if (!o.known || !s.player) return undefined;
     const { id, x: kx, z: kz, opIndex, name, text } = o.known;
     return {
@@ -483,11 +483,11 @@ export function courseSectionOf(s: BotWorldState): { name: string; course: Cours
  * Obstacle attempts (crossed or not) a walk makes to get off a course section before giving up. From plane 1
  * the gnome course crosses three (branch up, tightrope, branch down); 5 is those three plus 2 retries.
  */
-export const LEAVE_COURSE_ATTEMPTS = 5;
+const LEAVE_COURSE_ATTEMPTS = 5;
 /** The worst case of one obstacle attempt, in ticks (its send, wait and settle). */
 export const LEAVE_ATTEMPT_TICKS = OBSTACLE_WAIT_TICKS + OBSTACLE_SETTLE_TICKS + 1;
 
-export type LeaveCourseResult = { ok: true; crossed: number } | Failure<'no-time' | 'failed'>;
+type LeaveCourseResult = { ok: true; crossed: number } | Failure<'no-time' | 'failed'>;
 
 /**
  * When the bot stands on a course's raised section, crosses its obstacles forward until it is back on the

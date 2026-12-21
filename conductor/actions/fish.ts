@@ -17,7 +17,7 @@ export const FISH_WAIT_TICKS = Math.ceil(45_000 / TICK_MS);
 /** Waiting for the next catch of a fishing already under way (24 s), before the caller casts again. */
 export const FISH_RESUME_WAIT_TICKS = Math.ceil(24_000 / TICK_MS);
 
-export type FishResult = { ok: true } | Failure<'spot-moved' | 'cant-reach' | 'timeout' | 'send-failed' | 'no-option'>;
+type FishResult = { ok: true } | Failure<'spot-moved' | 'cant-reach' | 'timeout' | 'send-failed' | 'no-option'>;
 
 /** How many items matching any of `patterns` the inventory holds. */
 export const countAny = (state: BotWorldState, patterns: readonly RegExp[]): number =>
