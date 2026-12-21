@@ -107,6 +107,8 @@ The conductor5 drafts (`conductor/runs/conductor5/plans/`) are superseded by the
 | 27 | `flax-gnome-spin` | Crafting ~88 after lumps | Crafting >= 99 | 13,400 (515k XP at 692k/wh: 901,875 XP in 78.1 min wall, roadmap Crafting row) | 0 | none |
 | 28 | `fletch-99` | Crafting 99 strings banked (>= 474), steel axe | Fletching >= 99 | 13,500 (45 min wall, roadmap Fletching row) | 0 | WC wasted (99) |
 
+**Measured on conductor5 (2026-12-21, route draft `part1c`, legs 11-19):** agility-99 11,042 (10,740 est), rune-mysteries 1,023 (800), restless-ghost 880 (750), priest-in-peril 2,998 (1,800), druidic-ritual 1,798 (1,350), jungle-potion 1,144 (985), observatory skipped (planks, bronze bar and molten glass have no plan source), murder-mystery 224 (500; after the Carol-door fix, 07307383c), crafting80 6,421 (8,400). About 25.5k ticks against 25.8k estimated. Gaps found: agility-99 ends inside the Wilderness (a leave step is needed), priest-in-peril needs a bank prep (Pot, pickaxe, coins, food: `needs` are not withdrawn), and it drops the Pot that murder-mystery needs.
+
 ### Part III: coins, food, Dragon longsword, Dusty key (22.8k ticks, 1.26 wh)
 
 | # | Leg | Start assumes | Until | Ticks | Coins | Side |
