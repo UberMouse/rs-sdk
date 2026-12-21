@@ -21,6 +21,31 @@ import { checkStops, formatStop, parseStop } from '../../lib/stop';
 import { check, STALL_MS, type LogEvent } from '../../lib/run-watchdog';
 import { world } from '../world';
 
+/**
+ * A gateway whose counter moves every `tickMs`, read halfway through a request that takes `latency(i)` ms; the
+ * sleeps the measurement asks for are recorded.
+ */
+function scriptedCounter(tickMs: number, offset: number, latency: (i: number) => number) {
+    let t = 0;
+    let i = 0;
+    const sleeps: number[] = [];
+    const opts = {
+        fetch: async () => {
+            const lat = latency(i++);
+            t += lat / 2;
+            const tick = 1000 + Math.floor((t + offset) / tickMs);
+            t += lat / 2;
+            return { ok: true, json: async () => ({ bots: { a: { inGame: true, tick } } }) };
+        },
+        now: () => t,
+        sleep: async (n: number) => {
+            sleeps.push(n);
+            t += n;
+        },
+    };
+    return { opts, sleeps };
+}
+
 describe('tick-rate normalisation', () => {
     test('a log with no tickMs is a 400 ms run', () => {
         expect(tickMsOf({})).toBe(BASE_TICK_MS);
@@ -67,6 +92,60 @@ describe('tick-rate normalisation', () => {
         // Not in game itself: another moving bot's counter stands in.
         t = 0;
         expect(await measureTickMs('http://x', 'off', opts)).not.toBeNull();
+    });
+
+    // Requests of 0 ms (every read lands a whole poll after the last, in step with a 50 ms tick) and of a jittery
+    // few ms (reads straddle the counter's change at varying points).
+    const latencies: [string, (i: number) => number][] = [
+        ['instant', () => 0],
+        ['jittery', i => [1, 7, 3, 9, 2, 6][i % 6] ?? 0],
+    ];
+    for (const tickMs of [50, 100, 200, 400]) {
+        for (const [label, latency] of latencies) {
+            test(`measureTickMs reads a ${tickMs} ms tick within 10% (${label} requests, every offset)`, async () => {
+                for (let offset = 0; offset < tickMs; offset += tickMs / 10) {
+                    const { opts } = scriptedCounter(tickMs, offset, latency);
+                    const ms = await measureTickMs('http://x', 'a', opts);
+                    expect(ms).not.toBeNull();
+                    expect(Math.abs(ms! - tickMs)).toBeLessThanOrEqual(tickMs * 0.1);
+                }
+            });
+        }
+    }
+
+    test('measureTickMs polls at a quarter of the tick it is seeing, within 25 to 50 ms', async () => {
+        const fast = scriptedCounter(50, 10, () => 0);
+        await measureTickMs('http://x', 'a', fast.opts);
+        // 50 ms until the counter has moved twice, then 25 (a quarter of 50 is under the floor).
+        expect(fast.sleeps[0]).toBe(50);
+        expect(fast.sleeps.at(-1)).toBe(25);
+        const mid = scriptedCounter(100, 10, () => 0);
+        await measureTickMs('http://x', 'a', mid.opts);
+        expect(mid.sleeps.at(-1)).toBe(25);
+        const slow = scriptedCounter(400, 10, () => 0);
+        await measureTickMs('http://x', 'a', slow.opts);
+        expect(new Set(slow.sleeps)).toEqual(new Set([50]));
+    });
+
+    test('measureTickMs is null when the counter never advances', async () => {
+        let t = 0;
+        const ms = await measureTickMs('http://x', 'a', {
+            fetch: async () => ({ ok: true, json: async () => ({ bots: { a: { inGame: true, tick: 7 } } }) }),
+            now: () => t,
+            sleep: async n => {
+                t += n;
+            },
+        });
+        expect(ms).toBeNull();
+        t = 0;
+        const none = await measureTickMs('http://x', 'a', {
+            fetch: async () => ({ ok: true, json: async () => ({ bots: { a: { inGame: false, tick: 7 } } }) }),
+            now: () => t,
+            sleep: async n => {
+                t += n;
+            },
+        });
+        expect(none).toBeNull();
     });
 
     test('measureTickMs is bounded by elapsed time, not by its loop count', async () => {

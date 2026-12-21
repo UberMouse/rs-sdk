@@ -8,8 +8,13 @@ export const BASE_TICK_MS = 400;
 
 /** How long `measureTickMs` watches the tick counter: ~12 ticks at 200 ms, ~6 at 400 ms. */
 export const MEASURE_MS = 2500;
-/** How often `measureTickMs` reads the counter: fine against a tick, so the moments it changes are caught. */
+/**
+ * How often `measureTickMs` reads the counter before it has an estimate, and at most after: a quarter of the tick
+ * it sees, so the moments the counter changes are caught to within a fraction of a tick even on a fast engine.
+ */
 export const MEASURE_POLL_MS = 50;
+/** The shortest poll: a quarter of a 50 ms tick would be 12 ms, a `/status` request every few ms. */
+export const MEASURE_MIN_POLL_MS = 25;
 /** One `/status` request's limit: a hung gateway ends the measurement (null) instead of the run waiting on it. */
 export const STATUS_TIMEOUT_MS = 2000;
 /** Measured tick lengths are rounded to this. */
@@ -120,9 +125,12 @@ async function sampleTicks(webOrigin: string, fetcher: Fetch, now: () => number)
 }
 
 /**
- * The live engine's tick length in ms, measured from the gateway's `/status` tick counters: polled every
- * `MEASURE_POLL_MS` until `MEASURE_MS` have passed, the tick length being the time between the first and the last
- * change of a counter over the ticks between them (a two-sample reading is off by a whole tick of 12). `bot`'s own
+ * The live engine's tick length in ms, measured from the gateway's `/status` tick counters: polled until
+ * `MEASURE_MS` have passed, every `MEASURE_POLL_MS` and then every quarter of the tick seen so far (no less than
+ * `MEASURE_MIN_POLL_MS`), the tick length being the time between the first and the last change of a counter over the
+ * ticks between them (the counter delta over the window from sample to sample would be off by up to a tick in
+ * the delta: 1 in 6 at 400 ms). Timing changes rather than samples also keeps a poll in step with the tick
+ * (every read sees one change) exact. `bot`'s own
  * counter is preferred (the client the run drives); failing that, any other in-game bot's that moved. Every client
  * of the one engine counts the same ticks. Returns null when no bot is in game, no counter advanced twice or the
  * gateway is unreachable, so a caller can fall back rather than fail a run on a measurement. This is the one
@@ -141,15 +149,20 @@ export async function measureTickMs(webOrigin: string, bot: string, opts: Measur
         const last = new Map<string, { tick: number; at: number }>();
         const first = new Map<string, { tick: number; at: number }>();
         for (const [name, tick] of start.ticks) last.set(name, { tick, at: start.at });
+        let pollMs = MEASURE_POLL_MS;
         while (now() - begun < waitMs) {
-            await sleep(MEASURE_POLL_MS);
+            await sleep(pollMs);
             const sample = await sampleTicks(webOrigin, fetcher, now);
             if (!sample) return null;
             for (const [name, tick] of sample.ticks) {
                 const prev = last.get(name);
                 if (!prev || tick === prev.tick) continue;
-                if (!first.has(name)) first.set(name, { tick, at: sample.at });
+                const from = first.get(name) ?? { tick, at: sample.at };
+                first.set(name, from);
                 last.set(name, { tick, at: sample.at });
+                // The running estimate sets the next poll: a quarter of it, between the floor and the first poll.
+                const est = tickMsFromSamples(from, { tick, at: sample.at });
+                if (est !== null) pollMs = Math.min(MEASURE_POLL_MS, Math.max(MEASURE_MIN_POLL_MS, est / 4));
             }
         }
         const seen = [...first].sort(([a], [b]) => Number(b === bot) - Number(a === bot));
