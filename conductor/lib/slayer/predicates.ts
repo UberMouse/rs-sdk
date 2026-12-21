@@ -235,8 +235,9 @@ const denied = (v: PlanView) =>
  * Counts, not the last run, so a phase in between cannot skip the talk.
  */
 export const drezelDue = (v: PlanView) => v.runs(DREZEL_PHASE) === 0 && v.runs(BARRIER_PHASE) > v.runs(EXIT_PHASE);
-/** The pack or the worn gear holds the item. */
+/** Something worn is named exactly `item` (case-insensitive). */
 export const worn = (v: PlanView, item: string) => wornBy(v.state, item);
+/** The pack or the worn gear holds the item. */
 const held = (v: PlanView, item: string) => v.inv(item) > 0 || worn(v, item);
 /**
  * The Dramen staff may be wielded: the weapon slot is empty, holds a weapon the kit puts back (`regear-weapon-<metal>`: a metal sword, longsword
