@@ -9,429 +9,351 @@
 //   (Raw chompy), shown to Rantz (55), Fycie and Bugs name their seasoning (Rantz: potato or onion), the three seasonings
 //   are gathered, the Raw chompy goes on the Ogre spit-roast (Cooking roll) and the Seasoned chompy goes to Rantz.
 // Start save: lib:big-chompy-start (60 feathers, bronze axe, 10 swordfish, 300 gp; knife and chisel are bought).
-import { phase, type PlanView, type Predicate } from '@conductor/lib/plan';
+import type { PlanView } from '@conductor/lib/plan';
+import { at } from '@conductor/plans/lib/phases';
 import {
-    at,
-    combine,
-    dialog,
-    F,
+    all,
+    any,
+    begun,
+    type Cond,
     flee,
-    interactUse,
-    itemOp,
-    locOp,
-    search,
-    talkTo,
-    walk,
-    wear,
-} from '@conductor/plans/lib/phases';
-import { progressFlags, questPlan } from '@conductor/plans/lib/quest-plan';
-import {
-    dialogOpen,
-    heardPage as heard,
+    fight,
+    get,
+    give,
+    go,
     inCombat,
+    inv,
+    just,
     lastDone,
-    lastIs,
+    mix,
     nearLoc,
-    px,
-    pz,
-    saidPage as said,
-    started as questStarted,
-} from '@conductor/plans/lib/view';
-import combat from '@conductor/tasks/combat';
+    not,
+    op,
+    posX,
+    posZ,
+    questSteps,
+    said,
+    saidPage,
+    search,
+    stage,
+    started,
+    talk,
+    tally,
+    task,
+    total,
+    unsaid,
+    use,
+    wear,
+    who,
+} from '@conductor/plans/lib/quest-steps';
 import interact from '@conductor/tasks/interact';
 import pick from '@conductor/tasks/pick';
-import pickup from '@conductor/tasks/pickup';
 
 const ID = 'chompybird';
-const n = (v: PlanView, name: string) => v.inv(name);
+const on = started(ID);
 const equipped = (v: PlanView, re: RegExp) =>
     v.state.equipment.filter(e => re.test(e.name)).reduce((s, e) => s + (e.count ?? 1), 0);
 const pageText = (v: PlanView) => v.state.recentDialogs.map(d => d.text.join(' '));
-const started = (v: PlanView) => questStarted(v, ID);
 const npcsNamed = (v: PlanView, re: RegExp) => v.state.nearbyNpcs.filter(x => re.test(x.name));
+const slots = (re: RegExp) => tally(v => v.state.inventory.filter(i => re.test(i.name)).length);
+// The pack's count plus what is worn.
+const held2 = (name: string, re: RegExp) => tally(v => v.inv(name) + equipped(v, re));
 
-const feathers = (v: PlanView) => n(v, 'Feather');
-const logs = (v: PlanView) => n(v, 'Achey tree logs');
-const shafts = (v: PlanView) => n(v, 'Ogre arrow shaft');
-const flights = (v: PlanView) => n(v, 'Flighted ogre arrow');
-const bones = (v: PlanView) => n(v, 'Wolf bones');
-const tips = (v: PlanView) => n(v, 'Wolfbone arrowtips');
-const arrows = (v: PlanView) => n(v, 'Ogre arrow') + equipped(v, /^Ogre arrow$/i);
-const bellows = (v: PlanView) => v.state.inventory.filter(i => /^Ogre bellows/i.test(i.name)).length;
-const emptyBellows = (v: PlanView) => n(v, 'Ogre bellows');
-const loaded = (v: PlanView) => v.state.inventory.filter(i => /^Ogre bellows \(\d\)$/i.test(i.name)).length;
-const toads = (v: PlanView) => n(v, 'Bloated toad');
-const bow = (v: PlanView) => n(v, 'Ogre bow') + equipped(v, /^Ogre bow$/i);
-const raw = (v: PlanView) => n(v, 'Raw chompy');
-const seasoned = (v: PlanView) => n(v, 'Seasoned chompy');
+const feathers = inv('Feather');
+const logs = inv('Achey tree logs');
+const shafts = inv('Ogre arrow shaft');
+const flights = inv('Flighted ogre arrow');
+const bones = inv('Wolf bones');
+const tips = inv('Wolfbone arrowtips');
+const arrows = held2('Ogre arrow', /^Ogre arrow$/i);
+const bellows = slots(/^Ogre bellows/i);
+const emptyBellows = inv('Ogre bellows');
+const loaded = slots(/^Ogre bellows \(\d\)$/i);
+const toads = inv('Bloated toad');
+const bow = held2('Ogre bow', /^Ogre bow$/i);
+const rawChompy = inv('Raw chompy');
+const seasoned = inv('Seasoned chompy');
 
 // Rantz has taken the six arrows ("goodly, goodly" ends that talk).
-const gave = (v: PlanView) => said(v, /goodly, goodly/i);
-const early = (v: PlanView) => started(v) && bellows(v) === 0 && bow(v) === 0 && !gave(v);
-const mayMake = (v: PlanView) => early(v) || (started(v) && bow(v) > 0 && raw(v) === 0 && arrows(v) + flights(v) < 10);
-const shaftSide = (v: PlanView) => shafts(v) + flights(v) + arrows(v);
-const shown = (v: PlanView) => said(v, /good fatsy toady|put da toadies over/i);
-const missed = (v: PlanView) => heard(v, /keeps missing the chompy/i);
-const toldCook = (v: PlanView) => said(v, /needs to cook da chompy/i);
-const bait = (v: PlanView) => npcsNamed(v, /^bloated toad$/i).filter(x => x.distance <= 14);
-const aliveChompy = (v: PlanView) =>
-    npcsNamed(v, /^chompy bird$/i).filter(x => x.options.some(o => /^attack$/i.test(o)));
-const deadChompy = (v: PlanView) => npcsNamed(v, /^chompy bird$/i).filter(x => x.options.some(o => /^pluck$/i.test(o)));
-const placedNow = (v: PlanView) => lastDone(v, 'place-toad');
-const hunting = (v: PlanView) =>
-    started(v) && bellows(v) > 0 && raw(v) === 0 && seasoned(v) === 0 && v.last?.phase !== 'cook';
+const gave = saidPage(/goodly, goodly/i);
+const early = all(on, bellows.none, bow.none, not(gave));
+const mayMake = any(early, all(on, bow.some, rawChompy.none, total(arrows, flights).lt(10)));
+const shaftSide = total(shafts, flights, arrows);
+const shown = saidPage(/good fatsy toady|put da toadies over/i);
+const missed = said(/keeps missing the chompy/i);
+const toldCook = saidPage(/needs to cook da chompy/i);
+const nearBait: Cond = v => npcsNamed(v, /^bloated toad$/i).some(x => x.distance <= 14);
+const alive: Cond = v => npcsNamed(v, /^chompy bird$/i).some(x => x.options.some(o => /^attack$/i.test(o)));
+const dead: Cond = v => npcsNamed(v, /^chompy bird$/i).some(x => x.options.some(o => /^pluck$/i.test(o)));
+const placedNow = lastDone('place-toad');
+const hunting = all(on, bellows.some, rawChompy.none, seasoned.none, not(just('cook')));
 
 // Seasonings the family wants, from the dialog pages that name them.
-const wantRantz = (v: PlanView): 'Potato' | 'Onion' | null => {
-    const t = pageText(v).find(p => /particular about our chompy/i.test(p));
-    return t === undefined ? null : /onion/i.test(t) ? 'Onion' : 'Potato';
-};
-const wantBugs = (v: PlanView): 'Equa leaves' | 'Cabbage' | null => {
-    const t = pageText(v).find(p => /making da chompy for us/i.test(p));
-    return t === undefined ? null : /equa/i.test(t) ? 'Equa leaves' : 'Cabbage';
-};
-const wantFycie = (v: PlanView): 'Tomato' | 'Doogle leaves' | null => {
-    const t = pageText(v).find(p => /roastling da chompy/i.test(p));
-    return t === undefined ? null : /doogle/i.test(t) ? 'Doogle leaves' : 'Tomato';
-};
-const flavoursKnown = (v: PlanView) => wantRantz(v) !== null && wantBugs(v) !== null && wantFycie(v) !== null;
-const needVeg = (v: PlanView, name: string | null) => name !== null && n(v, name) === 0;
-const sixVeg = (v: PlanView) =>
-    ['Potato', 'Onion', 'Cabbage', 'Equa leaves', 'Tomato', 'Doogle leaves'].every(w => n(v, w) > 0);
-const haveAllVeg = (v: PlanView) =>
-    flavoursKnown(v) && [wantRantz(v), wantBugs(v), wantFycie(v)].every(w => w !== null && n(v, w) > 0);
+type Want = (v: PlanView) => string | null;
+const wantOf =
+    (page: RegExp, alt: RegExp, ifAlt: string, other: string): Want =>
+    v => {
+        const t = pageText(v).find(p => page.test(p));
+        return t === undefined ? null : alt.test(t) ? ifAlt : other;
+    };
+const wantRantz = wantOf(/particular about our chompy/i, /onion/i, 'Onion', 'Potato');
+const wantBugs = wantOf(/making da chompy for us/i, /equa/i, 'Equa leaves', 'Cabbage');
+const wantFycie = wantOf(/roastling da chompy/i, /doogle/i, 'Doogle leaves', 'Tomato');
+const knows =
+    (...ws: Want[]): Cond =>
+    v =>
+        ws.every(w => w(v) !== null);
+const flavoursKnown = knows(wantRantz, wantBugs, wantFycie);
+const sixVeg = all('Potato', 'Onion', 'Cabbage', 'Equa leaves', 'Tomato', 'Doogle leaves');
+const haveAllVeg: Cond = v =>
+    flavoursKnown(v) && [wantRantz(v), wantBugs(v), wantFycie(v)].every(w => w !== null && v.inv(w) > 0);
 
-const chestStage = (v: PlanView) => started(v) && gave(v) && bellows(v) === 0;
-const lockedNear = (v: PlanView) => nearLoc(v, /^Locked Ogre chest$/i);
-const searchReady = (v: PlanView) =>
+const lockedNear = nearLoc(/^Locked Ogre chest$/i);
+const searchReady: Cond = v =>
     v.state.nearbyLocs.some(l => /^Unlocked Ogre chest$/i.test(l.name) && l.options.some(o => /^search$/i.test(o)));
 const lastLift = (v: PlanView) =>
     v.state.gameMessages.filter(m => /manage to lift|strain to lift/i.test(m.text)).at(-1)?.text ?? '';
-const strained = (v: PlanView) => /strain to lift/i.test(lastLift(v));
-const liftedLast = (v: PlanView) => /manage to lift/i.test(lastLift(v));
-const RANTZ = at(2630, 2979, 3);
-const BUGS = at(2640, 9390, 3);
-const FYCIE = at(2649, 9392, 3);
-const CHEST = at(2637, 9396, 3);
-const rantz = (name: string, when: Predicate, choices?: string[]) =>
-    talkTo(
-        name,
-        { npc: '^Rantz$', at: RANTZ },
-        when,
-        { maxFails: 3 },
-        { option: '^talk', ...(choices && { choices }) },
-    );
-// Only the seasoning the family member named is gathered.
-type Want = (v: PlanView) => string | null;
-const vegWhen = (want: Want, item: string) => (v: PlanView) =>
-    raw(v) > 0 && toldCook(v) && needVeg(v, want(v)) && want(v) === item;
-const pickVeg = (name: string, item: string, want: Want, area: { x: number; z: number; radius: number }) =>
-    phase(pick, { loc: item, item, count: 1, area }, { name, when: vegWhen(want, item), maxFails: 3 });
-const groundVeg = (name: string, item: string, want: Want, area: { x: number; z: number; radius: number }) =>
-    phase(
-        pickup,
-        { area, items: [{ item, count: 1 }], maxWaitTicks: 100 },
-        { name, when: vegWhen(want, item), maxFails: 3 },
-    );
-// A wait in the area: a pickup of a Cannonball (none lies there) stands up to `ticks`, then fails and hands the turn on.
-const idle = (name: string, x: number, z: number, radius: number, ticks: number, when: Predicate) =>
-    phase(
-        pickup,
-        { area: { x, z, radius }, items: [{ item: 'Cannonball', count: 1 }], maxWaitTicks: ticks },
-        { name, when, ...F(60) },
-    );
+const strained: Cond = v => /strain to lift/i.test(lastLift(v));
+const liftedLast: Cond = v => /manage to lift/i.test(lastLift(v));
 
-export default questPlan(ID, {
+const RANTZ = who('Rantz', [2630, 2979, 3], { option: '^talk' });
+const BUGS = who('Bugs', [2640, 9390, 3], { option: '^talk' });
+const FYCIE = who('Fycie', [2649, 9392, 3], { option: '^talk' });
+const CHEST = [2637, 9396, 3] as const;
+const rantz = (name: string, when: Parameters<typeof talk>[2], ch?: string[]) => talk(name, RANTZ, when, { ch });
+// Only the seasoning the family member named is gathered.
+const wants =
+    (want: Want, name: string): Cond =>
+    v =>
+        want(v) === name;
+const pickVeg = (name: string, crop: string, want: Want, area: { x: number; z: number; radius: number }) =>
+    task(name, pick, { loc: crop, item: crop, count: 1, area }, [wants(want, crop), `!${crop}`]);
+const groundVeg = (name: string, crop: string, want: Want, area: readonly [number, number, number]) =>
+    get(name, area, [{ item: crop, count: 1 }], [wants(want, crop), `!${crop}`], { wait: 100 });
+// A wait in the area: a pickup of a Cannonball (none lies there) stands up to `ticks`, then fails and hands the turn on.
+const idle = (name: string, x: number, z: number, radius: number, ticks: number, when: Parameters<typeof get>[3]) =>
+    get(name, [x, z, radius], [{ item: 'Cannonball', count: 1 }], when, { wait: ticks, skip: 60 });
+
+export default questSteps(ID, {
     name: 'big-chompy-bird-hunting',
     description:
         'Big Chompy Bird Hunting: Rantz, knife and chisel from Bugs, ogre arrows (achey logs, wolf bones, feathers), the chest bellows, bloated toads as bait, the ogre bow, a chompy shot and cooked with the family seasonings.',
+    fails: { max: 3 },
+    dialog: true,
     // The quest tab and the stage items reached; hunting and bellows cycles repeat, so only these milestones count.
-    progress: v =>
-        progressFlags(v, ID, [
-            ['bellows', w => bellows(w) > 0],
-            ['bow', w => bow(w) > 0],
-            ['gave', gave],
-            ['flavours', flavoursKnown],
-            ['raw', w => raw(w) > 0],
-            ['seasoned', w => seasoned(w) > 0],
-        ]),
-    phases: [
-        dialog('dialog', dialogOpen, { onFail: 'continue' }),
+    flags: {
+        bellows: bellows.some,
+        bow: bow.some,
+        gave,
+        flavours: flavoursKnown,
+        raw: rawChompy.some,
+        seasoned: seasoned.some,
+    },
+    steps: [
         // wolves and ogres around the swamp attack: walk out of the fight to the bait zone
-        flee('retreat', { x: 2634, z: 2967 }, v => inCombat(v) && aliveChompy(v).length === 0, F(3), { tolerance: 2 }),
+        flee('retreat', [2634, 2967], [inCombat, not(alive)], { skip: 3, tol: 2 }),
         // the bow shoots whatever attacks: back to the sword away from the bait so the arrows are kept
         wear(
             'wield-sword',
             ['Mithril scimitar'],
-            v =>
-                equipped(v, /^Ogre bow$/i) > 0 &&
-                n(v, 'Mithril scimitar') > 0 &&
-                bait(v).length === 0 &&
-                aliveChompy(v).length === 0 &&
-                deadChompy(v).length === 0 &&
-                !lastIs(v, 'shoot', 'pluck'),
-            F(2),
+            [
+                tally(v => equipped(v, /^Ogre bow$/i)).some,
+                'Mithril scimitar',
+                not(nearBait),
+                not(alive),
+                not(dead),
+                not(just('shoot', 'pluck')),
+            ],
+            { skip: 2 },
         ),
         // --- the finish ---
-        rantz('deliver', v => started(v) && seasoned(v) > 0),
-        interactUse(
-            'cook',
-            '^Raw chompy$',
-            '^Ogre spit-roast$',
-            at(2630, 2988, 2),
-            v =>
-                started(v) &&
-                raw(v) > 0 &&
-                toldCook(v) &&
-                wantRantz(v) !== null &&
-                wantFycie(v) !== null &&
-                (wantBugs(v) !== null || lastIs(v, 'bugs-flavour')) &&
-                (haveAllVeg(v) || sixVeg(v)),
-            { maxFails: 4 },
+        stage(
+            on,
+            rantz('deliver', seasoned.some),
+            use(
+                'cook',
+                'Raw chompy',
+                'Ogre spit-roast',
+                [2630, 2988, 2],
+                [
+                    rawChompy.some,
+                    toldCook,
+                    knows(wantRantz, wantFycie),
+                    any(knows(wantBugs), just('bugs-flavour')),
+                    any(haveAllVeg, sixVeg),
+                ],
+                { max: 4 },
+            ),
         ),
         // seasonings, only the three named
-        pickVeg('veg-potato', 'Potato', wantRantz, { x: 2641, z: 2958, radius: 6 }),
-        pickVeg('veg-onion', 'Onion', wantRantz, { x: 2583, z: 2966, radius: 8 }),
-        pickVeg('veg-cabbage', 'Cabbage', wantBugs, { x: 2645, z: 2958, radius: 5 }),
-        groundVeg('veg-equa', 'Equa leaves', wantBugs, { x: 2646, z: 2959, radius: 14 }),
-        groundVeg('veg-tomato', 'Tomato', wantFycie, { x: 2584, z: 2966, radius: 6 }),
-        groundVeg('veg-doogle', 'Doogle leaves', wantFycie, { x: 2562, z: 2972, radius: 6 }),
-        talkTo(
-            'fycie-flavour',
-            { npc: '^Fycie$', at: FYCIE },
-            v => raw(v) > 0 && toldCook(v) && wantFycie(v) === null && !lastIs(v, 'fycie-flavour'),
-            { maxFails: 3 },
-            { option: '^talk' },
+        stage(
+            [rawChompy.some, toldCook],
+            pickVeg('veg-potato', 'Potato', wantRantz, { x: 2641, z: 2958, radius: 6 }),
+            pickVeg('veg-onion', 'Onion', wantRantz, { x: 2583, z: 2966, radius: 8 }),
+            pickVeg('veg-cabbage', 'Cabbage', wantBugs, { x: 2645, z: 2958, radius: 5 }),
+            groundVeg('veg-equa', 'Equa leaves', wantBugs, [2646, 2959, 14]),
+            groundVeg('veg-tomato', 'Tomato', wantFycie, [2584, 2966, 6]),
+            groundVeg('veg-doogle', 'Doogle leaves', wantFycie, [2562, 2972, 6]),
+            talk('fycie-flavour', FYCIE, [not(knows(wantFycie)), not(just('fycie-flavour'))]),
+            talk('bugs-flavour', BUGS, [not(knows(wantBugs)), knows(wantFycie), not(just('bugs-flavour'))]),
         ),
-        talkTo(
-            'bugs-flavour',
-            { npc: '^Bugs$', at: BUGS },
-            v =>
-                raw(v) > 0 &&
-                toldCook(v) &&
-                wantBugs(v) === null &&
-                wantFycie(v) !== null &&
-                !lastIs(v, 'bugs-flavour'),
-            { maxFails: 3 },
-            { option: '^talk' },
-        ),
-        rantz('show-chompy', v => started(v) && raw(v) > 0 && !toldCook(v)),
-        // --- the hunt ---
-        // plucking leaves the Raw chompy on the ground
-        phase(
-            pickup,
-            { area: { x: 2630, z: 2964, radius: 16 }, items: [{ item: 'Raw chompy', count: 1 }], maxWaitTicks: 50 },
-            {
-                name: 'take-chompy',
-                when: v => started(v) && raw(v) === 0 && v.state.groundItems.some(g => /^raw chompy$/i.test(g.name)),
-                ...F(3),
-            },
-        ),
-        phase(
-            interact,
-            { target: 'npc', name: '^Chompy bird$', option: '^Pluck$' },
-            { name: 'pluck', when: v => started(v) && raw(v) === 0 && deadChompy(v).length > 0, ...F(3) },
+        stage(
+            on,
+            rantz('show-chompy', [rawChompy.some, not(toldCook)]),
+            // --- the hunt ---
+            // plucking leaves the Raw chompy on the ground
+            get(
+                'take-chompy',
+                [2630, 2964, 16],
+                [{ item: 'Raw chompy', count: 1 }],
+                [rawChompy.none, v => v.state.groundItems.some(g => /^raw chompy$/i.test(g.name))],
+                { wait: 50, skip: 3 },
+            ),
+            task(
+                'pluck',
+                interact,
+                { target: 'npc', name: '^Chompy bird$', option: '^Pluck$' },
+                [rawChompy.none, dead],
+                {
+                    skip: 3,
+                },
+            ),
         ),
         // the view lags a few seconds behind the kill: let the corpse show before leaving
-        idle(
-            'settle-shoot',
-            2630,
-            2966,
-            8,
-            13,
-            v => lastIs(v, 'shoot') && aliveChompy(v).length === 0 && deadChompy(v).length === 0,
-        ),
-        phase(
-            combat,
-            {
-                target: 'Chompy bird',
-                skill: 'Ranged',
-                weapon: 'Ogre bow',
-                ammo: 'Ogre arrow',
-                loot: ['Ogre arrow'],
-                area: { x: 2635, z: 2966, radius: 10 },
-                food: ['Swordfish'],
-                respawnWaitTicks: 120,
-            },
-            {
-                name: 'shoot',
-                when: v =>
-                    hunting(v) &&
-                    bow(v) > 0 &&
-                    arrows(v) > 0 &&
-                    (aliveChompy(v).length > 0 || bait(v).length > 0 || placedNow(v)),
-                until: v => deadChompy(v).length > 0,
-                ...F(8),
-            },
-        ),
-        rantz('get-bow', v => hunting(v) && bow(v) === 0 && missed(v), [
-            '^Come on, let me have a go',
-            '^I.m actually quite strong',
-        ]),
-        itemOp(
-            'place-toad',
-            '^Bloated toad$',
-            '^Drop$',
-            v =>
-                hunting(v) &&
-                toads(v) > 0 &&
-                bait(v).length === 0 &&
-                !lastIs(v, 'place-toad') &&
-                ((bow(v) > 0 && arrows(v) > 0) || (shown(v) && !missed(v))),
-            F(4),
-            {
-                opIndex: 1,
-                allowDestructiveOption: true,
-                expect: 'carefully place the bloated toad',
-                at: at(2634, 2967, 2),
-            },
-        ),
-        // before the bow: the placed bait needs time for a chompy, and for Rantz to miss it
-        idle(
-            'wait-bait',
-            2635,
-            2966,
-            6,
-            100,
-            v => hunting(v) && bow(v) === 0 && !missed(v) && (bait(v).length > 0 || placedNow(v)),
-        ),
-        rantz('show-toad', v => hunting(v) && toads(v) > 0 && !shown(v) && bow(v) === 0),
-        // toads and bellows
-        phase(
-            interact,
-            {
-                target: 'npc',
-                name: '^Swamp toad$',
-                use: { item: '^Ogre bellows \\(\\d\\)$' },
-                at: at(2596, 2966, 2),
-            },
-            {
-                name: 'catch-toad',
-                when: v => hunting(v) && loaded(v) > 0 && toads(v) < 3 && bait(v).length === 0,
-                ...F(4),
-            },
-        ),
-        interactUse(
-            'fill-bellows',
-            '^Ogre bellows$',
-            '^Swamp bubbles$',
-            at(2597, 2965, 2),
-            v => hunting(v) && emptyBellows(v) > 0 && loaded(v) === 0 && toads(v) === 0 && bait(v).length === 0,
-            F(4),
-            { expect: 'collect some gas' },
+        idle('settle-shoot', 2630, 2966, 8, 13, [just('shoot'), not(alive), not(dead)]),
+        stage(
+            hunting,
+            fight('shoot', 'Chompy bird', [2635, 2966, 10], [bow.some, arrows.some, any(alive, nearBait, placedNow)], {
+                p: {
+                    skill: 'Ranged',
+                    weapon: 'Ogre bow',
+                    ammo: 'Ogre arrow',
+                    loot: ['Ogre arrow'],
+                    food: ['Swordfish'],
+                    respawnWaitTicks: 120,
+                },
+                until: dead,
+                skip: 8,
+            }),
+            rantz('get-bow', [bow.none, missed], ['^Come on, let me have a go', '^I.m actually quite strong']),
+            task(
+                'place-toad',
+                interact,
+                {
+                    target: 'item',
+                    name: '^Bloated toad$',
+                    option: '^Drop$',
+                    opIndex: 1,
+                    allowDestructiveOption: true,
+                    expect: 'carefully place the bloated toad',
+                    at: at(2634, 2967, 2),
+                },
+                [
+                    toads.some,
+                    not(nearBait),
+                    not(just('place-toad')),
+                    any(all(bow.some, arrows.some), all(shown, not(missed))),
+                ],
+                { skip: 4 },
+            ),
+            // before the bow: the placed bait needs time for a chompy, and for Rantz to miss it
+            idle('wait-bait', 2635, 2966, 6, 100, [bow.none, not(missed), any(nearBait, placedNow)]),
+            rantz('show-toad', [toads.some, not(shown), bow.none]),
+            // toads and bellows
+            give(
+                'catch-toad',
+                'Swamp toad',
+                '^Ogre bellows \\(\\d\\)$',
+                [2596, 2966, 2],
+                [loaded.some, toads.lt(3), not(nearBait)],
+                {
+                    skip: 4,
+                },
+            ),
+            use(
+                'fill-bellows',
+                'Ogre bellows',
+                'Swamp bubbles',
+                [2597, 2965, 2],
+                [emptyBellows.some, loaded.none, toads.none, not(nearBait)],
+                { expect: 'collect some gas', skip: 4 },
+            ),
         ),
         // --- the chest in the cave ---
-        rantz(
-            'ask-kids',
-            v => started(v) && gave(v) && bellows(v) === 0 && heard(v, /ask permission before opening/i),
-            ['^How do we make the chompys come', '^Ok, thanks'],
+        stage(
+            [on, gave, bellows.none],
+            rantz('ask-kids', said(/ask permission before opening/i), [
+                '^How do we make the chompys come',
+                '^Ok, thanks',
+            ]),
+            search('search-chest', 'Unlocked Ogre chest', CHEST, [searchReady, not(just('search-chest'))], { skip: 4 }),
+            // the opened chest lists Search a few seconds late
+            idle('wait-chest', 2637, 9396, 3, 20, [
+                any(not(searchReady), just('search-chest')),
+                not(strained),
+                any(all(liftedLast, not(lockedNear)), just('unlock-chest'), just('search-chest')),
+            ]),
+            // a failed lift changes nothing the idle rail sees: step aside before the next try
+            go(
+                'nudge-chest',
+                [2640, 9395],
+                [lockedNear, strained, not(just('nudge-chest', 'nudge-chest-b')), posX.le(2638)],
+                {
+                    tol: 1,
+                    skip: 3,
+                },
+            ),
+            go(
+                'nudge-chest-b',
+                [2635, 9396],
+                [lockedNear, strained, not(just('nudge-chest', 'nudge-chest-b')), posX.gt(2638)],
+                {
+                    tol: 1,
+                    skip: 3,
+                },
+            ),
+            op(
+                'unlock-chest',
+                'Locked Ogre chest',
+                'Unlock',
+                CHEST,
+                [
+                    any(lockedNear, posZ.lt(9000)),
+                    unsaid(/ask permission before opening/i),
+                    not(just('unlock-chest')),
+                    any(not(strained), just('nudge-chest', 'nudge-chest-b')),
+                ],
+                { skip: 8 },
+            ),
         ),
-        search(
-            'search-chest',
-            '^Unlocked Ogre chest$',
-            undefined,
-            CHEST,
-            undefined,
-            v => chestStage(v) && searchReady(v) && !lastIs(v, 'search-chest'),
-            F(4),
-        ),
-        // the opened chest lists Search a few seconds late
-        idle(
-            'wait-chest',
-            2637,
-            9396,
-            3,
-            20,
-            v =>
-                chestStage(v) &&
-                (!searchReady(v) || lastIs(v, 'search-chest')) &&
-                !strained(v) &&
-                ((liftedLast(v) && !lockedNear(v)) || lastIs(v, 'unlock-chest') || lastIs(v, 'search-chest')),
-        ),
-        // a failed lift changes nothing the idle rail sees: step aside before the next try
-        walk(
-            'nudge-chest',
-            { x: 2640, z: 9395 },
-            v =>
-                chestStage(v) &&
-                lockedNear(v) &&
-                strained(v) &&
-                !lastIs(v, 'nudge-chest', 'nudge-chest-b') &&
-                px(v) <= 2638,
-            F(3),
-            { tolerance: 1 },
-        ),
-        walk(
-            'nudge-chest-b',
-            { x: 2635, z: 9396 },
-            v =>
-                chestStage(v) &&
-                lockedNear(v) &&
-                strained(v) &&
-                !lastIs(v, 'nudge-chest', 'nudge-chest-b') &&
-                px(v) > 2638,
-            F(3),
-            { tolerance: 1 },
-        ),
-        locOp(
-            'unlock-chest',
-            '^Locked Ogre chest$',
-            '^Unlock$',
-            CHEST,
-            v =>
-                chestStage(v) &&
-                (lockedNear(v) || pz(v) < 9000) &&
-                !heard(v, /ask permission before opening/i) &&
-                !lastIs(v, 'unlock-chest') &&
-                (!strained(v) || lastIs(v, 'nudge-chest', 'nudge-chest-b')),
-            F(8),
-        ),
-        rantz('give-arrows', v => early(v) && arrows(v) >= 12, ['^How do we make the chompys come', '^Ok, thanks']),
+        rantz('give-arrows', [early, arrows.ge(12)], ['^How do we make the chompys come', '^Ok, thanks']),
         // --- the arrows ---
-        combine(
-            'make-arrows',
-            { use: '^Wolfbone arrowtips$', on: '^Flighted ogre arrow$', product: '^Ogre arrow$' },
-            v => mayMake(v) && flights(v) > 0 && tips(v) > 0,
-            { maxFails: 3 },
-        ),
-        combine(
-            'feather-shafts',
-            { use: '^Feather$', on: '^Ogre arrow shaft$', product: '^Flighted ogre arrow$' },
-            v => mayMake(v) && shafts(v) > 0 && feathers(v) >= 4,
-            { maxFails: 3 },
-        ),
-        combine(
-            'chisel-bones',
-            { use: '^Chisel$', on: '^Wolf bones$', product: '^Wolfbone arrowtips$' },
-            v => early(v) && bones(v) > 0 && n(v, 'Chisel') > 0,
-            { maxFails: 3 },
-        ),
-        combine(
-            'cut-logs',
-            { use: '^Knife$', on: '^Achey tree logs$', product: '^Ogre arrow shaft$' },
-            v => mayMake(v) && logs(v) > 0 && n(v, 'Knife') > 0,
-            { maxFails: 3 },
-        ),
-        locOp(
+        mix('make-arrows', 'Wolfbone arrowtips', 'Flighted ogre arrow', 'Ogre arrow', [
+            mayMake,
+            flights.some,
+            tips.some,
+        ]),
+        mix('feather-shafts', 'Feather', 'Ogre arrow shaft', 'Flighted ogre arrow', [
+            mayMake,
+            shafts.some,
+            feathers.ge(4),
+        ]),
+        mix('chisel-bones', 'Chisel', 'Wolf bones', 'Wolfbone arrowtips', [early, bones.some, 'Chisel']),
+        mix('cut-logs', 'Knife', 'Achey tree logs', 'Ogre arrow shaft', [mayMake, logs.some, 'Knife']),
+        op(
             'chop-achey',
-            '^Achey Tree$',
+            'Achey Tree',
             '^Chop',
-            at(2626, 2974, 4),
-            v =>
-                (early(v) || (bow(v) > 0 && raw(v) === 0 && arrows(v) < 6)) &&
-                logs(v) === 0 &&
-                shaftSide(v) < (early(v) ? 12 : 8) &&
-                n(v, 'Knife') > 0,
-            F(4),
-            { expect: 'you get some' },
+            [2626, 2974, 4],
+            [
+                any(early, all(bow.some, rawChompy.none, arrows.lt(6))),
+                logs.none,
+                any(all(early, shaftSide.lt(12)), all(not(early), shaftSide.lt(8))),
+                'Knife',
+            ],
+            { expect: 'you get some', skip: 4 },
         ),
-        talkTo(
-            'bugs-tools',
-            { npc: '^Bugs$', at: BUGS },
-            v => early(v) && (n(v, 'Knife') === 0 || n(v, 'Chisel') === 0),
-            { maxFails: 3 },
-            { option: '^talk', choices: ['^Ok, I.ll give you 10'] },
-        ),
-        rantz('start', v => v.quest(ID) === 'none', ['^Ok, I.ll make you some']),
+        talk('bugs-tools', BUGS, [early, any('!Knife', '!Chisel')], { ch: ['^Ok, I.ll give you 10'] }),
+        rantz('start', not(begun(ID)), ['^Ok, I.ll make you some']),
     ],
 });
