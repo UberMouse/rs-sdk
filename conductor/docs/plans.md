@@ -75,6 +75,8 @@ decision, a plan stop or `until`, a death, an error), when no `nextTick` was giv
 
 A phase's `when` is checked only at step 1, between phase runs, never during one: a phase without its own `until` keeps running past the level or count at which a later phase's `when` would hold. Put an `until` on an open-ended training phase when a later stage starts at a level. [v 2026-10-23 conductor3 local]
 
+The plan's own `until` is likewise read between phase runs, and a banked count (`v.bank('Coins')`) only changes when a bank phase has opened the bank. `knight-coins` (until: bank Coins >= 100k) therefore ran 5 loops and ended at bank +165k: its thieving phase ends only when the food is gone, so the goal is seen at the next restock. A plan that must stop near a coin goal needs an `until` on the thieving phase (e.g. on carried plus banked coins). [v 2026-12-21 conductor4 local]
+
 Choosing from state and not from a position in a list is what makes a plan resume: after a
 restart, or a dispatch onto a half-full inventory, the first applicable phase is still the right
 one.
