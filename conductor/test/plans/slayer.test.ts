@@ -1535,12 +1535,25 @@ describe('Karamja: monkeys and the lesser demons under the volcano (a boat from 
 /** The drop-table lines of a spot's target: item name and chance in 128ths. */
 function dropsOf(target: string) {
     const text = readFileSync(join(REPO_ROOT, 'wiki/npcs', `${target.toLowerCase().replaceAll(' ', '-')}.md`), 'utf8');
-    const rows = [...text.slice(text.indexOf('## Drops')).matchAll(/^\| ([^|]+?)(?: \(x[^|]*\))? \| (\d+)\/\d+/gm)];
+    const rows = [...text.slice(text.indexOf('## Drops')).matchAll(/^\| ([^|]+?)(?: \(x([^|]*)\))? \| (\d+)\/\d+/gm)];
     return rows.map(m => ({
         name: m[1]!.replace(/^Herbs \(varies\)$/, 'Herb').replace(/^Herbs$/, 'Herb'),
-        chance: Number(m[2]),
+        // The stack: the upper bound of "(xN)" or "(xN-M)"; 1 when absent. A scripted expression, "add(3, randominc(1))", is
+        // its largest literal (the wiki prints no range for it).
+        stack: Math.max(1, ...(m[2]?.match(/\d+/g) ?? []).map(Number)),
+        chance: Number(m[3]),
     }));
 }
+
+/** The least chance (in 128ths) and stack the SLAYER_LOOT comment claims for an item. */
+const need = (name: string): { chance: number; stack: number } | undefined =>
+    /^(Fire|Air|Water|Earth) rune$/.test(name)
+        ? { chance: 3, stack: 15 }
+        : /^(Chaos|Death|Blood) rune$/.test(name) || name === 'Rune longsword'
+          ? { chance: 3, stack: 1 }
+          : /^(Law|Nature) rune$/.test(name)
+            ? { chance: 2, stack: 1 }
+            : undefined;
 
 describe('the loot list of a kind (SLAYER_LOOT)', () => {
     /** The kinds whose herb drop is a script (`randomherb`), not a wiki drop table. */
@@ -1575,6 +1588,47 @@ describe('the loot list of a kind (SLAYER_LOOT)', () => {
             for (const d of dropsOf(spotOfKey(k).target))
                 if ((d.name === 'Law rune' || d.name === 'Nature rune') && d.chance >= 3)
                     expect(items, `${k} ${d.name}`).toContain(d.name);
+        }
+    });
+
+    test('the runes and the longsword are listed only at the chance and stack the comment claims', () => {
+        for (const [k, items] of Object.entries(SLAYER_LOOT)) {
+            if (SCRIPTED.has(k)) continue;
+            const drops = dropsOf(spotOfKey(k).target);
+            for (const item of items) {
+                const best = Math.max(0, ...drops.filter(d => d.name === item).map(d => d.chance));
+                expect(best, `${k}: ${item}`).toBeGreaterThanOrEqual(1);
+            }
+        }
+    });
+
+    test('the demons and giants of the Karamja and Brimhaven spots take coins and runes', () => {
+        expect(SLAYER_LOOT['lesser demons']).toEqual(['Coins', 'Fire rune', 'Chaos rune', 'Death rune']);
+        expect(SLAYER_LOOT['greater demons']).toEqual(['Coins', 'Fire rune', 'Chaos rune', 'Death rune']);
+        expect(SLAYER_LOOT['fire giants']).toEqual(
+            expect.arrayContaining(['Coins', 'Fire rune', 'Blood rune', 'Herb']),
+        );
+    });
+
+    test('Law and Nature runes are taken wherever they drop at 3/128 or more', () => {
+        for (const [k, items] of Object.entries(SLAYER_LOOT)) {
+            if (SCRIPTED.has(k)) continue;
+            for (const d of dropsOf(spotOfKey(k).target))
+                if ((d.name === 'Law rune' || d.name === 'Nature rune') && d.chance >= 3)
+                    expect(items, `${k} ${d.name}`).toContain(d.name);
+        }
+    });
+
+    test('the runes and the longsword are listed only at the chance and stack the comment claims', () => {
+        for (const [k, items] of Object.entries(SLAYER_LOOT)) {
+            if (SCRIPTED.has(k)) continue;
+            const drops = dropsOf(spotOfKey(k).target);
+            for (const item of items) {
+                const n = need(item);
+                if (!n) continue;
+                const ok = drops.some(d => d.name === item && d.chance >= n.chance && d.stack >= n.stack);
+                expect(ok, `${k}: ${item}`).toBe(true);
+            }
         }
     });
 

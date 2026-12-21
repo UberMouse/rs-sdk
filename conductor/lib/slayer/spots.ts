@@ -976,11 +976,14 @@ export const TURAEL_KINDS: readonly string[] = [
 /**
  * The drops worth the pick-up, by the monsters that drop them (wiki/npcs/<monster>.md drop tables; the specter and cockatrice
  * scripts drop `randomherb`; an unidentified herb is named "Herb"). Taken only from this run's own kills and only with room in the
- * pack (`onFull: continue` leaves them). Each entry is a drop of a real chance (a 1/128 drop is not worth a pick-up):
- * - runes the account spends: Law and Nature (teleports, alchemy), Fire/Air/Water/Earth in a stack of 15 or more, and Chaos, Death
- *   and Blood from 3/128 (Law/Nature from 2/128);
+ * pack (`onFull: continue` leaves them; with a full pack nothing is picked up, even a stack the pack already holds (combat's
+ * wantedGroundItems), so those drops stay on the ground and are logged as a fullPackLoot warning). Each entry is a drop of a real
+ * chance; the pickup matches by name only and has no minimum count:
+ * - runes the account spends: Law and Nature (teleports, alchemy) from 2/128, Chaos, Death and Blood from 3/128, and
+ *   Fire/Air/Water/Earth only for kinds whose drop is a stack of 15 or more at 3/128 or more;
  * - Coins where a kill's coin drops average about 10 or more (not the 2-10 coin drops of goblins and crawling hands);
- * - Herbs and their secondaries (Limpwurt root, White berries, Eye of newt, ...) from about 4/128;
+ * - Herbs and their secondaries (Limpwurt root, White berries, ...) from the herb-table drops; the secondaries of banshees and
+ *   cave crawlers (Eye of newt, Snape grass, Limpwurt root, Unicorn horn dust) are kept from the earlier herb list at 1-2/128;
  * - a valuable item (Rune longsword, 15k alchemy) from 3/128.
  * Runes and coins stack, so they take one slot; the restock banks the lot except what KEEP holds (Coins, Law, Air and Earth runes
  * stay in the pack: the teleports use them), like bones and gems.
@@ -1007,7 +1010,7 @@ export const SLAYER_LOOT: Record<string, string[]> = {
     'lesser demons': ['Coins', 'Fire rune', 'Chaos rune', 'Death rune'],
     'greater demons': ['Coins', 'Fire rune', 'Chaos rune', 'Death rune'],
     'fire giants': ['Herb', 'Coins', 'Fire rune', 'Chaos rune', 'Blood rune'],
-    'hill giants': ['Herb', 'Limpwurt root', 'Law rune'],
+    'hill giants': ['Herb', 'Limpwurt root', 'Law rune', 'Fire rune'],
     'ice giants': ['Coins', 'Nature rune', 'Law rune'],
     'moss giant': ['Herb', 'Coins', 'Law rune', 'Air rune', 'Earth rune', 'Chaos rune', 'Nature rune'],
     'ice warriors': ['Herb', 'Nature rune', 'Chaos rune', 'Law rune', 'Death rune'],
