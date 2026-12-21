@@ -1,7 +1,7 @@
 # Plans: composing catalog tasks
 
 Design for running several catalog tasks as one dispatch that loops: chop -> burn -> chop,
-fish -> cook -> thieve, mine -> bank -> smelt -> smith, fight -> bank -> fight. Built as follows: `conductor/lib/plan.ts`, `run-task.ts --plan`, the promoted
+fish -> cook -> thieve, mine -> bank -> smelt -> smith, fight -> bank -> fight. Built in `conductor/lib/plan.ts`, `run-task.ts --plan`, the promoted
 `conductor/plans/chop-burn.ts`, and the goal-owning task-runner (`.claude/agents/task-runner.md`).
 
 Decisions (2026-10-10):
@@ -312,7 +312,7 @@ own process. A `--watch` run keeps a pidfile `conductor/runs/<bot>/.watchdog-<na
   run that long and gained XP only in skills that are not the goal's (`chicken` fighting while Thieving stands still).
   A phase with no XP at all is `idle`'s, not judged here. The 8-minute stall needs a goal with a measure that moves on
   the way: a goal skill, a banked goal item or a declared `progress`. A goal that is one event (`until: v =>
-  v.inv('Law rune') > 0`, a Slayer task done) reads the same until it is met, so a drop hunt gets only the 30-minute
+v.inv('Law rune') > 0`, a Slayer task done) reads the same until it is met, so a drop hunt gets only the 30-minute
   stall; plan-lint's `no-progress` warning asks such a plan to declare `progress` (kills, task left).
 - **idle**: the running phase's task log shows the same step counts and XP for 6 minutes, or wrote nothing.
 - **overrun**: the running phase has taken over 4x its longest earlier run (this plan run, or any plan log's

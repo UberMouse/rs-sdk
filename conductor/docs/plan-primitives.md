@@ -1,7 +1,7 @@
 # Plan primitives: what plans work around, and the runner features that replace it
 
 Design from the 2026-11-14 audit of the catalog (30 tasks), the promoted plans (95, of which 51
-quest plans; 1,587 phases) and the layers under them. Built as designed here. The user's direction (2026-11-14): tidy the
+quest plans; 1,587 phases) and the layers under them. The user's direction (2026-11-14): tidy the
 common things so tasks and plans are easier to write and maintain, and give quest plans a more
 specific API than plans. This doc covers the runner and view primitives every plan needs; the quest
 layer builds on them and gets its own design (see "Next: the quest layer").
