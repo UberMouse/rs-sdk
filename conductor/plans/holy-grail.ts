@@ -15,338 +15,274 @@
 //     those steps are repeated, which is harmless.
 // Needs: Merlin's Crystal done with Excalibur banked (Seers Village) with rune armour (chainbody: the platebody needs Dragon Slayer) + boots + 20 lobsters, Attack
 // 70+, Prayer 43+ (Protect from Melee), 290-300 coins and nothing else in the pack (the Entrana boat refuses gear).
-import { phase, type PlanView, type Predicate } from '@conductor/lib/plan';
+import { locOp, tile } from '@conductor/plans/lib/phases';
 import {
-    at,
-    bankAt,
-    dialog,
-    itemOp,
-    locOp,
+    all,
+    any,
+    bank,
+    begun,
+    type Cond,
+    type If,
+    cont,
+    dialogOpen,
+    fight,
+    finished,
+    floor,
+    get,
+    go,
+    inBox,
+    inv,
+    item,
+    not,
     one,
-    openLoc,
+    open,
+    posX,
+    posZ,
+    questSteps,
+    raw,
+    saidLine,
+    stage,
+    started,
     stairs,
-    talkTo,
-    tile,
+    tally,
+    talk,
+    task,
     upTo,
-    walk,
     wear,
-} from '@conductor/plans/lib/phases';
-import { progressFlags, questPlan } from '@conductor/plans/lib/quest-plan';
-import {
-    box,
-    dialogOpen as dlg,
-    lvl,
-    px,
-    pz,
-    saidLine as seen,
-    started as questStarted,
-    wears,
-} from '@conductor/plans/lib/view';
-import combat from '@conductor/tasks/combat';
+    who,
+    worn,
+} from '@conductor/plans/lib/quest-steps';
 import pickup from '@conductor/tasks/pickup';
 
 const ID = 'grail';
 
-const started = (v: PlanView) => questStarted(v, ID);
-const done = (v: PlanView) => v.questDone(ID);
-const napkin = (v: PlanView) => v.inv('Holy table napkin');
-const whistles = (v: PlanView) => v.inv('Magic whistle');
-const bell = (v: PlanView) => v.inv('Grail bell');
-const grail = (v: PlanView) => v.inv('Holy grail');
-const coins = (v: PlanView) => v.inv('Coins');
-const excTotal = (v: PlanView) =>
-    v.inv('Excalibur') + v.state.equipment.filter(i => /^excalibur$/i.test(i.name)).length;
-const excWorn = (v: PlanView) => wears(v, /^excalibur$/i);
+const napkin = inv('Holy table napkin');
+const whistles = inv('Magic whistle');
+const bell = inv('Grail bell');
+const grail = inv('Holy grail');
+const coins = inv('Coins');
+const excTotal = tally(v => v.inv('Excalibur') + v.state.equipment.filter(i => /^excalibur$/i.test(i.name)).length);
+const excWorn = worn(/^excalibur$/i);
 
-const merlinSeen = (v: PlanView) => seen(v, /Holy Grail is likely to reside|powerful artefact indeed/i);
-const croneSeen = (v: PlanView) => seen(v, /six heads face|Good luck with that/i);
-const fishSeen = (v: PlanView) => seen(v, /Just ring one of the bells|ALWAYS bells/i);
-const ringSeen = (v: PlanView) => seen(v, /Somehow you are now inside|Welcome to the Grail castle/i);
-const fkSeen = (v: PlanView) => seen(v, /knight of the round table|waiting for my son/i);
+const merlinSeen = saidLine(/Holy Grail is likely to reside|powerful artefact indeed/i);
+const croneSeen = saidLine(/six heads face|Good luck with that/i);
+const fishSeen = saidLine(/Just ring one of the bells|ALWAYS bells/i);
+const ringSeen = saidLine(/Somehow you are now inside|Welcome to the Grail castle/i);
+const fkSeen = saidLine(/knight of the round table|waiting for my son/i);
 
 // Places.
-const realm = (v: PlanView) => pz(v) > 4600 && px(v) >= 2600 && px(v) <= 2850;
-const blighted = (v: PlanView) => realm(v) && px(v) >= 2730;
-const restored = (v: PlanView) => realm(v) && px(v) < 2730;
-const west = (v: PlanView) => px(v) < 2791;
-const island = (v: PlanView) => box(v, 2815, 2870, 3320, 3365, 0);
-const karamja = (v: PlanView) => box(v, 2700, 2990, 3100, 3265, 0);
-const atHeads = (v: PlanView) => box(v, 2740, 2743, 3234, 3237, 0);
-const mainland = (v: PlanView) => !realm(v) && !karamja(v) && !island(v);
-const quayEntrana = (v: PlanView) => box(v, 3046, 3050, 3233, 3235, 0);
-const nearSacks = (v: PlanView) => box(v, 2950, 2970, 3498, 3516, 0);
-const topManor = (v: PlanView) => box(v, 3095, 3115, 3350, 3375, 2);
+const realm = all(posZ.gt(4600), posX.ge(2600), posX.le(2850));
+const blighted = all(realm, posX.ge(2730));
+const restored = all(realm, posX.lt(2730));
+const west = posX.lt(2791);
+const island = inBox(2815, 2870, 3320, 3365, 0);
+const karamja = inBox(2700, 2990, 3100, 3265, 0);
+const atHeads = inBox(2740, 2743, 3234, 3237, 0);
+const mainland = all(not(realm), not(karamja), not(island));
+const quayEntrana = inBox(3046, 3050, 3233, 3235, 0);
+const nearSacks = inBox(2950, 2970, 3498, 3516, 0);
+const topManor = inBox(3095, 3115, 3350, 3375, 2);
 
 // The first trip is still to come: two whistles and the fares unpaid (or no fare yet seen), or a single whistle (Percival
 // has taken one) and the grail not yet taken.
-const firstTrip = (v: PlanView) => whistles(v) >= 2 && coins(v) >= 260;
-const secondTrip = (v: PlanView) => whistles(v) === 1 && grail(v) === 0;
-const wantIn = (v: PlanView) => firstTrip(v) || secondTrip(v);
-const prayerPoints = (v: PlanView) => v.state.skills.find(k => k.name === 'Prayer')?.level ?? 0;
-const titanReady = (v: PlanView) => blighted(v) && bell(v) === 0 && !west(v) && !fishSeen(v) && excWorn(v);
-const hasGear = (v: PlanView) => excWorn(v) && v.state.equipment.length >= 2;
+const firstTrip = all(whistles.ge(2), coins.ge(260));
+const secondTrip = all(whistles.is(1), grail.none);
+const wantIn = any(firstTrip, secondTrip);
+const prayerPoints = tally(v => v.state.skills.find(k => k.name === 'Prayer')?.level ?? 0);
+const titanReady = all(blighted, bell.none, not(west), not(fishSeen), excWorn);
+const hasGear = all(excWorn, v => v.state.equipment.length >= 2);
+// Galahad, Entrana and Merlin: started, no napkin, no Excalibur yet, on the mainland.
+const early = all(started(ID), napkin.none, mainland, excTotal.none);
 
-const M3 = { maxFails: 3 };
-const M4 = { maxFails: 4 };
-const arthur = { npc: '^King Arthur$', at: at(2764, 3515, 3) };
+const ARTHUR = who('King Arthur', [2764, 3515, 3]);
 // Step off a ship's deck (level 1) by its gangplank.
-const gang = (name: string, x: number, z: number, when: Predicate) =>
-    locOp(name, '^Gangplank$', 'Cross', undefined, when, M4, { tile: tile(x, z, 1) });
-const customs = (name: string, x: number, z: number, when: Predicate) =>
-    talkTo(name, { npc: '^Customs officer$', at: at(x, z, 3) }, when, M4, {
-        choices: ['Can I journey', 'Search away', '^Ok'],
-        travels: true,
+const gang = (name: string, x: number, z: number, when: Cond) =>
+    raw(locOp(name, '^Gangplank$', 'Cross', undefined, when, { maxFails: 4 }, { tile: tile(x, z, 1) }));
+const customs = (name: string, x: number, z: number, when: If) =>
+    talk(name, who('Customs officer', [x, z, 3]), when, {
+        ch: ['Can I journey', 'Search away', '^Ok'],
+        p: { travels: true },
     });
-const blow = (name: string, when: Predicate) => itemOp(name, '^Magic whistle$', '^Blow$', when, M4);
-const titan = {
-    target: 'Black Knight Titan',
-    area: { x: 2791, z: 4722, radius: 6 },
+const blow = (name: string, when: If) => item(name, 'Magic whistle', 'Blow', when);
+// Take `count` of `it` lying within 2 of (x, z) on the top floor (level 2).
+const upstairs = (
+    name: string,
+    [x, z]: readonly [number, number],
+    it: string,
+    count: number,
+    when: If,
+    o?: { skip: number },
+) => task(name, pickup, { area: { x, z, level: 2, radius: 2 }, items: [{ item: it, count }] }, when, o);
+const TITAN = {
     weapon: 'Excalibur',
     food: ['Swordfish', 'Lobster'],
     maxLevelGap: 40,
     skill: 'Strength' as const,
     allowMaxed: true,
 };
+const TITAN_AT = [2791, 4722, 6] as const;
 
-export default questPlan(ID, {
+export default questSteps(ID, {
     name: 'holy-grail',
     description:
         'Holy Grail to done: Arthur, Merlin, Entrana High Priest, Galahad napkin, Seers gear, Draynor Manor whistles, ships to Karamja, six heads, Black Knight Titan, Fisherman bell, Fisher King, Percival, restored realm grail, Arthur.',
     requires: {
-        'coins for the four fares (120+) unless the quest is far on': v => coins(v) >= 30 || done(v) || grail(v) > 0,
+        'coins for the four fares (120+) unless the quest is far on': any(coins.ge(30), finished(ID), grail.some),
     },
+    fails: { max: 4 },
     // The quest tab, the story markers and the key items held; walking and fighting cycles do not count.
-    progress: v =>
-        progressFlags(v, ID, [
-            ['merlin', merlinSeen],
-            ['crone', croneSeen],
-            ['fisher', fishSeen],
-            ['castle', ringSeen],
-            ['knight', fkSeen],
-            ['excalibur', w => excTotal(w) > 0],
-            ['whistle', w => whistles(w) > 0],
-            ['napkin', w => napkin(w) > 0],
-            ['bell', w => bell(w) > 0],
-            ['grail', w => grail(w) > 0],
-        ]),
-    phases: [
-        // The whistle room (south of the door) has no walk out: pass back through the door, which swings the player north.
-        openLoc(
-            'leave-whistle-room',
-            '^Door$',
-            undefined,
-            v => topManor(v) && pz(v) <= 3360 && whistles(v) >= 2,
-            M3,
-            tile(3106, 3361, 2),
-        ),
-        // The walk down from the manor's top floor is not planned: take the stairs by hand.
-        stairs(
-            'manor-down',
-            '^Staircase$',
-            '^Climb-down$',
-            at(3106, 3363, 2, 2),
-            v => topManor(v) && pz(v) >= 3361 && whistles(v) >= 2,
-            M3,
-        ),
-        stairs(
-            'manor-down-1',
-            '^Staircase$',
-            '^Walk-down$',
-            at(3108, 3365, 2, 1),
-            v => box(v, 3095, 3125, 3352, 3377, 1) && whistles(v) >= 2,
-            M3,
+    flags: {
+        merlin: merlinSeen,
+        crone: croneSeen,
+        fisher: fishSeen,
+        castle: ringSeen,
+        knight: fkSeen,
+        excalibur: excTotal.some,
+        whistle: whistles.some,
+        napkin: napkin.some,
+        bell: bell.some,
+        grail: grail.some,
+    },
+    steps: [
+        stage(
+            whistles.ge(2),
+            // The whistle room (south of the door) has no walk out: pass back through the door, which swings the player north.
+            open('leave-whistle-room', 'Door', undefined, [topManor, posZ.le(3360)], { max: 3, on: [3106, 3361, 2] }),
+            // The walk down from the manor's top floor is not planned: take the stairs by hand.
+            stairs('manor-down', 'Staircase', 'Climb-down', [3106, 3363, 2, 2], [topManor, posZ.ge(3361)], { max: 3 }),
+            stairs('manor-down-1', 'Staircase', 'Walk-down', [3108, 3365, 2, 1], inBox(3095, 3125, 3352, 3377, 1), {
+                max: 3,
+            }),
         ),
         // The workshop door only lets the walk out with the quest token (talk's own walk does not carry it).
-        walk('leave-workshop', { x: 2760, z: 3512, level: 0 }, v => box(v, 2762, 2772, 3494, 3503, 1), M3, {
-            met: ['quest:grail>=1'],
-            tolerance: 3,
+        go('leave-workshop', { x: 2760, z: 3512, level: 0 }, inBox(2762, 2772, 3494, 3503, 1), {
+            max: 3,
+            tol: 3,
+            p: { met: ['quest:grail>=1'] },
         }),
         // --- decks: step off the ship ---
-        gang('off-entrana-deck', 2834, 3333, v => box(v, 2830, 2840, 3327, 3335, 1)),
-        gang('off-sarim-deck-a', 3048, 3232, v => box(v, 3044, 3052, 3228, 3234, 1)),
-        gang('off-sarim-deck-b', 3031, 3217, v => box(v, 3030, 3036, 3213, 3220, 1)),
-        gang('off-musa-deck', 2956, 3144, v => box(v, 2950, 2960, 3138, 3146, 1)),
-        gang('off-brimhaven-deck', 2774, 3234, v => box(v, 2770, 2780, 3230, 3238, 1)),
-        gang('off-ardougne-deck', 2683, 3269, v => box(v, 2679, 2688, 3264, 3272, 1)),
+        gang('off-entrana-deck', 2834, 3333, inBox(2830, 2840, 3327, 3335, 1)),
+        gang('off-sarim-deck-a', 3048, 3232, inBox(3044, 3052, 3228, 3234, 1)),
+        gang('off-sarim-deck-b', 3031, 3217, inBox(3030, 3036, 3213, 3220, 1)),
+        gang('off-musa-deck', 2956, 3144, inBox(2950, 2960, 3138, 3146, 1)),
+        gang('off-brimhaven-deck', 2774, 3234, inBox(2770, 2780, 3230, 3238, 1)),
+        gang('off-ardougne-deck', 2683, 3269, inBox(2679, 2688, 3264, 3272, 1)),
 
         // --- finish: the grail to Arthur ---
-        talkTo('arthur-finish', arthur, v => grail(v) > 0 && mainland(v), M4),
-        customs('ship-ardougne', 2772, 3228, v => grail(v) > 0 && karamja(v)),
-        blow('blow-out-grail', v => grail(v) > 0 && restored(v)),
+        stage(
+            grail.some,
+            talk('arthur-finish', ARTHUR, mainland),
+            customs('ship-ardougne', 2772, 3228, karamja),
+            blow('blow-out-grail', restored),
+        ),
 
         // --- the restored realm: the grail on the castle's top floor ---
-        phase(
-            pickup,
-            { area: { x: 2649, z: 4684, level: 2, radius: 2 }, items: [{ item: 'Holy grail', count: 1 }] },
-            { name: 'take-grail', when: v => restored(v) && grail(v) === 0 && lvl(v) === 2, ...M4 },
+        stage(
+            [restored, grail.none],
+            upstairs('take-grail', [2649, 4684], 'Holy grail', 1, floor(2)),
+            go('to-grail', { x: 2650, z: 4684, level: 2 }, not(floor(2)), { tol: 1 }),
         ),
-        walk('to-grail', { x: 2650, z: 4684, level: 2 }, v => restored(v) && grail(v) === 0 && lvl(v) !== 2, M4, {
-            tolerance: 1,
-        }),
 
         // --- the blighted realm ---
-        blow('blow-out-realm', v => blighted(v) && fkSeen(v) && ringSeen(v)),
-        talkTo(
-            'fisher-king',
-            { npc: '^The Fisher King$', at: at(2762, 4687, 2, 1) },
-            v => blighted(v) && bell(v) > 0 && ringSeen(v) && !fkSeen(v),
-            M4,
-            { choices: ["You don't look too well"] },
-        ),
-        itemOp('ring', '^Grail bell$', '^Ring$', v => blighted(v) && bell(v) > 0 && !ringSeen(v), M4, {
-            at: at(2762, 4694, 2),
-            expect: 'inside the castle|Welcome to the Grail castle',
-        }),
-        phase(
-            pickup,
-            { area: { x: 2762, z: 4694, radius: 2 }, items: [{ item: 'Grail bell', count: 1 }] },
-            { name: 'bell', when: v => blighted(v) && bell(v) === 0 && fishSeen(v), ...M3 },
-        ),
-        talkTo(
-            'fisherman',
-            { npc: '^Fisherman$', at: at(2802, 4706, 2) },
-            v =>
-                blighted(v) &&
-                bell(v) === 0 &&
-                west(v) &&
-                (!fishSeen(v) || (v.last?.phase === 'bell' && v.last.status !== 'done')),
-            M4,
-            { choices: ['get into the castle'] },
+        stage(
+            blighted,
+            blow('blow-out-realm', [fkSeen, ringSeen]),
+            talk('fisher-king', who('The Fisher King', [2762, 4687, 2, 1]), [bell.some, ringSeen, not(fkSeen)], {
+                ch: ["You don't look too well"],
+            }),
+            item('ring', 'Grail bell', 'Ring', [bell.some, not(ringSeen)], {
+                at: [2762, 4694, 2],
+                expect: 'inside the castle|Welcome to the Grail castle',
+            }),
+            get('bell', [2762, 4694, 2], [{ item: 'Grail bell', count: 1 }], [bell.none, fishSeen], { max: 3 }),
+            talk(
+                'fisherman',
+                who('Fisherman', [2802, 4706, 2]),
+                [bell.none, west, any(not(fishSeen), v => v.last?.phase === 'bell' && v.last.status !== 'done')],
+                { ch: ['get into the castle'] },
+            ),
         ),
         // Protect from Melee while the Prayer points last (43 points last about 100 s), then plain melee with food.
-        phase(
-            combat,
-            { ...titan, prayers: ['Protect from Melee'] },
-            {
-                name: 'titan',
-                when: v => titanReady(v) && prayerPoints(v) > 0,
-                until: v => blighted(v) && west(v),
-                onFail: 'continue',
-                maxFails: 3,
-            },
-        ),
-        phase(combat, titan, {
-            name: 'titan-melee',
-            when: v => titanReady(v),
-            until: v => blighted(v) && west(v),
-            maxFails: 3,
+        fight('titan', 'Black Knight Titan', TITAN_AT, [titanReady, prayerPoints.gt(0)], {
+            p: { ...TITAN, prayers: ['Protect from Melee'] },
+            until: all(blighted, west),
+            skip: 3,
+        }),
+        fight('titan-melee', 'Black Knight Titan', TITAN_AT, titanReady, {
+            p: TITAN,
+            until: all(blighted, west),
+            max: 3,
         }),
 
         // --- the heads on Karamja ---
-        blow('blow-in', v => atHeads(v) && wantIn(v) && !fkSeen(v)),
-        walk(
-            'to-heads',
-            { x: 2741, z: 3235 },
-            v => karamja(v) && !atHeads(v) && wantIn(v) && !fkSeen(v) && hasGear(v),
-            M4,
-            { tolerance: 1 },
+        stage(
+            [wantIn, not(fkSeen)],
+            blow('blow-in', atHeads),
+            go('to-heads', [2741, 3235], [karamja, not(atHeads), hasGear], { tol: 1 }),
         ),
         // Back from the realm with two whistles: ship to Port Sarim from Musa Point, then Percival.
-        customs('ship-musa-back', 2954, 3147, v => karamja(v) && grail(v) === 0 && whistles(v) >= 2 && fkSeen(v)),
+        customs('ship-musa-back', 2954, 3147, [karamja, grail.none, whistles.ge(2), fkSeen]),
 
         // --- Percival in the Goblin Village sacks ---
-        dialog('percival', v => dlg(v) && nearSacks(v), M4, { choices: ['Your father wishes to speak to you'] }),
-        openLoc(
+        cont('percival', [dialogOpen, nearSacks], { ch: ['Your father wishes to speak to you'] }),
+        open(
             'sacks',
-            '^Sacks$',
-            at(2960, 3509, 2),
-            v => mainland(v) && !dlg(v) && whistles(v) >= 2 && coins(v) < 260 && napkin(v) > 0,
-            M4,
+            'Sacks',
+            [2960, 3509, 2],
+            [mainland, not(dialogOpen), whistles.ge(2), coins.lt(260), napkin.some],
         ),
 
         // --- ships out from Port Sarim ---
-        talkTo(
-            'ship-karamja',
-            { npc: '^Captain Tobias$', at: at(3028, 3216, 3) },
-            v => mainland(v) && hasGear(v) && wantIn(v) && coins(v) >= 30,
-            M4,
-            { choices: ['Yes please'], travels: true },
-        ),
+        talk('ship-karamja', who('Captain Tobias', [3028, 3216, 3]), [mainland, hasGear, wantIn, coins.ge(30)], {
+            ch: ['Yes please'],
+            p: { travels: true },
+        }),
 
         // --- whistles from Draynor Manor ---
-        phase(
-            pickup,
-            { area: { x: 3107, z: 3359, level: 2, radius: 2 }, items: [{ item: 'Magic whistle', count: 2 }] },
-            {
-                name: 'whistle-pickup',
-                when: v => topManor(v) && whistles(v) < 2 && napkin(v) > 0,
-                onFail: 'continue',
-                maxFails: 3,
-            },
-        ),
-        openLoc(
+        upstairs('whistle-pickup', [3107, 3359], 'Magic whistle', 2, [topManor, whistles.lt(2), napkin.some], {
+            skip: 3,
+        }),
+        open(
             'whistle-door',
-            '^Door$',
-            at(3106, 3361, 1, 2),
-            v =>
-                napkin(v) > 0 &&
-                whistles(v) === 0 &&
-                hasGear(v) &&
-                (!topManor(v) || v.last?.phase === 'whistle-pickup'),
-            M4,
-            tile(3106, 3361, 2),
+            'Door',
+            [3106, 3361, 1, 2],
+            [napkin.some, whistles.none, hasGear, any(not(topManor), v => v.last?.phase === 'whistle-pickup')],
+            { on: [3106, 3361, 2] },
         ),
 
         // --- gear from the Seers bank, then wear it ---
-        wear('wear', ['Excalibur', 'Mithril platebody', 'Mithril platelegs'], v => v.inv('Excalibur') > 0, M3),
-        bankAt(
+        wear('wear', ['Excalibur', 'Mithril platebody', 'Mithril platelegs'], 'Excalibur', { max: 3 }),
+        bank(
             'gear',
             { x: 2726, z: 3492, radius: 5 },
             { take: [...one('Excalibur', 'Mithril platebody', 'Mithril platelegs'), upTo('Swordfish', 10)] },
-            v => napkin(v) > 0 && excTotal(v) === 0 && mainland(v),
-            M3,
+            [napkin.some, excTotal.none, mainland],
+            { max: 3 },
         ),
 
         // --- Entrana: High Priest (Crone), then back and Galahad ---
-        talkTo(
-            'galahad',
-            { npc: 'Galahad', at: at(2612, 3474, 2) },
-            v => started(v) && napkin(v) === 0 && mainland(v) && excTotal(v) === 0 && (croneSeen(v) || quayEntrana(v)),
-            M4,
-            { choices: ['I seek an item from the realm'] },
-        ),
-        talkTo(
-            'entrana-back',
-            { npc: '^Monk of Entrana$', at: at(2835, 3336, 2) },
-            v => island(v) && croneSeen(v),
-            M4,
-            { choices: ["Yes, I'm ready"], travels: true },
-        ),
-        talkTo('high-priest', { npc: '^High Priest$', at: at(2851, 3349, 2) }, v => island(v) && !croneSeen(v), M4, {
-            choices: ['Ok, I will go searching'],
+        talk('galahad', who(/Galahad/, [2612, 3474, 2]), [early, any(croneSeen, quayEntrana)], {
+            ch: ['I seek an item from the realm'],
         }),
-        talkTo(
-            'entrana-out',
-            { npc: '^Monk of Entrana$', at: at(3047, 3236, 2) },
-            v =>
-                started(v) &&
-                napkin(v) === 0 &&
-                mainland(v) &&
-                merlinSeen(v) &&
-                !croneSeen(v) &&
-                !quayEntrana(v) &&
-                excTotal(v) === 0,
-            M4,
-            { choices: ['Yes, okay'], travels: true },
+        stage(
+            island,
+            talk('entrana-back', who('Monk of Entrana', [2835, 3336, 2]), croneSeen, {
+                ch: ["Yes, I'm ready"],
+                p: { travels: true },
+            }),
+            talk('high-priest', who('High Priest', [2851, 3349, 2]), not(croneSeen), {
+                ch: ['Ok, I will go searching'],
+            }),
         ),
-
-        // --- start: Arthur, Merlin ---
-        talkTo(
-            'merlin',
-            { npc: '^Merlin$', at: at(2767, 3500, 2, 1) },
-            v =>
-                started(v) &&
-                napkin(v) === 0 &&
-                mainland(v) &&
-                !merlinSeen(v) &&
-                !croneSeen(v) &&
-                !quayEntrana(v) &&
-                excTotal(v) === 0,
-            M4,
-            { choices: ['Thank you for the advice'] },
+        stage(
+            [early, not(croneSeen), not(quayEntrana)],
+            talk('entrana-out', who('Monk of Entrana', [3047, 3236, 2]), merlinSeen, {
+                ch: ['Yes, okay'],
+                p: { travels: true },
+            }),
+            // --- start: Arthur, Merlin ---
+            talk('merlin', who('Merlin', [2767, 3500, 2, 1]), not(merlinSeen), { ch: ['Thank you for the advice'] }),
         ),
-        talkTo('arthur-start', arthur, v => v.quest(ID) === 'none', M4, {
-            choices: ['Tell me of this quest', "I'd enjoy trying that"],
-        }),
+        talk('arthur-start', ARTHUR, not(begun(ID)), { ch: ['Tell me of this quest', "I'd enjoy trying that"] }),
     ],
 });
