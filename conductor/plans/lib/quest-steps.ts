@@ -74,6 +74,8 @@ export type Count = ((v: PlanView) => number) & {
     is(n: number): Cond;
     ge(n: number): Cond;
     le(n: number): Cond;
+    gt(n: number): Cond;
+    lt(n: number): Cond;
     some: Cond;
     none: Cond;
 };
@@ -92,10 +94,20 @@ const counter = (f: (v: PlanView) => number): Count => {
             (n: number): Cond =>
             v =>
                 f(v) <= n,
+        gt:
+            (n: number): Cond =>
+            v =>
+                f(v) > n,
+        lt:
+            (n: number): Cond =>
+            v =>
+                f(v) < n,
         some: (v: PlanView) => f(v) > 0,
         none: (v: PlanView) => f(v) === 0,
     });
 };
+/** A `Count` of any view function. */
+export const tally = counter;
 /** `v.inv(item)`: an exact name, or a pattern. */
 export const inv = (item: string | RegExp) => counter(v => v.inv(item));
 /** The pack items whose name `re` matches, summed (`view.count`). */
@@ -104,6 +116,9 @@ export const stack = (re: RegExp) => counter(v => view.count(v, re));
 export const total = (...cs: Count[]) => counter(v => cs.reduce((a, c) => a + c(v), 0));
 /** The pack's slots in use. */
 export const packed = counter(v => v.state.inventory.length);
+/** The player's tile coordinates: `posX.ge(2557)`, `posZ.lt(6000)`. */
+export const posX = counter(view.px);
+export const posZ = counter(view.pz);
 
 export const held =
     (item: string | RegExp): Cond =>
@@ -127,6 +142,16 @@ export const unsaid =
     (re: RegExp): Cond =>
     v =>
         !view.heardPage(v, re);
+/** `re` in a line of a recent dialog page only (`view.saidLine`): no game messages. */
+export const saidLine =
+    (re: RegExp): Cond =>
+    v =>
+        view.saidLine(v, re);
+/** `re` in a whole recent dialog page only (`view.saidPage`): no game messages. */
+export const saidPage =
+    (re: RegExp): Cond =>
+    v =>
+        view.saidPage(v, re);
 /** `re` in a line of a recent dialog or a game message (`view.heard`). */
 export const heard =
     (re: RegExp): Cond =>
@@ -153,6 +178,21 @@ export const begun =
     (id: string): Cond =>
     v =>
         view.begun(v, id);
+/** The quest tab shows it done. */
+export const finished =
+    (id: string): Cond =>
+    v =>
+        v.questDone(id);
+/** A loc whose name `re` matches is nearby. */
+export const nearLoc =
+    (re: RegExp): Cond =>
+    v =>
+        view.nearLoc(v, re);
+/** The previous phase run was `name` and it ended done. */
+export const lastDone =
+    (name: string): Cond =>
+    v =>
+        view.lastDone(v, name);
 /** The previous phase run was one of `names`. */
 export const just =
     (...names: string[]): Cond =>
@@ -198,6 +238,8 @@ export interface O {
     /** `F(n)`; `true` is `{ onFail: 'continue' }` with no failure limit. */
     skip?: number | true;
     max?: number;
+    /** No fail options at all, not even the plan's default. */
+    bare?: boolean;
     until?: Predicate;
     settle?: boolean;
     obtains?: Phase['obtains'];
@@ -206,17 +248,28 @@ export interface O {
 const conj = (cs: readonly Cond[]): Predicate | undefined =>
     cs.length === 0 ? undefined : cs.length === 1 ? cs[0] : v => cs.every(c => c(v));
 
+/** The fail options a `skip`, `max` or `bare` stands for (`bare` is none, not the default); undefined when none is set. */
+function failsOf(f: {
+    skip?: number | true;
+    max?: number;
+    bare?: boolean;
+}): Pick<Opts, 'onFail' | 'maxFails'> | undefined {
+    if (f.skip !== undefined && f.max !== undefined) throw new Error('skip or max, not both');
+    if (f.bare && (f.skip !== undefined || f.max !== undefined)) throw new Error('a bare step sets no skip or max');
+    return f.bare
+        ? {}
+        : f.skip === true
+          ? { onFail: 'continue' }
+          : f.skip !== undefined
+            ? F(f.skip)
+            : f.max !== undefined
+              ? { maxFails: f.max }
+              : undefined;
+}
+
 /** The `when` and options of a step's phases; `extra` stage conditions go after the step's own. */
 function resolve(c: Ctx, o: O = {}, extra: readonly Cond[] = []) {
-    if (o.skip !== undefined && o.max !== undefined) throw new Error('a step sets skip or max, not both');
-    const fails =
-        o.skip === true
-            ? ({ onFail: 'continue' } as const)
-            : o.skip !== undefined
-              ? F(o.skip)
-              : o.max !== undefined
-                ? { maxFails: o.max }
-                : c.fails;
+    const fails = failsOf(o) ?? c.fails;
     const opts: Opts = { ...fails };
     if (o.until) opts.until = o.until;
     if (o.settle !== undefined) opts.settle = o.settle;
@@ -333,6 +386,7 @@ export const tick =
     c => {
         if (!c.ledger) throw new Error(`tick "${name}" needs a ledger stage`);
         const x = opt(w, o);
+        if (x.bare) throw new Error(`tick "${name}" cannot be bare: it takes the ledger's drop options`);
         const r = resolve(c, x);
         const own = x.skip !== undefined || x.max !== undefined;
         const { onFail: _f, maxFails: _m, ...rest } = r.opts;
@@ -423,12 +477,25 @@ export const item = (
             ...(x.at ? { at: sp(x.at) } : {}),
         }),
     );
-/** Use the pack item `item` on the NPC `npc`, standing at `spot`. */
-export const give = (name: string, npc: string, it: string, spot: Spot, w?: If | O, o?: O): Step =>
-    st(w, o, (_, when, opts) =>
+/** Use the pack item `it` on the NPC `npc`, standing at `spot` when given; `ch` the dialog it opens. */
+export const give = (
+    name: string,
+    npc: string,
+    it: string,
+    spot: Spot | undefined,
+    w?: If | (O & { ch?: string[] }),
+    o?: O & { ch?: string[] },
+): Step =>
+    st(w, o, (x, when, opts) =>
         phase(
             interact,
-            { target: 'npc', name: rx(npc), use: { item: rx(it) }, at: sp(spot) as At },
+            {
+                target: 'npc',
+                name: rx(npc),
+                use: { item: rx(it) },
+                ...(spot ? { at: sp(spot) as At } : {}),
+                ...(x.ch ? { choices: x.ch } : {}),
+            },
             { ...opts, name, ...(when ? { when } : {}) },
         ),
     );
@@ -542,7 +609,7 @@ export const staged = (c: Ctx, ...own: Cond[]): Predicate | undefined => conj([.
 export interface QuestStepsDef extends Omit<PlanDef, 'phases' | 'progress'> {
     steps: Steps;
     /** `onFail`/`maxFails` of a step with none: `{ max: 4 }` or `{ skip: 6 }`. */
-    fails?: { skip?: number; max?: number };
+    fails?: { skip?: number | true; max?: number };
     /** The plan opens with `dialog('dialog', dialogOpen, { onFail: 'continue' })`. */
     dialog?: boolean;
     /** progress = the quest tab and each flag's key while its condition holds (an item name = held). */
@@ -558,16 +625,9 @@ export function questSteps(
     id: string,
     { steps, fails, dialog: opens, flags, progress, ...def }: QuestStepsDef,
 ): PlanDef {
-    if (fails?.skip !== undefined && fails.max !== undefined) throw new Error('fails sets skip or max, not both');
     if (flags && progress) throw new Error('questSteps takes flags or progress, not both');
-    const c: Ctx = {
-        stage: [],
-        ...(fails?.skip !== undefined
-            ? { fails: F(fails.skip) }
-            : fails?.max !== undefined
-              ? { fails: { maxFails: fails.max } }
-              : {}),
-    };
+    const planFails = fails && failsOf(fails);
+    const c: Ctx = { stage: [], ...(planFails ? { fails: planFails } : {}) };
     const phases = [
         ...(opens ? [dialog(DIALOG, view.dialogOpen, { onFail: 'continue' })] : []),
         ...flat(steps).flatMap(s => s(c)),
