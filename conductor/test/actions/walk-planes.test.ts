@@ -424,4 +424,18 @@ describe('the level of a destination given without one', () => {
         expect(w.options).toEqual([]);
         expect(w.level).toBe(1);
     });
+
+    test("a run that starts up the Wizards' Guild with the Falador bank to walk to heads for its portal", async () => {
+        // The real collision and graph: conductor4w4's herblore-loop restarts stood here (21 Dec 2026).
+        const first = world()
+            .player({ at: { x: 2590, z: 3092, level: 1 } })
+            .skill('Magic', 99)
+            .build();
+        const driver = new TimelineDriver([first], { react: walking() });
+        const ctx = { state: () => driver.state() };
+        const run = await interpret(walkTo(ctx, 2947, 3367, 3), { driver });
+        // The scripted world has no staircase to climb; the walk has gone to it.
+        expect(run).toMatchObject({ kind: 'returned', value: { ok: false, reason: 'climb-failed' } });
+        expect(JSON.stringify(run)).toContain("Wizards' Guild");
+    });
 });
