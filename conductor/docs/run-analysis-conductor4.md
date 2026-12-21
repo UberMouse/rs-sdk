@@ -3,6 +3,8 @@
 
 > **Correction (2026-12-21, `speedrun-route.md` section 0):** the 2026-12-21 runner rates this analysis uses (Slayer 146k/h, Prayer 239k/h, Ranged 1.2M/h) are per wall hour at 200 ms ticks, not per game hour. With the right unit the lower bound in section 5 is about 53 game h (26.7 wall h at 200 ms), not 38.
 
+> **Update (2026-12-21 19:10Z, retro #12):** this window ended at hour 32.45; conductor4 is now at ~41.3 h elapsed (Herblore 93, Slayer 88, total 1963/1980, 95.8%). Measured since: Slayer ~77k XP per game hour whole-plan (black demons 103k, other fights 55k; this analysis's 146k/h is a fight-phase peak), Herblore ~67k/gh on the Taverley loop. Remaining ~5.4 wh, so the **projected conductor4 total is ~46 h (was ~50)**. conductor5 against its route: Part II 1.82x its tick estimates (1.20x without one 88-minute imp-catcher loot stall), see roadmap §Now retro #12.
+
 Window: 2026-12-20T01:50:03Z to 2026-12-21T10:17:10Z = **32.45 h wall** (first run log to last log write; bot still running prayer-99).
 Account: Iron Man, rev 291, total level 1841/1980, 81.6% of max XP (`progress.ts conductor4`). Left: Prayer 373k, Smithing 551k, Slayer 846k, Herblore 922k, Magic 975k XP (3.67M).
 
