@@ -114,6 +114,20 @@ describe('legFingerprint', () => {
         expect(legFingerprint({ name: 'a', plan: 'p', until, params: { n: 1 } }, 'source 1')).not.toBe(a);
     });
 
+    test("a leg's route-file fields count: maxTicks, the requires keys, the prep names", () => {
+        const leg = { name: 'a', plan: 'p', until };
+        const a = legFingerprint(leg, 'source');
+        expect(legFingerprint({ ...leg, maxTicks: 100 }, 'source')).not.toBe(a);
+        expect(legFingerprint({ ...leg, requires: { 'Magic 5+': until } }, 'source')).not.toBe(a);
+        expect(legFingerprint({ ...leg, prep: [{ name: 'kit', plan: 'k', until }] }, 'source')).not.toBe(a);
+    });
+
+    test('no file text to hash throws, rather than fingerprint the params alone', () => {
+        expect(() => legFingerprint({ name: 'a', plan: 'p', until }, undefined)).toThrow('no file text for "p"');
+        const task = defineTask({ name: 'nofile', description: 'x', params: z.object({}), steps: [] });
+        expect(() => legFingerprint({ name: 'a', task, until }, undefined, tmpdir())).toThrow('task:nofile');
+    });
+
     test("a task leg's is its catalog file's text and its params", () => {
         const dir = mkdtempSync(join(tmpdir(), 'route-failures-tasks-'));
         try {

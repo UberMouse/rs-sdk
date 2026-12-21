@@ -17,6 +17,9 @@ import {
     type LegFailure,
     type LegRun,
     nextLeg,
+    repeatBlockReason,
+    repeatFailureBlock,
+    repeatRefusal,
     type RouteDeps,
     type RouteResult,
     routeEndStatus,
@@ -1158,6 +1161,8 @@ const failedIn = (phaseName: string, reason: string, extra: Partial<PlanResult> 
         ...extra,
     });
 
+const stuckIn = () => failedIn('fight', 'no progress', { status: 'stuck' });
+
 describe('runRoute repeat failures', () => {
     const route = defineRoute({ name: 'r', legs: LEGS });
     /** One process: runs the route on a fresh state with the ledger as the file holds it now. */
@@ -1277,6 +1282,35 @@ describe('runRoute repeat failures', () => {
         expect(ledger.records.get('attack')!.count).toBe(1);
     });
 
+    test('a failing run that gained XP made progress: its count starts again at 1', async () => {
+        const ledger = memLedger();
+        await rerun(ledger, failedIn('fight', 'no food'));
+        const r = await rerun(ledger, failedIn('fight', 'no food', { xpGained: { Attack: 400 } }));
+        expect(r.r.stop.kind).toBe('failed');
+        expect(ledger.records.get('attack')!.count).toBe(1);
+    });
+
+    test('a repeated stuck leg stops repeat-failure with its status stuck', async () => {
+        const ledger = memLedger();
+        await rerun(ledger, stuckIn());
+        const r = (await rerun(ledger, stuckIn())).r;
+        expect(r.stop.kind).toBe('repeat-failure');
+        expect(r.status).toBe('stuck');
+    });
+
+    test('a blocked leg whose requires are now unmet reports requires-unmet, the more actionable stop', async () => {
+        const gated = defineRoute({
+            name: 'r',
+            legs: [{ ...LEGS[0]!, requires: { 'Magic 5+': level('Magic', 5) } }],
+        });
+        const ledger = memLedger({ attack: { ...chopFailure(2, 'fp1'), leg: 'attack' } });
+        const s = scripted(BASE.build(), {}, { failures: ledger.open(), fingerprintOf: () => 'fp1' });
+        const r = await runRoute(gated, s.deps);
+        expect(r.stop).toMatchObject({ kind: 'requires-unmet', leg: 'attack' });
+        expect(s.calls).toEqual([]);
+        expect(ledger.sets).toEqual([]);
+    });
+
     test('a kill and a cap never count', async () => {
         const ledger = memLedger();
         let killed = false;
@@ -1354,5 +1388,53 @@ describe('runRoute repeat failures', () => {
         const r = await runRoute(route, s.deps);
         expect(r.status).toBe('done');
         expect(r.warnings).toEqual(['route failures not read: bad JSON', 'attack: route failures not written: EACCES']);
+    });
+});
+
+const coinsBanked = (n: number) => (v: { bank(i: string): number | undefined }) => (v.bank('Coins') ?? 0) >= n;
+
+describe('repeatFailureBlock', () => {
+    const blocked = { b: { ...chopFailure(2), leg: 'b' } };
+    const block = (legs: Leg[], o: { bank?: Map<string, number>; from?: string } = {}) =>
+        repeatFailureBlock(defineRoute({ name: 'r', legs }), routeView(BASE.build(), o.bank ?? null), {
+            ...(o.from !== undefined && { from: o.from }),
+            bankKnown: o.bank !== undefined,
+            records: blocked,
+            fingerprintOf: () => 'fp',
+        });
+
+    test('without the bank, a blocked leg whose until reads the bank is refused: the CLI checks before its bank open', () => {
+        const legs: Leg[] = [
+            { name: 'a', plan: 'p', until: level('Attack', 1) },
+            { name: 'b', plan: 'p', until: coinsBanked(100) },
+        ];
+        expect(block(legs)).toEqual({ leg: 'b', rows: [{ row: 'b', rec: blocked.b }] });
+        expect(repeatBlockReason(block(legs)!)).toBe(
+            'leg b failed the same way 2 times in a row (chop: no log); fix the plan or task and rerun, or pass --retry',
+        );
+        // with the bank read, its until holds: nothing pending is blocked
+        expect(block(legs, { bank: new Map([['Coins', 100]]) })).toBeNull();
+    });
+
+    test('an unblocked leg the bank decides ends the search; a leg before --from is not looked at', () => {
+        const legs: Leg[] = [
+            { name: 'a', plan: 'p', until: coinsBanked(100) },
+            { name: 'b', plan: 'p', until: () => false },
+        ];
+        expect(block(legs)).toBeNull();
+        expect(block(legs, { from: 'b' })).toMatchObject({ leg: 'b' });
+        expect(block(legs, { from: 'nope' })).toBeNull();
+    });
+
+    test('the refusal before runRoute is the RESULT runRoute gives: no rows, no ticks', async () => {
+        const legs: Leg[] = [{ name: 'b', plan: 'p', until: () => false }];
+        const route = defineRoute({ name: 'r', legs });
+        const pre = repeatRefusal(route, 'tester', block(legs)!, 200);
+        const s = scripted(
+            BASE.build(),
+            {},
+            { failures: { records: blocked, set: () => {} }, fingerprintOf: () => 'fp' },
+        );
+        expect(await runRoute(route, s.deps)).toEqual(pre);
     });
 });

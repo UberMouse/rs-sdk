@@ -82,6 +82,8 @@ import {
     type RouteStatusUpdate,
     routeCheck,
     routeEndStatus,
+    repeatFailureBlock,
+    repeatRefusal,
     routeReadsBank,
     routeView,
     runRoute,
@@ -170,6 +172,8 @@ let lastRouteStatus: RouteStatusUpdate | null = null;
  */
 function writeRouteEnd(result: RouteResult): void {
     if (!route?.soFar) return;
+    // a repeat-failure refusal ran nothing: the file keeps the last run's leg and fingerprint
+    if (result.stop.kind === 'repeat-failure' && lastRouteStatus === null) return;
     try {
         writeRouteStatus(routeStatusPath(botName), routeEndStatus(result, lastRouteStatus));
     } catch (e) {
@@ -764,6 +768,28 @@ async function runRouteJob(
         r.result = routeEnd('no world state from client', false);
         return;
     }
+    const failures = routeFailureLedger(routeFailuresPath(botName), r.def.name);
+    const fingerprintOf = (spec: LegSpec) => legFingerprint(spec, r.plans.get(spec)?.source);
+    // a leg refused repeat-failure is refused before the bank open too: a refusal touches nothing
+    if (!args.retry) {
+        const block = repeatFailureBlock(r.def, routeView(first, null), {
+            ...(args.from !== undefined && { from: args.from }),
+            bankKnown: false,
+            records: failures.records,
+            // one that cannot be taken is '' here as in runRoute, which warns it
+            fingerprintOf: spec => {
+                try {
+                    return fingerprintOf(spec);
+                } catch {
+                    return '';
+                }
+            },
+        });
+        if (block) {
+            r.result = repeatRefusal(r.def, botName, block, rate.get()?.tickMs);
+            return;
+        }
+    }
     let bank: ReadonlyMap<string, number> | null = null;
     if (routeReadsBank(r.def, routeView(first, null), args.from)) {
         const opened = await openBankOnce(sdk, rate, safe);
@@ -858,8 +884,8 @@ async function runRouteJob(
                 lastRouteStatus = status;
                 writeRouteStatus(routeStatusPath(botName), status);
             },
-            failures: routeFailureLedger(routeFailuresPath(botName), r.def.name),
-            fingerprintOf: spec => legFingerprint(spec, r.plans.get(spec)?.source),
+            failures,
+            fingerprintOf,
             ...(args.retry && { retry: true }),
         });
     } catch (e) {

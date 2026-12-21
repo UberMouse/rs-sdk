@@ -509,6 +509,85 @@ const failReason = (r: PlanResult) => (r.code ? `${r.code}: ${r.reason}` : r.rea
 /** Where a failed plan failed, for its LegFailure: its end code (a prep gap), else its last phase run's phase. */
 const failedPhase = (r: PlanResult) => r.code ?? r.recent.at(-1)?.phase ?? 'plan';
 
+/** A predicate on a view: undefined when it reads the bank and the bank is not known, or when it throws. */
+function known(p: Predicate, view: PlanView, bankKnown: boolean): boolean | undefined {
+    if (!bankKnown && predicateReadsBank(p)) return undefined;
+    try {
+        return !!p(view);
+    } catch {
+        return undefined;
+    }
+}
+
+/** The leg a rerun is refused at, and the records (its own, its preps') that block it. */
+export interface RepeatBlock {
+    leg: string;
+    rows: { row: string; rec: LegFailure }[];
+}
+
+/**
+ * Whether a run starting now would be refused `repeat-failure`: the leg that would run, or a prep of it that would,
+ * failed the same way REPEAT_FAILURES times in a row and `fingerprintOf` still matches its record. Pure, so the CLI
+ * calls it before the route's one bank open as well as runRoute after. Without the bank (`bankKnown` false) an `until`
+ * that reads it is unknown: a blocked leg's is taken as unmet (it was unmet at its last failures), an unblocked one's
+ * ends the search (runRoute decides once the bank is read). A leg whose `requires` are unmet is not refused here: its
+ * `requires-unmet` says more.
+ */
+export function repeatFailureBlock(
+    route: RouteDef,
+    view: PlanView,
+    o: {
+        from?: string;
+        bankKnown: boolean;
+        records: Readonly<Record<string, LegFailure>>;
+        fingerprintOf(spec: LegSpec, row: string): string;
+    },
+): RepeatBlock | null {
+    const start = o.from === undefined ? 0 : route.legs.findIndex(l => l.name === o.from);
+    // an unknown --from is nextLeg's error to report
+    if (start < 0) return null;
+    for (const leg of route.legs.slice(start)) {
+        if (leg.skip !== undefined) continue;
+        const met = known(leg.until, view, o.bankKnown);
+        if (met) continue;
+        const rows = [
+            ...(leg.prep ?? [])
+                .filter(p => known(p.until, view, o.bankKnown) !== true)
+                .map(p => ({ spec: p as LegSpec, row: `${leg.name}/${p.name}` })),
+            { spec: leg as LegSpec, row: leg.name },
+        ].flatMap(({ spec, row }) => {
+            const rec = o.records[row];
+            return blocks(rec, o.fingerprintOf(spec, row)) ? [{ row, rec }] : [];
+        });
+        if (!rows.length) return null;
+        if (Object.values(leg.requires ?? {}).some(p => known(p, view, o.bankKnown) === false)) return null;
+        return { leg: leg.name, rows };
+    }
+    return null;
+}
+
+/** A `repeat-failure` refusal's reason: the first blocking record. */
+export const repeatBlockReason = (b: RepeatBlock): string =>
+    repeatReason(b.rows[0]!.row, b.rows[0]!.rec.count, signature(b.rows[0]!.rec));
+
+/**
+ * The RESULT of a route refused `repeat-failure` before it started (the CLI's check before the bank open): no leg run,
+ * no row, as runRoute's own refusal.
+ */
+export function repeatRefusal(route: RouteDef, bot: string, block: RepeatBlock, tickMs?: number): RouteResult {
+    return {
+        task: `route:${route.name}`,
+        status: 'failed',
+        bot,
+        ...(tickMs !== undefined && { tickMs }),
+        stop: { kind: 'repeat-failure', leg: block.leg, reason: repeatBlockReason(block), resume: REPEAT_RESUME },
+        legs: [],
+        ticks: 0,
+        idleTicksBetweenLegs: 0,
+        watchdog: [],
+    };
+}
+
 /** The route's `--until` as it applies to a leg starting now, or the reason one is already reached. */
 function legStops(
     stops: StopCondition[],
@@ -646,7 +725,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
     /**
      * Records a run's end in the ledger and returns how many identical failures in a row it makes (0 for none): a
      * `done` run clears its row; a failed, stuck or error one counts on from a record of the same signature and plan,
-     * else starts at 1. A kill, or a cap the plan did not end `done`, is no failure: the record stays as it was.
+     * else (or when it gained XP) starts at 1. A kill, or a cap the plan did not end `done`, is no failure: the record stays as it was.
      */
     const noteEnd = async (lr: LegRun, r: PlanResult): Promise<number> => {
         const row = rowName(lr);
@@ -664,7 +743,9 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             prev.phase === phase &&
             prev.reason === reason &&
             prev.planFingerprint === planFingerprint;
-        const count = same ? prev.count + 1 : 1;
+        // a run that gained XP made progress: not the unproductive loop the cap is for
+        const progressed = Object.values(r.xpGained).some(xp => xp > 0);
+        const count = same && !progressed ? prev.count + 1 : 1;
         await setRecord(row, { leg: row, phase, reason, count, planFingerprint, lastRunId: r.runId });
         return count;
     };
@@ -673,7 +754,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         count >= REPEAT_FAILURES
             ? result(
                   'repeat-failure',
-                  'failed',
+                  r.status,
                   lr.prepFor ?? lr.leg.name,
                   repeatReason(rowName(lr), count, `${failedPhase(r)}: ${r.reason}`),
                   r.code,
@@ -773,19 +854,15 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
      * changed since. `--retry` resets that record to 0 instead, and the leg runs.
      */
     async function repeatBlock(): Promise<RouteResult | null> {
-        const leg = pending.find(l => l.skip === undefined && !l.until(view));
-        if (!leg) return null;
-        const runs = [
-            ...(leg.prep ?? []).filter(p => !p.until(view)).map(p => ({ spec: p, row: `${leg.name}/${p.name}` })),
-            { spec: leg as LegSpec, row: leg.name },
-        ];
-        for (const { spec, row } of runs) {
-            const rec = records.get(row);
-            if (!blocks(rec, fingerprintOf(spec, row))) continue;
-            if (!deps.retry)
-                return result('repeat-failure', 'failed', leg.name, repeatReason(row, rec.count, signature(rec)));
-            await setRecord(row, { ...rec, count: 0 });
-        }
+        const block = repeatFailureBlock(route, view, {
+            ...(deps.from !== undefined && { from: deps.from }),
+            bankKnown: bank !== null,
+            records: Object.fromEntries(records),
+            fingerprintOf,
+        });
+        if (!block) return null;
+        if (!deps.retry) return result('repeat-failure', 'failed', block.leg, repeatBlockReason(block));
+        for (const { row, rec } of block.rows) await setRecord(row, { ...rec, count: 0 });
         return null;
     }
 

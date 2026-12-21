@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { TASKS_DIR } from './catalog';
-import type { FailureLedger, LegFailure, LegSpec } from './route';
+import { type FailureLedger, type Leg, type LegFailure, type LegSpec, legTarget } from './route';
 import { runsDir } from './run-cli';
 import { errMessage } from './util';
 
@@ -75,18 +75,27 @@ export function routeFailureLedger(path: string, route: string): FailureLedger {
 
 /**
  * RouteDeps.fingerprintOf: a hash of what a leg or prep runs, so an edit to it gives the leg a fresh try. `source` is
- * a plan or draft leg's file text; a task leg's is its catalog file's (conductor/tasks/<task>.ts). `params` count too.
+ * a plan or draft leg's file text; a task leg's is its catalog file's (conductor/tasks/<task>.ts). Its route-file
+ * fields count too (task, params, maxTicks, the `requires` keys, the prep names), so a fix to the route unblocks it.
+ * Throws when it has no file text to hash (runRoute warns, rather than block on params alone).
  */
-export function legFingerprint(spec: LegSpec, source: string | undefined, tasksDir = TASKS_DIR): string {
+export function legFingerprint(
+    spec: LegSpec & Pick<Leg, 'requires' | 'prep'>,
+    source: string | undefined,
+    tasksDir = TASKS_DIR,
+): string {
     let text = source;
     if (text === undefined && spec.task) {
         const file = join(tasksDir, `${spec.task.name}.ts`);
-        text = existsSync(file) ? readFileSync(file, 'utf8') : `task:${spec.task.name}`;
+        if (existsSync(file)) text = readFileSync(file, 'utf8');
     }
-    return createHash('sha256')
-        .update(text ?? '')
-        .update('\0')
-        .update(JSON.stringify(spec.params ?? null))
-        .digest('hex')
-        .slice(0, 16);
+    if (text === undefined) throw new Error(`no file text for "${legTarget(spec)}" to fingerprint`);
+    const fields = {
+        task: spec.task?.name ?? null,
+        params: spec.params ?? null,
+        maxTicks: spec.maxTicks ?? null,
+        requires: Object.keys(spec.requires ?? {}).sort(),
+        prep: (spec.prep ?? []).map(p => p.name),
+    };
+    return createHash('sha256').update(text).update('\0').update(JSON.stringify(fields)).digest('hex').slice(0, 16);
 }

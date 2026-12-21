@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Items } from '../../../../sdk/test/utils/save-generator';
 import { connectSdk, disconnectQuietly, REPO_ROOT } from '../../../lib/env';
+import { legFingerprint, readRouteFailures, writeRouteFailures } from '../../../lib/route-failures';
+import { loadRoute, loadRoutePlans } from '../../../lib/run-cli';
 import { INVENTORY_SLOTS } from '../../../lib/util';
 import { TREES } from '../../fixtures/routes/smoke';
 import { itestTimeout, levelXp, runRoute, type TaskRun, withFixtureBot } from '../harness';
@@ -11,6 +13,8 @@ import { itestTimeout, levelXp, runRoute, type TaskRun, withFixtureBot } from '.
 // Two task legs that each end on the first level they gain (the save stands 1 XP short of level 2 in both skills), then
 // a leg whose plan fails at its start (plan-needs). The bot starts at the chop leg's trees.
 const ROUTE = 'conductor/test/fixtures/routes/smoke.ts';
+// One leg whose until reads the bank, seeded blocked: refused before the bank open.
+const BANK_ROUTE = 'conductor/test/fixtures/routes/smoke-bank-repeat.ts';
 // The chop leg (met by then) and a wait leg that outlasts the test, SIGTERMed as it starts.
 const KILL_ROUTE = 'conductor/test/fixtures/routes/smoke-kill.ts';
 /** Free slots: the chop leg's woodcutting run stops full after this many logs, which the burn leg burns. */
@@ -153,6 +157,50 @@ test(
                     expect(lines(retried.stdout, 'LEG '), detail3b).toHaveLength(1);
                     expect(journalLines()).toHaveLength(5);
                     expect(failCount()).toBe(1);
+
+                    // 3c. a leg blocked repeat-failure whose until reads the bank is refused before the route's one
+                    // bank open: no bank run (log, journal line), no move, and the status file left as the last run's
+                    const { def: bankRoute } = await loadRoute(BANK_ROUTE, REPO_ROOT);
+                    const { plans: bankPlans } = await loadRoutePlans(bankRoute, REPO_ROOT);
+                    const bankLeg = bankRoute.legs[0]!;
+                    const botRuns = join(REPO_ROOT, 'conductor/runs', name);
+                    const ledgerFile = readRouteFailures(ledger).file;
+                    ledgerFile['smoke-bank-repeat'] = {
+                        banked: {
+                            leg: 'banked',
+                            phase: 'plan-needs',
+                            reason: 'plan needs # Dragon longsword (held #)',
+                            count: 2,
+                            planFingerprint: legFingerprint(bankLeg, bankPlans.get(bankLeg)!.source),
+                            lastRunId: null,
+                        },
+                    };
+                    writeRouteFailures(ledger, ledgerFile);
+                    const statusFile = join(botRuns, 'route-status.json');
+                    const statusBefore = readFileSync(statusFile, 'utf8');
+                    const watch = await connectSdk(env, 'observe');
+                    try {
+                        await watch.waitForReady(30_000);
+                        const before = watch.getState()!;
+                        const logsBefore = readdirSync(botRuns).sort();
+                        const journaled = journalLines().length;
+                        const refused = await runRoute(name, BANK_ROUTE, ['--journal', journal], { timeoutMs });
+                        const detail3c = `${JSON.stringify(refused.result)}\n${refused.stderr}`;
+                        expect(refused.result.stop, detail3c).toMatchObject({ kind: 'repeat-failure', leg: 'banked' });
+                        expect(refused.result.legs, detail3c).toEqual([]);
+                        expect(lines(refused.stdout, 'LEG '), detail3c).toEqual([]);
+                        expect(journalLines(), detail3c).toHaveLength(journaled);
+                        expect(readdirSync(botRuns).sort(), detail3c).toEqual(logsBefore);
+                        expect(readFileSync(statusFile, 'utf8'), detail3c).toBe(statusBefore);
+                        const after = watch.getState()!;
+                        expect({ x: after.player?.worldX, z: after.player?.worldZ }).toEqual({
+                            x: before.player?.worldX,
+                            z: before.player?.worldZ,
+                        });
+                        expect(after.inventory).toEqual(before.inventory);
+                    } finally {
+                        await disconnectQuietly(watch);
+                    }
 
                     // 4. SIGTERM, then SIGINT, mid-leg: the route RESULT with the legs so far, the killed leg journaled
                     // once, and the leg after it never started
