@@ -1,0 +1,646 @@
+// The quest-step layer (plans/lib/quest-steps.ts) against what it replaces: each step kind against the lib/phases.ts
+// builder call (or hand-written phase) it compiles to, by name, parsed params, fail options and `when` outcomes over a
+// set of views; and the stage condition shared by the steps of one stage. The last cases are ten phases of
+// fremennik-trials written both ways.
+import { describe, expect, test } from 'bun:test';
+import type { BotWorldState } from '../../../sdk/types';
+import { definePlan, type Phase, type PlanView, phase, planParams } from '../../lib/plan';
+import { QUEST_TAB_REQUIRED } from '../../lib/quests';
+import { canonical } from '../../lib/util';
+import {
+    at,
+    bankAt,
+    buy as buyPhase,
+    combine,
+    dialog,
+    eat as eatPhase,
+    F,
+    flee as fleePhase,
+    interactUse,
+    itemOp,
+    ladderDown,
+    ladderUp,
+    locOp,
+    one,
+    openLoc,
+    search as searchPhase,
+    stairs as stairsPhase,
+    talkTo,
+    tile,
+    walk,
+    wear as wearPhase,
+} from '../../plans/lib/phases';
+import { progressFlags } from '../../plans/lib/quest-plan';
+import {
+    all,
+    ask,
+    bank,
+    begun,
+    buy,
+    inBox,
+    type Cond,
+    cont,
+    down,
+    drop,
+    eat,
+    fight,
+    flee,
+    floor,
+    get,
+    go,
+    held,
+    inv,
+    item,
+    ledger,
+    lacks,
+    mix,
+    not,
+    op,
+    open,
+    questSteps,
+    raw,
+    rep,
+    said,
+    search,
+    stage,
+    unsaid,
+    stairs,
+    staged,
+    task,
+    tick,
+    total,
+    up,
+    use,
+    wear,
+    who,
+    talk,
+} from '../../plans/lib/quest-steps';
+import * as lib from '../../plans/lib/view';
+import combat from '../../tasks/combat';
+import combolock from '../../tasks/combolock';
+import items from '../../tasks/items';
+import pickup from '../../tasks/pickup';
+
+const ID = 'viking';
+
+/** What a phase is to the runner and the oracle, minus its `when` (compared by outcome). */
+const shape = (p: Phase) => ({
+    params: canonical(planParams(definePlan({ name: 'qs-test', phases: [p] })).phases),
+    name: p.name,
+    task: p.task.name,
+    keys: Object.keys(p).sort(),
+    onFail: p.onFail,
+    maxFails: p.maxFails,
+    settle: p.settle,
+    obtains: p.obtains,
+    until: p.until,
+    hasWhen: p.when !== undefined,
+});
+
+// ---- views ----
+
+interface Spec {
+    inv?: Record<string, number>;
+    said?: string;
+    level?: number;
+    quest?: string;
+    x?: number;
+    dialog?: boolean;
+}
+const pat = (i: string | RegExp) =>
+    typeof i === 'string' ? new RegExp(`^${i.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') : i;
+function mock(s: Spec = {}): PlanView {
+    const inventory = Object.entries(s.inv ?? {}).map(([name, count]) => ({ name, id: 1, count }));
+    const st = {
+        player: { worldX: s.x ?? 2660, worldZ: 3670, level: s.level ?? 0, combat: { inCombat: false } },
+        dialog: { isOpen: s.dialog ?? false },
+        inventory,
+        equipment: [],
+        recentDialogs: s.said ? [{ tick: 1, text: [s.said] }] : [],
+        gameMessages: [],
+        nearbyNpcs: [],
+        nearbyLocs: [],
+    } as unknown as BotWorldState;
+    return {
+        state: st,
+        inv: (i: string | RegExp) => inventory.filter(x => pat(i).test(x.name)).reduce((n, x) => n + x.count, 0),
+        quest: () => s.quest ?? 'started',
+        questDone: () => s.quest === 'done',
+        last: null,
+    } as unknown as PlanView;
+}
+const markerText = 'You have completed the trial';
+const VIEWS: PlanView[] = [
+    mock(),
+    mock({ inv: { Bones: 4 } }),
+    mock({ inv: { Bones: 4 }, said: markerText }),
+    mock({ inv: { Bones: 5 }, said: markerText }),
+    mock({ inv: { Bones: 4, Knife: 1, 'Rune axe': 1 }, level: 1 }),
+    mock({ inv: { Bones: 4, 'Big bones': 6, Knife: 1 }, level: 2, dialog: true }),
+    mock({ inv: { Knife: 1 }, quest: 'none', x: 2700 }),
+    mock({ inv: { Bones: 4, Knife: 1 }, quest: 'done', dialog: true }),
+    mock({ inv: { 'Big bones': 4 }, level: 1, said: "That is the warrior's trial done" }),
+    mock({ inv: { Bones: 5 }, said: 'I am honoured to speak out for you' }),
+    mock({ inv: { Bones: 1, 'Enchanted lyre': 1, 'Golden wool': 1, 'Unstrung lyre': 1, 'Golden fleece': 1 } }),
+    mock({ inv: { Bones: 2, 'Rune axe': 1, Knife: 1 }, x: 2738 }),
+    mock({ inv: { Bones: 3, 'Keg of beer': 1 } }),
+];
+
+/** Same shape and same `when` outcome on every view. */
+function same(got: Phase | Phase[], want: Phase | Phase[]) {
+    const g = [got].flat();
+    const w = [want].flat();
+    expect(g.map(shape)).toEqual(w.map(shape));
+    g.forEach((p, i) => {
+        for (const v of VIEWS) expect(p.when?.(v)).toBe(w[i]?.when?.(v) as boolean);
+    });
+}
+const build = (s: ReturnType<typeof stage>, c: Parameters<ReturnType<typeof stage>>[0] = { stage: [] }) => s(c);
+
+// ---- the shared stage ----
+
+const marker = /completed the trial/i;
+const hasBones = (v: PlanView) => v.inv('Bones') === 4;
+const heardIt = (v: PlanView) => lib.heardPage(v, marker);
+const when: Cond = v => hasBones(v) && !heardIt(v);
+const progress = () => 'x';
+const bonesN = (v: PlanView) => v.inv('Bones');
+const lead = (v: PlanView) => v.inv('Big bones');
+
+describe('a stage condition is declared once and shared', () => {
+    test('every step of the stage leads its when with it, then its own if', () => {
+        let reads = 0;
+        const gate: Cond = v => {
+            reads++;
+            return hasBones(v);
+        };
+        const ps = build(
+            stage(
+                gate,
+                talk('a', who('Ned', [1, 2, 3])),
+                cont('b', { if: 'Knife' }),
+                up('c', [3, 4], { if: [held('Knife'), lacks('Rune axe')] }),
+            ),
+        );
+        expect(ps.map(p => p.name)).toEqual(['a', 'b', 'c']);
+        for (const v of VIEWS) {
+            expect(ps[0]?.when?.(v)).toBe(hasBones(v));
+            expect(ps[1]?.when?.(v)).toBe(hasBones(v) && lib.has(v, 'Knife'));
+            expect(ps[2]?.when?.(v)).toBe(hasBones(v) && lib.has(v, 'Knife') && !lib.has(v, 'Rune axe'));
+        }
+        expect(reads).toBeGreaterThan(0);
+    });
+    test('stages nest, outermost first, and a step outside any stage has only its own if', () => {
+        const ps = build(stage(floor(1), stage(held('Knife'), cont('in')), cont('out')));
+        const bare = build(cont('bare'))[0];
+        expect(bare?.when).toBeUndefined();
+        for (const v of VIEWS) {
+            expect(ps[0]?.when?.(v)).toBe(lib.lvl(v) === 1 && lib.has(v, 'Knife'));
+            expect(ps[1]?.when?.(v)).toBe(lib.lvl(v) === 1);
+        }
+    });
+    test('a ledger stage is the count', () => {
+        const L = ledger('Bones');
+        const [p] = build(L.at(4, cont('x')));
+        for (const v of VIEWS) expect(p?.when?.(v)).toBe(v.inv('Bones') === 4);
+        expect(L.is(5)(VIEWS[3] as PlanView)).toBe(true);
+    });
+    test('when goes right after the arguments, or the options do; an item name is held and !name is not held', () => {
+        const spot = [1, 2] as const;
+        const hand = ladderUp('u', at(1, 2), v => lib.has(v, 'Knife') && !lib.has(v, 'Rune axe'), { maxFails: 4 });
+        same(build(up('u', spot, ['Knife', '!Rune axe'], { max: 4 })), hand);
+        same(build(up('u', spot, { if: ['Knife', '!Rune axe'], max: 4 })), hand);
+        same(
+            build(up('u', spot, held('Knife'), { max: 4 })),
+            ladderUp('u', at(1, 2), v => lib.has(v, 'Knife'), { maxFails: 4 }),
+        );
+    });
+    test('counts compare and sum', () => {
+        const v = mock({ inv: { Bones: 3, 'Big bones': 2 } });
+        expect(total(inv('Bones'), inv('Big bones')).is(5)(v)).toBe(true);
+        expect(inv('Bones').ge(4)(v)).toBe(false);
+        expect(inv('Bones').some(v) && inv('Lyre').none(v)).toBe(true);
+        expect(not(all(held('Bones'), held('Lyre')))(v)).toBe(true);
+    });
+});
+
+// ---- each kind against its builder ----
+
+describe('each step kind compiles to its builder call', () => {
+    const who1 = { npc: '^Brundt the Chieftain$', at: at(2659, 3669, 3) };
+    test('talk with choices and skip', () => {
+        same(
+            build(talk('t', who('Brundt the Chieftain', [2659, 3669, 3]), { if: when, ch: ['^Yes$'], skip: 6 })),
+            talkTo('t', who1, when, F(6), { choices: ['^Yes$'] }),
+        );
+    });
+    test('talk with max, extra params and no condition', () => {
+        same(
+            build(talk('t', who1, { max: 4, p: { travels: true } })),
+            talkTo('t', who1, undefined, { maxFails: 4 }, { travels: true }),
+        );
+    });
+    test('who anchors a plain name and keeps extras', () => {
+        expect(who('Thora the Barkeep', [2662, 3673, 3], { option: '^talk[ -]?to$' })).toEqual({
+            npc: '^Thora the Barkeep$',
+            at: { x: 2662, z: 3673, tolerance: 3 },
+            option: '^talk[ -]?to$',
+        } as object);
+    });
+    test('cont', () => {
+        same(build(cont('d', { if: lib.dialogOpen, skip: 8 })), dialog('d', lib.dialogOpen, F(8)));
+        same(build(cont('d', { ch: ['ok'] })), dialog('d', undefined, undefined, { choices: ['ok'] }));
+    });
+    test('ask in a ledger stage: the tick, then the talk', () => {
+        const L = ledger('Bones');
+        const cs = who('Sigli', [2660, 3653, 3]);
+        const handTick = phase(
+            items,
+            { drop: [{ item: '^Bones$', count: 1 }] },
+            { name: 'tick-s', when: (v: PlanView) => v.inv('Bones') === 6 && lib.heardPage(v, marker), maxFails: 4 },
+        );
+        const handTalk = talkTo(
+            's',
+            { npc: '^Sigli$', at: at(2660, 3653, 3) },
+            v => v.inv('Bones') === 6 && !lib.heardPage(v, marker),
+            F(6),
+            { choices: ['Draugen'] },
+        );
+        same(build(L.at(6, ask('s', cs, marker, { ch: ['Draugen'], skip: 6 }))), [handTick, handTalk]);
+    });
+    test('ask or tick outside a ledger stage throws', () => {
+        expect(() => build(ask('s', who('A', [1, 1]), marker))).toThrow(/ledger/);
+        expect(() => build(tick('t'))).toThrow(/ledger/);
+    });
+    test('tick keeps the ledger drop options unless it sets its own', () => {
+        const L = ledger('Big bones', { maxFails: 3 });
+        same(
+            build(L.at(2, tick('t', { if: said(marker) }))),
+            phase(
+                items,
+                { drop: [{ item: '^Big bones$', count: 1 }] },
+                { name: 't', when: v => v.inv('Big bones') === 2 && lib.heardPage(v, marker), maxFails: 3 },
+            ),
+        );
+        same(
+            build(L.at(2, tick('t', { max: 9 })), { stage: [], fails: F(2) }),
+            phase(
+                items,
+                { drop: [{ item: '^Big bones$', count: 1 }] },
+                { name: 't', when: v => v.inv('Big bones') === 2, maxFails: 9 },
+            ),
+        );
+    });
+    test('use on a loc, with a tile', () => {
+        same(
+            build(
+                use('u', 'Frozen key', 'Cooking range', [2630, 3663, 1, 2], {
+                    if: 'Frozen key',
+                    on: [2629, 3663, 2],
+                    max: 4,
+                }),
+            ),
+            interactUse(
+                'u',
+                '^Frozen key$',
+                '^Cooking range$',
+                at(2630, 3663, 1, 2),
+                v => lib.has(v, 'Frozen key'),
+                { maxFails: 4 },
+                { tile: tile(2629, 3663, 2) },
+            ),
+        );
+        same(
+            build(use('u', '^Raw shark$', '^Altar$')),
+            interactUse('u', '^Raw shark$', '^Altar$', undefined, undefined),
+        );
+    });
+    test('mix: use A on B', () => {
+        same(
+            build(
+                mix('m', 'Golden wool', 'Unstrung lyre', 'Lyre', {
+                    if: all(held('Golden wool'), held('Unstrung lyre')),
+                    max: 4,
+                }),
+            ),
+            combine(
+                'm',
+                { use: '^Golden wool$', on: '^Unstrung lyre$', product: '^Lyre$' },
+                v => lib.has(v, 'Golden wool') && lib.has(v, 'Unstrung lyre'),
+                { maxFails: 4 },
+            ),
+        );
+        same(
+            build(mix('m', 'Low alcohol keg', 'Keg of beer', undefined, { at: [2660, 3677] })),
+            combine('m', { use: '^Low alcohol keg$', on: '^Keg of beer$' }, undefined, undefined, {
+                at: at(2660, 3677),
+            }),
+        );
+    });
+    test('op, up, down, open, search, stairs', () => {
+        same(
+            build(op('o', 'Pipe', 'Put-inside', [2662, 3674], { max: 3 })),
+            locOp('o', '^Pipe$', '^Put-inside$', at(2662, 3674), undefined, { maxFails: 3 }),
+        );
+        same(
+            build(op('o', 'Portal', 'Use', [2666, 10030, 2], { on: [2666, 10029] })),
+            locOp('o', '^Portal$', '^Use$', at(2666, 10030, 2), undefined, undefined, { tile: tile(2666, 10029) }),
+        );
+        same(
+            build(up('u', [2631, 3664], { on: [2631, 3663], max: 4 })),
+            ladderUp('u', at(2631, 3664), undefined, { maxFails: 4 }, { tile: tile(2631, 3663) }),
+        );
+        same(
+            build(down('d', [2667, 3694], { if: floor(0), skip: 6 })),
+            ladderDown('d', at(2667, 3694), v => lib.lvl(v) === 0, F(6)),
+        );
+        same(
+            build(open('o', 'Door', [2668, 3683], { on: [2667, 3683], skip: 6 })),
+            openLoc('o', '^Door$', at(2668, 3683), undefined, F(6), tile(2667, 3683)),
+        );
+        same(
+            build(search('s', 'Cupboard', [2630, 3661, 1, 2], { on: [2629, 3660, 2], expect: 'a bucket' })),
+            searchPhase('s', '^Cupboard$', tile(2629, 3660, 2), at(2630, 3661, 1, 2), 'a bucket', undefined),
+        );
+        same(
+            build(stairs('s', 'Staircase', 'Climb-up', [1, 2])),
+            stairsPhase('s', '^Staircase$', '^Climb-up$', at(1, 2), undefined),
+        );
+    });
+    test('item, eat, wear', () => {
+        same(
+            build(item('p', 'Enchanted lyre', 'Play', { at: [2658, 3683], expect: 'completed it', max: 4 })),
+            itemOp(
+                'p',
+                '^Enchanted lyre$',
+                '^Play$',
+                undefined,
+                { maxFails: 4 },
+                { expect: 'completed it', at: at(2658, 3683) },
+            ),
+        );
+        same(build(item('p', 'Lyre', 'Play')), itemOp('p', '^Lyre$', '^Play$', undefined));
+        same(
+            build(eat('e', '^(Swordfish|Tuna)$', { if: floor(0), skip: 3 })),
+            eatPhase('e', '^(Swordfish|Tuna)$', v => lib.lvl(v) === 0, F(3)),
+        );
+        same(
+            build(wear('w', ['Rune scimitar'], { max: 3 })),
+            wearPhase('w', ['Rune scimitar'], undefined, { maxFails: 3 }),
+        );
+    });
+    test('drop', () => {
+        same(
+            build(drop('d', ['Rune axe', 'Knife'], { max: 3 })),
+            phase(items, { drop: [{ item: '^Rune axe$' }, { item: '^Knife$' }] }, { name: 'd', maxFails: 3 }),
+        );
+        same(
+            build(drop('d', [{ item: 'Bones', count: 2 }])),
+            phase(items, { drop: [{ item: '^Bones$', count: 2 }] }, { name: 'd' }),
+        );
+    });
+    test('go and flee', () => {
+        same(
+            build(go('g', { x: 2660, z: 3640 }, { tol: 3, skip: 6, if: floor(0) })),
+            walk('g', { x: 2660, z: 3640 }, v => lib.lvl(v) === 0, F(6), { tolerance: 3 }),
+        );
+        same(build(go('g', [2660, 3640])), walk('g', { x: 2660, z: 3640 }, undefined));
+        same(
+            build(flee('f', [2660, 3640], { tol: 2 })),
+            fleePhase('f', { x: 2660, z: 3640 }, undefined, undefined, { tolerance: 2 }),
+        );
+    });
+    test('fight', () => {
+        same(
+            build(
+                fight('f', 'Wolf', [2640, 3630, 60], {
+                    p: { food: ['Lobster'], eatBelow: 0.5, maxLevelGap: 20 },
+                    skip: 10,
+                    if: floor(0),
+                }),
+            ),
+            phase(
+                combat,
+                {
+                    target: 'Wolf',
+                    area: { x: 2640, z: 3630, radius: 60 },
+                    food: ['Lobster'],
+                    eatBelow: 0.5,
+                    maxLevelGap: 20,
+                },
+                { name: 'f', when: v => lib.lvl(v) === 0, onFail: 'continue', maxFails: 10 },
+            ),
+        );
+        same(
+            build(fight('f', 'Koschei the deathless', [2671, 10098, 25, 2])),
+            phase(
+                combat,
+                { target: 'Koschei the deathless', area: { x: 2671, z: 10098, radius: 25, level: 2 } },
+                { name: 'f' },
+            ),
+        );
+    });
+    test('get', () => {
+        same(
+            build(get('k', [2660, 3676, 3], ['Keg of beer'], { max: 4, wait: 600 })),
+            phase(
+                pickup,
+                { area: { x: 2660, z: 3676, radius: 3 }, items: [{ item: 'Keg of beer' }], maxWaitTicks: 600 },
+                { name: 'k', maxFails: 4 },
+            ),
+        );
+        same(
+            build(get('k', [1, 2, 3], [{ item: 'Bones', count: 2 }])),
+            phase(pickup, { area: { x: 1, z: 2, radius: 3 }, items: [{ item: 'Bones', count: 2 }] }, { name: 'k' }),
+        );
+    });
+    test('buy and bank', () => {
+        same(
+            build(buy('b', 'Poison Salesman', { x: 2695, z: 3495 }, [{ item: 'Keg', count: 1 }], { max: 4 })),
+            buyPhase('b', 'Poison Salesman', { x: 2695, z: 3495 }, [{ item: 'Keg', count: 1 }], undefined, {
+                maxFails: 4,
+            }),
+        );
+        const spec = { keep: [], take: [{ item: 'Bones', count: 3 }, ...one('Knife')] };
+        same(
+            build(bank('b', { x: 2727, z: 3493, radius: 4 }, spec, { if: floor(0), max: 3 })),
+            bankAt('b', { x: 2727, z: 3493, radius: 4 }, spec, v => lib.lvl(v) === 0, { maxFails: 3 }),
+        );
+    });
+    test('task and raw are the escape hatches', () => {
+        same(
+            build(task('r', combolock, {}, { max: 4, if: floor(0) })),
+            phase(combolock, {}, { name: 'r', when: v => lib.lvl(v) === 0, maxFails: 4 }),
+        );
+        const hand = phase(combolock, {}, { name: 'h', when: v => lib.lvl(v) === 2 });
+        expect(build(raw(hand))).toEqual([hand]);
+        const staged1 = build(
+            stage(
+                floor(1),
+                raw(c =>
+                    phase(
+                        combolock,
+                        {},
+                        { name: 'h2', ...(staged(c, held('Knife')) ? { when: staged(c, held('Knife')) } : {}) },
+                    ),
+                ),
+            ),
+        );
+        for (const v of VIEWS) expect(staged1[0]?.when?.(v)).toBe(lib.lvl(v) === 1 && lib.has(v, 'Knife'));
+    });
+    test('rep names the repeats -b, -c, and the plan default fails reach a step with none', () => {
+        const ps = build(rep('k', 3, n => down(n, [1, 2], { skip: 6 })));
+        expect(ps.map(p => p.name)).toEqual(['k', 'k-b', 'k-c']);
+        same(
+            build(go('g', [1, 2]), { stage: [], fails: { maxFails: 4 } }),
+            walk('g', { x: 1, z: 2 }, undefined, { maxFails: 4 }),
+        );
+        same(
+            build(go('g', [1, 2], { skip: 2 }), { stage: [], fails: { maxFails: 4 } }),
+            walk('g', { x: 1, z: 2 }, undefined, F(2)),
+        );
+    });
+});
+
+// ---- the plan ----
+
+describe('questSteps', () => {
+    const steps = [talk('a', who('Ned', [1, 2, 3])), cont('b')];
+    test('is questPlan over the compiled phases', () => {
+        const p = questSteps(ID, { name: 'qs', steps });
+        expect(p.phases.map(x => x.name)).toEqual(['a', 'b']);
+        expect(p.requires).toMatchObject(QUEST_TAB_REQUIRED);
+        expect(p.until?.(mock({ quest: 'done' }))).toBe(true);
+        expect(p.until?.(mock())).toBe(false);
+    });
+    test('dialog opens the plan; fails reach the steps', () => {
+        const p = questSteps(ID, { name: 'qs', steps, dialog: true, fails: { skip: 6 } });
+        same(p.phases[0] as Phase, dialog('dialog', lib.dialogOpen, { onFail: 'continue' }));
+        expect(p.phases[1]).toMatchObject({ name: 'a', onFail: 'continue', maxFails: 6 });
+    });
+    test('flags give the progress signature of progressFlags; an item name is held', () => {
+        const p = questSteps(ID, { name: 'qs', steps, flags: { maze: said(marker), knife: 'Knife' } });
+        for (const v of VIEWS)
+            expect(p.progress?.(v)).toBe(
+                progressFlags(v, ID, [
+                    ['maze', w => lib.heardPage(w, marker)],
+                    ['knife', w => lib.has(w, 'Knife')],
+                ]),
+            );
+    });
+    test('a progress function passes through', () => {
+        expect(questSteps(ID, { name: 'qs', steps, progress }).progress).toBe(progress);
+    });
+});
+
+// ---- ten phases of fremennik-trials, both ways ----
+
+describe('fremennik-trials excerpt', () => {
+    const heard = lib.heardPage;
+    const brundt = { npc: '^Brundt the Chieftain$', at: at(2659, 3669, 3) };
+    const sigli = { npc: '^Sigli the Huntsman$', at: at(2660, 3653, 3) };
+    const hand: Phase[] = [
+        talkTo('brundt-finish', brundt, v => bonesN(v) === 4 && lib.begun(v, ID), { maxFails: 6 }),
+        phase(
+            items,
+            { drop: [{ item: '^Bones$', count: 1 }] },
+            {
+                name: 'tick-sigli-finish',
+                when: v => bonesN(v) === 5 && heard(v, /honoured to speak out for you/i),
+                maxFails: 4,
+            },
+        ),
+        talkTo('sigli-finish', sigli, v => bonesN(v) === 5 && !heard(v, /honoured to speak out for you/i), {
+            maxFails: 4,
+        }),
+        ladderDown(
+            'koschei-down',
+            at(2667, 3694, 1, 1),
+            v => lead(v) === 4 && lib.lvl(v) === 1 && heard(v, /warrior'?s trial/i),
+            F(6),
+        ),
+        ladderDown(
+            'koschei-down-b',
+            at(2667, 3694, 1, 1),
+            v => lead(v) === 4 && lib.lvl(v) === 1 && heard(v, /warrior'?s trial/i),
+            F(6),
+        ),
+        openLoc(
+            'olaf-door',
+            '^Door$',
+            at(2668, 3683),
+            v => lib.has(v, 'Enchanted lyre') && !lib.box(v, 2655, 2666, 3680, 3686, 0),
+            F(6),
+            tile(2667, 3683),
+        ),
+        combine(
+            'olaf-string',
+            { use: '^Golden wool$', on: '^Unstrung lyre$', product: '^Lyre$' },
+            v => lib.has(v, 'Golden wool') && lib.has(v, 'Unstrung lyre'),
+            { maxFails: 4 },
+        ),
+        interactUse(
+            'olaf-spin',
+            '^Golden fleece$',
+            '^Spinning wheel$',
+            at(2712, 3471, 1, 1),
+            v => lib.has(v, 'Golden fleece'),
+            { maxFails: 4 },
+        ),
+        locOp(
+            'olaf-branch',
+            '^Swaying tree$',
+            '^Cut-branch$',
+            at(2738, 3638, 3),
+            v => bonesN(v) === 2 && !lib.has(v, 'Branch') && lib.has(v, 'Rune axe'),
+            { maxFails: 4 },
+        ),
+        talkTo(
+            'manni-drink',
+            { npc: '^Manni the Reveller$', at: at(2660, 3673, 3) },
+            v => bonesN(v) === 3 && lib.has(v, 'Keg of beer') && !heard(v, /completed the Revellers' trial/i),
+            F(4),
+            { choices: ['^Yes$'] },
+        ),
+    ];
+    const brundtW = who('Brundt the Chieftain', [2659, 3669, 3]);
+    const sigliW = who('Sigli the Huntsman', [2660, 3653, 3]);
+    const B = ledger('Bones');
+    const L = ledger('Big bones');
+    const koschei = /warrior'?s trial/i;
+    const table = [
+        B.when(4, begun(ID), talk('brundt-finish', brundtW, { max: 6 })),
+        B.at(
+            5,
+            tick('tick-sigli-finish', said(/honoured to speak out for you/i)),
+            talk('sigli-finish', sigliW, unsaid(/honoured to speak out for you/i)),
+        ),
+        L.when(
+            4,
+            [floor(1), said(koschei)],
+            rep('koschei-down', 2, n => down(n, [2667, 3694, 1, 1], { skip: 6 })),
+        ),
+        open('olaf-door', 'Door', [2668, 3683], ['Enchanted lyre', not(inBox(2655, 2666, 3680, 3686, 0))], {
+            on: [2667, 3683],
+            skip: 6,
+        }),
+        mix('olaf-string', 'Golden wool', 'Unstrung lyre', 'Lyre', ['Golden wool', 'Unstrung lyre']),
+        use('olaf-spin', 'Golden fleece', 'Spinning wheel', [2712, 3471, 1, 1], 'Golden fleece'),
+        B.at(2, op('olaf-branch', 'Swaying tree', 'Cut-branch', [2738, 3638, 3], ['!Branch', 'Rune axe'])),
+        B.at(
+            3,
+            talk(
+                'manni-drink',
+                who('Manni the Reveller', [2660, 3673, 3]),
+                ['Keg of beer', unsaid(/completed the Revellers' trial/i)],
+                { ch: ['^Yes$'], skip: 4 },
+            ),
+        ),
+    ];
+    test('the table compiles to the hand-written phases', () => {
+        const got = table.flatMap(s => s({ stage: [], fails: { maxFails: 4 } }));
+        same(got, hand);
+        // Each phase is live in at least one view, so the equality above is not two constant falses.
+        got.forEach(p => expect(VIEWS.some(v => p.when?.(v))).toBe(true));
+    });
+});
