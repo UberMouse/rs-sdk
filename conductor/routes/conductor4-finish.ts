@@ -2,9 +2,9 @@
 // 66 by Wind Blast, the Magic Guild natures, the iron ore, superheat to Magic and Smithing 99), then Slayer; Herblore is a
 // placeholder until its plan is chosen. Order of Slayer vs Herblore does not change the total (roadmap §Now row 5).
 //
-// maxTicks: twice the leg's measured or modelled duration, as game ticks. A rate per hour is converted at 18,000 ticks
-// an hour (200 ms ticks, the faster rate the rates were measured at), which over-counts ticks for a 400 ms measurement:
-// generous, but finite so a stuck leg stops `cap` instead of grinding forever.
+// maxTicks: at least twice the leg's measured or modelled duration, in game ticks (each leg says its margin). A rate
+// per hour is converted at 18,000 ticks an hour (200 ms ticks, the faster engine rate), which over-counts the ticks of
+// a rate measured at 400 ms: generous, but finite, so a stuck leg stops `cap` instead of grinding on.
 import { type PlanView } from '@conductor/lib/plan';
 import { defineRoute } from '@conductor/lib/route';
 import { findSkill } from '@conductor/lib/util';
