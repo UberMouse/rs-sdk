@@ -82,7 +82,7 @@ export function* useItemOnItem(ctx: ActionContext, item: InventoryItem, target: 
 }
 
 /** The send for inventory `item` used on `loc`. */
-export const useOnLocAction = (item: InventoryItem, loc: NearbyLoc): BotAction => ({
+export const useOnLocAction = (item: InventoryItem, loc: Pick<NearbyLoc, 'name' | 'id' | 'x' | 'z'>): BotAction => ({
     type: 'useItemOnLoc',
     itemSlot: item.slot,
     x: loc.x,

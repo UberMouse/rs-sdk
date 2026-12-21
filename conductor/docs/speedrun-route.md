@@ -152,7 +152,7 @@ drops (see section 6 C4); no coin leg is sized to them.
 | 44 | `herblore-finish` (bank brew: withdraw 9, brew, repeat) | herbs + Vial + Eye banked | Herblore >= 99 | 15,500 est (1,550 herbs x ~2 s: clean 0.83 s/herb, `wiki/skills/herblore.md`) | 0 | none |
 | 45 | `iron-ore-bank-khazard` | Mining 15+, pickaxe | `bank('Iron ore') >= 700` | 8,000 est (680 ore x 875 XP = 595k Mining; bank method 544k/gh = 1.09M/wh measured, `wiki/training/mining.md`) | 0 | Mining ~595k (99 with leg 47) |
 | 46 | `earth-runecraft` (hunt phase) | free slots, Rune Mysteries | `inv('Earth talisman')` | 1,800 est (one drop in 172 s at Varrock men, `wiki/skills/runecraft.md`) | 0 | Str/HP small |
-| 47 | `earth-runecraft-28` | Earth talisman, adamant pickaxe (3.2k at Nurmof) | Runecraft >= 99 | 61,900 (998k at 290k/wh, roadmap Runecraft row "~290-310k RC/h wall") | -3.2k | **Mining to 99** (105k/gh) |
+| 47 | `earth-runecraft-28` (now beaten by `body-runecraft`, see `route-joint.md`) | Earth talisman, adamant pickaxe (3.2k at Nurmof) | Runecraft >= 99 | 61,900 (998k at 290k/wh, roadmap Runecraft row "~290-310k RC/h wall") | -3.2k | **Mining to 99** (105k/gh) |
 | 48 | `magic-blast-giants` | Magic 44, Staff of air, death runes | Magic >= 66 | 2,650 (1,145 ticks measured + ~1.5k prep, roadmap Now row 2) | -7.4k | HP small |
 | 49 | `magic-guild-natures` | Magic 66, no natures held, coins 85k | `inv('Nature rune') >= 820` | 800 est | **-83.6k** (700 = 63k; 820 = 83.6k, plan header) | none |
 | 50 | `superheat-banked-west` | Magic 66, Smithing 87, 700 iron ore + natures banked, Staff of fire, hammer | Magic 99 and Smithing 99 | 4,750 (680 casts at 25 per 137 ticks = 3,727 + 1,000 walk, plan header) | 0 | **Smithing 87 -> 99** (937 XP/cast incl platebody, plan header) |

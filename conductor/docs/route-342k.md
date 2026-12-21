@@ -18,7 +18,7 @@ Status: design, 2026-12-22. Nothing here was run for this document. Units: **tic
 - Slayer at 125k/gh. Measured is 77k/gh whole-plan, at `roadmap.md:15`.
 - Herblore at 140k/gh. Measured is 67k/gh with a stockpile and 42k/gh steady.
 - Prayer top-up at adult blue dragons at about 250k/gh. This is a model; the measured baby-blue rate is 129k/gh.
-- Runecraft at 160k/gh. Measured is 137k/gh.
+- Runecraft at 160k/gh. **Done:** `body-runecraft` measures 228k/gh (`route-joint.md`).
 - Execution overhead at or under 2.5%. conductor5 ran +35% in Parts I-II, or +11% without the imp-catcher stall.
 
 conductor5 itself cannot get there either. It ended Part II at about 154.3k route ticks: `route-status` startTick 140,571 at fletch-99, plus 13,722. It has 9.35M XP left. Even the R column's Parts III-VI cost about 231k, and the record leaves only 188k. On T methods conductor5 finishes at about 430k clean.
@@ -101,6 +101,7 @@ Basis key: **M5** = measured on conductor5 (journal line). **M4** = measured on 
 | 40 | Prayer top-up. M: prayer-99, 520k at 129k/gh. T: 293k at baby blues 129k/gh. R: 293k at adult blue dragons, about 250k/gh, 163 hides go to row 24. | 36,300 | 20,400 | 10,500 | M4 prayer-99 log: 35,911 ticks for +513k. R: model |
 | 41 | earth talisman hunt | 1,800 | 1,800 | 1,800 | est |
 | 42 | earth-runecraft-28, 998k RC with Mining riding (about 770k). M 137k/gh; T 150k/gh; R 160k/gh. | 65,600 | 59,900 | 56,200 | M: `roadmap.md:622` stats. T/R: rune pickaxe, 27 essence with runes dropped, nearest cluster (`wiki/skills/runecraft.md:40`) |
+| 42b | **Replaces 41 and 42: body-runecraft**, teleports both ways, 177.6 ticks a trip, 228k/gh. With its runes' coins, their shop trip and Plague City. The totals below still hold rows 41 and 42. | 44,900 | 44,400 | 44,400 | trip M: c5rune, 16 trips; costs: model (`route-joint.md`) |
 | 43 | iron-ore-bank-khazard (Mining to 99, ore for superheat) | 8,447 | 8,447 | 8,447 | M4 log |
 | 44 | magic-blast-giants 1,304 + magic-guild-natures 897 + law/air 277 + superheat-banked-west 3,726 (Magic 99, Smithing 99) | 6,204 | 6,204 | 6,204 | M4 logs (superheat: Magic +897k, Smithing +586k) |
 | | **Subtotal** | **118,351** | **96,751** | **83,151** | |
@@ -163,7 +164,7 @@ Basis key: **M5** = measured on conductor5 (journal line). **M4** = measured on 
 | 10 | **Adult blue dragons for the Prayer top-up, plus blue d'hide bodies** (rows 24, 30, 40, R). 1,800 XP per bone is 17 per HP vs 15.6 for baby blues; one hide per kill is 1,750 Crafting as a body share (210 x 25 / 3). Needs QP 32 for the shield (route QP is 26-29). | −13.8k net | 4-6 files (QP quests have plans; shield errand, spot, dragonfire food rule, tan + craft) | A 9k-tick arm: kills per gh and food |
 | 11 | **Herblore at 140k/gh** (R): Ranged kills near the 6-spawn ceiling (1,080 kills/gh), field batches, stocked supplies | −16.3k beyond rank 3 | large | Must hold about 18 ticks per kill all-in |
 | 12 | **Slayer at 125k/gh** (R): about 1.3x DPS (offensive flick + super potions) and task overhead from about 700 to 400 ticks. The review's cap is 134k at 2x DPS. | −18.0k beyond rank 4 | large | Whole-plan digests |
-| 13 | **RC at 160k/gh** (R) | −3.7k beyond rank 8 | small | trips at 235 ticks or fewer |
+| 13 | **RC at 160k/gh** (R). Beaten by row 42b, as is rank 8 | −3.7k beyond rank 8 | small | trips at 235 ticks or fewer |
 
 **Rejected, with the arithmetic:**
 - **Cannon.** 4 x 187,500 = 750k gp (`quest_mcannon.obj:91-131`), about 65k ticks of knights. It does give Ranged XP and kill credit (`cannon_fire.rs2:116-120`), but the cost kills it.

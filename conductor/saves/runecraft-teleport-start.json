@@ -1,0 +1,169 @@
+{
+    "name": "runecraft-teleport-start",
+    "purpose": "Runecraft 60 at Varrock East bank (3253,3420), Rune Mysteries and Plague City done (Ardougne scroll read), nothing worn; carries rune and adamant pickaxes, earth, body and air talismans; bank: 1000 law, water and fire runes, 3000 air runes. A/B of the Runecraft loops (earth on foot, body with teleports).",
+    "source": {
+        "kind": "generated",
+        "spec": {
+            "position": {
+                "x": 3253,
+                "z": 3420
+            },
+            "skills": {
+                "Attack": 60,
+                "Strength": 60,
+                "Defence": 60,
+                "Hitpoints": 60,
+                "Magic": 66,
+                "Mining": 85,
+                "Runecraft": 60,
+                "Prayer": 43
+            },
+            "inventory": [
+                {
+                    "id": 1275,
+                    "count": 1
+                },
+                {
+                    "id": 1271,
+                    "count": 1
+                },
+                {
+                    "id": 1440,
+                    "count": 1
+                },
+                {
+                    "id": 1446,
+                    "count": 1
+                },
+                {
+                    "id": 1438,
+                    "count": 1
+                }
+            ],
+            "bank": [
+                {
+                    "id": 563,
+                    "count": 1000
+                },
+                {
+                    "id": 555,
+                    "count": 1000
+                },
+                {
+                    "id": 556,
+                    "count": 3000
+                },
+                {
+                    "id": 554,
+                    "count": 1000
+                }
+            ],
+            "varps": {
+                "63": 6,
+                "165": 30
+            }
+        }
+    },
+    "sha1": "17388955ff5fc04f3be1371d87ea944ef9cdfc0b",
+    "createdAt": "2026-12-21T21:49:14.688Z",
+    "saveVersion": 6,
+    "summary": {
+        "position": {
+            "x": 3253,
+            "z": 3420,
+            "level": 0
+        },
+        "levels": {
+            "Attack": 60,
+            "Defence": 60,
+            "Strength": 60,
+            "Hitpoints": 60,
+            "Prayer": 43,
+            "Magic": 66,
+            "Mining": 85,
+            "Runecraft": 60
+        },
+        "inventory": [
+            {
+                "id": 1275,
+                "name": "rune_pickaxe",
+                "count": 1
+            },
+            {
+                "id": 1271,
+                "name": "adamant_pickaxe",
+                "count": 1
+            },
+            {
+                "id": 1440,
+                "name": "earth_talisman",
+                "count": 1
+            },
+            {
+                "id": 1446,
+                "name": "body_talisman",
+                "count": 1
+            },
+            {
+                "id": 1438,
+                "name": "air_talisman",
+                "count": 1
+            }
+        ],
+        "worn": [],
+        "bank": [
+            {
+                "id": 563,
+                "name": "lawrune",
+                "count": 1000
+            },
+            {
+                "id": 555,
+                "name": "waterrune",
+                "count": 1000
+            },
+            {
+                "id": 556,
+                "name": "airrune",
+                "count": 3000
+            },
+            {
+                "id": 554,
+                "name": "firerune",
+                "count": 1000
+            }
+        ],
+        "varps": {
+            "4": -1,
+            "9": -1,
+            "13": -1,
+            "16": -1,
+            "28": -1,
+            "41": -1,
+            "54": -1,
+            "55": -1,
+            "56": -1,
+            "63": 6,
+            "64": -1,
+            "104": -1,
+            "119": -1,
+            "120": -1,
+            "121": -1,
+            "123": -1,
+            "126": -1,
+            "163": -1,
+            "165": 30,
+            "181": -1,
+            "205": -1,
+            "209": -1,
+            "217": -1,
+            "218": -1,
+            "257": -1,
+            "275": -1,
+            "276": -1,
+            "281": 1000,
+            "284": -1
+        },
+        "ironman": null
+    }
+}

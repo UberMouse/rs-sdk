@@ -58,6 +58,7 @@ const MADE: Record<string, RegExp | undefined> = {
     herblore: /./,
     spinning: /./,
     runecraft: /./,
+    'runecraft-loop': /./,
     fill: /./,
     items: /./,
     'spell-items': /./,

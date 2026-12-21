@@ -1324,6 +1324,21 @@
         },
         "required": ["altar"]
     },
+    "runecraft-loop": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+            "altar": {
+                "type": "string",
+                "enum": ["air", "body"]
+            },
+            "keepRunes": {
+                "default": false,
+                "type": "boolean"
+            }
+        },
+        "required": ["altar"]
+    },
     "shop": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",

@@ -20,6 +20,7 @@
     "pickup": 380000,
     "prayer": null,
     "runecraft": 380000,
+    "runecraft-loop": 276000,
     "shop": 434400,
     "slayer-master": 380000,
     "smithing": 504000,

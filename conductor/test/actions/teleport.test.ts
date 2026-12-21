@@ -1,5 +1,13 @@
 import { describe, expect, test } from 'bun:test';
-import { atDestination, castTeleport, missingRunes, TELEPORT_WAIT_TICKS, TELEPORTS } from '../../actions/teleport';
+import {
+    atDestination,
+    CAST_CLICKS,
+    castTeleport,
+    castWhenFree,
+    missingRunes,
+    TELEPORT_WAIT_TICKS,
+    TELEPORTS,
+} from '../../actions/teleport';
 import { world } from '../world';
 import { refuse, runOp } from './harness';
 
@@ -71,6 +79,42 @@ describe('castTeleport', () => {
 
     test('a refused send is send-failed', async () => {
         const { result } = await run(base.series(1), { respond: refuse });
+        expect(result).toEqual({ ok: false, reason: 'send-failed', message: 'not connected' });
+    });
+});
+
+const cast = (states: ReturnType<typeof base.series>, opts = {}) =>
+    runOp(states, ctx => castWhenFree(ctx, spell), opts);
+const spent = (w: typeof base) => w.inv('Law rune', 0).skill('Magic', 31, 410);
+
+describe('castWhenFree', () => {
+    test('clicks every tick until the law rune goes, then only waits for the jump', async () => {
+        const { result, sends, driver } = await cast(
+            base.series(12, (w, i) => {
+                if (i >= 6) return spent(w).player({ at: { x: 3222, z: 3219 } });
+                return i >= 4 ? spent(w) : w;
+            }),
+        );
+        expect(result).toEqual({ ok: true, xpGained: 410 });
+        expect(sends).toHaveLength(4);
+        expect(driver.state().tick).toBe(6);
+    });
+
+    test('gives up after its clicks when no rune goes', async () => {
+        const { result, sends } = await cast(base.series(1));
+        expect(result).toMatchObject({ ok: false, reason: 'no-teleport' });
+        expect(sends).toHaveLength(CAST_CLICKS);
+    });
+
+    test('stops at a refusal of the server', async () => {
+        const message = 'A mysterious force blocks your teleport spell!';
+        const { result, sends } = await cast([base.build(), base.tick(2).message(message).build()]);
+        expect(result).toEqual({ ok: false, reason: 'wilderness', message });
+        expect(sends).toHaveLength(1);
+    });
+
+    test('a refused send is send-failed', async () => {
+        const { result } = await cast(base.series(1), { respond: refuse });
         expect(result).toEqual({ ok: false, reason: 'send-failed', message: 'not connected' });
     });
 });
