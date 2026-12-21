@@ -572,22 +572,20 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
     }
     if (gears.length)
         phases.push(
-            // The pack is short of a piece's price and the bank may hold it (`gearGettable` says so): coins up to it at the master's bank.
+            // The pack is short of a piece's price and the bank may hold it (`gearGettable` says so): the coins it lacks at the master's bank.
+            // What the plan does not keep is banked first (a pack full of leftovers would leave the coins no slot), and the withdrawal is
+            // not `upTo`: one the bank cannot fill (too few coins, no room) fails the phase, which makes the piece not gettable, instead of
+            // ending `done` with the coins still short.
             phase(
                 bank,
                 v => ({
                     area: bankArea(r.masterBankNow(v)),
-                    withdraw: [
-                        {
-                            item: COINS,
-                            count: r.gearCost(r.missingGear(v)!),
-                            upTo: true,
-                            fillTo: { items: [COINS], count: r.gearCost(r.missingGear(v)!) },
-                        },
-                    ],
+                    depositAllExcept: KEEP,
+                    withdraw: [{ item: COINS, count: r.gearCost(r.missingGear(v)!) - v.inv(COINS) }],
                 }),
                 {
                     name: 'gear-coins',
+                    keeps: KEEP,
                     obtains: [COINS],
                     when: v => {
                         const g = r.missingGear(v);
@@ -794,11 +792,19 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             bank,
             v => ({
                 area: bankArea(r.masterBankNow(v)),
+                depositAllExcept: KEEP,
                 withdraw: [
                     { item: COINS, count: GEM_MAX_PRICE, upTo: true, fillTo: { items: [COINS], count: GEM_MAX_PRICE } },
                 ],
             }),
-            { name: GEM_COINS_PHASE, when: r.gemCoinsDue, obtains: [COINS], onFail: 'continue', maxFails: 2 },
+            {
+                name: GEM_COINS_PHASE,
+                keeps: KEEP,
+                when: r.gemCoinsDue,
+                obtains: [COINS],
+                onFail: 'continue',
+                maxFails: 2,
+            },
         ),
     );
     if (spec.master === 'Vannaka')

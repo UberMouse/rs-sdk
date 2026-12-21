@@ -15,6 +15,7 @@ import {
     initPathfinding,
     isTileWalkable,
     isZoneAllocated,
+    setDoorCollision,
 } from '../../sdk/pathfinding';
 import { chebyshev } from '../lib/util';
 
@@ -88,13 +89,29 @@ export const SLASH_WEBS: readonly DoorInfo[] = [
     // Varrock Sewers, the way to the moss giants.
     slashWeb(0, 3210, 9898, 1),
 ];
+
+/**
+ * Wall doors the world index lists (wiki/world gates) and the walker opens, that sdk/collision-data.json leaves out of
+ * its door list: their wall stays in the collision, so a route from beside one finds nothing and the walk ends `no-path`
+ * with "no waypoints". Masked open and known as doors like the SDK's own; a door whose Open or Unlock the game refuses
+ * is given up on by the walk (locked, routed around) as any other.
+ * - The Troll Stronghold prison door (2848, 10107) on level 1 (quests/quest_troll/scripts/quest_troll.rs2:222; Unlock,
+ *   free with the quest at stage 30 or past, else it asks for the Prison key): the way from the stairs down from the
+ *   generals' level (2843, 10108) to the stairs to the cells (2852, 10107).
+ */
+export const UNINDEXED_DOORS: readonly DoorInfo[] = [
+    { level: 1, x: 2848, z: 10107, shape: 0, angle: 0, blockrange: true },
+];
+const unindexedAt = (level: number, x: number, z: number) =>
+    UNINDEXED_DOORS.find(d => d.level === level && d.x === x && d.z === z);
 let websOpenDone = false;
-/** Unblocks the SLASH_WEBS tiles, once, after the SDK's own door index has been built. */
+/** Unblocks the SLASH_WEBS and UNINDEXED_DOORS tiles, once, after the SDK's own door index has been built. */
 function maskWebs(): void {
     initPathfinding();
     if (websOpenDone) return;
     websOpenDone = true;
     for (const d of SLASH_WEBS) rsmod.changeLoc(d.x, d.z, d.level, 1, 1, d.blockrange, false, false);
+    for (const d of UNINDEXED_DOORS) setDoorCollision(d, false);
 }
 const sameDoor = (a: DoorInfo, b: DoorInfo) => a.level === b.level && a.x === b.x && a.z === b.z;
 const isWeb = (d: DoorInfo) => SLASH_WEBS.some(e => sameDoor(e, d));
@@ -103,7 +120,7 @@ const webAt = (level: number, x: number, z: number) =>
 
 /** A door of the SDK's index or one of SLASH_WEBS stands on the tile. */
 const doorKnownAt = (level: number, x: number, z: number): boolean =>
-    webAt(level, x, z) !== undefined || getDoorAt(level, x, z) !== undefined;
+    webAt(level, x, z) !== undefined || unindexedAt(level, x, z) !== undefined || getDoorAt(level, x, z) !== undefined;
 
 /**
  * The route with a waypoint on each door's tile (any door of the SDK's index, a web, a diagonal door) and on the
@@ -222,12 +239,12 @@ export const collisionPaths: Pathfinder = {
         const found = findDoorsAlongPath([...waypoints]);
         for (const wp of waypoints)
             for (const [dx, dz] of CROSS_OFFSETS) {
-                const d = webAt(wp.level, wp.x + dx, wp.z + dz);
+                const d = webAt(wp.level, wp.x + dx, wp.z + dz) ?? unindexedAt(wp.level, wp.x + dx, wp.z + dz);
                 if (d && !found.some(f => sameDoor(f, d))) found.push(d);
             }
         return found;
     },
-    doorAt: (level, x, z) => getDoorAt(level, x, z) ?? webAt(level, x, z),
+    doorAt: (level, x, z) => getDoorAt(level, x, z) ?? webAt(level, x, z) ?? unindexedAt(level, x, z),
     walkable: isTileWalkable,
     // The server's `lineofwalk` between the two tiles (hasLineOfWalk, as skill_firemaking's push_player uses it).
     canStep(level, x, z, dx, dz) {

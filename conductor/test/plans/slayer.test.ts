@@ -506,6 +506,28 @@ describe('gear: bought once at the master, worn by the fight, put back after', (
         expect(chosen(vannaka, poor)).toBe('gear-coins');
     });
 
+    test('the coins errand banks what the plan does not keep first, and withdraws the shortfall as a must (not an upTo that a full pack skips)', () => {
+        const poor = view({
+            ...banshees,
+            at: [3094, 3492],
+            level: 0,
+            coins: 10,
+            bankCoins: 5000,
+            pack: ['Elemental shield', 'Grimy guam', ['Fire rune', 300]],
+        });
+        const p = pickPhase(vannaka, poor)!;
+        expect(p.name).toBe('gear-coins');
+        const params = paramsOf(vannaka, poor) as {
+            depositAllExcept: string[];
+            withdraw: { item: string; count: number; upTo?: boolean }[];
+        };
+        expect(params.depositAllExcept).toEqual(expect.arrayContaining(['Coins', 'Earmuffs']));
+        expect(params.depositAllExcept).not.toContain('Elemental shield');
+        expect(params.depositAllExcept).not.toContain('Grimy guam');
+        expect(params.withdraw).toEqual([{ item: 'Coins', count: EARMUFFS.cost - 10 }]);
+        expect(p.keeps).toEqual(params.depositAllExcept);
+    });
+
     test('a failed errand makes the piece not gettable: the task is rerolled', () => {
         const v = view({
             ...banshees,

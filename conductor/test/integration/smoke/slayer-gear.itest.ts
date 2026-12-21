@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { itestTimeout, runPlan, withFixtureBot } from '../harness';
+import { itestTimeout, runPlan, runTask, withFixtureBot } from '../harness';
 
 // The Slayer task varps (server/content/pack/varp.pack): kills left and the task id (skill_slayer/configs/slayer.constant).
 // The gear errands of slayer-vannaka (lib/slayer/phases.ts, lib/slayer/spots.ts): a file of its own, as the plans' file runs close to the file budget.
@@ -71,4 +71,54 @@ test(
         );
     },
     itestTimeout({ taskMinutes: 4 }),
+);
+
+// The state of lib:slayer-setup-cluttered-pack: a full pack of leftovers at Varrock west bank, coins banked. The gear-coins
+// phase (lib/slayer/phases.ts) banks all but what the plan keeps, then withdraws the coins it lacks (not `upTo`).
+test(
+    'the gear-coins bank step deposits a cluttered pack and withdraws the coins it lacks',
+    async () => {
+        const clutter = [
+            { id: 2890, count: 1 },
+            { id: 199, count: 1 },
+            { id: 554, count: 300 },
+            { id: 557, count: 60 },
+            { id: 556, count: 90 },
+            { id: 558, count: 50 },
+            { id: 563, count: 5 },
+            ...Array.from({ length: 21 }, () => ({ id: 373, count: 1 })),
+        ];
+        await withFixtureBot(
+            {
+                position: { x: 3185, z: 3436 },
+                skills: { ...SKILLS, Slayer: 60 },
+                inventory: clutter,
+                equipment: [{ id: 1305, count: 1, slot: 3 }],
+                bank: [
+                    { id: COINS, count: 5000 },
+                    { id: 373, count: 100 },
+                ],
+            },
+            async ({ name }) => {
+                const run = await runTask(
+                    name,
+                    'bank',
+                    {
+                        area: { x: 3185, z: 3436, radius: 6 },
+                        depositAllExcept: ['Coins', 'Law rune', 'Air rune', 'Earth rune', 'Dragon longsword'],
+                        withdraw: [{ item: 'Coins', count: 200 }],
+                    },
+                    ['ticks:600'],
+                );
+                const detail = `${JSON.stringify(run.result)}\n${run.stderr}`;
+                expect(run.result.status, detail).toBe('done');
+                expect(run.result.inventoryDelta.Coins, detail).toBe(200);
+                expect(run.result.inventoryDelta.Swordfish, detail).toBe(-21);
+                expect(run.result.inventoryDelta['Elemental shield'], detail).toBe(-1);
+                expect(run.result.inventoryDelta['Fire rune'], detail).toBe(-300);
+            },
+            { connect: false },
+        );
+    },
+    itestTimeout({ taskMinutes: 3 }),
 );

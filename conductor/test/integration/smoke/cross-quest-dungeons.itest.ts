@@ -142,3 +142,34 @@ test(
     },
     itestTimeout({ taskMinutes: 9 }),
 );
+
+// The Troll Stronghold prison's level 1 door is missing from the SDK's collision (UNINDEXED_DOORS in actions/paths.ts); the
+// walk used to fail "No path ... no waypoints". The state is lib:prison-level1-troll-done (Troll Stronghold done).
+test(
+    'travel leaves the Troll Stronghold prison level 1 through its door to the surface',
+    async () => {
+        await withFixtureBot(
+            {
+                position: { x: 2847, z: 10107, level: 1 },
+                skills: { Attack: 85, Strength: 85, Defence: 85, Hitpoints: 85, Prayer: 99, Agility: 30, Thieving: 60 },
+                equipment: [
+                    { id: 1163, count: 1, slot: 0 },
+                    { id: 1333, count: 1, slot: 3 },
+                    { id: 1127, count: 1, slot: 4 },
+                    { id: 1201, count: 1, slot: 5 },
+                    { id: 1079, count: 1, slot: 7 },
+                    { id: 3105, count: 1, slot: 10 },
+                ],
+                varps: { 314: 80, 315: 201326600, 317: 50 },
+            },
+            async ({ name }) => {
+                const run = await runTask(name, 'travel', { to: { x: 2797, z: 3611 }, tolerance: 3 }, ['minutes:6']);
+                const detail = `${JSON.stringify(run.result)}\n${run.stderr}`;
+                expect(run.result.status, detail).toBe('done');
+                expect(near(run.result.finalPos, { x: 2797, z: 3611 }, 3), detail).toBe(true);
+            },
+            { connect: false },
+        );
+    },
+    itestTimeout({ taskMinutes: 6 }),
+);
