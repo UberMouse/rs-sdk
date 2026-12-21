@@ -486,6 +486,58 @@ describe('runRoute', () => {
         expect(seen).toEqual([new Map([['Iron ore', 10]]), new Map([['Iron ore', 100]])]);
     });
 
+    test('a bank delta that takes the record below 0 is a warning', async () => {
+        const legs: Leg[] = [{ name: 'ore', plan: 'ore-plan', until: v => (v.bank('Iron bar') ?? 0) >= 5 }];
+        const { deps } = scripted(BASE.build(), {
+            ore: { result: planResult('done', 'plan until met', { bankDelta: { 'Iron ore': -10, 'Iron bar': 5 } }) },
+        });
+        const r = await runRoute(defineRoute({ name: 'r', legs }), { ...deps, bank: new Map([['Iron ore', 4]]) });
+        expect(r.stop.kind).toBe('complete');
+        expect(r.warnings).toEqual(['ore: bank record went below 0 (Iron ore -6): it was wrong before the run']);
+    });
+
+    test('a state read that fails after a leg ends the route failed, keeping the leg row and journal line', async () => {
+        let gone = false;
+        const { deps, calls } = scripted(BASE.build(), { attack: { to: setLevel('Attack', 10) } });
+        const r = await runRoute(defineRoute({ name: 'r', legs: LEGS }), {
+            ...deps,
+            readState: () => {
+                if (gone) throw new Error('no state: client gone');
+                return deps.readState();
+            },
+            runLeg: async lr => {
+                const out = await deps.runLeg(lr);
+                gone = true;
+                return out;
+            },
+        });
+        expect(r.stop).toMatchObject({
+            kind: 'failed',
+            leg: 'attack',
+            reason: 'state read failed: no state: client gone',
+        });
+        expect(r.stop.resume).toBe('rerun the same command');
+        expect(r.status).toBe('failed');
+        expect(r.legs.map(l => [l.leg, l.status])).toEqual([['attack', 'done']]);
+        expect(calls).toEqual(['run attack', 'journal attack']);
+    });
+
+    test('a requires clash in a later leg refuses the route before any leg runs', async () => {
+        const gated = definePlan({ name: 'gated', phases: [phase(chop, {})], requires: { 'Mining 10+': () => true } });
+        const legs: Leg[] = [
+            LEGS[0]!,
+            { name: 'mining', plan: 'gated', until: level('Mining', 20), requires: { 'Mining 10+': () => true } },
+        ];
+        const { deps, calls } = scripted(BASE.build(), {});
+        await expect(
+            runRoute(defineRoute({ name: 'r', legs }), {
+                ...deps,
+                plan: spec => (spec.plan === 'gated' ? gated : chopPlan()),
+            }),
+        ).rejects.toThrow(/Mining 10\+/);
+        expect(calls).toEqual([]);
+    });
+
     test('with no bank record a bank until stays unknown: a delta is not a record', async () => {
         const legs: Leg[] = [{ name: 'ore', plan: 'ore-plan', until: v => (v.bank('Iron ore') ?? 0) >= 100 }];
         const { deps } = scripted(BASE.build(), {
@@ -641,6 +693,18 @@ describe('routeReadsBank', () => {
         const route = defineRoute({ name: 'r', legs: [{ name: 'a', plan: 'p', until: v => banked(v) > 5 }] });
         expect(routeReadsBank(route, routeView(BASE.build(), null))).toBe(true);
     });
+
+    test('a bank read in a branch the recording never takes is caught by the source text', () => {
+        const behind: Leg['until'][] = [
+            v => v.level('Mining') === 99 && (v.bank('Iron ore') ?? 0) >= 5,
+            v => !v.questStarted('cook') && (v.bank('Egg') ?? 0) > 0,
+        ];
+        for (const until of behind) {
+            const route = defineRoute({ name: 'r', legs: [{ name: 'a', plan: 'p', until }] });
+            expect(predicateReads(until).has('bank')).toBe(false);
+            expect(routeReadsBank(route, routeView(BASE.build(), null))).toBe(true);
+        }
+    });
 });
 
 describe('routeWarnings', () => {
@@ -658,6 +722,8 @@ describe('routeWarnings', () => {
             legs: [
                 { name: 'natures', plan: 'chop-forever', until: v => v.inv('Nature rune') >= 100 },
                 { name: 'mixed', plan: 'chop-forever', until: v => v.inv('Logs') + (v.bank('Logs') ?? 0) >= 100 },
+                // the recording never takes the bank branch, the text shows it
+                { name: 'hidden', plan: 'chop-forever', until: v => v.inv('Logs') === 7 && (v.bank('Logs') ?? 0) > 5 },
             ],
         });
         const w = routeWarnings(route, resolve({ 'chop-forever': chopPlan() }));

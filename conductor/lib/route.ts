@@ -210,17 +210,58 @@ export function predicateReads(f: Predicate): Set<string> {
     return reads;
 }
 
+/** Every PlanView member, so a predicate's source text can be checked for the ones it names. */
+const VIEW_KEYS = Object.keys({
+    state: 1,
+    inv: 1,
+    full: 1,
+    free: 1,
+    bank: 1,
+    level: 1,
+    quest: 1,
+    questDone: 1,
+    hp: 1,
+    runs: 1,
+    count: 1,
+    last: 1,
+    x: 1,
+    z: 1,
+    floor: 1,
+    within: 1,
+    held: 1,
+    worn: 1,
+    npcs: 1,
+    locs: 1,
+    ground: 1,
+    said: 1,
+    lastDone: 1,
+    lastFailed: 1,
+    combatLevel: 1,
+    coins: 1,
+    questStarted: 1,
+    journalSays: 1,
+    journalAge: 1,
+    slayer: 1,
+} satisfies Record<keyof PlanView, 1>);
+
+/** The PlanView members a predicate's source text names as words: every branch, but not what a helper reads. */
+const textReads = (f: Predicate): Set<string> => {
+    const text = f.toString();
+    return new Set(VIEW_KEYS.filter(k => new RegExp(`\\b${k}\\b`).test(text)));
+};
+
 /**
- * Whether a pending leg's `until`, `requires` or a prep's `until` reads the bank (predicateReads): then the bank must
- * be opened once before selection and its record given to runRoute (`RouteDeps.bank`), as `PlanView.bank()` is
- * undefined until it has been seen open.
+ * Whether a pending leg's `until`, `requires` or a prep's `until` reads the bank: then the bank must be opened once
+ * before selection and its record given to runRoute (`RouteDeps.bank`), as `PlanView.bank()` is undefined until it
+ * has been seen open. A safety gate, so it takes either evidence: the recorded reads (helpers, destructuring) or the
+ * source text (a branch the recording runs do not reach); a false positive only costs a bank open.
  */
 export function routeReadsBank(route: RouteDef, view: PlanView, from?: string): boolean {
     const { pending } = nextLeg(route.legs, view, from);
     return pending
         .filter(l => l.skip === undefined)
         .flatMap(l => [l.until, ...Object.values(l.requires ?? {}), ...(l.prep ?? []).map(p => p.until)])
-        .some(p => predicateReads(p).has('bank'));
+        .some(p => predicateReads(p).has('bank') || textReads(p).has('bank'));
 }
 
 /** One row of the route RESULT's `legs`: a leg or prep run, or a leg left out. */
@@ -301,7 +342,9 @@ export interface RouteDeps {
      * The bank as seen open before the route starts (the one bank open the caller makes when routeReadsBank), null
      * when not opened. The route owns it from then on: after each run it adds the run's `bankDelta` (the bank changes
      * only while open, so the plan's first sight of it is this record), so a leg `until` on a bank count sees what the
-     * leg banked. A bank first seen inside a run leaves it null: a delta is not a record.
+     * leg banked. A bank first seen inside a run leaves it null: a delta is not a record. The record is only as exact
+     * as the plan's bank memory (the list last seen open): a stack withdrawn in the tick the bank closed can still
+     * read as banked.
      */
     bank?: ReadonlyMap<string, number> | null;
     /**
@@ -330,15 +373,28 @@ export interface RouteDeps {
 
 const RESUME = 'rerun the same command';
 
-/** `bank` moved on by a run's bankDelta (its bank as last seen open less as first seen open). */
-function withDelta(bank: ReadonlyMap<string, number>, delta: Record<string, number>): ReadonlyMap<string, number> {
+/**
+ * `bank` moved on by a run's bankDelta (its bank as last seen open less as first seen open), with the items that went
+ * below 0: the record lacked what the run took out, so it was wrong before the run.
+ */
+function withDelta(
+    bank: ReadonlyMap<string, number>,
+    delta: Record<string, number>,
+): { bank: ReadonlyMap<string, number>; negative: string[] } {
     const next = new Map(bank);
+    const negative: string[] = [];
     for (const [item, d] of Object.entries(delta)) {
         const n = (next.get(item) ?? 0) + d;
+        if (n < 0) negative.push(`${item} ${n}`);
         if (n > 0) next.set(item, n);
         else next.delete(item);
     }
-    return next;
+    return { bank: next, negative };
+}
+
+/** A state read failed on the route's normal path (the client is gone): the route ends `failed` with its rows. */
+class StateReadFailed extends Error {
+    override name = 'StateReadFailed';
 }
 
 const skippedRow = (spec: LegSpec, reason: string): RouteLegRow => ({
@@ -403,11 +459,17 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
     let bank: ReadonlyMap<string, number> | null = deps.bank ?? null;
     /** The tick of the last state read: what the kill path counts to when it cannot read one itself. */
     let lastSeen = 0;
-    const readView = () => {
-        const s = deps.readState();
+    const readState = () => {
+        let s: BotWorldState;
+        try {
+            s = deps.readState();
+        } catch (e) {
+            throw new StateReadFailed(errMessage(e), { cause: e });
+        }
         lastSeen = s.tick;
-        return routeView(s, bank);
+        return s;
     };
+    const readView = () => routeView(readState(), bank);
     const first = readView();
     const startTick = first.state.tick;
     const xpBefore = Object.fromEntries(first.state.skills.map(k => [k.name, k.experience]));
@@ -458,14 +520,29 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
 
     /** Runs one leg or prep and records it; returns its result and the view after it. */
     const run = async (lr: LegRun): Promise<{ r: PlanResult; v: PlanView }> => {
-        const before = deps.readState().tick;
-        lastSeen = runStart = before;
+        const before = readState().tick;
+        runStart = before;
         if (lastEnd !== null) idle += Math.max(0, before - lastEnd);
         const r = await (lr.prepFor ? deps.runPrep(lr) : deps.runLeg(lr));
-        if (bank && r.bankDelta) bank = withDelta(bank, r.bankDelta);
-        const v = readView();
-        lastEnd = lastTick = v.state.tick;
-        const row = ranRow(rowName(lr), lr.leg, r, Math.max(0, lastEnd - before));
+        const name = rowName(lr);
+        if (bank && r.bankDelta) {
+            const moved = withDelta(bank, r.bankDelta);
+            bank = moved.bank;
+            if (moved.negative.length)
+                warnings.push(
+                    `${name}: bank record went below 0 (${moved.negative.join(', ')}): it was wrong before the run`,
+                );
+        }
+        // the run's row and journal line are kept though the state after it cannot be read
+        let v: PlanView | null = null;
+        let lost: unknown = null;
+        try {
+            v = readView();
+        } catch (e) {
+            lost = e;
+        }
+        lastEnd = lastTick = v ? v.state.tick : before;
+        const row = ranRow(name, lr.leg, r, Math.max(0, lastEnd - before));
         rows.push(row);
         for (const w of r.watchdog ?? []) watchdog.push(`${row.leg}: ${w}`);
         try {
@@ -473,6 +550,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         } catch (e) {
             warnings.push(`${row.leg}: journal line not written: ${errMessage(e)}`);
         }
+        if (!v) throw lost;
         if (r.status !== 'done' || deps.underAttack?.()) await deps.epilogue?.(r);
         return { r, v };
     };
@@ -489,54 +567,83 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
 
     let view = first;
     const { skipped, pending } = nextLeg(route.legs, view, deps.from);
+    // every pending leg's plan builds before any runs: a missing plan or a requires clash refuses the route untouched
+    for (const leg of pending.filter(l => l.skip === undefined))
+        for (const spec of [leg, ...(leg.prep ?? [])])
+            effectivePlan(spec.task ? taskLegPlan(spec) : deps.plan(spec), spec);
     for (const s of skipped) rows.push(skippedRow(s.leg, s.reason));
 
-    for (const leg of pending) {
-        if (leg.skip !== undefined) {
-            rows.push(skippedRow(leg, leg.skip));
-            continue;
-        }
-        if (deps.killed?.()) return result('killed', 'stopped', leg.name, 'killed');
-        view = readView();
-        lastTick = view.state.tick;
-        if (leg.until(view)) {
-            rows.push(skippedRow(leg, UNTIL_MET));
-            continue;
-        }
-        const unmet = Object.entries(leg.requires ?? {})
-            .filter(([, p]) => !p(view))
-            .map(([k]) => k);
-        if (unmet.length) return result('requires-unmet', 'failed', leg.name, `requires ${unmet.join(', ')}`);
+    /** The leg being worked on, for a stop the loop cannot attribute otherwise. */
+    let current: string | null = null;
+    try {
+        return await legs();
+    } catch (e) {
+        if (!(e instanceof StateReadFailed)) throw e;
+        return result('failed', 'failed', current, `state read failed: ${e.message}`);
+    }
 
-        for (const prep of leg.prep ?? []) {
-            if (prep.until(readView())) continue;
+    async function legs(): Promise<RouteResult> {
+        for (const leg of pending) {
+            current = leg.name;
+            if (leg.skip !== undefined) {
+                rows.push(skippedRow(leg, leg.skip));
+                continue;
+            }
             if (deps.killed?.()) return result('killed', 'stopped', leg.name, 'killed');
-            const lr = prepare(prep, leg.name);
+            view = readView();
+            lastTick = view.state.tick;
+            if (leg.until(view)) {
+                rows.push(skippedRow(leg, UNTIL_MET));
+                continue;
+            }
+            const unmet = Object.entries(leg.requires ?? {})
+                .filter(([, p]) => !p(view))
+                .map(([k]) => k);
+            if (unmet.length) return result('requires-unmet', 'failed', leg.name, `requires ${unmet.join(', ')}`);
+
+            for (const prep of leg.prep ?? []) {
+                if (prep.until(readView())) continue;
+                if (deps.killed?.()) return result('killed', 'stopped', leg.name, 'killed');
+                const lr = prepare(prep, leg.name);
+                if (typeof lr === 'string') return result('cap', 'stopped', leg.name, lr);
+                const { r, v } = await run(lr);
+                const what = `prep "${prep.name}"`;
+                if (r.status !== 'done')
+                    return result('prep-failed', r.status, leg.name, `${what}: ${failReason(r)}`, r.code);
+                if (!prep.until(v))
+                    return capped(lr, r)
+                        ? result('cap', 'stopped', leg.name, `${what}: ${r.reason}`)
+                        : result(
+                              'prep-failed',
+                              'failed',
+                              leg.name,
+                              `${what} ended done with its until unmet: ${r.reason}`,
+                          );
+            }
+
+            if (deps.killed?.()) return result('killed', 'stopped', leg.name, 'killed');
+            const lr = prepare(leg);
             if (typeof lr === 'string') return result('cap', 'stopped', leg.name, lr);
             const { r, v } = await run(lr);
-            const what = `prep "${prep.name}"`;
-            if (r.status !== 'done')
-                return result('prep-failed', r.status, leg.name, `${what}: ${failReason(r)}`, r.code);
-            if (!prep.until(v))
-                return capped(lr, r)
-                    ? result('cap', 'stopped', leg.name, `${what}: ${r.reason}`)
-                    : result('prep-failed', 'failed', leg.name, `${what} ended done with its until unmet: ${r.reason}`);
+            if (r.status !== 'done') return result(failKind(r.status), r.status, leg.name, failReason(r), r.code);
+            if (leg.until(v)) continue;
+            if (capped(lr, r)) return result('cap', 'stopped', leg.name, r.reason);
+            return result(
+                'leg-incomplete',
+                'failed',
+                leg.name,
+                `plan ended done with the leg's until unmet: ${r.reason}`,
+            );
         }
-
-        if (deps.killed?.()) return result('killed', 'stopped', leg.name, 'killed');
-        const lr = prepare(leg);
-        if (typeof lr === 'string') return result('cap', 'stopped', leg.name, lr);
-        const { r, v } = await run(lr);
-        if (r.status !== 'done') return result(failKind(r.status), r.status, leg.name, failReason(r), r.code);
-        if (leg.until(v)) continue;
-        if (capped(lr, r)) return result('cap', 'stopped', leg.name, r.reason);
-        return result('leg-incomplete', 'failed', leg.name, `plan ended done with the leg's until unmet: ${r.reason}`);
+        current = null;
+        lastTick = readView().state.tick;
+        return result('complete', 'done', null, 'every leg done or skipped');
     }
-    lastTick = readView().state.tick;
-    return result('complete', 'done', null, 'every leg done or skipped');
 }
 
 const PACK_KEYS = new Set(['inv', 'held']);
+/** Reads that are all of the pack (`inv`, `held`), and some. */
+const packOnly = (ks: string[]) => ks.length > 0 && ks.every(k => PACK_KEYS.has(k));
 
 /**
  * The route's lint, one line per finding, empty for a clean route. `resolve` gives the plan a `plan` or `draft` leg
@@ -548,8 +655,10 @@ export function routeWarnings(
 ): string[] {
     const out: string[] = [];
     const lint = (spec: LegSpec & { requires?: Record<string, Predicate> }, where: string) => {
+        // only when both agree: the recording misses unreached branches, the text misses helpers
         const reads = [...predicateReads(spec.until)];
-        if (reads.length > 0 && reads.every(k => PACK_KEYS.has(k)))
+        const named = [...textReads(spec.until)];
+        if (packOnly(reads) && packOnly(named))
             out.push(
                 `inv-until: ${where}'s until reads only ${reads.join('/')}: a later leg can use the items up, so a resume re-runs it; ` +
                     'end it on a persistent fact (a level, a bank count, a quest)',
