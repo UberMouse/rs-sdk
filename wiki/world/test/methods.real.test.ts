@@ -232,7 +232,7 @@ describe('the game data the cycle reads', () => {
         expect((read as Set<string>).has('ring_of_forging')).toBe(true);
     });
 
-    // A family that tests a worn obj the declaration omits would have lib/methods.ts drop it from a measured run.
+    // A family that tests a worn obj the declaration omits would have conductor/tools/lib/methods.ts drop it from a measured run.
     test('every worn obj a family tests membership of is in its declared Family.worn', () => {
         const checked = new Set<string>();
         const unchecked: string[] = [];
