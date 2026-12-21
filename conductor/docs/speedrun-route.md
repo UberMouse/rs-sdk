@@ -66,8 +66,8 @@ Start state: fresh Iron Man (`conductor/saves/fresh-lumbridge.sav` shape), Lumbr
 | 3 | `melee40` | Att/Def 20, Al Kharid, 410+ coins | Att >= 40 and Def >= 40 | 1,190 (Steel scimitar: 1,187 and 1,186 measured on conductor4w6; Mithril 1,473, coins phase included) | -0.4k (Steel scimitar 400, 10 toll) | Str ~25, HP ~45 |
 | 4 | `tools-food` | Fishing 20+, Cooking 25+, melee 40, ~230 coins, feathers banked at Al Kharid | Fishing >= 60, Cooking >= 55, 50 trout/salmon banked | 2,560 (measured on conductor4w6 from the end of leg 3: 232 bank-start, 91 axe, 178 rod, 1,112 fishing, 945 cook/bank) | -0.23k (steel axe 200, rod 5, 10 toll each way) | Cooking 55 |
 | 5 | `thieving99` | 50 banked trout/salmon, combat 5+ | Thieving 99 and 60k coins banked | 7,575 (50.5 gm, roadmap Thieving row; 12 gm of it is coins) | +60k | none |
-| 6 | `waterfall-armour` | combat 40+, Thieving 99 | armour and runes in pack (plan's own) | 1,800 est | -~1k est | none |
-| 7 | `waterfall-quest` | prep done | `questDone('waterfall')` | 2,400 (8 min second pass, analysis section 3) | 0 | Att 343,750, Str 343,750 (Att/Str 83, `wiki/quests/README.md`) |
+| 6 | `waterfall-armour` | combat 40+, Thieving 99 | the four armour pieces held (plan's own `until`) | 731 (conductor4w4, `lib:route5-before-waterfall`, 2026-12-21) | -~13k | none |
+| 7 | `waterfall-quest` | prep done | `questDone('waterfall')` | 4,977 (conductor4w4, 2026-12-21; ~870 Golrie cellar fights, ~530 dungeon fights at combat ~50) | 0 | Att 343,750, Str 343,750 (Att/Str 83, `wiki/quests/README.md`) |
 | 8 | `catherby-swordfish` | Fishing 60+, Cooking 55+, combat 5 | Fishing >= 91 | 8,640 (Fishing 68-91 +466.5k in 48 gm, roadmap Fishing row) | -0.1k harpoon | Cooking to ~93 |
 | 9 | `catherby-shark-fallback` | Fishing 91 | Fishing >= 99 and Cooking >= 99 | 4,230 (91-99 in 28.2 gm; conductor4 live: one 979 s wall run, 92 -> 99 and 81 -> 99) | 0 | banks sharks (Slayer food, section 3) |
 | 10 | `fm-wc-99` | combat 45+ (Waterfall gives ~70), 201 coins | FM 99 and WC 99 | 7,800 (52 gm, analysis section 2; WC 900k + FM 852k) | -201 | none (WC/FM both 99) |
@@ -260,7 +260,7 @@ enough: a plan that has never run from a conductor5-shaped start, or a MISSING p
 | ID | Leg | Why unproven | Save (existing in `conductor/saves/`, or to build) |
 |---|---|---|---|
 | P0 | unit audit | section 0: confirm per-wh units on 3 more logs before any rate is trusted | none (read `ndjson` logs) |
-| P1 | 6-7 Waterfall | 20 runs / 7 ok in conductor4; first pass 99 min; prep lives in `waterfall-armour` + `lib/waterfall.ts` | existing `waterfall-start`, `waterfall-island`, `waterfall-pillars`, `waterfall-tomb`; build `route5-before-waterfall` (Att/Def 40, 1k coins) |
+| P1 (**proven 2026-12-21, 2da93eb88: 5,708 ticks, both plans done first time**) | 6-7 Waterfall | 20 runs / 7 ok in conductor4; first pass 99 min; prep lives in `waterfall-armour` + `lib/waterfall.ts` | existing `waterfall-start`, `waterfall-island`, `waterfall-pillars`, `waterfall-tomb`; build `route5-before-waterfall` (Att/Def 40, 1k coins) |
 | P2 | 36 prayer-99, 31 Dragon longsword | arm A is on a worker only; conductor4's run was in progress; 6 failed `buy-dragon-longsword` | existing `ranged95-magic-bow`, `slayer-c70`; build `route5-dl-ready` (Dramen staff, 100k, mithril set, Att 60+, Zanaris) |
 | P3 | 20-22 KS, EW | KS died at combat 55 (Att 40/Str 47/Def 40); EW 5/8 failed | built `route5-before-ks` (Att/Str 83, Def 40, HP 50, mithril/adamant worn, sharks + pickaxe + 60k banked); `ks-prep`, `knights-sword`, `ew-prep`, `elemental-workshop` proven from it (leg 22 gains an `ew-prep` step before `elemental-workshop`) |
 | P4 | 26 Lost City | 3/8 failed; Dramen staff lost once | existing `lost-city-start`; build `route5-lost-city` (Crafting 31, WC 36, combat 70) |
@@ -310,7 +310,7 @@ export default defineRoute({
           maxTicks: 13_000, shadow: 'full' },
         { name: 'waterfall', plan: 'waterfall-quest',
           prep: [{ name: 'waterfall-armour', task: 'plan:waterfall-armour',
-                   until: v => v.questDone('waterfall') || v.inv(/mithril|adamant/i) > 0 }],
+                   until: v => v.questDone('waterfall') || <waterfall-armour's own until: all four pieces held> }],
           until: v => v.questDone('waterfall'),
           requires: { 'Att/Def 40': v => lvl(v, 'Attack', 40) && lvl(v, 'Defence', 40) },
           maxTicks: 8_000, shadow: 'full' },
