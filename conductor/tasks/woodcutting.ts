@@ -1,15 +1,12 @@
 import { z } from 'zod/v4';
-import type { NearbyLoc } from '../../sdk/types';
 import { CHOP_OPTION, CHOP_WAIT_TICKS, chop } from '../actions/chop';
 import { drop } from '../actions/drop';
-import { log, type Op } from '../core/op';
-import { areaWatchReport, type AreaWatch, newAreaWatch, outsideSighting } from '../lib/area-watch';
-import { AreaSchema, inArea, refuseArea, returnToAreaStep, WALK_TO_AREA_SILENT_TICKS } from '../lib/area';
-import { UNDER_ATTACK_NOTE, underAttackGuard } from '../lib/interrupts';
+import { AreaSchema, refuseArea } from '../lib/area';
+import { counted, gathering, type GatherMemory } from '../lib/gather';
+import { UNDER_ATTACK_NOTE } from '../lib/interrupts';
 import { refuseSkillLevel, stopWhenFullStep } from '../lib/preflight';
 import { failStreak } from '../lib/streak';
-import { defineTask, type Outcome, type TaskContext } from '../lib/task';
-import { waitForRespawn } from '../lib/respawn';
+import { defineTask, type TaskContext } from '../lib/task';
 import { countItems, TICK_MS } from '../lib/util';
 
 // Each tree drops exactly one log item; dropping by that exact name keeps other *logs items safe.
@@ -35,13 +32,6 @@ const CHOP_FAILS = failStreak({
     worstTicks: CHOP_WAIT_TICKS,
     what: 'chops',
 });
-/**
- * The watchdog outlasts the chop streak (one more chop wait covers the sends between them and slow ticks), the
- * no-tree give-up and the engine default (90s), so a full respawn wait is not a stall.
- */
-const SILENT = [CHOP_FAILS, WALK_TO_AREA_SILENT_TICKS, NO_TREE_GIVE_UP_TICKS];
-/** The longest legitimate step is a walk back to a far area; the engine default (120s) can be shorter. */
-const STEP_TIMEOUT_MS = 300_000;
 
 const Params = z.object({
     tree: z
@@ -60,47 +50,25 @@ const Params = z.object({
 });
 
 type WoodcuttingParams = z.infer<typeof Params>;
-interface WoodcuttingMemory {
-    /** The tick the bot first found no tree to chop, until it finds one again. */
-    noTreeSinceTick: number | null;
-    /** Idle ticks and the ones with a tree in view outside the area (diagnostic, lib/area-watch.ts). */
-    areaWatch: AreaWatch;
-}
-type Ctx = TaskContext<WoodcuttingParams, WoodcuttingMemory>;
+type Ctx = TaskContext<WoodcuttingParams, GatherMemory>;
 
 const logsHeld = (ctx: Ctx) => countItems(ctx.state(), TREES[ctx.params.tree].logs);
 const fullWithoutLogs = (ctx: Ctx) => ({ fail: `inventory full with no ${ctx.params.tree} logs` });
 
-/**
- * A tree of the task's kind the bot can chop now. Only trees inside the area, or return-to-area and
- * chop would trade the bot back and forth.
- */
-function choppable(params: WoodcuttingParams): (loc: NearbyLoc) => boolean {
-    const isTree = treeOfKind(params);
-    return t => isTree(t) && inArea(params.area, t);
-}
-
-/** A tree of the task's kind the bot could chop, wherever it stands. */
-function treeOfKind(params: WoodcuttingParams): (loc: NearbyLoc) => boolean {
-    const { pattern } = TREES[params.tree];
-    return t => pattern.test(t.name) && t.reachable === true && t.options.some(o => CHOP_OPTION.test(o));
-}
-
-/** No tree to chop (stumps count as none): wait for a respawn, failing after NO_TREE_GIVE_UP_TICKS with none. */
-function* waitForTree(ctx: Ctx): Op<Outcome> {
-    const isChoppable = choppable(ctx.params);
-    return yield* waitForRespawn(ctx, {
-        since: { get: () => ctx.memory.noTreeSinceTick, set: t => (ctx.memory.noTreeSinceTick = t) },
-        giveUpTicks: NO_TREE_GIVE_UP_TICKS,
-        label: 'tree respawn',
-        until: s => s.nearbyLocs.some(isChoppable),
-        log: `no ${ctx.params.tree} available, waiting for a respawn`,
-        watch: ctx.memory.areaWatch,
-        seen: s => outsideSighting(s, ctx.params.area, s.nearbyLocs, treeOfKind(ctx.params)),
-        target: ctx.params.tree,
-        area: ctx.params.area,
-    });
-}
+const trees = gathering<WoodcuttingParams>({
+    step: 'chop',
+    isTarget:
+        ({ tree }) =>
+        t =>
+            TREES[tree].pattern.test(t.name) && t.reachable === true && t.options.some(o => CHOP_OPTION.test(o)),
+    target: ({ tree }) => tree,
+    giveUpTicks: () => NO_TREE_GIVE_UP_TICKS,
+    maxGiveUpTicks: NO_TREE_GIVE_UP_TICKS,
+    streaks: [CHOP_FAILS],
+    *take(ctx, tree) {
+        return yield* counted(ctx, CHOP_FAILS, 'chop', yield* chop(ctx, tree, TREES[ctx.params.tree].logs));
+    },
+});
 
 export default defineTask({
     name: 'woodcutting',
@@ -122,12 +90,7 @@ export default defineTask({
         'Unverified: Varrock oaks at (3190,3458); Draynor willows at (3087,3235), with dark wizards nearby.',
     ],
     params: Params,
-    diagnostics: ctx => areaWatchReport(ctx.memory.areaWatch, ctx.params.area),
-    memory: (): WoodcuttingMemory => ({ noTreeSinceTick: null, areaWatch: newAreaWatch() }),
-    // Chopping a tree cancels auto-retaliate, so a bot under attack must not touch one.
-    guards: [underAttackGuard],
-    stepTimeoutMs: STEP_TIMEOUT_MS,
-    silent: SILENT,
+    ...trees.task,
 
     preflight(ctx) {
         const s = ctx.state();
@@ -150,25 +113,6 @@ export default defineTask({
                 }
             },
         },
-        returnToAreaStep<WoodcuttingParams>(params => params.area),
-        {
-            name: 'chop',
-            when: () => true,
-            *run(ctx) {
-                const tree = ctx
-                    .state()
-                    .nearbyLocs.filter(choppable(ctx.params))
-                    .sort((x, y) => x.distance - y.distance)[0];
-                if (!tree) return yield* waitForTree(ctx);
-                ctx.memory.noTreeSinceTick = null;
-                const chopped = yield* chop(ctx, tree, TREES[ctx.params.tree].logs);
-                if (chopped.ok) {
-                    CHOP_FAILS.clear(ctx);
-                    return;
-                }
-                yield* log(`chop failed: ${chopped.message}`);
-                return CHOP_FAILS.miss(ctx, chopped.message);
-            },
-        },
+        ...trees.steps,
     ],
 });

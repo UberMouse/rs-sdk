@@ -1,13 +1,10 @@
 import { z } from 'zod/v4';
-import type { NearbyLoc } from '../../sdk/types';
 import { PICK_OPTION, PICK_WAIT_TICKS, pick } from '../actions/pick';
-import { log, type Op } from '../core/op';
-import { areaWatchReport, type AreaWatch, newAreaWatch, outsideSighting } from '../lib/area-watch';
-import { AreaSchema, inArea, refuseArea, returnToAreaStep, WALK_TO_AREA_SILENT_TICKS } from '../lib/area';
-import { UNDER_ATTACK_NOTE, underAttackGuard } from '../lib/interrupts';
+import { AreaSchema, refuseArea } from '../lib/area';
+import { counted, gathering, type GatherMemory } from '../lib/gather';
+import { UNDER_ATTACK_NOTE } from '../lib/interrupts';
 import { failStreak } from '../lib/streak';
-import { defineTask, type Outcome, type TaskContext } from '../lib/task';
-import { waitForRespawn } from '../lib/respawn';
+import { defineTask, type TaskContext } from '../lib/task';
 import { countItems, exactName, ticksToSeconds } from '../lib/util';
 
 /** Ticks with no pickable loc at all before failing (40 s); above flax's 10-tick respawn (pickables.rs2 loc_del(10)). */
@@ -29,10 +26,6 @@ const GONE_FAILS = failStreak({
     limit: GONE_FAIL_LIMIT,
     worstTicks: PICK_WAIT_TICKS,
 });
-/** The watchdog outlasts the fail streaks, the no-loc wait and the walks back to the area. */
-const SILENT = [PICK_FAILS, GONE_FAILS, WALK_TO_AREA_SILENT_TICKS, NO_LOC_GIVE_UP_TICKS];
-/** The longest legitimate step is a walk back to a far area; the engine default (120s) can be shorter. */
-const STEP_TIMEOUT_MS = 300_000;
 
 const Params = z.object({
     loc: z
@@ -62,43 +55,30 @@ const Params = z.object({
 });
 
 type PickParams = z.infer<typeof Params>;
-interface PickMemory {
-    /** The tick the bot first found nothing to pick, until it finds something again. */
-    noLocSinceTick: number | null;
-    /** Idle ticks and the ones with a plant in view outside the area (diagnostic, lib/area-watch.ts). */
-    areaWatch: AreaWatch;
-}
-type Ctx = TaskContext<PickParams, PickMemory>;
+type Ctx = TaskContext<PickParams, GatherMemory>;
 
 const held = (ctx: Ctx) => countItems(ctx.state(), exactName(ctx.params.item));
 
-/** A loc of the task's kind the bot can pick now, inside the area when there is one. */
-function pickable(params: PickParams): (loc: NearbyLoc) => boolean {
-    const isPlant = plantOfKind(params);
-    return l => isPlant(l) && inArea(params.area, l);
-}
-
-/** A loc of the task's kind the bot could pick, wherever it stands. */
-function plantOfKind(params: PickParams): (loc: NearbyLoc) => boolean {
-    const name = exactName(params.loc);
-    return l => name.test(l.name) && l.reachable === true && l.options.some(o => PICK_OPTION.test(o));
-}
-
-/** Nothing to pick: wait for a respawn, failing after NO_LOC_GIVE_UP_TICKS with none. */
-function* waitForPlant(ctx: Ctx): Op<Outcome> {
-    const isPickable = pickable(ctx.params);
-    return yield* waitForRespawn(ctx, {
-        since: { get: () => ctx.memory.noLocSinceTick, set: t => (ctx.memory.noLocSinceTick = t) },
-        giveUpTicks: NO_LOC_GIVE_UP_TICKS,
-        label: 'respawn',
-        until: s => s.nearbyLocs.some(isPickable),
-        log: `no ${ctx.params.loc} to pick, waiting for a respawn`,
-        watch: ctx.memory.areaWatch,
-        seen: s => outsideSighting(s, ctx.params.area, s.nearbyLocs, plantOfKind(ctx.params)),
-        target: ctx.params.loc,
-        area: ctx.params.area,
-    });
-}
+const plants = gathering<PickParams>({
+    step: 'pick',
+    isTarget: params => {
+        const name = exactName(params.loc);
+        return l => name.test(l.name) && l.reachable === true && l.options.some(o => PICK_OPTION.test(o));
+    },
+    target: params => params.loc,
+    giveUpTicks: () => NO_LOC_GIVE_UP_TICKS,
+    maxGiveUpTicks: NO_LOC_GIVE_UP_TICKS,
+    streaks: [PICK_FAILS, GONE_FAILS],
+    *take(ctx, plant) {
+        const picked = yield* pick(ctx, plant, exactName(ctx.params.item));
+        if (!picked.ok && picked.reason === 'gone') {
+            PICK_FAILS.clear(ctx);
+            return GONE_FAILS.missWith(ctx, `${GONE_FAIL_LIMIT} plants in a row vanished before they were picked`);
+        }
+        GONE_FAILS.clear(ctx);
+        return yield* counted(ctx, PICK_FAILS, 'pick', picked);
+    },
+});
 
 export default defineTask({
     name: 'pick',
@@ -112,12 +92,7 @@ export default defineTask({
         "Seers' Village flax field: `area` {x:2743,z:3445,radius:10} (the field spans x 2732-2755, z 3433-3456); verified.",
     ],
     params: Params,
-    diagnostics: ctx => areaWatchReport(ctx.memory.areaWatch, ctx.params.area),
-    memory: (): PickMemory => ({ noLocSinceTick: null, areaWatch: newAreaWatch() }),
-    // Interacting with a loc cancels auto-retaliate, so a bot under attack must not touch one.
-    guards: [underAttackGuard],
-    stepTimeoutMs: STEP_TIMEOUT_MS,
-    silent: SILENT,
+    ...plants.task,
 
     preflight: ctx => refuseArea(ctx.params.area),
 
@@ -138,34 +113,6 @@ export default defineTask({
             when: ctx => ctx.params.count !== undefined && ctx.inventoryFull(),
             run: ctx => ({ fail: `inventory full with ${held(ctx)} of ${ctx.params.count} ${ctx.params.item}` }),
         },
-        returnToAreaStep<PickParams>(params => params.area),
-        {
-            name: 'pick',
-            when: () => true,
-            *run(ctx) {
-                const loc = ctx
-                    .state()
-                    .nearbyLocs.filter(pickable(ctx.params))
-                    .sort((x, y) => x.distance - y.distance)[0];
-                if (!loc) return yield* waitForPlant(ctx);
-                ctx.memory.noLocSinceTick = null;
-                const picked = yield* pick(ctx, loc, exactName(ctx.params.item));
-                if (picked.ok) {
-                    PICK_FAILS.clear(ctx);
-                    GONE_FAILS.clear(ctx);
-                    return;
-                }
-                if (picked.reason === 'gone') {
-                    PICK_FAILS.clear(ctx);
-                    return GONE_FAILS.missWith(
-                        ctx,
-                        `${GONE_FAIL_LIMIT} plants in a row vanished before they were picked`,
-                    );
-                }
-                GONE_FAILS.clear(ctx);
-                yield* log(`pick failed: ${picked.message}`);
-                return PICK_FAILS.miss(ctx, picked.message);
-            },
-        },
+        ...plants.steps,
     ],
 });

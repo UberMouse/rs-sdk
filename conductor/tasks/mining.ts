@@ -1,24 +1,13 @@
 import { z } from 'zod/v4';
-import type { NearbyLoc } from '../../sdk/types';
 import { drop, dropOres } from '../actions/drop';
 import { MINE_OPTION, MINE_WAIT_TICKS, mine } from '../actions/mine';
-import { log, type Op } from '../core/op';
-import { areaWatchReport, type AreaWatch, newAreaWatch, outsideSighting } from '../lib/area-watch';
-import {
-    type Area,
-    AreaSchema,
-    inArea,
-    refuseArea,
-    returnToAreaStep,
-    walkToArea,
-    WALK_TO_AREA_SILENT_TICKS,
-} from '../lib/area';
-import { UNDER_ATTACK_NOTE, underAttackGuard } from '../lib/interrupts';
+import { type Area, AreaSchema, refuseArea, walkToArea } from '../lib/area';
+import { counted, gathering, type GatherMemory } from '../lib/gather';
+import { UNDER_ATTACK_NOTE } from '../lib/interrupts';
 import { refuseSkillLevel, stopWhenFullStep } from '../lib/preflight';
 import { ESSENCE_ROCK_SPOTS, inEssenceMine, nearestPoint } from '../lib/runecraft';
 import { failStreak } from '../lib/streak';
-import { defineTask, type Outcome, type TaskContext } from '../lib/task';
-import { waitForRespawn } from '../lib/respawn';
+import { defineTask, type TaskContext } from '../lib/task';
 import { countItems, exactName, findSkill, ticksToSeconds } from '../lib/util';
 
 /**
@@ -93,15 +82,6 @@ const MINE_FAILS = failStreak({
     worstTicks: MINE_WAIT_TICKS,
     what: 'attempts',
 });
-/**
- * The watchdog window (defineTask derives it from these) outlasts the slowest accepted rock's give-up
- * (adamantite), so a full respawn wait is not reported as a stall, and the mine fail streak. The
- * give-up is in game ticks and the window is wall-clock, so the margin assumes the local tick length
- * (TICK_MS); a slower-ticking server could fire the watchdog before the slowest give-up.
- */
-const SILENT = [giveUpTicksFor(ROCKS.adamantite.respawnTicks), MINE_FAILS, WALK_TO_AREA_SILENT_TICKS];
-/** The longest legitimate step is a walk back to a far area; the engine default (120s) can be shorter. */
-const STEP_TIMEOUT_MS = 300_000;
 
 const Params = z.object({
     rock: z
@@ -121,13 +101,7 @@ const Params = z.object({
 });
 
 type MiningParams = z.infer<typeof Params>;
-interface MiningMemory {
-    /** The tick the bot first found no rock to mine, until it finds one again. */
-    noRockSinceTick: number | null;
-    /** Idle ticks and the ones with a rock in view outside the area (diagnostic, lib/area-watch.ts). */
-    areaWatch: AreaWatch;
-}
-type Ctx = TaskContext<MiningParams, MiningMemory>;
+type Ctx = TaskContext<MiningParams, GatherMemory>;
 
 interface Derived {
     rocks: RockName[];
@@ -160,41 +134,6 @@ function derive(params: MiningParams): Derived {
 
 const oresHeld = (ctx: Ctx) => countItems(ctx.state(), derive(ctx.params).orePattern);
 
-/**
- * A rock of the listed types the bot can mine now. Only rocks inside the area, or return-to-area and
- * mine would trade the bot back and forth; mined-out rocks keep their Mine option, so they are told
- * apart by loc id.
- */
-function minable(params: MiningParams): (loc: NearbyLoc) => boolean {
-    const isRock = rockOfKind(params);
-    return r => isRock(r) && inArea(params.area, r);
-}
-
-/** A rock of the listed types the bot could mine, wherever it stands. */
-function rockOfKind(params: MiningParams): (loc: NearbyLoc) => boolean {
-    const { ids } = derive(params);
-    return r => ids.has(r.id) && r.reachable === true && r.options.some(o => MINE_OPTION.test(o));
-}
-
-/** No minable rock (mined-out rocks count as none): wait for a respawn in chunks, until the give-up. */
-function* waitForRock(ctx: Ctx): Op<Outcome> {
-    const d = derive(ctx.params);
-    const label = d.rocks.join('/');
-    const isMinable = minable(ctx.params);
-    return yield* waitForRespawn(ctx, {
-        since: { get: () => ctx.memory.noRockSinceTick, set: t => (ctx.memory.noRockSinceTick = t) },
-        giveUpTicks: d.giveUpTicks,
-        label: 'rock respawn',
-        until: s => s.nearbyLocs.some(isMinable),
-        log: `no ${label} rock available, waiting for a respawn`,
-        watch: ctx.memory.areaWatch,
-        seen: s => outsideSighting(s, ctx.params.area, s.nearbyLocs, rockOfKind(ctx.params)),
-        chunkTicks: RESPAWN_CHUNK_TICKS,
-        target: `${label} rock`,
-        area: ctx.params.area,
-    });
-}
-
 /** Within this many tiles of a rock cluster's rock the bot sees it (walkToArea stops 2 tiles short). */
 const ESSENCE_SPOT_RADIUS = 3;
 
@@ -210,6 +149,38 @@ function essenceSpotToWalkTo(ctx: Ctx): Area | null {
     const spot = nearestPoint(ctx, ESSENCE_ROCK_SPOTS);
     return ctx.distanceTo(spot.x, spot.z) > ESSENCE_SPOT_RADIUS ? { ...spot, radius: ESSENCE_SPOT_RADIUS } : null;
 }
+
+const rocks = gathering<MiningParams>({
+    step: 'mine',
+    // Mined-out rocks keep their Mine option, so they are told apart by loc id.
+    isTarget: params => {
+        const { ids } = derive(params);
+        return r => ids.has(r.id) && r.reachable === true && r.options.some(o => MINE_OPTION.test(o));
+    },
+    target: params => `${derive(params).rocks.join('/')} rock`,
+    giveUpTicks: params => derive(params).giveUpTicks,
+    maxGiveUpTicks: giveUpTicksFor(ROCKS.adamantite.respawnTicks),
+    chunkTicks: RESPAWN_CHUNK_TICKS,
+    streaks: [MINE_FAILS],
+    // Drop as you go: the drop is sent in the same tick as the next click and costs no swing, so the inventory rarely
+    // fills. This also drops ore held from before the run.
+    *before(ctx) {
+        if (ctx.params.onFull === 'drop') yield* dropOres(ctx, derive(ctx.params).orePattern);
+    },
+    seek(ctx) {
+        const spot = essenceSpotToWalkTo(ctx);
+        return (
+            spot &&
+            function* () {
+                const failure = yield* walkToArea(ctx, spot);
+                return failure ? { fail: failure } : undefined;
+            }
+        );
+    },
+    *take(ctx, rock) {
+        return yield* counted(ctx, MINE_FAILS, 'mine', yield* mine(ctx, rock, derive(ctx.params).orePattern));
+    },
+});
 
 export default defineTask({
     name: 'mining',
@@ -237,12 +208,7 @@ export default defineTask({
         'SE Varrock mine at (3285,3365): copper and tin.',
     ],
     params: Params,
-    diagnostics: ctx => areaWatchReport(ctx.memory.areaWatch, ctx.params.area),
-    memory: (): MiningMemory => ({ noRockSinceTick: null, areaWatch: newAreaWatch() }),
-    // Mining a rock cancels auto-retaliate, so a bot under attack must not touch one.
-    guards: [underAttackGuard],
-    stepTimeoutMs: STEP_TIMEOUT_MS,
-    silent: SILENT,
+    ...rocks.task,
 
     preflight(ctx) {
         const s = ctx.state();
@@ -287,36 +253,6 @@ export default defineTask({
                 }
             },
         },
-        returnToAreaStep<MiningParams>(params => params.area),
-        {
-            name: 'mine',
-            when: () => true,
-            *run(ctx) {
-                const d = derive(ctx.params);
-                const rock = ctx
-                    .state()
-                    .nearbyLocs.filter(minable(ctx.params))
-                    .sort((x, y) => x.distance - y.distance)[0];
-                // Drop as you go: the drop is sent in the same tick as the next click and costs no swing, so
-                // the inventory rarely fills. This also drops ore held from before the run.
-                if (ctx.params.onFull === 'drop') yield* dropOres(ctx, d.orePattern);
-                if (!rock) {
-                    const spot = essenceSpotToWalkTo(ctx);
-                    if (spot) {
-                        const failure = yield* walkToArea(ctx, spot);
-                        return failure ? { fail: failure } : undefined;
-                    }
-                    return yield* waitForRock(ctx);
-                }
-                ctx.memory.noRockSinceTick = null;
-                const mined = yield* mine(ctx, rock, d.orePattern);
-                if (mined.ok) {
-                    MINE_FAILS.clear(ctx);
-                    return;
-                }
-                yield* log(`mine failed: ${mined.message}`);
-                return MINE_FAILS.miss(ctx, mined.message);
-            },
-        },
+        ...rocks.steps,
     ],
 });
