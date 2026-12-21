@@ -10,6 +10,7 @@ import {
     type GroundWatch,
     KILL_LOOT_WINDOW_TICKS,
     LOOT_RADIUS,
+    LOOT_SKIP_TICKS,
     type Site,
 } from './params';
 import { fighting, inRange, npcDead, targetEnded } from './targets';
@@ -201,6 +202,19 @@ export const unlootable = (ctx: Ctx) => (ctx.inventoryFull() ? lootItems(ctx).fi
 
 /** The tag of every loot skip log line (`[loot-skip]`). */
 export const LOOT_SKIP_TAG = '[loot-skip]';
+
+/** The `[loot-skip]` lines for wanted items the full pack leaves on the ground, each item once per `LOOT_SKIP_TICKS`. */
+export function skippedLootLines(ctx: Ctx): string[] {
+    const tick = ctx.state().tick;
+    const lines: string[] = [];
+    for (const i of unlootable(ctx)) {
+        const key = lootKey(i);
+        if ((ctx.memory.lootSkipLogged.get(key) ?? -Infinity) > tick) continue;
+        ctx.memory.lootSkipLogged.set(key, tick + LOOT_SKIP_TICKS);
+        lines.push(`${LOOT_SKIP_TAG} ${i.name} at ${i.x},${i.z}: pack full, no room`);
+    }
+    return lines;
+}
 
 /** Wanted ground items in reach whatever the pack holds, nearest first. */
 export function lootItems(ctx: Ctx) {

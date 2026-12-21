@@ -2464,7 +2464,7 @@ const fullWithFood = (w: World) => {
 describe('combat: loot with a full pack', () => {
     test('a full pack with wanted loot in reach fails, naming the item, once the fight is over', async () => {
         const r = await simulate(combat, {
-            params: { ...PARAMS, loot: ['Feather'] },
+            params: { ...PARAMS, loot: ['Feather'], lootMakeRoom: 'fail' },
             timeline: fightThenGone(8, (w, i) => (i >= 4 ? full(w) : w)),
         });
         expect(r.result.status).toBe('failed');
@@ -2512,6 +2512,18 @@ describe('combat: loot with a full pack', () => {
         });
         expect(stack.sends).toContain('take Feather');
         expect(stack.result.code).not.toBe('pack-full-loot');
+    });
+
+    test('the default ignores a full pack: no failure, a rate-limited [loot-skip] line per item', async () => {
+        const r = await simulate(combat, {
+            params: { ...PARAMS, loot: ['Feather'] },
+            timeline: fightThenGone(8, (w, i) => (i >= 4 ? full(w) : w)),
+            stops: [{ kind: 'ticks', amount: 40 }] as unknown as StopCondition[],
+        });
+        expect(r.result.code).not.toBe('pack-full-loot');
+        const lines = r.events.filter(e => JSON.stringify(e).includes('[loot-skip] Feather at'));
+        expect(lines.length).toBeGreaterThan(0);
+        expect(lines.length).toBeLessThan(4);
     });
 });
 

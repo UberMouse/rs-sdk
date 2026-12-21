@@ -338,7 +338,7 @@
                 "enum": ["continue", "stop"]
             },
             "lootMakeRoom": {
-                "default": "fail",
+                "default": "ignore",
                 "type": "string",
                 "enum": ["fail", "eat", "drop-junk", "ignore"]
             },

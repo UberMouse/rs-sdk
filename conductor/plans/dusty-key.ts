@@ -48,6 +48,7 @@ export default definePlan({
                 weapon: 'Adamant longsword',
                 food: ['Swordfish'],
                 loot: ['Jail key'],
+                lootMakeRoom: 'eat',
                 area: { x: 2932, z: 9696, radius: 6 },
                 respawnWaitTicks: 40,
             },

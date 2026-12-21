@@ -155,6 +155,7 @@ export default questSteps(ID, {
                     allowMaxed: true,
                     food: FOOD,
                     loot: ['Bronze axe', 'Iron axe'],
+                    lootMakeRoom: 'eat',
                     maxLevelGap: 60,
                 },
                 until: hasAxe,

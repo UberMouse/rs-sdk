@@ -470,13 +470,13 @@ export const Params = z
             ),
         lootMakeRoom: z
             .enum(['fail', 'eat', 'drop-junk', 'ignore'])
-            .default('fail')
+            .default('ignore')
             .describe(
                 'What to do, with `onFull` `continue`, when a wanted ground item lies in reach, the pack has no free slot and ' +
                     'no held stack to add it to (a full pack still takes stackable loot already held). `fail` ends the run ' +
-                    '`failed` (code `pack-full-loot`) once the fight is over. `eat` eats one `food` item to free a slot. ' +
+                    '`failed` (code `pack-full-loot`) once the fight is over. `ignore` (default) keeps fighting with the loot left on the ground, logging a rate-limited `[loot-skip]` line. `eat` eats one `food` item to free a slot. ' +
                     '`drop-junk` drops one item matching `lootJunk`. Either fails the same way when it has nothing to give up. ' +
-                    '`ignore` keeps fighting with the loot left on the ground. Each skipped item logs a `[loot-skip]` line.',
+                    'Each skipped item logs a `[loot-skip]` line.',
             ),
         lootJunk: z
             .array(z.string().trim().min(1))
@@ -512,6 +512,8 @@ export interface CombatMemory {
     noAmmoSinceTick: number | null;
     /** Ground items (`lootKey`) a pickup failed on, with the tick they are skippable until. */
     lootSkipped: Map<string, number>;
+    /** Ground items (`lootKey`) a `[loot-skip]` pack-full line was logged for, with the tick it may be logged again. */
+    lootSkipLogged: Map<string, number>;
     /** Ownership guess for ground items: see `observeGround`. */
     ground: GroundWatch;
     /** The NPC the Magic step is casting at, and the casts so far. */

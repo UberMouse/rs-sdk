@@ -158,6 +158,7 @@ export default questPlan(ID, {
                 area: { x: 3254, z: 3236, radius: 20 },
                 food: FOOD,
                 loot: ['Goblin mail'],
+                lootMakeRoom: 'eat',
                 skill: 'Strength',
                 allowMaxed: true,
             },

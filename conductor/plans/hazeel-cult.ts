@@ -112,6 +112,7 @@ export default questSteps(ID, {
                 food: ['Swordfish'],
                 eatBelow: 0.5,
                 loot: ['Carnillean armour'],
+                lootMakeRoom: 'eat',
                 maxLevelGap: 60,
             },
             until: hasArmour,

@@ -154,7 +154,14 @@ export default questSteps(ID, {
             }),
         ),
         fight('bats', 'Giant bat', [2752, 3403, 8], [lit.some, bones.none, exc.none], {
-            p: { loot: ['Bat bones'], food: FOOD, respawnWaitTicks: 100, skill: 'Strength', allowMaxed: true },
+            p: {
+                loot: ['Bat bones'],
+                lootMakeRoom: 'eat',
+                food: FOOD,
+                respawnWaitTicks: 100,
+                skill: 'Strength',
+                allowMaxed: true,
+            },
             until: bones.some,
             max: 6,
         }),

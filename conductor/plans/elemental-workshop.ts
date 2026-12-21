@@ -274,6 +274,7 @@ export default questSteps(ID, {
                             p: {
                                 food: ['Shark', 'Swordfish', 'Lobster'],
                                 loot: ['Elemental ore'],
+                                lootMakeRoom: 'eat',
                                 maxLevelGap: 25,
                                 respawnWaitTicks: 40,
                             },

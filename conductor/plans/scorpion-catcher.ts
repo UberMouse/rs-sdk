@@ -179,7 +179,7 @@ export default questSteps(ID, {
                 }),
                 use('cell', 'Jail key', 'Door', [2930, 9690], [jail.some, not(cellOpen)], { on: [2931, 9690] }),
                 fight('jailer', 'Jailer', [2933, 9693, 6], [jail.none, not(gateOpened)], {
-                    p: { food: ['Swordfish'], loot: ['Jail key'] },
+                    p: { food: ['Swordfish'], loot: ['Jail key'], lootMakeRoom: 'eat' },
                     until: jail.some,
                     skip: 4,
                 }),

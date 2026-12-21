@@ -74,6 +74,7 @@ import {
     observed,
     observeGround,
     packBlocksLoot,
+    skippedLootLines,
     unlootable,
     wantedGroundItems,
 } from './combat/loot';
@@ -223,6 +224,7 @@ export default defineTask({
         noAmmoSinceTick: null,
         xpMark: null,
         lootSkipped: new Map(),
+        lootSkipLogged: new Map(),
         castTarget: null,
         fought: false,
         levelUpClickedAtTick: null,
@@ -704,6 +706,7 @@ export default defineTask({
                 observeGround(ctx, state);
                 settleKill(ctx, state);
                 notePackFull(ctx);
+                for (const line of skippedLootLines(ctx)) yield* log(line);
                 forgetGoneCastTarget(ctx, state);
                 // Keep casting at the NPC the bot is already fighting; else pick a free one.
                 const engaged =
@@ -751,6 +754,7 @@ export default defineTask({
                 }
                 settleKill(ctx, state);
                 notePackFull(ctx);
+                for (const line of skippedLootLines(ctx)) yield* log(line);
                 if (fighting(state)) return yield* waitForKill(ctx);
                 ctx.memory.fightStartedAtTick = null;
 

@@ -191,6 +191,7 @@ export default questSteps(ID, {
                     allowMaxed: true,
                     food: FOOD,
                     loot: ['Golden key'],
+                    lootMakeRoom: 'eat',
                     maxLevelGap: 20,
                 },
                 until: gold.some,

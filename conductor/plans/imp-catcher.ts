@@ -48,7 +48,14 @@ export default questSteps('imp', {
                     return SPOTS[(i + SPOTS.length - 1) % SPOTS.length]!.name === last;
                 },
                 {
-                    p: { loot: BEADS, respawnWaitTicks: s.wait, skill: 'Strength', allowMaxed: true },
+                    p: {
+                        loot: BEADS,
+                        lootMakeRoom: 'eat',
+                        food: ['Swordfish'],
+                        respawnWaitTicks: s.wait,
+                        skill: 'Strength',
+                        allowMaxed: true,
+                    },
                     until: hasAll,
                     skip: 100,
                 },

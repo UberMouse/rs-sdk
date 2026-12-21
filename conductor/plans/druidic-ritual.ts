@@ -26,7 +26,7 @@ const atSanfewOrBelow = (v: PlanView) => {
 const hunt = (name: string, target: string, meat: string, area: { x: number; z: number; radius: number }) =>
     phase(
         combat,
-        { target, area, food: FOOD, loot: [meat], skill: 'Strength', allowMaxed: true },
+        { target, area, food: FOOD, loot: [meat], lootMakeRoom: 'eat', skill: 'Strength', allowMaxed: true },
         {
             name,
             when: v => v.inv(meat) === 0 && !anyEnch(v) && food(v) >= 3 && v.quest('druid') !== 'done',
