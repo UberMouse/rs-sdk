@@ -1,0 +1,223 @@
+// The Taverley herblore plan: which potion a batch is withdrawn for (Prayer and Fishing from Snape grass beside Attack and
+// Super attack from Eye of newt), and when the bot leaves the bank for Snape grass.
+import { describe, expect, test } from 'bun:test';
+import type { PlanView } from '../../lib/plan';
+import loop from '../../plans/herblore-loop';
+
+interface Opts {
+    inv?: Record<string, number>;
+    bank?: Record<string, number>;
+    x?: number;
+    z?: number;
+    free?: number;
+    last?: string;
+    lastStatus?: 'done' | 'failed';
+    herblore?: number;
+    /** Obj id of the grimy herbs held (default guam, 199). */
+    grimy?: number;
+    grassFails?: number;
+}
+const view = ({
+    inv = {},
+    bank = {},
+    x = 2947,
+    z = 3367,
+    free = 25,
+    last,
+    lastStatus = 'done',
+    herblore = 93,
+    grimy = 199,
+    grassFails = 0,
+}: Opts): PlanView =>
+    ({
+        state: {
+            player: { worldX: x, worldZ: z, level: 0, combatLevel: 125, combat: { inCombat: false } },
+            inventory: Object.entries(inv).map(([name, count]) => ({ name, count, id: name === 'Herb' ? grimy : 1 })),
+            equipment: [],
+        },
+        inv: (n: string) => inv[n] ?? 0,
+        bank: (n: string) => bank[n],
+        level: () => herblore,
+        free,
+        z,
+        x,
+        runs: () => 1,
+        count: (n: string) => (n === 'grass-failed' ? grassFails : 0),
+        within: (a: { x: number; z: number; radius?: number }) =>
+            Math.max(Math.abs(a.x - x), Math.abs(a.z - z)) <= (a.radius ?? 0),
+        last: last ? { phase: last, status: lastStatus, reason: '' } : null,
+        lastFailed: (...n: string[]) => !!last && lastStatus !== 'done' && (n.length === 0 || n.includes(last)),
+    }) as unknown as PlanView;
+const names = (v: PlanView) => loop.phases.filter(p => !p.when || p.when(v)).map(p => p.name);
+const first = (v: PlanView) => names(v)[0];
+const stocked = { 'Vial of water': 30, 'Eye of newt': 30 };
+const kit = { Swordfish: 2, Coins: 400 };
+const buyOf = (v: PlanView) => {
+    const ph = loop.phases.find(p => p.name === 'buy')!;
+    return (ph.params as (v: PlanView) => { buy: { item: string; count: number; maxUnitPrice?: number }[] })(v).buy;
+};
+const batchWithdraw = (name: string, v: PlanView) => {
+    const ph = loop.phases.find(p => p.name === name)!;
+    return (ph.params as (v: PlanView) => { withdraw: { item: string; count: number }[] })(v).withdraw.map(w => w.item);
+};
+
+describe('herblore-loop: the potion choice', () => {
+    test('a stock of Avantoe and Ranarr with Snape grass is withdrawn for Prayer and Fishing potions', () => {
+        const bank = { Avantoe: 15, 'Ranarr weed': 12, 'Snape grass': 27, ...stocked };
+        const v = view({ inv: kit, bank });
+        expect(first(v)).toBe('batch-snape');
+        expect(batchWithdraw('batch-snape', v)).toEqual(['Avantoe', 'Ranarr weed', 'Vial of water', 'Snape grass']);
+    });
+
+    test('the group with the most potions to make goes first, the best potion on a tie', () => {
+        const more = { Avantoe: 4, 'Snape grass': 4, 'Irit leaf': 14, 'Guam leaf': 14, ...stocked };
+        expect(first(view({ inv: kit, bank: more }))).toBe('batch-newt');
+        const tie = { Avantoe: 14, 'Snape grass': 14, 'Irit leaf': 14, ...stocked };
+        expect(first(view({ inv: kit, bank: tie }))).toBe('batch-snape');
+    });
+
+    test('Avantoe and Ranarr without grass are left banked: the grass bounds the potions, the newts do not', () => {
+        const bank = { Avantoe: 30, 'Ranarr weed': 30, 'Guam leaf': 30, ...stocked };
+        expect(first(view({ inv: kit, bank }))).toBe('batch-newt');
+        const noGrass = { Avantoe: 30, 'Ranarr weed': 30, ...stocked };
+        expect(names(view({ inv: kit, bank: noGrass }))).not.toContain('batch-snape');
+    });
+
+    test('Ranarr needs Herblore 38 and Avantoe 50 for their potions', () => {
+        const bank = { Avantoe: 30, 'Snape grass': 30, ...stocked };
+        expect(names(view({ inv: kit, bank, herblore: 49 }))).not.toContain('batch-snape');
+        expect(first(view({ inv: kit, bank, herblore: 50 }))).toBe('batch-snape');
+    });
+
+    test('a pack holding leaves with their secondary and Vials of water brews', () => {
+        expect(first(view({ inv: { Avantoe: 3, 'Snape grass': 3, 'Vial of water': 3 } }))).toBe('brew');
+        expect(first(view({ inv: { 'Guam leaf': 3, 'Eye of newt': 3, 'Vial of water': 3 } }))).toBe('brew');
+        expect(names(view({ inv: { Avantoe: 3, 'Eye of newt': 3, 'Vial of water': 3 } }))).not.toContain('brew');
+    });
+
+    test('grimy herbs in the pack are cleaned before a batch is withdrawn (the batch banks them grimy)', () => {
+        const bank = { Avantoe: 30, 'Snape grass': 30, ...stocked };
+        const v = view({ inv: { ...kit, Herb: 5 }, bank, free: 20 });
+        expect(names(v)).not.toContain('batch-snape');
+        expect(first(v)).toBe('clean');
+    });
+
+    test('too few Vials of water banked shops before withdrawing; Eye of newt only counts for the newt group', () => {
+        const bank = { Avantoe: 30, 'Snape grass': 30, 'Vial of water': 3 };
+        expect(first(view({ inv: { Swordfish: 2, Coins: 400 }, bank, free: 28 }))).toBe('buy');
+        const grassOnly = { Avantoe: 30, 'Snape grass': 30, 'Vial of water': 30 };
+        expect(first(view({ inv: kit, bank: grassOnly }))).toBe('batch-snape');
+    });
+
+    test('Jatix sells Eye of newt only for a stock of Irit and Guam leaves; Snape grass potions take 26 Vials', () => {
+        const snape = { Avantoe: 30, 'Snape grass': 30, 'Vial of water': 3 };
+        expect(buyOf(view({ bank: snape }))).toEqual([{ item: 'Vial', count: 26, maxUnitPrice: 3 }]);
+        const both = { ...snape, 'Irit leaf': 40, 'Eye of newt': 2 };
+        expect(buyOf(view({ bank: both })).map(b => [b.item, b.count])).toEqual([
+            ['Vial', 13],
+            ['Eye of newt', 13],
+        ]);
+        // Snape is the richest batch: few Irit leaves are not bought newts for.
+        const fewNewt = { ...snape, 'Irit leaf': 12, 'Eye of newt': 2 };
+        expect(buyOf(view({ bank: fewNewt })).map(b => [b.item, b.count])).toEqual([['Vial', 26]]);
+        // Snape richest with Vials stocked: nothing to buy, the batch is withdrawn.
+        const stockedSnape = { ...fewNewt, 'Vial of water': 30 };
+        expect(first(view({ inv: kit, bank: stockedSnape }))).toBe('batch-snape');
+        // No grass and zero newts banked: the Irit group is the only batch, so its newts are bought.
+        const noGrass = { 'Irit leaf': 30, 'Eye of newt': 0, 'Vial of water': 30 };
+        expect(first(view({ inv: { Swordfish: 2, Coins: 400 }, bank: noGrass, free: 28 }))).toBe('buy');
+        expect(first(view({ inv: { Swordfish: 2, Coins: 400 }, bank: snape, free: 28 }))).toBe('buy');
+    });
+
+    test('a batch is 9 leaves, 9 Vials and 9 secondaries: 27 slots', () => {
+        for (const g of ['batch-snape', 'batch-newt']) {
+            const ph = loop.phases.find(p => p.name === g)!;
+            const w = (ph.params as (v: PlanView) => { withdraw: { count: number }[] })(view({})).withdraw;
+            expect(w.map(i => i.count).slice(-2)).toEqual([9, 9]);
+            expect(w.every(i => i.count === 9)).toBe(true);
+        }
+    });
+});
+
+const trip = (o: Opts) => names(view({ inv: kit, ...o })).includes('grass');
+const count = (v: PlanView) => {
+    const ph = loop.phases.find(p => p.name === 'grass')!;
+    const p = (ph.params as (v: PlanView) => { items: { item: string; count: number }[]; area: object })(v);
+    return p.items[0]!.count;
+};
+
+describe('herblore-loop: the Snape grass trip', () => {
+    const stock = { Avantoe: 10, 'Ranarr weed': 6 };
+
+    test('a gap of 9 or more leaves over the grass banked starts a trip, after the bank, before the druids', () => {
+        expect(trip({ bank: stock })).toBe(true);
+        expect(trip({ bank: { Avantoe: 10 } })).toBe(true);
+        const ns = names(view({ inv: kit, bank: stock }));
+        expect(ns.indexOf('grass')).toBeLessThan(ns.indexOf('to-druids'));
+    });
+
+    test('grass banked or held counts against the gap, and a gap under 9 is left', () => {
+        expect(trip({ bank: { ...stock, 'Snape grass': 8 } })).toBe(false);
+        expect(trip({ bank: { Avantoe: 10 }, inv: { ...kit, 'Snape grass': 2 } })).toBe(false);
+        expect(trip({ bank: { Avantoe: 8 } })).toBe(false);
+        expect(trip({ bank: { Avantoe: 8 }, inv: { ...kit, Avantoe: 3 } })).toBe(true);
+    });
+
+    test('Avantoe below Herblore 50 and Ranarr below 38 are not worth grass; other herbs never are', () => {
+        expect(trip({ bank: { Avantoe: 30 }, herblore: 49 })).toBe(false);
+        expect(trip({ bank: { 'Ranarr weed': 30 }, herblore: 49 })).toBe(true);
+        expect(trip({ bank: { 'Ranarr weed': 30 }, herblore: 37 })).toBe(false);
+        expect(trip({ bank: { Kwuarm: 30, Tarromin: 30, 'Irit leaf': 30, 'Guam leaf': 30 } })).toBe(false);
+    });
+
+    test('it needs the surface, the food, cleaned herbs, and not a trip that just failed', () => {
+        expect(trip({ bank: stock, z: 9849 })).toBe(false);
+        expect(trip({ bank: stock, inv: { Swordfish: 1 } })).toBe(false);
+        expect(trip({ bank: stock, inv: { ...kit, Herb: 3 } })).toBe(false);
+        expect(trip({ bank: stock, last: 'grass', lastStatus: 'failed' })).toBe(false);
+        expect(trip({ bank: stock, last: 'grass', lastStatus: 'done' })).toBe(true);
+    });
+
+    test('it is dropped after GRASS_TRIES failed trips', () => {
+        expect(trip({ bank: stock, grassFails: 2 })).toBe(true);
+        expect(trip({ bank: stock, grassFails: 3 })).toBe(false);
+    });
+
+    test('the pickup asks for the gap, held grass counted, within the free slots', () => {
+        expect(count(view({ inv: kit, bank: stock }))).toBe(16);
+        expect(count(view({ inv: { ...kit, 'Snape grass': 4 }, bank: { Avantoe: 30 } }))).toBe(4 + 24);
+        expect(count(view({ inv: kit, bank: { Avantoe: 60 }, free: 10 }))).toBe(9);
+    });
+
+    test('a pack too full for a batch of grass (surplus food from an earlier run) waits for the bank run to clear it', () => {
+        expect(trip({ bank: stock, free: 9 })).toBe(false);
+        expect(trip({ bank: stock, free: 10 })).toBe(true);
+    });
+
+    test('after a trip the grass in the pack is banked before the druids', () => {
+        const v = view({ inv: { ...kit, 'Snape grass': 16 }, free: 9, bank: stock, last: 'grass' });
+        expect(first(v)).toBe('bank');
+    });
+});
+
+describe('herblore-loop: the herb leg', () => {
+    test('the druids drop Snape grass (1 in 128), so the fight loots it', () => {
+        const fight = loop.phases.find(p => p.name === 'fight')!;
+        expect((fight.params as { loot: string[] }).loot).toEqual(['Herb', 'Snape grass']);
+    });
+
+    test('below ground it fights, and goes up when the pack is full or the food is gone', () => {
+        expect(first(view({ z: 9849, x: 2933, inv: kit }))).toBe('fight');
+        expect(first(view({ z: 9849, x: 2933, inv: kit, free: 1 }))).toBe('to-bank');
+        expect(first(view({ z: 9849, x: 2933, inv: { Swordfish: 1 } }))).toBe('to-bank');
+    });
+
+    test('the food and the Coins kit held do not send the bot to the bank again after it banked', () => {
+        expect(names(view({ inv: kit, last: 'bank' }))).toEqual(['to-druids']);
+    });
+
+    test('it ends at Herblore 99', () => {
+        expect(loop.until!(view({ herblore: 98 }))).toBe(false);
+        expect(loop.until!(view({ herblore: 99 }))).toBe(true);
+    });
+});
