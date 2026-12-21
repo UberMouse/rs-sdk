@@ -1,0 +1,287 @@
+{
+    "name": "magic-66-yanille",
+    "purpose": "Magic 66 (door of the Magic Guild), Smithing 87, Staff of fire worn, 5000 coins + 20 iron ore (separate slots), outside Yanille bank (2612,3094). Tests magic-guild-natures (store buys) and Superheat Item at Magic 66",
+    "source": {
+        "kind": "generated",
+        "spec": {
+            "position": {
+                "x": 2612,
+                "z": 3094
+            },
+            "skills": {
+                "Attack": 99,
+                "Strength": 99,
+                "Defence": 99,
+                "Hitpoints": 99,
+                "Ranged": 90,
+                "Magic": 66,
+                "Runecraft": 99,
+                "Crafting": 99,
+                "Smithing": 87,
+                "Mining": 99,
+                "Agility": 99
+            },
+            "inventory": [
+                {
+                    "id": 995,
+                    "count": 5000
+                },
+                {
+                    "id": 440,
+                    "count": 1
+                },
+                {
+                    "id": 440,
+                    "count": 1
+                },
+                {
+                    "id": 440,
+                    "count": 1
+                },
+                {
+                    "id": 440,
+                    "count": 1
+                },
+                {
+                    "id": 440,
+                    "count": 1
+                },
+                {
+                    "id": 440,
+                    "count": 1
+                },
+                {
+                    "id": 440,
+                    "count": 1
+                },
+                {
+                    "id": 440,
+                    "count": 1
+                },
+                {
+                    "id": 440,
+                    "count": 1
+                },
+                {
+                    "id": 440,
+                    "count": 1
+                },
+                {
+                    "id": 440,
+                    "count": 1
+                },
+                {
+                    "id": 440,
+                    "count": 1
+                },
+                {
+                    "id": 440,
+                    "count": 1
+                },
+                {
+                    "id": 440,
+                    "count": 1
+                },
+                {
+                    "id": 440,
+                    "count": 1
+                },
+                {
+                    "id": 440,
+                    "count": 1
+                },
+                {
+                    "id": 440,
+                    "count": 1
+                },
+                {
+                    "id": 440,
+                    "count": 1
+                },
+                {
+                    "id": 440,
+                    "count": 1
+                },
+                {
+                    "id": 440,
+                    "count": 1
+                }
+            ],
+            "equipment": [
+                {
+                    "id": 1387,
+                    "count": 1,
+                    "slot": 3
+                }
+            ]
+        }
+    },
+    "sha1": "70407e5fd51441c48436ef5916ba7d211363b0d0",
+    "createdAt": "2026-12-21T08:09:50.845Z",
+    "saveVersion": 6,
+    "summary": {
+        "position": {
+            "x": 2612,
+            "z": 3094,
+            "level": 0
+        },
+        "levels": {
+            "Attack": 99,
+            "Defence": 99,
+            "Strength": 99,
+            "Hitpoints": 99,
+            "Ranged": 90,
+            "Magic": 66,
+            "Crafting": 99,
+            "Smithing": 87,
+            "Mining": 99,
+            "Agility": 99,
+            "Runecraft": 99
+        },
+        "inventory": [
+            {
+                "id": 995,
+                "name": "coins",
+                "count": 5000
+            },
+            {
+                "id": 440,
+                "name": "iron_ore",
+                "count": 1
+            },
+            {
+                "id": 440,
+                "name": "iron_ore",
+                "count": 1
+            },
+            {
+                "id": 440,
+                "name": "iron_ore",
+                "count": 1
+            },
+            {
+                "id": 440,
+                "name": "iron_ore",
+                "count": 1
+            },
+            {
+                "id": 440,
+                "name": "iron_ore",
+                "count": 1
+            },
+            {
+                "id": 440,
+                "name": "iron_ore",
+                "count": 1
+            },
+            {
+                "id": 440,
+                "name": "iron_ore",
+                "count": 1
+            },
+            {
+                "id": 440,
+                "name": "iron_ore",
+                "count": 1
+            },
+            {
+                "id": 440,
+                "name": "iron_ore",
+                "count": 1
+            },
+            {
+                "id": 440,
+                "name": "iron_ore",
+                "count": 1
+            },
+            {
+                "id": 440,
+                "name": "iron_ore",
+                "count": 1
+            },
+            {
+                "id": 440,
+                "name": "iron_ore",
+                "count": 1
+            },
+            {
+                "id": 440,
+                "name": "iron_ore",
+                "count": 1
+            },
+            {
+                "id": 440,
+                "name": "iron_ore",
+                "count": 1
+            },
+            {
+                "id": 440,
+                "name": "iron_ore",
+                "count": 1
+            },
+            {
+                "id": 440,
+                "name": "iron_ore",
+                "count": 1
+            },
+            {
+                "id": 440,
+                "name": "iron_ore",
+                "count": 1
+            },
+            {
+                "id": 440,
+                "name": "iron_ore",
+                "count": 1
+            },
+            {
+                "id": 440,
+                "name": "iron_ore",
+                "count": 1
+            },
+            {
+                "id": 440,
+                "name": "iron_ore",
+                "count": 1
+            }
+        ],
+        "worn": [
+            {
+                "id": 1387,
+                "name": "staff_of_fire",
+                "count": 1
+            }
+        ],
+        "bank": [],
+        "varps": {
+            "4": -1,
+            "9": -1,
+            "13": -1,
+            "16": -1,
+            "28": -1,
+            "41": -1,
+            "54": -1,
+            "55": -1,
+            "56": -1,
+            "64": -1,
+            "104": -1,
+            "119": -1,
+            "120": -1,
+            "121": -1,
+            "123": -1,
+            "126": -1,
+            "163": -1,
+            "181": -1,
+            "205": -1,
+            "209": -1,
+            "217": -1,
+            "218": -1,
+            "257": -1,
+            "275": -1,
+            "276": -1,
+            "281": 1000,
+            "284": -1
+        },
+        "ironman": null
+    }
+}

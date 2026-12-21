@@ -1,0 +1,312 @@
+{
+    "name": "magic-blast-giants-start",
+    "purpose": "Magic 45 (combat 124, Runecraft 99, Smithing 87) at Varrock East bank (3254,3420) with Staff of air worn, 700 Death runes, 20000 coins, 10 salmon + 10 trout. Tests the magic-blast-giants plan (Wind Blast on Edgeville Dungeon hill giants) with the rune supply given",
+    "source": {
+        "kind": "generated",
+        "spec": {
+            "position": {
+                "x": 3254,
+                "z": 3420
+            },
+            "skills": {
+                "Attack": 99,
+                "Strength": 99,
+                "Defence": 99,
+                "Hitpoints": 99,
+                "Ranged": 90,
+                "Prayer": 60,
+                "Magic": 45,
+                "Runecraft": 99,
+                "Crafting": 99,
+                "Smithing": 87,
+                "Mining": 99,
+                "Agility": 99,
+                "Thieving": 99,
+                "Slayer": 71,
+                "Cooking": 99,
+                "Fishing": 99,
+                "Woodcutting": 99,
+                "Firemaking": 99,
+                "Fletching": 99
+            },
+            "inventory": [
+                {
+                    "id": 560,
+                    "count": 700
+                },
+                {
+                    "id": 995,
+                    "count": 20000
+                },
+                {
+                    "id": 329,
+                    "count": 1
+                },
+                {
+                    "id": 329,
+                    "count": 1
+                },
+                {
+                    "id": 329,
+                    "count": 1
+                },
+                {
+                    "id": 329,
+                    "count": 1
+                },
+                {
+                    "id": 329,
+                    "count": 1
+                },
+                {
+                    "id": 329,
+                    "count": 1
+                },
+                {
+                    "id": 329,
+                    "count": 1
+                },
+                {
+                    "id": 329,
+                    "count": 1
+                },
+                {
+                    "id": 329,
+                    "count": 1
+                },
+                {
+                    "id": 329,
+                    "count": 1
+                },
+                {
+                    "id": 333,
+                    "count": 1
+                },
+                {
+                    "id": 333,
+                    "count": 1
+                },
+                {
+                    "id": 333,
+                    "count": 1
+                },
+                {
+                    "id": 333,
+                    "count": 1
+                },
+                {
+                    "id": 333,
+                    "count": 1
+                },
+                {
+                    "id": 333,
+                    "count": 1
+                },
+                {
+                    "id": 333,
+                    "count": 1
+                },
+                {
+                    "id": 333,
+                    "count": 1
+                },
+                {
+                    "id": 333,
+                    "count": 1
+                },
+                {
+                    "id": 333,
+                    "count": 1
+                }
+            ],
+            "equipment": [
+                {
+                    "id": 1381,
+                    "count": 1,
+                    "slot": 3
+                }
+            ]
+        }
+    },
+    "sha1": "f71e6883c291305bc5f2a9a8acb3db7c64aca1dd",
+    "createdAt": "2026-12-21T08:00:23.897Z",
+    "saveVersion": 6,
+    "summary": {
+        "position": {
+            "x": 3254,
+            "z": 3420,
+            "level": 0
+        },
+        "levels": {
+            "Attack": 99,
+            "Defence": 99,
+            "Strength": 99,
+            "Hitpoints": 99,
+            "Ranged": 90,
+            "Prayer": 60,
+            "Magic": 45,
+            "Cooking": 99,
+            "Woodcutting": 99,
+            "Fletching": 99,
+            "Fishing": 99,
+            "Firemaking": 99,
+            "Crafting": 99,
+            "Smithing": 87,
+            "Mining": 99,
+            "Agility": 99,
+            "Thieving": 99,
+            "Slayer": 71,
+            "Runecraft": 99
+        },
+        "inventory": [
+            {
+                "id": 560,
+                "name": "deathrune",
+                "count": 700
+            },
+            {
+                "id": 995,
+                "name": "coins",
+                "count": 20000
+            },
+            {
+                "id": 329,
+                "name": "salmon",
+                "count": 1
+            },
+            {
+                "id": 329,
+                "name": "salmon",
+                "count": 1
+            },
+            {
+                "id": 329,
+                "name": "salmon",
+                "count": 1
+            },
+            {
+                "id": 329,
+                "name": "salmon",
+                "count": 1
+            },
+            {
+                "id": 329,
+                "name": "salmon",
+                "count": 1
+            },
+            {
+                "id": 329,
+                "name": "salmon",
+                "count": 1
+            },
+            {
+                "id": 329,
+                "name": "salmon",
+                "count": 1
+            },
+            {
+                "id": 329,
+                "name": "salmon",
+                "count": 1
+            },
+            {
+                "id": 329,
+                "name": "salmon",
+                "count": 1
+            },
+            {
+                "id": 329,
+                "name": "salmon",
+                "count": 1
+            },
+            {
+                "id": 333,
+                "name": "trout",
+                "count": 1
+            },
+            {
+                "id": 333,
+                "name": "trout",
+                "count": 1
+            },
+            {
+                "id": 333,
+                "name": "trout",
+                "count": 1
+            },
+            {
+                "id": 333,
+                "name": "trout",
+                "count": 1
+            },
+            {
+                "id": 333,
+                "name": "trout",
+                "count": 1
+            },
+            {
+                "id": 333,
+                "name": "trout",
+                "count": 1
+            },
+            {
+                "id": 333,
+                "name": "trout",
+                "count": 1
+            },
+            {
+                "id": 333,
+                "name": "trout",
+                "count": 1
+            },
+            {
+                "id": 333,
+                "name": "trout",
+                "count": 1
+            },
+            {
+                "id": 333,
+                "name": "trout",
+                "count": 1
+            }
+        ],
+        "worn": [
+            {
+                "id": 1381,
+                "name": "staff_of_air",
+                "count": 1
+            }
+        ],
+        "bank": [],
+        "varps": {
+            "4": -1,
+            "9": -1,
+            "13": -1,
+            "16": -1,
+            "28": -1,
+            "41": -1,
+            "54": -1,
+            "55": -1,
+            "56": -1,
+            "64": -1,
+            "104": -1,
+            "119": -1,
+            "120": -1,
+            "121": -1,
+            "123": -1,
+            "126": -1,
+            "163": -1,
+            "181": -1,
+            "205": -1,
+            "209": -1,
+            "217": -1,
+            "218": -1,
+            "257": -1,
+            "275": -1,
+            "276": -1,
+            "281": 1000,
+            "284": -1
+        },
+        "ironman": null
+    }
+}
