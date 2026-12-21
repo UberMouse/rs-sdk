@@ -6,7 +6,7 @@
 import { phase, type PlanView } from '@conductor/lib/plan';
 import { at, buy, type Opts, F, locOp, talkTo } from '@conductor/plans/lib/phases';
 import { progressFlags, questPlan } from '@conductor/plans/lib/quest-plan';
-import { has, started } from '@conductor/plans/lib/view';
+import { has, ran, started } from '@conductor/plans/lib/view';
 import combat from '@conductor/tasks/combat';
 import pick from '@conductor/tasks/pick';
 
@@ -34,11 +34,11 @@ export default questPlan(ID, {
             ['meat', hasBurnt],
             ['onion', hasOnion],
             ['newt', hasNewt],
-            ['give', w => w.runs('give') > 0],
-            ['drink', w => w.runs('drink') > 0],
+            ['give', w => ran(w, 'give')],
+            ['drink', w => ran(w, 'drink')],
         ]),
     phases: [
-        drink('drink-b', v => v.runs('drink') > 0, { maxFails: 3 }),
+        drink('drink-b', v => ran(v, 'drink'), { maxFails: 3 }),
         drink('drink', gave, F(4)),
         talkTo(
             'give',

@@ -61,7 +61,7 @@ const lever = (n: string, x: number, z: number) => ({
     name: `^Lever ${n}$`,
     option: '^Pull$',
     tile: { x, z },
-    at: { x, z, level: 0, tolerance: 1 },
+    at: at(x, z, 1, 0),
 });
 // No `at`: the bot already stands on the right side (a walk to a tile next to the wall would open the door itself).
 const door = (tx: number, tz: number, from?: { x: number; z: number }) => ({
@@ -69,7 +69,7 @@ const door = (tx: number, tz: number, from?: { x: number; z: number }) => ({
     name: '^Door$',
     option: '^Open$',
     tile: { x: tx, z: tz },
-    ...(from ? { at: { ...from, level: 0, tolerance: 1 } } : {}),
+    ...(from ? { at: at(from.x, from.z, 1, 0) } : {}),
 });
 const LEV = {
     A: [3108, 9745],

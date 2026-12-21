@@ -10,7 +10,7 @@
 import { phase, type PlanView } from '@conductor/lib/plan';
 import { at, combine, F, talkTo, walk } from '@conductor/plans/lib/phases';
 import { questPlan } from '@conductor/plans/lib/quest-plan';
-import { foodCount, nearSpot, started } from '@conductor/plans/lib/view';
+import { foodCount, nearSpot, px, pz, started } from '@conductor/plans/lib/view';
 import combat from '@conductor/tasks/combat';
 import pick from '@conductor/tasks/pick';
 import pickup from '@conductor/tasks/pickup';
@@ -139,13 +139,7 @@ export default questPlan(ID, {
         walk(
             'to-draynor',
             { x: 3092, z: 3268, level: 0 },
-            v =>
-                gathering(v) &&
-                hasRed(v) &&
-                hasYellow(v) &&
-                !hasBlue(v) &&
-                (v.state.player?.worldX ?? 0) > 3130 &&
-                (v.state.player?.worldZ ?? 0) > 3300,
+            v => gathering(v) && hasRed(v) && hasYellow(v) && !hasBlue(v) && px(v) > 3130 && pz(v) > 3300,
             undefined,
             { tolerance: 6, waypoints: [{ x: 3260, z: 3335 }] },
         ),
