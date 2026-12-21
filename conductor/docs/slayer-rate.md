@@ -83,7 +83,7 @@ Drinking inside the fight would hold about +14 and is worth some 2% more (model)
 | 2 | Pray before a fight begun without points | 0 normally, up to 8.5k if every hellhound task began at 0 | **on main**; a death avoided |
 | 3 | Attack and Strength potions, drunk between kills | 5.4k super, at the boost measured | **built**, branch `slayer-rate`; Super strength needs limpwurt roots |
 | 4 | Dragon dagger special (30,000 gp, Zanaris; 25% energy, two hits at +15%; 10% back per 50 ticks) | at most 2.4k | **dropped**: 0.73 swings gained a special, ~540 specials, before two weapon swaps each. The Dragon longsword's own: 0.7k |
-| 5 | Adult blue dragons instead of babies (1,050 XP against 510) | 3.3-5.1k at 90-75 ticks a kill, none past ~100 | not built: needs a Dragonfire shield, and the kill time is being measured by the Prayer work |
+| 5 | Adult blue dragons instead of babies (1,050 XP against 510) | 1.0k at the 100 ticks a kill measured, nothing past ~108 | not built: not worth fetching a Dragonfire shield for Slayer alone. With one already owned, the ~128 blue dragon kills of 1 to 99 also pay ~230k Prayer XP (1,800 a bone) and a hide each. M: 32 kills in 3,213 ticks, bone buried and hide taken, conductor4w6, another bot in the room |
 | 6 | Overhead per task, 100 ticks less | 2-3k | the shed walk is not it: 177 tiles is the shortest way from the teleport landing (88 ticks, 108 taken) |
 | 7 | Amulet of power | 2.5k | dropped for now: no shop stocks one, and the enchant's cosmic rune is a rare drop |
 | 8 | Fire giants at another spot | 1-2k | the Waterfall Dungeon has 10 spawns and no dogs, but needs Glarial's amulet and a rope in, with no walker route |
