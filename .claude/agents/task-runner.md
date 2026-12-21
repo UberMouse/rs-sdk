@@ -234,8 +234,8 @@ export default definePlan({
   `requires` can spread `combatAtLeast(n)` and `levelAtLeast(skill, n)`.
 - A `when` that picks a processing phase tests that phase's own input, not a family of items.
 - One-shot: `when: v => v.runs('withdraw') === 0`, ended by the plan's `until` (`v.runs('burn') > 0`).
-- A plan imports only `@conductor/lib/plan` and `@conductor/tasks/<task>`; a quest plan also `@conductor/lib/quest`.
-- **A new quest plan is written with `defineQuest`** (steps in story order; `conductor/docs/plans.md` "Quests", example `conductor/plans/gertrudes-cat.ts`), not as a hand-built plan. Give a step `reached`, `done` or `skip` wherever the game shows it; one with none runs again after a restart, so it must be harmless to repeat. Journal wording comes from the quest's `*_journal.rs2` under `server/content/scripts/quests/`; check it against the plan log's `journal` events.
+- A plan imports only `@conductor/lib/plan` and `@conductor/tasks/<task>`; a quest plan also `@conductor/plans/lib/quest-steps`.
+- **A new quest plan is written with `questSteps`** (an ordered table of steps under stage conditions; `conductor/docs/plans.md` "Quests", example `conductor/plans/gertrudes-cat.ts`), not as a hand-built plan. Gate each stage on what the game shows (held items, the floor, the position, the dialog history); a step gated only on dialog history or phase runs is judged afresh after a restart, so it must be harmless to repeat.
 - **Carry only what the plan uses.** Inventory slots are the plan's throughput: a leftover
   product from an earlier plan (arrow shafts, cooked fish not needed yet), a tool superseded by a
   better one (a bronze axe beside a steel axe) or a tool no phase uses (a pickaxe while fishing)

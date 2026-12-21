@@ -62,8 +62,9 @@ among them 19 `no phase applies` and 18 preflight refusals.
 
 ## Next: the quest layer
 
-Built: see [`quest-layer.md`](quest-layer.md) (design) and `docs/plans.md` (Quests). The notes below
-are the audit that led to it.
+Built (2026-11-14) as a story cursor with a journal-reading task, retired in refactor round 5 for the quest-step layer
+(`plans/lib/quest-steps.ts`, [`refactor-r4-design.md`](refactor-r4-design.md); `docs/plans.md` Quests). The notes
+below are the audit that led to the first one.
 
 A quest is a linear story, and a plan is a priority list with no stage: the quest tab shows only
 none/started/done, since the server sends no quest varp. So quest plans are written finish-first and
@@ -74,7 +75,7 @@ process restart), position, and sacrificial markers (`fremennik-trials` drops on
 
 Direction, to be designed after a spike:
 
-- `defineQuest({ id, steps: [step(name, task, params, { done })] })` in story order, compiling to
+- A quest definition (`id`, steps in story order, each a task, params and `done` evidence), compiling to
   phases so the runner, logs, plan viewer and replay stay as they are.
 - A cursor from three sources: a step's `done` evidence, a stage probe, and a persisted per-bot
   record for steps that leave no trace.

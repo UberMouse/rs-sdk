@@ -344,8 +344,8 @@ nothing, and the ticks between phase runs. A plan naming its `method` is also he
 (`(v) => string | number`) when declared, else what the plan's `until` read (`planReads`). A signature not seen
 at an earlier selection is a move, and so is XP in a skill the goal is a level of (`level('X')` in the reads, or a
 `level`/`xp` stop). XP in other skills is not: a loop of XP-earning phases is still a loop. A quest plan declares
-its stage (`defineQuest` does: tab state and step; a hand-written one like `waterfall-quest.ts` lists the quest
-items and place), as the quest varp is not published to the client. It sits on `select`, not `phase-end`, because
+its stage (`questSteps` takes `flags`: the tab state and a tag per held stage item or condition; a hand-written one
+like `waterfall-quest.ts` lists the quest items and place), as the quest varp is not published to the client. It sits on `select`, not `phase-end`, because
 that is read from the settled state with no extra state read to put a replay out of step; the signature after a
 phase run is the next select's. An old log with neither has no loop judgement unless its phase-ends carry XP.
 
@@ -427,72 +427,43 @@ lastReason }`, `recent`, the last 3 phase runs `{ phase, runId, logFile, status,
 ## Quests
 
 A quest is a story in a fixed order, and a plan has no notion of a stage: the quest tab shows only
-none, started or done. `defineQuest` (`conductor/lib/quest.ts`, design in
-[`quest-layer.md`](quest-layer.md)) lets a quest plan list its steps in story order and works out
-which step the story is at from the world, at every selection. It returns a plan, so
-`run-task.ts --plan`, the logs, the viewer and replay work as for any plan. The worked example is
-`conductor/plans/gertrudes-cat.ts`; a few of its steps:
+none, started or done, and the client never sees the quest varp. A quest plan is written with
+`questSteps` (`conductor/plans/lib/quest-steps.ts`, design in
+[`refactor-r4-design.md`](refactor-r4-design.md)): an ordered table of steps that compiles to the
+phases a plan would hand-write, so `run-task.ts --plan`, the logs, the viewer and replay work as for
+any plan. Each stage is a condition on what the world shows (held items, the floor, the position, the
+dialog and message history, this run's phase runs), declared once on a `stage(...)` and ANDed into the
+`when` of every step inside it. `conductor/plans/gertrudes-cat.ts` is a short worked example:
 
 ```ts
-export default defineQuest({
-    id: 'fluffs', // a key of QUESTS in lib/quests.ts
+export default questSteps(ID, { // ID = 'fluffs', a key of QUESTS in lib/quests.ts
     name: 'gertrudes-cat',
+    defaults: { onFail: 'retry', maxFails: 3 },
     steps: [
-        step('season', items, { combine: { ... } }, { done: hasSeasoned }),
-        step('start', talk, { npc: '^Gertrude$', ... }, { reached: v => v.quest('fluffs') !== 'none' }),
-        step('pay', talk, { npc: '^(Shilop|Wilough)$', ... }, { reached: journal(/I spoke to Shilop/) }),
-        step('crate-0', interact, { ... }, { skip: hasKitten, onFail: 'continue', maxFails: 8 }),
-        // ...
-        step('finish', talk, { npc: '^Gertrude$', at: gertrude }),
+        stage(not(begun(ID)), mix('season', 'Doogle leaves', 'Raw sardine', SEASONED, `!${SEASONED}`), ...),
+        stage(started(ID),
+            talk('pay', who('^(Shilop|Wilough)$', [3217, 3432, 5]), [not(paid), MILK], { ch: [...] }),
+            give('feed-milk', CAT, MILK, CAT_AT, [floor(1), paid, MILK]),
+            // ...
+        ),
     ],
 });
 ```
 
-`defineQuest({ id, name, description?, steps, requires?, needs?, needsUnless?, defaults?, settle? })`
-takes a `QUESTS` id; `step(name, task, params, options)` type-checks `params` against the task as
-`phase` does. A step's options are a phase's (`until`, `onFail`, `maxFails`, `settle`; not `when`,
-since the cursor chooses) plus three kinds of evidence:
+A step with no evidence the game keeps (only the dialog history or this run's phase runs) is judged
+again from scratch after a restart, so it must be harmless to repeat. `questSteps` puts the quest tab
+among the plan's `requires` and ends the plan `done` when the tab shows the quest done.
 
-- **`reached`: the story is past this step.** A predicate, or `journal(/pattern/)`, which holds when
-  the quest's journal, as last read, matches. The last step whose `reached` holds sets the base:
-  every step up to it is behind. Put it on a step whose effect shows once and stays (the quest
-  started, a stage line in the journal).
-- **`done`: this step needs no run now** (its item is held, the bot is already upstairs).
-- **`skip`: this step does not apply now.** For alternatives: the crates are searched in turn until
-  the kitten is held, so each is `skip`ped by holding it. Use `skip`, not `done`, for these.
+**`observes` and the look cap.** A task marked `observes: true` only looks. Its runs do not become
+`v.last`, leave `skip` and `prevDone` as they were, stay out of the idle rail and the `maxWaits`
+count (one during which a journal text changed clears the idle run) and do not age the journal. So
+looks have a cap of their own: `maxIdlePhases` (3) in a row with no acting run between fail the
+plan, `<phase> looked 3 times in a row with no acting run between`.
 
-**The cursor** is the step to run: from the base, the first step not passed. A step is passed when
-its `skip` holds, when its `until` holds, or, if it has a `done`, when that holds (judged by the
-`done` alone unless the step has `onFail: 'continue'`: a step that has run but whose `done` does not
-hold runs again). Without a `done`, a step with no `reached` is passed once it has run: the last
-acting run was a later step, or this step and it ended `done`. A step with `onFail: 'continue'` is
-passed once its run ended either way, even when it has a `done` that does not hold ("try this, carry
-on if it fails"); `defineQuest` refuses one that also has a `reached`. A step with a predicate `reached` and no `done` is passed only by
-the base. When every step is passed the plan runs `complete`, a wait of 20 ticks a run that ends
-when the quest tab shows the quest done, and the plan ends `done` then.
-
-**A step with no evidence** (no `reached`, `done`, `skip` or `until`) is passed by run order, which
-lives in the plan run only. After a process restart it runs again, so it must be harmless to repeat
-(a door already open, a talk that ends the same), or be given evidence. Nothing is written to disk
-for the quest: a record keyed by bot would be wrong after `load.ts` puts another save under the same
-name.
-
-**Journal marks.** `journal(pattern, { within? })` matches case-insensitively against the journal's
-non-empty lines joined by single spaces, so a phrase the journal wraps still matches; the pattern
-may carry no flag but `i` (`defineQuest` refuses others). After a journal-mark step ends `done`, the
-plan runs a phase `journal:<step>` that reads the journal and reads again, every 4 ticks, until the
-pattern shows or `within` ticks (default 20, at most 100) have passed from the first read. That
-covers a step whose task ends before the game moves the stage (a reward script that runs a few
-ticks after the dialog). If the line never shows, the step is not confirmed and runs again; the idle
-rail bounds that. Where the journal cannot be read (a dialog or modal is open), the step is passed
-provisionally by run order until a read can confirm it.
-
-**When the journal is read.** Only for a quest with a journal mark, only while the quest tab shows
-it started (`v.questStarted`), and only with no dialog and no modal open: a click on the tab entry
-destroys an open chat dialog or shop, with no rejection and no way back. It is read (phase
-`journal`, or `journal:<step>` after a journal-mark step ended done) at the plan's first selection, after a failed run, after a journal-mark step ended, and
-while a journal-mark step is passed only provisionally and the journal has not been read since. A
-read costs about four ticks.
+**In predicates.** `v.journalSays(id, pattern)` is true when the journal, as last seen open by the
+plan run, matches, and `undefined` before it was seen; `v.journalAge(id)` is the number of acting
+runs that ended since it was seen (0 right after a read), `undefined` before. Both throw on an
+unknown quest id.
 
 **Computed params and counts.** `Phase.params` is raw params or a function `(v: PlanView) => params`, evaluated at the selection that
 chose the phase; the task parses it when the phase starts, so a computed phase is checked by its tests, not by the plan's start-up
@@ -522,40 +493,6 @@ gear neither pack nor bank can pay for, whose buy or coin withdrawal just failed
 Leaf-bladed spear Attack 50) or Slayer level or combat floor the bot lacks, is rerolled like any other without a spot. A blue dragon
 or hellhound task with no Dusty key runs the key errand (`key-jailer-*`, `key-cell`, `key-velrak`, the recipe of plans/scorpion-catcher.ts).
 Every fight phase at a spot with no respawn wait ends the plan, with the reason, on a run that found no reachable target and gained no XP (a caged or absent spawn), instead of retrying it (`unreachable`); a spot with a respawn wait (bears, dragons) retries. Werewolves are a spot like the Tower's (`WEREWOLF_SPOTS`: the Canifis townsfolk, fought as `Man`, which turns into the Wolfman the task counts).
-
-**The `journal` task** (`tasks/journal.ts`; params `quest`, `expect?`, `withinTicks?`) clicks the
-quest's tab entry (`questlist:<id>`), sees interface 8134 open, closes it and ends `done` with the
-journal's last line (up to 120 characters); the plan run keeps the text. When it has an `expect` that never shows within `within` ticks (`withinTicks`), it still ends done, with ` (no "<expect>" within N ticks)` appended to its reason, and a `journal:<step>` read then lets the step run again. It refuses in preflight
-while a dialog or a modal is open (reason `preflight: journal not read: dialog open`, or `modal
-open`), and checks again before every click, failing `journal not read: ...` if one has turned up
-since. Other failures: the click failed, the journal opened is another quest's, it did not open
-within 10 ticks, it has no text, or it could not be closed. A journal's title is its script's name,
-which is not always the tab entry's name (`journalTitle` in `lib/quests.ts`). The journal interface
-is exempt from the in-run modal guard, as the task opens and closes it. **It needs the lite
-client.** The browser client publishes no interface text, so there the read fails (`journal has no
-text: ...` or `did not open`) and a quest plan with journal marks cannot run; one without marks can.
-
-**`observes` and the look cap.** A task marked `observes: true` only looks. Its runs do not become
-`v.last`, leave `skip` and `prevDone` as they were, stay out of the idle rail and the `maxWaits`
-count (one during which a journal text changed clears the idle run) and do not age the journal. So
-looks have a cap of their own: `maxIdlePhases` (3) in a row with no acting run between fail the
-plan, `<phase> looked 3 times in a row with no acting run between`.
-
-**In predicates.** `v.journalSays(id, pattern)` is true when the journal, as last seen open by the
-plan run, matches, and `undefined` before it was seen; `v.journalAge(id)` is the number of acting
-runs that ended since it was seen (0 right after a read), `undefined` before. Both throw on an
-unknown quest id.
-
-**Failure policy and names.** A quest's phases default to `onFail: 'retry'`, `maxFails: 3`
-(`QUEST_DEFAULTS`; a step's own option or the quest's `defaults` overrides it), so a slip-prone talk
-needs no retry copies. No step is named `journal` or `complete`, starts `journal:`, or shares a name
-with another. A quest's `defaults.onFail` may not be `'continue'` (`defineQuest` refuses it: it is a step's choice, and as a default it would also apply to the journal reads and the wait for completion); a function is allowed.
-The quest's `requires` merges over `QUEST_TAB_REQUIRED`.
-
-**Writing one.** Take each stage's wording from the quest's `*_journal.rs2` under
-`server/content/scripts/quests/`, then confirm it against the `journal` events of a plan log (each
-gives the quest, the text and whether it changed). Pick a line that holds from the stage on and does
-not vanish: some journals are cumulative, others rewritten per stage.
 
 ## Places by name
 

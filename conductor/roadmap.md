@@ -518,12 +518,9 @@ on its own.
   `lib/engine.ts`, `lib/task.ts`, `actions/walk.ts` and `context.ts`, the walking tasks (combat,
   smithing, shop, firemaking, `lib/area.ts`) and their tests; re-review the tasks.
 - **Plan-primitives follow-ups** (design: `conductor/docs/plan-primitives.md`):
-    - Quest layer: done 2026-11-14 (`defineQuest`, `step`, the `journal` task; design `conductor/docs/quest-layer.md`, how-to
-      `conductor/docs/plans.md` Quests; `gertrudes-cat` converted and run live). Follow-ups:
-        - Convert the remaining quest plans as each is next run.
-        - Browser-client journal text: its `debugInfo` lists buttons only, so the journal read is lite-client only (a `server/webclient` change).
+    - Quest layer: done 2026-11-14, retired in refactor round 5 (2026-12-21) for the quest-step layer (`plans/lib/quest-steps.ts`;
+      how-to `conductor/docs/plans.md` Quests); `gertrudes-cat` now reads its stages without the journal. Follow-ups:
         - Quest requirements (skills, other quests, items) declared once and checked from `lib/quests`.
-        - Step skeletons generated from a quest's `*_journal.rs2` script.
         - Lite-client bug: `captureDialogToHistory` (`server/webclient/src/lite/actions.ts`) records a dialog page only when its chat
           interface differs from the last one recorded, so a message box straight after another never reaches `recentDialogs` and a
           task's `expect` cannot see it (`learnings/dialogs.md`); the fix is in `server/`, which conductor work does not change.

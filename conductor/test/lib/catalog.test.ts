@@ -134,7 +134,7 @@ describe('catalogEntry', () => {
 describe('listCatalog', () => {
     test('no names: one summary line per task, then the closing line', async () => {
         const names = taskNames();
-        expect(names).toHaveLength(33);
+        expect(names).toHaveLength(32);
         const lines = (await listCatalog([])).split('\n');
         expect(lines).toHaveLength(names.length + 1);
         names.forEach((name, i) => expect(lines[i]!.startsWith(`${name}: `)).toBe(true));
@@ -146,8 +146,8 @@ describe('listCatalog', () => {
     });
 
     test('names: their full entries, in the order asked', async () => {
-        const entries = JSON.parse(await listCatalog(['wait', 'journal'])) as { name: string }[];
-        expect(entries).toEqual([catalogEntry(await loadTask('wait')), catalogEntry(await loadTask('journal'))]);
+        const entries = JSON.parse(await listCatalog(['wait', 'talk'])) as { name: string }[];
+        expect(entries).toEqual([catalogEntry(await loadTask('wait')), catalogEntry(await loadTask('talk'))]);
     });
 
     test('--all: every task', async () => {

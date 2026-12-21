@@ -45,7 +45,7 @@ export const DEATH_DICE_INTERFACE = 6675;
  * opened by a door interaction and worked by the combolock task's solve step, which runs under withModal so every
  * exit path closes the lock; one left from a killed run is a leftoverModal, closed at the next run's start. Harold's
  * dice table is opened by the conversation the talk task drives and rolled in by its `press`, which closes it. The
- * quest journal is opened and closed by the journal task (tasks/journal.ts).
+ * quest journal is exempt so a plan run can read it while it shows (lib/journal-memory.ts).
  */
 export const OP_OWNED_INTERFACES: ReadonlySet<number> = new Set([
     SMITHING_INTERFACE,
