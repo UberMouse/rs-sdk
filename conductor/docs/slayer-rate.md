@@ -6,9 +6,16 @@ copies of conductor4's save) and a method-skeptic's challenge of the first draft
 
 ## Answer
 
-100k an hour is reachable on the model with the potions and the flick fix together (102k), with no margin. **125k is not shown by anything here.**
-The model reads 89k for today's plan where the recordings read 75k, and that 15% gap is unexplained, so read every "saves" as a ratio of
-the block, not a promise, and do not add the rows up.
+**The runs support about 87k XP a game hour, not 100k, 115.5k or 125k.** The potions and the new flick each show live. The whole-plan figures are a model:
+
+| Plan | Ticks, 1 to 99 (model) | XP/h (model) | XP/h, scaled to the recordings |
+|---|---:|---:|---:|
+| Old flick (measured whole-plan: 75-77k) | 101.0k | 89k | 75k |
+| New flick (on main) | 92.8k | 97k | 82k |
+| New flick and super potions | 87.4k | 103k | 87k |
+
+The model reads 89k where conductor4's recordings read 75k. That 15% is unexplained, so the last column carries it over. No whole-plan run has been made on the
+new code: conductor4's run to 99 on main is the first. Do not add up the "saves" below, they overlap.
 
 ## Evidence
 
@@ -36,28 +43,48 @@ Phases outside fights: assign 4,301 (19 x 226), via 2,137 (13 x 164), reroll 1,6
 leave Zanaris 576, settle and finish 664, failed phases 1,623. A Turael reroll costs far more than its trip: 15% of the ticks for 2.8% of the XP
 (`slayer-anatomy.md` 1.1).
 
-Remeasured on `c5slay` (M):
+Remeasured on `c5slay` (M), old flick unless it says new:
 
 | Kind | Kills | Ticks/kill | Was taken to be |
 |---|---:|---:|---:|
 | Fire giants, Brimhaven's first layer | 17 | 94 (58 on the giant, 9 on wild dogs, 26 between fights) | 137, a 3-kill sample |
 | Hellhounds, points up | 29 and 22 | 86 and 92 | 179 |
+| Hellhounds, points up, new flick | 52 | 78 | |
+
+### Potions: 55 hellhounds from one save, new flick, one run each (M)
+
+| | No potions | Super attack + super strength |
+|---|---:|---:|
+| Ticks for the run, bank trip included | 5,105 | 4,817 (-5.6%) |
+| Ticks from one kill to the next, ± standard error | 77.6 ± 3.1 | 71.4 ± 3.2 |
+| Hits landed | 501 | 467 |
+| XP per landed hit | 12.9 | 13.8 |
+| Fish eaten | 22 | 20 |
+
+The kill times alone do not separate (6.2 ± 4.5), but the hits do: fewer and harder, by 7%, as the hit formula says for the boost held (+11 on average, of 19).
+The boost is not higher because a dose waits for a gap between two kills, and with the new flick hellhounds leave few: one dose came 1,400 ticks late.
+Drinking inside the fight would hold about +14 and is worth some 2% more (model).
+
+### Prayer refill: 30 hellhounds begun at 0 points (M, old flick, one run each)
+
+| | Before | Refill (on main, e9ee90f5f) |
+|---|---:|---:|
+| Ticks | 4,349, provisional: the machine was overloaded | 2,790, altar trip included |
+| Outcome | two more bank trips, then died | 9 fish eaten, alive |
 
 ## Ranking (ticks saved over 1 to 99, each alone, model unless marked)
 
 | # | Fix | Saves | State |
 |---|---|---:|---|
-| 1 | Pray before a fight begun without points | 0 normally, up to 8.5k if every hellhound task began at 0 | **built**; a death avoided |
-| 2 | Attack and Strength potions, drunk between kills | 8.3k super (Strength 6.5k, Attack 1.9k), 5.8k plain | **built** (no combat.ts change); needs limpwurt and kwuarm |
-| 3 | Flick fix (swing 6.73 to 5.95) | 7.7k | on another branch |
+| 1 | Flick fix (swing 6.73 to 5.95) | 8.2k | **on main** |
+| 2 | Pray before a fight begun without points | 0 normally, up to 8.5k if every hellhound task began at 0 | **on main**; a death avoided |
+| 3 | Attack and Strength potions, drunk between kills | 5.4k super, at the boost measured | **built**, branch `slayer-rate`; Super strength needs limpwurt roots |
 | 4 | Dragon dagger special (30,000 gp, Zanaris; 25% energy, two hits at +15%; 10% back per 50 ticks) | at most 2.4k | **dropped**: 0.73 swings gained a special, ~540 specials, before two weapon swaps each. The Dragon longsword's own: 0.7k |
-| 5 | Adult blue dragons instead of babies (1,050 XP against 510) | 3.3-5.1k at 90-75 ticks a kill | needs a Dragonfire shield; to be measured |
+| 5 | Adult blue dragons instead of babies (1,050 XP against 510) | 3.3-5.1k at 90-75 ticks a kill, none past ~100 | not built: needs a Dragonfire shield, and the kill time is being measured by the Prayer work |
 | 6 | Overhead per task, 100 ticks less | 2-3k | the shed walk is not it: 177 tiles is the shortest way from the teleport landing (88 ticks, 108 taken) |
 | 7 | Amulet of power | 2.5k | dropped for now: no shop stocks one, and the enchant's cosmic rune is a rare drop |
 | 8 | Fire giants at another spot | 1-2k | the Waterfall Dungeon has 10 spawns and no dogs, but needs Glarial's amulet and a rope in, with no walker route |
 | 9 | Tower floor 2; bronze dragons; Turael spots | 0.9-1.4k each | not built; floor 2 has cost deaths |
-
-Both potions with the flick fix: 87.9k ticks, 102k an hour (model).
 
 ### Potion supply
 
@@ -74,7 +101,6 @@ A dose lasts about 1,000 ticks when drunk again at half the boost, so ~70,000 fi
   needs the XP. Past 99 Herblore it is the whole 160.
 - The route has no hill giant leg worth the name (only `magic-blast-giants`, 1,304 ticks), so they are not a supply.
 
-### What the flick costs today
+### Waits at the end of a fight
 
-Without prayers, hellhounds die faster (76 ticks a kill against 86): the flick stretches the 5-tick swing. What it buys is fish.
-Until row 3 lands, prayers pay on monsters that hit hard, not on weak ones.
+Not worth a fix: conductor4's 83k recorded ticks hold about 670 of them.

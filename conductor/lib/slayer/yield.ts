@@ -35,8 +35,8 @@ export const KIND_YIELD: Readonly<Record<string, KindYield>> = {
     'black demons': { xp: 1570, ticks: 123, overhead: 300 },
     // 17 kills in 1,599 ticks from the first kill on (100 ms ticks, 2026-12-21): 58 on the giant, 9 on wild dogs, 26 between fights. Brimhaven round trip: sail-in 47, pay 60, walk 105, leave 113, sail-home 76.
     'fire giants': { xp: 1110, ticks: 94, overhead: 400 },
-    // 29 kills in 2,482 ticks with the prayers on (100 ms ticks, 2026-12-21; 92 a kill over 22 in another run); the Taverley walk in from Falador ~300.
-    hellhounds: { xp: 1160, ticks: 86, overhead: 300 },
+    // 52 kills at 78 ticks from one to the next with the prayers flicked, no potions (100 ms ticks, 2026-12-21); the Taverley walk in from Falador ~300.
+    hellhounds: { xp: 1160, ticks: 78, overhead: 300 },
 };
 
 /** Slayer XP per tick the plan makes over a whole cycle, assignment, walks and restocks included: 72k an hour (plan runs 2026-12-21/22: 58-77k, 9,000 ticks to the hour; wiki/skills/slayer.md), rounded down. */
