@@ -10,14 +10,32 @@ const foodN = (v: PlanView) => foodCount(v, food);
 const below = (v: PlanView) => pz(v) > 9000;
 // the gate approach: outside the baby-dragon room, near the Dusty-key gate (2924,9803)
 const nearGate = (v: PlanView) => px(v) > 2908 && pz(v) > 9780;
+// The best melee kit the account holds (no negative melee bonus on any piece): Dragon longsword (Slash +69, Strength +71), Mithril body and legs, Elemental shield.
+const gear = {
+    weapon: 'Dragon longsword',
+    shield: 'Elemental shield',
+    wear: ['Mithril platebody', 'Mithril platelegs'],
+};
+// Protect from Melee and Ultimate Strength flicked together (2 prayers, the most combat flicks without a late third): the protection
+// stops the Lesser demons' hits, the babies cost nothing, and the flick keeps both from draining points.
+const flick = { prayers: ['Protect from Melee', 'Ultimate Strength'], flick: 'Protect from Melee' as const };
 
 export default definePlan({
     name: 'prayer-99',
     method: 'baby-blue-dragons-taverley',
     description: 'Prayer from baby blue dragon bones in Taverley Dungeon, food from Falador West',
-    bankNeeds: [{ item: 'Excalibur' }],
+    kit: [
+        { item: 'Dragon longsword' },
+        { item: 'Mithril platebody' },
+        { item: 'Mithril platelegs' },
+        { item: 'Elemental shield' },
+    ],
     until: v => v.level('Prayer') >= 99,
-    requires: { 'Dusty key': v => v.inv('Dusty key') > 0 || !below(v) },
+    requires: {
+        'Prayer 43+ (Protect from Melee)': v => v.level('Prayer') >= 43,
+        'Attack 60+ (Dragon longsword)': v => v.level('Attack') >= 60,
+        'Dusty key': v => v.inv('Dusty key') > 0 || !below(v),
+    },
     phases: [
         phase(
             combat,
@@ -25,7 +43,8 @@ export default definePlan({
                 target: 'Lesser demon',
                 skill: 'Strength',
                 allowMaxed: true,
-                weapon: 'Excalibur',
+                ...gear,
+                ...flick,
                 food,
                 eatBelow: 0.5,
                 area: { x: 2926, z: 9800, radius: 12 },
@@ -45,12 +64,13 @@ export default definePlan({
                 target: 'Baby blue dragon',
                 skill: 'Strength',
                 allowMaxed: true,
-                weapon: 'Excalibur',
+                ...gear,
+                ...flick,
                 food,
                 eatBelow: 0.5,
                 buryBones: true,
                 area: { x: 2898, z: 9766, radius: 13 },
-                respawnWaitTicks: 60,
+                respawnWaitTicks: 150,
                 maxLevelGap: 60,
             },
             {
@@ -66,7 +86,7 @@ export default definePlan({
             'restock',
             { x: 2947, z: 3367, radius: 6 },
             {
-                keep: ['Dusty key', 'Coins', 'Excalibur', 'Dragonfire shield'],
+                keep: ['Dusty key', 'Coins'],
                 take: [upTo('Swordfish', 8), upTo('Lobster', 8), upTo('Tuna', 6), upTo('Salmon', 4)],
             },
             v => foodN(v) < 3,

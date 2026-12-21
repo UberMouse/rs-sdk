@@ -854,8 +854,9 @@ export const METHODS: MethodDef[] = [
         sink: { mode: 'bank' },
         notes:
             "Prayer 60-99 band: the best Prayer floor the index rates. The way in needs the dusty key (the site's " +
-            'Requires: carry Dusty key). Only adult dragons breathe fire (npc/scripts/dragon.rs2). No promoted plan; ' +
-            'unmeasured and uncalibrated.',
+            'Requires: carry Dusty key). Only adult dragons breathe fire (npc/scripts/dragon.rs2). `gear` is the floor ' +
+            "model's stand-in: the Dragon longsword's wield check reads the zanaris varp, which world.quests has no quest for, so the " +
+            'record cannot name it. Plan prayer-99 (Dragon longsword kit, protection + Ultimate Strength flick) measured ~239k Prayer/h.',
         source: 'research-combat 2026-10-23',
     },
     {
