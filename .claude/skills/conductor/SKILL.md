@@ -239,7 +239,11 @@ it orchestrated (2026-10-11). After every goal, for each method it used:
    is the one worth having: for a method not yet measured, dispatch `method-skeptic` (the real
    agent type, ~100 s) **before** the author or runner brief and paste its setup list into the
    brief (retro #7: the Ranged skeptic ran after w7 had measured with a willow shortbow and
-   mithril arrows, so the 1.28M/h had to be re-measured).
+   mithril arrows, so the 1.28M/h had to be re-measured). Every combat goal also gets a
+   skeptic pass over its plan's gear per slot and prayers **before the runner brief**, even when
+   the method was measured: the measurement holds only for the gear it was taken with. The
+   user caught ranged-dragons running in Mithril platebody/platelegs (-17 Range Attack), and
+   no agent had flagged it (2026-12-21: "you GOTTA be catching shit like this").
 5. **Check a quest's gates before an author dispatch.** A quest author first gets a read-only
    pass over the quest script for drop-only items, quest and shield gates, and fees (a Door man
    who takes a diamond): the Watchtower author spent 80 min before finding the Ogre relic needs

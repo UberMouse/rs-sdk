@@ -29,7 +29,12 @@ For each method:
      monster cannot path to), which damage source dominates (melee, ranged, magic, dragonfire,
      poison) and what removes it (protection prayers, anti-dragon shield, antifire, distance),
      offensive prayers, the best weapon and armour per slot the account can get Iron-legally,
-     a Dwarf multicannon, potions, monster choice (same XP for less HP or defence);
+     a Dwarf multicannon, potions, monster choice (same XP for less HP or defence).
+     Read every slot the plan wears and its bonuses in `wiki/items/<item>.md`, and flag any slot
+     whose bonus works against the style. Melee plate on a ranger is the classic case: Mithril
+     platebody -10 and platelegs -7 Range Attack, missed on ranged-dragons, 2026-12-21. Read the
+     prayer list in `server/content/scripts/skill_prayer/scripts/prayers/` before naming one:
+     rev 291 has no ranged or magic prayers;
    - gathering/processing: the best tool, the tick-manipulation or drop pattern available in
      this engine, stand tile reaching several targets, the nearest bank/deposit/range, banking
      vs dropping, a higher-floor spot;
