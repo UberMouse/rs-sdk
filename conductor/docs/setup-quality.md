@@ -37,15 +37,15 @@ styles come from the server scripts. The bank comes from the account read (`bank
 | Date | Miss | Caught by | Layer that should have | Check added |
 |---|---|---|---|---|
 | 2026-12-20 | Melee on blue dragons; a crossbow and dragonfire shield wanted | user | L3 | skeptic agent created |
-| 2026-12-21 | No prayer flick (food-bound slayer) | user | L1 (protection prayer) | flick landed; L1 rule pending |
-| 2026-12-21 | Offensive prayers not flicked | user | L1 (offensive prayers) | multi-prayer flick in progress; L1 rule pending |
-| 2026-12-21 | Mithril plate on ranged-dragons (-17 Range Attack) | user | L1 (slot vs style) | skeptic reads every slot; L1 rule pending |
+| 2026-12-21 | No prayer flick (food-bound slayer) | user | L1 (protection prayer) | flick landed; L1 `no-protection-prayer` (b422aa5ba) |
+| 2026-12-21 | Offensive prayers not flicked | user | L1 (offensive prayers) | L1 `no-offensive-prayer` (b422aa5ba); multi-prayer flick in review |
+| 2026-12-21 | Mithril plate on ranged-dragons (-17 Range Attack) | user | L1 (slot vs style) | skeptic reads every slot; L1 `slot-vs-style` (b422aa5ba) |
 | 2026-12-21 | Herblore loop made only 2 potions; Edgeville has more druids | skeptic | L3 | worked |
 | 2026-12-21 | Slayer walked Stronghold -> Zanaris via Yanille (0 XP for an hour of game time) | conductor | L2 (detour) | pending |
 | 2026-12-21 | Slayer plan stuck on kinds without a spot (Monkeys, Bronze Dragons) | runner | L1 (plan coverage: every master kind has a spot or a skip) | in the slayer rework |
 | 2026-12-21 | Herblore skipped Harralander + Chocolate dust (Energy potion, +45% XP/herb) | skeptic | L3 | folded into the herb A/B |
 | 2026-12-21 | Prayer 99 fights 3 baby spawns; 2 more clusters and real Blue dragons (2.4x bone XP) unused | skeptic | L2 (below floor) + L3 | prayer-99 A/B |
-| 2026-12-21 | Melee at 99/99/99 not on the max-damage style (Aggressive) | skeptic | L1 (style when the trained skill is 99) | L1 rule pending; in slayer rework |
+| 2026-12-21 | Melee at 99/99/99 not on the max-damage style (Aggressive) | skeptic | L1 (style when the trained skill is 99) | L1 `style-at-99` (b422aa5ba) |
 | 2026-12-21 | Protect from Melee flicked on baby blues (max hit 5) | skeptic | none: not a miss, the flick is zero-drain | rule dropped in review |
-| 2026-12-21 | prayer-99 wielded Excalibur (+29/+25) while a Dragon longsword (+69/+71) sat in the bank: ~112k vs ~239k Prayer/h | conductor (A/B) | L1 (better weapon held) | L1 better-weapon rule (in review) |
-| 2026-12-21 | ranged-dragons skipped the Shortbow tier (no phase at Ranged 45-49) and never restocked coins for arrows | runner | L1 (plan coverage: a phase for every level in range) | none yet |
+| 2026-12-21 | prayer-99 wielded Excalibur (+29/+25) while a Dragon longsword (+69/+71) sat in the bank: ~112k vs ~239k Prayer/h | conductor (A/B) | L1 (better weapon held) | L1 `better-weapon`, per-tick compare (b422aa5ba) |
+| 2026-12-21 | ranged-dragons skipped the Shortbow tier (no phase at Ranged 45-49) and never restocked coins for arrows | runner | L1 (plan coverage: a phase for every level in range) | plan-coverage lint queued |
