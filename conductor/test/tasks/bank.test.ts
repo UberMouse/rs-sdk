@@ -269,17 +269,40 @@ describe('bank: no area walks to the nearest bank', () => {
     });
 
     test.each([
-        ["underground (the Wizards' Tower basement)", { x: 3104, z: 9576 }],
-        ['underground (the Waterfall dungeon)', { x: 2575, z: 9860 }],
-        ['upstairs (the castle first floor)', { x: 3210, z: 3214, level: 1 }],
-    ])('started %s with no area, it walks out to the nearest bank', async (_, at) => {
+        ["underground (the Wizards' Tower basement)", { x: 3104, z: 9576 }, 'Falador East'],
+        ['underground (the Waterfall dungeon)', { x: 2575, z: 9860 }, ''],
+        ['upstairs (the castle first floor)', { x: 3210, z: 3214, level: 1 }, ''],
+    ])('started %s with no area, it walks out to the nearest bank', async (_, at, bankName) => {
         const r = await simulate(bank, {
             params: { deposit: [{ item: 'Logs' }] },
             timeline: lumbridge.player({ at }).series(1),
             react: walking(react),
         });
         expect(r.result.reason).not.toContain('preflight');
-        expect(logged(r)[0]).toStartWith('no area given: walking to the nearest bank');
+        expect(logged(r)[0]).toStartWith(`no area given: walking to the nearest bank, ${bankName}`);
+    });
+
+    test('a climb that fails is the failure reported, even when no bank can be re-picked after it', async () => {
+        // The walk fails at the basement, then the bot stands where the index knows no way to a bank: the walk
+        // step must keep its chosen target and end the run, not hand over to `operate`.
+        const basement = lumbridge.player({ at: { x: 3104, z: 9576 } });
+        const r = await simulate(bank, {
+            params: { deposit: [{ item: 'Logs' }] },
+            timeline: basement.series(30, (w, i) => (i < 2 ? w : w.player({ at: { x: 3000, z: 9000 } }))),
+            pathfinder: fakePaths(() => ({ success: false, waypoints: [], error: 'blocked' })),
+        });
+        expect(r.result.status).toBe('failed');
+        expect(r.result.reason).toStartWith("walk-to-bank: no reachable bank: can't walk to area");
+        expect(r.steps).not.toContain('operate');
+    });
+
+    test('on another floor than the bank it walks even within the radius in x and z', async () => {
+        const r = await simulate(bank, {
+            params: { area: { ...AREA, level: 0 }, deposit: [{ item: 'Logs' }] },
+            timeline: carrying.player({ at: { x: AREA.x, z: AREA.z, level: 1 } }).series(1),
+            pathfinder: fakePaths(() => ({ success: false, waypoints: [], error: 'blocked' })),
+        });
+        expect(r.steps[0]).toBe('walk-to-bank');
     });
 
     test('off the surface where no exit is known it stays refused', async () => {

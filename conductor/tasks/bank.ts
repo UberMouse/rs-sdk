@@ -391,8 +391,12 @@ export default defineTask({
             name: 'walk-to-bank',
             when: ctx => {
                 const area = bankAreaOf(ctx);
+                const player = ctx.state().player;
+                if (!area || !player || ctx.state().bank.isOpen || !nextOp(ctx)) return false;
+                // Another floor counts as away, however close the stand tile is in x and z.
                 return (
-                    !!area && !ctx.state().bank.isOpen && !!nextOp(ctx) && ctx.distanceTo(area.x, area.z) > area.radius
+                    ctx.distanceTo(area.x, area.z) > area.radius ||
+                    (area.level !== undefined && player.level !== area.level)
                 );
             },
             *run(ctx) {
@@ -413,7 +417,12 @@ export default defineTask({
                     ctx,
                     area,
                     () => {
-                        if (!ctx.params.area) ctx.memory.chosen = null;
+                        if (ctx.params.area) return;
+                        // Re-pick next attempt, but never drop the target for none: with no pick the walk step
+                        // would be skipped and `operate` would report a bank that cannot open, hiding this failure.
+                        const previous = ctx.memory.chosen;
+                        ctx.memory.chosen = null;
+                        if (!chosenSiteOf(ctx)) ctx.memory.chosen = previous;
                     },
                     { spells: ctx.params.spells },
                 );

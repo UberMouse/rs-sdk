@@ -58,6 +58,24 @@ test(
 );
 
 test(
+    'bank task with no area walks out of the Wizards Tower basement to a bank and deposits',
+    async () => {
+        await withFixtureBot(
+            // Underground (z 9576 is level 0 of the basement map): the way out is a ladder, then a walk to Falador East.
+            { position: { x: 3104, z: 9576 }, inventory: [{ id: Items.LOGS, count: 1 }] },
+            async ({ name }) => {
+                const run = await runTask(name, 'bank', { deposit: [{ item: 'Logs' }] }, ['minutes:5']);
+                const detail = `${JSON.stringify(run.result)}\n${run.stderr}`;
+                expect(run.result.status, detail).toBe('done');
+                expect(run.result.inventoryDelta.Logs, detail).toBe(-1);
+            },
+            { connect: false },
+        );
+    },
+    itestTimeout({ taskMinutes: 5 }),
+);
+
+test(
     'bank task upTo withdraws a stackable past the free slot count',
     async () => {
         await withFixtureBot(
