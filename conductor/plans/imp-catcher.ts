@@ -4,13 +4,12 @@
 // over Lumbridge and the Varrock imp spots: when one spot has no free imp, the next is tried.
 // Phases are chosen from the quest tab and what is held (the previous phase only picks the next spot), so the plan
 // resumes at any stage.
-import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
-import { QUEST_TAB_REQUIRED } from '@conductor/lib/quests';
+import { phase, type PlanView } from '@conductor/lib/plan';
+import { at, talkTo, walk } from '@conductor/plans/lib/phases';
+import { questPlan } from '@conductor/plans/lib/quest-plan';
 import combat from '@conductor/tasks/combat';
-import talk from '@conductor/tasks/talk';
-import travel from '@conductor/tasks/travel';
 
-const mizgog = { npc: '^Wizard Mizgog$', at: { x: 3104, z: 3162, level: 2, tolerance: 3 } };
+const mizgog = { npc: '^Wizard Mizgog$', at: at(3104, 3162, 3, 2) };
 const BEADS = ['Red bead', 'Yellow bead', 'Black bead', 'White bead'];
 const anyBead = (v: { inv(n: string): number }) => BEADS.some(b => v.inv(b) > 0);
 // The quest tab says started; a bead held covers a tab not yet read.
@@ -30,19 +29,22 @@ const SPOTS = [
 ];
 const isSpot = (name: string | undefined) => SPOTS.some(s => s.name === name);
 
-export default definePlan({
+export default questPlan('imp', {
     name: 'imp-catcher',
     description: 'Imp Catcher: talk Mizgog, rotate over single imp spots for four beads, talk Mizgog again.',
     // a bead pickup is progress for the run watchdog (which beads are held)
     progress: v => BEADS.map(b => (v.inv(b) > 0 ? 1 : 0)).join(''),
-    requires: { ...QUEST_TAB_REQUIRED },
     phases: [
-        phase(talk, { ...mizgog }, { name: 'finish', when: v => hasAll(v) && started(v) }),
+        talkTo('finish', mizgog, v => hasAll(v) && started(v)),
         // A long walk planned from Mizgog's floor finds no route: step down to the ground floor first.
-        phase(
-            travel,
-            { to: { x: 3109, z: 3168, level: 0 }, tolerance: 2 },
-            { name: 'leave-tower', when: v => !hasAll(v) && started(v) && v.state.player?.level === 2 },
+        walk(
+            'leave-tower',
+            { x: 3109, z: 3168, level: 0 },
+            v => !hasAll(v) && started(v) && v.state.player?.level === 2,
+            undefined,
+            {
+                tolerance: 2,
+            },
         ),
         ...SPOTS.map((s, i) =>
             phase(
@@ -71,11 +73,9 @@ export default definePlan({
                 },
             ),
         ),
-        phase(
-            talk,
-            { ...mizgog, choices: ['^Give me a quest!$', '^Give me a quest please'] },
-            { name: 'start', when: v => !started(v) },
-        ),
+        talkTo('start', mizgog, v => !started(v), undefined, {
+            choices: ['^Give me a quest!$', '^Give me a quest please'],
+        }),
     ],
     until: v => v.inv('Amulet of accuracy') > 0,
 });

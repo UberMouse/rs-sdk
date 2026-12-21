@@ -8,19 +8,26 @@
 //   (2440,3165), Telescope (2440,3157) Use: a random constellation, the Professor finishes the quest.
 // Start save: lib:observatory-start (3 planks, bronze bar and molten glass held: no cheap source; 10 swordfish).
 // Restart-safe: gates read held items, the position and the dialog and message history, never run counts.
-import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
-import { QUEST_TAB_REQUIRED } from '@conductor/lib/quests';
-import interact from '@conductor/tasks/interact';
-import items from '@conductor/tasks/items';
-import talk from '@conductor/tasks/talk';
+import { type PlanView } from '@conductor/lib/plan';
+import {
+    at,
+    combine,
+    F,
+    interactUse,
+    ladderDown,
+    ladderUp,
+    locOp,
+    openLoc,
+    search,
+    talkTo,
+    tile,
+} from '@conductor/plans/lib/phases';
+import { questPlan } from '@conductor/plans/lib/quest-plan';
+import { heard, px, pz, started as questStarted } from '@conductor/plans/lib/view';
 
 const ID = 'itgronigen';
 const n = (v: PlanView, name: string) => v.inv(name);
-const said = (v: PlanView, re: RegExp) => v.state.recentDialogs.some(d => d.text.some(t => re.test(t)));
-const heard = (v: PlanView, re: RegExp) => said(v, re) || v.state.gameMessages.some(m => re.test(m.text));
-const px = (v: PlanView) => v.state.player?.worldX ?? 0;
-const pz = (v: PlanView) => v.state.player?.worldZ ?? 0;
-const started = (v: PlanView) => v.quest(ID) === 'started';
+const started = (v: PlanView) => questStarted(v, ID);
 const done = (v: PlanView) => v.questDone(ID);
 const dungeon = (v: PlanView) => pz(v) > 9000;
 const surface = (v: PlanView) => pz(v) < 6000;
@@ -38,14 +45,16 @@ const needMould = (v: PlanView) => started(v) && allHanded(v) && !told(v);
 // The sack alcove south of the Keep gate (2390,9457): reached from the north once the gate is open.
 const alcove = (v: PlanView) => px(v) >= 2388 && px(v) <= 2393 && pz(v) >= 9449 && pz(v) <= 9457;
 
-const PROF = { npc: '^Observatory professor$', at: { x: 2438, z: 3184, tolerance: 2 } };
+const PROF = { npc: '^Observatory professor$', at: at(2438, 3184, 2) };
 const talkWhen = (f: (v: PlanView) => boolean) => (v: PlanView) => started(v) && surface(v) && f(v);
+const M3 = { maxFails: 3 };
+const CHEST = tile(2428, 9419);
+const AT_CHEST = at(2428, 9420);
 
-export default definePlan({
+export default questPlan(ID, {
     name: 'observatory',
     description:
         'Observatory Quest: the Professor, planks, bronze bar, molten glass, the dungeon (keep key chest, gate, lens mould sack), the lens, the telescope.',
-    requires: { ...QUEST_TAB_REQUIRED },
     // The quest tab, the parts of the telescope in the pack, the professor's word and the place: the bank cycle is no progress.
     progress: v =>
         [
@@ -59,143 +68,106 @@ export default definePlan({
             told(v) ? 'told' : '',
             dungeon(v) ? 'dungeon' : '',
         ].join('|'),
-    until: v => v.questDone(ID),
     phases: [
         // --- the finish: the telescope in the dome ---
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Telescope$',
-                option: '^Use$',
-                at: { x: 2440, z: 3159, tolerance: 2 },
-                choices: ['constellation'],
-            },
-            { name: 'telescope', when: v => !done(v) && told(v) && dome(v), maxFails: 3 },
-        ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Ladder$',
-                option: '^Climb-up$',
-                tile: { x: 2423, z: 9439 },
-                at: { x: 2423, z: 9441, tolerance: 1 },
-            },
-            { name: 'dome-ladder', until: v => surface(v), when: v => !done(v) && told(v) && dungeon(v), maxFails: 3 },
+        locOp('telescope', '^Telescope$', '^Use$', at(2440, 3159, 2), v => !done(v) && told(v) && dome(v), M3, {
+            choices: ['constellation'],
+        }),
+        ladderUp(
+            'dome-ladder',
+            at(2423, 9441),
+            v => !done(v) && told(v) && dungeon(v),
+            { until: v => surface(v), maxFails: 3 },
+            { tile: tile(2423, 9439) },
         ),
         // --- hand-ins at the Professor ---
-        phase(
-            talk,
-            { ...PROF, choices: ['look through that telescope', 'Sounds interesting'] },
-            { name: 'start', when: v => v.quest(ID) === 'none' && surface(v), maxFails: 3 },
+        talkTo('start', PROF, v => v.quest(ID) === 'none' && surface(v), M3, {
+            choices: ['look through that telescope', 'Sounds interesting'],
+        }),
+        talkTo(
+            'give-lens',
+            PROF,
+            talkWhen(v => lens(v) > 0 && !told(v)),
+            M3,
         ),
-        phase(talk, { ...PROF }, { name: 'give-lens', when: talkWhen(v => lens(v) > 0 && !told(v)), maxFails: 3 }),
-        phase(
-            items,
-            { combine: { use: '^Molten glass$', on: '^Lens mould$', product: '^Lens$' } },
-            { name: 'make-lens', when: v => started(v) && glass(v) > 0 && mould(v) > 0 && lens(v) === 0, maxFails: 3 },
+        combine(
+            'make-lens',
+            { use: '^Molten glass$', on: '^Lens mould$', product: '^Lens$' },
+            v => started(v) && glass(v) > 0 && mould(v) > 0 && lens(v) === 0,
+            M3,
         ),
-        phase(
-            talk,
-            { ...PROF },
-            { name: 'give-mould', when: talkWhen(v => mould(v) > 0 && glass(v) === 0 && lens(v) === 0), maxFails: 3 },
+        talkTo(
+            'give-mould',
+            PROF,
+            talkWhen(v => mould(v) > 0 && glass(v) === 0 && lens(v) === 0),
+            M3,
         ),
-        phase(
-            talk,
-            { ...PROF },
-            {
-                name: 'give-glass',
-                when: talkWhen(v => glass(v) > 0 && bar(v) === 0 && planks(v) === 0 && mould(v) === 0 && lens(v) === 0),
-                maxFails: 3,
-            },
+        talkTo(
+            'give-glass',
+            PROF,
+            talkWhen(v => glass(v) > 0 && bar(v) === 0 && planks(v) === 0 && mould(v) === 0 && lens(v) === 0),
+            M3,
         ),
-        phase(talk, { ...PROF }, { name: 'give-bar', when: talkWhen(v => bar(v) > 0 && planks(v) === 0), maxFails: 3 }),
-        phase(talk, { ...PROF }, { name: 'give-planks', when: talkWhen(v => planks(v) >= 3), maxFails: 3 }),
+        talkTo(
+            'give-bar',
+            PROF,
+            talkWhen(v => bar(v) > 0 && planks(v) === 0),
+            M3,
+        ),
+        talkTo(
+            'give-planks',
+            PROF,
+            talkWhen(v => planks(v) >= 3),
+            M3,
+        ),
         // --- the dungeon ---
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Ladder$',
-                option: '^Climb-up$',
-                tile: { x: 2420, z: 9460 },
-                at: { x: 2420, z: 9458, tolerance: 1 },
-            },
-            {
-                name: 'ladder-up',
-                until: v => surface(v),
-                when: v => started(v) && dungeon(v) && !told(v) && !needMould(v),
-                maxFails: 3,
-            },
+        ladderUp(
+            'ladder-up',
+            at(2420, 9458),
+            v => started(v) && dungeon(v) && !told(v) && !needMould(v),
+            { until: v => surface(v), maxFails: 3 },
+            { tile: tile(2420, 9460) },
         ),
-        phase(
-            interact,
-            { target: 'loc', name: '^Sack$', option: '^Search$', tile: { x: 2389, z: 9454 } },
-            { name: 'sack', when: v => needMould(v) && dungeon(v) && alcove(v), maxFails: 3 },
+        search(
+            'sack',
+            '^Sack$',
+            tile(2389, 9454),
+            undefined,
+            undefined,
+            v => needMould(v) && dungeon(v) && alcove(v),
+            M3,
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Keep gate$',
-                use: { item: '^Keep key$' },
-                at: { x: 2391, z: 9459, tolerance: 1 },
-            },
-            {
-                name: 'gate',
-                when: v => needMould(v) && dungeon(v) && !alcove(v) && key(v) > 0,
-                onFail: 'continue',
-                maxFails: 4,
-            },
+        interactUse(
+            'gate',
+            '^Keep key$',
+            '^Keep gate$',
+            at(2391, 9459),
+            v => needMould(v) && dungeon(v) && !alcove(v) && key(v) > 0,
+            F(4),
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Chest$',
-                option: '^Search$',
-                tile: { x: 2428, z: 9419 },
-                at: { x: 2428, z: 9420, tolerance: 1 },
-            },
-            {
-                name: 'chest-search',
-                when: v => needMould(v) && dungeon(v) && !alcove(v) && key(v) === 0,
-                onFail: 'continue',
-                maxFails: 8,
-            },
+        search(
+            'chest-search',
+            '^Chest$',
+            CHEST,
+            AT_CHEST,
+            undefined,
+            v => needMould(v) && dungeon(v) && !alcove(v) && key(v) === 0,
+            F(8),
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Chest$',
-                option: '^Open$',
-                tile: { x: 2428, z: 9419 },
-                at: { x: 2428, z: 9420, tolerance: 1 },
-            },
-            {
-                name: 'chest-open',
-                when: v => needMould(v) && dungeon(v) && !alcove(v) && key(v) === 0,
-                onFail: 'continue',
-                maxFails: 8,
-            },
+        openLoc(
+            'chest-open',
+            '^Chest$',
+            AT_CHEST,
+            v => needMould(v) && dungeon(v) && !alcove(v) && key(v) === 0,
+            F(8),
+            CHEST,
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Ladder$',
-                option: '^Climb-down$',
-                tile: { x: 2444, z: 3191 },
-                at: { x: 2444, z: 3189, tolerance: 1 },
-            },
-            {
-                name: 'ladder-down',
-                until: v => dungeon(v),
-                when: v => started(v) && surface(v) && !dome(v) && (needMould(v) || told(v)),
-                maxFails: 3,
-            },
+        ladderDown(
+            'ladder-down',
+            at(2444, 3189),
+            v => started(v) && surface(v) && !dome(v) && (needMould(v) || told(v)),
+            { until: v => dungeon(v), maxFails: 3 },
+            { tile: tile(2444, 3191) },
         ),
     ],
 });

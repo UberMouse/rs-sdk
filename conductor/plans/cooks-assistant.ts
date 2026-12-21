@@ -4,82 +4,53 @@
 // take the flour with the pot from the Flour bin (level 0) -> Cook (hand in).
 // Phases are chosen from held items, the quest tab and where the bot stands; the mill steps that fail when their
 // stage is not reached (empty hopper, empty bin) use onFail 'continue' so the neighbouring step gets the turn.
-import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
-import { QUEST_TAB_REQUIRED } from '@conductor/lib/quests';
+import { phase, type PlanView } from '@conductor/lib/plan';
+import { at, buy, F, interactUse, locOp, one, talkTo } from '@conductor/plans/lib/phases';
+import { questPlan } from '@conductor/plans/lib/quest-plan';
+import { lvl as level, nearSpot as near, started } from '@conductor/plans/lib/view';
 import interact from '@conductor/tasks/interact';
 import pick from '@conductor/tasks/pick';
 import pickup from '@conductor/tasks/pickup';
 import shop from '@conductor/tasks/shop';
-import talk from '@conductor/tasks/talk';
-import { chebyshev } from '@conductor/lib/util';
 
 const ID = 'cook';
-const cook = { npc: 'Cook', at: { x: 3209, z: 3215, level: 0, tolerance: 3 } };
+const cook = { npc: 'Cook', at: at(3209, 3215, 3, 0) };
 const MILL = { x: 3166, z: 3306 };
+const STORE = { x: 3212, z: 3247 };
 
-const near = (v: PlanView, c: { x: number; z: number }, r: number, level?: number) => {
-    const p = v.state.player;
-    return !!p && (level === undefined || p.level === level) && chebyshev({ x: p.worldX, z: p.worldZ }, c) <= r;
-};
-const level = (v: PlanView) => v.state.player?.level ?? 0;
 const potEmpty = (v: PlanView) => v.inv('Pot') > 0 && v.inv('Pot of flour') === 0;
 const needsShop = (v: PlanView) =>
     (v.inv('Pot') === 0 && v.inv('Pot of flour') === 0) || (v.inv('Bucket') === 0 && v.inv('Bucket of milk') === 0);
-const R = { onFail: 'continue', maxFails: 8 } as const;
+const R = F(8);
 
-export default definePlan({
+export default questPlan(ID, {
     name: 'cooks-assistant',
     description:
         "Cook's Assistant: Cook, egg + bucket + pot (ground spawns), milk the bucket on a cow, grain into the Lumbridge mill and flour into the pot, hand in.",
-    requires: { ...QUEST_TAB_REQUIRED },
     phases: [
-        phase(
-            talk,
-            { ...cook },
-            {
-                name: 'hand-in',
-                when: v =>
-                    v.quest(ID) === 'started' &&
-                    v.inv('Egg') > 0 &&
-                    v.inv('Bucket of milk') > 0 &&
-                    v.inv('Pot of flour') > 0,
-                ...R,
-            },
+        talkTo(
+            'hand-in',
+            cook,
+            v => started(v, ID) && v.inv('Egg') > 0 && v.inv('Bucket of milk') > 0 && v.inv('Pot of flour') > 0,
+            R,
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Hopper$',
-                use: { item: '^Grain$' },
-                at: { x: 3166, z: 3306, level: 2, tolerance: 3 },
-            },
-            { name: 'grain-in-hopper', when: v => v.inv('Grain') > 0, ...R },
+        interactUse('grain-in-hopper', '^Grain$', '^Hopper$', at(3166, 3306, 3, 2), v => v.inv('Grain') > 0, R),
+        locOp(
+            'operate',
+            '^Hopper controls$',
+            '^Operate$',
+            at(3166, 3306, 3, 2),
+            v => potEmpty(v) && level(v) === 2,
+            R,
+            { expect: 'slides down the chute' },
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Hopper controls$',
-                option: '^Operate$',
-                expect: 'slides down the chute',
-                at: { x: 3166, z: 3306, level: 2, tolerance: 3 },
-            },
-            { name: 'operate', when: v => potEmpty(v) && level(v) === 2, ...R },
-        ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Flour bin$',
-                use: { item: '^Pot$' },
-                at: { x: 3166, z: 3309, level: 0, tolerance: 2 },
-            },
-            {
-                name: 'take-flour',
-                when: v => potEmpty(v) && v.inv('Grain') === 0 && (level(v) === 2 || near(v, MILL, 5, 0)),
-                ...R,
-            },
+        interactUse(
+            'take-flour',
+            '^Pot$',
+            '^Flour bin$',
+            at(3166, 3309, 2, 0),
+            v => potEmpty(v) && v.inv('Grain') === 0 && (level(v) === 2 || near(v, MILL, 5, 0)),
+            R,
         ),
         phase(
             interact,
@@ -88,7 +59,7 @@ export default definePlan({
                 name: '^cow$',
                 use: { item: '^bucket$' },
                 expect: 'you milk the cow',
-                at: { x: 3253, z: 3270, tolerance: 3 },
+                at: at(3253, 3270, 3),
             },
             { name: 'milk', when: v => v.inv('Bucket') > 0 && v.inv('Bucket of milk') === 0, ...R },
         ),
@@ -97,35 +68,31 @@ export default definePlan({
             { loc: 'Wheat', item: 'Grain', count: 1, area: { x: 3158, z: 3298, radius: 8 } },
             { name: 'grain', when: v => potEmpty(v) && v.inv('Grain') === 0, ...R },
         ),
-        phase(
-            talk,
-            { ...cook, choices: ["What's wrong", "Yes, I'll help you"] },
-            { name: 'cook-start', when: v => v.quest(ID) === 'none' },
-        ),
+        talkTo('cook-start', cook, v => v.quest(ID) === 'none', undefined, {
+            choices: ["What's wrong", "Yes, I'll help you"],
+        }),
         // The pot and the bucket lie on blocked tiles (kitchen counter, farm), which pickup skips as unreachable:
         // buy them at the Lumbridge General Store, selling a few Salmon first when the bot has no coins.
         phase(
             shop,
-            { npc: 'Shop keeper', at: { x: 3212, z: 3247 }, sell: [{ item: 'Salmon', count: 3 }] },
+            { npc: 'Shop keeper', at: STORE, sell: [{ item: 'Salmon', count: 3 }] },
             { name: 'sell-salmon', when: v => needsShop(v) && v.inv('Coins') < 10, ...R },
         ),
-        phase(
-            shop,
-            { npc: 'Shop keeper', at: { x: 3212, z: 3247 }, buy: [{ item: 'Pot', count: 1 }] },
-            {
-                name: 'buy-pot',
-                when: v => v.inv('Pot') === 0 && v.inv('Pot of flour') === 0 && v.inv('Coins') >= 10,
-                ...R,
-            },
+        buy(
+            'buy-pot',
+            'Shop keeper',
+            STORE,
+            one('Pot'),
+            v => v.inv('Pot') === 0 && v.inv('Pot of flour') === 0 && v.inv('Coins') >= 10,
+            R,
         ),
-        phase(
-            shop,
-            { npc: 'Shop keeper', at: { x: 3212, z: 3247 }, buy: [{ item: 'Bucket', count: 1 }] },
-            {
-                name: 'buy-bucket',
-                when: v => v.inv('Bucket') === 0 && v.inv('Bucket of milk') === 0 && v.inv('Coins') >= 10,
-                ...R,
-            },
+        buy(
+            'buy-bucket',
+            'Shop keeper',
+            STORE,
+            one('Bucket'),
+            v => v.inv('Bucket') === 0 && v.inv('Bucket of milk') === 0 && v.inv('Coins') >= 10,
+            R,
         ),
         phase(
             pickup,
@@ -133,7 +100,6 @@ export default definePlan({
             { name: 'egg', when: v => v.inv('Egg') === 0, ...R },
         ),
     ],
-    until: v => v.questDone(ID),
     // The quest tab and the three ingredients fetched.
     progress: v =>
         [

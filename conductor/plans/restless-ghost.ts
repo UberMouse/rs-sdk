@@ -7,12 +7,11 @@
 // The quest tab (green = done) ends the plan, but it shows no stage, so a phase whose conversation depends on the
 // stage (Aereck, the ghost) runs with onFail 'continue' and the next phase is chosen from `last`: a conversation
 // from a later quest state offers other choices, fails, and the plan moves on.
-import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
-import { QUEST_TAB_REQUIRED } from '@conductor/lib/quests';
-import interact from '@conductor/tasks/interact';
+import { phase, type PlanView } from '@conductor/lib/plan';
+import { flee, itemOp, openLoc, talkTo, talkUse, walk } from '@conductor/plans/lib/phases';
+import { questPlan } from '@conductor/plans/lib/quest-plan';
+import { inCombat, wears } from '@conductor/plans/lib/view';
 import pickup from '@conductor/tasks/pickup';
-import talk from '@conductor/tasks/talk';
-import travel from '@conductor/tasks/travel';
 
 const AMULET = /^Ghostspeak amulet$/i;
 const COFFIN_SPOT = { x: 3248, z: 3195, tolerance: 2 };
@@ -25,8 +24,7 @@ const UNDERGROUND_Z = 6400;
 const TOWER_DOOR = { x: 3109, z: 3168 };
 const SKULL_SPOT = { x: 3120, z: 9567 };
 
-const worn = (v: PlanView) => v.state.equipment.some(i => AMULET.test(i.name));
-const inCombat = (v: PlanView) => !!v.state.player?.combat.inCombat;
+const worn = (v: PlanView) => wears(v, AMULET);
 /** On the surface west of Lumbridge, before the amulet: the quest's first half starts from the chapel and the swamp house. */
 const westStart = (v: PlanView) =>
     v.floor === 0 &&
@@ -37,38 +35,34 @@ const westStart = (v: PlanView) =>
     !worn(v);
 const lastWas = (v: PlanView, name: string) => v.last?.phase === name;
 
-export default definePlan({
+export default questPlan('priest', {
     name: 'restless-ghost',
     description:
         'The Restless Ghost: Father Aereck -> Father Urhney (amulet) -> wear it -> ghost at the coffin -> Wizards Tower basement skull -> skull on the coffin; resumes from the inventory.',
     phases: [
-        phase(
-            travel,
-            { to: { x: 3244, z: 3200, level: 0 }, tolerance: 6, waypoints: [TOWER_DOOR] },
-            { name: 'to-lumbridge', when: westStart },
-        ),
+        walk('to-lumbridge', { x: 3244, z: 3200, level: 0 }, westStart, undefined, {
+            tolerance: 6,
+            waypoints: [TOWER_DOOR],
+        }),
         // The finish: the coffin was just opened (or already was): use the skull on it.
-        phase(
-            talk,
-            { use: { items: ['^Skull$'], onLoc: '^Coffin$' }, at: COFFIN_SPOT },
-            { name: 'use-skull', when: v => v.inv('Skull') > 0 && lastWas(v, 'open-coffin-final') },
+        talkUse(
+            'use-skull',
+            ['^Skull$'],
+            '^Coffin$',
+            undefined,
+            COFFIN_SPOT,
+            v => v.inv('Skull') > 0 && lastWas(v, 'open-coffin-final'),
         ),
-        phase(
-            interact,
-            { target: 'item', name: AMULET.source, option: '^wear' },
-            { name: 'wear-amulet', when: v => v.inv(AMULET) > 0 },
-        ),
+        itemOp('wear-amulet', AMULET.source, '^wear', v => v.inv(AMULET) > 0),
         // The skeleton the skull summons is chasing: run to the coffin (travel may start in combat).
-        phase(
-            travel,
-            { to: { x: COFFIN_SPOT.x, z: COFFIN_SPOT.z, level: 0 }, tolerance: 3, flee: true },
-            { name: 'flee-skeleton', when: v => v.inv('Skull') > 0 && inCombat(v) },
+        flee(
+            'flee-skeleton',
+            { x: COFFIN_SPOT.x, z: COFFIN_SPOT.z, level: 0 },
+            v => v.inv('Skull') > 0 && inCombat(v),
+            undefined,
+            { tolerance: 3 },
         ),
-        phase(
-            interact,
-            { target: 'loc', name: '^Coffin$', option: '^Open$', at: COFFIN_SPOT },
-            { name: 'open-coffin-final', when: v => v.inv('Skull') > 0, onFail: 'continue' },
-        ),
+        openLoc('open-coffin-final', '^Coffin$', COFFIN_SPOT, v => v.inv('Skull') > 0, { onFail: 'continue' }),
         phase(
             pickup,
             { area: { ...SKULL_SPOT, radius: 3 }, items: [{ item: 'Skull' }] },
@@ -77,32 +71,31 @@ export default definePlan({
                 when: v => worn(v) && (v.runs('ghost-talk') > 0 || lastWas(v, 'ghost-talk')),
             },
         ),
-        phase(
-            talk,
-            { npc: 'Restless ghost', at: COFFIN_SPOT, choices: ['now tell me what the problem is'] },
-            { name: 'ghost-talk', when: v => lastWas(v, 'open-coffin'), onFail: 'continue' },
+        talkTo(
+            'ghost-talk',
+            { npc: 'Restless ghost', at: COFFIN_SPOT },
+            v => lastWas(v, 'open-coffin'),
+            { onFail: 'continue' },
+            { choices: ['now tell me what the problem is'] },
         ),
-        phase(
-            interact,
-            { target: 'loc', name: '^Coffin$', option: '^Open$', at: COFFIN_SPOT },
-            { name: 'open-coffin', when: v => worn(v) && !lastWas(v, 'ghost-talk'), onFail: 'continue' },
+        openLoc('open-coffin', '^Coffin$', COFFIN_SPOT, v => worn(v) && !lastWas(v, 'ghost-talk'), {
+            onFail: 'continue',
+        }),
+        talkTo(
+            'urhney',
+            { npc: 'Father Urhney', at: { x: 3235, z: 3153, tolerance: 2 } },
+            v => v.runs('aerick') > 0 || lastWas(v, 'aerick'),
+            undefined,
+            { choices: ['Father Aereck sent me', 'ghost haunting his graveyard'] },
         ),
-        phase(
-            talk,
-            {
-                npc: 'Father Urhney',
-                at: { x: 3235, z: 3153, tolerance: 2 },
-                choices: ['Father Aereck sent me', 'ghost haunting his graveyard'],
-            },
-            { name: 'urhney', when: v => v.runs('aerick') > 0 || lastWas(v, 'aerick') },
-        ),
-        phase(
-            talk,
-            { npc: 'Father Aereck', at: { x: 3244, z: 3206, tolerance: 3 }, choices: ["I'm looking for a quest"] },
-            { name: 'aerick', onFail: 'continue' },
+        talkTo(
+            'aerick',
+            { npc: 'Father Aereck', at: { x: 3244, z: 3206, tolerance: 3 } },
+            undefined,
+            { onFail: 'continue' },
+            { choices: ["I'm looking for a quest"] },
         ),
     ],
-    requires: { ...QUEST_TAB_REQUIRED },
     // The quest tab and the steps in order: the amulet, the ghost spoken to, the skull.
     progress: v =>
         [
@@ -113,5 +106,4 @@ export default definePlan({
             v.runs('ghost-talk') > 0 ? 'ghost' : '',
             v.inv('Skull') > 0 ? 'skull' : '',
         ].join('|'),
-    until: v => v.questDone('priest'),
 });
