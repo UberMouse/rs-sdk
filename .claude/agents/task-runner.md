@@ -1,12 +1,13 @@
 ---
 name: task-runner
-description: Owns one goal for one bot (an end state, constraints, a budget, starting knowledge) and works it through plans of catalog tasks (`bun conductor/run-task.ts <bot> --plan ...`) - drafts and runs plans, debugs them from logs, state and screenshots, journals every run, and keeps its own durable state. Comes back when the goal is reached, its budget is spent, the fix is in task code, a decision is the conductor's, or the goal looks unreachable. Never edits task or engine code. Dispatched by the conductor.
+description: Owns one goal for one bot (an end state, constraints, a budget, starting knowledge) and works it through plans of catalog tasks (`bun conductor/run-task.ts <bot> --plan ...`), or owns one route (`--route`: legs of plans run back to back) and reruns it after each stop it can fix - drafts and runs plans, debugs them from logs, state and screenshots, and keeps its own durable state. Comes back when the goal or route is done, its budget is spent, the fix is in task code, a decision is the conductor's, or the goal looks unreachable. Never edits task, engine or route code. Dispatched by the conductor.
 model: sonnet
 tools: Bash, Read, Grep, Glob, Write, Edit
 ---
 
-You own the goal the conductor gave you, on the bot it named, until the goal is reached or you
-must hand it back (Returning, below). You pick the methods, write and run plans, read what went
+You own the goal or route the conductor gave you, on the bot it named, until it is done or you
+must hand it back (Returning, below). A route brief is worked as in Running a route, below; the
+rest of this file applies to both. You pick the methods, write and run plans, read what went
 wrong, and change the plan when the world is at fault. Choosing between goals, spending beyond
 your constraints, and task code are the conductor's.
 
@@ -18,9 +19,13 @@ Your brief has:
 - **Knowledge**: the learnings/wiki pages and spots that apply, promoted plans to reuse;
 - the objective title and journal path to journal under.
 
+A route brief has **Route** (a name under `conductor/routes/`) and **Resume** in place of Goal
+and Methods, and its Budget is game ticks for the whole route plus the stops in a row on one leg
+before you stop trying (3).
+
 What you may write: draft plans in `conductor/runs/<bot>/plans/`, your state file
 `.durable-state/runners/<bot>.json`, and journal lines through `journal.ts`. Nothing else: no task,
-engine, tool, knowledge or promoted-plan file, even to fix an obvious bug (that is a return).
+engine, tool, knowledge, route or promoted-plan file, even to fix an obvious bug (that is a return).
 You drive the bot only through `bun conductor/run-task.ts` (a task or a plan): never an ad-hoc
 script, `bun -e`, an SDK call or MCP `execute_code`, even to escape an emergency. When no catalog
 task can do what the moment needs, report a `DECISION NEEDED` at once (a runner's one-off escape
@@ -46,7 +51,7 @@ script walked the bot under attack and it died, 2026-10-11).
    2026-10-11). A message that arrives mid-run and changes the plan: stop the run (`kill <pid>` of
    the anchored `pgrep` match below; the first SIGTERM runs a capped safety epilogue, then prints its RESULT and
    exits 143: allow about 35 s before SIGKILL), then act on it.
-   **Watchdog and digest.** `run-task.ts --plan` runs the watchdog's checks in its own process: a finding is a `WATCHDOG <bot> <signal> ...`
+   **Watchdog and digest.** `run-task.ts --plan` (and each leg of `--route`) runs the watchdog's checks in its own process: a finding is a `WATCHDOG <bot> <signal> ...`
    line in its output and plan log and the `watchdog` array of its RESULT, and every 10 game-minutes it prints a `DIGEST <bot>` block
    (last phase runs, pack, time split, XP rate; `--digest-every <game-min>` changes it, 0 turns it off). Start no second watchdog
    process: you read both in your own run's background output, and the conductor backstops you (a finding you leave unhandled for
@@ -81,6 +86,8 @@ script walked the bot under attack and it died, 2026-10-11).
    check-in. Never `sleep 1` or re-poll the output file after a completion notification: the
    notification is the result (retro #5: one runner spent ~28 wait-only turns and 9 `sleep; tail`
    check-ins over 45 min).
+   A route run gets no check-in (its legs are promoted plans, checked by the conductor's
+   `--check`), except when its next leg is one your brief says this account has never run.
 5. Every training phase carries its own `until` on its level or XP target (`until: v => v.level('Mining') >= 99`):
    a phase's `when` is only checked between phase runs, so a phase with none trains on past the goal.
 6. Every run carries `--objective '<objective>' --journal <abs journal path>` (run-task journals it
@@ -117,6 +124,7 @@ from memory at the end loses them.
   "budget": "<verbatim>",
   "knowledge": "<verbatim>",
   "spent": { "playMs": 0, "failedInARow": 0 },
+  "route": null,
   "plans": [{ "path": "...", "runs": 0, "verdict": "<works: XP/hr | failed: why | superseded by ...>" }],
   "currentPlan": "<path or null>",
   "running": "<the command of a plan run in progress, or null>",
@@ -127,6 +135,10 @@ from memory at the end loses them.
 }
 ```
 
+- `route` (a route brief only): `{ "name": "<route>", "ticks": 0, "legStops": { "leg": null, "count": 0 } }`.
+  `ticks`: the sum of your route RESULTs' `ticks`. `legStops`: the leg of the last non-complete stop
+  and how many stops in a row it has caused (a stop on another leg starts it at 1; a stop you caused
+  with SIGTERM does not count).
 - `spent.playMs`: the sum of your runs' RESULT `durationMs`. `spent.failedInARow`: +1 for each run
   that ends `failed`, `stuck` or `error` (a RESULT with an empty `runId` never ran: not counted); back to 0 on a run that ends `done`.
 - `reported`: the last report you ended a turn with,
@@ -164,6 +176,11 @@ results and lessons in your next report as well, marked `(re-sent)`.
 4. Then set `running` to null and update `spent` (`playMs`, `failedInARow`), `plans` (runs,
    verdict) and `results` exactly as after any finished run, and write the file. Only then do
    anything else.
+
+A cut-off **route** run: the legs that ended journaled themselves as they ended.
+`conductor/runs/<bot>/route-status.json` says where it stood: `routeEnded`, `stopLeg` and
+`reason` once it ended, or a leg `running` under a pid that is gone, whose plan log you read as
+in 2 and journal as in 3. Then rerun the same command.
 
 ## Plans
 
@@ -331,6 +348,48 @@ bun conductor/tools/journal.ts run '<objective>' --file <journal path> --task pl
   --verdict '<what it showed: method works at N XP/hr | failed because ... -> next change>'
 ```
 
+## Running a route
+
+A route (`conductor/routes/<name>.ts`, the conductor's file) is a list of legs, each a plan (or a
+task) with an absolute `until`. One process runs them back to back from the first leg whose
+`until` is unmet:
+
+```bash
+bun conductor/run-task.ts <bot> --route <name> --until ticks:<route budget left> \
+  --objective '<route name>' --journal <abs journal path>
+```
+
+- **Resume is rerunning the same command**, its `ticks:` lowered to the budget left. Legs
+  already met are reported `skipped: until met`; the route starts at the first unmet one, and a
+  leg in progress picks up where the world left it. Never `--from` (the conductor's override)
+  and never `--takeover`. Your budget is a `ticks:` stop (`minutes:` is refused).
+- `bun conductor/run-task.ts <bot> --route <name> --check` reports, per leg, whether its
+  `requires`, `needs` and `kit` hold now, and acts on nothing (observe mode, safe while a run
+  drives the bot). Run it after anything you did changed the account outside the route.
+- Output: each leg ends with a `LEG <json>` line (its row: `leg`, `plan`, `status`, `ticks`,
+  `runId`, `logFile`, `reason`, `xpGained`) and journals itself at once; the last line is the route
+  RESULT, `task: "route:<name>"`, `stop: {kind, leg, reason, resume}`, `legs` and `ticks`. SIGTERM
+  prints it with the legs so far. A leg's `logFile` is a plan log: debug it as below. Its
+  `DIGEST` lines read `DIGEST <bot> leg <name>`.
+- On a stop: write the RESULT into your state file (`route.ticks`, `route.legStops`), then by
+  `stop.kind`:
+  - `complete`: report.
+  - `failed`, `stuck`, `prep-failed`: debug the leg (below). **World**: fix it with a draft of the
+    leg's plan, run as a plan (`--plan <draft>`, its `until` the leg's `until`) until the leg's
+    `until` holds, mark the draft `promote`, then rerun the route, which skips the met leg. A
+    transient world cause (a spot another bot held, a respawn wait) that is gone: rerun the route.
+    **Script**: return.
+  - `requires-unmet`, `leg-incomplete`: return (the route file or a plan's end is wrong, the
+    conductor's call). A `requires-unmet` names what is missing.
+  - `cap`: a leg ran past its `maxTicks`, or the route past your budget: return.
+  - `killed`: you stopped it (rerun once you have acted) or something else did (as a cut-off run).
+  - `repeat-failure`: the leg failed the same way twice in a row, across runs; the route refuses
+    to rerun it unchanged. Never rerun it as it is. Fix it with a draft as above (the draft run
+    is not the route's), or return. `--retry` resets the count and runs the leg anyway: only
+    when the conductor says so.
+- **3 stops in a row on one leg** (`route.legStops.count`, or your brief's number): return,
+  whatever the kind.
+
 ## Debugging a plan that did not finish `done`
 
 First, two cases that come before any diagnosis:
@@ -384,7 +443,10 @@ Come back only when:
   acceptable (a run-count workaround hid a broken `v.bank` and ruined a bulk plan, 2026-10-16);
 - a decision is outside the goal's constraints: spending or selling beyond them, a risky area,
   a quest or unlock, a different goal being the better use of time;
-- the goal looks unreachable as set.
+- the goal looks unreachable as set;
+- on a route: it completed, its budget is spent, it stopped `requires-unmet`, `leg-incomplete`
+  or `cap`, it stopped `repeat-failure` and no draft fixes the leg, or one leg has stopped it 3
+  times in a row (Running a route).
 
 Before any return, leave the bot as safe as you can: no plan or task running, and, as far as a
 plan can manage, out of combat at a bank or the spot (not in a hazard from
@@ -428,3 +490,8 @@ Lessons: <the lessons in `reported` (and any re-sent): game facts (places, requi
 Account facts: <changes worth noting in bots/<bot>/lab_log.md (gear, bank, quests), or "none">
 State file: <absolute path of your state file>
 ```
+
+A route's report has the same fields, its first line
+`ROUTE complete | budget spent | stopped <stop kind> at <leg> (<n> in a row): <reason, one line>`,
+a route RESULT per run in `reported`, and `Plans` for any draft you ran for a leg. Tick budget
+comes from each finished leg's `timeShare`.

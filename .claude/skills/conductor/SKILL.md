@@ -8,8 +8,10 @@ description: Run this session as the conductor for an rs-sdk bot working toward 
 You are the conductor for one bot, working toward a maxed account over many runs. You
 **decide and review**; subagents **do**. Bot programs are deterministic catalog tasks under
 `conductor/tasks/` that grind without an LLM in the loop, composed into **plans** that loop
-(chop -> burn -> chop; design: `conductor/docs/plans.md`). You hand each task-runner a **goal**,
-not a command: it owns the goal, writes and runs the plans, and debugs them. Your tokens go on
+(chop -> burn -> chop; design: `conductor/docs/plans.md`), and plans into **routes** (legs run
+back to back by one process; design: `conductor/docs/route-runner-design.md`). You hand each
+task-runner a **goal** or a **route**, not a command: it owns it, writes, runs and debugs the
+plans, and reruns the route after a stop. Your tokens go on
 choosing goals and methods, judging what comes back, and making sure every goal leaves the system
 smarter: better knowledge, better tasks and plans, better stats.
 
@@ -19,9 +21,11 @@ smarter: better knowledge, better tasks and plans, better stats.
   measure each method. First drafts of tasks and plans are assumed suboptimal; running them is
   fine. Every goal also leaves a measured method, its tick budget and its gap
   (§Optimizing a method), recorded in roadmap §Max route.
-- **Execute (later):** run §Max route: every skill by its fastest measured method, ordered by
-  unlocks and dependencies (a quest before the skill it opens, a tool before the method that
-  needs it), errands batched, no travel the route can avoid.
+- **Execute (later):** run §Max route as route files (`conductor/routes/`): every skill by its
+  fastest measured method, ordered by unlocks and dependencies (a quest before the skill it
+  opens, a tool before the method that needs it), errands batched, no travel the route can avoid.
+  A shadow copy of the account runs the route ahead on a faster tick, so a failing leg is fixed
+  before the main bot gets there (§Routes and the shadow).
 
 Choose explore goals to fill §Max route: a skill with no measured method, a method with a large
 gap, an unlock the route needs. Levels gained along the way are a side effect.
@@ -36,6 +40,11 @@ This skill keeps durable state. **Before the first write, Read
 | `bun conductor/run-task.ts --list` | the catalog index: one line per task; `--list <task>` prints a task's params (JSON Schema), rules and verified spots, `--list --all` every entry |
 | `bun conductor/run-task.ts <bot> <task> --params '<json>' --until <stop>... [--takeover]` | runs one task; refuses to start when the bot is in combat or already has a controller attached (the gateway enforces this for every script; `--takeover` pre-empts it); last stdout line is `RESULT <json>` (status `done`/`failed`/`stuck`/`error`, reason, xpGained, levelsGained, inventoryDelta, stepRuns, screenshots, logFile) |
 | `bun conductor/run-task.ts <bot> --plan <file> --until <stop>...` | runs a plan: phases of catalog tasks chosen from the world state each time one ends. RESULT has `task: "plan:<name>"`, the plan totals, `phases` (per phase: runs, statuses, durationMs, xpGained, lastReason) and `recent` (the last 3 phase runs with their logs). The runner's tool; you read its results |
+| `bun conductor/run-task.ts <bot> --route <name> --until ticks:<n> [--from <leg>] [--retry]` | runs a route: its legs back to back from the first whose `until` is unmet (resume is rerunning the same command). Each leg ends with a `LEG <json>` line and its own journal line `kind: run` (objective: the route's name unless given); the last line is the route RESULT, `task: "route:<name>"`, `stop: {kind, leg, reason, resume}` and per-leg rows. Stop kinds: `complete`, `failed`, `stuck`, `requires-unmet`, `leg-incomplete`, `cap` (a leg's `maxTicks` or the `--until`), `killed`, `prep-failed`, `repeat-failure` (a leg that failed the same way twice in a row, across runs; rerunning it unchanged is refused, `--retry` overrides). `--check` reports per leg whether `requires`/`needs`/`kit` hold now and acts on nothing (observe mode) |
+| `conductor/routes/<name>.ts` | route files (`defineRoute`, `conductor/lib/route.ts`): legs, each a promoted plan, a draft or a task, with an absolute `until`, `requires`, `prep`, `maxTicks` and `shadow`. Committed; yours to write. `conductor/test/routes.test.ts` holds each leg to its roadmap row |
+| `conductor/runs/<bot>/route-status.json` | the running route's leg, its status and ticks, and the pid of its process; `route-failures.json` beside it is the repeat-failure ledger |
+| `bun conductor/tools/pace.ts <bot> [--since <iso>]` | work and idle of the bot in game hours, from the journal's run lines: idle between runs is what routes remove |
+| `conductor/local/shadow.sh <bot> <shadow> <route> --journal <abs journal>` | the shadow lookahead: brings up instance 5 at 100 ms a tick and runs `tools/shadow.ts`, which runs the route one leg at a time on the shadow worker ahead of the bot and journals `shadow-finding` / `shadow-divergence` lines (§Routes and the shadow) |
 | `conductor/plans/<name>.ts` | promoted plans, committed (reference: `chop-burn.ts`). Drafts live in `conductor/runs/<bot>/plans/` (gitignored) until you promote them |
 | `--until` | `level:<skill>:<n>`, `xp:<skill>:<n>`, `minutes:<n>`, `ticks:<n>`; any one ends the run (for a plan, counted from the plan's start). `minutes` is wall clock under run-task; `ticks` is game ticks since the start (400 ms upstream, 200 ms on the local stack), the one to use for every budget: `minutes` fires early after a VM suspend (retro #8) |
 | `bun conductor/tools/stats.ts <bot> [--task t] [--phases]` | per task + params variant: runs, outcomes, XP/hr, top failure reasons; a plan counts once as `plan:<name>`, `--phases` adds its phase runs |
@@ -58,7 +67,7 @@ Agents (all dispatched in the background):
 
 | Agent | Does | Never |
 |---|---|---|
-| `task-runner` | owns one goal on the main bot: writes, runs and debugs plans, journals each run, keeps its state file | edits task, engine or knowledge files; writes outside its drafts and state file |
+| `task-runner` | owns one goal or one route on the main bot: writes, runs and debugs plans, reruns the route after a stop, keeps its state file | edits task, engine, knowledge or route files; writes outside its drafts and state file |
 | `task-author` | writes or fixes a task, smoke-tests it | commits |
 | `task-reviewer` ×5 + `review-verifier` | the `task-review` skill's lens review of a change | edits anything |
 | `knowledge-curator` | folds a runner report's lessons into the knowledge base | drives the bot, commits |
@@ -74,13 +83,14 @@ Agents (all dispatched in the background):
 | `bot` | the bot's name. Set once |
 | `client` | `"windowed"` / `"headless"` / `"lite"`: how the game client is being run |
 | `baseline` | set once at run start: `{ at, totalLevel }` from `progress.ts` |
-| `journal` | **absolute** path to `.durable-state/journal.jsonl`. One line per plan or task run (`kind: "run"`, written by the runner that ran it) and per other finished dispatch (`author`, `review`, `curate`, `retro`, written by you), and `alarm` per judged WATCHDOG line: `{at, kind, objective, task?, command?, result?, verdict, commit?}`. Append with `bun conductor/tools/journal.ts <kind> <objective> --verdict ... [--result ...]` (`--help`), which stamps the real UTC time; never type `at` by hand. You don't journal a runner's runs again |
+| `journal` | **absolute** path to `.durable-state/journal.jsonl`. One line per plan or task run (`kind: "run"`, written by the runner that ran it) and per other finished dispatch (`author`, `review`, `curate`, `retro`, written by you), and `alarm` per judged WATCHDOG line, and `shadow-finding` / `shadow-divergence` written by the shadow driver: `{at, kind, objective, task?, command?, result?, verdict, commit?}`. Append with `bun conductor/tools/journal.ts <kind> <objective> --verdict ... [--result ...]` (`--help`), which stamps the real UTC time; never type `at` by hand. You don't journal a runner's runs again |
 | `tasks` | the objective queue (generic `tasks` field). Each: `{id, title, status, attempts}`; `title` is the goal's end state in game terms ("Woodcutting 30 for willows"); `attempts` counts runners dispatched onto it |
 | `runsSinceRetro` | plan and task runs since the last retrospective: the journal's `kind: "run"` lines since `lastRetroAt`, recounted on every runner report (Loop step 5) |
-| `runners` | `{ <bot>: { agentId, stateFile, goal } }`: the runner that owns the bot's current goal, its agent ID (for `SendMessage`), the **absolute** path of its state file, and the objective id it works. Set on dispatch; kept while it waits on a `DECISION NEEDED` answer or a script fix; removed when the goal closes |
+| `runners` | `{ <bot>: { agentId, stateFile, goal, route? } }`: the runner that owns the bot's current goal or route, its agent ID (for `SendMessage`), the **absolute** path of its state file, the objective id it works, and for a route the route's name. Set on dispatch; kept while it waits on a `DECISION NEEDED` answer or a script fix; removed when the goal closes |
 | `lastRetroAt` | ISO timestamp of the last retrospective (the run start, before the first) |
 | `openGate` | `{kind: "script-approval", doc: <abs path of the changed task file>, taskId, worker, replay}` from a task-author's return until `task-review` commits or reverts; `worker` and `replay` (the replay path of the load the author's final smoke test ran from) are what its fix authors test on |
 | `workers` | the worker pool: `{ <worker>: <task id or agent it is assigned to> \| null }`. Assign a free worker in each task-author brief. It stays assigned through that change's `task-review` (its fix authors reuse it) and is set back to `null` when the review commits or reverts. A second fix agent running in parallel gets another free worker, recorded here too |
+| `shadow` | `{ worker, route } \| null`: the shadow worker account (set up once, on instance 5; never in `workers`) and the route its driver runs; the driver itself is an `inFlight` `shell` entry with its pid |
 
 Seed `invariants` with the list below on the first write.
 
@@ -93,25 +103,35 @@ Seed `invariants` with the list below on the first write.
 - One controller per bot, enforced by the gateway: a second control connection is refused, so
   an agent that finds its bot busy waits or reports back; it never passes `--takeover` unless its
   brief says so. Concurrent bot claimants are capped at the worker pool size plus the one runner;
-  queue authors when no worker is free.
+  queue authors when no worker is free. The shadow is one claimant beyond that, on its own instance.
 - Curator, reviewers and retrospective don't drive a bot and may run alongside.
 - Workers share one world with the main bot: don't send a worker to the spot the runner is
   using, and workers never trade with other accounts.
 - The conductor never plays the game, writes task code or writes plans itself: it decides,
   dispatches, reviews diffs and commits. (Its own edits are limited to the roadmap, state,
-  promoting a runner's draft plan, small agent-prompt fixes a retrospective evidenced, and
-  small knowledge corrections.) A knowledge edit the conductor could dictate word for word (a
+  route files (which legs run in which order, not what a plan does), promoting a runner's draft
+  plan, small agent-prompt fixes a retrospective evidenced, and small knowledge corrections.) A knowledge edit the conductor could dictate word for word (a
   fact and its source already in hand: a review finding, a measured A/B, a curator's slip) it
   makes itself, per the knowledge skill; a curator dispatch for it costs more than the edit
   (user, 2026-10-16). Curators digest runner reports, where the facts still need extracting.
 - Runners get goals, not commands: end state, constraints, budget, knowledge. Goals stay a few
   plans long (a couple of levels in one or two skills, one resource target), since a runner's
   debugging is bounded to what a plan controls; lengthen them once runners handle these
-  reliably. One runner owns the main bot's goal at a time.
+  reliably. A route may be long, since each leg's plan already exists (promoted, or a draft
+  under debug) and the runner's work on it is a stop's fix, not a new plan. One runner owns
+  the main bot's goal or route at a time.
+- A route run is in `inFlight` with its pid (the runner's entry names the route and the pid
+  from `route-status.json`). Run `--check` on the main bot before dispatching a route onto an
+  account state it has not run from. A live run keeps the route it loaded: an edit reaches the
+  bot when the runner reruns the same command, which resumes at the first unmet leg. While a
+  run is live, edit only inside a leg; adding, removing or reordering legs waits.
+- Instance 5 is the shadow's while one runs: no worker loads onto it. One shadow at a time; its
+  worker is not in `workers` and never the main bot. A shadow failure starts work; a shadow pass
+  proves nothing, and the main bot reports its own result.
 - A runner's state file is the runner's: read it, never write it.
 - Every task-author change goes through the `task-review` skill before it is committed.
-- One `knowledge-curator` dispatch per runner report (a `GOAL` report or a `DECISION NEEDED`
-  report), on the report's lessons and RESULT lines; never one per run.
+- One `knowledge-curator` dispatch per runner report (a `GOAL`, `ROUTE` or `DECISION NEEDED`
+  report), on the report's lessons and RESULT lines; never one per run or per route leg.
 - New or changed tasks are smoke-tested by their author on a worker before review. Runners run
   plans to the goal from the first run, never as `minutes:1` tests (a plan stops itself on
   `failed` or `stuck`); say in the knowledge when a task is new, so the runner watches its log.
@@ -124,7 +144,10 @@ Seed `invariants` with the list below on the first write.
 1. **Observe**: `bun sdk/cli.ts <bot>`, the last journal lines, the objective queue, and
    `conductor/roadmap.md` §Now.
 2. **Decide** the goal (from the queue; refill it from roadmap §Now and §Backlog), then what the
-   runner gets with it:
+   runner gets with it. When the next goals already have plans (§Max route rows with a promoted
+   plan, or a quest plan), decide a **route** instead: pick or extend a route file whose legs are
+   those rows in order, each `until` its row's goal (§Routes and the shadow); the rest of this
+   step is for a goal that still needs its plan written:
    - Methods to try: catalog tasks and promoted plans (`conductor/plans/`) that serve it, with
      spots/targets from `wiki/skills/<skill>.md` §Verified training spots and `learnings/`. Rank the
      curated methods with `bestMethods(skill, profile, { met, maxWilderness, multiway })`
@@ -143,16 +166,19 @@ Seed `invariants` with the list below on the first write.
    the runner owns it.
 3. **Risk check**: the spots against `learnings/hazards.md` and the bot's combat level and HP.
    Risky → snapshot first (Invariants), or rule the area out in the constraints.
-4. **Dispatch** a `task-runner` with the goal brief (template below); add it to `inFlight` and to
-   `runners` (its agent ID, `<abs worktree>/.durable-state/runners/<bot>.json`, the objective id),
-   mark the objective `in-progress`, `attempts += 1`, rewrite state.
+4. **Dispatch** a `task-runner` with the goal brief or the route brief (templates below); add it
+   to `inFlight` and to `runners` (its agent ID, `<abs worktree>/.durable-state/runners/<bot>.json`,
+   the objective id, the route), mark the objective `in-progress`, `attempts += 1`, rewrite state.
+   A route: `--check` it first (Invariants), start the shadow and the journal Monitor beside it
+   (§Routes and the shadow), and once its run has started put the pid from `route-status.json`
+   in the runner's `inFlight` entry.
    **Bookkeeping rides along** (durable-state §Write discipline 3): a report's state changes,
    journal line, progress check and follow-up dispatch go out as parallel calls in one message,
    and the state write with the new agent IDs goes in the next message with whatever it does.
    When a goal closes with nothing in flight, the state is complete: say in one line that this is
    a clean point for the user to `/clear` and resume the conductor, then carry on.
    **Watchdog backstop**: after dispatching, start `bun conductor/tools/watchdog.ts <bot> --watch --since-last`
-   under Monitor (the runner reads the checks `run-task.ts --plan` runs in its own process and starts no watcher of its own); it also shows `starved` (a full pack twice with a tiny haul) and `detour` (a walk or bank leg over 1.5x its shortest route, or three game minutes long by itself on a leg it already ran: move the bank or spot, not the walk). On a `WATCHDOG` line, check whether the runner
+   under Monitor (the runner reads the checks `run-task.ts --plan` and each leg of `--route` run in its own process and starts no watcher of its own; `--watch` follows the active leg's log); it also shows `starved` (a full pack twice with a tiny haul) and `detour` (a walk or bank leg over 1.5x its shortest route, or three game minutes long by itself on a leg it already ran: move the bank or spot, not the walk). On a `WATCHDOG` line, check whether the runner
    already acted (an `alarm` journal line, state file, the run's log; a verdict that it was a false alarm counts as
    acted: do not kill); if not, `SendMessage` it the line. A runner that does not act within 10 minutes (the line
    repeats then) gets its run stopped by you, only when the bot is not mid-fight at low HP (`bun sdk/cli.ts <bot>`
@@ -181,6 +207,9 @@ Seed `invariants` with the list below on the first write.
       roadmap row; the plan names no method (or it was a task run without a plan) -> skip this
       (promotion step 3 is where a method gets added). Then **optimize the method** (below),
       and go to 1.
+   6. **`ROUTE ...`**: the legs it finished were handled as their lines came (§Routes and the
+      shadow, Beside the bot); promote each draft it marks `promote`, then judge the stop
+      (§Routes and the shadow, Judging a route stop).
 6. **On the curator's report**: `git diff -- learnings wiki` — check the edits follow the
    knowledge skill's rules (current truth, provenance tags, no narration, nothing in generated
    wiki dirs). Commit: `knowledge: <what was learned>`. Revert any edit that breaks the rules.
@@ -318,9 +347,103 @@ refuses it: move it, then add it.
   before it (it logs the bot out itself; `--force` only if newer snapshots exist and you mean to
   skip them), restart the client, add the hazard to the curator's next dispatch.
 
+## Routes and the shadow
+
+A route keeps the bot busy between goals: one process runs the legs back to back, the runner
+reruns it after a stop, and your bookkeeping runs beside the bot instead of before its next leg.
+Design: `conductor/docs/route-runner-design.md`.
+
+**Writing a route.** Legs are §Max route rows in order. Each `until` is a goal that stays true
+after the leg (a level, a banked count, a quest done), never a pack count a later leg consumes
+(the route lint warns). `requires` only where the plan's own is not enough; `prep` for an errand
+a leg needs first (it runs only while the leg is pending and the prep's own `until` is unmet);
+`maxTicks` about twice the leg's measured ticks; `shadow: {capTicks}` or `'skip'` for a leg whose
+timing a faster tick changes (prayer flicks, dodges); `skip: '<why>'` for a row with no plan yet,
+which the route reports and passes. After an edit:
+`kx-build-slot --label test -- bun test conductor/test/routes.test.ts` and
+`kx-build-slot --label verify -- bun run verify:conductor`, then
+`git commit -m "routes: <what>" -- conductor/routes/<name>.ts`.
+
+**A live run keeps what it loaded.** The route, its plans and task code are read when the run
+starts, so an edit or a committed fix reaches the main bot only when its runner reruns the same
+command (resume starts at the first unmet leg, mid-leg progress kept by the world). Once a fix
+for a leg the bot has not reached is committed, `SendMessage` the runner to stop its run and
+rerun it. Edit a live route only inside a leg (`prep`, `requires`, `until`, `maxTicks`,
+`shadow`): adding, removing or reordering legs waits until no run of it is live, since the
+shadow matches main's leg by position.
+
+**Beside the bot.** With a route dispatched, run a Monitor on the journal:
+`tail -n0 -F <journal> | grep --line-buffered -E '"kind":"(run|shadow-finding|shadow-divergence)"'`
+(an `inFlight` `monitor` entry). On each leg line (`kind: run`, objective the route's name),
+while the next leg already runs: fill that leg's §Max route row from its result (XP/h, ticks),
+run `stats.ts <bot> --methods` and paste a `measured` entry (as Loop 5.5), and queue
+**optimize the method** against the route's next run and the shadow, never the live run. A leg
+line is a run for `runsSinceRetro`: dispatch the retrospective alongside when it reaches 10.
+The curator stays one per runner report (Invariants), not one per leg.
+
+**The shadow** runs the route ahead of the bot on its own copy of the account, at 100 ms a tick
+on instance 5, one leg per `run-task` process, so a leg that fails there is fixed before the bot
+arrives. Set up once per run: start instance 5
+(`NODE_TICKRATE=100 setsid -f bash conductor/local/up.sh --instance 5 > /dev/null 2>&1`, from the
+main checkout), create the shadow worker on it
+(`bun conductor/tools/load.ts <bot>s bot:<bot> --instance 5 --create --client`, 12 characters at
+most), and record `shadow`. With each route dispatch, from the main checkout and in the
+background: `conductor/local/shadow.sh <bot> <bot>s <route> --journal <abs journal>`; it reads
+`route-status.json`, loads `bot:<bot>` at the start and whenever it must re-sync (only between
+legs), waits while 2 legs or 18,000 ticks ahead or while the load is over 14, and exits when the
+main bot completes the route. Put it in `inFlight` with its pid. Stop it: SIGTERM the driver's
+pid (it ends at the next boundary; a running leg prints its RESULT first), then
+`conductor/local/down.sh --instance 5`. Its own leg lines go to
+`conductor/runs/<bot>s/shadow-journal.jsonl`, not yours.
+
+**A `shadow-finding`** (`leg`, `plan`, `stop`, `reason`, `runId`, `logFile`, `save`, `tickMs`,
+`trusted`) is classified by rule, not judgement:
+
+1. `trusted: false` (the shadow's state lagged half a tick or more, or it could not tell):
+   before spending an author, rerun it once at 200 ms: stop the shadow (driver and instance),
+   then `SHADOW_TICK_MS=200 conductor/local/shadow.sh` with the same arguments. The same finding
+   again is real (go on below); a pass makes the leg timing-sensitive: give it
+   `shadow: {capTicks}` or `'skip'`, and restart the shadow at 100.
+2. `stop: infra` (the shadow's `run-task` printed no RESULT): the instance, not the route.
+   Read `conductor/runs/server-5/`; no author.
+3. `requires-unmet`, `prep-failed`, or a leg plan that ended on its own `requires`, `needs` or
+   `kit` (a reason starting `plan-requires:`, `plan-needs:` or `plan-kit:`): a prep gap. Edit
+   the route: a `prep` errand on the leg, or the `until` of the earlier leg that left it short.
+   A `requires-unmet` right after a `shadow: 'skip'` leg is expected: act on nothing.
+4. Any other `failed`, `stuck` or `repeat-failure`: a `task-author` with the shadow-finding
+   brief (Starting save `lib:<save>`), for the task or the leg's plan, then `task-review` and
+   commit. A `cap`: as a route stop `cap` (below).
+5. `leg-incomplete` (the plan ended `done`, the leg's `until` unmet): the plan's end and the
+   leg's goal disagree. The leg's `until` is wrong: edit the route; the plan stops short: as 4.
+
+The driver re-syncs and retries the leg by itself once a commit touching `conductor/` or
+`.claude/` lands after the finding, or once the main bot passes or reaches the leg; it does not
+file a retry's identical finding again.
+
+**A `shadow-divergence`** says the shadow's state after a leg differs from the main bot's in
+something a later leg names (`main a, shadow b`); the shadow re-syncs by itself. When the main
+bot's side lacks what a later leg needs, that is a prep gap the bot will hit: fix it as 3.
+Otherwise nothing.
+
+**Judging a route stop** (the runner's `ROUTE` report; its `stop` names kind and leg):
+
+- `complete`: check the legs moved (`progress.ts`); mark their objectives `done`, remove the
+  `runners` entry. The shadow driver exits by itself.
+- `failed` / `stuck` with `Cause: script`, `repeat-failure`, or 3 stops in a row on one leg: a
+  `task-author` (Starting save: the shadow's save of that leg when a finding has one, else
+  `bot:<bot>`); keep the `runners` entry and resume the runner once the fix is committed. A
+  repeat whose cause you judge gone (contention, a spot another bot held): answer that it may
+  rerun with `--retry`.
+- `requires-unmet`, `prep-failed`: a prep gap (as shadow rule 3), or a prerequisite that is its
+  own goal ahead of the route.
+- `leg-incomplete`: as shadow rule 5.
+- `cap`: a leg ran past its `maxTicks`, or the route past `--until`. Compare its ticks with the
+  roadmap row; raise `maxTicks` or change the method, then resume the runner with a new budget.
+- `killed`: whoever stopped it says why; otherwise resume the runner.
+
 ## Dispatch templates
 
-**task-runner**
+**task-runner, a goal**
 ```
 Bot: <bot>. Objective: <title>. Journal: <abs journal path>.
 State file: <abs worktree>/.durable-state/runners/<bot>.json (read it first: it may hold this goal already).
@@ -347,6 +470,34 @@ target, not hours of open-ended play. One that needs errands first (withdraw a t
 is still one goal: the runner's plan carries the errands as phases. State a resource target as
 items **banked** ("20 cooked fish in the bank"), never held: a goal that says "held" makes the
 runner carry the stock through every later trip, filling the slots its gathering needs.
+
+**task-runner, a route**
+```
+Bot: <bot>. Objective: <route name>. Journal: <abs journal path>.
+State file: <abs worktree>/.durable-state/runners/<bot>.json (read it first: it may hold this route already).
+Route: <name> (conductor/routes/<name>.ts). --check on <UTC time>: <next leg; legs pending; anything unmet>.
+Resume: rerun the same command; the route starts at the first leg whose until is unmet.
+Constraints: <areas to avoid; what may be spent or sold; items that must not be risked>.
+Budget: ticks:<n> game ticks for the whole route (its --until); stop after 3 consecutive stops on one leg.
+Knowledge: <per pending leg: pages that apply, shadow findings fixed for it and their commits;
+  a leg this account has never run>.
+Report per your instructions: DECISION NEEDED, or ROUTE with RESULT lines, plans, lessons.
+```
+
+The route file carries the legs, their goals and plans, so the brief names no Goal or Methods.
+
+**task-author, a shadow finding**
+```
+Bot for smoke tests: worker <worker>, yours alone until you finish. Load your starting state with
+`bun conductor/tools/load.ts <worker> lib:<save> --client` (reload it to retest from the same state).
+Starting save: lib:<save> (the shadow's state where leg <leg> of route <route> stopped).
+Never drive <main bot> or the shadow <bot>s.
+Goal: fix <task "<name>" | plan "<name>">: leg <leg> stopped <stop>: <reason>.
+Evidence: <the shadow-finding line verbatim; its logFile and the leg's plan log; the shadow ran at
+  <tickMs> ms a tick, the worker runs at 200>.
+Knowledge to use: <the learnings/wiki pages and spots that apply>.
+Leave the change uncommitted; report files changed and your smoke-test RESULT lines.
+```
 
 **task-author**
 ```
@@ -405,12 +556,14 @@ report, and they are reviewed and committed with the task.
    stops. A stopped runner's goal survives in its state file: keep its `runners` entry.
 2. Find this run's leftover tasks, and only those:
    `pgrep -af "^[^ ]*bun (run )?[^ ]*run-task\.ts (<bot>|<worker1>|<worker2>|<worker3>) "` with the main bot
-   and the `workers` names. The `^...bun` anchor matches the bun process itself, not the shell that
+   and the `workers` names (a route run is a `run-task.ts` too). The `^...bun` anchor matches the bun process itself, not the shell that
    launched it (whose command line also contains the command). A match is an orphan still driving
    one of your bots: `kill <pid>` (it prints its RESULT on SIGTERM) and journal it. Other sessions share this
    machine and server: never kill a `run-task.ts` on a bot that isn't yours.
-3. `save.ts snapshot <bot> <label> --logout` for the main bot.
-4. Worker lite clients keep running detached and their accounts stay logged in; workers hold
+3. A shadow: SIGTERM its driver's pid (`inFlight`), wait for it to exit, then
+   `conductor/local/down.sh --instance 5`.
+4. `save.ts snapshot <bot> <label> --logout` for the main bot.
+5. Worker lite clients keep running detached and their accounts stay logged in; workers hold
    nothing worth saving. To stop one: `pkill -f "lite/runner.ts <worker>$"` (the `$` keeps
    `<bot>w1` from also matching `<bot>w10`).
 
@@ -443,13 +596,16 @@ report, and they are reviewed and committed with the task.
    first and carries on. A `stateFile` that is missing (the runner died before its first write,
    or the file was lost): dispatch a fresh runner on the goal from your own record (the
    objective's `title`, the last journal lines for it, roadmap §Now), with constraints and budget
-   set afresh; it starts the goal from that brief.
+   set afresh; it starts the goal from that brief. A route runner's place is also in
+   `conductor/runs/<bot>/route-status.json` (leg, status, pid); a fresh one reruns the same
+   command, which resumes at the first unmet leg.
    A Claude Code restart can leave both the old runner agent and its `run-task` alive: `pgrep -af run-task`
    first. Read a run's full command line with `ps -o args= -p <pid>`, never a `cut` of `pgrep` output:
    one cut at 140 characters read `--until minutes:120` as `minutes:1` and sent a runner a false correction (retro #3). Never `TaskStop` a runner whose bot has a live run (stopping an agent kills its child run); let the
    fresh runner wait on that pid and stop the stale agent only once the run has exited. Journal any result
    you read from a live run's logs the moment you read it.
-6. Per `inFlight`: a runner or author that died across the boundary may have left the bot
+6. Per `inFlight`: a shadow driver whose pid is gone while a route runner owns the bot: start
+   it again with the same command (§Routes and the shadow); it re-syncs from the main bot. A runner or author that died across the boundary may have left the bot
    mid-action — check state before re-dispatching. With `openGate` set, run `task-review` on the
    uncommitted change, with its `worker` and `replay` (an older gate without them: the worker
    assigned in `workers`, and the replay from the author's report in the journal;

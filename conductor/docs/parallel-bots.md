@@ -267,7 +267,10 @@ Rules on a worker (conductor skill, `task-author.md`; the first two also in `CLA
 The shared stack is one world: workers and the main bot compete for the same spots, shop stock, ground items and
 NPCs, and an Iron Man main must not be touched by a worker test. When a smoke test needs a world of its own, run a
 second stack. `conductor/local/up.sh --instance <n>` (n = 1..5, the last that fits in port range; detached with `setsid -f`) starts a gateway and engine
-with shifted ports and their own state; nothing of the shared stack is read or written.
+with shifted ports and their own state; nothing of the shared stack is read or written. Workers use 1..4: instance 5 is
+reserved for the route runner's shadow lookahead, which `conductor/local/shadow.sh` starts at `NODE_TICKRATE=100` (its
+`SHADOW_TICK_MS`; the tick chosen in "Shadow tick spike" below), and `tools/shadow.ts` runs on no other instance without
+`--allow-instance`. Never load a worker onto instance 5 while a shadow runs.
 
 |                                       | shared (0)                                | instance n                                                                                                  |
 | ------------------------------------- | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
@@ -279,7 +282,7 @@ with shifted ports and their own state; nothing of the shared stack is read or w
 
 The engine takes its saves and database from its working directory, so an instance runs in a directory of links to
 `server/engine` with its own `data/players` and `db.sqlite` (no engine change). Same flags as the shared stack (tick
-rate 200, GE off, save endpoints, world feed). Run `up.sh` from the checkout that has the built content; stop an
+rate 200 unless `NODE_TICKRATE` is set, GE off, save endpoints, world feed). Run `up.sh` from the checkout that has the built content; stop an
 instance with `conductor/local/down.sh --instance <n>`, which kills only the processes on that instance's ports.
 
 ```bash

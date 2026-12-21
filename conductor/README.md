@@ -6,13 +6,14 @@ current; the tasks themselves are deterministic programs that grind without an L
 
 ```
 conductor (Claude Code session, .claude/skills/conductor)
- ├─ task-runner          owns a goal: writes and runs plans, debugs them (world vs script)
+ ├─ task-runner          owns a goal or a route: writes and runs plans, debugs them (world vs script)
  ├─ knowledge-curator    once per runner report: folds what it taught into learnings/ + wiki/
  ├─ task-author          writes/fixes tasks, smoke-tests them
  │    └─ task-review     5 lens reviewers + verifier -> fix -> commit or revert
  └─ retrospective        every 10 runs: outcomes + agent transcripts -> roadmap, proposals
        │
        ▼
+ bun conductor/run-task.ts <bot> --route <name> --until ticks:<n>         →  LEG <json> per leg, RESULT <json>
  bun conductor/run-task.ts <bot> --plan <file> --until <stop>              →  RESULT <json>
  bun conductor/run-task.ts <bot> <task> --params '<json>' --until <stop>   →  RESULT <json>
 ```
@@ -67,6 +68,7 @@ out server-side. MCP `execute_code` keeps a bot's control lease between calls un
 | Game knowledge: spots, requirements, hazards, gear, SDK gotchas   | `learnings/`, `wiki/skills/`, `wiki/quests/` (rules: `.claude/skills/knowledge`)                                                                                                        |
 | Which method is best                                              | `bun conductor/tools/stats.ts <bot>` over every run; `--methods` sets each curated method's plan runs beside its floor (`wiki/world/methods.ts`); explore/exploit in the conductor loop |
 | How far from max, how fast                                        | `bun conductor/tools/progress.ts <bot>`                                                                                                                                                 |
+| Work against idle between runs, in game hours                     | `bun conductor/tools/pace.ts <bot> [--since <iso>]` (from the journal's run lines)                                                                                                      |
 | Names a plan may pass to `place()` (banks, furnaces, anvils, ...) | `bun conductor/tools/places.ts [kind] [text]`                                                                                                                                           |
 | Journal a dispatch with a real UTC stamp                          | `bun conductor/tools/journal.ts <kind> <objective> --verdict ... [--result ...]` (see `--help`)                                                                                         |
 | What to do next                                                   | `conductor/roadmap.md` (Now, Unlocks, Backlog, Experiments, Review follow-ups)                                                                                                          |
@@ -171,6 +173,33 @@ A task-runner owns a goal and writes the plans for it as drafts in
 rationale: [`docs/plans.md`](docs/plans.md); the plan smoke test is
 `bun run test:integration plan`.
 
+## Routes and the shadow
+
 A route (`conductor/routes/<name>.ts`, `defineRoute` in `conductor/lib/route.ts`) runs legs (promoted plans, drafts or
 single tasks) back to back toward absolute goals, resuming at the first leg whose `until` is unmet: design in
 [`docs/route-runner-design.md`](docs/route-runner-design.md).
+
+```bash
+bun conductor/run-task.ts <bot> --route <name> --check     # per leg: requires, needs, kit now (no game action)
+bun conductor/run-task.ts <bot> --route <name> --until ticks:<n> --objective <name> --journal <abs path>
+```
+
+One process, one controller connection: each leg ends with a `LEG <json>` line and its own journal line, the last line
+is the route RESULT (`task: "route:<name>"`, `stop: {kind, leg, reason, resume}`, per-leg rows). Resume is rerunning the
+same command. Stops are game time (`minutes:` is refused). `--from <leg>` starts at a leg. A leg that fails the same
+way twice in a row, across runs, stops the route `repeat-failure` and is refused unchanged until its plan, task or route
+entry changes, or `--retry` (ledger: `conductor/runs/<bot>/route-failures.json`). The route writes
+`conductor/runs/<bot>/route-status.json` at each leg start and end (leg, status, ticks, pid; at a leg end, a fingerprint
+of what later legs need).
+
+The shadow lookahead runs the route ahead of the bot on a copy of its account, on isolated instance 5 at 100 ms a tick,
+so a leg that fails there is fixed first:
+
+```bash
+conductor/local/shadow.sh <bot> <shadow worker> <route> --journal <abs path>   # starts instance 5, runs tools/shadow.ts
+```
+
+`tools/shadow.ts` loads `bot:<bot>` onto the shadow worker between legs, runs `run-task.ts <shadow> --route <route>
+--shadow` (one leg a run), and journals a `shadow-finding` (with a library save `shadow-<route>-<leg>-<stamp>` of the
+failing state) or a `shadow-divergence` line; the shadow's own leg lines go to
+`conductor/runs/<shadow>/shadow-journal.jsonl`. Instance 5 and the tick: [`docs/parallel-bots.md`](docs/parallel-bots.md).
