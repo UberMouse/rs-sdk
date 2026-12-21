@@ -99,7 +99,7 @@ export function gathering<P extends Params>(spec: GatherSpec<P>) {
             guards: [underAttackGuard],
             stepTimeoutMs: STEP_TIMEOUT_MS,
             // The watchdog outlasts the fail streaks, the wait for a respawn and the walk back to the area. The
-            // give-up is in ticks and the window is wall-clock: a server slower than TICK_MS could fire it first.
+            // give-up is in ticks and the window wall-clock: ticks slow enough to use up STUCK_MARGIN_MS would fire it first.
             silent: [...spec.streaks, WALK_TO_AREA_SILENT_TICKS, spec.maxGiveUpTicks],
         },
         steps: [returnToAreaStep<P>(params => params.area), take],

@@ -259,7 +259,7 @@ export interface O {
 const conj = (cs: readonly Cond[]): Predicate | undefined =>
     cs.length === 0 ? undefined : cs.length === 1 ? cs[0] : v => cs.every(c => c(v));
 
-/** The fail options a `skip`, `max` or `bare` stands for (`bare` is none, not the default); undefined when none is set. */
+/** The fail options a `skip`, `max`, `retry` or `bare` stands for (`bare` is none, not the default); undefined when none is set. */
 function failsOf(f: {
     skip?: number | true;
     max?: number;

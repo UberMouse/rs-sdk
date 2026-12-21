@@ -761,7 +761,9 @@ const sitsOut = (def: PlanDef, p: Phase, v: PlanView): boolean => {
     const { last } = v;
     if (!last || last.status === 'done' || p.task.observes) return false;
     const onFail = p.onFail ?? def.defaults?.onFail;
-    return (typeof onFail === 'function' ? onFail(last as unknown as TaskResult, v) : onFail) === 'continue';
+    if (typeof onFail !== 'function') return onFail === 'continue';
+    // Only the fields of `last` are there for it to read; one that throws ends the plan, so nothing sits out.
+    return outcome(() => onFail(last as unknown as TaskResult, v), false) === canon('continue');
 };
 
 type Judge = (def: PlanDef, c: Case) => Map<string, string>;

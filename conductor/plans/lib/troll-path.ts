@@ -56,10 +56,7 @@ export const pathNorth = (
     }),
 ];
 
-/**
- * South from the plateau to Burthorpe while `going` (south of the road to Burthorpe the plan's earlier steps take over); `alsoRocks` more places the walk to the rocks starts
- * from.
- */
+/** South from the plateau to Burthorpe while `going`. `alsoRocks` adds places the walk to the rocks starts from. */
 export const pathSouth = (going: Cond, alsoRocks?: { if: Cond; skip: number }): Step[] => [
     go('to-burthorpe', { x: 2880, z: 3556 }, [going, surface, posX.lt(2878), posX.gt(2822), posZ.lt(3566)], {
         tol: 2,
