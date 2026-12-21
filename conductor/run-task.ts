@@ -111,7 +111,7 @@ const exitCode = () => (resultLine.printed?.status === 'done' ? 0 : 1);
 const isRouteResult = (r: Printable): r is Exclude<Printable, TaskResult> => 'legs' in r;
 
 const emitResult = (result: Printable): boolean => {
-    // A route's legs journal themselves as they end, and their watchdog findings are in its rows.
+    // A route's legs journal themselves as they end, and its own `watchdog` holds their findings.
     if (isRouteResult(result)) return resultLine.print(result);
     // a plan's RESULT carries what its own watchdog found
     const found = planHandles.watchdog?.finish() ?? [];
@@ -297,14 +297,14 @@ function killedResult(reason: string): TaskResult | PlanResult {
     return killed;
 }
 
-/** A route run's journal line (`name` the leg's row name, or the bank open): at its end, or on the kill path. */
-function journalLeg(name: string, result: TaskResult): void {
+/** A route run's journal line (`what` names it: `leg <row name>`, or `bank open`): at its end, or on the kill path. */
+function journalLeg(what: string, result: TaskResult): void {
     if (!journal) return;
     try {
         appendRunLine(result, {
             objective: journal.objective || (route?.def.name ?? ''),
             file: journal.file,
-            command: `${describeCommand(args)} (leg ${name})`,
+            command: `${describeCommand(args)} (${what})`,
         });
     } catch (e) {
         console.error(`run-task: journal not written: ${errMessage(e)}`);
@@ -323,7 +323,7 @@ function routeKilled(reason: string): { route: RouteResult; leg: TaskResult | nu
         return { route: routeEnd(reason, true), leg: null };
     }
     const killed = killedResult(reason);
-    journalLeg(leg.run.prepFor ? `${leg.run.prepFor}/${leg.run.leg.name}` : leg.run.leg.name, killed);
+    journalLeg(`leg ${leg.run.prepFor ? `${leg.run.prepFor}/${leg.run.leg.name}` : leg.run.leg.name}`, killed);
     const found = leg.handles.watchdog?.finish() ?? [];
     const out = routeEnd(reason, true, { run: leg.run, result: killed as PlanResult });
     out.watchdog.push(...found.map(w => `${leg.run.leg.name}: ${w}`));
@@ -793,7 +793,7 @@ async function runRouteJob(
             // land after `r.leg` is cleared and before the leg is journaled
             appendJournal: (row: RouteLegRow, result: PlanResult) => {
                 print(`LEG ${JSON.stringify(row)}`);
-                journalLeg(row.leg, result);
+                journalLeg(`leg ${row.leg}`, result);
             },
             epilogue: async result => {
                 await withEpilogue(sdk, result, safe, r.lastLog?.append ?? (() => {}), print);
