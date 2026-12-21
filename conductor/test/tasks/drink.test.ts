@@ -46,6 +46,7 @@ describe('drink', () => {
                 .inv('Attack potion(3)', 1, { id: 4, ...DRINK }),
         );
         expect(r.result.status).toBe('done');
+        expect(r.result.reason).toEndWith('drank Super attack');
         expect(names(r)).toEqual(['Super attack(2)', 'Attack potion(3)']);
     });
 

@@ -498,11 +498,12 @@ export function slayerRules(spec: SlayerPlanSpec) {
         (g.wield === undefined || v.level(g.wield.skill) >= g.wield.level) &&
         (gearHeld(g, v) || (!acquireFailed(v) && v.inv(COINS) + bankCoins(v) >= gearCost(g)));
 
+    /** The ordinal of the current assignment. */
+    const assignment = (v: PlanView) => v.runs(ASSIGN_PHASE) + (spec.reroll ? v.runs('reroll') : 0);
     /**
      * The entries made for the current assignment, counted under its ordinal (the runs of the assign and reroll phases so far: a new
      * assignment, or a reroll, starts a new count), so a finished task never uses up the next one's entries.
      */
-    const assignment = (v: PlanView) => v.runs(ASSIGN_PHASE) + (spec.reroll ? v.runs('reroll') : 0);
     const entriesKey = (key: string, v: PlanView) => `entries:${key}:${assignment(v)}`;
     /** What a failed altar trip counts under: not tried again for this assignment, but the next one must not begin at 0 points for it. */
     const altarFailedKey = (v: PlanView) => `altarFailed:${assignment(v)}`;

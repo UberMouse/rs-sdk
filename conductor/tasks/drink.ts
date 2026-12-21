@@ -42,7 +42,7 @@ export default defineTask({
         'Works in a fight. A plan times it on the boost left (`state.skills` level over baseLevel): a boost falls by 1 about every 100 ticks.',
     rules: ['At least one of `potions` is in the inventory, with any number of doses.'],
     params: Params,
-    memory: () => ({ drunk: 0 }),
+    memory: () => ({ tried: 0, drunk: [] as string[] }),
     silent: [DRINK_FAILS],
     // A dose is one click that takes nothing from the fight: the plan hands the fight straight back.
     startInCombat: () => true,
@@ -60,16 +60,17 @@ export default defineTask({
             when: () => true,
             *run(ctx) {
                 const { potions } = ctx.params;
-                const name = potions[ctx.memory.drunk];
-                if (name === undefined) return { done: `drank ${potions.join(', ')}` };
+                const name = potions[ctx.memory.tried];
+                if (name === undefined) return { done: `drank ${ctx.memory.drunk.join(', ')}` };
                 const potion = heldPotion(ctx.state(), name);
                 if (potion) {
                     const r = yield* eat(ctx, potion, EAT_ATTEMPT_TICKS);
                     if (!r.ok) return DRINK_FAILS.missWith(ctx, r.message);
                     DRINK_FAILS.clear(ctx);
                     yield* log(`drank a dose of ${potion.name}`);
+                    ctx.memory.drunk.push(name);
                 }
-                ctx.memory.drunk += 1;
+                ctx.memory.tried += 1;
             },
         },
     ],

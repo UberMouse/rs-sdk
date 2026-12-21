@@ -43,6 +43,8 @@ const doseNames = (b: Boost) => b.potions.flatMap(p => DOSES.map(d => `${p.name}
 export const POTION_ITEMS = BOOSTS.flatMap(doseNames);
 
 const heldCount = (b: Boost, v: PlanView) => doseNames(b).reduce((n, name) => n + v.inv(name), 0);
+/** The held ones a restock can bank and take out again: only the (3)s are withdrawn. */
+const fullHeld = (b: Boost, v: PlanView) => b.potions.reduce((n, p) => n + v.inv(`${p.name}(3)`), 0);
 const banked = (b: Boost, v: PlanView) => b.potions.reduce((n, p) => n + (v.bank(`${p.name}(3)`) ?? 0), 0);
 /** Potions of each boost that fit `room` slots: the fish a fight needs come first, so a crowded pack takes fewer, or none. */
 export const potionsPerBoost = (room: number) => Math.max(0, Math.min(PER_TRIP, Math.floor(room / BOOSTS.length)));
@@ -50,7 +52,10 @@ export const potionsPerBoost = (room: number) => Math.max(0, Math.min(PER_TRIP, 
 export const potionSlots = (v: PlanView, per: number) =>
     BOOSTS.reduce(
         (n, b) =>
-            n + (heldCount(b, v) > per ? Math.min(per, banked(b, v)) : Math.min(per, heldCount(b, v) + banked(b, v))),
+            n +
+            (heldCount(b, v) > per
+                ? Math.min(per, fullHeld(b, v) + banked(b, v))
+                : Math.min(per, heldCount(b, v) + banked(b, v))),
         0,
     );
 /** Whether a restock to `per` of each keeps the pack's potions; with more than that held it banks them and takes `per` out again. */

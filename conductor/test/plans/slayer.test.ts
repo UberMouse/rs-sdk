@@ -1237,6 +1237,10 @@ describe('the Brimhaven Dungeon: fire giants, greater demons and bronze dragons'
             expect(loads[0]).toMatchObject({ strength: 2, attack: 2 });
             expect(loads.at(-1)).toMatchObject({ strength: 0, attack: 0 });
             expect(loads.some(l => l.strength === 1 && l.attack === 1)).toBe(true);
+            // More held than fit, none banked: they are banked and the fitting ones taken out again.
+            const over = ['Super strength(3)', 'Super strength(3)', 'Super strength(3)'];
+            const { withdraw } = paramsOf(chaeldar, view({ ...low, pack: over })) as { withdraw: { item: string }[] };
+            expect(withdraw.map(w => w.item)).toContain('Super strength(3)');
             // Black demons, banked there too, are left under 10 fish.
             for (const l of loads) expect(l.fish).toBeGreaterThanOrEqual(10);
         });
