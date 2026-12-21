@@ -17,6 +17,7 @@ import { COMBAT_SPELL_NAMES } from '../../lib/spells';
 import { type TaskContext } from '../../lib/task';
 import { TICK_MS } from '../../lib/util';
 import { failStreak } from '../../lib/streak';
+import type { SetupWarning } from '../../lib/setup-audit';
 
 const SKILLS = ['Attack', 'Strength', 'Defence', 'Ranged', 'Magic'] as const;
 
@@ -441,6 +442,8 @@ export const Params = z
 
 export type CombatParams = z.infer<typeof Params>;
 export interface CombatMemory {
+    /** The setup faults preflight found (lib/setup-audit.ts): warnings for the RESULT, never a refusal. */
+    setupWarnings: SetupWarning[];
     /** Idle ticks and the ones with a target in view outside the area (diagnostic, lib/area-watch.ts). */
     areaWatch: AreaWatch;
     /** The tick the fight being waited out was first seen, until the bot is out of combat. */

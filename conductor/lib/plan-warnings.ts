@@ -13,8 +13,20 @@
 //                 loop too) with nothing between that clears the pack (a bank, a burn, a cook, a fletch...): the first
 //                 gather's haul is still there and the second one's hauls shrink (fm-wc-99: 17 logs left by
 //                 `chop-trees` made the Draynor willow hauls 8 logs, not 25).
+//   setup-*        a combat phase whose setup a strong player would fix (lib/setup-audit.ts).
 // All read the plan as loaded (phase params, `needs`) and the text of each `when`; the lint is a heuristic, so it warns.
 import type { PlanDef, PlanNeed } from './plan';
+import { itemData } from './combat-data';
+import {
+    ARMOUR_SLOTS,
+    auditSetup,
+    formatSetupWarning,
+    PLAN_ACCOUNT,
+    styleOf,
+    type SetupAccount,
+    type SetupPhase,
+    type SetupWarning,
+} from './setup-audit';
 
 /** Gathering tasks whose `onFull: 'stop'` ends the run on a full pack, keeping the haul for a later phase. */
 const GATHER_TASKS = new Set(['mining', 'woodcutting', 'fishing', 'thieving']);
@@ -162,9 +174,64 @@ function kitAssumed(def: PlanDef): string[] {
     return out;
 }
 
+/**
+ * The setup faults of a plan's combat phases, read from their params and what the plan itself says it holds or
+ * fetches (`needs`, `bankNeeds`, `kit`, bank withdrawals): armour such a list names is taken as worn when every combat
+ * phase of the plan trains the same style (a plan that mixes styles may rightly bank a plate for the melee phase).
+ * The account's levels and holdings are unknown, so the rules that need them (a better item held, a better weapon, a
+ * better ammo) do not run, and the prayer rules are conditions on the Prayer level.
+ */
+export function planSetupWarnings(def: PlanDef): { phase: string; warning: SetupWarning }[] {
+    const combat = def.phases.flatMap(p => {
+        if (p.task.name !== 'combat') return [];
+        const parsed = p.task.params.safeParse(p.params);
+        return parsed.success ? [{ name: p.name, params: parsed.data as SetupPhase }] : [];
+    });
+    if (combat.length === 0) return [];
+    const styles = new Set(combat.map(c => styleOf(c.params.skill)));
+    const named = [...(def.needs ?? []), ...(def.bankNeeds ?? []), ...(def.kit ?? [])].flatMap(n =>
+        typeof n.item === 'string' ? [n.item] : [],
+    );
+    const assumed = [...named, ...def.phases.flatMap(p => itemsAssumed(p.params))];
+    const worn =
+        styles.size === 1
+            ? assumed.filter(n => {
+                  const slot = itemData(n)?.slot;
+                  return slot !== undefined && ARMOUR_SLOTS.includes(slot);
+              })
+            : [];
+    const account: SetupAccount = { ...PLAN_ACCOUNT, worn };
+    return combat.flatMap(c => auditSetup(c.params, account).map(warning => ({ phase: c.name, warning })));
+}
+
+/**
+ * The setup warnings with the same text (a Slayer plan has a phase per skill and flick) as one line naming its phases:
+ * the first few, then a count.
+ */
+function groupSetupWarnings(def: PlanDef): string[] {
+    let found: ReturnType<typeof planSetupWarnings>;
+    try {
+        found = planSetupWarnings(def);
+    } catch {
+        return []; // the server data could not be read: the lint is advice, never a reason to fail the plan load
+    }
+    const groups = new Map<string, string[]>();
+    for (const { phase, warning } of found) {
+        const text = formatSetupWarning(warning);
+        groups.set(text, [...(groups.get(text) ?? []), phase]);
+    }
+    return [...groups].map(([text, phases]) => {
+        const shown = phases
+            .slice(0, 3)
+            .map(n => `"${n}"`)
+            .join(', ');
+        return `${text} (phase${phases.length > 1 ? 's' : ''} ${shown}${phases.length > 3 ? ` and ${phases.length - 3} more` : ''})`;
+    });
+}
+
 /** The warnings for a plan, empty when it states its assumptions and clears its pack. */
 export function planWarnings(def: PlanDef): string[] {
-    const out: string[] = [...kitAssumed(def)];
+    const out: string[] = [...kitAssumed(def), ...groupSetupWarnings(def)];
     const needs = [...(def.needs ?? []), ...(def.bankNeeds ?? []), ...(def.kit ?? [])];
     // `needs` reads the pack and worn gear only: what a plan withdraws from the bank is stated by `bankNeeds`
     // (a `requires` label naming the item is still taken, for the plans that state it that way)

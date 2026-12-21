@@ -49,6 +49,8 @@ The task loop is UberUtils/ArteDungeon's Strategy pattern: each loop the first s
   47 KiB a minute, about 2.8 MB an hour): what the code observed and every command it sent. `bun conductor/tools/replay.ts
   <file>` re-runs the current task code on it and prints the first command that differs.
 
+The combat preflight records `setupWarnings` (lib/setup-audit.ts, warn only) and plan lint prints the `setup-*` warnings for a plan's combat phases.
+
 `conductor/tasks/woodcutting.ts` is the reference task; the design and its rationale are in
 [`docs/interruptible-tasks.md`](docs/interruptible-tasks.md), and the authoring rules in
 `.claude/agents/task-author.md`.

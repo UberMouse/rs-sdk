@@ -2591,3 +2591,20 @@ describe('combat: loot after a recorded chicken kill (conductor4 ticks 1263-1284
         );
     });
 });
+
+describe('combat: setup audit (L1)', () => {
+    test('preflight reports setup faults as setupWarnings and runs on', async () => {
+        const r = await simulate(combat, {
+            params: { ...PARAMS, skill: 'Attack', allowMaxed: true },
+            timeline: kill(chickenAt(base).skill('Attack', 99, 0)),
+            stops: xp(25),
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.result.diagnostics?.setupWarnings).toEqual([expect.objectContaining({ code: 'style-at-99' })]);
+    });
+
+    test('no faults leave setupWarnings out of the RESULT', async () => {
+        const r = await simulate(combat, { params: PARAMS, timeline: kill(coop), stops: xp(25) });
+        expect(r.result.diagnostics).not.toHaveProperty('setupWarnings');
+    });
+});

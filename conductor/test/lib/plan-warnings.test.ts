@@ -213,3 +213,27 @@ describe('planWarnings: kit-assumed', () => {
         expect(kitWarnings(sell)).toEqual([]);
     });
 });
+
+const fight = (name: string) =>
+    phase(
+        combat,
+        { target: 'Greater demon', area, skill: 'Ranged', weapon: 'Oak shortbow', wear: ['Mithril platebody'] },
+        { name },
+    );
+
+const setupLines = (names: string[]) =>
+    allWarnings(plan({ phases: names.map(fight) })).filter(w => w.startsWith('setup '));
+
+describe('planWarnings: setup lines', () => {
+    test('the same fault in five phases is one line naming three and the count', () => {
+        const lines = setupLines(['a', 'b', 'c', 'd', 'e']);
+        expect(lines.length).toBeGreaterThan(0);
+        for (const l of lines) expect(l).toEndWith('(phases "a", "b", "c" and 2 more)');
+    });
+
+    test('a single phase is named in the singular', () => {
+        const lines = setupLines(['x']);
+        expect(lines.length).toBeGreaterThan(0);
+        for (const l of lines) expect(l).toEndWith('(phase "x")');
+    });
+});

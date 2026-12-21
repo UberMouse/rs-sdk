@@ -5,7 +5,7 @@ import { useItemOnNpc } from '../actions/use';
 import { prayerActive, prayerIndex, setPrayer } from '../actions/prayer';
 import { FLICK_SETTLE_TICKS, prayerFlickGuard } from '../lib/prayer-flick';
 import { pickup } from '../actions/pickup';
-import { log, send, ticks, wait } from '../core/op';
+import { log, rethrowIfCancelled, send, ticks, wait } from '../core/op';
 import { areaWatchReport, newAreaWatch, WILDERNESS_MARGIN } from '../lib/area-watch';
 import { refuseArea } from '../lib/area';
 import { attackers, isUnlockPage } from '../lib/interrupts';
@@ -14,6 +14,8 @@ import { defineTask } from '../lib/task';
 import { carried, held, worn } from '../lib/items';
 import { exactName, findSkill } from '../lib/util';
 import { MAX_XP } from '../lib/xp';
+import { questProgress } from '../lib/quests';
+import { accountOf, auditSetup } from '../lib/setup-audit';
 import { eatStep, foodInInventory, wantsToEat } from '../lib/eat-step';
 import {
     ATTACK_FAILS,
@@ -131,6 +133,7 @@ export default defineTask({
         '`level` cannot be combined with `minLevel` / `maxLevel`, and `minLevel` must not be above `maxLevel`.',
         'Each of `prayers` needs its Prayer level, and the bot needs prayer points left to start. `flick` must be named there and be the only prayer there.',
         '`finisher` needs `target` to be a gargoyle or rockslug and the item carried at the start; no other Slayer monster is finished by item in this game revision.',
+        "Preflight audits the setup against the live account and the server's data (armour that costs the style's accuracy, a better weapon or ammo held, a missing protection or offensive melee prayer, food a flick makes spare, Attack or Defence trained at 99); the findings are `setupWarnings` in the RESULT's diagnostics and never refuse the run.",
         "A Slayer assignment is read from the master's dialog (`talk`), not by this task: a plan sets `target`, `kills` or `stopOnTaskComplete` per monster.",
     ],
     outcomes: {
@@ -163,10 +166,21 @@ export default defineTask({
                     `fullPackTicks ${fullPackTicks}); set onFull: "stop" to end the run for a bank phase, or free slots first`,
             );
         }
-        return { diagnostics: { ...area.diagnostics, kills, lootPicked, fullPackTicks }, warnings };
+        const { setupWarnings } = ctx.memory;
+        return {
+            diagnostics: {
+                ...area.diagnostics,
+                kills,
+                lootPicked,
+                fullPackTicks,
+                ...(setupWarnings.length > 0 && { setupWarnings }),
+            },
+            warnings,
+        };
     },
     guardsFor: p => (p.flick ? [prayerFlickGuard(p.flick, p)] : []),
     memory: (): CombatMemory => ({
+        setupWarnings: [],
         areaWatch: newAreaWatch(),
         ground: newGroundWatch(),
         fightStartedAtTick: null,
@@ -258,7 +272,21 @@ export default defineTask({
         const limit = levelLimit(s, p);
         if (seen.length > 0 && lowest > limit)
             return `${targetLabel(p)} is level ${lowest}, above the limit ${limit} (combat ${s.player.combatLevel} + ${p.maxLevelGap}${foodInInventory(s, p) ? '' : `, capped at ${NO_FOOD_MAX_NPC_LEVEL} without food`})`;
-        return refuseArea(p.area);
+        const refusedArea = refuseArea(p.area);
+        if (refusedArea) return refusedArea;
+        // Warn only: a failed audit must not refuse a run.
+        try {
+            const bank = ctx.bank;
+            ctx.memory.setupWarnings = auditSetup(
+                p,
+                accountOf(s, bank ? n => bank.call(ctx, n) : null, id => questProgress(s, id) === 'done'),
+            );
+        } catch (e) {
+            rethrowIfCancelled(e);
+            ctx.memory.setupWarnings = [];
+            ctx.log(`setup audit failed: ${e instanceof Error ? e.message : String(e)}`);
+        }
+        return null;
     },
 
     steps: [
