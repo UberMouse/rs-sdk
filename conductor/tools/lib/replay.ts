@@ -45,6 +45,7 @@ export async function replayRun(
             ...(run.progressEveryMs !== undefined && { progressEveryMs: run.progressEveryMs }),
             ...(run.partOf !== undefined && { partOf: run.partOf }),
             ...(run.bank && { bank: run.bank }),
+            ...(run.carry && { carry: run.carry }),
             ...(stop && { externalStop: () => (++externalChecks >= stop.check ? stop.reason : null) }),
         });
     } finally {

@@ -7,6 +7,7 @@
 import type { BotWorldState } from '../../sdk/types';
 import { type Driver, type Guard, guardsUnder, interpret, type Interpretation, TickStall } from '../core/interpret';
 import type { ActionContext } from '../actions/context';
+import { HeldQueue, type HeldRecipe } from '../actions/held-queue';
 import type { Pathfinder } from '../actions/paths';
 import type { WalkWorld } from './walk-graph';
 import { clearStrayChoice, dismiss, leftoverModal, strayChoice } from '../actions/dismiss';
@@ -153,6 +154,8 @@ export interface ExecuteOptions {
      * a replay plans as the run did.
      */
     bank?: Readonly<Record<string, number>>;
+    /** Item actions the run does while it walks (TaskContext.carry); recorded with the run's inputs, as `bank` is. */
+    carry?: readonly HeldRecipe[];
     botName: string;
     runId: string;
     /** Where the event sink writes; reported in the result. */
@@ -374,6 +377,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         ...(opts.pathfinder && { pathfinder: opts.pathfinder }),
         ...(opts.walkWorld && { walkWorld: opts.walkWorld }),
         ...(bankSeen && { bank: bankCount(bankSeen) }),
+        ...(opts.carry && { carry: new HeldQueue(opts.carry) }),
         stepTicksLeft: () => (opStartTick === null ? undefined : opStartTick + stepBudgetTicks - driver.state().tick),
         inventoryFull: () => driver.state().inventory.length >= INVENTORY_SLOTS,
         distanceTo: (x, z) => {

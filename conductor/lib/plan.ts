@@ -11,6 +11,7 @@
 // needs (kit.ts), the settle reads (settle.ts) and the result (result.ts).
 import type { z } from 'zod/v4';
 import type { BotWorldState } from '../../sdk/types';
+import type { HeldRecipe } from '../actions/held-queue';
 import type { Pathfinder } from '../actions/paths';
 import type { Driver } from '../core/interpret';
 import { executeTask, PREFLIGHT_REASON } from './engine';
@@ -200,11 +201,18 @@ export interface Phase {
      * Documentation to the lint only; the runner does not read it.
      */
     obtains?: string[];
+    /**
+     * Item actions the phase's run does while it walks, at no cost in ticks (`cleaning()` and `brewing(pairs)` of the
+     * herblore task, `stringing(...)` of the fletching task). Any task that walks takes them; a `bank` phase also
+     * finishes what the walk was too short for before it opens the bank. Another task leaves the rest in the pack, so a
+     * plan carrying on a `travel` keeps a phase that works them standing.
+     */
+    carry?: readonly HeldRecipe[];
 }
 
 /** A phase's optional fields, as `phase()` takes them. */
 export type PhaseOptions = Partial<
-    Pick<Phase, 'name' | 'when' | 'until' | 'onFail' | 'maxFails' | 'settle' | 'obtains' | 'counts' | 'keeps'>
+    Pick<Phase, 'name' | 'when' | 'until' | 'onFail' | 'maxFails' | 'settle' | 'obtains' | 'counts' | 'keeps' | 'carry'>
 >;
 
 export const DEFAULT_MAX_FAILS = 3;
@@ -823,6 +831,7 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
                         externalStop,
                         // One clock for the plan's stops and the phase's watchdog and durations.
                         now: phaseNow,
+                        ...(chosen.carry && { carry: chosen.carry }),
                     }),
                 );
                 flight.result = result;

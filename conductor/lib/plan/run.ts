@@ -150,13 +150,13 @@ export function bankRecord(run: PlanRun): Record<string, number> | null {
     return counts && Object.fromEntries(counts);
 }
 
-/** What every phase run's executeTask gets; `extra` is what differs (the clock, the external stop). */
+/** What every phase run's executeTask gets; `extra` is what differs (the clock, the external stop, the carried item actions). */
 export function phaseOptions(
     run: PlanRun,
     phaseRun: PhaseRun,
     rawParams: unknown,
     bank: ExecuteOptions['bank'],
-    extra: Pick<ExecuteOptions, 'now' | 'externalStop'>,
+    extra: Pick<ExecuteOptions, 'now' | 'externalStop' | 'carry'>,
 ): ExecuteOptions {
     const { botName, runId, tickRate, pathfinder } = run.opts;
     // The phase's driver, with every state it hands out observed for the bank and journal memories.

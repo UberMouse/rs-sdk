@@ -1,0 +1,350 @@
+{
+    "name": "carry-druid-herbs",
+    "purpose": "Herblore 80 at the Taverley chaos druids (2933,9849) with 25 grimy herbs, 2 Swordfish and 600 coins: the walk back to Falador West bank of herblore-loop (carry A/B).",
+    "source": {
+        "kind": "generated",
+        "spec": {
+            "position": {
+                "x": 2933,
+                "z": 9849
+            },
+            "skills": {
+                "Attack": 99,
+                "Defence": 99,
+                "Strength": 99,
+                "Hitpoints": 99,
+                "Herblore": 80
+            },
+            "inventory": [
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 199,
+                    "count": 1
+                },
+                {
+                    "id": 199,
+                    "count": 1
+                },
+                {
+                    "id": 199,
+                    "count": 1
+                },
+                {
+                    "id": 199,
+                    "count": 1
+                },
+                {
+                    "id": 199,
+                    "count": 1
+                },
+                {
+                    "id": 199,
+                    "count": 1
+                },
+                {
+                    "id": 199,
+                    "count": 1
+                },
+                {
+                    "id": 205,
+                    "count": 1
+                },
+                {
+                    "id": 205,
+                    "count": 1
+                },
+                {
+                    "id": 205,
+                    "count": 1
+                },
+                {
+                    "id": 205,
+                    "count": 1
+                },
+                {
+                    "id": 205,
+                    "count": 1
+                },
+                {
+                    "id": 205,
+                    "count": 1
+                },
+                {
+                    "id": 211,
+                    "count": 1
+                },
+                {
+                    "id": 211,
+                    "count": 1
+                },
+                {
+                    "id": 211,
+                    "count": 1
+                },
+                {
+                    "id": 211,
+                    "count": 1
+                },
+                {
+                    "id": 211,
+                    "count": 1
+                },
+                {
+                    "id": 211,
+                    "count": 1
+                },
+                {
+                    "id": 207,
+                    "count": 1
+                },
+                {
+                    "id": 207,
+                    "count": 1
+                },
+                {
+                    "id": 207,
+                    "count": 1
+                },
+                {
+                    "id": 207,
+                    "count": 1
+                },
+                {
+                    "id": 207,
+                    "count": 1
+                },
+                {
+                    "id": 207,
+                    "count": 1
+                },
+                {
+                    "id": 995,
+                    "count": 600
+                }
+            ],
+            "equipment": [
+                {
+                    "id": 1305,
+                    "count": 1,
+                    "slot": 3
+                }
+            ],
+            "bank": [
+                {
+                    "id": 373,
+                    "count": 150
+                }
+            ]
+        }
+    },
+    "sha1": "2098681e6fda28cdb7c92f43bd951741b4270330",
+    "createdAt": "2026-12-21T21:43:38.208Z",
+    "saveVersion": 6,
+    "summary": {
+        "position": {
+            "x": 2933,
+            "z": 9849,
+            "level": 0
+        },
+        "levels": {
+            "Attack": 99,
+            "Defence": 99,
+            "Strength": 99,
+            "Hitpoints": 99,
+            "Herblore": 80
+        },
+        "inventory": [
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 199,
+                "name": "unidentified_guam",
+                "count": 1
+            },
+            {
+                "id": 199,
+                "name": "unidentified_guam",
+                "count": 1
+            },
+            {
+                "id": 199,
+                "name": "unidentified_guam",
+                "count": 1
+            },
+            {
+                "id": 199,
+                "name": "unidentified_guam",
+                "count": 1
+            },
+            {
+                "id": 199,
+                "name": "unidentified_guam",
+                "count": 1
+            },
+            {
+                "id": 199,
+                "name": "unidentified_guam",
+                "count": 1
+            },
+            {
+                "id": 199,
+                "name": "unidentified_guam",
+                "count": 1
+            },
+            {
+                "id": 205,
+                "name": "unidentified_harralander",
+                "count": 1
+            },
+            {
+                "id": 205,
+                "name": "unidentified_harralander",
+                "count": 1
+            },
+            {
+                "id": 205,
+                "name": "unidentified_harralander",
+                "count": 1
+            },
+            {
+                "id": 205,
+                "name": "unidentified_harralander",
+                "count": 1
+            },
+            {
+                "id": 205,
+                "name": "unidentified_harralander",
+                "count": 1
+            },
+            {
+                "id": 205,
+                "name": "unidentified_harralander",
+                "count": 1
+            },
+            {
+                "id": 211,
+                "name": "unidentified_avantoe",
+                "count": 1
+            },
+            {
+                "id": 211,
+                "name": "unidentified_avantoe",
+                "count": 1
+            },
+            {
+                "id": 211,
+                "name": "unidentified_avantoe",
+                "count": 1
+            },
+            {
+                "id": 211,
+                "name": "unidentified_avantoe",
+                "count": 1
+            },
+            {
+                "id": 211,
+                "name": "unidentified_avantoe",
+                "count": 1
+            },
+            {
+                "id": 211,
+                "name": "unidentified_avantoe",
+                "count": 1
+            },
+            {
+                "id": 207,
+                "name": "unidentified_ranarr",
+                "count": 1
+            },
+            {
+                "id": 207,
+                "name": "unidentified_ranarr",
+                "count": 1
+            },
+            {
+                "id": 207,
+                "name": "unidentified_ranarr",
+                "count": 1
+            },
+            {
+                "id": 207,
+                "name": "unidentified_ranarr",
+                "count": 1
+            },
+            {
+                "id": 207,
+                "name": "unidentified_ranarr",
+                "count": 1
+            },
+            {
+                "id": 207,
+                "name": "unidentified_ranarr",
+                "count": 1
+            },
+            {
+                "id": 995,
+                "name": "coins",
+                "count": 600
+            }
+        ],
+        "worn": [
+            {
+                "id": 1305,
+                "name": "dragon_longsword",
+                "count": 1
+            }
+        ],
+        "bank": [
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 150
+            }
+        ],
+        "varps": {
+            "4": -1,
+            "9": -1,
+            "13": -1,
+            "16": -1,
+            "28": -1,
+            "41": -1,
+            "54": -1,
+            "55": -1,
+            "56": -1,
+            "64": -1,
+            "104": -1,
+            "119": -1,
+            "120": -1,
+            "121": -1,
+            "123": -1,
+            "126": -1,
+            "163": -1,
+            "181": -1,
+            "205": -1,
+            "209": -1,
+            "217": -1,
+            "218": -1,
+            "257": -1,
+            "275": -1,
+            "276": -1,
+            "281": 1000,
+            "284": -1
+        },
+        "ironman": null
+    }
+}

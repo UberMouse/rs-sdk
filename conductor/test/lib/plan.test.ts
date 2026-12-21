@@ -1913,6 +1913,37 @@ describe('the view', () => {
         expect(r.runs[0]!.result.code).toBe('busy');
     });
 
+    test("a phase's carry reaches its run, and no other phase's", async () => {
+        const seen: (number | undefined)[] = [];
+        const glimpse = defineTask({
+            name: 'glimpse',
+            description: 'plan test carry',
+            observes: true,
+            params: z.object({}),
+            steps: [
+                {
+                    name: 'look',
+                    when: () => true,
+                    run: ctx => {
+                        seen.push(ctx.carry?.recipes.length);
+                        return { done: 'looked' };
+                    },
+                },
+            ],
+        });
+        const carry = [{ label: 'mix', use: 249, on: 227, skill: 'Herblore', level: 3 }];
+        await sim(
+            plan(
+                [
+                    phase(glimpse, {}, { name: 'with', carry, when: v => v.runs('with') === 0 }),
+                    phase(glimpse, {}, { name: 'without' }),
+                ],
+                v => v.runs('without') > 0,
+            ),
+        );
+        expect(seen).toEqual([1, undefined]);
+    });
+
     test('v.bank remembers the bank as last seen open in an earlier phase', async () => {
         // The bank is open at ticks 2 and 3, while the first phase runs.
         const timeline = BASE.series(8, (w, i) =>

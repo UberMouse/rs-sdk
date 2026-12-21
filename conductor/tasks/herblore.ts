@@ -1,5 +1,6 @@
 import { z } from 'zod/v4';
 import type { BotWorldState, InventoryItem } from '../../sdk/types';
+import { HeldQueue, type HeldRecipe, workQueue } from '../actions/held-queue';
 import { brewPotion, cleanHerb, HERB_WAIT_TICKS } from '../actions/herblore';
 import { log } from '../core/op';
 import { failStreak } from '../lib/streak';
@@ -121,6 +122,43 @@ const norm = (s: string) => s.toLowerCase().replace(/[^a-z]/g, '');
 const secondaryKey = (name: string): SecondaryKey | undefined =>
     (Object.keys(SECONDARIES) as SecondaryKey[]).find(k => norm(SECONDARIES[k].name) === norm(name));
 
+const HERBLORE = 'Herblore';
+const herbOf = (key: string) => HERBS.find(h => h.key === key)!;
+
+/** Identifying the grimy herbs (`herbs`, default all) the level allows, as a phase's `carry` or this task's queue takes it. */
+export const cleaning = (herbs: readonly Herb[] = HERBS): HeldRecipe[] =>
+    herbs.map(h => ({ label: `clean ${h.key}`, use: h.grimy, skill: HERBLORE, level: h.cleanLevel }));
+/** Herbs into Vials of water. */
+const mixing = (herbs: readonly Herb[]): HeldRecipe[] =>
+    herbs.map(h => ({ label: `${h.key} (unf)`, use: h.clean, on: VIAL_OF_WATER, skill: HERBLORE, level: h.unfLevel }));
+/** Secondaries into unfinished potions, in the recipes' order. */
+const finishing = (recipes: readonly Recipe[]): HeldRecipe[] =>
+    recipes.map(r => ({
+        label: r.potion,
+        use: SECONDARIES[r.secondary].id,
+        on: herbOf(r.herb).unf,
+        skill: HERBLORE,
+        level: r.level,
+    }));
+
+type Pairs = readonly { unf: string; secondary: string }[];
+const resolvePairs = (pairs: Pairs) => {
+    const r = resolve({ mode: 'all', pairs: [...pairs] });
+    if (typeof r === 'string') throw new Error(r);
+    return r;
+};
+/**
+ * The unfinished potions of `pairs` (as the `pairs` param names them), for a phase's `carry`: a herb is only mixed at
+ * the level its potion needs. Throws on a name the task would refuse.
+ */
+export function mixes(pairs: Pairs): HeldRecipe[] {
+    const { herbs, recipes } = resolvePairs(pairs);
+    const lowest = (h: Herb) => Math.min(...recipes.filter(r => r.herb === h.key).map(r => r.level));
+    return mixing(HERBS.filter(h => herbs.has(h.key)).map(h => ({ ...h, unfLevel: Math.max(h.unfLevel, lowest(h)) })));
+}
+/** The potions of `pairs` from herb, Vial of water and secondary, for a phase's `carry`. */
+export const brewing = (pairs: Pairs): HeldRecipe[] => [...finishing(resolvePairs(pairs).recipes), ...mixes(pairs)];
+
 const Params = z
     .object({
         mode: z
@@ -170,6 +208,8 @@ interface HerbloreMemory {
     cleaned: number;
     unfinished: number;
     finished: number;
+    /** The run's uses, sent several a tick; null until the first. */
+    queue: HeldQueue | null;
 }
 type Ctx = TaskContext<HerbloreParams, HerbloreMemory>;
 
@@ -210,7 +250,24 @@ const scope = (ctx: Ctx) => {
     // Preflight refuses a bad name before any step runs; the empty scope only keeps `when` total.
     return typeof r === 'string' ? { herbs: new Set<string>(), recipes: [] } : r;
 };
-const herbOf = (key: string) => HERBS.find(h => h.key === key)!;
+
+/** Everything the params allow, as the queue takes it. */
+function queueOf(ctx: Ctx): HeldQueue {
+    if (ctx.memory.queue) return ctx.memory.queue;
+    const { herbs: keys, recipes } = scope(ctx);
+    const herbs = HERBS.filter(h => keys.has(h.key));
+    return new HeldQueue([
+        ...(wants(ctx.params, 'finish') ? finishing(recipes.filter(r => keys.has(r.herb))) : []),
+        ...(wants(ctx.params, 'unfinished') ? mixing(herbs) : []),
+        ...(wants(ctx.params, 'clean') ? cleaning(herbs) : []),
+    ]);
+}
+/** Grimy herbs, Vials of water and secondaries held: each use takes one of them, so their fall is what was made. */
+const inputs = (s: BotWorldState) => ({
+    grimy: HERBS.reduce((n, h) => n + countItemId(s, h.grimy), 0),
+    water: countItemId(s, VIAL_OF_WATER),
+    secondary: Object.values(SECONDARIES).reduce((n, i) => n + countItemId(s, i.id), 0),
+});
 
 /** One grimy herb to clean: the herbs the params allow and the level reaches. */
 function cleanTarget(ctx: Ctx, s = ctx.state()): { item: InventoryItem; herb: Herb } | undefined {
@@ -276,7 +333,7 @@ export default defineTask({
     description:
         'Trains Herblore on herbs and secondaries the pack already holds; a plan around it banks and withdraws. ' +
         'It cleans grimy herbs, puts clean herbs on Vials of water and adds secondaries to unfinished potions, as `mode` says. ' +
-        'One use per tick, no make menu. Ends `done` when no allowed action is left in the pack. Refuses at start when the pack holds nothing to do at the Herblore level. Not for the Wilderness: the Wilderness guard ends a run there, so a plan brews at a bank.',
+        'Two uses per tick, no make menu. Ends `done` when no allowed action is left in the pack. Refuses at start when the pack holds nothing to do at the Herblore level. Not for the Wilderness: the Wilderness guard ends a run there, so a plan brews at a bank.',
     rules: [
         '`pairs` belongs to `mode` "finish" or "all".',
         'Refuses a herb it does not know, and a `pairs` entry whose unfinished potion and secondary make no known recipe.',
@@ -288,8 +345,10 @@ export default defineTask({
     ],
     params: Params,
     silent: [CLEAN_FAILS, UNFINISHED_FAILS, FINISH_FAILS, DEFAULT_WINDOW_TICKS],
-    memory: (): HerbloreMemory => ({ cleaned: 0, unfinished: 0, finished: 0 }),
-    diagnostics: ctx => ({ diagnostics: { ...ctx.memory } }),
+    memory: (): HerbloreMemory => ({ cleaned: 0, unfinished: 0, finished: 0, queue: null }),
+    diagnostics: ({ memory: { cleaned, unfinished, finished } }) => ({
+        diagnostics: { cleaned, unfinished, finished },
+    }),
 
     preflight(ctx) {
         const s = ctx.state();
@@ -302,6 +361,25 @@ export default defineTask({
     },
 
     steps: [
+        {
+            // Two uses a tick. When the game takes none of them the queue stops, and the steps below do the rest one at
+            // a time, each reading the game's refusal, which the run then ends with.
+            name: 'work',
+            when: ctx => queueOf(ctx).hasWork(ctx.state()),
+            *run(ctx) {
+                const m = ctx.memory;
+                m.queue = queueOf(ctx);
+                const before = inputs(ctx.state());
+                try {
+                    yield* workQueue(ctx, m.queue);
+                } finally {
+                    const after = inputs(ctx.state());
+                    m.cleaned += before.grimy - after.grimy;
+                    m.unfinished += before.water - after.water;
+                    m.finished += before.secondary - after.secondary;
+                }
+            },
+        },
         {
             name: 'clean',
             when: ctx => cleanTarget(ctx) !== undefined,

@@ -912,3 +912,72 @@ describe('bank: kit', () => {
         expect((await refusal({})).reason).toContain('nothing to deposit or withdraw');
     });
 });
+
+describe('bank: what the walk carried', () => {
+    const GRIMY = 199;
+    const carry = [{ label: 'clean', use: GRIMY, skill: 'Herblore', level: 1 }];
+    const grimy = standing
+        .skill('Herblore', 50, 0)
+        .inv('Herb', 4, { id: GRIMY, options: [{ text: 'Identify', opIndex: 1 }] });
+
+    test('is worked before the bank opens, and when the game takes none of it the bank run goes on', async () => {
+        const r = await simulate(bank, {
+            params: { area: AREA, depositAllExcept: [] },
+            timeline: grimy.series(1),
+            react,
+            carry,
+        });
+        const kinds = r.commands.flatMap(c => (c.type === 'send' ? [c.action.type] : []));
+        expect(kinds.lastIndexOf('useInventoryItem')).toBeGreaterThan(0);
+        expect(kinds.lastIndexOf('useInventoryItem')).toBeLessThan(kinds.indexOf('interactLoc'));
+        expect(r.steps).toEqual(['finish-carried', 'operate', 'finish']);
+        expect(logged(r)[0]).toStartWith('held items: stopped');
+        expect(r.result.status).toBe('done');
+    });
+
+    test('herbs it withdraws are left as they are: they are the next phase to work', async () => {
+        const r = await simulate(bank, {
+            params: { area: AREA, withdraw: [{ item: 'Herb', count: 2 }] },
+            timeline: standing.skill('Herblore', 50, 0).series(1),
+            react: bankReact([{ name: 'Herb', count: 5, id: GRIMY }]),
+            carry,
+        });
+        expect(r.steps).toEqual(['operate', 'finish']);
+        expect(r.result.inventoryDelta).toEqual({ Herb: 2 });
+    });
+});
+
+/** What the pack holds at the end, by id. */
+const held = (r: Simulation) =>
+    r.driver
+        .state()
+        .inventory.reduce<Record<number, number>>((n, i) => ({ ...n, [i.id]: (n[i.id] ?? 0) + i.count }), {});
+
+describe('bank: withdraw by id', () => {
+    const UNF = 'Unfinished potion';
+    const contents = [
+        { name: UNF, count: 6, id: 91 },
+        { name: UNF, count: 2, id: 99 },
+        { name: UNF, count: 4, id: 103 },
+    ];
+    const take = (entry: object) =>
+        simulate(bank, {
+            params: { area: AREA, withdraw: [{ item: UNF, ...entry }] },
+            timeline: standing.series(1),
+            react: bankReact(contents),
+        });
+    test('takes only the ids named, across their rows', async () => {
+        const r = await take({ ids: [99, 103], count: 5 });
+        expect(r.result.status).toBe('done');
+        expect(held(r)).toEqual({ 99: 2, 103: 3 });
+    });
+
+    test('counts only those ids as banked: short fails, up to takes what there is', async () => {
+        expect((await take({ ids: [99], count: 5 })).result.reason).toContain(`bank holds 2 ${UNF}, need 5`);
+        const upTo = await take({ ids: [99], count: 5, upTo: true });
+        expect(held(upTo)).toEqual({ 99: 2 });
+        const none = await take({ ids: [111], count: 5, upTo: true });
+        expect(none.result.reason).toContain('skipped (bank held none)');
+        expect(held(none)).toEqual({});
+    });
+});

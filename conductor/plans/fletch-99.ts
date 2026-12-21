@@ -2,13 +2,13 @@
 // Kit: any axe and a Knife, fetched from the bank at the start when the pack lacks them (no knife phase: a bot with
 // neither in the bank is not this plan's start).
 // 1 -> 40: Lumbridge trees -> arrow shafts (187.5 XP/log, stack).
-// 40 -> 99: Seers willows -> Willow longbow -> string, 13 per trip, strings from the Seers bank; when the
+// 40 -> 99: Seers willows -> Willow longbow -> strung on the run to the bank (`carry`), 13 per trip, strings from the Seers bank; when the
 // bank holds < 13 strings, a flax trip (27 flax -> 27 strings) refills it. Slots at Seers: Knife + Steel axe + 13 strings + 13 logs
 // = 28; flax trip: Knife + 27 flax = 28.
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { at, bankAt, stairs, upTo, walk } from '@conductor/plans/lib/phases';
 import { idCount, nearSpot } from '@conductor/plans/lib/view';
-import fletching from '@conductor/tasks/fletching';
+import fletching, { stringing } from '@conductor/tasks/fletching';
 import pick from '@conductor/tasks/pick';
 import spinning from '@conductor/tasks/spinning';
 import woodcutting from '@conductor/tasks/woodcutting';
@@ -39,13 +39,10 @@ export default definePlan({
         ),
         phase(
             fletching,
-            { product: 'long bow', logs: 'Willow logs', string: true, batch: 10 },
+            { product: 'long bow', logs: 'Willow logs', batch: 10 },
             {
-                name: 'cut-and-string',
-                when: v =>
-                    v.level('fletching') >= 40 &&
-                    (v.inv('Willow logs') > 0 || unstrung(v) > 0) &&
-                    v.inv('Bow string') > 0,
+                name: 'cut',
+                when: v => v.level('fletching') >= 40 && v.inv('Willow logs') > 0 && v.inv('Bow string') > 0,
             },
         ),
         phase(
@@ -71,11 +68,12 @@ export default definePlan({
                 v.level('fletching') >= 40 &&
                 v.inv('Flax') === 0 &&
                 (v.inv('Steel axe') === 0 ||
+                    (v.inv('Willow logs') === 0 && unstrung(v) > 0) ||
                     (v.inv('Bow string') < PAIRS &&
                         (v.runs('bank-and-fetch') === 0 ||
                             (v.bank('Bow string') ?? 0) >= PAIRS ||
-                            v.inv('Willow logs') > 0 ||
-                            unstrung(v) > 0))),
+                            v.inv('Willow logs') > 0))),
+            { carry: stringing('long bow', 'Willow logs') },
         ),
         phase(
             pick,

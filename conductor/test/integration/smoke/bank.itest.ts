@@ -128,6 +128,37 @@ test(
 );
 
 test(
+    'bank task withdraws only the named ids of a name several items share',
+    async () => {
+        // Guam, Ranarr and Avantoe potion (unf), all named "Unfinished potion".
+        const [GUAM_UNF, RANARR_UNF, AVANTOE_UNF] = [91, 99, 103];
+        await withFixtureBot(
+            {
+                position: BANK,
+                bank: [
+                    { id: GUAM_UNF, count: 5 },
+                    { id: RANARR_UNF, count: 2 },
+                    { id: AVANTOE_UNF, count: 4 },
+                ],
+            },
+            async ({ name }) => {
+                const params = {
+                    area: { x: BANK.x, z: BANK.z, radius: 6 },
+                    withdraw: [{ item: 'Unfinished potion', ids: [RANARR_UNF, AVANTOE_UNF], count: 9, upTo: true }],
+                };
+                const run = await runTask(name, 'bank', params, ['minutes:3']);
+                const detail = `${JSON.stringify(run.result)}\n${run.stderr}`;
+                expect(run.result.status, detail).toBe('done');
+                // The five Guam ones stay banked.
+                expect(run.result.inventoryDelta, detail).toEqual({ 'Unfinished potion': 6 });
+            },
+            { connect: false },
+        );
+    },
+    itestTimeout({ taskMinutes: 3 }),
+);
+
+test(
     'bank task fillTo withdraws only the shortfall of a total shared by several kinds of fish',
     async () => {
         await withFixtureBot(

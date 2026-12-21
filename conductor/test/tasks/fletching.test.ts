@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { HELD_PER_TICK } from '../../actions/held-queue';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { FLETCH_MENU_TICKS } from '../../actions/fletch';
@@ -127,6 +128,9 @@ describe('fletching: failed attempts', () => {
     });
 });
 
+const STOPPED =
+    'held items: stopped (the game took none of the last uses); last game message: Nothing interesting happens.';
+
 describe('fletching: attaching feathers', () => {
     const feathered = { ...PARAMS, attachFeathers: true };
     const withFeathers = kit.inv('Logs', 1).inv('Feathers', 15, { id: 314 });
@@ -169,8 +173,9 @@ describe('fletching: attaching feathers', () => {
             }),
         });
         expect(r.result.reason).toBe(`attach-feathers: 3 feather attempts failed (last game message: ${nothing})`);
-        expect(r.sends.filter(s => s === ATTACH)).toHaveLength(3);
-        expect(logged(r)).toEqual(Array(3).fill(`attaching feathers failed: ${nothing}`));
+        // The queue's three tries, which stop it, then the step's own three.
+        expect(r.sends.filter(s => s === ATTACH)).toHaveLength(6);
+        expect(logged(r)).toEqual([STOPPED, ...Array(3).fill(`attaching feathers failed: ${nothing}`)]);
     });
 });
 
@@ -200,17 +205,17 @@ describe('fletching: stringing', () => {
             .inv('Strung', strung, { id: STRUNG })
             .inv('Bow string', strings, { id: STRING })
             .skill('Fletching', 40, 1037 * strung);
-    /** One bow strung every 2 ticks from tick 1, up to `max`. */
-    const stringing = (unstrung: number, strings: number, max = unstrung, edit = (w: World, _t: number) => w) =>
+    /** Two bows strung on each tick from tick 1, up to `max`. */
+    const strung = (unstrung: number, strings: number, max = unstrung, edit = (w: World, _t: number) => w) =>
         Array.from({ length: 40 }, (_, t) => {
-            const n = Math.min(Math.floor((t + 1) / 2), max);
+            const n = Math.min(HELD_PER_TICK * t, max);
             return snap(edit(held(unstrung - n, strings - n, n), t), t);
         });
 
-    test('uses a bow string on each unstrung bow, with no logs or knife needed', async () => {
+    test('uses a bow string on each unstrung bow, two a tick, with no logs or knife needed', async () => {
         const r = await simulate(fletching, {
             params: WILLOW,
-            timeline: stringing(3, 3, 3, w => w.inv('Knife', 0)),
+            timeline: strung(3, 3, 3, w => w.inv('Knife', 0)),
         });
         expect(r.result.status).toBe('done');
         expect(r.result.reason).toBe('finish: no Willow logs left to fletch');
@@ -220,14 +225,14 @@ describe('fletching: stringing', () => {
     });
 
     test('stops when the strings run out and says how many bows are left', async () => {
-        const r = await simulate(fletching, { params: WILLOW, timeline: stringing(3, 1, 1) });
+        const r = await simulate(fletching, { params: WILLOW, timeline: strung(3, 1, 1) });
         expect(r.result.status).toBe('done');
         expect(r.result.reason).toBe('finish: no Willow logs left to fletch; 2 unstrung bows left, no Bow string');
         expect(r.sends).toEqual([USE_STRING]);
     });
 
     test('stops when the bows run out with strings left over', async () => {
-        const r = await simulate(fletching, { params: WILLOW, timeline: stringing(1, 4, 1) });
+        const r = await simulate(fletching, { params: WILLOW, timeline: strung(1, 4, 1) });
         expect(r.result.reason).toBe('finish: no Willow logs left to fletch');
         expect(r.sends).toEqual([USE_STRING]);
     });
@@ -235,7 +240,7 @@ describe('fletching: stringing', () => {
     test('strings only the product bows: a strung bow of the same name and other unstrung bows are left alone', async () => {
         const r = await simulate(fletching, {
             params: WILLOW,
-            timeline: stringing(1, 2, 1, w => w.inv('Oak longbow', 1, { id: OAK_LONGBOW_U })),
+            timeline: strung(1, 2, 1, w => w.inv('Oak longbow', 1, { id: OAK_LONGBOW_U })),
         });
         expect(r.sends).toEqual([USE_STRING]);
     });
@@ -269,8 +274,8 @@ describe('fletching: stringing', () => {
         });
         expect(r.result.status).toBe('failed');
         expect(r.result.reason).toBe(`string: 3 stringing attempts failed (last game message: ${nothing})`);
-        expect(r.sends.filter(s => s === USE_STRING)).toHaveLength(3);
-        expect(logged(r)).toEqual(Array(3).fill(`stringing failed: ${nothing}`));
+        expect(r.sends.filter(s => s === USE_STRING)).toHaveLength(3 * HELD_PER_TICK + 3);
+        expect(logged(r)).toEqual([STOPPED, ...Array(3).fill(`stringing failed: ${nothing}`)]);
     });
 
     test('a success in between resets the count', async () => {
@@ -299,7 +304,7 @@ describe('fletching: stringing', () => {
     test('a level-up dialog while stringing is cleared and the bow still counts', async () => {
         const r = await simulate(fletching, {
             params: WILLOW,
-            timeline: stringing(2, 2, 2, (w, t) => (t === 2 ? w.dialog({ options: ['Click here to continue'] }) : w)),
+            timeline: strung(4, 4, 4, (w, t) => (t === 1 ? w.dialog({ options: ['Click here to continue'] }) : w)),
         });
         expect(r.result.status).toBe('done');
         expect(r.sends).toContain('continue dialog');
@@ -308,7 +313,7 @@ describe('fletching: stringing', () => {
     test('low HP while stringing eats, then carries on', async () => {
         const r = await simulate(fletching, {
             params: WILLOW,
-            timeline: stringing(2, 2, 2, (w, t) => w.inv('Shrimps', t >= 3 ? 0 : 1).player({ hp: t === 1 ? 4 : 10 })),
+            timeline: strung(2, 2, 2, (w, t) => w.inv('Shrimps', t >= 3 ? 0 : 1).player({ hp: t === 1 ? 4 : 10 })),
         });
         expect(r.sends).toContain('Eat Shrimps');
         expect(r.result.status).toBe('done');

@@ -55,7 +55,7 @@ type TransferFailure =
 type DepositResult =
     | { ok: true; amountDeposited: number; message: string }
     | (Failure<TransferFailure> & { amountDeposited: number });
-type WithdrawResult =
+export type WithdrawResult =
     | { ok: true; amountWithdrawn: number; item: InventoryItem | undefined; message: string }
     | (Failure<TransferFailure> & { amountWithdrawn: number });
 

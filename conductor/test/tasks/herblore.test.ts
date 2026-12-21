@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import type { Effect } from '../../core/drivers/timeline';
-import herblore, { herbKey, HERBS, RECIPES, SECONDARIES } from '../../tasks/herblore';
+import herblore, { brewing, cleaning, herbKey, mixes, HERBS, RECIPES, SECONDARIES } from '../../tasks/herblore';
 import { consume } from '../react';
 import { simulate, logged } from '../simulate';
 import { type World, world } from '../world';
@@ -11,6 +11,7 @@ const HARRALANDER = 205;
 const IRIT = 209;
 const VIAL = 227;
 const NEWT = 221;
+const SNAPE_GRASS = 231;
 const CHOCOLATE = 1975;
 const ATTACK_UNF = 91;
 const IRIT_UNF = 101;
@@ -204,6 +205,30 @@ describe('herblore: modes', () => {
     });
 });
 
+describe('herblore: two uses a tick', () => {
+    test('a full pack of herbs is cleaned in half as many ticks, and every herb is counted', async () => {
+        const r = await run(pack(Array(28).fill(GUAM)), { mode: 'clean' });
+        expect(r.result.reason).toBe(
+            'finished: nothing left to do: cleaned 28, unfinished 0, finished 0; left: 28 clean herbs',
+        );
+        expect(r.sends).toHaveLength(28);
+        // Fourteen ticks of two.
+        expect(r.driver.state().tick - pack([]).build().tick).toBeLessThanOrEqual(15);
+    });
+
+    test('brewing() mixes a herb only at the level its potion needs, cleaning() skips herbs above the level', () => {
+        const recipes = brewing([{ unf: 'avantoe', secondary: 'Snape grass' }]);
+        const avantoe = herb('avantoe');
+        expect(recipes.map(r => [r.use, r.on, r.level])).toEqual([
+            [SNAPE_GRASS, avantoe.unf, 50],
+            [avantoe.clean, VIAL, 50],
+        ]);
+        expect(mixes([{ unf: 'avantoe', secondary: 'Snape grass' }])).toEqual(recipes.slice(1));
+        expect(() => brewing([{ unf: 'guam', secondary: 'Snape grass' }])).toThrow('no potion from');
+        expect(cleaning().find(r => r.use === IRIT)?.level).toBe(herb('irit').cleanLevel);
+    });
+});
+
 describe('herblore: levels', () => {
     test('a herb above the level is left alone', async () => {
         const r = await run(pack([GUAM, IRIT], 39));
@@ -258,39 +283,41 @@ describe('herblore: failures and guards', () => {
         });
         expect(r.result.status).toBe('failed');
         expect(r.result.reason).toBe('clean: 3 cleans in a row failed (timeout: Timed out cleaning Herb)');
-        expect(r.sends).toHaveLength(3);
-        expect(logged(r)).toHaveLength(3);
+        // The queue's three rounds, which stop it, then the clean step's three attempts, which name the reason.
+        expect(r.sends).toHaveLength(6);
+        expect(logged(r)[0]).toStartWith('held items: stopped (the game took none of the last uses)');
+        expect(logged(r)).toHaveLength(4);
     });
 
     test('a success between failures resets the streak', async () => {
         let n = 0;
-        // Only the third send lands.
-        const react = (a: BotAction, s: BotWorldState) => (++n === 3 ? game(a, s) : undefined);
+        // The queue's 3 rounds of 2 are ignored and stop it; then only the third single clean lands.
+        const react = (a: BotAction, s: BotWorldState) => (++n === 9 ? game(a, s) : undefined);
         const r = await simulate(herblore, {
             params: { mode: 'clean' },
             timeline: pack([GUAM, GUAM]).series(200),
             react,
         });
-        // 2 failures, a success that resets the count, then 3 more failures: 6 sends, not 3.
+        // 2 failures, a success that resets the count, then 3 more failures: 6 single cleans, not 3.
         expect(r.result.status).toBe('failed');
-        expect(r.sends).toHaveLength(6);
+        expect(r.sends).toHaveLength(6 + 6);
     });
 
     test('low HP mid-clean eats, then the clean goes on', async () => {
-        const r = await run(pack([GUAM, GUAM]).inv('Shrimps', 1), { mode: 'clean' }, 100, (w, i) =>
+        const r = await run(pack([GUAM, GUAM, GUAM]).inv('Shrimps', 1), { mode: 'clean' }, 100, (w, i) =>
             w.player({ hp: i === 1 ? 4 : 10 }),
         );
-        expect(r.sends).toEqual([CLEAN, 'Eat Shrimps', CLEAN]);
+        expect(r.sends).toEqual([CLEAN, CLEAN, 'Eat Shrimps', CLEAN]);
         expect(r.result.status).toBe('done');
     });
 
     test('a level-up dialog after a use is clicked away before the next one', async () => {
-        const r = await run(pack([GUAM, GUAM]), { mode: 'clean' }, 100, (w, i) =>
-            i >= 2 && i < 4 ? w.dialog({ text: 'Congratulations, you just advanced a Herblore level.' }) : w,
+        const r = await run(pack([GUAM, GUAM, GUAM, GUAM]), { mode: 'clean' }, 100, (w, i) =>
+            i >= 1 && i < 4 ? w.dialog({ text: 'Congratulations, you just advanced a Herblore level.' }) : w,
         );
         expect(r.result.status).toBe('done');
-        expect(r.sends.filter(s => s === CLEAN)).toHaveLength(2);
-        expect(r.sends).toEqual([CLEAN, CLEAN, 'continue dialog']);
+        expect(r.sends.filter(s => s === CLEAN)).toHaveLength(4);
+        expect(r.sends.slice(0, 3)).toEqual([CLEAN, CLEAN, 'continue dialog']);
         expect(r.result.stepRuns['interrupt:dialog']).toBe(1);
     });
 });

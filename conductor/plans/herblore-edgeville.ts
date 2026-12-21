@@ -1,5 +1,5 @@
 // Herblore 57 -> 99 on chaos druid herbs, the Edgeville Dungeon variant of herblore-loop: kill the 11 druids at Wilderness
-// level 1-4 (underground, z >= 9920), take their Herb drops and Vials of water, clean at the Edgeville bank and bank
+// level 1-4 (underground, z >= 9920), take their Herb drops and Vials of water, clean on the way to the Edgeville bank and bank
 // everything; the potion leg of herblore-loop (Eye of newt and Vials from Jatix, filled at the Taverley fountain) turns
 // banked Guam and Irit into Attack and Super attack potions. Only food goes into the
 // Wilderness (a PvP death drops the pack). Measured ~81k Herblore/h, level 57 start (wiki/skills/herblore.md).
@@ -9,7 +9,7 @@ import { place } from '@conductor/lib/places';
 import bank from '@conductor/tasks/bank';
 import combat from '@conductor/tasks/combat';
 import fill from '@conductor/tasks/fill';
-import herblore from '@conductor/tasks/herblore';
+import herblore, { cleaning } from '@conductor/tasks/herblore';
 import shop from '@conductor/tasks/shop';
 import travel from '@conductor/tasks/travel';
 import { WILDERNESS_MIN_FOOD } from '@conductor/lib/wilderness';
@@ -156,7 +156,7 @@ export default definePlan({
         phase(
             travel,
             { to: { x: edgevilleBank.x, z: edgevilleBank.z }, tolerance: 4, wilderness: true, flee: true, minFood: 1 },
-            { name: 'to-bank', when: v => below(v) && (packFull(v) || food(v) < MIN_FOOD) },
+            { name: 'to-bank', carry: cleaning(), when: v => below(v) && (packFull(v) || food(v) < MIN_FOOD) },
         ),
         phase(
             bank,

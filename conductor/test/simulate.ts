@@ -29,6 +29,8 @@ export interface SimulateOptions {
     walkWorld?: WalkWorld;
     /** The plan's bank record the run starts with (ExecuteOptions.bank). */
     bank?: Record<string, number>;
+    /** The item actions the run does while it walks (ExecuteOptions.carry). */
+    carry?: ExecuteOptions['carry'];
     stops?: StopCondition[];
     /** A driver of your own (a TimelineDriver subclass) in place of `timeline`, `respond` and `scan`. */
     driver?: TimelineDriver;
@@ -77,6 +79,7 @@ export async function simulate(task: Parameters<typeof executeTask>[0], opts: Si
         pathfinder: opts.pathfinder ?? straightPaths(),
         ...(opts.walkWorld && { walkWorld: opts.walkWorld }),
         ...(opts.bank && { bank: opts.bank }),
+        ...(opts.carry && { carry: opts.carry }),
         ...(opts.externalStop && { externalStop: opts.externalStop }),
         ...(opts.partOf !== undefined && { partOf: opts.partOf }),
         ...(opts.tickRate && { tickRate: opts.tickRate }),

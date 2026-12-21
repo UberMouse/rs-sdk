@@ -14,7 +14,7 @@ import { WILDERNESS_MIN_FOOD } from '@conductor/lib/wilderness';
 import bank from '@conductor/tasks/bank';
 import combat from '@conductor/tasks/combat';
 import fill from '@conductor/tasks/fill';
-import herblore, { HERBS } from '@conductor/tasks/herblore';
+import herblore, { cleaning, HERBS } from '@conductor/tasks/herblore';
 import pickup from '@conductor/tasks/pickup';
 import shop from '@conductor/tasks/shop';
 import travel from '@conductor/tasks/travel';
@@ -318,7 +318,11 @@ export default definePlan({
         phase(
             travel,
             { to: { x: edgevilleBank.x, z: edgevilleBank.z }, tolerance: 4, wilderness: true, flee: true, minFood: 1 },
-            { name: 'to-bank', when: v => below(v) && (packFull(v) || food(v) < MIN_FOOD || eggsFailed(v)) },
+            {
+                name: 'to-bank',
+                carry: cleaning(),
+                when: v => below(v) && (packFull(v) || food(v) < MIN_FOOD || eggsFailed(v)),
+            },
         ),
         phase(
             bank,

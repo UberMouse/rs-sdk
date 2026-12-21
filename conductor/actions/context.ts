@@ -2,6 +2,7 @@
 // `ReasonOf`). A task step passes its TaskContext; a test or an integration test passes its driver.
 import type { BotWorldState } from '../../sdk/types';
 import type { WalkWorld } from '../lib/walk-graph';
+import type { HeldQueue } from './held-queue';
 import type { Pathfinder } from './paths';
 
 /** An op's failure: `reason` is one of the values the op names in its result type, `message` says what happened. */
@@ -28,4 +29,9 @@ export interface ActionContext {
      * record does not list. Absent when no bank record exists. walkTo plans a bank detour on it.
      */
     bank?(item: string): number;
+    /**
+     * Item actions the run does on the way: walkTo steps the queue on every tick of its legs, and the bank task works
+     * what is left before it opens the bank. Absent when the run carries none (a plan phase's `carry`).
+     */
+    readonly carry?: HeldQueue;
 }

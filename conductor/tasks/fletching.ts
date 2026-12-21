@@ -1,5 +1,6 @@
 import { z } from 'zod/v4';
 import { FLETCH_CLOSE_TICKS, FLETCH_MAKE_TICKS, FLETCH_MENU_TICKS, fletch } from '../actions/fletch';
+import { HeldQueue, type HeldRecipe, workQueue } from '../actions/held-queue';
 import { USE_WAIT_TICKS, useItemOnItem } from '../actions/use';
 import { log, wait } from '../core/op';
 import { refuseSkillLevel } from '../lib/preflight';
@@ -100,12 +101,16 @@ const Params = z.object({
         .boolean()
         .default(false)
         .describe(
-            'After the logs are cut, use a Bow string on every unstrung bow of that kind in the inventory (one per use, no delay, about the same XP as the cut, never more than 0.1 off). With no logs left in the inventory it strings the unstrung bows already held.',
+            'After the logs are cut, use a Bow string on every unstrung bow of that kind in the inventory (two a tick, about the same XP as the cut, never more than 0.1 off). With no logs left in the inventory it strings the unstrung bows already held.',
         ),
 });
 
 type FletchParams = z.infer<typeof Params>;
-type Ctx = TaskContext<FletchParams>;
+interface FletchMemory {
+    /** The run's stringing or assembling uses, sent several a tick; null until the first. */
+    queue: HeldQueue | null;
+}
+type Ctx = TaskContext<FletchParams, FletchMemory>;
 
 /** The dialog label for a product: "shortbow (u)" -> "short bow", "longbow" -> "long bow". */
 const normalizeProduct = (product: string) =>
@@ -159,6 +164,51 @@ const assemblyReady = (ctx: Ctx, a: Assembly) => {
     return assemblyInputs(a).every(re => countItems(s, re) > 0);
 };
 
+/** Obj ids (server/content/pack/obj.pack) of what a use takes. */
+const BOW_STRING_ID = 1777;
+const FEATHER_ID = 314;
+const SHAFT_ID = 52;
+const HEADLESS_ID = 53;
+const TIP_IDS: Record<ArrowMetal, number> = { bronze: 39, iron: 40, steel: 41, mithril: 42, adamant: 43, rune: 44 };
+/** Arrows a use makes from the stacks (arrows.rs2). */
+const ARROWS_PER_USE = 15;
+
+/**
+ * Stringing every unstrung `product` ("long bow", "short bow") of `logs` ("Willow logs"), for a phase's `carry`.
+ * Throws on a bow the task would refuse.
+ */
+export function stringing(product: string, logs: string): HeldRecipe[] {
+    const name = normalizeProduct(product);
+    const on = unstrungId(name, logs);
+    const need = requiredLevel(name, logs);
+    if (on === undefined || 'error' in need) throw new Error(`no bow "${product}" from "${logs}" to string`);
+    return [{ label: `string ${product}`, use: BOW_STRING_ID, on, skill: 'Fletching', level: need.level }];
+}
+
+/** Arrows from held parts ("headless arrow", "iron arrow"), for a phase's `carry`. Throws on another product. */
+export function assembling(product: string): HeldRecipe[] {
+    const a = assemblyOf(product);
+    if (!a) throw new Error(`"${product}" is not an arrow made from held parts`);
+    const parts =
+        a.kind === 'headless'
+            ? { use: FEATHER_ID, on: SHAFT_ID, level: SHAFT_LEVEL }
+            : { use: TIP_IDS[a.metal], on: HEADLESS_ID, level: ARROW_LEVELS[a.metal] };
+    return [{ label: product, skill: 'Fletching', per: ARROWS_PER_USE, ...parts }];
+}
+
+/** What the params make from held items with no knife: the arrows, the feathers on the shafts cut, the strings on the bows. */
+function queueOf(ctx: Ctx): HeldQueue {
+    if (ctx.memory.queue) return ctx.memory.queue;
+    const { product, logs, string } = ctx.params;
+    if (assemblyOf(product)) return new HeldQueue(assembling(product));
+    return new HeldQueue([
+        ...(wantsFeathers(ctx) ? assembling('headless arrow') : []),
+        ...(string ? stringing(product, logs) : []),
+    ]);
+}
+const cutsLogs = (ctx: Ctx) =>
+    !assemblyOf(ctx.params.product) && countItems(ctx.state(), exactName(ctx.params.logs)) > 0;
+
 const wantsFeathers = (ctx: Ctx) => ctx.params.attachFeathers && /shaft/.test(normalizeProduct(ctx.params.product));
 
 export default defineTask({
@@ -177,6 +227,7 @@ export default defineTask({
     spots: ['Knives: no nearby shop sells one; there is a ground spawn near (3224,3202), and a Shantay Pass shop.'],
     params: Params,
     silent: [FLETCH_FAILS, FEATHER_FAILS, STRING_FAILS],
+    memory: (): FletchMemory => ({ queue: null }),
 
     preflight(ctx) {
         const s = ctx.state();
@@ -230,6 +281,16 @@ export default defineTask({
             },
         },
         {
+            // Two uses a tick once the logs are cut. When the game takes none of them the queue stops, and the steps
+            // below do the rest one at a time and fail with the game's own message.
+            name: 'work',
+            when: ctx => !cutsLogs(ctx) && queueOf(ctx).hasWork(ctx.state()),
+            *run(ctx) {
+                ctx.memory.queue = queueOf(ctx);
+                yield* workQueue(ctx, ctx.memory.queue);
+            },
+        },
+        {
             name: 'assemble',
             when: ctx => {
                 const a = assemblyOf(ctx.params.product);
@@ -264,7 +325,7 @@ export default defineTask({
         },
         {
             name: 'cut',
-            when: ctx => !assemblyOf(ctx.params.product) && countItems(ctx.state(), exactName(ctx.params.logs)) > 0,
+            when: cutsLogs,
             *run(ctx) {
                 if (!ctx.state().inventory.some(i => KNIFE.test(i.name))) return { fail: 'no knife in inventory' };
                 const cut = yield* fletch(

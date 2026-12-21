@@ -2,7 +2,9 @@
 // Super attack from Eye of newt), and when the bot leaves the bank for Snape grass.
 import { describe, expect, test } from 'bun:test';
 import type { PlanView } from '../../lib/plan';
+import type { TaskResult } from '../../lib/task';
 import loop from '../../plans/herblore-loop';
+import { HERBS } from '../../tasks/herblore';
 
 interface Opts {
     inv?: Record<string, number>;
@@ -16,7 +18,10 @@ interface Opts {
     /** Obj id of the grimy herbs held (default guam, 199). */
     grimy?: number;
     grassFails?: number;
+    foreignUnf?: number;
 }
+const UNF = 'Unfinished potion';
+const AVANTOE_UNF = HERBS.find(h => h.key === 'avantoe')!.unf;
 const view = ({
     inv = {},
     bank = {},
@@ -28,11 +33,16 @@ const view = ({
     herblore = 93,
     grimy = 199,
     grassFails = 0,
+    foreignUnf = 0,
 }: Opts): PlanView =>
     ({
         state: {
             player: { worldX: x, worldZ: z, level: 0, combatLevel: 125, combat: { inCombat: false } },
-            inventory: Object.entries(inv).map(([name, count]) => ({ name, count, id: name === 'Herb' ? grimy : 1 })),
+            inventory: Object.entries(inv).map(([name, count]) => ({
+                name,
+                count,
+                id: name === 'Herb' ? grimy : name === UNF ? AVANTOE_UNF : 1,
+            })),
             equipment: [],
         },
         inv: (n: string) => inv[n] ?? 0,
@@ -42,7 +52,7 @@ const view = ({
         z,
         x,
         runs: () => 1,
-        count: (n: string) => (n === 'grass-failed' ? grassFails : 0),
+        count: (n: string) => (n === 'grass-failed' ? grassFails : n === 'unf-foreign' ? foreignUnf : 0),
         within: (a: { x: number; z: number; radius?: number }) =>
             Math.max(Math.abs(a.x - x), Math.abs(a.z - z)) <= (a.radius ?? 0),
         last: last ? { phase: last, status: lastStatus, reason: '' } : null,
@@ -197,6 +207,89 @@ describe('herblore-loop: the Snape grass trip', () => {
     test('after a trip the grass in the pack is banked before the druids', () => {
         const v = view({ inv: { ...kit, 'Snape grass': 16 }, free: 9, bank: stock, last: 'grass' });
         expect(first(v)).toBe('bank');
+    });
+});
+
+const withdraws = (name: string, v: PlanView) => {
+    const ph = loop.phases.find(p => p.name === name)!;
+    const p = (ph.params as (v: PlanView) => { withdraw: { item: string; count: number }[] })(v);
+    return p.withdraw.map(w => [w.item, w.count]);
+};
+
+/** What a phase's carry makes, in order. */
+const uses = (name: string) => loop.phases.find(p => p.name === name)!.carry!.map(r => r.label);
+
+describe('herblore-loop: brewing on the grass trip', () => {
+    const bank = { Avantoe: 14, 'Vial of water': 20 };
+    const packed = { ...kit, Avantoe: 12, 'Vial of water': 12 };
+
+    test('takes 12 leaves and 12 Vials of water from the bank first, then goes', () => {
+        const v = view({ inv: kit, bank, last: 'bank' });
+        expect(first(v)).toBe('grass-kit');
+        expect(withdraws('grass-kit', v)).toEqual([
+            ['Avantoe', 12],
+            ['Ranarr weed', 12],
+            ['Vial of water', 12],
+        ]);
+        const left = { Avantoe: 2, 'Vial of water': 8 };
+        const off = view({ inv: packed, bank: left, free: 1, last: 'grass-kit' });
+        expect(first(off)).toBe('grass');
+        // 14 leaves need grass, and 12 slots empty as the leaves go into the vials.
+        expect(count(off)).toBe(12);
+    });
+
+    test('coming back the bank run finishes the potions, not a brew standing at the spawns or a strip', () => {
+        const back = { ...kit, [UNF]: 1, 'Snape grass': 12 };
+        const v = view({ inv: back, bank: { Avantoe: 40, 'Vial of water': 2 }, free: 1, last: 'grass' });
+        expect(first(v)).toBe('bank');
+        const failed = view({ inv: back, bank, free: 1, last: 'grass', lastStatus: 'failed' });
+        expect(first(failed)).toBe('bank');
+    });
+
+    test('without leaves or vials to take, the grass is gathered alone', () => {
+        expect(first(view({ inv: kit, bank: { Avantoe: 14 }, last: 'bank' }))).toBe('grass');
+    });
+
+    test('too few vials for the trip are bought first', () => {
+        const v = view({ inv: { Swordfish: 2, Coins: 400 }, bank: { Avantoe: 14, 'Vial of water': 2 }, free: 26 });
+        expect(first(v)).toBe('buy');
+    });
+
+    test('the grass and bank phases carry the two halves of the brew, to-bank the cleaning', () => {
+        expect(uses('grass')).toEqual(['ranarr (unf)', 'avantoe (unf)']);
+        expect(uses('bank')).toContain('avantoe (unf)');
+        expect(uses('bank').length).toBe(4);
+        expect(uses('to-bank')).toHaveLength(HERBS.length);
+    });
+});
+
+describe('herblore-loop: no potion left unfinished', () => {
+    test('a batch takes no more leaves and vials than the grass left', () => {
+        const v = view({ inv: kit, bank: { Avantoe: 20, 'Snape grass': 6, 'Vial of water': 30 } });
+        expect(withdraws('batch-snape', v)).toEqual([
+            ['Avantoe', 6],
+            ['Ranarr weed', 6],
+            ['Vial of water', 6],
+            ['Snape grass', 6],
+        ]);
+    });
+
+    test('unfinished potions banked go into the next batch before the leaves, and want grass as leaves do', () => {
+        const bank = { [UNF]: 10, Avantoe: 20, 'Snape grass': 27, ...stocked };
+        const v = view({ inv: kit, bank });
+        expect(first(v)).toBe('batch-snape');
+        expect(withdraws('batch-snape', v)[0]).toEqual([UNF, 9]);
+        expect(first(view({ inv: { ...kit, [UNF]: 1, 'Snape grass': 1 } }))).toBe('brew');
+        expect(trip({ bank: { [UNF]: 10 } })).toBe(true);
+    });
+
+    test("another plan's unfinished potions are found out by a batch that got nothing, and then ignored", () => {
+        const batch = loop.phases.find(p => p.name === 'batch-snape')!;
+        const got = (inventoryDelta: Record<string, number>) =>
+            batch.counts!({ status: 'done', inventoryDelta } as unknown as TaskResult, view({}));
+        expect(got({ 'Snape grass': 9 })).toEqual(['unf-foreign']);
+        expect(got({ 'Snape grass': 9, [UNF]: 9 })).toEqual([]);
+        expect(trip({ bank: { [UNF]: 10 }, foreignUnf: 1 })).toBe(false);
     });
 });
 

@@ -1,5 +1,7 @@
 import { z } from 'zod/v4';
-import { deposit, OPEN_BANK_WAIT_TICKS, withBank, withdraw } from '../actions/bank';
+import type { BankItem } from '../../sdk/types';
+import { workQueue } from '../actions/held-queue';
+import { deposit, OPEN_BANK_WAIT_TICKS, withBank, withdraw, type WithdrawResult } from '../actions/bank';
 import { CLEANUP_CLOSE_WAIT_TICKS } from '../actions/modal';
 import { log, type Op } from '../core/op';
 import { type Area, AreaSchema, refuseArea, WALK_TO_AREA_SILENT_TICKS, walkToArea } from '../lib/area';
@@ -62,6 +64,13 @@ const Params = z.object({
                     .int()
                     .positive()
                     .describe('How many to withdraw. Fails when the bank holds fewer, unless `upTo`.'),
+                ids: z
+                    .array(z.number().int())
+                    .min(1)
+                    .optional()
+                    .describe(
+                        'Take only the items of that name with one of these obj ids, for names several items share (every unfinished potion is "Unfinished potion").',
+                    ),
                 upTo: z
                     .boolean()
                     .default(false)
@@ -134,7 +143,14 @@ type Ctx = TaskContext<BankParams, BankMemory>;
 type Operation =
     | { kind: 'deposit'; item: string; count?: number }
     | { kind: 'depositAllExcept'; keep: string[] }
-    | { kind: 'withdraw'; item: string; count: number; upTo: boolean; fillTo?: { items: string[]; count: number } }
+    | {
+          kind: 'withdraw';
+          item: string;
+          count: number;
+          ids?: number[];
+          upTo: boolean;
+          fillTo?: { items: string[]; count: number };
+      }
     | { kind: 'kit'; kit: { item: string; count: number; optional: boolean }[]; keep: string[] };
 
 /** Deposits first, then withdrawals, so freed slots can be refilled in one trip. */
@@ -148,14 +164,18 @@ const operationsOf = (params: BankParams): Operation[] => [
 /** The next operation to make, or undefined when all are made. */
 const nextOp = (ctx: Ctx): Operation | undefined => operationsOf(ctx.params)[ctx.memory.opsMade];
 
+/** `i` is the entry's item: its whole name, and one of its `ids` when it lists them. */
+const isItem = (op: { item: string; ids?: number[] }, i: { name: string; id: number }): boolean =>
+    exactName(op.item).test(i.name) && (op.ids?.includes(i.id) ?? true);
+
 /**
  * Records the inventory count of `item` as the current operation's baseline on its first run (returning
  * null), and on a later run returns how many an earlier, aborted run already moved (out of the
  * inventory for a deposit, into it for a withdrawal). Never negative: an eat between the abort
  * and the resume (the item is food) must not make the resumed step ask for more than the operation.
  */
-function recordOrMoved(ctx: Ctx, op: { kind: 'deposit' | 'withdraw'; item: string }): number | null {
-    const held = countItems(ctx.state(), exactName(op.item));
+function recordOrMoved(ctx: Ctx, op: { kind: 'deposit' | 'withdraw'; item: string; ids?: number[] }): number | null {
+    const held = ctx.state().inventory.reduce((n, i) => n + (isItem(op, i) ? i.count : 0), 0);
     const { inFlight, opsMade } = ctx.memory;
     if (inFlight?.opIndex !== opsMade) {
         ctx.memory.inFlight = { opIndex: opsMade, heldBefore: held };
@@ -190,6 +210,17 @@ function inventoryRoom(ctx: Ctx, pattern: RegExp): number {
     if (!rows.some(i => stacks(i.id))) return free;
     const held = s.inventory.some(i => pattern.test(i.name) && stacks(i.id));
     return held || free > 0 ? Infinity : 0;
+}
+
+/** `amount` of the listed bank rows, in order, each by its own id. */
+function* withdrawRows(ctx: Ctx, rows: BankItem[], amount: number): Op<WithdrawResult> {
+    let got = 0;
+    for (const row of rows) {
+        const r = yield* withdraw(ctx, row, Math.min(amount - got, row.count));
+        got += r.amountWithdrawn;
+        if (!r.ok || got >= amount) return { ...r, amountWithdrawn: got };
+    }
+    return { ok: false, reason: 'partial-fill', amountWithdrawn: got, message: `Withdrew ${got} of ${amount}` };
 }
 
 /** Returns a failure message, or null when the operation went through. */
@@ -228,7 +259,7 @@ function* perform(ctx: Ctx, op: Operation): Op<string | null> {
         return null;
     }
     const pattern = exactName(op.item);
-    const banked = ctx.state().bank.items.filter(i => pattern.test(i.name));
+    const banked = ctx.state().bank.items.filter(i => isItem(op, i));
     const have = banked.reduce((n, i) => n + i.count, 0);
     if (op.upTo && have === 0) {
         yield* log(
@@ -256,7 +287,7 @@ function* perform(ctx: Ctx, op: Operation): Op<string | null> {
         noteUpToShort(ctx, op, moved, 'no free inventory slot');
         return null;
     }
-    const r = yield* withdraw(ctx, pattern, amount);
+    const r = op.ids ? yield* withdrawRows(ctx, banked, amount) : yield* withdraw(ctx, pattern, amount);
     yield* log(`withdraw ${op.item} x${amount}: ${r.message}`);
     if (r.ok) {
         if (moved + amount < op.count) noteUpToShort(ctx, op, moved + amount);
@@ -423,6 +454,19 @@ export default defineTask({
                     { spells: ctx.params.spells },
                 );
                 if (failure) return { fail: ctx.params.area ? failure : `no reachable bank: ${failure}` };
+            },
+        },
+        {
+            // What the walk was too short for, before the deposits would bank it half made. Only before the first
+            // operation: what this run withdraws is the next phase's.
+            name: 'finish-carried',
+            when: ctx =>
+                !ctx.state().bank.isOpen &&
+                ctx.memory.opsMade === 0 &&
+                !ctx.memory.inFlight &&
+                !!ctx.carry?.hasWork(ctx.state()),
+            *run(ctx) {
+                if (ctx.carry) yield* workQueue(ctx, ctx.carry);
             },
         },
         {

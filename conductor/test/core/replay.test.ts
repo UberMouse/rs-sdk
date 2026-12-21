@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { gzipSync } from 'node:zlib';
 import { z } from 'zod/v4';
 import type { BotWorldState } from '../../../sdk/types';
+import type { HeldQueue } from '../../actions/held-queue';
 import {
     parseRecording,
     type Rec,
@@ -104,6 +105,20 @@ describe('replay of a recorded run', () => {
         const ran = await replayRun(unstopped, chopper());
         expect(ran.divergence).toMatchObject({ kind: 'extra' });
         expect(ran.divergence?.expected).toBe('no command; the run ended (done: until: 2 logs)');
+    });
+
+    test('the item actions a run carried are given to its replay', async () => {
+        const { recording } = await recorded();
+        const carry = [{ label: 'mix', use: 249, on: 227, skill: 'Herblore', level: 3 }];
+        const seen: unknown[] = [];
+        const probe = {
+            ...chopper(),
+            preflight: (ctx: { carry?: HeldQueue }) => (seen.push(ctx.carry?.recipes), null),
+        };
+        const run = { ...recording.header.run, carry };
+        await replayRun({ ...recording, header: { ...recording.header, run } }, probe);
+        await replayRun(recording, probe);
+        expect(seen).toEqual([carry, undefined]);
     });
 
     test('a changed decision is reported where the recorded run decided otherwise', async () => {

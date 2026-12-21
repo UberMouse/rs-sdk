@@ -363,7 +363,8 @@ export function* sendWalk(to: Point, toward?: Point, noHopTile = false): Op<void
  * or has had LEG_SLACK times the ticks running there takes (at least MIN_LEG_TICKS), within the walk's budget.
  * Like upstream it judges only the states after the send, never the one it was sent on: a leg re-sent
  * to a waypoint already passed takes a tick, in which the bot carries on along its last walk. One tick
- * per wait, so the stop can compare positions; the guards act at every one.
+ * per wait, so the stop can compare positions; the guards act at every one. Before each it steps the run's carried item
+ * actions (ActionContext.carry): the one place a walk waits with no loc or NPC interaction pending that they would cancel.
  */
 export function* awaitLeg(w: Walk, to: Point, tolerance: number): Op<{ arrived: boolean; state: BotWorldState }> {
     const start = w.ctx.state();
@@ -375,6 +376,7 @@ export function* awaitLeg(w: Walk, to: Point, tolerance: number): Op<{ arrived: 
     );
     let lastMoveTick = start.tick;
     for (;;) {
+        if (w.ctx.carry) yield* w.ctx.carry.step(w.ctx);
         const s = (yield* wait(`walk to (${to.x}, ${to.z})`, () => false, allowed(w, 1))).state;
         const p = s.player;
         if (p && chebyshev(posOf(p), to) <= tolerance) return { arrived: true, state: s };

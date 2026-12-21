@@ -122,6 +122,14 @@ needsUnless?, bankNeeds?, kit?, method? })`. The plan's own `until(v)` ends the 
   `failed` with `plan requires <key>`. A `when` on every phase would refuse the same, but only as
   `no phase applies`. `combatAtLeast(n)` and `levelAtLeast(skill, n)` build such an entry to spread
   in: `requires: { ...combatAtLeast(5), ...levelAtLeast('smithing', 30) }`.
+- `carry` (a phase option) lists item actions the phase's run does while it walks, at no ticks of their own: identifying
+  herbs, a herb into water, a secondary into an unfinished potion, strings on bows, arrow parts. Build it with
+  `cleaning()`, `mixes(pairs)` and `brewing(pairs)` of `tasks/herblore.ts` or `stringing(product, logs)` and
+  `assembling(product)` of `tasks/fletching.ts`: `{ name: 'to-bank', carry: cleaning() }`. Any task that walks takes
+  them (`actions/held-queue.ts`, stepped only by `walk/doors.ts` `awaitLeg`, so never while a door, a booth or an NPC is
+  being reached: a use cancels that interaction). A `bank` phase works what is left standing before it opens the bank;
+  another task leaves the rest in the pack, so keep a phase that works them for a walk that was too short. When the game
+  takes nothing three times running the queue stops with a log line and the walk goes on, the items still held.
 - `defaults: { onFail?, maxFails? }` gives every phase that sets none of its own that `onFail` and
   `maxFails`; a phase's own option wins.
 - A phase's params are parsed up front (see "Params up front" under the safety rails).

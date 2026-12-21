@@ -4,6 +4,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 import type { BotSDK } from '../../sdk/index';
+import type { HeldRecipe } from '../actions/held-queue';
 import { LiveDriver } from '../core/drivers/live';
 import { Recorder, recordingFile } from '../core/drivers/recording';
 import { chainedPlainHint } from './chain-hint';
@@ -451,6 +452,8 @@ export interface LiveRunOptions extends ResultBase {
     dir: string;
     /** The plan's bank record at the phase's start, recorded with the run's inputs (RunInputs.bank). */
     bank?: Record<string, number>;
+    /** The phase's carried item actions, recorded with the run's inputs (RunInputs.carry). */
+    carry?: readonly HeldRecipe[];
     stops: StopCondition[];
     /** The engine's tick length, possibly still measuring: the recording's header holds it when known by then. */
     tickRate?: TickRateSource;
@@ -484,6 +487,7 @@ export function openLiveRun(sdk: BotSDK, o: LiveRunOptions): LiveRun {
             ...(o.partOf !== undefined && { partOf: o.partOf }),
             ...tickRateFields(o.tickRate?.get()),
             ...(o.bank && { bank: o.bank }),
+            ...(o.carry && { carry: o.carry }),
         },
         o.warn,
     );

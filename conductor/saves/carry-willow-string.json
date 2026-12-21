@@ -1,0 +1,343 @@
+{
+    "name": "carry-willow-string",
+    "purpose": "Fletching 40 at the Seers willows (2711,3509) with a Knife, 13 Bow strings and 13 Willow logs, 600 strings banked: the cut, string and bank half of a willow-longbows trip (carry A/B).",
+    "source": {
+        "kind": "generated",
+        "spec": {
+            "position": {
+                "x": 2711,
+                "z": 3509
+            },
+            "skills": {
+                "Woodcutting": 80,
+                "Fletching": 40,
+                "Attack": 70,
+                "Strength": 70,
+                "Defence": 70,
+                "Hitpoints": 70
+            },
+            "inventory": [
+                {
+                    "id": 946,
+                    "count": 1
+                },
+                {
+                    "id": 1777,
+                    "count": 1
+                },
+                {
+                    "id": 1777,
+                    "count": 1
+                },
+                {
+                    "id": 1777,
+                    "count": 1
+                },
+                {
+                    "id": 1777,
+                    "count": 1
+                },
+                {
+                    "id": 1777,
+                    "count": 1
+                },
+                {
+                    "id": 1777,
+                    "count": 1
+                },
+                {
+                    "id": 1777,
+                    "count": 1
+                },
+                {
+                    "id": 1777,
+                    "count": 1
+                },
+                {
+                    "id": 1777,
+                    "count": 1
+                },
+                {
+                    "id": 1777,
+                    "count": 1
+                },
+                {
+                    "id": 1777,
+                    "count": 1
+                },
+                {
+                    "id": 1777,
+                    "count": 1
+                },
+                {
+                    "id": 1777,
+                    "count": 1
+                },
+                {
+                    "id": 1519,
+                    "count": 1
+                },
+                {
+                    "id": 1519,
+                    "count": 1
+                },
+                {
+                    "id": 1519,
+                    "count": 1
+                },
+                {
+                    "id": 1519,
+                    "count": 1
+                },
+                {
+                    "id": 1519,
+                    "count": 1
+                },
+                {
+                    "id": 1519,
+                    "count": 1
+                },
+                {
+                    "id": 1519,
+                    "count": 1
+                },
+                {
+                    "id": 1519,
+                    "count": 1
+                },
+                {
+                    "id": 1519,
+                    "count": 1
+                },
+                {
+                    "id": 1519,
+                    "count": 1
+                },
+                {
+                    "id": 1519,
+                    "count": 1
+                },
+                {
+                    "id": 1519,
+                    "count": 1
+                },
+                {
+                    "id": 1519,
+                    "count": 1
+                }
+            ],
+            "equipment": [
+                {
+                    "id": 1355,
+                    "count": 1,
+                    "slot": 3
+                }
+            ],
+            "bank": [
+                {
+                    "id": 1777,
+                    "count": 600
+                }
+            ]
+        }
+    },
+    "sha1": "46c800a824904342ab7ae43407981cd3017316b6",
+    "createdAt": "2026-12-21T21:43:38.623Z",
+    "saveVersion": 6,
+    "summary": {
+        "position": {
+            "x": 2711,
+            "z": 3509,
+            "level": 0
+        },
+        "levels": {
+            "Attack": 70,
+            "Defence": 70,
+            "Strength": 70,
+            "Hitpoints": 70,
+            "Woodcutting": 80,
+            "Fletching": 40
+        },
+        "inventory": [
+            {
+                "id": 946,
+                "name": "knife",
+                "count": 1
+            },
+            {
+                "id": 1777,
+                "name": "bow_string",
+                "count": 1
+            },
+            {
+                "id": 1777,
+                "name": "bow_string",
+                "count": 1
+            },
+            {
+                "id": 1777,
+                "name": "bow_string",
+                "count": 1
+            },
+            {
+                "id": 1777,
+                "name": "bow_string",
+                "count": 1
+            },
+            {
+                "id": 1777,
+                "name": "bow_string",
+                "count": 1
+            },
+            {
+                "id": 1777,
+                "name": "bow_string",
+                "count": 1
+            },
+            {
+                "id": 1777,
+                "name": "bow_string",
+                "count": 1
+            },
+            {
+                "id": 1777,
+                "name": "bow_string",
+                "count": 1
+            },
+            {
+                "id": 1777,
+                "name": "bow_string",
+                "count": 1
+            },
+            {
+                "id": 1777,
+                "name": "bow_string",
+                "count": 1
+            },
+            {
+                "id": 1777,
+                "name": "bow_string",
+                "count": 1
+            },
+            {
+                "id": 1777,
+                "name": "bow_string",
+                "count": 1
+            },
+            {
+                "id": 1777,
+                "name": "bow_string",
+                "count": 1
+            },
+            {
+                "id": 1519,
+                "name": "willow_logs",
+                "count": 1
+            },
+            {
+                "id": 1519,
+                "name": "willow_logs",
+                "count": 1
+            },
+            {
+                "id": 1519,
+                "name": "willow_logs",
+                "count": 1
+            },
+            {
+                "id": 1519,
+                "name": "willow_logs",
+                "count": 1
+            },
+            {
+                "id": 1519,
+                "name": "willow_logs",
+                "count": 1
+            },
+            {
+                "id": 1519,
+                "name": "willow_logs",
+                "count": 1
+            },
+            {
+                "id": 1519,
+                "name": "willow_logs",
+                "count": 1
+            },
+            {
+                "id": 1519,
+                "name": "willow_logs",
+                "count": 1
+            },
+            {
+                "id": 1519,
+                "name": "willow_logs",
+                "count": 1
+            },
+            {
+                "id": 1519,
+                "name": "willow_logs",
+                "count": 1
+            },
+            {
+                "id": 1519,
+                "name": "willow_logs",
+                "count": 1
+            },
+            {
+                "id": 1519,
+                "name": "willow_logs",
+                "count": 1
+            },
+            {
+                "id": 1519,
+                "name": "willow_logs",
+                "count": 1
+            }
+        ],
+        "worn": [
+            {
+                "id": 1355,
+                "name": "mithril_axe",
+                "count": 1
+            }
+        ],
+        "bank": [
+            {
+                "id": 1777,
+                "name": "bow_string",
+                "count": 600
+            }
+        ],
+        "varps": {
+            "4": -1,
+            "9": -1,
+            "13": -1,
+            "16": -1,
+            "28": -1,
+            "41": -1,
+            "54": -1,
+            "55": -1,
+            "56": -1,
+            "64": -1,
+            "104": -1,
+            "119": -1,
+            "120": -1,
+            "121": -1,
+            "123": -1,
+            "126": -1,
+            "163": -1,
+            "181": -1,
+            "205": -1,
+            "209": -1,
+            "217": -1,
+            "218": -1,
+            "257": -1,
+            "275": -1,
+            "276": -1,
+            "281": 1000,
+            "284": -1
+        },
+        "ironman": null
+    }
+}

@@ -19,6 +19,7 @@ import { closeSync, mkdirSync, openSync, readFileSync, writeSync } from 'node:fs
 import { dirname } from 'node:path';
 import { constants, gunzipSync, gzipSync } from 'node:zlib';
 import type { ActionResult, BotAction, BotWorldState, NearbyLoc, SkillState } from '../../../sdk/types';
+import type { HeldRecipe } from '../../actions/held-queue';
 import type { StopCondition } from '../../lib/stop';
 import type { Sinks } from '../../lib/task';
 import { errMessage } from '../../lib/util';
@@ -52,6 +53,8 @@ export interface RunInputs {
     tickMsUnknown?: true;
     /** The plan's bank record at the phase's start (ExecuteOptions.bank). */
     bank?: Record<string, number>;
+    /** The item actions the run did while it walked (ExecuteOptions.carry). */
+    carry?: readonly HeldRecipe[];
 }
 
 /** A command as the driver (or the screenshot sink) received it. */

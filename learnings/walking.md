@@ -279,4 +279,6 @@ function isInAlKharid() {
 
 - Held-item actions with no script delay are free during a run: feathers on shafts, arrowheads on headless arrows, bow string on an unstrung bow, identifying a herb, herb into a vial of water, and the second ingredient into an unfinished potion. A 48-tile run took 25 ticks in every arm, with or without one action per tick (3 repeats each), and the walk needed no resend. [v 2026-12-21 conductor4w2 local, 200 ms ticks]
 - Several per tick work: two per tick were all processed (identify, feathers, strings, herb into water), and identify reached 5 per tick, the engine's user-packet cap. [v 2026-12-21 conductor4w2 local, 200 ms ticks]
+- In plans, a phase's `carry` does this (`conductor/docs/plans.md`); trips measured with it: `wiki/skills/herblore.md`, `wiki/skills/fletching.md`.
+- Each use drops the bot's pending loc or NPC interaction (a door open, a bank booth click) but not its walk, so send them only while nothing else is being reached. The scripts remove the first item of the kind, not the one clicked: send several a tick in slot order. [server source, 2026-12-22]
 - Darts have no delay in `darts.rs2` either. [server data, unverified in game 2026-12-21]
