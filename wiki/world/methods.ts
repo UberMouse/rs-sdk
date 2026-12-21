@@ -383,6 +383,23 @@ export const METHODS: MethodDef[] = [
         notes: 'The plan withdraws 25 ore and 30 nature runes a trip and casts at the bank.',
     },
     {
+        id: 'superheat-iron-varrock-west-platebody',
+        name: 'Banked iron ore superheated at Varrock West, smithed into platebodies at the Varrock West anvil',
+        family: 'withdraw',
+        at: { level: 0, x: 3187, z: 3441 },
+        params: { obj: 'iron_ore' },
+        sink: {
+            mode: 'process',
+            steps: [
+                { family: 'superheat', at: 'here', params: { ore: 'iron_ore' } },
+                { family: 'smithing', at: { level: 0, x: 3188, z: 3424 }, params: { product: 'iron_platebody' } },
+            ],
+            end: 'bank',
+        },
+        plans: ['superheat-banked-west'],
+        notes: 'The anvil is 12 tiles from the bank and the platebodies are made in one Make 5 batch; the natures stay in the pack. Unmeasured by stats.ts: the author measured about 1.54M Smithing and 2.18M Magic XP/h at Smithing 87 (400 ms ticks), a 25 cast cycle of 75 + 28 + 11 + 23 ticks.',
+    },
+    {
         id: 'iron-se-varrock-superheat-platebody-bank',
         name: 'Iron at the south-east Varrock mine, superheated there, smithed into platebodies, banked at Varrock East',
         family: 'mining',

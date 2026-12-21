@@ -1,0 +1,120 @@
+{
+    "name": "superheat-87-west",
+    "purpose": "superheat-87 at Varrock West bank (3185,3436) for the west-anvil variant",
+    "source": {
+        "kind": "generated",
+        "spec": {
+            "position": {
+                "x": 3185,
+                "z": 3436
+            },
+            "skills": {
+                "Mining": 99,
+                "Smithing": 87,
+                "Magic": 66,
+                "Attack": 60,
+                "Strength": 60,
+                "Defence": 60,
+                "Hitpoints": 60
+            },
+            "inventory": [
+                {
+                    "id": 2347,
+                    "count": 1
+                }
+            ],
+            "equipment": [
+                {
+                    "id": 1387,
+                    "count": 1,
+                    "slot": 3
+                }
+            ],
+            "bank": [
+                {
+                    "id": 561,
+                    "count": 500
+                },
+                {
+                    "id": 440,
+                    "count": 500
+                }
+            ]
+        }
+    },
+    "sha1": "931709eea96337ecc7eef95400b1503bfa1748fc",
+    "createdAt": "2026-12-21T09:07:44.297Z",
+    "saveVersion": 6,
+    "summary": {
+        "position": {
+            "x": 3185,
+            "z": 3436,
+            "level": 0
+        },
+        "levels": {
+            "Attack": 60,
+            "Defence": 60,
+            "Strength": 60,
+            "Hitpoints": 60,
+            "Magic": 66,
+            "Smithing": 87,
+            "Mining": 99
+        },
+        "inventory": [
+            {
+                "id": 2347,
+                "name": "hammer",
+                "count": 1
+            }
+        ],
+        "worn": [
+            {
+                "id": 1387,
+                "name": "staff_of_fire",
+                "count": 1
+            }
+        ],
+        "bank": [
+            {
+                "id": 561,
+                "name": "naturerune",
+                "count": 500
+            },
+            {
+                "id": 440,
+                "name": "iron_ore",
+                "count": 500
+            }
+        ],
+        "varps": {
+            "4": -1,
+            "9": -1,
+            "13": -1,
+            "16": -1,
+            "28": -1,
+            "41": -1,
+            "54": -1,
+            "55": -1,
+            "56": -1,
+            "64": -1,
+            "104": -1,
+            "119": -1,
+            "120": -1,
+            "121": -1,
+            "123": -1,
+            "126": -1,
+            "163": -1,
+            "181": -1,
+            "205": -1,
+            "209": -1,
+            "217": -1,
+            "218": -1,
+            "257": -1,
+            "275": -1,
+            "276": -1,
+            "281": 1000,
+            "284": -1
+        },
+        "ironman": null
+    }
+}

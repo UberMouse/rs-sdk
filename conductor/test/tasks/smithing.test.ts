@@ -351,6 +351,34 @@ describe('smithing: smith', () => {
         expect(r.result.xpGained.Smithing).toBe(250);
     });
 
+    test('quantity 5 makes the batch from the Make 5 button, and the leftover bars go one at a time', async () => {
+        const r = await simulate(smithing, {
+            params: { ...SMITH_PARAMS, quantity: 5 },
+            timeline: bars(7).series(1),
+            react: smithyReact(DAGGER),
+        });
+        const click = (optionIndex: number): BotAction | undefined =>
+            r.driver.commands
+                .flatMap(c => (c.type === 'send' ? [c.action] : []))
+                .find(a => a.type === 'clickComponentWithOption' && a.optionIndex === optionIndex);
+        expect(r.result.reason).toBe('finish: out of Bronze bars for dagger');
+        expect(r.sends).toEqual([USE_BAR, CLICK_DAGGER, ...times(2, USE_BAR, CLICK_DAGGER)]);
+        expect(click(2)).toBeDefined();
+        expect(r.result.inventoryDelta).toEqual({ 'Bronze bar': -7, 'Bronze dagger': 7 });
+    });
+
+    test('quantity 10 with 10 bars uses the Make 10 button once', async () => {
+        const r = await simulate(smithing, {
+            params: { ...SMITH_PARAMS, quantity: 10 },
+            timeline: bars(10).series(1),
+            react: smithyReact(DAGGER),
+        });
+        expect(r.sends).toEqual([USE_BAR, CLICK_DAGGER]);
+        expect(r.result.inventoryDelta).toEqual({ 'Bronze bar': -10, 'Bronze dagger': 10 });
+        const clicks = r.driver.commands.flatMap(c => (c.type === 'send' ? [c.action] : []));
+        expect(clicks.some(a => a.type === 'clickComponentWithOption' && a.optionIndex === 3)).toBe(true);
+    });
+
     test('nails: steel bars make a stack of 2 a bar, and the run ends on the bars, not the stack', async () => {
         const work = {
             takes: [{ name: 'Steel bar', count: 1 }],

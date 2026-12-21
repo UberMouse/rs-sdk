@@ -30,6 +30,22 @@ export const SMITH_CLOSE_TICKS = 5;
  * level-up box opens 3 ticks after the XP. A bar used on the anvil sooner is lost: no interface opens.
  */
 export const SMITH_DELAY_TICKS = 3;
+/**
+ * The anvil's quantity buttons (inv_button1-3 of smithing:column*: attempt_smithing with count 1, 5, 10). With more than
+ * one, the server loops smithing_anvil: p_delay(1), the product, p_delay(2), so one product takes 3 ticks.
+ */
+export const SMITH_QUANTITIES = [1, 5, 10] as const;
+export type SmithQuantity = (typeof SMITH_QUANTITIES)[number];
+/** Ticks one product of a batch takes (smithing_anvil's p_delay(1) and p_delay(2)). */
+export const SMITH_PRODUCT_TICKS = 3;
+/** Slack ticks added to each product of a batch's wait. */
+export const SMITH_PRODUCT_SLACK_TICKS = 1;
+/**
+ * The longest wait for the products after a batch's first.
+ * Each remaining product takes its ticks plus the slack; the trailing term is the last product's own ticks.
+ */
+export const batchWaitTicks = (quantity: number) =>
+    (quantity - 1) * (SMITH_PRODUCT_TICKS + SMITH_PRODUCT_SLACK_TICKS) + SMITH_PRODUCT_TICKS;
 /** A close of the op's own interface or menu: a wait and a second attempt's tick (closeModalUntil). */
 const CLOSE_MAX_TICKS = SMITH_CLOSE_TICKS + 1;
 /**
@@ -39,7 +55,10 @@ const CLOSE_MAX_TICKS = SMITH_CLOSE_TICKS + 1;
 export const SMITH_MAX_TICKS =
     CLOSE_MAX_TICKS +
     SMITH_INTERFACE_TICKS +
-    Math.max(SMITH_MAKE_TICKS + SMITH_DELAY_TICKS + CLOSE_MAX_TICKS, CLEANUP_TICKS);
+    Math.max(
+        SMITH_MAKE_TICKS + batchWaitTicks(Math.max(...SMITH_QUANTITIES)) + SMITH_DELAY_TICKS + CLOSE_MAX_TICKS,
+        CLEANUP_TICKS,
+    );
 /** The most ticks smelt takes, as SMITH_MAX_TICKS: there is no delay after a smelt. */
 export const SMELT_MAX_TICKS =
     CLOSE_MAX_TICKS + SMELT_MENU_TICKS + Math.max(SMELT_MAKE_TICKS + CLOSE_MAX_TICKS, CLEANUP_TICKS);
@@ -218,17 +237,21 @@ function* openAnvil(
     return { ok: false, reason: 'timeout', message: 'Smithing interface did not open' };
 }
 
-/** Clicks `product`'s button in the open interface (Make, one item) and waits for the Smithing XP. */
+/**
+ * Clicks `product`'s button in the open interface (Make `quantity`: option 1, 5 or 10) and waits for the Smithing XP
+ * of every product: the first, then the rest of the batch at the same XP each.
+ */
 function* forge(
     product: string,
     button: { component: number; slot: number },
     xpBefore: number,
     cursor: number,
+    quantity: SmithQuantity,
 ): Op<SmithResult> {
     const click = yield* send({
         type: 'clickComponentWithOption',
         componentId: button.component,
-        optionIndex: 1,
+        optionIndex: SMITH_QUANTITIES.indexOf(quantity) + 1,
         slot: button.slot,
         reason: `smith ${product}`,
     });
@@ -239,10 +262,36 @@ function* forge(
         s => xpOf(s) > xpBefore || !!saidSince(s, cursor, TOO_LOW) || !!saidSince(s, cursor, NOT_ENOUGH_BARS),
         SMITH_MAKE_TICKS,
     );
-    const xpGained = xpOf(w.state) - xpBefore;
+    let xpGained = xpOf(w.state) - xpBefore;
     if (xpGained > 0) {
+        if (quantity > 1) {
+            const each = xpGained;
+            const target = xpBefore + each * quantity;
+            // A level-up box opens mid-batch and stops the loop: the products so far are the result, and the task
+            // smiths the rest after the dialog guard has cleared it.
+            const rest = yield* wait(
+                `smith ${product} x${quantity}`,
+                s => xpOf(s) >= target || s.dialog.isOpen || !!saidSince(s, cursor, NOT_ENOUGH_BARS),
+                batchWaitTicks(quantity),
+            );
+            xpGained = xpOf(rest.state) - xpBefore;
+            if (xpGained < target - xpBefore) {
+                if (rest.state.dialog.isOpen)
+                    return {
+                        ok: true,
+                        xpGained,
+                        product,
+                        message: `Smithed ${Math.round(xpGained / each)} of ${quantity} ${product}: a dialog stopped the batch`,
+                    };
+                return {
+                    ok: false,
+                    reason: 'timeout',
+                    message: `Smithed only ${Math.round(xpGained / each)} of ${quantity} ${product}`,
+                };
+            }
+        }
         yield* ticks(SMITH_DELAY_TICKS);
-        return { ok: true, xpGained, product, message: `Smithed ${product}` };
+        return { ok: true, xpGained, product, message: `Smithed ${quantity > 1 ? `${quantity} ` : ''}${product}` };
     }
     if (saidSince(w.state, cursor, TOO_LOW))
         return { ok: false, reason: 'level-too-low', message: 'Smithing level too low' };
@@ -252,11 +301,20 @@ function* forge(
 }
 
 /**
- * Smiths one `product` ("dagger", "med helm", "2h sword") at `anvil` from the first inventory item
- * matching `bar`, and waits for the Smithing XP. The smithing interface is the op's: it closes one
- * already open before it starts, and the one it opens on every path that leaves it open.
+ * Smiths `quantity` (1, 5 or 10, the anvil's own buttons) of `product` ("dagger", "med helm", "2h sword") at `anvil`
+ * from the first inventory item matching `bar`, and waits for the Smithing XP of each.
+ * The caller makes sure the bars cover them: a batch that runs out of bars ends in the game's message box and the op
+ * reports `timeout`.
+ * The smithing interface is the op's: it closes one already open before it starts, and closes the one it opens on
+ * every path.
  */
-export function* smith(ctx: ActionContext, anvil: NearbyLoc, product: string, bar: RegExp): Op<SmithResult> {
+export function* smith(
+    ctx: ActionContext,
+    anvil: NearbyLoc,
+    product: string,
+    bar: RegExp,
+    quantity: SmithQuantity = 1,
+): Op<SmithResult> {
     const s = ctx.state();
     if (!s.inventory.some(i => HAMMER.test(i.name)))
         return { ok: false, reason: 'no-hammer', message: 'No hammer in inventory' };
@@ -289,7 +347,7 @@ export function* smith(ctx: ActionContext, anvil: NearbyLoc, product: string, ba
         isClosed: st => !anvilOpen(st),
         closeAction: reason => ({ type: 'closeModal', reason }),
     };
-    const r = yield* withModal(ctx, modal, forge(product, button, xpBefore, cursor));
+    const r = yield* withModal(ctx, modal, forge(product, button, xpBefore, cursor, quantity));
     if (r.ok) return yield* notingClose(r.value, r.closed, modal.name);
     const reason = r.reason === 'timeout' ? 'no-interface' : r.reason;
     return yield* notingClose<SmithResult>({ ok: false, reason, message: r.message }, r.closed, modal.name);

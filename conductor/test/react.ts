@@ -265,7 +265,9 @@ export function smithyReact(work: SmithyWork | null, menu: string[] = []) {
                 const answered = action.type === 'clickComponentWithOption' ? 'anvil' : 'menu';
                 if (open !== answered) return undefined;
                 open = null;
-                made++;
+                // The anvil's Make 1, 5 and 10 buttons are options 1-3; the batch lands at once here.
+                made +=
+                    action.type === 'clickComponentWithOption' ? ([1, 5, 10][(action.optionIndex ?? 1) - 1] ?? 1) : 1;
                 break;
             }
             case 'closeModal':

@@ -13,6 +13,9 @@ import {
     SMITH_INTERFACE_TICKS,
     SMITH_MAKE_TICKS,
     SMITH_MAX_TICKS,
+    SMITH_QUANTITIES,
+    batchWaitTicks,
+    type SmithQuantity,
     type SmithingProduct,
     smithingProduct,
     HAMMER,
@@ -24,7 +27,7 @@ import { log, type Op } from '../core/op';
 import { AreaSchema, refuseArea, returnToAreaStep, WALK_TO_AREA_SILENT_TICKS } from '../lib/area';
 import { failStreak } from '../lib/streak';
 import { defineTask, stepBudgetTicks, type TaskContext } from '../lib/task';
-import { countItems, exactName, findSkill } from '../lib/util';
+import { countItems, exactName, findSkill, TICK_MS } from '../lib/util';
 
 const BARS = ['bronze', 'iron', 'steel', 'mithril', 'adamant', 'runite'] as const;
 type Metal = (typeof BARS)[number];
@@ -122,8 +125,11 @@ const STATION_REACH = 2;
 const STATION_DIRECT_REACH = 8;
 /** After a failed direct attempt the walk goes this close: next to the station, on the side the route reaches. */
 const STATION_RETRY_REACH = 1;
-/** Each smelt or smith action is a few ticks; a walk to the station can take longer. */
-const STEP_TIMEOUT_MS = 90_000;
+/**
+ * Each smelt or smith action is a few ticks, and a walk to the station can take longer.
+ * A batch of the largest quantity adds its wait to the op, not to the walk's share.
+ */
+const STEP_TIMEOUT_MS = 90_000 + batchWaitTicks(Math.max(...SMITH_QUANTITIES)) * TICK_MS;
 /** The longest smelt or smith op: what the walk to the station leaves of the step (its reserveTicks). */
 export const OP_MAX_TICKS = Math.max(SMELT_MAX_TICKS, SMITH_MAX_TICKS);
 /** The longest walk to a station: walkTo caps itself to the step's budget less OP_MAX_TICKS. */
@@ -171,6 +177,12 @@ const Params = z.object({
     area: AreaSchema.optional().describe(
         'Centre it on the furnace or anvil: the bot stays near it and walks back when further than `radius`, and walks there when far away. Omit to work where it stands.',
     ),
+    quantity: z
+        .literal(SMITH_QUANTITIES)
+        .default(1)
+        .describe(
+            '`smith` mode only: how many products one click of the anvil makes (its Make 1, 5 and 10 buttons). More saves the interface round trip of every product (about 10 ticks each alone, 3 in a batch); when the bars cover fewer than that, the largest button they cover is used and the rest go one at a time.',
+        ),
     onDone: z
         .enum(['keep', 'drop'])
         .default('keep')
@@ -205,6 +217,12 @@ const outOfBars = (s: BotWorldState, bar: Metal, product: { bars: number }) =>
     countOf(s, SMELT[bar].bar) < product.bars;
 
 const metalIndex = (bar: Metal) => BARS.indexOf(bar);
+
+/** The largest of the anvil's quantity buttons, at most `wanted`, that the bars in the pack cover (1 when none does). */
+const batchSize = (s: BotWorldState, bar: Metal, product: { bars: number }, wanted: SmithQuantity): SmithQuantity => {
+    const makeable = Math.floor(countOf(s, SMELT[bar].bar) / product.bars);
+    return SMITH_QUANTITIES.toReversed().find(q => q <= wanted && q <= makeable) ?? 1;
+};
 
 /** Whole bars the inventory's ores can still make. */
 function smeltableBars(state: BotWorldState, bar: Metal): number {
@@ -266,7 +284,7 @@ export default defineTask({
     description:
         'Smelts ore into bars at a furnace (mode "smelt") or forges bars into products at an anvil (mode "smith"). ' +
         "Smelting goes one bar at a time through the furnace's Smelt menu, about 8 ticks a bar, until the ores run out; iron has a 50% failure chance. " +
-        'Smithing forges `product` from `bar` until the bars run out. ' +
+        "Smithing forges `product` from `bar` until the bars run out; `quantity` 1, 5 or 10 uses the anvil's Make buttons, clamps to the largest button the bars cover, and a level-up dialog can end a batch early (the next step makes the rest). " +
         `A reachable station within ${STATION_DIRECT_REACH} tiles is interacted with directly, and walked to first only after such an attempt failed.`,
     rules: [
         `Smelting needs these ores in the inventory and this base Smithing level: ${Object.values(SMELT)
@@ -401,7 +419,8 @@ export default defineTask({
                     yield* log(`walk to the anvil failed: ${walkFailed}`);
                     return SMITH_FAILS.missWith(ctx, `can't reach the anvil (${walkFailed})`);
                 }
-                const r = yield* smith(ctx, anvil, product.name, exactName(recipe.bar));
+                const quantity = batchSize(ctx.state(), ctx.params.bar, product, ctx.params.quantity);
+                const r = yield* smith(ctx, anvil, product.name, exactName(recipe.bar), quantity);
                 if (!r.ok) {
                     if (direct && from) ctx.memory.directFrom = { x: from.worldX, z: from.worldZ };
                     yield* log(`smith failed: ${r.message}`, { reason: r.reason });

@@ -90,6 +90,70 @@ describe('smith', () => {
         expect(driver.state().tick).toBe(4 + SMITH_DELAY_TICKS);
     });
 
+    test('a batch of 5 clicks the Make 5 button and waits for all five products', async () => {
+        const kit = anvilKit.inv('Bronze bar', 5);
+        const made = (n: number, t: number) =>
+            kit
+                .inv('Bronze bar', 5 - n)
+                .inv('Bronze dagger', n, { id: DAGGER_ID })
+                .skill('Smithing', 1, 125 * n)
+                .tick(t)
+                .build();
+        const states = [
+            kit.build(),
+            kit.tick(1).build(),
+            anvilOpen(kit.tick(2)).build(),
+            anvilOpen(kit.tick(3)).build(),
+            ...[1, 2, 3, 4, 5].flatMap(n => [made(n, 1 + 3 * n), made(n, 2 + 3 * n), made(n, 3 + 3 * n)]),
+        ];
+        const { result, sends, driver } = await runOp(states, ctx => smith(ctx, anvil, 'dagger', BRONZE_BAR, 5));
+        expect(result).toEqual({ ok: true, xpGained: 625, product: 'dagger', message: 'Smithed 5 dagger' });
+        expect(sends).toEqual([useBar, { ...clickDagger, optionIndex: 2 }]);
+        expect(driver.state().tick).toBe(16 + SMITH_DELAY_TICKS);
+    });
+
+    test('a batch that stops short of its products reports a timeout and closes up', async () => {
+        const kit = anvilKit.inv('Bronze bar', 5);
+        const one = kit.inv('Bronze bar', 4).inv('Bronze dagger', 1, { id: DAGGER_ID }).skill('Smithing', 1, 125);
+        const states = [
+            kit.build(),
+            kit.tick(1).build(),
+            anvilOpen(kit.tick(2)).build(),
+            anvilOpen(kit.tick(3)).build(),
+            one.tick(4).build(),
+        ];
+        const { result } = await runOp(states, ctx => smith(ctx, anvil, 'dagger', BRONZE_BAR, 5), {
+            react: closes,
+        });
+        expect(result).toMatchObject({ ok: false, reason: 'timeout', message: 'Smithed only 1 of 5 dagger' });
+    });
+
+    test('a level-up box that stops a batch ends the op with the products so far', async () => {
+        const kit = anvilKit.inv('Bronze bar', 5);
+        const made = (n: number, t: number) =>
+            kit
+                .inv('Bronze bar', 5 - n)
+                .inv('Bronze dagger', n, { id: DAGGER_ID })
+                .skill('Smithing', 1, 125 * n)
+                .tick(t);
+        const states = [
+            kit.build(),
+            kit.tick(1).build(),
+            anvilOpen(kit.tick(2)).build(),
+            anvilOpen(kit.tick(3)).build(),
+            made(1, 4).build(),
+            made(2, 7).build(),
+            made(2, 8)
+                .dialog({ options: ['Click here to continue'] })
+                .build(),
+        ];
+        const { result } = await runOp(states, ctx => smith(ctx, anvil, 'dagger', BRONZE_BAR, 5), {
+            react: closes,
+        });
+        expect(result).toMatchObject({ ok: true, xpGained: 250 });
+        expect(result.ok && result.message).toContain('Smithed 2 of 5 dagger');
+    });
+
     test('a product is found by name with spaces and hyphens ignored, on its column and row', () => {
         expect(smithingButton('Med-helm')).toMatchObject({ component: 1122, slot: 0 });
         expect(smithingButton('2h sword')).toMatchObject({ component: 1119, slot: 4 });

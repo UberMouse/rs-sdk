@@ -72,6 +72,42 @@ test(
 );
 
 test(
+    'smithing task forges 5 daggers with quantity 5, level-ups and all',
+    async () => {
+        await withFixtureBot(
+            {
+                position: ANVIL,
+                skills: { Smithing: 1 },
+                inventory: [
+                    { id: Items.HAMMER, count: 1 },
+                    ...Array.from({ length: 5 }, () => ({ id: Items.BRONZE_BAR, count: 1 })),
+                ],
+            },
+            async ({ name }) => {
+                const run = await runTask(
+                    name,
+                    'smithing',
+                    {
+                        mode: 'smith',
+                        bar: 'bronze',
+                        product: 'dagger',
+                        quantity: 5,
+                        area: { x: ANVIL.x, z: ANVIL.z, radius: 6 },
+                    },
+                    ['minutes:3'],
+                );
+                const detail = `${JSON.stringify(run.result)}\n${run.stderr}`;
+                expect(run.result.status, detail).toBe('done');
+                expect(run.result.inventoryDelta['Bronze bar'], detail).toBe(-5);
+                expect(run.result.inventoryDelta['Bronze dagger'], detail).toBe(5);
+            },
+            { connect: false },
+        );
+    },
+    itestTimeout({ taskMinutes: 3 }),
+);
+
+test(
     'smithing task with onDone drop forges daggers and drops them, keeping the hammer',
     async () => {
         await withFixtureBot(

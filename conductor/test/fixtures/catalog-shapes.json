@@ -1493,6 +1493,11 @@
                 },
                 "required": ["x", "z"]
             },
+            "quantity": {
+                "default": 1,
+                "type": "number",
+                "enum": [1, 5, 10]
+            },
             "onDone": {
                 "default": "keep",
                 "type": "string",
