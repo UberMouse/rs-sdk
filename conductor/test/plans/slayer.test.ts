@@ -9,6 +9,7 @@ import { guardLabel, PLAYER_TARGET_OFFSET } from '../../lib/interrupts';
 import type { Phase, PlanDef, PlanView } from '../../lib/plan';
 import { slayerKey, type SlayerTask } from '../../lib/slayer';
 import { ENTRY_COIN_RESERVE, KEEP, MAX_ENTRIES } from '../../lib/slayer/rules';
+import { SLAYER_LOOT } from '../../lib/slayer/spots';
 import {
     BAG_OF_SALT,
     BRIMHAVEN_SPOTS,
@@ -259,9 +260,11 @@ describe('choosing the phase', () => {
         expect(
             paramsOf(chaeldar, view({ task: 'Basilisks', pack: ['Mirror shield'], combat: 126, at: [2742, 10009] })),
         ).toMatchObject({
-            loot: ['Herb'],
+            loot: SLAYER_LOOT.basilisks,
         });
-        expect(paramsOf(vannaka, view({ task: 'Hill Giants' }))).toMatchObject({ loot: [] });
+        expect(SLAYER_LOOT.basilisks).toEqual(['Herb', 'Coins', 'Nature rune', 'Law rune', 'Water rune']);
+        expect(paramsOf(vannaka, view({ task: 'Hill Giants' }))).toMatchObject({ loot: SLAYER_LOOT['hill giants'] });
+        expect(paramsOf(turael, view(GOBLINS))).toMatchObject({ loot: [] });
     });
 
     test('with too few fish the restock is at the spot bank, with the spot bank as its area', () => {
@@ -1526,5 +1529,68 @@ describe('Karamja: monkeys and the lesser demons under the volcano (a boat from 
             [2679, 3275],
         ] as [number, number][])
             expect(KARAMJA.inside(x, z), `${x},${z}`).toBe(false);
+    });
+});
+
+/** The drop-table lines of a spot's target: item name and chance in 128ths. */
+function dropsOf(target: string) {
+    const text = readFileSync(join(REPO_ROOT, 'wiki/npcs', `${target.toLowerCase().replaceAll(' ', '-')}.md`), 'utf8');
+    const rows = [...text.slice(text.indexOf('## Drops')).matchAll(/^\| ([^|]+?)(?: \(x[^|]*\))? \| (\d+)\/\d+/gm)];
+    return rows.map(m => ({
+        name: m[1]!.replace(/^Herbs \(varies\)$/, 'Herb').replace(/^Herbs$/, 'Herb'),
+        chance: Number(m[2]),
+    }));
+}
+
+describe('the loot list of a kind (SLAYER_LOOT)', () => {
+    /** The kinds whose herb drop is a script (`randomherb`), not a wiki drop table. */
+    const SCRIPTED = new Set(['cockatrice', 'aberrant specters']);
+    test('every kind is a spot the plans fight', () => {
+        const keys = new Set(ALL_SPOTS.map(sp => sp.key));
+        for (const k of Object.keys(SLAYER_LOOT)) expect(keys.has(k), k).toBe(true);
+    });
+
+    test("every wanted item is in the monster's drop table, with a real chance", () => {
+        for (const [k, items] of Object.entries(SLAYER_LOOT)) {
+            if (SCRIPTED.has(k)) continue;
+            const drops = dropsOf(spotOfKey(k).target);
+            for (const item of items) {
+                const best = Math.max(0, ...drops.filter(d => d.name === item).map(d => d.chance));
+                expect(best, `${k}: ${item}`).toBeGreaterThanOrEqual(1);
+            }
+        }
+    });
+
+    test('the demons and giants of the Karamja and Brimhaven spots take coins and runes', () => {
+        expect(SLAYER_LOOT['lesser demons']).toEqual(['Coins', 'Fire rune', 'Chaos rune', 'Death rune']);
+        expect(SLAYER_LOOT['greater demons']).toEqual(['Coins', 'Fire rune', 'Chaos rune', 'Death rune']);
+        expect(SLAYER_LOOT['fire giants']).toEqual(
+            expect.arrayContaining(['Coins', 'Fire rune', 'Blood rune', 'Herb']),
+        );
+    });
+
+    test('Law and Nature runes are taken wherever they drop at 3/128 or more', () => {
+        for (const [k, items] of Object.entries(SLAYER_LOOT)) {
+            if (SCRIPTED.has(k)) continue;
+            for (const d of dropsOf(spotOfKey(k).target))
+                if ((d.name === 'Law rune' || d.name === 'Nature rune') && d.chance >= 3)
+                    expect(items, `${k} ${d.name}`).toContain(d.name);
+        }
+    });
+
+    test('the restock keeps the teleport runes and coins that were looted, and banks the other loot', () => {
+        const all = new Set(Object.values(SLAYER_LOOT).flat());
+        for (const kept of ['Coins', 'Law rune', 'Air rune', 'Earth rune']) expect(KEEP).toContain(kept);
+        for (const banked of [
+            'Nature rune',
+            'Water rune',
+            'Fire rune',
+            'Chaos rune',
+            'Death rune',
+            'Blood rune',
+            'Herb',
+        ])
+            expect(all.has(banked) && !KEEP.includes(banked), banked).toBe(true);
+        for (const name of ['restock', 'topup']) expect(phaseOf(chaeldar, name).keeps).toEqual(KEEP);
     });
 });

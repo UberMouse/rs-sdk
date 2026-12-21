@@ -27,7 +27,7 @@ import {
     DUSTY_KEY,
     EAST_TRAPDOOR,
     FALADOR_VIA,
-    HERB_LOOT,
+    SLAYER_LOOT,
     inMorytania,
     inPaterdomusDungeon,
     JAIL_KEY,
@@ -721,7 +721,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
         return {
             target: s.target,
             skill: trainSkill(v),
-            loot: HERB_LOOT[s.key] ?? [],
+            loot: SLAYER_LOOT[s.key] ?? [],
             allowMaxed: true,
             food: FOOD,
             eatBelow: 0.5,

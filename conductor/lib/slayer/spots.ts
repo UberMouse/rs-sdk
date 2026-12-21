@@ -974,18 +974,47 @@ export const TURAEL_KINDS: readonly string[] = [
 ];
 
 /**
- * Herblore drops worth the pick-up, by the monsters that drop them (wiki/npcs/<monster>.md drop tables; the specter and cockatrice
- * scripts drop `randomherb`): an unidentified herb is named "Herb". Taken only from this run's own kills and only with room in the
- * pack (`onFull: continue` leaves them); the restock banks them (they are not in KEEP), like bones and gems. Only drops of a real
- * chance: a 1/128 herb is not worth a pick-up.
+ * The drops worth the pick-up, by the monsters that drop them (wiki/npcs/<monster>.md drop tables; the specter and cockatrice
+ * scripts drop `randomherb`; an unidentified herb is named "Herb"). Taken only from this run's own kills and only with room in the
+ * pack (`onFull: continue` leaves them). Each entry is a drop of a real chance (a 1/128 drop is not worth a pick-up):
+ * - runes the account spends: Law and Nature (teleports, alchemy), Fire/Air/Water/Earth in a stack of 15 or more, and Chaos, Death
+ *   and Blood from 3/128 (Law/Nature from 2/128);
+ * - Coins where a kill's coin drops average about 10 or more (not the 2-10 coin drops of goblins and crawling hands);
+ * - Herbs and their secondaries (Limpwurt root, White berries, Eye of newt, ...) from about 4/128;
+ * - a valuable item (Rune longsword, 15k alchemy) from 3/128.
+ * Runes and coins stack, so they take one slot; the restock banks the lot except what KEEP holds (Coins, Law, Air and Earth runes
+ * stay in the pack: the teleports use them), like bones and gems.
  */
-export const HERB_LOOT: Record<string, string[]> = {
-    'black demons': ['Herb'],
-    basilisks: ['Herb'],
+export const SLAYER_LOOT: Record<string, string[]> = {
+    // Herb and secondary drops (the first herbs-only list), with the runes and coins of their tables.
+    'black demons': ['Herb', 'Coins', 'Air rune', 'Chaos rune', 'Blood rune'],
+    basilisks: ['Herb', 'Coins', 'Nature rune', 'Law rune', 'Water rune'],
     cockatrice: ['Herb'],
-    turoth: ['Herb', 'Limpwurt root'],
-    kurask: ['Herb', 'Limpwurt root', 'White berries'],
-    'cave crawlers': ['Herb', 'Snape grass', 'Limpwurt root', 'White berries', 'Unicorn horn dust', 'Eye of newt'],
+    turoth: ['Herb', 'Limpwurt root', 'Coins', 'Law rune', 'Nature rune'],
+    kurask: ['Herb', 'Limpwurt root', 'White berries', 'Coins', 'Nature rune', 'Rune longsword'],
+    'cave crawlers': [
+        'Herb',
+        'Snape grass',
+        'Limpwurt root',
+        'White berries',
+        'Unicorn horn dust',
+        'Eye of newt',
+        'Nature rune',
+    ],
     banshees: ['Herb', 'Eye of newt'],
     'aberrant specters': ['Herb'],
+    // The rest of the kinds the plans fight whose tables hold something worth taking.
+    'lesser demons': ['Coins', 'Fire rune', 'Chaos rune', 'Death rune'],
+    'greater demons': ['Coins', 'Fire rune', 'Chaos rune', 'Death rune'],
+    'fire giants': ['Herb', 'Coins', 'Fire rune', 'Chaos rune', 'Blood rune'],
+    'hill giants': ['Herb', 'Limpwurt root', 'Law rune'],
+    'ice giants': ['Coins', 'Nature rune', 'Law rune'],
+    'moss giant': ['Herb', 'Coins', 'Law rune', 'Air rune', 'Earth rune', 'Chaos rune', 'Nature rune'],
+    'ice warriors': ['Herb', 'Nature rune', 'Chaos rune', 'Law rune', 'Death rune'],
+    bloodveld: ['Coins', 'Fire rune', 'Blood rune'],
+    jellies: ['Coins', 'Chaos rune', 'Death rune'],
+    pyrefiends: ['Coins', 'Fire rune', 'Chaos rune', 'Death rune'],
+    kalphite: ['Herb', 'Law rune'],
+    skeletons: ['Herb'],
+    zombies: ['Herb'],
 };
