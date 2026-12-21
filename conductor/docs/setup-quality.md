@@ -43,3 +43,7 @@ styles come from the server scripts. The bank comes from the account read (`bank
 | 2026-12-21 | Herblore loop made only 2 potions; Edgeville has more druids | skeptic | L3 | worked |
 | 2026-12-21 | Slayer walked Stronghold -> Zanaris via Yanille (0 XP for an hour of game time) | conductor | L2 (detour) | pending |
 | 2026-12-21 | Slayer plan stuck on kinds without a spot (Monkeys, Bronze Dragons) | runner | L1 (plan coverage: every master kind has a spot or a skip) | in the slayer rework |
+| 2026-12-21 | Herblore skipped Harralander + Chocolate dust (Energy potion, +45% XP/herb) | skeptic | L3 | folded into the herb A/B |
+| 2026-12-21 | Prayer 99 fights 3 baby spawns; 2 more clusters and real Blue dragons (2.4x bone XP) unused | skeptic | L2 (below floor) + L3 | prayer-99 A/B |
+| 2026-12-21 | Melee at 99/99/99 not on the max-damage style (Aggressive) | skeptic | L1 (style when the trained skill is 99) | L1 rule pending; in slayer rework |
+| 2026-12-21 | Protect from Melee flicked on baby blues (max hit 5): drain for nothing | skeptic | L1 (protection only when the hit is worth it) | L1 rule pending |
