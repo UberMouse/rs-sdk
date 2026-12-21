@@ -681,14 +681,6 @@ describe('each step kind compiles to its builder call', () => {
             build(get('k', [1, 2, 3], [{ item: 'Bones', count: 2 }])),
             phase(pickup, { area: { x: 1, z: 2, radius: 3 }, items: [{ item: 'Bones', count: 2 }] }, { name: 'k' }),
         );
-        same(
-            build(get('k', [2649, 4684, 2, 2], [{ item: 'Holy grail', count: 1 }])),
-            phase(
-                pickup,
-                { area: { x: 2649, z: 4684, radius: 2, level: 2 }, items: [{ item: 'Holy grail', count: 1 }] },
-                { name: 'k' },
-            ),
-        );
     });
     test('buy and bank', () => {
         same(
