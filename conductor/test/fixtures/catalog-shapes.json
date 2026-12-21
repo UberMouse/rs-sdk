@@ -336,6 +336,19 @@
                 "default": "continue",
                 "type": "string",
                 "enum": ["continue", "stop"]
+            },
+            "lootMakeRoom": {
+                "default": "fail",
+                "type": "string",
+                "enum": ["fail", "eat", "drop-junk", "ignore"]
+            },
+            "lootJunk": {
+                "default": [],
+                "type": "array",
+                "items": {
+                    "type": "string",
+                    "minLength": 1
+                }
             }
         },
         "required": ["target", "area"]

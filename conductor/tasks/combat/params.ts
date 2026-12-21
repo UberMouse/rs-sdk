@@ -468,6 +468,22 @@ export const Params = z
                     '`fullPackLoot: <items>` when wanted loot was in reach while the pack was full (a plan carries it in `recent[].warnings`). ' +
                     '`fullPackTicks` in the diagnostics is approximate (ticks between looks that both saw the pack blocking loot).',
             ),
+        lootMakeRoom: z
+            .enum(['fail', 'eat', 'drop-junk', 'ignore'])
+            .default('fail')
+            .describe(
+                'What to do, with `onFull` `continue`, when a wanted ground item lies in reach, the pack has no free slot and ' +
+                    'no held stack to add it to (a full pack still takes stackable loot already held). `fail` ends the run ' +
+                    '`failed` (code `pack-full-loot`) once the fight is over. `eat` eats one `food` item to free a slot. ' +
+                    '`drop-junk` drops one item matching `lootJunk`. Either fails the same way when it has nothing to give up. ' +
+                    '`ignore` keeps fighting with the loot left on the ground. Each skipped item logs a `[loot-skip]` line.',
+            ),
+        lootJunk: z
+            .array(z.string().trim().min(1))
+            .default([])
+            .describe(
+                'Items `lootMakeRoom: "drop-junk"` may drop to take wanted loot, by exact name (case-insensitive, not a regex).',
+            ),
     })
     .refine(p => p.minLevel === undefined || p.maxLevel === undefined || p.minLevel <= p.maxLevel, {
         message: 'minLevel is above maxLevel',

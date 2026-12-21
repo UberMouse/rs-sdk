@@ -123,6 +123,7 @@ describe('catalogEntry', () => {
             'no-attackers',
             'no-finisher',
             'nothing-reached',
+            'pack-full-loot',
             'task-complete',
             'too-strong',
         ]);

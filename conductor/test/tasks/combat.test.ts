@@ -725,7 +725,7 @@ describe('combat: bones and loot', () => {
         });
         expect(r.result.reason).toBe('loot: looting keeps failing (last: not connected)');
         expect(r.sends.filter(s => s === 'take Feather')).toHaveLength(9);
-        expect(logged(r)).toEqual(Array<string>(9).fill('loot Feather failed: not connected'));
+        expect(logged(r)).toEqual(Array<string>(9).fill('[loot-skip] Feather: pickup failed: not connected'));
     });
 });
 
@@ -2390,7 +2390,7 @@ describe('combat: kills, loot and full-pack diagnostics', () => {
 
     test('fullPackTicks grows while loot lies in reach and the pack is full; a free slot stops it', async () => {
         const r = await simulate(combat, {
-            params: { ...PARAMS, loot: ['Feather'] },
+            params: { ...PARAMS, loot: ['Feather'], lootMakeRoom: 'ignore' },
             // The feathers drop with the kill on tick 8, and the pack is full from then on.
             timeline: fightThenGone(8, (w, i) => (i >= 8 ? fullPack(feathersDropped(w)) : w)),
             stops: [{ kind: 'ticks', amount: 16 }] as unknown as StopCondition[],
@@ -2398,7 +2398,7 @@ describe('combat: kills, loot and full-pack diagnostics', () => {
         expect(r.result.diagnostics?.fullPackTicks).toBeGreaterThan(0);
         expect(r.result.diagnostics?.lootPicked).toBe(0);
         const open = await simulate(combat, {
-            params: { ...PARAMS, loot: ['Feather'] },
+            params: { ...PARAMS, loot: ['Feather'], lootMakeRoom: 'ignore' },
             timeline: fightThenGone(8, (w, i) => (i >= 8 ? feathersDropped(w) : w)),
             stops: xp(25),
         });
@@ -2408,7 +2408,7 @@ describe('combat: kills, loot and full-pack diagnostics', () => {
 
     test('a full pack that left wanted loot warns once per distinct drop, naming the item', async () => {
         const r = await simulate(combat, {
-            params: { ...PARAMS, loot: ['Feather'] },
+            params: { ...PARAMS, loot: ['Feather'], lootMakeRoom: 'ignore' },
             timeline: fightThenGone(8, (w, i) => (i >= 8 ? fullPack(feathersDropped(w)) : w)),
             stops: [{ kind: 'ticks', amount: 16 }] as unknown as StopCondition[],
         });
@@ -2436,7 +2436,7 @@ describe('combat: kills, loot and full-pack diagnostics', () => {
 
     test('without onFull stop the run goes on, and a full pack with nothing to loot does not end it', async () => {
         const off = await simulate(combat, {
-            params: { ...PARAMS, loot: ['Feather'] },
+            params: { ...PARAMS, loot: ['Feather'], lootMakeRoom: 'ignore' },
             timeline: fightThenGone(8, (w, i) => (i >= 4 ? fullPack(feathersDropped(w)) : w)),
         });
         expect(off.steps).not.toContain('pack-full');
@@ -2446,6 +2446,72 @@ describe('combat: kills, loot and full-pack diagnostics', () => {
             timeline: fightThenGone(8, w => fullPack(w)),
         });
         expect(nothing.steps).not.toContain('pack-full');
+    });
+});
+
+const full = (w: World) => feathersDropped(fullPack(w));
+const heldStackFullPack = (w: World) => {
+    let f = w.inv('Feather', 9, { id: FEATHER });
+    for (let i = 0; i < 27; i++) f = f.inv(`Junk ${i}`, 1, { id: 9000 + i });
+    return f;
+};
+const fullWithFood = (w: World) => {
+    let f = w;
+    for (let i = 0; i < 27; i++) f = f.inv(`Junk ${i}`, 1, { id: 9000 + i });
+    return f.inv('Trout', 1, { id: 333 });
+};
+
+describe('combat: loot with a full pack', () => {
+    test('a full pack with wanted loot in reach fails, naming the item, once the fight is over', async () => {
+        const r = await simulate(combat, {
+            params: { ...PARAMS, loot: ['Feather'] },
+            timeline: fightThenGone(8, (w, i) => (i >= 4 ? full(w) : w)),
+        });
+        expect(r.result.status).toBe('failed');
+        expect(r.result.reason).toContain("pack full: can't loot Feather");
+        expect(r.result.code).toBe('pack-full-loot');
+        expect(r.steps.at(-1)).toBe('pack-full-loot');
+        expect(r.events.some(e => JSON.stringify(e).includes('[loot-skip] Feather at'))).toBe(true);
+    });
+
+    test('lootMakeRoom eat eats a food item, then picks the loot up', async () => {
+        const r = await simulate(combat, {
+            params: { ...PARAMS, loot: ['Feather'], lootMakeRoom: 'eat', food: ['Trout'] },
+            timeline: fightThenGone(8, (w, i) => (i >= 4 ? feathersDropped(fullWithFood(w)) : w)),
+            react: consume,
+        });
+        expect(r.sends).toContain('Eat Trout');
+        expect(r.sends).toContain('take Feather');
+    });
+
+    test('lootMakeRoom eat with no food fails; drop-junk drops the listed item', async () => {
+        const none = await simulate(combat, {
+            params: { ...PARAMS, loot: ['Feather'], lootMakeRoom: 'eat', food: ['Trout'] },
+            timeline: fightThenGone(8, (w, i) => (i >= 4 ? full(w) : w)),
+        });
+        expect(none.result.code).toBe('pack-full-loot');
+        const junk = await simulate(combat, {
+            params: { ...PARAMS, loot: ['Feather'], lootMakeRoom: 'drop-junk', lootJunk: ['Junk 3'] },
+            timeline: fightThenGone(8, (w, i) => (i >= 4 ? full(w) : w)),
+            react: consume,
+        });
+        expect(junk.sends).toContain('drop Junk 3');
+        expect(junk.sends).toContain('take Feather');
+    });
+
+    test('a free slot loots as before, and a held stack takes the item with a full pack', async () => {
+        const open = await simulate(combat, {
+            params: { ...PARAMS, loot: ['Feather'] },
+            timeline: fightThenGone(8, (w, i) => (i >= 4 ? feathersDropped(w) : w)),
+        });
+        expect(open.sends).toContain('take Feather');
+        expect(open.result.code).not.toBe('pack-full-loot');
+        const stack = await simulate(combat, {
+            params: { ...PARAMS, loot: ['Feather'] },
+            timeline: fightThenGone(8, (w, i) => (i >= 4 ? feathersDropped(heldStackFullPack(w)) : w)),
+        });
+        expect(stack.sends).toContain('take Feather');
+        expect(stack.result.code).not.toBe('pack-full-loot');
     });
 });
 

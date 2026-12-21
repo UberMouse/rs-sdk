@@ -1,5 +1,7 @@
 import { PRAYER_LEVELS, type BotWorldState } from '../../sdk/types';
 import { CAST_DELAY_TICKS, cast } from '../actions/cast';
+import { drop } from '../actions/drop';
+import { eat } from '../actions/eat';
 import { equip } from '../actions/equip';
 import { useItemOnNpc } from '../actions/use';
 import { prayerActive, prayerIndex, setPrayer } from '../actions/prayer';
@@ -16,7 +18,7 @@ import {
 } from '../lib/wilderness';
 import { attackers, foodCount, isUnlockPage } from '../lib/interrupts';
 import { COMBAT_SPELLS } from '../lib/spells';
-import { defineTask } from '../lib/task';
+import { defineTask, type Outcome } from '../lib/task';
 import { carried, held, worn } from '../lib/items';
 import { exactName, findSkill } from '../lib/util';
 import { MAX_XP } from '../lib/xp';
@@ -59,17 +61,20 @@ import {
     STYLE_WAIT_TICKS,
     WEAR_SWAP_SLACK,
 } from './combat/params';
+import type { Ctx } from './combat/params';
 import {
     BURY_OPTION,
     countBones,
     isBones,
     ammoLeft,
+    LOOT_SKIP_TAG,
     lootItems,
     lootKey,
     notePackFull,
     observed,
     observeGround,
     packBlocksLoot,
+    unlootable,
     wantedGroundItems,
 } from './combat/loot';
 import {
@@ -123,6 +128,13 @@ function wildernessRefusal(s: BotWorldState, p: CombatParams): string | null {
     return wildernessWorkRefusal(p.area) ?? wildernessFoodRefusal(foodCount(s), p.minFood, 'a Wilderness fight');
 }
 
+/** The run's failure for wanted loot the pack cannot take. */
+function packFullFail(ctx: Ctx, name: string, why: string): Outcome {
+    settleKill(ctx);
+    notePackFull(ctx);
+    return { fail: `pack full: can't loot ${name} (${why}), ${ctx.memory.kills} kills`, code: 'pack-full-loot' };
+}
+
 export default defineTask({
     name: 'combat',
     description:
@@ -161,6 +173,8 @@ export default defineTask({
             'With `finisher`, the target is at finishing HP and the finisher item is no longer carried (failed).',
         [NOTHING_REACHED]:
             'No free reachable target stood in the area for the whole run, and nothing was attacked or killed (failed).',
+        'pack-full-loot':
+            'Wanted loot lies in reach, the pack has no room for it and `lootMakeRoom` cannot make any (failed).',
         'too-strong':
             'The only matching NPCs in reach are above the level limit; raise `maxLevelGap` or train first (failed).',
     },
@@ -551,6 +565,45 @@ export default defineTask({
             },
         },
         {
+            name: 'make-room',
+            // A wanted item in reach and no slot for it: give one item up (eat or drop junk) so `loot` can take it.
+            when: ctx =>
+                ctx.params.onFull === 'continue' &&
+                (ctx.params.lootMakeRoom === 'eat' || ctx.params.lootMakeRoom === 'drop-junk') &&
+                nothingFighting(ctx) &&
+                unlootable(ctx).length > 0,
+            *run(ctx) {
+                const item = unlootable(ctx)[0]!;
+                const state = ctx.state();
+                const mode = ctx.params.lootMakeRoom;
+                const junk = ctx.params.lootJunk;
+                const give =
+                    mode === 'eat'
+                        ? foodInInventory(state, ctx.params)
+                        : state.inventory.find(i => junk.some(n => exactName(n).test(i.name)));
+                if (!give) return packFullFail(ctx, item.name, `no ${mode === 'eat' ? 'food' : 'junk'} to give up`);
+                yield* log(
+                    `${LOOT_SKIP_TAG} ${item.name} at ${item.x},${item.z}: pack full, ${mode} ${give.name} to make room`,
+                );
+                const r = mode === 'eat' ? yield* eat(ctx, give) : yield* drop(ctx, exactName(give.name), 1);
+                if (!r.ok) return packFullFail(ctx, item.name, `${mode} ${give.name} failed: ${r.message}`);
+            },
+        },
+        {
+            name: 'pack-full-loot',
+            // The default: a wanted item in reach and no slot for it ends the run instead of fighting on unnoticed.
+            when: ctx =>
+                ctx.params.onFull === 'continue' &&
+                ctx.params.lootMakeRoom === 'fail' &&
+                nothingFighting(ctx) &&
+                unlootable(ctx).length > 0,
+            *run(ctx) {
+                const item = unlootable(ctx)[0]!;
+                yield* log(`${LOOT_SKIP_TAG} ${item.name} at ${item.x},${item.z}: pack full, no room`);
+                return packFullFail(ctx, item.name, 'no room');
+            },
+        },
+        {
             name: 'loot',
             // Never walk off to loot while fighting, or while another NPC is attacking the bot.
             when: ctx => nothingFighting(ctx) && wantedGroundItems(ctx).length > 0,
@@ -573,7 +626,7 @@ export default defineTask({
                     return;
                 }
                 ctx.memory.lootSkipped.set(lootKey(item), ctx.state().tick + LOOT_SKIP_TICKS);
-                yield* log(`loot ${item.name} failed: ${r.message}`);
+                yield* log(`${LOOT_SKIP_TAG} ${item.name}: pickup failed: ${r.message}`);
                 if (lootFails.add() >= LOOT_FAIL_LIMIT) return { fail: `looting keeps failing (last: ${r.message})` };
             },
         },

@@ -1,6 +1,7 @@
 // Combat loot: the ground watch that tells the bot's own drops (Iron Man safety), the wanted items, bones.
 import { type BotWorldState, type GroundItem, type NearbyNpc } from '../../../sdk/types';
 import { heldCount } from '../../lib/items';
+import { configName, objInfo } from '../../lib/packs';
 import { chebyshev, exactName } from '../../lib/util';
 import {
     BONE_NAMES,
@@ -180,11 +181,26 @@ export function observed(ctx: Ctx, state: BotWorldState) {
     return state;
 }
 
-/** Reachable wanted ground items near the fight spot, nearest first (none while the pack is full). */
+/** Whether the obj configs say an item stacks. */
+const stacks = (id: number) => {
+    const obj = configName('obj', id);
+    return obj !== undefined && objInfo(obj)?.stackable === true;
+};
+
+/** The ground item adds to a stack the pack holds, so it needs no free slot. */
+const addsToStack = (ctx: Ctx, i: { id: number }) => stacks(i.id) && ctx.state().inventory.some(h => h.id === i.id);
+
+/** Reachable wanted ground items near the fight spot, nearest first (a full pack takes only what stacks onto a held stack). */
 export function wantedGroundItems(ctx: Ctx) {
-    if (ctx.inventoryFull()) return [];
+    if (ctx.inventoryFull()) return lootItems(ctx).filter(i => addsToStack(ctx, i));
     return lootItems(ctx);
 }
+
+/** Wanted items in reach that the full pack cannot take: no free slot and no stack to add to. */
+export const unlootable = (ctx: Ctx) => (ctx.inventoryFull() ? lootItems(ctx).filter(i => !addsToStack(ctx, i)) : []);
+
+/** The tag of every loot skip log line (`[loot-skip]`). */
+export const LOOT_SKIP_TAG = '[loot-skip]';
 
 /** Wanted ground items in reach whatever the pack holds, nearest first. */
 export function lootItems(ctx: Ctx) {
