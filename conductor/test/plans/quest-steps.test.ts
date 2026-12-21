@@ -87,6 +87,7 @@ import {
     talk,
     posX,
     posZ,
+    ran,
 } from '../../plans/lib/quest-steps';
 import * as lib from '../../plans/lib/view';
 import combat from '../../tasks/combat';
@@ -123,6 +124,7 @@ interface Spec {
 }
 const pat = (i: string | RegExp) =>
     typeof i === 'string' ? new RegExp(`^${i.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') : i;
+const runsOf = (n: number) => ({ ...mock({}), runs: () => n }) as unknown as PlanView;
 function mock(s: Spec = {}): PlanView {
     const inventory = Object.entries(s.inv ?? {}).map(([name, count]) => ({ name, id: 1, count }));
     const st = {
@@ -551,6 +553,13 @@ describe('each step kind compiles to its builder call', () => {
             mock({ inv: { 'Rune axe': 1, Bones: 1 } }),
         ];
         expect([c(a), c(b), c(d)]).toEqual([true, true, false]);
+    });
+    test('ran counts the finished runs of a phase', () => {
+        expect([ran('x').none(runsOf(0)), ran('x').some(runsOf(2)), ran('x').lt(8)(runsOf(7))]).toEqual([
+            true,
+            true,
+            true,
+        ]);
     });
     test('item, eat, wear', () => {
         same(

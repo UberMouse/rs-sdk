@@ -112,6 +112,8 @@ export const tally = counter;
 export const inv = (item: string | RegExp) => counter(v => v.inv(item));
 /** The pack items whose name `re` matches, summed (`view.count`). */
 export const stack = (re: RegExp) => counter(v => view.count(v, re));
+/** How many runs of the phase `name` have finished (`v.runs`: throws on an unknown name). */
+export const ran = (name: string) => counter(v => v.runs(name));
 /** The sum of counts. */
 export const total = (...cs: Count[]) => counter(v => cs.reduce((a, c) => a + c(v), 0));
 /** The pack's slots in use. */
