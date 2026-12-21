@@ -78,6 +78,7 @@ Levels and XP (`rock_level`, `rock_exp` in tenths) from `server/content/scripts/
 | Al Kharid mine, iron, adamant pickaxe | (3299, 3308) r6 | 92-97 | [Al Kharid mine](../places/al-kharid-mine.md) north site: 5 iron rocks in reach in two clusters, 42 of 110 cycles were 9-tick switches between them. A/B, 5 min each: drop when full (before 02b861cd5) 77,000 XP (~924k/h); drop each ore as mined (02b861cd5) 96,250 XP (~1.155M/h) | ~1.155M (local, drop each ore) | 2026-10-11 conductor2w1 local |
 | Al Kharid mine, iron, adamant pickaxe, 3 rocks | (3295, 3310) | 63+ | 3 rocks reach, respawn-bound: 7.61 ticks/ore area r4 (1.035M/h), 7.65 stationary (1.029M/h); 2.6 ticks/ore waiting on respawn. 4-min runs, Mining 99 combat 69 | ~1.03M (local, drop each ore) | 2026-10-11 conductor2w1 local |
 | Ardougne iron, adamant pickaxe, 3 rocks | (2692, 3329) | 63+ | 3 rocks, respawn-bound: 7.60 ticks/ore stationary (1.037M/h), 7.64 area r4 (1.031M/h); brown bears ignored combat 69 | ~1.03M (local, drop each ore) | 2026-10-11 conductor2w1 local |
+| Khazard iron rocks (plan `iron-ore-bank-khazard`), banking for Superheat | see plan | 99 | 811 iron ore banked in ~8,400 ticks: ~6,285 mining, 928 banking, rest walking (~6,300 mining ticks per 811 ore) | not measured | 2026-12-21 conductor4 local |
 
 Rates marked "drop each ore" use the miner since 02b861cd5; the other rows used drop-when-full (about 25% slower at Al Kharid north). Why 4-rock layouts beat 3-rock ones: `learnings/mining.md` (Iron layouts).
 

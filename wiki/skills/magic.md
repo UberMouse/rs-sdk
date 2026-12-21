@@ -46,11 +46,12 @@ Equip a staff and select an elemental spell from the combat style menu to auto-c
 
 - **Location:** Yanille; store at (2595, 3087) level 1 ([shop page](../shops/magic-guild-store.md)).
 - **Requirement:** Magic 66 to pass the door (`areas/area_yanille/scripts/magic_guild.rs2:11-13`), no quest.
-- **Store stock:** nature 1000, fire 3000, death/law/chaos/blood 1000 each, staves 2 (`areas/area_yanille/configs/magic_guild/magic_guild.inv:15-31`). The only shops with nature runes are this one and Lundail (250, Mage Arena cellar, Wilderness ~55). Prices ramp 1% per unit bought (delta 10, `shop/scripts/shop.rs2:145-152`), so 1,000 nature runes (base 20) cost ~94,750 gp in one visit. [server data, unverified in game 2026-10-16]
+- **Store stock:** nature 1000, fire 3000, death/law/chaos/blood 1000 each, staves 2 (`areas/area_yanille/configs/magic_guild/magic_guild.inv:15-31`). The only shops with nature runes are this one and Lundail (250, Mage Arena cellar, Wilderness ~55). Prices ramp 1% per unit bought (delta 10, `shop/scripts/shop.rs2:145-152`), so 1,000 nature runes (base 20) cost ~94,750 gp in one visit. Bought in game: 820 nature runes in one visit (four buys of 205) cost about 73k gp; 400 law and 600 air runes also bought there (plans `magic-guild-natures`, `magic-guild-law-air`). [v 2026-12-21 conductor4 local]
 
 ## Superheat Item
 
 - Magic 43, 1 nature + 4 fire runes, 1,325 Magic XP per cast at 25x (`skill_magic/configs/magic_spells.dbrow:183-187`). Pays the bar's smelting Smithing XP with no failure roll (iron always succeeds, no Ring of Forging needed) and needs no furnace (`skill_magic/scripts/spells/superheat.rs2`). With 2+ coal held and Smithing 30+, iron ore superheats into steel. A worn Staff of fire replaces the 4 fire runes (`skill_magic/scripts/magic.rs2:53-67`); Zaff (Varrock, 3203,3433) sells it for 1,500 gp. [server data, unverified in game 2026-10-16]
+- Run in game: banked loop of 25 iron ore per trip (Varrock West bank to the Varrock West anvil) cast Superheat from 811 banked ore and took Magic 66 -> 99 and Smithing 87 -> 99 together (plan `superheat-banked-west`, 0.45 game hours). Measured 1,990,701 Magic XP and 1,301,714 Smithing XP per game hour. [v 2026-12-21 conductor4 local]
 
 ## Notes
 
@@ -63,3 +64,4 @@ Equip a staff and select an elemental spell from the combat style menu to auto-c
 |---|---|---|---|---|---|
 | Lumbridge chickens, Wind Strike | (3231, 3295), radius 8 | 1-41 | Manual Wind Strike casts (Air + Mind runes, 1 each per cast); 97 casts took Magic 1 -> 41 at 25x XP. Runes from Aubury's (Varrock, see [shops](../../learnings/shops.md)): 110 of each cost 1079 gp. Cast mechanics: [combat](../../learnings/combat.md) | not from stats.ts (1 run: 17.6k Magic in a 10 min mixed Ranged/Magic plan) | 2026-10-11 conductor2 local |
 | Edgeville Dungeon hill giants ("Giant"), Wind Blast + Staff of air | see [hazards](../../learnings/hazards.md) | 41-66 | `combat` task, manual Wind Blast, ~4 casts per kill; Magic 41 -> 66 in 641 s; Defence also gained +32k XP. Plan `magic-blast-giants` (main account) | ~673k Magic XP/h while casting (one run) | 2026-10-16 conductor2 local |
+| Edgeville Dungeon hill giants (Wind Blast), plan `magic-blast-giants` | see above | 45-66 | Magic 45 -> 66 (+77,737 xp) in ~913 casting ticks; ~246 ticks walking to the giants | not measured | 2026-12-21 conductor4 local |
