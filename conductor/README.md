@@ -139,7 +139,7 @@ no engines for NixOS); `up.sh` runs it.
 - `stats.ts` XP/hr (and `--methods`, so the `measured` figures and percent of floor) divide by game hours:
   tick count x 400 ms, i.e. wall duration x tickMs / 400. plan-view's XP/h likewise. The run-watchdog's thresholds
   (loop, stall, idle, overrun) are game time, scaled by the log's tickMs: 30 game minutes of stall is 15 wall minutes at 200 ms.
-- `--until minutes:N` is wall-clock minutes (twice the game time at 200 ms). `--until ticks:N` counts game ticks
+- `--until minutes:N` is wall-clock minutes (twice the game time at 200 ms). It follows the host clock, so a VM suspend or clock jump fires it early (`slayer-chaeldar` ended "reached 170 min" after ~870 game ticks, 2026-12-21): for a long run, use `ticks:N` or `xp:`/`level:` stops. [v 2026-12-21 conductor4 local] `--until ticks:N` counts game ticks
   from the run's start (150 = one 400 ms game minute): use it when the game time matters.
 - The SDK's millisecond timeouts and the engine's `silent` windows (tick counts x 400 ms) are left alone: at 200 ms they
   only get more lenient.
