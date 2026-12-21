@@ -270,6 +270,17 @@ describe('pickup: guards', () => {
         expect(r.result.code).toBe('attacked');
     });
 
+    test('ignoreAttackers takes the item while something fights the bot', async () => {
+        const r = await simulate(pickup, {
+            params: { ...PARAMS, ignoreAttackers: true },
+            timeline: spawn.series(12, (w, i) =>
+                i >= 6 ? taken(inside.tick(i)).player({ inCombat: true }) : w.player({ inCombat: i >= 3 }),
+            ),
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.sends).toEqual([TAKE]);
+    });
+
     test('low HP mid-pickup aborts it and eats, then picking up resumes', async () => {
         const r = await simulate(pickup, {
             params: PARAMS,
@@ -311,5 +322,44 @@ describe('pickup: seenOutsideArea diagnostic', () => {
         const r = await simulate(pickup, { params: PARAMS, timeline: inside.series(1) });
         expect(r.result.diagnostics?.seenOutsideAreaTicks).toBe(0);
         expect(r.result.warnings).toBeUndefined();
+    });
+});
+
+describe('pickup: the underground Wilderness', () => {
+    const EGGS = { x: 3118, z: 9948 };
+    const area = { x: 3122, z: 9951, radius: 8 };
+    const params = { area, items: [{ item: "Red spiders' eggs", count: 1 }], wilderness: true };
+    const EGG = { id: 223 };
+    const base = world().player({ at: EGGS }).inv('Shrimps', 3);
+    const dungeon = base.ground("Red spiders' eggs", EGGS.x, EGGS.z, 1, EGG);
+    const got = base.inv("Red spiders' eggs", 1, EGG);
+
+    test('takes the spawn in the Edgeville dungeon, even while a druid is on the bot', async () => {
+        const r = await simulate(pickup, {
+            params,
+            timeline: dungeon.series(12, (w, i) =>
+                i >= 6 ? got.tick(i).player({ inCombat: true }) : w.player({ inCombat: i >= 3 }),
+            ),
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.sends).toEqual(["take Red spiders' eggs"]);
+    });
+
+    test('refuses without food', async () => {
+        const r = await simulate(pickup, { params, timeline: world().player({ at: EGGS }).series(1) });
+        expect(r.result.reason).toBe('preflight: a Wilderness pickup needs 1 food (minFood), bot has 0');
+    });
+
+    test('refuses an area deeper than Wilderness level 5', async () => {
+        const r = await simulate(pickup, {
+            params: { ...params, area: { x: 3122, z: 9960, radius: 8 } },
+            timeline: dungeon.series(1),
+        });
+        expect(r.result.reason).toContain('deeper than Wilderness level 5');
+    });
+
+    test('without `wilderness` the same area is refused', async () => {
+        const r = await simulate(pickup, { params: { ...params, wilderness: false }, timeline: dungeon.series(1) });
+        expect(r.result.reason).toBe('preflight: area (3122,9951) radius 8 reaches the Wilderness');
     });
 });

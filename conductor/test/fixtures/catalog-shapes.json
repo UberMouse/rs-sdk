@@ -652,6 +652,17 @@
                     "minLength": 1
                 }
             },
+            "discard": {
+                "type": "array",
+                "items": {
+                    "type": "string",
+                    "minLength": 1
+                }
+            },
+            "wilderness": {
+                "default": false,
+                "type": "boolean"
+            },
             "pairs": {
                 "type": "array",
                 "items": {
@@ -1249,6 +1260,14 @@
                 "type": "integer",
                 "exclusiveMinimum": 0,
                 "maximum": 750
+            },
+            "ignoreAttackers": {
+                "default": false,
+                "type": "boolean"
+            },
+            "wilderness": {
+                "default": false,
+                "type": "boolean"
             }
         },
         "required": ["area", "items"]

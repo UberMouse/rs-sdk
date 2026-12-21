@@ -7,7 +7,9 @@ import { areaWatchReport, type AreaWatch, newAreaWatch, outsideSighting, trackId
 import { AreaSchema, inArea, refuseArea, returnToAreaStep, WALK_TO_AREA_SILENT_TICKS, walkToArea } from '../lib/area';
 import { defineTask, type Outcome, type TaskContext } from '../lib/task';
 import { countItems, exactName, INVENTORY_SLOTS, TICK_MS } from '../lib/util';
+import { foodCount } from '../lib/interrupts';
 import { failStreakTicks } from '../lib/watchdog';
+import { WILDERNESS_MAX_WORK_LEVEL, wildernessFoodRefusal, wildernessWorkRefusal } from '../lib/wilderness';
 
 const FAIL_LIMIT = 3;
 /** Ticks to wait for a spawn to reappear before looking again. */
@@ -66,6 +68,18 @@ const Params = z.object({
         .default(DEFAULT_WAIT_TICKS)
         .describe(
             'Give up when a wanted item has not appeared in the area for this many ticks. Ground spawns respawn in about 100 ticks.',
+        ),
+    ignoreAttackers: z
+        .boolean()
+        .default(false)
+        .describe(
+            'Keep taking items while monsters fight the bot (a hit or two from weak ones, the low-HP guard eats), instead of failing `attacked` at once. For a spawn among monsters that hunt the bot.',
+        ),
+    wilderness: z
+        .boolean()
+        .default(false)
+        .describe(
+            `Opt in to the underground Wilderness (the Edgeville dungeon, z >= 9920, down to Wilderness level ${WILDERNESS_MAX_WORK_LEVEL}): the Wilderness guard stands down (death still ends the run), food must be held at the start, and being attacked does not end the run (the monsters there hunt the bot while it takes the spawn).`,
         ),
 });
 
@@ -139,7 +153,7 @@ export default defineTask({
         'It walks there and takes items until the inventory holds each count, waiting up to `maxWaitTicks` for respawns. An item on a blocked tile (a spawn on a Table: Panning tray, kitchen pot) is taken from ' +
         'an adjacent tile once nothing reachable is left; a take the server refuses ("I can\'t reach that") counts as a failed pickup. ' +
         'Fails if attacked, or if the inventory is full when nothing wanted is on the ground in the area. ' +
-        'Refuses areas reaching the Wilderness.',
+        'Refuses areas reaching the Wilderness unless `wilderness`.',
     rules: ['The inventory needs a free slot for each entry of `items`.'],
     outcomes: { attacked: 'The bot was in combat while picking up.' },
     spots: [
@@ -158,8 +172,13 @@ export default defineTask({
         const slotsFree = INVENTORY_SLOTS - s.inventory.length;
         const need = ctx.params.items.length;
         if (slotsFree < need) return `${slotsFree} free inventory slots, need up to ${need} for new items`;
+        if (ctx.params.wilderness)
+            return (
+                wildernessWorkRefusal(ctx.params.area) ?? wildernessFoodRefusal(foodCount(s), 1, 'a Wilderness pickup')
+            );
         return refuseArea(ctx.params.area);
     },
+    allowWilderness: params => params.wilderness,
 
     steps: [
         {
@@ -169,7 +188,7 @@ export default defineTask({
         },
         {
             name: 'attacked',
-            when: ctx => !!ctx.state().player?.combat.inCombat,
+            when: ctx => !ctx.params.wilderness && !ctx.params.ignoreAttackers && !!ctx.state().player?.combat.inCombat,
             run(ctx) {
                 const p = ctx.state().player;
                 return { fail: `attacked while picking up at (${p?.worldX},${p?.worldZ})`, code: 'attacked' };

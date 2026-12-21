@@ -204,6 +204,50 @@ describe('herblore: modes', () => {
     });
 });
 
+describe('herblore: discard', () => {
+    const MARRENTILL = herb('marrentill');
+    const DROP = 'drop Clean marrentill';
+    const discard = ['marrentill', 'tarromin'];
+
+    test('cleans the herbs and drops the clean leaves of the discarded ones, keeping the others', async () => {
+        const r = await run(pack([GUAM, MARRENTILL.grimy, herb('tarromin').grimy]), { mode: 'clean', discard });
+        expect(r.result.status).toBe('done');
+        expect(r.sends.filter(x => x === CLEAN)).toHaveLength(3);
+        expect(r.sends.filter(x => x.startsWith('drop'))).toEqual([DROP, 'drop Clean tarromin']);
+        expect(r.result.inventoryDelta).toEqual({ Herb: -3, 'Clean guam': 1 });
+        expect(r.result.reason).toBe(
+            'finished: nothing left to do: cleaned 3, dropped 2, unfinished 0, finished 0; left: 1 clean herbs',
+        );
+    });
+
+    test('drops a leaf the pack already holds without cleaning anything', async () => {
+        const r = await run(pack([MARRENTILL.clean, MARRENTILL.clean, GUAM]), { mode: 'clean', discard });
+        expect(r.sends).toEqual([DROP, DROP, CLEAN]);
+        expect(r.result.inventoryDelta).toEqual({ 'Clean marrentill': -2, Herb: -1, 'Clean guam': 1 });
+    });
+
+    test('a discard that never lands fails after three misses with the drop failure', async () => {
+        const r = await simulate(herblore, {
+            params: { mode: 'clean', discard },
+            timeline: pack([MARRENTILL.clean]).series(200),
+            react: never,
+        });
+        expect(r.result.status).toBe('failed');
+        expect(r.result.reason).toContain('3 discards in a row failed');
+    });
+
+    test('is for mode clean, and names known herbs', async () => {
+        expect(herblore.params.safeParse({ mode: 'all', discard }).success).toBe(false);
+        const r = await run(pack([GUAM]), { mode: 'clean', discard: ['moss'] });
+        expect(r.result.reason).toContain('unknown herb "moss" to discard');
+    });
+
+    test('works under the Wilderness opt-in only', () => {
+        expect(herblore.allowWilderness?.(herblore.params.parse({}))).toBe(false);
+        expect(herblore.allowWilderness?.(herblore.params.parse({ wilderness: true }))).toBe(true);
+    });
+});
+
 describe('herblore: levels', () => {
     test('a herb above the level is left alone', async () => {
         const r = await run(pack([GUAM, IRIT], 39));
