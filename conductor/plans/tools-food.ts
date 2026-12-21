@@ -1,10 +1,13 @@
 // Buy a steel axe (Bob, Lumbridge) and a fly fishing rod (Gerrant, Port Sarim), then fly fish -> cook -> bank
 // at Lumbridge/Varrock East until Fishing 60, Cooking 55 and 50 cooked trout/salmon are banked.
+// Needs about 230 coins held (steel axe 200, rod 5, the Al Kharid toll each way); thieving-40 ends with 700. The coins phase is a backstop.
+// Starts anywhere: the feathers thieving-40 banked at Al Kharid are taken first.
 import { definePlan, phase } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
 import { bankAt, buy, one, upTo } from '@conductor/plans/lib/phases';
 import cooking from '@conductor/tasks/cooking';
 import fishing from '@conductor/tasks/fishing';
+import thieving from '@conductor/tasks/thieving';
 
 const cooked = /^(trout|salmon)$/i;
 const raw = /^raw (trout|salmon)$/i;
@@ -17,7 +20,7 @@ export default definePlan({
     description: 'Buy steel axe + fly rod, then Lumbridge fly fishing -> cook -> Varrock East bank',
     requires: {
         'combat level 5+': v => (v.state.player?.combatLevel ?? 0) >= 5,
-        'Fishing 30+': v => v.level('Fishing') >= 30,
+        'Fishing 20+': v => v.level('Fishing') >= 20,
         'Cooking 25+': v => v.level('Cooking') >= 25,
     },
     until: v =>
@@ -39,12 +42,21 @@ export default definePlan({
             one('Steel axe'),
             v => v.runs('buy-axe') === 0 && v.inv('Steel axe') === 0 && v.inv('Coins') >= 200,
         ),
+        phase(
+            thieving,
+            { npc: 'Man', area: { x: 3222, z: 3218, radius: 6 } },
+            {
+                name: 'coins',
+                when: v => v.inv('Fly fishing rod') === 0 && v.inv('Coins') < 10 && v.runs('buy-rod') === 0,
+                until: v => v.inv('Coins') >= 40,
+            },
+        ),
         buy(
             'buy-rod',
             'Gerrant',
             { x: 3013, z: 3225 },
-            [...one('Fly fishing rod'), { item: 'Feather', count: 70 }],
-            v => v.runs('buy-rod') === 0 && v.inv('Fly fishing rod') === 0,
+            one('Fly fishing rod'),
+            v => v.inv('Fly fishing rod') === 0 && v.inv('Coins') >= 5,
         ),
         bankAt(
             'bank-cooked',

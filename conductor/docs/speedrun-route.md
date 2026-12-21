@@ -57,14 +57,14 @@ Start state: fresh Iron Man (`conductor/saves/fresh-lumbridge.sav` shape), Lumbr
 `MISSING:` marks a plan to build. Ticks = best measured (source cited) at 200 ms, game-minutes of 400 ms runs halved into ticks (1 gm = 150 ticks);
 `est` = no measurement exists. Coins are bank deltas. "Side" = XP the leg gives other skills. 99 = 998,458 XP (`conductor/lib/xp.ts`).
 
-### Part I: levels with no quest dependency (48.7k ticks, 2.70 wh)
+### Part I: levels with no quest dependency (47.9k ticks, 2.66 wh)
 
 | # | Leg (plan) | Start assumes | Until (persistent) | Ticks (source) | Coins | Side XP |
 |---|---|---|---|---|---|---|
 | 1 | `melee-chickens` | fresh, Lumbridge | Att, Str, Def >= 20 | 945 (6.3 gm, analysis section 5) | 0 | Prayer (bones buried), HP ~25 |
-| 2 | `thieving-40` | combat 5+ | Thieving >= 40 | 1,395 (9.3 gm, roadmap Thieving row) | +~0.5k | Cooking ~34, Fishing 10, 14 shrimps |
-| 3 | `melee40` | Att/Def 20 | Att >= 40 and Def >= 40 | 1,440 (9.6 gm, roadmap Att/Str/Def row) | 0 | Str ~25, HP ~45 |
-| 4 | `tools-food` | Thieving 40, melee 40, ~1k coins | Fishing >= 60, Cooking >= 55, 50 trout/salmon banked | 3,150 est (Fishing 1-60 = 66k XP at lure 1.1M/wh, roadmap Fishing row, plus 2 shop errands) | -~0.4k (steel axe, rod) | Cooking 55 |
+| 2 | `thieving-40` | combat 5+ | Thieving >= 40 and 700 coins held | 1,450 (1,090 measured on conductor5 for Thieving 40, plus ~360 measured for the 342 extra coins at ~1 coin/tick; conductor4w6 2026-12-21) | +~0.7k | Cooking ~34, Fishing 10, 14 shrimps |
+| 3 | `melee40` | Att/Def 20, Al Kharid, 410+ coins | Att >= 40 and Def >= 40 | 1,190 (Steel scimitar: 1,187 and 1,186 measured on conductor4w6; Mithril 1,473, coins phase included) | -0.4k (Steel scimitar 400, 10 toll) | Str ~25, HP ~45 |
+| 4 | `tools-food` | Fishing 20+, Cooking 25+, melee 40, ~230 coins, feathers banked at Al Kharid | Fishing >= 60, Cooking >= 55, 50 trout/salmon banked | 2,560 (measured on conductor4w6 from the end of leg 3: 232 bank-start, 91 axe, 178 rod, 1,112 fishing, 945 cook/bank) | -0.23k (steel axe 200, rod 5, 10 toll each way) | Cooking 55 |
 | 5 | `thieving99` | 50 banked trout/salmon, combat 5+ | Thieving 99 and 60k coins banked | 7,575 (50.5 gm, roadmap Thieving row; 12 gm of it is coins) | +60k | none |
 | 6 | `waterfall-armour` | combat 40+, Thieving 99 | armour and runes in pack (plan's own) | 1,800 est | -~1k est | none |
 | 7 | `waterfall-quest` | prep done | `questDone('waterfall')` | 2,400 (8 min second pass, analysis section 3) | 0 | Att 343,750, Str 343,750 (Att/Str 83, `wiki/quests/README.md`) |
@@ -83,7 +83,7 @@ Start state: fresh Iron Man (`conductor/saves/fresh-lumbridge.sav` shape), Lumbr
 | tools-food | 3,583 | 3,150 | Includes one failed run: buy-rod with 3 coins after the 10-coin Al Kharid toll |
 | thieving99 | 7,215 | 7,575 | |
 
-The fresh-account drafts are `conductor/runs/conductor5/plans/melee40.ts` (a coins phase in place of the gnome-bank withdrawal) and `tools-food.ts` (Fishing 20 requirement, a coins phase). Fix for the next fresh run: make leg 2 end with at least 1.1k coins, held or banked. Strength stays at 20 until leg 7; the Waterfall reward supplies it.
+The conductor5 drafts (`conductor/runs/conductor5/plans/`) are superseded by the plans below. **Fixed (conductor4w6, 2026-12-21, from `lib:fresh-thieving40`):** `thieving-40` now ends with 700 coins held, `melee40` buys the Steel scimitar (Mithril was slower from the same save: 1,473 ticks against 1,187; the Steel's saved warrior time outweighs its slower kills) and `tools-food` is fresh-safe (Fishing 20, feathers from the Al Kharid bank). Chain measured: leg 2 top-up +394 ticks, melee40 1,186, tools-food 2,558 (Fishing 67 at the stop). Strength stays at 20 until leg 7; the Waterfall reward supplies it.
 
 ### Part II: unlock quests, lumps, Crafting, Fletching (56.9k ticks, 3.16 wh)
 

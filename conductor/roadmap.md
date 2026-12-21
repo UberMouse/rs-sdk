@@ -622,7 +622,7 @@ their shapes. Miscellania's coal, maples and fish need the kingdom quest and los
 
 ## Experiments
 
-- **Steel vs Mithril scimitar for fresh melee40 (retro #10):** load a conductor5-shaped save (Att/Def 20, Thieving 40, ~371 coins) on a worker, run `melee40` once with the Steel scimitar (buy 400 gp) and once with the Mithril (1,040 gp, coins phase), compare total ticks to Att/Def 40. Expected steel wins by ~1,500-2,000 ticks. If so promote and set leg 3's estimate to ~1,500.
+- **Steel vs Mithril scimitar for fresh melee40 (retro #10):** load a conductor5-shaped save (Att/Def 20, Thieving 40, ~371 coins) on a worker, run `melee40` once with the Steel scimitar (buy 400 gp) and once with the Mithril (1,040 gp, coins phase), compare total ticks to Att/Def 40. **Done 2026-12-21 (conductor4w6, `lib:fresh-thieving40`): Steel 1,187 ticks, Mithril 1,473; Steel promoted, thieving-40 ends with 700 coins, leg 3 estimate 1,190.**
 - **XP/h-below-measured alarm and `crowded` signal (retro #10):** unit-test on the prayer-99 log of 09:40-11:40Z (two rates in one log, the replay tool re-runs it); it must fire in the first 15 game minutes and stay silent after the worker left.
 
 - **Prayer 99 vs Slayer bone XP (retro #9):** measure Prayer XP/h from the first Slayer digest; if above ~120k/h, skip the dedicated prayer-99 block.
