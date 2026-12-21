@@ -258,11 +258,15 @@ const textReads = (f: Predicate): Set<string> => {
  */
 export function routeReadsBank(route: RouteDef, view: PlanView, from?: string): boolean {
     const { pending } = nextLeg(route.legs, view, from);
-    return pending
-        .filter(l => l.skip === undefined)
-        .flatMap(l => [l.until, ...Object.values(l.requires ?? {}), ...(l.prep ?? []).map(p => p.until)])
-        .some(p => predicateReads(p).has('bank') || textReads(p).has('bank'));
+    return pending.filter(l => l.skip === undefined).some(legReadsBank);
 }
+
+/** Whether a predicate reads the bank, by either evidence (routeReadsBank). */
+export const predicateReadsBank = (p: Predicate): boolean => predicateReads(p).has('bank') || textReads(p).has('bank');
+
+/** Whether a leg's `until`, `requires` or a prep's `until` reads the bank. */
+const legReadsBank = (l: Leg): boolean =>
+    [l.until, ...Object.values(l.requires ?? {}), ...(l.prep ?? []).map(p => p.until)].some(predicateReadsBank);
 
 /** One row of the route RESULT's `legs`: a leg or prep run, or a leg left out. */
 export interface RouteLegRow {
@@ -371,7 +375,7 @@ export interface RouteDeps {
     onKillable?(soFar: (reason: string, current?: { run: LegRun; result: PlanResult }) => RouteResult): void;
 }
 
-const RESUME = 'rerun the same command';
+export const RESUME = 'rerun the same command';
 
 /**
  * `bank` moved on by a run's bankDelta (its bank as last seen open less as first seen open), with the items that went
@@ -701,4 +705,100 @@ export function routeWarnings(
         for (const p of leg.prep ?? []) lint(p, `${where} prep "${p.name}"`);
     }
     return out;
+}
+
+/** One leg's row of a `--check`: whether what its plan gates on holds on the state now. */
+export interface RouteCheckRow {
+    leg: string;
+    plan: string | null;
+    /** `skipped` (its until met, a `skip` leg, before `--from`) or `pending`. */
+    status: 'skipped' | 'pending';
+    reason?: string;
+    /** Each `requires` key of the effective plan (the plan's and the leg's): true, false, `bank unknown` or the throw. */
+    requires?: Record<string, boolean | string>;
+    /** The `needs` held short (`[]` when held, or when `needsUnless` holds). */
+    needsShort?: string[];
+    /** The `kit` held short: not a failure, the plan's start fetches it from the bank. */
+    kitShort?: string[];
+    /** The leg's until, requires or a prep's until reads the bank, which a check never opens. */
+    bank?: 'unknown';
+    /** Its requires and needs hold, as far as the state shows. */
+    ok?: boolean;
+}
+
+export interface RouteCheckResult {
+    task: string;
+    bot: string;
+    check: true;
+    /** `done` when the leg a run would start now has its requires and needs met (or none is pending), else `failed`. */
+    status: 'done' | 'failed';
+    legs: RouteCheckRow[];
+}
+
+/**
+ * The route's `--check`, read-only: the resume selection on `state` (the bank unknown), and for each pending leg whether
+ * its effective plan's `requires` and `needs` hold and its `kit` is held. `shortOf` counts what a need list is short
+ * (lib/plan/kit.ts shortNeeds). Only the next leg decides `status`: a later leg's gates may wait on earlier legs.
+ */
+export function routeCheck(
+    route: RouteDef,
+    o: {
+        bot: string;
+        state: BotWorldState;
+        plan(spec: LegSpec): PlanDef;
+        shortOf(s: BotWorldState, needs: NonNullable<PlanDef['needs']>): string[];
+        from?: string;
+    },
+): RouteCheckResult {
+    const view = routeView(o.state, null);
+    const { skipped, pending } = nextLeg(route.legs, view, o.from);
+    const rows: RouteCheckRow[] = skipped.map(s => ({
+        leg: s.leg.name,
+        plan: legTarget(s.leg),
+        status: 'skipped',
+        reason: s.reason,
+    }));
+    for (const leg of pending) {
+        if (leg.skip !== undefined) {
+            rows.push({ leg: leg.name, plan: legTarget(leg), status: 'skipped', reason: leg.skip });
+            continue;
+        }
+        const { def } = effectivePlan(leg.task ? taskLegPlan(leg) : o.plan(leg), leg);
+        const requires: Record<string, boolean | string> = {};
+        for (const [k, p] of Object.entries(def.requires ?? {})) {
+            if (predicateReadsBank(p)) requires[k] = 'bank unknown';
+            else
+                try {
+                    requires[k] = !!p(view);
+                } catch (e) {
+                    requires[k] = `threw: ${errMessage(e)}`;
+                }
+        }
+        let needsShort: string[] = [];
+        try {
+            if (!def.needsUnless?.(view)) needsShort = o.shortOf(o.state, def.needs ?? []);
+        } catch (e) {
+            needsShort = [`needsUnless threw: ${errMessage(e)}`];
+        }
+        const kitShort = o.shortOf(o.state, def.kit ?? []);
+        const ok = Object.values(requires).every(r => r === true || r === 'bank unknown') && needsShort.length === 0;
+        rows.push({
+            leg: leg.name,
+            plan: legTarget(leg),
+            status: 'pending',
+            requires,
+            needsShort,
+            kitShort,
+            ...(legReadsBank(leg) && { bank: 'unknown' as const }),
+            ok,
+        });
+    }
+    const next = rows.find(r => r.status === 'pending');
+    return {
+        task: `route:${route.name}`,
+        bot: o.bot,
+        check: true,
+        status: !next || next.ok ? 'done' : 'failed',
+        legs: rows,
+    };
 }

@@ -23,6 +23,8 @@ export interface JournalLine {
     result?: string;
     verdict: string;
     commit?: string;
+    /** A run line's plan end code (PlanResult.code: `plan-requires`, `plan-needs`, `plan-kit`), when one ended it. */
+    code?: string;
     [extra: string]: string | number | undefined;
 }
 
@@ -68,18 +70,24 @@ export function formatXp(result: Pick<TaskResult, 'xpGained' | 'levelsGained'>):
     return parts.length ? parts.join(', ') : '0xp';
 }
 
-/** What was run, as the journal's `command` field reads: the task and params, or the plan file, then the stops. */
+/**
+ * What was run, as the journal's `command` field reads: the task and params, the plan file or the route file, then the
+ * stops.
+ */
 export function describeCommand(run: {
     bot: string;
     task: string;
     plan: string | null;
+    route?: string;
     params: unknown;
     stops: StopCondition[];
 }): string {
     const what =
-        run.plan !== null
-            ? `--plan ${run.plan}`
-            : `${run.task}${JSON.stringify(run.params) === '{}' ? '' : ` --params '${JSON.stringify(run.params)}'`}`;
+        run.route !== undefined
+            ? `--route ${run.route}`
+            : run.plan !== null
+              ? `--plan ${run.plan}`
+              : `${run.task}${JSON.stringify(run.params) === '{}' ? '' : ` --params '${JSON.stringify(run.params)}'`}`;
     return [`run-task ${run.bot} ${what}`, ...run.stops.map(s => `--until ${formatStop(s)}`)].join(' ');
 }
 
@@ -89,7 +97,7 @@ export function describeCommand(run: {
  * reading of the run separately.
  */
 export function runJournalLine(
-    result: TaskResult,
+    result: TaskResult & { code?: string },
     o: { objective: string; command: string; now?: Date },
 ): JournalLine | null {
     if (!result.runId) return null;
@@ -101,5 +109,20 @@ export function runJournalLine(
         task: result.task,
         command: o.command,
         result: `${result.runId} ${result.status}: ${result.reason}; ${formatXp(result)}; ${formatDuration(result.durationMs)}`,
+        ...(result.code !== undefined && { code: result.code }),
     };
+}
+
+/**
+ * Appends the `kind: run` line of a run that ended (runJournalLine) to `journal.file`; returns it, or null when the run
+ * never ran and so has none. A task or plan run writes it when its RESULT prints, a route leg at the leg's end.
+ */
+export function appendRunLine(
+    result: TaskResult & { code?: string },
+    journal: { objective: string; file: string; command: string },
+    append: (file: string, line: JournalLine) => unknown = appendJournalLine,
+): JournalLine | null {
+    const line = runJournalLine(result, { objective: journal.objective, command: journal.command });
+    if (line) append(journal.file, line);
+    return line;
 }

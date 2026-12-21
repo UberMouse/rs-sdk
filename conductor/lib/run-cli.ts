@@ -1,7 +1,7 @@
 // What run-task.ts shares between a task run and a plan's phase runs (the NDJSON log, the recording,
 // the live driver, the result of a run that never produced one) and its argument parsing, kept out of
 // the CLI's process handling so tests can reach them.
-import { appendFileSync, existsSync, mkdirSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 import type { BotSDK } from '../../sdk/index';
 import { LiveDriver } from '../core/drivers/live';
@@ -9,8 +9,17 @@ import { Recorder, recordingFile } from '../core/drivers/recording';
 import { chainedPlainHint } from './chain-hint';
 import { TICK_STALL_MS } from './engine';
 import { readDurableState, REPO_ROOT } from './env';
-import { appendJournalLine, runJournalLine, type JournalLine } from './journal';
+import { appendRunLine, type JournalLine } from './journal';
 import { isPlan, type PlanDef } from './plan';
+import {
+    defineRoute,
+    legTarget,
+    type LegSpec,
+    type RouteCheckResult,
+    type RouteDef,
+    type RouteResult,
+    routeWarnings,
+} from './route';
 import { captureScreenshot } from './screenshot';
 import { DEFAULT_DIGEST_EVERY_MIN } from './live-watchdog';
 import { tickRateFields, type TickRateSource } from './tick-rate';
@@ -20,11 +29,15 @@ import { errMessage, fileStamp } from './util';
 
 export const USAGE = `usage: bun conductor/run-task.ts <bot> <task> [--params '<json>'] [--until level:<skill>:<n>|xp:<skill>:<n>|minutes:<n>|ticks:<n>]... [--takeover]
        bun conductor/run-task.ts <bot> --plan <file> [--until ...]... [--takeover]
+       bun conductor/run-task.ts <bot> --route <file|name> [--until ticks:<n>]... [--from <leg>] [--check] [--takeover]
        bun conductor/run-task.ts --list [<task>... | --all]
   --digest-every <game-minutes>: a plan prints a "DIGEST <bot>" check-in (last phase runs, pack, time split, XP rate)
   that often on its own output (default 10; 0 turns it off)
   --objective <title> --journal <abs path> (given together): when the run ends, append its journal line
-  (kind run: task, command, result, a verdict from status and reason) to that file; nothing if it never ran`;
+  (kind run: task, command, result, a verdict from status and reason) to that file; nothing if it never ran.
+  A route appends one per leg, as each leg ends; its --objective defaults to the route's name
+  --route: legs run back to back from the first unmet one (each ends with a LEG line); --from starts at a leg;
+  --check only reports, per leg, whether its requires, needs and kit hold now (observe mode, no game action)`;
 
 export interface RunArgs {
     bot: string;
@@ -32,6 +45,12 @@ export interface RunArgs {
     task: string;
     /** The plan file as given, or null for a task run. */
     plan: string | null;
+    /** `--route`: the route file or name as given; absent for a task or plan run. */
+    route?: string;
+    /** `--from`: the leg a route starts at. */
+    from?: string;
+    /** `--check`: report the route's legs against the current state, act on nothing. */
+    check?: true;
     params: unknown;
     stops: StopCondition[];
     takeover: boolean;
@@ -72,6 +91,16 @@ export function parseRunArgs(argv: string[]): { args: RunArgs; error?: string } 
                 args.digestEvery = n;
             } else if (a === '--objective') objective = argv[++i];
             else if (a === '--journal') journalFile = argv[++i];
+            else if (a === '--route') {
+                if (args.route !== undefined) throw new Error('--route given twice');
+                const file = argv[++i];
+                if (!file) throw new Error('--route needs a file or a route name');
+                args.route = file;
+            } else if (a === '--from') {
+                const leg = argv[++i];
+                if (!leg) throw new Error('--from needs a leg name');
+                args.from = leg;
+            } else if (a === '--check') args.check = true;
             else if (a === '--plan') {
                 if (args.plan !== null) throw new Error('--plan given twice');
                 const file = argv[++i];
@@ -84,15 +113,27 @@ export function parseRunArgs(argv: string[]): { args: RunArgs; error?: string } 
         error = errMessage(e);
     }
     if (error === undefined && (objective !== undefined || journalFile !== undefined)) {
-        if (!objective || !journalFile)
+        // a route's objective defaults to its name ('' here, filled in once the route has loaded)
+        const routeDefault = args.route !== undefined && objective === undefined;
+        if ((!objective && !routeDefault) || !journalFile)
             error = '--objective and --journal go together (--objective <title> --journal <abs path>)';
         else if (!isAbsolute(journalFile)) error = '--journal needs an absolute path';
-        else args.journal = { objective, file: journalFile };
+        else args.journal = { objective: objective ?? '', file: journalFile };
     }
     args.bot = positional[0] ?? '';
-    if (args.plan === null) args.task = positional[1] ?? '';
+    if (args.plan === null && args.route === undefined) args.task = positional[1] ?? '';
     if (error === undefined) {
-        if (args.plan === null) {
+        if (args.route !== undefined) {
+            // a route's legs name what they run: anything else here would silently run something other than the route
+            if (args.plan !== null) error = '--route and --plan are mutually exclusive';
+            else if (positional.length > 1) error = '--route and a <task> are mutually exclusive';
+            else if (positional.length === 0) error = 'expected <bot> --route <file>';
+            else if (paramsGiven) error = "--params is for a task; a route's params are in its legs";
+            // runRoute refuses a wall-clock stop; refused here, before the bot is touched
+            else if (args.stops.some(c => c.kind === 'minutes'))
+                error = '--route stops are game time: ticks:<n>, not minutes';
+        } else if (args.from !== undefined || args.check) error = '--from and --check go with --route';
+        else if (args.plan === null) {
             if (positional.length !== 2) error = 'expected <bot> <task>';
         } else if (positional.length > 1) error = '--plan and a <task> are mutually exclusive';
         else if (positional.length === 0) error = 'expected <bot> --plan <file>';
@@ -115,6 +156,81 @@ export async function loadPlan(file: string, cwd = process.cwd()): Promise<{ def
     if (!isPlan(mod.default))
         throw new Error(`${file} does not default-export a plan (export default definePlan(...))`);
     return { def: mod.default, path };
+}
+
+/** Where a route given by name lives. */
+export const ROUTES_DIR = join(REPO_ROOT, 'conductor/routes');
+/** Where a leg's promoted `plan` lives. */
+export const PLANS_DIR = join(REPO_ROOT, 'conductor/plans');
+
+/**
+ * The route a file default-exports, checked by defineRoute: `file` is a path (relative to `cwd`) or the name of a route
+ * under conductor/routes/. Throws a message naming the file when it has none or won't load.
+ */
+export async function loadRoute(file: string, cwd = process.cwd()): Promise<{ def: RouteDef; path: string }> {
+    const given = resolve(cwd, file);
+    const path = existsSync(given) ? given : join(ROUTES_DIR, file.endsWith('.ts') ? file : `${file}.ts`);
+    if (!existsSync(path)) throw new Error(`no route file ${file} (a path, or a name under conductor/routes/)`);
+    let mod: { default?: unknown };
+    try {
+        mod = await import(path);
+    } catch (e) {
+        throw new Error(`can't load route ${file}: ${errMessage(e)}`, { cause: e });
+    }
+    const def = mod.default as RouteDef | undefined;
+    if (!def || typeof def !== 'object' || !Array.isArray(def.legs))
+        throw new Error(`${file} does not default-export a route (export default defineRoute(...))`);
+    try {
+        return { def: defineRoute(def), path };
+    } catch (e) {
+        throw new Error(`${file}: ${errMessage(e)}`, { cause: e });
+    }
+}
+
+/** A `plan` or `draft` leg's plan as loaded: the plan, its file and the file's text (for the plan lint). */
+export interface LegPlan {
+    def: PlanDef;
+    path: string;
+    source: string;
+}
+
+/**
+ * Every plan the route's legs and preps name (a task leg needs none), keyed by the leg or prep: a promoted `plan` from
+ * conductor/plans/<plan>.ts, a `draft` relative to `cwd`. One that won't load is left out with its message in `errors`
+ * (the lint then calls it unknown-plan).
+ */
+export async function loadRoutePlans(
+    route: RouteDef,
+    cwd = process.cwd(),
+): Promise<{ plans: Map<LegSpec, LegPlan>; errors: string[] }> {
+    const plans = new Map<LegSpec, LegPlan>();
+    const errors: string[] = [];
+    for (const leg of route.legs) {
+        if (leg.skip !== undefined) continue;
+        for (const spec of [leg, ...(leg.prep ?? [])]) {
+            const file = spec.plan !== undefined ? join(PLANS_DIR, `${spec.plan}.ts`) : spec.draft;
+            if (file === undefined) continue;
+            try {
+                const { def, path } = await loadPlan(file, cwd);
+                plans.set(spec, { def, path, source: readFileSync(path, 'utf8') });
+            } catch (e) {
+                errors.push(`${spec.name} (${legTarget(spec)}): ${errMessage(e)}`);
+            }
+        }
+    }
+    return { plans, errors };
+}
+
+/** The route lint findings that refuse the route before it touches the bot; the rest are warnings. */
+const ROUTE_LINT_ERRORS = /^(unknown-plan|bad-params|requires-collision):/;
+
+/** routeWarnings over the loaded plans, split into what refuses the route and what is only said. */
+export function lintRoute(route: RouteDef, plans: Map<LegSpec, LegPlan>): { errors: string[]; warnings: string[] } {
+    const all = routeWarnings(route, spec => plans.get(spec));
+    return {
+        errors: all.filter(w => ROUTE_LINT_ERRORS.test(w)),
+        warnings: all.filter(w => !ROUTE_LINT_ERRORS.test(w)),
+    };
 }
 
 /** What a result says about the run it is for, apart from its outcome. */
@@ -228,18 +344,21 @@ export function openRunLog(dir: string, runId: string): RunLog {
  * The process's one `RESULT` line: whichever of the run's own and a kill's comes first. A later one
  * is dropped. Keeping it the last stdout line is the caller's part (run-task.ts).
  */
+/** What a RESULT line holds: a task's or a plan's result, a route's, or a route `--check`'s report. */
+export type Printable = TaskResult | RouteResult | RouteCheckResult;
+
 export class ResultLine {
-    private shown: TaskResult | null = null;
+    private shown: Printable | null = null;
 
     constructor(private readonly out: (line: string) => void = line => console.log(line)) {}
 
     /** The result printed, once one has been. */
-    get printed(): TaskResult | null {
+    get printed(): Printable | null {
         return this.shown;
     }
 
-    /** Prints `result` unless a result is already printed; true when it printed. */
-    print(result: TaskResult): boolean {
+    /** Prints `result` (a task's, a plan's or a route's) unless a result is already printed; true when it printed. */
+    print(result: Printable): boolean {
         if (this.shown) return false;
         this.shown = result;
         this.out(`RESULT ${JSON.stringify(result)}`);
@@ -279,8 +398,7 @@ export function emitResult(result: TaskResult, o: EmitOptions): boolean {
     if (!o.resultLine.print(hint ? { ...result, hint } : result)) return false;
     if (o.journal) {
         try {
-            const line = runJournalLine(result, { objective: o.journal.objective, command: o.journal.command });
-            if (line) (o.appendJournal ?? appendJournalLine)(o.journal.file, line);
+            appendRunLine(result, o.journal, o.appendJournal);
         } catch (e) {
             note(`run-task: journal not written: ${errMessage(e)}`);
         }
