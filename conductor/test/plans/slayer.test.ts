@@ -8,9 +8,10 @@ import { REPO_ROOT } from '../../lib/env';
 import { guardLabel, PLAYER_TARGET_OFFSET } from '../../lib/interrupts';
 import type { Phase, PlanDef, PlanView } from '../../lib/plan';
 import { slayerKey, type SlayerTask } from '../../lib/slayer';
-import { KEEP } from '../../lib/slayer/rules';
+import { ENTRY_COIN_RESERVE, KEEP, MAX_ENTRIES } from '../../lib/slayer/rules';
 import {
     BAG_OF_SALT,
+    BRIMHAVEN_SPOTS,
     CHAELDAR_SPOTS,
     EARMUFFS,
     FREMENNIK_SPOTS,
@@ -50,6 +51,8 @@ interface Opts {
     bankRunes?: boolean;
     /** Coins in the bank as last seen open (default: not seen). */
     bankCoins?: number;
+    /** Other items in the bank as last seen open, by name. */
+    bankItems?: Record<string, number>;
     /** Priest in Peril done. */
     pip?: boolean;
     /** In a fight, with this NPC beside the bot. */
@@ -111,17 +114,19 @@ function view(o: Opts = {}): PlanView {
         combatLevel: o.combat ?? 80,
         inv: (item: string | RegExp) => held(String(item)),
         bank: (item: string) =>
-            item === 'Coins' && o.bankCoins !== undefined
-                ? o.bankCoins
-                : o.bankRunes !== undefined && item.endsWith('rune')
-                  ? o.bankRunes
-                      ? 40
-                      : 0
-                  : o.bankFish === undefined
-                    ? undefined
-                    : item === 'Lobster'
-                      ? o.bankFish
-                      : 0,
+            o.bankItems?.[item] !== undefined
+                ? o.bankItems[item]
+                : item === 'Coins' && o.bankCoins !== undefined
+                  ? o.bankCoins
+                  : o.bankRunes !== undefined && item.endsWith('rune')
+                    ? o.bankRunes
+                        ? 40
+                        : 0
+                    : o.bankFish === undefined
+                      ? undefined
+                      : item === 'Lobster'
+                        ? o.bankFish
+                        : 0,
         x,
         z,
         within: (s: { x: number; z: number; radius?: number; level?: number }) =>
@@ -135,6 +140,7 @@ function view(o: Opts = {}): PlanView {
             inventory: (o.pack ?? []).map(p => ({ name: typeof p === 'string' ? p : p[0] })),
         },
         npcs: (name: string) => (name === o.fighting ? 1 : 0),
+        attackedBy: (name: string) => (name === o.fighting ? 1 : 0),
         runs: (name: string) => o.ran?.[name] ?? 0,
         count: (name: string) => o.counts?.[name] ?? 0,
         level: (skill: string) =>
@@ -181,6 +187,7 @@ const ALL_SPOTS = [
     ...FREMENNIK_SPOTS,
     ...KALPHITE_SPOTS,
     ...KARAMJA_SPOTS,
+    ...BRIMHAVEN_SPOTS,
 ];
 const spotsOf = (plan: PlanDef) =>
     (plan === chaeldar ? chaeldarSpec : plan === turael ? turaelSpec : vannakaSpec).spots;
@@ -266,8 +273,10 @@ describe('choosing the phase', () => {
     });
 
     test('a task with no spot is rerolled at Turael, unless it is one of his kinds', () => {
-        expect(chosen(chaeldar, view({ task: 'Greater Demons', combat: 120 }))).toBe('reroll');
+        expect(chosen(chaeldar, view({ task: 'Steel Dragons', combat: 120 }))).toBe('reroll');
         expect(chosen(chaeldar, view({ task: 'Bronze Dragons', combat: 120 }))).toBe('reroll');
+        // A task whose floor the bot is under is rerolled too (the Brimhaven spots are fought from combat 90 and 100).
+        expect(chosen(chaeldar, view({ task: 'Greater Demons', combat: 95 }))).toBe('reroll');
         // Not rerolled with too few fish to walk on.
         expect(chosen(chaeldar, view({ task: 'Bronze Dragons', combat: 120, fish: 2, bankFish: 0 }))).not.toBe(
             'reroll',
@@ -744,6 +753,259 @@ describe("Chaeldar's plan: Zanaris and the Dramen staff", () => {
     });
 });
 
+const spawnRows = (npc: string, layer: number) => {
+    const text = readFileSync(join(REPO_ROOT, 'wiki/npcs', `${npc}.md`), 'utf8');
+    return [...text.matchAll(/^\| \[Brimhaven Dungeon\][^|]*\| \([^)]*\)(?: L\d)? \| ([^|]+) \|/gm)]
+        .map(m => m[1]!.trim())
+        .filter(b => b.endsWith(' L2') === (layer === 2))
+        .map(b => {
+            const n = b.replace(/ L2$/, '').match(/\d+/g)!.map(Number);
+            return n.length === 4 ? { x: [n[0]!, n[1]!], z: [n[2]!, n[3]!] } : { x: [n[0]!, n[0]!], z: [n[1]!, n[1]!] };
+        });
+};
+const spawnWithin = (a: { x: number; z: number; radius: number }, b: { x: number[]; z: number[] }, wander: number) =>
+    [b.x[0]!, b.x[1]!].every(x => [b.z[0]!, b.z[1]!].every(z => Math.hypot(x - a.x, z - a.z) + wander <= a.radius));
+
+describe('the Brimhaven Dungeon: fire giants and greater demons', () => {
+    const rich = {
+        task: 'Fire Giants',
+        combat: 126,
+        coins: 1000,
+        pack: ['Steel axe'],
+        bankFish: 40,
+        bankCoins: 5000,
+        fish: 12,
+        prayer: { points: 80, level: 88 },
+    };
+    const dock = { ...rich, at: [2679, 3275] as [number, number] };
+    const island = { ...rich, at: [2745, 3152] as [number, number] };
+    const inside = { ...rich, at: [2661, 9490] as [number, number] };
+    const demons = { ...rich, task: 'Greater Demons', at: [2640, 9490] as [number, number], level: 2 };
+    const paid = { counts: { paid: 1 }, coins: 125 };
+
+    test('from the dock: the captain, the gangplank, Saniboch, then the entrance, with a wait for the teleport to land', () => {
+        const out = view(dock);
+        expect(chosen(chaeldar, out)).toBe('sail-in');
+        expect(paramsOf(chaeldar, out)).toMatchObject({
+            npc: 'Captain Barnaby',
+            at: { x: 2679, z: 3275 },
+            choices: ['Yes please'],
+            travels: true,
+        });
+        const deck = { ...rich, at: [2774, 3234] as [number, number], level: 1 };
+        expect(chosen(chaeldar, view(deck))).toBe('disembark');
+        expect(paramsOf(chaeldar, view(deck))).toMatchObject({
+            name: '^Gangplank$',
+            tile: { x: 2774, z: 3234, level: 1 },
+        });
+        expect(chosen(chaeldar, view(island))).toBe('pay-entry');
+        expect(paramsOf(chaeldar, view(island))).toMatchObject({ target: 'npc', name: '^Saniboch$', option: '^Pay$' });
+        const payer = phaseOf(chaeldar, 'pay-entry');
+        expect(payer.counts?.({ status: 'done' } as TaskResult, view(island))).toEqual(['paid']);
+        expect(payer.counts?.({ status: 'failed' } as TaskResult, view(island))).toEqual([]);
+        // Paid: the entrance (which counts the entry), and never a second payment while it lands.
+        expect(chosen(chaeldar, view({ ...island, ...paid }))).toBe('enter-ladder');
+        expect(paramsOf(chaeldar, view({ ...island, ...paid }))).toMatchObject({
+            name: '^Dungeon entrance$',
+            option: '^Enter$',
+        });
+        expect(phaseOf(chaeldar, 'enter-ladder').counts?.({ status: 'done' } as TaskResult, view(island))).toEqual([
+            'entered',
+            'entries:fire giants:0',
+        ]);
+        const clicked = {
+            ...island,
+            coins: 125,
+            counts: { paid: 1, entered: 1 },
+            last: { phase: 'enter-ladder', status: 'done' as const },
+        };
+        expect(chosen(chaeldar, view(clicked))).toBe('await-entry');
+        // A payment failed: the entrance is tried anyway (the game answers, and the fails end the plan).
+        expect(chosen(chaeldar, view({ ...island, last: { phase: 'pay-entry', status: 'failed' } }))).toBe(
+            'enter-ladder',
+        );
+    });
+
+    test('an entry that has not landed is waited for again, never paid or clicked a second time', () => {
+        const unlanded = {
+            ...island,
+            coins: 125,
+            counts: { paid: 1, entered: 1 },
+            last: { phase: 'await-entry', status: 'done' as const },
+        };
+        expect(chosen(chaeldar, view(unlanded))).toBe('await-entry');
+    });
+
+    test('the Saniboch fee is bounded: a coin reserve beyond it, and two entries an assignment', () => {
+        // The pack holds the fee and fares but not the reserve, and the bank nothing: no way in, so the task is rerolled.
+        expect(chosen(chaeldar, view({ ...dock, coins: 1000, bankCoins: 0 }))).toBe('reroll');
+        const withReserve = { ...dock, coins: 1000 + ENTRY_COIN_RESERVE, bankCoins: 0 };
+        expect(chosen(chaeldar, view(withReserve))).toBe('sail-in');
+        // Two entries made for this assignment (the first one, ordinal 0): the third is not paid for.
+        const twice = { ...dock, counts: { 'entries:fire giants:0': MAX_ENTRIES } };
+        expect(chosen(chaeldar, view(twice))).toBe('reroll');
+        expect(phaseOf(chaeldar, 'enter-ladder').counts?.({ status: 'done' } as TaskResult, view(island))).toContain(
+            'entries:fire giants:0',
+        );
+        // A new assignment (or a reroll) starts a new count: the entries of finished tasks do not carry over.
+        expect(chosen(chaeldar, view({ ...twice, ran: { 'slayer-assign': 1 } }))).toBe('sail-in');
+        // Two tasks of the same monster with one entry each: the third task's first entry is still gettable.
+        const oneEach = {
+            ...dock,
+            ran: { 'slayer-assign': 2 },
+            counts: { 'entries:fire giants:0': 1, 'entries:fire giants:1': 1 },
+        };
+        expect(chosen(chaeldar, view(oneEach))).toBe('sail-in');
+    });
+
+    test('the island phases retry a failure, bounded by maxFails', () => {
+        for (const name of ['disembark', 'sail-home', 'sail-in', 'enter-ladder']) {
+            const p = phaseOf(chaeldar, name);
+            expect(p.onFail).toBe('retry');
+            expect(p.maxFails).toBeGreaterThan(1);
+        }
+    });
+
+    test('the coins of the fee and fares and an axe come from the bank first; with neither the task is rerolled', () => {
+        const noCoins = view({ ...dock, coins: 100 });
+        expect(chosen(chaeldar, noCoins)).toBe('restock');
+        const withdraw = (paramsOf(chaeldar, noCoins).withdraw as { item: string; count: number }[]).map(w => [
+            w.item,
+            w.count,
+        ]);
+        expect(withdraw).toContainEqual(['Coins', 1000]);
+        expect(paramsOf(chaeldar, noCoins)).toMatchObject({ area: { x: 2655, z: 3283 } });
+        const noAxe = view({ ...dock, pack: [], bankItems: { 'Bronze axe': 1 } });
+        expect(chosen(chaeldar, noAxe)).toBe('restock');
+        const axes = (paramsOf(chaeldar, noAxe).withdraw as { item: string }[]).map(w => w.item);
+        expect(axes).toContain('Bronze axe');
+        expect(axes).toContain('Dragon axe');
+        // The coins and the axe are kept through a restock (never deposited), not just withdrawn.
+        for (const keep of ['Coins', 'Bronze axe', 'Dragon axe'])
+            expect(paramsOf(chaeldar, noAxe).depositAllExcept).toContain(keep);
+        // A bank seen with neither coins nor an axe: not gettable, so the task goes down the reroll path.
+        const broke = view({ ...dock, coins: 100, pack: [], bankCoins: 0 });
+        expect(chosen(chaeldar, broke)).toBe('reroll');
+        // Too weak for the floor.
+        expect(chosen(chaeldar, view({ ...dock, combat: 85 }))).toBe('reroll');
+    });
+
+    test('with the Prayer points low the altar of East Ardougne comes first, once the pack is ready', () => {
+        const low = { ...dock, prayer: { points: 10, level: 88 } };
+        expect(chosen(chaeldar, view(low))).toBe('altar');
+        expect(paramsOf(chaeldar, view(low))).toMatchObject({
+            name: '^Altar$',
+            option: '^Pray-at$',
+            at: { x: 2616, z: 3309 },
+        });
+        // Not on the island or inside (no altar), nor with the points up, nor after a failed try, nor below the prayer's level.
+        expect(chosen(chaeldar, view({ ...low, at: [2745, 3152] }))).not.toBe('altar');
+        expect(chosen(chaeldar, view({ ...low, at: [2661, 9490] }))).not.toBe('altar');
+        expect(chosen(chaeldar, view({ ...dock, prayer: { points: 80, level: 88 } }))).toBe('sail-in');
+        expect(chosen(chaeldar, view({ ...low, last: { phase: 'altar', status: 'failed' } }))).toBe('sail-in');
+        // (Without the Prayer level there is no flick, so the fish top-up comes before the ship, as for any island spot.)
+        expect(chosen(chaeldar, view({ ...low, prayer: { points: 10, level: 40 } }))).not.toBe('altar');
+        // Without the coins and the axe the restock comes first, then the altar.
+        expect(chosen(chaeldar, view({ ...low, coins: 100 }))).toBe('restock');
+    });
+
+    test('inside, the fight is the spot with its area, the wild dogs fought back; the second layer for the demons', () => {
+        expect(chosen(chaeldar, view(inside))).toBe('fight-sparse');
+        expect(paramsOf(chaeldar, view(inside))).toMatchObject({
+            target: 'Fire giant',
+            area: { x: 2661, z: 9490, radius: 18 },
+            fightBack: true,
+            buryBones: true,
+        });
+        expect(paramsOf(chaeldar, view(demons))).toMatchObject({
+            target: 'Greater demon',
+            area: { x: 2637, z: 9490, radius: 24, level: 2 },
+            fightBack: true,
+        });
+        // The coins are not asked for again inside (the fee is paid), nor the axe.
+        expect(chosen(chaeldar, view({ ...inside, coins: 0, pack: [] }))).toBe('fight-sparse');
+    });
+
+    test('a hit by a dog with the fish short is fought out first; the flee and the way out go to the landing', () => {
+        const dog = view({ ...demons, fighting: 'Wild dog', fish: 3 });
+        expect(chosen(chaeldar, dog)).toBe('finish');
+        expect(paramsOf(chaeldar, dog)).toMatchObject({ target: 'Wild dog', fightBack: true });
+        const fled = view({ ...inside, fighting: 'Fire giant', fish: 1 });
+        expect(chosen(chaeldar, fled)).toBe('flee');
+        expect(paramsOf(chaeldar, fled)).toMatchObject({ to: { x: 2713, z: 9564 }, flee: true });
+        const done = view({ ...inside, task: null });
+        expect(chosen(chaeldar, done)).toBe('leave-ladder');
+        expect(paramsOf(chaeldar, done)).toMatchObject({ name: '^Exit$', option: '^Leave$', at: { x: 2713, z: 9564 } });
+    });
+
+    test('finish and settle read one rule: an attacker counts first, a stray beside the bot only with the combat flag set', () => {
+        const finish = phaseOf(chaeldar, 'finish');
+        const settle = phaseOf(chaeldar, 'settle');
+        const base = view({ ...demons, task: null, fighting: 'Nothing', fish: 12 });
+        // A dog attacking from farther off: on the bot (finish, no settle).
+        const attacking = { ...base, attackedBy: (n: string) => (n === 'Wild dog' ? 1 : 0), npcs: () => 0 } as PlanView;
+        // A dog merely beside the bot (the flag set by something else, e.g. poison): on it too, within the reach.
+        const beside = { ...base, attackedBy: () => 0, npcs: (n: string) => (n === 'Wild dog' ? 1 : 0) } as PlanView;
+        // A dog beside the bot at peace (no combat flag): not on it.
+        const calm = {
+            ...beside,
+            state: { ...base.state, player: { combat: { inCombat: false } } },
+        } as unknown as PlanView;
+        for (const v of [attacking, beside]) {
+            expect(finish.when?.(v)).toBe(true);
+            expect(settle.when?.(v)).toBe(false);
+            expect(settle.until?.(v)).toBe(true);
+        }
+        expect(finish.when?.(calm)).toBe(false);
+        expect(settle.until?.(calm)).toBe(true);
+    });
+
+    test('the wait for the combat flag to drop ends when a demon or dog comes at the bot, for the finish fight', () => {
+        const settle = phaseOf(chaeldar, 'settle');
+        const done = { ...inside, task: null, fighting: 'Wild dog' };
+        expect(settle.until?.(view({ ...inside, task: null, fighting: 'Nothing' }))).toBe(false);
+        expect(settle.until?.(view(done))).toBe(true);
+        expect(settle.until?.(view({ ...inside, task: null }))).toBe(true);
+    });
+
+    test('back on the island with nothing to do there (task done, fish or coins short): by ship to Ardougne, then over its gangplank', () => {
+        const done = view({ ...island, task: null });
+        expect(chosen(chaeldar, done)).toBe('sail-home');
+        expect(paramsOf(chaeldar, done)).toMatchObject({
+            npc: 'Customs officer',
+            at: { x: 2772, z: 3228 },
+            travels: true,
+        });
+        expect(chosen(chaeldar, view({ ...island, fish: 2 }))).toBe('sail-home');
+        expect(chosen(chaeldar, view({ ...island, coins: 100 }))).toBe('sail-home');
+        const deck = view({ ...rich, task: null, at: [2683, 3268], level: 1 });
+        expect(chosen(chaeldar, deck)).toBe('disembark');
+        expect(paramsOf(chaeldar, deck)).toMatchObject({ tile: { x: 2683, z: 3269, level: 1 } });
+    });
+
+    test('the areas cover every spawn box of the wiki on their layer, wander included', () => {
+        const fire = spotOfKey('fire giants').area;
+        const first = spawnRows('fire-giant', 0);
+        expect(first.length).toBe(3);
+        for (const b of first) expect(spawnWithin(fire, b, 3), JSON.stringify(b)).toBe(true);
+        const demon = spotOfKey('greater demons').area;
+        const second = spawnRows('greater-demon', 2);
+        expect(second.length).toBe(5);
+        for (const b of second) expect(spawnWithin(demon, b, 6), JSON.stringify(b)).toBe(true);
+    });
+
+    test('the entry coins are the fee and both fares, and the axe is any of the bank axes', () => {
+        const ladder = spotOfKey('fire giants').ladder!;
+        expect(ladder.fee!.coins).toBe(875);
+        const isle = spotOfKey('fire giants').isle!;
+        expect(ladder.fee!.carry + isle.fare * 2).toBeGreaterThanOrEqual(ladder.fee!.coins + isle.fare * 2);
+        // The fee is Saniboch's (karam_dungeon.rs2) and the fares are the captains' (learnings/ships.md).
+        const rs2 = readFileSync(join(CONTENT, 'areas/area_karamja/scripts/karam_dungeon.rs2'), 'utf8');
+        expect(rs2).toContain(`inv_del(inv, coins, ${ladder.fee!.coins})`);
+        expect(rs2).toMatch(/%karam_dungeon_varbit = \^false;\s*p_teleport\(0_42_149_25_28\)/);
+    });
+});
+
 describe('plan lint: computed params', () => {
     test('every computed phase gives params its task accepts, in the states it is chosen in', () => {
         const states: Opts[] = [
@@ -753,6 +1015,14 @@ describe('plan lint: computed params', () => {
             { task: 'Rockslugs', coins: 5000 },
             { task: 'Hellhounds', combat: 126 },
             { task: 'Greater Demons', combat: 126 },
+            { task: 'Fire Giants', combat: 126, coins: 1000, pack: ['Steel axe'], at: [2679, 3275] },
+            { task: 'Fire Giants', combat: 126, coins: 100, at: [2679, 3275], bankFish: 40 },
+            { task: 'Fire Giants', combat: 126, coins: 1000, pack: ['Steel axe'], at: [2745, 3152] },
+            { task: 'Fire Giants', combat: 126, coins: 1000, level: 1, at: [2774, 3234] },
+            { task: 'Greater Demons', combat: 126, coins: 100, at: [2745, 3152], fish: 2 },
+            { task: 'Greater Demons', combat: 126, at: [2640, 9490], level: 2 },
+            { task: 'Greater Demons', combat: 126, at: [2640, 9490], level: 2, fighting: 'Wild dog', fish: 3 },
+            { task: 'Fire Giants', combat: 126, at: [2661, 9490], fighting: 'Fire giant', fish: 1 },
             { task: null },
             { gem: false, coins: 50 },
             { task: 'Goblins', fish: 1, bankFish: 40 },
@@ -972,11 +1242,9 @@ describe("slayer-chaeldar against the content's own list", () => {
             'gargoyles',
             'nechryael',
             'abyssal demons',
-            'fire giants',
             'bronze dragons',
             'iron dragons',
             'steel dragons',
-            'greater demons',
             'trolls',
             'dagannoth',
             'elves',
@@ -1199,7 +1467,7 @@ describe('Karamja: monkeys and the lesser demons under the volcano (a boat from 
             state: { ...settled.state, nearbyNpcs: [{ targetIndex: PLAYER_TARGET_OFFSET, distance: 1 }] },
         } as PlanView;
         expect(chosen(chaeldar, turned)).toBe('finish');
-        expect(chosen(chaeldar, { ...endedFight, npcs: () => 0 } as PlanView)).toBe('settle');
+        expect(chosen(chaeldar, { ...endedFight, npcs: () => 0, attackedBy: () => 0 } as PlanView)).toBe('settle');
         expect(chosen(chaeldar, view({ task: null, at: [2833, 9563], coins: 30, fighting: 'Lesser demon' }))).toBe(
             'settle',
         );
@@ -1244,10 +1512,13 @@ describe('Karamja: monkeys and the lesser demons under the volcano (a boat from 
             [2954, 3147],
             [2877, 3156],
             [2837, 9560],
-            [2775, 3234],
+            [2830, 3200],
         ] as [number, number][])
             expect(KARAMJA.inside(x, z), `${x},${z}`).toBe(true);
         for (const [x, z] of [
+            // Brimhaven's town and quay are BRIMHAVEN_ISLE's: a bot on them sails the Ardougne ship home, not Musa Point's.
+            [2775, 3234],
+            [2829, 3200],
             [3028, 3216],
             [2957, 3214],
             [2835, 3279],

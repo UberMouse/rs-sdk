@@ -110,7 +110,7 @@ export function pickTarget(state: BotWorldState, p: CombatParams) {
     const attacker = (mine ? facing : []).find(
         n =>
             !othersFight(n) &&
-            matches(n, p) &&
+            (p.fightBack || matches(n, p)) &&
             n.reachable !== false &&
             n.combatLevel <= limit &&
             n.options.some(o => ATTACK_OPTION.test(o)),

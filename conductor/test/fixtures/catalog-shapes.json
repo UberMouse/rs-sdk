@@ -324,6 +324,10 @@
                 "default": false,
                 "type": "boolean"
             },
+            "fightBack": {
+                "default": false,
+                "type": "boolean"
+            },
             "onFull": {
                 "default": "continue",
                 "type": "string",

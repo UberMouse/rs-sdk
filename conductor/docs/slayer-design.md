@@ -124,7 +124,7 @@ The old figure is a failed run; the gain is mostly that the new plan keeps going
 - Computed params parse against the task's schema in each state of a table of states.
 - A plan has fewer than 40 phases.
 
-## 7. Karamja: spots across the water (monkeys, lesser demons)
+## 7. Islands: spots across the water (Karamja: monkeys, lesser demons)
 
 No walk takes a ship (learnings/ships.md), so an island spot is a `SlayerSpot.isle` (lib/slayer/spots.ts `Isle`: a box that says which tiles are on it, a fare and two
 boat `Leg`s). Four phases make the crossing, `disembark` (the gangplank, first of all: nothing else is done on a deck), `sail-in` (the talk with the
@@ -138,3 +138,21 @@ was lost). `outside(v)` is false on the island, so nothing there tries a walk to
   Brimhaven ones and the zoo are not used. Wiki's jungle spawn east of Tai Bwo (2893-2909, 3077-3084) has 3 of its 6 monkeys in the Shaikahan's cage (unreachable).
 - Lesser demons (Chaeldar 9, Vannaka): the dungeon under the volcano through the `volcano_entrance` connector, which the walker plans; level 82, 79 HP, floor
   combat 90 (three on the bot without the protection prayer took 50 HP in half a minute).
+
+## 8. Brimhaven Dungeon spots (fire giants, greater demons)
+
+Chaeldar's fire giants and greater demons have spots in the Brimhaven Dungeon (`BRIMHAVEN_SPOTS`). They are island spots of section 7 (`isle: BRIMHAVEN_ISLE`, the
+Ardougne dock to the island's town and quay, 30 coins a leg) that also carry a `ladder` (the dungeon), so the boat is shared: `sail-in`, `disembark`, `sail-home`
+and the fare checks (`isleFare`, `roundTripFare`, the restock's coins, `foodTake`'s fare slot) are the same code. What differs, and so stays on the `Ladder`: a `fee`
+(Saniboch's 875 coins, paid on every entry, and the entry resets it), an `axe` need (the vines), an `altar` (a Prayer refill on the mainland before sailing) and
+`fightBack`. The entry's phases are `altar`, `pay-entry`, `enter-ladder` and `await-entry` (the entrance teleports after a delay, so the payment is not asked twice);
+`entryCoins` is the fee plus `isleFare`. The island's box is the surface only (the dungeon is the ladder's `inside`) and Karamja's box starts east of it, so a bot
+on the quay is on exactly one island. An assignment makes at most `MAX_ENTRIES` paid entries, and the bank must hold the fee, the fares and `ENTRY_COIN_RESERVE`, else the task is rerolled.
+
+### One rule for "something is still on the bot"
+
+`attackerNear` (rules.ts) is the single predicate that `finish` (via `finishable`), `settle` and `mustFlee` read: the task's monster, the monsters a finished task
+left on the bot (`leftover`, which also names the spot), or a ladder dungeon's hunters. `onMe` is its one test: an NPC attacking the bot (`PlanView.attackedBy`)
+counts first, one merely near counts only within the reach (`HUNTER_REACH` for a dungeon's hunters, and then only while the combat flag is set). The `combat` task
+has two params for what the fight does with them: `onlyAttackers` (a finished task's leftovers: fight what is on the bot and pick no next target) and `fightBack`
+(a dungeon's strays, wild dogs: fight an attacker that is not the target, then go on with the target).

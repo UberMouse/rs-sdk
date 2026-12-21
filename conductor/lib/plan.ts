@@ -103,6 +103,8 @@ export interface PlanView {
      * reported `distance` when given.
      */
     npcs(name: string | RegExp, within?: number): number;
+    /** The NPCs of that name (as `npcs` takes it) that are attacking the bot now, close enough to hit it. */
+    attackedBy(name: string | RegExp): number;
     /** Nearby locs of that name, as `npcs` counts them. */
     locs(name: string | RegExp, within?: number): number;
     /** Ground item piles of that name, as `npcs` counts them: piles, not the items stacked in them. */

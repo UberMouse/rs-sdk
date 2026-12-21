@@ -1,5 +1,6 @@
 // What a plan's predicates read: planView (and viewOf, a plan run's), recordReads, and the item and entity counts they share with the needs.
 import { type BotWorldState, isPlayerChat } from '../../../sdk/types';
+import { attackers } from '../interrupts';
 import { QUESTS, questProgress } from '../quests';
 import type { SlayerTask } from '../slayer';
 import type { JournalMemory } from '../journal-memory';
@@ -129,6 +130,7 @@ export function planView(s: BotWorldState, ctx: PlanViewContext): PlanView {
         held: item => heldCount(s, pattern(item)),
         worn: item => wornCount(s, pattern(item)),
         npcs: (name, within) => countNear(s.nearbyNpcs, pattern(name), within),
+        attackedBy: name => attackers(s).filter(n => pattern(name).test(n.name)).length,
         locs: (name, within) => countNear(s.nearbyLocs, pattern(name), within),
         ground: (item, within) => countNear(s.groundItems, pattern(item), within),
         said: (pat, sinceTicks) => {

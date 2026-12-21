@@ -197,6 +197,7 @@ const VIEW_KEYS = Object.keys({
     held: 1,
     worn: 1,
     npcs: 1,
+    attackedBy: 1,
     locs: 1,
     ground: 1,
     said: 1,

@@ -310,6 +310,33 @@ describe('combat: an NPC already attacking the bot', () => {
     });
 });
 
+// A goblin (not the Chicken target) hits the bot from tick 3; a free chicken stands by.
+const strayed = (w: World) =>
+    w
+        .player({ inCombat: true, lastDamageTick: 3 })
+        .npc('Chicken', COOP.x + 1, COOP.z, { index: 7, options: ['Attack'] })
+        .npc('Goblin', COOP.x + 2, COOP.z, { index: 6, options: ['Attack'], attacking: true, inCombat: true });
+
+const runStray = (fightBack: boolean) =>
+    simulate(combat, {
+        params: { ...PARAMS, fightBack },
+        timeline: base.series(12, (w, i) => {
+            if (i >= 9) return strayed(w).fighting(false).skill('Attack', 1, 25);
+            return i >= 3 ? strayed(w) : w;
+        }),
+        stops: xp(25),
+    });
+
+describe('combat: fightBack against an attacker that is not the target', () => {
+    test('the stray is attacked first, within the level limit', async () => {
+        expect(attacked(await runStray(true))[0]).toBe(6);
+    });
+
+    test('without it the bot keeps to its target, which the server refuses while the stray is on it', async () => {
+        expect(attacked(await runStray(false))[0]).toBe(7);
+    });
+});
+
 const attackedBy = (name: string, index: number, level: number, hp = 10) =>
     base
         .player({ inCombat: true, lastDamageTick: 0, hp })

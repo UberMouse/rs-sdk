@@ -110,6 +110,27 @@ export interface Ladder {
     gateItems?: string[];
     /** The NPCs there that attack the bot on its way out: fought off before the climb (a ladder is refused in combat). */
     defend: string[];
+    /** A fee paid to an NPC on the surface before every entry (the entry resets what the payment sets). */
+    fee?: Fee;
+    /** The vines inside need an axe in the pack (any: `AXES`) when going in; the way out needs none. */
+    axe?: boolean;
+    /** An altar on the mainland, prayed at before the way in with the points below the fight's need (the dungeon has none, nor the bank): a `place()` id. */
+    altar?: string;
+    /** Monsters other than the task's attack the bot there and stop it fighting the task's ("I'm already under attack!"): they are fought back as they come. */
+    fightBack?: boolean;
+}
+
+/** What an entry costs: paid to `npc` with its `option`, and the coins the pack carries for it, the fares and a margin included. */
+export interface Fee {
+    npc: string;
+    option: string;
+    /** The game message that says the payment was made. */
+    expect: string;
+    /** Where to stand to pay. */
+    at: { x: number; z: number; tolerance: number };
+    coins: number;
+    /** The coins beyond the fares (the spot's `isle`) a restock leaves the pack with: the fee and a margin. */
+    carry: number;
 }
 
 /** Combat 52 and 55 bots died to the dungeon's ice warriors and giants; a combat-60 one passed (learnings/hazards.md). */
@@ -155,7 +176,7 @@ const KALPHITE_LAIR: Ladder = {
 
 /**
  * Karamja, from Port Sarim to Musa Point and back (learnings/ships.md; captain Tobias and the customs officer, 30 coins each way).
- * Its box is the whole island: the surface from Brimhaven (x 2740) to Musa Point and the volcano dungeon beneath it; the ship's
+ * Its box is the whole island: the surface east of Brimhaven (from x 2830; the town and the Ardougne ship are `BRIMHAVEN_ISLE`) to Musa Point and the volcano dungeon beneath it; the ship's
  * deck at Port Sarim is outside it, so a bot there is on the mainland. Crandor (z above 3250), Entrana and Port Sarim are not on it.
  */
 export const KARAMJA: Isle = {
@@ -164,7 +185,7 @@ export const KARAMJA: Isle = {
         const sz = z >= 6400 ? z - 6400 : z;
         // Not the mainland's Rimmington (x 2925+ and z 3175+ on the surface), which the box's corner would cover.
         if (z < 6400 && x >= 2925 && z >= 3175) return false;
-        return x >= 2740 && x <= 2995 && sz >= 2880 && sz <= 3250;
+        return x >= 2830 && x <= 2995 && sz >= 2880 && sz <= 3250;
     },
     fare: 30,
     // The rope out of the volcano dungeon (learnings/hazards.md).
@@ -679,6 +700,102 @@ export const KALPHITE_SPOTS: SlayerSpot[] = [
         food: MEDIUM,
         ladder: KALPHITE_LAIR,
         carry: [ROPE, SHANTAY_PASS],
+    },
+];
+
+/** Any axe: the vines of the Brimhaven Dungeon ask for one the Woodcutting level can use (karam_dungeon.rs2 `~woodcutting_axe_checker`), whatever its metal. */
+export const AXES = [
+    'Bronze axe',
+    'Iron axe',
+    'Steel axe',
+    'Black axe',
+    'Mithril axe',
+    'Adamant axe',
+    'Rune axe',
+    'Dragon axe',
+];
+/** Saniboch's door to the Brimhaven Dungeon: 875 coins each entry (karam_dungeon.rs2 clears what the payment sets on entering). */
+const BRIMHAVEN_FEE = 875;
+/** What the captains of the Karamja ships ask (areas/area_karamja, learnings/ships.md). */
+const FARE = 30;
+/**
+ * The Brimhaven Dungeon under Karamja's Brimhaven (wiki/places/brimhaven-dungeon.md): by Captain Barnaby from the Ardougne dock (2679,3275) to
+ * (2775,3234), Saniboch's 875 coins, the Dungeon entrance (2743,3153) and the landing (2713,9564). The world index plans every way
+ * inside it (the vines with an axe, the stepping stones, the cave stairs to its second layer), none to or from the surface, and the plan
+ * makes the trip itself. The way out is the Exit by the landing, the island's customs officer and Ardougne's gangplank (learnings/ships.md).
+ */
+const BRIMHAVEN_ISLE: Isle = {
+    name: 'brimhaven',
+    // The island's town and quay (surface only: the dungeon is the ladder's), not Ardougne (x 2683) nor Port Khazard; Karamja's box starts at x 2830.
+    inside: (x, z) => x >= 2720 && x <= 2829 && z >= 3040 && z <= 3270,
+    fare: FARE,
+    in: {
+        sailor: { npc: 'Captain Barnaby', at: { x: 2679, z: 3275, tolerance: 3 }, choices: ['Yes please'] },
+        deck: { x: 2775, z: 3234 },
+        gangplank: { x: 2774, z: 3234 },
+    },
+    out: {
+        sailor: {
+            npc: 'Customs officer',
+            at: { x: 2772, z: 3228, tolerance: 3 },
+            choices: ['Can I journey', 'Search away', '^Ok'],
+        },
+        deck: { x: 2683, z: 3268 },
+        gangplank: { x: 2683, z: 3269 },
+    },
+};
+const BRIMHAVEN_DUNGEON: Ladder = {
+    name: 'brimhaven-dungeon',
+    top: { x: 2745, z: 3152 },
+    foot: { x: 2713, z: 9564 },
+    down: { loc: '^Dungeon entrance$', option: '^Enter$' },
+    up: { loc: '^Exit$', option: '^Leave$' },
+    inside: (x, z) => z >= 9400 && z <= 9600 && x >= 2600 && x <= 2740,
+    // What hits the bot there: the task's monsters (fought out before the way out) and the wild dogs that roam everywhere.
+    defend: ['Fire giant', 'Greater demon', 'Wild dog'],
+    axe: true,
+    // East Ardougne's altar, 45 tiles from the dock and the bank: a flicked fight of 60 kills drains the 88 points.
+    altar: 'altar:east-ardougne',
+    fightBack: true,
+    fee: {
+        npc: '^Saniboch$',
+        option: '^Pay$',
+        expect: 'You pay Saniboch',
+        at: { x: 2745, z: 3150, tolerance: 3 },
+        coins: BRIMHAVEN_FEE,
+        carry: BRIMHAVEN_FEE + 65,
+    },
+};
+/**
+ * Chaeldar's fire giants (weight 12) and greater demons (9), in the Brimhaven Dungeon, whose wild dogs (level 63, aggressive) are
+ * fought back as they come (combat `fightBack`). Every spawn of the wiki's spawn boxes (wiki/npcs/fire-giant.md, greater-demon.md) is inside an area.
+ * The fire giants' are the three at (2655-2664, 9480-9482), (2658,9501) and (2667,9496) on the dungeon's first layer (L2 ones stand
+ * by the Moss giants further west); the demons' are the seven on its second layer, up the cave stairs (2635,9514). No bank in the
+ * dungeon: Ardougne's south bank, by the dock.
+ */
+export const BRIMHAVEN_SPOTS: SlayerSpot[] = [
+    {
+        key: 'fire giants',
+        target: 'Fire giant',
+        area: { x: 2661, z: 9490, radius: 18 },
+        bank: 'ardougne-south-bank',
+        minCombat: 90,
+        food: HARD,
+        bones: true,
+        respawn: 60,
+        ladder: BRIMHAVEN_DUNGEON,
+        isle: BRIMHAVEN_ISLE,
+    },
+    {
+        key: 'greater demons',
+        target: 'Greater demon',
+        area: { x: 2637, z: 9490, radius: 24, level: 2 },
+        bank: 'ardougne-south-bank',
+        minCombat: 100,
+        food: HARD,
+        respawn: 60,
+        ladder: BRIMHAVEN_DUNGEON,
+        isle: BRIMHAVEN_ISLE,
     },
 ];
 

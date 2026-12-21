@@ -5,6 +5,7 @@ import type { Phase, PlanView } from '../plan';
 import type { TaskResult } from '../task';
 import { phase } from '../plan';
 import { guardLabel } from '../interrupts';
+import { place } from '../places';
 import { SLAYER_MASTERS } from '../slayer';
 import bank from '../../tasks/bank';
 import combat from '../../tasks/combat';
@@ -37,8 +38,11 @@ import {
     ASSIGN_PHASE,
     BARRIER_PHASE,
     CHECK_PHASE,
+    ALTAR_PHASE,
+    deckLeg,
     DRAMEN_STAFF,
     DREZEL_PHASE,
+    ENTER_PHASE,
     EXIT_PHASE,
     CAST_OUT_COUNT,
     CAST_OUT_PHASE,
@@ -52,9 +56,12 @@ import {
     GEM_MAX_PRICE,
     GEM_PHASE,
     hasGem,
+    HUNTER_REACH,
+    onMe,
     inCombat,
     inZanaris,
     OPEN_PHASE,
+    PAY_PHASE,
     prayerParams,
     REST_HP_SHARE,
     REST_TICKS,
@@ -216,6 +223,9 @@ const DRAGON_TASK = /dragon/;
 /** Tiles from a dungeon's rope within which a flee counts as at its foot. */
 const ISLE_EXIT_TOLERANCE = 2;
 
+/** Ticks an entry's teleport is waited for (the loc's `p_delay` and the landing). */
+const ENTRY_TICKS = 6;
+const AWAIT_PHASE = 'await-entry';
 /** Ticks the bot waits for the combat flag to drop when nothing it can fight is on it (poison keeps it set between hits). */
 const SETTLE_TICKS = 40;
 
@@ -223,13 +233,6 @@ const SETTLE_TICKS = 40;
 const DISEMBARK_PHASE = 'disembark';
 const SAIL_HOME_PHASE = 'sail-home';
 const SAIL_IN_PHASE = 'sail-in';
-/** The boat legs of the plan's islands whose deck (floor 1) the bot stands on, if any. */
-const deckLeg = (r: SlayerRules, v: PlanView): Leg | undefined =>
-    r.isles
-        .flatMap(i => [i.in, i.out])
-        .find(l => v.within({ x: l.deck.x, z: l.deck.z, radius: DECK_RADIUS, level: 1 }));
-/** Tiles around a ship's arrival tile that count as on its deck. */
-const DECK_RADIUS = 5;
 /** The sailor's talk: walks to him, pays the fare and sails (the game puts the bot on the destination deck). */
 const sail = (leg: Leg) => ({
     npc: leg.sailor.npc,
@@ -242,11 +245,17 @@ const sail = (leg: Leg) => ({
 export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
     const r = slayerRules(spec);
     const spotNow = (v: PlanView) => r.spotOf(v)!;
-    /** The spot a finish fight is at: the task's (or the monsters left on the bot when it ended), or from inside a ladder's dungeon its first spot (what hunts the bot there). */
+    /** The spot a finish fight is at: the task's (or the monsters left on the bot when it ended), or inside a ladder's dungeon the task's spot there (else the ladder's first spot, for what hunts the bot). */
     const finishSpot = (v: PlanView) => {
         const l = r.ladderHere(v);
-        return l ? spec.spots.find(s => s.ladder === l) : (r.spotOf(v) ?? r.leftover(v));
+        if (!l) return r.spotOf(v) ?? r.leftover(v);
+        const cur = r.spotOf(v);
+        return cur?.ladder === l ? cur : spec.spots.find(s => s.ladder === l);
     };
+    /** A dungeon on an island: the island's boats (`sail-in`, `disembark`, `sail-home`) bring the bot to it; its entry adds the fee and a teleport. */
+    const ferried = r.ladders.some(l => spec.spots.some(s => s.ladder === l && s.isle));
+    /** The entrance was clicked and the bot has not landed in the dungeon: the payment is spent, the teleport still on its way (only a ferried dungeon has the wait). */
+    const entryPending = (v: PlanView) => (ferried ? v.lastDone(ENTER_PHASE, AWAIT_PHASE) : v.lastDone(ENTER_PHASE));
     const shopAt = { x: SLAYER_MASTERS[spec.master].x, z: SLAYER_MASTERS[spec.master].z };
     const quests = spec.spots.some(s => s.quest !== undefined);
     const hasKeys = spec.spots.some(s => s.item === DUSTY_KEY);
@@ -255,9 +264,11 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
     /** The task's monster, or a ladder dungeon's hunter that stands beside the bot: what a finish fight takes on. */
     const finishTarget = (v: PlanView) => {
         const s = finishSpot(v)!;
-        return !s.ladder && v.npcs(s.target, 3) > 0
-            ? s.target
-            : (r.ladderHere(v)?.defend.find(n => v.npcs(n, 3) > 0) ?? s.target);
+        const hunters = r.ladderHere(v)?.defend ?? [];
+        return (
+            [s.target, ...hunters].find(n => (hunters.includes(n) ? onMe(v, n, HUNTER_REACH, true) : onMe(v, n, 3))) ??
+            s.target
+        );
     };
     /** Counts the bank trip of a recovery as made, whatever way it ended (a failed refill ends the recovery too). */
     const restockCounts = (_: unknown, v: PlanView) => (r.recovering(v) ? ['recovered'] : []);
@@ -285,7 +296,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             phase(
                 interact,
                 v => {
-                    const l = deckLeg(r, v)!;
+                    const l = deckLeg(r.isles, v)!;
                     return {
                         target: 'loc' as const,
                         name: '^Gangplank$',
@@ -293,7 +304,12 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                         tile: { ...l.gangplank, level: 1 },
                     };
                 },
-                { name: DISEMBARK_PHASE, when: v => deckLeg(r, v) !== undefined, maxFails: 3 },
+                {
+                    name: DISEMBARK_PHASE,
+                    when: v => deckLeg(r.isles, v) !== undefined,
+                    onFail: 'retry',
+                    maxFails: 4,
+                },
             ),
         );
     phases.push(
@@ -345,6 +361,8 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                     maxLevelGap: s.ladder ? 60 : (s.gap ?? 60),
                     // What a finished task left on the bot is fought out, not the spot: no next monster of the area is picked.
                     ...(r.leftover(v) && { onlyAttackers: true }),
+                    // A dungeon's strays (wild dogs) are fought back as they come, whatever the target.
+                    fightBack: s.ladder?.fightBack === true,
                     ...prayerParams(s.attack, v),
                 };
             },
@@ -372,7 +390,8 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                     const cur = r.spotOf(v);
                     return inCombat(v) && !r.attackerNear(v) && !r.mustFlee(v) && !(cur && r.fightOn(cur, v));
                 },
-                until: v => !inCombat(v),
+                // Also an attacker arriving (the demons of a dungeon respawn and come at the bot): the finish fight takes it on.
+                until: v => !inCombat(v) || r.attackerNear(v),
             },
         ),
     );
@@ -386,9 +405,15 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                     const isle = r.isleHere(v);
                     const s = r.spotOf(v);
                     return (
-                        isle !== undefined && v.floor === 0 && !inCombat(v) && !(s?.isle === isle && r.fightOn(s, v))
+                        isle !== undefined &&
+                        v.floor === 0 &&
+                        !inCombat(v) &&
+                        // The entry just clicked: the payment is spent and the teleport not landed.
+                        !entryPending(v) &&
+                        !(s?.isle === isle && r.fightOn(s, v))
                     );
                 },
+                onFail: 'retry',
                 maxFails: 3,
             }),
         );
@@ -410,12 +435,67 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                 },
             ),
         );
+    if (ferried) {
+        const spotLadder = (v: PlanView) => r.spotOf(v)?.ladder;
+        phases.push(
+            // The entry clicked, its teleport not landed yet.
+            phase(
+                wait,
+                { ticks: ENTRY_TICKS },
+                {
+                    name: AWAIT_PHASE,
+                    // Again while the teleport has not landed (`maxWaits` bounds it): the entry is pending, so no second payment or click.
+                    when: v => entryPending(v) && r.isleHere(v) !== undefined,
+                    until: v => r.ladderHere(v) !== undefined,
+                },
+            ),
+            // The points the flick drains are the fight's food: topped up at the mainland's altar before sailing.
+            phase(
+                interact,
+                v => {
+                    const a = place(spotLadder(v)!.altar!).at({ tolerance: 2 });
+                    return { target: 'loc' as const, name: '^Altar$', option: '^Pray-at$', at: a };
+                },
+                { name: ALTAR_PHASE, when: r.altarDue, onFail: 'continue', maxFails: 2 },
+            ),
+            // Saniboch takes the fee each entry (entering clears it): once per entry, with the pack's coins for it.
+            phase(
+                interact,
+                v => {
+                    const f = spotLadder(v)!.fee!;
+                    return { target: 'npc' as const, name: f.npc, option: f.option, expect: f.expect, at: f.at };
+                },
+                {
+                    name: PAY_PHASE,
+                    when: v => {
+                        const l = spotLadder(v);
+                        return (
+                            l?.fee !== undefined &&
+                            r.wantsIsland(v) &&
+                            v.count('paid') <= v.count('entered') &&
+                            !v.lastFailed(PAY_PHASE) &&
+                            !entryPending(v)
+                        );
+                    },
+                    counts: res => (res.status === 'done' ? ['paid'] : []),
+                    onFail: 'continue',
+                    maxFails: 2,
+                },
+            ),
+        );
+    }
     // The dungeons the walker cannot plan into: leave when nothing there is left to fight, enter with a rope used on the entrance first.
     if (r.ladders.length) {
         const ladderOf = (v: PlanView) => r.ladderHere(v) ?? r.spotOf(v)?.ladder;
         const enterNow = (v: PlanView) => {
             const s = r.spotOf(v);
-            return s?.ladder !== undefined && r.ladderHere(v) === undefined && r.fightOn(s, v);
+            // Beyond a ship the way in starts on the island (`sail-in` brings the bot there).
+            return (
+                s?.ladder !== undefined &&
+                r.ladderHere(v) === undefined &&
+                r.fightOn(s, v) &&
+                (s.isle === undefined || (r.isleHere(v) === s.isle && deckLeg(r.isles, v) === undefined))
+            );
         };
         const stayNow = (v: PlanView) => {
             const s = r.spotOf(v);
@@ -478,7 +558,15 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                         at: { ...l.top, level: 0, tolerance: 1 },
                     };
                 },
-                { name: 'enter-ladder', when: enterNow, maxFails: 4 },
+                {
+                    name: ENTER_PHASE,
+                    // Not again while the entry's teleport is landing (`await-entry`): a second payment would be asked for.
+                    when: v => enterNow(v) && !entryPending(v),
+                    counts: (res, v) =>
+                        res.status === 'done' ? ['entered', r.entriesKey(v.slayer?.key ?? '', v)] : [],
+                    onFail: 'retry',
+                    maxFails: 4,
+                },
             ),
         );
     }
@@ -583,10 +671,12 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                               s?.isle !== undefined &&
                               r.fightOn(s, v) &&
                               r.isleHere(v) === undefined &&
-                              deckLeg(r, v) === undefined &&
+                              r.ladderHere(v) === undefined &&
+                              deckLeg(r.isles, v) === undefined &&
                               !inCombat(v)
                           );
                       },
+                      onFail: 'retry',
                       maxFails: 3,
                   }),
               ]
@@ -645,6 +735,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             finisher: s.finisher === true,
             area: s.area,
             maxLevelGap: s.gap ?? 60,
+            fightBack: s.ladder?.fightBack === true,
             respawnWaitTicks: s.respawn ?? 0,
             // The completion message ends the run `done`; `until` below is the backstop for a plan that started with it said.
             stopOnTaskComplete: true,

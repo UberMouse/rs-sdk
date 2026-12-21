@@ -7,6 +7,7 @@
 export {
     BAG_OF_SALT,
     type BankId,
+    BRIMHAVEN_SPOTS,
     CHAELDAR_SPOTS,
     EARMUFFS,
     FREMENNIK_SPOTS,

@@ -1,0 +1,173 @@
+{
+    "name": "slayer-brimhaven-greater-demons",
+    "purpose": "Slayer Chaeldar start for the Brimhaven Dungeon, a greater demons task x14 (394=14, 395=29): at Chaeldar in Zanaris (3212,9553), Lost City and Priest in Peril done, the main account's levels (Att/Str/Def/HP 99, Prayer 88, Slayer 71, combat 124), Dramen staff worn, Dragon longsword + Enchanted gem + 500 coins in the pack, bank 150 swordfish + 20000 coins + a Bronze and a Steel axe. Tests the slayer-chaeldar plan's Brimhaven Dungeon spots: restock coins and axe, altar, Ardougne ship, Saniboch, fight, back to Chaeldar.",
+    "source": {
+        "kind": "generated",
+        "spec": {
+            "position": {
+                "x": 3212,
+                "z": 9553,
+                "level": 0
+            },
+            "skills": {
+                "Attack": 99,
+                "Strength": 99,
+                "Defence": 99,
+                "Hitpoints": 99,
+                "Prayer": 88,
+                "Slayer": 71,
+                "Woodcutting": 99,
+                "Agility": 99,
+                "Ranged": 99,
+                "Magic": 45
+            },
+            "inventory": [
+                {
+                    "id": 995,
+                    "count": 500
+                },
+                {
+                    "id": 4155,
+                    "count": 1
+                },
+                {
+                    "id": 1305,
+                    "count": 1
+                }
+            ],
+            "equipment": [
+                {
+                    "id": 772,
+                    "count": 1,
+                    "slot": 3
+                }
+            ],
+            "bank": [
+                {
+                    "id": 373,
+                    "count": 150
+                },
+                {
+                    "id": 995,
+                    "count": 20000
+                },
+                {
+                    "id": 1351,
+                    "count": 1
+                },
+                {
+                    "id": 1353,
+                    "count": 1
+                }
+            ],
+            "varps": {
+                "147": 6,
+                "302": 61,
+                "394": 14,
+                "395": 29
+            }
+        }
+    },
+    "sha1": "5038d2f45471465b185090c40b011c5cf1a47100",
+    "createdAt": "2026-12-21T10:21:41.541Z",
+    "saveVersion": 6,
+    "summary": {
+        "position": {
+            "x": 3212,
+            "z": 9553,
+            "level": 0
+        },
+        "levels": {
+            "Attack": 99,
+            "Defence": 99,
+            "Strength": 99,
+            "Hitpoints": 99,
+            "Ranged": 99,
+            "Prayer": 88,
+            "Magic": 45,
+            "Woodcutting": 99,
+            "Agility": 99,
+            "Slayer": 71
+        },
+        "inventory": [
+            {
+                "id": 995,
+                "name": "coins",
+                "count": 500
+            },
+            {
+                "id": 4155,
+                "name": "slayer_gem",
+                "count": 1
+            },
+            {
+                "id": 1305,
+                "name": "dragon_longsword",
+                "count": 1
+            }
+        ],
+        "worn": [
+            {
+                "id": 772,
+                "name": "dramen_staff",
+                "count": 1
+            }
+        ],
+        "bank": [
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 150
+            },
+            {
+                "id": 995,
+                "name": "coins",
+                "count": 20000
+            },
+            {
+                "id": 1351,
+                "name": "bronze_axe",
+                "count": 1
+            },
+            {
+                "id": 1353,
+                "name": "steel_axe",
+                "count": 1
+            }
+        ],
+        "varps": {
+            "4": -1,
+            "9": -1,
+            "13": -1,
+            "16": -1,
+            "28": -1,
+            "41": -1,
+            "54": -1,
+            "55": -1,
+            "56": -1,
+            "64": -1,
+            "104": -1,
+            "119": -1,
+            "120": -1,
+            "121": -1,
+            "123": -1,
+            "126": -1,
+            "147": 6,
+            "163": -1,
+            "181": -1,
+            "205": -1,
+            "209": -1,
+            "217": -1,
+            "218": -1,
+            "257": -1,
+            "275": -1,
+            "276": -1,
+            "281": 1000,
+            "284": -1,
+            "302": 61,
+            "394": 14,
+            "395": 29
+        },
+        "ironman": null
+    }
+}
