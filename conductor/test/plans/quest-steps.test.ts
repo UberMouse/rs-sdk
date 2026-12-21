@@ -26,6 +26,7 @@ import {
     search as searchPhase,
     stairs as stairsPhase,
     talkTo,
+    talkUse,
     tile,
     walk,
     wear as wearPhase,
@@ -74,6 +75,7 @@ import {
     total,
     up,
     use,
+    useEach,
     wear,
     who,
     talk,
@@ -416,6 +418,27 @@ describe('each step kind compiles to its builder call', () => {
             interactUse('u', '^Ana in a barrel$', '^Winch bucket$', at(3292, 9421, 2), undefined, undefined, {
                 choices: ['Yes please'],
             }),
+        );
+    });
+    test('skip: true continues with no failure limit; a RegExp who is not anchored', () => {
+        same(build(cont('d', { skip: true })), dialog('d', undefined, { onFail: 'continue' }));
+        expect(who(/Student/, [3363, 3397, 1, 0])).toEqual({
+            npc: 'Student',
+            at: { x: 3363, z: 3397, level: 0, tolerance: 1 },
+        } as object);
+    });
+    test("unreachable rides with the loc options; useEach is talk's use on a loc", () => {
+        same(
+            build(op('o', 'Lever', 'Pull', undefined, { on: [2671, 9804], unreachable: true, skip: 25 })),
+            locOp('o', '^Lever$', '^Pull$', undefined, undefined, F(25), { tile: tile(2671, 9804), unreachable: true }),
+        );
+        same(
+            build(useEach('w', ['Knife', 'Knife'], 'Web', undefined, { on: [2654, 9766], skip: 25 })),
+            talkUse('w', ['^Knife$', '^Knife$'], '^Web$', tile(2654, 9766), undefined, undefined, F(25)),
+        );
+        same(
+            build(useEach('b', ['Lever'], 'Lever bracket', [2672, 9805], 'Lever')),
+            talkUse('b', ['^Lever$'], '^Lever bracket$', undefined, at(2672, 9805), v => lib.has(v, 'Lever')),
         );
     });
     test('a RegExp name is its source, not anchored', () => {

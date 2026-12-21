@@ -24,6 +24,7 @@ import {
     search as searchPhase,
     stairs as stairsPhase,
     talkTo,
+    talkUse,
     tile,
     walk,
     wear as wearPhase,
@@ -174,7 +175,8 @@ const tl = (t: TileIn | undefined): Tile | undefined =>
 const rx = (s: string | RegExp) =>
     typeof s !== 'string' ? s.source : s.startsWith('^') ? s : `^${s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`;
 /** An NPC to talk to: `who('Brundt the Chieftain', [2659, 3669, 3])`; `extra` rides along (`{ option }`). */
-export const who = (npc: string, spot: Spot, extra?: object) => ({ npc: rx(npc), at: sp(spot) as At, ...extra }) as Who;
+export const who = (npc: string | RegExp, spot: Spot, extra?: object) =>
+    ({ npc: rx(npc), at: sp(spot) as At, ...extra }) as Who;
 
 // ---- steps ----
 
@@ -193,7 +195,8 @@ type Steps = readonly (Step | readonly Step[])[];
 /** What every step takes: its own condition, its fails (`skip` = `F(n)`, `max` = `{ maxFails: n }`), phase options. */
 export interface O {
     if?: If;
-    skip?: number;
+    /** `F(n)`; `true` is `{ onFail: 'continue' }` with no failure limit. */
+    skip?: number | true;
     max?: number;
     until?: Predicate;
     settle?: boolean;
@@ -206,7 +209,14 @@ const conj = (cs: readonly Cond[]): Predicate | undefined =>
 /** The `when` and options of a step's phases; `extra` stage conditions go after the step's own. */
 function resolve(c: Ctx, o: O = {}, extra: readonly Cond[] = []) {
     if (o.skip !== undefined && o.max !== undefined) throw new Error('a step sets skip or max, not both');
-    const fails = o.skip !== undefined ? F(o.skip) : o.max !== undefined ? { maxFails: o.max } : c.fails;
+    const fails =
+        o.skip === true
+            ? ({ onFail: 'continue' } as const)
+            : o.skip !== undefined
+              ? F(o.skip)
+              : o.max !== undefined
+                ? { maxFails: o.max }
+                : c.fails;
     const opts: Opts = { ...fails };
     if (o.until) opts.until = o.until;
     if (o.settle !== undefined) opts.settle = o.settle;
@@ -282,13 +292,14 @@ const dropOf = (list: readonly (string | { item: string; count?: number })[], an
 // Every kind below is `kind(name, ...arguments, when?, options?)`: `when` is an `If` (a function, a list, an item
 // name), and a plain object in its place is the options. `ch` are dialog choices, `on` the loc's tile.
 type OnTile = O & { on?: TileIn };
-type LocO = O & { on?: TileIn; ch?: string[]; expect?: string };
+type LocO = O & { on?: TileIn; ch?: string[]; expect?: string; unreachable?: boolean };
 const locExtra = (x: LocO) =>
-    x.on || x.ch || x.expect
+    x.on || x.ch || x.expect || x.unreachable
         ? {
               ...(x.on ? { tile: tl(x.on) } : {}),
               ...(x.ch ? { choices: x.ch } : {}),
               ...(x.expect ? { expect: x.expect } : {}),
+              ...(x.unreachable ? { unreachable: true } : {}),
           }
         : undefined;
 
@@ -343,6 +354,15 @@ export const use = (
     w?: If | LocO,
     o?: LocO,
 ): Step => st(w, o, (x, when, opts) => interactUse(name, rx(item), rx(loc), sp(spot), when, opts, locExtra(x)));
+/** Use each of the pack items `list` (repeats allowed) on the loc `loc`, the one on `on` when given, from `spot`. */
+export const useEach = (
+    name: string,
+    list: readonly (string | RegExp)[],
+    loc: string | RegExp,
+    spot?: Spot,
+    w?: If | OnTile,
+    o?: OnTile,
+): Step => st(w, o, (x, when, opts) => talkUse(name, list.map(rx), rx(loc), tl(x.on), sp(spot), when, opts));
 /** Use one pack item on another: `a` on `on`, making `product` when given; `at` a spot to stand at. */
 export const mix = (
     name: string,
@@ -414,7 +434,7 @@ export const give = (name: string, npc: string, it: string, spot: Spot, w?: If |
     );
 export const eat = (name: string, food: string, w?: If | O, o?: O): Step =>
     st(w, o, (_, when, opts) => eatPhase(name, food, when, opts));
-export const wear = (name: string, gear: string[], w?: If | O, o?: O): Step =>
+export const wear = (name: string, gear: Parameters<typeof wearPhase>[1], w?: If | O, o?: O): Step =>
     st(w, o, (_, when, opts) => wearPhase(name, gear, when, opts));
 /** Drop pack items: names (anchored), or `{ item, count }`. */
 export const drop = (
