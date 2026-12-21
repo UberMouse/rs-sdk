@@ -8,7 +8,6 @@
 // Temple (underground x 2880-2950): the 146 half (z>=9344) holds the rubble to the 145 half (z<9344) with the gallows (Zadimus corpse),
 // the sacks (crumpled scroll) and the loose rocks (tattered scroll). The raft table is never touched (one failed roll kills it).
 import { chebyshev } from '@conductor/lib/util';
-import { at, itemOp, F } from '@conductor/plans/lib/phases';
 import { progressFlags } from '@conductor/plans/lib/quest-plan';
 import {
     all,
@@ -20,6 +19,7 @@ import {
     give,
     go,
     inv,
+    item,
     just,
     lastDone,
     mix,
@@ -30,10 +30,9 @@ import {
     posX,
     posZ,
     questSteps,
-    raw,
+    ran,
     saidLine,
     stage,
-    staged,
     started,
     tally,
     task,
@@ -51,6 +50,7 @@ import prayer from '@conductor/tasks/prayer';
 import type { z } from 'zod/v4';
 
 const ID = 'zombiequeen';
+const on = started(ID);
 const surface = posZ.lt(6000);
 const temple = all(posX.gt(2870), posX.lt(2960), posZ.ge(9270), posZ.lt(9420));
 const temple146 = all(temple, posZ.ge(9344));
@@ -63,50 +63,36 @@ const undeadClose: Cond = v =>
     v.state.nearbyNpcs.some(n => /^Undead One$/i.test(n.name) && chebyshev(n, { x: px(v), z: pz(v) }) <= 7);
 const nazastarool: Cond = v => nearNpc(v, /^Nazastarool$/i);
 
-const [corpse, key, shard, zbones, tatt, crum, pommel, bbeads] = [
-    'Rashiliya corpse',
-    'Bone key',
-    'Bone shard',
-    'Zadimus corpse',
-    'Tattered scroll',
-    'Crumpled scroll',
-    'Sword pommel',
-    'Bone beads',
-].map(item => inv(item));
+const corpse = inv('Rashiliya corpse');
+const key = inv('Bone key');
+const shard = inv('Bone shard');
+const zbones = inv('Zadimus corpse');
+const tatt = inv('Tattered scroll');
+const crum = inv('Crumpled scroll');
+const pommel = inv('Sword pommel');
+const bbeads = inv('Bone beads');
 const beadsHeld = tally(v => v.inv('Beads of the dead') + (wornBeads(v) ? 1 : 0));
 // the Bervirius tomb was visited once the pommel (or what it became) is held
-const bervDone = total(pommel!, bbeads!, beadsHeld).some;
-const keyOrShard = total(key!, shard!, zbones!);
+const bervDone = total(pommel, bbeads, beadsHeld).some;
+const keyOrShard = total(key, shard, zbones);
 
 // On the mainland with the crawl into Bervirius' tomb still to do: the rocks at (2794,2979) are climbed west (Agility 15, a fall
 // puts the bot back east), then the log bridge (2776-2781,2979) leads to Cairn Isle; the crawl rocks stand at (2762,2990) on its north edge.
 const needCrawl = all(
     surface,
-    tatt!.some,
-    crum!.some,
-    any(all(not(bervDone), keyOrShard.some, corpse!.none), corpse!.some),
+    tatt.some,
+    crum.some,
+    any(all(not(bervDone), keyOrShard.some, corpse.none), corpse.some),
 );
 const MOUND = [2921, 2999, 2] as const;
 const carved = nearLoc(/^Carved doors$/);
 const fissure = nearLoc(/^Fissure$/);
 const made = saidLine(/made out of bone/i);
-const readOnce = (name: string, re: string, has: Count) =>
-    raw(c =>
-        itemOp(
-            name,
-            re,
-            '^Read$',
-            staged(
-                c,
-                has.some,
-                not(temple),
-                v => v.runs(name) === 0,
-                v => v.runs('leave-bank') > 0,
-            ),
-            F(3),
-            { choices: ['Yes please'] },
-        ),
-    );
+const readOnce = (name: string, scroll: string, has: Count) =>
+    item(name, scroll, 'Read', [has.some, not(temple), ran(name).none, ran('leave-bank').some], {
+        skip: 3,
+        ch: ['Yes please'],
+    });
 const MELEE = {
     skill: 'Strength',
     allowMaxed: true,
@@ -126,26 +112,26 @@ export default questSteps(ID, {
     // The quest tab, the scrolls, bones and keys of the quest in order, and the place under Shilo; the coins and food are not progress.
     progress: v =>
         `${progressFlags(v, ID, [
-            ['tattered', tatt!.some],
-            ['crumpled', crum!.some],
-            ['zadimus', zbones!.some],
-            ['shard', shard!.some],
-            ['key', key!.some],
-            ['corpse', corpse!.some],
-            ['pommel', pommel!.some],
-            ['bone-beads', bbeads!.some],
+            ['tattered', tatt.some],
+            ['crumpled', crum.some],
+            ['zadimus', zbones.some],
+            ['shard', shard.some],
+            ['key', key.some],
+            ['corpse', corpse.some],
+            ['pommel', pommel.some],
+            ['bone-beads', bbeads.some],
             ['beads', beadsHeld.some],
             ['berv', bervDone],
         ])}|${temple(v) ? 'temple' : berv(v) ? 'berv-cave' : rash(v) ? 'tomb' : onIsle(v) ? 'isle' : ''}`,
     steps: [
         // Rashiliyia's undead roam the temple and attack on sight: finish them before any dialog is needed.
-        fight('undead', 'Undead One', [2915, 9330, 45], [temple, undeadClose, tally(v => v.runs('undead')).lt(8)], {
+        fight('undead', 'Undead One', [2915, 9330, 45], [temple, undeadClose, ran('undead').lt(8)], {
             skip: 6,
             until: not(undeadClose),
             p: { ...MELEE, respawnWaitTicks: 3 },
         }),
-        readOnce('read-crumpled', '^Crumpled scroll$', crum!),
-        readOnce('read-tattered', '^Tattered scroll$', tatt!),
+        readOnce('read-crumpled', 'Crumpled scroll', crum),
+        readOnce('read-tattered', 'Tattered scroll', tatt),
         // The waterfall puts the bot on a stepping-stone bank at (2928,2947) the walker cannot route from; the mound side it can.
         go('leave-bank', [2921, 2997], any(all(surface, posX.gt(2900), posZ.lt(2960)), lastDone('waterfall')), {
             skip: 6,
@@ -167,7 +153,7 @@ export default questSteps(ID, {
         ),
         // --- the end: the corpse on the Bervirius dolmen ---
         stage(
-            corpse!.some,
+            corpse.some,
             use('lay-to-rest', 'Rashiliya corpse', 'Tomb dolmen', [2766, 9364, 2], berv),
             op('corpse-crawl', 'Well stacked rocks', 'Search', [2762, 2988, 2], surface, {
                 skip: 8,
@@ -192,11 +178,11 @@ export default questSteps(ID, {
                 'prayer-off',
                 prayer,
                 { off: ['Protect from Melee'] },
-                [corpse!.some, tally(v => v.runs('nazastarool')).some, tally(v => v.runs('prayer-off')).none],
+                [corpse.some, ran('nazastarool').some, ran('prayer-off').none],
                 { bare: true },
             ),
             stage(
-                corpse!.none,
+                corpse.none,
                 op(
                     'dolmen',
                     'Tomb dolmen',
@@ -220,7 +206,7 @@ export default questSteps(ID, {
         ),
         // --- the hidden doors on the surface ---
         stage(
-            [surface, key!.some, wornBeads],
+            [surface, key.some, wornBeads],
             op('enter-tomb', 'Hillside entrance', 'Enter', [2916, 3094, 2], nearLoc(/^Hillside entrance$/)),
             use('unlock', 'Bone key', 'Carved doors', [2916, 3094, 2], carved),
             op('reveal-key', 'Palm tree', 'Search', [2915, 3095], not(nearLoc(/^(Carved doors|Hillside entrance)$/)), {
@@ -229,25 +215,26 @@ export default questSteps(ID, {
         ),
         // --- crafting on the surface ---
         wear('wear-beads', ['Beads of the dead'], 'Beads of the dead', { skip: 2 }),
-        mix('craft-key', 'Chisel', 'Bone shard', /Bone key/, [shard!.some, key!.none, made], { skip: 2 }),
+        mix('craft-key', 'Chisel', 'Bone shard', /Bone key/, [shard.some, key.none, made], { skip: 2 }),
         stage(
-            [surface, shard!.some, key!.none, bervDone, not(made)],
+            [surface, shard.some, key.none, bervDone, not(made)],
             op('search-door', 'Carved doors', 'Search', [2916, 3094, 2], carved),
             op('reveal-look', 'Palm tree', 'Search', [2915, 3095], not(carved), { on: [2915, 3092] }),
         ),
-        mix('craft-beads', 'Bronze wire', 'Bone beads', /Beads of the dead/, [bbeads!.some, 'Bronze wire'], {
+        mix('craft-beads', 'Bronze wire', 'Bone beads', /Beads of the dead/, [bbeads.some, 'Bronze wire'], {
             skip: 2,
         }),
-        mix('craft-pommel', 'Chisel', 'Sword pommel', /Bone beads/, pommel!.some, { skip: 2 }),
-        raw(
-            itemOp(
-                'bury',
-                '^Zadimus corpse$',
-                '^Bury$',
-                v => zbones!(v) > 0 && surface(v) && bervDone(v) && !dialogOpen(v) && !just('bury', 'bury-continue')(v),
-                F(3),
-                { at: at(2796, 3088), expect: 'released me|torture|apparition' },
-            ),
+        mix('craft-pommel', 'Chisel', 'Sword pommel', /Bone beads/, pommel.some, { skip: 2 }),
+        item(
+            'bury',
+            'Zadimus corpse',
+            'Bury',
+            [zbones.some, surface, bervDone, not(dialogOpen), not(just('bury', 'bury-continue'))],
+            {
+                skip: 3,
+                at: [2796, 3088],
+                expect: 'released me|torture|apparition',
+            },
         ),
         // Zadimus' ghost speaks a few pages after the bury; the dialog is cleared before anything else is chosen.
         cont('bury-continue', just('bury'), { skip: 4 }),
@@ -262,7 +249,7 @@ export default questSteps(ID, {
             'Well stacked rocks',
             'Search',
             [2762, 2988, 2],
-            [surface, tatt!.some, crum!.some, not(bervDone), corpse!.none, keyOrShard.some],
+            [surface, tatt.some, crum.some, not(bervDone), corpse.none, keyOrShard.some],
             {
                 skip: 8,
                 ch: ['Yes Please'],
@@ -270,7 +257,7 @@ export default questSteps(ID, {
         ),
         // --- the temple ---
         stage(
-            [crum!.some, tatt!.some, keyOrShard.some],
+            [crum.some, tatt.some, keyOrShard.some],
             op('waterfall', 'Waterfall rocks', 'Search', [2938, 9349, 2], [temple146, not(just('waterfall'))], {
                 skip: 6,
                 ch: ['follow the path'],
@@ -279,23 +266,18 @@ export default questSteps(ID, {
         ),
         stage(
             temple145,
-            op('loose-rocks', 'Loose rocks', 'Search', [2885, 9319, 2], tatt!.none, { skip: 8, ch: ['quite sure'] }),
-            op('sacks', 'Old sacks', 'Search', [2939, 9287, 2], crum!.none),
+            op('loose-rocks', 'Loose rocks', 'Search', [2885, 9319, 2], tatt.none, { skip: 8, ch: ['quite sure'] }),
+            op('sacks', 'Old sacks', 'Search', [2939, 9287, 2], crum.none),
             op('gallows', 'Ancient gallows', 'Search', [2934, 9327, 2], keyOrShard.none, {
                 ch: ['may find something'],
             }),
         ),
-        op(
-            'rubble-in',
-            'Cave in',
-            'Search',
-            [2887, 9371, 2],
-            [temple146, any(keyOrShard.none, crum!.none, tatt!.none)],
-            { ch: ['wriggle'] },
-        ),
+        op('rubble-in', 'Cave in', 'Search', [2887, 9371, 2], [temple146, any(keyOrShard.none, crum.none, tatt.none)], {
+            ch: ['wriggle'],
+        }),
         // --- the mound and the fissure ---
         stage(
-            [surface, started(ID)],
+            [surface, on],
             op(
                 'enter-fissure',
                 'Fissure',
@@ -312,14 +294,9 @@ export default questSteps(ID, {
         ),
         // the fissure appears a few ticks after the dig starts: wait at the mound, then the light is tried again
         go('dig-wait', [2921, 2997], ['Lit candle', just('light', 'dig-wait')], { max: 3, tol: 3 }),
-        use(
-            'dig',
-            'Spade',
-            'Mound of earth',
-            MOUND,
-            [surface, started(ID), 'Lit candle', not(fissure), not(just('dig'))],
-            { max: 3 },
-        ),
+        use('dig', 'Spade', 'Mound of earth', MOUND, [surface, on, 'Lit candle', not(fissure), not(just('dig'))], {
+            max: 3,
+        }),
         // fallbacks so a `continue` failure of a retried crawl or climb is followed by a retry, not by "no phase applies"
         go('isle-wait', [2763, 2988], [surface, onIsle], { max: 3, tol: 2 }),
         go('berv-wait', [2765, 9374], berv, { max: 3, tol: 1 }),
