@@ -611,6 +611,51 @@ describe('combat: style and equipment', () => {
         expect(r.steps).toEqual(['equip', 'fight']);
     });
 
+    /** The unstrung bow shares the strung one's name and has no Wield option; it sits first in the pack. */
+    const bowsWorld = (strung: boolean) => {
+        const w = coop.build();
+        const inventory = [
+            { slot: 0, id: 72, name: 'Magic shortbow', count: 1, optionsWithIndex: [] },
+            ...(strung
+                ? [{ slot: 1, id: 861, name: 'Magic shortbow', count: 1, optionsWithIndex: sword.options }]
+                : []),
+        ];
+        return { ...w, inventory };
+    };
+
+    test('with an unstrung and a strung bow of one name, wields the strung one', async () => {
+        const r = await simulate(combat, {
+            params: { ...PARAMS, weapon: 'Magic shortbow' },
+            timeline: [bowsWorld(true), ...kill(coop.equipment({ name: 'Magic shortbow', id: 861 })).slice(1)],
+            stops: xp(25),
+        });
+        expect(r.result.reason).toBe('reached +25 Attack xp');
+        expect(r.commands[0]).toMatchObject({ action: { type: 'useInventoryItem', slot: 1 } });
+    });
+
+    test('with only the unstrung bow, preflight refuses it and sends nothing', async () => {
+        const r = await simulate(combat, {
+            params: { ...PARAMS, weapon: 'Magic shortbow' },
+            timeline: [bowsWorld(false), { ...bowsWorld(false), tick: 1 }],
+        });
+        expect(r.result.reason).toBe(
+            'preflight: Magic shortbow in the inventory is unstrung (no Wield option) and none is worn',
+        );
+        expect(r.sends).toEqual([]);
+    });
+
+    test('a `wear` item with no equip option fails at once and sends nothing', async () => {
+        const w = coop.inv('Rope', 1, { id: 954, options: [] });
+        const r = await simulate(combat, {
+            params: { ...PARAMS, wear: ['Rope'] },
+            timeline: [w.build(), w.tick(1).build()],
+        });
+        expect(r.result.reason).toBe(
+            'equip: cannot equip Rope: No equip option on Rope: it cannot be worn (an unstrung bow shares its name with the strung one)',
+        );
+        expect(r.sends).toEqual([]);
+    });
+
     test('a weapon that never wields fails after three tries', async () => {
         const r = await simulate(combat, {
             params: { ...PARAMS, weapon: 'Bronze sword' },

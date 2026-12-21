@@ -366,7 +366,8 @@ const item = (slot: number, name: string, count: number): InventoryItem => ({
     id: 10_000 + (hash(name) % 10_000),
     name,
     count,
-    optionsWithIndex: [],
+    // a bow with no Wield option is an unstrung one, which `held` skips (lib/items.ts): a synthetic bow is a strung one
+    optionsWithIndex: [{ text: 'Wield', opIndex: 2 }],
 });
 
 const countFor = (rng: Rng, p: Pools) =>

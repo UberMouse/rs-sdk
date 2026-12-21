@@ -19,7 +19,7 @@ import {
 import { attackers, foodCount, isUnlockPage } from '../lib/interrupts';
 import { COMBAT_SPELLS } from '../lib/spells';
 import { defineTask, type Outcome } from '../lib/task';
-import { carried, held, worn } from '../lib/items';
+import { carried, findEquippable, held, isUnwearableTwin, worn } from '../lib/items';
 import { exactName, findSkill } from '../lib/util';
 import { MAX_XP } from '../lib/xp';
 import { questProgress } from '../lib/quests';
@@ -304,7 +304,11 @@ export default defineTask({
         const s = ctx.state();
         const p = ctx.params;
         for (const item of [p.weapon, p.shield, p.ammo, ...p.wear]) {
-            if (item && !held(s, item)) return `${item} is neither worn nor in the inventory`;
+            if (!item || held(s, item)) continue;
+            const unstrung = s.inventory.some(i => exactName(item).test(i.name) && isUnwearableTwin(i));
+            return unstrung
+                ? `${item} in the inventory is unstrung (no Wield option) and none is worn`
+                : `${item} is neither worn nor in the inventory`;
         }
         if (!p.finisher && finisherFor(p.target))
             return `${p.target} is finished by item (${finisherFor(p.target)?.item}): set \`finisher: true\``;
@@ -414,7 +418,7 @@ export default defineTask({
                     // Fresh state per item: equipping the weapon may have moved the shield's slot.
                     const s = ctx.state();
                     if (!n || (worn(s, n) && n !== ammo)) continue;
-                    const item = s.inventory.find(i => exactName(n).test(i.name));
+                    const item = findEquippable(s, n);
                     if (!item) continue;
                     const r = yield* equip(ctx, item);
                     if (r.ok) {
@@ -425,6 +429,8 @@ export default defineTask({
                             };
                         continue;
                     }
+                    // An item with no equip option (an unstrung bow) never will: fail now, not after the streak.
+                    if (r.reason === 'no-option') return { fail: `cannot equip ${n}: ${r.message}` };
                     const failed = EQUIP_FAILS.missWith(ctx, `cannot equip ${n}: ${r.message}`);
                     if (failed) return failed;
                 }

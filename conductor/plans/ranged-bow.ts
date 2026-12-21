@@ -9,10 +9,8 @@ const UNSTRUNG_MAGIC_SHORTBOW = 72;
 const SEERS_BANK = { x: 2726, z: 3495, radius: 3, level: 0 };
 const unstrung = (v: PlanView) =>
     v.state.inventory.filter(i => i.id === UNSTRUNG_MAGIC_SHORTBOW).reduce((n, i) => n + i.count, 0);
-/** The bow is made once it is held strung: the strung and the unstrung bow share a name, the unstrung one has its own id. */
-const strungBow = (v: PlanView) =>
-    v.state.inventory.filter(i => /^magic shortbow$/i.test(i.name) && i.id !== UNSTRUNG_MAGIC_SHORTBOW).length +
-    v.state.equipment.filter(i => /^magic shortbow$/i.test(i.name)).length;
+/** The bow is made once it is held strung: `held` skips the unstrung bow that shares its name. */
+const strungBow = (v: PlanView) => v.held(/^magic shortbow$/i);
 
 export default definePlan({
     name: 'ranged-bow',

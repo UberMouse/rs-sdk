@@ -835,6 +835,18 @@ describe('bank: kit', () => {
         expect(r.result.inventoryDelta).toEqual({ Coins: 80, 'Steel axe': 1 });
     });
 
+    test("an unstrung bow in the pack (the strung one's name) is not the bow held: the banked one is withdrawn", async () => {
+        const bows = bankReact([{ name: 'Magic shortbow', count: 1, id: 861 }]);
+        const w = standing.inv('Magic shortbow', 1, { options: [], id: 72 });
+        const r = await simulate(bank, {
+            params: { kit: [{ item: '^Magic shortbow$' }] },
+            timeline: w.series(1),
+            react: bows,
+        });
+        expect(r.result.status).toBe('done');
+        expect(sentAs(r, 'withdraw Magic shortbow')).toHaveLength(1);
+    });
+
     test('a worn item counts as held', async () => {
         const r = await run([{ item: AXE }], standing.equipment({ name: 'Rune axe', id: 1359 }));
         expect(r.result.status).toBe('done');

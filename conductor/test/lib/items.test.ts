@@ -38,4 +38,31 @@ describe('items', () => {
         expect(held(s, 'Shrimps')).toBe(true);
         expect(held(s, 'Bronze')).toBe(false);
     });
+
+    describe("an unstrung bow (the strung bow's name, no equip option)", () => {
+        const bows = world()
+            .inv('Magic shortbow', 1, { options: [], id: 72 })
+            .inv('Logs', 3, { options: [] })
+            .equipment({ name: 'Shortbow' })
+            .build();
+        const strung = world()
+            .inv('Magic shortbow', 1, { options: [{ text: 'Wield', opIndex: 2 }], id: 861 })
+            .build();
+
+        test('is not the bow held, but is an item of its name and id', () => {
+            expect(countItems(bows, /^magic shortbow$/i)).toBe(1);
+            expect(heldCount(bows, /^magic shortbow$/i)).toBe(0);
+            expect(carried(bows, 'Magic shortbow')).toBe(false);
+            expect(held(bows, 'Magic shortbow')).toBe(false);
+            expect(countItemId(bows, bows.inventory[0]!.id)).toBe(1);
+        });
+
+        test('a strung bow of that name, a worn bow and an option-less item that is not a bow still count', () => {
+            expect(countItems(strung, /^magic shortbow$/i)).toBe(1);
+            expect(carried(strung, 'Magic shortbow')).toBe(true);
+            expect(heldCount(bows, /^shortbow$/i)).toBe(1);
+            expect(countItems(bows, /^logs$/i)).toBe(3);
+            expect(held(bows, 'Logs')).toBe(true);
+        });
+    });
 });

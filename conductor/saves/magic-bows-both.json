@@ -1,0 +1,84 @@
+{
+    "name": "magic-bows-both",
+    "purpose": "Ranged 60 at the Lumbridge chicken coop, pack holds an unstrung then a strung Magic shortbow (same name); tests equip picking the one with a Wield option",
+    "source": {
+        "kind": "generated",
+        "spec": {
+            "position": {
+                "x": 3231,
+                "z": 3295
+            },
+            "skills": {
+                "Ranged": 60
+            },
+            "inventory": [
+                {
+                    "id": 72,
+                    "count": 1
+                },
+                {
+                    "id": 861,
+                    "count": 1
+                }
+            ]
+        }
+    },
+    "sha1": "e3b47840da293a6de555dd338b54dec6114c47aa",
+    "createdAt": "2026-12-21T20:21:33.814Z",
+    "saveVersion": 6,
+    "summary": {
+        "position": {
+            "x": 3231,
+            "z": 3295,
+            "level": 0
+        },
+        "levels": {
+            "Hitpoints": 10,
+            "Ranged": 60
+        },
+        "inventory": [
+            {
+                "id": 72,
+                "name": "unstrung_magic_shortbow",
+                "count": 1
+            },
+            {
+                "id": 861,
+                "name": "magic_shortbow",
+                "count": 1
+            }
+        ],
+        "worn": [],
+        "bank": [],
+        "varps": {
+            "4": -1,
+            "9": -1,
+            "13": -1,
+            "16": -1,
+            "28": -1,
+            "41": -1,
+            "54": -1,
+            "55": -1,
+            "56": -1,
+            "64": -1,
+            "104": -1,
+            "119": -1,
+            "120": -1,
+            "121": -1,
+            "123": -1,
+            "126": -1,
+            "163": -1,
+            "181": -1,
+            "205": -1,
+            "209": -1,
+            "217": -1,
+            "218": -1,
+            "257": -1,
+            "275": -1,
+            "276": -1,
+            "281": 1000,
+            "284": -1
+        },
+        "ironman": null
+    }
+}

@@ -1,9 +1,17 @@
 import { describe, expect, test } from 'bun:test';
-import { auditSetup, FLICKED_FOOD_MAX, PLAN_ACCOUNT, type SetupAccount, type SetupPhase } from '../../lib/setup-audit';
+import {
+    accountOf,
+    auditSetup,
+    FLICKED_FOOD_MAX,
+    PLAN_ACCOUNT,
+    type SetupAccount,
+    type SetupPhase,
+} from '../../lib/setup-audit';
 import { definePlan, phase } from '../../lib/plan';
 import { planSetupWarnings } from '../../lib/plan-warnings';
 import combat from '../../tasks/combat';
 import bank from '../../tasks/bank';
+import { world } from '../world';
 
 const phaseOf = (p: Partial<SetupPhase>): SetupPhase => ({
     skill: 'Strength',
@@ -100,6 +108,24 @@ describe('setup audit: weapon and ammo', () => {
                 account({ levels: { attack: 30 }, bank: { 'Rune scimitar': 1 } }),
             ),
         ).not.toContain('better-weapon');
+    });
+
+    test('an unstrung bow in the pack is not suggested as the bow of its name', () => {
+        const p = phaseOf({ skill: 'Ranged', weapon: 'Oak shortbow', ammo: 'Iron arrow' });
+        const flagged = (options: { text: string; opIndex: number }[]) =>
+            codes(
+                p,
+                accountOf(
+                    world()
+                        .skill('Ranged', 70)
+                        .equipment({ name: 'Oak shortbow', id: 843 })
+                        .inv('Magic shortbow', 1, { id: 72, options })
+                        .build(),
+                    null,
+                ),
+            );
+        expect(flagged([{ text: 'Wield', opIndex: 2 }])).toContain('better-weapon');
+        expect(flagged([])).not.toContain('better-weapon');
     });
 
     test('a better arrow in numbers is flagged, a handful is not', () => {

@@ -454,12 +454,29 @@ describe('items: equip', () => {
         expect(stuck.result.reason).toMatch(/^equip: 3 tries in a row failed \(last: Failed to equip Rune scimitar/);
     });
 
+    test('with an unstrung and a strung bow of one name, wears the strung one', async () => {
+        const w = world().build();
+        const inventory = [
+            { slot: 0, id: 72, name: 'Magic shortbow', count: 1, optionsWithIndex: [] },
+            { slot: 1, id: 861, name: 'Magic shortbow', count: 1, optionsWithIndex: [{ text: 'Wield', opIndex: 2 }] },
+        ];
+        const r = await simulate(items, {
+            params: { equip: ['Magic shortbow'] },
+            timeline: [
+                { ...w, inventory },
+                { ...w, tick: 1, inventory: inventory.slice(0, 1) },
+            ],
+        });
+        expect(r.sends).toEqual(['Wield Magic shortbow']);
+        expect(r.commands[0]).toMatchObject({ action: { type: 'useInventoryItem', slot: 1 } });
+    });
+
     test('an item with no wield option fails at once', async () => {
         const r = await simulate(items, {
             params: { equip: ['Rope'] },
             timeline: [world().inv('Rope', 1, { id: 954 }).build()],
         });
-        expect(r.result.reason).toBe('equip: No equip option on Rope');
+        expect(r.result.reason).toContain('equip: No equip option on Rope');
     });
 });
 

@@ -40,7 +40,11 @@ describe('equip', () => {
     test('an item with no equip option is refused before sending', async () => {
         const logs = carrying.build().inventory[0]!;
         const { result, sends } = await runOp(carrying.series(1), ctx => equip(ctx, logs));
-        expect(result).toEqual({ ok: false, reason: 'no-option', message: 'No equip option on Logs' });
+        expect(result).toEqual({
+            ok: false,
+            reason: 'no-option',
+            message: expect.stringContaining('No equip option on Logs'),
+        });
         expect(sends).toEqual([]);
     });
 

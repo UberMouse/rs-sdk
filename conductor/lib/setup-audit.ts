@@ -21,6 +21,7 @@ import {
     type ItemData,
     type Slot,
 } from './combat-data';
+import { isUnwearableTwin } from './items';
 
 /** The params of a combat phase the audit reads. */
 export type SetupPhase = Pick<
@@ -114,7 +115,8 @@ export function accountOf(
     return {
         levels,
         worn: state.equipment.map(i => i.name),
-        inventory: state.inventory.map(i => ({ name: i.name, count: i.count })),
+        // an unstrung bow is not the bow its name says (the bank record is by name alone)
+        inventory: state.inventory.filter(i => !isUnwearableTwin(i)).map(i => ({ name: i.name, count: i.count })),
         bank,
         ...(questDone && { questDone }),
     };

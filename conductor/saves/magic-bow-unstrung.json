@@ -1,0 +1,75 @@
+{
+    "name": "magic-bow-unstrung",
+    "purpose": "Ranged 60 at the Lumbridge chicken coop, pack holds only an unstrung Magic shortbow (same name as the strung); tests equip failing at once",
+    "source": {
+        "kind": "generated",
+        "spec": {
+            "position": {
+                "x": 3231,
+                "z": 3295
+            },
+            "skills": {
+                "Ranged": 60
+            },
+            "inventory": [
+                {
+                    "id": 72,
+                    "count": 1
+                }
+            ]
+        }
+    },
+    "sha1": "ebad67d0b7086fbc7a5215f137500ad57d33cf0f",
+    "createdAt": "2026-12-21T20:21:34.116Z",
+    "saveVersion": 6,
+    "summary": {
+        "position": {
+            "x": 3231,
+            "z": 3295,
+            "level": 0
+        },
+        "levels": {
+            "Hitpoints": 10,
+            "Ranged": 60
+        },
+        "inventory": [
+            {
+                "id": 72,
+                "name": "unstrung_magic_shortbow",
+                "count": 1
+            }
+        ],
+        "worn": [],
+        "bank": [],
+        "varps": {
+            "4": -1,
+            "9": -1,
+            "13": -1,
+            "16": -1,
+            "28": -1,
+            "41": -1,
+            "54": -1,
+            "55": -1,
+            "56": -1,
+            "64": -1,
+            "104": -1,
+            "119": -1,
+            "120": -1,
+            "121": -1,
+            "123": -1,
+            "126": -1,
+            "163": -1,
+            "181": -1,
+            "205": -1,
+            "209": -1,
+            "217": -1,
+            "218": -1,
+            "257": -1,
+            "275": -1,
+            "276": -1,
+            "281": 1000,
+            "284": -1
+        },
+        "ironman": null
+    }
+}

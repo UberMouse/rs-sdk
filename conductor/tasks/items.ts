@@ -7,6 +7,7 @@ import { CONVERSE_MAX_TICKS, converse, type TalkProgress } from '../actions/talk
 import { UNEQUIP_WAIT_TICKS, unequip } from '../actions/unequip';
 import { USE_WAIT_TICKS, useItemOnItem } from '../actions/use';
 import { log, wait } from '../core/op';
+import { preferEquippable } from '../lib/items';
 import { AtSchema, matcher, patternParam, walkToSpotSilentTicks, walkToSpotStep } from '../lib/spot';
 import { failStreak } from '../lib/streak';
 import { defineTask, type TaskContext } from '../lib/task';
@@ -489,7 +490,8 @@ export default defineTask({
                     return {
                         fail: `wearing ${ctx.memory.lastOff || 'gear'}: they can't be worn together (${nameOf(want)} is still not on after ${ctx.memory.moved} put-ons)`,
                     };
-                const item = ctx.state().inventory.find(i => refMatches(want, i));
+                // An unstrung bow shares its name with the strung one: take the copy that can be worn.
+                const item = preferEquippable(ctx.state().inventory.filter(i => refMatches(want, i)));
                 if (!item) return { fail: `no ${nameOf(want)} in the inventory to wear` };
                 const before = ctx.state().equipment.map(e => e.name);
                 const worn = yield* equip(ctx, item);

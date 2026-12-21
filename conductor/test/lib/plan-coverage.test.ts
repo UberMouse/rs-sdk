@@ -50,6 +50,16 @@ describe('coverage-level-gap', () => {
         expect(coverageWarnings(def, SOURCE)).toEqual([]);
     });
 
+    test('a bow asked for with `held` is found: the synthetic bows are strung', () => {
+        const held = phase(
+            combat,
+            { target: 'Man', area, skill: 'Ranged', weapon: 'Shortbow' },
+            { name: 'held', when: v => ranged(v) < 99 && v.held('Shortbow') > 0 },
+        );
+        expect(gaps(plan([held]))).toEqual([]);
+        expect(gaps(plan([held, ...tiers(['Oak shortbow', 50, 99])]))).toEqual([]);
+    });
+
     test('a plan that starts at a floor is gap-free from it, and a hole of one level is found', () => {
         expect(gaps(plan(tiers(['Oak shortbow', 40, 99])))).toEqual([]);
         const def = plan(tiers(['Shortbow', 1, 20], ['Oak shortbow', 21, 99]));

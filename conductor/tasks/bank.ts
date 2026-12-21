@@ -1,5 +1,4 @@
 import { z } from 'zod/v4';
-import type { BotWorldState } from '../../sdk/types';
 import { deposit, OPEN_BANK_WAIT_TICKS, withBank, withdraw } from '../actions/bank';
 import { CLEANUP_CLOSE_WAIT_TICKS } from '../actions/modal';
 import { log, type Op } from '../core/op';
@@ -7,6 +6,7 @@ import { type Area, AreaSchema, refuseArea, WALK_TO_AREA_SILENT_TICKS, walkToAre
 import { accountOf } from '../lib/account';
 import { type BankSite, bankArea, nearestBank } from '../lib/banks';
 import { configName, objInfo } from '../lib/packs';
+import { heldCount } from '../lib/items';
 import { refuseOverdraw } from '../lib/preflight';
 import { matcher, patternParam } from '../lib/spot';
 import { failStreak } from '../lib/streak';
@@ -265,10 +265,6 @@ function* perform(ctx: Ctx, op: Operation): Op<string | null> {
     return `withdraw ${op.item} x${amount} failed (${r.reason}, got ${r.amountWithdrawn}): ${r.message}`;
 }
 
-/** What the pack and worn gear hold of items matching `re`. */
-const heldOf = (s: BotWorldState, re: RegExp) =>
-    countItems(s, re) + s.equipment.filter(i => re.test(i.name)).reduce((n, i) => n + i.count, 0);
-
 /**
  * The kit: each entry held short is withdrawn, the banked row with the most in stock, making room by depositing
  * one non-kit item at a time. Stateless, so an aborted step that runs it again finds what already landed in the
@@ -278,7 +274,7 @@ function* performKit(ctx: Ctx, op: Extract<Operation, { kind: 'kit' }>): Op<stri
     const protectedBy = [...op.kit.map(k => k.item), ...op.keep].map(matcher);
     for (const entry of op.kit) {
         const re = matcher(entry.item);
-        const lacks = entry.count - heldOf(ctx.state(), re);
+        const lacks = entry.count - heldCount(ctx.state(), re);
         if (lacks <= 0) continue;
         const rows = ctx.state().bank.items.filter(i => re.test(i.name));
         const row = rows.reduce<(typeof rows)[number] | undefined>(

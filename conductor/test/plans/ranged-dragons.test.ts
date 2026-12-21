@@ -1,7 +1,11 @@
 // The ranged-dragons phase choice: the best bow and arrows held, the bank before Lowe's, no walk back with nothing to shoot.
 import { describe, expect, test } from 'bun:test';
+import type { BotWorldState } from '../../../sdk/types';
+import { countItems, exactName, heldCount } from '../../lib/items';
 import type { PlanView } from '../../lib/plan';
 import plan from '../../plans/ranged-dragons';
+
+const match = (item: string | RegExp) => (typeof item === 'string' ? exactName(item) : item);
 
 interface Held {
     items?: Record<string, number>;
@@ -10,16 +14,24 @@ interface Held {
     runs?: Record<string, number>;
     free?: number;
     last?: string;
+    /** The bows in `items` are unstrung: no Wield option. */
+    unstrung?: boolean;
 }
-const view = ({ items = {}, ranged = 80, z = 9768, runs = {}, free = 10, last }: Held): PlanView => {
-    const count = (item: string | RegExp) =>
-        Object.entries(items)
-            .filter(([n]) => (typeof item === 'string' ? n.toLowerCase() === item.toLowerCase() : item.test(n)))
-            .reduce((a, [, c]) => a + c, 0);
+const view = ({ items = {}, ranged = 80, z = 9768, runs = {}, free = 10, last, unstrung }: Held): PlanView => {
+    const state = {
+        player: { worldX: 2898, worldZ: z, combat: { inCombat: false } },
+        equipment: [],
+        inventory: Object.entries(items).map(([name, n], slot) => ({
+            slot,
+            name,
+            count: n,
+            optionsWithIndex: /bow$/i.test(name) && !unstrung ? [{ text: 'Wield', opIndex: 2 }] : [],
+        })),
+    };
     return {
-        state: { player: { worldX: 2898, worldZ: z, combat: { inCombat: false } }, equipment: [] },
-        inv: count,
-        held: count,
+        state,
+        inv: (item: string | RegExp) => countItems(state as unknown as BotWorldState, match(item)),
+        held: (item: string | RegExp) => heldCount(state as unknown as BotWorldState, match(item)),
         level: () => ranged,
         runs: (name: string) => runs[name] ?? 0,
         free,
@@ -40,6 +52,12 @@ describe('ranged-dragons: what applies', () => {
         expect(phaseNames(view({ items: { ...FOOD, 'Oak shortbow': 1, 'Iron arrow': 300 } }))).toEqual([
             'fight-oak-iron',
         ]);
+    });
+
+    test("an unstrung bow (the strung one's name, no Wield option) is not a bow held", () => {
+        const items = { ...FOOD, 'Magic shortbow': 1, 'Iron arrow': 300 };
+        expect(phaseNames(view({ items, unstrung: true }))).not.toContain('fight-magic-iron');
+        expect(phaseNames(view({ items }))).toContain('fight-magic-iron');
     });
 
     test('a bow the Ranged level cannot wield is not named, the next one is', () => {

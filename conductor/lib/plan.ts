@@ -94,7 +94,7 @@ export interface PlanView {
      * can ask `v.within(AREA)`. False in a state with no player.
      */
     within(spot: { x: number; z: number; radius?: number; tolerance?: number; level?: number }): boolean;
-    /** Count in the pack plus worn, `item` as `inv` takes it. */
+    /** Count in the pack plus worn, `item` as `inv` takes it; unlike `inv`, an unstrung bow (no Wield) is not counted. */
     held(item: string | RegExp): number;
     /** Count worn, `item` as `inv` takes it. */
     worn(item: string | RegExp): number;
