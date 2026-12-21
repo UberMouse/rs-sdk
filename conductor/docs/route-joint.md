@@ -195,6 +195,7 @@ The master walks its list in order and each allowed row rolls 1/weight (`slayer_
 ## What a skeptic would attack
 
 - **No route has been run end to end.** The blocks come from different accounts, saves and tick lengths (100-210 ms), and several from one run.
+- **M's Slayer rate is out of date (2026-12-21, after b52acae2b).** conductor4 made 86.6k/gh over all its recorded ticks (Slayer 71-97), and the model in [slayer-rate.md](slayer-rate.md) gives about 94k/gh with the flick fix and 100k/gh with super potions. At 100k/gh the Slayer row falls from 116.7k to 89.9k ticks, which puts M near 354k. That is modelled: the potion gain is one pair of hellhound runs, no whole plan has run on the new code, and nothing below Slayer 71 is recorded. Nothing found supports 115.5k/gh, so Slayer alone does not beat 342,000; it needs the Snape and scale potions as well. M's tables are not re-solved yet.
 - **Slayer's 77k/gh is from conductor4 at combat 99.** Here the melee 99s are not finished when Slayer starts, which makes it slower; the flick fix and potions make it faster. Neither is in M.
 - **T is not a forecast.** Its 100k/gh Slayer and druid rates are wishes, and its 3.9k gap rests on them.
 - **Goutweed's XP per herb assumes every guam, irit and harralander gets its potion.** The chocolate supply is priced, not run; at 60 ticks a potion M loses 2.8k. Guards that punish one late tick have not met 400 ms or network jitter.
