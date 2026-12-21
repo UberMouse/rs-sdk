@@ -35,6 +35,7 @@ import {
 import { progressFlags, questPlan } from '@conductor/plans/lib/quest-plan';
 import * as view from '@conductor/plans/lib/view';
 import combat from '@conductor/tasks/combat';
+import interact from '@conductor/tasks/interact';
 import items from '@conductor/tasks/items';
 import pickup from '@conductor/tasks/pickup';
 import type { z } from 'zod/v4';
@@ -48,23 +49,23 @@ export type Cond = (v: PlanView) => boolean;
 /** A condition as a step takes it: a function, an item name (held in the pack; `'!x'` not held) or a list of them (all). */
 export type If = Cond | string | readonly (Cond | string)[];
 
-export const all =
-    (...cs: Cond[]): Cond =>
-    v =>
-        cs.every(c => c(v));
-export const any =
-    (...cs: Cond[]): Cond =>
-    v =>
-        cs.some(c => c(v));
-export const not =
-    (c: Cond): Cond =>
-    v =>
-        !c(v);
+export const all = (...cs: If[]): Cond => {
+    const f = cs.map(toCond);
+    return v => f.every(c => c(v));
+};
+export const any = (...cs: If[]): Cond => {
+    const f = cs.map(toCond);
+    return v => f.some(c => c(v));
+};
+export const not = (c: If): Cond => {
+    const f = toCond(c);
+    return v => !f(v);
+};
 /** A string is an item held (`'!Key'`: not held); a list is all of its entries. */
 export const toCond = (c: If): Cond => {
     if (typeof c === 'string') return c.startsWith('!') ? lacks(c.slice(1)) : held(c);
     if (typeof c === 'function') return c;
-    return all(...c.map(toCond));
+    return all(...c);
 };
 
 /** A pack count with its comparisons: `bones.is(4)`, `disk.some`. */
@@ -166,8 +167,12 @@ export type TileIn = Tile | readonly [x: number, z: number, level?: number];
 const sp = (s: Spot | undefined): At | undefined => (Array.isArray(s) ? at(...(s as [number, number])) : (s as At));
 const tl = (t: TileIn | undefined): Tile | undefined =>
     Array.isArray(t) ? tile(...(t as [number, number])) : (t as Tile);
-/** A plain name as an anchored, regex-escaped pattern; a string with a leading `^` is a pattern and kept as it is. */
-const rx = (s: string) => (s.startsWith('^') ? s : `^${s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`);
+/**
+ * A plain name as an anchored, regex-escaped pattern; a string with a leading `^` is a pattern and kept as it is, and
+ * so is a RegExp (its source, for the one that matches by substring: `/experimental anvil/`).
+ */
+const rx = (s: string | RegExp) =>
+    typeof s !== 'string' ? s.source : s.startsWith('^') ? s : `^${s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`;
 /** An NPC to talk to: `who('Brundt the Chieftain', [2659, 3669, 3])`; `extra` rides along (`{ option }`). */
 export const who = (npc: string, spot: Spot, extra?: object) => ({ npc: rx(npc), at: sp(spot) as At, ...extra }) as Who;
 
@@ -277,8 +282,16 @@ const dropOf = (list: readonly (string | { item: string; count?: number })[], an
 
 // Every kind below is `kind(name, ...arguments, when?, options?)`: `when` is an `If` (a function, a list, an item
 // name), and a plain object in its place is the options. `ch` are dialog choices, `on` the loc's tile.
-type Tiled = O & { on?: TileIn };
-const tileOf = (x: { on?: TileIn }) => (x.on ? { tile: tl(x.on) } : undefined);
+type OnTile = O & { on?: TileIn };
+type Tiled = O & { on?: TileIn; ch?: string[]; expect?: string };
+const tileOf = (x: Tiled) =>
+    x.on || x.ch || x.expect
+        ? {
+              ...(x.on ? { tile: tl(x.on) } : {}),
+              ...(x.ch ? { choices: x.ch } : {}),
+              ...(x.expect ? { expect: x.expect } : {}),
+          }
+        : undefined;
 
 /** Talk to `npc`; `p` more talk params. */
 export const talk = (
@@ -323,14 +336,20 @@ export const tick =
     };
 
 /** Use the pack item `item` on the loc `loc` from `spot`. */
-export const use = (name: string, item: string, loc: string, spot?: Spot, w?: If | Tiled, o?: Tiled): Step =>
-    st(w, o, (x, when, opts) => interactUse(name, rx(item), rx(loc), sp(spot), when, opts, tileOf(x)));
+export const use = (
+    name: string,
+    item: string | RegExp,
+    loc: string | RegExp,
+    spot?: Spot,
+    w?: If | Tiled,
+    o?: Tiled,
+): Step => st(w, o, (x, when, opts) => interactUse(name, rx(item), rx(loc), sp(spot), when, opts, tileOf(x)));
 /** Use one pack item on another: `a` on `on`, making `product` when given; `at` a spot to stand at. */
 export const mix = (
     name: string,
-    a: string,
-    on: string,
-    product?: string,
+    a: string | RegExp,
+    on: string | RegExp,
+    product?: string | RegExp,
     w?: If | (O & { at?: Spot }),
     o?: O & { at?: Spot },
 ): Step =>
@@ -344,7 +363,7 @@ export const mix = (
         ),
     );
 /** Send `option` to the loc `loc`. */
-export const op = (name: string, loc: string, option: string, spot?: Spot, w?: If | Tiled, o?: Tiled): Step =>
+export const op = (name: string, loc: string | RegExp, option: string, spot?: Spot, w?: If | Tiled, o?: Tiled): Step =>
     st(w, o, (x, when, opts) => locOp(name, rx(loc), rx(option), sp(spot), when, opts, tileOf(x)));
 export const up = (name: string, spot?: Spot, w?: If | Tiled, o?: Tiled): Step =>
     st(w, o, (x, when, opts) => ladderUp(name, sp(spot), when, opts, tileOf(x)));
@@ -361,15 +380,15 @@ export const stairs = (
     st(w, o, (x, when, opts) =>
         stairsPhase(name, rx(loc) as '^Staircase$', rx(option), sp(spot), when, opts, tileOf(x)),
     );
-export const open = (name: string, loc: string, spot?: Spot, w?: If | Tiled, o?: Tiled): Step =>
+export const open = (name: string, loc: string, spot?: Spot, w?: If | OnTile, o?: OnTile): Step =>
     st(w, o, (x, when, opts) => openLoc(name, rx(loc), sp(spot), when, opts, tl(x.on)));
 /** `^Search$` the loc; `expect` ends it done once that text shows. */
 export const search = (
     name: string,
     loc: string,
     spot?: Spot,
-    w?: If | (Tiled & { expect?: string }),
-    o?: Tiled & { expect?: string },
+    w?: If | (OnTile & { expect?: string }),
+    o?: OnTile & { expect?: string },
 ): Step => st(w, o, (x, when, opts) => searchPhase(name, rx(loc), tl(x.on), sp(spot), x.expect, when, opts));
 /** Send `option` to the pack item `it`; `expect` ends it done once that text shows, `at` a spot to stand at. */
 export const item = (
@@ -384,6 +403,15 @@ export const item = (
             ...(x.expect ? { expect: x.expect } : {}),
             ...(x.at ? { at: sp(x.at) } : {}),
         }),
+    );
+/** Use the pack item `item` on the NPC `npc`, standing at `spot`. */
+export const give = (name: string, npc: string, it: string, spot: Spot, w?: If | O, o?: O): Step =>
+    st(w, o, (_, when, opts) =>
+        phase(
+            interact,
+            { target: 'npc', name: rx(npc), use: { item: rx(it) }, at: sp(spot) as At },
+            { ...opts, name, ...(when ? { when } : {}) },
+        ),
     );
 export const eat = (name: string, food: string, w?: If | O, o?: O): Step =>
     st(w, o, (_, when, opts) => eatPhase(name, food, when, opts));

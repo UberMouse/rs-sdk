@@ -33,6 +33,7 @@ import {
 import { progressFlags } from '../../plans/lib/quest-plan';
 import {
     all,
+    any,
     ask,
     bank,
     begun,
@@ -47,6 +48,7 @@ import {
     flee,
     floor,
     get,
+    give,
     go,
     held,
     inv,
@@ -80,6 +82,7 @@ import * as lib from '../../plans/lib/view';
 import combat from '../../tasks/combat';
 import combolock from '../../tasks/combolock';
 import items from '../../tasks/items';
+import interact from '../../tasks/interact';
 import pickup from '../../tasks/pickup';
 
 const ID = 'viking';
@@ -391,6 +394,58 @@ describe('each step kind compiles to its builder call', () => {
             build(stairs('s', 'Staircase', 'Climb-up', [1, 2])),
             stairsPhase('s', '^Staircase$', '^Climb-up$', at(1, 2), undefined),
         );
+    });
+    test('op, use and up take choices, expect and a tile together', () => {
+        same(
+            build(
+                op('o', 'Mine Cart', 'Search', [3286, 3023, 2], {
+                    on: [3287, 3023],
+                    ch: ["Yes, I'll get on"],
+                    expect: 'OUT OF HERE',
+                    skip: 3,
+                }),
+            ),
+            locOp('o', '^Mine Cart$', '^Search$', at(3286, 3023, 2), undefined, F(3), {
+                tile: tile(3287, 3023),
+                choices: ["Yes, I'll get on"],
+                expect: 'OUT OF HERE',
+            }),
+        );
+        same(
+            build(use('u', 'Ana in a barrel', 'Winch bucket', [3292, 9421, 2], { ch: ['Yes please'] })),
+            interactUse('u', '^Ana in a barrel$', '^Winch bucket$', at(3292, 9421, 2), undefined, undefined, {
+                choices: ['Yes please'],
+            }),
+        );
+    });
+    test('a RegExp name is its source, not anchored', () => {
+        same(
+            build(use('u', 'Bronze bar', /experimental anvil/, [3171, 3047])),
+            interactUse('u', '^Bronze bar$', 'experimental anvil', at(3171, 3047), undefined),
+        );
+        same(
+            build(mix('m', 'Feather', 'Prototype dart tip', /Prototype dart/, { skip: 12 })),
+            combine('m', { use: '^Feather$', on: '^Prototype dart tip$', product: 'Prototype dart' }, undefined, F(12)),
+        );
+    });
+    test('give: an item on an NPC', () => {
+        same(
+            build(give('g', 'Council workman', 'Beer', [2655, 3592, 3], ['Beer', 'Low alcohol keg'])),
+            phase(
+                interact,
+                { target: 'npc', name: '^Council workman$', use: { item: '^Beer$' }, at: at(2655, 3592, 3) },
+                { name: 'g', when: v => lib.has(v, 'Beer') && lib.has(v, 'Low alcohol keg') },
+            ),
+        );
+    });
+    test('all, any and not take item names as well as conditions', () => {
+        const c = any('Knife', all('Rune axe', not('Bones')));
+        const [a, b, d] = [
+            mock({ inv: { Knife: 1 } }),
+            mock({ inv: { 'Rune axe': 1 } }),
+            mock({ inv: { 'Rune axe': 1, Bones: 1 } }),
+        ];
+        expect([c(a), c(b), c(d)]).toEqual([true, true, false]);
     });
     test('item, eat, wear', () => {
         same(
