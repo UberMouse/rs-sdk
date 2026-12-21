@@ -456,7 +456,7 @@ among the plan's `requires` and ends the plan `done` when the tab shows the ques
 
 **`observes` and the look cap.** A task marked `observes: true` only looks. Its runs do not become
 `v.last`, leave `skip` and `prevDone` as they were, stay out of the idle rail and the `maxWaits`
-count (one during which a journal text changed clears the idle run) and do not age the journal. So
+count (one during which something changed clears the idle run). So
 looks have a cap of their own: `maxIdlePhases` (3) in a row with no acting run between fail the
 plan, `<phase> looked 3 times in a row with no acting run between`.
 

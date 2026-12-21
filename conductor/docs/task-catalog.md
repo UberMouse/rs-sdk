@@ -1,14 +1,14 @@
 # The task catalog: params documented once, on the schema
 
 Design from the 2026-11-14 audit ([`plan-primitives.md`](plan-primitives.md), "Other follow-ups") and
-a survey of the 32 catalog tasks the same day.
+a survey of the 31 catalog tasks the same day.
 
 ## What is there today
 
 - `bun conductor/run-task.ts --list` prints one JSON array: each task's `name`, `description` and
   its params as JSON Schema (`z.toJSONSchema`). It is 92,648 bytes, and every agent that needs one
   task's params reads all of it.
-- A field's `.describe()` text already reaches that output. Only `wait` and `journal` use it. The
+- A field's `.describe()` text already reaches that output. Only `wait` uses it. The
   other 30 tasks explain their params in the `description` string: 43,018 characters in total, up
   to 4,467 for one task (`interact`), against a doc comment that asks for "one or two lines".
 - About 35-50% of a long description restates params. The rest is what the task does and when it
