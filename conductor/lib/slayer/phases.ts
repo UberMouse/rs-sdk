@@ -4,10 +4,11 @@
 import type { Phase, PlanView } from '../plan';
 import type { TaskResult } from '../task';
 import { phase } from '../plan';
-import { guardLabel } from '../interrupts';
+import { guardLabel, isAttacked, ownFight } from '../interrupts';
 import { SLAYER_MASTERS } from '../slayer';
 import bank from '../../tasks/bank';
 import combat from '../../tasks/combat';
+import drink from '../../tasks/drink';
 import interact from '../../tasks/interact';
 import items from '../../tasks/items';
 import shop from '../../tasks/shop';
@@ -17,6 +18,7 @@ import teleport from '../../tasks/teleport';
 import travel from '../../tasks/travel';
 import slayerMaster from '../../tasks/slayer-master';
 import { registerSlayerSpec } from './coverage';
+import { dosesDue } from './potions';
 import {
     bankArea,
     BARRIER,
@@ -39,6 +41,7 @@ import {
     BARRIER_PHASE,
     CHECK_PHASE,
     ALTAR_PHASE,
+    DRINK_FAILED,
     deckLeg,
     DRAMEN_STAFF,
     DREZEL_PHASE,
@@ -724,9 +727,19 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
     );
     if (hasKeys) phases.push(...keyPhases(r));
     const fightHere = (s: SlayerSpot, v: PlanView) => r.fightOn(s, v) && (!s.ladder || r.ladderHere(v) !== undefined);
+    /** The potions due a dose: at the spot only (the walk there would spend the boost). */
+    const dosesNow = (v: PlanView) => {
+        const s = r.spotOf(v);
+        return s !== undefined && v.count(DRINK_FAILED) === 0 && fightHere(s, v) && v.within(s.area) ? dosesDue(v) : [];
+    };
     const fightEnds = {
         // Also the fish falling under the spot's minimum: the fight is left with that buffer, so the way out is made on fish.
-        until: (v: PlanView) => finished(v) || foodN(v) < r.minFood(spotNow(v), v),
+        // And a potion's boost worn down (`drink` runs, then the fight goes on), between two kills only: a run stopped in a fight waits
+        // up to 100 ticks for it to end (engine.ts settle), unprotected, for a drink that is worth a few. That kill's drop may be left: one in ~10.
+        until: (v: PlanView) =>
+            finished(v) ||
+            foodN(v) < r.minFood(spotNow(v), v) ||
+            (!isAttacked(v.state) && !ownFight(v.state) && dosesNow(v).length > 0),
         counts: r.fightCounts,
         // A death ends the plan (the gear and food are gone), so does a run that reached nothing at a spot whose task is not
         // rerolled (`unreachable`); anything else (a respawn that took too long) is tried again.
@@ -770,6 +783,12 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             maxFails: 2,
             // The kit is whatever the bot wore into the plan and the restock kept in the pack (never a need of its own).
             obtains: ['kit'],
+        }),
+        phase(drink, v => ({ potions: dosesNow(v) }), {
+            name: 'drink',
+            when: v => dosesNow(v).length > 0,
+            onFail: 'continue',
+            counts: res => (res.status === 'done' ? [] : [DRINK_FAILED]),
         }),
         phase(combat, fightParams, {
             name: 'fight',

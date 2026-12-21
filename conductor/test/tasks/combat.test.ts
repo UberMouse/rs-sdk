@@ -8,7 +8,12 @@ import { withoutInterim } from '../paths';
 import type { StopCondition } from '../../lib/stop';
 import { stepBudgetTicks } from '../../lib/task';
 import { wildernessWorkRefusal } from '../../lib/wilderness';
-import combat, { AFTER_WALK_TICKS, ATTACK_RETRY_TICKS, KILL_LOOT_WINDOW_TICKS } from '../../tasks/combat';
+import combat, {
+    AFTER_WALK_TICKS,
+    ATTACK_RETRY_TICKS,
+    KILL_LOOT_WINDOW_TICKS,
+    startsInCombat,
+} from '../../tasks/combat';
 import { DROP_LAG_TICKS } from '../../tasks/combat/params';
 import { lootItems } from '../../tasks/combat/loot';
 import { consume, walking } from '../react';
@@ -417,6 +422,13 @@ describe('combat: starting in a fight', () => {
         expect(r.result.status).toBe('failed');
         expect(r.result.reason).toStartWith('in combat at');
         expect(r.sends).toEqual([]);
+    });
+
+    test("starts in the bot's own fight with a target that faces nobody for a tick, not in one with another NPC", () => {
+        // Hit this tick, the chicken's target cleared between two swings (a Slayer fight taken up again after a dose).
+        const own = coop.fighting(CHICKEN).player({ lastDamageTick: 0 });
+        expect(startsInCombat(combat.params.parse(PARAMS), own.build())).toBe(true);
+        expect(startsInCombat(combat.params.parse({ ...PARAMS, target: 'Goblin' }), own.build())).toBe(false);
     });
 
     test('starts at low HP against a target attacker: the low-HP guard eats during the run, no refusal', async () => {

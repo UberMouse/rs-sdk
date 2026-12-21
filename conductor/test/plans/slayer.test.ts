@@ -71,6 +71,8 @@ interface Opts {
     ran?: Record<string, number>;
     /** What the plan has counted (`v.count`). */
     counts?: Record<string, number>;
+    /** Attack and Strength potions' boost on now, over a base level of 99 (default: the skills are not shown). */
+    boost?: { Attack: number; Strength: number };
     /** Prayer points (default unknown: no prayer is flicked, no altar is due) and level (default 80). */
     prayer?: { points?: number; level?: number };
     hp?: [number, number];
@@ -139,6 +141,7 @@ function view(o: Opts = {}): PlanView {
         state: {
             prayers: o.prayer?.points === undefined ? undefined : { prayerPoints: o.prayer.points },
             nearbyNpcs: [],
+            skills: Object.entries(o.boost ?? {}).map(([name, up]) => ({ name, level: 99 + up, baseLevel: 99 })),
             player: { combat: { inCombat: o.fighting !== undefined } },
             equipment: (o.worn ?? []).map(name => ({ name, slot: wornSlot(name) })),
             inventory: (o.pack ?? []).map(p => ({ name: typeof p === 'string' ? p : p[0] })),
@@ -454,6 +457,7 @@ describe('teleport runes: carried through the restock, cast on the walks back', 
         expect(withdraw.slice(0, 4)).toEqual(
             RUNES.map(([item, count]) => ({ item, count, upTo: true, fillTo: { items: [item], count } })),
         );
+        // No potion is known to be banked: the fish are next.
         expect(withdraw[4]?.item).toBe('Shark');
     });
 
@@ -1143,6 +1147,99 @@ describe('the Brimhaven Dungeon: fire giants, greater demons and bronze dragons'
         expect(paramsOf(chaeldar, view(cave))).toMatchObject({ at: { x: 2693, z: 3462 } });
         // Without the prayer's level there is nothing to flick.
         expect(chosen(chaeldar, view({ ...falador, prayer: { points: 0, level: 40 } }))).not.toBe('altar');
+    });
+
+    describe('potions', () => {
+        const at = {
+            task: 'hellhounds',
+            combat: 100,
+            fish: 20,
+            key: true,
+            at: [2859, 9845] as [number, number],
+            prayer: { points: 60, level: 80 },
+            pack: ['Super attack(3)', 'Super strength(2)'],
+            boost: { Attack: 0, Strength: 0 },
+        };
+
+        test('a dose of each is drunk at the spot, then the fight goes on until half the boost is gone', () => {
+            expect(chosen(chaeldar, view(at))).toBe('drink');
+            expect(paramsOf(chaeldar, view(at))).toEqual({ potions: ['Super strength', 'Super attack'] });
+            // 99 gives 19: the next dose is due at 9.
+            const fight = phaseOf(chaeldar, 'fight-sparse');
+            const up = view({ ...at, boost: { Attack: 10, Strength: 10 } });
+            expect(chosen(chaeldar, up)).toBe('fight-sparse');
+            expect(fight.until!(up)).toBe(false);
+            const worn = view({ ...at, boost: { Attack: 10, Strength: 9 } });
+            expect(fight.until!(worn)).toBe(true);
+            expect(paramsOf(chaeldar, worn)).toEqual({ potions: ['Super strength'] });
+        });
+
+        test('the fight is not stopped for a dose while something is on the bot: the kill comes first', () => {
+            const v = view(at);
+            const hound = { index: 5, name: 'Hellhound', healthPercent: 60, options: ['Attack'], distance: 1 };
+            const fighting = {
+                ...v,
+                state: {
+                    ...v.state,
+                    combatEvents: [],
+                    nearbyNpcs: [hound],
+                    player: { combat: { inCombat: true, targetIndex: 5, targetType: 'npc' } },
+                },
+            } as unknown as PlanView;
+            const { until } = phaseOf(chaeldar, 'fight-sparse');
+            expect(until!(fighting)).toBe(false);
+            expect(until!(v)).toBe(true);
+        });
+
+        test('not on the way there, without a potion, for the last kills, or after a failed drink', () => {
+            const none = [
+                { ...at, at: [2946, 3368] as [number, number] },
+                { ...at, pack: [] },
+                { ...at, kills: 3 },
+                { ...at, counts: { drinkFailed: 1 } },
+            ];
+            for (const o of none) {
+                expect(chosen(chaeldar, view(o))).not.toBe('drink');
+                expect(phaseOf(chaeldar, 'fight-sparse').until!(view(o))).toBe(false);
+            }
+        });
+
+        test('the plain potions stand in for the super ones, and are drunk again at their own half', () => {
+            const plain = { ...at, pack: ['Attack potion(1)', 'Strength potion(4)'] };
+            expect(paramsOf(chaeldar, view(plain))).toEqual({ potions: ['Strength potion', 'Attack potion'] });
+            // 99 gives 12.
+            expect(chosen(chaeldar, view({ ...plain, boost: { Attack: 7, Strength: 7 } }))).toBe('fight-sparse');
+            expect(chosen(chaeldar, view({ ...plain, boost: { Attack: 6, Strength: 7 } }))).toBe('drink');
+        });
+
+        test('banked Strength potions are worth a restock on the way, Attack ones only come along with one', () => {
+            const away = { ...at, at: [2946, 3368] as [number, number], pack: ['Super attack(3)'] };
+            expect(chosen(chaeldar, view({ ...away, bankItems: { 'Super strength(3)': 5 } }))).toBe('restock');
+            expect(chosen(chaeldar, view({ ...away, pack: [], bankItems: { 'Super attack(3)': 5 } }))).not.toBe(
+                'restock',
+            );
+            for (const kept of ['Super strength(3)', 'Super attack(1)', 'Strength potion(4)'])
+                expect(KEEP).toContain(kept);
+        });
+
+        test('a crowded pack takes fewer potions, or none: the fish stay over the floor of the fights banked there', () => {
+            const store = { 'Super strength(3)': 9, 'Super attack(3)': 9 };
+            const low = { ...at, at: [2946, 3368] as [number, number], fish: 0, bankFish: 90, pack: [] as string[] };
+            const taken = (pack: string[]) => {
+                const { withdraw } = paramsOf(chaeldar, view({ ...low, pack, bankItems: store })) as {
+                    withdraw: { item: string; count: number }[];
+                };
+                const of = (item: string) => withdraw.find(w => w.item === item)?.count ?? 0;
+                return { fish: of('Shark'), strength: of('Super strength(3)'), attack: of('Super attack(3)') };
+            };
+            const kit = KEEP.filter(k => !/potion|Super|rune$|Coins|gem|staff|key/i.test(k));
+            const loads = [0, 6, 11, 13, 16].map(n => taken(kit.slice(0, n)));
+            expect(loads[0]).toMatchObject({ strength: 2, attack: 2 });
+            expect(loads.at(-1)).toMatchObject({ strength: 0, attack: 0 });
+            expect(loads.some(l => l.strength === 1 && l.attack === 1)).toBe(true);
+            // Black demons, banked there too, are left under 10 fish.
+            for (const l of loads) expect(l.fish).toBeGreaterThanOrEqual(10);
+        });
     });
 
     test('with the task done and no fish left the flee goes to the nearest bank, not Zanaris (no walk gets there without the staff worn)', () => {

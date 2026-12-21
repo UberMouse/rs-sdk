@@ -13,6 +13,7 @@ import type { SlayerMaster } from '../slayer';
 import { TELEPORTS } from '../../actions/teleport';
 import { NO_FREE_REACHABLE, NOTHING_REACHED } from '../../tasks/combat';
 import { WORN_SLOTS } from '../../tasks/items';
+import { POTION_ITEMS, potionsKept, potionSlots, potionsPerBoost, potionWithdrawals, strengthDue } from './potions';
 import { skipNote, skipVerdict } from './yield';
 import {
     ANTI_DRAGON_SHIELD,
@@ -236,6 +237,7 @@ export const KEEP = [
     ANTI_DRAGON_SHIELD,
     ...SLAYER_GEAR.map(g => g.item),
     ...ALL_KIT_NAMES,
+    ...POTION_ITEMS,
 ];
 const insideLadder = (l: Ladder, v: PlanView) => l.inside(v.x, v.z);
 const hasAxe = (v: PlanView) => AXES.some(a => held(v, a));
@@ -246,6 +248,8 @@ export const deckLeg = (isles: readonly Isle[], v: PlanView): Leg | undefined =>
     isles.flatMap(i => [i.in, i.out]).find(l => v.within({ x: l.deck.x, z: l.deck.z, radius: DECK_RADIUS, level: 1 }));
 export const PAY_PHASE = 'pay-entry';
 export const ALTAR_PHASE = 'altar';
+/** What the drink phase counts when it fails: not tried again that run (a second failure in a row would end the plan). */
+export const DRINK_FAILED = 'drinkFailed';
 /** The Prayer points under this share of the level send the bot to an altar before the way into a dungeon that has none. */
 const PRAYER_TOPUP_SHARE = 0.6;
 /**
@@ -494,12 +498,11 @@ export function slayerRules(spec: SlayerPlanSpec) {
         (g.wield === undefined || v.level(g.wield.skill) >= g.wield.level) &&
         (gearHeld(g, v) || (!acquireFailed(v) && v.inv(COINS) + bankCoins(v) >= gearCost(g)));
 
-    /** The ordinal of the current assignment. */
-    const assignment = (v: PlanView) => v.runs(ASSIGN_PHASE) + (spec.reroll ? v.runs('reroll') : 0);
     /**
      * The entries made for the current assignment, counted under its ordinal (the runs of the assign and reroll phases so far: a new
      * assignment, or a reroll, starts a new count), so a finished task never uses up the next one's entries.
      */
+    const assignment = (v: PlanView) => v.runs(ASSIGN_PHASE) + (spec.reroll ? v.runs('reroll') : 0);
     const entriesKey = (key: string, v: PlanView) => `entries:${key}:${assignment(v)}`;
     /** What a failed altar trip counts under: not tried again for this assignment, but the next one must not begin at 0 points for it. */
     const altarFailedKey = (v: PlanView) => `altarFailed:${assignment(v)}`;
@@ -653,7 +656,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         return !v.within({ ...s.area, radius: s.area.radius + 25 });
     };
     /**
-     * A teleport rune the pack lacks and the bank holds, with the room to take it: the restock fetches them even with the fish high,
+     * A teleport rune or a Strength potion the pack lacks and the bank holds, with the room to take it: the restock fetches them even with the fish high,
      * since a pack without them walks every assignment, reroll and `via` on foot. Not at the fight spot (its bank trip comes with the
      * fish), not in Morytania (no bank to reach), not in combat (the walk is refused), and not once a rune trip has failed
      * (`runeTripFailed`, counted by the restock phase): a convenience trip is tried once and dropped.
@@ -662,7 +665,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
      */
     const runesDue = (v: PlanView) => {
         if (inMorytania(v) || inCombat(v) || v.count(RUNE_TRIP_FAILED) > 0) return false;
-        const missing = missingRunes(v).length;
+        const missing = missingRunes(v).length + (strengthDue(v) && fishRoom(v, bankNow(v)).potions > 0 ? 1 : 0);
         if (missing === 0 || v.free < missing) return false;
         const s = spotOf(v);
         return s === undefined || !v.within({ ...s.area, radius: s.area.radius + 25 });
@@ -675,11 +678,11 @@ export function slayerRules(spec: SlayerPlanSpec) {
     /** The items the way into a spot banked at `id` uses up, one of each. */
     const carryAt = (id: BankId) => [...new Set(spec.spots.filter(s => s.bank === id).flatMap(s => s.carry ?? []))];
     /**
-     * The fish a restock at `id` takes up to, and the top-up's reach. Main's `takeAt`, except where the teleport runes are in play
+     * The fish and the potions of each boost a restock at `id` takes up to, and the top-up's reach. Main's `takeAt`, except where the teleport runes are in play
      * (held, or the bank holds one the pack lacks): they take slots before the fish do, and RESERVED_SLOTS stay free for the gem and
      * a piece of gear bought at the master.
      */
-    const foodTake = (v: PlanView, id: BankId) => {
+    const fishRoom = (v: PlanView, id: BankId): { fish: number; potions: number } => {
         const wanted = takeAt(id);
         const carry = carryAt(id);
         // The Dusty key the restock withdraws takes a slot too: whenever this bank serves a key spot, the pack lacks the key and the bank holds one.
@@ -688,21 +691,26 @@ export function slayerRules(spec: SlayerPlanSpec) {
         const runesHeld = TELEPORT_RUNES.some(r => v.inv(r.item) > 0);
         // Reserve a slot for the vines' axe while this bank serves a ladder spot that needs one (as `carryDue` tests) and none is held: a pack of fish, the Dragonfire shield and the staff left it none.
         const axeSlot = spec.spots.some(sp => sp.bank === id && sp.ladder?.axe === true) && !hasAxe(v) ? 1 : 0;
-        if (toWithdraw === 0 && !runesHeld && axeSlot === 0) return wanted;
         // Carry items are in KEEP too: the pack's count of them is `carry`'s, not twice.
-        const kept = v.state.inventory.filter(i => KEEP.includes(i.name) && !carry.includes(i.name)).length;
+        const kept = v.state.inventory.filter(
+            i => KEEP.includes(i.name) && !carry.includes(i.name) && !POTION_ITEMS.includes(i.name),
+        ).length;
         // The boat fare's coins take a slot too when an island spot is banked here and none are held (they are in KEEP, so `kept` has them otherwise).
         const fareSlot = v.inv(COINS) === 0 && spec.spots.some(s => s.bank === id && s.isle) ? 1 : 0;
-        return Math.min(
-            wanted,
-            INVENTORY_SLOTS - kept - toWithdraw - carry.length - fareSlot - axeSlot - RESERVED_SLOTS,
-        );
+        const room = INVENTORY_SLOTS - kept - toWithdraw - carry.length - fareSlot - axeSlot - RESERVED_SLOTS;
+        // The potions take only what the hardest fight banked here can spare: under its fish floor the restock would be due again at once.
+        const floor = Math.max(REROLL_FOOD, ...spec.spots.filter(s => s.bank === id).map(s => s.food.min));
+        const fit = potionsPerBoost(room - floor);
+        const per = potionSlots(v, fit) > 0 ? fit : 0;
+        if (toWithdraw === 0 && !runesHeld && axeSlot === 0 && per === 0) return { fish: wanted, potions: 0 };
+        return { fish: Math.min(wanted, room - potionSlots(v, per)), potions: per };
     };
+    const foodTake = (v: PlanView, id: BankId) => fishRoom(v, id).fish;
     /** The restock's bank params: up to the bank's `take` fish in all, the kinds in preference order, and one of each item the way into a spot banked there uses up. */
     const restockParams = (v: PlanView) => {
         const id = bankNow(v);
         const carry = carryAt(id);
-        const take = foodTake(v, id);
+        const { fish: take, potions } = fishRoom(v, id);
         const here = spec.spots.filter(s => s.bank === id);
         // The coins of the boat legs of the island spots banked here, there and back, and the fee of a dungeon behind a paid door
         // (no bank on the island): carried so the way out is paid. And the axe of the vines (any one).
@@ -713,7 +721,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         const axe = here.some(s => s.ladder?.axe === true);
         return {
             area: bankArea(id),
-            depositAllExcept: KEEP,
+            depositAllExcept: potionsKept(v, potions) ? KEEP : KEEP.filter(i => !POTION_ITEMS.includes(i)),
             spells: true,
             // The shortfall of the first kind the bank holds, then the next.
             // The runes first: a pack full of fish would leave them no slot, and fish are what the room is for after them.
@@ -724,6 +732,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
                     upTo: true,
                     fillTo: { items: [item], count },
                 })),
+                ...potionWithdrawals(potions),
                 ...FOOD.map(item => ({ item, count: take, upTo: true, fillTo: { items: FOOD, count: take } })),
                 ...carry.map(item => ({ item, count: 1, upTo: true, fillTo: { items: [item], count: 1 } })),
                 // The Dusty key a bank holds (the bank task skips it when it has none), kept in the pack by KEEP.

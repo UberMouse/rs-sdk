@@ -138,12 +138,18 @@ export function finishDue(ctx: Ctx, state: BotWorldState) {
  * dungeon) when something faces the bot and at least one such attacker is a target of this task, or every one is
  * winnable (its level no higher than the bot's). Fighting is this task's purpose, and the plan has no other way
  * out: eat/interact tasks are refused under attack. Low HP does not refuse: the low-HP guard eats during the run.
- * An unknown attacker (a hit with none next to the bot) keeps the engine's refusal. The pick step fights the
- * attacker first.
+ * So does the bot's own fight with a target of this task that faces nobody for a tick (a hound between two swings: the
+ * Slayer plan's fight, taken up again after a dose). An unknown attacker (a hit with none next to the bot) keeps the
+ * engine's refusal. The pick step fights the attacker first.
  */
 export function startsInCombat(p: CombatParams, state: BotWorldState): boolean {
     const foes = attackers(state);
     const me = state.player;
-    if (!me || foes.length === 0) return false;
+    if (!me) return false;
+    if (foes.length === 0)
+        return (
+            me.combat.targetType === 'npc' &&
+            state.nearbyNpcs.some(n => n.index === me.combat.targetIndex && matches(n, p))
+        );
     return foes.some(n => matches(n, p)) || foes.every(n => n.combatLevel <= me.combatLevel);
 }

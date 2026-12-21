@@ -457,7 +457,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
     const firedAt = new Map<string, number>();
 
     /**
-     * A `done` run that ends in a fight (`inFight`) waits up to SETTLE_TICKS for it to end,
+     * A `done` run that ends in a fight (`inFight`; not one of a task that `keepsFight`) waits up to SETTLE_TICKS for it to end,
      * under the shared guards only and with no stops (the stop that ended the run would fire again);
      * TickStall still ends it. An abort guard that ends without an outcome (an eat) resumes the wait on
      * what is left of the budget; one that fails makes the run `failed`.
@@ -510,7 +510,9 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         const keepsDialog = endStatus === 'done' && !!atStop && holdsDialog(atStop);
         const asked: End = { status: endStatus, reason: endReason, by: endBy, code: endCode };
         const { status, reason, by, code } =
-            endStatus === 'done' && atStop && inFight(atStop) && !keepsDialog ? await settle(asked) : asked;
+            endStatus === 'done' && atStop && inFight(atStop) && !keepsDialog && !def.keepsFight
+                ? await settle(asked)
+                : asked;
         if (status !== 'done') await takeScreenshot(status);
         // Eating first: a slow onEnd must not delay it at low HP.
         if (by !== guardLabel(deathGuard.name) && !keepsDialog) await eatIfHurt();
