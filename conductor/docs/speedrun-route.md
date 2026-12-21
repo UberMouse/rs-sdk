@@ -73,6 +73,18 @@ Start state: fresh Iron Man (`conductor/saves/fresh-lumbridge.sav` shape), Lumbr
 | 10 | `fm-wc-99` | combat 45+ (Waterfall gives ~70), 201 coins | FM 99 and WC 99 | 7,800 (52 gm, analysis section 2; WC 900k + FM 852k) | -201 | none (WC/FM both 99) |
 | 11 | `agility-99` | 28+ swordfish/tuna banked | Agility 99 | 10,740 (35.8 min wall, roadmap Agility row) | 0 | none |
 
+**Measured on conductor5 (2026-12-21, legs 1-5):** 16.0k ticks against 14.5k estimated. Per leg, actual (estimate):
+
+| Leg | Actual ticks | Estimate | Note |
+|---|---|---|---|
+| melee-chickens | 1,013 | 945 | |
+| thieving-40 | 1,090 | 1,395 | |
+| melee40 | 3,019 | 1,440 | Most of the overrun: thieving-40 leaves ~371 coins, the Mithril scimitar costs 1,040, and Al-Kharid warriors pay only ~1.2 coins/tick (~2,000 ticks) |
+| tools-food | 3,583 | 3,150 | Includes one failed run: buy-rod with 3 coins after the 10-coin Al Kharid toll |
+| thieving99 | 7,215 | 7,575 | |
+
+The fresh-account drafts are `conductor/runs/conductor5/plans/melee40.ts` (a coins phase in place of the gnome-bank withdrawal) and `tools-food.ts` (Fishing 20 requirement, a coins phase). Fix for the next fresh run: make leg 2 end with at least 1.1k coins, held or banked. Strength stays at 20 until leg 7; the Waterfall reward supplies it.
+
 ### Part II: unlock quests, lumps, Crafting, Fletching (56.9k ticks, 3.16 wh)
 
 | # | Leg | Start assumes | Until | Ticks (source) | Coins | Side XP |
