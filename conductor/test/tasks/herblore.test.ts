@@ -205,7 +205,7 @@ describe('herblore: modes', () => {
     });
 });
 
-describe('herblore: two uses a tick', () => {
+describe('herblore: two uses a round', () => {
     test('a full pack of herbs is cleaned in half as many ticks, and every herb is counted', async () => {
         const r = await run(pack(Array(28).fill(GUAM)), { mode: 'clean' });
         expect(r.result.reason).toBe(

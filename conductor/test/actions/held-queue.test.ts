@@ -1,8 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import {
+    HELD_BUDGET_RESERVE_TICKS,
     HELD_MISS_LIMIT,
-    HELD_PER_TICK,
+    HELD_PER_ROUND,
+    HELD_STALL_TICKS,
     HeldQueue,
     type HeldRecipe,
     nextUses,
@@ -118,13 +120,36 @@ async function standing(states: BotWorldState[], recipes: HeldRecipe[], react = 
     return { queue, driver, sentAt, logs };
 }
 
+/** 15 of each stack a use, the product's stack growing: arrow parts. */
+const assemble = (action: BotAction): Effect | undefined => {
+    if (action.type !== 'useItemOnItem') return undefined;
+    return s => {
+        const [a, b] = [action.sourceSlot, action.targetSlot].map(slot => s.inventory.find(i => i.slot === slot));
+        if (!a || !b) return s;
+        const made = Math.min(15, a.count, b.count);
+        const had = s.inventory.find(i => i.id === POTION)?.count ?? 0;
+        const inventory = [
+            ...s.inventory
+                .filter(i => i.id !== POTION)
+                .map(i => (i === a || i === b ? { ...i, count: i.count - made } : i)),
+            item(POTION, 27, had + made),
+        ].filter(i => i.count > 0);
+        return { ...s, inventory };
+    };
+};
+const stacks = () =>
+    pack([
+        [FEATHER, 6000],
+        [SHAFT, 6000],
+    ]);
+
 describe('workQueue', () => {
-    test('makes everything two a tick, both stages, losing nothing', async () => {
+    test('makes everything two a round, both stages, losing nothing', async () => {
         const s = pack([HERB, HERB, HERB, HERB, WATER, WATER, WATER, WATER, GRASS, GRASS, GRASS, GRASS, JUNK]);
         const r = await standing([s], [FINISH, MIX]);
         expect(ids(r.driver.state())).toEqual([POTION, POTION, POTION, POTION, JUNK]);
         expect(r.sentAt).toHaveLength(8);
-        // Two uses on each of the four ticks.
+        // Two uses in each of four rounds, a tick apart here: this scripted world shows a use the next tick.
         expect(new Set(r.sentAt).size).toBe(4);
         expect(r.logs).toEqual([]);
     });
@@ -132,7 +157,7 @@ describe('workQueue', () => {
     test('stops with a log when the game takes nothing, the items still held', async () => {
         const s = pack([HERB, HERB, WATER, WATER]);
         const r = await standing([s], [MIX], () => undefined);
-        expect(r.sentAt).toHaveLength(HELD_MISS_LIMIT * HELD_PER_TICK);
+        expect(r.sentAt).toHaveLength(HELD_MISS_LIMIT * HELD_PER_ROUND);
         expect(r.logs).toEqual(['held items: stopped (the game took none of the last uses); last game message: none']);
         expect(r.queue.hasWork(r.driver.state())).toBe(false);
         expect(ids(r.driver.state())).toEqual([HERB, HERB, WATER, WATER]);
@@ -146,11 +171,45 @@ describe('workQueue', () => {
         expect(r.logs).toEqual([]);
     });
 
-    test('sends nothing under a dialog, and stops at the deadline when it never closes', async () => {
+    test('works stacks that need hundreds of uses to the end, past the stall bound', async () => {
+        const r = await standing([stacks()], [FEATHERS], assemble);
+        expect(r.sentAt).toHaveLength(400);
+        expect(r.sentAt.at(-1)! - r.sentAt[0]!).toBeGreaterThan(HELD_STALL_TICKS);
+        expect(ids(r.driver.state())).toEqual([POTION]);
+        expect(r.logs).toEqual([]);
+    });
+
+    test('returns with the queue still going when the step budget runs low, and the next call finishes', async () => {
+        const queue = new HeldQueue([FEATHERS]);
+        const driver: TimelineDriver = new TimelineDriver([stacks()], { react: assemble });
+        const budget = 50;
+        const ctx = { state: () => driver.state(), stepTicksLeft: () => budget - driver.state().tick };
+        await interpret(workQueue(ctx, queue), { driver });
+        expect(budget - driver.state().tick).toBe(HELD_BUDGET_RESERVE_TICKS);
+        expect(queue.hasWork(driver.state())).toBe(true);
+        await interpret(workQueue(driver, queue), { driver });
+        expect(ids(driver.state())).toEqual([POTION]);
+    });
+
+    test('the stop log gives the last send the client refused', async () => {
+        const s = pack([HERB, WATER]);
+        const driver: TimelineDriver = new TimelineDriver([s], {
+            react: () => undefined,
+            respond: () => ({ success: false, message: 'slot is empty' }),
+        });
+        await interpret(workQueue(driver, new HeldQueue([MIX])), { driver });
+        expect(driver.commands.flatMap(c => (c.type === 'log' ? [c.msg] : []))).toEqual([
+            'held items: stopped (the game took none of the last uses); last send refused: slot is empty; last game message: none',
+        ]);
+    });
+
+    test('sends nothing under a dialog, and stops once nothing has changed for HELD_STALL_TICKS', async () => {
         const s = pack([HERB, WATER], 50, world().dialog({ text: 'Congratulations' }));
         const r = await standing([s], [MIX]);
         expect(r.sentAt).toEqual([]);
-        expect(r.logs[0]).toStartWith('held items: stopped (100 ticks were not enough)');
+        expect(r.logs[0]).toStartWith(
+            `held items: stopped (the inventory did not change in ${HELD_STALL_TICKS} ticks)`,
+        );
     });
 });
 

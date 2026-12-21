@@ -970,6 +970,8 @@ describe('bank: withdraw by id', () => {
         const r = await take({ ids: [99, 103], count: 5 });
         expect(r.result.status).toBe('done');
         expect(held(r)).toEqual({ 99: 2, 103: 3 });
+        // The whole amount over the rows, not the last row's alone.
+        expect(logged(r)[0]).toStartWith(`withdraw ${UNF} x5: Withdrew 5 of 5 (last row: `);
     });
 
     test('counts only those ids as banked: short fails, up to takes what there is', async () => {

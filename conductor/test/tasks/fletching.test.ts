@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { HELD_PER_TICK } from '../../actions/held-queue';
+import { HELD_PER_ROUND } from '../../actions/held-queue';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { FLETCH_MENU_TICKS } from '../../actions/fletch';
@@ -208,11 +208,11 @@ describe('fletching: stringing', () => {
     /** Two bows strung on each tick from tick 1, up to `max`. */
     const strung = (unstrung: number, strings: number, max = unstrung, edit = (w: World, _t: number) => w) =>
         Array.from({ length: 40 }, (_, t) => {
-            const n = Math.min(HELD_PER_TICK * t, max);
+            const n = Math.min(HELD_PER_ROUND * t, max);
             return snap(edit(held(unstrung - n, strings - n, n), t), t);
         });
 
-    test('uses a bow string on each unstrung bow, two a tick, with no logs or knife needed', async () => {
+    test('uses a bow string on each unstrung bow, two a round, with no logs or knife needed', async () => {
         const r = await simulate(fletching, {
             params: WILLOW,
             timeline: strung(3, 3, 3, w => w.inv('Knife', 0)),
@@ -274,7 +274,7 @@ describe('fletching: stringing', () => {
         });
         expect(r.result.status).toBe('failed');
         expect(r.result.reason).toBe(`string: 3 stringing attempts failed (last game message: ${nothing})`);
-        expect(r.sends.filter(s => s === USE_STRING)).toHaveLength(3 * HELD_PER_TICK + 3);
+        expect(r.sends.filter(s => s === USE_STRING)).toHaveLength(3 * HELD_PER_ROUND + 3);
         expect(logged(r)).toEqual([STOPPED, ...Array(3).fill(`stringing failed: ${nothing}`)]);
     });
 

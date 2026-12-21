@@ -218,7 +218,9 @@ function* withdrawRows(ctx: Ctx, rows: BankItem[], amount: number): Op<WithdrawR
     for (const row of rows) {
         const r = yield* withdraw(ctx, row, Math.min(amount - got, row.count));
         got += r.amountWithdrawn;
-        if (!r.ok || got >= amount) return { ...r, amountWithdrawn: got };
+        if (!r.ok || got >= amount) {
+            return { ...r, amountWithdrawn: got, message: `Withdrew ${got} of ${amount} (last row: ${r.message})` };
+        }
     }
     return { ok: false, reason: 'partial-fill', amountWithdrawn: got, message: `Withdrew ${got} of ${amount}` };
 }
@@ -375,6 +377,7 @@ export default defineTask({
     description:
         'Walks to a bank, opens it, deposits, withdraws and closes it; done when every operation is made. ' +
         'Deposits run first (`deposit`, then `depositAllExcept`), then withdrawals, then `kit`, so freed slots can be refilled in one trip. ' +
+        "A plan phase's carried item actions still to do are finished standing before the bank opens. " +
         `An \`upTo\` entry can share one total with others through \`fillTo\` (several kinds of fish up to N in all; it needs \`upTo\`). Never sells or drops. Fails (no looping) if the walk cannot get there, if the bank holds fewer of an item than asked (unless \`upTo\`), or after ${OPEN_FAIL_LIMIT} failed opens.`,
     rules: [
         'Needs at least one of `deposit`, `depositAllExcept`, `withdraw` and `kit`.',

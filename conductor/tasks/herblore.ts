@@ -1,6 +1,6 @@
 import { z } from 'zod/v4';
 import type { BotWorldState, InventoryItem } from '../../sdk/types';
-import { HeldQueue, type HeldRecipe, workQueue } from '../actions/held-queue';
+import { HELD_PER_ROUND, HeldQueue, type HeldRecipe, workQueue } from '../actions/held-queue';
 import { brewPotion, cleanHerb, HERB_WAIT_TICKS } from '../actions/herblore';
 import { log } from '../core/op';
 import { failStreak } from '../lib/streak';
@@ -208,7 +208,7 @@ interface HerbloreMemory {
     cleaned: number;
     unfinished: number;
     finished: number;
-    /** The run's uses, sent several a tick; null until the first. */
+    /** The run's uses, sent a round at a time (held-queue.ts); null until the first. */
     queue: HeldQueue | null;
 }
 type Ctx = TaskContext<HerbloreParams, HerbloreMemory>;
@@ -243,6 +243,12 @@ function resolve(params: HerbloreParams): { herbs: Set<string>; recipes: Recipe[
 }
 
 const wants = (p: HerbloreParams, mode: 'clean' | 'unfinished' | 'finish') => p.mode === mode || p.mode === 'all';
+/**
+ * The base level: preflight and the one-at-a-time steps read it, while the queue (held-queue.ts) reads the current one,
+ * as the scripts do. Under a drain the queue leaves what the game would refuse, and those steps try it and end the run
+ * with the game's refusal; under a boost the queue also works what only the boost allows, though preflight refuses a
+ * pack holding nothing else.
+ */
 const levelOf = (s: BotWorldState) => findSkill(s, 'Herblore')?.baseLevel ?? 0;
 const first = (s: BotWorldState, id: number): InventoryItem | undefined => s.inventory.find(i => i.id === id);
 const scope = (ctx: Ctx) => {
@@ -333,7 +339,8 @@ export default defineTask({
     description:
         'Trains Herblore on herbs and secondaries the pack already holds; a plan around it banks and withdraws. ' +
         'It cleans grimy herbs, puts clean herbs on Vials of water and adds secondaries to unfinished potions, as `mode` says. ' +
-        'Two uses per tick, no make menu. Ends `done` when no allowed action is left in the pack. Refuses at start when the pack holds nothing to do at the Herblore level. Not for the Wilderness: the Wilderness guard ends a run there, so a plan brews at a bank.',
+        `Uses are sent ${HELD_PER_ROUND} at a time, about one a tick, with no make menu. ` +
+        'Ends `done` when no allowed action is left in the pack. Refuses at start when the pack holds nothing to do at the Herblore level. Not for the Wilderness: the Wilderness guard ends a run there, so a plan brews at a bank.',
     rules: [
         '`pairs` belongs to `mode` "finish" or "all".',
         'Refuses a herb it does not know, and a `pairs` entry whose unfinished potion and secondary make no known recipe.',
@@ -362,8 +369,8 @@ export default defineTask({
 
     steps: [
         {
-            // Two uses a tick. When the game takes none of them the queue stops, and the steps below do the rest one at
-            // a time, each reading the game's refusal, which the run then ends with.
+            // A round of uses at a time, about one a tick. When the game takes none of them the queue stops, and the
+            // steps below do the rest one at a time, each reading the game's refusal, which the run then ends with.
             name: 'work',
             when: ctx => queueOf(ctx).hasWork(ctx.state()),
             *run(ctx) {

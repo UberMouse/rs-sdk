@@ -1,7 +1,8 @@
-// Not ported: sdk/actions.ts has no such method. Item actions the server does in the tick it handles the click, with no
-// delay and no menu (identifying a herb, a herb into water, a secondary into an unfinished potion, a string on a bow,
-// feathers on shafts), sent several a tick instead of one at a time. A HeldQueue is worked in two places: while the bot
-// runs (walk/doors.ts `awaitLeg` steps the run's `ActionContext.carry` on every tick of a leg, where they cost no
+// Not ported: sdk/actions.ts has no held-item queue method; closest upstream is useItemOnLoc @ d898a7f39.
+// Item actions the server does in the tick it handles the click, with no delay and no menu (identifying a herb, a herb
+// into water, a secondary into an unfinished potion, a string on a bow, feathers on shafts), sent a few together
+// instead of one op waiting for each: about one use a tick. A HeldQueue is worked in two places: while the bot runs
+// (walk/doors.ts `awaitLeg` steps the run's `ActionContext.carry` on every tick of a leg, where they cost no
 // ticks: learnings/walking.md) and standing still (`workQueue`).
 //
 // What to do next is read from the inventory each time, never from a list of what is left, so a missed send is only
@@ -33,16 +34,29 @@ export interface HeldRecipe {
 }
 
 /**
- * Uses sent a tick. Two were all processed for every kind measured; five is the server's cap on a player's packets a
- * tick, which the walk's own sends share (learnings/walking.md).
+ * Uses sent a round, all on one tick. The next round waits for the inventory to change, usually 2 ticks after the sends,
+ * so the queue gets about one use a tick, standing or walking (200 ms ticks; 400 ms untested). The server itself took
+ * two a tick for every kind measured; five is its cap on a player's packets a tick, which the walk's own sends share
+ * (learnings/walking.md).
  */
-export const HELD_PER_TICK = 2;
-/** Ticks the inventory gets to show the last sends before they count as missed: they land on the next one. */
+export const HELD_PER_ROUND = 2;
+/**
+ * Ticks the inventory gets to show the last sends before they count as missed: the server handles them on its next
+ * tick, and the state usually shows that a tick later.
+ */
 export const HELD_LAND_TICKS = 3;
 /** Rounds of sends in a row that changed nothing after which the queue stops: the game is refusing them. */
 export const HELD_MISS_LIMIT = 3;
-/** The most ticks `workQueue` stands for: a full pack is 14 ticks, the rest is level-up dialogs the guard clears. */
-export const HELD_WORK_TICKS = 100;
+/**
+ * Ticks `workQueue` stands with the inventory unchanged (a screen that stays open) before it stops the queue. Not a
+ * cap on the whole work: a stack of thousands of arrow parts takes hundreds of ticks. Under every user's watchdog window.
+ */
+export const HELD_STALL_TICKS = 100;
+/**
+ * Ticks of the caller's step budget `workQueue` leaves unused: it returns with the queue still going, and the caller's
+ * step runs again with a fresh budget rather than ending the run `stuck`.
+ */
+export const HELD_BUDGET_RESERVE_TICKS = 10;
 
 const CLEAN_OPTION = /^(clean|identify)$/i;
 
@@ -52,8 +66,9 @@ const covered = (s: BotWorldState) => s.dialog.isOpen || s.interface.isOpen || s
 
 /**
  * Up to `max` uses the pack allows now, in recipe order. Each takes the lowest slots still unused by the ones before
- * it: the scripts delete the first item of the kind, not the one clicked, so any other order would leave a later
- * send of the same tick pointing at a slot already emptied. What a use makes is not used until the inventory shows it.
+ * it: the brewing and stringing scripts delete the first item of the kind, not the one clicked (identify rewrites the
+ * clicked slot), so any other order would leave a later send of the same tick pointing at a slot already emptied. What
+ * a use makes is not used until the inventory shows it.
  */
 export function nextUses(s: BotWorldState, recipes: readonly HeldRecipe[], max: number): BotAction[] {
     const left = s.inventory.map(item => ({ item, count: item.count })).sort((a, b) => a.item.slot - b.item.slot);
@@ -98,6 +113,8 @@ export class HeldQueue {
     /** The last sends not yet seen to change the inventory. */
     private sent: { tick: number; signature: string } | null = null;
     private misses = 0;
+    /** The last send the client refused since the inventory last changed, for the stop log. */
+    private refused: string | null = null;
     private stopped = false;
 
     constructor(readonly recipes: readonly HeldRecipe[]) {}
@@ -108,7 +125,7 @@ export class HeldQueue {
     }
 
     /**
-     * Sends what this tick may take and returns without waiting, so the caller's own wait lets it land. Sends nothing
+     * Sends the next round and returns without waiting, so the caller's own wait lets it land. Sends nothing
      * while the last sends are still to show, or under anything open. After HELD_MISS_LIMIT rounds that changed nothing
      * the queue stops for good, with a log line: whoever has the items next deals with them.
      */
@@ -117,33 +134,52 @@ export class HeldQueue {
         if (this.stopped || covered(s)) return;
         const now = signature(s);
         if (this.sent) {
-            if (now !== this.sent.signature) this.misses = 0;
-            else if (s.tick - this.sent.tick < HELD_LAND_TICKS) return;
+            // Any change counts as the round landed. A state can show only its first use: the second is then sent
+            // again, and the client or the server refuses it (each slot is checked by obj id). Harmless: no item moves.
+            if (now !== this.sent.signature) {
+                this.misses = 0;
+                this.refused = null;
+            } else if (s.tick - this.sent.tick < HELD_LAND_TICKS) return;
             else if (++this.misses >= HELD_MISS_LIMIT)
                 return yield* this.stop(s, 'the game took none of the last uses');
             this.sent = null;
         }
-        const uses = nextUses(s, this.recipes, HELD_PER_TICK);
+        const uses = nextUses(s, this.recipes, HELD_PER_ROUND);
         if (uses.length === 0) return;
         // Noted before the sends, so a run cancelled between them does not send the same uses again at once.
         this.sent = { tick: s.tick, signature: now };
-        for (const use of uses) yield* send(use);
+        for (const use of uses) {
+            const r = yield* send(use);
+            if (!r.success) this.refused = r.message;
+        }
     }
 
     /** Stops the queue for the rest of the run: `hasWork` is false from here on. */
     *stop(s: BotWorldState, why: string): Op<void> {
         this.stopped = true;
         const said = s.gameMessages.at(-1)?.text ?? 'none';
-        yield* log(`held items: stopped (${why}); last game message: ${said}`);
+        const refused = this.refused === null ? '' : `; last send refused: ${this.refused}`;
+        yield* log(`held items: stopped (${why})${refused}; last game message: ${said}`);
     }
 }
 
-/** Works `queue` standing still until the pack holds nothing for it, or it stops (after HELD_WORK_TICKS at the latest). */
+/**
+ * Works `queue` standing still until the pack holds nothing for it, or it stops (at the latest after HELD_STALL_TICKS
+ * without a change to the inventory). Returns early, the queue still going, when the step's budget runs low.
+ */
 export function* workQueue(ctx: ActionContext, queue: HeldQueue): Op<void> {
-    const from = ctx.state().tick;
+    let seen = signature(ctx.state());
+    let changedAt = ctx.state().tick;
     while (queue.hasWork(ctx.state())) {
         const s = ctx.state();
-        if (s.tick - from >= HELD_WORK_TICKS) return yield* queue.stop(s, `${HELD_WORK_TICKS} ticks were not enough`);
+        const now = signature(s);
+        if (now !== seen) {
+            seen = now;
+            changedAt = s.tick;
+        } else if (s.tick - changedAt >= HELD_STALL_TICKS) {
+            return yield* queue.stop(s, `the inventory did not change in ${HELD_STALL_TICKS} ticks`);
+        }
+        if ((ctx.stepTicksLeft?.() ?? Infinity) <= HELD_BUDGET_RESERVE_TICKS) return;
         yield* queue.step(ctx);
         yield* wait('held items', () => false, 1);
     }
