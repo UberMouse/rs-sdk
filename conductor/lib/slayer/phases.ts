@@ -191,8 +191,8 @@ const FLICKS = MELEE.flatMap(skill => [[skill, false] as const, [skill, true] as
 
 /**
  * The combat phases of one fight: one per melee skill (`trainSkill` picks it) and per flick, named `<base>-<skill>` (plus
- * `FLICK_SUFFIX` for a flicking one). The flicking twin names the protection prayer against `attack` as the only prayer (the
- * drain holds only then) and runs when the bot can flick it (`flickReady`), the plain one when it cannot, so `when` is the
+ * `FLICK_SUFFIX` for a flicking one). The flicking twin names the protection prayer against `attack` as its only `prayers` entry (the flick
+ * holds while every prayer on is in `prayers`) and runs when the bot can flick it (`flickReady`), the plain one when it cannot, so `when` is the
  * fight's own condition only.
  */
 function combatTwins(

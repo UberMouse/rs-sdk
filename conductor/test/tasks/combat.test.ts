@@ -1742,11 +1742,11 @@ describe('combat: stopOnDialog failures and wording', () => {
 
 /** Toggles keep a running flag, as the game does for two toggles in one tick (the scripted states are one per tick). */
 const flickReact = (): TimelineOptions['react'] => {
-    let on: boolean | undefined;
+    const on = new Map<number, boolean>();
     return (action, state) => {
         if (action.type !== 'togglePrayer') return undefined;
-        on = !(on ?? state.prayers.activePrayers[action.prayerIndex]);
-        const next = on;
+        const next = !(on.get(action.prayerIndex) ?? state.prayers.activePrayers[action.prayerIndex]);
+        on.set(action.prayerIndex, next);
         return s => ({
             ...s,
             prayers: {
@@ -1833,6 +1833,54 @@ describe('combat: prayer flick', () => {
         expect(flicks(r.sends).length).toBeGreaterThan(10);
     });
 
+    test('onEnd turns the prayer off again when a late flick on switched it back on', async () => {
+        // The first off lands, then reads as on again two ticks after the send, where onEnd re-reads (the flick's late on); the second sticks.
+        const sentAt: number[] = [];
+        const flick = flickReact();
+        const react: TimelineOptions['react'] = (action, state) => {
+            if (action.type !== 'togglePrayer' || action.reason !== 'Protect from Melee off')
+                return flick?.(action, state);
+            const sent = state.tick;
+            sentAt.push(sent);
+            const first = sentAt.length === 1;
+            return s => ({
+                ...s,
+                prayers: {
+                    ...s.prayers,
+                    activePrayers: s.prayers.activePrayers.map((v, i) =>
+                        i === action.prayerIndex ? first && s.tick === sent + 2 : v,
+                    ),
+                },
+            });
+        };
+        const r = await simulate(combat, {
+            params,
+            timeline: tab(kill(coop, 40, 24)),
+            react,
+            stops: xp(25),
+        });
+        expect(r.sends.filter(s => s === 'Protect from Melee off')).toHaveLength(2);
+        expect(r.driver.state().prayers.activePrayers.some(Boolean)).toBe(false);
+    });
+
+    test('a flick of three or more prayers warns that the third comes back late', async () => {
+        const three = ['Protect from Melee', 'Ultimate Strength', 'Incredible Reflexes'];
+        const r = await simulate(combat, {
+            params: { ...params, prayers: three },
+            timeline: tab(kill(coop, 40, 24)),
+            react: flickReact(),
+            stops: xp(25),
+        });
+        expect(r.result.warnings?.some(w => w.includes('third comes back a tick late'))).toBe(true);
+        const pair = await simulate(combat, {
+            params: { ...params, prayers: ['Protect from Melee', 'Ultimate Strength'] },
+            timeline: tab(kill(coop, 40, 24)),
+            react: flickReact(),
+            stops: xp(25),
+        });
+        expect(pair.result.warnings?.some(w => w.includes('third comes back'))).toBeFalsy();
+    });
+
     test('keepPrayersOn leaves it on after the last flick', async () => {
         const r = await simulate(combat, {
             params: { ...params, keepPrayersOn: true },
@@ -1843,15 +1891,36 @@ describe('combat: prayer flick', () => {
         expect(r.driver.state().prayers.activePrayers[MELEE]).toBe(true);
     });
 
-    test('`flick` with another prayer named is refused: the drain timer would keep running', async () => {
+    test('a set of prayers is flicked together: every one off, then every one on, in each flick', async () => {
+        const set = ['Protect from Melee', 'Ultimate Strength', 'Incredible Reflexes'];
         const r = await simulate(combat, {
-            params: { ...params, prayers: ['Protect from Melee', 'Thick Skin'] },
+            params: { ...params, prayers: set },
+            timeline: tab(kill(coop, 40, 24)),
+            react: flickReact(),
+            stops: xp(25),
+        });
+        expect(r.result.reason).toBe('reached +25 Attack xp');
+        const f = flicks(r.sends);
+        expect(f.length).toBeGreaterThanOrEqual(12);
+        const one = [...set.map(n => `${n} flick off`), ...set.map(n => `${n} flick on`)];
+        // The first flick comes with only Protect from Melee on (the others are turned on after it); the rest are whole.
+        const whole = f.slice(2);
+        expect(whole.length % 6).toBe(0);
+        for (let i = 0; i < whole.length; i += 6) expect(whole.slice(i, i + 6)).toEqual(one);
+        for (const n of set) expect(r.sends.filter(s => s === `${n} on`)).toHaveLength(1);
+        for (const n of set) expect(r.sends).toContain(`${n} off`);
+        expect(r.driver.state().prayers.activePrayers.some(Boolean)).toBe(false);
+    });
+
+    test('prayers that switch each other off are still refused with `flick`', async () => {
+        const r = await simulate(combat, {
+            params: { ...params, prayers: ['Protect from Melee', 'Ultimate Strength', 'Burst of Strength'] },
             timeline: tab(kill(coop, 10, 6)),
             react: flickReact(),
             stops: xp(25),
         });
         expect(r.result.status).toBe('error');
-        expect(r.result.reason).toContain('only prayer');
+        expect(r.result.reason).toContain('switch each other off');
     });
 
     test('`flick` must be one of `prayers`', async () => {

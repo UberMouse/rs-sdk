@@ -6,10 +6,13 @@ import type { GuardRun } from '../../lib/interrupts';
 import { world } from '../world';
 
 const MELEE = 14;
-const withPrayer = (tick: number, on = true) => {
+const ULTIMATE = 10;
+const INCREDIBLE = 11;
+const withPrayers = (tick: number, on: number[]) => {
     const s = world().tick(tick).build();
-    return { ...s, prayers: { ...s.prayers, activePrayers: Array.from({ length: 15 }, (_, i) => on && i === MELEE) } };
+    return { ...s, prayers: { ...s.prayers, activePrayers: Array.from({ length: 15 }, (_, i) => on.includes(i)) } };
 };
+const withPrayer = (tick: number, on = true) => withPrayers(tick, on ? [MELEE] : []);
 const run = {} as GuardRun;
 
 /** Runs the guard's op for a state, as the engine does, with every send succeeding. */
@@ -58,6 +61,47 @@ describe('prayerFlickGuard', () => {
         expect(g.when(s, run)).toBe(false);
         expect(g.when(withPrayer(5), run)).toBe(false);
         expect(g.when(withPrayer(6), run)).toBe(true);
+    });
+
+    test('a set is switched all off and then all on in one tick, only those on now', () => {
+        const names = ['Protect from Melee', 'Ultimate Strength', 'Incredible Reflexes'];
+        const g = prayerFlickGuard(names, {});
+        expect(fire(g, withPrayers(3, [MELEE, ULTIMATE, INCREDIBLE]))).toEqual([
+            'Protect from Melee flick off',
+            'Ultimate Strength flick off',
+            'Incredible Reflexes flick off',
+            'Protect from Melee flick on',
+            'Ultimate Strength flick on',
+            'Incredible Reflexes flick on',
+        ]);
+        // One still to be turned on by the task: a toggle of it would turn it on, so it is left out.
+        expect(fire(prayerFlickGuard(names, {}), withPrayers(3, [MELEE, ULTIMATE]))).toEqual([
+            'Protect from Melee flick off',
+            'Ultimate Strength flick off',
+            'Protect from Melee flick on',
+            'Ultimate Strength flick on',
+        ]);
+    });
+
+    test('the protection is clicked first whatever order the set is listed in, the rest keep theirs', () => {
+        const names = ['Ultimate Strength', 'Incredible Reflexes', 'Protect from Melee'];
+        const g = prayerFlickGuard(names, {}, 'Protect from Melee');
+        expect(fire(g, withPrayers(3, [MELEE, ULTIMATE, INCREDIBLE]))).toEqual([
+            'Protect from Melee flick off',
+            'Ultimate Strength flick off',
+            'Incredible Reflexes flick off',
+            'Protect from Melee flick on',
+            'Ultimate Strength flick on',
+            'Incredible Reflexes flick on',
+        ]);
+    });
+
+    test('a set fires while any of it is on, and never with none on', () => {
+        const g = prayerFlickGuard(['Protect from Melee', 'Ultimate Strength'], {});
+        expect(g.when(withPrayers(3, [ULTIMATE]), run)).toBe(true);
+        expect(prayerFlickGuard(['Protect from Melee', 'Ultimate Strength'], {}).when(withPrayers(3, []), run)).toBe(
+            false,
+        );
     });
 
     test('a name that is no prayer is refused', () => {

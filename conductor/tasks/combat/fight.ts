@@ -63,8 +63,8 @@ export const prayersOff = (s: BotWorldState, p: CombatParams) =>
     p.prayers.filter(
         n =>
             !prayerActive(s, prayerIndex(n) ?? -1) &&
-            // A flicked prayer reads off while its flick's on is in flight, not when it needs turning on.
-            !(p.flick !== undefined && prayerIndex(n) === prayerIndex(p.flick) && flickInFlight(p, s.tick)),
+            // A flicked prayer (with `flick`, all of `prayers`) reads off while its flick's on is in flight, not when it needs turning on.
+            !(p.flick !== undefined && flickInFlight(p, s.tick)),
     );
 
 const notContinue = (x: string) => x !== '' && !/^click here to continue$/i.test(x.trim());

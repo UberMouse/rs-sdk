@@ -58,3 +58,35 @@ test(
     },
     itestTimeout({ taskMinutes: 3 }),
 );
+
+test(
+    'combat flick holds a protection prayer and Ultimate Strength together without draining prayer points',
+    async () => {
+        await withFixtureBot(
+            { position: COOP, skills: { Prayer: 70, Attack: 80, Strength: 80, Defence: 80, Hitpoints: 80 } },
+            async ({ name }) => {
+                const run = await runTask(
+                    name,
+                    'combat',
+                    {
+                        target: 'Chicken',
+                        skill: 'Strength',
+                        area: AREA,
+                        kills: 6,
+                        prayers: ['Protect from Melee', 'Ultimate Strength'],
+                        flick: 'Protect from Melee',
+                    },
+                    ['minutes:3'],
+                );
+                const detail = `${JSON.stringify(run.result)}\n${run.stderr}`;
+                expect(run.result.status, detail).toBe('done');
+                const trace = prayerTrace(run.result.logFile);
+                expect(trace.onTicks, detail).toBeGreaterThan(30);
+                // Two prayers drain two points a period unflicked; a level-up dialog may pause the flick once.
+                expect(trace.first! - trace.last!, detail).toBeLessThanOrEqual(4);
+            },
+            { connect: false },
+        );
+    },
+    itestTimeout({ taskMinutes: 3 }),
+);

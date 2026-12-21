@@ -3,7 +3,7 @@ import { CAST_DELAY_TICKS, cast } from '../actions/cast';
 import { equip } from '../actions/equip';
 import { useItemOnNpc } from '../actions/use';
 import { prayerActive, prayerIndex, setPrayer } from '../actions/prayer';
-import { FLICK_SETTLE_TICKS, prayerFlickGuard } from '../lib/prayer-flick';
+import { FLICK_END_PASSES, FLICK_SETTLE_TICKS, prayerFlickGuard } from '../lib/prayer-flick';
 import { pickup } from '../actions/pickup';
 import { log, rethrowIfCancelled, send, ticks, wait } from '../core/op';
 import { areaWatchReport, newAreaWatch, WILDERNESS_MARGIN } from '../lib/area-watch';
@@ -121,7 +121,7 @@ export default defineTask({
         'Bag of salt (rockslug) at low HP; `wear` puts on Slayer gear. Level-gap refusals use code `too-strong`. ' +
         'Refuses an area reaching the Wilderness. ' +
         `Loot is only what first appears beside a fight or a kill of the last ${KILL_LOOT_WINDOW_TICKS} ticks. ` +
-        '`flick` keeps a prayer up free.',
+        '`flick` keeps the prayers free.',
     rules: [
         'Ranged needs `weapon` (a bow) and `ammo`; Magic needs `spell`, the Magic level for it and its runes.',
         `A cast of Wind Strike takes ${Object.entries(COMBAT_SPELLS['Wind Strike'].runes)
@@ -131,7 +131,7 @@ export default defineTask({
         "NPCs more than `maxLevelGap` levels above the bot's combat level are refused. The engine waits out low HP " +
             `when there is no food, so without food the task refuses NPCs above combat level ${NO_FOOD_MAX_NPC_LEVEL}.`,
         '`level` cannot be combined with `minLevel` / `maxLevel`, and `minLevel` must not be above `maxLevel`.',
-        'Each of `prayers` needs its Prayer level, and the bot needs prayer points left to start. `flick` must be named there and be the only prayer there.',
+        'Each of `prayers` needs its Prayer level, and the bot needs prayer points left to start. `flick` must be named there; every prayer there is flicked with it, so a prayer on that is not in `prayers` makes the flick drain. Only Protect from Melee, Missiles and Magic and the melee boosts exist in this revision: no Sharp Eye, Hawk Eye or Mystic Will.',
         '`finisher` needs `target` to be a gargoyle or rockslug and the item carried at the start; no other Slayer monster is finished by item in this game revision.',
         "Preflight audits the setup against the live account and the server's data (armour that costs the style's accuracy, a better weapon or ammo held, a missing protection or offensive melee prayer, food a flick makes spare, Attack or Defence trained at 99); the findings are `setupWarnings` in the RESULT's diagnostics and never refuse the run.",
         "A Slayer assignment is read from the master's dialog (`talk`), not by this task: a plan sets `target`, `kills` or `stopOnTaskComplete` per monster.",
@@ -158,6 +158,10 @@ export default defineTask({
         const { kills, lootPicked, fullPackTicks } = ctx.memory;
         const area = areaWatchReport(ctx.memory.areaWatch, ctx.params.area);
         const warnings = [...area.warnings];
+        if (ctx.params.flick !== undefined && ctx.params.prayers.length >= 3)
+            warnings.push(
+                `flick: ${ctx.params.prayers.length} prayers are flicked together; a flick is 2 clicks per prayer and the server takes 5 a tick, so the third comes back a tick late (name at most 2: the protection plus Ultimate Strength)`,
+            );
         const { skippedLoot } = ctx.memory;
         if (ctx.params.onFull === 'continue' && skippedLoot.size > 0) {
             const names = [...new Set(skippedLoot.values())].join(', ');
@@ -178,7 +182,7 @@ export default defineTask({
             warnings,
         };
     },
-    guardsFor: p => (p.flick ? [prayerFlickGuard(p.flick, p)] : []),
+    guardsFor: p => (p.flick ? [prayerFlickGuard(p.prayers, p, p.flick)] : []),
     memory: (): CombatMemory => ({
         setupWarnings: [],
         areaWatch: newAreaWatch(),
@@ -218,23 +222,34 @@ export default defineTask({
     *onEnd(ctx) {
         // A flick's off and on may straddle a game tick: reading in between would see the prayer off and leave it on and
         // draining, so with a flick the settle is always waited out. (A failure screenshot taken before onEnd lets the
-        // prayer drain a little; it is small and only on failure paths.)
-        const s = ctx.params.flick !== undefined ? yield* ticks(FLICK_SETTLE_TICKS) : ctx.state();
-        const on = ctx.memory.prayersTurnedOn.filter(n => prayerActive(s, prayerIndex(n) ?? -1));
-        if (on.length === 0) return;
-        if (ctx.params.keepPrayersOn) {
-            yield* log(`keepPrayersOn: ${on.join(', ')} stays on, ${s.prayers.prayerPoints} points`);
-            return;
+        // prayer drain a little; it is small and only on failure paths.) A flick's late on (a set of three or more) can
+        // also land after our off, so with a flick the state is read once more a tick after the offs and any prayer
+        // of the set found on again is turned off again.
+        const flick = ctx.params.flick !== undefined;
+        const passes = flick ? FLICK_END_PASSES : 1;
+        let s = flick ? yield* ticks(FLICK_SETTLE_TICKS) : ctx.state();
+        for (let pass = 0; pass < passes; pass++) {
+            const on = ctx.memory.prayersTurnedOn.filter(n => prayerActive(s, prayerIndex(n) ?? -1));
+            if (on.length === 0) return;
+            if (ctx.params.keepPrayersOn) {
+                yield* log(`keepPrayersOn: ${on.join(', ')} stays on, ${s.prayers.prayerPoints} points`);
+                return;
+            }
+            const clicked = ctx.memory.levelUpClickedAtTick;
+            const unlock = clicked !== null && s.tick - clicked <= UNLOCK_PAGE_TICKS && isUnlockPage(s);
+            if (ctx.params.stopOnDialog && keptDialog(s, unlock)) {
+                yield* log(`dialog open, leaving prayers on: ${on.join(', ')}`);
+                return;
+            }
+            for (const name of on) {
+                const r = yield* setPrayer(ctx, name, false);
+                if (!r.ok) yield* log(`could not turn ${name} off: ${r.message}`);
+            }
+            if (flick) s = yield* ticks(1);
         }
-        const clicked = ctx.memory.levelUpClickedAtTick;
-        const unlock = clicked !== null && s.tick - clicked <= UNLOCK_PAGE_TICKS && isUnlockPage(s);
-        if (ctx.params.stopOnDialog && keptDialog(s, unlock)) {
-            yield* log(`dialog open, leaving prayers on: ${on.join(', ')}`);
-            return;
-        }
-        for (const name of on) {
-            const r = yield* setPrayer(ctx, name, false);
-            if (!r.ok) yield* log(`could not turn ${name} off: ${r.message}`);
+        if (flick) {
+            const left = ctx.memory.prayersTurnedOn.filter(n => prayerActive(s, prayerIndex(n) ?? -1));
+            if (left.length > 0) yield* log(`prayers still on after the run: ${left.join(', ')}`);
         }
     },
 
