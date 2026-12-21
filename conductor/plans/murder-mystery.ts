@@ -15,7 +15,8 @@
 // (2747,3577) and Elizabeth (2747,3581) upstairs. Dagger (2746,3578) is a ground item in the study; flour barrel
 // (2735,3582); flypaper in the sacks (2731,3582). The flour barrel and the sacks and barrels all need the quest started.
 import { phase, type PlanView } from '@conductor/lib/plan';
-import { at, combine, locOp, search, talkTo, tile } from '@conductor/plans/lib/phases';
+import { place } from '@conductor/lib/places';
+import { at, bankAt, combine, locOp, search, talkTo, tile } from '@conductor/plans/lib/phases';
 import { questPlan } from '@conductor/plans/lib/quest-plan';
 import { hasId, ran, started as questStarted } from '@conductor/plans/lib/view';
 import pickup from '@conductor/tasks/pickup';
@@ -147,7 +148,7 @@ const started = (v: PlanView) => questStarted(v, ID);
 const searched = (v: PlanView) => SUSPECTS.some(s => ran(v, `loc-${s.key}`));
 
 const R = { onFail: 'continue', maxFails: 6 } as const;
-const guard = { npc: '^Guard$', at: at(2741, 3562, 3) };
+const guard = { npc: '^Guard$', at: at(2741, 3562, 3, 0) };
 
 const perSuspect = SUSPECTS.flatMap(s => [
     // 5: the murderer's own place, after they were asked about the poison
@@ -232,6 +233,9 @@ export default questPlan(ID, {
     name: 'murder-mystery',
     description:
         'Murder Mystery: guard, thread (colour names the suspect pair), dagger and two suspects dusted for prints to find the murderer, poison salesman, ask the murderer, investigate their poison place, guard.',
+    // The flour barrel is taken from into an empty Pot (the account keeps its one in the bank).
+    kit: [{ item: 'Pot' }],
+    bankNeeds: [{ item: 'Swordfish', count: 5 }],
     // The quest tab, the thread's colour (the suspect pair), the murderer once found, and the proofs gathered in order.
     progress: v =>
         [
@@ -244,6 +248,15 @@ export default questPlan(ID, {
             searched(v) ? 'place' : '',
         ].join('|'),
     phases: [
+        // The quest holds a dozen items at once (two prints, the dagger, thread, pot, paper, a suspect's silver item): a pack
+        // of 21 food leaves no room, so the food goes to the Seers' Village bank and five swordfish come back.
+        bankAt(
+            'free-pack',
+            place('bank:seers-village-bank').area(4),
+            { keep: ['Pot', 'Coins'], take: [{ item: 'Swordfish', count: 5 }] },
+            v => v.free < 14 && v.runs('free-pack') === 0 && !v.questDone(ID),
+            { maxFails: 3 },
+        ),
         talkTo(
             'accuse',
             guard,
@@ -292,7 +305,7 @@ export default questPlan(ID, {
         ),
         talkTo(
             'salesman',
-            { npc: '^Poison Salesman$', at: at(2737, 3491, 4) },
+            { npc: '^Poison Salesman$', at: at(2737, 3491, 4, 0) },
             v => started(v) && v.runs('salesman') === 0 && threadColour(v) !== undefined,
             { maxFails: 4 },
             { choices: ['Who did you sell Poison to'] },

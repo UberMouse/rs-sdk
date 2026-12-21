@@ -25,7 +25,7 @@ const railings = (v: PlanView) => n(v, 'Railing');
 const remains = (v: PlanView) => n(v, 'Dwarf remains');
 const kit = (v: PlanView) => n(v, 'Tool kit');
 const mould = (v: PlanView) => n(v, 'Ammo mould');
-const notes = (v: PlanView) => n(v, "Nulodion's notes.");
+const notes = (v: PlanView) => n(v, "Nulodion's notes");
 
 const toldTower = (v: PlanView) => heard(v, /Black Guard watch tower/i);
 const handedRemains = (v: PlanView) => heard(v, /seek out the Goblins base/i);

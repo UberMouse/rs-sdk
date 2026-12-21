@@ -50,6 +50,8 @@ import {
     total,
     use,
     who,
+    wear,
+    worn,
     within,
 } from '@conductor/plans/lib/quest-steps';
 import { nearNpc } from '@conductor/plans/lib/view';
@@ -142,11 +144,15 @@ export default questSteps(ID, {
         'Priest in Peril done (Wolfbane held)': v =>
             v.questDone('priestperil') &&
             v.inv('Wolfbane') + v.state.equipment.filter(e => /wolfbane/i.test(e.name)).length > 0,
-        'Ghostspeak amulet worn': v => v.state.equipment.some(e => /ghostspeak/i.test(e.name)),
     },
+    // The bank holds the Wolfbane dagger and the amulet; the sickle needs a Silver bar and 10 gp for the mould.
+    kit: [{ item: 'Coins', count: 10 }, { item: 'Wolfbane' }, { item: 'Ghostspeak amulet' }],
+    needs: [{ item: 'Silver bar' }],
+    needsUnless: v => v.quest(ID) !== 'none',
     // `bare: true` steps carry no fail options at all (no `onFail`, no failure limit), unlike this default.
     fails: { skip: true },
     steps: [
+        wear('wear-amulet', ['Ghostspeak amulet'], ['Ghostspeak amulet', not(worn(/ghostspeak/i))], { max: 2 }),
         // A menu the guard declined stays open (the Nature Spirit's sickle questions): "Ok thanks" closes it.
         cont('menu', menuOpen, { ch: ['^Ok,? thanks'] }),
         cont('dialog', [dialogOpen, not(menuOpen)]),

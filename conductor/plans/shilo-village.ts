@@ -35,9 +35,11 @@ import {
     stage,
     started,
     tally,
+    talk,
     task,
     total,
     use,
+    who,
     wear,
     within,
     worn,
@@ -95,6 +97,7 @@ const readOnce = (name: string, scroll: string, has: Count) =>
     });
 const MELEE = {
     skill: 'Strength',
+    weapon: 'Dragon longsword',
     allowMaxed: true,
     food: ['Swordfish'],
     eatBelow: 0.5,
@@ -108,6 +111,11 @@ export default questSteps(ID, {
     requires: {
         'Agility 32, Crafting 20': v => v.level('Agility') >= 32 && v.level('Crafting') >= 20,
     },
+    // Tools and the melee weapon come from the bank. The Lit candle, the Bronze wire (smithed at an anvil, which no phase
+    // does) and the three Bones for the tomb doors have no source in this plan: a pack without them is refused up front.
+    kit: [{ item: 'Spade' }, { item: 'Rope' }, { item: 'Chisel' }, { item: 'Dragon longsword' }],
+    needs: [{ item: 'Lit candle' }, { item: 'Bronze wire' }, { item: 'Bones', count: 3 }],
+    needsUnless: v => v.quest(ID) !== 'none',
     fails: { skip: 3 },
     // The quest tab, the scrolls, bones and keys of the quest in order, and the place under Shilo; the coins and food are not progress.
     progress: v =>
@@ -223,6 +231,7 @@ export default questSteps(ID, {
         ),
         mix('craft-beads', 'Bronze wire', 'Bone beads', /Beads of the dead/, [bbeads.some, 'Bronze wire'], {
             skip: 2,
+            obtains: ['Beads of the dead'],
         }),
         mix('craft-pommel', 'Chisel', 'Sword pommel', /Bone beads/, pommel.some, { skip: 2 }),
         item(
@@ -300,6 +309,11 @@ export default questSteps(ID, {
         // fallbacks so a `continue` failure of a retried crawl or climb is followed by a retry, not by "no phase applies"
         go('isle-wait', [2763, 2988], [surface, onIsle], { max: 3, tol: 2 }),
         go('berv-wait', [2765, 9374], berv, { max: 3, tol: 1 }),
+        // Mosol Rei (the jungle camp) gives the belt: who he is, the Rashiliyia talk, the Shaman, "I'm sure".
+        talk('belt', who('Mosol Rei', [2883, 2951, 3]), [not(begun(ID)), inv('Wampum belt').none], {
+            max: 3,
+            ch: ['Why do I need to run', 'Who is she', 'What can we do', 'go to see the Shaman', "Yes, I'm sure"],
+        }),
         give('start', 'Trufitus', 'Wampum belt', [2809, 3086, 3], [not(begun(ID)), 'Wampum belt'], {
             max: 3,
             ch: ['legend', 'Why was it called', 'going to search', 'seriously'],

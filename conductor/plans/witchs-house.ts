@@ -10,8 +10,10 @@
 import { phase, type PlanView } from '@conductor/lib/plan';
 import {
     at,
+    buy,
     F,
     interactUse,
+    one,
     itemOp,
     ladderDown,
     ladderUp,
@@ -24,10 +26,11 @@ import {
     walk,
 } from '@conductor/plans/lib/phases';
 import { progressFlags, questPlan } from '@conductor/plans/lib/quest-plan';
-import { lastDone, lvl, near, nearNpc, px, pz, started as questStarted } from '@conductor/plans/lib/view';
+import { lastDone, lvl, near, nearNpc, px, pz, started as questStarted, wears } from '@conductor/plans/lib/view';
 import combat from '@conductor/tasks/combat';
 import interact from '@conductor/tasks/interact';
 import pickup from '@conductor/tasks/pickup';
+import wait from '@conductor/tasks/wait';
 
 const ID = 'ball';
 /** Position lags the end of a ladder interact: the last phase counts too. */
@@ -76,8 +79,8 @@ const HOP = (
 ) => [
     step(name, toX, z, v => dir(v) && near(v, fromX, z, 1) && ok(v)),
     phase(
-        pickup,
-        { area: { x: fromX, z, radius: 2 }, items: [{ item: 'Bones' }], maxWaitTicks: 150 },
+        wait,
+        { ticks: 150 },
         {
             name: `${name}-wait`,
             when: v => dir(v) && near(v, fromX, z, 1) && !ok(v),
@@ -108,6 +111,7 @@ const FIGHT = (form: string, i: number) =>
         {
             target: form,
             skill: 'Strength',
+            weapon: 'Dragon longsword',
             allowMaxed: true,
             area: SHED,
             food: ['Swordfish'],
@@ -131,6 +135,8 @@ export default questPlan(ID, {
     requires: {
         'combat level 45+': v => (v.state.player?.combatLevel ?? 0) >= 45,
     },
+    // Coins for the gloves and the cheese; the melee weapon for the four forms (the account wields a bow otherwise).
+    kit: [{ item: 'Coins', count: 20 }, { item: 'Dragon longsword' }],
     // The quest tab, the key items of the quest in order, the phases that have run once each and the place underground.
     progress: v =>
         progressFlags(v, ID, [
@@ -147,6 +153,36 @@ export default questPlan(ID, {
             ['underground', underground],
         ]),
     phases: [
+        // Neither is in a bank or a pack that has not done the quest: Thessalia (Varrock) sells the gloves, Wydin (Port Sarim)
+        // the cheese. Bought before the first step, once each, while the part they serve has not run.
+        buy(
+            'buy-gloves',
+            'Thessalia',
+            { x: 3204, z: 3417 },
+            one('Leather gloves'),
+            v =>
+                !v.questDone(ID) &&
+                v.inv('Leather gloves') === 0 &&
+                !wears(v, /^Leather gloves$/) &&
+                v.runs('gate-in') === 0 &&
+                v.runs('buy-gloves') === 0 &&
+                v.inv('Coins') >= 6,
+            { ...R, obtains: ['Leather gloves'] },
+        ),
+        buy(
+            'buy-cheese',
+            'Wydin',
+            { x: 3014, z: 3204 },
+            one('Cheese'),
+            v =>
+                !v.questDone(ID) &&
+                v.inv('Cheese') === 0 &&
+                v.runs('cheese') === 0 &&
+                v.runs('magnet') === 0 &&
+                v.runs('buy-cheese') === 0 &&
+                v.inv('Coins') >= 4,
+            { ...R, obtains: ['Cheese'] },
+        ),
         itemOp('wear', '^Leather gloves$', '^Wear$', v => v.inv('Leather gloves') > 0 && started(v), R),
         talkTo('finish', boy, v => coming(v) && px(v) <= 2901 && pz(v) <= 3465, { maxFails: 4 }),
         // back out: the corridor, then the strip z 3460 westward
@@ -241,7 +277,6 @@ export default questPlan(ID, {
             at(2903, 3467),
             v => surface(v) && v.inv('Magnet') > 0 && v.inv('Cheese') > 0 && !nearNpc(v, /^Mouse$/),
             F(4),
-            { expect: 'mouse runs out' },
         ),
         ladderDown(
             'down',
