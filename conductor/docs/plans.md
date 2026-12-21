@@ -266,6 +266,11 @@ progress (...): <names>`) if any ended failed or stuck, a real stall. It catches
   Two kinds of run do not count toward it: a failure that `onFail: 'retry'` retried, and a run of a
   `waits` task (the `wait` task) that its phase's `until` ended. They are bounded instead by
   `maxFails` and by `DEFAULT_MAX_WAITS` consecutive `until`-ended waits, of any phase.
+- **Done with no progress.** The same phase ending `done` 8 times in a row (`DEFAULT_MAX_NO_PROGRESS_DONES`,
+  option `maxNoProgressDones`), each leaving XP, position, non-Coins inventory and the quest tab unchanged, ends
+  the plan `stuck`: `<phase> ended done N times in a row with no progress (last: <reason>)`. It catches a phase
+  that "succeeds" without effect while Coins change each pass (the idle rail reads that as progress). A failed
+  or retried run resets it; `until`-ended waits and looks neither count nor reset it.
 - **Params up front.** Every phase's params are parsed against its task's schema before the plan
   acts, so a typo fails the plan in the first second, not after an hour of the first phase. A key the task's
   schema does not have ends the plan `error` at load, naming the phase and the key; there are no aliases for old names.

@@ -15,6 +15,7 @@ import {
     type PhaseOptions,
     type PhaseRun,
     PHASE_SETTLE_READS,
+    DEFAULT_MAX_NO_PROGRESS_DONES,
     type PlanDef,
     planParams,
     PLAN_SETTLE_TICKS,
@@ -1309,33 +1310,94 @@ describe('rails', () => {
 
     describe('a phase that ends done with no progress', () => {
         const buy = scripted('buy', [{ done: 'talked, 3 choices made' }]);
+        const onceMore = (n: number) =>
+            plan([phase(buy, {}, { name: 'boots-buy', when: v => v.runs('boots-buy') < n })]);
+        // The quest tab shows tick i in base 3 over the first quests (none, started, done), so it differs every tick.
+        const questIds = Object.keys(QUESTS).slice(0, 6);
+        const tabAt = (w: typeof BASE, i: number) =>
+            w.quests(
+                Object.fromEntries(
+                    questIds.flatMap((id, k) => {
+                        const d = Math.floor(i / 3 ** k) % 3;
+                        return d === 0 ? [] : [[id, d === 1 ? 'started' : 'done'] as const];
+                    }),
+                ),
+            );
 
-        test('is stuck after the cap, naming the phase and the count', async () => {
+        test('is stuck after the default cap, naming the phase, the count and the last reason', async () => {
             const r = await sim(plan([phase(buy, {}, { name: 'boots-buy' })]), { timeline: spending() });
             expect(r.result).toMatchObject({
                 status: 'stuck',
-                reason: 'boots-buy ended done 8 times in a row with no progress',
+                reason: `boots-buy ended done ${DEFAULT_MAX_NO_PROGRESS_DONES} times in a row with no progress (last: try: talked, 3 choices made)`,
             });
-            expect(selected(r)).toHaveLength(8);
+            expect(selected(r)).toHaveLength(DEFAULT_MAX_NO_PROGRESS_DONES);
+        });
+
+        test('maxNoProgressDones sets the cap', async () => {
+            const r = await sim(plan([phase(buy, {}, { name: 'boots-buy' })]), {
+                timeline: spending(),
+                maxNoProgressDones: 3,
+            });
+            expect(r.result.status).toBe('stuck');
+            expect(r.result.reason).toStartWith('boots-buy ended done 3 times in a row');
+            expect(selected(r)).toHaveLength(3);
+        });
+
+        test('a quest tab that changes each pass is progress; without that change it is stuck', async () => {
+            const moving = await sim(onceMore(12), {
+                timeline: spending((w, i) => tabAt(w, i)),
+                maxIdlePhases: 99,
+            });
+            expect(moving.result.reason).not.toMatch(/with no progress/);
+            expect(selected(moving).filter(Boolean)).toHaveLength(12);
+            const still = await sim(onceMore(12), { timeline: spending(), maxIdlePhases: 99 });
+            expect(still.result.status).toBe('stuck');
+        });
+
+        test('an item arriving each pass is progress', async () => {
+            const r = await sim(onceMore(12), {
+                timeline: spending((w, i) => w.inv('Feather', i + 1, { id: 314 })),
+                maxIdlePhases: 99,
+            });
+            expect(r.result.reason).not.toMatch(/with no progress/);
+            expect(selected(r).filter(Boolean)).toHaveLength(12);
+        });
+
+        test('gaining XP each pass is progress', async () => {
+            const r = await sim(onceMore(12), {
+                timeline: spending((w, i) => w.skill('Woodcutting', 1, i * 10)),
+                maxIdlePhases: 99,
+            });
+            expect(r.result.reason).not.toMatch(/with no progress/);
+            expect(selected(r).filter(Boolean)).toHaveLength(12);
         });
 
         test('alternating with another phase is not counted', async () => {
             const other = scripted('other', [{ done: 'x' }]);
             const alt = plan([
-                phase(buy, {}, { name: 'a', when: v => v.last?.phase !== 'a' }),
+                phase(buy, {}, { name: 'a', when: v => v.last?.phase !== 'a' && v.runs('a') < 20 }),
                 phase(other, {}, { name: 'b', when: v => v.runs('b') < 20 }),
             ]);
             const r = await sim(alt, { timeline: spending(), maxIdlePhases: 99 });
             expect(r.result.reason).not.toMatch(/with no progress/);
+            expect(selected(r).filter(n => n === 'a')).toHaveLength(20);
         });
 
-        test('gaining XP each pass is progress', async () => {
-            const r = await sim(plan([phase(buy, {}, { name: 'gather', when: v => v.runs('gather') < 12 })]), {
-                timeline: spending((w, i) => w.skill('Woodcutting', 1, i * 10)),
-                maxIdlePhases: 99,
-            });
-            expect(selected(r).filter(Boolean)).toHaveLength(12);
+        test('a failed, retried run in between resets the count', async () => {
+            const flaky = scripted('flaky', [
+                ...Array.from({ length: 5 }, (): Outcome => ({ done: 'ok' })),
+                { fail: 'hiccup' },
+                ...Array.from({ length: 5 }, (): Outcome => ({ done: 'ok' })),
+            ]);
+            const r = await sim(
+                definePlan({
+                    name: 'test-plan',
+                    phases: [phase(flaky, {}, { name: 'f', when: v => v.runs('f') < 11, onFail: 'retry' })],
+                }),
+                { timeline: spending(), maxIdlePhases: 99 },
+            );
             expect(r.result.reason).not.toMatch(/with no progress/);
+            expect(selected(r).filter(Boolean)).toHaveLength(11);
         });
     });
 

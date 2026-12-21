@@ -641,7 +641,10 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
     let skip: string | null = null;
     /** The phases of the current run of idle phases, in order. */
     let idle: IdleRun[] = [];
-    /** The phase selected back to back, ending done with no progress, and how many times so far. */
+    /**
+     * The phase selected back to back, ending done with no progress, and how many times so far. A failed or retried run
+     * resets it; an until-ended wait and a look leave it as it is (like the idle rail).
+     */
     let noProgress: { name: string; n: number } | null = null;
     /** The previous phase run's name when it ended done, else null. */
     let prevDone: string | null = null;
@@ -965,6 +968,7 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
                         : `waited ${waitRun.length} times in a row across ${names.join(', ')} with their untils met each time`,
                 );
             }
+            if (decision === 'retry') noProgress = null;
             if (decision === 'retry' || waited) {
                 prevDone = null;
                 continue;
@@ -973,7 +977,11 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
                 const n: number = noProgress?.name === chosen.name ? noProgress.n + 1 : 1;
                 noProgress = { name: chosen.name, n };
                 if (n >= maxNoProgressDones)
-                    return finish(run, 'stuck', `${chosen.name} ended done ${n} times in a row with no progress`);
+                    return finish(
+                        run,
+                        'stuck',
+                        `${chosen.name} ended done ${n} times in a row with no progress (last: ${result.reason})`,
+                    );
             } else noProgress = null;
             const end = after && idleSignature(after);
             const isIdle = end !== null && (end === signature || endsSinceXp.has(end));

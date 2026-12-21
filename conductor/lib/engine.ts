@@ -185,13 +185,21 @@ type End = { status: TaskStatus; reason: string; by?: string; code?: string };
 
 /**
  * What the watchdog compares: any change in XP, position, inventory counts or HP (regeneration) counts as
- * progress. `hp: false` leaves HP out, for comparisons where regeneration is not progress (a plan's idle rail).
+ * progress. `hp: false` leaves HP out, for comparisons where regeneration is not progress (a plan's idle rail);
+ * `skipItems` leaves those item ids out of the inventory; `quests: true` adds the quest tab (name and colour).
  */
-export function progressSignature(s: BotWorldState, { hp = true }: { hp?: boolean } = {}): string {
+export function progressSignature(
+    s: BotWorldState,
+    { hp = true, skipItems = [], quests = false }: { hp?: boolean; skipItems?: number[]; quests?: boolean } = {},
+): string {
     const xp = s.skills.reduce((n, k) => n + k.experience, 0);
     const p = s.player;
-    const inv = s.inventory.map(i => `${i.id}x${i.count}`).join(',');
-    const base = `${xp}|${p?.worldX},${p?.worldZ},${p?.level}|${inv}`;
+    const inv = s.inventory
+        .filter(i => !skipItems.includes(i.id))
+        .map(i => `${i.id}x${i.count}`)
+        .join(',');
+    let base = `${xp}|${p?.worldX},${p?.worldZ},${p?.level}|${inv}`;
+    if (quests) base += `|${(s.questTab ?? []).map(q => `${q.name}:${q.colour}`).join(',')}`;
     return hp ? `${base}|${p?.hp}` : base;
 }
 

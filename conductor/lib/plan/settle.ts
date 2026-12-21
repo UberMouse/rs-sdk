@@ -15,19 +15,14 @@ export const PHASE_SETTLE_READS = 5;
  */
 export const idleSignature = (s: BotWorldState) => progressSignature(s, { hp: false });
 
+const COINS_ID = 995;
+
 /**
  * What the no-progress-done count compares: idleSignature without Coins (spent each pass) and with the quest tab.
  * Position stays in, so a phase that walks on is progress.
  */
-const COINS_ID = 995;
-export const stableSignature = (s: BotWorldState) => {
-    const inv = s.inventory
-        .filter(i => i.id !== COINS_ID)
-        .map(i => `${i.id}x${i.count}`)
-        .join(',');
-    const quests = (s.questTab ?? []).map(q => `${q.name}:${q.colour}`).join(',');
-    return `${progressSignature({ ...s, inventory: [] }, { hp: false })}|${inv}|${quests}`;
-};
+export const stableSignature = (s: BotWorldState) =>
+    progressSignature(s, { hp: false, skipItems: [COINS_ID], quests: true });
 
 /**
  * Reads PLAN_SETTLE_TICKS more states before a plan that ended done builds its result: a reward lump (a quest's
