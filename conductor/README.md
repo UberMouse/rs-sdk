@@ -15,44 +15,12 @@ conductor (Claude Code session, .claude/skills/conductor)
        ▼
  bun conductor/run-task.ts <bot> --plan <file> --until <stop>              →  RESULT <json>
  bun conductor/run-task.ts <bot> <task> --params '<json>' --until <stop>   →  RESULT <json>
-       │
-       ▼
- conductor/plans/*.ts   definePlan({ name, requires?, phases: [phase(task, params, { when, until, onFail })] })
- conductor/tasks/*.ts   defineTask({ params, memory, guards, preflight, steps: [{ name, when, *run }] })
- conductor/lib/engine   first valid step runs · guards · stop conditions · watchdog · screenshots
- conductor/actions      ops a step composes: chop, interactLoc, ...
- conductor/core         op commands + interpreter
 ```
 
-The task loop is UberUtils/ArteDungeon's Strategy pattern: each loop the first step whose
-`when()` (a pure predicate) passes runs.
-
-### How a task runs
-
-- A step's `run` is a generator (`*run`) that `yield*`s ops from `conductor/actions`
-  (`chop`, `interactLoc`) and the commands in `conductor/core/op.ts` (`send`, `wait`, `ticks`,
-  `log`, ...). It never touches the SDK itself (its context has no `bot` or `sdk`): the
-  interpreter (`core/interpret.ts`) executes each command against a driver, so the same step runs
-  against the live game (the `LiveDriver`) or a scripted timeline in a unit test. A step that only
-  decides is a plain function returning an outcome.
-- Waits are game ticks (400 ms here), not wall clock. Every wait is a point where the engine can
-  act: it runs the **guards** (`lib/interrupts.ts`: death, wilderness, low HP, dialog,
-  leftover-interface, plus a task's own such as `underAttackGuard`), applies `--until` stops, the
-  watchdog (XP, position, inventory and HP unchanged for the stuck window `defineTask` computes from the task's `silent` list, 90 s with none) and the step's tick
-  budget, cancelling the step (its `finally` blocks run) where needed. Tasks therefore carry no
-  threat, dialog or timeout handling of their own.
-- A step returns nothing to loop, `{ fail }` or `{ done }`; the run ends in one `TaskResult`
-  printed as the `RESULT` line. An ending a plan would branch on carries a `code` the task declares in
-  `outcomes` (`--list <task>` prints them); a plan reads it as `v.last.code`, never the reason text. A param
-  the task's schema does not have fails the run at preflight.
-- Every run is recorded next to its log (`conductor/runs/<bot>/<runId>.ticks.ndjson.gz`, about
-  47 KiB a minute, about 2.8 MB an hour): what the code observed and every command it sent. `bun conductor/tools/replay.ts
-<file>` re-runs the current task code on it and prints the first command that differs.
-
-The combat preflight records `setupWarnings` (lib/setup-audit.ts, warn only) and plan lint prints the `setup-*` warnings for a plan's combat phases.
-
-`conductor/tasks/woodcutting.ts` is the reference task; the design and its rationale are in
-[`docs/interruptible-tasks.md`](docs/interruptible-tasks.md), and the authoring rules in
+The flow from `run-task` down to the SDK, what each concept is and where it lives:
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). A run's recording (`conductor/runs/<bot>/<runId>.ticks.ndjson.gz`,
+about 47 KiB a minute) lets `bun conductor/tools/replay.ts <file>` re-run the current task code on it and print the
+first command that differs. The reference task is `conductor/tasks/woodcutting.ts`; the authoring rules are in
 `.claude/agents/task-author.md`.
 
 ### Tests
@@ -172,17 +140,10 @@ Run artifacts (NDJSON logs, screenshots, progress snapshots, save snapshots) lan
 
 ## Plans
 
-A plan composes catalog tasks into one run that loops: chop -> burn -> chop, mine -> bank ->
-smelt. It is an ordered list of phases (`conductor/lib/plan.ts`: `definePlan`, `phase`), each a
-whole task run with params and pure predicates over a view of the world (`when`, `until`); every
-time a phase ends, the first phase whose `when` holds runs next, so a plan resumes on any
-inventory. A plan's `requires` names what it needs throughout; one that stops holding ends it
-`failed`. Phase options (`when`, `until`, `onFail`, `maxFails`, `settle`), plan options
-(`defaults`, `settle`) and the `wait` task are in `docs/plans.md`. The reference is
+A plan composes catalog tasks into one run that loops (chop -> burn -> chop): an ordered list of
+phases, each a whole task run, chosen by pure predicates over a view of the world, so a plan resumes on any
+inventory. Options, the `wait` task and quests (`questSteps`) are in `docs/plans.md`; the reference plan is
 `conductor/plans/chop-burn.ts`.
-A quest is written with `questSteps` (`conductor/plans/lib/quest-steps.ts`): an ordered table of steps,
-each stage a condition on what the world shows; `docs/plans.md` (Quests), example
-`conductor/plans/gertrudes-cat.ts`.
 
 ```bash
 bun conductor/run-task.ts conductor1 --plan conductor/plans/chop-burn.ts --until minutes:5
