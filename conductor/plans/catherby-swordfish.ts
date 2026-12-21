@@ -1,11 +1,9 @@
 // Catherby: buy a harpoon (Harry) -> harpoon tuna/swordfish -> cook at the Catherby range -> bank at Catherby.
 import { definePlan, phase } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
-import bank from '@conductor/tasks/bank';
+import { bankAt, buy, one, walk } from '@conductor/plans/lib/phases';
 import cooking from '@conductor/tasks/cooking';
 import fishing from '@conductor/tasks/fishing';
-import shop from '@conductor/tasks/shop';
-import travel from '@conductor/tasks/travel';
 
 const cooked = /^(swordfish|tuna|trout|salmon)$/i;
 const rawAny = /^raw /i;
@@ -23,27 +21,25 @@ export default definePlan({
         v.inv(cooked) === 0,
     requires: { 'combat level 5+': v => (v.state.player?.combatLevel ?? 0) >= 5 },
     phases: [
-        phase(
-            travel,
-            {
-                to: { x: 2812, z: 3441 },
-                waypoints: [
-                    { x: 2650, z: 3295 },
-                    { x: 2725, z: 3485 },
-                    { x: 2800, z: 3440 },
-                ],
-            },
-            { name: 'to-catherby', when: v => (v.state.player?.worldX ?? 9999) < 2780 },
+        walk('to-catherby', { x: 2812, z: 3441 }, v => (v.state.player?.worldX ?? 9999) < 2780, undefined, {
+            waypoints: [
+                { x: 2650, z: 3295 },
+                { x: 2725, z: 3485 },
+                { x: 2800, z: 3440 },
+            ],
+        }),
+        buy(
+            'buy-harpoon',
+            'Harry',
+            { x: 2834, z: 3445 },
+            one('Harpoon'),
+            v => v.inv('Harpoon') === 0 && v.inv('Coins') >= 5,
         ),
-        phase(
-            shop,
-            { npc: 'Harry', at: { x: 2834, z: 3445 }, buy: [{ item: 'Harpoon', count: 1 }] },
-            { name: 'buy-harpoon', when: v => v.inv('Harpoon') === 0 && v.inv('Coins') >= 5 },
-        ),
-        phase(
-            bank,
-            { area: bankArea, depositAllExcept: ['Harpoon', 'Coins', 'Dusty key', 'Dragonfire shield', 'Excalibur'] },
-            { name: 'bank-cooked', when: v => v.inv(cooked) > 0 && v.inv(rawAny) === 0 },
+        bankAt(
+            'bank-cooked',
+            bankArea,
+            { keep: ['Harpoon', 'Coins', 'Dusty key', 'Dragonfire shield', 'Excalibur'] },
+            v => v.inv(cooked) > 0 && v.inv(rawAny) === 0,
         ),
         phase(
             cooking,

@@ -3,15 +3,15 @@
 // longbows -> withdraw 13 strings -> repeat. 27 slots: Knife + 13 strings + 13 logs; the axe is
 // wielded. Needs Fletching 40, Woodcutting 30+ and a stock of Bow strings in the Seers bank (the
 // flax-spin plan makes them). A strung and an unstrung bow share a name, so unstrung ones are counted by id.
-import { definePlan, phase } from '@conductor/lib/plan';
-import bank from '@conductor/tasks/bank';
+import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
+import { bankAt } from '@conductor/plans/lib/phases';
+import { idCount } from '@conductor/plans/lib/view';
 import fletching from '@conductor/tasks/fletching';
 import woodcutting from '@conductor/tasks/woodcutting';
 
 const WILLOW_LONGBOW_UNSTRUNG = 58;
 const PAIRS = 13;
-const unstrung = (v: { state: { inventory: { id: number; count: number }[] } }) =>
-    v.state.inventory.filter(i => i.id === WILLOW_LONGBOW_UNSTRUNG).reduce((n, i) => n + i.count, 0);
+const unstrung = (v: PlanView) => idCount(v, WILLOW_LONGBOW_UNSTRUNG);
 
 export default definePlan({
     name: 'willow-longbows',
@@ -27,17 +27,11 @@ export default definePlan({
                 when: v => (v.inv('Willow logs') > 0 || unstrung(v) > 0) && v.inv('Bow string') > 0,
             },
         ),
-        phase(
-            bank,
-            {
-                area: { x: 2726, z: 3495, radius: 3, level: 0 },
-                depositAllExcept: ['Knife'],
-                withdraw: [{ item: 'Bow string', count: PAIRS }],
-            },
-            {
-                name: 'bank-and-fetch',
-                when: v => v.inv('Willow logs') === 0 && unstrung(v) === 0 && v.inv('Bow string') < PAIRS,
-            },
+        bankAt(
+            'bank-and-fetch',
+            { x: 2726, z: 3495, radius: 3, level: 0 },
+            { keep: ['Knife'], take: [{ item: 'Bow string', count: PAIRS }] },
+            v => v.inv('Willow logs') === 0 && unstrung(v) === 0 && v.inv('Bow string') < PAIRS,
         ),
         phase(
             woodcutting,
