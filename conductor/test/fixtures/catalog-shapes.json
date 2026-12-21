@@ -974,6 +974,24 @@
             }
         }
     },
+    "journal": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+            "quest": {
+                "type": "string"
+            },
+            "expect": {
+                "type": "string"
+            },
+            "withinTicks": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100
+            }
+        },
+        "required": ["quest"]
+    },
     "locate": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",

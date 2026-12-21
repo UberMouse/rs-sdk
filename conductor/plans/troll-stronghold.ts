@@ -664,6 +664,25 @@ export default definePlan({
                 when: v => lvl(v) === 0 && px(v) >= 2900 && px(v) <= 2925 && pz(v) >= 10010 && pz(v) <= 10040,
             },
         ),
+        // The same lingering flag at the pass cave's mouth, where the Enter click is refused too.
+        phase(
+            travel,
+            { to: { x: 2905, z: 3643 }, tolerance: 8, flee: true },
+            {
+                name: 'pass-settle',
+                when: v =>
+                    started(v) &&
+                    lvl(v) === 0 &&
+                    px(v) >= 2895 &&
+                    px(v) <= 2912 &&
+                    pz(v) >= 3636 &&
+                    pz(v) <= 3646 &&
+                    inCombat(v) &&
+                    attackers(v.state).length === 0,
+                onFail: 'continue',
+                maxFails: 3,
+            },
+        ),
         phase(
             interact,
             { target: 'loc', name: '^Cave Entrance$', option: '^Enter$', tile: { x: 2903, z: 3644 } },
