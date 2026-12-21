@@ -1,4 +1,4 @@
-// Lints plans: the errors of lib/plan-lint.ts and the warnings of lib/plan-warnings.ts.
+// Lints plans: the errors of tools/lib/plan-lint.ts and the warnings of lib/plan-warnings.ts.
 //
 //   bun conductor/tools/plan-lint.ts [<plan file>...]     (no file: every promoted plan in conductor/plans/)
 //
@@ -9,7 +9,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { REPO_ROOT } from '../lib/env';
 import { isPlan } from '../lib/plan';
-import { lintPlan } from '../lib/plan-lint';
+import { lintPlan } from './lib/plan-lint';
 import { errMessage } from '../lib/util';
 import { planWarnings } from '../lib/plan-warnings';
 

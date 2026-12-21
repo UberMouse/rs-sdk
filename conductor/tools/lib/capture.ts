@@ -1,5 +1,5 @@
 // Trims a live world state down to a committable test fixture.
-import type { BotWorldState } from '../../sdk/types';
+import type { BotWorldState } from '../../../sdk/types';
 
 /** Entities farther than this are dropped: a fixture is a scene, not the whole loaded region. */
 export const CAPTURE_RADIUS = 15;

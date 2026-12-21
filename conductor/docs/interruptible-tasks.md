@@ -301,8 +301,8 @@ buffered.
 ### Integration suite (`conductor/test/integration/`)
 
 - `withFixtureBot(save, fn)`: unique name → temp `bots/<name>/bot.env` → `createSaveData` (from
-  `sdk/test/utils/save-generator`) written by `conductor/lib/saves.ts` `writeSave`, which asks the
-  engine's management port which file it reads → `conductor/lib/client.ts` `startLiteClient`
+  `sdk/test/utils/save-generator`) written by `conductor/tools/lib/saves.ts` `writeSave`, which asks the
+  engine's management port which file it reads → `conductor/tools/lib/client.ts` `startLiteClient`
   (attached) → SDK → `fn` → stop the client, remove the bot dir.
 - One atomic test per `conductor/actions` op (sdk/test/PRINCIPLES.md style: minimal inventory,
   exit on the observed effect), parity tests against `bot.X` while both exist, one short smoke

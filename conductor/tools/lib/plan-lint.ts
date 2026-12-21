@@ -2,7 +2,7 @@
 // (a phase-name comparison that can never match reads false silently). Parse only, no type check, so a lint of every
 // promoted plan stays cheap.
 import ts from 'typescript';
-import { invalidParams, type PlanDef } from './plan';
+import { invalidParams, type PlanDef } from '../../lib/plan';
 
 /**
  * Calls whose string-literal arguments name phases: the view's methods and the plans' own helpers of those names (each

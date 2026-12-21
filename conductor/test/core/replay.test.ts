@@ -11,7 +11,7 @@ import {
 } from '../../core/drivers/recording';
 import { LOOKAHEAD_TICKS } from '../../core/drivers/replay';
 import { send, ticks } from '../../core/op';
-import { replayRun } from '../../lib/replay';
+import { replayRun } from '../../tools/lib/replay';
 import { defineTask } from '../../lib/task';
 import { worldState } from '../world';
 import {

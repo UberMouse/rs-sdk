@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { RECORDING_VERSION, recordingFile } from '../../core/drivers/recording';
 import { REPO_ROOT } from '../../lib/env';
-import type { MethodRuns } from '../../lib/methods';
+import type { MethodRuns } from '../../tools/lib/methods';
 
 const BOT = 'tbot';
 const METHOD = 'guard-falador-pickpocket';

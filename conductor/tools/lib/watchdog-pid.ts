@@ -3,7 +3,7 @@
 // matches other agents' processes: the conductor's own Monitor watchdog died of one, exit 144).
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { readCmdline } from './run-logs';
+import { readCmdline } from '../../lib/run-logs';
 
 /** The invoker name when `--as` is not given. */
 export const DEFAULT_INVOKER = 'default';

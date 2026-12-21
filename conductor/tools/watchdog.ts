@@ -52,8 +52,8 @@ import {
 import { loadHistory as loadRunHistory, readEvents } from '../lib/live-watchdog';
 import { digest } from '../lib/run-efficiency';
 import { PLAN_LOG, readCmdline } from '../lib/run-logs';
-import { claimPidfile, DEFAULT_INVOKER, pidPath, releasePidfile, stopWatchdog } from '../lib/watchdog-pid';
-import { claimSeen } from '../lib/watchdog-seen';
+import { claimPidfile, DEFAULT_INVOKER, pidPath, releasePidfile, stopWatchdog } from './lib/watchdog-pid';
+import { claimSeen } from './lib/watchdog-seen';
 import { errMessage, fail, parseCli } from '../lib/util';
 
 const usage =

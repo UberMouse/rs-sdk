@@ -12,7 +12,7 @@
 import { join } from 'node:path';
 import { z } from 'zod/v4';
 import { createSaveData, type SaveConfig, TestPresets } from '../../sdk/test/utils/save-generator';
-import { LIBRARY_DIR, listLibrary, readLibrarySave, unstackableStacks, writeLibrarySave } from '../lib/saves';
+import { LIBRARY_DIR, listLibrary, readLibrarySave, unstackableStacks, writeLibrarySave } from './lib/saves';
 import { errMessage, fail, parseCli } from '../lib/util';
 
 /** The shape of save-generator's SaveConfig, so a bad --spec fails here rather than as a broken save. */

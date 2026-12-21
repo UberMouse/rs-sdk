@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { claimPidfile, pidPath, releasePidfile, stopWatchdog } from '../../lib/watchdog-pid';
+import { claimPidfile, pidPath, releasePidfile, stopWatchdog } from '../../../tools/lib/watchdog-pid';
 
 const dir = () => mkdtempSync(join(tmpdir(), 'watchdog-pid-'));
 

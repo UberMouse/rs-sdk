@@ -97,7 +97,7 @@ player is out of scope: kick, write, relog.
 
 ### Conductor library code
 
-- `conductor/lib/saves.ts`, all through the engine (no local engine path to configure):
+- `conductor/tools/lib/saves.ts`, all through the engine (no local engine path to configure):
   - `saveStatus(env)` (`GET /save`, and a refusal when the engine that answered isn't the bot's),
     `exportSave`, `inWorld(status)` (live or logout), `kick`, and `logOut(env, { takeover })`
     (refuses while a controller is attached, or when the gateway can't say; then kicks);
@@ -116,7 +116,7 @@ player is out of scope: kick, write, relog.
     puts the old pair back), `readLibrarySave`,
     `listLibrary` (lists invalid entries rather than failing); names are validated on every
     path; entries are schema-checked (zod) when read.
-- `conductor/lib/client.ts`:
+- `conductor/tools/lib/client.ts`:
   - `startLiteClient(bot, { timeoutMs, attached })` spawns the lite runner from this checkout's
     `server/webclient`, logs to `conductor/runs/<bot>/lite-client.log`, records its pid, and
     resolves on "Gateway connected". It is detached by default; `attached: true` ties it to
@@ -285,7 +285,7 @@ Rules on a worker (conductor skill, `task-author.md`; the first two also in `CLA
 |---|---|
 | GE off; database retired on the shared server | done 2026-10-09 |
 | `GET /save`, `POST /kick` (opt-in, engine-reported path and identity) | done; tested on an isolated stack from this worktree (engine 18888/18898/43595, gateway 17780): live export, 404 with path, bad names refused, kick |
-| `conductor/lib/saves.ts`, `client.ts`; `save.ts` | done; tested: live snapshot without logout; restore refusals before any kick (library or file without `--force`, skipping a newer snapshot); forced restore kicks, backs up and survives a relog; a management origin pointing at another engine is refused |
+| `conductor/tools/lib/saves.ts`, `client.ts`; `save.ts` | done; tested: live snapshot without logout; restore refusals before any kick (library or file without `--force`, skipping a newer snapshot); forced restore kicks, backs up and survives a relog; a management origin pointing at another engine is refused |
 | Library, `library.ts`, two seed saves | done; tested: generate, snapshot `--library`, replace guard, load into a worker, relog at the saved position |
 | Worker pool, `load.ts` | done; tested: live fork into a worker with a backup, kick of an online worker, refusal to load into a non-worker, a failed `--create` leaves nothing behind |
 | Gateway lease, SDK `takeover`, MCP release | done; `server/gateway/lease.test.ts` and `sdk/test/controller-lease.test.ts` pass; MCP release not exercised against a live MCP client |

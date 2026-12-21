@@ -2,9 +2,9 @@ import { describe, expect, test } from 'bun:test';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { definePlan, phase, type PlanDef } from '../../lib/plan';
-import { lintPlan, lintSource } from '../../lib/plan-lint';
-import waitTask from '../../tasks/wait';
+import { definePlan, phase, type PlanDef } from '../../../lib/plan';
+import { lintPlan, lintSource } from '../../../tools/lib/plan-lint';
+import waitTask from '../../../tasks/wait';
 
 /** A plan of `wait` phases with these names; the lint reads the source text separately. */
 const plan = (...names: string[]): PlanDef =>
@@ -156,7 +156,7 @@ describe('tools/plan-lint.ts', () => {
     test('a draft with a phase name used twice fails the lint (exit 1) instead of crashing on import', () => {
         const dir = mkdtempSync(join(tmpdir(), 'plan-lint-'));
         const file = join(dir, 'dup.ts');
-        const root = join(import.meta.dir, '../..');
+        const root = join(import.meta.dir, '../../..');
         writeFileSync(
             file,
             `import { definePlan, phase } from '${root}/lib/plan';\nimport wait from '${root}/tasks/wait';\n` +

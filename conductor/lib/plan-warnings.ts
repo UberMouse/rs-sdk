@@ -1,4 +1,4 @@
-// Warnings about a plan that only works from the state it was proven in. Not errors (lib/plan-lint.ts holds those and
+// Warnings about a plan that only works from the state it was proven in. Not errors (tools/lib/plan-lint.ts holds those and
 // fails the plan test): a plan may be right to rely on a bank it set up itself. Two shapes, both seen to cost a run:
 //   assumed-items  a phase withdraws or wields an item no earlier phase obtains and `needs` or `bankNeeds` does not name
 //                  (`bankNeeds` is for banked items, as `needs` sees the pack and worn gear only; a `requires` label

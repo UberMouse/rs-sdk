@@ -4,14 +4,14 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
-import type { BotWorldState } from '../../../sdk/types';
-import type { Measured } from '../../../wiki/world/methods';
-import type { CycleRates } from '../../../wiki/world/model/cycle';
-import { readGameData } from '../../../wiki/world/model/families/index';
-import { readObjNames } from '../../../wiki/world/model/items';
-import { fromWorldMethod, measuredFigures, methodModel } from '../../../wiki/world/model/method';
-import type { Tools } from '../../../wiki/world/model/profile';
-import type { Skill } from '../../../wiki/world/model/server';
+import type { BotWorldState } from '../../../../sdk/types';
+import type { Measured } from '../../../../wiki/world/methods';
+import type { CycleRates } from '../../../../wiki/world/model/cycle';
+import { readGameData } from '../../../../wiki/world/model/families/index';
+import { readObjNames } from '../../../../wiki/world/model/items';
+import { fromWorldMethod, measuredFigures, methodModel } from '../../../../wiki/world/model/method';
+import type { Tools } from '../../../../wiki/world/model/profile';
+import type { Skill } from '../../../../wiki/world/model/server';
 import {
     checkPlanMethods,
     formatMeasured,
@@ -21,11 +21,11 @@ import {
     methodRuns,
     type RunStart,
     runStart,
-} from '../../lib/methods';
-import { errorResult } from '../../lib/run-cli';
-import { readStartState, type TimedResult } from '../../lib/runs';
-import { WORLD } from '../../lib/world-index';
-import { readConfigs } from '../../../wiki/world/sources/configs';
+} from '../../../tools/lib/methods';
+import { errorResult } from '../../../lib/run-cli';
+import { readStartState, type TimedResult } from '../../../lib/runs';
+import { WORLD } from '../../../lib/world-index';
+import { readConfigs } from '../../../../wiki/world/sources/configs';
 
 describe('checkPlanMethods', () => {
     test('a link both sides record passes; a plan with no method is only listed', () => {

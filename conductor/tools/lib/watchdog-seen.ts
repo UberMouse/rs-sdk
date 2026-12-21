@@ -4,7 +4,7 @@
 // a double report is possible, a lost one is not.
 
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { parseSeen, pruneSeen, REPORT_AGAIN_MS } from './run-watchdog';
+import { parseSeen, pruneSeen, REPORT_AGAIN_MS } from '../../lib/run-watchdog';
 
 /**
  * Claims `ids` in the seen-file at `path`: returns those not reported by anyone within REPORT_AGAIN_MS, which are now

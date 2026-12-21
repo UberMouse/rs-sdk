@@ -1,8 +1,8 @@
 // Integration harness: a fresh bot spawned from a generated save, driven through the real local
 // stack (engine + gateway + headless lite client). Each test gets its own never-used account, so
 // tests run in parallel and leave no state behind that another test reads. Saves are written
-// through the engine's management port (conductor/lib/saves.ts writeSave), so the engine says
-// which file it reads; clients start through conductor/lib/client.ts.
+// through the engine's management port (conductor/tools/lib/saves.ts writeSave), so the engine says
+// which file it reads; clients start through conductor/tools/lib/client.ts.
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -11,9 +11,9 @@ import { BotActions } from '../../../sdk/actions';
 import type { BotSDK } from '../../../sdk/index';
 import { crc32 } from 'node:zlib';
 import { createSaveData, Skills, type SaveConfig } from '../../../sdk/test/utils/save-generator';
-import { type LiteClient, startLiteClient } from '../../lib/client';
+import { type LiteClient, startLiteClient } from '../../tools/lib/client';
 import { connectSdk, disconnectQuietly, loadBotEnv, REPO_ROOT, type BotEnv } from '../../lib/env';
-import { unstackableStacks, writeSave } from '../../lib/saves';
+import { unstackableStacks, writeSave } from '../../tools/lib/saves';
 import { distance } from '../../lib/util';
 
 const LITE_START_TIMEOUT_MS = 60_000;

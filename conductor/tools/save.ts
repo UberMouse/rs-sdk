@@ -44,7 +44,7 @@ import {
     verifySave,
     writeLibrarySave,
     writeSave,
-} from '../lib/saves';
+} from './lib/saves';
 import { errMessage, fail, FILE_STAMP_PREFIX, fileStamp, parseCli } from '../lib/util';
 
 const usage =

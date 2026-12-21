@@ -1,14 +1,14 @@
 // The promoted plans (conductor/plans/) against the curated methods (world.json `methods`): a plan's `method` and a
 // method's `plans` record the same link, so neither drifts. Plans that name no method are printed as a to-do list.
-// Every promoted plan also passes lib/plan-lint.ts, and so does each shared module of conductor/plans/lib/.
+// Every promoted plan also passes tools/lib/plan-lint.ts, and so does each shared module of conductor/plans/lib/.
 import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { REPO_ROOT } from '../lib/env';
-import { checkPlanMethods } from '../lib/methods';
+import { checkPlanMethods } from '../tools/lib/methods';
 import { paramKeys, unknownParams } from '../lib/param-keys';
 import { isPlan, type PlanDef } from '../lib/plan';
-import { lintPlan, lintSource } from '../lib/plan-lint';
+import { lintPlan, lintSource } from '../tools/lib/plan-lint';
 import { planWarnings } from '../lib/plan-warnings';
 import { WORLD } from '../lib/world-index';
 

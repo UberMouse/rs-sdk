@@ -4,8 +4,8 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { REPO_ROOT, sleep } from './env';
-import { readCmdline } from './run-logs';
+import { REPO_ROOT, sleep } from '../../lib/env';
+import { readCmdline } from '../../lib/run-logs';
 
 /** Printed by the lite runner once it is logged in and attached to the gateway. */
 const READY = 'Gateway connected';

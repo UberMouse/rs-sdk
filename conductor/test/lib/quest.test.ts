@@ -6,7 +6,7 @@ import type { Effect } from '../../core/drivers/timeline';
 import { send, ticks, wait } from '../../core/op';
 import { JOURNAL_INTERFACE } from '../../lib/journal-memory';
 import { invalidParams, type PlanDef, type PlanView } from '../../lib/plan';
-import { lintPlan } from '../../lib/plan-lint';
+import { lintPlan } from '../../tools/lib/plan-lint';
 import {
     cursor,
     defineQuest,

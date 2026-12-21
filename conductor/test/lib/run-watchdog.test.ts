@@ -26,7 +26,7 @@ import {
     parseNdjson,
 } from '../../lib/run-watchdog';
 import { digest } from '../../lib/run-efficiency';
-import { claimSeen } from '../../lib/watchdog-seen';
+import { claimSeen } from '../../tools/lib/watchdog-seen';
 
 // Trimmed copies of real plan logs and their phase task logs (conductor4, 2026-12-20); see the fixture folder.
 const DIR = join(import.meta.dir, '../fixtures/watchdog');

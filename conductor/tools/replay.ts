@@ -10,7 +10,7 @@
 import { parseArgs } from 'node:util';
 import { readRecording, type Recording } from '../core/drivers/recording';
 import { loadTask, TASKS_DIR } from '../lib/catalog';
-import { replayRun } from '../lib/replay';
+import { replayRun } from './lib/replay';
 import { canonical, errMessage } from '../lib/util';
 
 const usage = 'usage: bun conductor/tools/replay.ts <recording.ticks.ndjson.gz> [--task-dir <dir>] [--verbose]';

@@ -1,9 +1,9 @@
 // Re-runs task code against a recorded run (core/drivers/recording.ts) with the run's own inputs,
 // and reports the first command that differs from the recording.
-import { type Divergence, ReplayDriver } from '../core/drivers/replay';
-import type { Recording } from '../core/drivers/recording';
-import { executeTask } from './engine';
-import type { TaskResult } from './task';
+import { type Divergence, ReplayDriver } from '../../core/drivers/replay';
+import type { Recording } from '../../core/drivers/recording';
+import { executeTask } from '../../lib/engine';
+import type { TaskResult } from '../../lib/task';
 
 export interface ReplayReport {
     divergence: Divergence | null;

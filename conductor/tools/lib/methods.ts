@@ -15,17 +15,17 @@
 //   the npcs' aggression.
 // - The gap weighs each run's floor at its own start by its hours, so runs at different levels each meet their own
 //   floor. Runs with no recorded start count in neither side of it.
-import type { BotWorldState } from '../../sdk/types';
-import type { Measured } from '../../wiki/world/methods';
-import type { CycleRates } from '../../wiki/world/model/cycle';
-import { measuredProfile, type MethodModel } from '../../wiki/world/model/method';
-import { bestTool, toolKindOfSkill, type Tools } from '../../wiki/world/model/profile';
-import { SKILLS, type Skill } from '../../wiki/world/model/server';
-import { methodQuery } from '../../wiki/world/query';
-import type { World, WorldMethod } from '../../wiki/world/types';
-import { selectResults, type TimedResult } from './runs';
-import { gameHours } from './tick-rate';
-import { errMessage } from './util';
+import type { BotWorldState } from '../../../sdk/types';
+import type { Measured } from '../../../wiki/world/methods';
+import type { CycleRates } from '../../../wiki/world/model/cycle';
+import { measuredProfile, type MethodModel } from '../../../wiki/world/model/method';
+import { bestTool, toolKindOfSkill, type Tools } from '../../../wiki/world/model/profile';
+import { SKILLS, type Skill } from '../../../wiki/world/model/server';
+import { methodQuery } from '../../../wiki/world/query';
+import type { World, WorldMethod } from '../../../wiki/world/types';
+import { selectResults, type TimedResult } from '../../lib/runs';
+import { gameHours } from '../../lib/tick-rate';
+import { errMessage } from '../../lib/util';
 
 /** The plan<->method link disagreements (`errors`), and the plans that name no method (`unlinked`, a to-do list). */
 export function checkPlanMethods(

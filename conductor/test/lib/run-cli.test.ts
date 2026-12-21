@@ -6,7 +6,7 @@ import type { BotSDK } from '../../../sdk/index';
 import { readRecording, recordingFile } from '../../core/drivers/recording';
 import { ReplayDriver } from '../../core/drivers/replay';
 import { definePlan, phase, runPlan } from '../../lib/plan';
-import { replayRun } from '../../lib/replay';
+import { replayRun } from '../../tools/lib/replay';
 import {
     conductorSession,
     errorResult,

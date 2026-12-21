@@ -9,9 +9,9 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { z } from 'zod/v4';
-import { type BotEnv, controllerCount, FETCH_TIMEOUT_MS, REPO_ROOT } from './env';
-import { configName, objInfo, packFile } from './packs';
-import { errMessage, fileStamp } from './util';
+import { type BotEnv, controllerCount, FETCH_TIMEOUT_MS, REPO_ROOT } from '../../lib/env';
+import { configName, objInfo, packFile } from '../../lib/packs';
+import { errMessage, fileStamp } from '../../lib/util';
 
 /** Newest save format the engine reads (PlayerLoading.SAV_VERSION). */
 const SAV_VERSION = 10;

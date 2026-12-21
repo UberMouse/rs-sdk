@@ -150,7 +150,7 @@ needsUnless?, bankNeeds?, kit?, method? })`. The plan's own `until(v)` ends the 
   so a kit asking the bank for an Adamant pickaxe fails while one is equipped (unequip it first). [v 2026-12-21 conductor4 local]
   A `bank` phase's `depositAllExcept` keeps the pack's kit items implicitly, so `depositAllExcept: []`
   keeps the axe, knife and coins. No kit is implied: a plan that needs no knife declares none, or it would cost a
-  pack slot. `warnPlan` (`lib/plan-lint.ts`) warns `kit-assumed` for a phase whose task needs a tool (axe, pickaxe,
+  pack slot. `warnPlan` (`tools/lib/plan-lint.ts`) warns `kit-assumed` for a phase whose task needs a tool (axe, pickaxe,
   knife, tinderbox, hammer, coins to buy) that no `kit`/`needs` entry or earlier phase (a bank withdraw, pickup or
   shop purchase) obtains; `conductor/test/plans.test.ts` prints the promoted plans' warnings and fails only
   one that declares a kit and still warns.
@@ -609,7 +609,7 @@ level?)` and `tile(x, z, level?)` hold a floor only when given. Mind `at`'s tole
 pred], ...])` is the `[v.quest(id), ...(pred(v) ? tag : '')].join('|')` progress most quests
   spell out.
 
-The plan lint (`lib/plan-lint.ts`) refuses a relative import in a plan, and `test/plans.test.ts`
+The plan lint (`tools/lib/plan-lint.ts`) refuses a relative import in a plan, and `test/plans.test.ts`
 lints each lib module against every plan that imports it, so a phase name a shared module uses is
 checked against each of those plans. The plan viewer (`tools/plan-view/source.ts`) finds a builder-made phase by
 the builder call naming it and shows its `when` argument and its options' `until` and `onFail`. Phases built inside a
@@ -740,7 +740,7 @@ phase(combat, { target: 'Cow', area: COWS, food: ['Trout'], loot: ['Cowhide'] },
   ending a phase and the plan going on; `until` waiting out combat; `onFail` fail, continue, retry, the
   function form and `maxFails`; the no-progress rail; params checked up front; plan `--until` across
   phases; `v.bank` remembered across phases; predicate exceptions.
-- Plan lint (`lintPlan`, `conductor/lib/plan-lint.ts`; `conductor/test/plans.test.ts` runs it over every
+- Plan lint (`lintPlan`, `conductor/tools/lib/plan-lint.ts`; `conductor/test/plans.test.ts` runs it over every
   promoted plan): (1) params that fail their task's schema; (2) a phase name that is no phase of the
   plan, in `v.runs`/`lastDone`/`lastFailed` (and the helpers `ran`, `lastWas`, `lastIs`) arguments or
   compared with `.phase` by `===`/`!==`; (3) a RegExp literal that matches both `Bronze axe` and

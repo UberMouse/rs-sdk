@@ -9,7 +9,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import type { BotSDK } from '../../sdk/index';
-import { trimState } from '../lib/capture';
+import { trimState } from './lib/capture';
 import { connectSdk, disconnectQuietly, loadBotEnv, REPO_ROOT } from '../lib/env';
 import { errMessage } from '../lib/util';
 

@@ -353,7 +353,7 @@ status (`idea` / `authoring` / `in review` / `in catalog`).
   `inv` only, and the bank `upTo` took 27 of 155 feathers (fixed f2491ac8a); (c) `runs()` resets on restart. Proposal:
   `plan` validator (in `run-task.ts --plan` load) warns on a phase that is the last of its skill with no `until`, and
   on a `shop buy` whose `when` lacks a coin or bank-held check; document in `conductor/docs/plans.md`.
-  Partly done: the plan lint, `lib/plan-lint.ts` (run by `test/plans.test.ts` over every promoted plan) checks
+  Partly done: the plan lint, `tools/lib/plan-lint.ts` (run by `test/plans.test.ts` over every promoted plan) checks
   params, phase names and axe patterns, and `plans.md` documents `retry`, `wait` and the view members; the unbounded
   last-of-skill phase and the `shop buy` coin check are still not linted.
 - **Runner wait idiom (done: task-runner.md already says so since 1e8b41494/fafa3391d; that runner predates them; Monitor note added)**: the thieving runner lost ~30 turns to harness-blocked `sleep N;
@@ -754,7 +754,7 @@ Review findings `task-review` deferred because their fix needs work outside the 
 - Actions: the fletch op (`conductor/actions/fletch.ts`, ported from `bot.fletchLogs`) clicks the
   product's make-1 button, so the fletching task cuts one log per call (~4 s/log against 0.8 s);
   add Make 10 / Make X to the op and let the task batch (game-semantics G5). No SDK change needed.
-- Lib: `lib/saves.ts` builds its own copy of the engine XP table (`LEVEL_XP`, tenths) and a
+- Lib: `tools/lib/saves.ts` builds its own copy of the engine XP table (`LEVEL_XP`, tenths) and a
   private `levelForXp`; have it use `xpForLevel`/`levelForXp` from `lib/xp.ts` (scaling tenths)
   and drop the copy, which also gives the `lib/xp` exports a caller outside their test
   (code-quality Q3).

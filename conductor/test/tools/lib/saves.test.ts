@@ -10,7 +10,7 @@ import {
     LIBRARY_DIR,
     unstackableStacks,
     verifySave,
-} from '../../lib/saves';
+} from '../../../tools/lib/saves';
 
 /** Packet.getcrc (server/engine/src/io/Packet.ts): CRC-32, as a signed int. */
 const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
@@ -246,7 +246,7 @@ describe('a save written by the real engine', () => {
 
 describe('a version 10 save written by the real engine', () => {
     // Runs are gitignored, so this only runs where a worker's snapshot exists.
-    const file = join(import.meta.dir, '../../runs/conductor4w1/saves/2026-12-20T01-58-00-992Z-smoke1.sav');
+    const file = join(import.meta.dir, '../../../runs/conductor4w1/saves/2026-12-20T01-58-00-992Z-smoke1.sav');
     test.skipIf(!existsSync(file))('decodes its Iron Man block', () => {
         const summary = decodeSave(new Uint8Array(readFileSync(file)));
         expect(summary.saveVersion).toBe(10);

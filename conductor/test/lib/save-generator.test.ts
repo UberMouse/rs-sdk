@@ -1,11 +1,11 @@
 // createSaveData's varps, read back as the engine reads its version 6 save: by index, as many as the count says
-// (conductor/lib/saves.ts decodeSave mirrors PlayerLoading.load).
+// (conductor/tools/lib/saves.ts decodeSave mirrors PlayerLoading.load).
 import { describe, expect, test } from 'bun:test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createSaveData, freshVarpDefaults } from '../../../sdk/test/utils/save-generator';
-import { decodeSave } from '../../lib/saves';
+import { decodeSave } from '../../tools/lib/saves';
 
 const defaults = freshVarpDefaults();
 const nonInt = defaults.flatMap((v, i) => (v === -1 ? [i] : []));

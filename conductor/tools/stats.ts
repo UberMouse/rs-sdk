@@ -9,7 +9,7 @@
 // `--methods`: per curated training method (wiki/world/methods.ts), its plans' whole runs: the XP/hr of
 // each skill it trains beside its floor at the levels each run started on, the gap, and a `measured`
 // entry to paste into methods.ts when the runs all started at the same levels, tool and worn objs, else a
-// table of the runs (lib/methods.ts says where each figure comes from: a combat method's entry records every
+// table of the runs (tools/lib/methods.ts says where each figure comes from: a combat method's entry records every
 // skill of the combat level and the gear worn).
 //
 // `--root` reads conductor/runs/ of another checkout (this one by default), as plan-view.ts does.
@@ -22,7 +22,7 @@ import { join, resolve } from 'node:path';
 import { readGameData } from '../../wiki/world/model/families/index';
 import { readObjNames } from '../../wiki/world/model/items';
 import { methodModel, wornRead } from '../../wiki/world/model/method';
-import { formatMethodRuns, measuredFloor, methodRuns, runStart } from '../lib/methods';
+import { formatMethodRuns, measuredFloor, methodRuns, runStart } from './lib/methods';
 import { REPO_ROOT } from '../lib/env';
 import { loadResults, readStartState, selectResults } from '../lib/runs';
 import { canonical, errMessage, fail, parseCli } from '../lib/util';

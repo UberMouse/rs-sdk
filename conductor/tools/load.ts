@@ -10,7 +10,7 @@
 // (create-bot.ts --local) and marks it, refusing a name the server already has a save for.
 // Refused while a script or task is attached to the worker, in the world or not, unless
 // --takeover; a worker in the world is then logged out first, and the save it had is kept in
-// conductor/runs/<worker>/saves/. --client then starts the worker's lite client (lib/client.ts;
+// conductor/runs/<worker>/saves/. --client then starts the worker's lite client (tools/lib/client.ts;
 // only clients started this way are stopped on the next load) and waits for it to connect. Keeps
 // a copy of what it loaded as conductor/runs/<worker>/saves/<stamp>-loaded.sav (`replay`: pass
 // that path to load.ts to retest from the same state, even for a bot: source), writes
@@ -19,7 +19,7 @@
 import { appendFileSync, existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { isLocalServer } from '../../sdk/runner';
-import { startLiteClient, stopLiteClient } from '../lib/client';
+import { startLiteClient, stopLiteClient } from './lib/client';
 import { loadBotEnvOrFail, REPO_ROOT } from '../lib/env';
 import {
     atomicWrite,
@@ -30,7 +30,7 @@ import {
     sha1,
     verifySave,
     writeSave,
-} from '../lib/saves';
+} from './lib/saves';
 import { errMessage, fail, fileStamp, parseCli } from '../lib/util';
 
 const usage =

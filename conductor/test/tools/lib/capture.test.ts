@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
-import { trimState } from '../lib/capture';
-import { world } from './world';
+import { trimState } from '../../../tools/lib/capture';
+import { world } from '../../world';
 
 test('trimState keeps what is within the radius and the last messages', () => {
     let w = world().loc('Tree', 3230, 3218).loc('Tree', 3250, 3218).npc('Man', 3222, 3240).ground('Logs', 3223, 3218);
