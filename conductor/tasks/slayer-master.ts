@@ -195,6 +195,7 @@ export default defineTask({
     description:
         'Asks a Slayer Master for a task, or reads the current one from the Enchanted gem. In `assign` mode it walks to the master, talks, takes a new task (the first-time dialog or the repeat one) and ends done saying the monster and kill count; in `check` mode it activates the gem and ends done saying the task or that there is none. A plan reads the task from what the game said (`v.slayer`). A master who still has the old task unfinished ends it failed (`task-active`); with `reroll`, Turael replaces a task that is not one of his own kinds and ends done (`assigned`), while his own kinds still end `task-active`.',
     rules: [
+        'The walk to the master casts a spellbook teleport (Lumbridge, Varrock, ...) when the pack holds its runes and it saves a long walk; with none held it walks.',
         'No new task while one is unfinished: a master refuses, and nothing cancels or skips one but Turael: with `reroll` he replaces, once, a task that is not one of his own kinds (his easy list: monkeys, spiders, dwarves, bats, bears, ghosts, Kalphite, dogs, goblins, wolves, skeletons, crawling hands, banshees, werewolves, rats, cows, birds, scorpions, zombies, cave crawlers) with one of those, which must then be finished.',
         '`check` needs an Enchanted gem in the pack (the first task from any master gives one).',
         'Chaeldar needs combat level 70, Duradel 100; both also need quests to reach.',
@@ -239,6 +240,8 @@ export default defineTask({
         walkToSpotStep<SlayerParams, SlayerMasterMemory>(FAIL_LIMIT, {
             at: masterAt,
             label: ctx => ctx.params.master,
+            // The slayer plans carry teleport runes for the way back to the master (lib/slayer/rules.ts TELEPORT_RUNES).
+            spells: true,
         }),
         {
             name: 'gem',

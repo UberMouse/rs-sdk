@@ -499,3 +499,32 @@ describe('slayer-master: guards', () => {
         expect(r.sends.some(x => /eat/i.test(x))).toBe(true);
     });
 });
+
+describe('slayer-master: the walk to the master', () => {
+    // Lumbridge to Turael (Burthorpe): the Camelot cast (air and law) lands beside the way on, saving most of it.
+    const LANDING = { x: 2757, z: 3478 };
+    const cast = (a: BotAction): Effect | undefined =>
+        a.type === 'clickComponent' && a.componentId === 1174
+            ? t => world(t).player({ at: LANDING }).inv('Air rune', 0).inv('Law rune', 0).build()
+            : undefined;
+    const start = world()
+        .player({ at: { x: 3221, z: 3218 } })
+        .skill('Magic', 45, 0);
+    const walkTo = (w: typeof start) =>
+        simulate(slayerMaster, {
+            params: { master: 'Turael' },
+            timeline: w.series(1),
+            react: walking(cast),
+            stops: [{ kind: 'ticks', ticks: 120 }],
+        });
+
+    test('with the runes it holds the walk casts a teleport', async () => {
+        const r = await walkTo(start.inv('Air rune', 5).inv('Law rune', 1));
+        expect(r.sends).toContain('cast Camelot Teleport');
+    });
+
+    test('with none held it walks', async () => {
+        const r = await walkTo(start);
+        expect(r.sends).not.toContain('cast Camelot Teleport');
+    });
+});

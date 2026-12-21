@@ -13,6 +13,7 @@ import items from '../../tasks/items';
 import shop from '../../tasks/shop';
 import talk from '../../tasks/talk';
 import wait from '../../tasks/wait';
+import teleport from '../../tasks/teleport';
 import travel from '../../tasks/travel';
 import slayerMaster from '../../tasks/slayer-master';
 import { registerSlayerSpec } from './coverage';
@@ -38,6 +39,8 @@ import {
     DRAMEN_STAFF,
     DREZEL_PHASE,
     EXIT_PHASE,
+    CAST_OUT_COUNT,
+    CAST_OUT_PHASE,
     FIGHT_MAX_FAILS,
     FINISH_FOOD_FLOOR,
     finished,
@@ -86,6 +89,16 @@ function towerPhases(r: SlayerRules): Phase[] {
             { ...BARRIER, at: { ...BARRIER.at, met: DUNGEON_MET } },
             { name: BARRIER_PHASE, when: v => enter(v) && !r.drezelDue(v), onFail: 'continue', maxFails: 3 },
         ),
+        // Out by a teleport when the pack holds its runes: the trapdoor and the dungeon's ladder cost ~160 ticks.
+        phase(teleport, v => ({ spell: r.castOut(v) ?? 'lumbridge' }), {
+            name: CAST_OUT_PHASE,
+            when: v =>
+                (r.leavingMorytania(v) || (inPaterdomusDungeon(v) && !r.towerEntry(v))) && r.castOut(v) !== undefined,
+            onFail: 'continue',
+            maxFails: 2,
+            // Only a cast that landed is a way out of Morytania made (the barrier's refusals are counted against them).
+            counts: res => (res.status === 'done' ? [CAST_OUT_COUNT] : []),
+        }),
         // Out: the temple's east trapdoor (the walker uses the barrier from the east only with the stage the state cannot show), then the dungeon's ladder.
         phase(
             interact,
@@ -501,6 +514,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                     to: { x: via.x, z: via.z, ...(via.level !== undefined && { level: via.level }) },
                     tolerance: 6,
                     met: via.met ?? [],
+                    spells: true,
                 };
             },
             {

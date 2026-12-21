@@ -132,6 +132,8 @@ export interface WalkToSpotOptions<P extends object, M extends object> {
     at?: (ctx: TaskContext<P, M>) => At | undefined;
     /** How the spot reads in a message and the log; default `(x,z)`. */
     label?: (ctx: TaskContext<P, M>, at: At) => string;
+    /** Let the walk cast a spellbook teleport that saves ticks (WalkOptions.spells); default false. */
+    spells?: boolean;
 }
 
 /**
@@ -161,6 +163,7 @@ export function walkToSpotStep<P extends object, M extends object>(
             const r = yield* walkTo(ctx, at.x, at.z, at.tolerance, {
                 ...(at.level === undefined ? {} : { level: at.level }),
                 ...(at.met ? { met: at.met } : {}),
+                ...(options.spells ? { spells: true } : {}),
             });
             const fails = ctx.streak('walkFails');
             // `ok` while not at the spot (another floor, a different measure) must count as a failure, or this loops.

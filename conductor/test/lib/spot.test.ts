@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'bun:test';
+import type { BotAction } from '../../../sdk/types';
+import type { Effect } from '../../core/drivers/timeline';
 import { z } from 'zod/v4';
 import { type At, AtSchema, walkToSpotSilentTicks, walkToSpotStep } from '../../lib/spot';
 import { defineTask } from '../../lib/task';
@@ -173,5 +175,52 @@ describe('walkToSpotStep: a custom spot and label', () => {
         const r = await run();
         expect(r.result.reason).toBe('there: at the spot');
         expect(r.result.stepRuns.walk).toBeUndefined();
+    });
+});
+
+const cast = (a: BotAction): Effect | undefined =>
+    a.type === 'clickComponent' && a.componentId === 1167
+        ? t =>
+              world(t)
+                  .player({ at: { x: 3221, z: 3218 } })
+                  .inv('Law rune', 0)
+                  .build()
+        : undefined;
+
+describe('walkToSpotStep: spells', () => {
+    // Port Sarim to the Lumbridge courtyard: the cast saves over the run (test/actions/walk-spells.test.ts).
+    const FAR = { x: 3027, z: 3218 };
+    const GOAL = { x: 3223, z: 3218, tolerance: 0 };
+    const runes = world()
+        .player({ at: FAR })
+        .skill('Magic', 45, 0)
+        .inv('Air rune', 3)
+        .inv('Earth rune', 1)
+        .inv('Law rune', 1);
+
+    const taskWith = (spells?: boolean) =>
+        defineTask({
+            name: 'spell-walker',
+            description: 'spells option test',
+            params: z.object({}),
+            silent: [walkToSpotSilentTicks(1)],
+            steps: [
+                walkToSpotStep<object, object>(1, { at: () => GOAL, ...(spells === undefined ? {} : { spells }) }),
+                { name: 'there', when: () => true, run: () => ({ done: 'at the spot' }) },
+            ],
+        });
+    const run = (spells?: boolean) =>
+        simulate(taskWith(spells), { params: {}, timeline: runes.series(1), react: walking(cast) });
+
+    test('with spells the walk casts the teleport it holds the runes for', async () => {
+        const r = await run(true);
+        expect(r.result.status).toBe('done');
+        expect(r.sends).toContain('cast Lumbridge Teleport');
+    });
+
+    test('by default the walk stays on foot while holding the runes', async () => {
+        const r = await run();
+        expect(r.result.status).toBe('done');
+        expect(r.sends).not.toContain('cast Lumbridge Teleport');
     });
 });

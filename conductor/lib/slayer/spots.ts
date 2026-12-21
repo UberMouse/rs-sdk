@@ -190,8 +190,12 @@ export const BARRIER = {
     expect: 'pass through the holy barrier',
     at: { x: 3440, z: 9889, tolerance: 2 },
 };
-/** The temple's east trapdoor, on the Morytania side: lands by Drezel at (3440,9887). */
-export const EAST_TRAPDOOR = { x: 3422, z: 3485, tolerance: 1 };
+/**
+ * The temple's east trapdoor, on the Morytania side: lands by Drezel at (3440,9887). Floor 0 explicitly: from the Tower's upper
+ * floor a walk with no floor stays on the bot's own, and its destination there is a blocked tile ("No path ... destination tile
+ * is blocked", the plan's `morytania-open` from (3412,3531)).
+ */
+export const EAST_TRAPDOOR = { x: 3422, z: 3485, tolerance: 1, level: 0 };
 /** Floor 0 explicitly: a walk with no floor stays on the bot's own, and from the Tower's first floor the surface bank is then unreachable. */
 export const bankArea = (id: BankId) => ({ ...place(`bank:${id}`).area(4), level: 0 });
 

@@ -8,6 +8,7 @@ import { worn as wornBy } from '../items';
 import { exactName, INVENTORY_SLOTS } from '../util';
 import { ZANARIS_AREA } from '../connectors';
 import type { SlayerMaster } from '../slayer';
+import { TELEPORTS } from '../../actions/teleport';
 import { NO_FREE_REACHABLE, NOTHING_REACHED } from '../../tasks/combat';
 import { WORN_SLOTS } from '../../tasks/items';
 import {
@@ -98,6 +99,10 @@ export const DREZEL_PHASE = 'tower-drezel';
 export const BARRIER_PHASE = 'tower-barrier';
 export const EXIT_PHASE = 'morytania-climb';
 export const OPEN_PHASE = 'morytania-open';
+/** The way out of Morytania by a teleport (Lumbridge), taken instead of the trapdoor and the dungeon when the pack holds its runes. */
+export const CAST_OUT_PHASE = 'cast-out';
+/** What `CAST_OUT_PHASE` counts when its cast landed (`PlanView.count`): a failed cast is no way out made. */
+export const CAST_OUT_COUNT = 'cast-out';
 /** The phases whose run can end on the low-HP guard's `losing-fight`. */
 const FIGHT_PHASES = ['fight', SPARSE_FIGHT_PHASE, 'finish'];
 
@@ -185,9 +190,24 @@ const kitNames = (slot: KitSlot) => KIT_TIERS.flatMap(t => kitPieces(t, slot).ma
 /** Every piece of every metal, worn here or not: the restock keeps them all (a Dragon scimitar is the bot's own, though never put on). */
 const ALL_KIT_NAMES = KIT_TIERS.flatMap(t => KIT_SLOTS.flatMap(slot => KIT_PIECES[slot].map(p => `${t.metal} ${p}`)));
 export const ANTI_DRAGON_SHIELD = 'Anti-dragon shield';
-/** The restock's keep list: the Slayer gear, the kit it displaces, and the keys that open the way. */
+/**
+ * The runes of the teleports the walk casts toward the master and the spot (Lumbridge: earth, air, law, back to the
+ * Zanaris shed; Camelot: air, law, to the Fremennik cave), with the count each restock fills the pack to. The bank may
+ * hold none: the restock then skips them and every walk stays on foot.
+ */
+export const TELEPORT_RUNES = [
+    { item: 'Law rune', count: 8 },
+    { item: 'Air rune', count: 40 },
+    { item: 'Earth rune', count: 8 },
+] as const;
+/** Pack slots a restock leaves free: the Enchanted gem a lost task is replaced with and one piece of Slayer gear bought at the master. */
+const RESERVED_SLOTS = 2;
+/** The teleports out of Morytania, best first (their levels and runes are those of `TELEPORTS`). */
+const CAST_OUTS = ['lumbridge', 'camelot'] as const;
+/** The restock's keep list: the Slayer gear, the kit it displaces, the teleport runes and the keys that open the way. */
 export const KEEP = [
     COINS,
+    ...TELEPORT_RUNES.map(r => r.item),
     GEM_ITEM,
     DUSTY_KEY,
     JAIL_KEY,
@@ -210,11 +230,23 @@ const lostKey = (key: string) => `lost:${key}`;
 const parkKey = (key: string) => `parked:${key}`;
 const rerollKey = (key: string) => `rerolled:${key}`;
 // --- Quest spots: the Tower and Canifis, behind the holy barrier -------------------------------------------------
+/** The ways out of Morytania made: the trapdoor's climbs and the casts that landed. */
+const exits = (v: PlanView) => v.runs(EXIT_PHASE) + v.count(CAST_OUT_COUNT);
 /** The barrier was refused again after Drezel's talk: the attempt is the only test (the client never sees the quest stage). */
-const denied = (v: PlanView) =>
-    !inMorytania(v) && v.runs(DREZEL_PHASE) > 0 && v.runs(BARRIER_PHASE) > v.runs(EXIT_PHASE) + 1;
+const denied = (v: PlanView) => !inMorytania(v) && v.runs(DREZEL_PHASE) > 0 && v.runs(BARRIER_PHASE) > exits(v) + 1;
+/**
+ * The teleport out of Morytania the pack holds the runes and the level for (Lumbridge first: the way on to Zanaris is
+ * short from there), and the last phase did not fail (a cast that failed once is not tried again). The walker plans no
+ * way out of Morytania on its own (no ground route to a tile outside it), so it never casts from there: the plan does.
+ */
+const castOut = (v: PlanView): (typeof CAST_OUTS)[number] | undefined => {
+    if (v.lastFailed()) return undefined;
+    return CAST_OUTS.find(
+        name => v.level('Magic') >= TELEPORTS[name].level && TELEPORTS[name].runes.every(r => v.inv(r.name) >= r.count),
+    );
+};
 /** The barrier was tried without a pass since and Drezel has not been talked to this run: his barrier talk (stage 60 -> 61) is due. */
-const drezelDue = (v: PlanView) => v.runs(DREZEL_PHASE) === 0 && v.runs(BARRIER_PHASE) > v.runs(EXIT_PHASE);
+const drezelDue = (v: PlanView) => v.runs(DREZEL_PHASE) === 0 && v.runs(BARRIER_PHASE) > exits(v);
 
 // --- Gear -------------------------------------------------------------------------------------------------------
 const gearHeld = (g: Gear, v: PlanView) => (g.slot === 'stack' ? v.inv(g.item) >= (g.min ?? 1) : held(v, g.item));
@@ -410,7 +442,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         // A flicked fight eats little: no trip for a fuller pack, the restock comes when the fish run low.
         if (!s || !ready(s, v) || !equipped(s, v) || flickReady(s.attack, v)) return false;
         const n = foodN(v);
-        const reach = Math.min(s.food.take, takeAt(bankNow(v)), INVENTORY_SLOTS - (v.state.inventory.length - n));
+        const reach = Math.min(s.food.take, foodTake(v, bankNow(v)), INVENTORY_SLOTS - (v.state.inventory.length - n));
         if (n < minFood(s, v) || n >= reach || bankFood(v) === 0) return false;
         if (s.quest !== undefined) return !inMorytania(v);
         return !v.within({ ...s.area, radius: s.area.radius + 25 });
@@ -420,16 +452,41 @@ export function slayerRules(spec: SlayerPlanSpec) {
         const s = spotOf(v);
         return s !== undefined && ready(s, v) && carryDue(s, v);
     };
+    /** The items the way into a spot banked at `id` uses up, one of each. */
+    const carryAt = (id: BankId) => [...new Set(spec.spots.filter(s => s.bank === id).flatMap(s => s.carry ?? []))];
+    /**
+     * The fish a restock at `id` takes up to, and the top-up's reach. Main's `takeAt`, except where the teleport runes are in play
+     * (held, or the bank holds one the pack lacks): they take slots before the fish do, and RESERVED_SLOTS stay free for the gem and
+     * a piece of gear bought at the master.
+     */
+    const foodTake = (v: PlanView, id: BankId) => {
+        const wanted = takeAt(id);
+        const carry = carryAt(id);
+        const toWithdraw = TELEPORT_RUNES.filter(r => v.inv(r.item) === 0 && (v.bank(r.item) ?? 0) > 0).length;
+        const runesHeld = TELEPORT_RUNES.some(r => v.inv(r.item) > 0);
+        if (toWithdraw === 0 && !runesHeld) return wanted;
+        // Carry items are in KEEP too: the pack's count of them is `carry`'s, not twice.
+        const kept = v.state.inventory.filter(i => KEEP.includes(i.name) && !carry.includes(i.name)).length;
+        return Math.min(wanted, INVENTORY_SLOTS - kept - toWithdraw - carry.length - RESERVED_SLOTS);
+    };
     /** The restock's bank params: up to the bank's `take` fish in all, the kinds in preference order, and one of each item the way into a spot banked there uses up. */
     const restockParams = (v: PlanView) => {
         const id = bankNow(v);
-        const take = takeAt(id);
-        const carry = [...new Set(spec.spots.filter(s => s.bank === id).flatMap(s => s.carry ?? []))];
+        const carry = carryAt(id);
+        const take = foodTake(v, id);
         return {
             area: bankArea(id),
             depositAllExcept: KEEP,
+            spells: true,
             // The shortfall of the first kind the bank holds, then the next.
+            // The runes first: a pack full of fish would leave them no slot, and fish are what the room is for after them.
             withdraw: [
+                ...TELEPORT_RUNES.map(({ item, count }) => ({
+                    item,
+                    count,
+                    upTo: true,
+                    fillTo: { items: [item], count },
+                })),
                 ...FOOD.map(item => ({ item, count: take, upTo: true, fillTo: { items: FOOD, count: take } })),
                 ...carry.map(item => ({ item, count: 1, upTo: true, fillTo: { items: [item], count: 1 } })),
             ],
@@ -500,6 +557,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         unreachable,
         denied,
         drezelDue,
+        castOut,
         gearCost,
         ready,
         fightOn,

@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'bun:test';
-import type { BotAction } from '../../../sdk/types';
+import type { BotAction, BotWorldState } from '../../../sdk/types';
 import { CLOSE_BANK_WAIT_TICKS, OPEN_BANK_WAIT_TICKS } from '../../actions/bank';
 import { CLEANUP_CLOSE_WAIT_TICKS } from '../../actions/modal';
 import { TimelineDriver, type TimelineOptions } from '../../core/drivers/timeline';
 import { TICK_MS } from '../../lib/util';
 import bank from '../../tasks/bank';
 import { fakePaths, withoutInterim } from '../paths';
-import { bankReact, walking } from '../react';
+import { bankReact, orConsume, walking } from '../react';
 import { simulate, type Simulation, logged } from '../simulate';
 import { type World, world } from '../world';
 import { refusalResult } from '../stops';
@@ -146,6 +146,43 @@ describe('bank: the trip', () => {
             `walk-to-bank: can't walk to area (No path to (${AREA.x}, ${AREA.z}) from (${AREA.x}, ${AREA.z + 40}): blocked)`,
         );
         expect(r.sends).toEqual([]);
+    });
+});
+
+const lands = (a: BotAction) =>
+    a.type === 'clickComponent' && a.componentId === 1167
+        ? (t: BotWorldState) =>
+              world(t)
+                  .player({ at: { x: 3221, z: 3218 } })
+                  .inv('Law rune', 0)
+                  .build()
+        : undefined;
+
+describe('bank: spells', () => {
+    // Port Sarim to the area at Lumbridge: the cast saves over the run (test/actions/walk-spells.test.ts).
+    const lumbridge = { x: 3223, z: 3218, radius: 6 };
+    const away = world()
+        .player({ at: { x: 3027, z: 3218 } })
+        .skill('Magic', 45, 0)
+        .inv('Air rune', 3)
+        .inv('Earth rune', 1)
+        .inv('Law rune', 1);
+
+    const trip = (spells?: boolean) =>
+        simulate(bank, {
+            params: { area: lumbridge, deposit: [{ item: 'Air rune' }], ...(spells === undefined ? {} : { spells }) },
+            timeline: away.series(1),
+            react: walking(orConsume((a, s) => lands(a) ?? react(a, s))),
+        });
+
+    test('with `spells` the walk to the bank casts the teleport it holds the runes for', async () => {
+        const r = await trip(true);
+        expect(r.sends).toContain('cast Lumbridge Teleport');
+    });
+
+    test('by default the walk stays on foot while holding the runes', async () => {
+        const r = await trip();
+        expect(r.sends).not.toContain('cast Lumbridge Teleport');
     });
 });
 

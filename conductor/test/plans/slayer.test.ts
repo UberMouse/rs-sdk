@@ -8,6 +8,7 @@ import { REPO_ROOT } from '../../lib/env';
 import { guardLabel } from '../../lib/interrupts';
 import type { Phase, PlanDef, PlanView } from '../../lib/plan';
 import { slayerKey, type SlayerTask } from '../../lib/slayer';
+import { KEEP } from '../../lib/slayer/rules';
 import {
     BAG_OF_SALT,
     CHAELDAR_SPOTS,
@@ -43,6 +44,8 @@ interface Opts {
     /** The floor the bot stands on. */
     level?: number;
     bankFish?: number;
+    /** The bank holds the teleport runes (as last seen open). */
+    bankRunes?: boolean;
     /** Coins in the bank as last seen open (default: not seen). */
     bankCoins?: number;
     /** Priest in Peril done. */
@@ -108,11 +111,15 @@ function view(o: Opts = {}): PlanView {
         bank: (item: string) =>
             item === 'Coins' && o.bankCoins !== undefined
                 ? o.bankCoins
-                : o.bankFish === undefined
-                  ? undefined
-                  : item === 'Lobster'
-                    ? o.bankFish
-                    : 0,
+                : o.bankRunes !== undefined && item.endsWith('rune')
+                  ? o.bankRunes
+                      ? 40
+                      : 0
+                  : o.bankFish === undefined
+                    ? undefined
+                    : item === 'Lobster'
+                      ? o.bankFish
+                      : 0,
         x,
         z,
         within: (s: { x: number; z: number; radius?: number; level?: number }) =>
@@ -156,6 +163,7 @@ const phaseOf = (plan: PlanDef, name: string): Phase => {
     if (!p) throw new Error(`no phase ${name}`);
     return p;
 };
+const ended = (status: string) => ({ status, reason: 'x' }) as TaskResult;
 const failure = (endedBy?: string) => ({ status: 'failed', reason: 'x', ...(endedBy && { endedBy }) }) as TaskResult;
 const result = (code?: string, xp = 0) =>
     ({ status: 'failed', reason: 'x', xpGained: { Slayer: xp }, ...(code && { code }) }) as unknown as TaskResult;
@@ -394,6 +402,77 @@ describe('after a lost fight', () => {
     });
 });
 
+const restockParams = (o: Opts) => paramsOf(chaeldar, view({ ...GOBLINS, fish: 2, bankFish: 40, ...o }));
+
+type Withdraw = { item: string; count: number; upTo: boolean; fillTo: { items: string[]; count: number } };
+
+const fish = (o: Opts) => (restockParams(o).withdraw as Withdraw[]).find(w => w.item === 'Shark')!.fillTo.count;
+
+describe('teleport runes: carried through the restock, cast on the walks back', () => {
+    const RUNES = [
+        ['Law rune', 8],
+        ['Air rune', 40],
+        ['Earth rune', 8],
+    ] as const;
+
+    test('the keep list holds the runes, so the restock does not bank them', () => {
+        for (const [item] of RUNES) expect(KEEP).toContain(item);
+        for (const name of ['restock', 'topup'])
+            for (const [item] of RUNES) expect(phaseOf(chaeldar, name).keeps).toContain(item);
+    });
+
+    test('the restock fills the pack with the runes first, as up-to withdrawals (none in the bank: skipped)', () => {
+        const withdraw = restockParams({ pack: ['Dramen staff', 'Coins'] }).withdraw as Withdraw[];
+        expect(withdraw.slice(0, 3)).toEqual(
+            RUNES.map(([item, count]) => ({ item, count, upTo: true, fillTo: { items: [item], count } })),
+        );
+        expect(withdraw[3]?.item).toBe('Shark');
+    });
+
+    test('the restock walk to its bank may cast a teleport', () => {
+        expect(restockParams({}).spells).toBe(true);
+    });
+
+    // Take 24: Chaeldar's bank carries a hard spot's; take 28: the Tower's specters, banked at Canifis.
+    const TAKE_24 = { task: 'Hellhounds', combat: 126, at: [3094, 3492] as [number, number] };
+    const TAKE_28 = {
+        ...TOWER,
+        task: 'Bloodveld',
+        combat: 126,
+        pip: true,
+        at: [3422, 3564] as [number, number],
+    };
+    const PACK = ['Dramen staff', 'Coins'];
+
+    test('with no runes banked the fish take is what it was without runes', () => {
+        const none = { pack: PACK, bankRunes: false };
+        expect(fish({ ...TAKE_24, ...none })).toBe(24);
+        expect(fish({ ...TAKE_28, ...none })).toBe(28);
+        // Bank not seen open yet: unknown counts as none.
+        expect(fish({ ...TAKE_28, pack: PACK })).toBe(28);
+    });
+
+    test('with runes banked the fish leave room for them and two slots for the gem and a piece of gear', () => {
+        // Two kept items (Dramen staff, Coins) and three runes to come: 28 - 5 - 2.
+        const banked = { pack: PACK, bankRunes: true };
+        expect(fish({ ...TAKE_24, ...banked })).toBe(21);
+        expect(fish({ ...TAKE_28, ...banked })).toBe(21);
+    });
+
+    test('runes already held take their slots, which the fish then need not leave for the withdrawal', () => {
+        const held = RUNES.map(([item, n]) => [item, n] as [string, number]);
+        expect(fish({ ...TAKE_24, pack: [...PACK, ...held], bankRunes: true })).toBe(21);
+    });
+
+    test('after a restock to the capped take no top-up is due', () => {
+        const held = RUNES.map(([item, n]) => [item, n] as [string, number]);
+        const state = { ...TAKE_24, pack: [...PACK, ...held], bankRunes: true, bankFish: 40 };
+        const take = fish({ ...state, fish: 2 });
+        expect(take).toBeLessThan(24);
+        expect(phaseNames({ ...state, fish: take })).not.toBe('topup');
+    });
+});
+
 describe('gear: bought once at the master, worn by the fight, put back after', () => {
     const banshees = { task: 'Banshees', combat: 126, coins: 1000, pip: true };
     const AT_BANSHEES = { at: [3436, 3552] as [number, number] };
@@ -499,6 +578,104 @@ describe('the Slayer Tower and Canifis', () => {
         expect(chosen(chaeldar, view({ ...tower, ...TOWER, fish: 0, bankFish: 0 }))).toBe('morytania-open');
     });
 
+    describe('out of Morytania by a teleport', () => {
+        const leaving = { ...tower, ...TOWER, fish: 0, bankFish: 0 };
+        const runes = [
+            ['Law rune', 2],
+            ['Air rune', 10],
+            ['Earth rune', 2],
+        ] as [string, number][];
+
+        test('with its runes the bot casts out instead of climbing the trapdoor', () => {
+            const v = view({ ...leaving, pack: runes });
+            expect(chosen(chaeldar, v)).toBe('cast-out');
+            expect(paramsOf(chaeldar, v)).toEqual({ spell: 'lumbridge' });
+        });
+
+        test('Camelot Teleport (air and law) is enough too, at Magic 45', () => {
+            const v = view({
+                ...leaving,
+                pack: [
+                    ['Law rune', 1],
+                    ['Air rune', 5],
+                ],
+            });
+            expect(chosen(chaeldar, v)).toBe('cast-out');
+            expect(paramsOf(chaeldar, v)).toEqual({ spell: 'camelot' });
+        });
+
+        test('too few runes, and the trapdoor is the way out', () => {
+            expect(
+                chosen(
+                    chaeldar,
+                    view({
+                        ...leaving,
+                        pack: [
+                            ['Law rune', 1],
+                            ['Air rune', 2],
+                            ['Earth rune', 1],
+                        ],
+                    }),
+                ),
+            ).toBe('morytania-open');
+            expect(
+                chosen(
+                    chaeldar,
+                    view({
+                        ...leaving,
+                        pack: [
+                            ['Air rune', 10],
+                            ['Earth rune', 2],
+                        ],
+                    }),
+                ),
+            ).toBe('morytania-open');
+        });
+
+        test('a failed cast is not tried again at once', () => {
+            const v = view({ ...leaving, pack: runes, last: { phase: 'cast-out', status: 'failed' } });
+            expect(chosen(chaeldar, v)).toBe('morytania-open');
+        });
+
+        test('from the Paterdomus dungeon too, instead of the walk to the ladder', () => {
+            const v = view({ ...GOBLINS, pack: runes, at: [3420, 9880], level: 0 });
+            expect(chosen(chaeldar, v)).toBe('cast-out');
+        });
+
+        test('the casts count as exits: the barrier is not read as refused after two of them', () => {
+            const v = view({ ...tower, ran: { 'tower-barrier': 2, 'tower-drezel': 1 }, counts: { 'cast-out': 2 } });
+            expect(chosen(chaeldar, v)).not.toBe('reroll');
+        });
+
+        test('a cast that failed is no exit: a refusal after it and the trapdoor still reads as denied', () => {
+            const ran = { 'tower-barrier': 3, 'tower-drezel': 1, 'morytania-climb': 1, 'cast-out': 1 };
+            expect(chosen(chaeldar, view({ ...tower, ran }))).toBe('reroll');
+            expect(chosen(chaeldar, view({ ...tower, ran, counts: { 'cast-out': 1 } }))).not.toBe('reroll');
+        });
+
+        test('only a cast that landed is counted', () => {
+            const p = phaseOf(chaeldar, 'cast-out');
+            expect(p.counts?.(ended('done'), view())).toEqual(['cast-out']);
+            expect(p.counts?.(ended('failed'), view())).toEqual([]);
+        });
+    });
+
+    test("the trapdoor out is walked to on floor 0, from the Tower's upper floor too", () => {
+        const v = view({ ...tower, ...TOWER, fish: 0, bankFish: 0, at: [3412, 3531], level: 1 });
+        expect(chosen(chaeldar, v)).toBe('morytania-open');
+        expect(paramsOf(chaeldar, v).at).toMatchObject({ x: 3422, z: 3485, level: 0 });
+        const climb = view({
+            ...tower,
+            ...TOWER,
+            fish: 0,
+            bankFish: 0,
+            at: [3412, 3531],
+            level: 1,
+            last: { phase: 'morytania-open', status: 'failed' },
+        });
+        expect(paramsOf(chaeldar, climb).at).toMatchObject({ level: 0 });
+    });
+
     test('with fish short the restock is Canifis, from inside the Tower', () => {
         const v = view({ ...tower, ...TOWER, fish: 3, bankFish: 40 });
         expect(chosen(chaeldar, v)).toBe('restock');
@@ -512,6 +689,11 @@ describe('the Slayer Tower and Canifis', () => {
             to: { x: 3425, z: 3566, level: 1 },
             met: ['quest:priestperil>=61'],
         });
+    });
+
+    test('the `via` walk may cast a teleport toward the spot', () => {
+        const v = view({ ...tower, ...TOWER, at: [3430, 3500], level: 0 });
+        expect(paramsOf(chaeldar, v).spells).toBe(true);
     });
 });
 

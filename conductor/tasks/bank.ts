@@ -96,6 +96,12 @@ const Params = z.object({
         .array(patternParam('A pack item `kit` must not deposit to make room.'))
         .default([])
         .describe('Pack items `kit` may not deposit to make room, besides the kit items themselves.'),
+    spells: z
+        .boolean()
+        .default(false)
+        .describe(
+            'Let the walk to the bank cast a spellbook teleport (Lumbridge, Varrock, ...) when it saves a long walk. The walk spends the runes held, including the reserve a plan keeps: set it when the caller owns the rune supply.',
+        ),
 });
 
 type BankParams = z.infer<typeof Params>;
@@ -406,9 +412,14 @@ export default defineTask({
                 // The pick depends on the account (the Al Kharid toll needs the coins carried): a walk to it that
                 // fails re-picks on the next attempt, with the account as it is then. walkToArea's one failure
                 // count still bounds the attempts across picks.
-                const failure = yield* walkToArea(ctx, area, () => {
-                    if (!ctx.params.area) ctx.memory.chosen = null;
-                });
+                const failure = yield* walkToArea(
+                    ctx,
+                    area,
+                    () => {
+                        if (!ctx.params.area) ctx.memory.chosen = null;
+                    },
+                    { spells: ctx.params.spells },
+                );
                 if (failure) return { fail: ctx.params.area ? failure : `no reachable bank: ${failure}` };
             },
         },
