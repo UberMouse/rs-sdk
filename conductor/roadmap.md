@@ -8,6 +8,16 @@ Goal: 99 in all 20 skills (total level 1980; Slayer joined with rev 291) on the 
 
 ## Now
 
+**Retro #9 (2026-12-21 08:50Z; window 07:57-08:50Z, 28 journal entries, 13 runs):** total 1837/1980, 80.9% of max XP. Done since #8: Ranged 99 (~1.38M/h at 90-99, 750 Iron arrows), QP 33, Jungle Potion (+19.7k Herblore, 3 min). Landed: L1 lint, L2 telemetry, plan-coverage lint, multi-prayer flick, server instances, magic-guild-natures, refactor r3. **Left to 99 (XP): Prayer 512k, Smithing 551k, Slayer 846k, Herblore 922k, Magic 975k (~3.8M).**
+**Ordered route to max from here (bot wall-clock; the bot is the only serial resource, authors work ahead on the next row):**
+ 1. **Coins ~55k, not 100k** (`coins-84k` in flight; retarget): natures ~36k (1,765 casts x 20 gp at the Guild if Smithing-bound; the superheat experiment below sets the count) + Herblore secondaries ~15k + slack. Dragon Slayer (12k) is dropped: the prayer-99 A/B arm A (Dragon longsword + Protect flick, no shield) won at ~239k/h and arm C (needs the anti-dragon shield) was never needed. Ranged arrows are done.
+ 2. **Superheat block** (Smithing 87 -> 99 + Magic 45 -> 99, ~1.2 h est.): Magic 45 -> 66 first by `blast-giants` (author measured 1,145 ticks, 85 death runes used; no deaths), then `magic-guild-natures` (landed 5e1f183b3, 4x205 per visit at 20 gp) and superheat iron at Varrock East (1,325 Magic/cast verified). Gate: the per-cast experiment below (Smithing per cast 312 or 625-937 sets 700 vs 1,770 casts).
+ 3. **Prayer 88 -> 99: `prayer-99` arm A, ~239k/h = ~2.1 h** (318 kills/h, 0 food; respawnWait 150; Dragon longsword kit). The A/B is in review; promote, then run. Slayer-bone Prayer is unmeasured, so do not wait on it.
+ 4. **Herblore 61 -> 99 (922k)**, ~5-6 h without Eadgar (140 herbs/h measured vs 247 modelled; 160k/h modelled with bought secondaries). If Eadgar's Ruse lands (+275k, saves ~2 h) run it first.
+ 5. **Slayer 71 -> 99 unattended, ~5.8 h at 146k/h** (846k) as the tail: nothing rides on it now (melee all 99), so it needs no author and the watchdog suffices. First digest below ~100k/h: stop and fix. Order of 4 vs 5 does not change the total; unattended last keeps the bot busy while authors finish Herblore.
+ Est. total ~14-16 h wall: Slayer ~6, Herblore ~5-6, Prayer ~2, superheat ~1.3, coins ~0.5. **Author now, while the bot runs rows 1-2:** Eadgar's Ruse (partial, load-stopped), the Edgeville herb loop measurement, and a chaeldar plan lint pass.
+**Retro #9 actions:** (a) quest-sweep3a Witch's Potion: save-assumed plan, see Backlog (1). (b) 3 sandboxed worktree agents could not ff-merge; the conductor landed them (Backlog (2)). (c) Setup ledger since #8: 2 new rows (conductor 1, runner 1), 0 user catches (was 4); L1/L2/coverage checks landed. Real misses not in the ledger yet: ranged-dragons failed 10x on "no prayer points left", witchs-potion's 5 runs.
+
 **Retro #8 (2026-12-21):** (a) Stops: every runner command uses wall-clock `--until minutes:N` (journal: 15+ runs); a VM suspend fired one early and lost an hour. Use `ticks:` (game ticks) for budgets: `ticks:<minutes*300>` at 200 ms ticks; a suspend pauses the server too. Edit `.claude/agents/task-runner.md` lines 34/274-287 and `.claude/skills/conductor/SKILL.md:40` (conductor to apply). (b) Resume ranged-dragons-flick (works, ~1.2M/h; fix the coins preflight and the 558-of-1000 partial arrow buy first). (c) Setup ledger: 12 real misses, user 4, skeptic 4, runner 2, conductor 2; 3 L1 rules still pending, 2 rows with no check (see Backlog).
 
 conductor4, a fresh **Iron Man** account started 2026-12-20 on upstream rev 291 (local, members, 25x XP, Slayer 10x).
@@ -174,7 +184,13 @@ Plague City's dig blocks Plague City. Other top quest XP after the route: Dragon
 
 ## Backlog
 
-- **Retro #8 setup checks (L1/L2 rules still owed):** L1 plan coverage (every master kind has a spot or skip; a phase for every level in a range: rows 45, 51); L1 style-at-99 (Aggressive); L2 detour check (Stronghold -> Zanaris via Yanille); lint must run in preflight of every promoted plan so the user stops being the catcher.
+- **Retro #9 (1) Save-assumed items in promoted plans (witchs-potion, 5 failed runs 08:32-08:42Z).** Proven from `lib:witchs-potion-start` (holds Burnt meat), promoted, never run from the account's real state. It failed at start (walk), talk (Hetty), set-style (no Strength style), Ranged preflight, and "no free reachable Rat" (rats are inside Hetty's house). Fixes: (i) promotion gate: the author also smokes from `save.ts snapshot conductor4` of the current account (loaded into a worker), not only a lib scenario save (line for `.claude/agents/task-author.md` and the task-review lens). (ii) plan-lint `unsupplied-item`: each phase that consumes a named item (quest hand-in, use-item-on, `kit`) needs an earlier producing phase or a `bankNeeds`/`obtain` declaration (`Phase.obtain`, e20ee0022); items present only in the author's start save are flagged. (iii) lint `weapon-vs-style`: a combat phase whose skill has no style the kit's weapon trains.
+- **Retro #9 (2) Landing from sandboxed worktree agents.** 3 general-purpose agents (a4fac1a22 instances, a20ffd549 stale test, a9d3503a6 plan-coverage) ended "my sandbox refuses git commands that run outside my own worktree" and the conductor ran `merge --ff-only`. Fix (brief and conductor skill): for general-purpose worktree agents the standard is commit, `git rebase main` in the worktree, stop, report branch + tip sha; the conductor lands (merge --ff-only, `git worktree remove`, `git branch -d`). Keep "land it yourself" only for agentTypes that did land (task-reviewer/task-author/sdd). Optional `conductor/tools/land.ts <branch>` doing those steps and the journal line.
+- **Retro #9 (3) Agents ending turns to wait on children:** a4fac1a22 turn 134 "Reviewers are running; I'll wait for their completion notifications" and aa6449f10 turn 194 "Arm A is running. I'll wait for it to finish" both resumed on the notification (turns 136, 196), so no loss; no prompt change.
+- **Retro #9 (4) Spend, window 07:57-08:50Z:** main 212k out / 46M cache-read; task-author 12 agents 232k / 38M; general-purpose 11 (delegated author+review loops) 218k / 38M; task-reviewer 28: 127k / 6.9M; sdd-implementer 4: 133k / 9.4M; task-runner 4: 28k / 4.0M (4% of cache-read). Authoring and review are ~90%; 5 of 13 bot runs were witchs-potion failures, so gate (1) is the cheapest saving.
+- **Retro #9 (6) Identical preflight failure repeated:** ranged-dragons `fight-magic-iron` failed 10 times in a row on "no prayer points left for prayers" (07:57Z). Cap identical preflight failures at 2 in `plan.ts` and add an altar phase to restore points.
+
+- **(DONE in #9: L1 lint b422aa5ba, L2 telemetry 7d91a98ea, coverage lint 8590d84cd; remaining: run the lint in preflight of every promoted plan.)** Retro #8 setup checks: L1 plan coverage (every master kind has a spot or skip; a phase for every level in a range: rows 45, 51); L1 style-at-99 (Aggressive); L2 detour check (Stronghold -> Zanaris via Yanille); lint must run in preflight of every promoted plan so the user stops being the catcher.
 - **Plan-coverage lint:** the "no phase applies" / "requires a task with a spot" failures in the journal are one script-side class; one lint over plans, not per-plan fixes.
 
 Tasks the catalog needs, roughly in the order the account needs them. Each line: what, why,
@@ -591,6 +607,9 @@ stall family's guard check first). Big-net, karambwan and lava eel catches are M
 their shapes. Miscellania's coal, maples and fish need the kingdom quest and lose their yield to the intercept procs.
 
 ## Experiments
+
+- **Prayer 99 vs Slayer bone XP (retro #9):** measure Prayer XP/h from the first Slayer digest; if above ~120k/h, skip the dedicated prayer-99 block.
+- **Coins target (retro #9):** after the superheat per-cast experiment, goal coins = casts x 20 gp + Herblore secondaries; stop `coins-84k` there.
 
 - **Ticks vs minutes stop (retro #8):** rerun one plan with `--until ticks:` across a VM pause and confirm it does not fire early.
 
