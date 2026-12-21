@@ -8,6 +8,11 @@ export interface SlayerSpot {
     key: string;
     /** The NPC to fight, by exact name as the combat task matches it. */
     target: string;
+    /**
+     * How the monster hits, which picks the protection prayer flicked against it: `melee` when absent, `none` when no prayer stops
+     * its hits (the specter's goo never checks protection). From its attack script in server/content (a plain NPC is melee).
+     */
+    attack?: 'melee' | 'ranged' | 'magic' | 'none';
     area: { x: number; z: number; radius: number; level?: number };
     /** The bank to restock at, a `bank:` place id (conductor/tools/places.ts). */
     bank: BankId;
@@ -341,6 +346,7 @@ export const TOWER_SPOTS: SlayerSpot[] = [
     {
         key: 'infernal mages',
         target: 'Infernal Mage',
+        attack: 'magic',
         area: TOWER_MAGE_AREA,
         bank: 'canifis-bank',
         minCombat: 60,
@@ -397,6 +403,7 @@ export const SPECTER_SPOTS: SlayerSpot[] = [
     {
         key: 'aberrant specters',
         target: 'Aberrant specter',
+        attack: 'none',
         area: { x: 3424, z: 3541, radius: 15, level: 1 },
         bank: 'canifis-bank',
         minCombat: SPECTER_COMBAT,
@@ -719,3 +726,20 @@ export const TURAEL_KINDS: readonly string[] = [
     'zombies',
     'cave crawlers',
 ];
+
+/**
+ * Herblore drops worth the pick-up, by the monsters that drop them (wiki/npcs/<monster>.md drop tables; the specter and cockatrice
+ * scripts drop `randomherb`): an unidentified herb is named "Herb". Taken only from this run's own kills and only with room in the
+ * pack (`onFull: continue` leaves them); the restock banks them (they are not in KEEP), like bones and gems. Only drops of a real
+ * chance: a 1/128 herb is not worth a pick-up.
+ */
+export const HERB_LOOT: Record<string, string[]> = {
+    'black demons': ['Herb'],
+    basilisks: ['Herb'],
+    cockatrice: ['Herb'],
+    turoth: ['Herb', 'Limpwurt root'],
+    kurask: ['Herb', 'Limpwurt root', 'White berries'],
+    'cave crawlers': ['Herb', 'Snape grass', 'Limpwurt root', 'White berries', 'Unicorn horn dust', 'Eye of newt'],
+    banshees: ['Herb', 'Eye of newt'],
+    'aberrant specters': ['Herb'],
+};

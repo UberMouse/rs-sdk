@@ -47,8 +47,19 @@ export const FINISH_FOOD_FLOOR = 1;
 const starving = (v: PlanView) => v.state.player?.combat.inCombat === true && foodN(v) <= FINISH_FOOD_FLOOR;
 /** The fight just ended on the low-HP guard's `losing-fight`: the food no longer outheals the attackers, so run like a starving bot. */
 const losingFight = (v: PlanView) => v.state.player?.combat.inCombat === true && v.last?.code === 'losing-fight';
-/** Down to the last fish, or the last fight was lost despite eating, with something still hitting the bot. */
-export const mustFlee = (v: PlanView) => starving(v) || losingFight(v);
+/**
+ * A fight was lost (`LOST_PHASE` latched its `losing-fight`) and the bank trip that answers it (`refillPhase`, then the
+ * `RECOVERED_PHASE` latch) has not been made: the bot flees, banks, refills to the full kit and rests before it fights again.
+ */
+export const recovering = (v: PlanView) => v.runs(LOST_PHASE) > v.runs(RECOVERED_PHASE);
+/**
+ * The flee of this recovery has run (`FLED_PHASE` latched it) and something still hits the bot: it does not flee again (it would
+ * repeat forever with an attacker that follows it); the finish and defend fights take it on instead.
+ */
+const fledOnce = (v: PlanView) => v.runs(FLED_PHASE) >= v.runs(LOST_PHASE);
+/** Down to the last fish, or the last fight was lost despite eating, or a recovery after one, with something still hitting the bot. */
+export const mustFlee = (v: PlanView) =>
+    starving(v) || losingFight(v) || (v.state.player?.combat.inCombat === true && recovering(v) && !fledOnce(v));
 export const GEM_ITEM = 'Enchanted gem';
 export const hasGem = (v: PlanView) => v.inv(GEM_ITEM) > 0;
 /** The bank has food for a restock: not known to be empty (undefined until the bank was seen open). */
@@ -123,8 +134,43 @@ const parked = (s: SlayerSpot, v: PlanView) =>
 /** The phase that latches a `nothing-reached` fight, and the reroll that answers it (see `parked`). */
 export const PARK_PHASE = 'slayer-park';
 export const REROLL_PARKED_PHASE = 'reroll-parked';
-/** The name of a spot's fight phase for a melee skill. */
-export const fightPhase = (s: SlayerSpot, skill: Melee) => `fight-${slug(s.key)}-${skill.toLowerCase()}`;
+/** The latch of a fight ended on the low-HP guard's `losing-fight` (see `recovering`), the rest and the refill after it, and the latch that ends it. */
+export const LOST_PHASE = 'slayer-lost';
+export const REST_PHASE = 'rest-lost';
+export const RECOVERED_PHASE = 'slayer-recovered';
+/** The latch of a recovery's flee that ended with the bot still in combat (see `fledOnce`). */
+export const FLED_PHASE = 'slayer-fled';
+/** The last phase run was a flee. */
+export const justFled = (v: PlanView) => v.last?.phase.startsWith('flee-') === true;
+export const refillPhase = (id: BankId) => `refill-${id}`;
+/** The per-monster count of lost fights, latched right after `LOST_PHASE`, and the reroll that answers a monster lost too often. */
+export const lostPhase = (s: SlayerSpot) => `slayer-lost-${slug(s.key)}`;
+export const rerollLostPhase = (s: SlayerSpot) => `reroll-lost-${slug(s.key)}`;
+/** Lost fights of one monster that park its task: a second loss means the fight is not winnable with this kit, and the next would be a death. */
+const LOSS_LIMIT = 2;
+/** Rest after a lost fight until HP is at this share of the maximum (the wait is capped at `REST_TICKS`). */
+export const REST_HP_SHARE = 0.9;
+/** The cap of the rest: HP regenerates slowly (a point a minute or so), so it rarely gets to `REST_HP_SHARE` and the low-HP guard eats the rest of the way. */
+export const REST_TICKS = 300;
+/**
+ * The task's monster ended the fight on `losing-fight` `LOSS_LIMIT` times since its last loss-reroll: the task is rerolled at Turael
+ * (a Turael kind cannot be: it keeps its recovery only). A count since the last reroll, not since the task began: the plan view has
+ * no memory but the runs of phases.
+ */
+export const lossParked = (s: SlayerSpot, v: PlanView) =>
+    !TURAEL_KINDS.includes(s.key) &&
+    v.slayer?.key === s.key &&
+    v.runs(lostPhase(s)) >= LOSS_LIMIT * (1 + v.runs(rerollLostPhase(s)));
+/** The suffix of the combat phase that flicks a protection prayer, next to the plain one for the same spot and skill. */
+export const FLICK_SUFFIX = '-flick';
+/** The name of a spot's fight phase for a melee skill, plain or flicking. */
+export const fightPhase = (s: SlayerSpot, skill: Melee, flick = false) =>
+    twinName(`fight-${slug(s.key)}`, skill, flick);
+/** The name of a combat phase for a melee skill and its flicking twin: `<base>-<skill>` plus `FLICK_SUFFIX`. */
+export const twinName = (base: string, skill: Melee, flick: boolean) =>
+    `${base}-${skill.toLowerCase()}${flick ? FLICK_SUFFIX : ''}`;
+/** A phase name that is a spot's fight, finish or defend phase (the ones that can end on `losing-fight`). */
+export const isFightPhase = (name: string) => /^(fight|finish|defend)-/.test(name);
 /** Consecutive failed runs of one fight before the plan gives up on it (a thin spot fails a run after every few kills). */
 export const FIGHT_MAX_FAILS = 8;
 /**
@@ -192,8 +238,35 @@ export const KEEP = [
 export const packKit = (v: PlanView, re: RegExp) => v.state.inventory.some(i => re.test(i.name));
 export const slug = (s: string) => s.replace(/\s+/g, '-');
 
+/** The protection prayer flicked against each way of hitting, and the Prayer level it asks (skill_prayer/configs). */
+export const PROTECTION = {
+    melee: { prayer: 'Protect from Melee', level: 43 },
+    ranged: { prayer: 'Protect from Missiles', level: 40 },
+    magic: { prayer: 'Protect from Magic', level: 37 },
+} as const;
+/** The protection against a monster's attack style (melee when absent), or none when no prayer stops it. */
+export const protectionOf = (attack: SlayerSpot['attack']) =>
+    attack === 'none' ? undefined : PROTECTION[attack ?? 'melee'];
+/** The least fish a flicked fight leaves with: the protection stops the hits of its kind, not a stray other style. */
+const FLICK_MIN_FOOD = 4;
+/** The bot can flick the protection prayer against that attack style now: the level, and a point to turn it on (a flick never drains one). */
+export const flickReady = (attack: SlayerSpot['attack'], v: PlanView) => {
+    const protection = protectionOf(attack);
+    return (
+        protection !== undefined && v.level('Prayer') >= protection.level && (v.state.prayers?.prayerPoints ?? 0) > 0
+    );
+};
 /** Hill giants hunt players below combat 56 (learnings/hazards.md): more fish then. */
-export const minFood = (s: SlayerSpot, v: PlanView) => (s.key === 'hill giants' && v.combatLevel < 56 ? 8 : s.food.min);
+const HUNTED_MIN_FOOD = 8;
+/**
+ * Fish a fight starts with at least, and leaves at. A flicked fight takes fewer, except at a quest spot: its way out (the Tower's
+ * stairs, past hunters of other styles) is made on that buffer, flicked or not.
+ */
+export const minFood = (s: SlayerSpot, v: PlanView) => {
+    if (s.key === 'hill giants' && v.combatLevel < 56) return HUNTED_MIN_FOOD;
+    if (s.quest === undefined && flickReady(s.attack, v)) return Math.max(FLICK_MIN_FOOD, Math.ceil(s.food.min / 2));
+    return s.food.min;
+};
 
 /** The melee skills a fight can train, in the order `cutover` takes them. */
 export const MELEE = ['Attack', 'Strength', 'Defence'] as const;
@@ -280,6 +353,7 @@ const keyGettable = (s: SlayerSpot, v: PlanView) => s.item === DUSTY_KEY && v.co
 const ready = (s: SlayerSpot, v: PlanView) =>
     v.combatLevel >= s.minCombat &&
     !parked(s, v) &&
+    !lossParked(s, v) &&
     (s.slayer === undefined || v.level('Slayer') >= s.slayer) &&
     (s.item === undefined || v.inv(s.item) > 0 || keyGettable(s, v)) &&
     (s.gear ?? []).every(g => gearGettable(g, v)) &&
@@ -301,7 +375,7 @@ const carryUsed = (s: SlayerSpot, v: PlanView, item: string) =>
 const carryDue = (s: SlayerSpot, v: PlanView) => (s.carry ?? []).some(i => v.inv(i) === 0 && !carryUsed(s, v, i));
 /** The spot's task is the current one, the bot can fight it and carries the food. */
 const fightReady = (s: SlayerSpot, v: PlanView) =>
-    v.slayer?.key === s.key && ready(s, v) && equipped(s, v) && foodN(v) >= minFood(s, v);
+    v.slayer?.key === s.key && ready(s, v) && equipped(s, v) && foodN(v) >= minFood(s, v) && !recovering(v);
 /** The spot's fight is on: it is ready, and a quest spot is fought from Morytania (the barrier phases take the bot there). */
 export const fightOn = (s: SlayerSpot, v: PlanView) => fightReady(s, v) && (s.quest === undefined || inMorytania(v));
 /** The task is a quest spot's, fightable, and the bot is still on the wrong side of the barrier. */

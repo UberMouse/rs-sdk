@@ -32,6 +32,10 @@
 // Combat floors per spot are in lib/slayer/spots.ts (40 to 90, from learnings/hazards.md; the plan itself asks 50): a task
 // under its floor is rerolled. Hill giants hunt players below combat 56 and hit ~3.6 HP a kill (learnings/hazards.md);
 // from 56 they leave the bot alone.
+// Prayer and losses: with the Prayer level and a point, a fight flicks the protection prayer of the monster's attack style (not the
+// specters', whose goo no prayer stops). After a fight lost on `losing-fight` the bot flees to the bank, rests and refills to the full kit
+// before it fights again, and a monster lost twice is rerolled at Turael (a Turael kind keeps its recovery only). Herbs and the other
+// herblore drops of the monsters that carry them are picked up from the run's own kills.
 import { definePlan } from '@conductor/lib/plan';
 import {
     slayerPhases,
@@ -54,7 +58,8 @@ const spec: SlayerPlanSpec = {
 
 export default definePlan({
     name: 'slayer-vannaka',
-    description: 'Slayer tasks from Vannaka, a Turael reroll for the ones it cannot fight, fish from the nearest bank',
+    description:
+        'Slayer tasks from Vannaka, a Turael reroll for the ones it cannot fight (or a monster lost twice), fish from the nearest bank; flicks protection prayers, rests and refills after a lost fight, picks up herbs',
     bankNeeds: SLAYER_BANK_NEEDS,
     requires: slayerRequires(spec, 50),
     phases: slayerPhases(spec),

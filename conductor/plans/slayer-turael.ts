@@ -10,6 +10,10 @@
 // the barrier); with the barrier shut the plan ends `plan requires ...` there, as Turael takes back none of his own kinds.
 // Melee training: Attack to 99, then Strength, then Defence (`train: 'cutover'`, lib/slayer/predicates.ts trainSkill).
 // Burthorpe has no bank: fish come from Falador West.
+// Prayer and losses: with the Prayer level and a point, a fight flicks the protection prayer of the monster's attack style (not the
+// specters', whose goo no prayer stops). After a fight lost on `losing-fight` the bot flees to the bank, rests and refills to the full kit
+// before it fights again (a lost monster is not rerolled here: this is Turael's own list). Herbs and the other
+// herblore drops of the monsters that carry them are picked up from the run's own kills.
 import { definePlan } from '@conductor/lib/plan';
 import {
     slayerPhases,
@@ -29,7 +33,8 @@ const spec: SlayerPlanSpec = {
 
 export default definePlan({
     name: 'slayer-turael',
-    description: 'Slayer tasks from Turael (easy list), fish from the nearest bank',
+    description:
+        'Slayer tasks from Turael (easy list), fish from the nearest bank; flicks protection prayers, rests and refills after a lost fight, picks up herbs',
     bankNeeds: SLAYER_BANK_NEEDS,
     requires: slayerRequires(spec, 30),
     phases: slayerPhases(spec),

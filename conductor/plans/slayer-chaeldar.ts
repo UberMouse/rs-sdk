@@ -22,6 +22,10 @@
 // tasks, and any task whose Slayer level, combat floor or coins the bot lacks. Figures: wiki/skills/slayer.md, learnings/hazards.md.
 //
 // Melee training: Attack to 99, then Strength, then Defence (`train: 'cutover'`).
+// Prayer and losses: with the Prayer level and a point, a fight flicks the protection prayer of the monster's attack style (not the
+// specters', whose goo no prayer stops). After a fight lost on `losing-fight` the bot flees to the bank, rests and refills to the full kit
+// before it fights again, and a monster lost twice is rerolled at Turael (a Turael kind keeps its recovery only). Herbs and the other
+// herblore drops of the monsters that carry them are picked up from the run's own kills.
 import { definePlan } from '@conductor/lib/plan';
 import {
     CHAELDAR_SPOTS,
@@ -62,7 +66,7 @@ const MIN_COMBAT = 70;
 export default definePlan({
     name: 'slayer-chaeldar',
     description:
-        'Slayer tasks from Chaeldar in Zanaris (Dramen staff), a Turael reroll for the ones it cannot fight, fish from the nearest bank',
+        'Slayer tasks from Chaeldar in Zanaris (Dramen staff), a Turael reroll for the ones it cannot fight (or a monster lost twice), fish from the nearest bank; flicks protection prayers, rests and refills after a lost fight, picks up herbs',
     bankNeeds: SLAYER_BANK_NEEDS,
     // The Dramen staff opens the shed door in and the ladder out; the plan wields it only for Zanaris.
     kit: [{ item: 'Dramen staff' }],

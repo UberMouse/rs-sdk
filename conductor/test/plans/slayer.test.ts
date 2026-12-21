@@ -29,6 +29,7 @@ import {
     VANNAKA_SPOTS,
     WEREWOLF_SPOTS,
 } from '../../lib/slayer-plan';
+import { FLICK_SUFFIX, minFood, mustFlee } from '../../lib/slayer/predicates';
 import type { TaskResult } from '../../lib/task';
 import interact from '../../tasks/interact';
 import vannaka from '../../plans/slayer-vannaka';
@@ -71,6 +72,10 @@ interface Opts {
     ran?: Record<string, number>;
     /** Lost City done (default true: Chaeldar's plan needs it). */
     lostCity?: boolean;
+    /** Prayer points (default 0: no prayer is flicked) and level (default 80). */
+    prayer?: { points?: number; level?: number };
+    /** Hit points as [current, max] (default full: 100 of 100). */
+    hp?: [number, number];
     /** The previous phase run: its name and how it ended. */
     last?: { phase: string; status: 'done' | 'failed'; code?: string };
 }
@@ -128,7 +133,9 @@ function view(o: Opts = {}): PlanView {
         z,
         within: (s: { x: number; z: number; radius?: number; level?: number }) =>
             (s.level ?? 0) === (o.level ?? 0) && Math.max(Math.abs(x - s.x), Math.abs(z - s.z)) <= (s.radius ?? 0),
+        hp: { current: o.hp?.[0] ?? 100, max: o.hp?.[1] ?? 100 },
         state: {
+            prayers: { prayerPoints: o.prayer?.points ?? 0 },
             player: { combat: { inCombat: o.fighting !== undefined } },
             equipment: (o.worn ?? []).map(name => ({ name, slot: wornSlot(name) })),
             inventory: (o.pack ?? []).map(p => ({ name: typeof p === 'string' ? p : p[0] })),
@@ -136,7 +143,11 @@ function view(o: Opts = {}): PlanView {
         npcs: (name: string) => (name === o.fighting ? 1 : 0),
         runs: (name: string) => o.ran?.[name] ?? (name === 'slayer-check' && o.checked ? 1 : 0),
         level: (skill: string) =>
-            skill === 'Slayer' ? (o.slayer ?? 80) : ((o.levels as Record<string, number> | undefined)?.[skill] ?? 80),
+            skill === 'Slayer'
+                ? (o.slayer ?? 80)
+                : skill === 'Prayer'
+                  ? (o.prayer?.level ?? 80)
+                  : ((o.levels as Record<string, number> | undefined)?.[skill] ?? 80),
         last: o.last ? { ...o.last, reason: 'x' } : null,
         lastDone: (...names: string[]) =>
             o.last?.status === 'done' && (names.length === 0 || names.includes(o.last.phase)),
@@ -153,7 +164,7 @@ const chosenRaw = (plan: PlanDef, v: PlanView): string | undefined => plan.phase
 /** As `chosenRaw`, without the melee skill a fight phase is named for (the training choice has its own tests). */
 const chosen = (plan: PlanDef, v: PlanView): string | undefined =>
     chosenRaw(plan, v)
-        ?.replace(/-(attack|strength|defence)$/, '')
+        ?.replace(/-(attack|strength|defence)(-flick)?$/, '')
         .replace(/^(regear-(?:weapon|shield|head))-[a-z]+$/, '$1');
 const phaseOf = (plan: PlanDef, name: string): Phase => {
     const p = plan.phases.find(x => x.name === name);
@@ -470,7 +481,15 @@ describe('slayer-vannaka: choosing the phase', () => {
         expect(chosen(vannaka, view({ task: 'Hill Giants', fish: 0 }))).toBe('restock-edgeville-bank');
         // A fight the low-HP guard gave up as `losing-fight` (eating without gaining HP) flees too, fish left or not.
         const lost = { last: { phase: 'fight-hill-giants', status: 'failed' as const, code: 'losing-fight' } };
+        // The loss is latched first (a one-tick wait: the flee reads the latch, not the last run), then the flee.
         expect(chosen(vannaka, view({ task: 'Hill Giants', fighting: 'Hill giant', fish: 6, ...lost }))).toBe(
+            'slayer-lost',
+        );
+        const latched = { task: 'Hill Giants', fighting: 'Hill giant', fish: 6, ran: { 'slayer-lost': 1 } };
+        expect(chosen(vannaka, view({ ...latched, last: { phase: 'slayer-lost', status: 'done' } }))).toBe(
+            'slayer-lost-hill-giants',
+        );
+        expect(chosen(vannaka, view({ ...latched, ran: { 'slayer-lost': 1, 'slayer-lost-hill-giants': 1 } }))).toBe(
             'flee-edgeville-bank',
         );
         expect(chosen(vannaka, view({ task: 'Hill Giants', fish: 6, ...lost }))).not.toBe('flee-edgeville-bank');
@@ -1344,6 +1363,243 @@ describe('bones are buried at the spots that drop big ones', () => {
         expect(vannaka.phases.find(p => p.name === 'fight-bloodveld-attack')?.params).toMatchObject({
             buryBones: true,
         });
+    });
+});
+
+describe('slayer plans: after a lost fight', () => {
+    const edgeville: [number, number] = [3094, 3492];
+    const lostFight = { phase: 'fight-hill-giants-attack', status: 'failed' as const, code: 'losing-fight' };
+    /** One lost fight, latched, with the bot out of combat at the Edgeville bank. */
+    const hurt = { task: 'Hill Giants', at: edgeville, fish: 10, hp: [30, 100] as [number, number] };
+    const once = { 'slayer-lost': 1, 'slayer-lost-hill-giants': 1 };
+
+    test('the lost fight is latched, then counted for its monster', () => {
+        expect(chosen(vannaka, view({ ...hurt, last: lostFight }))).toBe('slayer-lost');
+        expect(chosen(vannaka, view({ ...hurt, last: { phase: 'slayer-lost', status: 'done' } }))).toBe(
+            'slayer-lost-hill-giants',
+        );
+        // A finish or defend fight counts too; the flee's own `losing-fight` (a walk) does not.
+        expect(chosen(vannaka, view({ ...hurt, last: { ...lostFight, phase: 'finish-hill-giants-attack' } }))).toBe(
+            'slayer-lost',
+        );
+        expect(chosen(vannaka, view({ ...hurt, last: { ...lostFight, phase: 'flee-edgeville-bank' } }))).not.toBe(
+            'slayer-lost',
+        );
+    });
+
+    test('with fish left it rests to near full HP, refills, and only then fights again', () => {
+        // Out of the fight, hurt: not back to the fight though the pack still holds fish.
+        expect(chosen(vannaka, view({ ...hurt, ran: once }))).toBe('rest-lost');
+        expect(phaseOf(vannaka, 'rest-lost').params).toMatchObject({ ticks: 300 });
+        // The rest ran (or HP is high): the bank is next, to the full kit rather than the fish in hand.
+        const rested = { phase: 'rest-lost', status: 'done' as const };
+        const restedOnce = { ...once, 'rest-lost': 1 };
+        expect(chosen(vannaka, view({ ...hurt, ran: restedOnce, last: rested }))).toBe('refill-edgeville-bank');
+        // Once per recovery, whatever HP the rest reached: a second loss rests again.
+        expect(chosen(vannaka, view({ ...hurt, ran: { ...restedOnce, 'slayer-lost': 2 } }))).toBe('rest-lost');
+        // With no fish in the pack there is nothing to rest on: straight to the bank.
+        expect(chosen(vannaka, view({ ...hurt, fish: 0, ran: once }))).toBe('refill-edgeville-bank');
+        expect(chosen(vannaka, view({ ...hurt, hp: [95, 100], ran: once }))).toBe('refill-edgeville-bank');
+        const refill = phaseOf(vannaka, 'refill-edgeville-bank').params as { withdraw: Record<string, unknown>[] };
+        expect(refill.withdraw[0]).toMatchObject({ item: 'Shark', upTo: true });
+        expect(refill as unknown).toEqual(phaseOf(vannaka, 'restock-edgeville-bank').params);
+        // The refill done, the latch clears and the fight is taken again.
+        const done = { phase: 'refill-edgeville-bank', status: 'done' as const };
+        expect(chosen(vannaka, view({ ...hurt, hp: [95, 100], ran: once, last: done }))).toBe('slayer-recovered');
+        expect(
+            chosen(vannaka, view({ ...hurt, hp: [95, 100], ran: { ...once, 'slayer-recovered': 1 }, last: done })),
+        ).toBe('fight-hill-giants');
+    });
+
+    test('still hit at the bank after the flee: it does not flee again, the finish fight takes the attacker on', () => {
+        const hit = { ...hurt, fighting: 'Hill giant', ran: once };
+        // Before the flee has run: flee.
+        expect(chosen(vannaka, view(hit))).toBe('flee-edgeville-bank');
+        // The flee ended and it is still in combat: latched once, then not fled again.
+        const fled = { ...hit, last: { phase: 'flee-edgeville-bank', status: 'done' as const } };
+        expect(chosen(vannaka, view(fled))).toBe('slayer-fled');
+        const latched = { ...hit, ran: { ...once, 'slayer-fled': 1 } };
+        expect(mustFlee(view(latched))).toBe(false);
+        expect(chosen(vannaka, view(latched))).toBe('finish-hill-giants');
+        // Out of combat afterwards: the rest and the refill go on.
+        expect(chosen(vannaka, view({ ...hurt, ran: { ...once, 'slayer-fled': 1 } }))).toBe('rest-lost');
+        // A new loss is a new recovery with a new flee.
+        expect(chosen(vannaka, view({ ...latched, ran: { ...latched.ran, 'slayer-lost': 2 } }))).toBe(
+            'flee-edgeville-bank',
+        );
+        // Not once the recovery is over.
+        expect(chosen(vannaka, view({ ...hit, ran: { ...once, 'slayer-recovered': 1 } }))).toBe('fight-hill-giants');
+    });
+
+    test('an attacker no finish fight can take on keeps the flee going, and the rest ends when one arrives', () => {
+        const fled = { phase: 'flee-edgeville-bank', status: 'done' as const };
+        // Something else than the task's monster on the bot: not latched, so the flee is chosen again.
+        expect(chosen(vannaka, view({ ...hurt, fighting: 'Zombie', ran: once, last: fled }))).toBe(
+            'flee-edgeville-bank',
+        );
+        const rest = phaseOf(vannaka, 'rest-lost');
+        expect(rest.until?.(view({ ...hurt, hp: [30, 100], ran: once }))).toBe(false);
+        expect(rest.until?.(view({ ...hurt, hp: [30, 100], fighting: 'Zombie', ran: once }))).toBe(true);
+    });
+
+    test('a plan that cannot reroll (Turael) keeps the recovery only: no loss count, never parked', () => {
+        expect(turael.phases.some(p => p.name.startsWith('slayer-lost-') || p.name.startsWith('reroll-lost-'))).toBe(
+            false,
+        );
+        const tower = { task: 'Bloodveld', pip: true, at: [3512, 3480] as [number, number], fish: 20 };
+        expect(chosenRaw(turael, view({ ...tower, ran: { 'slayer-lost': 2, 'slayer-recovered': 2 } }))).not.toBe(
+            undefined,
+        );
+    });
+
+    test('a refill that fails ends the recovery, and twice in a row ends the plan', () => {
+        const failed = { phase: 'refill-edgeville-bank', status: 'failed' as const };
+        expect(chosen(vannaka, view({ ...hurt, hp: [95, 100], ran: once, last: failed }))).toBe('slayer-recovered');
+        const refill = phaseOf(vannaka, 'refill-edgeville-bank');
+        expect(refill.onFail).toBe('continue');
+        expect(refill.maxFails).toBe(2);
+    });
+
+    test('a bank known to hold no fish does not hold the bot in recovery', () => {
+        expect(chosen(vannaka, view({ ...hurt, hp: [95, 100], bankFish: 0, ran: once }))).toBe('slayer-recovered');
+    });
+
+    test('a ladder spot is left before the rest and refill', () => {
+        const dungeon: [number, number] = [3050, 9570];
+        const ice = {
+            task: 'Ice Giants',
+            at: dungeon,
+            fish: 10,
+            ran: { 'slayer-lost': 1, 'slayer-lost-ice-giants': 1 },
+        };
+        expect(chosen(vannaka, view(ice))).toBe('leave-ice-dungeon');
+    });
+
+    test('a second loss against the same monster parks the task: rerolled, not fought again', () => {
+        const twice = { ...hurt, hp: [100, 100] as [number, number], ran: { ...once, 'slayer-recovered': 1 } };
+        // One loss: fought again.
+        expect(chosen(vannaka, view(twice))).toBe('fight-hill-giants');
+        const second = { ...twice, ran: { 'slayer-lost': 2, 'slayer-lost-hill-giants': 2, 'slayer-recovered': 2 } };
+        expect(chosen(vannaka, view(second))).toBe('reroll-lost-hill-giants');
+        expect(phaseOf(vannaka, 'reroll-lost-hill-giants').params).toMatchObject({ master: 'Turael', reroll: true });
+        // The reroll answered it: the next task of that monster gets two more losses.
+        expect(chosen(vannaka, view({ ...second, ran: { ...second.ran, 'reroll-lost-hill-giants': 1 } }))).toBe(
+            'fight-hill-giants',
+        );
+        // A Turael kind cannot be rerolled: no loss-reroll phase for it.
+        expect(vannaka.phases.some(p => p.name === 'reroll-lost-cows')).toBe(false);
+        // A plan with no reroll never rerolls a loss.
+        const noReroll = slayerPhases({ master: 'Vannaka', spots: VANNAKA_SPOTS, reroll: false });
+        expect(noReroll.some(p => p.name === 'reroll-lost-hill-giants')).toBe(false);
+    });
+
+    test('Chaeldar: the Tower bloodveld lost twice is rerolled; the flee ends at a bank', () => {
+        const tower = {
+            task: 'Bloodveld',
+            pip: true,
+            at: [3512, 3480] as [number, number],
+            fish: 20,
+            ran: { 'slayer-lost': 1 },
+        };
+        expect(
+            chosen(
+                chaeldar,
+                view({ ...tower, fighting: 'Bloodveld', ran: { ...tower.ran, 'slayer-lost-bloodveld': 1 } }),
+            ),
+        ).toBe('flee-canifis-bank');
+        expect(phaseOf(chaeldar, 'flee-canifis-bank').params).toMatchObject({ flee: true });
+    });
+});
+
+const flickOf = (plan: PlanDef, name: string) => phaseOf(plan, name).params as { flick?: string; prayers?: string[] };
+
+/** The phase the Tower bloodveld task picks with that many fish and prayer points. */
+const bloodveldWith = (n: number, points: number) =>
+    chosen(chaeldar, view({ task: 'Bloodveld', pip: true, at: [3420, 3563], level: 1, fish: n, prayer: { points } }));
+
+describe('slayer plans: prayer flick', () => {
+    const edgeville: [number, number] = [3094, 3492];
+
+    test("a fight flicks the protection prayer of the monster's attack style when a point and the level are there", () => {
+        const giants = { task: 'Hill Giants', at: edgeville, fighting: 'Hill giant' };
+        // No prayer points: the plain fight, with no prayer named.
+        expect(chosenRaw(vannaka, view(giants))).toBe('fight-hill-giants-attack');
+        expect(flickOf(vannaka, 'fight-hill-giants-attack').flick).toBeUndefined();
+        // With points: the flick variant, the prayer named as the only one (the drain holds only then).
+        const on = view({ ...giants, prayer: { points: 40 } });
+        expect(chosenRaw(vannaka, on)).toBe('fight-hill-giants-attack-flick');
+        expect(flickOf(vannaka, 'fight-hill-giants-attack-flick')).toMatchObject({
+            flick: 'Protect from Melee',
+            prayers: ['Protect from Melee'],
+        });
+        // Below the prayer's level, the plain fight.
+        expect(chosenRaw(vannaka, view({ ...giants, prayer: { points: 40, level: 42 } }))).toBe(
+            'fight-hill-giants-attack',
+        );
+    });
+
+    test('the Infernal Mage (a fire blast) gets Protect from Magic, every other monster Protect from Melee', () => {
+        expect(flickOf(chaeldar, 'fight-infernal-mages-attack-flick')).toMatchObject({
+            flick: 'Protect from Magic',
+            prayers: ['Protect from Magic'],
+        });
+        for (const monster of ['bloodveld', 'banshees', 'pyrefiends', 'jellies', 'cockatrice'])
+            expect(flickOf(chaeldar, `fight-${monster}-attack-flick`).flick).toBe('Protect from Melee');
+        // Magic asks Prayer 37, melee 43: a bot at 40 flicks against the mage, and at 36 does not.
+        const mage = { task: 'Infernal Mages', pip: true, at: [3440, 3560] as [number, number], level: 1 };
+        expect(chosenRaw(chaeldar, view({ ...mage, prayer: { points: 5, level: 40 } }))).toMatch(/-flick$/);
+        expect(chosenRaw(chaeldar, view({ ...mage, prayer: { points: 5, level: 36 } }))).not.toMatch(/-flick$/);
+    });
+
+    test('the specters hit through every prayer: never flicked, and their fish minimum stays', () => {
+        expect(
+            chaeldar.phases.some(p => p.name.startsWith('fight-aberrant-specters') && p.name.endsWith(FLICK_SUFFIX)),
+        ).toBe(false);
+        const specter = SPECTER_SPOTS[0]!;
+        const prayed = view({ prayer: { points: 40 } });
+        expect(minFood(specter, prayed)).toBe(14);
+        const spot = {
+            task: 'Aberrant Specters',
+            pip: true,
+            at: [3421, 3562] as [number, number],
+            level: 1,
+            combat: 115,
+        };
+        expect(chosenRaw(chaeldar, view({ ...spot, pack: pack(NOSE_PEG), fish: 20, prayer: { points: 40 } }))).toBe(
+            'fight-aberrant-specters-attack',
+        );
+    });
+
+    test('the finish and defend fights flick too, and a flicked fight needs fewer fish', () => {
+        expect(flickOf(chaeldar, 'finish-bloodveld-attack-flick').flick).toBe('Protect from Melee');
+        expect(flickOf(vannaka, 'defend-ice-giant-attack-flick').flick).toBe('Protect from Melee');
+        // A HARD spot asks 7 fish minimum plain; flicked, half of that (4 at the least) ...
+        const hellhounds = VANNAKA_SPOTS.find(sp => sp.key === 'hellhounds')!;
+        expect(minFood(hellhounds, view())).toBe(7);
+        expect(minFood(hellhounds, view({ prayer: { points: 5 } }))).toBe(4);
+        // ... but not a quest spot's (the Tower's way out is made on that buffer): the bloodveld keep 7.
+        expect(bloodveldWith(6, 5)).not.toMatch(/^fight-bloodveld/);
+        expect(bloodveldWith(7, 5)).toMatch(/^fight-bloodveld/);
+    });
+
+    test('the park latch sees a flicked fight that reached nothing', () => {
+        const flicked = { phase: 'fight-moss-giant-attack-flick', status: 'failed' as const, code: 'nothing-reached' };
+        expect(chosen(vannaka, view({ task: 'Moss Giant', at: edgeville, last: flicked }))).toBe('slayer-park');
+    });
+});
+
+describe('slayer plans: herb loot', () => {
+    test('the monsters that drop herbs and secondaries loot them, from their own kills', () => {
+        const loot = (plan: PlanDef, name: string) => (phaseOf(plan, name).params as { loot: string[] }).loot;
+        expect(loot(chaeldar, 'fight-aberrant-specters-attack')).toEqual(['Herb']);
+        expect(loot(chaeldar, 'fight-kurask-attack-flick')).toEqual(['Herb', 'Limpwurt root', 'White berries']);
+        expect(loot(chaeldar, 'fight-cave-crawlers-attack')).toContain('Snape grass');
+        expect(loot(chaeldar, 'fight-cockatrice-attack')).toEqual(['Herb']);
+        expect(loot(chaeldar, 'fight-bloodveld-attack')).toEqual([]);
+        expect(loot(chaeldar, 'fight-hellhounds-attack')).toEqual([]);
+        // Not kept through a restock: banked with the bones and gems.
+        const withdraw = JSON.stringify(phaseOf(chaeldar, 'restock-canifis-bank').params);
+        expect(withdraw).not.toContain('Herb');
     });
 });
 

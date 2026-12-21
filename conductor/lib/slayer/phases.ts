@@ -1,5 +1,6 @@
 // The Slayer plans' phases: the tower, gear, key and regear errands, and slayerPhases, which assembles a plan's phase list.
-import type { Phase, PlanView } from '../plan';
+import type { z } from 'zod/v4';
+import type { Phase, PhaseOptions, PlanView } from '../plan';
 import { phase } from '../plan';
 import { guardLabel } from '../interrupts';
 import { exactName } from '../util';
@@ -25,11 +26,11 @@ import {
     DUSTY_KEY,
     EAST_TRAPDOOR,
     FALADOR_VIA,
-    HARD,
     inMorytania,
     inPaterdomusDungeon,
     JAIL_KEY,
     SLAYER_GEAR,
+    HERB_LOOT,
 } from './spots';
 import {
     ASSIGN_PHASE,
@@ -68,7 +69,23 @@ import {
     type KitSlot,
     KIT_SLOTS,
     KIT_TIERS,
+    flickReady,
+    FLED_PHASE,
+    isFightPhase,
+    justFled,
     leavingMorytania,
+    protectionOf,
+    twinName,
+    LOST_PHASE,
+    lostPhase,
+    lossParked,
+    RECOVERED_PHASE,
+    recovering,
+    refillPhase,
+    REST_HP_SHARE,
+    REST_PHASE,
+    REST_TICKS,
+    rerollLostPhase,
     MASTER_BANK,
     masterBankNow,
     masterBanksOf,
@@ -169,6 +186,41 @@ const shopAt = (master: SlayerPlanSpec['master']) => ({ x: SLAYER_MASTERS[master
  * the master's shop sells it (the pack keeps Coins and the gear through every restock). One phase per piece; a stack
  * (bags of salt) is bought again when fewer than its `min` are left.
  */
+/** A combat phase for each melee skill, plain and flicking the protection prayer; `flickReady` picks between them. */
+const FLICKS = MELEE.flatMap(skill => [[skill, false] as const, [skill, true] as const]);
+
+/**
+ * The combat phases of one fight: one per melee skill (`trainSkill` picks it) and per flick, named `<base>-<skill>` (plus
+ * `FLICK_SUFFIX` for a flicking one). The flicking twin names the protection prayer against `attack` as the only prayer (the
+ * drain holds only then) and runs when the bot can flick it (`flickReady`), the plain one when it cannot, so `when` is the
+ * fight's own condition only.
+ */
+function combatTwins(
+    train: TrainPolicy,
+    attack: SlayerSpot['attack'],
+    base: string,
+    params: Omit<z.input<typeof combat.params>, 'skill' | 'flick' | 'prayers'>,
+    opts: Required<Pick<PhaseOptions, 'when'>> & Omit<PhaseOptions, 'name' | 'when'>,
+): Phase[] {
+    const protection = protectionOf(attack);
+    // A monster no prayer stops has no flicking twin.
+    return FLICKS.filter(([, flick]) => !flick || protection !== undefined).map(([skill, flick]) => {
+        return phase(
+            combat,
+            {
+                ...params,
+                skill,
+                ...(flick && protection && { flick: protection.prayer, prayers: [protection.prayer] }),
+            },
+            {
+                ...opts,
+                name: twinName(base, skill, flick),
+                when: v => trainSkill(train, v) === skill && flickReady(attack, v) === flick && opts.when(v),
+            },
+        );
+    });
+}
+
 function gearPhases(spec: SlayerPlanSpec, outside: (v: PlanView) => boolean): Phase[] {
     const gears = [...new Map(spec.spots.flatMap(s => (s.gear ?? []).map(g => [g.item, g] as const))).values()];
     if (gears.length === 0) return [];
@@ -375,6 +427,11 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
     ];
     /** Not inside a ladder's dungeon: a walk out of one ends `no-connector` (its floor is off the graph). */
     const outside = (v: PlanView) => !ladders.some(l => insideLadder(l, v));
+    /** A finish fight applies: the task's monster is within 3 tiles of the bot, outside a ladder, with fish left. */
+    const finishable = (v: PlanView) =>
+        outside(v) &&
+        foodN(v) > FINISH_FOOD_FLOOR &&
+        spec.spots.some(s => !s.ladder && v.slayer?.key === s.key && v.npcs(s.target, 3) > 0);
     const train = spec.train ?? 'cutover';
     const assignDue = (v: PlanView) =>
         outside(v) && !taskActive(v) && (v.slayer === null || (v.slayer === undefined && !hasGem(v)));
@@ -414,6 +471,60 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             },
         ),
     ];
+    // First, so nothing else takes the turn after a fight lost on `losing-fight`: the latch `recovering` reads (a wait of one tick), the
+    // per-monster count that `lossParked` reads, the latch of the recovery's flee, and the latch that ends the recovery.
+    const lostSpots = [...new Map(spec.spots.filter(sp => rerolls(spec, sp)).map(sp => [sp.key, sp])).values()];
+    const refills = banks.map(refillPhase);
+    phases.unshift(
+        phase(
+            wait,
+            { ticks: 1 },
+            {
+                name: LOST_PHASE,
+                when: v =>
+                    v.last?.code === 'losing-fight' &&
+                    isFightPhase(v.last.phase) &&
+                    v.slayer !== null &&
+                    v.slayer !== undefined,
+            },
+        ),
+        ...lostSpots.map(sp =>
+            phase(
+                wait,
+                { ticks: 1 },
+                { name: lostPhase(sp), when: v => v.last?.phase === LOST_PHASE && v.slayer?.key === sp.key },
+            ),
+        ),
+        // The recovery's flee ended with something still on the bot: the flee is not run again (`mustFlee`), the finish fights take it on.
+        phase(
+            wait,
+            { ticks: 1 },
+            {
+                name: FLED_PHASE,
+                when: v =>
+                    recovering(v) &&
+                    justFled(v) &&
+                    v.state.player?.combat.inCombat === true &&
+                    // Only when a finish fight can take the attacker on (the task's monster beside the bot, fish left); else the flee goes on.
+                    finishable(v) &&
+                    v.runs(FLED_PHASE) < v.runs(LOST_PHASE),
+            },
+        ),
+        phase(
+            wait,
+            { ticks: 1 },
+            {
+                name: RECOVERED_PHASE,
+                when: v =>
+                    recovering(v) &&
+                    (v.lastDone(...refills) ||
+                        // A refill that failed ends the recovery too (it would otherwise hold the fight off for good).
+                        v.lastFailed(...refills) ||
+                        // Nothing to refill from: the fight goes on as it did before the loss (its restock fails the plan if it must).
+                        (v.state.player?.combat.inCombat !== true && !bankHasFood(v))),
+            },
+        ),
+    );
     // First, so nothing else takes the turn after a fight that reached nothing: the latch `parked` counts (a wait of one tick).
     if (spec.spots.some(sp => rerolls(spec, sp)))
         phases.unshift(
@@ -428,7 +539,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                             sp =>
                                 rerolls(spec, sp) &&
                                 v.slayer?.key === sp.key &&
-                                (v.lastFailed(...MELEE.map(m => fightPhase(sp, m))) as boolean),
+                                (v.lastFailed(...FLICKS.map(([m, flick]) => fightPhase(sp, m, flick))) as boolean),
                         ),
                 },
             ),
@@ -490,34 +601,31 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
         // Leave when nothing here is left to fight: the task is done or another, or the fish are low. An attacker is
         // fought off first (the ladder is refused in combat): the task's monster, whichever of them stands beside the bot.
         for (const name of l.defend) {
-            for (const skill of MELEE) {
-                phases.push(
-                    phase(
-                        combat,
-                        {
-                            target: name,
-                            skill,
-                            allowMaxed: true,
-                            food: FOOD,
-                            eatBelow: 0.5,
-                            area: here[0]!.area,
-                            maxLevelGap: 60,
-                        },
-                        {
-                            name: `defend-${slug(name.toLowerCase())}-${skill.toLowerCase()}`,
-                            when: v =>
-                                trainSkill(train, v) === skill &&
-                                insideLadder(l, v) &&
-                                !here.some(s => fightOn(s, v)) &&
-                                v.state.player?.combat.inCombat === true &&
-                                v.npcs(name, 3) > 0,
-                            until: v => v.state.player?.combat.inCombat !== true,
-                            onFail: 'retry',
-                            maxFails: 4,
-                        },
-                    ),
-                );
-            }
+            phases.push(
+                ...combatTwins(
+                    train,
+                    undefined,
+                    `defend-${slug(name.toLowerCase())}`,
+                    {
+                        target: name,
+                        allowMaxed: true,
+                        food: FOOD,
+                        eatBelow: 0.5,
+                        area: here[0]!.area,
+                        maxLevelGap: 60,
+                    },
+                    {
+                        when: v =>
+                            insideLadder(l, v) &&
+                            !here.some(s => fightOn(s, v)) &&
+                            v.state.player?.combat.inCombat === true &&
+                            v.npcs(name, 3) > 0,
+                        until: v => v.state.player?.combat.inCombat !== true,
+                        onFail: 'retry',
+                        maxFails: 4,
+                    },
+                ),
+            );
         }
         const down = l.down ?? { loc: '^Ladder$', option: '^Climb-down$' };
         const rope = down.rope;
@@ -573,40 +681,38 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             ),
         );
     }
-    // A hard monster still on the bot when the fight left at its fish buffer (the Tower's bloodveld follow the bot out): the restock walk is
-    // refused in combat, so it is fought out first (fish are left: with none, the flee phases above run instead).
-    for (const s of spec.spots.filter(sp => !sp.ladder && (sp.quest !== undefined || sp.food.take >= HARD.take))) {
-        for (const skill of MELEE) {
-            phases.push(
-                phase(
-                    combat,
-                    {
-                        target: s.target,
-                        skill,
-                        allowMaxed: true,
-                        food: FOOD,
-                        eatBelow: 0.5,
-                        area: s.area,
-                        maxLevelGap: s.gap ?? 60,
-                    },
-                    {
-                        name: `finish-${slug(s.key)}-${skill.toLowerCase()}`,
-                        when: v =>
-                            trainSkill(train, v) === skill &&
-                            outside(v) &&
-                            v.slayer?.key === s.key &&
-                            !fightOn(s, v) &&
-                            foodN(v) > FINISH_FOOD_FLOOR &&
-                            v.state.player?.combat.inCombat === true &&
-                            v.npcs(s.target, 3) > 0,
-                        // Ends at the last fish: the flee phases (at most that many fish, still hit) take over, then the restock.
-                        until: v => v.state.player?.combat.inCombat !== true || foodN(v) <= FINISH_FOOD_FLOOR,
-                        onFail: 'retry',
-                        maxFails: 4,
-                    },
-                ),
-            );
-        }
+    // A monster still on the bot when the fight left (a hard one's at its fish buffer: the Tower's bloodveld follow the bot out; or one that
+    // follows the bot to the bank in a recovery): the restock walk is refused in combat, so it is fought out first (fish are left: with
+    // none, or after the recovery's one flee, the flee phases do not run, these do).
+    for (const s of spec.spots.filter(sp => !sp.ladder)) {
+        phases.push(
+            ...combatTwins(
+                train,
+                s.attack,
+                `finish-${slug(s.key)}`,
+                {
+                    target: s.target,
+                    allowMaxed: true,
+                    food: FOOD,
+                    eatBelow: 0.5,
+                    area: s.area,
+                    maxLevelGap: s.gap ?? 60,
+                },
+                {
+                    when: v =>
+                        outside(v) &&
+                        v.slayer?.key === s.key &&
+                        !fightOn(s, v) &&
+                        foodN(v) > FINISH_FOOD_FLOOR &&
+                        v.state.player?.combat.inCombat === true &&
+                        v.npcs(s.target, 3) > 0,
+                    // Ends at the last fish: the flee phases (at most that many fish, still hit) take over, then the restock.
+                    until: v => v.state.player?.combat.inCombat !== true || foodN(v) <= FINISH_FOOD_FLOOR,
+                    onFail: 'retry',
+                    maxFails: 4,
+                },
+            ),
+        );
     }
     phases.push(...gearPhases(spec, outside));
     /** The restock's bank task params: up to `take` fish in all, the kinds in preference order. */
@@ -624,6 +730,44 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             ],
         };
     };
+    // After a lost fight, out of combat: rest until HP is near full (the guard eats on the way if it must), then refill the pack to the
+    // full kit at the bank (the best fish first; the pack's own are banked and withdrawn again), and only then is the task fought again.
+    phases.push(
+        phase(
+            wait,
+            { ticks: REST_TICKS },
+            {
+                name: REST_PHASE,
+                when: v =>
+                    outside(v) &&
+                    recovering(v) &&
+                    v.state.player?.combat.inCombat !== true &&
+                    // With fish in the pack: with none and no bank here, resting in the open is for the aggressors to find.
+                    foodN(v) > 0 &&
+                    v.runs(REST_PHASE) < v.runs(LOST_PHASE) &&
+                    v.hp.current < REST_HP_SHARE * v.hp.max,
+                // An aggressor arriving ends the rest (the single-shot bound stays: `runs(REST_PHASE)`).
+                until: v => v.hp.current >= REST_HP_SHARE * v.hp.max || v.state.player?.combat.inCombat === true,
+            },
+        ),
+    );
+    for (const id of banks) {
+        phases.push(
+            phase(bank, restockParams(id), {
+                name: refillPhase(id),
+                when: v =>
+                    outside(v) &&
+                    recovering(v) &&
+                    v.state.player?.combat.inCombat !== true &&
+                    bankNow(spec, v) === id &&
+                    bankHasFood(v) &&
+                    !v.lastFailed(refillPhase(id)),
+                // A failing refill ends the recovery (`RECOVERED_PHASE`); twice in a row ends the plan.
+                onFail: 'continue',
+                maxFails: 2,
+            }),
+        );
+    }
     // Before the way in (the barrier and the walk to the spot): a pack above the spot's minimum but short of its target is
     // topped up while the bank holds fish, instead of going to the fight with the bare minimum. Never for a ladder spot: its enter phase comes first.
     for (const id of banks) {
@@ -673,47 +817,58 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
     }
     phases.push(...keyPhases(spec, train), ...regearPhases(spec, keepStaff));
     for (const s of spec.spots) {
-        for (const skill of MELEE) {
-            phases.push(
-                phase(
-                    combat,
-                    {
-                        target: s.target,
-                        skill,
-                        // The skill is never a 99 one unless all three are (`trainSkill`): then the fight still runs.
-                        allowMaxed: true,
-                        food: FOOD,
-                        eatBelow: 0.5,
-                        buryBones: s.bones === true,
-                        // Worn at the start of the run, before its walk: a Nose peg is on before the specters are near.
-                        wear: (s.gear ?? []).filter(g => g.slot === 'head').map(g => g.item),
-                        ...wield(s),
-                        finisher: s.finisher === true,
-                        area: s.area,
-                        maxLevelGap: s.gap ?? 60,
-                        respawnWaitTicks: s.respawn ?? 0,
-                        // The completion message ends the run `done`; `until` below is the backstop for a plan that
-                        // started with the message already said (it reads `v.slayer` from the dialog history too).
-                        stopOnTaskComplete: true,
-                    },
-                    {
-                        name: fightPhase(s, skill),
-                        when: v =>
-                            trainSkill(train, v) === skill && fightOn(s, v) && (!s.ladder || insideLadder(s.ladder, v)),
-                        // Also the fish falling under the spot's minimum: the fight is left with that buffer, so the way out to the
-                        // bank (down the Tower's stairs, past what hunts there) is made on fish, not at zero where the exit is a death.
-                        until: v => finished(v) || foodN(v) < minFood(s, v),
-                        // A death ends the plan (the gear and food are gone); anything else (a respawn that took too long) is tried again.
-                        // A run that reached nothing is parked (`parked`) when the task can be rerolled; see `unreachable`.
-                        onFail: r => (r.endedBy === guardLabel('death') || unreachable(spec, s, r) ? 'fail' : 'retry'),
-                        // A spot with few spawns ends a run `no free reachable` after kills (each run did XP), and
-                        // plan.ts counts failures in a row, so the spot is given time before the plan gives up.
-                        maxFails: (s.respawn ?? 0) >= 60 ? SPARSE_MAX_FAILS : FIGHT_MAX_FAILS,
-                    },
-                ),
-            );
-        }
+        phases.push(
+            ...combatTwins(
+                train,
+                s.attack,
+                `fight-${slug(s.key)}`,
+                {
+                    target: s.target,
+                    loot: HERB_LOOT[s.key] ?? [],
+                    // The skill is never a 99 one unless all three are (`trainSkill`): then the fight still runs.
+                    allowMaxed: true,
+                    food: FOOD,
+                    eatBelow: 0.5,
+                    buryBones: s.bones === true,
+                    // Worn at the start of the run, before its walk: a Nose peg is on before the specters are near.
+                    wear: (s.gear ?? []).filter(g => g.slot === 'head').map(g => g.item),
+                    ...wield(s),
+                    finisher: s.finisher === true,
+                    area: s.area,
+                    maxLevelGap: s.gap ?? 60,
+                    respawnWaitTicks: s.respawn ?? 0,
+                    // The completion message ends the run `done`; `until` below is the backstop for a plan that
+                    // started with the message already said (it reads `v.slayer` from the dialog history too).
+                    stopOnTaskComplete: true,
+                },
+                {
+                    when: v => fightOn(s, v) && (!s.ladder || insideLadder(s.ladder, v)),
+                    // Also the fish falling under the spot's minimum: the fight is left with that buffer, so the way out to the
+                    // bank (down the Tower's stairs, past what hunts there) is made on fish, not at zero where the exit is a death.
+                    until: v => finished(v) || foodN(v) < minFood(s, v),
+                    // A death ends the plan (the gear and food are gone); anything else (a respawn that took too long) is tried again.
+                    // A run that reached nothing is parked (`parked`) when the task can be rerolled; see `unreachable`.
+                    onFail: r => (r.endedBy === guardLabel('death') || unreachable(spec, s, r) ? 'fail' : 'retry'),
+                    // A spot with few spawns ends a run `no free reachable` after kills (each run did XP), and
+                    // plan.ts counts failures in a row, so the spot is given time before the plan gives up.
+                    maxFails: (s.respawn ?? 0) >= 60 ? SPARSE_MAX_FAILS : FIGHT_MAX_FAILS,
+                },
+            ),
+        );
     }
+    // After the fights: a monster lost too often (`lossParked`) is rerolled at Turael, apart from the parked-task rerolls below (each keeps its own count).
+    for (const sp of lostSpots)
+        phases.push(
+            phase(
+                slayerMaster,
+                { master: 'Turael', reroll: true },
+                {
+                    name: rerollLostPhase(sp),
+                    when: v => outside(v) && lossParked(sp, v) && foodN(v) >= 4,
+                    maxFails: 2,
+                },
+            ),
+        );
     if (spec.reroll) {
         // A parked task (`parked`) first, so a count of rerolls that answered a park is kept apart from the ones for a task with no spot.
         phases.push(
