@@ -15,6 +15,7 @@ import { isInWilderness } from '../lib/wilderness';
 /**
  * Raw foods this task cooks, by lowercase item name: the Cooking level from
  * server/content/scripts/skill_cooking/configs/cooking_source/cooking_generic.dbrow (levelrequired).
+ * `cooked meat` is cooked again on purpose, for Burnt meat (Witch's Potion).
  * Left out: foods with a special cooking row (karambwan, lava eel, ugthanki meat) and fish the game content lacks
  * (monkfish). A name missing here is refused in preflight.
  */
@@ -202,6 +203,8 @@ export default defineTask({
         'Cooks one raw food type on a Range, Fire, Fireplace or Cooking pot until none of it is left, then done. ' +
         'This game version has no cook-all menu: one item is cooked per use, about 3-4 ticks. ' +
         'Burnt food is normal at low levels and never a failure; the run reports "N cooked, M burnt". ' +
+        "Cooked meat can be cooked again on purpose; it always burns, giving Burnt meat (Witch's Potion). " +
+        'Cooking stops only when none of the food is left, so every Cooked meat held is burnt. ' +
         'Fails when no source is in sight (pass `area`), or when none can be reached from any tile beside it: ' +
         'a source the bot cannot reach from where it stands is walked round (each tile beside it inside the area is tried). ' +
         'The quest-gated "Cooking range" in the Lumbridge castle kitchen is never used.',
