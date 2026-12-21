@@ -1289,6 +1289,10 @@ describe('onFail', () => {
 const guardEvery10 = BASE.series(100, (w, i) => (i % 10 === 9 ? w.npcBeside('Guard') : w));
 const guardBeside = (v: PlanView) => v.npcs('Guard', 1) > 0;
 
+// Coins fall every tick (a buy that never lands), so the idle rail sees a new state each pass.
+const spending = (extra: (w: typeof BASE, i: number) => typeof BASE = w => w) =>
+    BASE.series(2000, (w, i) => extra(w.inv('Coins', 5000 - i, { id: 995 }), i));
+
 describe('rails', () => {
     const noop = scripted('noop', [{ done: 'nothing to do' }]);
     const handBack = [phase(noop, {}, { name: 'a', when: v => v.last?.phase !== 'a' }), phase(noop, {}, { name: 'b' })];
@@ -1301,6 +1305,38 @@ describe('rails', () => {
         const longer = await sim(plan(handBack), { maxIdlePhases: 5 });
         expect(selected(longer)).toEqual(['a', 'b', 'a', 'b', 'a']);
         expect(longer.result.status).toBe('done');
+    });
+
+    describe('a phase that ends done with no progress', () => {
+        const buy = scripted('buy', [{ done: 'talked, 3 choices made' }]);
+
+        test('is stuck after the cap, naming the phase and the count', async () => {
+            const r = await sim(plan([phase(buy, {}, { name: 'boots-buy' })]), { timeline: spending() });
+            expect(r.result).toMatchObject({
+                status: 'stuck',
+                reason: 'boots-buy ended done 8 times in a row with no progress',
+            });
+            expect(selected(r)).toHaveLength(8);
+        });
+
+        test('alternating with another phase is not counted', async () => {
+            const other = scripted('other', [{ done: 'x' }]);
+            const alt = plan([
+                phase(buy, {}, { name: 'a', when: v => v.last?.phase !== 'a' }),
+                phase(other, {}, { name: 'b', when: v => v.runs('b') < 20 }),
+            ]);
+            const r = await sim(alt, { timeline: spending(), maxIdlePhases: 99 });
+            expect(r.result.reason).not.toMatch(/with no progress/);
+        });
+
+        test('gaining XP each pass is progress', async () => {
+            const r = await sim(plan([phase(buy, {}, { name: 'gather', when: v => v.runs('gather') < 12 })]), {
+                timeline: spending((w, i) => w.skill('Woodcutting', 1, i * 10)),
+                maxIdlePhases: 99,
+            });
+            expect(selected(r).filter(Boolean)).toHaveLength(12);
+            expect(r.result.reason).not.toMatch(/with no progress/);
+        });
     });
 
     test('the done reason names an unmet plan until', async () => {

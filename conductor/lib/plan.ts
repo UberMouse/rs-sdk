@@ -38,7 +38,7 @@ import {
     PlanRun,
     stateOrNull,
 } from './plan/run';
-import { idleSignature, settlePhase } from './plan/settle';
+import { idleSignature, settlePhase, stableSignature } from './plan/settle';
 import { type Reads, recordReads, viewOf } from './plan/view';
 
 export { needLabel, shortBankNeeds, shortNeeds } from './plan/kit';
@@ -209,6 +209,12 @@ export type PhaseOptions = Partial<
 
 export const DEFAULT_MAX_FAILS = 3;
 export const DEFAULT_MAX_IDLE_PHASES = 3;
+/**
+ * The same phase ending `done` this many times in a row, each leaving the world as it found it apart from coins, fails
+ * the plan `stuck`: a phase that "succeeds" without effect (a buy into a full pack) changes Coins every pass, which the
+ * idle rail reads as progress.
+ */
+export const DEFAULT_MAX_NO_PROGRESS_DONES = 8;
 /**
  * Consecutive runs of `waits` phases, of any phase, each ended by its `until`, that fail the plan. Such a wait is outside the idle
  * rail, so this is its only bound: without it an `until` that flips back before every selection (an NPC pacing in and
@@ -471,6 +477,8 @@ export interface RunPlanOptions {
     newPhaseRun(phase: Phase, index: number, inputs?: { bank?: Record<string, number> }): PhaseRun;
     /** Phases in a row that change nothing before the plan fails. Default DEFAULT_MAX_IDLE_PHASES. */
     maxIdlePhases?: number;
+    /** The same phase ending done this many times in a row with no progress (see DEFAULT_MAX_NO_PROGRESS_DONES). */
+    maxNoProgressDones?: number;
     /** Consecutive `until`-ended wait runs, of any phase, that fail the plan; default DEFAULT_MAX_WAITS. */
     maxWaits?: number;
     /**
@@ -549,6 +557,7 @@ const totalXp = (s: BotWorldState) => s.skills.reduce((n, k) => n + k.experience
 export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult> {
     const { botName, stops } = opts;
     const maxIdlePhases = opts.maxIdlePhases ?? DEFAULT_MAX_IDLE_PHASES;
+    const maxNoProgressDones = opts.maxNoProgressDones ?? DEFAULT_MAX_NO_PROGRESS_DONES;
     const maxWaits = opts.maxWaits ?? DEFAULT_MAX_WAITS;
     const parsed = parsePhases(def);
     const run = new PlanRun(def, opts, paramsOf(def, parsed));
@@ -632,6 +641,8 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
     let skip: string | null = null;
     /** The phases of the current run of idle phases, in order. */
     let idle: IdleRun[] = [];
+    /** The phase selected back to back, ending done with no progress, and how many times so far. */
+    let noProgress: { name: string; n: number } | null = null;
     /** The previous phase run's name when it ended done, else null. */
     let prevDone: string | null = null;
     /**
@@ -958,6 +969,12 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
                 prevDone = null;
                 continue;
             }
+            if (result.status === 'done' && after && stableSignature(after) === stableSignature(s)) {
+                const n: number = noProgress?.name === chosen.name ? noProgress.n + 1 : 1;
+                noProgress = { name: chosen.name, n };
+                if (n >= maxNoProgressDones)
+                    return finish(run, 'stuck', `${chosen.name} ended done ${n} times in a row with no progress`);
+            } else noProgress = null;
             const end = after && idleSignature(after);
             const isIdle = end !== null && (end === signature || endsSinceXp.has(end));
             if (end !== null) endsSinceXp.add(end);

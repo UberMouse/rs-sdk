@@ -16,6 +16,20 @@ export const PHASE_SETTLE_READS = 5;
 export const idleSignature = (s: BotWorldState) => progressSignature(s, { hp: false });
 
 /**
+ * What the no-progress-done count compares: idleSignature without Coins (spent each pass) and with the quest tab.
+ * Position stays in, so a phase that walks on is progress.
+ */
+const COINS_ID = 995;
+export const stableSignature = (s: BotWorldState) => {
+    const inv = s.inventory
+        .filter(i => i.id !== COINS_ID)
+        .map(i => `${i.id}x${i.count}`)
+        .join(',');
+    const quests = (s.questTab ?? []).map(q => `${q.name}:${q.colour}`).join(',');
+    return `${progressSignature({ ...s, inventory: [] }, { hp: false })}|${inv}|${quests}`;
+};
+
+/**
  * Reads PLAN_SETTLE_TICKS more states before a plan that ended done builds its result: a reward lump (a quest's
  * XP) is granted in the server tick that flips the quest varp, but the client publishes the stat in a state after
  * the one carrying the varp, so it can land after the predicate that ended the plan holds, and the result is
