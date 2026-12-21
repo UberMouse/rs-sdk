@@ -8,136 +8,131 @@
 // takes the armour, then the cupboard at (2573,3267) (Open, then Search with Ceril and Jones near) accuses Jones: quest done.
 // The evil side needs the poison on the kitchen range, the amulet, the same valves, the crate key, the chest scroll and a
 // second raft trip: longer, so this plan takes the fight (Alomone is weak).
-import { phase, type PlanView } from '@conductor/lib/plan';
-import { at, F, locOp, openLoc, search, stairs, talkTo, tile, walk } from '@conductor/plans/lib/phases';
-import { progressFlags, questPlan } from '@conductor/plans/lib/quest-plan';
-import { has, lvl, nearNpc, px, pz, ran, started } from '@conductor/plans/lib/view';
-import combat from '@conductor/tasks/combat';
+import {
+    all,
+    any,
+    begun,
+    type Cond,
+    fight,
+    floor,
+    go,
+    held,
+    not,
+    op,
+    open,
+    posX,
+    posZ,
+    questSteps,
+    ran,
+    search,
+    stage,
+    stairs,
+    started,
+    talk,
+    who,
+} from '@conductor/plans/lib/quest-steps';
+import { nearNpc } from '@conductor/plans/lib/view';
 
 const ID = 'hazeelcult';
-const underground = (v: PlanView) => pz(v) >= 9000;
-const surface = (v: PlanView) => !underground(v);
-const hasArmour = (v: PlanView) => has(v, 'Carnillean armour');
-const valvesSet = (v: PlanView) => ran(v, 'valve5');
-const gaveArmour = (v: PlanView) => ran(v, 'give-armour');
-const clivetDone = (v: PlanView) => ran(v, 'clivet') || ran(v, 'stairs-up-valves');
-const clivetNear = (v: PlanView) => nearNpc(v, /^Clivet$/i);
-const atHideout = (v: PlanView) => underground(v) && px(v) >= 2595 && pz(v) < 9700;
-const alomoneNear = (v: PlanView) => nearNpc(v, /^Alomone$/i);
-const atEntrance = (v: PlanView) => underground(v) && px(v) < 2580;
-const M3 = { maxFails: 3 };
-const CUPBOARD = tile(2573, 3267, 1);
-const AT_CUPBOARD = at(2574, 3267, 1, 1);
+const underground = posZ.ge(9000);
+const surface = not(underground);
+const hasArmour = held('Carnillean armour');
+const valvesSet = ran('valve5').some;
+const gaveArmour = ran('give-armour').some;
+const clivetDone = any(ran('clivet').some, ran('stairs-up-valves').some);
+const clivetNear: Cond = v => nearNpc(v, /^Clivet$/i);
+const atHideout = all(underground, posX.ge(2595), posZ.lt(9700));
+const alomoneNear: Cond = v => nearNpc(v, /^Alomone$/i);
+const atEntrance = all(underground, posX.lt(2580));
+const CUPBOARD = [2573, 3267, 1] as const;
+const AT_CUPBOARD = [2574, 3267, 1, 1] as const;
 
 const VALVE = (n: number, x: number, z: number, option: string) =>
-    locOp(
+    op(
         `valve${n}`,
-        '^Sewer valve$',
+        'Sewer valve',
         option,
-        at(x, z, 2),
-        v => surface(v) && clivetDone(v) && v.runs(`valve${n}`) === 0 && (n === 1 || ran(v, `valve${n - 1}`)),
-        F(8),
-        { tile: tile(x, z) },
+        [x, z, 2],
+        [surface, clivetDone, ran(`valve${n}`).none, ...(n === 1 ? [] : [ran(`valve${n - 1}`).some])],
+        { skip: 8, on: [x, z] },
     );
-const stairsUp = (name: string, when: (v: PlanView) => boolean) =>
-    stairs(name, '^Stairs$', '^Climb-up$', at(2570, 9683, 2), when, M3, { tile: tile(2570, 9683) });
-const enterCave = (name: string, when: (v: PlanView) => boolean) =>
-    locOp(name, '^Cave entrance$', '^Enter$', at(2585, 3233, 2), when, M3);
+const stairsUp = (name: string, when: Cond[]) =>
+    stairs(name, 'Stairs', 'Climb-up', [2570, 9683, 2], when, { on: [2570, 9683] });
+const enterCave = (name: string, when: Cond[]) => op(name, 'Cave entrance', 'Enter', [2585, 3233, 2], when);
 
-export default questPlan(ID, {
+export default questSteps(ID, {
     name: 'hazeel-cult',
     description:
         'Hazeel Cult, Carnillean side: Ceril, refuse Clivet, five sewer valves, raft, kill Alomone for the armour, raft back, Ceril upstairs, cupboard.',
     requires: {
         'combat able to kill Alomone (level 13)': v => (v.state.player?.combatLevel ?? 0) >= 20,
     },
+    fails: { max: 3 },
     // The quest tab and the stages passed (Clivet refused, valves set, armour taken and handed in, cupboard opened).
-    progress: v =>
-        progressFlags(v, ID, [
-            ['clivet', clivetDone],
-            ['valves', valvesSet],
-            ['armour', hasArmour],
-            ['gave', gaveArmour],
-            ['cupboard', w => ran(w, 'open-cupboard')],
-        ]),
-    phases: [
+    flags: {
+        clivet: clivetDone,
+        valves: valvesSet,
+        armour: hasArmour,
+        gave: gaveArmour,
+        cupboard: ran('open-cupboard').some,
+    },
+    steps: [
         // --- the end: Jones exposed in the cupboard upstairs ---
-        search(
-            'search-cupboard-wait',
-            '^Cupboard$',
-            CUPBOARD,
-            AT_CUPBOARD,
-            undefined,
-            v => gaveArmour(v) && ran(v, 'open-cupboard') && v.runs('search-cupboard-wait') === 0,
-            F(4),
+        stage(
+            gaveArmour,
+            search(
+                'search-cupboard-wait',
+                'Cupboard',
+                AT_CUPBOARD,
+                [ran('open-cupboard').some, ran('search-cupboard-wait').none],
+                { on: CUPBOARD, skip: 4 },
+            ),
+            search(
+                'search-cupboard',
+                'Cupboard',
+                AT_CUPBOARD,
+                [ran('open-cupboard').some, ran('search-cupboard-wait').some],
+                {
+                    on: CUPBOARD,
+                },
+            ),
+            open('open-cupboard', 'Cupboard', AT_CUPBOARD, ran('open-cupboard').none, { on: CUPBOARD }),
         ),
-        search(
-            'search-cupboard',
-            '^Cupboard$',
-            CUPBOARD,
-            AT_CUPBOARD,
-            undefined,
-            v => gaveArmour(v) && ran(v, 'open-cupboard') && ran(v, 'search-cupboard-wait'),
-            M3,
-        ),
-        openLoc(
-            'open-cupboard',
-            '^Cupboard$',
-            AT_CUPBOARD,
-            v => gaveArmour(v) && v.runs('open-cupboard') === 0,
-            M3,
-            CUPBOARD,
-        ),
-        talkTo(
-            'give-armour',
-            { npc: '^Ceril Carnillean$', at: at(2573, 3268, 2, 1) },
-            v => hasArmour(v) && surface(v) && !gaveArmour(v),
-            M3,
-            { choices: [] },
-        ),
-        // --- back from the hideout ---
-        stairsUp('stairs-up', v => atEntrance(v) && hasArmour(v)),
-        locOp('raft-back', '^Raft$', '^Board$', at(2606, 9691, 2), v => atHideout(v) && hasArmour(v), M3),
-        walk('to-alomone', { x: 2608, z: 9673 }, v => atHideout(v) && !hasArmour(v) && !alomoneNear(v), M3, {
-            tolerance: 2,
+        talk('give-armour', who('Ceril Carnillean', [2573, 3268, 2, 1]), [hasArmour, surface, not(gaveArmour)], {
+            ch: [],
         }),
-        phase(
-            combat,
-            {
-                target: 'Alomone',
+        // --- back from the hideout ---
+        stairsUp('stairs-up', [atEntrance, hasArmour]),
+        op('raft-back', 'Raft', 'Board', [2606, 9691, 2], [atHideout, hasArmour]),
+        go('to-alomone', [2608, 9673], [atHideout, not(hasArmour), not(alomoneNear)], { tol: 2 }),
+        fight('alomone', 'Alomone', [2608, 9672, 10], [atHideout, not(hasArmour)], {
+            p: {
                 skill: 'Strength',
                 allowMaxed: true,
-                area: { x: 2608, z: 9672, radius: 10 },
                 food: ['Swordfish'],
                 eatBelow: 0.5,
                 loot: ['Carnillean armour'],
                 maxLevelGap: 60,
             },
-            { name: 'alomone', when: v => atHideout(v) && !hasArmour(v), until: v => hasArmour(v), ...M3 },
-        ),
+            until: hasArmour,
+        }),
         // --- the valves are set: the raft to the hideout ---
-        locOp('raft', '^Raft$', '^Board$', at(2568, 9680, 2), v => atEntrance(v) && valvesSet(v) && !hasArmour(v), M3, {
-            tile: tile(2567, 9679),
-        }),
-        enterCave('enter-cave-2', v => surface(v) && valvesSet(v) && !hasArmour(v) && !gaveArmour(v)),
-        VALVE(5, 2609, 3243, '^Turn-right$'),
-        VALVE(4, 2597, 3263, '^Turn-right$'),
-        VALVE(3, 2585, 3245, '^Turn-left$'),
-        VALVE(2, 2572, 3263, '^Turn-right$'),
-        VALVE(1, 2562, 3247, '^Turn-right$'),
+        op('raft', 'Raft', 'Board', [2568, 9680, 2], [atEntrance, valvesSet, not(hasArmour)], { on: [2567, 9679] }),
+        enterCave('enter-cave-2', [surface, valvesSet, not(hasArmour), not(gaveArmour)]),
+        VALVE(5, 2609, 3243, 'Turn-right'),
+        VALVE(4, 2597, 3263, 'Turn-right'),
+        VALVE(3, 2585, 3245, 'Turn-left'),
+        VALVE(2, 2572, 3263, 'Turn-right'),
+        VALVE(1, 2562, 3247, 'Turn-right'),
         // --- the sewer cave: refuse Clivet, then up for the valves ---
-        stairsUp('stairs-up-valves', v => atEntrance(v) && !clivetNear(v) && !valvesSet(v) && !hasArmour(v)),
-        talkTo('clivet', { npc: '^Clivet$', at: at(2567, 9682, 2) }, v => atEntrance(v) && clivetNear(v), M3, {
-            choices: ['What do you mean', "You're crazy"],
+        stairsUp('stairs-up-valves', [atEntrance, not(clivetNear), not(valvesSet), not(hasArmour)]),
+        talk('clivet', who('Clivet', [2567, 9682, 2]), [atEntrance, clivetNear], {
+            ch: ['What do you mean', "You're crazy"],
         }),
-        enterCave('enter-cave', v => surface(v) && started(v, ID) && !clivetDone(v)),
+        enterCave('enter-cave', [surface, started(ID), not(clivetDone)]),
         // --- the start ---
-        talkTo(
-            'ceril',
-            { npc: '^Ceril Carnillean$', at: at(2565, 3271, 3) },
-            v => v.quest(ID) === 'none' && lvl(v) === 0,
-            M3,
-            { choices: ["What's wrong", 'Yes, of course'] },
-        ),
+        talk('ceril', who('Ceril Carnillean', [2565, 3271, 3]), [not(begun(ID)), floor(0)], {
+            ch: ["What's wrong", 'Yes, of course'],
+        }),
     ],
 });
