@@ -1,0 +1,135 @@
+{
+    "name": "route5-before-waterfall",
+    "purpose": "conductor5 route state before leg 6 (waterfall-armour): fresh Iron Man (eligible) at Ardougne south bank after thieving99; Att/Str/Def 40, HP 45, Thieving 99, Fishing 60, Cooking 55; bank 60k coins, 25 trout, 25 salmon, fly rod, 80 feathers, steel axe; QP 0, empty pack",
+    "source": {
+        "kind": "generated",
+        "spec": {
+            "position": {
+                "x": 2655,
+                "z": 3283,
+                "level": 0
+            },
+            "skills": {
+                "Attack": 40,
+                "Strength": 40,
+                "Defence": 40,
+                "Hitpoints": 45,
+                "Thieving": 99,
+                "Fishing": 60,
+                "Cooking": 55
+            },
+            "bank": [
+                {
+                    "id": 995,
+                    "count": 60000
+                },
+                {
+                    "id": 333,
+                    "count": 25
+                },
+                {
+                    "id": 329,
+                    "count": 25
+                },
+                {
+                    "id": 309,
+                    "count": 1
+                },
+                {
+                    "id": 314,
+                    "count": 80
+                },
+                {
+                    "id": 1353,
+                    "count": 1
+                }
+            ]
+        }
+    },
+    "sha1": "ba01e5258b1cc4c82a7fdd1b0a2128c076658b3a",
+    "createdAt": "2026-12-21T10:55:57.158Z",
+    "saveVersion": 10,
+    "summary": {
+        "position": {
+            "x": 2655,
+            "z": 3283,
+            "level": 0
+        },
+        "levels": {
+            "Attack": 40,
+            "Defence": 40,
+            "Strength": 40,
+            "Hitpoints": 45,
+            "Cooking": 55,
+            "Fishing": 60,
+            "Thieving": 99
+        },
+        "inventory": [],
+        "worn": [],
+        "bank": [
+            {
+                "id": 995,
+                "name": "coins",
+                "count": 60000
+            },
+            {
+                "id": 333,
+                "name": "trout",
+                "count": 25
+            },
+            {
+                "id": 329,
+                "name": "salmon",
+                "count": 25
+            },
+            {
+                "id": 309,
+                "name": "fly_fishing_rod",
+                "count": 1
+            },
+            {
+                "id": 314,
+                "name": "feather",
+                "count": 80
+            },
+            {
+                "id": 1353,
+                "name": "steel_axe",
+                "count": 1
+            }
+        ],
+        "varps": {
+            "4": -1,
+            "9": -1,
+            "13": -1,
+            "16": -1,
+            "28": -1,
+            "41": -1,
+            "54": -1,
+            "55": -1,
+            "56": -1,
+            "64": -1,
+            "104": -1,
+            "119": -1,
+            "120": -1,
+            "121": -1,
+            "123": -1,
+            "126": -1,
+            "163": -1,
+            "181": -1,
+            "205": -1,
+            "209": -1,
+            "217": -1,
+            "218": -1,
+            "257": -1,
+            "275": -1,
+            "276": -1,
+            "281": 1000,
+            "284": -1
+        },
+        "ironman": {
+            "eligible": true,
+            "reason": "none"
+        }
+    }
+}

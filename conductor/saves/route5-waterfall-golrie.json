@@ -1,0 +1,230 @@
+{
+    "name": "route5-waterfall-golrie",
+    "purpose": "route5 Waterfall mid-quest: in Golrie's cellar north of the gate with A key, rope, book, 16 salmon, no pebble (Golrie talk must be finished standing still); Iron Man, combat 49, gear banked",
+    "source": {
+        "kind": "snapshot",
+        "bot": "conductor4w4"
+    },
+    "sha1": "775ebbddfd283744abce38ade2f6eb0e94d880d9",
+    "createdAt": "2026-12-21T11:53:12.846Z",
+    "saveVersion": 10,
+    "summary": {
+        "position": {
+            "x": 2516,
+            "z": 9578,
+            "level": 0
+        },
+        "levels": {
+            "Attack": 52,
+            "Defence": 40,
+            "Strength": 40,
+            "Hitpoints": 49,
+            "Cooking": 55,
+            "Fishing": 60,
+            "Thieving": 99
+        },
+        "inventory": [
+            {
+                "id": 995,
+                "name": "coins",
+                "count": 535
+            },
+            {
+                "id": 329,
+                "name": "salmon",
+                "count": 1
+            },
+            {
+                "id": 329,
+                "name": "salmon",
+                "count": 1
+            },
+            {
+                "id": 329,
+                "name": "salmon",
+                "count": 1
+            },
+            {
+                "id": 329,
+                "name": "salmon",
+                "count": 1
+            },
+            {
+                "id": 329,
+                "name": "salmon",
+                "count": 1
+            },
+            {
+                "id": 329,
+                "name": "salmon",
+                "count": 1
+            },
+            {
+                "id": 329,
+                "name": "salmon",
+                "count": 1
+            },
+            {
+                "id": 329,
+                "name": "salmon",
+                "count": 1
+            },
+            {
+                "id": 329,
+                "name": "salmon",
+                "count": 1
+            },
+            {
+                "id": 329,
+                "name": "salmon",
+                "count": 1
+            },
+            {
+                "id": 329,
+                "name": "salmon",
+                "count": 1
+            },
+            {
+                "id": 329,
+                "name": "salmon",
+                "count": 1
+            },
+            {
+                "id": 329,
+                "name": "salmon",
+                "count": 1
+            },
+            {
+                "id": 329,
+                "name": "salmon",
+                "count": 1
+            },
+            {
+                "id": 329,
+                "name": "salmon",
+                "count": 1
+            },
+            {
+                "id": 329,
+                "name": "salmon",
+                "count": 1
+            },
+            {
+                "id": 329,
+                "name": "salmon",
+                "count": 1
+            },
+            {
+                "id": 954,
+                "name": "rope",
+                "count": 1
+            },
+            {
+                "id": 292,
+                "name": "baxtorian_book_waterfall_quest",
+                "count": 1
+            },
+            {
+                "id": 293,
+                "name": "golrie_key_waterfall_quest",
+                "count": 1
+            }
+        ],
+        "worn": [],
+        "bank": [
+            {
+                "id": 995,
+                "name": "coins",
+                "count": 47000
+            },
+            {
+                "id": 333,
+                "name": "trout",
+                "count": 25
+            },
+            {
+                "id": 329,
+                "name": "salmon",
+                "count": 3
+            },
+            {
+                "id": 309,
+                "name": "fly_fishing_rod",
+                "count": 1
+            },
+            {
+                "id": 314,
+                "name": "feather",
+                "count": 80
+            },
+            {
+                "id": 1353,
+                "name": "steel_axe",
+                "count": 1
+            },
+            {
+                "id": 1161,
+                "name": "adamant_full_helm",
+                "count": 1
+            },
+            {
+                "id": 1121,
+                "name": "mithril_platebody",
+                "count": 1
+            },
+            {
+                "id": 1071,
+                "name": "mithril_platelegs",
+                "count": 1
+            },
+            {
+                "id": 1329,
+                "name": "mithril_scimitar",
+                "count": 1
+            },
+            {
+                "id": 556,
+                "name": "airrune",
+                "count": 6
+            },
+            {
+                "id": 557,
+                "name": "earthrune",
+                "count": 6
+            },
+            {
+                "id": 555,
+                "name": "waterrune",
+                "count": 6
+            }
+        ],
+        "varps": {
+            "4": -1,
+            "9": -1,
+            "13": -1,
+            "16": -1,
+            "20": 525842,
+            "21": 335560776,
+            "22": 68883648,
+            "23": 69208096,
+            "24": 538656,
+            "25": 32,
+            "28": -1,
+            "64": -1,
+            "65": 3,
+            "166": 2,
+            "168": 2,
+            "169": 2,
+            "181": -1,
+            "209": -1,
+            "275": -1,
+            "281": 1000,
+            "300": 1000,
+            "367": -1
+        },
+        "ironman": {
+            "eligible": true,
+            "reason": "none"
+        }
+    }
+}

@@ -1,10 +1,10 @@
-// Waterfall Quest from a Kandarin account with Fishing 68+/Cooking (harpoon, coins) and 12,400 gp: first buys a
-// Mithril scimitar, Adamant full helm and Mithril platebody and platelegs, worn for the dungeon fights after the
-// tomb. The quest phases are plans/lib/waterfall.ts's (wiki/quests/waterfall-quest.md).
+// Buys the gear Waterfall Quest needs (a Mithril scimitar, Adamant full helm and Mithril platebody and platelegs, worn
+// for the dungeon fights after the tomb; 12,360 gp) and ends once all four are held; waterfall-quest does the quest
+// from them. The phases are plans/lib/waterfall.ts's (wiki/quests/waterfall-quest.md).
 import type { PlanView } from '@conductor/lib/plan';
 import { bankAt, buy, one, upTo } from '@conductor/plans/lib/phases';
-import { has, px } from '@conductor/plans/lib/view';
-import { AMULET, inDungeon, Q, URN, waterfallPlan } from '@conductor/plans/lib/waterfall';
+import { has } from '@conductor/plans/lib/view';
+import { Q, waterfallPlan } from '@conductor/plans/lib/waterfall';
 
 const prepOn = (v: PlanView) => v.quest(Q) === 'none' && v.runs('bank-start') === 0 && v.runs('prep-bank') > 0;
 const scimitarHeld = (v: PlanView) =>
@@ -20,13 +20,14 @@ export default waterfallPlan({
     bankNeeds: [{ item: 'Coins', count: 12455 }],
     needsUnless: v => bought(v) || v.quest(Q) !== 'none',
     gearBought: bought,
+    until: bought,
     itemTags: true,
-    makeRoomWhen: v => inDungeon(v) && has(v, URN) && !has(v, AMULET) && px(v) >= 2596 && v.free < 5,
     prep: [
+        // the nearest bank: the route reaches here from Ardougne (Thieving 99), where the Falador bank is 360 ticks away
         bankAt(
             'prep-bank',
-            { x: 2947, z: 3368, radius: 5 },
-            { keep: ['Coins', 'Swordfish', 'Tuna'], take: [upTo('Coins', 13000)] },
+            undefined,
+            { keep: ['Coins', 'Swordfish', 'Tuna', 'Lobster', 'Salmon', 'Trout'], take: [upTo('Coins', 13000)] },
             v => v.quest(Q) === 'none' && v.runs('prep-bank') === 0,
         ),
         buy(

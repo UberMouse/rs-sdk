@@ -35,10 +35,14 @@ import cooking from '@conductor/tasks/cooking';
 import fishing from '@conductor/tasks/fishing';
 import interact from '@conductor/tasks/interact';
 import items from '@conductor/tasks/items';
+import wait from '@conductor/tasks/wait';
 
 export const Q = 'waterfall';
 const FOODS = ['Swordfish', 'Tuna', 'Lobster', 'Salmon', 'Trout'];
-const food = (v: PlanView) => foodCount(v, FOODS);
+/** Cooked food the pack starts the quest with: the rest of its 28 slots hold the gear (4), coins, rope, the book and the runes (3). */
+const FOOD_STOCK = 18;
+const FOOD_ORDER = ['Swordfish', 'Lobster', 'Salmon', 'Tuna', 'Trout'];
+export const food = (v: PlanView) => foodCount(v, FOODS);
 const inCellar = (v: PlanView) => box(v, 2505, 2555, 9550, 9590);
 const inTomb = (v: PlanView) => box(v, 2520, 2565, 9805, 9850);
 export const inDungeon = (v: PlanView) => box(v, 2560, 2612, 9855, 9925);
@@ -62,7 +66,38 @@ const PEBBLE = "Glarial's pebble";
 const BOOK = 'Book on baxtorian';
 const catherbyBank = { x: 2809, z: 3441, radius: 5 };
 const northBank = { x: 2617, z: 3331, radius: 6 };
-const EAT = '^(Swordfish|Tuna)$';
+const EAT = '^(Swordfish|Tuna|Lobster|Salmon|Trout)$';
+/** Cooked food to withdraw, best heal first, up to `total` of all kinds in the pack (an Iron Man holds Trout and Salmon, not Swordfish). */
+const foodTake = (total: number): ReturnType<typeof upTo>[] =>
+    FOOD_ORDER.map(item => ({ item, count: total, upTo: true, fillTo: { items: FOODS, count: total } }));
+
+/**
+ * Where a fight is waited out (unarmed or geared: the bot has auto-retaliate on), a pair of flee phases each, by spot.
+ * The cellar's hobgoblins (28, one on the ladder landing), zombies and giant bats hunt a combat-46 account, which has no
+ * weapon until after the tomb.
+ */
+const FIGHTS: { names: [string, string]; spot: { x: number; z: number; level: number }; where: Predicate }[] = [
+    {
+        names: ['dungeon-fight', 'dungeon-wait'],
+        spot: { x: 2588, z: 9888, level: 0 },
+        where: v => inDungeon(v) && px(v) >= 2580 && pz(v) <= 9892,
+    },
+    {
+        names: ['giant-fight', 'giant-wait'],
+        spot: { x: 2568, z: 9892, level: 0 },
+        where: v => inDungeon(v) && px(v) < 2580,
+    },
+    {
+        names: ['cellar-fight', 'cellar-wait'],
+        spot: { x: 2533, z: 9558, level: 0 },
+        where: v => inCellar(v) && pz(v) < 9576,
+    },
+    {
+        names: ['golrie-fight', 'golrie-wait'],
+        spot: { x: 2515, z: 9579, level: 0 },
+        where: v => inCellar(v) && pz(v) >= 9576,
+    },
+];
 
 const pillar = (k: number, pillarX: number, pillarZ: number, stand: { x: number; z: number }) =>
     talkUse(
@@ -75,6 +110,9 @@ const pillar = (k: number, pillarX: number, pillarZ: number, stand: { x: number;
         F(4),
     );
 
+/** At the chalice with the urn and fewer than the 5 free slots its reward needs. */
+const chaliceNeedsRoom = (v: PlanView) => inDungeon(v) && has(v, URN) && !has(v, AMULET) && px(v) >= 2596 && v.free < 5;
+
 export interface WaterfallSpec {
     name: string;
     /** What the plan wears for the dungeon fights after the tomb; the first item held stands for all of it. */
@@ -85,13 +123,13 @@ export interface WaterfallSpec {
     gearBought?: Predicate;
     /** Progress tags each quest item held (book, pebble, key, amulet, urn; after the runes). */
     itemTags?: boolean;
-    /** The make-room phase's `when`: the drop of 6 swordfish before the chalice. */
-    makeRoomWhen: Predicate;
     /**
      * Phases spliced just before `unequip` (getting the gear). Their predicates may read this module's phase names
      * (waterfall-armour's read `v.runs('bank-start')`): a rename here must follow there.
      */
     prep?: Phase[];
+    /** The plan's own end, instead of the quest done (waterfall-armour ends once its gear is bought). */
+    until?: Predicate;
     /** A further conjunct of the unequip phase's `when`. */
     unequipExtra?: Predicate;
 }
@@ -99,12 +137,17 @@ export interface WaterfallSpec {
 export function waterfallPlan(spec: WaterfallSpec): PlanDef {
     const { gear, gearBought, itemTags, unequipExtra } = spec;
     const gearHeld = (v: PlanView) => v.inv(gear[0]!) > 0;
-    const unequipWhen = (v: PlanView) => v.state.equipment.length > 0 && v.free >= 4 && !has(v, URN);
+    // The cellar is fought in the gear (the hobgoblins, zombies and bats hunt a combat-50 account: unarmed it took 1,500
+    // ticks and 14 fish): it is carried from the start, worn from the book to the pebble, banked before the tomb.
+    const cellarGear = (v: PlanView) => has(v, BOOK) && !has(v, PEBBLE) && !has(v, AMULET);
+    const unequipWhen = (v: PlanView) =>
+        v.state.equipment.length > 0 && v.free >= 4 && !has(v, URN) && !cellarGear(v) && !inCellar(v);
     return questPlan(Q, {
         name: spec.name,
         description:
             'Waterfall Quest: food, rope, runes, Almera, Hudon, Hadley book, Golrie cellar, Glarial tomb, falls, pillars, statue, chalice.',
         bankNeeds: spec.bankNeeds,
+        ...(spec.until ? { until: v => spec.until!(v) || v.questDone(Q) } : {}),
         ...(spec.needsUnless ? { needsUnless: spec.needsUnless } : {}),
         // The stage as far as the client can show it (the quest varp is not published). The fish phases and the food
         // they gather do not enter, so a fish/bank cycle is no progress.
@@ -129,28 +172,24 @@ export function waterfallPlan(spec: WaterfallSpec): PlanDef {
         phases: [
             // ---- the falls, latest stage first ----
             // the reward needs 5 free slots (the chalice refuses otherwise): shed food first
-            phase(
-                items,
-                { drop: [{ item: '^Swordfish$', count: 6 }] },
-                { name: 'make-room', when: spec.makeRoomWhen, maxFails: 3 },
+            // (one kind per drop: the drop names an item exactly, and the pack holds Salmon and Trout, not Swordfish)
+            ...FOODS.map(kind =>
+                phase(
+                    items,
+                    { drop: [{ item: `^${kind}$`, count: 6 }] },
+                    {
+                        name: `make-room-${kind.toLowerCase()}`,
+                        when: v => chaliceNeedsRoom(v) && v.inv(kind) >= 6,
+                        maxFails: 3,
+                    },
+                ),
             ),
             // Under attack in the dungeon (Skeletons 45 and Skeleton Mages by the key crate, Fire giants 86 by door 1) a
             // task will not start, so wait the fight out where we stand: a flee travel to the spot eats held food at low
             // HP while auto-retaliate (scimitar + adamant) fights back, and is done once out of combat.
             // (two phases per fight so each failed wait hands the turn to the other, never to "no phase applies")
-            ...[
-                ['dungeon-fight', 'dungeon-wait'],
-                ['giant-fight', 'giant-wait'],
-            ].flatMap(([a, b], k) =>
-                [a!, b!].map(name =>
-                    flee(
-                        name,
-                        k === 0 ? { x: 2588, z: 9888, level: 0 } : { x: 2568, z: 9892, level: 0 },
-                        v => inDungeon(v) && inFight(v) && (k === 0 ? px(v) >= 2580 && pz(v) <= 9892 : px(v) < 2580),
-                        F(40),
-                        { tolerance: 3 },
-                    ),
-                ),
+            ...FIGHTS.flatMap(({ names, spot, where }) =>
+                names.map(name => flee(name, spot, v => where(v) && inFight(v), F(40), { tolerance: 3 })),
             ),
             talkUse(
                 'chalice',
@@ -252,7 +291,7 @@ export function waterfallPlan(spec: WaterfallSpec): PlanDef {
                         { item: 'Earth rune', count: 6 },
                         { item: 'Water rune', count: 6 },
                         ...one(...gear),
-                        upTo('Swordfish', 14),
+                        ...foodTake(14),
                     ],
                 },
                 v => has(v, AMULET) && has(v, URN) && surface(v) && !geared(v) && !gearHeld(v) && runesMin(v) < 6,
@@ -260,7 +299,7 @@ export function waterfallPlan(spec: WaterfallSpec): PlanDef {
             bankAt(
                 'bank-food',
                 northBank,
-                { take: [upTo('Swordfish', 5)] },
+                { take: foodTake(20) },
                 v =>
                     has(v, AMULET) &&
                     has(v, URN) &&
@@ -270,6 +309,7 @@ export function waterfallPlan(spec: WaterfallSpec): PlanDef {
                     runesMin(v) >= 6 &&
                     !lastIs(v, 'bank-food'),
             ),
+            wear('wear-cellar', gear, v => cellarGear(v) && gearHeld(v) && !geared(v), { onFail: 'continue' }),
             wear('wear', gear, v => has(v, AMULET) && has(v, URN) && gearHeld(v) && !inTomb(v), { onFail: 'continue' }),
             walk(
                 'to-island-2',
@@ -352,21 +392,59 @@ export function waterfallPlan(spec: WaterfallSpec): PlanDef {
                     surface(v) &&
                     food(v) >= 8 &&
                     hpFrac(v) >= 0.8 &&
-                    v.state.equipment.length === 0,
+                    v.state.equipment.length === 0 &&
+                    !gearHeld(v),
                 F(4),
             ),
             // the tomb refuses runes: bank them (Ardougne North) before it
             bankAt(
                 'bank-runes',
                 northBank,
-                { keep: ['Coins', 'Rope', ...FOODS] },
+                { keep: ['Coins', 'Rope', ...FOODS, ...gear] },
                 v => runesAny(v) && !has(v, AMULET) && surface(v),
+            ),
+            // the tomb refuses the gear too, worn or carried: bank it (and top the food up) between the cellar and the tomb
+            bankAt(
+                'bank-gear-off',
+                northBank,
+                { keep: ['Coins', 'Rope', BOOK, PEBBLE, ...FOODS], take: foodTake(22) },
+                v =>
+                    has(v, PEBBLE) &&
+                    !has(v, AMULET) &&
+                    !has(v, URN) &&
+                    surface(v) &&
+                    v.state.equipment.length === 0 &&
+                    gearHeld(v) &&
+                    !lastIs(v, 'bank-gear-off'),
             ),
             // ---- Golrie's cellar ----
             openLoc('cell-door', '^Door$', at(2515, 9577), v => inCellar(v) && has(v, PEBBLE) && pz(v) >= 9576, {
                 maxFails: 4,
             }),
             ladderUp('cellar-up', at(2533, 9556), v => inCellar(v) && has(v, PEBBLE) && pz(v) < 9576, { maxFails: 4 }),
+            // Golrie's talk ends where its script pauses (the dialog closes for the search of the junk, a few ticks before
+            // the pebble page opens): stand still, as a step cancels the script, until the pebble or the next page
+            phase(
+                wait,
+                { ticks: 20 },
+                {
+                    name: 'golrie-settle',
+                    when: v =>
+                        inCellar(v) &&
+                        !has(v, PEBBLE) &&
+                        has(v, KEY) &&
+                        pz(v) >= 9576 &&
+                        lastDone(v, 'golrie') &&
+                        !v.state.dialog.isOpen,
+                    until: v => has(v, PEBBLE) || v.state.dialog.isOpen,
+                    maxFails: 2,
+                },
+            ),
+            dialog(
+                'golrie-dialog',
+                v => inCellar(v) && !has(v, PEBBLE) && has(v, KEY) && pz(v) >= 9576 && v.state.dialog.isOpen,
+                { onFail: 'continue' },
+            ),
             talkTo(
                 'golrie',
                 { npc: '^Golrie$', at: at(2515, 9579, 2, 0) },
@@ -520,11 +598,11 @@ export function waterfallPlan(spec: WaterfallSpec): PlanDef {
             bankAt(
                 'bank-start',
                 catherbyBank,
-                { keep: ['Harpoon', 'Coins'], take: [upTo('Rope', 1), upTo('Swordfish', 14), upTo('Tuna', 8)] },
+                { keep: ['Harpoon', 'Coins', ...gear], take: [upTo('Rope', 1), ...foodTake(FOOD_STOCK)] },
                 v =>
                     v.quest(Q) === 'none' &&
                     !has(v, 'Rope') &&
-                    food(v) < 20 &&
+                    food(v) < FOOD_STOCK &&
                     v.state.equipment.length === 0 &&
                     !lastIs(v, 'bank-start'),
             ),
@@ -546,7 +624,7 @@ export function waterfallPlan(spec: WaterfallSpec): PlanDef {
                 'Arhein',
                 { x: 2803, z: 3430 },
                 one('Rope'),
-                v => v.quest(Q) === 'none' && !has(v, 'Rope') && food(v) >= 20,
+                v => v.quest(Q) === 'none' && !has(v, 'Rope') && food(v) >= FOOD_STOCK,
                 { maxFails: 4 },
             ),
             phase(
@@ -565,7 +643,11 @@ export function waterfallPlan(spec: WaterfallSpec): PlanDef {
                 {
                     name: 'fish',
                     when: v =>
-                        v.quest(Q) === 'none' && food(v) < 20 && has(v, 'Harpoon') && !has(v, /^raw /i) && v.free > 0,
+                        v.quest(Q) === 'none' &&
+                        food(v) < FOOD_STOCK &&
+                        has(v, 'Harpoon') &&
+                        !has(v, /^raw /i) &&
+                        v.free > 0,
                 },
             ),
         ],
