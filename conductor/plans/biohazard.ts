@@ -141,6 +141,7 @@ export default questSteps(ID, {
                 [not(guidorDone), allVials, priestWorn, xIn(3283, 3300), not(just('guidor-door', 'guidor'))],
                 { on: [3282, 3382], skip: 3 },
             ),
+            // raw: the base sets no fail options here, and the plan's default max would add one.
             raw(c =>
                 wearPhase(
                     'wear-priest',
@@ -236,6 +237,7 @@ export default questSteps(ID, {
                 [gownWorn, west, '!Key', not(hasDistillator), not(inHQ), floor(0), not(just('hq-door'))],
                 { on: HQ_DOOR },
             ),
+            // raw: no fail options in the base either (see wear-priest).
             raw(c => wearPhase('wear-gown', ["Doctors' gown"], staged(c, west, held("Doctors' gown")))),
             open('nurse-door', 'Door', [2520, 3275], [nurse, not(inHut), not(just('nurse-door'))], {
                 on: [2519, 3275],

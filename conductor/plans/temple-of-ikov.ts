@@ -94,8 +94,6 @@ const mendedLever: Cond = v =>
     v.state.nearbyLocs.some(
         l => /^lever$/i.test(l.name) && l.x === 2671 && l.z === 9804 && l.options.some(o => /^pull$/i.test(o)),
     );
-// Standing at the bracket with no lever and no mended lever left: it was fitted and pulled (the client keeps no trace of
-// it), and the way east to the chests is open.
 const atBracket = manhattan(2671, 9805, 8);
 // The temple proper, past the Fire Warrior's door and Winelda's teleport.
 const inTemple = all(underground, v => pz(v) >= 9857, not(all(x.ge(2640), x.le(2660), v => pz(v) <= 9869)));
@@ -104,6 +102,8 @@ const needFish = all(bootsOn, arrowsShort, fish.le(9), roots.le(19), not(hasArma
 const needRoots = all(arrowsFull, roots.le(19));
 // The lava bridge before the lever room needs weight below zero (about five swordfish with the boots), so the first
 // trip is made light; the ice spiders at the chests then eat a lot, so the fish are restocked once the lever is pulled.
+// At the bracket with no lever and no mended lever left: it was fitted and pulled (the client keeps no trace of it), and
+// the way east to the chests is open.
 const leverDone = all(underground, needFish, atBracket, x.le(2690), lever.none, not(mendedLever));
 const lowFoodEast = all(underground, bootsOn, arrowsShort, fish.le(1), x.gt(2690));
 const sweeping = all(
