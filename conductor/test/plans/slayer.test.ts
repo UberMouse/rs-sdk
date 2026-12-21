@@ -71,7 +71,7 @@ interface Opts {
     ran?: Record<string, number>;
     /** What the plan has counted (`v.count`). */
     counts?: Record<string, number>;
-    /** Prayer points (default 0: no prayer is flicked) and level (default 80). */
+    /** Prayer points (default unknown: no prayer is flicked, no altar is due) and level (default 80). */
     prayer?: { points?: number; level?: number };
     hp?: [number, number];
     /** Kills the task asks (and has left): default 30. */
@@ -137,7 +137,7 @@ function view(o: Opts = {}): PlanView {
             (s.level ?? 0) === (o.level ?? 0) && Math.max(Math.abs(x - s.x), Math.abs(z - s.z)) <= (s.radius ?? 0),
         hp: { current: o.hp?.[0] ?? 100, max: o.hp?.[1] ?? 100 },
         state: {
-            prayers: { prayerPoints: o.prayer?.points ?? 0 },
+            prayers: o.prayer?.points === undefined ? undefined : { prayerPoints: o.prayer.points },
             nearbyNpcs: [],
             player: { combat: { inCombat: o.fighting !== undefined } },
             equipment: (o.worn ?? []).map(name => ({ name, slot: wornSlot(name) })),
@@ -1097,7 +1097,7 @@ describe('the Brimhaven Dungeon: fire giants, greater demons and bronze dragons'
         const low = { ...dock, prayer: { points: 10, level: 88 } };
         expect(chosen(chaeldar, view(low))).toBe('altar');
         expect(paramsOf(chaeldar, view(low))).toMatchObject({
-            name: '^Altar$',
+            name: '^Altar( of Guthix)?$',
             option: '^Pray-at$',
             at: { x: 2616, z: 3309 },
         });
@@ -1105,11 +1105,58 @@ describe('the Brimhaven Dungeon: fire giants, greater demons and bronze dragons'
         expect(chosen(chaeldar, view({ ...low, at: [2745, 3152] }))).not.toBe('altar');
         expect(chosen(chaeldar, view({ ...low, at: [2661, 9490] }))).not.toBe('altar');
         expect(chosen(chaeldar, view({ ...dock, prayer: { points: 80, level: 88 } }))).toBe('sail-in');
-        expect(chosen(chaeldar, view({ ...low, last: { phase: 'altar', status: 'failed' } }))).toBe('sail-in');
+        expect(chosen(chaeldar, view({ ...low, counts: { 'altarFailed:0': 1 } }))).toBe('sail-in');
         // (Without the Prayer level there is no flick, so the fish top-up comes before the ship, as for any island spot.)
         expect(chosen(chaeldar, view({ ...low, prayer: { points: 10, level: 40 } }))).not.toBe('altar');
         // Without the coins and the axe the restock comes first, then the altar.
         expect(chosen(chaeldar, view({ ...low, coins: 100 }))).toBe('restock');
+    });
+
+    test('any other protected fight about to begin with next to no Prayer points prays first, at the nearest mainland altar', () => {
+        const spent = { points: 0, level: 80 };
+        const falador = { task: 'hellhounds', combat: 100, fish: 20, key: true, at: [2946, 3368] as [number, number] };
+        expect(chosen(chaeldar, view({ ...falador, prayer: spent }))).toBe('altar');
+        // Falador: the Druids' Circle by Taverley; the shed out of Zanaris: Lumbridge's church.
+        expect(paramsOf(chaeldar, view({ ...falador, prayer: spent }))).toMatchObject({ at: { x: 2924, z: 3483 } });
+        const shed = { ...falador, at: [3202, 3173] as [number, number], prayer: spent };
+        expect(paramsOf(chaeldar, view(shed))).toMatchObject({ at: { x: 3242, z: 3205 } });
+        // At the spot itself the trip is still made (underground: the surface above decides which altar), but never in a fight.
+        const there = { ...falador, at: [2859, 9845] as [number, number], prayer: spent };
+        expect(paramsOf(chaeldar, view(there))).toMatchObject({ at: { x: 2924, z: 3483 } });
+        expect(chosen(chaeldar, view({ ...there, fighting: 'Hellhound' }))).not.toBe('altar');
+        // The flick barely drains: a tenth of the level is enough. After one failed try the run fights on without it.
+        expect(chosen(chaeldar, view({ ...falador, prayer: { points: 8, level: 80 } }))).toBe('fight-sparse');
+        expect(chosen(chaeldar, view({ ...falador, prayer: { points: 7, level: 80 } }))).toBe('altar');
+        expect(chosen(chaeldar, view({ ...falador, prayer: spent, counts: { 'altarFailed:0': 1 } }))).not.toBe('altar');
+        // The next assignment tries again: it may not begin at 0 points for an earlier task's failed trip.
+        const next = { ...falador, prayer: spent, counts: { 'altarFailed:0': 1 }, ran: { 'slayer-assign': 1 } };
+        expect(chosen(chaeldar, view(next))).toBe('altar');
+        // A Fremennik spot prays at Seers', on its own side of White Wolf Mountain, though the Druids' Circle is nearer on the map.
+        const cave = {
+            ...falador,
+            task: 'cockatrice',
+            worn: ['Mirror shield'],
+            at: [2799, 3618] as [number, number],
+            prayer: spent,
+        };
+        expect(chosen(chaeldar, view(cave))).toBe('altar');
+        expect(paramsOf(chaeldar, view(cave))).toMatchObject({ at: { x: 2693, z: 3462 } });
+        // Without the prayer's level there is nothing to flick.
+        expect(chosen(chaeldar, view({ ...falador, prayer: { points: 0, level: 40 } }))).not.toBe('altar');
+    });
+
+    test('with the task done and no fish left the flee goes to the nearest bank, not Zanaris (no walk gets there without the staff worn)', () => {
+        const spent = {
+            task: null,
+            combat: 100,
+            fish: 0,
+            bankFish: 40,
+            at: [2856, 9838] as [number, number],
+            fighting: 'Hellhound',
+        };
+        expect(chosen(chaeldar, view(spent))).toBe('flee');
+        const { x, z } = paramsOf(chaeldar, view(spent)).to as { x: number; z: number };
+        expect(Math.max(Math.abs(x - 2946), Math.abs(z - 3368))).toBeLessThan(10);
     });
 
     test('inside, the fight is the spot with its area, the wild dogs fought back; the second layer for the demons', () => {
@@ -2002,7 +2049,8 @@ describe('the slow-task skip (lib/slayer/yield.ts)', () => {
                 expect(skipVerdict(kind, kills)!.skip, `${kind} ${kills}`).toBe(false);
         for (const kills of [55, 70, 85])
             expect(skipVerdict('fire giants', kills)!.skip, `fire giants ${kills}`).toBe(false);
-        expect(skipVerdict('fire giants', 85)!.rate).toBeCloseTo(7.8, 1);
+        expect(skipVerdict('fire giants', 85)!.rate).toBeCloseTo(11.2, 1);
+        for (const kills of [10, 70]) expect(skipVerdict('hellhounds', kills)!.skip).toBe(false);
         expect(skipVerdict('basilisks', 70)).toBeUndefined();
         expect(skipVerdict('rockslugs', 0)).toBeUndefined();
     });

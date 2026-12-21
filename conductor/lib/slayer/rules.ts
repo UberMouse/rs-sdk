@@ -8,6 +8,7 @@ import type { TaskResult } from '../task';
 import { worn as wornBy } from '../items';
 import { exactName, INVENTORY_SLOTS } from '../util';
 import { ZANARIS_AREA } from '../connectors';
+import { type Place, place } from '../places';
 import type { SlayerMaster } from '../slayer';
 import { TELEPORTS } from '../../actions/teleport';
 import { NO_FREE_REACHABLE, NOTHING_REACHED } from '../../tasks/combat';
@@ -29,6 +30,7 @@ import {
     KALPHITE_SPOTS,
     type Ladder,
     type Leg,
+    MAINLAND_ALTARS,
     SLAYER_GEAR,
     type SlayerSpot,
     TURAEL_KINDS,
@@ -246,6 +248,11 @@ export const PAY_PHASE = 'pay-entry';
 export const ALTAR_PHASE = 'altar';
 /** The Prayer points under this share of the level send the bot to an altar before the way into a dungeon that has none. */
 const PRAYER_TOPUP_SHARE = 0.6;
+/**
+ * Any other protected fight is begun with this share of the level at least: a flicked fight drains about 2 points in 1,000 ticks, but one
+ * begun at 0 has neither the protection nor Ultimate Strength (hellhounds then ate 36 fish in 13 kills, against 1 in 7 with the points up).
+ */
+const PRAYER_FLOOR_SHARE = 0.1;
 export const ENTER_PHASE = 'enter-ladder';
 /** The fee was paid (`paid`) and the entry not yet made (`entered`): the payment stands (the entry resets it). */
 const paidPending = (v: PlanView) => v.count('paid') > v.count('entered');
@@ -416,18 +423,27 @@ export function slayerRules(spec: SlayerPlanSpec) {
         !(v.last.phase === 'finish' && v.last.code === 'no-attackers' && attackers(v.state).length === 0)
             ? spec.spots.find(s => !s.ladder && besideOrAttacking(s, v))
             : undefined;
-    /** The task's dungeon has an altar on the mainland and the flick would run short: pray there before sailing. */
+    /** The altar to top the points up at: the one the task's dungeon names, Seers' for a spot banked there (White Wolf Mountain lies between the Fremennik cave and the altar nearest as the crow flies), else the mainland's nearest. */
+    const altarOf = (v: PlanView): Place => {
+        const s = spotOf(v);
+        const named = s?.ladder?.altar ?? (s?.bank === 'seers-village-bank' ? 'altar:seers-village' : undefined);
+        if (named) return place(named);
+        const dist = (p: Place) => Math.max(Math.abs(p.stand.x - v.x), Math.abs(p.stand.z - surfaceZ(v.z)));
+        return MAINLAND_ALTARS.map(id => place(id)).reduce((best, p) => (dist(p) < dist(best) ? p : best));
+    };
+    /** The task's fight would run out of the points its flick needs: pray on the mainland first (a dungeon that names an altar has none on its way, so it asks for more). */
     const altarDue = (v: PlanView) => {
         const s = spotOf(v);
-        const l = s?.ladder;
-        if (!l?.altar || !s || ladderHere(v) || isleHere(v) || !fightOn(s, v)) return false;
+        if (!s || !outside(v) || inZanaris(v) || inMorytania(v) || inCombat(v) || !fightReady(s, v)) return false;
         const need = protectionOf(s.attack);
-        const points = v.state.prayers?.prayerPoints ?? 0;
+        const points = v.state.prayers?.prayerPoints;
+        const share = s.ladder?.altar ? PRAYER_TOPUP_SHARE : PRAYER_FLOOR_SHARE;
         return (
             need !== undefined &&
+            points !== undefined &&
             v.level('Prayer') >= need.level &&
-            points < PRAYER_TOPUP_SHARE * v.level('Prayer') &&
-            !v.lastFailed(ALTAR_PHASE)
+            points < share * v.level('Prayer') &&
+            v.count(altarFailedKey(v)) === 0
         );
     };
     /** The bot's task is a dungeon on the island it stands on, fightable now: it stays there (pays, enters). */
@@ -478,12 +494,15 @@ export function slayerRules(spec: SlayerPlanSpec) {
         (g.wield === undefined || v.level(g.wield.skill) >= g.wield.level) &&
         (gearHeld(g, v) || (!acquireFailed(v) && v.inv(COINS) + bankCoins(v) >= gearCost(g)));
 
+    /** The ordinal of the current assignment. */
+    const assignment = (v: PlanView) => v.runs(ASSIGN_PHASE) + (spec.reroll ? v.runs('reroll') : 0);
     /**
      * The entries made for the current assignment, counted under its ordinal (the runs of the assign and reroll phases so far: a new
      * assignment, or a reroll, starts a new count), so a finished task never uses up the next one's entries.
      */
-    const entriesKey = (key: string, v: PlanView) =>
-        `entries:${key}:${v.runs(ASSIGN_PHASE) + (spec.reroll ? v.runs('reroll') : 0)}`;
+    const entriesKey = (key: string, v: PlanView) => `entries:${key}:${assignment(v)}`;
+    /** What a failed altar trip counts under: not tried again for this assignment, but the next one must not begin at 0 points for it. */
+    const altarFailedKey = (v: PlanView) => `altarFailed:${assignment(v)}`;
     /**
      * The axe and coins the way into a ladder dungeon asks are in the pack or may be in the bank (the fee, the fares and
      * `ENTRY_COIN_RESERVE`), and the current assignment has not used up its `MAX_ENTRIES` paid entries.
@@ -597,6 +616,15 @@ export function slayerRules(spec: SlayerPlanSpec) {
         if (s && (s.quest === undefined || inMorytania(v))) return s.bank;
         if (spec.master === 'Chaeldar' && v.slayer) return nearestBank(v);
         return masterBankNow(v);
+    };
+    /**
+     * The bank to flee to: the restock's, unless that is Zanaris (no task left) from outside: then the bank of the spot the bot stands in, else the nearest. Its door wants the Dramen staff worn, and a bot hit
+     * with no fish cannot put it on: the flee found no way there and the bot died (2026-12-21, hellhounds).
+     */
+    const fleeBank = (v: PlanView): BankId => {
+        const id = bankNow(v);
+        if (id !== MASTER_BANK.Chaeldar || inZanaris(v)) return id;
+        return spec.spots.find(s => !s.ladder && v.within(s.area))?.bank ?? nearestBank(v);
     };
     /** The fish a restock or top-up at a bank takes up to: the most of any spot banked there, at least 10; Chaeldar's bank carries a hard spot's. */
     const takeAt = (id: BankId) => {
@@ -769,6 +797,8 @@ export function slayerRules(spec: SlayerPlanSpec) {
         isles,
         isleHere,
         altarDue,
+        altarOf,
+        altarFailedKey,
         wantsIsland,
         outside,
         recovering,
@@ -797,6 +827,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         keyDue,
         masterBankNow,
         bankNow,
+        fleeBank,
         foodLow,
         topUpDue,
         wayInDue,

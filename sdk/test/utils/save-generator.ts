@@ -183,6 +183,7 @@ export const Locations = {
 export interface SaveConfig {
     position?: { x: number; z: number; level?: number };
     skills?: Record<string, number>; // Skill name -> level
+    current?: Record<string, number>; // Skill name -> level it stands at now, when not its own (Prayer points spent, a boost)
     inventory?: Array<{ id: number; count: number }>;
     equipment?: Array<{ id: number; count: number; slot: number }>;
     bank?: Array<{ id: number; count: number }>; // Bank items (up to 496 slots)
@@ -334,7 +335,10 @@ export function createSaveData(config: SaveConfig): Uint8Array {
         }
 
         writer.p4(xp); // Experience
-        writer.p1(level); // Current level
+        const now = Object.entries(config.current ?? {}).find(
+            ([name]) => Skills[name.toUpperCase() as keyof typeof Skills] === i,
+        );
+        writer.p1(now ? now[1] : level); // Current level
     }
 
     // Variables (varps) - write count of 309 (typical), or up to the highest custom varp id, which the

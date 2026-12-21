@@ -33,8 +33,10 @@ export const KIND_YIELD: Readonly<Record<string, KindYield>> = {
     'greater demons': { xp: 870, ticks: 82, overhead: 400 },
     // 85 kills in 10,428 fight-sparse ticks (the 2026-12-21 18:22 run, +133,450 Slayer XP: 1,570 a kill, 12.8 xp/tick); the Taverley walk in from the bank ~300.
     'black demons': { xp: 1570, ticks: 123, overhead: 300 },
-    // 3 kills in ~410 ticks (wiki/skills/slayer.md, conductor4w7): the thinnest row, 8.1 xp/tick. Brimhaven round trip: sail-in 47, pay 60, walk 105, leave 113, sail-home 76. A task of 55-85 kills is fought at ~7.7 xp/tick overall, just over the floor; past ~150 ticks a kill it would flip, so re-measure with a full task.
-    'fire giants': { xp: 1110, ticks: 137, overhead: 400 },
+    // 17 kills in 1,599 ticks from the first kill on (100 ms ticks, 2026-12-21): 58 on the giant, 9 on wild dogs, 26 between fights. Brimhaven round trip: sail-in 47, pay 60, walk 105, leave 113, sail-home 76.
+    'fire giants': { xp: 1110, ticks: 94, overhead: 400 },
+    // 29 kills in 2,482 ticks with the prayers on (100 ms ticks, 2026-12-21; 92 a kill over 22 in another run); the Taverley walk in from Falador ~300.
+    hellhounds: { xp: 1160, ticks: 86, overhead: 300 },
 };
 
 /** Slayer XP per tick the plan makes over a whole cycle, assignment, walks and restocks included: 72k an hour (plan runs 2026-12-21/22: 58-77k, 9,000 ticks to the hour; wiki/skills/slayer.md), rounded down. */

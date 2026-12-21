@@ -726,6 +726,9 @@ export const KALPHITE_SPOTS: SlayerSpot[] = [
     },
 ];
 
+/** The mainland altars near the plans' spots, banks and masters: the nearest is prayed at when the points have run out (`place()` ids). */
+export const MAINLAND_ALTARS = ['altar:lumbridge', 'altar:druids-circle', 'altar:seers-village', 'altar:east-ardougne'];
+
 /** Any axe: the vines of the Brimhaven Dungeon ask for one the Woodcutting level can use (karam_dungeon.rs2 `~woodcutting_axe_checker`), whatever its metal. */
 export const AXES = [
     'Bronze axe',

@@ -5,7 +5,6 @@ import type { Phase, PlanView } from '../plan';
 import type { TaskResult } from '../task';
 import { phase } from '../plan';
 import { guardLabel } from '../interrupts';
-import { place } from '../places';
 import { SLAYER_MASTERS } from '../slayer';
 import bank from '../../tasks/bank';
 import combat from '../../tasks/combat';
@@ -340,7 +339,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                       ? { ...isle.out.sailor.at, level: 0 }
                       : l
                         ? { ...l.foot, ...(l.footLevel !== undefined && { level: l.footLevel }) }
-                        : bankArea(r.bankNow(v));
+                        : bankArea(r.fleeBank(v));
                 return {
                     to: { x: to.x, z: to.z, ...(to.level !== undefined && { level: to.level }) },
                     tolerance: l || underground ? 2 : 4,
@@ -445,6 +444,27 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                 },
             ),
         );
+    // The points the flick needs are the fight's food: topped up at a mainland altar before the way to the spot.
+    phases.push(
+        phase(
+            interact,
+            v => ({
+                target: 'loc' as const,
+                // The Druids' Circle's is an "Altar of Guthix".
+                name: '^Altar( of Guthix)?$',
+                option: '^Pray-at$',
+                at: r.altarOf(v).at({ tolerance: 2 }),
+            }),
+            {
+                name: ALTAR_PHASE,
+                when: r.altarDue,
+                onFail: 'continue',
+                // One try an assignment (`altarFailedKey`) is the bound: the tasks between two failures do not reset the plan's count of them.
+                maxFails: 100,
+                counts: (res, v) => (res.status === 'done' ? [] : [r.altarFailedKey(v)]),
+            },
+        ),
+    );
     if (ferried) {
         const spotLadder = (v: PlanView) => r.spotOf(v)?.ladder;
         phases.push(
@@ -458,15 +478,6 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                     when: v => entryPending(v) && r.isleHere(v) !== undefined,
                     until: v => r.ladderHere(v) !== undefined,
                 },
-            ),
-            // The points the flick drains are the fight's food: topped up at the mainland's altar before sailing.
-            phase(
-                interact,
-                v => {
-                    const a = place(spotLadder(v)!.altar!).at({ tolerance: 2 });
-                    return { target: 'loc' as const, name: '^Altar$', option: '^Pray-at$', at: a };
-                },
-                { name: ALTAR_PHASE, when: r.altarDue, onFail: 'continue', maxFails: 2 },
             ),
             // Saniboch takes the fee each entry (entering clears it): once per entry, with the pack's coins for it.
             phase(
