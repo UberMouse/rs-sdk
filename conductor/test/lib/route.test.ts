@@ -382,6 +382,29 @@ describe('runRoute', () => {
         expect(r.status).toBe('stopped');
         expect(soFar!('SIGTERM').legs.map(l => l.leg)).toEqual(['attack']);
     });
+
+    test('a kill mid-leg counts the leg in progress as the last row', async () => {
+        let mid: RouteResult | undefined;
+        let soFar: Parameters<NonNullable<RouteDeps['onKillable']>>[0] | undefined;
+        const { deps } = scripted(BASE.build(), {});
+        await runRoute(defineRoute({ name: 'r', legs: LEGS }), {
+            ...deps,
+            onKillable: f => (soFar = f),
+            runLeg: async lr => {
+                const out = await deps.runLeg(lr);
+                mid = soFar!('SIGTERM', {
+                    run: lr,
+                    result: planResult('error', 'killed: SIGTERM', { runId: 'run-a' }),
+                });
+                return out;
+            },
+        });
+        expect(mid!.stop).toMatchObject({ kind: 'killed', leg: 'attack', reason: 'SIGTERM' });
+        expect(mid!.status).toBe('stopped');
+        expect(mid!.legs).toEqual([
+            expect.objectContaining({ leg: 'attack', status: 'error', runId: 'run-a', ticks: 50 }),
+        ]);
+    });
 });
 
 describe('runRoute with runPlan', () => {

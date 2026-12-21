@@ -359,6 +359,8 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
     let idle = 0;
     /** Where the previous run ended; null before the first. */
     let lastEnd: number | null = null;
+    /** Where the run in progress started. */
+    let runStart = startTick;
 
     const result = (
         kind: RouteStopKind,
@@ -380,13 +382,17 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
 
     deps.onKillable?.((reason, current) => {
         const r = result('killed', 'stopped', current ? (current.run.prepFor ?? current.run.leg.name) : null, reason);
-        if (current) r.legs.push(ranRow(rowName(current.run), current.run.leg, current.result, 0));
+        if (current) {
+            const ticks = Math.max(0, deps.readView().state.tick - runStart);
+            r.legs.push(ranRow(rowName(current.run), current.run.leg, current.result, ticks));
+        }
         return r;
     });
 
     /** Runs one leg or prep and records it; returns its result and the view after it. */
     const run = async (lr: LegRun): Promise<{ r: PlanResult; v: PlanView }> => {
         const before = deps.readView().state.tick;
+        runStart = before;
         if (lastEnd !== null) idle += Math.max(0, before - lastEnd);
         const r = await (lr.prepFor ? deps.runPrep(lr) : deps.runLeg(lr));
         const v = deps.readView();
