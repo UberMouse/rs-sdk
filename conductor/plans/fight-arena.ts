@@ -133,7 +133,6 @@ export default questSteps(ID, {
         ]),
         beast('ogre', 'Khazard Ogre', [inArena, near('Khazard Ogre'), not(ogreDown)]),
         // --- Jeremy ---
-        // The keys are matched unanchored: a RegExp name is used as its source.
         use(
             'free-jeremy',
             /Khazard cell keys/,

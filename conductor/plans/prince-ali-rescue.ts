@@ -10,6 +10,7 @@
 // the bot in; the wig, skirt, paste and key handed to Prince Ali; Hassan pays.
 // Start save lib:prince-ali-rescue-start carries what has no cheap source: 3 balls of wool, pot of flour, ashes, bucket of
 // water, soft clay, bronze bar; plus 250 coins, 5 swordfish. The plan gathers onions, a redberry, the skirt, rope, beers.
+// Both wigs are named "Wig" (plain id 2421, blonde id 2419). The Draynor jail guards (level 26) attack through the fence.
 import type { PlanView } from '@conductor/lib/plan';
 import { one } from '@conductor/plans/lib/phases';
 import {
@@ -168,7 +169,7 @@ export default questSteps(ID, {
         talk('keli-print', keli, keliReady, {
             ch: ['famous in RuneScape', 'latest plan', 'not try to get him out', 'see the key', 'touch the key'],
         }),
-        // A task, not `mix`: the dye is named without an id (`{ name }`), a shape `mix`'s ItemRef does not take.
+        // A task, not `mix`: both wigs are named Wig, so the product is pinned by id ({ name, id }); `mix`'s product is a name only.
         task(
             'blonde',
             items,

@@ -9,6 +9,7 @@
 //   * Murky/blessed bucket and Iron/Golden keys mark stages 5-7 by themselves.
 //   * Stage 61: Drezel's last line ("I will keep it equipped whenever I fight werewolves") stays in the client's
 //     dialog history (10 pages), and the barrier only passes at 61, landing on the Morytania side (3423,3485).
+// Needs: Rune Mysteries done (essence teleport), a Pot, a pickaxe, 2+ coins, melee gear (combat ~50) and food.
 import type { PlanView } from '@conductor/lib/plan';
 import { at, one } from '@conductor/plans/lib/phases';
 import { progressFlags } from '@conductor/plans/lib/quest-plan';
