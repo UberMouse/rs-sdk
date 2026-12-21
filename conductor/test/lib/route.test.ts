@@ -4,6 +4,7 @@ import type { BotAction, BotWorldState } from '../../../sdk/types';
 import { type Effect, TimelineDriver } from '../../core/drivers/timeline';
 import { send, wait } from '../../core/op';
 import { definePlan, phase, type PlanDef, type PlanResult } from '../../lib/plan';
+import { describeStop, type StopCondition } from '../../lib/stop';
 import {
     defineRoute,
     effectivePlan,
@@ -12,6 +13,7 @@ import {
     nextLeg,
     type RouteDeps,
     type RouteResult,
+    predicateReads,
     routeReadsBank,
     routeView,
     routeWarnings,
@@ -52,6 +54,18 @@ const addLog = (action: BotAction): Effect | undefined =>
               world(s)
                   .inv('Logs', logs(s) + 1)
                   .build()
+        : undefined;
+
+/** A log and 25 Woodcutting XP a chop, a level each 50 XP. */
+const chopXp = (action: BotAction): Effect | undefined =>
+    action.reason === 'chop'
+        ? s => {
+              const xp = (s.skills.find(k => k.name === 'Woodcutting')?.experience ?? 0) + 25;
+              return world(s)
+                  .inv('Logs', logs(s) + 1)
+                  .skill('Woodcutting', 1 + Math.floor(xp / 50), xp)
+                  .build();
+          }
         : undefined;
 
 const chopPlan = (name = 'chop-forever'): PlanDef => definePlan({ name, phases: [phase(chop, {})] });
@@ -110,7 +124,7 @@ function scripted(
         tickMs: 200,
         stops: [],
         plan: spec => chopPlan(spec.plan ?? 'draft'),
-        readView: () => routeView(state, null),
+        readState: () => state,
         runLeg: runOne,
         runPrep: runOne,
         appendJournal: row => void calls.push(`journal ${row.leg}`),
@@ -404,6 +418,81 @@ describe('runRoute', () => {
         expect(mid!.legs).toEqual([
             expect.objectContaining({ leg: 'attack', status: 'error', runId: 'run-a', ticks: 50 }),
         ]);
+        // the route's total counts the leg in progress too
+        expect(mid!.ticks).toBe(50);
+    });
+
+    test('a kill path that cannot read the state still returns the route so far', async () => {
+        let mid: RouteResult | undefined;
+        let soFar: Parameters<NonNullable<RouteDeps['onKillable']>>[0] | undefined;
+        let gone = false;
+        const { deps } = scripted(BASE.build(), { attack: { to: setLevel('Attack', 10) } });
+        await runRoute(defineRoute({ name: 'r', legs: LEGS }), {
+            ...deps,
+            readState: () => {
+                if (gone) throw new Error('client gone');
+                return deps.readState();
+            },
+            onKillable: f => (soFar = f),
+            runLeg: async lr => {
+                const out = await deps.runLeg(lr);
+                if (lr.leg.name === 'mining') {
+                    gone = true;
+                    mid = soFar!('SIGTERM', { run: lr, result: planResult('error', 'killed: SIGTERM') });
+                    gone = false;
+                }
+                return out;
+            },
+        });
+        expect(mid!.legs.map(l => l.leg)).toEqual(['attack', 'mining']);
+        // the attack leg's 50 ticks; mining's own are unknown without a state, so it counts to the last one read
+        expect(mid!.ticks).toBe(50);
+        expect(mid!.legs[1]!.ticks).toBe(0);
+    });
+
+    test('a journal line that fails to write is a warning and the route goes on', async () => {
+        const { deps } = scripted(BASE.build(), {
+            attack: { to: setLevel('Attack', 10) },
+            mining: { to: setLevel('Mining', 10) },
+            smithing: { to: setLevel('Smithing', 10) },
+        });
+        const r = await runRoute(defineRoute({ name: 'r', legs: LEGS }), {
+            ...deps,
+            appendJournal: row => {
+                if (row.leg === 'mining') throw new Error('disk full');
+            },
+        });
+        expect(r.stop.kind).toBe('complete');
+        expect(r.legs.map(l => l.leg)).toEqual(['attack', 'mining', 'smithing']);
+        expect(r.warnings).toEqual(['mining: journal line not written: disk full']);
+    });
+
+    test('the route moves its bank record on by each run, so a bank until sees what the leg banked', async () => {
+        const legs: Leg[] = [
+            { name: 'ore', plan: 'ore-plan', until: v => (v.bank('Iron ore') ?? 0) >= 100 },
+            { name: 'bars', plan: 'bar-plan', until: v => (v.bank('Iron bar') ?? 0) >= 50 },
+        ];
+        const seen: (ReadonlyMap<string, number> | null)[] = [];
+        const { deps } = scripted(BASE.build(), {
+            ore: { result: planResult('done', 'plan until met', { bankDelta: { 'Iron ore': 90 } }) },
+            bars: { result: planResult('done', 'plan until met', { bankDelta: { 'Iron ore': -100, 'Iron bar': 50 } }) },
+        });
+        const r = await runRoute(defineRoute({ name: 'r', legs }), {
+            ...deps,
+            bank: new Map([['Iron ore', 10]]),
+            runLeg: lr => (seen.push(lr.bank), deps.runLeg(lr)),
+        });
+        expect(r.stop.kind).toBe('complete');
+        expect(seen).toEqual([new Map([['Iron ore', 10]]), new Map([['Iron ore', 100]])]);
+    });
+
+    test('with no bank record a bank until stays unknown: a delta is not a record', async () => {
+        const legs: Leg[] = [{ name: 'ore', plan: 'ore-plan', until: v => (v.bank('Iron ore') ?? 0) >= 100 }];
+        const { deps } = scripted(BASE.build(), {
+            ore: { result: planResult('done', 'plan until met', { bankDelta: { 'Iron ore': 100 } }) },
+        });
+        const r = await runRoute(defineRoute({ name: 'r', legs }), deps);
+        expect(r.stop.kind).toBe('leg-incomplete');
     });
 });
 
@@ -417,7 +506,7 @@ describe('runRoute with runPlan', () => {
             bot: 'tester',
             stops: [],
             plan: spec => PLANS[spec.plan!]!,
-            readView: () => routeView(driver.state(), null),
+            readState: () => driver.state(),
             runLeg: runOne,
             runPrep: runOne,
             appendJournal: () => {},
@@ -467,6 +556,22 @@ describe('runRoute with runPlan', () => {
         expect(r.legs[0]!.status).toBe('done');
     });
 
+    const routeStops: StopCondition[] = [
+        { kind: 'xp', skill: 'Woodcutting', amount: 50 },
+        { kind: 'level', skill: 'Woodcutting', level: 3 },
+    ];
+    for (const stop of routeStops) {
+        test(`a route ${stop.kind} stop reached inside a leg stops the route cap`, async () => {
+            const driver = new TimelineDriver([BASE.skill('Woodcutting', 1, 0).build()], { react: chopXp });
+            const route = defineRoute({
+                name: 'r',
+                legs: [{ name: 'many', plan: 'chop-forever', until: v => v.inv('Logs') >= 27 }],
+            });
+            const r = await runRoute(route, { ...realDeps(driver), stops: [stop] });
+            expect(r.stop).toMatchObject({ kind: 'cap', leg: 'many', reason: `reached ${describeStop(stop)}` });
+        });
+    }
+
     test('the RESULT has the shape of the design block', async () => {
         const driver = new TimelineDriver([BASE.build()], { react: addLog });
         const route = defineRoute({
@@ -501,6 +606,25 @@ const banked = (v: { bank(i: string): number | undefined }) => v.bank('Coins') ?
 /** A resolver over these plans. */
 const resolve = (plans: Record<string, PlanDef>) => (spec: { plan?: string }) =>
     spec.plan && plans[spec.plan] ? { def: plans[spec.plan]! } : undefined;
+
+describe('effectivePlan', () => {
+    test('a leg requires key the plan has too is refused, and the lint says so', () => {
+        const plan = definePlan({ name: 'p', phases: [phase(chop, {})], requires: { 'Mining 10+': () => true } });
+        const leg = { name: 'a', plan: 'p', until: level('Mining', 20), requires: { 'Mining 10+': () => false } };
+        expect(() => effectivePlan(plan, leg)).toThrow(/Mining 10\+/);
+        const w = routeWarnings(defineRoute({ name: 'r', legs: [leg] }), () => ({ def: plan }));
+        expect(w.some(x => x.startsWith('requires-collision: leg "a"'))).toBe(true);
+    });
+});
+
+describe('predicateReads', () => {
+    test('finds reads through destructuring, helpers and both sides of a short circuit', () => {
+        expect([...predicateReads(({ inv }) => inv('Logs') > 3)]).toEqual(['inv']);
+        expect(predicateReads(v => banked(v) > 5).has('bank')).toBe(true);
+        const both = predicateReads(v => v.level('Magic') >= 66 && (v.bank('Nature rune') ?? 0) > 0);
+        expect([...both].sort()).toEqual(['bank', 'level']);
+    });
+});
 
 describe('routeReadsBank', () => {
     test('true when a pending leg reads the bank, false when only met legs do', () => {

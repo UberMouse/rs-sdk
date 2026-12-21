@@ -17,7 +17,7 @@ import { planWarnings } from './plan-warnings';
 import { checkStops, describeStop, type StopCondition } from './stop';
 import type { TaskStatus } from './task';
 import type { TimeShareResult } from './time-share';
-import { findSkill, skillXpGained } from './util';
+import { errMessage, findSkill, skillXpGained } from './util';
 
 const ROUTE_NAME = /^[a-z0-9-]+$/;
 
@@ -101,6 +101,7 @@ export function taskLegPlan(spec: LegSpec): PlanDef {
 /**
  * The plan a leg runs: its own, ended `done` by the leg's `until` too (so settle and the result are the plan's own
  * end), gated by the leg's `requires` as well, plus the leg's `maxTicks` as a `ticks:` stop. `PlanDef` is not changed.
+ * Throws on a leg `requires` key the plan already has: one would silently replace the other.
  */
 export function effectivePlan(
     def: PlanDef,
@@ -109,6 +110,11 @@ export function effectivePlan(
     def: PlanDef;
     stops: StopCondition[];
 } {
+    const clash = Object.keys(leg.requires ?? {}).filter(k => k in (def.requires ?? {}));
+    if (clash.length)
+        throw new Error(
+            `leg "${leg.name}" requires ${clash.map(k => `"${k}"`).join(', ')}, a key plan "${def.name}" requires too: rename the leg's`,
+        );
     const own = def.until;
     return {
         def: definePlan({
@@ -168,35 +174,53 @@ export function nextLeg(legs: Leg[], view: PlanView, from?: string): { skipped: 
     return { skipped, pending: legs.slice(start) };
 }
 
-/** Whether a predicate's source reads `v.bank(...)`: static, so a branch the current state does not take counts too. */
-const readsBankText = (f: Predicate | undefined) => typeof f === 'function' && /\.bank\(/.test(f.toString());
+/** A stand-in for any value a predicate reads off the view: callable, with any property, `n` as a number or string. */
+function anything(n: number): unknown {
+    const p: unknown = new Proxy(() => {}, {
+        get: (_, key) => (key === Symbol.toPrimitive ? () => n : p),
+        apply: () => p,
+    });
+    return p;
+}
 
 /**
- * Whether a pending leg's `until`, `requires` or a prep's `until` reads the bank: then the bank must be opened once
- * before selection, as `PlanView.bank()` is undefined until it has been seen open. A predicate that reaches the bank
- * through a helper is caught by evaluating it on `view`, which records its calls.
+ * The PlanView members a predicate reads, found by running it on a view that records them: each member answers
+ * anything (every call and property, compared as a number), once as 0 and once as a large number, so both sides of an
+ * `&&` or `||` on a comparison are reached. Catches destructured params and helpers a source-text match would miss;
+ * a branch neither run takes is not seen. A throw keeps the reads made before it.
+ */
+export function predicateReads(f: Predicate): Set<string> {
+    const reads = new Set<string>();
+    for (const n of [0, 1e9]) {
+        const v = new Proxy(
+            {},
+            {
+                get(_, key) {
+                    if (typeof key === 'string') reads.add(key);
+                    return anything(n);
+                },
+            },
+        ) as PlanView;
+        try {
+            f(v);
+        } catch {
+            // the reads up to the throw are what it reads on this path
+        }
+    }
+    return reads;
+}
+
+/**
+ * Whether a pending leg's `until`, `requires` or a prep's `until` reads the bank (predicateReads): then the bank must
+ * be opened once before selection and its record given to runRoute (`RouteDeps.bank`), as `PlanView.bank()` is
+ * undefined until it has been seen open.
  */
 export function routeReadsBank(route: RouteDef, view: PlanView, from?: string): boolean {
     const { pending } = nextLeg(route.legs, view, from);
-    const preds = pending
+    return pending
         .filter(l => l.skip === undefined)
-        .flatMap(l => [l.until, ...Object.values(l.requires ?? {}), ...(l.prep ?? []).map(p => p.until)]);
-    if (preds.some(readsBankText)) return true;
-    let read = false;
-    const spy = new Proxy(view, {
-        get(target, key, receiver) {
-            if (key === 'bank') read = true;
-            return Reflect.get(target, key, receiver) as unknown;
-        },
-    });
-    for (const p of preds) {
-        try {
-            p(spy);
-        } catch {
-            // a predicate that throws here throws again when runRoute selects (nextLeg), which refuses the run
-        }
-    }
-    return read;
+        .flatMap(l => [l.until, ...Object.values(l.requires ?? {}), ...(l.prep ?? []).map(p => p.until)])
+        .some(p => predicateReads(p).has('bank'));
 }
 
 /** One row of the route RESULT's `legs`: a leg or prep run, or a leg left out. */
@@ -251,6 +275,8 @@ export interface RouteResult {
     idleTicksBetweenLegs: number;
     /** Each leg's watchdog findings, prefixed with the leg's name. */
     watchdog: string[];
+    /** What went wrong around the legs without stopping the route (a journal line not written); absent when none. */
+    warnings?: string[];
 }
 
 /** One leg or prep to run: the effective plan and the stops it gets. */
@@ -260,6 +286,8 @@ export interface LegRun {
     prepFor?: string;
     def: PlanDef;
     stops: StopCondition[];
+    /** The bank as the route knows it at the run's start (RouteDeps.bank, moved on by each run's bankDelta); null unknown. */
+    bank: ReadonlyMap<string, number> | null;
 }
 
 export interface RouteDeps {
@@ -267,11 +295,22 @@ export interface RouteDeps {
     tickMs?: number;
     /** The plan a `plan` or `draft` leg names, as loaded and linted by the caller (task legs are built here). */
     plan(spec: LegSpec): PlanDef;
-    /** The world now, with the bank record the route holds. */
-    readView(): PlanView;
+    /** The world now. The route reads it through routeView with the bank record it holds (`bank`). */
+    readState(): BotWorldState;
+    /**
+     * The bank as seen open before the route starts (the one bank open the caller makes when routeReadsBank), null
+     * when not opened. The route owns it from then on: after each run it adds the run's `bankDelta` (the bank changes
+     * only while open, so the plan's first sight of it is this record), so a leg `until` on a bank count sees what the
+     * leg banked. A bank first seen inside a run leaves it null: a delta is not a record.
+     */
+    bank?: ReadonlyMap<string, number> | null;
+    /**
+     * Runs the leg's plan and returns its own result. A kill mid-leg is not returned here: the caller's signal path
+     * prints `soFar` (onKillable) instead, since a plan result ended by a kill would stop the route `failed`.
+     */
     runLeg(run: LegRun): Promise<PlanResult>;
     runPrep(run: LegRun): Promise<PlanResult>;
-    /** Called at each leg or prep end, before anything else runs. */
+    /** Called at each leg or prep end, before anything else runs. A throw is kept as a RESULT warning, not raised. */
     appendJournal(row: RouteLegRow, result: PlanResult): void | Promise<void>;
     /** The safety epilogue: after a run that did not end `done`, or one that did with the bot under attack. */
     epilogue?(result: PlanResult): void | Promise<void>;
@@ -290,6 +329,17 @@ export interface RouteDeps {
 }
 
 const RESUME = 'rerun the same command';
+
+/** `bank` moved on by a run's bankDelta (its bank as last seen open less as first seen open). */
+function withDelta(bank: ReadonlyMap<string, number>, delta: Record<string, number>): ReadonlyMap<string, number> {
+    const next = new Map(bank);
+    for (const [item, d] of Object.entries(delta)) {
+        const n = (next.get(item) ?? 0) + d;
+        if (n > 0) next.set(item, n);
+        else next.delete(item);
+    }
+    return next;
+}
 
 const skippedRow = (spec: LegSpec, reason: string): RouteLegRow => ({
     leg: spec.name,
@@ -350,11 +400,20 @@ function legStops(
 export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteResult> {
     if (deps.stops.some(c => c.kind === 'minutes'))
         throw new Error('route stops are game time: use ticks:<n>, not minutes');
-    const first = deps.readView();
+    let bank: ReadonlyMap<string, number> | null = deps.bank ?? null;
+    /** The tick of the last state read: what the kill path counts to when it cannot read one itself. */
+    let lastSeen = 0;
+    const readView = () => {
+        const s = deps.readState();
+        lastSeen = s.tick;
+        return routeView(s, bank);
+    };
+    const first = readView();
     const startTick = first.state.tick;
     const xpBefore = Object.fromEntries(first.state.skills.map(k => [k.name, k.experience]));
     const rows: RouteLegRow[] = [];
     const watchdog: string[] = [];
+    const warnings: string[] = [];
     let lastTick = startTick;
     let idle = 0;
     /** Where the previous run ended; null before the first. */
@@ -378,41 +437,54 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         ticks: lastTick - startTick,
         idleTicksBetweenLegs: idle,
         watchdog: [...watchdog],
+        ...(warnings.length > 0 && { warnings: [...warnings] }),
     });
 
     deps.onKillable?.((reason, current) => {
         const r = result('killed', 'stopped', current ? (current.run.prepFor ?? current.run.leg.name) : null, reason);
         if (current) {
-            const ticks = Math.max(0, deps.readView().state.tick - runStart);
-            r.legs.push(ranRow(rowName(current.run), current.run.leg, current.result, ticks));
+            // the signal path must print a RESULT whatever the client's state: fall back on the last tick read
+            let now = lastSeen;
+            try {
+                now = Math.max(now, deps.readState().tick);
+            } catch {
+                // keep the last tick read
+            }
+            r.legs.push(ranRow(rowName(current.run), current.run.leg, current.result, Math.max(0, now - runStart)));
+            r.ticks = Math.max(r.ticks, now - startTick);
         }
         return r;
     });
 
     /** Runs one leg or prep and records it; returns its result and the view after it. */
     const run = async (lr: LegRun): Promise<{ r: PlanResult; v: PlanView }> => {
-        const before = deps.readView().state.tick;
-        runStart = before;
+        const before = deps.readState().tick;
+        lastSeen = runStart = before;
         if (lastEnd !== null) idle += Math.max(0, before - lastEnd);
         const r = await (lr.prepFor ? deps.runPrep(lr) : deps.runLeg(lr));
-        const v = deps.readView();
+        if (bank && r.bankDelta) bank = withDelta(bank, r.bankDelta);
+        const v = readView();
         lastEnd = lastTick = v.state.tick;
         const row = ranRow(rowName(lr), lr.leg, r, Math.max(0, lastEnd - before));
         rows.push(row);
         for (const w of r.watchdog ?? []) watchdog.push(`${row.leg}: ${w}`);
-        await deps.appendJournal(row, r);
+        try {
+            await deps.appendJournal(row, r);
+        } catch (e) {
+            warnings.push(`${row.leg}: journal line not written: ${errMessage(e)}`);
+        }
         if (r.status !== 'done' || deps.underAttack?.()) await deps.epilogue?.(r);
         return { r, v };
     };
     /** The leg run with the route's stops as they stand now, or a reached stop's reason. */
     const prepare = (spec: LegSpec, prepFor?: string): LegRun | string => {
-        const s = deps.readView().state;
+        const s = readView().state;
         lastTick = s.tick;
         const routeStops = legStops(deps.stops, s, xpBefore, s.tick - startTick);
         if (typeof routeStops === 'string') return routeStops;
         const own = spec.task ? taskLegPlan(spec) : deps.plan(spec);
         const eff = effectivePlan(own, spec);
-        return { leg: spec, ...(prepFor && { prepFor }), def: eff.def, stops: [...eff.stops, ...routeStops] };
+        return { leg: spec, ...(prepFor && { prepFor }), def: eff.def, stops: [...eff.stops, ...routeStops], bank };
     };
 
     let view = first;
@@ -425,7 +497,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             continue;
         }
         if (deps.killed?.()) return result('killed', 'stopped', leg.name, 'killed');
-        view = deps.readView();
+        view = readView();
         lastTick = view.state.tick;
         if (leg.until(view)) {
             rows.push(skippedRow(leg, UNTIL_MET));
@@ -437,7 +509,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         if (unmet.length) return result('requires-unmet', 'failed', leg.name, `requires ${unmet.join(', ')}`);
 
         for (const prep of leg.prep ?? []) {
-            if (prep.until(deps.readView())) continue;
+            if (prep.until(readView())) continue;
             if (deps.killed?.()) return result('killed', 'stopped', leg.name, 'killed');
             const lr = prepare(prep, leg.name);
             if (typeof lr === 'string') return result('cap', 'stopped', leg.name, lr);
@@ -460,50 +532,11 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         if (capped(lr, r)) return result('cap', 'stopped', leg.name, r.reason);
         return result('leg-incomplete', 'failed', leg.name, `plan ended done with the leg's until unmet: ${r.reason}`);
     }
-    lastTick = deps.readView().state.tick;
+    lastTick = readView().state.tick;
     return result('complete', 'done', null, 'every leg done or skipped');
 }
 
-/** Every PlanView member, so the lint can tell which a predicate's source reads. */
-const VIEW_KEYS = Object.keys({
-    state: 1,
-    inv: 1,
-    full: 1,
-    free: 1,
-    bank: 1,
-    level: 1,
-    quest: 1,
-    questDone: 1,
-    hp: 1,
-    runs: 1,
-    count: 1,
-    last: 1,
-    x: 1,
-    z: 1,
-    floor: 1,
-    within: 1,
-    held: 1,
-    worn: 1,
-    npcs: 1,
-    locs: 1,
-    ground: 1,
-    said: 1,
-    lastDone: 1,
-    lastFailed: 1,
-    combatLevel: 1,
-    coins: 1,
-    questStarted: 1,
-    journalSays: 1,
-    journalAge: 1,
-    slayer: 1,
-} satisfies Record<keyof PlanView, 1>);
 const PACK_KEYS = new Set(['inv', 'held']);
-
-/** The PlanView members a predicate's source names. */
-const viewReads = (f: Predicate) => {
-    const text = f.toString();
-    return VIEW_KEYS.filter(k => new RegExp(`\\.${k}\\b`).test(text));
-};
 
 /**
  * The route's lint, one line per finding, empty for a clean route. `resolve` gives the plan a `plan` or `draft` leg
@@ -514,8 +547,8 @@ export function routeWarnings(
     resolve: (spec: LegSpec) => { def: PlanDef; source?: string } | undefined,
 ): string[] {
     const out: string[] = [];
-    const lint = (spec: LegSpec, where: string) => {
-        const reads = viewReads(spec.until);
+    const lint = (spec: LegSpec & { requires?: Record<string, Predicate> }, where: string) => {
+        const reads = [...predicateReads(spec.until)];
         if (reads.length > 0 && reads.every(k => PACK_KEYS.has(k)))
             out.push(
                 `inv-until: ${where}'s until reads only ${reads.join('/')}: a later leg can use the items up, so a resume re-runs it; ` +
@@ -535,6 +568,11 @@ export function routeWarnings(
             ({ def, source } = found);
         }
         for (const bad of invalidParams(def)) out.push(`bad-params: ${where}: ${bad}`);
+        try {
+            effectivePlan(def, spec);
+        } catch (e) {
+            out.push(`requires-collision: ${where}: ${errMessage(e)}`);
+        }
         for (const w of planWarnings(def, source)) out.push(`${where}: ${w}`);
         for (const p of def.phases) {
             if (p.task.name !== 'shop') continue;
