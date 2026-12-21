@@ -88,6 +88,11 @@ script walked the bot under attack and it died, 2026-10-11).
    check-ins over 45 min).
    A route run gets no check-in (its legs are promoted plans, checked by the conductor's
    `--check`), except when its next leg is one your brief says this account has never run.
+   Before each route (re)launch: a `--check` failure on the next leg blocks the launch until you
+   patch it (retro #12: the shark kit `--check` flagged at 14:06 failed a run at 15:08), and read the
+   journal's `shadow-finding` lines for your route since your last launch
+   (`grep '"kind":"shadow-finding"' <journal> | tail`) and patch the legs they name before you
+   launch, without waiting for the conductor to relay them.
 5. Every training phase carries its own `until` on its level or XP target (`until: v => v.level('Mining') >= 99`):
    a phase's `when` is only checked between phase runs, so a phase with none trains on past the goal.
 6. Every run carries `--objective '<objective>' --journal <abs journal path>` (run-task journals it
@@ -382,7 +387,9 @@ bun conductor/run-task.ts <bot> --route <name> --until ticks:<route budget left>
     **Script**: return.
   - `requires-unmet`, `leg-incomplete`: return (the route file or a plan's end is wrong, the
     conductor's call). A `requires-unmet` names what is missing.
-  - `cap`: a leg ran past its `maxTicks`, or the route past your budget: return.
+  - `cap`: a leg ran past its `maxTicks`, or the route past your budget: return. Never relaunch a
+    leg that ended on `cap` or a SIGTERM unchanged (retro #12: imp-catcher relaunched twice more,
+    63 min, on the same loot stall): find what the leg's log shows the bot not doing first.
   - `killed`: you stopped it (rerun once you have acted) or something else did (as a cut-off run).
   - `repeat-failure`: the leg failed the same way twice in a row, across runs; the route refuses
     to rerun it unchanged. Never rerun it as it is. Fix it with a draft as above (the draft run

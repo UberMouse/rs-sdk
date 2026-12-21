@@ -183,7 +183,7 @@ Seed `invariants` with the list below on the first write.
    acted: do not kill); if not, `SendMessage` it the line. A runner that does not act within 10 minutes (the line
    repeats then) gets its run stopped by you, only when the bot is not mid-fight at low HP (`bun sdk/cli.ts <bot>`
    first): `kill` the `run-task.ts` pid (SIGTERM), and the finding sent as its next instruction. Whoever judges a
-   line journals the verdict (`journal.ts alarm`, `--help` for its fields); `tools/watchdog-replay.ts` scores the signals by them, so run
+   line journals the verdict (`journal.ts alarm`, `--help` for its fields); a `false` verdict that blames chance ("RNG", "drop luck") carries the miss probability in its `why` (e.g. a 5/128 drop missed over 200 kills: (1-5/128)^200 = 0.03%), and below 1% it is `real` (retro #12: three "bead RNG" verdicts let an 88-min loot stall run); `tools/watchdog-replay.ts` scores the signals by them, so run
    it before changing a watchdog threshold.
 5. **On the runner's report** (it journaled its own runs):
    1. Drop the `inFlight` entry. Recount `runsSinceRetro`:
