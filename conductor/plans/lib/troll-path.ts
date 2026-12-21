@@ -16,7 +16,7 @@ import {
     type Step,
 } from '@conductor/plans/lib/quest-steps';
 
-const PATH = [
+export const SECRET_PATH = [
     [2817, 3566],
     [2817, 3578],
     [2817, 3584],
@@ -65,7 +65,7 @@ export const pathNorth = (
     ...rocks('rocks-1', [2857, 3612], [2857, 3610], [on.rocks ?? going, inBox(2850, Infinity, 3606, 3611, 0)]),
     go('path-forth', { x: 2857, z: 3609 }, [going, northSide, posZ.lt(3606)], {
         tol: 1,
-        p: { waypoints: PATH.slice(1) },
+        p: { waypoints: SECRET_PATH.slice(1) },
     }),
     ...(on.atHut ?? []),
     op('stile', 'Stile', 'Climb-over', [2817, 3561, 1], [on.stile ?? going, surface, posX.lt(2830), posZ.lt(3563)]),
@@ -98,7 +98,7 @@ export const pathSouth = (going: Cond, alsoRocks?: { if: Cond; skip: number }): 
         'path-back',
         { x: 2817, z: 3566 },
         [going, surface, posX.le(2890), posZ.ge(3568), any(posZ.le(3611), climbed('rocks-back'))],
-        { tol: 1, p: { waypoints: PATH.toReversed().slice(1) } },
+        { tol: 1, p: { waypoints: SECRET_PATH.toReversed().slice(1) } },
     ),
     ...rocks('rocks-back', [2857, 3612], [2857, 3613], [going, inBox(2850, 2862, 3612, 3614, 0)]),
     ...rocks('rocks-south', [2834, 3628], undefined, [going, inBox(2826, 2842, 3629, 3633, 0)]),

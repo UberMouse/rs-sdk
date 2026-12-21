@@ -844,6 +844,13 @@ function changeOne(def: PlanDef, c: Case, rng: Rng, p: Pools, points: { x: numbe
             out.state = { ...s, inventory: [...s.inventory, added] };
         },
         () => {
+            // One item's count, or its obj id: any number up to one the plan reads, or that number itself.
+            if (!s.inventory.length || !p.counts.length) return;
+            const [at, n] = [Math.floor(rng() * s.inventory.length), pick(rng, p.counts)];
+            const change = chance(rng, 0.5) ? { count: chance(rng, 0.5) ? n : 1 + Math.floor(rng() * n) } : { id: n };
+            out.state = { ...s, inventory: s.inventory.map((i, k) => (k === at ? { ...i, ...change } : i)) };
+        },
+        () => {
             const gone = Math.floor(rng() * s.inventory.length);
             out.state = { ...s, inventory: s.inventory.filter((_, i) => i !== gone) };
         },
