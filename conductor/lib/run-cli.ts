@@ -29,7 +29,7 @@ import { errMessage, fileStamp } from './util';
 
 export const USAGE = `usage: bun conductor/run-task.ts <bot> <task> [--params '<json>'] [--until level:<skill>:<n>|xp:<skill>:<n>|minutes:<n>|ticks:<n>]... [--takeover]
        bun conductor/run-task.ts <bot> --plan <file> [--until ...]... [--takeover]
-       bun conductor/run-task.ts <bot> --route <file|name> [--until ticks:<n>]... [--from <leg>] [--check] [--takeover]
+       bun conductor/run-task.ts <bot> --route <file|name> [--until ticks:<n>]... [--from <leg>] [--check] [--retry] [--takeover]
        bun conductor/run-task.ts --list [<task>... | --all]
   --digest-every <game-minutes>: a plan prints a "DIGEST <bot>" check-in (last phase runs, pack, time split, XP rate)
   that often on its own output (default 10; 0 turns it off)
@@ -37,7 +37,8 @@ export const USAGE = `usage: bun conductor/run-task.ts <bot> <task> [--params '<
   (kind run: task, command, result, a verdict from status and reason) to that file; nothing if it never ran.
   A route appends one per leg, as each leg ends; its --objective defaults to the route's name
   --route: legs run back to back from the first unmet one (each ends with a LEG line); --from starts at a leg;
-  --check only reports, per leg, whether its requires, needs and kit hold now (observe mode, no game action)`;
+  --check only reports, per leg, whether its requires, needs and kit hold now (observe mode, no game action);
+  --retry runs a leg refused for failing the same way twice in a row (repeat-failure), its count reset`;
 
 export interface RunArgs {
     bot: string;
@@ -51,6 +52,8 @@ export interface RunArgs {
     from?: string;
     /** `--check`: report the route's legs against the current state, act on nothing. */
     check?: true;
+    /** `--retry`: run a leg the route's repeat-failure ledger refuses. */
+    retry?: true;
     params: unknown;
     stops: StopCondition[];
     takeover: boolean;
@@ -101,6 +104,7 @@ export function parseRunArgs(argv: string[]): { args: RunArgs; error?: string } 
                 if (!leg) throw new Error('--from needs a leg name');
                 args.from = leg;
             } else if (a === '--check') args.check = true;
+            else if (a === '--retry') args.retry = true;
             else if (a === '--plan') {
                 if (args.plan !== null) throw new Error('--plan given twice');
                 const file = argv[++i];
@@ -132,7 +136,10 @@ export function parseRunArgs(argv: string[]): { args: RunArgs; error?: string } 
             // runRoute refuses a wall-clock stop; refused here, before the bot is touched
             else if (args.stops.some(c => c.kind === 'minutes'))
                 error = '--route stops are game time: ticks:<n>, not minutes';
-        } else if (args.from !== undefined || args.check) error = '--from and --check go with --route';
+            // a check reads the ledger, it never resets it
+            else if (args.retry && args.check) error = '--retry runs a leg; --check acts on nothing';
+        } else if (args.from !== undefined || args.check || args.retry)
+            error = '--from, --check and --retry go with --route';
         else if (args.plan === null) {
             if (positional.length !== 2) error = 'expected <bot> <task>';
         } else if (positional.length > 1) error = '--plan and a <task> are mutually exclusive';

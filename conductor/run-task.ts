@@ -89,6 +89,7 @@ import {
 import { shortNeeds } from './lib/plan/kit';
 import { attackers } from './lib/interrupts';
 import { bankOpenStopped, openRouteBank, type RouteBankOpen } from './lib/route-bank';
+import { legFingerprint, routeFailureLedger, routeFailuresPath } from './lib/route-failures';
 import { routeStatusPath, writeRouteStatus } from './lib/route-status';
 import { appendRouteEnd } from './lib/runs';
 
@@ -415,12 +416,16 @@ if (args.check && 'route' in job) {
         const state = sdk.getState();
         if (!state) throw new Error('no world state from client');
         const { def, plans } = job.route;
+        const failures = routeFailureLedger(routeFailuresPath(botName), def.name);
+        if (failures.readWarning) console.error(`run-task: route failures not read: ${failures.readWarning}`);
         const report = routeCheck(def, {
             bot: botName,
             state,
             plan: spec => plans.get(spec)!.def,
             shortOf: shortNeeds,
             ...(args.from !== undefined && { from: args.from }),
+            failures: failures.records,
+            fingerprintOf: spec => legFingerprint(spec, plans.get(spec)?.source),
         });
         for (const row of report.legs) print(`CHECK ${JSON.stringify(row)}`);
         await disconnectQuietly(sdk);
@@ -853,6 +858,9 @@ async function runRouteJob(
                 lastRouteStatus = status;
                 writeRouteStatus(routeStatusPath(botName), status);
             },
+            failures: routeFailureLedger(routeFailuresPath(botName), r.def.name),
+            fingerprintOf: spec => legFingerprint(spec, r.plans.get(spec)?.source),
+            ...(args.retry && { retry: true }),
         });
     } catch (e) {
         if (stopping()) return;

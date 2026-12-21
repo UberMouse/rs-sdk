@@ -11,7 +11,10 @@ import { describeStop, type StopCondition } from '../../lib/stop';
 import {
     defineRoute,
     effectivePlan,
+    type FailureLedger,
+    failureReason,
     type Leg,
+    type LegFailure,
     type LegRun,
     nextLeg,
     type RouteDeps,
@@ -814,6 +817,15 @@ describe('runRoute with the CLI journal (appendRunLine)', () => {
     });
 });
 
+const chopFailure = (count: number, planFingerprint = 'fp'): LegFailure => ({
+    leg: 'a',
+    phase: 'chop',
+    reason: 'no log',
+    count,
+    planFingerprint,
+    lastRunId: 'run',
+});
+
 describe('routeCheck', () => {
     const plans: Record<string, PlanDef> = {
         'attack-plan': definePlan({
@@ -913,6 +925,37 @@ describe('routeCheck', () => {
         });
         expect(r.legs[1]).toMatchObject({ leg: 'b', status: 'pending' });
         expect(r.legs[1]).not.toHaveProperty('until');
+    });
+
+    test('a leg the repeat-failure ledger blocks is reported blocked with its signature, and fails the check', () => {
+        const legs: Leg[] = [
+            { name: 'a', plan: 'mining-plan', until: level('Mining', 10) },
+            { name: 'b', plan: 'mining-plan', until: level('Mining', 20) },
+        ];
+        const run = (failures: Record<string, LegFailure>) =>
+            routeCheck(defineRoute({ name: 'r', legs }), {
+                bot: 'tester',
+                state: BASE.build(),
+                plan: spec => plans[spec.plan!]!,
+                shortOf: shortNeeds,
+                failures,
+                fingerprintOf: () => 'fp',
+            });
+        const blocked = run({ a: chopFailure(2) });
+        expect(blocked.status).toBe('failed');
+        expect(blocked.legs[0]).toMatchObject({
+            leg: 'a',
+            ok: true,
+            blocked: 'repeat-failure',
+            failure: { leg: 'a', phase: 'chop', reason: 'no log', count: 2 },
+        });
+        expect(blocked.legs[1]).not.toHaveProperty('blocked');
+        // one failure, or two of a plan since changed, block nothing
+        for (const failures of [{ a: chopFailure(1) }, { a: chopFailure(2, 'old') }]) {
+            const r = run(failures);
+            expect(r.status).toBe('done');
+            expect(r.legs[0]).not.toHaveProperty('blocked');
+        }
     });
 
     test('every leg met: nothing pending, done', () => {
@@ -1088,5 +1131,228 @@ describe('runRoute status file', () => {
         const out = JSON.parse(await new Response(reader.stdout).text()) as { reads: number; bad: number };
         expect(out.reads).toBeGreaterThan(0);
         expect(out.bad).toBe(0);
+    });
+});
+
+/** A ledger over a map, as the file would keep it across processes; `sets` records each write. */
+function memLedger(start: Record<string, LegFailure> = {}) {
+    const records = new Map(Object.entries(start));
+    const sets: [string, LegFailure | null][] = [];
+    /** A ledger as a new process reads it now. */
+    const open = (): FailureLedger => ({
+        records: Object.fromEntries(records),
+        set(row, rec) {
+            sets.push([row, rec]);
+            if (rec) records.set(row, rec);
+            else records.delete(row);
+        },
+    });
+    return { open, records, sets };
+}
+
+/** A failed plan whose last phase run is `phase`. */
+const failedIn = (phaseName: string, reason: string, extra: Partial<PlanResult> = {}) =>
+    planResult('failed', reason, {
+        runId: `run-${phaseName}`,
+        recent: [{ phase: phaseName, runId: 'p', logFile: '/p', status: 'failed', reason }],
+        ...extra,
+    });
+
+describe('runRoute repeat failures', () => {
+    const route = defineRoute({ name: 'r', legs: LEGS });
+    /** One process: runs the route on a fresh state with the ledger as the file holds it now. */
+    const rerun = (
+        ledger: ReturnType<typeof memLedger>,
+        attack: PlanResult,
+        over: Partial<RouteDeps> = {},
+        fp = 'fp1',
+    ) => {
+        const s = scripted(
+            BASE.build(),
+            { attack: { result: attack } },
+            { failures: ledger.open(), fingerprintOf: () => fp, ...over },
+        );
+        return runRoute(route, s.deps).then(r => ({ r, calls: s.calls }));
+    };
+
+    test('the first failure stops failed with count 1; the identical second stops repeat-failure with count 2', async () => {
+        const ledger = memLedger();
+        const first = await rerun(ledger, failedIn('fight', 'fight: no food left after 120 ticks'));
+        expect(first.r.stop).toMatchObject({ kind: 'failed', leg: 'attack', resume: 'rerun the same command' });
+        expect(ledger.records.get('attack')).toMatchObject({
+            leg: 'attack',
+            phase: 'fight',
+            reason: 'fight: no food left after # ticks',
+            count: 1,
+            planFingerprint: 'fp1',
+            lastRunId: 'run-fight',
+        });
+        const second = await rerun(ledger, failedIn('fight', 'fight: no food left after 95 ticks'));
+        expect(second.r.status).toBe('failed');
+        expect(second.r.stop.kind).toBe('repeat-failure');
+        expect(second.r.stop.leg).toBe('attack');
+        expect(second.r.stop.reason).toBe(
+            'leg attack failed the same way 2 times in a row (fight: fight: no food left after 95 ticks); fix the plan or task and rerun, or pass --retry',
+        );
+        expect(second.r.stop.resume).toContain('do not rerun the same command unchanged');
+        // the run itself is reported as any failed run: its row, journal line and epilogue
+        expect(second.calls).toEqual(['run attack', 'journal attack', 'epilogue run-fight']);
+        expect(ledger.records.get('attack')!.count).toBe(2);
+    });
+
+    test('digit runs do not tell two failures apart', async () => {
+        expect(failureReason('needs 12 logs (held 3)')).toBe(failureReason('needs 12 logs (held 7)'));
+        const ledger = memLedger();
+        await rerun(ledger, failedIn('chop', 'needs 12 logs (held 3)'));
+        expect((await rerun(ledger, failedIn('chop', 'needs 12 logs (held 7)'))).r.stop.kind).toBe('repeat-failure');
+    });
+
+    test.each([
+        ['a different reason', failedIn('fight', 'fight: out of runes')],
+        ['a different phase', failedIn('bank', 'fight: no food left')],
+        ['a plan end code in place of the phase', failedIn('fight', 'fight: no food left', { code: 'plan-needs' })],
+    ])('%s starts the count again at 1', async (_, second) => {
+        const ledger = memLedger();
+        await rerun(ledger, failedIn('fight', 'fight: no food left'));
+        const r = (await rerun(ledger, second)).r;
+        expect(r.stop.kind).toBe('failed');
+        expect(ledger.records.get('attack')!.count).toBe(1);
+    });
+
+    test('a changed plan fingerprint gives the leg a fresh try, its count reset', async () => {
+        const ledger = memLedger();
+        await rerun(ledger, failedIn('fight', 'no food'));
+        await rerun(ledger, failedIn('fight', 'no food'));
+        // the fix: the blocked leg runs again, and its identical failure counts from 1
+        const fixed = await rerun(ledger, failedIn('fight', 'no food'), {}, 'fp2');
+        expect(fixed.calls[0]).toBe('run attack');
+        expect(fixed.r.stop.kind).toBe('failed');
+        expect(ledger.records.get('attack')).toMatchObject({ count: 1, planFingerprint: 'fp2' });
+    });
+
+    test('a leg that ends done clears its record', async () => {
+        const ledger = memLedger();
+        await rerun(ledger, failedIn('fight', 'no food'));
+        const s = scripted(
+            BASE.build(),
+            { attack: { to: setLevel('Attack', 10) } },
+            { failures: ledger.open(), fingerprintOf: () => 'fp1', stops: [] },
+        );
+        await runRoute(route, s.deps);
+        expect(ledger.records.has('attack')).toBe(false);
+    });
+
+    test('a rerun of a blocked leg is refused before anything acts: no row, no journal line, no write', async () => {
+        const ledger = memLedger();
+        await rerun(ledger, failedIn('fight', 'no food'));
+        await rerun(ledger, failedIn('fight', 'no food'));
+        const writes = ledger.sets.length;
+        let reads = 0;
+        const s = scripted(BASE.build(), {}, { failures: ledger.open(), fingerprintOf: () => 'fp1' });
+        const read = s.deps.readState;
+        const before = s.state();
+        const r = await runRoute(route, { ...s.deps, readState: () => (reads++, read()) });
+        expect(r.stop).toMatchObject({
+            kind: 'repeat-failure',
+            leg: 'attack',
+            reason: 'leg attack failed the same way 2 times in a row (fight: no food); fix the plan or task and rerun, or pass --retry',
+        });
+        expect(r.stop.resume).toContain('--retry');
+        expect(r.status).toBe('failed');
+        expect(r.legs).toEqual([]);
+        expect(s.calls).toEqual([]);
+        expect(s.state()).toBe(before);
+        expect(reads).toBe(1);
+        expect(ledger.sets.length).toBe(writes);
+    });
+
+    test('--retry runs a blocked leg, its count reset to 0 first', async () => {
+        const ledger = memLedger();
+        await rerun(ledger, failedIn('fight', 'no food'));
+        await rerun(ledger, failedIn('fight', 'no food'));
+        const r = await rerun(ledger, failedIn('fight', 'no food'), { retry: true });
+        expect(ledger.sets.at(-2)).toEqual(['attack', expect.objectContaining({ count: 0 })]);
+        expect(r.calls[0]).toBe('run attack');
+        expect(r.r.stop.kind).toBe('failed');
+        expect(ledger.records.get('attack')!.count).toBe(1);
+    });
+
+    test('a kill and a cap never count', async () => {
+        const ledger = memLedger();
+        let killed = false;
+        const s = scripted(
+            BASE.build(),
+            {},
+            {
+                failures: ledger.open(),
+                killed: () => killed,
+                runLeg: async () => {
+                    killed = true;
+                    return failedIn('fight', 'killed');
+                },
+            },
+        );
+        await runRoute(route, s.deps);
+        expect(ledger.sets).toEqual([]);
+
+        const capped = defineRoute({ name: 'r', legs: [{ ...LEGS[0]!, maxTicks: 100 }] });
+        const cap = `reached ${describeStop({ kind: 'ticks', ticks: 100 })}`;
+        const c = scripted(BASE.build(), { attack: { result: failedIn('fight', cap) } }, { failures: ledger.open() });
+        expect((await runRoute(capped, c.deps)).stop.kind).toBe('failed');
+        expect(ledger.sets).toEqual([]);
+    });
+
+    test("a prep's failures are kept under <leg>/<prep>, and block the leg's rerun", async () => {
+        const prepped = defineRoute({
+            name: 'r',
+            legs: [{ ...LEGS[0]!, prep: [{ name: 'kit', plan: 'kit-plan', until: () => false }] }],
+        });
+        const ledger = memLedger();
+        const runOnce = async () => {
+            const s = scripted(
+                BASE.build(),
+                { 'attack/kit': { result: failedIn('buy', 'plan-kit', { code: 'plan-kit' }) } },
+                { failures: ledger.open() },
+            );
+            return { r: await runRoute(prepped, s.deps), calls: s.calls };
+        };
+        expect((await runOnce()).r.stop.kind).toBe('prep-failed');
+        expect(ledger.records.get('attack/kit')).toMatchObject({ phase: 'plan-kit', count: 1, planFingerprint: '' });
+        expect((await runOnce()).r.stop).toMatchObject({ kind: 'repeat-failure', leg: 'attack', code: 'plan-kit' });
+        const third = await runOnce();
+        expect(third.calls).toEqual([]);
+        expect(third.r.stop.reason).toContain('leg attack/kit failed the same way 2 times');
+    });
+
+    test('a ledger that cannot be read or written is a warning, never the route failing', async () => {
+        const s = scripted(
+            BASE.build(),
+            {
+                attack: { to: setLevel('Attack', 10) },
+                mining: { to: setLevel('Mining', 10) },
+                smithing: { to: setLevel('Smithing', 10) },
+            },
+            {
+                failures: {
+                    records: {
+                        attack: {
+                            leg: 'attack',
+                            phase: 'p',
+                            reason: 'r',
+                            count: 1,
+                            planFingerprint: '',
+                            lastRunId: null,
+                        },
+                    },
+                    readWarning: 'bad JSON',
+                    set: () => {
+                        throw new Error('EACCES');
+                    },
+                },
+            },
+        );
+        const r = await runRoute(route, s.deps);
+        expect(r.status).toBe('done');
+        expect(r.warnings).toEqual(['route failures not read: bad JSON', 'attack: route failures not written: EACCES']);
     });
 });

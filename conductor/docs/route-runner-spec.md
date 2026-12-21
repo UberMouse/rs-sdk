@@ -113,7 +113,7 @@ callbacks. Build:
   pending and the prep `until` is unmet, run the leg, re-read the view, until met -> next, plan `done`
   but until unmet -> `leg-incomplete`, any non-done leg status -> stop with the matching kind, never skip
   a failed leg. Stop kinds: `complete | failed | stuck | requires-unmet | leg-incomplete | cap | killed
-  | prep-failed`. It returns a `RouteResult` shaped as the design's RESULT block (legs array with leg,
+  | prep-failed` (Task 8b adds `repeat-failure`). It returns a `RouteResult` shaped as the design's RESULT block (legs array with leg,
   plan, status, ticks, ticksIdle 0, runId, logFile, reason, xpGained, timeShare, floorCheck?; ticks,
   idleTicksBetweenLegs, watchdog).
 - `routeWarnings(route)`: lint incl. `until` that reads only `inv`/`held` (warn), a `buy` phase in a leg's
@@ -244,6 +244,30 @@ route lints clean (`routeWarnings`), and the `skip` leg is skipped.
 - [ ] `routes.test.ts` passes as described above.
 - [ ] No edit to any plan or `magic-guild-natures.ts`.
 - [ ] Out of scope: running the route, shadow flags.
+
+## Task 8b — Route stops on a repeated identical failure
+
+**Files:** `conductor/lib/route.ts`, `conductor/lib/route-failures.ts`, `conductor/lib/run-cli.ts`,
+`conductor/run-task.ts`, tests `route.test.ts`, `route-failures.test.ts`, `run-cli.test.ts`, smoke `route.itest.ts`.
+
+Retro #10 (3): the task-runner reruns a failed route with the identical command (resume is idempotent), so a leg
+that fails the same way every time failed 6 times in a row. The cap persists across processes:
+
+- Ledger `conductor/runs/<bot>/route-failures.json` (atomic temp+rename, as route-status.json): route name, then row
+  name (`<leg>`, `<leg>/<prep>` for a route prep), to `{leg, phase, reason, count, planFingerprint, lastAt, lastRunId}`.
+  `phase` is the plan end code (a prep gap: `plan-needs`, `plan-kit`, `plan-requires`), else the plan's last phase run;
+  `reason` has its digit runs collapsed; `planFingerprint` hashes the leg's plan/draft/task file text and its params
+  (`RouteDeps.fingerprintOf`, the CLI's `legFingerprint`); `lastAt` is wall clock, bookkeeping only.
+- A run ending `failed`/`stuck`/`error` counts on from a record with the same phase, reason and fingerprint, else
+  starts at 1; a run ending `done` clears its row; a kill or a cap never counts. Count 2 stops the route
+  `repeat-failure` (status `failed`), resume `do not rerun the same command unchanged ... or rerun with --retry`.
+- At the start, the leg that would run (or a prep of it that would) with a record at count >= 2 and an unchanged
+  fingerprint refuses the route `repeat-failure` before anything acts: no row, no journal line. A route whose
+  selection reads the bank has opened it by then (the CLI's one bank open precedes runRoute), as for
+  `requires-unmet`. `--retry` (only with `--route`, not with `--check`) resets that record to count 0 and runs it.
+- `--check` reports the blocked leg `blocked: 'repeat-failure'` with `failure: {leg, phase, reason, count}`, and
+  fails the check when it is the next leg. A ledger that cannot be read is taken as empty; neither a bad read nor a
+  failed write fails the route (RESULT `warnings`).
 
 ## Task 9 — Spike: tick-length ceilings (shadow)
 

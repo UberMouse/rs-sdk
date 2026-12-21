@@ -93,6 +93,9 @@ describe('parseRunArgs', () => {
             ['bot1', 'woodcutting', '--objective', 'O'],
             '--objective and --journal go together (--objective <title> --journal <abs path>)',
         ],
+        [['bot1', 'woodcutting', '--retry'], '--from, --check and --retry go with --route'],
+        [['bot1', '--plan', 'p.ts', '--retry'], '--from, --check and --retry go with --route'],
+        [['bot1', '--route', 'r', '--check', '--retry'], '--retry runs a leg; --check acts on nothing'],
         [
             ['bot1', 'woodcutting', '--journal', '/a/j.jsonl'],
             '--objective and --journal go together (--objective <title> --journal <abs path>)',
@@ -131,6 +134,13 @@ describe('parseRunArgs --route', () => {
         expect(parseRunArgs(['bot1', '--route', 'r', '--check']).args).toMatchObject({ route: 'r', check: true });
     });
 
+    test('--retry goes with a route run', () => {
+        const parsed = parseRunArgs(['bot1', '--route', 'r', '--retry']);
+        expect(parsed.error).toBeUndefined();
+        expect(parsed.args).toMatchObject({ route: 'r', retry: true });
+        expect(parseRunArgs(['bot1', '--route', 'r']).args.retry).toBeUndefined();
+    });
+
     test("a route's journal objective may be left to the route's name ('' until it loads)", () => {
         expect(parseRunArgs(['bot1', '--route', 'r', '--journal', '/a/j.jsonl']).args.journal).toEqual({
             objective: '',
@@ -152,10 +162,10 @@ describe('parseRunArgs --route', () => {
         [['bot1', '--route', 'a', '--route', 'b'], '--route given twice'],
         [['bot1', '--route', 'r', '--from'], '--from needs a leg name'],
         [['bot1', '--route', 'r', '--until', 'minutes:5'], '--route stops are game time: ticks:<n>, not minutes'],
-        [['bot1', 'woodcutting', '--from', 'a'], '--from and --check go with --route'],
-        [['bot1', 'woodcutting', '--check'], '--from and --check go with --route'],
-        [['bot1', '--plan', 'p.ts', '--check'], '--from and --check go with --route'],
-        [['bot1', '--plan', 'p.ts', '--from', 'a'], '--from and --check go with --route'],
+        [['bot1', 'woodcutting', '--from', 'a'], '--from, --check and --retry go with --route'],
+        [['bot1', 'woodcutting', '--check'], '--from, --check and --retry go with --route'],
+        [['bot1', '--plan', 'p.ts', '--check'], '--from, --check and --retry go with --route'],
+        [['bot1', '--plan', 'p.ts', '--from', 'a'], '--from, --check and --retry go with --route'],
         [
             ['bot1', 'woodcutting', '--journal', '/a/j.jsonl'],
             '--objective and --journal go together (--objective <title> --journal <abs path>)',

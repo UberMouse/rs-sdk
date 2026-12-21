@@ -26,7 +26,7 @@ const lines = (stdout: string, prefix: string) => stdout.split('\n').filter(l =>
 const legs = (run: TaskRun) => (run.result.legs as { leg: string; status: string }[]).map(l => [l.leg, l.status]);
 
 test(
-    'a route runs its legs back to back, stops on the failing one, resumes there, checks read-only, and a kill reports the legs so far',
+    'a route runs its legs back to back, stops on the failing one, resumes there, stops and then refuses a repeated identical failure (--retry runs it), checks read-only, and a kill reports the legs so far',
     async () => {
         const dir = mkdtempSync(join(tmpdir(), 'route-itest-'));
         const journal = join(dir, 'journal.jsonl');
@@ -76,14 +76,36 @@ test(
                     expect(j1.every(l => l.kind === 'run' && l.objective === 'smoke-route')).toBe(true);
                     expect(j1[2]!.code).toBe('plan-needs');
 
-                    // 2. the same command resumes at the failing leg, the done ones skipped
+                    // 2. the same command resumes at the failing leg, the done ones skipped; it fails the same way
+                    // again, so the route stops repeat-failure (route-failures.json, count 2)
                     const second = await runRoute(name, ROUTE, ['--journal', journal], { timeoutMs });
-                    expect(legs(second), `${JSON.stringify(second.result)}\n${second.stderr}`).toEqual([
+                    const detail2 = `${JSON.stringify(second.result)}\n${second.stderr}`;
+                    expect(legs(second), detail2).toEqual([
                         ['chop', 'skipped'],
                         ['burn', 'skipped'],
                         ['fail', 'failed'],
                     ]);
+                    expect(second.result.stop, detail2).toMatchObject({ kind: 'repeat-failure', leg: 'fail' });
+                    expect(second.result.stop.reason, detail2).toContain('failed the same way 2 times in a row');
+                    expect(second.result.stop.resume, detail2).toContain('--retry');
                     expect(second.exitCode).toBe(1);
+                    expect(journalLines()).toHaveLength(4);
+                    const ledger = join(REPO_ROOT, 'conductor/runs', name, 'route-failures.json');
+                    const failCount = () =>
+                        (JSON.parse(readFileSync(ledger, 'utf8')) as Record<string, Record<string, { count: number }>>)[
+                            'smoke-route'
+                        ]!.fail!.count;
+                    expect(failCount()).toBe(2);
+
+                    // 2b. the identical command again is refused before it acts: no LEG line, no journal line
+                    const third = await runRoute(name, ROUTE, ['--journal', journal], { timeoutMs });
+                    const detail2b = `${JSON.stringify(third.result)}\n${third.stderr}`;
+                    expect(third.result.stop, detail2b).toMatchObject({ kind: 'repeat-failure', leg: 'fail' });
+                    expect(third.result.status, detail2b).toBe('failed');
+                    expect(third.result.legs, detail2b).toEqual([]);
+                    expect(lines(third.stdout, 'LEG '), detail2b).toEqual([]);
+                    expect(lastLine(third.stdout), detail2b).toStartWith('RESULT ');
+                    expect(third.exitCode).toBe(1);
                     expect(journalLines()).toHaveLength(4);
 
                     // 3. --check acts on nothing: no run log, no move, no item change
@@ -101,6 +123,8 @@ test(
                             status: 'pending',
                             needsShort: ['1 Dragon longsword (held 0)'],
                             ok: false,
+                            blocked: 'repeat-failure',
+                            failure: { leg: 'fail', phase: 'plan-needs', count: 2 },
                         });
                         expect(check.exitCode).toBe(1);
                         expect(lines(check.stdout, 'LEG ')).toEqual([]);
@@ -113,9 +137,22 @@ test(
                         });
                         expect(after.inventory).toEqual(before.inventory);
                         expect(journalLines()).toHaveLength(4);
+                        expect(failCount()).toBe(2);
                     } finally {
                         await disconnectQuietly(sdk);
                     }
+
+                    // 3b. --retry runs the blocked leg again: its count reset, the same failure counts 1, stop failed
+                    const retried = await runRoute(name, ROUTE, ['--journal', journal, '--retry'], { timeoutMs });
+                    const detail3b = `${JSON.stringify(retried.result)}\n${retried.stderr}`;
+                    expect(retried.result.stop, detail3b).toMatchObject({
+                        kind: 'failed',
+                        leg: 'fail',
+                        code: 'plan-needs',
+                    });
+                    expect(lines(retried.stdout, 'LEG '), detail3b).toHaveLength(1);
+                    expect(journalLines()).toHaveLength(5);
+                    expect(failCount()).toBe(1);
 
                     // 4. SIGTERM, then SIGINT, mid-leg: the route RESULT with the legs so far, the killed leg journaled
                     // once, and the leg after it never started
@@ -154,5 +191,5 @@ test(
             rmSync(dir, { recursive: true, force: true });
         }
     },
-    itestTimeout({ taskMinutes: 4 * RUN_MINUTES }),
+    itestTimeout({ taskMinutes: 5 * RUN_MINUTES }),
 );

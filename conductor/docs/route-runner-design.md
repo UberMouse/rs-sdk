@@ -112,13 +112,14 @@ One process, one controller connection, one tick-rate measurement, one safe-spot
    Safety epilogue runs after a leg only when it did not end `done` or the bot is under attack (the existing
    epilogue; a clean boundary costs nothing).
 6. Stop and report on: `failed`, `stuck`, `error`, a leg `maxTicks` cap, route-level `--until` stop, `requires-unmet`,
-   `leg-incomplete`, a prep failure, a death, SIGTERM. Never skips a failed leg.
+   `leg-incomplete`, a prep failure, a death, SIGTERM. Never skips a failed leg. The same leg failing the same way twice
+   in a row (across processes) stops `repeat-failure`, and a rerun of it unchanged is refused (spec Task 8b).
 
 Total stdout stays: each leg ends with `LEG <json>` (never `RESULT`), the last line is one `RESULT <json>`:
 
 ```
 { task: 'route:<name>', status: 'done'|'failed'|'stuck'|'error'|'stopped', bot, tickMs,
-  stop: { kind: 'complete'|'failed'|'stuck'|'requires-unmet'|'leg-incomplete'|'cap'|'killed'|'prep-failed',
+  stop: { kind: 'complete'|'failed'|'stuck'|'requires-unmet'|'leg-incomplete'|'cap'|'killed'|'prep-failed'|'repeat-failure',
           leg: '<name>'|null, reason, resume: 'rerun the same command' },
   legs: [ { leg, plan, status: 'done'|'skipped'|'failed'|..., ticks, ticksIdle: 0, runId, logFile, reason,
             xpGained, timeShare, floorCheck? } ],
