@@ -68,3 +68,45 @@ test(
     },
     itestTimeout({ taskMinutes: 3 }),
 );
+
+const ARROW_SHAFT = 52;
+const FEATHER = 314;
+const BRONZE_ARROWTIPS = 39;
+const ARROWS = 15;
+
+test(
+    'fletching task assembles arrows from held parts: feathers on shafts, then arrowtips on the headless arrows, with no knife or logs',
+    async () => {
+        await withFixtureBot(
+            {
+                skills: { Fletching: 1 },
+                inventory: [
+                    { id: FEATHER, count: ARROWS },
+                    { id: ARROW_SHAFT, count: ARROWS },
+                    { id: BRONZE_ARROWTIPS, count: ARROWS },
+                ],
+            },
+            async ({ name }) => {
+                const headless = await runTask(name, 'fletching', { product: 'headless arrow', logs: 'Logs' }, [
+                    'minutes:3',
+                ]);
+                const headlessDetail = `${JSON.stringify(headless.result)}\n${headless.stderr}`;
+                expect(headless.result.status, headlessDetail).toBe('done');
+                expect(headless.result.inventoryDelta['Arrow shaft'], headlessDetail).toBe(-ARROWS);
+                expect(headless.result.inventoryDelta['Feather'], headlessDetail).toBe(-ARROWS);
+                expect(headless.result.inventoryDelta['Headless arrow'], headlessDetail).toBe(ARROWS);
+                const arrows = await runTask(name, 'fletching', { product: 'bronze arrow', logs: 'Logs' }, [
+                    'minutes:3',
+                ]);
+                const detail = `${JSON.stringify(arrows.result)}\n${arrows.stderr}`;
+                expect(arrows.result.status, detail).toBe('done');
+                expect(arrows.result.inventoryDelta['Bronze arrowtips'], detail).toBe(-ARROWS);
+                expect(arrows.result.inventoryDelta['Headless arrow'], detail).toBe(-ARROWS);
+                expect(arrows.result.inventoryDelta['Bronze arrow'], detail).toBe(ARROWS);
+                expect(arrows.result.xpGained.Fletching, detail).toBeGreaterThan(0);
+            },
+            { connect: false },
+        );
+    },
+    itestTimeout({ taskMinutes: 6 }),
+);

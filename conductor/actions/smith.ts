@@ -68,8 +68,8 @@ const NO_ORE = /you need at least|you don't have any|run out of|don't have enoug
  * The anvil interface's product buttons in columns 1-4: inventory components smithing:column1..4 (ids
  * 1119-1122 in server/content/pack/interface.pack), each slot a product in the order skill_smithing/
  * configs/smithing/smithing.inv stocks them, the same for every metal. Column 5 (ammunition, and wire,
- * nails or studs depending on the metal) is offered only for nails (smithing:column5 is 1123, slot 3 of
- * smithing_steel5 in smithing.inv): the other slots are not, and the slot 3 of the other metals is not nails
+ * nails or studs depending on the metal) is offered for nails (smithing:column5 is 1123, slot 3 of
+ * smithing_steel5 in smithing.inv) and arrowtips (slot 1 of every metal's smithing_<metal>5): the other slots are not, and the slot 3 of the other metals is not nails
  * (see BAR_ONLY). The client publishes no labels for these, so a
  * product is found by name: `name` is the op's own, `aliases` other spellings upstream accepts.
  */
@@ -92,6 +92,8 @@ const SMITHING_BUTTONS = [
     { name: 'sq shield', aliases: ['square shield'], component: 1122, slot: 2 },
     { name: 'kiteshield', aliases: [], component: 1122, slot: 3 },
     { name: 'nails', aliases: [], component: 1123, slot: 3 },
+    // Column 5 slot 1: <metal>_arrowheads, 15 a bar (stock2 of smithing_<metal>5), the item "<Metal> arrowtips".
+    { name: 'arrowtips', aliases: ['arrowheads', 'arrow tips'], component: 1123, slot: 1 },
 ] as const;
 
 /** A product only one bar makes at its button: nails are steel's (bronze's column 5 slot 3 is wire, other metals have none). */

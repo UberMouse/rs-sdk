@@ -105,6 +105,8 @@ export const PRODUCTS: Record<SmithingProduct, Product> = {
     platebody: { bars: 5, levels: [18, 33, 48, 68, 88, 99] },
     // Steel only (BAR_ONLY): smithing.dbrow [nails], 1 bar -> 2 Nails at Smithing 34; the other metals' column 5 has no nails.
     nails: { bars: 1, levels: [NEVER, NEVER, 34, NEVER, NEVER, NEVER], item: 'Nails' },
+    // smithing.dbrow [<metal>_arrowheads]: 1 bar -> 15 "<Metal> arrowtips", levelrequired 5, 20, 35, 55, 75, 90 (not the 1, 15, 30... of the arrows they make).
+    arrowtips: { bars: 1, levels: [5, 20, 35, 55, 75, 90] },
 };
 
 const FURNACE = /furnace/i;
@@ -275,6 +277,7 @@ export default defineTask({
             .join(', ')}.`,
         'Smithing needs the base Smithing level for the bar and product (checked against the engine configs), a hammer and enough bars for one product.',
         'Nails: steel bar only, 2 Nails a bar, stacked, Smithing 34.',
+        'Arrowtips: any metal, 1 bar -> 15 "<Metal> arrowtips" (the fletching task puts them on Headless arrows), Smithing 5 bronze, 20 iron, 35 steel, 55 mithril, 75 adamant, 90 rune.',
         '`onDone` "drop" applies to mode "smith" only, and is refused when the inventory already holds a copy of the product (the drop would clear it too): bank it first.',
     ],
     spots: [

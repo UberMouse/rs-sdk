@@ -537,3 +537,77 @@ describe('fletching: batches', () => {
         expect(r.sends).toEqual([USE, MAKE10]);
     });
 });
+
+describe('fletching: assembling arrows from held items', () => {
+    const HEADLESS_ID = 53;
+    const feathersOnShafts = world()
+        .skill('Fletching', 1, 0)
+        .inv('Feather', 30, { id: 314 })
+        .inv('Arrow shaft', 20, { id: SHAFT });
+    /** The inputs shrink on tick `at`, as one use of 15 would (feathers and shafts out, headless arrows in). */
+    const afterUse = (w: World, n: number) =>
+        w
+            .inv('Feather', 30 - n, { id: 314 })
+            .inv('Arrow shaft', 20 - n, { id: SHAFT })
+            .inv('Headless arrow', n, { id: HEADLESS_ID });
+
+    test('headless arrows: feathers are used on shafts until the shafts run out, with no knife or logs', async () => {
+        const r = await simulate(fletching, {
+            params: { product: 'headless arrow', logs: 'Logs', batch: 1 },
+            timeline: feathersOnShafts.series(30, (w, i) => (i < 5 ? w : i < 10 ? afterUse(w, 15) : afterUse(w, 20))),
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.result.reason).toBe('finish: out of Arrow shafts');
+        expect(r.sends.filter(m => m === 'use Feather on Arrow shaft').length).toBeGreaterThanOrEqual(2);
+        expect(r.sends.some(m => /Knife/.test(m))).toBe(false);
+    });
+
+    const arrowKit = world()
+        .skill('Fletching', 60, 100_000)
+        .inv('Adamant arrowtips', 15, { id: 1 })
+        .inv('Headless arrow', 15, { id: HEADLESS_ID });
+
+    test('adamant arrows: the tips are used on the headless arrows', async () => {
+        const r = await simulate(fletching, {
+            params: { product: 'adamant arrow', logs: 'Logs', batch: 1 },
+            timeline: arrowKit.series(30, (w, i) =>
+                i < 5 ? w : w.inv('Adamant arrowtips', 0).inv('Headless arrow', 0).inv('Adamant arrow', 15, { id: 2 }),
+            ),
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.sends[0]).toBe('use Adamant arrowtips on Headless arrow');
+        expect(r.result.reason).toBe('finish: out of adamant arrowtips');
+    });
+
+    test('a use that consumes nothing is a failed attempt, and the third in a row fails the run', async () => {
+        const r = await simulate(fletching, {
+            params: { product: 'adamant arrow', logs: 'Logs', batch: 1 },
+            timeline: arrowKit.series(120),
+        });
+        expect(r.result.status).toBe('failed');
+        expect(r.result.reason).toContain('3 attempts to make adamant arrow failed');
+    });
+
+    test('preflight: the arrow level, and both inputs, are checked before anything is sent', async () => {
+        const low = await simulate(fletching, {
+            params: { product: 'adamant arrow', logs: 'Logs', batch: 1 },
+            timeline: [arrowKit.skill('Fletching', 59, 0).build()],
+        });
+        expect(low.result.reason).toContain('preflight');
+        expect(low.sends).toEqual([]);
+        const noTips = await simulate(fletching, {
+            params: { product: 'mithril arrow', logs: 'Logs', batch: 1 },
+            timeline: [arrowKit.build()],
+        });
+        expect(noTips.result.reason).toBe(
+            'preflight: mithril arrows need mithril arrowtips and Headless arrows in the inventory',
+        );
+        const noFeathers = await simulate(fletching, {
+            params: { product: 'headless arrow', logs: 'Logs', batch: 1 },
+            timeline: [world().skill('Fletching', 1, 0).inv('Arrow shaft', 5, { id: SHAFT }).build()],
+        });
+        expect(noFeathers.result.reason).toBe(
+            'preflight: headless arrows need Feathers and Arrow shafts in the inventory',
+        );
+    });
+});

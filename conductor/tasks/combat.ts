@@ -53,6 +53,7 @@ import {
     BURY_OPTION,
     countBones,
     isBones,
+    ammoLeft,
     lootItems,
     lootKey,
     notePackFull,
@@ -73,7 +74,6 @@ import {
     targetLabel,
 } from './combat/targets';
 import {
-    ammoLeft,
     chooseTarget,
     countCast,
     dialogPage,

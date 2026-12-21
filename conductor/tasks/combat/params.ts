@@ -492,6 +492,20 @@ export interface GroundWatch {
     owned: Map<string, { count: number; entries: number }>;
     sites: Site[];
     engaged: { index: number; name: string; x: number; z: number; radius: number } | null;
+    /** Ranged ammo carried plus worn at the last look, or null before the first: what a pile may have grown by is what was fired since. */
+    ammo: number | null;
+    /** Arrows fired and not yet seen landing, by the tick of the look that saw them leave the quiver (oldest first). */
+    shots: { tick: number; count: number }[];
+    /** Owned item keys seen while another player was in view: a pile of them that grows is no longer ours. */
+    tainted: Set<string>;
 }
-export const newGroundWatch = (): GroundWatch => ({ seen: new Map(), owned: new Map(), sites: [], engaged: null });
+export const newGroundWatch = (): GroundWatch => ({
+    seen: new Map(),
+    owned: new Map(),
+    sites: [],
+    engaged: null,
+    ammo: null,
+    shots: [],
+    tainted: new Set(),
+});
 export type Ctx = TaskContext<CombatParams, CombatMemory>;

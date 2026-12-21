@@ -1844,7 +1844,7 @@
             "tree": {
                 "default": "tree",
                 "type": "string",
-                "enum": ["tree", "oak", "willow"]
+                "enum": ["tree", "oak", "willow", "maple", "yew", "magic"]
             },
             "area": {
                 "type": "object",

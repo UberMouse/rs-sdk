@@ -1,0 +1,652 @@
+{
+    "name": "ranged40-dusty-key",
+    "purpose": "Iron Man (conductor4 copy): Ranged 40 (Shortbow, Iron arrows), Dusty key held, at Falador West bank, 34k coins; start of ranged-dragons",
+    "source": {
+        "kind": "snapshot",
+        "bot": "conductor4w7"
+    },
+    "sha1": "c28f77bbe2d83501d878a67c01db2305cbdfab61",
+    "createdAt": "2026-12-20T22:29:27.877Z",
+    "saveVersion": 10,
+    "summary": {
+        "position": {
+            "x": 2947,
+            "z": 3370,
+            "level": 0
+        },
+        "levels": {
+            "Attack": 99,
+            "Defence": 89,
+            "Strength": 99,
+            "Hitpoints": 93,
+            "Ranged": 41,
+            "Prayer": 84,
+            "Magic": 45,
+            "Cooking": 99,
+            "Woodcutting": 99,
+            "Fletching": 99,
+            "Fishing": 99,
+            "Firemaking": 99,
+            "Crafting": 85,
+            "Smithing": 87,
+            "Mining": 99,
+            "Herblore": 57,
+            "Agility": 99,
+            "Thieving": 99,
+            "Slayer": 64,
+            "Runecraft": 99
+        },
+        "inventory": [
+            {
+                "id": 995,
+                "name": "coins",
+                "count": 34199
+            },
+            {
+                "id": 841,
+                "name": "shortbow",
+                "count": 1
+            },
+            {
+                "id": 772,
+                "name": "dramen_staff",
+                "count": 1
+            },
+            {
+                "id": 1591,
+                "name": "jail_key",
+                "count": 1
+            },
+            {
+                "id": 1590,
+                "name": "dusty_key",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 4155,
+                "name": "slayer_gem",
+                "count": 1
+            }
+        ],
+        "worn": [
+            {
+                "id": 1301,
+                "name": "adamant_longsword",
+                "count": 1
+            },
+            {
+                "id": 1121,
+                "name": "mithril_platebody",
+                "count": 1
+            },
+            {
+                "id": 1071,
+                "name": "mithril_platelegs",
+                "count": 1
+            },
+            {
+                "id": 884,
+                "name": "iron_arrow",
+                "count": 671
+            }
+        ],
+        "bank": [
+            {
+                "id": 1925,
+                "name": "bucket_empty",
+                "count": 1
+            },
+            {
+                "id": 1205,
+                "name": "bronze_dagger",
+                "count": 1
+            },
+            {
+                "id": 841,
+                "name": "shortbow",
+                "count": 1
+            },
+            {
+                "id": 882,
+                "name": "bronze_arrow",
+                "count": 25
+            },
+            {
+                "id": 556,
+                "name": "airrune",
+                "count": 5545
+            },
+            {
+                "id": 558,
+                "name": "mindrune",
+                "count": 15
+            },
+            {
+                "id": 555,
+                "name": "waterrune",
+                "count": 12
+            },
+            {
+                "id": 557,
+                "name": "earthrune",
+                "count": 20837
+            },
+            {
+                "id": 559,
+                "name": "bodyrune",
+                "count": 2
+            },
+            {
+                "id": 590,
+                "name": "tinderbox",
+                "count": 3
+            },
+            {
+                "id": 303,
+                "name": "net",
+                "count": 1
+            },
+            {
+                "id": 323,
+                "name": "burntfish1",
+                "count": 4
+            },
+            {
+                "id": 315,
+                "name": "shrimp",
+                "count": 8
+            },
+            {
+                "id": 321,
+                "name": "raw_anchovies",
+                "count": 6
+            },
+            {
+                "id": 333,
+                "name": "trout",
+                "count": 15
+            },
+            {
+                "id": 314,
+                "name": "feather",
+                "count": 78
+            },
+            {
+                "id": 309,
+                "name": "fly_fishing_rod",
+                "count": 1
+            },
+            {
+                "id": 292,
+                "name": "baxtorian_book_waterfall_quest",
+                "count": 1
+            },
+            {
+                "id": 294,
+                "name": "glarials_pebble_waterfall_quest",
+                "count": 1
+            },
+            {
+                "id": 361,
+                "name": "tuna",
+                "count": 55
+            },
+            {
+                "id": 552,
+                "name": "amulet_of_ghostspeak",
+                "count": 1
+            },
+            {
+                "id": 1474,
+                "name": "black_bead",
+                "count": 3
+            },
+            {
+                "id": 1470,
+                "name": "red_bead",
+                "count": 1
+            },
+            {
+                "id": 1472,
+                "name": "yellow_bead",
+                "count": 1
+            },
+            {
+                "id": 2952,
+                "name": "dagger_wolfbane",
+                "count": 1
+            },
+            {
+                "id": 1436,
+                "name": "blankrune",
+                "count": 41
+            },
+            {
+                "id": 1265,
+                "name": "bronze_pickaxe",
+                "count": 1
+            },
+            {
+                "id": 359,
+                "name": "raw_tuna",
+                "count": 309
+            },
+            {
+                "id": 1521,
+                "name": "oak_logs",
+                "count": 2
+            },
+            {
+                "id": 1519,
+                "name": "willow_logs",
+                "count": 13
+            },
+            {
+                "id": 52,
+                "name": "arrow_shaft",
+                "count": 1275
+            },
+            {
+                "id": 1779,
+                "name": "flax",
+                "count": 25
+            },
+            {
+                "id": 1735,
+                "name": "shears",
+                "count": 1
+            },
+            {
+                "id": 1759,
+                "name": "ball_of_wool",
+                "count": 18
+            },
+            {
+                "id": 1777,
+                "name": "bow_string",
+                "count": 264
+            },
+            {
+                "id": 847,
+                "name": "willow_longbow",
+                "count": 472
+            },
+            {
+                "id": 1353,
+                "name": "steel_axe",
+                "count": 3
+            },
+            {
+                "id": 58,
+                "name": "unstrung_willow_longbow",
+                "count": 4
+            },
+            {
+                "id": 1438,
+                "name": "air_talisman",
+                "count": 1
+            },
+            {
+                "id": 1440,
+                "name": "earth_talisman",
+                "count": 1
+            },
+            {
+                "id": 1755,
+                "name": "chisel",
+                "count": 1
+            },
+            {
+                "id": 2357,
+                "name": "gold_bar",
+                "count": 4
+            },
+            {
+                "id": 233,
+                "name": "pestle_and_mortar",
+                "count": 1
+            },
+            {
+                "id": 677,
+                "name": "tray_empty",
+                "count": 1
+            },
+            {
+                "id": 670,
+                "name": "specimen_brush",
+                "count": 4
+            },
+            {
+                "id": 863,
+                "name": "iron_knife",
+                "count": 3
+            },
+            {
+                "id": 676,
+                "name": "trowel",
+                "count": 1
+            },
+            {
+                "id": 691,
+                "name": "level1certificate",
+                "count": 1
+            },
+            {
+                "id": 669,
+                "name": "specimen_jar",
+                "count": 1
+            },
+            {
+                "id": 692,
+                "name": "level2certificate",
+                "count": 1
+            },
+            {
+                "id": 711,
+                "name": "digsitebook",
+                "count": 1
+            },
+            {
+                "id": 407,
+                "name": "oystershell",
+                "count": 1
+            },
+            {
+                "id": 693,
+                "name": "level3certificate",
+                "count": 1
+            },
+            {
+                "id": 2349,
+                "name": "bronze_bar",
+                "count": 13
+            },
+            {
+                "id": 1931,
+                "name": "pot_empty",
+                "count": 1
+            },
+            {
+                "id": 1935,
+                "name": "jug_empty",
+                "count": 1
+            },
+            {
+                "id": 2351,
+                "name": "iron_bar",
+                "count": 4
+            },
+            {
+                "id": 1734,
+                "name": "thread",
+                "count": 4
+            },
+            {
+                "id": 1277,
+                "name": "bronze_sword",
+                "count": 1
+            },
+            {
+                "id": 28,
+                "name": "insect_repellent",
+                "count": 1
+            },
+            {
+                "id": 32,
+                "name": "lit_black_candle",
+                "count": 1
+            },
+            {
+                "id": 2309,
+                "name": "bread",
+                "count": 1
+            },
+            {
+                "id": 15,
+                "name": "holy_table_napkin",
+                "count": 1
+            },
+            {
+                "id": 16,
+                "name": "magic_whistle",
+                "count": 1
+            },
+            {
+                "id": 17,
+                "name": "grail_bell",
+                "count": 1
+            },
+            {
+                "id": 35,
+                "name": "excalibur",
+                "count": 1
+            },
+            {
+                "id": 298,
+                "name": "baxtorian_key_waterfall_quest",
+                "count": 1
+            },
+            {
+                "id": 297,
+                "name": "glarials_urn_empty_waterfall_quest",
+                "count": 1
+            },
+            {
+                "id": 1601,
+                "name": "diamond",
+                "count": 2
+            },
+            {
+                "id": 299,
+                "name": "mithril_seed",
+                "count": 40
+            },
+            {
+                "id": 954,
+                "name": "rope",
+                "count": 1
+            },
+            {
+                "id": 1351,
+                "name": "bronze_axe",
+                "count": 1
+            },
+            {
+                "id": 563,
+                "name": "lawrune",
+                "count": 1
+            },
+            {
+                "id": 2887,
+                "name": "elemental_workshop_key",
+                "count": 1
+            },
+            {
+                "id": 946,
+                "name": "knife",
+                "count": 1
+            },
+            {
+                "id": 2886,
+                "name": "elemental_workshop_shield_book",
+                "count": 1
+            },
+            {
+                "id": 2888,
+                "name": "elemental_workshop_lava_bowl",
+                "count": 1
+            },
+            {
+                "id": 2890,
+                "name": "elemental_shield",
+                "count": 1
+            },
+            {
+                "id": 2347,
+                "name": "hammer",
+                "count": 1
+            },
+            {
+                "id": 1733,
+                "name": "needle",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 184
+            },
+            {
+                "id": 1271,
+                "name": "adamant_pickaxe",
+                "count": 1
+            },
+            {
+                "id": 383,
+                "name": "raw_shark",
+                "count": 7
+            },
+            {
+                "id": 311,
+                "name": "harpoon",
+                "count": 1
+            }
+        ],
+        "varps": {
+            "4": -1,
+            "5": 10,
+            "9": -1,
+            "13": -1,
+            "14": 7,
+            "16": 45518153,
+            "20": 1939801911,
+            "21": -1632110243,
+            "22": 899626710,
+            "23": 217525372,
+            "24": -2145518660,
+            "25": 290981674,
+            "28": -1,
+            "59": -1,
+            "63": 6,
+            "64": 53300553,
+            "65": 10,
+            "66": 524286,
+            "80": 4,
+            "101": 24,
+            "107": 5,
+            "122": 7,
+            "131": 9,
+            "133": 158,
+            "134": 37183,
+            "147": 6,
+            "152": 1,
+            "160": 2,
+            "166": 2,
+            "168": 2,
+            "169": 2,
+            "181": -1,
+            "209": -1,
+            "264": 6,
+            "275": -1,
+            "277": -1,
+            "281": 1000,
+            "299": 1073918,
+            "300": 1000,
+            "302": 61,
+            "303": 4,
+            "346": 2587,
+            "367": -1,
+            "394": 41,
+            "395": 48
+        },
+        "ironman": {
+            "eligible": true,
+            "reason": "none"
+        }
+    }
+}

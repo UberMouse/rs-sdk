@@ -17,6 +17,9 @@ const TREES = {
     tree: { pattern: /^tree$/i, level: 1, logs: /^Logs$/i },
     oak: { pattern: /^oak( tree)?$/i, level: 15, logs: /^Oak logs$/i },
     willow: { pattern: /^willow( tree)?$/i, level: 30, logs: /^Willow logs$/i },
+    maple: { pattern: /^maple( tree)?$/i, level: 45, logs: /^Maple logs$/i },
+    yew: { pattern: /^yew( tree)?$/i, level: 60, logs: /^Yew logs$/i },
+    magic: { pattern: /^magic( tree)?$/i, level: 75, logs: /^Magic logs$/i },
 } as const;
 
 const AXE = /(^|\s)axe$/i;
@@ -42,7 +45,7 @@ const STEP_TIMEOUT_MS = 300_000;
 
 const Params = z.object({
     tree: z
-        .enum(['tree', 'oak', 'willow'])
+        .enum(['tree', 'oak', 'willow', 'maple', 'yew', 'magic'])
         .default('tree')
         .describe('The kind of tree to chop; only that kind is chopped, and only its logs are dropped by `onFull`.'),
     area: AreaSchema.optional().describe(
@@ -114,6 +117,8 @@ export default defineTask({
     ],
     spots: [
         'Verified: Lumbridge trees, `area` {x:3195,z:3220,radius:12}.',
+        'Magic trees at Seers (2698,3396-3398 and 2690-2696,3423-3427), `area` {x:2698,z:3412,radius:26}; Seers bank is the nearest.',
+        'Maple and yew: sites are listed in wiki/resources/tree/maple.md and yew.md, none verified yet.',
         'Unverified: Varrock oaks at (3190,3458); Draynor willows at (3087,3235), with dark wizards nearby.',
     ],
     params: Params,

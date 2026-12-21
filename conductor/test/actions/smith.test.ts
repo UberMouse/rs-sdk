@@ -101,7 +101,7 @@ describe('smith', () => {
         expect(smithingButton('swor')).toBeUndefined();
     });
 
-    test("other spellings resolve to the op's own name; column 5 offers nails only", () => {
+    test("other spellings resolve to the op's own name; column 5 offers nails and arrowtips only", () => {
         expect(smithingProduct('Square shield')).toBe('sq shield');
         expect(smithingProduct('two handed sword')).toBe('2h sword');
         expect(smithingProduct('Two-handed sword')).toBe('2h sword');
@@ -109,8 +109,10 @@ describe('smith', () => {
         expect(smithingProduct('Kite shield')).toBe('kiteshield');
         // Column 5 differs by metal (wire, nails, studs): only nails (slot 3 of smithing:column5) are offered.
         expect(smithingButton('Nails')).toMatchObject({ component: 1123, slot: 3 });
-        for (const p of ['arrowheads', 'dart tips', 'throwing knives', 'studs'])
-            expect(smithingButton(p)).toBeUndefined();
+        // Slot 1 of column 5 is every metal's arrowheads.
+        expect(smithingButton('Arrow tips')).toMatchObject({ name: 'arrowtips', component: 1123, slot: 1 });
+        expect(smithingProduct('arrowheads')).toBe('arrowtips');
+        for (const p of ['dart tips', 'throwing knives', 'studs']) expect(smithingButton(p)).toBeUndefined();
     });
 
     test('needs an item named exactly Hammer, the bar asked for and a product it knows, before sending anything', async () => {

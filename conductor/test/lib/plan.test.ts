@@ -301,10 +301,10 @@ describe('phase and definePlan', () => {
 
     test("phase type-checks params against the task's schema", () => {
         const ok = phase(woodcutting, { tree: 'oak', onFull: 'stop', area: { x: 3195, z: 3220, radius: 12 } });
-        // @ts-expect-error: woodcutting has no maple tree
-        const bad = phase(woodcutting, { tree: 'maple' });
+        // @ts-expect-error: woodcutting has no cedar tree
+        const bad = phase(woodcutting, { tree: 'cedar' });
         expect(ok.task).toBe(woodcutting);
-        expect(bad.params).toEqual({ tree: 'maple' });
+        expect(bad.params).toEqual({ tree: 'cedar' });
     });
 
     test('definePlan refuses no phases, a bad name and a phase name used twice', () => {

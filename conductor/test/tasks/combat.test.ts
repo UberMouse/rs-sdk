@@ -7,6 +7,7 @@ import { withoutInterim } from '../paths';
 import type { StopCondition } from '../../lib/stop';
 import { stepBudgetTicks } from '../../lib/task';
 import combat, { AFTER_WALK_TICKS, ATTACK_RETRY_TICKS, KILL_LOOT_WINDOW_TICKS } from '../../tasks/combat';
+import { lootItems } from '../../tasks/combat/loot';
 import { consume, walking } from '../react';
 import { simulate, type Simulation, logged } from '../simulate';
 import { type World, world } from '../world';
@@ -945,17 +946,39 @@ const BOW_STYLES = [
 const ARROW = 'Bronze arrow';
 const BOW_PARAMS = { ...PARAMS, skill: 'Ranged', weapon: 'Shortbow', ammo: ARROW };
 const wield = { options: [{ text: 'Wield', opIndex: 2 }] };
+/**
+ * The archer's world on tick `i` while the pile of its own arrows under the chicken at `at` grows by `grow` arrows
+ * (one arrow fired for each, unless `extra` more land than were fired): one arrow, then `1 + grow`.
+ */
+const growingPileWorld = (i: number, at: number, extra = 0): World => {
+    const pile = (w: World, n: number) => w.ground(ARROW, at, COOP.z, n, { id: 882 });
+    if (i === 0) return chickenAt(archerAlone(5), at);
+    if (i < 3) return chickenAt(archerAlone(4).fighting(CHICKEN), at);
+    if (i < 5) return pile(chickenAt(archerAlone(3).fighting(CHICKEN), at), 1);
+    if (i < 7) return pile(chickenAt(archerAlone(2).fighting(CHICKEN), at), 2 + extra);
+    if (i < 12) return pile(archerAlone(2), 2 + extra);
+    return archerAlone(2, 3);
+};
+
+// The pile of the bot's own arrows under the chicken grows with every shot; the chicken dies on tick 7.
+const growingPile = (other: 'none' | 'now' | 'earlier', extra = 0) =>
+    base.series(60, (_, i) => {
+        const w = growingPileWorld(i, COOP.x + 2, extra);
+        // "earlier": a bystander is in view for one look only, while the pile is the bot's and small.
+        return other === 'now' || (other === 'earlier' && i === 4) ? w.otherPlayer('Bystander') : w;
+    });
+
 /** The archer with no chicken around. */
 const archerAlone = (arrows: number, carriedArrows = 0) => {
     let w = base
         .skill('Ranged', 1, 0)
-        .combatStyle(0, BOW_STYLES)
+        .combatStyle(1, BOW_STYLES)
         .equipment({ name: 'Shortbow' }, ...(arrows > 0 ? [{ name: ARROW, count: arrows }] : []));
     if (carriedArrows > 0) w = w.inv(ARROW, carriedArrows, wield);
     return w;
 };
 const archer = (arrows: number, carriedArrows = 0) => {
-    let w = chickenAt(base.skill('Ranged', 1, 0).combatStyle(0, BOW_STYLES)).equipment(
+    let w = chickenAt(base.skill('Ranged', 1, 0).combatStyle(1, BOW_STYLES)).equipment(
         { name: 'Shortbow' },
         ...(arrows > 0 ? [{ name: ARROW, count: arrows }] : []),
     );
@@ -969,10 +992,10 @@ const shot = (w: World, n = 20, killAt = 6, fightAt = 2) =>
 
 describe('combat: Ranged', () => {
     test('wields the bow and the arrows, then attacks as for melee', async () => {
-        const carrying = chickenAt(base.skill('Ranged', 1, 0).combatStyle(0, BOW_STYLES))
+        const carrying = chickenAt(base.skill('Ranged', 1, 0).combatStyle(1, BOW_STYLES))
             .inv('Shortbow', 1, wield)
             .inv(ARROW, 200, wield);
-        const bowWorn = chickenAt(base.skill('Ranged', 1, 0).combatStyle(0, BOW_STYLES))
+        const bowWorn = chickenAt(base.skill('Ranged', 1, 0).combatStyle(1, BOW_STYLES))
             .equipment({ name: 'Shortbow' })
             .inv(ARROW, 200, wield);
         const r = await simulate(combat, {
@@ -985,15 +1008,15 @@ describe('combat: Ranged', () => {
         expect(r.steps).toEqual(['equip', 'fight']);
     });
 
-    test('sets the ranged style that trains Ranged', async () => {
+    test('sets the Rapid style for Ranged (a tick faster, same XP per hit)', async () => {
         const r = await simulate(combat, {
             params: BOW_PARAMS,
             timeline: shot(archer(50).combatStyle(2, BOW_STYLES)).map((s, i) =>
-                i >= 1 ? world(s).combatStyle(0, BOW_STYLES).build() : s,
+                i >= 1 ? world(s).combatStyle(1, BOW_STYLES).build() : s,
             ),
             stops: xp(100, 'Ranged'),
         });
-        expect(r.sends).toEqual(['combat style Accurate', ATTACK]);
+        expect(r.sends).toEqual(['combat style Rapid', ATTACK]);
     });
 
     test('with no arrows left the run fails, naming the ammo', async () => {
@@ -1039,19 +1062,121 @@ describe('combat: Ranged', () => {
     test('arrows on the ground are looted before giving up, then wielded again', async () => {
         const r = await simulate(combat, {
             params: { ...BOW_PARAMS, loot: [ARROW] },
-            // The last arrow is shot on tick 1 and lands beside the chicken, which dies on tick 3; the pickup lands on tick 6.
+            // The last arrow is shot on tick 6 and lands beside the chicken, which dies on tick 8; the pickup lands on tick 11.
             timeline: base.series(60, (_, i) => {
                 const at = COOP.x + 2;
-                if (i === 0) return chickenAt(archerAlone(1), at);
-                if (i < 3) return chickenAt(archerAlone(0).fighting(CHICKEN), at);
-                if (i < 6) return archerAlone(0).ground(ARROW, at, COOP.z, 3, { id: 882 });
-                return i < 8 ? archerAlone(0, 3) : archerAlone(3);
+                if (i < 2) return chickenAt(archerAlone(1), at);
+                if (i < 6) return chickenAt(archerAlone(1).fighting(CHICKEN), at);
+                if (i < 8) return chickenAt(archerAlone(0).fighting(CHICKEN), at);
+                if (i < 11) return archerAlone(0).ground(ARROW, at, COOP.z, 1, { id: 882 });
+                return i < 13 ? archerAlone(0, 1) : archerAlone(1);
             }),
         });
         expect(r.sends).toContain(`take ${ARROW}`);
         expect(r.sends).toContain(`Wield ${ARROW}`);
         expect(r.sends.indexOf(`take ${ARROW}`)).toBeLessThan(r.sends.indexOf(`Wield ${ARROW}`));
         expect(r.result.reason).toBe('fight: no free reachable Chicken in the area');
+    });
+
+    test("a pile of the bot's own arrows that grew under the target is still looted", async () => {
+        const r = await simulate(combat, { params: { ...BOW_PARAMS, loot: [ARROW] }, timeline: growingPile('none') });
+        expect(r.sends).toContain(`take ${ARROW}`);
+    });
+
+    test('a growing pile of arrows with another player in view is not looted', async () => {
+        const r = await simulate(combat, { params: { ...BOW_PARAMS, loot: [ARROW] }, timeline: growingPile('now') });
+        expect(r.sends).not.toContain(`take ${ARROW}`);
+    });
+
+    test('a pile that grew after another player was in view is not looted', async () => {
+        const r = await simulate(combat, {
+            params: { ...BOW_PARAMS, loot: [ARROW] },
+            timeline: growingPile('earlier'),
+        });
+        expect(r.sends).not.toContain(`take ${ARROW}`);
+    });
+
+    test('a pile that grew by more arrows than the bot fired is not looted', async () => {
+        const r = await simulate(combat, {
+            params: { ...BOW_PARAMS, loot: [ARROW] },
+            timeline: growingPile('none', 3),
+        });
+        expect(r.sends).not.toContain(`take ${ARROW}`);
+    });
+
+    test('a pile first seen with another player in view is not looted, though it later grows by arrows fired', async () => {
+        const r = await simulate(combat, {
+            params: { ...BOW_PARAMS, loot: [ARROW] },
+            timeline: base.series(60, (_, i) => {
+                const w = growingPileWorld(i, COOP.x + 2);
+                return i === 3 ? w.otherPlayer('Bystander') : w;
+            }),
+        });
+        expect(r.sends).not.toContain(`take ${ARROW}`);
+    });
+
+    test('a pile first seen bigger than the arrows fired since the last look is not looted', async () => {
+        const r = await simulate(combat, {
+            params: { ...BOW_PARAMS, loot: [ARROW] },
+            timeline: base.series(60, (_, i) => {
+                const at = COOP.x + 2;
+                const pile = (w: World, n: number) => w.ground(ARROW, at, COOP.z, n, { id: 882 });
+                if (i === 0) return chickenAt(archerAlone(5), at);
+                if (i < 3) return chickenAt(archerAlone(4).fighting(CHICKEN), at);
+                if (i < 7) return pile(chickenAt(archerAlone(3).fighting(CHICKEN), at), 4);
+                if (i < 12) return pile(archerAlone(3), 4);
+                return archerAlone(3, 4);
+            }),
+        });
+        expect(r.sends).not.toContain(`take ${ARROW}`);
+    });
+
+    test('a pile first seen as two entries is not looted, though its size matches the arrows fired', async () => {
+        const r = await simulate(combat, {
+            params: { ...BOW_PARAMS, loot: [ARROW] },
+            timeline: base.series(60, (_, i) => {
+                const at = COOP.x + 2;
+                const pile = (w: World) =>
+                    w.ground(ARROW, at, COOP.z, 1, { id: 882 }).ground(ARROW, at, COOP.z, 1, { id: 882 });
+                if (i === 0) return chickenAt(archerAlone(5), at);
+                if (i < 3) return chickenAt(archerAlone(4).fighting(CHICKEN), at);
+                if (i < 7) return pile(chickenAt(archerAlone(3).fighting(CHICKEN), at));
+                if (i < 12) return pile(archerAlone(3));
+                return archerAlone(3, 3);
+            }),
+        });
+        expect(r.sends).not.toContain(`take ${ARROW}`);
+    });
+
+    test('an arrow pile in a state newer than the last look (the fallback) is not looted, other items are', () => {
+        const at = COOP.x + 2;
+        const state = archerAlone(4)
+            .ground(ARROW, at, COOP.z, 1, { id: 882 })
+            .ground('Feather', at, COOP.z, 1, { id: 314 })
+            .build();
+        const memory = { ...combat.memory!(), lootSkipped: new Map() };
+        memory.ground.sites.push({ x: at, z: COOP.z, radius: 1, tick: state.tick });
+        const params = { ...BOW_PARAMS, loot: [ARROW, 'Feather'] };
+        const ctx = { params, memory, state: () => state, inventoryFull: () => false } as never;
+        expect(lootItems(ctx).map(i => i.name)).toEqual(['Feather']);
+    });
+
+    test('a pile that grows with no fight or kill beside it is not looted', async () => {
+        const r = await simulate(combat, {
+            params: { ...BOW_PARAMS, loot: [ARROW] },
+            // The pile is first seen beside the chicken, then the chicken stands 4 tiles off when the pile grows.
+            timeline: base.series(60, (_, i) => {
+                const at = COOP.x + 2;
+                const pile = (w: World, n: number) => w.ground(ARROW, at, COOP.z, n, { id: 882 });
+                if (i === 0) return chickenAt(archerAlone(5), at);
+                if (i < 3) return chickenAt(archerAlone(4).fighting(CHICKEN), at);
+                if (i < 5) return pile(chickenAt(archerAlone(3).fighting(CHICKEN), at), 1);
+                if (i < 7) return pile(chickenAt(archerAlone(2).fighting(CHICKEN), at + 4), 2);
+                if (i < 12) return pile(archerAlone(2), 2);
+                return archerAlone(2, 3);
+            }),
+        });
+        expect(r.sends).not.toContain(`take ${ARROW}`);
     });
 
     test('carried arrows are wielded on top of a worn stack', async () => {

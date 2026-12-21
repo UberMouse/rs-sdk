@@ -407,6 +407,14 @@ export const AREAS: readonly Area[] = [
         parent: 'kandarin',
         rects: [{ x1: 2690, z1: 3460, x2: 2745, z2: 3512 }],
     },
+    // The magic trees south of Seers' Village: two groups, (2698-2705, 3396-3398) and (2690-2696, 3423-3427). With no
+    // area of their own they joined every other tree in Kandarin in one site whose centre (2687, 3492) is no tree.
+    {
+        id: 'seers-magic-trees',
+        name: "Magic trees south of Seers' Village",
+        parent: 'kandarin',
+        rects: [{ x1: 2686, z1: 3390, x2: 2710, z2: 3430 }],
+    },
     {
         id: 'seers-village-bank',
         name: "Seers' Village bank",

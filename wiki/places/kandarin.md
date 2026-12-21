@@ -152,7 +152,7 @@
 | `tree:kandarin:57` | (2601, 3179) | (2601, 3179) | `{ x: 2601, z: 3179, radius: 3 }` | [normal](../resources/tree/normal.md) 1 | no | no | - | - |
 | `tree:kandarin:58` | (2607, 3348) | x 2604-2611, z 3346-3351 | `{ x: 2608, z: 3349, radius: 8 }` | [normal](../resources/tree/normal.md) 2, [oak](../resources/tree/oak.md) 1 | no | no | - | - |
 | `tree:kandarin:59` | (2605, 3189) | (2605, 3189) | `{ x: 2605, z: 3189, radius: 3 }` | [normal](../resources/tree/normal.md) 1 | no | no | - | - |
-| `tree:kandarin:60` | (2687, 3491) | x 2608-2763, z 3291-3702 | `{ x: 2686, z: 3497, radius: 224 }` | [magic](../resources/tree/magic.md) 7, [maple](../resources/tree/maple.md) 79, [normal](../resources/tree/normal.md) 970, [oak](../resources/tree/oak.md) 155, [willow](../resources/tree/willow.md) 30, [yew](../resources/tree/yew.md) 4 | no | yes | - | - |
+| `tree:kandarin:60` | (2687, 3495) | x 2608-2763, z 3291-3702 | `{ x: 2686, z: 3497, radius: 224 }` | [maple](../resources/tree/maple.md) 79, [normal](../resources/tree/normal.md) 931, [oak](../resources/tree/oak.md) 147, [willow](../resources/tree/willow.md) 30, [yew](../resources/tree/yew.md) 4 | no | yes | - | - |
 | `tree:kandarin:61` | (2626, 3179) | x 2617-2634, z 3171-3184 | `{ x: 2626, z: 3178, radius: 15 }` | [normal](../resources/tree/normal.md) 10 | no | no | - | - |
 | `tree:kandarin:62` | (2627, 3083) | x 2624-2629, z 3080-3086 | `{ x: 2627, z: 3083, radius: 8 }` | [normal](../resources/tree/normal.md) 1, [oak](../resources/tree/oak.md) 1 | no | no | - | - |
 | `tree:kandarin:63` | (2627, 3108) | x 2624-2630, z 3099-3118 | `{ x: 2627, z: 3109, radius: 14 }` | [normal](../resources/tree/normal.md) 3, [oak](../resources/tree/oak.md) 2 | no | no | - | - |
@@ -227,7 +227,6 @@
 | Site | Centre | Box | Area to copy | Counts | F2P | Multiway | Wilderness | Requires |
 |---|---|---|---|---|---|---|---|---|
 | `flax:kandarin:0` | (2626, 3634) | x 2614-2641, z 3625-3643 | `{ x: 2628, z: 3634, radius: 20 }` | [flax](../resources/flax/flax.md) 18 | no | no | - | - |
-| `flax:kandarin:1` | (2702, 3396) | x 2700-2703, z 3396 | `{ x: 2702, z: 3396, radius: 5 }` | [flax](../resources/flax/flax.md) 3 | no | no | - | - |
 
 ## Monsters
 
@@ -420,29 +419,23 @@
 | `connector:kandarin:53` | (2677, 3087) L1 | (2677, 3087) L1 | `{ x: 2677, z: 3087, radius: 3, level: 1 }` | Ladder 1 | down (2676, 3087) by Climb-down | no | no | - | - |
 | `connector:kandarin:54` | (2677, 3405) | (2677, 3405) | `{ x: 2677, z: 3405, radius: 3 }` | Ladder 1 | down (2677, 9804) by Climb-down | no | no | - | - |
 | `connector:kandarin:55` | (2696, 3282) | (2696, 3282) | `{ x: 2696, z: 3282, radius: 3 }` | Ladder 1 | down (2696, 9683) by Climb-down | no | no | - | - |
-| `connector:kandarin:56` | (2699, 3405) L2 | (2699, 3405) L2 | `{ x: 2699, z: 3405, radius: 3, level: 2 }` | Ladder 1 | up (2698, 3405) L3 by Climb-up | no | no | - | - |
-| `connector:kandarin:57` | (2699, 3405) L3 | (2699, 3405) L3 | `{ x: 2699, z: 3405, radius: 3, level: 3 }` | Ladder 1 | down (2698, 3405) L2 by Climb-down | no | no | - | unreached |
-| `connector:kandarin:58` | (2701, 3408) | (2701, 3408) | `{ x: 2701, z: 3408, radius: 3 }` | Ladder 1 | up (2700, 3408) L1 by Climb-up | no | no | - | - |
-| `connector:kandarin:59` | (2701, 3408) L1 | (2701, 3408) L1 | `{ x: 2701, z: 3408, radius: 3, level: 1 }` | Ladder 1 | down (2700, 3408) by Climb-down | no | no | - | - |
-| `connector:kandarin:60` | (2704, 3403) L1 | (2704, 3403) L1 | `{ x: 2704, z: 3403, radius: 3, level: 1 }` | Ladder 1 | up (2703, 3403) L2 by Climb-up | no | no | - | - |
-| `connector:kandarin:61` | (2704, 3403) L2 | (2704, 3403) L2 | `{ x: 2704, z: 3403, radius: 3, level: 2 }` | Ladder 1 | down (2703, 3403) L1 by Climb-down | no | no | - | - |
-| `connector:kandarin:62` | (2724, 3374) | (2724, 3374) | `{ x: 2724, z: 3374, radius: 3 }` | Staircase 1 | down (2727, 9774) by Climb-down | no | no | - | Legends Quest at stage 50 |
-| `connector:kandarin:63` | (2737, 3582) | (2737, 3582) | `{ x: 2737, z: 3582, radius: 3 }` | Ladder 1 | up (2736, 3582) L1 by Climb-up | no | no | - | - |
-| `connector:kandarin:64` | (2737, 3582) L1 | (2737, 3582) L1 | `{ x: 2737, z: 3582, radius: 3, level: 1 }` | Ladder 1 | down (2736, 3582) by Climb-down | no | no | - | - |
-| `connector:kandarin:65` | (2746, 3460) | (2746, 3460) | `{ x: 2746, z: 3460, radius: 3 }` | Staircase 1 | up (2745, 3461) L1 by Climb-up | no | no | - | - |
-| `connector:kandarin:66` | (2746, 3461) L1 | (2746, 3461) L1 | `{ x: 2746, z: 3461, radius: 3, level: 1 }` | Staircase 1 | down (2746, 3462) by Climb-down | no | no | - | - |
-| `connector:kandarin:67` | (2747, 3493) | (2747, 3493) | `{ x: 2747, z: 3493, radius: 3 }` | Ladder 1 | up (2746, 3493) L1 by Climb-up | no | no | - | - |
-| `connector:kandarin:68` | (2747, 3493) L1 | (2747, 3493) L1 | `{ x: 2747, z: 3493, radius: 3, level: 1 }` | Ladder 1 | down (2746, 3493) by Climb-down | no | no | - | - |
-| `connector:kandarin:69` | (2749, 3491) L1 | (2749, 3491) L1 | `{ x: 2749, z: 3491, radius: 3, level: 1 }` | Ladder 1 | up (2748, 3491) L2 by Climb-up | no | no | - | - |
-| `connector:kandarin:70` | (2749, 3491) L2 | (2749, 3491) L2 | `{ x: 2749, z: 3491, radius: 3, level: 2 }` | Ladder 1 | down (2748, 3491) L1 by Climb-down | no | no | - | - |
-| `connector:kandarin:71` | (2750, 3510) | (2750, 3510) | `{ x: 2750, z: 3510, radius: 3 }` | Staircase 1 | up (2750, 3513) L1 by Climb-up | no | no | - | - |
-| `connector:kandarin:72` | (2750, 3511) L1 | (2750, 3511) L1 | `{ x: 2750, z: 3511, radius: 3, level: 1 }` | Staircase 1 | down (2750, 3509) by Climb-down | no | no | - | - |
-| `connector:kandarin:73` | (2767, 3491) L1 | (2767, 3491) L1 | `{ x: 2767, z: 3491, radius: 3, level: 1 }` | Ladder 1 | up (2766, 3491) L2 by Climb-up | no | no | - | - |
-| `connector:kandarin:74` | (2767, 3491) L2 | (2767, 3491) L2 | `{ x: 2767, z: 3491, radius: 3, level: 2 }` | Ladder 1 | down (2766, 3491) L1 by Climb-down | no | no | - | - |
-| `connector:kandarin:75` | (2773, 3234) | (2773, 3234) | `{ x: 2773, z: 3234, radius: 3 }` | Gangplank 1 | up (2775, 3234) L1 by Cross | no | no | - | 30 coins or The Grand Tree done |
-| `connector:kandarin:76` | (2774, 3234) L1 | (2774, 3234) L1 | `{ x: 2774, z: 3234, radius: 3, level: 1 }` | Gangplank 1 | down (2772, 3234) by Cross | no | no | - | 30 coins or The Grand Tree done |
-| `connector:kandarin:77` | (2776, 3234) | (2776, 3234) | `{ x: 2776, z: 3234, radius: 3 }` | Ship's ladder 1 | up (2776, 3235) L1 by Climb-up | no | no | - | 30 coins or The Grand Tree done |
-| `connector:kandarin:78` | (2776, 3234) L1 | (2776, 3234) L1 | `{ x: 2776, z: 3234, radius: 3, level: 1 }` | Ship's ladder 1 | down (2776, 3235) by Climb-down | no | no | - | 30 coins or The Grand Tree done |
+| `connector:kandarin:56` | (2724, 3374) | (2724, 3374) | `{ x: 2724, z: 3374, radius: 3 }` | Staircase 1 | down (2727, 9774) by Climb-down | no | no | - | Legends Quest at stage 50 |
+| `connector:kandarin:57` | (2737, 3582) | (2737, 3582) | `{ x: 2737, z: 3582, radius: 3 }` | Ladder 1 | up (2736, 3582) L1 by Climb-up | no | no | - | - |
+| `connector:kandarin:58` | (2737, 3582) L1 | (2737, 3582) L1 | `{ x: 2737, z: 3582, radius: 3, level: 1 }` | Ladder 1 | down (2736, 3582) by Climb-down | no | no | - | - |
+| `connector:kandarin:59` | (2746, 3460) | (2746, 3460) | `{ x: 2746, z: 3460, radius: 3 }` | Staircase 1 | up (2745, 3461) L1 by Climb-up | no | no | - | - |
+| `connector:kandarin:60` | (2746, 3461) L1 | (2746, 3461) L1 | `{ x: 2746, z: 3461, radius: 3, level: 1 }` | Staircase 1 | down (2746, 3462) by Climb-down | no | no | - | - |
+| `connector:kandarin:61` | (2747, 3493) | (2747, 3493) | `{ x: 2747, z: 3493, radius: 3 }` | Ladder 1 | up (2746, 3493) L1 by Climb-up | no | no | - | - |
+| `connector:kandarin:62` | (2747, 3493) L1 | (2747, 3493) L1 | `{ x: 2747, z: 3493, radius: 3, level: 1 }` | Ladder 1 | down (2746, 3493) by Climb-down | no | no | - | - |
+| `connector:kandarin:63` | (2749, 3491) L1 | (2749, 3491) L1 | `{ x: 2749, z: 3491, radius: 3, level: 1 }` | Ladder 1 | up (2748, 3491) L2 by Climb-up | no | no | - | - |
+| `connector:kandarin:64` | (2749, 3491) L2 | (2749, 3491) L2 | `{ x: 2749, z: 3491, radius: 3, level: 2 }` | Ladder 1 | down (2748, 3491) L1 by Climb-down | no | no | - | - |
+| `connector:kandarin:65` | (2750, 3510) | (2750, 3510) | `{ x: 2750, z: 3510, radius: 3 }` | Staircase 1 | up (2750, 3513) L1 by Climb-up | no | no | - | - |
+| `connector:kandarin:66` | (2750, 3511) L1 | (2750, 3511) L1 | `{ x: 2750, z: 3511, radius: 3, level: 1 }` | Staircase 1 | down (2750, 3509) by Climb-down | no | no | - | - |
+| `connector:kandarin:67` | (2767, 3491) L1 | (2767, 3491) L1 | `{ x: 2767, z: 3491, radius: 3, level: 1 }` | Ladder 1 | up (2766, 3491) L2 by Climb-up | no | no | - | - |
+| `connector:kandarin:68` | (2767, 3491) L2 | (2767, 3491) L2 | `{ x: 2767, z: 3491, radius: 3, level: 2 }` | Ladder 1 | down (2766, 3491) L1 by Climb-down | no | no | - | - |
+| `connector:kandarin:69` | (2773, 3234) | (2773, 3234) | `{ x: 2773, z: 3234, radius: 3 }` | Gangplank 1 | up (2775, 3234) L1 by Cross | no | no | - | 30 coins or The Grand Tree done |
+| `connector:kandarin:70` | (2774, 3234) L1 | (2774, 3234) L1 | `{ x: 2774, z: 3234, radius: 3, level: 1 }` | Gangplank 1 | down (2772, 3234) by Cross | no | no | - | 30 coins or The Grand Tree done |
+| `connector:kandarin:71` | (2776, 3234) | (2776, 3234) | `{ x: 2776, z: 3234, radius: 3 }` | Ship's ladder 1 | up (2776, 3235) L1 by Climb-up | no | no | - | 30 coins or The Grand Tree done |
+| `connector:kandarin:72` | (2776, 3234) L1 | (2776, 3234) L1 | `{ x: 2776, z: 3234, radius: 3, level: 1 }` | Ship's ladder 1 | down (2776, 3235) by Climb-down | no | no | - | 30 coins or The Grand Tree done |
 
 ## Areas within
 
@@ -469,6 +462,7 @@
 | [Keep Le Faye](keep-le-faye.md) | tree 2, npc 4, connector 4 |
 | [Legends' Guild](legends-guild.md) | bank 1, shop 2, water-source 1, tree 1, connector 6 |
 | [Lighthouse](lighthouse.md) | shop 1 |
+| [Magic trees south of Seers' Village](seers-magic-trees.md) | tree 1, flax 1, connector 6 |
 | [McGrubor's Wood](mcgrubors-wood.md) | tree 1 |
 | [Necromancer](necromancer.md) | tree 1, npc 1, connector 2 |
 | [Observatory](observatory.md) | tree 1 |

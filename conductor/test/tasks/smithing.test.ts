@@ -392,6 +392,37 @@ describe('smithing: smith', () => {
         expect(low.reason).toContain('needs smithing 34');
     });
 
+    test('arrowtips: a mithril bar makes a stack of 15 at Smithing 55, from the arrowtips button', async () => {
+        const work = {
+            takes: [{ name: 'Mithril bar', count: 1 }],
+            gives: { name: 'Mithril arrowtips', id: 42, count: 15 },
+            xp: 500,
+        };
+        const r = await simulate(smithing, {
+            params: { mode: 'smith', bar: 'mithril', product: 'arrowtips' },
+            timeline: smithy(world()).inv('Mithril bar', 2).skill('Smithing', 55, 20000).series(1),
+            react: smithyReact(work),
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.result.reason).toBe('finish: out of Mithril bars for arrowtips');
+        expect(r.sends).toEqual(times(2, 'use Mithril bar on Anvil', 'smith arrowtips'));
+        expect(r.result.inventoryDelta).toEqual({ 'Mithril bar': -2, 'Mithril arrowtips': 30 });
+    });
+
+    test('arrowtips need Smithing 75 for adamant and 55 for mithril, and any bar is allowed', async () => {
+        const w = smithy(world()).inv('Adamantite bar', 1).inv('Mithril bar', 1);
+        const adamant = await refusal(
+            { mode: 'smith', bar: 'adamant', product: 'arrowtips' },
+            w.skill('Smithing', 74, 0),
+        );
+        expect(adamant.reason).toContain('needs smithing 75');
+        const mithril = await refusal(
+            { mode: 'smith', bar: 'mithril', product: 'arrowheads' },
+            w.skill('Smithing', 54, 0),
+        );
+        expect(mithril.reason).toContain('needs smithing 55');
+    });
+
     test('a product of several bars uses that many per item and stops when too few are left', async () => {
         const work = {
             takes: [{ name: 'Bronze bar', count: 5 }],

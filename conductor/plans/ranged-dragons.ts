@@ -1,4 +1,6 @@
-// Ranged 40 -> 99 on Taverley baby blue dragons: Oak shortbow + Steel arrows (Iron fallback) from Lowe's, bones buried, food from Falador West.
+// Ranged 40 -> 99 on Taverley baby blue dragons: the best bow held (Magic, Willow or Oak shortbow) and the best arrows held (Steel, Iron), bones buried, food from Falador West.
+// The arrows come from the bank (a `bank` restock takes what is there); with none anywhere, one Lowe's trip buys Iron arrows (and an Oak shortbow if no bow is held), and a bot still without arrows ends `no phase applies`.
+// About 20% of the shots delete the arrow; the rest land in a pile that combat loots back (the bot's own arrow pile).
 import { definePlan, phase } from '@conductor/lib/plan';
 import type { PlanView } from '@conductor/lib/plan';
 import bank from '@conductor/tasks/bank';
@@ -8,20 +10,36 @@ import travel from '@conductor/tasks/travel';
 
 const food = ['Swordfish', 'Tuna', 'Lobster', 'Salmon'];
 const foodN = (v: PlanView) => food.reduce((n, f) => n + v.inv(f), 0);
-const held = (v: PlanView, name: string): number =>
-    v.inv(name) +
-    v.state.equipment.filter(i => i.name.toLowerCase() === name.toLowerCase()).reduce((n, i) => n + i.count, 0);
+/** Count in the pack plus worn, by exact name. */
+const held = (v: PlanView, name: string): number => v.held(new RegExp(`^${name}$`, 'i'));
 const below = (v: PlanView) => (v.state.player?.worldZ ?? 0) > 9000;
 const inCombat = (v: PlanView) => v.state.player?.combat.inCombat === true;
 const nearGate = (v: PlanView) => (v.state.player?.worldX ?? 0) > 2908 && (v.state.player?.worldZ ?? 0) > 9780;
-const steel = (v: PlanView) => held(v, 'Steel arrow');
-const iron = (v: PlanView) => held(v, 'Iron arrow');
+
+/** Best first. A bow is needed at its Ranged level; the ammo needs a bow of at least its tier (steel: oak, iron: any). */
+const BOWS = [
+    { name: 'Magic shortbow', level: 50 },
+    { name: 'Willow shortbow', level: 20 },
+    { name: 'Oak shortbow', level: 5 },
+] as const;
+const AMMO = ['Steel arrow', 'Iron arrow'] as const;
+const FOOD_MIN = 8;
+const MIN_ARROWS = 50;
+const arrowsHeld = (v: PlanView) => AMMO.reduce((n, a) => n + held(v, a), 0);
+const bowHeld = (v: PlanView) => BOWS.some(b => held(v, b.name) > 0);
 const ready = (v: PlanView) => below(v) && foodN(v) >= 3 && v.inv('Dusty key') > 0 && v.level('Ranged') < 99;
+/** The strongest bow in the pack or worn that the level wields: the one a fight phase names. */
+const bestBow = (v: PlanView) => BOWS.find(b => held(v, b.name) > 0 && v.level('Ranged') >= b.level)?.name;
+
+/**
+ * The last finished phase was a bank or Lowe's errand: the stock is what those could fetch, so another restock right
+ * after would find the same. A fight, the walk up or any later phase in between makes a restock worth trying again.
+ */
+const fetchedLast = (v: PlanView) => ['restock', 'lowes', 'lowes-arrows'].includes(v.last?.phase ?? '');
 
 const dragons = {
     target: 'Baby blue dragon',
     skill: 'Ranged' as const,
-    weapon: 'Oak shortbow',
     food,
     eatBelow: 0.5,
     buryBones: true,
@@ -30,15 +48,65 @@ const dragons = {
     maxLevelGap: 60,
 };
 
+const fights = BOWS.flatMap(bow =>
+    AMMO.map(ammo =>
+        phase(
+            combat,
+            { ...dragons, weapon: bow.name, ammo, loot: [ammo] },
+            {
+                name: `fight-${bow.name.split(' ')[0]!.toLowerCase()}-${ammo.split(' ')[0]!.toLowerCase()}`,
+                when: v =>
+                    ready(v) &&
+                    bestBow(v) === bow.name &&
+                    held(v, ammo) > 0 &&
+                    (ammo === 'Iron arrow' ? held(v, 'Steel arrow') === 0 : true),
+                until: v => v.level('Ranged') >= 99,
+                onFail: 'continue',
+                maxFails: 6,
+            },
+        ),
+    ),
+);
+
 export default definePlan({
     name: 'ranged-dragons',
     method: 'baby-blue-dragons-taverley',
-    description: 'Ranged (Oak shortbow, Steel arrows) and Prayer on Taverley baby blue dragons',
+    description: 'Ranged (best bow and arrows held, rapid style) and Prayer on Taverley baby blue dragons',
     requires: { 'Dusty key': v => v.inv('Dusty key') > 0 || !below(v) },
     // The Excalibur (no shop sells it) is optional: the defend phase continues without it, so it is no bankNeed.
     until: v => v.level('Ranged') >= 99,
     phases: [
-        // the errand first, so the bow it buys is known to the plan before the fights name it
+        phase(
+            bank,
+            {
+                area: { x: 2947, z: 3367, radius: 6 },
+                depositAllExcept: [
+                    'Dusty key',
+                    'Coins',
+                    'Excalibur',
+                    'Dragonfire shield',
+                    'Magic shortbow',
+                    'Willow shortbow',
+                    'Oak shortbow',
+                    'Steel arrow',
+                    'Iron arrow',
+                ],
+                withdraw: [
+                    { item: 'Magic shortbow', count: 1, upTo: true },
+                    { item: 'Willow shortbow', count: 1, upTo: true },
+                    { item: 'Oak shortbow', count: 1, upTo: true },
+                    { item: 'Steel arrow', count: 1000, upTo: true },
+                    { item: 'Iron arrow', count: 1000, upTo: true },
+                    { item: 'Swordfish', count: 12, upTo: true },
+                ],
+            },
+            {
+                name: 'restock',
+                when: v =>
+                    !below(v) && (foodN(v) < FOOD_MIN || arrowsHeld(v) < MIN_ARROWS || !bowHeld(v)) && !fetchedLast(v),
+            },
+        ),
+        // A bow and arrows only when the bank had none: the errand comes first so the fights name what it buys.
         phase(
             shop,
             {
@@ -46,12 +114,32 @@ export default definePlan({
                 at: { x: 3232, z: 3423 },
                 buy: [
                     { item: 'Oak shortbow', count: 1, maxUnitPrice: 150 },
-                    { item: 'Steel arrow', count: 100, maxUnitPrice: 40 },
-                    { item: 'Steel arrow', count: 100, maxUnitPrice: 40 },
-                    { item: 'Steel arrow', count: 100, maxUnitPrice: 40 },
+                    { item: 'Iron arrow', count: 400, maxUnitPrice: 40 },
                 ],
             },
-            { name: 'lowes', when: v => !below(v) && held(v, 'Oak shortbow') === 0 && v.runs('lowes') === 0 },
+            {
+                name: 'lowes',
+                when: v =>
+                    !below(v) &&
+                    !bowHeld(v) &&
+                    arrowsHeld(v) < MIN_ARROWS &&
+                    v.runs('restock') > 0 &&
+                    v.runs('lowes') === 0,
+            },
+        ),
+        phase(
+            shop,
+            { npc: 'Lowe', at: { x: 3232, z: 3423 }, buy: [{ item: 'Iron arrow', count: 400, maxUnitPrice: 40 }] },
+            {
+                name: 'lowes-arrows',
+                when: v =>
+                    !below(v) &&
+                    bowHeld(v) &&
+                    arrowsHeld(v) < MIN_ARROWS &&
+                    v.runs('restock') > 0 &&
+                    v.runs('lowes-arrows') === 0 &&
+                    v.free >= 3,
+            },
         ),
         phase(
             combat,
@@ -73,63 +161,23 @@ export default definePlan({
                 maxFails: 8,
             },
         ),
-        phase(
-            combat,
-            { ...dragons, ammo: 'Steel arrow', loot: ['Steel arrow'] },
-            {
-                name: 'fight-steel',
-                when: v => ready(v) && steel(v) > 0,
-                until: v => v.level('Ranged') >= 99,
-                onFail: 'continue',
-                maxFails: 6,
-            },
-        ),
-        phase(
-            combat,
-            { ...dragons, ammo: 'Iron arrow', loot: ['Iron arrow'] },
-            {
-                name: 'fight-iron',
-                when: v => ready(v) && iron(v) > 0,
-                until: v => v.level('Ranged') >= 99,
-                onFail: 'continue',
-                maxFails: 6,
-            },
-        ),
+        ...fights,
         phase(
             travel,
             { to: { x: 2947, z: 3370 }, tolerance: 3, flee: true },
             {
                 name: 'leave',
-                when: v => below(v) && (foodN(v) < 3 || (steel(v) === 0 && iron(v) === 0)),
+                when: v => below(v) && (foodN(v) < 3 || arrowsHeld(v) === 0),
                 maxFails: 4,
             },
         ),
         phase(
-            bank,
-            {
-                area: { x: 2947, z: 3367, radius: 6 },
-                depositAllExcept: [
-                    'Dusty key',
-                    'Coins',
-                    'Excalibur',
-                    'Dragonfire shield',
-                    'Oak shortbow',
-                    'Steel arrow',
-                    'Iron arrow',
-                ],
-                withdraw: [
-                    { item: 'Swordfish', count: 8, upTo: true },
-                    { item: 'Lobster', count: 8, upTo: true },
-                    { item: 'Tuna', count: 6, upTo: true },
-                    { item: 'Salmon', count: 4, upTo: true },
-                ],
-            },
-            { name: 'restock', when: v => foodN(v) < 3 },
-        ),
-        phase(
             travel,
             { to: { x: 2898, z: 9768 }, tolerance: 5 },
-            { name: 'to-dragons', when: v => !below(v) && foodN(v) >= 3 },
+            {
+                name: 'to-dragons',
+                when: v => !below(v) && foodN(v) >= FOOD_MIN && bowHeld(v) && arrowsHeld(v) >= MIN_ARROWS,
+            },
         ),
     ],
 });

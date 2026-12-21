@@ -10,7 +10,6 @@ import { returnToAreaStep } from '../../lib/area';
 import { attackers, isLevelUp } from '../../lib/interrupts';
 import { COMBAT_SPELLS, STAFF_RUNES } from '../../lib/spells';
 import { type Outcome, type Step } from '../../lib/task';
-import { heldCount } from '../../lib/items';
 import { countItems, exactName, findSkill } from '../../lib/util';
 import { wantsToEat } from '../../lib/eat-step';
 import {
@@ -30,16 +29,17 @@ import {
     NO_TARGET_WAIT_TICKS,
     NOTHING_REACHED,
 } from './params';
-import { observed, observeGround, wantedGroundItems } from './loot';
+import { ammoLeft, observed, observeGround, wantedGroundItems } from './loot';
 import { cappedWithoutFood, finishDue, fighting, outsideTarget, pickTarget, targetEnded, targetLabel } from './targets';
 
-/** Ammunition left, worn plus carried (a stack counts as its size). */
-export const ammoLeft = (s: BotWorldState, name: string) => heldCount(s, exactName(name));
-
-/** The style that trains `skill`, preferring one that trains only it (not a controlled style). */
+/**
+ * The style that trains `skill`, preferring one that trains only it (not a controlled style). Ranged takes Rapid:
+ * every style gives the same XP per hit and Rapid shoots a tick faster (a bow's 4 ticks become 3).
+ */
 export function styleFor(s: BotWorldState, skill: string) {
     const styles = s.combatStyle?.styles.filter(o => o.trainsSkills.includes(skill)) ?? [];
-    return styles.find(o => o.trainsSkills.length === 1) ?? styles[0];
+    const single = styles.filter(o => o.trainsSkills.length === 1);
+    return (skill === 'Ranged' && single.find(o => /^rapid$/i.test(o.type))) || single[0] || styles[0];
 }
 
 /** Why the spell cannot be cast from this state (level, or a rune short that no worn staff covers), or null. */

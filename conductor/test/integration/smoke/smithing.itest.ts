@@ -110,6 +110,38 @@ test(
     itestTimeout({ taskMinutes: 3 }),
 );
 
+test(
+    'smithing task forges one bronze bar into 15 arrowtips at the anvil',
+    async () => {
+        await withFixtureBot(
+            {
+                position: ANVIL,
+                // Bronze arrowtips need Smithing 5.
+                skills: { Smithing: 5 },
+                inventory: [
+                    { id: Items.HAMMER, count: 1 },
+                    { id: Items.BRONZE_BAR, count: 1 },
+                ],
+            },
+            async ({ name }) => {
+                const run = await runTask(
+                    name,
+                    'smithing',
+                    { mode: 'smith', bar: 'bronze', product: 'arrowtips', area: { x: ANVIL.x, z: ANVIL.z, radius: 6 } },
+                    ['minutes:3'],
+                );
+                const detail = `${JSON.stringify(run.result)}\n${run.stderr}`;
+                expect(run.result.status, detail).toBe('done');
+                expect(run.result.inventoryDelta['Bronze bar'], detail).toBe(-1);
+                expect(run.result.inventoryDelta['Bronze arrowtips'], detail).toBe(15);
+                expect(run.result.xpGained.Smithing, detail).toBeGreaterThan(0);
+            },
+            { connect: false },
+        );
+    },
+    itestTimeout({ taskMinutes: 3 }),
+);
+
 const IRON_ORE = 440;
 // Al Kharid furnace (3272,3185): open from the east only. From the west wall side the old walk-to-within-2 stalled.
 const AL_KHARID_FURNACE = { x: 3272, z: 3185 };

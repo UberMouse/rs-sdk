@@ -17,10 +17,11 @@
 | [Ardougne Sewers](../places/ardougne-sewers.md) | Ground | 1 | (2564, 9669) |
 | [Catherby (Kandarin)](../places/catherby.md) | Ground | 1 | (2820, 3450) |
 | [Feldip Hills](../places/feldip-hills.md) | Ground | 1 | (2529, 3030) |
-| [Kandarin](../places/kandarin.md) | Ground | 2 | (2681, 3717), (2700, 3407) |
+| [Kandarin](../places/kandarin.md) | Ground | 1 | (2681, 3717) |
 | [Karamja](../places/karamja.md) | Ground | 1 | (2903, 3148) |
 | [Lumbridge (Misthalin)](../places/lumbridge.md) | Ground | 1 | (3224, 3202) |
 | [Lumbridge castle cellar](../places/lumbridge-castle-cellar.md) | Ground | 1 | (3215, 9625) |
+| [Magic trees south of Seers' Village (Kandarin)](../places/seers-magic-trees.md) | Ground | 1 | (2700, 3407) |
 | [Seers' Village (Kandarin)](../places/seers-village.md) | Ground | 1 | (2704, 3475) |
 | [Varrock (Misthalin)](../places/varrock.md) | Floor 1 | 1 | (3218, 3418) |
 | [West Ardougne (Kandarin)](../places/west-ardougne.md) | Ground | 1 | (2543, 3288) |

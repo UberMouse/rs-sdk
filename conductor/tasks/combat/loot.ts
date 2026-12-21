@@ -1,5 +1,6 @@
 // Combat loot: the ground watch that tells the bot's own drops (Iron Man safety), the wanted items, bones.
 import { type BotWorldState, type GroundItem, type NearbyNpc } from '../../../sdk/types';
+import { heldCount } from '../../lib/items';
 import { chebyshev, exactName } from '../../lib/util';
 import {
     BONE_NAMES,
@@ -16,8 +17,14 @@ export const BURY_OPTION = /^bury$/i;
 export const isBones = (i: { name: string }) => BONE_NAMES.some(n => exactName(n).test(i.name));
 export const countBones = (s: BotWorldState) => s.inventory.filter(isBones).length;
 
+/** Ticks an arrow's shot may precede its pile showing on the ground: a fired arrow is counted against a pile for this long. */
+const ARROW_FLIGHT_TICKS = 6;
+
 /** Ticks an item key stays remembered after leaving view: a pile that comes back within it is not new. */
 const SEEN_GRACE_TICKS = 200;
+
+/** Ammunition left, worn plus carried (a stack counts as its size). */
+export const ammoLeft = (s: BotWorldState, name: string) => heldCount(s, exactName(name));
 
 export const lootKey = (i: { id: number; x: number; z: number }) => `${i.id}@${i.x},${i.z}`;
 
@@ -41,10 +48,12 @@ const beside = (s: { x: number; z: number; radius: number }, i: { x: number; z: 
     chebyshev(s, i) <= s.radius;
 
 /** The item is the bot's own: first seen beside a fight or a recent kill, never one in view before it. A pure read. */
-function ownedItem(w: GroundWatch, sites: Site[], i: GroundItem) {
+function ownedItem(w: GroundWatch, sites: Site[], i: GroundItem, ammoName: string | null) {
     const key = lootKey(i);
     const owned = w.owned.get(key);
     if (owned !== undefined) return i.count <= owned.count;
+    // Ranged ammo is ours only by `observeGround`'s strict rules, never by this fallback (a state newer than the last look).
+    if (ammoName && exactName(ammoName).test(i.name)) return false;
     return !w.seen.has(key) && sites.some(s => beside(s, i));
 }
 
@@ -64,6 +73,13 @@ function addSite(w: GroundWatch, state: BotWorldState, site: Omit<Site, 'tick'>)
  * ours at once but stays "seen" for SEEN_GRACE_TICKS, so a pile that returns is never new; a stack that grows after
  * it became ours is no longer ours; a fight that breaks off with its NPC alive leaves a kill-window site, not a
  * standing one.
+ *
+ * Ranged ammo is owned strictly, because the server owns a stack by who dropped it and stacks merge: another
+ * player's arrows joining ours make the pile shared, and picking it up ends an Iron Man account for good. A pile of
+ * the fired ammo is ours only when it first shows beside a site with no other player in view and no bigger than
+ * the arrows fired in the last ARROW_FLIGHT_TICKS ticks and not yet seen landing, and grows only by arrows fired, beside a site, with no player in view now or
+ * at any look since. What remains is a player outside the client's ~15-tile player list firing at the target by the
+ * pile within the lost-arrow slack, or a player who appears and leaves between two looks, or a pile another player fired and left over 100 ticks earlier, which the server reveals to all and which is then first seen in the arrow-flight window beside the site within the count budget.
  */
 export function observeGround(ctx: Ctx, state: BotWorldState) {
     const w = ctx.memory.ground;
@@ -95,25 +111,57 @@ export function observeGround(ctx: Ctx, state: BotWorldState) {
             listed.count = Math.max(listed.count, i.count);
         } else entries.set(key, { count: i.count, entries: 1 });
     }
+    // Arrows fired since the last look, the most a pile of the bot's own ammo can have grown by (shared out below).
+    const { skill, ammo } = ctx.params;
+    const ammoName = skill === 'Ranged' && ammo ? ammo : null;
+    const ammoNow = ammoName ? ammoLeft(state, ammoName) : null;
+    const left = w.ammo !== null && ammoNow !== null ? Math.max(0, w.ammo - ammoNow) : 0;
+    w.ammo = ammoNow;
+    w.shots = w.shots.filter(s => state.tick - s.tick <= ARROW_FLIGHT_TICKS);
+    if (left > 0) w.shots.push({ tick: state.tick, count: left });
+    const crowded = state.nearbyPlayers.length > 0;
+    if (crowded) for (const key of w.owned.keys()) w.tainted.add(key);
     for (const [key, now] of entries) {
         const first = !w.seen.has(key);
         w.seen.set(key, state.tick);
         const owned = w.owned.get(key);
+        const at = state.groundItems.find(i => lootKey(i) === key)!;
+        const isAmmo = !!ammoName && exactName(ammoName).test(at.name);
         if (first) {
-            const at = state.groundItems.find(i => lootKey(i) === key)!;
-            if (sites.some(s => beside(s, at))) w.owned.set(key, now);
+            if (!sites.some(s => beside(s, at))) continue;
+            if (!isAmmo) w.owned.set(key, now);
+            else if (!crowded && now.entries === 1 && landed(w, now.count)) w.owned.set(key, now);
         } else if (owned && (now.count > owned.count || now.entries > owned.entries)) {
-            // A stack that grew, or another item that joined it, after it became ours may be someone else's.
-            w.owned.delete(key);
+            // A stack that grew, or another item that joined it, after it became ours may be someone else's, except the
+            // bot's own ammo (see the ownership note on `observeGround`): its shots land on the target's tile, so its pile grows by its own hand.
+            const grew = now.count - owned.count;
+            const lone = now.entries === owned.entries && !crowded && !w.tainted.has(key);
+            if (isAmmo && lone && sites.some(s => beside(s, at)) && landed(w, Math.max(0, grew))) {
+                w.owned.set(key, { count: now.count, entries: now.entries });
+            } else w.owned.delete(key);
         }
     }
     for (const [key, last] of w.seen)
         if (!entries.has(key)) {
             // An item of ours that left view beside the player was picked up or despawned, not carried off by a
             // walk away: the next drop with its id on that tile is new. Others stay seen for the grace.
+            w.tainted.delete(key);
             if (w.owned.delete(key) && nearPlayer(state, key)) w.seen.delete(key);
             else if (state.tick - last > SEEN_GRACE_TICKS) w.seen.delete(key);
         }
+}
+
+/** Takes `n` arrows from those fired and not yet seen landing; false (taking none) when fewer were fired. */
+function landed(w: GroundWatch, n: number) {
+    if (w.shots.reduce((t, s) => t + s.count, 0) < n) return false;
+    for (let left = n; left > 0;) {
+        const s = w.shots[0]!;
+        const take = Math.min(left, s.count);
+        s.count -= take;
+        left -= take;
+        if (s.count === 0) w.shots.shift();
+    }
+    return true;
 }
 
 /** The tile of an item key is well inside the ground scan around the player. */
@@ -144,11 +192,13 @@ export function lootItems(ctx: Ctx) {
     if (names.length === 0) return [];
     const state = ctx.state();
     const sites = currentSites(ctx.memory.ground, state);
+    const { skill, ammo } = ctx.params;
+    const ammoName = skill === 'Ranged' && ammo ? ammo : null;
     return state.groundItems
         .filter(i => names.some(n => exactName(n).test(i.name)))
         .filter(i => i.reachable !== false && i.distance <= LOOT_RADIUS && inRange(state, ctx.params, i))
         .filter(i => (ctx.memory.lootSkipped.get(lootKey(i)) ?? -Infinity) <= state.tick)
-        .filter(i => ownedItem(ctx.memory.ground, sites, i))
+        .filter(i => ownedItem(ctx.memory.ground, sites, i, ammoName))
         .sort((a, b) => a.distance - b.distance);
 }
 

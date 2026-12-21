@@ -39,6 +39,13 @@ const KNIFE = /^knife$/i;
 const BOW_STRING = /^bow string$/i;
 const FEATHERS = /^feathers?$/i;
 const SHAFTS = /^arrow shafts?$/i;
+const HEADLESS = /^headless arrows?$/i;
+/** Fletching level per arrow metal, from skill_fletching/configs/arrows/arrows.dbrow (the tips are smithed: smithing task, product arrowtips). */
+const ARROW_LEVELS = { bronze: 1, iron: 15, steel: 30, mithril: 45, adamant: 60, rune: 75 } as const;
+type ArrowMetal = keyof typeof ARROW_LEVELS;
+const ARROW_PRODUCT = new RegExp(`^(${Object.keys(ARROW_LEVELS).join('|')}) arrows?$`);
+/** An arrow made without a knife or logs: shafts and feathers make Headless arrows, tips on those make an arrow. */
+type Assembly = { kind: 'headless' } | { kind: 'arrow'; metal: ArrowMetal };
 const FLETCH_FAIL_LIMIT = 3;
 /** How long the feathers get to take the shafts out of the inventory; the same 5s the make menu gets (FLETCH_MENU_TICKS). */
 const FEATHER_WAIT_MS = 5000;
@@ -70,7 +77,8 @@ const Params = z.object({
         .string()
         .min(1)
         .describe(
-            'What to cut: "arrow shaft", "short bow" or "long bow" (the dialog labels, case-insensitive); "shortbow (u)" and "longbow (u)" are accepted too.',
+            'What to make: to cut from logs "arrow shaft", "short bow" or "long bow" (the dialog labels, case-insensitive; "shortbow (u)" and "longbow (u)" are accepted too); ' +
+                'to assemble from what is held, with no knife or logs, "headless arrow" (Feathers on Arrow shafts) or "<metal> arrow" (bronze, iron, steel, mithril, adamant, rune: the metal\'s arrowtips on Headless arrows).',
         ),
     logs: z
         .string()
@@ -135,17 +143,34 @@ const unstrungBows = (ctx: Ctx, s = ctx.state()) => {
 };
 const unstrungCount = (ctx: Ctx, s = ctx.state()) => unstrungBows(ctx, s).reduce((n, i) => n + i.count, 0);
 
+/** The product when it is assembled from held items, not cut. */
+function assemblyOf(product: string): Assembly | undefined {
+    const name = normalizeProduct(product);
+    if (HEADLESS.test(name)) return { kind: 'headless' };
+    const metal = ARROW_PRODUCT.exec(name)?.[1] as ArrowMetal | undefined;
+    return metal && { kind: 'arrow', metal };
+}
+const tipsOf = (metal: ArrowMetal) => exactName(`${metal[0]?.toUpperCase()}${metal.slice(1)} arrowtips`);
+/** What the assembly uses: the item used on the target, and the target. */
+const assemblyInputs = (a: Assembly): [RegExp, RegExp] =>
+    a.kind === 'headless' ? [FEATHERS, SHAFTS] : [tipsOf(a.metal), HEADLESS];
+const assemblyReady = (ctx: Ctx, a: Assembly) => {
+    const s = ctx.state();
+    return assemblyInputs(a).every(re => countItems(s, re) > 0);
+};
+
 const wantsFeathers = (ctx: Ctx) => ctx.params.attachFeathers && /shaft/.test(normalizeProduct(ctx.params.product));
 
 export default defineTask({
     name: 'fletching',
     description:
-        'Cuts `product` from inventory logs with a knife. ' +
-        'It cuts until no `logs` are left, then optionally attaches feathers to the shafts or strings the bows; the run ends when the logs, strings or bows run out. Works anywhere; the run fails if something attacks the bot.',
+        'Cuts `product` from inventory logs with a knife, or assembles arrows from held parts (Feathers and Arrow shafts make Headless arrows, arrowtips and Headless arrows make arrows, no knife or logs). ' +
+        'Cutting runs until no `logs` are left, then optionally attaches feathers to the shafts or strings the bows; the run ends when the logs, strings or bows run out. Works anywhere; the run fails if something attacks the bot.',
     rules: [
-        `Needs a knife, the logs and the base Fletching level: ${Object.entries(BOW_LEVELS)
+        `Cutting needs a knife, the logs and the base Fletching level: ${Object.entries(BOW_LEVELS)
             .map(([logs, l]) => `${logs} short bow ${l.shortBow}, long bow ${l.longBow}`)
             .join('; ')}; arrow shafts level ${SHAFT_LEVEL} and only from normal "Logs". Other log types are refused.`,
+        'Assembling ("headless arrow", "<metal> arrow") needs no knife or logs: Feathers and Arrow shafts, or that metal\'s arrowtips and Headless arrows, in the inventory, and the Fletching level of the arrow (bronze 1, iron 15, steel 30, mithril 45, adamant 60, rune 75); each use makes up to 15 and it ends when either input runs out.',
         '`attachFeathers` needs product "arrow shaft" and Feathers in the inventory.',
         '`string` needs product "short bow" or "long bow" and a Bow string in the inventory; stringing bows already held needs neither knife nor logs.',
     ],
@@ -155,6 +180,22 @@ export default defineTask({
 
     preflight(ctx) {
         const s = ctx.state();
+        const assembly = assemblyOf(ctx.params.product);
+        if (assembly) {
+            const low = refuseSkillLevel(
+                s,
+                'Fletching',
+                assembly.kind === 'arrow' ? ARROW_LEVELS[assembly.metal] : SHAFT_LEVEL,
+                ctx.params.product,
+            );
+            if (low) return low;
+            const [use, target] = assemblyInputs(assembly);
+            if (countItems(s, use) === 0 || countItems(s, target) === 0)
+                return assembly.kind === 'headless'
+                    ? 'headless arrows need Feathers and Arrow shafts in the inventory'
+                    : `${assembly.metal} arrows need ${assembly.metal} arrowtips and Headless arrows in the inventory`;
+            return null;
+        }
         const wanted = exactName(ctx.params.logs);
         const cutting = countItems(s, wanted) > 0;
         // Stringing bows already held needs neither knife nor logs.
@@ -189,8 +230,41 @@ export default defineTask({
             },
         },
         {
+            name: 'assemble',
+            when: ctx => {
+                const a = assemblyOf(ctx.params.product);
+                return !!a && assemblyReady(ctx, a);
+            },
+            *run(ctx) {
+                const a = assemblyOf(ctx.params.product);
+                if (!a) return;
+                const [useRe, targetRe] = assemblyInputs(a);
+                const s = ctx.state();
+                const item = s.inventory.find(i => useRe.test(i.name));
+                const target = s.inventory.find(i => targetRe.test(i.name));
+                if (!item || !target) return;
+                const before = countItems(s, targetRe);
+                const used = yield* useItemOnItem(ctx, item, target);
+                // Up to 15 a use (arrows.rs2): the target stack shrinks when the game acted.
+                const made =
+                    used.ok &&
+                    (yield* wait('arrows assembled', st => countItems(st, targetRe) < before, FEATHER_WAIT_TICKS))
+                        .kind === 'met';
+                if (made) {
+                    FEATHER_FAILS.clear(ctx);
+                    return;
+                }
+                yield* log(`assembling ${ctx.params.product} failed: ${used.ok ? 'nothing consumed' : used.message}`);
+                const last = ctx.state().gameMessages.at(-1)?.text ?? 'none';
+                return FEATHER_FAILS.missWith(
+                    ctx,
+                    `${FLETCH_FAIL_LIMIT} attempts to make ${ctx.params.product} failed (last game message: ${last})`,
+                );
+            },
+        },
+        {
             name: 'cut',
-            when: ctx => countItems(ctx.state(), exactName(ctx.params.logs)) > 0,
+            when: ctx => !assemblyOf(ctx.params.product) && countItems(ctx.state(), exactName(ctx.params.logs)) > 0,
             *run(ctx) {
                 if (!ctx.state().inventory.some(i => KNIFE.test(i.name))) return { fail: 'no knife in inventory' };
                 const cut = yield* fletch(
@@ -210,7 +284,10 @@ export default defineTask({
         {
             name: 'attach-feathers',
             when: ctx =>
-                wantsFeathers(ctx) && countItems(ctx.state(), SHAFTS) > 0 && countItems(ctx.state(), FEATHERS) > 0,
+                !assemblyOf(ctx.params.product) &&
+                wantsFeathers(ctx) &&
+                countItems(ctx.state(), SHAFTS) > 0 &&
+                countItems(ctx.state(), FEATHERS) > 0,
             *run(ctx) {
                 const s = ctx.state();
                 const shafts = s.inventory.find(i => SHAFTS.test(i.name));
@@ -237,7 +314,11 @@ export default defineTask({
         },
         {
             name: 'string',
-            when: ctx => ctx.params.string && unstrungCount(ctx) > 0 && countItems(ctx.state(), BOW_STRING) > 0,
+            when: ctx =>
+                !assemblyOf(ctx.params.product) &&
+                ctx.params.string &&
+                unstrungCount(ctx) > 0 &&
+                countItems(ctx.state(), BOW_STRING) > 0,
             *run(ctx) {
                 const s = ctx.state();
                 const bow = unstrungBows(ctx, s)[0];
@@ -267,6 +348,15 @@ export default defineTask({
             name: 'finish',
             when: () => true,
             run(ctx) {
+                const assembly = assemblyOf(ctx.params.product);
+                if (assembly) {
+                    const [useRe] = assemblyInputs(assembly);
+                    const [usedName, targetName] =
+                        assembly.kind === 'headless'
+                            ? ['Feathers', 'Arrow shafts']
+                            : [`${assembly.metal} arrowtips`, 'Headless arrows'];
+                    return { done: `out of ${countItems(ctx.state(), useRe) === 0 ? usedName : targetName}` };
+                }
                 if (ctx.params.string) {
                     const bows = unstrungCount(ctx);
                     if (bows > 0)
