@@ -11,7 +11,7 @@ Status: model, 2026-12-22. No bot was run for this document. Units are **ticks**
 | R: 342k route                        | 333,642    | not solved             | not solved       | not solved                                        |
 
 - Compare new totals with the "old methods in this LP" column. That column checks the model: T is within 1% of route-342k. M is 21.7k lower, mainly because the LP lets Slayer herbs, bones and natures count in M, which route-342k allows only in T.
-- "M" is not all measured. The new methods inside it (yews, adamant axe, glass, goutweed, Ranged on tasks) are models.
+- "M" is not all measured. The new methods inside it (goutweed, Ranged on tasks) are models; yews and glass have since been run live (see "Live results").
 - On T rates goutweed with newt and chocolate changes nothing: T already assumes the druid loop reaches 100k XP/gh (measured: 67k). **Goutweed is a second way to reach T's Herblore number, not a saving on top of it.**
 - 342k is still not beaten on M or T.
 
@@ -29,6 +29,13 @@ Status: model, 2026-12-22. No bot was run for this document. Units are **ticks**
 | Snape grass and scale dust instead                                                            | −12,691 | −8,933  | model                                                                                               |
 
 Steps depend on order. Removed from the finished set, yews cost 10.5k (M) or 12.8k (T), and glass 7.7k or 7.9k.
+
+## Live results (conductor4w2, 200 ms, one run each, 2026-12-21)
+
+- **Yew longbows and alchemy pass.** 100 bows at Seers with an adamant axe took 4,147 ticks, 41.5 a bow (pass: 45): chop 30.0, walk and bank 2.6, cut 3.6, alch 3.0, level-up boxes and stringing 2.0. That is 105.5 Woodcutting, 90.4 Fletching and 39.2 Magic XP/tick, and 768 coins a bow before the nature. Casting does not stop a path already clicked, so alchs made on the walk are free. Tested at Woodcutting 99; chopping is slower at the levels the route starts from.
+- With a steel axe: 57.1 ticks per alched bow over 2,000 ticks, with 13 bows still held. Its chopping was luckier than the roll table; expect about 51 (model).
+- **Entrana glass falls between pass and dead.** 64.7 Crafting XP/tick over laps 2-10 (pass 70, dead 45, flax 38.5), 224 ticks a lap. Interpolated, that saves about 6.9k ticks instead of 7.7k. Two of the ten seaweed spawns, (2803,3382) and (2804,3385), can't be reached, so a lap makes 8 orbs. Blowing on the run costs nothing, but a new walk click or a level-up cancels it. Tighter pickups and cooking would give about 71 XP/tick (model).
+- The totals above have not been solved again with these numbers.
 
 ## Shadow prices (full set, no goutweed)
 
