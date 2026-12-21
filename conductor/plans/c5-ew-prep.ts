@@ -1,0 +1,50 @@
+// Elemental Workshop prep: the tools its start checks for. Hammer at the Rimmington general store, needle and thread at
+// Rommik's crafting shop next door, then 4 coal at the Seers' Village coal rocks (Mining 30), where the quest starts.
+// The key to the workshop is cut with the wielded scimitar in the quest plan, so no knife is bought.
+import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
+import { buy, one, walk } from '@conductor/plans/lib/phases';
+import { nearSpot } from '@conductor/plans/lib/view';
+import mining from '@conductor/tasks/mining';
+
+const COAL = { x: 2582, z: 3480, radius: 13 };
+const atCoal = (v: PlanView) => nearSpot(v, COAL, COAL.radius + 8, 0);
+
+export default definePlan({
+    name: 'c5-ew-prep',
+    description: 'Elemental Workshop prep: hammer, needle, thread and 4 coal',
+    until: v => v.inv('Hammer') > 0 && v.inv('Needle') > 0 && v.inv('Thread') > 0 && v.inv('Coal') >= 4,
+    progress: v => [v.inv('Hammer'), v.inv('Needle'), v.inv('Thread'), v.inv('Coal')].join('|'),
+    // The pickaxe mines the coal (Mining 30); the coins pay the three shop items; the swordfish are for the walk to Seers' Village,
+    // which crosses the White Wolf Mountain pass (Ice warriors, wolves).
+    kit: [
+        { item: /pickaxe$/i, label: 'pickaxe' },
+        { item: 'Coins', count: 20 },
+        { item: 'Swordfish', count: 10 },
+    ],
+    phases: [
+        buy('shop-hammer', 'Shop keeper', { x: 2947, z: 3217 }, one('Hammer'), v => v.inv('Hammer') === 0, {
+            maxFails: 3,
+        }),
+        buy(
+            'shop-needle-thread',
+            'Rommik',
+            { x: 2946, z: 3205 },
+            one('Needle', 'Thread'),
+            v => v.inv('Needle') === 0 || v.inv('Thread') === 0,
+            { maxFails: 3 },
+        ),
+        // A travel outwalks what attacks on the way; the mining task fails the run on an attack.
+        walk(
+            'to-coal',
+            { x: COAL.x, z: COAL.z, level: 0 },
+            v => v.inv('Coal') < 4 && !atCoal(v),
+            { maxFails: 4 },
+            { tolerance: 6 },
+        ),
+        phase(
+            mining,
+            { rock: 'coal', onFull: 'stop', area: COAL },
+            { name: 'mine-coal', when: v => v.inv('Coal') < 4, until: v => v.inv('Coal') >= 4, maxFails: 3 },
+        ),
+    ],
+});

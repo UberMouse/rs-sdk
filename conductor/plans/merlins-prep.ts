@@ -1,0 +1,45 @@
+// Merlin's Crystal prep: Bread, Tinderbox, Bucket. Banked ones first (upTo skips what the bank lacks), then the default
+// shops: Lumbridge general store (Tinderbox, Bucket), Ardougne baker's stall (Bread).
+import { definePlan, phase } from '@conductor/lib/plan';
+import { buy } from '@conductor/plans/lib/phases';
+import bank from '@conductor/tasks/bank';
+
+const bread = (v: { inv(i: string): number }) => v.inv('Bread');
+export default definePlan({
+    name: 'merlins-prep',
+    description: "Merlin's Crystal prep: bread, tinderbox and bucket from the bank or the default shops.",
+    until: v => bread(v) > 0 && v.inv('Tinderbox') > 0 && v.inv('Bucket') > 0 && v.inv('Swordfish') >= 8,
+    progress: v => [bread(v), v.inv('Tinderbox'), v.inv('Bucket'), v.runs('bank-prep')].join('|'),
+    phases: [
+        phase(
+            bank,
+            {
+                depositAllExcept: ['Coins', 'Bread', 'Tinderbox', 'Bucket', 'Swordfish'],
+                withdraw: [
+                    { item: 'Bucket', count: 1, upTo: true },
+                    { item: 'Tinderbox', count: 1, upTo: true },
+                    { item: 'Bread', count: 1, upTo: true },
+                    { item: 'Swordfish', count: 12, upTo: true },
+                ],
+            },
+            { name: 'bank-prep', when: v => v.runs('bank-prep') === 0 },
+        ),
+        buy(
+            'buy-bread',
+            'Baker',
+            { x: 2656, z: 3314 },
+            [{ item: 'Bread', count: 1 }],
+            v => bread(v) === 0 && v.runs('bank-prep') > 0,
+        ),
+        buy(
+            'buy-tinderbox-bucket',
+            'Shop keeper',
+            { x: 3212, z: 3247 },
+            [
+                { item: 'Tinderbox', count: 1, maxUnitPrice: 10 },
+                { item: 'Bucket', count: 1, maxUnitPrice: 10 },
+            ],
+            v => (v.inv('Tinderbox') === 0 || v.inv('Bucket') === 0) && v.runs('bank-prep') > 0,
+        ),
+    ],
+});
