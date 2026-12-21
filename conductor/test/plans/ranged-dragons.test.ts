@@ -61,11 +61,13 @@ describe('ranged-dragons: what applies', () => {
         );
     });
 
-    test('with a bow, arrows and food on the surface it walks down, and with no arrows it does not', () => {
+    test('with a bow, arrows and food on the surface it walks down, and with no arrows it buys at Lowe again', () => {
         const top = { z: 3370 };
         expect(phaseNames(view({ ...top, items: { ...FOOD, 'Willow shortbow': 1, 'Iron arrow': 300 } }))).toEqual([
             'to-dragons',
         ]);
+        // Lowe's buy is no longer once per run (the revision dropped the runs guard, 800 arrows a visit): with a
+        // bow and no arrows after a bank visit it applies again, and nothing walks down.
         const none = phaseNames(
             view({
                 ...top,
@@ -74,7 +76,7 @@ describe('ranged-dragons: what applies', () => {
                 last: 'lowes-arrows',
             }),
         );
-        expect(none).toEqual([]);
+        expect(none).toEqual(['lowes-arrows']);
     });
 
     test('a later restock applies after a fight, and none repeats back to back with nothing fetched', () => {
