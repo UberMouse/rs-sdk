@@ -244,7 +244,15 @@ it orchestrated (2026-10-11). After every goal, for each method it used:
    the method was measured: the measurement holds only for the gear it was taken with. The
    user caught ranged-dragons running in Mithril platebody/platelegs (-17 Range Attack), and
    no agent had flagged it (2026-12-21: "you GOTTA be catching shit like this").
-5. **Check a quest's gates before an author dispatch.** A quest author first gets a read-only
+5. **Setup quality is a system, not spot checks** (`conductor/docs/setup-quality.md`; user,
+   2026-12-21: "come up with a baller system to notice & improve them yourself"). Read a plan's
+   `setupWarnings` (L1, from plan-lint and the RESULT) and `timeShare`/`detour` (L2) on every
+   report, and act on each one before the next goal on that method. Run the L3 route-wide skeptic
+   after each retrospective, and whenever an unlock (a quest, an item or a level) opens a better
+   setup. Every miss, whoever caught it, gets an L4 ledger row in that doc and a check in the
+   lowest layer that can hold it: an L1 rule if it is mechanical, an L2 signal if it shows in the
+   ticks, otherwise a skeptic checklist line.
+6. **Check a quest's gates before an author dispatch.** A quest author first gets a read-only
    pass over the quest script for drop-only items, quest and shield gates, and fees (a Door man
    who takes a diamond): the Watchtower author spent 80 min before finding the Ogre relic needs
    dragon bones behind Dragon Slayer, which `watchtower.rs2` said up front (retro #7).
