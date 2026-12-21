@@ -9,23 +9,31 @@
 // failed, v.last): the ladder resets every lever, and a basement position no step knows climbs out and starts over.
 // Start: a weapon (the manor fights back). Manor facts: learnings/draynor-manor.md (the front door
 // opens from the south only; the back door at (3123,3360) leaves).
-import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
-import { QUEST_TAB_REQUIRED } from '@conductor/lib/quests';
+import { phase, type PlanView } from '@conductor/lib/plan';
+import {
+    at,
+    combine,
+    dialog,
+    F,
+    interactUse,
+    ladderDown,
+    ladderUp,
+    openLoc,
+    search,
+    stairs,
+    talkTo,
+} from '@conductor/plans/lib/phases';
+import { progressFlags, questPlan } from '@conductor/plans/lib/quest-plan';
+import { box, has, lvl, near, px, pz, started } from '@conductor/plans/lib/view';
 import interact from '@conductor/tasks/interact';
-import items from '@conductor/tasks/items';
 import pickup from '@conductor/tasks/pickup';
-import talk from '@conductor/tasks/talk';
-import { chebyshev } from '@conductor/lib/util';
 
 const ID = 'haunted';
-const lvl = (v: PlanView) => v.state.player?.level ?? 0;
-const px = (v: PlanView) => v.state.player?.worldX ?? 0;
-const pz = (v: PlanView) => v.state.player?.worldZ ?? 0;
-const near = (v: PlanView, x: number, z: number, r: number, level = 0) =>
-    lvl(v) === level && chebyshev({ x: px(v), z: pz(v) }, { x, z }) <= r;
 const inBasement = (v: PlanView) => pz(v) > 9700 && px(v) > 3085 && px(v) < 3125;
-const allThree = (v: PlanView) => v.inv('Pressure gauge') > 0 && v.inv('Oil can') > 0 && v.inv('Rubber tube') > 0;
-const inCloset = (v: PlanView) => near(v, 3110, 3367, 2);
+const allThree = (v: PlanView) => has(v, 'Pressure gauge') && has(v, 'Oil can') && has(v, 'Rubber tube');
+const inCloset = (v: PlanView) => near(v, 3110, 3367, 2, 0);
+// The oil can room: where the can lies and where its door opens from.
+const inCanRoom = (v: PlanView) => box(v, 3090, 3099, 9753, 9757);
 
 // ---- the lever basement ----
 // Lever bits (A..F = 0..5, pulled = down), doors, and the solution found by search over the script's conditions:
@@ -71,8 +79,8 @@ const LEV = {
     E: [3097, 9767],
     F: [3096, 9765],
 } as const;
-const at = (x: number, z: number, r = 0): Spot => ({ x, z, r });
-const atLever = (n: keyof typeof LEV): Spot => at(LEV[n][0], LEV[n][1], 1);
+const sp = (x: number, z: number, r = 0): Spot => ({ x, z, r });
+const atLever = (n: keyof typeof LEV): Spot => sp(LEV[n][0], LEV[n][1], 1);
 const pull = (n: keyof typeof LEV) => lever(n, LEV[n][0], LEV[n][1]);
 const LAND = {
     ladder: [3116, 9754],
@@ -89,9 +97,9 @@ const LAND = {
     d25S: [3102, 9762],
     d89W: [3099, 9755],
 } as const;
-const L = (k: keyof typeof LAND): Spot => at(LAND[k][0], LAND[k][1]);
+const L = (k: keyof typeof LAND): Spot => sp(LAND[k][0], LAND[k][1]);
 const atExact = (n: 'E' | 'F'): Spot => ({
-    ...at(LEV[n][0], LEV[n][1], 1),
+    ...sp(LEV[n][0], LEV[n][1], 1),
     zone: n === 'E' ? (x, z) => x >= 3097 && z >= 9766 : (x, z) => !(x >= 3097 && z >= 9766),
 });
 // The first pull starts a fresh attempt: only the ladder down (or the reset climb) leads to it.
@@ -136,7 +144,7 @@ const uniqueGate = (s: Step) => puzzle.filter(o => gateKey(o) === gateKey(s)).le
 const holds = (v: PlanView, s: Step) =>
     v.inv('Oil can') === 0 &&
     (v.lastDone(...s.after) || v.lastFailed(s.name) || (v.lastDone('dialog') && uniqueGate(s))) &&
-    near(v, s.gate.x, s.gate.z, s.gate.r) &&
+    near(v, s.gate.x, s.gate.z, s.gate.r, 0) &&
     (s.gate.zone?.(px(v), pz(v)) ?? true);
 const puzzlePhases = puzzle.map(st =>
     phase(interact, st.params as never, {
@@ -147,244 +155,147 @@ const puzzlePhases = puzzle.map(st =>
     }),
 );
 
-export default definePlan({
+const PROF = { npc: 'Professor Oddenstein', at: at(3110, 3367, 4, 2) };
+const GARDEN_LADDER = at(3116, 9754, 1, 0);
+const GAUGE = at(3088, 3332, 2, 0);
+const MANOR_STAIRS = at(3108, 3362, 1, 0);
+
+export default questPlan(ID, {
     name: 'ernest-the-chicken',
     description:
         'Ernest the Chicken: Veronica, spade/poison/fish food, fountain (gauge), compost (key), closet (tube), lever basement (oil can), Professor Oddenstein.',
-    requires: { ...QUEST_TAB_REQUIRED },
     phases: [
-        phase(talk, { continue: true }, { name: 'dialog', when: v => v.state.dialog.isOpen, onFail: 'continue' }),
+        dialog('dialog', v => v.state.dialog.isOpen, { onFail: 'continue' }),
         // ---- the end: top floor ----
-        phase(
-            talk,
+        talkTo('oddenstein-ask', PROF, v => allThree(v) && started(v, ID) && lvl(v) === 2, F(4), {
+            choices: ['looking for a guy', 'Change him back'],
+        }),
+        talkTo('oddenstein-final', PROF, v => allThree(v) && started(v, ID) && lvl(v) === 2),
+        stairs(
+            'spiral-up',
+            '^Staircase$',
+            '^Climb-up$',
+            at(3104, 3361, 1, 1),
+            v => allThree(v) && lvl(v) === 1,
+            undefined,
             {
-                npc: 'Professor Oddenstein',
-                at: { x: 3110, z: 3367, level: 2, tolerance: 4 },
-                choices: ['looking for a guy', 'Change him back'],
-            },
-            {
-                name: 'oddenstein-ask',
-                when: v => allThree(v) && v.quest(ID) === 'started' && lvl(v) === 2,
-                onFail: 'continue',
-                maxFails: 4,
-            },
-        ),
-        phase(
-            talk,
-            { npc: 'Professor Oddenstein', at: { x: 3110, z: 3367, level: 2, tolerance: 4 } },
-            { name: 'oddenstein-final', when: v => allThree(v) && v.quest(ID) === 'started' && lvl(v) === 2 },
-        ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Staircase$',
-                option: '^Climb-up$',
                 tile: { x: 3104, z: 3362 },
-                at: { x: 3104, z: 3361, level: 1, tolerance: 1 },
             },
-            { name: 'spiral-up', when: v => allThree(v) && lvl(v) === 1 },
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Staircase$',
-                option: '^Walk-up$',
-                at: { x: 3108, z: 3362, level: 0, tolerance: 1 },
-            },
-            { name: 'stairs-up-final', when: v => allThree(v) && lvl(v) === 0 && !inBasement(v) },
+        stairs(
+            'stairs-up-final',
+            '^Staircase$',
+            '^Walk-up$',
+            MANOR_STAIRS,
+            v => allThree(v) && lvl(v) === 0 && !inBasement(v),
         ),
         // ---- oil can: basement ----
         // The oil can room's door opens from the inside under the same lever bits (E down-up, F down): open it by hand,
         // the walker does not.
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Door$',
-                option: '^Open$',
-                tile: { x: 3100, z: 9755 },
-                at: { x: 3097, z: 9755, level: 0, tolerance: 1 },
-            },
-            {
-                name: 'door-89-out',
-                when: v =>
-                    inBasement(v) &&
-                    v.inv('Oil can') > 0 &&
-                    px(v) >= 3090 &&
-                    px(v) <= 3099 &&
-                    pz(v) >= 9753 &&
-                    pz(v) <= 9757,
-                onFail: 'continue',
-                maxFails: 4,
-            },
+        openLoc(
+            'door-89-out',
+            '^Door$',
+            at(3097, 9755, 1, 0),
+            v => inBasement(v) && has(v, 'Oil can') && inCanRoom(v),
+            F(4),
+            { x: 3100, z: 9755 },
         ),
-        phase(
-            interact,
-            { target: 'loc', name: '^Ladder$', option: '^Climb-up$', at: { x: 3116, z: 9754, level: 0, tolerance: 1 } },
-            { name: 'ladder-up', when: v => inBasement(v) && v.inv('Oil can') > 0 },
-        ),
+        ladderUp('ladder-up', GARDEN_LADDER, v => inBasement(v) && has(v, 'Oil can')),
         phase(
             pickup,
             { area: { x: 3094, z: 9755, radius: 5 }, items: [{ item: 'Oil can', count: 1 }] },
-            {
-                name: 'oil-can',
-                when: v =>
-                    inBasement(v) &&
-                    v.inv('Oil can') === 0 &&
-                    px(v) >= 3090 &&
-                    px(v) <= 3099 &&
-                    pz(v) >= 9753 &&
-                    pz(v) <= 9757,
-            },
+            { name: 'oil-can', when: v => inBasement(v) && v.inv('Oil can') === 0 && inCanRoom(v) },
         ),
         ...puzzlePhases,
-        phase(
-            interact,
-            { target: 'loc', name: '^Ladder$', option: '^Climb-up$', at: { x: 3116, z: 9754, level: 0, tolerance: 1 } },
-            {
-                name: 'basement-reset',
-                when: v =>
-                    inBasement(v) &&
-                    v.inv('Oil can') === 0 &&
-                    !puzzle.some(s => holds(v, s)) &&
-                    !(px(v) >= 3090 && px(v) <= 3099 && pz(v) >= 9753 && pz(v) <= 9757),
-            },
+        ladderUp(
+            'basement-reset',
+            GARDEN_LADDER,
+            v => inBasement(v) && v.inv('Oil can') === 0 && !puzzle.some(s => holds(v, s)) && !inCanRoom(v),
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Ladder$',
-                option: '^Climb-down$',
-                at: { x: 3093, z: 3363, level: 0, tolerance: 1 },
-            },
-            {
-                name: 'ladder-down',
-                when: v =>
-                    v.inv('Pressure gauge') > 0 &&
-                    v.inv('Rubber tube') > 0 &&
-                    v.inv('Oil can') === 0 &&
-                    lvl(v) === 0 &&
-                    !inBasement(v) &&
-                    !inCloset(v),
-            },
+        ladderDown(
+            'ladder-down',
+            at(3093, 3363, 1, 0),
+            v =>
+                has(v, 'Pressure gauge') &&
+                has(v, 'Rubber tube') &&
+                v.inv('Oil can') === 0 &&
+                lvl(v) === 0 &&
+                !inBasement(v) &&
+                !inCloset(v),
         ),
         // ---- rubber tube ----
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Door$',
-                use: { item: '^Key$' },
-                tile: { x: 3107, z: 3367 },
-                at: { x: 3108, z: 3367, level: 0, tolerance: 1 },
-            },
-            { name: 'closet-exit', when: v => v.inv('Rubber tube') > 0 && inCloset(v) },
+        interactUse(
+            'closet-exit',
+            '^Key$',
+            '^Door$',
+            at(3108, 3367, 1, 0),
+            v => has(v, 'Rubber tube') && inCloset(v),
+            undefined,
+            { tile: { x: 3107, z: 3367 } },
         ),
         phase(
             pickup,
             { area: { x: 3110, z: 3367, radius: 3 }, items: [{ item: 'Rubber tube', count: 1 }] },
-            { name: 'tube', when: v => v.inv('Key') > 0 && v.inv('Rubber tube') === 0 && inCloset(v) },
+            { name: 'tube', when: v => has(v, 'Key') && v.inv('Rubber tube') === 0 && inCloset(v) },
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Door$',
-                use: { item: '^Key$' },
-                tile: { x: 3107, z: 3367 },
-                at: { x: 3107, z: 3367, level: 0, tolerance: 1 },
-            },
-            { name: 'closet-enter', when: v => v.inv('Key') > 0 && v.inv('Rubber tube') === 0 && !inCloset(v) },
+        interactUse(
+            'closet-enter',
+            '^Key$',
+            '^Door$',
+            at(3107, 3367, 1, 0),
+            v => has(v, 'Key') && v.inv('Rubber tube') === 0 && !inCloset(v),
+            undefined,
+            { tile: { x: 3107, z: 3367 } },
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Compost heap$',
-                use: { item: '^Spade$' },
-                at: { x: 3086, z: 3358, level: 0, tolerance: 2 },
-            },
-            {
-                name: 'compost',
-                when: v =>
-                    v.inv('Pressure gauge') > 0 &&
-                    v.inv('Spade') > 0 &&
-                    v.inv('Key') === 0 &&
-                    v.inv('Rubber tube') === 0,
-            },
+        interactUse(
+            'compost',
+            '^Spade$',
+            '^Compost heap$',
+            at(3086, 3358, 2, 0),
+            v => has(v, 'Pressure gauge') && has(v, 'Spade') && v.inv('Key') === 0 && v.inv('Rubber tube') === 0,
         ),
         // ---- pressure gauge ----
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Fountain$',
-                option: '^Search$',
-                expect: 'pressure gauge',
-                at: { x: 3088, z: 3332, level: 0, tolerance: 2 },
-            },
-            {
-                name: 'fountain-search',
-                when: v =>
-                    v.inv('Pressure gauge') === 0 &&
-                    v.inv('Poison') + v.inv('Fish food') + v.inv('Poisoned fish food') === 0 &&
-                    near(v, 3087, 3334, 6),
-            },
+        search(
+            'fountain-search',
+            '^Fountain$',
+            undefined,
+            GAUGE,
+            'pressure gauge',
+            v =>
+                v.inv('Pressure gauge') === 0 &&
+                v.inv('Poison') + v.inv('Fish food') + v.inv('Poisoned fish food') === 0 &&
+                near(v, 3087, 3334, 6, 0),
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Fountain$',
-                use: { item: '^Poisoned fish food$' },
-                at: { x: 3088, z: 3332, level: 0, tolerance: 2 },
-            },
-            { name: 'fountain-pour', when: v => v.inv('Poisoned fish food') > 0 },
+        interactUse('fountain-pour', '^Poisoned fish food$', '^Fountain$', GAUGE, v => has(v, 'Poisoned fish food')),
+        combine(
+            'combine',
+            { use: '^Poison$', on: '^Fish food$', product: '^Poisoned fish food$' },
+            v => has(v, 'Poison') && has(v, 'Fish food'),
         ),
-        phase(
-            items,
-            { combine: { use: '^Poison$', on: '^Fish food$', product: '^Poisoned fish food$' } },
-            { name: 'combine', when: v => v.inv('Poison') > 0 && v.inv('Fish food') > 0 },
-        ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Staircase$',
-                option: '^Walk-down$',
-                at: { x: 3108, z: 3366, level: 1, tolerance: 1 },
-            },
-            {
-                name: 'stairs-down',
-                when: v => lvl(v) === 1 && !allThree(v) && v.inv('Fish food') + v.inv('Poisoned fish food') > 0,
-            },
+        stairs(
+            'stairs-down',
+            '^Staircase$',
+            '^Walk-down$',
+            at(3108, 3366, 1, 1),
+            v => lvl(v) === 1 && !allThree(v) && v.inv('Fish food') + v.inv('Poisoned fish food') > 0,
         ),
         // ---- fetch: fish food (first floor), poison, spade ----
         phase(
             pickup,
             { area: { x: 3108, z: 3356, radius: 4, level: 1 }, items: [{ item: 'Fish food', count: 1 }] },
-            { name: 'fish-food', when: v => v.inv('Fish food') === 0 && v.inv('Poison') > 0 && lvl(v) === 1 },
+            { name: 'fish-food', when: v => v.inv('Fish food') === 0 && has(v, 'Poison') && lvl(v) === 1 },
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Staircase$',
-                option: '^Walk-up$',
-                at: { x: 3108, z: 3362, level: 0, tolerance: 1 },
-            },
-            {
-                name: 'stairs-up-fish',
-                when: v =>
-                    v.inv('Fish food') === 0 &&
-                    v.inv('Poison') > 0 &&
-                    v.inv('Poisoned fish food') === 0 &&
-                    v.inv('Pressure gauge') === 0 &&
-                    lvl(v) === 0,
-            },
+        stairs(
+            'stairs-up-fish',
+            '^Staircase$',
+            '^Walk-up$',
+            MANOR_STAIRS,
+            v =>
+                v.inv('Fish food') === 0 &&
+                has(v, 'Poison') &&
+                v.inv('Poisoned fish food') === 0 &&
+                v.inv('Pressure gauge') === 0 &&
+                lvl(v) === 0,
         ),
         phase(
             pickup,
@@ -393,7 +304,7 @@ export default definePlan({
                 name: 'poison',
                 when: v =>
                     v.inv('Poison') + v.inv('Fish food') + v.inv('Poisoned fish food') + v.inv('Pressure gauge') ===
-                        0 && v.inv('Spade') > 0,
+                        0 && has(v, 'Spade'),
             },
         ),
         phase(
@@ -407,23 +318,19 @@ export default definePlan({
                     v.quest(ID) !== 'none',
             },
         ),
-        phase(
-            talk,
-            { npc: 'Veronica', at: { x: 3110, z: 3330, level: 0, tolerance: 4 }, choices: ['sounds like a quest'] },
-            { name: 'veronica', when: v => v.quest(ID) === 'none' },
-        ),
+        talkTo('veronica', { npc: 'Veronica', at: at(3110, 3330, 4, 0) }, v => v.quest(ID) === 'none', undefined, {
+            choices: ['sounds like a quest'],
+        }),
     ],
-    until: v => v.questDone(ID),
     // The quest tab and the quest items and places reached; puzzle marks and lever retries do not count.
     progress: v =>
-        [
-            v.quest(ID),
-            v.inv('Poison') > 0 ? 'poison' : '',
-            v.inv('Poisoned fish food') > 0 ? 'poisoned' : '',
-            v.inv('Key') > 0 ? 'key' : '',
-            inBasement(v) ? 'basement' : '',
-            v.inv('Oil can') > 0 ? 'oil' : '',
-            v.inv('Rubber tube') > 0 ? 'tube' : '',
-            v.inv('Pressure gauge') > 0 ? 'gauge' : '',
-        ].join('|'),
+        progressFlags(v, ID, [
+            ['poison', w => has(w, 'Poison')],
+            ['poisoned', w => has(w, 'Poisoned fish food')],
+            ['key', w => has(w, 'Key')],
+            ['basement', inBasement],
+            ['oil', w => has(w, 'Oil can')],
+            ['tube', w => has(w, 'Rubber tube')],
+            ['gauge', w => has(w, 'Pressure gauge')],
+        ]),
 });
