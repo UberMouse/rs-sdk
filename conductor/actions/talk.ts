@@ -1,16 +1,10 @@
 // Ported from sdk/actions.ts talkTo and navigateDialog @ 3b2be2bc2
-// `startTalk` is talkTo's send and wait for the dialog, without upstream's walk to the NPC (a task walks
-// first itself), its dismissBlockingUI (the task owns the dialog) or its idle-walk clock: it waits a
-// tick budget for the dialog, the server's "I can't reach that!" or the NPC leaving view, and takes
-// any option (Talk-to, or another such as Trade) rather than only talk-to.
-// `converse` is navigateDialog on a conversation instead of a fixed list of clicks. Upstream clicks
-// the n-th choice against whatever dialog is open one tick later, skips a missing option with a warning
-// and never tells where the conversation ended. Here a "click here to continue" page (no choice) is
-// clicked through on its own, the next choice is matched against the page that offers it (by its text,
-// colour tags stripped), a missing option or one nobody expected fails with the options shown, and the
-// conversation is done only when the dialog has closed after the last choice. The dialog guard leaves a
-// choice alone but clicks the continue pages, so a task running this op sets `allow: ['dialog']`: the op
-// is the dialog it opened on purpose and answers every page itself.
+// `startTalk` waits a tick budget for the dialog, the server's "I can't reach that!" or the NPC leaving view,
+// and takes any option (Talk-to, or another such as Trade).
+// `converse` clicks through "click here to continue" pages on its own, matches each choice against the page
+// that offers it (by its text, colour tags stripped), fails on a missing or unexpected option with the options
+// shown, and is done only when the dialog has closed after the last choice. The dialog guard leaves a choice
+// alone but clicks the continue pages, so a task running this op sets `allow: ['dialog']`.
 import type { BotWorldState, DialogState, NearbyNpc } from '../../sdk/types';
 import { log, type Op, send, wait } from '../core/op';
 import { TICK_MS } from '../lib/util';

@@ -1,9 +1,4 @@
 // Ported from sdk/actions.ts unequipItem @ 4c2069cc0
-// Unlike bot.unequipItem it takes the worn item from the caller instead of a name, refuses before
-// sending when the inventory has no room (upstream waits out its timeout for the server's refusal),
-// reads that refusal from the game messages, and decides from the state its wait ended on: the item
-// no longer in its equipment slot. Upstream's "inventory grew" check is no evidence when the
-// inventory changed for another reason.
 import type { InventoryItem } from '../../sdk/types';
 import { type Op, send, wait } from '../core/op';
 import { INVENTORY_SLOTS, TICK_MS } from '../lib/util';

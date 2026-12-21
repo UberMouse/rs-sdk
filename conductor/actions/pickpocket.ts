@@ -1,10 +1,4 @@
 // Ported from sdk/actions.ts pickpocketNpc @ 3b2be2bc2
-// Unlike bot.pickpocketNpc it takes the NPC from the caller and does not walk to it first (a task that
-// must walk through doors does so itself); it waits in ticks; a caught attempt is a result, not a
-// failure (`outcome: 'caught'`), because the stun it starts is the caller's to wait out; and the "can't
-// pickpocket during combat" refusal and an NPC leaving view are results of their own. Upstream's
-// idle-walk clock and the op-rejection cursor are replaced by one acknowledgement window: a refused op
-// (stunned, mid-action, a modal open) prints nothing, and reads as `not-started`.
 import type { BotWorldState, NearbyNpc } from '../../sdk/types';
 import { type Op, send, wait } from '../core/op';
 import { findSkill } from '../lib/util';

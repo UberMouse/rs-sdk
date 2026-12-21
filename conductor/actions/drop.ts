@@ -1,7 +1,4 @@
 // Ported from sdk/actions.ts dropItem @ 4c2069cc0
-// Unlike bot.dropItem it takes a pattern only, reads each next slot from the state its last wait
-// ended on, and tells a refused send (`send-failed`) and running out of items (`too-few`) apart from
-// a drop that never showed (`timeout`), which upstream all report as 'timeout'.
 import { validateActionQuantity } from '../../sdk/action-quantity';
 import type { InventoryItem } from '../../sdk/types';
 import { type Op, send, wait } from '../core/op';

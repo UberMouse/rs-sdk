@@ -1,6 +1,4 @@
 // Ported from sdk/actions.ts equipItem @ 4c2069cc0
-// Unlike bot.equipItem it takes the inventory item from the caller instead of a name, and decides
-// from the state its wait ended on, which already covers upstream's late re-check of the equipment.
 import type { InventoryItem } from '../../sdk/types';
 import { type Op, send, wait } from '../core/op';
 import { TICK_MS } from '../lib/util';

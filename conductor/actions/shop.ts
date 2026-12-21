@@ -1,23 +1,7 @@
 // Ported from sdk/actions.ts openShop, closeShop, buyFromShop, sellToShop @ 4c2069cc0
-// Differences from the bot.* methods:
-// - openShop does not walk to the shopkeeper first (upstream walks when over 2 tiles away, which opens
-//   doors on the way): the client's own pathing covers the last tiles, and a task walks first when it
-//   must. It does not dismiss a blocking dialog either: the dialog guard does. "I can't reach that!"
-//   from the client or the server is `cant-reach`, a refused send `send-failed` (upstream passes the
-//   refusal on as its result, and ignores the server's answer until the wait times out).
-// - buy and sell take an amount of a positive integer (sell also 'all', not -1), and decide from the
-//   state each wait ended on. A short fill is `partial-fill` when some arrived or left, `timeout` or
-//   `send-failed` when none did; upstream's `rejected` flag is the `rejected` reason. A shop that
-//   closes mid-trade is `shop-not-open` (upstream: a closed shop's empty list of the inventory reads
-//   as everything sold, and a buy waits out its timeout).
-// - sell 'all' is the counted sale with the amount the shop lists at the start: the same Sell-10/5/1
-//   packets and refusal wording. Upstream's sellAllToShop sends min(10, count), which the client sends
-//   as Sell 1 unless it is 5 or 10, and words its refusals its own way ("cannot be sold").
-// - Waits and the 60 s deadline of a multi-packet buy or sell are counted in game ticks.
-// - closeShop takes its per-attempt wait as a parameter (upstream: a fixed 5s), so withShop's close on
-//   an abort fits the interpreter's cleanup cap.
-// withShop has no upstream method: it is withModal (modal.ts) over openShop and closeShop, so an abort
-// closes the shop before the guard's work runs.
+// withShop is withModal (modal.ts) over openShop and closeShop, so an abort closes the shop before the guard's
+// work runs. closeShop takes its per-attempt wait as a parameter so that close fits the interpreter's cleanup cap.
+// sell 'all' is the counted sale with the amount the shop lists at the start (Sell-10/5/1 packets).
 import {
     classifyQuantity,
     MAX_SHOP_ACTION_PACKETS,

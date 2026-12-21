@@ -1,14 +1,9 @@
 // Ported from sdk/actions.ts smithAtAnvil @ 4c2069cc0
 // Not ported: sdk/actions.ts has no furnace smelting method; closest upstream is useItemOnLoc @ 4c2069cc0.
-// smith differs from bot.smithAtAnvil: the caller passes the anvil, the product and the bar (upstream
-// finds an anvil and guesses the bar); it needs an item named exactly Hammer (upstream's /hammer/i also
-// matches a warhammer); a product is matched by its whole name, never partially, and an unknown one is
-// `unknown-product`; the game's refusals are read from message boxes as well as game messages; it owns
-// the smithing interface (OP_OWNED_INTERFACES), closing one already open and, under withModal, the one it
-// opens on every path; and it waits out the post-smith delay (SMITH_DELAY_TICKS), as a bar used sooner is
-// lost. smelt takes the furnace's Smelt option and answers the smelting menu by the bar's label, so it
-// makes exactly the bar asked for (ore used on a furnace makes steel from iron when coal is held); it
-// owns that menu as smith owns the interface.
+// smith owns the smithing interface (OP_OWNED_INTERFACES), closing one already open and, under withModal, the
+// one it opens on every path; it waits out the post-smith delay (SMITH_DELAY_TICKS), as a bar used sooner is
+// lost. smelt takes the furnace's Smelt option and answers the smelting menu by the bar's label, so it makes
+// exactly the bar asked for (ore used on a furnace makes steel from iron when coal is held).
 import type { ActionResult, BotWorldState, InventoryItem, NearbyLoc } from '../../sdk/types';
 import { CLEANUP_TICKS } from '../core/interpret';
 import { log, type Op, send, ticks, wait } from '../core/op';

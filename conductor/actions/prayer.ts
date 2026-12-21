@@ -1,8 +1,4 @@
 // Ported from sdk/actions.ts activatePrayer / deactivatePrayer @ 4c2069cc0
-// Unlike bot.activatePrayer it does no dismissBlockingUI (the dialog guard's job) and takes a display name
-// ("Protect from Melee") as the quest and combat pages write it; one op turns a prayer on or off. It checks
-// the level and the prayer points before an on, as upstream, and waits for the prayer's own flag in
-// `state.prayers` (the toggle is a click on the prayer tab, so a closed or blocked tab shows as a timeout).
 import { PRAYER_LEVELS, PRAYER_NAMES } from '../../sdk/types';
 import { type Op, send, wait } from '../core/op';
 import { TICK_MS } from '../lib/util';

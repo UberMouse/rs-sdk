@@ -1,9 +1,4 @@
 // Ported from sdk/actions.ts pickupItem @ 4c2069cc0
-// Unlike bot.pickupItem it takes the ground item from the caller, does not walk first or retry
-// through doors (the client's own pathing takes the bot to the item; a task that must walk does so
-// itself), and skips upstream's one-tick pauses before and after. It also knows the game's
-// inventory-full message ("You don't have enough inventory space to hold that item."), which
-// upstream's "inventory ... full" check misses, leaving it to time out.
 import type { BotWorldState, GroundItem } from '../../sdk/types';
 import { type Op, send, wait } from '../core/op';
 import { countItemId, TICK_MS } from '../lib/util';

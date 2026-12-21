@@ -1,12 +1,8 @@
 // Ported from sdk/actions.ts dismissBlockingUI @ 4c2069cc0
-// Unlike bot.dismissBlockingUI it waits for each click or close to take effect (the dialog closes or
-// shows another page, the modal closes) rather than for any state update, and says how it ended
-// instead of returning nothing. It can be limited to dialogs or to modals, so the dialog and
-// interface guards each clear only their own. Like upstream it never answers a dialog with more than
-// one option: a choice belongs to whoever opened it (except clearStrayChoice, which declines or closes
-// one nobody owns). A skill make menu it leaves alone without calling
-// it a choice: the op that opened it answers it, and a level-up clicked away can reveal one. Nor does
-// it close the anvil's smithing interface, which upstream would: the smith op owns that one.
+// Never answers a dialog with more than one option: a choice belongs to whoever opened it (except
+// clearStrayChoice, which declines or closes one nobody owns). A skill make menu is left alone too: the op
+// that opened it answers it, and a level-up clicked away can reveal one. The anvil's smithing interface is
+// the smith op's to close.
 import type { BotAction, BotWorldState, DialogState } from '../../sdk/types';
 import { type Op, send, wait } from '../core/op';
 import { JOURNAL_INTERFACE } from '../lib/journal-memory';

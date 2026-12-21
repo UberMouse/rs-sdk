@@ -1,9 +1,5 @@
 // Ported from sdk/actions.ts attack @ 4c2069cc0
-// NPC targets only (attackNpcEntity); the PvP path is not ported. Differences from bot.attack that
-// change behaviour: the caller passes the NPC; it does not walk first (a task that must walk through
-// doors does so itself; the client's own pathing covers the last tiles); no coordinate sanity check;
-// death and level-up dialogs are left to the guards; and the decision is made on the state the wait
-// ended on, so upstream's "no combat effect observed" race cannot happen (nothing to show is a timeout).
+// NPC targets only (attackNpcEntity); the PvP path is not ported.
 import type { BotWorldState, NearbyNpc } from '../../sdk/types';
 import { type Op, send, wait } from '../core/op';
 import { TICK_MS } from '../lib/util';

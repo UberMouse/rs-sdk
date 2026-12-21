@@ -1,9 +1,4 @@
 // Ported from sdk/actions.ts burnLogs @ 4c2069cc0
-// Unlike bot.burnLogs it takes the logs as an exact-name pattern from the caller, and leaves dialogs
-// to the dialog guard: lighting opens none of its own, and upstream's clicks while it waits only
-// cleared a level-up. A refused tile ("You can't light a fire here.") is its own reason carrying the
-// game's message, where upstream says only "possibly bad location", and so is too low a level, which
-// upstream waits out to its timeout.
 import type { BotWorldState } from '../../sdk/types';
 import { type Op, send, wait } from '../core/op';
 import { findSkill, TICK_MS } from '../lib/util';

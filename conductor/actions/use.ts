@@ -1,11 +1,6 @@
 // Ported from sdk/actions.ts useItemOnLoc @ 4c2069cc0
-// useItemOnLoc takes the item and loc from the caller and does not walk first or retry through doors:
-// the client's own pathing takes the bot to the loc, and a task that must walk does so itself. The
-// SDK has no bot.* method for item on item, only sdk.sendUseItemOnItem; useItemOnItem here waits for
-// the same evidence useItemOnLoc does. Both also end at once on the game's refusal ("Nothing
-// interesting happens."), which upstream waits out to its timeout.
-// useItemOnNpc is ported from sdk/actions.ts useItemOnNpc @ 4c2069cc0 the same way: the caller passes the item and
-// the NPC and walks first itself (the combat task is already beside its target), and the wait is the loc use's.
+// useItemOnItem has no upstream bot.* method (only sdk.sendUseItemOnItem) and waits for the same evidence
+// useItemOnLoc does. useItemOnNpc is ported from sdk/actions.ts useItemOnNpc @ 4c2069cc0 the same way.
 import type { BotAction, BotWorldState, InventoryItem, NearbyLoc, NearbyNpc } from '../../sdk/types';
 import { type Op, send, wait } from '../core/op';
 import { TICK_MS } from '../lib/util';

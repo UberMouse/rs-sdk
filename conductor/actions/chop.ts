@@ -1,6 +1,4 @@
 // Ported from sdk/actions.ts chopTree @ 4c2069cc0
-// Unlike bot.chopTree it takes the tree and its exact log name from the caller, and leaves dialogs
-// (a level-up as the log lands) to the dialog guard, which clears them inside the wait.
 import type { NearbyLoc } from '../../sdk/types';
 import type { Op } from '../core/op';
 import { TICK_MS } from '../lib/util';

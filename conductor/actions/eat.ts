@@ -1,7 +1,4 @@
 // Ported from sdk/actions.ts eatFood @ 4c2069cc0
-// Unlike bot.eatFood it takes the food from the caller (the low-HP guard picks it with findFood)
-// instead of a name, reads HP from the player (the client derives it from the Hitpoints skill, so the
-// two agree), and counts the food by stack size rather than by slots.
 import type { BotWorldState, InventoryItem } from '../../sdk/types';
 import { type Op, send, wait } from '../core/op';
 import { countItemId, TICK_MS } from '../lib/util';

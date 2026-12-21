@@ -8,8 +8,8 @@
 //   either for 30 s of wall clock across the SDK session.
 // - No death check and no dismissBlockingUI: the death guard ends the run (cancelling the walk), and the
 //   dialog and interface guards clear what would block it.
-// - Waits are ticks. waitForMovementComplete's 15 s wall-clock failsafe is gone (the engine ends a run
-//   whose client stops publishing ticks); openDoorAt's 8 s wait is DOOR_OPEN_TICKS.
+// - Waits are ticks (openDoorAt's 8 s wait is DOOR_OPEN_TICKS); there is no movement wall-clock failsafe,
+//   as the engine ends a run whose client stops publishing ticks.
 // - The whole walk has a tick budget (walkBudgetTicks, from the first route's length), where upstream has
 //   50 route queries and a 120 s wall-clock timeout, and refuses to walk on stale state; past it the walk
 //   ends `timeout` where it stands, and walking again carries on from there. Inside a task step the budget is also capped to the step's ticks left

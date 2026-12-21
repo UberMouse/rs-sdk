@@ -1,14 +1,8 @@
 // Ported from sdk/actions.ts fletchLogs @ 4c2069cc0
-// Unlike bot.fletchLogs it takes the logs as an exact-name pattern (upstream cuts the first item
-// named like logs), needs an item named exactly Knife (upstream's /knife/i also matches throwing
-// knives), and answers its own make menu as an explicit step: wait for the menu, click the product,
-// wait for the XP. Other dialogs (a level-up, the "you need a Fletching level" box) are the dialog
-// guard's, so a level-up mid-fletch is cleared while the op still gets its menu (the flow, and why the
-// op owns the menu: skill-menu.ts). It has no branch for a make-X interface as upstream does: this
-// game's fletching menus are dialogs (skill_multi), never an interface. A shop or bank hiding the
-// inventory is the SDK's refusal of the send (`send-failed`), not a separate check.
-// Unlike upstream it can also click the Make 5 / Make 10 button in the product's button group, and
-// then waits on observed Fletching XP until the batch is cut or stalls (FLETCH_STALL_TICKS without XP).
+// Answers its own make menu (the flow, and why the op owns it: skill-menu.ts); a level-up mid-fletch is the
+// dialog guard's. This game's fletching menus are dialogs (skill_multi), never an interface. A shop or bank
+// hiding the inventory is the SDK's refusal of the send (`send-failed`). Can click the Make 5 / Make 10 button
+// and then waits on observed Fletching XP until the batch is cut or stalls (FLETCH_STALL_TICKS without XP).
 import type { Op } from '../core/op';
 import { countItems, TICK_MS } from '../lib/util';
 import type { ActionContext, Failure, ReasonOf } from './context';
