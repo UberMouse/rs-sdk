@@ -1,0 +1,72 @@
+{
+    "name": "bank-exit-castle-upstairs",
+    "purpose": "Lumbridge castle first floor (3210,3214,1) with Logs. Tests bank with no area walking down and out to the nearest bank.",
+    "source": {
+        "kind": "generated",
+        "spec": {
+            "position": {
+                "x": 3210,
+                "z": 3214,
+                "level": 1
+            },
+            "inventory": [
+                {
+                    "id": 1511,
+                    "count": 1
+                }
+            ]
+        }
+    },
+    "sha1": "799d97e25786cbacd86ec09fdc06392efcd54da5",
+    "createdAt": "2026-12-21T15:34:19.986Z",
+    "saveVersion": 6,
+    "summary": {
+        "position": {
+            "x": 3210,
+            "z": 3214,
+            "level": 1
+        },
+        "levels": {
+            "Hitpoints": 10
+        },
+        "inventory": [
+            {
+                "id": 1511,
+                "name": "logs",
+                "count": 1
+            }
+        ],
+        "worn": [],
+        "bank": [],
+        "varps": {
+            "4": -1,
+            "9": -1,
+            "13": -1,
+            "16": -1,
+            "28": -1,
+            "41": -1,
+            "54": -1,
+            "55": -1,
+            "56": -1,
+            "64": -1,
+            "104": -1,
+            "119": -1,
+            "120": -1,
+            "121": -1,
+            "123": -1,
+            "126": -1,
+            "163": -1,
+            "181": -1,
+            "205": -1,
+            "209": -1,
+            "217": -1,
+            "218": -1,
+            "257": -1,
+            "275": -1,
+            "276": -1,
+            "281": 1000,
+            "284": -1
+        },
+        "ironman": null
+    }
+}

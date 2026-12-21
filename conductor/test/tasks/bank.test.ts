@@ -268,13 +268,23 @@ describe('bank: no area walks to the nearest bank', () => {
         expect(logged(r)[0]).toStartWith('no area given: walking to the nearest bank');
     });
 
-    test('off the surface with no area and no bank in view is refused', async () => {
-        const underground = lumbridge.player({ at: { x: 3222, z: 9618 } });
-        expect((await refusal({ deposit: [{ item: 'Logs' }] }, underground)).reason).toContain(
-            'pass an explicit `area`',
-        );
-        const upstairs = lumbridge.player({ at: { x: 3222, z: 3222, level: 1 } });
-        expect((await refusal({ deposit: [{ item: 'Logs' }] }, upstairs)).reason).toContain('pass an explicit `area`');
+    test.each([
+        ["underground (the Wizards' Tower basement)", { x: 3104, z: 9576 }],
+        ['underground (the Waterfall dungeon)', { x: 2575, z: 9860 }],
+        ['upstairs (the castle first floor)', { x: 3210, z: 3214, level: 1 }],
+    ])('started %s with no area, it walks out to the nearest bank', async (_, at) => {
+        const r = await simulate(bank, {
+            params: { deposit: [{ item: 'Logs' }] },
+            timeline: lumbridge.player({ at }).series(1),
+            react: walking(react),
+        });
+        expect(r.result.reason).not.toContain('preflight');
+        expect(logged(r)[0]).toStartWith('no area given: walking to the nearest bank');
+    });
+
+    test('off the surface where no exit is known it stays refused', async () => {
+        const nowhere = lumbridge.player({ at: { x: 3000, z: 9000 } });
+        expect((await refusal({ deposit: [{ item: 'Logs' }] }, nowhere)).reason).toContain('pass an explicit `area`');
     });
 });
 

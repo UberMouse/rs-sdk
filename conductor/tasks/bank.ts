@@ -321,25 +321,16 @@ function* performRemaining(ctx: Ctx): Op<string | null> {
     return null;
 }
 
-/** First z of the dungeon and underground map bands; the surface is below it. */
-const UNDERGROUND_Z = 6400;
-
 /** A booth or banker already in view: openBank uses it, no walk. */
 const bankInView = (ctx: Ctx): boolean => {
     const s = ctx.state();
     return s.nearbyLocs.some(l => /^bank booth$/i.test(l.name)) || s.nearbyNpcs.some(n => /banker/i.test(n.name));
 };
 
-/** True when the player is off the surface (another level, or a dungeon band), where the bank table's coordinates mean nothing. */
-const offSurface = (ctx: Ctx): boolean => {
-    const p = ctx.state().player;
-    return !!p && (p.level !== 0 || p.worldZ >= UNDERGROUND_Z);
-};
-
-/** The bank to walk to without an `area`: the one already chosen (until a walk to it fails), else the nearest to the bot; undefined (no walk) with a bank in view, off the surface or no player. */
+/** The bank to walk to without an `area`: the one already chosen (until a walk to it fails), else the nearest to the bot; undefined (no walk) with a bank in view or no player. Off the surface it is the nearest by the world index's graph, which climbs out by the nearest known stairs, ladder or exit. */
 function chosenSiteOf(ctx: Ctx): BankSite | undefined {
     if (ctx.memory.chosen) return ctx.memory.chosen;
-    if (bankInView(ctx) || offSurface(ctx)) return undefined;
+    if (bankInView(ctx)) return undefined;
     const p = ctx.state().player;
     return p ? nearestBank({ level: p.level, x: p.worldX, z: p.worldZ }, accountOf(ctx.state())) : undefined;
 }
@@ -361,7 +352,7 @@ export default defineTask({
     rules: [
         'Needs at least one of `deposit`, `depositAllExcept`, `withdraw` and `kit`.',
         'Every `deposit` item must be in the inventory, and its counts together (an entry without `count` means all) must not exceed what is held: an item listed twice needs a `count` on each entry.',
-        'Without `area` it refuses off the surface (another floor or underground) with no bank in view, and where no walk reaches a bank, e.g. inside an agility course.',
+        'Without `area` it walks out of a dungeon or off another floor by the nearest known exit to the nearest bank, and refuses where no walk reaches a bank (no known exit, an agility course).',
         'With any `withdraw` or `kit` list and no food held, the low-HP guard stands down, in combat too (a bank trip has no flee, so an attacked bot carries on instead of failing for no food); it still eats held food, and a deposit-only trip keeps the guard.',
         'Without `area` the walk can be long, and NPCs attack unarmed low-level bots on the walks out of Lumbridge (learnings/hazards.md): wield a weapon first.',
     ],
@@ -387,8 +378,6 @@ export default defineTask({
         const refused = refuseArea(area);
         if (refused) return refused;
         if (withdrawals.some(w => w.fillTo && !w.upTo)) return '`fillTo` needs `upTo` on the same entry';
-        if (!area && !bankInView(ctx) && offSurface(ctx))
-            return 'not on the surface and no bank in view: pass an explicit `area` for the bank to walk to';
         const s = ctx.state();
         // A walk the world index sees no way out of (an agility course entered by a jump), or a point no bot stands on.
         if (!area && s.player && !bankInView(ctx) && !chosenSiteOf(ctx))

@@ -1,0 +1,71 @@
+{
+    "name": "bank-exit-wiz-basement",
+    "purpose": "Wizards' Tower basement (3104,9576) with Logs, no gear. Tests bank with no area walking out of a dungeon to the nearest bank.",
+    "source": {
+        "kind": "generated",
+        "spec": {
+            "position": {
+                "x": 3104,
+                "z": 9576
+            },
+            "inventory": [
+                {
+                    "id": 1511,
+                    "count": 1
+                }
+            ]
+        }
+    },
+    "sha1": "8537ce9058f122464e4617b6a2e203b6a3618369",
+    "createdAt": "2026-12-21T15:34:19.699Z",
+    "saveVersion": 6,
+    "summary": {
+        "position": {
+            "x": 3104,
+            "z": 9576,
+            "level": 0
+        },
+        "levels": {
+            "Hitpoints": 10
+        },
+        "inventory": [
+            {
+                "id": 1511,
+                "name": "logs",
+                "count": 1
+            }
+        ],
+        "worn": [],
+        "bank": [],
+        "varps": {
+            "4": -1,
+            "9": -1,
+            "13": -1,
+            "16": -1,
+            "28": -1,
+            "41": -1,
+            "54": -1,
+            "55": -1,
+            "56": -1,
+            "64": -1,
+            "104": -1,
+            "119": -1,
+            "120": -1,
+            "121": -1,
+            "123": -1,
+            "126": -1,
+            "163": -1,
+            "181": -1,
+            "205": -1,
+            "209": -1,
+            "217": -1,
+            "218": -1,
+            "257": -1,
+            "275": -1,
+            "276": -1,
+            "281": 1000,
+            "284": -1
+        },
+        "ironman": null
+    }
+}
