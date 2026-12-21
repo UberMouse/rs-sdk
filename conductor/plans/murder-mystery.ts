@@ -193,6 +193,15 @@ export default questSteps(ID, {
             searched(v) ? 'place' : '',
         ].join('|'),
     steps: [
+        // Carol's room door (2735,3581, level 1) swings shut behind the barrel search: Carol is unreachable from the east side.
+        op(
+            'carol-door',
+            /^Door$/,
+            'Open',
+            [2736, 3582, 2, 1],
+            [v => murderer(v)?.key === 'carol', did('salesman'), not(did('ask-carol')), not(did('carol-door'))],
+            { max: 3 },
+        ),
         // The quest holds a dozen items at once (two prints, the dagger, thread, pot, paper, a suspect's silver item): a pack
         // of 21 food leaves no room, so the food goes to the Seers' Village bank and five swordfish come back.
         bank(
