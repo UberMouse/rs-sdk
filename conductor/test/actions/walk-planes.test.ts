@@ -5,8 +5,10 @@ import { CLIMB_MAX_TICKS } from '../../actions/climb';
 import { type WalkOptions, type WalkResult, walkTo, timedOutAdvancing } from '../../actions/walk';
 import { type Effect, TimelineDriver } from '../../core/drivers/timeline';
 import { interpret } from '../../core/interpret';
-import { onlyConnectors, straightPaths } from '../paths';
+import { send, ticks } from '../../core/op';
+import { fakePaths, onlyConnectors, straightPaths } from '../paths';
 import { walking } from '../react';
+import { chebyshev } from '../../lib/connectors';
 import { castle, floorLocs, LANDING } from '../stairs';
 import { world } from '../world';
 
@@ -336,5 +338,90 @@ describe("walkTo plans over the bot's account", () => {
         expect(at.paths.queries[0]).toMatchObject({ to: GUILD_UPSTAIRS });
         expect(at.options).toEqual([1]);
         expect(at.at.level).toBe(1);
+    });
+});
+
+/** Walks of one run (one ctx) with no level given; `between` changes the world after each. */
+async function walks(
+    first: BotWorldState,
+    to: { x: number; z: number }[],
+    opts: { pathfinder?: ReturnType<typeof straightPaths>; between?: (s: BotWorldState) => BotWorldState } = {},
+) {
+    const driver = new TimelineDriver([first], {
+        react: walking((a, s) => (a.type === 'say' ? opts.between : castle()(a, s))),
+    });
+    const ctx = {
+        state: () => driver.state(),
+        pathfinder: opts.pathfinder ?? straightPaths(),
+        walkWorld: onlyConnectors(),
+    };
+    const results: WalkResult[] = [];
+    for (const [i, t] of to.entries()) {
+        const last = i === to.length - 1;
+        const run = await interpret(
+            (function* () {
+                const r = yield* walkTo(ctx, t.x, t.z, 2, last ? {} : { maxTicks: 4 });
+                if (!last && opts.between) {
+                    yield* send({ type: 'say', message: 'moved', reason: 'test' });
+                    yield* ticks(1);
+                }
+                return r;
+            })(),
+            { driver },
+        );
+        if (run.kind !== 'returned') throw new Error(`walk did not return: ${JSON.stringify(run)}`);
+        results.push(run.value as WalkResult);
+    }
+    const options = driver.commands.flatMap(c =>
+        c.type === 'send' && c.action.type === 'interactLoc' ? [c.action.optionIndex] : [],
+    );
+    return { results, options, level: driver.state().player!.level };
+}
+
+const upstairs = (s: BotWorldState): BotWorldState => ({
+    ...s,
+    player: onFloor(1).player,
+    nearbyLocs: floorLocs(1),
+});
+
+/** No route on an upper floor: its rooms end at their walls. */
+const groundOnly = () =>
+    fakePaths((from, to) =>
+        from.level === 0
+            ? { success: true, reachedDestination: true, waypoints: [{ ...to, level: 0 }] }
+            : chebyshev(from, to) <= 10
+              ? { success: true, reachedDestination: true, waypoints: [{ ...to, level: from.level }] }
+              : { success: false, waypoints: [], error: 'unreachable' },
+    );
+describe('the level of a destination given without one', () => {
+    const FAR = { x: 3222, z: 3260 };
+    test('is settled by the first walk: one cut short upstairs is carried on to the ground', async () => {
+        // straightPaths routes on any floor, so only the kept level brings the bot down.
+        const w = await walks(castleGround(), [FAR, FAR], { between: upstairs });
+        expect(w.results[0]).toMatchObject({ ok: false, reason: 'timeout' });
+        expect(w.results[1]!.ok).toBe(true);
+        expect(w.options).toEqual([3]);
+        expect(w.level).toBe(0);
+    });
+
+    test('another destination is settled anew', async () => {
+        const w = await walks(castleGround(), [FAR, { x: LANDING.x + 5, z: LANDING.z }], { between: upstairs });
+        expect(w.results[1]!.ok).toBe(true);
+        expect(w.options).toEqual([]);
+        expect(w.level).toBe(1);
+    });
+
+    test('a run that starts upstairs with no way there goes down to it', async () => {
+        const w = await walks(onFloor(1), [FAR], { pathfinder: groundOnly() });
+        expect(w.results[0]!.ok).toBe(true);
+        expect(w.options).toEqual([3]);
+        expect(w.level).toBe(0);
+    });
+
+    test('a run that starts upstairs with a route there stays on its floor', async () => {
+        const w = await walks(onFloor(1), [{ x: LANDING.x + 5, z: LANDING.z }], { pathfinder: groundOnly() });
+        expect(w.results[0]!.ok).toBe(true);
+        expect(w.options).toEqual([]);
+        expect(w.level).toBe(1);
     });
 });

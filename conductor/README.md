@@ -108,8 +108,10 @@ no engines for NixOS); `up.sh` runs it.
 `NODE_TICKRATE=400 up.sh` restores it). The tick length is not fixed, so every figure is in 400 ms game time:
 
 - `run-task.ts` measures it at the start of a run (`lib/tick-rate.ts`, `measureTickMs`: the gateway `/status` tick
-  counters over 2.5 s, 400 when it can't tell) and records `tickMs` in the RESULT, the task and plan log start events
-  and the ticks file header. A log with no `tickMs` is a 400 ms run (everything before 2026-12-20 ~05:15Z).
+  counters, until it is within 2.5%) and records `tickMs` in the RESULT, the task and plan log start events
+  and the ticks file header. A log with no `tickMs` is a 400 ms run (everything before 2026-12-20 ~05:15Z). When it
+  can't be measured the run records `tickMsUnknown` and no `tickMs`: a plan's own phase ticks then give it, and any
+  other such run is left out of every rate. Logs before 2026-12-22 say `tickMsAssumed` with a guessed 400; they read the same way.
 - `stats.ts` XP/hr (and `--methods`, so the `measured` figures and percent of floor) divide by game hours:
   tick count x 400 ms, i.e. wall duration x tickMs / 400. plan-view's XP/h likewise. The run-watchdog's thresholds
   (loop, stall, idle, overrun) are game time, scaled by the log's tickMs: 30 game minutes of stall is 15 wall minutes at 200 ms.

@@ -16,13 +16,14 @@ import { existsSync, readFileSync } from 'node:fs';
 import { REPO_ROOT } from '../lib/env';
 import type { JournalLine } from '../lib/journal';
 import { readResultEvent } from '../lib/runs';
-import { gameMs, tickMsOf } from '../lib/tick-rate';
+import { gameMs, tickMsOf, tickRateFields } from '../lib/tick-rate';
 import { errMessage } from '../lib/util';
 
-/** What a run's result event says of its time: how long it ran, at which tick length (none: 400 ms). */
+/** What a run's result event says of its time: how long it ran, at which tick length (none: 400 ms, unless it was not measured). */
 export interface RunFacts {
     durationMs: number;
     tickMs?: number;
+    tickMsUnknown?: true;
 }
 
 export interface PaceRun {
@@ -109,7 +110,8 @@ export function paceReport(
         if (line.kind !== 'run') continue;
         const run = lineRunId(line);
         const facts = run && results.get(run.id);
-        if (!run || !facts) {
+        const tickMs = facts && tickMsOf(facts);
+        if (!run || !facts || tickMs === undefined) {
             unresolved++;
             continue;
         }
@@ -120,7 +122,7 @@ export function paceReport(
             task: line.task ?? runId,
             start,
             end: start + facts.durationMs,
-            tickMs: tickMsOf(facts),
+            tickMs,
         });
     }
     const runs = [...byId.values()].sort((a, b) => a.start - b.start);
@@ -245,9 +247,10 @@ if (import.meta.main) {
             if (!id || !file || results.has(id) || !existsSync(file)) continue;
             const e = readResultEvent(file);
             if (e && typeof e.durationMs === 'number') {
+                const tickMs = tickMsOf(e);
                 results.set(id, {
                     durationMs: e.durationMs,
-                    tickMs: typeof e.tickMs === 'number' ? e.tickMs : undefined,
+                    ...tickRateFields(tickMs === undefined ? { tickMsUnknown: true } : { tickMs }),
                 });
             }
         }

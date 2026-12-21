@@ -683,7 +683,7 @@ async function runJob(sdk: BotSDK): Promise<void> {
         h?.log?.append(event);
         (current ?? h?.current)?.append(event);
     });
-    // Measured while the run goes (it takes seconds); a run reads it at its end. 400, flagged, when the gateway can't say.
+    // Measured while the run goes (it takes seconds); a run reads it at its end. `tickMsUnknown` when the gateway can't say.
     const rate = (tickRate = startTickRate(env.webOrigin, botName, warn));
     if ('task' in job) {
         const { task } = job;

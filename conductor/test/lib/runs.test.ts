@@ -122,6 +122,18 @@ describe('selectResults with routes', () => {
         expect(selectResults(mixed, { routes: true })[0]).toMatchObject({ durationMs: 1500, tickMs: 200 });
     });
 
+    test("a leg whose tick length was not measured ran at the others'; with none measured the route's is unknown", () => {
+        const unknown = { durationMs: 1000, tickMsUnknown: true as const };
+        const one = [
+            leg(2, 'chop', 'route-1', 'chop', unknown),
+            leg(4, 'mine', 'route-1', 'mine', { durationMs: 1000, tickMs: 200 }),
+        ];
+        expect(selectResults(one, { routes: true })[0]).toMatchObject({ durationMs: 2000, tickMs: 200 });
+        const none = selectResults([leg(2, 'chop', 'route-1', 'chop', unknown)], { routes: true })[0]!;
+        expect(none).toMatchObject({ durationMs: 1000, tickMsUnknown: true });
+        expect(none).not.toHaveProperty('tickMs');
+    });
+
     test('phases: true counts the legs as runs of their plans, and their phase runs, beside the route', () => {
         expect(tasks(selectResults(ROUTED, { routes: true, phases: true }))).toEqual([
             '1 woodcutting',

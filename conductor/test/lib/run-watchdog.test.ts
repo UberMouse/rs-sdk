@@ -727,6 +727,10 @@ describe('the digest', () => {
         const now = events.at(-1)!.t;
         expect(digest(events, now, 600_000, 200)[0]).toContain('last 20 game-min');
         expect(digest(events, now, 600_000, 400)[0]).toContain('last 10 game-min');
+        // not measured: wall minutes, and no rate
+        const unknown = digest(events, now, 600_000, null);
+        expect(unknown[0]).toContain('last 10 wall-min');
+        expect(unknown.join('\n')).toContain('xp per game-hour: unknown (tick length not measured)');
     });
 
     test('--digest-every prints it and exits 3 once the window has passed with no finding', () => {

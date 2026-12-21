@@ -257,10 +257,10 @@ export interface TaskResult {
     runId: string;
     /** The runId of the plan this run was a phase of; absent for a run of its own. */
     partOf?: string;
-    /** The engine's tick length in ms when the run began (see lib/tick-rate.ts); absent in a run before it was recorded: 400. */
+    /** The engine's tick length in ms when the run began (see lib/tick-rate.ts); absent in a run before it was recorded (400) and beside `tickMsUnknown`. */
     tickMs?: number;
-    /** `tickMs` is the 400 fallback: the gateway could not say what it was (the run was warned). */
-    tickMsAssumed?: true;
+    /** The tick length could not be measured (the run was warned): no rate can be computed from `durationMs`. */
+    tickMsUnknown?: true;
     status: TaskStatus;
     reason: string;
     /**

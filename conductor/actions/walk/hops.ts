@@ -265,6 +265,19 @@ function planRoute(ctx: ActionContext, s: BotWorldState, dest: Tile, tolerance: 
     return rec.spells ? (spellWay(s, from, targets, search, plain, rec) ?? plain) : plain;
 }
 
+/** Whether the graph has a way from where the bot stands to `dest`, without a spell or the moves the run gave up on. */
+export function hasWay(ctx: ActionContext, dest: Tile, tolerance: number, met: Iterable<string> = []): boolean {
+    const rec: Learned = {
+        met: new Set(met),
+        spells: false,
+        avoid: avoidedFor(ctx),
+        skipped: new Set(),
+        absent: new Set(),
+        falls: new Map(),
+    };
+    return planRoute(ctx, ctx.state(), dest, tolerance, rec) !== undefined;
+}
+
 /** Typical ticks a spell teleport takes when it works (the animation and the jump), as priced in a plan; the cast waits at most TELEPORT_WAIT_TICKS. */
 export const SPELL_CAST_TICKS = 5;
 /**

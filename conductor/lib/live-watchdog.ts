@@ -12,7 +12,7 @@ import { loadLootSamples } from './loot-watch';
 import { digest } from './run-efficiency';
 import type { MethodRate } from './run-rate';
 import { PLAN_LOG } from './run-logs';
-import { logTickMs, wallMs } from './tick-rate';
+import { BASE_TICK_MS, logTickMs, wallMs } from './tick-rate';
 import {
     check,
     historyOf,
@@ -180,8 +180,8 @@ export function startLiveWatchdog(o: LiveWatchdogOptions): LiveWatchdog {
             const at = now();
             if (events.some(e => e.type === 'result')) return out;
             const tickMs = logTickMs(events);
-            if (at - lastDigestAt < wallMs(every * 60_000, tickMs)) return out;
-            out.push(digestHead(o.bot, o.leg), ...digest(events, at, at - lastDigestAt, tickMs));
+            if (at - lastDigestAt < wallMs(every * 60_000, tickMs ?? BASE_TICK_MS)) return out;
+            out.push(digestHead(o.bot, o.leg), ...digest(events, at, at - lastDigestAt, tickMs ?? null));
             lastDigestAt = at;
             for (const line of out) o.print(line);
             o.log({ type: 'digest', lines: out });

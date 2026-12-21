@@ -57,11 +57,12 @@ interface Variant {
     runs: number;
     status: Record<string, number>;
     hours: number;
+    /** Of the runs `hours` counts. */
     xp: Record<string, number>;
     xpPerHour: Record<string, number>;
     failures: Record<string, number>;
-    /** Runs counted at 400 ms because the tick length was not measured (`tickMsAssumed`). */
-    assumedTick: number;
+    /** Runs left out of `hours` and `xpPerHour`: their tick length was not measured (lib/tick-rate.ts tickMsOf). */
+    unmeasuredTick: number;
     last: string;
 }
 
@@ -129,14 +130,17 @@ for (const r of results) {
         xp: {},
         xpPerHour: {},
         failures: {},
-        assumedTick: 0,
+        unmeasuredTick: 0,
         last: '',
     };
     v.runs++;
     v.status[r.status] = (v.status[r.status] ?? 0) + 1;
-    v.hours += gameHours(r);
-    if (r.tickMsAssumed) v.assumedTick++;
-    for (const [skill, n] of Object.entries(r.xpGained ?? {})) v.xp[skill] = (v.xp[skill] ?? 0) + n;
+    const hours = gameHours(r);
+    if (hours === undefined) v.unmeasuredTick++;
+    else {
+        v.hours += hours;
+        for (const [skill, n] of Object.entries(r.xpGained ?? {})) v.xp[skill] = (v.xp[skill] ?? 0) + n;
+    }
     if (r.status !== 'done') {
         // Numbers vary run to run ("for 90s", coordinates); strip them so reasons group.
         const reason = r.reason.replace(/\d+/g, '#').slice(0, 120);
@@ -173,7 +177,8 @@ for (const v of list) {
                 .join(', ') || 'no failures'
         }) · ${(v.hours * 60).toFixed(1)} min · ${rate} · last ${v.last}`,
     );
-    if (v.assumedTick) console.log(`  ${v.assumedTick} run(s) counted at an assumed 400 ms tick length (not measured)`);
+    if (v.unmeasuredTick)
+        console.log(`  ${v.unmeasuredTick} run(s) left out of the time and XP: tick length not measured`);
     for (const [reason, n] of Object.entries(v.failures)
         .sort((a, b) => b[1] - a[1])
         .slice(0, 3)) {

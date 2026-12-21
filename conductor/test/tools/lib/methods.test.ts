@@ -193,14 +193,16 @@ describe('methodRuns at another tick length', () => {
         expect(atTickMs(200)).toMatchObject({ hours: 2, xpPerHour: { mining: 50_000 } });
     });
 
-    test('runs counted at an assumed tick length are reported', () => {
-        const assumed = RESULTS.map(r =>
-            r.task === 'plan:iron-bulk' ? { ...r, tickMs: 400, tickMsAssumed: true as const } : r,
-        );
-        const r = methodRuns(input({ results: assumed }))[0]!;
-        expect(r.assumedTickRuns).toBe(2);
-        expect(formatMethodRuns([r]).join('\n')).toContain('2 runs with an assumed 400 ms tick length');
-        expect(methodRuns(input())[0]!.assumedTickRuns).toBeUndefined();
+    test('runs whose tick length was not measured are left out and reported', () => {
+        const mark = (id: (r: (typeof RESULTS)[number]) => boolean) =>
+            RESULTS.map(r => (id(r) ? { ...r, tickMs: 400, tickMsAssumed: true as const } : r));
+        const plans = RESULTS.filter(r => r.task === 'plan:iron-bulk');
+        const one = methodRuns(input({ results: mark(r => r === plans[0]) }))[0]!;
+        expect(one).toMatchObject({ runs: 1, unmeasuredTickRuns: 1, hours: 0.5 });
+        expect(formatMethodRuns([one]).join('\n')).toContain('1 more run left out: tick length not measured');
+        const all = methodRuns(input({ results: mark(r => plans.includes(r)) }))[0]!;
+        expect(all).toMatchObject({ runs: 0, unmeasuredTickRuns: 2 });
+        expect(methodRuns(input())[0]!.unmeasuredTickRuns).toBeUndefined();
     });
 });
 

@@ -255,8 +255,8 @@ export interface ResultBase {
     partOf?: string;
     /** The engine's tick length in ms (lib/tick-rate.ts), when known. */
     tickMs?: number;
-    /** `tickMs` is the 400 fallback: the gateway could not say. */
-    tickMsAssumed?: true;
+    /** It could not be measured. */
+    tickMsUnknown?: true;
 }
 
 /** The result of a run that never produced one (a usage error, a failed connection, a kill). */
@@ -272,9 +272,7 @@ export function errorResult(
         runId: log?.runId ?? '',
         // Where the engine puts it, so a killed phase's result reads like a finished one's.
         ...(base.partOf !== undefined && { partOf: base.partOf }),
-        ...tickRateFields(
-            base.tickMs === undefined ? undefined : { tickMs: base.tickMs, tickMsAssumed: base.tickMsAssumed },
-        ),
+        ...tickRateFields(base),
         status: 'error',
         reason,
         params: base.params,

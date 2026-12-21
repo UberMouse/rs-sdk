@@ -326,6 +326,11 @@ describe('planStats at another tick length', () => {
         expect(st.phases[1]!.timeMs).toBe(60_000);
     });
 
+    test('a tick length that was not measured gives no time to rate over', () => {
+        expect(xpTime(ratedPlan({}, { tickMs: 400, tickMsAssumed: true }))).toBe(0);
+        expect(xpTime(ratedPlan({ tickMsUnknown: true }))).toBe(0);
+    });
+
     test('a task log reads the rate from either event too', () => {
         const run = newRun('task', '2026-10-11T01-00-00-000Z-fishing', 'b');
         applyTaskEvent(run, { t: 0, type: 'start', task: 'fishing', params: {}, stops: [] } as LogEvent);

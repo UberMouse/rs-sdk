@@ -38,12 +38,12 @@
 // over the graph and its hops), plane.ts (the walk on one plane: routes, legs, budget), doors.ts (doors, gates, webs,
 // the toll, the locked-door memory, and the Walk state and leg send and wait that plane.ts uses too).
 import { log, type Op } from '../core/op';
-import { chebyshev, UNDERGROUND_Z } from '../lib/connectors';
+import { chebyshev, type Tile, UNDERGROUND_Z } from '../lib/connectors';
 import type { ActionContext } from './context';
 import { courseSectionOf, leaveCourse } from './course';
 import { GATE_ATTEMPT_TICKS, GATE_STAND_TOLERANCE, GNOME_GATE, insideFence, passGate } from './gate';
 import { collisionPaths, type Pathfinder } from './paths';
-import { failedLeg, walkRoute } from './walk/hops';
+import { failedLeg, hasWay, walkRoute } from './walk/hops';
 import { type WalkOptions, type WalkResult, WALK_RESERVE_TICKS, WALK_TOLERANCE, walkOnPlane } from './walk/plane';
 import { posOf } from './walk/doors';
 
@@ -117,9 +117,55 @@ export function* walkTo(
     if (left) return left;
     // Where the bot stands once out: leaving a course section changes its level.
     const now = ctx.state().player ?? p;
-    const sameSide = z >= UNDERGROUND_Z === now.worldZ >= UNDERGROUND_Z;
-    const level = opts.level ?? (sameSide ? now.level : 0);
-    return yield* walkRoute(ctx, { level, x, z }, tolerance, opts);
+    const level =
+        opts.level ?? settledLevel(ctx, { level: now.level, x: now.worldX, z: now.worldZ }, x, z, tolerance, opts.met);
+    const r = yield* walkRoute(ctx, { level, x, z }, tolerance, opts);
+    if (r.ok) settledLevels.delete(ctx);
+    return r;
+}
+
+/**
+ * The level a run's walks to a target are going to when the caller names none, from the first of them until one arrives
+ * or the target changes. A walk whose ticks run out on a floor of its way (up the Wizards' Guild stairs to its portal)
+ * is carried on by the next, which must not take that floor for the destination's. A run is one ctx.
+ */
+const settledLevels = new WeakMap<object, Tile>();
+
+function settledLevel(
+    ctx: ActionContext,
+    here: Tile,
+    x: number,
+    z: number,
+    tolerance: number,
+    met?: Iterable<string>,
+): number {
+    const kept = settledLevels.get(ctx);
+    if (kept?.x === x && kept.z === z) return kept.level;
+    const level = defaultLevel(ctx, here, x, z, tolerance, met);
+    settledLevels.set(ctx, { level, x, z });
+    return level;
+}
+
+/**
+ * The bot's own level; the ground when the destination is across the surface/underground divide, or when the bot is on
+ * an upper floor with no way to it there and the ground has one (a run that starts where another was cut short).
+ */
+function defaultLevel(
+    ctx: ActionContext,
+    here: Tile,
+    x: number,
+    z: number,
+    tolerance: number,
+    met?: Iterable<string>,
+): number {
+    if (z >= UNDERGROUND_Z !== here.z >= UNDERGROUND_Z) return 0;
+    if (here.level === 0 || z >= UNDERGROUND_Z) return here.level;
+    // The pathfinder first: it reaches rooms the graph does not know.
+    const path = (ctx.pathfinder ?? collisionPaths).findPath(here, { x, z }, []);
+    const end = path.success ? path.waypoints.at(-1) : undefined;
+    if (end && chebyshev(end, { x, z }) <= tolerance) return here.level;
+    if (hasWay(ctx, { level: here.level, x, z }, tolerance, met)) return here.level;
+    return hasWay(ctx, { level: 0, x, z }, tolerance, met) ? 0 : here.level;
 }
 
 /**

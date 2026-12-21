@@ -51,7 +51,7 @@ import { dangerFinding, type DangerSample } from './danger-watch';
 import { lootFinding, type LootSamples } from './loot-watch';
 import { type MethodRate, rateFindings } from './run-rate';
 import { parseNdjson as parseLog } from './run-logs';
-import { gameMs, logTickMs, wallMs } from './tick-rate';
+import { BASE_TICK_MS, gameMs, logTickMs, wallMs } from './tick-rate';
 import { BANK_TASKS, TRAVEL_TASKS } from './time-share';
 
 // The thresholds below are 400 ms game time: `check` scales them by the log's own tick length (a run at
@@ -145,6 +145,8 @@ export function historyOf(file: string, events: LogEvent[]): HistoryEntry[] {
     const tasks = new Map<string, string>();
     for (const p of (start?.phases as { phase: string; task: string }[] | undefined) ?? []) tasks.set(p.phase, p.task);
     const tickMs = logTickMs(events);
+    // Times of an unknown length compare with nothing.
+    if (tickMs === undefined) return [];
     const out: HistoryEntry[] = [];
     for (const e of events) {
         if (e.type !== 'phase-end' || e.status !== 'done') continue;
@@ -287,7 +289,8 @@ export function check(input: WatchdogInput): Finding[] {
     const start = events.find(e => e.type === 'start');
     if (!start || events.some(e => e.type === 'result')) return [];
     const plan = String(start.plan ?? '?');
-    const tickMs = logTickMs(events);
+    // Unknown: thresholds at the upstream tick, the longest wait.
+    const tickMs = logTickMs(events) ?? BASE_TICK_MS;
     const now = input.now;
     // The host's sleeps (`sleep` events, lib/awake-clock.ts): no run gets anywhere while it sleeps, so none counts.
     // run-task writes each to the plan log and the phase log: counted once.

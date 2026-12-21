@@ -66,8 +66,8 @@ export interface Run {
     /** The plan's or task's name; from the runId until the start event. */
     name: string;
     startedAt: number;
-    /** The engine's tick length in ms, from the start or tick-rate event (400 when the log has none): XP rates are per 400 ms game hour. */
-    tickMs: number;
+    /** The engine's tick length in ms, from the start or tick-rate event (400 when the log has none): XP rates are per 400 ms game hour, and there are none while it is null (not measured). */
+    tickMs: number | null;
     endedAt: number | null;
     state: RunState;
     /** The Claude Code session that ran it (conductorSession); null for logs without one. */
@@ -215,6 +215,9 @@ export interface PlanStats {
     xpTimeMs: number;
 }
 
+/** Game time to rate XP over; 0, which has no rate, when the tick length is not known. */
+const ratedMs = (wall: number, run: Run): number => (run.tickMs === null ? 0 : gameMs(wall, run.tickMs));
+
 const addXp = (into: Record<string, number>, xp: Record<string, number>) => {
     for (const [k, n] of Object.entries(xp)) into[k] = (into[k] ?? 0) + n;
 };
@@ -238,7 +241,7 @@ export function planStats(run: Run, now: number, open?: { xp: Record<string, num
                 fails,
                 timeMs: summary.durationMs,
                 xp: summary.xpGained,
-                xpTimeMs: gameMs(summary.durationMs, run.tickMs),
+                xpTimeMs: ratedMs(summary.durationMs, run),
             };
         let timeMs = 0;
         let xpTimeMs = 0;
@@ -268,7 +271,7 @@ export function planStats(run: Run, now: number, open?: { xp: Record<string, num
             fails,
             timeMs,
             xp: unknown ? null : xp,
-            xpTimeMs: gameMs(xpTimeMs, run.tickMs),
+            xpTimeMs: ratedMs(xpTimeMs, run),
         };
     });
     const elapsedMs = (run.endedAt ?? now) - run.startedAt;
@@ -290,12 +293,12 @@ export function planStats(run: Run, now: number, open?: { xp: Record<string, num
         betweenMs: Math.max(0, elapsedMs - productiveMs - overheadMs - unratedMs),
         xp: known ? xp : null,
         // To the end of the last finished run, or to the open run's latest progress when it is counted.
-        xpTimeMs: gameMs(
+        xpTimeMs: ratedMs(
             elapsedMs -
                 (openEntry && !totals
                     ? now - (open ? Math.max(openEntry.startedAt, open.at) : openEntry.startedAt)
                     : 0),
-            run.tickMs,
+            run,
         ),
     };
 }
@@ -311,12 +314,12 @@ export function applyPlanEvent(run: Run, e: LogEvent): void {
             return;
         case 'tick-rate':
             // Measured after the run started (lib/tick-rate.ts).
-            run.tickMs = tickMsOf(e);
+            run.tickMs = tickMsOf(e) ?? null;
             return;
         case 'start':
             run.name = str(e.plan) ?? run.name;
             run.startedAt = e.t;
-            run.tickMs = tickMsOf(e);
+            run.tickMs = tickMsOf(e) ?? null;
             run.phases = phasesOf(e.phases);
             run.requires = Array.isArray(e.requires) ? e.requires.filter(x => typeof x === 'string') : [];
             run.stops = Array.isArray(e.stops) ? e.stops : [];
@@ -375,6 +378,8 @@ export function applyPlanEvent(run: Run, e: LogEvent): void {
             return;
         case 'result': {
             run.result = resultOf<PlanResult>(e);
+            // Not measured: the finished phases show it.
+            run.tickMs ??= tickMsOf(e) ?? null;
             run.endedAt = e.t;
             run.state = 'ended';
             // A kill cuts the phase in progress: it ends with the plan, as the result counts it.
@@ -403,12 +408,12 @@ export function applyTaskEvent(run: Run, e: LogEvent): void {
             run.session = str(e.session);
             return;
         case 'tick-rate':
-            run.tickMs = tickMsOf(e);
+            run.tickMs = tickMsOf(e) ?? null;
             return;
         case 'start':
             run.name = str(e.task) ?? run.name;
             run.startedAt = e.t;
-            run.tickMs = tickMsOf(e);
+            run.tickMs = tickMsOf(e) ?? null;
             run.phases = [{ phase: run.name, task: run.name, params: e.params ?? null }];
             run.stops = Array.isArray(e.stops) ? e.stops : [];
             run.runs = [

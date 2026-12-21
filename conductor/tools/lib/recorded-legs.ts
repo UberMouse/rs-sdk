@@ -15,7 +15,7 @@ import {
     type Sample,
 } from '../../lib/detour';
 import type { LogEvent } from '../../lib/run-watchdog';
-import { logTickMs } from '../../lib/tick-rate';
+import { BASE_TICK_MS, logTickMs } from '../../lib/tick-rate';
 import {
     addRun,
     emptyShare,
@@ -98,7 +98,7 @@ export function planReport(
     const start = events.find(e => e.type === 'start');
     const tasks = new Map<string, string>();
     for (const p of (start?.phases as { phase: string; task: string }[] | undefined) ?? []) tasks.set(p.phase, p.task);
-    const tickMs = logTickMs(events);
+    const tickMs = logTickMs(events) ?? BASE_TICK_MS;
     const logFiles = new Map<string, string>();
     for (const e of events) if (e.type === 'phase-start') logFiles.set(String(e.runId), String(e.logFile));
     const share = emptyShare();

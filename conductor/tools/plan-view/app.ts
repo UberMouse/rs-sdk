@@ -109,6 +109,8 @@ const compact = (n: number) => compactFmt.format(n);
 const pct = (part: number, whole: number) => (whole > 0 ? `${Math.round((100 * part) / whole)}%` : '—');
 /** XP per hour over `ms`. */
 const perHour = (xp: number, ms: number) => (ms > 0 ? (xp * 3_600_000) / ms : 0);
+/** An hourly rate, or a dash over no time: a run whose tick length is not known has none (model.ts ratedMs). */
+const rateText = (xp: number, ms: number) => (ms > 0 ? compact(perHour(xp, ms)) : '—');
 const xpText = (xp: Record<string, number> | undefined) =>
     Object.entries(xp ?? {})
         .map(([k, v]) => `${k} +${num(v)}`)
@@ -705,7 +707,7 @@ function phaseTable(reply: RunReply): HTMLElement {
             h(
                 'td',
                 { class: 'num', title: ps.xp ? rates(ps.xp, ps.xpTimeMs) : null },
-                xp ? `${compact(perHour(xp, ps.xpTimeMs))}/h` : '',
+                xp ? `${rateText(xp, ps.xpTimeMs)}/h` : '',
             ),
         );
     });
@@ -762,7 +764,7 @@ function phaseTable(reply: RunReply): HTMLElement {
                       'span',
                       { title: stats.xp ? rates(stats.xp, stats.xpTimeMs) : null },
                       'plan ',
-                      h('b', {}, `${compact(perHour(total, stats.xpTimeMs))} XP/h`),
+                      h('b', {}, `${rateText(total, stats.xpTimeMs)} XP/h`),
                   )
                 : null,
         ),

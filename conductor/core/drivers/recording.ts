@@ -49,7 +49,7 @@ export interface RunInputs {
     partOf?: string;
     /** The engine's tick length in ms when the run began and it was measured by then (lib/tick-rate.ts); absent: unknown or 400. */
     tickMs?: number;
-    tickMsAssumed?: true;
+    tickMsUnknown?: true;
     /** The plan's bank record at the phase's start (ExecuteOptions.bank). */
     bank?: Record<string, number>;
 }

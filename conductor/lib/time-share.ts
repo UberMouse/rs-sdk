@@ -97,7 +97,7 @@ export function shareOfLog(events: readonly LogEvent[]): {
     const start = events.find(e => e.type === 'start');
     const tasks = new Map<string, string>();
     for (const p of (start?.phases as { phase: string; task: string }[] | undefined) ?? []) tasks.set(p.phase, p.task);
-    const tickMs = logTickMs(events);
+    const tickMs = logTickMs(events) ?? BASE_TICK_MS;
     const share = emptyShare();
     const by = new Map<string, PhaseShare>();
     let exact = true;

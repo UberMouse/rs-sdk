@@ -39,7 +39,7 @@
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { REPO_ROOT } from '../lib/env';
-import { logTickMs, wallMs } from '../lib/tick-rate';
+import { BASE_TICK_MS, logTickMs, wallMs } from '../lib/tick-rate';
 import {
     type Finding,
     type HistoryEntry,
@@ -338,11 +338,12 @@ function once(): void {
     if (digestEveryMin !== null && liveRuns.length > 0) {
         const now = Date.now();
         // game minutes to wall time by each log's own tick length; every live run must have had its share
-        const wall = (c: Checked) => wallMs(digestEveryMin * 60_000, logTickMs(c.events));
+        const wall = (c: Checked) => wallMs(digestEveryMin * 60_000, logTickMs(c.events) ?? BASE_TICK_MS);
         if (liveRuns.every(r => now - lastDigestAt >= wall(r.c))) {
             for (const { bot, c } of liveRuns) {
                 console.log(digestHead(bot, c.leg));
-                for (const line of digest(c.events, now, now - lastDigestAt, logTickMs(c.events))) console.log(line);
+                for (const line of digest(c.events, now, now - lastDigestAt, logTickMs(c.events) ?? null))
+                    console.log(line);
             }
             process.exit(3);
         }

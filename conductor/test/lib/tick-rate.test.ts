@@ -9,7 +9,6 @@ import {
     startTickRate,
     type TickRate,
     type TickRateSource,
-    tickMsFromSamples,
     tickMsOf,
     wallMs,
 } from '../../lib/tick-rate';
@@ -23,18 +22,25 @@ import { world } from '../world';
 
 /**
  * A gateway whose counter moves every `tickMs`, read halfway through a request that takes `latency(i)` ms; the
- * sleeps the measurement asks for are recorded.
+ * sleeps the measurement asks for are recorded. `blocked(i)` is how long the process is then blocked before it sees the
+ * answer.
  */
-function scriptedCounter(tickMs: number, offset: number, latency: (i: number) => number) {
+function scriptedCounter(
+    tickMs: number,
+    offset: number,
+    latency: (i: number) => number,
+    blocked: (i: number) => number = () => 0,
+) {
     let t = 0;
     let i = 0;
     const sleeps: number[] = [];
     const opts = {
         fetch: async () => {
+            const block = blocked(i);
             const lat = latency(i++);
             t += lat / 2;
             const tick = 1000 + Math.floor((t + offset) / tickMs);
-            t += lat / 2;
+            t += lat / 2 + block;
             return { ok: true, json: async () => ({ bots: { a: { inGame: true, tick } } }) };
         },
         now: () => t,
@@ -60,11 +66,6 @@ describe('tick-rate normalisation', () => {
         expect(wallMs(2000, 200)).toBe(1000);
     });
 
-    test('tick length from two samples, to 10 ms', () => {
-        expect(tickMsFromSamples({ tick: 100, at: 0 }, { tick: 112, at: 2420 })).toBe(200);
-        expect(tickMsFromSamples({ tick: 100, at: 0 }, { tick: 100, at: 2000 })).toBeNull();
-    });
-
     test("measureTickMs times the changes of the tick counter, preferring the bot's own", async () => {
         let t = 0;
         // `a` runs at 400 ms, `b` at 200: each reads its own counter.
@@ -84,7 +85,6 @@ describe('tick-rate normalisation', () => {
             sleep: async (n: number) => {
                 t += n;
             },
-            waitMs: 2000,
         };
         expect(await measureTickMs('http://x', 'b', opts)).toBe(200);
         t = 0;
@@ -92,6 +92,7 @@ describe('tick-rate normalisation', () => {
         // Not in game itself: another moving bot's counter stands in.
         t = 0;
         expect(await measureTickMs('http://x', 'off', opts)).not.toBeNull();
+        expect(t).toBeLessThan(5000);
     });
 
     // Requests of 0 ms (every read lands a whole poll after the last, in step with a 50 ms tick) and of a jittery
@@ -102,12 +103,12 @@ describe('tick-rate normalisation', () => {
     ];
     for (const tickMs of [50, 100, 200, 400]) {
         for (const [label, latency] of latencies) {
-            test(`measureTickMs reads a ${tickMs} ms tick within 10% (${label} requests, every offset)`, async () => {
+            test(`measureTickMs reads a ${tickMs} ms tick to 10 ms (${label} requests, every offset)`, async () => {
                 for (let offset = 0; offset < tickMs; offset += tickMs / 10) {
                     const { opts } = scriptedCounter(tickMs, offset, latency);
                     const ms = await measureTickMs('http://x', 'a', opts);
                     expect(ms).not.toBeNull();
-                    expect(Math.abs((ms ?? NaN) - tickMs)).toBeLessThanOrEqual(tickMs * 0.1);
+                    expect(Math.abs((ms ?? NaN) - tickMs)).toBeLessThanOrEqual(Math.min(10, tickMs * 0.1));
                 }
             });
         }
@@ -148,54 +149,90 @@ describe('tick-rate normalisation', () => {
         expect(none).toBeNull();
     });
 
-    test('measureTickMs is bounded by elapsed time, not by its loop count', async () => {
-        let t = 0;
-        let calls = 0;
-        const slowFetch = async () => {
-            calls++;
-            t += 500; // each request is slow: the loop must still end at waitMs of elapsed time
-            return { ok: true, json: async () => ({ bots: { a: { inGame: true, tick: calls } } }) };
+    // A run loads its plan and routes its first walk while it measures: seconds in which no poll runs, nor any timer.
+    for (const [label, blocks] of [
+        ['at its start', { 0: 3000 }],
+        ['after a few polls', { 6: 2200 }],
+        ['twice', { 0: 2200, 9: 900 }],
+        ['every tenth poll', Object.fromEntries(Array.from({ length: 40 }, (_, i) => [i * 10, 700]))],
+    ] as [string, Record<number, number>][]) {
+        test(`measureTickMs reads the tick of a process blocked ${label}`, async () => {
+            for (const tickMs of [100, 200, 400])
+                for (let offset = 0; offset < tickMs; offset += tickMs / 10) {
+                    // The answer waits for the process, so its counter is as old as the block is long.
+                    const { opts } = scriptedCounter(
+                        tickMs,
+                        offset,
+                        () => 2,
+                        i => blocks[i] ?? 0,
+                    );
+                    const ms = await measureTickMs('http://x', 'a', opts);
+                    expect(Math.abs((ms ?? NaN) - tickMs)).toBeLessThanOrEqual(10);
+                }
+        });
+    }
+
+    test('measureTickMs goes on after a poll that failed, and gives up after five in a row', async () => {
+        const some = scriptedCounter(200, 0, () => 2);
+        let n = 0;
+        const flaky = async () => {
+            if (n++ % 3 === 0) throw new Error('timed out');
+            return some.opts.fetch();
         };
-        await measureTickMs('http://x', 'a', { fetch: slowFetch, now: () => t, sleep: async () => {}, waitMs: 2000 });
-        expect(t).toBeLessThanOrEqual(2000 + 500);
-        expect(calls).toBeLessThanOrEqual(5);
+        expect(await measureTickMs('http://x', 'a', { ...some.opts, fetch: flaky })).toBe(200);
+        let calls = 0;
+        const down = async () => {
+            calls++;
+            throw new Error('down');
+        };
+        expect(await measureTickMs('http://x', 'a', { ...some.opts, fetch: down })).toBeNull();
+        expect(calls).toBe(5);
+    });
+
+    test('measureTickMs starts over when the client restarts and its counter rewinds', async () => {
+        let t = 0;
+        const ms = await measureTickMs('http://x', 'a', {
+            fetch: async () => {
+                const tick = t < 900 ? 5000 + Math.floor(t / 200) : Math.floor((t - 900) / 200);
+                return { ok: true, json: async () => ({ bots: { a: { inGame: true, tick } } }) };
+            },
+            now: () => t,
+            sleep: async n => {
+                t += n;
+            },
+        });
+        expect(ms).toBe(200);
     });
 
     test('measureTickMs is null when it cannot tell', async () => {
         expect(
-            await measureTickMs('http://x', 'a', { fetch: async () => ({ ok: false, json: async () => ({}) }) }),
+            await measureTickMs('http://x', 'a', {
+                fetch: async () => ({ ok: false, json: async () => ({}) }),
+                sleep: async () => {},
+            }),
         ).toBeNull();
         expect(
             await measureTickMs('http://x', 'a', {
                 fetch: async () => {
                     throw new Error('down');
                 },
+                sleep: async () => {},
             }),
         ).toBeNull();
     });
 
-    test('startTickRate returns at once; a failed measurement warns and is recorded as an assumed 400', async () => {
+    test('startTickRate returns at once; a failed measurement warns and is recorded as unknown, with no tickMs', async () => {
         const warnings: string[] = [];
         const src = startTickRate('http://x', 'a', m => warnings.push(m), {
             fetch: async () => {
                 throw new Error('down');
             },
+            sleep: async () => {},
         });
         expect(src.get()).toBeUndefined();
-        expect(await src.done).toEqual({ tickMs: 400, tickMsAssumed: true });
-        expect(src.get()).toEqual({ tickMs: 400, tickMsAssumed: true });
+        expect(await src.done).toEqual({ tickMsUnknown: true });
+        expect(src.get()).toEqual({ tickMsUnknown: true });
         expect(warnings).toHaveLength(1);
-        const known = startTickRate('http://x', 'a', m => warnings.push(m), {
-            fetch: async () => ({ ok: true, json: async () => ({ bots: { a: { inGame: true, tick: 1 } } }) }),
-            now: (() => {
-                let t = 0;
-                return () => (t += 10);
-            })(),
-            sleep: async () => {},
-            waitMs: 0,
-        });
-        // No change seen in the window: null again, so assumed.
-        expect((await known.done).tickMsAssumed).toBe(true);
     });
 });
 
@@ -211,6 +248,28 @@ describe("a log's tick length is in its start event or its tick-rate event", () 
         ).toBe(200);
         expect(logTickMs([{ type: 'start' }, { type: 'select' }])).toBe(BASE_TICK_MS);
     });
+
+    // As conductor4w5's herblore-loop recorded its 100 ms run (2026-12-21T21-05-50-639Z), and as a run says it now.
+    for (const flag of [{ tickMs: 400, tickMsAssumed: true }, { tickMsUnknown: true }]) {
+        test(`not measured (${JSON.stringify(flag)}): the finished phase runs show it, else it is unknown`, () => {
+            const rate = { type: 'tick-rate', ...flag };
+            const ends = [
+                { type: 'phase-end', durationMs: 27050, ticks: 270 },
+                { type: 'phase-end', durationMs: 3000, ticks: 30 },
+            ];
+            const brief = { type: 'phase-end', durationMs: 400, ticks: 3 };
+            expect(logTickMs([{ type: 'start' }, rate])).toBeUndefined();
+            expect(logTickMs([{ type: 'start' }, rate, brief])).toBeUndefined();
+            expect(logTickMs([{ type: 'start' }, rate, ...ends])).toBe(100);
+            const phases = [
+                { durationMs: 27050, ticks: 270 },
+                { durationMs: 0, ticks: 0 },
+            ];
+            expect(tickMsOf({ ...flag, phases })).toBe(100);
+            expect(tickMsOf(flag)).toBeUndefined();
+            expect(gameHours({ durationMs: 3_600_000, ...flag })).toBeUndefined();
+        });
+    }
 });
 
 /** A rate that is unknown until `resolve()`, as while run-task is still measuring. */
@@ -258,15 +317,17 @@ describe('executeTask carries the tick rate', () => {
         expect(r.result.tickMs).toBe(200);
     });
 
-    test('an assumed rate is flagged in the start event and the result', async () => {
+    test('an unknown rate is flagged in the start event and the result, with no tickMs', async () => {
         const r = await simulate(waitTask, {
             params: waiting,
             timeline: [at(0)],
             stops: [parseStop('ticks:3')],
-            tickRate: knownTickRate({ tickMs: 400, tickMsAssumed: true }),
+            tickRate: knownTickRate({ tickMsUnknown: true }),
         });
-        expect(r.events.find(e => e.type === 'start')).toMatchObject({ tickMs: 400, tickMsAssumed: true });
-        expect(r.result).toMatchObject({ tickMs: 400, tickMsAssumed: true });
+        expect(r.events.find(e => e.type === 'start')).toMatchObject({ tickMsUnknown: true });
+        expect(r.events.find(e => e.type === 'start')).not.toHaveProperty('tickMs');
+        expect(r.result.tickMsUnknown).toBe(true);
+        expect(r.result).not.toHaveProperty('tickMs');
     });
 });
 

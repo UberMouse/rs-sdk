@@ -85,6 +85,18 @@ describe('paceReport', () => {
         expect(r.tickMix).toEqual([{ tickMs: 400, runs: 2, wallHours: 2, gameHours: 2 }]);
     });
 
+    test('a run whose tick length was not measured is unresolved, not a 400 ms run', () => {
+        const { lines, results } = world([
+            [0, HOUR],
+            [2 * HOUR, HOUR],
+        ]);
+        const [first] = results.keys();
+        results.set(first!, { durationMs: HOUR, tickMsUnknown: true });
+        const r = paceReport(lines, results);
+        expect(r).toMatchObject({ runs: 1, unresolved: 1 });
+        expect(r.workGameHours).toBeCloseTo(1);
+    });
+
     test('other kinds are ignored, a run journaled twice counts once, unresolved run lines (a non-string result too) are counted apart', () => {
         const { lines, results } = world([[0, HOUR]]);
         const first = lines[0] as JournalLine;

@@ -98,10 +98,11 @@ export const ROUTE_TOO_LONG = /tiles, over the \d+ allowed$/;
 
 export interface WalkOptions {
     /**
-     * The destination's level. Default: the bot's own level (so a bot on an upper floor walking to a tile
-     * outside its building says `level: 0`), or level 0 when the destination is on the other side of the
-     * surface/underground divide (z >= 6400). A destination on another plane than the bot is reached by
-     * staircase or ladder (lib/connectors.ts).
+     * The destination's level. Default: the bot's own level when the run's first walk to the tile starts, kept for its
+     * later walks there until one arrives (walk.ts `settledLevel`); level 0 when the destination is on the other side
+     * of the surface/underground divide (z >= 6400), or when the bot starts on an upper floor with no way to the tile
+     * there and the ground has one. A tile that exists on both floors needs the level said. A destination on another
+     * plane than the bot is reached by staircase or ladder (lib/connectors.ts).
      */
     level?: number;
     /** The most ticks the walk may take; default WALK_MAX_TICKS. */

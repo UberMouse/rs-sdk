@@ -61,8 +61,7 @@ const TASK_RESULT = {
     bot: 'tester',
     runId: 'run-1',
     partOf: 'plan-9',
-    tickMs: 200,
-    tickMsAssumed: true,
+    tickMsUnknown: true,
     status: 'done',
     reason: 'watch: watched',
     endedBy: 'watch',
@@ -135,7 +134,7 @@ describe('run results', () => {
         const r = await simulate(watch, {
             timeline,
             partOf: 'plan-9',
-            tickRate: knownTickRate({ tickMs: 200, tickMsAssumed: true }),
+            tickRate: knownTickRate({ tickMsUnknown: true }),
         });
         expect(JSON.stringify(r.result)).toBe(JSON.stringify(TASK_RESULT));
         expect(r.result).toEqual(TASK_RESULT as never);

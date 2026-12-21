@@ -103,16 +103,22 @@ const clock = (t: number) => new Date(t).toISOString().slice(11, 16);
 
 /**
  * A compact read of a live run for a periodic check-in: the last phase runs, the pack at the latest selection, where
- * the time over the last `windowMs` went and the XP rate. `tickMs` normalises game time to 400 ms ticks.
+ * the time over the last `windowMs` went and the XP rate. `tickMs` normalises game time to 400 ms ticks;
+ * null (not measured) gives wall minutes and no rate.
  */
-export function digest(events: LogEvent[], now: number, windowMs: number, tickMs = BASE_TICK_MS): string[] {
+export function digest(
+    events: LogEvent[],
+    now: number,
+    windowMs: number,
+    tickMs: number | null = BASE_TICK_MS,
+): string[] {
     const start = events.find(e => e.type === 'start');
     const plan = String(start?.plan ?? '?');
     const tasks = new Map<string, string>();
     for (const p of (start?.phases as { phase: string; task: string }[] | undefined) ?? []) tasks.set(p.phase, p.task);
-    const gameMin = (ms: number) => Math.round(gameMs(ms, tickMs) / 60_000);
+    const gameMin = (ms: number) => Math.round(gameMs(ms, tickMs ?? BASE_TICK_MS) / 60_000);
     const from = Math.max(now - windowMs, start?.t ?? 0);
-    const lines = [`digest ${plan}: last ${gameMin(now - from)} game-min`];
+    const lines = [`digest ${plan}: last ${gameMin(now - from)} ${tickMs === null ? 'wall' : 'game'}-min`];
 
     const ends = events.filter(e => e.type === 'phase-end');
     lines.push(`  last ${Math.min(ends.length, DIGEST_RUNS)} phase runs:`);
@@ -165,9 +171,12 @@ export function digest(events: LogEvent[], now: number, windowMs: number, tickMs
     for (const e of ends)
         if (e.t > from)
             for (const [k, v] of Object.entries((e.xpGained ?? {}) as Record<string, number>)) xp[k] = (xp[k] ?? 0) + v;
-    const hours = gameMs(now - from, tickMs) / 3_600_000;
-    const rates = Object.entries(xp).map(([k, v]) => `${k} ${Math.round(v / hours)}/h`);
-    lines.push(`  xp per game-hour: ${rates.join(', ') || 'none'}`);
+    if (tickMs === null) lines.push('  xp per game-hour: unknown (tick length not measured)');
+    else {
+        const hours = gameMs(now - from, tickMs) / 3_600_000;
+        const rates = Object.entries(xp).map(([k, v]) => `${k} ${Math.round(v / hours)}/h`);
+        lines.push(`  xp per game-hour: ${rates.join(', ') || 'none'}`);
+    }
     const sig = events.findLast(e => e.type === 'select' && (e.progress ?? e.planReads) !== undefined);
     if (sig) lines.push(`  progress: ${String(sig.progress ?? JSON.stringify(sig.planReads)).slice(0, 160)}`);
     return lines;

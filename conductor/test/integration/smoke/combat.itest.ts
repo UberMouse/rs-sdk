@@ -196,7 +196,7 @@ test(
                 const settled = /^reached \+150 attack xp; fight settled in (\d+) ticks$/i.exec(first.result.reason);
                 expect(settled, detail).not.toBeNull();
                 // Game time: the wall duration shrinks with the engine's tick length (200 ms vs 400 ms).
-                const gameDurationMs = gameMs(first.result.durationMs, tickMsOf(first.result));
+                const gameDurationMs = gameMs(first.result.durationMs, tickMsOf(first.result) ?? Number.NaN);
                 expect(gameDurationMs, detail).toBeGreaterThan(Number(settled![1]) * TICK_MS);
 
                 const second = await runTask(name, 'combat', params, ['xp:Attack:1', 'minutes:3']);
