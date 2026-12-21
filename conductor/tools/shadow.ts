@@ -181,7 +181,8 @@ export async function shadowLoop(o: ShadowOptions, fx: ShadowEffects): Promise<s
             const poll = new AbortController();
             const done = await Promise.race([settled, fx.sleep(o.pollMs, poll.signal).then(() => false)]);
             poll.abort();
-            if (done) break;
+            // once told to stop a sleep ends at once: the leg's end is awaited below instead of polled
+            if (done || fx.stopping()) break;
             observe();
         }
         const run: ShadowRun = { ...(await running), status: fx.readShadow() };

@@ -177,7 +177,8 @@ function harness(o: {
         },
         now: () => NOW,
         log: msg => w.events.push(`log ${msg}`),
-        stopping: () => !!o.stop?.(w) || (o.runs.length === 0 && (o.stopWhenDone || idle >= 3)),
+        // the script has run out once its last leg has ended, not while that leg runs
+        stopping: () => !!o.stop?.(w) || (!w.running && o.runs.length === 0 && (o.stopWhenDone || idle >= 3)),
         ...o.fx,
     };
     const run = () =>
@@ -625,5 +626,31 @@ describe('stopControl', () => {
         expect(await h.run()).toBe('told to stop');
         expect(Date.now() - t0).toBeLessThan(5_000);
         expect(h.acts()).toEqual(['load failed']);
+    });
+
+    test("a stop while a leg runs waits for the leg's end without polling main meanwhile", async () => {
+        const ctl = stopControl();
+        let reads = 0;
+        const h = harness({
+            main: update(0, 'running'),
+            runs: [],
+            fx: {
+                sleep: ctl.sleep,
+                stopping: ctl.stopping,
+                readMain: () => {
+                    reads++;
+                    return file(update(0, 'running'));
+                },
+                runRoute: async () => {
+                    ctl.stop();
+                    // run-task printing its RESULT after the SIGTERM
+                    await new Promise(r => setTimeout(r, 50));
+                    return { result: shadowRun(0, 'killed').result };
+                },
+            },
+        });
+        expect(await h.run()).toBe('told to stop');
+        // one look before the leg, one after it
+        expect(reads).toBe(2);
     });
 });
