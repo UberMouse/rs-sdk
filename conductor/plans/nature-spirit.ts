@@ -112,16 +112,16 @@ const ritualEv = saidLine(
     /everything seems to be in place|come through now into the grotto|come down into the grotto/i,
 );
 // No journal, spell, used spell or fungus: before the journal is found or after the stones are set.
-const bare = total(journal, spell, used, fungi).none;
+const noQuestItems = total(journal, spell, used, fungi).none;
 // Both stones set (fungus and spell gone), the journal handed over, the sickle held: only the ritual talk is left.
-const stonesDone = all(bare, mirror.some, sickle.some, blessed.none, not(ritualEv));
+const stonesDone = all(noQuestItems, mirror.some, sickle.some, blessed.none, not(ritualEv));
 
 // Where the bot has to be: on Filliman's island, or out in the swamp / at Drezel.
 const needIsland = all(
     on,
     any(
         all(blessed.some, allThree),
-        all(blessed.none, any(mirror.none, journal.some, all(bare, mirror.some), all(fungi.some, used.some))),
+        all(blessed.none, any(mirror.none, journal.some, all(noQuestItems, mirror.some), all(fungi.some, used.some))),
     ),
 );
 const needOut = all(on, not(needIsland));
@@ -144,6 +144,7 @@ export default questSteps(ID, {
             v.inv('Wolfbane') + v.state.equipment.filter(e => /wolfbane/i.test(e.name)).length > 0,
         'Ghostspeak amulet worn': v => v.state.equipment.some(e => /ghostspeak/i.test(e.name)),
     },
+    // `bare: true` steps carry no fail options at all (no `onFail`, no failure limit), unlike this default.
     fails: { skip: true },
     steps: [
         // A menu the guard declined stays open (the Nature Spirit's sickle questions): "Ok thanks" closes it.
@@ -229,7 +230,7 @@ export default questSteps(ID, {
                 [
                     mirror.some,
                     journal.none,
-                    bare,
+                    noQuestItems,
                     not(ritualEv),
                     blessed.none,
                     not(saidLine(/My journal! That should help|It.s all coming back/i)),

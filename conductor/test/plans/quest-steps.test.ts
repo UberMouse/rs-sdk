@@ -332,6 +332,7 @@ describe('conditions added for the plan migrations', () => {
         same(q, walk('g', { x: 1, z: 2 }, undefined));
         expect(Object.keys(q[0] as Phase)).not.toContain('maxFails');
         expect(() => build(go('g', [1, 2], { bare: true, max: 2 }))).toThrow();
+        expect(() => ledger('Bones').at(1, tick('t', { bare: true }))({ stage: [] })).toThrow(/bare/);
     });
 });
 

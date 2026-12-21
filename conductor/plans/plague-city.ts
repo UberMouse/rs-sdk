@@ -19,6 +19,7 @@ import {
     get,
     go,
     heard,
+    just,
     inBox,
     mix,
     not,
@@ -53,7 +54,8 @@ const basement = all(posZ.gt(9600), posZ.lt(9695));
 const insideHouse = all(west, inBox(2531, 2541, 3262, 3271));
 const inWood = all(surface, inBox(2620, 2700, 3440, 3515));
 const nearBerries = all(surface, inBox(2655, 2680, 3470, 3510));
-const hasMask = any('Gas mask', worn(/^gas mask$/i));
+const wearingMask = worn(/^gas mask$/i);
+const hasMask = any('Gas mask', wearingMask);
 
 // stage markers
 const softenTalk = heard(/now for the digging/i);
@@ -83,6 +85,7 @@ export default questSteps(ID, {
     name: 'plague-city',
     description:
         'Plague City: Edmond, dwellberries, Alrena (gas mask), buckets and spade on the mud patch, rope on the grill, the pipe to West Ardougne, Jethick, Rehnisons, the Clerk, Bravek (hangover cure), the plague house, Elena, Edmond.',
+    // `bare: true` steps carry no fail options at all (no `onFail`, no failure limit), unlike this default.
     fails: { max: 3 },
     steps: [
         // --- the finish: Elena freed, back through the manhole and the sewer to the garden ---
@@ -110,7 +113,7 @@ export default questSteps(ID, {
                             `cell-door-${k}`,
                             'Door',
                             [2539, 9672],
-                            [posX.le(2539), v => (k === 'a') === (v.last?.phase !== 'cell-door-a')],
+                            [posX.le(2539), k === 'a' ? not(just('cell-door-a')) : just('cell-door-a')],
                             { on: [2539, 9672], skip: 6 },
                         ),
                     ),
@@ -175,7 +178,7 @@ export default questSteps(ID, {
             // --- the pipe to West Ardougne (gas mask worn) ---
             stage(
                 sewer,
-                search('pipe', 'Sewer pipe', [2530, 9704, 2], [pipeOpen, not(freed), worn(/^gas mask$/i)], {
+                search('pipe', 'Sewer pipe', [2530, 9704, 2], [pipeOpen, not(freed), wearingMask], {
                     until: west,
                     skip: 6,
                 }),

@@ -13,7 +13,6 @@
 // Start save: lib:biohazard-start (Plague City done, East Ardougne market, a Priest gown and a Priest robe in the pack:
 // the Fancy clothes store sells both under one name, which the shop task cannot tell apart).
 // Restart-safe: gates read held items, the position and the dialog and message history, never run counts.
-import { wear as wearPhase } from '@conductor/plans/lib/phases';
 import {
     all,
     any,
@@ -33,15 +32,14 @@ import {
     op,
     open,
     questSteps,
-    raw,
     said,
     search,
     stage,
     stairs,
-    staged,
     started,
     talk,
     unsaid,
+    wear,
     use,
     who,
     worn,
@@ -141,16 +139,14 @@ export default questSteps(ID, {
                 [not(guidorDone), allVials, priestWorn, xIn(3283, 3300), not(just('guidor-door', 'guidor'))],
                 { on: [3282, 3382], skip: 3 },
             ),
-            // raw: the base sets no fail options here, and the plan's default max would add one.
-            raw(c =>
-                wearPhase(
-                    'wear-priest',
-                    [
-                        { name: 'Priest gown', id: 426 },
-                        { name: 'Priest gown', id: 428 },
-                    ],
-                    staged(c, allVials, not(priestWorn), paper.some),
-                ),
+            wear(
+                'wear-priest',
+                [
+                    { name: 'Priest gown', id: 426 },
+                    { name: 'Priest gown', id: 428 },
+                ],
+                [allVials, not(priestWorn), paper.some],
+                { bare: true },
             ),
             talk('get-devinci', who('DeVinci', [3274, 3390, 2]), [nearDonkey, ethanea.none, paper.some]),
             talk('get-hops', who('Hops', [3268, 3389, 2]), [nearDonkey, broline.none, paper.some]),
@@ -237,8 +233,7 @@ export default questSteps(ID, {
                 [gownWorn, west, '!Key', not(hasDistillator), not(inHQ), floor(0), not(just('hq-door'))],
                 { on: HQ_DOOR },
             ),
-            // raw: no fail options in the base either (see wear-priest).
-            raw(c => wearPhase('wear-gown', ["Doctors' gown"], staged(c, west, held("Doctors' gown")))),
+            wear('wear-gown', ["Doctors' gown"], [west, held("Doctors' gown")], { bare: true }),
             open('nurse-door', 'Door', [2520, 3275], [nurse, not(inHut), not(just('nurse-door'))], {
                 on: [2519, 3275],
                 skip: 4,

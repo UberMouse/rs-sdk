@@ -248,19 +248,28 @@ export interface O {
 const conj = (cs: readonly Cond[]): Predicate | undefined =>
     cs.length === 0 ? undefined : cs.length === 1 ? cs[0] : v => cs.every(c => c(v));
 
+/** The fail options a `skip`, `max` or `bare` stands for (`bare` is none, not the default); undefined when none is set. */
+function failsOf(f: {
+    skip?: number | true;
+    max?: number;
+    bare?: boolean;
+}): Pick<Opts, 'onFail' | 'maxFails'> | undefined {
+    if (f.skip !== undefined && f.max !== undefined) throw new Error('skip or max, not both');
+    if (f.bare && (f.skip !== undefined || f.max !== undefined)) throw new Error('a bare step sets no skip or max');
+    return f.bare
+        ? {}
+        : f.skip === true
+          ? { onFail: 'continue' }
+          : f.skip !== undefined
+            ? F(f.skip)
+            : f.max !== undefined
+              ? { maxFails: f.max }
+              : undefined;
+}
+
 /** The `when` and options of a step's phases; `extra` stage conditions go after the step's own. */
 function resolve(c: Ctx, o: O = {}, extra: readonly Cond[] = []) {
-    if (o.skip !== undefined && o.max !== undefined) throw new Error('a step sets skip or max, not both');
-    if (o.bare && (o.skip !== undefined || o.max !== undefined)) throw new Error('a bare step sets no skip or max');
-    const fails = o.bare
-        ? undefined
-        : o.skip === true
-          ? ({ onFail: 'continue' } as const)
-          : o.skip !== undefined
-            ? F(o.skip)
-            : o.max !== undefined
-              ? { maxFails: o.max }
-              : c.fails;
+    const fails = failsOf(o) ?? c.fails;
     const opts: Opts = { ...fails };
     if (o.until) opts.until = o.until;
     if (o.settle !== undefined) opts.settle = o.settle;
@@ -377,6 +386,7 @@ export const tick =
     c => {
         if (!c.ledger) throw new Error(`tick "${name}" needs a ledger stage`);
         const x = opt(w, o);
+        if (x.bare) throw new Error(`tick "${name}" cannot be bare: it takes the ledger's drop options`);
         const r = resolve(c, x);
         const own = x.skip !== undefined || x.max !== undefined;
         const { onFail: _f, maxFails: _m, ...rest } = r.opts;
@@ -615,18 +625,9 @@ export function questSteps(
     id: string,
     { steps, fails, dialog: opens, flags, progress, ...def }: QuestStepsDef,
 ): PlanDef {
-    if (fails?.skip !== undefined && fails.max !== undefined) throw new Error('fails sets skip or max, not both');
     if (flags && progress) throw new Error('questSteps takes flags or progress, not both');
-    const c: Ctx = {
-        stage: [],
-        ...(fails?.skip === true
-            ? { fails: { onFail: 'continue' as const } }
-            : fails?.skip !== undefined
-              ? { fails: F(fails.skip) }
-              : fails?.max !== undefined
-                ? { fails: { maxFails: fails.max } }
-                : {}),
-    };
+    const planFails = fails && failsOf(fails);
+    const c: Ctx = { stage: [], ...(planFails ? { fails: planFails } : {}) };
     const phases = [
         ...(opens ? [dialog(DIALOG, view.dialogOpen, { onFail: 'continue' })] : []),
         ...flat(steps).flatMap(s => s(c)),
