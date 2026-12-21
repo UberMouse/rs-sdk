@@ -540,6 +540,10 @@ describe('each step kind compiles to its builder call', () => {
             build(mix('m', 'Feather', 'Prototype dart tip', /Prototype dart/, { skip: 12 })),
             combine('m', { use: '^Feather$', on: '^Prototype dart tip$', product: 'Prototype dart' }, undefined, F(12)),
         );
+        same(
+            build(op('o', 'Gangplank', /Cross/, undefined, { on: [2834, 3333, 1] })),
+            locOp('o', '^Gangplank$', 'Cross', undefined, undefined, undefined, { tile: tile(2834, 3333, 1) }),
+        );
     });
     test('give: an item on an NPC', () => {
         same(

@@ -451,9 +451,15 @@ export const mix = (
             x.at ? { at: sp(x.at) } : undefined,
         ),
     );
-/** Send `option` to the loc `loc`. */
-export const op = (name: string, loc: string | RegExp, option: string, spot?: Spot, w?: If | LocO, o?: LocO): Step =>
-    st(w, o, (x, when, opts) => locOp(name, rx(loc), rx(option), sp(spot), when, opts, locExtra(x)));
+/** Send `option` to the loc `loc` (a RegExp option is its source, unanchored: `/Cross/`). */
+export const op = (
+    name: string,
+    loc: string | RegExp,
+    option: string | RegExp,
+    spot?: Spot,
+    w?: If | LocO,
+    o?: LocO,
+): Step => st(w, o, (x, when, opts) => locOp(name, rx(loc), rx(option), sp(spot), when, opts, locExtra(x)));
 export const up = (name: string, spot?: Spot, w?: If | LocO, o?: LocO): Step =>
     st(w, o, (x, when, opts) => ladderUp(name, sp(spot), when, opts, locExtra(x)));
 export const down = (name: string, spot?: Spot, w?: If | LocO, o?: LocO): Step =>
