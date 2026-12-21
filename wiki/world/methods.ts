@@ -868,11 +868,23 @@ export const METHODS: MethodDef[] = [
         food: 'lobster',
         loot: { bones: 'bury' },
         sink: { mode: 'bank' },
+        measured: [
+            {
+                // prayer-99, one 4.2 h run 88 -> 99; Strength is the trained style, Attack/Defence were 99
+                xpPerHour: { attack: 0, defence: 0, strength: 903_123, hitpoints: 299_581, prayer: 122_134 },
+                level: { attack: 99, defence: 99, strength: 99, hitpoints: 99, prayer: 88, ranged: 99, magic: 45 },
+                worn: ['dragon_longsword', 'mithril_platebody', 'mithril_platelegs', 'elemental_shield'],
+                bot: 'conductor4',
+                date: '2026-12-21',
+                hours: 4.2003,
+                from: 'stats.ts conductor4 --methods (plan prayer-99)',
+            },
+        ],
         notes:
             "Prayer 60-99 band: the best Prayer floor the index rates. The way in needs the dusty key (the site's " +
             'Requires: carry Dusty key). Only adult dragons breathe fire (npc/scripts/dragon.rs2). `gear` is the kit plan ' +
             'prayer-99 wears: the Dragon longsword needs Attack 60 and Lost City (varp zanaris), so the floor model asks for both. ' +
-            'Plan prayer-99 (Dragon longsword kit, protection + Ultimate Strength flick) measured ~239k Prayer/h.',
+            'Plan prayer-99 (Dragon longsword kit, protection + Ultimate Strength flick) measured ~122k-130k Prayer per game hour (~240-260k/h wall at 200 ms).',
         source: 'research-combat 2026-10-23',
     },
     {
