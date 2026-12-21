@@ -278,7 +278,8 @@ limit times an op's cap; shared walk figures are `WALK_TO_AREA_SILENT_TICKS` (`l
 (Chebyshev, default 3), opening the doors and gates on its route. It changes plane (a floor, an
 underground area) through the connectors of `conductor/lib/connectors.ts`, a view of the world index
 (`wiki/world.json`), chosen by the shortest way over its graph: pass the destination's `opts.level` (default:
-the bot's own level, or 0 across the surface/underground divide). The same plan takes the moves the index has
+the bot's level at the run's first walk there, kept until it arrives; 0 across the surface/underground divide, or
+from an upper floor with no way there when the ground has one). The same plan takes the moves the index has
 (scripted moves, teleports such as the runecrafting ruins and Aubury, agility shortcuts when they save ticks at the
 bot's level, gate jumps), made with the `cross` op (`actions/cross.ts`), and goes to a bank first for an obj a move
 needs when the plan's bank record holds it. A quest the state cannot show is planned through only when the step
