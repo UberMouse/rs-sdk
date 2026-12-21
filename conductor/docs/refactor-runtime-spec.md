@@ -12,9 +12,9 @@ Expands `conductor/docs/refactor-runtime-design.md` (approved; its "Conductor de
 - S6: LANDED 3a915e10a
 - S7: LANDED 206052c7e
 - S8: LANDED (run-ledger.ts)
-- S9: in progress (rt-s9; planView landed 5e570f164)
-- S10: unblocked, after S9
-- S11: unblocked (run-logs fb42d9686 landed), after S10
+- S9: LANDED b3052513b
+- S10: LANDED
+- S11: in progress (rt-s11)
 - S12: last
 - S13: skipped (decision)
 
