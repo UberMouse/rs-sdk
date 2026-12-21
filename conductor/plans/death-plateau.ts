@@ -34,7 +34,7 @@ import {
     use,
     who,
 } from '@conductor/plans/lib/quest-steps';
-import { HUT_WAY, SECRET_PATH } from '@conductor/plans/lib/troll-path';
+import { HUT_WAY, SECRET_PATH } from '@conductor/plans/lib/secret-path';
 import bank from '@conductor/tasks/bank';
 import shop from '@conductor/tasks/shop';
 

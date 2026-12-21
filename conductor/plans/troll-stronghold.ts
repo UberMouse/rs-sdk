@@ -34,7 +34,8 @@ import {
     wear,
     who,
 } from '@conductor/plans/lib/quest-steps';
-import { climbed, HUT_WAY, northSide, pathNorth, pathSouth } from '@conductor/plans/lib/troll-path';
+import { HUT_WAY } from '@conductor/plans/lib/secret-path';
+import { climbed, northSide, pathNorth, pathSouth } from '@conductor/plans/lib/troll-path';
 import bankTask from '@conductor/tasks/bank';
 import interact from '@conductor/tasks/interact';
 import journal from '@conductor/tasks/journal';
