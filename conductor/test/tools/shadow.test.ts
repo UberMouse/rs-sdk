@@ -4,7 +4,7 @@ import type { JournalLine } from '../../lib/journal';
 import type { Leg, RouteLegRow, RouteResult, RouteStatusUpdate, RouteStopKind } from '../../lib/route';
 import type { RouteStatusFile } from '../../lib/route-status';
 import type { ShadowRun } from '../../lib/shadow';
-import { lastResult, type ShadowEffects, type ShadowOptions, shadowLoop } from '../../tools/shadow';
+import { lastResult, parseShadowArgs, type ShadowEffects, type ShadowOptions, shadowLoop } from '../../tools/shadow';
 
 const LEGS = ['a', 'b', 'c', 'd'];
 const ROUTE = { name: 'r', legs: LEGS.map(name => ({ name, plan: `${name}-plan`, until: () => false }) as Leg) };
@@ -95,15 +95,33 @@ function harness(o: {
     stopWhenDone?: boolean;
     options?: Partial<ShadowOptions>;
     saveFails?: boolean;
+    /** The files changed since the stop's commit (default none). */
+    changed?: (w: World) => string[] | null;
+    /** The first this many loads throw. */
+    loadFails?: number;
+    /** Called as a load starts. */
+    onLoad?: (w: World) => void;
+    /** Main's status file, in place of `main` as a live leg's. */
+    readMain?: (w: World) => RouteStatusFile | null;
+    alive?: (pid: number) => boolean;
+    /** Stops the loop at its next check besides the script running out. */
+    stop?: (w: World) => boolean;
 }) {
-    const w: World = { main: o.main, sleeps: 0, events: [], journal: [], running: false };
+    const w: World = { main: o.main, sleeps: 0, slept: [], events: [], journal: [], running: false };
     let idle = 0;
+    let loadFails = o.loadFails ?? 0;
     let shadowStatus: RouteStatusFile | null = null;
     const fx: ShadowEffects = {
-        readMain: () => file(w.main),
+        readMain: () => (o.readMain ? o.readMain(w) : file(w.main)),
         readShadow: () => shadowStatus,
+        alive: pid => o.alive?.(pid) ?? true,
         load: async () => {
             if (w.running) throw new Error('load during a run');
+            o.onLoad?.(w);
+            if (loadFails-- > 0) {
+                w.events.push('load failed');
+                throw new Error('engine gone');
+            }
             w.events.push('load');
         },
         save: async name => {
@@ -130,9 +148,11 @@ function harness(o: {
             w.events.push(`journal ${line.kind}`);
         },
         head: () => o.head?.(w) ?? 'h1',
+        changedSince: () => o.changed?.(w) ?? [],
         loadavg: () => o.load?.(w) ?? 1,
-        sleep: async () => {
+        sleep: async ms => {
             w.sleeps++;
+            w.slept.push(ms);
             if (w.sleeps > 500) throw new Error('the loop never settled');
             o.onSleep?.(w);
             if (!w.running) idle++;
@@ -140,7 +160,7 @@ function harness(o: {
         },
         now: () => NOW,
         log: msg => w.events.push(`log ${msg}`),
-        stopping: () => o.runs.length === 0 && (o.stopWhenDone || idle >= 3),
+        stopping: () => !!o.stop?.(w) || (o.runs.length === 0 && (o.stopWhenDone || idle >= 3)),
     };
     const run = () =>
         shadowLoop(
@@ -160,6 +180,8 @@ function harness(o: {
 interface World {
     main: RouteStatusUpdate;
     sleeps: number;
+    /** The ms of each sleep. */
+    slept: number[];
     events: string[];
     journal: JournalLine[];
     running: boolean;
@@ -222,7 +244,7 @@ describe('shadowLoop', () => {
         expect(h.w.events).toContain('log resync: diverged from main after leg a');
     });
 
-    test('a failing stop is saved as shadow-<route>-<leg>-<stamp> and journaled; a commit landing re-syncs and retries', async () => {
+    test('a failing stop is saved as shadow-<route>-<leg>-<stamp> and journaled; a code commit landing re-syncs and retries', async () => {
         let found = Infinity;
         const h = harness({
             main: update(0, 'running'),
@@ -235,8 +257,13 @@ describe('shadowLoop', () => {
                 },
                 { run: shadowRun(1, 'shadow-leg', { stopLeg: 'c' }) },
             ],
-            // the fix is committed once the finding is in the journal
-            head: w => (w.journal.length > 0 && w.sleeps > found ? 'h2' : 'h1'),
+            // a knowledge commit lands first (no retry), then the fix to a task once the finding is in the journal
+            changed: w =>
+                w.journal.length === 0
+                    ? []
+                    : w.sleeps > found
+                      ? ['learnings/mining.md', 'conductor/tasks/mining.ts']
+                      : ['learnings/mining.md'],
             onSleep: w => {
                 if (w.journal.length > 0 && found === Infinity) found = w.sleeps + 1;
             },
@@ -266,7 +293,8 @@ describe('shadowLoop', () => {
             stateAgeP95: 60,
             trusted: false,
         });
-        expect(h.w.events).toContain('log resync: a commit landed after the finding on leg b');
+        expect(h.w.events).toContain('log resync: a code commit landed after the finding on leg b');
+        expect(h.w.events).toContain('log waiting: stopped on leg b: waiting for a fix or for main');
     });
 
     test('a save that fails still journals the finding, with why', async () => {
@@ -304,8 +332,8 @@ describe('shadowLoop', () => {
             main: update(0, 'running'),
             stopWhenDone: true,
             runs: [{ run: shadowRun(0, 'shadow-cap') }, { run: shadowRun(1, 'shadow-leg', { stopLeg: 'c' }) }],
-            // a commit lands at once: no reason to retry a cap
-            head: w => `h${w.sleeps}`,
+            // a code commit lands at once: no reason to retry a cap
+            changed: () => ['conductor/tasks/mining.ts'],
             onSleep: w => {
                 if (w.sleeps === 3) w.main = update(0, 'done');
             },
@@ -328,35 +356,98 @@ describe('shadowLoop', () => {
         expect(h.w.events.slice(0, 2)).toEqual(['log paused: loadavg 15.0 > 14', 'log start: sync from main at leg a']);
         expect(h.acts()).toEqual(['load', 'run', 'end shadow-leg']);
     });
+});
 
-    test('stops once main completes the route', async () => {
-        const why = await shadowLoop(
-            { route: ROUTE, objective: 'o', leadLegs: 2, leadTicks: 1, maxLoad: 14, pollMs: 1 },
-            {
-                readMain: () => ({
-                    route: 'r',
-                    routeEnded: 'complete',
-                    routeStatus: 'done',
-                    stopLeg: null,
-                    reason: '',
-                    lastLeg: null,
-                    pid: 1,
-                    updatedAt: '',
-                }),
-                readShadow: () => null,
-                load: () => Promise.reject(new Error('no load')),
-                save: () => Promise.reject(new Error('no save')),
-                runRoute: () => Promise.reject(new Error('no run')),
-                journal: () => undefined,
-                head: () => null,
-                loadavg: () => 0,
-                sleep: async () => undefined,
-                now: () => NOW,
-                log: () => undefined,
-                stopping: () => false,
+/** Main's route end `complete`, written at `updatedAt`. */
+const complete = (updatedAt: string): RouteStatusFile => ({
+    route: 'r',
+    routeEnded: 'complete',
+    routeStatus: 'done',
+    stopLeg: null,
+    reason: '',
+    lastLeg: null,
+    pid: 1,
+    updatedAt,
+});
+
+describe('shadowLoop, the driver surviving its world', () => {
+    test('a stop asked for during the load starts no leg', async () => {
+        let stop = false;
+        const h = harness({
+            main: update(0, 'running'),
+            runs: [{ run: shadowRun(0, 'shadow-leg', { stopLeg: 'b' }) }],
+            onLoad: () => {
+                stop = true;
             },
-        );
-        expect(why).toBe('main completed the route');
+            stop: () => stop,
+        });
+        expect(await h.run()).toBe('told to stop');
+        expect(h.acts()).toEqual(['load']);
+    });
+
+    test('a failed load is retried at a later boundary, backing off, not the end of the driver', async () => {
+        const h = harness({
+            main: update(0, 'running'),
+            runs: [{ run: shadowRun(0, 'shadow-leg', { stopLeg: 'b' }) }],
+            loadFails: 4,
+            stopWhenDone: true,
+            options: { pollMs: 10 },
+        });
+        await h.run();
+        expect(h.acts()).toEqual([
+            'load failed',
+            'load failed',
+            'load failed',
+            'load failed',
+            'load',
+            'run',
+            'end shadow-leg',
+        ]);
+        // 2, 4, 8, then capped at 8 polls
+        expect(h.w.slept.slice(0, 4)).toEqual([20, 40, 80, 80]);
+        expect(h.w.events).toContain('log load failed (1 in a row): engine gone; next try in 20 ms');
+    });
+
+    test('the same finding again after a retry is not saved or journaled twice', async () => {
+        let commits = 0;
+        const h = harness({
+            main: update(0, 'running'),
+            runs: [
+                { run: shadowRun(1, 'failed', { row: { status: 'failed' }, reason: 'no ore left after 12 ticks' }) },
+                { run: shadowRun(1, 'failed', { row: { status: 'failed' }, reason: 'no ore left after 40 ticks' }) },
+            ],
+            // one code commit after the first finding, none after the second
+            changed: w => (w.journal.length > 0 && commits++ === 0 ? ['conductor/tasks/mining.ts'] : []),
+        });
+        await h.run();
+        expect(h.acts().filter(e => e.startsWith('save') || e.startsWith('journal'))).toEqual([
+            'save shadow-r-b-2026-12-22t10-00-00-000z',
+            'journal shadow-finding',
+        ]);
+        expect(h.w.events).toContain('log the same finding again on leg b: not filed twice');
+    });
+
+    test("main's leg status whose process is gone is no status: the shadow does not start", async () => {
+        const h = harness({ main: update(0, 'running'), runs: [], alive: () => false });
+        await h.run();
+        expect(h.acts()).toEqual([]);
+        expect(h.w.events).toContain('log waiting: main has no status for this route');
+    });
+
+    test('a complete status left from before the driver started is waited past; one written since stops it', async () => {
+        const left = harness({
+            main: update(0, 'running'),
+            runs: [],
+            readMain: () => complete('2026-12-22T09:00:00.000Z'),
+        });
+        await left.run();
+        expect(left.w.events).toContain('log waiting: main has no status for this route');
+        const now = harness({
+            main: update(0, 'running'),
+            runs: [],
+            readMain: () => complete('2026-12-22T10:00:01.000Z'),
+        });
+        expect(await now.run()).toBe('main completed the route');
     });
 });
 
@@ -365,5 +456,24 @@ describe('lastResult', () => {
         expect(lastResult('LEG {}\nRESULT {"task":"route:r"}\n')).toEqual({ task: 'route:r' } as RouteResult);
         expect(lastResult('LEG {}\n')).toBeNull();
         expect(lastResult('RESULT {bad')).toBeNull();
+    });
+});
+
+describe('parseShadowArgs', () => {
+    const base = ['m1', 's1', '--route', 'r', '--journal', '/j/journal.jsonl'];
+
+    test('instance 5 by default; another isolated one only with --allow-instance, never the shared stack', () => {
+        expect(parseShadowArgs(base).instance).toBe(5);
+        expect(() => parseShadowArgs([...base, '--instance', '2'])).toThrow(/--allow-instance/);
+        expect(parseShadowArgs([...base, '--instance', '2', '--allow-instance']).instance).toBe(2);
+        expect(() => parseShadowArgs([...base, '--instance', '0', '--allow-instance'])).toThrow(/1..5/);
+    });
+
+    test("the findings journal is required, absolute, and not the shadow's run journal", () => {
+        expect(() => parseShadowArgs(['m1', 's1', '--route', 'r'])).toThrow(/--journal/);
+        expect(() => parseShadowArgs([...base, '--run-journal', '/j/journal.jsonl'])).toThrow(/must not be/);
+        expect(() => parseShadowArgs(['m1', 'm1', '--route', 'r', '--journal', '/j/x.jsonl'])).toThrow(
+            /another account/,
+        );
     });
 });

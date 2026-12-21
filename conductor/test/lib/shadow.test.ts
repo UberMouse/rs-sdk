@@ -1,12 +1,18 @@
 import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { Fingerprint } from '../../lib/fingerprint';
 import type { RouteLegRow, RouteResult, RouteStatusUpdate, RouteStopKind } from '../../lib/route';
 import type { RouteStatusFile } from '../../lib/route-status';
 import {
     applyRun,
     compareBoundaries,
+    currentMain,
     decide,
+    findingKey,
     findingLine,
+    fixLanded,
+    SHADOW_TICK_MS,
     initialShadowState,
     loadPaused,
     type MainPosition,
@@ -58,7 +64,7 @@ const ended = (kind: RouteStopKind, stopLeg: string | null, lastLeg: RouteStatus
 
 const main = (leg: number, inLegTicks = 0): MainPosition => ({ leg, inLegTicks, ended: null });
 const at = (o: Partial<ShadowState>): ShadowState => ({ ...initialShadowState(), synced: true, ...o });
-const DECIDE = { legs: LEGS, head: 'h1' };
+const DECIDE = { legs: LEGS };
 
 const row = (leg: string, o: Partial<RouteLegRow> = {}): RouteLegRow => ({
     leg,
@@ -120,6 +126,23 @@ describe('state age', () => {
         expect(interval).toBe(200);
         expect(s.stop()).toBe(200); // samples 0, 0, 50, 200
         expect(cleared).toBe(true);
+    });
+
+    test('a run over before the first sample reads 0, with the timer stopped', () => {
+        let cleared = false;
+        const s = sampleStateAge({ getStateAge: () => 999 }, () => undefined, {
+            setInterval: () => 1,
+            clearInterval: () => {
+                cleared = true;
+            },
+        });
+        expect(s.stop()).toBe(0);
+        expect(cleared).toBe(true);
+    });
+
+    test("the fallback tick is shadow.sh's default instance tick", () => {
+        const sh = readFileSync(join(import.meta.dir, '../../local/shadow.sh'), 'utf8');
+        expect(sh).toContain(`TICK=\${SHADOW_TICK_MS:-${SHADOW_TICK_MS}}`);
     });
 
     test('trusted only when the p95 is under half the measured tick; a stop no leg ran for is trusted', () => {
@@ -204,7 +227,7 @@ describe('decide', () => {
     test('a finding waits until a commit lands, main reaches the leg, or main passes it', () => {
         const s = at({ next: 2, stopped: { leg: 2, kind: 'finding', mainAt: 1, head: 'h1' } });
         expect(decide(s, main(1), DECIDE).kind).toBe('wait');
-        expect(decide(s, main(1), { ...DECIDE, head: 'h2' })).toMatchObject({
+        expect(decide(s, main(1), { ...DECIDE, fixLanded: true })).toMatchObject({
             kind: 'resync',
             reason: expect.stringMatching(/commit/),
         });
@@ -223,7 +246,7 @@ describe('decide', () => {
 
     test('a capTicks stop waits for main to pass the leg, a commit or not', () => {
         const s = at({ stopped: { leg: 2, kind: 'cap', mainAt: 1, head: 'h1' } });
-        expect(decide(s, main(2), { ...DECIDE, head: 'h2' }).kind).toBe('wait');
+        expect(decide(s, main(2), { ...DECIDE, fixLanded: true }).kind).toBe('wait');
         expect(decide(s, main(3), DECIDE).kind).toBe('resync');
     });
 
@@ -295,6 +318,11 @@ describe('applyRun', () => {
         expect(infra).toMatchObject({ finding: true, state: { stopped: { leg: 1, kind: 'finding' } } });
     });
 
+    test('a stop on a leg the route does not have is a finding at the leg it was to run', () => {
+        const r = applyRun(at({ next: 1 }), { result: result('shadow-leg', 'renamed', [row('b')]), status: null }, o);
+        expect(r).toMatchObject({ finding: true, state: { stopped: { leg: 1, kind: 'finding' } } });
+    });
+
     test('a kill leaves the shadow to re-sync', () => {
         expect(applyRun(at({ next: 1 }), { result: result('killed', 'b', []), status: null }, o).state.synced).toBe(
             false,
@@ -346,5 +374,46 @@ describe('findingLine', () => {
             reason: 'exited 1',
             trusted: false,
         });
+    });
+});
+
+describe('fix detection and repeats', () => {
+    test('only a commit touching conductor/ or .claude/ can be a fix', () => {
+        expect(fixLanded(['learnings/mining.md', 'wiki/skills/mining.md'])).toBe(false);
+        expect(fixLanded(['learnings/mining.md', 'conductor/tasks/mining.ts'])).toBe(true);
+        expect(fixLanded(['.claude/agents/task-author.md'])).toBe(true);
+        expect(fixLanded([])).toBe(false);
+        expect(fixLanded(null)).toBe(false);
+    });
+
+    test('findings are the same by leg, stop kind and reason with numbers collapsed', () => {
+        const a = { result: result('failed', 'c', [], 'no ore after 12 ticks'), status: null };
+        const b = { result: result('failed', 'c', [], 'no ore after 40 ticks'), status: null };
+        const c = { result: result('stuck', 'c', [], 'no ore after 40 ticks'), status: null };
+        expect(findingKey(a, 'c')).toBe(findingKey(b, 'c'));
+        expect(findingKey(a, 'c')).not.toBe(findingKey(c, 'c'));
+        expect(findingKey(a, 'c')).not.toBe(findingKey(a, 'd'));
+    });
+});
+
+/** Main's route end `complete`, written at `updatedAt`. */
+const done = (updatedAt: string) => ({ ...ended('complete', null), updatedAt });
+
+describe('currentMain', () => {
+    const START = Date.parse('2026-12-22T10:00:00Z');
+    const live = { alive: () => true, startedAt: START };
+    const dead = { alive: () => false, startedAt: START };
+
+    test("a leg in progress is main's position only while its process lives", () => {
+        expect(currentMain(update(1, 'running'), live)).not.toBeNull();
+        expect(currentMain(update(1, 'running'), dead)).toBeNull();
+    });
+
+    test('a route end stays with its process gone; a complete from before the driver started is a leftover', () => {
+        expect(currentMain(ended('failed', 'c'), dead)).not.toBeNull();
+        expect(currentMain(done('2026-12-22T10:00:05Z'), dead)).not.toBeNull();
+        expect(currentMain(done('2026-12-22T09:00:00Z'), dead)).toBeNull();
+        expect(currentMain(done(''), dead)).toBeNull();
+        expect(currentMain(null, live)).toBeNull();
     });
 });

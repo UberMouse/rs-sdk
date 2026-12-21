@@ -4,8 +4,24 @@
 // same route ahead of main, so a failure is found (and fixed) before main gets there.
 import { diffFingerprints, type Fingerprint } from './fingerprint';
 import { journalStamp, type JournalLine } from './journal';
-import type { RouteEndStatus, RouteResult, RouteStatusUpdate, RouteStopKind } from './route';
+import {
+    failureReason,
+    type RouteEndStatus,
+    type RouteResult,
+    type RouteStatusUpdate,
+    type RouteStopKind,
+} from './route';
 import type { RouteStatusFile } from './route-status';
+
+/**
+ * The shadow instance's tick in ms: conductor/local/shadow.sh's NODE_TICKRATE default (a unit test holds the two
+ * equal), and the sampling interval before a run has measured its tick. 100 per the tick-length spike
+ * (conductor/docs/parallel-bots.md).
+ */
+export const SHADOW_TICK_MS = 100;
+
+/** The instance reserved for the shadow (conductor/docs/parallel-bots.md); another needs an explicit override. */
+export const SHADOW_INSTANCE = 5;
 
 export const SHADOW_DEFAULTS = {
     /** The shadow waits once it is this many legs ahead of main. */
@@ -33,7 +49,7 @@ export function p95(xs: readonly number[]): number | undefined {
  * Samples the client's state age once a tick (a wall-clock timer: getStateAge is in ms) for a shadow leg, as how far
  * it is past one tick: the state comes once a tick, so a sample at a random point of the tick reads anywhere from 0 to
  * a tick on a healthy feed, and only the part past a tick says the client or this process fell behind. `stop` ends it
- * and returns the p95 in ms (undefined when no sample was taken).
+ * and returns the p95 in ms (0 when the run ended before the first sample).
  */
 export function sampleStateAge(
     source: { getStateAge(): number },
@@ -45,17 +61,18 @@ export function sampleStateAge(
         setInterval: (fn, ms) => setInterval(fn, ms),
         clearInterval: h => clearInterval(h as ReturnType<typeof setInterval>),
     },
-): { stop(): number | undefined } {
+): { stop(): number } {
     const samples: number[] = [];
     // before the first tick measure the shadow's nominal tick (conductor/local/shadow.sh)
-    const every = tickMs() ?? 100;
+    const every = tickMs() ?? SHADOW_TICK_MS;
     const handle = timers.setInterval(() => {
         samples.push(Math.max(0, source.getStateAge() - (tickMs() ?? every)));
     }, every);
     return {
         stop() {
             timers.clearInterval(handle);
-            return p95(samples);
+            // no sample: the run was over within one tick, too soon to fall behind
+            return p95(samples) ?? 0;
         },
     };
 }
@@ -130,7 +147,7 @@ export interface ShadowStop {
     kind: 'finding' | 'cap';
     /** Main's leg when the shadow stopped. */
     mainAt: number;
-    /** The checkout's commit when the shadow stopped; another one is a fix landing. */
+    /** The checkout's commit when the shadow stopped: what the fix check (fixLanded) diffs HEAD against. */
     head: string | null;
 }
 
@@ -186,14 +203,15 @@ export function ticksAhead(state: ShadowState, main: MainPosition): number {
 
 /**
  * What the shadow does at a boundary (the driver asks only between its runs, so a load never lands mid-leg). A
- * stopped shadow re-syncs when main passes its leg, or (a finding) when a fix lands or main reaches the leg; one level
+ * stopped shadow re-syncs when main passes its leg, or (a finding) when a fix lands (`fixLanded`: fixLanded() on the
+ * commits since the stop) or main reaches the leg; one level
  * with or behind main re-syncs (mandatory: main's state is the real one); a divergence re-syncs; otherwise it goes on
  * from its own end state unless it leads by `leadLegs` legs or `leadTicks` game ticks.
  */
 export function decide(
     state: ShadowState,
     main: MainPosition | null,
-    o: { legs: readonly string[]; head: string | null; leadLegs?: number; leadTicks?: number },
+    o: { legs: readonly string[]; fixLanded?: boolean; leadLegs?: number; leadTicks?: number },
 ): ShadowAction {
     const name = (i: number) => o.legs[i] ?? `#${i}`;
     if (!main) return { kind: 'wait', reason: 'main has no status for this route' };
@@ -203,8 +221,8 @@ export function decide(
     if (s) {
         if (main.leg > s.leg) return { kind: 'resync', reason: `main passed leg ${name(s.leg)}` };
         if (s.kind === 'finding') {
-            if (o.head !== null && s.head !== null && o.head !== s.head)
-                return { kind: 'resync', reason: `a commit landed after the finding on leg ${name(s.leg)}` };
+            if (o.fixLanded)
+                return { kind: 'resync', reason: `a code commit landed after the finding on leg ${name(s.leg)}` };
             if (main.leg === s.leg && s.mainAt < s.leg)
                 return { kind: 'resync', reason: `main reached leg ${name(s.leg)}` };
             return { kind: 'wait', reason: `stopped on leg ${name(s.leg)}: waiting for a fix or for main` };
@@ -318,6 +336,8 @@ export function applyRun(
         ...(b && { shadowFingerprints: { ...state.shadowFingerprints, [b.leg]: b.fingerprint } }),
     };
     const at = r.stop.leg === null ? state.next : legIndex(o.legs, r.stop.leg);
+    // a stop on a leg this route does not have (the route file changed under the run): nothing to go on from
+    if (at < 0) return { state: stop(state.next, 'finding'), finding: true };
     switch (r.stop.kind) {
         case 'shadow-leg':
             return { state: { ...state, next: at }, finding: false };
@@ -329,7 +349,7 @@ export function applyRun(
             return { state: { ...state, synced: false }, finding: false };
         default:
             // every other stop is a failing one: failed, stuck, requires-unmet, leg-incomplete, cap, prep-failed, repeat
-            return { state: stop(at < 0 ? state.next : at, 'finding'), finding: true };
+            return { state: stop(at, 'finding'), finding: true };
     }
 }
 
@@ -375,3 +395,38 @@ export const divergenceLine = (o: { objective: string; leg: string; diffs: strin
     verdict: `after leg ${o.leg}: ${o.diffs.join('; ')} (main a, shadow b); the shadow re-syncs at its next boundary`,
     leg: o.leg,
 });
+
+/**
+ * Whether the commits since a finding can be its fix: one touches conductor/ (tasks, plans, routes, the runner) or
+ * .claude/. A knowledge or wiki commit cannot change what the shadow runs, so it is no reason to retry. `changed` is
+ * null when the diff could not be taken: no fix is assumed.
+ */
+export const fixLanded = (changed: readonly string[] | null): boolean =>
+    !!changed?.some(f => f.startsWith('conductor/') || f.startsWith('.claude/'));
+
+/**
+ * What makes two findings the same: leg, stop kind and reason with digit runs collapsed (failureReason). The driver
+ * files a finding (library save and journal line) only when it differs from the previous one, so a retry that fails
+ * the same way after an unrelated fix adds nothing.
+ */
+export function findingKey(run: ShadowRun, leg: string): string {
+    const r = run.result;
+    return `${leg}|${r?.stop.kind ?? 'infra'}|${failureReason(r?.stop.reason ?? run.error ?? '')}`;
+}
+
+/**
+ * Main's status as the driver reads it, null when it says nothing current about main:
+ * - a leg still in progress (no route end) whose process is gone: main crashed or was killed without its end written;
+ * - a `complete` end written before the driver started: a leftover of an earlier run of the route, not this one (the
+ *   driver waits for main to run the route again rather than exiting on it). One written since then stops the driver.
+ * Any other end stays: main's process has exited by design, and its stop leg is still where main is.
+ */
+export function currentMain(
+    status: RouteStatusFile | null,
+    o: { alive(pid: number): boolean; startedAt: number },
+): RouteStatusFile | null {
+    if (!status) return null;
+    if (!('routeEnded' in status)) return o.alive(status.pid) ? status : null;
+    if (status.routeEnded === 'complete' && !(Date.parse(status.updatedAt) >= o.startedAt)) return null;
+    return status;
+}

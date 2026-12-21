@@ -3,19 +3,24 @@
 // both), so a failing leg is found and fixed before main gets there.
 //
 //   bun conductor/tools/shadow.ts <main> <shadow> --route <file|name> --journal <abs path>
-//       [--run-journal <abs path>] [--objective <title>] [--instance <n>] [--lead-legs <n>] [--lead-ticks <n>]
-//       [--max-load <n>] [--poll-ms <n>]
+//       [--run-journal <abs path>] [--objective <title>] [--instance 5 [--allow-instance]] [--lead-legs <n>]
+//       [--lead-ticks <n>] [--max-load <n>] [--poll-ms <n>]
 //
 // Each boundary it reads main's route status (conductor/runs/<main>/route-status.json) and decides (lib/shadow.ts):
 // `load.ts <shadow> bot:<main> --instance <n> --client` to sync (at the start, when the shadow is level with or behind
-// main, after a divergence, after a fix lands), then `run-task.ts <shadow> --route <file> --shadow`, which runs one leg
-// and stops; or it waits (lead cap, a stop waiting on main or a fix, loadavg over --max-load). A load happens only
-// between runs, so never mid-leg. A failing stop is kept as the library save `shadow-<route>-<leg>-<stamp>` (save.ts
-// --library) and written to --journal (the conductor's) as a `shadow-finding` line; a boundary whose fingerprint
-// differs from main's as a `shadow-divergence` line. The shadow's own leg lines go to --run-journal (default
-// conductor/runs/<shadow>/shadow-journal.jsonl), never the conductor's. It never restarts the instance: an untrusted
-// finding (trusted: false) is the conductor's to retry on a slower tick.
-// Wall clock here is the poll between boundaries, the load pause and the stamps; every game decision is in ticks.
+// main, after a divergence, after a code commit following a finding), then `run-task.ts <shadow> --route <file>
+// --shadow`, which runs one leg and stops; or it waits (lead cap, a stop waiting on main or a fix, loadavg over
+// --max-load). A load happens only between runs, so never mid-leg; a failed load is retried at a later boundary,
+// backing off. A failing stop is kept as the library save `shadow-<route>-<leg>-<stamp>` (save.ts --library) and
+// written to --journal (the conductor's) as a `shadow-finding` line, unless it repeats the previous finding; a
+// boundary whose fingerprint differs from main's as a `shadow-divergence` line. The shadow's own leg lines go to
+// --run-journal (default conductor/runs/<shadow>/shadow-journal.jsonl), never the conductor's. Main's status is
+// ignored while its leg's process is gone, and a `complete` written before the driver started is a leftover
+// (lib/shadow.ts currentMain). Instance 5 is the shadow's; another needs --allow-instance. It never restarts the
+// instance: an untrusted finding (trusted: false) is the conductor's to retry on a slower tick. SIGTERM ends it at
+// the next boundary, killing the tool it is waiting on (load.ts, save.ts; run-task.ts prints its RESULT first).
+// Wall clock here is the poll between boundaries, the load pause, backoff and the stamps; every game decision is in
+// ticks.
 import { readFileSync } from 'node:fs';
 import { loadavg } from 'node:os';
 import { isAbsolute, join } from 'node:path';
@@ -28,14 +33,18 @@ import { loadRoute, runsDir } from '../lib/run-cli';
 import {
     applyRun,
     compareBoundaries,
+    currentMain,
     decide,
     divergenceLine,
+    findingKey,
     findingLine,
+    fixLanded,
     initialShadowState,
     loadPaused,
     mainPosition,
     recordMain,
     SHADOW_DEFAULTS,
+    SHADOW_INSTANCE,
     type ShadowRun,
     type ShadowState,
     shadowSaveName,
@@ -47,6 +56,8 @@ import { errMessage } from '../lib/util';
 export interface ShadowEffects {
     readMain(): RouteStatusFile | null;
     readShadow(): RouteStatusFile | null;
+    /** Whether a process is alive: main's route status is current only while its leg's process is. */
+    alive(pid: number): boolean;
     /** Loads main's live save onto the shadow and starts its client; throws when it cannot. */
     load(): Promise<void>;
     /** Snapshots the shadow's save into the library as `name`; throws when it cannot. */
@@ -54,14 +65,17 @@ export interface ShadowEffects {
     /** Runs the route on the shadow (`--shadow`: one leg) and returns its RESULT, or why there is none. */
     runRoute(): Promise<Omit<ShadowRun, 'status'>>;
     journal(line: JournalLine): void;
-    /** The checkout's commit: another one after a finding is a fix landing. */
+    /** The checkout's commit. */
     head(): string | null;
+    /** The files changed from `commit` to HEAD; null when the diff cannot be taken. */
+    changedSince(commit: string): string[] | null;
     /** The 1-minute loadavg. */
     loadavg(): number;
-    sleep(ms: number): Promise<void>;
+    /** Resolves after `ms`, or as soon as `signal` aborts. */
+    sleep(ms: number, signal?: AbortSignal): Promise<void>;
     now(): Date;
     log(msg: string): void;
-    /** Whether the driver has been told to stop; checked at each boundary. */
+    /** Whether the driver has been told to stop; checked at each boundary and after a load. */
     stopping(): boolean;
 }
 
@@ -75,13 +89,22 @@ export interface ShadowOptions {
     pollMs: number;
 }
 
+/** The most polls a failed load waits before the next try: 2, 4, 8, 8, ... */
+export const LOAD_BACKOFF_POLLS = 8;
+
 /** The stamp a library save name carries: the wall-clock time of the stop, filename-safe. */
 const stampOf = (d: Date) => d.toISOString().replace(/[:.]/g, '-');
+
+const STOPPED = 'told to stop';
 
 /** Runs until main completes the route or the driver is told to stop; returns why it stopped. */
 export async function shadowLoop(o: ShadowOptions, fx: ShadowEffects): Promise<string> {
     const legs = o.route.legs.map(l => l.name);
+    const startedAt = fx.now().getTime();
     let state: ShadowState = initialShadowState();
+    let loadFailures = 0;
+    /** The previous finding's findingKey; null once a run ended on none. */
+    let lastFinding: string | null = null;
     let said = '';
     const say = (msg: string) => {
         if (msg !== said) fx.log(msg);
@@ -89,7 +112,7 @@ export async function shadowLoop(o: ShadowOptions, fx: ShadowEffects): Promise<s
     };
     /** Reads main, keeps its boundary fingerprint, and journals any boundary that now diverges. */
     const observe = () => {
-        const status = fx.readMain();
+        const status = currentMain(fx.readMain(), { alive: pid => fx.alive(pid), startedAt });
         state = recordMain(state, status, legs);
         compare();
         return mainPosition(status, o.route.name, legs);
@@ -102,7 +125,7 @@ export async function shadowLoop(o: ShadowOptions, fx: ShadowEffects): Promise<s
     };
 
     for (;;) {
-        if (fx.stopping()) return 'told to stop';
+        if (fx.stopping()) return STOPPED;
         const load = fx.loadavg();
         if (loadPaused(load, o.maxLoad)) {
             say(`paused: loadavg ${load.toFixed(1)} > ${o.maxLoad}`);
@@ -110,9 +133,10 @@ export async function shadowLoop(o: ShadowOptions, fx: ShadowEffects): Promise<s
             continue;
         }
         const main = observe();
+        const s = state.stopped;
         const action = decide(state, main, {
             legs,
-            head: fx.head(),
+            fixLanded: s?.kind === 'finding' && s.head !== null && fixLanded(fx.changedSince(s.head)),
             leadLegs: o.leadLegs,
             leadTicks: o.leadTicks,
         });
@@ -124,7 +148,19 @@ export async function shadowLoop(o: ShadowOptions, fx: ShadowEffects): Promise<s
         }
         say(`${action.kind}: ${action.reason}`);
         if (action.kind !== 'continue') {
-            await fx.load();
+            try {
+                await fx.load();
+                loadFailures = 0;
+            } catch (e) {
+                if (fx.stopping()) return STOPPED;
+                loadFailures++;
+                const wait = o.pollMs * Math.min(2 ** loadFailures, LOAD_BACKOFF_POLLS);
+                say(`load failed (${loadFailures} in a row): ${errMessage(e)}; next try in ${wait} ms`);
+                await fx.sleep(wait);
+                continue;
+            }
+            // a stop asked for during the load: the leg is not started
+            if (fx.stopping()) return STOPPED;
             state = synced(state, main!);
         }
         // main goes on while the shadow's leg runs: keep up with its boundaries meanwhile
@@ -133,16 +169,29 @@ export async function shadowLoop(o: ShadowOptions, fx: ShadowEffects): Promise<s
             () => true,
             () => true,
         );
-        while (!(await Promise.race([settled, fx.sleep(o.pollMs).then(() => false)]))) observe();
+        for (;;) {
+            const poll = new AbortController();
+            const done = await Promise.race([settled, fx.sleep(o.pollMs, poll.signal).then(() => false)]);
+            poll.abort();
+            if (done) break;
+            observe();
+        }
         const run: ShadowRun = { ...(await running), status: fx.readShadow() };
         const mainAt = observe()?.leg ?? 0;
         const applied = applyRun(state, run, { legs, mainAt, head: fx.head() });
         state = applied.state;
         compare();
         if (applied.finding) await keepFinding(run, legs[state.stopped!.leg] ?? `#${state.stopped!.leg}`);
+        else lastFinding = null;
     }
 
     async function keepFinding(run: ShadowRun, leg: string): Promise<void> {
+        const key = findingKey(run, leg);
+        if (key === lastFinding) {
+            say(`the same finding again on leg ${leg}: not filed twice`);
+            return;
+        }
+        lastFinding = key;
         const now = fx.now();
         const name = shadowSaveName(o.route.name, leg, stampOf(now));
         const kind = run.result?.stop.kind ?? 'infra';
@@ -190,84 +239,148 @@ function num(v: string | undefined, dflt: number, flag: string): number {
     return n;
 }
 
-/** Runs a tool from the checkout to its end; its stdout, or a throw naming its exit and last line. */
-async function spawnTool(cmd: string[], what: string): Promise<string> {
-    const p = Bun.spawn(cmd, { cwd: REPO_ROOT, stdout: 'pipe', stderr: 'inherit' });
-    const out = await new Response(p.stdout).text();
-    const code = await p.exited;
-    if (code !== 0) throw new Error(`${what} exited ${code}: ${out.trimEnd().split('\n').at(-1) ?? ''}`);
-    return out;
+const USAGE = `usage: bun conductor/tools/shadow.ts <main> <shadow> --route <file|name> --journal <abs path>
+    [--run-journal <abs path>] [--objective <title>] [--instance 5 [--allow-instance]] [--lead-legs <n>]
+    [--lead-ticks <n>] [--max-load <n>] [--poll-ms <n>]`;
+
+/** The command line, checked; a throw is a usage error. */
+export function parseShadowArgs(argv: string[]) {
+    const { values, positionals } = parseArgs({
+        args: argv,
+        allowPositionals: true,
+        options: {
+            route: { type: 'string' },
+            journal: { type: 'string' },
+            'run-journal': { type: 'string' },
+            objective: { type: 'string' },
+            instance: { type: 'string', default: String(SHADOW_INSTANCE) },
+            'allow-instance': { type: 'boolean' },
+            'lead-legs': { type: 'string' },
+            'lead-ticks': { type: 'string' },
+            'max-load': { type: 'string' },
+            'poll-ms': { type: 'string', default: '5000' },
+        },
+    });
+    const [main, shadow] = positionals;
+    if (!main || !shadow || positionals.length > 2) throw new Error('expected <main> <shadow>');
+    if (main === shadow) throw new Error('the shadow must be another account than main');
+    if (!values.route) throw new Error('--route is required');
+    const journal = values.journal;
+    if (!journal || !isAbsolute(journal)) throw new Error('--journal <abs path> is required (the findings go there)');
+    const runJournal = values['run-journal'] ?? join(runsDir(shadow), 'shadow-journal.jsonl');
+    if (!isAbsolute(runJournal)) throw new Error('--run-journal needs an absolute path');
+    if (runJournal === journal) throw new Error("--run-journal must not be the conductor's journal");
+    const instance = Number(values.instance);
+    if (!Number.isInteger(instance) || instance < 1 || instance > 5)
+        throw new Error(`--instance must be an isolated instance 1..5, got "${values.instance}"`);
+    // instances 1..4 are the task-authors' workers' (conductor/docs/parallel-bots.md): only on purpose
+    if (instance !== SHADOW_INSTANCE && !values['allow-instance'])
+        throw new Error(
+            `--instance ${instance} is not the shadow's (${SHADOW_INSTANCE}); pass --allow-instance to use it`,
+        );
+    return {
+        main,
+        shadow,
+        route: values.route,
+        journal,
+        runJournal,
+        objective: values.objective,
+        instance,
+        leadLegs: num(values['lead-legs'], SHADOW_DEFAULTS.leadLegs, '--lead-legs'),
+        leadTicks: num(values['lead-ticks'], SHADOW_DEFAULTS.leadTicks, '--lead-ticks'),
+        maxLoad: num(values['max-load'], SHADOW_DEFAULTS.maxLoad, '--max-load'),
+        pollMs: num(values['poll-ms'], 5000, '--poll-ms'),
+    };
 }
 
-const USAGE = `usage: bun conductor/tools/shadow.ts <main> <shadow> --route <file|name> --journal <abs path>
-    [--run-journal <abs path>] [--objective <title>] [--instance <n>] [--lead-legs <n>] [--lead-ticks <n>]
-    [--max-load <n>] [--poll-ms <n>]`;
-
 if (import.meta.main) {
-    let child: ReturnType<typeof Bun.spawn> | null = null;
+    /** The tools running now (load.ts, save.ts, run-task.ts): a stop kills them. */
+    const children = new Set<ReturnType<typeof Bun.spawn>>();
     let stop = false;
     for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const)
         process.on(sig, () => {
-            // the shadow's leg prints its route RESULT on a kill; the loop then ends at the boundary
+            // run-task prints its route RESULT on a kill; the loop then ends at the boundary
             stop = true;
-            child?.kill('SIGTERM');
+            for (const c of children) c.kill('SIGTERM');
         });
-    try {
-        const { values, positionals } = parseArgs({
-            args: process.argv.slice(2),
-            allowPositionals: true,
-            options: {
-                route: { type: 'string' },
-                journal: { type: 'string' },
-                'run-journal': { type: 'string' },
-                objective: { type: 'string' },
-                instance: { type: 'string', default: '5' },
-                'lead-legs': { type: 'string' },
-                'lead-ticks': { type: 'string' },
-                'max-load': { type: 'string' },
-                'poll-ms': { type: 'string', default: '5000' },
-            },
-        });
-        const [main, shadow] = positionals;
-        if (!main || !shadow || positionals.length > 2) throw new Error('expected <main> <shadow>');
-        if (main === shadow) throw new Error('the shadow must be another account than main');
-        if (!values.route) throw new Error('--route is required');
-        const journal = values.journal;
-        if (!journal || !isAbsolute(journal))
-            throw new Error('--journal <abs path> is required (the findings go there)');
-        const runJournal = values['run-journal'] ?? join(runsDir(shadow), 'shadow-journal.jsonl');
-        if (!isAbsolute(runJournal)) throw new Error('--run-journal needs an absolute path');
-        if (runJournal === journal) throw new Error("--run-journal must not be the conductor's journal");
-        const { def, path: routeFile } = await loadRoute(values.route);
-        const objective = values.objective ?? `shadow:${def.name}`;
-        const instance = values.instance!;
+    /** Spawns a tool from the checkout, tracked for a stop; its stdout (passed through when `echo`) and exit code. */
+    const spawnTool = async (cmd: string[], echo = false): Promise<{ out: string; code: number }> => {
+        const p = Bun.spawn(cmd, { cwd: REPO_ROOT, stdout: 'pipe', stderr: 'inherit' });
+        children.add(p);
+        try {
+            let out = '';
+            const decoder = new TextDecoder();
+            const reader = p.stdout.getReader();
+            for (let r = await reader.read(); !r.done; r = await reader.read()) {
+                const text = decoder.decode(r.value, { stream: true });
+                out += text;
+                if (echo) process.stdout.write(text);
+            }
+            return { out, code: await p.exited };
+        } finally {
+            children.delete(p);
+        }
+    };
+    const runTool = async (cmd: string[], what: string): Promise<void> => {
+        const { out, code } = await spawnTool(cmd);
+        if (code !== 0) throw new Error(`${what} exited ${code}: ${out.trimEnd().split('\n').at(-1) ?? ''}`);
+    };
 
+    let args: ReturnType<typeof parseShadowArgs>;
+    let def: RouteDef;
+    let routeFile: string;
+    try {
+        args = parseShadowArgs(process.argv.slice(2));
+        ({ def, path: routeFile } = await loadRoute(args.route));
+    } catch (e) {
+        console.error(`shadow: ${errMessage(e)}\n${USAGE}`);
+        process.exit(2);
+    }
+    const { main, shadow, journal, runJournal, instance } = args;
+    const objective = args.objective ?? `shadow:${def.name}`;
+    try {
         const why = await shadowLoop(
             {
                 route: def,
                 objective,
-                leadLegs: num(values['lead-legs'], SHADOW_DEFAULTS.leadLegs, '--lead-legs'),
-                leadTicks: num(values['lead-ticks'], SHADOW_DEFAULTS.leadTicks, '--lead-ticks'),
-                maxLoad: num(values['max-load'], SHADOW_DEFAULTS.maxLoad, '--max-load'),
-                pollMs: num(values['poll-ms'], 5000, '--poll-ms'),
+                leadLegs: args.leadLegs,
+                leadTicks: args.leadTicks,
+                maxLoad: args.maxLoad,
+                pollMs: args.pollMs,
             },
             {
                 readMain: () => readStatus(main),
                 readShadow: () => readStatus(shadow),
-                load: async () => {
-                    await spawnTool(
-                        ['bun', 'conductor/tools/load.ts', shadow, `bot:${main}`, '--instance', instance, '--client'],
-                        'load.ts',
-                    );
+                alive: pid => {
+                    try {
+                        process.kill(pid, 0);
+                        return true;
+                    } catch (e) {
+                        // EPERM: alive, another user's
+                        return (e as NodeJS.ErrnoException).code === 'EPERM';
+                    }
                 },
-                save: async (name, purpose) => {
-                    await spawnTool(
+                load: () =>
+                    runTool(
+                        [
+                            'bun',
+                            'conductor/tools/load.ts',
+                            shadow,
+                            `bot:${main}`,
+                            '--instance',
+                            String(instance),
+                            '--client',
+                        ],
+                        'load.ts',
+                    ),
+                save: (name, purpose) =>
+                    runTool(
                         ['bun', 'conductor/tools/save.ts', 'snapshot', shadow, name, '--library', '--purpose', purpose],
                         'save.ts',
-                    );
-                },
+                    ),
                 runRoute: async () => {
-                    const p = Bun.spawn(
+                    // the leg's own lines (LEG, DIGEST, RESULT) pass through, for shadow.sh's log
+                    const { out, code } = await spawnTool(
                         [
                             'bun',
                             'conductor/run-task.ts',
@@ -280,30 +393,40 @@ if (import.meta.main) {
                             '--journal',
                             runJournal,
                         ],
-                        { cwd: REPO_ROOT, stdout: 'pipe', stderr: 'inherit' },
+                        true,
                     );
-                    child = p;
-                    // the leg's own lines (LEG, DIGEST, RESULT) pass through, for shadow.sh's log
-                    let out = '';
-                    const decoder = new TextDecoder();
-                    const reader = p.stdout.getReader();
-                    for (let r = await reader.read(); !r.done; r = await reader.read()) {
-                        const text = decoder.decode(r.value, { stream: true });
-                        out += text;
-                        process.stdout.write(text);
-                    }
-                    const code = await p.exited;
-                    child = null;
                     const result = lastResult(out);
                     return result ? { result } : { result: null, error: `run-task exited ${code} with no RESULT` };
                 },
-                journal: line => void appendJournalLine(journal, line),
+                journal: line => {
+                    try {
+                        appendJournalLine(journal, line);
+                    } catch (e) {
+                        // a line lost is logged; the driver goes on (the save, when one was taken, is in the library)
+                        console.error(`shadow: journal line not written (${errMessage(e)}): ${JSON.stringify(line)}`);
+                    }
+                },
                 head: () => {
                     const p = Bun.spawnSync(['git', 'rev-parse', 'HEAD'], { cwd: REPO_ROOT });
                     return p.exitCode === 0 ? p.stdout.toString().trim() : null;
                 },
+                changedSince: commit => {
+                    const p = Bun.spawnSync(['git', 'diff', '--name-only', commit, 'HEAD'], { cwd: REPO_ROOT });
+                    return p.exitCode === 0 ? p.stdout.toString().split('\n').filter(Boolean) : null;
+                },
                 loadavg: () => loadavg()[0]!,
-                sleep: ms => new Promise(r => setTimeout(r, ms)),
+                sleep: (ms, signal) =>
+                    new Promise(resolve => {
+                        const timer = setTimeout(resolve, ms);
+                        signal?.addEventListener(
+                            'abort',
+                            () => {
+                                clearTimeout(timer);
+                                resolve();
+                            },
+                            { once: true },
+                        );
+                    }),
                 now: () => new Date(),
                 log: msg => console.error(`shadow: ${msg}`),
                 stopping: () => stop,
@@ -311,7 +434,7 @@ if (import.meta.main) {
         );
         console.error(`shadow: stopped: ${why}`);
     } catch (e) {
-        console.error(`shadow: ${errMessage(e)}\n${USAGE}`);
+        console.error(`shadow: ${errMessage(e)}`);
         process.exitCode = 1;
     }
 }

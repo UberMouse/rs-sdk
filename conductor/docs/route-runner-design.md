@@ -223,8 +223,13 @@ shadow (restart instance 5 at 200) before an author is spent.
   `requires-unmet` there is expected, not a finding to act on.
 - `shadow: {capTicks}` adds a `ticks:` stop. Ended there with its `until` met, the shadow goes on; unmet, the run stops
   `shadow-cap` (`stopped`, no finding, no save), and the shadow waits for main to pass the leg, then re-syncs.
-- After a finding the shadow waits; it re-syncs when main passes the leg, when main reaches it, or when the checkout's
-  `HEAD` moves (a fix committed). Defaults: lead cap 2 legs or 18,000 game ticks, no new leg while loadavg(1m) > 14.
+- After a finding the shadow waits; it re-syncs when main passes the leg, when main reaches it, or when a commit since
+  the finding touches `conductor/` or `.claude/` (a knowledge commit is no fix). A retry that fails with the same leg, stop
+  kind and reason (numbers collapsed) is not saved or journaled again. Defaults: lead cap 2 legs or 18,000 game ticks, no
+  new leg while loadavg(1m) > 14; a failed load is retried at a later boundary after 2, 4, then at most 8 polls.
+- Main's status counts only while it is current: a leg in progress whose process is gone is no status, and a `complete`
+  written before the driver started is a leftover of an earlier run (the driver waits for main to run the route again
+  instead of exiting). Instance 5 only, unless `--allow-instance` (`SHADOW_ALLOW_INSTANCE=1` for `shadow.sh`).
 - `stateAgeP95` is the p95 of `max(0, getStateAge() - tickMs)` sampled once a tick: the state arrives once a tick, so a
   raw sample reads 0 to a tick on a healthy feed, and only the part past a tick says the client or `run-task` fell behind.
   A finding no leg ran for (a `requires` unmet) is `trusted`.
