@@ -214,6 +214,12 @@ const tl = (t: TileIn | undefined): Tile | undefined =>
  */
 const rx = (s: string | RegExp) =>
     typeof s !== 'string' ? s.source : s.startsWith('^') ? s : `^${s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`;
+/** A pack item as `use` and `mix` take it: a name or pattern, or an obj id (`{ id }`, with its `name` when given). */
+export type ItemRef = string | RegExp | { id: number; name?: string };
+const ref = (i: ItemRef) =>
+    typeof i === 'string' || i instanceof RegExp
+        ? rx(i)
+        : { id: i.id, ...(i.name === undefined ? {} : { name: rx(i.name) }) };
 /** An NPC to talk to: `who('Brundt the Chieftain', [2659, 3669, 3])`; `extra` rides along (`{ option }`). */
 export const who = (npc: string | RegExp, spot: Spot, extra?: object) =>
     ({ npc: rx(npc), at: sp(spot) as At, ...extra }) as Who;
@@ -400,14 +406,8 @@ export const tick =
     };
 
 /** Use the pack item `item` on the loc `loc` from `spot`. */
-export const use = (
-    name: string,
-    item: string | RegExp,
-    loc: string | RegExp,
-    spot?: Spot,
-    w?: If | LocO,
-    o?: LocO,
-): Step => st(w, o, (x, when, opts) => interactUse(name, rx(item), rx(loc), sp(spot), when, opts, locExtra(x)));
+export const use = (name: string, item: ItemRef, loc: string | RegExp, spot?: Spot, w?: If | LocO, o?: LocO): Step =>
+    st(w, o, (x, when, opts) => interactUse(name, ref(item), rx(loc), sp(spot), when, opts, locExtra(x)));
 /** Use each of the pack items `list` (repeats allowed) on the loc `loc`, the one on `on` when given, from `spot`. */
 export const useEach = (
     name: string,
@@ -420,8 +420,8 @@ export const useEach = (
 /** Use one pack item on another: `a` on `on`, making `product` when given; `at` a spot to stand at. */
 export const mix = (
     name: string,
-    a: string | RegExp,
-    on: string | RegExp,
+    a: ItemRef,
+    on: ItemRef,
     product?: string | RegExp,
     w?: If | (O & { at?: Spot }),
     o?: O & { at?: Spot },
@@ -429,7 +429,7 @@ export const mix = (
     st(w, o, (x, when, opts) =>
         combine(
             name,
-            { use: rx(a), on: rx(on), ...(product ? { product: rx(product) } : {}) },
+            { use: ref(a) as string, on: ref(on) as string, ...(product ? { product: rx(product) } : {}) },
             when,
             opts,
             x.at ? { at: sp(x.at) } : undefined,
@@ -463,16 +463,17 @@ export const search = (
     w?: If | (OnTile & { expect?: string }),
     o?: OnTile & { expect?: string },
 ): Step => st(w, o, (x, when, opts) => searchPhase(name, rx(loc), tl(x.on), sp(spot), x.expect, when, opts));
-/** Send `option` to the pack item `it`; `expect` ends it done once that text shows, `at` a spot to stand at. */
+/** Send `option` to the pack item `it`; `expect` ends it done once that text shows, `at` a spot to stand at, `ch` dialog choices. */
 export const item = (
     name: string,
     it: string,
     option: string,
-    w?: If | (O & { at?: Spot; expect?: string }),
-    o?: O & { at?: Spot; expect?: string },
+    w?: If | (O & { at?: Spot; expect?: string; ch?: string[] }),
+    o?: O & { at?: Spot; expect?: string; ch?: string[] },
 ): Step =>
     st(w, o, (x, when, opts) =>
         itemOp(name, rx(it), rx(option), when, opts, {
+            ...(x.ch ? { choices: x.ch } : {}),
             ...(x.expect ? { expect: x.expect } : {}),
             ...(x.at ? { at: sp(x.at) } : {}),
         }),
@@ -527,10 +528,21 @@ export const go = (
     st(w, o, (x, when, opts) =>
         walk(name, pt(to), when, opts, { ...(x.tol !== undefined ? { tolerance: x.tol } : {}), ...x.p }),
     );
-/** Run to `to` out of a fight. */
-export const flee = (name: string, to: Pt, w?: If | (O & { tol?: number }), o?: O & { tol?: number }): Step =>
+/** Run to `to` out of a fight; `tol` and `p` as `go` takes them. */
+export const flee = (
+    name: string,
+    to: Pt,
+    w?: If | (O & { tol?: number; p?: Parameters<typeof walk>[4] }),
+    o?: O & { tol?: number; p?: Parameters<typeof walk>[4] },
+): Step =>
     st(w, o, (x, when, opts) =>
-        fleePhase(name, pt(to), when, opts, x.tol !== undefined ? { tolerance: x.tol } : undefined),
+        fleePhase(
+            name,
+            pt(to),
+            when,
+            opts,
+            x.tol !== undefined || x.p ? { ...(x.tol !== undefined ? { tolerance: x.tol } : {}), ...x.p } : undefined,
+        ),
     );
 
 type CombatIn = z.input<typeof combat.params>;

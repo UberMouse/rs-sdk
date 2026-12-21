@@ -566,6 +566,36 @@ describe('each step kind compiles to its builder call', () => {
         );
         same(build(item('p', 'Lyre', 'Play')), itemOp('p', '^Lyre$', '^Play$', undefined));
         same(
+            build(item('r', 'Scroll', 'Read', { ch: ['Yes please'], skip: 3 })),
+            itemOp('r', '^Scroll$', '^Read$', undefined, F(3), { choices: ['Yes please'] }),
+        );
+    });
+    test('use and mix take an obj id', () => {
+        same(
+            build(use('u', { id: 789 }, 'Pillar', [2486, 3466, 4, 2], { on: [2485, 3467, 2], max: 3 })),
+            interactUse(
+                'u',
+                { id: 789 },
+                '^Pillar$',
+                at(2486, 3466, 4, 2),
+                undefined,
+                { maxFails: 3 },
+                { tile: tile(2485, 3467, 2) },
+            ),
+        );
+        same(
+            build(mix('m', { name: 'Map part', id: 1535 }, { name: 'Map part', id: 1536 }, 'Crandor map')),
+            combine(
+                'm',
+                {
+                    use: { name: '^Map part$', id: 1535 },
+                    on: { name: '^Map part$', id: 1536 },
+                    product: '^Crandor map$',
+                },
+                undefined,
+            ),
+        );
+        same(
             build(eat('e', '^(Swordfish|Tuna)$', { if: floor(0), skip: 3 })),
             eatPhase('e', '^(Swordfish|Tuna)$', v => lib.lvl(v) === 0, F(3)),
         );
@@ -593,6 +623,10 @@ describe('each step kind compiles to its builder call', () => {
         same(
             build(flee('f', [2660, 3640], { tol: 2 })),
             fleePhase('f', { x: 2660, z: 3640 }, undefined, undefined, { tolerance: 2 }),
+        );
+        same(
+            build(flee('f', [2850, 3050], { tol: 3, p: { minFood: 0 } })),
+            fleePhase('f', { x: 2850, z: 3050 }, undefined, undefined, { tolerance: 3, minFood: 0 }),
         );
     });
     test('fight', () => {
