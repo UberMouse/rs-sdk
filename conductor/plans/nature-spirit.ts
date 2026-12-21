@@ -16,41 +16,43 @@
 //     Nature Spirit again for the reward.
 // Stages are read from held items, position, nearby locs/NPCs and dialog/message history (the quest tab shows only
 // none/started/done). Walk tokens: priestperil >= 4/5/6/8 for the temple, druidspirit >= 1 for the Mort Myre gate.
-import { phase, type Predicate, type PlanView } from '@conductor/lib/plan';
 import {
-    at,
+    all,
+    any,
+    begun,
     buy,
-    dialog,
-    F,
-    interactUse,
-    itemOp,
-    locOp,
-    one,
-    search,
-    talkTo,
-    tile,
-    walk,
-    type Opts,
-} from '@conductor/plans/lib/phases';
-import { questPlan } from '@conductor/plans/lib/quest-plan';
-import {
-    box,
+    type Cond,
+    cont,
     dialogOpen,
-    has,
+    drop,
+    fight,
+    floor,
+    get,
+    give,
+    go,
+    inBox,
+    type If,
+    inv,
+    item,
+    just,
     lastDone,
-    lastIs,
-    lvl,
-    near,
-    nearLoc as locNear,
-    nearNpc,
-    pz,
-    saidLine as dialogs,
-    started as questStarted,
-} from '@conductor/plans/lib/view';
-import combat from '@conductor/tasks/combat';
-import interact from '@conductor/tasks/interact';
-import items from '@conductor/tasks/items';
-import pickup from '@conductor/tasks/pickup';
+    nearLoc,
+    not,
+    one,
+    op,
+    posZ,
+    questSteps,
+    saidLine,
+    search,
+    stage,
+    started,
+    talk,
+    total,
+    use,
+    who,
+    within,
+} from '@conductor/plans/lib/quest-steps';
+import { nearNpc } from '@conductor/plans/lib/view';
 
 const ID = 'druidspirit';
 const PP = ['quest:priestperil>=4', 'quest:priestperil>=5', 'quest:priestperil>=6', 'quest:priestperil>=8'];
@@ -58,94 +60,81 @@ const SWAMP = ['quest:druidspirit>=1'];
 const MET = [...PP, ...SWAMP];
 const FOOD = ['Swordfish', 'Meat pie', 'Apple pie'];
 
-const dungeon = (v: PlanView) => pz(v) > 9800; // Drezel's mausoleum dungeon
-const inGrotto = (v: PlanView) => box(v, 3425, 3460, 9728, 9765);
-const onIsland = (v: PlanView) => box(v, 3434, 3446, 3330, 3344, 0);
-const southBank = (v: PlanView) => box(v, 3430, 3452, 3316, 3329, 0);
-const atLogs = (v: PlanView) => near(v, 3440, 3349, 5, 0);
+const dungeon = posZ.gt(9800); // Drezel's mausoleum dungeon
+const inGrotto = inBox(3425, 3460, 9728, 9765);
+const onIsland = inBox(3434, 3446, 3330, 3344, 0);
+const southBank = inBox(3430, 3452, 3316, 3329, 0);
+const atLogs = within(3440, 3349, 5, 0);
 
 // A choice menu (as against continue pages) is open.
-const menuOpen = (v: PlanView) =>
+const menuOpen: Cond = v =>
     v.state.dialog.isOpen && v.state.dialog.options.some(o => !/click here to continue/i.test(o.text));
-const started = (v: PlanView) => questStarted(v, ID);
-const none = (v: PlanView) => v.quest(ID) === 'none';
-const messages = (v: PlanView, re: RegExp) => v.state.gameMessages.some(m => re.test(m.text));
-const filliman = (v: PlanView) => nearNpc(v, /^Filliman Tarlock$/);
+const on = started(ID);
+const messages =
+    (re: RegExp): Cond =>
+    v =>
+        v.state.gameMessages.some(m => re.test(m.text));
+const filliman: Cond = v => nearNpc(v, /^Filliman Tarlock$/);
 
-const sickle = (v: PlanView) => v.inv('Silver sickle');
-const blessed = (v: PlanView) => v.inv('Silver sickle(b)');
-const anySickle = (v: PlanView) => sickle(v) + blessed(v);
-const mirror = (v: PlanView) => v.inv('Mirror');
-const journal = (v: PlanView) => v.inv('Journal');
-const spell = (v: PlanView) => v.inv('Druidic spell');
-const used = (v: PlanView) => v.inv('A used spell');
-const fungi = (v: PlanView) => v.inv('Mort myre fungi');
-const plants = (v: PlanView) => fungi(v) + v.inv('Mort myre stem') + v.inv('Mort myre pear');
-const pouch = (v: PlanView) => v.inv('Druid pouch');
+const sickle = inv('Silver sickle');
+const blessed = inv('Silver sickle(b)');
+const anySickle = total(sickle, blessed);
+const mirror = inv('Mirror');
+const journal = inv('Journal');
+const spell = inv('Druidic spell');
+const used = inv('A used spell');
+const fungi = inv('Mort myre fungi');
+const plants = total(fungi, inv('Mort myre stem'), inv('Mort myre pear'));
+const pouch = inv('Druid pouch');
 // A filled pouch holds one charge per point (3-9); an empty one is a single item of the same name.
-const pouchFilled = (v: PlanView) => pouch(v) >= 2 || (pouch(v) === 1 && messages(v, /two Ghasts/i));
+const pouchFilled = any(pouch.ge(2), all(pouch.is(1), messages(/two Ghasts/i)));
 // Ghasts walk unseen: listed by name without a level or an Attack option until the pouch makes one visible.
-const ghastNear = (v: PlanView) => v.state.nearbyNpcs.some(n => n.name === 'Ghast' && n.reachable !== false);
-const ghastVisible = (v: PlanView) =>
+const ghastNear: Cond = v => v.state.nearbyNpcs.some(n => n.name === 'Ghast' && n.reachable !== false);
+const ghastVisible: Cond = v =>
     v.state.nearbyNpcs.some(n => n.name === 'Ghast' && n.options.some(o => /^attack$/i.test(o)));
-const allThree = (v: PlanView) => messages(v, /all three Ghasts/i);
+const allThree = messages(/all three Ghasts/i);
 // The latest spell message says the bloom took ("There is no suitable material" means nothing grew and the spell is kept).
-const castOk = (v: PlanView) =>
+const castOk: Cond = v =>
     /cast the spell in the swamp/i.test(
         v.state.gameMessages.filter(m => /cast the spell in the swamp|no suitable material/i.test(m.text)).at(-1)
             ?.text ?? '',
     );
-const settling = (v: PlanView) =>
-    castOk(v) &&
-    atLogs(v) &&
-    spell(v) + used(v) > 0 &&
-    fungi(v) === 0 &&
-    !locNear(v, /^Fungi on log$/) &&
-    blessed(v) === 0;
+const settling = all(castOk, atLogs, total(spell, used).some, fungi.none, not(nearLoc(/^Fungi on log$/)), blessed.none);
 // After a Cast Bloom with the sickle the plants are listed 1-2 ticks later: walk, do not cast again on that view.
-const sickleSettle = (v: PlanView) => lastDone(v, 'cast-sickle') && atLogs(v);
-const blessEv = (v: PlanView) =>
-    dialogs(
-        v,
-        /prepare yourself for the blessings|you.re now blessed|since you got blessed|something of the faith about you/i,
-    );
+const sickleSettle = all(lastDone('cast-sickle'), atLogs);
+const blessEv = saidLine(
+    /prepare yourself for the blessings|you.re now blessed|since you got blessed|something of the faith about you/i,
+);
 // Filliman's ghost talk, the mirror and the journal leave these lines in the dialog history.
-const ev1 = (v: PlanView) => dialogs(v, /Don.t be silly|preposterous|pull one over|reflects the truth/i);
-const ev2 = (v: PlanView) => dialogs(v, /most peculiar thing|dysfunctional|where did I put my journal/i);
-const ritualEv = (v: PlanView) =>
-    dialogs(v, /everything seems to be in place|come through now into the grotto|come down into the grotto/i);
+const ev1 = saidLine(/Don.t be silly|preposterous|pull one over|reflects the truth/i);
+const ev2 = saidLine(/most peculiar thing|dysfunctional|where did I put my journal/i);
+const ritualEv = saidLine(
+    /everything seems to be in place|come through now into the grotto|come down into the grotto/i,
+);
 // No journal, spell, used spell or fungus: before the journal is found or after the stones are set.
-const bare = (v: PlanView) => journal(v) + spell(v) + used(v) + fungi(v) === 0;
+const bare = total(journal, spell, used, fungi).none;
+// Both stones set (fungus and spell gone), the journal handed over, the sickle held: only the ritual talk is left.
+const stonesDone = all(bare, mirror.some, sickle.some, blessed.none, not(ritualEv));
 
 // Where the bot has to be: on Filliman's island, or out in the swamp / at Drezel.
-const needIsland = (v: PlanView) =>
-    started(v) &&
-    (blessed(v) > 0
-        ? allThree(v)
-        : mirror(v) === 0 || journal(v) > 0 || (bare(v) && mirror(v) > 0) || (fungi(v) > 0 && used(v) > 0));
-const needOut = (v: PlanView) => started(v) && !needIsland(v);
+const needIsland = all(
+    on,
+    any(
+        all(blessed.some, allThree),
+        all(blessed.none, any(mirror.none, journal.some, all(bare, mirror.some), all(fungi.some, used.some))),
+    ),
+);
+const needOut = all(on, not(needIsland));
+// In the swamp: off the island, out of the grotto, the ghasts not yet all dealt with.
+const roam = all(not(allThree), not(onIsland), not(inGrotto));
 
-const C = { onFail: 'continue' } as const;
-const drezel = { npc: '^Drezel$', at: { x: 3438, z: 9895, tolerance: 3, met: MET } };
+const drezel = who('Drezel', { x: 3438, z: 9895, tolerance: 3, met: MET });
 // The island's Grotto door: Enter summons Filliman (with his talk's choices) or leads below.
-const door = (name: string, when: Predicate, choices?: string[]) =>
-    locOp(name, '^Grotto$', '^Enter$', at(3440, 3336), when, C, choices && { choices });
-const stone = (name: string, x: number, z: number, item: string, when: Predicate) =>
-    interactUse(name, item, '^Stone$', at(3440, 3334, 2), when, C, { tile: tile(x, z) });
-const grotto = (name: string, when: Predicate, opts: Opts, choices?: string[]) =>
-    locOp(name, '^Grotto$', '^Search$', at(3441, 9738, 2, 0), when, opts, choices && { choices });
-const drop = (name: string, item: string, when: Predicate) => phase(items, { drop: [{ item }] }, { name, when, ...C });
+const door = (name: string, when: If, ch?: string[]) => op(name, 'Grotto', 'Enter', [3440, 3336], when, { ch });
 const pick = (name: string, loc: string, option: string) =>
-    locOp(name, loc, option, undefined, v => blessed(v) > 0 && plants(v) < 3 && locNear(v, new RegExp(loc)), C);
-// Two identical phases: a second pickup try under its own name.
-const mirrorPickup = (name: string) =>
-    phase(
-        pickup,
-        { area: { x: 3437, z: 3337, radius: 3 }, items: [{ item: 'Washing bowl' }, { item: 'Mirror' }] },
-        { name, when: v => onIsland(v) && started(v) && mirror(v) === 0 && blessed(v) === 0, ...C },
-    );
+    op(name, loc, option, undefined, [blessed.some, plants.lt(3), nearLoc(new RegExp(`^${loc}$`))]);
 
-export default questPlan(ID, {
+export default questSteps(ID, {
     name: 'nature-spirit',
     description:
         'Nature Spirit to done: sickle (Al Kharid mould + furnace), Drezel, Mort Myre, Filliman (mirror, journal, spell), blessing, fungus ritual, grotto, blessed sickle, pouch, 3 ghasts.',
@@ -155,278 +144,196 @@ export default questPlan(ID, {
             v.inv('Wolfbane') + v.state.equipment.filter(e => /wolfbane/i.test(e.name)).length > 0,
         'Ghostspeak amulet worn': v => v.state.equipment.some(e => /ghostspeak/i.test(e.name)),
     },
-    phases: [
+    fails: { skip: true },
+    steps: [
         // A menu the guard declined stays open (the Nature Spirit's sickle questions): "Ok thanks" closes it.
-        dialog('menu', v => menuOpen(v), C, { choices: ['^Ok,? thanks'] }),
-        dialog('dialog', v => dialogOpen(v) && !menuOpen(v), C),
+        cont('menu', menuOpen, { ch: ['^Ok,? thanks'] }),
+        cont('dialog', [dialogOpen, not(menuOpen)]),
         // Inventory slots run short: the bowl (the Mirror is under it), emptied pie dishes and rotten food are junk.
-        drop('junk-bowl', '^Washing bowl$', v => has(v, 'Washing bowl') && mirror(v) > 0),
-        drop('junk-dish', '^Pie dish$', v => has(v, 'Pie dish')),
-        drop('junk-rot', '^Rotten food$', v => has(v, 'Rotten food')),
+        drop('junk-bowl', ['Washing bowl'], ['Washing bowl', mirror.some]),
+        drop('junk-dish', ['Pie dish'], 'Pie dish'),
+        drop('junk-rot', ['Rotten food'], 'Rotten food'),
         // ---- the grotto (underground): the Nature Spirit ----
         // The first talk (the transformation) ends in a menu of sickle questions: answer it with "Ok thanks"; the second
         // (the sickle) and the last (the reward) are plain conversations, so a failed first try falls through to them.
-        grotto(
-            'grotto-talk-menu',
-            v => inGrotto(v) && blessed(v) === 0 && !allThree(v) && !dialogs(v, /transformation is complete/i),
-            C,
-            ['^Ok,? thanks'],
-        ),
-        grotto('grotto-talk', v => inGrotto(v) && (blessed(v) === 0 || allThree(v)) && !lastIs(v, 'grotto-talk'), F(4)),
-        // The talk's pages (the blessing, the pouch, the reward) are still being clicked through when the interact ends.
-        dialog('after-talk', v => inGrotto(v) && lastIs(v, 'grotto-talk'), C),
-        locOp(
-            'grotto-exit',
-            '^Grotto$',
-            '^Exit$',
-            at(3442, 9734, 1, 0),
-            v => inGrotto(v) && blessed(v) > 0 && !allThree(v),
-            C,
+        stage(
+            inGrotto,
+            op(
+                'grotto-talk-menu',
+                'Grotto',
+                'Search',
+                [3441, 9738, 2, 0],
+                [blessed.none, not(allThree), not(saidLine(/transformation is complete/i))],
+                { ch: ['^Ok,? thanks'] },
+            ),
+            op(
+                'grotto-talk',
+                'Grotto',
+                'Search',
+                [3441, 9738, 2, 0],
+                [any(blessed.none, allThree), not(just('grotto-talk'))],
+                { skip: 4 },
+            ),
+            // The talk's pages (the blessing, the pouch, the reward) are still being clicked through when the interact ends.
+            cont('after-talk', just('grotto-talk')),
+            op('grotto-exit', 'Grotto', 'Exit', [3442, 9734, 1, 0], [blessed.some, not(allThree)]),
         ),
         // ---- the ghasts: a filled pouch makes the one that attacks visible ----
-        phase(
-            combat,
-            {
-                target: 'Ghast',
-                level: 30,
-                skill: 'Strength',
-                allowMaxed: true,
-                area: { x: 3436, z: 3350, radius: 16 },
-                food: FOOD,
-                eatBelow: 0.5,
-                maxLevelGap: 20,
-                respawnWaitTicks: 60,
-            },
-            {
-                name: 'ghasts',
-                when: v => blessed(v) > 0 && ghastVisible(v) && !allThree(v) && !onIsland(v) && !inGrotto(v),
-                until: v => allThree(v),
-                onFail: 'continue',
-                maxFails: 6,
-            },
-        ),
-        // Using the filled pouch on an unseen Ghast turns it visible and binds it to the bot.
-        phase(
-            interact,
-            { target: 'npc', name: '^Ghast$', use: { item: '^Druid pouch$' } },
-            {
-                name: 'reveal',
-                when: v =>
-                    blessed(v) > 0 &&
-                    pouchFilled(v) &&
-                    !ghastVisible(v) &&
-                    ghastNear(v) &&
-                    !allThree(v) &&
-                    !onIsland(v) &&
-                    !inGrotto(v),
-                onFail: 'continue',
-                maxFails: 8,
-            },
-        ),
-        itemOp(
-            'fill',
-            '^Druid pouch$',
-            '^Fill$',
-            v => blessed(v) > 0 && pouch(v) >= 1 && !pouchFilled(v) && plants(v) >= 3,
-            C,
-            { expect: 'natures harvests' },
-        ),
-        pick('pick-fungi', '^Fungi on log$', '^Pick$'),
-        pick('pick-stem', '^Budding branch$', '^Take-cutting$'),
-        pick('pick-pear', '^A golden pear bush$', '^Pick$'),
-        itemOp(
-            'cast-sickle',
-            '^Silver sickle\\(b\\)$',
-            '^Cast Bloom$',
-            v =>
-                blessed(v) > 0 &&
-                pouch(v) >= 1 &&
-                !pouchFilled(v) &&
-                plants(v) < 3 &&
-                atLogs(v) &&
-                !allThree(v) &&
-                !sickleSettle(v),
-            F(6),
-        ),
-        walk(
-            'to-logs-2',
-            { x: 3440, z: 3349 },
-            v => blessed(v) > 0 && !allThree(v) && !atLogs(v) && !onIsland(v) && !inGrotto(v),
-            undefined,
-            { tolerance: 2, met: MET },
+        stage(
+            blessed.some,
+            fight('ghasts', 'Ghast', [3436, 3350, 16], [ghastVisible, roam], {
+                p: {
+                    level: 30,
+                    skill: 'Strength',
+                    allowMaxed: true,
+                    food: FOOD,
+                    eatBelow: 0.5,
+                    maxLevelGap: 20,
+                    respawnWaitTicks: 60,
+                },
+                until: allThree,
+                skip: 6,
+            }),
+            // Using the filled pouch on an unseen Ghast turns it visible and binds it to the bot.
+            give('reveal', 'Ghast', 'Druid pouch', undefined, [pouchFilled, not(ghastVisible), ghastNear, roam], {
+                skip: 8,
+            }),
+            item('fill', 'Druid pouch', 'Fill', [pouch.some, not(pouchFilled), plants.ge(3)], {
+                expect: 'natures harvests',
+            }),
+            pick('pick-fungi', 'Fungi on log', 'Pick'),
+            pick('pick-stem', 'Budding branch', 'Take-cutting'),
+            pick('pick-pear', 'A golden pear bush', 'Pick'),
+            item(
+                'cast-sickle',
+                'Silver sickle(b)',
+                'Cast Bloom',
+                [pouch.some, not(pouchFilled), plants.lt(3), atLogs, not(allThree), not(sickleSettle)],
+                { skip: 6 },
+            ),
+            go('to-logs-2', [3440, 3349], [not(allThree), not(atLogs), not(onIsland), not(inGrotto)], {
+                tol: 2,
+                p: { met: MET },
+                bare: true,
+            }),
         ),
         // ---- the ritual and the grotto entrance (on the island) ----
-        door('finish-enter', v => onIsland(v) && allThree(v)),
-        door(
-            'grotto-enter',
-            v => onIsland(v) && (ritualEv(v) || lastDone(v, 'puzzle')) && blessed(v) === 0 && sickle(v) > 0,
+        stage(
+            onIsland,
+            door('finish-enter', allThree),
+            door('grotto-enter', [any(ritualEv, lastDone('puzzle')), blessed.none, sickle.some]),
+            search(
+                'search-tree',
+                'Grotto tree',
+                [3438, 3340, 2],
+                [
+                    mirror.some,
+                    journal.none,
+                    bare,
+                    not(ritualEv),
+                    blessed.none,
+                    not(saidLine(/My journal! That should help|It.s all coming back/i)),
+                    not(messages(/seems to absorb the/i)),
+                ],
+                { expect: 'tome|journal|knot', skip: 2 },
+            ),
+            talk('puzzle', who('Filliman Tarlock', [3440, 3335]), [stonesDone, filliman, not(just('puzzle'))], {
+                ch: ['solved the puzzle'],
+            }),
+            door('summon-ritual', [stonesDone, not(filliman)], ['^Ok, thanks']),
+            use(
+                'spirit-stone',
+                'A used spell',
+                'Stone',
+                [3440, 3334, 2],
+                [fungi.none, used.some, mirror.some, journal.none],
+                { on: [3441, 3336] },
+            ),
+            use('nature-stone', 'Mort myre fungi', 'Stone', [3440, 3334, 2], [fungi.some, mirror.some], {
+                on: [3439, 3336],
+            }),
+            // ---- Filliman: mirror, journal, the spell ----
+            stage(
+                [journal.some, mirror.some],
+                give('journal', 'Filliman Tarlock', 'Journal', undefined, [filliman, ev2], { ch: ['How can I help'] }),
+                give('mirror', 'Filliman Tarlock', 'Mirror', undefined, [filliman, ev1, not(ev2)]),
+                door('ghost-talk', [not(ev1), not(ev2)], ['wearing an amulet', '^Ok, thanks']),
+            ),
+            door('summon', [not(filliman), journal.some, any(ev1, ev2)], []),
+            ...['mirror-pickup', 'mirror-pickup-2'].map(name =>
+                get(
+                    name,
+                    [3437, 3337, 3],
+                    [{ item: 'Washing bowl' }, { item: 'Mirror' }],
+                    [on, mirror.none, blessed.none],
+                ),
+            ),
         ),
-        search(
-            'search-tree',
-            '^Grotto tree$',
-            undefined,
-            at(3438, 3340, 2),
-            'tome|journal|knot',
-            v =>
-                onIsland(v) &&
-                mirror(v) > 0 &&
-                journal(v) === 0 &&
-                bare(v) &&
-                !ritualEv(v) &&
-                blessed(v) === 0 &&
-                !dialogs(v, /My journal! That should help|It.s all coming back/i) &&
-                !messages(v, /seems to absorb the/i),
-            F(2),
-        ),
-        talkTo(
-            'puzzle',
-            { npc: '^Filliman Tarlock$', at: at(3440, 3335) },
-            v => stonesDone(v) && filliman(v) && !lastIs(v, 'puzzle'),
-            C,
-            { choices: ['solved the puzzle'] },
-        ),
-        door('summon-ritual', v => stonesDone(v) && !filliman(v), ['^Ok, thanks']),
-        stone(
-            'spirit-stone',
-            3441,
-            3336,
-            '^A used spell$',
-            v => onIsland(v) && fungi(v) === 0 && used(v) > 0 && mirror(v) > 0 && journal(v) === 0,
-        ),
-        stone('nature-stone', 3439, 3336, '^Mort myre fungi$', v => onIsland(v) && fungi(v) > 0 && mirror(v) > 0),
-        // ---- Filliman: mirror, journal, the spell ----
-        phase(
-            interact,
-            { target: 'npc', name: '^Filliman Tarlock$', use: { item: '^Journal$' }, choices: ['How can I help'] },
-            {
-                name: 'journal',
-                when: v => onIsland(v) && filliman(v) && journal(v) > 0 && mirror(v) > 0 && ev2(v),
-                onFail: 'continue',
-            },
-        ),
-        phase(
-            interact,
-            { target: 'npc', name: '^Filliman Tarlock$', use: { item: '^Mirror$' } },
-            {
-                name: 'mirror',
-                when: v => onIsland(v) && filliman(v) && journal(v) > 0 && mirror(v) > 0 && ev1(v) && !ev2(v),
-                onFail: 'continue',
-            },
-        ),
-        door('ghost-talk', v => onIsland(v) && journal(v) > 0 && mirror(v) > 0 && !ev1(v) && !ev2(v), [
-            'wearing an amulet',
-            '^Ok, thanks',
-        ]),
-        door('summon', v => onIsland(v) && !filliman(v) && journal(v) > 0 && (ev1(v) || ev2(v)), []),
-        mirrorPickup('mirror-pickup'),
-        mirrorPickup('mirror-pickup-2'),
         // ---- crossing the stones ----
         // After a jump the view of the position lags: walk on from wherever the jump left the bot (a failed jump is
         // jumped again, the walk failing with no path across the water).
-        walk('after-jump-in', { x: 3440, z: 3336 }, v => lastIs(v, 'jump-in') && needIsland(v), C, {
-            tolerance: 3,
-            met: MET,
-        }),
-        walk('after-jump-out', { x: 3441, z: 3327 }, v => lastIs(v, 'jump-out') && needOut(v), C, {
-            tolerance: 1,
-            met: MET,
-        }),
-        locOp('jump-in', '^Bridge$', '^Jump$', at(3441, 3328), v => needIsland(v) && southBank(v), F(12)),
-        locOp('jump-out', '^Bridge$', '^Jump$', at(3440, 3332), v => needOut(v) && onIsland(v), F(12)),
-        walk(
+        go('after-jump-in', [3440, 3336], [just('jump-in'), needIsland], { tol: 3, p: { met: MET } }),
+        go('after-jump-out', [3441, 3327], [just('jump-out'), needOut], { tol: 1, p: { met: MET } }),
+        op('jump-in', 'Bridge', 'Jump', [3441, 3328], [needIsland, southBank], { skip: 12 }),
+        op('jump-out', 'Bridge', 'Jump', [3440, 3332], [needOut, onIsland], { skip: 12 }),
+        go(
             'to-bank',
-            { x: 3441, z: 3327 },
-            v => needIsland(v) && !onIsland(v) && !southBank(v) && !inGrotto(v) && !dungeon(v) && lvl(v) === 0,
-            undefined,
-            { tolerance: 1, met: MET },
+            [3441, 3327],
+            [needIsland, not(onIsland), not(southBank), not(inGrotto), not(dungeon), floor(0)],
+            { tol: 1, p: { met: MET }, bare: true },
         ),
         // ---- Drezel's blessing, then the logs ----
-        itemOp(
-            'cast-spell',
-            '^Druidic spell$',
-            '^Cast$',
-            v => spell(v) > 0 && blessEv(v) && atLogs(v) && !castOk(v),
-            F(4),
-            { expect: 'cast the spell' },
-        ),
-        locOp(
-            'pick-first',
-            '^Fungi on log$',
-            '^Pick$',
-            undefined,
-            v => blessed(v) === 0 && fungi(v) === 0 && locNear(v, /^Fungi on log$/),
-            C,
-        ),
+        item('cast-spell', 'Druidic spell', 'Cast', [spell.some, blessEv, atLogs, not(castOk)], {
+            expect: 'cast the spell',
+            skip: 4,
+        }),
+        op('pick-first', 'Fungi on log', 'Pick', undefined, [blessed.none, fungi.none, nearLoc(/^Fungi on log$/)]),
         // The client shows the bloom (and the new inventory) 3 ticks after the cast and the bloom lasts 25: walk between
         // two tiles beside the logs instead of re-casting on the stale inventory, until the Fungi on log is listed.
-        walk('settle-a', { x: 3440, z: 3352 }, v => (settling(v) || sickleSettle(v)) && pz(v) <= 3350, undefined, {
-            tolerance: 1,
-            met: MET,
+        go('settle-a', [3440, 3352], [any(settling, sickleSettle), posZ.le(3350)], {
+            tol: 1,
+            p: { met: MET },
+            bare: true,
         }),
-        walk('settle-b', { x: 3440, z: 3349 }, v => (settling(v) || sickleSettle(v)) && pz(v) >= 3351, undefined, {
-            tolerance: 1,
-            met: MET,
+        go('settle-b', [3440, 3349], [any(settling, sickleSettle), posZ.ge(3351)], {
+            tol: 1,
+            p: { met: MET },
+            bare: true,
         }),
-        walk(
-            'to-logs',
-            { x: 3440, z: 3349 },
-            v => spell(v) > 0 && blessEv(v) && !atLogs(v) && !onIsland(v) && !dungeon(v),
-            undefined,
-            { tolerance: 2, met: MET },
-        ),
-        talkTo('bless', drezel, v => spell(v) > 0 && !blessEv(v) && !onIsland(v), F(4)),
+        go('to-logs', [3440, 3349], [spell.some, blessEv, not(atLogs), not(onIsland), not(dungeon)], {
+            tol: 2,
+            p: { met: MET },
+            bare: true,
+        }),
+        talk('bless', drezel, [spell.some, not(blessEv), not(onIsland)], { skip: 4 }),
         // ---- the sickle errand (Al Kharid) ----
-        interactUse(
-            'craft-sickle',
-            '^Silver bar$',
-            '^Furnace$',
-            at(3274, 3184, 3),
-            v => anySickle(v) === 0 && has(v, 'Silver bar') && has(v, 'Sickle mould'),
-            { maxFails: 3 },
-            { choices: ['Silver sickle'] },
-        ),
-        buy(
-            'mould',
-            'Dommik',
-            { x: 3322, z: 3194 },
-            one('Sickle mould'),
-            v => anySickle(v) === 0 && v.inv('Sickle mould') === 0,
-        ),
+        use('craft-sickle', 'Silver bar', 'Furnace', [3274, 3184, 3], [anySickle.none, 'Silver bar', 'Sickle mould'], {
+            ch: ['Silver sickle'],
+            max: 3,
+        }),
+        buy('mould', 'Dommik', { x: 3322, z: 3194 }, one('Sickle mould'), [anySickle.none, '!Sickle mould'], {
+            bare: true,
+        }),
         // ---- Drezel, the barrier, the swamp ----
-        locOp(
-            'pass',
-            '^Holy barrier$',
-            '^Pass-through$',
-            at(3440, 9889, 2),
-            v => started(v) && dungeon(v) && !inGrotto(v) && anySickle(v) > 0,
-            F(4),
-            { expect: 'pass through the holy barrier' },
-        ),
-        talkTo(
-            'start',
-            drezel,
-            v => none(v) && anySickle(v) > 0,
-            { maxFails: 3 },
-            {
-                choices: ['anything else interesting', 'what is it', 'go and look for him', "I'm sure"],
-            },
-        ),
+        op('pass', 'Holy barrier', 'Pass-through', [3440, 9889, 2], [on, dungeon, not(inGrotto), anySickle.some], {
+            expect: 'pass through the holy barrier',
+            skip: 4,
+        }),
+        talk('start', drezel, [not(begun(ID)), anySickle.some], {
+            ch: ['anything else interesting', 'what is it', 'go and look for him', "I'm sure"],
+            max: 3,
+        }),
     ],
     // The quest tab and the key items and events of the quest in order; the food and the fungi picked are not progress.
     progress: v =>
         [
             v.quest(ID),
-            mirror(v) > 0 ? 'mirror' : '',
-            journal(v) > 0 ? 'journal' : '',
-            spell(v) + used(v) > 0 ? 'spell' : '',
-            anySickle(v) > 0 ? (blessed(v) > 0 ? 'blessed-sickle' : 'sickle') : '',
+            mirror.some(v) ? 'mirror' : '',
+            journal.some(v) ? 'journal' : '',
+            total(spell, used).some(v) ? 'spell' : '',
+            anySickle.some(v) ? (blessed.some(v) ? 'blessed-sickle' : 'sickle') : '',
             pouchFilled(v) ? 'pouch' : '',
             allThree(v) ? 'ghasts' : '',
             inGrotto(v) ? 'grotto' : '',
         ].join('|'),
 });
-
-// Both stones set (fungus and spell gone), the journal handed over, the sickle held: only the ritual talk is left.
-function stonesDone(v: PlanView): boolean {
-    return onIsland(v) && bare(v) && mirror(v) > 0 && sickle(v) > 0 && blessed(v) === 0 && !ritualEv(v);
-}
