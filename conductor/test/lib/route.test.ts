@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from 'bun:test';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { z } from 'zod/v4';
@@ -16,14 +16,15 @@ import {
     nextLeg,
     type RouteDeps,
     type RouteResult,
+    routeEndStatus,
     type RouteStatusUpdate,
-    predicateReads,
     routeCheck,
     routeReadsBank,
     routeView,
     routeWarnings,
     runRoute,
 } from '../../lib/route';
+import { predicateReads } from '../../lib/predicate-reads';
 import { routeStatusPath, routeStatusTemp, writeRouteStatus } from '../../lib/route-status';
 import { defineTask, type TaskStatus } from '../../lib/task';
 import { countItems } from '../../lib/util';
@@ -982,7 +983,59 @@ describe('runRoute status file', () => {
             undefined,
             {},
         ]);
-        expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ ...updates.at(-1), pid: process.pid });
+        const written = JSON.parse(readFileSync(file, 'utf8'));
+        expect(written).toEqual({ ...updates.at(-1), pid: process.pid, updatedAt: expect.any(String) });
+        // wall-clock time of the write, so a reader can tell a stale `running` from a live one
+        expect(Math.abs(Date.parse(written.updatedAt) - Date.now())).toBeLessThan(60_000);
+
+        // the route's end replaces the leg's status, keeping the last leg (and its fingerprint) under it
+        writeRouteStatus(file, routeEndStatus(r, updates.at(-1)!));
+        expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({
+            route: 'r',
+            routeEnded: 'complete',
+            routeStatus: 'done',
+            stopLeg: null,
+            reason: 'every leg done or skipped',
+            tickMs: 200,
+            lastLeg: updates.at(-1),
+            pid: process.pid,
+            updatedAt: expect.any(String),
+        });
+    });
+
+    test('a killed route ends its status killed, naming the leg in progress', async () => {
+        const route = defineRoute({ name: 'r', legs: LEGS });
+        let soFar: Parameters<NonNullable<RouteDeps['onKillable']>>[0] | null = null;
+        let last: RouteStatusUpdate | null = null;
+        const { deps } = scripted(
+            BASE.build(),
+            { attack: { to: setLevel('Attack', 10) } },
+            {
+                onKillable: f => {
+                    soFar = f;
+                },
+                writeStatus: s => {
+                    last = s;
+                },
+                runLeg: async lr => {
+                    // the signal lands while the first leg runs: the kill path prints the route so far
+                    const killed = soFar!('killed by SIGINT', {
+                        run: lr,
+                        result: planResult('failed', 'killed by SIGINT'),
+                    });
+                    expect(routeEndStatus(killed, last)).toMatchObject({
+                        routeEnded: 'killed',
+                        routeStatus: 'stopped',
+                        stopLeg: 'attack',
+                        reason: 'killed by SIGINT',
+                        lastLeg: { legName: 'attack', status: 'running' },
+                    });
+                    return planResult('done', 'plan until met');
+                },
+            },
+        );
+        await runRoute(route, deps);
+        expect(soFar).not.toBeNull();
     });
 
     test('a status write that fails is one warning and the route goes on', async () => {
@@ -1008,6 +1061,11 @@ describe('runRoute status file', () => {
     test('the writer renames a temp file in the same directory over the file, so a reader never sees part of one', async () => {
         const file = join(dir, 'atomic', 'route-status.json');
         expect(routeStatusTemp(file)).not.toBe(file);
+        // a temp file a crashed writer left is overwritten, not piled up beside the file
+        mkdirSync(dirname(file), { recursive: true });
+        writeFileSync(routeStatusTemp(file), '{"part');
+        writeRouteStatus(file, bigStatus(0));
+        expect(readdirSync(dirname(file))).toEqual(['route-status.json']);
         expect(dirname(routeStatusTemp(file))).toBe(dirname(file));
         expect(routeStatusPath('bob').endsWith(join('conductor', 'runs', 'bob', 'route-status.json'))).toBe(true);
         writeRouteStatus(file, bigStatus(0));

@@ -79,7 +79,9 @@ import {
     type RouteDef,
     type RouteLegRow,
     type RouteResult,
+    type RouteStatusUpdate,
     routeCheck,
+    routeEndStatus,
     routeReadsBank,
     routeView,
     runRoute,
@@ -113,7 +115,11 @@ const isRouteResult = (r: Printable): r is Exclude<Printable, TaskResult> => 'le
 
 const emitResult = (result: Printable): boolean => {
     // A route's legs journal themselves as they end, and its own `watchdog` holds their findings.
-    if (isRouteResult(result)) return resultLine.print(result);
+    if (isRouteResult(result)) {
+        const printed = resultLine.print(result);
+        if (printed && !('check' in result)) writeRouteEnd(result);
+        return printed;
+    }
     // a plan's RESULT carries what its own watchdog found
     const found = planHandles.watchdog?.finish() ?? [];
     return emit(found.length > 0 ? { ...result, watchdog: found } : result, {
@@ -145,6 +151,21 @@ interface RouteRun {
 }
 /** The route, once its file and its legs' plans have loaded. */
 let route: RouteRun | null = null;
+/** The last leg status written to the route's status file. */
+let lastRouteStatus: RouteStatusUpdate | null = null;
+
+/**
+ * The route's end over its status file, once runRoute has started here (a process refused before then, a second
+ * controller among them, must not end the status of a route another process runs). A failure only warns.
+ */
+function writeRouteEnd(result: RouteResult): void {
+    if (!route?.soFar) return;
+    try {
+        writeRouteStatus(routeStatusPath(botName), routeEndStatus(result, lastRouteStatus));
+    } catch (e) {
+        console.error(`run-task: route status not written: ${errMessage(e)}`);
+    }
+}
 
 /** The engine's tick length, measuring from the start of the job (the run does not wait for it). */
 let tickRate: TickRateSource | undefined;
@@ -816,7 +837,10 @@ async function runRouteJob(
             onKillable: soFar => {
                 r.soFar = soFar;
             },
-            writeStatus: status => writeRouteStatus(routeStatusPath(botName), status),
+            writeStatus: status => {
+                lastRouteStatus = status;
+                writeRouteStatus(routeStatusPath(botName), status);
+            },
         });
     } catch (e) {
         if (stopping()) return;

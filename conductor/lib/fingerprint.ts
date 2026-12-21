@@ -100,7 +100,7 @@ export function fingerprint(
 /**
  * The material differences between two fingerprints of the same boundary, one line each, empty when none: an item a
  * later leg needs that one side has enough of and the other not, a later `requires` that holds on one side only (a
- * level under it). A count or level that differs without crossing a need or a `requires` is drift the later legs work
+ * level under it); one unknown (null) on either side is skipped. A count or level that differs without crossing a need or a `requires` is drift the later legs work
  * off, and position is the next leg's walk: neither is reported. When either side's bank is unknown, items compare by
  * what is held alone, as a missing record is no evidence of a missing item.
  */

@@ -21,8 +21,6 @@ import type { TaskStatus } from './task';
 import type { TimeShareResult } from './time-share';
 import { errMessage, findSkill, skillXpGained } from './util';
 
-export { predicateReads } from './predicate-reads';
-
 const ROUTE_NAME = /^[a-z0-9-]+$/;
 
 /**
@@ -310,6 +308,33 @@ export interface RouteStatusUpdate {
     /** At a leg's end (not a prep's) whose state was read: the account as the later legs name it (lib/fingerprint.ts). */
     fingerprint?: Fingerprint;
 }
+
+/**
+ * The route's last status, once its RESULT is out (lib/route-status.ts writes it in place of the leg's): a reader tells
+ * a route that has ended, however it ended (a kill included), from one whose leg still reads `running`.
+ */
+export interface RouteEndStatus {
+    route: string;
+    routeEnded: RouteStopKind;
+    routeStatus: RouteStatus;
+    /** The RESULT's `stop.leg` and `stop.reason`. */
+    stopLeg: string | null;
+    reason: string;
+    tickMs?: number;
+    /** The last leg or prep status written before the end, its fingerprint included; null when none ran. */
+    lastLeg: RouteStatusUpdate | null;
+}
+
+/** The end status for a route's RESULT, given the last leg status the route wrote. */
+export const routeEndStatus = (result: RouteResult, lastLeg: RouteStatusUpdate | null): RouteEndStatus => ({
+    route: result.task.replace(/^route:/, ''),
+    routeEnded: result.stop.kind,
+    routeStatus: result.status,
+    stopLeg: result.stop.leg,
+    reason: result.stop.reason,
+    ...(result.tickMs !== undefined && { tickMs: result.tickMs }),
+    lastLeg,
+});
 
 /** One leg or prep to run: the effective plan and the stops it gets. */
 export interface LegRun {
