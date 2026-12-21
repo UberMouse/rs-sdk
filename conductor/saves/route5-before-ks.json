@@ -1,0 +1,183 @@
+{
+    "name": "route5-before-ks",
+    "purpose": "Iron Man route leg 20 start (conductor5): Att/Str 83 Def 40 HP 50 Prayer 47 Thieving/Fishing/Cooking/WC/FM/Agility 99 Crafting 80 Herblore 42 Mining 1 Smithing 1; mithril scimitar, adamant helm, mithril body+legs worn; Seers bank (2725,3492), empty pack, bank 60k coins + 300 sharks + a bronze pickaxe; RM, RG, Druidic, Jungle Potion, Observatory, Murder Mystery, PiP, Waterfall done. For ks-prep, knights-sword, elemental-workshop.",
+    "source": {
+        "kind": "generated",
+        "spec": {
+            "position": {
+                "x": 2725,
+                "z": 3492,
+                "level": 0
+            },
+            "skills": {
+                "Attack": 83,
+                "Strength": 83,
+                "Defence": 40,
+                "Hitpoints": 50,
+                "Prayer": 47,
+                "Thieving": 99,
+                "Fishing": 99,
+                "Cooking": 99,
+                "Woodcutting": 99,
+                "Firemaking": 99,
+                "Agility": 99,
+                "Crafting": 80,
+                "Herblore": 42,
+                "Mining": 1,
+                "Smithing": 1
+            },
+            "inventory": [],
+            "equipment": [
+                {
+                    "id": 1329,
+                    "count": 1,
+                    "slot": 3
+                },
+                {
+                    "id": 1161,
+                    "count": 1,
+                    "slot": 0
+                },
+                {
+                    "id": 1121,
+                    "count": 1,
+                    "slot": 4
+                },
+                {
+                    "id": 1071,
+                    "count": 1,
+                    "slot": 7
+                }
+            ],
+            "bank": [
+                {
+                    "id": 995,
+                    "count": 60000
+                },
+                {
+                    "id": 385,
+                    "count": 300
+                },
+                {
+                    "id": 1265,
+                    "count": 1
+                }
+            ],
+            "varps": {
+                "63": 6,
+                "65": 10,
+                "80": 4,
+                "101": 14,
+                "107": 5,
+                "112": 7,
+                "175": 12,
+                "192": 2,
+                "302": 60
+            }
+        }
+    },
+    "sha1": "26359e0a95354a18d399a823199cac8d896ef06d",
+    "createdAt": "2026-12-21T11:07:15.160Z",
+    "saveVersion": 6,
+    "summary": {
+        "position": {
+            "x": 2725,
+            "z": 3492,
+            "level": 0
+        },
+        "levels": {
+            "Attack": 83,
+            "Defence": 40,
+            "Strength": 83,
+            "Hitpoints": 50,
+            "Prayer": 47,
+            "Cooking": 99,
+            "Woodcutting": 99,
+            "Fishing": 99,
+            "Firemaking": 99,
+            "Crafting": 80,
+            "Herblore": 42,
+            "Agility": 99,
+            "Thieving": 99
+        },
+        "inventory": [],
+        "worn": [
+            {
+                "id": 1161,
+                "name": "adamant_full_helm",
+                "count": 1
+            },
+            {
+                "id": 1329,
+                "name": "mithril_scimitar",
+                "count": 1
+            },
+            {
+                "id": 1121,
+                "name": "mithril_platebody",
+                "count": 1
+            },
+            {
+                "id": 1071,
+                "name": "mithril_platelegs",
+                "count": 1
+            }
+        ],
+        "bank": [
+            {
+                "id": 995,
+                "name": "coins",
+                "count": 60000
+            },
+            {
+                "id": 385,
+                "name": "shark",
+                "count": 300
+            },
+            {
+                "id": 1265,
+                "name": "bronze_pickaxe",
+                "count": 1
+            }
+        ],
+        "varps": {
+            "4": -1,
+            "9": -1,
+            "13": -1,
+            "16": -1,
+            "28": -1,
+            "41": -1,
+            "54": -1,
+            "55": -1,
+            "56": -1,
+            "63": 6,
+            "64": -1,
+            "65": 10,
+            "80": 4,
+            "101": 14,
+            "104": -1,
+            "107": 5,
+            "112": 7,
+            "119": -1,
+            "120": -1,
+            "121": -1,
+            "123": -1,
+            "126": -1,
+            "163": -1,
+            "175": 12,
+            "181": -1,
+            "192": 2,
+            "205": -1,
+            "209": -1,
+            "217": -1,
+            "218": -1,
+            "257": -1,
+            "275": -1,
+            "276": -1,
+            "281": 1000,
+            "284": -1,
+            "302": 60
+        },
+        "ironman": null
+    }
+}

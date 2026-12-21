@@ -9,6 +9,9 @@ interface Opts {
     inv?: Record<string, number>;
     runs?: Record<string, number>;
     at?: [number, number];
+    /** Names worn, the weapon in slot 3. */
+    wielding?: string;
+    questState?: string;
 }
 
 /** A view in the workshop holding the ore (so the prep applies), with only what the predicates read. */
@@ -23,6 +26,7 @@ const view = (o: Opts = {}): PlanView => {
         state: {
             player: { worldX, worldZ, level: 0, combat: { inCombat: false } },
             inventory: [{ id: 2888, name: 'A stone bowl', count: inv['A stone bowl'] ?? 0 }],
+            equipment: o.wielding ? [{ slot: 3, name: o.wielding }] : [],
             gameMessages: (o.messages ?? []).map(text => ({ text })),
             groundItems: [],
             nearbyNpcs: [],
@@ -31,7 +35,7 @@ const view = (o: Opts = {}): PlanView => {
         runs: (n: string) => o.runs?.[n] ?? 0,
         free: 10,
         hp: { current: 90, max: 90 },
-        quest: () => 'started',
+        quest: () => o.questState ?? 'started',
         questDone: () => false,
     } as unknown as PlanView;
 };
@@ -91,9 +95,9 @@ describe('elemental-workshop: puzzle state from the messages', () => {
 });
 
 describe('elemental-workshop: start needs', () => {
-    test('name the cutting blade, hammer, needle, thread and four coal', () => {
+    test('name the hammer, needle, thread and four coal (the key is cut with the scimitar)', () => {
         const labels = (plan.needs ?? []).map(n => n.label ?? String(n.item));
-        expect(labels).toEqual(['Knife or Bronze sword', 'Hammer', 'Needle', 'Thread', 'Coal']);
+        expect(labels).toEqual(['Hammer', 'Needle', 'Thread', 'Coal']);
         expect(plan.needs?.at(-1)?.count).toBe(4);
     });
 
@@ -108,5 +112,45 @@ describe('elemental-workshop: defend', () => {
     test('fights with Strength even when Attack is 99', () => {
         const defend = plan.phases.find(p => p.name === 'defend');
         expect(defend?.params).toMatchObject({ skill: 'Strength', allowMaxed: true });
+    });
+});
+
+describe('elemental-workshop: the key is cut with the wielded scimitar', () => {
+    const outside = { at: [2714, 3481] as [number, number], inv: { 'Elemental ore': 0, 'Battered book': 1 } };
+
+    test('a wielded scimitar and no blade in the pack: it comes off, nothing is cut yet', () => {
+        const v = view({ ...outside, wielding: 'Mithril scimitar' });
+        expect(applies('unwield', v)).toBe(true);
+        expect(applies('cut', v)).toBe(false);
+    });
+
+    test('the scimitar in the pack cuts the key, and is not taken off again', () => {
+        const v = view({ ...outside, inv: { ...outside.inv, 'Mithril scimitar': 1 } });
+        expect(applies('cut', v)).toBe(true);
+        expect(applies('unwield', v)).toBe(false);
+        expect(applies('rewield', v)).toBe(false);
+    });
+
+    test('a knife in the pack needs no unwielding', () => {
+        const v = view({ ...outside, inv: { ...outside.inv, Knife: 1 }, wielding: 'Mithril scimitar' });
+        expect(applies('cut', v)).toBe(true);
+        expect(applies('unwield', v)).toBe(false);
+    });
+
+    test('with the key cut the scimitar goes back on, ahead of every fight', () => {
+        const v = view({ ...outside, inv: { 'Battered key': 1, 'Mithril scimitar': 1 } });
+        expect(firing(v)[0]).toBe('rewield');
+        expect(applies('cut', v)).toBe(false);
+    });
+
+    test('in the workshop a scimitar in the pack is worn; a wielded one is left alone', () => {
+        expect(applies('rewield', view({ inv: { 'Mithril scimitar': 1 } }))).toBe(true);
+        expect(applies('rewield', view({ inv: { 'Mithril scimitar': 1 }, wielding: 'Bronze sword' }))).toBe(false);
+    });
+});
+
+describe('elemental-workshop: kit', () => {
+    test('fetches a pickaxe and sharks from the bank', () => {
+        expect((plan.kit ?? []).map(k => k.label ?? String(k.item))).toEqual(['pickaxe', 'Shark']);
     });
 });

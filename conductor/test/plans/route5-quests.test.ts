@@ -1,0 +1,85 @@
+// The plans of route legs 20-22 (ks-prep, knights-sword, ew-prep) fetch what the account has banked: a pickaxe, sharks, coins.
+import { describe, expect, test } from 'bun:test';
+import type { PlanView } from '../../lib/plan';
+import ewPrep from '../../plans/ew-prep';
+import knightsSword from '../../plans/knights-sword';
+import ksPrep from '../../plans/ks-prep';
+
+const labels = (p: { kit?: { item: string | RegExp; label?: string }[] }) =>
+    (p.kit ?? []).map(k => k.label ?? String(k.item));
+
+const view = (inv: Record<string, number>, level = 42): PlanView =>
+    ({
+        inv: (n: string | RegExp) =>
+            Object.entries(inv)
+                .filter(([k]) => (typeof n === 'string' ? k.toLowerCase() === n.toLowerCase() : n.test(k)))
+                .reduce((a, [, c]) => a + c, 0),
+        level: () => level,
+        runs: () => 0,
+        hp: { current: 50, max: 50 },
+        state: { player: { worldX: 2980, worldZ: 3340, level: 0 }, equipment: [], gameMessages: [] },
+        quest: () => 'started',
+    }) as unknown as PlanView;
+
+const fires = (v: PlanView) => ewPrep.phases.filter(p => p.when?.(v)).map(p => p.name);
+
+describe('route 5 quest plans: kits', () => {
+    test('ks-prep takes a pickaxe, coins and sharks', () => {
+        expect(labels(ksPrep)).toEqual(['pickaxe', 'Coins', 'Shark']);
+    });
+    test('ks-prep walks to the Rimmington mine before the tin and copper, only when far from it', () => {
+        const far = view({}, 5);
+        expect(ksPrep.phases.filter(p => p.when?.(far)).map(p => p.name)).toContain('to-mine');
+        Object.assign(far.state.player ?? {}, { worldX: 2980, worldZ: 3245 });
+        expect(ksPrep.phases.filter(p => p.when?.(far)).map(p => p.name)).not.toContain('to-mine');
+    });
+    test('knights-sword takes a pickaxe and sharks', () => {
+        expect(labels(knightsSword)).toEqual(['pickaxe', 'Shark']);
+    });
+    test('knights-sword eats sharks before the descent', () => {
+        const eat = knightsSword.phases.find(p => p.name === 'eat-before-descent');
+        expect(JSON.stringify(eat?.params)).toContain('Shark');
+    });
+});
+
+describe('ew-prep', () => {
+    const done = { Hammer: 1, Needle: 1, Thread: 1, Coal: 4 };
+    test('ends once the hammer, needle, thread and 4 coal are held', () => {
+        expect(ewPrep.until?.(view(done))).toBe(true);
+        expect(ewPrep.until?.(view({ ...done, Coal: 3 }))).toBe(false);
+    });
+    test('takes a pickaxe, coins and sharks, and walks to the coal rocks before mining', () => {
+        expect(labels(ewPrep)).toEqual(['pickaxe', 'Coins', 'Shark']);
+        const near = view({ Hammer: 1, Needle: 1, Thread: 1 });
+        Object.assign(near.state.player ?? {}, { worldX: 2585, worldZ: 3480 });
+        expect(fires(near)).toEqual(['mine-coal']);
+    });
+    test('buys only what is missing, and mines coal last', () => {
+        expect(fires(view({}))).toEqual(['shop-hammer', 'shop-needle-thread', 'to-coal', 'mine-coal']);
+        expect(fires(view({ Hammer: 1, Needle: 1, Thread: 1, Coal: 1 }))).toEqual(['to-coal', 'mine-coal']);
+        expect(fires(view({ Hammer: 1, Needle: 1, Coal: 4 }))).toEqual(['shop-needle-thread']);
+    });
+});
+
+const vyvinAt = (vyvinX: number) => {
+    const v = view({ 'Blurite ore': 1 });
+    Object.assign(v.state, {
+        player: { worldX: 2984, worldZ: 3335, level: 2 },
+        nearbyNpcs: [{ name: 'Sir Vyvin', x: vyvinX, z: 3335 }],
+    });
+    return v;
+};
+const ksFires = (v: PlanView) => knightsSword.phases.filter(p => p.when?.(v)).map(p => p.name);
+
+describe('knights-sword: Sir Vyvin at the cupboard', () => {
+    test('waits (one wait, ended by his leaving) while he stands next to the bot, and does not search', () => {
+        expect(ksFires(vyvinAt(2985))).toContain('vyvin-wait');
+        const wait = knightsSword.phases.find(p => p.name === 'vyvin-wait');
+        expect(wait?.until?.(vyvinAt(2985))).toBe(false);
+        expect(wait?.until?.(vyvinAt(2988))).toBe(true);
+    });
+    test('searches once he is 2 tiles away', () => {
+        expect(ksFires(vyvinAt(2986))).not.toContain('vyvin-wait');
+        expect(ksFires(vyvinAt(2986))).toContain('cupboard-search');
+    });
+});

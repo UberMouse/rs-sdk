@@ -1,9 +1,10 @@
-// Knight's Sword prep: 2 Iron bars + a Redberry pie. Smithing 1 -> 15 on 13 bronze bars (Rimmington tin + copper, Falador furnace),
+// Knight's Sword prep: 2 Iron bars + a Redberry pie. Smithing 1 -> 15 on 18 bronze bars (Rimmington tin + copper, Falador furnace),
 // then Rimmington iron/clay/containers, Port Sarim flour + redberries (Wydin), iron bars at the Falador furnace,
 // a pie dish at the Barbarian Village wheel, dough, pie shell, uncooked pie, cooked on a Falador range.
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
-import { buy, combine, interactUse, one } from '@conductor/plans/lib/phases';
+import { buy, combine, interactUse, one, walk } from '@conductor/plans/lib/phases';
+import { nearSpot } from '@conductor/plans/lib/view';
 import bank from '@conductor/tasks/bank';
 import crafting from '@conductor/tasks/crafting';
 import fill from '@conductor/tasks/fill';
@@ -16,6 +17,10 @@ const MINE = { x: 2980, z: 3240, radius: 14 };
 const SINK = { x: 2966, z: 3209, radius: 6 };
 const WHEEL = place('pottery-wheel:barbarian-village').area(6);
 const RANGE = place('range:asgarnia', { near: { x: 3039, z: 3366 } }).at({ tolerance: 3 });
+const atMine = (v: PlanView) => nearSpot(v, MINE, MINE.radius + 30, 0);
+// Ores per metal, mined and smelted in rounds: two rounds of 9 bars (2,790 XP) pass Smithing 15 (2,411 XP), and the pack
+// also holds the kit's pickaxe, coins and 8 sharks (9 + 9 + 10 = 28 slots).
+const ORES = 9;
 const L15 = (v: PlanView) => v.level('Smithing') >= 15;
 const water = (v: PlanView) => v.inv(/^(bucket|jug) of water$/i);
 const clay = (v: PlanView) => v.inv(/^(soft )?clay$/i);
@@ -24,6 +29,13 @@ export default definePlan({
     name: 'ks-prep',
     description: "Knight's Sword prep: Smithing 15 via bronze, 2 iron bars, Redberry pie",
     until: v => v.inv('Redberry pie') > 0 && v.inv('Iron bar') >= 2,
+    // The pickaxe mines the tin, copper, clay and iron; the coins buy the bucket or jug, flour and redberries; the sharks are for
+    // the walk in from Seers' Village over the White Wolf Mountain pass (Ice warriors, wolves).
+    kit: [
+        { item: /pickaxe$/i, label: 'pickaxe' },
+        { item: 'Coins', count: 100 },
+        { item: 'Shark', count: 8 },
+    ],
     phases: [
         interactUse(
             'cook-pie',
@@ -129,7 +141,16 @@ export default definePlan({
             one('Pot of flour', 'Redberries'),
             v => v.inv('Iron ore') > 0 && v.inv('Pot of flour') === 0 && v.runs('shop-flour') === 0,
         ),
-        // Smithing 1 -> 15: 13 tin + 13 copper -> 13 bronze bars.
+        // A travel outwalks what attacks on the way; the mining task fails the run on an attack. First stage only: the later
+        // mines are a short walk from the furnace.
+        walk(
+            'to-mine',
+            { x: MINE.x, z: MINE.z, level: 0 },
+            v => !L15(v) && (v.inv('Tin ore') < ORES || v.inv('Copper ore') < ORES) && !atMine(v),
+            { maxFails: 4 },
+            { tolerance: 8 },
+        ),
+        // Smithing 1 -> 15: ORES tin + ORES copper -> ORES bronze bars (Smithing 15 takes 16 bars).
         phase(
             smithing,
             { mode: 'smelt', bar: 'bronze', area: FURN },
@@ -138,15 +159,15 @@ export default definePlan({
         phase(
             mining,
             { rock: 'tin', onFull: 'stop', area: MINE },
-            { name: 'mine-tin', when: v => !L15(v) && v.inv('Tin ore') < 13, until: v => v.inv('Tin ore') >= 13 },
+            { name: 'mine-tin', when: v => !L15(v) && v.inv('Tin ore') < ORES, until: v => v.inv('Tin ore') >= ORES },
         ),
         phase(
             mining,
             { rock: 'copper', onFull: 'stop', area: MINE },
             {
                 name: 'mine-copper',
-                when: v => !L15(v) && v.inv('Copper ore') < 13,
-                until: v => v.inv('Copper ore') >= 13,
+                when: v => !L15(v) && v.inv('Copper ore') < ORES,
+                until: v => v.inv('Copper ore') >= ORES,
             },
         ),
     ],

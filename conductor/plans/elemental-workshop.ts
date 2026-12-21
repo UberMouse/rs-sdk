@@ -11,10 +11,10 @@
 // messages (50 deep), which the prep phases alone produce (the ore is held first, so the fight cannot push them out).
 // A resumed run, with the messages gone, converges by probing: a valve answers "locked off" while the water runs, the
 // bellows "already look fixed", a lever pull flips the air and says which way, the furnace "cold" or "needs to be hotter".
-// Needs: Mining/Smithing/Crafting 20, combat ~50, a pickaxe, swordfish or lobsters (not checked at the start); checked at the
-// start: a Knife or Bronze sword in the pack (not wielded: it cuts the key), a hammer, a needle, thread, 4 coal. Leather comes from the Boxes at
-// (2724,9894). Buy the hammer, needle and thread at the Rimmington general store (Rommik, (2946, 3205)), the coal from the
-// Falador mine's rocks.
+// Needs: Mining/Smithing/Crafting 20, combat ~50, a pickaxe, sharks, swordfish or lobsters (kit, fetched from the bank); checked at the
+// start: a hammer, a needle, thread, 4 coal (plan `ew-prep` buys and mines them). The key is cut with any slash weapon in the pack: a
+// knife, a bronze sword, or the wielded scimitar, taken off for the cut and worn again at once (`unwield`, `rewield`). Leather comes
+// from the Boxes at (2724,9894).
 import type { PlanView } from '@conductor/lib/plan';
 import {
     all,
@@ -41,10 +41,13 @@ import {
     stage,
     stairs,
     tally,
+    task,
     total,
     use,
+    wear,
 } from '@conductor/plans/lib/quest-steps';
 import { idCount } from '@conductor/plans/lib/view';
+import itemsTask from '@conductor/tasks/items';
 
 const ID = 'elemental_workshop';
 const BOWL_EMPTY = 2888;
@@ -96,8 +99,12 @@ const bowls = total(
     tally(v => idCount(v, BOWL_EMPTY)),
     full,
 );
-const FOOD = '^(Swordfish|Lobster)$';
-const food = inv(/^(Swordfish|Lobster)$/);
+const FOOD = '^(Shark|Swordfish|Lobster)$';
+const food = inv(/^(Shark|Swordfish|Lobster)$/);
+// What cuts the book: a knife, a bronze sword, or any scimitar in the pack (the account wields one).
+const SLASH = /^(Knife|Bronze sword|\w+ scimitar)$/;
+const WEAPON_SLOT = 3;
+const wielding: Cond = v => v.state.equipment.some(i => i.slot === WEAPON_SLOT);
 const FURNACE = [2724, 9876, 2] as const;
 
 // A puzzle loc on its tile (x, z), worked from within 2 of it.
@@ -118,25 +125,33 @@ export default questSteps(ID, {
         'Elemental Workshop: book, key, odd wall, stairs, ore from the rock elemental, bowl, valves, lever, bellows, lava, furnace, shield.',
     // Start-only: the key cut, the tools, the coal. A run resumed past the key has used the knife; later needs are met by the
     // phases' own failures (a missing tool ends its phase).
-    needs: [
-        { item: /^(Knife|Bronze sword)$/, label: 'Knife or Bronze sword' },
-        { item: 'Hammer' },
-        { item: 'Needle' },
-        { item: 'Thread' },
-        { item: 'Coal', count: 4 },
+    needs: [{ item: 'Hammer' }, { item: 'Needle' }, { item: 'Thread' }, { item: 'Coal', count: 4 }],
+    // The pickaxe mines the Pile of Rock; the sharks are the workshop's food (its elementals hit through HP 50).
+    kit: [
+        { item: /pickaxe$/i, label: 'pickaxe' },
+        { item: 'Shark', count: 10 },
     ],
     needsUnless: any(finished(ID), inWorkshop, 'Battered key', 'Elemental metal'),
     fails: { max: 4 },
     // The quest tab, the workshop and the quest items made; puzzle turns and retries do not count.
     flags: { workshop: inWorkshop, ore: ore.some, bar: bar.some, bowl: bowls.some },
     steps: [
+        // The scimitar comes off for the cut (`unwield`, below) and goes back on here, first of all, before any fight.
+        wear('rewield', ['^\\w+ scimitar$'], [held(/^\w+ scimitar$/), not(wielding), any('Battered key', inWorkshop)], {
+            max: 3,
+        }),
         stage(
             not(finished(ID)),
             stage(
                 inWorkshop,
                 // Workshop elementals are aggressive: whatever attacks is fought first.
                 fight('defend', 'elemental', [2715, 9895, 30], [inCombat, v => v.hp.current > 0, food.some], {
-                    p: { food: ['Swordfish', 'Lobster'], maxLevelGap: 25, skill: 'Strength', allowMaxed: true },
+                    p: {
+                        food: ['Shark', 'Swordfish', 'Lobster'],
+                        maxLevelGap: 25,
+                        skill: 'Strength',
+                        allowMaxed: true,
+                    },
                     until: not(inCombat),
                     skip: 10,
                 }),
@@ -257,7 +272,7 @@ export default questSteps(ID, {
                         [inCombat, v => v.state.nearbyNpcs.some(n => /^earth elemental$/i.test(n.name))],
                         {
                             p: {
-                                food: ['Swordfish', 'Lobster'],
+                                food: ['Shark', 'Swordfish', 'Lobster'],
                                 loot: ['Elemental ore'],
                                 maxLevelGap: 25,
                                 respawnWaitTicks: 40,
@@ -284,14 +299,18 @@ export default questSteps(ID, {
                 }),
                 stage(
                     '!Battered key',
-                    // The knife or sword must be in the pack: a wielded one cannot be used on the book.
-                    mix(
-                        'cut',
-                        /^(Knife|Bronze sword)$/,
-                        'Battered book',
-                        'Battered key',
-                        ['Battered book', held(/^(Knife|Bronze sword)$/), begun(ID)],
-                        { max: 3 },
+                    // The blade must be in the pack: a wielded one cannot be used on the book.
+                    mix('cut', SLASH, 'Battered book', 'Battered key', ['Battered book', held(SLASH), begun(ID)], {
+                        max: 3,
+                    }),
+                    task(
+                        'unwield',
+                        itemsTask,
+                        { unequip: ['weapon'] },
+                        ['Battered book', not(held(SLASH)), wielding, begun(ID)],
+                        {
+                            skip: 2,
+                        },
                     ),
                     item('read', 'Battered book', 'Read', ['Battered book', v => v.quest(ID) === 'none'], { max: 3 }),
                     search('bookcase', 'Bookcase', [2714, 3481], '!Battered book', { on: [2716, 3481], max: 3 }),

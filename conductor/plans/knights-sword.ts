@@ -34,6 +34,7 @@ import {
 } from '@conductor/plans/lib/quest-steps';
 import { nearSpot } from '@conductor/plans/lib/view';
 import bankTask from '@conductor/tasks/bank';
+import wait from '@conductor/tasks/wait';
 
 const ID = 'squire';
 const squire = who('Squire', [2977, 3342, 3, 0]);
@@ -41,7 +42,7 @@ const reldo = who('Reldo', [3210, 3494, 3]);
 const thurgo = who('Thurgo', [3001, 3144, 2, 0]);
 const FALADOR_BANK = { x: 3013, z: 3355, radius: 4 };
 const CUPBOARD = [2984, 3336, 2, 2] as const;
-const FOOD = /^(Lobster|Swordfish|Salmon)$/;
+const FOOD = /^(Shark|Lobster|Swordfish|Salmon)$/;
 
 // posX/posZ read 0 with no player, so no player is not in the dungeon.
 const inDungeon = all(posZ.gt(9000), posX.ge(2980), posX.le(3090));
@@ -53,6 +54,20 @@ const nearLadder: Cond = v => {
     return !!p && p.level === 0 && p.worldX >= 3005 && p.worldX <= 3016 && p.worldZ >= 3145 && p.worldZ <= 3156;
 };
 const bars = inv('Iron bar');
+// Sir Vyvin within 1 tile of the bot refuses the search ("further away from his cupboard"); he wanders off by himself.
+const VYVIN_DISTANCE = 1;
+const VYVIN_WAIT_TICKS = 50;
+const vyvinNear: Cond = v => {
+    const p = v.state.player;
+    return (
+        !!p &&
+        v.state.nearbyNpcs.some(
+            n =>
+                /^sir vyvin$/i.test(n.name) &&
+                Math.max(Math.abs(n.x - p.worldX), Math.abs(n.z - p.worldZ)) <= VYVIN_DISTANCE,
+        )
+    );
+};
 const hurt: Cond = v => v.hp.current < v.hp.max - 12;
 // Mid-quest, blurite ore in hand, portrait not (yet): the Squire/cupboard/Thurgo-ask leg.
 const midLeg = all(started(ID), 'Blurite ore', '!Redberry pie', '!Portrait', bars.lt(2));
@@ -61,6 +76,11 @@ export default questSteps(ID, {
     name: 'knights-sword',
     description:
         "The Knight's Sword: Squire, Reldo, Thurgo (pie), blurite ore in the Asgarnian Ice Dungeon, Thurgo, Squire, Sir Vyvin's cupboard portrait, Thurgo (portrait, sword), Squire.",
+    // The pickaxe mines the blurite ore; the sharks are the dungeon's food (the Ice dungeon hits through HP 50).
+    kit: [
+        { item: /pickaxe$/i, label: 'pickaxe' },
+        { item: 'Shark', count: 10 },
+    ],
     fails: { max: 8 },
     // The quest tab and the quest items held; mining and smelting cycles do not count.
     flags: {
@@ -93,6 +113,11 @@ export default questSteps(ID, {
         ),
         stage(
             midLeg,
+            // One wait until he is away, not a search per try: the plan ends on three idle runs in a row.
+            task('vyvin-wait', wait, { ticks: VYVIN_WAIT_TICKS }, [atSquire, vyvinNear], {
+                bare: true,
+                until: not(vyvinNear),
+            }),
             search('cupboard-search', 'Cupboard', CUPBOARD, atSquire, { skip: 12 }),
             open('cupboard-open', 'Cupboard', CUPBOARD, atSquire, { skip: 12 }),
             talk('thurgo-ask', thurgo, nearLadder),

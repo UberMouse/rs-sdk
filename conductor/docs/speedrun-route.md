@@ -97,9 +97,9 @@ The conductor5 drafts (`conductor/runs/conductor5/plans/`) are superseded by the
 | 17 | `observatory` | none | quest done | 685 (274 s) | +0 | Crafting 56,250 + one 21,875 combat stat |
 | 18 | `murder-mystery` | pot | quest done | 500 (198 s) | +2,000 | Crafting 35,150 |
 | 19 | `crafting80` | 200 coins | Crafting >= 80 | 8,400 (28 min wall, roadmap Crafting row) | -200 | Crafting ~267k, strings banked for Fletching |
-| 20 | `ks-prep` | combat 55+ (Att/Def 40+, Att/Str 83) | 2 iron bars, redberry pie, clay (plan's) | 600 est | -small | Smithing ~2k, Mining ~10-15 |
-| 21 | `knights-sword` | ks-prep done, Mining 10, food | quest done | 1,900 (761 s at 400 ms, `wiki/quests/knights-sword.md`) | 0 | Smithing 318,125 (82) |
-| 22 | `elemental-workshop` | Crafting 20, Mining 20, Smithing 20 (mid-quest checks), combat 40 | quest done | 1,500 est (analysis section 3: 10.4 min for 8 runs, 5 failed) | -small | Crafting 125k, Smithing 125k (Smithing 87) |
+| 20 | `ks-prep` | combat 55+ (Att/Def 40+, Att/Str 83) | 2 iron bars, redberry pie, clay (plan's) | 2,244-2,305 (proven from `route5-before-ks`, 3 runs, incl. ~410 walk from Seers; kit: pickaxe, 100 coins, 8 sharks for the White Wolf pass) | -16 | Smithing ~4.4k (Smithing 22), Mining 22.9k (**Mining 43**, so coal for EW is minable) |
+| 21 | `knights-sword` | ks-prep done, Mining 10; kit: pickaxe, 10 sharks | quest done | 1,790-1,965 (proven from `route5-before-ks`, 5 runs, no death at HP 50; waits for Sir Vyvin to leave the cupboard) | 0 | Smithing 318,125 (82) |
+| 22 | `ew-prep`, `elemental-workshop` | Crafting 20, Mining 20, Smithing 20 (mid-quest checks); `ew-prep` buys hammer, needle, thread and mines 4 coal at the Seers coal rocks; kit: pickaxe, sharks; the key is cut with the wielded scimitar | quest done | 640-730 (ew-prep) + 622 (quest) = ~1,300 (proven, 4 runs) | -3 | Crafting 125k, Smithing 125k (Smithing 87) |
 | 23 | `imp-catcher` | none | `inv('Amulet of accuracy')` and quest done | 3,720 (24.8 min at 400 ms, analysis section 3) | 0 | Magic 21,875 (44), Str 52k |
 | 24 | `merlins-crystal` | combat 40+ (Mordred 39) | quest done | 2,000 est (10.5 min for 5 runs) | 0 | none (Excalibur) |
 | 25 | `holy-grail` | Merlin done, Excalibur | quest done | 2,000 est (12.2 min for 3 runs) | 0 | Prayer 275,000, Def 382,500 (Def 85, Prayer ~83) |
@@ -262,7 +262,7 @@ enough: a plan that has never run from a conductor5-shaped start, or a MISSING p
 | P0 | unit audit | section 0: confirm per-wh units on 3 more logs before any rate is trusted | none (read `ndjson` logs) |
 | P1 | 6-7 Waterfall | 20 runs / 7 ok in conductor4; first pass 99 min; prep lives in `waterfall-armour` + `lib/waterfall.ts` | existing `waterfall-start`, `waterfall-island`, `waterfall-pillars`, `waterfall-tomb`; build `route5-before-waterfall` (Att/Def 40, 1k coins) |
 | P2 | 36 prayer-99, 31 Dragon longsword | arm A is on a worker only; conductor4's run was in progress; 6 failed `buy-dragon-longsword` | existing `ranged95-magic-bow`, `slayer-c70`; build `route5-dl-ready` (Dramen staff, 100k, mithril set, Att 60+, Zanaris) |
-| P3 | 20-22 KS, EW | KS died at combat 55 (Att 40/Str 47/Def 40); EW 5/8 failed | existing `knights-sword-start`, `knights-sword-strong`, `elemental-workshop-start`; build one from the shadow at Att/Str 83, Def 40 |
+| P3 | 20-22 KS, EW | KS died at combat 55 (Att 40/Str 47/Def 40); EW 5/8 failed | built `route5-before-ks` (Att/Str 83, Def 40, HP 50, mithril/adamant worn, sharks + pickaxe + 60k banked); `ks-prep`, `knights-sword`, `ew-prep`, `elemental-workshop` proven from it (leg 22 gains an `ew-prep` step before `elemental-workshop`) |
 | P4 | 26 Lost City | 3/8 failed; Dramen staff lost once | existing `lost-city-start`; build `route5-lost-city` (Crafting 31, WC 36, combat 70) |
 | P5 | 37-38 Slayer from Slayer 60/melee 99/DL | the rework is a worker A/B; `plan requires a task with a spot` failures (monkeys, bronze dragons) | existing `slayer-chaeldar-start`, `slayer-c70-pip61`, per-task `slayer-*-task`; build `route5-slayer-60` (melee 99, DL, 600 sharks) |
 | P6 | 41 Eadgar's Ruse | MISSING plan; 3 deaths on the ridge | existing `eadgars-ruse-start` (Att/Str/Def 85, Prayer 99, Agility 30, Herblore 31); the plan must be rewritten and proven at melee 99 |
