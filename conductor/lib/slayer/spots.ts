@@ -1036,7 +1036,8 @@ export const SLAYER_LOOT: Record<string, string[]> = {
     // Herb and secondary drops (the first herbs-only list), with the runes and coins of their tables.
     'black demons': ['Herb', 'Coins', 'Air rune', 'Chaos rune', 'Blood rune'],
     basilisks: ['Herb', 'Coins', 'Nature rune', 'Law rune', 'Water rune'],
-    cockatrice: ['Herb'],
+    // The root (21/128) is the one ingredient of a Super strength potion that no shop sells.
+    cockatrice: ['Herb', 'Limpwurt root'],
     turoth: ['Herb', 'Limpwurt root', 'Coins', 'Law rune', 'Nature rune'],
     kurask: ['Herb', 'Limpwurt root', 'White berries', 'Coins', 'Nature rune', 'Rune longsword'],
     'cave crawlers': [
