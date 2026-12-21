@@ -49,3 +49,5 @@ styles come from the server scripts. The bank comes from the account read (`bank
 | 2026-12-21 | Protect from Melee flicked on baby blues (max hit 5) | skeptic | none: not a miss, the flick is zero-drain | rule dropped in review |
 | 2026-12-21 | prayer-99 wielded Excalibur (+29/+25) while a Dragon longsword (+69/+71) sat in the bank: ~112k vs ~239k Prayer/h | conductor (A/B) | L1 (better weapon held) | L1 `better-weapon`, per-tick compare (b422aa5ba) |
 | 2026-12-21 | ranged-dragons skipped the Shortbow tier (no phase at Ranged 45-49) and never restocked coins for arrows | runner | L1 (plan coverage: a phase for every level in range) | L1 `coverage-level-gap` (lib/plan-coverage.ts) |
+| 2026-12-21 | ranged-dragons preflight failed 10x in a row at 0 Prayer (no prayer-restore phase) | runner | L1 (plan: a phase restores what a flick needs) + engine (cap identical preflight failures) | preflight cap + lint in progress (retro #9) |
+| 2026-12-21 | witchs-potion promoted from a save that held Burnt meat; 5 failed runs on the real account | runner | L1 (`unsupplied-item`) + promotion gate (smoke from a live copy) | task-author rule (ebfd866da); lint in progress |
