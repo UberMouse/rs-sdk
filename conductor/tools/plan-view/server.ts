@@ -70,7 +70,12 @@ export interface ServerOptions {
     rsWorld?: RsWorldProxy;
     /** Tells whether a bot's engine serves its world feed. */
     feeds?: FeedProbe;
+    /** Fetches an item icon from a bot's engine; the default asks the network. */
+    fetchIcon?: (url: string) => Promise<Response>;
 }
+
+/** Item icons kept, by engine URL: they never change, and the bot panel asks again on every render. */
+const ICON_CACHE_MAX = 2000;
 
 const json = (x: unknown, status = 200) => Response.json(x, { status });
 const bad = (msg: string) => json({ error: msg }, 400);
@@ -296,6 +301,48 @@ export function startServer(opts: ServerOptions): { server: Server; url: string;
         return json(info);
     };
 
+    /**
+     * An item icon, as the bot's engine renders it (`/sprite/item`), served from the page's own
+     * origin: the page is cross-origin isolated, so it can't show the engine's images directly.
+     */
+    const icons = new Map<string, Promise<{ body: ArrayBuffer; type: string } | null>>();
+    const fetchIcon = opts.fetchIcon ?? ((url: string) => fetch(url));
+    const itemIcon = async (url: URL): Promise<Response> => {
+        const bot = botParam(url);
+        const id = Number(url.searchParams.get('id'));
+        const count = Number(url.searchParams.get('count') ?? 1);
+        if (!bot || !Number.isSafeInteger(id) || id < 0 || !Number.isSafeInteger(count) || count < 1)
+            return bad('need bot, id and count');
+        const root = store.botRoot(bot);
+        if (!root) return json({ error: `no bots/${bot}/bot.env in any checkout` }, 404);
+        let origin: string;
+        try {
+            origin = botWorld(bot, root).webOrigin;
+        } catch (e) {
+            return json({ error: errMessage(e) }, 404);
+        }
+        const src = `${origin}/sprite/item/${count > 1 ? `${id}-${count}` : id}.png`;
+        let icon = icons.get(src);
+        if (!icon) {
+            icon = fetchIcon(src).then(
+                async r =>
+                    r.ok ? { body: await r.arrayBuffer(), type: r.headers.get('content-type') ?? 'image/png' } : null,
+                () => null,
+            );
+            if (icons.size >= ICON_CACHE_MAX) icons.delete(icons.keys().next().value!);
+            icons.set(src, icon);
+        }
+        const got = await icon;
+        // A miss is not kept: the engine may only have been down.
+        if (!got) {
+            icons.delete(src);
+            return json({ error: `no icon from ${src}` }, 502);
+        }
+        return new Response(got.body, {
+            headers: { ...ISOLATION_HEADERS, 'Content-Type': got.type, 'Cache-Control': 'max-age=86400' },
+        });
+    };
+
     const server = Bun.serve({
         hostname,
         port: opts.port ?? 7790,
@@ -334,6 +381,7 @@ export function startServer(opts: ServerOptions): { server: Server; url: string;
                 const bot = botParam(new URL(req.url));
                 return bot ? world(bot) : bad('need bot');
             }),
+            '/api/item-icon': loopback(req => itemIcon(new URL(req.url))),
             // It fetches and caches on request: a page rebinding its name to the viewer must not drive it.
             [`${RS_WORLD_PATH}*`]: loopback(req => rsWorld.serve(new URL(req.url).pathname)),
         },

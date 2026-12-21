@@ -214,6 +214,7 @@ describe('Tail', () => {
 
 describe('server', () => {
     let srv: ReturnType<typeof startServer>;
+    const iconFetches: string[] = [];
     beforeAll(() => {
         srv = startServer({
             roots: [root],
@@ -229,6 +230,12 @@ describe('server', () => {
                 async () => false,
                 async () => new Response(null, { status: 404 }),
             ),
+            fetchIcon: async url => {
+                iconFetches.push(url);
+                return url.endsWith('/404.png')
+                    ? new Response('', { status: 404 })
+                    : new Response(new Uint8Array([137, 80, 78, 71]), { headers: { 'content-type': 'image/png' } });
+            },
         });
     });
     afterAll(() => srv.close());
@@ -288,6 +295,27 @@ describe('server', () => {
         expect(await rw.text()).toBe('<html>rs-world</html>');
         expect(rw.headers.get('cross-origin-embedder-policy')).toBe('require-corp');
         expect((await fetch(new URL('/rs-world/nope.js', srv.url))).status).toBe(404);
+    });
+
+    test("item icons come from the bot's engine, kept once fetched, served cross-origin isolated", async () => {
+        mkdirSync(join(root, 'bots/conductor2'), { recursive: true });
+        writeFileSync(join(root, 'bots/conductor2/bot.env'), 'BOT_USERNAME=conductor2\nPASSWORD=pw\n');
+        for (let n = 0; n < 2; n++) {
+            const res = await fetch(new URL('/api/item-icon?bot=conductor2&id=995&count=1000', srv.url));
+            expect(res.status).toBe(200);
+            expect(res.headers.get('content-type')).toBe('image/png');
+            expect(res.headers.get('cross-origin-resource-policy')).toBe('same-origin');
+        }
+        expect(iconFetches).toEqual(['http://localhost:8888/sprite/item/995-1000.png']);
+        await fetch(new URL('/api/item-icon?bot=conductor2&id=1277', srv.url));
+        expect(iconFetches.at(-1)).toBe('http://localhost:8888/sprite/item/1277.png');
+        // A miss is answered, and asked again next time.
+        await get('/api/item-icon?bot=conductor2&id=404', 502);
+        await get('/api/item-icon?bot=conductor2&id=404', 502);
+        expect(iconFetches.filter(u => u.endsWith('/404.png'))).toHaveLength(2);
+        await get('/api/item-icon?bot=conductor2&id=-1', 400);
+        await get('/api/item-icon?bot=conductor2&id=1&count=0', 400);
+        await get('/api/item-icon?bot=nobody&id=1', 404);
     });
 
     test('the live stream follows the newest plan, then its events and its open phase', async () => {

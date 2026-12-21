@@ -645,6 +645,14 @@ export function followed(runs: RunSummary[], bot: string): RunSummary | null {
     return best;
 }
 
+/** An inventory or worn item: its slot is its place in the inventory, or its wear position. */
+export interface HeldItem {
+    slot: number;
+    id: number;
+    name: string;
+    count: number;
+}
+
 /** The live bot as the observer last saw it; what the page's bot panel shows. */
 export interface BotSnapshot {
     /** connecting: no state yet; live: ticks advancing; stale: the last state stopped advancing; offline: no connection. */
@@ -665,9 +673,9 @@ export interface BotSnapshot {
         combatLevel: number;
         inCombat: boolean;
     } | null;
-    inventory: { name: string; count: number }[];
+    inventory: HeldItem[];
     /** Inventory slots in all, used or not. */
     slots: number;
-    equipment: string[];
+    equipment: HeldItem[];
     skills: { name: string; level: number; baseLevel: number; xp: number }[];
 }

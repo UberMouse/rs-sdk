@@ -11,6 +11,7 @@ const state = (): BotWorldState =>
         .skill('Woodcutting', 15, 2500)
         .skill('Stat19', 1, 0)
         .inv('Logs', 3)
+        .equipment({ name: 'Bronze sword', id: 1277 })
         .build();
 
 /** A connection that reports `s`, `ageMs` old, and counts its disconnects. */
@@ -33,7 +34,13 @@ describe('snapshot', () => {
         expect(snap).toMatchObject({ status: 'live', tick: 42, stateAgeMs: 100, slots: 28 });
         expect(snap.player).toMatchObject({ x: 3222, z: 3218, hp: 7, inCombat: true });
         // Logs don't stack: a slot each.
-        expect(snap.inventory).toEqual(Array.from({ length: 3 }, () => ({ name: 'Logs', count: 1 })));
+        expect(snap.inventory.map(i => [i.slot, i.name, i.count])).toEqual([
+            [0, 'Logs', 1],
+            [1, 'Logs', 1],
+            [2, 'Logs', 1],
+        ]);
+        // Worn items keep their slot (the wear position) and id, for the worn equipment tab's icons.
+        expect(snap.equipment).toEqual([{ slot: 0, id: 1277, name: 'Bronze sword', count: 1 }]);
         expect(snap.skills.map(k => k.name)).toEqual(['Woodcutting']);
         expect(snap.skills[0]).toMatchObject({ baseLevel: 15, xp: 2500 });
     });

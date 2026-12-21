@@ -3,6 +3,7 @@
 // the streamed log events with the server's own model functions.
 import {
     applyPhaseEvent,
+    type HeldItem,
     applyRunEvent,
     type BotSnapshot,
     lastEndTags,
@@ -18,6 +19,12 @@ import {
 } from './model';
 import { conditionReads, type PhaseConditions, phaseConditions, planUntil, sourceLine } from './source';
 import type { TaskStatus } from '../../lib/task';
+import { xpForLevel } from '../../lib/xp';
+// The game's own side-panel sprites, on magenta that loadSprites makes transparent.
+import statIcons from '../../../server/content/sprites/staticons.png';
+import statIcons2 from '../../../server/content/sprites/staticons2.png';
+import sideIcons from '../../../server/content/sprites/sideicons.png';
+import wornIcons from '../../../server/content/sprites/wornicons.png';
 import type { BotInfo, LiveEvents, RunReply, SessionsReply } from './server';
 import type { WorldInfo } from './world';
 
@@ -1010,8 +1017,6 @@ function botPanel(): Child[] {
     };
     const label = { live: 'live', stale: 'stale', connecting: 'connecting', offline: 'offline' }[b.status];
     const p = b.player;
-    const slots = [...b.inventory];
-    while (slots.length < b.slots) slots.push({ name: '', count: 0 });
     return [
         title,
         h('div', {}, badge(stMap[b.status], label), b.message ? h('span', { class: 'muted' }, ` ${b.message}`) : null),
@@ -1046,42 +1051,268 @@ function botPanel(): Child[] {
                   ),
               )
             : null,
-        h('div', { class: 'sub-h' }, `Inventory (${b.slots - b.inventory.length} free)`),
+        sideTabs(b),
+    ];
+}
+
+// ---- side tabs: the game's inventory, worn equipment and skills tabs ----
+
+type SideTab = 'skills' | 'inventory' | 'equipment';
+const SIDE_TABS: { tab: SideTab; label: string; icon: number }[] = [
+    { tab: 'skills', label: 'Skills', icon: 1 },
+    { tab: 'inventory', label: 'Inventory', icon: 3 },
+    { tab: 'equipment', label: 'Worn equipment', icon: 4 },
+];
+const SIDE_TAB_KEY = 'plan-view.side-tab';
+let sideTab: SideTab = (() => {
+    const saved = localStorage.getItem(SIDE_TAB_KEY);
+    return SIDE_TABS.some(t => t.tab === saved) ? (saved as SideTab) : 'inventory';
+})();
+function setSideTab(tab: SideTab) {
+    sideTab = tab;
+    localStorage.setItem(SIDE_TAB_KEY, tab);
+    renderBot();
+}
+
+function sideTabs(b: BotSnapshot): Child[] {
+    const caption = {
+        skills: 'Skills',
+        inventory: `Inventory (${b.slots - b.inventory.length} free)`,
+        equipment: 'Worn equipment',
+    }[sideTab];
+    return [
         h(
             'div',
-            { class: 'inv' },
-            slots.map(i =>
-                i.name
-                    ? h(
-                          'div',
-                          { class: 'slot', title: `${i.name} × ${i.count}` },
-                          i.name,
-                          i.count > 1 ? h('span', { class: 'c' }, num(i.count)) : null,
-                      )
-                    : h('div', { class: 'slot blank' }),
+            { class: 'side-tabs', role: 'tablist', 'aria-label': 'Bot tabs' },
+            SIDE_TABS.map(t =>
+                h(
+                    'button',
+                    {
+                        type: 'button',
+                        role: 'tab',
+                        class: `side-tab${t.tab === sideTab ? ' on' : ''}`,
+                        'aria-selected': String(t.tab === sideTab),
+                        'aria-label': t.label,
+                        title: t.label,
+                        onclick: () => setSideTab(t.tab),
+                    },
+                    h('i', { style: `background-position:-${t.icon * 30}px 0`, 'aria-hidden': true }),
+                ),
             ),
         ),
-        b.equipment.length
-            ? [h('div', { class: 'sub-h' }, 'Equipped'), h('div', { class: 'muted' }, b.equipment.join(', '))]
-            : null,
-        b.skills.length
-            ? [
-                  h('div', { class: 'sub-h' }, 'Skills'),
-                  h(
-                      'div',
-                      { class: 'skills' },
-                      b.skills.map(k =>
-                          h(
-                              'span',
-                              { title: `${num(k.xp)} XP` },
-                              k.name,
-                              h('b', {}, k.level === k.baseLevel ? k.baseLevel : `${k.level}/${k.baseLevel}`),
-                          ),
-                      ),
-                  ),
-              ]
-            : null,
+        h('div', { class: 'sub-h' }, caption),
+        sideTab === 'skills'
+            ? b.skills.length
+                ? skillTab(b.skills)
+                : h('p', { class: 'muted' }, 'No skills reported.')
+            : sideTab === 'inventory'
+              ? inventoryTab(b)
+              : equipmentTab(b.equipment),
     ];
+}
+
+/**
+ * The stack size an icon is drawn for: items like coins and arrows change model with their stack,
+ * at these counts. Bucketing keeps a stack that changes every tick from asking for a new icon.
+ */
+const ICON_COUNTS = [10_000, 1_000, 250, 100, 25, 5, 4, 3, 2];
+const iconCount = (n: number) => ICON_COUNTS.find(c => n >= c) ?? 1;
+
+/** A stack's count as the game prints it: yellow, then white thousands, then green millions. */
+function stackLabel(n: number): HTMLElement {
+    if (n < 100_000) return h('span', { class: 'stack' }, n);
+    if (n < 10_000_000) return h('span', { class: 'stack k' }, `${Math.floor(n / 1000)}K`);
+    return h('span', { class: 'stack m' }, `${Math.floor(n / 1_000_000)}M`);
+}
+
+function itemIcon(i: HeldItem): Child[] {
+    const src = `/api/item-icon?${q({ bot: bot ?? '', id: String(i.id), count: String(iconCount(i.count)) })}`;
+    return [
+        h('img', {
+            src,
+            alt: i.name,
+            width: 32,
+            height: 32,
+            draggable: 'false',
+            // No icon (the engine is down, or serves none): the item's name stands in.
+            onerror: (ev: Event) => (ev.target as Element).replaceWith(h('span', { class: 'item-name' }, i.name)),
+        }),
+        i.count > 1 ? stackLabel(i.count) : null,
+    ];
+}
+
+const itemTip = (i: HeldItem) => (i.count > 1 ? `${i.name}\n${num(i.count)}` : i.name);
+
+function inventoryTab(b: BotSnapshot): HTMLElement {
+    const bySlot = new Map(b.inventory.map(i => [i.slot, i]));
+    return h(
+        'div',
+        { class: 'rs-panel inv-tab' },
+        Array.from({ length: b.slots }, (_, slot) => {
+            const i = bySlot.get(slot);
+            return i
+                ? h('div', { class: 'inv-slot', 'data-tip': itemTip(i) }, itemIcon(i))
+                : h('div', { class: 'inv-slot' });
+        }),
+    );
+}
+
+/** Wear positions as the worn equipment tab lays them out, and each slot's empty-slot icon. */
+const WORN: Record<number, { area: string; icon: number }> = {
+    0: { area: 'head', icon: 0 },
+    1: { area: 'cape', icon: 1 },
+    2: { area: 'neck', icon: 2 },
+    3: { area: 'weapon', icon: 3 },
+    4: { area: 'body', icon: 5 },
+    5: { area: 'shield', icon: 6 },
+    7: { area: 'legs', icon: 7 },
+    9: { area: 'hands', icon: 8 },
+    10: { area: 'feet', icon: 9 },
+    12: { area: 'ring', icon: 4 },
+    13: { area: 'ammo', icon: 10 },
+};
+const WORN_ICON = 32;
+
+function equipmentTab(equipment: HeldItem[]): HTMLElement {
+    const bySlot = new Map(equipment.map(i => [i.slot, i]));
+    const other = equipment.filter(i => !WORN[i.slot]);
+    return h(
+        'div',
+        { class: 'rs-panel worn-tab' },
+        h(
+            'div',
+            { class: 'worn' },
+            Object.entries(WORN).map(([slot, { area, icon }]) => {
+                const i = bySlot.get(Number(slot));
+                return h(
+                    'div',
+                    { class: 'worn-slot', style: `grid-area:${area}`, 'data-tip': i ? itemTip(i) : null },
+                    i
+                        ? itemIcon(i)
+                        : h('i', {
+                              class: 'worn-empty',
+                              style: `background-position:-${(icon % 4) * WORN_ICON}px -${Math.floor(icon / 4) * WORN_ICON}px`,
+                              'aria-label': `${area}: empty`,
+                          }),
+                );
+            }),
+        ),
+        other.length ? h('div', { class: 'item-name' }, other.map(i => i.name).join(', ')) : null,
+    );
+}
+
+// ---- skills tab ----
+
+type Skill = BotSnapshot['skills'][number];
+const TOTAL = 'Total level';
+/**
+ * The skills tab's grid, row by row, as the game lays it out: its icon sheet's rows are the
+ * tab's columns. Skills it doesn't name follow the total.
+ */
+const SKILL_TAB = [
+    ['Attack', 'Hitpoints', 'Mining'],
+    ['Strength', 'Agility', 'Smithing'],
+    ['Defence', 'Herblore', 'Fishing'],
+    ['Ranged', 'Thieving', 'Cooking'],
+    ['Prayer', 'Crafting', 'Firemaking'],
+    ['Magic', 'Fletching', 'Woodcutting'],
+    ['Runecraft', 'Slayer', TOTAL],
+];
+const ICON = 25;
+/** A skill's icon: its sheet (staticons or staticons2) and pixel offset. */
+function skillIcon(name: string): { sheet: 1 | 2; x: number; y: number } | null {
+    if (name === 'Runecraft') return { sheet: 2, x: 0, y: 0 };
+    if (name === 'Slayer') return { sheet: 2, x: ICON, y: 0 };
+    for (const [row, names] of SKILL_TAB.slice(0, 6).entries()) {
+        const col = names.indexOf(name);
+        if (col >= 0) return { sheet: 1, x: row * ICON, y: col * ICON };
+    }
+    return null;
+}
+
+function skillTip(k: Skill): string {
+    const lines = [`${k.name}`, `XP: ${num(k.xp)}`];
+    if (k.baseLevel < 99) {
+        const next = xpForLevel(k.baseLevel + 1);
+        lines.push(`Next level at: ${num(next)}`, `Remaining XP: ${num(Math.max(0, next - k.xp))}`);
+    }
+    return lines.join('\n');
+}
+
+function skillCell(k: Skill): HTMLElement {
+    const icon = skillIcon(k.name);
+    return h(
+        'div',
+        { class: 'sk', 'data-tip': skillTip(k), 'aria-label': `${k.name} level ${k.level} of ${k.baseLevel}` },
+        h('i', {
+            class: `sk-icon${icon?.sheet === 2 ? ' s2' : ''}`,
+            style: icon ? `background-position:-${icon.x}px -${icon.y}px` : null,
+            'aria-hidden': true,
+        }),
+        h(
+            'span',
+            { class: 'sk-lv', 'aria-hidden': true },
+            h('b', { class: 'cur' }, k.level),
+            h('b', { class: 'slash' }, '/'),
+            h('b', { class: 'base' }, k.baseLevel),
+        ),
+    );
+}
+
+/** The bot's skills laid out like the game's skills tab. */
+function skillTab(skills: Skill[]): HTMLElement {
+    const byName = new Map(skills.map(k => [k.name, k]));
+    const placed = new Set(SKILL_TAB.flat());
+    const total = h(
+        'div',
+        {
+            class: 'sk sk-total',
+            'data-tip': `${TOTAL}\nTotal XP: ${num(skills.reduce((n, k) => n + k.xp, 0))}`,
+        },
+        h('span', {}, `${TOTAL}:`),
+        h(
+            'span',
+            {},
+            skills.reduce((n, k) => n + k.baseLevel, 0),
+        ),
+    );
+    const cell = (name: string) => {
+        if (name === TOTAL) return total;
+        const k = byName.get(name);
+        return k ? skillCell(k) : h('div', { class: 'sk sk-none' });
+    };
+    return h(
+        'div',
+        { class: 'rs-panel skill-tab' },
+        SKILL_TAB.flat().map(cell),
+        skills.filter(k => !placed.has(k.name)).map(skillCell),
+    );
+}
+
+/** Puts the side-panel sprite sheets in CSS variables with their magenta made transparent. */
+function loadSprites() {
+    for (const [prop, src] of [
+        ['--staticons', statIcons],
+        ['--staticons2', statIcons2],
+        ['--sideicons', sideIcons],
+        ['--wornicons', wornIcons],
+    ] as const) {
+        const img = new Image();
+        img.addEventListener('load', () => {
+            const c = document.createElement('canvas');
+            c.width = img.naturalWidth;
+            c.height = img.naturalHeight;
+            const g = c.getContext('2d');
+            if (!g) return;
+            g.drawImage(img, 0, 0);
+            const d = g.getImageData(0, 0, c.width, c.height);
+            const p = d.data;
+            for (let i = 0; i < p.length; i += 4) if (p[i] === 255 && p[i + 1] === 0 && p[i + 2] === 255) p[i + 3] = 0;
+            g.putImageData(d, 0, 0);
+            document.documentElement.style.setProperty(prop, `url(${c.toDataURL()})`);
+        });
+        img.src = src;
+    }
 }
 
 // ---- source ----
@@ -1323,6 +1554,7 @@ const botOption = (b: BotInfo) =>
 
 async function init() {
     initTip();
+    loadSprites();
     $('follow').addEventListener('click', () => setFollow(!follow));
     worldOpen = readWorldOpen();
     $('world-toggle').addEventListener('click', () => setWorldOpen(!worldOpen));

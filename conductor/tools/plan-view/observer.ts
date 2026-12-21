@@ -5,7 +5,7 @@ import type { BotSDK } from '../../../sdk/index';
 import type { BotWorldState } from '../../../sdk/types';
 import { connectSdk, disconnectQuietly, loadBotEnv } from '../../lib/env';
 import { errMessage, INVENTORY_SLOTS } from '../../lib/util';
-import type { BotSnapshot } from './model';
+import type { BotSnapshot, HeldItem } from './model';
 
 const POLL_MS = 1000;
 const RETRY_MS = 5000;
@@ -44,15 +44,22 @@ export function snapshot(
             combatLevel: p.combatLevel,
             inCombat: p.combat.inCombat,
         },
-        inventory: (s?.inventory ?? []).map(i => ({ name: i.name, count: i.count })),
+        inventory: (s?.inventory ?? []).map(item),
         slots: INVENTORY_SLOTS,
-        equipment: (s?.equipment ?? []).map(i => i.name),
+        equipment: (s?.equipment ?? []).map(item),
         // Stat19 is the unused slot in this revision's skill list (rev 291 made Stat18 Slayer).
         skills: (s?.skills ?? [])
             .filter(k => !/^Stat\d+$/.test(k.name))
             .map(k => ({ name: k.name, level: k.level, baseLevel: k.baseLevel, xp: k.experience })),
     };
 }
+
+const item = (i: { slot: number; id: number; name: string; count: number }): HeldItem => ({
+    slot: i.slot,
+    id: i.id,
+    name: i.name,
+    count: i.count,
+});
 
 type Listener = (s: BotSnapshot) => void;
 

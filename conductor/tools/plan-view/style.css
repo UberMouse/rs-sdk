@@ -739,40 +739,244 @@ details.params pre {
     height: 100%;
     background: var(--good);
 }
-.inv {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 3px;
+/* Side tabs: the game's own side panel, its tab buttons and stone texture. */
+.side-tabs {
+    display: flex;
+    gap: 2px;
+    margin-top: 12px;
 }
-.slot {
-    border: 1px solid var(--grid);
-    border-radius: 5px;
-    padding: 3px 5px;
+.side-tab {
+    width: 38px;
+    height: 36px;
+    padding: 0;
+    display: grid;
+    place-items: center;
+    background: linear-gradient(#4f463a, #3b342a);
+    border: 1px solid #1d1913;
+    border-bottom: none;
+    border-radius: 6px 6px 0 0;
+    box-shadow: inset 1px 1px 0 rgb(255 255 255 / 0.12);
+    cursor: pointer;
+}
+.side-tab:hover {
+    background: linear-gradient(#5d5345, #463d31);
+}
+.side-tab.on {
+    background: linear-gradient(#8a3324, #5e1f14);
+}
+.side-tab:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+}
+.side-tab i {
+    width: 30px;
+    height: 30px;
+    background-image: var(--sideicons);
+    background-repeat: no-repeat;
+    image-rendering: pixelated;
+}
+.side-tabs + .sub-h {
+    margin-top: 4px;
+}
+.rs-panel {
+    padding: 5px;
+    background: #3e3529 url('../../../server/content/sprites/invback.png') center / cover;
+    border: 2px solid #1d1913;
+    border-radius: 6px;
+    box-shadow: inset 0 0 0 1px #5d5446;
+    font: 700 13px/1 Arial, Helvetica, sans-serif;
+    color: #ff0;
+    text-shadow: 1px 1px 0 #000;
+    user-select: none;
+}
+.rs-panel img {
+    display: block;
+    image-rendering: pixelated;
+}
+/* An item's stack count, top left, as the game prints it. */
+.rs-panel .stack {
+    position: absolute;
+    top: 1px;
+    left: 2px;
     font-size: 11px;
-    min-height: 34px;
-    background: var(--surface-2);
+    pointer-events: none;
+}
+.rs-panel .stack.k {
+    color: #fff;
+}
+.rs-panel .stack.m {
+    color: #0f8;
+}
+.rs-panel .item-name {
+    font-size: 10px;
+    font-weight: 400;
+    line-height: 1.1;
+    color: #ff981f;
+    text-align: center;
     overflow: hidden;
 }
-.slot.blank {
-    background: transparent;
-}
-.slot .c {
-    display: block;
-    color: var(--muted);
-    font-variant-numeric: tabular-nums;
-}
-.skills {
+/* Inventory: 4 by 7, the items straight on the stone. */
+.inv-tab {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 2px 16px;
-    font-size: 12px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 2px 4px;
+    padding: 8px;
 }
-.skills span {
+.inv-slot {
+    position: relative;
+    height: 36px;
+    display: grid;
+    place-items: center;
+    border-radius: 3px;
+}
+.inv-slot[data-tip]:hover {
+    background: rgb(255 255 255 / 0.08);
+}
+/* Worn equipment: the slots in the game's figure, joined by its lines. */
+.worn-tab {
+    padding: 12px 8px;
+}
+.worn {
+    --cell: 40px;
+    --gap-x: 18px;
+    --gap-y: 8px;
+    --line: #241e16;
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(3, var(--cell));
+    grid-template-rows: repeat(5, var(--cell));
+    gap: var(--gap-y) var(--gap-x);
+    grid-template-areas:
+        '. head .'
+        'cape neck ammo'
+        'weapon body shield'
+        '. legs .'
+        'hands feet ring';
+    justify-content: center;
+    width: max-content;
+    margin: 0 auto;
+}
+.worn::before,
+.worn::after {
+    content: '';
+    position: absolute;
+    z-index: 0;
+    pointer-events: none;
+}
+/* Down the middle, head to feet. */
+.worn::before {
+    left: calc(var(--cell) * 1.5 + var(--gap-x) - 1px);
+    top: calc(var(--cell) / 2);
+    width: 2px;
+    height: calc(4 * (var(--cell) + var(--gap-y)));
+    background: var(--line);
+}
+/* Across rows 2, 3 and 5. */
+.worn::after {
+    left: calc(var(--cell) / 2);
+    right: calc(var(--cell) / 2);
+    top: 0;
+    bottom: 0;
+    background:
+        linear-gradient(var(--line), var(--line)) 0 calc(var(--cell) * 1.5 + var(--gap-y) - 1px) / 100% 2px no-repeat,
+        linear-gradient(var(--line), var(--line)) 0 calc(var(--cell) * 2.5 + 2 * var(--gap-y) - 1px) / 100% 2px no-repeat,
+        linear-gradient(var(--line), var(--line)) 0 calc(var(--cell) * 4.5 + 4 * var(--gap-y) - 1px) / 100% 2px no-repeat;
+}
+.worn-slot {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    background: linear-gradient(#5b5143, #463d31);
+    border: 1px solid #1d1913;
+    border-radius: 4px;
+    box-shadow:
+        inset 1px 1px 0 rgb(255 255 255 / 0.12),
+        inset -1px -1px 0 rgb(0 0 0 / 0.35);
+}
+.worn-slot[data-tip]:hover {
+    background: linear-gradient(#6a5f4f, #534839);
+}
+.worn-empty {
+    width: 32px;
+    height: 32px;
+    background-image: var(--wornicons);
+    background-repeat: no-repeat;
+    image-rendering: pixelated;
+    opacity: 0.55;
+}
+.worn-tab > .item-name {
+    margin-top: 8px;
+}
+/* Skills: 3 by 7 stone buttons. */
+.skill-tab {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 2px;
+}
+.sk {
     display: flex;
-    justify-content: space-between;
+    align-items: center;
+    gap: 2px;
+    height: 32px;
+    padding: 0 4px 0 2px;
+    background: linear-gradient(#5b5143, #463d31);
+    border: 1px solid #221d16;
+    border-radius: 3px;
+    box-shadow:
+        inset 1px 1px 0 rgb(255 255 255 / 0.12),
+        inset -1px -1px 0 rgb(0 0 0 / 0.35);
+    cursor: default;
 }
-.skills b {
+.sk:hover {
+    background: linear-gradient(#6a5f4f, #534839);
+}
+.sk-none {
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+}
+.sk-icon {
+    flex: none;
+    width: 25px;
+    height: 25px;
+    background-image: var(--staticons);
+    background-repeat: no-repeat;
+    image-rendering: pixelated;
+}
+.sk-icon.s2 {
+    background-image: var(--staticons2);
+}
+/* Current level over the base one, split by a slash, as the game draws them. */
+.sk-lv {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr 1fr;
+    height: 26px;
     font-variant-numeric: tabular-nums;
+}
+.sk-lv b {
+    font-weight: inherit;
+    grid-area: 1 / 1;
+    text-align: center;
+}
+.sk-lv .slash {
+    grid-area: 1 / 1 / 3 / 3;
+    align-self: center;
+    font-size: 15px;
+}
+.sk-lv .base {
+    grid-area: 2 / 2;
+    align-self: end;
+}
+.sk-total {
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    padding: 0 2px;
+    font-size: 11px;
+    text-align: center;
 }
 
 /* Source */
