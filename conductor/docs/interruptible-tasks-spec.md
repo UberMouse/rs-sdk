@@ -58,6 +58,7 @@ parsed `RESULT` line, plus stdout/stderr for failure messages.
 parallel (default 3), and prints a table: file, pass/fail, seconds; exit 0 only if all pass.
 
 ### Acceptance criteria
+
 - [ ] `bun run test:integration woodcutting` passes on the local stack. The woodcutting smoke
       spawns a bot at Lumbridge trees with a bronze axe and Woodcutting 1, runs the
       `woodcutting` task via `run-task.ts` with `--until xp:Woodcutting:25 --until minutes:2`,
@@ -96,6 +97,7 @@ coverage: `bot.dropItem` (item leaves inventory, appears on the ground) and
 level, is dismissed and the next action runs).
 
 ### Acceptance criteria
+
 - [ ] One `*.itest.ts` per catalog task, each asserting an observed game effect.
 - [ ] `dropItem` and `dismissBlockingUI` integration tests exist and assert observed effects.
 - [ ] `conductor/docs/integration-baseline.md` records the first full `bun run test:integration`
@@ -112,12 +114,12 @@ level, is dismissed and the next action runs).
 ```ts
 type Op<T> = Generator<Command, T, unknown>;
 type Command =
-  | { type: 'send'; action: BotAction }            // resumes with ActionResult
-  | { type: 'wait'; label: string; until: (s: BotWorldState) => boolean; ticks: number } // WaitResult
-  | { type: 'scan'; radius?: number }              // NearbyLoc[]
-  | { type: 'call'; label: string; run: () => Promise<unknown> } // legacy escape hatch
-  | { type: 'log'; msg: string; data?: Record<string, unknown> }
-  | { type: 'screenshot'; label: string };         // string | null
+    | { type: 'send'; action: BotAction } // resumes with ActionResult
+    | { type: 'wait'; label: string; until: (s: BotWorldState) => boolean; ticks: number } // WaitResult
+    | { type: 'scan'; radius?: number } // NearbyLoc[]
+    | { type: 'call'; label: string; run: () => Promise<unknown> } // legacy escape hatch
+    | { type: 'log'; msg: string; data?: Record<string, unknown> }
+    | { type: 'screenshot'; label: string }; // string | null
 type WaitResult = { kind: 'met' | 'timeout'; state: BotWorldState };
 ```
 
@@ -130,6 +132,7 @@ with the next published state), `send(action)`, `scan(radius)`, `call(run)`, `lo
 
 `interpret(op, { driver, guards, onTick })` runs an op to completion and returns
 `{ kind: 'returned', value } | { kind: 'aborted', by: guardName } | { kind: 'cancelled', reason }`:
+
 - `send`/`scan`/`call`/`log`/`screenshot` forward to the driver; the result is passed back into
   the generator.
 - `wait`: checks immediately, then on every `nextTick()`, in order: (1) `onTick(state)` (the
@@ -159,6 +162,7 @@ every command is appended to a `commands` log; `send` answers from `opts.respond
 success; `now()` derives from the tick (`tick * TICK_MS`).
 
 ### Acceptance criteria
+
 - [ ] Unit tests (TimelineDriver, no server) cover: send result threaded back; wait met /
       timeout by tick budget; guard abort runs the op's `finally` (including a cleanup `send`)
       then the guard op; guard suspend resumes the same wait; `onTick` cancel; nested `yield*`
@@ -192,6 +196,7 @@ legacy `call` steps, which can't be cancelled). `TaskResult` and the NDJSON even
 they are.
 
 ### Acceptance criteria
+
 - [ ] Engine unit tests with TimelineDriver + in-memory sinks cover: a generator step's wait is
       aborted by low HP mid-wait and the low-HP guard runs; a level-up dialog during a wait is
       dismissed (suspend) and the wait completes; death mid-wait fails the run; a `minutes`/`xp`
@@ -219,6 +224,7 @@ they are.
   guard-episode state held by the engine, reset when the guard's `when` is false).
 
 ### Acceptance criteria
+
 - [ ] Unit tests: streak counters reset when their step stops applying and not otherwise;
       typed memory compiles without casts in a sample task; `allow: ['dialog']` lets a task
       drive a dialog without the guard dismissing it; guard episode counters (low-HP eats,
@@ -244,6 +250,7 @@ they are.
   returns `{ result, commands, steps }`.
 
 ### Acceptance criteria
+
 - [ ] Builders produce states the engine accepts; a test using them type-checks with no casts.
 - [ ] `simulate` drives a minimal generator task end to end in a unit test.
 - [ ] The capture tool works against a fixture bot (manual check recorded in the report).
@@ -261,6 +268,7 @@ a task-level "under attack while skilling" policy; typed memory; streak counters
 of `Date.now()`. Behaviour (params, description, outcomes, fail reasons) stays the same.
 
 ### Acceptance criteria
+
 - [ ] Unit tests (simulate + builders): chop success; tree felled by another player; low HP
       mid-chop aborts the chop and eats; full inventory with `onFull` drop and stop; area
       depleted after the give-up budget; under attack with auto-retaliate off fails.
@@ -280,6 +288,7 @@ integration smoke required. Lens criteria flag: `await` in task steps, `Date.now
 logic, side effects in `when`, `ctx.memory` casts, missing unit tests.
 
 ### Acceptance criteria
+
 - [ ] A task-author following only these docs would write a woodcutting-style task with tests.
 - [ ] No doc still recommends `waitUnlessThreatened`, `expectDialog` or counters reset in
       `when`.
@@ -295,6 +304,7 @@ explicit loop steps, not side effects in wait predicates). Port the `pickup`, `f
 `fletching` tasks to generator steps on these ops.
 
 ### Acceptance criteria
+
 - [ ] Each op has unit tests and an integration test (parity with the `bot.*` method on the same
       fixture where both exist).
 - [ ] The three tasks have unit tests and pass their smokes; behaviour unchanged.
@@ -308,6 +318,7 @@ Port mining's rock interaction (by loc id) and `bot.attack` as ops; port both ta
 (combat's fight waiting becomes a wait with guards; its own eat step stays a task step).
 
 ### Acceptance criteria
+
 - [ ] Op unit + integration tests; task unit tests; smokes pass; behaviour unchanged;
       `task-review` done.
 
@@ -319,6 +330,7 @@ Port mining's rock interaction (by loc id) and `bot.attack` as ops; port both ta
 open/close pairs use `try/finally` so an abort closes the interface. Port both tasks.
 
 ### Acceptance criteria
+
 - [ ] An abort mid-bank closes the bank (unit test via `finally`).
 - [ ] Op unit + integration tests; task unit tests; smokes pass; `task-review` done.
 
@@ -329,6 +341,7 @@ open/close pairs use `try/finally` so an abort closes the interface. Port both t
 Port `smithAtAnvil` and furnace smelting as ops; port the smithing task.
 
 ### Acceptance criteria
+
 - [ ] Op unit + integration tests; task unit tests; both smithing smokes pass; `task-review` done.
 
 ## Task 13 — `walkTo` op
@@ -340,6 +353,7 @@ Port `bot.walkTo` with its door handling and partial-path logic from `sdk/action
 `walkTo` in tasks and `area.ts`.
 
 ### Acceptance criteria
+
 - [ ] Unit tests port the cases in `sdk/test/walkto-partial-path.test.ts` and
       `walkto-tolerance.test.ts` to TimelineDriver.
 - [ ] Integration tests: a door on the route (Lumbridge castle / a gate), stairs or a level
@@ -355,6 +369,7 @@ Remove `bot` and `sdk` from `TaskContext`, the `call` command, legacy `async run
 `waitUnlessThreatened`/`isThreatened`-based waiting, once no task uses them.
 
 ### Acceptance criteria
+
 - [ ] `TaskContext` has no `bot`/`sdk`; no `call` anywhere; all tasks are generator steps.
 - [ ] Full unit suite and full `bun run test:integration` pass; baseline doc updated.
 
@@ -370,6 +385,7 @@ Measure the per-tick state size on a real run first and record the numbers in th
 that differs from the recording (or "no divergence").
 
 ### Acceptance criteria
+
 - [ ] A recorded smoke run replays with no divergence against unchanged code.
 - [ ] A deliberate change to a task's decision (unit fixture) is reported as a divergence at the
       right tick.

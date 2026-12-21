@@ -35,7 +35,7 @@ only after Task 1 lands.
 ### Acceptance criteria
 
 - [ ] A test decodes a version-9 save built byte for byte from the engine's writer (levels, inventory, position as
-  for version 8) and verifies its CRC; a version-8 save still decodes and verifies; a version-10 save is refused.
+      for version 8) and verifies its CRC; a version-8 save still decodes and verifies; a version-10 save is refused.
 - [ ] The library saves in `conductor/saves/` still pass whatever check `library.ts`/`load.ts` runs on them (run it).
 - [ ] No smoke test needs the new engine; say which smoke you ran against the running (old) engine, if any.
 

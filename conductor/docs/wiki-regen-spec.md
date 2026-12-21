@@ -50,11 +50,11 @@ what `bun run world` generates, if it changes), tests in `wiki/world/test/`, and
 ### Acceptance criteria
 
 - [ ] `bun run world` regenerates world.json, the world pages and the npc, shop and item pages; a second run
-  changes nothing.
+      changes nothing.
 - [ ] `bun wiki/world/build.ts --check` fails, naming the file, when an npc, shop or item page is edited, deleted, or
-  an extra `.md` is added to their folders; passes on the committed tree.
+      an extra `.md` is added to their folders; passes on the committed tree.
 - [ ] A unit test pins the check on a small fixture (a stale page, a missing page, an extra page), and that items
-  reads the npc pages from the in-memory step (not disk).
+      reads the npc pages from the in-memory step (not disk).
 - [ ] `bun wiki/generate-<x>.ts` alone still writes its pages.
 - [ ] The page diff in the commit equals a run of the pre-change generators on the same tree (say how you checked).
 - [ ] Docs (`wiki/world/README.md`, `CLAUDE.md` if needed) say what `bun run world` now generates; every claim true.

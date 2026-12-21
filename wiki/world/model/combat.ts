@@ -20,6 +20,20 @@ export const MELEE_STYLE_BONUS: Record<MeleeStyle, { attack: number; strength: n
     controlled: { attack: 1, strength: 1, defence: 1 },
 };
 
+/** A ranged damage style, by its `^style_ranged_*` constant. */
+export type RangedStyle = 'accurate' | 'rapid' | 'longrange';
+
+/**
+ * Each ranged style's bonus to the effective ranged level and to the effective defence: combat.rs2
+ * `combat_get_damagestyle_bonuses` (accurate +3 ranged, longrange +3 defence, rapid none). Rapid also shortens the swing
+ * by a tick (player_ranged.rs2:19-21).
+ */
+export const RANGED_STYLE_BONUS: Record<RangedStyle, { ranged: number; defence: number }> = {
+    accurate: { ranged: 3, defence: 0 },
+    rapid: { ranged: 0, defence: 0 },
+    longrange: { ranged: 0, defence: 3 },
+};
+
 /** The proc that pays each damage style its XP. */
 export const XP_SOURCE = { file: 'skill_combat/scripts/combat.rs2', proc: '[proc,give_combat_experience]' };
 
@@ -147,10 +161,12 @@ export function expectedSwings(swing: Swing, hp: number): number {
 
 /** Hitpoints' XP rate per 100 of damage*10, for every style (combat.rs2:168). */
 const HITPOINTS_XP_RATE = 133;
-/** The rate per 100 for accurate, aggressive and defensive melee, to the one skill the style trains (combat.rs2:146-151). */
+/** The rate per 100 for accurate, aggressive and defensive melee and for accurate and rapid ranged, to the one skill the style trains (combat.rs2:146-151,154). */
 const STYLE_XP_RATE = 400;
 /** The rate per 100 for controlled melee, to each of Attack, Strength and Defence; written apart from Hitpoints' (combat.rs2:152-154). */
 const CONTROLLED_XP_RATE = 133;
+/** The rate per 100 for long range, to each of Ranged and Defence (combat.rs2:155-157), and for a normal spell to Magic (:158-159). */
+const SPLIT_XP_RATE = 200;
 
 /**
  * The XP, in the script's tenths before the XP_RATE multiplier (model/server.ts), one hit of `damage` pays at `rate`
@@ -171,24 +187,38 @@ export function hitpointsXpPerKill(swing: Swing, hp: number, multiplier: number)
     return perKill(swing, hp, d => hitXp(d, HITPOINTS_XP_RATE, multiplier));
 }
 
+/** A damage style's `^style_<kind>_<style>` constant, and the XP rate per 100 it pays each skill it trains. */
+export type DamageStyle =
+    | { kind: 'melee'; style: MeleeStyle }
+    | { kind: 'ranged'; style: RangedStyle }
+    | { kind: 'magic'; style: 'normal' };
+
+function styleRate({ kind, style }: DamageStyle): number {
+    if (kind === 'melee') return style === 'controlled' ? CONTROLLED_XP_RATE : STYLE_XP_RATE;
+    if (kind === 'ranged') return style === 'longrange' ? SPLIT_XP_RATE : STYLE_XP_RATE;
+    return SPLIT_XP_RATE;
+}
+
 /**
- * The expected XP a kill pays the skills a melee style trains, in tenths before XP_RATE (Hitpoints apart:
- * hitpointsXpPerKill): accurate, aggressive and defensive pay `scale(400, 100, damage*10)` to the one skill
- * STYLE_SKILLS gives them (Attack, Strength or Defence); controlled pays `scale(133, 100, ...)` to each of its three
- * (combat.rs2:146-155). With the capped damage summing to the NPC's HP, a single-skill style pays 40·hp at a
- * multiplier of 1000, whatever the accuracy.
+ * The expected XP a kill pays the skills a damage style trains, in tenths before XP_RATE (Hitpoints apart:
+ * hitpointsXpPerKill): accurate, aggressive and defensive melee, and accurate and rapid ranged, pay
+ * `scale(400, 100, damage*10)` to the one skill STYLE_SKILLS gives them; controlled pays `scale(133, 100, ...)` to
+ * each of its three, long range and a normal spell `scale(200, 100, ...)` to each of theirs (combat.rs2:146-165).
+ * With the capped damage summing to the NPC's HP, a single-skill style pays 40·hp at a multiplier of 1000, whatever
+ * the accuracy.
  */
 export function styleXpPerKill(
-    style: MeleeStyle,
+    style: MeleeStyle | DamageStyle,
     swing: Swing,
     hp: number,
     multiplier: number,
 ): Partial<Record<Skill, number>> {
-    const skills = STYLE_SKILLS.get(`^style_melee_${style}`);
-    if (!skills?.length) throw new Error(`${XP_SOURCE.file} gives ^style_melee_${style} no skill`);
-    const rate = style === 'controlled' ? CONTROLLED_XP_RATE : STYLE_XP_RATE;
-    const each = perKill(swing, hp, d => hitXp(d, rate, multiplier));
-    return Object.fromEntries(skills.map(s => [s, each]));
+    const s: DamageStyle = typeof style === 'string' ? { kind: 'melee', style } : style;
+    const key = `^style_${s.kind}_${s.style}`;
+    const skills = STYLE_SKILLS.get(key);
+    if (!skills?.length) throw new Error(`${XP_SOURCE.file} gives ${key} no skill`);
+    const each = perKill(swing, hp, d => hitXp(d, styleRate(s), multiplier));
+    return Object.fromEntries(skills.map(sk => [sk, each]));
 }
 
 /** The base levels the combat level is taken from. */

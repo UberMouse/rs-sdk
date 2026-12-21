@@ -161,6 +161,27 @@ describe('XP per kill: each hit truncated (combat.rs2:147-168)', () => {
         expect(Object.keys(xp).sort()).toEqual(['attack', 'defence', 'strength']);
         expect(xp.attack).toBeCloseTo(52.25, 9);
     });
+
+    test('ranged pays 4 a point to Ranged (accurate, rapid), long range 2 to each of Ranged and Defence (combat.rs2:155-157)', () => {
+        const swing = { hit: 0.6, max: 4 };
+        // Any split of 4 into smaller hits sums to 40 x 4 = 160 tenths at 400 per 100, 80 each at 200.
+        expect(styleXpPerKill({ kind: 'ranged', style: 'accurate' }, swing, 4, 1000)).toEqual({
+            ranged: expect.closeTo(160, 9),
+        });
+        expect(styleXpPerKill({ kind: 'ranged', style: 'rapid' }, swing, 4, 1000)).toEqual({
+            ranged: expect.closeTo(160, 9),
+        });
+        expect(styleXpPerKill({ kind: 'ranged', style: 'longrange' }, swing, 4, 1000)).toEqual({
+            ranged: expect.closeTo(80, 9),
+            defence: expect.closeTo(80, 9),
+        });
+    });
+
+    test('a normal spell pays 2 a point to Magic (combat.rs2:158-159)', () => {
+        expect(styleXpPerKill({ kind: 'magic', style: 'normal' }, { hit: 0.6, max: 4 }, 4, 1000)).toEqual({
+            magic: expect.closeTo(80, 9),
+        });
+    });
 });
 
 describe('combatLevel (combat_level.rs2:1-10)', () => {

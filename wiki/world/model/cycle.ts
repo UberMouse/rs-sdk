@@ -429,8 +429,10 @@ export function cycle({ gather, sink, items, food: named, loot, boneXp, uncalibr
         if (!items(c.obj).stackable) throw new ModelError(`the supply ${c.obj} is not stackable: not modelled`);
     if (withdraw !== undefined && items(withdraw).stackable)
         throw new ModelError(`withdrawing the stackable ${withdraw} is not modelled`);
-    const supplySlots = new Set([...source.consumes, ...stepSupplies].map(c => c.obj).filter(o => items(o).stackable))
-        .size;
+    // A worn supply (a quiver's arrows) is in no inventory slot.
+    const supplySlots = new Set(
+        [...source.consumes, ...stepSupplies].map(c => c.obj).filter(o => items(o).stackable && !items(o).wearable),
+    ).size;
     const stackable = new Set(
         [...source.products, ...runs.flatMap(r => r.m.products)].map(x => x.obj).filter(o => items(o).stackable),
     );

@@ -38,19 +38,19 @@ helpers), `conductor/test/lib/plan.test.ts` (the `the view` describe block).
 
 Add to `PlanView`, each documented in its doc comment:
 
-| Member | Meaning |
-| --- | --- |
-| `x`, `z`, `floor` | the player's `worldX`, `worldZ`, `level`; `0` in a state with no player |
-| `within(spot)` | `spot` is `{ x, z, radius?, tolerance?, level? }` (an `area` or an `at` param as tasks take them). True when the Chebyshev distance to `(x, z)` is at most `radius ?? tolerance ?? 0` and, when `level` is given, the floor equals it. False with no player |
-| `held(item)` | count in the pack plus worn, `item` as `inv` takes it (the count `shortNeeds` computes; share the code) |
-| `worn(item)` | count worn only |
-| `npcs(name, within?)` | number of `state.nearbyNpcs` whose name matches (`name` a string for an exact name, case-insensitive, or a RegExp), at most `within` tiles away by their `distance` when given |
-| `locs(name, within?)`, `ground(item, within?)` | the same over `state.nearbyLocs` and the ground items |
-| `said(pattern, sinceTicks?)` | whether a line of a recent dialog page, a whole page joined with single spaces, the open dialog's text, or a game message (not player chat) matches. With `sinceTicks`, only entries whose `tick` is within that many ticks of `state.tick` |
-| `lastDone(...names)` | the previous phase run ended `done` and, when names are given, was one of them |
-| `lastFailed(...names)` | the same for `failed` or `stuck` |
-| `combatLevel`, `coins` | the player's combat level (`0` with no player); the pack's `Coins` count |
-| `questStarted(id)` | the quest tab shows the quest yellow; throws on an unknown id like `quest` |
+| Member                                         | Meaning                                                                                                                                                                                                                                                     |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `x`, `z`, `floor`                              | the player's `worldX`, `worldZ`, `level`; `0` in a state with no player                                                                                                                                                                                     |
+| `within(spot)`                                 | `spot` is `{ x, z, radius?, tolerance?, level? }` (an `area` or an `at` param as tasks take them). True when the Chebyshev distance to `(x, z)` is at most `radius ?? tolerance ?? 0` and, when `level` is given, the floor equals it. False with no player |
+| `held(item)`                                   | count in the pack plus worn, `item` as `inv` takes it (the count `shortNeeds` computes; share the code)                                                                                                                                                     |
+| `worn(item)`                                   | count worn only                                                                                                                                                                                                                                             |
+| `npcs(name, within?)`                          | number of `state.nearbyNpcs` whose name matches (`name` a string for an exact name, case-insensitive, or a RegExp), at most `within` tiles away by their `distance` when given                                                                              |
+| `locs(name, within?)`, `ground(item, within?)` | the same over `state.nearbyLocs` and the ground items                                                                                                                                                                                                       |
+| `said(pattern, sinceTicks?)`                   | whether a line of a recent dialog page, a whole page joined with single spaces, the open dialog's text, or a game message (not player chat) matches. With `sinceTicks`, only entries whose `tick` is within that many ticks of `state.tick`                 |
+| `lastDone(...names)`                           | the previous phase run ended `done` and, when names are given, was one of them                                                                                                                                                                              |
+| `lastFailed(...names)`                         | the same for `failed` or `stuck`                                                                                                                                                                                                                            |
+| `combatLevel`, `coins`                         | the player's combat level (`0` with no player); the pack's `Coins` count                                                                                                                                                                                    |
+| `questStarted(id)`                             | the quest tab shows the quest yellow; throws on an unknown id like `quest`                                                                                                                                                                                  |
 
 `lastDone` and `lastFailed` throw on a name the plan has no phase for, as `runs` does. Read the
 state's field names from `sdk/types.ts`; do not guess them.
@@ -81,12 +81,12 @@ after a phase run in `runPlan`), `conductor/test/lib/plan.test.ts` (the `onFail`
   `maxFails`) uses the plan's; without either, today's defaults (`'fail'`, `DEFAULT_MAX_FAILS`).
 - `OnFail` gains `'retry'`, as a literal and as a value the function form may return. A `failed` or
   `stuck` run decided `'retry'`:
-  - counts toward the phase's consecutive failures exactly as `'continue'` does; at `maxFails` the
-    plan ends `failed` with today's `<phase> failed N times in a row: <reason>`;
-  - below that, the phase is **not** skipped: the next selection may choose it again when its `when`
-    still holds (another phase earlier in the list whose `when` holds still wins);
-  - is left out of the idle rail: it is not appended to the idle run, its end state is not added to
-    the states seen since XP last rose, and it clears the "previous phase ended done" marker.
+    - counts toward the phase's consecutive failures exactly as `'continue'` does; at `maxFails` the
+      plan ends `failed` with today's `<phase> failed N times in a row: <reason>`;
+    - below that, the phase is **not** skipped: the next selection may choose it again when its `when`
+      still holds (another phase earlier in the list whose `when` holds still wins);
+    - is left out of the idle rail: it is not appended to the idle run, its end state is not added to
+      the states seen since XP last rose, and it clears the "previous phase ended done" marker.
 - A death, an `error`, and a phase that fails while the plan is ending behave as today, whatever
   `onFail` says.
 - The `phase-end` log event of a `failed` or `stuck` run gains `onFail`: the decision taken

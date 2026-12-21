@@ -4,7 +4,7 @@ Expands `conductor/docs/refactor-runtime-design.md` (approved; its "Conductor de
 
 ## Status (resume from here)
 
-- S1: LANDED (reviews PASS) 
+- S1: LANDED (reviews PASS)
 - S2: LANDED 96be0b542
 - S3: LANDED 6e3f10ec9
 - S4: LANDED (preflight.ts)
@@ -34,7 +34,9 @@ Expands `conductor/docs/refactor-runtime-design.md` (approved; its "Conductor de
 
 **Files:** conductor/lib/task.ts, conductor/lib/engine.ts, conductor/test/core/fake-game.ts, .claude/agents/task-author.md, conductor/tasks/combat.ts (comment only), history comments at lib/eat-step.ts:26-31, tasks/agility.ts:58, actions/mine.ts:1-2, actions/smith.ts:28, tasks/smithing.ts:375, lib/walk-graph.ts:110 (lines approximate).
 Delete `TaskDef.isComplete` (lib/task.ts, its call in engine.ts, the use in fake-game.ts as a step, the mention in task-author.md). Move the misplaced doc comment at tasks/combat.ts:79 onto `MAX_RESPAWN_WAIT_TICKS`. Rewrite the listed history comments to state the current why, no history wording. Keep tasks/herd.ts.
+
 ### Acceptance criteria
+
 - [ ] No `isComplete` left in conductor/ or .claude/agents.
 - [ ] Comment fixes as listed; no code change besides the isComplete removal.
 - [ ] Tests: test/engine/engine.test.ts, contract.test.ts, test/lib/eat-step.test.ts, and every test using fake-game, each on its own, pass; replay 5 woodcutting + 5 agility empty diff.
@@ -43,7 +45,9 @@ Delete `TaskDef.isComplete` (lib/task.ts, its call in engine.ts, the use in fake
 
 **Files:** new conductor/actions/skill-menu.ts; actions/fletch.ts, spin.ts, pottery.ts.
 Extract the make-menu flow (~3x85 lines; fletch.ts:77-165, spin.ts:62-184, pottery.ts `shape` 96-182): close stale menu, open, wait for menu or refusal (cant-reach/not-allowed/members), resolve product and list available, pick Make-X / batch button, click, wait first XP, batch-progress loop, finally close menu. Ops become thin specs. Per-op params: open method (interactLoc / useItemOnLoc / useItemOnItem), refusal patterns, menu/close wait ticks, exact closeModal reason, click reason builders, quantity button (Make X + count dialog / Make 5/10 batch / none), batch-stop level, message texts. Exports and signatures of fletch/spin/pottery unchanged.
+
 ### Acceptance criteria
+
 - [ ] The three ops share one implementation; no per-op copy of the flow remains.
 - [ ] All reason strings, messages, and driver read order identical.
 - [ ] Tests: actions fletch/spin/pottery tests and tasks fletching/spinning/crafting tests pass individually; replay 10 newest each of fletching, spinning, crafting (and any pottery task) empty diff. Net lines negative (~-110).
@@ -52,7 +56,9 @@ Extract the make-menu flow (~3x85 lines; fletch.ts:77-165, spin.ts:62-184, potte
 
 **Files:** new conductor/actions/gather.ts; actions/chop.ts, mine.ts, pick.ts.
 Extract "interact loc then wait for item gained or loc gone" (chop.ts:23-34, mine.ts:28-49, pick.ts:26-37); mine's low-watermark is an option. chop/mine/pick keep files and exports.
+
 ### Acceptance criteria
+
 - [ ] One shared implementation; identical observables.
 - [ ] Tests: chop/mine/pick action tests, woodcutting/mining/pick task tests individually; replay 10 each empty diff.
 
@@ -60,7 +66,9 @@ Extract "interact loc then wait for item gained or loc gone" (chop.ts:23-34, min
 
 **Files:** tasks/bank.ts, shop.ts, agility.ts, cooking.ts, firemaking.ts, fishing.ts, fletching.ts, mining.ts, runecraft.ts, thieving.ts, woodcutting.ts, talk.ts, slayer-master.ts, lib/spell-items.ts (and a lib/ home for the helpers, e.g. lib/preflight.ts).
 D4 `refuseOverdraw(entries, s, verb)` (bank.ts:381-394, shop.ts:330-343). D5 `refuseSkillLevel(s, skill, need, what)` replacing skill-level preflights (teleport differs: leave). D6 `openConversation(ctx, npc, option, {noNpc, talkFails, failLimit, missingText})` (talk.ts:436-452, slayer-master.ts:282-298). D7 `stopWhenFullStep(noun, held, emptyFail)` (woodcutting.ts:137-144, mining.ts:266-273, fishing.ts:301-308).
+
 ### Acceptance criteria
+
 - [ ] Each helper replaces all its listed copies; messages byte-identical.
 - [ ] Preflight message assertions kept; one added per helper call site lacking one.
 - [ ] Tests for the touched tasks individually; replay 3 per task, 5 for bank/shop/talk/slayer-master, empty diff.
@@ -81,7 +89,9 @@ Pure move: actions/walk.ts entry (re-exports) + actions/walk/{hops.ts (route pla
 
 **Files:** new lib/run-ledger.ts; lib/engine.ts (292-300, 498-560), lib/plan.ts (666-677, 820-925); test.
 Extract the shared xp/level/inv-before, deltas, finalPos/hp/inCombat, noteTickRate, countsDelta bookkeeping. Keep TaskResult/PlanResult key order and conditional spreads exactly.
+
 ### Acceptance criteria
+
 - [ ] Both engine and plan use run-ledger.
 - [ ] New unit test pins one full TaskResult and one PlanResult deep-equal (fixture), written and passing on the pre-change tree first.
 - [ ] Tests test/engine/*, test/lib/plan.test.ts, engine-diagnostics.test.ts individually; replay mixed 20 empty diff.

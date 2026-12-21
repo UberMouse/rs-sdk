@@ -72,6 +72,7 @@ Covers 1a-1c below.
 ### 1a. Scaffolding
 
 **Files:**
+
 - Create: `wiki/world/tsconfig.json`, `wiki/world/types.ts`, `wiki/world/paths.ts`
 - Modify: `package.json` (scripts `test`, `fmt`, `fmt:check`, `lint`, `verify:conductor`; add `world`)
 
@@ -119,12 +120,28 @@ export interface Placement {
 }
 
 export type FeatureKind =
-    | 'tree' | 'rock' | 'fishing-spot'
-    | 'bank' | 'shop'
-    | 'furnace' | 'anvil' | 'range' | 'fire' | 'spinning-wheel' | 'pottery-wheel' | 'pottery-oven'
-    | 'sand-pit' | 'water-source' | 'altar' | 'rc-altar' | 'rc-ruins'
-    | 'stall' | 'thieving-chest' | 'pickpocket'
-    | 'npc' | 'connector';
+    | 'tree'
+    | 'rock'
+    | 'fishing-spot'
+    | 'bank'
+    | 'shop'
+    | 'furnace'
+    | 'anvil'
+    | 'range'
+    | 'fire'
+    | 'spinning-wheel'
+    | 'pottery-wheel'
+    | 'pottery-oven'
+    | 'sand-pit'
+    | 'water-source'
+    | 'altar'
+    | 'rc-altar'
+    | 'rc-ruins'
+    | 'stall'
+    | 'thieving-chest'
+    | 'pickpocket'
+    | 'npc'
+    | 'connector';
 
 export interface Feature extends Placement {
     kind: FeatureKind;
@@ -188,6 +205,7 @@ export interface World {
 ### 1b. Map parser with the bridge rule
 
 **Files:**
+
 - Create: `wiki/world/sources/maps.ts`, `wiki/world/test/maps.test.ts`
 
 **Step 1: Failing test** (`wiki/world/test/maps.test.ts`):
@@ -270,7 +288,7 @@ export function parseMapSquare(mx: number, mz: number, text: string): { locs: Ma
         const rest = m[4].trim().split(/\s+/);
         const tile = { level, x: mx * 64 + lx, z: mz * 64 + lz };
         if (section === 'MAP' && level === 1) {
-            const flag = rest.find((t) => t.startsWith('f'));
+            const flag = rest.find(t => t.startsWith('f'));
             if (flag && (Number(flag.slice(1)) & LINK_BELOW) !== 0) bridged.add(lx * 64 + lz);
         } else if (section === 'LOC') {
             rawLocs.push({ id: Number(rest[0]), shape: Number(rest[1] ?? 10), rotation: Number(rest[2] ?? 0), tile });
@@ -309,6 +327,7 @@ export function readAllMapSquares(dir = MAPS): { locs: MapLoc[]; npcs: MapNpc[] 
 ### 1c. Packs, configs, dbrows
 
 **Files:**
+
 - Create: `wiki/world/sources/packs.ts`, `wiki/world/sources/configs.ts`, `wiki/world/sources/dbrows.ts`
 - Test: `wiki/world/test/sources.test.ts`
 
@@ -338,7 +357,9 @@ describe('parseConfigs', () => {
 
 describe('parseDbrows', () => {
     test('rows keep their table and each data line', () => {
-        const rows = parseDbrows('[yew_tree_table]\ntable=woodcutting_trees\ndata=tree,yewtree\ndata=levelrequired,60\ndata=successchance,bronze_axe,4,12\n');
+        const rows = parseDbrows(
+            '[yew_tree_table]\ntable=woodcutting_trees\ndata=tree,yewtree\ndata=levelrequired,60\ndata=successchance,bronze_axe,4,12\n',
+        );
         expect(rows).toEqual([
             {
                 row: 'yew_tree_table',
@@ -380,7 +401,8 @@ export function parsePack(text: string): Pack {
     return { name, id };
 }
 
-export const readPack = (kind: 'loc' | 'npc' | 'obj'): Pack => parsePack(readFileSync(join(PACK, `${kind}.pack`), 'utf8'));
+export const readPack = (kind: 'loc' | 'npc' | 'obj'): Pack =>
+    parsePack(readFileSync(join(PACK, `${kind}.pack`), 'utf8'));
 ```
 
 `sources/configs.ts`:
@@ -416,8 +438,8 @@ export function parseConfigs(text: string): Map<string, Config> {
 /** Every config of a kind: the `_unpack` dumps first, then the hand-written configs override them. */
 export function readConfigs(ext: 'loc' | 'npc' | 'obj'): Map<string, Config> {
     const files = [...new Glob(`**/*.${ext}`).scanSync(SCRIPTS)].sort();
-    const unpacked = files.filter((f) => f.startsWith('_unpack/'));
-    const written = files.filter((f) => !f.startsWith('_unpack/') && !f.startsWith('_test/'));
+    const unpacked = files.filter(f => f.startsWith('_unpack/'));
+    const written = files.filter(f => !f.startsWith('_unpack/') && !f.startsWith('_test/'));
     const out = new Map<string, Config>();
     for (const f of [...unpacked, ...written])
         for (const [k, v] of parseConfigs(readFileSync(join(SCRIPTS, f), 'utf8'))) out.set(k, v);
@@ -466,9 +488,9 @@ export function parseDbrows(text: string): DbRow[] {
 
 export function readDbrows(): DbRow[] {
     return [...new Glob('**/*.dbrow').scanSync(SCRIPTS)]
-        .filter((f) => !f.startsWith('_test/'))
+        .filter(f => !f.startsWith('_test/'))
         .sort()
-        .flatMap((f) => parseDbrows(readFileSync(join(SCRIPTS, f), 'utf8')));
+        .flatMap(f => parseDbrows(readFileSync(join(SCRIPTS, f), 'utf8')));
 }
 ```
 
@@ -487,7 +509,7 @@ export function readDbrows(): DbRow[] {
       tested as specified.
 - [ ] `readConfigs` reads the `_unpack` dumps and the hand-written configs and **throws on a
       duplicate config name**, as the engine packer does (`PackShared.ts`, `Duplicate config
-      found`); tested. (**Assumption**, settled in review: the packer refuses duplicates, so no
+    found`); tested. (**Assumption**, settled in review: the packer refuses duplicates, so no
       precedence rule is needed; the earlier "hand-written overrides" wording is superseded.)
 - [ ] `parseDbrows` splits `data=` values on commas outside double quotes and strips the quotes
       (42 real lines are quoted); tested.
@@ -508,6 +530,7 @@ script path and body, so classification rules can ask "which script handles `[op
 "does this body reach `@openbank`".
 
 **Files:**
+
 - Create: `wiki/world/sources/triggers.ts`
 - Test: `wiki/world/test/triggers.test.ts`
 
@@ -532,7 +555,7 @@ describe('parseTriggers', () => {
     const t = parseTriggers('interface_bank/scripts/bank_booth.rs2', rs2);
 
     test('op triggers on names and categories, with bodies', () => {
-        expect(t.map((x) => [x.on, x.op, x.target, x.category])).toEqual([
+        expect(t.map(x => [x.on, x.op, x.target, x.category])).toEqual([
             ['loc', '1', 'bankbooth', false],
             ['loc', '2', 'bankbooth', false],
             ['npc', '3', 'bank_teller', true],
@@ -542,7 +565,7 @@ describe('parseTriggers', () => {
     });
 
     test('labels and procs are not op triggers', () => {
-        expect(t.some((x) => x.target === 'openbank')).toBe(false);
+        expect(t.some(x => x.target === 'openbank')).toBe(false);
     });
 });
 ```
@@ -577,7 +600,9 @@ export function parseTriggers(file: string, text: string): Trigger[] {
     for (const line of text.split('\n')) {
         if (line.startsWith('[')) {
             const m = line.match(HEADER);
-            cur = m ? { file, on: m[1] as 'loc' | 'npc', op: m[2], category: m[3] === '_', target: m[4], body: m[5] } : undefined;
+            cur = m
+                ? { file, on: m[1] as 'loc' | 'npc', op: m[2], category: m[3] === '_', target: m[4], body: m[5] }
+                : undefined;
             if (cur) out.push(cur);
         } else if (cur) {
             cur.body += '\n' + line;
@@ -588,9 +613,9 @@ export function parseTriggers(file: string, text: string): Trigger[] {
 
 export function readTriggers(): Trigger[] {
     return [...new Glob('**/*.rs2').scanSync(SCRIPTS)]
-        .filter((f) => !f.startsWith('_test/') && !f.startsWith('_unpack/'))
+        .filter(f => !f.startsWith('_test/') && !f.startsWith('_unpack/'))
         .sort()
-        .flatMap((f) => parseTriggers(f, readFileSync(join(SCRIPTS, f), 'utf8')));
+        .flatMap(f => parseTriggers(f, readFileSync(join(SCRIPTS, f), 'utf8')));
 }
 ```
 
@@ -603,6 +628,7 @@ Note: `oploc` and `aploc` both count; one placement often has both, and rules de
 ### 2b. Classification rules
 
 **Files:**
+
 - Create: `wiki/world/classify.ts`
 - Test: `wiki/world/test/classify.test.ts` (scripted inputs) and `wiki/world/test/classify.real.test.ts`
   (real data; see Task 5)
@@ -618,20 +644,20 @@ error (it means a rule is too broad); no rule matching means "not a feature" (sc
 
 **Rules (in this order; each a small named function in `classify.ts`):**
 
-| Kind | Matches | Subtype |
-|---|---|---|
-| `tree` | loc listed in a `woodcutting_trees` row's `tree` column | row name minus `_tree_table`/`_table` (`yew`, `normal`, `oak`) |
-| `rock` | loc in a `mining_table` row's `rock` column | `ore_name` |
-| `fishing-spot` | npc (or loc) whose name or category has an op trigger under `skill_fishing/scripts/fishing_spots/` (not `fishing_guild.rs2`'s shop and quest npcs) | category (`saltfish`, `freshfish`, `memberfish`, `rarefish`, ...), else the config name |
-| `bank` | loc or npc with an op trigger that reaches `@openbank` (its body, or a label/proc it calls, one level deep; label and proc names are global), or `category=bank_teller` npc | `booth`, `chest` or `banker` by source and name |
-| `shop` | loc or npc with an op trigger that reaches `~openshop(<inv>, ...)` or `~openshop_activenpc` (the npc's `param=owned_shop`, as `wiki/generate-shops.ts` reads it) | the shop inv (`owned_shop`, else the first explicit inv) |
-| `tanner` | npc with an op trigger that reaches the tanning interface (`[label,tan_leather_choices]`) | `''` |
+| Kind                                                                                                                                                | Matches                                                                                                                                                                                                 | Subtype                                                                                                                                     |
+| --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tree`                                                                                                                                              | loc listed in a `woodcutting_trees` row's `tree` column                                                                                                                                                 | row name minus `_tree_table`/`_table` (`yew`, `normal`, `oak`)                                                                              |
+| `rock`                                                                                                                                              | loc in a `mining_table` row's `rock` column                                                                                                                                                             | `ore_name`                                                                                                                                  |
+| `fishing-spot`                                                                                                                                      | npc (or loc) whose name or category has an op trigger under `skill_fishing/scripts/fishing_spots/` (not `fishing_guild.rs2`'s shop and quest npcs)                                                      | category (`saltfish`, `freshfish`, `memberfish`, `rarefish`, ...), else the config name                                                     |
+| `bank`                                                                                                                                              | loc or npc with an op trigger that reaches `@openbank` (its body, or a label/proc it calls, one level deep; label and proc names are global), or `category=bank_teller` npc                             | `booth`, `chest` or `banker` by source and name                                                                                             |
+| `shop`                                                                                                                                              | loc or npc with an op trigger that reaches `~openshop(<inv>, ...)` or `~openshop_activenpc` (the npc's `param=owned_shop`, as `wiki/generate-shops.ts` reads it)                                        | the shop inv (`owned_shop`, else the first explicit inv)                                                                                    |
+| `tanner`                                                                                                                                            | npc with an op trigger that reaches the tanning interface (`[label,tan_leather_choices]`)                                                                                                               | `''`                                                                                                                                        |
 | `furnace`, `anvil`, `range`, `fire`, `spinning-wheel`, `pottery-wheel`, `pottery-oven`, `sand-pit`, `water-source`, `altar`, `rc-altar`, `rc-ruins` | loc whose category is `smithing_furnace`, `anvil`, `cooking_oven`, `cooking_fire`, `spinning_wheel`, `potters_wheel`, `pottery_oven`, `sand_pit`, `watersource`, `prayer_altar`, `rc_altar`, `rc_ruins` | `''` (`rc-altar`/`rc-ruins`: the rune, from the loc's `param=rune_type` via `runecraft_table`, as `runecraft.rs2 ~get_runecraft_data` does) |
-| `stall` | loc with an `oploc` trigger under `skill_thieving/scripts/stalls/` | loc name |
-| `thieving-chest` | loc with an `oploc` trigger under `skill_thieving/scripts/chest/` (not the locked doors in `doors/`) | loc name |
-| `pickpocket` | npc (or category) with an `opnpc` trigger under `skill_thieving/` | npc config |
-| `connector` | loc with an op trigger under `ladders+stairs/` | `''` |
-| `npc` | any other npc whose config has an `Attack` op and combat stats (reuse `hasCombatStats` from `wiki/generate-npcs.ts:680`) | npc config |
+| `stall`                                                                                                                                             | loc with an `oploc` trigger under `skill_thieving/scripts/stalls/`                                                                                                                                      | loc name                                                                                                                                    |
+| `thieving-chest`                                                                                                                                    | loc with an `oploc` trigger under `skill_thieving/scripts/chest/` (not the locked doors in `doors/`)                                                                                                    | loc name                                                                                                                                    |
+| `pickpocket`                                                                                                                                        | npc (or category) with an `opnpc` trigger under `skill_thieving/`                                                                                                                                       | npc config                                                                                                                                  |
+| `connector`                                                                                                                                         | loc with an op trigger under `ladders+stairs/`                                                                                                                                                          | `''`                                                                                                                                        |
+| `npc`                                                                                                                                               | any other npc whose config has an `Attack` op and combat stats (reuse `hasCombatStats` from `wiki/generate-npcs.ts:680`)                                                                                | npc config                                                                                                                                  |
 
 Check the `cooking_oven` category is the range category (grep `skill_cooking/scripts` for
 `_cooking_oven`), and find the tanner: grep for the tanning interface trigger; add a `tanner` kind
@@ -644,7 +670,14 @@ import { describe, expect, test } from 'bun:test';
 import { classifier } from '../classify';
 import type { Trigger } from '../sources/triggers';
 
-const trig = (file: string, on: 'loc' | 'npc', target: string, body = '', category = false): Trigger => ({ file, on, op: '1', target, category, body });
+const trig = (file: string, on: 'loc' | 'npc', target: string, body = '', category = false): Trigger => ({
+    file,
+    on,
+    op: '1',
+    target,
+    category,
+    body,
+});
 
 const c = classifier({
     locConfigs: new Map([
@@ -665,11 +698,14 @@ const c = classifier({
 });
 
 describe('classifier', () => {
-    test('a tree from its dbrow', () => expect(c('loc', 'yewtree')).toEqual({ kind: 'tree', subtype: 'yew', name: 'Yew' }));
+    test('a tree from its dbrow', () =>
+        expect(c('loc', 'yewtree')).toEqual({ kind: 'tree', subtype: 'yew', name: 'Yew' }));
     test('a booth whose op reaches @openbank', () => expect(c('loc', 'bankbooth')?.kind).toBe('bank'));
-    test('a banker by category', () => expect(c('npc', 'banker1')).toEqual({ kind: 'bank', subtype: 'banker', name: 'Banker' }));
+    test('a banker by category', () =>
+        expect(c('npc', 'banker1')).toEqual({ kind: 'bank', subtype: 'banker', name: 'Banker' }));
     test('a furnace by category', () => expect(c('loc', 'furnace1')?.kind).toBe('furnace'));
-    test('a fishing spot by category trigger', () => expect(c('npc', 'fishspot')).toEqual({ kind: 'fishing-spot', subtype: 'saltfish', name: 'Fishing spot' }));
+    test('a fishing spot by category trigger', () =>
+        expect(c('npc', 'fishspot')).toEqual({ kind: 'fishing-spot', subtype: 'saltfish', name: 'Fishing spot' }));
     test('scenery is not a feature', () => expect(c('loc', 'tree_stump')).toBeNull());
 });
 ```
@@ -756,6 +792,7 @@ resolver, the seed tool and a seeded, lightly-corrected `areas.ts`.
 ### 3a. Zones (F2P, multiway, Wilderness)
 
 **Files:**
+
 - Create: `wiki/world/sources/zones.ts`; Test: `wiki/world/test/zones.test.ts`
 
 **Step 1: Failing test:**
@@ -785,14 +822,14 @@ The Wilderness formula: confirm against the engine before coding. Grep
 formula, and adjust the test's expectations to match it. Underground Wilderness (z + 6400) counts.
 
 **Step 3: Implement** `zoneKey = (t) => \`${t.level}_${t.x >> 6}_${t.z >> 6}_${t.x & 56}_${t.z & 56}\``
-(`& 56` = the zone origin, multiple of 8, within the square), `parseZoneCsv`, `readZones()` returning
-`{ f2p, multiway }`, and `wildernessLevel` per the engine.
+(`& 56`= the zone origin, multiple of 8, within the square),`parseZoneCsv`, `readZones()`returning`{ f2p, multiway }`, and `wildernessLevel` per the engine.
 
 **Step 4:** Run. Expected: PASS. **Step 5:** Commit `feat(world): f2p, multiway and wilderness zones`.
 
 ### 3b. Areas: resolver, seed draft, curation
 
 **Files:**
+
 - Create: `wiki/world/areas.ts` (curated data), `wiki/world/area-resolve.ts`,
   `wiki/world/tools/seed-areas.ts`
 - Test: `wiki/world/test/area-resolve.test.ts`
@@ -808,16 +845,28 @@ import type { Area } from '../types';
 const areas: Area[] = [
     { id: 'misthalin', name: 'Misthalin', rects: [{ x1: 3072, z1: 3136, x2: 3391, z2: 3519 }] },
     { id: 'varrock', name: 'Varrock', parent: 'misthalin', rects: [{ x1: 3172, z1: 3372, x2: 3295, z2: 3505 }] },
-    { id: 'varrock-west-bank', name: 'Varrock West bank', parent: 'varrock', rects: [{ x1: 3180, z1: 3433, x2: 3191, z2: 3447, level: 0 }] },
+    {
+        id: 'varrock-west-bank',
+        name: 'Varrock West bank',
+        parent: 'varrock',
+        rects: [{ x1: 3180, z1: 3433, x2: 3191, z2: 3447, level: 0 }],
+    },
 ];
 
 describe('areaResolver', () => {
     const resolve = areaResolver(areas);
-    test('deepest containing area, as a path', () => expect(resolve({ level: 0, x: 3186, z: 3440 })).toEqual(['misthalin', 'varrock', 'varrock-west-bank']));
-    test('a level-restricted rect does not hold other levels', () => expect(resolve({ level: 1, x: 3186, z: 3440 })).toEqual(['misthalin', 'varrock']));
+    test('deepest containing area, as a path', () =>
+        expect(resolve({ level: 0, x: 3186, z: 3440 })).toEqual(['misthalin', 'varrock', 'varrock-west-bank']));
+    test('a level-restricted rect does not hold other levels', () =>
+        expect(resolve({ level: 1, x: 3186, z: 3440 })).toEqual(['misthalin', 'varrock']));
     test('outside every area', () => expect(resolve({ level: 0, x: 10, z: 10 })).toEqual([]));
     test('a child rect outside its parent is a build error', () =>
-        expect(() => areaResolver([...areas, { id: 'bad', name: 'Bad', parent: 'varrock', rects: [{ x1: 0, z1: 0, x2: 5, z2: 5 }] }])).toThrow(/bad/));
+        expect(() =>
+            areaResolver([
+                ...areas,
+                { id: 'bad', name: 'Bad', parent: 'varrock', rects: [{ x1: 0, z1: 0, x2: 5, z2: 5 }] },
+            ]),
+        ).toThrow(/bad/));
 });
 ```
 
@@ -830,11 +879,12 @@ become region areas, types 1 and 0 town/place areas with a 48x48 / 24x24 rect ar
 parented to the nearest region. The draft is a starting point only.
 
 **Step 5: Curate** `wiki/world/areas.ts` from the seed. Required before Task 5 can pass:
+
 - Every site of kind `bank`, `shop`, `tree`, `rock`, `fishing-spot`, any service kind, `stall`,
   `pickpocket` lies in an area (Task 5's coverage report lists the ones that don't).
 - Each bank site gets its own leaf area with its common name (`Varrock West bank`, `Draynor bank`,
   `Falador East bank`, `Ardougne North bank`, `Zanaris bank`, `Mage Arena bank`, `Duel Arena
-  bank chest`, ...). Use the 25 bank sites in `world-index.md` "Why" as the checklist.
+bank chest`, ...). Use the 25 bank sites in `world-index.md` "Why" as the checklist.
 - Mines, fishing spots and tree groups that agents name (`Varrock West mine`, `Varrock East mine`,
   `Al Kharid mine`, `Dwarven Mine`, `Barbarian Village fishing`, `Draynor willows`, ...) get leaf
   areas; check `learnings/` and `wiki/skills/` for names already in use and match them.
@@ -862,6 +912,7 @@ parented to the nearest region. The draft is a starting point only.
 ## Task 4 — Sites: clustering, stand tiles, flags
 
 **Files:**
+
 - Create: `wiki/world/place.ts`; Test: `wiki/world/test/place.test.ts`
 
 **Clustering:** features of the same `kind` on the same level, single-linkage within a per-kind
@@ -883,6 +934,7 @@ water). `null` if none (logged). `thieving-chest` radius: 6.
 
 **Step 1: Failing tests** (synthetic features; stub the pathfinder with an interface
 `{ walkable, canStep }` passed in, so tests need no collision data):
+
 - two booths 1 tile apart and a banker 2 tiles away form one `bank` site with counts
   `{ booth: 2, banker: 1 }`;
 - two trees 20 tiles apart form two sites;
@@ -915,6 +967,7 @@ Includes Task 3b Step 5 (curating `areas.ts` until coverage is clean).
 ### 5a. Build pipeline
 
 **Files:**
+
 - Create: `wiki/world/build.ts`, `wiki/world/load.ts` (reads `wiki/world.json` typed)
 - Test: `wiki/world/test/world.real.test.ts`
 - Generated: `wiki/world.json`
@@ -922,6 +975,7 @@ Includes Task 3b Step 5 (curating `areas.ts` until coverage is clean).
 **`build.ts`:** `readAllMapSquares` -> packs -> configs -> dbrows -> triggers -> `classifier` ->
 features (one per classified placement; drop `npc`-kind spawns with no combat stats) ->
 `buildSites` -> write `wiki/world.json`, then print a report:
+
 - counts per kind;
 - **coverage**: sites of the required kinds (Task 3b Step 5) outside every area; exit 1 if any;
 - `npc` sites outside every area (warning only);
@@ -971,6 +1025,7 @@ before changing either (the game is the source of truth; see CLAUDE.md).
 ## Task 6 — Render places, resources and services pages
 
 **Files:**
+
 - Create: `wiki/world/render/places.ts`, `render/resources.ts`, `render/services.ts`,
   `render/common.ts`; `wiki/world/render.ts` (entry)
 - Test: `wiki/world/test/render.test.ts` (snapshot of each page kind for a tiny synthetic World)
@@ -1013,6 +1068,7 @@ Commit `feat(world): render places, resources and services pages`.
 ## Task 7 — NPC and shop pages use sites
 
 **Files:**
+
 - Modify: `wiki/generate-npcs.ts` (remove `MAP_SQUARE_AREAS`, `getAreaFromMapSquare`,
   `parseMapSpawns`' use for locations; the Locations table reads `wiki/world.json`),
   `wiki/generate-shops.ts` (shop coordinates from shop sites)
@@ -1047,6 +1103,7 @@ Commit `fix(wiki): npc and shop locations from world sites, with correct area na
 ## Task 8 — Knowledge-base wiring
 
 **Files:**
+
 - Modify: `.claude/skills/knowledge/SKILL.md` (generated folders now include `places/`,
   `resources/`, `services/`, `world.json`; corrections go to `wiki/world/areas.ts` or the rule
   table), `CLAUDE.md` (the "These folders are the knowledge base" paragraph), `wiki/README.md` if
@@ -1109,4 +1166,4 @@ Phases 2 and 3 below get their own spec once phase 1 lands.
    bonuses); kills/hr from density vs respawn; gp/hr from drop tables at item value.
 7. **Calibration**: key `conductor/tools/stats.ts` measurements to method ids; report >25% gaps.
 8. **Outputs**: `wiki/training/<skill>.md`; `wiki/world/query.ts` `bestMethods(skill, level,
-   { f2p, quests, gear, maxHazard })` with tests.
+{ f2p, quests, gear, maxHazard })` with tests.

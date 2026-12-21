@@ -254,3 +254,49 @@ describe('the calibration records (methods.ts CALIBRATIONS)', () => {
                 expect(Number.isFinite(se)).toBe(true);
         });
 });
+
+const rangedGiants = (gear: string[], params: object = { npc: 'giant' }): MethodDef => ({
+    ...giants,
+    id: 'test-ranged-giants-edgeville',
+    gear,
+    params,
+});
+
+describe('a ranged record: the bow in the gear picks the ranged styles', () => {
+    const def = rangedGiants;
+    const rangedStyles = (skill: Skill, gear = ['shortbow', 'iron_arrow']) =>
+        styleParams(def(gear), at(60), ctx, skill).map(p => p as { npc: string; style: string; kind: string });
+
+    test('every ranged style trains Ranged, so all are rated and the best taken; Defence only on long range', () => {
+        expect(rangedStyles('ranged').map(p => p.style)).toEqual(['accurate', 'rapid', 'longrange']);
+        expect(rangedStyles('defence')).toEqual([{ npc: 'giant', kind: 'ranged', style: 'longrange' }]);
+    });
+
+    test('its skills are Ranged, Defence (long range), Hitpoints and Prayer for the bones, in SKILLS order', () => {
+        const ranged = resolveMethod(def(['shortbow', 'iron_arrow']), ctx, legs);
+        expect(Object.keys(ranged.levels)).toEqual(['defence', 'hitpoints', 'ranged', 'prayer']);
+    });
+
+    test('a worn bow and quiver take the record’s weapon, and the rate is Ranged XP, with arrows as supplies', () => {
+        const ranged = resolveMethod(def(['shortbow', 'iron_arrow']), ctx, legs);
+        const q = methodQuery({ ...world, methods: [toWorldMethod(ranged)] }, model);
+        // The profile's magic shortbow takes the record's shortbow slot, and its own arrows the quiver.
+        const r = q.methodRate(
+            'test-ranged-giants-edgeville',
+            { ...at(60), worn: ['shortbow', 'iron_arrow'] },
+            'ranged',
+        );
+        expect(r.xpPerHour.ranged).toBeGreaterThan(0);
+        expect(r.xpPerHour.attack).toBeUndefined();
+        expect(r.suppliesPerHour.map(s => s.obj)).toContain('iron_arrow');
+    });
+
+    test('the curated Taverley record is a ranged one: the bow takes its Ranged floor', () => {
+        const curated = world.methods.find(m => m.id === 'baby-blue-dragons-taverley-ranged')!;
+        expect(Object.keys(curated.levels)).toContain('ranged');
+        expect(curated.plans).toEqual(['ranged-dragons']);
+        const q = methodQuery(world, model);
+        const r = q.methodRate(curated.id, { ...at(90), worn: ['magic_shortbow', 'iron_arrow'] }, 'ranged');
+        expect(r.xpPerHour.ranged).toBeGreaterThan(500_000);
+    });
+});

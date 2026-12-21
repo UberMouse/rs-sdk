@@ -161,7 +161,7 @@ charters, carpets, gnome gliders, fairy rings when in content, quest teleports o
 - `gate-scan.ts` finds candidates from the scripts: door/gate locs whose op body (followed through
   calls as `classify.ts` does) branches on a quest varp (`%<quest>_progress`, `~quest_*`), a stat
   (`stat(<skill>)`, `stat_base`), worn or carried items (`inv_total(worn, ...)`, `inv_total(inv,
-  ...)`), coins taken (`inv_del(inv, coins, n)`), or members (`map_members`, `~require_members`)
+...)`), coins taken (`inv_del(inv, coins, n)`), or members (`map_members`, `~require_members`)
   before the move. Known examples to calibrate on: the Al Kharid border gate (toll), `chefdoor`
   (Cooking Guild), `crafting_guild_door`, `ranging_guild_door` (40 Ranged), the Lost City shed door
   in Lumbridge Swamp, guild and quest doors under `scripts/doors/`.
@@ -176,7 +176,7 @@ charters, carpets, gnome gliders, fairy rings when in content, quest teleports o
   so new content is never silently ignored.
 - Transports: parse `scripts/interface_boat/` (`sail.rs2`, `sail.constant`) for ship routes (from,
   to, fare, members/quest conditions); curate the rest in `gates.ts` as `{ from, to, requires,
-  source }`.
+source }`.
 
 **Split (2026-10-16), built as two reviewed commits:**
 
@@ -261,19 +261,19 @@ like, read from the proc bodies, not from a name list where the body can be read
   pathfinder opens are passable unless `gates.ts` names them; connectors (Task 1) as one-way edges;
   gates and transports (Task 2) as edges carrying their requirements.
 - Gate rows (`World.gates`, Tasks 2b and 2c), read as follows:
-  - Each row is one way to make one move. `requires` lists alternatives: any one set opens it.
-    Several rows on one loc (other ops, other triggers) are alternatives as well.
-  - With `from`, the check applies only when crossing from that side; the other direction is free.
-  - A wall row with no `to` is the door walled again and crossed as an edge between its two tiles.
-  - A row with `to` is a jump from the loc's approach tiles to `to`; the loc itself stays as the
-    collision data has it.
-  - A row with `landings` gives an edge from each `stand` to its `landing`.
-  - A row with `opens` makes the loc's tiles walkable under its requirements.
-  - Quest windows (`kind: 'quest-window'`, `requires: []`) are never crossed.
-  - A gate whose loc tile is a Task 1 connector's loc tile (the Dwarf Cannon guard tower's `ladder` at (2570, 3441),
-    `quest:mcannon>=2`) puts its
-    requirements on that connector's edge.
-  - Connectors with `relative: true` give an edge only from their `stand`.
+    - Each row is one way to make one move. `requires` lists alternatives: any one set opens it.
+      Several rows on one loc (other ops, other triggers) are alternatives as well.
+    - With `from`, the check applies only when crossing from that side; the other direction is free.
+    - A wall row with no `to` is the door walled again and crossed as an edge between its two tiles.
+    - A row with `to` is a jump from the loc's approach tiles to `to`; the loc itself stays as the
+      collision data has it.
+    - A row with `landings` gives an edge from each `stand` to its `landing`.
+    - A row with `opens` makes the loc's tiles walkable under its requirements.
+    - Quest windows (`kind: 'quest-window'`, `requires: []`) are never crossed.
+    - A gate whose loc tile is a Task 1 connector's loc tile (the Dwarf Cannon guard tower's `ladder` at (2570, 3441),
+      `quest:mcannon>=2`) puts its
+      requirements on that connector's edge.
+    - Connectors with `relative: true` give an edge only from their `stand`.
 - Members: bots always play on members worlds (user, 2026-10-16), so `members` is always satisfied.
   The fill treats the token as the empty requirement and never adds it to a set; `world.json` still
   records it on transports and gates where the scripts check `map_members`. No members-zone logic.
@@ -429,7 +429,7 @@ The scripts check items in three ways, and they behave differently in the fill:
 
 - **Hold or wear an item.** The Zanaris shed (`oploc1,zanarisdoor`,
   `quest_zanaris.rs2:91`) checks only `inv_total(worn, dramen_staff) > 0 & map_members`, not the
-  quest varp; entering *completes* Lost City. Requirement `item:<obj>:worn` or `item:<obj>:held`.
+  quest varp; entering _completes_ Lost City. Requirement `item:<obj>:worn` or `item:<obj>:held`.
 - **Consume an item.** Shantay Pass (`inv_del(inv, shantay_pass, 1)`, `shantay_pass.rs2:38`), the
   Al Kharid toll. Requirement `coins:<n>` or `consume:<obj>:<n>`; phase 3 charges both per crossing.
 - **Carry none of a category.** Entrana (`[proc,has_entrana_restricted_items]`,

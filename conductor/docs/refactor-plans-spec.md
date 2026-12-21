@@ -46,6 +46,7 @@ exact variant in that file (else keep the local one); replace repeated `phase(..
 (requires/until/progress exactly as before). Keep `dadWon`-style `.code` texts and anything a unit
 test greps in the plan file. Target line reductions are in the design's slice table; they are
 goals, not criteria; equivalence is the criterion. Acceptance for each slice:
+
 - [ ] `plan-equiv` against the merge base = 0 differences for every touched plan (output pasted in the commit body or report)
 - [ ] replay on recordings where they exist: no divergence (state which plans had none)
 - [ ] `bun run verify:conductor` and the slice's tests pass
@@ -67,6 +68,7 @@ mechanical extraction. Oracle: structure comparison, behaviour comparison over t
 on any difference.
 
 ### Acceptance criteria
+
 - [ ] runPlan behaviour unchanged (`bun test conductor/test/lib/plan.test.ts`, `conductor/test/lib/quest.test.ts` pass)
 - [ ] oracle flags: a flipped `when`, a reordered phase, a param change, a dropped `level` (unit tests prove each)
 - [ ] `plan-equiv --base HEAD` over all 102 plans = 0 differences
@@ -86,6 +88,7 @@ importing plan's phase names; lint rule that plans import helpers only via `@con
 Add a "Plan helpers" section to docs/plans.md. waterfall.ts is Task 3's.
 
 ### Acceptance criteria
+
 - [ ] each builder equals a hand-written `phase(...)` by `canonical(planParams)` (test); each view helper matches the original variant on mocked states incl. partial mocks without x/floor
 - [ ] plan-lint changes tested; `bun test conductor/test/plans.test.ts` passes
 - [ ] `plan-equiv --base <merge-base>` over all plans = 0 differences (no plan changed)
@@ -100,6 +103,7 @@ lib file after Task 2 that is added), `waterfall-quest.ts`, `waterfall-armour.ts
 calls; phase order exact. Extra check: replays from runs/conductor4 waterfall recordings.
 
 ### Acceptance criteria
+
 - [ ] migration slice recipe acceptance (equiv 0 for both plans, replay where recordings exist)
 - [ ] armour prep phases spliced immediately before `unequip`; both plans ~20-100 lines
 
@@ -113,39 +117,51 @@ Keep chop-burn, lost-city-law-rune, karamja-home, magic-blast-giants, herblore-f
 Method-linked references must still resolve (`bun test conductor/test/plans.test.ts`).
 
 ### Acceptance criteria
+
 - [ ] the five plans deleted, no dangling references (grep clean outside history/run logs), method links resolve
 - [ ] `bun run world` regenerated and committed in the same commit; verify:conductor passes
 - [ ] other plans untouched
 
 ## Task 5 — fremennik-trials (S5)
+
 **Files:** `conductor/plans/fremennik-trials.ts`. Equiv only (its `box` defaults level 0: pass 0 explicitly; ledger helpers). Follow the slice recipe.
 
 ## Task 6 — tourist-trap, digsite (S6)
+
 **Files:** `tourist-trap.ts`, `digsite.ts`. Digsite replays. Follow the slice recipe.
 
 ## Task 7 — grand-tree (S7; dragon-slayer HELD)
+
 **Files:** `grand-tree.ts`. `dragon-slayer.ts` is on HOLD: skip it. Follow the slice recipe.
 
 ## Task 8 — biohazard (S8; troll-stronghold HELD)
+
 **Files:** `biohazard.ts`. `troll-stronghold.ts` is on HOLD. Extra tests: `conductor/test/plans/outcome-branches.test.ts` (keep dadWon `.code` text in the plan file). Follow the slice recipe.
 
 ## Task 9 — shilo-village, nature-spirit, temple-of-ikov (S9)
+
 **Files:** those three plans. Equiv only. Follow the slice recipe.
 
 ## Task 10 — big-chompy-bird-hunting, plague-city, holy-grail (S10)
+
 **Files:** those three plans. Holy-grail replays. Follow the slice recipe.
 
 ## Task 11 — elemental-workshop, prince-ali-rescue, dwarf-cannon, scorpion-catcher (S11; ernest-the-chicken HELD)
+
 **Files:** those four plans. Extra tests: `conductor/test/plans/elemental-workshop.test.ts`, EW replays. Follow the slice recipe.
 
 ## Task 12 — priest-in-peril, witchs-house, merlins-crystal, murder-mystery, clock-tower (S12; death-plateau HELD)
+
 **Files:** those five plans. Extra: outcome-branches (clock-tower); PiP and Merlin replays. Follow the slice recipe.
 
 ## Task 13 — remaining small quest plans (S13)
+
 **Files:** every other quest plan in `conductor/plans/` not named in Tasks 3, 5-12, not on the HOLD list (romeo-juliet, goblin-diplomacy, jungle-potion, eadgars-ruse, watchtower, any herb/herblore/druid/flax/crafting plan), not gertrudes-cat, not slayer-*. Extra tests: `conductor/test/plans/restless-ghost.test.ts`, outcome-branches (monks-friend). The implementer lists the files at the start of its report. Follow the slice recipe.
 
 ## Task 14 — non-quest plans (S14)
-**Files:** non-quest plans not slayer-*, not on the HOLD list (ranged-prep, ranged-dragons, earth-runecraft*, herb/herblore/druid/flax/crafting), not chop-burn's tested shape, not the plans Task 4 deleted, not the waterfall pair. Extra tests: `conductor/test/lib/plan.test.ts` (chop-burn), run-watchdog test. Follow the slice recipe (builders for prep scaffolding; `questPlan` does not apply).
+
+**Files:** non-quest plans not slayer-_, not on the HOLD list (ranged-prep, ranged-dragons, earth-runecraft_, herb/herblore/druid/flax/crafting), not chop-burn's tested shape, not the plans Task 4 deleted, not the waterfall pair. Extra tests: `conductor/test/lib/plan.test.ts` (chop-burn), run-watchdog test. Follow the slice recipe (builders for prep scaffolding; `questPlan` does not apply).
 
 ## Out of scope for this spec
+
 Merging said/heard/near/lastIs onto `v.said`/`v.within`/`v.lastDone`; the defineQuest migration; the v.inv-vs-v.held axe bug; place() names; any change to lib/slayer-plan.ts; story-order sugar; held files (a follow-up pass after the conductor clears them).

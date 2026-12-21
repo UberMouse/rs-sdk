@@ -847,7 +847,7 @@ export const METHODS: MethodDef[] = [
         at: { level: 0, x: 2895, z: 9765 },
         area: 12,
         params: { npc: 'babybluedragon' },
-        plans: ['baby-blues-prayer', 'ranged-dragons', 'prayer-99'],
+        plans: ['baby-blues-prayer', 'prayer-99'],
         gear: ['rune_scimitar', 'amulet_of_strength'],
         food: 'lobster',
         loot: { bones: 'bury' },
@@ -857,6 +857,27 @@ export const METHODS: MethodDef[] = [
             'Requires: carry Dusty key). Only adult dragons breathe fire (npc/scripts/dragon.rs2). No promoted plan; ' +
             'unmeasured and uncalibrated.',
         source: 'research-combat 2026-10-23',
+    },
+    {
+        id: 'baby-blue-dragons-taverley-ranged',
+        name: 'Baby blue dragons in Taverley Dungeon shot with a shortbow, baby dragon bones buried, food from Falador West',
+        family: 'combat',
+        at: { level: 0, x: 2895, z: 9765 },
+        area: 12,
+        params: { npc: 'babybluedragon' },
+        plans: ['ranged-dragons'],
+        gear: ['oak_shortbow', 'steel_arrow'],
+        food: 'lobster',
+        loot: { bones: 'bury' },
+        sink: { mode: 'bank' },
+        notes:
+            "The Ranged twin of baby-blue-dragons-taverley (same spawns, same way in: carry the dusty key): the plan's " +
+            'Oak shortbow and Steel arrows, a worn magic shortbow or iron arrows replace them in a measured profile. ' +
+            'Every shot uses an arrow in the model (the ones that fall to the floor count as lost). The floor takes the ' +
+            'best style, rapid (a tick faster); the plan runs rapid too ' +
+            '(2026-12-21, conductor4: ~0.5-0.7M Ranged XP/h at Ranged 90+ against a ~1.1-1.3M/h floor). No promoted ' +
+            'measured entry yet, uncalibrated.',
+        source: 'floor handles ranged gear 2026-12-21',
     },
     {
         id: 'flax-gnome-spin-bank',

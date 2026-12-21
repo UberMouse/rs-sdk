@@ -42,6 +42,7 @@ holds fewer than `count`). The task `description` documents `upTo`.
 TS18046: 'm' is of type 'unknown'`. Fix it (narrow the type; don't weaken the assertion).
 
 ### Acceptance criteria
+
 - [ ] `upTo: true` withdraws all the bank holds when it holds fewer than `count`, and the run ends
       `done`; a unit test pins it.
 - [ ] `upTo: true` with none of the item in the bank ends `done`, logging that the entry was
@@ -68,6 +69,7 @@ TS18046: 'm' is of type 'unknown'`. Fix it (narrow the type; don't weaken the as
   (old recordings still replay).
 
 ### Acceptance criteria
+
 - [ ] An `externalStop` that fires mid-wait cancels a generator step (its `finally` runs) and the
       run ends `done` with the returned reason; a unit test pins it.
 - [ ] An `externalStop` that fires between steps ends the run before the next step; unit-tested.
@@ -87,24 +89,38 @@ API (names are binding; the design doc explains each):
 ```ts
 export interface PlanView {
     state: BotWorldState;
-    inv(item: string | RegExp): number;   // string: exact name, case-insensitive
+    inv(item: string | RegExp): number; // string: exact name, case-insensitive
     full: boolean;
-    free: number;                          // free inventory slots
-    bank(item: string | RegExp): number | undefined;  // last seen open during this plan
-    level(skill: string): number;          // base level; throws on an unknown skill
+    free: number; // free inventory slots
+    bank(item: string | RegExp): number | undefined; // last seen open during this plan
+    level(skill: string): number; // base level; throws on an unknown skill
     hp: { current: number; max: number };
-    runs(phase: string): number;           // times that phase has run in this plan
+    runs(phase: string): number; // times that phase has run in this plan
     last: { phase: string; status: TaskStatus; reason: string } | null;
 }
 export type Predicate = (v: PlanView) => boolean;
 export type OnFail = 'fail' | 'continue' | ((r: TaskResult) => 'fail' | 'continue');
-export interface Phase { name; task; params; when?; until?; onFail?; maxFails? }
+export interface Phase {
+    name;
+    task;
+    params;
+    when?;
+    until?;
+    onFail?;
+    maxFails?;
+}
 export function phase<S extends z.ZodType, M extends object>(
-    task: TaskDef<S, M>, params: z.input<S>,
+    task: TaskDef<S, M>,
+    params: z.input<S>,
     opts?: { name?: string; when?: Predicate; until?: Predicate; onFail?: OnFail; maxFails?: number },
 ): Phase;
-export interface PlanDef { name: string; description?: string; phases: Phase[]; until?: Predicate }
-export function definePlan(def: PlanDef): PlanDef;   // validates; brands the object for the CLI
+export interface PlanDef {
+    name: string;
+    description?: string;
+    phases: Phase[];
+    until?: Predicate;
+}
+export function definePlan(def: PlanDef): PlanDef; // validates; brands the object for the CLI
 export function isPlan(x: unknown): x is PlanDef;
 export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>;
 ```
@@ -123,7 +139,7 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
   and whose `until` does not already hold, skipping a phase that just failed with `continue`. None:
   the plan ends `failed` with reason `no phase applies` (the plan log's selection event carries
   inventory counts, free slots and known bank counts). Run it with `executeTask(phase.task, {...,
-  rawParams: phase.params, stops: [], partOf: opts.runId, externalStop })`.
+rawParams: phase.params, stops: [], partOf: opts.runId, externalStop })`.
 - **`externalStop`** for a phase: the plan stops (`checkStops` with the plan's starting XP and
   elapsed time since the plan started; a plan stop ends the phase AND the plan `done`), then the
   plan's `until` (ends the plan `done`), then the phase's `until` (ends the phase `done`). A plan
@@ -142,7 +158,7 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
 - **Bank memory**: the runner wraps each phase's driver so every state it returns with
   `bank.isOpen` updates the known bank counts (by item name), which `v.bank` reads.
 - **`PlanResult`** = `TaskResult` + `phases`: `task: "plan:<name>"`, `params: { plan, phases:
-  [{ phase, task, params }] }`, `status`/`reason` of the plan, `durationMs`, `loops` = phase runs,
+[{ phase, task, params }] }`, `status`/`reason` of the plan, `durationMs`, `loops` = phase runs,
   `stepRuns` keyed by phase name, `lastStep` = last phase name, `xpGained`/`levelsGained`/
   `inventoryDelta` from the plan's first state to its last, `finalPos`/`hp`/`inCombat` from the
   last state, all phases' `screenshots`, `logFile` = the plan log. `phases`: one entry per phase
@@ -153,6 +169,7 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
   `phase-end` (phase, runId, status, reason, durationMs, xpGained), `result` (the PlanResult).
 
 ### Acceptance criteria
+
 - [ ] Unit tests on scripted worlds cover: selection order and `when` defaults; a producer →
       consumer cycle running two rounds; phase `until` ending a phase and the plan going on; an
       `until` ending a phase in a fight (settled by the engine); plan `until` and plan `--until` (`minutes`, `xp`) across phases
@@ -191,6 +208,7 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
   count and fix it the same way.
 
 ### Acceptance criteria
+
 - [ ] `--plan` runs a plan end to end on the live client (proved by Task 5's smoke test; here, a
       unit test of any extracted argument parsing/loading helpers covers the usage errors).
 - [ ] A plan in `conductor/runs/<bot>/plans/` importing through `@conductor/...` loads and runs
@@ -216,6 +234,7 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
   skill.
 
 ### Acceptance criteria
+
 - [ ] `bun run test:integration plan` passes against the local stack.
 - [ ] `conductor/plans/chop-burn.ts` imports through `@conductor/...` and type-checks.
 - [ ] The harness's new helper mirrors `runTask` (same RESULT parsing and failure messages).
@@ -249,6 +268,7 @@ Write the design doc's "Goals" section into the agents' instructions:
 - `conductor/docs/plans.md`: replace "Not built yet." with a pointer to this spec as built.
 
 ### Acceptance criteria
+
 - [ ] Every rule in the design doc's "Goals" and "Where plans live" sections is reflected in
       `task-runner.md` or `conductor/SKILL.md`, with nothing contradicting them.
 - [ ] No reference to numbered chains remains in the conductor skill or the runner agent.

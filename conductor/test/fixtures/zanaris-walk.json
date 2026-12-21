@@ -1,80 +1,80 @@
 {
- "source": "conductor4 2026-12-21T06-04-23-954Z-bank: the slayer-chaeldar restock-zanaris-bank walk, sampled every 75 game ticks",
- "destination": {
-  "x": 3153,
-  "z": 9578,
-  "level": 0,
-  "tolerance": 4
- },
- "inventory": {
-  "Dragon longsword": 1
- },
- "samples": [
-  {
-   "tick": 324957,
-   "x": 2484,
-   "z": 3208,
-   "level": 0
-  },
-  {
-   "tick": 325032,
-   "x": 2584,
-   "z": 3271,
-   "level": 0
-  },
-  {
-   "tick": 325107,
-   "x": 2693,
-   "z": 3314,
-   "level": 0
-  },
-  {
-   "tick": 325182,
-   "x": 2772,
-   "z": 3425,
-   "level": 0
-  },
-  {
-   "tick": 325257,
-   "x": 2847,
-   "z": 3479,
-   "level": 0
-  },
-  {
-   "tick": 325332,
-   "x": 2873,
-   "z": 3424,
-   "level": 0
-  },
-  {
-   "tick": 325407,
-   "x": 2953,
-   "z": 3321,
-   "level": 0
-  },
-  {
-   "tick": 325482,
-   "x": 3052,
-   "z": 3295,
-   "level": 0
-  },
-  {
-   "tick": 325557,
-   "x": 3147,
-   "z": 3205,
-   "level": 0
-  },
-  {
-   "tick": 325632,
-   "x": 3170,
-   "z": 9573,
-   "level": 0
-  },
-  {
-   "tick": 325646,
-   "x": 3154,
-   "z": 9577,
-   "level": 0
-  }
- ]
+    "source": "conductor4 2026-12-21T06-04-23-954Z-bank: the slayer-chaeldar restock-zanaris-bank walk, sampled every 75 game ticks",
+    "destination": {
+        "x": 3153,
+        "z": 9578,
+        "level": 0,
+        "tolerance": 4
+    },
+    "inventory": {
+        "Dragon longsword": 1
+    },
+    "samples": [
+        {
+            "tick": 324957,
+            "x": 2484,
+            "z": 3208,
+            "level": 0
+        },
+        {
+            "tick": 325032,
+            "x": 2584,
+            "z": 3271,
+            "level": 0
+        },
+        {
+            "tick": 325107,
+            "x": 2693,
+            "z": 3314,
+            "level": 0
+        },
+        {
+            "tick": 325182,
+            "x": 2772,
+            "z": 3425,
+            "level": 0
+        },
+        {
+            "tick": 325257,
+            "x": 2847,
+            "z": 3479,
+            "level": 0
+        },
+        {
+            "tick": 325332,
+            "x": 2873,
+            "z": 3424,
+            "level": 0
+        },
+        {
+            "tick": 325407,
+            "x": 2953,
+            "z": 3321,
+            "level": 0
+        },
+        {
+            "tick": 325482,
+            "x": 3052,
+            "z": 3295,
+            "level": 0
+        },
+        {
+            "tick": 325557,
+            "x": 3147,
+            "z": 3205,
+            "level": 0
+        },
+        {
+            "tick": 325632,
+            "x": 3170,
+            "z": 9573,
+            "level": 0
+        },
+        {
+            "tick": 325646,
+            "x": 3154,
+            "z": 9577,
+            "level": 0
+        }
+    ]
 }

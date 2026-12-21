@@ -28,8 +28,8 @@ happened to stand, with whatever it happened to carry.
 2. **Local accounts need no registration.** The local login is off (`LOGIN_SERVER` defaults to
    false, `server/engine/src/server/login/LoginThread.ts`), so any username logs in with any
    password:
-   - no `.sav` file means a fresh account;
-   - an existing `.sav` gets loaded.
+    - no `.sav` file means a fresh account;
+    - an existing `.sav` gets loaded.
 3. **Web handlers run on the tick thread with direct access to `World`**, so an online player's
    save can be exported without a logout. `startManagementWeb` serves a second port,
    `WEB_MANAGEMENT_PORT` (default 8898), that is not exposed publicly.
@@ -86,10 +86,10 @@ every interface) that are not browsers: a request with an `Origin` or `Sec-Fetch
 a `Host` other than `localhost`/`127.0.0.1`/`[::1]`, is refused, so a web page open on the same
 machine can't kick a player or (by DNS rebinding) read a save. Names are validated (1–12 of `[a-z0-9_ ]`, not only `_`/spaces; 400 otherwise).
 
-| Endpoint | Behaviour |
-|---|---|
-| `GET /save/:name` | The save that is current now. Online: `player.save(false)`, with no side effects. Mid-logout: the save in flight to the login thread. Offline: the GE checkpoint if one exists (the next login loads it), else the `.sav`. 404 with `{path, webPort}` for an account with no save. Headers: `X-Save-Source: live\|logout\|checkpoint\|file`, `X-Save-Path` (the absolute `.sav` path this engine reads), `X-Save-Sha1`, `X-Engine-Web-Port` (which engine answered; the tools refuse when it isn't the one the bot plays on). |
-| `POST /kick/:name` | Renews `requestLogout` every 5 s until the player has left the world and its save is on disk, up to 30 s. 200 `{loggedOut: true}`; 409 when it did not leave (combat). |
+| Endpoint           | Behaviour                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /save/:name`  | The save that is current now. Online: `player.save(false)`, with no side effects. Mid-logout: the save in flight to the login thread. Offline: the GE checkpoint if one exists (the next login loads it), else the `.sav`. 404 with `{path, webPort}` for an account with no save. Headers: `X-Save-Source: live\|logout\|checkpoint\|file`, `X-Save-Path` (the absolute `.sav` path this engine reads), `X-Save-Sha1`, `X-Engine-Web-Port` (which engine answered; the tools refuse when it isn't the one the bot plays on). |
+| `POST /kick/:name` | Renews `requestLogout` every 5 s until the player has left the world and its save is on disk, up to 30 s. 200 `{loggedOut: true}`; 409 when it did not leave (combat).                                                                                                                                                                                                                                                                                                                                                        |
 
 `GET` does not call `closeModal()`, so an export never disturbs the bot. The cost is that items
 in temp invs (an open trade or duel offer) are not in the export. Restoring into an online
@@ -98,31 +98,31 @@ player is out of scope: kick, write, relog.
 ### Conductor library code
 
 - `conductor/tools/lib/saves.ts`, all through the engine (no local engine path to configure):
-  - `saveStatus(env)` (`GET /save`, and a refusal when the engine that answered isn't the bot's),
-    `exportSave`, `inWorld(status)` (live or logout), `kick`, and `logOut(env, { takeover })`
-    (refuses while a controller is attached, or when the gateway can't say; then kicks);
-    `controllerCount` (the gateway's `/status`) is in `lib/env.ts`;
-  - `writeSave(env, bytes, { backupDir, label, onWrite })`: verifies magic, version and CRC; refuses
-    while the player is in the world or has a GE checkpoint; keeps the save it replaces in
-    `conductor-backups/<bot>/<stamp>-pre-<label>.sav` beside the engine's save (so it outlives the
-    worktree that ran the tool) and in `backupDir`; writes atomically to the path the engine reported; then reads it back through
-    the engine and fails unless the engine serves exactly those bytes from the file. A tool run
-    from another worktree, or racing a login, can't report a write the engine never sees;
-  - `decodeSave`: position, base levels, inv/worn/bank with item names from the content pack,
-    and non-zero varps; save versions 5–10, and the v10 Iron Man block (eligible and reason, null if absent);
-  - `pre-` snapshot labels are reserved for those backups (`save.ts snapshot` refuses them);
-  - every read checks the body against the engine's `X-Save-Sha1`;
-  - the library: `writeLibrarySave` (refuses to replace an entry unless asked; a failed replace
-    puts the old pair back), `readLibrarySave`,
-    `listLibrary` (lists invalid entries rather than failing); names are validated on every
-    path; entries are schema-checked (zod) when read.
+    - `saveStatus(env)` (`GET /save`, and a refusal when the engine that answered isn't the bot's),
+      `exportSave`, `inWorld(status)` (live or logout), `kick`, and `logOut(env, { takeover })`
+      (refuses while a controller is attached, or when the gateway can't say; then kicks);
+      `controllerCount` (the gateway's `/status`) is in `lib/env.ts`;
+    - `writeSave(env, bytes, { backupDir, label, onWrite })`: verifies magic, version and CRC; refuses
+      while the player is in the world or has a GE checkpoint; keeps the save it replaces in
+      `conductor-backups/<bot>/<stamp>-pre-<label>.sav` beside the engine's save (so it outlives the
+      worktree that ran the tool) and in `backupDir`; writes atomically to the path the engine reported; then reads it back through
+      the engine and fails unless the engine serves exactly those bytes from the file. A tool run
+      from another worktree, or racing a login, can't report a write the engine never sees;
+    - `decodeSave`: position, base levels, inv/worn/bank with item names from the content pack,
+      and non-zero varps; save versions 5–10, and the v10 Iron Man block (eligible and reason, null if absent);
+    - `pre-` snapshot labels are reserved for those backups (`save.ts snapshot` refuses them);
+    - every read checks the body against the engine's `X-Save-Sha1`;
+    - the library: `writeLibrarySave` (refuses to replace an entry unless asked; a failed replace
+      puts the old pair back), `readLibrarySave`,
+      `listLibrary` (lists invalid entries rather than failing); names are validated on every
+      path; entries are schema-checked (zod) when read.
 - `conductor/tools/lib/client.ts`:
-  - `startLiteClient(bot, { timeoutMs, attached })` spawns the lite runner from this checkout's
-    `server/webclient`, logs to `conductor/runs/<bot>/lite-client.log`, records its pid, and
-    resolves on "Gateway connected". It is detached by default; `attached: true` ties it to
-    the calling process, for tests.
-  - `stopLiteClient(bot)` stops the recorded pid, but only if it is still that bot's lite
-    runner. Clients started any other way are not tracked.
+    - `startLiteClient(bot, { timeoutMs, attached })` spawns the lite runner from this checkout's
+      `server/webclient`, logs to `conductor/runs/<bot>/lite-client.log`, records its pid, and
+      resolves on "Gateway connected". It is detached by default; `attached: true` ties it to
+      the calling process, for tests.
+    - `stopLiteClient(bot)` stops the recorded pid, but only if it is still that bot's lite
+      runner. Clients started any other way are not tracked.
 - The management origin is the bot's engine host on port 8898; `RS_MANAGEMENT_ORIGIN` overrides
   it for a stack on other ports.
 
@@ -131,18 +131,19 @@ player is out of scope: kick, write, relog.
 - `conductor/saves/<name>.sav` plus `<name>.json`, committed. A save is about 1 KB.
 - The JSON is written by `writeLibrarySave`, never by hand:
 
-  ```
-  { name, purpose, source, sha1, createdAt, saveVersion, summary }
-  source: {kind: "snapshot", bot} | {kind: "generated", spec} | {kind: "file", path}
-  ```
+    ```
+    { name, purpose, source, sha1, createdAt, saveVersion, summary }
+    source: {kind: "snapshot", bot} | {kind: "generated", spec} | {kind: "file", path}
+    ```
 
-  `summary` holds position, base levels above 1, inventory, worn, bank and varps.
+    `summary` holds position, base levels above 1, inventory, worn, bank and varps.
+
 - **How a save gets in:**
-  - `save.ts snapshot <bot> <name> --library --purpose "..."`: a live bot, no logout;
-  - `library.ts generate <name> --preset <NAME> | --spec '<json>' --purpose "..."`: built from a
-    spec (schema-checked) by `sdk/test/utils/save-generator`'s `createSaveData` (levels,
-    inventory, worn, bank, position, varps).
-  - An existing entry is replaced only with `--replace`: other agents' tests depend on them.
+    - `save.ts snapshot <bot> <name> --library --purpose "..."`: a live bot, no logout;
+    - `library.ts generate <name> --preset <NAME> | --spec '<json>' --purpose "..."`: built from a
+      spec (schema-checked) by `sdk/test/utils/save-generator`'s `createSaveData` (levels,
+      inventory, worn, bank, position, varps).
+    - An existing entry is replaced only with `--replace`: other agents' tests depend on them.
 - **Seeded:** `fresh-lumbridge` (exactly what the tutorial leaves: (3222,3222), starter kit, 25
   coins banked) and `wc-lumbridge-1` (woodcutting
   from level 1, in the castle courtyard; tests pass the verified tree `area`).
@@ -191,18 +192,19 @@ Rules on a worker (conductor skill, `task-author.md`; the first two also in `CLA
   usage errors.
 - **restore** checks everything before it touches the bot (the save's magic, version and CRC,
   a GE checkpoint, then):
-  - restoring the bot's newest snapshot (the normal rollback) needs no flag;
-  - skipping past a newer snapshot needs `--force` (its own `pre-*` backups don't count as
-    newer, unless the pick is itself a backup);
-  - a library save or a file over an existing save needs `--force`: nothing shows it came from
-    this account (workers use `load.ts`);
-  - a save with no or an ineligible Iron Man block over an Iron Man eligible account needs
-    `--force` (it would silently strip the status; an unreadable save on either side is refused
-    too).
+    - restoring the bot's newest snapshot (the normal rollback) needs no flag;
+    - skipping past a newer snapshot needs `--force` (its own `pre-*` backups don't count as
+      newer, unless the pick is itself a backup);
+    - a library save or a file over an existing save needs `--force`: nothing shows it came from
+      this account (workers use `load.ts`);
+    - a save with no or an ineligible Iron Man block over an Iron Man eligible account needs
+      `--force` (it would silently strip the status; an unreadable save on either side is refused
+      too).
 
-  It refuses while a controller is attached, online or offline (a task waiting for its client
-  would resume on the restored save), unless `--takeover`. Then it kicks a bot in the world, and
-  `writeSave` keeps the replaced save as `pre-restore` and writes.
+    It refuses while a controller is attached, online or offline (a task waiting for its client
+    would resume on the restored save), unless `--takeover`. Then it kicks a bot in the world, and
+    `writeSave` keeps the replaced save as `pre-restore` and writes.
+
 - **list** also lists the library. `list` and `snapshot` print each save's Iron Man state.
 
 ### Gateway controller lease
@@ -254,11 +256,11 @@ Rules on a worker (conductor skill, `task-author.md`; the first two also in `CLA
 
 - Concurrent bot claimants are capped at the worker pool plus the one runner.
 - The pause/stop procedure is in the conductor skill:
-  1. `ListAgents`, and stop every subagent.
-  2. `pgrep -af` with a pattern anchored on the bun process and limited to this run's own bots
-     (the skill has it), and kill those orphans only: other sessions share the machine.
-  3. `save.ts snapshot --logout` for the main bot.
-  4. Worker clients may keep running.
+    1. `ListAgents`, and stop every subagent.
+    2. `pgrep -af` with a pattern anchored on the bun process and limited to this run's own bots
+       (the skill has it), and kill those orphans only: other sessions share the machine.
+    3. `save.ts snapshot --logout` for the main bot.
+    4. Worker clients may keep running.
 
 ## Isolated instances
 
@@ -267,13 +269,13 @@ NPCs, and an Iron Man main must not be touched by a worker test. When a smoke te
 second stack. `conductor/local/up.sh --instance <n>` (n = 1..5, the last that fits in port range; detached with `setsid -f`) starts a gateway and engine
 with shifted ports and their own state; nothing of the shared stack is read or written.
 
-| | shared (0) | instance n |
-|---|---|---|
-| gateway | 7780 | 7780 + n*10000 |
-| engine web (`SERVER=localhost:<web>`) | 8888 | 8888 + n*10000 |
-| engine management (saves, kick) | 8898 | web + 10 |
-| node (game socket) | 43594 | 43594 + n |
-| state | `server/engine/data/players`, `db.sqlite` | `conductor/runs/server-<n>/engine/` (own `data/players`, `db.sqlite`), logs in `conductor/runs/server-<n>/` |
+|                                       | shared (0)                                | instance n                                                                                                  |
+| ------------------------------------- | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| gateway                               | 7780                                      | 7780 + n*10000                                                                                              |
+| engine web (`SERVER=localhost:<web>`) | 8888                                      | 8888 + n*10000                                                                                              |
+| engine management (saves, kick)       | 8898                                      | web + 10                                                                                                    |
+| node (game socket)                    | 43594                                     | 43594 + n                                                                                                   |
+| state                                 | `server/engine/data/players`, `db.sqlite` | `conductor/runs/server-<n>/engine/` (own `data/players`, `db.sqlite`), logs in `conductor/runs/server-<n>/` |
 
 The engine takes its saves and database from its working directory, so an instance runs in a directory of links to
 `server/engine` with its own `data/players` and `db.sqlite` (no engine change). Same flags as the shared stack (tick
@@ -297,12 +299,13 @@ changes there carries over.
 ## Risks and open questions
 
 - **Shared world.** Workers share one world with the main account:
-  - They compete for the same rocks, trees and NPCs, so a worker's smoke test can be starved by
-    the main bot at the same spot.
-  - Shop stock moves for everyone.
-  - Ground items are visible to all accounts.
+    - They compete for the same rocks, trees and NPCs, so a worker's smoke test can be starved by
+      the main bot at the same spot.
+    - Shop stock moves for everyone.
+    - Ground items are visible to all accounts.
 
-  The conductor avoids sending a worker to the runner's spot.
+    The conductor avoids sending a worker to the runner's spot.
+
 - **Client cost.** Each worker needs its own lite-client process; this is unmeasured. Measure
   before raising the pool above 3.
 - **Content version.** A library save records content ids (items, varps), but no content
@@ -315,15 +318,15 @@ changes there carries over.
 
 ## Build status
 
-| Step | State |
-|---|---|
-| GE off; database retired on the shared server | done 2026-10-09 |
-| `GET /save`, `POST /kick` (opt-in, engine-reported path and identity) | done; tested on an isolated stack from this worktree (engine 18888/18898/43595, gateway 17780): live export, 404 with path, bad names refused, kick |
-| `conductor/tools/lib/saves.ts`, `client.ts`; `save.ts` | done; tested: live snapshot without logout; restore refusals before any kick (library or file without `--force`, skipping a newer snapshot); forced restore kicks, backs up and survives a relog; a management origin pointing at another engine is refused |
-| Library, `library.ts`, two seed saves | done; tested: generate, snapshot `--library`, replace guard, load into a worker, relog at the saved position |
-| Worker pool, `load.ts` | done; tested: live fork into a worker with a backup, kick of an online worker, refusal to load into a non-worker, a failed `--create` leaves nothing behind |
-| Gateway lease, SDK `takeover`, MCP release | done; `server/gateway/lease.test.ts` and `sdk/test/controller-lease.test.ts` pass; MCP release not exercised against a live MCP client |
-| Conductor skill, `task-author.md`, task-review fix brief, `CLAUDE.md`, READMEs, learnings | done |
-| Branch review | round 1: 7 reviewers + 2 verifiers, 34 findings confirmed, all fixed; round 2 (whole branch again): 32 confirmed, all fixed; round 3: 22 confirmed (1 B in a round-2 MCP fix), all fixed; round 4: 20 confirmed (SDK disconnect could hang on a black-holed host), all fixed; round 5 (mcp/ out of scope from here): 14 confirmed, all C or D, all fixed |
-| Shared server running this code | needs a merge to main, then an engine (`up.sh` sets `SAVE_ENDPOINTS=true`) and gateway restart, coordinated with other sessions using the shared stack |
-| Automatic library saves at milestones; per-task failure-branch saves | open (roadmap) |
+| Step                                                                                      | State                                                                                                                                                                                                                                                                                                                                                    |
+| ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GE off; database retired on the shared server                                             | done 2026-10-09                                                                                                                                                                                                                                                                                                                                          |
+| `GET /save`, `POST /kick` (opt-in, engine-reported path and identity)                     | done; tested on an isolated stack from this worktree (engine 18888/18898/43595, gateway 17780): live export, 404 with path, bad names refused, kick                                                                                                                                                                                                      |
+| `conductor/tools/lib/saves.ts`, `client.ts`; `save.ts`                                    | done; tested: live snapshot without logout; restore refusals before any kick (library or file without `--force`, skipping a newer snapshot); forced restore kicks, backs up and survives a relog; a management origin pointing at another engine is refused                                                                                              |
+| Library, `library.ts`, two seed saves                                                     | done; tested: generate, snapshot `--library`, replace guard, load into a worker, relog at the saved position                                                                                                                                                                                                                                             |
+| Worker pool, `load.ts`                                                                    | done; tested: live fork into a worker with a backup, kick of an online worker, refusal to load into a non-worker, a failed `--create` leaves nothing behind                                                                                                                                                                                              |
+| Gateway lease, SDK `takeover`, MCP release                                                | done; `server/gateway/lease.test.ts` and `sdk/test/controller-lease.test.ts` pass; MCP release not exercised against a live MCP client                                                                                                                                                                                                                   |
+| Conductor skill, `task-author.md`, task-review fix brief, `CLAUDE.md`, READMEs, learnings | done                                                                                                                                                                                                                                                                                                                                                     |
+| Branch review                                                                             | round 1: 7 reviewers + 2 verifiers, 34 findings confirmed, all fixed; round 2 (whole branch again): 32 confirmed, all fixed; round 3: 22 confirmed (1 B in a round-2 MCP fix), all fixed; round 4: 20 confirmed (SDK disconnect could hang on a black-holed host), all fixed; round 5 (mcp/ out of scope from here): 14 confirmed, all C or D, all fixed |
+| Shared server running this code                                                           | needs a merge to main, then an engine (`up.sh` sets `SAVE_ENDPOINTS=true`) and gateway restart, coordinated with other sessions using the shared stack                                                                                                                                                                                                   |
+| Automatic library saves at milestones; per-task failure-branch saves                      | open (roadmap)                                                                                                                                                                                                                                                                                                                                           |

@@ -73,7 +73,7 @@ const fights = BOWS.flatMap(bow =>
 
 export default definePlan({
     name: 'ranged-dragons',
-    method: 'baby-blue-dragons-taverley',
+    method: 'baby-blue-dragons-taverley-ranged',
     description: 'Ranged (best bow and arrows held, rapid style) and Prayer on Taverley baby blue dragons',
     requires: { 'Dusty key': v => v.inv('Dusty key') > 0 || !below(v) },
     // The Excalibur (no shop sells it) is optional: the defend phase continues without it, so it is no bankNeed.

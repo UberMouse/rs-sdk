@@ -1,4 +1,5 @@
-// Killing an npc with melee, one kill a success: the player's swings (skill_combat/scripts/player/player_melee.rs2), the
+// Killing an npc, one kill a success, by melee swing, ranged shot or combat spell: the player's swings
+// (skill_combat/scripts/player/player_melee.rs2, player_ranged.rs2, player_magic.rs2), the
 // npc's default melee AI hitting back (skill_combat/scripts/npc/npc_combat.rs2:1-4, npc_combat_melee.rs2), its death
 // (npc_death.rs2) and respawn, and its drop table (sources/droptables.ts). Paths are under server/content/scripts/
 // unless they name the engine (server/engine/src/engine). One bot fights: the hero of every kill, never out of a
@@ -7,6 +8,7 @@
 // hazard, not modelled damage.
 import { readDropTables, type DropTable, type DropTables } from '../../sources/droptables';
 import type { Config } from '../../sources/configs';
+import type { DbRow } from '../../sources/dbrows';
 import type { Site, Tile, World } from '../../types';
 import { cmp } from '../../util';
 import {
@@ -16,15 +18,25 @@ import {
     hitChance,
     hitpointsXpPerKill,
     MELEE_STYLE_BONUS,
+    RANGED_STYLE_BONUS,
     maxHit,
     npcEffectiveLevel,
+    STYLE_SKILLS,
     styleXpPerKill,
     swingDamage,
     type MeleeStyle,
+    type RangedStyle,
     type Swing,
 } from '../combat';
 import { ModelError, ProfileError, type ActionModel, type NpcHazard } from '../family';
-import { readCombatStyles, readEquipment, type Bonus, type CombatStyles, type Equipments } from '../items';
+import {
+    readCombatStyles,
+    readEquipment,
+    type Bonus,
+    type CombatStyle,
+    type CombatStyles,
+    type Equipments,
+} from '../items';
 import {
     huntsUpTo,
     readHuntModes,
@@ -35,8 +47,8 @@ import {
     type NpcCombats,
 } from '../npcs';
 import { paramValue } from '../params';
-import { gearOf, readPrayers, type Prayers } from '../profile';
-import { readDefault, type ServerDefault } from '../server';
+import { gearOf, readPrayers, type Gear, type Prayers, type Profile } from '../profile';
+import { readDefault, type ServerDefault, type Skill } from '../server';
 import {
     requireLevel,
     scaleByPlayercount,
@@ -46,13 +58,22 @@ import {
     type GameData,
 } from './common';
 
+/** What a kill is fought with: the swings of the weapon's style table, the bow or thrown weapon's shots, or a spell. */
+export type CombatKind = CombatStyle['kind'];
+
 /**
- * `npc`: the npc config (`giant`), omitted when the site has one kind of npc; `style`: the melee style swung
- * (`accurate`, `aggressive`, `defensive`, `controlled`), which the method resolves from the skill it trains.
+ * `npc`: the npc config (`giant`), omitted when the site has one kind of npc; `style`: the style fought in, which the
+ * method resolves from the skill it trains: a melee style (`accurate`, `aggressive`, `defensive`, `controlled`), a
+ * ranged one (`accurate`, `rapid`, `longrange`) or a spell's (`normal`); `kind`: `melee`, `ranged` or `magic`, which
+ * the method takes from the worn weapon's style table (a bow's is ranged) and, when `spell` is set, from that; `spell`:
+ * a combat spell by its `magic_spell_table` constant (`fire_strike`), cast by hand (a staff takes its element's rune
+ * free) in place of the weapon's swings.
  */
 export interface CombatParams {
     npc?: string;
-    style: MeleeStyle;
+    style: string;
+    kind?: CombatKind;
+    spell?: string;
 }
 
 /** The npc's death: `[proc,npc_death]`, which every death script runs before its drops. */
@@ -185,6 +206,12 @@ export const MELEE_IMMUNE_NPC = /^horror_dagganoth_(air|water|earth|fire|ranged)
 const LEAFBLADE_CATEGORIES = ['^slayer_kurask', '^slayer_turoth'];
 const LEAFBLADE = 'slayer_leafbladed_spear';
 /**
+ * The npcs ranged and magic take a special case with, not modelled: the Dagannoth Mother's forms (each takes only some
+ * styles and spells, pvm_combat_damage.rs2:23-27, 97-117), and the two whose spell damage a script sets (Salarin the
+ * Twisted, Chronozon: pvm_combat_damage.rs2:119-127).
+ */
+const OTHER_SPECIAL_NPC = /^(horror_dagganoth_|salarin_the_twisted$|chronozon$)/;
+/**
  * The Slayer level an npc's `slayer_category` needs for a hit to do damage (`~slayer_level_met`,
  * pvm_combat_damage.rs2:3-8: below it every hit deals 0); a category the slayer_req enum lacks needs none.
  */
@@ -247,7 +274,12 @@ function readers(data: GameData): Readers {
     };
 }
 
-const STYLES = Object.keys(MELEE_STYLE_BONUS) as MeleeStyle[];
+/** The styles of each kind of fighting, as the `style` param names them. */
+const STYLES: Record<CombatKind, readonly string[]> = {
+    melee: Object.keys(MELEE_STYLE_BONUS),
+    ranged: Object.keys(RANGED_STYLE_BONUS),
+    magic: ['normal'],
+};
 
 /**
  * The most spawns of the npc a site may have: their pairs grow as its square (method.ts searches a walk for each),
@@ -267,24 +299,243 @@ function pairsOf(tiles: Tile[]): { from: Tile; to: Tile }[] {
     return tiles.flatMap((from, i) => tiles.flatMap((to, j) => (i === j ? [] : [{ from, to }])));
 }
 
-const paramsOf = (params: unknown) => stringParams(params, 'combat', ['npc', 'style']);
+const paramsOf = (params: unknown) => stringParams(params, 'combat', ['npc', 'style', 'kind', 'spell']);
 
 /** The site's spawns of the npc, whatever the style. */
 const spawns = (site: Site, params: unknown, world: Pick<World, 'features'>) =>
     targetFeatures(site, world, 'npc', paramsOf(params).npc);
 
+/**
+ * The kind of fighting a record's params and gear ask for: `kind` if set, else magic for a `spell`, else the kind of
+ * the weapon's style table (its first style's: a table is all melee or all ranged), melee for no weapon.
+ */
+function kindOf(p: { kind?: string; spell?: string }, weaponStyles: readonly CombatStyle[]): CombatKind {
+    if (p.kind !== undefined && !Object.hasOwn(STYLES, p.kind)) throw new ModelError(`combat has no kind ${p.kind}`);
+    if (p.spell !== undefined && p.kind !== undefined && p.kind !== 'magic')
+        throw new ModelError(`combat casts a spell as kind magic, not ${p.kind}`);
+    return (p.kind as CombatKind | undefined) ?? (p.spell !== undefined ? 'magic' : (weaponStyles[0]?.kind ?? 'melee'));
+}
+
 /** The params' style and the site's spawns of the npc. */
 function target(site: Site, params: unknown, world: Pick<World, 'features'>) {
     const p = paramsOf(params);
-    if (!STYLES.includes(p.style as MeleeStyle))
-        throw new ModelError(`combat needs a style param, one of ${STYLES.join(', ')}, not ${p.style}`);
-    return { style: p.style as MeleeStyle, ...spawns(site, params, world) };
+    return { style: p.style, ...spawns(site, params, world) };
+}
+
+/** The player's side of a kill: its swings (or casts, or shots), their rate, the XP and supplies they pay or take. */
+interface Fight {
+    swing: Swing;
+    /** Expected swings to a kill. */
+    n: number;
+    /** Ticks between swings. */
+    rate: number;
+    /** The style's bonus to the effective defence the npc's swings meet. */
+    defence: number;
+    /** The XP a kill pays by skill, in tenths. */
+    xp: Partial<Record<Skill, number>>;
+    consumes: { obj: string; count: number }[];
+}
+
+/** The weapon categories that fire the quiver's ammo, and the ammo category each takes (player_ranged.rs2:48-80). */
+const AMMO_CATEGORY: Record<string, string> = { weapon_bow: 'arrows', weapon_crossbow: 'bolts' };
+const OGRE_BOW = 'ogre_bow';
+const OGRE_ARROWS = 'ogre_arrows';
+/** The weapon categories thrown by hand: the weapon is its own ammo (player_ranged.rs2:9-12, 90). */
+const THROWN = ['weapon_thrown', 'weapon_javelin'];
+/** Broad arrows, the only ranged hit a turoth or kurask takes, from a bow (pvm_combat_damage.rs2:31-33). */
+const BROAD_ARROWS = 'slayer_broad_arrows';
+/** Magic Dart: the one spell a turoth or kurask takes, and the one whose max hit grows with the level. */
+const MAGIC_DART = 'magic_dart';
+/** Ticks between casts: `%action_delay = map_clock + 5` (player_magic.rs2:185), whatever the weapon. */
+const MAGIC_CAST_TICKS = 5;
+
+/** The player's melee swing: of the style's damage types (a weapon may list the style twice), the one that kills fastest. */
+function meleeFight(npc: NpcCombat, profile: Profile, gear: Gear, style: MeleeStyle): Fight {
+    const chosen = gear.styles.styles.filter(s => s.kind === 'melee' && s.style === style);
+    if (!chosen.length)
+        throw new ProfileError(`${gear.weapon?.obj ?? 'no weapon'} has no ${style} melee style (${gear.styles.table})`);
+    const prayer = profile.prayers ?? {};
+    const bonus = MELEE_STYLE_BONUS[style];
+    // The player's swing (player_combat_stat.rs2:63-99). The damage roll is capped by the npc's max_dealt
+    // (`~pvm_melee_maxhit`, pvm_combat_damage.rs2:41, player_melee.rs2:21).
+    const max = Math.min(
+        maxHit(effectiveLevel(profile.levels.strength, bonus.strength, prayer.strength), gear.bonuses.strengthbonus),
+        npc.maxDealt,
+    );
+    const attack = effectiveLevel(profile.levels.attack, bonus.attack, prayer.attack);
+    const hp = npc.levels.hitpoints;
+    const swings = chosen.map(s => {
+        const key = ATTACK_BONUS[s.damageType];
+        if (!key) throw new ModelError(`a ${s.damageType} melee style is not modelled`);
+        const npcDefence = combatRoll(npcEffectiveLevel(npc.levels.defence), npc.defenceBonus[s.damageType]);
+        const swing: Swing = { hit: hitChance(combatRoll(attack, gear.bonuses[key]), npcDefence), max };
+        return { swing, n: expectedSwings(swing, hp) };
+    });
+    const { swing, n } = swings.reduce((a, b) => (b.n < a.n ? b : a));
+    if (!Number.isFinite(n))
+        throw new ProfileError(
+            `the profile's ${style} swing can't damage npc ${npc.npc} (hit ${swing.hit}, max ${max})`,
+        );
+    return {
+        swing,
+        n,
+        rate: gear.attackRate,
+        defence: bonus.defence,
+        xp: styleXpPerKill(style, swing, hp, npc.xpMultiplier),
+        consumes: [],
+    };
 }
 
 export const combat: FamilyFactory = data => {
     let read: Readers | undefined;
     /** Drop tables by npc, worn objs and spawn tile, as a page asks for many profiles of one kill. */
     const drops = new Map<string, DropTable>();
+    /** The rows of magic_spell_table by spell constant, and of magic_staff_table by staff, built on first use. */
+    let spells: Map<string, DbRow> | undefined;
+    let staffRunes: Map<string, string[]> | undefined;
+    const spellRow = (spell: string): DbRow => {
+        spells ??= new Map(
+            data.dbrows.flatMap(r => {
+                const name = r.table === 'magic_spell_table' ? r.data.spell?.[0]?.[0] : undefined;
+                return name ? [[name.replace(/^\^/, ''), r] as const] : [];
+            }),
+        );
+        const row = spells.get(spell);
+        if (!row) throw new ModelError(`no combat spell ${spell} in magic_spell_table`);
+        return row;
+    };
+    const runesOf = (staff: string | undefined): string[] => {
+        staffRunes ??= new Map();
+        if (staffRunes.size === 0)
+            for (const r of data.dbrows)
+                if (r.table === 'magic_staff_table')
+                    for (const [obj] of r.data.staff ?? [])
+                        staffRunes.set(obj!, [
+                            ...(staffRunes.get(obj!) ?? []),
+                            ...(r.data.rune ?? []).map(([x]) => x!),
+                        ]);
+        return staff === undefined ? [] : (staffRunes.get(staff) ?? []);
+    };
+
+    /**
+     * The player's shot (player_ranged.rs2, player_combat_stat.rs2:51-99): the ranged level plus the style's bonus
+     * against the npc's ranged defence, the max hit from the same effective level and the worn `rangebonus`, one
+     * ammo used per shot (the 4 in 5 that fall to the floor, ranged_dropammo_npc, count as lost: no pickup is priced).
+     * Left out: the ammo's own levelrequire against the bow's (player_ranged.rs2:77-80).
+     */
+    const rangedFight = (
+        npc: NpcCombat,
+        profile: Profile,
+        gear: Gear,
+        style: RangedStyle,
+        leafbladed: boolean,
+    ): Fight => {
+        const chosen = gear.styles.styles.find(s => s.kind === 'ranged' && s.style === style);
+        const weapon = gear.weapon;
+        if (!chosen || !weapon)
+            throw new ProfileError(`${weapon?.obj ?? 'no weapon'} has no ${style} ranged style (${gear.styles.table})`);
+        const category = weapon.category ?? '';
+        let ammo = weapon.obj;
+        if (!THROWN.includes(category)) {
+            const quiver = profile.worn.map(read!.equipment).find(e => e.wearpos[0] === 'quiver');
+            if (!quiver) throw new ProfileError(`${weapon.obj} fires from the quiver, and none is worn`);
+            const want = weapon.obj === OGRE_BOW ? OGRE_ARROWS : AMMO_CATEGORY[category];
+            if (want === undefined)
+                throw new ProfileError(`${weapon.obj} (${category || 'no category'}) fires no ammo from a quiver`);
+            if (quiver.category !== want)
+                throw new ProfileError(`${quiver.obj} is no ammo for ${weapon.obj} (it takes ${want})`);
+            ammo = quiver.obj;
+        }
+        if (leafbladed && !(category === 'weapon_bow' && profile.worn.includes(BROAD_ARROWS)))
+            throw new ProfileError(`npc ${npc.npc} takes ranged damage only from a bow's worn ${BROAD_ARROWS}`);
+        const bonus = RANGED_STYLE_BONUS[style];
+        // Ranged has no prayer (combat_effective_stat(level, 100)); the style bonus raises both roll and max hit.
+        const effective = effectiveLevel(profile.levels.ranged, bonus.ranged);
+        const max = Math.min(maxHit(effective, gear.bonuses.rangebonus), npc.maxDealt);
+        const npcDefence = combatRoll(npcEffectiveLevel(npc.levels.defence), npc.defenceBonus.ranged);
+        const swing: Swing = { hit: hitChance(combatRoll(effective, gear.bonuses.rangeattack), npcDefence), max };
+        const hp = npc.levels.hitpoints;
+        const n = expectedSwings(swing, hp);
+        if (!Number.isFinite(n))
+            throw new ProfileError(
+                `the profile's ${style} shot can't damage npc ${npc.npc} (hit ${swing.hit}, max ${max})`,
+            );
+        return {
+            swing,
+            n,
+            // Rapid fires a tick sooner (player_ranged.rs2:19-21).
+            rate: Math.max(1, gear.attackRate - (style === 'rapid' ? 1 : 0)),
+            defence: bonus.defence,
+            xp: styleXpPerKill({ kind: 'ranged', style }, swing, hp, npc.xpMultiplier),
+            consumes: [{ obj: ammo, count: n }],
+        };
+    };
+
+    /**
+     * The player's cast of a combat spell (player_magic.rs2): its Magic level (no prayer, a style bonus of 1) plus
+     * the worn `magicattack` against the npc's Magic and magic defence, the spell's `maxhit` (Magic Dart's grows with
+     * the level), the runes less those the wielded staff's element gives, a cast every 5 ticks, and the spell's own XP
+     * for every cast, hit or splash (give_spell_xp) beside the hit's. Left out: the spell's freeze and stat effects,
+     * and the gauntlets of chaos' +3 on a bolt (pvm_combat_damage.rs2:85-87).
+     */
+    const magicFight = (
+        npc: NpcCombat,
+        profile: Profile,
+        gear: Gear,
+        spell: string | undefined,
+        leafbladed: boolean,
+    ): Fight => {
+        if (spell === undefined) throw new ModelError('a magic combat record needs a spell param');
+        const row = spellRow(spell);
+        const field = (name: string) => row.data[name]?.[0];
+        const int = (name: string): number | undefined => {
+            const v = field(name)?.[0];
+            if (v === undefined) return undefined;
+            if (!Number.isFinite(Number(v))) throw new ModelError(`${spell}'s ${name} is not a number: ${v}`);
+            return Number(v);
+        };
+        const level = int('levelrequired') ?? 1;
+        requireLevel(profile, 'magic', level, `casting ${spell}`);
+        const worn = field('wornrequired')?.[0];
+        if (worn !== undefined && !profile.worn.includes(worn)) throw new ProfileError(`${spell} needs a worn ${worn}`);
+        if (leafbladed && spell !== MAGIC_DART)
+            throw new ProfileError(`npc ${npc.npc} takes only Magic Dart's damage from a spell`);
+        const listed = row.data.maxhit === undefined ? undefined : int('maxhit');
+        if (listed === undefined || !Number.isFinite(listed))
+            throw new ModelError(`${spell} deals no damage: not a combat spell here`);
+        const maxCast = spell === MAGIC_DART ? Math.trunc(profile.levels.magic / 10) + 10 : listed;
+        const max = Math.min(maxCast, npc.maxDealt);
+        const effective = effectiveLevel(profile.levels.magic, 1);
+        // npc_defence_roll_specific: a magic hit rolls against the npc's Magic, not its Defence.
+        const npcDefence = combatRoll(npcEffectiveLevel(npc.levels.magic), npc.defenceBonus.magic);
+        const swing: Swing = { hit: hitChance(combatRoll(effective, gear.bonuses.magicattack), npcDefence), max };
+        const hp = npc.levels.hitpoints;
+        const n = expectedSwings(swing, hp);
+        if (!Number.isFinite(n))
+            throw new ProfileError(`the profile's ${spell} can't damage npc ${npc.npc} (hit ${swing.hit}, max ${max})`);
+        const free = runesOf(gear.weapon?.obj);
+        const need = field('runesrequired') ?? [];
+        const consumes: Fight['consumes'] = [];
+        for (let i = 0; i + 1 < need.length; i += 2) {
+            const [rune, count] = [need[i]!, Number(need[i + 1])];
+            if (rune !== 'null' && !Number.isFinite(count))
+                throw new ModelError(`${spell}'s rune count for ${rune} is not a number: ${need[i + 1]}`);
+            if (rune === 'null' || !(count > 0) || free.includes(rune)) continue;
+            consumes.push({ obj: rune, count: count * n });
+        }
+        const xp = styleXpPerKill({ kind: 'magic', style: 'normal' }, swing, hp, npc.xpMultiplier);
+        // stat_advance(magic, experience) is in tenths, as the hit's XP is.
+        const cast = (int('experience') ?? 0) * n;
+        return {
+            swing,
+            n,
+            rate: MAGIC_CAST_TICKS,
+            defence: 0,
+            xp: { ...xp, magic: (xp.magic ?? 0) + cast },
+            consumes,
+        };
+    };
+
     return {
         id: 'combat',
         skills: ['attack', 'strength', 'defence', 'hitpoints'],
@@ -297,11 +548,23 @@ export const combat: FamilyFactory = data => {
             const p = paramsOf(params);
             read ??= readers(data);
             const gear = gearOf(profile, read);
+            const kind = kindOf(p, gear.styles.styles);
+            if (kind === 'magic') {
+                // The spell is the swing, whatever the weapon: a style of its own that trains Magic (STYLE_SKILLS).
+                const skills = STYLE_SKILLS.get('^style_magic_normal') ?? [];
+                return {
+                    styles: [{ params: { ...p, kind, style: 'normal' }, skills: [...skills, 'hitpoints'] }],
+                    quests: gear.quests,
+                };
+            }
             // A weapon may list a style twice, once per damage type: `model` swings the better of them.
-            const melee = gear.styles.styles.filter(s => s.kind === 'melee');
-            const styles = melee.filter((s, i) => melee.findIndex(o => o.style === s.style) === i);
+            const own = gear.styles.styles.filter(s => s.kind === kind);
+            const styles = own.filter((s, i) => own.findIndex(o => o.style === s.style) === i);
             return {
-                styles: styles.map(s => ({ params: { ...p, style: s.style }, skills: [...s.skills, 'hitpoints'] })),
+                styles: styles.map(s => ({
+                    params: { ...p, kind, style: s.style },
+                    skills: [...s.skills, 'hitpoints'],
+                })),
                 quests: gear.quests,
             };
         },
@@ -332,49 +595,35 @@ export const combat: FamilyFactory = data => {
                 throw new ModelError(
                     `npc ${subtype}'s melee AI is overridden: ${npc.aiOverrides.map(o => `[${o.trigger}] at ${o.at}`).join(', ')}`,
                 );
-            if (SPECIAL_NPCS.includes(subtype) || MELEE_IMMUNE_NPC.test(subtype))
-                throw new ModelError(`npc ${subtype} takes a special case in the melee scripts: not modelled`);
+            const gear = gearOf(profile, read);
+            const kind = kindOf(paramsOf(params), gear.styles.styles);
+            if (!STYLES[kind].includes(style!))
+                throw new ModelError(`combat needs a style param, one of ${STYLES[kind].join(', ')}, not ${style}`);
+            if (
+                SPECIAL_NPCS.includes(subtype) ||
+                (kind === 'melee' ? MELEE_IMMUNE_NPC : OTHER_SPECIAL_NPC).test(subtype)
+            )
+                throw new ModelError(`npc ${subtype} takes a special case in the ${kind} scripts: not modelled`);
             const npcConfig = data.npcs.get(subtype)!;
             const category = paramValue(npcConfig, 'slayer_category', data, subtype);
             const slayer = slayerLevel(category, data.enums);
             if (slayer !== undefined) requireLevel(profile, 'slayer', slayer, `damaging npc ${subtype} (${category})`);
-            if (LEAFBLADE_CATEGORIES.includes(category) && !profile.worn.includes(LEAFBLADE))
+            const leafbladed = LEAFBLADE_CATEGORIES.includes(category);
+            if (leafbladed && kind === 'melee' && !profile.worn.includes(LEAFBLADE))
                 throw new ProfileError(`npc ${subtype} (${category}) takes melee damage only from a worn ${LEAFBLADE}`);
-            for (const [obj, key] of SPECIAL_WORN)
-                if (profile.worn.includes(obj) && TRUE.includes(paramValue(npcConfig, key, data, subtype)))
-                    throw new ModelError(`${obj} worn against npc ${subtype} (${key}) is not modelled`);
-            const gear = gearOf(profile, read);
-            const chosen = gear.styles.styles.filter(s => s.kind === 'melee' && s.style === style);
-            if (!chosen.length)
-                throw new ProfileError(
-                    `${gear.weapon?.obj ?? 'no weapon'} has no ${style} melee style (${gear.styles.table})`,
-                );
+            if (kind === 'melee')
+                for (const [obj, key] of SPECIAL_WORN)
+                    if (profile.worn.includes(obj) && TRUE.includes(paramValue(npcConfig, key, data, subtype)))
+                        throw new ModelError(`${obj} worn against npc ${subtype} (${key}) is not modelled`);
             const prayer = profile.prayers ?? {};
-            const bonus = MELEE_STYLE_BONUS[style];
-            // The player's swing (player_combat_stat.rs2:63-99): of the style's damage types (a weapon may list the
-            // style twice), the one that kills fastest. The damage roll is capped by the npc's max_dealt
-            // (`~pvm_melee_maxhit`, pvm_combat_damage.rs2:41, player_melee.rs2:21).
-            const max = Math.min(
-                maxHit(
-                    effectiveLevel(profile.levels.strength, bonus.strength, prayer.strength),
-                    gear.bonuses.strengthbonus,
-                ),
-                npc.maxDealt,
-            );
-            const attack = effectiveLevel(profile.levels.attack, bonus.attack, prayer.attack);
             const hp = npc.levels.hitpoints;
-            const swings = chosen.map(s => {
-                const key = ATTACK_BONUS[s.damageType];
-                if (!key) throw new ModelError(`a ${s.damageType} melee style is not modelled`);
-                const npcDefence = combatRoll(npcEffectiveLevel(npc.levels.defence), npc.defenceBonus[s.damageType]);
-                const swing: Swing = { hit: hitChance(combatRoll(attack, gear.bonuses[key]), npcDefence), max };
-                return { swing, n: expectedSwings(swing, hp) };
-            });
-            const { swing, n } = swings.reduce((a, b) => (b.n < a.n ? b : a));
-            if (!Number.isFinite(n))
-                throw new ProfileError(
-                    `the profile's ${style} swing can't damage npc ${subtype} (hit ${swing.hit}, max ${max})`,
-                );
+            const fight: Fight =
+                kind === 'ranged'
+                    ? rangedFight(npc, profile, gear, style as RangedStyle, leafbladed)
+                    : kind === 'magic'
+                      ? magicFight(npc, profile, gear, paramsOf(params).spell, leafbladed)
+                      : meleeFight(npc, profile, gear, style as MeleeStyle);
+            const { swing, n, rate } = fight;
 
             // The npc's default melee swing at the player's defence (npc_combat_melee.rs2:20-32,
             // player_combat_stat.rs2:65,73,84-92): a hit deals randominc(max), max/2 on average.
@@ -384,11 +633,11 @@ export const combat: FamilyFactory = data => {
             const npcHit = hitChance(
                 combatRoll(npcEffectiveLevel(npc.levels.attack), npc.attackBonus),
                 combatRoll(
-                    effectiveLevel(profile.levels.defence, bonus.defence, prayer.defence),
+                    effectiveLevel(profile.levels.defence, fight.defence, prayer.defence),
                     gear.bonuses[defenceKey],
                 ),
             );
-            const damage = npcSwingsPerKill(swing, hp, gear.attackRate, npc.attackRate) * npcHit * (npcMax / 2);
+            const damage = npcSwingsPerKill(swing, hp, rate, npc.attackRate) * npcHit * (npcMax / 2);
 
             // Each spawn's run to its nearest other spawn; a lone spawn's next kill is its own respawn, which the
             // resource cap times.
@@ -407,7 +656,7 @@ export const combat: FamilyFactory = data => {
                     return best;
                 });
             }
-            const gaps = killGaps(nearest, gear.attackRate, read.deathTicks);
+            const gaps = killGaps(nearest, rate, read.deathTicks);
 
             // Drops by spawn tile (the jewel table reads the coord), averaged over the spawns.
             const sums = new Map<string, number>();
@@ -429,24 +678,21 @@ export const combat: FamilyFactory = data => {
             // success ends attackRate + free after it, so that leaves deathTicks + R - 1 - attackRate - free.
             const respawn = scaleByPlayercount(npc.respawnRate);
             return {
-                ticksPerAttempt: n * gear.attackRate + gaps.free,
+                ticksPerAttempt: n * rate + gaps.free,
                 success: 1,
-                xpTenths: {
-                    ...styleXpPerKill(style, swing, hp, npc.xpMultiplier),
-                    hitpoints: hitpointsXpPerKill(swing, hp, npc.xpMultiplier),
-                },
+                xpTenths: { ...fight.xp, hitpoints: hitpointsXpPerKill(swing, hp, npc.xpMultiplier) },
                 products: [...sums].map(([obj, sum]) => ({ obj, count: sum / features.length })),
-                consumes: [],
+                consumes: fight.consumes,
                 // An npc whose max hit is 0 can't hurt any profile: no damage, so no food.
                 ...(npcMax > 0 ? { damage } : {}),
-                attackRate: gear.attackRate,
+                attackRate: rate,
                 freeTicks: gaps.free,
                 pickupTicks: gaps.pickup,
                 pAnyOf: objs => tables.reduce((t, x) => t + 1 - x.pNone(objs), 0) / tables.length,
                 deplete: {
                     chance: 1,
                     // 0: the npc is back before the next kill could start, so the player is the binding side.
-                    respawnTicks: Math.max(0, read.deathTicks + respawn - 1 - gear.attackRate - gaps.free),
+                    respawnTicks: Math.max(0, read.deathTicks + respawn - 1 - rate - gaps.free),
                 },
                 features: features.length,
                 ...(npc.retreat !== undefined ? { retreat: npc.retreat } : {}),

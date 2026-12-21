@@ -8,7 +8,7 @@ Generated from `server/content` at `bcd171d8057af9c796132c95c23f1eb4cb4effbd`: 2
 | [wiki/places/](../places/) | 228 | area: the sites whose deepest area it is, by kind, then each child area with its sites summed |
 | [wiki/resources/](../resources/) | 95 | resource subtype (tree, rock, fishing spot, stall, thieving chest, pickpocket target, flax, agility course): its dbrow or script data, then every site |
 | [wiki/services/](../services/) | 15 | service kind (bank, shop, furnace, anvil, range, altar, ...): every site |
-| [wiki/training/](../training/) | 18 | skill a curated method (wiki/world/methods.ts) trains: each method's floor XP/hr by level beside what the bots measured, and a README |
+| [wiki/training/](../training/) | 19 | skill a curated method (wiki/world/methods.ts) trains: each method's floor XP/hr by level beside what the bots measured, and a README |
 
 <!-- Hand-written below this line: build.ts keeps it as it is. -->
 
@@ -83,16 +83,16 @@ for a site with no stand tile; so a `-` row on a service or resource page is one
 Within a set every requirement applies; any one set is enough. A set is written in the token forms of
 `wiki/world/requirements.ts` (its header lists them):
 
-| Token | Means |
-|---|---|
-| `quest:<id>`, `quest:<id>>=<stage>` | the quest is done; the quest has reached a stage (completion meets it) |
-| `skill:<skill>:<level>`, `questpoints:<n>` | a base level; at least n quest points |
-| `item:<obj>:worn\|held`, `category:<category>:worn\|held` | wearing or carrying the obj, or any obj of a category |
-| `coins:<n>`, `consume:<obj>:<n>` | taken per crossing: a toll or fare, a pass or ticket |
-| `members` | a members world |
-| `loadout:<id>` | carrying none of a loadout rule's categories (Entrana: no weapons or armour) |
-| `other:<text>` | a condition none of the forms fit; the build report lists each |
-| `other:came from <npc>` | the way came in by the npc's teleport: a way out back to where it came from (the essence mine's portals) |
+| Token                                                     | Means                                                                                                    |
+| --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `quest:<id>`, `quest:<id>>=<stage>`                       | the quest is done; the quest has reached a stage (completion meets it)                                   |
+| `skill:<skill>:<level>`, `questpoints:<n>`                | a base level; at least n quest points                                                                    |
+| `item:<obj>:worn\|held`, `category:<category>:worn\|held` | wearing or carrying the obj, or any obj of a category                                                    |
+| `coins:<n>`, `consume:<obj>:<n>`                          | taken per crossing: a toll or fare, a pass or ticket                                                     |
+| `members`                                                 | a members world                                                                                          |
+| `loadout:<id>`                                            | carrying none of a loadout rule's categories (Entrana: no weapons or armour)                             |
+| `other:<text>`                                            | a condition none of the forms fit; the build report lists each                                           |
+| `other:came from <npc>`                                   | the way came in by the npc's teleport: a way out back to where it came from (the essence mine's portals) |
 
 Sets are canonical (`canonicalSet`, `dominates`): a requirement another in the set implies is merged away
 (`quest:x` covers `quest:x>=3`), the coins of every crossing on the way are summed into one `coins:<n>`, a
@@ -393,7 +393,7 @@ What a record can say, beyond a gather and a sink (the code is the reference; ea
   aggressive, Defence defensive, Hitpoints and Prayer the best of them), and trains the skills its weapon's styles
   give, Prayer too when it buries. An npc whose melee AI a script overrides is a ModelError. `ResolvedMethod.npcs`
   (max hit, the npcs that hunt and up to which combat level, the target's retreat, which the floor leaves out) and
-  `areaHazard` feed `methodHazard` and `bestMethods`' `aggressive` filter. Ranged and Magic are not modelled yet.
+  `areaHazard` feed `methodHazard` and `bestMethods`' `aggressive` filter. A weapon's style table picks the kind: a bow, crossbow or thrown weapon shoots (the ammo is the kill's `consumes`, one per shot, none picked up), and a `spell` param casts a combat spell instead (a staff's element rune is free; the spell's own XP is paid per cast). Left out: the ammo's `levelrequire` against the bow's, spell freezes and stat drains, the gauntlets of chaos.
 - **The food gate.** A kill eats food only once its npc has a record in `CALIBRATIONS` (`methods.ts`): worker runs whose
   damage and fight ticks a kill agree with `killFigures` within `CALIBRATION_TOLERANCE` (25%), from
   `conductor/test/integration/smoke/combat-calibration.itest.ts` and `conductor/tools/combat-ledger.ts`. Until then it
@@ -434,27 +434,27 @@ Adding a method:
 
 ## Where corrections go
 
-| Wrong on a page | Fix it in |
-|---|---|
-| An area's name, extent, parent or notes; a site named after the wrong place | `wiki/world/areas.ts` |
-| A loc or npc missing, or listed as the wrong kind or subtype | the rule table in `wiki/world/classify.ts` |
-| Sites split or merged wrongly, or a bad stand tile | `wiki/world/place.ts` (`SITE_RADIUS`, the stand rules) |
-| A page's layout or wording | `wiki/world/render/` |
-| A door or gate and what it needs; a Requires cell, or a site reading unreached that a bot gets to | its row in `wiki/world/gate-list.ts` (exported by `gates.ts`), or the derivation in `wiki/world/sources/gate-scan.ts`; else an `EXPECTED_UNREACHED` entry in `areas.ts` saying why |
-| A site just outside the area it is named after, or one place split into two sites at an area edge (`ERROR near-miss`, `ERROR split`) | the area's rects in `wiki/world/areas.ts`; a pair that is right as it is (a leaf round one thing, two places side by side) is an entry in `NEAR_MISS_ALLOW` or `SPLIT_ALLOW` in `wiki/world/allow.ts` saying why |
-| A placed loc or npc whose gather or processing trigger no rule claims (`ERROR unclaimed`) | the rule in `wiki/world/classify.ts`, or a new kind (plan 2.6); a config that is no feature (a quest one-off, a minigame) is an entry in `UNCLAIMED_ALLOW` in `wiki/world/allow.ts` saying why, and one waiting on 2.6 an entry naming the kind |
-| A fishing enum split over several sites, or a pool moving out of its area (`ERROR moving`) | the area's rects in `wiki/world/areas.ts`, or the shore join (`place.ts` `joinShores`); until then an entry in `MOVING_ALLOW` in `wiki/world/allow.ts` saying why, with the enum line as its source |
-| A stand cut off from most of its site's members or from a bank (`ERROR stand`) | how stands are chosen (`place.ts` `standTile`), or a missing or unpriced way out in the sources; until then an entry in `STAND_ALLOW` in `wiki/world/allow.ts` saying what cuts it off |
-| A site whose use (not the walk there) needs a quest: a Requires cell missing it | `USE_GATES` in `wiki/world/gates.ts` |
-| A transport (ship, cart, sled) or its fare | `CURATED_TRANSPORTS` in `wiki/world/gates.ts`, or `wiki/world/sources/transports.ts` |
-| A teleport or move from npc dialogue, a menu, an item op or an interface (Monkey Madness's rides, spirit trees, gliders, the Fisher Realm's whistle) | `CURATED_CROSSINGS` in `wiki/world/gates.ts` (`sources/curated-crossings.ts`) |
-| A staircase, ladder or trapdoor missing, or with the wrong landing | `wiki/world/sources/connectors.ts` (the scripts give landings; there is no table to patch) |
-| A bank a task must never pick as nearest, or its stand tile | `OVERRIDES` in `conductor/lib/banks.ts`, keyed by a `SiteKey` |
-| A connector's name or hazard note, or a connector the conductor's walker leaves out | `OVERRIDES` and `LEFT_OUT` in `conductor/lib/connectors.ts` (the rows themselves are generated from world.json) |
-| A method's tile, params, sink, plans or a measured figure | its record in `wiki/world/methods.ts`, then `bun run world` |
-| A method's floor (a formula, a cycle or tool rule) | the family module in `wiki/world/model/families/`, or `model/` (`cycle.ts`, `rate.ts`, `roll.ts`), with its hand-worked test |
-| A kill's floor: hit chance, max hit, swings, damage taken, an npc's stats, styles or bonuses, drops | `wiki/world/model/combat.ts`, `model/families/combat.ts`, `model/npcs.ts`, `model/items.ts`, `sources/droptables.ts`, with a hand-worked test |
-| A kill's Food/hr (the food gate) | a calibration run (`conductor/test/integration/smoke/combat-calibration.itest.ts`), then its record in `CALIBRATIONS` in `wiki/world/methods.ts` |
+| Wrong on a page                                                                                                                                      | Fix it in                                                                                                                                                                                                                                       |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| An area's name, extent, parent or notes; a site named after the wrong place                                                                          | `wiki/world/areas.ts`                                                                                                                                                                                                                           |
+| A loc or npc missing, or listed as the wrong kind or subtype                                                                                         | the rule table in `wiki/world/classify.ts`                                                                                                                                                                                                      |
+| Sites split or merged wrongly, or a bad stand tile                                                                                                   | `wiki/world/place.ts` (`SITE_RADIUS`, the stand rules)                                                                                                                                                                                          |
+| A page's layout or wording                                                                                                                           | `wiki/world/render/`                                                                                                                                                                                                                            |
+| A door or gate and what it needs; a Requires cell, or a site reading unreached that a bot gets to                                                    | its row in `wiki/world/gate-list.ts` (exported by `gates.ts`), or the derivation in `wiki/world/sources/gate-scan.ts`; else an `EXPECTED_UNREACHED` entry in `areas.ts` saying why                                                              |
+| A site just outside the area it is named after, or one place split into two sites at an area edge (`ERROR near-miss`, `ERROR split`)                 | the area's rects in `wiki/world/areas.ts`; a pair that is right as it is (a leaf round one thing, two places side by side) is an entry in `NEAR_MISS_ALLOW` or `SPLIT_ALLOW` in `wiki/world/allow.ts` saying why                                |
+| A placed loc or npc whose gather or processing trigger no rule claims (`ERROR unclaimed`)                                                            | the rule in `wiki/world/classify.ts`, or a new kind (plan 2.6); a config that is no feature (a quest one-off, a minigame) is an entry in `UNCLAIMED_ALLOW` in `wiki/world/allow.ts` saying why, and one waiting on 2.6 an entry naming the kind |
+| A fishing enum split over several sites, or a pool moving out of its area (`ERROR moving`)                                                           | the area's rects in `wiki/world/areas.ts`, or the shore join (`place.ts` `joinShores`); until then an entry in `MOVING_ALLOW` in `wiki/world/allow.ts` saying why, with the enum line as its source                                             |
+| A stand cut off from most of its site's members or from a bank (`ERROR stand`)                                                                       | how stands are chosen (`place.ts` `standTile`), or a missing or unpriced way out in the sources; until then an entry in `STAND_ALLOW` in `wiki/world/allow.ts` saying what cuts it off                                                          |
+| A site whose use (not the walk there) needs a quest: a Requires cell missing it                                                                      | `USE_GATES` in `wiki/world/gates.ts`                                                                                                                                                                                                            |
+| A transport (ship, cart, sled) or its fare                                                                                                           | `CURATED_TRANSPORTS` in `wiki/world/gates.ts`, or `wiki/world/sources/transports.ts`                                                                                                                                                            |
+| A teleport or move from npc dialogue, a menu, an item op or an interface (Monkey Madness's rides, spirit trees, gliders, the Fisher Realm's whistle) | `CURATED_CROSSINGS` in `wiki/world/gates.ts` (`sources/curated-crossings.ts`)                                                                                                                                                                   |
+| A staircase, ladder or trapdoor missing, or with the wrong landing                                                                                   | `wiki/world/sources/connectors.ts` (the scripts give landings; there is no table to patch)                                                                                                                                                      |
+| A bank a task must never pick as nearest, or its stand tile                                                                                          | `OVERRIDES` in `conductor/lib/banks.ts`, keyed by a `SiteKey`                                                                                                                                                                                   |
+| A connector's name or hazard note, or a connector the conductor's walker leaves out                                                                  | `OVERRIDES` and `LEFT_OUT` in `conductor/lib/connectors.ts` (the rows themselves are generated from world.json)                                                                                                                                 |
+| A method's tile, params, sink, plans or a measured figure                                                                                            | its record in `wiki/world/methods.ts`, then `bun run world`                                                                                                                                                                                     |
+| A method's floor (a formula, a cycle or tool rule)                                                                                                   | the family module in `wiki/world/model/families/`, or `model/` (`cycle.ts`, `rate.ts`, `roll.ts`), with its hand-worked test                                                                                                                    |
+| A kill's floor: hit chance, max hit, swings, damage taken, an npc's stats, styles or bonuses, drops                                                  | `wiki/world/model/combat.ts`, `model/families/combat.ts`, `model/npcs.ts`, `model/items.ts`, `sources/droptables.ts`, with a hand-worked test                                                                                                   |
+| A kill's Food/hr (the food gate)                                                                                                                     | a calibration run (`conductor/test/integration/smoke/combat-calibration.itest.ts`), then its record in `CALIBRATIONS` in `wiki/world/methods.ts`                                                                                                |
 
 Then run `bun run world` and commit the code with the regenerated files. What is learned in game
 about a place (a hazard, a route, a rate measured) goes in `learnings/` per the `knowledge` skill,

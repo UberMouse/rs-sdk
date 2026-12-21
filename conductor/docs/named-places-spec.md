@@ -38,8 +38,8 @@ landed.
 - For kind `bank` the stand comes from `lib/banks.ts` (its override stand where one exists); a bank that
   `banks.ts` marks skipped still resolves (a plan may name it deliberately).
 - `Place = { id: string; kind: string; name: string; stand: { x: number; z: number; level: number };
-  at(opts?: { tolerance?: number; level?: number }): { x: number; z: number; level?: number; tolerance?: number };
-  area(radius: number): { x: number; z: number; radius: number; level?: number } }`. `name` is the area's
+at(opts?: { tolerance?: number; level?: number }): { x: number; z: number; level?: number; tolerance?: number };
+area(radius: number): { x: number; z: number; radius: number; level?: number } }`. `name` is the area's
   display name (as `banks.ts` derives it) plus the kind when not a bank. `at()` and `area()` return fresh
   plain objects; `level` is present only when the stand's level is not 0 (or `opts.level` is given);
   `tolerance` only when given. The returned objects must parse with `AtSchema` / `AreaSchema`.
