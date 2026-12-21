@@ -47,8 +47,8 @@ const dragons = {
     area: { x: 2898, z: 9766, radius: 13 },
     respawnWaitTicks: 60,
     maxLevelGap: 60,
-    prayers: ['Protect from Melee'],
-    flick: 'Protect from Melee',
+    prayers: ['Protect from Melee' as const],
+    flick: 'Protect from Melee' as const,
 };
 
 const fights = BOWS.flatMap(bow =>
