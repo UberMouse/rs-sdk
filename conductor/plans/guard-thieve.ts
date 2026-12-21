@@ -1,7 +1,7 @@
 // Pickpocket Falador guards; food and coins at Falador East (one account-wide bank).
 import { definePlan, phase } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
-import bank from '@conductor/tasks/bank';
+import { bankAt, upTo } from '@conductor/plans/lib/phases';
 import thieving from '@conductor/tasks/thieving';
 
 const area = { x: 3006, z: 3321, radius: 8 };
@@ -14,17 +14,11 @@ export default definePlan({
     description: 'Falador guards with Trout/Salmon, banked at Falador East when food runs out',
     requires: { 'combat level 5+': v => (v.state.player?.combatLevel ?? 0) >= 5 },
     phases: [
-        phase(
-            bank,
-            {
-                area: bankArea,
-                depositAllExcept: [],
-                withdraw: [
-                    { item: 'Salmon', count: 14, upTo: true },
-                    { item: 'Trout', count: 14, upTo: true },
-                ],
-            },
-            { name: 'restock', when: v => v.inv(food) === 0 },
+        bankAt(
+            'restock',
+            bankArea,
+            { keep: [], take: [upTo('Salmon', 14), upTo('Trout', 14)] },
+            v => v.inv(food) === 0,
         ),
         phase(
             thieving,

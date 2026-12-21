@@ -3,7 +3,7 @@
 // The lure spots hop between (3238,3251-3252) and (3239,3241-3242): the fishing area covers both.
 import { definePlan, phase } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
-import bank from '@conductor/tasks/bank';
+import { bankAt } from '@conductor/plans/lib/phases';
 import cooking from '@conductor/tasks/cooking';
 import fishing from '@conductor/tasks/fishing';
 
@@ -24,11 +24,7 @@ export default definePlan({
         'Cooking 25+': v => v.level('Cooking') >= 25,
     },
     phases: [
-        phase(
-            bank,
-            { area: vbank, depositAllExcept: keep },
-            { name: 'bank-cooked', when: v => v.inv(cooked) > 0 && v.inv(raw) === 0 },
-        ),
+        bankAt('bank-cooked', vbank, { keep }, v => v.inv(cooked) > 0 && v.inv(raw) === 0),
         phase(
             cooking,
             { food: 'Raw salmon', area: pot, dropBurnt: true },

@@ -1,6 +1,6 @@
 // Woodcutting 97 -> 99: Draynor north oaks, logs dropped (adamant axe held).
 import { definePlan, phase } from '@conductor/lib/plan';
-import bank from '@conductor/tasks/bank';
+import { bankAt, one } from '@conductor/plans/lib/phases';
 import woodcutting from '@conductor/tasks/woodcutting';
 
 export default definePlan({
@@ -16,14 +16,11 @@ export default definePlan({
             { tree: 'oak', onFull: 'drop', area: { x: 3095, z: 3283, radius: 16 } },
             { name: 'oaks', when: v => v.inv('Adamant axe') > 0, until: v => v.level('Woodcutting') >= 99 },
         ),
-        phase(
-            bank,
-            {
-                area: { x: 2947, z: 3367, radius: 6 },
-                depositAllExcept: ['Dusty key', 'Coins', 'Adamant pickaxe'],
-                withdraw: [{ item: 'Adamant axe', count: 1 }],
-            },
-            { name: 'get-axe', when: v => v.inv('Adamant axe') === 0 },
+        bankAt(
+            'get-axe',
+            { x: 2947, z: 3367, radius: 6 },
+            { keep: ['Dusty key', 'Coins', 'Adamant pickaxe'], take: one('Adamant axe') },
+            v => v.inv('Adamant axe') === 0,
         ),
     ],
 });

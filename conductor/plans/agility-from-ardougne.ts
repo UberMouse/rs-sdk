@@ -1,12 +1,10 @@
 // Ardougne -> Gnome Stronghold (west, no mountain) -> gnome laps until Agility 52.
-import { definePlan, phase } from '@conductor/lib/plan';
+import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
+import { nearSpot } from '@conductor/plans/lib/view';
 import agility from '@conductor/tasks/agility';
 import travel from '@conductor/tasks/travel';
 
-const atCourse = (v: { state: { player?: { worldX: number; worldZ: number } | null } }) => {
-    const p = v.state.player;
-    return !!p && Math.abs(p.worldX - 2474) <= 40 && Math.abs(p.worldZ - 3436) <= 40;
-};
+const atCourse = (v: PlanView) => nearSpot(v, { x: 2474, z: 3436 }, 40);
 
 export default definePlan({
     name: 'agility-from-ardougne',

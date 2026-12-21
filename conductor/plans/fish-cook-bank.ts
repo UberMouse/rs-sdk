@@ -2,7 +2,7 @@
 // fish at Draynor so every fishing trip starts empty. Ends with 20+ cooked fish in the bank.
 import { definePlan, phase } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
-import bank from '@conductor/tasks/bank';
+import { bankAt, one } from '@conductor/plans/lib/phases';
 import cooking from '@conductor/tasks/cooking';
 import fishing from '@conductor/tasks/fishing';
 
@@ -16,19 +16,17 @@ export default definePlan({
     until: v => (v.bank('Shrimps') ?? 0) + (v.bank('Anchovies') ?? 0) >= 25 && v.inv(cooked) === 0,
     requires: { 'combat level 5+': v => (v.state.player?.combatLevel ?? 0) >= 5 },
     phases: [
-        phase(
-            bank,
-            {
-                area: draynorBank,
-                depositAllExcept: ['Small fishing net'],
-                withdraw: [{ item: 'Small fishing net', count: 1 }],
-            },
-            { name: 'get-net', when: v => v.inv('Small fishing net') === 0 },
+        bankAt(
+            'get-net',
+            draynorBank,
+            { keep: ['Small fishing net'], take: one('Small fishing net') },
+            v => v.inv('Small fishing net') === 0,
         ),
-        phase(
-            bank,
-            { area: draynorBank, depositAllExcept: ['Small fishing net'] },
-            { name: 'bank-cooked', when: v => v.inv(cooked) > 0 && v.inv(/^raw /i) === 0 },
+        bankAt(
+            'bank-cooked',
+            draynorBank,
+            { keep: ['Small fishing net'] },
+            v => v.inv(cooked) > 0 && v.inv(/^raw /i) === 0,
         ),
         phase(
             cooking,
