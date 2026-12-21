@@ -192,8 +192,13 @@ export const SILENT = [
     PRAYER_FAILS,
     BURY_FAILS,
 ];
-/** Ground items further than this are not worth leaving the fight spot for. */
-export const LOOT_RADIUS = 6;
+/**
+ * Wanted ground items further than this are not looked at: the client's ground scan reaches 15 tiles, and every item
+ * `lootItems` returns is already the bot's own (`ownedItem`) and inside the area, so owned items anywhere in view count.
+ */
+export const LOOT_RADIUS = 15;
+/** Ticks a killed NPC may stay listed at 0 HP before its drop shows (the NPC leaves the list the tick the drop spawns). */
+export const DROP_LAG_TICKS = 4;
 /** Ticks the dialog may trail the end of the fight that opens it (the client's state packets and the interface update are separate). */
 export const DIALOG_LAG_TICKS = 3;
 /**

@@ -31,7 +31,8 @@ export const ammoLeft = (s: BotWorldState, name: string) => heldCount(s, exactNa
 export const lootKey = (i: { id: number; x: number; z: number }) => `${i.id}@${i.x},${i.z}`;
 
 /** The wanted names: `loot`, plus the bones when `buryBones` is set and `bones` is not turned off. */
-const lootNames = (p: CombatParams, bones = true) => (p.buryBones && bones ? [...p.loot, ...BONE_NAMES] : p.loot);
+export const lootNames = (p: CombatParams, bones = true) =>
+    p.buryBones && bones ? [...p.loot, ...BONE_NAMES] : p.loot;
 
 /** NPC drops spawn on its route tile (`tileX`/`tileZ`; `x`/`z` is the render position); a bigger NPC's drop may be a little off it. */
 const npcSpot = (n: NearbyNpc) => ({ x: n.tileX ?? n.x, z: n.tileZ ?? n.z, radius: Math.max(1, n.size ?? 1) });

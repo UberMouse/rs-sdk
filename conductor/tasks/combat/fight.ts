@@ -19,6 +19,7 @@ import {
     type CombatParams,
     type Ctx,
     DIALOG_LAG_TICKS,
+    DROP_LAG_TICKS,
     FIGHT_SLICE_TICKS,
     FIGHT_TIMEOUT_MS,
     FIGHT_TIMEOUT_TICKS,
@@ -31,8 +32,17 @@ import {
     STALL_MARK_STALE_TICKS,
     STALL_TICKS,
 } from './params';
-import { ammoLeft, observed, observeGround, wantedGroundItems } from './loot';
-import { cappedWithoutFood, finishDue, fighting, outsideTarget, pickTarget, targetEnded, targetLabel } from './targets';
+import { ammoLeft, lootNames, observed, observeGround, wantedGroundItems } from './loot';
+import {
+    cappedWithoutFood,
+    finishDue,
+    fighting,
+    npcDead,
+    outsideTarget,
+    pickTarget,
+    targetEnded,
+    targetLabel,
+} from './targets';
 
 /**
  * The style that trains `skill`, preferring one that trains only it (not a controlled style). Ranged takes Rapid:
@@ -177,7 +187,19 @@ export function* waitForKill(ctx: Ctx): Op<Outcome> {
     // The fight being timed is over; a later fight starts a fresh clock.
     if (!fighting(w.state)) ctx.memory.fightStartedAtTick = null;
     observeGround(ctx, w.state);
+    const ended = ctx.memory.fightTarget;
     settleKill(ctx, w.state);
+    // The kill reaches the bot a tick or so before its drop: the NPC is listed at 0 HP and leaves the list as the drop
+    // spawns. Wait for that, or the next step starts a walk to another target and leaves the drop behind.
+    const dying = ended && w.state.nearbyNpcs.find(n => n.index === ended.index && n.name === ended.name);
+    if (dying && npcDead(dying) && !fighting(w.state) && lootNames(ctx.params).length > 0) {
+        const gone = yield* wait(
+            'drop after the kill',
+            s => !observed(ctx, s).nearbyNpcs.some(n => n.index === ended.index && n.name === ended.name),
+            DROP_LAG_TICKS,
+        );
+        observeGround(ctx, gone.state);
+    }
     // The fight's end (Sir Mordred's scripted death) reaches the bot a tick or so before the dialog it opens; an attack
     // sent in that gap closes the dialog before the plan's `talk` can answer it. Give the dialog a moment to show.
     if (stopOnDialog && !fighting(w.state) && !w.state.dialog.isOpen)

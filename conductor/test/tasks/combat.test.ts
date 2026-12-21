@@ -8,6 +8,7 @@ import type { StopCondition } from '../../lib/stop';
 import { stepBudgetTicks } from '../../lib/task';
 import { wildernessWorkRefusal } from '../../lib/wilderness';
 import combat, { AFTER_WALK_TICKS, ATTACK_RETRY_TICKS, KILL_LOOT_WINDOW_TICKS } from '../../tasks/combat';
+import { DROP_LAG_TICKS } from '../../tasks/combat/params';
 import { lootItems } from '../../tasks/combat/loot';
 import { consume, walking } from '../react';
 import { simulate, type Simulation, logged } from '../simulate';
@@ -2787,6 +2788,81 @@ describe("combat: loot is limited to the bot's own kills (Iron Man safety)", () 
             killedThenDrop(w => w, 12, 40).map((s, i) => (i >= 4 ? feathersDropped(world(s)).build() : s)),
         );
         expect(takes(r)).toContain('take Feather');
+    });
+});
+
+/** The ticks of each attack send (the commands carry none), with the react that records them. */
+const attackTicker = () => {
+    const ticks: number[] = [];
+    const react: TimelineOptions['react'] = (action, state) => {
+        if (action.reason === ATTACK) ticks.push(state.tick);
+        return consume(action, state);
+    };
+    return { ticks, react };
+};
+
+describe('combat: the drop trails the kill (conductor5 imp 452, ticks 107266-107267)', () => {
+    const WIDE = { x: COOP.x, z: COOP.z, radius: 20 };
+    const params = { target: 'Chicken', area: WIDE, loot: ['Feather'] };
+    const SECOND = 6;
+    const stop = [{ kind: 'ticks', amount: 40 }] as unknown as StopCondition[];
+    const longStop = [{ kind: 'ticks', amount: 58 }] as unknown as StopCondition[];
+    const second = (w: World, dx = 8) => w.npc('Chicken', COOP.x + dx, COOP.z, { index: SECOND, options: ['Attack'] });
+    // Fight 2-5; tick 6: the bot is out of combat and chicken 5 is listed at 0 HP, no drop yet; from tick 7 it is gone
+    // and the feathers lie on its tile. A free second chicken stands 8 tiles off throughout.
+    const lagged = (dropAt: number | null, n = 40) =>
+        base.series(n, (w, i) => {
+            if (i < 2) return second(chickenAt(w));
+            if (i < 6) return second(chickenAt(w.fighting(CHICKEN)));
+            const f = second(w.fighting(false).skill('Attack', 1, 25));
+            if (dropAt === null || i < dropAt)
+                return i < 6 + 4 + 40 ? chickenAt(f, COOP.x + 1, COOP.z, { healthPercent: 0 }) : f;
+            return feathersDropped(f);
+        });
+
+    test('the bot waits out the 0-HP corpse and takes the drop before attacking the next chicken', async () => {
+        const r = await simulate(combat, { params, timeline: lagged(7), stops: stop });
+        const take = r.sends.indexOf('take Feather');
+        const attackAgain = r.sends.findIndex((x, i) => i > 0 && x === ATTACK);
+        expect(take).toBeGreaterThanOrEqual(0);
+        expect(attackAgain === -1 || take < attackAgain).toBe(true);
+    });
+
+    test('a kill that never drops costs at most DROP_LAG_TICKS before the next target', async () => {
+        const { ticks: attackTicks, react } = attackTicker();
+        await simulate(combat, { params, timeline: lagged(null), stops: stop, react });
+        expect(attackTicks.length).toBeGreaterThan(1);
+        // The kill is seen on tick 6; the second attack is sent within DROP_LAG_TICKS (+ the step loop's tick).
+        expect(attackTicks[1]! - 6).toBeLessThanOrEqual(DROP_LAG_TICKS + 2);
+    });
+
+    test('with no loot configured the next target is attacked at once', async () => {
+        const { ticks: attackTicks, react } = attackTicker();
+        await simulate(combat, { params: { ...params, loot: [] }, timeline: lagged(null), stops: stop, react });
+        expect(attackTicks[1]! - 6).toBeLessThanOrEqual(2);
+    });
+
+    // The bot killed chicken 5 beside it, then stands 14 tiles off (it was pulled away or chased another target) with
+    // the drop in view: an owned item anywhere in the client's scan is picked up, one that is not ours is not.
+    const far = (owned: boolean) =>
+        base.series(60, (w, i) => {
+            if (i < 10) return chickenAt(w);
+            if (i < 30) return chickenAt(w.fighting(CHICKEN));
+            const away = w
+                .player({ at: { x: COOP.x - 13, z: COOP.z } })
+                .fighting(false)
+                .skill('Attack', 1, 25);
+            return owned ? feathersDropped(away) : away.ground('Feather', COOP.x - 13, COOP.z + 5, 1, { id: FEATHER });
+        });
+
+    test('an owned drop 14 tiles away, nothing fighting, is taken', async () => {
+        const r = await simulate(combat, { params, timeline: far(true), stops: longStop, react: walking() });
+        expect(takes(r)).toContain('take Feather');
+    });
+
+    test('a drop that is not ours, 14 tiles away, is left', async () => {
+        const r = await simulate(combat, { params, timeline: far(false), stops: longStop, react: walking() });
+        expect(takes(r)).toEqual([]);
     });
 });
 
