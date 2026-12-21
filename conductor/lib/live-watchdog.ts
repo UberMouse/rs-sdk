@@ -73,7 +73,6 @@ export interface LiveWatchdog {
     digest(): string[];
     /** One last check, stops the timer, and returns every WATCHDOG line of the run. */
     finish(): string[];
-    /** The lines so far. */
     lines(): readonly string[];
 }
 

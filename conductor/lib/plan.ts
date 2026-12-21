@@ -481,7 +481,6 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
     const maxIdlePhases = opts.maxIdlePhases ?? DEFAULT_MAX_IDLE_PHASES;
     const maxWaits = opts.maxWaits ?? DEFAULT_MAX_WAITS;
     const parsed = parsePhases(def);
-    // Reads the plan's first state.
     const run = new PlanRun(def, opts, paramsOf(def, parsed));
     const { emit, say, first, now, startedAt, entries, rateLog, params, respawnsBefore } = run;
     const { xpBefore } = run.ledger;

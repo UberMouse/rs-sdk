@@ -175,29 +175,28 @@ export const OVERRIDES: ReadonlyMap<string, Override> = new Map([
     [key(2, 3104, 3160), { name: "Wizards' Tower stairs", hazard: LESSER_DEMON }],
     [key(0, 3104, 3162), { name: "Wizards' Tower ladder" }],
     [key(0, 3103, 9576), { name: "Wizards' Tower ladder" }],
-    // Falador, north-east of the city: the stairs down to the Dwarven Mine (Nurmof's Pickaxe Shop).
+    // Falador, north-east of the city: down to the Dwarven Mine (Nurmof's Pickaxe Shop).
     [key(0, 3059, 3376), { name: 'Falador mine stairs', hazard: SCORPIONS }],
     [key(0, 3059, 9776), { name: 'Falador mine stairs', hazard: SCORPIONS }],
-    // Taverley, Sanfew's herb house (Druidic Ritual): spiral stairs up to the first floor.
+    // Taverley, Sanfew's herb house (Druidic Ritual).
     [key(0, 2898, 3428), { name: "Taverley Sanfew's house stairs" }],
     [key(1, 2898, 3428), { name: "Taverley Sanfew's house stairs" }],
-    // Taverley, south of the village: the ladder down into the Taverley Dungeon and the ladder back.
+    // Taverley, south of the village.
     [key(0, 2884, 3397), { name: 'Taverley Dungeon ladder', hazard: TAVERLEY_DUNGEON }],
     [key(0, 2884, 9797), { name: 'Taverley Dungeon ladder', hazard: TAVERLEY_DUNGEON }],
-    // Edgeville, in the ruined house south-west of the bank: the trapdoor (closed: "Open", then Climb-down) into the
-    // Edgeville Dungeon and the ladder back. The trapdoor is reached by the opening on the house's west side.
+    // Edgeville, in the ruined house south-west of the bank: the trapdoor is closed ("Open", then Climb-down) and is
+    // reached by the opening on the house's west side.
     [key(0, 3097, 3468), { name: 'Edgeville Dungeon trapdoor', hazard: EDGEVILLE_DUNGEON }],
     [key(0, 3096, 9867), { name: 'Edgeville Dungeon trapdoor', hazard: EDGEVILLE_DUNGEON }],
-    // Varrock: the manhole (closed: "Open", then "Climb down") into the Varrock Sewers and the ladder back.
+    // Varrock: the manhole is closed ("Open", then "Climb down").
     [key(0, 3237, 3458), { name: 'Varrock Sewers manhole', hazard: VARROCK_SEWERS }],
     [key(0, 3237, 9858), { name: 'Varrock Sewers manhole', hazard: VARROCK_SEWERS }],
-    // Paterdomus, north of the temple: the trapdoor (closed: "Open", then Climb-down) into the mausoleum dungeon and its
-    // ladder back. The temple's east trapdoor (3422, 3485), beside the Large door, lands by Drezel at (3440, 9887); the
+    // Paterdomus, north of the temple: the trapdoor is closed ("Open", then Climb-down). The temple's east trapdoor (3422, 3485), beside the Large door, lands by Drezel at (3440, 9887); the
     // way back from there is the ladder at the west end or, from quest stage 61, the holy barrier.
     [key(0, 3405, 3507), { name: 'Paterdomus mausoleum trapdoor' }],
     [key(0, 3405, 9907), { name: 'Paterdomus mausoleum ladder' }],
     [key(0, 3422, 3485), { name: 'Paterdomus temple east trapdoor' }],
-    // Tree Gnome Village: the ladder down into Golrie's cellar (Waterfall Quest) and the ladder back.
+    // Tree Gnome Village: Golrie's cellar (Waterfall Quest).
     [key(0, 2533, 3155), { name: 'Tree Gnome Village cellar ladder' }],
     [key(0, 2533, 9555), { name: 'Tree Gnome Village cellar ladder' }],
     // Glarial's tomb (Waterfall Quest), entered by the pebble on the tombstone: its ladder up to (2557, 3444).

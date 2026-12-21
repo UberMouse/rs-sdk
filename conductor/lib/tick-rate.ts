@@ -1,7 +1,7 @@
 // The engine's tick length, which the local stack may run faster than upstream's 400 ms
 // (conductor/local/up.sh, NODE_TICKRATE). Every rate and threshold the tools report is in
 // 400 ms game time, so runs at different tick lengths compare; a log with no `tickMs` is a
-// 400 ms run (all logs before 2026-12-20 ~05:15Z).
+// 400 ms run.
 
 /** The upstream tick length: the unit of "game time" in every figure the tools print. */
 export const BASE_TICK_MS = 400;

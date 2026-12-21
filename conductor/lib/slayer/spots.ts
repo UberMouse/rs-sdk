@@ -144,7 +144,7 @@ const KALPHITE_LAIR: Ladder = {
     // South of the Shantay Pass gate (3304,3117), landing included ((3304,3115), shantay_pass.rs2): the desert, where the gate has taken the pass.
     pastGate: (x, z) => z >= 3000 && z <= 3115 && x >= 3150 && x <= 3320,
     gateItems: [SHANTAY_PASS],
-    // None: the lair's workers keep coming, so a fight "until out of combat" went on for minutes and ate all the fish (live); the rope
+    // None: the lair's workers keep coming, so a fight "until out of combat" went on for minutes and ate all the fish; the rope
     // climbs in combat.
     defend: [],
 };

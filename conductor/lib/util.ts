@@ -65,10 +65,8 @@ export function xpGainedSince(state: BotWorldState, xpBefore: Record<string, num
     return out;
 }
 
-/** Inventory slots in the backpack. */
 export const INVENTORY_SLOTS = 28;
 
-// Re-exported from lib/items.ts.
 export { countItemId, countItems, exactName } from './items';
 
 /** The distance in tiles (Chebyshev) between two points. */

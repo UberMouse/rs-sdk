@@ -95,7 +95,6 @@ export const ESSENCE_ROCK_SPOTS = [
     { x: 2927, z: 4814 },
 ] as const;
 
-/** The point of a non-empty list nearest the bot. */
 export const nearestPoint = <P extends { x: number; z: number }>(
     ctx: TaskContext<unknown, object>,
     points: readonly P[],
