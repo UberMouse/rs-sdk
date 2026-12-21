@@ -2455,10 +2455,11 @@ const heldStackFullPack = (w: World) => {
     for (let i = 0; i < 27; i++) f = f.inv(`Junk ${i}`, 1, { id: 9000 + i });
     return f;
 };
-const fullWithFood = (w: World) => {
+/** A full pack holding `trout` Trout (separate slots) and Junk for the rest. */
+const fullWithFood = (w: World, trout = 2) => {
     let f = w;
-    for (let i = 0; i < 27; i++) f = f.inv(`Junk ${i}`, 1, { id: 9000 + i });
-    return f.inv('Trout', 1, { id: 333 });
+    for (let i = 0; i < 28 - trout; i++) f = f.inv(`Junk ${i}`, 1, { id: 9000 + i });
+    return f.inv('Trout', trout, { id: 333 });
 };
 
 describe('combat: loot with a full pack', () => {
@@ -2497,6 +2498,42 @@ describe('combat: loot with a full pack', () => {
         });
         expect(junk.sends).toContain('drop Junk 3');
         expect(junk.sends).toContain('take Feather');
+    });
+
+    test('lootMakeRoom eat keeps the last food: one Trout is never eaten', async () => {
+        const r = await simulate(combat, {
+            params: { ...PARAMS, loot: ['Feather'], lootMakeRoom: 'eat', food: ['Trout'] },
+            timeline: fightThenGone(8, (w, i) => (i >= 4 ? feathersDropped(fullWithFood(w, 1)) : w)),
+            react: consume,
+        });
+        expect(r.sends).not.toContain('Eat Trout');
+        expect(r.result.code).toBe('pack-full-loot');
+        expect(r.result.reason).toContain('no spare food (reserve 1, 1 held');
+        expect(r.result.reason).toContain('28 slots used');
+    });
+
+    test('lootMakeRoom drop-junk with nothing to drop names the lootJunk param and the pack', async () => {
+        const r = await simulate(combat, {
+            params: { ...PARAMS, loot: ['Feather'], lootMakeRoom: 'drop-junk', lootJunk: ['Rubbish'] },
+            timeline: fightThenGone(8, (w, i) => (i >= 4 ? full(w) : w)),
+        });
+        expect(r.result.code).toBe('pack-full-loot');
+        expect(r.result.reason).toContain('no junk to drop (lootJunk ["Rubbish"])');
+        expect(r.result.reason).toContain('28 slots used');
+    });
+
+    test('bones for buryBones on the ground with a full pack never trigger make-room or the fail', async () => {
+        for (const lootMakeRoom of ['fail', 'eat', 'drop-junk'] as const) {
+            const r = await simulate(combat, {
+                params: { ...PARAMS, buryBones: true, lootMakeRoom, food: ['Trout'], lootJunk: ['Junk 3'] },
+                timeline: killedThenDrop(w => fullWithFood(w.ground('Bones', COOP.x + 1, COOP.z + 1, 1, { id: 526 }))),
+                stops: [{ kind: 'ticks', amount: 20 }] as unknown as StopCondition[],
+            });
+            expect(r.result.code, lootMakeRoom).not.toBe('pack-full-loot');
+            expect(r.steps, lootMakeRoom).not.toContain('make-room');
+            expect(r.steps, lootMakeRoom).not.toContain('pack-full-loot');
+            expect(r.events.some(e => JSON.stringify(e).includes('[loot-skip]'))).toBe(false);
+        }
     });
 
     test('a free slot loots as before, and a held stack takes the item with a full pack', async () => {
@@ -2961,5 +2998,32 @@ describe('wildernessWorkRefusal', () => {
     });
     test('the chaos druid area is allowed', () => {
         expect(wildernessWorkRefusal({ x: 3113, z: 9936, radius: 23 })).toBeNull();
+    });
+});
+
+const parse = (p: object) => combat.params.safeParse({ ...PARAMS, ...p });
+const issue = (p: object) => (parse(p).error?.issues ?? []).map(i => i.message).join('; ');
+
+describe('combat: lootMakeRoom param checks', () => {
+    test('drop-junk needs lootJunk and eat needs food', () => {
+        expect(issue({ lootMakeRoom: 'drop-junk' })).toContain('needs `lootJunk`');
+        expect(issue({ lootMakeRoom: 'eat' })).toContain('needs `food`');
+        expect(parse({ lootMakeRoom: 'drop-junk', lootJunk: ['Logs'] }).success).toBe(true);
+        expect(parse({ lootMakeRoom: 'eat', food: ['Trout'] }).success).toBe(true);
+        expect(parse({}).success).toBe(true);
+    });
+
+    test('lootJunk must not overlap what the run loots, eats, wields or wears (case-insensitive)', () => {
+        const mode = { lootMakeRoom: 'drop-junk' };
+        for (const extra of [
+            { loot: ['feather'], lootJunk: ['Feather'] },
+            { food: ['Trout'], lootJunk: ['trout'] },
+            { weapon: 'Bronze sword', lootJunk: ['bronze sword'] },
+            { shield: 'Wooden shield', lootJunk: ['Wooden shield'] },
+            { ammo: 'Bronze arrow', lootJunk: ['Bronze arrow'] },
+            { wear: ['Earmuffs'], lootJunk: ['Earmuffs'] },
+            { buryBones: true, lootJunk: ['Bones'] },
+        ])
+            expect(issue({ ...mode, ...extra }), JSON.stringify(extra)).toContain('`lootJunk` must not name');
     });
 });

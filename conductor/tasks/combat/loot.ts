@@ -30,7 +30,8 @@ export const ammoLeft = (s: BotWorldState, name: string) => heldCount(s, exactNa
 
 export const lootKey = (i: { id: number; x: number; z: number }) => `${i.id}@${i.x},${i.z}`;
 
-const lootNames = (p: CombatParams) => (p.buryBones ? [...p.loot, ...BONE_NAMES] : p.loot);
+/** The wanted names: `loot`, plus the bones when `buryBones` is set and `bones` is not turned off. */
+const lootNames = (p: CombatParams, bones = true) => (p.buryBones && bones ? [...p.loot, ...BONE_NAMES] : p.loot);
 
 /** NPC drops spawn on its route tile (`tileX`/`tileZ`; `x`/`z` is the render position); a bigger NPC's drop may be a little off it. */
 const npcSpot = (n: NearbyNpc) => ({ x: n.tileX ?? n.x, z: n.tileZ ?? n.z, radius: Math.max(1, n.size ?? 1) });
@@ -197,11 +198,22 @@ export function wantedGroundItems(ctx: Ctx) {
     return lootItems(ctx);
 }
 
-/** Wanted items in reach that the full pack cannot take: no free slot and no stack to add to. */
-export const unlootable = (ctx: Ctx) => (ctx.inventoryFull() ? lootItems(ctx).filter(i => !addsToStack(ctx, i)) : []);
+/**
+ * Wanted items in reach that the full pack cannot take: no free slot and no stack to add to. The bones `buryBones`
+ * adds count only with `bones` (the pack-full stop and the diagnostics); making room for them is never worth an item.
+ */
+export const unlootable = (ctx: Ctx, bones = false) =>
+    ctx.inventoryFull() ? lootItems(ctx, bones).filter(i => !addsToStack(ctx, i)) : [];
 
-/** The tag of every loot skip log line (`[loot-skip]`). */
+/**
+ * The tag of every loot skip log line (`[loot-skip]`): a wanted item left on the ground, because the pack has no room
+ * for it or because a pickup failed.
+ */
 export const LOOT_SKIP_TAG = '[loot-skip]';
+
+/** The `[loot-skip]` line for a wanted item the full pack cannot take; `then` says what happens about it. */
+export const packFullLine = (i: { name: string; x: number; z: number }, then: string) =>
+    `${LOOT_SKIP_TAG} ${i.name} at ${i.x},${i.z}: pack full, ${then}`;
 
 /** The `[loot-skip]` lines for wanted items the full pack leaves on the ground, each item once per `LOOT_SKIP_TICKS`. */
 export function skippedLootLines(ctx: Ctx): string[] {
@@ -211,14 +223,23 @@ export function skippedLootLines(ctx: Ctx): string[] {
         const key = lootKey(i);
         if ((ctx.memory.lootSkipLogged.get(key) ?? -Infinity) > tick) continue;
         ctx.memory.lootSkipLogged.set(key, tick + LOOT_SKIP_TICKS);
-        lines.push(`${LOOT_SKIP_TAG} ${i.name} at ${i.x},${i.z}: pack full, no room`);
+        lines.push(packFullLine(i, 'no room'));
     }
     return lines;
 }
 
-/** Wanted ground items in reach whatever the pack holds, nearest first. */
-export function lootItems(ctx: Ctx) {
-    const names = lootNames(ctx.params);
+/** A short account of the pack for a failure text: its slots used, and the biggest groups by name. */
+export function packSummary(s: BotWorldState): string {
+    const groups = new Map<string, number>();
+    for (const i of s.inventory) groups.set(i.name, (groups.get(i.name) ?? 0) + i.count);
+    const top = [...groups].sort((a, b) => b[1] - a[1]).slice(0, 4);
+    const more = groups.size - top.length;
+    return `${s.inventory.length} slots used: ${top.map(([n, c]) => `${n} x${c}`).join(', ')}${more > 0 ? `, ${more} more kinds` : ''}`;
+}
+
+/** Wanted ground items in reach whatever the pack holds, nearest first (`bones` false: only `loot`, not the bones to bury). */
+export function lootItems(ctx: Ctx, bones = true) {
+    const names = lootNames(ctx.params, bones);
     if (names.length === 0) return [];
     const state = ctx.state();
     const sites = currentSites(ctx.memory.ground, state);
@@ -232,8 +253,8 @@ export function lootItems(ctx: Ctx) {
         .sort((a, b) => a.distance - b.distance);
 }
 
-/** `loot` is set, a wanted item lies in reach and the pack is full: the pickup is skipped for want of a slot. */
-export const packBlocksLoot = (ctx: Ctx) => ctx.inventoryFull() && lootItems(ctx).length > 0;
+/** A wanted item (bones too) lies in reach and the full pack cannot take it: the pickup is skipped for want of a slot. */
+export const packBlocksLoot = (ctx: Ctx) => unlootable(ctx, true).length > 0;
 
 /** Brings `fullPackTicks` up to date: the ticks since the last look that also found the pack blocking loot. */
 export function notePackFull(ctx: Ctx) {
@@ -242,7 +263,7 @@ export function notePackFull(ctx: Ctx) {
         ctx.memory.fullPackNotedAt = null;
         return;
     }
-    for (const i of lootItems(ctx)) ctx.memory.skippedLoot.set(lootKey(i), i.name);
+    for (const i of unlootable(ctx, true)) ctx.memory.skippedLoot.set(lootKey(i), i.name);
     ctx.memory.fullPackTicks += now - (ctx.memory.fullPackNotedAt ?? now);
     ctx.memory.fullPackNotedAt = now;
 }

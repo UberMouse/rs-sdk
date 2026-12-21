@@ -224,6 +224,23 @@ export const BONE_NAMES = [
     'Shaikahan bones',
 ];
 
+/** Names in `lootJunk` that are also kept by name (case-insensitive): loot, bones, food, weapon, shield, ammo, wear. */
+function overlap(p: {
+    lootJunk: string[];
+    loot: string[];
+    food: string[];
+    buryBones: boolean;
+    weapon?: string;
+    shield?: string;
+    ammo?: string;
+    wear: string[];
+}) {
+    const kept = [...p.loot, ...(p.buryBones ? BONE_NAMES : []), ...p.food, ...p.wear, p.weapon, p.shield, p.ammo]
+        .filter((n): n is string => !!n)
+        .map(n => n.toLowerCase());
+    return p.lootJunk.filter(j => kept.includes(j.toLowerCase()));
+}
+
 export const Params = z
     .object({
         target: z
@@ -462,9 +479,9 @@ export const Params = z
             .describe(
                 '`stop` ends the run `done` when `loot` (or `buryBones`) is set, a wanted ground item lies in reach and the pack is ' +
                     'full so it cannot be picked up, after any fight in progress ends: a plan then goes on to a bank phase. ' +
-                    'Wanted loot includes bones when `buryBones` is set. Meant for non-stackable loot (herbs, hides, bones): ' +
-                    'a full pack counts as blocking whatever the loot, even stackable loot already held (coins, runes, ' +
-                    'feathers) that the game would still pick up. `continue`: combat goes on fighting with the loot left on the ground; the RESULT then warns ' +
+                    'Wanted loot includes bones when `buryBones` is set. Stackable loot that adds to a stack already held ' +
+                    'does not count as blocked. ' +
+                    '`continue`: combat goes on fighting with the loot left on the ground; the RESULT then warns ' +
                     '`fullPackLoot: <items>` when wanted loot was in reach while the pack was full (a plan carries it in `recent[].warnings`). ' +
                     '`fullPackTicks` in the diagnostics is approximate (ticks between looks that both saw the pack blocking loot).',
             ),
@@ -472,17 +489,19 @@ export const Params = z
             .enum(['fail', 'eat', 'drop-junk', 'ignore'])
             .default('ignore')
             .describe(
-                'What to do, with `onFull` `continue`, when a wanted ground item lies in reach, the pack has no free slot and ' +
-                    'no held stack to add it to (a full pack still takes stackable loot already held). `fail` ends the run ' +
-                    '`failed` (code `pack-full-loot`) once the fight is over. `ignore` (default) keeps fighting with the loot left on the ground, logging a rate-limited `[loot-skip]` line. `eat` eats one `food` item to free a slot. ' +
-                    '`drop-junk` drops one item matching `lootJunk`. Either fails the same way when it has nothing to give up. ' +
-                    'Each skipped item logs a `[loot-skip]` line.',
+                'With `onFull` `continue`, when a wanted `loot` item lies in reach and the pack has no free slot and no held ' +
+                    'stack to add it to (bones for `buryBones` never count): `ignore` (default) fights on, leaving it; ' +
+                    '`fail` ends the run `failed` (code `pack-full-loot`) once the fight is over; ' +
+                    '`eat` eats one `food` item, keeping the last one (or `minFood` with `wilderness`); ' +
+                    '`drop-junk` drops the whole stack of one `lootJunk` item. `eat` and `drop-junk` fail like `fail` with nothing to give up. ' +
+                    'Every item left logs a `[loot-skip]` line (also logged for a failed pickup).',
             ),
         lootJunk: z
             .array(z.string().trim().min(1))
             .default([])
             .describe(
-                'Items `lootMakeRoom: "drop-junk"` may drop to take wanted loot, by exact name (case-insensitive, not a regex).',
+                'Items `lootMakeRoom: "drop-junk"` may drop to take wanted loot, by exact name (case-insensitive, not a regex). ' +
+                    'Drops the whole slot (a stack goes whole, not one item); must not name `loot`, `food`, `weapon`, `shield`, `ammo` or `wear` items.',
             ),
     })
     .refine(p => p.minLevel === undefined || p.maxLevel === undefined || p.minLevel <= p.maxLevel, {
@@ -496,6 +515,18 @@ export const Params = z
     .refine(p => p.level === undefined || (p.minLevel === undefined && p.maxLevel === undefined), {
         message: '`level` cannot be combined with minLevel / maxLevel',
         path: ['level'],
+    })
+    .refine(p => p.lootMakeRoom !== 'drop-junk' || p.lootJunk.length > 0, {
+        message: '`lootMakeRoom: "drop-junk"` needs `lootJunk` items to drop',
+        path: ['lootJunk'],
+    })
+    .refine(p => p.lootMakeRoom !== 'eat' || p.food.length > 0, {
+        message: '`lootMakeRoom: "eat"` needs `food` to eat',
+        path: ['food'],
+    })
+    .refine(p => overlap(p).length === 0, {
+        message: '`lootJunk` must not name an item the run loots, eats, wields or wears',
+        path: ['lootJunk'],
     });
 
 export type CombatParams = z.infer<typeof Params>;
