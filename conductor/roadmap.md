@@ -596,7 +596,6 @@ on its own.
         - water-source:al-kharid: thieving-40.ts:20 (3292,3172) d=1
         - range:al-kharid: thieving-40.ts:29 (3271,3180) d=1
     - Task catalog: done 2026-11-14 (every param described on its schema field, `rules` and `spots`, `--list` an index and `--list <task>` an entry, a guard test; design `conductor/docs/task-catalog.md`). Follow-ups:
-        - `MAX_FAILURE_DAMAGE = 2` in `conductor/tasks/thieving.ts` understates the pickpocket damage of Knights, Watchmen and Paladins (3) and the Hero (4) in the pickpocket dbrow, so a no-food run on those targets can drop below the low-HP line after one caught attempt and end "no food" where it should have waited to regenerate. The `STUN_TICKS` comment in `conductor/actions/pickpocket.ts` says 8 for every target though the Hero's stun is 10, and the task's wait of 8 + 2 ticks leaves no slack for it.
         - `fletching` stringing XP is 0.1 below the cut for willow shortbows and maple longbows; the catalog says "about the same", a wording note.
         - Game knowledge still held in catalog entries (respawn times, shops, spots) could move to the knowledge base.
         - Plan descriptions are set by all 95 plans and printed by nothing.

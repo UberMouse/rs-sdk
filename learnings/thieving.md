@@ -50,6 +50,12 @@ await new Promise(r => setTimeout(r, 1500));  // Wait for result
   and chance per NPC are in `server/content/scripts/skill_thieving/configs/pickpocking/pickpocket.dbrow`
   (Man 1 / 3 gp, Farmer 10 / 9 gp, Warrior 25 / 18 gp, Guard 40 / 30 gp, Knight of Ardougne
   55 / 50 gp, Paladin 70 / 80 gp, Hero 80 / 200-300 gp). [v 2026-10-10 conductor2 local; read from content]
+- A repeated pickpocket is 2 ticks a success: the server pays on the tick after the op
+  (`p_delay(0)`, `scripts/thieving.rs2`), so send the next op on the "You pick the ... pocket."
+  message. The XP reaches the client state a tick after that message; waiting for it makes 3 ticks.
+  After a catch, the stun ends 8 ticks after "You've been stunned!", which follows "You fail to
+  pick" by 2. At Thieving 99 on knights: 240 successes in 700 ticks against 180 when waiting for
+  XP. [v 2026-12-22 conductor4w5 local, 200 ms]
 - A full pack with no Coins stack loses every coin payout, silently: the reward goes through
   `inv_add` (`thieving.rs2:182`), which drops it when no slot is free, and the success message and
   XP still come. One knight run started 28/28 full of tools and logs and banked 1,650 gp for 502

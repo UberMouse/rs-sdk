@@ -1,9 +1,12 @@
-// Magic 66 via Wind Blast on the Edgeville Dungeon giants: Varrock East bank (coins, food), Aubury (death runes),
-// Zaff (Staff of air + Staff of fire), walk to Edgeville and down, cast with the worn Staff of air; restock at Edgeville.
-import { definePlan, phase } from '@conductor/lib/plan';
+// Magic 66 via Wind Blast on the Edgeville Dungeon giants: Varrock East bank (coins, food), Zaff (Staff of air + Staff
+// of fire), Aubury (mind and death runes), walk to Edgeville and down, cast with the worn Staff of air; restock at
+// Edgeville. Below Magic 41 (Wind Blast) it casts Wind Strike at the same giants, so the plan starts from Magic 1.
+// The staves are bought first: they are the fixed cost, and the shop's rune prices climb as its stock runs down.
+import { combatAtLeast, definePlan, phase } from '@conductor/lib/plan';
 import type { PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
-import { bankAt, buy, itemOp, one, upTo, walk } from '@conductor/plans/lib/phases';
+import { COMBAT_SPELLS } from '@conductor/lib/spells';
+import { bankAt, buy, F, flee, itemOp, one, upTo, walk } from '@conductor/plans/lib/phases';
 import { foodCount, nearSpot, pz, wears } from '@conductor/plans/lib/view';
 import combat from '@conductor/tasks/combat';
 
@@ -12,48 +15,110 @@ const eastBank = place('bank:varrock-east-bank').area(3);
 const edgeBank = { x: 3094, z: 3492, radius: 3 };
 const food = ['Salmon', 'Trout'];
 const MIN_FOOD = 4;
+// A combat phase ends at this much food, so some is left for the walk out.
+const LEAVE_FOOD = 1;
+// A part fill fails the task, and the next selection skips a failed `continue` phase: one that leaves too few runes
+// to cast usually ends the plan at once. This only bounds part fills spread over turns (enough to cast, short later).
+const RUNE_FAILS = 10;
 const MIN_DEATH = 5;
-const DEATH = 145;
+// 41 to 66 has used at most 103 Death runes (logged runs).
+const DEATH = 120;
+const BLAST_LEVEL = COMBAT_SPELLS['Wind Blast'].level;
+const MIN_MIND = 5;
+// 1 to 41 took 93 casts in the one measured run.
+const MIND = 150;
+// A full-stock shop asks about 9,400: two staves 3,000, 150 Mind runes 715, 120 Death runes 5,700. The rest covers a
+// stock other players have run down. They are drawn once (bank-east runs once), so a badly run-down shop can end the
+// plan short of 66.
+const COINS = 12_000;
 const foodN = (v: PlanView) => foodCount(v, food);
 const hasStaff = (v: PlanView) => v.inv('Staff of air') > 0 || wears(v, /^staff of air$/i);
 const below = (v: PlanView) => pz(v) > 9000;
 const farFromEast = (v: PlanView) => !nearSpot(v, eastBank, 25);
-const ready = (v: PlanView) => hasStaff(v) && v.inv('Death rune') >= MIN_DEATH;
+const striking = (v: PlanView) => v.level('Magic') < BLAST_LEVEL;
+const hasRunes = (v: PlanView) => (striking(v) ? v.inv('Mind rune') >= MIN_MIND : v.inv('Death rune') >= MIN_DEATH);
+const ready = (v: PlanView) => hasStaff(v) && hasRunes(v);
+const fighting = {
+    target: 'Hill giant',
+    skill: 'Magic',
+    weapon: 'Staff of air',
+    food,
+    eatBelow: 0.5,
+    buryBones: true,
+    area: giants,
+} as const;
+const canCast = (v: PlanView) => ready(v) && v.inv('Staff of air') === 0 && foodN(v) >= MIN_FOOD && below(v);
+const lowFood = (v: PlanView) => foodN(v) <= LEAVE_FOOD;
 
 export default definePlan({
     name: 'magic-blast-giants',
     description:
-        'Magic 66: Wind Blast with a Staff of air on the Edgeville Dungeon giants; buys staves and death runes in Varrock',
-    requires: { 'combat level 5+': v => (v.state.player?.combatLevel ?? 0) >= 5 },
-    // Two Staves of air and fire 1,500 each and 145 Death runes: 7,350 gp, drawn from the bank (the east-bank phase takes 14,000).
-    bankNeeds: [{ item: 'Coins', count: 7350 }],
+        'Magic 66 from 1: Wind Strike, then Wind Blast from 41, with a Staff of air on the Edgeville Dungeon giants; buys staves and runes in Varrock',
+    // The combat task refuses the level-28 giants below combat 23.
+    requires: combatAtLeast(23),
+    bankNeeds: [{ item: 'Coins', count: COINS }],
     needsUnless: ready,
     until: v => v.level('Magic') >= 66,
     phases: [
-        itemOp('wield-staff', '^Staff of air$', '^wield', v => v.inv('Staff of air') > 0 && v.free >= 1 && below(v)),
+        // Wielded on the surface: the giants attack a low-level bot on arrival and `interact` refuses in combat.
+        itemOp('wield-staff', '^Staff of air$', '^wield', v => v.inv('Staff of air') > 0 && v.free >= 1),
         phase(
             combat,
+            { ...fighting, spell: 'Wind Strike' },
             {
-                target: 'Hill giant',
-                skill: 'Magic',
-                spell: 'Wind Blast',
-                weapon: 'Staff of air',
-                food,
-                eatBelow: 0.5,
-                buryBones: true,
-                area: giants,
-            },
-            {
-                name: 'cast',
-                when: v => ready(v) && v.inv('Staff of air') === 0 && foodN(v) >= MIN_FOOD && below(v),
+                name: 'strike',
+                when: v => striking(v) && canCast(v),
+                until: v => !striking(v) || lowFood(v),
                 onFail: 'continue',
             },
+        ),
+        phase(
+            combat,
+            { ...fighting, spell: 'Wind Blast' },
+            { name: 'cast', when: v => !striking(v) && canCast(v), until: lowFood, onFail: 'continue' },
+        ),
+        // The giants attack on sight and only a fleeing travel starts in combat: with too little food or runes to fight
+        // on, get out before a bank or shop phase is chosen among them. Retried: skipped, one of those would be.
+        flee(
+            'leave-giants',
+            { x: edgeBank.x, z: edgeBank.z, level: 0 },
+            v => below(v) && (foodN(v) < MIN_FOOD || !ready(v)),
+            { onFail: 'retry', maxFails: 3 },
         ),
         bankAt(
             'restock',
             edgeBank,
-            { keep: ['Coins', 'Death rune', 'Staff of air'], take: [upTo('Salmon', 8), upTo('Trout', 8)] },
+            { keep: ['Coins', 'Mind rune', 'Death rune', 'Staff of air'], take: [upTo('Salmon', 8), upTo('Trout', 8)] },
             v => ready(v) && (foodN(v) < MIN_FOOD || (v.inv('Staff of air') > 0 && v.free < 1)),
+        ),
+        buy(
+            'zaff',
+            'Zaff',
+            { x: 3203, z: 3433 },
+            one('Staff of air', 'Staff of fire'),
+            v => v.runs('bank-east') > 0 && !hasStaff(v),
+        ),
+        buy(
+            'aubury-mind',
+            'Aubury',
+            { x: 3253, z: 3402 },
+            [{ item: 'Mind rune', count: MIND }],
+            v => v.runs('bank-east') > 0 && striking(v) && v.inv('Mind rune') < MIN_MIND,
+            F(RUNE_FAILS),
+        ),
+        // Below 41 bought ahead, once, while still in Varrock: that saves a second trip from the dungeon. A shop that
+        // fills only part of the order fails the task, not the plan: the cast goes on with what arrived, and with no
+        // runes or coins left no other phase applies, so the plan ends naming this failure.
+        buy(
+            'aubury-death',
+            'Aubury',
+            { x: 3253, z: 3402 },
+            [{ item: 'Death rune', count: DEATH }],
+            v =>
+                v.runs('bank-east') > 0 &&
+                v.inv('Death rune') < MIN_DEATH &&
+                (!striking(v) || (v.runs('aubury-death') === 0 && !below(v))),
+            F(RUNE_FAILS),
         ),
         walk('to-giants', { x: 3107, z: 9834 }, v => ready(v) && foodN(v) >= MIN_FOOD && !below(v), undefined, {
             tolerance: 6,
@@ -62,24 +127,13 @@ export default definePlan({
                 { x: 3100, z: 3440 },
             ],
         }),
-        buy(
-            'zaff',
-            'Zaff',
-            { x: 3203, z: 3433 },
-            one('Staff of air', 'Staff of fire'),
-            v => !hasStaff(v) && v.inv('Death rune') >= MIN_DEATH,
-        ),
-        buy(
-            'aubury',
-            'Aubury',
-            { x: 3253, z: 3402 },
-            [{ item: 'Death rune', count: DEATH }],
-            v => v.runs('bank-east') > 0 && v.inv('Death rune') < MIN_DEATH,
-        ),
         bankAt(
             'bank-east',
             eastBank,
-            { keep: ['Coins'], take: [{ item: 'Coins', count: 14000 }, upTo('Salmon', 8), upTo('Trout', 8)] },
+            {
+                keep: ['Coins', 'Mind rune', 'Death rune', 'Staff of air', 'Staff of fire'],
+                take: [upTo('Coins', COINS), upTo('Salmon', 8), upTo('Trout', 8)],
+            },
             v => v.runs('bank-east') === 0 && !farFromEast(v),
         ),
         walk('to-varrock', { x: 3254, z: 3418 }, v => v.runs('bank-east') === 0 && farFromEast(v), undefined, {

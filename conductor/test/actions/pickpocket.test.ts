@@ -11,17 +11,31 @@ const man = street.build().nearbyNpcs[0]!;
 const attempt = "You attempt to pick the man's pocket.";
 
 describe('pickpocket', () => {
-    test('sends Pickpocket (option 3) and succeeds once Thieving XP arrives', async () => {
+    test('sends Pickpocket (option 3) and succeeds on the message, a tick before the XP arrives', async () => {
+        const picked = "You pick the man's pocket.";
         const { result, sends, driver } = await runOp(
             street.series(12, (w, i) => {
-                if (i >= 5) return w.message(attempt).skill('Thieving', 1, 8);
+                if (i >= 5) return w.message(attempt).message(picked).skill('Thieving', 1, 8);
+                if (i >= 4) return w.message(attempt).message(picked);
                 return i >= 3 ? w.message(attempt) : w;
             }),
             ctx => pickpocket(ctx, man),
         );
-        expect(result).toEqual({ ok: true, outcome: 'success', xpGained: 8 });
+        expect(result).toEqual({ ok: true, outcome: 'success' });
         expect(sends).toEqual([{ type: 'interactNpc', npcIndex: INDEX, optionIndex: 3, reason: 'Pickpocket Man' }]);
-        expect(driver.state().tick).toBe(5);
+        expect(driver.state().tick).toBe(4);
+    });
+
+    test("the previous attempt's late XP is not read as this one's success", async () => {
+        const { result, driver } = await runOp(
+            street.series(12, (w, i) => {
+                if (i >= 4) return w.message(attempt).message("You've been stunned!").skill('Thieving', 1, 8);
+                return i >= 1 ? w.message(attempt).skill('Thieving', 1, 8) : w;
+            }),
+            ctx => pickpocket(ctx, man),
+        );
+        expect(result).toEqual({ ok: true, outcome: 'caught' });
+        expect(driver.state().tick).toBe(4);
     });
 
     test('the stun message is a caught attempt, not a failure', async () => {

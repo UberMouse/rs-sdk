@@ -1,7 +1,6 @@
 // Ported from sdk/actions.ts pickpocketNpc @ 3b2be2bc2
 import type { BotWorldState, NearbyNpc } from '../../sdk/types';
 import { type Op, send, wait } from '../core/op';
-import { findSkill } from '../lib/util';
 import type { ActionContext, Failure } from './context';
 import { CANT_REACH, messageCursor, messageSince } from './messages';
 
@@ -9,40 +8,43 @@ import { CANT_REACH, messageCursor, messageSince } from './messages';
 export const PICKPOCKET_OPTION = /^pickpocket$/i;
 /** How long the server gets to print "You attempt to pick ..." (2.4 s): the client may walk a tile or two first. */
 export const PICKPOCKET_ACK_TICKS = 6;
-/** After the attempt message, how long the XP or the stun gets to land (the script's p_delay is a tick or two). */
+/** After the attempt message, how long the result message gets to land (the script's p_delay is a tick or two). */
 export const PICKPOCKET_RESOLVE_TICKS = 10;
 /**
  * A caught attempt stuns the bot for this many ticks (`stun_ticks` in
- * skill_thieving/configs/pickpocking/pickpocket.dbrow, 8 for every target); an op sent inside it is
- * dropped without a message.
+ * skill_thieving/configs/pickpocking/pickpocket.dbrow, for every target but the Hero, whose is longer: the
+ * thieving task's table has each); an op sent inside the stun is dropped without a message.
  */
 export const STUN_TICKS = 8;
-/** Extra ticks a caller waits past STUN_TICKS: its count starts at the message, a tick or so before the script sets the stun. */
-export const STUN_MARGIN_TICKS = 2;
+/**
+ * Extra ticks a caller waits past the NPC's stun ticks, counted from the tick it saw the fail message: the
+ * script sets the stun two ticks after that message, so it ends on fail+2+stun, and an op sent on tick
+ * fail+stun+1 runs on that tick.
+ */
+export const STUN_MARGIN_TICKS = 1;
 
 const ATTEMPT = /you attempt to pick/i;
 const CAUGHT = /you've been stunned|you fail to pick/i;
+const PICKED = /you pick the .+pocket/i;
 const IN_COMBAT = /can't pickpocket during combat/i;
 
 export type PickpocketResult =
-    | { ok: true; outcome: 'success'; xpGained: number }
+    | { ok: true; outcome: 'success' }
     | { ok: true; outcome: 'caught' }
     | Failure<'no-option' | 'send-failed' | 'cant-reach' | 'in-combat' | 'target-gone' | 'not-started' | 'timeout'>;
 
-const thievingXp = (s: BotWorldState) => findSkill(s, 'Thieving')?.experience ?? 0;
-
 /**
- * Picks `npc`'s pocket once and waits for the result: XP gained is a success, the stun message a caught
- * attempt. Success is decided on XP, as upstream, so coins alone never count. `in-combat` is the
- * server's refusal within 8 ticks of any combat; `not-started` is no sign the op ran within
- * PICKPOCKET_ACK_TICKS (stunned, mid-action, a modal open, the NPC out of range).
+ * Picks `npc`'s pocket once and waits for the result: the "You pick ..." message is a success, the fail
+ * message a caught attempt. Upstream decides success on XP, but the XP reaches the state a tick after the
+ * message, so a next attempt sent on the message would read the previous attempt's late XP as its own
+ * success. `in-combat` is the server's refusal within 8 ticks of any combat; `not-started` is no sign the
+ * op ran within PICKPOCKET_ACK_TICKS (stunned, mid-action, a modal open, the NPC out of range).
  */
 export function* pickpocket(ctx: ActionContext, npc: NearbyNpc): Op<PickpocketResult> {
     const option = npc.optionsWithIndex.find(o => PICKPOCKET_OPTION.test(o.text));
     if (!option) return { ok: false, reason: 'no-option', message: `No Pickpocket option on ${npc.name}` };
     const before = ctx.state();
     const cursor = messageCursor(before);
-    const xpBefore = thievingXp(before);
 
     const sent = yield* send({
         type: 'interactNpc',
@@ -57,7 +59,7 @@ export function* pickpocket(ctx: ActionContext, npc: NearbyNpc): Op<PickpocketRe
             message: sent.message,
         };
 
-    const picked = (s: BotWorldState) => thievingXp(s) > xpBefore;
+    const picked = (s: BotWorldState) => !!messageSince(s, cursor, PICKED);
     const caught = (s: BotWorldState) => !!messageSince(s, cursor, CAUGHT);
     const cantReach = (s: BotWorldState) => !!messageSince(s, cursor, CANT_REACH);
     const combat = (s: BotWorldState) => !!messageSince(s, cursor, IN_COMBAT);
@@ -65,7 +67,7 @@ export function* pickpocket(ctx: ActionContext, npc: NearbyNpc): Op<PickpocketRe
     const visible = (s: BotWorldState) => s.nearbyNpcs.some(n => n.index === npc.index);
 
     const decided = (s: BotWorldState): PickpocketResult | null => {
-        if (picked(s)) return { ok: true, outcome: 'success', xpGained: thievingXp(s) - xpBefore };
+        if (picked(s)) return { ok: true, outcome: 'success' };
         if (caught(s)) return { ok: true, outcome: 'caught' };
         if (cantReach(s)) return { ok: false, reason: 'cant-reach', message: `Cannot reach ${npc.name}` };
         if (combat(s))

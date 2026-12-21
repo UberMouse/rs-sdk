@@ -22,26 +22,37 @@ import { LOW_HP_FRACTION } from '../lib/threat';
 import { exactName } from '../lib/util';
 import { isInWilderness } from '../lib/wilderness';
 
+interface PickpocketNpc {
+    /** Thieving level needed. */
+    level: number;
+    /** HP one caught attempt costs. */
+    damage: number;
+    /** Ticks a caught attempt stuns the bot for. */
+    stun: number;
+}
+const npcRow = (level: number, damage: number, stun = STUN_TICKS): PickpocketNpc => ({ level, damage, stun });
+
 /**
- * Thieving level each pickpocketable NPC needs, by lower-case name, from
+ * Each pickpocketable NPC by lower-case name, from
  * server/content/scripts/skill_thieving/configs/pickpocking/pickpocket.dbrow (a unit test checks every
- * level here against that file). The Viking quest NPCs (level 45, individually named, locked behind the
+ * row here against that file). The Viking quest NPCs (level 45, individually named, locked behind the
  * quest) are left out.
  */
-export const PICKPOCKET_LEVELS: Readonly<Record<string, number>> = {
-    man: 1,
-    woman: 1,
-    farmer: 10,
-    'warrior woman': 25,
-    'al-kharid warrior': 25,
-    rogue: 32,
-    guard: 40,
-    'knight of ardougne': 55,
-    watchman: 65,
-    paladin: 70,
-    gnome: 75,
-    hero: 80,
+export const PICKPOCKET_NPCS: Readonly<Record<string, PickpocketNpc>> = {
+    man: npcRow(1, 1),
+    woman: npcRow(1, 1),
+    farmer: npcRow(10, 1),
+    'warrior woman': npcRow(25, 2),
+    'al-kharid warrior': npcRow(25, 2),
+    rogue: npcRow(32, 2),
+    guard: npcRow(40, 2),
+    'knight of ardougne': npcRow(55, 3),
+    watchman: npcRow(65, 3),
+    paladin: npcRow(70, 3),
+    gnome: npcRow(75, 1),
+    hero: npcRow(80, 4, 10),
 };
+const MAX_STUN_TICKS = Math.max(...Object.values(PICKPOCKET_NPCS).map(n => n.stun));
 
 const DEFAULT_EAT_BELOW = 0.6;
 /**
@@ -66,8 +77,6 @@ const SEND_TICKS = 1;
 /** What the pickpocket step does after its walk: the send, then the op's two waits. */
 export const AFTER_WALK_TICKS = SEND_TICKS + PICKPOCKET_ACK_TICKS + PICKPOCKET_RESOLVE_TICKS + PICK_RETRY_TICKS;
 const NO_PLAYER_WAIT_TICKS = 1;
-/** The most one caught attempt costs (2 for the warriors and rogues, 1 for the rest). */
-const MAX_FAILURE_DAMAGE = 2;
 /** Without food, the bot waits for HP to regenerate in slices of this many ticks... */
 const REGEN_SLICE_TICKS = 5;
 /** ...for at most this many ticks in a row (about 1 HP per 100 ticks) before failing. */
@@ -88,7 +97,7 @@ const EAT_FAILS = failStreak({ name: 'eatFails', limit: EAT_FAIL_LIMIT, worstTic
 const BLOCKED = failStreak({
     name: 'blocked',
     limit: BLOCKED_LIMIT,
-    worstTicks: AFTER_WALK_TICKS + STUN_TICKS + STUN_MARGIN_TICKS,
+    worstTicks: AFTER_WALK_TICKS + MAX_STUN_TICKS + STUN_MARGIN_TICKS,
 });
 
 /**
@@ -143,7 +152,7 @@ interface ThievingMemory {
 }
 type Ctx = TaskContext<ThievingParams, ThievingMemory>;
 
-const levelNeeded = (npc: string) => PICKPOCKET_LEVELS[npc.toLowerCase()];
+const npcInfo = (npc: string) => PICKPOCKET_NPCS[npc.toLowerCase()];
 
 /**
  * No food and too little HP to take one more caught attempt without dropping under the engine's
@@ -153,10 +162,10 @@ const needsRegen = (s: BotWorldState, p: ThievingParams) =>
     !!s.player &&
     s.player.maxHp > 0 &&
     !foodInInventory(s, p) &&
-    s.player.hp < s.player.maxHp * LOW_HP_FRACTION + MAX_FAILURE_DAMAGE;
+    s.player.hp < s.player.maxHp * LOW_HP_FRACTION + (npcInfo(p.npc)?.damage ?? 0);
 
 const stunFrom = (ctx: Ctx) => {
-    ctx.memory.stunnedUntil = ctx.state().tick + STUN_TICKS + STUN_MARGIN_TICKS;
+    ctx.memory.stunnedUntil = ctx.state().tick + (npcInfo(ctx.params.npc)?.stun ?? MAX_STUN_TICKS) + STUN_MARGIN_TICKS;
 };
 
 /** The nearest free, reachable, in-area NPC with a Pickpocket option. */
@@ -193,16 +202,15 @@ export default defineTask({
     name: 'thieving',
     description:
         'Pickpockets one kind of NPC, repeating until stopped. ' +
-        'It picks the nearest free, reachable one. The game stuns the bot for ' +
-        `${STUN_TICKS} ticks after a caught attempt (10 for a Hero) and the task waits ${STUN_TICKS + STUN_MARGIN_TICKS} ticks; a catch deals damage (1 for Man, Woman, Farmer and Gnome, ` +
-        '2 for warriors, rogues and guards, 3 for Knights, Watchmen and Paladins, 4 for a Hero); the NPC does not fight back. ' +
+        'It picks the nearest free, reachable one. A caught attempt stuns the bot (' +
+        `${STUN_TICKS} ticks, ${PICKPOCKET_NPCS.hero!.stun} for a Hero) and deals damage (1 to 4 by NPC); the NPC does not fight back. ` +
         'Eats `food` when low; with no food held it waits ' +
         'for HP to regenerate, and fails if it does not. When no free NPC is in the area it waits, and fails after ' +
         `${NO_TARGET_LIMIT} looks (${NO_TARGET_LIMIT * NO_TARGET_WAIT_TICKS} ticks). Loot (coins) accumulates. ` +
         'Refuses an NPC with no pickpocket config, one above the Thieving level, and an area reaching the Wilderness.',
     rules: [
-        `The bot's base Thieving level must reach the NPC's: ${Object.entries(PICKPOCKET_LEVELS)
-            .map(([npc, level]) => `${npc} ${level}`)
+        `The bot's base Thieving level must reach the NPC's: ${Object.entries(PICKPOCKET_NPCS)
+            .map(([npc, { level }]) => `${npc} ${level}`)
             .join(', ')}.`,
     ],
     spots: ['Men around Lumbridge castle: `area` {x:3222,z:3218,radius:6} at Thieving 1.'],
@@ -214,9 +222,9 @@ export default defineTask({
 
     preflight(ctx) {
         const p = ctx.params;
-        const need = levelNeeded(p.npc);
+        const need = npcInfo(p.npc)?.level;
         if (need === undefined)
-            return `${p.npc} has no pickpocket config (known: ${Object.keys(PICKPOCKET_LEVELS).join(', ')})`;
+            return `${p.npc} has no pickpocket config (known: ${Object.keys(PICKPOCKET_NPCS).join(', ')})`;
         return refuseSkillLevel(ctx.state(), 'Thieving', need, p.npc) ?? refuseArea(p.area);
     },
 

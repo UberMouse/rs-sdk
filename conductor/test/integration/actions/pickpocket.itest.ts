@@ -11,6 +11,7 @@ const AL_KHARID_MEN = { x: 3294, z: 3196 };
 const MAN = /^man$/i;
 const MAN_WAIT_MS = 30_000;
 const BODY_MS = 30_000;
+const XP_WAIT_MS = 5_000;
 const thieving = (xp: number | undefined) => xp ?? 0;
 
 const freeMen = (state: BotWorldState) =>
@@ -30,15 +31,14 @@ test(
             const r = await runLive(sdk, ctx => pickpocket(ctx, man));
             expect(r.ok, JSON.stringify(r)).toBe(true);
             if (!r.ok) return;
-            const after = sdk.getState();
-            if (!after) throw new Error('no state after pickpocket');
-            const xpAfter = thieving(findSkill(after, 'Thieving')?.experience);
             if (r.outcome === 'success') {
-                expect(r.xpGained).toBeGreaterThan(0);
-                expect(xpAfter - xpBefore).toBe(r.xpGained);
+                // The XP reaches the state a tick after the message the op resolves on.
+                await sdk.waitForCondition(s => thieving(findSkill(s, 'Thieving')?.experience) > xpBefore, XP_WAIT_MS);
             } else {
                 expect(r.outcome).toBe('caught');
-                expect(xpAfter).toBe(xpBefore);
+                const after = sdk.getState();
+                if (!after) throw new Error('no state after pickpocket');
+                expect(thieving(findSkill(after, 'Thieving')?.experience)).toBe(xpBefore);
             }
         });
     },

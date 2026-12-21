@@ -5,7 +5,7 @@ import { PICKPOCKET_ACK_TICKS, PICKPOCKET_RESOLVE_TICKS, STUN_TICKS } from '../.
 import { WALK_MAX_TICKS } from '../../actions/walk';
 import type { Effect } from '../../core/drivers/timeline';
 import { stepBudgetTicks } from '../../lib/task';
-import thieving, { AFTER_WALK_TICKS, PICKPOCKET_LEVELS } from '../../tasks/thieving';
+import thieving, { AFTER_WALK_TICKS, PICKPOCKET_NPCS } from '../../tasks/thieving';
 import { consume, walking } from '../react';
 import { simulate, logged } from '../simulate';
 import { type World, world } from '../world';
@@ -62,7 +62,9 @@ function thief(outcomes: Outcome[], inner: (a: BotAction, s: BotWorldState) => E
                 gameMessages = msgs.filter((m, i) => msgs.findIndex(o => o.tick === m.tick && o.text === m.text) === i);
                 return { ...s, gameMessages };
             }
-            const skills = s.tick >= from + 3 ? world(s).skill('Thieving', 1, mine).build().skills : s.skills;
+            if (s.tick < from + 3) return { ...s, gameMessages };
+            gameMessages = say({ ...s, gameMessages }, from + 3, "You pick the man's pocket.");
+            const skills = world(s).skill('Thieving', 1, mine).build().skills;
             return { ...s, gameMessages, skills };
         };
     };
@@ -163,7 +165,7 @@ describe('thieving: pickpocketing', () => {
         const t = thief(['success']);
         const r = await simulate(thieving, {
             params: PARAMS,
-            timeline: castle.series(120, (w, i) => w.player({ hp: i < 40 ? 6 : 8, inCombat: i >= 3 })),
+            timeline: castle.series(120, (w, i) => w.player({ hp: i < 40 ? 5 : 8, inCombat: i >= 3 })),
             react: t.react,
             stops: xp(8),
         });
@@ -171,17 +173,46 @@ describe('thieving: pickpocketing', () => {
         expect(r.result.reason).toBe('reached +8 Thieving xp');
         expect(r.steps[0]).toBe('regen');
         expect(t.sendTicks[0]!).toBeGreaterThanOrEqual(40);
-        expect(logged(r)).toEqual(['no food, hp 6/10: waiting to regenerate']);
+        expect(logged(r)).toEqual(['no food, hp 5/10: waiting to regenerate']);
+    });
+
+    test('the regen line is per NPC: a Knight hits 3, so HP one hit above the engine line waits', async () => {
+        const knights = castle
+            .skill('Thieving', 55, 0)
+            .npc('Knight of Ardougne', SPOT.x + 1, SPOT.z + 1, { index: 12, options: ['Pickpocket'] });
+        const at = (npc: string) =>
+            simulate(thieving, {
+                params: { npc, area: AREA },
+                // 7 of 10 HP: under 5 + 3 for a Knight, not under 5 + 1 for a Man.
+                timeline: knights.series(3, w => w.player({ hp: 7 })),
+            });
+        expect((await at('Knight of Ardougne')).steps[0]).toBe('regen');
+        expect((await at('Man')).steps[0]).toBe('pickpocket');
+    });
+
+    test('a caught Hero is waited out for his longer stun', async () => {
+        const t = thief(['caught', 'success']);
+        const hero = base
+            .skill('Thieving', 80, 0)
+            .npc('Hero', SPOT.x + 1, SPOT.z, { index: 13, options: ['Pickpocket'] });
+        const r = await simulate(thieving, {
+            params: { npc: 'Hero', area: AREA },
+            timeline: hero.series(1),
+            react: t.react,
+            stops: xp(8),
+        });
+        expect(t.sendTicks[1]! - t.sendTicks[0]!).toBeGreaterThanOrEqual(3 + PICKPOCKET_NPCS.hero!.stun);
+        expect(r.sends.length).toBe(2);
     });
 
     test('without food, HP that never regenerates fails with a clear reason', async () => {
         const r = await simulate(thieving, {
             params: PARAMS,
-            timeline: castle.series(5, (w, i) => w.player({ hp: 6, inCombat: i >= 3 })),
+            timeline: castle.series(5, (w, i) => w.player({ hp: 5, inCombat: i >= 3 })),
             stops: xp(8),
         });
         expect(r.result.status).toBe('failed');
-        expect(r.result.reason).toBe('regen: no food, hp 6/10, not regenerating after 800 ticks');
+        expect(r.result.reason).toBe('regen: no food, hp 5/10, not regenerating after 800 ticks');
         expect(r.sends).toEqual([]);
     });
 
@@ -418,8 +449,11 @@ describe('thieving: preflight', () => {
     });
 });
 
+/** A numeric `data=` line of one dbrow block. */
+const dbValue = (block: string, key: string) => Number(new RegExp(`^data=${key},(\\d+)$`, 'm').exec(block)?.[1]);
+
 describe('thieving: tables and budget', () => {
-    test('every level in PICKPOCKET_LEVELS is one the engine config gives, and the config has no other level', () => {
+    test("every row of PICKPOCKET_NPCS is the engine config's, and the config has no other but the Vikings", () => {
         const dbrow = readFileSync(
             new URL(
                 '../../../server/content/scripts/skill_thieving/configs/pickpocking/pickpocket.dbrow',
@@ -427,11 +461,35 @@ describe('thieving: tables and budget', () => {
             ),
             'utf8',
         );
-        const engine = new Set([...dbrow.matchAll(/^data=level,(\d+)$/gm)].map(m => Number(m[1])));
-        const ours = new Set(Object.values(PICKPOCKET_LEVELS));
-        for (const level of ours) expect(engine.has(level)).toBe(true);
-        // Only the Viking quest NPCs (level 45) are left out of the table.
-        expect([...engine].filter(l => !ours.has(l))).toEqual([45]);
+        // Our display names, each with a config name of the dbrow block it belongs to.
+        const configName: Record<string, string> = {
+            man: 'man',
+            woman: 'woman',
+            farmer: 'farmer1',
+            'warrior woman': 'warrior_woman',
+            'al-kharid warrior': 'al_kharid_warrior',
+            rogue: 'rogue',
+            guard: 'guard1',
+            'knight of ardougne': 'knight_of_ardougne',
+            watchman: 'yanille_watchman',
+            paladin: 'paladin',
+            gnome: 'gnome',
+            hero: 'hero',
+        };
+        const blocks = dbrow.split(/^(?=\[)/m).filter(b => b.startsWith('['));
+        const used = new Set<string>();
+        expect(Object.keys(configName).sort()).toEqual(Object.keys(PICKPOCKET_NPCS).sort());
+        for (const [name, ours] of Object.entries(PICKPOCKET_NPCS)) {
+            const block = blocks.find(b => b.includes(`data=npc,${configName[name]}\n`))!;
+            used.add(block);
+            expect({ name, ...ours }).toEqual({
+                name,
+                level: dbValue(block, 'level'),
+                damage: dbValue(block, 'stun_damage'),
+                stun: dbValue(block, 'stun_ticks'),
+            });
+        }
+        expect(blocks.filter(b => !used.has(b)).map(b => b.split('\n')[0])).toEqual(['[pickpocket_viking]']);
     });
 
     test('the pickpocket step fits its longest walk and the attempt after it', () => {
