@@ -37,7 +37,7 @@ export const AreaSchema = z
             .min(0)
             .optional()
             .describe(
-                "The floor the area is on. Omit to walk on the bot's own at the run's first walk there (0 across the surface/underground divide, or from an upper floor with no way there when the ground has one); set it (0 for the surface) when the bot may start on another, e.g. a bank walk from the first floor of a house.",
+                "The floor the area is on. Omit to walk on the floor the bot is on at the run's first walk there (0 across the surface/underground divide, or from an upper floor with no way there when the ground has one); set it (0 for the surface) when the bot may start on another, e.g. a bank walk from the first floor of a house.",
             ),
     })
     .describe(
