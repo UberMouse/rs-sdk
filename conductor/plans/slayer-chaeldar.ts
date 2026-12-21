@@ -19,15 +19,16 @@
 // hands (ground floor). Fought (Turael's list, after a reroll): goblins, cows, birds, scorpions, dwarves, zombies, skeletons, rats,
 // spiders, bats, ghosts, bears, wolves, werewolves, monkeys (Karamja). Kalphite (Turael's own kind, which he cannot take back) is fought in the Kalphite Lair
 // (combat 100+): a Rope on the tunnel entrance and a Shantay pass for the desert gate are withdrawn at the Al Kharid bank, one of each a
-// trip, and used up on the way in; with neither in the pack or the bank the plan ends `plan requires ...` on that task. Fire giants (combat
-// 90+) and greater demons (100+) are fought in the Brimhaven Dungeon (lib/slayer/spots.ts BRIMHAVEN_SPOTS): the restock at Ardougne's south
+// trip, and used up on the way in; with neither in the pack or the bank the plan ends `plan requires ...` on that task. Trolls (combat 100+)
+// are fought on Death Plateau's south-east corner, away from the aggressive Thrower Trolls, restocking at Catherby. Fire giants (combat
+// 90+), greater demons and bronze dragons (100+) are fought in the Brimhaven Dungeon (lib/slayer/spots.ts BRIMHAVEN_SPOTS): the restock at Ardougne's south
 // bank takes 1,000 coins and an axe (the vines), the ship from the dock (Captain Barnaby, 30 coins), Saniboch's 875 coins at every entry, the
 // entrance, and on the way back the customs officer's ship (30). East Ardougne's altar tops up the Prayer points when below 60%.
 // Not fought, replaced at Turael: nechryael and abyssal demons (the Tower's second floor: too costly in fish live), gargoyles (need a
-// crush weapon and more fish than the plan carries), trolls and the metal dragons (dragonfire; no walker route), the quest
+// crush weapon and more fish than the plan carries), iron and steel dragons (dragonfire; no spot), the quest
 // tasks, and any task whose Slayer level, combat floor or coins the bot lacks. Figures: wiki/skills/slayer.md, learnings/hazards.md.
 //
-// Islands (Karamja: lesser demons, monkeys; Brimhaven: fire giants, greater demons): the walker takes no ship, so `sail-in` talks to the captain (Tobias at Port Sarim, Barnaby at Ardougne) and `disembark` crosses the
+// Islands (Karamja: lesser demons, monkeys; Brimhaven: fire giants, greater demons, bronze dragons): the walker takes no ship, so `sail-in` talks to the captain (Tobias at Port Sarim, Barnaby at Ardougne) and `disembark` crosses the
 // gangplank on the far quay; `via` walks on, and `sail-home` (the customs officer) leaves whenever nothing there is left to fight or the fish run
 // low: the bank is on the mainland (Draynor, Ardougne), so the restock carries the 60 coins of the two legs too (Brimhaven adds the fee) (lib/slayer/rules.ts `isleFare`).
 //

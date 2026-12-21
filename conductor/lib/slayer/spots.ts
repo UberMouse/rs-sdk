@@ -19,7 +19,7 @@ export interface SlayerSpot {
     food: { take: number; min: number };
     /** A quest (lib/quests.ts id) the way needs done: Priest in Peril opens Morytania, fought from beyond the barrier. */
     quest?: string;
-    /** An item the way needs in the pack (the Dusty key of the Taverley gate), got by the plan's Jailer errand. */
+    /** An item the way needs in the pack or worn (the Dusty key of the Taverley gate, got by the plan's Jailer errand; the bronze dragons' Dragonfire shield, which the plan cannot get). */
     item?: string;
     /** The Slayer level the monster needs to be hurt (skill_slayer/configs/slayer_req.enum). */
     slayer?: number;
@@ -312,6 +312,8 @@ export const SLAYER_GEAR: readonly Gear[] = [EARMUFFS, NOSE_PEG, MIRROR_SHIELD, 
 export const JAILER_COMBAT = 60;
 /** The key of the Taverley gate, and the Jailer's drop that opens Velrak's cell (the way to it). */
 export const DUSTY_KEY = 'Dusty key';
+/** The item's name in the game (shields.obj antidragonbreathshield), whatever the quest calls it. */
+export const ANTI_DRAGON_SHIELD = 'Dragonfire shield';
 export const COINS = 'Coins';
 export const JAIL_KEY = 'Jail key';
 
@@ -652,6 +654,15 @@ export const KARAMJA_SPOTS: SlayerSpot[] = [
 ];
 
 /**
+ * Death Plateau's south-east trolls: the six melee Mountain Trolls' spawns (2871,3584), (2872,3584), (2871,3587), (2876,3586), (2876,3589),
+ * (2873,3590) and their wander, z 3591 and under. The five Thrower Trolls (level 67, ranged 60, aggressive to any combat, huntrange 8)
+ * stand still at z 3598-3600 (x 2851-2870), so the area keeps 9 tiles off them (z 3591 and under): a live fight at (2868,3600) lost 25 HP a few seconds
+ * with Protect from Melee on and killed a combat-126 bot with 24 Swordfish. The plateau's other nine trolls (z 3595 and (2852,3591)) are in their range.
+ */
+const TROLL_AREA = { x: 2872, z: 3585, radius: 6 };
+/** A level-47 bot died on the plateau in 20 ticks (learnings/hazards.md); the Mountain Trolls are level 69, 90 HP, cowardly, one crush hit per 6 ticks. */
+const TROLL_COMBAT = 100;
+/**
  * What only Chaeldar hands out (skill_slayer/configs/slayer_master_tasks.dbrow chaeldar_task_table), beside the spots of
  * Vannaka and Turael she shares: cave crawlers in the Fremennik Slayer Dungeon, black demons in the Taverley Dungeon (level 172).
  * Not fought, and rerolled: gargoyles, and the Slayer Tower's second floor (nechryael 80, abyssal demons 85): see plans/slayer-chaeldar.ts.
@@ -680,6 +691,18 @@ export const CHAELDAR_SPOTS: SlayerSpot[] = [
         item: DUSTY_KEY,
         gap: 80,
         respawn: 60,
+    },
+    // Death Plateau north of Burthorpe: the Mountain Trolls (level 69, 90 HP, cowardly: they hunt nothing at this combat, one crush hit per 6
+    // ticks) of the quest's plateau, wiki/npcs/mountain-troll.md; 900 Slayer XP a kill. See TROLL_AREA for the area.
+    {
+        key: 'trolls',
+        target: 'Mountain Troll',
+        area: TROLL_AREA,
+        bank: 'catherby-bank',
+        minCombat: TROLL_COMBAT,
+        food: HARD,
+        bones: true,
+        respawn: 100,
     },
 ];
 
@@ -750,9 +773,10 @@ const BRIMHAVEN_DUNGEON: Ladder = {
     foot: { x: 2713, z: 9564 },
     down: { loc: '^Dungeon entrance$', option: '^Enter$' },
     up: { loc: '^Exit$', option: '^Leave$' },
-    inside: (x, z) => z >= 9400 && z <= 9600 && x >= 2600 && x <= 2740,
+    // To x 2750: the bronze dragons' lair reaches (2745,9497).
+    inside: (x, z) => z >= 9400 && z <= 9600 && x >= 2600 && x <= 2750,
     // What hits the bot there: the task's monsters (fought out before the way out) and the wild dogs that roam everywhere.
-    defend: ['Fire giant', 'Greater demon', 'Wild dog'],
+    defend: ['Fire giant', 'Greater demon', 'Bronze dragon', 'Wild dog'],
     axe: true,
     // East Ardougne's altar, 45 tiles from the dock and the bank: a flicked fight of 60 kills drains the 88 points.
     altar: 'altar:east-ardougne',
@@ -767,7 +791,7 @@ const BRIMHAVEN_DUNGEON: Ladder = {
     },
 };
 /**
- * Chaeldar's fire giants (weight 12) and greater demons (9), in the Brimhaven Dungeon, whose wild dogs (level 63, aggressive) are
+ * Chaeldar's fire giants (weight 12), greater demons (9) and bronze dragons (11), in the Brimhaven Dungeon, whose wild dogs (level 63, aggressive) are
  * fought back as they come (combat `fightBack`). Every spawn of the wiki's spawn boxes (wiki/npcs/fire-giant.md, greater-demon.md) is inside an area.
  * The fire giants' are the three at (2655-2664, 9480-9482), (2658,9501) and (2667,9496) on the dungeon's first layer (L2 ones stand
  * by the Moss giants further west); the demons' are the seven on its second layer, up the cave stairs (2635,9514). No bank in the
@@ -793,6 +817,23 @@ export const BRIMHAVEN_SPOTS: SlayerSpot[] = [
         bank: 'ardougne-south-bank',
         minCombat: 100,
         food: HARD,
+        respawn: 60,
+        ladder: BRIMHAVEN_DUNGEON,
+        isle: BRIMHAVEN_ISLE,
+    },
+    // Level 131, 122 HP (1,220 Slayer XP a kill), not aggressive: the three spawns of the dungeon's first layer east of the landing, (2731,9482), (2731,9491) and (2740,9492),
+    // with the wander. A headbutt, or a breath for a quarter of the attacks that is up to 30 (50 on a good roll) unless a Dragonfire shield (the Duke's anti-dragon shield) is worn,
+    // which the fight wears when the pack holds one (the Duke of Lumbridge gives it after Oziach's talk: `DRAGON_TASK`) and then caps at 5.
+    {
+        key: 'bronze dragons',
+        target: 'Bronze dragon',
+        area: { x: 2735, z: 9487, radius: 14 },
+        bank: 'ardougne-south-bank',
+        minCombat: 100,
+        food: HARD,
+        // Unshielded, a combat-126 bot killed two (20 Swordfish, HP 99 to 16, dead: the headbutts alone average 10 an attack); the task is rerolled without it.
+        item: ANTI_DRAGON_SHIELD,
+        bones: true,
         respawn: 60,
         ladder: BRIMHAVEN_DUNGEON,
         isle: BRIMHAVEN_ISLE,
@@ -1011,6 +1052,10 @@ export const SLAYER_LOOT: Record<string, string[]> = {
     // fight) cost more than they bring, and the Karamja boat fares come from the restock coins.
     'lesser demons': [],
     'greater demons': ['Coins', 'Fire rune', 'Chaos rune', 'Death rune'],
+    // The Mountain Troll's table has herbs, coins (a stack of 8 to 250) and Nature and Law runes at 8/128; its earth runes and
+    // warhammers are not worth a slot. The bronze dragon's: coins (196 at 40/128), Law, Fire and Blood runes; no herbs.
+    trolls: ['Herb', 'Coins', 'Nature rune', 'Law rune'],
+    'bronze dragons': ['Coins', 'Law rune', 'Fire rune', 'Blood rune'],
     'fire giants': ['Herb', 'Coins', 'Fire rune', 'Chaos rune', 'Blood rune'],
     'hill giants': ['Herb', 'Limpwurt root', 'Law rune', 'Fire rune'],
     'ice giants': ['Coins', 'Nature rune', 'Law rune'],

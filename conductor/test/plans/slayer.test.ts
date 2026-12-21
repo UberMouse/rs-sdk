@@ -283,7 +283,7 @@ describe('choosing the phase', () => {
 
     test('a task with no spot is rerolled at Turael, unless it is one of his kinds', () => {
         expect(chosen(chaeldar, view({ task: 'Steel Dragons', combat: 120 }))).toBe('reroll');
-        expect(chosen(chaeldar, view({ task: 'Bronze Dragons', combat: 120 }))).toBe('reroll');
+        expect(chosen(chaeldar, view({ task: 'Iron Dragons', combat: 120 }))).toBe('reroll');
         // A task whose floor the bot is under is rerolled too (the Brimhaven spots are fought from combat 90 and 100).
         expect(chosen(chaeldar, view({ task: 'Greater Demons', combat: 95 }))).toBe('reroll');
         // Not rerolled with too few fish to walk on.
@@ -415,7 +415,7 @@ describe('after a lost fight', () => {
     });
 
     test('a computed bank phase declares what it keeps, the Anti-dragon shield among them', () => {
-        for (const name of ['restock', 'topup']) expect(phaseOf(chaeldar, name).keeps).toContain('Anti-dragon shield');
+        for (const name of ['restock', 'topup']) expect(phaseOf(chaeldar, name).keeps).toContain('Dragonfire shield');
     });
 
     test('the keep list a computed bank phase declares is the one its params deposit around', () => {
@@ -848,7 +848,7 @@ const spawnRows = (npc: string, layer: number) => {
 const spawnWithin = (a: { x: number; z: number; radius: number }, b: { x: number[]; z: number[] }, wander: number) =>
     [b.x[0]!, b.x[1]!].every(x => [b.z[0]!, b.z[1]!].every(z => Math.hypot(x - a.x, z - a.z) + wander <= a.radius));
 
-describe('the Brimhaven Dungeon: fire giants and greater demons', () => {
+describe('the Brimhaven Dungeon: fire giants, greater demons and bronze dragons', () => {
     const rich = {
         task: 'Fire Giants',
         combat: 126,
@@ -1076,6 +1076,67 @@ describe('the Brimhaven Dungeon: fire giants and greater demons', () => {
         for (const b of second) expect(spawnWithin(demon, b, 6), JSON.stringify(b)).toBe(true);
     });
 
+    test('bronze dragons: the lair east of the landing, on the first layer, covering its three spawns with the wander', () => {
+        const dragons = spotOfKey('bronze dragons');
+        const rows = spawnRows('bronze-dragon', 0);
+        expect(rows.length).toBe(3);
+        for (const b of rows) expect(spawnWithin(dragons.area, b, 3), JSON.stringify(b)).toBe(true);
+        expect(dragons).toMatchObject({ bank: 'ardougne-south-bank', respawn: 60, bones: true });
+        expect(dragons.ladder!.name).toBe('brimhaven-dungeon');
+        // Inside the dungeon wherever the area reaches, so the way out and the flee see the bot as there.
+        const l = dragons.ladder!;
+        for (const [x, z] of [
+            [dragons.area.x - dragons.area.radius, dragons.area.z - dragons.area.radius],
+            [dragons.area.x + dragons.area.radius, dragons.area.z + dragons.area.radius],
+        ] as [number, number][])
+            expect(l.inside(x, z), `${x},${z}`).toBe(true);
+        // The surface entrance and the town stay outside.
+        expect(l.inside(2743, 3153)).toBe(false);
+        expect(l.defend).toContain('Bronze dragon');
+    });
+
+    test("a bronze dragon task needs the Dragonfire shield (pack or worn), else it is rerolled; with it the way is the giants'", () => {
+        const task = { ...rich, task: 'Bronze Dragons', pack: ['Steel axe', 'Dragonfire shield'] };
+        expect(chosen(chaeldar, view({ ...task, at: [2679, 3275] }))).toBe('sail-in');
+        const lair = { ...task, at: [2735, 9487] as [number, number] };
+        expect(chosen(chaeldar, view(lair))).toBe('fight-sparse');
+        expect(paramsOf(chaeldar, view(lair))).toMatchObject({
+            target: 'Bronze dragon',
+            area: { x: 2735, z: 9487, radius: 14 },
+            fightBack: true,
+            buryBones: true,
+            wear: ['Dragonfire shield'],
+        });
+        // Worn already (the fight put it on): the task goes on, with nothing more to wear.
+        const wornShield = { ...lair, pack: ['Steel axe'], worn: ['Dragonfire shield'] };
+        expect(chosen(chaeldar, view(wornShield))).toBe('fight-sparse');
+        expect(paramsOf(chaeldar, view(wornShield))).toMatchObject({ wear: [] });
+        // No shield: rerolled at the dock and on the island, never fought bare (a live combat-126 bot died in two kills).
+        const bare = { ...rich, task: 'Bronze Dragons', at: [2679, 3275] as [number, number] };
+        expect(chosen(chaeldar, view(bare))).toBe('reroll');
+        // The fight ends at the fish minimum and leaves through the landing, as for the giants.
+        expect(chosen(chaeldar, view({ ...lair, fighting: 'Bronze dragon', fish: 1 }))).toBe('flee');
+        // Under the floor of the dungeon spots it is rerolled.
+        expect(chosen(chaeldar, view({ ...task, at: [2679, 3275], combat: 90 }))).toBe('reroll');
+    });
+
+    test('the fish leave a slot for the axe the bank hands over, with the shield, staff, gem and coins already in the pack', () => {
+        const noAxe = view({
+            ...dock,
+            task: 'Bronze Dragons',
+            coins: 100,
+            pack: ['Dragonfire shield', 'Dramen staff', 'Enchanted gem', 'Coins'],
+            bankItems: { 'Steel axe': 1 },
+        });
+        // The state's pack is what the slot count reads: shield, staff, gem and coins are four of its items.
+        expect(chosen(chaeldar, noAxe)).toBe('restock');
+        const swordfish = (paramsOf(chaeldar, noAxe).withdraw as { item: string; count: number }[]).find(
+            w => w.item === 'Swordfish',
+        )!;
+        // 28 slots less the four held, the axe and the two reserved ones.
+        expect(swordfish.count).toBe(21);
+    });
+
     test('the entry coins are the fee and both fares, and the axe is any of the bank axes', () => {
         const ladder = spotOfKey('fire giants').ladder!;
         expect(ladder.fee!.coins).toBe(875);
@@ -1134,6 +1195,66 @@ function boxes(npc: string): { x: [number, number]; z: [number, number] }[] {
 }
 const covered = (a: { x: number; z: number; radius: number }, b: { x: [number, number]; z: [number, number] }) =>
     b.x[0] >= a.x - a.radius && b.x[1] <= a.x + a.radius && b.z[0] >= a.z - a.radius && b.z[1] <= a.z + a.radius;
+
+/** The NPC spawns of a map square from its .jm2 (`<floor> <x> <z>: <npc id>` rows), by NPC name in npc.pack, as world tiles. */
+function mapSpawns(square: string, namePrefix: string): { x: number; z: number; floor: number }[] {
+    const [mx, mz] = square.slice(1).split('_').map(Number) as [number, number];
+    const pack = readFileSync(join(CONTENT, '../pack/npc.pack'), 'utf8');
+    const ids = new Set(
+        [...pack.matchAll(/^(\d+)=(\w+)$/gm)].filter(m => m[2]!.startsWith(namePrefix)).map(m => Number(m[1])),
+    );
+    const text = readFileSync(join(CONTENT, '../maps', `${square}.jm2`), 'utf8');
+    return [...text.matchAll(/^(\d+) (\d+) (\d+): (\d+)$/gm)]
+        .filter(m => ids.has(Number(m[4])))
+        .map(m => ({ floor: Number(m[1]), x: mx * 64 + Number(m[2]), z: mz * 64 + Number(m[3]) }));
+}
+
+describe("Death Plateau: the trolls keep out of the Thrower Trolls' range", () => {
+    const trolls = spotOfKey('trolls');
+    const area = trolls.area;
+    const THROWER_HUNT_RANGE = 8;
+
+    test("the area is the plateau's south-east corner: every tile 9 or more from every Thrower Troll spawn", () => {
+        const throwers = mapSpawns('m44_56', 'death_troll_thrower');
+        expect(throwers.length).toBe(6);
+        for (const t of throwers) {
+            const dx = Math.max(0, Math.abs(t.x - area.x) - area.radius);
+            const dz = Math.max(0, Math.abs(t.z - area.z) - area.radius);
+            expect(Math.max(dx, dz), `thrower (${t.x},${t.z})`).toBeGreaterThan(THROWER_HUNT_RANGE);
+        }
+        // They are aggressive (so the area must keep off them) and the Mountain Trolls are not.
+        const npc = readFileSync(join(CONTENT, 'quests/quest_death/configs/quest_death.npc'), 'utf8');
+        expect(npc).toMatch(/\[death_troll_thrower1\][^[]*huntrange=8[^[]*huntmode=aggressive_ranged/);
+        expect(npc).toMatch(/\[death_troll_melee1\][^[]*huntmode=cowardly/);
+    });
+
+    test('it holds the six melee spawns of the south-east, wander included, on the surface', () => {
+        const melee = mapSpawns('m44_56', 'death_troll_melee').filter(t => t.floor === 0 && t.x >= 2866 && t.z <= 3590);
+        expect(melee.length).toBe(6);
+        for (const m of melee) {
+            expect(Math.abs(m.x - area.x), `(${m.x},${m.z})`).toBeLessThanOrEqual(area.radius);
+            expect(Math.abs(m.z - area.z), `(${m.x},${m.z})`).toBeLessThanOrEqual(area.radius);
+        }
+        expect(trolls.target).toBe('Mountain Troll');
+    });
+
+    test("the task is one of Chaeldar's (weight 11, 55-85), the fight is a sparse one (100-tick respawn), burying the big bones, from Catherby", () => {
+        expect(trolls).toMatchObject({ bank: 'catherby-bank', respawn: 100, bones: true });
+        expect(trolls.minCombat).toBeGreaterThanOrEqual(69);
+        const hers = readFileSync(join(SLAYER, 'slayer_tasks.dbrow'), 'utf8');
+        expect(hers).toMatch(/\[chaeldar_trolls\][^[]*slayer_troll[^[]*weight,11[^[]*min_amount,55[^[]*max_amount,85/);
+        const respawn = readFileSync(join(CONTENT, 'quests/quest_death/configs/quest_death.npc'), 'utf8');
+        expect(respawn).toMatch(/\[death_troll_melee1\][^[]*respawnrate=100/);
+    });
+
+    test('a trolls task is fought from the Catherby restock, and rerolled under the combat floor', () => {
+        const at = { at: [2872, 3585] as [number, number], task: 'Trolls', combat: 126, fish: 20, bankFish: 40 };
+        expect(chosen(chaeldar, view(at))).toBe('fight-sparse');
+        expect(paramsOf(chaeldar, view(at))).toMatchObject({ target: 'Mountain Troll', area, buryBones: true });
+        expect(chosen(chaeldar, view({ ...at, combat: 90 }))).toBe('reroll');
+        expect(chosen(chaeldar, view({ ...at, fish: 2 }))).toBe('restock');
+    });
+});
 
 describe('the spawn areas cover the spawn boxes of the wiki', () => {
     test('banshees, turoth, kurask, rockslugs and the rest of the Fremennik spots', () => {
@@ -1324,10 +1445,8 @@ describe("slayer-chaeldar against the content's own list", () => {
             'gargoyles',
             'nechryael',
             'abyssal demons',
-            'bronze dragons',
             'iron dragons',
             'steel dragons',
-            'trolls',
             'dagannoth',
             'elves',
             'shadow warriors',
@@ -1377,9 +1496,9 @@ describe('setup of a fight', () => {
     });
 
     test('an Anti-dragon shield in the pack is worn on a dragon task only', () => {
-        expect(wear('Blue Dragons', ['Anti-dragon shield'])).toContain('Anti-dragon shield');
-        expect(wear('Blue Dragons', [])).not.toContain('Anti-dragon shield');
-        expect(wear('Hill Giants', ['Anti-dragon shield'])).not.toContain('Anti-dragon shield');
+        expect(wear('Blue Dragons', ['Dragonfire shield'])).toContain('Dragonfire shield');
+        expect(wear('Blue Dragons', [])).not.toContain('Dragonfire shield');
+        expect(wear('Hill Giants', ['Dragonfire shield'])).not.toContain('Dragonfire shield');
     });
 });
 
@@ -1659,6 +1778,11 @@ describe('the loot list of a kind (SLAYER_LOOT)', () => {
         expect(SLAYER_LOOT['fire giants']).toEqual(
             expect.arrayContaining(['Coins', 'Fire rune', 'Blood rune', 'Herb']),
         );
+    });
+
+    test('the trolls and bronze dragons take herbs, coins and the runes of their tables, no more', () => {
+        expect(SLAYER_LOOT.trolls).toEqual(['Herb', 'Coins', 'Nature rune', 'Law rune']);
+        expect(SLAYER_LOOT['bronze dragons']).toEqual(['Coins', 'Law rune', 'Fire rune', 'Blood rune']);
     });
 
     test('Law and Nature runes are taken wherever they drop at 3/128 or more', () => {

@@ -24,6 +24,7 @@ import {
     COINS,
     DREZEL,
     DUNGEON_MET,
+    ANTI_DRAGON_SHIELD,
     DUSTY_KEY,
     EAST_TRAPDOOR,
     FALADOR_VIA,
@@ -74,7 +75,6 @@ import {
     trainSkill,
     VANNAKA_WEST_X,
     worn,
-    ANTI_DRAGON_SHIELD,
     SPARSE_FIGHT_PHASE,
     KEEP,
     missedKey,
@@ -218,7 +218,7 @@ const toFalador = (due: (v: PlanView) => boolean) =>
 /** A spot with a long respawn wait: few spawns, so its runs end `no free reachable` often (`SPARSE_MAX_FAILS`). */
 const sparse = (s: SlayerSpot) => (s.respawn ?? 0) >= 60;
 
-/** A dragon task: an Anti-dragon shield in the pack is worn against the breath (the one-handed weapon leaves the slot free). */
+/** A dragon task: a Dragonfire shield in the pack is worn against the breath (the one-handed weapon leaves the slot free). */
 const DRAGON_TASK = /dragon/;
 
 /** Tiles from a dungeon's rope within which a flee counts as at its foot. */

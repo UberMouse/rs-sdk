@@ -14,6 +14,7 @@ import { NO_FREE_REACHABLE, NOTHING_REACHED } from '../../tasks/combat';
 import { WORN_SLOTS } from '../../tasks/items';
 import { skipNote, skipVerdict } from './yield';
 import {
+    ANTI_DRAGON_SHIELD,
     AXES,
     type BankId,
     bankArea,
@@ -198,7 +199,6 @@ const kitPieces = (tier: (typeof KIT_TIERS)[number], slot: KitSlot) =>
 const kitNames = (slot: KitSlot) => KIT_TIERS.flatMap(t => kitPieces(t, slot).map(p => `${t.metal} ${p}`));
 /** Every piece of every metal, worn here or not: the restock keeps them all (a Dragon scimitar is the bot's own, though never put on). */
 const ALL_KIT_NAMES = KIT_TIERS.flatMap(t => KIT_SLOTS.flatMap(slot => KIT_PIECES[slot].map(p => `${t.metal} ${p}`)));
-export const ANTI_DRAGON_SHIELD = 'Anti-dragon shield';
 /**
  * The runes of the teleports the walk casts toward the master and the spot (Lumbridge: earth, air, law, back to the
  * Zanaris shed; Camelot: air, law, to the Fremennik cave; Falador: water, air, law, the walk from the Zanaris shed to Turael's
@@ -329,7 +329,7 @@ const carryDue = (s: SlayerSpot, v: PlanView) =>
     (s.ladder?.axe === true && !insideLadder(s.ladder, v) && !hasAxe(v));
 /** The item and gear the fight needs are in hand (what `ready` allows the plan to fetch is not yet). */
 const equipped = (s: SlayerSpot, v: PlanView) =>
-    (s.item === undefined || v.inv(s.item) > 0) && (s.gear ?? []).every(g => gearHeld(g, v)) && !carryDue(s, v);
+    (s.item === undefined || held(v, s.item)) && (s.gear ?? []).every(g => gearHeld(g, v)) && !carryDue(s, v);
 /**
  * Fish a fight starts with at least, and leaves at. A flicked fight takes fewer, except at a quest spot: its way out (the
  * Tower's stairs, past hunters of other styles) is made on that buffer, flicked or not.
@@ -505,7 +505,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         !parked(s, v) &&
         !lossParked(s, v) &&
         (s.slayer === undefined || v.level('Slayer') >= s.slayer) &&
-        (s.item === undefined || v.inv(s.item) > 0 || keyGettable(s, v)) &&
+        (s.item === undefined || held(v, s.item) || keyGettable(s, v)) &&
         (s.gear ?? []).every(g => gearGettable(g, v)) &&
         (s.quest === undefined || (v.questDone(s.quest) && !denied(v))) &&
         // The bank is unknown until seen open (`bankHasFood`'s convention): the restock finds out.
@@ -621,12 +621,17 @@ export function slayerRules(spec: SlayerPlanSpec) {
         const carry = carryAt(id);
         const toWithdraw = TELEPORT_RUNES.filter(r => v.inv(r.item) === 0 && (v.bank(r.item) ?? 0) > 0).length;
         const runesHeld = TELEPORT_RUNES.some(r => v.inv(r.item) > 0);
-        if (toWithdraw === 0 && !runesHeld) return wanted;
+        // The vines' axe takes a slot too when the bank is to hand one over: a pack of fish, the Dragonfire shield and the staff left it none.
+        const axeSlot = spec.spots.some(sp => sp.bank === id && sp.ladder?.axe === true) && !hasAxe(v) ? 1 : 0;
+        if (toWithdraw === 0 && !runesHeld && axeSlot === 0) return wanted;
         // Carry items are in KEEP too: the pack's count of them is `carry`'s, not twice.
         const kept = v.state.inventory.filter(i => KEEP.includes(i.name) && !carry.includes(i.name)).length;
         // The boat fare's coins take a slot too when an island spot is banked here and none are held (they are in KEEP, so `kept` has them otherwise).
         const fareSlot = v.inv(COINS) === 0 && spec.spots.some(s => s.bank === id && s.isle) ? 1 : 0;
-        return Math.min(wanted, INVENTORY_SLOTS - kept - toWithdraw - carry.length - fareSlot - RESERVED_SLOTS);
+        return Math.min(
+            wanted,
+            INVENTORY_SLOTS - kept - toWithdraw - carry.length - fareSlot - axeSlot - RESERVED_SLOTS,
+        );
     };
     /** The restock's bank params: up to the bank's `take` fish in all, the kinds in preference order, and one of each item the way into a spot banked there uses up. */
     const restockParams = (v: PlanView) => {

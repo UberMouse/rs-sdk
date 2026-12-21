@@ -1,0 +1,198 @@
+{
+    "name": "slayer-trolls-task",
+    "purpose": "Slayer Chaeldar mid-task for the Death Plateau spot: a trolls task x60 (394=60, 395=18), at the Catherby bank (2809,3441), the main account's levels (Att/Str/Def/HP 99, Prayer 97, Slayer 79, combat 126), Dragon longsword, mithril body and legs, Mirror shield worn, Dramen staff + Enchanted gem + 3000 coins in the pack, bank 300 swordfish + 10000 coins + a Steel axe, Lost City and Priest in Peril done. Tests the slayer-chaeldar trolls spot.",
+    "source": {
+        "kind": "generated",
+        "spec": {
+            "position": {
+                "x": 2809,
+                "z": 3441,
+                "level": 0
+            },
+            "skills": {
+                "Attack": 99,
+                "Strength": 99,
+                "Defence": 99,
+                "Hitpoints": 99,
+                "Ranged": 99,
+                "Prayer": 97,
+                "Magic": 99,
+                "Woodcutting": 99,
+                "Agility": 99,
+                "Slayer": 79,
+                "Cooking": 99,
+                "Herblore": 92
+            },
+            "inventory": [
+                {
+                    "id": 995,
+                    "count": 3000
+                },
+                {
+                    "id": 4155,
+                    "count": 1
+                },
+                {
+                    "id": 772,
+                    "count": 1
+                }
+            ],
+            "equipment": [
+                {
+                    "id": 1305,
+                    "count": 1,
+                    "slot": 3
+                },
+                {
+                    "id": 1121,
+                    "count": 1,
+                    "slot": 4
+                },
+                {
+                    "id": 4156,
+                    "count": 1,
+                    "slot": 5
+                },
+                {
+                    "id": 1071,
+                    "count": 1,
+                    "slot": 7
+                }
+            ],
+            "bank": [
+                {
+                    "id": 373,
+                    "count": 300
+                },
+                {
+                    "id": 995,
+                    "count": 10000
+                },
+                {
+                    "id": 1353,
+                    "count": 1
+                }
+            ],
+            "varps": {
+                "147": 6,
+                "302": 61,
+                "394": 60,
+                "395": 18
+            }
+        }
+    },
+    "sha1": "b0c8bcaebdd0960929eea76e0c432d69ec508637",
+    "createdAt": "2026-12-21T17:32:01.145Z",
+    "saveVersion": 6,
+    "summary": {
+        "position": {
+            "x": 2809,
+            "z": 3441,
+            "level": 0
+        },
+        "levels": {
+            "Attack": 99,
+            "Defence": 99,
+            "Strength": 99,
+            "Hitpoints": 99,
+            "Ranged": 99,
+            "Prayer": 97,
+            "Magic": 99,
+            "Cooking": 99,
+            "Woodcutting": 99,
+            "Herblore": 92,
+            "Agility": 99,
+            "Slayer": 79
+        },
+        "inventory": [
+            {
+                "id": 995,
+                "name": "coins",
+                "count": 3000
+            },
+            {
+                "id": 4155,
+                "name": "slayer_gem",
+                "count": 1
+            },
+            {
+                "id": 772,
+                "name": "dramen_staff",
+                "count": 1
+            }
+        ],
+        "worn": [
+            {
+                "id": 1305,
+                "name": "dragon_longsword",
+                "count": 1
+            },
+            {
+                "id": 1121,
+                "name": "mithril_platebody",
+                "count": 1
+            },
+            {
+                "id": 4156,
+                "name": "slayer_mirror_shield",
+                "count": 1
+            },
+            {
+                "id": 1071,
+                "name": "mithril_platelegs",
+                "count": 1
+            }
+        ],
+        "bank": [
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 300
+            },
+            {
+                "id": 995,
+                "name": "coins",
+                "count": 10000
+            },
+            {
+                "id": 1353,
+                "name": "steel_axe",
+                "count": 1
+            }
+        ],
+        "varps": {
+            "4": -1,
+            "9": -1,
+            "13": -1,
+            "16": -1,
+            "28": -1,
+            "41": -1,
+            "54": -1,
+            "55": -1,
+            "56": -1,
+            "64": -1,
+            "104": -1,
+            "119": -1,
+            "120": -1,
+            "121": -1,
+            "123": -1,
+            "126": -1,
+            "147": 6,
+            "163": -1,
+            "181": -1,
+            "205": -1,
+            "209": -1,
+            "217": -1,
+            "218": -1,
+            "257": -1,
+            "275": -1,
+            "276": -1,
+            "281": 1000,
+            "284": -1,
+            "302": 61,
+            "394": 60,
+            "395": 18
+        },
+        "ironman": null
+    }
+}
