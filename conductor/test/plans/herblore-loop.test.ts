@@ -1,10 +1,15 @@
 // The Taverley herblore plan: which potion a batch is withdrawn for (Prayer and Fishing from Snape grass beside Attack and
 // Super attack from Eye of newt), and when the bot leaves the bank for Snape grass.
 import { describe, expect, test } from 'bun:test';
-import type { PlanView } from '../../lib/plan';
+import type { BotWorldState } from '../../../sdk/types';
+import { planView, type PlanView } from '../../lib/plan';
 import type { TaskResult } from '../../lib/task';
 import loop from '../../plans/herblore-loop';
+import bankTask from '../../tasks/bank';
 import { HERBS } from '../../tasks/herblore';
+import { bankReact } from '../react';
+import { simulate } from '../simulate';
+import { world } from '../world';
 
 interface Opts {
     inv?: Record<string, number>;
@@ -227,6 +232,7 @@ describe('herblore-loop: brewing on the grass trip', () => {
         const v = view({ inv: kit, bank, last: 'bank' });
         expect(first(v)).toBe('grass-kit');
         expect(withdraws('grass-kit', v)).toEqual([
+            ['Swordfish', 2],
             ['Avantoe', 12],
             ['Ranarr weed', 12],
             ['Vial of water', 12],
@@ -236,6 +242,12 @@ describe('herblore-loop: brewing on the grass trip', () => {
         expect(first(off)).toBe('grass');
         // 14 leaves need grass, and 12 slots empty as the leaves go into the vials.
         expect(count(off)).toBe(12);
+    });
+
+    test('once kitted, a pack with no free slot is banked, not sent to a pickup that refuses it', () => {
+        const full = view({ inv: packed, bank: { Avantoe: 2 }, free: 0, last: 'bank' });
+        expect(names(full)).not.toContain('grass');
+        expect(first(full)).toBe('bank');
     });
 
     test('coming back the bank run finishes the potions, not a brew standing at the spawns or a strip', () => {
@@ -283,13 +295,140 @@ describe('herblore-loop: no potion left unfinished', () => {
         expect(trip({ bank: { [UNF]: 10 } })).toBe(true);
     });
 
-    test("another plan's unfinished potions are found out by a batch that got nothing, and then ignored", () => {
-        const batch = loop.phases.find(p => p.name === 'batch-snape')!;
-        const got = (inventoryDelta: Record<string, number>) =>
-            batch.counts!({ status: 'done', inventoryDelta } as unknown as TaskResult, view({}));
-        expect(got({ 'Snape grass': 9 })).toEqual(['unf-foreign']);
-        expect(got({ 'Snape grass': 9, [UNF]: 9 })).toEqual([]);
+    test("another plan's unfinished potions are found out by a batch that took none of them, and then ignored", () => {
+        const counted = (name: string, inventoryDelta: Record<string, number>, o: Opts = {}) =>
+            loop.phases.find(p => p.name === name)!.counts!(
+                { status: 'done', inventoryDelta } as unknown as TaskResult,
+                view({ bank: { [UNF]: 10 }, ...o }),
+            );
+        // Listed, and none taken, leaves or not.
+        expect(counted('batch-snape', { 'Snape grass': 9 })).toEqual(['unf-foreign']);
+        expect(counted('batch-snape', { Avantoe: 9 })).toEqual(['unf-foreign']);
+        expect(counted('batch-snape', { [UNF]: 9 })).toEqual([]);
+        // Potions held at the start are deposited before the withdrawal: the delta alone is 0 or less.
+        expect(counted('batch-snape', { [UNF]: -3 }, { inv: { [UNF]: 12 } })).toEqual([]);
+        expect(counted('batch-snape', { [UNF]: -12 }, { inv: { [UNF]: 12 } })).toEqual(['unf-foreign']);
+        // Nothing listed (a dry batch), and the newt group, say nothing of the banked potions.
+        expect(counted('batch-snape', { Avantoe: -3 }, { bank: {}, inv: { Avantoe: 12 } })).toEqual([]);
+        expect(counted('batch-newt', { 'Irit leaf': 9 })).toEqual([]);
         expect(trip({ bank: { [UNF]: 10 }, foreignUnf: 1 })).toBe(false);
+    });
+});
+
+const IDS: Record<string, number> = {
+    Swordfish: 373,
+    Coins: 995,
+    Avantoe: 261,
+    'Vial of water': 227,
+    'Snape grass': 231,
+};
+const GUAM_UNF = HERBS.find(h => h.key === 'guam')!.unf;
+type Stock = { name: string; count: number; id?: number };
+
+const stockOf = (name: string, n: number, id = IDS[name]): Stock => ({ name, count: n, id });
+const packOf = (items: Stock[]) =>
+    items.reduce(
+        (w, i) => w.inv(i.name, i.count, { id: i.id }),
+        world()
+            .player({ at: { x: 2947, z: 3367 } })
+            .skill('Herblore', 93, 0)
+            .loc('Bank booth', 2947, 3368, {
+                options: ['Use-quickly'],
+            }),
+    );
+const namesHeld = (s: BotWorldState) =>
+    s.inventory.reduce<Record<string, number>>((n, i) => ({ ...n, [i.name]: (n[i.name] ?? 0) + i.count }), {});
+
+/** What the plan would run next on the state `s`, with the bank as `record` holds it. */
+function next(s: BotWorldState, record: Map<string, number>, last: string) {
+    const v = planView(s, {
+        def: loop,
+        summaries: new Map(loop.phases.map(p => [p.name, { runs: 1 }])),
+        last: { phase: last, status: 'done', reason: '' },
+        bank: record,
+        journal: { text: () => undefined, age: () => undefined },
+        slayer: undefined,
+    });
+    return { v, phase: loop.phases.find(p => !p.when || p.when(v))! };
+}
+
+/** Runs a bank phase of the plan through the bank task; the pack it leaves and the bank it leaves. */
+async function runBank(name: string, pack: Stock[], stock: Stock[], record: Map<string, number>) {
+    const ph = loop.phases.find(p => p.name === name)!;
+    const start = packOf(pack).build();
+    const { v } = next(start, record, 'bank');
+    const params = typeof ph.params === 'function' ? (ph.params as (v: PlanView) => object)(v) : ph.params;
+    const r = await simulate(bankTask, {
+        params: params as Record<string, unknown>,
+        timeline: packOf(pack).series(1),
+        react: bankReact(stock),
+    });
+    expect(r.result.status).toBe('done');
+    const end = r.driver.state();
+    const after = new Map(record);
+    const [before, held] = [namesHeld(start), namesHeld(end)];
+    for (const n of new Set([...Object.keys(before), ...Object.keys(held)]))
+        after.set(n, (after.get(n) ?? 0) + (before[n] ?? 0) - (held[n] ?? 0));
+    return { end, record: after };
+}
+
+/** A pack of `food` Swordfish and the Coins at the bank, after the grass-kit run. */
+const kitFrom = async (food: number, unf: Stock[] = [], leaves = 14) => {
+    const stock = [...unf, stockOf('Avantoe', leaves), stockOf('Vial of water', 20), stockOf('Swordfish', 50)];
+    const record = new Map<string, number>();
+    for (const i of stock) record.set(i.name, (record.get(i.name) ?? 0) + i.count);
+    const pack = [stockOf('Swordfish', food), stockOf('Coins', 400)];
+    expect(next(packOf(pack).build(), record, 'bank').phase.name).toBe('grass-kit');
+    return await runBank('grass-kit', pack, stock, record);
+};
+
+describe('herblore-loop: a grass trip from a pack with surplus food', () => {
+    test.each([2, 3, 5, 8])('%i Swordfish: kit, grass, bank, and no phase again', async food => {
+        const { end, record } = await kitFrom(food);
+        expect(namesHeld(end)).toEqual({ Swordfish: 2, Coins: 400, Avantoe: 12, 'Vial of water': 12 });
+        const kitted = next(end, record, 'grass-kit');
+        expect(kitted.phase.name).toBe('grass');
+        // The pickup's preflight needs a free slot.
+        expect(kitted.v.free).toBe(1);
+
+        // The trip: the leaves are mixed on the way out, the grass goes into them on the way back.
+        const back = [
+            stockOf('Swordfish', 2),
+            stockOf('Coins', 400),
+            stockOf(UNF, 12, AVANTOE_UNF),
+            stockOf('Snape grass', 12),
+        ];
+        const returned = next(packOf(back).build(), record, 'grass');
+        expect(returned.phase.name).toBe('bank');
+        const banked = await runBank('bank', back, [stockOf('Swordfish', 2)], record);
+        expect(namesHeld(banked.end)).toEqual({ Swordfish: 2, Coins: 400 });
+        expect(['bank', 'grass', 'grass-kit']).not.toContain(next(banked.end, banked.record, 'bank').phase.name);
+    });
+
+    test.each([
+        { own: 5, vials: 7, leaves: 14 },
+        { own: 12, vials: 0, leaves: 14 },
+        { own: 5, vials: 4, leaves: 4 },
+    ])('$own own unfinished potions banked, $leaves leaves: a Vial per leaf only', async ({ own, vials, leaves }) => {
+        const { end, record } = await kitFrom(5, [stockOf(UNF, own, AVANTOE_UNF)], leaves);
+        expect(namesHeld(end)['Vial of water'] ?? 0).toBe(vials);
+        expect(next(end, record, 'grass-kit').phase.name).toBe('grass');
+    });
+
+    test("another plan's unfinished potions banked leave the kit its Vials of water", async () => {
+        const { end, record } = await kitFrom(3, [stockOf(UNF, 20, GUAM_UNF)]);
+        expect(namesHeld(end)).toEqual({ Swordfish: 2, Coins: 400, Avantoe: 12, 'Vial of water': 12 });
+        expect(next(end, record, 'grass-kit').phase.name).toBe('grass');
+    });
+
+    test('with too few Vials for a kit, surplus food is stripped on the way to buying them, not taken to the spawns', () => {
+        const short = new Map([['Avantoe', 14]]);
+        expect(next(packOf([stockOf('Swordfish', 8), stockOf('Coins', 400)]).build(), short, 'bank').phase.name).toBe(
+            'strip',
+        );
+        // Food alone with no room for a trip's grass: the druids eat it, and no phase repeats at the bank.
+        const vialed = new Map([...short, ['Vial of water', 20]]);
+        expect(next(packOf([stockOf('Swordfish', 20)]).build(), vialed, 'bank').phase.name).toBe('to-druids');
     });
 });
 

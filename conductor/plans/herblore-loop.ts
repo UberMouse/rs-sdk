@@ -91,7 +91,9 @@ const makeable = (v: PlanView, g: Group) => g.leaves.filter((_, i) => g.levels[i
 const UNF = 'Unfinished potion';
 /**
  * Banked unfinished potions, taken for Avantoe and Ranarr ones: a batch mixes no more than it has the secondary for, so
- * only a grass trip leaves any. None once a batch found nothing of its own among them (another plan's).
+ * only a grass trip leaves any. The plan's bank record is by name, so another plan's count too until a batch asks for
+ * them by id and gets none (`unf-foreign`). The count is never reset: from then on this run ignores banked unfinished
+ * potions, any a later trip of its own leaves included (they stay banked for the next run).
  */
 const bankedUnf = (v: PlanView, g: Group) => (g === SNAPE && v.count('unf-foreign') === 0 ? (v.bank(UNF) ?? 0) : 0);
 /** Unfinished potions of the group held. */
@@ -151,14 +153,22 @@ const grassVials = (v: PlanView) => grassWanted(v) && (v.bank('Vial of water') ?
 const grassRoom = (v: PlanView) => v.free + Math.min(heldOf(v, SNAPE.leaves), water(v));
 /** The pack holds a grass trip's leaves. */
 const kitted = (v: PlanView) => heldOf(v, SNAPE.leaves) + unfHeld(v, SNAPE) > 0;
+/**
+ * Deposits all but the Coins and takes back MIN_FOOD: food beyond that (a pack an earlier run left) would take the
+ * slots a grass trip needs.
+ */
+const shed = { area: faladorBank, depositAllExcept: ['Coins'] };
+const topUp = { item: FOOD, count: MIN_FOOD, upTo: true, fillTo: { items: [FOOD], count: MIN_FOOD } };
 /** A grass trip starts from the surface with the leaves banked, never in the pack's way: the herbs are cleaned and banked first. */
 const gather = (v: PlanView) =>
     !below(v) &&
     !cleanable(v) &&
     food(v) >= MIN_FOOD &&
     grassWanted(v) &&
-    // A trip collects at least GRASS_MIN grass, so it needs that many free slots; food or loot held beyond the kit (a pack left by an earlier run) leaves fewer: the next bank run clears it.
+    // A trip collects at least GRASS_MIN grass, so it needs that many slots, and one free now (the pickup's preflight).
+    // The grass-kit and bank phases deposit loot and surplus food; a pack of little but surplus food waits for the druids to eat it.
     grassRoom(v) > GRASS_MIN &&
+    v.free >= 1 &&
     !v.lastFailed('grass');
 
 const batch = (g: Group) =>
@@ -181,9 +191,10 @@ const batch = (g: Group) =>
             name: `batch-${g.key}`,
             keeps: ['Coins'],
             when: v => brewing(v) && !needs(v) && !brewable(v) && v.inv('Vial') === 0 && richest(v) === g,
-            // No leaf and no potion of the group came out: the unfinished potions banked are of other herbs.
-            counts: r =>
-                r.status === 'done' && ![UNF, ...g.leaves].some(i => (r.inventoryDelta[i] ?? 0) > 0)
+            // The record listed unfinished potions and the run ended holding none. It deposits the pack first and takes
+            // only the group's ids, so those banked are all of other herbs.
+            counts: (r, v) =>
+                r.status === 'done' && bankedUnf(v, g) > 0 && v.inv(UNF) + (r.inventoryDelta[UNF] ?? 0) <= 0
                     ? ['unf-foreign']
                     : [],
         },
@@ -281,19 +292,29 @@ export default definePlan({
         phase(
             bank,
             (v: PlanView) => {
-                const vials = Math.min(GRASS_KIT - bankedUnf(v, SNAPE), banked(v, makeable(v, SNAPE)));
+                const vials = Math.min(GRASS_KIT, banked(v, makeable(v, SNAPE)));
                 return {
-                    area: faladorBank,
-                    depositAllExcept: ['Coins', FOOD],
+                    ...shed,
                     withdraw: [
+                        topUp,
                         ...potionBases(v, SNAPE, GRASS_KIT),
-                        ...(vials > 0 ? [{ item: 'Vial of water', count: vials, upTo: true }] : []),
+                        // One Vial per leaf: the unfinished potions taken (by id, so another plan's are not) need none.
+                        ...(vials > 0
+                            ? [
+                                  {
+                                      item: 'Vial of water',
+                                      count: vials,
+                                      upTo: true,
+                                      fillTo: { items: [UNF, 'Vial of water'], count: GRASS_KIT },
+                                  },
+                              ]
+                            : []),
                     ],
                 };
             },
             {
                 name: 'grass-kit',
-                keeps: ['Coins', FOOD],
+                keeps: ['Coins'],
                 when: v =>
                     gather(v) &&
                     !kitted(v) &&
@@ -304,11 +325,7 @@ export default definePlan({
         ),
         phase(
             bank,
-            {
-                area: faladorBank,
-                depositAllExcept: ['Coins', FOOD],
-                withdraw: [{ item: FOOD, count: MIN_FOOD, upTo: true, fillTo: { items: [FOOD], count: MIN_FOOD } }],
-            },
+            { ...shed, withdraw: [topUp] },
             {
                 name: 'bank',
                 carry: potionsOf(SNAPE.pairs),
