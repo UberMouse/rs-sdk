@@ -9,37 +9,42 @@
 //   then Snape grass) to Bravek -> 27 Warrant; door, A small key from the Barrel (2534,3268), stairs down, door (2539,9672),
 //   Elena -> 28; up, manhole, the sewer, Mud pile (2561,9738) to the garden, Edmond -> 30.
 // Start save: lib:plague-city-start (Ardougne market, rope, 4 buckets, milk, chocolate dust, snape grass in the pack).
-// Restart-safe: gates read held items, the position and the dialog and message history, never run counts.
-import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
-import { QUEST_TAB_REQUIRED } from '@conductor/lib/quests';
+import { phase, type PlanView } from '@conductor/lib/plan';
+import {
+    at,
+    combine,
+    interactUse,
+    locOp,
+    openLoc,
+    search,
+    stairs,
+    talkTo,
+    tile,
+    walk,
+    wear,
+    F,
+} from '@conductor/plans/lib/phases';
+import { progressFlags, questPlan } from '@conductor/plans/lib/quest-plan';
+import { box, heard, lastIs, lvl, px, pz, started as questStarted, wears } from '@conductor/plans/lib/view';
 import fill from '@conductor/tasks/fill';
-import interact from '@conductor/tasks/interact';
-import items from '@conductor/tasks/items';
 import pickup from '@conductor/tasks/pickup';
-import talk from '@conductor/tasks/talk';
-import travel from '@conductor/tasks/travel';
 
 const ID = 'elena';
 const n = (v: PlanView, name: string) => v.inv(name);
-const said = (v: PlanView, re: RegExp) => v.state.recentDialogs.some(d => d.text.some(t => re.test(t)));
-const heard = (v: PlanView, re: RegExp) => said(v, re) || v.state.gameMessages.some(m => re.test(m.text));
-const px = (v: PlanView) => v.state.player?.worldX ?? 0;
-const pz = (v: PlanView) => v.state.player?.worldZ ?? 0;
-const level = (v: PlanView) => v.state.player?.level ?? 0;
-const started = (v: PlanView) => v.quest(ID) === 'started';
+const started = (v: PlanView) => questStarted(v, ID);
 const done = (v: PlanView) => v.questDone(ID);
 const surface = (v: PlanView) => pz(v) < 6000;
 const east = (v: PlanView) => surface(v) && px(v) >= 2557;
 const west = (v: PlanView) => surface(v) && px(v) < 2557;
 const sewer = (v: PlanView) => pz(v) >= 9695;
 const basement = (v: PlanView) => pz(v) > 9600 && pz(v) < 9695;
-const insideHouse = (v: PlanView) => west(v) && px(v) >= 2531 && px(v) <= 2541 && pz(v) >= 3262 && pz(v) <= 3271;
-const nearBerries = (v: PlanView) => surface(v) && px(v) >= 2655 && px(v) <= 2680 && pz(v) >= 3470 && pz(v) <= 3510;
-const inWood = (v: PlanView) => surface(v) && px(v) >= 2620 && px(v) <= 2700 && pz(v) >= 3440 && pz(v) <= 3515;
-const wearing = (v: PlanView) => v.state.equipment.some(i => /^gas mask$/i.test(i.name));
+const insideHouse = (v: PlanView) => west(v) && box(v, 2531, 2541, 3262, 3271);
+const nearBerries = (v: PlanView) => surface(v) && box(v, 2655, 2680, 3470, 3510);
+const inWood = (v: PlanView) => surface(v) && box(v, 2620, 2700, 3440, 3515);
+const wearing = (v: PlanView) => wears(v, /^gas mask$/i);
 
 // stage markers
-const hasMask = (v: PlanView) => n(v, 'Gas mask') > 0 || v.state.equipment.some(i => /^gas mask$/i.test(i.name));
+const hasMask = (v: PlanView) => n(v, 'Gas mask') > 0 || wears(v, /^gas mask$/i);
 const softenTalk = (v: PlanView) => heard(v, /now for the digging/i);
 const softened = (v: PlanView) => heard(v, /soft enough (to dig|already)/i);
 const filled = (v: PlanView) => heard(v, /fill the bucket from the/i);
@@ -60,310 +65,233 @@ const LOBBY = [
     { x: 2529, z: 3314 },
     { x: 2529, z: 3316 },
 ];
-const EDMOND = { npc: '^Edmond$', at: { x: 2568, z: 3334, tolerance: 2 } };
-const ALRENA = { npc: '^Alrena$', at: { x: 2573, z: 3333, tolerance: 2 } };
-const BRAVEK = { npc: '^Bravek$', at: { x: 2536, z: 3314, tolerance: 2 } };
-const PATCH = { x: 2566, z: 3331 };
+const EDMOND = { npc: '^Edmond$', at: at(2568, 3334, 2) };
+const ALRENA = { npc: '^Alrena$', at: at(2573, 3333, 2) };
+const BRAVEK = { npc: '^Bravek$', at: at(2536, 3314, 2) };
+const PATCH = tile(2566, 3331);
+const M3 = { maxFails: 3 };
 
-export default definePlan({
+export default questPlan(ID, {
     name: 'plague-city',
     description:
         'Plague City: Edmond, dwellberries, Alrena (gas mask), buckets and spade on the mud patch, rope on the grill, the pipe to West Ardougne, Jethick, Rehnisons, the Clerk, Bravek (hangover cure), the plague house, Elena, Edmond.',
-    requires: { ...QUEST_TAB_REQUIRED },
     phases: [
         // --- the finish: Elena freed, back through the manhole and the sewer to the garden ---
-        phase(talk, { ...EDMOND }, { name: 'finish', when: v => !done(v) && freed(v) && east(v), maxFails: 3 }),
-        phase(
-            interact,
-            { target: 'loc', name: '^Mud pile$', option: '^Climb$', at: { x: 2561, z: 9738, tolerance: 2 } },
-            { name: 'mud-pile', until: v => east(v), when: v => !done(v) && freed(v) && sewer(v), maxFails: 3 },
-        ),
+        talkTo('finish', EDMOND, v => !done(v) && freed(v) && east(v), M3),
+        locOp('mud-pile', '^Mud pile$', '^Climb$', at(2561, 9738, 2), v => !done(v) && freed(v) && sewer(v), {
+            until: east,
+            maxFails: 3,
+        }),
         // Two phases (not one repeated): a phase that ends done at once in its start state, twice in a row, ends the plan.
         // The manhole is open after the pipe's climb out and closes again later; a missing option fails that phase.
-        phase(
-            interact,
-            { target: 'loc', name: '^Manhole$', option: '^Open$', at: { x: 2529, z: 3302, tolerance: 2 } },
-            {
-                name: 'manhole-open',
-                when: v => !done(v) && freed(v) && west(v),
-                onFail: 'continue',
-                maxFails: 6,
-            },
-        ),
-        phase(
-            interact,
-            { target: 'loc', name: '^Manhole$', option: '^Climb-down$', at: { x: 2529, z: 3302, tolerance: 2 } },
-            {
-                name: 'manhole-down',
-                until: v => sewer(v),
-                when: v => !done(v) && freed(v) && west(v),
-                maxFails: 4,
-            },
-        ),
-        phase(
-            interact,
-            { target: 'loc', name: '^Spooky stairs$', option: '^Walk-Up$', at: { x: 2537, z: 9671, tolerance: 1 } },
-            { name: 'stairs-up', when: v => !done(v) && freed(v) && basement(v), maxFails: 3 },
+        openLoc('manhole-open', '^Manhole$', at(2529, 3302, 2), v => !done(v) && freed(v) && west(v), F(6)),
+        locOp('manhole-down', '^Manhole$', '^Climb-down$', at(2529, 3302, 2), v => !done(v) && freed(v) && west(v), {
+            until: sewer,
+            maxFails: 4,
+        }),
+        locOp(
+            'stairs-up',
+            '^Spooky stairs$',
+            '^Walk-Up$',
+            at(2537, 9671),
+            v => !done(v) && freed(v) && basement(v),
+            M3,
         ),
         // --- Elena in the basement cell ---
         // The cell door (2539,9672) opens with the key but closes behind the first try: two phases, so the plan's idle
         // rail does not end it on a repeat; the walk alone gets stuck at the door.
         ...['a', 'b'].map(k =>
-            phase(
-                interact,
-                {
-                    target: 'loc',
-                    name: '^Door$',
-                    option: '^Open$',
-                    tile: { x: 2539, z: 9672 },
-                    at: { x: 2539, z: 9672, tolerance: 1 },
-                },
-                {
-                    name: `cell-door-${k}`,
-                    when: v =>
-                        started(v) &&
-                        !freed(v) &&
-                        basement(v) &&
-                        n(v, 'A small key') > 0 &&
-                        px(v) <= 2539 &&
-                        (k === 'a') === (v.last?.phase !== 'cell-door-a'),
-                    onFail: 'continue',
-                    maxFails: 6,
-                },
+            openLoc(
+                `cell-door-${k}`,
+                '^Door$',
+                at(2539, 9672),
+                v =>
+                    started(v) &&
+                    !freed(v) &&
+                    basement(v) &&
+                    n(v, 'A small key') > 0 &&
+                    px(v) <= 2539 &&
+                    (k === 'a') === (v.last?.phase !== 'cell-door-a'),
+                F(6),
+                tile(2539, 9672),
             ),
         ),
-        phase(
-            talk,
-            { npc: '^Elena$', at: { x: 2541, z: 9672, tolerance: 1 } },
-            {
-                name: 'elena',
-                when: v => started(v) && !freed(v) && basement(v) && n(v, 'A small key') > 0,
-                maxFails: 3,
-            },
+        talkTo(
+            'elena',
+            { npc: '^Elena$', at: at(2541, 9672) },
+            v => started(v) && !freed(v) && basement(v) && n(v, 'A small key') > 0,
+            M3,
         ),
-        phase(
-            interact,
-            { target: 'loc', name: '^Spooky stairs$', option: '^Walk-Down$', at: { x: 2536, z: 3267, tolerance: 1 } },
-            {
-                name: 'stairs-down',
-                when: v => started(v) && !freed(v) && n(v, 'A small key') > 0 && west(v),
-                maxFails: 3,
-            },
+        locOp(
+            'stairs-down',
+            '^Spooky stairs$',
+            '^Walk-Down$',
+            at(2536, 3267),
+            v => started(v) && !freed(v) && n(v, 'A small key') > 0 && west(v),
+            M3,
         ),
         // --- the warrant: the plague house door, the barrel key ---
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Barrel$',
-                option: '^Search$',
-                at: { x: 2535, z: 3268, tolerance: 1 },
-                expect: 'small key',
-            },
-            {
-                name: 'barrel',
-                when: v => started(v) && n(v, 'Warrant') > 0 && n(v, 'A small key') === 0 && insideHouse(v),
-                maxFails: 3,
-            },
+        search(
+            'barrel',
+            '^Barrel$',
+            undefined,
+            at(2535, 3268),
+            'small key',
+            v => started(v) && n(v, 'Warrant') > 0 && n(v, 'A small key') === 0 && insideHouse(v),
+            M3,
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Door$',
-                option: '^Open$',
-                tile: { x: 2533, z: 3272 },
-                at: { x: 2533, z: 3274, tolerance: 1 },
-            },
-            {
-                name: 'enter-house',
-                when: v => started(v) && n(v, 'Warrant') > 0 && n(v, 'A small key') === 0 && west(v) && !insideHouse(v),
-                maxFails: 4,
-            },
+        openLoc(
+            'enter-house',
+            '^Door$',
+            at(2533, 3274),
+            v => started(v) && n(v, 'Warrant') > 0 && n(v, 'A small key') === 0 && west(v) && !insideHouse(v),
+            { maxFails: 4 },
+            tile(2533, 3272),
         ),
-        phase(
-            talk,
-            { ...BRAVEK, choices: ["won't listen"] },
-            { name: 'bravek-cure', when: v => started(v) && n(v, 'Hangover cure') > 0 && west(v), maxFails: 3 },
+        talkTo('bravek-cure', BRAVEK, v => started(v) && n(v, 'Hangover cure') > 0 && west(v), M3, {
+            choices: ["won't listen"],
+        }),
+        combine(
+            'cure-grass',
+            { use: '^Snape grass$', on: '^Chocolaty milk$', product: '^Hangover cure$' },
+            v => started(v) && n(v, 'Chocolaty milk') > 0 && n(v, 'Snape grass') > 0,
         ),
-        phase(
-            items,
-            { combine: { use: '^Snape grass$', on: '^Chocolaty milk$', product: '^Hangover cure$' } },
-            { name: 'cure-grass', when: v => started(v) && n(v, 'Chocolaty milk') > 0 && n(v, 'Snape grass') > 0 },
+        combine(
+            'cure-milk',
+            { use: '^Chocolate dust$', on: '^Bucket of milk$', product: '^Chocolaty milk$' },
+            v => started(v) && n(v, 'A scruffy note') > 0 && n(v, 'Chocolate dust') > 0 && n(v, 'Bucket of milk') > 0,
         ),
-        phase(
-            items,
-            { combine: { use: '^Chocolate dust$', on: '^Bucket of milk$', product: '^Chocolaty milk$' } },
-            {
-                name: 'cure-milk',
-                when: v =>
-                    started(v) &&
-                    n(v, 'A scruffy note') > 0 &&
-                    n(v, 'Chocolate dust') > 0 &&
-                    n(v, 'Bucket of milk') > 0,
-            },
-        ),
-        phase(
-            talk,
-            { ...BRAVEK, choices: ['really important', 'what is in the cure'] },
-            {
-                name: 'bravek-note',
-                when: v =>
-                    started(v) &&
-                    clerkAsked(v) &&
-                    n(v, 'A scruffy note') === 0 &&
-                    n(v, 'Hangover cure') === 0 &&
-                    n(v, 'Warrant') === 0 &&
-                    west(v),
-                maxFails: 3,
-            },
+        talkTo(
+            'bravek-note',
+            BRAVEK,
+            v =>
+                started(v) &&
+                clerkAsked(v) &&
+                n(v, 'A scruffy note') === 0 &&
+                n(v, 'Hangover cure') === 0 &&
+                n(v, 'Warrant') === 0 &&
+                west(v),
+            M3,
+            { choices: ['really important', 'what is in the cure'] },
         ),
         // Bravek answers the Clerk only within 7 tiles of the player and wanders about (2536-2540,3312-3316), behind a wall
         // the lobby side (x <= 2529) cannot pass: after each try the bot stands on another lobby tile (chosen by the tick),
         // which also keeps the idle rail from ending the plan on repeated tries.
         ...LOBBY.map((t, i) =>
-            phase(
-                travel,
-                { to: t, tolerance: 1 },
-                {
-                    name: `clerk-pos-${i}`,
-                    when: v =>
-                        started(v) &&
-                        houseAsked(v) &&
-                        !clerkAsked(v) &&
-                        west(v) &&
-                        (v.last?.phase === 'clerk' || Math.abs(px(v) - 2529) > 3 || Math.abs(pz(v) - 3315) > 6) &&
-                        Math.floor((v.state.tick ?? 0) / 3) % LOBBY.length === i &&
-                        (Math.abs(px(v) - t.x) > 0 || Math.abs(pz(v) - t.z) > 0),
-                    maxFails: 3,
-                },
+            walk(
+                `clerk-pos-${i}`,
+                t,
+                v =>
+                    started(v) &&
+                    houseAsked(v) &&
+                    !clerkAsked(v) &&
+                    west(v) &&
+                    (lastIs(v, 'clerk') || Math.abs(px(v) - 2529) > 3 || Math.abs(pz(v) - 3315) > 6) &&
+                    Math.floor((v.state.tick ?? 0) / 3) % LOBBY.length === i &&
+                    (Math.abs(px(v) - t.x) > 0 || Math.abs(pz(v) - t.z) > 0),
+                M3,
+                { tolerance: 1 },
             ),
         ),
-        phase(
-            talk,
-            { npc: '^Clerk$', at: { x: 2529, z: 3315, tolerance: 3 }, choices: ['permission to enter', 'urgent'] },
-            { name: 'clerk', when: v => started(v) && houseAsked(v) && !clerkAsked(v) && west(v), maxFails: 3 },
+        talkTo(
+            'clerk',
+            { npc: '^Clerk$', at: at(2529, 3315, 3) },
+            v => started(v) && houseAsked(v) && !clerkAsked(v) && west(v),
+            M3,
+            { choices: ['permission to enter', 'urgent'] },
         ),
         // Milli is upstairs in the Rehnison house; the walk does not plan down from level 1.
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Stairs$',
-                option: '^Walk-down$',
-                at: { x: 2528, z: 3332, level: 1, tolerance: 1 },
-            },
-            { name: 'rehnison-down', when: v => started(v) && west(v) && level(v) === 1, maxFails: 3 },
+        stairs(
+            'rehnison-down',
+            '^Stairs$',
+            '^Walk-down$',
+            at(2528, 3332, 1, 1),
+            v => started(v) && west(v) && lvl(v) === 1,
+            M3,
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Door$',
-                option: '^Open$',
-                tile: { x: 2533, z: 3272 },
-                at: { x: 2533, z: 3274, tolerance: 1 },
-                choices: ['kidnap victim', 'check anyway'],
-            },
-            { name: 'house-ask', when: v => started(v) && milliTalked(v) && !houseAsked(v) && west(v), maxFails: 3 },
+        locOp(
+            'house-ask',
+            '^Door$',
+            '^Open$',
+            at(2533, 3274),
+            v => started(v) && milliTalked(v) && !houseAsked(v) && west(v),
+            M3,
+            { tile: tile(2533, 3272), choices: ['kidnap victim', 'check anyway'] },
         ),
-        phase(
-            talk,
-            { npc: '^Milli Rehnison$', at: { x: 2531, z: 3330, level: 1, tolerance: 2 } },
-            { name: 'milli', when: v => started(v) && tedTalked(v) && !milliTalked(v), maxFails: 3 },
+        talkTo(
+            'milli',
+            { npc: '^Milli Rehnison$', at: at(2531, 3330, 2, 1) },
+            v => started(v) && tedTalked(v) && !milliTalked(v),
+            M3,
         ),
-        phase(
-            talk,
-            { npc: '^Ted Rehnison$', at: { x: 2531, z: 3331, tolerance: 2 } },
-            { name: 'ted', when: v => started(v) && bookReturned(v) && !tedTalked(v) && west(v), maxFails: 3 },
+        talkTo(
+            'ted',
+            { npc: '^Ted Rehnison$', at: at(2531, 3331, 2) },
+            v => started(v) && bookReturned(v) && !tedTalked(v) && west(v),
+            M3,
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Door$',
-                option: '^Open$',
-                tile: { x: 2531, z: 3328 },
-                at: { x: 2531, z: 3326, tolerance: 1 },
-                expect: 'missing that',
-            },
-            { name: 'rehnisons', when: v => started(v) && n(v, 'Book') > 0 && west(v), maxFails: 3 },
-        ),
-        phase(
-            talk,
-            { npc: '^Jethick$', at: { x: 2540, z: 3305, tolerance: 2 }, choices: ['looking for a woman'] },
-            {
-                name: 'jethick',
-                when: v => started(v) && n(v, 'Picture') > 0 && n(v, 'Book') === 0 && !shown(v) && west(v),
-                maxFails: 3,
-            },
+        locOp('rehnisons', '^Door$', '^Open$', at(2531, 3326), v => started(v) && n(v, 'Book') > 0 && west(v), M3, {
+            tile: tile(2531, 3328),
+            expect: 'missing that',
+        }),
+        talkTo(
+            'jethick',
+            { npc: '^Jethick$', at: at(2540, 3305, 2) },
+            v => started(v) && n(v, 'Picture') > 0 && n(v, 'Book') === 0 && !shown(v) && west(v),
+            M3,
+            { choices: ['looking for a woman'] },
         ),
         // --- the pipe to West Ardougne (gas mask worn) ---
-        phase(
-            interact,
-            { target: 'loc', name: '^Sewer pipe$', option: '^Search$', at: { x: 2530, z: 9704, tolerance: 2 } },
-            {
-                name: 'pipe',
-                until: v => west(v),
-                when: v => started(v) && sewer(v) && pipeOpen(v) && !freed(v) && wearing(v),
-                onFail: 'continue',
-                maxFails: 6,
-            },
+        search(
+            'pipe',
+            '^Sewer pipe$',
+            undefined,
+            at(2530, 9704, 2),
+            undefined,
+            v => started(v) && sewer(v) && pipeOpen(v) && !freed(v) && wearing(v),
+            { until: west, ...F(6) },
         ),
-        phase(
-            talk,
-            { npc: '^Edmond$', at: { x: 2535, z: 9719, tolerance: 2 } },
-            { name: 'edmond-sewer', when: v => started(v) && sewer(v) && ropeTied(v) && !pipeOpen(v), maxFails: 3 },
+        talkTo(
+            'edmond-sewer',
+            { npc: '^Edmond$', at: at(2535, 9719, 2) },
+            v => started(v) && sewer(v) && ropeTied(v) && !pipeOpen(v),
+            M3,
         ),
-        phase(
-            interact,
+        interactUse(
+            'rope',
+            '^Rope$',
+            '^Sewer pipe$',
+            at(2530, 9704, 2),
+            v => started(v) && sewer(v) && n(v, 'Rope') > 0,
+            M3,
             {
-                target: 'loc',
-                name: '^Sewer pipe$',
-                use: { item: '^Rope$' },
-                at: { x: 2530, z: 9704, tolerance: 2 },
                 expect: 'tie the end of the rope',
             },
-            { name: 'rope', when: v => started(v) && sewer(v) && n(v, 'Rope') > 0, maxFails: 3 },
         ),
         // --- the garden: buckets, then the spade ---
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Mud patch$',
-                use: { item: '^Spade$' },
-                tile: PATCH,
-                at: { x: 2566, z: 3330, tolerance: 1 },
-                expect: 'sewer',
-            },
-            {
-                name: 'dig',
-                when: v =>
-                    started(v) &&
-                    east(v) &&
-                    filled(v) &&
-                    (n(v, 'Bucket of water') === 0 || softened(v)) &&
-                    n(v, 'Spade') > 0 &&
-                    !sewer(v),
-                maxFails: 3,
-            },
+        interactUse(
+            'dig',
+            '^Spade$',
+            '^Mud patch$',
+            at(2566, 3330),
+            v =>
+                started(v) &&
+                east(v) &&
+                filled(v) &&
+                (n(v, 'Bucket of water') === 0 || softened(v)) &&
+                n(v, 'Spade') > 0 &&
+                !sewer(v),
+            M3,
+            { tile: PATCH, expect: 'sewer' },
         ),
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: '^Mud patch$',
-                use: { item: '^Bucket of water$' },
-                tile: PATCH,
-                at: { x: 2566, z: 3330, tolerance: 1 },
-            },
-            {
-                name: 'pour',
-                when: v => started(v) && east(v) && filled(v) && n(v, 'Bucket of water') > 0 && !softened(v),
-                onFail: 'continue',
-                maxFails: 6,
-            },
+        interactUse(
+            'pour',
+            '^Bucket of water$',
+            '^Mud patch$',
+            at(2566, 3330),
+            v => started(v) && east(v) && filled(v) && n(v, 'Bucket of water') > 0 && !softened(v),
+            F(6),
+            { tile: PATCH },
         ),
         phase(
             fill,
@@ -374,51 +302,35 @@ export default definePlan({
                 maxFails: 3,
             },
         ),
-        phase(
-            talk,
-            { ...EDMOND },
-            {
-                name: 'edmond-dig',
-                when: v => started(v) && east(v) && hasMask(v) && !softenTalk(v) && !filled(v),
-                maxFails: 3,
-            },
-        ),
-        phase(items, { equip: ['Gas mask'] }, { name: 'wear-mask', when: v => started(v) && n(v, 'Gas mask') > 0 }),
+        talkTo('edmond-dig', EDMOND, v => started(v) && east(v) && hasMask(v) && !softenTalk(v) && !filled(v), M3),
+        wear('wear-mask', ['Gas mask'], v => started(v) && n(v, 'Gas mask') > 0),
         // The berries lie inside the wood (the Loose Railing is the only way): the walk out squeezes back through it.
-        phase(
-            travel,
-            { to: { x: 2650, z: 3310 }, tolerance: 4, waypoints: [{ x: 2725, z: 3485 }] },
-            {
-                name: 'leave-wood',
-                when: v => started(v) && n(v, 'Dwellberries') > 0 && !hasMask(v) && inWood(v),
-                maxFails: 3,
-            },
+        walk(
+            'leave-wood',
+            { x: 2650, z: 3310 },
+            v => started(v) && n(v, 'Dwellberries') > 0 && !hasMask(v) && inWood(v),
+            M3,
+            { tolerance: 4, waypoints: [{ x: 2725, z: 3485 }] },
         ),
-        phase(
-            talk,
-            { ...ALRENA },
-            {
-                name: 'alrena',
-                when: v => started(v) && east(v) && !inWood(v) && n(v, 'Dwellberries') > 0 && !hasMask(v),
-                maxFails: 3,
-            },
+        talkTo(
+            'alrena',
+            ALRENA,
+            v => started(v) && east(v) && !inWood(v) && n(v, 'Dwellberries') > 0 && !hasMask(v),
+            M3,
         ),
         // The Forester gate (2650,3469) is locked and its dialog traps the walk: reach the berry (2667,3494) from the east
         // (the walk squeezes through the Loose Railing at 2662,3500).
-        phase(
-            travel,
+        walk(
+            'to-berries',
+            { x: 2668, z: 3492 },
+            v => started(v) && east(v) && n(v, 'Dwellberries') === 0 && !hasMask(v) && !nearBerries(v),
+            M3,
             {
-                to: { x: 2668, z: 3492 },
                 tolerance: 2,
                 waypoints: [
                     { x: 2650, z: 3300 },
                     { x: 2725, z: 3485 },
                 ],
-            },
-            {
-                name: 'to-berries',
-                when: v => started(v) && east(v) && n(v, 'Dwellberries') === 0 && !hasMask(v) && !nearBerries(v),
-                maxFails: 3,
             },
         ),
         phase(
@@ -450,30 +362,25 @@ export default definePlan({
                 maxFails: 3,
             },
         ),
-        phase(
-            talk,
-            { ...EDMOND, choices: ["What's happened", 'Can I help find her'] },
-            { name: 'start', when: v => v.quest(ID) === 'none', maxFails: 3 },
-        ),
+        talkTo('start', EDMOND, v => v.quest(ID) === 'none', M3, {
+            choices: ["What's happened", 'Can I help find her'],
+        }),
     ],
     // The quest tab, the dialog and message events that mark each step, the mask and the place under the city; the
     // berries and food of a fetch cycle are not progress.
     progress: v =>
-        [
-            v.quest(ID),
-            hasMask(v) ? 'mask' : '',
-            filled(v) ? 'filled' : '',
-            softened(v) ? 'soft' : '',
-            ropeTied(v) ? 'rope' : '',
-            pipeOpen(v) ? 'pipe' : '',
-            shown(v) ? 'shown' : '',
-            bookReturned(v) ? 'book' : '',
-            tedTalked(v) ? 'ted' : '',
-            milliTalked(v) ? 'milli' : '',
-            houseAsked(v) ? 'house' : '',
-            clerkAsked(v) ? 'clerk' : '',
-            freed(v) ? 'freed' : '',
-            sewer(v) ? 'sewer' : basement(v) ? 'basement' : insideHouse(v) ? 'house' : '',
-        ].join('|'),
-    until: done,
+        `${progressFlags(v, ID, [
+            ['mask', hasMask],
+            ['filled', filled],
+            ['soft', softened],
+            ['rope', ropeTied],
+            ['pipe', pipeOpen],
+            ['shown', shown],
+            ['book', bookReturned],
+            ['ted', tedTalked],
+            ['milli', milliTalked],
+            ['house', houseAsked],
+            ['clerk', clerkAsked],
+            ['freed', freed],
+        ])}|${sewer(v) ? 'sewer' : basement(v) ? 'basement' : insideHouse(v) ? 'house' : ''}`,
 });
