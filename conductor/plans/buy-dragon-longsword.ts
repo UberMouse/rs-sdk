@@ -1,115 +1,67 @@
 // Withdraw staff + 100k + mithril, wear staff, Zanaris Jakut buys Dragon longsword, wield it, bank staff.
-import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
-import bank from '@conductor/tasks/bank';
-import interact from '@conductor/tasks/interact';
-import items from '@conductor/tasks/items';
-import shop from '@conductor/tasks/shop';
-import travel from '@conductor/tasks/travel';
+import { definePlan, type PlanView } from '@conductor/lib/plan';
+import { at, bankAt, buy, locOp, one, tile, walk, wear } from '@conductor/plans/lib/phases';
+import { pz, wears } from '@conductor/plans/lib/view';
 
-const wornStaff = (v: PlanView) => v.state.equipment.some(i => /^dramen staff$/i.test(i.name));
-const wornDL = (v: PlanView) => v.state.equipment.some(i => /^dragon longsword$/i.test(i.name));
+const wornStaff = (v: PlanView) => wears(v, /^dramen staff$/i);
+const wornDL = (v: PlanView) => wears(v, /^dragon longsword$/i);
 
 export default definePlan({
     name: 'buy-dragon-longsword',
     description: 'Buy and wield a Dragon longsword at Jakut, Zanaris.',
     until: v => v.runs('bank-end') > 0,
     phases: [
-        phase(
-            items,
-            { equip: ['Mithril platebody', 'Mithril platelegs'] },
-            { name: 'wear-armour', when: v => v.inv('Mithril platebody') > 0, maxFails: 2 },
+        wear('wear-armour', ['Mithril platebody', 'Mithril platelegs'], v => v.inv('Mithril platebody') > 0, {
+            maxFails: 2,
+        }),
+        bankAt(
+            'bank-end',
+            { x: 3153, z: 9578, radius: 4 },
+            { keep: [] },
+            v => wornDL(v) && v.inv('Dragon longsword') === 0 && v.inv('Dramen staff') > 0,
+            { maxFails: 2 },
         ),
-        phase(
-            bank,
-            { area: { x: 3153, z: 9578, radius: 4 }, deposit: [], depositAllExcept: [] },
-            {
-                name: 'bank-end',
-                when: v => wornDL(v) && v.inv('Dragon longsword') === 0 && v.inv('Dramen staff') > 0,
-                maxFails: 2,
-            },
+        wear('wield-dl', ['Dragon longsword'], v => v.inv('Dragon longsword') > 0, { maxFails: 2 }),
+        walk(
+            'to-zanaris',
+            { x: 3212, z: 9551 },
+            v => pz(v) < 9000 && wornStaff(v) && v.inv('Coins') >= 100000 && !wornDL(v),
+            { maxFails: 2 },
+            { tolerance: 3 },
         ),
-        phase(
-            items,
-            { equip: ['Dragon longsword'] },
-            { name: 'wield-dl', when: v => v.inv('Dragon longsword') > 0, maxFails: 2 },
+        locOp(
+            'pay-door',
+            '^Sturdy door$',
+            '^Open$',
+            at(3236, 9558),
+            v => pz(v) > 9000 && v.inv('Diamond') > 0 && wornStaff(v) && v.inv('Coins') >= 100000 && !wornDL(v),
+            { maxFails: 3 },
+            { tile: tile(3238, 9558), choices: ['Okay'] },
         ),
-        phase(
-            travel,
-            { to: { x: 3212, z: 9551 }, tolerance: 3 },
-            {
-                name: 'to-zanaris',
-                when: v =>
-                    (v.state.player?.worldZ ?? 0) < 9000 && wornStaff(v) && v.inv('Coins') >= 100000 && !wornDL(v),
-                maxFails: 2,
-            },
+        buy(
+            'buy',
+            'Jakut',
+            { x: 3252, z: 9572 },
+            [{ item: 'Dragon longsword', count: 1, maxUnitPrice: 100000 }],
+            v => v.inv('Diamond') === 0 && pz(v) > 9000 && wornStaff(v) && v.inv('Coins') >= 100000 && !wornDL(v),
+            { maxFails: 2 },
         ),
-        phase(
-            interact,
+        wear('wear-staff', ['Dramen staff'], v => v.inv('Dramen staff') > 0 && v.inv('Coins') >= 100000 && !wornDL(v), {
+            maxFails: 2,
+        }),
+        bankAt(
+            'bank-kit',
+            { x: 2657, z: 3285, radius: 4 },
             {
-                target: 'loc',
-                name: '^Sturdy door$',
-                option: '^Open$',
-                tile: { x: 3238, z: 9558 },
-                at: { x: 3236, z: 9558, tolerance: 1 },
-                choices: ['Okay'],
-            },
-            {
-                name: 'pay-door',
-                when: v =>
-                    (v.state.player?.worldZ ?? 0) > 9000 &&
-                    v.inv('Diamond') > 0 &&
-                    wornStaff(v) &&
-                    v.inv('Coins') >= 100000 &&
-                    !wornDL(v),
-                maxFails: 3,
-            },
-        ),
-        phase(
-            shop,
-            {
-                npc: 'Jakut',
-                at: { x: 3252, z: 9572 },
-                buy: [{ item: 'Dragon longsword', count: 1, maxUnitPrice: 100000 }],
-            },
-            {
-                name: 'buy',
-                when: v =>
-                    v.inv('Diamond') === 0 &&
-                    (v.state.player?.worldZ ?? 0) > 9000 &&
-                    wornStaff(v) &&
-                    v.inv('Coins') >= 100000 &&
-                    !wornDL(v),
-                maxFails: 2,
-            },
-        ),
-        phase(
-            items,
-            { equip: ['Dramen staff'] },
-            {
-                name: 'wear-staff',
-                when: v => v.inv('Dramen staff') > 0 && v.inv('Coins') >= 100000 && !wornDL(v),
-                maxFails: 2,
-            },
-        ),
-        phase(
-            bank,
-            {
-                area: { x: 2657, z: 3285, radius: 4 },
-                deposit: [],
-                depositAllExcept: [],
-                withdraw: [
-                    { item: 'Dramen staff', count: 1 },
+                keep: [],
+                take: [
+                    ...one('Dramen staff'),
                     { item: 'Coins', count: 100000 },
-                    { item: 'Mithril platebody', count: 1 },
-                    { item: 'Mithril platelegs', count: 1 },
+                    ...one('Mithril platebody', 'Mithril platelegs'),
                 ],
             },
-            {
-                name: 'bank-kit',
-                when: v =>
-                    v.inv('Dramen staff') === 0 && !wornStaff(v) && !wornDL(v) && v.inv('Dragon longsword') === 0,
-                maxFails: 2,
-            },
+            v => v.inv('Dramen staff') === 0 && !wornStaff(v) && !wornDL(v) && v.inv('Dragon longsword') === 0,
+            { maxFails: 2 },
         ),
     ],
 });

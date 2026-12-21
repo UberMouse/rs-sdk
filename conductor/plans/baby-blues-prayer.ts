@@ -1,16 +1,27 @@
 // Prayer on Taverley Dungeon baby blue dragons: combat buries the Babydragon bones, bank food at Falador West, defend against Lesser demons at the Dusty-key gate.
 import { definePlan, phase } from '@conductor/lib/plan';
 import type { PlanView } from '@conductor/lib/plan';
-import bank from '@conductor/tasks/bank';
+import { bankAt, F, flee, upTo, walk } from '@conductor/plans/lib/phases';
+import { foodCount, inCombat, px, pz } from '@conductor/plans/lib/view';
 import combat from '@conductor/tasks/combat';
-import travel from '@conductor/tasks/travel';
 
 const food = ['Swordfish', 'Tuna', 'Lobster', 'Salmon'];
-const foodN = (v: PlanView) => food.reduce((n, f) => n + v.inv(f), 0);
-const below = (v: PlanView) => (v.state.player?.worldZ ?? 0) > 9000;
-const inCombat = (v: PlanView) => v.state.player?.combat.inCombat === true;
+const foodN = (v: PlanView) => foodCount(v, food);
+const below = (v: PlanView) => pz(v) > 9000;
 // the gate approach: outside the baby-dragon room, near the Dusty-key gate (2924,9803)
-const nearGate = (v: PlanView) => (v.state.player?.worldX ?? 0) > 2908 && (v.state.player?.worldZ ?? 0) > 9780;
+const nearGate = (v: PlanView) => px(v) > 2908 && pz(v) > 9780;
+// The three dragon phases differ only in the trained skill (and Strength's allowMaxed).
+const dragons = (skill: 'Attack' | 'Defence' | 'Strength') => ({
+    target: 'Baby blue dragon',
+    skill,
+    ...(skill === 'Strength' && { allowMaxed: true }),
+    food,
+    eatBelow: 0.5,
+    buryBones: true,
+    area: { x: 2898, z: 9766, radius: 13 },
+    respawnWaitTicks: 60,
+    maxLevelGap: 60,
+});
 
 export default definePlan({
     name: 'baby-blues-prayer',
@@ -32,101 +43,44 @@ export default definePlan({
                 name: 'defend',
                 when: v => below(v) && inCombat(v) && nearGate(v),
                 until: v => !inCombat(v),
-                onFail: 'continue',
-                maxFails: 8,
+                ...F(8),
             },
         ),
-        phase(
-            combat,
+        phase(combat, dragons('Attack'), {
+            name: 'fight-attack',
+            when: v => v.level('Attack') < 99 && below(v) && foodN(v) >= 3 && v.inv('Dusty key') > 0,
+            ...F(6),
+        }),
+        phase(combat, dragons('Defence'), {
+            name: 'fight-defence',
+            when: v =>
+                v.level('Attack') >= 99 &&
+                v.level('Defence') < 99 &&
+                below(v) &&
+                foodN(v) >= 3 &&
+                v.inv('Dusty key') > 0,
+            ...F(6),
+        }),
+        phase(combat, dragons('Strength'), {
+            name: 'fight-strength',
+            when: v =>
+                v.level('Attack') >= 99 &&
+                v.level('Defence') >= 99 &&
+                below(v) &&
+                foodN(v) >= 3 &&
+                v.inv('Dusty key') > 0,
+            ...F(6),
+        }),
+        flee('leave', { x: 2947, z: 3370 }, v => below(v) && foodN(v) < 3, { maxFails: 4 }, { tolerance: 3 }),
+        bankAt(
+            'restock',
+            { x: 2947, z: 3367, radius: 6 },
             {
-                target: 'Baby blue dragon',
-                skill: 'Attack',
-                food,
-                eatBelow: 0.5,
-                buryBones: true,
-                area: { x: 2898, z: 9766, radius: 13 },
-                respawnWaitTicks: 60,
-                maxLevelGap: 60,
+                keep: ['Dusty key', 'Coins'],
+                take: [upTo('Swordfish', 8), upTo('Lobster', 8), upTo('Tuna', 6), upTo('Salmon', 4)],
             },
-            {
-                name: 'fight-attack',
-                when: v => v.level('Attack') < 99 && below(v) && foodN(v) >= 3 && v.inv('Dusty key') > 0,
-                onFail: 'continue',
-                maxFails: 6,
-            },
+            v => foodN(v) < 3,
         ),
-        phase(
-            combat,
-            {
-                target: 'Baby blue dragon',
-                skill: 'Defence',
-                food,
-                eatBelow: 0.5,
-                buryBones: true,
-                area: { x: 2898, z: 9766, radius: 13 },
-                respawnWaitTicks: 60,
-                maxLevelGap: 60,
-            },
-            {
-                name: 'fight-defence',
-                when: v =>
-                    v.level('Attack') >= 99 &&
-                    v.level('Defence') < 99 &&
-                    below(v) &&
-                    foodN(v) >= 3 &&
-                    v.inv('Dusty key') > 0,
-                onFail: 'continue',
-                maxFails: 6,
-            },
-        ),
-        phase(
-            combat,
-            {
-                target: 'Baby blue dragon',
-                skill: 'Strength',
-                allowMaxed: true,
-                food,
-                eatBelow: 0.5,
-                buryBones: true,
-                area: { x: 2898, z: 9766, radius: 13 },
-                respawnWaitTicks: 60,
-                maxLevelGap: 60,
-            },
-            {
-                name: 'fight-strength',
-                when: v =>
-                    v.level('Attack') >= 99 &&
-                    v.level('Defence') >= 99 &&
-                    below(v) &&
-                    foodN(v) >= 3 &&
-                    v.inv('Dusty key') > 0,
-                onFail: 'continue',
-                maxFails: 6,
-            },
-        ),
-        phase(
-            travel,
-            { to: { x: 2947, z: 3370 }, tolerance: 3, flee: true },
-            { name: 'leave', when: v => below(v) && foodN(v) < 3, maxFails: 4 },
-        ),
-        phase(
-            bank,
-            {
-                area: { x: 2947, z: 3367, radius: 6 },
-                depositAllExcept: ['Dusty key', 'Coins'],
-                withdraw: [
-                    { item: 'Swordfish', count: 8, upTo: true },
-                    { item: 'Lobster', count: 8, upTo: true },
-                    { item: 'Tuna', count: 6, upTo: true },
-                    { item: 'Salmon', count: 4, upTo: true },
-                ],
-            },
-            { name: 'restock', when: v => foodN(v) < 3 },
-        ),
-        phase(
-            travel,
-            { to: { x: 2898, z: 9768 }, tolerance: 5 },
-            { name: 'to-dragons', when: v => !below(v) && foodN(v) >= 3 },
-        ),
+        walk('to-dragons', { x: 2898, z: 9768 }, v => !below(v) && foodN(v) >= 3, undefined, { tolerance: 5 }),
     ],
 });

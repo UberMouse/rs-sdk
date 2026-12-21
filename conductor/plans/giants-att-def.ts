@@ -2,23 +2,33 @@
 // walk (avoiding the stone circle) to Edgeville, down the trapdoor, fight with burying; restock fish at Edgeville bank.
 import { definePlan, phase } from '@conductor/lib/plan';
 import type { PlanView } from '@conductor/lib/plan';
-import bank from '@conductor/tasks/bank';
+import { bankAt, buy, one, upTo, walk } from '@conductor/plans/lib/phases';
+import { foodCount, pz, wears } from '@conductor/plans/lib/view';
 import combat from '@conductor/tasks/combat';
-import shop from '@conductor/tasks/shop';
-import travel from '@conductor/tasks/travel';
 
 const giants = { x: 3107, z: 9834, radius: 12 };
 const edgeBank = { x: 3094, z: 3492, radius: 3 };
 const food = ['Salmon', 'Trout'];
 const MIN_FOOD = 4;
-const foodN = (v: PlanView) => v.inv('Salmon') + v.inv('Trout');
-const hasScim = (v: PlanView) =>
-    v.inv('Mithril scimitar') > 0 || v.state.equipment.some(i => /^mithril scimitar$/i.test(i.name));
+const foodN = (v: PlanView) => foodCount(v, food);
+const hasScim = (v: PlanView) => v.inv('Mithril scimitar') > 0 || wears(v, /^mithril scimitar$/i);
 const south = (v: PlanView) => {
     const p = v.state.player;
     return !!p && p.worldX > 3150 && p.worldZ < 3400;
 };
-const below = (v: PlanView) => (v.state.player?.worldZ ?? 0) > 9000;
+const below = (v: PlanView) => pz(v) > 9000;
+// fight-attack and fight-defence differ only in the trained skill.
+const giantFight = (skill: 'Attack' | 'Defence') => ({
+    target: 'Hill giant',
+    skill,
+    weapon: 'Mithril scimitar',
+    shield: 'Iron kiteshield',
+    food,
+    eatBelow: 0.5,
+    buryBones: true,
+    area: giants,
+});
+const GIANTS_AT = { x: 3107, z: 9834 };
 
 export default definePlan({
     name: 'giants-att-def',
@@ -37,82 +47,51 @@ export default definePlan({
     until: v => v.level('Attack') >= 70 && v.level('Defence') >= 70,
     phases: [
         // the errand first: with no scimitar held, nothing below applies (each of those `when`s needs one)
-        phase(
-            bank,
+        bankAt(
+            'bank-west',
+            undefined,
             {
-                depositAllExcept: [],
-                withdraw: [
+                keep: [],
+                take: [
                     { item: 'Coins', count: 1600 },
-                    { item: 'Salmon', count: 12, upTo: true },
-                    { item: 'Trout', count: 12, upTo: true },
-                    { item: 'Iron kiteshield', count: 1 },
+                    upTo('Salmon', 12),
+                    upTo('Trout', 12),
+                    ...one('Iron kiteshield'),
                 ],
             },
-            { name: 'bank-west', when: v => !hasScim(v) && v.runs('bank-west') === 0 },
+            v => !hasScim(v) && v.runs('bank-west') === 0,
         ),
-        phase(
-            shop,
-            { npc: 'Zeke', at: { x: 3288, z: 3190 }, buy: [{ item: 'Mithril scimitar', count: 1 }] },
-            { name: 'scimitar', when: v => !hasScim(v) && v.runs('bank-west') > 0 && v.inv('Coins') >= 1040 },
+        buy(
+            'scimitar',
+            'Zeke',
+            { x: 3288, z: 3190 },
+            one('Mithril scimitar'),
+            v => !hasScim(v) && v.runs('bank-west') > 0 && v.inv('Coins') >= 1040,
         ),
-        phase(
-            combat,
-            {
-                target: 'Hill giant',
-                skill: 'Attack',
-                weapon: 'Mithril scimitar',
-                shield: 'Iron kiteshield',
-                food,
-                eatBelow: 0.5,
-                buryBones: true,
-                area: giants,
-            },
-            {
-                name: 'fight-attack',
-                when: v => hasScim(v) && foodN(v) >= MIN_FOOD && below(v) && v.level('Attack') < 70,
-                until: v => v.level('Attack') >= 70,
-                onFail: 'continue',
-            },
+        phase(combat, giantFight('Attack'), {
+            name: 'fight-attack',
+            when: v => hasScim(v) && foodN(v) >= MIN_FOOD && below(v) && v.level('Attack') < 70,
+            until: v => v.level('Attack') >= 70,
+            onFail: 'continue',
+        }),
+        phase(combat, giantFight('Defence'), {
+            name: 'fight-defence',
+            when: v =>
+                hasScim(v) && foodN(v) >= MIN_FOOD && below(v) && v.level('Attack') >= 70 && v.level('Defence') < 70,
+            onFail: 'continue',
+        }),
+        bankAt(
+            'restock',
+            edgeBank,
+            { keep: ['Coins'], take: [upTo('Salmon', 12), upTo('Trout', 12)] },
+            v => hasScim(v) && foodN(v) < MIN_FOOD,
         ),
-        phase(
-            combat,
+        walk(
+            'to-giants-south',
+            GIANTS_AT,
+            v => hasScim(v) && foodN(v) >= MIN_FOOD && !below(v) && south(v),
+            undefined,
             {
-                target: 'Hill giant',
-                skill: 'Defence',
-                weapon: 'Mithril scimitar',
-                shield: 'Iron kiteshield',
-                food,
-                eatBelow: 0.5,
-                buryBones: true,
-                area: giants,
-            },
-            {
-                name: 'fight-defence',
-                when: v =>
-                    hasScim(v) &&
-                    foodN(v) >= MIN_FOOD &&
-                    below(v) &&
-                    v.level('Attack') >= 70 &&
-                    v.level('Defence') < 70,
-                onFail: 'continue',
-            },
-        ),
-        phase(
-            bank,
-            {
-                area: edgeBank,
-                depositAllExcept: ['Coins'],
-                withdraw: [
-                    { item: 'Salmon', count: 12, upTo: true },
-                    { item: 'Trout', count: 12, upTo: true },
-                ],
-            },
-            { name: 'restock', when: v => hasScim(v) && foodN(v) < MIN_FOOD },
-        ),
-        phase(
-            travel,
-            {
-                to: { x: 3107, z: 9834 },
                 tolerance: 6,
                 waypoints: [
                     { x: 3300, z: 3315 },
@@ -122,12 +101,7 @@ export default definePlan({
                     { x: 3100, z: 3440 },
                 ],
             },
-            { name: 'to-giants-south', when: v => hasScim(v) && foodN(v) >= MIN_FOOD && !below(v) && south(v) },
         ),
-        phase(
-            travel,
-            { to: { x: 3107, z: 9834 }, tolerance: 6 },
-            { name: 'to-giants', when: v => hasScim(v) && foodN(v) >= MIN_FOOD && !below(v) },
-        ),
+        walk('to-giants', GIANTS_AT, v => hasScim(v) && foodN(v) >= MIN_FOOD && !below(v), undefined, { tolerance: 6 }),
     ],
 });
