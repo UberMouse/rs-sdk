@@ -85,7 +85,7 @@ describe('paceReport', () => {
         expect(r.tickMix).toEqual([{ tickMs: 400, runs: 2, wallHours: 2, gameHours: 2 }]);
     });
 
-    test('other kinds are ignored, a run journaled twice counts once, an unresolved run line is counted apart', () => {
+    test('other kinds are ignored, a run journaled twice counts once, unresolved run lines (a non-string result too) are counted apart', () => {
         const { lines, results } = world([[0, HOUR]]);
         const first = lines[0] as JournalLine;
         const r = paceReport(
@@ -96,12 +96,14 @@ describe('paceReport', () => {
                 { ...first, verdict: 'error: killed by conductor' },
                 runLine(runId(5 * HOUR, 'elsewhere'), 'other-bot'),
                 { ...first, result: 'no id here' },
+                // A hand-written line the type does not promise: read from disk, it is only cast.
+                { ...first, result: 42 } as unknown as JournalLine,
             ],
             results,
         );
         expect(r.runs).toBe(1);
         expect(r.workGameHours).toBeCloseTo(1);
-        expect(r.unresolved).toBe(2);
+        expect(r.unresolved).toBe(3);
     });
 
     test('since leaves out runs that started before it', () => {
@@ -158,7 +160,7 @@ describe('pace.ts CLI', () => {
         const b = runId(90 * MIN, 'plan-b');
         writeFileSync(join(dir, `${a}.ndjson`), resultLog(HOUR));
         writeFileSync(join(dir, `${b}.ndjson`), resultLog(HOUR, 200));
-        const journal = [runLine(a, 'plan:a'), { kind: 'retro' }, runLine(b, 'plan:b')];
+        const journal = [runLine(a, 'plan:a'), { kind: 'retro' }, { kind: 'run', result: 7 }, runLine(b, 'plan:b')];
         writeFileSync(
             join(root, '.durable-state/journal.jsonl'),
             journal.map(l => JSON.stringify(l)).join('\n') + '\n',
@@ -177,6 +179,7 @@ describe('pace.ts CLI', () => {
         expect(text).toContain('idle: 0.75 h game');
         expect(text).toContain('wall: 2.50 h');
         expect(text).toContain('plan:a -> plan:b');
+        expect(text).toContain('1 run lines unresolved: idle may include these runs');
     });
 
     test('no journal prints zeros', () => {
