@@ -810,6 +810,7 @@ Variants worth comparing with `bun conductor/tools/stats.ts`. Each line: hypothe
 Review findings `task-review` deferred because their fix needs work outside the reviewed change
 (most findings are fixed in the same pass).
 
+- equip by name (2026-12-21, conductor5 ranged-dragons loop): an unstrung bow has the same name as the strung one (`Magic shortbow`, skill_fletching stringing/bows.obj), so `equip` picks it and fails "No equip option" every 100 ticks on onFail retry. The equip op should pick the item with a Wield/Wear option, and plan predicates such as `magicBow(v)` should check for it (`conductor/actions/`, `conductor/plans/ranged-*.ts`). A plan phase that fails the same way 3 times should stop instead of retrying.
 - shadow driver (retro #12): a finding parks the shadow until main reaches the leg, resetting its lead; continue from the next leg's library save instead (`conductor/tools/shadow.ts`, `conductor/lib/shadow.ts` `decide`)
 - route runner (retro #12): relays of shadow findings should come from the journal, not conductor SendMessage; a `--check` failure must stop the leg start; a leg that ends on `cap` or SIGTERM is not relaunched unchanged (`.claude/agents/task-runner.md`)
 - watchdog (retro #12): add `visible-not-taken` (target in groundItems at distance <= 1, reachable, >= 10 samples, no pickup) in `conductor/tools/watchdog.ts`
