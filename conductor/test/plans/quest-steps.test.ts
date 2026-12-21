@@ -46,6 +46,7 @@ import {
     drop,
     eat,
     fight,
+    finished,
     flee,
     floor,
     get,
@@ -56,7 +57,9 @@ import {
     item,
     ledger,
     lacks,
+    lastDone,
     mix,
+    nearLoc,
     not,
     op,
     open,
@@ -64,12 +67,15 @@ import {
     raw,
     rep,
     said,
+    saidLine,
+    saidPage,
     search,
     stage,
     toCond,
     unsaid,
     stairs,
     staged,
+    tally,
     task,
     tick,
     total,
@@ -79,6 +85,8 @@ import {
     wear,
     who,
     talk,
+    posX,
+    posZ,
 } from '../../plans/lib/quest-steps';
 import * as lib from '../../plans/lib/view';
 import combat from '../../tasks/combat';
@@ -251,6 +259,79 @@ describe('a stage condition is declared once and shared', () => {
         expect(inv('Bones').ge(4)(v)).toBe(false);
         expect(inv('Bones').some(v) && inv('Lyre').none(v)).toBe(true);
         expect(not(all(held('Bones'), held('Lyre')))(v)).toBe(true);
+    });
+});
+
+// a view with a dialog page, a game message, a position, a last phase and nearby locs
+const viewOf = (o: { x?: number; z?: number; page?: string[]; msg?: string; last?: [string, string]; loc?: string }) =>
+    ({
+        state: {
+            player: { worldX: o.x ?? 0, worldZ: o.z ?? 0, level: 0 },
+            recentDialogs: o.page ? [{ tick: 1, text: o.page }] : [],
+            gameMessages: o.msg ? [{ tick: 1, text: o.msg }] : [],
+            nearbyLocs: o.loc ? [{ name: o.loc }] : [],
+        },
+        questDone: (id: string) => id === 'viking',
+        last: o.last ? { phase: o.last[0], status: o.last[1] } : null,
+    }) as unknown as PlanView;
+
+describe('conditions added for the plan migrations', () => {
+    test('x and z are the player tile and compare strictly as well', () => {
+        const v = viewOf({ x: 2557, z: 6000 });
+        expect([posX.ge(2557)(v), posX.gt(2557)(v), posX.lt(2557)(v), posX.is(2557)(v)]).toEqual([
+            true,
+            false,
+            false,
+            true,
+        ]);
+        expect([posZ.lt(6000)(v), posZ.le(6000)(v), posZ.gt(5999)(v)]).toEqual([false, true, true]);
+    });
+    test('saidLine and saidPage read dialogs only; said also reads game messages', () => {
+        const page = viewOf({ page: ['You have', 'completed it'] });
+        expect([
+            saidPage(/have completed it/)(page),
+            saidLine(/have completed/)(page),
+            saidLine(/have completed it/)(page),
+        ]).toEqual([true, false, false]);
+        const msg = viewOf({ msg: 'You have completed it' });
+        expect([said(/completed/)(msg), saidPage(/completed/)(msg), saidLine(/completed/)(msg)]).toEqual([
+            true,
+            false,
+            false,
+        ]);
+    });
+    test('finished, lastDone, nearLoc', () => {
+        expect([finished('viking')(viewOf({})), finished('other')(viewOf({}))]).toEqual([true, false]);
+        expect([
+            lastDone('a')(viewOf({ last: ['a', 'done'] })),
+            lastDone('a')(viewOf({ last: ['a', 'failed'] })),
+        ]).toEqual([true, false]);
+        expect(lastDone('a')(viewOf({}))).toBe(false);
+        expect([nearLoc(/^Door$/)(viewOf({ loc: 'Door' })), nearLoc(/^Door$/)(viewOf({}))]).toEqual([true, false]);
+    });
+    test('give without a spot, with choices; tally counts any view function', () => {
+        const [p] = build(give('g', 'Ghast', 'Druid pouch', undefined, 'Druid pouch', { ch: ['Hi'] }));
+        expect(p?.params).toEqual({ target: 'npc', name: '^Ghast$', use: { item: '^Druid pouch$' }, choices: ['Hi'] });
+        expect(Object.keys(p?.params as object)).not.toContain('at');
+        const t = tally(v => v.inv('Bones') * 2);
+        expect([t.is(8)(mock({ inv: { Bones: 4 } })), t.gt(8)(mock({ inv: { Bones: 4 } })), t.some(mock())]).toEqual([
+            true,
+            false,
+            false,
+        ]);
+    });
+    test('fails.skip true is continue with no limit; bare drops the plan default; bare with skip or max throws', () => {
+        const p = questSteps(ID, {
+            name: 'qs',
+            fails: { skip: true },
+            steps: [go('a', [1, 2]), go('b', [1, 2], { max: 3 })],
+        });
+        same(p.phases[0] as Phase, walk('a', { x: 1, z: 2 }, undefined, { onFail: 'continue' }));
+        same(p.phases[1] as Phase, walk('b', { x: 1, z: 2 }, undefined, { maxFails: 3 }));
+        const q = build(go('g', [1, 2], { bare: true }), { stage: [], fails: { maxFails: 4 } });
+        same(q, walk('g', { x: 1, z: 2 }, undefined));
+        expect(Object.keys(q[0] as Phase)).not.toContain('maxFails');
+        expect(() => build(go('g', [1, 2], { bare: true, max: 2 }))).toThrow();
     });
 });
 
