@@ -436,7 +436,9 @@ describe('the command', () => {
 
 const routeTag = (leg: string) => ({ name: 'r', runId: 'route-1', leg });
 /** A process isRunTaskOf reads as `run-task.ts botx`: the route process the legs' logs name by pid. */
-const routeProcess = () => Bun.spawn(['bash', '-c', 'sleep 60; :', 'run-task.ts', 'botx']);
+const routeProcess = () =>
+    // no stdio: its sleep outlives a kill of the shell, and must not hold the test runner's output open
+    Bun.spawn(['bash', '-c', 'sleep 60; :', 'run-task.ts', 'botx'], { stdio: ['ignore', 'ignore', 'ignore'] });
 
 /** The live waterfall run (live()) as leg `leg` of process `pid`. */
 const liveLeg = (root: string, pid: number, leg: string): string => {
@@ -457,6 +459,34 @@ describe('a route (run-task.ts --route): its legs are plan logs', () => {
             const r = run(root, '--watch', '--exit-on-finding', '--interval', '1', '--digest-every', '0.02', ...ALL);
             expect(r.exitCode).toBe(3);
             expect(r.stdout.toString()).toMatch(/^DIGEST botx leg second$/m);
+        } finally {
+            proc.kill();
+        }
+    });
+
+    test('a route between legs for over 10 minutes is a finding: an idle line naming the leg, and exit 2', () => {
+        const root = live();
+        const proc = routeProcess();
+        try {
+            // the leg's result 11 minutes ago, its process still running and no next leg log
+            const resultAt = Date.now() - 11 * 60_000;
+            const leg = [
+                { t: resultAt - 1000, type: 'source', pid: proc.pid, route: routeTag('first') },
+                { t: resultAt - 500, type: 'start', plan: 'chop' },
+                { t: resultAt, type: 'result', status: 'done', route: routeTag('first') },
+            ];
+            writeFileSync(
+                join(root, 'conductor/runs/botx', WATERFALL),
+                leg.map(e => JSON.stringify(e)).join('\n') + '\n',
+            );
+            const r = run(root, '--watch', '--exit-on-finding', '--interval', '1');
+            expect(r.exitCode).toBe(2);
+            expect(r.stdout.toString()).toMatch(
+                new RegExp(
+                    `^WATCHDOG botx idle chop route between legs for 66\\ds after leg first's result \\(process ${proc.pid} still runs\\)$`,
+                    'm',
+                ),
+            );
         } finally {
             proc.kill();
         }

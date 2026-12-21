@@ -28,7 +28,8 @@
 // 0 comes only when the bots' runs have all ended with a result, or none appeared within NO_RUN_GRACE_MS. A
 // `run-task.ts --route` leg's log is a plan log (the newest is the leg in progress) whose `source` event names the leg:
 // its DIGEST reads `DIGEST <bot> leg <name>`, and a finished leg whose process still runs is a route between legs,
-// live, so --exit-on-finding waits for the next leg's log rather than exiting 0. A plain task
+// live, so --exit-on-finding waits for the next leg's log rather than exiting 0; a gap past BETWEEN_LEGS_MS (wall time
+// since the finished leg's last event) is an `idle` line. A plain task
 // run (no plan) is not checked: the engine's own watchdog covers one task. `run-task.ts --plan` runs the same
 // checks in its own process (lib/live-watchdog.ts: WATCHDOG lines in its output and log, `watchdog` in its RESULT),
 // so this tool is for what needs another process: the digest and exit-3 check-in, and a crash of the run itself. `--json` cannot be combined with
@@ -163,11 +164,30 @@ function newestRun(bot: string): Run | null {
     };
 }
 
+/**
+ * Wall time a route may sit between legs (the leg's epilogue and floor check, the next leg's selection and prep checks)
+ * before the gap is reported: generous, as the gap holds no game work to judge and a long epilogue walk is legitimate,
+ * but bounded, so a route hung after a leg's result is reported rather than watched forever.
+ */
+const BETWEEN_LEGS_MS = 600_000;
+
+/** A route that sat between legs past BETWEEN_LEGS_MS: an `idle` finding, as the line format has no other for it. */
+function betweenFinding(run: Run, quietMs: number): Finding {
+    const plan = String(run.events.find(e => e.type === 'start')?.plan ?? '?');
+    return {
+        signal: 'idle',
+        plan,
+        key: `between:${basename(run.file)}`,
+        evidence: `route between legs for ${Math.round(quietMs / 1000)}s after leg ${run.leg}'s result (process ${String(run.pid)} still runs)`,
+        detail: { leg: run.leg, quietMs, pid: run.pid },
+    };
+}
+
 interface Checked {
     findings: Finding[];
     /** The route leg the run is (Run.leg). */
     leg?: string;
-    /** The route is between legs (Run.between): live, with no log to check yet. */
+    /** The route is between legs (Run.between): live, with no leg log to check, only the gap's length. */
     between?: true;
     events: LogEvent[];
     planFile: string;
@@ -195,7 +215,11 @@ function checkBot(bot: string, history: () => HistoryEntry[]): Checked | null {
             planFile: planRun.file,
             crashed: true,
         };
-    if (planRun.between) return { findings: [], events: [], planFile: planRun.file, crashed: false, between: true };
+    if (planRun.between) {
+        const quietMs = Date.now() - (planRun.events.at(-1)?.t ?? 0);
+        const findings = quietMs > BETWEEN_LEGS_MS ? [betweenFinding(planRun, quietMs)] : [];
+        return { findings, events: planRun.events, planFile: planRun.file, crashed: false, between: true };
+    }
     if (planRun.status !== 'live') return null;
     const last = lastPhaseEvent(planRun.events);
     const phaseFile = last?.type === 'phase-start' ? String(last.logFile) : undefined;

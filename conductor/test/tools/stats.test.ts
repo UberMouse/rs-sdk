@@ -1,7 +1,7 @@
 // stats.ts --methods end to end: the tool run on a fixture checkout (`--root`) holding plan runs of guard-thieve (the
 // guard-falador-pickpocket method's plan) and their phase runs' recordings.
 import { afterAll, describe, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
@@ -162,6 +162,12 @@ describe('stats.ts on a route run', () => {
     };
     legRun('chop-a', 'first', t, 10_000);
     legRun('chop-b', 'second', t + 1_800_000, 20_000);
+    // the route's RESULT, as run-task.ts logs it into its last leg run's log (lib/runs.ts appendRouteEnd)
+    appendFileSync(
+        join(rdir, `${t + 1_800_000}-plan-chop-b.ndjson`),
+        JSON.stringify({ t: t + 1_800_001, type: 'route-end', status: 'done', kind: 'complete', reason: 'all met' }) +
+            '\n',
+    );
     result('solo-plan-chop-a', t + 3_600_000, { task: 'plan:chop-a', runId: 'solo', durationMs: 1_800_000 });
 
     const run = (...args: string[]) => {
@@ -171,7 +177,13 @@ describe('stats.ts on a route run', () => {
             stderr: 'pipe',
         });
         expect(p.exitCode).toBe(0);
-        return JSON.parse(p.stdout.toString()) as { task: string; runs: number; hours: number; xp: object }[];
+        return JSON.parse(p.stdout.toString()) as {
+            task: string;
+            runs: number;
+            hours: number;
+            xp: object;
+            status: object;
+        }[];
     };
 
     test("counts the route once, with its legs' game time and XP; its legs are not runs of their plans", () => {
@@ -180,7 +192,7 @@ describe('stats.ts on a route run', () => {
             ['plan:chop-a', 1],
             ['route:grind', 1],
         ]);
-        expect(list[1]).toMatchObject({ hours: 1, xp: { Woodcutting: 30_000 } });
+        expect(list[1]).toMatchObject({ hours: 1, xp: { Woodcutting: 30_000 }, status: { done: 1 } });
     }, 30_000);
 
     test('--phases lists each leg as a run of its plan, and the phase runs, beside the route', () => {

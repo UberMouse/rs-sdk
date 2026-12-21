@@ -1,6 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import { errorResult } from '../../lib/run-cli';
-import { selectResults, type TimedResult } from '../../lib/runs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { appendRouteEnd, loadResults, selectResults, type TimedResult } from '../../lib/runs';
 
 /** A logged result: `t` when it was written, `partOf` for a plan's phase run. */
 const logged = (t: number, task: string, partOf?: string): TimedResult => ({
@@ -79,19 +82,44 @@ describe('selectResults with routes', () => {
         ]);
     });
 
-    test("a route's result adds up its legs' game time and XP and ends as its last leg did", () => {
+    test("a route's result adds up its legs' game time and XP; with no route end logged, its last leg's failure ended it", () => {
         const [r1] = selectResults(ROUTED, { routes: true });
         expect(r1).toMatchObject({
             task: 'route:grind',
             runId: 'route-1',
             params: {},
             status: 'stuck',
-            reason: 'no rocks',
+            reason: 'leg mine: no rocks',
             durationMs: 4000,
             tickMs: 200,
             xpGained: { Woodcutting: 105, Mining: 50 },
         });
         expect(r1!.route).toBeUndefined();
+        // a plan result's own parts are not a route's
+        expect(r1).toMatchObject({ stepRuns: {}, inventoryDelta: {}, screenshots: [] });
+        expect(r1).not.toHaveProperty('phases');
+    });
+
+    test("the route's logged end decides its status; with none, a last leg that ended done is an error after it", () => {
+        const end = { status: 'stopped', kind: 'cap', reason: 'reached ticks:100' };
+        const ended = [leg(2, 'chop', 'route-1', 'chop', { routeEnd: end as TimedResult['routeEnd'] })];
+        expect(selectResults(ended, { routes: true })[0]).toMatchObject({
+            status: 'stopped',
+            reason: 'cap: reached ticks:100',
+        });
+        expect(selectResults([leg(2, 'chop', 'route-1', 'chop')], { routes: true })[0]).toMatchObject({
+            status: 'error',
+            reason: 'route ended after leg chop with no route RESULT',
+        });
+    });
+
+    test("legs at another tick length are scaled to the first leg's", () => {
+        const mixed = [
+            leg(2, 'chop', 'route-1', 'chop', { durationMs: 1000, tickMs: 200 }),
+            leg(4, 'mine', 'route-1', 'mine', { durationMs: 1000, tickMs: 400 }),
+        ];
+        // the second leg's 1000 ms at 400 ms ticks is 500 ms at 200
+        expect(selectResults(mixed, { routes: true })[0]).toMatchObject({ durationMs: 1500, tickMs: 200 });
     });
 
     test('phases: true counts the legs as runs of their plans, and their phase runs, beside the route', () => {
@@ -113,5 +141,38 @@ describe('selectResults with routes', () => {
 
     test('without routes a leg is a plan run like any other (what --methods counts)', () => {
         expect(tasks(selectResults(ROUTED))).toEqual(['2 plan:chop', '4 plan:mine', '6 plan:chop', '9 plan:mine']);
+    });
+});
+
+describe('appendRouteEnd and loadResults', () => {
+    test("the route's end lands in its last leg run's log and comes back on that log's result", () => {
+        const root = mkdtempSync(join(tmpdir(), 'runs-route-'));
+        try {
+            const dir = join(root, 'conductor/runs/tester');
+            mkdirSync(dir, { recursive: true });
+            const file = join(dir, 'leg.ndjson');
+            writeFileSync(
+                file,
+                JSON.stringify({ type: 'result', ...leg(2, 'chop', 'route-1', 'chop', { logFile: file }) }) + '\n',
+            );
+            appendRouteEnd({
+                status: 'done',
+                stop: { kind: 'complete', reason: 'every leg met its until' },
+                legs: [{ logFile: file }, { logFile: null }],
+            });
+            const { results } = loadResults('tester', root);
+            expect(results[0]?.routeEnd).toEqual({
+                status: 'done',
+                kind: 'complete',
+                reason: 'every leg met its until',
+            });
+            expect(selectResults(results, { routes: true })[0]).toMatchObject({
+                task: 'route:grind',
+                status: 'done',
+                reason: 'complete: every leg met its until',
+            });
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
     });
 });

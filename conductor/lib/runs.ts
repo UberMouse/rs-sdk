@@ -1,10 +1,19 @@
-import { closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, readSync } from 'node:fs';
+import {
+    appendFileSync,
+    closeSync,
+    existsSync,
+    fstatSync,
+    openSync,
+    readdirSync,
+    readFileSync,
+    readSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import type { BotWorldState } from '../../sdk/types';
 import { EmptyRecordingError, parseRecording, type Rec, recordingFile, StateDecoder } from '../core/drivers/recording';
 import { REPO_ROOT } from './env';
 import { tickMsOf } from './tick-rate';
-import type { TaskResult } from './task';
+import type { TaskResult, TaskStatus } from './task';
 import { errMessage } from './util';
 
 /**
@@ -20,7 +29,29 @@ export interface RouteTag {
     leg: string;
 }
 
-export type TimedResult = TaskResult & { t: number; route?: RouteTag };
+/**
+ * How a route run ended, as its RESULT said: a `route-end` event in the log of its last leg run (appendRouteEnd), since
+ * the route has no log of its own. A route cut off before its RESULT (a crash, a hang killed hard) has none.
+ */
+export interface RouteEnd {
+    status: string;
+    /** The RESULT's `stop.kind` and `stop.reason`. */
+    kind: string;
+    reason: string;
+}
+
+export type TimedResult = TaskResult & { t: number; route?: RouteTag; routeEnd?: RouteEnd };
+
+/** Appends the route's end (RouteEnd) to the log of its last leg run; none when no leg run opened a log. */
+export function appendRouteEnd(
+    result: { status: string; stop: { kind: string; reason: string }; legs: { logFile: string | null }[] },
+    now: number = Date.now(),
+): void {
+    const file = result.legs.findLast(l => l.logFile !== null)?.logFile;
+    if (!file) return;
+    const end: RouteEnd = { status: result.status, kind: result.stop.kind, reason: result.stop.reason };
+    appendFileSync(file, JSON.stringify({ t: now, type: 'route-end', ...end }) + '\n');
+}
 
 /** The fields stats and the conductor read; anything else on a result line is trusted to follow the TaskResult shape. */
 function isTimedResult(e: unknown): e is TimedResult {
@@ -36,20 +67,27 @@ function isTimedResult(e: unknown): e is TimedResult {
     );
 }
 
-/** The `result` events of one run log, in order; lines that do not parse are counted in `skipped`, not fatal. */
+/**
+ * The `result` events of one run log, in order, each with the log's `route-end` (as `routeEnd`) when it has one; lines
+ * that do not parse are counted in `skipped`, not fatal.
+ */
 function readResultEvents(file: string): { events: Record<string, unknown>[]; skipped: number } {
     const events: Record<string, unknown>[] = [];
+    let routeEnd: RouteEnd | undefined;
     let skipped = 0;
     for (const line of readFileSync(file, 'utf8').split('\n')) {
-        if (!line.includes('"type":"result"')) continue;
+        const isEnd = line.includes('"type":"route-end"');
+        if (!isEnd && !line.includes('"type":"result"')) continue;
         try {
             const e = JSON.parse(line);
-            if (e && e.type === 'result') events.push(e);
+            if (e?.type === 'result') events.push(e);
+            else if (e?.type === 'route-end')
+                routeEnd = { status: String(e.status), kind: String(e.kind), reason: String(e.reason) };
         } catch {
             skipped++;
         }
     }
-    return { events, skipped };
+    return { events: routeEnd ? events.map(e => ({ ...e, routeEnd })) : events, skipped };
 }
 
 /** The first `result` event of a run log, or undefined when it has none (a run cut off before its result). */
@@ -104,22 +142,46 @@ export function selectResults(results: TimedResult[], f: ResultFilter = {}): Tim
     );
 }
 
+/** A route run's leg results, oldest first. */
+interface RouteLegs {
+    name: string;
+    first: TimedResult;
+    legs: TimedResult[];
+}
+
 /**
- * One `route:<name>` result per route run (RouteTag.runId), from its legs' plan results: their game time and XP added
- * up, its status, reason, time and other fields the last leg's. The time between legs is in no leg, so it is not
- * counted.
+ * How the route run ended: its RouteEnd when its last leg's log has one; else (no RESULT: crashed, or still running)
+ * a last leg that ended other than done ended it, and one that ended done is an `error` after it.
+ */
+function routeOutcome(last: TimedResult): { status: TaskStatus; reason: string } {
+    const leg = last.route?.leg ?? '?';
+    // a route's own status can also be `stopped` (RouteStatus), which stats counts as any other
+    if (last.routeEnd)
+        return { status: last.routeEnd.status as TaskStatus, reason: `${last.routeEnd.kind}: ${last.routeEnd.reason}` };
+    if (last.status !== 'done') return { status: last.status, reason: `leg ${leg}: ${last.reason}` };
+    return { status: 'error', reason: `route ended after leg ${leg} with no route RESULT` };
+}
+
+/**
+ * One `route:<name>` result per route run (RouteTag.runId), from its legs' plan results: their game time, loops and
+ * XP added up, its end from routeOutcome, its time, log and end position the last leg's. The rest of a plan result
+ * (phases, inventory, screenshots) is not a route's and is left empty. The time between legs is in no leg, so it is
+ * not counted.
  */
 export function foldRoutes(results: TimedResult[]): TimedResult[] {
-    const runs = new Map<string, TimedResult[]>();
+    const runs = new Map<string, RouteLegs>();
     for (const r of results) {
-        if (r.partOf !== undefined || typeof r.route?.runId !== 'string') continue;
-        runs.set(r.route.runId, [...(runs.get(r.route.runId) ?? []), r]);
+        if (r.partOf !== undefined || !r.route || typeof r.route.runId !== 'string') continue;
+        const run = runs.get(r.route.runId);
+        if (run) run.legs.push(r);
+        else runs.set(r.route.runId, { name: r.route.name, first: r, legs: [r] });
     }
-    return [...runs.entries()].map(([runId, legs]) => {
+    return [...runs.entries()].map(([runId, { name, first, legs }]) => {
         legs.sort((a, b) => a.t - b.t);
-        const last = legs.at(-1)!;
-        // one process, one server: the legs share a tick length, but a sum in game time holds either way
-        const tickMs = tickMsOf(legs[0]);
+        const last = legs.at(-1) ?? first;
+        // every leg's wall time scaled to the first leg's tick length: one process on one server shares one, but a
+        // sum in game time holds either way
+        const tickMs = tickMsOf(legs[0] ?? first);
         const xpGained: Record<string, number> = {};
         const levelsGained: TaskResult['levelsGained'] = {};
         for (const l of legs) {
@@ -127,18 +189,27 @@ export function foldRoutes(results: TimedResult[]): TimedResult[] {
             for (const [k, lv] of Object.entries(l.levelsGained ?? {}))
                 levelsGained[k] = { from: levelsGained[k]?.from ?? lv.from, to: lv.to };
         }
-        const { route: _leg, ...end } = last;
         return {
-            ...end,
-            task: `route:${last.route!.name}`,
+            t: last.t,
+            task: `route:${name}`,
+            bot: last.bot,
             runId,
+            ...routeOutcome(last),
             params: {},
             durationMs: legs.reduce((sum, l) => sum + (l.durationMs * tickMs) / tickMsOf(l), 0),
-            ...(legs[0]!.tickMs !== undefined && { tickMs }),
+            tickMs,
             ...(legs.some(l => l.tickMsAssumed) && { tickMsAssumed: true as const }),
             loops: legs.reduce((sum, l) => sum + (l.loops ?? 0), 0),
+            stepRuns: {},
+            lastStep: null,
             xpGained,
             levelsGained,
+            inventoryDelta: {},
+            finalPos: last.finalPos,
+            hp: last.hp,
+            inCombat: last.inCombat,
+            screenshots: [],
+            logFile: last.logFile,
         };
     });
 }

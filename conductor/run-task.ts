@@ -90,6 +90,7 @@ import { shortNeeds } from './lib/plan/kit';
 import { attackers } from './lib/interrupts';
 import { bankOpenStopped, openRouteBank, type RouteBankOpen } from './lib/route-bank';
 import { routeStatusPath, writeRouteStatus } from './lib/route-status';
+import { appendRouteEnd } from './lib/runs';
 
 const argv = process.argv.slice(2);
 
@@ -118,6 +119,14 @@ const emitResult = (result: Printable): boolean => {
     if (isRouteResult(result)) {
         const printed = resultLine.print(result);
         if (printed && !('check' in result)) writeRouteEnd(result);
+        // the route's end into its last leg's log, where stats.ts reads it (a --check report ran no leg)
+        if (printed && 'stop' in result) {
+            try {
+                appendRouteEnd(result);
+            } catch (e) {
+                console.error(`run-task: route end not logged: ${errMessage(e)}`);
+            }
+        }
         return printed;
     }
     // a plan's RESULT carries what its own watchdog found
