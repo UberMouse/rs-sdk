@@ -93,3 +93,13 @@ describe('port range', () => {
         }
     });
 });
+
+describe('up.sh instance engine directory', () => {
+    // The engine resolves ../content and ../webclient/out against its working directory; an instance
+    // runs from <logs>/engine, so both must be linked next to it or the world loads without a map.
+    const up = require('node:fs').readFileSync(new URL('../../local/up.sh', import.meta.url), 'utf8') as string;
+    test('links content and the webclient build beside the engine directory', () => {
+        expect(up).toContain('ln -sfn "$ROOT/server/content" "$LOGS/content"');
+        expect(up).toContain('ln -sfn "$ROOT/server/webclient/out" "$LOGS/webclient/out"');
+    });
+});

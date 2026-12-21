@@ -68,6 +68,13 @@ if [[ "$INSTANCE" != 0 ]]; then
   for n in src prisma public view tools node_modules package.json tsconfig.json bun.lock; do
     [[ -e "$ROOT/server/engine/$n" ]] && ln -sfn "$ROOT/server/engine/$n" "$ENGINE_CWD/$n"
   done
+  # The engine also reads ../content (map files, scripts) and ../webclient/out relative to its working
+  # directory, i.e. from $LOGS. Without the content link it starts with an empty world: no collision,
+  # so every walk is "Stuck" and doors never open. Replace an empty directory a previous start left.
+  [[ -d "$LOGS/content" && ! -L "$LOGS/content" ]] && rm -rf "$LOGS/content"
+  ln -sfn "$ROOT/server/content" "$LOGS/content"
+  mkdir -p "$LOGS/webclient"
+  ln -sfn "$ROOT/server/webclient/out" "$LOGS/webclient/out"
   for f in "$ROOT"/server/engine/data/*; do
     n=$(basename "$f")
     [[ "$n" != players && "$n" != market.sqlite* ]] && ln -sfn "$f" "$ENGINE_CWD/data/$n"
