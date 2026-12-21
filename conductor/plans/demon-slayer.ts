@@ -10,12 +10,31 @@
 //    (delrith.rs2:19-31): Carlem Aber Camerinthum Purchai Gabindo (option 4 of 4).
 // The bones are carried from the start (25 slots), so the bucket and the swordfish wait in the bank (Varrock West) until they are
 // delivered. Start save: lib:demon-slayer-start.
-import { phase, type PlanView } from '@conductor/lib/plan';
-import { at, bankAt, dialog, F, interactUse, one, talkTo, wear } from '@conductor/plans/lib/phases';
-import { progressFlags, questPlan } from '@conductor/plans/lib/quest-plan';
-import { dialogOpen, hasId as has, heard, lastIs, pz, started as questStarted } from '@conductor/plans/lib/view';
-import combat from '@conductor/tasks/combat';
-import pickup from '@conductor/tasks/pickup';
+import { one } from '@conductor/plans/lib/phases';
+import {
+    any,
+    bank,
+    begun,
+    type Cond,
+    cont,
+    dialogOpen,
+    fight,
+    get,
+    heard,
+    inv,
+    just,
+    not,
+    posZ,
+    questSteps,
+    ran,
+    stage,
+    started,
+    talk,
+    use,
+    wear,
+    who,
+} from '@conductor/plans/lib/quest-steps';
+import { hasId } from '@conductor/plans/lib/view';
 
 const ID = 'demon';
 const KEY1 = 2399;
@@ -24,136 +43,102 @@ const KEY3 = 2401;
 const SILVERLIGHT = 2402;
 const BUCKET = 1925;
 const BUCKET_WATER = 1929;
-const worn = (v: PlanView, id: number) => v.state.equipment.some(i => i.id === id);
-const started = (v: PlanView) => questStarted(v, ID);
-const underground = (v: PlanView) => pz(v) >= 6000;
-const armed = (v: PlanView) => worn(v, SILVERLIGHT);
-const M3 = { maxFails: 3 };
-const prysin = { npc: '^Sir Prysin$', at: at(3204, 3473, 3) };
-const traiborn = { npc: '^Traiborn$', at: at(3112, 3162, 3, 1) };
+/** An item of that obj id in the pack. */
+const has =
+    (id: number): Cond =>
+    v =>
+        hasId(v, id);
+const armed: Cond = v => v.state.equipment.some(i => i.id === SILVERLIGHT);
+const underground = posZ.ge(6000);
+const bones = inv('Bones');
+const prysin = who('Sir Prysin', [3204, 3473, 3]);
+const traiborn = who('Traiborn', [3112, 3162, 3, 1]);
 
-export default questPlan(ID, {
+export default questSteps(ID, {
     name: 'demon-slayer',
     description:
         'Demon Slayer: the Gypsy, Sir Prysin, Traiborn (25 bones), Captain Rovin, the kitchen drain key in the sewers, Silverlight, Delrith.',
+    fails: { max: 3 },
     // The quest tab and the keys and sword gathered; underground trips and bone fetching do not count.
-    progress: v =>
-        progressFlags(v, ID, [
-            ['key1', w => has(w, KEY1)],
-            ['key2', w => has(w, KEY2)],
-            ['key3', w => has(w, KEY3)],
-            ['sword', w => has(w, SILVERLIGHT) || armed(w)],
-        ]),
-    phases: [
+    flags: {
+        key1: has(KEY1),
+        key2: has(KEY2),
+        key3: has(KEY3),
+        sword: any(has(SILVERLIGHT), armed),
+    },
+    steps: [
         // The incantation page (and the story pages after it) once Delrith has been brought low.
-        dialog('incantation', v => armed(v) && dialogOpen(v) && lastIs(v, 'delrith'), F(4), {
-            choices: ['Carlem Aber Camerinthum Purchai Gabindo'],
+        cont('incantation', [armed, dialogOpen, just('delrith')], {
+            ch: ['Carlem Aber Camerinthum Purchai Gabindo'],
+            skip: 4,
         }),
-        phase(
-            combat,
-            {
-                target: 'Delrith',
+        fight('delrith', 'Delrith', [3229, 3369, 10], [armed, started(ID)], {
+            p: {
                 skill: 'Strength',
                 allowMaxed: true,
-                area: { x: 3229, z: 3369, radius: 10 },
                 food: ['Swordfish'],
                 eatBelow: 0.5,
                 maxLevelGap: 30,
                 stopOnDialog: true,
             },
-            { name: 'delrith', when: v => armed(v) && started(v), ...M3 },
-        ),
-        wear('wield', ['^Silverlight$'], v => has(v, SILVERLIGHT) && !armed(v), M3),
+        }),
+        wear('wield', ['^Silverlight$'], [has(SILVERLIGHT), not(armed)]),
         // The Silverlight arrives about 4 ticks after Sir Prysin's dialog closes (p_delay 2 twice): a talk with no dialog
         // open waits a few ticks and fails, which keeps the plan from ending on "no phase applies".
-        dialog('sword-wait', v => !armed(v) && !has(v, SILVERLIGHT) && lastIs(v, 'prysin-sword', 'sword-wait'), F(8)),
-        // All three keys: Sir Prysin gives Silverlight (the sewers are left by the walk to him).
-        talkTo(
-            'prysin-sword',
-            prysin,
-            v => started(v) && has(v, KEY1) && has(v, KEY2) && has(v, KEY3) && !has(v, SILVERLIGHT) && !armed(v),
-            M3,
-        ),
-        // The key washed down the drain lies in the sewers for a few minutes: take it at once.
-        phase(
-            pickup,
-            { area: { x: 3225, z: 9897, radius: 3 }, items: [{ item: 'Key', count: 3 }], maxWaitTicks: 50 },
-            {
-                name: 'sewer-key',
-                when: v => started(v) && has(v, KEY1) && has(v, KEY2) && !has(v, KEY3) && heard(v, /washed the key/i),
-                ...M3,
-            },
-        ),
-        interactUse(
-            'drain',
-            { id: BUCKET_WATER },
-            '^Drain$',
-            at(3225, 3496, 2, 0),
-            v => started(v) && has(v, KEY1) && has(v, KEY2) && !has(v, KEY3) && has(v, BUCKET_WATER) && !underground(v),
-            M3,
-            { expect: 'washed the key' },
-        ),
-        interactUse(
-            'fill',
-            { id: BUCKET },
-            '^Sink$',
-            at(3224, 3493, 2, 0),
-            v => started(v) && has(v, KEY1) && has(v, KEY2) && !has(v, KEY3) && has(v, BUCKET) && !has(v, BUCKET_WATER),
-            M3,
-            { expect: 'fill' },
-        ),
-        talkTo(
-            'rovin',
-            { npc: '^Captain Rovin$', at: at(3204, 3496, 3, 2) },
-            v => started(v) && has(v, KEY1) && !has(v, KEY2) && has(v, BUCKET),
-            M3,
-            { choices: ['this is important', 'demon who wants'] },
-        ),
-        // Bones are gone: fetch the bucket and the food from the bank.
-        bankAt(
-            'bank',
-            { x: 3185, z: 3436, radius: 6 },
-            { take: [...one('Bucket'), { item: 'Swordfish', count: 15 }] },
-            v => started(v) && has(v, KEY1) && !has(v, BUCKET) && !has(v, BUCKET_WATER) && !has(v, KEY2),
-            M3,
-        ),
-        talkTo(
-            'traiborn-bones',
-            traiborn,
-            v => started(v) && v.runs('traiborn-ask') > 0 && v.inv('Bones') > 0 && !has(v, KEY1),
-            M3,
-        ),
-        talkTo(
-            'traiborn-ask',
-            traiborn,
-            v => started(v) && v.runs('prysin-keys') > 0 && v.runs('traiborn-ask') === 0 && v.inv('Bones') > 0,
-            M3,
-            { choices: ['need to get a key', 'any keys', 'get the bones'] },
-        ),
-        talkTo(
-            'prysin-keys',
-            prysin,
-            v =>
-                started(v) &&
-                v.runs('prysin-keys') === 0 &&
-                v.runs('prysin-sword') === 0 &&
-                !has(v, KEY1) &&
-                !has(v, KEY2) &&
-                !has(v, SILVERLIGHT),
-            M3,
-            {
-                choices: [
-                    'Gypsy Aris said',
-                    'find Silverlight',
-                    'crystal ball',
-                    'give me the keys',
-                    'Captain Rovin',
-                    'key hunting',
+        cont('sword-wait', [not(armed), not(has(SILVERLIGHT)), just('prysin-sword', 'sword-wait')], { skip: 8 }),
+        stage(
+            started(ID),
+            // All three keys: Sir Prysin gives Silverlight (the sewers are left by the walk to him).
+            talk('prysin-sword', prysin, [has(KEY1), has(KEY2), has(KEY3), not(has(SILVERLIGHT)), not(armed)]),
+            stage(
+                [has(KEY1), has(KEY2), not(has(KEY3))],
+                // The key washed down the drain lies in the sewers for a few minutes: take it at once.
+                get('sewer-key', [3225, 9897, 3], [{ item: 'Key', count: 3 }], heard(/washed the key/i), { wait: 50 }),
+                use('drain', { id: BUCKET_WATER }, 'Drain', [3225, 3496, 2, 0], [has(BUCKET_WATER), not(underground)], {
+                    expect: 'washed the key',
+                }),
+                use('fill', { id: BUCKET }, 'Sink', [3224, 3493, 2, 0], [has(BUCKET), not(has(BUCKET_WATER))], {
+                    expect: 'fill',
+                }),
+            ),
+            talk('rovin', who('Captain Rovin', [3204, 3496, 3, 2]), [has(KEY1), not(has(KEY2)), has(BUCKET)], {
+                ch: ['this is important', 'demon who wants'],
+            }),
+            // Bones are gone: fetch the bucket and the food from the bank.
+            bank(
+                'bank',
+                { x: 3185, z: 3436, radius: 6 },
+                { take: [...one('Bucket'), { item: 'Swordfish', count: 15 }] },
+                [has(KEY1), not(has(BUCKET)), not(has(BUCKET_WATER)), not(has(KEY2))],
+            ),
+            talk('traiborn-bones', traiborn, [ran('traiborn-ask').some, bones.some, not(has(KEY1))]),
+            talk('traiborn-ask', traiborn, [ran('prysin-keys').some, ran('traiborn-ask').none, bones.some], {
+                ch: ['need to get a key', 'any keys', 'get the bones'],
+            }),
+            talk(
+                'prysin-keys',
+                prysin,
+                [
+                    ran('prysin-keys').none,
+                    ran('prysin-sword').none,
+                    not(has(KEY1)),
+                    not(has(KEY2)),
+                    not(has(SILVERLIGHT)),
                 ],
-            },
+                {
+                    ch: [
+                        'Gypsy Aris said',
+                        'find Silverlight',
+                        'crystal ball',
+                        'give me the keys',
+                        'Captain Rovin',
+                        'key hunting',
+                    ],
+                },
+            ),
         ),
-        talkTo('gypsy', { npc: '^Gypsy$', at: at(3203, 3424, 3) }, v => v.quest(ID) === 'none', M3, {
-            choices: [
+        talk('gypsy', who('Gypsy', [3203, 3424, 3]), not(begun(ID)), {
+            ch: [
                 'here you go',
                 'Very interesting',
                 'Who.s Delrith',
