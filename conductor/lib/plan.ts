@@ -241,6 +241,8 @@ export interface PlanNeed {
     count?: number;
     /** What the failure reason calls it; default the name, or the pattern's source. */
     label?: string;
+    /** Only for `kit`: fetched when the bank holds it, skipped when the bank has none of it (the plan still starts). */
+    optional?: boolean;
 }
 
 /** A `requires` entry to spread into it: the player's combat level is at least `n`. */

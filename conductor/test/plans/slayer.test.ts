@@ -168,6 +168,9 @@ const paramsOf = (plan: PlanDef, v: PlanView): Record<string, unknown> => {
     const p = pickPhase(plan, v)!;
     return (typeof p.params === 'function' ? p.params(v) : p.params) as Record<string, unknown>;
 };
+/** What the plan's regear phase would equip in that state. */
+const slayerRegear = (v: PlanView): string[] =>
+    (phaseOf(chaeldar, 'regear').params as (v: PlanView) => { equip: string[] })(v).equip;
 const phaseOf = (plan: PlanDef, name: string): Phase => {
     const p = plan.phases.find(x => x.name === name);
     if (!p) throw new Error(`no phase ${name}`);
@@ -731,6 +734,52 @@ describe("Chaeldar's plan: Zanaris and the Dramen staff", () => {
         const v = view({ ...outside, task: 'Goblins', worn: ['Dramen staff'], pack: ['Dragon longsword'] });
         expect(chosen(chaeldar, v)).toBe('regear');
         expect(paramsOf(chaeldar, v)).toEqual({ equip: ['^Dragon (longsword)$'] });
+    });
+
+    test('a wielded Staff of fire is no refusal: the staff swaps for the Dramen staff, the kit sword goes on after Zanaris', () => {
+        const fire = {
+            ...outside,
+            task: 'Goblins',
+            worn: ['Staff of fire'],
+            pack: ['Dramen staff', 'Dragon longsword'],
+        };
+        const refused = Object.entries(chaeldar.requires ?? {}).filter(([, holds]) => !holds(view(fire)));
+        expect(refused.map(([k]) => k)).toEqual([]);
+        expect(chaeldar.kit).toEqual([{ item: 'Dramen staff' }, { item: 'Dragon longsword', optional: true }]);
+        // Zanaris due (a task to ask for): the staff goes on first, the sword is not put on over it.
+        expect(chosen(chaeldar, view({ ...fire, task: null }))).toBe('wield-dramen');
+        // Nothing due in Zanaris: the sword replaces the Staff of fire.
+        const v = view(fire);
+        expect(chosen(chaeldar, v)).toBe('regear');
+        expect(paramsOf(chaeldar, v)).toEqual({ equip: ['^Dragon (longsword)$'] });
+    });
+
+    test('a worn Staff of fire with no sword in the pack is no refusal and regears nothing', () => {
+        const fire = { ...outside, task: 'Goblins', worn: ['Staff of fire'], pack: ['Dramen staff'] };
+        const v = view(fire);
+        const refused = Object.entries(chaeldar.requires ?? {}).filter(([, holds]) => !holds(v));
+        expect(refused.map(([k]) => k)).toEqual([]);
+        expect(chosen(chaeldar, v)).not.toBe('regear');
+        expect(slayerRegear(v)).toEqual([]);
+    });
+
+    test('another worn weapon that is no kit weapon stays refused: nothing is regeared over it', () => {
+        const v = view({
+            ...outside,
+            task: 'Goblins',
+            worn: ['Abyssal whip'],
+            pack: ['Dramen staff', 'Dragon longsword'],
+        });
+        expect(chosen(chaeldar, v)).not.toBe('regear');
+        expect(slayerRegear(v)).toEqual([]);
+    });
+
+    test('no ping-pong: the Dramen staff worn with a task live regears, with nothing to ask for it does not', () => {
+        const worn = { ...outside, worn: ['Dramen staff'], pack: ['Dragon longsword'] };
+        expect(chosen(chaeldar, view({ ...worn, task: 'Goblins' }))).toBe('regear');
+        const idle = view({ ...worn, task: null });
+        expect(chosen(chaeldar, idle)).not.toBe('regear');
+        expect(slayerRegear(idle)).toEqual([]);
     });
 
     test('a Kalphite task is fought inside the lair, entered by a rope on the tunnel entrance', () => {

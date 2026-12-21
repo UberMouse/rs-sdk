@@ -830,6 +830,20 @@ describe('bank: kit', () => {
         expect(r.sends).toEqual([OPEN, CLOSE]);
     });
 
+    test('an optional entry the bank lacks is skipped, one it has is withdrawn, a non-optional one still fails', async () => {
+        const skipped = await run([{ item: '^Needle$', optional: true }, { item: '^Knife$' }]);
+        expect(skipped.result.status).toBe('done');
+        expect(skipped.sends).toEqual([OPEN, 'withdraw Knife', CLOSE]);
+        const fetched = await run([{ item: '^Knife$', optional: true }]);
+        expect(fetched.result.status).toBe('done');
+        expect(fetched.sends).toEqual([OPEN, 'withdraw Knife', CLOSE]);
+        const required = await run([{ item: '^Needle$', optional: false }]);
+        expect(required.result.status).toBe('failed');
+        // a row that exists but holds too few still fails
+        const few = await run([{ item: '^Logs$', count: 12, optional: true }]);
+        expect(few.result.reason).toContain('kit: bank holds 9 ^Logs$');
+    });
+
     test('fails when the bank holds fewer than the count lacks', async () => {
         const r = await run([{ item: '^Logs$', count: 12 }]);
         expect(r.result.reason).toContain('kit: bank holds 9 ^Logs$, need 12 more (held 0)');

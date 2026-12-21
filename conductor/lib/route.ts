@@ -1176,7 +1176,10 @@ export function routeCheck(
         } catch (e) {
             needsShort = [`needsUnless threw: ${errMessage(e)}`];
         }
-        const kitShort = o.shortOf(o.state, def.kit ?? []);
+        const kitShort = o.shortOf(
+            o.state,
+            (def.kit ?? []).filter(k => k.optional !== true),
+        );
         const ok = Object.values(requires).every(r => r === true || r === 'bank unknown') && needsShort.length === 0;
         const untilThrew = threw.get(leg.name);
         // a prep whose until throws is taken as one that would run, as the leg's

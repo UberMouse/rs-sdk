@@ -86,11 +86,15 @@ const Params = z.object({
             z.object({
                 item: patternParam('An item to end up holding, pack plus worn gear, by its name.'),
                 count: z.number().int().positive().default(1).describe('How many of it to hold.'),
+                optional: z
+                    .boolean()
+                    .default(false)
+                    .describe('Skip the entry, with a log line, when the bank holds no item of that name at all.'),
             }),
         )
         .default([])
         .describe(
-            "Items to hold when done (a plan's tools): each one the bot holds fewer of is withdrawn from the bank, the banked item of that name with most in stock, as many as it lacks. When the pack has no room, deposits one other item at a time (never one that matches a kit or `keep` entry) until it has. Fails when the bank holds too few. Runs last, after the deposits and withdrawals.",
+            "Items to hold when done (a plan's tools): each one the bot holds fewer of is withdrawn from the bank, the banked item of that name with most in stock, as many as it lacks. When the pack has no room, deposits one other item at a time (never one that matches a kit or `keep` entry) until it has. Fails when the bank holds too few of a non-optional entry, or fewer than needed of an optional one it has some of. Runs last, after the deposits and withdrawals.",
         ),
     keep: z
         .array(patternParam('A pack item `kit` must not deposit to make room.'))
@@ -131,7 +135,7 @@ type Operation =
     | { kind: 'deposit'; item: string; count?: number }
     | { kind: 'depositAllExcept'; keep: string[] }
     | { kind: 'withdraw'; item: string; count: number; upTo: boolean; fillTo?: { items: string[]; count: number } }
-    | { kind: 'kit'; kit: { item: string; count: number }[]; keep: string[] };
+    | { kind: 'kit'; kit: { item: string; count: number; optional: boolean }[]; keep: string[] };
 
 /** Deposits first, then withdrawals, so freed slots can be refilled in one trip. */
 const operationsOf = (params: BankParams): Operation[] => [
@@ -281,6 +285,10 @@ function* performKit(ctx: Ctx, op: Extract<Operation, { kind: 'kit' }>): Op<stri
             (a, b) => (a && a.count >= b.count ? a : b),
             undefined,
         );
+        if (!row && entry.optional) {
+            yield* log(`kit: optional ${entry.item} not in the bank, skipped`);
+            continue;
+        }
         if (!row || row.count < lacks)
             return `kit: bank holds ${row?.count ?? 0} ${entry.item}, need ${lacks} more (held ${entry.count - lacks})`;
         const exact = exactName(row.name);

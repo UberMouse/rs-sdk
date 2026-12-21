@@ -332,6 +332,11 @@ const minFood = (s: SlayerSpot, v: PlanView) => {
 /** Underground tiles are 6400 north of the surface above them (the dungeons' z 9400-9999). */
 const surfaceZ = (z: number) => (z >= 6400 ? z - 6400 : z);
 /**
+ * Matches any wielded item whose name has the word staff (Staff of fire, Mystic staff, Magic staff, ...; "Battlestaff" is one word and
+ * not matched). The Dramen staff takes its place, and the kit's weapon goes on after Zanaris.
+ */
+const MAGE_STAFF = /\bstaff\b/i;
+/**
  * The Dramen staff may be wielded: the weapon slot is empty, holds a weapon the kit puts back, a piece of Slayer gear or the staff
  * itself. Any other weapon would go to the pack, be deposited by the restock and never be restored.
  */
@@ -339,6 +344,7 @@ const staffWieldable = (v: PlanView) => {
     const occupant = v.state.equipment.find(i => i.slot === WORN_SLOTS.weapon);
     return (
         occupant === undefined ||
+        MAGE_STAFF.test(occupant.name) ||
         kitNames('weapon').some(n => exactName(n).test(occupant.name)) ||
         [...SLAYER_GEAR, STAFF_GEAR].some(g => g.slot === 'weapon' && exactName(g.item).test(occupant.name))
     );
@@ -663,7 +669,9 @@ export function slayerRules(spec: SlayerPlanSpec) {
             const gear = slayerGear.filter(g => g.slot === slot || (slot === 'shield' && g.twoHanded === true));
             if (!gear.some(g => used.has(g.item))) return [];
             const occupant = v.state.equipment.find(i => i.slot === WORN_SLOTS[slot]);
-            if (occupant !== undefined && !gear.some(g => exactName(g.item).test(occupant.name))) return [];
+            const staffOnly = slot === 'weapon' && occupant !== undefined && MAGE_STAFF.test(occupant.name);
+            if (occupant !== undefined && !staffOnly && !gear.some(g => exactName(g.item).test(occupant.name)))
+                return [];
             if (gear.some(g => needed.some(x => x.item === g.item))) return [];
             if (slot === 'weapon' && (inZanaris(v) || zanarisDue(v))) return [];
             const tier = KIT_TIERS.toReversed().find(

@@ -83,6 +83,33 @@ function keptNames(def: PlanDef): string[] {
 }
 
 /**
+ * The kit entries the start is short of, as `{ label, optional }`: the entry's `shortNeeds` phrase, marked `(optional)` for an optional one.
+ */
+function shortKit(run: PlanRun): { label: string; optional: boolean }[] {
+    const kit = run.def.kit ?? [];
+    return kit.flatMap(k => {
+        const [label] = shortNeeds(run.first, [k]);
+        return label === undefined
+            ? []
+            : [{ label: k.optional ? `${label} (optional)` : label, optional: k.optional === true }];
+    });
+}
+
+/**
+ * Whether the kit needs a bank run: a required entry is short, or an optional one is short and the bank might hold it
+ * (the bank record is unknown, or has a row matching the entry).
+ */
+function kitNeedsBank(run: PlanRun): boolean {
+    const bank = bankRecord(run);
+    const short = (run.def.kit ?? []).filter(k => shortNeeds(run.first, [k]).length > 0);
+    return short.some(k => {
+        if (k.optional !== true || !bank) return true;
+        const re = pattern(k.item);
+        return Object.keys(bank).some(name => re.test(name));
+    });
+}
+
+/**
  * Runs the `bank` task for the plan's kit (`PlanDef.kit`) as a phase run of its own, outside the phase summaries.
  * Returns the plan's end when it fails, else null.
  */
@@ -90,7 +117,7 @@ async function resolveKit(run: PlanRun): Promise<PlanResult | null> {
     const { def, opts, first } = run;
     const kit = def.kit ?? [];
     const kitParams = {
-        kit: kit.map(k => ({ item: pattern(k.item).source, count: k.count ?? 1 })),
+        kit: kit.map(k => ({ item: pattern(k.item).source, count: k.count ?? 1, optional: k.optional === true })),
         keep: keptNames(def),
     };
     // Not `phase()`: plan/* import only types from ../plan, so a value import would be a cycle; keep this literal in step with what `phase()` builds.
@@ -98,7 +125,11 @@ async function resolveKit(run: PlanRun): Promise<PlanResult | null> {
     const index = run.loops++;
     const bank = bankRecord(run) ?? undefined;
     const phaseRun = opts.newPhaseRun(kitPhase, index, bank && { bank });
-    run.say(`kit: fetching ${shortNeeds(first, kit).join(', ')} from the bank`);
+    run.say(
+        `kit: fetching ${shortKit(run)
+            .map(k => k.label)
+            .join(', ')} from the bank`,
+    );
     const startTick = (run.seen ?? first).tick;
     run.emit({
         type: 'phase-start',
@@ -139,7 +170,7 @@ async function resolveKit(run: PlanRun): Promise<PlanResult | null> {
  */
 export async function fetchKit(run: PlanRun): Promise<{ started: BotWorldState } | { end: PlanResult }> {
     const { def, first } = run;
-    if (!(def.kit?.length && shortNeeds(first, def.kit).length)) return { started: first };
+    if (!(def.kit?.length && kitNeedsBank(run))) return { started: first };
     const failure = await resolveKit(run);
     if (failure) return { end: failure };
     const started = observe(run, run.opts.state());

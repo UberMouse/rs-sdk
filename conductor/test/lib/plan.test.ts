@@ -696,6 +696,47 @@ describe('kit', () => {
         expect(ran(r)).toEqual(['kit']);
     });
 
+    test('an optional kit entry the pack and the bank lack does not end the plan', async () => {
+        const w = AT_BANK.inv('Knife').inv('Coins', 500, { id: 995 }).equipment({ name: 'Steel axe', id: 1353 });
+        const r = await sim(withKit([...KIT, { item: 'Needle', optional: true }]), { timeline: [w.build()], react });
+        expect(r.result.status).toBe('done');
+        expect(r.result.code).not.toBe('plan-kit');
+        expect(ran(r)).toContain('train');
+    });
+
+    test('an optional entry short, with a known bank that has no match, runs no bank trip', async () => {
+        const w = AT_BANK.inv('Knife')
+            .inv('Coins', 500, { id: 995 })
+            .equipment({ name: 'Steel axe', id: 1353 })
+            .bank([{ name: 'Logs', count: 5, id: 1511 }]);
+        const r = await sim(withKit([...KIT, { item: 'Dragon longsword', optional: true }]), {
+            timeline: [w.build()],
+            react,
+        });
+        expect(r.result.status).toBe('done');
+        expect(ran(r)).toEqual(['train']);
+    });
+
+    test('an optional entry short with an unknown bank, or a bank row matching it, runs a bank trip', async () => {
+        const w = AT_BANK.inv('Knife').inv('Coins', 500, { id: 995 }).equipment({ name: 'Steel axe', id: 1353 });
+        const kit = [...KIT, { item: 'Dragon longsword', optional: true }];
+        const unknown = await sim(withKit(kit), { timeline: [w.build()], react });
+        expect(ran(unknown)).toEqual(['kit', 'train']);
+        const matching = await sim(withKit(kit), {
+            timeline: [w.bank([{ name: 'Dragon longsword', count: 1, id: 1305 }]).build()],
+            react,
+        });
+        expect(ran(matching)).toEqual(['kit', 'train']);
+    });
+
+    test('a required entry short runs a bank trip even when the bank record lacks it', async () => {
+        const w = AT_BANK.inv('Coins', 500, { id: 995 })
+            .equipment({ name: 'Steel axe', id: 1353 })
+            .bank([{ name: 'Knife', count: 1 }]);
+        const r = await sim(withKit(KIT), { timeline: [w.build()], react });
+        expect(ran(r)).toEqual(['kit', 'train']);
+    });
+
     test('a kit fetch that fails ends the plan with code plan-kit', async () => {
         const w = AT_BANK.inv('Knife').inv('Coins', 500, { id: 995 });
         const r = await sim(withKit([{ item: 'Needle' }, ...KIT]), { timeline: [w.build()], react });
