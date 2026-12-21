@@ -359,6 +359,11 @@ Knowledge to use: <the learnings/wiki pages and spots that apply>.
 Leave the change uncommitted; report files changed and your smoke-test RESULT lines.
 ```
 
+An agent that commits from a worktree (a review loop, a tooling change) ends by committing, rebasing
+on main and reporting its branch and tip sha: a sandboxed worktree agent cannot run git on the main
+checkout (retro #9: 3 of 3 general-purpose agents were refused). The conductor lands it:
+`git merge --ff-only <branch>`, `git worktree remove <path>`, `git branch -d <branch>`, journal line.
+
 **knowledge-curator**
 ```
 Bot: <bot>. Server: local.
