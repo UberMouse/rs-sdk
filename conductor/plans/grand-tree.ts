@@ -10,7 +10,7 @@
 // if the boxes were declined), Agility 25 (the climb-tree in Glough's house).
 import { levelAtLeast } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
-import { at, flee, interactUse, tile, type Who } from '@conductor/plans/lib/phases';
+import { at, type Who } from '@conductor/plans/lib/phases';
 import {
     all,
     any,
@@ -22,6 +22,7 @@ import {
     fight,
     finished,
     floor,
+    flee,
     go,
     heard,
     inBox,
@@ -31,10 +32,9 @@ import {
     posX,
     posZ,
     questSteps,
-    raw,
+    ran,
     saidLine,
     stage,
-    staged,
     started,
     tally,
     talk,
@@ -55,7 +55,8 @@ import interact from '@conductor/tasks/interact';
 const ID = 'grandtree';
 // The Black demon is fought geared: a weapon worn and this set put on, fetched from the bank when the account keeps
 // its gear banked between jobs.
-const GEAR = ['Adamant longsword', 'Mithril platebody', 'Mithril platelegs'];
+const GEAR = ['Adamant longsword', 'Mithril platebody', 'Mithril platelegs'] as const;
+const [WEAPON, ARMOUR_BODY, ARMOUR_LEGS] = GEAR;
 // The food the demon fight starts with (the bank phase fails the plan when the bank holds fewer); the fight itself
 // carries on with any food left.
 const MIN_FOOD = 10;
@@ -69,7 +70,6 @@ const on = started(ID);
 const done = finished(ID);
 const fresh = not(begun(ID));
 const level = tally(lvl);
-const ran = (phase: string) => tally(v => v.runs(phase));
 const bark = inv('Bark sample');
 const scroll = inv("Hazelmere's scroll");
 const journal = inv("Glough's journal");
@@ -82,7 +82,7 @@ const twigs = tally(v => Object.values(TWIGS).reduce((n, id) => n + idCount(v, i
 // What the demon needs: a weapon, a body and legs of any metal (the account's own, else the GEAR set from the bank),
 // each worn, or carried when it is a GEAR piece (only those have a wear phase), and food.
 const armed = worn(/sword|scimitar|whip|mace|dagger|battleaxe/i);
-const hasGear = [any(armed, GEAR[0]!), any(worn(BODY), GEAR[1]!), any(worn(LEGS), GEAR[2]!)];
+const hasGear = [any(armed, WEAPON), any(worn(BODY), ARMOUR_BODY), any(worn(LEGS), ARMOUR_LEGS)];
 const hasFood = inv('Swordfish').ge(MIN_FOOD);
 const geared = all(...hasGear, hasFood);
 // What the fight starts on: weapon, body and legs worn, and some food to eat.
@@ -122,7 +122,7 @@ const inYard = inBox(2945, 3010, 3005, 3075);
 const SQUARE = { x: 2465, z: 3489 };
 const onSquare = inBox(2380, 2500, 3390, 3491, 0);
 
-type Spot = { x: number; z: number; level?: number };
+type Place = { x: number; z: number; level?: number };
 const KING = { x: 2465, z: 3495 };
 const KING_DEEP = { x: 2464, z: 9896 };
 const GLOUGH = { x: 2479, z: 3463, level: 1 };
@@ -139,7 +139,7 @@ const GATE = { x: 2943, z: 3042 };
 const FOREMAN = { x: 2990, z: 3048 };
 const BRIMHAVEN = { x: 2772, z: 3229 };
 const FEMI = { x: 2459, z: 3378 };
-const atSpot = (s: Spot, r: number) => within(s.x, s.z, r, s.level ?? 0);
+const atSpot = (s: Place, r: number) => within(s.x, s.z, r, s.level ?? 0);
 
 /** What a visit does at its spot: the step for that name; `o` carries the condition (standing there) and fails. */
 type Act = (name: string, o: O) => Step;
@@ -149,7 +149,7 @@ type Act = (name: string, o: O) => Step;
  * `travel` task brings the bot to the spot and the act is the one step done where it stands. `skip` replaces the
  * act's 3 failures.
  */
-const visit = (name: string, spot: Spot, r: number, want: If, act: Act, skip?: number) => {
+const visit = (name: string, spot: Place, r: number, want: If, act: Act, skip?: number) => {
     const here = atSpot(spot, r);
     const tree = spot === KING || spot === CHARLIE || spot === PILOT;
     const nearSquare = within(SQUARE.x, SQUARE.z, 2);
@@ -217,33 +217,33 @@ const ROOTS = pairs([
     9886, 2455, 9874, 2443, 9878, 2439, 9881, 2444, 9893, 2452, 9893,
 ]);
 const RING = pairs([2493, 9865, 2490, 9865, 2487, 9865, 2487, 9862, 2490, 9862, 2493, 9862]);
-const nearRoot =
-    ([x, z]: [number, number], r: number): Cond =>
+const nearTile =
+    (t: readonly [number, number] | undefined, r: number, dz = 0): Cond =>
     v =>
-        near(v, x, z - 1, r);
-const roots = ROOTS.map(([x, z], i) =>
-    op(
+        !!t && near(v, t[0], t[1] + dz, r);
+const roots = ROOTS.map((root, i) => {
+    const [x, z] = root;
+    return op(
         `root-${i + 1}`,
         'Root',
         'Search',
         [x, z - 1, 2],
         i === 0
-            ? v => !ROOTS.some(r => nearRoot(r, 2)(v)) || nearRoot(ROOTS[14]!, 2)(v)
-            : all(not(nearRoot(ROOTS[i]!, 2)), nearRoot(ROOTS[i - 1]!, 3)),
+            ? v => !ROOTS.some(r => nearTile(r, 2, -1)(v)) || nearTile(ROOTS.at(-1), 2, -1)(v)
+            : all(not(nearTile(root, 2, -1)), nearTile(ROOTS[i - 1], 3, -1)),
         { on: [x, z], expect: 'find|found|nothing', skip: 20 },
-    ),
-);
-const ring = RING.map(([x, z], k) => {
-    const prev = RING[(k + RING.length - 1) % RING.length]!;
-    return go(
+    );
+});
+const ring = RING.map(([x, z], k) =>
+    go(
         `wait-${k}`,
         { x, z, level: 0 },
         all(not(demonNear), cutscene, not(dialogOpen), v =>
-            RING.some(([rx, rz]) => near(v, rx, rz, 1)) ? near(v, prev[0], prev[1], 1) : k === 0,
+            RING.some(r => nearTile(r, 1)(v)) ? nearTile(RING.at(k - 1), 1)(v) : k === 0,
         ),
         { skip: 12, tol: 1, p: { minFood: 0 } },
-    );
-});
+    ),
+);
 
 const dropOne = (name: string, item: string, want: If) => drop(name, [{ item, count: 1 }], want);
 
@@ -357,21 +357,9 @@ export default questSteps(ID, {
                 opsLoc('Trapdoor', 'Open', { on: [2487, 3464, 2], expect: 'headache' }),
             ),
             // --- stage 120: the four twigs on the pillars T U Z O ---
-            ...(Object.entries(TWIGS) as [string, number][]).map(([letter, id], i) =>
+            ...Object.entries(TWIGS).map(([letter, id], i) =>
                 visit(`pillar-${letter}`, PILLARS, 4, [tally(v => idCount(v, id)).some, floor(2)], (name, o) =>
-                    raw(c =>
-                        interactUse(
-                            name,
-                            { id },
-                            '^Pillar$',
-                            undefined,
-                            staged(c, ...(o.if ? [all(o.if)] : [])),
-                            { maxFails: 3 },
-                            {
-                                tile: tile(2485 + i, 3467, 2),
-                            },
-                        ),
-                    ),
+                    use(name, { id }, 'Pillar', undefined, { ...o, on: [2485 + i, 3467, 2] }),
                 ),
             ),
             // The climb-tree (Agility 25) up from Glough's house, before any pillar can be reached.
@@ -404,15 +392,11 @@ export default questSteps(ID, {
             }),
             // Out of the shipyard peninsula: the walk crosses the river log (A wooden log, Cross) on its way west; jungle spiders
             // attack there, so the walk flees on.
-            raw(c =>
-                flee(
-                    'cross-karamja',
-                    { x: 2850, z: 3050, level: 0 },
-                    staged(c, order.some, onKaramja, posX.gt(2880)),
-                    { maxFails: 3 },
-                    { tolerance: 3, minFood: 0 },
-                ),
-            ),
+            flee('cross-karamja', { x: 2850, z: 3050, level: 0 }, [order.some, onKaramja, posX.gt(2880)], {
+                max: 3,
+                tol: 3,
+                p: { minFood: 0 },
+            }),
             visit(
                 'sail-ardougne',
                 BRIMHAVEN,
@@ -493,6 +477,7 @@ export default questSteps(ID, {
         ),
     ],
     // The quest tab, the story markers and the quest items held; searching and walking cycles do not count.
+    // m0..m8 are the markers in order (m30, m40, ... m150), not stage numbers.
     flags: {
         ...Object.fromEntries([m30, m40, m50, m60, m80, m100, m110, m130, m150].map((m, i) => [`m${i}`, m])),
         bark: bark.some,
