@@ -1,0 +1,69 @@
+{
+    "name": "wiz-tower-ground",
+    "purpose": "Wizards' Tower ground floor (3103,3165), outside the Tower door's west side, nothing carried. Walker door smoke: walk to Draynor (3092,3243).",
+    "source": {
+        "kind": "generated",
+        "spec": {
+            "position": {
+                "x": 3103,
+                "z": 3165,
+                "level": 0
+            },
+            "skills": {
+                "hitpoints": 30,
+                "attack": 30,
+                "strength": 30,
+                "defence": 30
+            }
+        }
+    },
+    "sha1": "7fdc456e6a67c6f6427372983857177d1858270f",
+    "createdAt": "2026-12-21T18:09:28.709Z",
+    "saveVersion": 6,
+    "summary": {
+        "position": {
+            "x": 3103,
+            "z": 3165,
+            "level": 0
+        },
+        "levels": {
+            "Attack": 30,
+            "Defence": 30,
+            "Strength": 30,
+            "Hitpoints": 30
+        },
+        "inventory": [],
+        "worn": [],
+        "bank": [],
+        "varps": {
+            "4": -1,
+            "9": -1,
+            "13": -1,
+            "16": -1,
+            "28": -1,
+            "41": -1,
+            "54": -1,
+            "55": -1,
+            "56": -1,
+            "64": -1,
+            "104": -1,
+            "119": -1,
+            "120": -1,
+            "121": -1,
+            "123": -1,
+            "126": -1,
+            "163": -1,
+            "181": -1,
+            "205": -1,
+            "209": -1,
+            "217": -1,
+            "218": -1,
+            "257": -1,
+            "275": -1,
+            "276": -1,
+            "281": 1000,
+            "284": -1
+        },
+        "ironman": null
+    }
+}

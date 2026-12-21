@@ -5,7 +5,11 @@
 // sdk/pathfinding.ts imports that data (23 MB of JSON) statically, so it parses when this module is
 // first imported; the collision index and door index build on the first query (about half a second).
 // The import stays static: the Pathfinder is synchronous, and every live run imports pathfinding.ts
-// through the BotSDK (sdk/index.ts) anyway.
+// through the BotSDK (sdk/index.ts) anyway. The world index (wiki/world.json) and the loc configs are NOT read at
+// import: `bun run world` imports this module through wiki/world/collision.ts, and a stale index must not throw
+// there. They are read on the first query of unindexedDoors() (see it). The import cycle paths -> walker-doors ->
+// actions/toll / wiki/world/reach is safe only because every use is at call time, none at top level.
+import collisionData from '../../sdk/collision-data.json';
 import * as rsmod from '../../server/vendor/rsmod-pathfinder';
 import {
     type DoorInfo,
@@ -18,6 +22,10 @@ import {
     setDoorCollision,
 } from '../../sdk/pathfinding';
 import { chebyshev } from '../lib/util';
+import { isWalkerDoor } from '../lib/walker-doors';
+import { loadFreshWorld } from '../../wiki/world/load';
+import { readConfigs } from '../../wiki/world/sources/configs';
+import type { Gate } from '../../wiki/world/types';
 
 export type { DoorInfo };
 export type Waypoint = { x: number; z: number; level: number };
@@ -90,28 +98,79 @@ export const SLASH_WEBS: readonly DoorInfo[] = [
     slashWeb(0, 3210, 9898, 1),
 ];
 
+/** The walker doors among `gates` (isWalkerDoor) not in `listed` (`level,x,z` keys of the SDK's door list), once each. */
+export function deriveUnindexedDoors(
+    gates: readonly Gate[],
+    listed: ReadonlySet<string>,
+    opName: (loc: string, op: number) => string | undefined,
+): DoorInfo[] {
+    const found = new Map<string, DoorInfo>();
+    for (const g of gates) {
+        const { level, x, z } = g.tile;
+        const key = `${level},${x},${z}`;
+        if (listed.has(key) || found.has(key) || !isWalkerDoor(g, opName)) continue;
+        found.set(key, { level, x, z, shape: g.shape, angle: g.angle, blockrange: true });
+    }
+    return [...found.values()];
+}
+/** Cache of the derived doors; unset until a derivation succeeds. */
+let unindexed: readonly DoorInfo[] | undefined;
+/** Test seam: how the world index's gates and the loc configs are read. */
+export const unindexedSources = {
+    load: (): { gates: readonly Gate[]; opName: (loc: string, op: number) => string | undefined } => {
+        const gates = loadFreshWorld().gates;
+        const configs = readConfigs('loc');
+        return { gates, opName: (loc, op) => configs.get(loc)?.[`op${op}`]?.[0] };
+    },
+};
 /**
- * Wall doors the world index lists (wiki/world gates) and the walker opens, that sdk/collision-data.json leaves out of
- * its door list: their wall stays in the collision, so a route from beside one finds nothing and the walk ends `no-path`
- * with "no waypoints". Masked open and known as doors like the SDK's own; a door whose Open or Unlock the game refuses
- * is given up on by the walk (locked, routed around) as any other.
- * - The Troll Stronghold prison door (2848, 10107) on level 1 (quests/quest_troll/scripts/quest_troll.rs2:222; Unlock,
- *   free with the quest at stage 30 or past, else it asks for the Prison key): the way from the stairs down from the
- *   generals' level (2843, 10108) to the stairs to the cells (2852, 10107).
+ * Wall doors the world index lists (wiki/world gates) as ones the walker opens (isWalkerDoor: the rows walkGraph's `doors`
+ * are made of, Open or Unlock), that sdk/collision-data.json leaves out of its door list: their wall stays in the
+ * collision, so a route from beside one finds nothing and the walk ends `no-path` with "no waypoints". Masked open and
+ * known as doors like the SDK's own; a door whose Open or Unlock the game refuses (locked, a quest gate) is given up
+ * on by the walk and routed around as any other. A tile the SDK lists is never derived, its one-way doors (which it
+ * keeps walled on purpose) included. The world index holds one today: the Troll Stronghold prison door (2848, 10107) on
+ * level 1 (quests/quest_troll/scripts/quest_troll.rs2:222; Unlock, free with the quest at stage 30 or past, else it asks
+ * for the Prison key), the way from the stairs down from the generals' level (2843, 10108) to the stairs to the cells
+ * (2852, 10107). Every other gate row missing from the SDK list is a move (a jump, a diagonal or item-on-loc door, a
+ * roll) that cross.ts makes, or a wall the walker does not open. Derived on first use (a few ms), cached once it
+ * succeeds. Returns [] with a `[unindexed-doors]` warning when the index is missing or stale (not cached: the next
+ * call tries again).
  */
-export const UNINDEXED_DOORS: readonly DoorInfo[] = [
-    { level: 1, x: 2848, z: 10107, shape: 0, angle: 0, blockrange: true },
-];
+export function unindexedDoors(): readonly DoorInfo[] {
+    if (unindexed) return unindexed;
+    try {
+        const { gates, opName } = unindexedSources.load();
+        const listed = new Set(
+            (collisionData as { doors: number[][] }).doors.map(([level, x, z]) => `${level},${x},${z}`),
+        );
+        return (unindexed = deriveUnindexedDoors(gates, listed, opName));
+    } catch (e) {
+        // No index, or a stale one (`bun run world` runs on the previous build's index, or none): derive nothing so that
+        // run does not throw. Not cached, so a rebuilt index is picked up by a later call (maskWebs retries).
+        console.warn(`[unindexed-doors] not derived: ${e instanceof Error ? e.message : String(e)}`);
+        return [];
+    }
+}
 const unindexedAt = (level: number, x: number, z: number) =>
-    UNINDEXED_DOORS.find(d => d.level === level && d.x === x && d.z === z);
+    unindexedDoors().find(d => d.level === level && d.x === x && d.z === z);
 let websOpenDone = false;
-/** Unblocks the SLASH_WEBS and UNINDEXED_DOORS tiles, once, after the SDK's own door index has been built. */
+let unindexedMasked = false;
+/**
+ * Unblocks the SLASH_WEBS (once) and unindexedDoors() tiles after the SDK's own door index has been built; the derived
+ * set is retried on a later call while it was not available.
+ */
 function maskWebs(): void {
     initPathfinding();
-    if (websOpenDone) return;
-    websOpenDone = true;
-    for (const d of SLASH_WEBS) rsmod.changeLoc(d.x, d.z, d.level, 1, 1, d.blockrange, false, false);
-    for (const d of UNINDEXED_DOORS) setDoorCollision(d, false);
+    if (!websOpenDone) {
+        websOpenDone = true;
+        for (const d of SLASH_WEBS) rsmod.changeLoc(d.x, d.z, d.level, 1, 1, d.blockrange, false, false);
+    }
+    if (unindexedMasked) return;
+    const doors = unindexedDoors();
+    if (!unindexed) return;
+    unindexedMasked = true;
+    for (const d of doors) setDoorCollision(d, false);
 }
 const sameDoor = (a: DoorInfo, b: DoorInfo) => a.level === b.level && a.x === b.x && a.z === b.z;
 const isWeb = (d: DoorInfo) => SLASH_WEBS.some(e => sameDoor(e, d));

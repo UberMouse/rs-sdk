@@ -143,7 +143,7 @@ test(
     itestTimeout({ taskMinutes: 9 }),
 );
 
-// The Troll Stronghold prison's level 1 door is missing from the SDK's collision (UNINDEXED_DOORS in actions/paths.ts); the
+// The Troll Stronghold prison's level 1 door is missing from the SDK's collision (unindexedDoors() in actions/paths.ts); the
 // walk used to fail "No path ... no waypoints". The state is lib:prison-level1-troll-done (Troll Stronghold done).
 test(
     'travel leaves the Troll Stronghold prison level 1 through its door to the surface',

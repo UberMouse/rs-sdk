@@ -51,7 +51,7 @@ describe('Troll Stronghold stairs', () => {
 
     // The prison side of level 0 (the Exit, the Rack, the cells) joins the rest only through the prison door at
     // (2848, 10107) on level 1, whose op is Unlock and which opens without a key at troll_quest >= 30
-    // (quest_troll.rs2:222-233): the walker opens it (lib/walk-graph.ts WALKER_OPENS), so the way is the stairs and
+    // (quest_troll.rs2:222-233): the walker opens it (WALKER_OPENS in lib/walker-doors.ts), so the way is the stairs and
     // never the Exit.
     test('the prison side of level 0 is reached by the stairs through the prison door', () => {
         expect(chainOf(at(0, 2823, 10050), at(1, 2844, 10057))).toEqual(['up 0:2852,10106']);
