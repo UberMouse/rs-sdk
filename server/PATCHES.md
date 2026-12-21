@@ -127,7 +127,7 @@ next sync.
       `X-Engine-Web-Port` (404 body: `{path, webPort}`); `POST /kick/:name` logs a player out
       server-side. 403 unless `SAVE_ENDPOINTS=true` (set by `conductor/local/up.sh` only) and
       the caller is loopback and not a browser (no `Origin`/`Sec-Fetch-Site`, loopback `Host`).
-      Used by `conductor/lib/saves.ts`.
+      Used by `conductor/tools/lib/saves.ts`.
       Verify: `grep -n "handleSaveRequest" src/web/index.ts`
 - [ ] **Login server** — `LoginServer.ts`: `sdk_auth` message handler (gateway auth path,
       username normalized to match engine); `LoginThread.ts`: **no auto-grant of dev

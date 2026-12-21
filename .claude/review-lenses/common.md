@@ -7,7 +7,7 @@ what a review "usually" asks.
 ## What is under review
 
 Bot task code: `conductor/tasks/*.ts` and anything under `conductor/lib/`, `conductor/actions/`,
-`conductor/core/` and `conductor/test/` the change touches. The contract is `conductor/lib/task.ts`;
+`conductor/core/`, `conductor/tools/` (incl. `conductor/tools/lib/`) and `conductor/test/` the change touches. The contract is `conductor/lib/task.ts`;
 the loop that runs it is `conductor/lib/engine.ts`, which interprets generator steps
 (`conductor/core/`) under the shared guards in `conductor/lib/interrupts.ts` (death, wilderness,
 low HP, dialogs, leftover modals), the task's own guards, `--until` stop conditions, the progress
