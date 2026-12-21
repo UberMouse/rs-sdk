@@ -8,44 +8,51 @@
 // The quest tab shows only none/started/done, so stages ride on held items and dialog markers (see the predicates).
 // Needs: melee able to kill the Black demon (level 172: Att/Str/Def 80, rune set), swordfish, 3000 coins (the ship, Femi's fee
 // if the boxes were declined), Agility 25 (the climb-tree in Glough's house).
-import { levelAtLeast, phase, type Phase, type PlanView, type Predicate } from '@conductor/lib/plan';
+import { levelAtLeast } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
+import { at, flee, interactUse, tile, type Who } from '@conductor/plans/lib/phases';
 import {
-    at,
-    bankAt,
-    dialog,
-    F,
-    flee,
-    ladderUp,
-    locOp,
-    interactUse,
-    type Opts,
-    talkTo,
-    tile,
-    walk,
-    wear,
-    type Who,
-} from '@conductor/plans/lib/phases';
-import { progressFlags, questPlan } from '@conductor/plans/lib/quest-plan';
-import {
+    all,
+    any,
+    bank,
+    begun,
+    cont,
     dialogOpen,
+    drop,
+    fight,
+    finished,
+    floor,
+    go,
     heard,
-    idCount,
-    lvl as level,
-    near,
-    nearNpc,
-    px,
-    pz,
-    saidLine as said,
-    started as questStarted,
-    wears,
-} from '@conductor/plans/lib/view';
-import combat from '@conductor/tasks/combat';
+    inBox,
+    inv,
+    not,
+    op,
+    posX,
+    posZ,
+    questSteps,
+    raw,
+    saidLine,
+    stage,
+    staged,
+    started,
+    tally,
+    talk,
+    task,
+    up,
+    use,
+    wear,
+    within,
+    worn,
+    type Cond,
+    type If,
+    type O,
+    type Step,
+} from '@conductor/plans/lib/quest-steps';
+import { idCount, lvl, near, nearNpc } from '@conductor/plans/lib/view';
 import interact from '@conductor/tasks/interact';
-import items from '@conductor/tasks/items';
 
 const ID = 'grandtree';
-const FOOD = ['Swordfish'];
 // The Black demon is fought geared: a weapon worn and this set put on, fetched from the bank when the account keeps
 // its gear banked between jobs.
 const GEAR = ['Adamant longsword', 'Mithril platebody', 'Mithril platelegs'];
@@ -53,118 +60,69 @@ const GEAR = ['Adamant longsword', 'Mithril platebody', 'Mithril platelegs'];
 // carries on with any food left.
 const MIN_FOOD = 10;
 const BANK = place('bank:grand-tree-bank').area(4);
-const armed = (v: PlanView) => wears(v, /sword|scimitar|whip|mace|dagger|battleaxe/i);
 const BODY = /platebody|chainbody|body|hauberk|top$/i;
 const LEGS = /platelegs|plateskirt|legs|skirt|chaps/i;
 const slug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+const TWIGS = { T: 789, U: 790, Z: 791, O: 792 };
+
+const on = started(ID);
+const done = finished(ID);
+const fresh = not(begun(ID));
+const level = tally(lvl);
+const ran = (phase: string) => tally(v => v.runs(phase));
+const bark = inv('Bark sample');
+const scroll = inv("Hazelmere's scroll");
+const journal = inv("Glough's journal");
+const order = inv('Lumber order');
+const key = inv("Glough's key");
+const plans = inv('Invasion plans');
+const rock = inv('Daconia rock');
+const twigs = tally(v => Object.values(TWIGS).reduce((n, id) => n + idCount(v, id), 0));
+
 // What the demon needs: a weapon, a body and legs of any metal (the account's own, else the GEAR set from the bank),
 // each worn, or carried when it is a GEAR piece (only those have a wear phase), and food.
-const WEAPON = GEAR[0]!;
-const hasWeapon = (v: PlanView) => armed(v) || v.inv(WEAPON) > 0;
-const hasBody = (v: PlanView) => wears(v, BODY) || v.inv(GEAR[1]!) > 0;
-const hasLegs = (v: PlanView) => wears(v, LEGS) || v.inv(GEAR[2]!) > 0;
-const hasFood = (v: PlanView) => v.inv('Swordfish') >= MIN_FOOD;
-const geared = (v: PlanView) => hasWeapon(v) && hasBody(v) && hasLegs(v) && hasFood(v);
+const armed = worn(/sword|scimitar|whip|mace|dagger|battleaxe/i);
+const hasGear = [any(armed, GEAR[0]!), any(worn(BODY), GEAR[1]!), any(worn(LEGS), GEAR[2]!)];
+const hasFood = inv('Swordfish').ge(MIN_FOOD);
+const geared = all(...hasGear, hasFood);
 // What the fight starts on: weapon, body and legs worn, and some food to eat.
-const readyToFight = (v: PlanView) => armed(v) && wears(v, BODY) && wears(v, LEGS) && v.inv('Swordfish') > 0;
-const TWIG_T = 789;
-const TWIG_U = 790;
-const TWIG_Z = 791;
-const TWIG_O = 792;
+const readyToFight = all(armed, worn(BODY), worn(LEGS), 'Swordfish');
 
-const done = (v: PlanView) => v.questDone(ID);
-const started = (v: PlanView) => questStarted(v, ID);
-/** Game ticks since a dialog page matching `re` was shown (Infinity when none is in the history). */
-const sinceSaid = (v: PlanView, re: RegExp) => {
-    const t = Math.max(-1, ...v.state.recentDialogs.filter(d => d.text.some(x => re.test(x))).map(d => d.tick));
-    return t < 0 ? Infinity : v.state.tick - t;
-};
 /** The Glough cutscene (its first page, then the Black demon spawns some 40 ticks on) is still running. */
-const cutscene = (v: PlanView) => sinceSaid(v, /headache/i) < 80;
-
-const bark = (v: PlanView) => v.inv('Bark sample');
-const scroll = (v: PlanView) => v.inv("Hazelmere's scroll");
-const journal = (v: PlanView) => v.inv("Glough's journal");
-const order = (v: PlanView) => v.inv('Lumber order');
-const key = (v: PlanView) => v.inv("Glough's key");
-const plans = (v: PlanView) => v.inv('Invasion plans');
-const rock = (v: PlanView) => v.inv('Daconia rock');
-const twigs = (v: PlanView) => idCount(v, TWIG_T) + idCount(v, TWIG_U) + idCount(v, TWIG_Z) + idCount(v, TWIG_O);
+const cutscene: Cond = v => {
+    const t = Math.max(
+        -1,
+        ...v.state.recentDialogs.filter(d => d.text.some(x => /headache/i.test(x))).map(d => d.tick),
+    );
+    return t >= 0 && v.state.tick - t < 80;
+};
 
 // Dialog markers (stage reached), each a line the game says only once that stage is passed.
-const m30 = (v: PlanView) => said(v, /chief tree guardian/i);
-const m40 = (v: PlanView) => said(v, /take care of this/i);
-const m50 = (v: PlanView) => said(v, /top level/i);
-const m60 = (v: PlanView) => said(v, /better search/i);
+const m30 = saidLine(/chief tree guardian/i);
+const m40 = saidLine(/take care of this/i);
+const m50 = saidLine(/top level/i);
+const m60 = saidLine(/better search/i);
 // The History keeps only the last ~20 pages, so a second line stands in once Glough's default talk has pushed the first out.
-const m80 = (v: PlanView) => said(v, /glider pilot|shouldn't be here human/i);
-const m100 = (v: PlanView) => said(v, /chest keys|toad swamp/i);
-const m110 = (v: PlanView) => said(v, /odd twigs|not proof/i);
-const m130 = (v: PlanView) => heard(v, /grinding|pulley/i);
-const m150 = (v: PlanView) => said(v, /help us search|more Daconia/i);
-const kfollow = (v: PlanView) => said(v, /not here, follow me/i);
-const ffollow = (v: PlanView) => said(v, /my office/i);
+const m80 = saidLine(/glider pilot|shouldn't be here human/i);
+const m100 = saidLine(/chest keys|toad swamp/i);
+const m110 = saidLine(/odd twigs|not proof/i);
+const m130 = heard(/grinding|pulley/i);
+const m150 = saidLine(/help us search|more Daconia/i);
+const kfollow = saidLine(/not here, follow me/i);
+const ffollow = saidLine(/my office/i);
+const demonSpawned = saidLine(/set a demon on me/i);
+const demonNear: Cond = v => nearNpc(v, /^black demon$/i);
 
 // Places.
-const inStronghold = (v: PlanView) => px(v) >= 2380 && px(v) <= 2500 && pz(v) >= 3390 && pz(v) <= 3540 && level(v) <= 3;
-const inDungeon = (v: PlanView) => pz(v) >= 9800 && px(v) >= 2400 && px(v) <= 2560;
-const onKaramja = (v: PlanView) => px(v) >= 2760 && px(v) <= 3100 && pz(v) >= 2900 && pz(v) <= 3260;
-const inYard = (v: PlanView) => px(v) >= 2945 && px(v) <= 3010 && pz(v) >= 3005 && pz(v) <= 3075;
-
-type Spot = { x: number; z: number; level?: number };
-const atSpot = (v: PlanView, s: Spot, r: number) => near(v, s.x, s.z, r) && level(v) === (s.level ?? 0);
-/** What a visit does at its spot: the phase for that name, condition and options. */
-type Act = (name: string, when: Predicate, opts: Opts) => Phase;
-/**
- * An act at a spot, and the travel there when the bot is not near it: the walk of talk and interact does not clear
- * Femi's boxes at the entrance gate (its dialog guard is off) and mis-plans the Grand Tree's scripted doors, so the
- * `travel` task brings the bot to the spot and the act is the one step done where it stands.
- */
-const visit = (
-    name: string,
-    spot: Spot,
-    r: number,
-    want: Predicate,
-    act: Act,
-    opts: Opts = {},
-    tree = spot === KING || spot === CHARLIE || spot === PILOT,
-) => [
-    act(name, v => want(v) && atSpot(v, spot, r), { ...opts, maxFails: opts.maxFails ?? 3 }),
-    ...(tree
-        ? [
-              // A walk inside the Stronghold's fence to a spot inside the Grand Tree leaves by the entrance gate and
-              // comes back (actions/walk.ts leaveGnomeStronghold: the tree interior is outside the fence fill), which
-              // the guard forbids at stage 90: open the Tree Door from the square in front of it instead.
-              locOp(
-                  `${name}-door`,
-                  '^Tree Door$',
-                  '^Open$',
-                  undefined,
-                  v => want(v) && !atSpot(v, spot, r) && onSquare(v) && near(v, SQUARE.x, SQUARE.z, 2),
-                  F(6),
-              ),
-              walk(
-                  `${name}-square`,
-                  { ...SQUARE, level: 0 },
-                  v => want(v) && !atSpot(v, spot, r) && onSquare(v) && !near(v, SQUARE.x, SQUARE.z, 2),
-                  { maxFails: 3 },
-                  { tolerance: 1, minFood: 0 },
-              ),
-          ]
-        : []),
-    walk(
-        `${name}-go`,
-        { ...spot, level: spot.level ?? 0 },
-        v => want(v) && !atSpot(v, spot, r) && !(tree && onSquare(v)) && (!inDungeon(v) || spot.z > 9000),
-        { maxFails: 3 },
-        { tolerance: 2, minFood: 0, flee: spot === BRIMHAVEN },
-    ),
-];
-
+const inStronghold = all(inBox(2380, 2500, 3390, 3540), level.le(3));
+const inDungeon = all(posZ.ge(9800), posX.ge(2400), posX.le(2560));
+const onKaramja = inBox(2760, 3100, 2900, 3260);
+const inYard = inBox(2945, 3010, 3005, 3075);
 // The Stronghold ground south of the Grand Tree's doors (inside the entrance fence, outside the tree).
 const SQUARE = { x: 2465, z: 3489 };
-const onSquare = (v: PlanView) => level(v) === 0 && px(v) >= 2380 && px(v) <= 2500 && pz(v) >= 3390 && pz(v) <= 3491;
+const onSquare = inBox(2380, 2500, 3390, 3491, 0);
 
+type Spot = { x: number; z: number; level?: number };
 const KING = { x: 2465, z: 3495 };
 const KING_DEEP = { x: 2464, z: 9896 };
 const GLOUGH = { x: 2479, z: 3463, level: 1 };
@@ -181,76 +139,115 @@ const GATE = { x: 2943, z: 3042 };
 const FOREMAN = { x: 2990, z: 3048 };
 const BRIMHAVEN = { x: 2772, z: 3229 };
 const FEMI = { x: 2459, z: 3378 };
+const atSpot = (s: Spot, r: number) => within(s.x, s.z, r, s.level ?? 0);
 
-// Charlie sits behind the cell door: the client cannot route to him, the approach op reaches him from the landing.
-const CHARLIE_TALK = {
-    target: 'npc',
-    name: '^Charlie$',
-    option: '^Talk-to$',
-    unreachable: true,
-    at: at(CHARLIE.x, CHARLIE.z, 2, CHARLIE.level),
-} as const;
-const charlieTalk: Act = (name, when, opts) => phase(interact, CHARLIE_TALK, { ...opts, name, when });
-/** A visit that talks to `who`, picking `choices`. */
+/** What a visit does at its spot: the step for that name; `o` carries the condition (standing there) and fails. */
+type Act = (name: string, o: O) => Step;
+/**
+ * An act at a spot, and the travel there when the bot is not near it: the walk of talk and interact does not clear
+ * Femi's boxes at the entrance gate (its dialog guard is off) and mis-plans the Grand Tree's scripted doors, so the
+ * `travel` task brings the bot to the spot and the act is the one step done where it stands. `skip` replaces the
+ * act's 3 failures.
+ */
+const visit = (name: string, spot: Spot, r: number, want: If, act: Act, skip?: number) => {
+    const here = atSpot(spot, r);
+    const tree = spot === KING || spot === CHARLIE || spot === PILOT;
+    const nearSquare = within(SQUARE.x, SQUARE.z, 2);
+    return stage(
+        want,
+        act(name, skip ? { if: here, skip } : { if: here, max: 3 }),
+        ...(tree
+            ? [
+                  // A walk inside the Stronghold's fence to a spot inside the Grand Tree leaves by the entrance gate and
+                  // comes back (actions/walk.ts leaveGnomeStronghold: the tree interior is outside the fence fill), which
+                  // the guard forbids at stage 90: open the Tree Door from the square in front of it instead.
+                  op(`${name}-door`, 'Tree Door', 'Open', undefined, [not(here), onSquare, nearSquare], { skip: 6 }),
+                  go(`${name}-square`, { ...SQUARE, level: 0 }, [not(here), onSquare, not(nearSquare)], {
+                      max: 3,
+                      tol: 1,
+                      p: { minFood: 0 },
+                  }),
+              ]
+            : []),
+        go(
+            `${name}-go`,
+            { ...spot, level: spot.level ?? 0 },
+            [not(here), ...(tree ? [not(onSquare)] : []), ...(spot.z > 9000 ? [] : [not(inDungeon)])],
+            { max: 3, tol: 2, p: { minFood: 0, flee: spot === BRIMHAVEN } },
+        ),
+    );
+};
+
+/** A visit that talks to the NPC `npc` (`where`: the spot to stand at), picking `ch`. */
 const talksTo =
-    (who: Who, choices: string[] = [], extra: { travels?: boolean } = {}): Act =>
-    (name, when, opts) =>
-        talkTo(name, who, when, opts, { choices, ...extra });
+    (npc: string, ch: string[] = [], p?: { travels: boolean }, where?: Who['at']): Act =>
+    (name, o) =>
+        talk(name, { npc: `^${npc}$`, ...(where ? { at: where } : {}) }, { ...o, ch, ...(p ? { p } : {}) });
+const king = (ch?: string[], where?: Who['at']) => talksTo('King Narnode Shareen', ch, undefined, where);
 /** A visit that sends `option` to the loc `loc`. */
 const opsLoc =
-    (loc: string, option: string, extra?: Parameters<typeof locOp>[6]): Act =>
-    (name, when, opts) =>
-        locOp(name, loc, option, undefined, when, opts, extra);
-const king = '^King Narnode Shareen$';
+    (loc: string, option: string, extra?: { on?: [number, number, number]; ch?: string[]; expect?: string }): Act =>
+    (name, o) =>
+        op(name, loc, option, undefined, { ...o, ...extra });
+// Charlie sits behind the cell door: the client cannot route to him, the approach op reaches him from the landing.
+const charlieTalk: Act = (name, o) =>
+    task(
+        name,
+        interact,
+        {
+            target: 'npc',
+            name: '^Charlie$',
+            option: '^Talk-to$',
+            unreachable: true,
+            at: at(CHARLIE.x, CHARLIE.z, 2, CHARLIE.level),
+        },
+        o,
+    );
+
+/** A dialog that closes between pages: two phases take turns by the game tick so the idle rail sees no repeat. */
+const gap = (name: string, skip: number, when: Cond[]) =>
+    [0, 1].map(parity =>
+        cont(`${name}-${parity}`, [...when, v => Math.floor(v.state.tick / 4) % 2 === parity], { skip }),
+    );
 
 // The fifteen roots of the Grand Tree cave (loc 'Root'), searched in this order, each phase starting where the last ended.
-const ROOTS: [number, number][] = [
-    [2467, 9896],
-    [2465, 9891],
-    [2468, 9890],
-    [2473, 9897],
-    [2481, 9904],
-    [2485, 9885],
-    [2490, 9889],
-    [2467, 9872],
-    [2457, 9881],
-    [2456, 9886],
-    [2455, 9874],
-    [2443, 9878],
-    [2439, 9881],
-    [2444, 9893],
-    [2452, 9893],
-];
-const RING: [number, number][] = [
-    [2493, 9865],
-    [2490, 9865],
-    [2487, 9865],
-    [2487, 9862],
-    [2490, 9862],
-    [2493, 9862],
-];
-const searching = (v: PlanView) => started(v) && inDungeon(v) && rock(v) === 0 && m150(v);
-const rootPhases = ROOTS.map(([x, z], i) =>
-    locOp(
+const pairs = (flat: number[]) => flat.flatMap((n, i) => (i % 2 ? [] : [[n, flat[i + 1]!] as [number, number]]));
+const ROOTS = pairs([
+    2467, 9896, 2465, 9891, 2468, 9890, 2473, 9897, 2481, 9904, 2485, 9885, 2490, 9889, 2467, 9872, 2457, 9881, 2456,
+    9886, 2455, 9874, 2443, 9878, 2439, 9881, 2444, 9893, 2452, 9893,
+]);
+const RING = pairs([2493, 9865, 2490, 9865, 2487, 9865, 2487, 9862, 2490, 9862, 2493, 9862]);
+const nearRoot =
+    ([x, z]: [number, number], r: number): Cond =>
+    v =>
+        near(v, x, z - 1, r);
+const roots = ROOTS.map(([x, z], i) =>
+    op(
         `root-${i + 1}`,
-        '^Root$',
-        '^Search$',
-        at(x, z - 1, 2),
-        v =>
-            searching(v) &&
-            (i === 0 || !near(v, x, z - 1, 2)) &&
-            (i === 0
-                ? !ROOTS.some(([rx, rz]) => near(v, rx, rz - 1, 2)) || near(v, ROOTS[14]![0], ROOTS[14]![1] - 1, 2)
-                : near(v, ROOTS[i - 1]![0], ROOTS[i - 1]![1] - 1, 3)),
-        F(20),
-        { tile: tile(x, z), expect: 'find|found|nothing' },
+        'Root',
+        'Search',
+        [x, z - 1, 2],
+        i === 0
+            ? v => !ROOTS.some(r => nearRoot(r, 2)(v)) || nearRoot(ROOTS[14]!, 2)(v)
+            : all(not(nearRoot(ROOTS[i]!, 2)), nearRoot(ROOTS[i - 1]!, 3)),
+        { on: [x, z], expect: 'find|found|nothing', skip: 20 },
     ),
 );
+const ring = RING.map(([x, z], k) => {
+    const prev = RING[(k + RING.length - 1) % RING.length]!;
+    return go(
+        `wait-${k}`,
+        { x, z, level: 0 },
+        all(not(demonNear), cutscene, not(dialogOpen), v =>
+            RING.some(([rx, rz]) => near(v, rx, rz, 1)) ? near(v, prev[0], prev[1], 1) : k === 0,
+        ),
+        { skip: 12, tol: 1, p: { minFood: 0 } },
+    );
+});
 
-const drop = (name: string, item: string, want: Predicate) =>
-    phase(items, { drop: [{ item, count: 1 }] }, { name, when: v => started(v) && want(v), maxFails: 3 });
+const dropOne = (name: string, item: string, want: If) => drop(name, [{ item, count: 1 }], want);
 
-export default questPlan(ID, {
+export default questSteps(ID, {
     name: 'grand-tree',
     description:
         'The Grand Tree: King Narnode, Hazelmere, translation, Glough, Charlie, journal, Karamja foreman, Anita key, chest plans, twigs on the pillars, Black demon, Daconia rock.',
@@ -265,405 +262,246 @@ export default questPlan(ID, {
         { item: 'Swordfish', count: MIN_FOOD },
         { item: 'Coins', count: 3000 },
     ],
-    phases: [
+    fails: { max: 3 },
+    until: all(done, not(inDungeon)),
+    steps: [
         // Done below ground: the roots' ladder leads back up. It is not in the walker's connector index: put in, it would drag in three one-way ladder rows at (2492, 9864) on levels 1-3 and have no way back to list.
-        ladderUp('exit-roots', at(2463, 9897, 1, 0), v => done(v) && inDungeon(v), F(3)),
+        up('exit-roots', [2463, 9897, 1, 0], [done, inDungeon], { skip: 3 }),
         // The ship fares and Femi's fee, from the bank (an Iron Man keeps its coins there between jobs).
         // The King hands over 4 odd twigs: the pack must have room, so a fresh start banks everything but the coins.
-        bankAt(
-            'start-bank',
-            BANK,
-            { keep: ['Coins'], take: [{ item: 'Coins', count: 3000, upTo: true }] },
-            v => v.runs('start-bank') === 0 && v.quest(ID) === 'none' && !onKaramja(v),
-            { maxFails: 3 },
-        ),
+        bank('start-bank', BANK, { keep: ['Coins'], take: [{ item: 'Coins', count: 3000, upTo: true }] }, [
+            ran('start-bank').none,
+            fresh,
+            not(onKaramja),
+        ]),
         // Open dialogs with no choice to make (conversations that close and reopen mid-script).
-        dialog('continue', v => !done(v) && dialogOpen(v) && v.state.dialog.options.length <= 1, F(12)),
-        // Spent quest items go, so the King has the four free slots for the twigs.
-        drop('drop-journal', "^Glough's journal$", v => journal(v) > 0 && order(v) > 0),
-        drop('drop-scroll', "^Hazelmere's scroll$", v => scroll(v) > 0 && order(v) > 0),
-        drop('drop-book', '^Translation book$', v => v.inv('Translation book') > 0 && order(v) > 0),
-        drop('drop-order', '^Lumber order$', v => order(v) > 0 && key(v) > 0),
-        // --- stage 150: the rock to the King ---
-        ...visit('finish', KING_DEEP, 6, v => started(v) && rock(v) > 0, talksTo({ npc: king })),
-        // The King's talk closes while the guard walks up (6 ticks, longer than a talk waits): continue when it reopens.
-        dialog(
-            'king-below-wait',
-            v =>
-                started(v) &&
-                inDungeon(v) &&
-                rock(v) === 0 &&
-                !m150(v) &&
-                said(v, /set a demon on me/i) &&
-                dialogOpen(v),
-            F(12),
-        ),
-        // ...and the gaps between its pages, with the dialog closed (the guard walks up): wait for the next page.
-        ...[0, 1].map(parity =>
-            dialog(
-                `king-below-gap-${parity}`,
-                v =>
-                    started(v) &&
-                    inDungeon(v) &&
-                    rock(v) === 0 &&
-                    !m150(v) &&
-                    said(v, /set a demon on me/i) &&
-                    !dialogOpen(v) &&
-                    Math.floor(v.state.tick / 4) % 2 === parity,
-                F(20),
+        cont('continue', [not(done), dialogOpen, v => v.state.dialog.options.length <= 1], { skip: 12 }),
+        stage(
+            on,
+            // Spent quest items go, so the King has the four free slots for the twigs.
+            dropOne('drop-journal', "Glough's journal", [journal.some, order.some]),
+            dropOne('drop-scroll', "Hazelmere's scroll", [scroll.some, order.some]),
+            dropOne('drop-book', 'Translation book', ['Translation book', order.some]),
+            dropOne('drop-order', 'Lumber order', [order.some, key.some]),
+            // --- stage 150: the rock to the King ---
+            visit('finish', KING_DEEP, 6, rock.some, king()),
+            stage(
+                [inDungeon, rock.none],
+                stage(
+                    not(m150),
+                    // The King's talk closes while the guard walks up (6 ticks, longer than a talk waits): continue when it reopens.
+                    cont('king-below-wait', [demonSpawned, dialogOpen], { skip: 12 }),
+                    // ...and the gaps between its pages, with the dialog closed (the guard walks up): wait for the next page.
+                    gap('king-below-gap', 20, [demonSpawned, not(dialogOpen)]),
+                    // While the scene runs on (Glough's pages, then the demon spawns; the King's guard walks up), walk a ring of tiles so
+                    // the plan sees a changing world, not a stall.
+                    ring,
+                ),
+                stage(m150, roots),
+                // --- stage 140: the King below, after the demon ---
+                visit(
+                    'king-below',
+                    KING_DEEP,
+                    6,
+                    [
+                        not(demonNear),
+                        not(m150),
+                        not(demonSpawned),
+                        // The demon fought, or its cutscene seen: the dialog history alone rolls over (the fight's level-ups).
+                        any(ran('demon').some, all(saidLine(/headache/i), not(cutscene))),
+                    ],
+                    king([], at(2467, 9899)),
+                    6,
+                ),
             ),
-        ),
-        // While the scene runs on (Glough's pages, then the demon spawns; the King's guard walks up), walk a ring of tiles so
-        // the plan sees a changing world, not a stall.
-        ...RING.map(([x, z], k) =>
-            walk(
-                `wait-${k}`,
-                { x, z, level: 0 },
-                v => {
-                    const prev = RING[(k + RING.length - 1) % RING.length]!;
-                    const here = RING.some(([rx, rz]) => near(v, rx, rz, 1));
-                    return (
-                        started(v) &&
-                        inDungeon(v) &&
-                        rock(v) === 0 &&
-                        !m150(v) &&
-                        !nearNpc(v, /^black demon$/i) &&
-                        cutscene(v) &&
-                        !dialogOpen(v) &&
-                        (here ? near(v, prev[0], prev[1], 1) : k === 0)
-                    );
-                },
-                F(12),
-                { tolerance: 1, minFood: 0 },
-            ),
-        ),
-        ...rootPhases,
-        // --- stage 140: the King below, after the demon ---
-        ...visit(
-            'king-below',
-            KING_DEEP,
-            6,
-            v =>
-                started(v) &&
-                inDungeon(v) &&
-                rock(v) === 0 &&
-                !nearNpc(v, /^black demon$/i) &&
-                !m150(v) &&
-                !said(v, /set a demon on me/i) &&
-                // The demon fought, or its cutscene seen: the dialog history alone rolls over (the fight's level-ups).
-                (v.runs('demon') > 0 || (said(v, /headache/i) && !cutscene(v))),
-            talksTo({ npc: king, at: at(2467, 9899) }),
-            F(6),
-        ),
-        // --- stage 130: the trapdoor and the Black demon ---
-        // A failed demon run is not retried through the bank: the plan fails fast (accepted).
-        // Before the trapdoor (the key from Anita on): the demon waits below, so what it needs comes from the bank first,
-        // each missing piece on its own so a bank without it fails the plan naming it. Never after the fight began (food
-        // eaten is not a reason to walk to the bank again), and only from the Stronghold: the way down has no way back.
-        ...[
-            ...GEAR.map(g => ({
-                name: slug(g),
-                item: g,
-                missing: (v: PlanView) => (g === WEAPON ? !hasWeapon(v) : g === GEAR[1] ? !hasBody(v) : !hasLegs(v)),
-                count: 1,
-            })),
-            { name: 'food', item: 'Swordfish', missing: (v: PlanView) => !hasFood(v), count: MIN_FOOD },
-        ].map(n =>
-            bankAt(
-                `gear-bank-${n.name}`,
-                BANK,
-                { take: [{ item: n.item, count: n.count }] },
-                v =>
-                    started(v) &&
-                    key(v) > 0 &&
-                    plans(v) === 0 &&
-                    v.runs('demon') === 0 &&
-                    !inDungeon(v) &&
-                    !geared(v) &&
-                    n.missing(v) &&
-                    inStronghold(v),
-                { maxFails: 1 },
-            ),
-        ),
-        ...GEAR.map(g => wear(`wear-${slug(g)}`, [`^${g}$`], v => v.inv(g) > 0, F(3))),
-        phase(
-            combat,
-            {
-                target: 'Black Demon',
-                skill: 'Strength',
-                allowMaxed: true,
-                area: { x: 2482, z: 9866, radius: 16 },
-                food: FOOD,
-                maxLevelGap: 100,
-                respawnWaitTicks: 40,
-                stopOnDialog: false,
-            },
-            {
-                name: 'demon',
-                when: v =>
-                    started(v) &&
-                    inDungeon(v) &&
-                    nearNpc(v, /^black demon$/i) &&
-                    (v.runs('demon') > 0 || readyToFight(v)),
-                ...F(4),
-            },
-        ),
-        ...visit(
-            'trapdoor',
-            TRAPDOOR,
-            3,
-            v => started(v) && !inDungeon(v) && twigs(v) === 0 && key(v) > 0 && plans(v) === 0 && m130(v),
-            opsLoc('^Trapdoor$', '^Open$', { tile: tile(2487, 3464, 2), expect: 'headache' }),
-        ),
-        // --- stage 120: the four twigs on the pillars T U Z O ---
-        ...(
-            [
-                ['T', TWIG_T, 2485],
-                ['U', TWIG_U, 2486],
-                ['Z', TWIG_Z, 2487],
-                ['O', TWIG_O, 2488],
-            ] as const
-        ).flatMap(([letter, id, x]) =>
-            visit(
-                `pillar-${letter}`,
-                PILLARS,
-                4,
-                v => started(v) && idCount(v, id) > 0 && level(v) === 2,
-                (name, when, opts) =>
-                    interactUse(name, { id }, '^Pillar$', undefined, when, opts, { tile: tile(x, 3467, 2) }),
-            ),
-        ),
-        // The climb-tree (Agility 25) up from Glough's house, before any pillar can be reached.
-        ...visit(
-            'climb-tree',
-            TREE,
-            3,
-            v => started(v) && twigs(v) > 0 && level(v) === 1,
-            opsLoc('^Tree$', '^Climb-up$'),
-        ),
-        walk(
-            'to-house-twigs',
-            { ...TREE, level: 1 },
-            v => started(v) && twigs(v) > 0 && level(v) === 0,
-            { maxFails: 3 },
-            { tolerance: 2, minFood: 0 },
-        ),
-        // --- stage 110: the plans to the King ---
-        ...visit('king-plans', KING, 5, v => started(v) && plans(v) > 0, talksTo({ npc: king })),
-        // --- stage 100: Anita's key, the chest ---
-        ...visit(
-            'chest',
-            CHEST,
-            3,
-            v => started(v) && key(v) > 0 && plans(v) === 0 && twigs(v) === 0 && !m110(v) && !m130(v),
-            (name, when, opts) =>
-                interactUse(name, "^Glough's key$", '^Closed chest$', undefined, when, opts, {
-                    tile: tile(2482, 3462, 1),
+            // --- stage 130: the trapdoor and the Black demon ---
+            // A failed demon run is not retried through the bank: the plan fails fast (accepted).
+            // Before the trapdoor (the key from Anita on): the demon waits below, so what it needs comes from the bank first,
+            // each missing piece on its own so a bank without it fails the plan naming it. Never after the fight began (food
+            // eaten is not a reason to walk to the bank again), and only from the Stronghold: the way down has no way back.
+            stage(
+                [key.some, plans.none, ran('demon').none, not(inDungeon), not(geared), inStronghold],
+                ...GEAR.map((g, i) =>
+                    bank(`gear-bank-${slug(g)}`, BANK, { take: [{ item: g, count: 1 }] }, not(hasGear[i]!), { max: 1 }),
+                ),
+                bank('gear-bank-food', BANK, { take: [{ item: 'Swordfish', count: MIN_FOOD }] }, not(hasFood), {
+                    max: 1,
                 }),
-        ),
-        ...visit(
-            'anita',
-            ANITA,
-            4,
-            v => started(v) && order(v) > 0 && key(v) === 0 && m100(v) && inStronghold(v),
-            talksTo({ npc: '^Anita$' }),
-        ),
-        // --- stage 90: back from Karamja, Charlie names Anita ---
-        ...visit(
-            'charlie-anita',
-            CHARLIE,
-            3,
-            v => started(v) && order(v) > 0 && key(v) === 0 && !m100(v) && inStronghold(v),
-            charlieTalk,
-        ),
-        // Femi's cart: 1000 coins when the boxes were declined at the gate, free otherwise.
-        talkTo(
-            'femi-pay',
-            { npc: '^Femi$' },
-            v => started(v) && order(v) > 0 && key(v) === 0 && !inStronghold(v) && atSpot(v, FEMI, 6),
-            F(4),
-            { choices: ['pay'] },
-        ),
-        talkTo(
-            'femi-free',
-            { npc: '^Femi$' },
-            v => started(v) && order(v) > 0 && key(v) === 0 && !inStronghold(v) && atSpot(v, FEMI, 6),
-            F(4),
-            { choices: [] },
-        ),
-        walk(
-            'to-femi',
-            { ...FEMI, level: 0 },
-            v =>
-                started(v) &&
-                order(v) > 0 &&
-                key(v) === 0 &&
-                !inStronghold(v) &&
-                !onKaramja(v) &&
-                level(v) === 0 &&
-                !atSpot(v, FEMI, 6),
-            { maxFails: 3 },
-            { tolerance: 2, minFood: 0 },
-        ),
-        locOp(
-            'disembark',
-            '^Gangplank$',
-            '^Cross$',
-            undefined,
-            v => started(v) && order(v) > 0 && level(v) === 1 && near(v, 2683, 3268, 6),
-            { maxFails: 3 },
-            { tile: tile(2683, 3269, 1) },
-        ),
-        // Out of the shipyard peninsula: the walk crosses the river log (A wooden log, Cross) on its way west; jungle spiders
-        // attack there, so the walk flees on.
-        flee(
-            'cross-karamja',
-            { x: 2850, z: 3050, level: 0 },
-            v => started(v) && order(v) > 0 && onKaramja(v) && px(v) > 2880,
-            { maxFails: 3 },
-            { tolerance: 3, minFood: 0 },
-        ),
-        ...visit(
-            'sail-ardougne',
-            BRIMHAVEN,
-            6,
-            v => started(v) && order(v) > 0 && onKaramja(v),
-            talksTo({ npc: '^Customs officer$' }, ['Can I journey', 'Search away', '^Ok'], { travels: true }),
-        ),
-        // --- stage 80: Karamja shipyard ---
-        talkTo(
-            'foreman-quiz',
-            { npc: '^Foreman$' },
-            v => started(v) && order(v) === 0 && inYard(v) && ffollow(v),
-            F(6),
-            { choices: ['no longer with us', 'worm holes', '^Anita'] },
-        ),
-        ...visit(
-            'foreman',
-            FOREMAN,
-            10,
-            v => started(v) && order(v) === 0 && inYard(v) && !ffollow(v),
-            talksTo({ npc: '^Foreman$' }),
-        ),
-        ...visit(
-            'shipyard-gate',
-            GATE,
-            2,
-            v => started(v) && order(v) === 0 && onKaramja(v) && !inYard(v),
-            opsLoc('^Gate$', '^Open$', { choices: ['Glough sent me', '^Ka\\.', '^Lu\\.', '^Min\\.'] }),
-        ),
-        ...visit(
-            'pilot',
-            PILOT,
-            4,
-            v => started(v) && journal(v) > 0 && order(v) === 0 && m80(v) && !onKaramja(v),
-            talksTo({ npc: '^Gnome pilot$' }, ['Take me to Karamja']),
-        ),
-        // The arrest scene closes its dialog between pages (Glough walks off, the cell, the King): wait for the next page.
-        // Two phases take turns by the game tick so the idle rail does not read one phase repeating as a stall.
-        ...[0, 1].map(parity =>
-            dialog(
-                `arrest-gap-${parity}`,
-                v =>
-                    started(v) &&
-                    journal(v) > 0 &&
-                    order(v) === 0 &&
-                    !m80(v) &&
-                    said(v, /Guards! Guards!/) &&
-                    !dialogOpen(v) &&
-                    Math.floor(v.state.tick / 4) % 2 === parity,
-                F(20),
             ),
         ),
-        // --- stage 70: Glough has me jailed (the dialogs run on through `continue`) ---
-        ...visit(
-            'glough-arrest',
-            GLOUGH,
-            4,
-            v => started(v) && journal(v) > 0 && order(v) === 0 && !m80(v) && !onKaramja(v),
-            talksTo({ npc: '^Glough$' }),
+        ...GEAR.map(g => wear(`wear-${slug(g)}`, [`^${g}$`], g, { skip: 3 })),
+        stage(
+            on,
+            fight(
+                'demon',
+                'Black Demon',
+                [2482, 9866, 16],
+                [inDungeon, demonNear, any(ran('demon').some, readyToFight)],
+                {
+                    skip: 4,
+                    p: {
+                        skill: 'Strength',
+                        allowMaxed: true,
+                        food: ['Swordfish'],
+                        maxLevelGap: 100,
+                        respawnWaitTicks: 40,
+                        stopOnDialog: false,
+                    },
+                },
+            ),
+            visit(
+                'trapdoor',
+                TRAPDOOR,
+                3,
+                [not(inDungeon), twigs.none, key.some, plans.none, m130],
+                opsLoc('Trapdoor', 'Open', { on: [2487, 3464, 2], expect: 'headache' }),
+            ),
+            // --- stage 120: the four twigs on the pillars T U Z O ---
+            ...(Object.entries(TWIGS) as [string, number][]).map(([letter, id], i) =>
+                visit(`pillar-${letter}`, PILLARS, 4, [tally(v => idCount(v, id)).some, floor(2)], (name, o) =>
+                    raw(c =>
+                        interactUse(
+                            name,
+                            { id },
+                            '^Pillar$',
+                            undefined,
+                            staged(c, ...(o.if ? [all(o.if)] : [])),
+                            { maxFails: 3 },
+                            {
+                                tile: tile(2485 + i, 3467, 2),
+                            },
+                        ),
+                    ),
+                ),
+            ),
+            // The climb-tree (Agility 25) up from Glough's house, before any pillar can be reached.
+            visit('climb-tree', TREE, 3, [twigs.some, floor(1)], opsLoc('Tree', 'Climb-up')),
+            go('to-house-twigs', { ...TREE, level: 1 }, [twigs.some, floor(0)], { tol: 2, p: { minFood: 0 } }),
+            // --- stage 110: the plans to the King ---
+            visit('king-plans', KING, 5, plans.some, king()),
+            // --- stage 100: Anita's key, the chest ---
+            visit('chest', CHEST, 3, [key.some, plans.none, twigs.none, not(m110), not(m130)], (name, o) =>
+                use(name, "Glough's key", 'Closed chest', undefined, { ...o, on: [2482, 3462, 1] }),
+            ),
+            stage(
+                [order.some, key.none],
+                visit('anita', ANITA, 4, [m100, inStronghold], talksTo('Anita')),
+                // --- stage 90: back from Karamja, Charlie names Anita ---
+                visit('charlie-anita', CHARLIE, 3, [not(m100), inStronghold], charlieTalk),
+                // Femi's cart: 1000 coins when the boxes were declined at the gate, free otherwise.
+                stage(
+                    not(inStronghold),
+                    talk('femi-pay', { npc: '^Femi$' }, atSpot(FEMI, 6), { skip: 4, ch: ['pay'] }),
+                    talk('femi-free', { npc: '^Femi$' }, atSpot(FEMI, 6), { skip: 4, ch: [] }),
+                    go('to-femi', { ...FEMI, level: 0 }, [not(onKaramja), floor(0), not(atSpot(FEMI, 6))], {
+                        tol: 2,
+                        p: { minFood: 0 },
+                    }),
+                ),
+            ),
+            op('disembark', 'Gangplank', 'Cross', undefined, [order.some, floor(1), within(2683, 3268, 6)], {
+                on: [2683, 3269, 1],
+            }),
+            // Out of the shipyard peninsula: the walk crosses the river log (A wooden log, Cross) on its way west; jungle spiders
+            // attack there, so the walk flees on.
+            raw(c =>
+                flee(
+                    'cross-karamja',
+                    { x: 2850, z: 3050, level: 0 },
+                    staged(c, order.some, onKaramja, posX.gt(2880)),
+                    { maxFails: 3 },
+                    { tolerance: 3, minFood: 0 },
+                ),
+            ),
+            visit(
+                'sail-ardougne',
+                BRIMHAVEN,
+                6,
+                [order.some, onKaramja],
+                talksTo('Customs officer', ['Can I journey', 'Search away', '^Ok'], { travels: true }),
+            ),
+            // --- stage 80: Karamja shipyard ---
+            stage(
+                [order.none, inYard],
+                talk('foreman-quiz', { npc: '^Foreman$' }, ffollow, {
+                    skip: 6,
+                    ch: ['no longer with us', 'worm holes', '^Anita'],
+                }),
+                visit('foreman', FOREMAN, 10, not(ffollow), talksTo('Foreman')),
+            ),
+            visit(
+                'shipyard-gate',
+                GATE,
+                2,
+                [order.none, onKaramja, not(inYard)],
+                opsLoc('Gate', 'Open', { ch: ['Glough sent me', '^Ka\\.', '^Lu\\.', '^Min\\.'] }),
+            ),
+            stage(
+                [journal.some, order.none],
+                visit('pilot', PILOT, 4, [m80, not(onKaramja)], talksTo('Gnome pilot', ['Take me to Karamja'])),
+                // The arrest scene closes its dialog between pages (Glough walks off, the cell, the King): wait for the next page.
+                gap('arrest-gap', 20, [not(m80), saidLine(/Guards! Guards!/), not(dialogOpen)]),
+                // --- stage 70: Glough has me jailed (the dialogs run on through `continue`) ---
+                visit('glough-arrest', GLOUGH, 4, [not(m80), not(onKaramja)], talksTo('Glough')),
+            ),
+            // --- stage 60: the cupboard in Glough's house ---
+            stage(
+                [journal.none, order.none],
+                visit('cupboard-search', CUPBOARD, 3, m60, opsLoc('Cupboard', 'Search', { on: [2476, 3465, 1] }), 6),
+                op('cupboard-open', 'Cupboard', 'Open', undefined, [m60, atSpot(CUPBOARD, 3)], {
+                    on: [2476, 3465, 1],
+                    skip: 6,
+                }),
+            ),
+            // --- stages 30-60 ---
+            visit('charlie-prisoner', CHARLIE, 3, [m50, not(m60), journal.none], charlieTalk),
+            visit('king-prisoner', KING, 5, [m40, not(m50), journal.none], king()),
+            visit('glough-told', GLOUGH, 4, [m30, not(m40), journal.none], talksTo('Glough')),
+            visit(
+                'translate',
+                KING,
+                5,
+                [scroll.some, not(m30), bark.none],
+                king([
+                    'I think so',
+                    'None of the above',
+                    'None of the above',
+                    'A man came',
+                    'I gave the man',
+                    'Daconia rocks will kill',
+                ]),
+            ),
+            visit('hazelmere', HAZELMERE, 4, bark.some, talksTo('Hazelmere')),
         ),
-        // --- stage 60: the cupboard in Glough's house ---
-        ...visit(
-            'cupboard-search',
-            CUPBOARD,
-            3,
-            v => started(v) && m60(v) && journal(v) === 0 && order(v) === 0,
-            opsLoc('^Cupboard$', '^Search$', { tile: tile(2476, 3465, 1) }),
-            F(6),
-        ),
-        locOp(
-            'cupboard-open',
-            '^Cupboard$',
-            '^Open$',
-            undefined,
-            v => started(v) && m60(v) && journal(v) === 0 && order(v) === 0 && atSpot(v, CUPBOARD, 3),
-            F(6),
-            { tile: tile(2476, 3465, 1) },
-        ),
-        // --- stages 30-60 ---
-        ...visit('charlie-prisoner', CHARLIE, 3, v => started(v) && m50(v) && !m60(v) && journal(v) === 0, charlieTalk),
-        ...visit(
-            'king-prisoner',
-            KING,
-            5,
-            v => started(v) && m40(v) && !m50(v) && journal(v) === 0,
-            talksTo({ npc: king }),
-        ),
-        ...visit(
-            'glough-told',
-            GLOUGH,
-            4,
-            v => started(v) && m30(v) && !m40(v) && journal(v) === 0,
-            talksTo({ npc: '^Glough$' }),
-        ),
-        ...visit(
-            'translate',
-            KING,
-            5,
-            v => started(v) && scroll(v) > 0 && !m30(v) && bark(v) === 0,
-            talksTo({ npc: king }, [
-                'I think so',
-                'None of the above',
-                'None of the above',
-                'A man came',
-                'I gave the man',
-                'Daconia rocks will kill',
-            ]),
-        ),
-        ...visit('hazelmere', HAZELMERE, 4, v => started(v) && bark(v) > 0, talksTo({ npc: '^Hazelmere$' })),
         // --- the start ---
-        dialog('king-help', v => v.quest(ID) === 'none' && kfollow(v) && dialogOpen(v), F(6), {
-            choices: ['happy to help'],
-        }),
-        // The King walks to the trapdoor first: wait for the conversation to reopen below.
-        dialog('king-start-gap', v => v.quest(ID) === 'none' && kfollow(v) && !inDungeon(v) && !dialogOpen(v), F(12)),
+        stage(
+            fresh,
+            cont('king-help', [kfollow, dialogOpen], { skip: 6, ch: ['happy to help'] }),
+            // The King walks to the trapdoor first: wait for the conversation to reopen below.
+            cont('king-start-gap', [kfollow, not(inDungeon), not(dialogOpen)], { skip: 12 }),
+        ),
         // The King's script walks the bot back up the trapdoor after the start: wait for it.
-        dialog('king-up-gap', v => started(v) && bark(v) > 0 && inDungeon(v), F(12)),
-        // The conversation runs on below the tree once the King has walked down; talking again reopens it.
-        talkTo('king-help-talk', { npc: king }, v => v.quest(ID) === 'none' && kfollow(v) && inDungeon(v), F(6), {
-            choices: ['happy to help'],
-        }),
-        ...visit(
-            'king-start',
-            KING,
-            5,
-            v => v.quest(ID) === 'none' && !kfollow(v),
-            talksTo({ npc: king }, ['worried']),
+        cont('king-up-gap', [on, bark.some, inDungeon], { skip: 12 }),
+        stage(
+            fresh,
+            // The conversation runs on below the tree once the King has walked down; talking again reopens it.
+            talk('king-help-talk', { npc: '^King Narnode Shareen$' }, [kfollow, inDungeon], {
+                skip: 6,
+                ch: ['happy to help'],
+            }),
+            visit('king-start', KING, 5, not(kfollow), king(['worried'])),
         ),
     ],
-    until: v => done(v) && !inDungeon(v),
     // The quest tab, the story markers and the quest items held; searching and walking cycles do not count.
-    progress: v =>
-        progressFlags(v, ID, [
-            ...[m30, m40, m50, m60, m80, m100, m110, m130, m150].map((m, i) => [`m${i}`, m] as const),
-            ['bark', s => bark(s) > 0],
-            ['scroll', s => scroll(s) > 0],
-            ['journal', s => journal(s) > 0],
-            ['order', s => order(s) > 0],
-            ['key', s => key(s) > 0],
-            ['plans', s => plans(s) > 0],
-            ['twigs', s => twigs(s) > 0],
-            ['rock', s => rock(s) > 0],
-        ]),
+    flags: {
+        ...Object.fromEntries([m30, m40, m50, m60, m80, m100, m110, m130, m150].map((m, i) => [`m${i}`, m])),
+        bark: bark.some,
+        scroll: scroll.some,
+        journal: journal.some,
+        order: order.some,
+        key: key.some,
+        plans: plans.some,
+        twigs: twigs.some,
+        rock: rock.some,
+    },
 });
