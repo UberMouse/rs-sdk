@@ -179,6 +179,9 @@ export function unsuppliedItems(def: PlanDef, source?: string): string[] {
 // Coins: a plan that buys is held to a price, since coins have no producer a name can show. The price comes from the
 // shop's page in wiki/shops (generated game data), by the shopkeeper's name.
 
+/** Buys totalling less than this are not warned: a few gp is a quest's pocket change, not a supply to plan. */
+export const COINS_WARN_MIN_GP = 100;
+
 /** What `npc` (lower-case) asks for `item` (lower-case), in gp, or undefined when no shop page says. */
 export type PriceOf = (npc: string, item: string) => number | undefined;
 
@@ -231,7 +234,8 @@ const withdrawnCoins = (phase: Phase): number =>
           }, 0);
 
 /**
- * The `unsupplied-item` warning for Coins: the plan's shop phases ask more than anything covers. Covered is coins
+ * The `unsupplied-item` warning for Coins: the plan's shop phases ask at least COINS_WARN_MIN_GP gp, more than
+ * anything covers. Covered is coins
  * declared (`needs`, `bankNeeds`, `kit` of Coins with a count of at least the price, or none), a `requires` label that
  * names coins, a phase that earns them (thieving, a sale, Coins looted or picked up), or a bank phase that withdraws
  * at least the price: a withdrawal asks for it, and only a declared `bankNeeds` knows the bank holds it, so a plan
@@ -255,7 +259,7 @@ export function unsuppliedCoins(def: PlanDef, priceOf: PriceOf = wikiPrice): str
             lines.push(`${b.item} x${Number(b.count) || 1} from ${npc} costs ${cost} (phase "${phase.name}")`);
         }
     }
-    if (total === 0) return [];
+    if (total < COINS_WARN_MIN_GP) return [];
     const declared = [...(def.needs ?? []), ...(def.bankNeeds ?? []), ...(def.kit ?? [])].filter(n =>
         covers(n, 'coins'),
     );

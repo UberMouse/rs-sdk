@@ -56,7 +56,7 @@ import {
 import { digestHead, loadHistory as loadRunHistory, readEvents } from '../lib/live-watchdog';
 import { accountOfPack, legEstimator, type LegEstimator } from '../lib/detour';
 import { digest } from '../lib/run-efficiency';
-import { methodRateOf } from '../lib/method-rate';
+import { startRateOf as rateOf } from '../lib/method-rate';
 import { PLAN_LOG, readCmdline } from '../lib/run-logs';
 import { claimPidfile, DEFAULT_INVOKER, pidPath, releasePidfile, stopWatchdog } from './lib/watchdog-pid';
 import { claimSeen } from './lib/watchdog-seen';
@@ -203,12 +203,6 @@ const estimate = legEstimator(() => accountOfPack(pack));
 const estimateFor = (events: LogEvent[]): LegEstimator => {
     pack = (events.findLast(e => e.type === 'select' && e.inventory)?.inventory as Record<string, number>) ?? {};
     return estimate;
-};
-
-/** The method rate of the run's `start` event, for the `lowrate` and `crowded` signals. */
-const rateOf = (events: LogEvent[]) => {
-    const methodRate = methodRateOf(String(events.find(e => e.type === 'start')?.method ?? '') || undefined);
-    return methodRate ? { methodRate } : {};
 };
 
 /** The bot's live or crashed plan run checked, or null when it has neither. */

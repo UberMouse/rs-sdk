@@ -11,6 +11,9 @@ export default definePlan({
     description: 'Steel axe, normal trees to WC 15, Draynor oaks (logs dropped) to WC 50',
     method: 'oak-draynor-drop',
     requires: { 'combat level 5+': v => (v.state.player?.combatLevel ?? 0) >= 5 },
+    // Bob's Steel axe costs 200 gp, carried: the plan has no bank phase. A run that holds an axe buys nothing.
+    needs: [{ item: 'Coins', count: 200 }],
+    needsUnless: v => v.inv(/^(?!broken ).* axe$/i) > 0,
     until: v => v.level('Woodcutting') >= 50,
     phases: [
         phase(

@@ -9,6 +9,9 @@ const wornDL = (v: PlanView) => wears(v, /^dragon longsword$/i);
 export default definePlan({
     name: 'buy-dragon-longsword',
     description: 'Buy and wield a Dragon longsword at Jakut, Zanaris.',
+    // Jakut asks 100,000 gp: the bank and pack must hold it until the sword is bought.
+    bankNeeds: [{ item: 'Coins', count: 100000 }],
+    needsUnless: v => v.inv('Dragon longsword') > 0 || wornDL(v),
     until: v => v.runs('bank-end') > 0,
     phases: [
         wear('wear-armour', ['Mithril platebody', 'Mithril platelegs'], v => v.inv('Mithril platebody') > 0, {

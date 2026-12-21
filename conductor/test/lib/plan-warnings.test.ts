@@ -418,6 +418,10 @@ const coinWarnings = (def: PlanDef) => allWarnings(def).filter(w => w.startsWith
 
 describe('planWarnings: unsupplied-item (Coins)', () => {
     const zeke = phase(shopTask, { npc: 'Zeke', buy: [{ item: 'Mithril scimitar', count: 1 }] }, { name: 'scimitar' });
+    const priced = (gp: number) =>
+        unsuppliedCoins(plan({ phases: [zeke] }), (npc, item) =>
+            npc === 'zeke' && item === 'mithril scimitar' ? gp : undefined,
+        );
     const thieve = phase(thievingTask, { target: 'Man', area } as never, { name: 'thieve' });
 
     test('a buy no declaration or earning phase covers is flagged, with the price from the shop page', () => {
@@ -457,10 +461,17 @@ describe('planWarnings: unsupplied-item (Coins)', () => {
         expect(coinWarnings(plan({ phases: [phase(bankTask, withdraw('Pot'), { name: 'b' })] }))).toEqual([]);
     });
 
+    test('a total under 100 gp is not warned, 100 and over is', () => {
+        expect(priced(30)).toEqual([]);
+        expect(priced(99)).toEqual([]);
+        expect(priced(100)).toHaveLength(1);
+        expect(priced(101)).toHaveLength(1);
+    });
+
     test('prices add up over the plan, and an injected price table is read', () => {
         const w = unsuppliedCoins(plan({ phases: [zeke] }), (npc, item) =>
-            npc === 'zeke' && item === 'mithril scimitar' ? 5 : undefined,
+            npc === 'zeke' && item === 'mithril scimitar' ? 150 : undefined,
         );
-        expect(w[0]).toContain('buys 5 gp');
+        expect(w[0]).toContain('buys 150 gp');
     });
 });

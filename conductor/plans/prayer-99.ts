@@ -23,6 +23,7 @@ const flick = { prayers: ['Protect from Melee', 'Ultimate Strength'], flick: 'Pr
 export default definePlan({
     name: 'prayer-99',
     method: 'baby-blue-dragons-taverley',
+    rateSkill: 'Prayer',
     description: 'Prayer from baby blue dragon bones in Taverley Dungeon, food from Falador West',
     kit: [
         { item: 'Dragon longsword' },

@@ -25,6 +25,9 @@ export default definePlan({
     description:
         'Magic 66: Wind Blast with a Staff of air on the Edgeville Dungeon giants; buys staves and death runes in Varrock',
     requires: { 'combat level 5+': v => (v.state.player?.combatLevel ?? 0) >= 5 },
+    // Two Staves of air and fire 1,500 each and 145 Death runes: 7,350 gp, drawn from the bank (the east-bank phase takes 14,000).
+    bankNeeds: [{ item: 'Coins', count: 7350 }],
+    needsUnless: ready,
     until: v => v.level('Magic') >= 66,
     phases: [
         itemOp('wield-staff', '^Staff of air$', '^wield', v => v.inv('Staff of air') > 0 && v.free >= 1 && below(v)),

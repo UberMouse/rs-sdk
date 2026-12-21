@@ -29,6 +29,8 @@ import type { StopCondition } from '../../lib/stop';
 import { defineTask, type Outcome } from '../../lib/task';
 import { countItems, TICK_MS } from '../../lib/util';
 import chopBurnPlan from '../../plans/chop-burn';
+import prayer99 from '../../plans/prayer-99';
+import babyBluesPrayer from '../../plans/baby-blues-prayer';
 import bankTask from '../../tasks/bank';
 import waitTask from '../../tasks/wait';
 import woodcutting from '../../tasks/woodcutting';
@@ -763,6 +765,29 @@ describe('kit', () => {
         const r = await sim(def, { timeline: [w.build()], react });
         expect(r.result.status).toBe('done');
         expect(r.runs[0]!.result.inventoryDelta).toEqual({ Bones: -2 });
+    });
+});
+
+describe('rateSkill', () => {
+    const fails = { never: () => false };
+    test('the start event carries method and rateSkill', async () => {
+        const def = definePlan({
+            name: 'test-plan',
+            method: 'baby-blue-dragons-taverley',
+            rateSkill: 'Prayer',
+            phases: [phase(train, {})],
+            requires: fails,
+        });
+        const r = await sim(def);
+        expect(r.events[0]).toMatchObject({ type: 'start', method: 'baby-blue-dragons-taverley', rateSkill: 'Prayer' });
+    });
+    test('a plan without it records none', async () => {
+        const r = await sim(needs(fails));
+        expect(r.events[0]).not.toHaveProperty('rateSkill');
+    });
+    test('the prayer plans name Prayer', () => {
+        expect(prayer99.rateSkill).toBe('Prayer');
+        expect(babyBluesPrayer.rateSkill).toBe('Prayer');
     });
 });
 

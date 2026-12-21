@@ -163,6 +163,9 @@ export default questSteps(ID, {
     description:
         'Tourist Trap: Shantay shop, pass, Irena, the Mercenary Captain, slave clothes, Al Shabim, Captain Siad plans, dart, Ana in a barrel by cart, winch and cart out, Irena.',
     fails: { max: 3 },
+    // The Shantay shop sells the pass, desert clothes and 2 waterskins for 165 gp, carried; a quest already under way has bought them.
+    needs: [{ item: 'Coins', count: 165 }],
+    needsUnless: v => !fresh(v),
     // The flags, then the place.
     progress: v =>
         `${progressFlags(v, ID, FLAGS)}|${anaZone(v) ? 'ana-zone' : loading(v) ? 'loading' : under(v) ? 'under' : inCamp(v) ? 'camp' : ''}`,

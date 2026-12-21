@@ -77,6 +77,9 @@ export default definePlan({
     description: 'Ranged (best bow and arrows held, rapid style) and Prayer on Taverley baby blue dragons',
     requires: { 'Dusty key': v => v.inv('Dusty key') > 0 || !below(v) },
     // The Excalibur (no shop sells it) is optional: the defend phase continues without it, so it is no bankNeed.
+    // With no arrows anywhere, Lowe's sells a bow (100 gp) and 1,200 Iron arrows (3,600 gp): 3,700 gp. A run holding arrows buys nothing.
+    bankNeeds: [{ item: 'Coins', count: 3700 }],
+    needsUnless: v => held(v, 'Iron arrow') > 0 || held(v, 'Steel arrow') > 0,
     until: v => v.level('Ranged') >= 99,
     phases: [
         phase(

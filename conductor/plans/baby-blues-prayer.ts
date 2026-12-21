@@ -26,6 +26,7 @@ const dragons = (skill: 'Attack' | 'Defence' | 'Strength') => ({
 export default definePlan({
     name: 'baby-blues-prayer',
     method: 'baby-blue-dragons-taverley',
+    rateSkill: 'Prayer',
     description: 'Prayer from baby blue dragon bones in Taverley Dungeon, food from Falador West',
     requires: { 'Dusty key': v => v.inv('Dusty key') > 0 || !below(v) },
     phases: [

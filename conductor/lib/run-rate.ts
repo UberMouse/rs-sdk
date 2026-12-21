@@ -58,9 +58,11 @@ interface Window {
     /** Share of the window's samples with a player near. */
     crowded: number;
     names: string[];
+    /** No progress event fell in this window (the log has a gap): a marker, never rated. */
+    gap?: true;
 }
 
-/** The completed windows of one phase run's progress events, from its first. */
+/** The completed windows of one phase run's progress events, from its first; a window with no event is a `gap` marker. */
 function windows(progress: LogEvent[], skill: string): Window[] {
     const ticks = progress.filter(e => typeof e.tick === 'number');
     if (ticks.length === 0) return [];
@@ -72,7 +74,9 @@ function windows(progress: LogEvent[], skill: string): Window[] {
         const last = upto.at(-1)!;
         if ((ticks.at(-1)!.tick as number) < end) break;
         const span = (last.tick as number) - (at.tick as number);
-        if (span > 0) {
+        // no event in the window, or one that reaches back across a gap (span well over a window): never rated
+        if (span === 0 || span > RATE_WINDOW_TICKS * 1.5) out.push({ xpPerHour: 0, crowded: 0, names: [], gap: true });
+        else {
             const inside = upto.filter(e => (e.tick as number) > (at.tick as number));
             const withPlayer = inside.filter(e => near(e).length > 0);
             out.push({
@@ -100,7 +104,8 @@ export function rateFindings(a: {
     if (!progress.some(e => gainedOf(e, a.rate!.skill) > 0)) return [];
     const last = windows(progress, a.rate.skill).slice(-RATE_WINDOWS);
     const line = (a.rate.xpPerHour * RATE_MIN_PCT) / 100;
-    if (last.length < RATE_WINDOWS || !last.every(w => w.xpPerHour < line)) return [];
+    // a gap in the log is no evidence of a slow rate: both windows must be real, back to back
+    if (last.length < RATE_WINDOWS || last.some(w => w.gap) || !last.every(w => w.xpPerHour < line)) return [];
     const rates = last.map(w => w.xpPerHour);
     const pct = Math.round((Math.max(...rates) / a.rate.xpPerHour) * 100);
     const base = `${a.phase} ${a.rate.skill} ${rates.join(' and ')}/h over the last ${RATE_WINDOWS} windows of ${RATE_WINDOW_TICKS / 150} game-min, at most ${pct}% of method ${a.rate.method}'s measured ${a.rate.xpPerHour}/h (under ${RATE_MIN_PCT}%)`;

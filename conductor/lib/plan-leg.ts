@@ -95,7 +95,7 @@ export async function runPlanLeg(sdk: BotSDK, def: PlanDef, ctx: PlanLegContext)
         warn(`plan ${def.name}: ${w}`);
         log.append({ type: 'warning', plan: def.name, warning: w });
     }
-    const methodRate = methodRateOf(def.method);
+    const methodRate = methodRateOf(def.method, def.rateSkill);
     handles.watchdog = startLiveWatchdog({
         bot,
         planFile: log.logFile,

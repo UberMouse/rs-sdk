@@ -317,6 +317,12 @@ export interface PlanDef {
      * mines) names none, as its whole-run XP/hr measures another activity.
      */
     method?: string;
+    /**
+     * The skill (display name, e.g. 'Prayer') the plan's goal trains, which the run watchdog's `lowrate` signal holds to
+     * the `method`'s measured XP/h for that skill. Default the method's own skill: name it when the goal is another
+     * skill of a method that trains several (baby blue dragons are an `attack` method; prayer-99 is Prayer).
+     */
+    rateSkill?: string;
 }
 
 /** A plan result's `params`: each phase's task and params. */
@@ -565,6 +571,7 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
         plan: def.name,
         bot: botName,
         ...(def.method && { method: def.method }),
+        ...(def.method && def.rateSkill && { rateSkill: def.rateSkill }),
         ...tickRateFields(opts.tickRate?.get()),
         phases: params.phases,
         requires: Object.keys(def.requires ?? {}),

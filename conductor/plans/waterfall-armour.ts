@@ -15,9 +15,9 @@ const bought = (v: PlanView) =>
 export default waterfallPlan({
     name: 'waterfall-armour',
     gear: ['Mithril scimitar', 'Adamant full helm', 'Mithril platebody', 'Mithril platelegs'],
-    // The shopping bill is 12,360 gp (helm 3520, body 5200, legs 2600, scimitar 1040), so the bank must hold 12,400 gp
-    // between pack and bank. Once the gear is bought, or the quest is under way, the gp is spent: no check.
-    bankNeeds: [{ item: 'Coins', count: 12400 }],
+    // The shopping bill is 12,455 gp (helm 3520, body 5200, legs 2600, scimitar 1040, runes 72, rope 23), so the bank must
+    // hold 12,455 gp between pack and bank. Once the gear is bought, or the quest is under way, the gp is spent: no check.
+    bankNeeds: [{ item: 'Coins', count: 12455 }],
     needsUnless: v => bought(v) || v.quest(Q) !== 'none',
     gearBought: bought,
     itemTags: true,

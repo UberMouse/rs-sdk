@@ -15,6 +15,9 @@ export default definePlan({
     name: 'fm-wc-99',
     description: 'Firemaking 1-99 (Lumbridge trees, Draynor willows), then oaks to Woodcutting 99.',
     requires: { 'combat level 45+': v => (v.state.player?.combatLevel ?? 0) >= 45 },
+    // The kit costs 201 gp (Steel axe 200, Tinderbox 1); a run that holds it already buys nothing.
+    bankNeeds: [{ item: 'Coins', count: 201 }],
+    needsUnless: kit,
     until: v => v.level('Firemaking') >= 99 && v.level('Woodcutting') >= 99,
     phases: [
         phase(
