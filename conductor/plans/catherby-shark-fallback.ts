@@ -30,7 +30,12 @@ export default definePlan({
                 ],
             },
         ),
-        bankAt('prep', bankArea, { keep: ['Coins'], take: [upTo('Harpoon', 1)] }, v => v.runs('prep') === 0),
+        bankAt(
+            'prep',
+            bankArea,
+            { keep: ['Coins'], take: [upTo('Harpoon', 1), upTo('Coins', 2000)] },
+            v => v.runs('prep') === 0,
+        ),
         buy(
             'buy-harpoon',
             'Harry',
