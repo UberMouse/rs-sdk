@@ -34,7 +34,9 @@ const Params = z.object({
             .number()
             .int()
             .optional()
-            .describe("The floor; defaults to the bot's own (0 across the surface/underground divide)."),
+            .describe(
+                "The floor. Default: the bot's own at the run's first walk there; 0 across the surface/underground divide, or from an upper floor with no way there when the ground has one.",
+            ),
     }).describe('The destination.'),
     met: z
         .array(z.string())

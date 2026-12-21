@@ -202,6 +202,10 @@ describe('methodRuns at another tick length', () => {
         expect(formatMethodRuns([one]).join('\n')).toContain('1 more run left out: tick length not measured');
         const all = methodRuns(input({ results: mark(r => plans.includes(r)) }))[0]!;
         expect(all).toMatchObject({ runs: 0, unmeasuredTickRuns: 2 });
+        expect(formatMethodRuns([all])).toEqual([
+            `${all.method} (plans: ${all.plans.join(', ')})`,
+            '  2 runs left out: tick length not measured',
+        ]);
         expect(methodRuns(input())[0]!.unmeasuredTickRuns).toBeUndefined();
     });
 });

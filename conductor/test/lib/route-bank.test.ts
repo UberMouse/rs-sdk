@@ -86,7 +86,8 @@ describe('openRouteBank', () => {
         if ('bank' in opened) return;
         expect(opened.status).toBe('failed');
         expect(opened.reason).toStartWith('bank open: operate: cannot open bank (timeout)');
-        expect(bankOpenStopped('r', 'tester', opened, 200)).toEqual({
+        expect(bankOpenStopped('r', 'tester', opened, { tickMsUnknown: true })).toMatchObject({ tickMsUnknown: true });
+        expect(bankOpenStopped('r', 'tester', opened, { tickMs: 200 })).toEqual({
             task: 'route:r',
             status: 'failed',
             bot: 'tester',

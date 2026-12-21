@@ -7,8 +7,8 @@
 // idle is the wall time between one run's end and the next one's start, when no run-task drove the bot. Both are
 // converted to 400 ms game hours (lib/tick-rate.ts), so the figures of runs at different tick lengths add up; wall
 // hours are reported beside them with the tick lengths they mix (route-runner-design.md, "Measuring the 2x").
-// A run line with no result event (another bot's, or a run cut off before its result) is reported as unresolved; a
-// cut-off run of this bot then counts as idle, which the output says.
+// A run line with no result event (another bot's, or a run cut off before its result), or whose result's tick length
+// was not measured, is reported as unresolved; such a run of this bot then counts as idle, which the output says.
 // The run times here are wall-clock stamps (run ids and durations): bookkeeping of the gaps, never a game decision.
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -16,7 +16,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { REPO_ROOT } from '../lib/env';
 import type { JournalLine } from '../lib/journal';
 import { readResultEvent } from '../lib/runs';
-import { gameMs, tickMsOf, tickRateFields } from '../lib/tick-rate';
+import { gameMs, tickMsOf, tickRateOf } from '../lib/tick-rate';
 import { errMessage } from '../lib/util';
 
 /** What a run's result event says of its time: how long it ran, at which tick length (none: 400 ms, unless it was not measured). */
@@ -65,8 +65,9 @@ export interface PaceReport {
     /** Per tick length, shortest first. */
     tickMix: TickMix[];
     /**
-     * `run` lines left out: no run id in their result, or no result event for the id (another bot's run, or one cut off
-     * before its result). A left-out run of this bot still took wall time, which then counts in the idle gap around it.
+     * `run` lines left out: no run id in their result, no result event for the id (another bot's run, or one cut off
+     * before its result), or a result whose tick length was not measured. A left-out run of this bot still took wall
+     * time, which then counts in the idle gap around it.
      */
     unresolved: number;
 }
@@ -178,7 +179,7 @@ const h = (n: number) => `${n.toFixed(2)} h`;
 /** The report as the CLI prints it: the three figures, the tick mix, then the `top` largest idle gaps. */
 export function formatPace(r: PaceReport, top: number): string {
     const out = [
-        `runs: ${r.runs}${r.unresolved ? ` (${r.unresolved} run lines unresolved: idle may include these runs)` : ''}`,
+        `runs: ${r.runs}${r.unresolved ? ` (${r.unresolved} run lines unresolved (no result or tick length): idle may include these runs)` : ''}`,
         `work: ${h(r.workGameHours)} game (400 ms)`,
         `idle: ${h(r.idleGameHours)} game (400 ms) over ${r.idle.length} gaps`,
         `wall: ${h(r.wallHours)} first run start to last run end`,
@@ -250,7 +251,7 @@ if (import.meta.main) {
                 const tickMs = tickMsOf(e);
                 results.set(id, {
                     durationMs: e.durationMs,
-                    ...tickRateFields(tickMs === undefined ? { tickMsUnknown: true } : { tickMs }),
+                    ...tickRateOf(tickMs),
                 });
             }
         }

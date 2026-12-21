@@ -191,7 +191,7 @@ describe('pace.ts CLI', () => {
         expect(text).toContain('idle: 0.75 h game');
         expect(text).toContain('wall: 2.50 h');
         expect(text).toContain('plan:a -> plan:b');
-        expect(text).toContain('1 run lines unresolved: idle may include these runs');
+        expect(text).toContain('1 run lines unresolved (no result or tick length): idle may include these runs');
     });
 
     test('no journal prints zeros', () => {

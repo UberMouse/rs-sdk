@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import type { BotWorldState } from '../../sdk/types';
 import { EmptyRecordingError, parseRecording, type Rec, recordingFile, StateDecoder } from '../core/drivers/recording';
 import { REPO_ROOT } from './env';
-import { tickMsOf, tickRateFields } from './tick-rate';
+import { tickMsOf, tickRateOf } from './tick-rate';
 import type { TaskResult, TaskStatus } from './task';
 import { errMessage } from './util';
 
@@ -179,9 +179,8 @@ export function foldRoutes(results: TimedResult[]): TimedResult[] {
     return [...runs.entries()].map(([runId, { name, first, legs }]) => {
         legs.sort((a, b) => a.t - b.t);
         const last = legs.at(-1) ?? first;
-        // every leg's wall time scaled to the first leg's tick length: one process on one server shares one, but a
-        // sum in game time holds either way
-        // (a leg that could not measure it ran at the others')
+        // Every leg's wall time is scaled to the first measured leg's tick length, so their sum holds in game time; a
+        // leg that could not measure it ran at the others'.
         const tickMs = legs.map(tickMsOf).find(ms => ms !== undefined);
         const xpGained: Record<string, number> = {};
         const levelsGained: TaskResult['levelsGained'] = {};
@@ -198,7 +197,7 @@ export function foldRoutes(results: TimedResult[]): TimedResult[] {
             ...routeOutcome(last),
             params: {},
             durationMs: legs.reduce((sum, l) => sum + (l.durationMs * (tickMs ?? 1)) / (tickMsOf(l) ?? tickMs ?? 1), 0),
-            ...tickRateFields(tickMs === undefined ? { tickMsUnknown: true } : { tickMs }),
+            ...tickRateOf(tickMs),
             loops: legs.reduce((sum, l) => sum + (l.loops ?? 0), 0),
             stepRuns: {},
             lastStep: null,

@@ -4,6 +4,9 @@ import {
     gameHours,
     gameMs,
     knownTickRate,
+    MEASURE_FAILURE_SLEEP_MS,
+    MEASURE_MAX_FAILURES,
+    MEASURE_MAX_REQUEST_MS,
     logTickMs,
     measureTickMs,
     startTickRate,
@@ -189,6 +192,35 @@ describe('tick-rate normalisation', () => {
         expect(calls).toBe(5);
     });
 
+    test('measureTickMs gives up on a slow gateway once its requests have taken MEASURE_MAX_REQUEST_MS', async () => {
+        let t = 0;
+        let calls = 0;
+        const ms = await measureTickMs('http://x', 'a', {
+            fetch: async () => {
+                calls++;
+                t += 1500;
+                return { ok: true, json: async () => ({ bots: { a: { inGame: true, tick: 7 } } }) };
+            },
+            now: () => t,
+            sleep: async n => {
+                t += n;
+            },
+        });
+        expect(ms).toBeNull();
+        expect(calls).toBe(Math.ceil(MEASURE_MAX_REQUEST_MS / 1500));
+    });
+
+    test('measureTickMs sleeps longer after a failed poll', async () => {
+        const sleeps: number[] = [];
+        await measureTickMs('http://x', 'a', {
+            fetch: async () => {
+                throw new Error('down');
+            },
+            sleep: async n => void sleeps.push(n),
+        });
+        expect(sleeps).toEqual(Array(MEASURE_MAX_FAILURES - 1).fill(MEASURE_FAILURE_SLEEP_MS));
+    });
+
     test('measureTickMs starts over when the client restarts and its counter rewinds', async () => {
         let t = 0;
         const ms = await measureTickMs('http://x', 'a', {
@@ -250,7 +282,7 @@ describe("a log's tick length is in its start event or its tick-rate event", () 
     });
 
     // As conductor4w5's herblore-loop recorded its 100 ms run (2026-12-21T21-05-50-639Z), and as a run says it now.
-    for (const flag of [{ tickMs: 400, tickMsAssumed: true }, { tickMsUnknown: true }]) {
+    for (const flag of [{ tickMs: 400, tickMsAssumed: true as const }, { tickMsUnknown: true as const }]) {
         test(`not measured (${JSON.stringify(flag)}): the finished phase runs show it, else it is unknown`, () => {
             const rate = { type: 'tick-rate', ...flag };
             const ends = [

@@ -640,6 +640,25 @@ describe('runRoute with runPlan', () => {
         });
     }
 
+    test('an unmeasured tick length is said on the RESULT and on every status', async () => {
+        const updates: RouteStatusUpdate[] = [];
+        const driver = new TimelineDriver([BASE.build()], { react: addLog });
+        const route = defineRoute({
+            name: 'r',
+            legs: [{ name: 'two', plan: 'chop-forever', until: v => v.inv('Logs') >= 2 }],
+        });
+        const r = await runRoute(route, {
+            ...realDeps(driver),
+            tickMsUnknown: true,
+            writeStatus: u => void updates.push(u),
+        });
+        expect(r.tickMsUnknown).toBe(true);
+        expect('tickMs' in r).toBe(false);
+        expect(updates.length).toBeGreaterThan(0);
+        expect(updates.every(u => u.tickMsUnknown === true)).toBe(true);
+        expect(routeEndStatus(r, null).tickMsUnknown).toBe(true);
+    });
+
     test('the RESULT has the shape of the design block', async () => {
         const driver = new TimelineDriver([BASE.build()], { react: addLog });
         const route = defineRoute({
@@ -1453,7 +1472,7 @@ describe('repeatFailureBlock', () => {
     test('the refusal before runRoute is the RESULT runRoute gives: no rows, no ticks', async () => {
         const legs: Leg[] = [{ name: 'b', plan: 'p', until: () => false }];
         const route = defineRoute({ name: 'r', legs });
-        const pre = repeatRefusal(route, 'tester', block(legs)!, 200);
+        const pre = repeatRefusal(route, 'tester', block(legs)!, { tickMs: 200 });
         const s = scripted(
             BASE.build(),
             {},

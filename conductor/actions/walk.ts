@@ -84,8 +84,8 @@ export const GATE_OUT_TICKS = GATE_OUT_ATTEMPTS * GATE_ATTEMPT_TICKS;
 
 /**
  * Walks to within `tolerance` tiles of (x, z), opening the doors and gates on the way. The way is planned over the
- * world index's graph (walkRoute): when it changes plane (`opts.level`, or across the surface/underground divide at
- * z >= 6400) the walk goes to the staircase or ladder of lib/connectors.ts that leads there and climbs it (`climb`);
+ * world index's graph (walkRoute): when it changes plane (to the destination's level, `WalkOptions.level` or its
+ * default) the walk goes to the staircase or ladder of lib/connectors.ts that leads there and climbs it (`climb`);
  * when it is shorter through a move (a scripted move, a teleport, a shortcut, a gate jump) the walk goes to the
  * move's approach and makes it (`cross`); when a move needs an obj the bot does not carry and the bank holds one
  * (ActionContext.bank) it may go to a bank first; and after each it plans again from where it landed. A way with no

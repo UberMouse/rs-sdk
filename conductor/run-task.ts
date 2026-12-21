@@ -230,7 +230,7 @@ function routeEnd(reason: string, killed: boolean, current?: { run: LegRun; resu
         task: routeTask(),
         status: 'stopped',
         bot: botName,
-        ...(tick.tickMs !== undefined && { tickMs: tick.tickMs }),
+        ...tick,
         stop: { kind: 'killed', leg: null, reason, resume: RESUME },
         legs: [],
         ticks: 0,
@@ -793,7 +793,7 @@ async function runRouteJob(
             },
         });
         if (block) {
-            r.result = repeatRefusal(r.def, botName, block, rate.get()?.tickMs);
+            r.result = repeatRefusal(r.def, botName, block, rate.get());
             return;
         }
     }
@@ -801,7 +801,7 @@ async function runRouteJob(
     if (routeReadsBank(r.def, routeView(first, null), args.from)) {
         const opened = await openBankOnce(sdk, rate, safe);
         if (!('bank' in opened)) {
-            r.result = bankOpenStopped(r.def.name, botName, opened, rate.get()?.tickMs);
+            r.result = bankOpenStopped(r.def.name, botName, opened, rate.get());
             return;
         }
         bank = opened.bank;
@@ -872,6 +872,9 @@ async function runRouteJob(
             bot: botName,
             get tickMs() {
                 return rate.get()?.tickMs;
+            },
+            get tickMsUnknown() {
+                return rate.get()?.tickMsUnknown;
             },
             stops,
             ...(args.from !== undefined && { from: args.from }),

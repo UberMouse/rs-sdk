@@ -404,6 +404,14 @@ describe('the level of a destination given without one', () => {
         expect(w.level).toBe(0);
     });
 
+    test('arriving clears it: the next walk to the tile settles its level anew', async () => {
+        const near = { x: 3222, z: 3227 };
+        const w = await walks(castleGround(), [near, near], { between: upstairs });
+        expect(w.results.map(r => r.ok)).toEqual([true, true]);
+        expect(w.options).toEqual([]);
+        expect(w.level).toBe(1);
+    });
+
     test('another destination is settled anew', async () => {
         const w = await walks(castleGround(), [FAR, { x: LANDING.x + 5, z: LANDING.z }], { between: upstairs });
         expect(w.results[1]!.ok).toBe(true);

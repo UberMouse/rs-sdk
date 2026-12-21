@@ -267,16 +267,18 @@ function planRoute(ctx: ActionContext, s: BotWorldState, dest: Tile, tolerance: 
 
 /** Whether the graph has a way from where the bot stands to `dest`, without a spell or the moves the run gave up on. */
 export function hasWay(ctx: ActionContext, dest: Tile, tolerance: number, met: Iterable<string> = []): boolean {
-    const rec: Learned = {
-        met: new Set(met),
-        spells: false,
-        avoid: avoidedFor(ctx),
-        skipped: new Set(),
-        absent: new Set(),
-        falls: new Map(),
-    };
-    return planRoute(ctx, ctx.state(), dest, tolerance, rec) !== undefined;
+    return planRoute(ctx, ctx.state(), dest, tolerance, newLearned(ctx, met, false)) !== undefined;
 }
+
+/** What a walk has learned as it starts: the caller's tokens and the moves the run gave up on. */
+const newLearned = (ctx: ActionContext, met: Iterable<string>, spells: boolean): Learned => ({
+    met: new Set(met),
+    spells,
+    avoid: avoidedFor(ctx),
+    skipped: new Set(),
+    absent: new Set(),
+    falls: new Map(),
+});
 
 /** Typical ticks a spell teleport takes when it works (the animation and the jump), as priced in a plan; the cast waits at most TELEPORT_WAIT_TICKS. */
 export const SPELL_CAST_TICKS = 5;
@@ -423,14 +425,7 @@ function* walkHops(ctx: ActionContext, dest: Tile, tolerance: number, opts: Walk
     const { maxTicks, reserve, noTime } = walkBudget(ctx, opts, own);
     if (noTime) return noTime;
     const deadline = start.tick + maxTicks;
-    const rec: Learned = {
-        met: new Set(opts.met ?? []),
-        spells: opts.spells === true,
-        avoid: avoidedFor(ctx),
-        skipped: new Set(),
-        absent: new Set(),
-        falls: new Map(),
-    };
+    const rec = newLearned(ctx, opts.met ?? [], opts.spells === true);
     let madeMove = false;
     for (let hop = 0; hop <= MAX_WALK_HOPS; hop++) {
         const s = ctx.state();

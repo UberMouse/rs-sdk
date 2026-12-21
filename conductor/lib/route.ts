@@ -20,6 +20,7 @@ import { checkStops, describeStop, type StopCondition } from './stop';
 import { DIGEST_STOP_KINDS, type StallDigest, stallDigest } from './stall-digest';
 import type { TaskStatus } from './task';
 import type { TimeShareResult } from './time-share';
+import { type TickRate, tickRateFields } from './tick-rate';
 import { errMessage, findSkill, skillXpGained } from './util';
 
 const ROUTE_NAME = /^[a-z0-9-]+$/;
@@ -279,11 +280,10 @@ export type RouteStopKind =
 export type RouteStatus = TaskStatus | 'stopped';
 
 /** The route RESULT: one per process, after every leg's own. */
-export interface RouteResult {
+export interface RouteResult extends TickRate {
     task: string;
     status: RouteStatus;
     bot: string;
-    tickMs?: number;
     stop: {
         kind: RouteStopKind;
         leg: string | null;
@@ -309,7 +309,7 @@ export interface RouteResult {
 }
 
 /** What the route reports at each leg or prep start and end (RouteDeps.writeStatus; lib/route-status.ts writes it). */
-export interface RouteStatusUpdate {
+export interface RouteStatusUpdate extends TickRate {
     route: string;
     /** The leg's index in the route's `legs`; a prep's is its leg's. */
     leg: number;
@@ -320,7 +320,6 @@ export interface RouteStatusUpdate {
     startTick: number;
     /** At its end only. */
     endTick?: number;
-    tickMs?: number;
     /** The tick this update is as of. */
     updatedAtTick: number;
     /** At a leg's end (not a prep's) whose state was read: the account as the later legs name it (lib/fingerprint.ts). */
@@ -331,14 +330,13 @@ export interface RouteStatusUpdate {
  * The route's last status, once its RESULT is out (lib/route-status.ts writes it in place of the leg's): a reader tells
  * a route that has ended, however it ended (a kill included), from one whose leg still reads `running`.
  */
-export interface RouteEndStatus {
+export interface RouteEndStatus extends TickRate {
     route: string;
     routeEnded: RouteStopKind;
     routeStatus: RouteStatus;
     /** The RESULT's `stop.leg` and `stop.reason`. */
     stopLeg: string | null;
     reason: string;
-    tickMs?: number;
     /** The last leg or prep status written before the end, its fingerprint included; null when none ran. */
     lastLeg: RouteStatusUpdate | null;
 }
@@ -350,7 +348,7 @@ export const routeEndStatus = (result: RouteResult, lastLeg: RouteStatusUpdate |
     routeStatus: result.status,
     stopLeg: result.stop.leg,
     reason: result.stop.reason,
-    ...(result.tickMs !== undefined && { tickMs: result.tickMs }),
+    ...tickRateFields(result),
     lastLeg,
 });
 
@@ -427,9 +425,8 @@ export const failureReason = (reason: string): string => reason.replace(/\d+/g, 
 export const REPEAT_RESUME =
     'do not rerun the same command unchanged: fix the plan or task (a changed file gets a fresh try), or rerun with --retry';
 
-export interface RouteDeps {
+export interface RouteDeps extends TickRate {
     bot: string;
-    tickMs?: number;
     /** The plan a `plan` or `draft` leg names, as loaded and linted by the caller (task legs are built here). */
     plan(spec: LegSpec): PlanDef;
     /** The world now. The route reads it through routeView with the bank record it holds (`bank`). */
@@ -635,12 +632,12 @@ export const repeatBlockReason = (b: RepeatBlock): string => repeatReason(b.rows
  * The RESULT of a route refused `repeat-failure` before it started (the CLI's check before the bank open): no leg run,
  * no row, as runRoute's own refusal.
  */
-export function repeatRefusal(route: RouteDef, bot: string, block: RepeatBlock, tickMs?: number): RouteResult {
+export function repeatRefusal(route: RouteDef, bot: string, block: RepeatBlock, rate?: TickRate): RouteResult {
     return {
         task: `route:${route.name}`,
         status: 'failed',
         bot,
-        ...(tickMs !== undefined && { tickMs }),
+        ...tickRateFields(rate),
         stop: { kind: 'repeat-failure', leg: block.leg, reason: repeatBlockReason(block), resume: REPEAT_RESUME },
         legs: [],
         ticks: 0,
@@ -713,7 +710,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         task: `route:${route.name}`,
         status,
         bot: deps.bot,
-        ...(deps.tickMs !== undefined && { tickMs: deps.tickMs }),
+        ...tickRateFields(deps),
         stop: {
             kind,
             leg,
@@ -849,7 +846,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             leg: index,
             legName: name,
             startTick: before,
-            ...(deps.tickMs !== undefined && { tickMs: deps.tickMs }),
+            ...tickRateFields(deps),
         };
         await writeStatus({ ...status, status: 'running', updatedAtTick: before });
         const r = await (lr.prepFor ? deps.runPrep(lr) : deps.runLeg(lr));

@@ -181,7 +181,7 @@ export function startLiveWatchdog(o: LiveWatchdogOptions): LiveWatchdog {
             if (events.some(e => e.type === 'result')) return out;
             const tickMs = logTickMs(events);
             if (at - lastDigestAt < wallMs(every * 60_000, tickMs ?? BASE_TICK_MS)) return out;
-            out.push(digestHead(o.bot, o.leg), ...digest(events, at, at - lastDigestAt, tickMs ?? null));
+            out.push(digestHead(o.bot, o.leg), ...digest(events, at, at - lastDigestAt, tickMs));
             lastDigestAt = at;
             for (const line of out) o.print(line);
             o.log({ type: 'digest', lines: out });

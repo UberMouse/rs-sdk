@@ -342,8 +342,7 @@ function once(): void {
         if (liveRuns.every(r => now - lastDigestAt >= wall(r.c))) {
             for (const { bot, c } of liveRuns) {
                 console.log(digestHead(bot, c.leg));
-                for (const line of digest(c.events, now, now - lastDigestAt, logTickMs(c.events) ?? null))
-                    console.log(line);
+                for (const line of digest(c.events, now, now - lastDigestAt, logTickMs(c.events))) console.log(line);
             }
             process.exit(3);
         }

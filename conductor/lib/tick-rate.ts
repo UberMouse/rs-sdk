@@ -1,20 +1,27 @@
 // The engine's tick length, which the local stack may run faster than upstream's 400 ms
 // (conductor/local/up.sh, NODE_TICKRATE). Every rate and threshold the tools report is in
 // 400 ms game time, so runs at different tick lengths compare; a log with no `tickMs` is a
-// 400 ms run.
+// 400 ms run, unless it says the length was not measured (`tickMsUnknown`, `tickMsAssumed`).
 
 /** The upstream tick length: the unit of "game time" in every figure the tools print. */
 export const BASE_TICK_MS = 400;
 
 /**
- * How often `measureTickMs` reads the counter before it has an estimate, and at most after: a quarter of the tick
- * it sees, so the moments the counter changes are caught to within a fraction of a tick even on a fast engine.
+ * The longest sleep between two of `measureTickMs`'s reads of the counter, and the one used until it has an
+ * estimate; after that it sleeps a quarter of the estimated tick.
  */
 export const MEASURE_POLL_MS = 50;
 /** The shortest poll: a quarter of a 50 ms tick would be 12 ms, a `/status` request every few ms. */
 export const MEASURE_MIN_POLL_MS = 25;
-/** The polls a measurement may take (10 to 20 s): counted, not timed, so a run that blocks the process uses none up. */
+/** The most polls of a measurement: counted, so a run that blocks the process between polls uses none up. */
 export const MEASURE_MAX_POLLS = 400;
+/**
+ * The most time a measurement spends in `/status` requests, so a slow gateway cannot hold a run's result for long.
+ * One request counts STATUS_TIMEOUT_MS at most, so one long block of the process cannot use it up.
+ */
+export const MEASURE_MAX_REQUEST_MS = 10_000;
+/** The sleep after a failed poll, so that a brief gap does not end the measurement. */
+export const MEASURE_FAILURE_SLEEP_MS = 500;
 /** The most a measurement may be off by, as a share of the tick length, from how late it may have seen the counter change. */
 export const MEASURE_MAX_ERROR = 0.025;
 /** Polls failing in a row (no answer, or no bot in game) that end a measurement. */
@@ -73,17 +80,16 @@ export function logTickMs(events: readonly { type: string; tickMs?: unknown }[])
 }
 
 /** Wall-clock milliseconds of a run at `tickMs`, as 400 ms game milliseconds. */
-export const gameMs = (wallMs: number, tickMs: number = BASE_TICK_MS): number => (wallMs * BASE_TICK_MS) / tickMs;
+export const gameMs = (wallMs: number, tickMs: number): number => (wallMs * BASE_TICK_MS) / tickMs;
 
 /** Game hours (400 ms ticks) a run lasted: its wall duration at its tick length; undefined when that is not known. */
-export function gameHours(run: { durationMs: number; tickMs?: number }): number | undefined {
+export function gameHours(run: TickRate & { durationMs: number; tickMsAssumed?: true }): number | undefined {
     const tickMs = tickMsOf(run);
     return tickMs === undefined ? undefined : gameMs(run.durationMs, tickMs) / 3_600_000;
 }
 
 /** Wall-clock milliseconds `gameMsSpan` of 400 ms game time takes at `tickMs` (a watchdog threshold on a log). */
-export const wallMs = (gameMsSpan: number, tickMs: number = BASE_TICK_MS): number =>
-    (gameMsSpan * tickMs) / BASE_TICK_MS;
+export const wallMs = (gameMsSpan: number, tickMs: number): number => (gameMsSpan * tickMs) / BASE_TICK_MS;
 
 /** What a run records of the engine's tick length: `tickMs`, or `tickMsUnknown` when it could not be measured, never a guess. */
 export interface TickRate {
@@ -96,6 +102,10 @@ export const tickRateFields = (r: TickRate | undefined): TickRate => ({
     ...(r?.tickMs !== undefined && { tickMs: r.tickMs }),
     ...(r?.tickMsUnknown && { tickMsUnknown: true as const }),
 });
+
+/** The record of a tick length that is either measured or not known. */
+export const tickRateOf = (tickMs: number | undefined): TickRate =>
+    tickMs === undefined ? { tickMsUnknown: true } : { tickMs };
 
 /**
  * A run's tick rate, which is measured while the run already goes: `get()` is undefined until it is known, `done`
@@ -184,11 +194,11 @@ function estimate(changes: readonly Change[]): { ms: number; error: number } | n
  * changes of a counter over the ticks between them. A change happened some time between the poll before it and the
  * answer that shows it; the measurement goes on until that leaves it at most MEASURE_MAX_ERROR off (2 to 3 s at
  * 400 ms). So a change first seen after the run blocked the process (a plan loading, a route planned: seconds) counts
- * for little, where timing it by when it was seen read 80 to 190 ms for 100 and 200. Polls run every
- * `MEASURE_POLL_MS`, then every quarter of the tick seen so far (at least `MEASURE_MIN_POLL_MS`). `bot`'s own counter
+ * for little. Polls run every `MEASURE_POLL_MS`, then every quarter of the tick seen so far (at least
+ * `MEASURE_MIN_POLL_MS`), and `MEASURE_FAILURE_SLEEP_MS` after a failed one. `bot`'s own counter
  * is used (the client the run drives); one that gave nothing leaves it to any other in-game bot's, as every client of
  * the one engine counts the same ticks. Returns null when no counter gave a measurement within MEASURE_MAX_POLLS or
- * MEASURE_MAX_FAILURES polls failed in a row. This is the one source: the engine has no endpoint for it, and a file
+ * MEASURE_MAX_REQUEST_MS, or before MEASURE_MAX_FAILURES polls failed in a row. This is the one source: the engine has no endpoint for it, and a file
  * up.sh wrote would be stale when the engine is started by hand.
  */
 export async function measureTickMs(webOrigin: string, bot: string, opts: MeasureOptions = {}): Promise<number | null> {
@@ -199,9 +209,16 @@ export async function measureTickMs(webOrigin: string, bot: string, opts: Measur
     let other: number | null = null;
     let pollMs = MEASURE_POLL_MS;
     let failures = 0;
-    for (let poll = 0; poll < MEASURE_MAX_POLLS && failures < MEASURE_MAX_FAILURES; poll++) {
-        if (poll > 0) await sleep(pollMs);
+    let requestMs = 0;
+    for (
+        let poll = 0;
+        poll < MEASURE_MAX_POLLS && requestMs < MEASURE_MAX_REQUEST_MS && failures < MEASURE_MAX_FAILURES;
+        poll++
+    ) {
+        if (poll > 0) await sleep(failures ? MEASURE_FAILURE_SLEEP_MS : pollMs);
+        const asked = now();
         const sample = await sampleTicks(webOrigin, fetcher, now);
+        requestMs += Math.min(now() - asked, STATUS_TIMEOUT_MS);
         if (!sample) {
             failures++;
             continue;

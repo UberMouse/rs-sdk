@@ -6,6 +6,7 @@ import { bankMemory } from './bank-memory';
 import { RESUME, type RouteResult } from './route';
 import type { StopCondition } from './stop';
 import type { TaskResult, TaskStatus } from './task';
+import { type TickRate, tickRateFields } from './tick-rate';
 
 /** The `bank` task's params for an open that moves nothing: every item name in the pack is kept, so none is deposited. */
 export const bankOpenParams = (s: BotWorldState | null): { depositAllExcept: string[] } => ({
@@ -46,13 +47,13 @@ export function bankOpenStopped(
     route: string,
     bot: string,
     open: { status: TaskStatus; reason: string },
-    tickMs?: number,
+    rate?: TickRate,
 ): RouteResult {
     return {
         task: `route:${route}`,
         status: open.status,
         bot,
-        ...(tickMs !== undefined && { tickMs }),
+        ...tickRateFields(rate),
         stop: { kind: open.status === 'stuck' ? 'stuck' : 'failed', leg: null, reason: open.reason, resume: RESUME },
         legs: [],
         ticks: 0,

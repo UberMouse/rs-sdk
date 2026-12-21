@@ -862,7 +862,7 @@ const readText = (v: unknown) => (v === null ? 'unknown' : typeof v === 'object'
 const rates = (xp: Record<string, number>, ms: number) =>
     Object.entries(xp)
         .filter(([, n]) => n > 0)
-        .map(([k, n]) => `${k} ${num(Math.round(perHour(n, ms)))}/h`)
+        .map(([k, n]) => `${k} ${ms > 0 ? num(Math.round(perHour(n, ms))) : '—'}/h`)
         .join(', ') || 'no XP';
 
 function highlight(phase: string) {

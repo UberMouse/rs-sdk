@@ -255,7 +255,7 @@ export interface ResultBase {
     partOf?: string;
     /** The engine's tick length in ms (lib/tick-rate.ts), when known. */
     tickMs?: number;
-    /** It could not be measured. */
+    /** The tick length could not be measured; there is no `tickMs`. */
     tickMsUnknown?: true;
 }
 

@@ -455,6 +455,7 @@ const rates = (xpPerHour: Partial<Record<string, number>>): string =>
         .map(([s, n]) => `${s} ${perHour(n!)}`)
         .join(', ');
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
+const unmeasuredLine = (runs: string): string => `  ${runs} left out: tick length not measured`;
 
 /** One run as a row of the per-run table. */
 function runRow(r: MethodRun, toolKind: MethodRuns['toolKind']): string {
@@ -479,19 +480,20 @@ function runRow(r: MethodRun, toolKind: MethodRuns['toolKind']): string {
     return cells.join(' · ');
 }
 
-/** The `--methods` report: a block per method with runs, then one line naming the methods without. */
+/** The `--methods` report: a block per method with runs, measured or not, then one line naming the methods without. */
 export function formatMethodRuns(list: MethodRuns[]): string[] {
     const out: string[] = [];
     const none: string[] = [];
     for (const r of list) {
+        const plans = r.plans.length ? r.plans.join(', ') : 'none';
         if (!r.runs) {
-            none.push(r.method);
+            if (r.unmeasuredTickRuns)
+                out.push(`${r.method} (plans: ${plans})`, unmeasuredLine(plural(r.unmeasuredTickRuns, 'run')));
+            else none.push(r.method);
             continue;
         }
-        const plans = r.plans.length ? r.plans.join(', ') : 'none';
         out.push(`${r.method} (plans: ${plans}) · runs ${r.runs} · ${r.hours.toFixed(2)} h · last ${r.last}`);
-        if (r.unmeasuredTickRuns)
-            out.push(`  ${plural(r.unmeasuredTickRuns, 'more run')} left out: tick length not measured`);
+        if (r.unmeasuredTickRuns) out.push(unmeasuredLine(plural(r.unmeasuredTickRuns, 'more run')));
         if (!r.counted) {
             out.push(`  measured ${rates(r.xpPerHour)}`);
             out.push('  no run recording shows the start levels: no floor, no entry');
