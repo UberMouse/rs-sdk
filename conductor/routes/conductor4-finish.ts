@@ -1,6 +1,7 @@
-// conductor4's road to max (roadmap §Now, the retro #9 ordered route): Prayer, then the superheat block (Magic
-// 66 by Wind Blast, the Magic Guild natures, the iron ore, superheat to Magic and Smithing 99), then Slayer; Herblore is a
-// placeholder until its plan is chosen. Order of Slayer vs Herblore does not change the total (roadmap §Now row 5).
+// conductor4's road to max: Prayer (in progress when the route was written), then the superheat block in the order its
+// gates need: Magic 66 by Wind Blast (the Magic Guild door), the natures, the banked iron ore, then superheat to Magic
+// and Smithing 99. Slayer and Herblore last: neither feeds another leg, so their order does not change the total;
+// Herblore is a placeholder until its plan is chosen.
 //
 // maxTicks: at least twice the leg's measured or modelled duration, in game ticks (each leg says its margin). A rate
 // per hour is converted at 18,000 ticks an hour (200 ms ticks, the faster engine rate), which over-counts the ticks of
@@ -29,11 +30,8 @@ const XP_PER_CAST = 1325;
 const castsSince66 = (v: PlanView) =>
     Math.max(0, Math.floor(((findSkill(v.state, 'Magic')?.experience ?? 0) - xpForLevel(66)) / XP_PER_CAST));
 
-/** The superheat leg's goal: past it the natures and ore legs are done whatever stock is left. */
-const superheatDone = (v: PlanView) => v.level('Magic') >= 99 && v.level('Smithing') >= 99;
-
 /** The level each level-goal leg ends on (routes.test.ts checks them against the roadmap's §Max route rows). */
-export const LEVEL_GOALS: Record<string, Record<string, number>> = {
+export const LEVEL_GOALS: Record<string, Readonly<Record<string, number>>> = {
     'prayer-to-99': { Prayer: 99 },
     'magic-to-66-blast': { Magic: 66 },
     'superheat-magic-smithing-99': { Magic: 99, Smithing: 99 },
@@ -41,20 +39,29 @@ export const LEVEL_GOALS: Record<string, Record<string, number>> = {
     'herblore-to-99': { Herblore: 99 },
 };
 
+/** A level leg's until: every skill of its LEVEL_GOALS row at its level. */
+const reached =
+    (leg: string) =>
+    (v: PlanView): boolean =>
+        Object.entries(LEVEL_GOALS[leg]!).every(([skill, n]) => v.level(skill) >= n);
+
+/** The superheat leg's goal: past it the natures and ore legs are done whatever stock is left. */
+const superheatDone = reached('superheat-magic-smithing-99');
+
 export default defineRoute({
     name: 'conductor4-finish',
     legs: [
         {
             name: 'prayer-to-99',
             plan: 'prayer-99',
-            until: v => v.level('Prayer') >= 99,
+            until: reached('prayer-to-99'),
             // 512k Prayer left at ~239k/h (arm A on a worker; roadmap §Now row 3): ~2.1 h
             maxTicks: budget(2.2),
         },
         {
             name: 'magic-to-66-blast',
             plan: 'magic-blast-giants',
-            until: v => v.level('Magic') >= 66,
+            until: reached('magic-to-66-blast'),
             // the author measured Magic 45 -> 66 in 1,145 ticks (roadmap §Now row 2); a small leg, so 4x
             maxTicks: 5_000,
         },
@@ -85,14 +92,14 @@ export default defineRoute({
         {
             name: 'slayer-to-99-chaeldar',
             plan: 'slayer-chaeldar',
-            until: v => v.level('Slayer') >= 99,
+            until: reached('slayer-to-99-chaeldar'),
             // 846k Slayer left at ~144k/h (wiki/skills/slayer.md, reworked plan): ~5.9 h
             maxTicks: budget(6),
         },
         {
             name: 'herblore-to-99',
             skip: "herblore plan not written yet; Eadgar's Ruse first per roadmap §Now row 4, and the Edgeville herb loop is unmeasured",
-            until: v => v.level('Herblore') >= 99,
+            until: reached('herblore-to-99'),
         },
     ],
 });
