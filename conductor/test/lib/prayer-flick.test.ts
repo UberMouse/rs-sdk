@@ -1,7 +1,14 @@
 import { describe, expect, test } from 'bun:test';
 import type { GuardOutcome } from '../../core/interpret';
-import type { Op } from '../../core/op';
-import { FLICK_PERIOD_TICKS, FLICK_SETTLE_TICKS, flickInFlight, prayerFlickGuard } from '../../lib/prayer-flick';
+import { type Op, ticks } from '../../core/op';
+import {
+    FLICK_PERIOD_TICKS,
+    FLICK_SETTLE_TICKS,
+    flickInFlight,
+    prayerFlickGuard,
+    withoutReattack,
+    withRetake,
+} from '../../lib/prayer-flick';
 import type { GuardRun } from '../../lib/interrupts';
 import { world } from '../world';
 
@@ -21,8 +28,34 @@ const fire = (g: ReturnType<typeof prayerFlickGuard>, s: ReturnType<typeof withP
     const op = g.run(s, run, g.episode()) as Op<GuardOutcome>;
     for (let r = op.next(); !r.done; r = op.next({ success: true, message: 'ok' })) {
         if (r.value.type === 'send' && r.value.action.type === 'togglePrayer') sent.push(r.value.action.reason);
+        if (r.value.type === 'send' && r.value.action.type === 'interactNpc')
+            sent.push(`attack ${r.value.action.npcIndex}`);
+        if (r.value.type === 'send' && r.value.action.type === 'pickupItem') sent.push(`take ${r.value.action.itemId}`);
     }
     return sent;
+};
+
+const fighting = (tick: number, on: number[]) => {
+    const w = world()
+        .tick(tick)
+        .npcBeside('Hill giant', { index: 7, options: ['Attack'] })
+        .fighting(7)
+        .build();
+    return {
+        ...w,
+        prayers: { ...w.prayers, activePrayers: Array.from({ length: 15 }, (_, i) => on.includes(i)) },
+    };
+};
+
+const base = () =>
+    world()
+        .tick(3)
+        .npcBeside('Hill giant', { index: 7, options: ['Attack'] });
+
+/** The built world with Protect from Melee on. */
+const prayed = (w: { build(): ReturnType<typeof withPrayer> }) => {
+    const s = w.build();
+    return { ...s, prayers: { ...s.prayers, activePrayers: Array.from({ length: 15 }, (_, i) => i === MELEE) } };
 };
 
 describe('prayerFlickGuard', () => {
@@ -102,6 +135,99 @@ describe('prayerFlickGuard', () => {
         expect(prayerFlickGuard(['Protect from Melee', 'Ultimate Strength'], {}).when(withPrayers(3, []), run)).toBe(
             false,
         );
+    });
+
+    test('ends the flick with the attack op on the NPC being fought, after every prayer click', () => {
+        expect(fire(prayerFlickGuard('Protect from Melee', {}), fighting(3, [MELEE]))).toEqual([
+            'Protect from Melee flick off',
+            'Protect from Melee flick on',
+            'attack 7',
+        ]);
+        // The protection and one more prayer: four clicks and the attack are the five packets the server takes in a tick.
+        const sent = fire(
+            prayerFlickGuard(['Protect from Melee', 'Ultimate Strength'], {}),
+            fighting(3, [MELEE, ULTIMATE]),
+        );
+        expect(sent).toHaveLength(5);
+        expect(sent.at(-1)).toBe('attack 7');
+    });
+
+    test('three prayers are six clicks and the attack, the attack last: seven sends', () => {
+        const sent = fire(
+            prayerFlickGuard(['Protect from Melee', 'Ultimate Strength', 'Incredible Reflexes'], {}),
+            fighting(3, [MELEE, ULTIMATE, INCREDIBLE]),
+        );
+        expect(sent).toHaveLength(7);
+        expect(sent.at(-1)).toBe('attack 7');
+    });
+
+    test('sends no attack at a dying NPC, out of combat, or with reattack off', () => {
+        const flickOnly = ['Protect from Melee flick off', 'Protect from Melee flick on'];
+        const dying = world()
+            .tick(3)
+            .npcBeside('Hill giant', { index: 7, options: ['Attack'], healthPercent: 0 })
+            .fighting(7);
+        expect(fire(prayerFlickGuard('Protect from Melee', {}), prayed(dying))).toEqual(flickOnly);
+        const s = prayed(base().fighting(7));
+        const idle = { ...s, player: { ...s.player!, combat: { ...s.player!.combat, inCombat: false } } };
+        expect(fire(prayerFlickGuard('Protect from Melee', {}), idle)).toEqual(flickOnly);
+        expect(fire(prayerFlickGuard('Protect from Melee', {}, undefined, { reattack: () => false }), s)).toEqual(
+            flickOnly,
+        );
+    });
+
+    test('sends no attack when the bot targets no NPC, or the target is out of view or has no attack option', () => {
+        const flickOnly = ['Protect from Melee flick off', 'Protect from Melee flick on'];
+        expect(fire(prayerFlickGuard('Protect from Melee', {}), prayed(base()))).toEqual(flickOnly);
+        expect(fire(prayerFlickGuard('Protect from Melee', {}), prayed(base().fighting(8)))).toEqual(flickOnly);
+        expect(
+            fire(
+                prayerFlickGuard('Protect from Melee', {}),
+                prayed(
+                    world()
+                        .tick(3)
+                        .npcBeside('Guard', { index: 7, options: ['Talk-to'] })
+                        .fighting(7),
+                ),
+            ),
+        ).toEqual(flickOnly);
+    });
+
+    test('sends only the clicks while a walk runs under withoutReattack, and attacks again once it ends', () => {
+        const key = {};
+        const g = prayerFlickGuard('Protect from Melee', key);
+        const walk = withoutReattack(
+            key,
+            (function* (): Op<void> {
+                yield* ticks(10);
+            })(),
+        );
+        walk.next();
+        expect(fire(g, fighting(3, [MELEE]))).toEqual(['Protect from Melee flick off', 'Protect from Melee flick on']);
+        walk.return();
+        expect(fire(g, fighting(6, [MELEE])).at(-1)).toBe('attack 7');
+    });
+
+    test('sends a pending take again instead of the attack while its item lies there, and attacks once it ends', () => {
+        const key = {};
+        const g = prayerFlickGuard('Protect from Melee', key);
+        const at = (s: ReturnType<typeof fighting>, there: boolean) => ({
+            ...s,
+            groundItems: there ? [{ id: 526, name: 'Bones', count: 1, x: 10, z: 20, distance: 3 }] : [],
+        });
+        const take = withRetake(
+            key,
+            at(fighting(3, [MELEE]), true).groundItems[0]!,
+            (function* (): Op<void> {
+                yield* ticks(10);
+            })(),
+        );
+        take.next();
+        const flickOnly = ['Protect from Melee flick off', 'Protect from Melee flick on'];
+        expect(fire(g, at(fighting(3, [MELEE]), true))).toEqual([...flickOnly, 'take 526']);
+        expect(fire(g, at(fighting(6, [MELEE]), false))).toEqual(flickOnly);
+        take.return();
+        expect(fire(g, at(fighting(9, [MELEE]), true))).toEqual([...flickOnly, 'attack 7']);
     });
 
     test('a name that is no prayer is refused', () => {

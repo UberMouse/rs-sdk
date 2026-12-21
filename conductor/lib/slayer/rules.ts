@@ -153,7 +153,8 @@ const flickReady = (attack: SlayerSpot['attack'], v: PlanView) => {
 /**
  * Combat flicks a set of prayers at no drain (`flick` the protection, named first, with the rest in `prayers`). The set adds Ultimate
  * Strength (measured on the Tower's bloodveld: +9% Strength XP/h; Incredible Reflexes adds nothing and a third prayer overflows the
- * server's five clicks a tick). The one switch: false leaves the protection alone.
+ * server's five clicks a tick: two prayers are four clicks plus the flick's re-attack op, which keeps the swing at the weapon's
+ * speed, lib/prayer-flick.ts). The one switch: false leaves the protection alone.
  */
 const PRAYER_SET_FLICK = true;
 const ULTIMATE_STRENGTH = { prayer: 'Ultimate Strength', level: 31 };

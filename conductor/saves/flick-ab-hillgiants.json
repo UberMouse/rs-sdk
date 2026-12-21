@@ -1,0 +1,176 @@
+{
+    "name": "flick-ab-hillgiants",
+    "purpose": "Att/Str/Def/HP 99, Prayer 95, worn Dragon longsword, 10 sharks (the combat task refuses gaps without food), in the Edgeville dungeon hill giant cave (3114,9840). Combat 126 so nothing there is aggressive. Used for the prayer-flick A/B (flick off vs old vs new).",
+    "source": {
+        "kind": "generated",
+        "spec": {
+            "position": {
+                "x": 3114,
+                "z": 9840
+            },
+            "skills": {
+                "Attack": 99,
+                "Strength": 99,
+                "Defence": 99,
+                "Hitpoints": 99,
+                "Prayer": 95
+            },
+            "inventory": [
+                {
+                    "id": 385,
+                    "count": 1
+                },
+                {
+                    "id": 385,
+                    "count": 1
+                },
+                {
+                    "id": 385,
+                    "count": 1
+                },
+                {
+                    "id": 385,
+                    "count": 1
+                },
+                {
+                    "id": 385,
+                    "count": 1
+                },
+                {
+                    "id": 385,
+                    "count": 1
+                },
+                {
+                    "id": 385,
+                    "count": 1
+                },
+                {
+                    "id": 385,
+                    "count": 1
+                },
+                {
+                    "id": 385,
+                    "count": 1
+                },
+                {
+                    "id": 385,
+                    "count": 1
+                }
+            ],
+            "equipment": [
+                {
+                    "id": 1305,
+                    "count": 1,
+                    "slot": 3
+                }
+            ]
+        }
+    },
+    "sha1": "09193431680c4205bc487cf26f093a58e9b34914",
+    "createdAt": "2026-12-21T20:12:51.287Z",
+    "saveVersion": 6,
+    "summary": {
+        "position": {
+            "x": 3114,
+            "z": 9840,
+            "level": 0
+        },
+        "levels": {
+            "Attack": 99,
+            "Defence": 99,
+            "Strength": 99,
+            "Hitpoints": 99,
+            "Prayer": 95
+        },
+        "inventory": [
+            {
+                "id": 385,
+                "name": "shark",
+                "count": 1
+            },
+            {
+                "id": 385,
+                "name": "shark",
+                "count": 1
+            },
+            {
+                "id": 385,
+                "name": "shark",
+                "count": 1
+            },
+            {
+                "id": 385,
+                "name": "shark",
+                "count": 1
+            },
+            {
+                "id": 385,
+                "name": "shark",
+                "count": 1
+            },
+            {
+                "id": 385,
+                "name": "shark",
+                "count": 1
+            },
+            {
+                "id": 385,
+                "name": "shark",
+                "count": 1
+            },
+            {
+                "id": 385,
+                "name": "shark",
+                "count": 1
+            },
+            {
+                "id": 385,
+                "name": "shark",
+                "count": 1
+            },
+            {
+                "id": 385,
+                "name": "shark",
+                "count": 1
+            }
+        ],
+        "worn": [
+            {
+                "id": 1305,
+                "name": "dragon_longsword",
+                "count": 1
+            }
+        ],
+        "bank": [],
+        "varps": {
+            "4": -1,
+            "9": -1,
+            "13": -1,
+            "16": -1,
+            "28": -1,
+            "41": -1,
+            "54": -1,
+            "55": -1,
+            "56": -1,
+            "64": -1,
+            "104": -1,
+            "119": -1,
+            "120": -1,
+            "121": -1,
+            "123": -1,
+            "126": -1,
+            "163": -1,
+            "181": -1,
+            "205": -1,
+            "209": -1,
+            "217": -1,
+            "218": -1,
+            "257": -1,
+            "275": -1,
+            "276": -1,
+            "281": 1000,
+            "284": -1
+        },
+        "ironman": null
+    }
+}

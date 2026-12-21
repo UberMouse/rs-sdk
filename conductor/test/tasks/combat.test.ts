@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
+import type { Op } from '../../core/op';
 import { ATTACK_WAIT_TICKS } from '../../actions/attack';
 import { type Effect, TimelineDriver, type TimelineOptions } from '../../core/drivers/timeline';
 import { WALK_MAX_TICKS } from '../../actions/walk';
@@ -3146,5 +3147,73 @@ describe('combat: lootMakeRoom param checks', () => {
             { buryBones: true, lootJunk: ['Bones'] },
         ])
             expect(issue({ ...mode, ...extra }), JSON.stringify(extra)).toContain('`lootJunk` must not name');
+    });
+});
+
+/** Whether the flick of a run with `over` params re-attacks, in a chicken fight at `hp` of 10 with Shrimps held. */
+const retargets = (over: Record<string, unknown>, hp: number) => {
+    const params = { ...PARAMS, prayers: ['Protect from Melee'], flick: 'Protect from Melee', food: ['Shrimps'] };
+    const [guard] = combat.guardsFor!(combat.params.parse({ ...params, eatBelow: 0.8, ...over }));
+    const w = coop.fighting(CHICKEN).player({ hp, maxHp: 10 }).inv('Shrimps', 1).build();
+    const op = guard!.run(prayerTab(w, { active: [MELEE] }), undefined as never, {}) as Op<unknown>;
+    const sent: string[] = [];
+    for (let r = op.next(); !r.done; r = op.next({ success: true, message: 'ok' }))
+        if (r.value.type === 'send') sent.push(r.value.action.type);
+    return sent.includes('interactNpc');
+};
+
+describe('combat: the flick re-attack', () => {
+    const params = { ...PARAMS, prayers: ['Protect from Melee'], flick: 'Protect from Melee', food: ['Shrimps'] };
+
+    test('is sent in a fight, and held back with an eat due or on a Magic run', () => {
+        expect(retargets({}, 10)).toBe(true);
+        expect(retargets({}, 7)).toBe(false);
+        expect(retargets({ skill: 'Magic', spell: 'Wind Strike' }, 10)).toBe(false);
+        // The low-HP guard's eat: food not listed in `food`, or an `eatBelow` under the guard's line.
+        expect(retargets({ food: [] }, 4)).toBe(false);
+        expect(retargets({ eatBelow: 0.2 }, 4)).toBe(false);
+        expect(retargets({ food: [] }, 7)).toBe(true);
+    });
+
+    test('is held back while return-to-area walks the bot out of a fight', async () => {
+        const away = chickenAt(
+            base.player({ at: { x: COOP.x + 20, z: COOP.z } }).inv('Shrimps', 1),
+            COOP.x + 20,
+            COOP.z + 1,
+        ).fighting(CHICKEN);
+        const r = await simulate(combat, {
+            params,
+            timeline: tab(
+                away.series(40, f => f),
+                { active: [MELEE] },
+            ),
+            react: flickReact(),
+            stops: [{ kind: 'ticks', amount: 12 }] as unknown as StopCondition[],
+        });
+        const walked = r.sends.findIndex(s => s.startsWith('walk to'));
+        expect(walked, r.sends.join('\n')).toBeGreaterThanOrEqual(0);
+        expect(flicks(r.sends.slice(walked)).length).toBeGreaterThan(0);
+        expect(r.sends.slice(walked).filter(s => s.startsWith(ATTACK))).toEqual([]);
+    });
+});
+
+describe('combat: the flick re-take', () => {
+    test('a flick during a loot walk sends the take again', async () => {
+        // The take never completes, so flicks fall inside its wait.
+        const drop = base.series(30, (w, i) =>
+            i >= 6
+                ? w.fighting(false).ground('Feather', COOP.x + 1, COOP.z, 5, { id: FEATHER })
+                : chickenAt(i >= 2 ? w.fighting(CHICKEN) : w),
+        );
+        const r = await simulate(combat, {
+            params: { ...PARAMS, prayers: ['Protect from Melee'], flick: 'Protect from Melee', loot: ['Feather'] },
+            timeline: tab(drop, { active: [MELEE] }),
+            react: flickReact(),
+            stops: [{ kind: 'ticks', amount: 20 }] as unknown as StopCondition[],
+        });
+        const sentTakes = r.sends.filter(s => s.startsWith('take Feather'));
+        expect(sentTakes[0], r.sends.join('\n')).toBe('take Feather');
+        expect(sentTakes.slice(1).length, r.sends.join('\n')).toBeGreaterThan(1);
+        expect(sentTakes[1], r.sends.join('\n')).toBe('take Feather (retake)');
     });
 });

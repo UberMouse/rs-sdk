@@ -5,7 +5,7 @@ import { eat } from '../actions/eat';
 import { equip } from '../actions/equip';
 import { useItemOnNpc } from '../actions/use';
 import { prayerActive, prayerIndex, setPrayer } from '../actions/prayer';
-import { FLICK_END_PASSES, FLICK_SETTLE_TICKS, prayerFlickGuard } from '../lib/prayer-flick';
+import { FLICK_END_PASSES, FLICK_SETTLE_TICKS, prayerFlickGuard, withRetake } from '../lib/prayer-flick';
 import { pickup } from '../actions/pickup';
 import { log, rethrowIfCancelled, send, ticks, wait } from '../core/op';
 import { areaWatchReport, newAreaWatch, WILDERNESS_MARGIN } from '../lib/area-watch';
@@ -16,7 +16,7 @@ import {
     wildernessFoodRefusal,
     wildernessWorkRefusal,
 } from '../lib/wilderness';
-import { attackers, foodCount, isUnlockPage } from '../lib/interrupts';
+import { attackers, findFood, foodCount, isUnlockPage, lowForAttackers } from '../lib/interrupts';
 import { COMBAT_SPELLS } from '../lib/spells';
 import { defineTask, type Outcome } from '../lib/task';
 import { carried, findEquippable, held, isUnwearableTwin, worn } from '../lib/items';
@@ -204,7 +204,7 @@ export default defineTask({
         const warnings = [...area.warnings];
         if (ctx.params.flick !== undefined && ctx.params.prayers.length >= 3)
             warnings.push(
-                `flick: ${ctx.params.prayers.length} prayers are flicked together; a flick is 2 clicks per prayer and the server takes 5 a tick, so the third comes back a tick late (name at most 2: the protection plus Ultimate Strength)`,
+                `flick: ${ctx.params.prayers.length} prayers are flicked together; a flick is 2 clicks per prayer and the server takes 5 a tick, so the third comes back a tick late and the re-attack that follows the clicks (7 packets) lands a tick late too, which loses the swing it saves (name at most 2: the protection plus Ultimate Strength)`,
             );
         const { skippedLoot } = ctx.memory;
         if (ctx.params.onFull === 'continue' && skippedLoot.size > 0) {
@@ -226,7 +226,14 @@ export default defineTask({
             warnings,
         };
     },
-    guardsFor: p => (p.flick ? [prayerFlickGuard(p.prayers, p, p.flick)] : []),
+    // No re-attack on a Magic run (it would replace the manual cast) nor with an eat due, the task's or the low-HP
+    // guard's (any food, its own line): the attack would hold the eat back a tick.
+    guardsFor: p => {
+        if (!p.flick) return [];
+        const reattack = (s: BotWorldState) =>
+            p.skill !== 'Magic' && !wantsToEat(s, p) && !(lowForAttackers(s) && findFood(s));
+        return [prayerFlickGuard(p.prayers, p, p.flick, { reattack })];
+    },
     memory: (): CombatMemory => ({
         setupWarnings: [],
         areaWatch: newAreaWatch(),
@@ -638,7 +645,7 @@ export default defineTask({
                 // would reset a streak; only a successful pickup clears it.
                 const lootFails = ctx.counter('lootFails');
                 settleKill(ctx);
-                const r = yield* pickup(ctx, item);
+                const r = yield* withRetake(ctx.params, item, pickup(ctx, item));
                 if (r.ok) {
                     ctx.memory.lootPicked++;
                     lootFails.reset();

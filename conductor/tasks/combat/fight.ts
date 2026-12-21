@@ -2,7 +2,7 @@
 import { type BotWorldState, type NearbyNpc } from '../../../sdk/types';
 import { attack } from '../../actions/attack';
 import { prayerActive, prayerIndex } from '../../actions/prayer';
-import { flickInFlight } from '../../lib/prayer-flick';
+import { flickInFlight, withoutReattack } from '../../lib/prayer-flick';
 import { walkTo } from '../../actions/walk';
 import { log, type Op, ticks, wait } from '../../core/op';
 import { trackIdle } from '../../lib/area-watch';
@@ -276,6 +276,10 @@ const returnToAreaBase = returnToAreaStep<CombatParams>(params => params.area);
  */
 export const returnToArea: Step<CombatParams, CombatMemory> = {
     ...returnToAreaBase,
+    // It may run mid-fight (`area` mode), where a flick's re-attack would turn the bot back.
+    *run(ctx: Ctx) {
+        return yield* withoutReattack(ctx.params, returnToAreaBase.run(ctx) as Op<Outcome>);
+    },
     when: (ctx: Ctx) =>
         returnToAreaBase.when(ctx) &&
         (ctx.params.targetRange === 'area' ||
@@ -297,5 +301,5 @@ function* breakStall(ctx: Ctx, state: BotWorldState): Op<void> {
     ctx.memory.xpMark = { xp, tick: state.tick };
     const { area } = ctx.params;
     yield* log(`no ${ctx.params.skill} XP for ${STALL_TICKS} ticks in a fight: stepping back to (${area.x},${area.z})`);
-    yield* walkTo(ctx, area.x, area.z, 2, { reserveTicks: FIGHT_SLICE_TICKS });
+    yield* withoutReattack(ctx.params, walkTo(ctx, area.x, area.z, 2, { reserveTicks: FIGHT_SLICE_TICKS }));
 }

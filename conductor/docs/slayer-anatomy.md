@@ -149,6 +149,26 @@ the flick show exactly the weapon speed: the Jailer fights (`18-11` and `18-22` 
 flick slot (gaps of 9 and 12 are multiples of 3). Cost: **6,962 ticks of the 39,576 fight ticks (17.6%)**.
 This is the biggest single measured waste and it is not about the monsters.
 
+**Fixed 2026-12-22 (section 6a).** Mechanism, from the server: every prayer button script runs `p_clearpendingaction`
+(`skill_prayer/scripts/prayers/*.rs2`), which clears the player's interaction. The swing clock survives (`%action_delay` is a
+`map_clock` deadline and `player_melee.rs2` re-arms `p_opnpc(2)` while it runs), so the loss was only the bot's re-click latency (it
+saw the target gone a tick later, and its click landed a tick after that), not a reset of the swing. The flick now sends the attack
+op after its clicks in the same tick.
+
+**6a. A/B of the fix** (worker, Edgeville dungeon hill giants, Att/Str/Def 99, Dragon longsword, 1,500 ticks each, swings counted as
+rising edges of the attack animation 390, which stays exactly 5 apart; the `damage_dealt` event ticks jitter by one and cannot time a swing):
+
+| Variant | Ticks | Swings | Per 100 ticks | Gaps of 5 / 6 | Hits taken (NPC to bot) | Prayer points drained | Strength XP/tick |
+|---|---:|---:|---:|---|---|---:|---:|
+| No flick, Protect + Ultimate on | 300 (out of points) | 45 | 15.0 | 34 / 3 of 43 | 0 | 95 | 151.5 |
+| Old flick (every 3 ticks, no re-attack) | 1,520 | 223 | 14.67 | 60 / 107 of 211 | 0 of 158 | 0 | 138.6 |
+| No prayers (the 5-tick ideal) | 1,524 | 266 | 17.45 | 209 / 10 of 263 | 19 landed of 164, 52 HP | 0 | 145.2 |
+| New flick (re-attack in the flick's tick) | 1,516 | 255 | 16.82 | 196 / 4 of 252 | 0 of 153 | 0 | 161.6 |
+
+Gaps of 7 to 12 are between kills and similar across variants. XP per tick also moves with luck and with Ultimate Strength, so it
+is a sanity check, not the measure; another player was hitting hill giants in the cave through the runs (events of
+`other_player` to `npc`).
+
 **Finding 2: search/walk/respawn is not the problem on the high-value kinds.** Ticks with no target, not in combat and not moving
 (pure idle): black demons 49, lesser demons 14-55, cockatrice ~26, pyrefiends 22, cave crawlers 8: under 1% of their fight ticks.
 Idle matters only on sparse Turael spots: giant spiders (spot (3097,9878) r8: 1,360 ticks with no spider in view, 2,020 idle in
@@ -180,7 +200,7 @@ Savings are independent estimates; the cumulative line applies them together.
 
 | # | Lever | Ticks saved in window | Per 9,000 | Rate alone | Status | Code area |
 |---|---|---:|---:|---:|---|---|
-| L1 | Time the flick so it never clears the swing: fire it right after a swing (within the 5-tick delay) instead of every 3 ticks regardless; 6-tick swing back to 5 | 6,962 (modelled as 100% of the measured loss) | 1,211 | 86.8k | cause measured, fix modelled; needs an A/B on a worker | `conductor/lib/prayer-flick.ts` (`when`: add "swing due within 2 ticks" condition; FLICK_PERIOD_TICKS), the `combat` task's guard wiring (`conductor/tasks/combat.ts` `guardsFor`) |
+| L1 | ~~Time the flick so it never clears the swing~~ Done differently: every prayer click clears the combat target, so the flick ends with the attack op on the NPC being fought in the same tick; swings back to 5 ticks (A/B on a worker, section 6a) | 6,962 (modelled as 100% of the measured loss) | 1,211 | 86.8k | fixed 2026-12-22, measured: steady swings 5 ticks in 78% of gaps against 28% before, swings per 100 ticks 14.7 to 16.8 | `conductor/lib/prayer-flick.ts` (`fightTarget`, the end of the guard's `run`) |
 | L2 | Keep the teleport runes in the pack across tasks and use the teleports available: measured no-rune excess 1,180 (assigns 684, `via` 496: rockslug 464 and cave-crawler 452 against 202/204/89 with Camelot Teleport); Lumbridge Teleport at a Karamja spot instead of the sail-home (111-118 x 3 tasks, ~330, modelled); the 108-tick walk from the Lumbridge landing tile to the shed door (route goes west to x=3144 and back; a direct route is ~30 ticks, not verified that one exists, ~700, modelled) | 2,210 (1,180 measured + 1,030 modelled) | 385 | 78.5k | part measured | `conductor/lib/slayer/rules.ts` `TELEPORT_RUNES` and the restock (`conductor/lib/slayer/phases.ts`: runs out when a restock is not triggered by food); `conductor/lib/walk-graph.ts` / walker for the shed route |
 | L3a | A dense Turael spot for spiders and monkeys (idle 1,360 + 788 ticks with nothing in view) | 2,148 (modelled: needs a spot that never runs dry) | 374 | 78.3k | spot data to find | `conductor/lib/slayer/spots.ts` TURAEL_SPOTS (spiders, monkeys rows), wiki/world areas |
 | L3b | Falador Teleport on every reroll (187 vs 321-336 measured; no runes in the pack at 19:16) | 700 (modelled, 5 rerolls x 140) | 122 | 76.2k | modelled | same as L2 (rune continuity) |

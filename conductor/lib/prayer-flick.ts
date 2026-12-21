@@ -10,10 +10,25 @@
 // The server decodes 5 button clicks per tick (ClientGameProtCategory USER_EVENT), so a flick of n prayers is 2n clicks
 // and with 3 or more the last on lands a tick late: that prayer is off for one tick in FLICK_PERIOD_TICKS. The
 // guard clicks the protection first and the rest in their order, so a third prayer is the one that is late. The drain stays zero.
+// Every prayer click runs `p_clearpendingaction` (the if_button scripts, skill_prayer/scripts/prayers/*.rs2), which clears the
+// player's interaction, so a flick drops the combat target. The swing time is kept (`%action_delay` is a clock, and
+// player_melee.rs2 re-arms the op while it runs), but the bot saw the target gone a tick later and re-clicked a tick after
+// that: a swing falling due in that gap slipped a tick, which made the 5-tick Dragon longsword swing every 6 (the target
+// was cleared on 81% of flick ticks; 17.6% of fight ticks, docs/slayer-anatomy.md section 2.2). The flick therefore ends
+// with the attack op on the NPC it was fighting, in the same tick: the packets of a tick run in order, the clicks and then
+// the attack that sets the target again. Two prayers are four clicks plus that op, the five packets the server takes a tick
+// (the lite client sends no move packet with an op on an NPC already in reach; a client that does, or a target out of
+// reach, puts the op in the next tick). With 3 or more prayers (6 clicks + the op) it lands a tick late and the swing is not
+// saved. A ground-item take is an interaction too: the clicks leave its walk running and drop the take, so the bot ends
+// on the tile without the item. A step taking one runs it in `withRetake`, and the flick sends the take again instead of
+// the attack (two packets when the item is not underfoot, so with two prayers the take itself lands a tick later).
+// The attack replaces whatever the bot was doing, so it is held back while a step walks (`withoutReattack`) and when the
+// task says so (`reattack`, such as an eat that is due: the eat would be the sixth packet).
 import { type Op, send, log } from '../core/op';
 import { prayerActive, prayerIndex } from '../actions/prayer';
-import type { BotWorldState } from '../../sdk/types';
-import type { TaskGuard } from './interrupts';
+import type { BotWorldState, GroundItem } from '../../sdk/types';
+import { ATTACK_OPTION } from '../actions/attack';
+import { ownFight, type TaskGuard } from './interrupts';
 
 /** The protection prayers: the ones worth flicking against a hit type. */
 export const FLICK_PRAYERS = ['Protect from Melee', 'Protect from Missiles', 'Protect from Magic'] as const;
@@ -30,19 +45,67 @@ export const FLICK_END_PASSES = 3;
 /** The tick each run's flick last fired on, keyed by the run's params object (the one `guardsFor` and the steps share). */
 const lastFired = new WeakMap<object, number>();
 
+/** The runs with a walk on (`withoutReattack`), keyed as `lastFired`. */
+const walking = new WeakSet<object>();
+
+/**
+ * Runs `op` with the re-attack of `key`'s flick held back: a walk made in a fight, which the attack op would replace.
+ * The prayer clicks go on; they leave the walk's waypoints alone.
+ */
+export function* withoutReattack<T>(key: object, op: Op<T>): Op<T> {
+    walking.add(key);
+    try {
+        return yield* op;
+    } finally {
+        walking.delete(key);
+    }
+}
+
+/** The ground item each run is taking (`withRetake`), keyed as `lastFired`. */
+const taking = new WeakMap<object, GroundItem>();
+
+/**
+ * Runs `op`, a take of `item`, with the flick of `key` sending the take again after its clicks (they drop it, see the
+ * header) while the item still lies there, in place of the re-attack.
+ */
+export function* withRetake<T>(key: object, item: GroundItem, op: Op<T>): Op<T> {
+    taking.set(key, item);
+    try {
+        return yield* op;
+    } finally {
+        taking.delete(key);
+    }
+}
+
 /**
  * Every prayer click closes an open dialog (`if_close`), so a flick leaves a dialog or modal alone: the dialog guard
  * answers it, and a quest dialog `stopOnDialog` keeps stays open.
  */
 const clear = (s: BotWorldState) => !s.dialog.isOpen && !s.interface.isOpen && !s.shop.isOpen && !s.bank.isOpen;
 
+/** The attack op on the NPC the bot is fighting in `s` (`ownFight`: in combat, alive, attackable), or undefined. */
+function fightTarget(s: BotWorldState) {
+    if (!ownFight(s)) return undefined;
+    const npc = s.nearbyNpcs.find(n => n.index === s.player?.combat.targetIndex);
+    const option = npc?.optionsWithIndex.find(o => ATTACK_OPTION.test(o.text));
+    if (!npc || !option) return undefined;
+    return { npcIndex: npc.index, optionIndex: option.opIndex, reason: `${option.text} ${npc.name} (retarget)` };
+}
+
 /**
  * A guard that, every FLICK_PERIOD_TICKS ticks while any prayer of `names` is on, sends an off for each of those on and
- * then an on for each, in the same tick. It only keeps prayers up: the task turns them on and off. Name every prayer
- * the run holds, or the timer keeps running. A task adds it through `guardsFor`, passing the run's params as `key` so
- * its steps can ask `flickInFlight`.
+ * then an on for each, in the same tick, then the attack op on the NPC being fought (the clicks clear the player's
+ * interaction, see the header). The task turns the prayers on and off; name every prayer the run holds, or the timer
+ * keeps running. A task adds it through `guardsFor`, passing the run's params as `key` so its steps can ask
+ * `flickInFlight`, wrap a walk in `withoutReattack` and a ground-item take in `withRetake`. Where `reattack` is false of
+ * the state the guard sends no attack: a task that attacks by another means (a manual Magic cast, which the attack op would replace), or one about to eat.
  */
-export function prayerFlickGuard(names: string | readonly string[], key: object, first?: string): TaskGuard {
+export function prayerFlickGuard(
+    names: string | readonly string[],
+    key: object,
+    first?: string,
+    { reattack = () => true }: { reattack?: (s: BotWorldState) => boolean } = {},
+): TaskGuard {
     // `first` (the protection) leads the click budget whatever order the caller listed the set in; the rest keep theirs.
     const listed = typeof names === 'string' ? [names] : names;
     const ordered =
@@ -75,6 +138,25 @@ export function prayerFlickGuard(names: string | readonly string[], key: object,
                     });
                     if (!r.success) yield* log(`prayer flick: ${f.name} ${verb} send failed: ${r.message}`);
                 }
+            }
+            // The clicks cleared a pending take or the combat target: set it again in this tick, after them.
+            const item = taking.get(key);
+            if (item) {
+                if (!fired.groundItems.some(g => g.x === item.x && g.z === item.z && g.id === item.id)) return;
+                const r = yield* send({
+                    type: 'pickupItem',
+                    x: item.x,
+                    z: item.z,
+                    itemId: item.id,
+                    reason: `take ${item.name} (retake)`,
+                });
+                if (!r.success) yield* log(`prayer flick: re-take send failed: ${r.message}`);
+                return;
+            }
+            const retarget = !walking.has(key) && reattack(fired) ? fightTarget(fired) : undefined;
+            if (retarget) {
+                const r = yield* send({ type: 'interactNpc', ...retarget });
+                if (!r.success) yield* log(`prayer flick: re-attack send failed: ${r.message}`);
             }
         },
     };
