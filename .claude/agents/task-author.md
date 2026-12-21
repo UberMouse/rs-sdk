@@ -399,7 +399,7 @@ it take no screenshots; when you need them, load without `--client` and run the 
 instead (`bun conductor/tools/client.ts <worker> --headless`), then
 `bun conductor/tools/screenshot.ts <worker>`. Every later `load.ts` logs that client out for good
 (it auto-logs in once, then exits after 120 s out of the game): stop it, load, then start it again.
-Finish with `bun test conductor` and `bun run verify:conductor` (oxfmt check, oxlint with
+Finish, in the foreground (timeout 600000; never end your turn while they run), with `bun test conductor` and `bun run verify:conductor` (oxfmt check, oxlint with
 warnings denied, tsc) and fix everything it reports under `conductor/` (`bun run fmt` formats in
 place). Commits run the same format and lint checks on staged files and are refused until they
 pass.

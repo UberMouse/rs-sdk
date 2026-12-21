@@ -112,7 +112,8 @@ For each: <file>:<line> [<lens> <criterion>, band <band>] <summary>
   Fix: <suggestion>
 Change only what these findings call for. Re-run `bun test` on the changed area, the integration
 tests for the files you touched (`bun run test:integration <name>`, never the full suite), and
-`bun run verify:conductor`.
+`bun run verify:conductor`, in the foreground (timeout 600000): never end your turn while something
+you started is still running (retro #13: a fix agent did, and its orchestrator was made to report early).
 Format only your files (`bunx oxfmt <files>`, not `bun run fmt`: other agents' uncommitted
 files are in conductor/ too); a verify error in a file you didn't touch is theirs, not yours.
 Leave the change uncommitted; report per finding: fixed / couldn't (why), and the RESULT lines.
