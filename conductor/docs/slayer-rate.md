@@ -6,16 +6,19 @@ copies of conductor4's save) and a method-skeptic's challenge of the first draft
 
 ## Answer
 
-**The runs support about 87k XP a game hour, not 100k, 115.5k or 125k.** The potions and the new flick each show live. The whole-plan figures are a model:
+**About 94k XP a game hour on main now, and about 100k with super potions. Nothing here shows 115.5k or 125k.** These are a model checked against the recordings,
+not a whole-plan run on the new code:
 
-| Plan | Ticks, 1 to 99 (model) | XP/h (model) | XP/h, scaled to the recordings |
+| Plan | Ticks, 1 to 99 (model) | XP/h (model) | XP/h, less the 2.6% the model reads high |
 |---|---:|---:|---:|
-| Old flick (measured whole-plan: 75-77k) | 101.0k | 89k | 75k |
-| New flick (on main) | 92.8k | 97k | 82k |
-| New flick and super potions | 87.4k | 103k | 87k |
+| Old flick | 101.0k | 89k | 87k |
+| New flick (on main) | 92.8k | 97k | 94k |
+| New flick and super potions | 87.4k | 103k | 100k |
 
-The model reads 89k where conductor4's recordings read 75k. That 15% is unexplained, so the last column carries it over. No whole-plan run has been made on the
-new code: conductor4's run to 99 on main is the first. Do not add up the "saves" below, they overlap.
+The check (M): conductor4 made **86.6k an hour over 86,680 in-phase ticks**, Slayer 71 to 97 (833,760 XP, failed phases and rerolls in, gaps between runs out),
+nearly all of it on the old flick, where the model reads 88.9k for the same levels. The 75-77k quoted before is the first 51,729 of those ticks,
+which drew rockslugs and five Turael rerolls. **Task luck is worth more than most fixes:** single runs of 2,700 to 25,500 ticks made 50k to 129k, and one of 25,538 ticks
+made 111k. A short run proves no rate. Below Slayer 71 nothing is recorded. The "saves" below overlap: do not add them up.
 
 ## Evidence
 
@@ -24,7 +27,7 @@ Chaeldar walks her list in order and rolls 1/weight per row (`slayer_task.rs2`),
 fire giants 8.6%, bronze dragons 8.6%, trolls 7.8%, lesser demons, blue dragons, basilisks, pyrefiends, cave crawlers 7.7% each.
 The Tower's second floor is 4.7% of tasks in all (abyssal 1.9, nechryael 1.4, gargoyles 1.4).
 
-Fights, conductor4, 65,498 in-phase ticks, 605,540 Slayer XP (M):
+Fights in the first 65,498 in-phase ticks of those runs, 605,540 Slayer XP (M):
 
 | Kind | Kills | Ticks/kill | XP/tick |
 |---|---:|---:|---:|
