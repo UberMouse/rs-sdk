@@ -32,7 +32,6 @@ import {
     exportSave,
     inWorld,
     ironmanLoss,
-    isBackupLabel,
     LIBRARY_DIR,
     RESERVED_LABEL_PREFIX,
     listLibrary,
@@ -45,6 +44,7 @@ import {
     writeLibrarySave,
     writeSave,
 } from './lib/saves';
+import { isLegLabel, LEG_LABEL_PREFIX, newerSnapshots } from './lib/leg-saves';
 import { errMessage, fail, FILE_STAMP_PREFIX, fileStamp, parseCli } from '../lib/util';
 
 const usage =
@@ -110,10 +110,9 @@ function resolveSave(spec: string): Pick | undefined {
         const all = snapshots();
         const index = all.findLastIndex(f => labelOf(f) === spec);
         if (index < 0) return undefined;
-        // writeSave's own backups (pre-restore, pre-load) are not newer states of the account, unless
-        // the pick is itself a backup: then skipping a newer backup also needs --force.
-        const pickIsBackup = isBackupLabel(spec);
-        const newer = all.slice(index + 1).filter(f => pickIsBackup || !isBackupLabel(labelOf(f)));
+        // writeSave's own backups (pre-restore, pre-load) and the route's before-<leg> saves are not newer states
+        // of the account, unless the pick is itself one of them: then skipping a newer one also needs --force.
+        const newer = newerSnapshots(all, index);
         return {
             bytes: new Uint8Array(readFileSync(join(dir, all[index]!))),
             from: join(dir, all[index]!),
@@ -143,10 +142,16 @@ try {
         case 'list': {
             const all = snapshots();
             if (!all.length) console.log(`no snapshots for ${name}`);
-            for (const f of all) {
+            // the route's leg-boundary saves (many) come after the snapshots, so those stay readable
+            const show = (f: string) => {
                 const bytes = new Uint8Array(readFileSync(join(dir, f)));
                 console.log(`${f}  ${bytes.length} bytes; ${describeSaved(bytes)}`);
-            }
+            };
+            const legSaves = all.filter(f => isLegLabel(labelOf(f)));
+            for (const f of all) if (!legSaves.includes(f)) show(f);
+            if (legSaves.length)
+                console.log(`\nleg-boundary saves (the route runner's ${LEG_LABEL_PREFIX}<leg>, latest per leg):`);
+            for (const f of legSaves) show(f);
             const { entries, invalid } = listLibrary();
             if (entries.length) console.log(`\nlibrary (${LIBRARY_DIR}), restore with lib:<name>:`);
             for (const entry of entries) {
@@ -167,6 +172,9 @@ try {
                     `snapshot labels starting "${RESERVED_LABEL_PREFIX}" are reserved for the backups restore and load.ts keep`,
                     2,
                 );
+            }
+            if (isLegLabel(arg)) {
+                fail(`snapshot labels starting "${LEG_LABEL_PREFIX}" are reserved for the route runner's leg saves`, 2);
             }
             const purpose = flags.purpose?.trim();
             if (flags.library && !purpose) fail('--library needs --purpose "<what the save is for>"', 2);

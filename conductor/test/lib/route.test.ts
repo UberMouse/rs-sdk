@@ -1552,3 +1552,106 @@ describe('runRoute on a shadow run', () => {
         expect(r.stop).toMatchObject({ kind: 'leg-incomplete', leg: 'attack' });
     });
 });
+
+describe('runRoute: the leg-boundary save hook and a stall digest', () => {
+    test('saveBefore runs once at each leg start that runs (not for a met or skipped leg, nor a prep)', async () => {
+        const route = defineRoute({ name: 'r', legs: LEGS });
+        const saved: string[] = [];
+        const { deps, calls } = scripted(
+            BASE.skill('Attack', 10).build(),
+            { mining: { to: setLevel('Mining', 10) }, smithing: { to: setLevel('Smithing', 10) } },
+            {
+                saveBefore: (leg, index) => {
+                    saved.push(`${leg}#${index}`);
+                    calls.push(`save ${leg}`);
+                },
+            },
+        );
+        await runRoute(route, deps);
+        expect(saved).toEqual(['mining#1', 'smithing#2']);
+        // the save is taken before the leg's own run
+        expect(calls.indexOf('save mining')).toBeLessThan(calls.indexOf('run mining'));
+    });
+
+    test('a shadow run saves the boundary of the leg it runs, and not the one it stops before', async () => {
+        const route = defineRoute({ name: 'r', legs: LEGS });
+        const saved: string[] = [];
+        const { deps } = scripted(
+            BASE.build(),
+            { attack: { to: setLevel('Attack', 10) } },
+            { shadow: true, saveBefore: leg => void saved.push(leg) },
+        );
+        await runRoute(route, deps);
+        expect(saved).toEqual(['attack']);
+    });
+
+    test('after one failed save the route stops saving: no later boundary pays the engine timeout', async () => {
+        const route = defineRoute({ name: 'r', legs: LEGS });
+        let calls = 0;
+        const { deps } = scripted(
+            BASE.skill('Attack', 10).build(),
+            { mining: { to: setLevel('Mining', 10) }, smithing: { to: setLevel('Smithing', 10) } },
+            {
+                saveBefore: () => {
+                    calls++;
+                    throw new Error('engine gone');
+                },
+            },
+        );
+        const r = await runRoute(route, deps);
+        expect(r.status).toBe('done');
+        expect(calls).toBe(1);
+        expect(r.warnings).toHaveLength(1);
+    });
+
+    test('a kill that lands during the save stops the route before the leg runs', async () => {
+        const route = defineRoute({ name: 'r', legs: LEGS });
+        let killed = false;
+        const { deps, calls } = scripted(
+            BASE.build(),
+            { attack: { to: setLevel('Attack', 10) } },
+            {
+                killed: () => killed,
+                saveBefore: async () => {
+                    killed = true;
+                },
+            },
+        );
+        const r = await runRoute(route, deps);
+        expect(r.stop).toMatchObject({ kind: 'killed', leg: 'attack' });
+        expect(calls).not.toContain('run attack');
+    });
+
+    test('a save that throws is one warning and the route goes on', async () => {
+        const route = defineRoute({ name: 'r', legs: LEGS });
+        const { deps } = scripted(
+            BASE.skill('Attack', 10).skill('Mining', 10).build(),
+            { smithing: { to: setLevel('Smithing', 10) } },
+            {
+                saveBefore: () => {
+                    throw new Error('engine gone');
+                },
+            },
+        );
+        const r = await runRoute(route, deps);
+        expect(r.status).toBe('done');
+        expect(r.warnings).toEqual(['smithing: before-leg save not taken: engine gone']);
+    });
+
+    test('a stall (a plan done with the leg unmet) carries the ground items in view and the pack; a failure carries none', async () => {
+        const route = defineRoute({ name: 'r', legs: LEGS });
+        const start = BASE.skill('Attack', 10).ground('Logs', 3200, 3200).inv('Logs', 2).build();
+        const stalled = scripted(start, { mining: { result: planResult('done', 'ran out of ticks') } });
+        const r = await runRoute(route, stalled.deps);
+        expect(r.stop.kind).toBe('leg-incomplete');
+        expect(r.digest?.ground.map(g => [g.name, g.distance, g.reachable])).toEqual([
+            ['Logs', expect.any(Number), true],
+        ]);
+        expect(r.digest?.pack).toEqual(['Logs', 'Logs']);
+        expect(r.digest?.packFree).toBe(26);
+        const failed = scripted(start, { mining: { result: planResult('failed', 'no ore') } });
+        const f = await runRoute(route, failed.deps);
+        expect(f.stop.kind).toBe('failed');
+        expect(f.digest).toBeUndefined();
+    });
+});

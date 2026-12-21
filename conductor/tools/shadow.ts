@@ -39,8 +39,10 @@ import {
     currentMain,
     decide,
     divergenceLine,
+    dropReached,
     findingKey,
     findingLine,
+    findingRow,
     fixLanded,
     initialShadowState,
     loadPaused,
@@ -51,8 +53,12 @@ import {
     type ShadowRun,
     type ShadowState,
     shadowSaveName,
+    type StartState,
+    startedAt as startedAtLeg,
     synced,
 } from '../lib/shadow';
+import { legLootLines } from '../lib/stall-digest';
+import { latestBeforeSave } from './lib/leg-saves';
 import { errMessage } from '../lib/util';
 
 /** Everything the loop does to the world, injectable. */
@@ -61,12 +67,21 @@ export interface ShadowEffects {
     readShadow(): RouteStatusFile | null;
     /** Whether a process is alive: main's route status is current only while its leg's process is. */
     alive(pid: number): boolean;
-    /** Loads main's live save onto the shadow and starts its client; throws when it cannot. */
-    load(): Promise<void>;
+    /** Loads main's live save onto the shadow (or the save file at `path`) and starts its client; throws when it cannot. */
+    load(path?: string): Promise<void>;
+    /** The newest `before-<leg>` save of the shadow or of main (tools/lib/leg-saves.ts), as a path, or null. */
+    beforeSave(who: 'shadow' | 'main', leg: string): string | null;
+    /** Whether `leg`'s requires and needs hold on the shadow's own state now (`run-task --route --from <leg> --check`). */
+    check(leg: string): Promise<boolean>;
+    /** The loot and pickup lines of a leg's logs (lib/stall-digest.ts legLootLines), for a stall's digest. */
+    lootLines(logFile: string | null): string[];
     /** Snapshots the shadow's save into the library as `name`; throws when it cannot. */
     save(name: string, purpose: string): Promise<void>;
-    /** Runs the route on the shadow (`--shadow`: one leg) and returns its RESULT, or why there is none. */
-    runRoute(): Promise<Omit<ShadowRun, 'status'>>;
+    /**
+     * Runs the route on the shadow (`--shadow`: one leg), starting at leg `from` when given (`--from`), and returns its
+     * RESULT, or why there is none.
+     */
+    runRoute(from?: string): Promise<Omit<ShadowRun, 'status'>>;
     journal(line: JournalLine): void;
     /** The checkout's commit. */
     head(): string | null;
@@ -92,6 +107,9 @@ export interface ShadowOptions {
     pollMs: number;
 }
 
+/** The polls a parked finding with no start waits before it looks for one again (resolveSkip). */
+export const RESOLVE_RETRY_POLLS = 6;
+
 /** The most polls a failed load waits before the next try: 2, 4, 8, 8, ... */
 export const LOAD_BACKOFF_POLLS = 8;
 
@@ -106,8 +124,10 @@ export async function shadowLoop(o: ShadowOptions, fx: ShadowEffects): Promise<s
     const startedAt = fx.now().getTime();
     let state: ShadowState = initialShadowState();
     let loadFailures = 0;
-    /** The previous finding's findingKey; null once a run ended on none. */
-    let lastFinding: string | null = null;
+    /** The findingKey last filed per leg index: a retry failing the same way is not filed twice. */
+    const filed = new Map<number, string>();
+    /** The state a parked finding's next leg starts from, once resolved (null: none), by the finding it is for. */
+    let resolved: { key: string; start: StartState | null; polls: number } | null = null;
     let said = '';
     const say = (msg: string) => {
         if (msg !== said) fx.log(msg);
@@ -123,7 +143,35 @@ export async function shadowLoop(o: ShadowOptions, fx: ShadowEffects): Promise<s
             file && !status && !('routeEnded' in file) ? ` (its status names pid ${file.pid}, which is gone)` : '';
         state = recordMain(state, status, legs);
         compare();
-        return mainPosition(status, o.route.name, legs);
+        const at = mainPosition(status, o.route.name, legs);
+        state = dropReached(state, at);
+        return at;
+    };
+    /** Whether a code commit has landed since the finding was made. */
+    const fixedSince = (head: string | null) => head !== null && fixLanded(fx.changedSince(head));
+    /**
+     * Where the leg after the parked finding can start from: the shadow's own `before-<leg>` save (an earlier pass
+     * ended the failing leg there), else main's, else the shadow's own state when that leg's requires and needs hold
+     * on it; null when none (the shadow parks). A start is resolved once per finding; a null (a --check that failed or
+     * returned false, a main save not written yet) is asked again every RESOLVE_RETRY_POLLS polls.
+     */
+    const resolveSkip = async (s: NonNullable<ShadowState['stopped']>): Promise<StartState | null> => {
+        const key = `${s.leg}|${s.head}|${s.mainAt}`;
+        if (resolved?.key === key) {
+            if (resolved.start !== null) return resolved.start;
+            if (++resolved.polls < RESOLVE_RETRY_POLLS) return null;
+        }
+        const next = legs[s.leg + 1];
+        let start: StartState | null = null;
+        if (next !== undefined) {
+            const own = fx.beforeSave('shadow', next);
+            const theirs = own ? null : fx.beforeSave('main', next);
+            if (own) start = { kind: 'save', path: own, source: 'shadow' };
+            else if (theirs) start = { kind: 'save', path: theirs, source: 'main' };
+            else if (await fx.check(next)) start = { kind: 'own' };
+        }
+        resolved = { key, start, polls: 0 };
+        return start;
     };
     const compare = () => {
         const c = compareBoundaries(state, legs);
@@ -142,11 +190,21 @@ export async function shadowLoop(o: ShadowOptions, fx: ShadowEffects): Promise<s
         }
         const main = observe();
         const s = state.stopped;
+        const stoppedFixed = s?.kind === 'finding' && fixedSince(s.head);
+        const fixedOpen = state.open.flatMap(f => {
+            if (!fixedSince(f.head)) return [];
+            const path = fx.beforeSave('shadow', legs[f.leg]!);
+            return path ? [{ leg: f.leg, start: { kind: 'save', path, source: 'shadow' } as const }] : [];
+        });
+        const skipStart =
+            main && s?.kind === 'finding' && !stoppedFixed && main.leg < s.leg ? await resolveSkip(s) : null;
         const action = decide(state, main, {
             legs,
-            fixLanded: s?.kind === 'finding' && s.head !== null && fixLanded(fx.changedSince(s.head)),
+            fixLanded: stoppedFixed,
             leadLegs: o.leadLegs,
             leadTicks: o.leadTicks,
+            skipStart,
+            fixedOpen,
         });
         if (action.kind === 'stop') return action.reason;
         if (action.kind === 'wait') {
@@ -155,9 +213,10 @@ export async function shadowLoop(o: ShadowOptions, fx: ShadowEffects): Promise<s
             continue;
         }
         say(`${action.kind}: ${action.reason}`);
-        if (action.kind !== 'continue') {
+        const startsAt = action.kind === 'skip-ahead' || action.kind === 'reverify' ? action : null;
+        if (action.kind !== 'continue' && !(startsAt?.start.kind === 'own')) {
             try {
-                await fx.load();
+                await fx.load(startsAt?.start.kind === 'save' ? startsAt.start.path : undefined);
                 loadFailures = 0;
             } catch (e) {
                 if (fx.stopping()) return STOPPED;
@@ -169,10 +228,13 @@ export async function shadowLoop(o: ShadowOptions, fx: ShadowEffects): Promise<s
             }
             // a stop asked for during the load: the leg is not started
             if (fx.stopping()) return STOPPED;
-            state = synced(state, main!);
+            if (!startsAt) state = synced(state, main!);
         }
+        if (startsAt) state = startedAtLeg(state, startsAt.leg, startsAt.start);
+        // a state that is not main's save (derived) names its leg: the resume rule would pick the failed one again
+        const from = state.derived ? legs[state.next] : undefined;
         // main goes on while the shadow's leg runs: keep up with its boundaries meanwhile
-        const running = fx.runRoute();
+        const running = fx.runRoute(from);
         const settled = running.then(
             () => true,
             () => true,
@@ -193,16 +255,18 @@ export async function shadowLoop(o: ShadowOptions, fx: ShadowEffects): Promise<s
         state = applied.state;
         compare();
         if (applied.finding) await keepFinding(run, legs[state.stopped!.leg] ?? `#${state.stopped!.leg}`);
-        else lastFinding = null;
+        // a leg that passes again is a finding no more: a later failure of it is filed afresh
+        for (const leg of filed.keys()) if (!state.open.some(f => f.leg === leg)) filed.delete(leg);
     }
 
     async function keepFinding(run: ShadowRun, leg: string): Promise<void> {
         const key = findingKey(run, leg);
-        if (key === lastFinding) {
+        const at = legs.indexOf(leg);
+        if (filed.get(at) === key) {
             say(`the same finding again on leg ${leg}: not filed twice`);
             return;
         }
-        lastFinding = key;
+        filed.set(at, key);
         const now = fx.now();
         const name = shadowSaveName(o.route.name, leg, stampOf(now));
         const kind = run.result?.stop.kind ?? 'infra';
@@ -214,7 +278,16 @@ export async function shadowLoop(o: ShadowOptions, fx: ShadowEffects): Promise<s
             save = null;
             saveError = errMessage(e);
         }
-        const line = findingLine(run, { objective: o.objective, leg, save, ...(saveError && { saveError }), now });
+        const loot = run.result?.digest ? fx.lootLines(findingRow(run, leg)?.logFile ?? null) : [];
+        const line = findingLine(run, {
+            objective: o.objective,
+            leg,
+            save,
+            ...(saveError && { saveError }),
+            now,
+            startedFrom: state.startedFrom,
+            loot,
+        });
         fx.journal(line);
         say(`finding: ${line.verdict}`);
     }
@@ -304,6 +377,42 @@ export function shadowCommands(o: {
             '--instance',
             String(o.instance),
             '--client',
+        ],
+        /** Loads a save file (a `before-<leg>` save) instead of main's live one. */
+        loadFrom: (path: string) => [
+            'bun',
+            'conductor/tools/load.ts',
+            o.shadow,
+            path,
+            '--instance',
+            String(o.instance),
+            '--client',
+        ],
+        /** The route's `--check` from a leg, on the shadow's own state (observe mode, no action). */
+        check: (leg: string) => [
+            'bun',
+            'conductor/run-task.ts',
+            o.shadow,
+            '--route',
+            o.routeFile,
+            '--from',
+            leg,
+            '--check',
+        ],
+        /** The route run for one leg, starting at `leg` instead of the first unmet one. */
+        routeFrom: (leg: string) => [
+            'bun',
+            'conductor/run-task.ts',
+            o.shadow,
+            '--route',
+            o.routeFile,
+            '--from',
+            leg,
+            '--shadow',
+            '--objective',
+            o.objective,
+            '--journal',
+            o.runJournal,
         ],
         save: (name: string, purpose: string) => [
             'bun',
@@ -497,11 +606,17 @@ if (import.meta.main) {
                         return (e as NodeJS.ErrnoException).code === 'EPERM';
                     }
                 },
-                load: () => runTool(cmd.load, 'load.ts'),
+                load: path => runTool(path ? cmd.loadFrom(path) : cmd.load, 'load.ts'),
+                beforeSave: (who, leg) => latestBeforeSave(who === 'shadow' ? shadow : main, leg),
+                check: async leg => {
+                    const { out } = await spawnTool(cmd.check(leg));
+                    return (lastResult(out) as { status?: string } | null)?.status === 'done';
+                },
+                lootLines: logFile => legLootLines(logFile),
                 save: (name, purpose) => runTool(cmd.save(name, purpose), 'save.ts'),
-                runRoute: async () => {
+                runRoute: async from => {
                     // the leg's own lines (LEG, DIGEST, RESULT) pass through, for shadow.sh's log
-                    const { out, code } = await spawnTool(cmd.route, true);
+                    const { out, code } = await spawnTool(from ? cmd.routeFrom(from) : cmd.route, true);
                     const result = lastResult(out);
                     return result ? { result } : { result: null, error: `run-task exited ${code} with no RESULT` };
                 },

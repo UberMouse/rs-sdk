@@ -9,6 +9,9 @@ import {
     compareBoundaries,
     currentMain,
     decide,
+    dropReached,
+    startedAt,
+    type StartState,
     findingKey,
     findingLine,
     fixLanded,
@@ -415,5 +418,200 @@ describe('currentMain', () => {
         expect(currentMain(done('2026-12-22T09:00:00Z'), dead)).toBeNull();
         expect(currentMain(done(''), dead)).toBeNull();
         expect(currentMain(null, live)).toBeNull();
+    });
+});
+
+const found = (leg: number, extra: Partial<ShadowState> = {}) =>
+    at({
+        next: leg,
+        stopped: { leg, kind: 'finding', mainAt: 0, head: 'h1' },
+        open: [{ leg, mainAt: 0, head: 'h1' }],
+        ...extra,
+    });
+
+describe('decide: going on past a finding', () => {
+    const SAVE: StartState = { kind: 'save', path: '/runs/s/before-c.sav', source: 'shadow' };
+    const WIDE = { ...DECIDE, leadLegs: 9 };
+    test('a finding with a start state for the next leg skips ahead instead of parking', () => {
+        expect(decide(found(1), main(0), { ...WIDE, skipStart: SAVE })).toEqual({
+            kind: 'skip-ahead',
+            leg: 2,
+            start: SAVE,
+            reason: 'finding on leg b recorded: leg c from shadow-save',
+        });
+        expect(decide(found(1), main(0), { ...WIDE, skipStart: { kind: 'own' } })).toMatchObject({
+            kind: 'skip-ahead',
+            reason: expect.stringMatching(/from own-state/),
+        });
+    });
+
+    test('with no usable state it parks as before, and a finding on the last leg has nothing to skip to', () => {
+        expect(decide(found(1), main(0), { ...WIDE, skipStart: null })).toMatchObject({
+            kind: 'wait',
+            reason: 'stopped on leg b: waiting for a fix or for main',
+        });
+        expect(decide(found(3), main(0), { ...WIDE, skipStart: SAVE }).kind).toBe('wait');
+    });
+
+    test('the lead cap bounds the skip: not further ahead of main than a continue would go', () => {
+        expect(decide(found(2), main(1), { ...DECIDE, skipStart: SAVE })).toMatchObject({
+            kind: 'wait',
+            reason: expect.stringMatching(/lead cap: leg d would be 2 legs ahead/),
+        });
+        expect(decide(found(2), main(1), { ...DECIDE, skipStart: SAVE, leadLegs: 3 }).kind).toBe('skip-ahead');
+    });
+
+    test('main reaching or passing the failing leg still resyncs, ahead of any skip', () => {
+        expect(decide(found(1), main(1), { ...WIDE, skipStart: SAVE })).toMatchObject({
+            kind: 'resync',
+            reason: expect.stringMatching(/main reached/),
+        });
+        expect(decide(found(1), main(2), { ...WIDE, skipStart: SAVE })).toMatchObject({
+            kind: 'resync',
+            reason: expect.stringMatching(/main passed/),
+        });
+    });
+
+    test('a capTicks stop does not skip ahead: it waits for main to pass the leg', () => {
+        const cap = at({ stopped: { leg: 1, kind: 'cap', mainAt: 0, head: 'h1' } });
+        expect(decide(cap, main(0), { ...WIDE, skipStart: SAVE }).kind).toBe('wait');
+    });
+});
+
+describe('decide: re-verifying after a fix', () => {
+    const SAVE: StartState = { kind: 'save', path: '/runs/s/before-b.sav', source: 'shadow' };
+
+    test('a fix after a parked finding re-runs the leg from its own start save', () => {
+        const s = at({ next: 1, stopped: { leg: 1, kind: 'finding', mainAt: 0, head: 'h1' } });
+        expect(decide(s, main(0), { ...DECIDE, fixLanded: true, fixedOpen: [{ leg: 1, start: SAVE }] })).toMatchObject({
+            kind: 'reverify',
+            leg: 1,
+            start: SAVE,
+        });
+        // no save of that leg's start: the old way, a resync from main
+        expect(decide(s, main(0), { ...DECIDE, fixLanded: true })).toMatchObject({
+            kind: 'resync',
+            reason: expect.stringMatching(/commit/),
+        });
+    });
+
+    test('a fix to a finding the shadow went past re-runs that leg, ahead of going on', () => {
+        const s = at({ next: 3, open: [{ leg: 1, mainAt: 0, head: 'h1' }] });
+        expect(decide(s, main(0), { ...DECIDE, leadLegs: 9, fixedOpen: [{ leg: 1, start: SAVE }] })).toMatchObject({
+            kind: 'reverify',
+            leg: 1,
+        });
+        // without a fix it carries on from its own state
+        expect(decide(s, main(0), { ...DECIDE, leadLegs: 9 }).kind).toBe('continue');
+    });
+
+    test('the earliest fixed leg goes first; one main has reached is left to main; a shadow level with main resyncs first', () => {
+        const s = at({ next: 3 });
+        const fixedOpen = [
+            { leg: 2, start: SAVE },
+            { leg: 1, start: SAVE },
+        ];
+        expect(decide(s, main(0), { ...DECIDE, leadLegs: 9, fixedOpen })).toMatchObject({ kind: 'reverify', leg: 1 });
+        expect(decide(s, main(1), { ...DECIDE, leadLegs: 9, fixedOpen })).toMatchObject({ kind: 'reverify', leg: 2 });
+        expect(decide(s, main(2), { ...DECIDE, leadLegs: 9, fixedOpen })).toMatchObject({ kind: 'continue' });
+        expect(decide(at({ next: 1 }), main(1), { ...DECIDE, fixedOpen })).toMatchObject({ kind: 'resync' });
+    });
+});
+
+describe('open findings through applyRun, startedAt and dropReached', () => {
+    const o = { legs: LEGS, mainAt: 0, head: 'h1' };
+
+    test('a finding is recorded open; a repeat on the same leg replaces its record (the new head)', () => {
+        const first = applyRun(at({ next: 1 }), { result: result('failed', 'b', [row('b')]), status: null }, o);
+        expect(first.state.open).toEqual([{ leg: 1, mainAt: 0, head: 'h1' }]);
+        const again = applyRun(
+            first.state,
+            { result: result('failed', 'b', [row('b')]), status: null },
+            { ...o, head: 'h2' },
+        );
+        expect(again.state.open).toEqual([{ leg: 1, mainAt: 0, head: 'h2' }]);
+    });
+
+    test('a cap is not a finding to go past; a leg that passes again closes its record', () => {
+        const cap = applyRun(at({ next: 1 }), { result: result('shadow-cap', 'b', [row('b')]), status: null }, o);
+        expect(cap.state.open).toEqual([]);
+        const open = at({
+            next: 1,
+            open: [
+                { leg: 1, mainAt: 0, head: 'h1' },
+                { leg: 2, mainAt: 0, head: 'h1' },
+            ],
+        });
+        const passed = applyRun(open, { result: result('shadow-leg', 'c', [row('b')]), status: null }, o);
+        expect(passed.state.open).toEqual([{ leg: 2, mainAt: 0, head: 'h1' }]);
+        // a leg whose row is done but whose until was unmet (leg-incomplete) is still failing
+        const incomplete = applyRun(open, { result: result('leg-incomplete', 'b', [row('b')]), status: null }, o);
+        expect(incomplete.state.open.map(f => f.leg).sort()).toEqual([1, 2]);
+    });
+
+    test('startedAt un-parks the shadow at the leg, marks its state derived and drops later fingerprints', () => {
+        const s = at({
+            next: 1,
+            stopped: { leg: 1, kind: 'finding', mainAt: 0, head: 'h1' },
+            shadowFingerprints: { 0: fp('a', 1), 2: fp('c', 1) },
+            done: true,
+        });
+        const r = startedAt(s, 2, { kind: 'own' });
+        expect(r).toMatchObject({ stopped: null, next: 2, derived: true, done: false, startedFrom: 'own-state' });
+        expect(Object.keys(r.shadowFingerprints)).toEqual(['0']);
+        expect(startedAt(s, 2, { kind: 'save', path: 'p', source: 'main' }).startedFrom).toBe('main-save');
+        // a sync from main is main's state again
+        expect(synced(r, main(0))).toMatchObject({ derived: false, open: [], startedFrom: 'main-sync' });
+    });
+
+    test("a derived state compares no boundary with main (it is not main's account)", () => {
+        const s = at({ derived: true, shadowFingerprints: { 0: fp('a', 3) }, mainFingerprints: { 0: fp('a', 12) } });
+        const c = compareBoundaries(s, LEGS);
+        expect(c.divergences).toEqual([]);
+        expect(c.state.resyncDue).toBeNull();
+        expect(c.state.compared).toEqual([]);
+    });
+
+    test('main reaching or passing a leg drops its open finding, except the one the shadow is parked on', () => {
+        const open = [1, 2, 3].map(leg => ({ leg, mainAt: 0, head: 'h1' }));
+        expect(dropReached(at({ open }), main(2)).open.map(f => f.leg)).toEqual([3]);
+        const parked = at({ open, stopped: { leg: 2, kind: 'finding', mainAt: 0, head: 'h1' } });
+        expect(dropReached(parked, main(2)).open.map(f => f.leg)).toEqual([2, 3]);
+        expect(dropReached(at({ open }), null).open).toHaveLength(3);
+    });
+});
+
+const stalled = (kind: RouteStopKind) => ({
+    ...result(kind, 'c', [row('b'), row('c', { status: 'done' })], 'no progress'),
+    digest: {
+        ground: [{ name: 'Yellow bead', count: 1, distance: 0, reachable: true }],
+        groundMore: 0,
+        packUsed: 27,
+        packFree: 1,
+        pack: ['Logs'],
+    },
+});
+
+describe('findingLine: the stall digest and the start', () => {
+    test('a stall carries its digest line with the loot lines; a run that did not start from main says so', () => {
+        const line = findingLine(
+            { result: stalled('cap'), status: null },
+            { objective: 'o', leg: 'c', save: null, startedFrom: 'shadow-save', loot: ['pickup Yellow bead failed'] },
+        );
+        expect(line.digest).toBe(
+            'ground in view: Yellow bead d0 reachable; pack 27/28, 1 free: Logs; recent loot/pickup: pickup Yellow bead failed',
+        );
+        expect(line.start).toBe('shadow-save');
+        // the fields the conductor's monitor reads are unchanged
+        expect(line).toMatchObject({ kind: 'shadow-finding', leg: 'c', stop: 'cap', reason: 'no progress' });
+    });
+
+    test('no digest on a result without one; no start for a sync from main', () => {
+        const line = findingLine(
+            { result: failed(20), status: null },
+            { objective: 'o', leg: 'c', save: null, startedFrom: 'main-sync' },
+        );
+        expect(line.digest).toBeUndefined();
+        expect(line.start).toBeUndefined();
     });
 });

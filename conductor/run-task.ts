@@ -96,6 +96,7 @@ import { bankOpenStopped, openRouteBank, type RouteBankOpen } from './lib/route-
 import { legFingerprint, routeFailureLedger, routeFailuresPath } from './lib/route-failures';
 import { routeStatusPath, writeRouteStatus } from './lib/route-status';
 import { sampleStateAge } from './lib/shadow';
+import { takeBeforeSave } from './tools/lib/leg-saves';
 import { appendRouteEnd } from './lib/runs';
 
 const argv = process.argv.slice(2);
@@ -906,6 +907,12 @@ async function runRouteJob(
             fingerprintOf,
             ...(args.retry && { retry: true }),
             ...(args.shadow && { shadow: true }),
+            // the account's save at each leg boundary, for the shadow and a runner to restart the leg from
+            saveBefore: async (leg, index) => {
+                const later = r.def.legs.slice(index + 1).map(l => l.name);
+                const path = await takeBeforeSave(env, botName, leg, { later });
+                print(`SAVE before-${leg} ${path}`);
+            },
         });
     } catch (e) {
         if (stopping()) return;

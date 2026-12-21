@@ -17,6 +17,7 @@ import { type Fingerprint, fingerprint } from './fingerprint';
 import { planWarnings } from './plan-warnings';
 import { predicateReads } from './predicate-reads';
 import { checkStops, describeStop, type StopCondition } from './stop';
+import { DIGEST_STOP_KINDS, type StallDigest, stallDigest } from './stall-digest';
 import type { TaskStatus } from './task';
 import type { TimeShareResult } from './time-share';
 import { errMessage, findSkill, skillXpGained } from './util';
@@ -300,6 +301,11 @@ export interface RouteResult {
     watchdog: string[];
     /** What went wrong around the legs without stopping the route (a journal line not written); absent when none. */
     warnings?: string[];
+    /**
+     * A stall's end state (stop kind `cap`, `stuck` or `leg-incomplete`): the ground items in view and the pack as the
+     * last state read had them (lib/stall-digest.ts); the shadow driver files it with its finding.
+     */
+    digest?: StallDigest;
 }
 
 /** What the route reports at each leg or prep start and end (RouteDeps.writeStatus; lib/route-status.ts writes it). */
@@ -472,6 +478,12 @@ export interface RouteDeps {
      * next would run, so its driver (tools/shadow.ts) decides at every boundary; each leg's `shadow` field applies.
      */
     shadow?: boolean;
+    /**
+     * Called at each leg boundary (not a prep's), before the leg's `requires` are read, once per leg run: the place to
+     * keep the account's state as `before-<leg>` (run-task: tools/lib/leg-saves.ts), so a runner or the shadow can
+     * restart the leg from its real predecessor state. A throw is kept as a RESULT warning, not raised.
+     */
+    saveBefore?(leg: string, index: number): void | Promise<void>;
 }
 
 /** The row reason of a leg a shadow run skips (`shadow: 'skip'`). */
@@ -714,7 +726,17 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         idleTicksBetweenLegs: idle,
         watchdog: [...watchdog],
         ...(warnings.length > 0 && { warnings: [...warnings] }),
+        ...digestOf(kind),
     });
+    /** A stall's digest (lib/stall-digest.ts) from the state as it stands; none when it cannot be read. */
+    function digestOf(kind: RouteStopKind): { digest?: StallDigest } {
+        if (!(DIGEST_STOP_KINDS as readonly string[]).includes(kind)) return {};
+        try {
+            return { digest: stallDigest(deps.readState()) };
+        } catch {
+            return {};
+        }
+    }
 
     deps.onKillable?.((reason, current) => {
         const r = result('killed', 'stopped', current ? (current.run.prepFor ?? current.run.leg.name) : null, reason);
@@ -906,6 +928,21 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
     if (refused) return refused;
     for (const s of skipped) rows.push(skippedRow(s.leg, s.reason));
 
+    /**
+     * The leg's boundary save (RouteDeps.saveBefore); a failure is a warning, once, and ends the saves for the rest of
+     * the route (a hung engine would cost its fetch timeout at every boundary).
+     */
+    let saveFailed = false;
+    async function saveBefore(leg: string, index: number): Promise<void> {
+        if (!deps.saveBefore || saveFailed) return;
+        try {
+            await deps.saveBefore(leg, index);
+        } catch (e) {
+            warnings.push(`${leg}: before-leg save not taken: ${errMessage(e)}`);
+            saveFailed = true;
+        }
+    }
+
     /** The leg being worked on, for a stop the loop cannot attribute otherwise. */
     let current: string | null = null;
     /** Whether a leg (not a prep) has run: a shadow run stops before the next. */
@@ -957,6 +994,8 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             // one leg per shadow run: stopped where the next would start, so the driver decides at the boundary
             if (deps.shadow && ranLeg)
                 return result('shadow-leg', 'done', leg.name, `shadow: one leg per run, next is ${leg.name}`);
+            await saveBefore(leg.name, index);
+            if (deps.killed?.()) return result('killed', 'stopped', leg.name, 'killed');
             const unmet = Object.entries(leg.requires ?? {})
                 .filter(([, p]) => !p(view))
                 .map(([k]) => k);

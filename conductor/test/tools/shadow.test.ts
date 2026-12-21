@@ -13,6 +13,7 @@ import {
     type Killable,
     lastResult,
     parseShadowArgs,
+    RESOLVE_RETRY_POLLS,
     readStatus,
     type ShadowEffects,
     type ShadowOptions,
@@ -111,7 +112,7 @@ function harness(o: {
     options?: Partial<ShadowOptions>;
     saveFails?: boolean;
     /** The files changed since the stop's commit (default none). */
-    changed?: (w: World) => string[] | null;
+    changed?: (w: World, since: string) => string[] | null;
     /** The first this many loads throw. */
     loadFails?: number;
     /** Called as a load starts. */
@@ -132,24 +133,28 @@ function harness(o: {
         readMain: () => (o.readMain ? o.readMain(w) : file(w.main)),
         readShadow: () => shadowStatus,
         alive: pid => o.alive?.(pid) ?? true,
-        load: async () => {
+        load: async path => {
             if (w.running) throw new Error('load during a run');
             o.onLoad?.(w);
             if (loadFails-- > 0) {
                 w.events.push('load failed');
                 throw new Error('engine gone');
             }
-            w.events.push('load');
+            w.events.push(path ? `load ${path}` : 'load');
         },
+        // no save and no state to go on from, unless a test says so: a finding parks the shadow
+        beforeSave: () => null,
+        check: async () => false,
+        lootLines: () => [],
         save: async name => {
             w.events.push(`save ${name}`);
             if (o.saveFails) throw new Error('engine gone');
         },
-        runRoute: async () => {
+        runRoute: async startLeg => {
             const next = o.runs.shift();
             if (!next) throw new Error('an unscripted shadow run');
             w.running = true;
-            w.events.push('run');
+            w.events.push(startLeg ? `run from ${startLeg}` : 'run');
             next.during?.(w);
             // the leg takes a couple of the loop's polls, so main's moves during it are seen mid-run
             const from = w.sleeps;
@@ -165,7 +170,7 @@ function harness(o: {
             w.events.push(`journal ${line.kind}`);
         },
         head: () => o.head?.(w) ?? 'h1',
-        changedSince: () => o.changed?.(w) ?? [],
+        changedSince: since => o.changed?.(w, since) ?? [],
         loadavg: () => o.load?.(w) ?? 1,
         sleep: async ms => {
             w.sleeps++;
@@ -205,6 +210,212 @@ interface World {
     journal: JournalLine[];
     running: boolean;
 }
+
+/** How many shadow runs have ended. */
+const ends = (w: World) => w.events.filter(e => e.startsWith('end')).length;
+
+describe('shadowLoop: past a finding', () => {
+    const SAVES: Record<string, string> = { b: '/saves/before-b.sav', c: '/saves/before-c.sav' };
+    const shadowSaves: ShadowEffects['beforeSave'] = (who, leg) => (who === 'shadow' ? (SAVES[leg] ?? null) : null);
+    const wide = { leadLegs: 9 };
+
+    test('a finding goes on to the next leg from its before-<leg> save, not parked; the finding is journaled once', async () => {
+        const h = harness({
+            main: update(0, 'running'),
+            options: wide,
+            stopWhenDone: true,
+            fx: { beforeSave: shadowSaves },
+            runs: [
+                { run: shadowRun(1, 'failed', { row: { status: 'failed' }, reason: 'no ore left' }) },
+                { run: shadowRun(2, 'shadow-leg', { stopLeg: 'd' }) },
+            ],
+        });
+        await h.run();
+        expect(h.acts()).toEqual([
+            'load',
+            'run',
+            'end failed',
+            'save shadow-r-b-2026-12-22t10-00-00-000z',
+            'journal shadow-finding',
+            'load /saves/before-c.sav',
+            'run from c',
+            'end shadow-leg',
+        ]);
+        expect(h.w.events).toContain('log skip-ahead: finding on leg b recorded: leg c from shadow-save');
+        expect(h.w.journal).toHaveLength(1);
+        expect(h.w.journal[0]).toMatchObject({ kind: 'shadow-finding', leg: 'b', stop: 'failed' });
+        expect(h.w.journal[0]!.start).toBeUndefined();
+    });
+
+    test("with no save it goes on from its own state when the next leg's requires hold (--check), and says so in later findings", async () => {
+        const checked: string[] = [];
+        const h = harness({
+            main: update(0, 'running'),
+            options: wide,
+            fx: {
+                check: async leg => {
+                    checked.push(leg);
+                    return leg === 'c';
+                },
+            },
+            runs: [
+                { run: shadowRun(1, 'failed', { row: { status: 'failed' } }) },
+                { run: shadowRun(2, 'failed', { row: { status: 'failed' }, reason: 'worse' }) },
+            ],
+        });
+        await h.run();
+        expect(h.acts()).toEqual([
+            'load',
+            'run',
+            'end failed',
+            expect.stringMatching(/^save /),
+            'journal shadow-finding',
+            'run from c',
+            'end failed',
+            expect.stringMatching(/^save /),
+            'journal shadow-finding',
+        ]);
+        // the finding on c was found from the shadow's own state, not main's; d has no state, so it parks there
+        expect(h.w.journal[1]).toMatchObject({ leg: 'c', start: 'own-state' });
+        expect(checked).toEqual(['c', 'd']);
+        expect(h.w.events).toContain('log waiting: stopped on leg c: waiting for a fix or for main');
+    });
+
+    test('with no save and a next leg whose requires fail it parks as before, and asks once for the finding', async () => {
+        let checks = 0;
+        const h = harness({
+            main: update(0, 'running'),
+            options: wide,
+            runs: [{ run: shadowRun(1, 'failed', { row: { status: 'failed' } }) }],
+            fx: {
+                check: async () => {
+                    checks++;
+                    return false;
+                },
+            },
+        });
+        await h.run();
+        expect(h.acts()).toEqual([
+            'load',
+            'run',
+            'end failed',
+            expect.stringMatching(/^save /),
+            'journal shadow-finding',
+        ]);
+        expect(h.w.events).toContain('log waiting: stopped on leg b: waiting for a fix or for main');
+        expect(checks).toBe(1);
+    });
+
+    test('a start that could not be found is looked for again after RESOLVE_RETRY_POLLS polls, not cached', async () => {
+        let checks = 0;
+        const runs = [
+            { run: shadowRun(1, 'failed', { row: { status: 'failed' } }) },
+            { run: shadowRun(2, 'failed', { row: { status: 'failed' }, reason: 'worse' }) },
+        ];
+        const h = harness({
+            main: update(0, 'running'),
+            options: wide,
+            runs,
+            fx: {
+                // the first check fails (a transient error reads as false); later ones hold
+                check: async leg => ++checks > 1 && leg === 'c',
+                stopping: () => !h.w.running && runs.length === 0,
+            },
+        });
+        await h.run();
+        expect(h.acts()).toContain('run from c');
+        expect(checks).toBeGreaterThanOrEqual(2);
+        // it did not ask on every poll: the retry waited
+        expect(h.w.sleeps).toBeGreaterThanOrEqual(RESOLVE_RETRY_POLLS);
+    });
+
+    test('a stall carries its digest and the loot lines of its log into the journal line', async () => {
+        const run = shadowRun(1, 'cap', { row: { status: 'failed' }, reason: 'reached ticks:100' });
+        run.result!.digest = {
+            ground: [{ name: 'Yellow bead', count: 1, distance: 0, reachable: true }],
+            groundMore: 0,
+            packUsed: 1,
+            packFree: 27,
+            pack: ['Bones'],
+        };
+        const asked: (string | null)[] = [];
+        const h = harness({
+            main: update(0, 'running'),
+            runs: [{ run }],
+            fx: {
+                lootLines: logFile => {
+                    asked.push(logFile);
+                    return ['pickup Yellow bead failed'];
+                },
+            },
+        });
+        await h.run();
+        expect(asked).toEqual(['/runs/run-b.ndjson']);
+        expect(h.w.journal[0]!.digest).toBe(
+            'ground in view: Yellow bead d0 reachable; pack 1/28, 27 free: Bones; recent loot/pickup: pickup Yellow bead failed',
+        );
+        // the lines the conductor's monitor reads are as before
+        expect(JSON.stringify(h.w.journal[0])).toMatch(/"kind":"shadow-finding"/);
+    });
+
+    test('a fix after the shadow went on re-runs the finding from its own start save, then goes on again', async () => {
+        const h = harness({
+            main: update(0, 'running'),
+            options: wide,
+            stopWhenDone: true,
+            fx: { beforeSave: shadowSaves },
+            // the fix lands once the skipped-ahead leg has ended
+            changed: w => (w.events.filter(e => e.startsWith('end')).length >= 2 ? ['conductor/tasks/x.ts'] : []),
+            runs: [
+                { run: shadowRun(1, 'failed', { row: { status: 'failed' }, reason: 'no ore left' }) },
+                { run: shadowRun(2, 'shadow-leg', { stopLeg: 'd' }) },
+                { run: shadowRun(1, 'shadow-leg', { stopLeg: 'c' }) },
+                { run: shadowRun(2, 'shadow-leg', { stopLeg: 'd' }) },
+            ],
+        });
+        await h.run();
+        expect(h.acts()).toEqual([
+            'load',
+            'run',
+            'end failed',
+            expect.stringMatching(/^save /),
+            'journal shadow-finding',
+            'load /saves/before-c.sav',
+            'run from c',
+            'end shadow-leg',
+            'load /saves/before-b.sav',
+            'run from b',
+            'end shadow-leg',
+            'run from c',
+            'end shadow-leg',
+        ]);
+        expect(h.w.events).toContain(
+            'log reverify: a code commit landed after the finding on leg b: re-run it from its start state',
+        );
+        expect(h.w.journal).toHaveLength(1);
+    });
+
+    test('a re-verified leg that fails the same way is not filed twice, and the shadow goes on past it again', async () => {
+        const h = harness({
+            main: update(0, 'running'),
+            options: { leadLegs: 3 },
+            fx: { beforeSave: shadowSaves },
+            // the checkout's commit moves on with each run: a fix is a commit since the finding's head
+            head: w => `h${ends(w)}`,
+            changed: (w, since) => (since === 'h1' && ends(w) >= 2 ? ['conductor/tasks/x.ts'] : []),
+            runs: [
+                { run: shadowRun(1, 'failed', { row: { status: 'failed' }, reason: 'no ore left (3)' }) },
+                { run: shadowRun(2, 'shadow-leg', { stopLeg: 'd' }) },
+                { run: shadowRun(1, 'failed', { row: { status: 'failed' }, reason: 'no ore left (4)' }) },
+                { run: shadowRun(2, 'shadow-leg', { stopLeg: 'd' }) },
+            ],
+        });
+        await h.run();
+        expect(h.w.journal).toHaveLength(1);
+        expect(h.w.events).toContain('log the same finding again on leg b: not filed twice');
+        expect(h.acts().filter(e => e === 'run from c')).toHaveLength(2);
+    });
+});
 
 describe('shadowLoop', () => {
     test('syncs from main once, then runs leg after leg from its own state up to the lead cap in legs', async () => {
@@ -517,6 +728,31 @@ const child = () => {
     const c: Killable = { kill: sig => kills.push(sig) };
     return { c, kills };
 };
+
+describe('the tools for a leg started out of order', () => {
+    test('a before-<leg> save loads from its path onto the shadow instance; a leg runs --from, and is checked --from, on the shadow', () => {
+        expect(cmds().loadFrom('/runs/s/before-c.sav')).toEqual([
+            'bun',
+            'conductor/tools/load.ts',
+            'conductor5s',
+            '/runs/s/before-c.sav',
+            '--instance',
+            '5',
+            '--client',
+        ]);
+        expect(cmds().routeFrom('c')).toEqual([...cmds().route.slice(0, 5), '--from', 'c', ...cmds().route.slice(5)]);
+        expect(cmds().check('c')).toEqual([
+            'bun',
+            'conductor/run-task.ts',
+            'conductor5s',
+            '--route',
+            '/r.ts',
+            '--from',
+            'c',
+            '--check',
+        ]);
+    });
+});
 
 describe('the shadow of a main on any instance', () => {
     test("the load reads main by name (its own bot.env says where it plays) and moves only the shadow, to the shadow's instance", () => {

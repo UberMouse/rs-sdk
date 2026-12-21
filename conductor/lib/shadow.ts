@@ -4,9 +4,11 @@
 // same route ahead of main, so a failure is found (and fixed) before main gets there.
 import { diffFingerprints, type Fingerprint } from './fingerprint';
 import { journalStamp, type JournalLine } from './journal';
+import { formatDigest } from './stall-digest';
 import {
     failureReason,
     type RouteEndStatus,
+    type RouteLegRow,
     type RouteResult,
     type RouteStatusUpdate,
     type RouteStopKind,
@@ -151,6 +153,27 @@ export interface ShadowStop {
     head: string | null;
 }
 
+/** A finding the shadow went past (or parked on) and has not seen fixed or passed by main. */
+export interface OpenFinding {
+    /** The failing leg's index. */
+    leg: number;
+    /** Main's leg when the shadow found it. */
+    mainAt: number;
+    /** The checkout's commit then: a code commit after it is a fix to re-verify against (fixLanded). */
+    head: string | null;
+}
+
+/** Where a leg the shadow starts out of order begins from (the driver resolves it; lib/shadow.ts decide only picks). */
+export type StartState =
+    /** A `before-<leg>` save (tools/lib/leg-saves.ts): the shadow's own from an earlier pass, or main's. */
+    | { kind: 'save'; path: string; source: 'shadow' | 'main' }
+    /** The shadow's own current state, when the next leg's requires and needs hold on it (`--check`). */
+    | { kind: 'own' };
+
+/** The journal's name of where a run started: `main-sync` (a load of main's save) or a StartState's. */
+export const startLabel = (s: StartState | 'main-sync'): string =>
+    s === 'main-sync' ? s : s.kind === 'own' ? 'own-state' : `${s.source}-save`;
+
 /** What the driver keeps between boundaries. */
 export interface ShadowState {
     /** Loaded from main since it started (or since a run it cannot account for). */
@@ -170,6 +193,19 @@ export interface ShadowState {
     /** A divergence's reason: re-sync at the next boundary. */
     resyncDue: string | null;
     stopped: ShadowStop | null;
+    /**
+     * The failing legs the shadow has found since its last sync and not seen fixed, passed by main or passing again:
+     * it goes on past each from a state that satisfies the next leg (decide `skip-ahead`), and re-runs it from its own
+     * `before-<leg>` save when a fix lands (`reverify`).
+     */
+    open: OpenFinding[];
+    /**
+     * The shadow's state is not main's save but a derived one (a `before-<leg>` save or its own state, after a skipped or
+     * re-verified leg): its boundaries are not compared with main's, and its runs name their leg (`--from`).
+     */
+    derived: boolean;
+    /** Where the run that ends next started: `main-sync`, `shadow-save`, `main-save` or `own-state` (startLabel). */
+    startedFrom: string;
 }
 
 export const initialShadowState = (): ShadowState => ({
@@ -182,6 +218,9 @@ export const initialShadowState = (): ShadowState => ({
     compared: [],
     resyncDue: null,
     stopped: null,
+    open: [],
+    derived: false,
+    startedFrom: 'main-sync',
 });
 
 export type ShadowAction =
@@ -191,6 +230,10 @@ export type ShadowAction =
     | { kind: 'resync'; reason: string }
     /** Run the next leg from the shadow's own state. */
     | { kind: 'continue'; reason: string }
+    /** A finding stopped the shadow on leg `leg - 1`: start `leg` from `start` (a state that satisfies it), not parked. */
+    | { kind: 'skip-ahead'; leg: number; start: StartState; reason: string }
+    /** A fix landed for the open finding on `leg`: re-run it from its own `before-<leg>` save. */
+    | { kind: 'reverify'; leg: number; start: StartState; reason: string }
     | { kind: 'wait'; reason: string }
     | { kind: 'stop'; reason: string };
 
@@ -204,41 +247,85 @@ export function ticksAhead(state: ShadowState, main: MainPosition): number {
 /**
  * What the shadow does at a boundary (the driver asks only between its runs, so a load never lands mid-leg). A
  * stopped shadow re-syncs when main passes its leg, or (a finding) when a fix lands (`fixLanded`: fixLanded() on the
- * commits since the stop) or main reaches the leg; one level
- * with or behind main re-syncs (mandatory: main's state is the real one); a divergence re-syncs; otherwise it goes on
- * from its own end state unless it leads by `leadLegs` legs or `leadTicks` game ticks.
+ * commits since the stop) or main reaches the leg; one level with or behind main re-syncs (mandatory: main's state is
+ * the real one); a divergence re-syncs; otherwise it goes on from its own end state unless it leads by `leadLegs` legs
+ * or `leadTicks` game ticks.
+ *
+ * A finding no longer parks the shadow when a state exists to start the next leg from (`skipStart`, the driver's:
+ * a `before-<next>` save, else its own state when the next leg's requires hold): it goes on from there (`skip-ahead`),
+ * its lead kept, the finding open. A fix to an open finding (`fixedOpen`, each with the `before-<leg>` save to re-run
+ * it from) is `reverify`: the leg runs again from its own start state. With no usable state it parks as before.
  */
 export function decide(
     state: ShadowState,
     main: MainPosition | null,
-    o: { legs: readonly string[]; fixLanded?: boolean; leadLegs?: number; leadTicks?: number },
+    o: {
+        legs: readonly string[];
+        fixLanded?: boolean;
+        leadLegs?: number;
+        leadTicks?: number;
+        /** Where the leg after the parked finding's can start from; null/absent: none, so the shadow parks. */
+        skipStart?: StartState | null;
+        /** Open findings whose fix landed and that have a save to restart from. */
+        fixedOpen?: readonly { leg: number; start: StartState }[];
+    },
 ): ShadowAction {
     const name = (i: number) => o.legs[i] ?? `#${i}`;
     if (!main) return { kind: 'wait', reason: 'main has no status for this route' };
     if (main.ended === 'complete') return { kind: 'stop', reason: 'main completed the route' };
     if (!state.synced) return { kind: 'start', reason: `sync from main at leg ${name(main.leg)}` };
+    const leadLegs = o.leadLegs ?? SHADOW_DEFAULTS.leadLegs;
+    const leadTicks = o.leadTicks ?? SHADOW_DEFAULTS.leadTicks;
     const s = state.stopped;
     if (s) {
         if (main.leg > s.leg) return { kind: 'resync', reason: `main passed leg ${name(s.leg)}` };
         if (s.kind === 'finding') {
+            const fixed = o.fixedOpen?.find(f => f.leg === s.leg);
             if (o.fixLanded)
-                return { kind: 'resync', reason: `a code commit landed after the finding on leg ${name(s.leg)}` };
+                return fixed
+                    ? {
+                          kind: 'reverify',
+                          leg: s.leg,
+                          start: fixed.start,
+                          reason: `a code commit landed after the finding on leg ${name(s.leg)}: re-run it from its start state`,
+                      }
+                    : { kind: 'resync', reason: `a code commit landed after the finding on leg ${name(s.leg)}` };
             if (main.leg === s.leg && s.mainAt < s.leg)
                 return { kind: 'resync', reason: `main reached leg ${name(s.leg)}` };
+            const after = s.leg + 1;
+            if (o.skipStart && after < o.legs.length) {
+                if (after - main.leg >= leadLegs)
+                    return {
+                        kind: 'wait',
+                        reason: `lead cap: leg ${name(after)} would be ${after - main.leg} legs ahead of main`,
+                    };
+                return {
+                    kind: 'skip-ahead',
+                    leg: after,
+                    start: o.skipStart,
+                    reason: `finding on leg ${name(s.leg)} recorded: leg ${name(after)} from ${startLabel(o.skipStart)}`,
+                };
+            }
             return { kind: 'wait', reason: `stopped on leg ${name(s.leg)}: waiting for a fix or for main` };
         }
         return { kind: 'wait', reason: `capped on leg ${name(s.leg)}: waiting for main to pass it` };
     }
     if (state.next <= main.leg)
         return { kind: 'resync', reason: `shadow at leg ${name(state.next)}, main at ${name(main.leg)}` };
+    const fixed = o.fixedOpen?.filter(f => f.leg < state.next && f.leg > main.leg).sort((a, b) => a.leg - b.leg)[0];
+    if (fixed)
+        return {
+            kind: 'reverify',
+            leg: fixed.leg,
+            start: fixed.start,
+            reason: `a code commit landed after the finding on leg ${name(fixed.leg)}: re-run it from its start state`,
+        };
     if (state.resyncDue) return { kind: 'resync', reason: state.resyncDue };
     if (state.done) return { kind: 'wait', reason: 'shadow ran the route to its end' };
-    const leadLegs = o.leadLegs ?? SHADOW_DEFAULTS.leadLegs;
     if (state.next - main.leg >= leadLegs)
         return { kind: 'wait', reason: `lead cap: ${state.next - main.leg} legs ahead of main` };
     const ahead = ticksAhead(state, main);
-    if (ahead >= (o.leadTicks ?? SHADOW_DEFAULTS.leadTicks))
-        return { kind: 'wait', reason: `lead cap: ${ahead} game ticks ahead of main` };
+    if (ahead >= leadTicks) return { kind: 'wait', reason: `lead cap: ${ahead} game ticks ahead of main` };
     return { kind: 'continue', reason: `leg ${name(state.next)} from the shadow's own state` };
 }
 
@@ -251,7 +338,35 @@ export const synced = (state: ShadowState, main: MainPosition): ShadowState => (
     shadowFingerprints: {},
     resyncDue: null,
     stopped: null,
+    open: [],
+    derived: false,
+    startedFrom: 'main-sync',
 });
+
+/**
+ * The state once the driver has put `start` on the shadow for leg `leg` (a `skip-ahead` or `reverify`): the shadow is
+ * no longer parked, its next run starts at `leg`, and its evidence from `leg` on no longer applies.
+ */
+export const startedAt = (state: ShadowState, leg: number, start: StartState): ShadowState => ({
+    ...state,
+    stopped: null,
+    next: leg,
+    done: false,
+    derived: true,
+    resyncDue: null,
+    startedFrom: startLabel(start),
+    shadowFingerprints: Object.fromEntries(Object.entries(state.shadowFingerprints).filter(([k]) => Number(k) < leg)),
+});
+
+/**
+ * Drops the open findings main has reached or passed: its own run of the leg is the evidence now. The finding the shadow
+ * is parked on is decide's to resolve (main passed it, or reached it: a resync).
+ */
+export function dropReached(state: ShadowState, main: MainPosition | null): ShadowState {
+    if (!main) return state;
+    const open = state.open.filter(f => f.leg > main.leg || f.leg === state.stopped?.leg);
+    return open.length === state.open.length ? state : { ...state, open };
+}
 
 /** Main's boundary fingerprint, when its status file holds one now. */
 export function recordMain(state: ShadowState, status: RouteStatusFile | null, legs: readonly string[]): ShadowState {
@@ -269,6 +384,8 @@ export function compareBoundaries(
     legs: readonly string[],
 ): { state: ShadowState; divergences: { leg: number; diffs: string[] }[] } {
     const divergences: { leg: number; diffs: string[] }[] = [];
+    // a derived state (a before-<leg> save, the shadow's own after a skipped leg) is not main's: nothing to compare
+    if (state.derived) return { state, divergences };
     const compared = [...state.compared];
     for (const [k, fp] of Object.entries(state.mainFingerprints)) {
         const leg = Number(k);
@@ -319,6 +436,10 @@ export function applyRun(
     const stop = (leg: number, kind: ShadowStop['kind']): ShadowState => ({
         ...state,
         stopped: { leg, kind, mainAt: o.mainAt, head: o.head },
+        // a failing leg stays open until a fix is re-verified or main passes it (a repeat replaces its record)
+        ...(kind === 'finding' && {
+            open: [...state.open.filter(f => f.leg !== leg), { leg, mainAt: o.mainAt, head: o.head }],
+        }),
     });
     if (!r) return { state: stop(state.next, 'finding'), finding: true };
     const legTicks = { ...state.legTicks };
@@ -330,9 +451,14 @@ export function applyRun(
         ran.add(i);
     }
     const b = boundaryOf(run.status, o.legs);
+    // a leg that ran to the end of its run passing is no longer a finding (a re-verified fix)
+    const passed = new Set(r.legs.filter(row => row.status === 'done').map(row => legIndex(o.legs, row.leg)));
     state = {
         ...state,
         legTicks,
+        open: state.open.filter(
+            f => !passed.has(f.leg) || (r.stop.leg !== null && legIndex(o.legs, r.stop.leg) === f.leg),
+        ),
         ...(b && { shadowFingerprints: { ...state.shadowFingerprints, [b.leg]: b.fingerprint } }),
     };
     const at = r.stop.leg === null ? state.next : legIndex(o.legs, r.stop.leg);
@@ -353,18 +479,34 @@ export function applyRun(
     }
 }
 
+/** The last row of a failing run that ran leg `leg` (or one of its preps): the one the finding is about. */
+export const findingRow = (run: ShadowRun, leg: string): RouteLegRow | undefined =>
+    run.result?.legs.findLast(l => l.status !== 'skipped' && (l.leg === leg || l.leg.startsWith(`${leg}/`)));
+
 /**
  * The `shadow-finding` journal line of a failing stop: leg, plan, stop kind, reason, runId, logFile, the library save
- * (or why it was not taken), the shadow's measured tickMs and whether the evidence is `trusted` (trusted()).
+ * (or why it was not taken), the shadow's measured tickMs and whether the evidence is `trusted` (trusted()). A stall
+ * (`cap`, `stuck`, `leg-incomplete`) adds its `digest` (lib/stall-digest.ts); a run started from a save or the shadow's
+ * own state rather than main's adds `start`.
  */
 export function findingLine(
     run: ShadowRun,
-    o: { objective: string; leg: string; save: string | null; saveError?: string; now?: Date },
+    o: {
+        objective: string;
+        leg: string;
+        save: string | null;
+        saveError?: string;
+        now?: Date;
+        /** Where the failing run started from (startLabel); written when it is not a sync from main. */
+        startedFrom?: string;
+        /** The loot and pickup lines of the leg's logs (lib/stall-digest.ts legLootLines), for a stall's digest. */
+        loot?: readonly string[];
+    },
 ): JournalLine {
     const r = run.result;
     const kind = r?.stop.kind ?? 'infra';
     const reason = r?.stop.reason ?? run.error ?? 'no RESULT';
-    const row = r?.legs.findLast(l => l.status !== 'skipped' && (l.leg === o.leg || l.leg.startsWith(`${o.leg}/`)));
+    const row = findingRow(run, o.leg);
     const tickMs = r?.tickMs;
     const line: JournalLine = {
         at: journalStamp(o.now),
@@ -380,6 +522,8 @@ export function findingLine(
     if (row?.plan) line.plan = row.plan;
     if (row?.runId) line.runId = row.runId;
     if (row?.logFile) line.logFile = row.logFile;
+    if (r?.digest) line.digest = formatDigest(r.digest, o.loot);
+    if (o.startedFrom && o.startedFrom !== 'main-sync') line.start = o.startedFrom;
     if (o.save) line.save = o.save;
     if (o.saveError) line.saveError = o.saveError;
     if (tickMs !== undefined) line.tickMs = tickMs;

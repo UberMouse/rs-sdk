@@ -400,7 +400,11 @@ pid (it ends at the next boundary; a running leg prints its RESULT first), then
 `conductor/runs/<bot>s/shadow-journal.jsonl`, not yours.
 
 **A `shadow-finding`** (`leg`, `plan`, `stop`, `reason`, `runId`, `logFile`, `save`, `tickMs`,
-`trusted`) is classified by rule, not judgement:
+`trusted`; also `digest` on a `cap`, `stuck` or `leg-incomplete` stall: the ground items in view, the pack and the last
+loot/pickup lines, read it first; and `start` when the shadow began the leg from a save or its own state, not main's)
+is classified by rule, not judgement. The shadow does not park on a finding: it records it and runs the next leg from a
+state that satisfies it, and re-runs the finding's leg from its own `before-<leg>` save once a commit touching
+`conductor/` or `.claude/` lands, so a fix is re-verified without waiting for main:
 
 1. `trusted: false` (the shadow's state lagged half a tick or more, or it could not tell):
    before spending an author, rerun it once at 200 ms: stop the shadow (driver, then
