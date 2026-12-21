@@ -4,17 +4,13 @@
 // over Lumbridge and the Varrock imp spots: when one spot has no free imp, the next is tried.
 // Phases are chosen from the quest tab and what is held (the previous phase only picks the next spot), so the plan
 // resumes at any stage.
-import { phase, type PlanView } from '@conductor/lib/plan';
-import { at, talkTo, walk } from '@conductor/plans/lib/phases';
-import { questPlan } from '@conductor/plans/lib/quest-plan';
-import combat from '@conductor/tasks/combat';
+import { all, any, begun, fight, floor, go, not, questSteps, talk, who } from '@conductor/plans/lib/quest-steps';
 
-const mizgog = { npc: '^Wizard Mizgog$', at: at(3104, 3162, 3, 2) };
+const mizgog = who('Wizard Mizgog', [3104, 3162, 3, 2]);
 const BEADS = ['Red bead', 'Yellow bead', 'Black bead', 'White bead'];
-const anyBead = (v: { inv(n: string): number }) => BEADS.some(b => v.inv(b) > 0);
 // The quest tab says started; a bead held covers a tab not yet read.
-const started = (v: PlanView) => v.quest('imp') !== 'none' || anyBead(v);
-const hasAll = (v: { inv(n: string): number }) => BEADS.every(b => v.inv(b) > 0);
+const started = any(begun('imp'), any(...BEADS));
+const hasAll = all(...BEADS);
 
 // Camp the Falador-south spawn cluster with a wide area and a long respawn wait; the wide stray areas behind it run only
 // when the camp phase ends empty. combat attacks only inside `area`, so every area is wide. Areas stay south of z 3520
@@ -29,53 +25,36 @@ const SPOTS = [
 ];
 const isSpot = (name: string | undefined) => SPOTS.some(s => s.name === name);
 
-export default questPlan('imp', {
+export default questSteps('imp', {
     name: 'imp-catcher',
     description: 'Imp Catcher: talk Mizgog, rotate over single imp spots for four beads, talk Mizgog again.',
     // a bead pickup is progress for the run watchdog (which beads are held)
     progress: v => BEADS.map(b => (v.inv(b) > 0 ? 1 : 0)).join(''),
-    phases: [
-        talkTo('finish', mizgog, v => hasAll(v) && started(v)),
+    steps: [
+        talk('finish', mizgog, [hasAll, started]),
         // A long walk planned from Mizgog's floor finds no route: step down to the ground floor first.
-        walk(
-            'leave-tower',
-            { x: 3109, z: 3168, level: 0 },
-            v => !hasAll(v) && started(v) && v.state.player?.level === 2,
-            undefined,
-            {
-                tolerance: 2,
-            },
-        ),
+        go('leave-tower', { x: 3109, z: 3168, level: 0 }, [not(hasAll), started, floor(2)], { tol: 2 }),
         ...SPOTS.map((s, i) =>
-            phase(
-                combat,
-                {
-                    target: 'Imp',
-                    area: { x: s.x, z: s.z, radius: s.radius },
-                    loot: BEADS,
-                    respawnWaitTicks: s.wait,
-                    skill: 'Strength',
-                    allowMaxed: true,
+            fight(
+                s.name,
+                'Imp',
+                [s.x, s.z, s.radius],
+                // Ring: after a spot fails the next one runs; any other previous phase starts at the first spot
+                // or where the last attempt was.
+                v => {
+                    if (hasAll(v) || !started(v)) return false;
+                    const last = v.last?.phase;
+                    if (!isSpot(last)) return i === 0;
+                    return SPOTS[(i + SPOTS.length - 1) % SPOTS.length]!.name === last;
                 },
                 {
-                    name: s.name,
-                    // Ring: after a spot fails the next one runs; any other previous phase starts at the first spot
-                    // or where the last attempt was.
-                    when: v => {
-                        if (hasAll(v) || !started(v)) return false;
-                        const last = v.last?.phase;
-                        if (!isSpot(last)) return i === 0;
-                        return SPOTS[(i + SPOTS.length - 1) % SPOTS.length]!.name === last;
-                    },
+                    p: { loot: BEADS, respawnWaitTicks: s.wait, skill: 'Strength', allowMaxed: true },
                     until: hasAll,
-                    onFail: 'continue',
-                    maxFails: 100,
+                    skip: 100,
                 },
             ),
         ),
-        talkTo('start', mizgog, v => !started(v), undefined, {
-            choices: ['^Give me a quest!$', '^Give me a quest please'],
-        }),
+        talk('start', mizgog, not(started), { ch: ['^Give me a quest!$', '^Give me a quest please'] }),
     ],
     until: v => v.inv('Amulet of accuracy') > 0,
 });
