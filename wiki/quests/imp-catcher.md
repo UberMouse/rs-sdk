@@ -156,3 +156,7 @@ None exists. Suggested (generated, `bun conductor/tools/library.ts generate`; va
   Tower door outside (3109, 3168), level 0 (the door is at (3109, 3166)). Tests the finish talk and the tower stairs.
 - `imp-catcher-yanille`: varp 160 = 1, no beads, same levels and weapon, at (2609, 3125) north of Yanille. Tests the
   bead hunt and its `until`.
+
+## Conductor5 route run
+
+- Part II leg: 3,151 ticks in the end (draft `c5-imp-catcher`, now `conductor/plans/c5-imp-catcher.ts`), but the first attempts hit the 7,500-tick cap holding 5 of 7 beads, then two runs were killed after 30+ min each. The cap is now 12,000. The 88-minute stall: a Yellow bead lay on the ground at distance 0, reachable, and the `combat` loot did not take it (the pack held bead duplicates; loot worked again after banking the pack). The plan now picks a missing Yellow bead up by hand and banks the pack first. Bead drops are 5/128 per colour, so a 4-colour hunt is high variance. [v 2026-12-21 conductor5 local]

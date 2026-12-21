@@ -223,3 +223,4 @@ Members world; generated saves (`conductor/tools/library.ts generate`).
   the quest is done: after the quest a lost whistle and napkin are gone for good, unless a napkin was kept (then the
   door still drops whistles, `quest_grail.rs2:31`).
 - Conductor4 rerun (combat ~107): done in 706 s. Mithril body and legs, Excalibur, 23 swordfish and Protect from Melee beat the Titan; rune armour is not needed. Before the Entrana leg strip all worn gear and bank everything (`unequip: ['all']` needs free pack slots for what comes off, so bank the pack first); hold about 300 coins. [v 2026-12-21 conductor4 local]
+- Conductor5 route (Iron Man): 3,511 ticks (Defence 43 -> 85, Prayer 60 -> 83). A first launch with the Merlin's Crystal leftovers in the pack failed at once ("no phase applies" after King Arthur): the bot needs a prep run first (strip worn gear, bank everything, hold 300 coins). [v 2026-12-21 conductor5 local]

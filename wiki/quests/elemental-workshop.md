@@ -47,3 +47,4 @@ Plan `conductor/plans/elemental-workshop.ts`: from a fresh load of `lib:elementa
 
 Notes for the plan: `interact` needs a `tile` to pick between same-named locs; `combat` with target "elemental" and `maxLevelGap` 25 works (with no food it refuses level-35 targets). Elementals hazard: [hazards](../../learnings/hazards.md).
 - After the walker fix (Elemental Workshop is its own underground plane) the quest finished in 78 s from the banked mid-quest state (Crafting +125,000, Smithing +125,700). [v 2026-12-21 conductor4 local]
+- Conductor5 route: quest 617 ticks and its prep 634 ticks (Crafting 80 -> 85, Smithing 82 -> 87). [v 2026-12-21 conductor5 local]
