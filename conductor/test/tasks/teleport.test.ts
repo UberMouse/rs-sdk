@@ -50,6 +50,15 @@ describe('teleport: success', () => {
         expect(r.sends).toEqual([CAST]);
     });
 
+    test('a start under attack is not refused: casts and ends done', async () => {
+        const r = await simulate(teleport, {
+            params,
+            timeline: ready.series(12, (w, i) => casting(attackedFrom(w, 3), i)),
+        });
+        expect(r.sends).toEqual([CAST]);
+        expect(r.result.status).toBe('done');
+    });
+
     test('already at the destination: done, nothing cast', async () => {
         const r = await simulate(teleport, {
             params,
@@ -228,6 +237,16 @@ describe('teleport: guards', () => {
         });
         expect(r.sends.filter(s => s === CAST).length).toBe(1);
         expect(r.result.status).toBe('done');
+    });
+
+    test('low HP with no food, attacked: the guard stands down and the cast goes through', async () => {
+        const r = await simulate(teleport, {
+            params,
+            timeline: ready.series(16, (w, i) => late(attackedFrom(w.player({ hp: 2, maxHp: 30 }), i), i)),
+        });
+        expect(r.sends).toEqual([CAST]);
+        expect(r.result.status).toBe('done');
+        expect(r.steps).not.toContain('interrupt:low-hp');
     });
 
     test('a level-up dialog opening on the XP tick does not stop the run: done, one cast', async () => {

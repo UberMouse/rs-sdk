@@ -36,9 +36,10 @@ export default defineTask({
         `a one-way ladder). Done once the bot stands within ${TELEPORT_TOLERANCE} tiles of the destination with the ` +
         'Magic XP paid; done at once, casting nothing, when it already stands there (even without the level or runes). ' +
         'Fails on missing level or runes, or when the server refuses (quest, duel arena, Tutorial Island, Fishing ' +
-        'Trawler, Castle Wars). It sends one cast per run and never resends: the once-only guarantee is per run, and a ' +
-        'failed cast (no-teleport, send-failed) may have spent the runes, so a plan must not select teleport again ' +
-        'after one without a changed condition (position, inventory). Never casts in the Wilderness: the shared ' +
+        'Trawler, Castle Wars). It sends one cast per run and never resends: once per run only, and a ' +
+        'failed cast (no-teleport, send-failed) may have spent the runes: each reselection may spend runes again, so a ' +
+        'plan that retries must bound it (maxFails). It may start in combat. Casts at low HP with no food too. ' +
+        'Never casts in the Wilderness: the shared ' +
         `wilderness guard fails any run that starts there (levels 1-${MAX_TELEPORT_WILDERNESS_LEVEL} included); the ` +
         `preflight refusal above level ${MAX_TELEPORT_WILDERNESS_LEVEL} is only a clearer message.`,
     rules: [
@@ -53,6 +54,10 @@ export default defineTask({
     memory: (): TeleportMemory => ({ castTick: null }),
     // One cast and one wait: the engine's defaults are far longer than the 4 s the cast can take.
     stepTimeoutMs: (TELEPORT_WAIT_TICKS + 5) * TICK_MS,
+    // The server allows casting in combat, and leaving a fight is a reason to cast.
+    startInCombat: () => true,
+    // Casting out beats resting in place or failing in the low-HP guard with nothing to eat.
+    keepGoingWithoutFood: () => true,
 
     preflight(ctx) {
         const spell = spellOf(ctx);
