@@ -25,7 +25,9 @@ Status: not completed, parked. Sanfew's start works (quest tab "started"), but t
 - Cave exit (2892,10072) L2; Eadgar (2890,10086) L2.
 - Kitchen with Burntmeat (2844,10057) L1, beside the (2852,10061) stairs; kitchen drawers (2852,10049) and (2854,10049) L1.
 - Storeroom door (2869,10085) L0; Goutweed crates (2856,10074) and (2857,10074) L0; sleeping guard (2857,10075); Rack (2828,10096) L0.
-- troll_quest >= 30 makes the prison door (2848,10107) L1 free to pass.
+- After the Storeroom Door is unlocked the quest journal reads "I should sneak in and get some goutweed", not "unlocked the storeroom"; do not gate on the latter text. [v 2026-12-22 conductor4 local]
+- The wheat field (x 2641-2655, z 3342-3352) is unreachable from the east at x 2656: enter through the farm door or walk to (2649,3347). The hut-yard chickens (2814-2820, 3560-3562) are reachable only through the back door (2820,3557). [v 2026-12-22 conductor4 local]
+- troll_quest >= 30 lets the prison door (2848,10107) L1 open with its Unlock op; the walker does not open it (see [Troll Stronghold](troll-stronghold.md)).
 
 ## Quest mechanics (scripts, unverified in game)
 
