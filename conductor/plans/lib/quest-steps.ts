@@ -410,15 +410,29 @@ export const tick =
 /** Use the pack item `item` on the loc `loc` from `spot`. */
 export const use = (name: string, item: ItemRef, loc: string | RegExp, spot?: Spot, w?: If | LocO, o?: LocO): Step =>
     st(w, o, (x, when, opts) => interactUse(name, ref(item), rx(loc), sp(spot), when, opts, locExtra(x)));
-/** Use each of the pack items `list` (repeats allowed) on the loc `loc`, the one on `on` when given, from `spot`. */
+/**
+ * Use each of the pack items `list` (repeats allowed; a name or pattern, or `{ id }` for one exact item) on the loc
+ * `loc`, the one on `on` when given, from `spot`.
+ */
 export const useEach = (
     name: string,
-    list: readonly (string | RegExp)[],
+    list: readonly (string | RegExp | { id: number })[],
     loc: string | RegExp,
     spot?: Spot,
     w?: If | OnTile,
     o?: OnTile,
-): Step => st(w, o, (x, when, opts) => talkUse(name, list.map(rx), rx(loc), tl(x.on), sp(spot), when, opts));
+): Step =>
+    st(w, o, (x, when, opts) =>
+        talkUse(
+            name,
+            list.map(i => ref(i) as string | { id: number }),
+            rx(loc),
+            tl(x.on),
+            sp(spot),
+            when,
+            opts,
+        ),
+    );
 /** Use one pack item on another: `a` on `on`, making `product` when given; `at` a spot to stand at. */
 export const mix = (
     name: string,

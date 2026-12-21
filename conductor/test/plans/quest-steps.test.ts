@@ -524,6 +524,12 @@ describe('each step kind compiles to its builder call', () => {
             build(useEach('b', ['Lever'], 'Lever bracket', [2672, 9805], 'Lever')),
             talkUse('b', ['^Lever$'], '^Lever bracket$', undefined, at(2672, 9805), v => lib.has(v, 'Lever')),
         );
+        same(
+            build(useEach('p', [{ id: 2954 }, 'Bucket'], 'Coffin', [3414, 3487, 1, 2], { skip: true })),
+            talkUse('p', [{ id: 2954 }, '^Bucket$'], '^Coffin$', undefined, at(3414, 3487, 1, 2), undefined, {
+                onFail: 'continue',
+            }),
+        );
     });
     test('a RegExp name is its source, not anchored', () => {
         same(
