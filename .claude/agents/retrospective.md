@@ -40,6 +40,10 @@ written down somewhere the agent didn't read is a different finding from missing
 5. **Agent waste and friction**: dispatches that achieved nothing, tool or harness failures
    that recur, review criteria that keep flagging the same mistake (a line for
    `.claude/agents/task-author.md`), briefs that left out what the agent needed.
+6. **Setup misses** (`conductor/docs/setup-quality.md` L4 ledger): count the misses since the
+   last retro by who caught them (the user, an agent, a check). Any miss the user caught, or a
+   row whose "Check added" is still pending, is a finding. Propose the L1 rule, L2 signal or
+   skeptic line that would have caught it.
 
 ## Do
 
