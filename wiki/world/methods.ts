@@ -292,7 +292,7 @@ export const METHODS: MethodDef[] = [
         params: { npc: 'knight_of_ardougne' },
         food: 'lobster',
         sink: { mode: 'bank' },
-        plans: ['knight-thieve-bankfood'],
+        plans: ['knight-thieve-bankfood', 'knight-coins'],
         measured: [
             {
                 xpPerHour: { thieving: 2_958_274 },
