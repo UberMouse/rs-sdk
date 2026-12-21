@@ -14,9 +14,11 @@
 //                 gather's haul is still there and the second one's hauls shrink (fm-wc-99: 17 logs left by
 //                 `chop-trees` made the Draynor willow hauls 8 logs, not 25).
 //   setup-*        a combat phase whose setup a strong player would fix (lib/setup-audit.ts).
+//   coverage-*     levels or Slayer task kinds no phase handles, a `minutes:` budget (lib/plan-coverage.ts).
 // All read the plan as loaded (phase params, `needs`) and the text of each `when`; the lint is a heuristic, so it warns.
 import type { PlanDef, PlanNeed } from './plan';
 import { itemData } from './combat-data';
+import { coverageWarnings } from './plan-coverage';
 import {
     ARMOUR_SLOTS,
     auditSetup,
@@ -229,9 +231,12 @@ function groupSetupWarnings(def: PlanDef): string[] {
     });
 }
 
-/** The warnings for a plan, empty when it states its assumptions and clears its pack. */
-export function planWarnings(def: PlanDef): string[] {
-    const out: string[] = [...kitAssumed(def), ...groupSetupWarnings(def)];
+/**
+ * The warnings for a plan, empty when it states its assumptions and clears its pack. `source` is the plan file's text, which
+ * the coverage checks (lib/plan-coverage.ts) read.
+ */
+export function planWarnings(def: PlanDef, source?: string): string[] {
+    const out: string[] = [...kitAssumed(def), ...groupSetupWarnings(def), ...coverageWarnings(def, source)];
     const needs = [...(def.needs ?? []), ...(def.bankNeeds ?? []), ...(def.kit ?? [])];
     // `needs` reads the pack and worn gear only: what a plan withdraws from the bank is stated by `bankNeeds`
     // (a `requires` label naming the item is still taken, for the plans that state it that way)

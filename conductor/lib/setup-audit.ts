@@ -335,7 +335,7 @@ function prayerRules(phase: SetupPhase, a: SetupAccount, out: SetupWarning[]): v
         out.push({
             code: 'no-offensive-prayer',
             message: `${phase.target} (combat ${target.level}) is fought with ${missing.map(n => `${n}${when(n)}`).join(' and ')} off`,
-            fix: `needs the multi-prayer flick (not yet available; combat takes one flick prayer today) to add ${missing.map(n => `"${n}"`).join(' and ')}`,
+            fix: `add "${missing[0]}" to \`prayers\` (every prayer there is flicked with \`flick\`, at most 2: the protection prayer plus one offensive prayer)`,
         });
 }
 

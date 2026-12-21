@@ -304,7 +304,7 @@ export function planPoints(numbers: number[]): Point[] {
 
 type Last = PlanView['last'];
 
-interface Case {
+export interface Case {
     state: BotWorldState;
     last: Last;
     runs: (phase: string) => number;
@@ -321,7 +321,7 @@ const QUEST_MODES = ['none', 'started', 'done', 'mixed', 'absent', 'keep'] as co
 const TARGET_QUEST_MODES = ['started', 'started', 'started', 'done', 'none', 'mixed'] as const;
 
 /** What a case's changes draw from: the literals of the whole plan, or of one predicate (`targeted`). */
-interface Pools {
+export interface Pools {
     targeted: boolean;
     names: string[];
     texts: string[];
@@ -333,7 +333,7 @@ interface Pools {
     points: Point[];
 }
 
-function poolOf(lits: PlanLiterals[], rng: Rng, targeted: boolean): Pools {
+export function poolOf(lits: PlanLiterals[], rng: Rng, targeted: boolean): Pools {
     const strings = new Set<string>();
     const samples = new Set<string>();
     const numbers: number[] = [];
@@ -535,7 +535,7 @@ function neighbour(c: Case, rng: Rng, quests: string[]): Case {
  * keeps the first KEPT_PER_PREDICATE that `check` says gave an outcome no case gave before, each with NEIGHBOURS
  * one-step neighbours. Run counts, the quest tab and the dialog cycle over cases. Returns the number checked.
  */
-function generateCases(
+export function generateCases(
     phases: string[],
     states: CorpusState[],
     p: Pools,

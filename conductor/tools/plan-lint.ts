@@ -39,11 +39,12 @@ for (const file of files) {
         errors++;
         continue;
     }
-    for (const p of lintPlan(def, readFileSync(file, 'utf8'))) {
+    const source = readFileSync(file, 'utf8');
+    for (const p of lintPlan(def, source)) {
         console.log(`${basename(file)}: ${p}`);
         errors++;
     }
-    for (const w of planWarnings(def)) {
+    for (const w of planWarnings(def, source)) {
         console.log(`${basename(file)}: warning: ${w}`);
         warnings++;
     }

@@ -14,6 +14,7 @@ import talk from '../../tasks/talk';
 import wait from '../../tasks/wait';
 import travel from '../../tasks/travel';
 import slayerMaster from '../../tasks/slayer-master';
+import { registerSlayerSpec } from './coverage';
 import {
     type BankId,
     type Gear,
@@ -965,5 +966,5 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             },
         ),
     );
-    return phases;
+    return registerSlayerSpec(phases, spec);
 }

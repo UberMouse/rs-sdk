@@ -22,7 +22,7 @@
 // A plan (conductor/docs/plans.md) runs in one controller connection. It logs to
 // <fileStamp>-plan-<name>.ndjson with a copy of its source beside it (<runId>.plan.ts), and each
 // phase is a task run with its own log and recording, as above.
-import { copyFileSync } from 'node:fs';
+import { copyFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BotSDK } from '../sdk/index';
 import { runScript } from '../sdk/runner';
@@ -483,7 +483,7 @@ async function runJob(sdk: BotSDK): Promise<void> {
     copyFileSync(path, copy);
     log.append(sourceEvent({ file: path, copy }));
     // a plan that only works from the state it was proven in: said at the start, where a runner can still fix the draft
-    for (const w of planWarnings(def)) {
+    for (const w of planWarnings(def, readFileSync(path, 'utf8'))) {
         warn(`plan ${def.name}: ${w}`);
         log.append({ type: 'warning', plan: def.name, warning: w });
     }

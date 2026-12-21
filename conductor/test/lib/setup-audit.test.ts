@@ -142,8 +142,9 @@ describe('setup audit: prayers', () => {
     test('offensive melee prayers: the best the level allows are missing', () => {
         const w = auditSetup(bloodveld({ prayers: ['Protect from Melee'] }), account({ levels: { prayer: 84 } }));
         const fix = w.find(x => x.code === 'no-offensive-prayer')!.fix;
-        expect(fix).toContain('multi-prayer flick (not yet available');
-        expect(fix).toContain('"Ultimate Strength" and "Incredible Reflexes"');
+        expect(fix).toContain('add "Ultimate Strength" to `prayers`');
+        expect(fix).toContain('at most 2');
+        expect(fix).not.toContain('not yet available');
         const on = bloodveld({ prayers: ['Ultimate Strength', 'Incredible Reflexes'] });
         expect(codes(on, account({ levels: { prayer: 84 } }))).not.toContain('no-offensive-prayer');
         // a weaker one on is an upgrade to make

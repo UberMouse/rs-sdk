@@ -42,10 +42,10 @@ styles come from the server scripts. The bank comes from the account read (`bank
 | 2026-12-21 | Mithril plate on ranged-dragons (-17 Range Attack) | user | L1 (slot vs style) | skeptic reads every slot; L1 `slot-vs-style` (b422aa5ba) |
 | 2026-12-21 | Herblore loop made only 2 potions; Edgeville has more druids | skeptic | L3 | worked |
 | 2026-12-21 | Slayer walked Stronghold -> Zanaris via Yanille (0 XP for an hour of game time) | conductor | L2 (detour) | `detour` watchdog signal (`lib/detour.ts`), RESULT `timeShare` and `floorCheck`, `tools/time-share.ts`; by game ticks the walk was 689, the planner's own route (the wall-clock hour was a VM suspend), so it is flagged as `long` (a repeated leg), not `over-route` |
-| 2026-12-21 | Slayer plan stuck on kinds without a spot (Monkeys, Bronze Dragons) | runner | L1 (plan coverage: every master kind has a spot or a skip) | in the slayer rework |
+| 2026-12-21 | Slayer plan stuck on kinds without a spot (Monkeys, Bronze Dragons) | runner | L1 (plan coverage: every master kind has a spot or a skip) | L1 `coverage-slayer-kind` (lib/plan-coverage.ts); the plan fix is in the slayer rework |
 | 2026-12-21 | Herblore skipped Harralander + Chocolate dust (Energy potion, +45% XP/herb) | skeptic | L3 | folded into the herb A/B |
 | 2026-12-21 | Prayer 99 fights 3 baby spawns; 2 more clusters and real Blue dragons (2.4x bone XP) unused | skeptic | L2 (below floor) + L3 | L2 floorCheck in RESULT (7d91a98ea); prayer-99 A/B |
 | 2026-12-21 | Melee at 99/99/99 not on the max-damage style (Aggressive) | skeptic | L1 (style when the trained skill is 99) | L1 `style-at-99` (b422aa5ba) |
 | 2026-12-21 | Protect from Melee flicked on baby blues (max hit 5) | skeptic | none: not a miss, the flick is zero-drain | rule dropped in review |
 | 2026-12-21 | prayer-99 wielded Excalibur (+29/+25) while a Dragon longsword (+69/+71) sat in the bank: ~112k vs ~239k Prayer/h | conductor (A/B) | L1 (better weapon held) | L1 `better-weapon`, per-tick compare (b422aa5ba) |
-| 2026-12-21 | ranged-dragons skipped the Shortbow tier (no phase at Ranged 45-49) and never restocked coins for arrows | runner | L1 (plan coverage: a phase for every level in range) | plan-coverage lint queued |
+| 2026-12-21 | ranged-dragons skipped the Shortbow tier (no phase at Ranged 45-49) and never restocked coins for arrows | runner | L1 (plan coverage: a phase for every level in range) | L1 `coverage-level-gap` (lib/plan-coverage.ts) |
