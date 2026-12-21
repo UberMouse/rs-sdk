@@ -260,6 +260,40 @@ Rules on a worker (conductor skill, `task-author.md`; the first two also in `CLA
   3. `save.ts snapshot --logout` for the main bot.
   4. Worker clients may keep running.
 
+## Isolated instances
+
+The shared stack is one world: workers and the main bot compete for the same spots, shop stock, ground items and
+NPCs, and an Iron Man main must not be touched by a worker test. When a smoke test needs a world of its own, run a
+second stack. `conductor/local/up.sh --instance <n>` (n = 1..9, detached with `setsid -f`) starts a gateway and engine
+with shifted ports and their own state; nothing of the shared stack is read or written.
+
+| | shared (0) | instance n |
+|---|---|---|
+| gateway | 7780 | 7780 + n*10000 |
+| engine web (`SERVER=localhost:<web>`) | 8888 | 8888 + n*10000 |
+| engine management (saves, kick) | 8898 | web + 10 |
+| node (game socket) | 43594 | 43594 + n |
+| state | `server/engine/data/players`, `db.sqlite` | `conductor/runs/server-<n>/engine/` (own `data/players`, `db.sqlite`), logs in `conductor/runs/server-<n>/` |
+
+The engine takes its saves and database from its working directory, so an instance runs in a directory of links to
+`server/engine` with its own `data/players` and `db.sqlite` (no engine change). Same flags as the shared stack (tick
+rate 200, GE off, save endpoints, world feed). Run `up.sh` from the checkout that has the built content; stop an
+instance with `conductor/local/down.sh --instance <n>`, which kills only the processes on that instance's ports.
+
+```bash
+setsid -f conductor/local/up.sh --instance 1 > /dev/null 2>&1        # start (log: conductor/runs/server-1/*.log)
+bun conductor/tools/load.ts myworker lib:<save> --instance 1 --create --client   # a worker on it, save loaded, client up
+bun conductor/run-task.ts myworker <task> --until ticks:300          # every tool follows the worker's bot.env
+conductor/local/down.sh --instance 1                                  # stop it
+```
+
+`--instance` writes `SERVER=localhost:<web>` and `GATEWAY_URL=ws://localhost:<gateway>` into the worker's `bot.env`
+(`--instance 0` points it back at the shared stack); run-task, save, screenshot, stats, `sdk/cli.ts` and the lite
+runner all read those two keys, and the management port is derived from the web port. A save from any stack
+(`lib:`, `bot:<main>`, a `.sav` path) loads into the instance, which has no accounts until a worker logs in. The
+instance has no hiscores or Grand Exchange state of the shared world, and its world is fresh: nothing a worker
+changes there carries over.
+
 ## Risks and open questions
 
 - **Shared world.** Workers share one world with the main account:

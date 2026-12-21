@@ -1,6 +1,6 @@
 // Load a save into a worker account, for testing in parallel without touching the main account.
 //
-//   bun conductor/tools/load.ts <worker> <source> [--client] [--create] [--takeover]
+//   bun conductor/tools/load.ts <worker> <source> [--client] [--create] [--takeover] [--instance <n>]
 //
 //   <source>  lib:<name>      a library save (conductor/saves/<name>.sav)
 //             bot:<bot>       a live copy of another bot's save, taken without logging it out
@@ -16,11 +16,18 @@
 // that path to load.ts to retest from the same state, even for a bot: source), writes
 // conductor/runs/<worker>/loaded.json and prints one `LOADED <json>` line. Local server only,
 // with the Grand Exchange off.
+//
+// --instance <n> (0..9) points the worker's bot.env at the isolated stack `conductor/local/up.sh
+// --instance <n>` runs (0: back to the shared stack), so the worker, its client and every later tool
+// (run-task.ts, save.ts, screenshot.ts, sdk/cli.ts) follow it there. The save is written into that
+// instance's own saves, whatever stack the source came from. Without the flag the worker stays where
+// its bot.env says. See conductor/docs/parallel-bots.md.
 import { appendFileSync, existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { isLocalServer } from '../../sdk/runner';
 import { startLiteClient, stopLiteClient } from './lib/client';
 import { loadBotEnvOrFail, REPO_ROOT } from '../lib/env';
+import { instanceOfServer, parseInstance, pointBotEnvFileAt } from '../lib/instance';
 import {
     atomicWrite,
     exportSave,
@@ -34,9 +41,14 @@ import {
 import { errMessage, fail, fileStamp, parseCli } from '../lib/util';
 
 const usage =
-    'usage: bun conductor/tools/load.ts <worker> <lib:<name>|bot:<bot>|file.sav> [--client] [--create] [--takeover]';
+    'usage: bun conductor/tools/load.ts <worker> <lib:<name>|bot:<bot>|file.sav> [--client] [--create] [--takeover] [--instance <n>]';
 const { values: flags, positionals } = parseCli(
-    { client: { type: 'boolean' }, create: { type: 'boolean' }, takeover: { type: 'boolean' } },
+    {
+        client: { type: 'boolean' },
+        create: { type: 'boolean' },
+        takeover: { type: 'boolean' },
+        instance: { type: 'string' },
+    },
     usage,
 );
 const [worker, source] = positionals;
@@ -44,6 +56,12 @@ if (!worker || !source || positionals.length > 2) fail(usage, 2);
 // Checked up front, so a typo never gets as far as --create making an account.
 if (!/^(lib|bot):./.test(source) && !source.endsWith('.sav')) {
     fail(`unknown source "${source}": use lib:<name>, bot:<bot> or a path ending .sav`, 2);
+}
+let instance: number | undefined;
+try {
+    instance = parseInstance(flags.instance);
+} catch (e) {
+    fail(errMessage(e), 2);
 }
 const sourceBot = source.startsWith('bot:') ? loadBotEnvOrFail(source.slice(4)) : undefined;
 
@@ -86,9 +104,21 @@ try {
     if (created) {
         if (!flags.create) fail(`no bot ${worker} in this checkout; pass --create to make it a worker account`);
         createWorker(worker);
+        if (instance !== undefined) pointBotEnvFileAt(join(botDir, 'bot.env'), instance);
         // Any exit before the save is written (a refusal, an error, Ctrl-C) removes the account it made.
         process.on('exit', () => wroteSave || rmSync(botDir, { recursive: true, force: true }));
         for (const sig of ['SIGINT', 'SIGTERM'] as const) process.once(sig, () => process.exit(130));
+    }
+    if (!created && instance !== undefined) {
+        const current = loadBotEnvOrFail(worker);
+        if (instanceOfServer(current.server) !== instance) {
+            if (!isLocalServer(current.server)) fail(`${worker} points at ${current.server}, not a local stack`, 2);
+            if (current.raw.WORKER !== 'true')
+                fail(`${worker} is not a worker account; load.ts never edits other bots`);
+            // The client of the stack it is leaving would otherwise keep running with nothing to stop it.
+            await stopLiteClient(worker);
+            pointBotEnvFileAt(join(botDir, 'bot.env'), instance);
+        }
     }
     const env = loadBotEnvOrFail(worker);
     if (!isLocalServer(env.server))
@@ -124,6 +154,7 @@ try {
         loadedAt: new Date().toISOString(),
         path,
         backup,
+        instance: instanceOfServer(env.server),
     };
     writeFileSync(join(runDir, 'loaded.json'), `${JSON.stringify(loaded, null, 4)}\n`);
 

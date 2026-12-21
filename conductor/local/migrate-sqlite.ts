@@ -11,7 +11,9 @@ import { join, resolve } from 'node:path';
 const engineDir = resolve(import.meta.dir, '../../server/engine');
 const migrationsDir = join(engineDir, 'prisma/singleworld/migrations');
 
-const db = new Database(join(engineDir, 'db.sqlite'), { create: true });
+// An isolated instance keeps its own database in its own engine working directory (up.sh --instance).
+const dbDir = process.argv[2] ? resolve(process.argv[2]) : engineDir;
+const db = new Database(join(dbDir, 'db.sqlite'), { create: true });
 db.exec(`CREATE TABLE IF NOT EXISTS "_prisma_migrations" (
     "id" TEXT PRIMARY KEY NOT NULL,
     "checksum" TEXT NOT NULL,
