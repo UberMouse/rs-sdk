@@ -6,140 +6,121 @@
 // the Squire's report) are told apart by place (nearLadder = arrived from the dungeon, not yet in the hut) and by the
 // iron bars: they are banked until the portrait is in hand, so "blurite, bars held, no portrait" means the portrait was
 // handed over and Thurgo is next. Start: 2 iron bars and a redberry pie in the pack or the bank, a pickaxe, Mining 10.
-import { phase, type PlanView } from '@conductor/lib/plan';
 import {
-    at,
-    bankAt,
+    all,
+    bank,
+    begun,
+    type Cond,
+    down,
     eat,
-    F,
     flee,
-    ladderDown,
-    ladderUp,
-    locOp,
-    openLoc,
+    floor,
+    go,
+    inCombat,
+    inv,
+    not,
+    op,
+    open,
+    posX,
+    posZ,
+    questSteps,
     search,
-    talkTo,
-    tile,
-    walk,
-} from '@conductor/plans/lib/phases';
-import { questPlan } from '@conductor/plans/lib/quest-plan';
-import { inCombat, lvl, nearSpot, started as questStarted } from '@conductor/plans/lib/view';
-import bank from '@conductor/tasks/bank';
+    stage,
+    started,
+    talk,
+    task,
+    up,
+    who,
+} from '@conductor/plans/lib/quest-steps';
+import { nearSpot } from '@conductor/plans/lib/view';
+import bankTask from '@conductor/tasks/bank';
 
 const ID = 'squire';
-const squire = { npc: '^Squire$', at: at(2977, 3342, 3, 0) };
-const reldo = { npc: '^Reldo$', at: at(3210, 3494, 3) };
-const thurgo = { npc: '^Thurgo$', at: at(3001, 3144, 2, 0) };
+const squire = who('Squire', [2977, 3342, 3, 0]);
+const reldo = who('Reldo', [3210, 3494, 3]);
+const thurgo = who('Thurgo', [3001, 3144, 2, 0]);
 const FALADOR_BANK = { x: 3013, z: 3355, radius: 4 };
-const CUPBOARD = at(2984, 3336, 2, 2);
+const CUPBOARD = [2984, 3336, 2, 2] as const;
+const FOOD = /^(Lobster|Swordfish|Salmon)$/;
 
-const pos = (v: PlanView) => v.state.player;
-const inDungeon = (v: PlanView) => {
-    const p = pos(v);
-    return !!p && p.worldZ > 9000 && p.worldX >= 2980 && p.worldX <= 3090;
-};
-const nearReldo = (v: PlanView) => nearSpot(v, { x: 3209, z: 3495 }, 14, 0);
-const atSquire = (v: PlanView) => nearSpot(v, { x: 2977, z: 3342 }, 8, 0) || nearSpot(v, { x: 2984, z: 3336 }, 8, 2);
+// posX/posZ read 0 with no player, so no player is not in the dungeon.
+const inDungeon = all(posZ.gt(9000), posX.ge(2980), posX.le(3090));
+const nearReldo: Cond = v => nearSpot(v, { x: 3209, z: 3495 }, 14, 0);
+const atSquire: Cond = v => nearSpot(v, { x: 2977, z: 3342 }, 8, 0) || nearSpot(v, { x: 2984, z: 3336 }, 8, 2);
 // Arrived from the dungeon ladder (3009,3150), east of the hut (walls x 2999..3002).
-const nearLadder = (v: PlanView) => {
-    const p = pos(v);
+const nearLadder: Cond = v => {
+    const p = v.state.player;
     return !!p && p.level === 0 && p.worldX >= 3005 && p.worldX <= 3016 && p.worldZ >= 3145 && p.worldZ <= 3156;
 };
-const started = (v: PlanView) => questStarted(v, ID);
-const blurite = (v: PlanView) => v.inv('Blurite ore') > 0;
-const portrait = (v: PlanView) => v.inv('Portrait') > 0;
-const sword = (v: PlanView) => v.inv('Blurite sword') > 0;
-const bars = (v: PlanView) => v.inv('Iron bar');
+const bars = inv('Iron bar');
+const hurt: Cond = v => v.hp.current < v.hp.max - 12;
 // Mid-quest, blurite ore in hand, portrait not (yet): the Squire/cupboard/Thurgo-ask leg.
-const midLeg = (v: PlanView) => started(v) && blurite(v) && v.inv('Redberry pie') === 0 && !portrait(v) && bars(v) < 2;
-const M5 = { maxFails: 5 };
-const M8 = { maxFails: 8 };
+const midLeg = all(started(ID), 'Blurite ore', '!Redberry pie', '!Portrait', bars.lt(2));
 
-export default questPlan(ID, {
+export default questSteps(ID, {
     name: 'knights-sword',
     description:
         "The Knight's Sword: Squire, Reldo, Thurgo (pie), blurite ore in the Asgarnian Ice Dungeon, Thurgo, Squire, Sir Vyvin's cupboard portrait, Thurgo (portrait, sword), Squire.",
-    phases: [
-        talkTo('squire-finish', squire, v => sword(v) && started(v), M8),
+    fails: { max: 8 },
+    // The quest tab and the quest items held; mining and smelting cycles do not count.
+    flags: {
+        pie: 'Redberry pie',
+        portrait: 'Portrait',
+        bars: bars.ge(2),
+        blurite: 'Blurite ore',
+        sword: 'Blurite sword',
+    },
+    steps: [
+        talk('squire-finish', squire, ['Blurite sword', started(ID)]),
         // Attacked in the dungeon: a flee travel may start in combat (no other task does); it only reaches the ladder foot,
         // the climb is the next phase once the fight is over.
-        flee('flee-to-ladder', { x: 3009, z: 9551, level: 0 }, v => inDungeon(v) && inCombat(v), M5, { tolerance: 1 }),
-        ladderUp('exit-dungeon', at(3009, 9550), v => inDungeon(v) && blurite(v), M5),
-        talkTo('thurgo-sword', thurgo, v => started(v) && blurite(v) && bars(v) >= 2 && !portrait(v), M8),
-        talkTo('thurgo-portrait', thurgo, v => started(v) && portrait(v) && bars(v) >= 2, M8),
-        walk(
-            'castle-down',
-            { x: 2977, z: 3342, level: 0 },
-            v => started(v) && portrait(v) && bars(v) < 2 && lvl(v) !== 0,
-            { maxFails: 4 },
-            { tolerance: 3 },
-        ),
-        bankAt(
+        flee('flee-to-ladder', { x: 3009, z: 9551, level: 0 }, [inDungeon, inCombat], { max: 5, tol: 1 }),
+        up('exit-dungeon', [3009, 9550], [inDungeon, 'Blurite ore'], { max: 5 }),
+        talk('thurgo-sword', thurgo, [started(ID), 'Blurite ore', bars.ge(2), '!Portrait']),
+        talk('thurgo-portrait', thurgo, [started(ID), 'Portrait', bars.ge(2)]),
+        go('castle-down', { x: 2977, z: 3342, level: 0 }, [started(ID), 'Portrait', bars.lt(2), not(floor(0))], {
+            max: 4,
+            tol: 3,
+        }),
+        bank(
             'bars-withdraw',
             FALADOR_BANK,
             { take: [{ item: 'Iron bar', count: 2 }] },
-            v => started(v) && portrait(v) && bars(v) < 2,
+            [started(ID), 'Portrait', bars.lt(2)],
+            {
+                bare: true,
+            },
         ),
-        search('cupboard-search', '^Cupboard$', undefined, CUPBOARD, undefined, v => midLeg(v) && atSquire(v), F(12)),
-        openLoc('cupboard-open', '^Cupboard$', CUPBOARD, v => midLeg(v) && atSquire(v), F(12)),
-        talkTo('thurgo-ask', thurgo, v => midLeg(v) && nearLadder(v), M8),
-        talkTo('squire-report', squire, v => midLeg(v) && !inDungeon(v), M8),
-        locOp(
-            'mine-blurite',
-            '^Rocks blurite ore$',
-            '^Mine$',
-            at(3049, 9567, 1, 0),
-            v => started(v) && !blurite(v) && v.inv('Redberry pie') === 0 && inDungeon(v) && !portrait(v),
-            F(10),
-            { expect: 'manage to mine', tile: tile(3049, 9566) },
+        stage(
+            midLeg,
+            search('cupboard-search', 'Cupboard', CUPBOARD, atSquire, { skip: 12 }),
+            open('cupboard-open', 'Cupboard', CUPBOARD, atSquire, { skip: 12 }),
+            talk('thurgo-ask', thurgo, nearLadder),
+            talk('squire-report', squire, not(inDungeon)),
         ),
-        eat(
-            'eat-before-descent',
-            '^(Lobster|Swordfish|Salmon)$',
-            v =>
-                started(v) &&
-                !blurite(v) &&
-                !inDungeon(v) &&
-                v.inv('Redberry pie') === 0 &&
-                v.hp.current < v.hp.max - 12 &&
-                v.inv(/^(Lobster|Swordfish|Salmon)$/) > 0,
-            { onFail: 'continue' },
+        // The descent for the blurite: started, with no ore and no pie held.
+        stage(
+            [started(ID), '!Blurite ore', '!Redberry pie'],
+            op('mine-blurite', 'Rocks blurite ore', 'Mine', [3049, 9567, 1, 0], [inDungeon, '!Portrait'], {
+                skip: 10,
+                expect: 'manage to mine',
+                on: [3049, 9566],
+            }),
+            eat('eat-before-descent', FOOD.source, [not(inDungeon), hurt, inv(FOOD).some], { skip: true }),
+            down('enter-dungeon', [3009, 3150, 1, 0], [not(inDungeon), '!Portrait', bars.lt(2)], { max: 5 }),
         ),
-        ladderDown(
-            'enter-dungeon',
-            at(3009, 3150, 1, 0),
-            v =>
-                started(v) &&
-                !blurite(v) &&
-                v.inv('Redberry pie') === 0 &&
-                !inDungeon(v) &&
-                !portrait(v) &&
-                bars(v) < 2,
-            M5,
-        ),
-        phase(
-            bank,
+        task(
+            'stash-bars',
+            bankTask,
             { area: FALADOR_BANK, deposit: [{ item: 'Iron bar' }] },
-            { name: 'stash-bars', when: v => started(v) && bars(v) >= 2 && !blurite(v) && !portrait(v) },
+            [started(ID), bars.ge(2), '!Blurite ore', '!Portrait'],
+            { bare: true },
         ),
-        talkTo('thurgo-pie', thurgo, v => started(v) && v.inv('Redberry pie') > 0 && nearReldo(v), M8, {
-            choices: ['redberry pie'],
-        }),
-        talkTo('reldo', reldo, v => started(v) && v.inv('Redberry pie') > 0 && !nearReldo(v), M8, {
-            choices: ['Imcando'],
-        }),
-        talkTo('squire-start', squire, v => v.quest(ID) === 'none', undefined, {
-            choices: ['life as a squire', 'make a new sword', 'would these dwarves', 'give it a go'],
+        talk('thurgo-pie', thurgo, [started(ID), 'Redberry pie', nearReldo], { ch: ['redberry pie'] }),
+        talk('reldo', reldo, [started(ID), 'Redberry pie', not(nearReldo)], { ch: ['Imcando'] }),
+        talk('squire-start', squire, not(begun(ID)), {
+            bare: true,
+            ch: ['life as a squire', 'make a new sword', 'would these dwarves', 'give it a go'],
         }),
     ],
-    // The quest tab and the quest items held; mining and smelting cycles do not count.
-    progress: v =>
-        [
-            v.quest(ID),
-            v.inv('Redberry pie') > 0 ? 'pie' : '',
-            portrait(v) ? 'portrait' : '',
-            bars(v) >= 2 ? 'bars' : '',
-            blurite(v) ? 'blurite' : '',
-            sword(v) ? 'sword' : '',
-        ].join('|'),
 });
