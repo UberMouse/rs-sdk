@@ -6,6 +6,7 @@ import type { ExecuteOptions } from '../engine';
 import { type JournalMemory, journalMemory } from '../journal-memory';
 import { runLedger, type RunLedger, tickRateLog } from '../run-ledger';
 import { type SlayerMemory, slayerMemory } from '../slayer';
+import { emptyShare } from '../time-share';
 import type { TaskResult } from '../task';
 import { errMessage, TICK_MS } from '../util';
 import type {
@@ -28,6 +29,8 @@ export interface InFlight {
     phase: string;
     run: PhaseRun;
     startedAt: number;
+    /** The game tick the phase run started at. */
+    startTick: number;
     xpAtStart: Record<string, number>;
     result: TaskResult | null;
 }
@@ -54,6 +57,8 @@ export class PlanRun {
     /** Game ticks since the plan started (a `ticks:` stop), summed over the states seen; a counter reset rebases. */
     planTicks = 0;
     lastPlanTick: number | null = null;
+    /** Game ticks the kit fetch (a bank run outside the phase summaries) took: counted as bank time (lib/time-share.ts). */
+    kitTicks = 0;
     readonly first: BotWorldState;
     readonly now: () => number;
     readonly startedAt: number;
@@ -102,6 +107,8 @@ export class PlanRun {
                 runs: 0,
                 statuses: {},
                 durationMs: 0,
+                ticks: 0,
+                timeShare: emptyShare(),
                 xpGained: {},
                 lastReason: null,
             } as PhaseSummary,
@@ -181,8 +188,10 @@ export function emitPhaseEnd(
     name: string,
     phaseRun: PhaseRun,
     result: TaskResult,
+    startTick: number,
     onFail?: OnFailDecision,
 ): void {
+    const endTick = phaseEndTick(run, startTick);
     run.emit({
         type: 'phase-end',
         phase: name,
@@ -190,7 +199,20 @@ export function emitPhaseEnd(
         status: result.status,
         reason: result.reason,
         durationMs: result.durationMs,
+        // Game ticks, which the wall clock above is not (a VM suspend stretches it): lib/time-share.ts counts these.
+        ticks: endTick - startTick,
+        tick: endTick,
         xpGained: result.xpGained,
         ...(onFail && { onFail }),
     });
 }
+
+/** The tick the latest state the plan saw is at, never before `startTick`. */
+export const phaseEndTick = (run: PlanRun, startTick: number): number =>
+    Math.max(startTick, (run.seen ?? run.first).tick);
+
+/** The tick and tile a phase run starts at: what the watchdog's detour signal measures its leg from (lib/detour.ts). */
+export const phaseStartAt = (s: BotWorldState): { tick: number; pos?: { x: number; z: number; level: number } } => ({
+    tick: s.tick,
+    ...(s.player && { pos: { x: s.player.worldX, z: s.player.worldZ, level: s.player.level } }),
+});

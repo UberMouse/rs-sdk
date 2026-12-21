@@ -10,7 +10,7 @@ const WATERFALL = '2026-12-20T03-34-22-087Z-plan-waterfall-quest.ndjson';
 const events = parseNdjson(readFileSync(join(import.meta.dir, '../fixtures/watchdog', WATERFALL), 'utf8')).filter(
     e => e.type !== 'result' && e.type !== 'source',
 );
-const LINE = /^WATCHDOG \S+ (loop|stall|idle|overrun|starved) \S+ .+$/;
+const LINE = /^WATCHDOG \S+ (loop|stall|idle|overrun|starved|detour) \S+ .+$/;
 
 /** A runs root holding `bot`'s plan log with these events; returns the plan log's path. */
 function setup(evs = events) {

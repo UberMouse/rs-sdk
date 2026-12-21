@@ -4,8 +4,9 @@ import { tickRateFields } from '../tick-rate';
 import type { TaskStatus } from '../task';
 import { xpGainedSince } from '../util';
 import type { PhaseRunRef, PhaseSummary, PlanResult } from '../plan';
-import { type PlanRun, stateOrNull } from './run';
+import { phaseEndTick, type PlanRun, stateOrNull } from './run';
 import { settleXp } from './settle';
+import { addRun, emptyShare, resultOf } from '../time-share';
 
 /** Phase runs `PlanResult.recent` keeps. */
 const RECENT_RUNS = 3;
@@ -17,14 +18,29 @@ export function tally(
     ref: PhaseRunRef,
     durationMs: number,
     xpGained: Record<string, number>,
+    ticks = 0,
 ): void {
     summary.runs++;
+    summary.ticks += ticks;
+    addRun(summary.timeShare, { task: summary.task, status: ref.status, xpGained, ticks });
     summary.statuses[ref.status] = (summary.statuses[ref.status] ?? 0) + 1;
     summary.durationMs += durationMs;
     for (const [skill, xp] of Object.entries(xpGained)) summary.xpGained[skill] = (summary.xpGained[skill] ?? 0) + xp;
     summary.lastReason = ref.reason;
     recent.push(ref);
     if (recent.length > RECENT_RUNS) recent.shift();
+}
+
+/** The plan's time share: its phase runs' kinds, the kit fetch as bank time, the ticks no phase run covers as idle. */
+function timeShareOf(run: PlanRun, phases: readonly PhaseSummary[]) {
+    const share = emptyShare();
+    let covered = run.kitTicks;
+    share.bank += run.kitTicks;
+    for (const p of phases) {
+        covered += p.ticks;
+        for (const k of Object.keys(share) as (keyof typeof share)[]) share[k] += p.timeShare[k];
+    }
+    return resultOf(share, run.planTicks - covered);
 }
 
 /** The plan's result from its runs so far (by default the ones added up) and the world now. */
@@ -63,6 +79,7 @@ function build(
         logFile: run.opts.logFile,
         phases: runs.phases,
         recent: runs.recent,
+        timeShare: timeShareOf(run, runs.phases),
         // A plan that ends done on a phase run holding its dialog hands it on like that run would. Any other
         // status has no later phase to answer the dialog, so the epilogue must be free to defend the bot.
         ...(run.holdsDialog && status === 'done' && { holdsDialog: true as const }),
@@ -91,6 +108,7 @@ export function killedResult(run: PlanRun, reason: string): PlanResult {
     const phases = run.entries.map(({ summary }) => ({
         ...summary,
         statuses: { ...summary.statuses },
+        timeShare: { ...summary.timeShare },
         xpGained: { ...summary.xpGained },
     }));
     const runs = [...run.recent];
@@ -111,6 +129,7 @@ export function killedResult(run: PlanRun, reason: string): PlanResult {
             },
             own?.durationMs ?? run.now() - f.startedAt,
             own?.xpGained ?? xpGainedSince(stateOrNull(run) ?? run.seen ?? run.first, f.xpAtStart),
+            phaseEndTick(run, f.startTick) - f.startTick,
         );
     return build(run, 'error', reason, { phases, recent: runs, lastStep: f.phase });
 }

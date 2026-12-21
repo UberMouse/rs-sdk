@@ -297,7 +297,7 @@ own process. A `--watch` run keeps a pidfile `conductor/runs/<bot>/.watchdog-<na
 `bun conductor/tools/watchdog.ts <bot>... [--watch [--interval <s>] [--exit-on-finding]] [--ignore <signal>]...
 [--since-last] [--json]` reads a live plan run's logs (read-only) and prints `WATCHDOG <bot> <signal> <plan>
 <evidence>` for a run that is busy but not getting anywhere, nothing when healthy. Every line matches
-`^WATCHDOG \S+ (loop|stall|idle|overrun|starved) \S+ .+$`. The signals (thresholds in `lib/run-watchdog.ts`):
+`^WATCHDOG \S+ (loop|stall|idle|overrun|starved|detour) \S+ .+$`. The signals (thresholds in `lib/run-watchdog.ts`):
 
 - **loop**: the last phase runs repeat a cycle of at most 4 phases, 3 times over at least 2 minutes, with the
   plan's progress unmoved. The waterfall run's fish/bank loop fires at the third cycle.
@@ -312,6 +312,22 @@ own process. A `--watch` run keeps a pidfile `conductor/runs/<bot>/.watchdog-<na
   the trip around the second spent over twice its gather time elsewhere (walking to a hand-over or bank). A pack full
   of quest junk makes `priest-in-peril`'s essence loop do 3 ores a trip: flagged at the second trip. A chop-then-burn
   cycle at the spot has little overhead and is not flagged; a phase with no durations in its log is not judged.
+- **detour** (`lib/detour.ts`, L2 of `docs/setup-quality.md`): the running `travel` or `bank` phase's leg, measured in
+  game ticks (`tick` and `pos` on the phase-start and progress events), not wall time. The projection is the ticks
+  spent plus the walker planner's estimate from where the bot stands (`lib/detour.ts`, at the bot's own levels
+  and items). Flagged `over-route` when it passes 1.5x the estimate made at the start (plus 100 ticks), and `long`
+  when it reaches 450 ticks (three game minutes) by itself on a leg the plan has already run (same task and
+  destination as an earlier completed leg of the run; a first trip is setup, a repeat is the loop's cost): the route
+  is the cost, so the plan's bank, spot or master is too far from where it works. The leg ends on arrival. XP on the way (an agility shortcut) is not work. A log from
+  before the events carried ticks has no signal; with no estimate known only `long` applies, on the ticks spent. The estimate follows the bot's own levels, coins and objs.
+  `tools/time-share.ts <bot>` runs it and the time share over finished plans' recordings.
+
+**Time share.** A plan's RESULT carries `timeShare` (`work`, `travel`, `bank`, `idle` ticks, their `total` and `pct`;
+`travelBound` when travel and bank are most of a plan of 300 ticks or more), each phase summary its `ticks` and
+`timeShare`, and each phase-end its `ticks` (`lib/time-share.ts`). Work is a run that did its task's work; travel a
+`travel` or `teleport` run; bank a `bank` or `shop` run and the kit fetch; idle a `wait`, a failed run that earned
+nothing, and the ticks between phase runs. A plan naming its `method` is also held to the method's floor at the end:
+`floorCheck` in the RESULT, a `warning` under 70% of it (`lib/floor-check.ts`).
 
 **Progress** is a signature read at each selection, logged on the `select` event: `PlanDef.progress`
 (`(v) => string | number`) when declared, else what the plan's `until` read (`planReads`). A signature not seen

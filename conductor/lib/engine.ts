@@ -684,7 +684,15 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
             say(
                 `progress ${Math.round((t - startedAt) / 1000)}s: ${gained || 'no xp yet'}; steps ${JSON.stringify(stepRuns)}`,
             );
-            emit({ type: 'progress', stepRuns, gained, inventory: inventoryCounts(s) });
+            // `tick` and `pos` are what the run watchdog's detour signal measures a leg by (lib/detour.ts): game ticks, not wall time.
+            emit({
+                type: 'progress',
+                stepRuns,
+                gained,
+                inventory: inventoryCounts(s),
+                tick: s.tick,
+                ...(s.player && { pos: { x: s.player.worldX, z: s.player.worldZ, level: s.player.level } }),
+            });
         }
         return null;
     };

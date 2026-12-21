@@ -111,6 +111,8 @@ const PLAN_RESULT = {
             runs: 1,
             statuses: { done: 1 },
             durationMs: 2400,
+            ticks: 6,
+            timeShare: { work: 6, travel: 0, bank: 0, idle: 0 },
             xpGained: { Woodcutting: 90 },
             lastReason: 'watch: watched',
         },
@@ -125,6 +127,7 @@ const PLAN_RESULT = {
             warnings: ['look here'],
         },
     ],
+    timeShare: { work: 6, travel: 0, bank: 0, idle: 5, total: 11, pct: { work: 54.5, travel: 0, bank: 0, idle: 45.5 } },
 };
 
 describe('run results', () => {

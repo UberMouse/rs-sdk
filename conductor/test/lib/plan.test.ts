@@ -644,6 +644,22 @@ describe('kit', () => {
         expect(selected(r)).toEqual(['train']);
     });
 
+    test('the kit fetch is bank time in the result, and its ticks are not idle', async () => {
+        const r = await sim(withKit(KIT, [{ item: 'Knife' }]), {
+            timeline: [AT_BANK.inv('Coins', 150, { id: 995 }).build()],
+            react,
+        });
+        const kitTicks = r.events.find(e => e.type === 'phase-end' && e.phase === 'kit')!.ticks as number;
+        expect(kitTicks).toBeGreaterThan(0);
+        const share = r.result.timeShare!;
+        expect(share.bank).toBe(kitTicks);
+        // the kit has no phase summary: what no phase run covers is idle, and the kit's ticks are covered
+        const summed = r.result.phases.reduce((n, p) => n + p.ticks, 0);
+        expect(share.work + share.travel + share.idle).toBeGreaterThanOrEqual(summed);
+        expect(share.total).toBe(share.work + share.travel + share.bank + share.idle);
+        expect(share.idle).toBeLessThan(share.total - kitTicks - summed + 1);
+    });
+
     test('an item the bank lacks ends the plan failed naming it, before any phase', async () => {
         const w = AT_BANK.inv('Knife').inv('Coins', 500, { id: 995 });
         const r = await sim(withKit([{ item: 'Needle' }, ...KIT]), { timeline: [w.build()], react });
@@ -2162,6 +2178,8 @@ describe('the result and the plan log', () => {
                     runs: 1,
                     statuses: { done: 1 },
                     durationMs: r.runs[1]!.result.durationMs,
+                    ticks: 4,
+                    timeShare: { work: 4, travel: 0, bank: 0, idle: 0 },
                     xpGained: { Firemaking: 160 },
                     lastReason: 'out: no logs left',
                 },
@@ -2171,6 +2189,8 @@ describe('the result and the plan log', () => {
                     runs: 2,
                     statuses: { done: 2 },
                     durationMs: r.runs[0]!.result.durationMs + r.runs[2]!.result.durationMs,
+                    ticks: 8,
+                    timeShare: { work: 8, travel: 0, bank: 0, idle: 0 },
                     xpGained: { Woodcutting: 200 },
                     lastReason: 'full: inventory full',
                 },
@@ -2182,6 +2202,15 @@ describe('the result and the plan log', () => {
                 status: 'done',
                 reason: x.result.reason,
             })),
+            // the 12 ticks of the phase runs are work; the settle after the last one is the plan's own idle
+            timeShare: {
+                work: 12,
+                travel: 0,
+                bank: 0,
+                idle: 7,
+                total: 19,
+                pct: { work: 63.2, travel: 0, bank: 0, idle: 36.8 },
+            },
         });
     });
 
@@ -2240,6 +2269,9 @@ describe('the result and the plan log', () => {
             index: 0,
             runId: 'phase-0-train',
             logFile: '/logs/phase-0-train.ndjson',
+            // where the bot stands and the game tick, which the watchdog's detour signal measures a leg from
+            tick: 0,
+            pos: { x: 3222, z: 3218, level: 0 },
         });
         expect(r.events[5]).toMatchObject({ type: 'phase-start', index: 1, runId: 'phase-1-train' });
         // the plan's until read runs('train') at each choice: 0 before the first run, 1 before the second
@@ -2252,6 +2284,8 @@ describe('the result and the plan log', () => {
             status: 'done',
             reason: 'train: trained',
             durationMs: r.runs[0]!.result.durationMs,
+            ticks: expect.any(Number),
+            tick: expect.any(Number),
             xpGained: r.runs[0]!.result.xpGained,
         });
         expect(r.events.at(-1)).toEqual({ type: 'result', ...r.result });
@@ -2338,6 +2372,72 @@ describe('a kill', () => {
         );
         expect(killed!.recent).toMatchObject([{ phase: 'chop', status: 'done' }]);
         expect(killed!.phases.find(p => p.phase === 'chop')!.statuses).toEqual({ done: 1 });
+    });
+});
+
+const lane = (name: string) =>
+    defineTask({
+        name,
+        description: 'plan test lane',
+        params: z.object({}),
+        steps: [
+            {
+                name: 'go',
+                when: () => true,
+                *run() {
+                    yield* send(act(name));
+                    yield* wait('a tick', () => false, 3);
+                    return { done: name };
+                },
+            },
+        ],
+    });
+
+describe('the time share by kind', () => {
+    const travel = lane('travel');
+    const bank = lane('bank');
+
+    test('a travel run is travel ticks and a bank run is bank ticks, split from work', async () => {
+        const def = definePlan({
+            name: 'test-plan',
+            phases: [
+                phase(travel, {}, { name: 'walk', when: v => v.runs('walk') === 0 }),
+                phase(bank, {}, { name: 'deposit', when: v => v.runs('walk') > 0 && v.runs('deposit') === 0 }),
+                phase(train, {}, { name: 'work' }),
+            ],
+            until: v => v.runs('work') >= 1,
+        });
+        const r = await sim(def);
+        expect(r.result.status).toBe('done');
+        const by = Object.fromEntries(r.result.phases.map(p => [p.phase, p]));
+        expect(by.walk!.timeShare.travel).toBe(by.walk!.ticks);
+        expect(by.deposit!.timeShare.bank).toBe(by.deposit!.ticks);
+        expect(by.work!.timeShare.work).toBe(by.work!.ticks);
+        const share = r.result.timeShare!;
+        expect(share.travel).toBe(by.walk!.ticks);
+        expect(share.bank).toBe(by.deposit!.ticks);
+        expect(share.work).toBe(by.work!.ticks);
+        expect(share.travel).toBeGreaterThan(0);
+        expect(share.bank).toBeGreaterThan(0);
+    });
+
+    test('a kill carries the ticks of the phase run it cut in the time share', async () => {
+        let killed: PlanResult | null = null;
+        const r = await sim(
+            chopBurn(v => v.runs('burn') >= 1),
+            killable('phase-1-burn', kill => {
+                killed ??= kill('killed by SIGTERM');
+            }),
+        );
+        expect(killed).not.toBeNull();
+        const k = killed!;
+        const covered = k.phases.reduce((n, p) => n + p.ticks, 0);
+        const cut = k.phases.find(p => p.phase === 'burn')!;
+        expect(cut.ticks).toBeGreaterThan(0);
+        expect(cut.timeShare.work + cut.timeShare.idle).toBe(cut.ticks);
+        expect(k.timeShare!.total).toBeGreaterThanOrEqual(covered);
+        // the kill's copies leave the plan's own phase totals alone: the cut run is in the copy only
+        expect(r.result.phases.find(p => p.phase === 'burn')!.statuses).toEqual({ done: 1 });
     });
 });
 

@@ -19,13 +19,25 @@ import { guardLabel } from './interrupts';
 import type { QuestProgress } from './quests';
 import { inventoryCounts } from './run-ledger';
 import type { SlayerTask } from './slayer';
+import type { FloorResult } from './floor-check';
 import { tickRateFields, type TickRateSource } from './tick-rate';
+import type { TimeShare, TimeShareResult } from './time-share';
 import { checkStops, describeStop, type StopCondition, validateStops } from './stop';
 import type { Sinks, TaskDef, TaskResult, TaskStatus } from './task';
 import { errMessage } from './util';
 import { fetchKit, keepKit, needLabel, shortBankNeeds, shortNeeds } from './plan/kit';
 import { finish, killedResult, tally } from './plan/result';
-import { bankRecord, closeRun, emitPhaseEnd, observe, phaseOptions, PlanRun, stateOrNull } from './plan/run';
+import {
+    bankRecord,
+    closeRun,
+    emitPhaseEnd,
+    observe,
+    phaseEndTick,
+    phaseOptions,
+    phaseStartAt,
+    PlanRun,
+    stateOrNull,
+} from './plan/run';
 import { idleSignature, settlePhase } from './plan/settle';
 import { type Reads, recordReads, viewOf } from './plan/view';
 
@@ -435,6 +447,10 @@ export interface PhaseSummary {
     runs: number;
     statuses: Partial<Record<TaskStatus, number>>;
     durationMs: number;
+    /** Game ticks its runs took (the wall-clock `durationMs` stretches over a VM suspend; this does not). */
+    ticks: number;
+    /** `ticks` by what they were spent on (lib/time-share.ts). */
+    timeShare: TimeShare;
     xpGained: Record<string, number>;
     lastReason: string | null;
 }
@@ -465,6 +481,10 @@ export interface PlanResult extends TaskResult {
     bankDelta?: Record<string, number>;
     /** The last RECENT_RUNS phase runs, oldest first. */
     recent: PhaseRunRef[];
+    /** Where the plan's game ticks went: work, travel, bank, idle (lib/time-share.ts). */
+    timeShare?: TimeShareResult;
+    /** A plan naming a training `method`: its XP/h against the method's floor, when it fell short (lib/floor-check.ts). */
+    floorCheck?: FloorResult;
 }
 
 type End = { status: TaskStatus; reason: string };
@@ -706,11 +726,19 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
             const bank = bankRecord(run) ?? undefined;
             const phaseRun = opts.newPhaseRun(chosen, index, bank && { bank });
             // Names the phase's own log while it runs; phase-end alone would leave a live viewer guessing.
-            emit({ type: 'phase-start', phase: chosen.name, index, runId: phaseRun.runId, logFile: phaseRun.logFile });
+            emit({
+                type: 'phase-start',
+                phase: chosen.name,
+                index,
+                runId: phaseRun.runId,
+                logFile: phaseRun.logFile,
+                ...phaseStartAt(s),
+            });
             const flight = {
                 phase: chosen.name,
                 run: phaseRun,
                 startedAt: selectedAt,
+                startTick: s.tick,
                 xpAtStart: Object.fromEntries(s.skills.map(k => [k.name, k.experience])),
                 result: null as TaskResult | null,
             };
@@ -750,6 +778,7 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
                 },
                 result.durationMs,
                 result.xpGained,
+                phaseEndTick(run, s.tick) - s.tick,
             );
             run.inFlight = null;
             run.screenshots.push(...result.screenshots);
@@ -762,7 +791,8 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
                     ...(result.code !== undefined && { code: result.code }),
                     ...(result.endedBy !== undefined && { endedBy: result.endedBy }),
                 };
-            const phaseEnd = (onFail?: OnFailDecision) => emitPhaseEnd(run, chosen.name, phaseRun, result, onFail);
+            const phaseEnd = (onFail?: OnFailDecision) =>
+                emitPhaseEnd(run, chosen.name, phaseRun, result, s.tick, onFail);
             // onFail is consulted only for a failed or stuck run the plan can go on from (see the exits below).
             const consult =
                 result.status !== 'done' &&

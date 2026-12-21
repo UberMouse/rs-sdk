@@ -281,7 +281,7 @@ describe('the command', () => {
             out
                 .split('\n')
                 .filter(l => l.startsWith('WATCHDOG '))
-                .every(l => /^WATCHDOG \S+ (loop|stall|idle|overrun|starved) \S+ .+$/.test(l)),
+                .every(l => /^WATCHDOG \S+ (loop|stall|idle|overrun|starved|detour) \S+ .+$/.test(l)),
         ).toBe(true);
     });
 
@@ -371,7 +371,7 @@ describe('run status', () => {
         ];
         const f = crashFinding(events, 42);
         expect(`WATCHDOG botx ${f.signal} ${f.plan} ${f.evidence}`).toMatch(
-            /^WATCHDOG \S+ (loop|stall|idle|overrun|starved) \S+ .+$/,
+            /^WATCHDOG \S+ (loop|stall|idle|overrun|starved|detour) \S+ .+$/,
         );
         expect(f.evidence).toBe('process 42 died without a result (last event 1970-01-01T00:00:01.000Z)');
     });
@@ -468,7 +468,7 @@ describe('starved', () => {
         expect(line).toMatch(
             /^WATCHDOG conductor4 starved priest-in-peril mine filled the pack 2 times running with only 3 and 3 ores/,
         );
-        expect(line).toMatch(/^WATCHDOG \S+ (loop|stall|idle|overrun|starved) \S+ .+$/);
+        expect(line).toMatch(/^WATCHDOG \S+ (loop|stall|idle|overrun|starved|detour) \S+ .+$/);
         console.log(line);
     });
 
@@ -635,5 +635,113 @@ describe('an item goal banked only when the phase ends', () => {
 
     test('a pack drop (deposit) then a rise below the earlier peak is progress', () => {
         expect(stalls([report(60_000, 50_000), report(120_000, 0), report(now - 60_000, 30_000)])).toEqual([]);
+    });
+});
+
+const pos = (s: { x: number; z: number; level: number }) => ({ x: s.x, z: s.z, level: s.level });
+
+describe('the detour signal', () => {
+    const FIX = JSON.parse(readFileSync(join(import.meta.dir, '../fixtures/zanaris-walk.json'), 'utf8')) as {
+        destination: { x: number; z: number; level: number; tolerance: number };
+        samples: { tick: number; x: number; z: number; level: number }[];
+    };
+    const T0 = 1_000_000;
+    const legParams = { area: { x: FIX.destination.x, z: FIX.destination.z, radius: 4, level: 0 } };
+    /** The recorded walk as the watchdog sees it: wall time `t` is 200 ms a tick from T0, the ticks and positions are the game's. */
+    const legEvents = (task: string, upTo: number, repeated = false): { plan: LogEvent[]; phase: LogEvent[] } => {
+        const [first, ...rest] = FIX.samples;
+        const wall = (tick: number) => T0 + (tick - first!.tick) * 200;
+        return {
+            plan: [
+                {
+                    t: T0 - 100,
+                    type: 'start',
+                    plan: 'slayer-chaeldar',
+                    tickMs: 200,
+                    phases: [{ phase: 'restock-zanaris-bank', task, params: legParams }],
+                },
+                // an earlier trip of the same phase that completed: only then is a long leg a finding
+                ...(repeated
+                    ? [
+                          { t: T0 - 50, type: 'phase-start', phase: 'restock-zanaris-bank', runId: 'r0' },
+                          {
+                              t: T0 - 40,
+                              type: 'phase-end',
+                              phase: 'restock-zanaris-bank',
+                              runId: 'r0',
+                              status: 'done',
+                          },
+                      ]
+                    : []),
+                {
+                    t: T0,
+                    type: 'phase-start',
+                    phase: 'restock-zanaris-bank',
+                    runId: 'r1',
+                    logFile: 'x',
+                    tick: first!.tick,
+                    pos: pos(first!),
+                },
+            ],
+            phase: [
+                { t: T0, type: 'start', params: legParams },
+                ...rest
+                    .filter(s => s.tick - first!.tick <= upTo)
+                    .map(s => ({
+                        t: wall(s.tick),
+                        type: 'progress',
+                        stepRuns: {},
+                        gained: '',
+                        tick: s.tick,
+                        pos: pos(s),
+                    })),
+            ],
+        };
+    };
+    const detours = (
+        task: string,
+        upTo: number,
+        estimate?: (a: unknown, b: unknown) => number | undefined,
+        repeated = true,
+    ) => {
+        const { plan, phase } = legEvents(task, upTo, repeated);
+        const now = Math.max(...phase.map(e => e.t));
+        return check({
+            events: plan,
+            phaseEvents: phase,
+            now,
+            ...(estimate && { estimate: estimate as never }),
+        }).filter(f => f.signal === 'detour');
+    };
+
+    test('the Zanaris walk raises detour at its first look with the planner estimate, one finding per phase run', () => {
+        const found = detours('bank', 75, () => 543);
+        expect(found).toHaveLength(1);
+        expect(found[0]).toMatchObject({ signal: 'detour', plan: 'slayer-chaeldar', key: 'detour:r1' });
+        expect(found[0]!.evidence).toContain('restock-zanaris-bank (bank)');
+        expect(found[0]!.evidence).toContain('(2484,3208) to (3153,9578)');
+        expect(found[0]!.evidence).toContain('543 ticks');
+    });
+
+    test('with no estimate it comes once 450 game ticks are spent, well before the walk ends at 689', () => {
+        expect(detours('bank', 375)).toHaveLength(0);
+        const found = detours('bank', 450);
+        expect(found).toHaveLength(1);
+        expect(found[0]!.detail).toMatchObject({ kind: 'long', elapsedTicks: 450 });
+    });
+
+    test('a leg the plan has not run before is not long, however many ticks it has spent', () => {
+        expect(detours('bank', 600, undefined, false)).toHaveLength(0);
+        expect(detours('bank', 75, () => 543, false)).toHaveLength(0);
+    });
+
+    test('a work phase is no leg, and a log from before ticks were written has no signal', () => {
+        expect(detours('woodcutting', 600)).toHaveLength(0);
+        const { plan, phase } = legEvents('bank', 600);
+        const old = plan.map(e =>
+            e.type === 'phase-start' ? { t: e.t, type: e.type, phase: e.phase, runId: 'r1' } : e,
+        );
+        const now = Math.max(...phase.map(e => e.t));
+        expect(check({ events: old, phaseEvents: phase, now }).filter(f => f.signal === 'detour')).toHaveLength(0);
     });
 });

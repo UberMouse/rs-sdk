@@ -9,7 +9,16 @@ import { heldCount } from '../items';
 import { exactName } from '../util';
 import type { Phase, PlanDef, PlanNeed, PlanResult } from '../plan';
 import { finish } from './result';
-import { bankRecord, closeRun, emitPhaseEnd, observe, phaseOptions, type PlanRun } from './run';
+import {
+    bankRecord,
+    closeRun,
+    emitPhaseEnd,
+    observe,
+    phaseEndTick,
+    phaseOptions,
+    phaseStartAt,
+    type PlanRun,
+} from './run';
 import { pattern } from './view';
 
 /** The name of the bank run that resolves `PlanDef.kit`, in the plan's events. */
@@ -88,11 +97,20 @@ async function resolveKit(run: PlanRun): Promise<PlanResult | null> {
     const bank = bankRecord(run) ?? undefined;
     const phaseRun = opts.newPhaseRun(kitPhase, index, bank && { bank });
     run.say(`kit: fetching ${shortNeeds(first, kit).join(', ')} from the bank`);
-    run.emit({ type: 'phase-start', phase: KIT_PHASE, index, runId: phaseRun.runId, logFile: phaseRun.logFile });
+    const startTick = (run.seen ?? first).tick;
+    run.emit({
+        type: 'phase-start',
+        phase: KIT_PHASE,
+        index,
+        runId: phaseRun.runId,
+        logFile: phaseRun.logFile,
+        ...phaseStartAt(run.seen ?? first),
+    });
     const flight = {
         phase: KIT_PHASE,
         run: phaseRun,
         startedAt: run.now(),
+        startTick,
         xpAtStart: Object.fromEntries(first.skills.map(k => [k.name, k.experience])),
         result: null as TaskResult | null,
     };
@@ -106,7 +124,8 @@ async function resolveKit(run: PlanRun): Promise<PlanResult | null> {
     }
     run.inFlight = null;
     run.screenshots.push(...result.screenshots);
-    emitPhaseEnd(run, KIT_PHASE, phaseRun, result);
+    emitPhaseEnd(run, KIT_PHASE, phaseRun, result, startTick);
+    run.kitTicks += phaseEndTick(run, startTick) - startTick;
     if (result.status === 'done') return null;
     return finish(run, result.status === 'error' ? 'error' : 'failed', `plan kit: ${result.reason}`);
 }

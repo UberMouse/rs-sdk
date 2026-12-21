@@ -2,7 +2,7 @@
 // clock, no files; `now` is a time on the logs' own clock (events carry wall-clock `t` in ms), so a finished log
 // can be checked as of any moment of it. conductor/tools/watchdog.ts reads the files and prints the findings.
 //
-// Five signals, each a way a run can be busy and still not get anywhere:
+// Six signals, each a way a run can be busy and still not get anywhere:
 //   loop     the last phase runs repeat a cycle of at most LOOP_MAX_PERIOD phases, LOOP_MIN_REPEATS times, over at
 //            least LOOP_MIN_MS, and the plan's progress did not move over them
 //   stall    the plan's progress has not moved for STALL_MS, or for FAST_STALL_MS while the running phase has run that
@@ -12,6 +12,9 @@
 //            log's runs of the same task and phase name), and at least OVERRUN_FLOOR_MS
 //   starved  a gather phase filled the pack twice running with a small haul and spent most of each trip elsewhere
 //            (lib/run-efficiency.ts): the run progresses, but a pack full of junk makes it many times slower
+//   detour   the running travel or bank phase's leg is a detour (lib/detour.ts): it projects over DETOUR_RATIO times the
+//            shortest route from where it started, or the route itself is LONG_LEG_TICKS of game time. Measured in game
+//            ticks from the `tick` and `pos` of the phase-start and progress events; a log without them has no signal
 //
 // Progress is a signature read at every plan selection: the `select` event's `progress` (PlanDef.progress) or, for
 // a plan that declares none, what its `until` read (`planReads`). A signature not seen at an earlier selection is a
@@ -19,9 +22,19 @@
 // holding more of an item the goal counts in the bank (`bank('X')` in the reads) than at the previous progress report in
 // the running phase is progress too. XP in
 // other skills is no progress: fishing XP is what a fish/bank loop earns while the quest stands still.
+import {
+    type DoneLeg,
+    destinationOf,
+    describeVerdict,
+    legRepeated,
+    legVerdict,
+    type LegEstimator,
+    type Sample,
+} from './detour';
 import { starvedFinding } from './run-efficiency';
 import { parseNdjson as parseLog } from './run-logs';
 import { gameMs, logTickMs, wallMs } from './tick-rate';
+import { BANK_TASKS, TRAVEL_TASKS } from './time-share';
 
 // The thresholds below are 400 ms game time: `check` scales them by the log's own tick length (a run at
 // 200 ms has half the wall time for the same game time), and the overrun baseline is in game milliseconds.
@@ -41,7 +54,7 @@ export const OVERRUN_FLOOR_MS = 5 * 60_000;
 /** Tasks that wait on purpose: their phase can sit unchanged for as long as its `until` takes. */
 const WAITING_TASKS = new Set(['wait']);
 
-export const SIGNALS = ['loop', 'stall', 'idle', 'overrun', 'starved'] as const;
+export const SIGNALS = ['loop', 'stall', 'idle', 'overrun', 'starved', 'detour'] as const;
 export type Signal = (typeof SIGNALS)[number];
 
 export interface Finding {
@@ -78,6 +91,8 @@ export interface WatchdogInput {
     /** The plan log's path: its own entries are left out of `history`. */
     planFile?: string;
     history?: HistoryEntry[];
+    /** The shortest-route estimator of the detour signal (lib/detour.ts); without one only its length rule applies. */
+    estimate?: LegEstimator;
     now: number;
 }
 
@@ -165,6 +180,64 @@ function goalSkills(events: LogEvent[]): Set<string> {
 
 const goalXp = (xp: unknown, goals: Set<string>) =>
     Object.entries((xp ?? {}) as Record<string, number>).some(([k, v]) => isGoal(goals, k) && v > 0);
+
+const samplePos = (e: LogEvent): Sample | null => {
+    const pos = e.pos as { x?: unknown; z?: unknown; level?: unknown } | undefined;
+    return typeof e.tick === 'number' && typeof pos?.x === 'number' && typeof pos.z === 'number'
+        ? { tick: e.tick, x: pos.x, z: pos.z, level: typeof pos.level === 'number' ? pos.level : 0 }
+        : null;
+};
+
+/** Game minutes as `3.2m`, from ticks (400 ms). */
+const gameMinutes = (ticks: number) => `${(ticks / 150).toFixed(1)}m`;
+
+/** The travel and bank legs the plan run has completed: each done phase-end whose phase has a destination (params from the start event). */
+function doneLegs(start: LogEvent, events: LogEvent[]): DoneLeg[] {
+    const phases = new Map<string, { task: string; params?: unknown }>();
+    for (const p of (start.phases as { phase: string; task: string; params?: unknown }[] | undefined) ?? [])
+        phases.set(p.phase, p);
+    return events.flatMap(e => {
+        const p = e.type === 'phase-end' && e.status === 'done' ? phases.get(String(e.phase)) : undefined;
+        const dest = p && destinationOf(p.task, p.params);
+        return p && dest ? [{ task: p.task, to: dest.to }] : [];
+    });
+}
+
+/** The `detour` finding of the running phase, when it is a travel or bank phase whose leg is one (lib/detour.ts). */
+function detourFinding(
+    plan: string,
+    running: LogEvent,
+    phaseEvents: LogEvent[],
+    task: string,
+    done: readonly DoneLeg[],
+    estimate: LegEstimator = () => undefined,
+): Finding | null {
+    if (!TRAVEL_TASKS.has(task) && !BANK_TASKS.has(task)) return null;
+    const begun = samplePos(running);
+    const dest = destinationOf(task, phaseEvents.find(e => e.type === 'start')?.params);
+    if (!begun || !dest) return null;
+    const samples = [begun, ...phaseEvents.filter(e => e.type === 'progress').flatMap(e => samplePos(e) ?? [])];
+    const v = legVerdict(samples, dest.to, estimate, dest.tolerance, legRepeated(done, task, dest.to));
+    if (!v) return null;
+    const phase = String(running.phase);
+    return {
+        signal: 'detour',
+        plan,
+        key: `detour:${String(running.runId)}`,
+        evidence: `${phase} (${task}) ${describeVerdict(v, gameMinutes)}`,
+        detail: {
+            phase,
+            runId: running.runId,
+            kind: v.kind,
+            elapsedTicks: v.elapsed,
+            projectedTicks: v.projected,
+            ...(v.estimate !== undefined && { estimateTicks: v.estimate }),
+            tiles: v.tiles,
+            from: { x: v.from.x, z: v.from.z, level: v.from.level },
+            to: v.to,
+        },
+    };
+}
 
 export function check(input: WatchdogInput): Finding[] {
     const events = input.events.filter(e => e.t <= input.now);
@@ -379,6 +452,17 @@ export function check(input: WatchdogInput): Finding[] {
         }
     }
 
+    if (running) {
+        const detour = detourFinding(
+            plan,
+            running,
+            phaseEvents,
+            tasks.get(phaseName) ?? '?',
+            doneLegs(start, events),
+            input.estimate,
+        );
+        if (detour) findings.push(detour);
+    }
     const starved = starvedFinding(events, plan);
     if (starved) findings.push(starved);
     return findings;

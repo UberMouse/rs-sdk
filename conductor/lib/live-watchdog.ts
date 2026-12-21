@@ -6,6 +6,7 @@
 // process itself.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { LegEstimator } from './detour';
 import { digest } from './run-efficiency';
 import { PLAN_LOG } from './run-logs';
 import { logTickMs, wallMs } from './tick-rate';
@@ -62,6 +63,8 @@ export interface LiveWatchdogOptions {
     log(event: Record<string, unknown>): void;
     /** Game minutes (400 ms ticks, scaled by the log's tick length) between digests; 0 or none: no digest. */
     digestEveryMin?: number;
+    /** The shortest-route estimator of the `detour` signal (lib/detour.ts); without one only its length rule applies. */
+    estimate?: LegEstimator;
     intervalMs?: number;
     now?: () => number;
 }
@@ -97,6 +100,7 @@ export function startLiveWatchdog(o: LiveWatchdogOptions): LiveWatchdog {
                 ...(phaseFile && { phaseEvents: readEvents(phaseFile) }),
                 planFile: o.planFile,
                 history: loadHistory(o.runsRoot, cache),
+                ...(o.estimate && { estimate: o.estimate }),
                 now: now(),
             });
             for (const f of findings) {

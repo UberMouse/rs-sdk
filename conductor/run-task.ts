@@ -62,6 +62,9 @@ import { errMessage, fileStamp } from './lib/util';
 import { BASE_TICK_MS, startTickRate, tickRateFields, type TickRateSource } from './lib/tick-rate';
 import { describeCommand } from './lib/journal';
 import { planWarnings } from './lib/plan-warnings';
+import { accountOf, NO_ACCOUNT } from './lib/account';
+import { floorCheck } from './lib/floor-check';
+import { legEstimator } from './lib/detour';
 import { startLiveWatchdog, type LiveWatchdog } from './lib/live-watchdog';
 
 const argv = process.argv.slice(2);
@@ -491,9 +494,15 @@ async function runJob(sdk: BotSDK): Promise<void> {
         print,
         log: log.append,
         digestEveryMin: args.digestEvery,
+        // the detour signal's shortest route, at what the bot carries and meets now
+        estimate: legEstimator(() => {
+            const s = sdk.getState();
+            return s ? accountOf(s) : NO_ACCOUNT;
+        }),
     });
     const safe = trackSafeSpot(sdk);
     liveSafe = safe;
+    const firstState = sdk.getState();
     try {
         // The plan's own result is held before the epilogue runs: a signal during it prints this one.
         ranResult = await runPlan(def, {
@@ -551,6 +560,22 @@ async function runJob(sdk: BotSDK): Promise<void> {
             },
         });
         ranResult = await withEpilogue(sdk, ranResult, safe, log.append, print);
+        // After the epilogue, which defends the bot: the check loads the world model.
+        const rated =
+            firstState &&
+            (await floorCheck({
+                method: def.method,
+                start: firstState,
+                xpGained: ranResult.xpGained,
+                ticks: (ranResult as PlanResult).timeShare?.total ?? 0,
+                bot: botName,
+                status: ranResult.status,
+            }));
+        if (rated) {
+            ranResult = { ...ranResult, floorCheck: rated } as PlanResult;
+            log.append({ type: 'floor-check', ...rated });
+            if ('warning' in rated && rated.warning) warn(`plan ${def.name}: ${rated.warning}`);
+        }
     } finally {
         safe.stop();
     }

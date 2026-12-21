@@ -3,7 +3,7 @@
 //   bun conductor/tools/watchdog.ts <bot>... [--watch [--interval <s>]] [--json] [--root <checkout>]
 //
 // Prints one line per finding, nothing when every run is healthy:
-//   WATCHDOG <bot> <loop|stall|idle|overrun|starved> <plan> <evidence>
+//   WATCHDOG <bot> <loop|stall|idle|overrun|starved|detour> <plan> <evidence>
 // `--watch` checks every --interval seconds (default 60) and prints only findings it has not printed yet, so a
 // `Monitor` on it wakes the conductor on each new one. `--json` prints the findings with their detail as one JSON
 // object per check. `--exit-on-finding` (with --watch) prints the first findings with an evidence block (the logs'
@@ -50,6 +50,7 @@ import {
     runStatus,
 } from '../lib/run-watchdog';
 import { loadHistory as loadRunHistory, readEvents } from '../lib/live-watchdog';
+import { accountOfPack, legEstimator, type LegEstimator } from '../lib/detour';
 import { digest } from '../lib/run-efficiency';
 import { PLAN_LOG, readCmdline } from '../lib/run-logs';
 import { claimPidfile, DEFAULT_INVOKER, pidPath, releasePidfile, stopWatchdog } from './lib/watchdog-pid';
@@ -153,6 +154,14 @@ interface Checked {
     crashed: boolean;
 }
 
+/** The detour signal's route estimator (lib/detour.ts), over the pack of the plan's latest selection. */
+let pack: Record<string, number> = {};
+const estimate = legEstimator(() => accountOfPack(pack));
+const estimateFor = (events: LogEvent[]): LegEstimator => {
+    pack = (events.findLast(e => e.type === 'select' && e.inventory)?.inventory as Record<string, number>) ?? {};
+    return estimate;
+};
+
 /** The bot's live or crashed plan run checked, or null when it has neither. */
 function checkBot(bot: string, history: () => HistoryEntry[]): Checked | null {
     const planRun = newestRun(bot);
@@ -169,6 +178,7 @@ function checkBot(bot: string, history: () => HistoryEntry[]): Checked | null {
     const phaseFile = last?.type === 'phase-start' ? String(last.logFile) : undefined;
     const findings = check({
         events: planRun.events,
+        estimate: estimateFor(planRun.events),
         ...(phaseFile && { phaseEvents: read(phaseFile) }),
         planFile: planRun.file,
         history: history(),
