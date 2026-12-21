@@ -119,7 +119,7 @@ export interface Calibration {
     food: string;
     loot: Loot;
     /**
-     * The runs' kills (its interrupted kills left out): per kill the mean and its standard
+     * The runs' kills (interrupted kills left out): per kill the mean and its standard
      * error of the HP the npc's hitsplats took, the fight ticks (first swing to killing swing), the whole kill's ticks
      * (killing swing to killing swing) and the gap between (killing swing to the next kill's first swing).
      */

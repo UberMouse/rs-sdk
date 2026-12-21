@@ -624,9 +624,8 @@ export function methodRate(
 }
 
 /**
- * What a calibration run measures of a kill, as the model gives it. The run's figures use these definitions: `fight` from the player's first swing on the
- * kill's npc to its killing swing (the ledger's first hitsplat on it to its 0 HP, each shown a tick after its swing),
- * `gap` from the killing swing to the first swing of the next kill, `ticks` their sum.
+ * What a calibration run measures of a kill, as the model gives it. The run's figures use these definitions: `fight` from the player's first
+ * swing on the kill's npc to its killing swing, `gap` from the killing swing to the first swing of the next kill, `ticks` their sum.
  */
 export interface KillFigures {
     /** HP the npc's swings take off the player a kill (ActionModel.damage). */

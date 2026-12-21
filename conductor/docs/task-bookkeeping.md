@@ -1,7 +1,7 @@
 # Task bookkeeping: fail streaks, respawn waits and eat steps written once
 
 Design from the 2026-11-14 audit ([`plan-primitives.md`](plan-primitives.md), "Other follow-ups") and
-a survey of the 32 catalog tasks the same day.
+a survey of the 32 catalog tasks the same day (`herd` has since been retired: 31 now).
 
 ## What is there today
 
@@ -13,7 +13,7 @@ The audit's picture was partly out of date: two of the helpers it asked for exis
 - **The list behind each window is summed by hand.** Each task lists "every fail streak I can hold"
   beside its own `*_FAIL_LIMIT` constants. Nothing ties that list to the streaks its steps use, and
   `test/lib/watchdog.test.ts` checks the link for 8 tasks only. Five tasks set no window
-  (`fletching`, `herblore`, `herd`, `prayer`, `teleport`); four of them have fail streaks, so the
+  (`fletching`, `herblore`, `herd` (retired in r5), `prayer`, `teleport`); four of them have fail streaks, so the
   90 s default may end their runs `stuck` before their own reason fires. Not yet checked.
 - **The limit check is written about 95 times** in 29 task files (`combat` 11, `runecraft` 7,
   `items` and `smithing` 6). About 70 are one shape: count an op failing in a row, reset on
@@ -49,7 +49,7 @@ The audit's picture was partly out of date: two of the helpers it asked for exis
   character: plans match on some reasons, and the unit tests pin them. A stuck window may grow where
   the hand-summed list missed a streak, never shrink. The existing unit tests pass unedited except
   where they import a constant that moved. Shapes that are not "N in a row then fail" (best-so-far
-  resets in `herd`, the idle-look waits in `combat` and `thieving`, capped non-failures) keep
+  resets in `herd` (retired), the idle-look waits in `combat` and `thieving`, capped non-failures) keep
   their own code and list their silent ticks in `silent`.
 
 ## Assumptions (decided without asking, under "you can drive this")
