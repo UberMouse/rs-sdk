@@ -21,7 +21,6 @@ export const bankedFood = (v: PlanView): number => (v.bank('Shark') ?? 0) + (v.b
 export const foodStock = (target: number) =>
     definePlan({
         name: 'food-stock',
-        method: 'shark-swordfish-catherby-cook-bank',
         description: 'Harry harpoon -> Catherby harpoon fishing -> range cooking -> bank cooked sharks and swordfish',
         until: v => bankedFood(v) >= target && v.inv(cooked) === 0,
         requires: {
