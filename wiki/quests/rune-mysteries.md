@@ -50,3 +50,5 @@ Run by the `talk` task (plan `conductor/plans/rune-mysteries.ts`; whole quest to
 Route hazard on the Aubury leg: dark wizards at the Varrock stone circle near (3223,3373) (`learnings/hazards.md`). Approach Varrock from the south via (3260,3335). [v 2026-10-11 conductor2 local]
 
 Sedridor reads as unreachable from the ladder foot (3104,9576); stand south of the statues at (3104,9570). [v 2026-10-11 conductor2w3 local]
+
+Fresh Iron Man run: 1,023 ticks. [v 2026-12-21 conductor5 local]

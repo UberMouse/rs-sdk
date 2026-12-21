@@ -54,3 +54,5 @@ Plan `restless-ghost` (talk, interact, pickup tasks) did the whole quest in 301 
 | Skull on the open coffin | graveyard | use-item-on-loc; click through the message boxes, the XP lands after them |
 
 The first use right after opening the coffin can be discarded (the open animation is a delay); the `talk` task's retry covers it. The skeleton did not attack during the verified run. Scripts: `server/content/scripts/quests/quest_priest/scripts/{quest_priest,restless_ghost}.rs2`, `areas/area_lumbridge/scripts/father_{aereck,urhney}.rs2`.
+
+Fresh Iron Man run: 880 ticks. [v 2026-12-21 conductor5 local]

@@ -49,3 +49,4 @@
 - Stand at (2892, 9830) to use the raw meats on the Cauldron of Thunder; all four go in one talk `use` run once Sanfew has been spoken to. [v 2026-10-23 questw1 local]
 - At combat ~50-54 the Suit of armour needed no separate fight in this run (the combat phase for it found none), and no skeleton or poison spider attacked in Taverley Dungeon; HP ended 45/50. [v 2026-10-23 questw1 local]
 - Meat hunts (combat task + loot + until-held phase, 30-120 s each): raw chicken at Lumbridge chickens (3231, 3295 r8); raw beef at Lumbridge cows (3253, 3290 r12); raw rat meat from giant rats (3208, 3178 r10); raw bear meat from bears (2965, 3470 r12, north of Falador on the Taverley road). Timings ~30 s chicken, ~30 s beef, ~80 s rat, then the walk to the bears. [v 2026-10-23 questw1 local]
+- Fresh Iron Man run: 1,798 ticks. [v 2026-12-21 conductor5 local]

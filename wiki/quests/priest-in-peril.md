@@ -143,6 +143,8 @@ blessed and plain buckets of water share that name (`configs/priestperil.obj:174
 Timing: Roald, knock, bucket shop and the dog fight took about 3.5 min in total, the dog fight alone about 30 s
 (combat level ~35; Strength +4500 XP on the kill) [v 2026-10-23 questw5 local].
 
+- The plan's `needs` are checked against held items only, never withdrawn from the bank, so a fresh account needs a prep that fetches Pot, pickaxe, coins and food first. The plan drops the Pot and Bucket at the cell; a later quest that needs a Pot (Murder Mystery) must buy a new one: Jiminua's store on Karamja sells it for 1 gp. Fresh-account run: 2,998 ticks. [v 2026-12-21 conductor5 local]
+
 ## Recovery
 
 | Lost | Recover |

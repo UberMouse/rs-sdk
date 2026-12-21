@@ -84,6 +84,8 @@ await sdk.sendBankWithdraw(bankSlot, count);
 - A bank `withdraw` with `upTo` of an item not in the bank is skipped without failing, so it works as an inventory probe. [v 2026-10-24 conductor3 local]
 - The bank task has no balance read-out. To read a banked coin total: withdraw Coins with `upTo` and a large count, read the run's `inventoryDelta`, then deposit them again. [v 2026-10-23 conductor3 local]
 
+- A plan prep whose `until` is met by only some of the items it withdraws makes the bank task stop mid-withdraw; gate the prep on every item it fetches. [v 2026-12-21 conductor5 local]
+
 ## Closing the Bank
 
 ```typescript

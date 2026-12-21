@@ -85,6 +85,8 @@ Lap (from `wilderness_course.rs2`, `m46_61.jm2` at x+2944, z+3904, `m46_161.jm2`
 
 601.4 base XP a lap (15,035 at the local 25x) including both ridges. The compound (z >= 3931) is closed in: the ridge is the way in and out, so a lap is door, pipe, rope, stones, log, rocks, gate. A clean lap is 115 ticks (46 s), which is 1.08M XP/h measured over 10 minutes at Agility 55-77; the bonus needs pipe, rope, stones, log and rocks in order, so a bot that fell at the rope and skipped back to the stones would lose it (the `agility` task retries the fallen obstacle). [v 2026-10-16 conductor2w4 local]
 
+- Agility 1-99 plan on a fresh Iron Man (conductor5): gnome course to 52, then the Wilderness course carrying 28 swordfish a trip; 11,042 ticks. The run ends with the bot inside the Wilderness at the course door (2998, 3916), so the next leg fails at once with `interrupt:wilderness`: add a leave step (`travel` to Edgeville with `wilderness: true`, ~56 s) before it. [v 2026-12-21 conductor5 local]
+
 ## Individual Shortcuts
 
 | Level | Shortcut | XP | Location |

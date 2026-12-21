@@ -63,3 +63,7 @@ Loc ids 2575-2585, from map data (m43_47, m44_47, m44_48, m44_148). [server data
 | Trufitus | Tai Bwo Wannai village, Karamja (~2809,3086) |
 | Captain Tobias | Port Sarim ship to Karamja |
 | Jiminua's store | Tai Bwo Wannai village (antipoison, not needed) |
+
+## After the quest
+
+- The plan leaves the bot on Karamja. `karamja-home` (the way off) needs 30 coins for the ship; from Seers' Village or Ardougne a walk toward the Customs officer dead-ends on the mainland coast at (2994, 3148): see `learnings/ships.md`. Fresh-account run: 1,144 ticks. [v 2026-12-21 conductor5 local]

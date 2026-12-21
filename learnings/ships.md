@@ -19,6 +19,8 @@ Gangplank phase: `interact {target:"loc", name:"^Gangplank$", option:"Cross", ti
 
 Brimhaven -> Ardougne again (30 gp, Customs officer at (2772,3228), `travels`): the deck at (2678,3268) level 1 is unroutable (`walkTo` fails "No path to ... no waypoints" and a plan's return-to-area step fails the same way) until the Gangplank at (2683,3269) is crossed from level 1; a plan that can start after a ship needs the gangplank phase, keyed on `level === 1`. [v 2026-12-21 conductor4 local]
 
+Karamja dead end: from Seers' Village or Ardougne, `travel` toward the Karamja Customs officer walks to the mainland coast at (2994, 3148) and stops, with no route across the water. Leave Karamja only by the Customs officer / Port Sarim ship (30 coins; `karamja-home` needs them in hand), and reach Karamja from Port Sarim by Captain Tobias. [v 2026-12-21 conductor5 local]
+
 ## Script facts (server/content/scripts/)
 
 - Captain Tobias, Seaman Thresnor (3026,3217) and Seaman Lorris (3028,3221) share the `_sailor` dialog: 30 coins, no search (`areas/area_port_sarim/scripts/sailors.rs2`). After speaking to Oziach the dialog adds "I'd rather go to Crandor Isle", which the sailor refuses. Captain Barnaby uses the same `karamja_sailor_dialogue` label at 30 coins. Captain Shanks (Shilo/Cairn) needs a ticket (untested).
