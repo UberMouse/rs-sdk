@@ -7,12 +7,21 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { LegEstimator } from './detour';
+import { DANGER_INTERVAL_MS, dangerFinding, dangerLogFile, loadDangerSamples } from './danger-watch';
 import { loadLootSamples } from './loot-watch';
 import { digest } from './run-efficiency';
 import type { MethodRate } from './run-rate';
 import { PLAN_LOG } from './run-logs';
 import { logTickMs, wallMs } from './tick-rate';
-import { check, historyOf, lastPhaseEvent, parseNdjson, type HistoryEntry, type LogEvent } from './run-watchdog';
+import {
+    check,
+    historyOf,
+    lastPhaseEvent,
+    parseNdjson,
+    type Finding,
+    type HistoryEntry,
+    type LogEvent,
+} from './run-watchdog';
 import { errMessage } from './util';
 
 /** How often the live watchdog checks the plan's log (wall clock, as the external tool's --interval). */
@@ -76,6 +85,8 @@ export interface LiveWatchdogOptions {
     /** The measured rate of the plan's method, for the `lowrate` and `crowded` signals (lib/run-rate.ts). */
     methodRate?: MethodRate;
     intervalMs?: number;
+    /** How often the `danger` signal is checked alone; default DANGER_INTERVAL_MS. */
+    dangerIntervalMs?: number;
     now?: () => number;
     /**
      * Runs before each check: run-task's awake-clock heartbeat (lib/awake-clock.ts), so a host sleep is in the log as
@@ -87,6 +98,8 @@ export interface LiveWatchdogOptions {
 export interface LiveWatchdog {
     /** Checks now; returns the findings new since the last check. */
     tick(): string[];
+    /** Checks the `danger` signal alone; returns it if new. */
+    danger(): string[];
     /** The digest if one is due now (and prints it); `[]` when not due or the run has a result. */
     digest(): string[];
     /** One last check, stops the timer, and returns every WATCHDOG line of the run. */
@@ -104,37 +117,58 @@ export function startLiveWatchdog(o: LiveWatchdogOptions): LiveWatchdog {
     const startedAt = now();
     let lastDigestAt = startedAt;
 
-    const tick = (): string[] => {
+    const report = (findings: Finding[]): string[] => {
         const fresh: string[] = [];
+        for (const f of findings) {
+            if (seen.has(f.key)) continue;
+            seen.add(f.key);
+            const line = `WATCHDOG ${o.bot} ${f.signal} ${f.plan} ${f.evidence}`;
+            lines.push(line);
+            fresh.push(line);
+            o.print(line);
+            o.log({ type: 'watchdog', signal: f.signal, key: f.key, line });
+        }
+        return fresh;
+    };
+    const failed = (e: unknown): string[] => {
+        if (!broken) console.error(`run-task: watchdog check failed: ${errMessage(e)}`);
+        broken = true;
+        return [];
+    };
+
+    const tick = (): string[] => {
         try {
             o.beforeCheck?.();
             const events = readEvents(o.planFile);
             const last = lastPhaseEvent(events);
             const phaseFile = last?.type === 'phase-start' ? String(last.logFile) : undefined;
+            const dangerFile = dangerLogFile(events);
             const findings = check({
                 events,
                 ...(phaseFile && { phaseEvents: readEvents(phaseFile) }),
                 ...(phaseFile && { loot: loadLootSamples(phaseFile) }),
+                ...(dangerFile && { danger: loadDangerSamples(dangerFile) }),
                 planFile: o.planFile,
                 history: loadHistory(o.runsRoot, cache),
                 ...(o.estimate && { estimate: o.estimate }),
                 ...(o.methodRate && { methodRate: o.methodRate }),
                 now: now(),
             });
-            for (const f of findings) {
-                if (seen.has(f.key)) continue;
-                seen.add(f.key);
-                const line = `WATCHDOG ${o.bot} ${f.signal} ${f.plan} ${f.evidence}`;
-                lines.push(line);
-                fresh.push(line);
-                o.print(line);
-                o.log({ type: 'watchdog', signal: f.signal, key: f.key, line });
-            }
+            return report(findings);
         } catch (e) {
-            if (!broken) console.error(`run-task: watchdog check failed: ${errMessage(e)}`);
-            broken = true;
+            return failed(e);
         }
-        return fresh;
+    };
+
+    const danger = (): string[] => {
+        try {
+            const events = readEvents(o.planFile);
+            const file = dangerLogFile(events);
+            const finding = file && dangerFinding(events, loadDangerSamples(file), now());
+            return finding ? report([finding]) : [];
+        } catch (e) {
+            return failed(e);
+        }
     };
 
     const emitDigest = (): string[] => {
@@ -163,12 +197,16 @@ export function startLiveWatchdog(o: LiveWatchdogOptions): LiveWatchdog {
         emitDigest();
     }, o.intervalMs ?? LIVE_WATCHDOG_INTERVAL_MS);
     timer.unref();
+    const dangerTimer = setInterval(danger, o.dangerIntervalMs ?? DANGER_INTERVAL_MS);
+    dangerTimer.unref();
     return {
         tick,
+        danger,
         digest: emitDigest,
         lines: () => lines,
         finish: () => {
             clearInterval(timer);
+            clearInterval(dangerTimer);
             tick();
             return [...lines];
         },

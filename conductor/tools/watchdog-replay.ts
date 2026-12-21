@@ -13,6 +13,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { accountOfPack, legEstimator } from '../lib/detour';
 import { REPO_ROOT } from '../lib/env';
+import { loadDangerSamples } from '../lib/danger-watch';
 import { loadLootSamples } from '../lib/loot-watch';
 import { readEvents } from '../lib/live-watchdog';
 import { historyOf, type LogEvent } from '../lib/run-watchdog';
@@ -76,6 +77,7 @@ for (const l of read) {
         },
         planFile: l.file,
         lootOf: loadLootSamples,
+        dangerOf: loadDangerSamples,
         history: historyBefore(read, l.startedAt),
         estimate: p => {
             pack = p;

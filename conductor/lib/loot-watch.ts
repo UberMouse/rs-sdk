@@ -6,8 +6,9 @@
 // one file reader, over a phase's tick recording (core/drivers/recording.ts).
 //
 // A sample is one state publication, so a sample is one game tick. The samples come from the recording, not the task
-// log (its progress events are 30 s apart), and so exist only for a phase whose recording is readable: a run being
-// written has its finished 256 KiB chunks, which is why the signal is a little late live.
+// log (its progress events are 30 s apart), and so exist only for a phase whose recording is readable. Live, the signal
+// is late by tens of seconds: the file is readable to within RECORDING_FLUSH_MS (5 s), but once read it is read again
+// only after LOOT_REREAD_BYTES more compressed bytes, and the watchdogs ask every 60 s.
 import { closeSync, openSync, readFileSync, readSync, statSync } from 'node:fs';
 import { constants, gunzipSync } from 'node:zlib';
 import { EmptyRecordingError, parseRecording, recordingFile, type Header } from '../core/drivers/recording';
@@ -32,7 +33,10 @@ export interface NearLoot {
 
 /** One tick: the wanted items within reach, and how many of each wanted name the pack holds. */
 export interface LootSample {
-    /** Wall ms (the recording's start plus its ticks). */
+    /**
+     * Wall ms the state arrived (the record's `at`). In a recording without it, the run's latest recorded clock read,
+     * or with none of those its start plus its ticks.
+     */
     t: number;
     tick: number;
     near: NearLoot[];
@@ -77,7 +81,10 @@ export function lootSamplesOf(bytes: Uint8Array): LootSamples {
     let inCombat = false;
     let tick = 0;
     let firstTick: number | undefined;
+    let clock: number | undefined;
     for (const r of rec.records) {
+        // for a recording without `at`: the header's tick length may be unknown or assumed (a run's first phase)
+        clock = r.w?.at(-1) ?? clock;
         if (r.k !== 'p') continue;
         const d = r.d as Record<string, unknown>;
         if (Array.isArray(d.groundItems)) ground = d.groundItems;
@@ -96,14 +103,17 @@ export function lootSamplesOf(bytes: Uint8Array): LootSamples {
             const w = wantedName(g.name);
             if (w && g.distance <= LOOT_NEAR_TILES && g.reachable === true) near.push({ name: w, x: g.x, z: g.z });
         }
-        samples.push({ t: rec.header.at + (tick - firstTick) * tickMs, tick, near, inCombat, held });
+        samples.push({ t: r.at ?? clock ?? rec.header.at + (tick - firstTick) * tickMs, tick, near, inCombat, held });
     }
     return { wanted, samples };
 }
 
 /** Bytes read from the start of a recording to find its header (the first line of the first gzip member). */
 const HEADER_PEEK_BYTES = 16 * 1024;
-/** A recording that grew by less than this since the last full read is not read again (a finished chunk is ~60 KiB). */
+/**
+ * A recording that grew by less than this (compressed) since the last full read is not read again: a whole parse is too
+ * costly for every check. Tens of seconds of play.
+ */
 export const LOOT_REREAD_BYTES = 32 * 1024;
 
 /** The header of a recording file, read from its first bytes only; undefined when none is readable yet. */

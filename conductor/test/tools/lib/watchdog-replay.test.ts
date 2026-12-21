@@ -12,6 +12,18 @@ const phaseLog = (file: string) => {
 };
 const replay = (name: string) => replayRun({ events: load(name), phaseLog, planFile: name, history: [] })!;
 
+const sample = (i: number) => ({
+    t: 1000 + i * 400,
+    tick: i,
+    hp: 20,
+    maxHp: 99,
+    inCombat: true,
+    noFood: true,
+    poisoned: false,
+    x: 1,
+    z: 2,
+});
+
 describe('replayRun', () => {
     test('finds the waterfall fish/bank loop at the check it first shows, and the stall after it', () => {
         const r = replay('2026-12-20T03-34-22-087Z-plan-waterfall-quest.ndjson');
@@ -28,6 +40,27 @@ describe('replayRun', () => {
         const r = replay('2026-12-20T20-54-57-456Z-plan-qs2-law-rune.ndjson');
         expect(r.status).toBe('done');
         expect(r.findings).toEqual([]);
+    });
+
+    test("passes each phase's danger samples, by its log file, to the checks", () => {
+        const asked: string[] = [];
+        const r = replayRun({
+            events: [
+                { t: 0, type: 'start', plan: 'p', phases: [{ phase: 'fight', task: 'combat' }] },
+                { t: 500, type: 'phase-start', phase: 'fight', runId: 'r1', logFile: 'fight.ndjson' },
+                { t: 130_000, type: 'result', status: 'done' },
+            ],
+            phaseLog: () => undefined,
+            dangerOf: file => {
+                asked.push(file);
+                return Array.from({ length: 30 }, (_, i) => sample(i));
+            },
+            planFile: 'p.ndjson',
+            history: [],
+        })!;
+        expect(new Set(asked)).toEqual(new Set(['fight.ndjson']));
+        const found = r.findings.filter(f => f.signal === 'danger');
+        expect(found).toMatchObject([{ key: 'danger:r1:0', afterMs: 60_000 }]);
     });
 
     test('a log with no result is not replayed', () => {

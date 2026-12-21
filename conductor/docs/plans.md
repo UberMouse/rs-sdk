@@ -309,7 +309,7 @@ own process. A `--watch` run keeps a pidfile `conductor/runs/<bot>/.watchdog-<na
 `bun conductor/tools/watchdog.ts <bot>... [--watch [--interval <s>] [--exit-on-finding]] [--ignore <signal>]...
 [--since-last] [--json]` reads a live plan run's logs (read-only) and prints `WATCHDOG <bot> <signal> <plan>
 <evidence>` for a run that is busy but not getting anywhere, nothing when healthy. Every line matches
-`^WATCHDOG \S+ (loop|stall|idle|overrun|starved|detour|lowrate|crowded|visible-not-taken) \S+ .+$`. The signals (thresholds in `lib/run-watchdog.ts`):
+`^WATCHDOG \S+ (loop|stall|idle|overrun|starved|detour|lowrate|crowded|visible-not-taken|danger) \S+ .+$`. The signals (thresholds in `lib/run-watchdog.ts`):
 
 - **loop**: the last phase runs repeat a cycle of at most 4 phases, 3 times over at least 2 minutes, with the
   plan's progress unmoved. The waterfall run's fish/bank loop fires at the third cycle.
@@ -337,7 +337,21 @@ v.inv('Law rune') > 0`, a Slayer task done) reads the same until it is met, so a
 - **visible-not-taken** (`lib/loot-watch.ts`): a wanted ground item (combat's `loot` minus its `ammo`, a pickup
   phase's `items`) lay reachable within 1 tile of the bot for 20 ticks with none of its name entering the pack, and
   the bot not in combat. Read from the phase's `.ticks.ndjson.gz`, once per phase run, silent for a phase with no
-  recording, and late live because only finished 256 KiB chunks are readable.
+  recording. Late live by tens of seconds: the recording is readable to within RECORDING_FLUSH_MS (5 s), but once read
+  it is read again only after 32 KiB more compressed bytes (LOOT_REREAD_BYTES), and the watchdogs ask every 60 s.
+- **danger** (`lib/danger-watch.ts`): the latest phase run's recording (running or ended) shows HP at or below 40% of
+  max, no food in the pack (an item with an Eat option, `isFood` in `lib/interrupts.ts`), and the bot in combat,
+  poisoned or with less HP than 10 ticks before, on 10 ticks of one episode (gaps up to 20 ticks tolerated; the episode
+  ends after 20 ticks without danger, and it is reported only while still active). Names the latest HP, poison,
+  position and tick count. An ended phase is judged too, but mostly not caught: the low-HP guard (`LOW_HP_FRACTION`
+  0.5) ends a phase with no food above the 40% line, and only the run's wind-down is recorded after it, so it is found
+  only if HP reached 40% for 10 ticks within that recording. Both watchdogs
+  check it alone every 5 s besides their 60 s poll (and the live one at the run's end; `--json` has the 60 s poll only), so it alerts up to about 12 s
+  after onset at 200 ms ticks (5 s recording flush, 10 ticks, 5 s): it cannot stop a fast kill, and the engine's low-HP
+  guard is the defence. Poison is approximate: the game prints "You have been poisoned!" only on the not-poisoned to
+  poisoned transition, so the signal assumes 100 ticks from it; strong poison lasts longer, and neither a cure nor the
+  poison wearing off says so.
+  Needs the phase's recording, so a plan run only.
 - **detour** (`lib/detour.ts`, L2 of `docs/setup-quality.md`): the running `travel` or `bank` phase's leg, measured in
   game ticks (`tick` and `pos` on the phase-start and progress events), not wall time. The projection is the ticks
   spent plus the walker planner's estimate from where the bot stands (`lib/detour.ts`, at the bot's own levels

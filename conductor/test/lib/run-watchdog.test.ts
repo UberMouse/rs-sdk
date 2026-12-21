@@ -377,7 +377,9 @@ describe('the command', () => {
             out
                 .split('\n')
                 .filter(l => l.startsWith('WATCHDOG '))
-                .every(l => /^WATCHDOG \S+ (loop|stall|idle|overrun|starved|detour|visible-not-taken) \S+ .+$/.test(l)),
+                .every(l =>
+                    /^WATCHDOG \S+ (loop|stall|idle|overrun|starved|detour|visible-not-taken|danger) \S+ .+$/.test(l),
+                ),
         ).toBe(true);
     });
 
@@ -566,7 +568,7 @@ describe('run status', () => {
         ];
         const f = crashFinding(events, 42);
         expect(`WATCHDOG botx ${f.signal} ${f.plan} ${f.evidence}`).toMatch(
-            /^WATCHDOG \S+ (loop|stall|idle|overrun|starved|detour|visible-not-taken) \S+ .+$/,
+            /^WATCHDOG \S+ (loop|stall|idle|overrun|starved|detour|visible-not-taken|danger) \S+ .+$/,
         );
         expect(f.evidence).toBe('process 42 died without a result (last event 1970-01-01T00:00:01.000Z)');
     });
@@ -663,7 +665,7 @@ describe('starved', () => {
         expect(line).toMatch(
             /^WATCHDOG conductor4 starved priest-in-peril mine filled the pack 2 times running with only 3 and 3 ores/,
         );
-        expect(line).toMatch(/^WATCHDOG \S+ (loop|stall|idle|overrun|starved|detour|visible-not-taken) \S+ .+$/);
+        expect(line).toMatch(/^WATCHDOG \S+ (loop|stall|idle|overrun|starved|detour|visible-not-taken|danger) \S+ .+$/);
         console.log(line);
     });
 

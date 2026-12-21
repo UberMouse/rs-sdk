@@ -105,6 +105,29 @@ describe('wantedNames', () => {
 });
 
 describe('lootSamplesOf', () => {
+    test("a sample is stamped with its record's `at`, else the last clock read, else its ticks", () => {
+        const times = (...records: object[]) =>
+            lootSamplesOf(
+                gzipSync(
+                    [{ k: 'h', v: 1, run: { task: 'combat', params: { loot: ['Yellow bead'] } }, at: T0 }, ...records]
+                        .map(l => JSON.stringify(l))
+                        .join('\n') + '\n',
+                ),
+            ).samples.map(s => s.t - T0);
+        expect(times({ k: 'p', d: { tick: 5 } }, { k: 'p', d: { tick: 6 } })).toEqual([0, 400]);
+        // `w`: deltas, the first from the header's `at`
+        expect(
+            times(
+                { k: 'p', d: { tick: 5 }, w: [10] },
+                { k: 'c', id: 0, tick: 5, w: [100, 100] },
+                { k: 'p', d: { tick: 6 } },
+            ),
+        ).toEqual([10, 210]);
+        expect(
+            times({ k: 'p', at: T0 + 30, d: { tick: 5 }, w: [10] }, { k: 'p', at: T0 + 9000, d: { tick: 6 } }),
+        ).toEqual([30, 9000]);
+    });
+
     test('keeps only wanted, reachable items within one tile, with the tick, combat flag and held count', () => {
         const bytes = recording({ loot: ['Yellow bead'] }, [
             { tick: 10, player: { combat: { inCombat: false } }, inventory: [], groundItems: ground('Yellow bead', 1) },

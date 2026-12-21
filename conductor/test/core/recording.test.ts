@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { parseRecording, Recorder, StateDecoder } from '../../core/drivers/recording';
 import { chopper, FakeGame, recordRun, RUN } from './fake-game';
+import { worldState } from '../world';
 
 describe('the recorder', () => {
     test('a write failure turns recording off with one warning, and the run carries on', async () => {
@@ -67,6 +68,94 @@ describe('the recorder', () => {
         expect(later.every(r => r.k === 'p' && ('tick' in r.d || 'revision' in r.d))).toBe(true);
         expect(later.some(r => r.k === 'p' && !('tick' in r.d))).toBe(true);
         expect(later.filter(r => r.k === 'p' && 'skills' in r.d).length).toBeLessThan(later.length / 2);
+    });
+});
+
+describe('the recorder flush', () => {
+    const run = { task: 'test', ...RUN, params: {}, stops: [] };
+    const setup = () => {
+        const chunks: Uint8Array[] = [];
+        let now = 0;
+        const rec = new Recorder(
+            { write: b => chunks.push(b), close: () => {} },
+            run,
+            m => {
+                throw new Error(m);
+            },
+            256 * 1024,
+            5000,
+            () => now,
+        );
+        return { chunks, rec, at: (t: number) => (now = t) };
+    };
+
+    test('a record 5 s or more after the last flush writes a member before close', () => {
+        const { chunks, rec, at } = setup();
+        at(4999);
+        rec.tickError('a', false);
+        expect(chunks.length).toBe(0);
+        at(6000);
+        rec.tickError('b', false);
+        expect(chunks.length).toBe(1);
+        at(10999);
+        rec.tickError('c', false);
+        expect(chunks.length).toBe(1);
+        at(11000);
+        rec.tickError('d', false);
+        expect(chunks.length).toBe(2);
+        rec.close();
+        expect(chunks.length).toBe(2);
+        const parsed = parseRecording(Buffer.concat(chunks));
+        expect(parsed.records.map(r => (r.k === 'e' ? r.msg : r.k))).toEqual(['a', 'b', 'c', 'd']);
+    });
+});
+
+describe('a publication record', () => {
+    test("carries the recorder's clock as `at`", () => {
+        const chunks: Uint8Array[] = [];
+        let now = 1234;
+        const rec = new Recorder(
+            { write: b => chunks.push(b), close: () => {} },
+            { task: 'test', ...RUN, params: {}, stops: [] },
+            m => {
+                throw new Error(m);
+            },
+            256 * 1024,
+            5000,
+            () => now,
+        );
+        rec.publish(worldState(5));
+        now = 1500;
+        rec.publish(worldState(6));
+        rec.close();
+        const records = parseRecording(Buffer.concat(chunks)).records;
+        expect(records.map(r => (r.k === 'p' ? r.at : undefined))).toEqual([1234, 1500]);
+    });
+});
+
+describe('a recording of many members', () => {
+    test('cut at any byte it still reads, up to its last whole line', () => {
+        const chunks: Uint8Array[] = [];
+        const rec = new Recorder(
+            { write: b => chunks.push(b), close: () => {} },
+            { task: 'test', ...RUN, params: {}, stops: [] },
+            m => {
+                throw new Error(m);
+            },
+            1,
+        );
+        for (let i = 0; i < 5; i++) rec.tickError(`e${i}`, false);
+        rec.close();
+        expect(chunks.length).toBe(6);
+        const all = Buffer.concat(chunks);
+        let read = 0;
+        for (let n = chunks[0]!.length; n <= all.length; n++) {
+            const msgs = parseRecording(all.subarray(0, n)).records.map(r => (r.k === 'e' ? r.msg : r.k));
+            expect(msgs).toEqual(['e0', 'e1', 'e2', 'e3', 'e4'].slice(0, msgs.length));
+            expect(msgs.length).toBeGreaterThanOrEqual(read);
+            read = msgs.length;
+        }
+        expect(read).toBe(5);
     });
 });
 

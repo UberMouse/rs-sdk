@@ -2,7 +2,7 @@
 // clock, no files; `now` is a time on the logs' own clock (events carry wall-clock `t` in ms), so a finished log
 // can be checked as of any moment of it. conductor/tools/watchdog.ts reads the files and prints the findings.
 //
-// Seven signals, each a way a run can be busy and still not get anywhere:
+// Ten signals, each a way a run can be busy and still not get anywhere:
 //   loop     the last phase runs repeat a cycle of at most LOOP_MAX_PERIOD phases, LOOP_MIN_REPEATS times, over at
 //            least LOOP_MIN_MS, and the plan's progress did not move over them
 //   stall    the plan's progress has not moved for STALL_MS, or for FAST_STALL_MS while the running phase has run that
@@ -17,10 +17,18 @@
 //   detour   the running travel or bank phase's leg is a detour (lib/detour.ts): it projects over DETOUR_RATIO times the
 //            shortest route from where it started, or the route itself is LONG_LEG_TICKS of game time. Measured in game
 //            ticks from the `tick` and `pos` of the phase-start and progress events; a log without them has no signal
+//   lowrate  the plan's `method` has a measured XP/h and the running phase's rate stayed under RATE_MIN_PCT of it over RATE_WINDOWS
+//            consecutive RATE_WINDOW_TICKS windows (lib/run-rate.ts)
+//   crowded  with lowrate, another player stood within CROWDED_TILES of the bot in at least half the samples of both windows
 //   visible-not-taken  the running phase wants a ground item (its `loot` or `items`) that lay reachable within a tile of
 //            the bot for LOOT_MIN_SAMPLES ticks with none of it entering the pack (lib/loot-watch.ts): a skipped
 //            pickup the progress signals cannot see, as combat loot left behind with a full pack. Read from the
 //            phase's tick recording, so a log without one has no signal
+//   danger   the latest phase run's recording (running or ended) shows HP at or below DANGER_HP_FRACTION of max, no food in the pack, and the bot
+//            in combat, poisoned or losing HP, for DANGER_MIN_TICKS danger ticks of one episode (lib/danger-watch.ts):
+//            a bot there dies with nothing else alarming. Retrospective: the watchdogs also check it alone every
+//            DANGER_INTERVAL_MS, but the low-HP guard is the defence. Once per episode; a log without a recording has
+//            no signal
 //
 // Progress is a signature read at every plan selection: the `select` event's `progress` (PlanDef.progress) or, for
 // a plan that declares none, what its `until` read (`planReads`). A signature not seen at an earlier selection is a
@@ -39,6 +47,7 @@ import {
 } from './detour';
 import { type Sleep, sleptBetween } from './awake-clock';
 import { starvedFinding } from './run-efficiency';
+import { dangerFinding, type DangerSample } from './danger-watch';
 import { lootFinding, type LootSamples } from './loot-watch';
 import { type MethodRate, rateFindings } from './run-rate';
 import { parseNdjson as parseLog } from './run-logs';
@@ -78,6 +87,7 @@ export const SIGNALS = [
     'lowrate',
     'crowded',
     'visible-not-taken',
+    'danger',
 ] as const;
 export type Signal = (typeof SIGNALS)[number];
 
@@ -121,6 +131,8 @@ export interface WatchdogInput {
     methodRate?: MethodRate;
     /** The running phase's wanted ground items per tick (lib/loot-watch.ts); without them the `visible-not-taken` signal stays off. */
     loot?: LootSamples;
+    /** The latest phase run's HP, pack and combat per tick (lib/danger-watch.ts); without them the `danger` signal stays off. */
+    danger?: DangerSample[];
     now: number;
 }
 
@@ -537,6 +549,9 @@ export function check(input: WatchdogInput): Finding[] {
         );
         if (lootStall) findings.push(lootStall);
     }
+    // the latest phase run, running or ended (lib/danger-watch.ts says how little an ended one can show)
+    const peril = dangerFinding(events, input.danger, now);
+    if (peril) findings.push(peril);
     const starved = starvedFinding(events, plan);
     if (starved) findings.push(starved);
     return findings;

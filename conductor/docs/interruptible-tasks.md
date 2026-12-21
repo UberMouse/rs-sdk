@@ -254,7 +254,13 @@ publications' JSON, gzipped as one stream:
 Where a state's bytes go: `nearbyLocs` 8.5 KB, `nearbyNpcs` 4.5 KB, `gameMessages` 3.4 KB,
 `skills` 1.2 KB, the rest under 1 KB each. The projection saves little because the client already
 publishes about 15 tiles (the farthest loc was at 15). The delta, written in gzip members of
-256 KiB (so the writer stays synchronous; one stream would be 7% smaller): 53.4 KiB a minute.
+256 KiB (so the writer stays synchronous; one stream would be 7% smaller): 53.4 KiB a minute. A member is also
+flushed every RECORDING_FLUSH_MS (5 s) so a live file is readable to within that lag; in combat that makes members of
+~100 KB raw, measured about 14% larger in total than 256 KiB members (6.05 vs 6.89 MB on a long combat run), a quiet
+run much less.
+Each publication record also carries `at`, the recorder's wall clock when it arrived, which the live watchdog signals
+time their samples by (the `w` clock reads stop while the code reads no clock). Replay does not read it, so
+`RECORDING_VERSION` is unchanged and older recordings, without it, still read.
 The recorder as built, on a fresh run of the same kind: **96.5 KB for 2.01 minutes, 47 KiB a
 minute (about 2.8 MB an hour)**, 1.0 MiB a minute before gzip; 333 publications, 31 commands and
 their 31 results. Replaying it took 0.3 s.
@@ -295,8 +301,8 @@ end.
 the conductor's other output, and the failed run worth replaying is the one nobody planned to
 record. Best effort: a failure to create or write the file prints one warning and turns recording
 off; the run and its `RESULT` are unchanged. The file is closed (synchronously) at the end of the
-run and in run-task's SIGINT/SIGTERM handler; a SIGKILLed run loses at most the last 256 KiB
-buffered.
+run and in run-task's SIGINT/SIGTERM handler; a SIGKILLed run loses at most the last RECORDING_FLUSH_MS (5 s) or 256 KiB
+buffered, whichever is less.
 
 ### Integration suite (`conductor/test/integration/`)
 

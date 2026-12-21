@@ -12,8 +12,8 @@
 // Full states, not a projection: a publication is ~20 KiB of JSON, and the client already limits
 // what it publishes to about 15 tiles, so trimming saves little and would have to prove the code
 // reads nothing it drops. Each state is stored as the top-level keys that changed since the last one
-// (lossless; a third of the size gzipped). Lines are buffered and appended as separate gzip members,
-// synchronously, so memory stays bounded and `close()` can run in a signal handler. Sizes are in
+// (lossless; a third of the size gzipped). Lines are buffered and appended as separate gzip members
+// (every 256 KiB or RECORDING_FLUSH_MS, whichever first), synchronously, so memory stays bounded and `close()` can run in a signal handler. Sizes are in
 // conductor/docs/interruptible-tasks.md §Replay.
 import { closeSync, mkdirSync, openSync, readFileSync, writeSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -26,6 +26,12 @@ import { errMessage } from '../../lib/util';
 export const RECORDING_VERSION = 1;
 /** Raw bytes buffered before they are compressed and appended as one gzip member. */
 const RECORDING_CHUNK_BYTES = 256 * 1024;
+/**
+ * Wall-clock ms after which buffered records are appended as a gzip member even when the buffer is small, so a file
+ * being written is readable to within this lag (the watchdog's danger and loot signals read it live). Checked on each
+ * appended record, not by a timer: a run that records nothing for longer flushes at its next record or at close().
+ */
+export const RECORDING_FLUSH_MS = 5000;
 
 /** The recording next to a run's NDJSON log. */
 export const recordingFile = (logFile: string): string => logFile.replace(/\.ndjson$/, '') + '.ticks.ndjson.gz';
@@ -63,8 +69,11 @@ interface Timing {
 export type Header = { k: 'h'; v: number; run: RunInputs; at: number };
 
 export type Rec =
-    /** A state publication: the top-level keys that changed (`d`) and those removed (`x`). */
-    | ({ k: 'p'; d: Record<string, unknown>; x?: string[] } & Timing)
+    /**
+     * A state publication: the top-level keys that changed (`d`) and those removed (`x`). `at`: the recorder's wall
+     * clock when it arrived, for the watchdogs (absent in older recordings; replay does not read it).
+     */
+    | ({ k: 'p'; d: Record<string, unknown>; x?: string[]; at?: number } & Timing)
     /** A command issued on the state of `tick`. */
     | ({ k: 'c'; id: number; tick: number; cmd: RecordedCommand } & Timing)
     /** Command `id` settled with `v`, or failed with `err`. */
@@ -161,6 +170,7 @@ export class Recorder {
     private reads: number[] = [];
     private lastNow: number;
     private nextId = 0;
+    private lastFlush: number;
     private tick = -1;
     private readonly encoder = new StateEncoder();
 
@@ -169,9 +179,12 @@ export class Recorder {
         run: RunInputs,
         private readonly warn: (msg: string) => void,
         private readonly chunkBytes = RECORDING_CHUNK_BYTES,
+        private readonly flushMs = RECORDING_FLUSH_MS,
+        private readonly clock: () => number = Date.now,
     ) {
         this.out = out;
         this.lastNow = Date.now();
+        this.lastFlush = this.clock();
         this.line({ k: 'h', v: RECORDING_VERSION, run, at: this.lastNow } satisfies Header);
     }
 
@@ -203,7 +216,7 @@ export class Recorder {
     publish(s: BotWorldState): void {
         this.guard(() => {
             this.tick = s.tick;
-            this.write({ k: 'p', ...this.encoder.encode(s) });
+            this.write({ k: 'p', at: this.clock(), ...this.encoder.encode(s) });
         });
     }
 
@@ -293,13 +306,14 @@ export class Recorder {
     private line(rec: Rec | Header): void {
         if (!this.out) return;
         this.buf += JSON.stringify(rec) + '\n';
-        if (this.buf.length >= this.chunkBytes) this.flush();
+        if (this.buf.length >= this.chunkBytes || this.clock() - this.lastFlush >= this.flushMs) this.flush();
     }
 
     private flush(): void {
         if (!this.out || !this.buf) return;
         const bytes = gzipSync(this.buf);
         this.buf = '';
+        this.lastFlush = this.clock();
         this.out.write(bytes);
     }
 

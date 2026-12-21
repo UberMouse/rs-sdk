@@ -3,10 +3,11 @@
 //   bun conductor/tools/watchdog.ts <bot>... [--watch [--interval <s>]] [--json] [--root <checkout>]
 //
 // Prints one line per finding, nothing when every run is healthy:
-//   WATCHDOG <bot> <loop|stall|idle|overrun|starved|detour|lowrate|crowded|visible-not-taken> <plan> <evidence>
-// `--watch` checks every --interval seconds (default 60) and prints only findings it has not printed yet, so a
+//   WATCHDOG <bot> <loop|stall|idle|overrun|starved|detour|lowrate|crowded|visible-not-taken|danger> <plan> <evidence>
+// `--watch` checks every --interval seconds (default 60; the `danger` signal alone every 5 s besides) and prints only
+// findings it has not printed yet, so a
 // `Monitor` on it wakes the conductor on each new one. `--json` prints the findings with their detail as one JSON
-// object per check. `--exit-on-finding` (with --watch) prints the first findings with an evidence block (the logs'
+// object per check (and has no 5 s `danger` pass). `--exit-on-finding` (with --watch) prints the first findings with an evidence block (the logs'
 // paths, the last phase runs, the progress signatures) and exits 2; it exits 0 when the bots' plan runs have ended, so
 // a plain background command wakes its agent either way. `--ignore <signal>` (repeatable) drops a signal judged a
 // false alarm. `--since-last` keeps a seen-file per bot so two watchers on one bot do not both report a finding the
@@ -55,6 +56,7 @@ import {
 } from '../lib/run-watchdog';
 import { digestHead, loadHistory as loadRunHistory, readEvents } from '../lib/live-watchdog';
 import { accountOfPack, legEstimator, type LegEstimator } from '../lib/detour';
+import { DANGER_INTERVAL_MS, dangerFinding, dangerLogFile, loadDangerSamples } from '../lib/danger-watch';
 import { loadLootSamples } from '../lib/loot-watch';
 import { digest } from '../lib/run-efficiency';
 import { startRateOf as rateOf } from '../lib/method-rate';
@@ -225,11 +227,13 @@ function checkBot(bot: string, history: () => HistoryEntry[]): Checked | null {
     if (planRun.status !== 'live') return null;
     const last = lastPhaseEvent(planRun.events);
     const phaseFile = last?.type === 'phase-start' ? String(last.logFile) : undefined;
+    const dangerFile = dangerLogFile(planRun.events);
     const findings = check({
         events: planRun.events,
         estimate: estimateFor(planRun.events),
         ...rateOf(planRun.events),
         ...(phaseFile && { phaseEvents: read(phaseFile), loot: loadLootSamples(phaseFile) }),
+        ...(dangerFile && { danger: loadDangerSamples(dangerFile) }),
         planFile: planRun.file,
         history: history(),
         now: Date.now(),
@@ -258,6 +262,52 @@ const printed = new Set<string>();
 let liveRuns: { bot: string; c: Checked }[] = [];
 const lastDigestAt = startedAt;
 
+/** The findings not reported yet, printed; under --exit-on-finding they end the process. */
+function report(all: { bot: string; f: Finding; c: Pick<Checked, 'events' | 'planFile' | 'phaseFile'> }[]): void {
+    const idOf = (x: (typeof all)[number]) => `${x.bot}|${basename(x.c.planFile)}|${x.f.key}`;
+    let fresh = all.filter(x => !(values.watch && printed.has(idOf(x))));
+    if (values['since-last']) {
+        // reported by another watcher lately: left to whoever it woke, until REPORT_AGAIN_MS passed
+        const claimed = new Set<string>();
+        for (const bot of new Set(fresh.map(x => x.bot))) {
+            const ids = fresh.filter(x => x.bot === bot).map(idOf);
+            for (const id of claimSeen(seenPath(bot), ids, Date.now())) claimed.add(id);
+        }
+        fresh = fresh.filter(x => claimed.has(idOf(x)));
+    }
+    for (const x of fresh) printed.add(idOf(x));
+    for (const { bot, f } of fresh) console.log(`WATCHDOG ${bot} ${f.signal} ${f.plan} ${f.evidence}`);
+    if (exitOnFinding && fresh.length > 0) {
+        for (const bot of new Set(fresh.map(x => x.bot))) {
+            const c = fresh.find(x => x.bot === bot)!.c;
+            console.log(`evidence ${bot}:`);
+            for (const line of evidenceBlock(c.events, {
+                plan: c.planFile,
+                ...(c.phaseFile && { phase: c.phaseFile }),
+            }))
+                console.log(line);
+        }
+        process.exit(2);
+    }
+}
+
+/** The `danger` signal alone, between the checks: a fight with nothing to eat is over long before the next one. */
+function dangerPass(): void {
+    // under --json stdout holds one object per check, and each check's findings include `danger`
+    if (values.json || ignored.has('danger')) return;
+    for (const bot of bots) {
+        try {
+            const run = newestRun(bot);
+            if (run?.status !== 'live') continue;
+            const file = dangerLogFile(run.events);
+            const f = file && dangerFinding(run.events, loadDangerSamples(file), Date.now());
+            if (f) report([{ bot, f, c: { events: run.events, planFile: run.file, phaseFile: file } }]);
+        } catch (e) {
+            console.error(`watchdog ${bot}: ${errMessage(e)}`);
+        }
+    }
+}
+
 function once(): void {
     let history: HistoryEntry[] | null = null;
     const lazy = () => (history ??= loadHistory());
@@ -284,31 +334,7 @@ function once(): void {
         console.log(JSON.stringify({ at: new Date().toISOString(), findings: all.map(x => ({ bot: x.bot, ...x.f })) }));
         return;
     }
-    const idOf = (x: (typeof all)[number]) => `${x.bot}|${basename(x.c.planFile)}|${x.f.key}`;
-    let fresh = all.filter(x => !(values.watch && printed.has(idOf(x))));
-    if (values['since-last']) {
-        // reported by another watcher lately: left to whoever it woke, until REPORT_AGAIN_MS passed
-        const claimed = new Set<string>();
-        for (const bot of new Set(fresh.map(x => x.bot))) {
-            const ids = fresh.filter(x => x.bot === bot).map(idOf);
-            for (const id of claimSeen(seenPath(bot), ids, Date.now())) claimed.add(id);
-        }
-        fresh = fresh.filter(x => claimed.has(idOf(x)));
-    }
-    for (const x of fresh) printed.add(idOf(x));
-    for (const { bot, f } of fresh) console.log(`WATCHDOG ${bot} ${f.signal} ${f.plan} ${f.evidence}`);
-    if (exitOnFinding && fresh.length > 0) {
-        for (const bot of new Set(fresh.map(x => x.bot))) {
-            const c = fresh.find(x => x.bot === bot)!.c;
-            console.log(`evidence ${bot}:`);
-            for (const line of evidenceBlock(c.events, {
-                plan: c.planFile,
-                ...(c.phaseFile && { phase: c.phaseFile }),
-            }))
-                console.log(line);
-        }
-        process.exit(2);
-    }
+    report(all);
     if (digestEveryMin !== null && liveRuns.length > 0) {
         const now = Date.now();
         // game minutes to wall time by each log's own tick length; every live run must have had its share
@@ -327,6 +353,21 @@ function once(): void {
     }
 }
 
+// This process sleeps with the host too. The first round of each timer after a wake is skipped: the run's own
+// `sleep` event (lib/awake-clock.ts), which keeps the sleep out of the checks, may not be in its log yet.
+const every = (periodMs: number, round: () => void) => {
+    const clock = startAwakeClock({
+        timer: false,
+        beatMs: periodMs,
+        gapMs: Math.max(2 * periodMs, SLEEP_GAP_MS),
+    });
+    setInterval(() => {
+        const before = clock.sleeps().length;
+        clock.beat();
+        if (clock.sleeps().length === before) round();
+    }, periodMs);
+};
+
 if (values.watch) {
     // one pidfile per bot: the first bot's names the process, the rest are written alike
     const files = bots.map(bot => ({ bot, file: pidPath(root, bot, invoker) }));
@@ -344,16 +385,6 @@ if (values.watch) {
 }
 once();
 if (values.watch) {
-    // This process sleeps with the host too. The first round after a wake is skipped: the run's own `sleep` event
-    // (lib/awake-clock.ts), which keeps the sleep out of the checks, may not be in its log yet.
-    const clock = startAwakeClock({
-        timer: false,
-        beatMs: intervalS * 1000,
-        gapMs: Math.max(2 * intervalS * 1000, SLEEP_GAP_MS),
-    });
-    setInterval(() => {
-        const before = clock.sleeps().length;
-        clock.beat();
-        if (clock.sleeps().length === before) once();
-    }, intervalS * 1000);
+    every(intervalS * 1000, once);
+    every(DANGER_INTERVAL_MS, dangerPass);
 }

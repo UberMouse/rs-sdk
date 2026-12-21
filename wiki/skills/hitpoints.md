@@ -28,6 +28,9 @@ Some monsters and weapons inflict poison, causing gradual HP loss over time.
 | Superantipoison | Herblore (level 48) |
 | Curing prayers | Prayer book |
 
+- "You have been poisoned!" is printed only on the not-poisoned to poisoned transition; a hit that poisons an already poisoned player says nothing (`server/content/scripts/skill_combat/scripts/poison.rs2`).
+- A cure prints no message about the poison: drinking antipoison says only "You drink some of your antipoison potion." and the doses left, and poison wearing off is silent (`player/scripts/consumption/effects/scripts/anti_poison.rs2`, `player/configs/consumption/consume_messages.dbrow`).
+
 ## Verified training spots
 
 - Lumbridge chickens (3231, 3295) train Hitpoints as a by-product of melee: about a third of the melee XP; details in [strength](strength.md#verified-training-spots). [v 2026-10-09 conductor1 local]
