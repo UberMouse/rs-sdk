@@ -327,14 +327,14 @@ function outputTail(stdout: string, stderr: string): string {
  * Run `bun conductor/run-task.ts <args>` as a subprocess and parse its RESULT line; `what` names the
  * run in the failure messages (a task, or `--plan <file>`). After `timeoutMs` it sends SIGTERM
  * (run-task prints its own RESULT then), SIGKILL after a grace period, and rejects with the output
- * tail once the process is gone. `termWhen` SIGTERMs it once its stdout so far matches (a kill mid-run), and the
- * RESULT it prints then is parsed as any other.
+ * tail once the process is gone. `term` sends its signal (default SIGTERM) once the stdout so far matches `when` (a
+ * kill mid-run), and the RESULT printed then is parsed as any other.
  */
 function runConductor(
     what: string,
     args: string[],
     timeoutMs: number,
-    termWhen?: (stdout: string) => boolean,
+    term?: { when: (stdout: string) => boolean; signal?: NodeJS.Signals },
 ): Promise<TaskRun> {
     return new Promise((resolve, reject) => {
         const proc = spawn(process.execPath, ['conductor/run-task.ts', ...args], {
@@ -363,9 +363,9 @@ function runConductor(
         let termed = false;
         proc.stdout.on('data', c => {
             stdout += c;
-            if (termWhen && !termed && termWhen(stdout)) {
+            if (term && !termed && term.when(stdout)) {
                 termed = true;
-                proc.kill('SIGTERM');
+                proc.kill(term.signal ?? 'SIGTERM');
             }
         });
         proc.stderr.on('data', c => (stderr += c));
@@ -438,18 +438,18 @@ export function runPlan(
 /**
  * Run the route in `file` (relative to the repo root) on `bot` through `run-task.ts --route`, with `extra` arguments
  * (`--from`, `--check`, `--journal`, stops); its RESULT is a RouteResult (a RouteCheckResult with `--check`).
- * `termWhen` SIGTERMs the run once its stdout matches.
+ * `term` signals the run (default SIGTERM) once its stdout matches.
  */
 export function runRoute(
     bot: string,
     file: string,
     extra: string[],
-    opts: { timeoutMs?: number; termWhen?: (stdout: string) => boolean } = {},
+    opts: { timeoutMs?: number; term?: { when: (stdout: string) => boolean; signal?: NodeJS.Signals } } = {},
 ): Promise<TaskRun> {
     return runConductor(
         `--route ${file}`,
         [bot, '--route', file, ...extra],
         opts.timeoutMs ?? taskTimeoutMs([]),
-        opts.termWhen,
+        opts.term,
     );
 }

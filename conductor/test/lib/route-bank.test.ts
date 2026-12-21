@@ -1,0 +1,109 @@
+import { describe, expect, test } from 'bun:test';
+import type { BotWorldState } from '../../../sdk/types';
+import { TimelineDriver } from '../../core/drivers/timeline';
+import { bankOpenParams, bankOpenStopped, openRouteBank } from '../../lib/route-bank';
+import type { StopCondition } from '../../lib/stop';
+import bank from '../../tasks/bank';
+import { bankReact } from '../react';
+import { simulate, type Simulation } from '../simulate';
+import { world } from '../world';
+
+const AREA = { x: 3185, z: 3436 };
+const BANKED = [
+    { name: 'Coins', count: 500 },
+    { name: 'Bones', count: 5 },
+];
+const atBooth = world()
+    .player({ at: AREA })
+    .loc('Bank booth', AREA.x, AREA.z - 3, { options: ['Bank', 'Collect'] });
+
+/** A timeline driver that hands every state it reads to `observe`, as run-task's state listener sees them live. */
+class Watched extends TimelineDriver {
+    constructor(
+        states: BotWorldState[],
+        opts: ConstructorParameters<typeof TimelineDriver>[1],
+        private readonly observe: (s: BotWorldState) => void,
+    ) {
+        super(states, opts);
+    }
+    override state(): BotWorldState {
+        const s = super.state();
+        this.observe(s);
+        return s;
+    }
+}
+
+/** openRouteBank with the bank task simulated on `start`; `opens` false: a booth that never opens. */
+async function open(start: BotWorldState, opens = true, routeStops: StopCondition[] = []) {
+    let sim: Simulation | undefined;
+    let given: StopCondition[] = [];
+    const opened = await openRouteBank({
+        state: () => start,
+        stops: routeStops,
+        run: async (params, stops, observe) => {
+            given = stops;
+            const driver = new Watched([start], opens ? { react: bankReact(BANKED) } : {}, observe);
+            sim = await simulate(bank, { params, driver, stops });
+            return sim.result;
+        },
+    });
+    return { opened, sim: sim!, given };
+}
+
+describe('bankOpenParams', () => {
+    test('keeps every pack name once; an empty pack keeps none', () => {
+        const s = atBooth.inv('Logs', 2).inv('Bronze axe', 1).build();
+        const dup = { ...s, inventory: [...s.inventory, { ...s.inventory[0]!, slot: 9 }] };
+        expect(bankOpenParams(dup)).toEqual({ depositAllExcept: ['Logs', 'Bronze axe'] });
+        expect(bankOpenParams(atBooth.build())).toEqual({ depositAllExcept: [] });
+        expect(bankOpenParams(null)).toEqual({ depositAllExcept: [] });
+    });
+});
+
+describe('openRouteBank', () => {
+    test('a pack with a repeated name opens the bank, deposits nothing and reads it', async () => {
+        const s = atBooth.inv('Logs', 2).inv('Bronze axe', 1).build();
+        const dup = { ...s, inventory: [...s.inventory, { ...s.inventory[0]!, slot: 9 }] };
+        const { opened, sim } = await open(dup);
+        expect(sim.result.status).toBe('done');
+        expect(sim.sends.filter(r => r.startsWith('deposit'))).toEqual([]);
+        expect(sim.result.inventoryDelta).toEqual({});
+        expect('bank' in opened && [...opened.bank]).toEqual([
+            ['Coins', 500],
+            ['Bones', 5],
+        ]);
+    });
+
+    test('an empty pack opens the bank and deposits nothing', async () => {
+        const { opened, sim } = await open(atBooth.build());
+        expect(sim.sends.filter(r => r.startsWith('deposit'))).toEqual([]);
+        expect('bank' in opened).toBe(true);
+    });
+
+    test('a bank that cannot open stops the route failed, with the reason and no legs', async () => {
+        const { opened } = await open(atBooth.inv('Logs', 1).build(), false);
+        expect('bank' in opened).toBe(false);
+        if ('bank' in opened) return;
+        expect(opened.status).toBe('failed');
+        expect(opened.reason).toStartWith('bank open: operate: cannot open bank (timeout)');
+        expect(bankOpenStopped('r', 'tester', opened, 200)).toEqual({
+            task: 'route:r',
+            status: 'failed',
+            bot: 'tester',
+            tickMs: 200,
+            stop: { kind: 'failed', leg: null, reason: opened.reason, resume: 'rerun the same command' },
+            legs: [],
+            ticks: 0,
+            idleTicksBetweenLegs: 0,
+            watchdog: [],
+        });
+    });
+
+    test("the bank trip gets the route's ticks stops only", async () => {
+        const { given } = await open(atBooth.build(), true, [
+            { kind: 'ticks', ticks: 500 },
+            { kind: 'level', skill: 'Attack', level: 10 },
+        ]);
+        expect(given).toEqual([{ kind: 'ticks', ticks: 500 }]);
+    });
+});

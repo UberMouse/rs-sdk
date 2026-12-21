@@ -117,21 +117,36 @@ test(
                         await disconnectQuietly(sdk);
                     }
 
-                    // 4. SIGTERM mid-leg: the route RESULT with the legs so far, the killed leg journaled
-                    const killed = await runRoute(name, KILL_ROUTE, ['--journal', journal], {
-                        timeoutMs,
-                        termWhen: out => out.includes('[plan:wait] start:'),
-                    });
-                    const detail4 = `${JSON.stringify(killed.result)}\n${killed.stderr}`;
-                    expect(killed.result.stop, detail4).toMatchObject({ kind: 'killed', leg: 'wait' });
-                    expect(killed.result.status).toBe('stopped');
-                    expect(legs(killed)).toEqual([
-                        ['chop', 'skipped'],
-                        ['wait', 'error'],
-                    ]);
-                    expect(lastLine(killed.stdout)).toStartWith('RESULT ');
-                    expect(killed.exitCode).toBe(143);
-                    expect(journalLines().at(-1)?.command).toContain('(leg wait)');
+                    // 4. SIGTERM, then SIGINT, mid-leg: the route RESULT with the legs so far, the killed leg journaled
+                    // once, and the leg after it never started
+                    for (const [signal, code] of [
+                        ['SIGTERM', 143],
+                        ['SIGINT', 130],
+                    ] as const) {
+                        const journaled = journalLines().length;
+                        const killed = await runRoute(name, KILL_ROUTE, ['--journal', journal], {
+                            timeoutMs,
+                            term: { when: out => out.includes('[plan:wait] start:'), signal },
+                        });
+                        const detail = `${signal}: ${JSON.stringify(killed.result)}\n${killed.stderr}`;
+                        expect(killed.result.stop, detail).toMatchObject({ kind: 'killed', leg: 'wait' });
+                        expect(killed.result.stop.reason, detail).toBe(`killed by ${signal}`);
+                        expect(killed.result.status, detail).toBe('stopped');
+                        expect(legs(killed), detail).toEqual([
+                            ['chop', 'skipped'],
+                            ['wait', 'error'],
+                        ]);
+                        expect(lastLine(killed.stdout), detail).toStartWith('RESULT ');
+                        expect(lines(killed.stdout, 'RESULT '), detail).toHaveLength(1);
+                        expect(killed.exitCode, detail).toBe(code);
+                        expect(`${killed.stdout}${killed.stderr}`, detail).not.toContain('[plan:after]');
+                        expect(
+                            journalLines()
+                                .slice(journaled)
+                                .map(l => l.command),
+                            detail,
+                        ).toEqual([expect.stringContaining('(leg wait)')]);
+                    }
                 },
                 { connect: false, xp: { Woodcutting: levelXp(2) - 10, Firemaking: levelXp(2) - 10 } },
             );

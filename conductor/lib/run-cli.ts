@@ -340,13 +340,13 @@ export function openRunLog(dir: string, runId: string): RunLog {
     };
 }
 
+/** What a `RESULT` line can print: a task's or a plan's result, a route's result, or a route `--check` report. */
+export type Printable = TaskResult | RouteResult | RouteCheckResult;
+
 /**
  * The process's one `RESULT` line: whichever of the run's own and a kill's comes first. A later one
  * is dropped. Keeping it the last stdout line is the caller's part (run-task.ts).
  */
-/** What a RESULT line holds: a task's or a plan's result, a route's, or a route `--check`'s report. */
-export type Printable = TaskResult | RouteResult | RouteCheckResult;
-
 export class ResultLine {
     private shown: Printable | null = null;
 

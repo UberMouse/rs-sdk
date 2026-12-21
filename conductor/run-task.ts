@@ -59,7 +59,6 @@ import {
     type Printable,
     type ResultBase,
     ResultLine,
-    type RunLog,
     runsDir,
     sourceEvent,
     USAGE,
@@ -76,6 +75,7 @@ import {
     type LegRun,
     type LegSpec,
     RESUME,
+    rowName,
     type RouteDef,
     type RouteLegRow,
     type RouteResult,
@@ -86,7 +86,7 @@ import {
 } from './lib/route';
 import { shortNeeds } from './lib/plan/kit';
 import { attackers } from './lib/interrupts';
-import { bankMemory } from './lib/bank-memory';
+import { bankOpenStopped, openRouteBank, type RouteBankOpen } from './lib/route-bank';
 
 const argv = process.argv.slice(2);
 
@@ -138,9 +138,7 @@ interface RouteRun {
     /** The route so far as a killed stop (RouteDeps.onKillable), once runRoute has started. */
     soFar: ((reason: string, current?: { run: LegRun; result: PlanResult }) => RouteResult) | null;
     /** The leg or prep run in progress and what it has open; null from its end (journaled then) to the next start. */
-    leg: { run: LegRun; handles: PlanLegHandles } | null;
-    /** The last run's plan log: the epilogue after it writes there. */
-    lastLog: RunLog | null;
+    leg: { run: LegRun; handles: PlanLegHandles; held: PlanResult | null } | null;
     /** The route's own result, once runRoute has returned. */
     result: RouteResult | null;
 }
@@ -157,6 +155,8 @@ const legHandles = (): PlanLegHandles | null =>
 /** Who the result of a run that never produced one is for. */
 function resultBase(): ResultBase {
     const tick = tickRateFields(tickRate?.get());
+    // a route leg killed before its plan started counts as the route's
+    if (args.route !== undefined) return { task: routeTask(), bot: botName, params: {}, ...tick };
     if (plan) return { task: `plan:${plan.def.name}`, bot: botName, params: planParams(plan.def), ...tick };
     // A plan that never loaded is named by the file asked for.
     if (args.plan !== null) return { task: `plan:${args.plan}`, bot: botName, params: {}, ...tick };
@@ -226,7 +226,7 @@ async function loadRouteRun(file: string): Promise<RouteRun> {
         bail(errMessage(e), 2);
     }
     const { plans, errors: loadErrors } = await loadRoutePlans(def);
-    const run: RouteRun = { def, plans, soFar: null, leg: null, lastLog: null, result: null };
+    const run: RouteRun = { def, plans, soFar: null, leg: null, result: null };
     route = run;
     for (const e of loadErrors) console.error(`run-task: route ${def.name}: ${e}`);
     const { errors, warnings } = lintRoute(def, plans);
@@ -270,6 +270,8 @@ let current: LiveRun | null = null;
 let ranResult: TaskResult | undefined;
 /** Set by the first SIGTERM or SIGHUP once connected: the run is being killed, and its epilogue is the signal path's. */
 let killSignalled = false;
+/** The run is being stopped: a kill signal, or a RESULT already printed (SIGINT prints it at once). */
+const stopping = () => killSignalled || !!resultLine.printed;
 /** The signal path (kill the run, epilogue, RESULT, exit), once begun; the script waits for it before returning. */
 let signalFlow: Promise<void> | null = null;
 /** The game tick the script began at: a death since then makes the epilogue skip (the state is a respawn). */
@@ -312,8 +314,8 @@ function journalLeg(what: string, result: TaskResult): void {
 }
 
 /**
- * A route killed now: the leg in progress (if any) is killed as a plan run is, journaled, and counted as the route's
- * last row; a route with its own result keeps it.
+ * A route killed now: the leg in progress (if any) is killed as a plan run is (or, once its plan has ended, keeps the
+ * result it holds), journaled, and counted as the route's last row; a route with its own result keeps it.
  */
 function routeKilled(reason: string): { route: RouteResult; leg: TaskResult | null } {
     if (route?.result) return { route: route.result, leg: null };
@@ -322,8 +324,8 @@ function routeKilled(reason: string): { route: RouteResult; leg: TaskResult | nu
         current?.kill(reason);
         return { route: routeEnd(reason, true), leg: null };
     }
-    const killed = killedResult(reason);
-    journalLeg(`leg ${leg.run.prepFor ? `${leg.run.prepFor}/${leg.run.leg.name}` : leg.run.leg.name}`, killed);
+    const killed = leg.held ?? killedResult(reason);
+    journalLeg(`leg ${rowName(leg.run)}`, killed);
     const found = leg.handles.watchdog?.finish() ?? [];
     const out = routeEnd(reason, true, { run: leg.run, result: killed as PlanResult });
     out.watchdog.push(...found.map(w => `${leg.run.leg.name}: ${w}`));
@@ -592,7 +594,7 @@ function routeSignal(sdk: BotSDK, signal: 'SIGTERM' | 'SIGHUP', finish: () => vo
     const reason = `killed by ${signal}`;
     const run = route?.leg ?? null;
     const runDriver = current ?? run?.handles.current ?? null;
-    const append = runDriver?.append ?? run?.handles.log?.append ?? route?.lastLog?.append ?? (() => {});
+    const append = runDriver?.append ?? run?.handles.log?.append ?? (() => {});
     const inFlight = normalEpilogue;
     const { route: soFar, leg } = routeKilled(reason);
     signalResult = soFar;
@@ -600,7 +602,7 @@ function routeSignal(sdk: BotSDK, signal: 'SIGTERM' | 'SIGHUP', finish: () => vo
     runDriver?.driver.close();
     signalFlow = (async () => {
         try {
-            // Between legs a leg's own epilogue may be running: it is waited for, not doubled.
+            // A leg's own epilogue may be running: it is waited for, not doubled.
             if (inFlight) await withinWall<TaskResult | null>(inFlight, null);
             else if (leg && liveSafe) await withinWall(withEpilogue(sdk, leg, liveSafe, append, print, true), leg);
         } catch (e) {
@@ -729,43 +731,56 @@ async function runRouteJob(
     let bank: ReadonlyMap<string, number> | null = null;
     if (routeReadsBank(r.def, routeView(first, null), args.from)) {
         const opened = await openBankOnce(sdk, rate, safe);
-        if ('reason' in opened) {
-            r.result = { ...routeEnd(opened.reason, false), status: opened.status };
+        if (!('bank' in opened)) {
+            r.result = bankOpenStopped(r.def.name, botName, opened, rate.get()?.tickMs);
             return;
         }
         bank = opened.bank;
     }
-    if (killSignalled) return;
+    if (stopping()) return;
+    const underAttack = () => {
+        const s = sdk.getState();
+        return !!s && (!!s.player?.combat.inCombat || attackers(s).length > 0);
+    };
     const legRun = async (lr: LegRun): Promise<PlanResult> => {
         const handles = newPlanLegHandles();
-        r.leg = { run: lr, handles };
+        const leg: NonNullable<RouteRun['leg']> = { run: lr, handles, held: null };
+        r.leg = leg;
+        const loaded = r.plans.get(lr.leg);
         let result: PlanResult;
         try {
             result = await runPlanLeg(sdk, lr.def, {
                 bot: botName,
                 dir,
                 runsRoot: join(REPO_ROOT, 'conductor/runs'),
-                ...(r.plans.get(lr.leg) && { file: r.plans.get(lr.leg)!.path }),
+                ...(loaded && { file: loaded.path }),
                 stops: lr.stops,
                 tickRate: rate,
                 digestEvery: args.digestEvery,
                 safe,
                 handles,
-                killed: () => !!resultLine.printed || killSignalled,
-                onResult: () => {},
+                killed: stopping,
+                onResult: held => {
+                    leg.held = held;
+                },
+                // As the plan path: the epilogue, then the floor check. A clean boundary (done, not under attack) runs none.
+                epilogue: (res, append) =>
+                    res.status !== 'done' || underAttack()
+                        ? withEpilogue(sdk, res, safe, append, print)
+                        : Promise.resolve(res),
                 print,
                 warn,
             });
         } catch (e) {
-            if (killSignalled) return killedLeg();
+            if (stopping()) return killedLeg();
             handles.watchdog?.finish();
             r.leg = null;
             throw e;
         }
-        if (killSignalled) return killedLeg();
+        // A kill (SIGTERM, SIGHUP or SIGINT) printed the route so far with this leg: it is not handed back to the route.
+        if (stopping()) return killedLeg();
         const found = handles.watchdog?.finish() ?? [];
         r.leg = null;
-        r.lastLog = handles.log;
         return found.length > 0 ? { ...result, watchdog: found } : result;
     };
     try {
@@ -795,78 +810,71 @@ async function runRouteJob(
                 print(`LEG ${JSON.stringify(row)}`);
                 journalLeg(`leg ${row.leg}`, result);
             },
-            epilogue: async result => {
-                await withEpilogue(sdk, result, safe, r.lastLog?.append ?? (() => {}), print);
-            },
-            underAttack: () => {
-                const s = sdk.getState();
-                return !!s && (!!s.player?.combat.inCombat || attackers(s).length > 0);
-            },
-            killed: () => killSignalled,
+            // each leg runs its own epilogue (runPlanLeg), before its floor check: none here
+            killed: stopping,
             onKillable: soFar => {
                 r.soFar = soFar;
             },
         });
     } catch (e) {
-        if (killSignalled) return;
+        if (stopping()) return;
         r.result = routeEnd(errMessage(e), false);
     }
 }
 
 /**
- * The route's one bank open, before selection, when a pending leg's predicates read the bank (PlanView.bank() is
- * undefined until it has been seen open): the `bank` task to the nearest bank, depositing nothing (every pack item is
- * kept), with the bank read off the states while it runs. Its run is journaled like any task run.
+ * The route's one bank open (lib/route-bank.ts) as a live task run of its own, with its log, recording and journal
+ * line; the epilogue follows a run that did not open it.
  */
 async function openBankOnce(
     sdk: BotSDK,
     rate: TickRateSource,
     safe: { spot(): SafeSpot | null },
-): Promise<{ bank: ReadonlyMap<string, number> } | { status: TaskResult['status']; reason: string }> {
+): Promise<RouteBankOpen> {
     const task = await loadTask('bank');
-    const params = { depositAllExcept: [...new Set((sdk.getState()?.inventory ?? []).map(i => i.name))] };
-    const live = openLiveRun(sdk, {
-        dir,
-        task: task.name,
-        bot: botName,
-        params,
-        stops: [],
-        tickRate: rate,
-        print,
-        warn,
+    let bankRun: LiveRun | null = null;
+    const opened = await openRouteBank({
+        state: () => sdk.getState(),
+        stops,
+        run: async (params, bankStops, observe) => {
+            const live = openLiveRun(sdk, {
+                dir,
+                task: task.name,
+                bot: botName,
+                params,
+                stops: bankStops,
+                tickRate: rate,
+                print,
+                warn,
+            });
+            current = live;
+            bankRun = live;
+            const unwatch = sdk.onStateUpdate(observe);
+            try {
+                live.append(sourceEvent(null));
+                return await executeTask(task, {
+                    driver: live.driver,
+                    sinks: live.sinks,
+                    botName,
+                    runId: live.runId,
+                    logFile: live.logFile,
+                    rawParams: params,
+                    stops: bankStops,
+                    tickRate: rate,
+                });
+            } finally {
+                unwatch();
+                try {
+                    live.close();
+                } finally {
+                    current = null;
+                }
+            }
+        },
     });
-    current = live;
-    const memory = bankMemory();
-    const unwatch = sdk.onStateUpdate(s => memory.observe(s));
-    let result: TaskResult;
-    try {
-        live.append(sourceEvent(null));
-        result = await executeTask(task, {
-            driver: live.driver,
-            sinks: live.sinks,
-            botName,
-            runId: live.runId,
-            logFile: live.logFile,
-            rawParams: params,
-            stops: [],
-            tickRate: rate,
-        });
-    } finally {
-        unwatch();
-        try {
-            live.close();
-        } finally {
-            current = null;
-        }
-    }
-    journalLeg('bank open', result);
-    const bank = memory.counts();
-    if (result.status === 'done' && bank) return { bank };
-    await withEpilogue(sdk, result, safe, live.append, print);
-    return {
-        status: result.status === 'done' ? 'failed' : result.status,
-        reason: `bank open: ${result.status === 'done' ? 'the bank was never seen open' : result.reason}`,
-    };
+    journalLeg('bank open', opened.result);
+    if (!('bank' in opened)) await withEpilogue(sdk, opened.result, safe, e => bankRun?.append(e), print);
+    return opened;
 }
 
 // Connection failure or an exception outside the engine still honours the RESULT contract.

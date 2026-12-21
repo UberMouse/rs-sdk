@@ -892,6 +892,26 @@ describe('routeCheck', () => {
         expect(r.status).toBe('done');
     });
 
+    test('an until that throws without the bank shows as unknown for its leg, taken as unmet; the check goes on', () => {
+        const legs: Leg[] = [
+            {
+                name: 'banked',
+                plan: 'mining-plan',
+                until: v => (v.bank('Coins') as number).toFixed() === '100',
+            },
+            { name: 'b', plan: 'mining-plan', until: level('Mining', 20) },
+        ];
+        const r = check(legs, BASE.build());
+        expect(r.legs[0]).toMatchObject({
+            leg: 'banked',
+            status: 'pending',
+            until: expect.stringMatching(/^unknown: threw /),
+            bank: 'unknown',
+        });
+        expect(r.legs[1]).toMatchObject({ leg: 'b', status: 'pending' });
+        expect(r.legs[1]).not.toHaveProperty('until');
+    });
+
     test('every leg met: nothing pending, done', () => {
         expect(check([{ name: 'a', plan: 'mining-plan', until: () => true }], BASE.build()).status).toBe('done');
     });

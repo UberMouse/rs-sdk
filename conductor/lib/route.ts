@@ -427,7 +427,9 @@ const ranRow = (name: string, spec: LegSpec, r: PlanResult, ticks: number): Rout
     ...(r.floorCheck && { floorCheck: r.floorCheck }),
     ...(r.code !== undefined && { code: r.code }),
 });
-const rowName = (run: LegRun) => (run.prepFor ? `${run.prepFor}/${run.leg.name}` : run.leg.name);
+/** A run's row name: the leg's, `<leg>/<prep>` for a prep. */
+export const rowName = (run: Pick<LegRun, 'leg' | 'prepFor'>) =>
+    run.prepFor ? `${run.prepFor}/${run.leg.name}` : run.leg.name;
 /** Whether the run ended on one of the stops it was given (a cap), not on its own end. */
 const capped = (lr: LegRun, r: PlanResult) => lr.stops.some(c => r.reason === `reached ${describeStop(c)}`);
 const failKind = (s: TaskStatus): RouteStopKind => (s === 'stuck' ? 'stuck' : 'failed');
@@ -714,6 +716,8 @@ export interface RouteCheckRow {
     /** `skipped` (its until met, a `skip` leg, before `--from`) or `pending`. */
     status: 'skipped' | 'pending';
     reason?: string;
+    /** Its `until` threw on the state with the bank unknown (an unguarded `bank()` read): taken as unmet. */
+    until?: string;
     /** Each `requires` key of the effective plan (the plan's and the leg's): true, false, `bank unknown` or the throw. */
     requires?: Record<string, boolean | string>;
     /** The `needs` held short (`[]` when held, or when `needsUnless` holds). */
@@ -751,7 +755,27 @@ export function routeCheck(
     },
 ): RouteCheckResult {
     const view = routeView(o.state, null);
-    const { skipped, pending } = nextLeg(route.legs, view, o.from);
+    // a check reports, it does not bail: an until that throws (bank() read without a record) counts as unmet
+    const threw = new Map<string, string>();
+    const original = new Map<Leg, Leg>();
+    const guarded = route.legs.map(leg => {
+        const g: Leg = {
+            ...leg,
+            until: v => {
+                try {
+                    return leg.until(v);
+                } catch (e) {
+                    threw.set(leg.name, `unknown: threw ${errMessage(e)}`);
+                    return false;
+                }
+            },
+        };
+        original.set(g, leg);
+        return g;
+    });
+    const selected = nextLeg(guarded, view, o.from);
+    const skipped = selected.skipped.map(s => ({ ...s, leg: original.get(s.leg)! }));
+    const pending = selected.pending.map(l => original.get(l)!);
     const rows: RouteCheckRow[] = skipped.map(s => ({
         leg: s.leg.name,
         plan: legTarget(s.leg),
@@ -782,10 +806,12 @@ export function routeCheck(
         }
         const kitShort = o.shortOf(o.state, def.kit ?? []);
         const ok = Object.values(requires).every(r => r === true || r === 'bank unknown') && needsShort.length === 0;
+        const untilThrew = threw.get(leg.name);
         rows.push({
             leg: leg.name,
             plan: legTarget(leg),
             status: 'pending',
+            ...(untilThrew !== undefined && { until: untilThrew }),
             requires,
             needsShort,
             kitShort,
