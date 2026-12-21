@@ -646,7 +646,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
     /**
      * Records a run's end in the ledger and returns how many identical failures in a row it makes (0 for none): a
      * `done` run clears its row; a failed, stuck or error one counts on from a record of the same signature and plan,
-     * else starts at 1. A kill or a cap is no failure, and leaves the record as it was.
+     * else starts at 1. A kill, or a cap the plan did not end `done`, is no failure: the record stays as it was.
      */
     const noteEnd = async (lr: LegRun, r: PlanResult): Promise<number> => {
         const row = rowName(lr);
