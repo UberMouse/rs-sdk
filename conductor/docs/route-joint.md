@@ -138,7 +138,7 @@ M with goutweed: 38.9k over clean, 47.2k over at 2.5% overhead. "Alone" means th
 | 2 | **Slayer** (116.7k) | **115.5k/gh** alone; 129k/gh with 2.5% overhead; **96k/gh** if Snape and scales also land. Without goutweed 224k/gh, which is out of reach. The flick fix (14.7 to 16.8 swings per 100 ticks, on main since bd9ff7635, not yet measured over a Slayer plan) models 86.8k = −13.2k | Slayer (100k judged reachable with no margin, no evidence for 125k), Flick |
 | 3 | **Goutweed holding up** (37.7k if it fails) | 40 ticks a herb at 400 ms; 49 costs 8.6k. A walk that lands a tick late gets caught | Goutweed-review |
 | 4 | **Opening and quests** (65.9k) | cannot close it alone without −59%. Every 10% is 6.6k | EarlyGame |
-| 5 | **Potions on the goutweed herbs** (−15.8k) | Snape grass potions at 55 ticks each and lantadyme with scales at 24, both composed from measured legs. Needed with Slayer 96k | nobody is wiring them into goutweed; Herblore ran scales from a banked stock |
+| 5 | **Potions on the goutweed herbs** (−15.8k) | Snape grass potions at 55 ticks each and lantadyme with scales at 24, both composed from measured legs. Needed with Slayer 96k | measured: −17.6k, see Live results. No plan yet |
 | 6 | **Prayer** (33.8k) | cannot close it alone (all of it is 33.8k). 20 XP/tick saves 6.6k | nobody |
 | 7 | **Runecraft** (39.2k + 5.4k setup) | done; the computed floor, 171 ticks a trip, is −1.5k | Runecraft (finishing) |
 | 8 | **Yews and coins** (14.2k) | 341 bows from three Seers trees, after one 100-bow run. A steel axe is +5.3k | YewGlass |
@@ -146,6 +146,37 @@ M with goutweed: 38.9k over clean, 47.2k over at 2.5% overhead. "Alone" means th
 | 10 | **400 ms** (in no total) | the knight pickpocket loop made 18% less XP a tick at 400 ms (`tick-transfer.md`, one run); on Thieving 99 alone that is about +1.3k | nobody |
 
 The shortest route under the line on present evidence: **Slayer at 100k/gh plus the Snape and scale potions gives M 338.3k**; a Prayer rate of 20/tick on top gives 331.8k. All three are unproven, and 338.3k leaves 1.1% for overhead.
+
+## Live results
+
+### Potions on the goutweed herbs: PASS (2026-12-22, conductor4w1, instance 2, 200 ms ticks)
+
+Snape grass and dragon scale potions save **17.6k ticks on M** (380,892 → 363,325; with Slayer at 100k/gh 354,050 → 336,484) and 14.4k on T (345,945 → 331,503), with the measured costs below put into `solve2.py` (the model's 55 and 24 ticks a potion gave 15.8k). The goutweed loop needs 481 herbs instead of 951. The legs were measured apart, not as one plan.
+
+| Leg | Measured | Spread |
+| --- | --- | --- |
+| Snape grass trip, Falador West bank to bank, 28 grass, the two spawns at (2907,3295) and (2906,3297) | **23.1 ticks a grass** (walk out 125, 14 respawn waves of 31, walk back and deposit 113) | 4 trips: 644, 647, 647, 653 ticks |
+| Blue dragon scale trip, Falador West through the Dusty-key gate, Falador Teleport out, anti-dragon shield | **22 ticks a scale** (walk in 289, 22 scales in 152, cast 4, bank 34; 5 scales each 38 ticks). Costs a law, 3 air and 1 water rune a trip | 2 full trips: 480, 482 ticks, without `pickup`'s wait below. Walk in 4 times: 278-293 |
+| The same with Protect from Magic (Prayer 56) and no shield | 20 scales in 152 ticks; Prayer 56 → 26 by then; HP 99 → 73, no food needed | 1 trip |
+| Brewing at the bank, 9 potions (withdraw, two item-on-item uses each, deposit) | **4.0 ticks a potion**; nothing on a walk (`wiki/skills/herblore.md`) | 11 batches: 35-37 ticks |
+| Grinding a scale | 1.1 ticks standing, free in the respawn waits | 2 batches of 9, 10 ticks each |
+| Goutweed, 3 storeroom trips (2,607 ticks, 64 herbs) | 40.7 ticks a herb | 40.2, 40.6, 41.5 |
+| XP, one potion of each kind cleaned and brewed live | 14,955, as the game data says (attack 625, super attack 2,500, prayer 2,187, fishing 2,812, energy 1,687, antifire 3,937, plus cleaning) | 1 batch; 99 Prayer potions paid 2,187.5 each |
+
+So a Snape grass potion costs **34 ticks** (23 grass + 4 brewing + 7 vial) and an antifire potion **33**.
+
+| Herb mix of 161 goutweed herbs, 40 ticks a herb | XP a herb | Ticks a herb, potions included | XP a tick |
+| --- | --- | --- | --- |
+| Eye of newt and chocolate (the current set) | 645 | 45.6 | 14.2 |
+| + Snape grass | 1,020 | 50.9 | 20.1 |
+| + Snape grass and scales | 1,142 | 51.9 | 22.0 |
+
+The 64 herbs of this run give 623, 940 and 1,125 XP a herb (13.2, 18.1, 21.0 XP a tick): fewer irit and avantoe than the average.
+
+- **Sensitivity (M saving):** goutweed at 42 ticks a herb 16.6k; both supplies at about 56 ticks a potion 15.0k; Snape only 14.5k; scales only 6.9k.
+- **The shield is not on M's route** (it needs Dragon Slayer, so 32 quest points). Protect from Magic with Prayer 37 does the job. Fetching a shield instead is about 2.5k (route-342k row 30, model).
+- **Left on the table:** the walker goes out to the grass the long way (125 ticks, 105-113 back over the crumbling wall), and stands about 40 ticks at the dungeon door (2889,9830) on the way to the scales. The third grass spawn (2917,3274) is inside the Crafting Guild fence, too far round to be worth the 30-tick respawn.
+- **For a plan:** grass is `pickup` with area (2907,3296) radius 3 and 28 `Snape grass`, then `bank`. Scales are `pickup` with area (2906,9803) radius 9 and `ignoreAttackers`, which walks in by itself, then `teleport` falador. The scale plan needs a Prayer switch (no task turns one on), and `pickup` ends only once the fight settles: it held the bot 84 ticks in the dragon room. A bot that started a trip at 54 HP with 4 food died there when `teleport` refused to start in combat (it may since f7c0e557d, not rerun here).
 
 ## Ideas not yet run
 
