@@ -215,6 +215,20 @@ The shadow therefore records `stateAgeP95` (SDK `getStateAge` sampled per tick) 
 `trusted` only when `stateAgeP95 < tick/2` over the failing window. An untrusted finding is retried once on a slower
 shadow (restart instance 5 at 200) before an author is spent.
 
+### As built (`tools/shadow.ts`, `lib/shadow.ts`, `local/shadow.sh`)
+
+- `run-task --route --shadow` (needs an explicit `--journal`) runs **one leg** and stops `shadow-leg`, `stop.leg` naming where
+  the next run starts, so the driver decides at every boundary and a load can never land mid-leg.
+- `shadow: 'skip'` reports the leg `skipped: shadow skip`; the next leg runs from a state without its work, so a later
+  `requires-unmet` there is expected, not a finding to act on.
+- `shadow: {capTicks}` adds a `ticks:` stop. Ended there with its `until` met, the shadow goes on; unmet, the run stops
+  `shadow-cap` (`stopped`, no finding, no save), and the shadow waits for main to pass the leg, then re-syncs.
+- After a finding the shadow waits; it re-syncs when main passes the leg, when main reaches it, or when the checkout's
+  `HEAD` moves (a fix committed). Defaults: lead cap 2 legs or 18,000 game ticks, no new leg while loadavg(1m) > 14.
+- `stateAgeP95` is the p95 of `max(0, getStateAge() - tickMs)` sampled once a tick: the state arrives once a tick, so a
+  raw sample reads 0 to a tick on a healthy feed, and only the part past a tick says the client or `run-task` fell behind.
+  A finding no leg ran for (a `requires` unmet) is `trusted`.
+
 ### Evidence that is imperfect by construction
 
 - **RNG:** drop rolls, success rolls, NPC aggro/hit rolls differ run to run, so "same save, same plan" does not replay. The shadow proves

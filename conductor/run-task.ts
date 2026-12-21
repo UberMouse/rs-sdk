@@ -4,6 +4,7 @@
 //   bun conductor/run-task.ts <bot> <task> [--params '<json>'] [--until <stop>]... [--takeover]
 //   bun conductor/run-task.ts <bot> --plan <file> [--until <stop>]... [--takeover]
 //   bun conductor/run-task.ts <bot> --route <file|name> [--until ticks:<n>]... [--from <leg>] [--check] [--takeover]
+//       [--shadow --journal <abs path>]   (the shadow lookahead's one-leg run: tools/shadow.ts)
 //   any form also takes --objective <title> --journal <abs path> (together): when the run ends, run-task
 //   appends its journal line itself (kind run; nothing for a run that never opened a log)
 //
@@ -72,6 +73,7 @@ import { processAwakeClock } from './lib/awake-clock';
 import { clock } from './lib/run-watchdog';
 import { newPlanLegHandles, type PlanLegHandles, runPlanLeg } from './lib/plan-leg';
 import {
+    type LegResult,
     type LegRun,
     type LegSpec,
     RESUME,
@@ -93,6 +95,7 @@ import { attackers } from './lib/interrupts';
 import { bankOpenStopped, openRouteBank, type RouteBankOpen } from './lib/route-bank';
 import { legFingerprint, routeFailureLedger, routeFailuresPath } from './lib/route-failures';
 import { routeStatusPath, writeRouteStatus } from './lib/route-status';
+import { sampleStateAge } from './lib/shadow';
 import { appendRouteEnd } from './lib/runs';
 
 const argv = process.argv.slice(2);
@@ -809,7 +812,19 @@ async function runRouteJob(
     };
     // what each leg's log names its route by: stats.ts counts the legs of one runId as one route run
     const routeRunId = `${fileStamp()}-route-${r.def.name}`;
-    const legRun = async (lr: LegRun): Promise<PlanResult> => {
+    const legRun = async (lr: LegRun): Promise<LegResult> => {
+        // a shadow's finding is trusted only when its client kept up (lib/shadow.ts trusted)
+        const lag = args.shadow ? sampleStateAge(sdk, () => rate.get()?.tickMs) : null;
+        let stateAgeP95: number | undefined;
+        let result: PlanResult;
+        try {
+            result = await runLegPlan(lr);
+        } finally {
+            stateAgeP95 = lag?.stop();
+        }
+        return stateAgeP95 === undefined ? result : { ...result, stateAgeP95 };
+    };
+    const runLegPlan = async (lr: LegRun): Promise<PlanResult> => {
         const handles = newPlanLegHandles();
         const leg: NonNullable<RouteRun['leg']> = { run: lr, handles, held: null };
         r.leg = leg;
@@ -890,6 +905,7 @@ async function runRouteJob(
             failures,
             fingerprintOf,
             ...(args.retry && { retry: true }),
+            ...(args.shadow && { shadow: true }),
         });
     } catch (e) {
         if (stopping()) return;

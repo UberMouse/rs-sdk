@@ -6,7 +6,20 @@ import { dirname } from 'node:path';
 import { formatStop, type StopCondition } from './stop';
 import type { TaskResult } from './task';
 
-export const JOURNAL_KINDS = ['run', 'author', 'review', 'curate', 'retro', 'alarm'] as const;
+/**
+ * `shadow-finding` and `shadow-divergence` are written by tools/shadow.ts (lib/shadow.ts): a failing stop of the shadow
+ * lookahead, and a boundary where its account differs from main's.
+ */
+export const JOURNAL_KINDS = [
+    'run',
+    'author',
+    'review',
+    'curate',
+    'retro',
+    'alarm',
+    'shadow-finding',
+    'shadow-divergence',
+] as const;
 /**
  * An `alarm` line is a runner's or the conductor's verdict on one WATCHDOG line: `verdict` is one of these, `run` the
  * plan run's id and `signal` the watchdog signal (tools/watchdog-replay.ts scores the signals by them).
@@ -25,7 +38,8 @@ export interface JournalLine {
     commit?: string;
     /** A run line's plan end code (PlanResult.code: `plan-requires`, `plan-needs`, `plan-kit`), when one ended it. */
     code?: string;
-    [extra: string]: string | number | undefined;
+    /** Extra fields; a boolean only from a tool (a shadow finding's `trusted`): the CLI's `--field` writes no boolean. */
+    [extra: string]: string | number | boolean | undefined;
 }
 
 /** The current time as the journal writes it: UTC, to the second. */

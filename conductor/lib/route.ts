@@ -47,7 +47,11 @@ export interface Leg extends LegSpec {
     /** Route-level gates checked before the leg (and its preps) start; one unmet stops the route with the bot untouched. */
     requires?: Record<string, Predicate>;
     prep?: PrepLeg[];
-    /** How the shadow lookahead runs this leg (design section B); carried only, the route runner does not read it. */
+    /**
+     * How a shadow run (RouteDeps.shadow, design section B) runs this leg: `full` (the default) as main does, `skip` not
+     * at all (a `shadow skip` row), `{capTicks}` for at most that many game ticks, a `shadow-cap` stop when it ends there
+     * with its until unmet. A main run ignores it.
+     */
     shadow?: 'full' | { capTicks: number } | 'skip';
     /** Why the leg is never run: it is reported `skipped` with this reason and never stops the route (a placeholder). */
     skip?: string;
@@ -252,6 +256,8 @@ export interface RouteLegRow {
     floorCheck?: FloorResult;
     /** The plan's own prep end (PlanEndCode), when that ended it. */
     code?: string;
+    /** A shadow run's (LegResult.stateAgeP95): how far past one tick the client's state was, p95 over the run, in ms. */
+    stateAgeP95?: number;
 }
 
 export type RouteStopKind =
@@ -263,7 +269,11 @@ export type RouteStopKind =
     | 'cap'
     | 'killed'
     | 'prep-failed'
-    | 'repeat-failure';
+    | 'repeat-failure'
+    // shadow runs only (RouteDeps.shadow): the one leg ran to its until, stop.leg is where the next run starts
+    | 'shadow-leg'
+    // shadow runs only: a leg's `shadow: {capTicks}` ended it with its until unmet; no failure, the shadow cannot go on
+    | 'shadow-cap';
 
 export type RouteStatus = TaskStatus | 'stopped';
 
@@ -337,6 +347,15 @@ export const routeEndStatus = (result: RouteResult, lastLeg: RouteStatusUpdate |
     ...(result.tickMs !== undefined && { tickMs: result.tickMs }),
     lastLeg,
 });
+
+/** What RouteDeps.runLeg hands back: the plan's result, plus what a shadow run measures around it. */
+export type LegResult = PlanResult & {
+    /**
+     * Shadow runs only (lib/shadow.ts sampleStateAge): p95 over the run of how far the client's state was past one tick
+     * old when sampled, in ms. 0 when every state came on time; a shadow finding is trusted only under half a tick.
+     */
+    stateAgeP95?: number;
+};
 
 /** One leg or prep to run: the effective plan and the stops it gets. */
 export interface LegRun {
@@ -422,8 +441,8 @@ export interface RouteDeps {
      * Runs the leg's plan and returns its own result. A kill mid-leg is not returned here: the caller's signal path
      * prints `soFar` (onKillable) instead, since a plan result ended by a kill would stop the route `failed`.
      */
-    runLeg(run: LegRun): Promise<PlanResult>;
-    runPrep(run: LegRun): Promise<PlanResult>;
+    runLeg(run: LegRun): Promise<LegResult>;
+    runPrep(run: LegRun): Promise<LegResult>;
     /** Called at each leg or prep end, before anything else runs. A throw is kept as a RESULT warning, not raised. */
     appendJournal(row: RouteLegRow, result: PlanResult): void | Promise<void>;
     /** The safety epilogue: after a run that did not end `done`, or one that did with the bot under attack. */
@@ -448,7 +467,15 @@ export interface RouteDeps {
     fingerprintOf?(spec: LegSpec): string;
     /** `--retry`: a leg the ledger blocks runs, its count reset to 0. */
     retry?: boolean;
+    /**
+     * `--shadow`: the shadow lookahead's run (design section B). It runs one leg and stops `shadow-leg` before the
+     * next would run, so its driver (tools/shadow.ts) decides at every boundary; each leg's `shadow` field applies.
+     */
+    shadow?: boolean;
 }
+
+/** The row reason of a leg a shadow run skips (`shadow: 'skip'`). */
+export const SHADOW_SKIP = 'shadow skip';
 
 /** Whether a record has reached a stop: REPEAT_FAILURES with no progress, or PROGRESS_CEILING with progress. */
 const repeatsOut = (rec: LegFailure): boolean =>
@@ -507,7 +534,7 @@ const skippedRow = (spec: LegSpec, reason: string): RouteLegRow => ({
     xpGained: {},
     timeShare: null,
 });
-const ranRow = (name: string, spec: LegSpec, r: PlanResult, ticks: number): RouteLegRow => ({
+const ranRow = (name: string, spec: LegSpec, r: LegResult, ticks: number): RouteLegRow => ({
     leg: name,
     plan: legTarget(spec),
     status: r.status,
@@ -520,6 +547,7 @@ const ranRow = (name: string, spec: LegSpec, r: PlanResult, ticks: number): Rout
     timeShare: r.timeShare ?? null,
     ...(r.floorCheck && { floorCheck: r.floorCheck }),
     ...(r.code !== undefined && { code: r.code }),
+    ...(r.stateAgeP95 !== undefined && { stateAgeP95: r.stateAgeP95 }),
 });
 /** A run's row name: the leg's, `<leg>/<prep>` for a prep. */
 export const rowName = (run: Pick<LegRun, 'leg' | 'prepFor'>) =>
@@ -854,8 +882,20 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         const routeStops = legStops(deps.stops, s, xpBefore, s.tick - startTick);
         if (typeof routeStops === 'string') return routeStops;
         const eff = effectivePlan(ownPlan(spec), spec);
-        return { leg: spec, ...(prepFor && { prepFor }), def: eff.def, stops: [...eff.stops, ...routeStops], bank };
+        const cap = prepFor ? undefined : shadowCap(spec);
+        return {
+            leg: spec,
+            ...(prepFor && { prepFor }),
+            def: eff.def,
+            stops: [...eff.stops, ...routeStops, ...(cap ? [cap] : [])],
+            bank,
+        };
     };
+    /** A shadow run's `ticks:` stop for a leg's `shadow: {capTicks}`, else undefined. */
+    function shadowCap(spec: LegSpec): StopCondition | undefined {
+        const s = deps.shadow ? (spec as Leg).shadow : undefined;
+        return typeof s === 'object' ? { kind: 'ticks', ticks: s.capTicks } : undefined;
+    }
 
     let view = first;
     const { skipped, pending } = nextLeg(route.legs, view, deps.from);
@@ -868,6 +908,8 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
 
     /** The leg being worked on, for a stop the loop cannot attribute otherwise. */
     let current: string | null = null;
+    /** Whether a leg (not a prep) has run: a shadow run stops before the next. */
+    let ranLeg = false;
     try {
         return await legs();
     } catch (e) {
@@ -901,6 +943,10 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
                 rows.push(skippedRow(leg, leg.skip));
                 continue;
             }
+            if (deps.shadow && leg.shadow === 'skip') {
+                rows.push(skippedRow(leg, SHADOW_SKIP));
+                continue;
+            }
             if (deps.killed?.()) return result('killed', 'stopped', leg.name, 'killed');
             view = readView();
             lastTick = view.state.tick;
@@ -908,6 +954,9 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
                 rows.push(skippedRow(leg, UNTIL_MET));
                 continue;
             }
+            // one leg per shadow run: stopped where the next would start, so the driver decides at the boundary
+            if (deps.shadow && ranLeg)
+                return result('shadow-leg', 'done', leg.name, `shadow: one leg per run, next is ${leg.name}`);
             const unmet = Object.entries(leg.requires ?? {})
                 .filter(([, p]) => !p(view))
                 .map(([k]) => k);
@@ -940,11 +989,15 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             const lr = prepare(leg);
             if (typeof lr === 'string') return result('cap', 'stopped', leg.name, lr);
             const { r, v, failure } = await run(lr, index);
+            ranLeg = true;
             if (r.status !== 'done')
                 return (
                     repeated(lr, r, failure) ?? result(failKind(r.status), r.status, leg.name, failReason(r), r.code)
                 );
             if (leg.until(v)) continue;
+            const cap = shadowCap(leg);
+            if (cap && r.reason === `reached ${describeStop(cap)}`)
+                return result('shadow-cap', 'stopped', leg.name, `shadow cap: ${r.reason}`);
             if (capped(lr, r)) return result('cap', 'stopped', leg.name, r.reason);
             return result(
                 'leg-incomplete',

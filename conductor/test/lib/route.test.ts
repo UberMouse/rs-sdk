@@ -1462,3 +1462,93 @@ describe('repeatFailureBlock', () => {
         expect(await runRoute(route, s.deps)).toEqual(pre);
     });
 });
+
+describe('runRoute on a shadow run', () => {
+    const SHADOW_LEGS: Leg[] = [
+        { name: 'attack', plan: 'attack-plan', until: level('Attack', 10), shadow: 'skip' },
+        { name: 'mining', plan: 'mining-plan', until: level('Mining', 10), shadow: { capTicks: 300 } },
+        { name: 'smithing', plan: 'smithing-plan', until: level('Smithing', 10) },
+    ];
+
+    test('runs one leg and stops shadow-leg where the next would start; its row keeps the stateAge p95', async () => {
+        const route = defineRoute({ name: 'r', legs: LEGS });
+        const { deps, calls } = scripted(
+            BASE.build(),
+            {
+                attack: {
+                    to: setLevel('Attack', 10),
+                    result: { ...planResult('done', 'plan until met'), stateAgeP95: 40 } as PlanResult,
+                },
+            },
+            { shadow: true },
+        );
+        const r = await runRoute(route, deps);
+        expect(r.stop).toMatchObject({ kind: 'shadow-leg', leg: 'mining' });
+        expect(r.status).toBe('done');
+        expect(calls).toEqual(['run attack', 'journal attack']);
+        expect(r.legs.map(l => [l.leg, l.status, l.stateAgeP95])).toEqual([['attack', 'done', 40]]);
+    });
+
+    test("skips a `shadow: 'skip'` leg with its reason, and stops at the leg after the one it ran", async () => {
+        const route = defineRoute({ name: 'r', legs: SHADOW_LEGS });
+        const { deps, calls } = scripted(BASE.build(), { mining: { to: setLevel('Mining', 10) } }, { shadow: true });
+        const r = await runRoute(route, deps);
+        expect(r.legs.map(l => [l.leg, l.status, l.reason])).toEqual([
+            ['attack', 'skipped', 'shadow skip'],
+            ['mining', 'done', 'plan until met'],
+        ]);
+        expect(r.stop).toMatchObject({ kind: 'shadow-leg', leg: 'smithing' });
+        expect(calls).toEqual(['run mining', 'journal mining']);
+    });
+
+    test('a capTicks leg gets its ticks stop; ended there with its until unmet it stops shadow-cap, no failure', async () => {
+        const route = defineRoute({ name: 'r', legs: SHADOW_LEGS });
+        const stops: StopCondition[][] = [];
+        const { deps } = scripted(
+            BASE.skill('Attack', 10).build(),
+            { mining: { result: planResult('done', 'reached 300 ticks') } },
+            {
+                shadow: true,
+                runLeg: async lr => {
+                    stops.push(lr.stops);
+                    return planResult('done', 'reached 300 ticks');
+                },
+            },
+        );
+        const r = await runRoute(route, deps);
+        expect(stops).toEqual([[{ kind: 'ticks', ticks: 300 }]]);
+        expect(r.stop).toMatchObject({ kind: 'shadow-cap', leg: 'mining', reason: 'shadow cap: reached 300 ticks' });
+        expect(r.status).toBe('stopped');
+    });
+
+    test('a capTicks leg whose until is met by its end goes on as any leg', async () => {
+        const route = defineRoute({ name: 'r', legs: SHADOW_LEGS });
+        const { deps } = scripted(
+            BASE.skill('Attack', 10).build(),
+            { mining: { to: setLevel('Mining', 10), result: planResult('done', 'reached 300 ticks') } },
+            { shadow: true },
+        );
+        const r = await runRoute(route, deps);
+        expect(r.stop).toMatchObject({ kind: 'shadow-leg', leg: 'smithing' });
+    });
+
+    test('a main run ignores the shadow field: every leg runs, uncapped', async () => {
+        const route = defineRoute({ name: 'r', legs: SHADOW_LEGS });
+        const stops: StopCondition[][] = [];
+        const { deps } = scripted(
+            BASE.build(),
+            {},
+            {
+                runLeg: async lr => {
+                    stops.push(lr.stops);
+                    return planResult('done', 'plan until met');
+                },
+                readState: () => BASE.skill('Attack', 1).build(),
+            },
+        );
+        const r = await runRoute(route, deps);
+        // the attack leg ran (not skipped) with no cap; its until stays unmet, so the route stops there
+        expect(stops).toEqual([[]]);
+        expect(r.stop).toMatchObject({ kind: 'leg-incomplete', leg: 'attack' });
+    });
+});

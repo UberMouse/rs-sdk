@@ -317,3 +317,13 @@ describe('tools/journal.ts alarm lines', () => {
         expect(cli('alarm', 'o', '--verdict', 'real', run, '--field=signal=slow').err).toContain('--field signal=');
     });
 });
+
+describe('shadow journal kinds', () => {
+    test('tools/journal.ts takes the shadow driver kinds as any other', () => {
+        for (const kind of ['shadow-finding', 'shadow-divergence']) {
+            const r = cli(kind, 'shadow:r', '--verdict', 'failed: no ore', '--field=leg=b');
+            expect(r.code).toBe(0);
+            expect(JSON.parse(readFileSync(r.file, 'utf8'))).toMatchObject({ kind, leg: 'b' });
+        }
+    });
+});
