@@ -70,7 +70,9 @@ branches on its `code` (declared in the task's `outcomes`), never on the reason 
   hand. A stage condition (`stage(...)`, `ledger(...).at(...)`) is declared once and ANDed into the `when` of
   every phase inside it. Design: [`refactor-r4-design.md`](refactor-r4-design.md); usage in
   [`plans.md`](plans.md) (Quests); example `conductor/plans/gertrudes-cat.ts`. What it does not cover goes in a
-  `task` or `raw` step. Every quest plan except `conductor/plans/dorics-quest.ts` is written this way.
+  `task` or `raw` step. Most quest plans are written this way; `dorics-quest.ts`,
+  `ernest-the-chicken.ts`, `goblin-diplomacy.ts`, `jungle-potion.ts`, `romeo-juliet.ts` and `witchs-potion.ts` in
+  `conductor/plans/` are still hand-written phase lists under `questPlan`.
 - `waterfall.ts`: the one quest body two plans share.
 
 A quest's exact journal stage (when the quest tab is too coarse) comes from the `journal` task
