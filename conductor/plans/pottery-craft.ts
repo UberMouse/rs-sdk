@@ -4,11 +4,10 @@
 // Ends at Crafting 30 with the pottery banked.
 import { definePlan, phase } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
-import bank from '@conductor/tasks/bank';
+import { bankAt, buy, one } from '@conductor/plans/lib/phases';
 import crafting from '@conductor/tasks/crafting';
 import fill from '@conductor/tasks/fill';
 import mining from '@conductor/tasks/mining';
-import shop from '@conductor/tasks/shop';
 
 const NEED = 8;
 const wheel = { x: 3086, z: 3408, radius: 6 };
@@ -30,13 +29,11 @@ export default definePlan({
     until: v => v.level('Crafting') >= 30 && v.inv(pottery) === 0,
     requires: { 'combat level 5+': v => (v.state.player?.combatLevel ?? 0) >= 5 },
     phases: [
-        phase(
-            bank,
-            { area: place('bank:falador-east-bank').area(4), depositAllExcept: keep },
-            {
-                name: 'bank-pottery',
-                when: v => v.inv(pottery) > 0 && v.inv(raw) === 0 && v.inv(waters) === 0,
-            },
+        bankAt(
+            'bank-pottery',
+            place('bank:falador-east-bank').area(4),
+            { keep },
+            v => v.inv(pottery) > 0 && v.inv(raw) === 0 && v.inv(waters) === 0,
         ),
         phase(
             crafting,
@@ -80,27 +77,25 @@ export default definePlan({
                 until: v => v.inv(/^clay$/i) >= NEED,
             },
         ),
-        phase(
-            shop,
-            { npc: 'Shop keeper', at: { x: 2947, z: 3217 }, buy: stock },
-            { name: 'shop-rimmington', when: v => v.runs('shop-lumbridge') > 0 && v.runs('shop-rimmington') === 0 },
+        buy(
+            'shop-rimmington',
+            'Shop keeper',
+            { x: 2947, z: 3217 },
+            stock,
+            v => v.runs('shop-lumbridge') > 0 && v.runs('shop-rimmington') === 0,
         ),
-        phase(
-            shop,
-            { npc: 'Shop keeper', at: { x: 3212, z: 3247 }, buy: [{ item: 'Jug', count: 2, maxUnitPrice: 3 }] },
-            { name: 'shop-lumbridge', when: v => v.inv('Bronze pickaxe') > 0 && v.runs('shop-lumbridge') === 0 },
+        buy(
+            'shop-lumbridge',
+            'Shop keeper',
+            { x: 3212, z: 3247 },
+            [{ item: 'Jug', count: 2, maxUnitPrice: 3 }],
+            v => v.inv('Bronze pickaxe') > 0 && v.runs('shop-lumbridge') === 0,
         ),
-        phase(
-            bank,
-            {
-                area: place('bank:draynor-bank').area(3),
-                depositAllExcept: [],
-                withdraw: [
-                    { item: 'Coins', count: 30 },
-                    { item: 'Bronze pickaxe', count: 1 },
-                ],
-            },
-            { name: 'prep', when: v => v.runs('prep') === 0 && v.inv('Bronze pickaxe') === 0 },
+        bankAt(
+            'prep',
+            place('bank:draynor-bank').area(3),
+            { keep: [], take: [{ item: 'Coins', count: 30 }, ...one('Bronze pickaxe')] },
+            v => v.runs('prep') === 0 && v.inv('Bronze pickaxe') === 0,
         ),
     ],
 });

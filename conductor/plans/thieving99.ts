@@ -2,9 +2,9 @@
 // Pack: Coins 1 + 24 fish (12 Salmon, 12 Trout) at most.
 import { definePlan, phase } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
-import bank from '@conductor/tasks/bank';
+import { bankAt, upTo, walk } from '@conductor/plans/lib/phases';
+import { px } from '@conductor/plans/lib/view';
 import thieving from '@conductor/tasks/thieving';
-import travel from '@conductor/tasks/travel';
 import type { PlanView } from '@conductor/lib/plan';
 
 const guardArea = { x: 3006, z: 3321, radius: 8 };
@@ -13,13 +13,10 @@ const knightArea = { x: 2659, z: 3308, radius: 20 };
 const ardBank = { x: 2657, z: 3285, radius: 4 };
 const food = /^(swordfish|tuna|salmon|trout)$/i;
 const foodList = ['Swordfish', 'Tuna', 'Salmon', 'Trout'];
-const nearArdougne = (v: PlanView): boolean => (v.state.player?.worldX ?? 0) < 2720;
+const nearArdougne = (v: PlanView): boolean => px(v) < 2720;
 const total = (v: PlanView): number => v.coins + (v.bank('Coins') ?? 0);
 const goalMet = (v: PlanView): boolean => v.level('Thieving') >= 99 && total(v) >= 60000;
-const withdraw = [
-    { item: 'Salmon', count: 12, upTo: true },
-    { item: 'Trout', count: 12, upTo: true },
-];
+const withdraw = [upTo('Salmon', 12), upTo('Trout', 12)];
 
 export default definePlan({
     name: 'thieving99',
@@ -27,13 +24,11 @@ export default definePlan({
     until: v => v.level('Thieving') >= 99 && v.inv('Coins') === 0 && (v.bank('Coins') ?? 0) >= 60000,
     requires: { 'combat level 5+': v => (v.state.player?.combatLevel ?? 0) >= 5 },
     phases: [
-        phase(
-            bank,
-            { area: ardBank, deposit: [], depositAllExcept: foodList },
-            {
-                name: 'bank-coins',
-                when: v => nearArdougne(v) && v.level('Thieving') >= 99 && goalMet(v) && v.inv('Coins') > 0,
-            },
+        bankAt(
+            'bank-coins',
+            ardBank,
+            { keep: foodList },
+            v => nearArdougne(v) && v.level('Thieving') >= 99 && goalMet(v) && v.inv('Coins') > 0,
         ),
         phase(
             thieving,
@@ -44,31 +39,20 @@ export default definePlan({
                 until: v => v.inv(food) === 0 || goalMet(v),
             },
         ),
-        phase(
-            bank,
-            { area: ardBank, deposit: [], depositAllExcept: [], withdraw },
-            { name: 'restock-ard', when: v => nearArdougne(v) && v.inv(food) === 0 },
+        bankAt('restock-ard', ardBank, { keep: [], take: withdraw }, v => nearArdougne(v) && v.inv(food) === 0),
+        bankAt(
+            'stock-up',
+            falBank,
+            { keep: [], take: withdraw },
+            v => !nearArdougne(v) && v.level('Thieving') >= 55 && v.inv(food) < 20 && v.runs('stock-up') < 2,
         ),
-        phase(
-            bank,
-            { area: falBank, depositAllExcept: [], withdraw },
-            {
-                name: 'stock-up',
-                when: v => !nearArdougne(v) && v.level('Thieving') >= 55 && v.inv(food) < 20 && v.runs('stock-up') < 2,
-            },
-        ),
-        phase(
-            travel,
-            {
-                to: { x: 2659, z: 3290 },
-                tolerance: 6,
-                waypoints: [
-                    { x: 2800, z: 3440 },
-                    { x: 2725, z: 3485 },
-                ],
-            },
-            { name: 'to-ardougne', when: v => !nearArdougne(v) && v.level('Thieving') >= 55 },
-        ),
+        walk('to-ardougne', { x: 2659, z: 3290 }, v => !nearArdougne(v) && v.level('Thieving') >= 55, undefined, {
+            tolerance: 6,
+            waypoints: [
+                { x: 2800, z: 3440 },
+                { x: 2725, z: 3485 },
+            ],
+        }),
         phase(
             thieving,
             { npc: 'Guard', area: guardArea, food: ['Trout', 'Salmon'], eatBelow: 0.6 },
@@ -78,17 +62,11 @@ export default definePlan({
                 until: v => v.level('Thieving') >= 55,
             },
         ),
-        phase(
-            bank,
-            {
-                area: falBank,
-                depositAllExcept: [],
-                withdraw: [
-                    { item: 'Salmon', count: 14, upTo: true },
-                    { item: 'Trout', count: 14, upTo: true },
-                ],
-            },
-            { name: 'restock-fal', when: v => v.inv(food) === 0 && v.level('Thieving') < 55 },
+        bankAt(
+            'restock-fal',
+            falBank,
+            { keep: [], take: [upTo('Salmon', 14), upTo('Trout', 14)] },
+            v => v.inv(food) === 0 && v.level('Thieving') < 55,
         ),
     ],
 });
