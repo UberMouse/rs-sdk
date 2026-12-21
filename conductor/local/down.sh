@@ -8,13 +8,13 @@ set -euo pipefail
 INSTANCE=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --instance) shift; INSTANCE="${1:-}" ;;
+    --instance) [[ $# -ge 2 ]] || { echo "--instance needs a value" >&2; exit 2; }; shift; INSTANCE="$1" ;;
     --instance=*) INSTANCE="${1#--instance=}" ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
   shift
 done
-[[ "$INSTANCE" =~ ^[1-9]$ ]] || { echo "usage: down.sh --instance <1..9> (the shared stack is not stopped from here)" >&2; exit 2; }
+[[ "$INSTANCE" =~ ^[1-5]$ ]] || { echo "usage: down.sh --instance <1..5> (the shared stack is not stopped from here)" >&2; exit 2; }
 
 WEB=$((8888 + INSTANCE * 10000))
 PORTS=($((7780 + INSTANCE * 10000)) "$WEB" $((WEB + 10)) $((8889 + INSTANCE * 10000)) $((43594 + INSTANCE)))

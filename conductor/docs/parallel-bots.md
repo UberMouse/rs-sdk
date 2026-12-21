@@ -264,7 +264,7 @@ Rules on a worker (conductor skill, `task-author.md`; the first two also in `CLA
 
 The shared stack is one world: workers and the main bot compete for the same spots, shop stock, ground items and
 NPCs, and an Iron Man main must not be touched by a worker test. When a smoke test needs a world of its own, run a
-second stack. `conductor/local/up.sh --instance <n>` (n = 1..9, detached with `setsid -f`) starts a gateway and engine
+second stack. `conductor/local/up.sh --instance <n>` (n = 1..5, the last that fits in port range; detached with `setsid -f`) starts a gateway and engine
 with shifted ports and their own state; nothing of the shared stack is read or written.
 
 | | shared (0) | instance n |

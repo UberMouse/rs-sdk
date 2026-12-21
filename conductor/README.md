@@ -87,7 +87,7 @@ bun conductor/tools/save.ts snapshot conductor1w1 my-scenario --library --purpos
 bun conductor/tools/library.ts generate <name> --spec '<json>' --purpose "..."          # or build one from a spec
 ```
 
-Saves go through the engine's management port (`:8898`), served only when the engine runs with
+Saves go through the engine's management port (web port + 10: `:8898` on the shared stack), served only when the engine runs with
 `SAVE_ENDPOINTS=true` (`up.sh` sets it): `GET /save/<name>` exports a player's current save
 without logging it out and says which file the engine reads; `POST /kick/<name>` logs a player
 out server-side. MCP `execute_code` keeps a bot's control lease between calls until `disconnect_bot`.
@@ -111,6 +111,7 @@ out server-side. MCP `execute_code` keeps a bot's control lease between calls un
 
 ```bash
 conductor/local/up.sh                              # gateway :7780 + engine :8888, builds on first run
+conductor/local/up.sh --instance 1                 # an isolated stack (gateway :17780, engine :18888); stop: down.sh --instance 1
 bun conductor/tools/client.ts conductor1           # Chrome window running the bot: watch it play
 bun conductor/tools/client.ts conductor1 --headless
 #   GPU is off by default (--gpu to opt in) and frames are capped (--fps=<n>, default 15/10):
@@ -120,8 +121,8 @@ bun conductor/tools/screenshot.ts conductor1       # PNG of the game canvas (pat
 
 Run the stack from the main checkout: its `server/engine` holds the database and player saves
 (all gitignored). Worktrees share that server; `save.ts` and `load.ts` ask the engine where its
-saves are, so they work from any checkout. A stack whose management port is not the engine host's
-`:8898` is reached with `RS_MANAGEMENT_ORIGIN=http://host:port`.
+saves are, so they work from any checkout. A stack whose management port is not its web port + 10
+is reached with `RS_MANAGEMENT_ORIGIN=http://host:port`.
 
 The Grand Exchange is off locally (`GE_ENABLED=false`): while `data/market.sqlite` exists the
 engine loads players from its checkpoints instead of their `.sav` files, so `up.sh` refuses to

@@ -5,7 +5,8 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { isLocalServer } from '../../sdk/runner';
 
-export const MAX_INSTANCE = 9;
+/** Instance n listens on web 8888 + n*10000, so 5 is the last that stays under port 65535. */
+export const MAX_INSTANCE = 5;
 const SHARED = { gateway: 7780, web: 8888, node: 43594 };
 /** Engine management port = web port + this (the shared stack's 8898 - 8888). */
 export const MANAGEMENT_PORT_OFFSET = 10;
@@ -18,7 +19,7 @@ export interface InstancePorts {
     node: number;
 }
 
-/** Ports of instance `n` (0 = the shared stack, 1..9 = isolated stacks). */
+/** Ports of instance `n` (0 = the shared stack, 1..5 = isolated stacks). */
 export function instancePorts(n: number): InstancePorts {
     if (!Number.isInteger(n) || n < 0 || n > MAX_INSTANCE)
         throw new Error(`instance must be 0..${MAX_INSTANCE}, got ${n}`);
@@ -43,10 +44,11 @@ export function instanceOfServer(server: string | undefined): number | null {
     return null;
 }
 
-/** Parse a `--instance` flag value: undefined stays undefined, anything but 0..9 throws. */
+/** Parse a `--instance` flag value: undefined stays undefined, anything but 0..5 throws. */
 export function parseInstance(value: string | undefined): number | undefined {
     if (value === undefined) return undefined;
-    if (!/^\d$/.test(value)) throw new Error(`--instance must be 0..${MAX_INSTANCE}, got "${value}"`);
+    if (!/^\d$/.test(value) || Number(value) > MAX_INSTANCE)
+        throw new Error(`--instance must be 0..${MAX_INSTANCE}, got "${value}"`);
     return Number(value);
 }
 

@@ -42,6 +42,9 @@ export function loadBotEnv(name: string, root: string = REPO_ROOT): BotEnv {
     const raw = loadEnvFile(path);
     if (!raw.BOT_USERNAME || !raw.PASSWORD) throw new Error(`${path} is missing BOT_USERNAME or PASSWORD`);
 
+    // loadEnvFile exports only the keys a file has, so another bot's GATEWAY_URL (an instance's) would
+    // otherwise carry over into this bot's connection.
+    if (!raw.GATEWAY_URL) delete process.env.GATEWAY_URL;
     const server = raw.SERVER || undefined;
     const webOrigin = webOriginFor(server);
     return { username: raw.BOT_USERNAME, password: raw.PASSWORD, server, webOrigin, raw };

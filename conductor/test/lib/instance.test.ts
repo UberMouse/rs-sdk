@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'bun:test';
+import type { BotEnv } from '../../lib/env';
+import { managementOrigin } from '../../lib/saves';
 import { instanceOfServer, instancePorts, managementPortFor, parseInstance, pointBotEnvAt } from '../../lib/instance';
 
 describe('instancePorts', () => {
@@ -7,15 +9,15 @@ describe('instancePorts', () => {
     });
     test('instance n shifts every port', () => {
         expect(instancePorts(1)).toEqual({ instance: 1, gateway: 17780, web: 18888, management: 18898, node: 43595 });
-        expect(instancePorts(9).web).toBe(98888);
+        expect(instancePorts(5).web).toBe(58888);
     });
     test('refuses out-of-range instances', () => {
-        expect(() => instancePorts(10)).toThrow();
+        expect(() => instancePorts(6)).toThrow();
         expect(() => instancePorts(-1)).toThrow();
         expect(() => instancePorts(1.5)).toThrow();
     });
     test('management is web + 10 for every instance', () => {
-        for (let n = 0; n <= 9; n++) expect(instancePorts(n).management).toBe(managementPortFor(instancePorts(n).web));
+        for (let n = 0; n <= 5; n++) expect(instancePorts(n).management).toBe(managementPortFor(instancePorts(n).web));
     });
 });
 
@@ -37,7 +39,7 @@ describe('parseInstance', () => {
         expect(parseInstance('3')).toBe(3);
     });
     test('rejects anything else', () => {
-        for (const bad of ['10', '-1', 'x', '', '1.5']) expect(() => parseInstance(bad)).toThrow();
+        for (const bad of ['6', '10', '-1', 'x', '', '1.5']) expect(() => parseInstance(bad)).toThrow();
     });
 });
 
@@ -57,5 +59,37 @@ describe('pointBotEnvAt', () => {
         const there = pointBotEnvAt(base, 1);
         expect(pointBotEnvAt(there, 0)).toBe(base);
         expect(pointBotEnvAt(pointBotEnvAt(base, 3), 3)).toBe(pointBotEnvAt(base, 3));
+    });
+});
+
+const envFor = (webOrigin: string) => ({ webOrigin }) as BotEnv;
+
+describe('managementOrigin', () => {
+    test('is the engine host on its web port + 10', () => {
+        const saved = process.env.RS_MANAGEMENT_ORIGIN;
+        delete process.env.RS_MANAGEMENT_ORIGIN;
+        try {
+            expect(managementOrigin(envFor('http://localhost:8888'))).toBe('http://localhost:8898');
+            expect(managementOrigin(envFor('http://localhost:18888'))).toBe('http://localhost:18898');
+            process.env.RS_MANAGEMENT_ORIGIN = 'http://elsewhere:1';
+            expect(managementOrigin(envFor('http://localhost:18888'))).toBe('http://elsewhere:1');
+        } finally {
+            if (saved === undefined) delete process.env.RS_MANAGEMENT_ORIGIN;
+            else process.env.RS_MANAGEMENT_ORIGIN = saved;
+        }
+    });
+});
+
+describe('port range', () => {
+    test('every port of every instance is valid and none collide', () => {
+        const seen = new Set<number>();
+        for (let n = 0; n <= 5; n++) {
+            const p = instancePorts(n);
+            for (const port of [p.gateway, p.web, p.management, p.node, p.web + 1]) {
+                expect(port).toBeLessThanOrEqual(65535);
+                expect(seen.has(port)).toBe(false);
+                seen.add(port);
+            }
+        }
     });
 });

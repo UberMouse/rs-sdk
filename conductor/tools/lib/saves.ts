@@ -79,7 +79,7 @@ export function sha1(bytes: Uint8Array): string {
 }
 
 /** The engine's management origin: the bot's engine host on its web port + 10 (8888 -> 8898), or RS_MANAGEMENT_ORIGIN. */
-function managementOrigin(env: BotEnv): string {
+export function managementOrigin(env: BotEnv): string {
     if (process.env.RS_MANAGEMENT_ORIGIN) return process.env.RS_MANAGEMENT_ORIGIN;
     const url = new URL(env.webOrigin);
     url.port = String(managementPortFor(Number(url.port || 8888)));

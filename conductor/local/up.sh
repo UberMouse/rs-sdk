@@ -6,7 +6,7 @@
 #   conductor/local/up.sh --rebuild  # re-pack content and rebuild the webclient first
 #   conductor/local/up.sh --instance 1   # an isolated second stack (see below); stop it with down.sh --instance 1
 #
-# --instance <n> (1..9) starts a separate stack for worker bots that must not share spots, shop
+# --instance <n> (1..5) starts a separate stack for worker bots that must not share spots, shop
 # stock or NPCs with the shared one: gateway 7780+n*10000, engine web 8888+n*10000, management
 # web+10, node 43594+n, its own player saves, sqlite database and logs in conductor/runs/server-<n>/.
 # The shared stack's saves and database are never opened. Point a worker at it with
@@ -19,13 +19,13 @@ INSTANCE=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --rebuild) REBUILD=true ;;
-    --instance) shift; INSTANCE="${1:-}" ;;
+    --instance) [[ $# -ge 2 ]] || { echo "--instance needs a value" >&2; exit 2; }; shift; INSTANCE="$1" ;;
     --instance=*) INSTANCE="${1#--instance=}" ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
   shift
 done
-[[ "$INSTANCE" =~ ^[0-9]$ ]] || { echo "--instance must be 0..9, got '$INSTANCE'" >&2; exit 2; }
+[[ "$INSTANCE" =~ ^[0-5]$ ]] || { echo "--instance must be 0..5, got '$INSTANCE'" >&2; exit 2; }
 
 GW_PORT=$((7780 + INSTANCE * 10000))
 WEB_PORT=$((8888 + INSTANCE * 10000))
@@ -61,11 +61,12 @@ fi
 if [[ "$INSTANCE" != 0 ]]; then
   # The engine reads its content and writes its saves and database relative to its working directory,
   # and the engine has no setting for them. So an instance runs in a directory of its own: links to
-  # everything in server/engine except data/players and db.sqlite, which are its own.
+  # what it needs from server/engine, except data/players and db.sqlite, which are its own.
   mkdir -p "$ENGINE_CWD/data/players"
-  for f in "$ROOT"/server/engine/* "$ROOT"/server/engine/.[!.]*; do
-    n=$(basename "$f")
-    [[ -e "$f" && "$n" != data && "$n" != db.sqlite* ]] && ln -sfn "$f" "$ENGINE_CWD/$n"
+  # An allowlist, not everything: the engine's test/ would otherwise be found by `bun test conductor`,
+  # and a directory the shared engine creates at runtime (logs/) would be shared.
+  for n in src prisma public view tools node_modules package.json tsconfig.json bun.lock; do
+    [[ -e "$ROOT/server/engine/$n" ]] && ln -sfn "$ROOT/server/engine/$n" "$ENGINE_CWD/$n"
   done
   for f in "$ROOT"/server/engine/data/*; do
     n=$(basename "$f")
