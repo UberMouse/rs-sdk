@@ -4,21 +4,43 @@
 // (crate_rum -> 2: the rum rides to Wydin's back room, no customs search since the pack is empty of rum). Boat back, open
 // Wydin's back door (apron worn), search the back crate for the rum, rum to Frank for the chest key, Blue Moon Inn chest upstairs
 // (3218,3396 level 1) gives the message, Read it, Dig at (2999,3383) in Falador park.
-import { phase, type PlanView } from '@conductor/lib/plan';
+import type { PlanView } from '@conductor/lib/plan';
 import { chebyshev } from '@conductor/lib/util';
-import { at, buy, F, interactUse, itemOp, locOp, one, talkTo, tile, wear } from '@conductor/plans/lib/phases';
-import { questPlan } from '@conductor/plans/lib/quest-plan';
-import { has, lvl, px, pz, ran, started as questStarted } from '@conductor/plans/lib/view';
-import combat from '@conductor/tasks/combat';
+import { at, F, itemOp, one } from '@conductor/plans/lib/phases';
+import {
+    all,
+    any,
+    begun,
+    buy,
+    type Cond,
+    fight,
+    floor,
+    inv,
+    not,
+    op,
+    posX,
+    posZ,
+    questSteps,
+    ran,
+    raw,
+    stage,
+    staged,
+    started,
+    talk,
+    use,
+    wear,
+    who,
+} from '@conductor/plans/lib/quest-steps';
 
 const ID = 'hunt';
-const started = (v: PlanView) => questStarted(v, ID);
-const mainland = (v: PlanView) => px(v) > 3000 && lvl(v) === 0;
-const karamja = (v: PlanView) => px(v) < 2990 && lvl(v) === 0;
-const rum = (v: PlanView) => v.inv('Karamjan rum');
+const mainland = all(posX.gt(3000), floor(0));
+const karamja = all(posX.lt(2990), floor(0));
+const rum = inv('Karamjan rum');
+const bananas = inv('Banana');
+const MSG = 'Pirate message';
 const R = F(6);
-const gangplank = (name: string, x: number, z: number, when: (v: PlanView) => boolean) =>
-    locOp(name, '^Gangplank$', 'Cross', undefined, when, R, { tile: tile(x, z, 1) });
+const gangplank = (name: string, x: number, z: number, when: Cond) =>
+    op(name, 'Gangplank', /Cross/, undefined, when, { on: [x, z, 1] });
 
 // Banana trees at the Karamja plantation (2x2 locs, five bananas each, then empty for a while).
 const TREES = [
@@ -29,147 +51,98 @@ const TREES = [
     [2909, 3164],
     [2912, 3164],
 ] as const;
-const treePhase = (x: number, z: number) =>
-    locOp(
-        `bananas-${x}-${z}`,
-        '^Banana Tree$',
-        'Search',
-        at(2911, 3162, 6),
-        v =>
-            karamja(v) &&
-            ran(v, 'crate-rum') &&
-            v.runs('crate-banana') === 0 &&
-            v.inv('Banana') < 10 &&
-            v.runs(`bananas-${x}-${z}`) < 5,
-        F(12),
-        { tile: tile(x, z) },
-    );
 
-const hasMsg = (v: PlanView) => has(v, 'Pirate message');
 const gardenerNear = (v: PlanView) =>
     (v.state.nearbyNpcs ?? []).some(n => /^Gardener$/.test(n.name) && chebyshev(n, { x: 2999, z: 3383 }) <= 10);
-const frank = { npc: 'Redbeard Frank', at: at(3053, 3250, 3) };
-const luthas = { npc: '^Luthas$', at: at(2939, 3154, 3) };
-const CRATE = at(2943, 3152, 2);
+const frank = who(/Redbeard Frank/, [3053, 3250, 3]);
+const luthas = who('Luthas', [2939, 3154, 3]);
+const CRATE = [2943, 3152, 2] as const;
 
-export default questPlan(ID, {
+export default questSteps(ID, {
     name: 'pirates-treasure',
     description:
         "Pirate's Treasure: Frank, apron + Wydin's job, boat to Karamja, rum and bananas in Luthas's crate, back to Wydin's crate, key, Blue Moon chest, dig in Falador park.",
+    fails: { skip: 6 },
     // The quest tab and the phases that have run once each, in quest order; the banana and rum fetching is not progress.
     progress: v =>
-        [v.quest(ID), ...['apron', 'job', 'luthas', 'pay', 'door', 'read'].map(p => (ran(v, p) ? p : ''))].join('|'),
-    phases: [
-        ...['', '-b'].flatMap(sfx => [
-            phase(
-                combat,
-                {
-                    target: '^Gardener$',
-                    skill: 'Strength',
-                    allowMaxed: true,
-                    food: ['Swordfish'],
-                    area: { x: 2999, z: 3383, radius: 10 },
-                    maxLevelGap: 10,
-                },
-                {
-                    name: `gardener${sfx}`,
-                    when: v => hasMsg(v) && ran(v, 'read') && gardenerNear(v),
-                    until: v => !gardenerNear(v),
-                    ...R,
-                },
-            ),
-            itemOp(`dig${sfx}`, '^Spade$', 'Dig', v => hasMsg(v) && ran(v, 'read') && !gardenerNear(v), R, {
-                at: at(2999, 3383, 1, 0),
-            }),
-        ]),
-        itemOp('read', '^Pirate message$', 'Read', v => has(v, 'Pirate message') && v.runs('read') === 0, R),
-        interactUse('chest', '^Chest key$', '^Chest$', at(3219, 3396, 0, 1), v => has(v, 'Chest key'), R, {
-            unreachable: true,
-        }),
-        talkTo('frank-rum', frank, v => started(v) && rum(v) > 0 && mainland(v), R, { choices: ['Ok thanks'] }),
-        locOp(
-            'take-rum',
-            '^Crate$',
-            'Search',
-            at(3010, 3206, 2),
-            v => started(v) && mainland(v) && ran(v, 'crate-rum') && ran(v, 'door') && rum(v) === 0,
-            { until: v => rum(v) > 0, ...R },
-            { tile: tile(3009, 3207), choices: ['^No'] },
+        [v.quest(ID), ...['apron', 'job', 'luthas', 'pay', 'door', 'read'].map(p => (ran(p).some(v) ? p : ''))].join(
+            '|',
         ),
-        locOp(
-            'door',
-            '^Door$',
-            'Open',
-            undefined,
-            v => started(v) && mainland(v) && ran(v, 'pay') && v.runs('door') === 0,
-            R,
-            { tile: tile(3012, 3204) },
+    steps: [
+        ...['', '-b'].map(sfx =>
+            stage(
+                [MSG, ran('read').some],
+                fight(`gardener${sfx}`, '^Gardener$', [2999, 3383, 10], gardenerNear, {
+                    p: { skill: 'Strength', allowMaxed: true, food: ['Swordfish'], maxLevelGap: 10 },
+                    until: not(gardenerNear),
+                }),
+                // `item` anchors its option; the base sends 'Dig' as written.
+                raw(c =>
+                    itemOp(`dig${sfx}`, '^Spade$', 'Dig', staged(c, not(gardenerNear)), R, {
+                        at: at(2999, 3383, 1, 0),
+                    }),
+                ),
+            ),
+        ),
+        // `item` anchors its option; the base sends 'Read' as written.
+        raw(itemOp('read', '^Pirate message$', 'Read', all(MSG, ran('read').none), R)),
+        use('chest', 'Chest key', 'Chest', [3219, 3396, 0, 1], 'Chest key', { unreachable: true }),
+        stage(
+            [started(ID), mainland],
+            talk('frank-rum', frank, rum.some, { ch: ['Ok thanks'] }),
+            op('take-rum', 'Crate', /Search/, [3010, 3206, 2], [ran('crate-rum').some, ran('door').some, rum.none], {
+                until: rum.some,
+                on: [3009, 3207],
+                ch: ['^No'],
+            }),
+            op('door', 'Door', /Open/, undefined, [ran('pay').some, ran('door').none], { on: [3012, 3204] }),
         ),
         // Boat back from Karamja.
-        gangplank('cross-back', 3031, 3217, v => lvl(v) === 1 && px(v) > 3000 && pz(v) < 3300),
-        talkTo(
-            'sail-back',
-            { npc: 'Customs officer', at: at(2956, 3146, 8) },
-            v => started(v) && karamja(v) && ran(v, 'pay'),
-            R,
-            { choices: ['Can I journey', 'Search away', '^Ok'], travels: true },
+        gangplank('cross-back', 3031, 3217, all(floor(1), posX.gt(3000), posZ.lt(3300))),
+        stage(
+            karamja,
+            talk('sail-back', who(/Customs officer/, [2956, 3146, 8]), [started(ID), ran('pay').some], {
+                ch: ['Can I journey', 'Search away', '^Ok'],
+                p: { travels: true },
+            }),
+            talk('pay', luthas, [ran('crate-banana').some, bananas.none, ran('pay').none], { ch: ['Thank you'] }),
+            use(
+                'crate-banana',
+                'Banana',
+                'Crate',
+                CRATE,
+                ['Banana', ran('crate-rum').some, any(bananas.ge(10), ran('crate-banana').some)],
+                { skip: 12 },
+            ),
+            TREES.map(([x, z]) =>
+                op(
+                    `bananas-${x}-${z}`,
+                    'Banana Tree',
+                    /Search/,
+                    [2911, 3162, 6],
+                    [ran('crate-rum').some, ran('crate-banana').none, bananas.lt(10), ran(`bananas-${x}-${z}`).lt(5)],
+                    { skip: 12, on: [x, z] },
+                ),
+            ),
+            use('crate-rum', 'Karamjan rum', 'Crate', CRATE, [rum.some, ran('luthas').some]),
+            buy('buy-rum', 'Zambo', { x: 2925, z: 3143 }, one('Karamjan rum'), [
+                ran('luthas').some,
+                rum.none,
+                ran('crate-rum').none,
+            ]),
+            talk('luthas', luthas, [started(ID), ran('luthas').none], { ch: ['Could you offer me employment'] }),
         ),
-        talkTo(
-            'pay',
-            luthas,
-            v => karamja(v) && ran(v, 'crate-banana') && v.inv('Banana') === 0 && v.runs('pay') === 0,
-            R,
-            { choices: ['Thank you'] },
-        ),
-        interactUse(
-            'crate-banana',
-            '^Banana$',
-            '^Crate$',
-            CRATE,
-            v =>
-                karamja(v) &&
-                has(v, 'Banana') &&
-                ran(v, 'crate-rum') &&
-                (v.inv('Banana') >= 10 || ran(v, 'crate-banana')),
-            { ...R, maxFails: 12 },
-        ),
-        ...TREES.map(([x, z]) => treePhase(x, z)),
-        interactUse(
-            'crate-rum',
-            '^Karamjan rum$',
-            '^Crate$',
-            CRATE,
-            v => karamja(v) && rum(v) > 0 && ran(v, 'luthas'),
-            R,
-        ),
-        buy(
-            'buy-rum',
-            'Zambo',
-            { x: 2925, z: 3143 },
-            one('Karamjan rum'),
-            v => karamja(v) && ran(v, 'luthas') && rum(v) === 0 && v.runs('crate-rum') === 0,
-            R,
-        ),
-        talkTo('luthas', luthas, v => started(v) && karamja(v) && v.runs('luthas') === 0, R, {
-            choices: ['Could you offer me employment'],
-        }),
         // Deck of Karamja after the first sailing.
-        gangplank('cross-out', 2956, 3144, v => lvl(v) === 1 && px(v) < 2990),
-        talkTo(
-            'sail-out',
-            { npc: 'Captain Tobias', at: at(3028, 3216, 3) },
-            v => started(v) && mainland(v) && ran(v, 'job') && v.runs('luthas') === 0,
-            R,
-            { choices: ['Yes please'], travels: true },
+        gangplank('cross-out', 2956, 3144, all(floor(1), posX.lt(2990))),
+        stage(
+            [started(ID), mainland],
+            talk('sail-out', who(/Captain Tobias/, [3028, 3216, 3]), [ran('job').some, ran('luthas').none], {
+                ch: ['Yes please'],
+                p: { travels: true },
+            }),
+            talk('job', who(/Wydin/, [3014, 3204, 3]), [ran('apron').some, ran('job').none], { ch: ['job'] }),
         ),
-        talkTo(
-            'job',
-            { npc: 'Wydin', at: at(3014, 3204, 3) },
-            v => started(v) && mainland(v) && ran(v, 'apron') && v.runs('job') === 0,
-            R,
-            { choices: ['job'] },
-        ),
-        wear('apron', ['White apron'], v => started(v) && has(v, 'White apron'), R),
-        talkTo('frank-start', frank, v => v.quest(ID) === 'none', R, { choices: ['in search of treasure'] }),
+        wear('apron', ['White apron'], [started(ID), 'White apron']),
+        talk('frank-start', frank, not(begun(ID)), { ch: ['in search of treasure'] }),
     ],
 });
