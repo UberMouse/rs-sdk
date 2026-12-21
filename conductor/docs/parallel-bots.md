@@ -296,6 +296,48 @@ runner all read those two keys, and the management port is derived from the web 
 instance has no hiscores or Grand Exchange state of the shared world, and its world is fresh: nothing a worker
 changes there carries over.
 
+## Shadow tick spike (instance 5)
+
+Instance 5 is reserved for the route runner's shadow lookahead (`conductor/docs/route-runner-design.md`, B). Start it
+with the tick length chosen below: `NODE_TICKRATE=<ms> setsid -f bash conductor/local/up.sh --instance 5 > /dev/null 2>&1`
+from the main checkout (up.sh passes `NODE_TICKRATE` to that instance's engine only).
+
+Measured 2026-12-22: worker `rrspike5` loaded from `lib:mining-iron-99`, `mining` of iron with `onFull: drop`,
+`--until ticks:3000` (100 ms) or `ticks:6000` (50 ms), about 5 minutes wall each, with the lite client, run-task and
+the probes under `nice -n 10`. Machine load was 7-14 (of 16 cores) throughout, so the numbers are pessimistic for a
+quieter machine.
+
+| NODE_TICKRATE | measured tickMs (run-task / gateway ticks over wall) | engine cycle p50 / p95 / max (ms) | cycle p95 / tick | run-task skipped ticks | state inter-arrival p50 / p95 / max (ms) | loadavg before / after (1 min) | forced logouts | verdict           |
+| ------------- | ---------------------------------------------------- | --------------------------------- | ---------------- | ---------------------- | ---------------------------------------- | ------------------------------ | -------------- | ----------------- |
+| 100           | 100 (tick counter: 99.99 ms/tick over 3049 ticks)    | 15 / 19 / 36                      | 19%              | 0 of 3001              | 105 / 115 / 154                          | 11.0 / 8.4                     | 0              | healthy           |
+| 50            | 50 (tick counter: 50.00 ms/tick over 6099 ticks)     | 16 / 21 / 39                      | 42%              | 0 of 6001              | 45 / 68 / 83                             | 9.8 / 7.4                      | 0              | not shown healthy |
+
+The env is honoured per instance: the measured tickMs follows `NODE_TICKRATE` (run-task reported `tickMs` 100 and 50).
+No state update was ever dropped by run-task (its `.ticks.ndjson.gz` has every tick, none skipped) and the engine's
+window reported `overBudget` 0 on both.
+
+**Chosen shadow tick: 100 ms.** At 50 ms the engine rule holds (cycle p95 21 ms is 42% of the tick, under 50%, but with
+max 39 ms of the 50), yet the run-task half of the rule cannot be shown to hold: state updates reach an observer
+with p95 68 ms (136% of the tick; at 100 ms 115 ms, 115%, so the lag is already about a tick wide at 100 and
+the lite client's per-tick push has little slack at 50), and the 50 ms run had one task-level fault ("mine failed:
+timed out waiting for ore from rock") that the 100 ms run did not (a single occurrence, not repeated, so it
+is a flag and not a finding). Below 50 ms is out (the lite client's TICK_MS is 20 ms, too coarse for it). The engine itself would take 50.
+
+How measured, and what could not be:
+
+- Engine cycle: the management port's `/tickstats` (`World.getTickStats`), polled every quarter tick, one sample per
+  engine tick (`last.cycle`, integer ms, so p50/p95 are exact to 1 ms); the engine logs no cycle line of its own, and
+  `/tickstats` itself only reports window avg/peak, so the percentiles are the sampled distribution.
+- Run-task per-tick processing time was NOT measured: neither the run log nor `.ticks.ndjson.gz` records a per-tick
+  timestamp or processing time. What was measured instead is that run-task saw every tick (0 skipped) and the state
+  inter-arrival at a read-only observer (`BotSDK` `observe` mode, `getStateReceivedAt` changes, sampled every 3 ms),
+  which is the stateAge a controller sees just before each new state, so "stateAge p95" in this table is that
+  inter-arrival p95 (the sawtooth 0..tick of a polled `getStateAge()` says nothing about lag). It folds the lite
+  client's push delay and the gateway, not run-task's own step time.
+- Forced logout: no "logged out" or "timeout" line in the instance's engine log across both runs, and the lite
+  client stayed up (one process) through each.
+- One repeat per tick length; with load at 7-14 the p95s move by a few ms between runs.
+
 ## Risks and open questions
 
 - **Shared world.** Workers share one world with the main account:
