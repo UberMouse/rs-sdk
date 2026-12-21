@@ -7,41 +7,57 @@
 // way out is Lumbridge Teleport (3 air, 1 earth, 1 law, Magic 31) cast with the staff in the pack.
 // Needs: Woodcutting 36, Crafting 31, Magic 31 with the runes, melee able to kill the Tree Spirit (Att 90 Def 80 Str 95 HP 85),
 // swordfish in separate slots, a bronze axe and a knife, nothing worn.
-import { phase, type PlanView } from '@conductor/lib/plan';
-import { at, combine, F, locOp, openLoc, talkTo, tile, wear } from '@conductor/plans/lib/phases';
-import { questPlan } from '@conductor/plans/lib/quest-plan';
-import { box, has, lvl, nearNpc, px, pz, saidLine as said, started as questStarted } from '@conductor/plans/lib/view';
-import combat from '@conductor/tasks/combat';
-import items from '@conductor/tasks/items';
+import { type PlanView } from '@conductor/lib/plan';
+import {
+    all,
+    drop,
+    fight,
+    finished,
+    floor,
+    held,
+    inBox,
+    mix,
+    not,
+    op,
+    open,
+    posX,
+    posZ,
+    questSteps,
+    saidLine,
+    stage,
+    started,
+    talk,
+    task,
+    wear,
+    who,
+    worn,
+} from '@conductor/plans/lib/quest-steps';
+import { nearNpc } from '@conductor/plans/lib/view';
 import teleport from '@conductor/tasks/teleport';
 
 const ID = 'zanaris';
 
 const AXE = /^(bronze|iron|steel|black|mithril|adamant|rune) axe$/i;
-const hasAxe = (v: PlanView) => has(v, AXE);
-const wornStaff = (v: PlanView) => v.state.equipment.some(i => /^dramen staff$/i.test(i.name));
-const hasStaff = (v: PlanView) => has(v, 'Dramen staff');
-const hasBranch = (v: PlanView) => has(v, 'Dramen branch');
-const started = (v: PlanView) => questStarted(v, ID);
-const done = (v: PlanView) => v.questDone(ID);
+const hasAxe = held(AXE);
+const wornStaff = worn(/^dramen staff$/i);
+const STAFF = 'Dramen staff';
+const BRANCH = 'Dramen branch';
 
-const inDungeon = (v: PlanView) => pz(v) >= 9700 && pz(v) < 9900 && px(v) >= 2800 && px(v) <= 2900;
-const onEntrana = (v: PlanView) => box(v, 2816, 2885, 3328, 3412);
-const onDeck = (v: PlanView) => onEntrana(v) && lvl(v) === 1 && px(v) <= 2840 && pz(v) <= 3336;
-const mainland = (v: PlanView) => !inDungeon(v) && !onEntrana(v) && px(v) < 3300 && pz(v) < 3600;
+const inDungeon = all(posZ.ge(9700), posZ.lt(9900), posX.ge(2800), posX.le(2900));
+const onEntrana = inBox(2816, 2885, 3328, 3412);
+const onDeck = all(onEntrana, floor(1), posX.le(2840), posZ.le(3336));
+const mainland = all(not(inDungeon), not(onEntrana), posX.lt(3300), posZ.lt(3600));
 
 // Dialog markers.
-const spoken = (v: PlanView) =>
-    said(v, /Dramenwood staffs|ship from Port Sarim|magically disappears|ending up in the shed/i);
-const spiritDead = (v: PlanView) => said(v, /Tree Spirit defeated|now chop the tree/i);
+const spoken = saidLine(/Dramenwood staffs|ship from Port Sarim|magically disappears|ending up in the shed/i);
+const spiritDead = saidLine(/Tree Spirit defeated|now chop the tree/i);
 const spiritNear = (v: PlanView) => nearNpc(v, /^Tree spirit$/i);
+const shamusNear = (v: PlanView) => nearNpc(v, /^Shamus$/i);
 
 const TREE = { x: 2860, z: 9738 };
 const SWAMP = { x: 3148, z: 3203 };
-const M2 = { maxFails: 2 };
-const M3 = { maxFails: 3 };
 
-export default questPlan(ID, {
+export default questSteps(ID, {
     name: 'lost-city',
     description:
         'Lost City to done: Warrior at the swamp camp, leprechaun tree, Shamus, drop the axe, ship to Entrana, cave monk ladder, zombie axe, Dramen tree and Tree Spirit, branch, staff, Lumbridge Teleport, wear the staff, shed door.',
@@ -49,6 +65,7 @@ export default questPlan(ID, {
         'Woodcutting 36, Crafting 31, Magic 31': v =>
             v.level('Woodcutting') >= 36 && v.level('Crafting') >= 31 && v.level('Magic') >= 31,
     },
+    fails: { max: 3 },
     // The quest tab, the story markers and the Dramen items; chopping and walking cycles do not count.
     progress: v =>
         [
@@ -56,121 +73,68 @@ export default questPlan(ID, {
             spoken(v) ? 'spoken' : '',
             inDungeon(v) ? 'dungeon' : '',
             spiritDead(v) ? 'spirit' : '',
-            hasBranch(v) ? 'branch' : '',
-            hasStaff(v) || wornStaff(v) ? 'staff' : '',
+            held(BRANCH)(v) ? 'branch' : '',
+            held(STAFF)(v) || wornStaff(v) ? 'staff' : '',
         ].join('|'),
-    phases: [
+    steps: [
         // --- the end: staff on, through the shed door ---
-        openLoc('enter-shed', '^Door$', at(3202, 3171), v => wornStaff(v) && mainland(v), M3, tile(3202, 3169)),
-        wear('wear-staff', ['Dramen staff'], v => hasStaff(v) && !wornStaff(v) && mainland(v), M2),
+        open('enter-shed', 'Door', [3202, 3171], [wornStaff, mainland], { on: [3202, 3169] }),
+        wear('wear-staff', [STAFF], [STAFF, not(wornStaff), mainland], { max: 2 }),
         // The only way out of the dungeon. A cast sent in the tick after the carve was once dropped with nothing spent; the next try
         // is allowed while a law rune is held (the cast moves the bot out of the dungeon, so a success is never repeated).
-        phase(
-            teleport,
-            { spell: 'lumbridge' },
-            { name: 'tele-out', when: v => inDungeon(v) && hasStaff(v) && has(v, 'Law rune'), ...F(3) },
-        ),
-        combine('carve', { use: '^Knife$', on: '^Dramen branch$', product: 'Dramen staff' }, v => hasBranch(v), {
-            obtains: ['Dramen staff'],
-            ...M2,
-        }),
-        // --- the tree: fight the spirit it raises, then cut the branch ---
-        phase(
-            combat,
-            {
-                target: 'Tree spirit',
-                skill: 'Strength',
-                allowMaxed: true,
-                area: { x: TREE.x, z: TREE.z, radius: 8 },
-                food: ['Swordfish'],
-                eatBelow: 0.5,
-                maxLevelGap: 60,
-            },
-            {
-                name: 'spirit',
-                when: v => inDungeon(v) && spiritNear(v) && !spiritDead(v),
-                until: v => spiritDead(v),
-                ...M2,
-            },
-        ),
-        locOp(
-            'chop-dramen',
-            '^Dramen tree$',
-            '^Chop',
-            at(TREE.x, TREE.z, 2),
-            v => inDungeon(v) && hasAxe(v) && !hasBranch(v) && !hasStaff(v),
-            F(6),
-        ),
-        // The axe comes off the Entrana zombies.
-        phase(
-            combat,
-            {
-                target: 'Zombie',
-                skill: 'Strength',
-                allowMaxed: true,
-                area: { x: 2845, z: 9761, radius: 14 },
-                food: ['Swordfish'],
-                loot: ['Bronze axe', 'Iron axe'],
-                maxLevelGap: 60,
-            },
-            {
-                name: 'get-axe',
-                when: v => inDungeon(v) && !hasAxe(v) && !hasBranch(v) && !hasStaff(v),
-                until: v => hasAxe(v),
-                ...M3,
-            },
+        task('tele-out', teleport, { spell: 'lumbridge' }, [inDungeon, STAFF, 'Law rune'], { skip: 3 }),
+        mix('carve', 'Knife', BRANCH, /Dramen staff/, BRANCH, { obtains: [STAFF], max: 2 }),
+        stage(
+            inDungeon,
+            // --- the tree: fight the spirit it raises, then cut the branch ---
+            fight('spirit', 'Tree spirit', [TREE.x, TREE.z, 8], [spiritNear, not(spiritDead)], {
+                p: { skill: 'Strength', allowMaxed: true, food: ['Swordfish'], eatBelow: 0.5, maxLevelGap: 60 },
+                until: spiritDead,
+                max: 2,
+            }),
+            op('chop-dramen', 'Dramen tree', '^Chop', [TREE.x, TREE.z, 2], [hasAxe, `!${BRANCH}`, `!${STAFF}`], {
+                skip: 6,
+            }),
+            // The axe comes off the Entrana zombies.
+            fight('get-axe', 'Zombie', [2845, 9761, 14], [not(hasAxe), `!${BRANCH}`, `!${STAFF}`], {
+                p: {
+                    skill: 'Strength',
+                    allowMaxed: true,
+                    food: ['Swordfish'],
+                    loot: ['Bronze axe', 'Iron axe'],
+                    maxLevelGap: 60,
+                },
+                until: hasAxe,
+            }),
         ),
         // --- Entrana surface: the cave monk's ladder (one way) ---
-        talkTo(
-            'ladder',
-            { npc: '^Cave monk$', at: at(2822, 3374, 2) },
-            v => onEntrana(v) && lvl(v) === 0 && !hasStaff(v) && !hasBranch(v),
-            M2,
-            { choices: ['risk'] },
-        ),
-        locOp('off-deck', '^Gangplank$', 'Cross', undefined, v => onDeck(v), M3, { tile: tile(2834, 3333, 1) }),
-        // --- the mainland: ship out once Shamus has spoken and the axe is gone ---
-        talkTo(
-            'board',
-            { npc: 'Monk of Entrana', at: at(3047, 3236, 2) },
-            v => mainland(v) && started(v) && spoken(v) && !hasAxe(v) && !hasStaff(v) && !hasBranch(v),
-            M3,
-            { choices: ['Yes, okay'], travels: true },
-        ),
-        phase(
-            items,
-            { drop: [{ item: '^Bronze axe$', count: 1 }] },
-            { name: 'drop-axe', when: v => mainland(v) && started(v) && spoken(v) && has(v, 'Bronze axe'), ...M2 },
-        ),
-        // --- the swamp: Warrior, the leprechaun tree, Shamus ---
-        talkTo(
-            'shamus',
-            { npc: '^Shamus$' },
-            v => mainland(v) && started(v) && !spoken(v) && nearNpc(v, /^Shamus$/i),
-            M3,
-            { choices: ['How does it fit'] },
-        ),
-        locOp(
-            'chop-leprechaun',
-            '^Tree$',
-            '^Chop$',
-            at(SWAMP.x, SWAMP.z, 12),
-            v => mainland(v) && started(v) && !spoken(v) && hasAxe(v) && !nearNpc(v, /^Shamus$/i),
-            F(3),
-        ),
-        talkTo(
-            'start',
-            { npc: '^Warrior$', at: at(SWAMP.x, SWAMP.z, 6) },
-            v => mainland(v) && !started(v) && !done(v),
-            M3,
-            {
-                choices: [
-                    'What are you camped here for',
-                    "Who's Zanaris",
-                    "If it's hidden",
-                    "Looks like you don't know",
-                ],
-            },
+        talk('ladder', who('Cave monk', [2822, 3374, 2]), [onEntrana, floor(0), `!${STAFF}`, `!${BRANCH}`], {
+            ch: ['risk'],
+            max: 2,
+        }),
+        op('off-deck', 'Gangplank', /Cross/, undefined, onDeck, { on: [2834, 3333, 1] }),
+        stage(
+            mainland,
+            // --- the mainland: ship out once Shamus has spoken and the axe is gone ---
+            stage(
+                [started(ID), spoken],
+                talk('board', who(/Monk of Entrana/, [3047, 3236, 2]), [not(hasAxe), `!${STAFF}`, `!${BRANCH}`], {
+                    ch: ['Yes, okay'],
+                    p: { travels: true },
+                }),
+                drop('drop-axe', [{ item: 'Bronze axe', count: 1 }], 'Bronze axe', { max: 2 }),
+            ),
+            // --- the swamp: Warrior, the leprechaun tree, Shamus ---
+            stage(
+                [started(ID), not(spoken)],
+                talk('shamus', { npc: '^Shamus$' }, shamusNear, { ch: ['How does it fit'] }),
+                op('chop-leprechaun', 'Tree', '^Chop$', [SWAMP.x, SWAMP.z, 12], [hasAxe, not(shamusNear)], {
+                    skip: 3,
+                }),
+            ),
+            talk('start', who('Warrior', [SWAMP.x, SWAMP.z, 6]), [not(started(ID)), not(finished(ID))], {
+                ch: ['What are you camped here for', "Who's Zanaris", "If it's hidden", "Looks like you don't know"],
+            }),
         ),
     ],
 });
