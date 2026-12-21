@@ -395,8 +395,7 @@ What a record can say, beyond a gather and a sink (the code is the reference; ea
   (max hit, the npcs that hunt and up to which combat level, the target's retreat, which the floor leaves out) and
   `areaHazard` feed `methodHazard` and `bestMethods`' `aggressive` filter. A weapon's style table picks the kind: a bow, crossbow or thrown weapon shoots (the ammo is the kill's `consumes`, one per shot, none picked up), and a `spell` param casts a combat spell instead (a staff's element rune is free; the spell's own XP is paid per cast). Left out: the ammo's `levelrequire` against the bow's, spell freezes and stat drains, the gauntlets of chaos.
 - **The food gate.** A kill eats food only once its npc has a record in `CALIBRATIONS` (`methods.ts`): worker runs whose
-  damage and fight ticks a kill agree with `killFigures` within `CALIBRATION_TOLERANCE` (25%), from
-  `conductor/test/integration/smoke/combat-calibration.itest.ts` and `conductor/tools/combat-ledger.ts`. Until then it
+  damage and fight ticks a kill agree with `killFigures` within `CALIBRATION_TOLERANCE` (25%) (the recording harness was retired in refactor r5). Until then it
   eats nothing, its trips end on a full inventory, and where the npc can hit its page says Food/hr uncalibrated: its XP/hr
   leaves out food trips. `test/combat-method.real.test.ts` holds each record to the model.
 - **Worn items** are `Profile.worn` (obj config names: a staff of fire, a ring of forging), which a family reads;

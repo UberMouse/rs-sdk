@@ -102,8 +102,7 @@ export interface Measured {
  * Worker runs against one npc, their measured figures per kill beside the model's at the runs' profile
  * (model/method.ts killFigures). A record opens the food gate for its npc (CALIBRATED_NPCS): its kills eat the
  * method's food. It is written only when its damage and fight ticks agree within CALIBRATION_TOLERANCE, and
- * test/combat-method.real.test.ts holds them there. The runs are the calibration smoke's
- * (conductor/test/integration/smoke/combat-calibration.itest.ts), measured with conductor/tools/combat-ledger.ts.
+ * test/combat-method.real.test.ts holds them there.
  */
 export interface Calibration {
     /** The npc config. */
@@ -120,7 +119,7 @@ export interface Calibration {
     food: string;
     loot: Loot;
     /**
-     * The runs' kills (combat-ledger.ts perKill, its interrupted kills left out): per kill the mean and its standard
+     * The runs' kills (its interrupted kills left out): per kill the mean and its standard
      * error of the HP the npc's hitsplats took, the fight ticks (first swing to killing swing), the whole kill's ticks
      * (killing swing to killing swing) and the gap between (killing swing to the next kill's first swing).
      */

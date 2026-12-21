@@ -386,8 +386,7 @@ Prayer (by burying). Where it differs from phase 3b:
   pages say Food/hr uncalibrated where the npc can hit (the chicken's max hit is 0). A record is written when `killFigures` (`model/method.ts`) at the runs' profile is
   within `CALIBRATION_TOLERANCE` (25%) of the runs' damage and fight ticks a kill (first swing to killing swing);
   the whole kill's ticks and the gap between kills are reported only, as the gap is the combat task's overhead, not the
-  floor's (the user's decision of 2026-10-23). The runs are `conductor/test/integration/smoke/combat-calibration.itest.ts`,
-  measured with `conductor/tools/combat-ledger.ts`. The hill giant is calibrated (72 kills: damage 7.99 measured
+  floor's (the user's decision of 2026-10-23). The runs' harness (a combat-calibration smoke and its kill ledger) was retired in refactor r5. The hill giant is calibrated (72 kills: damage 7.99 measured
   against 6.69 modelled, fight 25.9 ticks against 23.0; the gap 16.4 against 7.5 is a `conductor/roadmap.md` Review
   follow-up); the moss giant and the chicken are not.
 - **Pages.** `wiki/training/` gained Attack, Strength, Defence, Hitpoints and Prayer, each rated on its own style, with
