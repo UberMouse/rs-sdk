@@ -169,7 +169,9 @@ describe('lowrate and crowded', () => {
 
     test('the line matches the monitor grep once its names are added', () => {
         const line = `WATCHDOG conductor4 lowrate prayer-99 ${at(slowed(alone), 52_000).find(f => f.signal === 'lowrate')!.evidence}`;
-        expect(line).toMatch(/^WATCHDOG \S+ (loop|stall|idle|overrun|starved|detour|lowrate|crowded) \S+ .+$/);
+        expect(line).toMatch(
+            /^WATCHDOG \S+ (loop|stall|idle|overrun|starved|detour|lowrate|crowded|visible-not-taken) \S+ .+$/,
+        );
         expect(RATE_MIN_PCT).toBe(70);
     });
 

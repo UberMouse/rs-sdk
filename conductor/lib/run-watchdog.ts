@@ -2,7 +2,7 @@
 // clock, no files; `now` is a time on the logs' own clock (events carry wall-clock `t` in ms), so a finished log
 // can be checked as of any moment of it. conductor/tools/watchdog.ts reads the files and prints the findings.
 //
-// Six signals, each a way a run can be busy and still not get anywhere:
+// Seven signals, each a way a run can be busy and still not get anywhere:
 //   loop     the last phase runs repeat a cycle of at most LOOP_MAX_PERIOD phases, LOOP_MIN_REPEATS times, over at
 //            least LOOP_MIN_MS, and the plan's progress did not move over them
 //   stall    the plan's progress has not moved for STALL_MS, or for FAST_STALL_MS while the running phase has run that
@@ -17,6 +17,10 @@
 //   detour   the running travel or bank phase's leg is a detour (lib/detour.ts): it projects over DETOUR_RATIO times the
 //            shortest route from where it started, or the route itself is LONG_LEG_TICKS of game time. Measured in game
 //            ticks from the `tick` and `pos` of the phase-start and progress events; a log without them has no signal
+//   visible-not-taken  the running phase wants a ground item (its `loot` or `items`) that lay reachable within a tile of
+//            the bot for LOOT_MIN_SAMPLES ticks with none of it entering the pack (lib/loot-watch.ts): a skipped
+//            pickup the progress signals cannot see, as combat loot left behind with a full pack. Read from the
+//            phase's tick recording, so a log without one has no signal
 //
 // Progress is a signature read at every plan selection: the `select` event's `progress` (PlanDef.progress) or, for
 // a plan that declares none, what its `until` read (`planReads`). A signature not seen at an earlier selection is a
@@ -35,6 +39,7 @@ import {
 } from './detour';
 import { type Sleep, sleptBetween } from './awake-clock';
 import { starvedFinding } from './run-efficiency';
+import { lootFinding, type LootSamples } from './loot-watch';
 import { type MethodRate, rateFindings } from './run-rate';
 import { parseNdjson as parseLog } from './run-logs';
 import { gameMs, logTickMs, wallMs } from './tick-rate';
@@ -63,7 +68,17 @@ export const OVERRUN_MIN_RUNS = 3;
 /** Tasks that wait on purpose: their phase can sit unchanged for as long as its `until` takes. */
 const WAITING_TASKS = new Set(['wait']);
 
-export const SIGNALS = ['loop', 'stall', 'idle', 'overrun', 'starved', 'detour', 'lowrate', 'crowded'] as const;
+export const SIGNALS = [
+    'loop',
+    'stall',
+    'idle',
+    'overrun',
+    'starved',
+    'detour',
+    'lowrate',
+    'crowded',
+    'visible-not-taken',
+] as const;
 export type Signal = (typeof SIGNALS)[number];
 
 export interface Finding {
@@ -104,6 +119,8 @@ export interface WatchdogInput {
     estimate?: LegEstimator;
     /** The measured rate of the plan's method (lib/run-rate.ts); without one the rate signals stay off. */
     methodRate?: MethodRate;
+    /** The running phase's wanted ground items per tick (lib/loot-watch.ts); without them the `visible-not-taken` signal stays off. */
+    loot?: LootSamples;
     now: number;
 }
 
@@ -512,6 +529,13 @@ export function check(input: WatchdogInput): Finding[] {
                 phaseEvents,
             }),
         );
+        const lootStall = lootFinding(
+            plan,
+            { name: phaseName, task: tasks.get(phaseName) ?? '?', runId: String(running.runId) },
+            input.loot,
+            now,
+        );
+        if (lootStall) findings.push(lootStall);
     }
     const starved = starvedFinding(events, plan);
     if (starved) findings.push(starved);

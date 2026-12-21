@@ -3,7 +3,7 @@
 //   bun conductor/tools/watchdog.ts <bot>... [--watch [--interval <s>]] [--json] [--root <checkout>]
 //
 // Prints one line per finding, nothing when every run is healthy:
-//   WATCHDOG <bot> <loop|stall|idle|overrun|starved|detour|lowrate|crowded> <plan> <evidence>
+//   WATCHDOG <bot> <loop|stall|idle|overrun|starved|detour|lowrate|crowded|visible-not-taken> <plan> <evidence>
 // `--watch` checks every --interval seconds (default 60) and prints only findings it has not printed yet, so a
 // `Monitor` on it wakes the conductor on each new one. `--json` prints the findings with their detail as one JSON
 // object per check. `--exit-on-finding` (with --watch) prints the first findings with an evidence block (the logs'
@@ -55,6 +55,7 @@ import {
 } from '../lib/run-watchdog';
 import { digestHead, loadHistory as loadRunHistory, readEvents } from '../lib/live-watchdog';
 import { accountOfPack, legEstimator, type LegEstimator } from '../lib/detour';
+import { loadLootSamples } from '../lib/loot-watch';
 import { digest } from '../lib/run-efficiency';
 import { startRateOf as rateOf } from '../lib/method-rate';
 import { PLAN_LOG, readCmdline } from '../lib/run-logs';
@@ -228,7 +229,7 @@ function checkBot(bot: string, history: () => HistoryEntry[]): Checked | null {
         events: planRun.events,
         estimate: estimateFor(planRun.events),
         ...rateOf(planRun.events),
-        ...(phaseFile && { phaseEvents: read(phaseFile) }),
+        ...(phaseFile && { phaseEvents: read(phaseFile), loot: loadLootSamples(phaseFile) }),
         planFile: planRun.file,
         history: history(),
         now: Date.now(),

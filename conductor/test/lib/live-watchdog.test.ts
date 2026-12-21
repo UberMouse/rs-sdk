@@ -2,6 +2,8 @@ import { describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { gzipSync } from 'node:zlib';
+import { resetLootCache } from '../../lib/loot-watch';
 import { loadHistory, startLiveWatchdog } from '../../lib/live-watchdog';
 import { check, parseNdjson, SIGNALS } from '../../lib/run-watchdog';
 
@@ -10,7 +12,7 @@ const WATERFALL = '2026-12-20T03-34-22-087Z-plan-waterfall-quest.ndjson';
 const events = parseNdjson(readFileSync(join(import.meta.dir, '../fixtures/watchdog', WATERFALL), 'utf8')).filter(
     e => e.type !== 'result' && e.type !== 'source',
 );
-const LINE = /^WATCHDOG \S+ (loop|stall|idle|overrun|starved|detour) \S+ .+$/;
+const LINE = /^WATCHDOG \S+ (loop|stall|idle|overrun|starved|detour|visible-not-taken) \S+ .+$/;
 
 /** A runs root holding `bot`'s plan log with these events; returns the plan log's path. */
 function setup(evs = events) {
@@ -158,5 +160,49 @@ describe('the in-process run watchdog', () => {
         const cache = new Map();
         loadHistory(root, cache);
         expect(cache.size).toBe(1);
+    });
+
+    test("feeds the running phase's recording to the visible-not-taken signal", () => {
+        resetLootCache();
+        const T = 1_000_000;
+        const root = mkdtempSync(join(tmpdir(), 'live-watchdog-loot-'));
+        mkdirSync(join(root, 'botx'), { recursive: true });
+        const planFile = join(root, 'botx', 'plan.ndjson');
+        const phaseLog = join(root, 'botx', 'phase.ndjson');
+        const evs = [
+            { t: T - 5000, type: 'start', plan: 'imp-catcher', phases: [{ phase: 'imps', task: 'combat' }] },
+            { t: T - 4000, type: 'phase-start', phase: 'imps', runId: 'r1', logFile: phaseLog },
+        ];
+        writeFileSync(planFile, evs.map(e => JSON.stringify(e)).join('\n') + '\n');
+        writeFileSync(phaseLog, '');
+        const states = Array.from({ length: 40 }, (_, i) => ({
+            k: 'p',
+            d: {
+                tick: i,
+                inventory: [],
+                groundItems: [{ id: 1, name: 'Yellow bead', count: 1, x: 5, z: 6, distance: 0, reachable: true }],
+            },
+        }));
+        const lines = [{ k: 'h', v: 1, run: { task: 'combat', params: { loot: ['Yellow bead'] } }, at: T }, ...states];
+        writeFileSync(
+            join(root, 'botx', 'phase.ticks.ndjson.gz'),
+            gzipSync(lines.map(l => JSON.stringify(l)).join('\n') + '\n'),
+        );
+        const printed: string[] = [];
+        const wd = startLiveWatchdog({
+            bot: 'botx',
+            planFile,
+            runsRoot: root,
+            print: l => printed.push(l),
+            log: () => {},
+            now: () => T + 40 * 400,
+        });
+        wd.tick();
+        wd.finish();
+        expect(
+            printed.some(l =>
+                l.startsWith('WATCHDOG botx visible-not-taken imp-catcher imps (combat) wants Yellow bead'),
+            ),
+        ).toBe(true);
     });
 });

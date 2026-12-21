@@ -4,6 +4,7 @@
 // reads the files.
 import { check, lastPhaseEvent, type HistoryEntry, type LogEvent, type Signal } from '../../lib/run-watchdog';
 import { basename } from 'node:path';
+import type { LootSamples } from '../../lib/loot-watch';
 import type { LegEstimator } from '../../lib/detour';
 import { ALARM_VERDICTS } from '../../lib/journal';
 
@@ -31,6 +32,8 @@ export interface ReplayInput {
     /** A phase's task log by its `logFile` path; undefined when it is missing. */
     phaseLog(file: string): LogEvent[] | undefined;
     planFile: string;
+    /** A phase's wanted ground items per tick by its `logFile` path (lib/loot-watch.ts); undefined when it has no recording. */
+    lootOf?(file: string): LootSamples | undefined;
     /** Finished phase runs of the plan logs that ended before this one began. */
     history: HistoryEntry[];
     /** The detour signal's route estimator, given the pack of the latest selection. */
@@ -50,6 +53,7 @@ export function replayRun(input: ReplayInput): ReplayedRun | null {
         const before = events.filter(e => e.t <= now);
         const last = lastPhaseEvent(before);
         const phaseEvents = last?.type === 'phase-start' ? input.phaseLog(String(last.logFile)) : undefined;
+        const loot = last?.type === 'phase-start' ? input.lootOf?.(String(last.logFile)) : undefined;
         const pack = (before.findLast(e => e.type === 'select' && e.inventory)?.inventory ?? {}) as Record<
             string,
             number
@@ -57,6 +61,7 @@ export function replayRun(input: ReplayInput): ReplayedRun | null {
         for (const f of check({
             events,
             ...(phaseEvents && { phaseEvents }),
+            ...(loot && { loot }),
             planFile: input.planFile,
             history: input.history,
             ...(input.estimate && { estimate: input.estimate(pack) }),

@@ -309,7 +309,7 @@ own process. A `--watch` run keeps a pidfile `conductor/runs/<bot>/.watchdog-<na
 `bun conductor/tools/watchdog.ts <bot>... [--watch [--interval <s>] [--exit-on-finding]] [--ignore <signal>]...
 [--since-last] [--json]` reads a live plan run's logs (read-only) and prints `WATCHDOG <bot> <signal> <plan>
 <evidence>` for a run that is busy but not getting anywhere, nothing when healthy. Every line matches
-`^WATCHDOG \S+ (loop|stall|idle|overrun|starved|detour|lowrate|crowded) \S+ .+$`. The signals (thresholds in `lib/run-watchdog.ts`):
+`^WATCHDOG \S+ (loop|stall|idle|overrun|starved|detour|lowrate|crowded|visible-not-taken) \S+ .+$`. The signals (thresholds in `lib/run-watchdog.ts`):
 
 - **loop**: the last phase runs repeat a cycle of at most 4 phases, 3 times over at least 2 minutes, with the
   plan's progress unmoved. The waterfall run's fish/bank loop fires at the third cycle.
@@ -334,6 +334,10 @@ v.inv('Law rune') > 0`, a Slayer task done) reads the same until it is met, so a
   watched: seed one after a goal (`stats.ts --methods`).
 - **crowded**: with `lowrate`, another player (the progress events' `players`, within 10 tiles) stood near the bot in at
   least half the samples of both windows. Names who: a worker or a bot sharing the spot.
+- **visible-not-taken** (`lib/loot-watch.ts`): a wanted ground item (combat's `loot` minus its `ammo`, a pickup
+  phase's `items`) lay reachable within 1 tile of the bot for 20 ticks with none of its name entering the pack, and
+  the bot not in combat. Read from the phase's `.ticks.ndjson.gz`, once per phase run, silent for a phase with no
+  recording, and late live because only finished 256 KiB chunks are readable.
 - **detour** (`lib/detour.ts`, L2 of `docs/setup-quality.md`): the running `travel` or `bank` phase's leg, measured in
   game ticks (`tick` and `pos` on the phase-start and progress events), not wall time. The projection is the ticks
   spent plus the walker planner's estimate from where the bot stands (`lib/detour.ts`, at the bot's own levels
