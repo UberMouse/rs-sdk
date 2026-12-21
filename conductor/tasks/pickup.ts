@@ -227,6 +227,8 @@ export default defineTask({
         return refuseArea(ctx.params.area);
     },
     allowWilderness: params => params.wilderness,
+    // Monsters that hunt the bot while it takes the spawn must not refuse the start (players still fail `attacked` in the steps).
+    startInCombat: params => params.wilderness || params.ignoreAttackers,
 
     steps: [
         {

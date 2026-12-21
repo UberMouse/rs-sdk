@@ -16,7 +16,8 @@ const hobgoblins = { x: 2908, z: 3288, radius: 22 };
 const snapeSpawns = { x: 2906, z: 3296, radius: 4 };
 const faladorBank = place('bank:falador-west-bank').area(4);
 const FOOD = 'Swordfish';
-const MIN_FOOD = 2;
+/** Hobgoblins take a 99-hp bot to about 48 hp every ~60 s: 5 Swordfish last a leg or two. */
+const MIN_FOOD = 5;
 const PACK_FREE = 28 - MIN_FOOD;
 const SNAPE = 100;
 /**
@@ -62,7 +63,7 @@ export default definePlan({
                 when: v =>
                     atBank(v) &&
                     (v.free + Math.max(0, food(v) - MIN_FOOD) < PACK_FREE ||
-                        food(v) < MIN_FOOD ||
+                        (food(v) < MIN_FOOD && (v.bank(FOOD) ?? 1) > 0) ||
                         v.runs('bank') === 0),
             },
         ),
@@ -101,6 +102,8 @@ export default definePlan({
                 name: 'fight',
                 when: v => atHobgoblins(v) && food(v) >= 1 && !packFull(v),
                 until: legDone,
+                // A fight that fails with the food gone (the guard ate the last) goes on to the bank trip, not the end of the plan.
+                onFail: 'continue',
             },
         ),
         phase(

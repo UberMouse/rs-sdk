@@ -273,7 +273,7 @@ describe('herblore-supplies', () => {
     const bankSpot = { x: 2947, z: 3368 };
     const camp = { x: 2908, z: 3290 };
     test('at the bank with food it goes to the Hobgoblins', () => {
-        expect(first(supplies, view({ ...bankSpot, inv: { Swordfish: 2 }, free: 26, last: 'bank' }))).toBe(
+        expect(first(supplies, view({ ...bankSpot, inv: { Swordfish: 5 }, free: 23, last: 'bank' }))).toBe(
             'to-hobgoblins',
         );
     });
@@ -289,6 +289,12 @@ describe('herblore-supplies', () => {
         const held = { Swordfish: 2, 'Limpwurt root': 1, 'Snape grass': 3 };
         expect(first(supplies, view({ ...camp, inv: held, last: 'grass' }))).toBe('fight');
         expect(first(supplies, view({ ...camp, inv: { ...held, 'Limpwurt root': 2 }, last: 'fight' }))).toBe('grass');
+    });
+
+    test('a fight that failed with the food eaten goes to the bank, and the fight carries onFail continue', () => {
+        const v = view({ ...camp, inv: {}, free: 28, last: 'fight', lastStatus: 'failed' });
+        expect(first(supplies, v)).toBe('to-bank');
+        expect(supplies.phases.find(p => p.name === 'fight')!.onFail).toBe('continue');
     });
 
     test('a full pack goes to the bank', () => {

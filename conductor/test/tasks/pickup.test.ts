@@ -345,6 +345,17 @@ describe('pickup: the underground Wilderness', () => {
         expect(r.sends).toEqual(["take Red spiders' eggs"]);
     });
 
+    test('starts while a monster is hitting the bot (wilderness), but not without the opt-in', async () => {
+        const hit = dungeon.player({ inCombat: true });
+        const on = await simulate(pickup, { params, timeline: hit.series(3, (w, i) => (i >= 2 ? got.tick(i) : w)) });
+        expect(on.result.status).toBe('done');
+        const off = await simulate(pickup, {
+            params: { ...PARAMS, area: AREA },
+            timeline: spawn.player({ inCombat: true }).series(2),
+        });
+        expect(off.result.status).not.toBe('done');
+    });
+
     test('refuses without food', async () => {
         const r = await simulate(pickup, { params, timeline: world().player({ at: EGGS }).series(1) });
         expect(r.result.reason).toBe('preflight: a Wilderness pickup needs 1 food (minFood), bot has 0');
