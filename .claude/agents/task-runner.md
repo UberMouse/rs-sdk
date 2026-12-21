@@ -381,8 +381,9 @@ bun conductor/run-task.ts <bot> --route <name> --until ticks:<route budget left>
   `stop.kind`:
   - `complete`: report.
   - `failed`, `stuck`, `prep-failed`: debug the leg (below). **World**: fix it with a draft of the
-    leg's plan, run as a plan (`--plan <draft>`, its `until` the leg's `until`) until the leg's
-    `until` holds, mark the draft `promote`, then rerun the route, which skips the met leg. A
+    leg's plan, run as a plan (`--plan <draft>`). Keep the plan's own `until` (use the leg's only if
+    the plan has none: the leg's can hold before the plan has finished) and check the leg's `until`
+    afterwards. Mark the draft `promote`, then rerun the route, which skips the met leg. A
     transient world cause (a spot another bot held, a respawn wait) that is gone: rerun the route.
     **Script**: return.
   - `requires-unmet`, `leg-incomplete`: return (the route file or a plan's end is wrong, the
