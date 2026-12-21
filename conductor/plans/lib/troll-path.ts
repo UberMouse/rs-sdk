@@ -41,22 +41,25 @@ const rocks = (name: string, tile: [number, number], from: [number, number] | un
  */
 export const pathNorth = (
     going: Cond,
-    on: { rocks?: Cond; stile?: Cond; toStile?: Cond; atHut?: Step[] } = {},
+    when: { rocks?: Cond; stile?: Cond; toStile?: Cond; atHut?: Step[] } = {},
 ): Step[] => [
-    ...rocks('rocks-1', [2857, 3612], [2857, 3610], [on.rocks ?? going, inBox(2850, Infinity, 3606, 3611, 0)]),
+    ...rocks('rocks-1', [2857, 3612], [2857, 3610], [when.rocks ?? going, inBox(2850, Infinity, 3606, 3611, 0)]),
     go('path-forth', { x: 2857, z: 3609 }, [going, northSide, posZ.lt(3606)], {
         tol: 1,
         p: { waypoints: SECRET_PATH.slice(1) },
     }),
-    ...(on.atHut ?? []),
-    op('stile', 'Stile', 'Climb-over', [2817, 3561, 1], [on.stile ?? going, surface, posX.lt(2830), posZ.lt(3563)]),
-    go('to-stile', { x: 2817, z: 3561 }, [on.toStile ?? going, surface, posX.ge(2830), posZ.lt(3580)], {
+    ...(when.atHut ?? []),
+    op('stile', 'Stile', 'Climb-over', [2817, 3561, 1], [when.stile ?? going, surface, posX.lt(2830), posZ.lt(3563)]),
+    go('to-stile', { x: 2817, z: 3561 }, [when.toStile ?? going, surface, posX.ge(2830), posZ.lt(3580)], {
         tol: 1,
         p: { waypoints: HUT_WAY },
     }),
 ];
 
-/** South from the plateau to Burthorpe while `going`; `alsoRocks` more places the walk to the rocks starts from. */
+/**
+ * South from the plateau to Burthorpe while `going` (south of the road to Burthorpe the plan's earlier steps take over); `alsoRocks` more places the walk to the rocks starts
+ * from.
+ */
 export const pathSouth = (going: Cond, alsoRocks?: { if: Cond; skip: number }): Step[] => [
     go('to-burthorpe', { x: 2880, z: 3556 }, [going, surface, posX.lt(2878), posX.gt(2822), posZ.lt(3566)], {
         tol: 2,

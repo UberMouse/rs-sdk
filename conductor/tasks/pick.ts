@@ -67,6 +67,7 @@ const plants = gathering<PickParams>({
     },
     target: params => params.loc,
     giveUpTicks: () => NO_LOC_GIVE_UP_TICKS,
+    waitLabel: 'respawn',
     maxGiveUpTicks: NO_LOC_GIVE_UP_TICKS,
     streaks: [PICK_FAILS, GONE_FAILS],
     *take(ctx, plant) {

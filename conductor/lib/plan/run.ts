@@ -96,7 +96,7 @@ export interface InFlight {
     result: TaskResult | null;
 }
 
-/** What runPlan and its pieces (settle, result, kit) share of one plan run. Built by reading the plan's first state. */
+/** What the pieces of the runner share of one plan run. Built by reading the plan's first state. */
 export class PlanRun {
     readonly def: PlanDef;
     readonly opts: RunPlanOptions;

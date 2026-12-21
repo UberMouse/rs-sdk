@@ -63,6 +63,7 @@ const trees = gathering<WoodcuttingParams>({
             TREES[tree].pattern.test(t.name) && t.reachable === true && t.options.some(o => CHOP_OPTION.test(o)),
     target: ({ tree }) => tree,
     giveUpTicks: () => NO_TREE_GIVE_UP_TICKS,
+    waitLabel: 'tree respawn',
     maxGiveUpTicks: NO_TREE_GIVE_UP_TICKS,
     streaks: [CHOP_FAILS],
     *take(ctx, tree) {

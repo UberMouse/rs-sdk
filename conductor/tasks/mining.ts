@@ -1,13 +1,14 @@
 import { z } from 'zod/v4';
 import { drop, dropOres } from '../actions/drop';
 import { MINE_OPTION, MINE_WAIT_TICKS, mine } from '../actions/mine';
+import type { Op } from '../core/op';
 import { type Area, AreaSchema, refuseArea, walkToArea } from '../lib/area';
 import { counted, gathering, type GatherMemory } from '../lib/gather';
 import { UNDER_ATTACK_NOTE } from '../lib/interrupts';
 import { refuseSkillLevel, stopWhenFullStep } from '../lib/preflight';
 import { ESSENCE_ROCK_SPOTS, inEssenceMine, nearestPoint } from '../lib/runecraft';
 import { failStreak } from '../lib/streak';
-import { defineTask, type TaskContext } from '../lib/task';
+import { defineTask, type Outcome, type TaskContext } from '../lib/task';
 import { countItems, exactName, findSkill, ticksToSeconds } from '../lib/util';
 
 /**
@@ -150,6 +151,11 @@ function essenceSpotToWalkTo(ctx: Ctx): Area | null {
     return ctx.distanceTo(spot.x, spot.z) > ESSENCE_SPOT_RADIUS ? { ...spot, radius: ESSENCE_SPOT_RADIUS } : null;
 }
 
+function* walkToSpot(ctx: Ctx, spot: Area): Op<Outcome> {
+    const failure = yield* walkToArea(ctx, spot);
+    return failure ? { fail: failure } : undefined;
+}
+
 const rocks = gathering<MiningParams>({
     step: 'mine',
     // Mined-out rocks keep their Mine option, so they are told apart by loc id.
@@ -159,6 +165,7 @@ const rocks = gathering<MiningParams>({
     },
     target: params => `${derive(params).rocks.join('/')} rock`,
     giveUpTicks: params => derive(params).giveUpTicks,
+    waitLabel: 'rock respawn',
     maxGiveUpTicks: giveUpTicksFor(ROCKS.adamantite.respawnTicks),
     chunkTicks: RESPAWN_CHUNK_TICKS,
     streaks: [MINE_FAILS],
@@ -169,13 +176,7 @@ const rocks = gathering<MiningParams>({
     },
     seek(ctx) {
         const spot = essenceSpotToWalkTo(ctx);
-        return (
-            spot &&
-            function* () {
-                const failure = yield* walkToArea(ctx, spot);
-                return failure ? { fail: failure } : undefined;
-            }
-        );
+        return spot && walkToSpot(ctx, spot);
     },
     *take(ctx, rock) {
         return yield* counted(ctx, MINE_FAILS, 'mine', yield* mine(ctx, rock, derive(ctx.params).orePattern));

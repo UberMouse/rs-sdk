@@ -7,7 +7,7 @@ import { type ExecuteOptions, executeTask } from '../engine';
 import type { OnFailDecision, Phase } from '../plan';
 import type { TaskResult } from '../task';
 import { errMessage } from '../util';
-import { bankRecord, observe, phaseEndTick, type PhaseRun, type PlanRun } from './run';
+import { bankRecord, type InFlight, observe, phaseEndTick, type PhaseRun, type PlanRun } from './run';
 
 /** What a phase run starts from. */
 export interface PhaseStart {
@@ -53,13 +53,13 @@ export async function runPhase(
             pos: { x: state.player.worldX, z: state.player.worldZ, level: state.player.level },
         }),
     });
-    const flight = {
+    const flight: InFlight = {
         phase: phase.name,
         run: phaseRun,
         startedAt: start.at ?? run.now(),
         startTick: state.tick,
         xpAtStart: Object.fromEntries(state.skills.map(k => [k.name, k.experience])),
-        result: null as TaskResult | null,
+        result: null,
     };
     run.inFlight = flight;
     try {

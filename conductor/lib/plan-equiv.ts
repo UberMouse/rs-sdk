@@ -3,6 +3,9 @@
 // option fields. Behaviour: every predicate (`when`, `until`, `requires`, `progress`, `needsUnless`) and every
 // function `onFail` of both versions evaluated over one corpus of views, compared case by case, a throw included.
 //
+// `compareDecisions` (--decisions) asks instead what the runner would do next on each case, so a rewrite may word its
+// conditions differently; it also searches from the kept cases for ones that choose a phase no case chose yet.
+//
 // The corpus is seeded, so a run is repeatable: real states sampled from the plan's recordings, each under varied
 // context (`last` over every phase and status, phase run counts, quest tab, dialog), and synthetic states built from
 // the literals of both sources (item names in the pack or worn, the player on and around each coordinate pair).
@@ -753,6 +756,14 @@ const failRules = (def: PlanDef, p: Phase) => {
     return onFail === 'fail' ? 'fail' : { onFail, maxFails: p.maxFails ?? def.defaults?.maxFails ?? DEFAULT_MAX_FAILS };
 };
 
+/** The runner's skip (Rails.failed): a phase that just failed under 'continue' sits out one choice; a retried one does not. */
+const sitsOut = (def: PlanDef, p: Phase, v: PlanView): boolean => {
+    const { last } = v;
+    if (!last || last.status === 'done' || p.task.observes) return false;
+    const onFail = p.onFail ?? def.defaults?.onFail;
+    return (typeof onFail === 'function' ? onFail(last as unknown as TaskResult, v) : onFail) === 'continue';
+};
+
 type Judge = (def: PlanDef, c: Case) => Map<string, string>;
 
 /**
@@ -767,7 +778,7 @@ const decider = (seenChosen: Set<string>): Judge => {
     return (def, c) => {
         const v = viewOfCase(def, c);
         const last = def.phases.find(p => p.name === c.last?.phase);
-        const skip = last && c.last?.status !== 'done' && failRules(def, last) !== 'fail' ? last.name : null;
+        const skip = last && sitsOut(def, last, v) ? last.name : null;
         const over = def.until?.(v) ?? false;
         const chosen = () => {
             if (over) return 'the plan is over';
@@ -791,7 +802,8 @@ const decider = (seenChosen: Set<string>): Judge => {
         const text = outcome(() => def.progress?.(v), false);
         return new Map([
             ['until', String(over)],
-            ['requires', outcome(() => Object.values(def.requires ?? {}).every(f => f(v)), true)],
+            ['requires', outcome(() => Object.entries(def.requires ?? {}).find(([, f]) => !f(v))?.[0], false)],
+            ['needsUnless', outcome(() => def.needsUnless?.(v), true)],
             ['progress', String(progress.get(text) ?? progress.set(text, progress.size).size - 1)],
             ['next phase', outcome(chosen, false)],
             [`until of the running "${last?.name}"`, outcome(() => last?.until?.(v), true)],

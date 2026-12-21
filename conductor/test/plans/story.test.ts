@@ -27,12 +27,16 @@ describe('story', () => {
         expect(runs(view([], 'hut'))).toEqual(['start']);
         expect(runs(view(['start'], 'cave'))).toEqual(['mix']);
     });
-    test('the route phases ask where the next beat happens; one with no place is neither bound nor elsewhere', () => {
-        expect([tale.bound('hut')(view([])), tale.elsewhere('hut')(view([]))]).toEqual([true, false]);
-        expect([tale.bound('cave')(view([])), tale.elsewhere('cave')(view([]))]).toEqual([false, true]);
-        expect([tale.bound('hut', 'cave')(view(['start'])), tale.elsewhere('hut')(view(['start']))]).toEqual([
+    test('the route phases ask where the next beat happens; one with no place is neither nextAt nor elsewhere', () => {
+        expect([tale.nextAt('hut')(view([])), tale.elsewhere('hut')(view([]))]).toEqual([true, false]);
+        expect([tale.nextAt('cave')(view([])), tale.elsewhere('cave')(view([]))]).toEqual([false, true]);
+        expect([tale.nextAt('hut', 'cave')(view(['start'])), tale.elsewhere('hut')(view(['start']))]).toEqual([
             false,
             false,
         ]);
+    });
+
+    test('asking for a beat the story does not have throws', () => {
+        expect(() => tale.isNext('nowhere')).toThrow('no beat "nowhere"');
     });
 });

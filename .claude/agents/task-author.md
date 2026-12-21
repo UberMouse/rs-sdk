@@ -14,6 +14,8 @@ you never commit, and you only touch the bot you were given.
   in full, with its unit tests `conductor/test/tasks/woodcutting.test.ts` and its integration
   smoke `conductor/test/integration/smoke/woodcutting.itest.ts`. Rationale for the design:
   `conductor/docs/interruptible-tasks.md`.
+- `conductor/lib/gather.ts` — `gathering()` and `counted()`: the target choice, respawn wait and guards of a task that
+  works the nearest tree, rock or plant (woodcutting, mining, pick). Use it for a new one.
 - `conductor/lib/task.ts` — the contract (`defineTask`, `Step`, `TaskContext`, `memory`,
   `streak`, `counter`, `allow`, `guards`, `silent`, `stepTimeoutMs`).
 - `conductor/lib/engine.ts` and `conductor/lib/interrupts.ts` — what is handled for you: the

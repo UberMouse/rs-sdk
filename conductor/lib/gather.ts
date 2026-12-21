@@ -27,6 +27,8 @@ export interface GatherSpec<P extends Params> {
     /** What the log and the failure call it, and how long with none before the run fails. */
     target(params: P): string;
     giveUpTicks(params: P): number;
+    /** The respawn wait's name in the log. */
+    waitLabel: string;
     /** The longest `giveUpTicks` can be, for the watchdog. */
     maxGiveUpTicks: number;
     /** Waits for a respawn in steps of this many ticks: for a give-up longer than a step's budget. */
@@ -37,7 +39,7 @@ export interface GatherSpec<P extends Params> {
     /** Runs before each take or wait. */
     before?(ctx: Ctx<P>): Op<unknown>;
     /** With no target in reach: somewhere to look first, or null to wait here. */
-    seek?(ctx: Ctx<P>): (() => Op<Outcome>) | null;
+    seek?(ctx: Ctx<P>): Op<Outcome> | null;
 }
 
 /** The longest legitimate step is a walk back to a far area; the engine default (120s) can be shorter. */
@@ -68,7 +70,7 @@ export function gathering<P extends Params>(spec: GatherSpec<P>) {
         return waitForRespawn(ctx, {
             since: { get: () => memory.noneSinceTick, set: t => (memory.noneSinceTick = t) },
             giveUpTicks: spec.giveUpTicks(params),
-            label: 'respawn',
+            label: spec.waitLabel,
             until: (s: BotWorldState) => inReach(params, s.nearbyLocs).length > 0,
             log: `no ${target} available, waiting for a respawn`,
             watch: memory.areaWatch,
@@ -84,7 +86,7 @@ export function gathering<P extends Params>(spec: GatherSpec<P>) {
         *run(ctx) {
             const nearest = inReach(ctx.params, ctx.state().nearbyLocs).sort((a, b) => a.distance - b.distance)[0];
             if (spec.before) yield* spec.before(ctx);
-            if (!nearest) return yield* (spec.seek?.(ctx) ?? (() => waitForOne(ctx)))();
+            if (!nearest) return yield* spec.seek?.(ctx) ?? waitForOne(ctx);
             ctx.memory.noneSinceTick = null;
             return yield* spec.take(ctx, nearest);
         },
@@ -96,7 +98,8 @@ export function gathering<P extends Params>(spec: GatherSpec<P>) {
             // Working a loc cancels auto-retaliate, so a bot under attack must not touch one.
             guards: [underAttackGuard],
             stepTimeoutMs: STEP_TIMEOUT_MS,
-            // The watchdog outlasts the fail streaks, the wait for a respawn and the walk back to the area.
+            // The watchdog outlasts the fail streaks, the wait for a respawn and the walk back to the area. The
+            // give-up is in ticks and the window is wall-clock: a server slower than TICK_MS could fire it first.
             silent: [...spec.streaks, WALK_TO_AREA_SILENT_TICKS, spec.maxGiveUpTicks],
         },
         steps: [returnToAreaStep<P>(params => params.area), take],

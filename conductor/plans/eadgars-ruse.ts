@@ -21,7 +21,6 @@ import {
     inBox,
     inCombat,
     inv,
-    just,
     mix,
     not,
     op,
@@ -38,7 +37,7 @@ import {
     within,
 } from '@conductor/plans/lib/quest-steps';
 import { beat, story } from '@conductor/plans/lib/story';
-import { pathNorth, pathSouth } from '@conductor/plans/lib/troll-path';
+import { climbed, pathNorth, pathSouth } from '@conductor/plans/lib/troll-path';
 import firemaking from '@conductor/tasks/firemaking';
 import herblore from '@conductor/tasks/herblore';
 import interact from '@conductor/tasks/interact';
@@ -96,10 +95,7 @@ const south = all(v => v.floor <= 1, posZ.lt(3550), posX.gt(2822));
 const outside = all(floor(0), not(inside));
 const mountain = all(
     outside,
-    any(
-        posZ.ge(3612),
-        all(just('rocks-1', 'rocks-1-b'), v => v.last?.status === 'done'),
-    ),
+    any(posZ.ge(3612), climbed('rocks-1')),
     not(plateau),
     not(all(posX.le(2822), posZ.lt(3612))),
 );
@@ -320,11 +316,11 @@ const tale = story({ south, prison, kitchen, cave, plateau }, [
     beat('sanfew-end', v => v.questDone(ID), 'south', talk('sanfew-end', SANFEW, { ch: [] })),
 ]);
 
-const { isNext, bound, elsewhere } = tale;
-const toStronghold = bound('prison', 'kitchen');
-const toCave = bound('cave', 'plateau');
+const { isNext, nextAt, elsewhere } = tale;
+const toStronghold = nextAt('prison', 'kitchen');
+const toCave = nextAt('cave', 'plateau');
 const north = any(toStronghold, toCave);
-const southward = bound('south');
+const southward = nextAt('south');
 
 export default questSteps(ID, {
     name: 'eadgars-ruse',
@@ -378,18 +374,23 @@ export default questSteps(ID, {
             'Prison Door',
             'Unlock',
             [2850, 10106, 1, 1],
-            [bound('kitchen'), inBox(2849, Infinity, 10100, 10112, 1)],
+            [nextAt('kitchen'), inBox(2849, Infinity, 10100, 10112, 1)],
             { on: [2848, 10107], skip: 3 },
         ),
         // A walk keeps the bot's floor unless told another: these take the stairs.
-        go('stairs-up', { x: 2844, z: 10056, level: 1 }, [bound('kitchen'), prison], { tol: 2, skip: 4 }),
-        go('stairs-down', { x: 2870, z: 10085, level: 0 }, [bound('prison'), kitchen], { tol: 2, skip: 4 }),
+        go('stairs-up', { x: 2844, z: 10056, level: 1 }, [nextAt('kitchen'), prison], { tol: 2, skip: 4 }),
+        go('stairs-down', { x: 2870, z: 10085, level: 0 }, [nextAt('prison'), kitchen], { tol: 2, skip: 4 }),
 
         // --- between errands ---
-        // Back down from Funch's floor before the next errand.
-        go('funch-down', { x: 2496, z: 3488, level: 0 }, [inBox(2480, 2505, 3475, 3500, 1), not(isNext('funch'))], {
-            tol: 2,
-        }),
+        // Back down from Funch's floor before the next errand; grinding and mixing are done where the bot stands.
+        go(
+            'funch-down',
+            { x: 2496, z: 3488, level: 0 },
+            [inBox(2480, 2505, 3475, 3500, 1), not(isNext('funch', 'grind', 'mix'))],
+            {
+                tol: 2,
+            },
+        ),
         // The druids' tower door is locked (Thieving 82 picks it); the picked door stays open for a while.
         op(
             'druids-door',
@@ -445,7 +446,7 @@ export default questSteps(ID, {
             skip: 6,
         }),
         task('ridge-on-r', prayer, { on: [MISSILES] }, [not(toCave), plateau, not(missiles)]),
-        op('cave-in', 'Cave Entrance', 'Enter', [2892, 3670, 2], [bound('cave'), plateau], { on: [2892, 3672] }),
+        op('cave-in', 'Cave Entrance', 'Enter', [2892, 3670, 2], [nextAt('cave'), plateau], { on: [2892, 3672] }),
         op('cave-out', 'Cave Exit', 'Exit', [2892, 10074, 2, 2], [cave, elsewhere('cave')], { on: [2892, 10072, 2] }),
         op('stronghold-out', 'Exit', 'Open', [2824, 10051, 2, 0], [inside, not(cave), elsewhere('prison', 'kitchen')], {
             on: [2823, 10048],

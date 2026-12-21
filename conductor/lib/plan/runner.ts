@@ -107,8 +107,8 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
                 // A throwing onFail ends the plan in error; the run still ended, so its end is logged first.
                 emitPhaseEnd(run, phase.name, ended, decision);
             }
-            const failed = planEnd ?? rails.refusedAgain(phase, result) ?? rails.failed(phase, result, decision);
-            if (failed) return finish(run, failed);
+            const end = planEnd ?? rails.refusedAgain(phase, result) ?? rails.failed(phase, result, decision);
+            if (end) return finish(run, end);
 
             // Settled before any rail judges the run: every selection reads a world that stopped changing.
             const after = await settlePhase(run, phase, stateOrNull(run));

@@ -12,7 +12,7 @@ export interface Beat<Place extends string> {
     steps: Step[];
 }
 
-/** A beat called `name` (a phase of its steps carries that name): behind once `done` holds. */
+/** A beat called `name`: behind once `done` holds. With no steps, the plan places its phase itself with `isNext(name)`. */
 export const beat = <Place extends string>(
     name: string,
     done: If,
@@ -23,15 +23,16 @@ export const beat = <Place extends string>(
 /** The story's beats as steps, and what the route phases ask of it; `places` says when the bot is at each. */
 export function story<Place extends string>(places: Record<Place, Cond>, beats: Beat<Place>[]) {
     const nextBeat = (v: PlanView) => beats.find(b => !b.done(v));
-    const isNext =
-        (...names: string[]): Cond =>
-        v =>
-            names.includes(nextBeat(v)?.name ?? '');
+    const isNext = (...names: string[]): Cond => {
+        const unknown = names.find(n => !beats.some(b => b.name === n));
+        if (unknown !== undefined) throw new Error(`no beat "${unknown}" in the story`);
+        return v => names.includes(nextBeat(v)?.name ?? '');
+    };
     return {
         next: (v: PlanView) => nextBeat(v)?.name ?? '',
         isNext,
         /** The next beat happens at one of `ps`. */
-        bound:
+        nextAt:
             (...ps: Place[]): Cond =>
             v => {
                 const where = nextBeat(v)?.where;

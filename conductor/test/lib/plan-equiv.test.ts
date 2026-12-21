@@ -47,7 +47,7 @@ interface Variant {
     toLevel?: boolean;
     spot?: { x: number; z: number; radius: number; level?: number };
     bWhen?: (v: PlanView) => boolean;
-    onFail?: 'fail' | 'continue' | ((r: TaskResult) => 'fail' | 'continue');
+    onFail?: 'fail' | 'continue' | 'retry' | ((r: TaskResult) => 'fail' | 'continue');
 }
 
 /** A two-phase plan; each test changes one thing about it. */
@@ -145,6 +145,8 @@ const decide = (base: PlanDef, head: PlanDef) =>
 const tells = (progress: PlanDef['progress']): PlanDef => ({ ...plan(), progress });
 const over = (order: 'ab' | 'ba'): PlanDef => ({ ...plan({ order, bWhen: () => true }), until: () => true });
 
+const gate = (done: boolean): PlanDef => ({ ...plan(), needsUnless: () => done });
+const needs = (name: string): PlanDef => ({ ...plan(), requires: { [name]: () => false } });
 describe('compareDecisions', () => {
     test('phases that exclude each other may be reordered', () => {
         const apart: Variant = { bWhen: v => v.inv('Bronze axe') === 0 };
@@ -176,6 +178,21 @@ describe('compareDecisions', () => {
         const never = plan({ bWhen: () => false });
         const opts = { states: STATES, sources: [SOURCE], randomCases: 50 };
         expect(compareDecisions(never, never, opts).unchosen).toEqual(['b']);
+    });
+
+    test("a phase that failed sits out under 'continue' only: a retried one is chosen again", () => {
+        const opts = { states: STATES, sources: [SOURCE], randomCases: 300 };
+        const unchosen = (onFail: 'continue' | 'retry') => {
+            const d = plan({ hasAxe: () => true, bWhen: () => true, onFail });
+            return compareDecisions(d, d, opts).unchosen;
+        };
+        expect(unchosen('continue')).toEqual([]);
+        expect(unchosen('retry')).toEqual(['b']);
+    });
+
+    test('needsUnless and which requirement fails are compared', () => {
+        expect(decide(gate(true), gate(false))).toContainEqual(expect.stringContaining('needsUnless'));
+        expect(decide(needs('an axe'), needs('logs'))).toContainEqual(expect.stringContaining('requires'));
     });
 
     test('nothing is chosen once the plan is over', () => {

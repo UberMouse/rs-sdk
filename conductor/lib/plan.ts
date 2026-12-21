@@ -155,7 +155,7 @@ export interface Phase {
     keeps?: readonly string[];
     /**
      * Consecutive failures of this phase that fail the plan even under 'continue' or 'retry'. Default the plan's
-     * `defaults`, else 3.
+     * `defaults`, else DEFAULT_MAX_FAILS (plan/rails.ts).
      */
     maxFails?: number;
     /** Whether the runner settles after this phase's runs (see `PlanDef.settle`); default the plan's. */

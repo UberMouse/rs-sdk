@@ -93,7 +93,7 @@ const defend = (name: string, area: [number, number, number, number?], where: Co
     fight(name, 'Mountain Troll', area, [where, trollOnMe, not(dialogOpen)], { p: FIGHT, until: not(trollOnMe), skip });
 const fightGeneral = { ...FIGHT, ...PRAY, keepPrayersOn: true };
 /** A walk that is already there waits for the lingering flag to clear (or an attack). */
-const settle = (name: string, x: number, z: number, tol: number, when: Cond[]) =>
+const waitOutCombatFlag = (name: string, x: number, z: number, tol: number, when: Cond[]) =>
     go(name, { x, z }, [on, ...when, flagLingers], { tol, p: { flee: true }, skip: 3 });
 
 // --- Dad's end-of-fight choice ---
@@ -172,7 +172,7 @@ export default questSteps(ID, {
         defend('troll-defend-door', [2846, 3688, 10], all(surface, posX.le(2890), posZ.ge(3640)), 6),
         defend('troll-defend-room', [2835, 10091, 6, 2], floor(2), true),
         cont('dialog', [dialogOpen, not(dadChoice)], { skip: true }),
-        settle('dad-settle', 2910, 3614, 12, [arena, not(dialogOpen)]),
+        waitOutCombatFlag('dad-settle', 2910, 3614, 12, [arena, not(dialogOpen)]),
         fight('dad', 'Dad', [2910, 3614, 10], [on, arena, not(dadBeaten)], {
             p: { ...FIGHT, ...PRAY, stopOnDialog: true },
             // the prayer flick can miss the dialog that ends the fight; Dad's refusal to fight again says the same
@@ -266,9 +266,9 @@ export default questSteps(ID, {
         op('pass-through', 'Cave Exit', 'Exit', [2906, 10034, 1], inBox(2900, 2925, 10010, 10040, 0), {
             on: [2906, 10036],
         }),
-        settle('pass-settle', 2905, 3643, 8, [passMouth]),
+        waitOutCombatFlag('pass-settle', 2905, 3643, 8, [passMouth]),
         op('pass-in', 'Cave Entrance', 'Enter', undefined, [on, passMouth], { on: [2903, 3644] }),
-        settle('door-settle', 2846, 3688, 12, [inBox(2830, 2870, 3650, 3700, 0)]),
+        waitOutCombatFlag('door-settle', 2846, 3688, 12, [inBox(2830, 2870, 3650, 3700, 0)]),
         op('stronghold-door', 'Stronghold', 'Enter', undefined, [on, inBox(2830, 2852, 3650, 3700, 0)], {
             on: [2839, 3689],
         }),

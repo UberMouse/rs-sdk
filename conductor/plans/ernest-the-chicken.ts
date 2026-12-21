@@ -110,8 +110,9 @@ const beside = (l: keyof typeof LEVER) =>
 const gateOf = (i: number) => {
     const [, landed] = PUZZLE[i]!;
     if (landed) return { key: landed.join(), at: within(landed[0], landed[1], 0, 0) };
-    const { pull } = PUZZLE[i - 1]![2] as { pull: keyof typeof LEVER };
-    return { key: pull, at: beside(pull) };
+    const before = PUZZLE[i - 1]![2];
+    if (!('pull' in before)) throw new Error(`move ${i} needs a landing: the move before it is a door`);
+    return { key: before.pull, at: beside(before.pull) };
 };
 // The lever bits live only on the server, so the chain is the state: a move is next when the one before it just finished
 // (the first: the ladder down or the reset climb), or again after it failed at its own gate (a refused click leaves the bot

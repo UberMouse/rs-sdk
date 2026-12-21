@@ -246,7 +246,7 @@ export interface O {
     /** `F(n)`; `true` is `{ onFail: 'continue' }` with no failure limit. */
     skip?: number | true;
     max?: number;
-    /** Failures in a row it is tried again after, at once. */
+    /** A failure is tried again at once; the `retry`-th in a row fails the plan. */
     retry?: number;
     /** No fail options at all, not even the plan's default. */
     bare?: boolean;
@@ -267,8 +267,9 @@ function failsOf(f: {
     bare?: boolean;
 }): Pick<Opts, 'onFail' | 'maxFails'> | undefined {
     if ([f.skip, f.max, f.retry].filter(x => x !== undefined).length > 1) throw new Error('one of skip, max and retry');
+    if (f.bare && [f.skip, f.max, f.retry].some(x => x !== undefined))
+        throw new Error('a bare step sets no skip, max or retry');
     if (f.retry !== undefined) return { onFail: 'retry', maxFails: f.retry };
-    if (f.bare && (f.skip !== undefined || f.max !== undefined)) throw new Error('a bare step sets no skip or max');
     return f.bare
         ? {}
         : f.skip === true
