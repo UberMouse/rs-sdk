@@ -362,4 +362,63 @@ describe('pickup: the underground Wilderness', () => {
         const r = await simulate(pickup, { params: { ...params, wilderness: false }, timeline: dungeon.series(1) });
         expect(r.result.reason).toBe('preflight: area (3122,9951) radius 8 reaches the Wilderness');
     });
+
+    const spawns = [EGGS];
+    const stray = { x: 3120, z: 9950 };
+
+    test("never takes an egg on a tile that is not a spawn (another player's drop)", async () => {
+        const r = await simulate(pickup, {
+            params: { ...params, spawns, maxWaitTicks: 20 },
+            timeline: base.ground("Red spiders' eggs", stray.x, stray.z, 1, EGG).series(1),
+        });
+        expect(r.sends).toEqual([]);
+        expect(r.result.reason).toContain("no Red spiders' eggs appeared");
+    });
+
+    test('without `spawns` the tiles are those the item stood on at the first look; a later drop elsewhere is left', async () => {
+        const dropped = base.ground("Red spiders' eggs", stray.x, stray.z, 1, EGG);
+        const r = await simulate(pickup, {
+            params: { ...params, maxWaitTicks: 30 },
+            timeline: dungeon.series(30, (w, i) => (i >= 1 ? dropped.tick(i) : w)),
+        });
+        // Tick 0 looked at the spawn tile only; the later egg on another tile is never taken.
+        expect(r.sends.length).toBeLessThanOrEqual(1);
+        expect(r.result.reason).toContain("no Red spiders' eggs appeared");
+    });
+
+    test('a stack on a spawn tile is not taken', async () => {
+        const r = await simulate(pickup, {
+            params: { ...params, spawns, maxWaitTicks: 20 },
+            timeline: base.ground("Red spiders' eggs", EGGS.x, EGGS.z, 5, EGG).series(1),
+        });
+        expect(r.sends).toEqual([]);
+    });
+
+    test('takes nothing while another player is in view, and fails players-near if one stays', async () => {
+        const r = await simulate(pickup, {
+            params: { ...params, spawns },
+            timeline: dungeon.otherPlayer('Pker').series(40),
+        });
+        expect(r.sends).toEqual([]);
+        expect(r.result.status).toBe('failed');
+        expect(r.result.code).toBe('players-near');
+    });
+
+    test('takes the spawn once a passing player has left', async () => {
+        const r = await simulate(pickup, {
+            params: { ...params, spawns },
+            timeline: dungeon.series(30, (w, i) => (i < 8 ? w.otherPlayer('Passer') : i >= 14 ? got.tick(i) : w)),
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.sends).toEqual(["take Red spiders' eggs"]);
+    });
+
+    test('fails attacked when HP falls beside a player', async () => {
+        const r = await simulate(pickup, {
+            params: { ...params, spawns },
+            timeline: dungeon.series(30, (w, i) => (i >= 3 ? w.otherPlayer('Pker').player({ hp: 5 }) : w)),
+        });
+        expect(r.result.status).toBe('failed');
+        expect(r.result.code).toBe('attacked');
+    });
 });

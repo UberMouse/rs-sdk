@@ -1,6 +1,5 @@
 import { z } from 'zod/v4';
 import type { BotWorldState, InventoryItem } from '../../sdk/types';
-import { drop, DROP_WAIT_TICKS } from '../actions/drop';
 import { brewPotion, cleanHerb, HERB_WAIT_TICKS } from '../actions/herblore';
 import { log } from '../core/op';
 import { failStreak } from '../lib/streak';
@@ -22,8 +21,6 @@ const FINISH_FAILS = failStreak({
     limit: FAIL_LIMIT,
     worstTicks: HERB_WAIT_TICKS,
 });
-/** Each discard is one drop and its DROP_WAIT_TICKS wait for the leaf to leave the pack. */
-const DISCARD_FAILS = failStreak({ name: 'discardFails', limit: FAIL_LIMIT, worstTicks: DROP_WAIT_TICKS });
 
 /**
  * The herbs the Herblore scripts know (server/content/scripts/skill_herblore/configs/herbs.obj for the
@@ -138,18 +135,6 @@ const Params = z
             .describe(
                 'Limits the herbs worked, by name. Case is ignored and the words grimy, clean, unfinished, potion, leaf, weed and "(unf)" and every character that is not a letter or space are dropped; what remains must be the herb\'s name ("dwarf" stands for dwarf weed, "marentill" for marrentill). "irit", "Irit leaf", "grimy irit" and "Guam potion (unf)" work; any other extra word ("super irit") makes the herb unknown. Default every herb; in `all` with `pairs`, the pairs\' herbs.',
             ),
-        discard: z
-            .array(z.string().trim().min(1))
-            .optional()
-            .describe(
-                'Herbs whose clean leaves are dropped as soon as they are clean, named as `herbs` names a herb: the XP of the clean is kept and the slot freed, for herbs no recipe in hand uses. Only with mode `clean`; it also drops clean leaves of those herbs the pack already holds.',
-            ),
-        wilderness: z
-            .boolean()
-            .default(false)
-            .describe(
-                'Work in the underground Wilderness (the Edgeville dungeon): the Wilderness guard stands down there (death still ends the run).',
-            ),
         pairs: z
             .array(
                 z.object({
@@ -177,16 +162,11 @@ const Params = z
     .refine(p => p.pairs === undefined || p.mode === 'finish' || p.mode === 'all', {
         message: '`pairs` belongs to mode "finish" or "all"',
         path: ['pairs'],
-    })
-    .refine(p => p.discard === undefined || p.mode === 'clean', {
-        message: '`discard` belongs to mode "clean"',
-        path: ['discard'],
     });
 
 type HerbloreParams = z.infer<typeof Params>;
 interface HerbloreMemory {
     /** What the run has made, for the done reason and the diagnostics. */
-    discarded: number;
     cleaned: number;
     unfinished: number;
     finished: number;
@@ -194,13 +174,7 @@ interface HerbloreMemory {
 type Ctx = TaskContext<HerbloreParams, HerbloreMemory>;
 
 /** The herb keys and recipes the params allow, or the reason they name something unknown. */
-function resolve(params: HerbloreParams): { herbs: Set<string>; recipes: Recipe[]; discard: Set<string> } | string {
-    const discard = new Set<string>();
-    for (const name of params.discard ?? []) {
-        const key = herbKey(name);
-        if (!key) return `unknown herb "${name}" to discard (known: ${HERBS.map(h => h.key).join(', ')})`;
-        discard.add(key);
-    }
+function resolve(params: HerbloreParams): { herbs: Set<string>; recipes: Recipe[] } | string {
     let herbs: Set<string> | null = null;
     if (params.herbs) {
         herbs = new Set();
@@ -225,7 +199,7 @@ function resolve(params: HerbloreParams): { herbs: Set<string>; recipes: Recipe[
         }
         herbs ??= new Set(recipes.map(r => r.herb));
     }
-    return { herbs: herbs ?? new Set(HERBS.map(h => h.key)), recipes, discard };
+    return { herbs: herbs ?? new Set(HERBS.map(h => h.key)), recipes };
 }
 
 const wants = (p: HerbloreParams, mode: 'clean' | 'unfinished' | 'finish') => p.mode === mode || p.mode === 'all';
@@ -234,7 +208,7 @@ const first = (s: BotWorldState, id: number): InventoryItem | undefined => s.inv
 const scope = (ctx: Ctx) => {
     const r = resolve(ctx.params);
     // Preflight refuses a bad name before any step runs; the empty scope only keeps `when` total.
-    return typeof r === 'string' ? { herbs: new Set<string>(), recipes: [], discard: new Set<string>() } : r;
+    return typeof r === 'string' ? { herbs: new Set<string>(), recipes: [] } : r;
 };
 const herbOf = (key: string) => HERBS.find(h => h.key === key)!;
 
@@ -248,12 +222,6 @@ function cleanTarget(ctx: Ctx, s = ctx.state()): { item: InventoryItem; herb: He
         if (herb && herbs.has(herb.key) && herb.cleanLevel <= level) return { item, herb };
     }
     return undefined;
-}
-
-/** A clean leaf of a herb the params discard. */
-function discardTarget(ctx: Ctx, s = ctx.state()): InventoryItem | undefined {
-    const { discard } = scope(ctx);
-    return s.inventory.find(i => HERBS.some(h => discard.has(h.key) && h.clean === i.id));
 }
 
 /** A clean herb and a Vial of water to put together. */
@@ -308,7 +276,7 @@ export default defineTask({
     description:
         'Trains Herblore on herbs and secondaries the pack already holds; a plan around it banks and withdraws. ' +
         'It cleans grimy herbs, puts clean herbs on Vials of water and adds secondaries to unfinished potions, as `mode` says. ' +
-        'One use per tick, no make menu. Ends `done` when no allowed action is left in the pack. Works anywhere.',
+        'One use per tick, no make menu. Ends `done` when no allowed action is left in the pack. Refuses at start when the pack holds nothing to do at the Herblore level. Not for the Wilderness: the Wilderness guard ends a run there, so a plan brews at a bank.',
     rules: [
         '`pairs` belongs to `mode` "finish" or "all".',
         'Refuses a herb it does not know, and a `pairs` entry whose unfinished potion and secondary make no known recipe.',
@@ -319,9 +287,8 @@ export default defineTask({
         "Eye of newt 3 gp at Jatix in Taverley, vials of water 2 gp at Aemad's in East Ardougne, chocolate dust at Funch's.",
     ],
     params: Params,
-    silent: [CLEAN_FAILS, UNFINISHED_FAILS, FINISH_FAILS, DISCARD_FAILS, DEFAULT_WINDOW_TICKS],
-    allowWilderness: params => params.wilderness,
-    memory: (): HerbloreMemory => ({ discarded: 0, cleaned: 0, unfinished: 0, finished: 0 }),
+    silent: [CLEAN_FAILS, UNFINISHED_FAILS, FINISH_FAILS, DEFAULT_WINDOW_TICKS],
+    memory: (): HerbloreMemory => ({ cleaned: 0, unfinished: 0, finished: 0 }),
     diagnostics: ctx => ({ diagnostics: { ...ctx.memory } }),
 
     preflight(ctx) {
@@ -329,32 +296,12 @@ export default defineTask({
         const r = resolve(ctx.params);
         if (typeof r === 'string') return r;
         if (!findSkill(s, 'Herblore')) return 'no Herblore skill in state';
-        if (!cleanTarget(ctx, s) && !discardTarget(ctx, s) && !unfinishedTarget(ctx, s) && !finishTarget(ctx, s))
+        if (!cleanTarget(ctx, s) && !unfinishedTarget(ctx, s) && !finishTarget(ctx, s))
             return `nothing to do in the pack for mode "${ctx.params.mode}" at Herblore ${levelOf(s)}`;
         return null;
     },
 
     steps: [
-        {
-            name: 'discard',
-            when: ctx => discardTarget(ctx) !== undefined,
-            *run(ctx) {
-                const leaf = discardTarget(ctx);
-                if (!leaf) return;
-                const name = new RegExp(`^${leaf.name.replace(/[^a-z0-9 ]/gi, '.')}$`, 'i');
-                const r = yield* drop(ctx, name, 'all');
-                if (r.ok) {
-                    DISCARD_FAILS.clear(ctx);
-                    ctx.memory.discarded += r.slotsDropped;
-                    return;
-                }
-                yield* log(`discard ${leaf.name} failed: ${r.message}`);
-                return DISCARD_FAILS.missWith(
-                    ctx,
-                    `${FAIL_LIMIT} discards in a row failed (${r.reason}: ${r.message})`,
-                );
-            },
-        },
         {
             name: 'clean',
             when: ctx => cleanTarget(ctx) !== undefined,
@@ -415,7 +362,7 @@ export default defineTask({
             run(ctx) {
                 const m = ctx.memory;
                 return {
-                    done: `nothing left to do: cleaned ${m.cleaned}${m.discarded ? `, dropped ${m.discarded}` : ''}, unfinished ${m.unfinished}, finished ${m.finished}${leftovers(ctx.state())}`,
+                    done: `nothing left to do: cleaned ${m.cleaned}, unfinished ${m.unfinished}, finished ${m.finished}${leftovers(ctx.state())}`,
                 };
             },
         },

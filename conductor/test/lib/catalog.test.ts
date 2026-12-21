@@ -113,7 +113,7 @@ describe('catalogEntry', () => {
     });
 
     test('pickup, talk, interact and combat list the codes their plans branch on', async () => {
-        expect(await codes('pickup')).toEqual(['attacked', 'died', 'losing-fight']);
+        expect(await codes('pickup')).toEqual(['attacked', 'died', 'losing-fight', 'players-near']);
         expect(await codes('talk')).toEqual(['died', 'losing-fight', 'unreachable']);
         expect(await codes('combat')).toEqual([
             'dialog',

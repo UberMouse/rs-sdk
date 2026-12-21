@@ -2,7 +2,8 @@
 // Crafting Guild (Prayer and Fishing potions from Ranarr and Avantoe: 2,200-2,800 XP each, 35-50 ticks apiece), and the
 // Limpwurt roots the Hobgoblins beside them drop while the grass respawns (Strength and Super strength potions). A leg kills
 // Hobgoblins for a root, then takes the two grass that respawned; the bank at Falador West holds the stock. Ends once
-// SNAPE grass is banked.
+// Snape grass is banked. Alongside herblore-edgeville-full (the Edgeville plan that brews what this one stocks), and unrelated
+// to herblore-edgeville.ts, which it does not replace.
 import { definePlan, phase } from '@conductor/lib/plan';
 import type { PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
@@ -18,7 +19,10 @@ const FOOD = 'Swordfish';
 const MIN_FOOD = 2;
 const PACK_FREE = 28 - MIN_FOOD;
 const SNAPE = 100;
-/** A leg: this many roots (a kill or two's wait), then this much grass: the two spawns respawn in about 100 ticks, about 3 grass per root's kills. */
+/**
+ * A leg: this many roots (a kill or two's wait), then this much grass. The two spawns respawn in 30 ticks (respawnrate in
+ * potions_additives.obj); the ~95 ticks per grass measured came from the kill loop between takes, about 3 grass per root's kills.
+ */
 const ROOTS_PER_LEG = 1;
 const GRASS_PER_LEG = 3;
 
@@ -29,8 +33,14 @@ const grassBanked = (v: PlanView) => v.bank('Snape grass') ?? 0;
 const atBank = (v: PlanView) => v.within(faladorBank);
 const atHobgoblins = (v: PlanView) => v.within(hobgoblins);
 const packFull = (v: PlanView) => v.free <= 1;
-/** The roots held reach what the grass held plus one more leg's grass calls for: time to take the grass. */
-const legDone = (v: PlanView) => roots(v) * GRASS_PER_LEG >= (grass(v) + GRASS_PER_LEG) * ROOTS_PER_LEG;
+/**
+ * The roots held reach what the grass held plus one more leg's grass calls for: time to take the grass. After a grass run
+ * that failed (the spawns were taken by others, or the wait ran out) one more root's kills come first, so the fight runs
+ * instead of the plan ending with no phase to apply; the grass is then tried again (the phase's failures are bounded by maxFails).
+ */
+const legDone = (v: PlanView) =>
+    roots(v) * GRASS_PER_LEG >=
+    (grass(v) + GRASS_PER_LEG) * ROOTS_PER_LEG + (v.lastFailed('grass') ? GRASS_PER_LEG : 0);
 
 export default definePlan({
     name: 'herblore-supplies',

@@ -8,6 +8,7 @@ import { AreaSchema, inArea, refuseArea, returnToAreaStep, WALK_TO_AREA_SILENT_T
 import { defineTask, type Outcome, type TaskContext } from '../lib/task';
 import { countItems, exactName, INVENTORY_SLOTS, TICK_MS } from '../lib/util';
 import { foodCount } from '../lib/interrupts';
+import { failStreak } from '../lib/streak';
 import { failStreakTicks } from '../lib/watchdog';
 import { WILDERNESS_MAX_WORK_LEVEL, wildernessFoodRefusal, wildernessWorkRefusal } from '../lib/wilderness';
 
@@ -36,8 +37,12 @@ const STANDS = [
  * The engine's no-progress watchdog must outlast the longest allowed wait, so the task's own give-up fires first. The
  * pickup count stays hand-written (its limit depends on the item); an attempt takes at most the pickup wait and grace.
  */
+const PLAYERS_NEAR_LIMIT = 4;
+/** Looks in a row with another player in view (a wait of WAIT_TICKS each) before a Wilderness pickup gives up. */
+const PLAYERS_NEAR = failStreak({ name: 'playersNear', limit: PLAYERS_NEAR_LIMIT, worstTicks: WAIT_TICKS });
 const SILENT = [
     MAX_WAIT_TICKS,
+    PLAYERS_NEAR,
     WALK_TO_AREA_SILENT_TICKS,
     failStreakTicks(Math.max(FAIL_LIMIT, STANDS.length), PICKUP_WAIT_TICKS + PICKUP_GRACE_TICKS),
 ];
@@ -75,11 +80,22 @@ const Params = z.object({
         .describe(
             'Keep taking items while monsters fight the bot (a hit or two from weak ones, the low-HP guard eats), instead of failing `attacked` at once. For a spawn among monsters that hunt the bot.',
         ),
+    spawns: z
+        .array(
+            z.object({
+                x: z.number().int().describe('World x of the spawn tile.'),
+                z: z.number().int().describe('World z of the spawn tile.'),
+            }),
+        )
+        .optional()
+        .describe(
+            "With `wilderness`: the tiles the item spawns on. Only an item on one of them is taken, so another player's drop on any other tile is left (an Iron Man account is disqualified by it). Without it the tiles are those where the item stands at the first look with no other player in view. Residual risk: a lone item another player dropped on a spawn tile while out of view is still taken.",
+        ),
     wilderness: z
         .boolean()
         .default(false)
         .describe(
-            `Opt in to the underground Wilderness (the Edgeville dungeon, z >= 9920, down to Wilderness level ${WILDERNESS_MAX_WORK_LEVEL}): the Wilderness guard stands down (death still ends the run), food must be held at the start, and being attacked does not end the run (the monsters there hunt the bot while it takes the spawn).`,
+            `Opt in to the underground Wilderness (the Edgeville dungeon, z >= 9920, down to Wilderness level ${WILDERNESS_MAX_WORK_LEVEL}): the Wilderness guard stands down (death still ends the run), food must be held at the start, and being attacked does not end the run (the monsters there hunt the bot while it takes the spawn). Items are taken only while no other player is in view, and only from a spawn tile (\`spawns\`); a player in view for ${PLAYERS_NEAR_LIMIT} looks in a row fails \`players-near\`, and a player nearby while HP falls fails \`attacked\`.`,
         ),
 });
 
@@ -91,11 +107,33 @@ interface PickupMemory {
     standTries: number;
     /** Idle ticks and the ones with the item in view outside the area (diagnostic, lib/area-watch.ts). */
     areaWatch: AreaWatch;
+    /** Wilderness: the tiles an item may be taken from (the \`spawns\` param, else those the first player-free look found one on); null until the first such look. */
+    spawnTiles: Set<string> | null;
+    /** Wilderness: HP at the last look, to tell HP falling while a player is near. */
+    lastHp: number | null;
 }
 type Ctx = TaskContext<PickupParams, PickupMemory>;
 
 /** Failures in a row that end the run: one per side for a blocked-tile item, FAIL_LIMIT otherwise. */
 const failLimit = (blocked: boolean) => (blocked ? STANDS.length : FAIL_LIMIT);
+
+const tileKey = (tx: number, tz: number) => `${tx},${tz}`;
+
+/** An item the run may take: anywhere outside the Wilderness mode, else a lone item on a spawn tile. */
+const takeable = (ctx: Ctx, g: GroundItem) =>
+    !ctx.params.wilderness || (g.count <= 1 && !!ctx.memory.spawnTiles?.has(tileKey(g.x, g.z)));
+
+/** Another player is in view: a drop of theirs may lie among the items. */
+const playersNear = (s: BotWorldState) => s.nearbyPlayers.length > 0;
+
+/** Wilderness: a player is near and fighting, or HP is falling beside one (HP low with no food is the low-hp guard's, which fails the run). */
+function threatened(ctx: Ctx): boolean {
+    const s = ctx.state();
+    const p = s.player;
+    if (!p || !ctx.params.wilderness) return false;
+    if (!playersNear(s)) return false;
+    return s.nearbyPlayers.some(o => o.combatTargetType === 'player') || (ctx.memory.lastHp ?? p.hp) > p.hp;
+}
 
 const held = (state: BotWorldState, name: string) => countItems(state, exactName(name));
 
@@ -152,10 +190,14 @@ export default defineTask({
         'Picks up named ground items in an area. ' +
         'It walks there and takes items until the inventory holds each count, waiting up to `maxWaitTicks` for respawns. An item on a blocked tile (a spawn on a Table: Panning tray, kitchen pot) is taken from ' +
         'an adjacent tile once nothing reachable is left; a take the server refuses ("I can\'t reach that") counts as a failed pickup. ' +
-        'Fails if attacked, or if the inventory is full when nothing wanted is on the ground in the area. ' +
+        'Fails `attacked` if in combat (unless `ignoreAttackers` or `wilderness`) or, with `wilderness`, if a player attacks it (HP low with no food ends the run through the low-hp guard); fails when the inventory is full while nothing wanted is on the ground. ' +
+        'With `wilderness` (the underground Wilderness only) it takes an item only from a spawn tile while no other player is in view, and fails `players-near` if one stays. ' +
         'Refuses areas reaching the Wilderness unless `wilderness`.',
     rules: ['The inventory needs a free slot for each entry of `items`.'],
-    outcomes: { attacked: 'The bot was in combat while picking up.' },
+    outcomes: {
+        attacked: 'The bot was in combat while picking up, or (with `wilderness`) a player attacked it.',
+        'players-near': 'With `wilderness`: another player stayed in view, so nothing was taken.',
+    },
     spots: [
         'Panning tray on a Table: `area` {x:3369,z:3379,radius:4}.',
         'Pot (kitchen): `area` {x:3210,z:3212,radius:3}.',
@@ -163,7 +205,13 @@ export default defineTask({
     ],
     params: Params,
     diagnostics: ctx => areaWatchReport(ctx.memory.areaWatch, ctx.params.area),
-    memory: (): PickupMemory => ({ noItemSinceTick: null, standTries: 0, areaWatch: newAreaWatch() }),
+    memory: (): PickupMemory => ({
+        noItemSinceTick: null,
+        standTries: 0,
+        areaWatch: newAreaWatch(),
+        spawnTiles: null,
+        lastHp: null,
+    }),
     stepTimeoutMs: STEP_TIMEOUT_MS,
     silent: SILENT,
 
@@ -194,7 +242,32 @@ export default defineTask({
                 return { fail: `attacked while picking up at (${p?.worldX},${p?.worldZ})`, code: 'attacked' };
             },
         },
+        {
+            name: 'under-attack',
+            when: ctx => threatened(ctx),
+            run(ctx) {
+                const p = ctx.state().player;
+                return {
+                    fail: `HP fell with a player in view (or a player is fighting) during a Wilderness pickup at (${p?.worldX},${p?.worldZ}), HP ${p?.hp}/${p?.maxHp}`,
+                    code: 'attacked',
+                };
+            },
+        },
         returnToAreaStep<PickupParams>(params => params.area),
+        {
+            name: 'players-near',
+            when: ctx => ctx.params.wilderness && playersNear(ctx.state()),
+            *run(ctx) {
+                const names = ctx
+                    .state()
+                    .nearbyPlayers.map(o => o.name)
+                    .join(', ');
+                ctx.memory.lastHp = ctx.state().player?.hp ?? null;
+                const failed = PLAYERS_NEAR.missWith(ctx, `other players stayed in view (${names}): nothing taken`);
+                if (failed) return { ...failed, code: 'players-near' };
+                yield* ticks(WAIT_TICKS);
+            },
+        },
         {
             name: 'pickup',
             when: () => true,
@@ -202,10 +275,20 @@ export default defineTask({
                 const want = missing(ctx);
                 if (!want) return;
                 const pattern = exactName(want.item);
+                ctx.memory.lastHp = ctx.state().player?.hp ?? null;
+                if (ctx.params.wilderness && !ctx.memory.spawnTiles) {
+                    // A look with no other player in view: the spawn tiles are the ones given, else where the item stands now.
+                    const named = ctx.params.spawns?.map(t => tileKey(t.x, t.z));
+                    const found = ctx
+                        .state()
+                        .groundItems.filter(g => pattern.test(g.name) && inArea(ctx.params.area, g) && g.count <= 1)
+                        .map(g => tileKey(g.x, g.z));
+                    ctx.memory.spawnTiles = new Set(named ?? found);
+                }
                 // Items that route first; one on a blocked tile only when none does (a refused take still fails).
                 const item = ctx
                     .state()
-                    .groundItems.filter(g => pattern.test(g.name) && inArea(ctx.params.area, g))
+                    .groundItems.filter(g => pattern.test(g.name) && inArea(ctx.params.area, g) && takeable(ctx, g))
                     .sort(
                         (a, b) =>
                             Number(a.reachable === false) - Number(b.reachable === false) || a.distance - b.distance,

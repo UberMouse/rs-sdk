@@ -652,17 +652,6 @@
                     "minLength": 1
                 }
             },
-            "discard": {
-                "type": "array",
-                "items": {
-                    "type": "string",
-                    "minLength": 1
-                }
-            },
-            "wilderness": {
-                "default": false,
-                "type": "boolean"
-            },
             "pairs": {
                 "type": "array",
                 "items": {
@@ -1264,6 +1253,25 @@
             "ignoreAttackers": {
                 "default": false,
                 "type": "boolean"
+            },
+            "spawns": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "x": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                        },
+                        "z": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                        }
+                    },
+                    "required": ["x", "z"]
+                }
             },
             "wilderness": {
                 "default": false,
