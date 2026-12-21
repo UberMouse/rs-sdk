@@ -2,52 +2,17 @@
 // from the world state every time one ends (design: conductor/docs/plans.md). Choosing from state
 // rather than from a position in a list is what lets a plan resume on any inventory.
 //
-// The runner does with phases what the engine does with steps: the first phase whose `when` holds
-// runs; it ends early through an external stop (the plan's stops, the plan's `until`, the phase's
-// `until`); its outcome either loops back to selection or ends the plan. Every phase run gets its
-// own driver, log and recording from `newPhaseRun`, so each replays like a task run.
-//
-// runPlan wires the pieces in plan/: the run's state (run.ts), the view its predicates read (view.ts), the kit and
-// needs (kit.ts), the settle reads (settle.ts) and the result (result.ts).
+// This is what a plan is written against: the phases and the plan (`phase`, `definePlan`), the view `v` its predicates
+// read, and the result a run of it gives. What runs one is plan/runner.ts.
 import type { z } from 'zod/v4';
 import type { BotWorldState } from '../../sdk/types';
 import type { HeldRecipe } from '../actions/held-queue';
-import type { Pathfinder } from '../actions/paths';
-import type { Driver } from '../core/interpret';
-import { executeTask, PREFLIGHT_REASON } from './engine';
-import { unknownParamsReason } from './param-keys';
-import { guardLabel } from './interrupts';
-import type { QuestProgress } from './quests';
-import { inventoryCounts } from './run-ledger';
-import type { SlayerTask } from './slayer';
 import type { FloorResult } from './floor-check';
-import { tickRateFields, type TickRateSource } from './tick-rate';
+import { unknownParamsReason } from './param-keys';
+import type { QuestProgress } from './quests';
+import type { SlayerTask } from './slayer';
+import type { TaskDef, TaskResult, TaskStatus } from './task';
 import type { TimeShare, TimeShareResult } from './time-share';
-import { checkStops, describeStop, type StopCondition, validateStops } from './stop';
-import type { Sinks, TaskDef, TaskResult, TaskStatus } from './task';
-import { errMessage } from './util';
-import { fetchKit, keepKit, needLabel, shortBankNeeds, shortNeeds } from './plan/kit';
-import { finish, killedResult, tally } from './plan/result';
-import {
-    bankRecord,
-    closeRun,
-    emitPhaseEnd,
-    observe,
-    phaseEndTick,
-    phaseOptions,
-    phaseStartAt,
-    PlanRun,
-    stateOrNull,
-} from './plan/run';
-import { idleSignature, settlePhase, stableSignature } from './plan/settle';
-import { type Reads, recordReads, viewOf } from './plan/view';
-
-export { needLabel, shortBankNeeds, shortNeeds } from './plan/kit';
-export { PHASE_SETTLE_READS, PLAN_SETTLE_TICKS } from './plan/settle';
-export { planView, type PlanViewContext, type Reads, recordReads } from './plan/view';
-
-/** `TaskResult.endedBy` of a run the death guard ended. */
-const DEATH_GUARD = guardLabel('death');
 
 /** What a plan's predicates read: the world now, plus what the plan has seen and done so far. */
 export interface PlanView {
@@ -190,7 +155,7 @@ export interface Phase {
     keeps?: readonly string[];
     /**
      * Consecutive failures of this phase that fail the plan even under 'continue' or 'retry'. Default the plan's
-     * `defaults`, else DEFAULT_MAX_FAILS.
+     * `defaults`, else 3.
      */
     maxFails?: number;
     /** Whether the runner settles after this phase's runs (see `PlanDef.settle`); default the plan's. */
@@ -234,26 +199,9 @@ export type PhaseOptions = Partial<
     >
 >;
 
-export const DEFAULT_MAX_FAILS = 3;
-export const DEFAULT_MAX_IDLE_PHASES = 3;
-/**
- * The same phase ending `done` this many times in a row, each leaving the world as it found it apart from coins, fails
- * the plan `stuck`: a phase that "succeeds" without effect (a buy into a full pack) changes Coins every pass, which the
- * idle rail reads as progress.
- */
-export const DEFAULT_MAX_NO_PROGRESS_DONES = 8;
-/**
- * Consecutive runs of `waits` phases, of any phase, each ended by its `until`, that fail the plan. Such a wait is outside the idle
- * rail, so this is its only bound: without it an `until` that flips back before every selection (an NPC pacing in and
- * out of range) would repeat forever in a plan with no `--until`. Deliberately generous: a real wait ends within a few.
- */
-export const DEFAULT_MAX_WAITS = 50;
 const PLAN_NAME = /^[a-z0-9-]+$/;
 /** A registered symbol, so the brand doesn't depend on the plan and the CLI sharing one copy of this module. */
 const PLAN_BRAND = Symbol.for('conductor.plan');
-
-const PHASE_UNTIL = 'until met';
-const PLAN_UNTIL = 'plan until met';
 
 /** A phase's params as data: `{}` for a computed phase (a function of the view), whose params cannot be read before it runs. */
 export const staticParams = (p: { params: unknown }): unknown =>
@@ -367,50 +315,15 @@ export interface PlanParams {
 }
 
 /** A phase with its params parsed against its task's schema. */
-interface ParsedPhase {
+export interface ParsedPhase {
     phase: Phase;
     result: ReturnType<AnyTaskDef['params']['safeParse']>;
 }
 /** What a computed phase's params parse to before it runs: nothing to check, shown as this word. */
 const COMPUTED = { success: true, data: 'computed' } as ReturnType<AnyTaskDef['params']['safeParse']>;
 
-/** An idle run's record, for the idle rail. */
-interface IdleRun {
-    name: string;
-    status: TaskStatus;
-    reason: string;
-}
-
-/**
- * The idle rail's verdict, or null to carry on. The plan ends once `maxIdle` phase runs in a row were
- * idle, or when a phase just ended done at once in the state it started in (`instantRepeat`). It ends
- * `done` if every idle run ended done (the phases ran out of work), `failed` if any failed or stuck.
- */
-function idleEnd(
-    idle: IdleRun[],
-    maxIdle: number,
-    instantRepeat: boolean,
-    hasUntil: boolean,
-): { status: 'done' | 'failed'; reason: string } | null {
-    const last = idle.at(-1);
-    if (last === undefined) return null;
-    const allDone = idle.every(r => r.status === 'done');
-    if (idle.length < maxIdle && !(instantRepeat && allDone)) return null;
-    if (allDone) {
-        const names = [...new Set(idle.map(r => r.name))].join(', ');
-        return {
-            status: 'done',
-            reason: `nothing left to do: ${names} done (${last.reason})${hasUntil ? '; plan until not met' : ''}`,
-        };
-    }
-    return {
-        status: 'failed',
-        reason: `phases make no progress (no XP, and each ended where it started or in a state seen since): ${idle.map(r => r.name).join(', ')}`,
-    };
-}
-
 /** Each phase's params parsed against its task's schema, in plan order: the one parse a plan run reads. */
-function parsePhases(def: PlanDef): ParsedPhase[] {
+export function parsePhases(def: PlanDef): ParsedPhase[] {
     return def.phases.map(p => ({
         phase: p,
         result: typeof p.params === 'function' ? COMPUTED : p.task.params.safeParse(p.params ?? {}),
@@ -433,7 +346,7 @@ export function invalidParams(def: PlanDef, parsed: ParsedPhase[] = parsePhases(
 }
 
 /** A plan result's params from its parsed phases. */
-function paramsOf(def: PlanDef, parsed: ParsedPhase[]): PlanParams {
+export function paramsOf(def: PlanDef, parsed: ParsedPhase[]): PlanParams {
     return {
         plan: def.name,
         phases: parsed.map(({ phase: p, result: r }) => ({
@@ -467,53 +380,6 @@ export function definePlan(def: PlanDef): PlanDef {
 
 export function isPlan(x: unknown): x is PlanDef {
     return typeof x === 'object' && x !== null && (x as Record<symbol, unknown>)[PLAN_BRAND] === true;
-}
-
-/** What one phase run is given: its own driver, log and recording. */
-export interface PhaseRun {
-    driver: Driver;
-    sinks: Sinks;
-    runId: string;
-    logFile: string;
-    /** Called once the run has its result (closing its driver and recording). */
-    close?(): void | Promise<void>;
-}
-
-export interface RunPlanOptions {
-    botName: string;
-    runId: string;
-    /** The plan's own log, reported in the result. */
-    logFile: string;
-    /** The plan's own log, console and screenshots; each phase run has its own (`newPhaseRun`). */
-    sinks: Sinks;
-    /** The plan's `--until`: `minutes:` counts from the plan's start, `xp:` from its starting XP. */
-    stops: StopCondition[];
-    /** Wall-clock milliseconds for durations and `minutes:` stops, also given to each phase run. Default game ticks × TICK_MS. */
-    now?: () => number;
-    /** The engine's tick length (lib/tick-rate.ts), possibly still measuring: logged and passed to each phase run. */
-    tickRate?: TickRateSource;
-    pathfinder?: Pathfinder;
-    /** Reads the world between phases. */
-    state(): BotWorldState;
-    /** Resolves with the next published state; the plan reads a few after it ends done, for late reward XP. */
-    nextTick?(): Promise<BotWorldState>;
-    /**
-     * A new phase run; `index` counts the plan's phase runs from 0. `inputs.bank` is the bank record it starts with
-     * (ExecuteOptions.bank), for the run's recorded inputs.
-     */
-    newPhaseRun(phase: Phase, index: number, inputs?: { bank?: Record<string, number> }): PhaseRun;
-    /** Phases in a row that change nothing before the plan fails. Default DEFAULT_MAX_IDLE_PHASES. */
-    maxIdlePhases?: number;
-    /** The same phase ending done this many times in a row with no progress (see DEFAULT_MAX_NO_PROGRESS_DONES). */
-    maxNoProgressDones?: number;
-    /** Consecutive `until`-ended wait runs, of any phase, that fail the plan; default DEFAULT_MAX_WAITS. */
-    maxWaits?: number;
-    /**
-     * Called once, before the plan acts, with a function that adds up the plan so far as a result
-     * ending `error` with `reason`, the phase run in progress counted as one that ended so: for a
-     * plan killed from outside, which never returns its own. The function emits nothing.
-     */
-    onKillable?(killed: (reason: string) => PlanResult): void;
 }
 
 /** One phase's runs in a plan, added up. */
@@ -571,461 +437,3 @@ export interface PlanResult extends TaskResult {
  * `bankNeeds`; `plan-kit` the bank run fetching `kit` did not end done.
  */
 export type PlanEndCode = 'plan-requires' | 'plan-needs' | 'plan-kit';
-
-type End = { status: TaskStatus; reason: string };
-
-/** A plan predicate threw: the plan ends `error` with this message. */
-class PredicateError extends Error {
-    override name = 'PredicateError';
-}
-
-const totalXp = (s: BotWorldState) => s.skills.reduce((n, k) => n + k.experience, 0);
-
-export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult> {
-    const { botName, stops } = opts;
-    const maxIdlePhases = opts.maxIdlePhases ?? DEFAULT_MAX_IDLE_PHASES;
-    const maxNoProgressDones = opts.maxNoProgressDones ?? DEFAULT_MAX_NO_PROGRESS_DONES;
-    const maxWaits = opts.maxWaits ?? DEFAULT_MAX_WAITS;
-    const parsed = parsePhases(def);
-    const run = new PlanRun(def, opts, paramsOf(def, parsed));
-    const { emit, say, first, now, startedAt, entries, rateLog, params, respawnsBefore } = run;
-    const { xpBefore } = run.ledger;
-
-    const view = (s: BotWorldState): PlanView => viewOf(run, s);
-
-    /** Evaluates a plan predicate (or onFail); a throw becomes a PredicateError naming its owner. */
-    const ask = <T>(owner: Phase | null, what: string, f: () => T): T => {
-        try {
-            return f();
-        } catch (e) {
-            throw new PredicateError(`${owner ? `phase "${owner.name}"` : 'plan'} ${what} threw: ${errMessage(e)}`);
-        }
-    };
-
-    opts.onKillable?.(reason => killedResult(run, reason));
-
-    emit({
-        type: 'start',
-        plan: def.name,
-        bot: botName,
-        ...(def.method && { method: def.method }),
-        ...(def.method && def.rateSkill && { rateSkill: def.rateSkill }),
-        ...tickRateFields(opts.tickRate?.get()),
-        phases: params.phases,
-        requires: Object.keys(def.requires ?? {}),
-        ...(def.needs?.length ? { needs: def.needs.map(needLabel) } : {}),
-        ...(def.bankNeeds?.length ? { bankNeeds: def.bankNeeds.map(needLabel) } : {}),
-        ...(def.kit?.length ? { kit: def.kit.map(needLabel) } : {}),
-        stops,
-    });
-    rateLog.started();
-    say(
-        `start: ${def.phases.map(p => p.name).join(', ')}${stops.length ? ` until ${stops.map(describeStop).join(' | ')}` : ''}`,
-    );
-
-    // Rails before acting: a typo fails the plan now, not after an hour of its first phase.
-    const invalid = invalidParams(def, parsed);
-    if (invalid.length) return finish(run, 'error', invalid[0]!);
-    try {
-        validateStops(stops, first);
-    } catch (e) {
-        return finish(run, 'error', errMessage(e));
-    }
-
-    // The kit before the needs: a tool left in the bank is fetched, so neither the needs nor a phase's preflight refuse it.
-    const kit = await fetchKit(run);
-    if ('end' in kit) return kit.end;
-    const { started } = kit;
-
-    /** `bankNeeds` not yet checked: they wait for the first sight of the open bank. */
-    let bankNeedsPending = !!def.bankNeeds?.length;
-    // `needs` are start-only (a resumed plan has used some up); `needsUnless` also cancels the later bankNeeds check.
-    if (def.needs?.length || def.bankNeeds?.length) {
-        try {
-            const fv = view(started);
-            const resumed = def.needsUnless ? ask(null, 'needsUnless', () => def.needsUnless!(fv)) : false;
-            if (resumed) bankNeedsPending = false;
-            const short = resumed || !def.needs?.length ? [] : shortNeeds(started, def.needs);
-            if (short.length) return finish(run, 'failed', `plan needs ${short.join(', ')}`, 'plan-needs');
-        } catch (e) {
-            if (e instanceof PredicateError) return finish(run, 'error', e.message);
-            throw e;
-        }
-    }
-
-    /** Consecutive failures per phase, cleared when it ends `done`. */
-    const fails = new Map<string, number>();
-    /**
-     * The reason of each phase's last preflight refusal, cleared by its next run of any other end: a second refusal with
-     * the same reason fails the plan (see PREFLIGHT_REASON), whatever `onFail` and `maxFails` say.
-     */
-    const refused = new Map<string, string>();
-    /** The phase of each consecutive `until`-ended wait run, of any phase; cleared by any other run. */
-    let waitRun: string[] = [];
-    /** The phase of each consecutive `TaskDef.observes` run, of any phase; cleared by any acting run. */
-    let lookRun: string[] = [];
-    /** The phase that just failed with 'continue', skipped by the next selection. */
-    let skip: string | null = null;
-    /** The phases of the current run of idle phases, in order. */
-    let idle: IdleRun[] = [];
-    /**
-     * The phase selected back to back, ending done with no progress, and how many times so far. A failed or retried run
-     * resets it; an until-ended wait and a look leave it as it is (like the idle rail).
-     */
-    let noProgress: { name: string; n: number } | null = null;
-    /** The previous phase run's name when it ended done, else null. */
-    let prevDone: string | null = null;
-    /**
-     * End states (idleSignature) of the phase runs since XP last rose. A run that ends in one of them,
-     * or where it started, is idle: that catches phases that undo each other (deposit then withdraw,
-     * walk there then back), each changing the state but the plan going nowhere.
-     */
-    const endsSinceXp = new Set<string>();
-    let xpMark = totalXp(first);
-    /** The phase whose run is in progress, named when the run throws. */
-    let running: Phase | null = null;
-    const planUntil = def.until;
-
-    try {
-        for (;;) {
-            const s = observe(run, opts.state());
-            rateLog.note();
-            const selectedAt = now();
-            // A respawn no phase reported (between two phase runs): the plan's inventory and position
-            // assumptions died with the bot, so the runner must look, not carry on.
-            const respawns = (s.player?.respawnCount ?? 0) - respawnsBefore;
-            const { last } = run;
-            if (respawns > 0)
-                return finish(
-                    run,
-                    'failed',
-                    `died between phases (${respawns} respawn${respawns === 1 ? '' : 's'} since the plan started)${last ? `; last: ${last.phase} ${last.status}: ${last.reason}` : ''}`,
-                );
-            const stop = checkStops(stops, s, xpBefore, selectedAt - startedAt, run.planTicks);
-            if (stop) return finish(run, 'done', stop);
-            const v = view(s);
-            // No fight to wait out here: no phase is running, and none is started.
-            const planReads: Reads = {};
-            if (planUntil && ask(null, 'until', () => planUntil(recordReads(v, planReads))))
-                return finish(run, 'done', PLAN_UNTIL);
-            for (const [need, holds] of Object.entries(def.requires ?? {}))
-                if (!ask(null, `requires "${need}"`, () => holds(v)))
-                    return finish(run, 'failed', `plan requires ${need}`, 'plan-requires');
-            const banked = bankNeedsPending ? run.bankSeen.counts() : null;
-            if (banked) {
-                bankNeedsPending = false;
-                const short = shortBankNeeds(s, banked, def.bankNeeds ?? []);
-                if (short.length) return finish(run, 'failed', `plan needs ${short.join(', ')}`, 'plan-needs');
-            }
-
-            /** What each phase's predicates answered, in plan order up to the one chosen, and what they read. */
-            const checks: Record<string, string> = {};
-            const reads: Record<string, Reads> = {};
-            const answer = (p: Phase): string => {
-                const { when, until } = p;
-                if (p.name === skip) return 'skipped: failed last';
-                const read: Reads = {};
-                const rv = recordReads(v, read);
-                try {
-                    if (when && !ask(p, 'when', () => when(rv))) return 'when false';
-                    if (until && ask(p, 'until', () => until(rv))) return 'until holds';
-                    return 'chosen';
-                } finally {
-                    if (Object.keys(read).length) reads[p.name] = read;
-                }
-            };
-            let entry: (typeof entries)[number] | undefined;
-            for (const e of entries) {
-                checks[e.phase.name] = answer(e.phase);
-                if (checks[e.phase.name] === 'chosen') {
-                    entry = e;
-                    break;
-                }
-            }
-            const observes = entry?.phase.task.observes === true;
-            // A look between an acting run and the next leaves that run's skip for the next acting selection.
-            if (!observes) skip = null;
-            // A throwing progress is the watchdog's signal lost, not the plan's problem: logged as null.
-            let progress: string | number | null = null;
-            let progressError: string | undefined;
-            if (def.progress)
-                try {
-                    progress = def.progress(v);
-                } catch (e) {
-                    progressError = errMessage(e);
-                }
-            emit({
-                type: 'select',
-                phase: entry?.phase.name ?? null,
-                checks,
-                reads,
-                ...(planUntil && { planReads }),
-                ...(def.progress && { progress }),
-                ...(progressError !== undefined && { progressError }),
-                last,
-                inventory: inventoryCounts(s),
-                free: v.free,
-                bank: bankRecord(run),
-            });
-            if (!entry)
-                return finish(
-                    run,
-                    'failed',
-                    `no phase applies${last ? ` (last: ${last.phase} ${last.status}: ${last.reason})` : ''}`,
-                );
-            const { phase: chosen, summary } = entry;
-            const signature = idleSignature(s);
-
-            // Set by the external stop, which must not throw: a throw would end the phase as the
-            // engine's generic error rather than the plan's, which names the predicate.
-            const ext: { planEnd: End | null; error: string | null; phaseUntil: boolean } = {
-                planEnd: null,
-                error: null,
-                phaseUntil: false,
-            };
-            /**
-             * The phase's latest clock read. The engine reads the clock at the top of each check and
-             * then calls externalStop, which uses that read rather than one of its own. The CLI's clock
-             * reads through the phase's driver, so its recording holds every read, and the replay's
-             * externalStop reads none: an extra read here would put the replay out of step with it.
-             */
-            let checkedAt = startedAt;
-            const phaseNow = () => (checkedAt = now());
-            const externalStop = (state: BotWorldState): string | null => {
-                const st = observe(run, state);
-                const planStop = checkStops(stops, st, xpBefore, checkedAt - startedAt, run.planTicks);
-                if (planStop) {
-                    ext.planEnd = { status: 'done', reason: planStop };
-                    return planStop;
-                }
-                try {
-                    const pv = view(st);
-                    const phaseUntil = chosen.until;
-                    const planHolds = !!planUntil && ask(null, 'until', () => planUntil(pv));
-                    const phaseHolds = !planHolds && !!phaseUntil && ask(chosen, 'until', () => phaseUntil(pv));
-                    if (!planHolds && !phaseHolds) return null;
-                    if (!planHolds) {
-                        ext.phaseUntil = true;
-                        return PHASE_UNTIL;
-                    }
-                    ext.planEnd = { status: 'done', reason: PLAN_UNTIL };
-                    return PLAN_UNTIL;
-                } catch (e) {
-                    ext.error = errMessage(e);
-                    return ext.error;
-                }
-            };
-
-            const index = run.loops++;
-            say(`phase ${index + 1}: ${chosen.name}`);
-            running = chosen;
-            run.holdsDialog = false;
-            // The bank as last seen open, for the phase's walks to plan a detour on (ExecuteOptions.bank).
-            const bank = bankRecord(run) ?? undefined;
-            const phaseRun = opts.newPhaseRun(chosen, index, bank && { bank });
-            // Names the phase's own log while it runs; phase-end alone would leave a live viewer guessing.
-            emit({
-                type: 'phase-start',
-                phase: chosen.name,
-                index,
-                runId: phaseRun.runId,
-                logFile: phaseRun.logFile,
-                ...phaseStartAt(s),
-            });
-            const flight = {
-                phase: chosen.name,
-                run: phaseRun,
-                startedAt: selectedAt,
-                startTick: s.tick,
-                xpAtStart: Object.fromEntries(s.skills.map(k => [k.name, k.experience])),
-                result: null as TaskResult | null,
-            };
-            run.inFlight = flight;
-            let result: TaskResult;
-            run.journalChanged = false;
-            try {
-                result = await executeTask(
-                    chosen.task,
-                    phaseOptions(run, phaseRun, keepKit(def, chosen, s, v), bank, {
-                        externalStop,
-                        // One clock for the plan's stops and the phase's watchdog and durations.
-                        now: phaseNow,
-                        ...(chosen.carry && { carry: chosen.carry }),
-                    }),
-                );
-                flight.result = result;
-                run.holdsDialog = result.holdsDialog === true;
-            } finally {
-                await closeRun(run, chosen.name, phaseRun);
-            }
-            running = null;
-            /** What the run read changed a journal: progress the idle signature does not see. */
-            const journalMoved = run.journalChanged;
-            // Aged before the settle, so a journal still open in the settle's reads is a sight after the run.
-            if (!observes) run.journalSeen.aged();
-
-            tally(
-                summary,
-                run.recent,
-                {
-                    phase: chosen.name,
-                    runId: phaseRun.runId,
-                    logFile: phaseRun.logFile,
-                    status: result.status,
-                    reason: result.reason,
-                    ...(result.warnings && result.warnings.length > 0 && { warnings: result.warnings }),
-                },
-                result.durationMs,
-                result.xpGained,
-                phaseEndTick(run, s.tick) - s.tick,
-            );
-            run.inFlight = null;
-            run.screenshots.push(...result.screenshots);
-            run.lastPhase = chosen.name;
-            if (!observes)
-                run.last = {
-                    phase: chosen.name,
-                    status: result.status,
-                    reason: result.reason,
-                    ...(result.code !== undefined && { code: result.code }),
-                    ...(result.endedBy !== undefined && { endedBy: result.endedBy }),
-                };
-            const counted = chosen.counts;
-            if (counted)
-                for (const name of ask(chosen, 'counts', () => counted(result, v)))
-                    run.counted.set(name, run.count(name) + 1);
-            const phaseEnd = (onFail?: OnFailDecision) =>
-                emitPhaseEnd(run, chosen.name, phaseRun, result, s.tick, onFail);
-            // onFail is consulted only for a failed or stuck run the plan can go on from (see the exits below).
-            const consult =
-                result.status !== 'done' &&
-                result.status !== 'error' &&
-                !ext.error &&
-                !ext.planEnd &&
-                result.endedBy !== DEATH_GUARD;
-            let decision: OnFailDecision | undefined;
-            if (consult) {
-                const onFail = chosen.onFail ?? def.defaults?.onFail ?? 'fail';
-                try {
-                    const d = typeof onFail === 'function' ? ask(chosen, 'onFail', () => onFail(result, v)) : onFail;
-                    decision = d === 'continue' || d === 'retry' ? d : 'fail';
-                } catch (e) {
-                    // A throwing onFail ends the plan in error; the run still ended, so its end is logged first.
-                    phaseEnd();
-                    throw e;
-                }
-            }
-            phaseEnd(decision);
-
-            if (ext.error) return finish(run, 'error', ext.error);
-            if (result.status === 'error') return finish(run, 'error', `${chosen.name}: ${result.reason}`);
-            // A death ends the plan whatever onFail says: the runner has to see what happened.
-            if (result.endedBy === DEATH_GUARD)
-                // the engine's reason is `<guard>: <why>`; the phase name already says who died
-                return finish(run, 'failed', `${chosen.name}: ${result.reason.replace(`${DEATH_GUARD}: `, '')}`);
-            if (ext.planEnd)
-                // The plan is ending: a phase that did not end done (a guard failing the settle, or any other failure on
-                // that tick) fails the plan, and onFail is not consulted.
-                return result.status === 'done'
-                    ? finish(run, ext.planEnd.status, ext.planEnd.reason)
-                    : finish(run, result.status, `${chosen.name}: ${result.reason}`);
-            const refusal = result.status === 'failed' && result.reason.startsWith(PREFLIGHT_REASON);
-            if (refusal) {
-                // The same refusal again changes nothing a retry or another phase could have fixed: end it now.
-                if (refused.get(chosen.name) === result.reason)
-                    return finish(
-                        run,
-                        'failed',
-                        `${chosen.name} refused at preflight twice in a row: ${result.reason.slice(PREFLIGHT_REASON.length)}`,
-                    );
-                refused.set(chosen.name, result.reason);
-            } else refused.delete(chosen.name);
-            if (result.status === 'done') {
-                fails.delete(chosen.name);
-            } else {
-                const n = (fails.get(chosen.name) ?? 0) + 1;
-                fails.set(chosen.name, n);
-                if (decision === 'fail' || decision === undefined)
-                    return finish(run, result.status, `${chosen.name}: ${result.reason}`);
-                if (n >= (chosen.maxFails ?? def.defaults?.maxFails ?? DEFAULT_MAX_FAILS))
-                    return finish(run, 'failed', `${chosen.name} failed ${n} times in a row: ${result.reason}`);
-                // A look leaves the skip as the acting run before it set it (TaskDef.observes).
-                if (decision === 'continue' && !observes) skip = chosen.name;
-            }
-
-            // Settled before the retry's early return too: every selection reads a world that stopped changing.
-            const after = await settlePhase(run, chosen, stateOrNull(run));
-            // A look is outside the idle rail, the maxWaits count and the XP mark: the acting runs around it are judged as
-            // if it had not run. A journal it saw change is progress, though, which the idle signature cannot see.
-            // Looks are bounded on their own, by maxIdlePhases: one whose `when` still holds after it ended done would
-            // otherwise be chosen again forever. A changed journal does not exempt a look from this count.
-            if (observes) {
-                if (journalMoved) idle = [];
-                lookRun = [...lookRun, chosen.name];
-                if (lookRun.length >= maxIdlePhases) {
-                    const names = [...new Set(lookRun)];
-                    return finish(
-                        run,
-                        'failed',
-                        names.length === 1
-                            ? `${names[0]} looked ${lookRun.length} times in a row with no acting run between`
-                            : `looked ${lookRun.length} times in a row across ${names.join(', ')} with no acting run between`,
-                    );
-                }
-                continue;
-            }
-            lookRun = [];
-            if (after && totalXp(after) > xpMark) {
-                xpMark = totalXp(after);
-                endsSinceXp.clear();
-            }
-            // A retried failure is bounded by maxFails, not the idle rail: retrying in an unchanged state is its point.
-            // A wait its phase's `until` ended (TaskDef.waits) is left out too: what it waited on (an NPC moving) can be
-            // outside the idle signature. The idle run built up so far is kept as it is: neither extends nor resets it.
-            const waited = chosen.task.waits === true && ext.phaseUntil && result.status === 'done';
-            // Bounded by maxWaits instead: consecutive such runs of any phase (alternating wait phases would
-            // otherwise never reach it), reset by any run that is not one.
-            waitRun = waited ? [...waitRun, chosen.name] : [];
-            if (waitRun.length >= maxWaits) {
-                const names = [...new Set(waitRun)];
-                return finish(
-                    run,
-                    'failed',
-                    names.length === 1
-                        ? `${names[0]} waited ${waitRun.length} times in a row with its until met each time`
-                        : `waited ${waitRun.length} times in a row across ${names.join(', ')} with their untils met each time`,
-                );
-            }
-            if (decision === 'retry') noProgress = null;
-            if (decision === 'retry' || waited) {
-                prevDone = null;
-                continue;
-            }
-            if (result.status === 'done' && after && stableSignature(after) === stableSignature(s)) {
-                const n: number = noProgress?.name === chosen.name ? noProgress.n + 1 : 1;
-                noProgress = { name: chosen.name, n };
-                if (n >= maxNoProgressDones)
-                    return finish(
-                        run,
-                        'stuck',
-                        `${chosen.name} ended done ${n} times in a row with no progress (last: ${result.reason})`,
-                    );
-            } else noProgress = null;
-            const end = after && idleSignature(after);
-            const isIdle = end !== null && (end === signature || endsSinceXp.has(end));
-            if (end !== null) endsSinceXp.add(end);
-            idle = isIdle ? [...idle, { name: chosen.name, status: result.status, reason: result.reason }] : [];
-            // A phase that ended done, in the state it started in, right after it ended done: chosen again
-            // and finished at once, it has nothing left to do. No need to wait out the full rail.
-            const instantRepeat = result.status === 'done' && end === signature && prevDone === chosen.name;
-            prevDone = result.status === 'done' ? chosen.name : null;
-            const ended = idleEnd(idle, maxIdlePhases, instantRepeat, planUntil !== undefined);
-            if (ended) return finish(run, ended.status, ended.reason);
-        }
-    } catch (e) {
-        if (e instanceof PredicateError) return finish(run, 'error', e.message);
-        emit({ type: 'exception', message: errMessage(e), stack: e instanceof Error ? e.stack : undefined });
-        if (running) return finish(run, 'error', `phase "${running.name}" threw: ${errMessage(e)}`);
-        return finish(run, 'error', `plan threw: ${errMessage(e)}`);
-    }
-}

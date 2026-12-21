@@ -1,0 +1,308 @@
+// Runs a plan (lib/plan.ts). The runner does with phases what the engine does with steps: the first phase whose `when`
+// holds runs (select.ts); it ends early through an external stop (the plan's stops, the plan's `until`, the phase's
+// `until`); its outcome either loops back to selection or ends the plan. What ends a plan that keeps running phases and
+// gets nowhere is in rails.ts, and the result it all adds up to in result.ts.
+//
+// Every phase run gets its own driver, log and recording from `newPhaseRun`, so each replays like a task run.
+import type { BotWorldState } from '../../../sdk/types';
+import { guardLabel } from '../interrupts';
+import {
+    invalidParams,
+    type OnFailDecision,
+    type ParsedPhase,
+    paramsOf,
+    parsePhases,
+    type Phase,
+    type PlanDef,
+    type PlanResult,
+    type PlanView,
+} from '../plan';
+import { checkStops, describeStop, validateStops } from '../stop';
+import type { TaskResult } from '../task';
+import { tickRateFields } from '../tick-rate';
+import { errMessage } from '../util';
+import { fetchKit, keepKit, needLabel, shortBankNeeds, shortNeeds } from './kit';
+import { emitPhaseEnd, runPhase } from './phase-run';
+import { Rails } from './rails';
+import { addRun, finish, killedResult } from './result';
+import { ask, observe, type PlanEnd, PlanRun, PredicateError, type RunPlanOptions, stateOrNull } from './run';
+import { selectPhase } from './select';
+import { settlePhase } from './settle';
+import { type Reads, recordReads, viewOf } from './view';
+
+/** `TaskResult.endedBy` of a run the death guard ended. */
+const DEATH_GUARD = guardLabel('death');
+const PHASE_UNTIL = 'until met';
+const PLAN_UNTIL = 'plan until met';
+
+export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult> {
+    const parsed = parsePhases(def);
+    const run = new PlanRun(def, opts, paramsOf(def, parsed));
+
+    opts.onKillable?.(reason => killedResult(run, reason));
+    logStart(run);
+    const refused = refusal(run, parsed);
+    if (refused) return finish(run, refused);
+    // The kit before the needs: a tool left in the bank is fetched, so neither the needs nor a phase's preflight refuse it.
+    const kit = await fetchKit(run);
+    if ('end' in kit) return finish(run, kit.end);
+    const short = shortAtStart(run, kit.started);
+    if (short) return finish(run, short);
+
+    const rails = new Rails(def, opts, run.first);
+    /** The phase whose run is in progress, named when the run throws. */
+    let running: Phase | null = null;
+    try {
+        for (;;) {
+            const s = observe(run, opts.state());
+            run.rateLog.note();
+            const selectedAt = run.now();
+            const stopped = diedBetweenPhases(run, s) ?? stopMet(run, s, selectedAt);
+            if (stopped) return finish(run, stopped);
+            const v = viewOf(run, s);
+            const planReads: Reads = {};
+            const over = planOver(run, s, v, planReads);
+            if (over) return finish(run, over);
+
+            const chosen = selectPhase(run, s, v, rails.skip, planReads);
+            if (!chosen)
+                return finish(run, { status: 'failed', reason: `no phase applies${lastRun(run, ' (last: ', ')')}` });
+            const { phase, summary } = chosen;
+            const observes = phase.task.observes === true;
+            // A look between an acting run and the next leaves that run's skip for the next acting selection.
+            if (!observes) rails.skip = null;
+
+            run.say(`phase ${run.loops + 1}: ${phase.name}`);
+            running = phase;
+            run.holdsDialog = false;
+            run.journalChanged = false;
+            const stop = new PhaseStop(run, phase);
+            const ended = await runPhase(
+                run,
+                phase,
+                { params: () => keepKit(def, phase, s, v), state: s, at: selectedAt },
+                {
+                    externalStop: st => stop.check(st),
+                    now: stop.now,
+                    ...(phase.carry && { carry: phase.carry }),
+                },
+            );
+            const { result } = ended;
+            running = null;
+            run.holdsDialog = result.holdsDialog === true;
+            /** What the run read changed a journal: progress the idle signature does not see. */
+            const journalMoved = run.journalChanged;
+            // Aged before the settle, so a journal still open in the settle's reads is a sight after the run.
+            if (!observes) run.journalSeen.aged();
+            addRun(run, summary, ended);
+            if (!observes) run.last = lastOf(phase, result);
+            countNames(run, phase, result, v);
+
+            const planEnd = endsPlan(phase, result, stop);
+            let decision: OnFailDecision | undefined;
+            try {
+                // onFail is consulted only for a failed or stuck run the plan can go on from.
+                if (result.status !== 'done' && !planEnd) decision = onFailOf(run, phase, result, v);
+            } finally {
+                // A throwing onFail ends the plan in error; the run still ended, so its end is logged first.
+                emitPhaseEnd(run, phase.name, ended, decision);
+            }
+            const failed = planEnd ?? rails.refusedAgain(phase, result) ?? rails.failed(phase, result, decision);
+            if (failed) return finish(run, failed);
+
+            // Settled before any rail judges the run: every selection reads a world that stopped changing.
+            const after = await settlePhase(run, phase, stateOrNull(run));
+            const nowhere = observes
+                ? rails.looked(phase.name, journalMoved)
+                : rails.acted({ phase, result, decision, phaseUntil: stop.phaseUntil, before: s, after });
+            if (nowhere) return finish(run, nowhere);
+        }
+    } catch (e) {
+        if (e instanceof PredicateError) return finish(run, { status: 'error', reason: e.message });
+        run.emit({ type: 'exception', message: errMessage(e), stack: e instanceof Error ? e.stack : undefined });
+        const what = running ? `phase "${running.name}"` : 'plan';
+        return finish(run, { status: 'error', reason: `${what} threw: ${errMessage(e)}` });
+    }
+}
+
+function logStart(run: PlanRun): void {
+    const { def, opts } = run;
+    const { stops } = opts;
+    run.emit({
+        type: 'start',
+        plan: def.name,
+        bot: opts.botName,
+        ...(def.method && { method: def.method }),
+        ...(def.method && def.rateSkill && { rateSkill: def.rateSkill }),
+        ...tickRateFields(opts.tickRate?.get()),
+        phases: run.params.phases,
+        requires: Object.keys(def.requires ?? {}),
+        ...(def.needs?.length ? { needs: def.needs.map(needLabel) } : {}),
+        ...(def.bankNeeds?.length ? { bankNeeds: def.bankNeeds.map(needLabel) } : {}),
+        ...(def.kit?.length ? { kit: def.kit.map(needLabel) } : {}),
+        stops,
+    });
+    run.rateLog.started();
+    run.say(
+        `start: ${def.phases.map(p => p.name).join(', ')}${stops.length ? ` until ${stops.map(describeStop).join(' | ')}` : ''}`,
+    );
+}
+
+/** Why the plan is refused before it acts: a typo in a param or a stop fails it now, not after an hour of its first phase. */
+function refusal(run: PlanRun, parsed: ParsedPhase[]): PlanEnd | null {
+    const invalid = invalidParams(run.def, parsed);
+    if (invalid.length) return { status: 'error', reason: invalid[0]! };
+    try {
+        validateStops(run.opts.stops, run.first);
+    } catch (e) {
+        return { status: 'error', reason: errMessage(e) };
+    }
+    return null;
+}
+
+/** The `needs` the start is short of. Start-only (a resumed plan has used some up); `needsUnless` also cancels the later bankNeeds check. */
+function shortAtStart(run: PlanRun, started: BotWorldState): PlanEnd | null {
+    const { needs, needsUnless } = run.def;
+    if (!needs?.length && !run.bankNeedsPending) return null;
+    try {
+        const v = viewOf(run, started);
+        if (needsUnless && ask(null, 'needsUnless', () => needsUnless(v))) {
+            run.bankNeedsPending = false;
+            return null;
+        }
+    } catch (e) {
+        if (e instanceof PredicateError) return { status: 'error', reason: e.message };
+        throw e;
+    }
+    return shortOf(shortNeeds(started, needs ?? []));
+}
+
+const shortOf = (short: string[]): PlanEnd | null =>
+    short.length ? { status: 'failed', reason: `plan needs ${short.join(', ')}`, code: 'plan-needs' } : null;
+
+/** `before`, the last acting phase run and how it ended, `after`; empty before the first. */
+const lastRun = ({ last }: PlanRun, before: string, after = '') =>
+    last ? `${before}${last.phase} ${last.status}: ${last.reason}${after}` : '';
+
+/**
+ * A respawn no phase reported (between two phase runs): the plan's inventory and position assumptions died with the bot,
+ * so the runner must look, not carry on.
+ */
+function diedBetweenPhases(run: PlanRun, s: BotWorldState): PlanEnd | null {
+    const respawns = (s.player?.respawnCount ?? 0) - run.respawnsBefore;
+    if (respawns <= 0) return null;
+    return {
+        status: 'failed',
+        reason: `died between phases (${respawns} respawn${respawns === 1 ? '' : 's'} since the plan started)${lastRun(run, '; last: ')}`,
+    };
+}
+
+/** One of the plan's `--until` stops, as of the clock read `at`. */
+function stopMet(run: PlanRun, s: BotWorldState, at: number): PlanEnd | null {
+    const reason = checkStops(run.opts.stops, s, run.ledger.xpBefore, at - run.startedAt, run.planTicks);
+    return reason ? { status: 'done', reason } : null;
+}
+
+/** What the plan itself says ends it before a phase is chosen: its `until`, `requires`, then `bankNeeds` once the bank was seen. */
+function planOver(run: PlanRun, s: BotWorldState, v: PlanView, planReads: Reads): PlanEnd | null {
+    const { until, requires = {}, bankNeeds = [] } = run.def;
+    if (until && ask(null, 'until', () => until(recordReads(v, planReads))))
+        return { status: 'done', reason: PLAN_UNTIL };
+    for (const [need, holds] of Object.entries(requires))
+        if (!ask(null, `requires "${need}"`, () => holds(v)))
+            return { status: 'failed', reason: `plan requires ${need}`, code: 'plan-requires' };
+    const banked = run.bankNeedsPending ? run.bankSeen.counts() : null;
+    if (!banked) return null;
+    run.bankNeedsPending = false;
+    return shortOf(shortBankNeeds(s, banked, bankNeeds));
+}
+
+/**
+ * The external stop of one phase run: the plan's stops, the plan's `until` and the phase's own, checked at every tick of
+ * it. It must not throw: a throw would end the phase as the engine's generic error rather than the plan's, which names
+ * the predicate.
+ */
+class PhaseStop {
+    /** The plan ends with this phase run. */
+    planEnd: PlanEnd | null = null;
+    /** A predicate threw. */
+    error: string | null = null;
+    /** The phase's own `until` ended it. */
+    phaseUntil = false;
+    /**
+     * The phase's latest clock read. The engine reads the clock at the top of each check and then calls externalStop,
+     * which uses that read rather than one of its own. The CLI's clock reads through the phase's driver, so its recording
+     * holds every read, and the replay's externalStop reads none: an extra read here would put the replay out of step
+     * with it.
+     */
+    private checkedAt: number;
+
+    constructor(
+        private readonly run: PlanRun,
+        private readonly phase: Phase,
+    ) {
+        this.checkedAt = run.startedAt;
+    }
+
+    /** One clock for the plan's stops and the phase's watchdog and durations. */
+    readonly now = () => (this.checkedAt = this.run.now());
+
+    check(state: BotWorldState): string | null {
+        const { run, phase } = this;
+        const s = observe(run, state);
+        const stopped = stopMet(run, s, this.checkedAt);
+        if (stopped) {
+            this.planEnd = stopped;
+            return stopped.reason;
+        }
+        try {
+            const v = viewOf(run, s);
+            const planUntil = run.def.until;
+            const phaseUntil = phase.until;
+            if (planUntil && ask(null, 'until', () => planUntil(v))) {
+                this.planEnd = { status: 'done', reason: PLAN_UNTIL };
+                return PLAN_UNTIL;
+            }
+            if (!phaseUntil || !ask(phase, 'until', () => phaseUntil(v))) return null;
+            this.phaseUntil = true;
+            return PHASE_UNTIL;
+        } catch (e) {
+            this.error = errMessage(e);
+            return this.error;
+        }
+    }
+}
+
+/** How a phase run ends the plan whatever `onFail` says: an error, a death, or the plan's own end met during it. */
+function endsPlan({ name }: Phase, result: TaskResult, stop: PhaseStop): PlanEnd | null {
+    if (stop.error) return { status: 'error', reason: stop.error };
+    if (result.status === 'error') return { status: 'error', reason: `${name}: ${result.reason}` };
+    // A death: the runner has to see what happened. The engine's reason is `<guard>: <why>`; the phase name already says who died.
+    if (result.endedBy === DEATH_GUARD)
+        return { status: 'failed', reason: `${name}: ${result.reason.replace(`${DEATH_GUARD}: `, '')}` };
+    // A phase that did not end done (a guard failing the settle, or any other failure on that tick) fails the ending plan.
+    if (stop.planEnd)
+        return result.status === 'done' ? stop.planEnd : { status: result.status, reason: `${name}: ${result.reason}` };
+    return null;
+}
+
+function onFailOf(run: PlanRun, phase: Phase, result: TaskResult, v: PlanView): OnFailDecision {
+    const onFail = phase.onFail ?? run.def.defaults?.onFail ?? 'fail';
+    const decision = typeof onFail === 'function' ? ask(phase, 'onFail', () => onFail(result, v)) : onFail;
+    return decision === 'continue' || decision === 'retry' ? decision : 'fail';
+}
+
+/** The phase run as the next selection's `v.last`. */
+const lastOf = (phase: Phase, result: TaskResult): PlanView['last'] => ({
+    phase: phase.name,
+    status: result.status,
+    reason: result.reason,
+    ...(result.code !== undefined && { code: result.code }),
+    ...(result.endedBy !== undefined && { endedBy: result.endedBy }),
+});
+
+function countNames(run: PlanRun, phase: Phase, result: TaskResult, v: PlanView): void {
+    const { counts } = phase;
+    if (!counts) return;
+    for (const name of ask(phase, 'counts', () => counts(result, v))) run.counted.set(name, run.count(name) + 1);
+}

@@ -10,10 +10,10 @@ import {
     type Phase,
     type PlanDef,
     type PlanResult,
-    planView,
     type PlanView,
     type Predicate,
 } from './plan';
+import { planView } from './plan/view';
 import { type Fingerprint, fingerprint } from './fingerprint';
 import { planWarnings } from './plan-warnings';
 import { predicateReads } from './predicate-reads';

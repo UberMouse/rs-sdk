@@ -1,0 +1,132 @@
+// One phase run, from its start event to its closed log: what runPlan does for each phase it chooses, and kit.ts for the
+// bank run that fetches the kit.
+import type { BotWorldState } from '../../../sdk/types';
+import type { Driver } from '../../core/interpret';
+import { watchBank } from '../bank-memory';
+import { type ExecuteOptions, executeTask } from '../engine';
+import type { OnFailDecision, Phase } from '../plan';
+import type { TaskResult } from '../task';
+import { errMessage } from '../util';
+import { bankRecord, observe, phaseEndTick, type PhaseRun, type PlanRun } from './run';
+
+/** What a phase run starts from. */
+export interface PhaseStart {
+    /** Asked once the run is open, so params that throw (a function of the view) end a run that has a log. */
+    params: () => unknown;
+    state: BotWorldState;
+    /** The clock when it started; read once the run is open when absent. */
+    at?: number;
+}
+
+/** A phase run that has its result: the tick it started at, and its close done. */
+export interface FinishedRun {
+    phaseRun: PhaseRun;
+    result: TaskResult;
+    startTick: number;
+}
+
+/**
+ * Runs `phase` as the plan's next phase run and closes it. While it runs it is `run.inFlight`, and it stays so until
+ * the caller has added it up: a kill in between counts it.
+ */
+export async function runPhase(
+    run: PlanRun,
+    phase: Phase,
+    start: PhaseStart,
+    extra: Pick<ExecuteOptions, 'now' | 'externalStop' | 'carry'>,
+): Promise<FinishedRun> {
+    const { state } = start;
+    const index = run.loops++;
+    // The bank as last seen open, for the phase's walks to plan a detour on (ExecuteOptions.bank).
+    const bank = bankRecord(run) ?? undefined;
+    const phaseRun = run.opts.newPhaseRun(phase, index, bank && { bank });
+    // Names the phase's own log while it runs; phase-end alone would leave a live viewer guessing.
+    run.emit({
+        type: 'phase-start',
+        phase: phase.name,
+        index,
+        runId: phaseRun.runId,
+        logFile: phaseRun.logFile,
+        // The tick and tile it starts at: what the watchdog's detour signal measures its leg from (lib/detour.ts).
+        tick: state.tick,
+        ...(state.player && {
+            pos: { x: state.player.worldX, z: state.player.worldZ, level: state.player.level },
+        }),
+    });
+    const flight = {
+        phase: phase.name,
+        run: phaseRun,
+        startedAt: start.at ?? run.now(),
+        startTick: state.tick,
+        xpAtStart: Object.fromEntries(state.skills.map(k => [k.name, k.experience])),
+        result: null as TaskResult | null,
+    };
+    run.inFlight = flight;
+    try {
+        const result = await executeTask(phase.task, executeOptions(run, phaseRun, start.params(), bank, extra));
+        flight.result = result;
+        return { phaseRun, result, startTick: state.tick };
+    } finally {
+        await close(run, phase.name, phaseRun);
+    }
+}
+
+/** What every phase run's executeTask gets; `extra` is what differs (the clock, the external stop, the carried item actions). */
+function executeOptions(
+    run: PlanRun,
+    phaseRun: PhaseRun,
+    rawParams: unknown,
+    bank: ExecuteOptions['bank'],
+    extra: Pick<ExecuteOptions, 'now' | 'externalStop' | 'carry'>,
+): ExecuteOptions {
+    const { botName, runId, tickRate, pathfinder } = run.opts;
+    // The phase's driver, with every state it hands out observed for the bank, journal and Slayer memories.
+    const watched = (d: Driver): Driver => watchBank(d, { ...run.bankSeen, observe: s => observe(run, s) });
+    return {
+        driver: watched(phaseRun.driver),
+        sinks: phaseRun.sinks,
+        botName,
+        runId: phaseRun.runId,
+        logFile: phaseRun.logFile,
+        rawParams,
+        stops: [],
+        partOf: runId,
+        ...(tickRate && { tickRate }),
+        ...extra,
+        ...(pathfinder && { pathfinder }),
+        ...(bank && { bank }),
+    };
+}
+
+/** Closes a phase run. Never throws: a failed close is logged, so it can't replace the run's outcome or its error. */
+async function close(run: PlanRun, name: string, phaseRun: PhaseRun): Promise<void> {
+    try {
+        await phaseRun.close?.();
+    } catch (e) {
+        run.emit({ type: 'close-error', phase: name, runId: phaseRun.runId, message: errMessage(e) });
+        run.say(`phase ${name}: closing run ${phaseRun.runId} threw: ${errMessage(e)}`);
+    }
+}
+
+/** The phase-end event of a run (per run, so a viewer can rate a phase while the plan runs). */
+export function emitPhaseEnd(
+    run: PlanRun,
+    name: string,
+    { phaseRun, result, startTick }: FinishedRun,
+    onFail?: OnFailDecision,
+): void {
+    const endTick = phaseEndTick(run, startTick);
+    run.emit({
+        type: 'phase-end',
+        phase: name,
+        runId: phaseRun.runId,
+        status: result.status,
+        reason: result.reason,
+        durationMs: result.durationMs,
+        // Game ticks, which the wall clock above is not (a VM suspend stretches it): lib/time-share.ts counts these.
+        ticks: endTick - startTick,
+        tick: endTick,
+        xpGained: result.xpGained,
+        ...(onFail && { onFail }),
+    });
+}

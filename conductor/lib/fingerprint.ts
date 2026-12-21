@@ -1,7 +1,8 @@
 // The boundary fingerprint: the account at a leg's end, cut down to what the route's later legs name, so two runs of
 // the same route (main and its shadow) can be compared at a boundary without flagging drift no later leg cares about.
 // Design: conductor/docs/route-runner-design.md, "Re-sync from the main save".
-import { needLabel, type PlanDef, type PlanNeed, type PlanView, type Predicate } from './plan';
+import { type PlanDef, type PlanNeed, type PlanView, type Predicate } from './plan';
+import { needLabel } from './plan/kit';
 import { predicateCalls } from './predicate-reads';
 import type { Leg, LegSpec, RouteDef } from './route';
 

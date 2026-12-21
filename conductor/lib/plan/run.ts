@@ -1,25 +1,86 @@
-// A plan run's state (PlanRun: its memories, clock, ledger, phase summaries and in-flight run) and what every phase run shares: observe, the phase's ExecuteOptions, its close and its phase-end event.
+// A plan run's state (PlanRun: its options, memories, clock, ledger, phase summaries and in-flight run) and the few
+// functions every piece of the runner reads it through.
 import type { BotWorldState } from '../../../sdk/types';
 import type { Driver } from '../../core/interpret';
-import { type BankMemory, bankMemory, watchBank } from '../bank-memory';
-import type { ExecuteOptions } from '../engine';
+import type { Pathfinder } from '../../actions/paths';
+import { type BankMemory, bankMemory } from '../bank-memory';
 import { type JournalMemory, journalMemory } from '../journal-memory';
 import { runLedger, type RunLedger, tickRateLog } from '../run-ledger';
 import { type SlayerMemory, slayerMemory } from '../slayer';
 import { emptyShare } from '../time-share';
-import type { TaskResult } from '../task';
+import type { StopCondition } from '../stop';
+import type { Sinks, TaskResult, TaskStatus } from '../task';
+import type { TickRateSource } from '../tick-rate';
 import { errMessage, TICK_MS } from '../util';
-import type {
-    OnFailDecision,
-    Phase,
-    PhaseRun,
-    PhaseRunRef,
-    PhaseSummary,
-    PlanDef,
-    PlanParams,
-    PlanView,
-    RunPlanOptions,
-} from '../plan';
+import type { Phase, PhaseRunRef, PhaseSummary, PlanDef, PlanEndCode, PlanParams, PlanResult, PlanView } from '../plan';
+
+/** What one phase run is given: its own driver, log and recording. */
+export interface PhaseRun {
+    driver: Driver;
+    sinks: Sinks;
+    runId: string;
+    logFile: string;
+    /** Called once the run has its result (closing its driver and recording). */
+    close?(): void | Promise<void>;
+}
+
+export interface RunPlanOptions {
+    botName: string;
+    runId: string;
+    /** The plan's own log, reported in the result. */
+    logFile: string;
+    /** The plan's own log, console and screenshots; each phase run has its own (`newPhaseRun`). */
+    sinks: Sinks;
+    /** The plan's `--until`: `minutes:` counts from the plan's start, `xp:` from its starting XP. */
+    stops: StopCondition[];
+    /** Wall-clock milliseconds for durations and `minutes:` stops, also given to each phase run. Default game ticks × TICK_MS. */
+    now?: () => number;
+    /** The engine's tick length (lib/tick-rate.ts), possibly still measuring: logged and passed to each phase run. */
+    tickRate?: TickRateSource;
+    pathfinder?: Pathfinder;
+    /** Reads the world between phases. */
+    state(): BotWorldState;
+    /** Resolves with the next published state; the plan reads a few after it ends done, for late reward XP. */
+    nextTick?(): Promise<BotWorldState>;
+    /**
+     * A new phase run; `index` counts the plan's phase runs from 0. `inputs.bank` is the bank record it starts with
+     * (ExecuteOptions.bank), for the run's recorded inputs.
+     */
+    newPhaseRun(phase: Phase, index: number, inputs?: { bank?: Record<string, number> }): PhaseRun;
+    /** Phases in a row that change nothing before the plan fails. Default in rails.ts. */
+    maxIdlePhases?: number;
+    /** The same phase ending done this many times in a row with no progress (rails.ts DEFAULT_MAX_NO_PROGRESS_DONES). */
+    maxNoProgressDones?: number;
+    /** Consecutive `until`-ended wait runs, of any phase, that fail the plan. Default in rails.ts. */
+    maxWaits?: number;
+    /**
+     * Called once, before the plan acts, with a function that adds up the plan so far as a result
+     * ending `error` with `reason`, the phase run in progress counted as one that ended so: for a
+     * plan killed from outside, which never returns its own. The function emits nothing.
+     */
+    onKillable?(killed: (reason: string) => PlanResult): void;
+}
+
+/** How a plan ends: its result's status and reason, and the code of an end of the plan's own. */
+export interface PlanEnd {
+    status: TaskStatus;
+    reason: string;
+    code?: PlanEndCode;
+}
+
+/** A plan predicate threw: the plan ends `error` with this message. */
+export class PredicateError extends Error {
+    override name = 'PredicateError';
+}
+
+/** Evaluates a plan predicate (or onFail), a phase's or the plan's own; a throw becomes a PredicateError naming its owner. */
+export function ask<T>(owner: Phase | null, what: string, f: () => T): T {
+    try {
+        return f();
+    } catch (e) {
+        throw new PredicateError(`${owner ? `phase "${owner.name}"` : 'plan'} ${what} threw: ${errMessage(e)}`);
+    }
+}
 
 /**
  * The phase run in progress, from its start until it is added to its summary: the one a kill
@@ -59,6 +120,8 @@ export class PlanRun {
     lastPlanTick: number | null = null;
     /** Game ticks the kit fetch (a bank run outside the phase summaries) took: counted as bank time (lib/time-share.ts). */
     kitTicks = 0;
+    /** `PlanDef.bankNeeds` not yet checked: they wait for the first sight of the open bank. */
+    bankNeedsPending: boolean;
     readonly first: BotWorldState;
     readonly now: () => number;
     readonly startedAt: number;
@@ -91,6 +154,7 @@ export class PlanRun {
         this.opts = opts;
         this.params = params;
         const { sinks } = opts;
+        this.bankNeedsPending = !!def.bankNeeds?.length;
         this.emit = event => sinks.event(event);
         this.say = msg => sinks.print(`[plan:${def.name}] ${msg}`);
         this.bankSeen = bankMemory();
@@ -150,74 +214,6 @@ export function bankRecord(run: PlanRun): Record<string, number> | null {
     return counts && Object.fromEntries(counts);
 }
 
-/** What every phase run's executeTask gets; `extra` is what differs (the clock, the external stop, the carried item actions). */
-export function phaseOptions(
-    run: PlanRun,
-    phaseRun: PhaseRun,
-    rawParams: unknown,
-    bank: ExecuteOptions['bank'],
-    extra: Pick<ExecuteOptions, 'now' | 'externalStop' | 'carry'>,
-): ExecuteOptions {
-    const { botName, runId, tickRate, pathfinder } = run.opts;
-    // The phase's driver, with every state it hands out observed for the bank and journal memories.
-    const watched = (d: Driver): Driver => watchBank(d, { ...run.bankSeen, observe: s => observe(run, s) });
-    return {
-        driver: watched(phaseRun.driver),
-        sinks: phaseRun.sinks,
-        botName,
-        runId: phaseRun.runId,
-        logFile: phaseRun.logFile,
-        rawParams,
-        stops: [],
-        partOf: runId,
-        ...(tickRate && { tickRate }),
-        ...extra,
-        ...(pathfinder && { pathfinder }),
-        ...(bank && { bank }),
-    };
-}
-
-/** Closes a phase run. Never throws: a failed close is logged, so it can't replace the run's outcome or its error. */
-export async function closeRun(run: PlanRun, name: string, phaseRun: PhaseRun): Promise<void> {
-    try {
-        await phaseRun.close?.();
-    } catch (e) {
-        run.emit({ type: 'close-error', phase: name, runId: phaseRun.runId, message: errMessage(e) });
-        run.say(`phase ${name}: closing run ${phaseRun.runId} threw: ${errMessage(e)}`);
-    }
-}
-
-/** The phase-end event of a run (per run, so a viewer can rate a phase while the plan runs). */
-export function emitPhaseEnd(
-    run: PlanRun,
-    name: string,
-    phaseRun: PhaseRun,
-    result: TaskResult,
-    startTick: number,
-    onFail?: OnFailDecision,
-): void {
-    const endTick = phaseEndTick(run, startTick);
-    run.emit({
-        type: 'phase-end',
-        phase: name,
-        runId: phaseRun.runId,
-        status: result.status,
-        reason: result.reason,
-        durationMs: result.durationMs,
-        // Game ticks, which the wall clock above is not (a VM suspend stretches it): lib/time-share.ts counts these.
-        ticks: endTick - startTick,
-        tick: endTick,
-        xpGained: result.xpGained,
-        ...(onFail && { onFail }),
-    });
-}
-
 /** The tick the latest state the plan saw is at, never before `startTick`. */
 export const phaseEndTick = (run: PlanRun, startTick: number): number =>
     Math.max(startTick, (run.seen ?? run.first).tick);
-
-/** The tick and tile a phase run starts at: what the watchdog's detour signal measures its leg from (lib/detour.ts). */
-export const phaseStartAt = (s: BotWorldState): { tick: number; pos?: { x: number; z: number; level: number } } => ({
-    tick: s.tick,
-    ...(s.player && { pos: { x: s.player.worldX, z: s.player.worldZ, level: s.player.level } }),
-});

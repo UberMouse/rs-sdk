@@ -17,7 +17,8 @@ import {
     type Case,
     type CorpusState,
 } from './plan-equiv';
-import { type PlanDef, planView, staticParams } from './plan';
+import { type PlanDef, staticParams } from './plan';
+import { planView } from './plan/view';
 import { slayerSpecOf, unhandledKinds } from './slayer/coverage';
 
 /** Skill names as the game state spells them (Runecrafting is the SDK's name for the engine's runecraft). */

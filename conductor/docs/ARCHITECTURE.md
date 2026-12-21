@@ -12,7 +12,7 @@ bun conductor/run-task.ts <bot> --plan <file> | <task> --params '<json>'     con
 plan      definePlan({ name, requires, phases })                              conductor/lib/plan.ts, conductor/plans/*.ts
    │  after every phase the first phase whose `when` holds runs next
    ▼
-phase     phase(task, params, { when, until, onFail })                        conductor/lib/plan/run.ts
+phase     phase(task, params, { when, until, onFail })                        conductor/lib/plan/runner.ts
    │  one whole task run
    ▼
 task      defineTask({ params, guards, preflight, steps })                    conductor/lib/task.ts, conductor/tasks/*.ts
@@ -45,7 +45,8 @@ branches on its `code` (declared in the task's `outcomes`), never on the reason 
 | Task catalog (what `--list` prints)               | `conductor/lib/catalog.ts`, tasks in `conductor/tasks/` (reference: `woodcutting.ts`)                    |
 | Ops (what a step composes)                        | `conductor/actions/`, walking in `conductor/actions/walk.ts` and `conductor/actions/walk/`               |
 | Op commands, interpreter, drivers                 | `conductor/core/op.ts`, `conductor/core/interpret.ts`, `conductor/core/drivers/`                         |
-| Plans, phases, the view `v` their predicates read | `conductor/lib/plan.ts`, `conductor/lib/plan/` (`run.ts`, `view.ts`, `kit.ts`, `settle.ts`, `result.ts`) |
+| What a plan is written against (`phase`, `definePlan`, the view `v`) | `conductor/lib/plan.ts` |
+| What runs a plan | `conductor/lib/plan/runner.ts` (the loop), `select.ts` (which phase is next), `phase-run.ts` (one phase run), `rails.ts` (going nowhere), `kit.ts`, `settle.ts`, `view.ts`, `run.ts` (shared state), `result.ts` |
 | Promoted plans                                    | `conductor/plans/` (reference: `chop-burn.ts`); drafts in `conductor/runs/<bot>/plans/`                  |
 | Plan builders and helpers                         | `conductor/plans/lib/`                                                                                   |
 | Quest ids and tab progress                        | `conductor/lib/quests.ts`                                                                                |

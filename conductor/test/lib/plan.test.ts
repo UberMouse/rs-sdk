@@ -11,18 +11,17 @@ import {
     type Phase,
     phase,
     type PlanView,
-    recordReads,
     type PhaseOptions,
-    type PhaseRun,
-    PHASE_SETTLE_READS,
-    DEFAULT_MAX_NO_PROGRESS_DONES,
     type PlanDef,
     planParams,
-    PLAN_SETTLE_TICKS,
-    runPlan,
     type PlanResult,
     type Predicate,
 } from '../../lib/plan';
+import { DEFAULT_MAX_NO_PROGRESS_DONES } from '../../lib/plan/rails';
+import type { PhaseRun } from '../../lib/plan/run';
+import { runPlan } from '../../lib/plan/runner';
+import { PHASE_SETTLE_READS, PLAN_SETTLE_TICKS } from '../../lib/plan/settle';
+import { recordReads } from '../../lib/plan/view';
 import { journalOf } from '../../lib/journal-memory';
 import { journalTitle, QUEST_TAB_REQUIRED, QUESTS } from '../../lib/quests';
 import { SETTLE_TICKS } from '../../lib/engine';

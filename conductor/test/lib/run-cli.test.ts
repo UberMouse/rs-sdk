@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import type { BotSDK } from '../../../sdk/index';
 import { readRecording, recordingFile } from '../../core/drivers/recording';
 import { ReplayDriver } from '../../core/drivers/replay';
-import { definePlan, phase, runPlan } from '../../lib/plan';
+import { definePlan, phase } from '../../lib/plan';
+import { runPlan } from '../../lib/plan/runner';
 import { replayRun } from '../../tools/lib/replay';
 import {
     conductorSession,

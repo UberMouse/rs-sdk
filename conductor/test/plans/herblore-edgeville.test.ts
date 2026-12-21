@@ -1,7 +1,8 @@
 // herblore-edgeville: which phase each state picks (food, pack, banked leaves), and that the fight phase is the
 // Wilderness-opted combat and stops with one food left.
 import { describe, expect, test } from 'bun:test';
-import { planParams, planView, type PlanView } from '../../lib/plan';
+import { planParams, type PlanView } from '../../lib/plan';
+import { planView } from '../../lib/plan/view';
 import plan from '../../plans/herblore-edgeville';
 import travel from '../../tasks/travel';
 import { type World, world } from '../world';

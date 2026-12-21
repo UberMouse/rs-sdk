@@ -2,23 +2,12 @@
 import type { BotWorldState } from '../../../sdk/types';
 // The one task the engine runs itself: the plan's `kit` is fetched by a `bank` run (see fetchKit).
 import bankTask from '../../tasks/bank';
-import { executeTask } from '../engine';
 import { inventoryCounts } from '../run-ledger';
-import type { TaskResult } from '../task';
 import { heldCount } from '../items';
 import { exactName } from '../util';
-import type { Phase, PlanDef, PlanNeed, PlanResult, PlanView } from '../plan';
-import { finish } from './result';
-import {
-    bankRecord,
-    closeRun,
-    emitPhaseEnd,
-    observe,
-    phaseEndTick,
-    phaseOptions,
-    phaseStartAt,
-    type PlanRun,
-} from './run';
+import { phase, type Phase, type PlanDef, type PlanNeed, type PlanView } from '../plan';
+import { emitPhaseEnd, runPhase } from './phase-run';
+import { bankRecord, observe, phaseEndTick, type PlanEnd, type PlanRun } from './run';
 import { pattern } from './view';
 
 /** The name of the bank run that resolves `PlanDef.kit`, in the plan's events. */
@@ -109,58 +98,40 @@ function kitNeedsBank(run: PlanRun): boolean {
     });
 }
 
-/**
- * Runs the `bank` task for the plan's kit (`PlanDef.kit`) as a phase run of its own, outside the phase summaries.
- * Returns the plan's end when it fails, else null.
- */
-async function resolveKit(run: PlanRun): Promise<PlanResult | null> {
-    const { def, opts, first } = run;
-    const kit = def.kit ?? [];
+/** Runs the `bank` task for the plan's kit (`PlanDef.kit`) as a phase run of its own, outside the phase summaries; the plan's end when it fails. */
+async function resolveKit(run: PlanRun): Promise<PlanEnd | null> {
+    const { def, first } = run;
     const kitParams = {
-        kit: kit.map(k => ({ item: pattern(k.item).source, count: k.count ?? 1, optional: k.optional === true })),
+        kit: (def.kit ?? []).map(k => ({
+            item: pattern(k.item).source,
+            count: k.count ?? 1,
+            optional: k.optional === true,
+        })),
         keep: keptNames(def),
     };
-    // Not `phase()`: plan/* import only types from ../plan, so a value import would be a cycle; keep this literal in step with what `phase()` builds.
-    const kitPhase: Phase = { name: KIT_PHASE, task: bankTask, params: kitParams };
-    const index = run.loops++;
-    const bank = bankRecord(run) ?? undefined;
-    const phaseRun = opts.newPhaseRun(kitPhase, index, bank && { bank });
     run.say(
         `kit: fetching ${shortKit(run)
             .map(k => k.label)
             .join(', ')} from the bank`,
     );
-    const startTick = (run.seen ?? first).tick;
-    run.emit({
-        type: 'phase-start',
-        phase: KIT_PHASE,
-        index,
-        runId: phaseRun.runId,
-        logFile: phaseRun.logFile,
-        ...phaseStartAt(run.seen ?? first),
-    });
-    const flight = {
-        phase: KIT_PHASE,
-        run: phaseRun,
-        startedAt: run.now(),
-        startTick,
-        xpAtStart: Object.fromEntries(first.skills.map(k => [k.name, k.experience])),
-        result: null as TaskResult | null,
-    };
-    run.inFlight = flight;
-    let result: TaskResult;
-    try {
-        result = await executeTask(bankTask, phaseOptions(run, phaseRun, kitParams, bank, { now: run.now }));
-        flight.result = result;
-    } finally {
-        await closeRun(run, KIT_PHASE, phaseRun);
-    }
+    const kitPhase = phase(bankTask, kitParams, { name: KIT_PHASE });
+    const ended = await runPhase(
+        run,
+        kitPhase,
+        { params: () => kitParams, state: run.seen ?? first },
+        { now: run.now },
+    );
+    const { result, startTick } = ended;
     run.inFlight = null;
     run.screenshots.push(...result.screenshots);
-    emitPhaseEnd(run, KIT_PHASE, phaseRun, result, startTick);
+    emitPhaseEnd(run, KIT_PHASE, ended);
     run.kitTicks += phaseEndTick(run, startTick) - startTick;
     if (result.status === 'done') return null;
-    return finish(run, result.status === 'error' ? 'error' : 'failed', `plan kit: ${result.reason}`, 'plan-kit');
+    return {
+        status: result.status === 'error' ? 'error' : 'failed',
+        reason: `plan kit: ${result.reason}`,
+        code: 'plan-kit',
+    };
 }
 
 /**
@@ -168,11 +139,11 @@ async function resolveKit(run: PlanRun): Promise<PlanResult | null> {
  * ledger's inventory on the state after, so the result's inventoryDelta does not count kit items as gained. Returns
  * the state the plan starts from, or the plan's end when the fetch failed.
  */
-export async function fetchKit(run: PlanRun): Promise<{ started: BotWorldState } | { end: PlanResult }> {
+export async function fetchKit(run: PlanRun): Promise<{ started: BotWorldState } | { end: PlanEnd }> {
     const { def, first } = run;
     if (!(def.kit?.length && kitNeedsBank(run))) return { started: first };
-    const failure = await resolveKit(run);
-    if (failure) return { end: failure };
+    const end = await resolveKit(run);
+    if (end) return { end };
     const started = observe(run, run.opts.state());
     run.ledger.invBefore = inventoryCounts(started);
     return { started };

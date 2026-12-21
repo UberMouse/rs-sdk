@@ -4,31 +4,54 @@ import { tickRateFields } from '../tick-rate';
 import type { TaskStatus } from '../task';
 import { xpGainedSince } from '../util';
 import type { PhaseRunRef, PhaseSummary, PlanEndCode, PlanResult } from '../plan';
-import { phaseEndTick, type PlanRun, stateOrNull } from './run';
+import type { FinishedRun } from './phase-run';
+import { phaseEndTick, type PlanEnd, type PlanRun, stateOrNull } from './run';
 import { settleXp } from './settle';
-import { addRun, emptyShare, resultOf } from '../time-share';
+import { addRun as addShare, emptyShare, resultOf } from '../time-share';
 
 /** Phase runs `PlanResult.recent` keeps. */
 const RECENT_RUNS = 3;
 
 /** Adds one phase run, ended as `ref` says, to its phase's summary and to `recent`. */
-export function tally(
+function tally(
     summary: PhaseSummary,
     recent: PhaseRunRef[],
     ref: PhaseRunRef,
     durationMs: number,
     xpGained: Record<string, number>,
-    ticks = 0,
+    ticks: number,
 ): void {
     summary.runs++;
     summary.ticks += ticks;
-    addRun(summary.timeShare, { task: summary.task, status: ref.status, xpGained, ticks });
+    addShare(summary.timeShare, { task: summary.task, status: ref.status, xpGained, ticks });
     summary.statuses[ref.status] = (summary.statuses[ref.status] ?? 0) + 1;
     summary.durationMs += durationMs;
     for (const [skill, xp] of Object.entries(xpGained)) summary.xpGained[skill] = (summary.xpGained[skill] ?? 0) + xp;
     summary.lastReason = ref.reason;
     recent.push(ref);
     if (recent.length > RECENT_RUNS) recent.shift();
+}
+
+/** Adds a finished phase run to the plan: its phase's summary, the recent runs, the screenshots; no run is in flight now. */
+export function addRun(run: PlanRun, summary: PhaseSummary, { phaseRun, result, startTick }: FinishedRun): void {
+    tally(
+        summary,
+        run.recent,
+        {
+            phase: summary.phase,
+            runId: phaseRun.runId,
+            logFile: phaseRun.logFile,
+            status: result.status,
+            reason: result.reason,
+            ...(result.warnings && result.warnings.length > 0 && { warnings: result.warnings }),
+        },
+        result.durationMs,
+        result.xpGained,
+        phaseEndTick(run, startTick) - startTick,
+    );
+    run.inFlight = null;
+    run.screenshots.push(...result.screenshots);
+    run.lastPhase = summary.phase;
 }
 
 /** The plan's time share: its phase runs' kinds, the kit fetch as bank time, the ticks no phase run covers as idle. */
@@ -89,12 +112,7 @@ function build(
 }
 
 /** Ends the plan: its clock stops, a plan that ended done settles its XP, and its result is emitted and logged. */
-export async function finish(
-    run: PlanRun,
-    status: TaskStatus,
-    reason: string,
-    code?: PlanEndCode,
-): Promise<PlanResult> {
+export async function finish(run: PlanRun, { status, reason, code }: PlanEnd): Promise<PlanResult> {
     // The plan's duration is up to its end; the settle's ticks are not the plan's work.
     run.endedAt = run.now();
     if (status === 'done') await settleXp(run);

@@ -15,7 +15,8 @@ import { basename, dirname, join } from 'node:path';
 import ts from 'typescript';
 import type { BotWorldState, GameMessage, InventoryItem } from '../../sdk/types';
 import { type Rec, readRecording, StateDecoder } from '../core/drivers/recording';
-import { type PlanDef, type PlanView, planParams, planView } from './plan';
+import { type PlanDef, type PlanView, planParams } from './plan';
+import { planView } from './plan/view';
 import { QUESTS } from './quests';
 import { slayerKey, type SlayerTask } from './slayer';
 import type { TaskResult, TaskStatus } from './task';
@@ -633,10 +634,10 @@ export function planStructure(def: PlanDef): Map<string, string> {
         out.set(`plan has ${k}`, canon(def[k] !== undefined));
     out.set('phase order', canon(def.phases.map(p => p.name)));
     def.phases.forEach((p, i) => {
-        const { name, onFail, maxFails, settle, obtains, when, until } = p;
+        const { name, onFail, maxFails, settle, obtains, carry, when, until } = p;
         out.set(
             `phase ${i} (${name}) options`,
-            canon({ name, onFail, maxFails, settle, obtains, when: !!when, until: !!until }),
+            canon({ name, onFail, maxFails, settle, obtains, carry, when: !!when, until: !!until }),
         );
         out.set(`phase ${i} (${name}) params`, canon(params.phases[i]));
     });
