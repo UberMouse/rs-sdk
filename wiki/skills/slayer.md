@@ -44,6 +44,7 @@ Below the level you can attack, but every hit does 0 damage.
 
 - The Slayer Tower is northwest of Canifis. The Fremennik Slayer Dungeon is near Rellekka.
 - Scripts: match names exactly, e.g. `/^aberrant specter$/i` (this version spells it "specter").
+- Aberrant specters do drop loot; [the NPC page](../npcs/aberrant-specter.md) wrongly says none, because the table is in `skill_slayer/scripts/npcs/aberrant_specter.rs2`, not in `drop tables/`. A 1/128 hard clue roll, then 1/512 Mystic robe bottom (dark), otherwise one roll of 128: 1-3 random herbs 78, random jewel 5, steel axe 3, mithril kiteshield / lava battlestaff / adamant platelegs / rune full helm / 460 coins 1 each, nothing 37. [server data 2026-12-22]
 
 ## Verified training spots
 
