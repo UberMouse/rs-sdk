@@ -131,3 +131,64 @@ describe('stats.ts --methods', () => {
         expect(lines.filter(l => l.startsWith('no runs: '))).toHaveLength(1);
     }, 30_000);
 });
+
+// A route run (run-task.ts --route) as its logs hold it: no log of its own, a plan log per leg whose result names the
+// route (lib/plan-leg.ts), each leg with its phase run; and a plan run of one leg's plan on its own.
+describe('stats.ts on a route run', () => {
+    const RBOT = 'rbot';
+    const rdir = join(root, 'conductor/runs', RBOT);
+    mkdirSync(rdir, { recursive: true });
+    const t = Date.parse('2026-12-01T01:00:00Z');
+    const result = (name: string, at: number, o: Record<string, unknown>) =>
+        writeFileSync(
+            join(rdir, `${name}.ndjson`),
+            JSON.stringify({ t: at, type: 'result', bot: RBOT, status: 'done', reason: 'r', params: {}, ...o }) + '\n',
+        );
+    const legRun = (plan: string, legName: string, at: number, xp: number) => {
+        const tag = { name: 'grind', runId: 'route-1', leg: legName };
+        result(`${at}-${plan}-phase`, at - 1, {
+            task: 'woodcutting',
+            runId: `${at}-p`,
+            partOf: `${at}-plan`,
+            durationMs: 1000,
+        });
+        result(`${at}-plan-${plan}`, at, {
+            task: `plan:${plan}`,
+            runId: `${at}-plan`,
+            durationMs: 1_800_000,
+            xpGained: { Woodcutting: xp },
+            route: tag,
+        });
+    };
+    legRun('chop-a', 'first', t, 10_000);
+    legRun('chop-b', 'second', t + 1_800_000, 20_000);
+    result('solo-plan-chop-a', t + 3_600_000, { task: 'plan:chop-a', runId: 'solo', durationMs: 1_800_000 });
+
+    const run = (...args: string[]) => {
+        const p = Bun.spawnSync(['bun', 'conductor/tools/stats.ts', RBOT, '--root', root, '--json', ...args], {
+            cwd: REPO_ROOT,
+            stdout: 'pipe',
+            stderr: 'pipe',
+        });
+        expect(p.exitCode).toBe(0);
+        return JSON.parse(p.stdout.toString()) as { task: string; runs: number; hours: number; xp: object }[];
+    };
+
+    test("counts the route once, with its legs' game time and XP; its legs are not runs of their plans", () => {
+        const list = run();
+        expect(list.map(v => [v.task, v.runs])).toEqual([
+            ['plan:chop-a', 1],
+            ['route:grind', 1],
+        ]);
+        expect(list[1]).toMatchObject({ hours: 1, xp: { Woodcutting: 30_000 } });
+    }, 30_000);
+
+    test('--phases lists each leg as a run of its plan, and the phase runs, beside the route', () => {
+        expect(run('--phases').map(v => [v.task, v.runs])).toEqual([
+            ['plan:chop-a', 2],
+            ['plan:chop-b', 1],
+            ['route:grind', 1],
+            ['woodcutting', 2],
+        ]);
+    }, 30_000);
+});

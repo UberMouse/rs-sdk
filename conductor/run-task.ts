@@ -65,7 +65,7 @@ import {
 } from './lib/run-cli';
 import { captureScreenshot } from './lib/screenshot';
 import type { TaskDef, TaskResult } from './lib/task';
-import { errMessage } from './lib/util';
+import { errMessage, fileStamp } from './lib/util';
 import { BASE_TICK_MS, startTickRate, tickRateFields, type TickRateSource } from './lib/tick-rate';
 import { appendRunLine, describeCommand } from './lib/journal';
 import { processAwakeClock } from './lib/awake-clock';
@@ -764,6 +764,8 @@ async function runRouteJob(
         const s = sdk.getState();
         return !!s && (!!s.player?.combat.inCombat || attackers(s).length > 0);
     };
+    // what each leg's log names its route by: stats.ts counts the legs of one runId as one route run
+    const routeRunId = `${fileStamp()}-route-${r.def.name}`;
     const legRun = async (lr: LegRun): Promise<PlanResult> => {
         const handles = newPlanLegHandles();
         const leg: NonNullable<RouteRun['leg']> = { run: lr, handles, held: null };
@@ -775,6 +777,7 @@ async function runRouteJob(
                 bot: botName,
                 dir,
                 runsRoot: join(REPO_ROOT, 'conductor/runs'),
+                route: { name: r.def.name, runId: routeRunId, leg: rowName(lr) },
                 ...(loaded && { file: loaded.path }),
                 stops: lr.stops,
                 tickRate: rate,

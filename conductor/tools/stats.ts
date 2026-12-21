@@ -4,7 +4,9 @@
 //   bun conductor/tools/stats.ts <bot> --methods [--since <YYYY-MM-DD>] [--json] [--root <checkout>]
 //
 // A plan counts once, as `plan:<name>` with its phases and their params as the variant; `--phases`
-// also counts each of its phase runs as a run of that task.
+// also counts each of its phase runs as a run of that task. A route run (`run-task.ts --route`) counts
+// once too, as `route:<name>` (its legs' game time and XP; lib/runs.ts foldRoutes); `--phases` also
+// counts each leg as a run of its plan, and the legs' phase runs.
 //
 // `--methods`: per curated training method (wiki/world/methods.ts), its plans' whole runs: the XP/hr of
 // each skill it trains beside its floor at the levels each run started on, the gap, and a `measured`
@@ -112,6 +114,7 @@ const results = selectResults(allResults, {
     since,
     ...(taskFilter && { task: taskFilter }),
     ...(values.phases && { phases: true }),
+    routes: true,
 });
 const variants = new Map<string, Variant>();
 for (const r of results) {

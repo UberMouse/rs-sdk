@@ -25,7 +25,10 @@
 // process (the pid in the log's `source` event) still runs, or, for a log with no pid, was written to in the last
 // LIVE_LOG_MS. With no `result` and a dead process (and a log written in the last CRASH_REPORT_MS) the run crashed:
 // that is reported as an `idle` line ("process <pid> died without a result") and exits 2 under --exit-on-finding. Exit
-// 0 comes only when the bots' runs have all ended with a result, or none appeared within NO_RUN_GRACE_MS. A plain task
+// 0 comes only when the bots' runs have all ended with a result, or none appeared within NO_RUN_GRACE_MS. A
+// `run-task.ts --route` leg's log is a plan log (the newest is the leg in progress) whose `source` event names the leg:
+// its DIGEST reads `DIGEST <bot> leg <name>`, and a finished leg whose process still runs is a route between legs,
+// live, so --exit-on-finding waits for the next leg's log rather than exiting 0. A plain task
 // run (no plan) is not checked: the engine's own watchdog covers one task. `run-task.ts --plan` runs the same
 // checks in its own process (lib/live-watchdog.ts: WATCHDOG lines in its output and log, `watchdog` in its RESULT),
 // so this tool is for what needs another process: the digest and exit-3 check-in, and a crash of the run itself. `--json` cannot be combined with
@@ -49,7 +52,7 @@ import {
     mayExitClean,
     runStatus,
 } from '../lib/run-watchdog';
-import { loadHistory as loadRunHistory, readEvents } from '../lib/live-watchdog';
+import { digestHead, loadHistory as loadRunHistory, readEvents } from '../lib/live-watchdog';
 import { accountOfPack, legEstimator, type LegEstimator } from '../lib/detour';
 import { digest } from '../lib/run-efficiency';
 import { PLAN_LOG, readCmdline } from '../lib/run-logs';
@@ -125,6 +128,10 @@ interface Run {
     events: LogEvent[];
     status: RunStatus;
     pid: unknown;
+    /** The route leg the log is a plan run of (its `source` event's `route`, lib/plan-leg.ts); none for `--plan`. */
+    leg?: string;
+    /** A finished route leg whose run-task.ts still runs: the route is between legs, its next leg's log to come. */
+    between: boolean;
 }
 
 /** The bot's newest plan log with its status: older logs are history, not the bot's current run. */
@@ -138,16 +145,30 @@ function newestRun(bot: string): Run | null {
     if (!newest) return null;
     const file = join(dir, newest);
     const events = read(file);
-    const pid = events.find(e => e.type === 'source')?.pid;
+    const source = events.find(e => e.type === 'source');
+    const pid = source?.pid;
+    const leg = (source?.route as { leg?: unknown } | undefined)?.leg;
     const mtimeMs = statSync(file).mtimeMs;
+    const alive = processAlive(pid, bot);
     // a crash counts only when this watcher saw it: the bot was live to it, or the log was written since it started
     const witnessed = seenLive.has(bot) || mtimeMs >= startedAt;
-    const status = runStatus(events, pid, processAlive(pid, bot), Date.now() - mtimeMs, witnessed);
-    return { file, events, status, pid };
+    const status = runStatus(events, pid, alive, Date.now() - mtimeMs, witnessed);
+    return {
+        file,
+        events,
+        status,
+        pid,
+        ...(typeof leg === 'string' && { leg }),
+        between: status === 'finished' && typeof leg === 'string' && alive,
+    };
 }
 
 interface Checked {
     findings: Finding[];
+    /** The route leg the run is (Run.leg). */
+    leg?: string;
+    /** The route is between legs (Run.between): live, with no log to check yet. */
+    between?: true;
     events: LogEvent[];
     planFile: string;
     phaseFile?: string;
@@ -174,6 +195,7 @@ function checkBot(bot: string, history: () => HistoryEntry[]): Checked | null {
             planFile: planRun.file,
             crashed: true,
         };
+    if (planRun.between) return { findings: [], events: [], planFile: planRun.file, crashed: false, between: true };
     if (planRun.status !== 'live') return null;
     const last = lastPhaseEvent(planRun.events);
     const phaseFile = last?.type === 'phase-start' ? String(last.logFile) : undefined;
@@ -190,6 +212,7 @@ function checkBot(bot: string, history: () => HistoryEntry[]): Checked | null {
         events: planRun.events,
         planFile: planRun.file,
         crashed: false,
+        ...(planRun.leg !== undefined && { leg: planRun.leg }),
         ...(phaseFile && { phaseFile }),
     };
 }
@@ -221,7 +244,8 @@ function once(): void {
             seenLive.add(bot);
             if (!c.crashed) {
                 live.add(bot);
-                liveRuns.push({ bot, c });
+                // between legs there is nothing to digest yet; the next leg's log is the newest once it opens
+                if (!c.between) liveRuns.push({ bot, c });
             }
             // a crash is never a false alarm to ignore
             for (const f of c.findings) if (c.crashed || !ignored.has(f.signal)) all.push({ bot, f, c });
@@ -264,7 +288,7 @@ function once(): void {
         const wall = (c: Checked) => wallMs(digestEveryMin * 60_000, logTickMs(c.events));
         if (liveRuns.every(r => now - lastDigestAt >= wall(r.c))) {
             for (const { bot, c } of liveRuns) {
-                console.log(`DIGEST ${bot}`);
+                console.log(digestHead(bot, c.leg));
                 for (const line of digest(c.events, now, now - lastDigestAt, logTickMs(c.events))) console.log(line);
             }
             process.exit(3);

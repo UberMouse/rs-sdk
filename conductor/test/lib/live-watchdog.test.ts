@@ -98,6 +98,31 @@ describe('the in-process run watchdog', () => {
         wd.finish();
     });
 
+    test("a route leg's DIGEST names the leg; the rest of the block is a plan's", () => {
+        const { root, planFile } = setup(events.slice(0, 3));
+        const blocks: string[][] = [];
+        for (const leg of [undefined, 'prayer-99']) {
+            let at = events[2]!.t;
+            const wd = startLiveWatchdog({
+                bot: 'botx',
+                planFile,
+                runsRoot: root,
+                print: () => {},
+                log: () => {},
+                digestEveryMin: 10,
+                ...(leg !== undefined && { leg }),
+                now: () => at,
+            });
+            at += 10 * 60_000;
+            blocks.push(wd.digest());
+            wd.finish();
+        }
+        const [plain, leg] = blocks;
+        expect(plain![0]).toBe('DIGEST botx');
+        expect(leg![0]).toBe('DIGEST botx leg prayer-99');
+        expect(leg!.slice(1)).toEqual(plain!.slice(1));
+    });
+
     test('no digestEveryMin, or 0, prints no digest', () => {
         const { root, planFile } = setup(events.slice(0, 3));
         let at = events[2]!.t;

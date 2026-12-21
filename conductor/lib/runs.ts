@@ -3,10 +3,24 @@ import { join } from 'node:path';
 import type { BotWorldState } from '../../sdk/types';
 import { EmptyRecordingError, parseRecording, type Rec, recordingFile, StateDecoder } from '../core/drivers/recording';
 import { REPO_ROOT } from './env';
+import { tickMsOf } from './tick-rate';
 import type { TaskResult } from './task';
 import { errMessage } from './util';
 
-export type TimedResult = TaskResult & { t: number };
+/**
+ * The route a plan run was a leg of (run-task.ts --route, lib/plan-leg.ts): on its log's `source` and `result` events.
+ * A route has no log of its own, so its legs' results are all a reader has of it (foldRoutes).
+ */
+export interface RouteTag {
+    /** The route's name; its folded result's task is `route:<name>`. */
+    name: string;
+    /** One per run-task.ts --route process: every leg (and prep) that process ran shares it. */
+    runId: string;
+    /** The leg's row name in the route RESULT (RouteLegRow.leg): `<leg>/<prep>` for a prep. */
+    leg: string;
+}
+
+export type TimedResult = TaskResult & { t: number; route?: RouteTag };
 
 /** The fields stats and the conductor read; anything else on a result line is trusted to follow the TaskResult shape. */
 function isTimedResult(e: unknown): e is TimedResult {
@@ -68,8 +82,10 @@ export interface ResultFilter {
     since?: number;
     /** Only this task's results; a plan's is `plan:<name>`. */
     task?: string;
-    /** Include the phase runs of plans (results with `partOf`). */
+    /** Include the phase runs of plans (results with `partOf`), and with `routes` the legs of routes. */
     phases?: boolean;
+    /** Count each route run once, as `route:<name>` (foldRoutes), in place of its legs' plan results. */
+    routes?: boolean;
 }
 
 /**
@@ -77,12 +93,54 @@ export interface ResultFilter {
  * phase runs (`partOf`) are left out and the plan counts once, as `plan:<name>`.
  */
 export function selectResults(results: TimedResult[], f: ResultFilter = {}): TimedResult[] {
-    return results.filter(
+    const counted = f.routes
+        ? [...results.filter(r => f.phases || r.route === undefined), ...foldRoutes(results)].sort((a, b) => a.t - b.t)
+        : results;
+    return counted.filter(
         r =>
             (f.phases || r.partOf === undefined) &&
             (f.since === undefined || r.t >= f.since) &&
             (f.task === undefined || r.task === f.task),
     );
+}
+
+/**
+ * One `route:<name>` result per route run (RouteTag.runId), from its legs' plan results: their game time and XP added
+ * up, its status, reason, time and other fields the last leg's. The time between legs is in no leg, so it is not
+ * counted.
+ */
+export function foldRoutes(results: TimedResult[]): TimedResult[] {
+    const runs = new Map<string, TimedResult[]>();
+    for (const r of results) {
+        if (r.partOf !== undefined || typeof r.route?.runId !== 'string') continue;
+        runs.set(r.route.runId, [...(runs.get(r.route.runId) ?? []), r]);
+    }
+    return [...runs.entries()].map(([runId, legs]) => {
+        legs.sort((a, b) => a.t - b.t);
+        const last = legs.at(-1)!;
+        // one process, one server: the legs share a tick length, but a sum in game time holds either way
+        const tickMs = tickMsOf(legs[0]);
+        const xpGained: Record<string, number> = {};
+        const levelsGained: TaskResult['levelsGained'] = {};
+        for (const l of legs) {
+            for (const [k, n] of Object.entries(l.xpGained ?? {})) xpGained[k] = (xpGained[k] ?? 0) + n;
+            for (const [k, lv] of Object.entries(l.levelsGained ?? {}))
+                levelsGained[k] = { from: levelsGained[k]?.from ?? lv.from, to: lv.to };
+        }
+        const { route: _leg, ...end } = last;
+        return {
+            ...end,
+            task: `route:${last.route!.name}`,
+            runId,
+            params: {},
+            durationMs: legs.reduce((sum, l) => sum + (l.durationMs * tickMs) / tickMsOf(l), 0),
+            ...(legs[0]!.tickMs !== undefined && { tickMs }),
+            ...(legs.some(l => l.tickMsAssumed) && { tickMsAssumed: true as const }),
+            loops: legs.reduce((sum, l) => sum + (l.loops ?? 0), 0),
+            xpGained,
+            levelsGained,
+        };
+    });
 }
 
 /** Bytes of a recording read first for its opening state; doubled until the state is in them. */

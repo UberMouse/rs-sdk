@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BotSDK } from '../../../sdk/index';
 import { definePlan, phase, type PlanResult, runPlan } from '../../lib/plan';
-import { newPlanLegHandles, runPlanLeg } from '../../lib/plan-leg';
+import { newPlanLegHandles, type PlanLegHandles, runPlanLeg } from '../../lib/plan-leg';
+import { defineRoute, type LegRun, type RouteResult, rowName, runRoute } from '../../lib/route';
 import { openLiveRun } from '../../lib/run-cli';
 import { knownTickRate } from '../../lib/tick-rate';
 import { chopper, FakeGame, logsOf } from '../core/fake-game';
@@ -160,5 +161,62 @@ describe('runPlanLeg', () => {
         }
         expect(result.reason).toContain('the run was killed');
         expect(logEvents(result.logFile).filter(e => e.type === 'phase-end')).toEqual([]);
+    });
+
+    test("as a route leg: its log names the route, and the route RESULT's row has the leg's timeShare and floorCheck", async () => {
+        const game = new FakeGame();
+        const sdk = sdkOf(game);
+        const legs: PlanLegHandles[] = [];
+        // a method world.json lacks: the floor check rates it without loading the world (a short run is skipped)
+        const plan = { ...chopTwice(), method: 'no-such-method' };
+        const route = defineRoute({
+            name: 'r',
+            legs: [{ name: 'chop', plan: 'chop-twice', until: v => v.inv('Logs') >= 2 }],
+        });
+        const runLeg = (lr: LegRun) => {
+            const handles = newPlanLegHandles();
+            legs.push(handles);
+            return runPlanLeg(sdk, lr.def, {
+                bot: 'tester',
+                dir,
+                runsRoot: dir,
+                route: { name: 'r', runId: 'route-1', leg: rowName(lr) },
+                stops: lr.stops,
+                tickRate: knownTickRate(200),
+                digestEvery: 0,
+                safe: { spot: () => null },
+                handles,
+                killed: () => false,
+                onResult: () => {},
+                print: () => {},
+                warn: () => {},
+            });
+        };
+        game.start();
+        let r: RouteResult;
+        try {
+            r = await runRoute(route, {
+                bot: 'tester',
+                stops: [],
+                plan: () => plan,
+                readState: () => game.getState(),
+                runLeg,
+                runPrep: runLeg,
+                appendJournal: () => {},
+            });
+        } finally {
+            game.stop();
+            for (const h of legs) h.watchdog?.finish();
+        }
+        expect(r.stop.kind).toBe('complete');
+        const [row] = r.legs;
+        expect(row?.timeShare?.total).toBeGreaterThan(0);
+        expect(row?.floorCheck).toMatchObject({ method: 'no-such-method', skipped: expect.any(String) });
+        const events = logEvents(row!.logFile!);
+        const tag = { name: 'r', runId: 'route-1', leg: 'chop' };
+        expect(events.find(e => e.type === 'source')?.route).toEqual(tag);
+        expect(events.find(e => e.type === 'result')?.route).toEqual(tag);
+        // only those two: the phase runs' logs and the plan's other events are as a plan's
+        expect(events.filter(e => e.route !== undefined).map(e => e.type)).toEqual(['source', 'result']);
     });
 });

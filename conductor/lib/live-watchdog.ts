@@ -51,6 +51,10 @@ export function loadHistory(runsRoot: string, cache: Map<string, HistoryEntry[]>
     return [...cache.values()].flat();
 }
 
+/** A digest block's first line: `DIGEST <bot>`, with ` leg <name>` for a route leg's plan. */
+export const digestHead = (bot: string, leg?: string): string =>
+    leg === undefined ? `DIGEST ${bot}` : `DIGEST ${bot} leg ${leg}`;
+
 export interface LiveWatchdogOptions {
     bot: string;
     /** The plan's log file, written as the run goes. */
@@ -63,6 +67,8 @@ export interface LiveWatchdogOptions {
     log(event: Record<string, unknown>): void;
     /** Game minutes (400 ms ticks, scaled by the log's tick length) between digests; 0 or none: no digest. */
     digestEveryMin?: number;
+    /** The route leg this plan runs as (its RouteLegRow name), named on each DIGEST line; none for `--plan`. */
+    leg?: string;
     /** The shortest-route estimator of the `detour` signal (lib/detour.ts); without one only its length rule applies. */
     estimate?: LegEstimator;
     intervalMs?: number;
@@ -135,7 +141,7 @@ export function startLiveWatchdog(o: LiveWatchdogOptions): LiveWatchdog {
             if (events.some(e => e.type === 'result')) return out;
             const tickMs = logTickMs(events);
             if (at - lastDigestAt < wallMs(every * 60_000, tickMs)) return out;
-            out.push(`DIGEST ${o.bot}`, ...digest(events, at, at - lastDigestAt, tickMs));
+            out.push(digestHead(o.bot, o.leg), ...digest(events, at, at - lastDigestAt, tickMs));
             lastDigestAt = at;
             for (const line of out) o.print(line);
             o.log({ type: 'digest', lines: out });

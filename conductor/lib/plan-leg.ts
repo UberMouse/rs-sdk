@@ -13,6 +13,7 @@ import { type LiveWatchdog, startLiveWatchdog } from './live-watchdog';
 import { type PlanDef, type PlanResult, runPlan } from './plan';
 import { planWarnings } from './plan-warnings';
 import { type LiveRun, openLiveRun, openRunLog, type RunLog, sourceEvent } from './run-cli';
+import type { RouteTag } from './runs';
 import { captureScreenshot } from './screenshot';
 import type { StopCondition } from './stop';
 import type { TaskResult } from './task';
@@ -39,6 +40,8 @@ export interface PlanLegContext {
     dir: string;
     /** `conductor/runs`: the watchdog's baseline of other runs. */
     runsRoot: string;
+    /** The route leg this plan runs as, on its log's `source` and `result` events and its DIGEST lines; none for `--plan`. */
+    route?: RouteTag;
     /** The plan file, copied beside the log and linted; none for a plan built in code (a route's task leg). */
     file?: string;
     stops: StopCondition[];
@@ -59,11 +62,26 @@ export interface PlanLegContext {
     warn(msg: string): void;
 }
 
+/**
+ * The log with `route` on its `source` event (how watchdog.ts tells a route between legs) and its `result` events (how
+ * stats.ts counts the route once), whoever appends them: a kill's result goes through `handles.log` too.
+ */
+function tagRouteEvents(log: RunLog, route: RouteTag): RunLog {
+    return {
+        runId: log.runId,
+        logFile: log.logFile,
+        append: event => log.append(event.type === 'source' || event.type === 'result' ? { ...event, route } : event),
+        get ended() {
+            return log.ended;
+        },
+    };
+}
+
 /** Runs `def` as a plan run with its own log, watchdog and floor check, and returns its result. */
 export async function runPlanLeg(sdk: BotSDK, def: PlanDef, ctx: PlanLegContext): Promise<PlanResult> {
     const { bot, dir, print, warn, handles } = ctx;
     const runId = `${fileStamp()}-plan-${def.name}`;
-    const log = openRunLog(dir, runId);
+    const log = ctx.route ? tagRouteEvents(openRunLog(dir, runId), ctx.route) : openRunLog(dir, runId);
     handles.log = log;
     if (ctx.file !== undefined) {
         // Drafts change; the run keeps the source that ran.
@@ -83,6 +101,7 @@ export async function runPlanLeg(sdk: BotSDK, def: PlanDef, ctx: PlanLegContext)
         print,
         log: log.append,
         digestEveryMin: ctx.digestEvery,
+        ...(ctx.route && { leg: ctx.route.leg }),
         beforeCheck: () => processAwakeClock().beat(),
         // the detour signal's shortest route, at what the bot carries and meets now
         estimate: legEstimator(() => {
