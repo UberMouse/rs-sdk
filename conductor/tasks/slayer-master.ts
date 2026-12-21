@@ -78,6 +78,12 @@ const Params = z.object({
         .describe(
             "Only with `assign` and Turael: take the new task he offers in place of the current one, which another master gave and is not one of Turael's own kinds. Without it the offer is declined, and a task he would not replace ends `task-active`.",
         ),
+    note: z
+        .string()
+        .optional()
+        .describe(
+            'A line written to the run log before the walk (a plan says why it asks, e.g. a skip decision). Changes nothing else.',
+        ),
 });
 type SlayerParams = z.infer<typeof Params>;
 
@@ -86,6 +92,8 @@ interface SlayerMasterMemory {
     startTick: number | null;
     /** The lines said since `startTick`, as noted at each choice page and at the end. */
     said: SlayerEvent[];
+    /** The `note` line was logged. */
+    noted: boolean;
 }
 type Ctx = TaskContext<SlayerParams, SlayerMasterMemory>;
 
@@ -193,7 +201,7 @@ function* closeDialog(ctx: Ctx, reason: string): Op<void> {
 export default defineTask({
     name: 'slayer-master',
     description:
-        'Asks a Slayer Master for a task, or reads the current one from the Enchanted gem. In `assign` mode it walks to the master, talks, takes a new task (the first-time dialog or the repeat one) and ends done saying the monster and kill count; in `check` mode it activates the gem and ends done saying the task or that there is none. A plan reads the task from what the game said (`v.slayer`). A master who still has the old task unfinished ends it failed (`task-active`); with `reroll`, Turael replaces a task that is not one of his own kinds and ends done (`assigned`), while his own kinds still end `task-active`.',
+        'Asks a Slayer Master for a task, or reads the current one from the Enchanted gem. In `assign` mode it walks to the master, talks, takes a new task (the first-time dialog or the repeat one) and ends done saying the monster and kill count; in `check` mode it activates the gem and ends done saying the task or that there is none. A plan reads the task from what the game said (`v.slayer`). A master who still has the old task unfinished ends it failed (`task-active`); with `reroll`, Turael replaces a task that is not one of his own kinds and ends done (`assigned`), while his own kinds still end `task-active`. A `note` is logged first.',
     rules: [
         'The walk to the master casts a spellbook teleport (Lumbridge, Varrock, ...) when the pack holds its runes and it saves a long walk; with none held it walks.',
         'No new task while one is unfinished: a master refuses, and nothing cancels or skips one but Turael: with `reroll` he replaces, once, a task that is not one of his own kinds (his easy list: monkeys, spiders, dwarves, bats, bears, ghosts, Kalphite, dogs, goblins, wolves, skeletons, crawling hands, banshees, werewolves, rats, cows, birds, scorpions, zombies, cave crawlers) with one of those, which must then be finished.',
@@ -215,7 +223,7 @@ export default defineTask({
         'Read the task after a restart: `{"mode":"check"}`.',
     ],
     params: Params,
-    memory: (): SlayerMasterMemory => ({ startTick: null, said: [] }),
+    memory: (): SlayerMasterMemory => ({ startTick: null, said: [], noted: false }),
     // The conversation is a dialog this task opens and answers itself: the dialog guard must not click under it.
     allow: ['dialog'],
     stepTimeoutMs: 480_000,
@@ -237,6 +245,16 @@ export default defineTask({
         return null;
     },
     steps: [
+        {
+            name: 'note',
+            when: ctx => ctx.params.note !== undefined && !ctx.memory.noted,
+            *run(ctx) {
+                const { note: line } = ctx.params;
+                if (line === undefined) return;
+                ctx.memory.noted = true;
+                yield* log(line);
+            },
+        },
         walkToSpotStep<SlayerParams, SlayerMasterMemory>(FAIL_LIMIT, {
             at: masterAt,
             label: ctx => ctx.params.master,

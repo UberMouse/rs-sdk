@@ -1,0 +1,80 @@
+// What a Slayer task yields per tick, and when a slow one is worth a Turael reroll instead (the Chaeldar plan's `skipSlow`).
+// Measured on the main account (Att/Str/Def 99, Dragon longsword, flicked where a prayer applies, 2026-12-21 slayer-chaeldar runs):
+// rockslugs, cockatrice and pyrefiends from the plan logs (phase ticks over the task's kills), lesser and greater demons from
+// the wiki/skills/slayer.md Karamja and Brimhaven figures. The Slayer XP a kill pays is the measured 10 x the monster's hitpoints
+// (skill_slayer/scripts/slayer_task.rs2 check_progress_task, combat_xp_multiplier default 1000), as the pages record it (790 per
+// lesser demon, 870 per greater demon, 270 per rockslug). A kind whose npc sets a non-default combat_xp_multiplier must be
+// re-measured before it gets a KIND_YIELD row.
+
+/** What one kind's task costs and pays: per kill, and the ticks the plan spends getting to the spot and back from it. */
+export interface KindYield {
+    /** Slayer XP one kill pays. */
+    xp: number;
+    /** Ticks one kill takes at the spot, respawn waits and the finisher included. */
+    ticks: number;
+    /** Ticks of the walks, boats and restock the task adds (to the spot and from it to Zanaris, beyond the walk any task makes to the master). */
+    overhead: number;
+}
+
+/**
+ * The kinds with a measured rate. A kind with no row is never skipped (its rate is not known to be low). The fast kinds are kept
+ * so the table shows what the floor leaves alone: cockatrice 16 xp/tick, pyrefiends 15, lesser demons 16, against rockslugs 4.3.
+ */
+export const KIND_YIELD: Readonly<Record<string, KindYield>> = {
+    // 63 ticks a kill: seven spawns and a 30-tick respawn, the Bag of salt finisher; the way in is the Fremennik cave (via 200).
+    rockslugs: { xp: 270, ticks: 63, overhead: 200 },
+    // 55 kills in 1,248 ticks.
+    cockatrice: { xp: 370, ticks: 23, overhead: 200 },
+    // 56 kills in 1,699 ticks.
+    pyrefiends: { xp: 450, ticks: 30, overhead: 120 },
+    // 83 kills in 4,014 ticks; the boat in (83-152) and out (111), the walk from it (59).
+    'lesser demons': { xp: 790, ticks: 48, overhead: 320 },
+    // 14 kills in 1,146 ticks; sail-in 47, pay 60, walk 105, leave 113, sail-home 76.
+    'greater demons': { xp: 870, ticks: 82, overhead: 400 },
+};
+
+/** Slayer XP per tick the plan makes over a whole cycle, assignment, walks and restocks included: 63k an hour (plan runs 2026-12-21/22: 58-70k, 9,000 ticks to the hour; wiki/skills/slayer.md). */
+export const REFERENCE_XP_PER_TICK = 7;
+/** Ticks a reroll adds beyond the assignment trip every task makes: leave Zanaris 27, put the weapon back 2, walk to Turael ~300 (a Falador Teleport cuts it to ~100), his talk 26. 363 is the measured on-foot cost (before the Falador Teleport; ~190 with Water runes held), deliberately the conservative no-runes value as the bank may hold none (plan runs 2026-12-21/22, wiki/skills/slayer.md). */
+export const REROLL_TICKS = 363;
+/** The task Turael hands back, on average (his easy list): 1,100-1,600 ticks and 1.3-3.5k Slayer XP (plan runs 2026-12-21/22). */
+export const TURAEL_TASK = { ticks: 1300, xp: 2400 } as const;
+
+export interface SkipVerdict {
+    /** The task's kind and kills, as the figures below were computed for. */
+    key: string;
+    kills: number;
+    /** Slayer XP and ticks of fighting the task, with its way in and out. */
+    xp: number;
+    ticks: number;
+    /** xp / ticks. */
+    rate: number;
+    /** The rate a task of this length must beat to be worth fighting rather than rerolling (see `skipVerdict`). */
+    floor: number;
+    /** The task is slow enough that the reroll pays. */
+    skip: boolean;
+}
+
+/**
+ * Whether a task of `kills` of `key` is worth fighting. Fighting it takes T ticks and pays X. Rerolling spends `REROLL_TICKS` and
+ * the Turael task's `TURAEL_TASK.ticks` for `TURAEL_TASK.xp`, and works the rest of the T ticks at the reference rate: skip when
+ *   X < TURAEL_TASK.xp + REFERENCE_XP_PER_TICK x (T - REROLL_TICKS - TURAEL_TASK.ticks),
+ * that is, when the task's rate is under `floor` = that right side / T. The floor rises with the length of the task from 0 (a task
+ * of under ~1,300 ticks is never worth the detour) toward the reference rate: 4.9 xp/tick (44k an hour) at 4,400 ticks, so
+ * rockslugs (4.3) are skipped and nothing that pays 15 a tick is, at any length. The kind's overhead is charged in full even for a
+ * task part-done at the spot (a deliberate approximation: the margin is ~46 kills against ~55 for rockslugs). Undefined for a kind with no measured rate.
+ */
+export function skipVerdict(key: string, kills: number): SkipVerdict | undefined {
+    const y = KIND_YIELD[key];
+    if (!y || kills <= 0) return undefined;
+    const xp = kills * y.xp;
+    const ticks = y.overhead + kills * y.ticks;
+    const best = TURAEL_TASK.xp + REFERENCE_XP_PER_TICK * (ticks - REROLL_TICKS - TURAEL_TASK.ticks);
+    return { key, kills, xp, ticks, rate: xp / ticks, floor: Math.max(0, best) / ticks, skip: xp < best };
+}
+
+/** The line a skip decision writes to the run's log; `[slayer-skip]` is the tag to grep. */
+export const SKIP_TAG = '[slayer-skip]';
+export const skipNote = (v: SkipVerdict): string =>
+    `${SKIP_TAG} ${v.key} x${v.kills}: ${v.rate.toFixed(1)} xp/tick (${v.xp} xp in ${v.ticks} ticks) under the ${v.floor.toFixed(1)} floor ` +
+    `(reference ${REFERENCE_XP_PER_TICK}/tick, reroll ${REROLL_TICKS} ticks + a Turael task of ${TURAEL_TASK.ticks} ticks, ${TURAEL_TASK.xp} xp): rerolled at Turael`;

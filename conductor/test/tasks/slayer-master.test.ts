@@ -219,6 +219,15 @@ describe('slayer-master: assign', () => {
             expect(logged(r)).not.toContain('dialog: choosing "No, thanks."');
         });
 
+        test('a `note` is logged once, before the walk and the talk', async () => {
+            const note = '[slayer-skip] rockslugs x67: test';
+            const { r } = await run(rerolled(), { master: 'Turael', reroll: true, note }, turael);
+            expect(r.result.code).toBe('assigned');
+            expect(logged(r)[0]).toBe(note);
+            expect(logged(r).filter(l => l === note)).toHaveLength(1);
+            expect(r.steps[0]).toBe('note');
+        });
+
         test('without reroll the same offer is declined', async () => {
             // The script goes on as if "Yes" had been clicked: only the choice is what counts here.
             const { r } = await run(rerolled(), { master: 'Turael' }, turael);

@@ -12,6 +12,7 @@ import type { SlayerMaster } from '../slayer';
 import { TELEPORTS } from '../../actions/teleport';
 import { NO_FREE_REACHABLE, NOTHING_REACHED } from '../../tasks/combat';
 import { WORN_SLOTS } from '../../tasks/items';
+import { skipNote, skipVerdict } from './yield';
 import {
     AXES,
     type BankId,
@@ -39,6 +40,8 @@ export interface SlayerPlanSpec {
     spots: SlayerSpot[];
     /** A task with no spot is rerolled through Turael (Vannaka's and Chaeldar's plans) rather than refused. */
     reroll: boolean;
+    /** Also a task whose measured rate is too slow to be worth fighting is rerolled (lib/slayer/yield.ts); needs `reroll`. */
+    skipSlow?: boolean;
 }
 
 /** The melee skills a fight can train, in the order `trainSkill` takes them. */
@@ -198,13 +201,15 @@ const ALL_KIT_NAMES = KIT_TIERS.flatMap(t => KIT_SLOTS.flatMap(slot => KIT_PIECE
 export const ANTI_DRAGON_SHIELD = 'Anti-dragon shield';
 /**
  * The runes of the teleports the walk casts toward the master and the spot (Lumbridge: earth, air, law, back to the
- * Zanaris shed; Camelot: air, law, to the Fremennik cave), with the count each restock fills the pack to. The bank may
- * hold none: the restock then skips them and every walk stays on foot.
+ * Zanaris shed; Camelot: air, law, to the Fremennik cave; Falador: water, air, law, the walk from the Zanaris shed to Turael's
+ * reroll, 226 run ticks on foot against ~95), with the count each restock fills the pack to. The bank may hold none: the restock
+ * then skips them and every walk stays on foot.
  */
 export const TELEPORT_RUNES = [
     { item: 'Law rune', count: 8 },
     { item: 'Air rune', count: 40 },
     { item: 'Earth rune', count: 8 },
+    { item: 'Water rune', count: 8 },
 ] as const;
 /** Pack slots a restock leaves free: the Enchanted gem a lost task is replaced with and one piece of Slayer gear bought at the master. */
 const RESERVED_SLOTS = 2;
@@ -250,6 +255,11 @@ const fledOnce = (v: PlanView) => v.count('fled') >= v.count('lost');
 const lostKey = (key: string) => `lost:${key}`;
 const parkKey = (key: string) => `parked:${key}`;
 const rerollKey = (key: string) => `rerolled:${key}`;
+/**
+ * A skip reroll of this kind ended `failed` (not a stop or an interrupt: those leave the reroll to be tried again): the slow-task
+ * skip is not tried again for it and the fight goes on instead. Permanent for the run's kind, deliberately: no retry loop.
+ */
+export const missedKey = (key: string) => `reroll-missed:${key}`;
 /**
  * Entries one assignment may make into a dungeon that charges a fee: the first, and one more after a flee or a lost fight; a third
  * would be paid for a task the kit cannot finish, so it is parked (rerolled) instead.
@@ -468,9 +478,30 @@ export function slayerRules(spec: SlayerPlanSpec) {
                     v.count(entriesKey(s.key, v)) < MAX_ENTRIES))
         );
     };
+    /**
+     * The kind's task is a slow one to fight (lib/slayer/yield.ts), the plan skips them, no reroll of it has failed, and fewer than
+     * two skip rerolls of it were made (one that ends done but hands back the same kind cannot repeat more than a couple of times).
+     */
+    const skipVerdictOf = (s: SlayerSpot, v: PlanView) =>
+        spec.skipSlow === true &&
+        rerolls(s) &&
+        v.slayer?.key === s.key &&
+        v.count(missedKey(s.key)) === 0 &&
+        v.count(rerollKey(s.key)) < 2 &&
+        v.slayer.left > 0
+            ? skipVerdict(s.key, v.slayer.left)
+            : undefined;
+    const slow = (s: SlayerSpot, v: PlanView) => skipVerdictOf(s, v)?.skip === true;
+    /** The log line of the skip of the current task, when that is why it is rerolled. It names the rate whenever the verdict says skip, even if another clause also parks the spot. */
+    const skipNoteOf = (v: PlanView): string | undefined => {
+        const s = spotOf(v);
+        const verdict = s && skipVerdictOf(s, v);
+        return verdict?.skip ? skipNote(verdict) : undefined;
+    };
     /** Whether the bot can fight the spot now: its levels, and the item, gear or quest its way needs. */
     const ready = (s: SlayerSpot, v: PlanView) =>
         v.combatLevel >= s.minCombat &&
+        !slow(s, v) &&
         !parked(s, v) &&
         !lossParked(s, v) &&
         (s.slayer === undefined || v.level('Slayer') >= s.slayer) &&
@@ -701,6 +732,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         attackerNear,
         fightCounts,
         rerollKey,
+        skipNoteOf,
         entriesKey,
         unreachable,
         denied,

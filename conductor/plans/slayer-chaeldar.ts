@@ -72,6 +72,8 @@ export const spec: SlayerPlanSpec = {
         ...BRIMHAVEN_SPOTS,
     ],
     reroll: true,
+    // A task measured too slow to pay (rockslugs) is rerolled too (lib/slayer/yield.ts: the `[slayer-skip]` log line).
+    skipSlow: true,
 };
 
 /** Chaeldar refuses a combat level under 70 (slayer_master.rs2 slayer_master_eligible). */

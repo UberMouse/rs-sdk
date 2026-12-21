@@ -1007,7 +1007,9 @@ export const SLAYER_LOOT: Record<string, string[]> = {
     banshees: ['Herb', 'Eye of newt'],
     'aberrant specters': ['Herb'],
     // The rest of the kinds the plans fight whose tables hold something worth taking.
-    'lesser demons': ['Coins', 'Fire rune', 'Chaos rune', 'Death rune'],
+    // Nothing: the drops are coins and runes the account no longer needs, the pickups (a walk to each drop, a pack full 40% of the
+    // fight) cost more than they bring, and the Karamja boat fares come from the restock coins.
+    'lesser demons': [],
     'greater demons': ['Coins', 'Fire rune', 'Chaos rune', 'Death rune'],
     'fire giants': ['Herb', 'Coins', 'Fire rune', 'Chaos rune', 'Blood rune'],
     'hill giants': ['Herb', 'Limpwurt root', 'Law rune', 'Fire rune'],

@@ -1412,6 +1412,9 @@
             "reroll": {
                 "default": false,
                 "type": "boolean"
+            },
+            "note": {
+                "type": "string"
             }
         }
     },

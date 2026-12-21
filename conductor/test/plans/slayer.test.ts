@@ -8,7 +8,8 @@ import { REPO_ROOT } from '../../lib/env';
 import { guardLabel, PLAYER_TARGET_OFFSET } from '../../lib/interrupts';
 import type { Phase, PlanDef, PlanView } from '../../lib/plan';
 import { slayerKey, type SlayerTask } from '../../lib/slayer';
-import { ENTRY_COIN_RESERVE, KEEP, MAX_ENTRIES } from '../../lib/slayer/rules';
+import { ENTRY_COIN_RESERVE, KEEP, MAX_ENTRIES, TELEPORT_RUNES } from '../../lib/slayer/rules';
+import { skipVerdict } from '../../lib/slayer/yield';
 import { SLAYER_LOOT } from '../../lib/slayer/spots';
 import {
     BAG_OF_SALT,
@@ -73,6 +74,8 @@ interface Opts {
     /** Prayer points (default 0: no prayer is flicked) and level (default 80). */
     prayer?: { points?: number; level?: number };
     hp?: [number, number];
+    /** Kills the task asks (and has left): default 30. */
+    kills?: number;
     /** The previous phase run: its name and how it ended. */
     last?: { phase: string; status: 'done' | 'failed'; code?: string };
 }
@@ -87,7 +90,7 @@ function view(o: Opts = {}): PlanView {
             ? undefined
             : o.task === null
               ? null
-              : { name: o.task, key: slayerKey(o.task), count: 30, left: 30 };
+              : { name: o.task, key: slayerKey(o.task), count: o.kills ?? 30, left: o.kills ?? 30 };
     const packed = (name: string) =>
         (o.pack ?? []).reduce<number>(
             (n, p) => n + (typeof p === 'string' ? (p === name ? 1 : 0) : p[0] === name ? p[1] : 0),
@@ -374,8 +377,12 @@ describe('after a lost fight', () => {
             counts: { 'lost:bloodveld': 2, 'rerolled:bloodveld': 1 },
         });
         expect(chosen(chaeldar, again)).not.toBe('reroll');
-        // Counted when the reroll ends, whatever its status.
-        expect(phaseOf(chaeldar, 'reroll').counts!(result(), again)).toEqual(['rerolled:bloodveld']);
+        // Counted when the reroll ends, whatever its status; one that ended failed is also a miss (the slow-task skip is not retried).
+        expect(phaseOf(chaeldar, 'reroll').counts!(result(), again)).toEqual([
+            'rerolled:bloodveld',
+            'reroll-missed:bloodveld',
+        ]);
+        expect(phaseOf(chaeldar, 'reroll').counts!(ended('done'), again)).toEqual(['rerolled:bloodveld']);
     });
 
     test('a loss of a Turael kind keeps its recovery only: it cannot be rerolled', () => {
@@ -432,6 +439,7 @@ describe('teleport runes: carried through the restock, cast on the walks back', 
         ['Law rune', 8],
         ['Air rune', 40],
         ['Earth rune', 8],
+        ['Water rune', 8],
     ] as const;
 
     test('the keep list holds the runes, so the restock does not bank them', () => {
@@ -442,10 +450,10 @@ describe('teleport runes: carried through the restock, cast on the walks back', 
 
     test('the restock fills the pack with the runes first, as up-to withdrawals (none in the bank: skipped)', () => {
         const withdraw = restockParams({ pack: ['Dramen staff', 'Coins'] }).withdraw as Withdraw[];
-        expect(withdraw.slice(0, 3)).toEqual(
+        expect(withdraw.slice(0, 4)).toEqual(
             RUNES.map(([item, count]) => ({ item, count, upTo: true, fillTo: { items: [item], count } })),
         );
-        expect(withdraw[3]?.item).toBe('Shark');
+        expect(withdraw[4]?.item).toBe('Shark');
     });
 
     test('the restock walk to its bank may cast a teleport', () => {
@@ -472,15 +480,15 @@ describe('teleport runes: carried through the restock, cast on the walks back', 
     });
 
     test('with runes banked the fish leave room for them and two slots for the gem and a piece of gear', () => {
-        // Two kept items (Dramen staff, Coins) and three runes to come: 28 - 5 - 2.
+        // Two kept items (Dramen staff, Coins) and four runes to come: 28 - 6 - 2.
         const banked = { pack: PACK, bankRunes: true };
-        expect(fish({ ...TAKE_24, ...banked })).toBe(21);
-        expect(fish({ ...TAKE_28, ...banked })).toBe(21);
+        expect(fish({ ...TAKE_24, ...banked })).toBe(20);
+        expect(fish({ ...TAKE_28, ...banked })).toBe(20);
     });
 
     test('runes already held take their slots, which the fish then need not leave for the withdrawal', () => {
         const held = RUNES.map(([item, n]) => [item, n] as [string, number]);
-        expect(fish({ ...TAKE_24, pack: [...PACK, ...held], bankRunes: true })).toBe(21);
+        expect(fish({ ...TAKE_24, pack: [...PACK, ...held], bankRunes: true })).toBe(20);
     });
 
     test('after a restock to the capped take no top-up is due', () => {
@@ -1646,7 +1654,7 @@ describe('the loot list of a kind (SLAYER_LOOT)', () => {
     });
 
     test('the demons and giants of the Karamja and Brimhaven spots take coins and runes', () => {
-        expect(SLAYER_LOOT['lesser demons']).toEqual(['Coins', 'Fire rune', 'Chaos rune', 'Death rune']);
+        expect(SLAYER_LOOT['lesser demons']).toEqual([]);
         expect(SLAYER_LOOT['greater demons']).toEqual(['Coins', 'Fire rune', 'Chaos rune', 'Death rune']);
         expect(SLAYER_LOOT['fire giants']).toEqual(
             expect.arrayContaining(['Coins', 'Fire rune', 'Blood rune', 'Herb']),
@@ -1674,7 +1682,7 @@ describe('the loot list of a kind (SLAYER_LOOT)', () => {
     });
 
     test('the demons and giants of the Karamja and Brimhaven spots take coins and runes', () => {
-        expect(SLAYER_LOOT['lesser demons']).toEqual(['Coins', 'Fire rune', 'Chaos rune', 'Death rune']);
+        expect(SLAYER_LOOT['lesser demons']).toEqual([]);
         expect(SLAYER_LOOT['greater demons']).toEqual(['Coins', 'Fire rune', 'Chaos rune', 'Death rune']);
         expect(SLAYER_LOOT['fire giants']).toEqual(
             expect.arrayContaining(['Coins', 'Fire rune', 'Blood rune', 'Herb']),
@@ -1706,16 +1714,104 @@ describe('the loot list of a kind (SLAYER_LOOT)', () => {
     test('the restock keeps the teleport runes and coins that were looted, and banks the other loot', () => {
         const all = new Set(Object.values(SLAYER_LOOT).flat());
         for (const kept of ['Coins', 'Law rune', 'Air rune', 'Earth rune']) expect(KEEP).toContain(kept);
-        for (const banked of [
-            'Nature rune',
-            'Water rune',
-            'Fire rune',
-            'Chaos rune',
-            'Death rune',
-            'Blood rune',
-            'Herb',
-        ])
+        // Water rune: kept now (the Falador Teleport to Turael's reroll).
+        expect(KEEP).toContain('Water rune');
+        for (const banked of ['Nature rune', 'Fire rune', 'Chaos rune', 'Death rune', 'Blood rune', 'Herb'])
             expect(all.has(banked) && !KEEP.includes(banked), banked).toBe(true);
         for (const name of ['restock', 'topup']) expect(phaseOf(chaeldar, name).keeps).toEqual(KEEP);
+    });
+});
+
+const slugs = (o: Opts = {}) => view({ task: 'Rockslugs', kills: 67, coins: 5000, combat: 126, ...o });
+
+describe('the slow-task skip (lib/slayer/yield.ts)', () => {
+    test('the verdict of the measured kinds: rockslugs of a long task are under the floor, the fast kinds never', () => {
+        const v = skipVerdict('rockslugs', 67)!;
+        expect(v.skip).toBe(true);
+        expect(v.rate).toBeCloseTo(4.09, 1);
+        expect(v.floor).toBeCloseTo(4.9, 1);
+        for (const kills of [55, 67, 85]) expect(skipVerdict('rockslugs', kills)!.skip, `${kills}`).toBe(true);
+        // A short task never pays for the detour: the reroll and a Turael task cost more than the fight's shortfall.
+        expect(skipVerdict('rockslugs', 30)!.skip).toBe(false);
+        for (const kind of ['cockatrice', 'pyrefiends', 'lesser demons', 'greater demons'])
+            for (const kills of [10, 40, 70, 120])
+                expect(skipVerdict(kind, kills)!.skip, `${kind} ${kills}`).toBe(false);
+        expect(skipVerdict('basilisks', 70)).toBeUndefined();
+        expect(skipVerdict('rockslugs', 0)).toBeUndefined();
+    });
+
+    test('a long rockslug task is rerolled at Turael with a [slayer-skip] note, a short one is fought', () => {
+        const v = slugs();
+        expect(chosen(chaeldar, v)).toBe('reroll');
+        const note = paramsOf(chaeldar, v);
+        expect(note).toMatchObject({ master: 'Turael', reroll: true });
+        expect(note.note).toMatch(
+            /^\[slayer-skip\] rockslugs x67: 4\.1 xp\/tick \(18090 xp in 4421 ticks\) under the 4\.9 floor/,
+        );
+        expect(chosen(chaeldar, slugs({ kills: 30, at: [2799, 10018], pack: [[BAG_OF_SALT.item, 30]] }))).toBe('fight');
+        // The same long task at the spot with the salt, away from the master: still skipped (the decision does not depend on where the bot is).
+        expect(chosen(chaeldar, slugs({ at: [2799, 10018], pack: [[BAG_OF_SALT.item, 30]] }))).toBe('reroll');
+    });
+
+    test('nothing else asks for a restock, the salt or the walk first: a skipped task is a task with no spot', () => {
+        expect(chosen(chaeldar, slugs({ fish: 4, coins: 0, bankFish: 40 }))).toBe('reroll');
+        expect(chosen(chaeldar, slugs({ coins: 0 }))).toBe('reroll');
+    });
+
+    test('a reroll that did not end done is not asked again for the kind: the fight goes on', () => {
+        const v = slugs({ counts: { 'reroll-missed:rockslugs': 1 }, pack: [[BAG_OF_SALT.item, 30]] });
+        expect(chosen(chaeldar, v)).not.toBe('reroll');
+        expect(paramsOf(chaeldar, slugs()).note).toBeDefined();
+        const reroll = phaseOf(chaeldar, 'reroll');
+        const counted = (status: string) => reroll.counts!(ended(status), slugs());
+        expect(counted('done')).toEqual(['rerolled:rockslugs']);
+        expect(counted('failed')).toEqual(['rerolled:rockslugs', 'reroll-missed:rockslugs']);
+        // A stop or an interrupt is not a miss: the skip may be tried again.
+        expect(counted('stopped')).toEqual(['rerolled:rockslugs']);
+        expect(counted('error')).toEqual(['rerolled:rockslugs']);
+    });
+
+    test('the skip is bounded: after two skip rerolls of the kind that handed it back, the fight goes on', () => {
+        expect(chosen(chaeldar, slugs({ counts: { 'rerolled:rockslugs': 1 } }))).toBe('reroll');
+        expect(
+            chosen(chaeldar, slugs({ counts: { 'rerolled:rockslugs': 2 }, pack: [[BAG_OF_SALT.item, 30]] })),
+        ).not.toBe('reroll');
+    });
+
+    test('a task with no spot is rerolled with no note; the other plans never skip for the rate', () => {
+        expect(paramsOf(chaeldar, view({ task: 'Bronze Dragons', kills: 15, combat: 120 })).note).toBeUndefined();
+        expect(chosen(vannaka, view({ task: 'Rockslugs', kills: 67, coins: 5000 }))).not.toBe('reroll');
+        expect(chosen(turael, view({ task: 'Rockslugs', kills: 67, coins: 5000 }))).not.toBe('reroll');
+        // Fast kinds are fought whatever their length.
+        const cockatrice = view({
+            task: 'Cockatrice',
+            kills: 85,
+            combat: 126,
+            pack: ['Mirror shield'],
+            at: [2796, 10002],
+        });
+        expect(chosen(chaeldar, cockatrice)).not.toBe('reroll');
+    });
+
+    test('the skip waits for fish to walk on, like any reroll', () => {
+        expect(chosen(chaeldar, slugs({ fish: 2, bankFish: 0 }))).not.toBe('reroll');
+    });
+});
+
+describe('the reroll trip and the loot of the lesser demons', () => {
+    test('Water rune is among the teleport runes: the Falador Teleport shortens the walk from the shed to Turael', () => {
+        expect(TELEPORT_RUNES.map(r => r.item)).toContain('Water rune');
+        const restock = phaseOf(chaeldar, 'restock').params as (v: PlanView) => { withdraw: { item: string }[] };
+        const withdraw = restock(view({ ...GOBLINS, fish: 1, bankFish: 40, bankRunes: true })).withdraw;
+        expect(withdraw.map(w => w.item)).toContain('Water rune');
+    });
+
+    test('lesser demons are fought with no pickups; their kind keeps the other loot lists', () => {
+        const v = view({ task: 'Lesser Demons', at: [2837, 9565], coins: 30, combat: 126, prayer: { points: 40 } });
+        expect(chosen(chaeldar, v)).toBe('fight-sparse');
+        expect(paramsOf(chaeldar, v)).toMatchObject({ loot: [] });
+        expect(paramsOf(chaeldar, view({ task: 'Greater Demons', combat: 126, at: [2637, 9490] }))).toMatchObject({
+            loot: SLAYER_LOOT['greater demons'],
+        });
     });
 });

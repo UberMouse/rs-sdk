@@ -77,6 +77,7 @@ import {
     ANTI_DRAGON_SHIELD,
     SPARSE_FIGHT_PHASE,
     KEEP,
+    missedKey,
     ZANARIS_EXIT,
     bankHasFood,
 } from './rules';
@@ -777,11 +778,15 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             // Turael: a task with no spot the bot can fight, a monster lost twice, or a spot that reached nothing.
             phase(
                 slayerMaster,
-                { master: 'Turael', reroll: true },
+                // A task skipped for its slow rate says so in the run's log (`[slayer-skip]`, lib/slayer/yield.ts).
+                v => ({ master: 'Turael' as const, reroll: true, note: r.skipNoteOf(v) }),
                 {
                     name: 'reroll',
                     when: r.rerollDue,
-                    counts: (_, v) => (v.slayer ? [r.rerollKey(v.slayer.key)] : []),
+                    counts: (res, v) =>
+                        v.slayer
+                            ? [r.rerollKey(v.slayer.key), ...(res.status === 'failed' ? [missedKey(v.slayer.key)] : [])]
+                            : [],
                     maxFails: 2,
                 },
             ),
