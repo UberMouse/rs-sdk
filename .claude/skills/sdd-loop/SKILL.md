@@ -7,7 +7,7 @@ description: Build an approved design doc (or a small, understood change) throug
 
 Adapted from kawaka's `sdd-loop` (`~/code/kawaka/.claude/skills/sdd-loop/`). What differs here:
 the input is usually an approved design doc that becomes a committed spec (as
-`conductor/docs/interruptible-tasks-spec.md` was), verification is `bun`, the whole-branch review
+`conductor/docs/refactor-r4-spec.md` was), verification is `bun`, the whole-branch review
 is this repo's `task-review` lenses, and the work lands as a merge into `main`, not a PR.
 
 **Core principle:** a change is done not when it works, but when a reviewer that did not write
@@ -102,7 +102,7 @@ report; reviewers must not chase it as the task's fault.
 ## 2. Spec
 
 Write `conductor/docs/<topic>-spec.md` (or beside the design doc), modelled on
-`conductor/docs/interruptible-tasks-spec.md`:
+`conductor/docs/refactor-r4-spec.md`:
 
 - One line on what it expands, then **Global rules** that bind every task: formatting/lint, test
   layout (`conductor/test/**/*.test.ts`, `*.itest.ts`), files not to touch, contracts that must

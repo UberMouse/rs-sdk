@@ -1,4 +1,4 @@
-// The damage calibration (conductor/docs/world-index-phase4-spec.md, "Task 8 — Damage calibration"): a fixture bot
+// The damage calibration (the world-index phase 4 spec, "Task 8 — Damage calibration"): a fixture bot
 // fights the Edgeville dungeon's hill giants with the combat task as the hill-giants plan runs it, and the kills in
 // its recording (conductor/tools/combat-ledger.ts) are set beside the world index's model at the same profile
 // (killFigures). It prints a RESULT line of each: damage, fight ticks (first swing to killing swing), whole-kill ticks

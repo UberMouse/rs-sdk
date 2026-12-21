@@ -2,7 +2,7 @@
 
 Design from the 2026-11-14 audit ([`plan-primitives.md`](plan-primitives.md), "Next: the quest
 layer") and the journal spike. The user's direction (2026-11-14): quest plans should have a more
-specific API than plans. Built per [`quest-layer-spec.md`](quest-layer-spec.md).
+specific API than plans.
 
 ## The problem
 

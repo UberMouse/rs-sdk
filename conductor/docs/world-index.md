@@ -236,7 +236,7 @@ Each phase is usable when it lands.
 
 ## Phase 2 as built
 
-Built per `conductor/docs/world-index-phase2-spec.md`; the hand-written reference is
+Built as the phase 2 design above; the hand-written reference is
 `wiki/world/README.md`. Where it differs from the design above:
 
 - **Requirement sets are canonical.** `wiki/world/requirements.ts` merges a requirement another in
@@ -264,7 +264,7 @@ Built per `conductor/docs/world-index-phase2-spec.md`; the hand-written referenc
   a move needs when the plan's bank record holds it. It does not take transports, nor a crossing `cross` can't
   make (`crossingRefusal`: the gnome gliders' interface clicks).
 
-The unreached report was worked per `world-index-unreached-spec.md`: the sites nobody walks to (walled in by
+The unreached report was worked in the unreached pass: the sites nobody walks to (walled in by
 collision, behind a minigame or a quest window) are `EXPECTED_UNREACHED` rows in `areas.ts`, each citing its
 script, and the build fails on a stale one. The report is expected to be empty: the pockets players reach by a crossing the
 index misses are rows too, their reasons naming the crossing (`wiki/world/README.md`, "The unreached report"), and
@@ -273,7 +273,7 @@ across booths; unnamed underground areas outside the walker's `planeOf`.
 
 ## Phase 3 as built
 
-Built per `conductor/docs/world-index-phase3-spec.md`; the hand-written reference is the Methods section of
+Built as the phase 3 design above; the hand-written reference is the Methods section of
 `wiki/world/README.md`. Where it differs from the design above:
 
 - **Methods are curated, not enumerated.** `wiki/world/methods.ts` holds one record per method the conductor
@@ -314,7 +314,7 @@ Known gaps:
 
 ## Phase 3b as built
 
-Built per `conductor/docs/world-index-phase3b-spec.md` (survey: `world-index-phase3b-survey.md`); the hand-written
+Built as the phase 3b design above (survey: `world-index-phase3b-survey.md`); the hand-written
 reference is the Methods section of `wiki/world/README.md`. Where it differs from phase 3:
 
 - **Process sinks.** A sink is `{ mode: 'process', steps, end: 'bank' | 'drop' | 'keep' }`: ordered steps, each a
@@ -349,7 +349,7 @@ Known gaps:
 
 ## Phase 4 as built
 
-Built per `conductor/docs/world-index-phase4-spec.md` (survey: `world-index-phase4-survey.md`); the hand-written
+Built as the phase 4 design above (survey: `world-index-phase4-survey.md`); the hand-written
 reference is the Methods section of `wiki/world/README.md`. Melee only: Attack, Strength, Defence, Hitpoints and
 Prayer (by burying). Where it differs from phase 3b:
 

@@ -1,8 +1,7 @@
 # The task catalog: params documented once, on the schema
 
 Design from the 2026-11-14 audit ([`plan-primitives.md`](plan-primitives.md), "Other follow-ups") and
-a survey of the 32 catalog tasks the same day. Built per
-[`task-catalog-spec.md`](task-catalog-spec.md).
+a survey of the 32 catalog tasks the same day.
 
 ## What is there today
 

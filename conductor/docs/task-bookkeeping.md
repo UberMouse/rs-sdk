@@ -1,8 +1,7 @@
 # Task bookkeeping: fail streaks, respawn waits and eat steps written once
 
 Design from the 2026-11-14 audit ([`plan-primitives.md`](plan-primitives.md), "Other follow-ups") and
-a survey of the 32 catalog tasks the same day. Built per
-[`task-bookkeeping-spec.md`](task-bookkeeping-spec.md).
+a survey of the 32 catalog tasks the same day.
 
 ## What is there today
 
