@@ -87,6 +87,7 @@ import {
 import { shortNeeds } from './lib/plan/kit';
 import { attackers } from './lib/interrupts';
 import { bankOpenStopped, openRouteBank, type RouteBankOpen } from './lib/route-bank';
+import { routeStatusPath, writeRouteStatus } from './lib/route-status';
 
 const argv = process.argv.slice(2);
 
@@ -815,6 +816,7 @@ async function runRouteJob(
             onKillable: soFar => {
                 r.soFar = soFar;
             },
+            writeStatus: status => writeRouteStatus(routeStatusPath(botName), status),
         });
     } catch (e) {
         if (stopping()) return;

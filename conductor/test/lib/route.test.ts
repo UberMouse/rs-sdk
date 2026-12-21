@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, test } from 'bun:test';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { z } from 'zod/v4';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import { type Effect, TimelineDriver } from '../../core/drivers/timeline';
@@ -16,6 +16,7 @@ import {
     nextLeg,
     type RouteDeps,
     type RouteResult,
+    type RouteStatusUpdate,
     predicateReads,
     routeCheck,
     routeReadsBank,
@@ -23,6 +24,7 @@ import {
     routeWarnings,
     runRoute,
 } from '../../lib/route';
+import { routeStatusPath, routeStatusTemp, writeRouteStatus } from '../../lib/route-status';
 import { defineTask, type TaskStatus } from '../../lib/task';
 import { countItems } from '../../lib/util';
 import { appendRunLine } from '../../lib/journal';
@@ -914,5 +916,119 @@ describe('routeCheck', () => {
 
     test('every leg met: nothing pending, done', () => {
         expect(check([{ name: 'a', plan: 'mining-plan', until: () => true }], BASE.build()).status).toBe('done');
+    });
+});
+
+/** A status large and of changing size, so a write that is not atomic would be seen part-written. */
+const bigStatus = (i: number): RouteStatusUpdate => ({
+    route: 'r',
+    leg: i,
+    legName: 'x'.repeat(50_000 + (i % 7) * 20_000),
+    status: 'running',
+    startTick: i,
+    updatedAtTick: i,
+});
+
+describe('runRoute status file', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'route-status-'));
+    afterAll(() => rmSync(dir, { recursive: true, force: true }));
+    const legs: Leg[] = [
+        LEGS[0]!,
+        LEGS[1]!,
+        { ...LEGS[2]!, prep: [{ name: 'ore', plan: 'ore-plan', until: v => v.level('Magic') >= 5 }] },
+    ];
+
+    test('each leg start and end is written, a leg end with the fingerprint of what later legs name', async () => {
+        const route = defineRoute({ name: 'r', legs });
+        const updates: RouteStatusUpdate[] = [];
+        const file = join(dir, 'run', 'route-status.json');
+        const { deps } = scripted(
+            BASE.build(),
+            {
+                attack: { to: setLevel('Attack', 10) },
+                mining: { to: setLevel('Mining', 10) },
+                'smithing/ore': { to: setLevel('Magic', 5) },
+                smithing: { to: setLevel('Smithing', 10) },
+            },
+            {
+                writeStatus: s => {
+                    updates.push(s);
+                    writeRouteStatus(file, s);
+                },
+            },
+        );
+        const r = await runRoute(route, deps);
+        expect(r.status).toBe('done');
+        expect(r.warnings).toBeUndefined();
+        expect(updates.map(u => [u.leg, u.legName, u.status, u.startTick, u.endTick, u.updatedAtTick])).toEqual([
+            [0, 'attack', 'running', 100, undefined, 100],
+            [0, 'attack', 'done', 100, 150, 150],
+            [1, 'mining', 'running', 150, undefined, 150],
+            [1, 'mining', 'done', 150, 200, 200],
+            [2, 'smithing/ore', 'running', 200, undefined, 200],
+            [2, 'smithing/ore', 'done', 200, 250, 250],
+            [2, 'smithing', 'running', 250, undefined, 250],
+            [2, 'smithing', 'done', 250, 300, 300],
+        ]);
+        expect(updates.every(u => u.route === 'r' && u.tickMs === 200)).toBe(true);
+        // a leg end carries the later legs' levels as they stand; a start and a prep end carry none
+        expect(updates.map(u => u.fingerprint?.levels)).toEqual([
+            undefined,
+            { Mining: 1, Smithing: 1, Magic: 1 },
+            undefined,
+            { Smithing: 1, Magic: 1 },
+            undefined,
+            undefined,
+            undefined,
+            {},
+        ]);
+        expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ ...updates.at(-1), pid: process.pid });
+    });
+
+    test('a status write that fails is one warning and the route goes on', async () => {
+        const route = defineRoute({ name: 'r', legs: LEGS });
+        // a file where the directory should be: the write fails whoever runs the test
+        const blocker = join(dir, 'blocker');
+        writeFileSync(blocker, '');
+        const { deps } = scripted(
+            BASE.build(),
+            {
+                attack: { to: setLevel('Attack', 10) },
+                mining: { to: setLevel('Mining', 10) },
+                smithing: { to: setLevel('Smithing', 10) },
+            },
+            { writeStatus: s => writeRouteStatus(join(blocker, 'route-status.json'), s) },
+        );
+        const r = await runRoute(route, deps);
+        expect(r.status).toBe('done');
+        expect(r.legs.map(l => l.status)).toEqual(['done', 'done', 'done']);
+        expect(r.warnings).toEqual([expect.stringMatching(/^attack: route status not written: E/)]);
+    });
+
+    test('the writer renames a temp file in the same directory over the file, so a reader never sees part of one', async () => {
+        const file = join(dir, 'atomic', 'route-status.json');
+        expect(routeStatusTemp(file)).not.toBe(file);
+        expect(dirname(routeStatusTemp(file))).toBe(dirname(file));
+        expect(routeStatusPath('bob').endsWith(join('conductor', 'runs', 'bob', 'route-status.json'))).toBe(true);
+        writeRouteStatus(file, bigStatus(0));
+        const reader = Bun.spawn(
+            [
+                process.execPath,
+                '-e',
+                `const fs = require('node:fs'); let reads = 0, bad = 0;
+                 for (const end = Date.now() + 1500; Date.now() < end; reads++)
+                     try { JSON.parse(fs.readFileSync(process.argv[1], 'utf8')); } catch { bad++; }
+                 console.log(JSON.stringify({ reads, bad }));`,
+                file,
+            ],
+            { stdout: 'pipe' },
+        );
+        for (let i = 1; reader.exitCode === null; i++) {
+            writeRouteStatus(file, bigStatus(i));
+            if (i % 20 === 0) await Bun.sleep(0);
+        }
+        const out = JSON.parse(await new Response(reader.stdout).text()) as { reads: number; bad: number };
+        expect(out.reads).toBeGreaterThan(0);
+        expect(out.bad).toBe(0);
     });
 });

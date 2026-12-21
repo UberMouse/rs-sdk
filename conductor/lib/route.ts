@@ -13,11 +13,15 @@ import {
     type PlanView,
     type Predicate,
 } from './plan';
+import { type Fingerprint, fingerprint } from './fingerprint';
 import { planWarnings } from './plan-warnings';
+import { predicateReads } from './predicate-reads';
 import { checkStops, describeStop, type StopCondition } from './stop';
 import type { TaskStatus } from './task';
 import type { TimeShareResult } from './time-share';
 import { errMessage, findSkill, skillXpGained } from './util';
+
+export { predicateReads } from './predicate-reads';
 
 const ROUTE_NAME = /^[a-z0-9-]+$/;
 
@@ -174,42 +178,6 @@ export function nextLeg(legs: Leg[], view: PlanView, from?: string): { skipped: 
     return { skipped, pending: legs.slice(start) };
 }
 
-/** A stand-in for any value a predicate reads off the view: callable, with any property, `n` as a number or string. */
-function anything(n: number): unknown {
-    const p: unknown = new Proxy(() => {}, {
-        get: (_, key) => (key === Symbol.toPrimitive ? () => n : p),
-        apply: () => p,
-    });
-    return p;
-}
-
-/**
- * The PlanView members a predicate reads, found by running it on a view that records them: each member answers
- * anything (every call and property, compared as a number), once as 0 and once as a large number, so both sides of an
- * `&&` or `||` on a comparison are reached. Catches destructured params and helpers a source-text match would miss;
- * a branch neither run takes is not seen. A throw keeps the reads made before it.
- */
-export function predicateReads(f: Predicate): Set<string> {
-    const reads = new Set<string>();
-    for (const n of [0, 1e9]) {
-        const v = new Proxy(
-            {},
-            {
-                get(_, key) {
-                    if (typeof key === 'string') reads.add(key);
-                    return anything(n);
-                },
-            },
-        ) as PlanView;
-        try {
-            f(v);
-        } catch {
-            // the reads up to the throw are what it reads on this path
-        }
-    }
-    return reads;
-}
-
 /** Every PlanView member, so a predicate's source text can be checked for the ones it names. */
 const VIEW_KEYS = Object.keys({
     state: 1,
@@ -324,6 +292,25 @@ export interface RouteResult {
     warnings?: string[];
 }
 
+/** What the route reports at each leg or prep start and end (RouteDeps.writeStatus; lib/route-status.ts writes it). */
+export interface RouteStatusUpdate {
+    route: string;
+    /** The leg's index in the route's `legs`; a prep's is its leg's. */
+    leg: number;
+    /** The run's row name: the leg's, `<leg>/<prep>` for a prep. */
+    legName: string;
+    /** `running` from its start, then its plan's end status. */
+    status: 'running' | TaskStatus;
+    startTick: number;
+    /** At its end only. */
+    endTick?: number;
+    tickMs?: number;
+    /** The tick this update is as of. */
+    updatedAtTick: number;
+    /** At a leg's end (not a prep's) whose state was read: the account as the later legs name it (lib/fingerprint.ts). */
+    fingerprint?: Fingerprint;
+}
+
 /** One leg or prep to run: the effective plan and the stops it gets. */
 export interface LegRun {
     leg: LegSpec;
@@ -373,6 +360,8 @@ export interface RouteDeps {
      * (the leg run in progress, as its own kill path reports it) counted as its last row. It emits nothing.
      */
     onKillable?(soFar: (reason: string, current?: { run: LegRun; result: PlanResult }) => RouteResult): void;
+    /** Reports the run in progress at each leg or prep start and end. A throw is kept as a RESULT warning, not raised. */
+    writeStatus?(status: RouteStatusUpdate): void | Promise<void>;
 }
 
 export const RESUME = 'rerun the same command';
@@ -524,13 +513,35 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         return r;
     });
 
-    /** Runs one leg or prep and records it; returns its result and the view after it. */
-    const run = async (lr: LegRun): Promise<{ r: PlanResult; v: PlanView }> => {
+    /** Whether a status write has failed: the first failure is warned, the rest would only repeat it. */
+    let statusFailed = false;
+    const writeStatus = async (update: RouteStatusUpdate) => {
+        if (!deps.writeStatus) return;
+        try {
+            await deps.writeStatus(update);
+        } catch (e) {
+            if (!statusFailed) warnings.push(`${update.legName}: route status not written: ${errMessage(e)}`);
+            statusFailed = true;
+        }
+    };
+    /** A spec's own plan, as the route builds it. */
+    const ownPlan = (spec: LegSpec) => (spec.task ? taskLegPlan(spec) : deps.plan(spec));
+
+    /** Runs one leg or prep (of `route.legs[index]`) and records it; returns its result and the view after it. */
+    const run = async (lr: LegRun, index: number): Promise<{ r: PlanResult; v: PlanView }> => {
         const before = readState().tick;
         runStart = before;
         if (lastEnd !== null) idle += Math.max(0, before - lastEnd);
-        const r = await (lr.prepFor ? deps.runPrep(lr) : deps.runLeg(lr));
         const name = rowName(lr);
+        const status = {
+            route: route.name,
+            leg: index,
+            legName: name,
+            startTick: before,
+            ...(deps.tickMs !== undefined && { tickMs: deps.tickMs }),
+        };
+        await writeStatus({ ...status, status: 'running', updatedAtTick: before });
+        const r = await (lr.prepFor ? deps.runPrep(lr) : deps.runLeg(lr));
         if (bank && r.bankDelta) {
             const moved = withDelta(bank, r.bankDelta);
             bank = moved.bank;
@@ -556,6 +567,20 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         } catch (e) {
             warnings.push(`${row.leg}: journal line not written: ${errMessage(e)}`);
         }
+        let fp: Fingerprint | undefined;
+        if (v && !lr.prepFor)
+            try {
+                fp = fingerprint(v, route, index, ownPlan);
+            } catch (e) {
+                warnings.push(`${name}: fingerprint not taken: ${errMessage(e)}`);
+            }
+        await writeStatus({
+            ...status,
+            status: r.status,
+            endTick: lastEnd,
+            updatedAtTick: lastEnd,
+            ...(fp && { fingerprint: fp }),
+        });
         if (!v) throw lost;
         if (r.status !== 'done' || deps.underAttack?.()) await deps.epilogue?.(r);
         return { r, v };
@@ -566,8 +591,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         lastTick = s.tick;
         const routeStops = legStops(deps.stops, s, xpBefore, s.tick - startTick);
         if (typeof routeStops === 'string') return routeStops;
-        const own = spec.task ? taskLegPlan(spec) : deps.plan(spec);
-        const eff = effectivePlan(own, spec);
+        const eff = effectivePlan(ownPlan(spec), spec);
         return { leg: spec, ...(prepFor && { prepFor }), def: eff.def, stops: [...eff.stops, ...routeStops], bank };
     };
 
@@ -575,8 +599,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
     const { skipped, pending } = nextLeg(route.legs, view, deps.from);
     // every pending leg's plan builds before any runs: a missing plan or a requires clash refuses the route untouched
     for (const leg of pending.filter(l => l.skip === undefined))
-        for (const spec of [leg, ...(leg.prep ?? [])])
-            effectivePlan(spec.task ? taskLegPlan(spec) : deps.plan(spec), spec);
+        for (const spec of [leg, ...(leg.prep ?? [])]) effectivePlan(ownPlan(spec), spec);
     for (const s of skipped) rows.push(skippedRow(s.leg, s.reason));
 
     /** The leg being worked on, for a stop the loop cannot attribute otherwise. */
@@ -590,6 +613,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
 
     async function legs(): Promise<RouteResult> {
         for (const leg of pending) {
+            const index = route.legs.indexOf(leg);
             current = leg.name;
             if (leg.skip !== undefined) {
                 rows.push(skippedRow(leg, leg.skip));
@@ -612,7 +636,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
                 if (deps.killed?.()) return result('killed', 'stopped', leg.name, 'killed');
                 const lr = prepare(prep, leg.name);
                 if (typeof lr === 'string') return result('cap', 'stopped', leg.name, lr);
-                const { r, v } = await run(lr);
+                const { r, v } = await run(lr, index);
                 const what = `prep "${prep.name}"`;
                 if (r.status !== 'done')
                     return result('prep-failed', r.status, leg.name, `${what}: ${failReason(r)}`, r.code);
@@ -630,7 +654,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             if (deps.killed?.()) return result('killed', 'stopped', leg.name, 'killed');
             const lr = prepare(leg);
             if (typeof lr === 'string') return result('cap', 'stopped', leg.name, lr);
-            const { r, v } = await run(lr);
+            const { r, v } = await run(lr, index);
             if (r.status !== 'done') return result(failKind(r.status), r.status, leg.name, failReason(r), r.code);
             if (leg.until(v)) continue;
             if (capped(lr, r)) return result('cap', 'stopped', leg.name, r.reason);
