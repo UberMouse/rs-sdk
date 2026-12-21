@@ -10,32 +10,54 @@
 // Start save: lib:dwarf-cannon-start (Crafting 85, Smithing 87 so the repair rolls rarely fail; 10 swordfish; nothing else).
 // Restart-safe: gates read held items, the position, locs and the dialog and message history, never run counts.
 // A failed railing try changes nothing the idle rail sees, so a `nudge` walk to a fresh tile follows each failure.
-import { type PlanView, phase } from '@conductor/lib/plan';
-import { at, dialog, F, ladderDown, ladderUp, locOp, search, talkTo, tile, walk } from '@conductor/plans/lib/phases';
-import { progressFlags, questPlan } from '@conductor/plans/lib/quest-plan';
-import { dialogOpen, heard, lvl as level, px, pz, started as questStarted } from '@conductor/plans/lib/view';
+import { type PlanView } from '@conductor/lib/plan';
+import {
+    begun,
+    type Cond,
+    down,
+    floor,
+    go,
+    heard,
+    type If,
+    inv,
+    not,
+    type O,
+    op,
+    questSteps,
+    search,
+    stage,
+    started,
+    talk,
+    task,
+    up,
+    who,
+    within,
+} from '@conductor/plans/lib/quest-steps';
+import { px, pz } from '@conductor/plans/lib/view';
 import pickup from '@conductor/tasks/pickup';
 
 const ID = 'mcannon';
-const n = (v: PlanView, name: string) => v.inv(name);
-const started = (v: PlanView) => questStarted(v, ID);
-const surface = (v: PlanView) => pz(v) < 6000;
+const surface: Cond = v => pz(v) < 6000;
 
-const railings = (v: PlanView) => n(v, 'Railing');
-const remains = (v: PlanView) => n(v, 'Dwarf remains');
-const kit = (v: PlanView) => n(v, 'Tool kit');
-const mould = (v: PlanView) => n(v, 'Ammo mould');
-const notes = (v: PlanView) => n(v, "Nulodion's notes");
+const railings = inv('Railing');
+const remains = inv('Dwarf remains');
+const kit = inv('Tool kit');
+const mould = inv('Ammo mould');
+const notes = inv("Nulodion's notes");
 
-const toldTower = (v: PlanView) => heard(v, /Black Guard watch tower/i);
-const handedRemains = (v: PlanView) => heard(v, /seek out the Goblins base/i);
-const freedChild = (v: PlanView) => heard(v, /Thank the heavens, you saved me/i);
-const fixedCannon = (v: PlanView) => heard(v, /working order/i);
-const sentToNulodion = (v: PlanView) => heard(v, /located just South of the Ice Mountain/i);
+const toldTower = heard(/Black Guard watch tower/i);
+const handedRemains = heard(/seek out the Goblins base/i);
+const freedChild = heard(/Thank the heavens, you saved me/i);
+const fixedCannon = heard(/working order/i);
+const sentToNulodion = heard(/located just South of the Ice Mountain/i);
+const fixedPart = (part: string) => heard(new RegExp(`fix the <?${part}`, 'i'));
+const PARTS = ['pipe', 'barrel', 'axle', 'shaft'];
+const nearCrate = within(2571, 9851, 12);
+const atCave: Cond = v => Math.abs(px(v) - 2621) <= 4;
 
-const CAMP = at(2571, 3462, 3);
-const COMMANDER = { npc: '^Dwarf Commander$', at: CAMP };
-const CANNON = at(2576, 3461, 3);
+const commander = who('Dwarf Commander', [2571, 3462, 3]);
+const cannon = (name: string, w: If, o: O & { ch?: string[]; expect?: string }) =>
+    op(name, 'Broken MultiCannon', 'Inspect', [2576, 3461, 3], w, o);
 
 // The six broken railings, loc ids 15-20 (id 14 is a sound one), in the order tried, with the Commander's six held.
 const BROKEN = [
@@ -62,216 +84,114 @@ const failedTry = (v: PlanView) => {
     return k !== null && railings(v) === 6 - Number(k[1]);
 };
 
-const railingPhases = BROKEN.map((r, i) =>
-    locOp(
-        `fix-${i}`,
-        '^Railing$',
-        '^Inspect$',
-        at(r.x, r.z, 2),
-        v => started(v) && railings(v) === 6 - i && !(failedTry(v) && v.last?.phase === `fix-${i}`),
-        F(6),
-        { tile: r, expect: 'railing is broken', choices: ['Try to replace'] },
-    ),
-);
-
-const nudgePhases = NUDGE.map((t, i) =>
-    walk(`nudge-${i}`, t, v => started(v) && failedTry(v) && v.hp.current % NUDGE.length === i, F(3), {
-        tolerance: 1,
-    }),
-);
-
-export default questPlan(ID, {
+export default questSteps(ID, {
     name: 'dwarf-cannon',
     description:
         'Dwarf Cannon: the Commander, six railings, the watchtower remains, Lollk in the goblin cave, the cannon repair in the shed, Nulodion at Ice Mountain, back to the Commander.',
+    dialog: true,
+    fails: { max: 3 },
     // The quest tab and the story's key items and events; railing and nudge retries do not count.
-    progress: v =>
-        progressFlags(v, ID, [
-            ['tower', toldTower],
-            ['remains', w => remains(w) > 0],
-            ['handed', handedRemains],
-            ['child', freedChild],
-            ['railings', w => railings(w) > 0],
-            ['fixed', fixedCannon],
-            ['nulodion', sentToNulodion],
-            ['notes', w => notes(w) > 0],
-            ['mould', w => mould(w) > 0],
-            ['kit', w => kit(w) > 0],
-        ]),
-    phases: [
-        dialog('dialog', dialogOpen, { onFail: 'continue' }),
-        // --- the finish ---
-        talkTo('finish', COMMANDER, v => started(v) && surface(v) && mould(v) > 0 && notes(v) > 0, { maxFails: 3 }),
-        talkTo(
-            'nulodion',
-            { npc: '^Nulodion$', at: at(3011, 3453, 2) },
-            v => started(v) && surface(v) && sentToNulodion(v) && mould(v) === 0,
-            { maxFails: 3 },
-        ),
-        talkTo(
-            'to-nulodion',
-            COMMANDER,
-            v => started(v) && surface(v) && kit(v) > 0 && fixedCannon(v) && !sentToNulodion(v) && mould(v) === 0,
-            { maxFails: 3 },
-            { choices: ['just for you'] },
-        ),
-        // --- the cannon in the shed ---
-        locOp(
-            'inspect-last',
-            '^Broken MultiCannon$',
-            '^Inspect$',
-            CANNON,
-            v => started(v) && kit(v) > 0 && !fixedCannon(v) && heard(v, /fix the <?shaft/i) && !sentToNulodion(v),
-            F(4),
-            { expect: 'working order' },
-        ),
-        ...['pipe', 'barrel', 'axle', 'shaft'].map((part, i, all) =>
-            locOp(
-                `repair-${part}`,
-                '^Broken MultiCannon$',
-                '^Inspect$',
-                CANNON,
-                v =>
-                    started(v) &&
-                    kit(v) > 0 &&
-                    heard(v, /better fix it with the toolkit|damaged components/i) &&
-                    !fixedCannon(v) &&
-                    !sentToNulodion(v) &&
-                    all.slice(0, i).every(p => heard(v, new RegExp(`fix the <?${p}`, 'i'))) &&
-                    !heard(v, new RegExp(`fix the <?${part}`, 'i')),
-                F(4),
-                { choices: [part] },
+    flags: {
+        tower: toldTower,
+        remains: remains.some,
+        handed: handedRemains,
+        child: freedChild,
+        railings: railings.some,
+        fixed: fixedCannon,
+        nulodion: sentToNulodion,
+        notes: notes.some,
+        mould: mould.some,
+        kit: kit.some,
+    },
+    steps: [
+        stage(
+            started(ID),
+            // --- the finish ---
+            stage(
+                surface,
+                talk('finish', commander, [mould.some, notes.some]),
+                talk('nulodion', who('Nulodion', [3011, 3453, 2]), [sentToNulodion, mould.none]),
+                talk('to-nulodion', commander, [kit.some, fixedCannon, not(sentToNulodion), mould.none], {
+                    ch: ['just for you'],
+                }),
+            ),
+            // --- the cannon in the shed ---
+            stage(
+                [kit.some, not(fixedCannon), not(sentToNulodion)],
+                cannon('inspect-last', fixedPart('shaft'), { expect: 'working order', skip: 4 }),
+                PARTS.map((part, i) =>
+                    cannon(
+                        `repair-${part}`,
+                        [
+                            heard(/better fix it with the toolkit|damaged components/i),
+                            ...PARTS.slice(0, i).map(fixedPart),
+                            not(fixedPart(part)),
+                        ],
+                        { ch: [part], skip: 4 },
+                    ),
+                ),
+                cannon(
+                    'inspect-first',
+                    not(heard(/better fix it with the toolkit|damaged components|fix the <?pipe/i)),
+                    {},
+                ),
+            ),
+            // --- Lollk is back: the Commander gives the Tool kit ---
+            talk('toolkit', commander, [surface, freedChild, kit.none, not(fixedCannon), not(sentToNulodion)], {
+                ch: ["Ok, I'll see what I can do"],
+            }),
+            // --- the goblin cave ---
+            op('cave-out', 'Mud pile', 'Climb-over', [2620, 9797], [not(surface), freedChild], {
+                until: surface,
+                on: [2621, 9796],
+            }),
+            stage(
+                [not(surface), not(freedChild)],
+                search('crate', 'Crate', [2570, 9850, 2], nearCrate, { on: [2571, 9850], expect: 'Thank the heavens' }),
+                go('cave-walk', [2571, 9849], { tol: 3, until: nearCrate }),
+            ),
+            stage(
+                [surface, handedRemains, not(freedChild), kit.none],
+                go('to-cave', [2621, 3393], not(atCave), { tol: 3, until: v => !surface(v) || atCave(v) }),
+                op('cave-in', 'Cave Entrance', 'Enter', [2621, 3394, 3], { until: not(surface) }),
+            ),
+            // --- the watchtower ---
+            stage(
+                surface,
+                talk('remains-in', commander, [floor(0), remains.some]),
+                talk('report-fences', commander, [railings.none, not(toldTower), remains.none, kit.none]),
+            ),
+            stage(
+                remains.some,
+                down('tower-down-1', [2569, 3441], floor(1), { until: floor(0), on: [2570, 3441] }),
+                down('tower-down-2', [2569, 3443], floor(2), { until: floor(1), on: [2570, 3443] }),
+            ),
+            stage(
+                [toldTower, not(handedRemains), remains.none],
+                task(
+                    'remains-take',
+                    pickup,
+                    { area: { x: 2570, z: 3442, radius: 7, level: 2 }, items: [{ item: 'Dwarf remains' }] },
+                    floor(2),
+                ),
+                up('tower-up-2', [2569, 3443], floor(1), { until: floor(2), on: [2570, 3443] }),
+                up('tower-up-1', [2569, 3441], floor(0), { until: floor(1), on: [2570, 3441] }),
+            ),
+            // --- the railings ---
+            NUDGE.map((t, i) =>
+                go(`nudge-${i}`, t, [failedTry, v => v.hp.current % NUDGE.length === i], { tol: 1, skip: 3 }),
+            ),
+            BROKEN.map((r, i) =>
+                op(
+                    `fix-${i}`,
+                    'Railing',
+                    'Inspect',
+                    [r.x, r.z, 2],
+                    [railings.is(6 - i), v => !(failedTry(v) && v.last?.phase === `fix-${i}`)],
+                    { on: [r.x, r.z], expect: 'railing is broken', ch: ['Try to replace'], skip: 6 },
+                ),
             ),
         ),
-        locOp(
-            'inspect-first',
-            '^Broken MultiCannon$',
-            '^Inspect$',
-            CANNON,
-            v =>
-                started(v) &&
-                kit(v) > 0 &&
-                !heard(v, /better fix it with the toolkit|damaged components|fix the <?pipe/i) &&
-                !fixedCannon(v) &&
-                !sentToNulodion(v),
-            { maxFails: 3 },
-        ),
-        // --- Lollk is back: the Commander gives the Tool kit ---
-        talkTo(
-            'toolkit',
-            COMMANDER,
-            v => started(v) && surface(v) && freedChild(v) && kit(v) === 0 && !fixedCannon(v) && !sentToNulodion(v),
-            { maxFails: 3 },
-            { choices: ["Ok, I'll see what I can do"] },
-        ),
-        // --- the goblin cave ---
-        locOp(
-            'cave-out',
-            '^Mud pile$',
-            '^Climb-over$',
-            at(2620, 9797),
-            v => started(v) && !surface(v) && freedChild(v),
-            { until: v => surface(v), maxFails: 3 },
-            { tile: tile(2621, 9796) },
-        ),
-        search(
-            'crate',
-            '^Crate$',
-            tile(2571, 9850),
-            at(2570, 9850, 2),
-            'Thank the heavens',
-            v =>
-                started(v) &&
-                !surface(v) &&
-                !freedChild(v) &&
-                Math.abs(px(v) - 2571) <= 12 &&
-                Math.abs(pz(v) - 9851) <= 12,
-            { maxFails: 3 },
-        ),
-        walk(
-            'cave-walk',
-            { x: 2571, z: 9849 },
-            v => started(v) && !surface(v) && !freedChild(v),
-            { until: v => Math.abs(px(v) - 2571) <= 12 && Math.abs(pz(v) - 9851) <= 12, maxFails: 3 },
-            { tolerance: 3 },
-        ),
-        walk(
-            'to-cave',
-            { x: 2621, z: 3393 },
-            v =>
-                started(v) &&
-                surface(v) &&
-                handedRemains(v) &&
-                !freedChild(v) &&
-                kit(v) === 0 &&
-                Math.abs(px(v) - 2621) > 4,
-            { until: v => !surface(v) || Math.abs(px(v) - 2621) <= 4, maxFails: 3 },
-            { tolerance: 3 },
-        ),
-        locOp(
-            'cave-in',
-            '^Cave Entrance$',
-            '^Enter$',
-            at(2621, 3394, 3),
-            v => started(v) && surface(v) && handedRemains(v) && !freedChild(v) && kit(v) === 0,
-            { until: v => !surface(v), maxFails: 3 },
-        ),
-        // --- the watchtower ---
-        talkTo('remains-in', COMMANDER, v => started(v) && surface(v) && level(v) === 0 && remains(v) > 0, {
-            maxFails: 3,
-        }),
-        talkTo(
-            'report-fences',
-            COMMANDER,
-            v => started(v) && surface(v) && railings(v) === 0 && !toldTower(v) && remains(v) === 0 && kit(v) === 0,
-            { maxFails: 3 },
-        ),
-        ladderDown(
-            'tower-down-1',
-            at(2569, 3441),
-            v => started(v) && remains(v) > 0 && level(v) === 1,
-            { until: v => level(v) === 0, maxFails: 3 },
-            { tile: tile(2570, 3441) },
-        ),
-        ladderDown(
-            'tower-down-2',
-            at(2569, 3443),
-            v => started(v) && remains(v) > 0 && level(v) === 2,
-            { until: v => level(v) === 1, maxFails: 3 },
-            { tile: tile(2570, 3443) },
-        ),
-        phase(
-            pickup,
-            { area: { x: 2570, z: 3442, radius: 7, level: 2 }, items: [{ item: 'Dwarf remains' }] },
-            {
-                name: 'remains-take',
-                when: v => started(v) && toldTower(v) && !handedRemains(v) && remains(v) === 0 && level(v) === 2,
-                maxFails: 3,
-            },
-        ),
-        ladderUp(
-            'tower-up-2',
-            at(2569, 3443),
-            v => started(v) && toldTower(v) && !handedRemains(v) && remains(v) === 0 && level(v) === 1,
-            { until: v => level(v) === 2, maxFails: 3 },
-            { tile: tile(2570, 3443) },
-        ),
-        ladderUp(
-            'tower-up-1',
-            at(2569, 3441),
-            v => started(v) && toldTower(v) && !handedRemains(v) && remains(v) === 0 && level(v) === 0,
-            { until: v => level(v) === 1, maxFails: 3 },
-            { tile: tile(2570, 3441) },
-        ),
-        // --- the railings ---
-        ...nudgePhases,
-        ...railingPhases,
-        talkTo(
-            'start',
-            COMMANDER,
-            v => v.quest(ID) === 'none' && surface(v),
-            { maxFails: 3 },
-            { choices: ['love to help'] },
-        ),
+        talk('start', commander, [not(begun(ID)), surface], { ch: ['love to help'] }),
     ],
 });
