@@ -338,9 +338,17 @@ export default questSteps(ID, {
         go('to-door', { x: 2841, z: 3690 }, [on, inBox(2853, Infinity, 3650, 3700, 0)], { tol: 1 }),
         op('arena-exit', 'Arena Exit', 'Open', [2916, 3627, 1], [on, dadBeaten, arena], { on: [2916, 3629] }),
         go('after-arena', { x: 2905, z: 3643 }, [on, inBox(2896, Infinity, 3629, 3644, 0)], { tol: 2 }),
-        op('arena-gate', 'Arena Entrance', 'Open', undefined, [on, not(dadBeaten), inBox(2890, 2896, 3612, 3625, 0)], {
-            on: [2897, 3618],
-        }),
+        // with Dad beaten, too: after a death the way to the Stronghold is through his arena again
+        op(
+            'arena-gate',
+            'Arena Entrance',
+            'Open',
+            undefined,
+            [on, not(freedGodric), inBox(2890, 2896, 3612, 3625, 0)],
+            {
+                on: [2897, 3618],
+            },
+        ),
         go(
             'to-arena',
             { x: 2897, z: 3617 },
@@ -357,7 +365,7 @@ export default questSteps(ID, {
 
         // --- the secret path; the rocks beyond it need Climbing boots worn, which Tenzing sells in his hut ---
         ...pathNorth(all(on, not(freedGodric)), {
-            rocks: on,
+            rocks: all(on, boots),
             stile: on,
             toStile: all(on, boots),
             atHut: [
@@ -379,6 +387,26 @@ export default questSteps(ID, {
                 go('through-hut', { x: 2817, z: 3561 }, [on, hut], { tol: 1 }),
             ],
         }),
+        // A death takes the boots, the coins and the fish, and leaves the bot in Lumbridge: once a run, what the climb and
+        // the fights need again. The bank may be short of fish by now; the climb goes on with what there is.
+        task(
+            'refit',
+            bankTask,
+            {
+                depositAllExcept: ['Coins', ...FOOD, MELEE_WEAPON.name, 'Prison key', 'Cell key 1', 'Cell key 2'],
+                withdraw: [
+                    { item: 'Coins', count: 300, upTo: true },
+                    ...FOOD.map(f => ({
+                        item: f,
+                        count: START_FISH - 1,
+                        upTo: true,
+                        fillTo: { items: FOOD, count: START_FISH - 1 },
+                    })),
+                ],
+            },
+            [on, not(freedGodric), not(boots), surface, posZ.lt(3500), v => v.runs('refit') === 0],
+            { optionalItems: ['Coins', ...FOOD] },
+        ),
         go('to-hut', { x: 2825, z: 3555 }, [on, not(boots), surface, posX.ge(2830), posZ.lt(3580)], {
             tol: 1,
             p: { waypoints: HUT_WAY },
