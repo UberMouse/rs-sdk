@@ -127,6 +127,17 @@ const lootNearAt = (dx: number) => {
     const params = { ...PARAMS, loot: [], lootNear: ['Ashes'], buryBones: false, skill: 'Attack', wilderness: false };
     return lootItems({ params, memory, state: () => state, inventoryFull: () => false } as never).map(i => i.name);
 };
+/** The loot order of a run that wants Feathers, and Ashes when they are nearer than the Feathers. */
+const nearAndFar = () => {
+    const state = base
+        .ground('Ashes', COOP.x, COOP.z, 1, { id: 592 })
+        .ground('Feather', COOP.x + 2, COOP.z, 5, { id: FEATHER })
+        .build();
+    const memory = { ...combat.memory!(), lootSkipped: new Map() };
+    memory.ground.sites.push({ x: COOP.x + 1, z: COOP.z, radius: 2, tick: state.tick });
+    const params = { ...PARAMS, loot: ['Feather'], lootNear: ['Ashes'], buryBones: false, wilderness: false };
+    return lootItems({ params, memory, state: () => state, inventoryFull: () => false } as never).map(i => i.name);
+};
 /** Every attack a run sends, as [NPC index, tick since the start]. */
 const attacksSent = async (params: object, timeline: BotWorldState[]) => {
     const sent: [number, number][] = [];
@@ -2987,6 +2998,12 @@ const eatIgnoring = (ignored: number) => {
         react: (a, s) => (a.type === 'useInventoryItem' && ++eats <= ignored ? undefined : consume(a, s)),
     });
 };
+describe('combat: loot order', () => {
+    test('a nearer `lootNear` item comes after `loot`, so it takes no slot made for that', () => {
+        expect(nearAndFar()).toEqual(['Feather', 'Ashes']);
+    });
+});
+
 describe('combat: loot with a full pack', () => {
     test('a full pack with wanted loot in reach fails, naming the item, once the fight is over', async () => {
         const r = await simulate(combat, {

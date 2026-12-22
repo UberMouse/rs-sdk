@@ -286,20 +286,18 @@ export function lootItems(ctx: Ctx, bones = true, state: BotWorldState = ctx.sta
     if (names.length === 0) return [];
     const sites = currentSites(ctx.memory.ground, state);
     const ammoName = firedAmmo(ctx.params);
+    const isNear = (i: GroundItem) => ctx.params.lootNear.some(n => exactName(n).test(i.name));
     return (
         state.groundItems
             .filter(i => names.some(n => exactName(n).test(i.name)))
             // `lootNear` is seen only with a slot free and close by, so a full pack never makes room for it nor reports it.
-            .filter(
-                i =>
-                    !ctx.params.lootNear.some(n => exactName(n).test(i.name)) ||
-                    (state.inventory.length < INVENTORY_SLOTS && i.distance <= LOOT_NEAR_TILES),
-            )
+            .filter(i => !isNear(i) || (state.inventory.length < INVENTORY_SLOTS && i.distance <= LOOT_NEAR_TILES))
             .filter(i => i.reachable !== false && i.distance <= LOOT_RADIUS && inRange(state, ctx.params, i))
             .filter(i => (ctx.memory.lootSkipped.get(lootKey(i)) ?? -Infinity) <= state.tick)
             .filter(i => (ctx.memory.lootGivenUp.get(i.name.toLowerCase())?.until ?? -Infinity) <= state.tick)
             .filter(i => ownedItem(ctx.memory.ground, sites, i, ammoName))
-            .sort((a, b) => a.distance - b.distance)
+            // `lootNear` last, however close: a slot made for a `loot` item is not filled by one.
+            .sort((a, b) => Number(isNear(a)) - Number(isNear(b)) || a.distance - b.distance)
     );
 }
 
