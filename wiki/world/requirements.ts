@@ -55,45 +55,46 @@ export const cameFrom = (npc: string): string => `${CAME_FROM}${npc}`;
  */
 export const ANY_CAME_FROM = `${CAME_FROM}*`;
 
+const checkId = (r: Requirement, x: string): void => {
+    if (!ID.test(x)) throw new Error(`requirement ${JSON.stringify(r)}: \`${x}\` is not an id`);
+};
+const checkCount = (r: Requirement, n: number): void => {
+    if (!Number.isSafeInteger(n) || n < 0)
+        throw new Error(`requirement ${JSON.stringify(r)}: ${n} is not a whole number`);
+};
+
 /** The canonical string of a requirement. Throws on a malformed one (an id that isn't `[a-z0-9_]+`). */
 export function formatRequirement(r: Requirement): string {
-    const ids = (...xs: string[]) => {
-        for (const x of xs) if (!ID.test(x)) throw new Error(`requirement ${JSON.stringify(r)}: \`${x}\` is not an id`);
-    };
-    const count = (n: number) => {
-        if (!Number.isSafeInteger(n) || n < 0)
-            throw new Error(`requirement ${JSON.stringify(r)}: ${n} is not a whole number`);
-    };
     switch (r.kind) {
         case 'quest':
-            ids(r.quest);
+            checkId(r, r.quest);
             if (r.stage === undefined) return `quest:${r.quest}`;
-            count(r.stage);
+            checkCount(r, r.stage);
             return `quest:${r.quest}>=${r.stage}`;
         case 'skill':
-            ids(r.skill);
-            count(r.level);
+            checkId(r, r.skill);
+            checkCount(r, r.level);
             return `skill:${r.skill}:${r.level}`;
         case 'item':
-            ids(r.obj);
+            checkId(r, r.obj);
             return `item:${r.obj}:${r.how}`;
         case 'category':
-            ids(r.category);
+            checkId(r, r.category);
             return `category:${r.category}:${r.how}`;
         case 'questpoints':
-            count(r.n);
+            checkCount(r, r.n);
             return `questpoints:${r.n}`;
         case 'coins':
-            count(r.n);
+            checkCount(r, r.n);
             return `coins:${r.n}`;
         case 'consume':
-            ids(r.obj);
-            count(r.n);
+            checkId(r, r.obj);
+            checkCount(r, r.n);
             return `consume:${r.obj}:${r.n}`;
         case 'members':
             return 'members';
         case 'loadout':
-            ids(r.rule);
+            checkId(r, r.rule);
             return `loadout:${r.rule}`;
         case 'other':
             if (!r.text.trim()) throw new Error('requirement other: the text is empty');
@@ -115,14 +116,20 @@ const FORMS: [RegExp, (m: RegExpMatchArray) => Requirement][] = [
     [/^other:(.*\S.*)$/s, m => ({ kind: 'other', text: m[1]! })],
 ];
 
-/** A requirement from its canonical string; throws on a string in none of the forms. */
-export function parseRequirement(s: string): Requirement {
+/** The requirements parsed so far, by string: a world has a few hundred and a graph build asks some 10^5 times. */
+const parsedRequirements = new Map<string, Readonly<Requirement>>();
+
+/** A requirement from its canonical string, shared by its callers; throws on a string in none of the forms. */
+export function parseRequirement(s: string): Readonly<Requirement> {
+    const known = parsedRequirements.get(s);
+    if (known) return known;
     for (const [re, make] of FORMS) {
         const m = s.match(re);
         if (m) {
             const r = make(m);
             // A number with a leading zero (`coins:010`) is not canonical: it would not round-trip.
             if (formatRequirement(r) !== s) break;
+            parsedRequirements.set(s, Object.freeze(r));
             return r;
         }
     }

@@ -54,8 +54,6 @@ import { chebyshev } from './util';
 
 export { doorRefusal, NOT_WALKER_DOORS, isWalkerDoor };
 
-/** No way yet. */
-const INF = 0x7fffffff;
 /** Half ticks in a tick: a run step is one. */
 const HALVES = 2;
 /** A new account's hitpoints: the damage rule's floor when the account does not say. */
@@ -134,7 +132,10 @@ export interface WalkGraph {
     bankable: readonly string[];
     /** The `other:came from <npc>` tokens a requirement of the graph names: the npcs whose moves a walk records. */
     cameFrom: ReadonlySet<string>;
-    /** Per tile: half ticks of the way found, connectors climbed on it, its chain node; reset after each search. */
+    /**
+     * Per tile: one more than the half ticks of the way found (0 for none, so that a tile no search has reached is a
+     * page of the array the process never writes), connectors climbed on it, its chain node; reset after each search.
+     */
     dist: Int32Array;
     hops: Uint8Array;
     node: Int32Array;
@@ -290,7 +291,7 @@ export function walkGraph(input: {
         jumps,
         bankable: [...bankable].sort(),
         cameFrom,
-        dist: new Int32Array(index.size).fill(INF),
+        dist: new Int32Array(index.size),
         hops: new Uint8Array(index.size),
         node: new Int32Array(index.size),
         climbs: new WeakMap(),
@@ -452,9 +453,10 @@ export function nearestWay(from: Tile, targets: readonly Tile[], opts: WalkSearc
             if (!met(opens)) return;
             if (i >= 0 && !openAlts.has(i)) half += gateHalf;
         }
-        if (half >= dist[j]!) return;
-        if (dist[j] === INF) touched.push(j);
-        dist[j] = half;
+        const found = dist[j]!;
+        if (found === 0) touched.push(j);
+        else if (half + 1 >= found) return;
+        dist[j] = half + 1;
         hops[j] = h;
         node[j] = n;
         (buckets[half] ??= new IntList()).push(j);
@@ -486,7 +488,7 @@ export function nearestWay(from: Tile, targets: readonly Tile[], opts: WalkSearc
                 for (let k = 0; k < bucket.length; k++) {
                     const i = bucket.data[k]!;
                     queued--;
-                    if (dist[i] !== d) continue;
+                    if (dist[i] !== d + 1) continue;
                     const target = goal.get(i);
                     if (target !== undefined) {
                         const way: Hop[] = [];
@@ -524,7 +526,7 @@ export function nearestWay(from: Tile, targets: readonly Tile[], opts: WalkSearc
             return undefined;
         });
     } finally {
-        for (let k = 0; k < touched.length; k++) dist[touched.data[k]!] = INF;
+        for (let k = 0; k < touched.length; k++) dist[touched.data[k]!] = 0;
     }
 }
 

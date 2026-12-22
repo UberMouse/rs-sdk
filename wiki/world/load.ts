@@ -276,3 +276,11 @@ export function loadFreshWorld(file: string = WORLD_JSON, hash: () => string = c
         );
     return world;
 }
+
+let shared: World | undefined;
+
+/**
+ * The committed world (loadFreshWorld), one copy for the process: the walker's modules all read this one, as each
+ * parse costs tens of MB and a tenth of a second. Read-only to its callers. A failed load is not kept.
+ */
+export const sharedFreshWorld = (): World => (shared ??= loadFreshWorld());

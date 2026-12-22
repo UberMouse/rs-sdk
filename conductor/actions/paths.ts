@@ -22,7 +22,7 @@ import {
 } from '../../sdk/pathfinding';
 import { chebyshev } from '../lib/util';
 import { isWalkerDoor } from '../lib/walker-doors';
-import { loadFreshWorld } from '../../wiki/world/load';
+import { sharedFreshWorld } from '../../wiki/world/load';
 import { readConfigs } from '../../wiki/world/sources/configs';
 import type { Gate } from '../../wiki/world/types';
 
@@ -117,7 +117,7 @@ let unindexed: readonly DoorInfo[] | undefined;
 /** Test seam: how the world index's gates and the loc configs are read. */
 export const unindexedSources = {
     load: (): { gates: readonly Gate[]; opName: (loc: string, op: number) => string | undefined } => {
-        const gates = loadFreshWorld().gates;
+        const gates = sharedFreshWorld().gates;
         const configs = readConfigs('loc');
         return { gates, opName: (loc, op) => configs.get(loc)?.[`op${op}`]?.[0] };
     },
