@@ -119,6 +119,12 @@ const Params = z.object({
         )
         .default([])
         .describe('Bank items to withdraw.'),
+    asNotes: z
+        .boolean()
+        .default(false)
+        .describe(
+            'Take every `withdraw` entry as bank notes, one slot however many; what has no note (runes, coins) comes as itself. Not for `kit`, nor for an entry `wear` puts on.',
+        ),
     kit: z
         .array(
             z.object({
@@ -214,6 +220,10 @@ const nextOp = (ctx: Ctx): Operation | undefined => operationsOf(ctx.params)[ctx
 const isItem = (op: { item: string; ids?: number[] }, i: { name: string; id: number }): boolean =>
     exactName(op.item).test(i.name) && (op.ids?.includes(i.id) ?? true);
 
+/** Noted, a withdrawal arrives under the note's own id, so `ids` (the banked item's) tells nothing in the pack. */
+const inPack = (ctx: Ctx, op: { kind: string; item: string; ids?: number[] }): { item: string; ids?: number[] } =>
+    op.kind === 'withdraw' && ctx.params.asNotes ? { item: op.item } : op;
+
 const heldOf = (inventory: readonly InventoryItem[], op: { item: string; ids?: number[] }): number =>
     inventory.reduce((n, i) => n + (isItem(op, i) ? i.count : 0), 0);
 
@@ -246,10 +256,11 @@ interface View {
 /**
  * How many of an item the inventory can take: unlimited when it stacks and a stack is already held (no slot)
  * or a slot is free (one slot whatever the count); otherwise its free slots. Stackability is the obj config's,
- * read from the id of the banked or carried rows of that name.
+ * read from the id of the banked or carried rows of that name. A note (`asNotes`) always stacks.
  */
-function inventoryRoom(s: View, pattern: RegExp): number {
+function inventoryRoom(s: View, pattern: RegExp, asNotes = false): number {
     const free = Math.max(0, INVENTORY_SLOTS - s.inventory.length);
+    if (asNotes) return free > 0 || s.inventory.some(i => pattern.test(i.name) && stacks(i.id)) ? Infinity : 0;
     const rows = [...s.inventory, ...s.bank].filter(i => pattern.test(i.name));
     if (!rows.some(i => stacks(i.id))) return free;
     const held = s.inventory.some(i => pattern.test(i.name) && stacks(i.id));
@@ -343,7 +354,7 @@ function planWithdraw(
     op: Extract<Operation, { kind: 'withdraw' }>,
     view: View,
 ): Planned | string {
-    const moved = movedBefore(ctx, index, 'withdraw', heldOf(ctx.state().inventory, op)) ?? 0;
+    const moved = movedBefore(ctx, index, 'withdraw', heldOf(ctx.state().inventory, inPack(ctx, op))) ?? 0;
     const want = op.count - moved;
     if (want <= 0)
         return nothingToSend(
@@ -360,7 +371,7 @@ function planWithdraw(
         );
     }
     if (have < want && !op.upTo) return `bank holds ${have} ${op.item}, need ${want}`;
-    const room = op.upTo ? inventoryRoom(view, pattern) : Infinity;
+    const room = op.upTo ? inventoryRoom(view, pattern, ctx.params.asNotes) : Infinity;
     // A shared total (`fillTo`): what the inventory holds of the kinds counts, including this run's earlier entries.
     const short = op.fillTo
         ? op.fillTo.count - op.fillTo.items.reduce((n, k) => n + countItems(view, exactName(k)), 0)
@@ -396,7 +407,7 @@ function planWithdraw(
 }
 
 /** The view once `moves` have gone through. */
-function applyMoves(view: View, moves: readonly Move[]): void {
+function applyMoves(view: View, moves: readonly Move[], asNotes = false): void {
     for (const m of moves) {
         if ('deposit' in m) {
             const { id } = m.deposit;
@@ -419,7 +430,7 @@ function applyMoves(view: View, moves: readonly Move[]): void {
             slot: at,
             optionsWithIndex: [],
         });
-        if (!stacks(id)) {
+        if (!asNotes && !stacks(id)) {
             for (let n = 0; n < amount; n++) view.inventory = [...view.inventory, added(1, view.inventory.length)];
         } else if (held) view.inventory = view.inventory.map(i => (i === held ? { ...i, count: i.count + amount } : i));
         else view.inventory = [...view.inventory, added(amount, view.inventory.length)];
@@ -452,7 +463,7 @@ function planRound(ctx: Ctx): { round: Planned[]; failure?: string } {
         if (typeof planned === 'string') return index === first ? { round, failure: planned } : { round };
         if (planned.names.some(n => touched.has(n))) break;
         for (const n of planned.names) touched.add(n);
-        applyMoves(view, planned.moves);
+        applyMoves(view, planned.moves, ctx.params.asNotes);
         round.push(planned);
     }
     return { round };
@@ -566,7 +577,7 @@ function* performRemaining(ctx: Ctx): Op<string | null> {
         for (const [n, planned] of round.entries()) {
             const made = ops[first + n]!;
             if (planned.moves.length > 0 && (made.kind === 'deposit' || made.kind === 'withdraw'))
-                ctx.memory.inFlight[first + n] ??= heldOf(ctx.state().inventory, made);
+                ctx.memory.inFlight[first + n] ??= heldOf(ctx.state().inventory, inPack(ctx, made));
         }
         const moves = round.flatMap(p => p.moves);
         const close = first + round.length === total;
@@ -579,6 +590,7 @@ function* performRemaining(ctx: Ctx): Op<string | null> {
         const results = moves.length
             ? yield* transfer(ctx, moves, {
                   close,
+                  asNote: ctx.params.asNotes,
                   behind: close ? behindBank(ctx, moves, walkOut) : undefined,
                   sentBehind: sent => {
                       if (sent.some(a => a.type === 'useInventoryItem')) ctx.memory.wornBehind = true;

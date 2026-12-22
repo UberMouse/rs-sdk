@@ -1087,6 +1087,42 @@ describe('bank: withdraw by id', () => {
     });
 });
 
+describe('bank: withdraw as notes', () => {
+    const contents = [
+        { name: 'Yew longbow', count: 40, id: 855 },
+        { name: 'Yew longbow', count: 3, id: 66 },
+        { name: 'Nature rune', count: 90, id: 561 },
+    ];
+    const take = [
+        { item: 'Yew longbow', ids: [855], count: 100, upTo: true },
+        { item: 'Nature rune', count: 40, upTo: true },
+    ];
+    test('more than the pack has slots for comes in one slot, only the ids named, beside what stacks anyway', async () => {
+        const r = await simulate(bank, {
+            params: { area: AREA, withdraw: take, asNotes: true },
+            timeline: standing.inv('Shrimps', 26).series(1),
+            react: bankReact(contents),
+        });
+        expect(r.result.status, r.result.reason).toBe('done');
+        expect(r.sends).toContain('withdraw as note');
+        const pack = r.driver.state().inventory;
+        expect(pack.filter(i => i.name !== 'Shrimps').map(i => [i.id, i.count])).toEqual([
+            [856, 40],
+            [561, 40],
+        ]);
+    });
+
+    test('with no slot free for a note the entry is skipped', async () => {
+        const r = await simulate(bank, {
+            params: { area: AREA, withdraw: take, asNotes: true },
+            timeline: standing.inv('Shrimps', 28).series(1),
+            react: bankReact(contents),
+        });
+        expect(r.result.reason).toContain('no free inventory slot');
+        expect(r.sends).not.toContain('withdraw Yew longbow');
+    });
+});
+
 describe('bank: a trip in one send', () => {
     test('a deposit and a withdrawal of one item go in two sends, so the bank has the deposit before it is taken', async () => {
         const r = await simulate(bank, {

@@ -113,6 +113,7 @@ export function bankWorld(action: BotAction, state: BotWorldState): Effect | und
                 const banked = s.bank.items.find(b => b.id === item.id)?.count ?? 0;
                 if (banked === 0) return s;
                 const asked = action.amount === -1 ? banked : Math.min(action.amount, banked);
+                if (s.bank.noteMode && !stackable(item.name)) return withNotes(s, item, asked, banked - asked);
                 // The server gives no more than the pack takes.
                 const moved = stackable(item.name) ? asked : Math.min(asked, 28 - s.inventory.length);
                 if (moved === 0) return s;
@@ -123,6 +124,17 @@ export function bankWorld(action: BotAction, state: BotWorldState): Effect | und
         default:
             return consume(action, state);
     }
+}
+
+/** `s` with `count` more of `item` in the pack as notes, one row under the note's id (the item's plus one), if one fits. */
+function withNotes(s: BotWorldState, item: { id: number; name: string }, count: number, banked: number): BotWorldState {
+    const id = item.id + 1;
+    const held = s.inventory.find(i => i.id === id);
+    if (!held && s.inventory.length >= 28) return s;
+    const row = { id, name: item.name, count: (held?.count ?? 0) + count, slot: 0, optionsWithIndex: [] };
+    const next = restock(s, item, s.inventory.filter(i => i.id === item.id).length, banked);
+    const inventory = [...next.inventory.filter(i => i.id !== id), row].map((i, slot) => ({ ...i, slot }));
+    return { ...next, inventory };
 }
 
 /** `s` holding `held` of `item` in the inventory and `banked` in the bank (the bank keeps its other slots). */
