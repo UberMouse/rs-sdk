@@ -120,9 +120,9 @@ describe('a leg stays met once a later leg has spent its stock', () => {
         const mid = at(afterPart5(), 'Slayer', 2);
         expect(met('slayer-supplies', mid, { Rope: 1, 'Shantay pass': 1 })).toBe(true);
         expect(met('slayer-supplies', mid, { 'Shantay pass': 5 })).toBe(false);
-        expect(met('slayer-food', mid, { Swordfish: 10 })).toBe(true);
-        expect(met('slayer-food', mid, { Swordfish: 9 })).toBe(false);
-        expect(met('slayer-food', afterPart5(), { Swordfish: 10 })).toBe(false);
+        expect(met('slayer-food', mid, { Swordfish: 24 })).toBe(true);
+        expect(met('slayer-food', mid, { Swordfish: 23 })).toBe(false);
+        expect(met('slayer-food', afterPart5(), { Swordfish: 24 })).toBe(false);
         expect(met('slayer-supplies', afterPart5())).toBe(false);
         expect(met('slayer-supplies', afterPart5(), { Rope: 20, 'Shantay pass': 20 })).toBe(false);
         expect(met('slayer-supplies', afterPart5(), { Rope: 20, 'Shantay pass': 20, 'Law rune': 100 })).toBe(true);

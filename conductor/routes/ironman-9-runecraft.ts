@@ -26,6 +26,8 @@ const TRIP_LAWS = 3;
  * where the last Slayer kill can leave the bot.
  */
 const canWalkOut = (v: PlanView) => v.z < 4000 && v.x < 3400 && !(v.x >= 2720 && v.x <= 2970 && v.z < 3250);
+/** The Falador Teleport's runes are in the pack. */
+const canTeleport = (v: PlanView) => v.inv('Law rune') >= 1 && v.inv('Water rune') >= 1 && v.inv('Air rune') >= 3;
 
 export default defineRoute({
     name: 'ironman-9-runecraft',
@@ -39,8 +41,16 @@ export default defineRoute({
                     name: 'teleport-out',
                     task: teleport,
                     params: { spell: 'falador' },
-                    until: v => lawBought(v) || canWalkOut(v),
+                    until: v => lawBought(v) || canWalkOut(v) || !canTeleport(v),
                     maxTicks: 100,
+                },
+                {
+                    // Short of a rune: a walk still finds its way out of an ordinary dungeon.
+                    name: 'walk-out',
+                    task: travel,
+                    params: { to: { x: 2657, z: 3285, level: 0 }, tolerance: 4, flee: true },
+                    until: v => lawBought(v) || canWalkOut(v),
+                    maxTicks: 2_000,
                 },
             ],
             until: v => lawBought(v) || owned(v, 'Coins') >= RC_COINS,

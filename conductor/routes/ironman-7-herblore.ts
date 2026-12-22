@@ -48,7 +48,12 @@ export default defineRoute({
                         depositAllExcept: ['Coins', 'Swordfish', 'Tuna', 'Climbing boots'],
                         withdraw: [
                             { item: 'Coins', count: 100, upTo: true },
-                            { item: 'Swordfish', count: 23, upTo: true },
+                            {
+                                item: 'Swordfish',
+                                count: 23,
+                                upTo: true,
+                                fillTo: { items: ['Swordfish', 'Tuna'], count: 23 },
+                            },
                             {
                                 item: 'Tuna',
                                 count: 23,

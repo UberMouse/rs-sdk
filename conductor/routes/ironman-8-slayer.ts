@@ -1,12 +1,13 @@
 // Fresh Iron Man, part 8: Slayer 1 to 99 from Chaeldar (Turael for the tasks she cannot be fought), which also ends any
 // melee level still under 99. Chaeldar takes combat 70 and Lost City; the parts before give combat 126.
 import { defineRoute } from '@conductor/lib/route';
-import { MIN_TRIP_FISH } from '@conductor/lib/slayer/rules';
 import { fishOwned, owned, ROPES, SLAYER_LAWS, slayerDone, slayerFish } from '@conductor/plans/lib/ironman';
 import bank from '@conductor/tasks/bank';
 import items from '@conductor/tasks/items';
 
 const WEAPON = 'Dragon longsword';
+/** A hard spot's restock, above every spot's minimum (lib/slayer/spots.ts). */
+const MID_BLOCK_FISH = 24;
 
 export default defineRoute({
     name: 'ironman-8-slayer',
@@ -14,8 +15,9 @@ export default defineRoute({
         {
             name: 'slayer-food',
             plan: 'slayer-food',
-            // Once the block is under way it restocks itself: a resume fishes again only with less than a trip's fish.
-            until: v => slayerDone(v) || fishOwned(v) >= (v.level('Slayer') >= 2 ? MIN_TRIP_FISH : slayerFish(v)),
+            // Once the block is under way a resume fishes again only with too few fish for the dearest spot: the Slayer
+            // plan never fishes, it ends `plan requires`.
+            until: v => slayerDone(v) || fishOwned(v) >= (v.level('Slayer') >= 2 ? MID_BLOCK_FISH : slayerFish(v)),
             maxTicks: 30_000,
         },
         {

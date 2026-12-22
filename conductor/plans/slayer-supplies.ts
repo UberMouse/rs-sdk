@@ -12,7 +12,8 @@ export default stockPlan(
         { item: 'Shantay pass', count: () => ROPES, npc: 'Shantay', at: { x: 3304, z: 3123 }, stock: ROPES, price: 10 },
         {
             item: 'Law rune',
-            count: () => SLAYER_LAWS,
+            // bought for the start only: a mid-block restock is for the Ropes and passes
+            count: v => (v.level('Slayer') >= 2 ? 0 : SLAYER_LAWS),
             npc: 'Magic Store owner',
             at: { x: 2595, z: 3088, level: 1 },
             stock: SLAYER_LAWS,
