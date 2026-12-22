@@ -276,6 +276,27 @@ describe('runRoute with goOn', () => {
         expect(again.ran).toEqual(['mine']);
     });
 
+    test('a death in a leg that was done all the same, or was stopped by a kill, is told to the book', async () => {
+        const end = { code: 'died', epilogue: { ended: 'died', actions: [] } } as unknown as Partial<PlanResult>;
+        const told: string[] = [];
+        const deaths = { count: 0, legs: [], lost: [], died: (name: string) => void told.push(name) };
+        const again = { ...AGILITY, restartsOnDeath: 1 };
+        const done = await play([again, WOOD], {
+            tries: { agility: ['fails', 'done'] },
+            end,
+            over: { goOn: { deaths } },
+        });
+        expect(done.result.stop.kind).toBe('complete');
+        expect(told).toEqual(['agility']);
+        let killed = false;
+        await play([AGILITY, WOOD], {
+            tries: { agility: ['fails'] },
+            end,
+            over: { goOn: { deaths }, killed: () => killed, epilogue: () => void (killed = true) },
+        });
+        expect(told).toEqual(['agility', 'agility']);
+    });
+
     test('a death in the epilogue counts as one', async () => {
         const end = { epilogue: { ended: 'died', actions: [] } } as unknown as Partial<PlanResult>;
         const { ran, result } = await play([AGILITY, WOOD, THIEF], {

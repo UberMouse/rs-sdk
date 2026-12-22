@@ -1484,6 +1484,11 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             unfit = false;
             fatal = false;
             const stop = await playLeg(leg);
+            // before anything returns: a leg done after a death, or stopped by a kill, has cost the gear all the same
+            if (fatal) {
+                deaths++;
+                goOn.deaths?.died(leg.name);
+            }
             if (!stop) {
                 open.splice(open.indexOf(leg), 1);
                 off.delete(leg);
@@ -1497,10 +1502,6 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             if (stop.stop.kind === 'killed' || deps.killed?.()) return stop;
             const s = readState();
             if (typeof legStops(deps.stops, s, xpBefore, s.tick - startTick) === 'string') return stop;
-            if (fatal) {
-                deaths++;
-                goOn.deaths?.died(leg.name);
-            }
             // no client to play the next leg with (whether or not it is back by now), or a bot logged out, poisoned or
             // under attack: the route ends, and its end looks after the bot
             const gone = clientGone(stop.stop.reason);

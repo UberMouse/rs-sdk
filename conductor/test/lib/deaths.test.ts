@@ -45,7 +45,24 @@ test('what was carried at the death and is gone after it is lost; the next proce
     expect(follow(world()).book).toMatchObject({ count: 2, legs: ['slayer', 'troll'] });
 });
 
-test('changed code starts afresh', () => {
-    follow(GEAR).book.died('slayer');
-    expect(follow(GEAR, 'c2').book.count).toBe(0);
+test('changed code lets the legs be tried again, but brings no gear back', () => {
+    const { book, see } = follow(GEAR);
+    see(world(), 1);
+    book.died('slayer');
+    const { count, legs, lost } = follow(world(), 'c2').book;
+    expect({ count, legs }).toEqual({ count: 1, legs: [] });
+    expect(lost).toEqual(['Swordfish', 'Coins', 'Rune scimitar']);
+});
+
+test('a death counts though the process ends before the route is told of it', () => {
+    follow(GEAR).see(world(), 1);
+    expect(follow(world()).book).toMatchObject({ count: 1, legs: [], lost: ['Swordfish', 'Coins', 'Rune scimitar'] });
+});
+
+test('a pack shown empty a few ticks before the respawn is still what was lost', () => {
+    const { book, see } = follow(GEAR.tick(100));
+    see(world().tick(103));
+    see(world().tick(105), 1);
+    book.died('slayer');
+    expect(book).toMatchObject({ count: 1, lost: ['Swordfish', 'Coins', 'Rune scimitar'] });
 });
