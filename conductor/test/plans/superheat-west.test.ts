@@ -1,11 +1,13 @@
 // The Varrock West superheat plan and the Khazard ore plan: which phase runs for a state, and when each ends.
 import { describe, expect, test } from 'bun:test';
+import type { ItemSpec } from '../../lib/intents';
 import type { PlanView } from '../../lib/plan';
 import khazard from '../../plans/iron-ore-bank-khazard';
 import lawAir from '../../plans/magic-guild-law-air';
 import natures from '../../plans/magic-guild-natures';
 import east from '../../plans/superheat-banked';
 import west from '../../plans/superheat-banked-west';
+import { countOf } from '../stock';
 
 interface Opts {
     inv?: Record<string, number>;
@@ -25,8 +27,8 @@ const view = ({
 }: Opts): PlanView =>
     ({
         state: { player: { worldX: at.x, worldZ: at.z, level: 0 }, equipment: worn.map(name => ({ name })) },
-        inv: (n: string) => inv[n] ?? 0,
-        held: (n: string) => inv[n] ?? 0,
+        inv: countOf(inv),
+        held: (n: ItemSpec) => countOf(inv)(n) + countOf(Object.fromEntries(worn.map(w => [w, 1])))(n),
         bank: (n: string) => bank[n],
         level: (s: string) => levels[s] ?? 70,
         within: (a: { x: number; z: number; radius: number }) =>

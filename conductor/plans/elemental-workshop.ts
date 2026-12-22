@@ -15,6 +15,7 @@
 // start: a hammer, a needle, thread, 4 coal (plan `ew-prep` buys and mines them). The key is cut with any slash weapon in the pack: a
 // knife, a bronze sword, or the wielded scimitar, taken off for the cut and worn again at once (`unwield`, `rewield`). Leather comes
 // from the Boxes at (2724,9894).
+import { PICKAXE } from '@conductor/lib/intents';
 import type { PlanView } from '@conductor/lib/plan';
 import {
     all,
@@ -134,10 +135,7 @@ export default questSteps(ID, {
         { item: SLASH, label: 'a knife, bronze sword or scimitar' },
     ],
     // The pickaxe mines the Pile of Rock; the sharks or swordfish are the workshop's food (its elementals hit through HP 50).
-    kit: [
-        { item: /pickaxe$/i, label: 'pickaxe' },
-        { item: /^(shark|swordfish)$/i, label: 'Shark or Swordfish', count: 8 },
-    ],
+    kit: [{ item: PICKAXE }, { item: /^(shark|swordfish)$/i, label: 'Shark or Swordfish', count: 8 }],
     needsUnless: any(finished(ID), inWorkshop, 'Battered key', 'Elemental metal'),
     fails: { max: 4 },
     // The quest tab, the workshop and the quest items made; puzzle turns and retries do not count.

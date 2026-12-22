@@ -34,6 +34,7 @@ export interface Family {
 }
 export const FAMILIES = {
     axe: { where: { tool: 'axe' }, by: 'chop', gate: 'use' },
+    pickaxe: { where: { tool: 'pickaxe' }, by: { low: 'mineDelay' }, gate: 'use' },
 } as const satisfies Record<string, Family>;
 export type FamilyName = keyof typeof FAMILIES;
 
@@ -89,6 +90,7 @@ export const IntentSchema = z.strictObject({
 export type ItemSpec = string | RegExp | Intent;
 
 export const AXE: Intent = { best: 'axe' };
+export const PICKAXE: Intent = { best: 'pickaxe' };
 
 export const isIntent = (x: unknown): x is Intent => typeof x === 'object' && x !== null && 'best' in x;
 

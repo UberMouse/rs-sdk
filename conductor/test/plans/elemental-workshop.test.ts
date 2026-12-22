@@ -2,6 +2,7 @@
 // resumed run has none; its start needs name the tools.
 import { describe, expect, test } from 'bun:test';
 import type { PlanView } from '../../lib/plan';
+import { needLabel } from '../../lib/plan/kit';
 import plan from '../../plans/elemental-workshop';
 import pickup from '../../tasks/pickup';
 import { simulate } from '../simulate';
@@ -162,7 +163,7 @@ describe('elemental-workshop: the key is cut with the wielded scimitar', () => {
 
 describe('elemental-workshop: kit', () => {
     test('fetches a pickaxe and sharks from the bank', () => {
-        expect((plan.kit ?? []).map(k => k.label ?? String(k.item))).toEqual(['pickaxe', 'Shark or Swordfish']);
+        expect((plan.kit ?? []).map(needLabel)).toEqual(['pickaxe', 'Shark or Swordfish']);
     });
 });
 

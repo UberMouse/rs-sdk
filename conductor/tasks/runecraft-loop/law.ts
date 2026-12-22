@@ -19,13 +19,12 @@ import {
     onEntrana,
     VARROCK_STOP,
 } from '../../lib/runecraft-loop';
+import { ableOf, pattern, PICKAXE, usable } from '../../lib/intents';
 import { chebyshev, countItems, exactName, INVENTORY_SLOTS } from '../../lib/util';
 import type { ActionContext } from '../../actions/context';
 import { clickLapsed, posOf } from './lapse';
 
-export const PICKAXE = /^\w+ pickaxe$/i;
-/** Best first; the bank stop takes the first one held there. */
-const PICKAXES = ['Rune', 'Adamant', 'Mithril', 'Steel', 'Iron', 'Bronze'].map(m => `${m} pickaxe`);
+export const isPickaxe = (name: string) => pattern(PICKAXE).test(name);
 const { talisman } = LOOP_ALTARS.law;
 
 /** A count to carry: exactly `count` (its slot is free once it is cast), or the whole stack with at least `count`. */
@@ -70,18 +69,18 @@ export const SHIP_KIT: Kit = {
 const FREE_SLOTS = new Set([2, 10, 12, 13]);
 /** What is worn that would keep the bot off the ship; the pickaxe, which the trip banks itself, is not counted. */
 export const refusedWorn = (s: BotWorldState): InventoryItem[] =>
-    s.equipment.filter(i => !FREE_SLOTS.has(i.slot) && !PICKAXE.test(i.name));
+    s.equipment.filter(i => !FREE_SLOTS.has(i.slot) && !isPickaxe(i.name));
 
-const wornPickaxe = (s: BotWorldState) => s.equipment.find(i => PICKAXE.test(i.name));
-const heldPickaxe = (s: BotWorldState) => s.inventory.find(i => PICKAXE.test(i.name));
+const wornPickaxe = (s: BotWorldState) => s.equipment.find(i => isPickaxe(i.name));
+const heldPickaxe = (s: BotWorldState) => s.inventory.find(i => isPickaxe(i.name));
 const carried = (kit: Kit, name: string) => kit.carry.find(c => exactName(c.item).test(name));
 
 /** The pack holds the kit and nothing else, essence aside. */
 export function kitReady(s: BotWorldState, kit: Kit): boolean {
-    const pickaxes = s.inventory.filter(i => PICKAXE.test(i.name)).length + (wornPickaxe(s) ? 1 : 0);
+    const pickaxes = s.inventory.filter(i => isPickaxe(i.name)).length + (wornPickaxe(s) ? 1 : 0);
     return (
         pickaxes === (kit.pickaxe ? 1 : 0) &&
-        s.inventory.every(i => ESSENCE.test(i.name) || PICKAXE.test(i.name) || carried(kit, i.name)) &&
+        s.inventory.every(i => ESSENCE.test(i.name) || isPickaxe(i.name) || carried(kit, i.name)) &&
         kit.carry.every(c => {
             const n = countItems(s, exactName(c.item));
             return c.stack ? n >= c.count : n === c.count;
@@ -106,7 +105,9 @@ export function kitMoves(s: BotWorldState, kit: Kit): { moves: Move[]; short: st
         else if (!c.stack && n > c.count) deposits.push({ deposit: item, amount: n - c.count });
     }
     if (wantPickaxe && !keep) {
-        const row = PICKAXES.map(p => s.bank.items.find(i => exactName(p).test(i.name))).find(r => r);
+        const row = usable(PICKAXE, ableOf(s))
+            .map(p => s.bank.items.find(i => exactName(p).test(i.name)))
+            .find(r => r);
         if (row) withdrawals.push({ withdraw: row, amount: 1 });
         else short.push('a pickaxe');
     }

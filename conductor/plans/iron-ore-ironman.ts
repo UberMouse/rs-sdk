@@ -7,5 +7,4 @@ export default ironOreKhazard(
     'iron-ore-ironman',
     'Mine iron at Port Khazard and bank it at Yanille: the ore still to superheat to Magic and Smithing 99',
     v => (v.bank('Iron ore') ?? 0) >= oreNeed(v),
-    ['Rune pickaxe', 'Adamant pickaxe'],
 );

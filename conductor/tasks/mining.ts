@@ -4,12 +4,14 @@ import { MINE_OPTION, MINE_WAIT_TICKS, mine } from '../actions/mine';
 import type { Op } from '../core/op';
 import { type Area, AreaSchema, refuseArea, walkToArea } from '../lib/area';
 import { counted, gathering, type GatherMemory } from '../lib/gather';
+import { ableOf, PICKAXE, resolve } from '../lib/intents';
 import { UNDER_ATTACK_NOTE } from '../lib/interrupts';
+import { heldCount } from '../lib/items';
 import { refuseSkillLevel, stopWhenFullStep } from '../lib/preflight';
 import { ESSENCE_ROCK_SPOTS, inEssenceMine, nearestPoint } from '../lib/runecraft';
 import { failStreak } from '../lib/streak';
 import { defineTask, type Outcome, type TaskContext } from '../lib/task';
-import { countItems, exactName, findSkill, ticksToSeconds } from '../lib/util';
+import { countItems, exactName, ticksToSeconds } from '../lib/util';
 
 /**
  * Every rock is named "Rocks" and a mined-out rock is still named "Rocks" with a Mine option
@@ -47,23 +49,6 @@ export const ROCKS = {
     // Rune Essence Mine rock (id 2491): never depletes, so respawnTicks is a nominal 1.
     essence: { level: 1, respawnTicks: 1, ore: 'Rune essence', ids: [2491] },
 } as const satisfies Record<RockName, { level: number; respawnTicks: number; ore: string; ids: readonly number[] }>;
-
-/** Pickaxe levelrequire from skill_mining/configs/pickaxes.obj (pickaxe_checker.rs2 ignores a pickaxe below it). */
-export const PICKAXE_LEVELS: Record<string, number> = {
-    bronze: 1,
-    iron: 1,
-    steel: 6,
-    mithril: 21,
-    adamant: 31,
-    rune: 41,
-};
-
-const PICKAXE = /^(\w+) pickaxe$/i;
-
-/** Mining level a pickaxe needs; an unknown pickaxe tier counts as unusable (Infinity). */
-function pickaxeLevel(name: string): number {
-    return PICKAXE_LEVELS[PICKAXE.exec(name)?.[1]?.toLowerCase() ?? ''] ?? Infinity;
-}
 
 /** Minimum no-rock wait before failing (2 min); a rock respawns in at most its listed ticks (mining.rs2 only scales them down by player count). */
 const MIN_GIVE_UP_TICKS = 300;
@@ -195,9 +180,7 @@ export default defineTask({
         'Refuses areas reaching the Wilderness.',
     rules: [
         `Refuses rock ${REFUSED_ROCKS.join(', ')}: its ~24 min respawn outlasts the progress watchdog (the engine's check that a task keeps making progress).`,
-        `Needs a pickaxe in the inventory or worn, usable at the base Mining level (${Object.entries(PICKAXE_LEVELS)
-            .map(([tier, level]) => `${tier} ${level}`)
-            .join(', ')}), and the base Mining level of every listed rock: ${ROCK_NAMES.filter(
+        `Needs a pickaxe in the inventory or worn, usable at the base Mining level, and the base Mining level of every listed rock: ${ROCK_NAMES.filter(
             r => !REFUSED_ROCKS.includes(r),
         )
             .map(r => `${r} ${ROCKS[r].level}`)
@@ -216,12 +199,12 @@ export default defineTask({
         const d = derive(ctx.params);
         const refused = d.rocks.find(r => REFUSED_ROCKS.includes(r));
         if (refused) return `${refused} respawns too slowly for this task's progress watchdog`;
-        const pickaxes = [...s.inventory, ...s.equipment].map(i => i.name).filter(n => PICKAXE.test(n));
-        if (pickaxes.length === 0) return 'no pickaxe in inventory or equipped';
-        const skill = findSkill(s, 'Mining');
-        if (!skill) return 'no Mining skill in state';
-        const usable = pickaxes.some(n => skill.baseLevel >= pickaxeLevel(n));
-        if (!usable) return `no usable pickaxe at mining ${skill.baseLevel}: found ${pickaxes.join(', ')}`;
+        const pickaxe = resolve(PICKAXE, {
+            ...ableOf(s),
+            held: n => heldCount(s, exactName(n)),
+            bank: () => undefined,
+        });
+        if (pickaxe.from === 'unseen') return pickaxe.reason;
         for (const r of d.rocks) {
             const low = refuseSkillLevel(s, 'Mining', ROCKS[r].level, r);
             if (low) return low;

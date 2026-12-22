@@ -330,9 +330,9 @@ describe('mining: preflight', () => {
     });
 
     test('needs a usable pickaxe', async () => {
-        expect(await refusal(quarry.inv('Bronze pickaxe', 0))).toBe('preflight: no pickaxe in inventory or equipped');
+        expect(await refusal(quarry.inv('Bronze pickaxe', 0))).toBe('preflight: no pickaxe held');
         expect(await refusal(quarry.inv('Bronze pickaxe', 0).inv('Steel pickaxe', 1, { id: 1269 }))).toBe(
-            'preflight: no usable pickaxe at mining 1: found Steel pickaxe',
+            'preflight: no pickaxe held: Steel pickaxe held needs mining 6, have 1',
         );
     });
 

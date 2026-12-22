@@ -3,7 +3,7 @@
 // ledger, the plan's default fails) to phases, built through the lib/phases.ts builders, so a step emits the phase its
 // builder call would. A stage condition is declared once on `stage(...)` or `ledger(...).at(...)` and ANDed, ahead of
 // the step's own `if`, into the `when` of every phase inside.
-import type { ItemSpec } from '@conductor/lib/intents';
+import { type Intent, isIntent, type ItemSpec } from '@conductor/lib/intents';
 import { isAttacked } from '@conductor/lib/interrupts';
 import { exactName } from '@conductor/lib/items';
 import { journalReadBlocker } from '@conductor/lib/journal-memory';
@@ -687,13 +687,13 @@ const REFIT = 'refit';
  * short of one leaves it to the steps that get it elsewhere. `lost` says what is missing; it must not hold where the plan
  * itself used the items up.
  */
-export const refit = (area: Parameters<typeof bankAt>[1], take: readonly [string, number][], lost: If): Step =>
+export const refit = (area: Parameters<typeof bankAt>[1], take: readonly [string | Intent, number][], lost: If): Step =>
     bank(
         REFIT,
         area,
-        { take: take.map(([name, count]) => ({ item: name, count, upTo: true })) },
+        { take: take.map(([what, count]) => (isIntent(what) ? what : { item: what, count, upTo: true })) },
         all(ran(REFIT).none, lost),
-        { optionalItems: take.map(([name]) => name) },
+        { optionalItems: take.flatMap(([what]) => (isIntent(what) ? [] : what)) },
     );
 
 /** Any task as a phase of the stage: the escape hatch for a shape no kind covers. */

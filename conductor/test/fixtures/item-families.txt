@@ -6,3 +6,11 @@ axe: most chop first, with what it asks to use it
     Steel axe                      400
     Iron axe                       300
     Bronze axe                     200
+
+pickaxe: least mineDelay first, with what it asks to use it
+    Rune pickaxe                     2   mining 41
+    Adamant pickaxe                  3   mining 31
+    Mithril pickaxe                  4   mining 21
+    Steel pickaxe                    5   mining 6
+    Iron pickaxe                     6
+    Bronze pickaxe                   7

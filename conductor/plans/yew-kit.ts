@@ -6,6 +6,7 @@
 // axe already held it only buys the runes. The route from Port Sarim is Ardougne, Yanille, Seers. The castle room's
 // door is locked: the walk to the chest picks it (Thieving 61). About 940 ticks a round from Seers, 407 of them mining
 // the coal.
+import { PICKAXE } from '@conductor/lib/intents';
 import { definePlan, levelAtLeast, phase, type PlanView } from '@conductor/lib/plan';
 import { bankAt, F, locOp, upTo } from '@conductor/plans/lib/phases';
 import {
@@ -93,11 +94,11 @@ export default definePlan({
             'kit',
             undefined,
             {
-                keep: ['Coal', ORE, BAR, NATURE, AXE, 'Law rune', 'Air rune', 'Hammer', 'Bronze pickaxe'],
-                take: [upTo('Coins', 2_000_000), upTo('Hammer', 1), upTo('Bronze pickaxe', 1), upTo('Coal', AXE_COAL)],
+                keep: ['Coal', ORE, BAR, NATURE, AXE, 'Law rune', 'Air rune', 'Hammer', PICKAXE],
+                take: [upTo('Coins', 2_000_000), upTo('Hammer', 1), PICKAXE, upTo('Coal', AXE_COAL)],
             },
             v => v.runs('kit') === 0,
-            { optionalItems: ['Coal', 'Bronze pickaxe'] },
+            { optionalItems: ['Coal'] },
         ),
         phase(
             smithing,
@@ -151,7 +152,7 @@ export default definePlan({
         phase(
             mining,
             { rock: 'coal', onFull: 'stop', area: { x: 2702, z: 3332, radius: 17, level: 0 } },
-            { name: 'coal', when: v => axeToGet(v) && !ore(v) && !coal(v) && v.inv(/pickaxe$/i) > 0, until: coal },
+            { name: 'coal', when: v => axeToGet(v) && !ore(v) && !coal(v) && v.held(PICKAXE) > 0, until: coal },
         ),
     ],
 });

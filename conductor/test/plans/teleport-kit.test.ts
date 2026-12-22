@@ -52,7 +52,7 @@ describe('teleport kit', () => {
             depositAllExcept: string[];
         };
         const kept = makeRoomParams(coalPack(7)).depositAllExcept;
-        expect(kept).toEqual(expect.arrayContaining(['Law rune', 'Air rune', 'Coal', 'bronze pickaxe']));
+        expect(kept).toEqual(expect.arrayContaining(['Law rune', 'Air rune', 'Coal', 'Bronze pickaxe']));
         for (const gone of ['Water rune', 'Earth rune', 'Fire rune', 'Pot', 'Swordfish'])
             expect(kept).not.toContain(gone);
 

@@ -132,7 +132,7 @@ describe('priest-in-peril: banking the junk', () => {
     test('every pickaxe is kept', () => {
         const i = plan.phases.indexOf(phase('bank-junk'));
         expect(planParams(plan).phases[i]?.params).toMatchObject({
-            depositAllExcept: expect.arrayContaining(['bronze pickaxe', 'mithril pickaxe', 'rune pickaxe']),
+            depositAllExcept: expect.arrayContaining(['Bronze pickaxe', 'Mithril pickaxe', 'Rune pickaxe']),
         });
     });
 });

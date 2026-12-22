@@ -83,7 +83,7 @@
                             "properties": {
                                 "best": {
                                     "type": "string",
-                                    "enum": ["axe"]
+                                    "enum": ["axe", "pickaxe"]
                                 },
                                 "where": {
                                     "type": "object",
@@ -239,7 +239,7 @@
                             "properties": {
                                 "best": {
                                     "type": "string",
-                                    "enum": ["axe"]
+                                    "enum": ["axe", "pickaxe"]
                                 },
                                 "where": {
                                     "type": "object",
@@ -448,7 +448,7 @@
                                     "properties": {
                                         "best": {
                                             "type": "string",
-                                            "enum": ["axe"]
+                                            "enum": ["axe", "pickaxe"]
                                         },
                                         "where": {
                                             "type": "object",
@@ -779,7 +779,7 @@
                         "properties": {
                             "best": {
                                 "type": "string",
-                                "enum": ["axe"]
+                                "enum": ["axe", "pickaxe"]
                             },
                             "where": {
                                 "type": "object",
@@ -1945,7 +1945,7 @@
                             "properties": {
                                 "best": {
                                     "type": "string",
-                                    "enum": ["axe"]
+                                    "enum": ["axe", "pickaxe"]
                                 },
                                 "where": {
                                     "type": "object",

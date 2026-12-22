@@ -1,6 +1,7 @@
 // Fresh Iron Man, part 3 (speedrun-route.md legs 11-19): Agility 99, the quest sweep and Crafting 80. A maxTicks is only
 // a safety stop: at least twice the leg's estimate (speedrun-route.md) and above what fresh accounts have measured.
 import { WILDERNESS } from '@conductor/actions/course';
+import { PICKAXE } from '@conductor/lib/intents';
 import type { PlanView } from '@conductor/lib/plan';
 import { owned } from '@conductor/plans/lib/ironman';
 import { defineRoute } from '@conductor/lib/route';
@@ -63,9 +64,9 @@ export default defineRoute({
                     task: bank,
                     params: {
                         depositAllExcept: ['Coins', 'Law rune', 'Air rune', 'Fire rune'],
+                        kit: [{ item: PICKAXE }],
                         withdraw: [
                             { item: 'Pot', count: 1 },
-                            { item: 'Bronze pickaxe', count: 1 },
                             { item: 'Coins', count: 300, upTo: true },
                             { item: 'Swordfish', count: 10, upTo: true },
                         ],
@@ -73,10 +74,7 @@ export default defineRoute({
                     // not once the quest has begun: the kit run banks the quest's keys and buckets
                     until: v =>
                         begun(v, 'priestperil') ||
-                        (v.inv('Pot') > 0 &&
-                            v.inv(/pickaxe$/i) > 0 &&
-                            v.inv('Coins') >= 300 &&
-                            v.inv('Swordfish') >= 10),
+                        (v.inv('Pot') > 0 && v.held(PICKAXE) > 0 && v.inv('Coins') >= 300 && v.inv('Swordfish') >= 10),
                 },
                 ...scimitarPreps('priestperil'),
             ],

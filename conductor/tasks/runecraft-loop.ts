@@ -39,7 +39,7 @@ import {
     kitReady,
     MINE_KIT,
     monkIn,
-    PICKAXE,
+    isPickaxe,
     refusedWorn,
     sail,
     SHIP_KIT,
@@ -308,7 +308,7 @@ export default defineTask({
                 : null;
         }
         if (!held(s, a.talisman)) return `no ${a.talisman} in the inventory`;
-        if (![...s.inventory, ...s.equipment].some(i => PICKAXE.test(i.name))) return 'no pickaxe held or worn';
+        if (![...s.inventory, ...s.equipment].some(i => isPickaxe(i.name))) return 'no pickaxe held or worn';
         const missing = tripRunes(ctx, s);
         if (missing.length > 0 && !underground(ctx, s) && essence(s) === 0) return `a trip needs ${missing.join(', ')}`;
         return null;
@@ -467,9 +467,9 @@ export default defineTask({
             when: ctx =>
                 toWizard(ctx, ctx.state()) &&
                 !ctx.memory.wieldRefused &&
-                ctx.state().inventory.some(i => PICKAXE.test(i.name)),
+                ctx.state().inventory.some(i => isPickaxe(i.name)),
             *run(ctx) {
-                const pickaxe = ctx.state().inventory.find(i => PICKAXE.test(i.name))!;
+                const pickaxe = ctx.state().inventory.find(i => isPickaxe(i.name))!;
                 const r = yield* equip(ctx, pickaxe);
                 if (r.ok) return;
                 ctx.memory.wieldRefused = true;

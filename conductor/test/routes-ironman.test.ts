@@ -1,5 +1,6 @@
 // The fresh Iron Man routes (conductor/routes/ironman*.ts): every leg names a committed plan that loads, the routes lint
 // without errors, and a check of a fresh account with an empty bank starts at the first leg.
+import { PICKAXE, tiers } from '../lib/intents';
 import { isTeleportRune } from '../lib/teleport-kit';
 import { describe, expect, test } from 'bun:test';
 import { existsSync, readdirSync } from 'node:fs';
@@ -67,7 +68,11 @@ const SUPPLIES: Record<string, Supply> = {
     'waterfall-rush': { items: { Diamond: 2, 'Gold bar': 2 }, source: 'quest_waterfall.rs2, waterfall_quest_complete' },
     'fm-wc-99': { levels: { Woodcutting: 95 }, source: 'the willows chopped for Firemaking 99 leave 224,000 XP short' },
     'merlins-crystal': { items: { Excalibur: 1 }, source: "the quest's Excalibur is kept (quest_arthur)" },
-    'elemental-workshop': { items: { 'Elemental shield': 1 }, source: 'the quest ends by making it' },
+    'elemental-workshop': {
+        items: { 'Elemental shield': 1 },
+        levels: { Mining: 47 },
+        source: "the quest ends by making it; the ores of The Knight's Sword and the 10 Coal: c6fresh1, before-merlins-crystal",
+    },
     'entrana-buckets': { upTo: { Bucket: 10 }, source: 'plan entrana-buckets: bought up to 10 and banked' },
     'yew-kit': {
         items: { 'Adamant axe': 1 },
@@ -337,7 +342,10 @@ test('no bank prep is met while the pack still holds what it deposits', async ()
             if (!kept) return false;
             let w = world().skill('Fletching', 1).skill('Runecraft', 1).inv('Junk', 1, { id: 1 });
             // the teleport runes are left out: every kept name at once would not fit a pack
-            kept.filter(n => !isTeleportRune(n)).forEach((name, i) => (w = w.inv(name, 1, { id: i + 2 })));
+            // and all pickaxes but one
+            kept.filter(n => !isTeleportRune(n) && !tiers(PICKAXE).slice(1).includes(n)).forEach(
+                (name, i) => (w = w.inv(name, 1, { id: i + 2 })),
+            );
             return p.until(routeView(w.build(), new Map()));
         });
     expect(early.map(p => p.name)).toEqual([]);

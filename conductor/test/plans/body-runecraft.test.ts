@@ -1,8 +1,10 @@
 // The teleport Runecraft plan: which phase runs for a state.
 import { describe, expect, test } from 'bun:test';
+import type { Intent, ItemSpec } from '../../lib/intents';
 import type { PlanView } from '../../lib/plan';
 import { xpForLevel } from '../../lib/xp';
 import plan, { lawNext } from '../../plans/body-runecraft';
+import { countOf } from '../stock';
 
 const PICK = 'Rune pickaxe';
 const RUNES = { 'Law rune': 9, 'Water rune': 9, 'Air rune': 9 };
@@ -18,17 +20,19 @@ const view = (
     worn = [PICK],
     runs = 1,
     { bank = { 'Law rune': 900 }, at = ARDOUGNE }: { bank?: Record<string, number> | null; at?: At } = {},
-) =>
-    ({
+) => {
+    const wearing = countOf(Object.fromEntries(worn.map(w => [w, 1])));
+    return {
         x: at.x,
         z: at.z,
         within: (a: { x: number; z: number; radius: number }) =>
             Math.max(Math.abs(at.x - a.x), Math.abs(at.z - a.z)) <= a.radius,
         bank: (n: string) => (bank ? (bank[n] ?? 0) : undefined),
-        inv: (n: string) => inv[n] ?? 0,
-        held: (n: string) => (inv[n] ?? 0) + (worn.includes(n) ? 1 : 0),
-        worn: (n: string) => (worn.includes(n) ? 1 : 0),
-        level: () => runecraft,
+        inv: countOf(inv),
+        held: (n: ItemSpec) => countOf(inv)(n) + wearing(n),
+        worn: wearing,
+        level: (skill: string) => (skill === 'Runecraft' ? runecraft : 70),
+        questDone: () => true,
         runs: () => runs,
         state: {
             inventory: Object.keys(inv)
@@ -38,15 +42,16 @@ const view = (
             equipment: worn.map((name, i) => ({ name, slot: i === 0 ? 3 : 4 })),
             player: { worldX: at.x, worldZ: at.z },
         },
-    }) as unknown as PlanView;
+    } as unknown as PlanView;
+};
 /** What the bank phase withdraws plainly: a bank without it fails the plan. */
 const mustHave = (v: PlanView) => {
     const params = plan.phases.find(p => p.name === 'bank')!.params as (v: PlanView) => {
+        kit: { item: Intent }[];
         withdraw: { item: string; upTo?: boolean }[];
     };
-    return params(v)
-        .withdraw.filter(w => !w.upTo)
-        .map(w => w.item);
+    const { kit, withdraw } = params(v);
+    return [...kit.map(k => k.item.best), ...withdraw.filter(w => !w.upTo).map(w => w.item)];
 };
 const first = (v: PlanView) => plan.phases.find(p => !p.when || p.when(v))?.name;
 
@@ -72,11 +77,19 @@ describe('body-runecraft', () => {
 
     test('a spare pickaxe in the pack does not hold the plan up', () => {
         expect(first(view({ ...RUNES, 'Body talisman': 1, [PICK]: 1 }))).toBe('body');
-        expect(mustHave(view({ ...RUNES }))).toEqual(['Body talisman']);
+        expect(mustHave(view({ ...RUNES }))).toEqual(['pickaxe', 'Body talisman']);
+    });
+
+    test('a better pickaxe out of the bank is worn, and the one it replaced banked', () => {
+        const pack = { ...RUNES, 'Body talisman': 1 };
+        const ADAMANT = 'Adamant pickaxe';
+        expect(first(view({ ...pack, [PICK]: 1 }, 60, [ADAMANT]))).toBe('wear-pickaxe');
+        expect(first(view({ ...pack, [ADAMANT]: 1 }, 60, [PICK]))).toBe('bank');
+        expect(first(view(pack, 60, [ADAMANT]))).toBe('body');
     });
 
     test('the bank phase must find whatever a trip lacks', () => {
-        const everything = [PICK, 'Air talisman', 'Body talisman', 'Water rune', 'Air rune', 'Law rune'];
+        const everything = ['pickaxe', 'Air talisman', 'Body talisman', 'Water rune', 'Air rune', 'Law rune'];
         expect(mustHave(view({}, 1, [])).sort()).toEqual(everything.sort());
     });
 

@@ -1,22 +1,21 @@
 // The Iron Man's errand before the yews: the axe trip's order, and the Nature runes the coins reach.
 import { describe, expect, test } from 'bun:test';
 import type { BotWorldState } from '../../../sdk/types';
+import type { ItemSpec } from '../../lib/intents';
 import type { PlanView } from '../../lib/plan';
 import plan from '../../plans/yew-kit';
 import { EARLY_NATURES, YEW_BOWS, YEW_KIT_LAWS } from '../../plans/lib/ironman';
 import { xpForLevel } from '../../lib/xp';
+import { countOf } from '../stock';
 
 interface Opts {
     inv?: Record<string, number>;
+    worn?: Record<string, number>;
     bank?: Record<string, number>;
     at?: 'seers' | 'store' | 'elsewhere';
     runs?: Record<string, number>;
 }
-const view = ({ inv = {}, bank = {}, at = 'elsewhere', runs = { kit: 1 } }: Opts): PlanView => {
-    const count = (name: string | RegExp) =>
-        Object.entries(inv)
-            .filter(([n]) => (typeof name === 'string' ? n === name : name.test(n)))
-            .reduce((sum, [, c]) => sum + c, 0);
+const view = ({ inv = {}, worn = {}, bank = {}, at = 'elsewhere', runs = { kit: 1 } }: Opts): PlanView => {
     return {
         state: {
             inventory: Object.entries(inv).map(([name, c]) => ({ name, count: c })),
@@ -25,7 +24,8 @@ const view = ({ inv = {}, bank = {}, at = 'elsewhere', runs = { kit: 1 } }: Opts
         } as unknown as BotWorldState,
         floor: at === 'store' ? 1 : 0,
         coins: inv.Coins ?? 0,
-        inv: count,
+        inv: countOf(inv),
+        held: (i: ItemSpec) => countOf(inv)(i) + countOf(worn)(i),
         bank: (name: string) => bank[name] ?? 0,
         worn: () => 0,
         within: (a: { x: number }) => (at === 'seers' && a.x === 2725) || (at === 'store' && a.x === 2595),
@@ -45,8 +45,9 @@ describe('yew-kit', () => {
     test('banks first', () => expect(first(view({ runs: {} }))).toBe('kit'));
     test('with coal and no ore it goes to the castle chest', () =>
         expect(first(view({ inv: { Coal: 6, Coins: 40_000 } }))).toBe('castle-chest'));
-    test('with no coal it mines, when it has a pickaxe', () =>
-        expect(first(view({ inv: { 'Bronze pickaxe': 1 } }))).toBe('coal'));
+    test('with no coal it mines, when it has a pickaxe, worn or in the pack', () => {
+        for (const on of ['inv', 'worn'] as const) expect(first(view({ [on]: { 'Bronze pickaxe': 1 } }))).toBe('coal');
+    });
     test('a looted chest is waited out', () => {
         const v = view({ inv: { Coal: 6, Coins: 40_000 } });
         const open = plan.phases.filter(p => !p.when || p.when(v));

@@ -2,6 +2,7 @@
 // the unlock quests, and Fletching 99 and the route's coins on alched
 // yews. Each leg's ticks are from the route doc; maxTicks is about twice that.
 import { OPENING_COINS } from '@conductor/plans/knight-coins-opening';
+import { PICKAXE, tiers } from '@conductor/lib/intents';
 import { isTeleportRune, TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { begun } from '@conductor/plans/lib/view';
 import { scimitarPreps } from '@conductor/plans/lib/scimitar';
@@ -18,7 +19,7 @@ import { defineRoute } from '@conductor/lib/route';
 const KS_KEPT = [
     'Coins',
     'Swordfish',
-    'Bronze pickaxe',
+    ...tiers(PICKAXE),
     'Tin ore',
     'Copper ore',
     'Bronze bar',

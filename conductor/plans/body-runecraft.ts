@@ -5,6 +5,7 @@
 // 3 Law, 3 Water and 3 Air runes a trip; Runecraft 1 to 99 is about 225 trips. A worn rune pickaxe mines an essence every
 // 3 ticks (adamant 4), and the pack holds only the talisman and the three rune stacks, so 24 essence.
 import { definePlan, levelAtLeast, phase, type PlanView } from '@conductor/lib/plan';
+import { type Intent, toKeep, toWield } from '@conductor/lib/intents';
 import { exactName } from '@conductor/lib/items';
 import {
     LOOP_ALTARS,
@@ -25,7 +26,8 @@ import items from '@conductor/tasks/items';
 import runecraftLoop from '@conductor/tasks/runecraft-loop';
 import { refusedWorn } from '@conductor/tasks/runecraft-loop/law';
 
-const PICK = 'Rune pickaxe';
+/** Adamant or Rune: 225 trips of essence are too many for a slower one. */
+const PICK: Intent = { best: 'pickaxe', where: { mineDelay: { max: 3 } } };
 /** 3 of each rune a trip for the 225 trips from level 1, and a few casts to reach the loop. */
 const RUNES = 700;
 /** By the loop: the Ardougne Teleport lands 19 tiles from it. */
@@ -38,7 +40,7 @@ const airNext = (v: PlanView) => v.level('Runecraft') < LOOP_ALTARS.body.level;
 const talismans = (v: PlanView) => (airNext(v) ? ['Air talisman', 'Body talisman'] : ['Body talisman']);
 const runes = TRIP_RUNES.map(({ name, count }) => ({ item: name, count }));
 /** What the loop's pack may hold; the Air talisman is banked or dropped by its own rules. */
-const kept = [PICK, 'Air talisman', 'Body talisman', ...TRIP_RUNES.map(r => r.name)];
+const kept = ['Air talisman', 'Body talisman', ...TRIP_RUNES.map(r => r.name)];
 
 const ESSENCE = 'Rune essence';
 const BODY = 'Body talisman';
@@ -103,7 +105,7 @@ const needsBank = (v: PlanView) =>
         runes.some(r => v.inv(r.item) < r.count) ||
         (!airNext(v) && v.runs('air') === 0 && v.inv('Air talisman') > 0) ||
         // Anything else held costs an essence a trip, the weapon the pickaxe replaced above all.
-        v.state.inventory.some(i => !kept.includes(i.name)));
+        v.state.inventory.some(i => !kept.includes(i.name) && i.name !== toKeep(PICK, v)));
 
 export default definePlan({
     name: 'body-runecraft',
@@ -158,9 +160,9 @@ export default definePlan({
             v => ({
                 area: nearVarrock(v) ? VARROCK_BANK : ARDOUGNE_BANK,
                 depositAllExcept: [PICK, ...runes.map(r => r.item), ...talismans(v)],
-                // What a trip cannot do without is withdrawn plainly, so a bank without it fails the plan.
+                // What a trip cannot do without is in the kit or withdrawn plainly, so a bank without it fails the plan.
+                kit: [{ item: PICK }],
                 withdraw: [
-                    ...(v.held(PICK) === 0 ? one(PICK) : []),
                     ...one(...talismans(v).filter(t => v.inv(t) === 0)),
                     ...runes.filter(r => v.inv(r.item) < r.count),
                     ...runes.map(r => upTo(r.item, RUNES)),
@@ -168,7 +170,10 @@ export default definePlan({
             }),
             { name: 'bank', when: needsBank },
         ),
-        wear('wear-pickaxe', [PICK], v => v.inv(PICK) > 0 && v.worn(PICK) === 0),
+        wear('wear-pickaxe', [PICK], v => {
+            const best = toWield(PICK, v);
+            return best !== undefined && v.worn(best) === 0;
+        }),
         phase(runecraftLoop, { altar: 'air' }, { name: 'air', when: airNext, until: v => !airNext(v) }),
         phase(
             items,

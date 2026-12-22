@@ -19,7 +19,7 @@ import { type World, world } from '../world';
 
 const AT = { x: 3222, z: 3218 };
 const KNIFE = 946;
-const start = world().player({ at: AT, hp: 40, maxHp: 40 });
+const start = world().player({ at: AT, hp: 40, maxHp: 40 }).skill('Mining', 1);
 /** The pack filled up with rope nobody may throw away. */
 const filled = (w: World) => w.inv('Rope', INVENTORY_SLOTS - w.build().inventory.length, { id: 954 });
 const EATS = ['Swordfish', 'Salmon', 'Trout', 'Redberry pie'];

@@ -11,6 +11,7 @@
 // Restart-safe: progress is read from held items, position, the dialog and message history and the quest journal; run
 // counts only gate the shopping before the quest and the journal read.
 import { prayerActive, prayerIndex } from '@conductor/actions/prayer';
+import { PICKAXE } from '@conductor/lib/intents';
 import type { PlanView } from '@conductor/lib/plan';
 import {
     all,
@@ -30,7 +31,6 @@ import {
     questSteps,
     ran,
     refit,
-    stack,
     readJournal,
     said,
     started,
@@ -259,7 +259,7 @@ export default questSteps(ID, {
                     { item: '^Law rune$', count: 1, optional: true },
                     { item: '^Air rune$', count: 3, optional: true },
                     { item: '^Water rune$', count: 1, optional: true },
-                    { item: 'pickaxe$', count: 1, optional: true },
+                    { item: PICKAXE, count: 1, optional: true },
                 ],
                 withdraw: [topUp('Trout', 10), topUp('Iron bar', 1), topUp('Fly fishing rod', 1), topUp('Feather', 30)],
             },
@@ -285,7 +285,7 @@ export default questSteps(ID, {
             'Bob',
             { x: 3232, z: 3203, level: 0 },
             [{ item: 'Bronze pickaxe', count: 1 }],
-            [needIron, inv('Iron ore').none, stack(/pickaxe$/i).none],
+            [needIron, inv('Iron ore').none, v => v.held(PICKAXE) === 0],
         ),
         task('mine-iron', mining, { rock: 'iron', onFull: 'stop', area: IRON_MINE }, [needIron, inv('Iron ore').none], {
             until: inv('Iron ore').ge(3),

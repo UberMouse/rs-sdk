@@ -45,6 +45,7 @@ const build = (g: Game): World => {
     let w = world()
         .skill('Runecraft', 60, 0)
         .skill('Magic', 66, 0)
+        .skill('Mining', 60, 0)
         .equipment(...g.worn.map(name => ({ name, id: ID[name] })))
         .player({ at: g.at });
     for (const [name, n] of Object.entries(g.pack))
@@ -284,7 +285,7 @@ describe('runecraft-loop law: ends', () => {
     });
 
     test('Runecraft 53 is refused', async () => {
-        const w = world().skill('Runecraft', 53, 0).skill('Magic', 66, 0);
+        const w = world().skill('Runecraft', 53, 0).skill('Magic', 66, 0).skill('Mining', 60, 0);
         const r = await simulate(runecraftLoop, { params: { altar: 'law' }, timeline: w.series(2) });
         expect(r.result.reason).toMatch(/law runes need runecraft 54/i);
     });

@@ -4,6 +4,7 @@ import { describe, expect, test } from 'bun:test';
 import { prayerIndex } from '../../actions/prayer';
 import type { PlanView } from '../../lib/plan';
 import plan from '../../plans/death-plateau';
+import { countOf } from '../stock';
 
 const MISSILES = prayerIndex('Protect from Missiles') ?? -1;
 
@@ -19,10 +20,7 @@ interface Opts {
 
 const view = (o: Opts): PlanView => {
     const held = o.held ?? {};
-    const count = (item: string | RegExp) =>
-        Object.entries(held)
-            .filter(([k]) => (typeof item === 'string' ? k === item : item.test(k)))
-            .reduce((a, [, c]) => a + c, 0);
+    const count = countOf(held);
     return {
         quest: () => o.quest ?? 'started',
         questDone: () => false,

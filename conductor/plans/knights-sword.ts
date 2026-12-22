@@ -6,6 +6,7 @@
 // the Squire's report) are told apart by place (nearLadder = arrived from the dungeon, not yet in the hut) and by the
 // iron bars: they are banked until the portrait is in hand, so "blurite, bars held, no portrait" means the portrait was
 // handed over and Thurgo is next. Start: 2 iron bars and a redberry pie in the pack or the bank, a pickaxe, Mining 10.
+import { PICKAXE } from '@conductor/lib/intents';
 import {
     all,
     any,
@@ -87,10 +88,7 @@ export default questSteps(ID, {
     description:
         "The Knight's Sword: Squire, Reldo, Thurgo (pie), blurite ore in the Asgarnian Ice Dungeon, Thurgo, Squire, Sir Vyvin's cupboard portrait, Thurgo (portrait, sword), Squire.",
     // The pickaxe mines the blurite ore; the sharks or swordfish are the dungeon's food (the Ice dungeon hits through HP 50).
-    kit: [
-        { item: /pickaxe$/i, label: 'pickaxe' },
-        { item: /^(shark|swordfish)$/i, label: 'Shark or Swordfish', count: 10 },
-    ],
+    kit: [{ item: PICKAXE }, { item: /^(shark|swordfish)$/i, label: 'Shark or Swordfish', count: 10 }],
     // Thurgo takes two bars (ks-prep makes them); once the sword is made they are spent.
     bankNeeds: [{ item: 'Iron bar', count: 2 }],
     needsUnless: any(finished(ID), 'Blurite sword'),

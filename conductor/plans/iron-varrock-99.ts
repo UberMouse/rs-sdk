@@ -1,17 +1,18 @@
 // Mining to 99 on the SE Varrock iron (dropped as mined), adamant pickaxe from the Falador West bank.
+import type { Intent } from '@conductor/lib/intents';
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
-import { bankAt, upTo } from '@conductor/plans/lib/phases';
+import { bankAt } from '@conductor/plans/lib/phases';
 import mining from '@conductor/tasks/mining';
 
-const PICKS = ['Rune pickaxe', 'Adamant pickaxe'];
-const hasPick = (v: PlanView) => PICKS.some(p => v.held(p) > 0);
+const PICK: Intent = { best: 'pickaxe', where: { tier: { min: 31 } } };
+const hasPick = (v: PlanView) => v.held(PICK) > 0;
 
 export default definePlan({
     name: 'iron-varrock-99',
     description: 'Rune or adamant pickaxe from the Falador West bank, SE Varrock iron (dropped) to Mining 99',
     method: 'iron-se-varrock-drop',
     requires: { 'combat level 5+': v => (v.state.player?.combatLevel ?? 0) >= 5 },
-    bankNeeds: [{ item: /^(rune|adamant) pickaxe$/i, label: 'rune or adamant pickaxe' }],
+    bankNeeds: [{ item: PICK, label: 'rune or adamant pickaxe' }],
     until: v => v.level('Mining') >= 99,
     phases: [
         phase(
@@ -26,7 +27,7 @@ export default definePlan({
         bankAt(
             'get-pickaxe',
             { x: 2947, z: 3367, radius: 6 },
-            { keep: ['Dusty key', 'Coins'], take: PICKS.map(p => upTo(p, 1)) },
+            { keep: ['Dusty key', 'Coins'], take: [PICK] },
             v => !hasPick(v),
         ),
     ],

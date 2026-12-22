@@ -2,6 +2,7 @@
 // Rommik's crafting shop next door, then coal at the Seers' Village coal rocks (Mining 30), where the quest starts: the quest's 4, and 6 more for the Adamantite
 // bar of the Iron Man route's Adamant axe (plans/yew-kit.ts), mined here while the bot is at the rocks.
 // The key to the workshop is cut with the wielded scimitar in the quest plan, so no knife is bought.
+import { PICKAXE, tiers } from '@conductor/lib/intents';
 import { place } from '@conductor/lib/places';
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
@@ -9,7 +10,7 @@ import { bankAt, buy, one, orShark, upTo, walk } from '@conductor/plans/lib/phas
 import { nearSpot } from '@conductor/plans/lib/view';
 import bank from '@conductor/tasks/bank';
 import items from '@conductor/tasks/items';
-import mining, { PICKAXE_LEVELS } from '@conductor/tasks/mining';
+import mining from '@conductor/tasks/mining';
 import { AXE_COAL } from '@conductor/plans/lib/ironman';
 
 /** The quest's 4 and the axe's bar. */
@@ -35,7 +36,7 @@ const PACK = [
     'Knife',
     'Bronze sword',
     ...['Bronze', 'Iron', 'Steel', 'Black', 'Mithril', 'Adamant', 'Rune'].map(tier => `${tier} scimitar`),
-    ...Object.keys(PICKAXE_LEVELS).map(tier => `${tier} pickaxe`),
+    ...tiers(PICKAXE),
 ];
 const crowded = (v: PlanView) =>
     v.inv('Hammer') > 0 && v.inv('Needle') > 0 && v.inv('Thread') > 0 && v.free < COAL_WANTED - v.inv('Coal') + SPARE;
@@ -63,7 +64,7 @@ export default definePlan({
     // The pickaxe mines the coal (Mining 30); the coins pay the three shop items; the sharks or swordfish are for the walk to Seers' Village,
     // which crosses the White Wolf Mountain pass (Ice warriors, wolves).
     kit: [
-        { item: /pickaxe$/i, label: 'pickaxe' },
+        { item: PICKAXE },
         { item: 'Coins', count: 20 },
         { item: /^(shark|swordfish)$/i, label: 'Shark or Swordfish', count: 10 },
     ],

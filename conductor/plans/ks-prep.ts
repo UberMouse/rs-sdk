@@ -1,6 +1,7 @@
 // Knight's Sword prep: 2 Iron bars + a Redberry pie. Smithing 1 -> 15 on 18 bronze bars (Rimmington tin + copper, Falador furnace),
 // then Rimmington iron/clay/containers, Port Sarim flour + redberries (Wydin), iron bars at the Falador furnace,
 // a pie dish at the Barbarian Village wheel, dough, pie shell, uncooked pie, cooked on a Falador range.
+import { PICKAXE } from '@conductor/lib/intents';
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
 import { buy, combine, interactUse, one, walk } from '@conductor/plans/lib/phases';
@@ -45,7 +46,7 @@ export default definePlan({
     // The pickaxe mines the tin, copper, clay and iron; the coins buy the bucket or jug, flour and redberries; the food is for
     // the walk in from Seers' Village over the White Wolf Mountain pass (Ice warriors, wolves).
     kit: [
-        { item: /pickaxe$/i, label: 'pickaxe' },
+        { item: PICKAXE },
         { item: 'Coins', count: 100 },
         { item: /^(shark|swordfish)$/i, label: 'Shark or Swordfish', count: 8 },
     ],

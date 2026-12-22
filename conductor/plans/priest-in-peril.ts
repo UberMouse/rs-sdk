@@ -14,6 +14,7 @@
 //   * Stage 61: Drezel's last line ("I will keep it equipped whenever I fight werewolves") stays in the client's
 //     dialog history (10 pages), and the barrier only passes at 61, landing on the Morytania side (3423,3485).
 // Needs: Rune Mysteries done (essence teleport), a Pot, a pickaxe, 2+ coins, melee gear (combat ~50) and food.
+import { PICKAXE, tiers } from '@conductor/lib/intents';
 import type { PlanView } from '@conductor/lib/plan';
 import { at, one } from '@conductor/plans/lib/phases';
 import { progressFlags } from '@conductor/plans/lib/quest-plan';
@@ -62,7 +63,7 @@ import {
 import { idCount, px, pz } from '@conductor/plans/lib/view';
 import bank from '@conductor/tasks/bank';
 import essenceMine from '@conductor/tasks/essence-mine';
-import mining, { PICKAXE_LEVELS } from '@conductor/tasks/mining';
+import mining from '@conductor/tasks/mining';
 
 const ID = 'priestperil';
 const FOOD = ['Lobster', 'Swordfish', 'Tuna', 'Salmon', 'Trout', 'Cooked meat', 'Bread'];
@@ -74,7 +75,6 @@ const MET8 = [...MET6, 'quest:priestperil>=8'];
 const BUCKET = 1925;
 const MURKY = 2953;
 const BLESSED = 2954;
-const PICKAXES = Object.keys(PICKAXE_LEVELS).map(tier => `${tier} pickaxe`);
 
 const dungeon = posZ.gt(9000);
 const inMine = (v: PlanView) => px(v) >= 2880 && px(v) < 2944 && pz(v) >= 4800 && pz(v) < 4864;
@@ -104,7 +104,7 @@ const packLost = all(
     not(written(ID, /head downstairs to the monument|fifty rune essence/)),
 );
 const late = all(started(ID), pot.none, not(packLost));
-const noPickaxe: Cond = v => v.inv(/pickaxe$/i) === 0;
+const noPickaxe: Cond = v => v.held(PICKAXE) === 0;
 /** One or two free slots short of the 25 an essence trip needs. */
 const twoShort: Cond = v => v.free >= 23 && v.free < 25;
 const talked61 = saidLine(/keep it equipped whenever I fight werewolves/i);
@@ -155,7 +155,7 @@ export default questSteps(ID, {
         'no Bucket before the quest starts': any(begun(ID), plain.none),
     },
     // Start-only: the essence trips and the shop use them up or swap them once the quest has started.
-    needs: [{ item: 'Pot' }, { item: /pickaxe$/i, label: 'pickaxe' }, { item: 'Coins', count: 2 }],
+    needs: [{ item: 'Pot' }, { item: PICKAXE }, { item: 'Coins', count: 2 }],
     needsUnless: begun(ID),
     steps: [
         readJournal(ID, 'roald-start'),
@@ -164,7 +164,7 @@ export default questSteps(ID, {
             undefined,
             [
                 ['Pot', 1],
-                ['Bronze pickaxe', 1],
+                [PICKAXE, 1],
                 ['Coins', 300],
                 ['Swordfish', 10],
             ],
@@ -185,7 +185,7 @@ export default questSteps(ID, {
                 deposit: [{ item: 'Swordfish', count: 7 }],
                 // Of the teleport runes only Varrock's: 50 essence already takes a third trip with three slots gone.
                 depositAllExcept: [
-                    ...PICKAXES,
+                    ...tiers(PICKAXE),
                     'Swordfish',
                     'Coins',
                     'Pot',
