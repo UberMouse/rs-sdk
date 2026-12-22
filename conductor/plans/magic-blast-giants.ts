@@ -20,6 +20,8 @@ const MIN_FOOD = 4;
 const LEAVE_FOOD = 1;
 // A part fill fails the task, and the next selection skips a failed `continue` phase: one that leaves too few runes
 // to cast usually ends the plan at once. This only bounds part fills spread over turns (enough to cast, short later).
+const PROTECT = 'Protect from Melee' as const;
+const PROTECT_LEVEL = 43;
 const RUNE_FAILS = 10;
 // The combat task fails after CASTS_PER_TARGET_LIMIT casts at one target, which splashes on a level-28 giant reach at
 // low Magic in metal armour: the phase is run again, not skipped (skipped, no other phase applies and the plan ends).
@@ -61,6 +63,12 @@ const fighting = {
     buryBones: true,
     area: giants,
 } as const;
+/**
+ * From Prayer 43 the giants' blows are all turned (they only hit in melee), flicked at no points: an account with the
+ * opening's Defence 1 and 32 Hitpoints otherwise runs out of food and walks out to restock.
+ */
+const protect = (v: PlanView) =>
+    v.level('Prayer') >= PROTECT_LEVEL ? { prayers: [PROTECT], flick: PROTECT } : ({} as const);
 const canCast = (v: PlanView) =>
     !trained(v) && ready(v) && v.inv('Staff of air') === 0 && foodN(v) >= MIN_FOOD && below(v);
 const lowFood = (v: PlanView) => foodN(v) <= LEAVE_FOOD;
@@ -79,28 +87,20 @@ export default definePlan({
     phases: [
         // Wielded on the surface: the giants attack a low-level bot on arrival and `interact` refuses in combat.
         itemOp('wield-staff', '^Staff of air$', '^wield', v => v.inv('Staff of air') > 0 && v.free >= 1),
-        phase(
-            combat,
-            { ...fighting, spell: 'Wind Strike' },
-            {
-                name: 'strike',
-                when: v => striking(v) && canCast(v),
-                until: v => !striking(v) || lowFood(v),
-                onFail: 'retry',
-                maxFails: COMBAT_FAILS,
-            },
-        ),
-        phase(
-            combat,
-            { ...fighting, spell: 'Wind Blast' },
-            {
-                name: 'cast',
-                when: v => !striking(v) && canCast(v),
-                until: v => trained(v) || lowFood(v),
-                onFail: 'retry',
-                maxFails: COMBAT_FAILS,
-            },
-        ),
+        phase(combat, (v: PlanView) => ({ ...fighting, ...protect(v), spell: 'Wind Strike' as const }), {
+            name: 'strike',
+            when: v => striking(v) && canCast(v),
+            until: v => !striking(v) || lowFood(v),
+            onFail: 'retry',
+            maxFails: COMBAT_FAILS,
+        }),
+        phase(combat, (v: PlanView) => ({ ...fighting, ...protect(v), spell: 'Wind Blast' as const }), {
+            name: 'cast',
+            when: v => !striking(v) && canCast(v),
+            until: v => trained(v) || lowFood(v),
+            onFail: 'retry',
+            maxFails: COMBAT_FAILS,
+        }),
         // The giants attack on sight and only a fleeing travel starts in combat: with too little food or runes to fight
         // on, get out before a bank or shop phase is chosen among them. Retried: skipped, one of those would be.
         flee(
