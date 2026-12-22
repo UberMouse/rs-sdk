@@ -36,7 +36,8 @@ for (const text of read('**/*.npc')) {
 }
 
 /** Ops that can close the chat while a script has more to say, or leave something behind that opens one. */
-const CLOSERS = /\b(if_close|p_stopaction|if_openmain\w*|npc_queue|softtimer|settimer)\b|queue\*?\(/;
+const CLOSERS =
+    /\b(if_close|p_stopaction|p_clearpendingaction|p_op(npc|loc|obj|player)t?|if_openmain\w*|if_openside\w*|npc_queue|softtimer|settimer)\b|queue\*?\(/;
 
 /** The blocks `body` jumps to, calls or queues. */
 function* reached(body: string): Iterable<string> {
