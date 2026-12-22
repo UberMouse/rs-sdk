@@ -71,6 +71,11 @@ Coins (`test/routes-ironman-ledger.test.ts` holds the sum): the legs after the y
 
 The chop: an Adamant axe succeeds 38/256 a 4-tick roll at 99, so 27 ticks a log (measured 28.3 with walking and all-down waits), not 20 (that is `tick3`, the 3-tick beat). The next tree is already clicked on the tick the last one falls.
 
+Measured on a worker from scenario saves (conductor4w7, 200 ms tick-end): the axe and nature errand (`yew-kit`, from
+Port Sarim, with a smoke-only step through the locked castle door) 820 ticks; `fletch-70` from Fletching 69 241; the
+yews' end from Fletching 98, 3,857 ticks for 88 bows (43.8 a bow); `entrana-buckets` 416; from a Crafting 80 state
+370 ticks to the pipe, then 3,709 ticks for 261,000 Crafting XP (70 XP a tick). The glass end at 98 has not been run.
+
 ### Part III: coins and kit
 
 | # | Leg | M | T | R | Basis |
