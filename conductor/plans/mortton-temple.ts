@@ -10,6 +10,7 @@
 //     comes back one in 10 ticks: 8 sets a trip cost some 300 coins each, 12 some 360, for the ticks of a visit less.
 // The stage is read from the quest's journal, everything else from what is held or seen, so a restart goes on. A death
 // goes back for coins and Ashes; one that loses the serum before Razmire is cured for good needs a banked Tarromin.
+import { AXE, type ItemSpec } from '@conductor/lib/intents';
 import { phase, type PlanView } from '@conductor/lib/plan';
 import { inFight } from '@conductor/lib/interrupts';
 import { exactName } from '@conductor/lib/items';
@@ -253,7 +254,7 @@ const serumDue = all(
     ),
 );
 /** The bank may hold some: not looked at yet, or seen there. */
-const banked = (v: PlanView, item: string) => (v.bank(item) ?? 1) > 0;
+const banked = (v: PlanView, item: ItemSpec) => (v.bank(item) ?? 1) > 0;
 const hammerCoins = (v: PlanView) => (v.inv(HAMMER) > 0 ? 0 : HAMMER_PRICE);
 /** For all that is left: the hammer if it is gone, the sets, and the oil and vials. The rest stays banked for later legs. */
 export const coinsWanted = (v: PlanView) =>
@@ -265,9 +266,6 @@ const coinsDue: Cond = v =>
 // ---- Ashes of the bot's own fires, for an account with none: they lie 100 ticks, from 100-200 ticks after the light ----
 /** Two serums' Ashes, and a log kept for the pyre. */
 const FIRE_LOGS = 3;
-const AXE = / axe$/i;
-/** Axes the kit fetches: any other is not looked for in the bank. */
-const BANK_AXES = ['Steel axe', 'Adamant axe'];
 const BURN = 'burn-for-ashes';
 const litTile = (v: PlanView, at: string) => `lit-${v.runs(BURN)}-${at}`;
 const thisFire = (v: PlanView, what: 'lit' | 'picked' | 'burnt-out') => `${what}-${v.runs(BURN)}`;
@@ -278,15 +276,11 @@ const ownAshes = (v: PlanView) =>
     v.state.groundItems.filter(g => g.name === 'Ashes' && v.count(litTile(v, `${g.x},${g.z}`)) > 0);
 /** A Tinderbox, and Logs to burn beside the pyre's or an axe for them. */
 const canBurn = (tinderbox: number, held: number, axes: number) => tinderbox > 0 && (axes > 0 || held >= 2);
-const burnsHere: Cond = v => canBurn(v.inv('Tinderbox'), v.inv('Logs'), v.inv(AXE));
-const total = (v: PlanView, item: string, unread: number) => v.inv(item) + (v.bank(item) ?? unread);
+const burnsHere: Cond = v => canBurn(v.inv('Tinderbox'), v.inv('Logs'), v.held(AXE));
+const total = (v: PlanView, item: ItemSpec, unread: number) => v.inv(item) + (v.bank(item) ?? unread);
 /** The bank counted in; `unread` is what a bank not seen yet is taken to hold of each. */
 const burnsWithBank = (v: PlanView, unread: number) =>
-    canBurn(
-        total(v, 'Tinderbox', unread),
-        total(v, 'Logs', unread),
-        v.inv(AXE) + BANK_AXES.reduce((n, a) => n + (v.bank(a) ?? unread), 0),
-    );
+    canBurn(total(v, 'Tinderbox', unread), total(v, 'Logs', unread), v.held(AXE) + (v.bank(AXE) ?? unread));
 const ashesDue = all(
     serumDue,
     ashes.none,
@@ -318,8 +312,8 @@ const riteDue = all(
             not(onPyre),
             logs.none,
             '!Pyre logs',
-            v => v.inv(AXE) === 0,
-            v => ['Logs', ...BANK_AXES].some(i => banked(v, i)),
+            v => v.held(AXE) === 0,
+            v => ['Logs', AXE].some(i => banked(v, i)),
         ),
     ),
 );
@@ -412,14 +406,13 @@ const surplusFish = (v: PlanView) => {
 const dropAll = (v: PlanView, names: string[]) => ({
     drop: names.map(i => ({ item: exactName(i).source, count: v.inv(i) })),
 });
-const heldAxes = (v: PlanView) => v.state.inventory.filter(i => AXE.test(i.name)).map(i => i.name);
 const QUEST_KIT = [
     topUp('Ashes', 2),
     // For a death that lost the serum: the table gives its Tarromin once.
     topUp('Tarromin', 1),
     topUp('Tinderbox', 1),
     topUp('Logs', FIRE_LOGS),
-    ...BANK_AXES.map(a => topUp(a, 1)),
+    AXE,
     topUp('Swordfish', 4),
 ];
 const CANIFIS = place('bank:canifis-bank').area(3);
@@ -428,7 +421,7 @@ const KEEP = [
     'Ashes',
     'Logs',
     'Tinderbox',
-    ...BANK_AXES,
+    AXE,
     'Swordfish',
     'Shark',
     'Vial',
@@ -529,7 +522,7 @@ export default questSteps(ID, {
                 bankTask,
                 v => ({
                     area: CANIFIS,
-                    depositAllExcept: [...KEEP, ...heldAxes(v)],
+                    depositAllExcept: KEEP,
                     withdraw: [topUp('Coins', coinsWanted(v)), ...(settled(v) ? [] : QUEST_KIT)],
                 }),
                 {
@@ -537,7 +530,7 @@ export default questSteps(ID, {
                     // for the lint, which does not read withdrawals made at run time
                     obtains: ['Coins', 'Tinderbox'],
                     when: v => c.stage.every(x => x(v)) && kitDue(v),
-                    optionalItems: ['Coins', 'Ashes', 'Tarromin', 'Tinderbox', 'Logs', ...BANK_AXES, 'Swordfish'],
+                    optionalItems: ['Coins', 'Ashes', 'Tarromin', 'Tinderbox', 'Logs', 'Swordfish'],
                     onFail: 'continue',
                     maxFails: 4,
                 },
@@ -615,7 +608,7 @@ export default questSteps(ID, {
             'Dead tree',
             'Chop down',
             [3490, 3295, 5],
-            [ashesDue, 'Tinderbox', logs.lt(FIRE_LOGS), inv(AXE).some],
+            [ashesDue, 'Tinderbox', logs.lt(FIRE_LOGS), v => v.held(AXE) > 0],
             { expect: 'you get some logs' },
         ),
         raw(c =>
@@ -728,7 +721,7 @@ export default questSteps(ID, {
             'Dead tree',
             'Chop down',
             [3490, 3295, 5],
-            [any(building, cremating), logs.none, '!Pyre logs', inv(/ axe$/i).some, not(pyreLaid), not(pyreReady)],
+            [any(building, cremating), logs.none, '!Pyre logs', v => v.held(AXE) > 0, not(pyreLaid), not(pyreReady)],
             { expect: 'you get some logs' },
         ),
 

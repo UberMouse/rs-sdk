@@ -3,6 +3,7 @@
 // members (`v.x`, `v.within`, `v.said`, `v.lastDone`), whose edge cases differ; a partial PlanView mock with no
 // `x` or `floor` still works. Where two plans' variants differ, each has its own name. No coordinate argument has a
 // default: pass the floor where the plan's variant defaulted it (`near(v, x, z, r, 0)`).
+import type { ItemSpec } from '@conductor/lib/intents';
 import { inFight } from '@conductor/lib/interrupts';
 import { DRAGON_WEAPONS } from '@conductor/lib/melee-weapon';
 import type { PlanView } from '@conductor/lib/plan';
@@ -39,7 +40,7 @@ export const nearSpot = (v: PlanView, c: { x: number; z: number }, r: number, le
 };
 
 /** At least one in the pack, `item` as `v.inv` takes it. */
-export const has = (v: PlanView, item: string | RegExp) => v.inv(item) > 0;
+export const has = (v: PlanView, item: ItemSpec) => v.inv(item) > 0;
 /** An item of that obj id in the pack. */
 export const hasId = (v: PlanView, id: number) => v.state.inventory.some(i => i.id === id);
 /** Items in the pack whose name `re` matches, a stack counted as its size. */

@@ -7,6 +7,7 @@
 // sell what the coins reach and willow longbows (plans/fletch-99.ts) make up the rest, as they do when a shop is short.
 // Feathers missing from the bank are bought at the Fishing Guild (Fishing 68).
 // The counts are worked out from the XP still to go and what the pack holds, so a restart carries on.
+import { AXE, tiers } from '@conductor/lib/intents';
 import { definePlan, phase, type Phase, type PlanView } from '@conductor/lib/plan';
 import { xpForLevel } from '@conductor/lib/xp';
 import { fletchTo } from '@conductor/plans/fletch-99';
@@ -26,7 +27,6 @@ const SHAFT = 'Arrow shaft';
 const HEADLESS = 'Headless arrow';
 const FEATHER = 'Feather';
 const LOGS = 'Logs';
-const AXE = /^(bronze|iron|steel|black|mithril|adamant|rune) axe$/i;
 
 /** XP a finished arrow still gives, by how far its parts have got (skill_fletching's dbrows, at 25x). */
 const TIP_XP = { steel: 125, mithril: 187.5 };
@@ -46,13 +46,7 @@ const SMALL_LOAD = 4;
 const WILLOW_LEVEL = 40;
 const KEEP = [
     'Knife',
-    'Bronze axe',
-    'Iron axe',
-    'Steel axe',
-    'Black axe',
-    'Mithril axe',
-    'Adamant axe',
-    'Rune axe',
+    ...tiers(AXE),
     'Coins',
     FEATHER,
     LOGS,
@@ -143,7 +137,7 @@ export default definePlan({
     name: 'fletch-arrows',
     description: `Fletching to ${TARGET} on arrows: Seers logs, Hickton's Steel and Mithril arrowtips, ${STEEL_ARROWS} Steel arrows banked for later`,
     until: v => !below(v),
-    kit: [{ item: AXE, label: 'axe' }, { item: 'Knife' }],
+    kit: [{ item: AXE }, { item: 'Knife' }],
     progress: v =>
         [xpOf(v, 'Fletching'), v.inv('Coins'), v.inv(LOGS), v.inv(SHAFT), v.inv(HEADLESS), arrows(v).tips].join('|'),
     phases: [

@@ -1,4 +1,5 @@
 // A Magic shortbow (Ranged 50, the best bow the Ranged block can shoot) from one Magic log: chop it at Seers, cut it, string it from the banked Bow strings.
+import { AXE } from '@conductor/lib/intents';
 import { definePlan, phase } from '@conductor/lib/plan';
 import type { PlanView } from '@conductor/lib/plan';
 import bank from '@conductor/tasks/bank';
@@ -7,8 +8,6 @@ import woodcutting from '@conductor/tasks/woodcutting';
 
 const UNSTRUNG_MAGIC_SHORTBOW = 72;
 const SEERS_BANK = { x: 2726, z: 3495, radius: 3, level: 0 };
-/** Best first. fm-wc-99 banks a Steel one only when it bought it; yew-kit's is Adamant. */
-const AXES = ['Rune', 'Adamant', 'Mithril', 'Black', 'Steel', 'Iron', 'Bronze'].map(tier => `${tier} axe`);
 const unstrung = (v: PlanView) =>
     v.state.inventory.filter(i => i.id === UNSTRUNG_MAGIC_SHORTBOW).reduce((n, i) => n + i.count, 0);
 /** The bow is made once it is held strung: `held` skips the unstrung bow that shares its name. */
@@ -22,7 +21,7 @@ export default definePlan({
         'woodcutting 75+': v => v.level('woodcutting') >= 75,
     },
     // The `kit` phase fetches all three: named here so a bank without one ends the plan saying so.
-    bankNeeds: [{ item: 'Knife' }, { item: /^(?!broken ).* axe$/i, label: 'axe' }, { item: 'Bow string' }],
+    bankNeeds: [{ item: 'Knife' }, { item: AXE }, { item: 'Bow string' }],
     needsUnless: v => strungBow(v) > 0,
     until: v => strungBow(v) > 0,
     phases: [
@@ -38,12 +37,8 @@ export default definePlan({
             bank,
             {
                 area: SEERS_BANK,
-                depositAllExcept: ['Knife', 'Bow string', ...AXES, 'Dusty key'],
-                withdraw: [
-                    { item: 'Knife', count: 1, upTo: true },
-                    { item: 'Bow string', count: 1, upTo: true },
-                    ...AXES.map(item => ({ item, count: 1, upTo: true, fillTo: { items: AXES, count: 1 } })),
-                ],
+                depositAllExcept: ['Knife', 'Bow string', AXE, 'Dusty key'],
+                withdraw: [{ item: 'Knife', count: 1, upTo: true }, { item: 'Bow string', count: 1, upTo: true }, AXE],
             },
             {
                 name: 'kit',

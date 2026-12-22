@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { PlanView } from '../../lib/plan';
 import plan from '../../plans/fly-85';
+import { countOf, withIntents } from '../stock';
 
 const view = (o: {
     fishing?: number;
@@ -11,11 +12,7 @@ const view = (o: {
     bank?: Record<string, number>;
 }): PlanView => {
     const inv = o.inv ?? {};
-    const count = (n: string | RegExp) =>
-        Object.entries(inv).reduce(
-            (s, [k, c]) => s + (typeof n === 'string' ? (k === n ? c : 0) : n.test(k) ? c : 0),
-            0,
-        );
+    const count = countOf(inv);
     return {
         x: o.x ?? 3239,
         z: 3245,
@@ -24,8 +21,9 @@ const view = (o: {
         state: { player: { worldX: o.x ?? 3239, worldZ: 3245 } },
         level: (s: string) => (s === 'Fishing' ? (o.fishing ?? 1) : (o.cooking ?? 1)),
         inv: count,
+        held: count,
         worn: () => 0,
-        bank: (n: string) => o.bank?.[n],
+        bank: withIntents(n => o.bank?.[n]),
         runs: () => 0,
         count: () => 0,
         within: () => false,

@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { QuestFacts } from '../../../wiki/world/quest-facts/types';
+import type { ItemSpec } from '../../lib/intents';
 import type { PlanView } from '../../lib/plan';
 import { MAX_XP } from '../../lib/xp';
 import plan, {
@@ -14,6 +15,7 @@ import plan, {
     tripSets,
     XP_PER_SET,
 } from '../../plans/mortton-temple';
+import { countOf } from '../stock';
 
 const FACTS = JSON.parse(
     readFileSync(join(import.meta.dir, '../../../wiki/quest-facts/mortton.json'), 'utf8'),
@@ -27,6 +29,7 @@ interface Setup {
     stage?: string;
     done?: boolean;
     pack?: Record<string, number>;
+    worn?: Record<string, number>;
     bank?: Record<string, number>;
     at?: readonly [number, number];
     npcs?: string[];
@@ -38,17 +41,16 @@ interface Setup {
     xp?: number;
 }
 const TOWN = [3490, 3290] as const;
-const matches = (n: string | RegExp, k: string) =>
-    typeof n === 'string' ? k.toLowerCase() === n.toLowerCase() : n.test(k);
 const view = (s: Setup = {}): PlanView => {
     const { stage = 'mortton_read_diary', done = false, pack = {}, bank, at = TOWN, npcs = [], locs = [] } = s;
-    const count = (n: string | RegExp) => Object.entries(pack).reduce((a, [k, c]) => a + (matches(n, k) ? c : 0), 0);
+    const count = countOf(pack);
+    const worn = countOf(s.worn ?? {});
     const xp = s.xp ?? 115_881;
     return {
         inv: count,
-        held: count,
-        worn: () => 0,
-        bank: bank ? (n: string) => bank[n] ?? 0 : () => undefined,
+        held: (i: ItemSpec) => count(i) + worn(i),
+        worn,
+        bank: bank ? countOf(bank) : () => undefined,
         coins: pack.Coins ?? 0,
         quest: () => (done ? 'done' : 'started'),
         questStarted: () => !done,
@@ -341,7 +343,7 @@ describe('mortton-temple: after a death', () => {
         expect(next({ done: true, pack: spare, bank: {}, counts: { 'razmire-sick': 1 } })).not.toBe('shed');
     });
     test('any axe held stays held', () => {
-        expect(kitOf({ pack: { 'Rune axe': 1 } }).depositAllExcept).toContain('Rune axe');
+        expect(kitOf({ pack: { 'Rune axe': 1 } }).depositAllExcept).toContainEqual({ best: 'axe' });
     });
     test('Ashes that could not be taken are tried again', () => {
         const counts = { 'lit-1': 1, 'lit-1-3490,3290': 1 };
@@ -372,6 +374,8 @@ describe('mortton-temple: no Ashes, held or banked', () => {
         expect([count(3), count(2), count(20)]).toEqual([2, 1, 2]);
         const axe = { Coins: MORTTON_COINS, Tinderbox: 1, 'Adamant axe': 1 };
         expect(next({ pack: axe, bank: EMPTY })).toBe('chop-fire-logs');
+        const worn = { Coins: MORTTON_COINS, Tinderbox: 1 };
+        expect(next({ pack: worn, worn: { 'Adamant axe': 1 }, bank: { 'Adamant axe': 1 } })).toBe('chop-fire-logs');
     });
     test('fetches vial and Tarromin while they burn, then waits for both fires and brews', () => {
         const pack = { ...start, Logs: 1 };

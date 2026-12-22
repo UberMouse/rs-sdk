@@ -10,13 +10,14 @@
 // after the light, for anyone and with no owner (firemaking.rs2 `obj_addall`), so only the tiles the last burn lit are swept.
 // Measured on 18 lines of c5time5 (2026-12-22): 16-18 of 25 lie at once 100 to 175 ticks into the next chop, all seen from
 // the willows. So the chop breaks off once for them.
+import type { Intent } from '@conductor/lib/intents';
 import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
 import type { TaskResult } from '@conductor/lib/task';
 import { bankAt, buy, upTo, walk } from '@conductor/plans/lib/phases';
 import { BEAT_KEEP, getKnife } from '@conductor/plans/lib/tick3';
-import { beatLogs } from '@conductor/plans/lib/tick3-logs';
+import { beatLogs, hasAxe } from '@conductor/plans/lib/tick3-logs';
 import { nearSpot } from '@conductor/plans/lib/view';
 import firemaking from '@conductor/tasks/firemaking';
 import bank from '@conductor/tasks/bank';
@@ -25,8 +26,10 @@ import woodcutting from '@conductor/tasks/woodcutting';
 
 const nearLumb = (v: PlanView) => nearSpot(v, { x: 3215, z: 3230 }, 45);
 const nearDraynor = (v: PlanView) => nearSpot(v, { x: 3090, z: 3240 }, 30);
-const hasAxe = (v: { inv(i: RegExp): number }) => v.inv(/^(?!broken ).* axe$/i) > 0;
-const kit = (v: { inv(i: RegExp): number }) => hasAxe(v) && v.inv(/^tinderbox$/i) > 0;
+/** Worth a trip to the bank or to Bob. */
+const GOOD_AXE: Intent = { best: 'axe', where: { tier: { min: 6 } } };
+const SEERS_AXE: Intent = { best: 'axe', where: { tier: { min: 31 } } };
+const kit = (v: PlanView) => hasAxe(v) && v.inv(/^tinderbox$/i) > 0;
 
 const ASHES = 'Ashes';
 /** Ashes banked: about what the goutweed Tarromin takes (70 to 90), less what Slayer's demons drop. */
@@ -90,7 +93,7 @@ const SEERS: Site = {
     // of them while 7 slots were free. At the end of the next burn 6 to 15 of the burn before lie on its line.
     sweepsPreviousBurn: true,
 };
-const adamant = (v: PlanView) => v.inv('Adamant axe') + v.worn('Adamant axe') > 0;
+const adamant = (v: PlanView) => v.held(SEERS_AXE) > 0;
 const site = (v: PlanView) => (adamant(v) ? SEERS : DRAYNOR);
 /** The count that marks a tile the `run`th burn lit. */
 const litMark = (run: number, tile: string) => `lit-${run}-${tile}`;
@@ -137,18 +140,12 @@ export default definePlan({
             'bank-start',
             undefined,
             {
-                keep: ['Coins', ...TELEPORT_KIT, ...BEAT_KEEP, 'Adamant axe'],
-                take: [
-                    upTo('Adamant axe', 1),
-                    upTo('Steel axe', 1),
-                    upTo('Tinderbox', 1),
-                    upTo('Coins', 201),
-                    upTo('Knife', 1),
-                ],
+                keep: ['Coins', ...TELEPORT_KIT, ...BEAT_KEEP, GOOD_AXE],
+                take: [GOOD_AXE, upTo('Tinderbox', 1), upTo('Coins', 201), upTo('Knife', 1)],
             },
             // a banked Adamant axe is worth the visit to an account that holds another kit
-            v => v.runs('bank-start') === 0 && (!kit(v) || (!adamant(v) && (v.bank('Adamant axe') ?? 0) > 0)),
-            { optionalItems: ['Adamant axe', 'Steel axe', 'Tinderbox', 'Coins', 'Knife'] },
+            v => v.runs('bank-start') === 0 && (!kit(v) || (!adamant(v) && (v.bank(SEERS_AXE) ?? 0) > 0)),
+            { optionalItems: ['Tinderbox', 'Coins', 'Knife'] },
         ),
         buy(
             'buy-axe',

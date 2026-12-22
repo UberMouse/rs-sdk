@@ -12,6 +12,8 @@ import grailPrep from '../plans/grail-prep';
 import { MORTTON_COINS } from '../plans/mortton-temple';
 import { REPO_ROOT } from '../lib/env';
 import { routeView, taskLegPlan, type LegSpec } from '../lib/route';
+import { type Able, type Intent, isIntent, pattern, toTake } from '../lib/intents';
+import { countOf } from './stock';
 import type { BotWorldState } from '../../sdk/types';
 import type { PlanDef, Phase } from '../lib/plan';
 import { simulate } from './simulate';
@@ -69,8 +71,8 @@ function build(s: Start, h: Held, quests: readonly string[], begun: readonly str
 
 const view = (state: BotWorldState, h: Held) => routeView(state, new Map(h.bank.map(([n, c]) => [n, c])));
 
-const matches = (pattern: unknown, name: string) =>
-    pattern instanceof RegExp ? pattern.test(name) : new RegExp(String(pattern), 'i').test(name);
+const matches = (spec: unknown, name: string) =>
+    spec instanceof RegExp ? spec.test(name) : new RegExp(String(spec), 'i').test(name);
 const anchored = (item: unknown, name: string) =>
     typeof item === 'string' && !/[\\^$[(]/.test(item)
         ? item.toLowerCase() === name.toLowerCase()
@@ -93,20 +95,41 @@ const add = (to: Stack[], items: Stack[]): Stack[] =>
     );
 
 type Params = {
-    depositAllExcept?: string[];
-    withdraw?: { item: string; count?: number; upTo?: boolean; fillTo?: { items: string[]; count: number } }[];
+    depositAllExcept?: (string | Intent)[];
+    withdraw?: (
+        | Intent
+        | { item: string; count?: number; upTo?: boolean; fillTo?: { items: string[]; count: number } }
+    )[];
     unequip?: unknown;
     wear?: string[];
     items?: string[];
 };
 
 /** What the phase does to the account, or undefined for a phase the walk cannot follow (it ends there). */
-function apply(phase: Phase, params: Params, h: Held): Held | undefined {
+function apply(phase: Phase, params: Params, h: Held, who: Able): Held | undefined {
     if (phase.task.name === 'bank') {
         const kept = params.depositAllExcept;
-        const goes = kept ? h.pack.filter(s => !kept.some(k => anchored(k, s[0]))) : [];
+        const goes = kept
+            ? h.pack.filter(s => !kept.some(k => (isIntent(k) ? pattern(k).test(s[0]) : anchored(k, s[0]))))
+            : [];
         let next: Held = { ...h, pack: h.pack.filter(s => !goes.includes(s)), bank: add(h.bank, goes) };
         for (const e of params.withdraw ?? []) {
+            if (isIntent(e)) {
+                const count = (stacks: Stack[]) => countOf(Object.fromEntries(stacks.map(s => [s[0], s[1]])));
+                const best = toTake(e, { ...who, held: count([...next.pack, ...next.worn]), bank: count(next.bank) });
+                if (best === undefined) continue;
+                const worse = next.pack.filter(s => pattern(e).test(s[0]));
+                const [bank, got] = take(add(next.bank, worse), best, 1);
+                next = {
+                    ...next,
+                    bank,
+                    pack: add(
+                        next.pack.filter(s => !worse.includes(s)),
+                        got,
+                    ),
+                };
+                continue;
+            }
             // an `upTo` withdrawal stops at a full pack; a stack takes one slot
             const room = 28 - slots(next.pack);
             const stack = next.bank.find(b => anchored(e.item, b[0]))?.[3] === true;
@@ -163,7 +186,7 @@ async function walk(
         });
         if (r.result.reason.startsWith('preflight: ')) return `${phase.name}: ${r.result.reason}`;
         ran.push(phase.name);
-        const next = apply(phase, params, h);
+        const next = apply(phase, params, h, fresh);
         if (!next || JSON.stringify(next) === JSON.stringify(h)) return undefined;
         h = next;
     }
@@ -196,7 +219,8 @@ test('no leg stalls on its first phases from what the leg before really left', a
                 if (stall) stalls.push(`${leg.name}/${spec.name}: ${stall}`);
                 // what follows a prep starts where it left off: a bank or travel prep's move is known, a plan prep's
                 // (waterfall-armour) is not, so the leg's walk ends there
-                if (spec.task?.name === 'bank') h = apply(plan.phases[0]!, spec.params as Params, h) ?? h;
+                if (spec.task?.name === 'bank')
+                    h = apply(plan.phases[0]!, spec.params as Params, h, view(build(s, h, quests), h)) ?? h;
                 else if (spec.task?.name === 'travel') {
                     const { to } = spec.params as { to: { x: number; z: number; level?: number } };
                     h = { ...h, at: [to.x, to.z, to.level ?? 0] };
@@ -220,9 +244,9 @@ describe("the temple's kit from a real account without Ashes", async () => {
     const s = STARTS['nature-spirit']!;
     const gear = leg('nature-spirit').prep!.find(p => p.name === 'quest-gear')!;
     const { bank } = s;
-    const packed = apply(taskLegPlan(gear).phases[0]!, gear.params as Params, { ...s, bank })!;
-    const count = (name: string) => packed.pack.find(p => p[0] === name)?.[1] ?? 0;
     const on = (h: Held, quests: string[] = []) => view(build(s, h, quests), h);
+    const packed = apply(taskLegPlan(gear).phases[0]!, gear.params as Params, { ...s, bank }, on(s))!;
+    const count = (name: string) => packed.pack.find(p => p[0] === name)?.[1] ?? 0;
 
     test("nature-spirit's bank stop packs the coins, the Tinderbox and Logs to burn, with room for the quest", () => {
         expect(['Coins', 'Ashes', 'Tinderbox', 'Logs'].map(count)).toEqual([MORTTON_COINS, 0, 1, 3]);
@@ -233,10 +257,15 @@ describe("the temple's kit from a real account without Ashes", async () => {
         expect(gear.until(on({ ...s, bank }))).toBe(false);
     });
     test('with Ashes banked it packs two and one Log for the pyre, in the same three slots', () => {
-        const h = apply(taskLegPlan(gear).phases[0]!, gear.params as Params, {
-            ...s,
-            bank: add(bank, [['Ashes', 9, 592]]),
-        })!;
+        const h = apply(
+            taskLegPlan(gear).phases[0]!,
+            gear.params as Params,
+            {
+                ...s,
+                bank: add(bank, [['Ashes', 9, 592]]),
+            },
+            on(s),
+        )!;
         expect(['Ashes', 'Logs'].map(n => h.pack.find(p => p[0] === n)?.[1])).toEqual([2, 1]);
         expect(slots(h.pack)).toBe(slots(packed.pack));
     });

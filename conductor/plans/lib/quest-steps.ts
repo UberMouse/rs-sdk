@@ -3,6 +3,7 @@
 // ledger, the plan's default fails) to phases, built through the lib/phases.ts builders, so a step emits the phase its
 // builder call would. A stage condition is declared once on `stage(...)` or `ledger(...).at(...)` and ANDed, ahead of
 // the step's own `if`, into the `when` of every phase inside.
+import type { ItemSpec } from '@conductor/lib/intents';
 import { isAttacked } from '@conductor/lib/interrupts';
 import { exactName } from '@conductor/lib/items';
 import { journalReadBlocker } from '@conductor/lib/journal-memory';
@@ -115,7 +116,7 @@ const counter = (f: (v: PlanView) => number): Count => {
 /** A `Count` of any view function. */
 export const tally = counter;
 /** `v.inv(item)`: an exact name, or a pattern. */
-export const inv = (item: string | RegExp) => counter(v => v.inv(item));
+export const inv = (item: ItemSpec) => counter(v => v.inv(item));
 /** The pack items whose name `re` matches, summed (`view.count`). */
 export const stack = (re: RegExp) => counter(v => view.count(v, re));
 /** How many runs of the phase `name` have finished (`v.runs`: throws on an unknown name). */
@@ -129,11 +130,11 @@ export const posX = counter(view.px);
 export const posZ = counter(view.pz);
 
 export const held =
-    (item: string | RegExp): Cond =>
+    (item: ItemSpec): Cond =>
     v =>
         view.has(v, item);
 export const lacks =
-    (item: string | RegExp): Cond =>
+    (item: ItemSpec): Cond =>
     v =>
         !view.has(v, item);
 export const worn =

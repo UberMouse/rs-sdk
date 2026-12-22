@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import type { PlanView } from '../../lib/plan';
 import { xpForLevel } from '../../lib/xp';
 import plan, { yewAlch } from '../../plans/yew-alch';
+import { withIntents } from '../stock';
 
 interface Opts {
     bows?: number;
@@ -41,14 +42,16 @@ const view = ({
     fletchXp = 0,
 }: Opts): PlanView => {
     const names: Record<string, number> = { 'Yew logs': logs, 'Bow string': strings, 'Nature rune': natures };
+    const inv = withIntents(n => names[n] ?? extra.filter(e => e === n).length);
     return {
         state: {
             inventory: [...held(855, bows), ...held(66, unstrung), ...extra.map(name => ({ id: 0, name, count: 1 }))],
             skills: [{ name: 'Fletching', experience: fletchXp }],
             equipment: staff ? [{ name: 'Staff of fire' }] : [],
         },
-        inv: (n: string) => names[n] ?? extra.filter(e => e === n).length,
-        bank: (n: string) => bank[n],
+        inv,
+        held: inv,
+        bank: withIntents(n => bank[n]),
         coins,
         free,
         full: free === 0,
@@ -61,8 +64,6 @@ const view = ({
 const first = (v: PlanView) => plan.phases.find(p => !p.when || p.when(v))?.name;
 const params = (name: string, v: PlanView) =>
     (plan.phases.find(p => p.name === name)!.params as (v: PlanView) => Record<string, unknown>)(v);
-
-const withdrawn = (v: PlanView) => (params('bank', v).withdraw as { item: string }[]).map(w => w.item);
 
 describe('yew-alch: the trip', () => {
     test('an unworn staff is put on first', () => expect(first(view({ staff: false }))).toBe('wear-staff'));
@@ -93,6 +94,7 @@ describe('yew-alch: the trip', () => {
         const v = view({ bows: 3 });
         expect(first(v)).toBe('bank');
         expect(params('bank', v).withdraw).toEqual([
+            { best: 'axe', where: { tier: { min: 6 } } },
             { item: 'Bow string', count: 16, upTo: true },
             { item: 'Nature rune', count: 1_000_000, upTo: true },
         ]);
@@ -179,14 +181,13 @@ describe('yew-alch: the end', () => {
 
 describe('yew-alch: the axe', () => {
     test('a better one banked is swapped for the one held', () => {
-        const v = view({ extra: ['Steel axe'], bank: { 'Adamant axe': 1 } });
+        const v = view({ strings: 8, extra: ['Steel axe'], bank: { 'Adamant axe': 1 } });
         expect(first(v)).toBe('bank');
-        expect(withdrawn(v)[0]).toBe('Adamant axe');
-        expect(params('bank', v).deposit).toContainEqual({ item: 'Steel axe' });
+        expect(params('bank', v).withdraw).toContainEqual({ best: 'axe', where: { tier: { min: 6 } } });
     });
     test('not when the best is held', () => {
-        const v = view({ extra: ['Adamant axe'], bank: { 'Steel axe': 1 } });
-        expect(withdrawn(v)).not.toContain('Steel axe');
+        const v = view({ strings: 8, extra: ['Adamant axe'], bank: { 'Steel axe': 1 } });
+        expect(first(v)).toBe('chop');
     });
 });
 

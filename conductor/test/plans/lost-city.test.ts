@@ -1,6 +1,7 @@
 // lost-city on the route's start: the kit comes from the bank, and the boat leg banks the axe and every worn item (the Entrana
 // monk refuses them) before it boards; lost-city-law-rune ends only with a Law rune and the air and earth runes.
 import { describe, expect, test } from 'bun:test';
+import { type ItemSpec, pattern } from '../../lib/intents';
 import type { PlanView } from '../../lib/plan';
 import lostCity from '../../plans/lost-city';
 import lawRune from '../../plans/lost-city-law-rune';
@@ -33,8 +34,7 @@ const view = ({
             gameMessages: [],
             nearbyNpcs: [],
         },
-        inv: (item: string | RegExp) =>
-            inv.filter(h => (typeof item === 'string' ? h.toLowerCase() === item.toLowerCase() : item.test(h))).length,
+        inv: (item: ItemSpec) => inv.filter(h => pattern(item).test(h)).length,
         runs: () => 0,
         quest: () => 'started',
         x,

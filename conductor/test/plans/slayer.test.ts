@@ -61,6 +61,7 @@ import { world } from '../world';
 import vannaka, { spec as vannakaSpec } from '../../plans/slayer-vannaka';
 import turael, { spec as turaelSpec } from '../../plans/slayer-turael';
 import chaeldar, { spec as chaeldarSpec } from '../../plans/slayer-chaeldar';
+import { withIntents } from '../stock';
 
 const FISH = ['Lobster', 'Swordfish', 'Salmon', 'Trout'];
 interface Opts {
@@ -154,8 +155,9 @@ function view(o: Opts = {}): PlanView {
     return {
         slayer: task,
         combatLevel: o.combat ?? 80,
-        inv: (item: string | RegExp) => held(String(item)),
-        bank: (item: string) =>
+        inv: withIntents(held),
+        held: withIntents(n => held(n) + (o.worn ?? []).filter(w => w === n).length),
+        bank: withIntents((item: string) =>
             o.bankItems?.[item] !== undefined
                 ? o.bankItems[item]
                 : item === 'Coins' && o.bankCoins !== undefined
@@ -169,6 +171,7 @@ function view(o: Opts = {}): PlanView {
                       : item === 'Lobster'
                         ? o.bankFish
                         : 0,
+        ),
         x,
         z,
         within: (s: { x: number; z: number; radius?: number; level?: number }) =>
@@ -1341,11 +1344,9 @@ describe('the Brimhaven Dungeon: fire giants, greater demons and bronze dragons'
         expect(paramsOf(chaeldar, noCoins)).toMatchObject({ area: { x: 2655, z: 3283 } });
         const noAxe = view({ ...dock, pack: [], bankItems: { 'Bronze axe': 1 } });
         expect(chosen(chaeldar, noAxe)).toBe('restock');
-        const axes = (paramsOf(chaeldar, noAxe).withdraw as { item: string }[]).map(w => w.item);
-        expect(axes).toContain('Bronze axe');
-        expect(axes).toContain('Dragon axe');
+        expect(paramsOf(chaeldar, noAxe).withdraw).toContainEqual({ best: 'axe' });
         // The coins and the axe are kept through a restock (never deposited), not just withdrawn.
-        for (const keep of ['Coins', 'Bronze axe', 'Dragon axe'])
+        for (const keep of ['Coins', 'Bronze axe', 'Rune axe'])
             expect(paramsOf(chaeldar, noAxe).depositAllExcept).toContain(keep);
         // A bank seen with neither coins nor an axe: not gettable, so the task goes down the reroll path.
         const broke = view({ ...dock, coins: 100, pack: [], bankCoins: 0 });

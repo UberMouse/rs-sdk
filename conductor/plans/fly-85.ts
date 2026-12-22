@@ -3,6 +3,7 @@
 // the trout and salmon banked for quests; the rest of the catch is dropped. Starts in Ardougne with the opening's coins,
 // net and axe; what is missing of the last two is bought. A beat
 // costs 3 ticks a roll and a cook 3 ticks a fish; neither can run during the other (learnings/fishing.md).
+import { AXE } from '@conductor/lib/intents';
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
 import { bankAt, buy, one, upTo, walk } from '@conductor/plans/lib/phases';
@@ -31,7 +32,7 @@ const fire = { x: 3245, z: 3246, radius: 3 };
 /** The fire stands in a house: with its door shut behind a cook, no spot is reachable and the fishing only waits. */
 const inHouse = (v: PlanView) => v.x >= 3243 && v.x <= 3248 && v.z >= 3244 && v.z <= 3248;
 const draynorNet = { x: 3086, z: 3227, radius: 5 };
-const keep = ['Fly fishing rod', 'Feather', 'Coins', 'Small fishing net', ...BEAT_KEEP, 'Bronze axe'];
+const keep = ['Fly fishing rod', 'Feather', 'Coins', 'Small fishing net', ...BEAT_KEEP, AXE];
 /**
  * The stall food the opening leaves in the pack. The walk from Ardougne to Port Sarim crosses White Wolf Mountain, whose
  * wolves hit a 31 hp account with no Defence: it goes along (learnings/hazards.md).
@@ -85,14 +86,14 @@ export default definePlan({
             place('bank:ardougne-south-bank').area(3),
             {
                 keep: [...keep, ...STALL_FOOD],
-                take: [upTo('Coins', 15_000), upTo('Small fishing net', 1), upTo('Bronze axe', 1)],
+                take: [upTo('Coins', 15_000), upTo('Small fishing net', 1), AXE],
             },
             // not again for a restart that carries the lot: it would walk back over the mountain
             v =>
                 v.runs('bank-start') === 0 &&
                 v.inv('Fly fishing rod') === 0 &&
-                (v.inv('Small fishing net') === 0 || v.inv('Bronze axe') === 0 || v.inv('Coins') < SHOPPING),
-            { optionalItems: ['Small fishing net', 'Bronze axe'] },
+                (v.inv('Small fishing net') === 0 || !hasAxe(v) || v.inv('Coins') < SHOPPING),
+            { optionalItems: ['Small fishing net'] },
         ),
         buy('buy-rod', 'Gerrant', { x: 3013, z: 3225 }, one('Fly fishing rod'), v => v.inv('Fly fishing rod') === 0),
         phase(

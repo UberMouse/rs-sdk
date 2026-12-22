@@ -4,6 +4,7 @@
 // Needs Woodcutting 60, Fletching 70, Magic 55, an axe (steel to rune; the game uses the best one held), a Knife, a
 // Staff of fire, Nature runes and Bow strings in the bank. A cut bow and a strung one share a name, so both are told
 // apart by obj id, and only the strung one (855) is ever alched.
+import { type Intent, toKeep, toTake } from '@conductor/lib/intents';
 import { definePlan, levelAtLeast, phase, type PlanView } from '@conductor/lib/plan';
 import { upTo, walk, wear } from '@conductor/plans/lib/phases';
 import { idCount, wears } from '@conductor/plans/lib/view';
@@ -51,9 +52,7 @@ const BEAT_TREES = { x: 2723, z: 3487, radius: 8, partOf: 'tree:seers-village:1'
 /** The level reached and, with a bow count, that many made and alched, or nothing left to make or alch. */
 export const yewsDone = (v: PlanView, level: number, count?: number) =>
     v.level('fletching') >= level && (count === undefined || (made(v, count) && bows(v) === 0) || spent(v));
-const AXE = /^(steel|black|mithril|adamant|rune) axe$/i;
-/** Axes, best first: the game chops with the best one held, so the rest are banked. */
-const AXES = ['Rune axe', 'Adamant axe', 'Mithril axe', 'Black axe', 'Steel axe'];
+const AXE: Intent = { best: 'axe', where: { tier: { min: 6 } } };
 /** What clear-pack leaves: the kit, the bows and the coins. */
 const keptAtStart = (v: PlanView, tick3: boolean) => [
     ...(tick3 ? ['Logs'] : []),
@@ -62,13 +61,8 @@ const keptAtStart = (v: PlanView, tick3: boolean) => [
     NATURE,
     'Yew longbow',
     'Coins',
-    ...AXES.filter(a => v.inv(a) > 0).slice(0, 1),
+    toKeep(AXE, v),
 ];
-/** A banked axe better than any held or worn: an earlier plan banked it (fletch-99 keeps a Steel axe). */
-const betterAxe = (v: PlanView) => {
-    const best = AXES.findIndex(a => v.inv(a) + v.worn(a) > 0);
-    return AXES.slice(0, best === -1 ? AXES.length : best).find(a => (v.bank(a) ?? 0) > 0);
-};
 const leftovers = (v: PlanView, tick3: boolean) => v.state.inventory.some(i => !keptAtStart(v, tick3).includes(i.name));
 const strung = stringing('long bow', LOGS);
 const alch = alching([YEW_LONGBOW]);
@@ -101,7 +95,7 @@ export const yewAlch = ({ fletching: level = 99, coins, bows: count, tick3 = fal
         ...(name === 'yew-alch' && { method: 'yew-seers-longbow-alch' }),
         description: `Seers yews -> Yew longbows, strung and High Alched on the walks, to Fletching ${level}${coins ? ` or ${coins} coins` : ''}${count ? ` and ${count} bows` : ''}`,
         until: v => yewsDone(v, level, count) || (coins !== undefined && v.coins + (v.bank('Coins') ?? 0) >= coins),
-        kit: [{ item: AXE, label: 'axe' }, { item: 'Knife' }, { item: 'Staff of fire' }],
+        kit: [{ item: AXE }, { item: 'Knife' }, { item: 'Staff of fire' }],
         requires: {
             ...levelAtLeast('woodcutting', 60),
             ...levelAtLeast('fletching', 70),
@@ -113,10 +107,14 @@ export const yewAlch = ({ fletching: level = 99, coins, bows: count, tick3 = fal
             wear('wear-staff', ['Staff of fire'], v => !wears(v, /^staff of fire$/i)),
             // At a start only, before anything has run: what an earlier plan left in the pack, or a cut-off trip, would
             // take the slots the logs need. Strings and logs go back to the bank and are taken again.
-            phase(bank, v => ({ area: SEERS_BANK, depositAllExcept: keptAtStart(v, tick3) }), {
-                name: 'clear-pack',
-                when: v => (!v.last || v.last.phase === 'wear-staff') && leftovers(v, tick3),
-            }),
+            phase(
+                bank,
+                v => ({ area: SEERS_BANK, depositAllExcept: keptAtStart(v, tick3).filter(k => k !== undefined) }),
+                {
+                    name: 'clear-pack',
+                    when: v => (!v.last || v.last.phase === 'wear-staff') && leftovers(v, tick3),
+                },
+            ),
             phase(
                 spellItems,
                 { ...ALCH },
@@ -155,19 +153,17 @@ export const yewAlch = ({ fletching: level = 99, coins, bows: count, tick3 = fal
             phase(
                 bank,
                 v => {
-                    const axe = betterAxe(v);
                     // no rune to alch them with: the bows wait in the bank, for the knights' stuns
                     const store = noNatures(v) && bows(v) > 0 && unstrung(v) === 0;
                     return {
                         area: SEERS_BANK,
-                        // out of the pack the coins are safe, and a worse axe than the one taken
+                        // out of the pack the coins are safe
                         deposit: [
                             ...(store ? [{ item: 'Yew longbow' }] : []),
                             ...(v.coins > 0 ? [{ item: 'Coins' }] : []),
-                            ...AXES.filter(a => axe && v.inv(a) > 0).map(item => ({ item })),
                         ],
                         withdraw: [
-                            ...(axe ? [upTo(axe, 1)] : []),
+                            AXE,
                             upTo(
                                 STRING,
                                 Math.max(
@@ -184,11 +180,11 @@ export const yewAlch = ({ fletching: level = 99, coins, bows: count, tick3 = fal
                 },
                 {
                     name: 'bank',
-                    // a kit fetch takes the first axe it finds: swap it once the bank has been seen
+                    // an earlier plan may have banked a better axe than the one held
                     when: v =>
                         (tripOver(v) && logs(v) === 0) ||
                         (v.inv(NATURE) === 0 && v.bank(NATURE) !== 0) ||
-                        (logs(v) === 0 && !!betterAxe(v)),
+                        (logs(v) === 0 && toTake(AXE, v) !== undefined),
                     carry: [...strung, ...alch],
                 },
             ),

@@ -6,6 +6,7 @@
 // 40 -> 99: Seers willows -> Willow longbow -> strung on the run to the bank (`carry`), 12 per trip, strings from the Seers bank; when the
 // bank holds < 12 strings, a flax trip (flax until full -> strings) refills it. Slots at Seers: Knife + Steel axe + 1 log (tick3)
 // + 12 strings + 12 willow logs = 27.
+import { AXE } from '@conductor/lib/intents';
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { at, bankAt, stairs, upTo, walk } from '@conductor/plans/lib/phases';
 import { beatLogs } from '@conductor/plans/lib/tick3-logs';
@@ -22,7 +23,7 @@ const unstrung = (v: PlanView) => idCount(v, WILLOW_LONGBOW_UNSTRUNG);
 const far = (v: PlanView) => !nearSpot(v, { x: 2740, z: 3470 }, 80);
 // One plain log stays in the pack for the willows' `tick3`: every Seers bank trip deposits what there is and takes one.
 const BEAT_LOG = upTo('Logs', 1);
-const STRINGS = { keep: ['Knife', 'Steel axe'], take: [upTo('Steel axe', 1), upTo('Bow string', PAIRS), BEAT_LOG] };
+const STRINGS = { keep: ['Knife', AXE], take: [AXE, upTo('Bow string', PAIRS), BEAT_LOG] };
 
 export const fletchTo = (level: number, name: string) =>
     definePlan({
@@ -32,8 +33,7 @@ export const fletchTo = (level: number, name: string) =>
                 ? `Fletching to ${level}: Lumbridge arrow shafts to 40, then Seers willow longbows (strung, flax refills)`
                 : `Fletching to ${level}: Lumbridge arrow shafts`,
         until: v => v.level('fletching') >= level,
-        kit: [{ item: /^(bronze|iron|steel|black|mithril) axe$/i, label: 'axe' }, { item: 'Knife' }],
-        bankNeeds: [{ item: 'Steel axe' }],
+        kit: [{ item: AXE }, { item: 'Knife' }],
         requires: { 'combat level 5+': v => (v.state.player?.combatLevel ?? 0) >= 5 },
         phases: [
             stairs('descend', '^Staircase$', '^Climb-down$', at(2475, 3401, 2, 1), v => v.state.player?.level === 1),
@@ -44,7 +44,7 @@ export const fletchTo = (level: number, name: string) =>
             bankAt(
                 'get-knife',
                 SEERS_BANK,
-                { keep: ['Steel axe', 'Bow string'], take: [upTo('Knife', 1), upTo('Willow logs', PAIRS), BEAT_LOG] },
+                { keep: [AXE, 'Bow string'], take: [upTo('Knife', 1), upTo('Willow logs', PAIRS), BEAT_LOG] },
                 v => v.level('fletching') >= 40 && v.inv('Knife') === 0 && !far(v),
                 { optionalItems: ['Logs'] },
             ),
@@ -79,7 +79,7 @@ export const fletchTo = (level: number, name: string) =>
                 v =>
                     v.level('fletching') >= 40 &&
                     v.inv('Flax') === 0 &&
-                    (v.inv('Steel axe') === 0 ||
+                    (v.held(AXE) === 0 ||
                         (v.inv('Willow logs') === 0 && unstrung(v) > 0) ||
                         (v.inv('Bow string') < PAIRS &&
                             (v.runs('bank-and-fetch') === 0 ||
@@ -94,7 +94,7 @@ export const fletchTo = (level: number, name: string) =>
                     name: 'flax',
                     when: v =>
                         v.level('fletching') >= 40 &&
-                        v.inv('Steel axe') > 0 &&
+                        v.held(AXE) > 0 &&
                         v.inv('Bow string') < PAIRS &&
                         v.inv('Willow logs') === 0,
                 },
@@ -109,7 +109,7 @@ export const fletchTo = (level: number, name: string) =>
                 { tree: 'willow', onFull: 'stop', tick3: true, area: { x: 2711, z: 3509, radius: 9, level: 0 } },
                 {
                     name: 'chop',
-                    when: v => v.level('fletching') >= 40 && v.inv('Steel axe') > 0 && v.inv('Bow string') >= PAIRS,
+                    when: v => v.level('fletching') >= 40 && v.held(AXE) > 0 && v.inv('Bow string') >= PAIRS,
                     until: v => v.inv('Willow logs') >= PAIRS,
                     obtains: ['Willow logs'],
                 },
@@ -118,8 +118,8 @@ export const fletchTo = (level: number, name: string) =>
             bankAt(
                 'bank-axe',
                 { x: 3269, z: 3167, radius: 3, level: 0 },
-                { keep: ['Knife', 'Steel axe', 'Swordfish'], take: [upTo('Steel axe', 1)] },
-                v => v.level('fletching') < 40 && v.inv('Steel axe') === 0 && v.worn('Steel axe') === 0,
+                { keep: ['Knife', AXE, 'Swordfish'], take: [AXE] },
+                v => v.level('fletching') < 40 && v.held(AXE) === 0,
             ),
             // ---- 1-40: Lumbridge shafts
             phase(

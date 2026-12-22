@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import type { PlanView } from '../../lib/plan';
 import type { TaskResult } from '../../lib/task';
 import plan, { FIRE_ASHES } from '../../plans/fm-wc-99';
+import { countOf } from '../stock';
 
 const phaseOf = (name: string) => plan.phases.find(p => p.name === name)!;
 const LINE = Array.from({ length: 25 }, (_, i) => `${3098 - i},3248`);
@@ -61,7 +62,7 @@ function view(s: Setup = {}): PlanView {
         inv: (i: string | RegExp) => (i === 'Ashes' ? held : i instanceof RegExp ? 1 : 0),
         bank: () => banked,
         within: () => true,
-        worn: () => 0,
+        held: () => 0,
         lastDone: (...n: string[]) => !!last && n.includes(last),
         lastFailed: () => false,
     } as unknown as PlanView;
@@ -114,8 +115,7 @@ describe('fm-wc-99: the ash sweep', () => {
 
 const areaOf = (name: string, axe: number) => {
     const v = {
-        inv: (i: string | RegExp) => (i === 'Adamant axe' ? axe : 0),
-        worn: () => 0,
+        held: countOf({ 'Adamant axe': axe }),
     } as unknown as PlanView;
     return (phaseOf(name).params as (v: PlanView) => { area: { x: number; z: number } })(v).area;
 };
@@ -132,7 +132,8 @@ const seers = (s: Setup & { willows?: number }) => {
     const v = view(s);
     return {
         ...v,
-        inv: (i: string | RegExp) => (i === 'Adamant axe' ? 1 : i === 'Willow logs' ? (s.willows ?? 0) : v.inv(i)),
+        inv: (i: string) => (i === 'Willow logs' ? (s.willows ?? 0) : v.inv(i)),
+        held: countOf({ 'Adamant axe': 1 }),
     } as PlanView;
 };
 describe('fm-wc-99: the Seers sweep', () => {

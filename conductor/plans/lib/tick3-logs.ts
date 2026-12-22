@@ -1,9 +1,10 @@
 // The plain logs a `tick3` phase uses, chopped by a plan that works near plain trees (lib/tick3.ts has the knife).
+import { AXE } from '@conductor/lib/intents';
 import { type Phase, phase, type PlanView, type Predicate } from '@conductor/lib/plan';
 import { BEAT_LOGS } from '@conductor/plans/lib/tick3';
 import woodcutting from '@conductor/tasks/woodcutting';
 
-export const hasAxe = (v: PlanView) => v.inv(/^(?!broken ).* axe$/i) + v.worn(/^(?!broken ).* axe$/i) > 0;
+export const hasAxe = (v: PlanView) => v.held(AXE) > 0;
 
 type Area = { x: number; z: number; radius: number; partOf?: string };
 

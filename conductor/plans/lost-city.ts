@@ -17,6 +17,7 @@
 // banked. The kit holds no food: a plan resumed in the dungeon or the Wilderness must not be sent to a bank.
 // The dungeon's Greater demons (L92, hunt range 3, they hunt every player) took 22 sharks from an unarmed combat-108 bot in two
 // minutes and one run died: the zombies are fought in a small area and the tree is reached by the west side, clear of them.
+import { AXE } from '@conductor/lib/intents';
 import { isTeleportRune, TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { attackers } from '@conductor/lib/interrupts';
 import { isInWilderness } from '@conductor/lib/wilderness';
@@ -59,7 +60,6 @@ import items from '@conductor/tasks/items';
 
 const ID = 'zanaris';
 
-const AXE = /^(bronze|iron|steel|black|mithril|adamant|rune) axe$/i;
 const hasAxe = held(AXE);
 const wornStaff = worn(/^dramen staff$/i);
 export const STAFF = 'Dramen staff';
@@ -93,7 +93,6 @@ const STOCK_FOOD = 22;
 // The least to board with: the Tree spirit took 11 to 13 swordfish (a 12-fish pack was marginal), one goes through the Magic
 // door, and the dungeon's ladder is one way.
 const MIN_FOOD = 15;
-const AXES = ['Bronze axe', 'Iron axe', 'Steel axe', 'Black axe', 'Mithril axe', 'Adamant axe', 'Rune axe'] as const;
 const junk = (v: PlanView) => v.state.inventory.some(i => !KIT_ITEM.test(i.name));
 const geared = (v: PlanView) => v.state.equipment.length > 0;
 const foodHeld = (v: PlanView) => v.inv('Shark') + v.inv('Swordfish');
@@ -298,10 +297,10 @@ export default questSteps(ID, {
                     undefined,
                     {
                         keep: [...KIT_NAMES, ...TELEPORT_KIT],
-                        take: AXES.map(a => ({ ...upTo(a, 1), fillTo: { items: [...AXES], count: 1 } })),
+                        take: [AXE],
                     },
                     [not(hasAxe), not(shamusNear)],
-                    { max: 2, obtains: [...AXES] },
+                    { max: 2 },
                 ),
                 op('chop-leprechaun', 'Tree', '^Chop$', [SWAMP.x, SWAMP.z, 12], [hasAxe, not(shamusNear)], {
                     skip: 3,
