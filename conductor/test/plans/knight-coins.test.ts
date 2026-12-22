@@ -1,6 +1,7 @@
 // knight-coins: the coin target is a parameter, checked against banked plus carried coins.
 import { describe, expect, test } from 'bun:test';
 import type { PlanView } from '../../lib/plan';
+import { KNIGHT_AREA } from '../../plans/lib/knights';
 import defaultPlan, { knightCoins } from '../../plans/knight-coins';
 
 const view = (o: { bank?: number; coins?: number; food?: number; x?: number }): PlanView =>
@@ -10,6 +11,8 @@ const view = (o: { bank?: number; coins?: number; food?: number; x?: number }): 
         inv: (n: unknown) => (n === 'Coins' ? (o.coins ?? 0) : n instanceof RegExp ? (o.food ?? 0) : 0),
         bank: (n: string) => (n === 'Coins' && o.bank !== undefined ? o.bank : undefined),
         runs: () => 0,
+        level: () => 1,
+        worn: () => 0,
     }) as unknown as PlanView;
 const names = (p: ReturnType<typeof knightCoins>, v: PlanView) =>
     p.phases.filter(ph => !ph.when || ph.when(v)).map(ph => ph.name);
@@ -69,5 +72,87 @@ describe('knight-coins: whatever fish the bank holds', () => {
         const take = (params as { withdraw: { item: string; fillTo: { count: number } }[] }).withdraw;
         expect(take.map(w => w.item)).toEqual(['Kebab', 'Trout', 'Salmon', 'Tuna', 'Lobster', 'Swordfish', 'Shark']);
         expect(take[0]!.fillTo.count).toBe(27);
+    });
+});
+
+describe('knight-coins: alchs in the stuns', () => {
+    const NOTES = { id: 856, name: 'Yew longbow', count: 200, slot: 0 };
+    const RUNES = { id: 561, name: 'Nature rune', count: 200, slot: 1 };
+    const stock = (o: {
+        bank?: Record<string, number>;
+        worn?: boolean;
+        pack?: object[];
+        magic?: number;
+        food?: number;
+    }) =>
+        ({
+            ...view({ food: o.food ?? 5 }),
+            state: { player: { worldX: 2659, worldZ: 3308, combatLevel: 100 }, inventory: o.pack ?? [] },
+            bank: (n: string) => ({ Coins: 0, ...o.bank })[n] ?? 0,
+            inv: (n: unknown) =>
+                n instanceof RegExp
+                    ? (o.food ?? 5)
+                    : ((o.pack ?? []) as (typeof NOTES)[]).filter(i => i.name === n).reduce((a, i) => a + i.count, 0),
+            worn: () => (o.worn ? 1 : 0),
+            level: () => o.magic ?? 70,
+            questDone: () => true,
+        }) as unknown as PlanView;
+    const plan = knightCoins(190_000);
+    const banked = { 'Yew longbow': 200, 'Nature rune': 500, 'Staff of fire': 1 };
+    const paramsOf = (name: string, v: PlanView) => {
+        const p = plan.phases.find(ph => ph.name === name)!.params;
+        return (typeof p === 'function' ? p(v) : p) as Record<string, unknown>;
+    };
+
+    test('the staff is put on, then the bows come as notes with a Nature rune each, before the thieving', () => {
+        expect(names(plan, stock({ bank: banked }))[0]).toBe('take-staff');
+        const v = stock({ bank: banked, worn: true });
+        expect(names(plan, v)[0]).toBe('take-alchs');
+        const p = paramsOf('take-alchs', v);
+        expect(p.asNotes).toBe(true);
+        expect(p.withdraw).toEqual([
+            { item: 'Yew longbow', count: 10_000, upTo: true, ids: [855] },
+            { item: 'Iron platebody', count: 10_000, upTo: true, ids: [1115] },
+            { item: 'Nature rune', count: 200, upTo: true },
+        ]);
+    });
+
+    test('without the Magic, the runes, the staff or anything to alch it goes straight to the knights', () => {
+        const { 'Nature rune': _n, ...noRunes } = banked;
+        const { 'Staff of fire': _s, ...noStaff } = banked;
+        const { 'Yew longbow': _b, ...noBows } = banked;
+        for (const v of [
+            stock({ bank: banked, magic: 54 }),
+            ...[noRunes, noStaff, noBows].map(bank => stock({ bank })),
+        ])
+            expect(names(plan, v)[0]).toBe('thieving');
+    });
+
+    test('a restock keeps the notes and runes, and leaves their slots and one for the coins', () => {
+        const v = stock({ worn: true, pack: [NOTES, RUNES], food: 0, bank: { Swordfish: 100 } });
+        const p = paramsOf('restock', v) as { depositAllExcept: string[]; withdraw: { fillTo: { count: number } }[] };
+        expect(p.depositAllExcept).toContain('Yew longbow');
+        expect(p.depositAllExcept).toContain('Nature rune');
+        expect(p.withdraw[0]!.fillTo.count).toBe(25);
+    });
+});
+
+describe('the knights area', () => {
+    test('holds the 15 tiles each of the four knights wanders from his spawn', () => {
+        for (const [x, z] of [
+            [2652, 3318],
+            [2653, 3300],
+            [2669, 3298],
+            [2671, 3313],
+        ] as const)
+            for (const [dx, dz] of [
+                [15, 0],
+                [-15, 0],
+                [0, 15],
+                [0, -15],
+            ] as const)
+                expect(Math.hypot(x + dx - KNIGHT_AREA.x, z + dz - KNIGHT_AREA.z)).toBeLessThanOrEqual(
+                    KNIGHT_AREA.radius,
+                );
     });
 });

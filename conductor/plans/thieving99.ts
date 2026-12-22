@@ -10,10 +10,10 @@ import { px } from '@conductor/plans/lib/view';
 import shop from '@conductor/tasks/shop';
 import thieving from '@conductor/tasks/thieving';
 import type { PlanView } from '@conductor/lib/plan';
+import { KNIGHT_AREA } from '@conductor/plans/lib/knights';
 
 const guardArea = { x: 3006, z: 3321, radius: 8 };
 const falBank = place('bank:falador-east-bank').area(5);
-const knightArea = { x: 2659, z: 3308, radius: 21 };
 const ardBank = { x: 2657, z: 3285, radius: 4 };
 const food = /^(swordfish|tuna|salmon|trout)$/i;
 const foodList = ['Swordfish', 'Tuna', 'Salmon', 'Trout'];
@@ -64,7 +64,7 @@ export default definePlan({
         ),
         phase(
             thieving,
-            { npc: 'Knight of Ardougne', area: knightArea, food: foodList, eatBelow: 0.6 },
+            { npc: 'Knight of Ardougne', area: KNIGHT_AREA, food: foodList, eatBelow: 0.6 },
             {
                 name: 'knights',
                 when: v => v.inv(food) > 0 && nearArdougne(v) && v.level('Thieving') >= 55 && !goalMet(v),

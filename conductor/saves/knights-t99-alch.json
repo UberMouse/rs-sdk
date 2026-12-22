@@ -1,0 +1,115 @@
+{
+    "name": "knights-t99-alch",
+    "purpose": "knight-coins with an alch in each stun: Thieving 99, HP 60, Magic 80, Yew longbows (5 of them unstrung), Nature runes, a Staff of fire and Swordfish banked, an empty pack at the Ardougne market",
+    "source": {
+        "kind": "generated",
+        "spec": {
+            "position": {
+                "x": 2657,
+                "z": 3295
+            },
+            "skills": {
+                "Thieving": 99,
+                "Hitpoints": 60,
+                "Magic": 80
+            },
+            "inventory": [],
+            "bank": [
+                {
+                    "id": 373,
+                    "count": 1000
+                },
+                {
+                    "id": 561,
+                    "count": 500
+                },
+                {
+                    "id": 855,
+                    "count": 300
+                },
+                {
+                    "id": 66,
+                    "count": 5
+                },
+                {
+                    "id": 1387,
+                    "count": 1
+                }
+            ]
+        }
+    },
+    "sha1": "a759ddf1bda01af28006c40f82137acdcd252684",
+    "createdAt": "2026-12-22T15:57:34.690Z",
+    "saveVersion": 6,
+    "summary": {
+        "position": {
+            "x": 2657,
+            "z": 3295,
+            "level": 0
+        },
+        "levels": {
+            "Hitpoints": 60,
+            "Magic": 80,
+            "Thieving": 99
+        },
+        "inventory": [],
+        "worn": [],
+        "bank": [
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1000
+            },
+            {
+                "id": 561,
+                "name": "naturerune",
+                "count": 500
+            },
+            {
+                "id": 855,
+                "name": "yew_longbow",
+                "count": 300
+            },
+            {
+                "id": 66,
+                "name": "unstrung_yew_longbow",
+                "count": 5
+            },
+            {
+                "id": 1387,
+                "name": "staff_of_fire",
+                "count": 1
+            }
+        ],
+        "varps": {
+            "4": -1,
+            "9": -1,
+            "13": -1,
+            "16": -1,
+            "28": -1,
+            "41": -1,
+            "54": -1,
+            "55": -1,
+            "56": -1,
+            "64": -1,
+            "104": -1,
+            "119": -1,
+            "120": -1,
+            "121": -1,
+            "123": -1,
+            "126": -1,
+            "163": -1,
+            "181": -1,
+            "205": -1,
+            "209": -1,
+            "217": -1,
+            "218": -1,
+            "257": -1,
+            "275": -1,
+            "276": -1,
+            "281": 1000,
+            "284": -1
+        },
+        "ironman": null
+    }
+}

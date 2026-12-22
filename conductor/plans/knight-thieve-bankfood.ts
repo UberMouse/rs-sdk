@@ -4,8 +4,8 @@ import { bankAt, upTo, walk } from '@conductor/plans/lib/phases';
 import { px } from '@conductor/plans/lib/view';
 import thieving from '@conductor/tasks/thieving';
 import type { PlanView } from '@conductor/lib/plan';
+import { KNIGHT_AREA } from '@conductor/plans/lib/knights';
 
-const area = { x: 2659, z: 3308, radius: 21 };
 const bankArea = { x: 2657, z: 3285, radius: 4 };
 const food = /^(swordfish|tuna|salmon|trout)$/i;
 const nearArdougne = (v: PlanView): boolean => px(v) < 2720;
@@ -29,7 +29,12 @@ export default definePlan({
         ),
         phase(
             thieving,
-            { npc: 'Knight of Ardougne', area, food: ['Swordfish', 'Tuna', 'Salmon', 'Trout'], eatBelow: 0.6 },
+            {
+                npc: 'Knight of Ardougne',
+                area: KNIGHT_AREA,
+                food: ['Swordfish', 'Tuna', 'Salmon', 'Trout'],
+                eatBelow: 0.6,
+            },
             { when: v => v.inv(food) > 0 && nearArdougne(v), until: v => v.inv(food) === 0 },
         ),
         bankAt(

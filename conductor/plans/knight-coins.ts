@@ -1,5 +1,6 @@
 // Pickpocket Knights of Ardougne with banked fish, the weakest first (the strong ones are for the fights); coins and food
-// at Ardougne South.
+// at Ardougne South. Banked Yew longbows and Iron platebodies come along as notes and are High Alched one in each stun,
+// where it costs no ticks (learnings/thieving.md), as far as the Nature runes go: with Magic 55 and a Staff of fire.
 import { MELEE_WEAPON } from '@conductor/plans/lib/ironman';
 import { definePlan, phase } from '@conductor/lib/plan';
 import { bankHp, FOODS, fishPattern, takeFish } from '@conductor/lib/food';
@@ -7,18 +8,39 @@ import bank from '@conductor/tasks/bank';
 import thieving from '@conductor/tasks/thieving';
 import interact from '@conductor/tasks/interact';
 import talk from '@conductor/tasks/talk';
-import { walk } from '@conductor/plans/lib/phases';
+import { KNIGHT_AREA } from '@conductor/plans/lib/knights';
+import { upTo, walk } from '@conductor/plans/lib/phases';
 import { onKaramja } from '@conductor/plans/lib/view';
 import type { PlanView } from '@conductor/lib/plan';
 
-const area = { x: 2659, z: 3308, radius: 21 };
 const bankArea = { x: 2657, z: 3285, radius: 4 };
 const FOOD: string[] = [...FOODS];
+const NATURE = 'Nature rune';
+const STAFF = 'Staff of fire';
+/** What the stuns alch, by the banked item's obj id (an unstrung Yew longbow has the same name) and its note's. */
+const ALCHS = [
+    { item: 'Yew longbow', id: 855, note: 856 },
+    { item: 'Iron platebody', id: 1115, note: 1116 },
+];
+const ALCH_NOTES = ALCHS.map(a => a.note);
+/** What stays in the pack at a bank visit besides food. */
+const ALCH_KIT = [...ALCHS.map(a => a.item), NATURE];
+const alchsHeld = (v: PlanView): boolean => v.state.inventory.some(i => ALCH_NOTES.includes(i.id));
+const alchsBanked = (v: PlanView): number => ALCHS.reduce((n, a) => n + (v.bank(a.item) ?? 0), 0);
+/** Slots a restock leaves for the notes and the Nature runes. */
+const alchSlots = (v: PlanView): number =>
+    alchsHeld(v) ? new Set(v.state.inventory.filter(i => ALCH_KIT.includes(i.name)).map(i => i.id)).size : 0;
 const food = fishPattern();
 const px = (v: PlanView): number => v.state.player?.worldX ?? 0;
 const nearArdougne = (v: PlanView): boolean => px(v) < 2720 && v.floor === 0;
 // A success pays into the Coins stack or a free slot; a full pack with no Coins stack loses every payout.
 const coinsLost = (v: PlanView): boolean => v.inv('Coins') === 0 && v.state.inventory.length >= 28;
+
+const canAlch = (v: PlanView): boolean =>
+    v.level('Magic') >= 55 &&
+    alchsBanked(v) > 0 &&
+    v.inv(NATURE) + (v.bank(NATURE) ?? 0) > 0 &&
+    v.inv(STAFF) + v.worn(STAFF) + (v.bank(STAFF) ?? 0) > 0;
 
 const banked = (v: PlanView): number => v.bank('Coins') ?? 0;
 // Banked plus carried: the banked count only changes when a bank phase opens the bank, so a thieving phase
@@ -58,12 +80,48 @@ export const knightCoins = (target: number, name = 'knight-coins') =>
             ),
             phase(
                 bank,
-                { area: bankArea, deposit: [], depositAllExcept: FOOD },
+                { area: bankArea, deposit: [], depositAllExcept: [...FOOD, ...ALCH_KIT] },
                 { name: 'clear-pack', when: v => nearArdougne(v) && coinsLost(v) },
+            ),
+            // Once a run: the staff first, as notes are taken for a whole visit.
+            phase(
+                bank,
+                { area: bankArea, depositAllExcept: FOOD, withdraw: [upTo(STAFF, 1)], wear: [STAFF] },
+                {
+                    name: 'take-staff',
+                    optionalItems: [STAFF],
+                    when: v =>
+                        nearArdougne(v) &&
+                        total(v) < target &&
+                        canAlch(v) &&
+                        v.worn(STAFF) === 0 &&
+                        v.runs('take-staff') === 0,
+                },
+            ),
+            phase(
+                bank,
+                v => ({
+                    area: bankArea,
+                    depositAllExcept: FOOD,
+                    withdraw: [
+                        ...ALCHS.map(a => ({ ...upTo(a.item, 10_000), ids: [a.id] })),
+                        upTo(NATURE, alchsBanked(v)),
+                    ],
+                    asNotes: true,
+                }),
+                {
+                    name: 'take-alchs',
+                    when: v =>
+                        nearArdougne(v) &&
+                        total(v) < target &&
+                        canAlch(v) &&
+                        v.worn(STAFF) > 0 &&
+                        v.runs('take-alchs') === 0,
+                },
             ),
             phase(
                 thieving,
-                { npc: 'Knight of Ardougne', area, food: FOOD, eatBelow: 0.6 },
+                { npc: 'Knight of Ardougne', area: KNIGHT_AREA, food: FOOD, eatBelow: 0.6, alch: ALCH_NOTES },
                 {
                     when: v => v.inv(food) > 0 && nearArdougne(v) && total(v) < target,
                     until: v => v.inv(food) === 0 || total(v) >= target,
@@ -74,8 +132,8 @@ export const knightCoins = (target: number, name = 'knight-coins') =>
                 v => ({
                     area: bankArea,
                     deposit: [],
-                    depositAllExcept: [],
-                    withdraw: takeFish(v, 27, { first: 'weak' }),
+                    depositAllExcept: alchsHeld(v) ? ALCH_KIT : [],
+                    withdraw: takeFish(v, 27 - alchSlots(v), { first: 'weak' }),
                 }),
                 {
                     name: 'restock',
