@@ -140,7 +140,11 @@ const ERRAND_ITEMS = [
     'Vodka',
     'Pineapple',
 ];
-const holdsJunk: Cond = v => v.state.inventory.some(i => ![...TOOLS, ...FOOD, ...ERRAND_ITEMS].includes(i.name));
+// What the grain, the chickens and the rest of the story still use.
+const LATE_KEEP = [...TOOLS.filter(t => t !== 'Coins' && t !== 'Knife'), ...FOOD, ...ERRAND_ITEMS];
+const shortOfRoom: Cond = v =>
+    v.free < Math.max(0, 10 - v.inv('Grain')) + Math.max(0, 5 - v.inv('Raw chicken')) &&
+    v.state.inventory.some(i => !LATE_KEEP.includes(i.name));
 // Up to `count` held in all: the supplies bank runs again after a restart, and must not take as much again.
 const topUp = (item: string, count: number) => ({ item, count, upTo: true, fillTo: { items: [item], count } });
 const FIGHT = { skill: 'Strength', allowMaxed: true } as const;
@@ -168,7 +172,8 @@ const tale = story({ south, prison, kitchen, cave, plateau }, [
             'supplies',
             undefined,
             {
-                keep: [...TOOLS, ...RUNES, 'Drunk parrot', 'Ranarr weed', 'Vial of water', 'Grain', 'Raw chicken'],
+                // everything an errand has made, or a restart would bank the unfinished potion and grind for another
+                keep: [...TOOLS, ...ERRAND_ITEMS],
                 take: [
                     topUp('Willow logs', 2),
                     topUp('Coins', 300),
@@ -180,6 +185,8 @@ const tale = story({ south, prison, kitchen, cave, plateau }, [
                     topUp('Drunk parrot', 1),
                     topUp('Ranarr weed', 1),
                     topUp('Vial of water', 1),
+                    topUp('Unfinished potion', 1),
+                    topUp('Troll potion', 1),
                     topUp('Grain', 10),
                     topUp('Raw chicken', 5),
                     ...FOOD.map(item => ({ item, count: 3, upTo: true, fillTo: { items: FOOD, count: 3 } })),
@@ -194,6 +201,8 @@ const tale = story({ south, prison, kitchen, cave, plateau }, [
                     'Drunk parrot',
                     'Ranarr weed',
                     'Vial of water',
+                    'Unfinished potion',
+                    'Troll potion',
                     'Grain',
                     'Raw chicken',
                     'Coins',
@@ -302,7 +311,7 @@ const tale = story({ south, prison, kitchen, cave, plateau }, [
         }),
         fight('chickens', 'Chicken', [2818, 3561, 6], {
             p: { ...FIGHT, loot: ['Raw chicken'], respawnWaitTicks: 200 },
-            until: inv('Raw chicken').ge(5),
+            until: any(inv('Raw chicken').ge(5), v => v.free === 0),
             retry: 4,
         }),
     ),
@@ -493,18 +502,13 @@ export default questSteps(ID, {
                     isNext('druids'),
                     any(v => v.free < 4, ran('junk-herbs').none),
                 ),
-                all(isNext('wheat'), v => v.free < 4, grain.lt(10), holdsJunk),
             ),
         ),
-        // A full pack takes no grain or raw chicken: the herbs are no more use by then.
-        bank(
-            'junk-pack',
-            undefined,
-            { keep: [...TOOLS, ...FOOD, ...ERRAND_ITEMS], take: [] },
-            all(isNext('wheat', 'chickens'), v => v.free < 1, holdsJunk),
-            { skip: 3 },
-        ),
-
+        // Ten grain and five chickens need fifteen slots less what is held: the herbs, the knife and the coins have done
+        // their work by then. Asked before the grain, so the chicken loot never stops on a full pack.
+        bank('junk-pack', undefined, { keep: LATE_KEEP, take: [] }, all(isNext('wheat', 'chickens'), shortOfRoom), {
+            skip: 3,
+        }),
         ...tale.steps,
 
         // --- the way down: teleported, or on foot from where the Stronghold lets out ---
