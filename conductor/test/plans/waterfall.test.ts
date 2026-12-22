@@ -45,8 +45,12 @@ describe('waterfall-quest', () => {
         const withdraw = (phaseOf(quest, 'bank-start').params as { withdraw: { item: string; fillTo?: unknown }[] })
             .withdraw;
         expect(withdraw.map(w => w.item)).toEqual(expect.arrayContaining(['Rope', 'Salmon', 'Trout', 'Swordfish']));
-        for (const w of withdraw.filter(x => x.item !== 'Rope' && x.item !== 'Coins'))
-            expect(w.fillTo).toMatchObject({ count: 18, items: expect.arrayContaining(['Salmon', 'Trout']) });
+        for (const w of withdraw.filter(x => x.item !== 'Rope' && x.item !== 'Coins')) {
+            // Not toMatchObject: Bun writes its asymmetric matchers into the object it checks, here the shared plan.
+            const fillTo = w.fillTo as { count: number; items: string[] };
+            expect(fillTo.count).toBe(18);
+            expect(fillTo.items).toEqual(expect.arrayContaining(['Salmon', 'Trout']));
+        }
     });
 
     test('the room made for the chalice reward drops 6 of one kind of cooked fish, exactly named', () => {
