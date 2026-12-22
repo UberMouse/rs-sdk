@@ -45,6 +45,21 @@ export default defineRoute({
                     until: v => v.coins >= PICK_PRICE || v.held(PICK) > 0,
                     maxTicks: 1_500,
                 },
+                // From the Edgeville bank the walk to the mine's trapdoor is refused (its route crosses the
+                // Wilderness): from Barbarian Village it is not.
+                {
+                    name: 'round-wilderness',
+                    task: travel,
+                    params: { to: { x: 3082, z: 3424, level: 0 }, tolerance: 4, flee: true },
+                    // there, or already at the trapdoor or down the mine
+                    until: v =>
+                        done(v) ||
+                        hasPick(v) ||
+                        v.within({ x: 3082, z: 3424, radius: 4 }) ||
+                        v.within({ x: 3018, z: 3450, radius: 40 }) ||
+                        v.z > 9000,
+                    maxTicks: 500,
+                },
             ],
             until: v => done(v) || hasPick(v),
             maxTicks: 2_000,
