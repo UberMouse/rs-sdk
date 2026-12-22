@@ -1,7 +1,7 @@
 // The fresh Iron Man routes (conductor/routes/ironman*.ts): every leg names a committed plan that loads, the routes lint
 // without errors, and a check of a fresh account with an empty bank starts at the first leg.
 import { describe, expect, test } from 'bun:test';
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { REPO_ROOT } from '../lib/env';
 import { shortNeeds } from '../lib/plan/kit';
@@ -9,7 +9,9 @@ import { type Leg, type LegSpec, routeCheck, routeView } from '../lib/route';
 import { lintRoute, loadRoute, loadRoutePlans } from '../lib/run-cli';
 import bank from '../tasks/bank';
 import dkPrep, { dkReady } from '../plans/dk-prep';
+import { xpForLevel } from '../lib/xp';
 import { bankReact } from './react';
+import { type Account, gapKey, type Supply, walkRoute } from './route-supply';
 import { simulate } from './simulate';
 import { type World, world } from './world';
 
@@ -20,6 +22,90 @@ const PARTS = [
     'ironman-4-unlocks',
     'ironman-5-ranged-prayer',
 ];
+
+/** A new account off Tutorial Island (server/content/scripts/tutorial/scripts/tutorial.rs2, `tutorial_complete`). */
+const FRESH: Account = {
+    xp: { Hitpoints: xpForLevel(10) },
+    items: new Map(
+        Object.entries({
+            'Bronze axe': 1,
+            Tinderbox: 1,
+            'Small fishing net': 1,
+            Shrimps: 1,
+            Bucket: 1,
+            Pot: 1,
+            Bread: 1,
+            'Bronze pickaxe': 1,
+            'Bronze dagger': 1,
+            'Bronze sword': 1,
+            'Wooden shield': 1,
+            Shortbow: 1,
+            'Bronze arrow': 25,
+            'Air rune': 25,
+            'Mind rune': 15,
+            'Water rune': 6,
+            'Earth rune': 4,
+            'Body rune': 2,
+            Coins: 25,
+        }),
+    ),
+    quests: new Set(),
+    questPoints: 0,
+};
+
+/** What a leg leaves that neither its plan nor its `until` shows. Amounts marked c5fresh are that run's bank deltas. */
+const C5FRESH = 'measured on c5fresh, 2026-12-21';
+const SUPPLIES: Record<string, Supply> = {
+    'thieving-40': {
+        // tools-food requires these; the net phase nets and cooks 14 shrimps, but the leg's until does not ask them
+        levels: { Fishing: 20, Cooking: 25 },
+        source: "plan thieving-40's net and cooking phases",
+    },
+    thieving99: { items: { Coins: 60_000 }, source: C5FRESH },
+    'catherby-swordfish': { items: { Swordfish: 104 }, source: C5FRESH },
+    waterfall: { items: { Diamond: 2 }, source: 'quest_waterfall.rs2, waterfall_quest_complete' },
+    'elemental-workshop': { items: { 'Elemental shield': 1 }, source: 'the quest ends by making it' },
+    'knight-coins': { upTo: { Coins: 190_000 }, source: "IRONMAN_COINS, the plan's end (plans/knight-coins.ts)" },
+};
+
+/** Gaps being fixed, by `<leg>: <need>`, with why each is still here. Remove an entry once the route supplies it. */
+const KNOWN_GAPS: Record<string, string> = {
+    'lost-city: requires Woodcutting 36, Crafting 31, Magic 31':
+        'Magic 31: 3587323ca dropped the only Magic XP before it; the magic leg is being moved ahead',
+};
+
+describe('a fresh account is supplied for every leg of the route', async () => {
+    const { def } = await loadRoute('ironman', REPO_ROOT);
+    const { plans } = await loadRoutePlans(def, REPO_ROOT);
+    const walk = walkRoute(def, plans, FRESH, SUPPLIES);
+    const found = new Map(walk.gaps.map(g => [gapKey(g), `${gapKey(g)} [plan ${g.plan}] held: ${g.held}`]));
+
+    test('every leg is walked, with every item its until reads', () => {
+        // A leg whose until already holds has none of its needs checked. A prep's may hold: it then does not run either.
+        expect(walk.unrun.filter(id => !id.includes('/'))).toEqual([]);
+        expect(walk.unnamed).toEqual([]);
+    });
+
+    test('no leg needs something no earlier leg supplies', () => {
+        expect([...found].filter(([k]) => !(k in KNOWN_GAPS)).map(([, line]) => line)).toEqual([]);
+    });
+
+    test('every known gap is still a gap', () => {
+        expect(Object.keys(KNOWN_GAPS).filter(k => !found.has(k))).toEqual([]);
+    });
+
+    test('every declared supply belongs to a leg the walk runs, and every buy has a price', () => {
+        expect(Object.keys(SUPPLIES).filter(k => !walk.walked.includes(k))).toEqual([]);
+        expect(walk.unpriced).toEqual([]);
+    });
+
+    test('every ironman part is in the route', async () => {
+        const parts = readdirSync(join(REPO_ROOT, 'conductor/routes')).filter(f => /^ironman-.*\.ts$/.test(f));
+        const legs = def.legs.map(l => l.name);
+        for (const part of parts)
+            for (const leg of (await loadRoute(part, REPO_ROOT)).def.legs) expect(legs).toContain(leg.name);
+    });
+});
 
 describe.each([...PARTS, 'ironman'])('%s', async name => {
     const { def } = await loadRoute(name, REPO_ROOT);

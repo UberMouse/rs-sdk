@@ -209,7 +209,7 @@ export const wikiPrice: PriceOf = (npc, item) => {
 };
 
 /** Whether the phase hands the plan coins of its own (thieving, a sale, loot or a pick-up of Coins). */
-function earnsCoins(phase: Phase): boolean {
+export function earnsCoins(phase: Phase): boolean {
     const p = asParams(phase.params);
     if (phase.obtains?.some(o => o.toLowerCase() === 'coins')) return true;
     switch (phase.task.name) {
