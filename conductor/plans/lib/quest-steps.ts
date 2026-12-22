@@ -655,6 +655,8 @@ export const task =
         const r = resolve(c, opt(w, o));
         return [phase(def, params, { ...r.opts, name, ...(r.when ? { when: r.when } : {}) })];
     };
+/** The phase `readJournal` adds: a constant, since the lint reads a literal against every plan importing this module. */
+const JOURNAL_READ = 'journal-read';
 /**
  * Reads the quest's journal for `written`, once, when the plan starts on a quest already begun: what a restart lost with
  * the dialog history. Not after the plan's own `begin` phase, which leaves nothing to look up. Two failed reads and the
@@ -663,13 +665,13 @@ export const task =
  */
 export const readJournal = (id: string, begin: string): Step =>
     task(
-        'journal-read',
+        JOURNAL_READ,
         journal,
         { quest: id },
         [
             started(id),
             ran(begin).none,
-            ran('journal-read').lt(2),
+            ran(JOURNAL_READ).lt(2),
             v => v.journalAge(id) === undefined,
             v => journalReadBlocker(v.state) === null,
             not(view.inCombat),
