@@ -23,6 +23,8 @@ interface Setup {
     unf?: number[];
     /** Plague City done: Ardougne Teleport, so Aemad's Vials and the gnome grocers. */
     elena?: boolean;
+    /** What the run has counted so far. */
+    counted?: Record<string, number>;
 }
 
 /** Banked unless a test says otherwise: the supplies the plan's legs ask for. */
@@ -43,6 +45,7 @@ function view({
     attacked = false,
     unf = [],
     elena = true,
+    counted = {},
 }: Setup = {}): PlanView {
     const inventory = [
         ...Object.entries(held).flatMap(([name, count]) =>
@@ -77,7 +80,7 @@ function view({
         inv: (n: string) => held[n] ?? 0,
         bank: (n: string) => (bank === null ? undefined : (bank[n] ?? SUPPLIES[n] ?? 0)),
         level: (skill: string) => (skill === 'Magic' ? 99 : level),
-        count: () => 0,
+        count: (name: string) => counted[name] ?? 0,
         questDone: (id: string) => id !== 'elena' || elena,
         within: (s: { x: number; z: number; radius?: number }) =>
             Math.max(Math.abs(at.x - s.x), Math.abs(at.z - s.z)) <= (s.radius ?? 0),
@@ -258,6 +261,21 @@ describe('goutweed-potions: trips', () => {
         const last = { phase: 'ardougne-kit' };
         expect(next(view({ bank, held: stock, last }))).toBe('to-ardougne');
         expect(next(view({ bank, held: { ...stock, 'Water rune': 2 }, last }))).not.toBe('to-ardougne');
+    });
+
+    test('with too few Coins for Vials makes no trip west', () => {
+        const bank = { 'Ranarr weed': 9, 'Snape grass': 9, Coins: 10 };
+        expect(next(view({ bank }))).not.toBe('ardougne-kit');
+    });
+
+    test('does without Ardougne after three casts that never worked, before the plan limit ends it', () => {
+        const bank = { 'Ranarr weed': 9, 'Snape grass': 9 };
+        expect(next(view({ bank, counted: { 'no-ardougne': 3 } }))).toBe('vial-kit');
+        expect(next(view({ bank, counted: { 'no-ardougne': 3, 'ardougne-cast': 1 } }))).toBe('ardougne-kit');
+        expect(next(view({ bank, counted: { 'no-aemad': 3, 'ardougne-cast': 1 } }))).toBe('vial-kit');
+        for (const name of ['to-ardougne', 'aemad']) {
+            expect(plan.phases.find(p => p.name === name)!.maxFails).toBeGreaterThan(3);
+        }
     });
 
     test('buys Water runes from Betty when under 10 are left', () => {

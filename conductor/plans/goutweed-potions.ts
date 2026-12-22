@@ -58,9 +58,10 @@ const SANFEW = { x: 2898, z: 3427, radius: 6 };
 /** Runes owned under which the teleport from Sanfew is not cast: the walk is slow, but the trips need the rest. */
 const SPARE_LAW = 40;
 const SPARE_WATER = 3;
-/** Water runes owned under which Betty (Port Sarim, stock 1,000, 4 coins) is visited, and how many a visit buys. */
+/** Water runes owned under which Betty (Port Sarim, stock 1,000) is visited, and how many a visit buys (4-6 coins each). */
 const WATER_LOW = 10;
-const WATER_BUY = 150;
+const WATER_BUY = 70;
+const WATER_PRICE = 6;
 const BETTY = { x: 3012, z: 3259 };
 const RUNE_COINS = 1000;
 
@@ -86,6 +87,8 @@ const FUNCH = { x: 2491, z: 3488, level: 1 };
 const XP_PER_VIAL = 1700;
 const VIAL_STOCK = 500;
 const ARDOUGNE_COINS = 5000;
+/** Coins under which no Vials are bought (Aemad's price stops at 15, a Jatix visit costs more). */
+const MIN_COINS = 15;
 /** Harralander lacking chocolate that pays for the gnome walk, and the fewer that do once finishing. */
 const CHOCOLATE_TRIP = 20;
 const CHOCOLATE_LAST = 4;
@@ -159,14 +162,18 @@ const deficit = (v: PlanView, s: Secondary) =>
     (UNGROUND[s] ? have(v, UNGROUND[s]) : 0);
 /**
  * Ardougne Teleport, the way to Aemad and the gnome grocers. It also needs the Plague City scroll read, which nothing
- * here can see: after NO_ARDOUGNE failed casts or visits (`no-ardougne`) the run does without (Jatix's empty Vials).
+ * here can see: after NO_ARDOUGNE casts with none that worked, or visits to Aemad that bought nothing, the run does
+ * without (Jatix's empty Vials).
  */
 const NO_ARDOUGNE = 3;
 const ardougne = (v: PlanView) =>
-    v.questDone('elena') && v.level('Magic') >= TELEPORTS.ardougne.level && v.count('no-ardougne') < NO_ARDOUGNE;
+    v.questDone('elena') &&
+    v.level('Magic') >= TELEPORTS.ardougne.level &&
+    (v.count('ardougne-cast') > 0 || v.count('no-ardougne') < NO_ARDOUGNE) &&
+    v.count('no-aemad') < NO_ARDOUGNE;
 /** Runes for the cast out (2 Law, 2 Water) and the one home (1 of each), and Coins to spend there. */
 const canGoWest = (v: PlanView) =>
-    ardougne(v) && have(v, 'Law rune') >= 3 && have(v, 'Water rune') >= 3 && have(v, 'Coins') > 0;
+    ardougne(v) && have(v, 'Law rune') >= 3 && have(v, 'Water rune') >= 3 && have(v, 'Coins') >= MIN_COINS;
 /** White berries are never fetched, nor Chocolate without Ardougne Teleport: no more leaves than they finish. */
 const brewableLeaves = (v: PlanView, p: Potion) =>
     p.secondary === 'berries' || (p.secondary === 'chocolate' && !ardougne(v))
@@ -341,8 +348,9 @@ export default definePlan({
         'Law runes for the trips (3 held or banked; not sold on the way)': v =>
             !stuckWithout(v) || have(v, 'Law rune') >= 3,
         'Fire runes for Trollheim Teleport (2 held or banked)': v => !stuckWithout(v) || have(v, 'Fire rune') >= 2,
-        'Water runes, or Coins to buy them': v => !stuckWithout(v) || have(v, 'Water rune') + have(v, 'Coins') > 0,
-        'Coins for Vials and Eye of newt': v => !stuckWithout(v) || !vialsDue(v) || have(v, 'Coins') > 0,
+        'Water runes, or Coins to buy them': v =>
+            !stuckWithout(v) || have(v, 'Water rune') > 0 || have(v, 'Coins') >= WATER_PRICE,
+        'Coins for Vials and Eye of newt': v => !stuckWithout(v) || !vialsDue(v) || have(v, 'Coins') >= MIN_COINS,
     },
     phases: [
         // Out of the dragon room on a restart there, or when the scales run's own teleport (\`leaveBy\`) failed: with
@@ -390,14 +398,15 @@ export default definePlan({
                     west(v) &&
                     px(v) >= 2550 &&
                     v.bank('Coins') !== undefined &&
-                    v.inv('Coins') >= 15 &&
+                    v.inv('Coins') >= MIN_COINS &&
                     vialsWanted(v) > 0 &&
                     !v.full &&
                     !v.lastFailed('aemad'),
-                counts: r =>
-                    r.status === 'done' || (r.inventoryDelta['Vial of water'] ?? 0) > 0 ? [] : ['no-ardougne'],
+                counts: r => (r.status === 'done' || (r.inventoryDelta['Vial of water'] ?? 0) > 0 ? [] : ['no-aemad']),
                 obtains: ['Vial of water'],
                 onFail: 'continue',
+                // over NO_ARDOUGNE, so the run does without before the plan's own limit ends it
+                maxFails: NO_ARDOUGNE + 1,
             },
         ),
         phase(
@@ -597,7 +606,10 @@ export default definePlan({
             {
                 name: 'rune-kit',
                 when: v =>
-                    choosing(v) && have(v, 'Water rune') < WATER_LOW && have(v, 'Coins') > 0 && !v.lastDone('rune-kit'),
+                    choosing(v) &&
+                    have(v, 'Water rune') < WATER_LOW &&
+                    have(v, 'Coins') >= WATER_PRICE &&
+                    !v.lastDone('rune-kit'),
             },
         ),
         phase(
@@ -605,7 +617,7 @@ export default definePlan({
             {
                 npc: 'Betty',
                 at: BETTY,
-                buy: [{ item: 'Water rune', count: WATER_BUY, minCount: 1, maxUnitPrice: 6 }],
+                buy: [{ item: 'Water rune', count: WATER_BUY, minCount: 1, maxUnitPrice: WATER_PRICE }],
             },
             { name: 'runes', when: v => home(v) && v.lastDone('rune-kit'), onFail: 'retry', maxFails: 3 },
         ),
@@ -642,12 +654,10 @@ export default definePlan({
             {
                 name: 'to-ardougne',
                 when: v =>
-                    atRest(v) &&
-                    (v.lastDone('ardougne-kit') || v.lastFailed('to-ardougne')) &&
-                    v.inv('Law rune') >= 3 &&
-                    v.inv('Water rune') >= 3,
-                counts: r => (r.status === 'done' ? [] : ['no-ardougne']),
+                    atRest(v) && v.lastDone('ardougne-kit') && v.inv('Law rune') >= 3 && v.inv('Water rune') >= 3,
+                counts: r => [r.status === 'done' ? 'ardougne-cast' : 'no-ardougne'],
                 onFail: 'continue',
+                maxFails: NO_ARDOUGNE + 1,
             },
         ),
         // Grimy herbs banked above an earlier level, tried once at each level.
