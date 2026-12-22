@@ -42,6 +42,17 @@ const doseNames = (b: Boost) => b.potions.flatMap(p => DOSES.map(d => `${p.name}
 /** What a restock keeps in the pack. */
 export const POTION_ITEMS = BOOSTS.flatMap(doseNames);
 
+/** The cures for a poison, best first (Superantipoison's immunity is four times the plain one's). */
+const ANTIDOTES = ['Superantipoison', 'Antipoison'];
+export const ANTIDOTE_ITEMS = ANTIDOTES.flatMap(p => DOSES.map(d => `${p}(${d})`));
+/** The cure the pack holds, by the name the `drink` task takes. */
+export const heldAntidote = (v: PlanView): string | undefined => ANTIDOTES.find(p => heldPotion(v.state, p));
+/** The bank was seen to hold a cure the pack lacks. */
+export const antidoteBanked = (v: PlanView) => !heldAntidote(v) && ANTIDOTE_ITEMS.some(i => (v.bank(i) ?? 0) > 0);
+/** One cure from the bank, whatever doses it is held in (none there: skipped). */
+export const antidoteWithdrawals = () =>
+    ANTIDOTE_ITEMS.map(item => ({ item, count: 1, upTo: true, fillTo: { items: ANTIDOTE_ITEMS, count: 1 } }));
+
 const heldCount = (b: Boost, v: PlanView) => doseNames(b).reduce((n, name) => n + v.inv(name), 0);
 /** The held ones a restock can bank and take out again: only the (3)s are withdrawn. */
 const fullHeld = (b: Boost, v: PlanView) => b.potions.reduce((n, p) => n + v.inv(`${p.name}(3)`), 0);

@@ -18,7 +18,7 @@ import teleport from '../../tasks/teleport';
 import travel from '../../tasks/travel';
 import slayerMaster from '../../tasks/slayer-master';
 import { registerSlayerSpec } from './coverage';
-import { dosesDue } from './potions';
+import { dosesDue, heldAntidote } from './potions';
 import {
     bankArea,
     BARRIER,
@@ -70,6 +70,7 @@ import {
     REST_TICKS,
     RESTOCK_PHASE,
     RUNE_TRIP_FAILED,
+    cureDue,
     slayerRules,
     type SlayerRules,
     type SlayerPlanSpec,
@@ -327,6 +328,13 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             ),
         );
     phases.push(
+        // Poisoned with a cure in the pack: drunk first, whatever else is due (one click, in a fight too).
+        phase(drink, v => ({ potions: [heldAntidote(v)!] }), {
+            name: 'antidote',
+            when: cureDue,
+            onFail: 'continue',
+            maxFails: 3,
+        }),
         // Down to the last fish, or a lost fight, with something still hitting the bot: run for the bank (or the dungeon's ladder) until
         // out of combat. The restock walk and a ladder climb are refused in combat, and the low-hp guard fails a plain walk with no food.
         phase(
@@ -741,7 +749,11 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
         until: (v: PlanView) =>
             finished(v) ||
             foodN(v) < r.minFood(spotNow(v), v) ||
-            (!isAttacked(v.state) && !ownFight(v.state) && dosesNow(v).length > 0),
+            (!isAttacked(v.state) && !ownFight(v.state) && dosesNow(v).length > 0) ||
+            // Poisoned with a cure held: between two kills, though another attacker is already on the bot.
+            // After a failed drink this fight runs on until it ends for another reason, and the drink is tried again then: ending
+            // it at once would leave no phase to run.
+            (!ownFight(v.state) && cureDue(v) && !v.lastFailed('antidote')),
         counts: r.fightCounts,
         // A death ends the plan (the gear and food are gone), so does a run that reached nothing at a spot whose task is not
         // rerolled (`unreachable`); anything else (a respawn that took too long) is tried again.

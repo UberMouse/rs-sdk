@@ -160,6 +160,18 @@ describe('LiveDriver', () => {
         d.close();
     });
 
+    test('a poisoning message once published stays in the states after the buffer drops it', async () => {
+        const fake = new FakeSdk();
+        const d = driverOn(fake);
+        const poisoned = { type: 0, text: 'You have been poisoned!', tick: 1, sender: '', fromSelf: false };
+        fake.publish({ ...worldState(1), gameMessages: [poisoned] });
+        const next = d.nextTick();
+        fake.publish(worldState(2));
+        expect((await next).gameMessages).toEqual([poisoned]);
+        expect(d.state().gameMessages).toEqual([poisoned]);
+        d.close();
+    });
+
     test('send maps actions to the public send methods', async () => {
         const fake = new FakeSdk();
         const d = driverOn(fake);

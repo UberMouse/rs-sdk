@@ -2335,3 +2335,61 @@ describe('short of fish and of Prayer points', () => {
         expect(chosen(chaeldar, restocked)).not.toBe('altar');
     });
 });
+
+/** `v` with the poisoning message held. */
+const stung = (v: PlanView): PlanView =>
+    ({
+        ...v,
+        state: { ...v.state, gameMessages: [{ type: 0, text: 'You have been poisoned!', tick: 1 }] },
+    }) as unknown as PlanView;
+
+describe('a cure for the poisonous kinds (cave crawlers, Kalphite)', () => {
+    const CRAWLERS = { task: 'Cave Crawlers', combat: 126, fish: 10, at: [2788, 9996] as [number, number] };
+    const BANKED = { bankItems: { 'Antipoison(4)': 2 }, bankFish: 40 };
+
+    test('a poisoned bot holding one drinks it first; one not poisoned keeps it', () => {
+        const held = { ...CRAWLERS, pack: ['Antipoison(3)'] };
+        expect(chosen(chaeldar, stung(view(held)))).toBe('antidote');
+        expect(paramsOf(chaeldar, stung(view(held)))).toEqual({ potions: ['Antipoison'] });
+        expect(chosen(chaeldar, view(held))).not.toBe('antidote');
+        expect(chosen(chaeldar, stung(view(CRAWLERS)))).not.toBe('antidote');
+        expect(KEEP).toContain('Antipoison(3)');
+    });
+
+    test('after a failed drink the fight goes on', () => {
+        const last = { phase: 'antidote', status: 'failed' as const };
+        const failed = stung(view({ ...CRAWLERS, pack: ['Antipoison(3)'], last }));
+        // The runner skips the failed `antidote` for this selection (onFail 'continue'),
+        // and starts no phase whose `until` holds.
+        const next = chaeldar.phases.find(
+            p => p.name !== 'antidote' && (p.when?.(failed) ?? true) && !p.until?.(failed),
+        );
+        expect(next?.name).toBe('fight');
+    });
+
+    test('a restock takes one for a poisonous task only', () => {
+        const cure = { item: 'Antipoison(4)', count: 1, upTo: true };
+        const low = { ...CRAWLERS, fish: 2, at: [2722, 3493] as [number, number], ...BANKED };
+        expect(chosen(chaeldar, view(low))).toBe('restock');
+        expect(paramsOf(chaeldar, view(low)).withdraw).toContainEqual(expect.objectContaining(cure));
+        const goblins = view({ ...GOBLINS, fish: 1, ...BANKED });
+        expect(paramsOf(chaeldar, goblins).withdraw).not.toContainEqual(expect.objectContaining(cure));
+    });
+
+    test('with one in the bank and none in the pack the bot goes to fetch it, away from the spot only', () => {
+        const away = { ...CRAWLERS, at: [2722, 3493] as [number, number], ...BANKED };
+        // A top-up or a restock, whichever comes first: both withdraw it.
+        const trip = (v: PlanView) => ['topup', 'restock'].includes(chosen(chaeldar, v)!);
+        expect(trip(view({ ...away, fish: 24 }))).toBe(true);
+        expect(trip(view({ ...away, fish: 24, bankItems: { 'Antipoison(4)': 0 } }))).toBe(false);
+        expect(chosen(chaeldar, view({ ...away, at: CRAWLERS.at }))).toBe('fight');
+    });
+
+    test('poisoned with no food and no task, the restock is the nearest bank (Seers beside it), not Zanaris', () => {
+        const beside = view({ task: null, fish: 0, at: [2731, 3489], combat: 126, bankFish: 40 });
+        expect(chosen(chaeldar, stung(beside))).toBe('restock');
+        expect(paramsOf(chaeldar, stung(beside)).area).toMatchObject({ x: 2727, z: 3493 });
+        // Not poisoned, the master's bank as before.
+        expect(paramsOf(chaeldar, beside).area).not.toMatchObject({ x: 2727, z: 3493 });
+    });
+});

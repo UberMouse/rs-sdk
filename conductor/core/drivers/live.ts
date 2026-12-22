@@ -8,6 +8,15 @@ import type { Sinks } from '../../lib/task';
 import { type Driver, TickStall } from '../interpret';
 import type { Recorder } from './recording';
 import { processAwakeClock } from '../../lib/awake-clock';
+import { poisonPin } from '../../lib/poison';
+
+/** One memory of the poisoning per bot, shared by every driver on its SDK (a run's and its epilogue's). */
+const pins = new WeakMap<BotSDK, (s: BotWorldState) => BotWorldState>();
+export const pinOf = (sdk: BotSDK) => {
+    let pin = pins.get(sdk);
+    if (!pin) pins.set(sdk, (pin = poisonPin()));
+    return pin;
+};
 
 interface Pending {
     promise: Promise<BotWorldState>;
@@ -25,6 +34,7 @@ export class LiveDriver implements Driver {
     /** One request shared by every caller until the next tick (see Driver.nextTick). */
     private pending: Pending | null = null;
     private closed: Error | null = null;
+    private readonly pin: (s: BotWorldState) => BotWorldState;
     private readonly unsubscribe: (() => void)[];
 
     /**
@@ -37,7 +47,9 @@ export class LiveDriver implements Driver {
         private readonly stallMs: number,
         private readonly recorder?: Recorder,
     ) {
-        const initial = sdk.getState();
+        this.pin = pinOf(sdk);
+        const raw = sdk.getState();
+        const initial = raw && this.pin(raw);
         if (initial) recorder?.publish(initial);
         this.lastTick = initial?.tick ?? -1;
         this.lastTickAt = performance.now();
@@ -54,7 +66,7 @@ export class LiveDriver implements Driver {
         this.recorder?.call();
         const s = this.sdk.getState();
         if (!s) throw new Error('no world state from client');
-        return s;
+        return this.pin(s);
     }
 
     nextTick(): Promise<BotWorldState> {
@@ -93,7 +105,8 @@ export class LiveDriver implements Driver {
         this.settle(p => p.reject(e));
     }
 
-    private onState(s: BotWorldState): void {
+    private onState(raw: BotWorldState): void {
+        const s = this.pin(raw);
         this.recorder?.publish(s);
         if (s.tick <= this.lastTick) return;
         this.lastTick = s.tick;

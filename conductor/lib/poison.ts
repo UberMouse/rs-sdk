@@ -50,3 +50,34 @@ export function isPoisoned(s: BotWorldState, seen: number | null = null): boolea
  * nothing facing the bot there is nothing to fight anyway.
  */
 export const poisonOnly = (s: BotWorldState): boolean => facingPlayer(s).length === 0 && poisonedAt(s) !== null;
+
+/**
+ * Keeps the poisoning message in the states of one bot after the client's buffer has scrolled past it: the buffer
+ * holds 50 messages, a fight fills it with refusals, and without the message a poison's hits read as an attack (a
+ * walk or bank refused until the bot dies). Feed it every state in order. The message goes back in front of the
+ * others with its own tick, so readers need no memory of their own. Dropped on an antipoison, a death, or
+ * POISON_LASTS_TICKS with no hit at all.
+ */
+export function poisonPin(): (s: BotWorldState) => BotWorldState {
+    let pinned: BotWorldState['gameMessages'][number] | null = null;
+    let evidence = -1;
+    return s => {
+        for (const m of s.gameMessages)
+            if (m.type === GAME_MESSAGE_SYSTEM && POISONED_MESSAGE.test(m.text) && (!pinned || m.tick > pinned.tick))
+                pinned = m;
+        if (!pinned) return s;
+        const ended = Math.max(
+            lastSystemMessage(s.gameMessages, ANTIPOISON_MESSAGE),
+            lastSystemMessage(s.gameMessages, DEATH_MESSAGE),
+        );
+        evidence = Math.max(evidence, pinned.tick, s.player?.combat.lastDamageTick ?? -1);
+        // A tick behind the pin is another login's clock.
+        if (ended >= pinned.tick || s.tick < pinned.tick || s.tick - evidence > POISON_LASTS_TICKS) {
+            pinned = null;
+            evidence = -1;
+            return s;
+        }
+        const held = s.gameMessages.some(m => m.tick === pinned!.tick && POISONED_MESSAGE.test(m.text));
+        return held ? s : { ...s, gameMessages: [pinned, ...s.gameMessages] };
+    };
+}

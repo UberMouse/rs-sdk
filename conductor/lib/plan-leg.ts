@@ -4,6 +4,7 @@
 import { copyFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BotSDK } from '../../sdk/index';
+import { pinOf } from '../core/drivers/live';
 import { accountOf, NO_ACCOUNT } from './account';
 import { processAwakeClock } from './awake-clock';
 import { legEstimator } from './detour';
@@ -131,12 +132,13 @@ export async function runPlanLeg(sdk: BotSDK, def: PlanDef, ctx: PlanLegContext)
         // Through the running phase's driver, so each phase's recording holds every clock read its
         // run made and replays them; the awake clock directly between phases.
         now: () => handles.current?.driver.now() ?? processAwakeClock().now(),
+        // Pinned as the drivers' states are: the plan's predicates read the poisoning too (lib/poison.ts).
         state: () => {
             const s = sdk.getState();
             if (!s) throw new Error('no world state from client');
-            return s;
+            return pinOf(sdk)(s);
         },
-        nextTick: () => sdk.waitForTicks(1),
+        nextTick: async () => pinOf(sdk)(await sdk.waitForTicks(1)),
         newPhaseRun: (p, _index, inputs) => {
             // A killed plan starts nothing more: the next phase would log a run that never was.
             if (ctx.killed()) throw new Error('the run was killed');

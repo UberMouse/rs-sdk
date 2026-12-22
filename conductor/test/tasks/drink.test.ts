@@ -61,6 +61,16 @@ describe('drink', () => {
         expect(names(r)).toEqual(['Super strength(2)']);
     });
 
+    test('poisoned and low with no food, in combat: the dose is still drunk', async () => {
+        const w = world()
+            .inv('Antipoison(3)', 1, { id: 1, ...DRINK })
+            .player({ hp: 3, maxHp: 80, inCombat: true })
+            .message('You have been poisoned!');
+        const r = await run(w, doses, { potions: ['Antipoison'] });
+        expect(r.result.status).toBe('done');
+        expect(names(r)).toEqual(['Antipoison(2)']);
+    });
+
     test('with none held it refuses at preflight', async () => {
         const r = await run(world().inv('Vial', 1, { id: 229 }));
         expect(r.result.status).not.toBe('done');

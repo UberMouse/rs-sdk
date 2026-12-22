@@ -46,6 +46,8 @@ export default defineTask({
     silent: [DRINK_FAILS],
     // A dose is one click that takes nothing from the fight: the plan hands the fight straight back.
     startInCombat: () => true,
+    // A poisoned bot's antidote: its hits keep the combat flag up, so the low-HP guard would fail a foodless run before the dose.
+    keepGoingWithoutFood: () => true,
     keepsFight: true,
 
     preflight(ctx) {

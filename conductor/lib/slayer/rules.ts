@@ -6,7 +6,7 @@ import { attackers, recentlyHit } from '../interrupts';
 import type { PlanView } from '../plan';
 import type { TaskResult } from '../task';
 import { worn as wornBy } from '../items';
-import { poisonOnly } from '../poison';
+import { poisonedAt, poisonOnly } from '../poison';
 import { exactName, INVENTORY_SLOTS } from '../util';
 import { ZANARIS_AREA } from '../connectors';
 import { type Place, place } from '../places';
@@ -14,7 +14,18 @@ import type { SlayerMaster } from '../slayer';
 import { TELEPORTS } from '../../actions/teleport';
 import { NO_FREE_REACHABLE, NOTHING_REACHED } from '../../tasks/combat';
 import { WORN_SLOTS } from '../../tasks/items';
-import { POTION_ITEMS, potionsKept, potionSlots, potionsPerBoost, potionWithdrawals, strengthDue } from './potions';
+import {
+    ANTIDOTE_ITEMS,
+    antidoteBanked,
+    antidoteWithdrawals,
+    heldAntidote,
+    POTION_ITEMS,
+    potionsKept,
+    potionSlots,
+    potionsPerBoost,
+    potionWithdrawals,
+    strengthDue,
+} from './potions';
 import { skipNote, skipVerdict } from './yield';
 import {
     ANTI_DRAGON_SHIELD,
@@ -151,6 +162,9 @@ const held = (v: PlanView, item: string) => v.inv(item) > 0 || worn(v, item);
 const missingRunes = (v: PlanView) => TELEPORT_RUNES.filter(r => v.inv(r.item) === 0 && (v.bank(r.item) ?? 0) > 0);
 /** The combat flag, unless only a poison holds it up (lib/poison.ts): a poisoned bot nothing faces is in no fight. */
 export const inCombat = (v: PlanView) => v.state.player?.combat.inCombat === true && !poisonOnly(v.state);
+export const poisonedNow = (v: PlanView) => poisonedAt(v.state) !== null;
+/** A poisoned bot holding a cure: drunk at the next gap. */
+export const cureDue = (v: PlanView) => poisonedNow(v) && heldAntidote(v) !== undefined;
 
 /** The protection prayer flicked against each way of hitting, and the Prayer level it asks (skill_prayer/configs). */
 const PROTECTION = {
@@ -252,6 +266,7 @@ export const KEEP = [
     ...SLAYER_GEAR.map(g => g.item),
     ...ALL_KIT_NAMES,
     ...POTION_ITEMS,
+    ...ANTIDOTE_ITEMS,
 ];
 const insideLadder = (l: Ladder, v: PlanView) => l.inside(v.x, v.z);
 const hasAxe = (v: PlanView) => AXES.some(a => held(v, a));
@@ -632,6 +647,8 @@ export function slayerRules(spec: SlayerPlanSpec) {
     /** The bank to restock at now: the fight spot's, else the master's. */
     const bankNow = (v: PlanView): BankId => {
         const s = spotOf(v);
+        // Poisoned with no food: the nearest bank, not a master's far one.
+        if (poisonedNow(v) && foodN(v) <= FINISH_FOOD_FLOOR) return nearestBank(v);
         // A bank behind the barrier is no restock before the way in.
         if (s && (s.quest === undefined || inMorytania(v))) return s.bank;
         if (spec.master === 'Chaeldar' && v.slayer) return nearestBank(v);
@@ -646,6 +663,8 @@ export function slayerRules(spec: SlayerPlanSpec) {
         if (id !== MASTER_BANK.Chaeldar || inZanaris(v)) return id;
         return spec.spots.find(s => !s.ladder && v.within(s.area))?.bank ?? nearestBank(v);
     };
+    /** A cure belongs in the pack: the task's monster poisons, or the bot is poisoned. */
+    const antidoteWanted = (v: PlanView) => spotOf(v)?.poisons === true || poisonedNow(v);
     /** The fish a restock or top-up at a bank takes up to: the most of any spot banked there, at least MIN_TRIP_FISH; Chaeldar's bank carries a hard spot's. */
     const takeAt = (id: BankId) => {
         const masterBank = spec.master === 'Chaeldar' && id === MASTER_BANK.Chaeldar ? HARD.take : 0;
@@ -682,7 +701,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         return !v.within({ ...s.area, radius: s.area.radius + 25 });
     };
     /**
-     * A teleport rune or a Strength potion the pack lacks and the bank holds, with the room to take it: the restock fetches them even with the fish high,
+     * A teleport rune, a Strength potion or a wanted antipoison the pack lacks and the bank holds, with the room to take it: the restock fetches them even with the fish high,
      * since a pack without them walks every assignment, reroll and `via` on foot. Not at the fight spot (its bank trip comes with the
      * fish), not in Morytania (no bank to reach), not in combat (the walk is refused), and not once a rune trip has failed
      * (`runeTripFailed`, counted by the restock phase): a convenience trip is tried once and dropped.
@@ -691,7 +710,10 @@ export function slayerRules(spec: SlayerPlanSpec) {
      */
     const runesDue = (v: PlanView) => {
         if (inMorytania(v) || inCombat(v) || v.count(RUNE_TRIP_FAILED) > 0) return false;
-        const missing = missingRunes(v).length + (strengthDue(v) && fishRoom(v, bankNow(v)).potions > 0 ? 1 : 0);
+        const missing =
+            missingRunes(v).length +
+            (strengthDue(v) && fishRoom(v, bankNow(v)).potions > 0 ? 1 : 0) +
+            (antidoteWanted(v) && antidoteBanked(v) ? 1 : 0);
         if (missing === 0 || v.free < missing) return false;
         const s = spotOf(v);
         return s === undefined || !v.within({ ...s.area, radius: s.area.radius + 25 });
@@ -713,7 +735,8 @@ export function slayerRules(spec: SlayerPlanSpec) {
         const carry = carryAt(id);
         // The Dusty key the restock withdraws takes a slot too: whenever this bank serves a key spot, the pack lacks the key and the bank holds one.
         const keySlot = spec.spots.some(s => s.bank === id && keyInBank(s, v)) ? 1 : 0;
-        const toWithdraw = missingRunes(v).length + keySlot;
+        const antidoteSlot = antidoteWanted(v) && antidoteBanked(v) ? 1 : 0;
+        const toWithdraw = missingRunes(v).length + keySlot + antidoteSlot;
         const runesHeld = TELEPORT_RUNES.some(r => v.inv(r.item) > 0);
         // Reserve a slot for the vines' axe while this bank serves a ladder spot that needs one (as `carryDue` tests) and none is held: a pack of fish, the Dragonfire shield and the staff left it none.
         const axeSlot = spec.spots.some(sp => sp.bank === id && sp.ladder?.axe === true) && !hasAxe(v) ? 1 : 0;
@@ -759,6 +782,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
                     fillTo: { items: [item], count },
                 })),
                 ...potionWithdrawals(potions),
+                ...(antidoteWanted(v) && !heldAntidote(v) ? antidoteWithdrawals() : []),
                 ...FOOD.map(item => ({ item, count: take, upTo: true, fillTo: { items: FOOD, count: take } })),
                 ...carry.map(item => ({ item, count: 1, upTo: true, fillTo: { items: [item], count: 1 } })),
                 // The Dusty key a bank holds (the bank task skips it when it has none), kept in the pack by KEEP.

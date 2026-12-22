@@ -29,6 +29,8 @@ export interface SlayerSpot {
     finisher?: boolean;
     /** Bury the bones the kills drop (big bones, dragon bones) for Prayer XP. */
     bones?: boolean;
+    /** The monster, or one that wanders into its area, poisons: a restock takes an antipoison the bank holds. */
+    poisons?: boolean;
     /** Ticks to wait for a respawn before the fight fails (a spot with few spawns). */
     respawn?: number;
     /** A dungeon the walker cannot plan a way into (its floor is off the world index's graph): entered by its ladder. */
@@ -671,6 +673,7 @@ export const CHAELDAR_SPOTS: SlayerSpot[] = [
     {
         key: 'cave crawlers',
         target: 'Cave crawler',
+        poisons: true,
         // The wiki's spawn box x 2781-2795, z 9992-10000 (8 spawns) and its wander.
         area: { x: 2788, z: 9996, radius: 18 },
         bank: SEERS,
@@ -716,6 +719,8 @@ export const KALPHITE_SPOTS: SlayerSpot[] = [
     {
         key: 'kalphite',
         target: 'Kalphite Worker',
+        // The workers do not poison; soldiers wandering into the area do.
+        poisons: true,
         // The workers' spawns of wiki/npcs/kalphite-worker.md east of the entrance landing (the soldiers' are west of x 3495, z 9491-9501).
         area: { x: 3492, z: 9518, radius: 26, level: 2 },
         bank: 'al-kharid-bank',
