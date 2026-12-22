@@ -186,7 +186,9 @@ export function* converse(
         const sent = more
             ? (yield* sendAll([lead, ...Array.from({ length: PACKETS_A_TICK - 1 }, () => CONTINUE_AHEAD)]))[0]!
             : yield* send(click);
-        if (!sent.success) return { ok: false, reason: 'send-failed', message: sent.message };
+        // A continue sent ahead is refused only with no chat open: the burst before it reached further than the
+        // state showed when this one was decided. The wait below sees what there is now.
+        if (!sent.success && !(more && !chose)) return { ok: false, reason: 'send-failed', message: sent.message };
         clicks++;
         // Counted at once, before any wait: a cancel from here on finds the choice already made.
         if (chose) progress.answered++;

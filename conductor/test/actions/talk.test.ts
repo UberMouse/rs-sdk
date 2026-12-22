@@ -250,4 +250,13 @@ describe('converse with burst', () => {
         expect(ahead(r.sends)).toBe(0);
         expect(sv.read).toEqual([0, 1]);
     });
+
+    test('a continue refused because the dialog has already closed is no failure', async () => {
+        // The page the burst is decided on is gone by the time its clicks are sent, and the client refuses them all.
+        const states = [base.dialog({ text: 'page 0', options: GO }).build(), base.tick(1).build()];
+        const r = await runOp(states, ctx => converse(ctx, [], { answered: 0 }, true), {
+            respond: a => (a.type === 'clickDialogOption' ? refuse() : undefined),
+        });
+        expect(r.result).toEqual({ ok: true, answered: 0 });
+    });
 });
