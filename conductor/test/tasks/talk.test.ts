@@ -467,6 +467,25 @@ describe('talk: using items', () => {
         expect(r.result.durationMs).toBeLessThan(USE_WAIT_TICKS * TICK_MS);
     });
 
+    // bees.rs2: the repellent and the bucket each open a box, and the wax comes only once the bucket's is clicked away.
+    test("a box the use before opened is clicked away first, so the next use's own box is seen", async () => {
+        let script = dialogScript([[], null]);
+        const r = await simulate(talk, {
+            params,
+            timeline: cauldron.series(60),
+            react: (a, s) => {
+                if (a.type !== 'useItemOnLoc') return script.react(a, s);
+                // the trigger does not run behind an open box
+                if (s.dialog.isOpen) return undefined;
+                script = dialogScript([[], null], x => x.type === 'useItemOnLoc');
+                return script.react(a, s);
+            },
+        });
+        expect(r.result.reason).toBe('finish: used 2 items on cauldron of thunder');
+        expect(r.sends.filter(x => x.startsWith('use '))).toHaveLength(2);
+        expect(r.result.durationMs).toBeLessThan(USE_WAIT_TICKS * TICK_MS);
+    });
+
     test('a use that opens a message box: its pages are clicked through before the run is done', async () => {
         const script = dialogScript([[], [], null], a => a.type === 'useItemOnLoc');
         const r = await simulate(talk, {

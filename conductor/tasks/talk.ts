@@ -434,6 +434,13 @@ export default defineTask({
                 // Narrowing only: when() guarantees it.
                 const pattern = use?.items[ctx.memory.used];
                 if (!use || pattern === undefined) return;
+                // A message box the use before opened hides what this one opens (the beehive's repellent, then its bucket).
+                const { dialog } = ctx.state();
+                if (ctx.memory.used > 0 && dialog.isOpen && dialog.options.length <= 1) {
+                    ctx.memory.progress.answered = 0;
+                    const r = yield* converse(ctx, [], ctx.memory.progress, ctx.params.burst);
+                    if (!r.ok) yield* closeDialog(ctx, 'close dialog before the next use');
+                }
                 const item = ctx.state().inventory.find(i => itemMatches(pattern, i));
                 if (!item) return { fail: missingItem(pattern, use.onLoc) };
                 yield* approachLoc(ctx);
