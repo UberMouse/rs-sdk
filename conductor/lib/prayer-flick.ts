@@ -155,6 +155,7 @@ export function prayerFlickGuard(
         lastClicked.set(key, (yield* ticks(0)).tick);
     }
     lastFired.set(key, -Infinity);
+    lastClicked.delete(key);
     flickers.set(key, click);
     return {
         name: 'prayer-flick',
@@ -195,8 +196,9 @@ export function prayerFlickGuard(
 
 /**
  * Whether a state at `tick` may show a run's flicked prayer off only because the flick's on is still in flight: a
- * flick fired, or its last click sent, within FLICK_SETTLE_TICKS. A step that turns the prayer on again then would toggle it off (a toggle is
- * not an idempotent send), so it waits this window out; a prayer off with no flick fired is turned on at once.
+ * flick fired, or its last click sent, within FLICK_SETTLE_TICKS. A step that turns the prayer on again then would
+ * toggle it off (a toggle is not an idempotent send), so it waits this window out; a prayer off with no flick fired is
+ * turned on at once.
  */
 export const flickInFlight = (key: object, tick: number): boolean =>
     tick - Math.max(lastFired.get(key) ?? -Infinity, lastClicked.get(key) ?? -Infinity) < FLICK_SETTLE_TICKS;

@@ -267,6 +267,13 @@ describe('flickInFlight', () => {
         expect([153, 154, 155].map(t => flickInFlight(key, t))).toEqual([true, true, false]);
     });
 
+    test('a new guard under the same key starts with no click in flight', () => {
+        const key = {};
+        fire(prayerFlickGuard('Protect from Melee', key), withPrayer(152));
+        prayerFlickGuard('Protect from Melee', key);
+        expect(flickInFlight(key, 152)).toBe(false);
+    });
+
     test("is per run: another run's flick does not count", () => {
         const mine = {};
         fire(prayerFlickGuard('Protect from Melee', mine), withPrayer(4));
