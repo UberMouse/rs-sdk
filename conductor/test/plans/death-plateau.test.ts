@@ -138,6 +138,13 @@ describe('death-plateau supplies the bank lacks', () => {
         expect(active({ ...o, held: { ...gear, Trout: 10 } })).not.toContain('cook-trout');
     });
 
+    test('the leftovers are banked once the Trout and the bar are made', () => {
+        const held = { 'Iron bar': 1, Trout: 10, 'Raw salmon': 4, 'Bronze pickaxe': 1 };
+        expect(active({ ...o, held })).toContain('clear-made');
+        expect(active({ ...o, held: { 'Iron bar': 1, Trout: 10 } })).not.toContain('clear-made');
+        expect(active({ ...o, held: { ...held, Trout: 4 } })).not.toContain('clear-made');
+    });
+
     test('nothing is made before the bank was asked, nor once the quest is on', () => {
         expect(active({ ...o, supplied: false, held: {} })).not.toContain('mine-iron');
         expect(active({ ...o, quest: 'started' as const, held: {} })).not.toContain('mine-iron');

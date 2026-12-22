@@ -137,6 +137,8 @@ const supplied: Cond = v => v.quest(ID) === 'none' && v.runs('supplies') > 0;
 const needIron = all(supplied, '!Iron bar');
 const needTrout = all(supplied, inv('Trout').lt(10));
 const needRawTrout = all(needTrout, total(inv('Trout'), inv('Raw trout')).lt(10));
+const LEFTOVERS = /^(Raw salmon|Salmon|Iron ore|Feather|Fly fishing rod)$|pickaxe$/i;
+const KEPT = ['Coins', 'Trout', 'Iron bar', 'Bread', 'Law rune', 'Air rune', 'Water rune'];
 const IRON_MINE = { x: 2980, z: 3240, radius: 14 };
 const FURNACE = { x: 2975, z: 3368, radius: 5 };
 const TROUT_RIVER = { x: 3239, z: 3248, radius: 10 };
@@ -220,7 +222,8 @@ export default questSteps(ID, {
                 ],
                 withdraw: [topUp('Trout', 10), topUp('Iron bar', 1), topUp('Fly fishing rod', 1), topUp('Feather', 30)],
             },
-            [notStarted, any(ran('supplies').none, coins.lt(5000))],
+            // again only once nothing is left to buy or make: a shop trip must not send the bot back after each coin
+            [notStarted, any(ran('supplies').none, all(coins.lt(5000), 'Iron bar', inv('Trout').ge(10)))],
             // without the runes the way is walked; what the bank lacks of the Trout and the bar is made below
             {
                 optionalItems: [
@@ -266,6 +269,13 @@ export default questSteps(ID, {
         task('cook-trout', cooking, { food: 'Raw trout', area: COOKING_POT, dropBurnt: true }, [
             needTrout,
             inv('Raw trout').some,
+        ]),
+        // What the making left behind would crowd out Tenzing's bread.
+        task('clear-made', bank, { depositAllExcept: KEPT }, [
+            supplied,
+            'Iron bar',
+            inv('Trout').ge(10),
+            v => v.state.inventory.some(i => LEFTOVERS.test(i.name)),
         ]),
         // A long way off the bot casts Falador Teleport when it holds the runes and it is the shorter way.
         go('to-denulth', { x: 2897, z: 3530, level: 0 }, [notStarted, not(within(2897, 3530, 60))], {
