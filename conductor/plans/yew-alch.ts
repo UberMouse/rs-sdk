@@ -7,6 +7,8 @@
 import { definePlan, levelAtLeast, phase, type PlanView } from '@conductor/lib/plan';
 import { upTo, walk, wear } from '@conductor/plans/lib/phases';
 import { idCount, wears } from '@conductor/plans/lib/view';
+import { xpOf } from '@conductor/plans/lib/ironman';
+import { xpForLevel } from '@conductor/lib/xp';
 import bank from '@conductor/tasks/bank';
 import fletching, { stringing } from '@conductor/tasks/fletching';
 import spellItems, { alching } from '@conductor/tasks/spell-items';
@@ -38,6 +40,29 @@ const strings = (v: PlanView) => v.inv(STRING);
 const tripOver = (v: PlanView) => strings(v) <= unstrung(v) + logs(v);
 /** No string left anywhere the plan has seen. */
 const outOfStrings = (v: PlanView) => v.bank(STRING) === 0 && strings(v) === 0 && logs(v) === 0;
+/** Nothing more to make for coins: no Nature rune to alch with, or no string and no bow left. */
+const spent = (v: PlanView) => (v.inv(NATURE) === 0 && v.bank(NATURE) === 0) || (outOfStrings(v) && bows(v) === 0);
+/** `count` bows since Fletching 70, by XP (a bow is 3,750 cut and strung). */
+const made = (v: PlanView, count: number) => xpOf(v, 'Fletching') >= xpForLevel(70) + count * 3750;
+const AXE = /^(steel|black|mithril|adamant|rune) axe$/i;
+/** Axes, best first: the game chops with the best one held, so the rest are banked. */
+const AXES = ['Rune axe', 'Adamant axe', 'Mithril axe', 'Black axe', 'Steel axe'];
+/** What clear-pack leaves: the kit, the bows and the coins. */
+const keptAtStart = (v: PlanView, tick3: boolean) => [
+    ...(tick3 ? ['Logs'] : []),
+    'Knife',
+    'Staff of fire',
+    NATURE,
+    'Yew longbow',
+    'Coins',
+    ...AXES.filter(a => v.inv(a) > 0).slice(0, 1),
+];
+/** A banked axe better than any held or worn: an earlier plan banked it (fletch-99 keeps a Steel axe). */
+const betterAxe = (v: PlanView) => {
+    const best = AXES.findIndex(a => v.inv(a) + v.worn(a) > 0);
+    return AXES.slice(0, best === -1 ? AXES.length : best).find(a => (v.bank(a) ?? 0) > 0);
+};
+const leftovers = (v: PlanView, tick3: boolean) => v.state.inventory.some(i => !keptAtStart(v, tick3).includes(i.name));
 const strung = stringing('long bow', LOGS);
 const alch = alching([YEW_LONGBOW]);
 const ALCH = { spell: 'high-alchemy' as const, item: '^Yew longbow$', ids: [YEW_LONGBOW] };
@@ -47,20 +72,35 @@ export interface Goal {
     fletching?: number;
     /** End once this many coins are held and banked; none by default. */
     coins?: number;
+    /**
+     * Past the level, carry on until this many bows have been made since Fletching 70, counted by XP; none by default.
+     * Strings or Nature runes running out first end the plan done with what it made.
+     */
+    bows?: number;
+    /**
+     * Chop on the 3-tick beat (woodcutting `tick3`): 20 ticks a log with an Adamant axe against 27. Needs a plain Logs,
+     * which the plan then takes and keeps beside the Knife; the walks still alch, the chopping does not. Off by default,
+     * not measured on these trees.
+     */
+    tick3?: boolean;
+    name?: string;
 }
 
 // Another target from a draft plan file: `import { yewAlch } from '@conductor/plans/yew-alch';
 // export default yewAlch({ coins: 500_000 })`.
-export const yewAlch = ({ fletching: level = 99, coins }: Goal = {}) =>
+export const yewAlch = ({ fletching: level = 99, coins, bows: count, tick3 = false, name = 'yew-alch' }: Goal = {}) =>
     definePlan({
-        name: 'yew-alch',
-        method: 'yew-seers-longbow-alch',
-        description: `Seers yews -> Yew longbows, strung and High Alched on the walks, to Fletching ${level}${coins ? ` or ${coins} coins` : ''}`,
-        until: v => v.level('fletching') >= level || (coins !== undefined && v.coins + (v.bank('Coins') ?? 0) >= coins),
+        name,
+        ...(name === 'yew-alch' && { method: 'yew-seers-longbow-alch' }),
+        description: `Seers yews -> Yew longbows, strung and High Alched on the walks, to Fletching ${level}${coins ? ` or ${coins} coins` : ''}${count ? ` and ${count} bows` : ''}`,
+        until: v =>
+            (v.level('fletching') >= level && (count === undefined || made(v, count) || spent(v))) ||
+            (coins !== undefined && v.coins + (v.bank('Coins') ?? 0) >= coins),
         kit: [
-            { item: /^(steel|black|mithril|adamant|rune) axe$/i, label: 'axe' },
+            { item: AXE, label: 'axe' },
             { item: 'Knife' },
             { item: 'Staff of fire' },
+            ...(tick3 ? [{ item: 'Logs' }] : []),
         ],
         requires: {
             ...levelAtLeast('woodcutting', 60),
@@ -72,6 +112,12 @@ export const yewAlch = ({ fletching: level = 99, coins }: Goal = {}) =>
         },
         phases: [
             wear('wear-staff', ['Staff of fire'], v => !wears(v, /^staff of fire$/i)),
+            // At a start only, before anything has run: what an earlier plan left in the pack, or a cut-off trip, would
+            // take the slots the logs need. Strings and logs go back to the bank and are taken again.
+            phase(bank, v => ({ area: SEERS_BANK, depositAllExcept: keptAtStart(v, tick3) }), {
+                name: 'clear-pack',
+                when: v => (!v.last || v.last.phase === 'wear-staff') && leftovers(v, tick3),
+            }),
             phase(
                 spellItems,
                 { ...ALCH },
@@ -105,26 +151,49 @@ export const yewAlch = ({ fletching: level = 99, coins }: Goal = {}) =>
             }),
             phase(
                 bank,
-                v => ({
-                    area: SEERS_BANK,
-                    withdraw: [
-                        upTo(
-                            STRING,
-                            Math.max(1, Math.min(PER_TRIP, 28 - FIXED_SLOTS - LOG_SLOTS - bows(v) - unstrung(v))),
-                        ),
-                        upTo(NATURE, ALL_RUNES),
-                    ],
-                }),
+                v => {
+                    const axe = betterAxe(v);
+                    return {
+                        area: SEERS_BANK,
+                        // out of the pack the coins are safe, and a worse axe than the one taken
+                        deposit: [
+                            ...(v.coins > 0 ? [{ item: 'Coins' }] : []),
+                            ...AXES.filter(a => axe && v.inv(a) > 0).map(item => ({ item })),
+                        ],
+                        withdraw: [
+                            ...(axe ? [upTo(axe, 1)] : []),
+                            upTo(
+                                STRING,
+                                Math.max(
+                                    1,
+                                    Math.min(
+                                        PER_TRIP,
+                                        28 - FIXED_SLOTS - (tick3 ? 1 : 0) - LOG_SLOTS - bows(v) - unstrung(v),
+                                    ),
+                                ),
+                            ),
+                            upTo(NATURE, ALL_RUNES),
+                        ],
+                    };
+                },
                 {
                     name: 'bank',
-                    when: v => (tripOver(v) && logs(v) === 0) || v.inv(NATURE) === 0,
+                    // a kit fetch takes the first axe it finds: swap it once the bank has been seen
+                    when: v =>
+                        (tripOver(v) && logs(v) === 0) || v.inv(NATURE) === 0 || (logs(v) === 0 && !!betterAxe(v)),
                     carry: [...strung, ...alch],
                 },
             ),
             phase(
                 woodcutting,
-                { tree: 'yew', area: TREES, onFull: 'stop' },
-                { name: 'chop', when: v => v.free > 0 && !tripOver(v), until: tripOver, carry: alch },
+                { tree: 'yew', area: TREES, onFull: 'stop', tick3 },
+                // a cast in the chop would break the 3-tick beat
+                {
+                    name: 'chop',
+                    when: v => v.free > 0 && !tripOver(v),
+                    until: tripOver,
+                    ...(!tick3 && { carry: alch }),
+                },
             ),
         ],
     });

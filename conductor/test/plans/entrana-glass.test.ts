@@ -13,8 +13,9 @@ interface Opts {
     floor?: number;
     inv?: string[];
     worn?: number;
+    level?: number;
 }
-const view = ({ at = [3047, 3236], floor = 0, inv = [], worn = 0 }: Opts): PlanView =>
+const view = ({ at = [3047, 3236], floor = 0, inv = [], worn = 0, level = 80 }: Opts): PlanView =>
     ({
         state: {
             inventory: inv.map(name => ({ name, count: 1 })),
@@ -23,6 +24,7 @@ const view = ({ at = [3047, 3236], floor = 0, inv = [], worn = 0 }: Opts): PlanV
         x: at[0],
         z: at[1],
         floor,
+        level: () => level,
         inv: (n: string | RegExp) =>
             inv.filter(i => (typeof n === 'string' ? i.toLowerCase() === n.toLowerCase() : n.test(i.toLowerCase())))
                 .length,
@@ -42,6 +44,16 @@ describe('entrana-glass', () => {
         expect(first(view({ at: entrana, inv: buckets }))).toBe('get-pipe'));
     test('then loops the glass', () =>
         expect(first(view({ at: entrana, inv: [...buckets, 'Glassblowing pipe'] }))).toBe('glass'));
+    test('at 99 sails back and leaves the ship at Port Sarim', () => {
+        expect(first(view({ at: entrana, inv: buckets, level: 99 }))).toBe('sail-home');
+        expect(first(view({ at: [3048, 3231], floor: 1, inv: buckets, level: 99 }))).toBe('disembark-home');
+    });
+    test('ends only off the island', () => {
+        expect(plan.until!(view({ at: entrana, level: 99 }))).toBe(false);
+        expect(plan.until!(view({ at: [3048, 3231], floor: 1, level: 99 }))).toBe(false);
+        expect(plan.until!(view({ level: 99 }))).toBe(true);
+        expect(plan.until!(view({ level: 98 }))).toBe(false);
+    });
 });
 
 const params = (v: PlanView) =>

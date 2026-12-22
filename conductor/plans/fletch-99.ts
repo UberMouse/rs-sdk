@@ -1,3 +1,4 @@
+// `fletchTo(level, name)` ends at another level (plans/fletch-40.ts, fletch-70.ts: the Iron Man route's, before yews).
 // Fletching 1 -> 99 (99 = ~998k XP on this server's level table; 40 = 15.8k).
 // Kit: any axe and a Knife, fetched from the bank at the start when the pack lacks them (no knife phase: a bot with
 // neither in the bank is not this plan's start).
@@ -20,109 +21,114 @@ const unstrung = (v: PlanView) => idCount(v, WILLOW_LONGBOW_UNSTRUNG);
 const far = (v: PlanView) => !nearSpot(v, { x: 2740, z: 3470 }, 80);
 const STRINGS = { keep: ['Knife', 'Steel axe'], take: [upTo('Steel axe', 1), upTo('Bow string', PAIRS)] };
 
-export default definePlan({
-    name: 'fletch-99',
-    description: 'Fletching 1-99: Lumbridge arrow shafts to 40, then Seers willow longbows (strung, flax refills)',
-    until: v => v.level('fletching') >= 99,
-    kit: [{ item: /^(bronze|iron|steel|black|mithril) axe$/i, label: 'axe' }, { item: 'Knife' }],
-    bankNeeds: [{ item: 'Steel axe' }],
-    requires: { 'combat level 5+': v => (v.state.player?.combatLevel ?? 0) >= 5 },
-    phases: [
-        stairs('descend', '^Staircase$', '^Climb-down$', at(2475, 3401, 2, 1), v => v.state.player?.level === 1),
-        // ---- 40+: Seers
-        walk('to-seers', { x: 2743, z: 3445 }, v => v.level('fletching') >= 40 && far(v), undefined, { tolerance: 6 }),
-        bankAt(
-            'get-knife',
-            SEERS_BANK,
-            { keep: ['Steel axe', 'Bow string'], take: [upTo('Knife', 1), upTo('Willow logs', PAIRS)] },
-            v => v.level('fletching') >= 40 && v.inv('Knife') === 0 && !far(v),
-        ),
-        phase(
-            fletching,
-            { product: 'long bow', logs: 'Willow logs', batch: 10 },
-            {
-                name: 'cut',
-                when: v => v.level('fletching') >= 40 && v.inv('Willow logs') > 0 && v.inv('Bow string') > 0,
-            },
-        ),
-        phase(
-            spinning,
-            { material: 'flax', wheel: { x: 2711, z: 3471, level: 1 } },
-            {
-                name: 'spin',
-                obtains: ['Bow string'],
-                when: v => v.level('fletching') >= 40 && v.inv('Flax') > 0 && v.full,
-            },
-        ),
-        bankAt(
-            'bank-strings',
-            SEERS_BANK,
-            STRINGS,
-            v => v.level('fletching') >= 40 && v.inv('Bow string') > PAIRS && v.inv('Flax') === 0,
-        ),
-        bankAt(
-            'bank-and-fetch',
-            SEERS_BANK,
-            STRINGS,
-            v =>
-                v.level('fletching') >= 40 &&
-                v.inv('Flax') === 0 &&
-                (v.inv('Steel axe') === 0 ||
-                    (v.inv('Willow logs') === 0 && unstrung(v) > 0) ||
-                    (v.inv('Bow string') < PAIRS &&
-                        (v.runs('bank-and-fetch') === 0 ||
-                            (v.bank('Bow string') ?? 0) >= PAIRS ||
-                            v.inv('Willow logs') > 0))),
-            { carry: stringing('long bow', 'Willow logs') },
-        ),
-        phase(
-            pick,
-            { loc: 'Flax', item: 'Flax', area: { x: 2743, z: 3445, radius: 10 } },
-            {
-                name: 'flax',
-                when: v =>
+export const fletchTo = (level: number, name: string) =>
+    definePlan({
+        name,
+        description: `Fletching to ${level}: Lumbridge arrow shafts to 40, then Seers willow longbows (strung, flax refills)`,
+        until: v => v.level('fletching') >= level,
+        kit: [{ item: /^(bronze|iron|steel|black|mithril) axe$/i, label: 'axe' }, { item: 'Knife' }],
+        bankNeeds: [{ item: 'Steel axe' }],
+        requires: { 'combat level 5+': v => (v.state.player?.combatLevel ?? 0) >= 5 },
+        phases: [
+            stairs('descend', '^Staircase$', '^Climb-down$', at(2475, 3401, 2, 1), v => v.state.player?.level === 1),
+            // ---- 40+: Seers
+            walk('to-seers', { x: 2743, z: 3445 }, v => v.level('fletching') >= 40 && far(v), undefined, {
+                tolerance: 6,
+            }),
+            bankAt(
+                'get-knife',
+                SEERS_BANK,
+                { keep: ['Steel axe', 'Bow string'], take: [upTo('Knife', 1), upTo('Willow logs', PAIRS)] },
+                v => v.level('fletching') >= 40 && v.inv('Knife') === 0 && !far(v),
+            ),
+            phase(
+                fletching,
+                { product: 'long bow', logs: 'Willow logs', batch: 10 },
+                {
+                    name: 'cut',
+                    when: v => v.level('fletching') >= 40 && v.inv('Willow logs') > 0 && v.inv('Bow string') > 0,
+                },
+            ),
+            phase(
+                spinning,
+                { material: 'flax', wheel: { x: 2711, z: 3471, level: 1 } },
+                {
+                    name: 'spin',
+                    obtains: ['Bow string'],
+                    when: v => v.level('fletching') >= 40 && v.inv('Flax') > 0 && v.full,
+                },
+            ),
+            bankAt(
+                'bank-strings',
+                SEERS_BANK,
+                STRINGS,
+                v => v.level('fletching') >= 40 && v.inv('Bow string') > PAIRS && v.inv('Flax') === 0,
+            ),
+            bankAt(
+                'bank-and-fetch',
+                SEERS_BANK,
+                STRINGS,
+                v =>
                     v.level('fletching') >= 40 &&
-                    v.inv('Steel axe') > 0 &&
-                    v.inv('Bow string') < PAIRS &&
-                    v.inv('Willow logs') === 0,
-            },
-        ),
-        phase(
-            woodcutting,
-            { tree: 'willow', onFull: 'stop', area: { x: 2711, z: 3509, radius: 9, level: 0 } },
-            {
-                name: 'chop',
-                when: v => v.level('fletching') >= 40 && v.inv('Steel axe') > 0 && v.inv('Bow string') >= PAIRS,
-                until: v => v.inv('Willow logs') >= PAIRS,
-                obtains: ['Willow logs'],
-            },
-        ),
-        // ---- 1-40: axe from the Al Kharid bank first (the Draynor jail guards aggro on the walk east)
-        bankAt(
-            'bank-axe',
-            { x: 3269, z: 3167, radius: 3, level: 0 },
-            { keep: ['Knife', 'Steel axe', 'Swordfish'], take: [upTo('Steel axe', 1)] },
-            v => v.level('fletching') < 40 && v.inv('Steel axe') === 0 && v.worn('Steel axe') === 0,
-        ),
-        // ---- 1-40: Lumbridge shafts
-        phase(
-            fletching,
-            { product: 'arrow shaft', logs: 'Logs' },
-            { name: 'shafts', when: v => v.level('fletching') < 40 && v.inv('Logs') > 0 && v.inv('Knife') > 0 },
-        ),
-        phase(
-            woodcutting,
-            { tree: 'tree', onFull: 'stop', area: { x: 3195, z: 3220, radius: 12 } },
-            {
-                name: 'chop-lumbridge',
-                leftOut: [
-                    {
-                        site: 'tree:lumbridge-trees:0',
-                        reason: '10 trees feed one chopper; the rest of the wood is farther out',
-                    },
-                ],
-                when: v => v.level('fletching') < 40,
-            },
-        ),
-    ],
-});
+                    v.inv('Flax') === 0 &&
+                    (v.inv('Steel axe') === 0 ||
+                        (v.inv('Willow logs') === 0 && unstrung(v) > 0) ||
+                        (v.inv('Bow string') < PAIRS &&
+                            (v.runs('bank-and-fetch') === 0 ||
+                                (v.bank('Bow string') ?? 0) >= PAIRS ||
+                                v.inv('Willow logs') > 0))),
+                { carry: stringing('long bow', 'Willow logs') },
+            ),
+            phase(
+                pick,
+                { loc: 'Flax', item: 'Flax', area: { x: 2743, z: 3445, radius: 10 } },
+                {
+                    name: 'flax',
+                    when: v =>
+                        v.level('fletching') >= 40 &&
+                        v.inv('Steel axe') > 0 &&
+                        v.inv('Bow string') < PAIRS &&
+                        v.inv('Willow logs') === 0,
+                },
+            ),
+            phase(
+                woodcutting,
+                { tree: 'willow', onFull: 'stop', area: { x: 2711, z: 3509, radius: 9, level: 0 } },
+                {
+                    name: 'chop',
+                    when: v => v.level('fletching') >= 40 && v.inv('Steel axe') > 0 && v.inv('Bow string') >= PAIRS,
+                    until: v => v.inv('Willow logs') >= PAIRS,
+                    obtains: ['Willow logs'],
+                },
+            ),
+            // ---- 1-40: axe from the Al Kharid bank first (the Draynor jail guards aggro on the walk east)
+            bankAt(
+                'bank-axe',
+                { x: 3269, z: 3167, radius: 3, level: 0 },
+                { keep: ['Knife', 'Steel axe', 'Swordfish'], take: [upTo('Steel axe', 1)] },
+                v => v.level('fletching') < 40 && v.inv('Steel axe') === 0 && v.worn('Steel axe') === 0,
+            ),
+            // ---- 1-40: Lumbridge shafts
+            phase(
+                fletching,
+                { product: 'arrow shaft', logs: 'Logs' },
+                { name: 'shafts', when: v => v.level('fletching') < 40 && v.inv('Logs') > 0 && v.inv('Knife') > 0 },
+            ),
+            phase(
+                woodcutting,
+                { tree: 'tree', onFull: 'stop', area: { x: 3195, z: 3220, radius: 12 } },
+                {
+                    name: 'chop-lumbridge',
+                    leftOut: [
+                        {
+                            site: 'tree:lumbridge-trees:0',
+                            reason: '10 trees feed one chopper; the rest of the wood is farther out',
+                        },
+                    ],
+                    when: v => v.level('fletching') < 40,
+                },
+            ),
+        ],
+    });
+
+export default fletchTo(99, 'fletch-99');

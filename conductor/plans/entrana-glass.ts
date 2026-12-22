@@ -4,7 +4,7 @@
 // the Glassblowing pipe from its ground spawn at (2822,3355). Needs 30 Hitpoints for the bear at the seaweed and 8
 // Buckets (empty or of sand), held or banked. The seaweed is taken from its spawn tiles only; the pipe is any
 // Glassblowing pipe lying within 3 tiles of its spawn (2822,3355), so one another player dropped that close would be
-// taken too.
+// taken too. At Crafting 99 it sails back to Port Sarim, so the plan ends on the mainland.
 import { definePlan, levelAtLeast, phase, type PlanView } from '@conductor/lib/plan';
 import { talkTo, upTo } from '@conductor/plans/lib/phases';
 import bank from '@conductor/tasks/bank';
@@ -28,7 +28,11 @@ const DRAYNOR_BANK = { x: 3093, z: 3243, radius: 3, level: 0 };
 const MAINLAND_MONK = { x: 3047, z: 3236, tolerance: 2 };
 const ENTRANA_DECK = { x: 2834, z: 3333, level: 1 };
 
+const PORT_SARIM_DECK = { x: 3048, z: 3232, level: 1 };
+const ENTRANA_MONK = { x: 2835, z: 3336, tolerance: 2 };
+
 const onEntrana = (v: PlanView) => inEntranaBounds(v.x, v.z);
+const done = (v: PlanView) => v.level('crafting') >= 99;
 const deck = (v: PlanView) => onEntrana(v) && v.floor === 1;
 const restricted = (v: PlanView) =>
     v.state.equipment.length > 0 ||
@@ -37,12 +41,19 @@ const restricted = (v: PlanView) =>
 export default definePlan({
     name: 'entrana-glass',
     description: 'Entrana glass: seaweed, sand and molten glass blown into orbs on the walks, to Crafting 99',
-    until: v => v.level('crafting') >= 99,
+    until: v => done(v) && !onEntrana(v) && v.floor === 0,
     bankNeeds: [{ item: BUCKET, label: 'Bucket', count: BUCKETS }],
-    needsUnless: onEntrana,
+    needsUnless: v => onEntrana(v) || done(v),
     requires: { ...levelAtLeast('crafting', 46), ...levelAtLeast('hitpoints', GLASS_MIN_HITPOINTS) },
     phases: [
-        phase(items, { unequip: ['all'] }, { name: 'strip', when: v => !onEntrana(v) && v.state.equipment.length > 0 }),
+        phase(
+            items,
+            { unequip: ['all'] },
+            {
+                name: 'strip',
+                when: v => !done(v) && !onEntrana(v) && v.state.equipment.length > 0,
+            },
+        ),
         phase(
             bank,
             // Buckets held are kept, unless there are too many: then all are banked and BUCKETS taken back.
@@ -51,12 +62,15 @@ export default definePlan({
                 depositAllExcept: v.inv(BUCKET) > BUCKETS ? [PIPE] : KIT,
                 withdraw: BUCKET_WITHDRAW,
             }),
-            { name: 'bank-for-entrana', when: v => !onEntrana(v) && (restricted(v) || v.inv(BUCKET) !== BUCKETS) },
+            {
+                name: 'bank-for-entrana',
+                when: v => !done(v) && !onEntrana(v) && (restricted(v) || v.inv(BUCKET) !== BUCKETS),
+            },
         ),
         talkTo(
             'sail',
             { npc: 'Monk of Entrana', at: MAINLAND_MONK },
-            v => !onEntrana(v),
+            v => !done(v) && !onEntrana(v),
             {},
             { choices: ['Yes, okay'], travels: true },
         ),
@@ -72,8 +86,24 @@ export default definePlan({
                 items: [{ item: PIPE, tiles: ITEM_SPAWNS['Glassblowing pipe'] }],
                 ignoreAttackers: true,
             },
-            { name: 'get-pipe', when: v => onEntrana(v) && v.inv(PIPE) === 0 },
+            { name: 'get-pipe', when: v => !done(v) && onEntrana(v) && v.inv(PIPE) === 0 },
         ),
-        phase(crafting, { method: 'glass' }, { name: 'glass', when: onEntrana, carry: blowing() }),
+        phase(
+            crafting,
+            { method: 'glass' },
+            { name: 'glass', when: v => !done(v) && onEntrana(v), carry: blowing(), until: done },
+        ),
+        talkTo(
+            'sail-home',
+            { npc: 'Monk of Entrana', at: ENTRANA_MONK },
+            v => done(v) && onEntrana(v) && v.floor === 0,
+            {},
+            { choices: ["Yes, I'm ready"], travels: true },
+        ),
+        phase(
+            interact,
+            { target: 'loc', name: '^Gangplank$', option: '^Cross$', tile: PORT_SARIM_DECK },
+            { name: 'disembark-home', when: v => done(v) && !onEntrana(v) && v.floor === 1 },
+        ),
     ],
 });

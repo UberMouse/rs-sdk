@@ -1,5 +1,5 @@
-// Fresh Iron Man, part 5 (speedrun-route.md legs 29-36): coins, food, the Dragon longsword, the Dusty key, Ranged 99 and
-// Prayer 99. maxTicks about 1.5-2x the doc estimate.
+// Fresh Iron Man, part 5 (speedrun-route.md legs 29-36): food, the Dragon longsword, the Dusty key, Ranged 99 and
+// Prayer 99. The yews of part 4 made most of the coins; knights make up the rest first. maxTicks about 1.5-2x the doc estimate.
 import { bankHp, FOODS } from '@conductor/lib/food';
 import type { PlanView } from '@conductor/lib/plan';
 import { defineRoute } from '@conductor/lib/route';
@@ -26,9 +26,9 @@ export default defineRoute({
             // together show that leg has begun
             until: v =>
                 bankOf(v, 'Coins') + v.inv('Coins') >= IRONMAN_COINS ||
-                (v.inv('Coins') >= 100_000 && v.held('Dramen staff') > 0) ||
+                (v.z > 9_000 && v.inv('Coins') >= 100_000 && v.held('Dramen staff') > 0) ||
                 haveDL(v),
-            maxTicks: 20_000, // est 11,060
+            maxTicks: 20_000, // about 11,500: 133k more than the yews made, at 11.5 a tick
         },
         {
             name: 'food-stock',

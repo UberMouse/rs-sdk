@@ -59,15 +59,23 @@ Basis key: **M5** = measured on conductor5 (journal line). **M4** = measured on 
 | 21 | merlins-prep + merlins-crystal | Grail gate | 3,263 | 3,263 | 3,263 | M5 :487-491 |
 | 22 | grail-prep + holy-grail | Def +382.5k, Prayer +275k | 3,556 | 3,556 | 3,556 | M5 :494-500 |
 | 23 | knife-prep + lost-city-law-rune + lost-city | Zanaris, Dragon longsword access | 3,219 | 3,219 | 3,219 | M5 :503-511 |
-| 24 | flax-gnome-spin; R adds blue d'hide bodies (row 40) | Crafting 99 | 15,719 | 15,719 | 9,300 | M5 :524 (605k at 38.5 XP/tick); R is a model |
+| 24 | flax-gnome-spin; R adds blue d'hide bodies (row 40). **The route now runs entrana-glass instead** (see Yews and glass below) | Crafting 99 | 15,719 | 15,719 | 15,756 | M5 :524 (605k at 38.5 XP/tick); c5time5 15,756. The 9,300 once in R assumed d'hide bodies that no leg makes |
 | 25 | fletch-99 | Fletching 99 (+870k Woodcutting wasted) | 13,722 | 13,722 | 13,722 | M5 :537 |
 | | **Subtotal** | | **80,104** | **79,856** | **70,117** | |
+
+#### Yews and glass (the Iron Man route since 2026-12-23)
+
+Rows 24-26 of the route are now: fletch-40, entrana-glass, yew-kit, fletch-70, yew-alch-ironman, then knight-coins at the start of part 5. 64.7 XP a tick for glass (measured) puts Crafting 80 to 99 at about 9,400 ticks with its errand, against 15,756 spinning. Yews to Fletching 99 (230 Yew longbows) took 9,135 ticks on c5time5 (799 of them on a pack fault since fixed), 362k Magic XP and 17.4 coins a tick net of the Nature rune; 60 more bows took 2,830 (47.2 a bow, 16.1 coins a tick). The route makes 300.
+
+Coins (`test/routes-ironman-ledger.test.ts` holds the sum): the legs after the yews spend about 413k (Dragon longsword 100k, pickaxe 32k, Magic Guild runes 166k, Runecraft 115k to 180k), the yews leave about 256k held, and knights make up the rest to 390k. Law runes are one price curve (40 coins and 1% of base more for each sold, 1,000 in stock, one back in 300 ticks): the route buys about 1,000 (400 at part 6, up to 100 before Slayer, about 525 to 675 for Runecraft, where the store is still about 150 short). Yews pay more a tick than knights (11.5), but Nature runes bound them: the Guild store holds 1,000, restocks one in 300 ticks and part 6 buys about 875. The yews' Magic XP saves part 6 only about 35 casts, since Smithing sets the ore count.
+
+The chop: an Adamant axe succeeds 38/256 a 4-tick roll at 99, so 27 ticks a log (measured 28.3 with walking and all-down waits), not 20 (that is `tick3`, the 3-tick beat). The next tree is already clicked on the tick the last one falls.
 
 ### Part III: coins and kit
 
 | # | Leg | M | T | R | Basis |
 |---|---|---|---|---|---|
-| 26 | knight-coins. M covers Dragon longsword 100k + natures 84k + misc 15k minus 62k banked = 137k. T and R take natures from Slayer loot and add a 32k rune pickaxe: 85k. | 12,000 | 7,300 | 7,300 | conductor4 knight-coins 165k in 14,203 ticks = 11.6 gp/tick (`roadmap.md:41`) |
+| 26 | knight-coins (the Iron Man route: about 11,700 after the yews, see above). M covers Dragon longsword 100k + natures 84k + misc 15k minus 62k banked = 137k. T and R take natures from Slayer loot and add a 32k rune pickaxe: 85k. | 12,000 | 7,300 | 7,300 | conductor4 knight-coins 165k in 14,203 ticks = 11.6 gp/tick (`roadmap.md:41`) |
 | 27 | food-stock. M is 600 sharks; T/R are a top-up only. | 9,000 | 1,000 | 1,000 | est (`part3.ts` `>= 600`) |
 | 28 | buy-dragon-longsword | 1,500 | 1,500 | 1,500 | est |
 | 29 | dusty-key | 1,200 | 1,200 | 1,200 | est |

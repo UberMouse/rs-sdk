@@ -15,6 +15,43 @@ export const owned = (v: PlanView, item: string) => v.inv(item) + (v.bank(item) 
  */
 export const IRONMAN_HP = 2800;
 
+// --- Entrana glass and the yews ---
+/** Buckets entrana-glass takes. */
+export const BUCKET_STOCK = 8;
+/** Empty ones and ones full of sand: entrana-glass counts both. */
+export const bucketsOwned = (v: PlanView) => owned(v, 'Bucket') + owned(v, 'Bucket of sand');
+/**
+ * Yew longbows the route makes and alches from Fletching 70, the leg's parameter: 229 reach 99, the rest pay coins (16 to
+ * 17 a tick net, knights 11.5). Nature runes bound it: the Magic Guild store holds 1,000, restocks one in 300 ticks, and
+ * part 6 buys about 875 there, so more bows would leave part 6 short. knight-coins (part 5) makes up what is left.
+ * test/routes-ironman-ledger.test.ts holds both sums.
+ */
+export const YEW_BOWS = 300;
+/** A Yew longbow cut and strung. */
+const XP_PER_BOW = 3750;
+/** The Fletching XP YEW_BOWS end at: they are counted by XP, which spending the coins does not undo. */
+export const YEW_XP = xpForLevel(70) + YEW_BOWS * XP_PER_BOW;
+/** Nature runes for the bows still to make, one a bow. */
+export const yewNatures = (v: PlanView) =>
+    Math.min(YEW_BOWS, Math.max(0, Math.ceil((YEW_XP - xpOf(v, 'Fletching')) / XP_PER_BOW)));
+/** The nth unit (from 0) a full rune store sells: each adds 1% of base, to six times base. */
+export const runePrice = (base: number, n: number) => Math.floor((base * (1000 + Math.min(5000, 10 * n))) / 1000);
+/** A Nature rune's base cost (server/content skill_magic/configs/runes.obj). */
+const NATURE_COST = 20;
+/**
+ * The yew Nature runes to hold: one a bow still to make, or as many as the coins reach when they are short of it (the
+ * store's price after what is held, which this visit bought). The yews then end early, and the coin legs make it up.
+ */
+export function yewNaturesAffordable(v: PlanView): number {
+    const want = yewNatures(v);
+    let held = owned(v, 'Nature rune');
+    let coins = owned(v, 'Coins');
+    while (held < want && coins >= runePrice(NATURE_COST, held)) coins -= runePrice(NATURE_COST, held++);
+    return Math.min(want, held);
+}
+/** The coal an Adamantite bar takes. */
+export const AXE_COAL = 6;
+
 // --- Magic and Smithing: superheating iron ore ---
 const MAGIC_PER_CAST = 1325;
 /** Smithing XP one ore is worth (smelted by the cast, forged into platebodies), a little under the measured. */

@@ -1,7 +1,8 @@
-// The coins the fresh Iron Man's Runecraft runes cost: knight-coins to this many banked. 674 Law runes from a full
-// store cost about 120k (the first 200 15,880, the next 200 31,880, then 210 and up each), Water and Air the rest.
+// The Iron Man's Runecraft runes, when what the yews and the part 5 knights left does not cover them: knight-coins to this
+// many banked. 675 Law runes bought from a store 150 short (one back in 300 ticks) cost about 158k, the Water and Air
+// about 27k.
 import { knightCoins } from '@conductor/plans/knight-coins';
 
-export const RC_COINS = 160_000;
+export const RC_COINS = 185_000;
 
 export default knightCoins(RC_COINS, 'knight-coins-rc');

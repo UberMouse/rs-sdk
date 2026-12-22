@@ -103,15 +103,15 @@ describe('what is still needed', () => {
 const done = () => at(at(afterPart5(), 'Magic', 99), 'Smithing', 99);
 
 describe('a leg stays met once a later leg has spent its stock', () => {
-    test('the Magic coins, pickaxe, runes and ore once superheating is done', () => {
-        for (const leg of ['coins', 'buy-pickaxe', 'guild-runes', 'iron-ore-khazard'])
-            expect(met(leg, done())).toBe(true);
+    test('the pickaxe, runes and ore once superheating is done', () => {
+        for (const leg of ['buy-pickaxe', 'guild-runes', 'iron-ore-khazard']) expect(met(leg, done())).toBe(true);
     });
-    test('the coins count the pickaxe bought, and the natures bought stand for them', () => {
+    test('a short bank stops at the pickaxe leg, not at Nurmof', () => {
+        const gate = Object.values(legNamed('buy-pickaxe').requires!)[0]!;
         const w = afterPart5();
-        expect(met('coins', w, { Coins: 230_000 })).toBe(false);
-        expect(met('coins', w, { Coins: 230_000, 'Rune pickaxe': 1 })).toBe(true);
-        expect(met('coins', w, { 'Nature rune': 2000 })).toBe(true);
+        expect(gate(view(w, { Coins: 31_999 }))).toBe(false);
+        expect(gate(view(w, { Coins: 32_000 }))).toBe(true);
+        expect(gate(view(w, { 'Rune pickaxe': 1 }))).toBe(true);
     });
     test('the herb legs once Herblore is 99', () => {
         const w = at(afterPart5(), 'Herblore', 99);
@@ -148,26 +148,23 @@ describe('a leg stays met once a later leg has spent its stock', () => {
             expect(met(leg, mid, { 'Law rune': 2 })).toBe(false);
         }
     });
-    test('a restart between the casts and the anvil does not go back for ore, natures or their coins', () => {
+    test('a restart between the casts and the anvil does not go back for ore or natures', () => {
         const start = afterPart5();
         const [ore, natures] = [oreNeed(view(start)), naturesWanted(view(start))];
         // 25 casts: the Magic XP and the smelting's Smithing XP are in, the forging's is not
         const w = start.skill('Magic', 66, xpForLevel(66) + 25 * 1325).skill('Smithing', 87, xpForLevel(87) + 25 * 310);
         const bought = { 'Law rune': 400, 'Water rune': 300, 'Air rune': 1500, 'Fire rune': 150, 'Earth rune': 150 };
         const left = { ...bought, 'Iron ore': ore - 25, 'Nature rune': natures - 25, 'Iron bar': 25 };
-        for (const leg of ['coins', 'guild-runes', 'iron-ore-khazard']) expect(met(leg, w, left)).toBe(true);
+        for (const leg of ['guild-runes', 'iron-ore-khazard']) expect(met(leg, w, left)).toBe(true);
     });
     test('a restart in the Guild store does not go back to earn what the runes bought cost', () => {
         const w = afterPart5();
-        const visit = { 'Rune pickaxe': 1, 'Nature rune': 400 };
-        // 400 natures cost 20 * (400 + 800)
-        expect(met('coins', w, { ...visit, Coins: 228_000 - 24_000 })).toBe(true);
-        expect(met('coins', w, { ...visit, Coins: 100_000 })).toBe(false);
         const need = runecraftRunes(view(w));
         const elementals = { 'Water rune': need, 'Air rune': need };
         expect(met('rc-coins', w, { ...elementals, 'Law rune': 470, Coins: 90_000 })).toBe(true);
         expect(met('rc-coins', w, { ...elementals, 'Law rune': 470, Coins: 20_000 })).toBe(false);
-        expect(met('rc-coins', w, { 'Law rune': 470, Coins: 90_000 })).toBe(false);
+        // the coins left must also cover the elemental runes not bought yet
+        expect(met('rc-coins', w, { 'Law rune': 470, Coins: 10_000 })).toBe(false);
         // the teleports before the first XP
         expect(met('rc-coins', w, { 'Law rune': need - 2 })).toBe(true);
     });
@@ -197,9 +194,9 @@ describe('a leg stays met once a later leg has spent its stock', () => {
             false,
         );
     });
-    test('a fresh account after part 5 starts part 6 at the coins', () => {
+    test('a fresh account after part 5 starts part 6 at the pickaxe', () => {
         expect(met('magic-to-66-blast', afterPart5())).toBe(true);
-        expect(met('coins', afterPart5())).toBe(false);
+        expect(met('buy-pickaxe', afterPart5())).toBe(false);
     });
 });
 

@@ -71,7 +71,18 @@ const SUPPLIES: Record<string, Supply> = {
     waterfall: { items: { Diamond: 2 }, source: 'quest_waterfall.rs2, waterfall_quest_complete' },
     'merlins-crystal': { items: { Excalibur: 1 }, source: "the quest's Excalibur is kept (quest_arthur)" },
     'elemental-workshop': { items: { 'Elemental shield': 1 }, source: 'the quest ends by making it' },
-    'knight-coins': { upTo: { Coins: 190_000 }, source: "IRONMAN_COINS, the plan's end (plans/knight-coins.ts)" },
+    'knight-coins': { upTo: { Coins: 390_000 }, source: 'IRONMAN_COINS (plans/knight-coins.ts)' },
+    'entrana-buckets': { upTo: { Bucket: 10 }, source: 'plan entrana-buckets: bought up to 10 and banked' },
+    'yew-kit': {
+        items: { 'Adamant axe': 1 },
+        upTo: { 'Nature rune': 300 },
+        source: 'plan yew-kit: the axe smithed, a rune a bow bought',
+    },
+    'yew-alch': {
+        levels: { Fletching: 99 },
+        upTo: { Coins: 250_000 },
+        source: "300 bows' alchs (test/routes-ironman-ledger.test.ts)",
+    },
     'prayer-99': { levels: { Hitpoints: 85 }, source: 'Ranged 99 alone pays 4.3M Hitpoints XP' },
     'guild-runes': {
         upTo: {
@@ -122,7 +133,10 @@ describe('a fresh account is supplied for every leg of the route', async () => {
         // A leg whose until already holds has none of its needs checked. A prep's may hold: it then does not run either.
         // skip-tutorial is met in the walk's Lumbridge view, which is past the island.
         // quest-food is met by the fish part 5 leaves banked: it fishes only when an account is short of them.
-        expect(walk.unrun.filter(id => !id.includes('/') && id !== 'skip-tutorial' && id !== 'quest-food')).toEqual([]);
+        // rc-coins is a backstop: the yews' coins meet it, so it runs only when they came up short.
+        expect(
+            walk.unrun.filter(id => !id.includes('/') && !['skip-tutorial', 'quest-food', 'rc-coins'].includes(id)),
+        ).toEqual([]);
         expect(walk.unnamed).toEqual([]);
     });
 
@@ -212,9 +226,11 @@ const low = () => world().skill('Ranged', 1).skill('Attack', 1).skill('Fishing',
 describe('a leg stays met once a later leg has spent its stock', () => {
     test('knight-coins: the sword money withdrawn, held beside what stays banked, or with the staff', async () => {
         const w = low();
-        expect(await met(PART5, 'knight-coins', w, { Coins: 90_000 })).toBe(false);
-        expect(await met(PART5, 'knight-coins', w.inv('Coins', 100_000), { Coins: 90_000 })).toBe(true);
-        expect(await met(PART5, 'knight-coins', held(w.inv('Coins', 100_000), 'Dramen staff'))).toBe(true);
+        expect(await met(PART5, 'knight-coins', w, { Coins: 290_000 })).toBe(false);
+        expect(await met(PART5, 'knight-coins', w.inv('Coins', 100_000), { Coins: 290_000 })).toBe(true);
+        // past the sturdy door, with the staff: the sword leg has begun
+        const inZanaris = held(w.inv('Coins', 100_000), 'Dramen staff').player({ at: { x: 3240, z: 9560 } });
+        expect(await met(PART5, 'knight-coins', inZanaris)).toBe(true);
         expect(await met(PART5, 'knight-coins', w.inv('Coins', 100_000))).toBe(false);
     });
 
@@ -257,7 +273,7 @@ test('no bank prep is met while the pack still holds what it deposits', async ()
         .filter(p => {
             const kept = (p.params as { depositAllExcept?: string[] }).depositAllExcept;
             if (!kept) return false;
-            let w = world().inv('Junk', 1, { id: 1 });
+            let w = world().skill('Fletching', 1).inv('Junk', 1, { id: 1 });
             kept.forEach((name, i) => (w = w.inv(name, 1, { id: i + 2 })));
             return p.until(routeView(w.build(), new Map()));
         });

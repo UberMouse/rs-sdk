@@ -1,8 +1,11 @@
 // Fresh Iron Man, part 4 (speedrun-route.md legs 6-7 and 20-28): the Waterfall quest, Firemaking and Woodcutting 99,
-// the unlock quests (Magic 66 on the way), Crafting and Fletching 99. Each leg's ticks are from the route doc; maxTicks is about twice that.
+// the unlock quests (Magic 66 on the way), Crafting 99 on Entrana glass, and Fletching 99 and the route's coins on alched
+// yews. Each leg's ticks are from the route doc; maxTicks is about twice that.
 import type { PlanView } from '@conductor/lib/plan';
 import { begun } from '@conductor/plans/lib/view';
-import { owned } from '@conductor/plans/lib/ironman';
+import { BUCKET_STOCK, bucketsOwned, owned, xpOf, YEW_XP } from '@conductor/plans/lib/ironman';
+import { axeOwned, naturesBought } from '@conductor/plans/yew-kit';
+import { inEntranaBounds } from '@conductor/tasks/crafting';
 import { MAGIC_COINS } from '@conductor/plans/magic-blast-giants';
 import bank from '@conductor/tasks/bank';
 import travel from '@conductor/tasks/travel';
@@ -45,6 +48,8 @@ const KS_KEPT = [
     'Uncooked berry pie',
     'Redberry pie',
 ];
+
+const onEntrana = (v: PlanView) => inEntranaBounds(v.x, v.z);
 
 // A prep's `until` also holds once its quest has begun (or, for merlins-crystal, Excalibur is held): a resume in the
 // middle would otherwise bank the quest's items or make again what the quest has used up.
@@ -203,7 +208,53 @@ export default defineRoute({
             until: v => v.questDone('zanaris'),
             maxTicks: 6000,
         },
-        { name: 'flax-gnome-spin', plan: 'flax-gnome-spin', until: v => v.level('Crafting') >= 99, maxTicks: 27000 },
-        { name: 'fletch-99', plan: 'fletch-99', until: v => v.level('Fletching') >= 99, maxTicks: 27000 },
+        // Lost City ends by Lumbridge's trees: the arrow shafts are cut there, before the walk to Entrana and the Guild
+        {
+            name: 'fletch-40',
+            plan: 'fletch-40',
+            prep: [
+                {
+                    name: 'to-lumbridge',
+                    task: travel,
+                    params: { to: { x: 3222, z: 3218, level: 0 }, tolerance: 6 },
+                    until: v => v.level('Fletching') >= 40 || v.within({ x: 3222, z: 3218, radius: 60 }),
+                    maxTicks: 1_500,
+                },
+            ],
+            until: v => v.level('Fletching') >= 40,
+            maxTicks: 3_000, // measured 624 on conductor5's shafts
+        },
+        {
+            name: 'entrana-glass',
+            plan: 'entrana-glass',
+            prep: [
+                {
+                    // bought at Catherby in part 2; only an account without them walks back there
+                    name: 'entrana-buckets',
+                    plan: 'entrana-buckets',
+                    until: v => v.level('Crafting') >= 99 || bucketsOwned(v) >= BUCKET_STOCK || onEntrana(v),
+                    maxTicks: 3_000,
+                },
+            ],
+            // on the mainland again: a resume on the island at 99 runs the plan's sail home
+            until: v => v.level('Crafting') >= 99 && !onEntrana(v),
+            maxTicks: 22_000, // measured 64.7 XP a tick, about 9,400 from Crafting 80
+        },
+        // On the way from Port Sarim to Seers: the axe's ore at Ardougne, the runes at Yanille
+        {
+            name: 'yew-kit',
+            plan: 'yew-kit',
+            until: v => axeOwned(v) && naturesBought(v),
+            maxTicks: 4_000,
+        },
+        { name: 'fletch-70', plan: 'fletch-70', until: v => v.level('Fletching') >= 70, maxTicks: 6_000 },
+        {
+            name: 'yew-alch',
+            plan: 'yew-alch-ironman',
+            until: v =>
+                v.level('Fletching') >= 99 &&
+                (xpOf(v, 'Fletching') >= YEW_XP || owned(v, 'Bow string') === 0 || owned(v, 'Nature rune') === 0),
+            maxTicks: 45_000,
+        },
     ],
 });

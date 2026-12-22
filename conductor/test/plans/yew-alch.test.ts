@@ -14,10 +14,15 @@ interface Opts {
     free?: number;
     staff?: boolean;
     level?: number;
+    /** The phase run last; null at a start. */
+    last?: string | null;
+    /** Pack items beyond the kit. */
+    extra?: string[];
+    fletchXp?: number;
     /** At the Seers bank; else at the trees. */
     atBank?: boolean;
 }
-const held = (id: number, n: number) => Array.from({ length: n }, () => ({ id, name: '', count: 1 }));
+const held = (id: number, n: number) => Array.from({ length: n }, () => ({ id, name: 'Yew longbow', count: 1 }));
 const view = ({
     bows = 0,
     unstrung = 0,
@@ -30,25 +35,33 @@ const view = ({
     staff = true,
     level = 70,
     atBank = true,
+    last = 'bank',
+    extra = [],
+    fletchXp = 0,
 }: Opts): PlanView => {
     const names: Record<string, number> = { 'Yew logs': logs, 'Bow string': strings, 'Nature rune': natures };
     return {
         state: {
-            inventory: [...held(855, bows), ...held(66, unstrung)],
+            inventory: [...held(855, bows), ...held(66, unstrung), ...extra.map(name => ({ id: 0, name, count: 1 }))],
+            skills: [{ name: 'Fletching', experience: fletchXp }],
             equipment: staff ? [{ name: 'Staff of fire' }] : [],
         },
-        inv: (n: string) => names[n] ?? 0,
+        inv: (n: string) => names[n] ?? extra.filter(e => e === n).length,
         bank: (n: string) => bank[n],
         coins,
         free,
         full: free === 0,
         level: () => level,
         within: () => atBank,
+        worn: () => 0,
+        last: last === null ? null : { phase: last },
     } as unknown as PlanView;
 };
 const first = (v: PlanView) => plan.phases.find(p => !p.when || p.when(v))?.name;
 const params = (name: string, v: PlanView) =>
     (plan.phases.find(p => p.name === name)!.params as (v: PlanView) => Record<string, unknown>)(v);
+
+const withdrawn = (v: PlanView) => (params('bank', v).withdraw as { item: string }[]).map(w => w.item);
 
 describe('yew-alch: the trip', () => {
     test('an unworn staff is put on first', () => expect(first(view({ staff: false }))).toBe('wear-staff'));
@@ -87,12 +100,47 @@ describe('yew-alch: the trip', () => {
         expect(first(view({ bows: 3, bank: { 'Bow string': 0 } }))).toBe('alch-rest'));
 });
 
+describe('yew-alch: the start', () => {
+    test('leftovers are banked before anything else, the kit, bows and coins kept', () => {
+        const v = view({ last: null, extra: ['Willow logs', 'Bow string', 'Knife', 'Adamant axe', 'Steel axe'] });
+        expect(first(v)).toBe('clear-pack');
+        expect(params('clear-pack', v).depositAllExcept).toEqual([
+            'Knife',
+            'Staff of fire',
+            'Nature rune',
+            'Yew longbow',
+            'Coins',
+            'Adamant axe',
+        ]);
+    });
+    test('after the staff is put on, too', () =>
+        expect(first(view({ last: 'wear-staff', extra: ['Dramen staff'] }))).toBe('clear-pack'));
+    test('not in the middle of a run, nor with a clean pack', () => {
+        expect(first(view({ last: 'chop', extra: ['Yew logs'] }))).not.toBe('clear-pack');
+        expect(first(view({ last: null, bows: 3, extra: ['Knife'] }))).not.toBe('clear-pack');
+    });
+});
+
 describe('yew-alch: the end', () => {
     test('at the level', () => expect(plan.until!(view({ level: 99 }))).toBe(true));
     test('at the coin target, pack and bank together', () => {
         const target = yewAlch({ coins: 1000 });
         expect(target.until!(view({ coins: 600, bank: { Coins: 399 } }))).toBe(false);
         expect(target.until!(view({ coins: 600, bank: { Coins: 400 } }))).toBe(true);
+    });
+    test('a bow count holds past the level until the XP of that many bows', () => {
+        const target = yewAlch({ bows: 300 });
+        const end = 133_230 + 300 * 3750;
+        expect(target.until!(view({ level: 99, fletchXp: end - 1 }))).toBe(false);
+        expect(target.until!(view({ level: 99, fletchXp: end }))).toBe(true);
+        expect(target.until!(view({ level: 98, fletchXp: end }))).toBe(false);
+        expect(target.until!(view({ level: 99, bank: { 'Bow string': 0 } }))).toBe(true);
+        expect(target.until!(view({ level: 99, natures: 0, bank: { 'Nature rune': 0 } }))).toBe(true);
+        expect(target.until!(view({ level: 99, bows: 2, bank: { 'Bow string': 0 } }))).toBe(false);
+    });
+    test('coins held are deposited with the strings and runes taken', () => {
+        expect(params('bank', view({ coins: 500 })).deposit).toEqual([{ item: 'Coins' }]);
+        expect(params('bank', view({})).deposit).toEqual([]);
     });
     test('out of strings with no bow left, the plan fails rather than ends done', () => {
         const holds = plan.requires!['Bow strings held or banked, or bows left to alch']!;
@@ -115,4 +163,30 @@ describe('yew-alch: the end', () => {
         const unseen = view({ natures: 0 });
         for (const holds of Object.values(plan.requires!).slice(-2)) expect(holds(unseen)).toBe(true);
     });
+});
+
+describe('yew-alch: the axe', () => {
+    test('a better one banked is swapped for the one held', () => {
+        const v = view({ extra: ['Steel axe'], bank: { 'Adamant axe': 1 } });
+        expect(first(v)).toBe('bank');
+        expect(withdrawn(v)[0]).toBe('Adamant axe');
+        expect(params('bank', v).deposit).toContainEqual({ item: 'Steel axe' });
+    });
+    test('not when the best is held', () => {
+        const v = view({ extra: ['Adamant axe'], bank: { 'Steel axe': 1 } });
+        expect(withdrawn(v)).not.toContain('Steel axe');
+    });
+});
+
+describe('yew-alch: tick3', () => {
+    const target = yewAlch({ tick3: true });
+    const chop = target.phases.find(p => p.name === 'chop')!;
+    test('takes plain Logs, keeps them, and chops on the beat without casting', () => {
+        expect(target.kit!.map(k => k.item)).toContain('Logs');
+        expect(typeof chop.params === 'function' ? null : chop.params).toMatchObject({ tick3: true });
+        expect(chop.carry).toBeUndefined();
+        const v = view({ last: null, extra: ['Logs'] });
+        expect(target.phases.find(p => !p.when || p.when(v))?.name).not.toBe('clear-pack');
+    });
+    test('off by default', () => expect(yewAlch().kit!.map(k => k.item)).not.toContain('Logs'));
 });

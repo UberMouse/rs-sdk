@@ -1,0 +1,76 @@
+// The Iron Man's errand before the yews: the axe trip's order, and the Nature runes the coins reach.
+import { describe, expect, test } from 'bun:test';
+import type { BotWorldState } from '../../../sdk/types';
+import type { PlanView } from '../../lib/plan';
+import plan from '../../plans/yew-kit';
+import { YEW_BOWS } from '../../plans/lib/ironman';
+import { xpForLevel } from '../../lib/xp';
+
+interface Opts {
+    inv?: Record<string, number>;
+    bank?: Record<string, number>;
+    at?: 'seers' | 'store' | 'elsewhere';
+    runs?: Record<string, number>;
+}
+const view = ({ inv = {}, bank = {}, at = 'elsewhere', runs = { kit: 1 } }: Opts): PlanView => {
+    const count = (name: string | RegExp) =>
+        Object.entries(inv)
+            .filter(([n]) => (typeof name === 'string' ? n === name : name.test(n)))
+            .reduce((sum, [, c]) => sum + c, 0);
+    return {
+        state: {
+            inventory: Object.entries(inv).map(([name, c]) => ({ name, count: c })),
+            equipment: [],
+            skills: [{ name: 'Fletching', experience: xpForLevel(70) }],
+        } as unknown as BotWorldState,
+        floor: at === 'store' ? 1 : 0,
+        coins: inv.Coins ?? 0,
+        inv: count,
+        bank: (name: string) => bank[name] ?? 0,
+        worn: () => 0,
+        within: (a: { x: number }) => (at === 'seers' && a.x === 2725) || (at === 'store' && a.x === 2595),
+        runs: (name: string) => runs[name] ?? 0,
+    } as unknown as PlanView;
+};
+const first = (v: PlanView) => plan.phases.find(p => !p.when || p.when(v))?.name;
+const buys = (v: PlanView) => {
+    const p = plan.phases.find(x => x.name === 'buy')!.params;
+    return (typeof p === 'function' ? p(v) : p) as { buy: { item: string; count: number }[] };
+};
+const natures = { 'Nature rune': YEW_BOWS };
+
+describe('yew-kit', () => {
+    test('banks first', () => expect(first(view({ runs: {} }))).toBe('kit'));
+    test('with coal and no ore it goes to the castle chest', () =>
+        expect(first(view({ inv: { Coal: 6, Coins: 40_000 } }))).toBe('castle-chest'));
+    test('with no coal it mines, when it has a pickaxe', () =>
+        expect(first(view({ inv: { 'Bronze pickaxe': 1 } }))).toBe('coal'));
+    test('smelts the ore', () => expect(first(view({ inv: { 'Adamantite ore': 1, Coal: 6 } }))).toBe('smelt'));
+    test('takes the bar to the store', () =>
+        expect(first(view({ inv: { 'Adamantite bar': 1, Coins: 40_000 } }))).toBe('to-store'));
+    test('buys the runes and one teleport home', () => {
+        const v = view({ at: 'store', inv: { 'Adamantite bar': 1, Coins: 40_000 } });
+        expect(first(v)).toBe('buy');
+        const bought = buys(v).buy;
+        expect(bought.filter(b => b.item === 'Nature rune').reduce((s, b) => s + b.count, 0)).toBe(YEW_BOWS);
+        expect(bought.every(b => b.count <= 200)).toBe(true);
+        expect(bought).toContainEqual({ item: 'Law rune', count: 1 });
+    });
+    test('short of coins it buys what they reach', () => {
+        const n = buys(view({ at: 'store', inv: { 'Adamant axe': 1, Coins: 1_000 } })).buy;
+        const total = n.reduce((s, b) => s + b.count, 0);
+        expect(total).toBeGreaterThan(30);
+        expect(total).toBeLessThan(50);
+    });
+    test('teleports to Seers and smiths the axe', () => {
+        const inv = { 'Adamantite bar': 1, ...natures };
+        expect(first(view({ inv }))).toBe('to-camelot');
+        expect(first(view({ at: 'seers', inv }))).toBe('smith-axe');
+    });
+    test('with an axe held only the runes are bought', () => {
+        const v = view({ bank: { 'Adamant axe': 1 }, inv: { Coins: 40_000 } });
+        expect(first(v)).toBe('to-store');
+        expect(plan.until!(v)).toBe(false);
+        expect(plan.until!(view({ bank: { 'Adamant axe': 1 }, inv: natures }))).toBe(true);
+    });
+});

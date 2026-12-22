@@ -107,6 +107,7 @@ export const knightCoins = (target: number, name = 'knight-coins') =>
         ],
     });
 
-// The fresh Iron Man route's budget: the Dragon longsword (100k), gear, arrows and runes.
-export const IRONMAN_COINS = 190_000;
+// The fresh Iron Man's part 5 target: what the yews (part 4, about 250k held after them) do not cover of the Dragon
+// longsword, parts 5 and 6 and the Runecraft runes. test/routes-ironman-ledger.test.ts holds the sum.
+export const IRONMAN_COINS = 390_000;
 export default knightCoins(IRONMAN_COINS);

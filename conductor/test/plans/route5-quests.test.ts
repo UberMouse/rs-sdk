@@ -74,10 +74,11 @@ describe('route 5 quest plans: kits', () => {
 });
 
 describe('ew-prep', () => {
-    const done = { Hammer: 1, Needle: 1, Thread: 1, Coal: 4 };
-    test('ends once the hammer, needle, thread and 4 coal are held', () => {
+    // the quest's 4 and the Adamant axe's 6 (yew-kit)
+    const done = { Hammer: 1, Needle: 1, Thread: 1, Coal: 10 };
+    test('ends once the hammer, needle, thread and 10 coal are held', () => {
         expect(ewPrep.until?.(view(done))).toBe(true);
-        expect(ewPrep.until?.(view({ ...done, Coal: 3 }))).toBe(false);
+        expect(ewPrep.until?.(view({ ...done, Coal: 9 }))).toBe(false);
     });
     test('takes a pickaxe, coins and sharks, and walks to the coal rocks before mining', () => {
         expect(labels(ewPrep)).toEqual(['pickaxe', 'Coins', 'Shark or Swordfish']);
@@ -88,7 +89,7 @@ describe('ew-prep', () => {
     test('buys only what is missing, and mines coal last', () => {
         expect(fires(view({}))).toEqual(['shop-hammer', 'shop-needle-thread', 'to-coal', 'mine-coal']);
         expect(fires(view({ Hammer: 1, Needle: 1, Thread: 1, Coal: 1 }))).toEqual(['to-coal', 'mine-coal']);
-        expect(fires(view({ Hammer: 1, Needle: 1, Coal: 4 }))).toEqual(['shop-needle-thread']);
+        expect(fires(view({ Hammer: 1, Needle: 1, Coal: 10 }))).toEqual(['shop-needle-thread']);
     });
 });
 

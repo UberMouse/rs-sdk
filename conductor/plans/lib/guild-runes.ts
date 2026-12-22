@@ -4,7 +4,7 @@
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
 import { bankAt, upTo } from '@conductor/plans/lib/phases';
-import { owned } from '@conductor/plans/lib/ironman';
+import { owned, runePrice } from '@conductor/plans/lib/ironman';
 import shop from '@conductor/tasks/shop';
 import travel from '@conductor/tasks/travel';
 
@@ -17,19 +17,33 @@ export type Runes = Record<string, (v: PlanView) => number>;
 
 export const runesShort = (v: PlanView, wants: Runes) =>
     Object.entries(wants).map(([item, count]) => ({ item, count: Math.max(0, count(v) - owned(v, item)) }));
-const BASE_PRICE: Record<string, number> = { 'Law rune': 40, 'Nature rune': 20 };
-const ELEMENTAL_PRICE = 4;
+export const runesMet = (v: PlanView, wants: Runes) => runesShort(v, wants).every(r => r.count === 0);
+
+/** A rune's cost in the objs (server/content skill_magic/configs/runes.obj). */
+const RUNE_COST: Record<string, number> = {
+    'Nature rune': 20,
+    'Law rune': 40,
+    'Water rune': 4,
+    'Air rune': 4,
+    'Fire rune': 4,
+    'Earth rune': 4,
+};
 /**
- * What the runes still short cost, estimated: as if every one owned had just been bought from a full store, each lifting
- * the price by 1% of base. Stock still down from runes since spent costs more; the buy then ends the plan short.
+ * Law runes the store is still short of by the Runecraft visit: the earlier parts' purchases, one back in 300 ticks.
+ * All the route's Law runes are bought along one price curve (conductor5 found 161, about 300 sold).
+ */
+const RUNE_SOLD: Record<string, number> = { 'Law rune': 150 };
+/**
+ * Coins for what `wants` is short of: each unit sold under full stock adds 1% of base, to six times base, counting the
+ * ones of this visit already held as just bought (a restart in the store). Stock still down from runes since spent costs
+ * more; the buy then ends the plan short.
  */
 export const runesCost = (v: PlanView, wants: Runes) =>
     runesShort(v, wants).reduce((sum, { item, count }) => {
-        const all = count === 0 ? 0 : wants[item]!(v);
-        const lifted = 0.005 * (all ** 2 - (all - count) ** 2);
-        return sum + (BASE_PRICE[item] ?? ELEMENTAL_PRICE) * (count + lifted);
+        const sold = (RUNE_SOLD[item] ?? 0) + wants[item]!(v) - count;
+        for (let n = 0; n < count; n++) sum += runePrice(RUNE_COST[item]!, sold + n);
+        return sum;
     }, 0);
-export const runesMet = (v: PlanView, wants: Runes) => runesShort(v, wants).every(r => r.count === 0);
 
 const known = (v: PlanView) => v.bank('Coins') !== undefined;
 /** Coins still banked are all taken into the pack: the store's price climbs as it sells, so no sum is exact. */
