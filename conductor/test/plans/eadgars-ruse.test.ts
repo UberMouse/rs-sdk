@@ -388,6 +388,10 @@ describe('eadgars-ruse after a death on the mountain', () => {
         expect(first(grain, 2818, 3555)).toBe('boots-buy');
         expect(first(grain, 2817, 3561)).toBe('yard-to-hut');
         expect(first({ ...grain, 'Climbing boots': 1 }, 2817, 3561)).toBe('boots-wear');
+        // bought into a pack short of room for the chickens, they are worn before the junk is banked
+        const order = plan.phases.map(p => p.name);
+        expect(order.indexOf('boots-wear')).toBeLessThan(order.indexOf('junk-pack'));
+        expect(order.indexOf('boots-buy')).toBeLessThan(order.indexOf('junk-pack-coins'));
     });
 });
 

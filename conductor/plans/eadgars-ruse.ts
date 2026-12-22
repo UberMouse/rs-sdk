@@ -543,6 +543,9 @@ export default questSteps(ID, {
             { keep: [...TOOLS, ...FOOD, ...ERRAND_ITEMS].filter(i => !PACK_FILLERS.includes(i)), take: [] },
             [isNext('druids'), v => v.free === 0 || PACK_FILLERS.some(i => v.inv(i) > 0)],
         ),
+        // New Climbing boots after a death, before the chickens behind the hut and the rocks past them; worn before the
+        // junk is banked, which would take them out of the pack.
+        ...bootsAtHut(any(north, toYard)),
         // Ten grain and five chickens need fifteen slots less what is held: the herbs, the knife and the coins have done
         // their work by then. Asked before the grain, so the chicken loot never stops on a full pack.
         // Without the Climbing boots, which a death takes, the coins are Tenzing's.
@@ -564,8 +567,6 @@ export default questSteps(ID, {
                 { skip: 3, optionalItems: PACK_FILLERS },
             ),
         ),
-        // New Climbing boots after a death, before the chickens behind the hut and the rocks past them.
-        ...bootsAtHut(any(north, toYard)),
         toHut(any(north, toYard)),
         ...tale.steps,
 
