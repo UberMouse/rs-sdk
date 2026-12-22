@@ -981,6 +981,22 @@ describe('a bank the open before the route could not reach', () => {
         expect(r.stop.reason).toContain('bank not read (no bank a walk reaches): cannot judge leg "ore" until');
     });
 
+    test('an old bank record judges what cannot be judged otherwise, once no bank can be reached', async () => {
+        const oldBank = new Map([['Iron ore', 100]]);
+        const past = scripted(BASE.build(), runs, { openBank: refusedOpen, oldBank });
+        const r = await runRoute(route, { ...past.deps, from: 'ore' });
+        expect(r.stop.kind).toBe('complete');
+        expect(past.calls).toEqual([]);
+        expect(r.warnings?.join()).toContain('judged by an old bank record');
+        // a bank that opens is what counts
+        const opened = scripted(BASE.build(), runs, {
+            openBank: async () => ({ bank: new Map(), result: {} as never }),
+            oldBank,
+        });
+        const ran = await runRoute(route, { ...opened.deps, from: 'ore' });
+        expect(ran.legs.find(l => l.leg === 'ore')?.status).not.toBe('skipped');
+    });
+
     test('a predicate decided without the bank goes on', async () => {
         const decided: Leg[] = [
             { name: 'met', plan: 'p', until: v => v.level('Mining') >= 1 || (v.bank('Iron ore') ?? 0) >= 100 },

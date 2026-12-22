@@ -767,6 +767,8 @@ function routeSignal(sdk: BotSDK, signal: 'SIGTERM' | 'SIGHUP', finish: () => vo
 
 /** The bank as the last process left it, where it still holds (lib/bank-record.ts). */
 let keptBank: ReadonlyMap<string, number> | null = null;
+/** The bank of some process before, which may have changed since (BankRecorder.old). */
+let oldBank: ReadonlyMap<string, number> | null = null;
 
 /** Ticks after a death before the next leg of a `--go-on` route starts. */
 const RESPAWN_SETTLE_TICKS = 20;
@@ -780,6 +782,7 @@ const run = await runScript(
         startTick = sdk.getState()?.tick ?? null;
         const recorder = recordBank(sdk, { path: bankRecordPath(botName), server: env.server ?? '', warn });
         keptBank = recorder.kept;
+        oldBank = recorder.old;
         // every end but SIGKILL, the signal paths' included
         process.on('exit', () => recorder.save(resultLine.printed?.status === 'failed'));
         try {
@@ -1072,6 +1075,7 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
             },
             bank,
             ...(bankUnread !== undefined && { bankUnread }),
+            ...(oldBank && { oldBank }),
             openBank: routeStops => openBankOnce(sdk, rate, safe, routeStops),
             runLeg: legRun,
             runPrep: legRun,

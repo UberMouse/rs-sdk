@@ -98,10 +98,19 @@ describe('recordBank', () => {
         expect(start(null).kept).toBeNull();
     });
 
-    test('a process killed outright leaves none: the file is gone while it runs', () => {
+    test('a process killed outright leaves the bank it saw last, as an old one that does not hold', () => {
         firstRun();
-        start(PACK);
-        expect(existsSync(path)).toBe(false);
+        const killed = start(PACK);
+        expect(start(PACK)).toMatchObject({ kept: null, recorder: { old: new Map([['Coins', 500]]) } });
+        killed.see(openWith(400));
+        killed.see(openWith(300, 2));
+        killed.see(PACK);
+        const next = start(PACK);
+        expect(next).toMatchObject({ kept: null, recorder: { old: new Map([['Coins', 300]]) } });
+        // one that never opens a bank hands the old one on, still old
+        next.recorder.save(false);
+        expect(start(PACK)).toMatchObject({ kept: null, recorder: { old: new Map([['Coins', 300]]) } });
+        expect(start(PACK, 'localhost:2').recorder.old).toBeNull();
     });
 
     test('a failed run passes on a bank it saw, not one it only had from before', () => {

@@ -504,6 +504,12 @@ export interface RouteDeps extends TickRate {
      */
     bankUnread?: string;
     /**
+     * A bank seen once that may have changed since (lib/bank-record.ts `old`). It only answers a predicate that cannot
+     * be judged otherwise, where no bank can be opened: a leg run a second time beats a route that stands still. No
+     * plan is given it.
+     */
+    oldBank?: ReadonlyMap<string, number>;
+    /**
      * Runs the leg's plan and returns its own result. A kill mid-leg is not returned here: the caller's signal path
      * prints `soFar` (onKillable) instead, since a plan result ended by a kill would stop the route `failed`.
      */
@@ -1224,6 +1230,10 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             if (stop) return { stop };
             view = readView();
             met = decide(p, view);
+        }
+        if (met === undefined && deps.oldBank) {
+            met = decide(p, routeView(view.state, deps.oldBank));
+            if (met !== undefined) warnings.push(`${what}: judged by an old bank record: ${unreadWhy ?? NO_OPEN}`);
         }
         if (met !== undefined) return { met, view };
         const reason = `bank not read (${unreadWhy ?? NO_OPEN}): cannot judge ${what} without it`;
