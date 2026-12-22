@@ -49,7 +49,7 @@ export default definePlan({
         ),
         // For `tick3`: the knife that spawns beside Bob's, and logs for it while the steel axe is still held.
         getKnife({ x: 3224, z: 3202 }, v => v.inv('Steel axe') > 0),
-        beatLogs({ x: 3195, z: 3220, radius: 12 }),
+        beatLogs({ x: 3195, z: 3220, radius: 12, partOf: 'tree:lumbridge-trees:0' }),
         phase(
             thieving,
             { npc: 'Man', area: { x: 3222, z: 3218, radius: 15 } },

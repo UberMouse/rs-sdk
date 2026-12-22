@@ -100,7 +100,7 @@ export const fletchTo = (level: number, name: string) =>
                 },
             ),
             beatLogs(
-                { x: 2723, z: 3487, radius: 12 },
+                { x: 2723, z: 3487, radius: 12, partOf: 'tree:seers-village:1' },
                 v => v.level('fletching') >= 40 && v.inv('Bow string') >= PAIRS && v.inv('Willow logs') === 0,
                 1,
             ),
