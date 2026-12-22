@@ -41,6 +41,11 @@ export interface RunPlanOptions {
     pathfinder?: Pathfinder;
     /** Reads the world between phases. */
     state(): BotWorldState;
+    /**
+     * The bank as the caller knows it now (a route leg's, LegRun.bank): the plan's predicates read it from the start, and
+     * its bankDelta is against it. `bankNeeds` are still judged only once this run has seen the bank open.
+     */
+    bank?: ReadonlyMap<string, number>;
     /** Resolves with the next published state; the plan reads a few after it ends done, for late reward XP. */
     nextTick?(): Promise<BotWorldState>;
     /**
@@ -113,6 +118,8 @@ export class PlanRun {
     readonly bankSeen: BankMemory;
     /** The bank as first seen open: the bank the plan started with, for the result's bankDelta. */
     bankFirst: ReadonlyMap<string, number> | null = null;
+    /** Whether this run has seen the bank open. */
+    bankOpened = false;
     /** Whether a journal text changed (not a first sight) since the current phase run started. */
     journalChanged = false;
     /** Each quest's journal as last seen open in any state the plan or a phase read. */
@@ -173,7 +180,7 @@ export class PlanRun {
         this.bankNeedsPending = !!def.bankNeeds?.length;
         this.emit = event => sinks.event(event);
         this.say = msg => sinks.print(`[plan:${def.name}] ${msg}`);
-        this.bankSeen = bankMemory();
+        this.bankSeen = bankMemory(opts.bank);
         this.journalSeen = journalMemory(sight => {
             if (sight.changed) this.journalChanged = true;
             this.emit({ type: 'journal', ...sight });
@@ -218,6 +225,7 @@ export function observe(run: PlanRun, s: BotWorldState): BotWorldState {
     run.seen = s;
     run.safe.observe(s);
     run.bankSeen.observe(s);
+    run.bankOpened ||= s.bank.isOpen;
     run.bankFirst ??= run.bankSeen.counts();
     run.journalSeen.observe(s);
     run.slayerSeen.observe(s);

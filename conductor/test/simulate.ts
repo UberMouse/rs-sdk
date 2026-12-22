@@ -98,6 +98,8 @@ export async function simulate(task: Parameters<typeof executeTask>[0], opts: Si
 }
 
 export interface SimulatePlanOptions {
+    /** RunPlanOptions.bank */
+    bank?: ReadonlyMap<string, number>;
     /** The world, one state per tick, carried on across the phase runs (see TimelineDriver). */
     timeline?: BotWorldState[];
     respond?: SimulateOptions['respond'];
@@ -173,6 +175,7 @@ export async function simulatePlan(plan: PlanDef, opts: SimulatePlanOptions): Pr
         ...(opts.now && { now: opts.now }),
         ...(opts.onKillable && { onKillable: opts.onKillable }),
         ...(opts.tickRate && { tickRate: opts.tickRate }),
+        ...(opts.bank && { bank: opts.bank }),
     });
     const runs = logs.map(r => ({
         ...r,

@@ -45,7 +45,13 @@ export function stockPlan(name: string, description: string, wants: Want[]) {
         until: met,
         progress: v => wants.map(w => owned(v, w.item)).join('|'),
         phases: [
-            bankAt('open', area, { keep: ['Coins'] }, v => !known(v)),
+            // a bank known from the start (a route's record) still opens when the pack holds what the purchases need room for
+            bankAt(
+                'open',
+                area,
+                { keep: ['Coins'] },
+                v => !known(v) || (v.runs('open') === 0 && v.state.inventory.some(i => i.name !== 'Coins')),
+            ),
             bankAt('stash', area, { keep: ['Coins'] }, stash),
             bankAt('coins', area, { keep: ['Coins'], take: [upTo('Coins', 1_000_000)] }, v => {
                 return known(v) && !allOwned(v) && needCoins(v);

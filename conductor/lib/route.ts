@@ -15,7 +15,7 @@ import {
     type PlanView,
     type Predicate,
 } from './plan';
-import { planView } from './plan/view';
+import { planView, type Reads, recordReads } from './plan/view';
 import { type Fingerprint, fingerprint } from './fingerprint';
 import { planWarnings } from './plan-warnings';
 import { predicateReads } from './predicate-reads';
@@ -405,6 +405,11 @@ export interface LegFailure {
      * PROGRESS_CEILING. Absent in a record written before it existed: 0.
      */
     progressedRuns?: number;
+    /**
+     * Of a prep that ended `done` with its `until` unmet: what the pack held and the `until` read (`state`, a change
+     * in which between two tries is progress), and the two as a RESULT reason says them (`detail`).
+     */
+    unmet?: { state: string; detail: string };
     /** RouteDeps.fingerprintOf of what the run ran: a fix to it is a fresh signature. */
     planFingerprint: string;
     lastRunId: string | null;
@@ -520,7 +525,36 @@ const blocks = (rec: LegFailure | undefined, fp: string): rec is LegFailure =>
     rec !== undefined && repeatsOut(rec) && rec.planFingerprint === fp;
 
 /** A record's signature as a RESULT reason says it. */
-const signature = (rec: Pick<LegFailure, 'phase' | 'reason'>) => `${rec.phase}: ${rec.reason}`;
+const signature = (rec: Pick<LegFailure, 'phase' | 'reason' | 'unmet'>) =>
+    `${rec.phase}: ${rec.reason}${rec.unmet ? `; ${rec.unmet.detail}` : ''}`;
+
+/** The `phase` of a prep's record when it ended `done` with its `until` unmet. */
+const UNTIL_UNMET = 'until-unmet';
+/** An epilogue's action that changed the bank (lib/epilogue.ts, takeRecovery). */
+const BANK_ACTION = /^(deposited|withdrew) /;
+/** Reads that move without the prep having got anywhere. */
+const DRIFTING_READS = /^(x|z|hp|state\.)/;
+
+/** A prep's unmet `until` against `v`: the pack's contents and what the predicate read, for LegFailure.unmet. */
+export function unmetUntil(until: Predicate, v: PlanView): { state: string; detail: string } {
+    const reads: Reads = {};
+    // not `known`: its probing of the view would be noted as reads
+    until(recordReads(v, reads));
+    const counts = new Map<string, number>();
+    for (const i of v.state.inventory) counts.set(i.name, (counts.get(i.name) ?? 0) + i.count);
+    const holds =
+        [...counts]
+            .sort(([a], [b]) => a.localeCompare(b))
+            .map(([name, n]) => `${n} ${name}`)
+            .join(', ') || 'nothing';
+    const read = Object.entries(reads).filter(([k]) => !DRIFTING_READS.test(k));
+    const said = read.map(([k, value]) => `${k} = ${JSON.stringify(value)}`).join(', ');
+    const source = until.toString().replace(/\s+/g, ' ');
+    return {
+        state: JSON.stringify([holds, read]),
+        detail: `unmet: ${source}${said ? ` (${said})` : ''}; holds ${holds}`,
+    };
+}
 
 /** A repeated-out record's RESULT reason, `sig` the failure as said. */
 const repeatReason = (rec: LegFailure, sig: string) =>
@@ -725,6 +759,8 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
     if (deps.stops.some(c => c.kind === 'minutes'))
         throw new Error('route stops are game time: use ticks:<n>, not minutes');
     let bank: ReadonlyMap<string, number> | null = deps.bank ?? null;
+    /** An epilogue moved things in or out of the bank, outside any run's bankDelta: no later leg is handed the record. */
+    let bankStale = false;
     /** The tick of the last state read: what the kill path counts to when it cannot read one itself. */
     let lastSeen = 0;
     const readState = () => {
@@ -873,6 +909,30 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         await setRecord(row, rec);
         return rec;
     };
+    /**
+     * Records a prep that ended `done` with its `until` unmet (noteEnd cleared its row as done: `prev` is the record from
+     * before the run). The same end with the pack and the `until`'s reads as they were counts as noteEnd's repeat; a
+     * change in them is progress.
+     */
+    const noteUnmet = async (lr: LegRun, r: PlanResult, prev: LegFailure | undefined, v: PlanView) => {
+        const row = rowName(lr);
+        const planFingerprint = fingerprintOf(lr.leg, row);
+        const unmet = unmetUntil((lr.leg as PrepLeg).until, v);
+        const same = prev?.phase === UNTIL_UNMET && prev.planFingerprint === planFingerprint ? prev : undefined;
+        const progressed = same !== undefined && same.unmet?.state !== unmet.state;
+        const rec: LegFailure = {
+            leg: row,
+            phase: UNTIL_UNMET,
+            reason: 'ended done with its until unmet',
+            unmet,
+            count: same && !progressed ? same.count + 1 : 1,
+            progressedRuns: (same?.progressedRuns ?? 0) + (progressed ? 1 : 0),
+            planFingerprint,
+            lastRunId: r.runId,
+        };
+        await setRecord(row, rec);
+        return rec;
+    };
     /** The stop for a failed run whose record (noteEnd) has repeated out, else null. `unjudged` ends its reason. */
     const repeated = (lr: LegRun, r: PlanResult, rec: LegFailure | null, unjudged = ''): RouteResult | null =>
         rec && repeatsOut(rec)
@@ -956,6 +1016,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         });
         if (!v) throw lost;
         if (r.status !== 'done' || deps.underAttack?.()) await deps.epilogue?.(r);
+        bankStale ||= r.epilogue?.actions.some(a => BANK_ACTION.test(a)) ?? false;
         return { r, v, failure, unjudged };
     };
     /** The leg run with the route's stops as they stand now, or a reached stop's reason. */
@@ -971,7 +1032,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             ...(prepFor && { prepFor }),
             def: eff.def,
             stops: [...eff.stops, ...routeStops, ...(cap ? [cap] : [])],
-            bank,
+            bank: bankStale ? null : bank,
         };
     };
     /** A shadow run's `ticks:` stop for a leg's `shadow: {capTicks}`, else undefined. */
@@ -1117,10 +1178,15 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
                 const untilPrep = `leg "${leg.name}" prep "${prep.name}" until`;
                 const before = await judge(leg.name, prep.until, untilPrep);
                 if ('stop' in before) return before.stop;
-                if (before.met) continue;
+                if (before.met) {
+                    const row = `${leg.name}/${prep.name}`;
+                    if (records.get(row)?.phase === UNTIL_UNMET) await setRecord(row, null);
+                    continue;
+                }
                 if (deps.killed?.()) return result('killed', 'stopped', leg.name, 'killed');
                 const lr = prepare(prep, leg.name);
                 if (typeof lr === 'string') return result('cap', 'stopped', leg.name, lr);
+                const prev = records.get(rowName(lr));
                 const { r, failure, unjudged } = await run(lr, index);
                 const what = `prep "${prep.name}"`;
                 if (r.status !== 'done')
@@ -1130,15 +1196,14 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
                     );
                 const end = await judge(leg.name, prep.until, untilPrep);
                 if ('stop' in end) return end.stop;
-                if (!end.met)
-                    return capped(lr, r)
-                        ? result('cap', 'stopped', leg.name, `${what}: ${r.reason}`)
-                        : result(
-                              'prep-failed',
-                              'failed',
-                              leg.name,
-                              `${what} ended done with its until unmet: ${r.reason}`,
-                          );
+                if (!end.met) {
+                    if (capped(lr, r)) return result('cap', 'stopped', leg.name, `${what}: ${r.reason}`);
+                    const rec = await noteUnmet(lr, r, prev, readView());
+                    const why = `${r.reason}; ${rec.unmet!.detail}`;
+                    if (repeatsOut(rec))
+                        return result('repeat-failure', 'failed', leg.name, repeatReason(rec, `${rec.phase}: ${why}`));
+                    return result('prep-failed', 'failed', leg.name, `${what} ended done with its until unmet: ${why}`);
+                }
             }
 
             if (deps.killed?.()) return result('killed', 'stopped', leg.name, 'killed');

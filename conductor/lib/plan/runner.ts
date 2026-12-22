@@ -251,7 +251,9 @@ function planOver(run: PlanRun, s: BotWorldState, v: PlanView, planReads: Reads)
     for (const [need, holds] of Object.entries(requires))
         if (!ask(null, `requires "${need}"`, () => holds(v)))
             return { status: 'failed', reason: `plan requires ${need}`, code: 'plan-requires' };
-    const banked = run.bankNeedsPending ? run.bankSeen.counts() : null;
+    // a record handed in does not count as seen: a plan may gather what it needs before its first open
+    const judged = run.bankNeedsPending && (run.opts.bank === undefined || run.bankOpened);
+    const banked = judged ? run.bankSeen.counts() : null;
     if (!banked) return null;
     run.bankNeedsPending = false;
     const wanted = bankNeeds.filter(n => n.optional);

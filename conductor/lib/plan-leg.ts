@@ -38,6 +38,8 @@ export interface PlanLegHandles {
 export const newPlanLegHandles = (): PlanLegHandles => ({ current: null, log: null, watchdog: null, killPlan: null });
 
 export interface PlanLegContext {
+    /** A route leg's bank record (RunPlanOptions.bank). */
+    bank?: ReadonlyMap<string, number> | null;
     bot: string;
     /** Where the logs, recordings and the plan copy go: `runsDir(bot)` in the CLI. */
     dir: string;
@@ -117,6 +119,7 @@ export async function runPlanLeg(sdk: BotSDK, def: PlanDef, ctx: PlanLegContext)
     const firstState = sdk.getState();
     // The plan's own result is held before the epilogue runs: a signal during it prints this one.
     let result = await runPlan(def, {
+        ...(ctx.bank && { bank: ctx.bank }),
         botName: bot,
         runId,
         logFile: log.logFile,

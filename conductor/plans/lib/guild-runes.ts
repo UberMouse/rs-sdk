@@ -48,7 +48,12 @@ export function guildRunes(name: string, description: string, wants: Runes) {
                 'bank-coins',
                 yanilleBank,
                 { keep: ['Coins', ...Object.keys(wants)], take: [upTo('Coins', 2_000_000)] },
-                v => !known(v) || coinsBanked(v),
+                // a bank known from the start (a route's record) still opens to clear the pack of anything but the trip's
+                v =>
+                    !known(v) ||
+                    coinsBanked(v) ||
+                    (v.runs('bank-coins') === 0 &&
+                        v.state.inventory.some(i => i.name !== 'Coins' && !(i.name in wants))),
             ),
             phase(
                 shop,

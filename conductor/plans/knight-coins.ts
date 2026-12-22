@@ -38,7 +38,14 @@ export const knightCoins = (target: number, name = 'knight-coins') =>
             phase(
                 bank,
                 { area: bankArea, deposit: [], depositAllExcept: FOOD },
-                { name: 'check-bank', when: v => nearArdougne(v) && v.bank('Coins') === undefined },
+                {
+                    name: 'check-bank',
+                    // a bank known from the start (a route's record) still opens to clear the pack of anything but fish
+                    when: v =>
+                        nearArdougne(v) &&
+                        (v.bank('Coins') === undefined ||
+                            (v.runs('check-bank') === 0 && v.state.inventory.some(i => !FOOD.includes(i.name)))),
+                },
             ),
             phase(
                 bank,

@@ -564,6 +564,26 @@ describe('runRoute', () => {
         expect(seen).toEqual([new Map([['Iron ore', 10]]), new Map([['Iron ore', 100]])]);
     });
 
+    test('after an epilogue banked, no later leg is handed the record', async () => {
+        const legs: Leg[] = [
+            { name: 'ore', plan: 'ore-plan', until: level('Mining', 10) },
+            { name: 'bars', plan: 'bar-plan', until: level('Smithing', 10) },
+        ];
+        const epilogue = { actions: ['deposited Iron ore'] } as unknown as PlanResult['epilogue'];
+        const seen: (ReadonlyMap<string, number> | null)[] = [];
+        const { deps } = scripted(BASE.build(), {
+            ore: { to: setLevel('Mining', 10), result: planResult('done', 'plan until met', { epilogue }) },
+            bars: { to: setLevel('Smithing', 10) },
+        });
+        const r = await runRoute(defineRoute({ name: 'r', legs }), {
+            ...deps,
+            bank: new Map([['Iron ore', 10]]),
+            runLeg: lr => (seen.push(lr.bank), deps.runLeg(lr)),
+        });
+        expect(r.stop.kind).toBe('complete');
+        expect(seen).toEqual([new Map([['Iron ore', 10]]), null]);
+    });
+
     test('a bank delta that takes the record below 0 is a warning', async () => {
         const legs: Leg[] = [{ name: 'ore', plan: 'ore-plan', until: v => (v.bank('Iron bar') ?? 0) >= 5 }];
         const { deps } = scripted(BASE.build(), {
@@ -1710,6 +1730,71 @@ describe('runRoute repeat failures', () => {
         const third = await runOnce();
         expect(third.calls).toEqual([]);
         expect(third.r.stop.reason).toContain('leg attack/kit failed the same way 2 times');
+    });
+
+    describe('a prep that ends done with its until unmet', () => {
+        const prepped = defineRoute({
+            name: 'r',
+            legs: [
+                {
+                    ...LEGS[0]!,
+                    prep: [
+                        {
+                            name: 'kit',
+                            plan: 'kit-plan',
+                            until: (v: { inv(item: string): number }) => v.inv('Logs') >= 9,
+                        },
+                    ],
+                },
+            ],
+        });
+        const runOnce = async (ledger: ReturnType<typeof memLedger>, held: number) => {
+            const s = scripted(
+                BASE.inv('Logs', held).build(),
+                {
+                    'attack/kit': { result: planResult('done', 'nothing left to do') },
+                    attack: { to: setLevel('Attack', 10) },
+                    mining: { to: setLevel('Mining', 10) },
+                    smithing: { to: setLevel('Smithing', 10) },
+                },
+                { failures: ledger.open() },
+            );
+            return { r: await runRoute(prepped, s.deps), calls: s.calls };
+        };
+
+        test('twice with nothing changed stops repeat-failure, naming the condition and the pack', async () => {
+            const ledger = memLedger();
+            const first = await runOnce(ledger, 2);
+            expect(first.r.stop).toMatchObject({ kind: 'prep-failed', leg: 'attack' });
+            expect(first.r.stop.reason).toContain("inv('Logs') = 2");
+            expect(first.r.stop.reason).toContain('holds 2 Logs');
+            const second = await runOnce(ledger, 2);
+            expect(second.r.stop).toMatchObject({ kind: 'repeat-failure', leg: 'attack' });
+            expect(second.r.stop.reason).toContain('leg attack/kit failed the same way 2 times in a row');
+            expect(second.r.stop.reason).toMatch(/inv\(.Logs.\) >= 9/);
+            expect(second.r.stop.reason).toContain('holds 2 Logs');
+            const third = await runOnce(ledger, 2);
+            expect(third.calls).toEqual([]);
+            expect(third.r.stop.reason).toContain('holds 2 Logs');
+        });
+
+        test('with the pack changed between the two tries is progress, up to the ceiling', async () => {
+            const ledger = memLedger();
+            for (let i = 1; i <= PROGRESS_CEILING; i++) {
+                const { r } = await runOnce(ledger, i);
+                expect(r.stop.kind).toBe('prep-failed');
+                expect(ledger.records.get('attack/kit')).toMatchObject({ count: 1, progressedRuns: i - 1 });
+            }
+            expect((await runOnce(ledger, 8)).r.stop.kind).toBe('repeat-failure');
+        });
+
+        test('its record is cleared once the until is met', async () => {
+            const ledger = memLedger();
+            await runOnce(ledger, 2);
+            expect(ledger.records.has('attack/kit')).toBe(true);
+            await runOnce(ledger, 9);
+            expect(ledger.records.has('attack/kit')).toBe(false);
+        });
     });
 
     test('a ledger that cannot be read or written is a warning, never the route failing', async () => {

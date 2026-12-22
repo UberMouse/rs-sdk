@@ -554,6 +554,31 @@ describe('needs', () => {
 const opened = (items: { name: string; count: number; id?: number }[], base = BASE) =>
     base.series(10, (w, i) => (i === 2 || i === 3 ? w.bank(items) : w));
 
+describe('a bank record handed in (RunPlanOptions.bank)', () => {
+    const record = new Map([['Logs', 5]]);
+    const needy = definePlan({
+        name: 'test-plan',
+        phases: [phase(train, {}, { when: v => v.bank('Logs') === 5 })],
+        bankNeeds: [{ item: 'Rune scimitar' }],
+        until: v => v.runs('train') > 0,
+    });
+
+    test('predicates read it from the start, and bankNeeds wait for an open the run saw', async () => {
+        const r = await sim(needy, { timeline: opened([], BASE), bank: record });
+        expect(selected(r)).toEqual(['train']);
+    });
+
+    test("the result's bankDelta is against it", async () => {
+        const r = await sim(withWatch, { timeline: opened([{ name: 'Logs', count: 8 }]), bank: record });
+        expect(r.result.bankDelta).toEqual({ Logs: 3 });
+    });
+    const withWatch = definePlan({
+        name: 'test-plan',
+        phases: [phase(watch, {}, { until: v => v.state.tick >= 5 })],
+        until: v => v.runs('watch') > 0,
+    });
+});
+
 describe('bankNeeds', () => {
     const SCIMITAR = [{ item: 'Rune scimitar' }];
     const SHORT = 'plan needs 1 Rune scimitar (held 0, bank 0)';

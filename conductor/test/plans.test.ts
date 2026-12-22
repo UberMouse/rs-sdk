@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { REPO_ROOT } from '../lib/env';
 import { checkPlanMethods } from '../tools/lib/methods';
 import { paramKeys, unknownParams } from '../lib/param-keys';
-import { isPlan, type PlanDef } from '../lib/plan';
+import { isPlan, type PlanDef, type PlanView } from '../lib/plan';
 import { lintPlan, lintSource } from '../tools/lib/plan-lint';
 import { planWarnings } from '../lib/plan-warnings';
 import type { RouteDef } from '../lib/route';
@@ -120,4 +120,31 @@ test('the plans axe pattern takes every real axe and not a broken one, pickaxe, 
     for (const name of ['Bronze axe', 'Steel axe', 'Rune axe', 'Dragon axe']) expect(axe.test(name)).toBe(true);
     for (const name of ['Broken axe', 'Bronze pickaxe', 'Bronze battleaxe', 'Bronze thrownaxe'])
         expect(axe.test(name)).toBe(false);
+});
+
+// A route hands these its bank record, so their first look at the bank is skipped; it must still happen when the pack
+// holds what only that visit cleared.
+test('a plan handed the bank record opens the bank at its start only when the pack needs clearing', async () => {
+    const plans = await promotedPlans();
+    const cases = [
+        { file: 'knight-coins.ts', phase: 'check-bank', kept: 'Shark' },
+        { file: 'slayer-supplies.ts', phase: 'open', kept: 'Coins' },
+        { file: 'guild-runes-ironman.ts', phase: 'bank-coins', kept: 'Air rune' },
+    ];
+    for (const c of cases) {
+        const { def } = plans.find(p => p.file === c.file)!;
+        const when = def.phases.find(p => p.name === c.phase)!.when!;
+        const holding = (...names: string[]) =>
+            when({
+                floor: 0,
+                state: { player: { worldX: 2660 }, inventory: names.map(name => ({ name, count: 1 })) },
+                bank: () => 0,
+                runs: () => 0,
+                inv: () => 0,
+                free: 28 - names.length,
+                coins: 0,
+            } as unknown as PlanView);
+        expect([c.file, holding(c.kept)]).toEqual([c.file, false]);
+        expect([c.file, holding(c.kept, 'Bones')]).toEqual([c.file, true]);
+    }
 });
