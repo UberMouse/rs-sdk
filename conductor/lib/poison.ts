@@ -22,7 +22,10 @@ export const FRESH_HIT_TICKS = 2;
 
 /** Hits on the poison's beat that are taken for a poison no message announced: two full intervals. */
 export const POISON_PROOF_HITS = 3;
-/** The hardest a poison hits: severity 36, (36 + 4) / 5 (poison.rs2). */
+/**
+ * The hardest hit the inference accepts: severity 36, (36 + 4) / 5 (poison.rs2). Stronger poisons exist (tribesmen:
+ * severity 55, 11 damage) and are read as combat on purpose.
+ */
 export const POISON_MAX_HIT = 8;
 /** States further apart than this may have lost a hit: the client drops one from `combatEvents` after 50 ticks. */
 export const HIT_GAP_TICKS = 40;
@@ -66,8 +69,10 @@ export const poisonOnly = (s: BotWorldState): boolean => facingFoes(s).length ==
  * POISON_PROOF_HITS hits in a row, each POISON_HIT_TICKS after the last (POISON_HIT_SLACK_TICKS), of 1 to
  * POISON_MAX_HIT and each as hard as the one before or one less, are a poison, if until then each also had no source
  * (the bot faced nothing), no NPC that could have dealt it faced a player and no spell landed on the bot. Any other hit
- * breaks the run, a 0 included, so a fight is never taken for one. Once proven only a hit off the beat or out of step
- * ends it: who faces whom is poisonOnly's to judge.
+ * breaks the run, a 0 included, so a fight is never taken for one. Once proven, who faces whom no longer counts (that
+ * is poisonOnly's to judge); the proof ends on a hit off the beat or out of step, a 0 or one over POISON_MAX_HIT, an
+ * antipoison or a death, a clock going back, states more than HIT_GAP_TICKS apart, or a hit the event list does not
+ * hold. Hits that simply stop end nothing.
  */
 function hitRhythm(): (s: BotWorldState) => number | null {
     let run = 0;
@@ -139,7 +144,8 @@ function withInferred(s: BotWorldState, at: number | null): BotWorldState {
  * walk or bank refused until the bot dies). Feed it every state in order. The message goes back in front of the
  * others with its own tick, so readers need no memory of their own. Dropped on an antipoison, a death, or
  * POISON_LASTS_TICKS with no hit at all. With no message printed, a poison its hits prove (`hitRhythm`) gets
- * INFERRED_POISON_MESSAGE at the proving hit's tick, until the hits stop fitting.
+ * INFERRED_POISON_MESSAGE at the proving hit's tick, until `hitRhythm` ends the proof: not when the hits merely stop,
+ * so the message stays until a cure, a death, a gap or any other hit.
  */
 export function poisonPin(): (s: BotWorldState) => BotWorldState {
     let pinned: BotWorldState['gameMessages'][number] | null = null;

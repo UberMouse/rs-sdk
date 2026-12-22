@@ -118,17 +118,6 @@ export const FINISH_FOOD_FLOOR = 1;
 /** The least fish a task to be rerolled, or a bank trip, is begun with. */
 const REROLL_FOOD = 4;
 /**
- * Fish HP eaten a kill at a flicked fight at 100 ms: what a departure tops up for, never beyond what a restock there takes
- * (`FLICKED_COST`). docs/slayer-rate.md ("Fish a kill") has each.
- */
-const HP_PER_KILL: Partial<Record<string, number>> = {
-    trolls: 32.6,
-    hellhounds: 7.9,
-    'infernal mages': 6.9,
-    'fire giants': 4.4,
-    'cave crawlers': 2.8,
-};
-/**
  * What the food of a flicked fight must cover, in HP: `reserve` (the most lost in any 10 kills in a row, plus the worst walk in)
  * and `kill` for each kill left (the worst 50 kills in a row). `slow` is over every recorded tick length, `quick` over 200 and
  * 400 ms only: at 100 ms the bot sees a tick late and misses switches. A spot (or a tick length) with none takes its full amount.
@@ -163,24 +152,11 @@ export const QUICK_TICKS = 'quickTicks';
 const FLICK_TRIP_POINTS = 10;
 /** A flicked fight's departure is worth a bank trip only when the pack is at least this many fish short. */
 const TOPUP_MIN_SHORT = 4;
+/** And only under this share of the restock's amount: a few fish short of a full load must not send every new task to the bank. */
+const TOPUP_UNDER_SHARE = 2 / 3;
 /** `fishForHp`, with `onlyFish` over the fish alone: it counts every food in the pack as staying, and kebabs are not fish. */
 const fishFor = (v: PlanView, hp: number, onlyFish: boolean) =>
     onlyFish ? fishForHp(v, hp, 1) - v.inv(KEBAB) : fishForHp(v, hp);
-/**
- * The fish to set out with, at most `reach` (what the pack takes): a flicked fight enough for the `hp` its kills left eat,
- * in the fish held and banked, never under the spot's `floor`; an unflicked one all the pack takes.
- */
-export const fishToSetOut = (
-    v: PlanView,
-    hp: number,
-    floor: number,
-    reach: number,
-    flicked: boolean,
-    onlyFish = false,
-) => {
-    if (!flicked) return reach;
-    return Math.max(floor, Math.min(reach, fishFor(v, hp, onlyFish)));
-};
 /**
  * The fish a flicked trip takes, at most `full`: enough, in the fish held and banked, for the `hp` its kills left can cost
  * plus the `floor` fish the fight is left at; never under `MIN_TRIP_FISH`. With `onlyFish` kebabs count for nothing.
@@ -967,14 +943,11 @@ export function slayerRules(spec: SlayerPlanSpec) {
         const flicked = flickReady(s.attack, v);
         // A flicked fight is topped up for as it is set out for: not from the far side of its walk-in, nor out of Paterdomus.
         if (flicked && ((s.via !== undefined && !s.via.pending(v)) || inPaterdomusDungeon(v))) return false;
-        const hp = (HP_PER_KILL[s.key] ?? 0) * v.slayer!.left;
-        // Never for more than the restock would take there, so a trip is made for fish it brings.
-        const cost = tripHp(s, v);
-        const only = fishOnly(s, v);
-        const cap = cost === undefined ? reach : flickedFish(v, cost, minFood(s, v), reach, only);
-        const want = fishToSetOut(v, hp, minFood(s, v), flicked ? cap : reach, flicked, only);
-        const short = flicked ? TOPUP_MIN_SHORT : 1;
-        if (n < minFood(s, v) || want - n < short || bankFood(v) === 0) return false;
+        // The restock's own amount, so the two never disagree: the trip brings what is asked for, and none is due after it.
+        const want = restockTake(v, bankNow(v), reach);
+        // Flicked: a trip for a pack well under it only; unflicked: for any fish short.
+        const due = flicked ? n < want * TOPUP_UNDER_SHARE && want - n >= TOPUP_MIN_SHORT : n < want;
+        if (n < minFood(s, v) || !due || bankFood(v) === 0) return false;
         if (s.quest !== undefined) return !inMorytania(v);
         return !v.within({ ...s.area, radius: s.area.radius + 25 });
     };
@@ -1035,15 +1008,18 @@ export function slayerRules(spec: SlayerPlanSpec) {
         return { fish: Math.min(wanted, room - potionSlots(v, per)), potions: per };
     };
     const foodTake = (v: PlanView, id: BankId) => fishRoom(v, id).fish;
+    /** The fish a restock at `id` takes, at most `full`: at the task's own bank a flicked trip takes what its kills left can cost. */
+    const restockTake = (v: PlanView, id: BankId, full: number) => {
+        const task = spotOf(v);
+        const hp = task && task.bank === id && ready(task, v) ? tripHp(task, v) : undefined;
+        return hp === undefined ? full : flickedFish(v, hp, minFood(task!, v), full, fishOnly(task!, v));
+    };
     /** The restock's bank params: up to the bank's `take` fish in all, the kinds in preference order, and one of each item the way into a spot banked there uses up. */
     const restockParams = (v: PlanView) => {
         const id = bankNow(v);
         const carry = carryAt(id);
         const { fish: full, potions } = fishRoom(v, id);
-        // At the task's own bank, a flicked trip takes what its kills left can cost, not the full amount.
-        const task = spotOf(v);
-        const hp = task && task.bank === id && ready(task, v) ? tripHp(task, v) : undefined;
-        const take = hp === undefined ? full : flickedFish(v, hp, minFood(task!, v), full, fishOnly(task!, v));
+        const take = restockTake(v, id, full);
         const here = spec.spots.filter(s => s.bank === id);
         // The coins of the boat legs of the island spots banked here, there and back, and the fee of a dungeon behind a paid door
         // (no bank on the island): carried so the way out is paid. And the axe of the vines (any one).

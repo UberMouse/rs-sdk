@@ -847,8 +847,8 @@ export interface SafeTracker {
  * run back to. Null until it has seen one. It also carries the last evidence of a poison (poisonedAt) across states,
  * and renews a seen poisoning from its rhythm: two fresh hits with nothing facing a player that could have dealt them
  * (facingFoes), POISON_HIT_TICKS apart. A
- * lone such hit (a monster's last blow before it died) does not. A poison no message announced is read from its hits
- * as the drivers read it (poisonPin).
+ * lone such hit (a monster's last blow before it died) does not. A poison no message announced is proven by its hits
+ * as for the drivers (poisonPin), but is kept here after they drop it: the safer side for leaving.
  */
 export function safeSpotTracker(): SafeTracker & { observe(s: BotWorldState): void } {
     let spot: SafeSpot | null = null;

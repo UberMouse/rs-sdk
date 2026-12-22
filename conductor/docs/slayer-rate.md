@@ -157,26 +157,6 @@ A dose lasts about 1,000 ticks when drunk again at half the boost, so ~70,000 fi
   needs the XP. Past 99 Herblore it is the whole 160.
 - The route has no hill giant leg worth the name (only `magic-blast-giants`, 1,304 ticks), so they are not a supply.
 
-### Fish a kill (`HP_PER_KILL`, lib/slayer/rules.ts)
-
-The code counts HP, and turns it into fish with the ones held and banked (`fishForHp`, lib/food.ts). The fish-a-kill values
-first given to the change that added it as "measured at 100 ms" were from a script that is not kept. Re-derived from
-conductor5's 16 `slayer-chaeldar` run logs (`conductor/runs/conductor5/*-plan-slayer-chaeldar.ndjson`, 2026-12-21/22,
-100 ms): fish gone from the pack in every phase run of a task (bank and shop runs left out, so flees and walks count) over
-the fight runs' `diagnostics.kills`. HP is each fish at its own heal (Shark 20, Swordfish 14, Tuna 10, the only kinds
-eaten). Worst is the highest single fight run of 10 kills or more.
-
-| Task           | In the code, HP a kill | Logs: fish / kills | Logs: fish a kill | Logs: HP a kill |                                              Worst fight run, fish a kill |
-| -------------- | ---------------------: | -----------------: | ----------------: | --------------: | ------------------------------------------------------------------------: |
-| Trolls         |                   32.6 |            82 / 33 |              2.49 |            32.6 | - (no run of 10 kills that ate much: most was eaten in runs with no kill) |
-| Hellhounds     |                    7.9 |          194 / 264 |              0.73 |             7.9 |                                                                      1.07 |
-| Infernal mages |                    6.9 |            38 / 78 |              0.49 |             6.8 |                                                                      0.31 |
-| Fire giants    |                    4.4 |            19 / 87 |              0.22 |             3.7 |                                                                      0.21 |
-| Cave crawlers  |                    2.8 |           20 / 126 |              0.16 |             2.0 |                                                                      0.24 |
-
-Fire giants and cave crawlers keep the first values (0.26 and 0.22 fish a kill), above the logs, converted at the mean heal
-of the fish the logs show eaten there (16.8 and 12.6). Pyrefiends: 6 / 226, so none listed.
-
 ### Food a spot (`FLICKED_COST`, lib/slayer/rules.ts)
 
 What a restock at the task's own bank withdraws for a flicked fight: the fish it is left at (the flicked `minFood`: 4 at most spots, the spot's `min` at a
@@ -231,7 +211,7 @@ Fish withdrawn at 40 / 120 kills left, before the pack's own limit (before: 24, 
 | Basilisks, cockatrice, jellies, rockslugs | 13 / 21            | 10 / 13             | full         | full          |
 | Cave crawlers, infernal mages, trolls     | about full         | about full          | full         | full          |
 
-The top-up on the way (`topUpDue`) still asks `HP_PER_KILL` and is now capped at the restock's amount, so it makes no trip it did not make before.
+The top-up on the way (`topUpDue`) asks for the restock's own amount (the full one where there is no figure): a flicked fight when the pack holds under two thirds of it and is at least 4 fish short, an unflicked one when it is short at all.
 The setup lint's `food-surplus` warning (more than 6 fish flicked) still fires: it knows nothing of walk-ins or tick length.
 
 ### Waits at the end of a fight

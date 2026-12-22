@@ -5,6 +5,8 @@ import { describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { REPO_ROOT } from '../../lib/env';
+import { poisonPin } from '../../lib/poison';
+import poisonedLogin from '../fixtures/poisoned-login.json';
 import { guardLabel, PLAYER_TARGET_OFFSET } from '../../lib/interrupts';
 import { definePlan, phase as planPhase, type Phase, type PlanDef, type PlanView } from '../../lib/plan';
 import { bankArea } from '../../lib/slayer/spots';
@@ -14,7 +16,6 @@ import {
     CLIMBING_BOOTS,
     ENTRY_COIN_RESERVE,
     FINISH_MAX_TICKS,
-    fishToSetOut,
     KEEP,
     MAX_ENTRIES,
     QUICK_TICKS,
@@ -49,7 +50,7 @@ import {
     WEREWOLF_SPOTS,
 } from '../../lib/slayer-plan';
 import type { TaskResult } from '../../lib/task';
-import type { BotAction, BotWorldState } from '../../../sdk/types';
+import type { BotAction, BotWorldState, CombatEvent } from '../../../sdk/types';
 import waitTask from '../../tasks/wait';
 import { simulate, simulatePlan } from '../simulate';
 import { bankReact, consume, shopReact, walking } from '../react';
@@ -1147,7 +1148,7 @@ describe('the Brimhaven Dungeon: fire giants, greater demons and bronze dragons'
         pack: ['Steel axe'],
         bankFish: 40,
         bankCoins: 5000,
-        fish: 12,
+        fish: 24,
         prayer: { points: 80, level: 88 },
     };
     const dock = { ...rich, at: [2679, 3275] as [number, number] };
@@ -1924,6 +1925,40 @@ describe('a combat flag with nothing to fight (poison)', () => {
 
 const wear = (task: string, pack: string[]) =>
     paramsOf(vannaka, view({ task, pack, key: true, combat: 126, at: [2946, 3368] })).wear;
+
+describe('settling a poisoned login (fixture poisoned-login)', () => {
+    test('one settle lasts until the hits prove the poison, the combat flag then not counted', async () => {
+        const base = poisonedLogin.base as unknown as BotWorldState;
+        const changes = poisonedLogin.changes as {
+            tick: number;
+            lastDamageTick: number;
+            combatEvents: CombatEvent[];
+        }[];
+        const first = changes[0]!;
+        const pin = poisonPin();
+        // Every tick from shortly after the first recorded hit (32), which raised the flag, to past the last: the proving
+        // hit is 52 ticks on, and a run does not start under a fresh hit.
+        const timeline = Array.from({ length: 130 }, (_, i) => {
+            const tick = base.combatEvents[0]!.tick + 14 + i;
+            const at = changes.findLast(c => c.tick <= tick) ?? {
+                ...first,
+                lastDamageTick: base.combatEvents[0]!.tick,
+            };
+            const events = tick < first.tick ? base.combatEvents : at.combatEvents;
+            const combat = { ...base.player!.combat, lastDamageTick: at.lastDamageTick };
+            // Full HP: under the recorded 48 the low-HP guard eats, and a scripted world does not heal.
+            return pin({ ...base, tick, combatEvents: events, player: { ...base.player!, hp: 99, combat } });
+        });
+        const settle = phaseOf(chaeldar, 'settle');
+        const r = await simulatePlan(
+            { ...chaeldar, phases: [settle], requires: {}, bankNeeds: [], kit: [], alerts: {} },
+            { timeline },
+        );
+        // Ended by the phase's `until`, not by its ticks running out under attack.
+        expect(r.runs[0]!.result.reason).not.toStartWith('waited');
+        expect(r.runs).toHaveLength(1);
+    });
+});
 
 describe('setup of a fight', () => {
     test('with Attack, Strength and Defence at 99 the fight trains Strength (aggressive: the most damage)', () => {
@@ -2833,25 +2868,7 @@ describe('leaving under attack, through the plan runner', () => {
     });
 });
 
-/** A view with an empty pack and a bank of one kind of fish. */
-const fishBank = (name: string) => view({ fish: 0, bankFish: 0, bankItems: { [name]: 200 } });
-
 describe('setting out with the fish the kills eat', () => {
-    // HP the kills eat, Lobsters (12) in the pack, the spot's floor, what the pack takes, flicked -> fish to set out with
-    test.each([
-        ['hellhounds, a whole task', 474, 4, 4, 24, true, 24],
-        ['hellhounds, a few left', 79, 4, 4, 24, true, 7],
-        ['the floor holds for a monster that eats nothing', 0, 2, 4, 24, true, 4],
-        ['the floor holds over a short tail', 13, 0, 4, 24, true, 4],
-        ['unflicked: all the pack takes', 0, 0, 5, 16, false, 16],
-    ] as const)('%s', (_, hp, held, floor, reach, flicked, want) => {
-        expect(fishToSetOut(view({ fish: held, bankFish: 200 }), hp, floor, reach, flicked)).toBe(want);
-    });
-    test('the weaker the banked fish, the more of them the same kills take', () => {
-        expect(fishToSetOut(fishBank('Shark'), 158, 4, 24, true)).toBe(8);
-        expect(fishToSetOut(fishBank('Trout'), 158, 4, 24, true)).toBe(23);
-    });
-
     const HOUNDS = {
         task: 'hellhounds',
         combat: 120,
@@ -2869,15 +2886,42 @@ describe('setting out with the fish the kills eat', () => {
         expect(chosen(chaeldar, view({ ...HOUNDS, fish: 21 }))).not.toBe('topup');
         expect(chosen(chaeldar, view({ ...HOUNDS, fish: 4, at: [2946, 3368] }))).not.toBe('topup');
     });
-    test('10 Lobsters and 20 kills left: a trip for Trout, none for Sharks', () => {
-        const short = { ...HOUNDS, fish: 10, kills: 20, bankFish: 0 };
-        expect(chosen(chaeldar, view({ ...short, bankItems: { Trout: 200 } }))).toBe('topup');
-        expect(chosen(chaeldar, view({ ...short, bankItems: { Shark: 200 } }))).not.toBe('topup');
-    });
+    const quick = { counts: { [QUICK_TICKS]: 1 } };
     test('enough for the kills left, or an empty bank, means no trip', () => {
-        expect(chosen(chaeldar, view({ ...HOUNDS, fish: 6, kills: 10 }))).not.toBe('topup');
+        expect(chosen(chaeldar, view({ ...HOUNDS, ...quick, fish: 11, kills: 10 }))).not.toBe('topup');
         expect(chosen(chaeldar, view({ ...HOUNDS, fish: 4, bankFish: 0 }))).not.toBe('topup');
     });
+    test("the restock's smaller amount bounds the trip: a pack near it, far under the full amount, sets out", () => {
+        const near = { ...HOUNDS, fish: 12, kills: 20 };
+        expect(chosen(chaeldar, view({ ...near, ...quick }))).not.toBe('topup');
+        expect(chosen(chaeldar, view(near))).toBe('topup');
+    });
+    test('a pack at three quarters of the amount is no trip, however many fish that is short', () => {
+        // No figure at 100 ms for greater demons: the full 24, of which 18 are held.
+        const demons = { ...HOUNDS, task: 'greater demons', coins: 5000, pack: ['Steel axe'], fish: 18 };
+        expect(chosen(chaeldar, view({ ...demons, bankItems: { Lobster: 200 } }))).not.toBe('topup');
+        expect(chosen(chaeldar, view({ ...demons, fish: 15, bankItems: { Lobster: 200 } }))).toBe('topup');
+    });
+    // A leftover of one over the floor (4) as a new task starts; `greater demons` has no food row.
+    test.each(['pyrefiends', 'blue dragons', 'greater demons'])(
+        'a new %s task on a leftover tops up, once: the restock brings what the top-up asks for',
+        task => {
+            const start = {
+                ...HOUNDS,
+                ...quick,
+                task,
+                fish: 5,
+                kills: 60,
+                // The greater demons' fee, fares and axe in hand.
+                coins: 5000,
+                pack: ['Steel axe'],
+                bankItems: { Lobster: 200 },
+            };
+            expect(chosen(chaeldar, view(start))).toBe('topup');
+            const stocked = { ...start, fish: taken(start) };
+            expect(chosen(chaeldar, view(stocked))).not.toBe('topup');
+        },
+    );
 });
 
 /** The fish of `kind` a restock in that state takes up to. */
@@ -2900,6 +2944,20 @@ describe("a flicked trip takes the food its kills can cost, not the spot's full 
         counts: { [QUICK_TICKS]: 1 },
     };
 
+    const demons = (kebabs: number) =>
+        taken({
+            ...hounds,
+            task: 'black demons',
+            kills: 100,
+            bankFish: 200,
+            bankItems: { Kebab: 100 },
+            pack: [['Kebab', kebabs]],
+            levels: { Hitpoints: 70 },
+        });
+    test('where only fish count, kebabs in the pack take none of them off the amount', () => {
+        expect(demons(20)).toBe(demons(1));
+        expect(demons(20)).toBeLessThan(24);
+    });
     test('the fish the fight is left at, plus the reserve and the HP a kill for the kills left', () => {
         // 4 floor Lobsters (48) + 100 + 1 x 20 = 168 HP.
         expect(taken(hounds)).toBe(14);
