@@ -136,6 +136,40 @@ describe('runPlanLeg', () => {
         }
     });
 
+    test("the leg's bank record reaches the plan's predicates", async () => {
+        const game = new FakeGame();
+        const handles = newPlanLegHandles();
+        const reads = definePlan({
+            name: 'reads-bank',
+            phases: [phase(chopper({ dropAt: 10 }), {})],
+            until: v => v.bank('Logs') === 5,
+        });
+        game.start();
+        let result: PlanResult;
+        try {
+            result = await runPlanLeg(sdkOf(game), reads, {
+                bot: 'tester',
+                dir,
+                runsRoot: dir,
+                bank: new Map([['Logs', 5]]),
+                stops: [],
+                tickRate: knownTickRate(200),
+                digestEvery: 0,
+                safe: { spot: () => null },
+                handles,
+                killed: () => false,
+                onResult: () => {},
+                print: () => {},
+                warn: () => {},
+            });
+        } finally {
+            game.stop();
+            handles.watchdog?.finish();
+        }
+        expect(result).toMatchObject({ status: 'done', reason: 'plan until met' });
+        expect(result.phases.map(p => p.runs)).toEqual([0]);
+    });
+
     test('a killed run starts no further phase', async () => {
         const game = new FakeGame();
         const handles = newPlanLegHandles();

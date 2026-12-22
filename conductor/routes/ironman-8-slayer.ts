@@ -42,8 +42,8 @@ export default defineRoute({
         {
             name: 'slayer-99',
             plan: 'slayer-chaeldar',
-            // Asked before every phase, and teleports are cast while Slayer is still 1: hence the allowance. The plan run
-            // has no bank record until it has opened the bank, so an unseen bank is not judged; the route's own check is,
+            // Asked before every phase, and teleports are cast while Slayer is still 1: hence the allowance. A plan run
+            // handed no record has not seen the bank until it opens it, so an unseen bank is not judged; the route's own check is,
             // as an unread bank changes this answer and makes the route open it.
             requires: {
                 [`${SLAYER_LAWS - LAWS_BEFORE_KILLS} Law runes held or banked for teleports`]: v =>

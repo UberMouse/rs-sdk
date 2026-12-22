@@ -568,6 +568,18 @@ describe('a bank record handed in (RunPlanOptions.bank)', () => {
         expect(selected(r)).toEqual(['train']);
     });
 
+    test('bankNeeds are judged once the run has seen the bank open', async () => {
+        const watched = definePlan({
+            name: 'test-plan',
+            phases: [phase(watch, {}, { until: v => v.state.tick >= 5 }), phase(train, {})],
+            bankNeeds: [{ item: 'Rune scimitar' }],
+            until: v => v.runs('train') > 0,
+        });
+        const r = await sim(watched, { timeline: opened([{ name: 'Logs', count: 5 }]), bank: record });
+        expect(r.result).toMatchObject({ status: 'failed', code: 'plan-needs' });
+        expect(selected(r)).toEqual(['watch']);
+    });
+
     test("the result's bankDelta is against it", async () => {
         const r = await sim(withWatch, { timeline: opened([{ name: 'Logs', count: 8 }]), bank: record });
         expect(r.result.bankDelta).toEqual({ Logs: 3 });

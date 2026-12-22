@@ -406,7 +406,7 @@ export interface LegFailure {
      */
     progressedRuns?: number;
     /**
-     * Of a prep that ended `done` with its `until` unmet: what the pack held and the `until` read (`state`, a change
+     * Of a prep that ended `done` or out of work with its `until` unmet: what the pack held and the `until` read (`state`, a change
      * in which between two tries is progress), and the two as a RESULT reason says them (`detail`).
      */
     unmet?: { state: string; detail: string };
@@ -528,7 +528,7 @@ const blocks = (rec: LegFailure | undefined, fp: string): rec is LegFailure =>
 const signature = (rec: Pick<LegFailure, 'phase' | 'reason' | 'unmet'>) =>
     `${rec.phase}: ${rec.reason}${rec.unmet ? `; ${rec.unmet.detail}` : ''}`;
 
-/** The `phase` of a prep's record when it ended `done` with its `until` unmet. */
+/** The `phase` of a prep's record when it ended, `done` or out of work, with its `until` unmet. */
 const UNTIL_UNMET = 'until-unmet';
 /** An epilogue's action that changed the bank (lib/epilogue.ts, takeRecovery). */
 const BANK_ACTION = /^(deposited|withdrew) /;
@@ -548,10 +548,15 @@ export function unmetUntil(until: Predicate, v: PlanView): { state: string; deta
             .map(([name, n]) => `${n} ${name}`)
             .join(', ') || 'nothing';
     const read = Object.entries(reads).filter(([k]) => !DRIFTING_READS.test(k));
+    // a level read moves only on a level-up: its skill's XP is progress towards it
+    const xp = read.flatMap(([k]) => {
+        const skill = /^level\('(.+)'\)$/.exec(k)?.[1];
+        return skill === undefined ? [] : [findSkill(v.state, skill)?.experience ?? 0];
+    });
     const said = read.map(([k, value]) => `${k} = ${JSON.stringify(value)}`).join(', ');
     const source = until.toString().replace(/\s+/g, ' ');
     return {
-        state: JSON.stringify([holds, read]),
+        state: JSON.stringify([holds, read, xp]),
         detail: `unmet: ${source}${said ? ` (${said})` : ''}; holds ${holds}`,
     };
 }
@@ -561,7 +566,9 @@ const repeatReason = (rec: LegFailure, sig: string) =>
     `leg ${rec.leg} failed the same way ${
         rec.count >= REPEAT_FAILURES
             ? `${rec.count} times in a row`
-            : `${rec.progressedRuns} times in a row, gaining XP each time`
+            : rec.phase === UNTIL_UNMET
+              ? `${rec.progressedRuns} times in a row, the pack or what its until reads changing each time`
+              : `${rec.progressedRuns} times in a row, gaining XP each time`
     } (${sig}); fix the plan or task and rerun, or pass --retry`;
 
 export const RESUME = 'rerun the same command';
@@ -923,7 +930,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         const rec: LegFailure = {
             leg: row,
             phase: UNTIL_UNMET,
-            reason: 'ended done with its until unmet',
+            reason: 'ended with its until unmet',
             unmet,
             count: same && !progressed ? same.count + 1 : 1,
             progressedRuns: (same?.progressedRuns ?? 0) + (progressed ? 1 : 0),
@@ -1189,7 +1196,8 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
                 const prev = records.get(rowName(lr));
                 const { r, failure, unjudged } = await run(lr, index);
                 const what = `prep "${prep.name}"`;
-                if (r.status !== 'done')
+                // out of work short of its until is the same finding as done short of it, unless the until is unjudged
+                if (r.status !== 'done' && !(r.ranOut && !unjudged))
                     return (
                         repeated(lr, r, failure, unjudged) ??
                         result('prep-failed', r.status, leg.name, `${what}: ${failReason(r)}${unjudged}`, r.code)
@@ -1197,12 +1205,29 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
                 const end = await judge(leg.name, prep.until, untilPrep);
                 if ('stop' in end) return end.stop;
                 if (!end.met) {
-                    if (capped(lr, r)) return result('cap', 'stopped', leg.name, `${what}: ${r.reason}`);
+                    if (capped(lr, r)) {
+                        // a cap is no failure: the record stays as it was (noteEnd cleared it as done)
+                        if (prev) await setRecord(rowName(lr), prev);
+                        return result('cap', 'stopped', leg.name, `${what}: ${r.reason}`);
+                    }
                     const rec = await noteUnmet(lr, r, prev, readView());
                     const why = `${r.reason}; ${rec.unmet!.detail}`;
                     if (repeatsOut(rec))
-                        return result('repeat-failure', 'failed', leg.name, repeatReason(rec, `${rec.phase}: ${why}`));
-                    return result('prep-failed', 'failed', leg.name, `${what} ended done with its until unmet: ${why}`);
+                        return result(
+                            'repeat-failure',
+                            r.status,
+                            leg.name,
+                            repeatReason(rec, `${rec.phase}: ${why}`),
+                            r.code,
+                        );
+                    const ended = r.ranOut ? 'ran out of work' : 'ended done';
+                    return result(
+                        'prep-failed',
+                        r.status === 'done' ? 'failed' : r.status,
+                        leg.name,
+                        `${what} ${ended} with its until unmet: ${why}`,
+                        r.code,
+                    );
                 }
             }
 

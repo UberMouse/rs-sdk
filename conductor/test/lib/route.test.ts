@@ -1785,7 +1785,66 @@ describe('runRoute repeat failures', () => {
                 expect(r.stop.kind).toBe('prep-failed');
                 expect(ledger.records.get('attack/kit')).toMatchObject({ count: 1, progressedRuns: i - 1 });
             }
-            expect((await runOnce(ledger, 8)).r.stop.kind).toBe('repeat-failure');
+            const { r } = await runOnce(ledger, 8);
+            expect(r.stop.kind).toBe('repeat-failure');
+            expect(r.stop.reason).toContain('what its until reads changing each time');
+        });
+
+        // c5time5's loop: it mined one ore, ran out of work, gained XP, and the pack was cleared before the rerun
+        test('a run out of work short of it repeats too, the XP it gained aside', async () => {
+            const ledger = memLedger();
+            const result = planResult('failed', 'nothing left to do', {
+                code: 'plan-idle',
+                ranOut: true,
+                xpGained: { Mining: 35 },
+            });
+            const once = () => {
+                const s = scripted(BASE.build(), { 'attack/kit': { result } }, { failures: ledger.open() });
+                return runRoute(prepped, s.deps);
+            };
+            expect((await once()).stop).toMatchObject({ kind: 'prep-failed', code: 'plan-idle' });
+            const second = await once();
+            expect(second.stop).toMatchObject({ kind: 'repeat-failure', leg: 'attack' });
+            expect(second.stop.reason).toContain('holds nothing');
+        });
+
+        test('XP in a skill its until reads the level of is progress', async () => {
+            const levelled = defineRoute({
+                name: 'r',
+                legs: [{ ...LEGS[0]!, prep: [{ name: 'kit', plan: 'kit-plan', until: level('Mining', 10) }] }],
+            });
+            const ledger = memLedger();
+            const once = (xp: number) => {
+                const s = scripted(
+                    BASE.skill('Mining', 5, xp).build(),
+                    { 'attack/kit': { result: planResult('done', 'nothing left to do') } },
+                    { failures: ledger.open() },
+                );
+                return runRoute(levelled, s.deps);
+            };
+            await once(500);
+            expect((await once(600)).stop.kind).toBe('prep-failed');
+            expect((await once(600)).stop.kind).toBe('repeat-failure');
+        });
+
+        test('a capped run leaves the record as it was', async () => {
+            const capped = defineRoute({
+                name: 'r',
+                legs: [{ ...LEGS[0]!, prep: [{ ...prepped.legs[0]!.prep![0]!, maxTicks: 100 }] }],
+            });
+            const ledger = memLedger();
+            const once = (reason: string) => {
+                const s = scripted(
+                    BASE.build(),
+                    { 'attack/kit': { result: planResult('done', reason) } },
+                    { failures: ledger.open() },
+                );
+                return runRoute(capped, s.deps);
+            };
+            await once('nothing left to do');
+            const before = ledger.records.get('attack/kit');
+            expect((await once(`reached ${describeStop({ kind: 'ticks', ticks: 100 })}`)).stop.kind).toBe('cap');
+            expect(ledger.records.get('attack/kit')).toEqual(before!);
         });
 
         test('its record is cleared once the until is met', async () => {
