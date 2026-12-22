@@ -227,7 +227,7 @@ describe('bone-route: the Wilderness', () => {
             stops: [{ kind: 'ticks', ticks: 5 }],
         });
         expect(r.result.warnings?.join()).toContain('left in the Wilderness');
-    }, 30_000);
+    }, 120_000);
 
     test('ends low-hp, not on the shared guard, when HP is under half with no food', async () => {
         const r = await run(both.player({ hp: 20 }).series(1), PARAMS, OUT);

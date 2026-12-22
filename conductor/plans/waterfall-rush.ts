@@ -4,8 +4,8 @@
 // (wiki/quests/waterfall-quest.md), so the runs go straight on under attack (`escape`).
 // Starts anywhere on the mainland with the tutorial's Air and Water runes and 12 coins held, its 25 coins banked.
 // The tomb refuses runes, so they are dropped at the tombstone and taken back within the 200 ticks a drop lies there.
-// Runes that are gone (a start more than that after the drop, or a death in the tomb) end the plan at `take-runes`: the
-// account has not the coins for more, and nothing here earns or buys them again.
+// Runes that are gone (a start more than that after the drop, or any death) are bought again, with coins from Lumbridge's
+// Men: the `again` steps. A death keeps the quest's stage and the runes already on the pillars.
 import {
     all,
     any,
@@ -28,10 +28,13 @@ import {
     posX,
     posZ,
     questSteps,
+    ran,
+    raw,
     readJournal,
     saidPage,
     search,
     stage,
+    staged,
     talk,
     task,
     up,
@@ -42,11 +45,14 @@ import {
     type Cond,
     type If,
 } from '@conductor/plans/lib/quest-steps';
+import { phase, type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
 import { FIRST_COINS } from '@conductor/plans/first-coins';
 import interact from '@conductor/tasks/interact';
 import pickup from '@conductor/tasks/pickup';
 import prayer from '@conductor/tasks/prayer';
+import shop from '@conductor/tasks/shop';
+import thieving from '@conductor/tasks/thieving';
 import wait from '@conductor/tasks/wait';
 
 const ID = 'waterfall';
@@ -81,6 +87,22 @@ const runes =
     (n: number): Cond =>
     v =>
         RUNES.every(r => v.inv(r) >= n);
+/** East of White Wolf Mountain, where a begun quest has no business but what a death lost. */
+const east = all(surface, posX.gt(2880));
+/** The falls' kit is not whole. */
+const short = any('!Rope', not(runes(6)));
+/** What the kit still costs: Ned's rope, and Betty's runes at 4 coins. The Air runes left over are in the bank. */
+const kitCost = (v: PlanView) =>
+    (v.inv('Rope') > 0 ? 0 : 15) +
+    RUNES.filter(r => r !== 'Air rune' || v.runs('again-bank') > 0).reduce(
+        (n, r) => n + 4 * Math.max(0, 6 - v.inv(r)),
+        0,
+    );
+const poor: Cond = v => v.inv('Coins') < kitCost(v);
+/** Two looks for the dropped runes and they are not there. */
+const runesGone = all(ran('take-runes').ge(2), not(runes(6)));
+/** Pillars that already had their `rune`, from before a death: each refusal leaves one over. */
+const refused = (v: PlanView, rune: string) => v.count(`${rune} refused`);
 const anyRune = any(...RUNES.map(held));
 /** Hudon was spoken to (the raft's own dialog, or his), which the bookcase asks for. */
 const hudon = any(saidPage(/maybe i could help|i'm fine alone/i), written(ID, /I found Hudon a short raft ride/));
@@ -154,12 +176,21 @@ export default questSteps(ID, {
             stage(
                 [pillarRoom, AMULET],
                 protect('falls-off', false, praying),
-                use('statue', AMULET, 'Statue of Glarial', [2565, 9915, 1, 0], not(anyRune), {
-                    ...RUN,
-                    expect: 'ground raises',
-                }),
+                // a pillar short of a rune drops a boulder for 20: what is left over must be what full pillars refused
+                use(
+                    'statue',
+                    AMULET,
+                    'Statue of Glarial',
+                    [2565, 9915, 1, 0],
+                    v => RUNES.every(r => v.inv(r) === refused(v, r)),
+                    {
+                        ...RUN,
+                        expect: 'ground raises',
+                    },
+                ),
                 // A rune a phase, each on its own count: a pillar refuses a rune it already has, so a plan begun again
-                // with a pillar half done gives it only what it lacks.
+                // with a pillar half done gives it only what it lacks. New runes after a death are too many for that:
+                // the refusals are counted.
                 ...PILLARS.flatMap(([x, z, stand], i) =>
                     RUNES.map(rune =>
                         use(
@@ -167,8 +198,17 @@ export default questSteps(ID, {
                             rune,
                             'Pillar',
                             [stand, z, 1, 0],
-                            v => v.inv(rune) === 6 - i,
-                            { on: [x, z], ...RUN },
+                            v => v.inv(rune) >= 6 - i && v.count(`${rune} refused ${i}`) === 0,
+                            {
+                                on: [x, z],
+                                ...RUN,
+                                expect: 'You place the rune on the stand|You remember putting that type of rune',
+                                // either line ends it: with no rune spent, the pillar had one
+                                counts: r =>
+                                    r.status === 'done' && !r.inventoryDelta?.[rune]
+                                        ? [`${rune} refused`, `${rune} refused ${i}`]
+                                        : [],
+                            },
                         ),
                     ),
                 ),
@@ -190,6 +230,50 @@ export default questSteps(ID, {
                 expect: 'large key',
             }),
         ),
+        // --- after a death, or the dropped runes gone: a new kit, from Lumbridge by Draynor to Port Sarim ---
+        stage(
+            [begun(ID), not(finished(ID)), east, short],
+            protect('again-off', false, [praying, any(poor, posX.le(3104))]),
+            // with no food it stands still for its Hitpoints when they are low
+            task(
+                'again-coins',
+                thieving,
+                { npc: 'Man', area: { x: 3222, z: 3218, radius: 10 }, food: ['Shrimps', 'Bread'] },
+                poor,
+                {
+                    until: not(poor),
+                },
+            ),
+            protect('again-jail-on', true, [not(praying), posX.gt(3110)]),
+            go('again-past-jail', { x: 3098, z: 3246, level: 0 }, posX.gt(3104), {
+                tol: 3,
+                p: { flee: true, flick: PROTECT },
+            }),
+            bank(
+                'again-bank',
+                place('bank:draynor-bank').area(4),
+                {
+                    keep: [...RUNES, 'Coins', 'Rope', 'Shrimps', 'Bread', AMULET, URN, PEBBLE, BOOK, KEY],
+                    take: [upTo('Coins', 70), upTo('Rope', 1), ...RUNES.map(r => upTo(r, 6))],
+                },
+                ran('again-bank').none,
+                { optionalItems: ['Coins', 'Rope', ...RUNES] },
+            ),
+            talk('again-rope', who('Ned', [3100, 3258, 3, 0]), '!Rope', { ch: ['some rope', 'sell me some rope'] }),
+            raw(c =>
+                phase(
+                    shop,
+                    v => ({
+                        npc: 'Betty',
+                        at: { x: 3012, z: 3259 },
+                        buy: RUNES.filter(r => v.inv(r) < 6).map(r => ({ item: r, count: 6 - v.inv(r) })),
+                    }),
+                    { name: 'again-runes', when: staged(c, held('Rope')), maxFails: 3 },
+                ),
+            ),
+        ),
+        // whole again: over the mountain with the prayer on
+        go('again-foot', { x: 2874, z: 3430, level: 0 }, [begun(ID), not(finished(ID)), east, not(short)]),
         // From the book to the falls it stays on, flicked on the walks: hill giants (28) stand by the cellar's ladder and
         // moss giants (42) by the tombstone, and two hits kill 10 Hitpoints.
         // what is held shows the book was read too: after a restart the journal comes only further down
@@ -213,8 +297,12 @@ export default questSteps(ID, {
                     ignoreAttackers: true,
                     maxWaitTicks: 5,
                 },
-                [surface, not(runes(6))],
+                [surface, not(east), not(runes(6)), not(runesGone)],
             ),
+            go('back-for-runes', { x: 3222, z: 3218, level: 0 }, [surface, not(east), runesGone], {
+                tol: 4,
+                p: { flee: true, flick: PROTECT },
+            }),
             go('to-raft', { x: 2512, z: 3478, level: 0 }, [surface, not(onIsland), not(onIslet), not(onLedge)], {
                 tol: 1,
                 p: { flee: true, flick: PROTECT, met: [`quest:${ID}>=1`] },
@@ -321,7 +409,7 @@ export default questSteps(ID, {
         ),
         // --- over White Wolf Mountain, whose wolves (25-38) kill 10 Hitpoints before Catherby ---
         stage(
-            [not(begun(ID)), onMountain],
+            [not(finished(ID)), onMountain, runes(6)],
             protect('mountain-on', true, not(praying)),
             go('mountain', { x: 2809, z: 3441, level: 0 }, undefined, { p: { flee: true, flick: PROTECT } }),
         ),

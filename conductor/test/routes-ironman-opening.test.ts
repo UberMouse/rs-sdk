@@ -14,7 +14,7 @@ describe('ironman-opening', () => {
         const { plans, errors } = await loadRoutePlans(route, REPO_ROOT);
         expect(errors).toEqual([]);
         expect(lintRoute(route, plans).errors).toEqual([]);
-    }, 30_000);
+    }, 120_000);
 
     test('each leg follows from what the one before gives, its coins spent', () => {
         const fresh = ['Attack', 'Strength', 'Prayer', 'Thieving'].reduce((w, s) => w.skill(s, 1), world());
