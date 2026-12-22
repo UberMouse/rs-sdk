@@ -22,6 +22,17 @@ const AMULET = { name: 'Ghostspeak amulet', id: 552 };
 const SICKLE = ['Silver sickle', 1, { id: 2961 }] as const;
 const dead = world().player({ at: LUMBRIDGE }).quests({ priestperil: 'done', druidspirit: 'started' });
 
+/** The world with that many prayer points left. */
+const low = (w: World, points = 10): World => {
+    const { build } = w;
+    return Object.assign(Object.create(w) as World, {
+        build: () => {
+            const s = build.call(w);
+            return { ...s, prayers: { ...s.prayers, prayerPoints: points } };
+        },
+    });
+};
+
 describe('nature-spirit after a death', () => {
     test('the bank, the amulet, a new sickle, and back to the holy barrier', () => {
         expect(picks(dead)).toBe('refit');
@@ -55,6 +66,16 @@ describe('nature-spirit after a death', () => {
         expect(plan.until!(viewOf(dead.inv('Druid pouch', 1, { id: 2957 }), [], blessed))).toBe(false);
         expect(plan.until!(viewOf(dead, [], 'I need to look for Filliman Tarlock'))).toBe(false);
         expect(plan.until!(viewOf(dead))).toBe(false);
+    });
+
+    test('the prayer points are topped up after the sickle is made, on the way to Drezel, once', () => {
+        const fresh = world().skill('Prayer', 83).quests({ priestperil: 'done' }).equipment(AMULET);
+        const errand = fresh.player({ at: LUMBRIDGE }).inv('Silver bar', 1, { id: 2355 });
+        expect(picks(low(errand))).toBe('mould');
+        const made = fresh.player({ at: { x: 3274, z: 3184 } }).inv(...SICKLE);
+        expect(picks(low(made))).toBe('to-altar');
+        expect(picks(low(made.player({ at: { x: 3415, z: 3488 } })))).toBe('pray');
+        expect(picks(low(made, 80))).toBe('start');
     });
 
     const BOW = { name: 'Shortbow', id: 841 };
