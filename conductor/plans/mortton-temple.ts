@@ -19,7 +19,6 @@ import { MAX_XP } from '@conductor/lib/xp';
 import {
     all,
     any,
-    bank,
     type Cond,
     drop,
     fight,
@@ -45,6 +44,7 @@ import {
 } from '@conductor/plans/lib/quest-steps';
 import { xpOf } from '@conductor/plans/lib/ironman';
 import { nearNpc } from '@conductor/plans/lib/view';
+import bankTask from '@conductor/tasks/bank';
 import fill from '@conductor/tasks/fill';
 import herblore from '@conductor/tasks/herblore';
 import firemaking from '@conductor/tasks/firemaking';
@@ -66,13 +66,14 @@ const HAMMER_PRICE = 13_000;
 const TRIP_COINS = 2_800;
 /** What one set costs at most in such a trip. */
 const SET_COINS = 300;
+const SMALL_COINS = 200;
 /** 800 units at 1 XP a 2 units and the 25x rate, less the halves each swing drops. */
 export const XP_PER_SET = 9_800;
 export const TRIP_SETS = 8;
 const PASTE_PER_SET = 5;
-/** Above a trip's own climb (79 and some 30): others drained the shelf, and the next stock is waited for. */
-const MAX_PASTE_PRICE = 100;
-const MAX_BRICK_PRICE = 60;
+/** Opening prices, 31 and 21 at full stock, above which others drained the shelf and its next stock is waited for. */
+const MAX_PASTE_PRICE = 60;
+const MAX_BRICK_PRICE = 40;
 /** quest_mortton.rs2 `mortton_quest_complete`, at the 25x rate. */
 const QUEST_CRAFTING = 50_000;
 
@@ -252,8 +253,12 @@ const serumDue = all(
 );
 /** The bank may hold some: not looked at yet, or seen there. */
 const banked = (v: PlanView, item: string) => (v.bank(item) ?? 1) > 0;
+const hammerCoins = (v: PlanView) => (v.inv(HAMMER) > 0 ? 0 : HAMMER_PRICE);
+/** For all that is left: the hammer if it is gone, the sets, and the oil and vials. The rest stays banked for later legs. */
+export const coinsWanted = (v: PlanView) =>
+    Math.min(MORTTON_COINS, hammerCoins(v) + setsLeft(v) * SET_COINS + SMALL_COINS);
 const coinsDue: Cond = v =>
-    v.coins < (v.inv(HAMMER) > 0 ? 0 : HAMMER_PRICE) + Math.min(TRIP_COINS, setsLeft(v) * 400) &&
+    v.coins < hammerCoins(v) + Math.min(TRIP_COINS, setsLeft(v) * SET_COINS) &&
     (v.inv(HAMMER) === 0 || supplyDue(v)) &&
     banked(v, 'Coins');
 // ---- Ashes of the bot's own fires, for an account with none: they lie 100 ticks, from 100-200 ticks after the light ----
@@ -311,7 +316,7 @@ const kitDue = all(
 const serumLost = all(serumDue, tarromin.none, v => v.count('table-searched') > 0);
 const ashesLost = all(ashesDue, not(burnsHere), not(kitDue));
 /** What the next buy takes: a set, and the hammer first. */
-const nextBuy = (v: PlanView) => (v.inv(HAMMER) > 0 ? 0 : HAMMER_PRICE) + SET_COINS;
+const nextBuy = (v: PlanView) => hammerCoins(v) + SET_COINS;
 /** Nothing to work with and no coins, here or banked, to buy it. */
 const broke = all(
     any(hammer.none, all(sets.none, poolEmpty)),
@@ -351,7 +356,30 @@ const SPENT = [
     ...[3, 2, 1].map(n => `Sacred oil(${n})`),
     'Swordfish',
 ];
-const spentHeld = (v: PlanView) => SPENT.filter(i => v.inv(i) > 0);
+const heldOf = (v: PlanView, names: string[]) => names.filter(i => v.inv(i) > 0);
+const spentHeld = (v: PlanView) => heldOf(v, SPENT);
+/** What Nature Spirit leaves in the pack; the Silver sickle(b) and the Druid pouch are for later legs. */
+const LEFTOVERS = [
+    'Meat pie',
+    'Half a meat pie',
+    'Apple pie',
+    'Half an apple pie',
+    'Pie dish',
+    'Rotten food',
+    'Mirror',
+    'Washing bowl',
+    'Sickle mould',
+];
+/** Fish the shade fights keep when the pack is short of room. */
+const FISH_KEPT = 2;
+/** Swordfish in the way: the table gives three things beside the Vial, and combat leaves remains lying at a full pack. */
+const surplusFish = (v: PlanView) => {
+    const wanted = noSerumYet(v) && tarromin.none(v) ? 4 : hunting(v) ? 5 - remains(v) : 0;
+    return Math.min(wanted - v.free, v.inv('Swordfish') - FISH_KEPT);
+};
+const dropAll = (v: PlanView, names: string[]) => ({
+    drop: names.map(i => ({ item: exactName(i).source, count: v.inv(i) })),
+});
 const CANIFIS = place('bank:canifis-bank').area(3);
 const KEEP = [
     'Coins',
@@ -375,6 +403,10 @@ const KEEP = [
     PLANK,
     BRICK,
     PASTE,
+    // for later legs
+    'Silver sickle(b)',
+    'Druid pouch',
+    'Diary',
     ...[4, 3, 2, 1].flatMap(n => [`Serum 207 (${n})`, `Serum 207(p) (${n})`]),
 ];
 
@@ -441,33 +473,52 @@ export default questSteps(ID, {
         // The bot goes on trying to light it by itself, and the quest moves when the pyre has burnt.
         task('pyre-burns', wait, { ticks: 20 }, [v => v.lastDone('light-pyre'), pyreReady], { until: not(pyreReady) }),
         task('journal-read', journal, { quest: ID }, [started(ID), stageStale(ID, MOVERS)], { retry: 3 }),
+        raw(c =>
+            phase(items, v => dropAll(v, heldOf(v, LEFTOVERS)), {
+                name: 'drop-leftovers',
+                when: v => c.stage.every(x => x(v)) && heldOf(v, LEFTOVERS).length > 0,
+            }),
+        ),
         // A death comes back in Lumbridge, west of the Salve: past the gates Priest in Peril opened, which `bank` does not know of.
         go('to-canifis', [3510, 3480], [kitDue, v => v.x < 3440], { tol: 4, max: 3, p: { met: MET } }),
         // Before the walk over the swamp: the coins and Ashes come from the bank.
-        bank(
-            'kit',
-            CANIFIS,
-            {
-                keep: KEEP,
-                take: [
-                    topUp('Coins', MORTTON_COINS),
-                    topUp('Ashes', 2),
-                    // For a death that lost the serum: the table gives its Tarromin once.
-                    topUp('Tarromin', 1),
-                    topUp('Tinderbox', 1),
-                    topUp('Logs', FIRE_LOGS),
-                    ...BANK_AXES.map(a => topUp(a, 1)),
-                    topUp('Swordfish', 4),
-                ],
-            },
-            kitDue,
-            { optionalItems: ['Coins', 'Ashes', 'Tarromin', 'Tinderbox', 'Logs', ...BANK_AXES, 'Swordfish'] },
+        raw(c =>
+            phase(
+                bankTask,
+                v => ({
+                    area: CANIFIS,
+                    depositAllExcept: KEEP,
+                    withdraw: [
+                        topUp('Coins', coinsWanted(v)),
+                        topUp('Ashes', 2),
+                        // For a death that lost the serum: the table gives its Tarromin once.
+                        topUp('Tarromin', 1),
+                        topUp('Tinderbox', 1),
+                        topUp('Logs', FIRE_LOGS),
+                        ...BANK_AXES.map(a => topUp(a, 1)),
+                        topUp('Swordfish', 4),
+                    ],
+                }),
+                {
+                    name: 'kit',
+                    when: v => c.stage.every(x => x(v)) && kitDue(v),
+                    optionalItems: ['Coins', 'Ashes', 'Tarromin', 'Tinderbox', 'Logs', ...BANK_AXES, 'Swordfish'],
+                    onFail: 'continue',
+                    maxFails: 4,
+                },
+            ),
         ),
         go('to-mortton', [TOWN.x, TOWN.z], not(inTown), { tol: 4, max: 3, p: { met: MET } }),
+        raw(c => [
+            phase(items, v => ({ drop: [{ item: exactName('Swordfish').source, count: surplusFish(v) }] }), {
+                name: 'drop-fish',
+                when: v => c.stage.every(x => x(v)) && surplusFish(v) > 0,
+            }),
+        ]),
         // Rogue's purse, once the Tarromin beside it is cleaned; after the quest all that takes a set's slots.
         drop('drop-purse', [HERB], [HERB, grimyTarromin.none]),
         raw(c =>
-            phase(items, v => ({ drop: spentHeld(v).map(i => ({ item: exactName(i).source, count: v.inv(i) })) }), {
+            phase(items, v => dropAll(v, spentHeld(v)), {
                 name: 'shed',
                 when: v => c.stage.every(x => x(v)) && v.questDone(ID) && spentHeld(v).length > 0,
             }),
@@ -678,16 +729,14 @@ export default questSteps(ID, {
                     v => {
                         const n = tripSets(v);
                         const short = (item: string, count: number, maxUnitPrice?: number) =>
-                            v.inv(item) >= count
-                                ? []
-                                : [{ item, count: count - v.inv(item), minCount: 0, maxUnitPrice }];
+                            v.inv(item) >= count ? [] : [{ item, count: count - v.inv(item), maxUnitPrice }];
                         return {
                             npc: 'Razmire Keelgan',
                             trade: '^Trade-Builders-Store$',
                             buy: [
-                                ...short(PASTE, n * PASTE_PER_SET, MAX_PASTE_PRICE),
                                 ...short(PLANK, n),
                                 ...short(BRICK, n, MAX_BRICK_PRICE),
+                                ...short(PASTE, n * PASTE_PER_SET, MAX_PASTE_PRICE),
                             ],
                         };
                     },

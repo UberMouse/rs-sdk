@@ -6,6 +6,7 @@ import type { QuestFacts } from '../../../wiki/world/quest-facts/types';
 import type { PlanView } from '../../lib/plan';
 import { MAX_XP } from '../../lib/xp';
 import plan, {
+    coinsWanted,
     morttonDeadEnd,
     MORTTON_COINS,
     setsLeft,
@@ -113,6 +114,37 @@ describe('mortton-temple: the kit', () => {
     });
     test('is not looked for in a bank seen to hold none of it', () => {
         expect(next({ pack: { ...KIT, Coins: 5_000 }, bank: { Coins: 0, Ashes: 0 } })).toBe('vial');
+    });
+});
+
+describe('mortton-temple: the pack Nature Spirit leaves', () => {
+    const LATER = { 'Silver sickle(b)': 1, 'Druid pouch': 1, Diary: 1 };
+    test('its spent things go first, what later legs use stays', () => {
+        const pack = { ...KIT, ...LATER, Swordfish: 6, 'Meat pie': 3, 'Apple pie': 2, Mirror: 1, 'Sickle mould': 1 };
+        expect(next({ pack })).toBe('drop-leftovers');
+        const params = phaseOf('drop-leftovers').params as (v: PlanView) => { drop: { item: string; count: number }[] };
+        const dropped = params(view({ pack })).drop;
+        expect(dropped.map(d => d.count)).toEqual([3, 2, 1, 1]);
+        for (const item of Object.keys(LATER))
+            expect(dropped.some(d => new RegExp(d.item, 'i').test(item))).toBe(false);
+    });
+    test('surplus fish make room for the remains, two stay', () => {
+        const fill = Object.fromEntries(Array.from({ length: 19 }, (_, i) => [`Junk ${i}`, 1]));
+        const s = { stage: 'mortton_kill_shades', npcs: ['Loar Shadow'], bank: {} };
+        // 25 slots by name, three free: five remains want two more
+        const full = { ...s, pack: { ...fill, ...KIT, 'Serum 207 (3)': 1, Swordfish: 6 } };
+        expect(next(full)).toBe('drop-fish');
+        const params = phaseOf('drop-fish').params as (v: PlanView) => { drop: { count: number }[] };
+        expect(params(view(full)).drop[0]!.count).toBe(2);
+        expect(next({ ...full, pack: { ...full.pack, Swordfish: 2 } })).toBe('shades');
+        expect(next({ ...s, pack: { ...KIT, 'Serum 207 (3)': 1, Swordfish: 6 } })).toBe('shades');
+    });
+    test('after a death the coins fetched are for what is left', () => {
+        const left = { done: true, xp: MAX_XP - 5 * XP_PER_SET };
+        expect(coinsWanted(view({ ...left, pack: { 'Flamtaer hammer': 1 } }))).toBe(1_700);
+        expect(coinsWanted(view(left))).toBe(14_700);
+        expect(coinsWanted(view({ xp: 319_250 }))).toBe(32_700);
+        expect(coinsWanted(view())).toBe(MORTTON_COINS);
     });
 });
 
@@ -262,7 +294,7 @@ describe('mortton-temple: other players at the walls, the altar, the pyre and th
         expect(counts({ 'Swamp paste': 5, 'Limestone brick': 3 })).toEqual(['stocked']);
         const params = phaseOf('supplies').params as (v: PlanView) => { buy: { item: string; count: number }[] };
         const full = params(view({ ...s, pack: { ...s.pack, Plank: TRIP_SETS } })).buy.map(b => b.item);
-        expect(full).toEqual(['Swamp paste', 'Limestone brick']);
+        expect(full).toEqual(['Limestone brick', 'Swamp paste']);
     });
     test('a hammer sold out is waited for', () => {
         const s = { ...SHOP, pack: { Coins: MORTTON_COINS } };
