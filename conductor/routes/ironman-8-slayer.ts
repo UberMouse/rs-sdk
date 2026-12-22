@@ -1,12 +1,14 @@
 // Fresh Iron Man, part 8: Slayer 1 to 99 from Chaeldar (Turael for the tasks she cannot be fought), which also ends any
 // melee level still under 99, and then the Bone Yard, which tops Prayer up. Chaeldar takes combat 70 and Lost City; the parts
 // before give combat 120 or more.
+import { planeOf } from '@conductor/lib/connectors';
 import type { PlanView } from '@conductor/lib/plan';
 import { defineRoute } from '@conductor/lib/route';
 import { FISH, KEBAB, ownedHp } from '@conductor/lib/food';
 import { DRAGON_WEAPON, DRAGON_WEAPON_PATTERN, DRAGON_WEAPONS } from '@conductor/lib/melee-weapon';
 import { spareFishHp } from '@conductor/plans/slayer-food';
 import { outOfDungeon } from '@conductor/plans/lib/out-of-dungeon';
+import { inWild } from '@conductor/plans/lost-city';
 import { findSkill } from '@conductor/lib/util';
 import {
     amuletWool,
@@ -80,6 +82,19 @@ export default defineRoute({
             maxTicks: 4_000,
         },
         {
+            // Only once a death has taken the last one: Lost City leaves two spares in the bank.
+            name: 'dramen-staff',
+            plan: 'recut-dramen',
+            // `held`, not `owned`: the last one may be on the bot's weapon hand. A restart between the carving and the
+            // way out runs the plan again: no later leg can walk out of the Entrana dungeon or the Wilderness.
+            until: v =>
+                slayerDone(v) ||
+                (v.held('Dramen staff') + (v.bank('Dramen staff') ?? 0) > 0 &&
+                    planeOf(v.floor, v.x, v.z) !== '0u-entrana-dungeon' &&
+                    !inWild(v)),
+            maxTicks: 3_000,
+        },
+        {
             // skipped without a poison banked; a leg of its own, as the amulet's may have nothing to do
             name: 'poison-dagger',
             plan: 'poison-dagger',
@@ -110,20 +125,22 @@ export default defineRoute({
             prep: [
                 {
                     // The sword may already be held, which skips fetch-weapon: the pack is banked here, so the gem
-                    // purchase and the first task start with room.
+                    // purchase and the first task start with room. The coins too: a death with all of them in the
+                    // pack left none for the gem that names the live task, and Chaeldar gives no other. The plan
+                    // fetches what a buy, a fare or a fee takes.
                     name: 'bank-pack',
                     task: bank,
-                    params: { depositAllExcept: ['Coins', ...DRAGON_WEAPONS] },
+                    params: { depositAllExcept: [...DRAGON_WEAPONS] },
                     until: v =>
                         (findSkill(v.state, 'Slayer')?.baseLevel ?? 1) >= 2 ||
-                        v.state.inventory.every(i => i.name === 'Coins' || DRAGON_WEAPON.test(i.name)),
+                        v.state.inventory.every(i => DRAGON_WEAPON.test(i.name)),
                     maxTicks: 3_000,
                 },
                 {
                     name: 'fetch-weapon',
                     task: bank,
                     params: {
-                        depositAllExcept: ['Coins'],
+                        depositAllExcept: [],
                         kit: [
                             { item: DRAGON_WEAPON_PATTERN },
                             ...ARMOUR.map(a => ({ item: `^${a}$`, optional: true })),

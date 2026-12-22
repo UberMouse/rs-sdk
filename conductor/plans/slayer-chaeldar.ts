@@ -40,6 +40,7 @@
 // before it fights again, and a monster lost twice is rerolled at Turael (a Turael kind keeps its recovery only). Herbs and the other
 // herblore drops of the monsters that carry them are picked up from the run's own kills.
 import { DRAGON_WEAPON } from '@conductor/lib/melee-weapon';
+import { belowGoutweed, herbloreDone } from '@conductor/plans/lib/ironman';
 import { definePlan } from '@conductor/lib/plan';
 import {
     BRIMHAVEN_SPOTS,
@@ -92,7 +93,12 @@ export default definePlan({
     description:
         'Slayer tasks from Chaeldar in Zanaris (Dramen staff), a Turael reroll for the ones it cannot fight (or a monster lost twice), fish from the nearest bank; flicks protection prayers, rests and refills after a lost fight, picks up herbs',
     bankNeeds: [...SLAYER_BANK_NEEDS, ...SLAYER_SUPPLIES],
-    alerts: SLAYER_ALERTS,
+    alerts: {
+        ...SLAYER_ALERTS,
+        // The Iron Man route's herblore-to-slayer leg is met under these levels (routes/ironman-7-herblore.ts).
+        'Herblore put off until after Slayer: Hitpoints or Defence is under the 85 the goutweed walk needs': v =>
+            v.level('Slayer') < 2 && !herbloreDone(v) && belowGoutweed(v),
+    },
     // The Dramen staff opens the shed door in and the ladder out; the plan wields it only for Zanaris.
     // The Dragon longsword or dagger (Attack 60, Lost City) is fetched when the bank holds it, and only then does `regear` wield it after Zanaris.
     kit: [{ item: 'Dramen staff' }, { item: DRAGON_WEAPON, label: 'Dragon longsword or dagger', optional: true }],

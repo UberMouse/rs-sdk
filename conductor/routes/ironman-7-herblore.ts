@@ -8,6 +8,7 @@ import { inCell } from '@conductor/plans/dusty-key';
 import { fishPattern, ownedHp } from '@conductor/lib/food';
 import {
     ARMOUR,
+    belowGoutweed,
     GOUTWEED_EATEN,
     goutweedFish,
     goutweedHp,
@@ -141,6 +142,11 @@ export default defineRoute({
             maxTicks: 3_500, // est 1,200
         },
         // Its runes, Staff of air, Dusty key and coins are in the bank from the parts before (guild-runes, ranged).
-        { name: 'herblore-to-slayer', plan: 'goutweed-potions-slayer', until: leftToSlayer, maxTicks: 120_000 },
+        {
+            name: 'herblore-to-slayer',
+            plan: 'goutweed-potions-slayer',
+            until: v => leftToSlayer(v) || belowGoutweed(v), // the Slayer plan says so in the log
+            maxTicks: 120_000,
+        },
     ],
 });

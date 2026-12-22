@@ -26,6 +26,7 @@ import {
     all,
     any,
     bank,
+    type Cond,
     eat,
     fight,
     finished,
@@ -44,6 +45,7 @@ import {
     raw,
     saidLine,
     stage,
+    type Step,
     started,
     staged,
     talk,
@@ -60,7 +62,7 @@ const ID = 'zanaris';
 const AXE = /^(bronze|iron|steel|black|mithril|adamant|rune) axe$/i;
 const hasAxe = held(AXE);
 const wornStaff = worn(/^dramen staff$/i);
-const STAFF = 'Dramen staff';
+export const STAFF = 'Dramen staff';
 const BRANCH = 'Dramen branch';
 /**
  * Dramen staffs to leave the tree with: Slayer carries one for its 100,000 ticks, a death drops it (it is worth less than
@@ -72,8 +74,8 @@ const inDungeon = all(posZ.ge(9700), posZ.lt(9900), posX.ge(2800), posX.le(2900)
 const onEntrana = inBox(2816, 2885, 3328, 3412);
 const onDeck = all(onEntrana, floor(1), posX.le(2840), posZ.le(3336));
 // East to past the Shantay Pass (x 3304), where knife-prep leaves the bot.
-const mainland = all(not(inDungeon), not(onEntrana), posX.lt(3400), posZ.lt(3600));
-const inWild = (v: PlanView) => isInWilderness(v.floor, v.x, v.z);
+export const mainland = all(not(inDungeon), not(onEntrana), posX.lt(3400), posZ.lt(3600));
+export const inWild = (v: PlanView) => isInWilderness(v.floor, v.x, v.z);
 
 // Dialog markers.
 // Shamus' last page, the only one that shows after the server has saved that he told the way.
@@ -97,7 +99,10 @@ const geared = (v: PlanView) => v.state.equipment.length > 0;
 const foodHeld = (v: PlanView) => v.inv('Shark') + v.inv('Swordfish');
 // Short of STOCK_FOOD after a run, the bank has no more: board from MIN_FOOD. Below it `stock` stays chosen, changes nothing
 // and ends the plan as idle, on the mainland.
-const stocked = (v: PlanView) => foodHeld(v) >= STOCK_FOOD || (v.runs('stock') > 0 && foodHeld(v) >= MIN_FOOD);
+const stocked =
+    (least: number): Cond =>
+    v =>
+        foodHeld(v) >= STOCK_FOOD || (v.runs('stock') > 0 && foodHeld(v) >= least);
 const demonOnMe = (v: PlanView) => attackers(v.state).some(n => /^(Greater|Black) demon$/i.test(n.name));
 const DRAYNOR_BANK = { x: 3092, z: 3243, radius: 3 };
 
@@ -137,6 +142,120 @@ const cutsSpare = (v: PlanView) =>
     v.runs('chop-dramen') < 2 * STAVES &&
     !demonOnMe(v);
 
+export const outOfWild: Step[] = [
+    // --- out of the Wilderness: nothing else runs there (every other task ends at the Wilderness guard) ---
+    flee('wild-out', [SHED_STAND.x, SHED_STAND.z], inWild, { tol: 2, p: { wilderness: true } }),
+];
+
+/** In the Entrana dungeon and on its island: the axe, the tree, the staffs, and out by the Magic door. */
+export const caveSteps: Step[] = [
+    mix('carve', 'Knife', BRANCH, /Dramen staff/, BRANCH, { obtains: [STAFF], max: 2 }),
+    stage(
+        [inDungeon, held(STAFF), not(cutsSpare)],
+        // Out by the Magic door: run clear of a demon, eat or drop what the door would not be safe with, open it.
+        flee('door-run', [DOOR_STAND.x, DOOR_STAND.z], demonOnMe, { tol: 1, skip: 4 }),
+        eat('door-eat', '^(Shark|Swordfish)$', [hurt, v => extras(v).some(e => isFood(e.item.slice(1, -1)))]),
+        raw(c =>
+            phase(items, v => ({ drop: extras(v) }), {
+                name: 'door-trim',
+                when: staged(c, v => extras(v).length > 0),
+            }),
+        ),
+        // Opted into the Wilderness: the door lands there while the phase still runs.
+        raw(c =>
+            locOp(
+                'magic-door',
+                '^Magic door$',
+                '^Open$',
+                { ...DOOR },
+                staged(c, v => extras(v).length === 0),
+                // The walk up to it may open it: the bot is out, and the run fails for the way back in.
+                F(3),
+                // `escape`: the only way out, so it starts with no food left and under attack.
+                { wilderness: true, escape: true },
+            ),
+        ),
+    ),
+    stage(
+        inDungeon,
+        // A Greater demon on the bot: running outpaces it, and fighting one unarmed costs a pack of food. The approaches keep clear
+        // of their spawns; this is the rescue.
+        flee('dodge-demon', [2834, 9768], demonOnMe, { tol: 3, skip: 4 }),
+        // --- the tree: fight the spirit it raises, then cut the branch ---
+        fight('spirit', 'Tree spirit', [TREE.x, TREE.z, 8], [spiritNear, not(spiritDead)], {
+            p: { skill: 'Strength', allowMaxed: true, food: FOOD, eatBelow: 0.5, maxLevelGap: 60 },
+            until: spiritDead,
+            max: 2,
+        }),
+        // Straight from the zombies to the tree passes the Greater demons (spawns (2861,9747), (2862,9751), wander 6): go round
+        // them on the west side. The Black demons stand north of the zombies.
+        go('to-tree', [2858, 9736], [hasAxe, `!${BRANCH}`, `!${STAFF}`, (v: PlanView) => !near(v, TREE.x, TREE.z, 6)], {
+            tol: 2,
+            skip: 2,
+            p: {
+                waypoints: [
+                    { x: 2848, z: 9752 },
+                    { x: 2850, z: 9743 },
+                ],
+            },
+        }),
+        op(
+            'chop-dramen',
+            'Dramen tree',
+            '^Chop',
+            [TREE.x, TREE.z, 2],
+            [hasAxe, `!${BRANCH}`, any(`!${STAFF}`, cutsSpare)],
+            {
+                skip: 6,
+            },
+        ),
+        // The axe comes off the Entrana zombies.
+        fight('get-axe', 'Zombie', [2847, 9761, 8], [not(hasAxe), `!${BRANCH}`, `!${STAFF}`], {
+            p: {
+                skill: 'Strength',
+                allowMaxed: true,
+                food: FOOD,
+                loot: ['Bronze axe', 'Iron axe'],
+                maxLevelGap: 60,
+            },
+            until: hasAxe,
+        }),
+    ),
+    // --- Entrana surface: the cave monk's ladder (one way) ---
+    talk('ladder', who('Cave monk', [2822, 3374, 2]), [onEntrana, floor(0), `!${STAFF}`, `!${BRANCH}`], {
+        ch: ['risk'],
+        max: 2,
+    }),
+    op('off-deck', 'Gangplank', /Cross/, undefined, onDeck, { on: [2834, 3333, 1] }),
+];
+
+/** The mainland while `due` and with no staff: ship out bare of axe and gear, with `least` food at the least. */
+export const boatOut = (due: Cond[], least = MIN_FOOD): Step =>
+    stage(
+        [...due, `!${STAFF}`, `!${BRANCH}`],
+        // The axe and the worn gear stay in the Draynor bank: the monk refuses them, and a dropped rune axe would be lost.
+        bank('stash', DRAYNOR_BANK, { keep: KIT_NAMES }, junk, { max: 2 }),
+        raw(c => unequipAll('strip', staged(c, not(junk), geared), { maxFails: 2 })),
+        // Bare, the pack has room for the Tree spirit fight (11 to 13 sharks unarmed) and a margin: fill it with food.
+        bank(
+            'stock',
+            DRAYNOR_BANK,
+            {
+                keep: KIT_NAMES,
+                take: FOOD.map(f => ({
+                    ...upTo(f, STOCK_FOOD),
+                    fillTo: { items: [...FOOD], count: STOCK_FOOD },
+                })),
+            },
+            [not(junk), not(geared), not(stocked(least))],
+            { max: 2 },
+        ),
+        talk('board', who(/Monk of Entrana/, [3047, 3236, 2]), [not(junk), not(geared), stocked(least)], {
+            ch: ['Yes, okay'],
+            p: { travels: true },
+        }),
+    );
+
 export default questSteps(ID, {
     name: 'lost-city',
     spells: true,
@@ -158,121 +277,14 @@ export default questSteps(ID, {
             `staff ${v.inv(STAFF)}${wornStaff(v) ? ' worn' : ''}`,
         ].join('|'),
     steps: [
-        // --- out of the Wilderness: nothing else runs there (every other task ends at the Wilderness guard) ---
-        flee('wild-out', [SHED_STAND.x, SHED_STAND.z], inWild, { tol: 2, p: { wilderness: true } }),
+        ...outOfWild,
         // --- the end: staff on, through the shed door ---
         open('enter-shed', 'Door', [3202, 3171], [wornStaff, mainland], { on: [3202, 3169] }),
         wear('wear-staff', [STAFF], [STAFF, not(wornStaff), mainland], { max: 2 }),
-        mix('carve', 'Knife', BRANCH, /Dramen staff/, BRANCH, { obtains: [STAFF], max: 2 }),
-        stage(
-            [inDungeon, held(STAFF), not(cutsSpare)],
-            // Out by the Magic door: run clear of a demon, eat or drop what the door would not be safe with, open it.
-            flee('door-run', [DOOR_STAND.x, DOOR_STAND.z], demonOnMe, { tol: 1, skip: 4 }),
-            eat('door-eat', '^(Shark|Swordfish)$', [hurt, v => extras(v).some(e => isFood(e.item.slice(1, -1)))]),
-            raw(c =>
-                phase(items, v => ({ drop: extras(v) }), {
-                    name: 'door-trim',
-                    when: staged(c, v => extras(v).length > 0),
-                }),
-            ),
-            // Opted into the Wilderness: the door lands there while the phase still runs.
-            raw(c =>
-                locOp(
-                    'magic-door',
-                    '^Magic door$',
-                    '^Open$',
-                    { ...DOOR },
-                    staged(c, v => extras(v).length === 0),
-                    // The walk up to it may open it: the bot is out, and the run fails for the way back in.
-                    F(3),
-                    // `escape`: the only way out, so it starts with no food left and under attack.
-                    { wilderness: true, escape: true },
-                ),
-            ),
-        ),
-        stage(
-            inDungeon,
-            // A Greater demon on the bot: running outpaces it, and fighting one unarmed costs a pack of food. The approaches keep clear
-            // of their spawns; this is the rescue.
-            flee('dodge-demon', [2834, 9768], demonOnMe, { tol: 3, skip: 4 }),
-            // --- the tree: fight the spirit it raises, then cut the branch ---
-            fight('spirit', 'Tree spirit', [TREE.x, TREE.z, 8], [spiritNear, not(spiritDead)], {
-                p: { skill: 'Strength', allowMaxed: true, food: FOOD, eatBelow: 0.5, maxLevelGap: 60 },
-                until: spiritDead,
-                max: 2,
-            }),
-            // Straight from the zombies to the tree passes the Greater demons (spawns (2861,9747), (2862,9751), wander 6): go round
-            // them on the west side. The Black demons stand north of the zombies.
-            go(
-                'to-tree',
-                [2858, 9736],
-                [hasAxe, `!${BRANCH}`, `!${STAFF}`, (v: PlanView) => !near(v, TREE.x, TREE.z, 6)],
-                {
-                    tol: 2,
-                    skip: 2,
-                    p: {
-                        waypoints: [
-                            { x: 2848, z: 9752 },
-                            { x: 2850, z: 9743 },
-                        ],
-                    },
-                },
-            ),
-            op(
-                'chop-dramen',
-                'Dramen tree',
-                '^Chop',
-                [TREE.x, TREE.z, 2],
-                [hasAxe, `!${BRANCH}`, any(`!${STAFF}`, cutsSpare)],
-                {
-                    skip: 6,
-                },
-            ),
-            // The axe comes off the Entrana zombies.
-            fight('get-axe', 'Zombie', [2847, 9761, 8], [not(hasAxe), `!${BRANCH}`, `!${STAFF}`], {
-                p: {
-                    skill: 'Strength',
-                    allowMaxed: true,
-                    food: FOOD,
-                    loot: ['Bronze axe', 'Iron axe'],
-                    maxLevelGap: 60,
-                },
-                until: hasAxe,
-            }),
-        ),
-        // --- Entrana surface: the cave monk's ladder (one way) ---
-        talk('ladder', who('Cave monk', [2822, 3374, 2]), [onEntrana, floor(0), `!${STAFF}`, `!${BRANCH}`], {
-            ch: ['risk'],
-            max: 2,
-        }),
-        op('off-deck', 'Gangplank', /Cross/, undefined, onDeck, { on: [2834, 3333, 1] }),
+        ...caveSteps,
         stage(
             mainland,
-            // --- the mainland: ship out once Shamus has spoken, bare of axe and gear ---
-            stage(
-                [started(ID), spoken, `!${STAFF}`, `!${BRANCH}`],
-                // The axe and the worn gear stay in the Draynor bank: the monk refuses them, and a dropped rune axe would be lost.
-                bank('stash', DRAYNOR_BANK, { keep: KIT_NAMES }, junk, { max: 2 }),
-                raw(c => unequipAll('strip', staged(c, not(junk), geared), { maxFails: 2 })),
-                // Bare, the pack has room for the Tree spirit fight (11 to 13 sharks unarmed) and a margin: fill it with food.
-                bank(
-                    'stock',
-                    DRAYNOR_BANK,
-                    {
-                        keep: KIT_NAMES,
-                        take: FOOD.map(f => ({
-                            ...upTo(f, STOCK_FOOD),
-                            fillTo: { items: [...FOOD], count: STOCK_FOOD },
-                        })),
-                    },
-                    [not(junk), not(geared), not(stocked)],
-                    { max: 2 },
-                ),
-                talk('board', who(/Monk of Entrana/, [3047, 3236, 2]), [not(junk), not(geared), stocked], {
-                    ch: ['Yes, okay'],
-                    p: { travels: true },
-                }),
-            ),
+            boatOut([started(ID), spoken]),
             // --- the swamp: Warrior, the leprechaun tree, Shamus ---
             stage(
                 [started(ID), not(spoken)],

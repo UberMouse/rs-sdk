@@ -211,7 +211,7 @@ export default defineRoute({
             // no serum can be made again, or no coins for a set: entrana-glass finishes Crafting
             enough: morttonDeadEnd,
             restartsOnDeath: 2,
-            maxTicks: 16_000, // measured 7,410 from Crafting 82
+            maxTicks: 16_000, // measured 7,771 from Crafting 82 and no Ashes
         },
         // Ranged 40 to 99 on the ghasts (8,690 ticks measured). If the Bone Yard cannot be used (it is in the Wilderness:
         // on the real server a player may attack), the written fallback for Prayer is plan `ghast-prayer`, which goes on

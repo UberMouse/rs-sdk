@@ -45,7 +45,7 @@ This table replaces the M, T and R totals below for the Iron Man route (`conduct
 | to the altar and pray | 214 | measured: c5time5 before-to-altar |
 | nature-spirit | 868 | measured: c5time5 before-nature-spirit |
 | to Canifis | 204 | measured: c5time5 before-to-canifis |
-| mortton-temple: Shades of Mort'ton, then Crafting 82 to 99 | 7,410 | measured: conductor4w8, Mortton's run from the diary's shelf with the kit packed, 31,623 coins; without banked Ashes a fire more |
+| mortton-temple: Shades of Mort'ton, then Crafting 82 to 99 | 7,900 | measured: conductor4w8 2026-12-22T21-34-28-728Z, 7,771 from the Canifis bank without Ashes, 31,671 coins; the buys in lots of ten since add about 130 |
 | ghasts to Ranged 99 | 8,690 | measured: c5time5, clean ticks |
 | entrana-buckets and entrana-glass, the temple's fallback (11,600 when it is needed) | 0 | model: met by the temple |
 | **Part 6** | | |
@@ -68,16 +68,16 @@ This table replaces the M, T and R totals below for the Iron Man route (`conduct
 | mining-99 | 0 | model: essence and part 6 ore reach 99 |
 | **In the route, not yet in the rows above** | | |
 | Serum 207, with the diary and the Ashes | -3,000 | model: HerbSerum, net of both |
-| **Total** | **247,216** | 135,558 measured, 111,658 modelled |
+| **Total** | **247,706** | 136,048 measured, 111,658 modelled |
 
 Planned and not in the route yet (modelled):
 
 | Change | Ticks |
 |---|---|
 | Herblore split round Slayer with Slayer's herbs (HerbOrder: 19,600 in all with the serum) | -883 |
-| **Total with these** | **246,333** |
+| **Total with these** | **246,823** |
 
-Against 342,000: 247,216 leaves 94,784 (28%) for failures and idle, 246,333 leaves 95,667 (28%). At conductor5's 11% overhead they are 274,400 and 273,400.
+Against 342,000: 247,706 leaves 94,294 (28%) for failures and idle, 246,823 leaves 95,177 (28%). At conductor5's 11% overhead they are 275,000 and 274,000.
 
 The total depends on:
 - `LITE_PUBLISH=tick-end` in the bot's `bot.env`: without it the knights make 11.9 coins a tick, not 17.3, about 5,000 ticks more.

@@ -164,6 +164,8 @@ describe('a fresh account is supplied for every leg of the route', async () => {
                         'skip-tutorial',
                         'quest-food',
                         'rc-coins',
+                        // Lost City's spares are banked
+                        'dramen-staff',
                         'slayer-food',
                         'law-talisman',
                         'ghast-arrows',
@@ -418,6 +420,95 @@ describe('a prep is left out once its quest has begun', () => {
         expect(await met('ironman-4-unlocks', prep, w.inv('Insect repellent', 1, { id: 28 }))).toBe(false);
         expect(await met('ironman-4-unlocks', prep, w.inv('Excalibur', 1, { id: 35 }))).toBe(true);
     });
+});
+
+/** Levels of an account that never got the ghasts' Hitpoints: a death took its Druid pouch. */
+const weak = () => world().skill('Herblore', 46).skill('Slayer', 1).skill('Ranged', 40).skill('Hitpoints', 68);
+
+describe('an account under the goutweed levels', () => {
+    test('leaves Herblore, which asks for Hitpoints 85, until Slayer has given them', async () => {
+        const leg = ['ironman-7-herblore', 'herblore-to-slayer'] as const;
+        expect(await met(...leg, weak())).toBe(true);
+        const fit = weak().skill('Hitpoints', 85).skill('Defence', 85);
+        expect(await met(...leg, fit)).toBe(false);
+        // the need itself, whatever left the account short of it: a clean run a level under after the ghasts too
+        expect(await met(...leg, fit.skill('Ranged', 99).skill('Hitpoints', 84))).toBe(true);
+        expect(await met(...leg, fit.skill('Defence', 84))).toBe(true);
+    });
+
+    test('the Slayer plan says once that Herblore was put off, and only then', async () => {
+        const { alerts } = (await import('../plans/slayer-chaeldar')).default;
+        const says = (w: World) =>
+            Object.entries(alerts!)
+                .filter(([text, on]) => text.startsWith('Herblore put off') && on(routeView(w.build(), new Map())))
+                .map(([text]) => text);
+        expect(says(weak())).toHaveLength(1);
+        expect(says(weak().skill('Slayer', 2))).toEqual([]);
+        expect(says(weak().skill('Hitpoints', 85).skill('Defence', 85))).toEqual([]);
+    });
+
+    test('part 9 holds Law runes and fish for all of a Herblore put off, and what its plans can reach', async () => {
+        const xp = xpForLevel(46);
+        const after = weak().skill('Herblore', 46, xp).skill('Hitpoints', 99).skill('Runecraft', 1, 0);
+        const laws = ['ironman-9-runecraft', 'herblore-99/herblore-laws'] as const;
+        expect(await met(...laws, after, { 'Law rune': 110 })).toBe(false);
+        const { VISIT } = await import('../plans/guild-runes-rc');
+        const wanted = VISIT['Law rune'](routeView(after.build(), new Map()));
+        expect(wanted).toBeGreaterThanOrEqual(150);
+        expect(await met(...laws, after, { 'Law rune': wanted })).toBe(true);
+        // where plan goutweed-food stops: 2,400 HP, 172 Swordfish
+        const food = ['ironman-9-runecraft', 'herblore-99/herblore-food'] as const;
+        expect(await met(...food, after, { Swordfish: 172 })).toBe(true);
+        expect(await met(...food, after, { Swordfish: 100 })).toBe(false);
+    });
+});
+
+test('a new Dramen staff is cut only when the account has none: the last one may be worn', async () => {
+    const leg = ['ironman-8-slayer', 'dramen-staff'] as const;
+    const account = world().skill('Slayer', 1).quests({ zanaris: 'done' });
+    expect(await met(...leg, account)).toBe(false);
+    expect(await met(...leg, account, { 'Dramen staff': 1 })).toBe(true);
+    expect(await met(...leg, account.equipment({ name: 'Dramen staff', id: 772 }))).toBe(true);
+});
+
+test('a restart after the carving finishes the way out before Slayer goes on', async () => {
+    const leg = ['ironman-8-slayer', 'dramen-staff'] as const;
+    const staffed = held(world().skill('Slayer', 1).quests({ zanaris: 'done' }), 'Dramen staff');
+    // at the tree, at the Magic door, and in the Wilderness it lands in
+    for (const [x, z] of [
+        [2860, 9737],
+        [2873, 9750],
+        [3250, 3772],
+    ] as const)
+        expect(await met(...leg, staffed.player({ at: { x, z } }))).toBe(false);
+    // out, and a Slayer resume among the Taverley black demons, as far north as the dungeon the staff is cut in
+    for (const [x, z] of [
+        [3202, 3171],
+        [2861, 9775],
+        [2900, 9750],
+    ] as const)
+        expect(await met(...leg, staffed.player({ at: { x, z } }))).toBe(true);
+});
+
+// A death with every coin in the pack left none for the gem that names the live task (slayer-99 drill, 2026-12-22).
+test('Slayer starts with its coins banked, so a death leaves the price of a new gem', async () => {
+    const leg = ['ironman-8-slayer', 'slayer-99/bank-pack'] as const;
+    const w = held(world().skill('Slayer', 1), 'Dragon longsword').inv('Coins', 33_720, { id: 995 });
+    expect(await met(...leg, w)).toBe(false);
+    expect(await met(...leg, held(world().skill('Slayer', 1), 'Dragon longsword'))).toBe(true);
+    const { def } = await loadRoute('ironman-8-slayer', REPO_ROOT);
+    const prep = def.legs.find(l => l.name === 'slayer-99')!.prep!.find(p => p.name === 'bank-pack')!;
+    const { result } = await simulate(bank, {
+        params: prep.params as Record<string, unknown>,
+        timeline: w
+            .player({ at: { x: 2655, z: 3283 } })
+            .loc('Bank booth', 2656, 3283, { options: ['Use-quickly'] })
+            .bank([])
+            .series(60),
+        react: bankReact([]),
+    });
+    expect(result.status).toBe('done');
+    expect(result.inventoryDelta).toEqual({ Coins: -33_720 });
 });
 
 describe('ranged-bow kit', () => {

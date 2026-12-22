@@ -1071,7 +1071,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                 },
             ),
         );
-    // No coins in the pack for the gem a lost task needs (a refused assignment costs a walk and a talk): taken from the bank first.
+    // The gem a lost task needs (a refused assignment costs a walk and a talk): a banked one, or coins for a new one.
     phases.push(
         phase(
             bank,
@@ -1080,6 +1080,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                 depositAllExcept: KEEP,
                 spells: true,
                 withdraw: [
+                    { item: GEM_ITEM, count: 1, upTo: true, fillTo: { items: [GEM_ITEM], count: 1 } },
                     { item: COINS, count: GEM_MAX_PRICE, upTo: true, fillTo: { items: [COINS], count: GEM_MAX_PRICE } },
                 ],
             }),
@@ -1087,7 +1088,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                 name: GEM_COINS_PHASE,
                 keeps: KEEP,
                 when: r.gemCoinsDue,
-                obtains: [COINS],
+                obtains: [COINS, GEM_ITEM],
                 onFail: 'continue',
                 maxFails: 2,
             },
