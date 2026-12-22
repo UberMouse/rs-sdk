@@ -328,7 +328,6 @@ describe('a prep is left out once its quest has begun', () => {
         ['ironman-3-quests-crafting', 'priest-in-peril/priest-kit', 'priestperil'],
         ['ironman-4-unlocks', 'knights-sword/clear-pack', 'squire'],
         ['ironman-4-unlocks', 'knights-sword/ks-prep', 'squire'],
-        ['ironman-4-unlocks', 'elemental-workshop/ew-prep', 'elemental_workshop'],
         ['ironman-4-unlocks', 'holy-grail/grail-prep', 'grail'],
         ['ironman-4-unlocks', 'lost-city/knife-prep', 'zanaris'],
     ])('%s %s', async (route, prep, quest) => {
@@ -352,6 +351,14 @@ describe('a prep is left out once its quest has begun', () => {
             expect(await met(...wield, staff().inv('Mithril scimitar', 1, { id }))).toBe(false);
             expect(await met(...wield, world().equipment({ name: 'Mithril scimitar', id }))).toBe(true);
         }
+    });
+
+    test('ew-prep runs again when a death took the tools before the key was cut, and not past it', async () => {
+        const prep = 'elemental-workshop/ew-prep';
+        const begun = questStarted('elemental_workshop');
+        expect(await met('ironman-4-unlocks', prep, begun)).toBe(false);
+        expect(await met('ironman-4-unlocks', prep, begun.inv('Battered key', 1, { id: 2887 }))).toBe(true);
+        expect(await met('ironman-4-unlocks', prep, begun.player({ at: { x: 2716, z: 9888 } }))).toBe(true);
     });
 
     test('knights-sword/clear-pack leaves what ks-prep has made, and still banks the leg before', async () => {

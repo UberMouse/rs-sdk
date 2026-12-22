@@ -53,7 +53,7 @@ const ID = 'elemental_workshop';
 const BOWL_EMPTY = 2888;
 const BOWL_FULL = 2889;
 
-const inWorkshop = all(posZ.gt(9000), posX.lt(2760));
+export const inWorkshop = all(posZ.gt(9000), posX.lt(2760));
 
 interface Puzzle {
     turns: number;

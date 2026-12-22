@@ -5,7 +5,7 @@
 import { place } from '@conductor/lib/places';
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
-import { buy, one, orShark, walk } from '@conductor/plans/lib/phases';
+import { bankAt, buy, one, orShark, upTo, walk } from '@conductor/plans/lib/phases';
 import { nearSpot } from '@conductor/plans/lib/view';
 import bank from '@conductor/tasks/bank';
 import items from '@conductor/tasks/items';
@@ -14,6 +14,8 @@ import { AXE_COAL } from '@conductor/plans/lib/ironman';
 
 /** The quest's 4 and the axe's bar. */
 const COAL_WANTED = 4 + AXE_COAL;
+/** What cuts the key out of the book (plans/elemental-workshop.ts). */
+const BLADE = /^(Knife|Bronze sword|\w+ scimitar)$/i;
 const COAL = { x: 2582, z: 3480, radius: 13 };
 const seersBank = place('bank:seers-village-bank').area(3);
 // The pack the quest starts with keeps room for the book, the weapon taken off for the cut and the key.
@@ -62,6 +64,14 @@ export default definePlan({
         { item: /^(shark|swordfish)$/i, label: 'Shark or Swordfish', count: 10 },
     ],
     phases: [
+        // A death takes the scimitar that cuts the key. The tutorial's sword is as good, where it is still banked.
+        bankAt(
+            'blade',
+            undefined,
+            { keep: undefined, take: [upTo('Bronze sword', 1)] },
+            v => v.quest('elemental_workshop') === 'started' && v.runs('blade') === 0 && v.held(BLADE) === 0,
+            { optionalItems: ['Bronze sword'] },
+        ),
         buy('shop-hammer', 'Shop keeper', { x: 2947, z: 3217 }, one('Hammer'), v => v.inv('Hammer') === 0, {
             maxFails: 3,
         }),

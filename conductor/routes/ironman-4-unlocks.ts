@@ -7,6 +7,7 @@ import { isTeleportRune, TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { begun } from '@conductor/plans/lib/view';
 import { scimitarPreps } from '@conductor/plans/lib/scimitar';
 import { BUCKET_STOCK, bucketsOwned, owned, YEW_BOWS } from '@conductor/plans/lib/ironman';
+import { inWorkshop } from '@conductor/plans/elemental-workshop';
 import { ewPrepDone } from '@conductor/plans/ew-prep';
 import { treeKitHeld } from '@conductor/plans/knife-prep';
 import { ironmanGlassDone } from '@conductor/plans/entrana-glass-ironman';
@@ -105,7 +106,12 @@ export default defineRoute({
                 {
                     name: 'ew-prep',
                     plan: 'ew-prep',
-                    until: v => begun(v, 'elemental_workshop') || ewPrepDone(v),
+                    // again after a death in the quest, which takes the tools with the key they are needed for
+                    until: v =>
+                        v.questDone('elemental_workshop') ||
+                        ewPrepDone(v) ||
+                        (begun(v, 'elemental_workshop') &&
+                            (inWorkshop(v) || v.inv('Battered key') > 0 || v.inv('Elemental metal') > 0)),
                     maxTicks: 1500,
                 },
             ],

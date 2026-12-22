@@ -20,6 +20,8 @@ const view = (inv: Record<string, number>, level = 42): PlanView =>
         hp: { current: 50, max: 50 },
         state: { player: { worldX: 2980, worldZ: 3340, level: 0 }, equipment: [], gameMessages: [] },
         quest: () => 'started',
+        // a scimitar is worn
+        held: () => 1,
     }) as unknown as PlanView;
 
 const fires = (v: PlanView) => ewPrep.phases.filter(p => p.when?.(v)).map(p => p.name);

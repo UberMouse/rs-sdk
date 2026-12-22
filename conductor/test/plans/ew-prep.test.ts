@@ -33,3 +33,9 @@ test('one slot short of the coal, an empty goes; with none, a fish over the ten'
     expect(picks(kit(13))).toBe('drop-swordfish');
     expect(picks(kit(12))).toBe('to-coal');
 });
+
+test('begun again after a death took the scimitar, it looks for a blade in the bank once', () => {
+    const dead = kit(10).quests({ elemental_workshop: 'started' });
+    expect(picks(dead)).toBe('blade');
+    expect(picks(dead.equipment({ name: 'Steel scimitar', id: 1325 }))).toBe('to-coal');
+});
