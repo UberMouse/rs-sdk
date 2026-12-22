@@ -43,6 +43,7 @@ import {
     SPECTER_SPOTS,
     taskRequirement,
     TOWER_SPOTS,
+    TOWER_TOP_SPOTS,
     TURAEL_KINDS,
     TURAEL_SPOTS,
     UNFIGHTABLE_KINDS,
@@ -223,6 +224,7 @@ const ALL_SPOTS = [
     ...CHAELDAR_SPOTS,
     ...TURAEL_SPOTS,
     ...TOWER_SPOTS,
+    ...TOWER_TOP_SPOTS,
     ...WEREWOLF_SPOTS,
     ...SPECTER_SPOTS,
     ...FREMENNIK_SPOTS,
@@ -1982,16 +1984,7 @@ describe("slayer-chaeldar against the content's own list", () => {
     });
 
     test('the tasks the plan cannot fight are named: each is in her list with no spot, so it is rerolled (Kalphite, which Turael cannot take back, has its spot)', () => {
-        const unsupported = [
-            'gargoyles',
-            'nechryael',
-            'abyssal demons',
-            'iron dragons',
-            'steel dragons',
-            'dagannoth',
-            'elves',
-            'shadow warriors',
-        ];
+        const unsupported = ['gargoyles', 'iron dragons', 'steel dragons', 'dagannoth', 'elves', 'shadow warriors'];
         const spotKeys = new Set(herSpots.map(s => s.key));
         for (const k of unsupported) {
             expect(herKeys.has(k), `${k} is hers`).toBe(true);
@@ -2451,6 +2444,50 @@ describe('the loot list of a kind (SLAYER_LOOT)', () => {
 });
 
 const slugs = (o: Opts = {}) => view({ task: 'Rockslugs', kills: 67, coins: 5000, combat: 126, ...o });
+
+describe("the Slayer Tower's second floor (abyssal demons, nechryael)", () => {
+    const GEARED = { combat: 126, slayer: 90, pip: true, fish: 20, bankFish: 200, prayer: { points: 99, level: 99 } };
+    const PEG = [NOSE_PEG.item];
+
+    test.each([
+        ['Abyssal demons', 'Abyssal demon', [3419, 3566]],
+        ['Nechryael', 'Nechryael', [3440, 3566]],
+    ] as [string, string, [number, number]][])(
+        '%s: the peg goes on before the way up, then the flicked fight',
+        (task, target, at) => {
+            const outside = { ...GEARED, task, at: [3430, 3530] as [number, number], pack: PEG };
+            expect(chosen(chaeldar, view(outside))).toBe('wear-way');
+            expect(paramsOf(chaeldar, view(outside))).toMatchObject({ equip: [`^${NOSE_PEG.item}$`] });
+            const pegged = { ...outside, pack: [], worn: PEG };
+            expect(chosen(chaeldar, view(pegged))).toBe('via');
+            expect(paramsOf(chaeldar, view(pegged))).toMatchObject({ to: { x: 3430, z: 3560, level: 2 } });
+            const up = view({ ...pegged, at, level: 2 });
+            expect(chosen(chaeldar, up)).toBe('fight');
+            expect(paramsOf(chaeldar, up)).toMatchObject({
+                target,
+                area: { level: 2 },
+                flick: 'Protect from Melee',
+                wear: PEG,
+            });
+        },
+    );
+
+    test('the peg is bought before the trip, and nothing is worn twice', () => {
+        const bare = view({ ...GEARED, task: 'Nechryael', coins: 1000, at: [3202, 3173] });
+        expect(chosen(chaeldar, bare)).not.toBe('via');
+        expect(chosen(chaeldar, bare)).not.toBe('wear-way');
+    });
+
+    test('without Priest in Peril, the Slayer level or the combat floor the task is rerolled', () => {
+        for (const lack of [{ pip: false }, { slayer: 79 }, { combat: 100 }])
+            expect(chosen(chaeldar, view({ ...GEARED, task: 'Nechryael', pack: PEG, ...lack }))).toBe('reroll');
+    });
+
+    test('their Slayer levels are those of the content, their areas hold the spawns', () => {
+        expect(spotOfKey('abyssal demons').slayer).toBe(85);
+        expect(spotOfKey('nechryael').slayer).toBe(80);
+    });
+});
 
 const restockWithdraw = (o: Opts) =>
     (phaseOf(chaeldar, 'restock').params as (v: PlanView) => { withdraw: Withdraw[] })(view(o)).withdraw;

@@ -856,6 +856,16 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                   }),
               ]
             : []),
+        // The gear the way itself needs (a Nose peg past the specters), on before the trip.
+        phase(items, v => ({ equip: [`^${spotNow(v).via!.wear}$`] }), {
+            name: 'wear-way',
+            when: v => {
+                const s = r.spotOf(v);
+                const wear = s?.via?.wear;
+                return s !== undefined && wear !== undefined && r.fightOn(s, v) && s.via!.pending(v) && !worn(v, wear);
+            },
+            maxFails: 2,
+        }),
         // The way in that the walker cannot plan: a tile to go to first, by `travel`, while the spot's `via.pending` holds.
         phase(
             travel,

@@ -141,6 +141,10 @@ const FLICKED_COST: Partial<Record<string, { slow?: FoodCost; quick: FoodCost }>
     cockatrice: { quick: { reserve: 50, kill: 1 } },
     jellies: { quick: { reserve: 50, kill: 1 } },
     rockslugs: { quick: { reserve: 50, kill: 1 } },
+    // 19 kills without a hit (2026-12-22); the reserve is for the walk up.
+    'abyssal demons': { quick: { reserve: 90, kill: 1 } },
+    // About 2 HP a kill, the summoned Undead spawns' (2026-12-22).
+    nechryael: { quick: { reserve: 90, kill: 3 } },
 };
 /** A fight whose ticks were at least this long counts `QUICK_TICKS` (ms; measured 200 ms stacks read 180 to 210). */
 const QUICK_TICK_MS = 150;

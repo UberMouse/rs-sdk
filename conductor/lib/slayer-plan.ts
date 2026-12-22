@@ -25,6 +25,7 @@ export {
     type SlayerSpot,
     SPECTER_SPOTS,
     TOWER_SPOTS,
+    TOWER_TOP_SPOTS,
     TURAEL_KINDS,
     UNFIGHTABLE_KINDS,
     TURAEL_SPOTS,

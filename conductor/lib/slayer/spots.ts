@@ -112,6 +112,8 @@ export interface Via {
     met?: string[];
     /** The trip is still to make. */
     pending(v: PlanView): boolean;
+    /** Gear of the spot (`gear`) put on before the trip: the way there needs it, not only the fight. */
+    wear?: string;
     /** Close enough to go on from: the `via` phase ends here, short of the tile. Its `pending` must be false there. */
     near?(v: PlanView): boolean;
 }
@@ -531,6 +533,38 @@ export const SPECTER_SPOTS: SlayerSpot[] = [
     },
 ];
 
+/**
+ * The Slayer Tower's second floor. Its monsters all hit in melee, which the flicked protection stops; its danger is the way up: the stairs
+ * (3417,3540) stand among the first floor's aberrant specters, whose goo without a Nose peg hits 14 through any prayer and takes 80% of
+ * the Attack and Strength left each time (aberrant_specter.rs2): a bot arrived with Attack 6 and hit nothing. So the peg is worn before the trip.
+ */
+const TOWER_TOP_COMBAT = 110;
+const TOWER_TOP_VIA: Via = {
+    x: 3430,
+    z: 3560,
+    level: 2,
+    met: ['quest:priestperil>=61'],
+    pending: v => !v.within({ x: 3430, z: 3556, radius: 45, level: 2 }),
+    wear: NOSE_PEG.item,
+};
+const towerTop = (key: string, target: string, slayer: number, area: { x: number; z: number; radius: number }) => ({
+    key,
+    target,
+    slayer,
+    area: { ...area, level: 2 },
+    bank: 'canifis-bank' as const,
+    minCombat: TOWER_TOP_COMBAT,
+    food: HARD,
+    quest: 'priestperil',
+    gear: [NOSE_PEG],
+    gap: 30,
+    via: TOWER_TOP_VIA,
+});
+export const TOWER_TOP_SPOTS: SlayerSpot[] = [
+    towerTop('abyssal demons', 'Abyssal demon', 85, { x: 3419, z: 3566, radius: 14 }),
+    towerTop('nechryael', 'Nechryael', 80, { x: 3440, z: 3566, radius: 12 }),
+];
+
 /** Canifis, east of the Tower: its barrier is the same, the town is on the ground floor and walked to from the east side. */
 const CANIFIS_VIA: Via = {
     x: 3500,
@@ -712,7 +746,7 @@ const TROLL_TOLL = { hp: 90, zone: { x: 2867, z: 3592, radius: 24 } };
 /**
  * What only Chaeldar hands out (skill_slayer/configs/slayer_master_tasks.dbrow chaeldar_task_table), beside the spots of
  * Vannaka and Turael she shares: cave crawlers in the Fremennik Slayer Dungeon, black demons in the Taverley Dungeon (level 172).
- * Not fought, and rerolled: gargoyles, and the Slayer Tower's second floor (nechryael 80, abyssal demons 85): see plans/slayer-chaeldar.ts.
+ * Not fought, and rerolled: gargoyles (plans/slayer-chaeldar.ts).
  */
 export const CHAELDAR_SPOTS: SlayerSpot[] = [
     {
