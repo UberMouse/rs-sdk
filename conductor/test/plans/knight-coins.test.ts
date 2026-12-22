@@ -68,6 +68,6 @@ describe('knight-coins: whatever fish the bank holds', () => {
         const params = typeof restock.params === 'function' ? restock.params(v) : restock.params;
         const take = (params as { withdraw: { item: string; fillTo: { count: number } }[] }).withdraw;
         expect(take.map(w => w.item)).toEqual(['Trout', 'Salmon', 'Tuna', 'Lobster', 'Swordfish', 'Shark']);
-        expect(take[0]!.fillTo.count).toBe(24);
+        expect(take[0]!.fillTo.count).toBe(27);
     });
 });

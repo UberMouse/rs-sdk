@@ -67,7 +67,7 @@ export const knightCoins = (target: number, name = 'knight-coins') =>
                     area: bankArea,
                     deposit: [],
                     depositAllExcept: [],
-                    withdraw: takeFish(v, 24, { first: 'weak' }),
+                    withdraw: takeFish(v, 27, { first: 'weak' }),
                 }),
                 {
                     name: 'restock',
