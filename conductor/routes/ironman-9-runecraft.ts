@@ -27,7 +27,9 @@ import { begun, px, pz } from '@conductor/plans/lib/view';
 import { north } from '@conductor/plans/goutweed';
 import { place } from '@conductor/lib/places';
 import { inRoom } from '@conductor/tasks/goutweed';
+import bank from '@conductor/tasks/bank';
 import interact from '@conductor/tasks/interact';
+import talk from '@conductor/tasks/talk';
 import travel from '@conductor/tasks/travel';
 
 const SCROLL = 'A magic scroll';
@@ -37,6 +39,12 @@ const lawBought = (v: PlanView) =>
     Object.entries(RC_VISIT).every(([rune, count]) => owned(v, rune) >= count(v) - SPARE_CASTS) ||
     (xpOf(v, 'Runecraft') > 0 && TRIP_RUNES.every(r => owned(v, r.name) >= r.count));
 const outOfDungeonForRunes = outOfDungeon(lawBought);
+/** The Law talisman is held or banked, or the route buys every Law rune (LAW_TRIPS 0). */
+const lawTalisman = (v: PlanView) => done(v) || LAW_TRIPS === 0 || owned(v, 'Law talisman') > 0;
+/** Dunstan's smithy, Burthorpe. */
+const DUNSTAN = { x: 2919, z: 3573 };
+/** What the talisman's trip keeps: the rest is banked, as Dunstan gives nothing to a full pack. */
+const TALISMAN_PACK = ['Coins', 'Law rune', 'Water rune', 'Air rune'];
 
 /**
  * Fish HP for the goutweed still to steal: what the banked leaves do not brew, at goutweedHp's 3.3 a thousand XP. Under
@@ -79,6 +87,32 @@ export default defineRoute({
             ],
             until: herbloreDone,
             maxTicks: 120_000,
+        },
+        // Troll Stronghold's reward, which the Law altar trips need: without it the Laws run out after ten trips. Skipped
+        // while it is held or banked. Dunstan gives another only to an account that has none, bank included.
+        {
+            name: 'law-talisman',
+            prep: [
+                ...outOfDungeon(lawTalisman),
+                {
+                    name: 'talisman-pack',
+                    task: bank,
+                    params: { depositAllExcept: TALISMAN_PACK },
+                    until: v => lawTalisman(v) || v.state.inventory.every(i => TALISMAN_PACK.includes(i.name)),
+                    maxTicks: 2_000,
+                },
+                {
+                    name: 'to-dunstan',
+                    task: travel,
+                    params: { to: { ...DUNSTAN, level: 0 }, tolerance: 4, flee: true },
+                    until: v => lawTalisman(v) || v.within({ ...DUNSTAN, radius: 8 }),
+                    maxTicks: 2_000,
+                },
+            ],
+            task: talk,
+            params: { npc: '^Dunstan$', choices: ['another law talisman'] },
+            until: lawTalisman,
+            maxTicks: 100,
         },
         {
             name: 'rc-coins',

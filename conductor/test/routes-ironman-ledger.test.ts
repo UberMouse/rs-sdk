@@ -41,8 +41,8 @@ const ORE = oreNeed(atPart6);
 const PLATES = Math.floor(ORE / 5);
 /** c5time5's saves of 2026-12-22, from the yews to Slayer 80. */
 const C5 = 'c5time5 2026-12-22';
-/** Law runes of the goutweed trips (model: the faster Herblore plan's). */
-const HERBLORE_LAWS = 200;
+/** Law runes of the goutweed trips: 108 measured for 697,000 XP (c5time5), with a margin. */
+const HERBLORE_LAWS = 130;
 /** Of Slayer XP 1 to 99, the part c5time5 had done at Slayer 80. */
 const SLAYER_PART = 267_620 / 998_458;
 /** Each rune c5time5 cast from Slayer 1 to 80, scaled to the whole block. */
