@@ -367,5 +367,16 @@ describe('eadgars-ruse after a death on the mountain', () => {
         expect(names({ ...potion, 'Climbing boots': 1 }, 2897, 3531)).toContain('to-stile');
         expect(names({ ...potion, Coins: 100 }, 2857, 3609).filter(n => n.startsWith('rocks'))).toEqual([]);
         expect(names({ ...potion, 'Climbing boots': 1 }, 2857, 3609)).toContain('rocks-1');
+        // on the yard's side already, as after the chickens: not over the stile without them
+        expect(names({ ...potion, Coins: 100 }, 2817, 3561)).not.toContain('stile');
+        expect(names({ ...potion, 'Climbing boots': 1 }, 2817, 3561)).toContain('stile');
+    });
+
+    test('new boots come before the chickens in the yard', () => {
+        const errands = { 'Unfinished potion': 1, 'Drunk parrot': 1, Coins: 900 };
+        const grain = { ...errands, Grain: 10 };
+        expect(names(grain, 2897, 3531)).toContain('to-hut');
+        expect(names(grain, 2897, 3531)).not.toContain('to-stile');
+        expect(names({ ...grain, 'Climbing boots': 1 }, 2897, 3531)).toContain('to-stile');
     });
 });
