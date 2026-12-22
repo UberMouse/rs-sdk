@@ -54,6 +54,8 @@ const farFromEast = (v: PlanView) => !nearSpot(v, eastBank, 25);
 const striking = (v: PlanView) => v.level('Magic') < BLAST_LEVEL;
 const hasRunes = (v: PlanView) => (striking(v) ? v.inv('Mind rune') >= MIN_MIND : v.inv('Death rune') >= MIN_DEATH);
 const ready = (v: PlanView) => hasStaff(v) && hasRunes(v);
+/** 2 in 128 a giant: kept for the Runecraft loop, which then skips the Guards (plans/body-talisman.ts). */
+const LOOT = ['Body talisman'];
 const fighting = {
     target: 'Hill giant',
     skill: 'Magic',
@@ -61,6 +63,7 @@ const fighting = {
     food,
     eatBelow: 0.5,
     buryBones: true,
+    loot: LOOT,
     area: giants,
 } as const;
 /**

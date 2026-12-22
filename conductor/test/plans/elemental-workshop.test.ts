@@ -3,6 +3,9 @@
 import { describe, expect, test } from 'bun:test';
 import type { PlanView } from '../../lib/plan';
 import plan from '../../plans/elemental-workshop';
+import pickup from '../../tasks/pickup';
+import { simulate } from '../simulate';
+import { type World, world } from '../world';
 
 interface Opts {
     messages?: string[];
@@ -160,5 +163,25 @@ describe('elemental-workshop: the key is cut with the wielded scimitar', () => {
 describe('elemental-workshop: kit', () => {
     test('fetches a pickaxe and sharks from the bank', () => {
         expect((plan.kit ?? []).map(k => k.label ?? String(k.item))).toEqual(['pickaxe', 'Shark or Swordfish']);
+    });
+});
+
+const attacked = (w: World) => w.npcBeside('Earth elemental', { attacking: true, inCombat: true });
+
+describe('elemental-workshop: the ore is taken with the next elemental on the bot', () => {
+    const AT = { x: 2703, z: 9905 };
+    const bare = world().player({ at: AT }).inv('Swordfish', 8, { id: 373 });
+    const takeOre = plan.phases.find(p => p.name === 'take-ore')!;
+
+    test('the pickup takes it while the elemental fights', async () => {
+        const lying = attacked(bare).ground('Elemental ore', AT.x, AT.z + 2, 1, { id: 2892 });
+        const r = await simulate(pickup, {
+            params: takeOre.params as Record<string, unknown>,
+            timeline: lying.series(20, (w, i) =>
+                i >= 4 ? attacked(bare.tick(i)).inv('Elemental ore', 1, { id: 2892 }) : w.player({ inCombat: i >= 1 }),
+            ),
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.sends).toEqual(['take Elemental ore']);
     });
 });

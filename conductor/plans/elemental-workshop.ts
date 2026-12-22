@@ -25,7 +25,6 @@ import {
     type If,
     fight,
     finished,
-    get,
     held,
     inCombat,
     inv,
@@ -48,6 +47,7 @@ import {
 } from '@conductor/plans/lib/quest-steps';
 import { idCount } from '@conductor/plans/lib/view';
 import itemsTask from '@conductor/tasks/items';
+import pickup from '@conductor/tasks/pickup';
 
 const ID = 'elemental_workshop';
 const BOWL_EMPTY = 2888;
@@ -264,15 +264,18 @@ export default questSteps(ID, {
                 // --- the ore: mine the rock, kill the elemental it calls, take the ore ---
                 stage(
                     [ore.none, bar.none],
-                    get(
+                    // taken from under the next elemental: one attacks as soon as the last is dead
+                    task(
                         'take-ore',
-                        [2703, 9905, 14],
-                        ['Elemental ore'],
-                        [not(inCombat), v => v.state.groundItems.some(g => /^elemental ore$/i.test(g.name))],
+                        pickup,
                         {
-                            wait: 50,
-                            skip: 10,
+                            area: { x: 2703, z: 9905, radius: 14 },
+                            items: [{ item: 'Elemental ore', count: 1 }],
+                            maxWaitTicks: 50,
+                            ignoreAttackers: true,
                         },
+                        [v => v.state.groundItems.some(g => /^elemental ore$/i.test(g.name))],
+                        { skip: 10 },
                     ),
                     fight(
                         'fight',
