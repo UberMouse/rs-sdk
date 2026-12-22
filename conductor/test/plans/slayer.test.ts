@@ -2640,7 +2640,7 @@ describe("monkeys over the zoo's fence", () => {
             worn: ['Magic shortbow'],
             pack: ['Dragon longsword', 'Rune kiteshield'],
         });
-        expect(slayerRegear(v)).toEqual(['^Dragon (longsword)$', '^Rune (kiteshield|sq shield)$']);
+        expect(slayerRegear(v)).toEqual(['^Dragon (longsword|dagger\\(p\\)|dagger)$', '^Rune (kiteshield|sq shield)$']);
     });
 });
 
@@ -3563,11 +3563,12 @@ describe('with one of the two boosts missing, the other is used', () => {
         expect(chosen(chaeldar, view({ ...brewed, bankItems: spent, last }))).toBe('restock');
     });
 
-    test('no Super strength is brewed below Herblore 55, for a task that drinks none, or with an ingredient missing', () => {
+    test('no Super strength is brewed below Herblore 55 or with an ingredient missing; a short task brews too', () => {
         const store = { Kwuarm: 16, 'Limpwurt root': 10, 'Vial of water': 50 };
         const low = { ...away, fish: 0, bankFish: 90, bankItems: store };
         expect(chosen(chaeldar, view({ ...low, levels: { Herblore: 54 } }))).toBe('restock');
-        expect(chosen(chaeldar, view({ ...low, task: 'Hill Giants' }))).toBe('restock');
+        // every task drinks, so a restock on a short one brews as well
+        expect(chosen(chaeldar, view({ ...low, task: 'Hill Giants' }))).toBe('strength-kit');
         expect(chosen(chaeldar, view({ ...low, bankItems: { ...store, Kwuarm: 0 } }))).toBe('restock');
         // the bank not seen yet
         expect(chosen(chaeldar, view({ ...away, fish: 0 }))).toBe('restock');
