@@ -17,6 +17,7 @@ import {
     fishToSetOut,
     KEEP,
     MAX_ENTRIES,
+    QUICK_TICKS,
     SLAYER_ALERTS,
     SLAYER_SUPPLIES,
     slayerRules,
@@ -2876,6 +2877,58 @@ describe('setting out with the fish the kills eat', () => {
     test('enough for the kills left, or an empty bank, means no trip', () => {
         expect(chosen(chaeldar, view({ ...HOUNDS, fish: 6, kills: 10 }))).not.toBe('topup');
         expect(chosen(chaeldar, view({ ...HOUNDS, fish: 4, bankFish: 0 }))).not.toBe('topup');
+    });
+});
+
+/** The fish of `kind` a restock in that state takes up to. */
+const taken = (o: Opts, kind = 'Lobster') =>
+    (phaseOf(chaeldar, 'restock').params as (v: PlanView) => { withdraw: Withdraw[] })(view(o)).withdraw.find(
+        w => w.item === kind,
+    )!.fillTo.count;
+
+describe("a flicked trip takes the food its kills can cost, not the spot's full amount", () => {
+    const hounds = {
+        task: 'hellhounds',
+        combat: 120,
+        key: true,
+        kills: 20,
+        at: [3201, 3172] as [number, number],
+        fish: 0,
+        bankFish: 0,
+        bankItems: { Lobster: 200 },
+        prayer: { points: 60, level: 80 },
+        counts: { [QUICK_TICKS]: 1 },
+    };
+
+    test('the fish the fight is left at, plus the reserve and the HP a kill for the kills left', () => {
+        // 4 floor Lobsters (48) + 100 + 1 x 20 = 168 HP.
+        expect(taken(hounds)).toBe(14);
+        expect(taken({ ...hounds, kills: 60 })).toBe(18);
+        // More than the pack's full amount is never taken.
+        expect(taken({ ...hounds, kills: 300 })).toBe(24);
+    });
+    test('weaker food takes more of it', () => {
+        // 4 Trout (28) + 120 = 148 HP.
+        expect(taken({ ...hounds, bankItems: { Trout: 200 } }, 'Trout')).toBe(22);
+    });
+    test('never fewer than a trip is begun with', () => {
+        expect(taken({ ...hounds, bankItems: { Shark: 200 } }, 'Shark')).toBe(10);
+    });
+    test.each([
+        ['unflicked: under the Prayer level', { prayer: { points: 30, level: 40 } }],
+        ['the prayer points spent', { prayer: { points: 0, level: 80 } }],
+        ['the prayer points near spent', { prayer: { points: 8, level: 80 } }],
+        ['100 ms ticks, or none measured yet', { counts: {} }],
+        ['a fight lost to them before', { counts: { [QUICK_TICKS]: 1, 'lost:hellhounds': 1 } }],
+    ] as const)('%s: the full amount', (_, o) => {
+        expect(taken({ ...hounds, ...o })).toBe(24);
+    });
+    test('a fight on ticks of 200 ms is counted, a faster or unmeasured one is not', () => {
+        const counts = phaseOf(chaeldar, 'fight').counts as (r: TaskResult, v: PlanView) => string[];
+        const at = (tickMs?: number) => counts({ ...failure(), tickMs }, view(hounds));
+        expect(at(200)).toContain(QUICK_TICKS);
+        expect(at(100)).not.toContain(QUICK_TICKS);
+        expect(at()).not.toContain(QUICK_TICKS);
     });
 });
 

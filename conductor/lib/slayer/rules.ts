@@ -6,7 +6,7 @@ import { attackers, isAttacked, recentlyHit } from '../interrupts';
 import type { PlanNeed, PlanView } from '../plan';
 import type { TaskResult } from '../task';
 import { npcMaxHit } from '../combat-data';
-import { FISH, fishForHp, FOODS, KEBAB } from '../food';
+import { bankedFish, FISH, fishForHp, foodHeal, FOODS, KEBAB } from '../food';
 import { worn as wornBy } from '../items';
 import { poisonedAt, poisonOnly } from '../poison';
 import { exactName, INVENTORY_SLOTS } from '../util';
@@ -118,9 +118,8 @@ export const FINISH_FOOD_FLOOR = 1;
 /** The least fish a task to be rerolled, or a bank trip, is begun with. */
 const REROLL_FOOD = 4;
 /**
- * Fish HP eaten a kill at a flicked fight at 100 ms. At 200 ms with every switch landing hellhounds need almost none, so it
- * is a ceiling on what a departure tops up for, not a floor; `minFood` is the floor. Trolls, hellhounds and infernal mages
- * are from the run logs, fire giants and cave crawlers above them; docs/slayer-rate.md ("Fish a kill") has each.
+ * Fish HP eaten a kill at a flicked fight at 100 ms: what a departure tops up for, never beyond what a restock there takes
+ * (`FLICKED_COST`). docs/slayer-rate.md ("Fish a kill") has each.
  */
 const HP_PER_KILL: Partial<Record<string, number>> = {
     trolls: 32.6,
@@ -129,8 +128,44 @@ const HP_PER_KILL: Partial<Record<string, number>> = {
     'fire giants': 4.4,
     'cave crawlers': 2.8,
 };
+/**
+ * What the food of a flicked fight must cover, in HP: `reserve` (the most lost in any 10 kills in a row, plus the worst walk in)
+ * and `kill` for each kill left (the worst 50 kills in a row). `slow` is over every recorded tick length, `quick` over 200 and
+ * 400 ms only: at 100 ms the bot sees a tick late and misses switches. A spot (or a tick length) with none takes its full amount.
+ * docs/slayer-rate.md ("Food a spot") has the runs and the margins.
+ */
+interface FoodCost {
+    reserve: number;
+    kill: number;
+}
+const TROLL_COST: FoodCost = { reserve: 430, kill: 33 };
+const MAGE_COST: FoodCost = { reserve: 120, kill: 6 };
+const FLICKED_COST: Partial<Record<string, { slow?: FoodCost; quick: FoodCost }>> = {
+    hellhounds: { slow: { reserve: 330, kill: 14 }, quick: { reserve: 100, kill: 1 } },
+    'cave crawlers': { slow: { reserve: 160, kill: 5 }, quick: { reserve: 160, kill: 5 } },
+    'fire giants': { slow: { reserve: 110, kill: 6.5 }, quick: { reserve: 50, kill: 1 } },
+    'infernal mages': { slow: MAGE_COST, quick: MAGE_COST },
+    pyrefiends: { slow: { reserve: 50, kill: 1.5 }, quick: { reserve: 50, kill: 1 } },
+    'blue dragons': { slow: { reserve: 90, kill: 1 }, quick: { reserve: 90, kill: 1 } },
+    trolls: { slow: TROLL_COST, quick: TROLL_COST },
+    'lesser demons': { quick: { reserve: 80, kill: 1 } },
+    'black demons': { quick: { reserve: 50, kill: 1 } },
+    basilisks: { quick: { reserve: 50, kill: 1 } },
+    cockatrice: { quick: { reserve: 50, kill: 1 } },
+    jellies: { quick: { reserve: 50, kill: 1 } },
+    rockslugs: { quick: { reserve: 50, kill: 1 } },
+};
+/** A fight whose ticks were at least this long counts `QUICK_TICKS` (ms; measured 200 ms stacks read 180 to 210). */
+const QUICK_TICK_MS = 150;
+/** Counted by a fight on a server with long enough ticks: the `quick` food figures apply. Unknown or not yet seen: `slow`. */
+export const QUICK_TICKS = 'quickTicks';
+/** The prayer points (with `PRAYER_FLOOR_SHARE` of the level) a trip is begun with to take the flicked amount: a flick drains little, not nothing. */
+const FLICK_TRIP_POINTS = 10;
 /** A flicked fight's departure is worth a bank trip only when the pack is at least this many fish short. */
 const TOPUP_MIN_SHORT = 4;
+/** `fishForHp`, with `onlyFish` over the fish alone: it counts every food in the pack as staying, and kebabs are not fish. */
+const fishFor = (v: PlanView, hp: number, onlyFish: boolean) =>
+    onlyFish ? fishForHp(v, hp, 1) - v.inv(KEBAB) : fishForHp(v, hp);
 /**
  * The fish to set out with, at most `reach` (what the pack takes): a flicked fight enough for the `hp` its kills left eat,
  * in the fish held and banked, never under the spot's `floor`; an unflicked one all the pack takes.
@@ -144,9 +179,16 @@ export const fishToSetOut = (
     onlyFish = false,
 ) => {
     if (!flicked) return reach;
-    // `fishForHp` counts every food in the pack as staying: kebabs are not fish.
-    const want = onlyFish ? fishForHp(v, hp, 1) - v.inv(KEBAB) : fishForHp(v, hp);
-    return Math.max(floor, Math.min(reach, want));
+    return Math.max(floor, Math.min(reach, fishFor(v, hp, onlyFish)));
+};
+/**
+ * The fish a flicked trip takes, at most `full`: enough, in the fish held and banked, for the `hp` its kills left can cost
+ * plus the `floor` fish the fight is left at; never under `MIN_TRIP_FISH`. With `onlyFish` kebabs count for nothing.
+ */
+export const flickedFish = (v: PlanView, hp: number, floor: number, full: number, onlyFish = false) => {
+    // The floor fish at the best heal there is, so a stock of one kind comes to the floor plus the fish for `hp`.
+    const best = (onlyFish ? FISH : FOODS).find(f => v.inv(f) > 0 || bankedFish(v, f) > 0) ?? FISH.at(-1)!;
+    return Math.min(full, Math.max(floor, MIN_TRIP_FISH, fishFor(v, hp + floor * foodHeal(best), onlyFish)));
 };
 /** Fish a flicked fight at a spot with no way out to guard leaves with at least (the protection stops the hits of its kind, not a stray other style). */
 const FLICK_MIN_FOOD = 4;
@@ -545,6 +587,19 @@ export const bestSpot = (spots: readonly SlayerSpot[], v: PlanView): SlayerSpot 
     const own = spots.filter(s => s.key === v.slayer?.key);
     return own.find(s => v.combatLevel >= s.minCombat) ?? own[0];
 };
+/** The food figures of a flicked fight at the spot on the tick length seen so far, or none: the full amount. */
+const flickedCost = (s: SlayerSpot, v: PlanView) => FLICKED_COST[s.key]?.[v.count(QUICK_TICKS) > 0 ? 'quick' : 'slow'];
+/**
+ * The HP the food of a flicked trip must cover for the kills left, or undefined where the trip takes the full amount: no
+ * figure, unflicked, the prayer points low (the flick may run dry on the trip), or a fight lost to this monster before.
+ */
+const tripHp = (s: SlayerSpot, v: PlanView): number | undefined => {
+    const cost = flickedCost(s, v);
+    const points = v.state.prayers?.prayerPoints ?? 0;
+    if (!cost || !v.slayer || !flickReady(s.attack, v) || v.count(lostKey(s.key)) > 0) return undefined;
+    if (points < Math.max(FLICK_TRIP_POINTS, PRAYER_FLOOR_SHARE * v.level('Prayer'))) return undefined;
+    return cost.reserve + cost.kill * v.slayer.left;
+};
 /** The rules of one plan's spec. */
 export function slayerRules(spec: SlayerPlanSpec) {
     const spotOf = (v: PlanView): SlayerSpot | undefined => bestSpot(spec.spots, v);
@@ -636,11 +691,12 @@ export function slayerRules(spec: SlayerPlanSpec) {
             (recovering(v) && !(fledOnce(v) && attackerNear(v) && foodN(v) > FINISH_FOOD_FLOOR)));
     /** What a fight's end counts: a loss (the low-HP guard gave up), or a run that reached nothing at a spot whose task can be rerolled. */
     const fightCounts = (r: TaskResult, v: PlanView): string[] => {
+        const quick = (r.tickMs ?? 0) >= QUICK_TICK_MS ? [QUICK_TICKS] : [];
         const key = v.slayer?.key;
         const s = spotOf(v);
-        if (key === undefined || !s) return [];
-        if (r.code === 'losing-fight') return ['lost', lostKey(key)];
-        return r.code === NOTHING_REACHED && rerolls(s) ? [parkKey(key)] : [];
+        if (key === undefined || !s) return quick;
+        if (r.code === 'losing-fight') return [...quick, 'lost', lostKey(key)];
+        return r.code === NOTHING_REACHED && rerolls(s) ? [...quick, parkKey(key)] : quick;
     };
     /** The task's monster ended the fight on `losing-fight` `LOSS_LIMIT` times since its last reroll. */
     const lossParked = (s: SlayerSpot, v: PlanView) =>
@@ -912,7 +968,11 @@ export function slayerRules(spec: SlayerPlanSpec) {
         // A flicked fight is topped up for as it is set out for: not from the far side of its walk-in, nor out of Paterdomus.
         if (flicked && ((s.via !== undefined && !s.via.pending(v)) || inPaterdomusDungeon(v))) return false;
         const hp = (HP_PER_KILL[s.key] ?? 0) * v.slayer!.left;
-        const want = fishToSetOut(v, hp, minFood(s, v), reach, flicked, fishOnly(s, v));
+        // Never for more than the restock would take there, so a trip is made for fish it brings.
+        const cost = tripHp(s, v);
+        const only = fishOnly(s, v);
+        const cap = cost === undefined ? reach : flickedFish(v, cost, minFood(s, v), reach, only);
+        const want = fishToSetOut(v, hp, minFood(s, v), flicked ? cap : reach, flicked, only);
         const short = flicked ? TOPUP_MIN_SHORT : 1;
         if (n < minFood(s, v) || want - n < short || bankFood(v) === 0) return false;
         if (s.quest !== undefined) return !inMorytania(v);
@@ -979,7 +1039,11 @@ export function slayerRules(spec: SlayerPlanSpec) {
     const restockParams = (v: PlanView) => {
         const id = bankNow(v);
         const carry = carryAt(id);
-        const { fish: take, potions } = fishRoom(v, id);
+        const { fish: full, potions } = fishRoom(v, id);
+        // At the task's own bank, a flicked trip takes what its kills left can cost, not the full amount.
+        const task = spotOf(v);
+        const hp = task && task.bank === id && ready(task, v) ? tripHp(task, v) : undefined;
+        const take = hp === undefined ? full : flickedFish(v, hp, minFood(task!, v), full, fishOnly(task!, v));
         const here = spec.spots.filter(s => s.bank === id);
         // The coins of the boat legs of the island spots banked here, there and back, and the fee of a dungeon behind a paid door
         // (no bank on the island): carried so the way out is paid. And the axe of the vines (any one).

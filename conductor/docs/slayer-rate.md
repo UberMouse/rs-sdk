@@ -177,6 +177,63 @@ eaten). Worst is the highest single fight run of 10 kills or more.
 Fire giants and cave crawlers keep the first values (0.26 and 0.22 fish a kill), above the logs, converted at the mean heal
 of the fish the logs show eaten there (16.8 and 12.6). Pyrefiends: 6 / 226, so none listed.
 
+### Food a spot (`FLICKED_COST`, lib/slayer/rules.ts)
+
+What a restock at the task's own bank withdraws for a flicked fight: the fish it is left at (the flicked `minFood`: 4 at most spots, the spot's `min` at a
+Tower spot) plus the fish for `reserve + kill x kills left` HP, never under 10 fish (`MIN_TRIP_FISH`) nor over what the pack took before
+(the spot bank's largest `take`, less the slots for runes, potions and gear). The HP is turned into fish with the ones held and banked, so weak food takes more.
+
+**Margin rule.** `reserve` = the most HP lost in any 10 kills in a row, plus the worst walk in (damage between the bank and the first fight). `kill` = the worst
+HP a kill over any 50 kills in a row (the whole record where it is shorter), rounded up, at least 1. Neither comes from an average. Where the table has
+a floor (50 HP, 1 HP a kill) the data is below it. An underestimate costs one more restock, not the bot: a fight is still left at the same fish floor.
+
+**The full amount, as before,** is taken: unflicked; under 10 prayer points or 10% of the Prayer level (the flick may run dry on the trip); after a lost fight
+to that monster; at a spot with no row; and at a restock away from the task's bank (no task yet, a Tower task from outside Morytania).
+
+**Tick length.** At 100 ms the bot sees a tick late and misses switches. `slow` is the worst over every recording; `quick` is 200 and 400 ms only, and is used
+once a fight of this plan run has reported ticks of 150 ms or more (`QUICK_TICKS`). Until then, and at 100 ms, `slow` applies (the first trip of a run is
+always `slow`). A real server whose tick length cannot be measured stays on `slow`.
+
+Data: every flicked `combat` recording of these monsters under `conductor/runs/`, the worktrees' `conductor/runs/` and `.durable-state/worktree-runs/`
+(2026-12-21/22), HP read tick by tick (a same-tick bite added back). 100 ms: conductor5 and c5slay; 200 ms: conductor4 and c5slay; 400 ms: conductor4w5.
+Unflicked and prayer-dry runs are left out: they cost far more (HP a kill: hellhounds 29, bloodvelds 42, werewolves 80 to 90, pyrefiends 14, infernal
+mages 15 to 21) and take the full amount.
+
+| Spot              | 100 ms: kills / avg / worst 10 (a kill) / worst 50 (a kill) | 200+400 ms: kills / avg / worst 10 / worst 50 | Walk in | `slow` reserve + kill | `quick`                     |
+| ----------------- | ----------------------------------------------------------- | --------------------------------------------- | ------: | --------------------- | --------------------------- |
+| Hellhounds        | 478 / 8.7 / 27 / 13.8                                       | 306 / 0.4 / 3.6 / 0.8                         |      57 | 330 + 14              | 100 + 1                     |
+| Cave crawlers     | 124 / 2.0 / 5.4 / -                                         | 98 / 3.0 / 5.6 / 4.5                          |     102 | 160 + 5               | 160 + 5                     |
+| Fire giants       | 110 / 6.5 / 9.1 / 6.1                                       | 57 (400 ms) / 0.1 / 0.6 / 0.1                 |      10 | 110 + 6.5             | 50 + 1                      |
+| Infernal mages    | 56 / 5.0 / 8.1 / 5.5 (20 kills)                             | none                                          |      38 | 120 + 6               | 120 + 6                     |
+| Pyrefiends        | 208 / 0.9 / 2.1 / 1.3                                       | 193 / 0.0 / 0.3 / 0.1                         |       0 | 50 + 1.5              | 50 + 1                      |
+| Baby blue dragons | 144 / 0.9 / 1.5 / 0.6                                       | 143 / 0.1 / 1.6 / 0.3                         |      68 | 90 + 1                | 90 + 1                      |
+| Lesser demons     | 6 (too few)                                                 | 411 / 0.0 / 1.2 / 0.2                         |      67 | full                  | 80 + 1                      |
+| Black demons      | none                                                        | 85 / 0.4 / 3.1 / 0.6                          |       0 | full                  | 50 + 1                      |
+| Basilisks         | none                                                        | 213 / 0 / 0 / 0                               |       0 | full                  | 50 + 1                      |
+| Cockatrice        | none                                                        | 186 / 0 / 0 / 0                               |       0 | full                  | 50 + 1                      |
+| Jellies           | none                                                        | 71 / 0.0 / 0.1 / 0.0                          |       0 | full                  | 50 + 1                      |
+| Rockslugs         | none                                                        | 67 / 0 / 0 / -                                |      45 | full                  | 50 + 1                      |
+| Trolls            | 38 / 29 / 47 / -                                            | 500 / 10.4 / 34 / 8.5                         |      92 | 430 + 33              | 430 + 33 (full in practice) |
+
+No row, so the full amount: crawling hands, werewolves, Kalphite (under 50 flicked kills or already small), bloodvelds and specters (no flicked
+recording), and every Turael spot. Dragonfire and other styles: none of the rows' monsters breathes fire, and the recorded damage counts every attacker.
+
+Fish withdrawn at 40 / 120 kills left, before the pack's own limit (before: 24, lesser demons 20, infernal mages 28):
+
+| Spot                                      | `quick`, Tuna (10) | `quick`, Shark (20) | `slow`, Tuna | `slow`, Shark |
+| ----------------------------------------- | ------------------ | ------------------- | ------------ | ------------- |
+| Hellhounds                                | 18 / 24            | 11 / 15             | 24 / 24      | 24 / 24       |
+| Fire giants                               | 13 / 21            | 10 / 13             | 24 / 24      | 23 / 24       |
+| Pyrefiends                                | 13 / 21            | 10 / 13             | 15 / 24      | 10 / 16       |
+| Baby blue dragons                         | 17 / 24            | 11 / 15             | 17 / 24      | 11 / 15       |
+| Lesser demons                             | 16 / 20            | 10 / 14             | full         | full          |
+| Black demons                              | 14 / 22            | 10 / 14             | full         | full          |
+| Basilisks, cockatrice, jellies, rockslugs | 13 / 21            | 10 / 13             | full         | full          |
+| Cave crawlers, infernal mages, trolls     | about full         | about full          | full         | full          |
+
+The top-up on the way (`topUpDue`) still asks `HP_PER_KILL` and is now capped at the restock's amount, so it makes no trip it did not make before.
+The setup lint's `food-surplus` warning (more than 6 fish flicked) still fires: it knows nothing of walk-ins or tick length.
+
 ### Waits at the end of a fight
 
 Not worth a fix: conductor4's 83k recorded ticks hold about 670 of them.
