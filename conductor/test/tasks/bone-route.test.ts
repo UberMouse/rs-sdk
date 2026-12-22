@@ -166,9 +166,9 @@ describe('bone-route: the Wilderness', () => {
         expect(r.result.finalPos?.z).toBeLessThan(3520);
     });
 
-    test('leaves auto-retaliate alone when it was off', async () => {
+    test('started with auto-retaliate off (a run stopped hard), it turns it on at the end', async () => {
         const r = await run(both.series(1), PARAMS, 12);
-        expect(r.sends.some(s => s.startsWith('auto retaliate'))).toBeFalse();
+        expect(r.sends.filter(s => s.startsWith('auto retaliate'))).toEqual(['auto retaliate on']);
     });
 
     test('ends low-hp with no food and walks out', async () => {

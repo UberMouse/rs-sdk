@@ -4,7 +4,7 @@ import { z } from 'zod/v4';
 import { ATTACK_WAIT_TICKS } from '../../actions/attack';
 import { CAST_WAIT_TICKS } from '../../actions/cast';
 import { EAT_ATTEMPT_TICKS, EAT_WAIT_TICKS } from '../../actions/eat';
-import { RETALIATE_WAIT_TICKS } from '../../actions/retaliate';
+import { RETALIATE_TRIES, RETALIATE_WAIT_TICKS } from '../../actions/retaliate';
 import { EQUIP_WAIT_TICKS } from '../../actions/equip';
 import { USE_WAIT_TICKS } from '../../actions/use';
 import { PRAYER_WAIT_TICKS, prayerConflict, prayerIndex } from '../../actions/prayer';
@@ -164,7 +164,7 @@ export const CAST_FAILS = failStreak({
 export const RETALIATE_FAILS = failStreak({
     name: 'retaliateFails',
     limit: 3,
-    worstTicks: RETALIATE_WAIT_TICKS + 1,
+    worstTicks: RETALIATE_WAIT_TICKS + RETALIATE_TRIES,
     what: 'clicks to set auto retaliate',
 });
 /** One unanswered level-up click: its send, the wait for the next page and the retry tick. */

@@ -231,7 +231,7 @@ describe('woodcutting: tick3', () => {
         expect(r.sends.slice(0, 9)).toEqual([...BEAT, 'continue dialog', ...BEAT]);
     });
 
-    test('attacked mid-beat with auto-retaliate off, it fails with no further beat', async () => {
+    test('attacked mid-beat with auto-retaliate off that will not turn on, it fails with no further beat', async () => {
         const r = await simulate(woodcutting, {
             params,
             timeline: willow
@@ -245,7 +245,28 @@ describe('woodcutting: tick3', () => {
                 ),
         });
         expect(r.result.reason).toStartWith('interrupt:under-attack:');
-        expect(r.sends).toEqual(BEAT);
+        expect(r.sends).toEqual([...BEAT, 'auto retaliate on', 'auto retaliate on']);
+    });
+
+    test('attacked with auto-retaliate off, it turns it on, waits the fight out and chops again', async () => {
+        const r = await simulate(woodcutting, {
+            timeline: forest
+                .autoRetaliate(false)
+                .series(30, (w, i) =>
+                    i >= 1 && i < 8
+                        ? w
+                              .player({ inCombat: true })
+                              .npc('Goblin', 3222, 3219, { attacking: true, inCombat: true, combatLevel: 2 })
+                        : chopped(w, i >= 20 ? 1 : 0),
+                ),
+            react: a =>
+                a.type === 'clickComponent' && a.componentId === 150
+                    ? s => (s.autoRetaliateEnabled ? s : { ...s, autoRetaliateEnabled: true })
+                    : undefined,
+            stops: xp(25),
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.sends).toEqual([CHOP, 'auto retaliate on', CHOP]);
     });
 
     test('beats with no XP for long are given up for the plain chop', async () => {

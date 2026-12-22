@@ -367,13 +367,13 @@ describe('crafting: failures', () => {
         expect(sent(r, 'use Soft clay')).toHaveLength(1);
     });
 
-    test('the under-attack guard ends the run when auto-retaliate is off', async () => {
+    test('the under-attack guard ends the run when auto-retaliate will not turn on', async () => {
         const r = await simulate(crafting, {
             params: {},
             timeline: SOFT.autoRetaliate(false).series(10, (w, i) => attackedFrom(w, i)),
         });
         expect(r.result.reason).toBe(
-            'interrupt:under-attack: attacked by Goblin (level 2) with auto-retaliate off at (3086,3408)',
+            'interrupt:under-attack: attacked by Goblin (level 2) with auto-retaliate off at (3086,3408): auto retaliate on did not take',
         );
     });
 });

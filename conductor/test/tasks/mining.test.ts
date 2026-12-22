@@ -365,16 +365,16 @@ describe('mining: return to area', () => {
 });
 
 describe('mining: under attack', () => {
-    test('with auto-retaliate off, fails as soon as the bot is attacked', async () => {
+    test('with auto-retaliate off, that will not turn on, fails as soon as the bot is attacked', async () => {
         const r = await simulate(mining, {
             params: PARAMS,
             timeline: quarry.autoRetaliate(false).series(10, (w, i) => attackedFrom(w, i)),
         });
         expect(r.result.status).toBe('failed');
         expect(r.result.reason).toBe(
-            'interrupt:under-attack: attacked by Goblin (level 2) with auto-retaliate off at (3222,3218)',
+            'interrupt:under-attack: attacked by Goblin (level 2) with auto-retaliate off at (3222,3218): auto retaliate on did not take',
         );
-        expect(r.sends).toEqual([MINE]);
+        expect(r.sends).toEqual([MINE, 'auto retaliate on', 'auto retaliate on']);
     });
 
     test('with auto-retaliate on, stops mining until the fight is over', async () => {

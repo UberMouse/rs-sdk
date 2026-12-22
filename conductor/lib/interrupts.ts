@@ -6,6 +6,7 @@ import { ATTACK_OPTION } from '../actions/attack';
 import type { ActionContext } from '../actions/context';
 import { clearStrayChoice, closableInterface, dismiss, isSkillMenu, pageOf } from '../actions/dismiss';
 import { EAT_ATTEMPT_TICKS, eat } from '../actions/eat';
+import { setAutoRetaliate } from '../actions/retaliate';
 import type { GuardOutcome } from '../core/interpret';
 import { log, type Op, ticks } from '../core/op';
 import { sureFirst } from './food';
@@ -57,7 +58,7 @@ export const NO_PROGRESS_TICKS = 60;
 /** The under-attack guard's behaviour in plain words, for the descriptions of the tasks that install it. */
 export const UNDER_ATTACK_NOTE =
     `When something attacks the bot, the task stops work and lets auto-retaliate finish the fight, then carries on, starting its current step again. ` +
-    `It fails at once if auto-retaliate is off or the attacker's combat level is above the bot's. ` +
+    `It fails at once if auto-retaliate will not turn on or the attacker outlevels the bot. ` +
     `A named attacker fails it only after ${NO_PROGRESS_TICKS} ticks with no HP change on either side; ` +
     `an unknown attacker (a player, a ranged hit) after ${UNKNOWN_ATTACKER_TICK_LIMIT} ticks, or sooner once ${UNKNOWN_ATTACKER_HP_LOSS} HP is lost.`;
 /** A hit this many ticks old still counts as an ongoing attack. */
@@ -502,8 +503,8 @@ interface UnderAttackEpisode {
  * Attack option, such as a fishing spot, is never published as a target. It needs an attacker next to
  * the bot, or a hit taken within RECENT_HIT_TICKS, on top of inCombat.
  *
- * A named attacker is waited out with no total tick cap, when winnable: auto-retaliate on and the
- * attacker's combat level no higher than the bot's; otherwise the run fails at once, naming it. The
+ * A named attacker is waited out with no total tick cap, when winnable: auto-retaliate on (the guard turns
+ * it on) and the attacker's combat level no higher than the bot's; otherwise the run fails at once, naming it. The
  * wait is bounded by progress instead: it fails when neither the bot's hp nor the attacker's health
  * percent changed for NO_PROGRESS_TICKS. Low HP is not handled here: the shared low-HP guard runs
  * before task guards and eats, or fails with no food in combat, so this guard never sees it.
@@ -528,8 +529,13 @@ export const underAttackGuard: TaskGuard<UnderAttackEpisode> = {
         const foe = strongest(attackers(s));
         const who = foe ? `${foe.name} (level ${foe.combatLevel})` : 'an unknown attacker';
         const at = `(${p.worldX},${p.worldZ})`;
-        if (s.autoRetaliateEnabled === false)
-            return { fail: `attacked by ${who} with auto-retaliate off at ${at}`, code: 'attacked' };
+        if (s.autoRetaliateEnabled === false) {
+            // A Magic run that was stopped hard, or that left a quest dialog open, leaves it off and the account saves it.
+            const on = yield* setAutoRetaliate(true);
+            if (!on.ok)
+                return { fail: `attacked by ${who} with auto-retaliate off at ${at}: ${on.message}`, code: 'attacked' };
+            return;
+        }
         if (foe && foe.combatLevel > p.combatLevel)
             return {
                 fail: `attacked by ${who}, above the bot's combat level ${p.combatLevel}, at ${at}`,

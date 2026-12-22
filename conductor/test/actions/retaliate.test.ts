@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { RETALIATE_WAIT_TICKS, setAutoRetaliate } from '../../actions/retaliate';
+import { RETALIATE_TRIES, RETALIATE_WAIT_TICKS, setAutoRetaliate } from '../../actions/retaliate';
 import { world } from '../world';
 import { runOp } from './harness';
 
@@ -23,6 +23,13 @@ describe('setAutoRetaliate', () => {
         const { result, driver } = await runOp(on.series(1), () => setAutoRetaliate(false));
         expect(result).toMatchObject({ ok: false, reason: 'timeout' });
         expect(driver.state().tick).toBe(RETALIATE_WAIT_TICKS);
+    });
+
+    test('a click the server ignores (the player delayed) is sent once more', async () => {
+        const states = [...on.series(RETALIATE_WAIT_TICKS / RETALIATE_TRIES + 1), off.tick(5).build()];
+        const { result, sends } = await runOp(states, () => setAutoRetaliate(false));
+        expect(result).toEqual({ ok: true });
+        expect(sends).toHaveLength(RETALIATE_TRIES);
     });
 
     test('a refused click is send-failed, with nothing waited for', async () => {

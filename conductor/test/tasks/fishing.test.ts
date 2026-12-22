@@ -293,14 +293,14 @@ describe('fishing: no spot, area', () => {
 });
 
 describe('fishing: under attack', () => {
-    test('with auto-retaliate off, fails as soon as the bot is attacked', async () => {
+    test('with auto-retaliate off, that will not turn on, fails as soon as the bot is attacked', async () => {
         const r = await simulate(fishing, {
             timeline: shore.autoRetaliate(false).series(10, (w, i) => attackedFrom(w, i)),
         });
         expect(r.result.reason).toBe(
-            'interrupt:under-attack: attacked by Goblin (level 2) with auto-retaliate off at (3222,3218)',
+            'interrupt:under-attack: attacked by Goblin (level 2) with auto-retaliate off at (3222,3218): auto retaliate on did not take',
         );
-        expect(r.sends).toEqual([NET]);
+        expect(r.sends).toEqual([NET, 'auto retaliate on', 'auto retaliate on']);
     });
 
     test('with auto-retaliate on, stops fishing until the fight is over, then casts again', async () => {
@@ -571,13 +571,13 @@ describe('fishing: tick3', () => {
         expect(r.sends.slice(-BEAT.length)).toEqual(BEAT);
     });
 
-    test('attacked mid-beat with auto-retaliate off, it fails with no further beat', async () => {
+    test('attacked mid-beat with auto-retaliate off that will not turn on, it fails with no further beat', async () => {
         const r = await simulate(fishing, {
             params,
             timeline: pier.autoRetaliate(false).series(10, (w, i) => attackedFrom(w, i)),
         });
         expect(r.result.reason).toStartWith('interrupt:under-attack:');
-        expect(r.sends).toEqual([...BEAT, ...BEAT, ...BEAT]);
+        expect(r.sends).toEqual([...BEAT, ...BEAT, ...BEAT, 'auto retaliate on', 'auto retaliate on']);
     });
 
     test('a plain wait ends as soon as its spot turns whirlpool', async () => {

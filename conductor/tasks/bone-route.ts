@@ -1,6 +1,6 @@
 import { z } from 'zod/v4';
 import type { BotWorldState, GroundItem, InventoryItem, NearbyPlayer } from '../../sdk/types';
-import { RETALIATE_WAIT_TICKS, setAutoRetaliate } from '../actions/retaliate';
+import { RETALIATE_TRIES, RETALIATE_WAIT_TICKS, setAutoRetaliate } from '../actions/retaliate';
 import { EAT_ATTEMPT_TICKS, eat } from '../actions/eat';
 import { pickup } from '../actions/pickup';
 import { prayerActive, prayerIndex, setPrayer } from '../actions/prayer';
@@ -46,7 +46,7 @@ const SKULL = 1;
 const RETALIATE_FAILS = failStreak({
     name: 'retaliateFails',
     limit: 3,
-    worstTicks: RETALIATE_WAIT_TICKS + 1,
+    worstTicks: RETALIATE_WAIT_TICKS + RETALIATE_TRIES,
     what: 'clicks to turn auto retaliate off',
 });
 /** With no food held, the run ends below this share of max HP, before the low-HP guard would rest it where it stands. */
@@ -119,7 +119,6 @@ interface Memory {
     lastFailure: string | null;
     /** Why the run is walking out; the `leave` step ends it with this once out. */
     leaving: Outcome | null;
-    retaliateWasOn: boolean;
     /** Why the walk out did not get out, for the result's warnings. */
     leftBehind: string | null;
 }
@@ -310,7 +309,7 @@ export default defineTask({
         "Only a map spawn is taken (another player's drop ends Iron Man status): the tile must hold exactly one of its own bone, " +
         'must not have been emptied (by the run, or seen empty) within its respawn time, ' +
         `and must not have had a player beside it for ${DIRTY_TICKS} ticks (what a run has seen, not the next one). ` +
-        'It works in the Wilderness with auto-retaliate off (restored at the end) and ignores monsters; food held is eaten at low HP, on the way out too. ' +
+        'It works in the Wilderness with auto-retaliate off (on again at the end)and ignores monsters; food held is eaten at low HP, on the way out too. ' +
         'Without `count` it has no success of its own: end it with `--until` or a plan. A hit with a skulled player in range makes it leave. ' +
         'However it ends it walks to `leaveTo`.',
     rules: [
@@ -337,7 +336,6 @@ export default defineTask({
         lastTake: null,
         lastFailure: null,
         leaving: null,
-        retaliateWasOn: false,
         leftBehind: null,
     }),
     guardsFor: p => (p.protect ? [protectGuard(p, p.protect)] : []),
@@ -371,7 +369,8 @@ export default defineTask({
     *onEnd(ctx) {
         yield* leave(ctx);
         yield* protectOff(ctx);
-        if (ctx.memory.retaliateWasOn) {
+        // Also when it was off at the start: a run stopped hard leaves it off, and the next fight must find it on.
+        if (ctx.state().autoRetaliateEnabled === false) {
             const r = yield* setAutoRetaliate(true);
             if (!r.ok) yield* log(r.message);
         }
@@ -419,7 +418,6 @@ export default defineTask({
             name: 'retaliate-off',
             when: ctx => ctx.state().autoRetaliateEnabled === true,
             *run(ctx) {
-                ctx.memory.retaliateWasOn = true;
                 const off = yield* setAutoRetaliate(false);
                 if (!off.ok) return RETALIATE_FAILS.miss(ctx);
                 RETALIATE_FAILS.clear(ctx);

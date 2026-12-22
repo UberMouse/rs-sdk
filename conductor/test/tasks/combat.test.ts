@@ -4001,6 +4001,7 @@ describe('combat: an NPC that changes name in the fight', () => {
 /** The buttons set the value; a cast pays Magic XP on the first tick the server may cast (every 5th). */
 const magicServer = () => {
     const casts: number[] = [];
+    const sends: number[] = [];
     let next = 0;
     const react = (a: BotAction, sentOn: BotWorldState): Effect | undefined => {
         if (a.type === 'clickComponent' && (a.componentId === 150 || a.componentId === 151)) {
@@ -4012,6 +4013,7 @@ const magicServer = () => {
         const at = Math.max(next, sentOn.tick + 1);
         next = at + 5;
         casts.push(at);
+        sends.push(sentOn.tick);
         const total = casts.length * 55;
         return s => {
             if (s.tick < at) return { ...s };
@@ -4022,7 +4024,7 @@ const magicServer = () => {
             };
         };
     };
-    return { react, casts };
+    return { react, casts, sends };
 };
 const castGaps = (ticks: number[]) => ticks.slice(1).map((t, i) => t - ticks[i]!);
 
@@ -4034,7 +4036,7 @@ const runMage = async (start: World, params: object, casts: number) => {
         react: srv.react,
         stops: xp(55 * casts, 'Magic'),
     });
-    return { ...r, casts: srv.casts };
+    return { ...r, casts: srv.casts, sentOn: srv.sends };
 };
 
 describe('combat: auto-retaliate and the cast rate', () => {
@@ -4043,6 +4045,8 @@ describe('combat: auto-retaliate and the cast rate', () => {
     test('casts every five ticks, the next one sent only when the server may cast it', async () => {
         const r = await runMage(mage, MAGIC_PARAMS, 4);
         expect(castGaps(r.casts)).toEqual([5, 5, 5]);
+        // Each lands the tick after it was sent: none waited in the server's queue.
+        expect(r.casts.slice(1).map((t, i) => t - r.sentOn[i + 1]!)).toEqual([1, 1, 1]);
     });
 
     test('a Magic run turns it off before the first cast and on again as it ends', async () => {
