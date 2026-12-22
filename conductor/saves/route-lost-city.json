@@ -1,0 +1,161 @@
+{
+    "name": "route-lost-city",
+    "purpose": "Lost City on the fresh route: rune gear worn, knife, 200 sharks and rune axe banked, no runes, Magic 1, Draynor bank; tests the Magic door exit through the Wilderness",
+    "source": {
+        "kind": "generated",
+        "spec": {
+            "position": {
+                "x": 3092,
+                "z": 3243,
+                "level": 0
+            },
+            "skills": {
+                "Attack": 85,
+                "Strength": 99,
+                "Defence": 88,
+                "Hitpoints": 93,
+                "Woodcutting": 99,
+                "Crafting": 40,
+                "Agility": 99,
+                "Magic": 1
+            },
+            "inventory": [
+                {
+                    "id": 995,
+                    "count": 500
+                }
+            ],
+            "equipment": [
+                {
+                    "id": 1163,
+                    "count": 1,
+                    "slot": 0
+                },
+                {
+                    "id": 1113,
+                    "count": 1,
+                    "slot": 4
+                },
+                {
+                    "id": 1079,
+                    "count": 1,
+                    "slot": 7
+                },
+                {
+                    "id": 1333,
+                    "count": 1,
+                    "slot": 3
+                }
+            ],
+            "bank": [
+                {
+                    "id": 946,
+                    "count": 1
+                },
+                {
+                    "id": 385,
+                    "count": 200
+                },
+                {
+                    "id": 1359,
+                    "count": 1
+                }
+            ]
+        }
+    },
+    "sha1": "3dc9c671a1e3d0b4d0041ea26b52b9c513629688",
+    "createdAt": "2026-12-22T11:00:49.117Z",
+    "saveVersion": 6,
+    "summary": {
+        "position": {
+            "x": 3092,
+            "z": 3243,
+            "level": 0
+        },
+        "levels": {
+            "Attack": 85,
+            "Defence": 88,
+            "Strength": 99,
+            "Hitpoints": 93,
+            "Woodcutting": 99,
+            "Crafting": 40,
+            "Agility": 99
+        },
+        "inventory": [
+            {
+                "id": 995,
+                "name": "coins",
+                "count": 500
+            }
+        ],
+        "worn": [
+            {
+                "id": 1163,
+                "name": "rune_full_helm",
+                "count": 1
+            },
+            {
+                "id": 1333,
+                "name": "rune_scimitar",
+                "count": 1
+            },
+            {
+                "id": 1113,
+                "name": "rune_chainbody",
+                "count": 1
+            },
+            {
+                "id": 1079,
+                "name": "rune_platelegs",
+                "count": 1
+            }
+        ],
+        "bank": [
+            {
+                "id": 946,
+                "name": "knife",
+                "count": 1
+            },
+            {
+                "id": 385,
+                "name": "shark",
+                "count": 200
+            },
+            {
+                "id": 1359,
+                "name": "rune_axe",
+                "count": 1
+            }
+        ],
+        "varps": {
+            "4": -1,
+            "9": -1,
+            "13": -1,
+            "16": -1,
+            "28": -1,
+            "41": -1,
+            "54": -1,
+            "55": -1,
+            "56": -1,
+            "64": -1,
+            "104": -1,
+            "119": -1,
+            "120": -1,
+            "121": -1,
+            "123": -1,
+            "126": -1,
+            "163": -1,
+            "181": -1,
+            "205": -1,
+            "209": -1,
+            "217": -1,
+            "218": -1,
+            "257": -1,
+            "275": -1,
+            "276": -1,
+            "281": 1000,
+            "284": -1
+        },
+        "ironman": null
+    }
+}

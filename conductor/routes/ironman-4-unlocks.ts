@@ -146,14 +146,6 @@ export default defineRoute({
                     until: v => begun(v, 'zanaris') || v.inv('Knife') >= 1,
                     maxTicks: 1500,
                 },
-                {
-                    name: 'law-rune',
-                    plan: 'lost-city-law-rune',
-                    until: v =>
-                        v.questDone('zanaris') ||
-                        (v.inv('Law rune') > 0 && v.inv('Air rune') >= 3 && v.inv('Earth rune') >= 1),
-                    maxTicks: 5000,
-                },
             ],
             until: v => v.questDone('zanaris'),
             maxTicks: 6000,

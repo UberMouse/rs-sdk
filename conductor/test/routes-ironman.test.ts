@@ -72,10 +72,7 @@ const SUPPLIES: Record<string, Supply> = {
 };
 
 /** Gaps being fixed, by `<leg>: <need>`, with why each is still here. Remove an entry once the route supplies it. */
-const KNOWN_GAPS: Record<string, string> = {
-    'lost-city: requires Woodcutting 36, Crafting 31, Magic 31':
-        'Magic 31: 3587323ca dropped the only Magic XP before it; the magic leg is being moved ahead',
-};
+const KNOWN_GAPS: Record<string, string> = {};
 
 describe('a fresh account is supplied for every leg of the route', async () => {
     const { def } = await loadRoute('ironman', REPO_ROOT);

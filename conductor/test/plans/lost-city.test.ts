@@ -27,11 +27,14 @@ const view = ({ inv = [], worn = [], x = 3100, z = 3240, said = ['Dramenwood sta
             inv.filter(h => (typeof item === 'string' ? h.toLowerCase() === item.toLowerCase() : item.test(h))).length,
         runs: () => 0,
         quest: () => 'started',
+        x,
+        z,
+        floor: 0,
         questDone: () => false,
     }) as unknown as PlanView;
 
 const phase = (plan: typeof lostCity, name: string) => plan.phases.find(p => p.name === name)!;
-const KIT = ['Knife', 'Shark', 'Shark', 'Air rune', 'Earth rune', 'Law rune'];
+const KIT = ['Knife', 'Shark', 'Shark'];
 
 describe('lost-city boat leg', () => {
     test('with the axe in the pack the gear is banked first, not dropped', () => {
@@ -68,18 +71,12 @@ describe('lost-city boat leg', () => {
 
     test('the stash bank keeps the kit, nothing else', () => {
         expect(phase(lostCity, 'stash').params).toMatchObject({
-            depositAllExcept: ['Knife', 'Shark', 'Swordfish', 'Air rune', 'Earth rune', 'Law rune'],
+            depositAllExcept: ['Knife', 'Shark', 'Swordfish'],
         });
     });
 
-    test('the kit holds the knife, food and teleport runes; the axe is fetched by a phase, never a kit item', () => {
-        expect(lostCity.kit!.map(k => k.label)).toEqual([
-            'Knife',
-            'Shark or Swordfish',
-            'Air rune',
-            'Earth rune',
-            'Law rune',
-        ]);
+    test('the kit is the knife alone (a resume past the door has no bank); the axe is fetched by a phase', () => {
+        expect(lostCity.kit!.map(k => k.label)).toEqual(['Knife']);
         const fetch = phase(lostCity, 'fetch-axe');
         expect(fetch.when!(view({ inv: KIT, said: [] }))).toBe(true);
         expect(fetch.when!(view({ inv: [...KIT, 'Rune axe'], said: [] }))).toBe(false);
@@ -103,6 +100,61 @@ describe('lost-city at the Dramen tree', () => {
         );
         expect(dodge.when!(atTree([{ name: 'Greater demon', targetIndex: -1, distance: 10 }]))).toBe(false);
         expect(dodge.when!(atTree([{ name: 'Zombie', targetIndex: PLAYER_TARGET + 1, distance: 1 }]))).toBe(false);
+    });
+});
+
+const PHASES = lostCity.phases.map(p => p.name);
+/** The first phase whose `when` holds, as the runner picks it. */
+const pick = (v: PlanView) => lostCity.phases.find(p => p.when!(v))?.name;
+const carved = (o: Held & { hp?: number }) => {
+    const v = view({ x: 2860, z: 9738, ...o }) as unknown as { state: Record<string, any> } & Record<string, unknown>;
+    v.hp = { current: o.hp ?? 90, max: 93 };
+    return v as unknown as PlanView;
+};
+
+describe('lost-city out by the Magic door', () => {
+    const PACK = ['Knife', 'Dramen staff', 'Bronze axe', 'Shark', 'Shark', 'Shark'];
+
+    test('everything past the knife, the staff and one food is dropped before the door', () => {
+        const v = carved({ inv: PACK });
+        expect(pick(v)).toBe('door-trim');
+        const trim = phase(lostCity, 'door-trim').params as (v: PlanView) => { drop: unknown };
+        expect(trim(v).drop).toEqual([
+            { item: '^Bronze axe$', count: 1 },
+            { item: '^Shark$', count: 2 },
+        ]);
+    });
+
+    test('hurt, the spare food is eaten first', () => {
+        expect(pick(carved({ inv: PACK, hp: 40 }))).toBe('door-eat');
+        expect(pick(carved({ inv: ['Knife', 'Dramen staff', 'Shark'], hp: 40 }))).toBe('magic-door');
+    });
+
+    test('with three items the door is opened; no teleport is in the plan', () => {
+        expect(pick(carved({ inv: ['Knife', 'Dramen staff', 'Swordfish'] }))).toBe('magic-door');
+        expect(PHASES).not.toContain('tele-out');
+    });
+
+    test('a demon on the bot is run from toward the door', () => {
+        const v = carved({ inv: PACK }) as unknown as { state: Record<string, any> };
+        v.state.nearbyNpcs = [{ name: 'Greater demon', targetIndex: 32769, distance: 1, options: ['Attack'] }];
+        expect(pick(v as unknown as PlanView)).toBe('door-run');
+    });
+
+    test('in the Wilderness only the run south applies, opted in, with the staff worn or not', () => {
+        for (const z of [3772, 3600, 3520]) {
+            const v = carved({ x: 3250, z, inv: ['Knife', 'Dramen staff', 'Shark'] });
+            expect(pick(v)).toBe('wild-out');
+            const worn = carved({ x: 3250, z, inv: ['Knife', 'Shark'], worn: ['Dramen staff'] });
+            expect(pick(worn)).toBe('wild-out');
+        }
+        expect(phase(lostCity, 'wild-out').params).toMatchObject({
+            flee: true,
+            wilderness: true,
+            minFood: 1,
+            to: { x: 3202, z: 3171 },
+        });
+        expect(pick(carved({ x: 3250, z: 3519, inv: ['Knife', 'Dramen staff', 'Shark'] }))).toBe('wear-staff');
     });
 });
 

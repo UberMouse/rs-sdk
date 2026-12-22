@@ -4,21 +4,27 @@
 // told the way; 3 Tree Spirit dead; 4 Dramen branch cut; 5 staff carved; 6 done (the shed door at (3202,3169) with the staff WORN).
 // The Entrana monk refuses any carried or worn axe, staff, weapon or armour, so the bronze axe is dropped after Shamus and a
 // new one comes from the Entrana zombies (50/128) in the dungeon. The dungeon ladder is one way (and drains 95% Prayer): the
-// way out is Lumbridge Teleport (3 air, 1 earth, 1 law, Magic 31) cast with the staff in the pack.
-// Needs: Woodcutting 36, Crafting 31, Magic 31 with the runes, melee able to kill the Tree Spirit (Att 90 Def 80 Str 95 HP 85),
-// food in separate slots, a bronze axe and a knife, nothing worn.
-// From the route (an Iron Man with rune gear worn, a rune axe and everything else banked): `kit` fetches the knife, the food and
-// the runes (3 air, 1 earth, 1 law: `lost-city-law-rune` runs first and leaves them); a `fetch-axe` bank run takes any axe for the
-// leprechaun tree. After Shamus the plan banks the axe and every worn item at Draynor (the Entrana monk refuses them), fills the
-// pack with food and boards bare; the quest ends with the staff worn, the gear stays banked.
+// way out is the dungeon's Magic door at (2874,9750) (areas/area_entrana/scripts/entrana_dungeon.rs2), which puts the bot at
+// (3250,3772), Wilderness level 32 (no teleport works there), then a run south to the shed. No Magic level or runes needed.
+// Death up there costs nothing: an unskulled death keeps the three most valuable items (player/scripts/death.rs2), so the bot
+// carries exactly the knife, the staff and one food through the door (everything else is dropped first; running and
+// auto-retaliating never skulls), and respawns at Lumbridge.
+// Needs: Woodcutting 36, Crafting 31, melee able to kill the Tree Spirit (Att 90 Def 80 Str 95 HP 85), food in separate slots,
+// a bronze axe and a knife, nothing worn.
+// From the route (an Iron Man with rune gear worn, a rune axe and everything else banked): `kit` fetches the knife; a
+// `fetch-axe` bank run takes any axe for the leprechaun tree. After Shamus the plan banks the axe and every worn item at Draynor
+// (the Entrana monk refuses them), fills the pack with food and boards bare; the quest ends with the staff worn, the gear stays
+// banked. The kit holds no food: a plan resumed in the dungeon or the Wilderness must not be sent to a bank.
 // The dungeon's Greater demons (L92, hunt range 3, they hunt every player) took 22 sharks from an unarmed combat-108 bot in two
 // minutes and one run died: the zombies are fought in a small area and the tree is reached by the west side, clear of them.
 import { attackers } from '@conductor/lib/interrupts';
-import { type PlanView } from '@conductor/lib/plan';
-import { unequipAll } from '@conductor/plans/lib/phases';
+import { isInWilderness } from '@conductor/lib/wilderness';
+import { phase, type PlanView } from '@conductor/lib/plan';
+import { locOp, unequipAll } from '@conductor/plans/lib/phases';
 import {
     all,
     bank,
+    eat,
     fight,
     finished,
     flee,
@@ -39,14 +45,13 @@ import {
     started,
     staged,
     talk,
-    task,
     upTo,
     wear,
     who,
     worn,
 } from '@conductor/plans/lib/quest-steps';
 import { near, nearNpc } from '@conductor/plans/lib/view';
-import teleport from '@conductor/tasks/teleport';
+import items from '@conductor/tasks/items';
 
 const ID = 'zanaris';
 
@@ -60,6 +65,7 @@ const inDungeon = all(posZ.ge(9700), posZ.lt(9900), posX.ge(2800), posX.le(2900)
 const onEntrana = inBox(2816, 2885, 3328, 3412);
 const onDeck = all(onEntrana, floor(1), posX.le(2840), posZ.le(3336));
 const mainland = all(not(inDungeon), not(onEntrana), posX.lt(3300), posZ.lt(3600));
+const inWild = (v: PlanView) => isInWilderness(v.floor, v.x, v.z);
 
 // Dialog markers.
 const spoken = saidLine(/Dramenwood staffs|ship from Port Sarim|magically disappears|ending up in the shed/i);
@@ -67,9 +73,9 @@ const spiritDead = saidLine(/Tree Spirit defeated|now chop the tree/i);
 const spiritNear = (v: PlanView) => nearNpc(v, /^Tree spirit$/i);
 const shamusNear = (v: PlanView) => nearNpc(v, /^Shamus$/i);
 
-// What the pack may hold on the boat: the knife, food and runes. Anything else (an axe, unequipped gear) is banked first.
-const KIT_ITEM = /^(Knife|Shark|Swordfish|Air rune|Earth rune|Law rune)$/i;
-const KIT_NAMES = ['Knife', 'Shark', 'Swordfish', 'Air rune', 'Earth rune', 'Law rune'];
+// What the pack may hold on the boat: the knife and food. Anything else (an axe, unequipped gear) is banked first.
+const KIT_ITEM = /^(Knife|Shark|Swordfish)$/i;
+const KIT_NAMES = ['Knife', 'Shark', 'Swordfish'];
 const FOOD = ['Shark', 'Swordfish'];
 const STOCK_FOOD = 22;
 const AXES = ['Bronze axe', 'Iron axe', 'Steel axe', 'Black axe', 'Mithril axe', 'Adamant axe', 'Rune axe'] as const;
@@ -80,25 +86,42 @@ const stocked = (v: PlanView) => foodHeld(v) >= STOCK_FOOD || v.runs('stock') >=
 const demonOnMe = (v: PlanView) => attackers(v.state).some(n => /^(Greater|Black) demon$/i.test(n.name));
 const DRAYNOR_BANK = { x: 3092, z: 3243, radius: 3 };
 
+// What goes through the Magic door: the knife, the staff and one food, three items, all kept on death. The rest (the axe,
+// spare food, anything picked up) is dropped where the bot stands.
+const EXIT_FOOD = 1;
+const isFood = (name: string) => /^(Shark|Swordfish)$/i.test(name);
+const extras = (v: PlanView): { item: string; count: number }[] => {
+    const slots = new Map<string, number>();
+    for (const i of v.state.inventory)
+        if (!/^(Knife|Dramen staff)$/i.test(i.name)) slots.set(i.name, (slots.get(i.name) ?? 0) + 1);
+    let spare = EXIT_FOOD;
+    const out: { item: string; count: number }[] = [];
+    for (const [name, count] of slots) {
+        const keep = isFood(name) ? Math.min(spare, count) : 0;
+        spare -= keep;
+        if (count > keep) out.push({ item: `^${name}$`, count: count - keep });
+    }
+    return out;
+};
+// Below this share of Hitpoints a spare food is eaten rather than dropped: the run south meets rats and skeletons.
+const EXIT_EAT_BELOW = 0.7;
+const hurt = (v: PlanView) => v.hp.current < v.hp.max * EXIT_EAT_BELOW;
+const DOOR = { x: 2874, z: 9750 };
+const DOOR_STAND = { x: 2873, z: 9750 };
+const SHED_STAND = { x: 3202, z: 3171 };
+
 const TREE = { x: 2860, z: 9738 };
 const SWAMP = { x: 3148, z: 3203 };
 
 export default questSteps(ID, {
     name: 'lost-city',
     description:
-        'Lost City to done: Warrior at the swamp camp, leprechaun tree, Shamus, bank the axe and gear, ship to Entrana, cave monk ladder, zombie axe, Dramen tree and Tree Spirit, branch, staff, Lumbridge Teleport, wear the staff, shed door.',
+        'Lost City to done: Warrior at the swamp camp, leprechaun tree, Shamus, bank the axe and gear, ship to Entrana, cave monk ladder, zombie axe, Dramen tree and Tree Spirit, branch, staff, out by the Magic door and south through the Wilderness, wear the staff, shed door.',
     requires: {
-        'Woodcutting 36, Crafting 31, Magic 31': v =>
-            v.level('Woodcutting') >= 36 && v.level('Crafting') >= 31 && v.level('Magic') >= 31,
+        'Woodcutting 36, Crafting 31': v => v.level('Woodcutting') >= 36 && v.level('Crafting') >= 31,
     },
     fails: { max: 3 },
-    kit: [
-        { item: /^knife$/i, label: 'Knife' },
-        { item: /^(shark|swordfish)$/i, label: 'Shark or Swordfish', count: 10 },
-        { item: /^air rune$/i, label: 'Air rune', count: 3 },
-        { item: /^earth rune$/i, label: 'Earth rune' },
-        { item: /^law rune$/i, label: 'Law rune' },
-    ],
+    kit: [{ item: /^knife$/i, label: 'Knife' }],
     // The quest tab, the story markers and the Dramen items; chopping and walking cycles do not count.
     progress: v =>
         [
@@ -110,13 +133,36 @@ export default questSteps(ID, {
             held(STAFF)(v) || wornStaff(v) ? 'staff' : '',
         ].join('|'),
     steps: [
+        // --- out of the Wilderness: nothing else runs there (every other task ends at the Wilderness guard) ---
+        flee('wild-out', [SHED_STAND.x, SHED_STAND.z], inWild, { tol: 2, p: { wilderness: true, minFood: 1 } }),
         // --- the end: staff on, through the shed door ---
         open('enter-shed', 'Door', [3202, 3171], [wornStaff, mainland], { on: [3202, 3169] }),
         wear('wear-staff', [STAFF], [STAFF, not(wornStaff), mainland], { max: 2 }),
-        // The only way out of the dungeon. A cast sent in the tick after the carve was once dropped with nothing spent; the next try
-        // is allowed while a law rune is held (the cast moves the bot out of the dungeon, so a success is never repeated).
-        task('tele-out', teleport, { spell: 'lumbridge' }, [inDungeon, STAFF, 'Law rune'], { skip: 3 }),
         mix('carve', 'Knife', BRANCH, /Dramen staff/, BRANCH, { obtains: [STAFF], max: 2 }),
+        stage(
+            [inDungeon, held(STAFF)],
+            // Out by the Magic door: run clear of a demon, eat or drop what the door would not be safe with, open it.
+            flee('door-run', [DOOR_STAND.x, DOOR_STAND.z], demonOnMe, { tol: 1, skip: 4 }),
+            eat('door-eat', '^(Shark|Swordfish)$', [hurt, v => extras(v).some(e => isFood(e.item.slice(1, -1)))]),
+            raw(c =>
+                phase(items, v => ({ drop: extras(v) }), {
+                    name: 'door-trim',
+                    when: staged(c, v => extras(v).length > 0),
+                }),
+            ),
+            // Opted into the Wilderness: the door lands there while the phase still runs.
+            raw(c =>
+                locOp(
+                    'magic-door',
+                    '^Magic door$',
+                    '^Open$',
+                    { ...DOOR },
+                    staged(c, v => extras(v).length === 0),
+                    {},
+                    { wilderness: true, minFood: 1 },
+                ),
+            ),
+        ),
         stage(
             inDungeon,
             // A Greater demon on the bot: running outpaces it, and fighting one unarmed costs a pack of food. The approaches keep clear
@@ -140,7 +186,7 @@ export default questSteps(ID, {
                     p: {
                         waypoints: [
                             { x: 2848, z: 9752 },
-                            { x: 2850, z: 9741 },
+                            { x: 2850, z: 9743 },
                         ],
                     },
                 },
