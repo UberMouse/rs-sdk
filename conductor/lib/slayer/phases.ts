@@ -91,6 +91,7 @@ import {
     ZANARIS_EXIT,
     bankHasFood,
     MASTER_BANK,
+    MELEE,
 } from './rules';
 
 /** The way into and out of the Slayer Tower's Morytania, in the order they are picked (see spots.ts TOWER_SPOTS). */
@@ -210,6 +211,7 @@ function keyPhases(r: SlayerRules): Phase[] {
             v => ({
                 target: 'Jailer',
                 skill: trainSkill(v),
+                thenSkills: [...MELEE],
                 allowMaxed: true,
                 food: FOOD,
                 eatBelow: 0.5,
@@ -450,6 +452,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                 return {
                     target: s.target,
                     skill: trainSkill(v),
+                    thenSkills: [...MELEE],
                     allowMaxed: true,
                     food: FOOD,
                     eatBelow: 0.5,
@@ -909,6 +912,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
         return {
             target: s.target,
             skill: trainSkill(v),
+            thenSkills: [...MELEE],
             ...slayerLoot(s.key, v.level('Herblore')),
             allowMaxed: true,
             food: FOOD,

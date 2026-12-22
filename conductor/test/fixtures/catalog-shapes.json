@@ -273,6 +273,14 @@
                 "type": "string",
                 "enum": ["Attack", "Strength", "Defence", "Ranged", "Magic"]
             },
+            "thenSkills": {
+                "default": [],
+                "type": "array",
+                "items": {
+                    "type": "string",
+                    "enum": ["Attack", "Strength", "Defence"]
+                }
+            },
             "allowMaxed": {
                 "type": "boolean"
             },

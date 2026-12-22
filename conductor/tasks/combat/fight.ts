@@ -13,6 +13,7 @@ import { returnToAreaStep, walkToArea } from '../../lib/area';
 import { attackers, isLevelUp } from '../../lib/interrupts';
 import { COMBAT_SPELLS, STAFF_RUNES } from '../../lib/spells';
 import { type Outcome, type Step } from '../../lib/task';
+import { MAX_XP } from '../../lib/xp';
 import { countItems, exactName, findSkill, totalXp } from '../../lib/util';
 import { wantsToEat } from '../../lib/eat-step';
 import {
@@ -50,6 +51,12 @@ import {
 } from './targets';
 import { prayerChoice } from './choices';
 import { judgeAttack, noteAttack, passedOverLine, withoutRefused } from './refusals';
+
+/** The skill the fight trains now: `skill`, or once it is 99 the first of `thenSkills` that is not. */
+export function skillNow(s: BotWorldState, p: Pick<CombatParams, 'skill' | 'thenSkills'>): CombatParams['skill'] {
+    const maxed = (name: string) => (findSkill(s, name)?.experience ?? 0) >= MAX_XP;
+    return maxed(p.skill) ? (p.thenSkills.find(n => !maxed(n)) ?? p.skill) : p.skill;
+}
 
 /**
  * The style that trains `skill`, preferring one that trains only it (not a controlled style). Ranged takes Rapid:
@@ -371,7 +378,7 @@ export const returnToArea: Step<CombatParams, CombatMemory> = {
 
 /** A `wilderness` fight whose combat XP has not moved for STALL_TICKS: walk to the area's centre (see STALL_TICKS). */
 function* breakStall(ctx: Ctx, state: BotWorldState): Op<void> {
-    const xp = findSkill(state, ctx.params.skill)?.experience ?? 0;
+    const xp = findSkill(state, skillNow(state, ctx.params))?.experience ?? 0;
     const mark = ctx.memory.xpMark;
     if (!mark || mark.xp !== xp || state.tick - mark.tick > STALL_MARK_STALE_TICKS) {
         ctx.memory.xpMark = { xp, tick: state.tick };
@@ -380,6 +387,8 @@ function* breakStall(ctx: Ctx, state: BotWorldState): Op<void> {
     if (state.tick - mark.tick < STALL_TICKS) return;
     ctx.memory.xpMark = { xp, tick: state.tick };
     const { area } = ctx.params;
-    yield* log(`no ${ctx.params.skill} XP for ${STALL_TICKS} ticks in a fight: stepping back to (${area.x},${area.z})`);
+    yield* log(
+        `no ${skillNow(state, ctx.params)} XP for ${STALL_TICKS} ticks in a fight: stepping back to (${area.x},${area.z})`,
+    );
     yield* withoutReattack(ctx.params, walkTo(ctx, area.x, area.z, 2, { reserveTicks: FIGHT_SLICE_TICKS }));
 }

@@ -1,3 +1,4 @@
+import { MAX_XP } from '../../lib/xp';
 import { describe, expect, test } from 'bun:test';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import type { Op } from '../../core/op';
@@ -730,6 +731,23 @@ describe('combat: guards mid-fight', () => {
 });
 
 describe('combat: style and equipment', () => {
+    test('a skill at 99 is left for the next of `thenSkills` that is not, and is kept when all are', async () => {
+        const params = { ...PARAMS, skill: 'Attack', allowMaxed: true, thenSkills: ['Strength', 'Attack', 'Defence'] };
+        const styled = (attack: number, strength: number) => {
+            const w = coop.skill('Attack', 99, attack).skill('Strength', 99, strength).skill('Defence', 99, MAX_XP);
+            return simulate(combat, {
+                params,
+                timeline: kill(w, 20, 8, x => x.combatStyle(1)).map((s, i) =>
+                    i === 1 ? world(s).combatStyle(1).build() : s,
+                ),
+                stops: xp(25),
+            });
+        };
+        expect((await styled(MAX_XP, 900_000)).sends[0]).toBe('combat style Kick');
+        expect((await styled(900_000, 900_000)).sends[0]).toBe(ATTACK);
+        expect((await styled(MAX_XP, MAX_XP)).sends[0]).toBe(ATTACK);
+    });
+
     test('sets the style that trains the skill before fighting', async () => {
         const r = await simulate(combat, {
             params: { ...PARAMS, skill: 'Strength' },

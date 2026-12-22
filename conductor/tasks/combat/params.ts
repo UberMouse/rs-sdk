@@ -266,6 +266,12 @@ export const Params = z
             .enum(SKILLS)
             .default('Attack')
             .describe('The skill to train. Attack, Strength and Defence pick the melee style that trains it.'),
+        thenSkills: z
+            .array(z.enum(['Attack', 'Strength', 'Defence']))
+            .default([])
+            .describe(
+                'Melee skills trained in turn once `skill` is 99: the style changes between two kills, the first of these below 99.',
+            ),
         allowMaxed: z
             .boolean()
             .optional()

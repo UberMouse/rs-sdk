@@ -112,6 +112,7 @@ import {
     returnToArea,
     setFightTarget,
     settleKill,
+    skillNow,
     styleFor,
     taskCompleted,
     taskOver,
@@ -402,7 +403,8 @@ export default defineTask({
         if (p.skill === 'Ranged' && (!p.weapon || !p.ammo)) return 'Ranged needs `weapon` (a bow) and `ammo`';
         if (p.skill !== 'Magic' && !p.allowMaxed) {
             const xp = findSkill(s, p.skill)?.experience ?? 0;
-            if (xp >= MAX_XP) return `${p.skill} is level 99; pick an unmaxed skill (allowMaxed: true to override)`;
+            if (xp >= MAX_XP && skillNow(s, p) === p.skill)
+                return `${p.skill} is level 99; pick an unmaxed skill (allowMaxed: true to override)`;
         }
         if (p.skill === 'Magic') {
             const refusal = refuseSpell(s, p);
@@ -524,14 +526,14 @@ export default defineTask({
                 // A manual cast ignores the combat style.
                 if (ctx.params.skill === 'Magic') return false;
                 const s = ctx.state();
-                const style = styleFor(s, ctx.params.skill);
+                const style = styleFor(s, skillNow(s, ctx.params));
                 // No style for `skill` (wrong weapon, or a style list not loaded yet) also runs the step.
                 return style ? s.combatStyle?.currentStyle !== style.index : !!s.combatStyle;
             },
             *run(ctx) {
                 const s = ctx.state();
                 const cs = s.combatStyle;
-                const style = styleFor(s, ctx.params.skill);
+                const style = styleFor(s, skillNow(s, ctx.params));
                 if (!style) {
                     if (cs?.known && cs.styles.length > 0)
                         return {
@@ -557,7 +559,7 @@ export default defineTask({
                       )
                     : null;
                 if (set?.kind === 'met') {
-                    yield* log(`combat style ${style.name} (${style.type}) for ${ctx.params.skill}`);
+                    yield* log(`combat style ${style.name} (${style.type}) for ${skillNow(s, ctx.params)}`);
                 } else {
                     return STYLE_FAILS.missWith(
                         ctx,
