@@ -2,12 +2,14 @@ import { z } from 'zod/v4';
 import type { BotWorldState, GroundItem, InventoryItem, NearbyPlayer } from '../../sdk/types';
 import { EAT_ATTEMPT_TICKS, eat } from '../actions/eat';
 import { pickup } from '../actions/pickup';
+import { prayerActive, prayerIndex, setPrayer } from '../actions/prayer';
 import { timedOutAdvancing, walkTo } from '../actions/walk';
 import { log, type Op, type Outcome, send, ticks, wait } from '../core/op';
 import { findFood, foodCount, isFood, recentlyHit, type TaskGuard } from '../lib/interrupts';
+import { FLICK_PRAYERS } from '../lib/prayer-flick';
 import { failStreak } from '../lib/streak';
 import { defineTask, type TaskContext } from '../lib/task';
-import { chebyshev, TICK_MS } from '../lib/util';
+import { chebyshev, countItems, exactName, TICK_MS } from '../lib/util';
 import { isInWilderness, wildernessLevel } from '../lib/wilderness';
 import { BURY_OPTION } from './combat/loot';
 import { BURY_FAILS, BURY_WAIT_TICKS } from './combat/params';
@@ -17,7 +19,9 @@ const SEEN_REACH = 14;
 /** Farther than this the walk op routes there (doors, gates); nearer, a plain walk click. */
 const LONG_WALK = 40;
 /** Game ticks a taken spawn is left alone: its longest respawn, so the next bone there is the map's own. */
-export const RESPAWN_TICKS = { Bones: 99, 'Big bones': 49 } as const;
+export const RESPAWN_TICKS = { Bones: 99, 'Big bones': 49, 'White berries': 10 } as const;
+/** Tiles from a spawn at which `protect` is switched on: past a red dragon's wander (10), hunt (4) and size (4). */
+export const PROTECT_REACH = 20;
 /**
  * Ticks a tile another player stood on is left alone: a dropped item shows to others 100 ticks after it is made and
  * is gone at 300 (drop.rs2), with slack.
@@ -29,6 +33,7 @@ const DIRTY_RENEW_TICKS = 25;
 const ATTACKER_REACH = 14;
 /** Ticks with nothing to take anywhere on the route before the run fails. */
 const NOTHING_GIVE_UP_TICKS = 500;
+const NO_PRAYER = 'With `protect`: no prayer points left, or the Prayer level is too low.';
 /** The `combat_controls` Auto retaliate buttons (`player_controls.rs2`). */
 const RETALIATE_ON = 150;
 const RETALIATE_OFF = 151;
@@ -56,11 +61,17 @@ export const LEAVE_HP_FRACTION = 0.6;
 export const MIN_HITPOINTS = 50;
 
 const BONES = ['Bones', 'Big bones'] as const;
+/** What a route's spawns may hold: the bones are buried, the rest is kept. */
+const ITEMS = [...BONES, 'White berries'] as const;
 
 const Spawn = z.object({
     x: z.number().int().describe('World x of the spawn tile.'),
     z: z.number().int().describe('World z of the spawn tile.'),
-    item: z.enum(BONES).describe('What the map spawns on this tile; only it is taken there.'),
+    item: z
+        .enum(ITEMS)
+        .describe(
+            'What the map spawns on this tile; only it is taken there. Bones are buried, White berries are kept.',
+        ),
 });
 
 const Params = z.object({
@@ -75,6 +86,26 @@ const Params = z.object({
         })
         .describe(
             'A tile outside the Wilderness, walked to when the run ends inside it, whatever ended it (not after a death).',
+        ),
+    count: z
+        .number()
+        .int()
+        .positive()
+        .optional()
+        .describe(
+            'For a route with something kept: end done `stocked` once the pack holds this many of it, or is full. Without it the run has no success of its own.',
+        ),
+    protect: z
+        .enum(FLICK_PRAYERS)
+        .optional()
+        .describe(
+            `A protection prayer switched on once within ${PROTECT_REACH} tiles of a route spawn and off after the walk out. It is not flicked, so it drains points.`,
+        ),
+    atRisk: z
+        .array(z.string().min(1))
+        .default([])
+        .describe(
+            'Items, by whole name, that may be worn or held besides food and what the route takes. A death drops all but the three most valuable things carried.',
         ),
 });
 
@@ -99,6 +130,11 @@ type Ctx = TaskContext<P, Memory>;
 const tileKey = (tx: number, tz: number) => `${tx},${tz}`;
 const isBone = (i: { name: string }) => (BONES as readonly string[]).includes(i.name);
 const bone = (s: BotWorldState): InventoryItem | undefined => s.inventory.find(isBone);
+/** How many of the route's kept (unburied) items the pack holds. */
+const kept = (s: BotWorldState, route: P['route']) =>
+    [...new Set(route.map(r => r.item))]
+        .filter(name => !isBone({ name }))
+        .reduce((n, name) => n + countItems(s, exactName(name)), 0);
 const pos = (s: BotWorldState) => ({ x: s.player!.worldX, z: s.player!.worldZ });
 const inWilderness = (s: BotWorldState) =>
     !!s.player && isInWilderness(s.player.level, s.player.worldX, s.player.worldZ);
@@ -189,6 +225,35 @@ const attackedGuard: TaskGuard = {
     },
 };
 
+const nearSpawn = (s: BotWorldState, route: P['route']) =>
+    !!s.player && route.some(spawn => chebyshev(pos(s), spawn) <= PROTECT_REACH);
+
+function* protectOff(ctx: Ctx): Op<void> {
+    const { protect } = ctx.params;
+    if (!protect || !prayerActive(ctx.state(), prayerIndex(protect)!)) return;
+    const off = yield* setPrayer(ctx, protect, false);
+    if (!off.ok) yield* log(`could not switch ${protect} off: ${off.message}`);
+}
+
+/** Switches `protect` on near the spawns (a guard, so it also applies during the walk in). */
+function protectGuard(p: P, protect: string): TaskGuard {
+    const index = prayerIndex(protect)!;
+    return {
+        name: 'protect',
+        policy: 'suspend',
+        outcomes: { 'no-prayer': NO_PRAYER },
+        episode: () => ({}),
+        when: s => !prayerActive(s, index) && nearSpawn(s, p.route) && !s.dialog.isOpen && !s.interface.isOpen,
+        *run(_fired, run) {
+            const r = yield* setPrayer(run, protect, true);
+            if (r.ok) return;
+            if (r.reason === 'level' || r.reason === 'no-points') return { fail: r.message, code: 'no-prayer' };
+            yield* log(`could not switch ${protect} on: ${r.message}`);
+            yield* ticks(1);
+        },
+    };
+}
+
 /** Walks out of the Wilderness in short legs, eating between them (in `onEnd` no guard does). */
 function* leave(ctx: Ctx): Op<void> {
     const to = ctx.params.leaveTo;
@@ -200,6 +265,8 @@ function* leave(ctx: Ctx): Op<void> {
         const food = s.player!.hp < s.player!.maxHp * LEAVE_EAT_FRACTION ? findFood(s) : undefined;
         if (food) yield* eat(ctx, food, EAT_ATTEMPT_TICKS);
         const before = chebyshev(pos(ctx.state()), to);
+        // Past the dragon the prayer only drains.
+        if (ctx.params.protect && !nearSpawn(ctx.state(), ctx.params.route)) yield* protectOff(ctx);
         const walked = yield* walkTo(ctx, to.x, to.z, 3, { maxTicks: LEAVE_LEG_TICKS });
         if (walked.ok || timedOutAdvancing(walked, before, chebyshev(pos(ctx.state()), to))) continue;
         why = walked.message;
@@ -240,28 +307,31 @@ function* approach(ctx: Ctx, to: { x: number; z: number }): Op<void> {
 export default defineTask({
     name: 'bone-route',
     description:
-        'Picks up and buries bones from map spawns along a route, over and over, for Prayer. ' +
-        'One bone at a time: take it, bury it, run to the next tile; a tile with nothing to take is passed over. ' +
+        'Picks up bones (buried, for Prayer) or White berries (kept) from map spawns along a route, over and over. ' +
+        'Take one, bury a bone, run to the next tile; a tile with nothing to take is passed over. ' +
         "Only a map spawn is taken (another player's drop ends Iron Man status): the tile must hold exactly one of its own bone, " +
         'must not have been emptied (by the run, or seen empty) within its respawn time, ' +
         `and must not have had a player beside it for ${DIRTY_TICKS} ticks (what a run has seen, not the next one). ` +
         'It works in the Wilderness with auto-retaliate off (restored at the end) and ignores monsters; food held is eaten at low HP, on the way out too. ' +
-        'It has no success of its own: end it with `--until` or a plan. A hit with a skulled player in range makes it leave. ' +
+        'Without `count` it has no success of its own: end it with `--until` or a plan. A hit with a skulled player in range makes it leave. ' +
         'However it ends it walks to `leaveTo`.',
     rules: [
-        'Nothing worn, and nothing in the pack but food and bones: a death would drop it.',
+        'Nothing worn, and nothing in the pack but food and what the route takes, except `atRisk`: a death would drop it.',
         'The inventory needs a free slot.',
         `Refused below ${MIN_HITPOINTS} maximum HP.`,
         `With no food held it ends done \`low-hp\` below ${LEAVE_HP_FRACTION * 100}% HP.`,
     ],
     spots: [
         'Wilderness Bone Yard (level 26-29, x 3209-3280 z 3724-3749): 6 Big bones and 34 Bones spawns; plan `bone-yard-prayer` holds the route.',
+        'White berries (Wilderness level 37, by a Red dragon): spawns (3214,3809) and (3218,3814), respawn 10 ticks; `protect` Protect from Magic. Plan `goutweed-potions` uses it.',
     ],
     params: Params,
     outcomes: {
         'no-bones': `No spawn on the route had a bone to take for ${NOTHING_GIVE_UP_TICKS} ticks.`,
         'low-hp': 'HP was low with no food held.',
         attacked: 'A hit landed while a skulled player in range of the bot was near.',
+        stocked: '`count` of the kept items are held, or the pack is full.',
+        'no-prayer': NO_PRAYER,
     },
     memory: (): Memory => ({
         at: 0,
@@ -272,6 +342,7 @@ export default defineTask({
         retaliateWasOn: false,
         leftBehind: null,
     }),
+    guardsFor: p => (p.protect ? [protectGuard(p, p.protect)] : []),
     guards: [attackedGuard, watchGuard],
     stepTimeoutMs: STEP_TIMEOUT_MS,
     silent: [NOTHING_GIVE_UP_TICKS, BURY_FAILS, RETALIATE_FAILS],
@@ -285,15 +356,23 @@ export default defineTask({
         const s = ctx.state();
         if ((s.player?.maxHp ?? 0) < MIN_HITPOINTS)
             return `needs ${MIN_HITPOINTS} Hitpoints (the skeletons hit up to 5 a tick), bot has ${s.player?.maxHp}`;
-        const valuable = [...s.equipment, ...s.inventory.filter(i => !isFood(i) && !isBone(i))];
+        const route = ctx.params.route.map(r => r.item as string);
+        const risked = ctx.params.atRisk.map(n => n.toLowerCase());
+        const valuable = [
+            ...s.equipment,
+            ...s.inventory.filter(i => !isFood(i) && !isBone(i) && !route.includes(i.name)),
+        ].filter(i => !risked.includes(i.name.toLowerCase()));
         if (valuable.length) return `would take ${valuable.map(i => i.name).join(', ')} into the Wilderness`;
-        if (ctx.inventoryFull()) return 'the inventory is full: a bone needs a free slot';
+        // A full pack of the kept item is the run done (a restart in the Wilderness walks out).
+        if (ctx.inventoryFull() && !(ctx.params.count !== undefined && kept(s, ctx.params.route) > 0))
+            return 'the inventory is full: a bone needs a free slot';
         return null;
     },
 
     // The walk out takes far longer than cleanup should: it is here so that a stop or a failure gets it too.
     *onEnd(ctx) {
         yield* leave(ctx);
+        yield* protectOff(ctx);
         if (ctx.memory.retaliateWasOn) {
             yield* send({ type: 'clickComponent', componentId: RETALIATE_ON, reason: 'auto retaliate on' });
             yield* ticks(1);
@@ -322,6 +401,19 @@ export default defineTask({
             run(ctx) {
                 const p = ctx.state().player;
                 ctx.memory.leaving = { done: `HP ${p?.hp}/${p?.maxHp} with no food`, code: 'low-hp' };
+                return undefined;
+            },
+        },
+        {
+            name: 'stocked',
+            when: ctx => {
+                const { count, route } = ctx.params;
+                if (count === undefined) return false;
+                const held = kept(ctx.state(), route);
+                return held >= count || (held > 0 && ctx.inventoryFull() && !bone(ctx.state()));
+            },
+            run(ctx) {
+                ctx.memory.leaving = { done: `holding ${kept(ctx.state(), ctx.params.route)} kept`, code: 'stocked' };
                 return undefined;
             },
         },

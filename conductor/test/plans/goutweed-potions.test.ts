@@ -1,6 +1,7 @@
 // The goutweed-potions plan's choice of leg from what the bank, the pack and the position hold.
 import { describe, expect, test } from 'bun:test';
 import type { PlanView } from '../../lib/plan';
+import type { TaskResult } from '../../lib/task';
 import { xpForLevel } from '../../lib/xp';
 import plan from '../../plans/goutweed-potions';
 import beforeSlayer, { leftToSlayer, SLAYER_HERB_XP } from '../../plans/goutweed-potions-slayer';
@@ -76,6 +77,7 @@ function view({
                 combat: { inCombat: attacked, lastDamageTick: attacked ? 100 : -1 },
             },
             nearbyNpcs: [],
+            equipment: [],
             nearbyPlayers: [],
         },
         inv: (n: string) => held[n] ?? 0,
@@ -383,7 +385,7 @@ describe("goutweed-potions: Slayer's drops", () => {
     });
 
     test('a leaf without its drop counts for nothing and is not waited for', () => {
-        expect(next(view({ ...near, bank: { Tarromin: 100, Marrentill: 138, Cadantine: 20 } }))).toBe('restock');
+        expect(next(view({ ...near, bank: { Tarromin: 100, Marrentill: 138 } }))).toBe('restock');
     });
 });
 
@@ -405,5 +407,84 @@ describe('goutweed-potions-slayer: stops where the drops take over', () => {
         expect(leftToSlayer(slayer(view({ level: 97, xp: goal, at: DRAGON_ROOM }), 1))).toBe(true);
         expect(leftToSlayer(slayer(view({ level: 83, xp: goal - 1 }), 1))).toBe(false);
         expect(leftToSlayer(slayer(view({ level: 83, xp: goal - 1 }), 2))).toBe(true);
+    });
+});
+
+const wearing = (v: PlanView, ...names: string[]) => {
+    (v.state as { equipment: unknown }).equipment = names.map(name => ({ name }));
+    return v;
+};
+const cadantines = (cadantine: number) => ({ Cadantine: cadantine, 'Vial of water': 9 });
+
+describe('goutweed-potions: White berries', () => {
+    test('cadantine short of 22 waits; 22 at Super defence level takes the food kit', () => {
+        expect(next(view({ level: 72, bank: cadantines(21) }))).toBe('restock');
+        expect(next(view({ level: 72, bank: cadantines(22) }))).toBe('berry-kit');
+        expect(next(view({ level: 65, bank: cadantines(40) }))).toBe('restock');
+        expect(next(view({ level: 72, bank: { ...cadantines(22), 'White berries': 22 } }))).toBe('batch-berries');
+    });
+
+    test('once finishing, 6 cadantine pay for the trip and count towards 99; 5 do not', () => {
+        const xp = xpForLevel(99) - 20_000;
+        expect(next(view({ level: 98, xp, bank: cadantines(6) }))).toBe('berry-kit');
+        expect(next(view({ level: 98, xp, bank: cadantines(5) }))).toBe('restock');
+    });
+
+    test('after the kit goes picking; in the Wilderness picks whatever else is due; out of it walks on to Edgeville', () => {
+        const held = { Swordfish: 8 };
+        expect(next(view({ level: 72, bank: cadantines(22), held, last: { phase: 'berry-kit' } }))).toBe('berries');
+        expect(next(view({ level: 72, at: { x: 3214, z: 3809 }, held, magicOn: true }))).toBe('berries');
+        expect(next(view({ level: 72, at: { x: 3101, z: 3519 }, held: { 'White berries': 20 } }))).toBe('berries-out');
+        expect(next(view({ level: 72, at: { x: 3094, z: 3494 }, held: { 'White berries': 20 } }))).toBe('stash');
+    });
+
+    const picking = plan.phases.find(p => p.name === 'berries')!;
+    const params = picking.params as (v: PlanView) => { count: number; atRisk: string[] };
+    const SPAWN = { x: 3214, z: 3809 };
+
+    test('picks as many as the cadantine lacks, and once finishing no more than 99 takes', () => {
+        const bank = { Cadantine: 16, 'White berries': 3 };
+        expect(params(view({ level: 72, bank, held: { 'White berries': 2 } })).count).toBe(13);
+        const xp = xpForLevel(99) - 20_000;
+        expect(params(view({ level: 98, xp, bank: cadantines(20) })).count).toBe(6);
+    });
+
+    test('a restart among the spawns, the bank unseen, fills the pack', () => {
+        const held = { 'White berries': 5, Swordfish: 3 };
+        expect(params(view({ level: 72, at: SPAWN, bank: null, held })).count).toBe(25);
+    });
+
+    test('Slayer gear comes off and is banked before the trip; only the staff goes along', () => {
+        const bank = cadantines(22);
+        expect(next(wearing(view({ level: 72, bank }), 'Staff of air', 'Rune platebody'))).toBe('berry-strip');
+        expect(next(view({ level: 72, bank, held: { 'Rune platebody': 1 } }))).toBe('stash');
+        const ready = wearing(view({ level: 72, bank }), 'Staff of air');
+        expect(next(ready)).toBe('berry-kit');
+        expect(params(ready).atRisk).toEqual(['Staff of air']);
+        // already out there: nothing worn may refuse the way out
+        const out = wearing(view({ level: 72, at: SPAWN }), 'Staff of air', 'Rune platebody');
+        expect(params(out).atRisk).toEqual(['Staff of air', 'Rune platebody']);
+    });
+
+    test('unidentified herbs in the bank are cleaned before the trip is judged', () => {
+        expect(next(view({ level: 97, bank: { Herb: 40, ...cadantines(22) } }))).toBe('grimy');
+    });
+
+    test('a restart in the Wilderness without prayer points still walks out', () => {
+        const need = Object.entries(plan.requires!).find(([k]) => k.startsWith('prayer points'))![1];
+        expect(need(view({ at: SPAWN, prayerPoints: 0 }))).toBe(true);
+        expect(need(view({ prayerPoints: 0 }))).toBe(false);
+    });
+
+    test('does without berries after two trips that brought none, before the plan limit ends it', () => {
+        const ended = (status: string, got: number) =>
+            picking.counts!({ status, inventoryDelta: { 'White berries': got } } as unknown as TaskResult, view());
+        expect(ended('failed', 0)).toEqual(['no-berries']);
+        expect(ended('failed', 4)).toEqual([]);
+        expect(ended('done', 20)).toEqual([]);
+        expect(picking.maxFails).toBeGreaterThan(2);
+        const bank = cadantines(22);
+        expect(next(view({ level: 72, bank, counted: { 'no-berries': 1 } }))).toBe('berry-kit');
+        expect(next(view({ level: 72, bank, counted: { 'no-berries': 2 } }))).toBe('restock');
     });
 });

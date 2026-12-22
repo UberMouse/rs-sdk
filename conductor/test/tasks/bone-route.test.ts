@@ -297,3 +297,79 @@ describe('bone-route: the Wilderness', () => {
         expect(r.result.reason).toContain('3 clicks to turn auto retaliate off in a row failed');
     });
 });
+
+const prays = (action: BotAction, state: BotWorldState): Effect | undefined => {
+    if (action.type === 'togglePrayer') {
+        const on = !state.prayers.activePrayers[action.prayerIndex];
+        return s => {
+            const activePrayers = [...s.prayers.activePrayers];
+            activePrayers[action.prayerIndex] = on;
+            return { ...s, prayers: { ...s.prayers, activePrayers } };
+        };
+    }
+    // A take adds one more berry to the pack; the fixture's `inv` would replace those held.
+    if (action.type === 'pickupItem') {
+        const item = state.groundItems.find(g => g.x === action.x && g.z === action.z && g.id === action.itemId);
+        if (!item) return undefined;
+        let held: number | null = null;
+        return s => {
+            held ??= s.inventory.length;
+            const groundItems = s.groundItems.filter(g => !(g.x === item.x && g.z === item.z));
+            if (s.inventory.length > held) return { ...s, groundItems };
+            const one = world().inv('White berries', 1, { id: 239 }).build().inventory[0]!;
+            return { ...s, groundItems, inventory: [...s.inventory, { ...one, slot: s.inventory.length }] };
+        };
+    }
+    return game(action, state);
+};
+describe('bone-route: kept items and protection', () => {
+    const A = { x: 3214, z: 3809, item: 'White berries' as const };
+    const B = { x: 3218, z: 3814, item: 'White berries' as const };
+    const berry = {
+        route: [A, B],
+        leaveTo: { x: 3214, z: 3515 },
+        count: 2,
+        protect: 'Protect from Magic' as const,
+        atRisk: ['Staff of air'],
+    };
+    const there = world()
+        .player({ at: A, hp: 99, maxHp: 99 })
+        .autoRetaliate(false)
+        .equipment({ name: 'Staff of air', id: 1381 });
+    const praying = () => {
+        const s = there.build();
+        return world({ ...s, prayers: { activePrayers: Array(15).fill(false), prayerPoints: 99, prayerLevel: 99 } });
+    };
+    const stocked = praying()
+        .ground('White berries', A.x, A.z, 1, { id: 239 })
+        .ground('White berries', B.x, B.z, 1, { id: 239 });
+    const go = (w: World, params: unknown = berry, ticks = OUT + 200) =>
+        simulate(boneRoute, {
+            params,
+            timeline: w.series(1),
+            react: walking(prays),
+            stops: [{ kind: 'ticks', ticks }],
+        });
+
+    test('prays, keeps the berries, ends stocked and walks out with the prayer off', async () => {
+        const r = await go(stocked);
+        expect(r.result).toMatchObject({ status: 'done', code: 'stocked' });
+        expect(takes(r.sends)).toEqual(['take White berries', 'take White berries']);
+        expect(r.sends.filter(s => s.startsWith('bury'))).toEqual([]);
+        const toggles = r.sends.filter(s => s.startsWith('togglePrayer') || s.includes('Protect'));
+        expect(toggles.length).toBe(2);
+        expect(r.driver.state().player!.worldZ).toBeLessThan(3520);
+    });
+
+    test('a full pack of berries is done, on a restart too', async () => {
+        let full = praying();
+        full = full.inv('White berries', 28, { id: 239 });
+        const r = await go(full, { ...berry, count: 40 });
+        expect(r.result).toMatchObject({ status: 'done', code: 'stocked' });
+    });
+
+    test('refuses what is worn or held unless it is named at risk', async () => {
+        const r = await go(stocked, { ...berry, atRisk: [] });
+        expect(r.result.reason).toContain('would take Staff of air into the Wilderness');
+    });
+});

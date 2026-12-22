@@ -3,6 +3,7 @@ import type { BotWorldState } from '../../../sdk/types';
 import { TimelineDriver } from '../../core/drivers/timeline';
 import { bankOpenParams, bankOpenStopped, newAccountBank, onTutorialIsland, openRouteBank } from '../../lib/route-bank';
 import type { StopCondition } from '../../lib/stop';
+import type { TaskResult } from '../../lib/task';
 import bank from '../../tasks/bank';
 import { bankReact } from '../react';
 import { simulate, type Simulation } from '../simulate';
@@ -209,6 +210,48 @@ describe('openRouteBank', () => {
         });
         expect(opens).toBe(1);
         expect(opened).toMatchObject({ status: 'failed', reason: expect.stringContaining('died') });
+    });
+
+    describe('restarted in the Wilderness', () => {
+        const wild = world().player({ at: { x: 3214, z: 3809 } });
+        const restart = async (after: BotWorldState, status: 'done' | 'failed' = 'done') => {
+            let at = wild.build();
+            let opens = 0;
+            const opened = await openRouteBank({
+                state: () => at,
+                stops: [],
+                leaveWilderness: async () => {
+                    at = after;
+                    return { status, reason: 'no way on' } as TaskResult;
+                },
+                run: async (params, stops, observe) => {
+                    opens++;
+                    const driver = new Watched([at], { react: bankReact(BANKED) }, observe);
+                    return (await simulate(bank, { params, driver, stops })).result;
+                },
+            });
+            return { opened, opens };
+        };
+
+        test('the bot is walked out, and then the bank is read', async () => {
+            const { opened } = await restart(atBooth.build());
+            expect('bank' in opened && opened.bank.get('Coins')).toBe(500);
+        });
+
+        test('a way out that failed, or a death on it, stops the route without opening the bank', async () => {
+            const stuck = await restart(wild.build(), 'failed');
+            expect(stuck).toMatchObject({
+                opens: 0,
+                opened: { status: 'failed', reason: 'bank open: way out of the Wilderness: no way on' },
+            });
+            const calm = atBooth.build();
+            const respawned = { ...calm, player: { ...calm.player!, lifeId: (calm.player!.lifeId ?? 0) + 1 } };
+            const died = await restart(respawned);
+            expect(died).toMatchObject({
+                opens: 0,
+                opened: { status: 'failed', reason: expect.stringContaining('died') },
+            });
+        });
     });
 
     test("the bank trip gets the route's ticks stops only", async () => {

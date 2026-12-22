@@ -11,6 +11,7 @@ import { PREFLIGHT_REASON } from './engine';
 import { RESUME, type RouteResult, type RouteStatus } from './route';
 import { describeStop, type StopCondition } from './stop';
 import type { TaskResult, TaskStatus } from './task';
+import { isInWilderness } from './wilderness';
 import { type TickRate, tickRateFields } from './tick-rate';
 
 /** Tutorial Island's surface and, 6400 tiles north, its mine. A brand-new account starts there. */
@@ -64,7 +65,8 @@ export type RouteBankOpen =
  * unless it failed for want of a bank within reach (Karamja, mid Troll Stronghold): the legs there may well need none,
  * and the route reads it again before a later leg that does (RouteDeps.openBank). A run refused because the bot is
  * under attack (a restart mid-fight) is followed by `escape`, lib/epilogue.ts live, and tried once more: still
- * attacked, or dead on the way, the route stops.
+ * attacked, or dead on the way, the route stops. A bot restarted in the Wilderness, where the `bank` task ends at once,
+ * is walked out first (`leaveWilderness`).
  */
 export async function openRouteBank(o: {
     state(): BotWorldState | null;
@@ -73,6 +75,8 @@ export async function openRouteBank(o: {
     run(params: unknown, stops: StopCondition[], observe: (s: BotWorldState) => void): Promise<TaskResult>;
     /** Deal with the attacker or get out of its reach, using what the pack holds. */
     escape?(refused: TaskResult): Promise<unknown>;
+    /** Walk out of the Wilderness, whatever the pack holds. */
+    leaveWilderness?(): Promise<TaskResult>;
     /** The process is being killed: nothing more is started. */
     stopping?(): boolean;
 }): Promise<RouteBankOpen> {
@@ -83,6 +87,19 @@ export async function openRouteBank(o: {
             o.stops.filter(c => c.kind === 'ticks'),
             s => void memory.observe(s),
         );
+    const start = o.state()?.player;
+    if (start && o.leaveWilderness && isInWilderness(start.level, start.worldX, start.worldZ)) {
+        const left = await o.leaveWilderness();
+        const now = o.state()?.player;
+        if (now && (now.isDead || now.lifeId !== start.lifeId))
+            return { status: 'failed', reason: 'bank open: the bot died walking out of the Wilderness', result: left };
+        if (left.status !== 'done')
+            return {
+                status: left.status,
+                reason: `bank open: way out of the Wilderness: ${left.reason}`,
+                result: left,
+            };
+    }
     let result = await open();
     if (result.code === 'under-attack' && o.escape) {
         const life = o.state()?.player?.lifeId;

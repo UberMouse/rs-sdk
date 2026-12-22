@@ -5,7 +5,9 @@
 // Chocolate (Energy potion, harralander: the Tree Gnome Stronghold grocers) and Eye of newt (Jatix). Wine of zamorak
 // (Ranging potion, dwarf weed) is taken with Telekinetic Grab at the Chaos Temple north of Falador. Without Plague City
 // the Vials are empty ones from Jatix filled at the Taverley fountain and Chocolate dust is only used when banked. White
-// berries (cadantine), Limpwurt roots (tarromin) and Unicorn horn dust (marrentill) are only used when banked: Slayer drops them. The next leg is chosen from what the bank, the pack and the position
+// berries (Super defence, cadantine) are picked at the two spawns in Wilderness level 37, in one trip near the end.
+// Limpwurt roots (tarromin) and Unicorn horn dust (marrentill) are only used when banked: Slayer drops them.
+// The next leg is chosen from what the bank, the pack and the position
 // show, so a restart carries on. Water runes are topped up at Betty's in Port Sarim; Law and Fire runes are not bought, so
 // short of them the plan ends at the bank and says so. Marrentill and tarromin past those stay banked.
 //
@@ -24,6 +26,11 @@
 // waiting for GRASS_TRIP (27) and SCALE_TRIP (22) leaves herbs banked but spends the walk once. Near level 99, when the
 // banked herbs could reach it, any shortfall sends the trip. Law runes: 4 a storeroom trip (Trollheim 2, two Falador
 // Teleports), 1 a scale trip, 3 an Ardougne trip, 1 a wine and 1 home from the temple.
+// Measured 2026-12-23 (conductor4w1's save): the berry trip walks, no runes carried. Falador West to the spawns about 320
+// ticks (the walk rounds a wall, up to z 3865, Wilderness level 44), 20 berries in 127, out to Edgeville 225, then about 100
+// back to the bank; no damage taken (the Red dragon never came). It carries food alone and wears the Staff of air alone (a
+// death leaves the three most valuable things, so the staff too): whatever else is worn is banked first.
+// A cadantine brewed instead of herbs stolen is worth about 170 ticks, so a trip pays from about 5. The run ends on the Wilderness's south edge, where `berries-out` takes it on to Edgeville.
 //
 // Stop it with a plan stop (--until, operator stop): a scales run stopped in the dragon room teleports out first. A
 // killed process (SIGINT, SIGTERM, SIGHUP) runs no cleanup: after a kill, restart the plan at once.
@@ -36,10 +43,13 @@ import { findSkill } from '@conductor/lib/util';
 import { px, pz } from '@conductor/plans/lib/view';
 import goutweedPlan, { north } from '@conductor/plans/goutweed';
 import bank from '@conductor/tasks/bank';
+import boneRoute from '@conductor/tasks/bone-route';
+import { isInWilderness } from '@conductor/lib/wilderness';
 import eat from '@conductor/tasks/eat';
 import fill from '@conductor/tasks/fill';
 import { inRoom } from '@conductor/tasks/goutweed';
 import herblore, { cleaning, grinding, HERBS } from '@conductor/tasks/herblore';
+import items from '@conductor/tasks/items';
 import pickup from '@conductor/tasks/pickup';
 import { ITEM_SPAWNS } from '@conductor/lib/item-spawns';
 import prayer from '@conductor/tasks/prayer';
@@ -105,6 +115,23 @@ const NEWT_STOCK = 13;
 /** Banked Vials of water from which a visit is for Eyes of newt alone, which needs no fountain. */
 const VIALS_ENOUGH = 2 * BATCH;
 const COINS = 400;
+// White berries lie beside a Red dragon's ground in Wilderness level 37 (bone-route's spots).
+const BERRY_ROUTE = [
+    { x: 3214, z: 3809, item: 'White berries' as const },
+    { x: 3218, z: 3814, item: 'White berries' as const },
+];
+/** Where the berry run walks out to, and on to: Edgeville bank, from which the walk home does not cross the Wilderness. */
+const BERRY_EXIT = { x: 3094, z: 3494, radius: 3 };
+/** Cadantine lacking berries that pays for the trip before the end, and the fewer that do once finishing. */
+const BERRY_TRIP = 22;
+const BERRY_LAST = 6;
+/** HP of fish the berry trip takes: for the dragon and a player met on the way. */
+const BERRY_HP = 100;
+/** Berry trips that brought nothing (a player, no prayer points) after which the run does without. */
+const NO_BERRIES = 2;
+const STAFF = 'Staff of air';
+/** `items` selector: everything worn but the staff. */
+const NOT_STAFF = `^(?!${STAFF}$)`;
 
 /** A potion: the herb (as `herblore` pairs name it), its banked leaf, secondary, level and XP (brew_potion.struct x25). */
 interface Potion {
@@ -114,6 +141,7 @@ interface Potion {
     level: number;
     xp: number;
 }
+const SUPER_DEFENCE_XP = 3750;
 /** Each secondary's potions, best first. */
 const POTIONS: readonly Potion[] = [
     { herb: 'avantoe', leaf: 'Avantoe', secondary: 'snape', level: 50, xp: 2812 },
@@ -123,15 +151,14 @@ const POTIONS: readonly Potion[] = [
     { herb: 'irit', leaf: 'Irit leaf', secondary: 'newt', level: 45, xp: 2500 },
     { herb: 'guam', leaf: 'Guam leaf', secondary: 'newt', level: 3, xp: 625 },
     { herb: 'harralander', leaf: 'Harralander', secondary: 'chocolate', level: 26, xp: 1687 },
-    // never fetched (NOT_FETCHED): the ones already banked
-    { herb: 'cadantine', leaf: 'Cadantine', secondary: 'berries', level: 66, xp: 3750 },
+    { herb: 'cadantine', leaf: 'Cadantine', secondary: 'berries', level: 66, xp: SUPER_DEFENCE_XP },
     { herb: 'tarromin', leaf: 'Tarromin', secondary: 'roots', level: 12, xp: 1250 },
     { herb: 'marrentill', leaf: 'Marrentill', secondary: 'horn', level: 5, xp: 937 },
     { herb: 'dwarf weed', leaf: 'Dwarf weed', secondary: 'wine', level: 72, xp: 4062 },
 ];
 type Secondary = Potion['secondary'];
-/** Drops only (Slayer's, or Isafdar and the Wilderness): a leaf counts no further than the ones banked. */
-const NOT_FETCHED: readonly Secondary[] = ['berries', 'roots', 'horn'];
+/** Slayer's drops only: a leaf counts no further than the ones banked. */
+const NOT_FETCHED: readonly Secondary[] = ['roots', 'horn'];
 const SECONDARY: Record<Secondary, string> = {
     snape: 'Snape grass',
     scale: 'Dragon scale dust',
@@ -180,9 +207,15 @@ const ardougne = (v: PlanView) =>
 /** Runes for the cast out (2 Law, 2 Water) and the one home (1 of each), and Coins to spend there. */
 const canGoWest = (v: PlanView) =>
     ardougne(v) && have(v, 'Law rune') >= 3 && have(v, 'Water rune') >= 3 && have(v, 'Coins') >= MIN_COINS;
-/** The drops are never fetched, nor Chocolate without Ardougne Teleport: no more leaves than they finish. */
+const noBerries = (v: PlanView) => v.count('no-berries') >= NO_BERRIES;
+/**
+ * The drops are never fetched, nor berries short of a trip's worth, nor Chocolate without Ardougne Teleport: no more
+ * leaves than the banked secondary finishes.
+ */
 const brewableLeaves = (v: PlanView, p: Potion) =>
-    NOT_FETCHED.includes(p.secondary) || (p.secondary === 'chocolate' && !ardougne(v))
+    NOT_FETCHED.includes(p.secondary) ||
+    (p.secondary === 'berries' && (noBerries(v) || deficit(v, 'berries') < BERRY_LAST)) ||
+    (p.secondary === 'chocolate' && !ardougne(v))
         ? Math.min(banked(v, p.leaf), banked(v, SECONDARY[p.secondary]))
         : banked(v, p.leaf);
 /** The Herblore XP held, with what the banked leaves' potions will pay. */
@@ -194,9 +227,25 @@ export const xpInHand = (v: PlanView) => {
 /** The banked leaves' potions reach level 99: from here every shortfall is worth a trip and any batch is brewed. */
 const finishing = (v: PlanView) => xpInHand(v) >= xpForLevel(99);
 const atLeast = (v: PlanView, n: number) => (finishing(v) ? 1 : n);
+/** Picking is worth a trip: `deficit` is 0 or less until the level unlocks Super defence. */
+const berriesDue = (v: PlanView) => !noBerries(v) && deficit(v, 'berries') >= (finishing(v) ? BERRY_LAST : BERRY_TRIP);
+/** White berries to hold before walking out: what the cadantine lacks, a full pack when a restart has not seen the bank. */
+const berriesToHold = (v: PlanView) => {
+    const held = v.inv(SECONDARY.berries);
+    if (v.bank('Coins') === undefined) return Math.max(1, held + v.free);
+    // Every other banked potion is brewed before the last trip: these are the potions 99 still takes.
+    const xp = findSkill(v.state, 'Herblore')?.experience ?? 0;
+    const last = finishing(v) ? Math.ceil((xpForLevel(99) - xp) / SUPER_DEFENCE_XP) - have(v, SECONDARY.berries) : 28;
+    return Math.max(1, held + Math.min(v.free, deficit(v, 'berries'), last));
+};
 /** The group a batch is withdrawn for: the first with a batch's worth (any, when finishing). */
 const batchGroup = (v: PlanView) => GROUPS.find(s => potions(v, s) >= atLeast(v, BATCH));
 
+const wild = (v: PlanView) => isInWilderness(v.floor, px(v), pz(v));
+/** Just south of the Wilderness above Edgeville: the berry run's way out, where a walk home would cross back into it. */
+const atWildEdge = (v: PlanView) => home(v) && px(v) >= 3040 && px(v) <= 3150 && pz(v) >= 3500 && pz(v) < 3520;
+/** Worn that a player's kill would take. */
+const overdressed = (v: PlanView) => v.state.equipment.some(i => i.name !== STAFF);
 const hpFrac = (v: PlanView) => (v.hp.max > 0 ? v.hp.current / v.hp.max : 0);
 const food = (v: PlanView) => packFish(v, EATEN);
 const below = (v: PlanView) => pz(v) > 6400;
@@ -291,6 +340,8 @@ const onGrass = (v: PlanView) =>
         v.lastFailed('grass') ||
         (!v.lastDone('grass') && v.within({ ...SNAPE_SPAWNS, radius: 8 }) && v.inv('Snape grass') > 0));
 
+/** At the bank, no safer trip due: the berries are next. */
+const berryTripNext = (v: PlanView) => choosing(v) && !scaleDue(v) && !grassDue(v) && !wineDue(v) && berriesDue(v);
 const wineDue = (v: PlanView) =>
     v.level('Magic') >= 33 &&
     have(v, 'Law rune') >= 2 &&
@@ -349,14 +400,14 @@ const trip = (name: string, when?: (v: PlanView, base: boolean) => boolean): Pha
 export default definePlan({
     name: 'goutweed-potions',
     description:
-        'Herblore to 99, Iron Man: goutweed herbs from the Troll Stronghold, cleaned and brewed into the best potion the level allows, with Snape grass, Blue dragon scales and Wine of zamorak gathered and Vials, Chocolate and Eye of newt bought.',
+        'Herblore to 99, Iron Man: goutweed herbs from the Troll Stronghold, cleaned and brewed into the best potion the level allows, with Snape grass, Blue dragon scales, Wine of zamorak and Wilderness White berries gathered and Vials, Chocolate and Eye of newt bought.',
     until: v => v.level('Herblore') >= 99,
     requires: {
         ...goutweedPlan.requires,
         'Prayer 37': v => v.level('Prayer') >= 37,
         // Without points no scales are fetched and their herbs would pile up. Asked only at home, where ending the plan
         // is safe: a restart in the dungeon or north still gets out first.
-        'prayer points left (recharge at an altar first)': v => !home(v) || v.state.prayers.prayerPoints > 0,
+        'prayer points left (recharge at an altar first)': v => !home(v) || wild(v) || v.state.prayers.prayerPoints > 0,
         'Law runes for the trips (3 held or banked; none sold on the way, buy with plan magic-guild-law-air)': v =>
             !stuckWithout(v) || have(v, 'Law rune') >= 3,
         'Fire runes for Trollheim Teleport (2 held or banked)': v => !stuckWithout(v) || have(v, 'Fire rune') >= 2,
@@ -365,6 +416,31 @@ export default definePlan({
         'Coins for Vials and Eye of newt': v => !stuckWithout(v) || !vialsDue(v) || have(v, 'Coins') >= MIN_COINS,
     },
     phases: [
+        // First, so that a restart in the Wilderness walks out whatever else is due (every other task is refused there).
+        phase(
+            boneRoute,
+            (v: PlanView) => ({
+                route: BERRY_ROUTE,
+                leaveTo: { x: BERRY_EXIT.x, z: BERRY_EXIT.z },
+                count: berriesToHold(v),
+                protect: PRAYER,
+                // out there already, what is worn is no reason to refuse the run that walks out
+                atRisk: wild(v) ? v.state.equipment.map(i => i.name) : [STAFF],
+            }),
+            {
+                name: 'berries',
+                when: v => wild(v) || (home(v) && v.lastDone('berry-kit')),
+                obtains: [SECONDARY.berries],
+                // attacked by a player or driven out: it has walked out, so the kit is taken again
+                counts: r =>
+                    r.status === 'done' || (r.inventoryDelta[SECONDARY.berries] ?? 0) > 0 ? [] : ['no-berries'],
+                onFail: 'continue',
+                // over NO_BERRIES, so the run does without before the plan's own limit ends it
+                maxFails: NO_BERRIES + 1,
+                settle: false,
+            },
+        ),
+        phase(travel, { to: BERRY_EXIT, tolerance: 3 }, { name: 'berries-out', when: atWildEdge, onFail: 'retry' }),
         // Out of the dragon room on a restart there, or when the scales run's own teleport (\`leaveBy\`) failed: with
         // Protect from Magic still on, the prayer goes off once outside.
         phase(
@@ -771,12 +847,28 @@ export default definePlan({
                 when: v => choosing(v) && !scaleDue(v) && !grassDue(v) && wineDue(v) && !v.lastDone('wine-kit'),
             },
         ),
+        phase(items, { unequip: [NOT_STAFF] }, { name: 'berry-strip', when: v => berryTripNext(v) && overdressed(v) }),
+        phase(
+            bank,
+            v => ({
+                area: BANK,
+                depositAllExcept: [],
+                withdraw: takeFish(v, fishForHp(v, BERRY_HP, GOUTWEED_MIN_HEAL), { minHeal: GOUTWEED_MIN_HEAL }),
+            }),
+            {
+                name: 'berry-kit',
+                when: v => berryTripNext(v) && !v.lastDone('berry-kit'),
+            },
+        ),
         // The goutweed restock and the way back north, once no other leg is due.
-        trip('restock', (v, base) => choosing(v) && !scaleDue(v) && !grassDue(v) && !wineDue(v) && base),
+        trip(
+            'restock',
+            (v, base) => choosing(v) && !scaleDue(v) && !grassDue(v) && !wineDue(v) && !berriesDue(v) && base,
+        ),
         trip('to-trollheim', (v, base) => atRest(v) && cargo(v) === 0 && hpFrac(v) >= TRIP_HP && base),
     ],
     // Air runes are not carried: the worn staff stands in for them.
-    kit: [{ item: 'Staff of air' }],
+    kit: [{ item: STAFF }],
     bankNeeds: [
         { item: 'Law rune', count: 3 },
         { item: 'Water rune', count: 1, optional: true },
