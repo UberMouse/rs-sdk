@@ -165,13 +165,8 @@ const saysItem = (text: string, item: Name): boolean =>
 const mentions = (text: string, word: string): boolean =>
     new RegExp(`\\b${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(text);
 
-/**
- * Why `leg` has to wait for `blocked`, a leg before it that is not done: the first thing `blocked` gives that `leg` needs
- * or may need, or a stock both draw on. Null when there is neither and it can be played now.
- */
-export function waitsFor(leg: Leg, blocked: Leg, from: LegSources): string | null {
-    const gives = given(blocked);
-    if (!gives) return `what ${blocked.name} gives is not known`;
+/** What a leg needs, as far as its predicates, plans, text and quests say; a string when that cannot be said. */
+function asked(leg: Leg, from: LegSources): { needs: Facts; fights: boolean; text: string } | string {
     const own = named([leg.until]);
     const specs: LegSpec[] = [leg, ...(leg.prep ?? [])];
     const defs = specs.map(s => from.plan(s));
@@ -197,6 +192,55 @@ export function waitsFor(leg: Leg, blocked: Leg, from: LegSources): string | nul
     // the route's own predicates too: predicateCalls passes over what stands behind an `||` or `&&`
     const said = [...specs.map(s => s.until), ...Object.values(leg.requires ?? {})].map(String);
     const text = [...specs.map(s => (from.source?.(s) ?? '').replace(/\/\/.*$/gm, '')), ...said].join('\n');
+    return { needs, fights, text };
+}
+
+/** The catalog tasks that fight, or go where something does. */
+const FIGHTS = new Set(['combat', 'ghasts', 'bone-route', 'goutweed', 'slayer-master']);
+
+/**
+ * Whether the leg may be a fight, for one that has lost its gear: a quest with one or after one, or a plan that runs or
+ * flees one, unless what it trains is peaceful.
+ */
+function risky(leg: Leg, from: LegSources): boolean {
+    const own = named([leg.until]);
+    if (peaceful(own)) return false;
+    if (own.skills.has('Slayer')) return true;
+    if (own.quests.size > 0)
+        return [...own.quests].some(
+            q => QUEST_FACTS[q]?.asks.some(a => COMBAT.includes(a) || a in QUEST_FACTS) ?? true,
+        );
+    return [leg, ...(leg.prep ?? [])].some(spec =>
+        from.plan(spec as LegSpec).phases.some(({ task, params }) => {
+            const p = (typeof params === 'object' ? params : {}) as { flee?: unknown; wilderness?: unknown };
+            return FIGHTS.has(task.name) || !!p.flee || !!p.wilderness;
+        }),
+    );
+}
+
+/**
+ * Why `leg` cannot be played without what deaths took (`lost`: names neither held nor banked now), or null when it can:
+ * it may be a fight, which the gear was for, or it names something lost.
+ */
+export function needsLost(leg: Leg, lost: readonly string[], from: LegSources): string | null {
+    if (!lost.length) return null;
+    if (risky(leg, from)) return `may be a fight, without ${lost.join(', ')}`;
+    const a = asked(leg, from);
+    if (typeof a === 'string') return a;
+    const item = lost.find(i => a.needs.items.some(n => matches(n, i)) || saysItem(a.text, i));
+    return item === undefined ? null : `item ${item}`;
+}
+
+/**
+ * Why `leg` has to wait for `blocked`, a leg before it that is not done: the first thing `blocked` gives that `leg` needs
+ * or may need, or a stock both draw on. Null when there is neither and it can be played now.
+ */
+export function waitsFor(leg: Leg, blocked: Leg, from: LegSources): string | null {
+    const gives = given(blocked);
+    if (!gives) return `what ${blocked.name} gives is not known`;
+    const a = asked(leg, from);
+    if (typeof a === 'string') return a;
+    const { needs, fights, text } = a;
 
     for (const q of gives.quests) if (needs.quests.has(q) || mentions(text, q)) return `quest ${q}`;
     for (const s of gives.skills) if (needs.skills.has(s) || mentions(text, s)) return `${s} levels`;

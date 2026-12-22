@@ -27,7 +27,9 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { deathsPath, dropDeaths } from '../lib/deaths';
 import { FETCH_TIMEOUT_MS, loadBotEnvOrFail, REPO_ROOT, sleep } from '../lib/env';
+import { ROUTE_CODE_DIRS } from '../lib/route-failures';
 import { reloadFile, runsDir } from '../lib/run-cli';
 import { pidAlive, readCmdline } from '../lib/run-logs';
 import { type BotStatus, routeOutput, type Run, supervise } from '../lib/supervise';
@@ -80,7 +82,11 @@ async function status(): Promise<BotStatus | null> {
 
 function startRun(): Run {
     // a new process loads the code as it is now: a reload asked for before is done with this
-    rmSync(reloadFile(bot!), { force: true });
+    if (existsSync(reloadFile(bot!))) {
+        rmSync(reloadFile(bot!), { force: true });
+        // whoever asked for it has seen to the gear
+        dropDeaths(deathsPath(bot!));
+    }
     const args = ['conductor/run-task.ts', bot!, '--route', flags.route!, '--go-on', ...more];
     // a session of its own: a Ctrl-C at the supervisor reaches the route through `stop` alone
     const child: ChildProcess = spawn(process.execPath, args, {
@@ -113,11 +119,10 @@ function startRun(): Run {
     };
 }
 
-const CODE_DIRS = ['actions', 'core', 'lib', 'plans', 'routes', 'tasks'].map(d => join(REPO_ROOT, 'conductor', d));
 /** Whether a file under the folders a route loads was written after `at`. */
 const codeChanged = (at: number): boolean =>
     existsSync(reloadFile(bot!)) ||
-    CODE_DIRS.some(d =>
+    ROUTE_CODE_DIRS.some(d =>
         readdirSync(d, { recursive: true, encoding: 'utf8' }).some(f => {
             try {
                 return f.endsWith('.ts') && statSync(join(d, f)).mtimeMs > at;

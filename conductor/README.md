@@ -213,8 +213,10 @@ of what later legs need).
 the later legs that need nothing it gives and draw on no stock it does (coins, law and nature runes, the slayer and herblore fish), trying it again
 once, when nothing else can be played and a leg was done since (not one that died). A new process runs the failed
 legs again in route order, as the ledger allows. The route ends at once when a failed leg
-leaves the bot logged out (check `epilogue.ended`, and start its client), poisoned, under attack or without a client, at
-the second death, and after 3 failed legs with none done between. What needs
+leaves the bot logged out (check `epilogue.ended`, and start its client), poisoned, under attack or without a client,
+and after 3 failed legs with none done between. From the second death on (`conductor/runs/<bot>/deaths.json` counts them
+over the processes) it plays only the legs that are no fight, were not died in and name nothing lost, and ends `died-twice` when none is left; changed code, a
+`route-reload` or a loaded save clears the count. What needs
 what is read in `lib/route-needs.ts`; anything it does not know counts as needed (a quest missing from its `QUEST_FACTS`, say), so add
 a new quest of the route there. The route ends `put-off` naming what is not done and what waits for it. It ends `reload`,
 to be started again at once, when a put-off leg's plan file has changed or someone made

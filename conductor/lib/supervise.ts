@@ -5,13 +5,12 @@
 // A client that dies takes the route with it: the next one counts its ticks from 0, which a running route reads as
 // no new tick. So both are started again, at once: the bot stands in the world with nobody at the controls.
 
-import { FAILED_IN_A_ROW_CODE } from './route';
+import { DIED_TWICE_CODE, FAILED_IN_A_ROW_CODE } from './route';
 
 /** The last line a route printed (RouteResult), as far as this reads it. */
 export interface RouteEnd {
     status: string;
     stop: { kind: string; leg: string | null; reason: string; code?: string };
-    deaths?: number;
 }
 
 export interface RunEnd {
@@ -145,8 +144,6 @@ export async function supervise(d: SuperviseDeps, o: SuperviseOptions): Promise<
     let futile = 0;
     let lastEnd = '';
     let repeats = 0;
-    /** Deaths since the last wait on them: each route process counts its own from 0. */
-    let deaths = 0;
     while (!d.stopped()) {
         await ensureClient();
         await freeLease();
@@ -194,12 +191,10 @@ export async function supervise(d: SuperviseDeps, o: SuperviseOptions): Promise<
             continue;
         }
         if (trouble) continue;
-        // each death loses gear: at the second, over however many processes, someone has to look
-        deaths += result?.deaths ?? 0;
-        if (deaths >= 2) {
-            deaths = 0;
+        // the route's own count, over however many processes (lib/deaths.ts): all that needs nothing lost has been played
+        if (result?.stop.code === DIED_TWICE_CODE) {
             const endedAt = d.now();
-            d.ping(`waiting for changed code or a route-reload, two deaths: ${reason}`);
+            d.ping(`waiting for changed code or a route-reload: ${reason}`);
             await pause(Number.POSITIVE_INFINITY, () => d.codeChanged(endedAt));
             continue;
         }
