@@ -34,6 +34,8 @@ export interface Supply {
     /** Stock the leg ends with whatever was held before: a plan that banks up to a total. */
     upTo?: Record<string, number>;
     levels?: Record<string, number>;
+    /** Quests the leg starts and does not finish. */
+    begins?: string[];
     /** Where the amount comes from. */
     source: string;
 }
@@ -52,6 +54,8 @@ export interface Account {
     xp: Record<string, number>;
     items: Map<string, number>;
     quests: Set<string>;
+    /** Started and not done. */
+    begun?: Set<string>;
     questPoints: number;
 }
 
@@ -153,8 +157,8 @@ interface Spec {
     pack?: ReadonlyMap<string, number>;
     bank?: ReadonlyMap<string, number>;
     worn?: ReadonlyMap<string, number>;
-    /** A quest started and not done. */
-    started?: string;
+    /** Quests started and not done. */
+    started?: Iterable<string>;
     /** Told every item `inv`, `bank`, `held` and `worn` are asked for. */
     read?: (item: string | RegExp) => void;
 }
@@ -174,8 +178,8 @@ const slots = (items: ReadonlyMap<string, number> = new Map()) =>
 /** The view of a bot standing at Lumbridge with these levels, quests and items. */
 function view(spec: Spec): PlanView {
     let w = world().quests({
+        ...Object.fromEntries([...(spec.started ?? [])].map(q => [q, 'started' as const])),
         ...Object.fromEntries([...spec.quests].map(q => [q, 'done' as const])),
-        ...(spec.started ? { [spec.started]: 'started' as const } : {}),
     });
     for (const skill of SKILLS) w = w.skill(skill, spec.levels[skill]!, xpForLevel(spec.levels[skill]!));
     w = w.player({ combatLevel: combatLevel(spec.levels), maxHp: spec.levels.Hitpoints });
@@ -232,7 +236,7 @@ function guaranteed(until: (v: PlanView) => boolean, account: Account, names: st
         let quests = [...account.quests];
         let started: string | undefined;
         const holds = (levels = max, pack = plenty, bank = plenty) =>
-            until(view({ levels, quests, pack, bank, started, read }));
+            until(view({ levels, quests, pack, bank, started: started ? [started] : [], read }));
         const out: Guaranteed = { levels: [], items: [], quests: [] };
         if (!holds()) {
             const open = Object.keys(QUESTS).filter(q => !account.quests.has(q));
@@ -371,7 +375,7 @@ function meets(predicate: (v: PlanView) => boolean, account: Account, def: PlanD
     const mine = new Map([...account.items].filter(([name]) => carried.some(re => re.test(name))));
     const rest = new Map([...account.items].filter(([name]) => !mine.has(name)));
     return [{ pack: account.items }, { bank: account.items }, { pack: mine, bank: rest }].some(items =>
-        predicate(view({ levels, quests: account.quests, ...items })),
+        predicate(view({ levels, quests: account.quests, started: account.begun, ...items })),
     );
 }
 
@@ -386,6 +390,7 @@ export function walkRoute(
         xp: { ...start.xp },
         items: new Map(start.items),
         quests: new Set(start.quests),
+        begun: new Set(start.begun),
         questPoints: start.questPoints,
     };
     const walk: Walk = { gaps: [], account, walked: [], unrun: [], unnamed: [], unpriced: [] };
@@ -400,7 +405,13 @@ export function walkRoute(
 
     for (const { id, spec, requires } of specs) {
         const def = planOf(spec);
-        const now = () => view({ levels: levelsOf(account), quests: account.quests, pack: account.items });
+        const now = () =>
+            view({
+                levels: levelsOf(account),
+                quests: account.quests,
+                started: account.begun,
+                pack: account.items,
+            });
         if (spec.until(now())) {
             walk.unrun.push(id);
             continue;
@@ -479,6 +490,7 @@ export function walkRoute(
         }
         for (const [name, count] of [...made, ...sure.items.filter(([item]) => !fromBank(item))])
             account.items.set(key(account.items, name), Math.max(have(account.items, name), count));
+        for (const quest of supply?.begins ?? []) account.begun!.add(quest);
         for (const [name, count] of Object.entries(supply?.items ?? {}))
             account.items.set(key(account.items, name), have(account.items, name) + count);
         for (const [name, count] of Object.entries(supply?.upTo ?? {}))

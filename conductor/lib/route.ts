@@ -261,9 +261,11 @@ export function routeReadsBank(route: RouteDef, view: PlanView, from?: string): 
 /** Whether a predicate reads the bank, by either evidence (routeReadsBank). */
 export const predicateReadsBank = (p: Predicate): boolean => predicateReads(p).has('bank') || textReads(p).has('bank');
 
-/** Whether a leg's `until`, `requires` or a prep's `until` reads the bank. */
+/** Whether a leg's `until`, `enough`, `requires` or a prep's `until` reads the bank. */
 const legReadsBank = (l: Leg): boolean =>
-    [l.until, ...Object.values(l.requires ?? {}), ...(l.prep ?? []).map(p => p.until)].some(predicateReadsBank);
+    [l.until, l.enough ?? [], Object.values(l.requires ?? {}), (l.prep ?? []).map(p => p.until)]
+        .flat()
+        .some(predicateReadsBank);
 
 /** One row of the route RESULT's `legs`: a leg or prep run, or a leg left out. */
 export interface RouteLegRow {

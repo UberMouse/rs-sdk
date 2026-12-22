@@ -26,27 +26,28 @@ This table replaces the M, T and R totals below for the Iron Man route (`conduct
 | crafting80, stopped at 310 strings | 3,704 | measured: c6fresh1 live, 2026-12-22T18-01-19-931Z |
 | gnome-errands | 421 | measured: c6fresh1 live, 2026-12-22T18-02-51-578Z |
 | opening-coins (knights, 5,700 to 65,000) | 3,597 | measured: c6fresh1 2026-12-22T18-03-02-573Z; 17.0 coins a tick stealing, stuns in 6% of tries, and 112 ticks of banking |
-| fm-wc-99 | 10,129 | measured: c5time5 replay |
+| fm-wc-99 | 5,381 | measured: c6fresh1 live, 2026-12-22T18-15-18-932Z, before the plan banked Ashes |
 | knights-sword and preps | 1,351 | measured: c6fresh1 live, 2026-12-22T18-10-36-210Z |
 | elemental-workshop and preps | 1,004 | measured: c6fresh1 live, 2026-12-22T18-11-32-980Z |
 | merlins-crystal and prep | 1,620 | measured: c6fresh1 live, 2026-12-22T18-11-47-027Z |
 | holy-grail and prep | 2,431 | measured: c6fresh1 live, 2026-12-22T18-13-30-355Z |
 | magic-to-66 and the Guild visit for the teleport runes | 2,812 | measured: c6fresh1 live, 2026-12-22T17-54-04-789Z and 17-54-59-173Z |
-| lost-city | 1,591 | model: 2,085 (c5time5) less 494 for the banked Knife and axe (conductor5s 2026-12-22T17-31-22-338Z against its replay) |
+| lost-city, with two spare staffs | 1,185 | measured: c6fresh1 live, 2026-12-22T18-22-39-662Z |
 | yew-kit | 506 | measured: c6fresh1 live, 2026-12-22T18-15-05-347Z |
-| fletch-arrows, Fletching 1 to 70 with the ghasts' 600 Steel arrows | 1,017 | measured: c5quest2 2026-12-22T17-06-33-876Z and the runs before it, one restart included |
-| yews to Fletching 99 on the 3-tick beat, alched on the spot | 5,800 | model: 8,383 (c5time5) at the rate of a trial on conductor4w7, 52 logs in 1,500 ticks against 36 (2026-12-22T16-59-08-125Z); 6,600 at the trial's own rate |
+| fletch-arrows, Fletching 1 to 70 with the ghasts' 600 Steel arrows | 865 | measured: c6fresh1 live, 2026-12-22T18-18-41-317Z |
+| yews to Fletching 99 on the 3-tick beat, alched on the spot | 7,242 | measured: c6fresh1 live, 2026-12-22T18-19-07-426Z |
 | **Part 5** | | |
 | ranged-bow | 136 | measured: c5time5 before-ranged-bow |
-| knight-coins (153,000; the yews leave more, so the leg is met) | 0 | model: was 2,262 to 223,000 with the longsword |
+| knight-coins (173,000; the yews leave more, so the leg is met) | 0 | model: was 2,262 to 223,000 with the longsword |
 | buy-dragon-dagger | 440 | measured: c5time5 buying the longsword, the same walk |
 | ranged-prep | 865 | measured: c5time5 before-ranged-prep |
 | Silver bar, sickle and quest kit | 282 | measured: c5time5 before-silver-sickle and before-quest-kit (it made the bar another way) |
 | to the altar and pray | 214 | measured: c5time5 before-to-altar |
 | nature-spirit | 868 | measured: c5time5 before-nature-spirit |
 | to Canifis | 204 | measured: c5time5 before-to-canifis |
+| mortton-temple: Shades of Mort'ton, then Crafting 82 to 99 | 7,410 | measured: conductor4w8, Mortton's run from the diary's shelf with the kit packed, 31,623 coins; without banked Ashes a fire more |
 | ghasts to Ranged 99 | 8,690 | measured: c5time5, clean ticks |
-| entrana-buckets and entrana-glass, to 99, 76,250 of it from Nature Spirit | 11,600 | model: 679,700 XP after 310 strings and the workshop, at 64.7 a tick measured, and 1,100 of errand (200 more than after Lost City, by the walk planner); the end has never run |
+| entrana-buckets and entrana-glass, the temple's fallback (11,600 when it is needed) | 0 | model: met by the temple |
 | **Part 6** | | |
 | pickaxe, natures, ore, superheat, platebodies | 10,371 | measured: c5time5 before-buy-pickaxe to part-6-done |
 | **Part 7** | | |
@@ -67,16 +68,16 @@ This table replaces the M, T and R totals below for the Iron Man route (`conduct
 | mining-99 | 0 | model: essence and part 6 ore reach 99 |
 | **In the route, not yet in the rows above** | | |
 | Serum 207, with the diary and the Ashes | -3,000 | model: HerbSerum, net of both |
-| **Total** | **255,270** | 124,621 measured, 130,649 modelled |
+| **Total** | **247,216** | 135,558 measured, 111,658 modelled |
 
 Planned and not in the route yet (modelled):
 
 | Change | Ticks |
 |---|---|
 | Herblore split round Slayer with Slayer's herbs (HerbOrder: 19,600 in all with the serum) | -883 |
-| **Total with these** | **254,387** |
+| **Total with these** | **246,333** |
 
-Against 342,000: 255,270 leaves 86,730 (25%) for failures and idle, 254,387 leaves 87,613 (26%). At conductor5's 11% overhead they are 283,300 and 282,400.
+Against 342,000: 247,216 leaves 94,784 (28%) for failures and idle, 246,333 leaves 95,667 (28%). At conductor5's 11% overhead they are 274,400 and 273,400.
 
 The total depends on:
 - `LITE_PUBLISH=tick-end` in the bot's `bot.env`: without it the knights make 11.9 coins a tick, not 17.3, about 5,000 ticks more.

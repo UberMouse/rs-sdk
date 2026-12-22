@@ -1152,6 +1152,11 @@ describe('routeReadsBank', () => {
         expect(routeReadsBank(route, routeView(BASE.build(), null), 'mining')).toBe(false);
     });
 
+    test("a leg's enough reads the bank too", () => {
+        const leg: Leg = { name: 'a', plan: 'p', until: level('Mining', 10), enough: v => banked(v) > 5 };
+        expect(routeReadsBank(defineRoute({ name: 'r', legs: [leg] }), routeView(BASE.build(), null))).toBe(true);
+    });
+
     test('a bank read through a helper is caught by evaluating the predicate', () => {
         const route = defineRoute({ name: 'r', legs: [{ name: 'a', plan: 'p', until: v => banked(v) > 5 }] });
         expect(routeReadsBank(route, routeView(BASE.build(), null))).toBe(true);

@@ -1,6 +1,6 @@
 // Fresh Iron Man, part 5 (speedrun-route.md legs 29-36): a Magic shortbow, coins, food, the Dragon dagger, Nature
-// Spirit and Ranged 99 on its ghasts (Prayer 89 with them; the rest comes after Slayer, part 8), then Crafting
-// 99 on Entrana glass. The yews of part 4 made
+// Spirit, Crafting 99 on the temple of Mort'ton (Entrana glass is its fallback) and Ranged 99 on the ghasts (Prayer 89
+// with them; the rest comes after Slayer, part 8). The yews of part 4 made
 // most of the coins; knights make up the rest. maxTicks about 1.5-2x the measured or estimated figure.
 import { bankHp, FOODS } from '@conductor/lib/food';
 import { DRAGON_WEAPON, dragonWeapon, takeDragonWeapon } from '@conductor/lib/melee-weapon';
@@ -10,6 +10,7 @@ import { BUCKET_STOCK, bucketsOwned, MELEE_WEAPON, IRONMAN_HP, owned } from '@co
 import { GHAST_STEEL } from '@conductor/plans/ghast-arrows';
 import { IRONMAN_COINS } from '@conductor/plans/knight-coins';
 import { ironmanGlassDone } from '@conductor/plans/entrana-glass-ironman';
+import { MORTTON_COINS, morttonDeadEnd } from '@conductor/plans/mortton-temple';
 import { diaryRead } from '@conductor/plans/serum-diary';
 import bank from '@conductor/tasks/bank';
 import { inEntranaBounds } from '@conductor/tasks/crafting';
@@ -23,8 +24,8 @@ const haveWeapon = (v: PlanView) => dragonWeapon(v) !== undefined;
 // `held` skips an unstrung bow, which shares the strung one's name.
 const strungMagicBow = (v: PlanView) => v.held(/^magic shortbow$/i) > 0;
 
-/** The sickle mould's 10 and room to spare. */
-const QUEST_COINS = 100;
+/** The sickle mould's 10 and room to spare, which the kit may be short of. */
+const MOULD_COINS = 100;
 const PATERDOMUS = ['quest:priestperil>=4', 'quest:priestperil>=5', 'quest:priestperil>=6', 'quest:priestperil>=8'];
 const ALTAR = { x: 3415, z: 3488, level: 0 };
 const natureBegun = (v: PlanView) => v.quest('druidspirit') !== 'none';
@@ -142,21 +143,33 @@ export default defineRoute({
                     name: 'quest-gear',
                     task: bank,
                     params: {
-                        // the route's coins stay behind: a death in Mort Myre would drop them
+                        // the route's other coins stay behind: a death in Mort Myre would drop them
                         depositAllExcept: [],
                         withdraw: [
-                            { item: 'Coins', count: QUEST_COINS, upTo: true },
+                            { item: 'Coins', count: MORTTON_COINS, upTo: true },
+                            // the rite of mortton-temple, which else fetches them at Canifis; without Ashes two of the Logs are burnt
+                            { item: 'Ashes', count: 2, upTo: true },
+                            { item: 'Tinderbox', count: 1, upTo: true },
+                            {
+                                item: 'Logs',
+                                count: 3,
+                                upTo: true,
+                                fillTo: { items: ['Ashes', 'Logs'], count: 3 },
+                            },
                             ...takeDragonWeapon(),
                             { item: 'Adamant full helm', count: 1, upTo: true },
+                            { item: 'Ghostspeak amulet', count: 1, upTo: true },
                             { item: 'Silver bar', count: 1, upTo: true },
                             // a rerun after the furnace and before the quest began
                             { item: 'Silver sickle', count: 1, upTo: true },
-                            { item: 'Swordfish', count: 10, upTo: true },
+                            // 4 eaten (c5time5), and Drezel gives six pies: the temple needs the slots
+                            { item: 'Swordfish', count: 6, upTo: true },
                         ],
                     },
                     until: v =>
                         natureBegun(v) ||
-                        (v.inv('Coins') <= QUEST_COINS &&
+                        (v.inv('Coins') <= MORTTON_COINS &&
+                            (v.inv('Coins') >= MORTTON_COINS - MOULD_COINS || bankOf(v, 'Coins') === 0) &&
                             v.held(DRAGON_WEAPON) > 0 &&
                             v.inv('Swordfish') > 0 &&
                             sickleKit(v)),
@@ -190,6 +203,16 @@ export default defineRoute({
         },
         // Mort'ton is 115 ticks from the quest's end: the diary there makes Serum 207 of part 7's Tarromin.
         { name: 'serum-diary', plan: 'serum-diary', until: diaryRead, maxTicks: 2_000 }, // est 260, the way back included
+        // The diary ends in Mort'ton, and Nature Spirit's bank stop packed the coins and the rite's things.
+        {
+            name: 'mortton-temple',
+            plan: 'mortton-temple',
+            until: v => v.level('Crafting') >= 99,
+            // no serum can be made again, or no coins for a set: entrana-glass finishes Crafting
+            enough: morttonDeadEnd,
+            restartsOnDeath: 2,
+            maxTicks: 16_000, // measured 7,410 from Crafting 82
+        },
         // Ranged 40 to 99 on the ghasts (8,690 ticks measured). If the Bone Yard cannot be used (it is in the Wilderness:
         // on the real server a player may attack), the written fallback for Prayer is plan `ghast-prayer`, which goes on
         // to Prayer 99 here with the Dragon sword (about 19,500 ticks against 17,150).

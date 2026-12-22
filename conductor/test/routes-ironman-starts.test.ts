@@ -6,9 +6,10 @@
 // 1, no armour, 38,000 fewer coins); fly-85 and the opening's own legs start from the opening's library saves. Fights are not checked: a
 // preflight does not know that 4 Prayer points will not last.
 import { readFileSync } from 'node:fs';
-import { expect, test } from 'bun:test';
+import { describe, expect, test } from 'bun:test';
 import { loadRoute, loadRoutePlans } from '../lib/run-cli';
 import grailPrep from '../plans/grail-prep';
+import { MORTTON_COINS } from '../plans/mortton-temple';
 import { REPO_ROOT } from '../lib/env';
 import { routeView, taskLegPlan, type LegSpec } from '../lib/route';
 import type { BotWorldState } from '../../sdk/types';
@@ -45,10 +46,13 @@ interface Held {
 
 const slots = (pack: Stack[]) => pack.reduce((n, p) => n + (p[3] ? 1 : p[1]), 0);
 
-function build(s: Start, h: Held, quests: readonly string[]): BotWorldState {
+function build(s: Start, h: Held, quests: readonly string[], begun: readonly string[] = []): BotWorldState {
     let w = world()
         .player({ at: { x: h.at[0], z: h.at[1], level: h.at[2] }, hp: s.hp, maxHp: s.levels.Hitpoints })
-        .quests(Object.fromEntries(quests.map(q => [q, 'done' as const])))
+        .quests({
+            ...Object.fromEntries(begun.map(q => [q, 'started' as const])),
+            ...Object.fromEntries(quests.map(q => [q, 'done' as const])),
+        })
         .equipment(...h.worn.map(([name, count, id]) => ({ name, count, id })));
     for (const skill of SKILLS) w = w.skill(skill, s.levels[skill] ?? 1);
     if (slots(h.pack) > 28) throw new Error(`the pack needs ${slots(h.pack)} slots`);
@@ -90,7 +94,7 @@ const add = (to: Stack[], items: Stack[]): Stack[] =>
 
 type Params = {
     depositAllExcept?: string[];
-    withdraw?: { item: string; count?: number; upTo?: boolean }[];
+    withdraw?: { item: string; count?: number; upTo?: boolean; fillTo?: { items: string[]; count: number } }[];
     unequip?: unknown;
     wear?: string[];
     items?: string[];
@@ -106,10 +110,13 @@ function apply(phase: Phase, params: Params, h: Held): Held | undefined {
             // an `upTo` withdrawal stops at a full pack; a stack takes one slot
             const room = 28 - slots(next.pack);
             const stack = next.bank.find(b => anchored(e.item, b[0]))?.[3] === true;
+            const { fillTo } = e;
+            const kinds = fillTo ? next.pack.filter(p => fillTo.items.includes(p[0])).reduce((n, p) => n + p[1], 0) : 0;
+            const want = Math.min(e.count ?? 1, fillTo ? Math.max(0, fillTo.count - kinds) : Infinity);
             const [bank, got] = take(
                 next.bank,
                 e.item,
-                e.upTo ? Math.min(e.count ?? 1, stack && room > 0 ? Infinity : Math.max(0, room)) : (e.count ?? 1),
+                e.upTo ? Math.min(want, stack && room > 0 ? Infinity : Math.max(0, room)) : want,
             );
             next = { ...next, bank, pack: add(next.pack, got) };
         }
@@ -122,20 +129,28 @@ function apply(phase: Phase, params: Params, h: Held): Held | undefined {
 const resolve = (phase: Phase, v: ReturnType<typeof routeView>) =>
     (typeof phase.params === 'function' ? phase.params(v) : phase.params) as Params;
 
-async function walk(def: PlanDef, s: Start, start: Held, quests: readonly string[]): Promise<string | undefined> {
+async function walk(
+    def: PlanDef,
+    s: Start,
+    start: Held,
+    quests: readonly string[],
+    begun: readonly string[] = [],
+): Promise<string | undefined> {
     let h = start;
     for (let step = 0; step < 10; step++) {
         let w: BotWorldState;
         try {
-            w = build(s, h, quests);
+            w = build(s, h, quests, begun);
         } catch (e) {
             return (e as Error).message;
         }
         const v = view(w, h);
         if (def.until?.(v)) return undefined;
-        const phase = def.phases.find(p => !p.when || p.when({ ...v, runs: () => 0 }));
+        // a run not begun: no phase has run
+        const fresh = { ...v, runs: () => 0, lastDone: () => false, lastFailed: () => false };
+        const phase = def.phases.find(p => !p.when || p.when(fresh));
         if (!phase) return 'no phase applies';
-        const params = resolve(phase, v);
+        const params = resolve(phase, fresh);
         const r = await simulate(phase.task, {
             params: params as Record<string, unknown>,
             timeline: [w],
@@ -185,9 +200,106 @@ test('no leg stalls on its first phases from what the leg before really left', a
         quests.push(...questsOf(leg));
     }
     // the fixture may hold a leg this checkout's route has not got (murder-mystery, left out of the route)
-    expect(walked.length).toBeGreaterThanOrEqual(19);
+    expect(walked.length).toBeGreaterThanOrEqual(20);
     expect(stalls).toEqual([]);
 }, 120_000);
+
+const noTinderbox = (l: Stack[]) => l.filter(i => i[0] !== 'Tinderbox');
+
+// nature-spirit's start is c6fresh1's save after ranged-prep: no Ashes, 18 Logs and the Tinderbox banked, Crafting 78.
+describe("the temple's kit from a real account without Ashes", async () => {
+    const { def } = await loadRoute('ironman', REPO_ROOT);
+    const { plans } = await loadRoutePlans(def, REPO_ROOT);
+    const leg = (name: string) => def.legs.find(l => l.name === name)!;
+    const s = STARTS['nature-spirit']!;
+    const gear = leg('nature-spirit').prep!.find(p => p.name === 'quest-gear')!;
+    const { bank } = s;
+    const packed = apply(taskLegPlan(gear).phases[0]!, gear.params as Params, { ...s, bank })!;
+    const count = (name: string) => packed.pack.find(p => p[0] === name)?.[1] ?? 0;
+    const on = (h: Held, quests: string[] = []) => view(build(s, h, quests), h);
+
+    test("nature-spirit's bank stop packs the coins, the Tinderbox and Logs to burn, with room for the quest", () => {
+        expect(['Coins', 'Ashes', 'Tinderbox', 'Logs'].map(count)).toEqual([MORTTON_COINS, 0, 1, 3]);
+        expect(count('Ghostspeak amulet')).toBe(1);
+        // worn at once: the amulet and the dagger, whose slot the Shortbow takes. Then six pies, the mould, the Mirror, the pouch and three plants (c5time5's pack)
+        expect(slots(packed.pack) - 1 + 6 + 1 + 1 + 1 + 3).toBeLessThanOrEqual(28);
+        expect(gear.until(on(packed))).toBe(true);
+        expect(gear.until(on({ ...s, bank }))).toBe(false);
+    });
+    test('with Ashes banked it packs two and one Log for the pyre, in the same three slots', () => {
+        const h = apply(taskLegPlan(gear).phases[0]!, gear.params as Params, {
+            ...s,
+            bank: add(bank, [['Ashes', 9, 592]]),
+        })!;
+        expect(['Ashes', 'Logs'].map(n => h.pack.find(p => p[0] === n)?.[1])).toEqual([2, 1]);
+        expect(slots(h.pack)).toBe(slots(packed.pack));
+    });
+    test('the temple is due, and no dead end at its start', () => {
+        const temple = leg('mortton-temple');
+        expect(temple.until(on(packed))).toBe(false);
+        const h = { ...packed, pack: add(packed.pack, [['Tarromin', 1, 253]]) };
+        expect(temple.enough!(on(h))).toBe(false);
+        // without the Tinderbox no Ashes can be made: the glass goes on
+        expect(temple.enough!(on({ ...h, pack: noTinderbox(h.pack), bank: noTinderbox(h.bank) }))).toBe(true);
+    });
+
+    // what c5time5's pack held after the quest, beside the kit: the pies, the mould, the Mirror, the sickle and the pouch
+    const quest: Held = {
+        ...packed,
+        at: [3440, 3337, 0],
+        worn: [
+            ['Dragon dagger', 1, 1215],
+            ['Ghostspeak amulet', 1, 552],
+        ],
+        pack: add(
+            packed.pack.filter(p => !['Dragon dagger', 'Ghostspeak amulet', 'Silver bar', 'Coins'].includes(p[0])),
+            [
+                ['Coins', MORTTON_COINS - 10, 995, true],
+                ['Shortbow', 1, 841],
+                ['Meat pie', 3, 2327],
+                ['Apple pie', 3, 2323],
+                ['Sickle mould', 1, 2976],
+                ['Mirror', 1, 2966],
+                ['Silver sickle(b)', 1, 2963],
+                ['Druid pouch', 1, 2957],
+            ],
+        ),
+    };
+    const inTown: Held = { ...quest, at: [3481, 3278, 0], pack: add(quest.pack, [['Diary', 1, 3395]]) };
+    const trained: Held = {
+        ...quest,
+        at: [3503, 3316, 0],
+        pack: [
+            ['Coins', 2_377, 995, true],
+            ['Flamtaer hammer', 1, 3678],
+            ['Silver sickle(b)', 1, 2963],
+            ['Druid pouch', 1, 2957],
+            ['Diary', 1, 3395],
+        ],
+    };
+    const maxed = { ...s, levels: { ...s.levels, Crafting: 99 } };
+    const shot = { ...maxed, levels: { ...maxed.levels, Ranged: 99, Hitpoints: 85 } };
+    const before = def.legs.slice(0, def.legs.indexOf(leg('nature-spirit')) + 1).flatMap(questsOf);
+    test.each([
+        ['serum-diary', s, quest, [], []],
+        ['mortton-temple', s, inTown, [], ['mortton']],
+        ['ghast-ranged', maxed, trained, ['mortton'], []],
+        // out of work: no serum, the kit still held
+        ['ghast-ranged', s, inTown, [], ['mortton']],
+        ['entrana-glass/leave-morytania', shot, inTown, [], ['mortton']],
+        ['entrana-glass', shot, { ...inTown, at: [3093, 3243, 0] }, [], ['mortton']],
+        ['buy-pickaxe/to-varrock', shot, trained, ['mortton'], []],
+    ] as [string, Start, Held, string[], string[]][])(
+        '%s starts from what the leg before leaves',
+        async (id, account, held, done, begun) => {
+            const [name, prep] = id.split('/');
+            const spec = prep ? leg(name!).prep!.find(p => p.name === prep)! : leg(name!);
+            const plan = spec.task ? taskLegPlan(spec) : plans.get(spec)!.def;
+            expect(await walk(plan, account, held, [...before, ...done], begun)).toBeUndefined();
+        },
+        60_000,
+    );
+});
 
 // The check's own check: the stall it was written for, grail-prep before it banked the pack to make room.
 test('it sees a prep that strips into a full pack', async () => {

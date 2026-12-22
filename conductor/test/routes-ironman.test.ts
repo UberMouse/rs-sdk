@@ -87,6 +87,7 @@ const SUPPLIES: Record<string, Supply> = {
         items: { 'Silver sickle(b)': 1, 'Druid pouch': 1 },
         source: 'the quest blesses the sickle and gives the pouch (plans/nature-spirit.ts)',
     },
+    'serum-diary': { begins: ['mortton'], source: "the diary's last page starts Shades of Mort'ton" },
     'ghast-ranged': {
         levels: { Ranged: 99, Hitpoints: 85 },
         source: 'its until; Ranged 99 alone pays 4.3M Hitpoints XP',
@@ -130,6 +131,8 @@ const KNOWN_GAPS: Record<string, string> = {
     'elemental-workshop/ew-prep: pack room for shop-needle-thread': 'no bank phase before the buy',
     // Parts 6, 7 and 9: one slot or three, and the leg before leaves them in a real pack.
     'nature-spirit: pack room for mould': 'quest-gear banks all but its few coins just before',
+    'mortton-temple: pack room for vial':
+        "quest-gear banked the pack for Nature Spirit; the plan sheds that quest's leftovers",
     'buy-pickaxe: pack room for shop': 'the coins leg leaves coins and at most 24 fish',
     'buy-pestle: pack room for shop': 'troll-stronghold leaves coins, what is left of 23 fish, and boots worn',
     'plague-city: pack room for collect': 'plague-kit banks all but the coins and its kit',
@@ -151,6 +154,7 @@ describe('a fresh account is supplied for every leg of the route', async () => {
         // knight-coins is met by the yews' coins since the Dragon dagger: a backstop for a short yew run.
         // rc-coins is a backstop: it runs only when the coins came up short. law-talisman only once Troll Stronghold's is lost,
         // ghast-arrows only when Hickton was short for fletch-arrows.
+        // entrana-glass is the fallback of mortton-temple: its own walk is below.
         // poison-dagger runs only with a Weapon poison banked, which the walk brews none of.
         expect(
             walk.unrun.filter(
@@ -166,6 +170,7 @@ describe('a fresh account is supplied for every leg of the route', async () => {
                         // harpoon-99 banked its fish: only what other legs ate of them
                         'goutweed-food',
                         'poison-dagger',
+                        'entrana-glass',
                         'knight-coins',
                     ].includes(id),
             ),
@@ -175,6 +180,13 @@ describe('a fresh account is supplied for every leg of the route', async () => {
 
     test('no leg needs something no earlier leg supplies', () => {
         expect([...found].filter(([k]) => !(k in KNOWN_GAPS)).map(([, line]) => line)).toEqual([]);
+    });
+
+    test('the glass has what it needs after a temple that ran out of work', () => {
+        const legs = def.legs.filter(l => l.name !== 'mortton-temple');
+        const fallback = walkRoute({ ...def, legs }, plans, FRESH, SUPPLIES);
+        expect(fallback.walked).toContain('entrana-glass');
+        expect(fallback.gaps.map(gapKey).filter(k => !(k in KNOWN_GAPS))).toEqual([]);
     });
 
     test('every known gap is still a gap', () => {

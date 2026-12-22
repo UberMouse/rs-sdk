@@ -145,6 +145,8 @@ const LEDGER: Record<string, { flow?: Flow; topUp?: Flow; run: string }> = {
     // the Shortbow and 150 Iron arrows: c5time5 paid 5,028 with 433
     'ranged-prep': { flow: { Coins: -1_800 }, run: C5 },
     'ranged-bow': { flow: { 'Bow string': -2 }, run: C5 },
+    // 13,000 the hammer, the rest 64 sets, from Crafting 82
+    'mortton-temple': { flow: { Coins: -31_623 }, run: 'conductor4w8 2026-12-23' },
     'buy-pickaxe': { flow: { Coins: -32_000 }, run: C5 },
     'guild-runes': {
         flow: {
@@ -186,11 +188,11 @@ const LEDGER: Record<string, { flow?: Flow; topUp?: Flow; run: string }> = {
     },
 };
 
-/** The Dragon dagger's saving, not spent yet: Mort'ton's temple (about 34,000 coins) is to take it; remove this with that leg. */
-const DAGGER_SAVING = 21_000;
+/** Coins left at guild-runes, where the route has fewest: prices and drops differ from run to run. */
+const COIN_FLOOR = 5_000;
 /** More left at the end than this was earned for nothing. */
 const SURPLUS: Record<Stock, number> = {
-    Coins: 30_000 + DAGGER_SAVING,
+    Coins: 30_000,
     'Nature rune': 80,
     'Law rune': 50,
     'Bow string': 300,
@@ -242,6 +244,13 @@ describe('the Iron Man route ledger', () => {
     });
 
     test('no stock runs out', () => expect(walk().short).toEqual([]));
+
+    test('coins are left at guild-runes, with the yews and with no more than the knights top up to', () => {
+        const end = route.legs.indexOf(at('guild-runes')) + 1;
+        expect(walk(route.legs.slice(0, end)).held.Coins).toBeGreaterThanOrEqual(COIN_FLOOR);
+        const spent = walk(route.legs.slice(route.legs.indexOf(at('knight-coins')) + 1, end)).held.Coins;
+        expect(IRONMAN_COINS + spent).toBeGreaterThanOrEqual(COIN_FLOOR);
+    });
 
     test('no stock runs out on any order --go-on plays with one leg put off', () => {
         const short = route.legs
