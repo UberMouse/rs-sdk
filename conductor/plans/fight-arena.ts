@@ -43,10 +43,13 @@ import { px, pz } from '@conductor/plans/lib/view';
 
 const ID = 'arena';
 
+/** The arena floor's east edge; the cages with the three beasts in them, always in view, are beyond it. */
+const RING_EAST = 2606;
+/** An NPC of `name` in sight, no further east than `east`. */
 const near =
-    (name: string, d = 14): Cond =>
+    (name: string, east = Infinity): Cond =>
     v =>
-        v.state.nearbyNpcs.some(n => n.name === name && n.distance <= d);
+        v.state.nearbyNpcs.some(n => n.name === name && n.distance <= 14 && n.x <= east);
 const chestOpt =
     (o: string): Cond =>
     v =>
@@ -81,16 +84,27 @@ const scorpionDown = any(
     seen(/tougher challenge|your puppy|Bring on Bouncer/i),
     says(/After I'd defeated the Scorpion|defeated a giant Scorpion/),
 );
-const mourned = seen(/only friend|Nooooo/i);
+// the last two: a Bouncer's death scene cut short, which Jeremy's talk makes up
+const mourned = seen(/only friend|Nooooo|pleasure of killing you|They may go/i);
 const bouncerDown = any(mourned, says(/a giant Scorpion and a monstrous dog/));
 /** The Bouncer is dead, but the General has not let the Servils go yet, which Lady Servil waits for: Jeremy calls him. */
 const generalDue = all(says(/but he wants to kill me himself/), ran('nudge').none, not(mourned));
 /** Begun again under attack, which the journal cannot be opened under: who is there tells the stage. */
 const midFight = all(inArena, inCombat, v => v.journalAge(ID) === undefined, not(ogreDown), not(jailed));
-const beastNear = any(near('Khazard Ogre'), near('Khazard Scorpion'), near('Bouncer'));
+/**
+ * The beast is the one out. Begun again, the stage is from the journal or from who attacks, so one still in its cage
+ * must not count; in one go the story says which comes next, and its fight may wait at the cage for it.
+ */
+const out =
+    (name: string): Cond =>
+    v =>
+        near(name, v.journalAge(ID) !== undefined || midFight(v) ? RING_EAST : Infinity)(v);
+const beastNear = any(near('Khazard Ogre', RING_EAST), near('Khazard Scorpion', RING_EAST), near('Bouncer', RING_EAST));
 
 // Every beast hits in melee only, the Bouncer up to 13: the flick costs no points
 const PROTECT = 'Protect from Melee';
+/** An interact that goes on under attack. */
+const RUN = { escape: true, handOver: true } as const;
 const beast = (name: string, target: string, when: If) =>
     fight(name, target, [2595, 3161, 20], when, {
         p: {
@@ -100,6 +114,8 @@ const beast = (name: string, target: string, when: If) =>
             eatBelow: 0.5,
             // Bare hands take 430 ticks over the Bouncer
             fightTicks: 600,
+            // no food is owned, and the prayer takes every hit
+            foodless: true,
             prayers: [PROTECT, 'Ultimate Strength'],
             flick: PROTECT,
             // General Khazard strikes for 13 in the ticks after a beast falls, before the dialog takes over
@@ -134,12 +150,12 @@ export default questSteps(ID, {
         bouncer: bouncerDown,
     },
     steps: [
-        cont('dismiss', v => v.state.dialog?.isOpen === true, { skip: true }),
+        cont('dismiss', v => v.state.dialog?.isOpen === true, { skip: true, handOver: true }),
         // On before the cell door: the cutscene behind it takes no clicks, and what it frees may strike first
         task(
             'protect-on',
             prayer,
-            { on: [PROTECT] },
+            { on: [PROTECT], handOver: true },
             [not(protectOn), not(inJail), not(bouncerDown), any(keys.some, inArena)],
             { skip: 4 },
         ),
@@ -156,6 +172,14 @@ export default questSteps(ID, {
         talk('finish', servil, [started(ID), bouncerDown, not(inArena)]),
         // The General turns on the player once the Bouncer is dead, and comes back when killed: the quest is at its last
         // stage by then, so out by the arena door, which opens under attack.
+        // the exit flicks Protect from Melee alone, so nothing else may be left on to drain
+        task(
+            'strength-off',
+            prayer,
+            { off: ['Ultimate Strength'], handOver: true },
+            [inArena, bouncerDown, strengthOn],
+            { skip: 2 },
+        ),
         task(
             'arena-exit',
             interact,
@@ -167,16 +191,17 @@ export default questSteps(ID, {
                 tile: { x: 2606, z: 3152 },
                 escape: true,
                 flick: PROTECT,
+                handOver: true,
             },
             [inArena, any(all(bouncerDown, not(generalDue)), all(midFight, near('General Khazard'), not(beastNear)))],
             { max: 4 },
         ),
-        beast('bouncer', 'Bouncer', [inArena, any(scorpionDown, midFight), not(bouncerDown), near('Bouncer')]),
+        beast('bouncer', 'Bouncer', [inArena, any(scorpionDown, midFight), not(bouncerDown), out('Bouncer')]),
         beast('scorpion', 'Khazard Scorpion', [
             inArena,
             any(jailed, midFight),
             not(scorpionDown),
-            near('Khazard Scorpion'),
+            out('Khazard Scorpion'),
         ]),
         stage(
             [jailed, not(scorpionDown)],
@@ -197,20 +222,22 @@ export default questSteps(ID, {
         ),
         // The cutscene that frees the next beast runs when Jeremy (in the arena) is talked to, in every stage up to the Bouncer
         // an interact, not a talk: the General may be on the bot by then
-        task('nudge', interact, { target: 'npc', name: '^Jeremy Servil$', option: '^Talk-to$', escape: true }, [
+        task('nudge', interact, { target: 'npc', name: '^Jeremy Servil$', option: '^Talk-to$', ...RUN }, [
             inArena,
             any(not(bouncerDown), generalDue),
             not(just('nudge')),
             any(
-                all(not(ogreDown), not(near('Khazard Ogre'))),
+                all(not(ogreDown), not(out('Khazard Ogre'))),
                 // a flick's click closed the ogre's last dialog before the General came into it
                 all(ogreDown, not(jailed)),
-                all(jailed, not(scorpionDown), not(near('Khazard Scorpion'))),
-                all(scorpionDown, not(near('Bouncer'))),
+                all(jailed, not(scorpionDown), not(out('Khazard Scorpion'))),
+                all(scorpionDown, not(out('Bouncer'))),
                 generalDue,
             ),
         ]),
-        beast('ogre', 'Khazard Ogre', [inArena, near('Khazard Ogre'), not(ogreDown)]),
+        beast('ogre', 'Khazard Ogre', [inArena, out('Khazard Ogre'), not(ogreDown)]),
+        // a beast on its way out of its cage
+        task('release-wait', wait, { ticks: 10, inFight: true }, [inArena, not(bouncerDown)]),
         // --- Jeremy ---
         use(
             'free-jeremy',

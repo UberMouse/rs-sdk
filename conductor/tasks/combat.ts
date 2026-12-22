@@ -220,7 +220,7 @@ export default defineTask({
             .join(' and ')}.`,
         '`weapon`, `shield`, `ammo` and `wear` items must be worn or in the inventory, and the bot must meet their wield requirement.',
         "NPCs more than `maxLevelGap` levels above the bot's combat level are refused. The engine waits out low HP " +
-            `when there is no food, so without food (or a flicked prayer, which takes no hits) the task refuses NPCs above combat level ${NO_FOOD_MAX_NPC_LEVEL}.`,
+            `when there is no food, so without food (unless \`foodless\`, behind \`flick\`) the task refuses NPCs above combat level ${NO_FOOD_MAX_NPC_LEVEL}.`,
         '`level` cannot be combined with `minLevel` / `maxLevel`, and `minLevel` must not be above `maxLevel`.',
         'Each of `prayers` needs its Prayer level, and the bot needs prayer points left to start. `flick` must be named there; every prayer there is flicked with it, so a prayer on that is not in `prayers` makes the flick drain. Only Protect from Melee, Missiles and Magic and the melee boosts exist in this revision: no Sharp Eye, Hawk Eye or Mystic Will.',
         '`finisher` needs `target` to be a gargoyle or rockslug and the item carried at the start; no other Slayer monster is finished by item in this game revision.',

@@ -115,7 +115,9 @@ const strongChicken = async (more: object) =>
     (
         await simulate(combat, {
             params: { ...PARAMS, maxLevelGap: 100, ...more },
-            timeline: base.series(5, w => chickenAt(w, COOP.x + 1, COOP.z, { combatLevel: 60 })),
+            timeline: base
+                .series(5, w => chickenAt(w, COOP.x + 1, COOP.z, { combatLevel: 60 }))
+                .map(state => prayerTab(state)),
         })
     ).result.reason;
 
@@ -293,7 +295,10 @@ describe('combat: fighting', () => {
     test('a flicked protection stands in for the food a strong target needs', async () => {
         expect(await strongChicken({})).toContain('capped at');
         const flicked = { prayers: ['Protect from Melee'], flick: 'Protect from Melee' };
-        expect(await strongChicken(flicked)).not.toContain('above the limit');
+        // a flick alone says nothing of what the target hits with
+        expect(await strongChicken(flicked)).toContain('capped at');
+        expect(await strongChicken({ ...flicked, foodless: true })).not.toContain('above the limit');
+        expect(await strongChicken({ foodless: true })).toContain('capped at');
     });
 
     test('a fight that never ends fails after `fightTicks`, 225 by default', async () => {

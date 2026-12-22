@@ -414,6 +414,10 @@
                 "minimum": 1,
                 "maximum": 9007199254740991
             },
+            "foodless": {
+                "default": false,
+                "type": "boolean"
+            },
             "fightTicks": {
                 "default": 225,
                 "type": "integer",
@@ -1159,6 +1163,10 @@
                 "type": "string",
                 "enum": ["Protect from Melee", "Protect from Missiles", "Protect from Magic"]
             },
+            "handOver": {
+                "default": false,
+                "type": "boolean"
+            },
             "minFood": {
                 "default": 3,
                 "type": "integer",
@@ -1728,6 +1736,10 @@
                     "type": "string"
                 }
             },
+            "handOver": {
+                "default": false,
+                "type": "boolean"
+            },
             "off": {
                 "default": [],
                 "type": "array",
@@ -1997,9 +2009,9 @@
                 "type": "string"
             },
             "npcId": {
-                "maximum": 9007199254740991,
+                "type": "integer",
                 "minimum": 0,
-                "type": "integer"
+                "maximum": 9007199254740991
             },
             "at": {
                 "type": "object",
@@ -2097,6 +2109,10 @@
                 "required": ["items", "onLoc"]
             },
             "continue": {
+                "default": false,
+                "type": "boolean"
+            },
+            "handOver": {
                 "default": false,
                 "type": "boolean"
             },

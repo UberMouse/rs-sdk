@@ -374,7 +374,7 @@ export const Params = z
             .describe(
                 "Refuse (and never attack) NPCs with a combat level above the bot's combat level plus this. A plan that " +
                     'fights far stronger monsters (Slayer: fire giant 86, abyssal demon 124) raises it for that phase and ' +
-                    'carries food; without food or `flick` the limit stays at a low cap whatever this says.',
+                    'carries food; without food (and without `foodless`) the limit stays at a low cap whatever this says.',
             ),
         level: z
             .number()
@@ -412,6 +412,12 @@ export const Params = z
             .optional()
             .describe(
                 'End the run `done` (code `time-up`) after this many ticks, fight or no fight: a bound on a finishing fight.',
+            ),
+        foodless: z
+            .boolean()
+            .default(false)
+            .describe(
+                'Fight above the no-food level cap with no food held, behind `flick`: only for targets whose every attack that prayer blocks.',
             ),
         fightTicks: z
             .number()

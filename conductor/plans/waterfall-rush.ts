@@ -1,9 +1,11 @@
 // The Waterfall Quest for an account that owns nothing and has 10 Hitpoints (conductor/docs/route-342k.md, Part I): no gear, no fight,
-// Protect from Melee (Restless Ghost's 28,125 Prayer XP is level 48) through the three places that hunt it: Golrie's
+// Protect from Melee (Restless Ghost's 28,125 Prayer XP is level 47) through the three places that hunt it: Golrie's
 // cellar, Glarial's tomb and the falls' dungeon. Everything there but the level 16 Skeleton Mages hits in melee
 // (wiki/quests/waterfall-quest.md), so the runs go straight on under attack (`escape`).
 // Starts anywhere on the mainland with the tutorial's Air and Water runes and 12 coins held, its 25 coins banked.
 // The tomb refuses runes, so they are dropped at the tombstone and taken back within the 200 ticks a drop lies there.
+// Runes that are gone (a start more than that after the drop, or a death in the tomb) end the plan at `take-runes`: the
+// account has not the coins for more, and nothing here earns or buys them again.
 import {
     all,
     any,
@@ -35,13 +37,13 @@ import {
     up,
     upTo,
     use,
-    useEach,
     who,
     written,
     type Cond,
     type If,
 } from '@conductor/plans/lib/quest-steps';
 import { place } from '@conductor/lib/places';
+import { FIRST_COINS } from '@conductor/plans/first-coins';
 import interact from '@conductor/tasks/interact';
 import pickup from '@conductor/tasks/pickup';
 import prayer from '@conductor/tasks/prayer';
@@ -50,7 +52,7 @@ import wait from '@conductor/tasks/wait';
 const ID = 'waterfall';
 const PROTECT = 'Protect from Melee';
 /** Going on under attack with the prayer flicked, so that it costs no points. */
-const RUN = { escape: true, flick: PROTECT } as const;
+const RUN = { escape: true, flick: PROTECT, handOver: true } as const;
 const PROTECT_INDEX = 14;
 const RUNES = ['Air rune', 'Earth rune', 'Water rune'];
 
@@ -96,7 +98,7 @@ const drinkIn = (name: string, x: number, z: number, when: If) =>
 
 /** Protect from Melee as the hostile place is entered; off once out of it. */
 const protect = (name: string, on: boolean, when: If) =>
-    task(name, prayer, on ? { on: [PROTECT] } : { off: [PROTECT] }, when, { skip: 3 });
+    task(name, prayer, on ? { on: [PROTECT], handOver: true } : { off: [PROTECT] }, when, { skip: 3 });
 
 const PILLARS = [
     [2562, 9910, 2563],
@@ -115,7 +117,7 @@ export default questSteps(ID, {
         'Prayer 43+ (Protect from Melee; Restless Ghost gives it)': v => v.level('Prayer') >= 43 || v.questDone(ID),
     },
     // with the 25 banked ones, for a rope (15) and two runes (8)
-    needs: [{ item: 'Coins', count: 12 }],
+    needs: [{ item: 'Coins', count: FIRST_COINS }],
     needsUnless: any(begun(ID), 'Rope'),
     until: all(finished(ID), surface),
     fails: { max: 6 },
@@ -133,7 +135,7 @@ export default questSteps(ID, {
         falls: inFalls,
     },
     steps: [
-        cont('dialog', [dialogOpen, not(inFalls)], { skip: true }),
+        cont('dialog', [dialogOpen, not(inFalls)], { skip: true, handOver: true }),
         // --- out, the quest done: the Chalice's flood is refused then, so the doors and the barrel ---
         stage(
             [finished(ID), not(surface)],
@@ -153,10 +155,19 @@ export default questSteps(ID, {
                 use('statue', AMULET, 'Statue of Glarial', [2565, 9915, 1, 0], not(anyRune), {
                     expect: 'ground raises',
                 }),
-                ...PILLARS.map(([x, z, stand], i) =>
-                    useEach(`pillar-${i + 1}`, RUNES, 'Pillar', [stand, z, 1, 0], v => v.inv('Water rune') === 6 - i, {
-                        on: [x, z],
-                    }),
+                // A rune a phase, each on its own count: a pillar refuses a rune it already has, so a plan begun again
+                // with a pillar half done gives it only what it lacks.
+                ...PILLARS.flatMap(([x, z, stand], i) =>
+                    RUNES.map(rune =>
+                        use(
+                            `pillar-${i + 1}-${rune.split(' ')[0]!.toLowerCase()}`,
+                            rune,
+                            'Pillar',
+                            [stand, z, 1, 0],
+                            v => v.inv(rune) === 6 - i,
+                            { on: [x, z] },
+                        ),
+                    ),
                 ),
             ),
             protect('falls-on', true, [not(praying), not(pillarRoom), not(chaliceRoom)]),
@@ -245,12 +256,13 @@ export default questSteps(ID, {
         // --- Golrie's cellar ---
         stage(
             inCellar,
+            // before every walk in here: begun again with the pebble, the prayer is off among the hobgoblins
+            protect('cellar-on', true, [not(praying), not(behindGate)]),
             stage(
                 [PEBBLE, `!${KEY}`],
                 up('cellar-up', [2533, 9556], not(behindGate), { ...RUN }),
                 op('gate-out', 'Door', '^Open$', [2515, 9577], behindGate, { on: [2515, 9575], ...RUN }),
             ),
-            protect('cellar-on', true, [not(praying), not(behindGate)]),
             stage(
                 behindGate,
                 // His script closes the dialog while it looks through the junk and as he takes the key, and any step
@@ -258,7 +270,12 @@ export default questSteps(ID, {
                 task('golrie-junk', wait, { ticks: 8, inFight: true }, just('golrie', 'dialog'), {
                     until: any(dialogOpen, all(PEBBLE, `!${KEY}`)),
                 }),
-                task('golrie', interact, { target: 'npc', name: '^Golrie$', option: '^Talk-to$', escape: true }, KEY),
+                task(
+                    'golrie',
+                    interact,
+                    { target: 'npc', name: '^Golrie$', option: '^Talk-to$', escape: true, handOver: true },
+                    KEY,
+                ),
             ),
             use('gate-in', KEY, 'Door', [2515, 9575, 1, 0], [KEY, not(behindGate)], { on: [2515, 9575], ...RUN }),
             op('cellar-crate', 'Crate', '^Search$', [2548, 9566], undefined, {
@@ -323,7 +340,7 @@ export default questSteps(ID, {
                 p: { flee: true, flick: PROTECT },
             }),
             bank('start-bank', place('bank:draynor-bank').area(4), {
-                keep: ['Earth rune', 'Water rune', 'Coins', 'Shrimps', 'Bread'],
+                keep: ['Earth rune', 'Water rune', 'Coins', 'Shrimps', 'Bread', 'Rope'],
                 take: [upTo('Coins', 60), upTo('Air rune', 6)],
             }),
         ),

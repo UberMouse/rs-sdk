@@ -35,6 +35,12 @@ const Params = z
             .describe(
                 'Prayers to switch on, by whole name, case-insensitive, not a regex (e.g. ["Protect from Melee"]). Switching one on switches off any it conflicts with.',
             ),
+        handOver: z
+            .boolean()
+            .default(false)
+            .describe(
+                'A done run that ends in a fight is not waited out: what the prayer was switched for starts at once.',
+            ),
         off: z
             .array(PrayerName)
             .default([])
@@ -78,8 +84,7 @@ export default defineTask({
     params: Params,
     // Protection prayers are switched while under attack.
     startInCombat: () => true,
-    // A prayer turned on in a fight is for what comes next, so that starts at once.
-    handsOver: ctx => ctx.params.on.length > 0,
+    handsOver: ctx => ctx.params.handOver,
     silent: [SET_FAILS, DEFAULT_WINDOW_TICKS],
 
     preflight(ctx) {

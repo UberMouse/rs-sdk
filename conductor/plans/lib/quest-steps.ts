@@ -384,9 +384,10 @@ type LocO = O & {
     unreachable?: boolean;
     escape?: boolean;
     flick?: ProtectionPrayer;
+    handOver?: boolean;
 };
 const locExtra = (x: LocO) =>
-    x.on || x.ch || x.expect || x.unreachable || x.escape || x.flick
+    x.on || x.ch || x.expect || x.unreachable || x.escape || x.flick || x.handOver
         ? {
               ...(x.on ? { tile: tl(x.on) } : {}),
               ...(x.ch ? { choices: x.ch } : {}),
@@ -394,6 +395,7 @@ const locExtra = (x: LocO) =>
               ...(x.unreachable ? { unreachable: true } : {}),
               ...(x.escape ? { escape: true } : {}),
               ...(x.flick ? { flick: x.flick } : {}),
+              ...(x.handOver ? { handOver: true } : {}),
           }
         : undefined;
 
@@ -404,9 +406,15 @@ export const talk = (
     w?: If | (O & { ch?: string[]; p?: Parameters<typeof talkTo>[4] }),
     o?: O & { ch?: string[]; p?: Parameters<typeof talkTo>[4] },
 ): Step => st(w, o, (x, when, opts) => talkTo(name, npc, when, opts, { ...(x.ch ? { choices: x.ch } : {}), ...x.p }));
+type ContO = O & { ch?: string[]; handOver?: boolean };
 /** Answer the dialog already open. */
-export const cont = (name: string, w?: If | (O & { ch?: string[] }), o?: O & { ch?: string[] }): Step =>
-    st(w, o, (x, when, opts) => dialog(name, when, opts, x.ch ? { choices: x.ch } : undefined));
+export const cont = (name: string, w?: If | ContO, o?: ContO): Step =>
+    st(w, o, (x, when, opts) =>
+        dialog(name, when, opts, {
+            ...(x.ch ? { choices: x.ch } : {}),
+            ...(x.handOver ? { handOver: true } : {}),
+        }),
+    );
 /**
  * A talk that changes no item, in a ledger stage: `name` talks while `marker` is not in the dialog history, `tick-name`
  * drops one ledger item once it is.

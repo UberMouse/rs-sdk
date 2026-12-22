@@ -217,7 +217,11 @@ describe('interact: guards and params', () => {
     test('an escape done under attack hands the fight on; without `escape` the run is refused', async () => {
         const start = graveyard.series(150, w => attackedFrom(w, 3));
         const run = (escape: boolean) =>
-            simulate(interact, { params: { ...coffinParams, escape }, timeline: start, react: opens });
+            simulate(interact, {
+                params: { ...coffinParams, escape, handOver: escape },
+                timeline: start,
+                react: opens,
+            });
         const out = await run(true);
         expect(out.result.reason).toBe('interact: ^open$ on ^coffin$: game message "You open the coffin."');
         expect((await run(false)).result.status).toBe('failed');

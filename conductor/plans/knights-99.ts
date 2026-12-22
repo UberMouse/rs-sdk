@@ -1,4 +1,4 @@
-// Knights of Ardougne from Thieving 55 to 99 for an account that owns 1,000 coins and no food (conductor/docs/route-342k.md, Part I):
+// Knights of Ardougne from Thieving 55 to 99 for an account with a few hundred coins and no food (conductor/docs/route-342k.md, Part I):
 // it eats what the Baker beside them sells (10 Bread, 3 Cakes, 8 Chocolate slices, about 120 Hitpoints a visit), so it
 // walks to no bank after the first. The knights' 50 coins each pay for it many times over.
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
@@ -15,7 +15,7 @@ const KNIGHTS = { x: 2659, z: 3308, radius: 20 };
 export default definePlan({
     name: 'knights-99',
     description:
-        "Knights of Ardougne from Thieving 55 to 99 on the Baker's bread and cakes, from 500 coins and no food.",
+        "Knights of Ardougne from Thieving 55 to 99 on the Baker's bread and cakes, from a few hundred coins and no food.",
     until: v => v.level('Thieving') >= 99,
     requires: { 'Thieving 55+': v => v.level('Thieving') >= 55 },
     phases: [

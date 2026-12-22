@@ -1,9 +1,9 @@
 // Fresh Iron Man, the fast opening (conductor/docs/route-342k.md, Part I): Attack and Strength 83 by the Waterfall Quest,
 // Thieving 57 by the Fight Arena, then knights to 99, with no combat training, no gear and no banked food. The Restless
-// Ghost comes first: its Prayer XP is level 48, so Protect from Melee carries 10 Hitpoints through both quests.
+// Ghost comes first: its Prayer XP is level 47, so Protect from Melee carries 10 Hitpoints through both quests.
 // Starts in Lumbridge with a fresh account's kit and its 25 banked coins. maxTicks about twice the measured leg.
 import { defineRoute } from '@conductor/lib/route';
-import { FIRST_COINS } from '@conductor/plans/first-coins';
+import { enough } from '@conductor/plans/first-coins';
 
 export default defineRoute({
     name: 'ironman-opening',
@@ -12,11 +12,18 @@ export default defineRoute({
             name: 'first-coins',
             plan: 'first-coins',
             // spent in the Waterfall leg, which the Ghost's Prayer level stands before
-            until: v => (v.inv('Coins') >= FIRST_COINS && v.level('Thieving') >= 5) || v.level('Prayer') >= 43,
+            until: v => enough(v) || v.level('Prayer') >= 43,
             maxTicks: 200, // measured 18
         },
         { name: 'restless-ghost', plan: 'restless-ghost', until: v => v.level('Prayer') >= 43, maxTicks: 1_300 }, // 625
-        { name: 'waterfall-rush', plan: 'waterfall-rush', until: v => v.level('Attack') >= 83, maxTicks: 3_600 }, // 1,800
+        {
+            name: 'waterfall-rush',
+            plan: 'waterfall-rush',
+            // the reward comes at the chalice, with the walk out still to make: not met underground, unless a later
+            // leg's XP shows the bot got out
+            until: v => v.level('Attack') >= 83 && (v.state.player!.worldZ < 6400 || v.level('Thieving') >= 57),
+            maxTicks: 3_600, // 1,800
+        },
         { name: 'fight-arena', plan: 'fight-arena', until: v => v.level('Thieving') >= 57, maxTicks: 2_200 }, // 1,021
         { name: 'knights-99', plan: 'knights-99', until: v => v.level('Thieving') >= 99, maxTicks: 5_200 }, // 2,597
     ],

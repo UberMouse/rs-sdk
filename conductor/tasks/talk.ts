@@ -39,9 +39,9 @@ const FAIL_LIMIT = 3;
 const NO_DIALOG = missingTargetStreak('noDialog');
 const NO_LOC = missingTargetStreak('noLoc');
 const NO_NPC = missingTargetStreak('noNpc');
-// One failed use: the wait for its effect (USE_WAIT_TICKS).
 /** Uses the server discarded in a row: each use of a list can leave the player delayed (a pillar's rune, 2 ticks). */
 const USE_REFUSED = failStreak({ name: 'useRefused', limit: 10, worstTicks: 2, what: 'refused uses' });
+// One failed use: the wait for its effect (USE_WAIT_TICKS).
 const USE_FAILS = failStreak({ name: 'useFails', limit: FAIL_LIMIT, worstTicks: USE_WAIT_TICKS, what: 'uses' });
 // One failed talk: the wait for the dialog to open (TALK_OPEN_TICKS).
 const TALK_FAILS = failStreak({ name: 'talkFails', limit: FAIL_LIMIT, worstTicks: TALK_OPEN_TICKS });
@@ -111,6 +111,10 @@ const Params = z
             .describe(
                 `Continue a dialog that is already open (a previous step opened it: a crate's "Hide-in", a drop that left an NPC talking): answer \`choices\` and click through, never look for anyone; fails after a short wait when no dialog is open. It also starts while the bot is under attack, since the open dialog is the way out of the fight, and the low-HP eat then waits until the dialog is answered, while HP is above the larger of ${HOLD_HP_FLOOR_MIN} and ${HOLD_HP_FLOOR_FRACTION * 100}% of max HP.`,
             ),
+        handOver: z
+            .boolean()
+            .default(false)
+            .describe('A done run that ends in a fight is not waited out: the next phase takes it over at once.'),
         travels: z
             .boolean()
             .default(false)
@@ -367,8 +371,7 @@ export default defineTask({
     silent: SILENT,
     // An open dialog is the way out of a fight (a kill can open one); the engine's refusal would strand it.
     startInCombat: (p, s) => p.continue && s.dialog.isOpen,
-    // It may start under attack, so it does not wait there for the fight to end: the next phase takes over.
-    handsOver: ctx => ctx.params.continue,
+    handsOver: ctx => ctx.params.handOver,
     // Under attack the low-hp eat would close the dialog `continue` answers (combat `stopOnDialog` leaves Morgan Le
     // Faye's choice open under Sir Mordred's attack), so the eat waits until it is answered. A level-up or unlock
     // page is not one: the dialog guard clicks it away, and an eat closing it costs nothing.

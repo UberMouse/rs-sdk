@@ -126,6 +126,12 @@ const Params = z
             .describe(
                 'A protection prayer the bot has on, flicked on the way to the target so that it drains no points (the `prayer` task switches it on before and off after).',
             ),
+        handOver: z
+            .boolean()
+            .default(false)
+            .describe(
+                'A done run that ends in a fight is not waited out: the next phase takes it over at once (`escape` phases in a place whose hunters do not stop).',
+            ),
         minFood: z
             .number()
             .int()
@@ -329,8 +335,7 @@ export default defineTask({
     keepGoingWithoutFood: params => params.escape,
     startInCombat: params => params.escape,
     guardsFor: p => (p.flick ? [prayerFlickGuard(p.flick, p, p.flick, { reattack: () => false })] : []),
-    // The way out of danger does not stand in it waiting for the fight to end: the next phase takes over at once.
-    handsOver: ctx => ctx.params.escape,
+    handsOver: ctx => ctx.params.handOver,
     stepTimeoutMs: STEP_TIMEOUT_MS,
     silent: SILENT,
 

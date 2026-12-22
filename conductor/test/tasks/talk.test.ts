@@ -169,7 +169,7 @@ describe('talk: continue an open dialog', () => {
 
     test('continues an open dialog while attacked: the dialog is the way out of the fight', async () => {
         const r = await simulate(talk, {
-            params: { continue: true, choices: ['^Yes\\.$', '^Yes\\.$'] },
+            params: { continue: true, handOver: true, choices: ['^Yes\\.$', '^Yes\\.$'] },
             timeline: underAttack(open).series(40),
             react: dialogScript(CRATE_PAGES, () => false, 1).react,
         });

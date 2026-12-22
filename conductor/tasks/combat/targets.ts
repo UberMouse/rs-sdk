@@ -33,10 +33,11 @@ const targetDead = (s: BotWorldState) => {
 /** Nothing is fighting the bot and it is fighting nothing: the moment to loot or to end for a full pack. */
 export const nothingFighting = (ctx: Ctx) => !fighting(ctx.state()) && attackers(ctx.state()).length === 0;
 
-/** What keeps the bot up against a strong target: food to eat, or a flicked protection prayer that takes no hits at all. */
-export const sustained = (s: BotWorldState, p: CombatParams) => foodInInventory(s, p) || p.flick !== undefined;
+/** What keeps the bot up against a strong target: food to eat, or the caller's word that the flicked prayer takes every hit. */
+export const sustained = (s: BotWorldState, p: CombatParams) =>
+    foodInInventory(s, p) || (p.foodless && p.flick !== undefined);
 
-/** Highest NPC combat level to fight; with neither food nor a flicked protection the engine can only wait out low HP, so it is capped. */
+/** Highest NPC combat level to fight; with neither food nor `foodless` the engine can only wait out low HP, so it is capped. */
 export function levelLimit(s: BotWorldState, p: CombatParams) {
     const limit = uncappedLimit(s, p);
     return sustained(s, p) ? limit : Math.min(limit, NO_FOOD_MAX_NPC_LEVEL);

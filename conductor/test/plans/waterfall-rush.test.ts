@@ -72,7 +72,9 @@ describe('waterfall-rush', () => {
 
     test('six pillars take an Air, an Earth and a Water rune each', () => {
         const pillars = plan.phases.filter(p => p.name!.startsWith('pillar-'));
-        expect(pillars).toHaveLength(6);
-        for (const p of pillars) expect((p.params as { use: { items: string[] } }).use.items).toHaveLength(3);
+        // a phase a rune, so that a pillar half done takes only what it lacks
+        expect(pillars.map(p => p.name)).toEqual(
+            [1, 2, 3, 4, 5, 6].flatMap(n => ['air', 'earth', 'water'].map(r => `pillar-${n}-${r}`)),
+        );
     });
 });

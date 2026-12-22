@@ -1,6 +1,8 @@
 // Fight Arena begun again with the dialog history lost: the quest journal (arena_journal.rs2) says how far it is.
 import { describe, expect, test } from 'bun:test';
+import { planView } from '../../lib/plan/view';
 import fightArena from '../../plans/fight-arena';
+import { world } from '../world';
 import { resumed } from './resumed';
 
 const DRUNK = 'One of the guards told me that he really likes Khali Brew.';
@@ -60,5 +62,43 @@ describe('fight-arena begun again', () => {
     ])('in the fight with the %s', (npc, next) => {
         const at = { quest: 'arena', at: ARENA, held: PACK, worn, prayer: PROTECT };
         expect(resumed(fightArena, { ...at, npcs: [npc], inCombat: true })).toBe(next);
+    });
+
+    // The three beasts stand in their cages east of the ring, always in view.
+    const caged = (journal: string | undefined, inRing?: string, inCombat = false) => {
+        const names = ['Khazard Ogre', 'Khazard Scorpion', 'Bouncer'];
+        const w = names.reduce(
+            (sum, name, i) => sum.npc(name, name === inRing ? ARENA.x : 2608, name === inRing ? ARENA.z : 3159 + 3 * i),
+            world()
+                .player({ at: ARENA, inCombat })
+                .quests({ arena: 'started' })
+                .inv('Khazard cell keys', 1, { id: 76 })
+                .equipment(...worn.map((name, i) => ({ name, id: 100 + i }))),
+        );
+        const state = w.build();
+        state.prayers = { ...state.prayers, activePrayers: Array.from({ length: 18 }, (_, i) => i === PROTECT) };
+        const view = planView(state, {
+            def: fightArena,
+            summaries: new Map(fightArena.phases.map(p => [p.name, { runs: 0 }])),
+            last: null,
+            bank: null,
+            journal: { text: () => journal, age: () => (journal === undefined ? undefined : 1) },
+            slayer: undefined,
+        });
+        return fightArena.phases.find(p => !p.when || p.when(view))?.name;
+    };
+
+    test.each([
+        ['ogre to come', OGRE, undefined, 'nudge'],
+        ['scorpion to come', CELLS, undefined, 'nudge'],
+        ['Bouncer to come', SCORPION, undefined, 'nudge'],
+        ['ogre out', OGRE, 'Khazard Ogre', 'ogre'],
+        ['scorpion out', CELLS, 'Khazard Scorpion', 'scorpion'],
+    ])('the cages full: %s', (_name, journal, inRing, next) => {
+        expect(caged(journal, inRing)).toBe(next);
+    });
+
+    test('attacked by the ogre before the journal is read, the caged Bouncer is not the fight', () => {
+        expect(caged(undefined, 'Khazard Ogre', true)).toBe('ogre');
     });
 });

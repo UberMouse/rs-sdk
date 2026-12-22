@@ -681,3 +681,25 @@ describe('travel: spells', () => {
         expect(r.result.status).toBe('done');
     });
 });
+
+const praying = (on: boolean) => {
+    const s = base.build();
+    return {
+        ...s,
+        prayers: { ...s.prayers, activePrayers: Array.from({ length: 15 }, (_, i) => on && i === 14) },
+    };
+};
+
+const walkPraying = (on: boolean) =>
+    simulate(travel, {
+        params: { to: { x: 3300, z: 3250 }, flick: 'Protect from Melee' },
+        timeline: [praying(on)],
+        react: walking(),
+    });
+
+describe('travel: `flick`', () => {
+    test('flicks the prayer that is on along the way, and leaves one that is off alone', async () => {
+        expect((await walkPraying(true)).sends).toContain('Protect from Melee flick off');
+        expect((await walkPraying(false)).sends.filter(s => s.includes('flick'))).toEqual([]);
+    });
+});
