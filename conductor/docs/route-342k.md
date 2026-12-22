@@ -6,6 +6,82 @@ Status: design, 2026-12-22. Nothing here was run for this document. Units: **tic
 - conductor4 logs `conductor/runs/conductor4/2026-12-21T09-40-06-872Z-plan-prayer-99.ndjson`, `...11-42-51-080Z-plan-magic-blast-giants`, `...11-51-40-073Z-plan-iron-ore-bank-khazard`, `...12-20-23-880Z-plan-superheat-banked-west`, `...12-35-52-662Z-plan-death-plateau`, `...plan-herblore-loop` (4 runs)
 - `conductor/roadmap.md:7,15,19,43`, `conductor/docs/speedrun-route.md`, `wiki/skills/*.md`, server content (cited inline).
 
+## Iron Man route as built (2026-12-23)
+
+This table replaces the M, T and R totals below for the Iron Man route (`conductor/routes/ironman.ts`). Ticks are clean: no failures, deaths, idle or relaunch gaps. "Measured" rows are a run of that leg, not always of the plan as it is now, and many ran at 100 or 200 ms ticks. No one run has played the route through.
+
+| Leg | Ticks | Basis |
+|---|---|---|
+| **Parts 1 to 4** | | |
+| Opening to Thieving 99, with Waterfall and Restless Ghost | 6,505 | measured: opening replay (run id not given to me) |
+| catherby-swordfish | 5,205 | measured: c5time5 replay |
+| catherby-shark | 3,322 | measured: c5time5 before-catherby-shark |
+| agility-99 | 10,042 | measured: c5time5 replay |
+| rune-mysteries | 1,147 | measured: c5time5 replay, plus the walk out of the Wilderness |
+| priest-in-peril | 3,270 | measured: c5time5 before-priest-in-peril |
+| druidic-ritual | 1,665 | measured: c5time5 before-druidic-ritual |
+| jungle-potion | 2,638 | measured: c5time5 before-jungle-potion |
+| crafting80, stopped at 310 strings | 4,600 | model: replay 5,166 less the strings not made |
+| opening-coins (knights, 22,000 to 65,000) | 2,490 | model: 17.3 coins a tick |
+| fm-wc-99 | 10,129 | measured: c5time5 replay |
+| knights-sword and prep | 4,103 | measured: c5time5 before-knights-sword |
+| elemental-workshop and prep | 1,211 | measured: c5time5 before-elemental-workshop |
+| merlins-crystal and prep | 2,924 | measured: c5time5 before-merlins-crystal |
+| holy-grail and prep | 3,234 | measured: c5time5 replay |
+| magic-to-66 | 3,302 | measured: c5time5 before-magic-blast-giants |
+| lost-city | 2,085 | measured: c5time5 before-lost-city |
+| fletch-40 and fletch-70 | 3,657 | measured: c5time5 before-fletch-99 |
+| entrana-buckets and entrana-glass, to 76,250 short of 99 | 9,070 | model: 64.7 XP a tick measured; the end has never run |
+| yew-kit | 2,492 | measured: c5time5 before-yew-kit |
+| yews to Fletching 99, alched on the spot | 8,383 | measured: c5time5 before-yew-alch, 9,182 less 799 lost to a fault since fixed |
+| **Part 5** | | |
+| ranged-bow | 136 | measured: c5time5 before-ranged-bow |
+| knight-coins (141,500 coins) | 8,180 | model: 17.3 coins a tick |
+| buy-dragon-longsword | 440 | measured: c5time5 before-buy-dragon-longsword |
+| ghast-arrows | 290 | measured: c5time5 before-to-lowe and before-steel-arrows |
+| ranged-prep | 865 | measured: c5time5 before-ranged-prep |
+| Silver bar, sickle and quest kit | 282 | measured: c5time5 before-silver-sickle and before-quest-kit (it made the bar another way) |
+| to the altar and pray | 214 | measured: c5time5 before-to-altar |
+| nature-spirit | 868 | measured: c5time5 before-nature-spirit |
+| to Canifis | 204 | measured: c5time5 before-to-canifis |
+| ghasts to Ranged 99 | 8,690 | measured: c5time5, clean ticks |
+| Bone Yard to 938,000 Prayer XP | 14,900 | model: 28.4 XP a tick, c5time5 ranged-99-replay (17,048 to 99) |
+| **Part 6** | | |
+| pickaxe, natures, ore, superheat, platebodies | 10,371 | measured: c5time5 before-buy-pickaxe to part-6-done |
+| **Part 7** | | |
+| death-plateau | 2,285 | measured: conductor4 log |
+| troll-stronghold | 1,150 | model: estimate |
+| eadgars-ruse | 10,550 | measured: conductor4w1, 2026-12-22 |
+| dusty-key and pestle | 1,400 | model: estimate |
+| herblore-99, Herblore 46 to 99 | 42,000 | model: the faster goutweed plan (the older plan ran 15.6 XP a tick, about 62,000) |
+| **Part 8** | | |
+| slayer-supplies and preps | 1,839 | measured: c5time5 before-supplies |
+| Slayer 1 to 80 | 21,428 | measured: c5time5 before-slayer-99 to slayer-80 |
+| Slayer 80 to 99 | 48,400 | model: 730,800 XP at 14.5 to 15.7 a tick (46,500 to 50,400) |
+| prayer-top-up | 0 | model: Slayer buries what is short |
+| **Part 9** | | |
+| body-talisman | 3,159 | measured: the run the route comment cites |
+| plague-kit, plague-city, scroll | 3,700 | model: the quest measured 2,668, the kit estimated |
+| body-runecraft-99 | 39,250 | model: 221 trips at 177.6 ticks (c5rune, 16 trips) |
+| mining-99 | 0 | model: essence and part 6 ore reach 99 |
+| **Total** | **312,075** | 136,935 measured, 175,140 modelled |
+
+Planned and not in the route yet (modelled):
+
+| Change | Ticks |
+|---|---|
+| Magic leg and a Guild visit moved after the catherby legs, so the quest legs teleport | -5,400 |
+| Law altar trips (branch `law-altar`, `LAW_TRIPS`) | -6,500 |
+| Slayer's prep errands merged into the rune visits | -1,503 |
+| **Total with these** | **298,672** |
+
+Against 342,000: 312,075 leaves 29,925 (9%) for failures and idle, 298,672 leaves 43,328 (13%). At conductor5's 11% overhead they are 346,400 and 331,500.
+
+The total depends on:
+- `LITE_PUBLISH=tick-end` in the bot's `bot.env`: without it the knights make 11.9 coins a tick, not 17.3, about 5,000 ticks more.
+- The `slayer-food` leg still asks for about 6,000 HP of fish where 3 were eaten in Slayer 1 to 80. As written it fishes for thousands of ticks that are not in the table.
+- The `magic-to-66` to yews order and the coins: the Waterfall armour is assumed bought inside the opening.
+
 ## 0. Verdict first
 
 | | Clean ticks (no failures or idle) | Meaning |
