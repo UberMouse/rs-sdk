@@ -185,7 +185,13 @@ describe('approach through the talk task', () => {
         const react: typeof script.react = (action, state) => {
             if (action.type === 'interactLoc') return s => withDoor(s, true, shut.build());
             if (action.type === 'interactNpc' && ++talks === 1) {
-                const said = { type: 0, text: "I can't reach that!", sender: '', tick: state.tick + 1 };
+                const said = {
+                    type: 0,
+                    text: "I can't reach that!",
+                    sender: '',
+                    tick: state.tick + 1,
+                    fromSelf: false,
+                };
                 return s => ({ ...withDoor(s, false, shut.build()), gameMessages: [said] });
             }
             return script.react(action, state);
@@ -214,7 +220,7 @@ describe('approach through the talk task', () => {
         expect(r.result.code).toBe('unreachable');
         expect(r.result.reason).toBe('talk: no reachable /Cook/ in sight (1 in view but unreachable from here)');
         expect(sent(r, 'interactNpc')).toBe(0);
-        // Three looks of APPROACH_TRIES walks, each a few opens (24 sends): never a loop.
+        // Three looks of APPROACH_TRIES walks, at most three sends each: never a loop.
         expect(sent(r, 'walkTo') + sent(r, 'interactLoc')).toBeLessThanOrEqual(3 * APPROACH_TRIES * 3);
     });
 });
@@ -315,7 +321,13 @@ describe('which target interact approaches', () => {
             react: (action, state) => {
                 if (action.type === 'interactLoc') return s => withDoor(s, true, shut.build());
                 if (action.type !== 'interactNpc' || ++talks > 1) return undefined;
-                const said = { type: 0, text: "I can't reach that!", sender: '', tick: state.tick + 1 };
+                const said = {
+                    type: 0,
+                    text: "I can't reach that!",
+                    sender: '',
+                    tick: state.tick + 1,
+                    fromSelf: false,
+                };
                 return s => ({ ...withDoor(s, false, shut.build()), gameMessages: [said] });
             },
             pathfinder: throughDoor(),
@@ -417,6 +429,44 @@ describe('approach in a fight', () => {
             walkWorld: noCrossings(),
         });
         expect(r.sends[0]).toBe('Open Door');
+    });
+
+    /** A monster 6 tiles off that the client loses its route to as the bot walks up, with a door there or not. */
+    const lost = async (withShutDoor: boolean) => {
+        const open = base
+            .equipment({ name: 'Bronze sword' })
+            .npc('Chicken', X + 6, Z, { options: ['Attack'], reachable: true });
+        const shown = withShutDoor ? open.loc('Door', X + 5, Z, DOOR_OPTIONS) : open;
+        const beside = base.player({ at: { x: X + 4, z: Z } }).build().player!;
+        return simulate(combat, {
+            params,
+            timeline: shown.series(200),
+            react: action =>
+                action.type === 'walkTo'
+                    ? s => ({ ...s, player: beside, nearbyNpcs: s.nearbyNpcs.map(n => ({ ...n, reachable: false })) })
+                    : undefined,
+            pathfinder: fakePaths(
+                (from, to) => ({
+                    success: true,
+                    reachedDestination: true,
+                    waypoints: [{ ...to, level: from.level }],
+                }),
+                [door(X + 5, Z)],
+            ),
+            walkWorld: noCrossings(),
+        });
+    };
+
+    test('a monster with no route and no door is still sent the attack, for the server to answer', async () => {
+        const r = await lost(false);
+        expect(r.sends).toContain('Attack Chicken');
+    });
+
+    test('a door that stays shut withholds the attack and says the walk failed', async () => {
+        const r = await lost(true);
+        expect(sent(r, 'interactNpc')).toBe(0);
+        const failed = r.events.find(e => String(e.msg).startsWith('attack Chicken failed'));
+        expect(failed?.msg).toContain('Cannot reach Chicken: ');
     });
 
     test('a penned monster with no shut door in the way is left alone', async () => {

@@ -202,7 +202,7 @@ export default defineTask({
         'Trains a combat skill by fighting one kind of NPC. It wields the given weapon and shield, sets the attack ' +
         'style for `skill`, attacks the nearest reachable matching NPC not fighting someone else, waits for the ' +
         'kill, and repeats; an NPC already attacking the bot is fought first. With none reachable, a melee run opens ' +
-        `the shut door to one (same floor, at most ${APPROACH_MAX_ROUTE_TILES} tiles); Ranged and Magic stay put. ` +
+        `the shut door to one (same floor, at most ${APPROACH_MAX_ROUTE_TILES} tiles); a bow and Magic stay put. ` +
         `Targets and loot within ${WILDERNESS_MARGIN} tiles of the Wilderness are never taken. Fails ` +
         'out of ammo or runes. Ends done after `kills` kills or `maxTicks` or, with ' +
         '`stopOnTaskComplete`, on Slayer completion; `finisher` uses a Rock hammer (gargoyle) or ' +

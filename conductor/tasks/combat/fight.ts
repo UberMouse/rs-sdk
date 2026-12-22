@@ -214,8 +214,11 @@ function approachNpc(ctx: Ctx, npc: NearbyNpc) {
     return approach(ctx, npc.name, npcTarget(ctx, npc.index), { reserveTicks: AFTER_WALK_TICKS, doorOnly: true });
 }
 
-/** Ranged and Magic need no reach: they never walk to a cut-off NPC, so a safespot is held. */
-const needsReach = ({ skill }: CombatParams) => skill !== 'Ranged' && skill !== 'Magic';
+/**
+ * A bow (named by `ammo`, whatever skill it trains) and Magic need no reach: they never walk to a cut-off NPC, so a
+ * safespot is held.
+ */
+const needsReach = ({ skill, ammo }: CombatParams) => skill !== 'Ranged' && skill !== 'Magic' && !ammo;
 
 /** The nearest cut-off target with a shut door on the way: a nearer penned one does not hide it. */
 function behindShutDoor(ctx: Ctx): NearbyNpc | undefined {
@@ -269,11 +272,11 @@ export function* chooseTarget(ctx: Ctx, engaged?: NearbyNpc): Op<{ target: Nearb
             },
         };
     }
-    const cutOff = !engaged && needsReach(ctx.params) ? behindShutDoor(ctx) : undefined;
+    const cutOff = needsReach(ctx.params) ? behindShutDoor(ctx) : undefined;
     if (cutOff) {
         const near = yield* approachNpc(ctx, cutOff);
         if (near.ok) return { outcome: undefined };
-        yield* log(`walk to the unreachable ${cutOff.name} failed: ${near.message}`);
+        yield* log(`walk to the unreachable ${cutOff.name} failed (${near.reason}): ${near.message}`);
     }
     const lookLimit = Math.max(NO_TARGET_LIMIT, Math.ceil(ctx.params.respawnWaitTicks / NO_TARGET_WAIT_TICKS));
     if (noTarget.add() >= lookLimit)

@@ -130,7 +130,7 @@ export interface WalkOptions {
      */
     maxRouteTiles?: number;
     /**
-     * Ends the walk `ok` as soon as the state passes, wherever the bot then stands: asked before the first route,
+     * Ends the walk `ok` as soon as the state passes, wherever the bot then stands: asked before each route,
      * after each door opened and each leg. For a walk whose goal is not a tile (actions/approach.ts).
      */
     done?: (s: BotWorldState) => boolean;
