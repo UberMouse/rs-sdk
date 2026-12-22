@@ -560,6 +560,34 @@
             }
         }
     },
+    "disengage": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+            "safe": {
+                "type": "object",
+                "properties": {
+                    "x": {
+                        "type": "number"
+                    },
+                    "z": {
+                        "type": "number"
+                    },
+                    "level": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                    }
+                },
+                "required": ["x", "z", "level"]
+            },
+            "poisonedAt": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+            }
+        }
+    },
     "drink": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",

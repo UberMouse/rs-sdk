@@ -432,6 +432,7 @@ describe('selection', () => {
         const r = await sim(plan([phase(burn, {}, { when: v => v.inv('Logs') > 0 })]));
         expect(r.result.status).toBe('failed');
         expect(r.result.reason).toBe('no phase applies');
+        expect(r.result.code).toBe('no-phase');
         expect(r.runs).toEqual([]);
         expect(r.events.find(e => e.type === 'select')).toEqual({
             type: 'select',
@@ -1157,6 +1158,7 @@ describe('onFail', () => {
             expect(selected(r)).toEqual(['primary', 'primary']);
             expect(r.result).toMatchObject({
                 status: 'failed',
+                code: 'preflight',
                 reason: 'primary refused at preflight twice in a row: no prayer points',
             });
         });
@@ -1192,6 +1194,14 @@ describe('onFail', () => {
             const r = await sim(plan([phase(busy(), {}, { onFail: 'retry', maxFails: 4 })]));
             expect(selected(r)).toHaveLength(4);
             expect(r.result.reason).toBe('primary failed 4 times in a row: try: busy');
+        });
+
+        test("a preflight refusal under onFail 'fail' ends the plan with code preflight; another failure has none", async () => {
+            const refused = await sim(plan([phase(refusing('primary', ['no food']), {})]));
+            expect(refused.result).toMatchObject({ status: 'failed', code: 'preflight' });
+            const other = await sim(plan([phase(busy(), {})]));
+            expect(other.result.reason).toBe('primary: try: busy');
+            expect(other.result.code).toBeUndefined();
         });
     });
 
@@ -1400,9 +1410,28 @@ describe('rails', () => {
         });
     });
 
-    test('the done reason names an unmet plan until', async () => {
+    test('out of work with the plan until unmet is failed with code plan-idle', async () => {
         const r = await sim(plan(handBack, v => v.inv('Logs') > 99));
-        expect(r.result.reason).toBe(`${NOTHING}: a, b done (try: nothing to do); plan until not met`);
+        expect(r.result).toMatchObject({
+            status: 'failed',
+            code: 'plan-idle',
+            ranOut: true,
+            reason: `${NOTHING}: a, b done (try: nothing to do); plan until not met`,
+        });
+        expect(r.events.find(e => e.type === 'result')!.code).toBe('plan-idle');
+    });
+
+    test('an until that holds by the time the rail would end the plan ends it done: plan until met', async () => {
+        const fill = scripted('fill', [{ done: 'inventory full: 25 ores' }]);
+        const r = await sim(
+            plan([phase(fill, {}, { name: 'mining' })], v => v.runs('mining') >= 2),
+            {
+                maxIdlePhases: 9,
+            },
+        );
+        expect(selected(r)).toEqual(['mining', 'mining']);
+        expect(r.result).toMatchObject({ status: 'done', reason: 'plan until met' });
+        expect(r.result.code).toBeUndefined();
     });
 
     test('phases that fail without changing anything are a stall: the plan fails', async () => {
@@ -1412,7 +1441,8 @@ describe('rails', () => {
                 phase(failing('b'), {}, { name: 'b', onFail: 'continue' }),
             ]),
         );
-        expect(r.result).toMatchObject({ status: 'failed', reason: `${NO_PROGRESS}: a, b, a` });
+        expect(r.result).toMatchObject({ status: 'failed', code: 'plan-idle', reason: `${NO_PROGRESS}: a, b, a` });
+        expect(r.result.ranOut).toBeUndefined();
     });
 
     test('observes runs between idle runs leave the idle run as it was: the rail still ends the plan', async () => {
@@ -1425,7 +1455,11 @@ describe('rails', () => {
     test('retried failures that change nothing are left to maxFails, not the idle rail', async () => {
         const r = await sim(plan([phase(failing('a'), {}, { onFail: 'retry', maxFails: 5 })]));
         expect(selected(r)).toEqual(['a', 'a', 'a', 'a', 'a']);
-        expect(r.result).toMatchObject({ status: 'failed', reason: 'a failed 5 times in a row: try: cannot' });
+        expect(r.result).toMatchObject({
+            status: 'failed',
+            code: 'repeat-fail',
+            reason: 'a failed 5 times in a row: try: cannot',
+        });
     });
 
     test("waits their phase's until ends are left out of the idle rail: more than three in a row run", async () => {
@@ -1461,6 +1495,7 @@ describe('rails', () => {
         expect(selected(r)).toEqual(['a', 'b', 'a', 'b']);
         expect(r.result).toMatchObject({
             status: 'failed',
+            code: 'plan-idle',
             reason: 'waited 4 times in a row across a, b with their untils met each time',
         });
     });
@@ -1502,7 +1537,7 @@ describe('rails', () => {
         expect(r.result).toMatchObject({ status: 'done', reason: `${NOTHING}: a, b done (wait: waited 2 ticks)` });
     });
 
-    test('a phase chosen again that ends done at once in the state it started in ends the plan done, without waiting', async () => {
+    test('a phase chosen again that ends done at once in the state it started in ends the plan without waiting: failed with an unmet until', async () => {
         // It fills the inventory first (a change), then is re-chosen and has nothing left to do.
         const fill = scripted('fill', [{ done: 'inventory full: 25 ores' }]);
         const r = await sim(
@@ -1513,7 +1548,9 @@ describe('rails', () => {
         );
         expect(selected(r)).toEqual(['mining', 'mining']);
         expect(r.result).toMatchObject({
-            status: 'done',
+            status: 'failed',
+            code: 'plan-idle',
+            ranOut: true,
             reason: `${NOTHING}: mining done (try: inventory full: 25 ores); plan until not met`,
         });
     });

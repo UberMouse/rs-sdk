@@ -40,7 +40,7 @@ export function consume(action: BotAction, state: BotWorldState): Effect | undef
 }
 
 type Tile = { x: number; z: number };
-type React = (action: BotAction, state: BotWorldState) => Effect | undefined;
+export type React = (action: BotAction, state: BotWorldState) => Effect | undefined;
 
 /** Tiles the bot runs a tick, as the server moves a running player. */
 const RUN_TILES = 2;

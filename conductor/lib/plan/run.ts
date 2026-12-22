@@ -4,6 +4,7 @@ import type { BotWorldState } from '../../../sdk/types';
 import type { Driver } from '../../core/interpret';
 import type { Pathfinder } from '../../actions/paths';
 import { type BankMemory, bankMemory } from '../bank-memory';
+import { safeSpotTracker } from '../epilogue';
 import { type JournalMemory, journalMemory } from '../journal-memory';
 import { runLedger, type RunLedger, tickRateLog } from '../run-ledger';
 import { type SlayerMemory, slayerMemory } from '../slayer';
@@ -61,11 +62,15 @@ export interface RunPlanOptions {
     onKillable?(killed: (reason: string) => PlanResult): void;
 }
 
-/** How a plan ends: its result's status and reason, and the code of an end of the plan's own. */
+/** How a plan ends: its result's status and reason, and the code of an end of the plan's own (PlanResult). */
 export interface PlanEnd {
     status: TaskStatus;
     reason: string;
     code?: PlanEndCode;
+    /** PlanResult.failedPhase */
+    phase?: string;
+    /** PlanResult.ranOut */
+    ranOut?: true;
 }
 
 /** A plan predicate threw: the plan ends `error` with this message. */
@@ -114,6 +119,10 @@ export class PlanRun {
     readonly journalSeen: JournalMemory;
     /** The Slayer task as last said in any state the plan or a phase read. */
     readonly slayerSeen: SlayerMemory;
+    /** Where the bot last stood out of combat, and the last poisoning seen: what a `disengage` run is told. */
+    readonly safe = safeSpotTracker();
+    /** Escapes made for each phase since a run of it last started (escape.ts). */
+    readonly escapes = new Map<string, number>();
     seen: BotWorldState | null = null;
     /** Game ticks since the plan started (a `ticks:` stop), summed over the states seen; a counter reset rebases. */
     planTicks = 0;
@@ -192,6 +201,7 @@ export function observe(run: PlanRun, s: BotWorldState): BotWorldState {
     if (run.lastPlanTick !== null) run.planTicks += Math.max(0, s.tick - run.lastPlanTick);
     run.lastPlanTick = s.tick;
     run.seen = s;
+    run.safe.observe(s);
     run.bankSeen.observe(s);
     run.bankFirst ??= run.bankSeen.counts();
     run.journalSeen.observe(s);

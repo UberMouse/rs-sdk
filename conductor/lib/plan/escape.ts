@@ -1,0 +1,99 @@
+// A phase the engine refuses to start because the bot is under attack is no failure of the phase: the runner gets the
+// bot out of the fight (a `disengage` phase run of its own) and the plan chooses again. Such a run is not added to its
+// phase's summary, so `v.runs`, `v.last`, `onFail` and the rails never see it. A phase that ran and failed counts as
+// any failure does, but one that leaves the bot low on HP and under attack is disengaged before the next choice: the
+// engine ends a failed run with a single eat.
+import type { BotWorldState } from '../../../sdk/types';
+import { guardLabel, isAttacked, lowForAttackers } from '../interrupts';
+import { countsDelta, inventoryCounts } from '../run-ledger';
+import disengageTask from '../../tasks/disengage';
+import { type Phase, phase } from '../plan';
+import type { TaskResult } from '../task';
+import { chebyshev } from '../util';
+import { emitPhaseEnd, type FinishedRun, runPhase } from './phase-run';
+import { type PlanEnd, type PlanRun, stateOrNull } from './run';
+
+/** Escapes made for one phase before its next refusal fails the plan; a run of the phase that starts clears the count. */
+export const MAX_ESCAPES = 3;
+/** The name its runs have in the plan's log; no summary, as the kit fetch has none. */
+export const ESCAPE_PHASE = 'escape-attack';
+
+/** The engine's refusal to start a task while the bot is under attack. */
+export const refusedUnderAttack = (r: TaskResult): boolean => r.code === 'under-attack';
+
+/** A refused phase is run again, whatever its `when` says, only this near (tiles) to where it was refused. */
+export const STILL_WANTED_TILES = 32;
+
+/** Whether all an escape changed is that the bot walked a short way: nothing eaten or cast, HP fine, the same floor. */
+export function onlyWalkedShort(from: BotWorldState, now: BotWorldState): boolean {
+    const a = from.player;
+    const b = now.player;
+    if (!a || !b || a.level !== b.level || lowForAttackers(now)) return false;
+    return (
+        chebyshev({ x: a.worldX, z: a.worldZ }, { x: b.worldX, z: b.worldZ }) <= STILL_WANTED_TILES &&
+        Object.keys(countsDelta(inventoryCounts(from), inventoryCounts(now))).length === 0
+    );
+}
+
+/**
+ * Handles `ended`, a run of `name` refused under attack: logs it, leaves it out of the plan's account and disengages.
+ * The plan's end when the bot could not be got out, or the phase has used up its escapes; else null, to choose again.
+ */
+export async function escapeRefusal(run: PlanRun, name: string, ended: FinishedRun): Promise<PlanEnd | null> {
+    const { result } = ended;
+    run.inFlight = null;
+    run.screenshots.push(...result.screenshots);
+    emitPhaseEnd(run, name, ended);
+    const escapes = run.escapes.get(name) ?? 0;
+    const failed = (why: string): PlanEnd => ({
+        status: 'failed',
+        code: 'under-attack',
+        phase: name,
+        reason: `${name}: ${why}: ${result.reason}`,
+    });
+    if (escapes >= MAX_ESCAPES)
+        return failed(`refused under attack ${escapes + 1} times (disengaged ${escapes} times)`);
+    run.escapes.set(name, escapes + 1);
+    run.say(`phase ${name} refused under attack: disengaging (${escapes + 1}/${MAX_ESCAPES})`);
+    run.emit({ type: 'under-attack', phase: name, attempt: escapes + 1 });
+
+    const r = await disengage(run);
+    const over = escapeEnd(name, r);
+    if (over) return over;
+    // Nothing left that another try would mend. Still attacked is tried again, up to the bound.
+    if (r.code === 'poisoned') return failed(r.reason);
+    return null;
+}
+
+/**
+ * After a run of `name` that did not end `done`: a bot it leaves under attack and below the eat line disengages, eating
+ * until it is above the line or out of food. The plan's end when the disengage died or broke; else null.
+ */
+export async function escapeAfterFailure(run: PlanRun, name: string, result: TaskResult): Promise<PlanEnd | null> {
+    const s = stateOrNull(run);
+    if (result.status === 'done' || !s || !isAttacked(s) || !lowForAttackers(s)) return null;
+    run.say(`phase ${name} left the bot under attack at hp ${s.player?.hp}/${s.player?.maxHp}: disengaging`);
+    run.emit({ type: 'under-attack', phase: name, attempt: 0 });
+    return escapeEnd(name, await disengage(run));
+}
+
+/** A disengage that ends the plan: it broke, or the bot died in it. */
+function escapeEnd(name: string, r: TaskResult): PlanEnd | null {
+    if (r.status === 'error') return { status: 'error', reason: `${ESCAPE_PHASE}: ${r.reason}`, phase: name };
+    if (r.endedBy === guardLabel('death'))
+        return { status: 'failed', code: 'died', phase: name, reason: `${name}: ${r.reason}` };
+    return null;
+}
+
+/** One `disengage` phase run, from the safe spot the plan last saw. */
+async function disengage(run: PlanRun): Promise<TaskResult> {
+    const safe = run.safe.spot();
+    const poisonedAt = run.safe.poisonedAt?.();
+    const params = { ...(safe && { safe }), ...(typeof poisonedAt === 'number' && { poisonedAt }) };
+    const escape: Phase = phase(disengageTask, params, { name: ESCAPE_PHASE });
+    const fled = await runPhase(run, escape, { params: () => params, state: run.seen ?? run.first }, { now: run.now });
+    run.inFlight = null;
+    run.screenshots.push(...fled.result.screenshots);
+    emitPhaseEnd(run, ESCAPE_PHASE, fled);
+    return fled.result;
+}

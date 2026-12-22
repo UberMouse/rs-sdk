@@ -352,6 +352,11 @@ export function* epilogue(
     runStartTick?: number,
     poisonSeen: number | null = null,
     leave?: Leave,
+    /**
+     * `disengage`: it stands and fights only until it has been below the eat line, or an attacker has outlevelled it;
+     * from then on it keeps walking, past the leg cap.
+     */
+    cautiousHold = false,
 ): Op<Epilogue | null> {
     const first = ctx.state();
     if (!first.player || !first.inGame) return null;
@@ -396,6 +401,7 @@ export function* epilogue(
     let stalled = false;
     let noted = false;
     let hpMark = hpBefore;
+    let shy = false;
     let ended: EpilogueEnd = 'timeout';
     const trouble = endangered(first) ? 'under attack' : isPoisoned(first, poisonSeen) ? 'poisoned' : exposed(first);
     yield* log(
@@ -457,6 +463,8 @@ export function* epilogue(
         if (left <= 0) break;
         const lowHp = lowForAttackers(s);
         const food = findFood(s);
+        // Sticky: a leg away drops the attacker from reach, and its target may stay published a while.
+        shy ||= cautiousHold && (lowHp || attackers(s).some(n => n.combatLevel > p.combatLevel));
 
         if (lowHp && food && eats < MAX_EPILOGUE_EATS) {
             eats++;
@@ -490,7 +498,8 @@ export function* epilogue(
             !stranded(s) &&
             !unsafe &&
             onlyOwnFight(s) &&
-            (!leave || left > LOGOUT_COMBAT_TICKS + FLEE_LEG_TICKS);
+            (!leave || left > LOGOUT_COMBAT_TICKS + FLEE_LEG_TICKS) &&
+            !shy;
         const target = destinations[destination];
         const atHold = !ownHold && (!target || legs >= MAX_FLEE_LEGS || stalled);
         // With auto-retaliate off the bot would not defend itself where it stands.
@@ -522,7 +531,7 @@ export function* epilogue(
         let goal = target;
         const onward = clearing || atHold;
         if (onward) {
-            if (!clearing && !retaliateOff && !leave) {
+            if (!clearing && !retaliateOff && !leave && !shy) {
                 // The fight follows (a chasing foe) or no way is open: stand and defend (auto-retaliate), eating or
                 // teleporting as above, until it ends or the time is up.
                 if (!held) yield* log('epilogue: could not shake the attacker; holding position');
@@ -530,8 +539,9 @@ export function* epilogue(
                 yield* ticks(1);
                 continue;
             }
-            // Standing still would not do: keep walking, from where the bot is now, past the leg cap.
-            const ways = fleeDestinations(s, safe, foeOf(s) ?? nearestAttackable(s));
+            // Standing still would not do, or must not: keep walking, from where the bot is now, past the leg cap.
+            // A shy bot drops the safe spot, which may lie back among the attackers.
+            const ways = fleeDestinations(s, shy ? null : safe, foeOf(s) ?? nearestAttackable(s));
             goal = ways[detour % ways.length];
             if (!goal) {
                 yield* ticks(1);

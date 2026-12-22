@@ -26,7 +26,8 @@ import { emitPhaseEnd, runPhase } from './phase-run';
 import { Rails } from './rails';
 import { addRun, finish, killedResult } from './result';
 import { ask, observe, type PlanEnd, PlanRun, PredicateError, type RunPlanOptions, stateOrNull } from './run';
-import { selectPhase } from './select';
+import { escapeAfterFailure, escapeRefusal, onlyWalkedShort, refusedUnderAttack } from './escape';
+import { type Selection, selectPhase } from './select';
 import { settlePhase } from './settle';
 import { type Reads, recordReads, viewOf } from './view';
 
@@ -52,6 +53,8 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
     const rails = new Rails(def, opts, run.first);
     /** The phase whose run is in progress, named when the run throws. */
     let running: Phase | null = null;
+    /** The phase just refused under attack and where, to be run again if the escape left no phase applying. */
+    let fled: Refused | null = null;
     try {
         for (;;) {
             const s = observe(run, opts.state());
@@ -64,11 +67,18 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
             const over = planOver(run, s, v, planReads);
             if (over) return finish(run, over);
 
-            const chosen = selectPhase(run, s, v, rails.skip, planReads);
+            const chosen: Selection | null = selectPhase(run, s, v, rails.skip, planReads) ?? stillWanted(fled, s, v);
+            const escaped = fled !== null;
+            fled = null;
             if (!chosen)
-                return finish(run, { status: 'failed', reason: `no phase applies${lastRun(run, ' (last: ', ')')}` });
+                return finish(run, {
+                    status: 'failed',
+                    reason: `no phase applies${escaped ? ' after an escape from an attack' : ''}${lastRun(run, ' (last: ', ')')}`,
+                    code: 'no-phase',
+                });
             const { phase, summary } = chosen;
             const observes = phase.task.observes === true;
+            const skipped = rails.skip;
             // A look between an acting run and the next leaves that run's skip for the next acting selection.
             if (!observes) rails.skip = null;
 
@@ -88,6 +98,17 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
                 },
             );
             const { result } = ended;
+            // Under attack the engine starts no task that cannot fight or flee: get out, then choose again.
+            if (refusedUnderAttack(result)) {
+                const cannot = await escapeRefusal(run, phase.name, ended);
+                running = null;
+                if (cannot) return finish(run, cannot);
+                rails.skip = skipped;
+                rails.interrupted();
+                fled = { entry: chosen, at: s };
+                continue;
+            }
+            run.escapes.delete(phase.name);
             running = null;
             run.holdsDialog = result.holdsDialog === true;
             /** What the run read changed a journal: progress the idle signature does not see. */
@@ -109,12 +130,22 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
             }
             const end = planEnd ?? rails.refusedAgain(phase, result) ?? rails.failed(phase, result, decision);
             if (end) return finish(run, end);
+            const hurt = await escapeAfterFailure(run, phase.name, result);
+            if (hurt) return finish(run, hurt);
 
             // Settled before any rail judges the run: every selection reads a world that stopped changing.
             const after = await settlePhase(run, phase, stateOrNull(run));
             const nowhere = observes
                 ? rails.looked(phase.name, journalMoved)
-                : rails.acted({ phase, result, decision, phaseUntil: stop.phaseUntil, before: s, after });
+                : rails.acted({
+                      phase,
+                      result,
+                      decision,
+                      phaseUntil: stop.phaseUntil,
+                      before: s,
+                      after,
+                      untilHolds: () => untilHolds(run, after ?? s),
+                  });
             if (nowhere) return finish(run, nowhere);
         }
     } catch (e) {
@@ -193,6 +224,7 @@ function diedBetweenPhases(run: PlanRun, s: BotWorldState): PlanEnd | null {
     if (respawns <= 0) return null;
     return {
         status: 'failed',
+        code: 'died',
         reason: `died between phases (${respawns} respawn${respawns === 1 ? '' : 's'} since the plan started)${lastRun(run, '; last: ')}`,
     };
 }
@@ -215,6 +247,31 @@ function planOver(run: PlanRun, s: BotWorldState, v: PlanView, planReads: Reads)
     if (!banked) return null;
     run.bankNeedsPending = false;
     return shortOf(shortBankNeeds(s, banked, bankNeeds));
+}
+
+/** A phase refused under attack, and the state it was refused in. */
+interface Refused {
+    entry: Selection;
+    at: BotWorldState;
+}
+
+/**
+ * The refused phase again though its `when` is false, when all the escape did was walk a short way off its spot (so
+ * its `when` is taken to have gated on the spot; one on HP above the eat line is not re-checked). After anything more,
+ * the `when` stands. Never once its `until` holds.
+ */
+function stillWanted(refused: Refused | null, s: BotWorldState, v: PlanView): Selection | null {
+    if (!refused || !onlyWalkedShort(refused.at, s)) return null;
+    const { phase } = refused.entry;
+    const { until } = phase;
+    if (until && ask(phase, 'until', () => until(v))) return null;
+    return refused.entry;
+}
+
+/** Whether the plan's `until` holds on `s`. */
+function untilHolds(run: PlanRun, s: BotWorldState): boolean {
+    const { until } = run.def;
+    return !!until && ask(null, 'until', () => until(viewOf(run, s)));
 }
 
 /**
@@ -279,7 +336,7 @@ function endsPlan({ name }: Phase, result: TaskResult, stop: PhaseStop): PlanEnd
     if (result.status === 'error') return { status: 'error', reason: `${name}: ${result.reason}` };
     // A death: the runner has to see what happened. The engine's reason is `<guard>: <why>`; the phase name already says who died.
     if (result.endedBy === DEATH_GUARD)
-        return { status: 'failed', reason: `${name}: ${result.reason.replace(`${DEATH_GUARD}: `, '')}` };
+        return { status: 'failed', reason: `${name}: ${result.reason.replace(`${DEATH_GUARD}: `, '')}`, code: 'died' };
     // A phase that did not end done (a guard failing the settle, or any other failure on that tick) fails the ending plan.
     if (stop.planEnd)
         return result.status === 'done' ? stop.planEnd : { status: result.status, reason: `${name}: ${result.reason}` };

@@ -85,16 +85,11 @@ const trollOnMe = (v: PlanView) =>
     );
 const generalOnMe: Cond = v =>
     v.state.nearbyNpcs.some(n => /^Troll General$/.test(n.name) && n.inCombat && n.distance <= 8);
-/** Flagged in combat with nothing attacking: a combat task and an Enter click are refused until the flag clears. */
-const flagLingers: Cond = v => inCombat(v) && attackers(v.state).length === 0;
 const FIGHT = { skill: 'Strength', allowMaxed: true, food: FOOD, eatBelow: 0.6, maxLevelGap: 30 } as const;
 const PRAY = { prayers: [MELEE], flick: MELEE };
 const defend = (name: string, area: [number, number, number, number?], where: Cond, skip: number | true) =>
     fight(name, 'Mountain Troll', area, [where, trollOnMe, not(dialogOpen)], { p: FIGHT, until: not(trollOnMe), skip });
 const fightGeneral = { ...FIGHT, ...PRAY, keepPrayersOn: true };
-/** A walk that is already there waits for the lingering flag to clear (or an attack). */
-const waitOutCombatFlag = (name: string, x: number, z: number, tol: number, when: Cond[]) =>
-    go(name, { x, z }, [on, ...when, flagLingers], { tol, p: { flee: true }, skip: 3 });
 
 // --- Dad's end-of-fight choice ---
 const dadWon: Cond = v =>
@@ -172,7 +167,6 @@ export default questSteps(ID, {
         defend('troll-defend-door', [2846, 3688, 10], all(surface, posX.le(2890), posZ.ge(3640)), 6),
         defend('troll-defend-room', [2835, 10091, 6, 2], floor(2), true),
         cont('dialog', [dialogOpen, not(dadChoice)], { skip: true }),
-        waitOutCombatFlag('dad-settle', 2910, 3614, 12, [arena, not(dialogOpen)]),
         fight('dad', 'Dad', [2910, 3614, 10], [on, arena, not(dadBeaten)], {
             p: { ...FIGHT, ...PRAY, stopOnDialog: true },
             // the prayer flick can miss the dialog that ends the fight; Dad's refusal to fight again says the same
@@ -266,9 +260,7 @@ export default questSteps(ID, {
         op('pass-through', 'Cave Exit', 'Exit', [2906, 10034, 1], inBox(2900, 2925, 10010, 10040, 0), {
             on: [2906, 10036],
         }),
-        waitOutCombatFlag('pass-settle', 2905, 3643, 8, [passMouth]),
         op('pass-in', 'Cave Entrance', 'Enter', undefined, [on, passMouth], { on: [2903, 3644] }),
-        waitOutCombatFlag('door-settle', 2846, 3688, 12, [inBox(2830, 2870, 3650, 3700, 0)]),
         op('stronghold-door', 'Stronghold', 'Enter', undefined, [on, inBox(2830, 2852, 3650, 3700, 0)], {
             on: [2839, 3689],
         }),

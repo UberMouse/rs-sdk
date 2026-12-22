@@ -43,7 +43,12 @@ export interface EndedRun {
     before: BotWorldState;
     /** The settled state after it; null when it could not be read. */
     after: BotWorldState | null;
+    /** Whether the plan's `until` holds on the settled state; false for a plan without one. Asked only as the idle rail ends it. */
+    untilHolds: () => boolean;
 }
+
+/** The code of a plan ended by one phase run's failure: only a preflight refusal has one. */
+const codeOf = ({ reason }: TaskResult) => (reason.startsWith(PREFLIGHT_REASON) ? { code: 'preflight' as const } : {});
 
 export class Rails {
     /** The phase that just failed with 'continue', skipped by the next selection. */
@@ -87,6 +92,11 @@ export class Rails {
         this.xpMark = totalXp(first);
     }
 
+    /** The bot was moved between two phase runs (escape.ts): the next is not back to back with the last. */
+    interrupted(): void {
+        this.prevDone = null;
+    }
+
     /**
      * The same preflight refusal twice in a row fails the plan, whatever `onFail` and `maxFails` say: it changes nothing
      * a retry or another phase could have fixed.
@@ -100,6 +110,7 @@ export class Rails {
             return {
                 status: 'failed',
                 reason: `${name} refused at preflight twice in a row: ${result.reason.slice(PREFLIGHT_REASON.length)}`,
+                code: 'preflight',
             };
         this.refused.set(name, result.reason);
         return null;
@@ -115,9 +126,13 @@ export class Rails {
         const n = (this.fails.get(name) ?? 0) + 1;
         this.fails.set(name, n);
         if (decision === 'fail' || decision === undefined)
-            return { status: result.status, reason: `${name}: ${result.reason}` };
+            return { status: result.status, reason: `${name}: ${result.reason}`, ...codeOf(result) };
         if (n >= (phase.maxFails ?? this.def.defaults?.maxFails ?? DEFAULT_MAX_FAILS))
-            return { status: 'failed', reason: `${name} failed ${n} times in a row: ${result.reason}` };
+            return {
+                status: 'failed',
+                reason: `${name} failed ${n} times in a row: ${result.reason}`,
+                code: 'repeat-fail',
+            };
         // A look leaves the skip as the acting run before it set it (TaskDef.observes).
         if (decision === 'continue' && !phase.task.observes) this.skip = name;
         return null;
@@ -137,6 +152,7 @@ export class Rails {
         const names = [...new Set(this.lookRun)];
         return {
             status: 'failed',
+            code: 'plan-idle',
             reason:
                 names.length === 1
                     ? `${names[0]} looked ${n} times in a row with no acting run between`
@@ -174,6 +190,7 @@ export class Rails {
         const names = [...new Set(this.waitRun)];
         return {
             status: 'failed',
+            code: 'plan-idle',
             reason:
                 names.length === 1
                     ? `${names[0]} waited ${n} times in a row with its until met each time`
@@ -192,6 +209,7 @@ export class Rails {
         if (n < this.maxNoProgressDones) return null;
         return {
             status: 'stuck',
+            code: 'plan-idle',
             reason: `${name} ended done ${n} times in a row with no progress (last: ${result.reason})`,
         };
     }
@@ -199,9 +217,11 @@ export class Rails {
     /**
      * The idle rail: the plan ends once `maxIdle` phase runs in a row were idle, or when a phase just ended done at once
      * in the state it started in, right after it ended done (chosen again and finished at once, it has nothing left to
-     * do). It ends `done` if every idle run ended done (the phases ran out of work), `failed` if any failed or stuck.
+     * do). It ends `failed` (`plan-idle`) either way, but for a plan without an `until` whose idle runs all ended done:
+     * that one is `done`, its phases ran out of work. A plan whose `until` holds by now is left to the next selection,
+     * which ends it `plan until met`.
      */
-    private idled({ phase: { name }, result, before, after }: EndedRun): PlanEnd | null {
+    private idled({ phase: { name }, result, before, after, untilHolds }: EndedRun): PlanEnd | null {
         const start = idleSignature(before);
         const end = after && idleSignature(after);
         const isIdle = end !== null && (end === start || this.endsSinceXp.has(end));
@@ -216,13 +236,14 @@ export class Rails {
         if (this.idle.length < this.maxIdle && !(instantRepeat && allDone)) return null;
         if (allDone) {
             const names = [...new Set(this.idle.map(r => r.name))].join(', ');
-            return {
-                status: 'done',
-                reason: `nothing left to do: ${names} done (${last.reason})${this.def.until ? '; plan until not met' : ''}`,
-            };
+            const reason = `nothing left to do: ${names} done (${last.reason})`;
+            if (!this.def.until) return { status: 'done', reason };
+            if (untilHolds()) return null;
+            return { status: 'failed', reason: `${reason}; plan until not met`, code: 'plan-idle', ranOut: true };
         }
         return {
             status: 'failed',
+            code: 'plan-idle',
             reason: `phases make no progress (no XP, and each ended where it started or in a state seen since): ${this.idle.map(r => r.name).join(', ')}`,
         };
     }

@@ -288,6 +288,67 @@ describe('runRoute', () => {
         expect(r.legs[0]!.code).toBe('plan-needs');
     });
 
+    test("a plan that ran out of work (plan-idle) is done for the route when the leg's until holds", async () => {
+        const route = defineRoute({ name: 'r', legs: LEGS });
+        const idle = planResult('failed', 'nothing left to do: fight done; plan until not met', {
+            code: 'plan-idle',
+            ranOut: true,
+        });
+        const { deps, calls } = scripted(BASE.build(), {
+            attack: { to: setLevel('Attack', 10), result: idle },
+            mining: { to: setLevel('Mining', 10) },
+            smithing: { to: setLevel('Smithing', 10) },
+        });
+        const r = await runRoute(route, deps);
+        expect(r.stop.kind).toBe('complete');
+        expect(r.legs[0]).toMatchObject({
+            status: 'done',
+            reason: "nothing left to do: fight done; plan until not met; the leg's until holds",
+        });
+        expect(r.legs[0]!.code).toBeUndefined();
+        expect(calls).not.toContain('epilogue run');
+    });
+
+    test("a plan that ran out of work with the leg's until unmet stops leg-incomplete, with a digest", async () => {
+        const route = defineRoute({ name: 'r', legs: LEGS });
+        const extra = { code: 'plan-idle' as const, ranOut: true as const };
+        const idle = failedIn('fight', 'nothing left to do: fight done; plan until not met', extra);
+        const ledger = memLedger();
+        const { deps } = scripted(BASE.build(), { attack: { result: idle } }, { failures: ledger.open() });
+        const r = await runRoute(route, deps);
+        expect(r.stop).toMatchObject({
+            kind: 'leg-incomplete',
+            leg: 'attack',
+            code: 'plan-idle',
+            reason: "plan ran out of work with the leg's until unmet: nothing left to do: fight done; plan until not met",
+        });
+        expect(r.digest).toBeDefined();
+        expect(ledger.records.get('attack')).toMatchObject({ phase: 'fight', count: 1 });
+    });
+
+    test("a plan that stalled stays a stop though the leg's until holds", async () => {
+        const route = defineRoute({ name: 'r', legs: LEGS });
+        const stall = failedIn('fight', 'fight looked 20 times in a row', { code: 'plan-idle' });
+        const { deps, calls } = scripted(BASE.build(), { attack: { to: setLevel('Attack', 10), result: stall } });
+        const r = await runRoute(route, deps);
+        expect(r.stop).toMatchObject({ kind: 'failed', leg: 'attack', code: 'plan-idle' });
+        expect(r.legs[0]!.status).toBe('failed');
+        expect(calls).not.toContain('run mining');
+    });
+
+    test('a plan ended under attack is recorded under the phase it names, not its last run', async () => {
+        const route = defineRoute({ name: 'r', legs: LEGS });
+        const extra = { code: 'under-attack' as const, failedPhase: 'bank' };
+        const ledger = memLedger();
+        const { deps } = scripted(
+            BASE.build(),
+            { attack: { result: failedIn('fight', 'bank: refused under attack', extra) } },
+            { failures: ledger.open() },
+        );
+        await runRoute(route, deps);
+        expect(ledger.records.get('attack')).toMatchObject({ phase: 'bank' });
+    });
+
     test('leg-incomplete when the plan ends done with the leg until unmet', async () => {
         const route = defineRoute({ name: 'r', legs: LEGS });
         const { deps, calls } = scripted(BASE.build(), {

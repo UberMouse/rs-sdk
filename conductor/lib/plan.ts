@@ -427,13 +427,30 @@ export interface PlanResult extends TaskResult {
     timeShare?: TimeShareResult;
     /** A plan naming a training `method`: its XP/h against the method's floor, when it fell short (lib/floor-check.ts). */
     floorCheck?: FloorResult;
-    /** The plan's own prep end that ended it (PlanEndCode); absent on any other end, a phase run's included. */
+    /** Why the runner itself ended or refused the plan (PlanEndCode); absent on any other end. */
     code?: PlanEndCode;
+    /** The phase an escape.ts end is about, which `recent` may not hold: a run refused under attack is left out. */
+    failedPhase?: string;
+    /** A `plan-idle` end with the plan's `until` unmet where the phases ran out of work, not one that stalled. */
+    ranOut?: true;
 }
 
+/** The prep gaps, a plan's ends before (or between) its phases' own: what a route's ledger records in place of a phase. */
+export const PREP_END_CODES = ['plan-requires', 'plan-needs', 'plan-kit'] as const;
+
 /**
- * The codes a plan's own ends carry on PlanResult.code, each a prep gap rather than a phase's failure:
- * `plan-requires` a `requires` predicate is false; `plan-needs` the start is short of `needs` or the bank of
- * `bankNeeds`; `plan-kit` the bank run fetching `kit` did not end done.
+ * The codes the plan runner's own ends carry on PlanResult.code. The prep gaps (PREP_END_CODES): `plan-requires` a
+ * `requires` predicate is false; `plan-needs` the start is short of `needs` or the bank of `bankNeeds`; `plan-kit` the
+ * bank run fetching `kit` did not end done. The rest: `plan-idle` the phases ran out of work, or kept running and got
+ * nowhere, with the plan's `until` unmet (rails.ts); `no-phase` no phase applies; `repeat-fail` a phase failed
+ * `maxFails` times in a row; `preflight` a phase was refused at preflight and that ended the plan; `under-attack` a
+ * phase stayed refused under attack, or the bot could not be got out (escape.ts); `died`.
  */
-export type PlanEndCode = 'plan-requires' | 'plan-needs' | 'plan-kit';
+export type PlanEndCode =
+    | (typeof PREP_END_CODES)[number]
+    | 'plan-idle'
+    | 'no-phase'
+    | 'repeat-fail'
+    | 'preflight'
+    | 'under-attack'
+    | 'died';

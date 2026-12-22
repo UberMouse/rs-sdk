@@ -9,6 +9,7 @@ import {
     invalidParams,
     type Phase,
     type PlanDef,
+    PREP_END_CODES,
     type PlanResult,
     type PlanView,
     type Predicate,
@@ -39,7 +40,8 @@ export interface LegSpec {
     params?: unknown;
     /**
      * The goal, absolute: true once the leg's work is done, and still true after later legs (a level, a bank count). The
-     * plan's own end should imply it, else the route stops `leg-incomplete`; it ends only a plan with no `until`.
+     * plan's own end should imply it: a plan that ends done or runs out of work (`ranOut`) with it unmet stops the route
+     * `leg-incomplete`, and one that ran out with it met is done. It ends only a plan with no `until`.
      */
     until: Predicate;
     /** Game ticks the leg may run: a `ticks:` stop on its plan; hitting it stops the route `cap`. */
@@ -574,8 +576,17 @@ export const rowName = (run: Pick<LegRun, 'leg' | 'prepFor'>) =>
 const capped = (lr: LegRun, r: PlanResult) => lr.stops.some(c => r.reason === `reached ${describeStop(c)}`);
 const failKind = (s: TaskStatus): RouteStopKind => (s === 'stuck' ? 'stuck' : 'failed');
 const failReason = (r: PlanResult) => (r.code ? `${r.code}: ${r.reason}` : r.reason);
-/** Where a failed plan failed, for its LegFailure: its end code (a prep gap), else its last phase run's phase. */
-const failedPhase = (r: PlanResult) => r.code ?? r.recent.at(-1)?.phase ?? 'plan';
+const prepGap = (code: PlanResult['code']) => PREP_END_CODES.find(c => c === code);
+/** Where a failed plan failed, for its LegFailure: its prep gap's code, the phase it names, else its last phase run's. */
+const failedPhase = (r: PlanResult) => prepGap(r.code) ?? r.failedPhase ?? r.recent.at(-1)?.phase ?? 'plan';
+
+/** A plan's ran-out end as the route takes it when the leg's own `until` holds: done, under no code. */
+function legDone(r: PlanResult): PlanResult {
+    const done: PlanResult = { ...r, status: 'done', reason: `${r.reason}; the leg's until holds` };
+    delete done.code;
+    delete done.ranOut;
+    return done;
+}
 
 /** A predicate on a view: undefined when it reads the bank and the bank is not known, or when it throws. */
 function known(p: Predicate, view: PlanView, bankKnown: boolean): boolean | undefined {
@@ -858,7 +869,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             ...tickRateFields(deps),
         };
         await writeStatus({ ...status, status: 'running', updatedAtTick: before });
-        const r = await (lr.prepFor ? deps.runPrep(lr) : deps.runLeg(lr));
+        let r = await (lr.prepFor ? deps.runPrep(lr) : deps.runLeg(lr));
         if (bank && r.bankDelta) {
             const moved = withDelta(bank, r.bankDelta);
             bank = moved.bank;
@@ -876,6 +887,8 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             lost = e;
         }
         lastEnd = lastTick = v ? v.state.tick : before;
+        // A plan with an `until` of its own that ran out of work has still done the leg's when that one holds.
+        if (v && r.ranOut && known(lr.leg.until, v, bank !== null)) r = legDone(r);
         const row = ranRow(name, lr.leg, r, Math.max(0, lastEnd - before));
         rows.push(row);
         for (const w of r.watchdog ?? []) watchdog.push(`${row.leg}: ${w}`);
@@ -1035,10 +1048,14 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             if (typeof lr === 'string') return result('cap', 'stopped', leg.name, lr);
             const { r, v, failure } = await run(lr, index);
             ranLeg = true;
-            if (r.status !== 'done')
-                return (
-                    repeated(lr, r, failure) ?? result(failKind(r.status), r.status, leg.name, failReason(r), r.code)
-                );
+            if (r.status !== 'done') {
+                const rerun = repeated(lr, r, failure);
+                if (rerun) return rerun;
+                // out of work short of the leg's goal: the same finding as a plan that ended done short of it
+                if (!r.ranOut) return result(failKind(r.status), r.status, leg.name, failReason(r), r.code);
+                const short = `plan ran out of work with the leg's until unmet: ${r.reason}`;
+                return result('leg-incomplete', r.status, leg.name, short, r.code);
+            }
             if (leg.until(v)) continue;
             const cap = shadowCap(leg);
             if (cap && r.reason === `reached ${describeStop(cap)}`)

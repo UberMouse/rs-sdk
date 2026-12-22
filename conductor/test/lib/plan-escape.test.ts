@@ -1,0 +1,200 @@
+// A phase refused because the bot is under attack (lib/plan/escape.ts): the runner disengages and chooses again.
+import { describe, expect, test } from 'bun:test';
+import type { BotWorldState } from '../../../sdk/types';
+import { definePlan, phase, type PlanDef, type PlanView } from '../../lib/plan';
+import { ESCAPE_PHASE, MAX_ESCAPES } from '../../lib/plan/escape';
+import { isAttacked } from '../../lib/interrupts';
+import combatTask from '../../tasks/combat';
+import waitTask from '../../tasks/wait';
+import { consume, walking } from '../react';
+import { type SimulatePlanOptions, simulatePlan } from '../simulate';
+import type { React } from '../react';
+import { loadFixture, world } from '../world';
+
+const AT = { x: 3222, z: 3218 };
+const calm = world().player({ hp: 30, maxHp: 40, inCombat: false, at: AT });
+const attacked = world().player({ hp: 30, maxHp: 40, inCombat: true, at: AT }).npcBeside('Goblin', { attacking: true });
+/** Attacked until tick `end`, then alone. */
+const attackedUntil = (end: number, length = end + 80) => attacked.series(length, (w, i) => (i < end ? w : calm));
+
+const settled = (s: BotWorldState) => !isAttacked(s);
+/** One phase that waits two ticks, ending the plan once it has run. */
+const once = (when?: (v: PlanView) => boolean): PlanDef =>
+    definePlan({
+        name: 'test-plan',
+        until: v => v.runs('work') >= 1,
+        phases: [phase(waitTask, { ticks: 2 }, { name: 'work', ...(when && { when }), onFail: () => 'fail' })],
+    });
+const sim = (def: PlanDef, timeline: BotWorldState[], opts: Partial<SimulatePlanOptions> = {}) =>
+    simulatePlan(def, { timeline, react: walking(), ...opts });
+
+const ran = (r: Awaited<ReturnType<typeof simulatePlan>>) => r.runs.map(x => x.phase);
+
+const fishy = attacked.player({ hp: 8 }).inv('Lobster', 1, { id: 379 });
+
+describe('a phase refused under attack', () => {
+    test('is run again once disengaged, and the refusal counts as nothing', async () => {
+        const r = await sim(once(), attackedUntil(8));
+        expect(ran(r)).toEqual(['work', ESCAPE_PHASE, 'work']);
+        expect(r.result).toMatchObject({ status: 'done', reason: 'plan until met' });
+        expect(r.result.code).toBeUndefined();
+        expect(r.result.phases).toMatchObject([{ phase: 'work', runs: 1, statuses: { done: 1 } }]);
+        expect(r.events.filter(e => e.type === 'under-attack')).toEqual([
+            { type: 'under-attack', phase: 'work', attempt: 1 },
+        ]);
+        const selects = r.events.filter(e => e.type === 'select');
+        expect(selects[1]!.last).toBeNull();
+    });
+
+    test('runs again though the escape left its when false', async () => {
+        const r = await sim(
+            once(v => v.x === AT.x && v.z === AT.z),
+            attackedUntil(8),
+        );
+        expect(ran(r)).toEqual(['work', ESCAPE_PHASE, 'work']);
+        expect(r.result.status).toBe('done');
+    });
+
+    test('is not run again when the escape ate what its when asks for', async () => {
+        const r = await sim(
+            once(v => v.inv('Lobster') >= 1),
+            fishy.series(120, (w, i) => (i < 4 ? w : i < 8 ? attacked : calm)),
+        );
+        expect(ran(r)).toEqual(['work', ESCAPE_PHASE]);
+        expect(r.result).toMatchObject({ status: 'failed', code: 'no-phase' });
+        expect(r.result.reason).toBe('no phase applies after an escape from an attack');
+    });
+
+    test('is not run again when the escape left HP below the eat line', async () => {
+        const r = await sim(
+            once(v => v.x === AT.x && v.z === AT.z),
+            attacked.series(120, (w, i) => (i < 3 ? w : calm.player({ hp: 8 }))),
+        );
+        expect(ran(r)).toEqual(['work', ESCAPE_PHASE]);
+        expect(r.result).toMatchObject({ status: 'failed', code: 'no-phase' });
+    });
+
+    test('a death during the escape ends the plan died, with no retry', async () => {
+        const r = await sim(
+            once(),
+            attacked.series(80, (w, i) => (i < 5 ? w : calm.tick(i).message('Oh dear, you are dead!'))),
+        );
+        expect(ran(r)).toEqual(['work', ESCAPE_PHASE]);
+        expect(r.result).toMatchObject({ status: 'failed', code: 'died', failedPhase: 'work' });
+        expect(r.result.reason).toBe(
+            'work: interrupt:death: died near (3222,3218), respawned at (3212,3218); last messages: Oh dear, you are dead!',
+        );
+    });
+
+    test(`after ${MAX_ESCAPES} escapes the next refusal fails the plan with code under-attack`, async () => {
+        const forever = attacked.series(1500, (w, i) => w.player({ lastDamageTick: i }));
+        const r = await sim(once(), forever, { react: walking(undefined, () => true) });
+        expect(ran(r).filter(p => p === 'work')).toHaveLength(MAX_ESCAPES + 1);
+        expect(ran(r).filter(p => p === ESCAPE_PHASE)).toHaveLength(MAX_ESCAPES);
+        expect(r.result).toMatchObject({ status: 'failed', code: 'under-attack', failedPhase: 'work' });
+        expect(r.result.reason).toStartWith(
+            `work: refused under attack ${MAX_ESCAPES + 1} times (disengaged ${MAX_ESCAPES} times): in combat at (`,
+        );
+    });
+
+    test('a poisoned bot the escape cannot cure ends the plan at once', async () => {
+        const far = calm
+            .player({ inCombat: true, at: { x: 2500, z: 3800 } })
+            .npcBeside('Goblin', { attacking: true })
+            .message('You have been poisoned!');
+        const r = await sim(
+            once(),
+            far.series(400, (w, i) => (i < 4 ? w : w.player({ inCombat: false }))),
+        );
+        expect(ran(r)).toEqual(['work', ESCAPE_PHASE]);
+        expect(r.result).toMatchObject({ status: 'failed', code: 'under-attack' });
+        expect(r.result.reason).toBe(
+            'work: disengage: still poisoned: walked; hp 30/40: in combat at (2500,3800); handle the attacker first',
+        );
+    });
+
+    test('the kit fetch is disengaged and tried again too', async () => {
+        const def = definePlan({ ...once(), kit: [{ item: 'Knife' }] });
+        const bankless = attacked.series(60, (w, i) => (i < 8 ? w : calm.inv('Knife')));
+        const r = await sim(def, bankless);
+        expect(ran(r).slice(0, 2)).toEqual(['kit', ESCAPE_PHASE]);
+    });
+
+    // conductor5, 2026-12-22T00-20-06-164Z-plan-slayer-chaeldar: the `settle` wait phase was refused at tick 124910 with
+    // an Infernal Mage's hit fresh and nothing next to the bot, and the plan ended failed.
+    test('the recorded refusal of the chaeldar settle phase waits the fight out and carries on', async () => {
+        const start = loadFixture('chaeldar-settle-refused');
+        expect(isAttacked(start)).toBe(true);
+        const r = await sim(
+            once(),
+            world(start).series(80, w => w),
+        );
+        expect(ran(r)).toEqual(['work', ESCAPE_PHASE, 'work']);
+        expect(r.result.status).toBe('done');
+        expect(settled(r.driver.state())).toBe(true);
+    });
+});
+
+/** A swordfish eaten gives its 14 HP back. */
+const heals: React = (action, state) => {
+    const eaten = consume(action, state);
+    if (!eaten) return undefined;
+    return s => {
+        const next = eaten(s);
+        const p = next.player;
+        return p
+            ? world(next)
+                  .player({ hp: Math.min(p.maxHp, p.hp + 14) })
+                  .build()
+            : next;
+    };
+};
+
+describe('a phase that fails under attack below the eat line', () => {
+    const start = loadFixture('troll-failed-under-fire');
+    // The params of the recorded run: it failed for want of prayer points with the Troll General on the bot.
+    const def = definePlan({
+        name: 'test-plan',
+        until: v => v.runs('work') >= 1,
+        phases: [
+            phase(
+                combatTask,
+                {
+                    target: 'Troll General',
+                    skill: 'Strength',
+                    allowMaxed: true,
+                    area: { x: 2831, z: 10090, radius: 12, level: 2 },
+                    food: ['Swordfish', 'Tuna'],
+                    eatBelow: 0.6,
+                    prayers: ['Protect from Melee'],
+                    flick: 'Protect from Melee',
+                    keepPrayersOn: true,
+                    maxLevelGap: 30,
+                },
+                { name: 'fight', when: v => v.runs('fight') === 0, onFail: () => 'continue' },
+            ),
+            phase(waitTask, { ticks: 2 }, { name: 'work' }),
+        ],
+    });
+    /** The troll hits until tick 60, then is gone. */
+    const troll = world(start).series(200, (w, i) => {
+        const s = w.player({ lastDamageTick: i }).build();
+        if (i < 60) return w.player({ lastDamageTick: i });
+        const combat = { inCombat: false, targetIndex: -1, targetType: 'none' as const, lastDamageTick: -1 };
+        return world({ ...s, nearbyNpcs: [], player: { ...s.player!, combat: { ...s.player!.combat, ...combat } } });
+    });
+    // conductor4, 2026-12-21T13-12-19-258Z-combat (plan troll-stronghold): the run ended failed at HP 15/99 next to the
+    // Troll General with 17 swordfish; the engine ate one (29/99) and nothing else happened until the next phase.
+    test('eats up to the line and disengages before the next phase, and the failure still counts', async () => {
+        expect(isAttacked(start)).toBe(true);
+        const r = await simulatePlan(def, { timeline: troll, react: walking(heals) });
+        expect(ran(r)).toEqual(['fight', ESCAPE_PHASE, 'work']);
+        expect(r.result).toMatchObject({ status: 'done', reason: 'plan until met' });
+        expect(r.result.phases).toMatchObject([
+            { phase: 'fight', runs: 1, statuses: { failed: 1 } },
+            { phase: 'work', runs: 1 },
+        ]);
+        const p = r.driver.state().player!;
+        expect(p.hp).toBeGreaterThanOrEqual(p.maxHp / 2);
+    });
+});

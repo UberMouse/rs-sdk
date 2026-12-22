@@ -50,6 +50,7 @@ describe('habitOf', () => {
             'quiet end',
         );
         expect(habitOf(run({ status: 'done', reason: 'ticks: 100' }))).toBeUndefined();
+        expect(habitOf(run({ plan: true, code: 'plan-idle', reason: 'phases make no progress: a' }))).toBe('quiet end');
     });
 });
 

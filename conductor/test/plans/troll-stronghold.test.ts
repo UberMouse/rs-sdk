@@ -101,16 +101,14 @@ describe('troll-stronghold markers', () => {
         expect(phase('journal-read').when!(fighting as PlanView)).toBe(false);
     });
 
-    test('a lingering combat flag with no attacker is waited out before the arena exit and the stronghold door', () => {
-        const flagged = (x: number, z: number) => {
-            const base = view({ x, z, journal: JOURNAL_EADGAR_ONLY });
-            return {
-                ...base,
-                state: { ...base.state, player: { ...base.state.player, combat: { inCombat: true } } },
-            } as PlanView;
-        };
-        expect(phase('dad-settle').when!(flagged(2906, 3615))).toBe(true);
-        expect(phase('door-settle').when!(flagged(2851, 3683))).toBe(true);
-        expect(phase('door-settle').when!(view({ x: 2851, z: 3683 }))).toBe(false);
+    // No settle phase waits the flag out: the runner disengages if the engine refuses the click (lib/plan/escape.ts).
+    test('a lingering combat flag with no attacker does not hold back the stronghold door', () => {
+        const base = view({ x: 2839, z: 3689, journal: JOURNAL_EADGAR_ONLY });
+        const flagged = {
+            ...base,
+            state: { ...base.state, player: { ...base.state.player, combat: { inCombat: true } } },
+        } as PlanView;
+        expect(phase('stronghold-door').when!(flagged)).toBe(true);
+        expect(plan.phases.map(p => p.name).filter(n => n.endsWith('-settle'))).toEqual([]);
     });
 });

@@ -40,6 +40,7 @@ const CODES: Record<string, Habit | null> = {
     'plan-needs': 'assumed account',
     'plan-kit': 'assumed account',
     'no-phase': 'quiet end',
+    'plan-idle': 'quiet end',
 };
 
 /** For reasons without such a code; the first match wins. */

@@ -24,7 +24,8 @@ export default definePlan({
     description: 'Men to Thieving 25, bank, net+cook shrimps at Al Kharid, warriors to Thieving 40 and 700 coins held',
     until: enough,
     phases: [
-        // A level 14 scorpion at the river fails the `net` run, and no other phase starts under attack: walk off first.
+        // A level 14 scorpion at the river fails a `net` run: walk off to the bank before netting again. (A run refused
+        // under attack at its start is the plan runner's to get out of.)
         flee(
             'flee-scorpion',
             { x: bankX, z: bankZ },

@@ -6,6 +6,7 @@ import { inventoryCounts } from '../run-ledger';
 import { heldCount } from '../items';
 import { exactName } from '../util';
 import { phase, type Phase, type PlanDef, type PlanNeed, type PlanView } from '../plan';
+import { escapeRefusal, refusedUnderAttack } from './escape';
 import { emitPhaseEnd, runPhase } from './phase-run';
 import { bankRecord, observe, phaseEndTick, type PlanEnd, type PlanRun } from './run';
 import { pattern } from './view';
@@ -115,12 +116,14 @@ async function resolveKit(run: PlanRun): Promise<PlanEnd | null> {
             .join(', ')} from the bank`,
     );
     const kitPhase = phase(bankTask, kitParams, { name: KIT_PHASE });
-    const ended = await runPhase(
-        run,
-        kitPhase,
-        { params: () => kitParams, state: run.seen ?? first },
-        { now: run.now },
-    );
+    const fetch = () =>
+        runPhase(run, kitPhase, { params: () => kitParams, state: run.seen ?? first }, { now: run.now });
+    let ended = await fetch();
+    while (refusedUnderAttack(ended.result)) {
+        const cannot = await escapeRefusal(run, KIT_PHASE, ended);
+        if (cannot) return cannot;
+        ended = await fetch();
+    }
     const { result, startTick } = ended;
     run.inFlight = null;
     run.screenshots.push(...result.screenshots);

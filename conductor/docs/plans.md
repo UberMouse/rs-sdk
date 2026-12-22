@@ -269,14 +269,28 @@ row across <a, b> with their untils met each time`.
 
 ## The runner's safety rails
 
+A plan RESULT the runner ended or refused itself carries a `code`: `plan-requires`, `plan-needs`, `plan-kit`
+(prep gaps), `plan-idle` (ran out of work with the `until` unmet, or kept running and got nowhere), `no-phase`,
+`repeat-fail` (`maxFails`), `preflight`, `under-attack` and `died`. A branch reads the code, never the reason.
+
+- **Refused under attack.** A phase (or the kit fetch) the engine will not start because the bot is under attack is not
+  a failure of it: the runner runs `disengage` (the end-of-run safety step as a task) as a phase run named
+  `escape-attack` and chooses again. If nothing applies, the refused phase runs though its `when` no longer holds, but
+  only when the escape did no more than walk: the same inventory, HP above the eat line, the same floor, within 32 tiles;
+  else the plan ends `no-phase`. In `disengage` the bot stands and fights only until it has been below the eat line
+  or an attacker has outlevelled it; from then on it keeps walking. The refused run counts for nothing (`v.runs`, `v.last`, `onFail`, the rails). After `MAX_ESCAPES` (3) for one phase
+  with no run of it starting, or a bot left poisoned, the plan ends `failed` (`under-attack`). A plan needs no phase
+  that only waits out a fight so the next one may start. A phase that ran and failed, leaving the bot under attack and
+  below the eat line, counts as any failure does; the runner disengages (eating until above the line or out of food)
+  before the next choice.
 - **No progress.** A phase run is idle when it ends with total XP, inventory and position as they
   were when it started, or in an end state another phase run already reached since XP last rose; 3
-  idle phases in a row end the plan: `done` (`nothing left to do: <names> done (<last reason>)`, plus
-  `; plan until not met` when the plan has an `until`; this `done` means the phases ran out of work,
-  not that the `until` was reached) if every one of them ended `done`, since the
-  phases have nothing left to do; a phase re-chosen that ends `done` at once, in the state it
-  started in, right after it ended `done`, ends it at the first repeat. `failed` (`phases make no
-progress (...): <names>`) if any ended failed or stuck, a real stall. It catches two
+  idle phases in a row end the plan; a phase re-chosen that ends `done` at once, in the state it
+  started in, right after it ended `done`, ends it at the first repeat. When every idle run ended
+  `done` the phases ran out of work (`nothing left to do: <names> done (<last reason>)`): that is
+  `done` for a plan without an `until` and `failed` (`; plan until not met`) for one with an `until`
+  that does not hold (one that holds by then ends it `done`, `plan until met`). Any idle run that
+  ended failed or stuck is a real stall: `failed` (`phases make no progress (...): <names>`). It catches two
   phases handing the turn back and forth (woodcutting `onFull: 'stop'` on an inventory full of
   something else ends at once; so does a consumer with nothing to consume), and two that undo each
   other (deposit then withdraw, walk there then back), each changing the state but the plan going

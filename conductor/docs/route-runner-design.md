@@ -108,7 +108,10 @@ One process, one controller connection, one tick-rate measurement, one safe-spot
 4. For each pending leg: check route `requires` (unmet -> stop `requires-unmet`, bot untouched), run `prep`, run
    the leg with `runPlan` (own log `<stamp>-plan-<name>.ndjson`, own watchdog instance, own `floorCheck`, own
    `DIGEST`s, own `timeShare` in its PlanResult), then re-read state: until met -> next leg; plan `done` but
-   until unmet -> `leg-incomplete` stop (the plan thinks it finished; a real finding).
+   until unmet -> `leg-incomplete` stop (the plan thinks it finished; a real finding). A plan with an `until` of its
+   own that ran out of work ends `failed` (`plan-idle`, `ranOut`) instead: still a `leg-incomplete` stop, or `done` when
+   the leg's until holds. Every other `plan-idle` end (a stall: stuck, looked, waited, no progress) stays a `failed` or
+   `stuck` stop, whatever the until says.
 5. Leg end -> journal line immediately (not at process end): the same `kind: run` line `emit` writes today,
    refactored into `appendRunLine(result, journal)`; `--objective` is the route name, the command names the leg.
    Safety epilogue runs after a leg only when it did not end `done` or the bot is under attack (the existing
