@@ -256,15 +256,11 @@ describe('woodcutting: tick3', () => {
         expect(r.sends.at(-1)).toBe('Chop down Willow');
     });
 
-    test("the give-up names a can't-reach answer to a beat", async () => {
-        const r = await simulate(woodcutting, {
-            params,
-            timeline: willow.series(640, (w, i) =>
-                (i >= 1 ? w.message("I can't reach that!") : w).skill('Woodcutting', 99, i >= 620 ? 67 : 0),
-            ),
-            stops: xp(67),
-        });
-        expect(logged(r)).toContain(gaveUp(" (last refused: I can't reach that!)"));
+    test("beats answered with can't-reach fail the run", async () => {
+        const timeline = willow.series(60, (w, i) => (i >= 1 ? w.message("I can't reach that!") : w));
+        const r = await simulate(woodcutting, { params, timeline });
+        expect(r.result.status).toBe('failed');
+        expect(r.result.reason).toContain("I can't reach that!");
     });
 
     test('refuses plain trees, and chops the plain way when it starts without a knife and Logs', async () => {

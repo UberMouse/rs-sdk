@@ -70,7 +70,7 @@ export const foodStock = (
                 v => v.runs('prep') === 0,
                 { optionalItems: ['Knife', 'Logs'] },
             ),
-            getKnife({ x: 2820, z: 3450 }, v => v.runs('prep') > 0),
+            getKnife({ x: 2820, z: 3450 }, v => v.runs('prep') > 0 && short(v) && !rawBanked(v)),
             buy(
                 'buy-harpoon',
                 'Harry',

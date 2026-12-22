@@ -52,7 +52,9 @@ describe('food-stock', () => {
         const done = { prep: 1 };
         const bank = { 'Raw tuna': 72 };
         expect(names(plan, view({ runs: done, bank, inv: { Harpoon: 1 } }))).toEqual(['raw', 'fishing']);
-        expect(names(plan, view({ runs: done, bank, cooking: 20, inv: { Harpoon: 1 } }))).toEqual(['fishing']);
+        expect(names(plan, view({ runs: done, bank, cooking: 20, inv: { Harpoon: 1, Knife: 1 } }))).toEqual([
+            'fishing',
+        ]);
         expect(names(plan, view({ runs: done, bank, shark: 200, inv: { Harpoon: 1 } }))).toEqual(['fishing']);
     });
     test('only raw fish the level cooks is withdrawn', () => {
