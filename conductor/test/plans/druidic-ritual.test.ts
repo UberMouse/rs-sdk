@@ -32,3 +32,15 @@ describe('druidic-ritual: a crowded pack', () => {
         expect(picks(viewOf(world().inv('Swordfish', 26, { id: 373 })))).toBe('chicken');
     });
 });
+
+describe('druidic-ritual: the suits at the cauldron door', () => {
+    const suit = fed.player({ at: { x: 2892, z: 9831, level: 0 } }).npc('Suit of armour', 2888, 9831);
+
+    test('they are fought on the way in, with meat still to dip', () => {
+        expect(picks(viewOf(suit.inv('Raw beef', 1, { id: 2132 })))).toBe('suit');
+    });
+
+    test('with every meat dipped they are left standing behind the door', () => {
+        expect(picks(viewOf(suit.inv('Enchanted beef', 1, { id: 522 })))).not.toBe('suit');
+    });
+});

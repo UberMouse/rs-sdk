@@ -70,8 +70,9 @@ export default questSteps(ID, {
             ran('bank-food').none,
             food.lt(3),
         ]),
-        // The animated suit at the cauldron door: fight it before anything else underground.
-        fight('suit', 'Suit of armour', [2887, 9830, 6], [underground, any(inCombat, suitNear)], {
+        // The animated suit at the cauldron door: fight it before anything else underground. With nothing raw left to dip
+        // there is no door to pass, and the suits standing behind it are not reachable.
+        fight('suit', 'Suit of armour', [2887, 9830, 6], [underground, any(inCombat, all(suitNear, anyRaw))], {
             p: FIGHT,
             skip: true,
         }),
