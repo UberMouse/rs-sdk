@@ -616,12 +616,20 @@ describe('runRoute', () => {
     });
 
     test('with no bank record a bank until stays unknown: a delta is not a record', async () => {
-        const legs: Leg[] = [{ name: 'ore', plan: 'ore-plan', until: v => (v.bank('Iron ore') ?? 0) >= 100 }];
-        const { deps } = scripted(BASE.build(), {
-            ore: { result: planResult('done', 'plan until met', { bankDelta: { 'Iron ore': 100 } }) },
+        const legs: Leg[] = [
+            { name: 'mine', plan: 'ore-plan', until: level('Mining', 10) },
+            { name: 'ore', plan: 'ore-plan', until: v => (v.bank('Iron ore') ?? 0) >= 100 },
+        ];
+        const { deps, calls } = scripted(BASE.build(), {
+            mine: {
+                to: setLevel('Mining', 10),
+                result: planResult('done', 'plan until met', { bankDelta: { 'Iron ore': 100 } }),
+            },
         });
         const r = await runRoute(defineRoute({ name: 'r', legs }), deps);
-        expect(r.stop.kind).toBe('leg-incomplete');
+        expect(r.stop).toMatchObject({ kind: 'failed', leg: 'ore' });
+        expect(r.stop.reason).toContain('bank not read');
+        expect(calls).toEqual(['run mine', 'journal mine']);
     });
 });
 
@@ -800,6 +808,24 @@ describe('predicateReads', () => {
 
 const died = async () => ({ status: 'failed' as const, reason: 'bank open: died', result: {} as never });
 
+const toOre = () => {
+    let opens = 0;
+    return {
+        opens: () => opens,
+        openBank: async () => (opens++, { bank: new Map([['Iron ore', 100]]), result: {} as never }),
+    };
+};
+const hauled = (s: BotWorldState) =>
+    world(s)
+        .player({ at: { x: 3000, z: 3000 } })
+        .build();
+const oreBanked = (v: { bank(i: string): number | undefined }) => (v.bank('Iron ore') ?? 0) >= 100;
+const inBank = (v: { x: number }) => v.x === 3000;
+const ranOut = () => failedIn('fight', 'nothing left to do; plan until not met', { code: 'plan-idle', ranOut: true });
+const atLevel: Leg[] = [{ name: 'ore', plan: 'p', until: v => v.level('Mining') >= 10 && oreBanked(v) }];
+const refusedOpen = async () => ({ unread: 'no bank a walk reaches', result: {} as never });
+const cappedOpen = async () => ({ status: 'stopped' as const, reason: 'reached 5 ticks', result: {} as never });
+
 describe('a bank the open before the route could not reach', () => {
     const legs: Leg[] = [
         { name: 'mining', plan: 'p', until: level('Mining', 10) },
@@ -815,24 +841,155 @@ describe('a bank the open before the route could not reach', () => {
     test('is read again before the leg that asks after it', async () => {
         let opens = 0;
         const openBank = async () => (opens++, { bank: new Map([['Iron ore', 100]]), result: {} as never });
-        const { deps, calls } = scripted(BASE.build(), { mining: { to: moved } }, { openBank, bankUnread: true });
+        const { deps, calls } = scripted(BASE.build(), { mining: { to: moved } }, { openBank, bankUnread: 'x' });
         const r = await runRoute(route, deps);
         expect(opens).toBe(1);
         expect(r.stop.kind).toBe('complete');
         expect(calls).not.toContain('run ore');
     });
 
-    test('is not tried again from the tile it was refused on; the leg runs with the bank unread', async () => {
+    test('is not tried again from the tile it was refused on: an until that hangs on it stops the route', async () => {
         let opens = 0;
         const openBank = async () => (opens++, { unread: 'x', result: {} as never });
-        const { deps, calls } = scripted(BASE.build(), runs, { openBank, bankUnread: true });
-        await runRoute(route, deps);
+        const { deps, calls } = scripted(BASE.build(), runs, { openBank, bankUnread: 'walk failed' });
+        const r = await runRoute(route, deps);
         expect(opens).toBe(0);
-        expect(calls).toContain('run ore');
+        // the leg that reads no bank runs; the one that hangs on it is neither run nor skipped
+        expect(calls).toEqual(['run mining', 'journal mining']);
+        expect(r.status).toBe('failed');
+        expect(r.stop).toMatchObject({
+            kind: 'failed',
+            leg: 'ore',
+            reason: 'bank not read (walk failed): cannot judge leg "ore" until without it; rerun from within reach of a bank',
+        });
+    });
+
+    test('an unknown until stops with nothing run, --from too, after trying the open where the bot is now', async () => {
+        const { deps, calls } = scripted(BASE.build(), runs, { openBank: refusedOpen });
+        const r = await runRoute(route, { ...deps, from: 'ore' });
+        expect(calls).toEqual([]);
+        expect(r.stop.reason).toContain('bank not read (no bank a walk reaches): cannot judge leg "ore" until');
+    });
+
+    test('a predicate decided without the bank goes on', async () => {
+        const decided: Leg[] = [
+            { name: 'met', plan: 'p', until: v => v.level('Mining') >= 1 || (v.bank('Iron ore') ?? 0) >= 100 },
+            { name: 'mining', plan: 'p', until: v => v.level('Mining') >= 10 && (v.bank('Iron ore') ?? 0) >= 0 },
+        ];
+        const { deps, calls } = scripted(BASE.build(), runs, { bankUnread: 'x' });
+        const r = await runRoute(defineRoute({ name: 'r', legs: decided }), deps);
+        expect(r.stop.kind).toBe('complete');
+        expect(calls).toEqual(['run mining', 'journal mining']);
+    });
+
+    test('a negated bank test is not skipped as met', async () => {
+        const alch: Leg[] = [{ name: 'alch', plan: 'p', until: v => (v.bank('Iron platebody') ?? 0) === 0 }];
+        expect(nextLeg(alch, routeView(BASE.build(), null)).pending.map(l => l.name)).toEqual(['alch']);
+        const { deps, calls } = scripted(BASE.build(), {}, { bankUnread: 'x' });
+        const r = await runRoute(defineRoute({ name: 'r', legs: alch }), deps);
+        expect(calls).toEqual([]);
+        expect(r.stop).toMatchObject({ kind: 'failed', leg: 'alch' });
+        expect(r.legs).toEqual([]);
+    });
+
+    test('a prep that moved the bot has the bank read before its until is judged', async () => {
+        const prepped: Leg[] = [
+            {
+                name: 'smith',
+                plan: 'p',
+                until: level('Smithing', 10),
+                prep: [{ name: 'haul', plan: 'p', until: v => !inBank(v) && oreBanked(v) }],
+            },
+        ];
+        const bank = toOre();
+        // unknown only after the run: before it the bot is at the bank tile, where the prep's until is plainly unmet
+        const { deps, calls } = scripted(
+            hauled(BASE.build()),
+            {
+                'smith/haul': {
+                    to: s =>
+                        world(s)
+                            .player({ at: { x: 3100, z: 3000 } })
+                            .build(),
+                },
+                smith: { to: setLevel('Smithing', 10) },
+            },
+            { openBank: bank.openBank },
+        );
+        // the open before the leg is refused where the bot stands, so the read is made after the run
+        let first = true;
+        const r = await runRoute(defineRoute({ name: 'r', legs: prepped }), {
+            ...deps,
+            openBank: async stops =>
+                first ? ((first = false), { unread: 'x', result: {} as never }) : deps.openBank!(stops),
+        });
+        expect(bank.opens()).toBe(1);
+        expect(calls).toEqual(['run smith/haul', 'journal smith/haul', 'run smith', 'journal smith']);
+        expect(r.stop.kind).toBe('complete');
+    });
+
+    test("a leg run's until is judged with the bank read, not as an empty bank", async () => {
+        const hauling: Leg[] = [{ name: 'ore', plan: 'p', until: oreBanked }];
+        const bank = toOre();
+        let first = true;
+        const { deps } = scripted(BASE.build(), { ore: { to: hauled } });
+        const openBank = async () =>
+            first ? ((first = false), { unread: 'x', result: {} as never }) : bank.openBank();
+        // refused before the leg: the until hangs on the bank, so it stops; from a new tile the open succeeds
+        expect((await runRoute(defineRoute({ name: 'r', legs: hauling }), { ...deps, openBank })).stop.kind).toBe(
+            'failed',
+        );
+        const r = await runRoute(defineRoute({ name: 'r', legs: hauling }), { ...deps, openBank });
+        expect(r.legs.map(l => l.reason)).toEqual(['until met']);
+    });
+
+    test('a ran-out run is judged after its journal line: the bank read says it was done', async () => {
+        const bank = toOre();
+        const ledger = memLedger();
+        const { deps, calls } = scripted(
+            BASE.build(),
+            { ore: { to: s => hauled(setLevel('Mining', 10)(s)), result: ranOut() } },
+            { openBank: bank.openBank, failures: ledger.open() },
+        );
+        const r = await runRoute(defineRoute({ name: 'r', legs: atLevel }), deps);
+        expect(r.stop.kind).toBe('complete');
+        expect(r.legs[0]).toMatchObject({ status: 'done', reason: expect.stringContaining("the leg's until holds") });
+        expect(r.legs[0]!.code).toBeUndefined();
+        expect(calls.slice(0, 2)).toEqual(['run ore', 'journal ore']);
+        expect(ledger.records.has('ore')).toBe(false);
+    });
+
+    test('a ran-out run with no bank to judge it stops on the bank, its failure not counted', async () => {
+        const ledger = memLedger();
+        const { deps } = scripted(
+            BASE.build(),
+            { ore: { to: setLevel('Mining', 10), result: ranOut() } },
+            { failures: ledger.open(), bankUnread: 'x' },
+        );
+        const r = await runRoute(defineRoute({ name: 'r', legs: atLevel }), deps);
+        expect(r.stop.reason).toContain('bank not read (x): cannot judge leg "ore" until');
+        expect(r.legs.map(l => l.status)).toEqual(['failed']);
+        expect(ledger.records.has('ore')).toBe(false);
+    });
+
+    test('a requires that hangs on the unread bank stops before anything acts', async () => {
+        const gated: Leg[] = [{ name: 'mining', plan: 'p', until: level('Mining', 10), requires: { ore: oreBanked } }];
+        const { deps, calls } = scripted(BASE.build(), {}, { bankUnread: 'x' });
+        const r = await runRoute(defineRoute({ name: 'r', legs: gated }), deps);
+        expect(calls).toEqual([]);
+        expect(r.stop.reason).toContain('cannot judge leg "mining" requires "ore"');
+    });
+
+    test('the --until ticks running out during the open stop the route cap', async () => {
+        const { deps, calls } = scripted(BASE.build(), {}, { openBank: cappedOpen });
+        const r = await runRoute(route, { ...deps, from: 'ore' });
+        expect(r.status).toBe('stopped');
+        expect(r.stop).toMatchObject({ kind: 'cap', leg: 'ore', reason: 'reached 5 ticks' });
+        expect(calls).toEqual([]);
     });
 
     test('any other failure of that open stops the route', async () => {
-        const { deps, calls } = scripted(BASE.build(), { mining: { to: moved } }, { openBank: died, bankUnread: true });
+        const { deps, calls } = scripted(BASE.build(), { mining: { to: moved } }, { openBank: died, bankUnread: 'x' });
         const r = await runRoute(route, deps);
         expect(r.stop).toMatchObject({ kind: 'failed', leg: 'ore', reason: 'bank open: died' });
         expect(calls).not.toContain('run ore');
@@ -1567,7 +1724,6 @@ describe('repeatFailureBlock', () => {
     const block = (legs: Leg[], o: { bank?: Map<string, number>; from?: string } = {}) =>
         repeatFailureBlock(defineRoute({ name: 'r', legs }), routeView(BASE.build(), o.bank ?? null), {
             ...(o.from !== undefined && { from: o.from }),
-            bankKnown: o.bank !== undefined,
             records: blocked,
             fingerprintOf: () => 'fp',
         });

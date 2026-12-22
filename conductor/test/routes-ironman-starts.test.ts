@@ -1,8 +1,8 @@
 // Every Iron Man leg from what the leg before REALLY left: the pack, worn gear, bank, tile, HP and Prayer points of a
 // run's before-<leg> saves (fixtures/routes/ironman-leg-starts.json). For each prep and leg not yet met it picks the
 // plan's phases as a run would and runs each one's preflight, applying what bank, unequip and equip phases move; a
-// refusal there is a leg that stalls at its start (grail-prep's strip into a full pack). Fights have their own start
-// check below: a preflight does not know that 4 Prayer points will not last.
+// refusal there is a leg that stalls at its start (grail-prep's strip into a full pack). Fights are not checked: a
+// preflight does not know that 4 Prayer points will not last.
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'bun:test';
 import { loadRoute, loadRoutePlans } from '../lib/run-cli';
@@ -10,7 +10,7 @@ import grailPrep from '../plans/grail-prep';
 import { REPO_ROOT } from '../lib/env';
 import { routeView, taskLegPlan, type LegSpec } from '../lib/route';
 import type { BotWorldState } from '../../sdk/types';
-import type { PlanDef, PlanPhase } from '../lib/plan';
+import type { PlanDef, Phase } from '../lib/plan';
 import { simulate } from './simulate';
 import { world } from './world';
 
@@ -94,7 +94,7 @@ type Params = {
 };
 
 /** What the phase does to the account, or undefined for a phase the walk cannot follow (it ends there). */
-function apply(phase: PlanPhase, params: Params, h: Held): Held | undefined {
+function apply(phase: Phase, params: Params, h: Held): Held | undefined {
     if (phase.task.name === 'bank') {
         const kept = params.depositAllExcept;
         const goes = kept ? h.pack.filter(s => !kept.some(k => anchored(k, s[0]))) : [];
@@ -115,7 +115,7 @@ function apply(phase: PlanPhase, params: Params, h: Held): Held | undefined {
     return undefined;
 }
 
-const resolve = (phase: PlanPhase, v: ReturnType<typeof routeView>) =>
+const resolve = (phase: Phase, v: ReturnType<typeof routeView>) =>
     (typeof phase.params === 'function' ? phase.params(v) : phase.params) as Params;
 
 async function walk(def: PlanDef, s: Start, start: Held, quests: readonly string[]): Promise<string | undefined> {
@@ -180,8 +180,8 @@ test('no leg stalls on its first phases from what the leg before really left', a
         }
         quests.push(...questsOf(leg));
     }
-    // the fixture may hold a leg this checkout's route has not got yet
-    expect(walked.length).toBeGreaterThanOrEqual(22);
+    // the fixture may hold a leg this checkout's route has not got (murder-mystery, left out of the route)
+    expect(walked.length).toBeGreaterThanOrEqual(21);
     expect(stalls).toEqual([]);
 }, 120_000);
 

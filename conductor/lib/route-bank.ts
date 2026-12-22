@@ -1,13 +1,13 @@
-// The route's one bank open (conductor/docs/route-runner-design.md, `--route` step 2): when a pending leg's predicates
-// read the bank, the `bank` task runs once before selection, depositing nothing, and the route takes the bank as seen
-// open from then on (RouteDeps.bank). With no bank within reach the route goes on without the record and opens it
-// before the next leg that reads it. The task run itself is the caller's (run-task.ts: a live run; a test: simulate).
+// The route's bank open (conductor/docs/route-runner-design.md, `--route` step 2): when a pending leg's predicates
+// read the bank, the `bank` task runs before selection, depositing nothing, and the route takes the bank as seen open
+// from then on (RouteDeps.bank). With no bank within reach the route goes on without the record and opens it again
+// before the next leg or predicate that needs it. The task run itself is the caller's (run-task.ts: a live run; a test: simulate).
 import type { BotWorldState } from '../../sdk/types';
 import { bankMemory } from './bank-memory';
 import { NO_BANK_REACHED } from './banks';
 import { PREFLIGHT_REASON } from './engine';
-import { RESUME, type RouteResult } from './route';
-import type { StopCondition } from './stop';
+import { RESUME, type RouteResult, type RouteStatus } from './route';
+import { describeStop, type StopCondition } from './stop';
 import type { TaskResult, TaskStatus } from './task';
 import { type TickRate, tickRateFields } from './tick-rate';
 
@@ -33,7 +33,8 @@ export type RouteBankOpen =
     | { bank: ReadonlyMap<string, number>; result: TaskResult }
     /** No bank can be reached or opened from where the bot stands: the route goes on with the bank unread. */
     | { unread: string; result: TaskResult }
-    | { status: TaskStatus; reason: string; result: TaskResult };
+    /** `stopped`: the route's `--until` ticks ran out during the open. */
+    | { status: TaskStatus | 'stopped'; reason: string; result: TaskResult };
 
 /**
  * Opens the bank once and reads it: `run` runs the `bank` task with `params` and `stops`, handing `observe` every state
@@ -55,6 +56,8 @@ export async function openRouteBank(o: {
     );
     const bank = memory.counts();
     if (result.status === 'done' && bank) return { bank, result };
+    const capped = o.stops.some(c => c.kind === 'ticks' && result.reason === `reached ${describeStop(c)}`);
+    if (result.status === 'done' && capped) return { status: 'stopped', reason: result.reason, result };
     const noBank = result.code === 'no-bank' || result.reason === `${PREFLIGHT_REASON}${NO_BANK_REACHED}`;
     if (result.status === 'failed' && noBank) return { unread: result.reason, result };
     return {
@@ -68,7 +71,7 @@ export async function openRouteBank(o: {
 export function bankOpenStopped(
     route: string,
     bot: string,
-    open: { status: TaskStatus; reason: string },
+    open: { status: RouteStatus; reason: string },
     rate?: TickRate,
 ): RouteResult {
     return {
@@ -76,7 +79,12 @@ export function bankOpenStopped(
         status: open.status,
         bot,
         ...tickRateFields(rate),
-        stop: { kind: open.status === 'stuck' ? 'stuck' : 'failed', leg: null, reason: open.reason, resume: RESUME },
+        stop: {
+            kind: open.status === 'stopped' ? 'cap' : open.status === 'stuck' ? 'stuck' : 'failed',
+            leg: null,
+            reason: open.reason,
+            resume: RESUME,
+        },
         legs: [],
         ticks: 0,
         idleTicksBetweenLegs: 0,

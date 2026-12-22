@@ -109,6 +109,15 @@ describe('openRouteBank', () => {
         expect(opened).toMatchObject({ unread: sim.result.reason });
     });
 
+    test("the route's ticks running out during the open end it capped, with the stop's reason", async () => {
+        const walking = world().player({ at: { x: 3225, z: 3218 } });
+        const { opened } = await open(walking.build(), false, [{ kind: 'ticks', ticks: 1 }]);
+        expect(opened).toMatchObject({ status: 'stopped', reason: 'reached 1 ticks' });
+        if (!('status' in opened)) return;
+        const r = bankOpenStopped('r', 'tester', opened, { tickMs: 200 });
+        expect(r).toMatchObject({ status: 'stopped', stop: { kind: 'cap', reason: 'reached 1 ticks' } });
+    });
+
     test('any other failure stops the route failed, with the reason and no legs', async () => {
         const died = (await open(atBooth.build(), false)).sim.result;
         const opened = await openRouteBank({

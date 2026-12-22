@@ -79,6 +79,7 @@ import {
 import { runScreenshot, screenshotsPending, settleScreenshots } from './lib/screenshot';
 import type { TaskDef, TaskResult } from './lib/task';
 import { errMessage, fileStamp } from './lib/util';
+import type { StopCondition } from './lib/stop';
 import { BASE_TICK_MS, startTickRate, tickRateFields, type TickRateSource } from './lib/tick-rate';
 import { appendRunLine, describeCommand } from './lib/journal';
 import { processAwakeClock } from './lib/awake-clock';
@@ -870,7 +871,7 @@ function killedLeg(): Promise<never> {
 
 /**
  * Runs the route's legs (runRoute) with live dependencies: each leg a plan run of its own (runPlanLeg), the bank opened
- * once first when a pending leg's predicates read it, the journal line and a `LEG` line at each leg's end.
+ * first when a pending leg's predicates read it, the journal line and a `LEG` line at each leg's end.
  */
 async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe: SafeTracker): Promise<void> {
     // runRoute's first state read is not caught there: a lost client is a failed route here, with a RESULT.
@@ -885,7 +886,6 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
     if (!args.retry) {
         const block = repeatFailureBlock(r.def, routeView(first, null), {
             ...(args.from !== undefined && { from: args.from }),
-            bankKnown: false,
             records: failures.records,
             // one that cannot be taken is '' here as in runRoute (which warns it in the RESULT)
             fingerprintOf: spec => {
@@ -905,7 +905,7 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
         }
     }
     let bank = newAccountBank(sdk.getState());
-    let bankUnread = false;
+    let bankUnread: string | undefined;
     if (!bank && routeReadsBank(r.def, routeView(first, null), args.from)) {
         const opened = await openBankOnce(sdk, rate, safe, stops);
         if ('status' in opened) {
@@ -914,7 +914,7 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
         }
         if ('bank' in opened) bank = opened.bank;
         else {
-            bankUnread = true;
+            bankUnread = opened.unread;
             print(`run-task: bank not read, going on: ${opened.unread}`);
         }
     }
@@ -1007,7 +1007,7 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
                 return s;
             },
             bank,
-            bankUnread,
+            ...(bankUnread !== undefined && { bankUnread }),
             openBank: routeStops => openBankOnce(sdk, rate, safe, routeStops),
             runLeg: legRun,
             runPrep: legRun,
@@ -1044,8 +1044,8 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
 }
 
 /**
- * The route's one bank open (lib/route-bank.ts) as a live task run of its own, with its log, recording and journal
- * line; the epilogue follows a run that stops the route.
+ * One of the route's bank opens (lib/route-bank.ts: before selection, and again before a later leg that needs it) as a
+ * live task run of its own, with its log, recording and journal line; the epilogue follows a run that stops the route.
  */
 async function openBankOnce(
     sdk: BotSDK,

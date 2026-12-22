@@ -182,7 +182,8 @@ export function nextLeg(legs: Leg[], view: PlanView, from?: string): { skipped: 
         start = legs.findIndex(l => l.name === from);
         if (start < 0) throw new Error(`no leg "${from}"; legs: ${legs.map(l => l.name).join(', ')}`);
     } else {
-        start = legs.findIndex(l => l.skip === undefined && !l.until(view));
+        // an until that hangs on an unread bank is not met: runRoute reads the bank before it judges the leg
+        start = legs.findIndex(l => l.skip === undefined && decide(l.until, view) !== true);
         if (start < 0) start = legs.length;
     }
     const skipped = legs.slice(0, start).map(leg => ({
@@ -444,7 +445,7 @@ export interface RouteDeps extends TickRate {
     /** The world now. The route reads it through routeView with the bank record it holds (`bank`). */
     readState(): BotWorldState;
     /**
-     * The bank as seen open before the route starts (the one bank open the caller makes when routeReadsBank), null
+     * The bank as seen open before the route starts (the bank open the caller makes when routeReadsBank), null
      * when not opened. The route owns it from then on: after each run it adds the run's `bankDelta` (the bank changes
      * only while open, so the plan's first sight of it is this record), so a leg `until` on a bank count sees what the
      * leg banked. A bank first seen inside a run leaves it null: a delta is not a record. The record is only as exact
@@ -453,12 +454,16 @@ export interface RouteDeps extends TickRate {
      */
     bank?: ReadonlyMap<string, number> | null;
     /**
-     * The bank open again, under `stops`: called before a leg that reads the bank while the record is null (the open
-     * before the route found no bank within reach, or the route had no leg reading it then).
+     * The bank open again, under `stops`: called while the record is null, before a leg that reads the bank and before
+     * a predicate that hangs on it is judged (the open before the route found no bank within reach, or the route had no
+     * leg reading it then).
      */
     openBank?(stops: StopCondition[]): Promise<RouteBankOpen>;
-    /** The open before the route found no bank from where the bot stands: not tried again until it has moved. */
-    bankUnread?: boolean;
+    /**
+     * Why the open before the route read no bank from where the bot stands: not tried again until it has moved, and
+     * said by a stop for a predicate that cannot be judged without it.
+     */
+    bankUnread?: string;
     /**
      * Runs the leg's plan and returns its own result. A kill mid-leg is not returned here: the caller's signal path
      * prints `soFar` (onKillable) instead, since a plan result ended by a kill would stop the route `failed`.
@@ -583,7 +588,7 @@ export const rowName = (run: Pick<LegRun, 'leg' | 'prepFor'>) =>
 /** Whether the run ended on one of the stops it was given (a cap), not on its own end. */
 const capped = (lr: LegRun, r: PlanResult) => lr.stops.some(c => r.reason === `reached ${describeStop(c)}`);
 const tileOf = (s: BotWorldState) => `${s.player?.worldX},${s.player?.worldZ}`;
-const failKind = (s: TaskStatus): RouteStopKind => (s === 'stuck' ? 'stuck' : 'failed');
+const failKind = (s: RouteStatus): RouteStopKind => (s === 'stopped' ? 'cap' : s === 'stuck' ? 'stuck' : 'failed');
 const failReason = (r: PlanResult) => (r.code ? `${r.code}: ${r.reason}` : r.reason);
 const prepGap = (code: PlanResult['code']) => PREP_END_CODES.find(c => c === code);
 /** Where a failed plan failed, for its LegFailure: its prep gap's code, the phase it names, else its last phase run's. */
@@ -597,11 +602,23 @@ function legDone(r: PlanResult): PlanResult {
     return done;
 }
 
-/** A predicate on a view: undefined when it reads the bank and the bank is not known, or when it throws. */
-function known(p: Predicate, view: PlanView, bankKnown: boolean): boolean | undefined {
-    if (!bankKnown && predicateReadsBank(p)) return undefined;
+/** More of any item than a bank holds: the full side of decide's probe. */
+const EVERYTHING = 1e9;
+
+/**
+ * A predicate's answer on a view. With the bank unread it is asked about an empty bank and about one holding
+ * EVERYTHING: the answer when both agree, else undefined, as it hangs on what the bank holds.
+ */
+function decide(p: Predicate, view: PlanView): boolean | undefined {
+    if (view.bank('') !== undefined) return !!p(view);
+    const empty = !!p({ ...view, bank: () => 0 });
+    return empty === !!p({ ...view, bank: () => EVERYTHING }) ? empty : undefined;
+}
+
+/** decide, with a throw also undefined. */
+function known(p: Predicate, view: PlanView): boolean | undefined {
     try {
-        return !!p(view);
+        return decide(p, view);
     } catch {
         return undefined;
     }
@@ -616,8 +633,8 @@ export interface RepeatBlock {
 /**
  * Whether a run starting now would be refused `repeat-failure`: the leg that would run, or a prep of it that would,
  * repeated out (REPEAT_FAILURES, or PROGRESS_CEILING with XP gained) and `fingerprintOf` still matches its record. Pure, so the CLI
- * calls it before the route's one bank open as well as runRoute after. Without the bank (`bankKnown` false) an `until`
- * that reads it is unknown: a blocked leg's is taken as unmet (it was unmet at its last failures), an unblocked one's
+ * calls it before the route's first bank open as well as runRoute after. With the view's bank unread an `until` that
+ * hangs on it is unknown: a blocked leg's is taken as unmet (it was unmet at its last failures), an unblocked one's
  * ends the search (runRoute decides once the bank is read). A leg whose `requires` are unmet is not refused here: its
  * `requires-unmet` says more.
  */
@@ -626,7 +643,6 @@ export function repeatFailureBlock(
     view: PlanView,
     o: {
         from?: string;
-        bankKnown: boolean;
         records: Readonly<Record<string, LegFailure>>;
         fingerprintOf(spec: LegSpec, row: string): string;
     },
@@ -636,11 +652,11 @@ export function repeatFailureBlock(
     if (start < 0) return null;
     for (const leg of route.legs.slice(start)) {
         if (leg.skip !== undefined) continue;
-        const met = known(leg.until, view, o.bankKnown);
+        const met = known(leg.until, view);
         if (met) continue;
         const rows = [
             ...(leg.prep ?? [])
-                .filter(p => known(p.until, view, o.bankKnown) !== true)
+                .filter(p => known(p.until, view) !== true)
                 .map(p => ({ spec: p as LegSpec, row: `${leg.name}/${p.name}` })),
             { spec: leg as LegSpec, row: leg.name },
         ].flatMap(({ spec, row }) => {
@@ -648,7 +664,7 @@ export function repeatFailureBlock(
             return blocks(rec, o.fingerprintOf(spec, row)) ? [{ row, rec }] : [];
         });
         if (!rows.length) return null;
-        if (Object.values(leg.requires ?? {}).some(p => known(p, view, o.bankKnown) === false)) return null;
+        if (Object.values(leg.requires ?? {}).some(p => known(p, view) === false)) return null;
         return { leg: leg.name, rows };
     }
     return null;
@@ -861,11 +877,15 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
               )
             : null;
 
-    /** Runs one leg or prep (of `route.legs[index]`) and records it; returns its result and the view after it. */
+    /**
+     * Runs one leg or prep (of `route.legs[index]`) and records it; returns its result and the view after it.
+     * `undecided`: it ran out of work and its `until` hangs on the unread bank, so whether it failed is not yet known
+     * (settle). Nothing is awaited between the run's end and its journal line, a bank open included.
+     */
     const run = async (
         lr: LegRun,
         index: number,
-    ): Promise<{ r: PlanResult; v: PlanView; failure: LegFailure | null }> => {
+    ): Promise<{ r: PlanResult; v: PlanView; failure: LegFailure | null; undecided: boolean }> => {
         const before = readState().tick;
         runStart = before;
         if (lastEnd !== null) idle += Math.max(0, before - lastEnd);
@@ -897,7 +917,9 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         }
         lastEnd = lastTick = v ? v.state.tick : before;
         // A plan with an `until` of its own that ran out of work has still done the leg's when that one holds.
-        if (v && r.ranOut && known(lr.leg.until, v, bank !== null)) r = legDone(r);
+        const met = v && r.ranOut ? known(lr.leg.until, v) : false;
+        const undecided = met === undefined && bank === null && r.status !== 'done';
+        if (met) r = legDone(r);
         const row = ranRow(name, lr.leg, r, Math.max(0, lastEnd - before));
         rows.push(row);
         for (const w of r.watchdog ?? []) watchdog.push(`${row.leg}: ${w}`);
@@ -906,7 +928,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         } catch (e) {
             warnings.push(`${row.leg}: journal line not written: ${errMessage(e)}`);
         }
-        const failure = await noteEnd(lr, r);
+        const failure = undecided ? null : await noteEnd(lr, r);
         let fp: Fingerprint | undefined;
         if (v && !lr.prepFor)
             try {
@@ -923,7 +945,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         });
         if (!v) throw lost;
         if (r.status !== 'done' || deps.underAttack?.()) await deps.epilogue?.(r);
-        return { r, v, failure };
+        return { r, v, failure, undecided };
     };
     /** The leg run with the route's stops as they stand now, or a reached stop's reason. */
     const prepare = (spec: LegSpec, prepFor?: string): LegRun | string => {
@@ -947,8 +969,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         return typeof s === 'object' ? { kind: 'ticks', ticks: s.capTicks } : undefined;
     }
 
-    let view = first;
-    const { skipped, pending } = nextLeg(route.legs, view, deps.from);
+    const { skipped, pending } = nextLeg(route.legs, first, deps.from);
     // every pending leg's plan builds before any runs: a missing plan or a requires clash refuses the route untouched
     for (const leg of pending.filter(l => l.skip === undefined))
         for (const spec of [leg, ...(leg.prep ?? [])]) effectivePlan(ownPlan(spec), spec);
@@ -971,23 +992,71 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         }
     }
 
-    /** Where the bank was last found out of reach. */
-    let unreadAt = deps.bankUnread ? tileOf(first.state) : null;
-    /** Reads the bank before a leg that asks after it, when the record is still null; a RouteResult stops the route. */
-    async function readBankFor(leg: Leg): Promise<RouteResult | null> {
-        if (bank || !deps.openBank || !legReadsBank(leg)) return null;
+    /** Where the bank was last found out of reach, and why. */
+    let unreadAt = deps.bankUnread !== undefined ? tileOf(first.state) : null;
+    let unreadWhy = deps.bankUnread;
+    /** Opens the bank while the record is null, unless from the tile it was refused on; a RouteResult stops the route. */
+    async function openBank(leg: string): Promise<RouteResult | null> {
+        if (bank || !deps.openBank) return null;
         const s = readState();
         if (tileOf(s) === unreadAt) return null;
         const routeStops = legStops(deps.stops, s, xpBefore, s.tick - startTick);
-        if (typeof routeStops === 'string') return result('cap', 'stopped', leg.name, routeStops);
+        if (typeof routeStops === 'string') return result('cap', 'stopped', leg, routeStops);
         const opened = await deps.openBank(routeStops);
         lastTick = readState().tick;
         if ('bank' in opened) bank = opened.bank;
         else if ('unread' in opened) {
             unreadAt = tileOf(readState());
-            warnings.push(`${leg.name}: bank not read: ${opened.unread}`);
-        } else return result(failKind(opened.status), opened.status, leg.name, opened.reason);
+            unreadWhy = opened.unread;
+            warnings.push(`${leg}: bank not read: ${opened.unread}`);
+        } else return result(failKind(opened.status), opened.status, leg, opened.reason);
         return null;
+    }
+
+    /**
+     * A route predicate (`what`, of leg `leg`) on the state now. One that hangs on the unread bank has the bank read
+     * first, and stops the route when that cannot be done: nothing is run, skipped or ended on a guess.
+     */
+    async function judge(
+        leg: string,
+        p: Predicate,
+        what: string,
+    ): Promise<{ met: boolean; view: PlanView } | { stop: RouteResult }> {
+        let view = readView();
+        let met = decide(p, view);
+        if (met === undefined) {
+            const stop = await openBank(leg);
+            if (stop) return { stop };
+            view = readView();
+            met = decide(p, view);
+        }
+        if (met !== undefined) return { met, view };
+        const why = unreadWhy ?? 'this run cannot open it';
+        const reason = `bank not read (${why}): cannot judge ${what} without it; rerun from within reach of a bank`;
+        return { stop: result('failed', 'failed', leg, reason) };
+    }
+
+    /**
+     * Judges a run left `undecided` (run): with the leg's `until` met it was done after all, its row and ledger record
+     * set so; unmet, the failure is recorded as any other.
+     */
+    async function settle(
+        lr: LegRun,
+        leg: string,
+        what: string,
+        ran: Awaited<ReturnType<typeof run>>,
+    ): Promise<Awaited<ReturnType<typeof run>> | { stop: RouteResult }> {
+        if (!ran.undecided) return ran;
+        const judged = await judge(leg, lr.leg.until, what);
+        if ('stop' in judged) return judged;
+        if (!judged.met) return { ...ran, failure: await noteEnd(lr, ran.r) };
+        const r = legDone(ran.r);
+        const row = rows.at(-1)!;
+        row.status = r.status;
+        row.reason = r.reason;
+        delete row.code;
+        if (records.has(rowName(lr))) await setRecord(rowName(lr), null);
+        return { ...ran, r };
     }
 
     /** The leg being worked on, for a stop the loop cannot attribute otherwise. */
@@ -1007,9 +1076,8 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
      * changed since. `--retry` resets that record to 0 instead, and the leg runs.
      */
     async function repeatBlock(): Promise<RouteResult | null> {
-        const block = repeatFailureBlock(route, view, {
+        const block = repeatFailureBlock(route, first, {
             ...(deps.from !== undefined && { from: deps.from }),
-            bankKnown: bank !== null,
             records: Object.fromEntries(records),
             fingerprintOf,
         });
@@ -1032,11 +1100,16 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
                 continue;
             }
             if (deps.killed?.()) return result('killed', 'stopped', leg.name, 'killed');
-            const noBank = await readBankFor(leg);
-            if (noBank) return noBank;
-            view = readView();
-            lastTick = view.state.tick;
-            if (leg.until(view)) {
+            // the record is handed to the leg's plan too, so a leg that reads the bank has it opened even when decided
+            if (legReadsBank(leg)) {
+                const noBank = await openBank(leg.name);
+                if (noBank) return noBank;
+            }
+            const untilWhat = `leg "${leg.name}" until`;
+            const start = await judge(leg.name, leg.until, untilWhat);
+            if ('stop' in start) return start.stop;
+            lastTick = start.view.state.tick;
+            if (start.met) {
                 rows.push(skippedRow(leg, UNTIL_MET));
                 continue;
             }
@@ -1045,24 +1118,34 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
                 return result('shadow-leg', 'done', leg.name, `shadow: one leg per run, next is ${leg.name}`);
             await saveBefore(leg.name, index);
             if (deps.killed?.()) return result('killed', 'stopped', leg.name, 'killed');
-            const unmet = Object.entries(leg.requires ?? {})
-                .filter(([, p]) => !p(view))
-                .map(([k]) => k);
+            const unmet: string[] = [];
+            for (const [k, p] of Object.entries(leg.requires ?? {})) {
+                const gate = await judge(leg.name, p, `leg "${leg.name}" requires "${k}"`);
+                if ('stop' in gate) return gate.stop;
+                if (!gate.met) unmet.push(k);
+            }
             if (unmet.length) return result('requires-unmet', 'failed', leg.name, `requires ${unmet.join(', ')}`);
 
             for (const prep of leg.prep ?? []) {
-                if (prep.until(readView())) continue;
+                const untilPrep = `leg "${leg.name}" prep "${prep.name}" until`;
+                const before = await judge(leg.name, prep.until, untilPrep);
+                if ('stop' in before) return before.stop;
+                if (before.met) continue;
                 if (deps.killed?.()) return result('killed', 'stopped', leg.name, 'killed');
                 const lr = prepare(prep, leg.name);
                 if (typeof lr === 'string') return result('cap', 'stopped', leg.name, lr);
-                const { r, v, failure } = await run(lr, index);
+                const ran = await settle(lr, leg.name, untilPrep, await run(lr, index));
+                if ('stop' in ran) return ran.stop;
+                const { r, failure } = ran;
                 const what = `prep "${prep.name}"`;
                 if (r.status !== 'done')
                     return (
                         repeated(lr, r, failure) ??
                         result('prep-failed', r.status, leg.name, `${what}: ${failReason(r)}`, r.code)
                     );
-                if (!prep.until(v))
+                const end = await judge(leg.name, prep.until, untilPrep);
+                if ('stop' in end) return end.stop;
+                if (!end.met)
                     return capped(lr, r)
                         ? result('cap', 'stopped', leg.name, `${what}: ${r.reason}`)
                         : result(
@@ -1076,8 +1159,10 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             if (deps.killed?.()) return result('killed', 'stopped', leg.name, 'killed');
             const lr = prepare(leg);
             if (typeof lr === 'string') return result('cap', 'stopped', leg.name, lr);
-            const { r, v, failure } = await run(lr, index);
+            const ran = await settle(lr, leg.name, untilWhat, await run(lr, index));
             ranLeg = true;
+            if ('stop' in ran) return ran.stop;
+            const { r, failure } = ran;
             if (r.status !== 'done') {
                 const rerun = repeated(lr, r, failure);
                 if (rerun) return rerun;
@@ -1086,7 +1171,9 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
                 const short = `plan ran out of work with the leg's until unmet: ${r.reason}`;
                 return result('leg-incomplete', r.status, leg.name, short, r.code);
             }
-            if (leg.until(v)) continue;
+            const end = await judge(leg.name, leg.until, untilWhat);
+            if ('stop' in end) return end.stop;
+            if (end.met) continue;
             const cap = shadowCap(leg);
             if (cap && r.reason === `reached ${describeStop(cap)}`)
                 return result('shadow-cap', 'stopped', leg.name, `shadow cap: ${r.reason}`);
@@ -1220,7 +1307,6 @@ export function routeCheck(
 ): RouteCheckResult {
     const view = routeView(o.state, null);
     // a check reports, it does not bail: an until that throws (bank() read without a record) counts as unmet
-    const threw = new Map<string, string>();
     const original = new Map<Leg, Leg>();
     const guarded = route.legs.map(leg => {
         const g: Leg = {
@@ -1228,8 +1314,7 @@ export function routeCheck(
             until: v => {
                 try {
                     return leg.until(v);
-                } catch (e) {
-                    threw.set(leg.name, `unknown: threw ${errMessage(e)}`);
+                } catch {
                     return false;
                 }
             },
@@ -1273,15 +1358,14 @@ export function routeCheck(
             (def.kit ?? []).filter(k => k.optional !== true),
         );
         const ok = Object.values(requires).every(r => r === true || r === 'bank unknown') && needsShort.length === 0;
-        const untilThrew = threw.get(leg.name);
-        // a prep whose until throws is taken as one that would run, as the leg's
-        const wouldRun = (p: PrepLeg) => {
-            try {
-                return !p.until(view);
-            } catch {
-                return true;
-            }
-        };
+        let untilThrew: string | undefined;
+        try {
+            leg.until(view);
+        } catch (e) {
+            untilThrew = `unknown: threw ${errMessage(e)}`;
+        }
+        // a prep whose until throws or hangs on the bank is taken as one that would run, as the leg's
+        const wouldRun = (p: PrepLeg) => known(p.until, view) !== true;
         const block = [
             ...(leg.prep ?? []).filter(wouldRun).map(p => ({ spec: p as LegSpec, row: `${leg.name}/${p.name}` })),
             { spec: leg as LegSpec, row: leg.name },

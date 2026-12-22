@@ -105,7 +105,12 @@ One process, one controller connection, one tick-rate measurement, one safe-spot
    `bank` task, nearest bank) first so `bank()` is defined; the route keeps that bank record and hands it to legs.
    Where no bank is within reach (preflight refusal, a walk that fails, an open that fails: Karamja, mid Troll
    Stronghold) the route goes on with the bank unread, and opens it before the next leg that reads it (not from the
-   tile it was refused on). Any other failure of the open stops the route.
+   tile it was refused on). Any other failure of the open stops the route, and the `--until` ticks running out during
+   it is a `cap`. While the bank is unread, a route predicate (leg `until`, `requires`, prep `until`) is decided only
+   if it answers the same for an empty bank and for one holding a huge count of everything. One that does not is never
+   guessed: the route opens the bank before it runs, skips or ends anything on it (after a leg or prep run too), and
+   when that cannot be done stops `failed`, naming why the bank was not read and the predicate. `--from` does not
+   override this.
 3. **Resume rule (idempotent restart):** the next leg is the first whose `until` is unmet on the current state.
    Legs before it are reported `skipped: until met`. `--from` forces a start leg (conductor override).
 4. For each pending leg: check route `requires` (unmet -> stop `requires-unmet`, bot untouched), run `prep`, run
