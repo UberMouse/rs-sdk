@@ -154,6 +154,23 @@ describe('a leg stays met once a later leg has spent its stock', () => {
             expect(herblorePrep(name).until(standing(2865, 10088))).toBe(true);
         expect(herblorePrep('herblore-food').until(standing(2946, 3368))).toBe(false);
     });
+    test('a restart in the dragon room teleports out on the worn staff: a Herblore trip carries no Air runes', () => {
+        const room = afterPart5()
+            .player({ at: { x: 2906, z: 9803 } })
+            .inv('Law rune', 1)
+            .inv('Water rune', 1);
+        expect(herblorePrep('teleport-out').until(view(room))).toBe(true);
+        expect(herblorePrep('teleport-out').until(view(room.equipment({ name: 'Staff of air', id: 1381 })))).toBe(
+            false,
+        );
+    });
+    test('the last Herblore leg fishes for the goutweed still to steal, not for what the banked herbs brew', () => {
+        const near = afterPart5().skill('Herblore', 98, MAX_XP - 130_000);
+        const food = (banked: Record<string, number>) => herblorePrep('herblore-food').until(view(near, banked));
+        expect(food({ Tuna: 9 })).toBe(false);
+        expect(food({ Tuna: 44 })).toBe(true);
+        expect(food({ Tuna: 9, Kwuarm: 40 })).toBe(true);
+    });
     test('Slayer food and supplies once Slayer is begun or done', () => {
         expect(met('slayer-food', atMax())).toBe(true);
         // under way: nothing is bought or fished again until a trip's worth is out

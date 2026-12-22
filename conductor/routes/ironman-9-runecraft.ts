@@ -4,7 +4,11 @@
 // Slayer block to restock.
 import type { PlanView } from '@conductor/lib/plan';
 import { defineRoute } from '@conductor/lib/route';
+import { ownedHp } from '@conductor/lib/food';
+import { MAX_XP } from '@conductor/lib/xp';
+import { xpInHand } from '@conductor/plans/goutweed-potions';
 import {
+    GOUTWEED_EATEN,
     goutweedTripOwned,
     herbloreDone,
     LAW_TRIPS,
@@ -34,6 +38,12 @@ const lawBought = (v: PlanView) =>
 const TRIP_LAWS = 3;
 const outOfDungeonForRunes = outOfDungeon(lawBought);
 
+/**
+ * Fish HP for the goutweed still to steal: what the banked leaves do not brew, at goutweedHp's 3.3 a thousand XP. Under
+ * goutweedHp, so the food plan reaches it; the plan itself cannot fish, and ends the route short of it.
+ */
+const stealHp = (v: PlanView) => Math.min(3400, Math.ceil(Math.max(0, MAX_XP - xpInHand(v)) / 300));
+
 /** On a goutweed trip: a restart there goes on with it. */
 const atTrolls = (v: PlanView) => north(v) || inRoom(v.floor, px(v), pz(v));
 
@@ -50,7 +60,7 @@ export default defineRoute({
                     // the plan asks for a trip's fish, which the block may have eaten
                     name: 'herblore-food',
                     plan: 'goutweed-food',
-                    until: v => atTrolls(v) || goutweedTripOwned(v),
+                    until: v => atTrolls(v) || (goutweedTripOwned(v) && ownedHp(v, GOUTWEED_EATEN) >= stealHp(v)),
                     maxTicks: 20_000,
                 },
                 {
