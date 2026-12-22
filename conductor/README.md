@@ -217,3 +217,12 @@ conductor/local/shadow.sh <bot> <shadow worker> <route> --journal <abs path>   #
 --shadow` (one leg a run), and journals a `shadow-finding` (with a library save `shadow-<route>-<leg>-<stamp>` of the
 failing state) or a `shadow-divergence` line; the shadow's own leg lines go to
 `conductor/runs/<shadow>/shadow-journal.jsonl`. Instance 5 and the tick: [`docs/parallel-bots.md`](docs/parallel-bots.md).
+
+What a leg takes with the current code, from the `before-<leg>` saves an account's route runs left:
+
+```bash
+bun conductor/tools/leg-replay.ts <account> --worker <worker> --instance <n> [--changed] [--dry-run]
+```
+
+It prints ticks then and now per leg (compared only within one client publish mode), deaths, lowest HP, XP and the
+commits since; its header says how `--changed` decides.
