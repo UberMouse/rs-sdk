@@ -129,6 +129,13 @@ describe('magic-blast-giants', () => {
         }
     });
 
+    test('a fight that gives up on a giant is run again, not skipped', () => {
+        for (const name of ['strike', 'cast']) {
+            expect(phase(name).onFail).toBe('retry');
+            expect(phase(name).maxFails).toBeGreaterThan(1);
+        }
+    });
+
     test('with the failed buy skipped and no runes, no other phase applies', () => {
         const v = view({ Salmon: 8 }, 41, { ...surface, ran: ['bank-east', 'aubury-death'] });
         expect(plan.phases.filter(p => p.name !== 'aubury-death' && (!p.when || p.when(v)))).toEqual([]);

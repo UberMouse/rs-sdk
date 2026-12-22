@@ -20,6 +20,9 @@ const LEAVE_FOOD = 1;
 // A part fill fails the task, and the next selection skips a failed `continue` phase: one that leaves too few runes
 // to cast usually ends the plan at once. This only bounds part fills spread over turns (enough to cast, short later).
 const RUNE_FAILS = 10;
+// The combat task fails after CASTS_PER_TARGET_LIMIT casts at one target, which splashes on a level-28 giant reach at
+// low Magic in metal armour: the phase is run again, not skipped (skipped, no other phase applies and the plan ends).
+const COMBAT_FAILS = 5;
 const MIN_DEATH = 5;
 // 41 to 66 has used at most 103 Death runes (logged runs).
 const DEATH = 120;
@@ -82,7 +85,8 @@ export default definePlan({
                 name: 'strike',
                 when: v => striking(v) && canCast(v),
                 until: v => !striking(v) || lowFood(v),
-                onFail: 'continue',
+                onFail: 'retry',
+                maxFails: COMBAT_FAILS,
             },
         ),
         phase(
@@ -92,7 +96,8 @@ export default definePlan({
                 name: 'cast',
                 when: v => !striking(v) && canCast(v),
                 until: v => trained(v) || lowFood(v),
-                onFail: 'continue',
+                onFail: 'retry',
+                maxFails: COMBAT_FAILS,
             },
         ),
         // The giants attack on sight and only a fleeing travel starts in combat: with too little food or runes to fight
