@@ -312,6 +312,8 @@ export default questSteps(ID, {
                     mix('cut', SLASH, 'Battered book', 'Battered key', ['Battered book', held(SLASH), begun(ID)], {
                         max: 3,
                     }),
+                    // the weapon comes off into the pack: a full one (the teleport runes held) eats a fish first
+                    eat('cut-room', FOOD, [v => v.free < 1, 'Battered book', not(held(SLASH)), wielding, begun(ID)]),
                     task(
                         'unwield',
                         itemsTask,
