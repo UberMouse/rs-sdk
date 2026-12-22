@@ -1,12 +1,13 @@
 #!/usr/bin/env bun
-// Refreshes sdk/collision-data.json, which sdk/pathfinding.ts imports directly.
+// Refreshes sdk/collision-data.json, which sdk/pathfinding.ts reads (through sdk/collision-data.ts).
 // The file IS tracked in git, so a clone already has a working copy — this script
 // is for regenerating it after map changes, or pulling from a non-default server.
 // Commit the result: a stale tracked copy is how 442-vs-483 mapsquare drift crept
 // in before. Requires --force to overwrite an existing file.
 import { existsSync, statSync } from 'fs';
-import { writeFile } from 'fs/promises';
+import { rename, writeFile } from 'fs/promises';
 import { join } from 'path';
+import { type CollisionList, eachRow, ROW_WIDTHS } from './collision-data';
 
 const DEFAULT_SERVER = 'https://rs-sdk.maxbittker.com';
 const OUTPUT_PATH = join(import.meta.dir, 'collision-data.json');
@@ -27,7 +28,7 @@ async function fetchCollisionData(server: string, force: boolean) {
     }
 
     // Buffer fully before writing so an interrupted download can't leave a
-    // truncated file behind — pathfinding.ts would fail to parse it on import.
+    // truncated file behind — the first path query would throw on it.
     const body = await response.arrayBuffer();
     if (body.byteLength === 0) {
         throw new Error(`${url} returned an empty body`);
@@ -40,7 +41,14 @@ async function fetchCollisionData(server: string, force: boolean) {
         throw new Error(`${url} exported no diagonal doors - that server predates the diagonal-door export; refresh from one running current main`);
     }
 
-    await writeFile(OUTPUT_PATH, new Uint8Array(body));
+    // The reader takes exactly the shape /api/exportCollision writes, so check it before replacing a good file.
+    const bytes = new Uint8Array(body);
+    for (const list of Object.keys(ROW_WIDTHS) as CollisionList[]) eachRow(list, () => {}, bytes);
+
+    // Renamed into place: a running bot has the old file mapped, and truncating it under it would kill it.
+    const partial = `${OUTPUT_PATH}.${process.pid}.tmp`;
+    await writeFile(partial, bytes);
+    await rename(partial, OUTPUT_PATH);
     const mb = (body.byteLength / 1_000_000).toFixed(1);
     console.log(`Wrote ${OUTPUT_PATH} (${mb}MB)`);
 }

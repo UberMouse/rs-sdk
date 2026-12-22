@@ -112,7 +112,7 @@ directly from `webclient/out`.
 
 ### Collision data (`sdk/collision-data.json`)
 
-Used by `sdk/pathfinding.ts`, which imports it directly. It's ~23MB but compresses
+Used by `sdk/pathfinding.ts`, which reads it row by row (`sdk/collision-data.ts`). It's ~28MB but compresses
 to ~3.4MB in git, so it's tracked — a clone works without any fetch step.
 
 Regenerate it after map changes, or pull from a different server:

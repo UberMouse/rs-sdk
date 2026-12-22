@@ -1,8 +1,8 @@
 // The SiteCollision place.ts picks stand tiles with, over the collision data bundled with the SDK, and
-// the land check sources/connectors.ts adds to it. Importing it parses that data (sdk/pathfinding.ts
-// imports 23 MB of JSON), so place.ts and connectors.ts take the interface and only the build imports this.
+// the land check sources/connectors.ts adds to it. Importing it reads that data's zone and door rows
+// (sdk/collision-data.ts; the tiles load on the first query), so place.ts and connectors.ts take the interface.
 import { collisionPaths, SLASH_WEBS } from '../../conductor/actions/paths';
-import collisionData from '../../sdk/collision-data.json';
+import { eachRow, readRows } from '../../sdk/collision-data';
 import { initPathfinding, isZoneAllocated, setDoorCollision } from '../../sdk/pathfinding';
 import * as rsmod from '../../server/vendor/rsmod-pathfinder';
 import type { StepCollision } from './place';
@@ -13,8 +13,12 @@ import type { TeleportCollision } from './sources/dbrow-teleports';
 /** A zone's key: its level and its 8x8 tile block. */
 const zoneKey = (level: number, x: number, z: number): number => (level * 1024 + (x >> 3)) * 2048 + (z >> 3);
 
-/** The zones the collision data lists, as zoneKey; `[level, x, z]` with x and z the zone's first tile. */
-const dataZones = new Set((collisionData.zones as [number, number, number][]).map(([l, x, z]) => zoneKey(l, x, z)));
+/** The collision data's zone rows: [level, x, z] end to end, x and z the zone's first tile. */
+const zoneRows = readRows('zones');
+
+/** The zones the collision data lists, as zoneKey. */
+const dataZones = new Set<number>();
+for (let i = 0; i < zoneRows.length; i += 3) dataZones.add(zoneKey(zoneRows[i]!, zoneRows[i + 1]!, zoneRows[i + 2]!));
 
 export const siteCollision: ConnectorCollision = {
     // A tile in a zone with no collision data reads as walkable, but nothing is there to stand on.
@@ -43,12 +47,20 @@ export const siteCollision: ConnectorCollision = {
     land: (level, x, z) => dataZones.has(zoneKey(level, x, z)),
 };
 
-const ZONES = collisionData.zones as [number, number, number][];
+/** The zone rows as ReachCollision lists them, made on the first ask: only a graph or a fill over them reads it. */
+let zoneList: [number, number, number][] | undefined;
+const zones = (): [number, number, number][] =>
+    (zoneList ??= Array.from({ length: zoneRows.length / 3 }, (_, i) => [
+        zoneRows[i * 3]!,
+        zoneRows[i * 3 + 1]!,
+        zoneRows[i * 3 + 2]!,
+    ]));
 
 /** Every door the bundle lists, to wall again: edited takes each one's shape. */
-const DOORS: WallEdit[] = (collisionData.doors as [number, number, number, number, number, number][]).map(
-    ([level, x, z, shape, angle]) => ({ tile: { level, x, z }, shape, angle }),
-);
+const DOORS: WallEdit[] = [];
+eachRow('doors', row => {
+    DOORS.push({ tile: { level: row[0]!, x: row[1]!, z: row[2]! }, shape: row[3]!, angle: row[4]! });
+});
 let walling = false;
 
 /** Whether a tile is new to `done`, which then holds it: each tile is edited once. */
@@ -67,7 +79,9 @@ function once(done: Set<string>, level: number, x: number, z: number): boolean {
  */
 export const reachCollision: ReachCollision & TeleportCollision & Pick<StepCollision, 'walled'> = {
     ...siteCollision,
-    zones: ZONES,
+    get zones() {
+        return zones();
+    },
     canStep: collisionPaths.canStep,
     // As GameMap.ts isLineOfWalk and isLineOfSight call them.
     line(kind, level, x, z, tx, tz) {

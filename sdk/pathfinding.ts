@@ -1,15 +1,9 @@
 // Local pathfinding using bundled collision data
 import * as rsmod from '../server/vendor/rsmod-pathfinder';
 import { CollisionType, CollisionFlag } from '../server/vendor/rsmod-pathfinder';
-import collisionData from './collision-data.json';
+import { collisionBytes, eachRow, readRows } from './collision-data';
 
 let initialized = false;
-
-interface CollisionData {
-    tiles: Array<[number, number, number, number]>;
-    zones: Array<[number, number, number]>;
-    doors?: Array<[number, number, number, number, number, number]>; // [level, x, z, shape, angle, blockrange]
-}
 
 export interface DoorInfo {
     level: number;
@@ -66,7 +60,9 @@ const doorIndex = new Map<string, DoorInfo>();
 
 // Zones that have at least one collision tile — zones with zero collision data
 // are likely open ocean/void and should not be treated as walkable land.
-const populatedZones = new Set<string>();
+const populatedZones = new Set<number>();
+/** A zone's key in populatedZones: its level and its 8x8 tile block. */
+const zoneKey = (level: number, x: number, z: number): number => (level * 4096 + (x >> 3)) * 4096 + (z >> 3);
 
 // One-way doors that should NOT be unmasked in the door index.
 // These doors can only be opened from one side; routing through them traps the bot.
@@ -120,12 +116,13 @@ function doorKey(level: number, x: number, z: number): string {
 export function initPathfinding(): void {
     if (initialized) return;
 
-    const data = collisionData as CollisionData;
     const start = Date.now();
+    const bytes = collisionBytes();
+    const zones = readRows('zones', bytes);
 
     // Allocate all zones first (includes walkable areas with no collision tiles)
-    for (const [level, zoneX, zoneZ] of data.zones) {
-        rsmod.allocateIfAbsent(zoneX, zoneZ, level);
+    for (let i = 0; i < zones.length; i += 3) {
+        rsmod.allocateIfAbsent(zones[i + 1]!, zones[i + 2]!, zones[i]!);
     }
 
     // Allocate mainland zones so the 2048x2048 BFS grid can traverse
@@ -144,11 +141,20 @@ export function initPathfinding(): void {
     }
 
     // Set collision flags for tiles that have them (includes wall flags)
-    for (const [level, x, z, flags] of data.tiles) {
-        rsmod.__set(x, z, level, flags);
-        // Track which zones have at least one collision tile (likely land, not ocean)
-        populatedZones.add(`${level},${x & ~7},${z & ~7}`);
-    }
+    let tiles = 0;
+    eachRow(
+        'tiles',
+        row => {
+            const level = row[0]!;
+            const x = row[1]!;
+            const z = row[2]!;
+            rsmod.__set(x, z, level, row[3]!);
+            // Track which zones have at least one collision tile (likely land, not ocean)
+            populatedZones.add(zoneKey(level, x, z));
+            tiles++;
+        },
+        bytes
+    );
 
     // Remove wall collision at door/gate positions so the pathfinder
     // routes through doorways while still respecting permanent walls.
@@ -156,26 +162,31 @@ export function initPathfinding(): void {
     // uses when doors are opened at runtime.
     let doorCount = 0;
     let skippedOneWay = 0;
-    if (data.doors) {
-        for (const [level, x, z, shape, angle, blockrange] of data.doors) {
+    eachRow(
+        'doors',
+        row => {
+            const level = row[0]!;
+            const x = row[1]!;
+            const z = row[2]!;
             const key = doorKey(level, x, z);
 
             // Skip one-way doors — keep their wall collision so the pathfinder
             // won't route through them (entering traps the bot).
             if (ONE_WAY_DOORS.has(key)) {
                 skippedOneWay++;
-                continue;
+                return;
             }
 
-            const door: DoorInfo = { level, x, z, shape, angle, blockrange: !!blockrange };
+            const door: DoorInfo = { level, x, z, shape: row[3]!, angle: row[4]!, blockrange: !!row[5] };
             setDoorCollision(door, false);
             doorIndex.set(key, door);
             doorCount++;
-        }
-    }
+        },
+        bytes
+    );
 
     initialized = true;
-    console.log(`Pathfinding initialized in ${Date.now() - start}ms (${data.zones.length} zones + ${mainlandZones} mainland fill, ${data.tiles.length} tiles, ${doorCount} doors masked, ${skippedOneWay} one-way doors blocked)`);
+    console.log(`Pathfinding initialized in ${Date.now() - start}ms (${zones.length / 3} zones + ${mainlandZones} mainland fill, ${tiles} tiles, ${doorCount} doors masked, ${skippedOneWay} one-way doors blocked)`);
 }
 
 // Check if a zone has collision data
@@ -245,7 +256,7 @@ export function isFlagged(x: number, z: number, level: number, masks: number): b
  * land always has some collision data (objects, walls, floor flags nearby).
  */
 export function isZoneLikelyLand(level: number, x: number, z: number): boolean {
-    return populatedZones.has(`${level},${x & ~7},${z & ~7}`);
+    return populatedZones.has(zoneKey(level, x, z));
 }
 
 

@@ -2,14 +2,13 @@
 // The routes the walkTo op plans with. sdk.findPath reads the player from the SDK's state and the doors
 // to avoid from the SDK session; here both are arguments, so the op passes its own state and the doors
 // it has given up on, and a test passes a Pathfinder of its own instead of the collision data.
-// sdk/pathfinding.ts imports that data (23 MB of JSON) statically, so it parses when this module is
-// first imported; the collision index and door index build on the first query (about half a second).
-// The import stays static: the Pathfinder is synchronous, and every live run imports pathfinding.ts
-// through the BotSDK (sdk/index.ts) anyway. The world index (wiki/world.json) and the loc configs are NOT read at
+// sdk/pathfinding.ts reads that data (28 MB of JSON, row by row: sdk/collision-data.ts) on the first query, when the
+// collision index and door index build (about half a second); the Pathfinder is synchronous.
+// The world index (wiki/world.json) and the loc configs are NOT read at
 // import: `bun run world` imports this module through wiki/world/collision.ts, and a stale index must not throw
 // there. They are read on the first query of unindexedDoors() (see it). The import cycle paths -> walker-doors ->
 // actions/toll / wiki/world/reach is safe only because every use is at call time, none at top level.
-import collisionData from '../../sdk/collision-data.json';
+import { eachRow } from '../../sdk/collision-data';
 import * as rsmod from '../../server/vendor/rsmod-pathfinder';
 import {
     type DoorInfo,
@@ -141,9 +140,8 @@ export function unindexedDoors(): readonly DoorInfo[] {
     if (unindexed) return unindexed;
     try {
         const { gates, opName } = unindexedSources.load();
-        const listed = new Set(
-            (collisionData as { doors: number[][] }).doors.map(([level, x, z]) => `${level},${x},${z}`),
-        );
+        const listed = new Set<string>();
+        eachRow('doors', row => listed.add(`${row[0]},${row[1]},${row[2]}`));
         return (unindexed = deriveUnindexedDoors(gates, listed, opName));
     } catch (e) {
         // No index, or a stale one (`bun run world` runs on the previous build's index, or none): derive nothing so that
