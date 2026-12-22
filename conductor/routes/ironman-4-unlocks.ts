@@ -64,8 +64,8 @@ export default defineRoute({
         {
             name: 'opening-coins',
             plan: 'knight-coins-opening',
-            // the Waterfall done, the coins are being spent
-            until: v => owned(v, 'Coins') >= OPENING_COINS || begun(v, 'waterfall') || armour(v),
+            // past the yew visit they are spent as planned
+            until: v => owned(v, 'Coins') >= OPENING_COINS || axeOwned(v) || yewsDone(v, 99, YEW_BOWS),
             maxTicks: 6_000, // about 2,500 from 22,000
         },
         {
