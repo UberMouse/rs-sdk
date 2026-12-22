@@ -138,19 +138,30 @@ describe('waterfall-rush after a death', () => {
         expect(after(2)).toBe('back-for-runes');
     });
 
-    test('new runes over pillars half filled: a refusal moves on, and the statue waits for them all', () => {
-        const room = { x: 2565, z: 9912 };
-        const amulet = { ...kit, "Glarial's amulet": 1 };
-        expect(next(amulet, room)).toBe('pillar-1-air');
-        const one = { 'Air rune refused': 1, 'Air rune refused 0': 1 };
-        expect(next(amulet, room, { counts: one })).toBe('pillar-1-earth');
-        // one Air rune over and one refused; an Earth rune over with none refused is a pillar still to fill
-        const over = { "Glarial's amulet": 1, 'Air rune': 1 };
-        const done = { ...one, 'Air rune refused 5': 1 };
-        expect(next(over, room, { counts: done })).toBe('statue');
-        expect(next({ ...over, 'Earth rune': 1 }, room, { counts: done })).toBe('pillar-6-earth');
-        expect(next({ ...over, 'Air rune': 2 }, room, { counts: { ...done, 'Air rune refused 4': 1 } })).not.toBe(
-            'statue',
-        );
-    });
+    // [pillars full from before a death, uses until the client is cut (0: never)]
+    test.each([0, 1, 3, 5, 6].flatMap(full => [0, 1, 4, 8, 13].map(cut => [full, cut] as const)))(
+        'six new runes of each over %i full pillars, begun again after %i uses: every pillar full, then the statue',
+        (full, cut) => {
+            const names = ['Air rune', 'Earth rune', 'Water rune'];
+            const has = Object.fromEntries(names.map(n => [n, 6])) as Record<string, number>;
+            const on = new Set(names.flatMap(n => Array.from({ length: full }, (_, i) => `${n} on ${i}`)));
+            let counts: Record<string, number> = {};
+            let last: string | undefined;
+            for (let uses = 0; uses <= 30; uses++) {
+                if (cut && uses === cut) counts = {};
+                const phase = next({ ...has, "Glarial's amulet": 1 }, { x: 2565, z: 9912 }, { counts });
+                if (phase === 'statue') break;
+                const [, pillar, colour] = /^pillar-(\d)-(\w+)$/.exec(phase ?? '')!;
+                const rune = names.find(n => n.toLowerCase().startsWith(colour!))!;
+                const key = `${rune} on ${Number(pillar) - 1}`;
+                // the same phase twice in a row with nothing changed ends the plan
+                if (uses !== cut) expect(phase).not.toBe(last);
+                last = phase;
+                if (!on.has(key)) has[rune]!--;
+                on.add(key);
+                counts[key] = 1;
+            }
+            expect(on.size).toBe(18);
+        },
+    );
 });
