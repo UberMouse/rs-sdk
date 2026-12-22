@@ -26,7 +26,7 @@ import {
 } from '../../lib/slayer/rules';
 import { potionWithdrawals } from '../../lib/slayer/potions';
 import bankTask from '../../tasks/bank';
-import { skipVerdict } from '../../lib/slayer/yield';
+import { KIND_YIELD, PRAYER_XP_PER_TICK, skipVerdict } from '../../lib/slayer/yield';
 import { SLAYER_LOOT, slayerLoot } from '../../lib/slayer/spots';
 import {
     BAG_OF_SALT,
@@ -1737,11 +1737,11 @@ describe("Death Plateau: the trolls keep out of the Thrower Trolls' range", () =
         expect(flee.atStop!(view({ ...TROLL_TRIP, at: TROLL_BANK }))).toBe(false);
     });
 
-    test('a whole trolls task is rerolled at Turael for its rate; the last kills of one are fought', () => {
+    test('a short trolls task is not worth the way in; the last kills at the spot are fought', () => {
         const at = { task: 'Trolls', combat: 126, fish: 20, bankFish: 40, at: TROLL_BANK };
-        for (const kills of [55, 70, 85]) expect(skipVerdict('trolls', kills)!.skip, `${kills}`).toBe(true);
-        expect(chosen(chaeldar, view({ ...at, kills: 70 }))).toBe('reroll');
-        expect(chosen(chaeldar, view({ ...at, kills: 20 }))).not.toBe('reroll');
+        expect(chosen(chaeldar, view({ ...at, kills: 20 }))).toBe('reroll');
+        // Never thrown away once the bot stands among them.
+        expect(chosen(chaeldar, view({ ...at, at: [2872, 3584], kills: 20 }))).not.toBe('reroll');
     });
 
     test('a trolls task is fought from the Catherby restock, and rerolled under the combat floor', () => {
@@ -2552,24 +2552,49 @@ describe("monkeys over the zoo's fence", () => {
 });
 
 describe('the slow-task skip (lib/slayer/yield.ts)', () => {
-    test('the verdict of the measured kinds: rockslugs of a long task are under the floor, the fast kinds never', () => {
+    test('the verdict of the measured kinds at the lengths Chaeldar gives', () => {
         const v = skipVerdict('rockslugs', 67)!;
-        expect(v.skip).toBe(true);
-        expect(v.rate).toBeCloseTo(4.09, 1);
-        expect(v.floor).toBeCloseTo(6.0, 1);
-        for (const kills of [55, 67, 85]) expect(skipVerdict('rockslugs', kills)!.skip, `${kills}`).toBe(true);
-        // A short task never pays for the detour: the reroll and a Turael task cost more than the fight's shortfall.
-        expect(skipVerdict('rockslugs', 30)!.skip).toBe(false);
-        // Black demons (12.8 xp/tick) and the Brimhaven kinds are fought at any length Chaeldar gives: fire giants (7.7 over a whole task of 55-85) only just clear the floor.
-        for (const kind of ['cockatrice', 'pyrefiends', 'lesser demons', 'greater demons', 'black demons'])
-            for (const kills of [10, 40, 70, 120])
+        expect(v.rate).toBeCloseTo(3.96, 1);
+        expect(v.floor).toBeCloseTo(12.5, 1);
+        // On the line: which side depends on the length.
+        const close = ['trolls', 'black demons', 'abyssal demons', 'crawling hands'];
+        for (const kills of [55, 70, 85]) {
+            expect(skipVerdict('rockslugs', kills)!.skip, `${kills}`).toBe(true);
+            for (const kind of Object.keys(KIND_YIELD).filter(k => k !== 'rockslugs' && !close.includes(k)))
                 expect(skipVerdict(kind, kills)!.skip, `${kind} ${kills}`).toBe(false);
-        for (const kills of [55, 70, 85])
-            expect(skipVerdict('fire giants', kills)!.skip, `fire giants ${kills}`).toBe(false);
-        expect(skipVerdict('fire giants', 85)!.rate).toBeCloseTo(11.2, 1);
-        for (const kills of [10, 70]) expect(skipVerdict('hellhounds', kills)!.skip).toBe(false);
-        expect(skipVerdict('basilisks', 70)).toBeUndefined();
+            for (const kind of close) {
+                const c = skipVerdict(kind, kills)!;
+                expect(Math.abs(c.rate - c.floor), `${kind} ${kills}`).toBeLessThan(1);
+            }
+        }
+        expect(skipVerdict('turoth', 70)).toBeUndefined();
         expect(skipVerdict('rockslugs', 0)).toBeUndefined();
+    });
+
+    test('the bones buried come off the ticks of a kill, until Prayer is 99', () => {
+        const y = KIND_YIELD['blue dragons']!;
+        const [fresh, done] = [
+            skipVerdict('blue dragons', 70)!,
+            skipVerdict('blue dragons', 70, { prayerDone: true })!,
+        ];
+        expect(done.ticks).toBe(y.overhead + 70 * y.ticks);
+        expect(done.ticks - fresh.ticks).toBeCloseTo((70 * y.prayer!) / PRAYER_XP_PER_TICK, -1);
+        expect([fresh.skip, done.skip]).toEqual([false, true]);
+        const babies = {
+            task: 'Blue Dragons',
+            kills: 70,
+            combat: 126,
+            key: true,
+            fish: 16,
+        };
+        expect(chosen(chaeldar, view({ ...babies, prayer: { points: 80, level: 80 } }))).not.toBe('reroll');
+        expect(chosen(chaeldar, view({ ...babies, prayer: { points: 99, level: 99 } }))).toBe('reroll');
+    });
+
+    test('the way in is not charged again to a bot at the spot: the last trolls are killed', () => {
+        expect(skipVerdict('trolls', 20)!.skip).toBe(true);
+        expect(skipVerdict('trolls', 20, { atSpot: true })!.skip).toBe(false);
+        expect(skipVerdict('hellhounds', 70, { atSpot: true })!.ticks).toBe(70 * KIND_YIELD.hellhounds!.ticks);
     });
 
     test('a long rockslug task is rerolled at Turael with a [slayer-skip] note, a short one is fought', () => {
@@ -2578,10 +2603,10 @@ describe('the slow-task skip (lib/slayer/yield.ts)', () => {
         const note = paramsOf(chaeldar, v);
         expect(note).toMatchObject({ master: 'Turael', reroll: true });
         expect(note.note).toMatch(
-            /^\[slayer-skip\] rockslugs x67: 4\.1 xp\/tick \(18090 xp in 4421 ticks\) under the 6\.0 floor/,
+            /^\[slayer-skip\] rockslugs x67: 4\.0 xp\/tick \(18090 xp in 4571 ticks\) under the 12\.5 floor \(reference 14\.3\/tick/,
         );
-        expect(chosen(chaeldar, slugs({ kills: 30, at: [2799, 10018], pack: [[BAG_OF_SALT.item, 30]] }))).toBe('fight');
-        // The same long task at the spot with the salt, away from the master: still skipped (the decision does not depend on where the bot is).
+        expect(chosen(chaeldar, slugs({ kills: 10, at: [2799, 10018], pack: [[BAG_OF_SALT.item, 30]] }))).toBe('fight');
+        // The same long task at the spot with the salt, away from the master: still skipped, though the walk in is no longer charged.
         expect(chosen(chaeldar, slugs({ at: [2799, 10018], pack: [[BAG_OF_SALT.item, 30]] }))).toBe('reroll');
     });
 
@@ -3136,12 +3161,13 @@ describe('setting out with the fish the kills eat', () => {
     test.each(['pyrefiends', 'blue dragons', 'greater demons'])(
         'a new %s task on a leftover tops up, once: the restock brings what the top-up asks for',
         task => {
+            const kills = 60;
             const start = {
                 ...HOUNDS,
                 ...quick,
                 task,
                 fish: 5,
-                kills: 60,
+                kills,
                 // The greater demons' fee, fares and axe in hand.
                 coins: 5000,
                 pack: ['Steel axe'],
@@ -3178,7 +3204,7 @@ describe("a flicked trip takes the food its kills can cost, not the spot's full 
         taken({
             ...hounds,
             task: 'black demons',
-            kills: 100,
+            kills: 40,
             bankFish: 200,
             bankItems: { Kebab: 100 },
             pack: [['Kebab', kebabs]],

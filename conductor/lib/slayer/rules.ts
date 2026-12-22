@@ -782,7 +782,10 @@ export function slayerRules(spec: SlayerPlanSpec) {
         v.count(missedKey(s.key)) === 0 &&
         v.count(rerollKey(s.key)) < 2 &&
         v.slayer.left > 0
-            ? skipVerdict(s.key, v.slayer.left)
+            ? skipVerdict(s.key, v.slayer.left, {
+                  atSpot: v.within(s.area),
+                  prayerDone: v.level('Prayer') >= 99,
+              })
             : undefined;
     const slow = (s: SlayerSpot, v: PlanView) => skipVerdictOf(s, v)?.skip === true;
     /** The log line of the skip of the current task, when that is why it is rerolled. It names the rate whenever the verdict says skip, even if another clause also parks the spot. */

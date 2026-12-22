@@ -1,10 +1,12 @@
 // What a Slayer task yields per tick, and when a slow one is worth a Turael reroll instead (the Chaeldar plan's `skipSlow`).
-// Measured on the main account (Att/Str/Def 99, Dragon longsword, flicked where a prayer applies, 2026-12-21 slayer-chaeldar runs):
-// rockslugs, cockatrice and pyrefiends from the plan logs (phase ticks over the task's kills), lesser and greater demons from
-// the wiki/skills/slayer.md Karamja and Brimhaven figures. The Slayer XP a kill pays is the measured 10 x the monster's hitpoints
-// (skill_slayer/scripts/slayer_task.rs2 check_progress_task, combat_xp_multiplier default 1000), as the pages record it (790 per
-// lesser demon, 870 per greater demon, 270 per rockslug). A kind whose npc sets a non-default combat_xp_multiplier must be
-// re-measured before it gets a KIND_YIELD row.
+// Every kind is judged against one number, the plan's own long-run rate, which itself depends on which kinds are fought: the two
+// were solved together over Chaeldar's and Turael's lists (the odds of slayer_task.rs2's walk down each list) with the rows below.
+// A kill's by-products count as ticks saved: the bones buried are Prayer the route need not train, the coins, herbs and runes picked up
+// are not earned elsewhere. They come off the kill's ticks (`netTicks`), so the average is Slayer XP per tick the task really costs.
+// Measured on the main account (Att/Str 99, Dragon longsword, flicked where a prayer applies) from the 2026-12-22 plan logs: a row's
+// ticks are the fight phases over the task's kills and its overhead the other phases, without the trip to Chaeldar every task makes.
+// The Slayer XP a kill pays is 10 x the monster's hitpoints (slayer_task.rs2 check_progress_task). A kind whose npc sets a
+// non-default combat_xp_multiplier must be measured before it gets a row.
 
 /** What one kind's task costs and pays: per kill, and the ticks the plan spends getting to the spot and back from it. */
 export interface KindYield {
@@ -12,53 +14,65 @@ export interface KindYield {
     xp: number;
     /** Ticks one kill takes at the spot, respawn waits and the finisher included. */
     ticks: number;
-    /** Ticks of the walks, boats and restock the task adds (to the spot and from it to Zanaris, beyond the walk any task makes to the master). */
+    /** Ticks of the walks, boats, restock and gear errands the task adds beyond the trip any task makes to the master. */
     overhead: number;
-    /** The plan rate the task is judged against, when judged on a newer one than REFERENCE_XP_PER_TICK. */
-    reference?: number;
+    /** Prayer XP of the bones the spot buries for one kill (nothing once Prayer is 99). */
+    prayer?: number;
+    /** Ticks the coins, herbs and runes picked up at one kill save (coins at 17 a tick, a herb 32.6): measured pickups, not table odds. */
+    loot?: number;
 }
+/** Prayer XP a tick of the route's own Prayer training, which the bones replace (the Bone Yard). */
+export const PRAYER_XP_PER_TICK = 28.4;
 
-/**
- * The kinds with a measured rate. A kind with no row is never skipped (its rate is not known to be low). The fast kinds are kept
- * so the table shows what the floor leaves alone: cockatrice 16 xp/tick, pyrefiends 15, lesser demons 16, against rockslugs 4.3.
- */
+/** The kinds with a known rate. A kind with no row is never skipped (its rate is not known to be low). */
 export const KIND_YIELD: Readonly<Record<string, KindYield>> = {
-    // 63 ticks a kill: seven spawns and a 30-tick respawn, the Bag of salt finisher; the way in is the Fremennik cave (via 200).
-    rockslugs: { xp: 270, ticks: 63, overhead: 200 },
-    // 55 kills in 1,248 ticks.
-    cockatrice: { xp: 370, ticks: 23, overhead: 200 },
-    // 56 kills in 1,699 ticks.
-    pyrefiends: { xp: 450, ticks: 30, overhead: 120 },
-    // 83 kills in 4,014 ticks; the boat in (83-152) and out (111), the walk from it (59).
-    'lesser demons': { xp: 790, ticks: 48, overhead: 320 },
-    // 14 kills in 1,146 ticks; sail-in 47, pay 60, walk 105, leave 113, sail-home 76.
-    'greater demons': { xp: 870, ticks: 82, overhead: 400 },
-    // 85 kills in 10,428 fight-sparse ticks (the 2026-12-21 18:22 run, +133,450 Slayer XP: 1,570 a kill, 12.8 xp/tick); the Taverley walk in from the bank ~300.
-    'black demons': { xp: 1570, ticks: 123, overhead: 300 },
-    // 17 kills in 1,599 ticks from the first kill on (100 ms ticks, 2026-12-21): 58 on the giant, 9 on wild dogs, 26 between fights. Brimhaven round trip: sail-in 47, pay 60, walk 105, leave 113, sail-home 76.
-    'fire giants': { xp: 1110, ticks: 94, overhead: 400 },
-    // 52 kills at 78 ticks from one to the next with the prayers flicked, no potions (100 ms ticks, 2026-12-21); the Taverley walk in from Falador ~300.
-    hellhounds: { xp: 1160, ticks: 78, overhead: 300 },
-    // Whole tasks ran 10.4-12.0 xp/tick (2026-12-22), under the 12.2 floor at the plan's 15.7/tick: rerolled from about 27 kills up.
-    trolls: { xp: 900, ticks: 75, overhead: 800, reference: 15.7 },
+    // 330 kills over five tasks, 71 to 82 a kill.
+    hellhounds: { xp: 1160, ticks: 74, overhead: 60 },
+    // The Prayer is what 109 logged kills gave: not every one's Big bones were buried.
+    'fire giants': { xp: 1110, ticks: 70, overhead: 325, prayer: 140, loot: 3 },
+    'lesser demons': { xp: 790, ticks: 42, overhead: 220 },
+    // Four tasks, 47 to 51 a kill.
+    'blue dragons': { xp: 500, ticks: 48, overhead: 160, prayer: 750 },
+    basilisks: { xp: 750, ticks: 45, overhead: 200, loot: 6.5 },
+    pyrefiends: { xp: 450, ticks: 25, overhead: 205, loot: 3 },
+    'cave crawlers': { xp: 220, ticks: 15, overhead: 390, loot: 6 },
+    cockatrice: { xp: 370, ticks: 23, overhead: 255 },
+    'crawling hands': { xp: 160, ticks: 13.5, overhead: 460 },
+    kurask: { xp: 970, ticks: 70, overhead: 295, loot: 2 },
+    jellies: { xp: 750, ticks: 50, overhead: 200, loot: 3 },
+    'black demons': { xp: 1570, ticks: 123, overhead: 140, loot: 4 },
+    // 82 on 14 unflicked kills (2026-12-21), scaled by what the fire giants of the same dungeon gained since (94 to 70).
+    'greater demons': { xp: 870, ticks: 61, overhead: 400, loot: 4 },
+    // 19 kills in 2,134 ticks, and 29 nechryael in 2,155 (2026-12-22): the Tower's second floor is 515 from Zanaris.
+    'abyssal demons': { xp: 1500, ticks: 111, overhead: 515 },
+    nechryael: { xp: 1050, ticks: 71, overhead: 515 },
+    // Seven spawns, a 30-tick respawn and the Bag of salt finisher.
+    rockslugs: { xp: 270, ticks: 63, overhead: 350 },
+    // Whole tasks ran 10.4-12.0 xp/tick (2026-12-22).
+    trolls: { xp: 900, ticks: 75, overhead: 800, prayer: 243, loot: 5 },
+    // Modelled (125 ticks: 122 HP at defence 112, Dragonfire shield on), Dragon bones each.
+    'bronze dragons': { xp: 1220, ticks: 125, overhead: 650, prayer: 1800, loot: 5 },
 };
 
-/** Slayer XP per tick the plan makes over a whole cycle, assignment, walks and restocks included: 72k an hour (plan runs 2026-12-21/22: 58-77k, 9,000 ticks to the hour; wiki/skills/slayer.md), rounded down. */
-export const REFERENCE_XP_PER_TICK = 8;
-/** Ticks a reroll adds beyond the assignment trip every task makes: leave Zanaris 27, put the weapon back 2, walk to Turael ~300 (a Falador Teleport cuts it to ~100), his talk 26. 363 is the measured on-foot cost (before the Falador Teleport; ~190 with Water runes held), deliberately the conservative no-runes value as the bank may hold none (plan runs 2026-12-21/22, wiki/skills/slayer.md). */
-export const REROLL_TICKS = 363;
 /**
- * The task Turael hands back (his easy list), the median of the six rerolled tasks of the 2026-12-21 logs (1,114 ticks and 2,960 xp, rounded): dwarves 22 (3,520 xp,
- * 544 ticks), spiders 27 (1,350, 1,098), ghosts 42 (10,375, 1,620), dwarves 25 (4,000, 579), monkeys 40 (2,400, 1,130 + the boat), spiders 40 (2,000,
- * 1,516). Ticks of the fight and its walks, the reroll's own cost excluded (`REROLL_TICKS`).
+ * Slayer XP per tick of the plan over a whole cycle when it follows the verdicts below (the solved average, Slayer 75 to 99; the 47,000
+ * ticks of 2026-12-22 ran 13.5 before any by-product comes off): with Prayer still to train, and with it at 99.
  */
-export const TURAEL_TASK = { ticks: 1100, xp: 3000 } as const;
+export const REFERENCE_XP_PER_TICK = { bones: 14.3, prayerDone: 13.6 } as const;
+/** Ticks a reroll adds beyond the assignment trip every task makes: out of Zanaris and to Turael by the Falador Teleport, and his talk. */
+export const REROLL_TICKS = 130;
+/**
+ * The task Turael hands back, without `REROLL_TICKS`: the mean over his list by its odds, 37 kills each, at the rates of 26 logged
+ * reroll tasks, the zoo's monkeys (20.5 ticks a kill) and the bears south of Seers' Village (17.5) (2026-12-21/22; from 1,200 xp in
+ * 700 ticks of goblins to 15,190 in 1,826 of dogs).
+ */
+export const TURAEL_TASK = { ticks: 1010, xp: 8000 } as const;
 
 export interface SkipVerdict {
     /** The task's kind and kills, as the figures below were computed for. */
     key: string;
     kills: number;
-    /** Slayer XP and ticks of fighting the task, with its way in and out. */
+    /** Slayer XP and ticks of fighting the task, with its way in and out, less the ticks its by-products save. */
     xp: number;
     ticks: number;
     /** xp / ticks. */
@@ -71,21 +85,28 @@ export interface SkipVerdict {
     skip: boolean;
 }
 
+/** Ticks one kill costs, less what its by-products save (never under one). */
+const netTicks = (y: KindYield, prayerDone = false) =>
+    Math.max(1, y.ticks - (y.loot ?? 0) - (prayerDone ? 0 : (y.prayer ?? 0) / PRAYER_XP_PER_TICK));
+
 /**
  * Whether a task of `kills` of `key` is worth fighting. Fighting it takes T ticks and pays X. Rerolling spends `REROLL_TICKS` and
  * the Turael task's `TURAEL_TASK.ticks` for `TURAEL_TASK.xp`, and works the rest of the T ticks at the reference rate: skip when
  *   X < TURAEL_TASK.xp + REFERENCE_XP_PER_TICK x (T - REROLL_TICKS - TURAEL_TASK.ticks),
- * that is, when the task's rate is under `floor` = that right side / T. The floor rises with the length of the task from 0 (a task
- * of under `REROLL_TICKS + TURAEL_TASK.ticks` is never worth the detour) toward `REFERENCE_XP_PER_TICK`, so only a kind paying well
- * under the reference (rockslugs) is skipped and nothing that pays 15 a tick is, at any length. The kind's overhead is charged in
- * full even for a task part-done at the spot (a deliberate approximation: it moves the kill count where a kind flips). Undefined for a kind with no measured rate.
+ * that is, when the task's rate is under `floor` = that right side / T. The floor rises with the length of the task toward
+ * `REFERENCE_XP_PER_TICK`, so a slow kind is still fought when few kills are left. `atSpot`: the bot stands
+ * at the monster, so the kind's overhead is spent already and is not charged. `prayerDone`: Prayer is 99, its bones are worth nothing. Undefined for a kind with no row.
  */
-export function skipVerdict(key: string, kills: number): SkipVerdict | undefined {
+export function skipVerdict(
+    key: string,
+    kills: number,
+    o: { atSpot?: boolean; prayerDone?: boolean } = {},
+): SkipVerdict | undefined {
     const y = KIND_YIELD[key];
     if (!y || kills <= 0) return undefined;
     const xp = kills * y.xp;
-    const ticks = y.overhead + kills * y.ticks;
-    const reference = y.reference ?? REFERENCE_XP_PER_TICK;
+    const ticks = Math.round((o.atSpot ? 0 : y.overhead) + kills * netTicks(y, o.prayerDone));
+    const reference = REFERENCE_XP_PER_TICK[o.prayerDone ? 'prayerDone' : 'bones'];
     const best = TURAEL_TASK.xp + reference * (ticks - REROLL_TICKS - TURAEL_TASK.ticks);
     return { key, kills, xp, ticks, rate: xp / ticks, floor: Math.max(0, best) / ticks, reference, skip: xp < best };
 }
