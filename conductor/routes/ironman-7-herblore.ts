@@ -15,6 +15,7 @@ import {
     goutweedTripOwned,
     owned,
 } from '@conductor/plans/lib/ironman';
+import { midTrip } from '@conductor/plans/goutweed-potions';
 import { leftToSlayer } from '@conductor/plans/goutweed-potions-slayer';
 import type { PlanView } from '@conductor/lib/plan';
 import bank from '@conductor/tasks/bank';
@@ -147,6 +148,7 @@ export default defineRoute({
         {
             name: 'herblore-to-slayer',
             plan: 'goutweed-potions-slayer',
+            bankOnDemand: midTrip,
             until: v => leftToSlayer(v) || belowGoutweed(v), // the Slayer plan says so in the log
             maxTicks: 120_000,
         },

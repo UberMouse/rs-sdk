@@ -25,9 +25,9 @@ import { runesCost, runesMet } from '@conductor/plans/lib/guild-runes';
 import { midTrip } from '@conductor/plans/body-runecraft';
 import { herbloreLaws, RC_VISIT, toSteal } from '@conductor/plans/guild-runes-rc';
 import { plagueKitHeld } from '@conductor/plans/plague-kit';
-import { begun, px, pz } from '@conductor/plans/lib/view';
+import { begun } from '@conductor/plans/lib/view';
 import { north } from '@conductor/plans/goutweed';
-import { inRoom } from '@conductor/tasks/goutweed';
+import { midTrip as goutweedMidTrip } from '@conductor/plans/goutweed-potions';
 import bank from '@conductor/tasks/bank';
 import interact from '@conductor/tasks/interact';
 import talk from '@conductor/tasks/talk';
@@ -54,7 +54,7 @@ const TALISMAN_PACK = ['Coins', 'Law rune', 'Water rune', 'Air rune'];
 const stealHp = (v: PlanView) => Math.min(goutweedHp(v), Math.ceil(toSteal(v) / 300));
 
 /** On a goutweed trip: a restart there goes on with it. */
-const atTrolls = (v: PlanView) => north(v) || inRoom(v.floor, px(v), pz(v));
+const atWork = (v: PlanView) => north(v) || goutweedMidTrip(v);
 
 export default defineRoute({
     name: 'ironman-9-runecraft',
@@ -63,20 +63,21 @@ export default defineRoute({
             // Part 7 stopped short of 99 for these herbs, which lie in the bank the block's restocks used.
             name: 'herblore-99',
             plan: 'goutweed-potions',
+            bankOnDemand: goutweedMidTrip,
             prep: [
-                ...outOfDungeon(atTrolls),
+                ...outOfDungeon(atWork),
                 {
                     // Slayer's teleports may have cast them all, and the plan ends the route short of 3
                     name: 'herblore-laws',
                     plan: 'guild-runes-rc',
-                    until: v => atTrolls(v) || herbloreDone(v) || owned(v, 'Law rune') >= herbloreLaws(v),
+                    until: v => atWork(v) || herbloreDone(v) || owned(v, 'Law rune') >= herbloreLaws(v),
                     maxTicks: 3_000,
                 },
                 {
                     // the plan asks for a trip's fish, which the block may have eaten
                     name: 'herblore-food',
                     plan: 'goutweed-food',
-                    until: v => atTrolls(v) || (goutweedTripOwned(v) && ownedHp(v, GOUTWEED_EATEN) >= stealHp(v)),
+                    until: v => atWork(v) || (goutweedTripOwned(v) && ownedHp(v, GOUTWEED_EATEN) >= stealHp(v)),
                     maxTicks: 20_000,
                 },
             ],

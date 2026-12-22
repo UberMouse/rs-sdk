@@ -3,11 +3,14 @@ import { describe, expect, test } from 'bun:test';
 import type { PlanView } from '../../lib/plan';
 import type { TaskResult } from '../../lib/task';
 import { xpForLevel } from '../../lib/xp';
-import plan, { xpInHand } from '../../plans/goutweed-potions';
+import { REPO_ROOT } from '../../lib/env';
+import { loadRoute } from '../../lib/run-cli';
+import plan, { midTrip, xpInHand } from '../../plans/goutweed-potions';
 import beforeSlayer, { leftToSlayer, SLAYER_HERB_XP } from '../../plans/goutweed-potions-slayer';
 
 const HOME = { x: 2945, z: 3368 };
 const DRAGON_ROOM = { x: 2906, z: 9803 };
+const STOREROOM = { x: 2858, z: 10074 };
 const SNAPE_SPAWNS = { x: 2907, z: 3296 };
 
 interface Setup {
@@ -361,6 +364,35 @@ describe('goutweed-potions: trips', () => {
 });
 
 describe("goutweed-potions: Slayer's drops", () => {
+    test('a restart opens no bank first among the dragons or in the storeroom, else it does', async () => {
+        const legs = (await loadRoute('ironman', REPO_ROOT)).def.legs;
+        for (const name of ['herblore-to-slayer', 'herblore-99'])
+            expect(legs.find(l => l.name === name)!.bankOnDemand).toBe(midTrip);
+        const kit = { 'Law rune': 1, 'Water rune': 1, 'Dusty key': 1, Swordfish: 4 };
+        const under = (s: Setup, eadgar = true) =>
+            midTrip({ ...view({ bank: null, ...s }), questDone: id => id !== 'eadgar' || eadgar });
+        const trip = { ...kit, 'Blue dragon scale': 3 };
+        const room = { at: DRAGON_ROOM, held: trip, magicOn: true };
+        expect(under(room)).toBe(true);
+        // whatever the bank holds, the herbs are not counted on a trip: that would open the bank
+        for (const bank of [{ Kwuarm: 0 }, { Kwuarm: 5000 }])
+            expect(leftToSlayer(slayer(view({ ...room, bank }), 1))).toBe(false);
+        expect(leftToSlayer(slayer(view({ bank: { Kwuarm: 5000 } }), 1))).toBe(true);
+        expect(leftToSlayer(slayer(view(room), 2))).toBe(true);
+        // hurt too: the plan casts home at once
+        expect(under({ ...room, hp: 40 })).toBe(true);
+        expect(next(view({ ...room, bank: null }))).toBe('scales');
+        expect(under({ ...room, held: kit })).toBe(true);
+        expect(under({ ...room, held: { 'Dusty key': 1 } })).toBe(false);
+        expect(under({ ...room, held: { ...trip, 'Law rune': 0 } })).toBe(false);
+        expect(under({ at: STOREROOM, held: { Goutweed: 5 } })).toBe(true);
+        // the Generals' room is upstairs: a restart there casts home
+        expect(under({ at: { x: 2837, z: 10090 }, held: kit })).toBe(false);
+        expect(under({ held: trip })).toBe(false);
+        // Eadgar's Ruse itself, and Velrak's cell for the key
+        expect(under({ at: STOREROOM, held: { Goutweed: 1 } }, false)).toBe(false);
+    });
+
     test("a Slayer pack that holds a scale kit's items is banked, not walked to the dragons", () => {
         const kit = { 'Law rune': 24, 'Water rune': 157, 'Dusty key': 1, Swordfish: 12 };
         expect(next(view({ held: { ...kit, 'Dramen staff': 1, 'Chaos rune': 1 } }))).toBe('stash');

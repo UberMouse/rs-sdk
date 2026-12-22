@@ -3,7 +3,7 @@
 // for the block's Super attack potions, and stops at the bank with the pack put away.
 import { definePlan, type PlanView } from '@conductor/lib/plan';
 import { MAX_XP } from '@conductor/lib/xp';
-import goutweedPotions, { choosing, xpInHand } from '@conductor/plans/goutweed-potions';
+import goutweedPotions, { choosing, midTrip, xpInHand } from '@conductor/plans/goutweed-potions';
 import { herbloreDone } from '@conductor/plans/lib/ironman';
 
 /**
@@ -16,7 +16,9 @@ export const SLAYER_HERB_XP = 110_000;
 /** The XP in hand and Slayer's drops reach 99. */
 const enough = (v: PlanView) => xpInHand(v) >= MAX_XP - SLAYER_HERB_XP;
 /** Nothing is left to do before the Slayer block, or it is under way: a resume does not go back for herbs. */
-export const leftToSlayer = (v: PlanView) => herbloreDone(v) || v.level('Slayer') >= 2 || enough(v);
+export const leftToSlayer = (v: PlanView) =>
+    // on a trip the herbs are not counted: that would open the bank first
+    herbloreDone(v) || v.level('Slayer') >= 2 || (!midTrip(v) && enough(v));
 
 export default definePlan({
     ...goutweedPotions,

@@ -1,7 +1,7 @@
 // Parts 6-9 of the fresh Iron Man route: the whole route ends every skill at 99, a leg stays met once a later leg has
 // spent what it gathered, and the parts' own errand plans pick their phases from what is held and banked.
 import { describe, expect, test } from 'bun:test';
-import { type LegSpec, nextLeg, predicateReadsBank, routeView } from '../lib/route';
+import { type LegSpec, nextLeg, predicateReadsBank, routeReadsBank, routeView } from '../lib/route';
 import type { PlanDef } from '../lib/plan';
 import { loadRoute } from '../lib/run-cli';
 import { REPO_ROOT } from '../lib/env';
@@ -167,6 +167,33 @@ describe('a restart after Lost City drew its fish and the bar its coins', () => 
         expect(due(ashore, { ...bank, Coins: 30_000 })).toBe('knight-coins');
         expect(due(ashore, { ...bank, Swordfish: 100 })).toBe('food-stock');
     });
+});
+
+test('a restart on a goutweed trip, the bank unread, starts at the leg the trip was for', () => {
+    const legs = def.legs.slice(def.legs.findIndex(l => l.name === 'eadgars-ruse'));
+    const start = (slayer: number, herblore: number, x: number, z: number, held: Record<string, number>) => {
+        const w = ['Runecraft', 'Mining', 'Smithing', 'Magic'].reduce((a, s) => at(a, s, 99), afterPart5());
+        const account = at(at(w, 'Slayer', slayer), 'Herblore', herblore).quests({
+            druidspirit: 'done',
+            eadgar: 'done',
+        });
+        const there = Object.entries(held).reduce(
+            (a, [n, k]) => a.inv(n, k, { id: 1 }),
+            account.player({ at: { x, z } }),
+        );
+        const v = routeView(there.build(), null);
+        return { leg: nextLeg(legs, v).pending[0]?.name, bank: routeReadsBank({ ...def, legs }, v) };
+    };
+    const scales = { 'Law rune': 1, 'Water rune': 1, 'Dusty key': 1, 'Blue dragon scale': 3 };
+    for (const [x, z, held] of [
+        [2858, 10074, { 'Law rune': 1, 'Water rune': 1 }],
+        [2906, 9803, scales],
+    ] as const) {
+        expect(start(1, 70, x, z, held)).toEqual({ leg: 'herblore-to-slayer', bank: false });
+        expect(start(99, 90, x, z, held)).toEqual({ leg: 'herblore-99', bank: false });
+    }
+    // at home the bank is read first
+    expect(start(1, 70, 2945, 3368, scales).bank).toBe(true);
 });
 
 /** Whether buy-pickaxe's prep `n` has nothing to do at (x, z). */

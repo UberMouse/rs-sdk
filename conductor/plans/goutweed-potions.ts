@@ -381,6 +381,17 @@ const kitted = (v: PlanView) =>
     v.inv(RAW_SCALE) === 0;
 const unsafe = (v: PlanView) => hpFrac(v) < LEAVE_HP || (food(v) === 0 && hpFrac(v) < TRIP_HP);
 const scaleDone = (v: PlanView) => v.inv(RAW_SCALE) >= SCALE_TRIP || v.full || unsafe(v);
+/**
+ * A trip this plan goes on with where it stands, for the route's bankOnDemand: stealing in the storeroom, or among the Blue
+ * dragons for scales with the runes home. Reads no bank. The Generals' room is not one: a restart there casts home.
+ */
+export const midTrip = (v: PlanView) =>
+    v.questDone('eadgar') &&
+    (inRoom(v.floor, px(v), pz(v)) ||
+        (inDungeon(v) &&
+            v.inv('Law rune') > 0 &&
+            v.inv('Water rune') > 0 &&
+            (kitted(v) || (v.inv('Dusty key') > 0 && v.inv(RAW_SCALE) > 0))));
 /** At the spawns with a trip on: sent there by its kit, a failed pickup to retry, or a restart that already holds grass. */
 const onGrass = (v: PlanView) =>
     home(v) &&
