@@ -14,6 +14,9 @@ export interface Resumed {
     worn?: string[];
     /** The npcs in sight. */
     npcs?: string[];
+    inCombat?: boolean;
+    /** The index of the prayer that is on. */
+    prayer?: number;
     journal?: string;
     /** Times the journal read has run without the journal being seen. */
     reads?: number;
@@ -22,18 +25,21 @@ export interface Resumed {
 /** The first phase whose `when` holds, as the runner picks it. */
 export function resumed(
     plan: PlanDef,
-    { quest, at, held = [], ids = {}, worn = [], npcs = [], journal, reads = 0 }: Resumed,
+    { quest, at, held = [], ids = {}, worn = [], npcs = [], inCombat = false, prayer, journal, reads = 0 }: Resumed,
 ): string | undefined {
     const items = Array.isArray(held) ? held.map(i => [i, 1] as const) : Object.entries(held);
     const w = items.reduce(
         (sum, [name, count], i) => sum.inv(name, count, { id: ids[name] ?? 10 + i }),
         world()
-            .player({ at })
+            .player({ at, inCombat })
             .quests({ [quest]: 'started' })
             .equipment(...worn.map((name, i) => ({ name, id: 100 + i }))),
     );
     const seen = npcs.reduce((sum, name) => sum.npc(name, at.x, at.z), w);
-    const v = planView(seen.build(), {
+    const state = seen.build();
+    if (prayer !== undefined)
+        state.prayers = { ...state.prayers, activePrayers: Array.from({ length: 18 }, (_, i) => i === prayer) };
+    const v = planView(state, {
         def: plan,
         summaries: new Map(plan.phases.map(p => [p.name, { runs: p.name === 'journal-read' ? reads : 0 }])),
         last: null,

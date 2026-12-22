@@ -3,8 +3,8 @@
 // from the Khazard barman (2566,3140) -> brew to the guard for the cell keys -> keys on Jeremy's cell door (2617,3167)
 // -> the arena: Khazard Ogre, then General Khazard sends you to the cells (Hengrad's talk) -> Khazard Scorpion ->
 // Bouncer -> General Khazard himself -> out by the arena door -> Lady Servil.
-// The quest tab shows none/started/done only, so the stage rides on items (armour, brew, keys), position and the dialog
-// history. Start: lib:fight-arena-start.
+// The quest tab shows none/started/done only, so the stage rides on items (armour, brew, keys), position, the dialog
+// history and, after a restart, the quest journal. Start: lib:fight-arena-start.
 import type { PlanView } from '@conductor/lib/plan';
 import {
     all,
@@ -16,6 +16,7 @@ import {
     fight,
     type If,
     inBox,
+    inCombat,
     inv,
     item,
     just,
@@ -23,6 +24,8 @@ import {
     op,
     open,
     questSteps,
+    ran,
+    readJournal,
     saidPage as seen,
     search,
     stage,
@@ -31,6 +34,7 @@ import {
     task,
     use,
     who,
+    written,
 } from '@conductor/plans/lib/quest-steps';
 import interact from '@conductor/tasks/interact';
 import prayer from '@conductor/tasks/prayer';
@@ -66,12 +70,24 @@ const inJail = inBox(2584, 2606, 3138, 3145);
 // The cell block's west door (2585,3141) is a scripted one: the walk cannot open it, an Open does (guard 1 outside lets
 // a Khazard-armoured player in) and the script walks the player through. Inside is east of it, south of the arena.
 const inBlock = (v: PlanView) => px(v) >= 2585 && pz(v) >= 3141 && pz(v) <= 3150;
-const sawDrunk = seen(/decent drink/i);
-const ogreDown = seen(/saved my life|well done, well done/i);
-const guardSpoke = seen(/taken a liking to you/i);
-const jailed = seen(/liking to you|take him to the cells/i);
-const scorpionDown = seen(/tougher challenge|your puppy|Bring on Bouncer/i);
-const bouncerDown = seen(/only friend|Nooooo/i);
+const says = (re: RegExp) => written(ID, re);
+const sawDrunk = any(seen(/decent drink/i), says(/really likes Khali Brew/));
+const ogreDown = any(seen(/saved my life|well done, well done/i), says(/I had to fight a large Ogre/));
+const lockedUp = says(/General Khazard had me locked up/);
+// The scene he speaks in is over once the plan is begun again: nothing more to wait for
+const guardSpoke = any(seen(/taken a liking to you/i), lockedUp);
+const jailed = any(seen(/liking to you|take him to the cells/i), lockedUp);
+const scorpionDown = any(
+    seen(/tougher challenge|your puppy|Bring on Bouncer/i),
+    says(/After I'd defeated the Scorpion|defeated a giant Scorpion/),
+);
+const mourned = seen(/only friend|Nooooo/i);
+const bouncerDown = any(mourned, says(/a giant Scorpion and a monstrous dog/));
+/** The Bouncer is dead, but the General has not let the Servils go yet, which Lady Servil waits for: Jeremy calls him. */
+const generalDue = all(says(/but he wants to kill me himself/), ran('nudge').none, not(mourned));
+/** Begun again under attack, which the journal cannot be opened under: who is there tells the stage. */
+const midFight = all(inArena, inCombat, v => v.journalAge(ID) === undefined, not(ogreDown), not(jailed));
+const beastNear = any(near('Khazard Ogre'), near('Khazard Scorpion'), near('Bouncer'));
 
 // Every beast hits in melee only, the Bouncer up to 13: the flick costs no points
 const PROTECT = 'Protect from Melee';
@@ -127,6 +143,8 @@ export default questSteps(ID, {
             [not(protectOn), not(inJail), not(bouncerDown), any(keys.some, inArena)],
             { skip: 4 },
         ),
+        // After the prayer: the arena is no place to read in without it
+        readJournal(ID, 'start'),
         // --- the end ---
         task(
             'protect-off',
@@ -150,11 +168,16 @@ export default questSteps(ID, {
                 escape: true,
                 flick: PROTECT,
             },
-            [bouncerDown, inArena],
+            [inArena, any(all(bouncerDown, not(generalDue)), all(midFight, near('General Khazard'), not(beastNear)))],
             { max: 4 },
         ),
-        beast('bouncer', 'Bouncer', [inArena, scorpionDown, not(bouncerDown), near('Bouncer')]),
-        beast('scorpion', 'Khazard Scorpion', [inArena, jailed, not(scorpionDown), near('Khazard Scorpion')]),
+        beast('bouncer', 'Bouncer', [inArena, any(scorpionDown, midFight), not(bouncerDown), near('Bouncer')]),
+        beast('scorpion', 'Khazard Scorpion', [
+            inArena,
+            any(jailed, midFight),
+            not(scorpionDown),
+            near('Khazard Scorpion'),
+        ]),
         stage(
             [jailed, not(scorpionDown)],
             // The guard has one more line after the walk in: a talk to Hengrad before it is cut off by it
@@ -176,7 +199,7 @@ export default questSteps(ID, {
         // an interact, not a talk: the General may be on the bot by then
         task('nudge', interact, { target: 'npc', name: '^Jeremy Servil$', option: '^Talk-to$', escape: true }, [
             inArena,
-            not(bouncerDown),
+            any(not(bouncerDown), generalDue),
             not(just('nudge')),
             any(
                 all(not(ogreDown), not(near('Khazard Ogre'))),
@@ -184,6 +207,7 @@ export default questSteps(ID, {
                 all(ogreDown, not(jailed)),
                 all(jailed, not(scorpionDown), not(near('Khazard Scorpion'))),
                 all(scorpionDown, not(near('Bouncer'))),
+                generalDue,
             ),
         ]),
         beast('ogre', 'Khazard Ogre', [inArena, near('Khazard Ogre'), not(ogreDown)]),

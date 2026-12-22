@@ -26,6 +26,7 @@ import {
     posX,
     posZ,
     questSteps,
+    readJournal,
     saidPage,
     search,
     stage,
@@ -36,6 +37,7 @@ import {
     use,
     useEach,
     who,
+    written,
     type Cond,
     type If,
 } from '@conductor/plans/lib/quest-steps';
@@ -79,10 +81,14 @@ const runes =
         RUNES.every(r => v.inv(r) >= n);
 const anyRune = any(...RUNES.map(held));
 /** Hudon was spoken to (the raft's own dialog, or his), which the bookcase asks for. */
-const hudon = saidPage(/maybe i could help|i'm fine alone/i);
+const hudon = any(saidPage(/maybe i could help|i'm fine alone/i), written(ID, /I found Hudon a short raft ride/));
 const banked: Cond = v => v.runs('start-bank') > 0;
 /** The book's reading is a stage, and Golrie's crate gives nothing before it. */
-const readBook = any(just('read-book'), v => v.runs('read-book') > 0);
+const readBook = any(
+    just('read-book'),
+    v => v.runs('read-book') > 0,
+    written(ID, /I found a book in the tourist office/),
+);
 
 const TOMBSTONE = [2560, 3444] as const;
 const drinkIn = (name: string, x: number, z: number, when: If) =>
@@ -172,7 +178,8 @@ export default questSteps(ID, {
         ),
         // From the book to the falls it stays on, flicked on the walks: hill giants (28) stand by the cellar's ladder and
         // moss giants (42) by the tombstone, and two hits kill 10 Hitpoints.
-        protect('surface-on', true, [readBook, surface, not(finished(ID)), not(praying)]),
+        // what is held shows the book was read too: after a restart the journal comes only further down
+        protect('surface-on', true, [any(readBook, PEBBLE, AMULET, URN), surface, not(finished(ID)), not(praying)]),
         protect('surface-off', false, [surface, praying, banked, not(readBook), not(onMountain)]),
         stage(
             [AMULET, URN],
@@ -260,6 +267,8 @@ export default questSteps(ID, {
                 expect: 'large key',
             }),
         ),
+        // Only here: by now every hostile place has had its prayer, and the stages above ride on what is held.
+        readJournal(ID, 'almera'),
         stage([readBook, surface], down('cellar-down', [2533, 3156], undefined, { ...RUN })),
         // --- Hadley's house ---
         item('read-book', BOOK, '^Read$', [BOOK, surface, not(readBook)]),

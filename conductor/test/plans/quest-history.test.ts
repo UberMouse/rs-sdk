@@ -20,7 +20,6 @@ const WITHOUT_JOURNAL: Record<string, string> = {
     'lost-city': 'Shamus tells the way again',
 
     biohazard: LOST,
-    'fight-arena': LOST,
     'tourist-trap': LOST,
     'tree-gnome-village': LOST,
 
