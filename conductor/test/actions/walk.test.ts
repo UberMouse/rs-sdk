@@ -19,11 +19,13 @@ import { type Effect, TimelineDriver } from '../../core/drivers/timeline';
 import { type Guard, interpret } from '../../core/interpret';
 import { legEnd } from '../../actions/walk/plane';
 import { ticks } from '../../core/op';
+import { configId } from '../../lib/packs';
 import { door, type FakePaths, fakePaths, type Router, straightPaths, turning } from '../paths';
 import { walking } from '../react';
 import { world } from '../world';
 
 type Tile = { x: number; z: number };
+const CRATE_ID = configId('npc', 'kittens_mew')!;
 type Blocked = (from: Tile, to: Tile, s: BotWorldState) => boolean;
 const route = (...tiles: Tile[]) => tiles.map(t => ({ ...t, level: 0 }));
 const full =
@@ -812,6 +814,105 @@ describe('walkTo: legs beyond the client scene', () => {
 const no = () => false;
 const yes = () => true;
 const atDoorstep = (p: Tile) => p.z === 3212;
+
+/** Turns every 4 tiles east of `from`, 32 tiles: one leg when nothing stops it. */
+const eastward = (from: Tile) => Array.from({ length: 8 }, (_, i) => ({ x: from.x + 4 * (i + 1), z: from.z }));
+const eastOf = (from: Tile) => fakePaths(full(...eastward(from)));
+const clickedX = (sends: string[]) => sentTiles(sends).map(t => t.x);
+/** A router whose new routes list only the turns still ahead, as the pathfinder's do. */
+const turnsAhead =
+    (turns: Tile[]): Router =>
+    (from, to, avoid) =>
+        full(...turns.filter(t => t.x > from.x))(from, to, avoid);
+
+describe('walkTo: where a long leg has to stop', () => {
+    test('open ground is one click', async () => {
+        const w = await walk(standing(START), 3232, 3200, 0, { paths: eastOf(START) });
+        expect(w.result()).toEqual({ ok: true, message: 'Arrived' });
+        expect(w.sends).toEqual(['walk to (3232, 3200)']);
+    });
+
+    test('a turn within 2 tiles of a blocking NPC, and the one before it, are clicked', async () => {
+        const states = world().player({ at: START }).npc('Crate', 3212, 3202, { id: CRATE_ID }).series(1);
+        const w = await walk(states, 3232, 3200, 0, { paths: eastOf(START) });
+        expect(w.result()).toEqual({ ok: true, message: 'Arrived' });
+        expect(clickedX(w.sends)).toEqual([3208, 3212, 3232]);
+    });
+
+    test.each([
+        ['just south of it, the turns are clicked', { x: 3090, z: 3510 }, 1, 0, 8],
+        ['just west of it, the turns are clicked', { x: 2930, z: 3600 }, 0, 1, 8],
+        ['well south of it, one click goes', { x: 3090, z: 3490 }, 1, 0, 1],
+    ])('beside the Wilderness, %s', async (_name, from, dx, dz, clicks) => {
+        const turns = Array.from({ length: 8 }, (_, i) => ({
+            x: from.x + 4 * (i + 1) * dx,
+            z: from.z + 4 * (i + 1) * dz,
+        }));
+        const end = turns.at(-1)!;
+        const w = await walk(standing(from), end.x, end.z, 0, { paths: fakePaths(full(...turns)) });
+        expect(w.result()).toEqual({ ok: true, message: 'Arrived' });
+        expect(w.sends).toHaveLength(clicks);
+    });
+
+    test('a bot out of run energy does not skip a stop its leg timed out short of', async () => {
+        // One step a tick, so a leg's ticks (LEG_SLACK) run out before it arrives.
+        let stepped = -1;
+        const oneStepATick = (_from: Tile, _to: Tile, s: BotWorldState) => {
+            if (s.tick === stepped) return true;
+            stepped = s.tick;
+            return false;
+        };
+        const states = world().player({ at: START }).npc('Crate', 3220, 3202, { id: CRATE_ID }).series(1);
+        const w = await walk(states, 3232, 3200, 0, {
+            paths: fakePaths(turnsAhead(eastward(START))),
+            blocked: oneStepATick,
+        });
+        expect(w.result()).toEqual({ ok: true, message: 'Arrived' });
+        const sent = clickedX(w.sends);
+        expect(sent.filter(x => x === 3216).length).toBeGreaterThan(1);
+        expect(sent.indexOf(3220)).toBeGreaterThan(sent.lastIndexOf(3216));
+    });
+
+    test('an NPC that moves onto a long leg is routed round soon after the bot stops at it', async () => {
+        const crate = { x: 3210, z: 3200 };
+        const round = [{ x: 3208, z: 3200 }, { x: 3210, z: 3201 }, { x: 3212, z: 3200 }, ...eastward(START).slice(3)];
+        const paths = fakePaths((from, to, avoid, occupied = []) =>
+            turnsAhead(occupied.length ? round : eastward(START))(from, to, avoid),
+        );
+        const states = world()
+            .player({ at: START })
+            .series(80, (b, i) => (i >= 2 ? b.npc('Crate', crate.x, crate.z, { id: CRATE_ID }) : b));
+        const w = await walk(states, 3232, 3200, 0, {
+            paths,
+            blocked: (_from, to, s) => s.tick >= 2 && to.x === crate.x && to.z === crate.z,
+        });
+        expect(w.result()).toEqual({ ok: true, message: 'Arrived' });
+        expect(w.driver.state().tick).toBeLessThan(30);
+    });
+
+    test('a door shut on a long leg is opened and the walk arrives', async () => {
+        // In sight and open when the leg is clicked; another player shuts it before the bot gets there.
+        const at = { x: 3208, z: 3200 };
+        let open = false;
+        const shut = (s: BotWorldState) => !open && s.tick >= 2;
+        const states = world()
+            .player({ at: START })
+            .series(60, (b, i) => (i >= 2 ? b.loc('Door', at.x, at.z, { options: ['Open'] }) : b));
+        const w = await walk(states, 3232, 3200, 0, {
+            paths: fakePaths(turnsAhead(eastward(START)), [door(at.x, at.z)]),
+            blocked: (from, to, s) => shut(s) && from.x < at.x && to.x >= at.x,
+            react: a => {
+                if (a.type !== 'interactLoc') return undefined;
+                open = true;
+                return s => ({ ...s, nearbyLocs: [] });
+            },
+        });
+        expect(w.result()).toEqual({ ok: true, message: 'Arrived' });
+        expect(w.sends[0]).toBe('walk to (3232, 3200)');
+        expect(open).toBe(true);
+        expect(w.driver.state().tick).toBeLessThan(40);
+    });
+});
 
 describe('legEnd', () => {
     const path = Array.from({ length: 20 }, (_, i) => ({ x: 3200, z: 3200 + 4 * (i + 1) }));

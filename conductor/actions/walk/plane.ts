@@ -4,7 +4,7 @@ import { log, type Op } from '../../core/op';
 import { barredDoors } from '../../lib/barred-doors';
 import { chebyshev } from '../../lib/connectors';
 import { npcBlocksPlayers } from '../../lib/packs';
-import { isInWilderness } from '../../lib/wilderness';
+import { isInWilderness, squareReachesWilderness } from '../../lib/wilderness';
 import type { ActionContext, Failure } from '../context';
 import { canPayToll, TOLL_GATE_LOCS, TOLL_LEVEL } from '../toll';
 import { collisionPaths, type DoorInfo, type PathResult, type Waypoint } from '../paths';
@@ -40,7 +40,7 @@ const LONG_LEG_TILES = 36;
 const LONG_LEG_WIND = 1.4;
 /** A leg is not run past a waypoint this near an NPC the route goes round. */
 const BLOCKER_TILES = 2;
-/** Tiles south of the Wilderness in which a leg keeps to the route's own turns. */
+/** Within this many tiles of the Wilderness a leg keeps to the route's own turns: how far a leg's path can bulge. */
 const WILDERNESS_MARGIN = 18;
 /** Waypoints in a row the bot does not move toward before it tries a door and re-routes. */
 const STUCK_WAYPOINTS = 3;
@@ -359,7 +359,7 @@ export function* walkOnPlane(
         const stop = (wp: Point) =>
             nearDoor(new Set(doors.filter(d => !seenOpen(ctx.state(), d)).map(tileKey)), wp) ||
             blockers.some(b => chebyshev(b, wp) <= BLOCKER_TILES) ||
-            (destinationTame && isInWilderness(start.player!.level, wp.x, wp.z + WILDERNESS_MARGIN));
+            (destinationTame && start.player!.level === 0 && squareReachesWilderness(wp.x, wp.z, WILDERNESS_MARGIN));
         const inScene = (wp: Point) => sceneReach(w, pos, wp).inside;
         /** The first waypoint the bot has not passed. */
         let at = 0;
@@ -411,7 +411,9 @@ export function* walkOnPlane(
                     break;
                 }
             } else stuckInARow = 0;
-            at++;
+            // A leg that ran out of ticks still moving (walking, not running) has not passed its waypoint: going on
+            // past it would skip a turn a leg has to stop at. The last one is left for a new route.
+            if (leg.status !== 'progress' || last) at++;
         }
 
         const remaining = chebyshev(pos, target);

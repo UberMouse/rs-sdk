@@ -90,7 +90,7 @@ export const HELD_STALL_TICKS = 100;
  * step runs again with a fresh budget rather than ending the run `stuck`.
  */
 export const HELD_BUDGET_RESERVE_TICKS = 10;
-/** Tiles a leg must still have to go for a cast to be sent: running them outlasts a High Alchemy's hold. */
+/** Tiles a leg must still have to go for a cast to be sent: running them outlasts a High Alchemy's delay (3 ticks). */
 export const CAST_CLEARANCE_TILES = 9;
 /** Ticks a make menu gets to open, and the ticks with no input used after its click that mean it was cancelled. */
 export const MAKE_MENU_TICKS = 5;
