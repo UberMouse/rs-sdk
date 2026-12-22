@@ -81,7 +81,9 @@ Traps (each lands the player at (2527, 3413), the river bank south of the falls,
 | Glarial's amulet on the Statue of Glarial with any of the 18 runes missing | 20 damage, amulet kept, stage unchanged | `:428-435` |
 | Take treasure on the Chalice of eternity before stage 10 | flooded and washed down, no damage, no reward | `:441-458` |
 
-Suggested minimum, from the max hits above (unverified): for the waterfall dungeon full melee armour, HP 60+ and
+Proven minimum: 10 Hitpoints, no gear, no food and no fight, with Protect from Melee (Prayer 43; Restless Ghost alone
+gives 47-48) on in the cellar, the tomb and the falls: everything that hunts there hits in melee. See the
+`waterfall-rush` plan status below. [v 2026-12-22 simplify1 local] Without the prayer, from the max hits above (unverified): for the waterfall dungeon full melee armour, HP 60+ and
 15+ food (lobster or better), since fire giants hunt every player and hit up to 11; for the tomb, 8+ food and HP 40+,
 walked unarmoured past moss giants (combat 85+ is the level at which they stop hunting); for Golrie's cellar, a
 weapon and a few food below combat 57 (an unarmed bot lost 22 food in about 5 min there [v 2026-12-20 conductor4 local]).
@@ -408,3 +410,12 @@ Promoted: `conductor/plans/waterfall-armour.ts` (waterfall-quest with a Defence-
 - Golrie's talk ends after four pages while the script goes on (the dialog closes for the junk search, then the pebble pages open): any step cancels it. The plan waits standing still (`golrie-settle`, `golrie-dialog`).
 - Depositing at a bank takes the Book on baxtorian and Glarial's pebble too: keep them (`bank-gear-off`).
 - Route start conductor5 (Iron Man): `waterfall-quest` took 3,769 ticks (Attack 40 -> 84, Strength 52 -> 85) and `waterfall-armour` 435 ticks. The quest leaves the bot in the dungeon chalice room at (2603, 9912): a bank walk from there fails "not on the surface and no bank in view", so a `travel` back to the surface comes first. The Gnome Stronghold bank cannot reach the Falador shops (no path from (2445, 3424) to Peksa (3076, 3429), 631 tiles short), so travel to Falador before `waterfall-armour`. [v 2026-12-21 conductor5 local]
+
+## Plan status: waterfall-rush (fresh account, 10 Hitpoints)
+
+`conductor/plans/waterfall-rush.ts`, from the Lumbridge graveyard after Restless Ghost with the tutorial kit, 12 coins held and 25 banked: about 1,800 ticks to Attack and Strength 83. [v 2026-12-22 simplify1 local]
+
+- Needs no bought gear: 2 Earth runes (Betty, 8 gp) on top of the tutorial's 25 Air, 6 Water and 4 Earth, and a rope from Ned in Draynor (15 gp, two dialog choices), about 100 ticks shorter than Aemad's in Ardougne. [v 2026-12-22 simplify1 local]
+- The runes are dropped at the tombstone and taken back after the tomb (75 ticks later; an own drop stays private and lies there long enough), which saves the bank trip. [v 2026-12-22 simplify1 local]
+- Prayer held on, not flicked, drains about a point per 5 ticks; the falls take 70 ticks from the ledge to the puzzle room and emptied 33 points, faster than the drain alone (shadow spiders halve the points with each attack). [v 2026-12-22 simplify1 local]
+- A rune used on a pillar delays the player: a use sent in that delay is discarded, so waiting for each effect took 55 ticks a pillar and resending at once 7. [v 2026-12-22 simplify1 local]

@@ -1,0 +1,245 @@
+{
+    "name": "opening-after-knights",
+    "purpose": "Fresh account after the whole opening (route opening): Thieving 99, Attack 92, Strength 83, Prayer 48, coins held, in Ardougne market.",
+    "source": {
+        "kind": "snapshot",
+        "bot": "simplify1"
+    },
+    "sha1": "d3bc51dd61240a2bd53ea37b31d78ca7563aa9f0",
+    "createdAt": "2026-12-22T14:43:36.503Z",
+    "saveVersion": 10,
+    "summary": {
+        "position": {
+            "x": 2656,
+            "z": 3314,
+            "level": 0
+        },
+        "levels": {
+            "Attack": 92,
+            "Strength": 84,
+            "Hitpoints": 31,
+            "Prayer": 47,
+            "Thieving": 99
+        },
+        "inventory": [
+            {
+                "id": 2309,
+                "name": "bread",
+                "count": 1
+            },
+            {
+                "id": 2309,
+                "name": "bread",
+                "count": 1
+            },
+            {
+                "id": 2309,
+                "name": "bread",
+                "count": 1
+            },
+            {
+                "id": 1891,
+                "name": "cake",
+                "count": 1
+            },
+            {
+                "id": 1901,
+                "name": "chocolate_slice",
+                "count": 1
+            },
+            {
+                "id": 1901,
+                "name": "chocolate_slice",
+                "count": 1
+            },
+            {
+                "id": 1901,
+                "name": "chocolate_slice",
+                "count": 1
+            },
+            {
+                "id": 995,
+                "name": "coins",
+                "count": 22118
+            },
+            {
+                "id": 1901,
+                "name": "chocolate_slice",
+                "count": 1
+            }
+        ],
+        "worn": [
+            {
+                "id": 74,
+                "name": "khazard_helmet",
+                "count": 1
+            },
+            {
+                "id": 552,
+                "name": "amulet_of_ghostspeak",
+                "count": 1
+            },
+            {
+                "id": 75,
+                "name": "khazard_platemail",
+                "count": 1
+            }
+        ],
+        "bank": [
+            {
+                "id": 1351,
+                "name": "bronze_axe",
+                "count": 1
+            },
+            {
+                "id": 590,
+                "name": "tinderbox",
+                "count": 1
+            },
+            {
+                "id": 303,
+                "name": "net",
+                "count": 1
+            },
+            {
+                "id": 1925,
+                "name": "bucket_empty",
+                "count": 1
+            },
+            {
+                "id": 1931,
+                "name": "pot_empty",
+                "count": 1
+            },
+            {
+                "id": 1265,
+                "name": "bronze_pickaxe",
+                "count": 1
+            },
+            {
+                "id": 1205,
+                "name": "bronze_dagger",
+                "count": 1
+            },
+            {
+                "id": 1277,
+                "name": "bronze_sword",
+                "count": 1
+            },
+            {
+                "id": 1171,
+                "name": "wooden_shield",
+                "count": 1
+            },
+            {
+                "id": 841,
+                "name": "shortbow",
+                "count": 1
+            },
+            {
+                "id": 882,
+                "name": "bronze_arrow",
+                "count": 25
+            },
+            {
+                "id": 556,
+                "name": "airrune",
+                "count": 19
+            },
+            {
+                "id": 558,
+                "name": "mindrune",
+                "count": 15
+            },
+            {
+                "id": 559,
+                "name": "bodyrune",
+                "count": 2
+            },
+            {
+                "id": 297,
+                "name": "glarials_urn_empty_waterfall_quest",
+                "count": 1
+            },
+            {
+                "id": 954,
+                "name": "rope",
+                "count": 1
+            },
+            {
+                "id": 292,
+                "name": "baxtorian_book_waterfall_quest",
+                "count": 1
+            },
+            {
+                "id": 315,
+                "name": "shrimp",
+                "count": 1
+            },
+            {
+                "id": 1601,
+                "name": "diamond",
+                "count": 2
+            },
+            {
+                "id": 294,
+                "name": "glarials_pebble_waterfall_quest",
+                "count": 1
+            },
+            {
+                "id": 2357,
+                "name": "gold_bar",
+                "count": 2
+            },
+            {
+                "id": 298,
+                "name": "baxtorian_key_waterfall_quest",
+                "count": 1
+            },
+            {
+                "id": 299,
+                "name": "mithril_seed",
+                "count": 40
+            },
+            {
+                "id": 76,
+                "name": "khazard_cellkeys",
+                "count": 1
+            }
+        ],
+        "varps": {
+            "4": -1,
+            "9": -1,
+            "13": -1,
+            "16": -1,
+            "17": 14,
+            "20": 9971200,
+            "21": 335560776,
+            "22": 68883648,
+            "23": 203425824,
+            "24": 15008,
+            "25": 34,
+            "28": -1,
+            "64": -1,
+            "65": 10,
+            "66": 524286,
+            "101": 4,
+            "107": 5,
+            "134": 20142,
+            "166": 2,
+            "168": 2,
+            "169": 2,
+            "181": -1,
+            "209": -1,
+            "275": -1,
+            "277": -1,
+            "281": 1000,
+            "300": 1000,
+            "367": -1
+        },
+        "ironman": {
+            "eligible": false,
+            "reason": "legacy"
+        }
+    }
+}

@@ -1,4 +1,4 @@
-// The Fight Arena at 10 Hitpoints with no weapon and no food (docs/route-opening.md): every fight behind a flicked
+// The Fight Arena at 10 Hitpoints with no weapon and no food (conductor/docs/route-342k.md, Part I): every fight behind a flicked
 // Protect from Melee, which stays on between them, and no fight with the General, who comes back when killed.
 import { describe, expect, test } from 'bun:test';
 import plan from '../../plans/fight-arena';

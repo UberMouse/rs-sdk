@@ -1,4 +1,4 @@
-// The Waterfall Quest from nothing at 10 Hitpoints (docs/route-opening.md): the prayer in each hostile place, the runes
+// The Waterfall Quest from nothing at 10 Hitpoints (conductor/docs/route-342k.md, Part I): the prayer in each hostile place, the runes
 // left outside the tomb, and the 18 runes on the pillars before the amulet (a wrong statue costs 20 Hitpoints).
 import { describe, expect, test } from 'bun:test';
 import plan from '../../plans/waterfall-rush';

@@ -1,4 +1,4 @@
-// The Waterfall Quest for an account that owns nothing and has 10 Hitpoints (docs/route-opening.md): no gear, no fight,
+// The Waterfall Quest for an account that owns nothing and has 10 Hitpoints (conductor/docs/route-342k.md, Part I): no gear, no fight,
 // Protect from Melee (Restless Ghost's 28,125 Prayer XP is level 48) through the three places that hunt it: Golrie's
 // cellar, Glarial's tomb and the falls' dungeon. Everything there but the level 16 Skeleton Mages hits in melee
 // (wiki/quests/waterfall-quest.md), so the runs go straight on under attack (`escape`).
@@ -105,6 +105,9 @@ export default questSteps(ID, {
     requires: {
         'Prayer 43+ (Protect from Melee; Restless Ghost gives it)': v => v.level('Prayer') >= 43 || v.questDone(ID),
     },
+    // with the 25 banked ones, for a rope (15) and two runes (8)
+    needs: [{ item: 'Coins', count: 12 }],
+    needsUnless: any(begun(ID), 'Rope'),
     until: all(finished(ID), surface),
     fails: { max: 6 },
     flags: {
