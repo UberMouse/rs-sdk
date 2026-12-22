@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import pickup from '../../tasks/pickup';
+import type { BotWorldState } from '../../../sdk/types';
+import type { TimelineOptions } from '../../core/drivers/timeline';
 import { fakePaths } from '../paths';
 import { walking } from '../react';
 import { simulate, logged } from '../simulate';
@@ -431,5 +433,191 @@ describe('pickup: the underground Wilderness', () => {
         });
         expect(r.result.status).toBe('failed');
         expect(r.result.code).toBe('attacked');
+    });
+});
+
+/** Protect from Magic is prayer index 12. */
+const MAGIC = 12;
+/** A prayer tab with points, and a react that sets the prayer as each toggle's reason says (a flick is off then on). */
+const tab = (states: BotWorldState[], points = 40): BotWorldState[] =>
+    states.map(s => ({
+        ...s,
+        prayers: { activePrayers: Array.from({ length: 15 }, () => false), prayerPoints: points, prayerLevel: 43 },
+    }));
+const praying: TimelineOptions['react'] = action => {
+    if (action.type !== 'togglePrayer') return undefined;
+    const next = !action.reason.endsWith(' off');
+    return s => ({
+        ...s,
+        prayers: {
+            ...s.prayers,
+            activePrayers: s.prayers.activePrayers.map((v, i) => (i === action.prayerIndex ? next : v)),
+        },
+    });
+};
+/** `praying`, with a flick's on held back one state: until then the prayer reads off. */
+const lateFlickOn: TimelineOptions['react'] = (action, state) => {
+    const effect = praying(action, state);
+    if (action.type !== 'togglePrayer' || !action.reason.endsWith('flick on') || !effect) return effect;
+    const lands = state.tick + 2;
+    // A new state each time, or the driver retires the effect before it lands.
+    return s => (s.tick < lands ? { ...s } : effect(s));
+};
+const PROTECT = { ...PARAMS, protect: 'Protect from Magic', maxWaitTicks: 200 };
+const ON = 'Protect from Magic on';
+
+describe('pickup: protect', () => {
+    test('prays at the area, flicks while it waits, and turns it off at the end', async () => {
+        const r = await simulate(pickup, {
+            params: PROTECT,
+            react: praying,
+            timeline: tab(inside.series(30, (w, i) => (i >= 16 ? taken(w) : i >= 12 ? spawn.tick(i) : w))),
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.sends[0]).toBe(ON);
+        expect(r.sends).toContain('Protect from Magic flick off');
+        expect(r.sends).toContain('Protect from Magic flick on');
+        expect(r.sends.at(-1)).toBe('Protect from Magic off');
+        expect(r.driver.state().prayers.activePrayers[MAGIC]).toBeFalse();
+    });
+
+    test('a flick whose on lands a state late is not answered with a second on', async () => {
+        let onSent = 0;
+        const r = await simulate(pickup, {
+            params: PROTECT,
+            react: (action, state) => {
+                if (action.type === 'togglePrayer' && action.reason === ON) onSent++;
+                return lateFlickOn(action, state);
+            },
+            timeline: tab(inside.series(30, (w, i) => (i >= 20 ? taken(w) : w))),
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.sends).toContain('Protect from Magic flick on');
+        expect(onSent).toBe(1);
+    });
+
+    test('a take pending across a flick is sent again', async () => {
+        const r = await simulate(pickup, {
+            params: PROTECT,
+            react: praying,
+            timeline: tab(spawn.series(30, (w, i) => (i >= 16 ? taken(inside.tick(i)) : w))),
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.sends).toContain('take Knife (retake)');
+    });
+
+    test('with leaveAtOnce the prayer stays on and the run does not wait for the fight', async () => {
+        const hit = inside.npc('Blue dragon', 3225, 3202, { index: 4, options: ['Attack'] }).fighting(4);
+        const r = await simulate(pickup, {
+            params: { ...PROTECT, ignoreAttackers: true, leaveAtOnce: true },
+            react: praying,
+            timeline: tab(hit.series(10, (w, i) => (i >= 4 ? taken(w) : w.ground('Knife', KNIFE.x, KNIFE.z)))),
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.result.reason).toBe('finish: holding every requested item');
+        expect(r.driver.state().tick - hit.build().tick).toBeLessThan(10);
+        expect(r.driver.state().prayers.activePrayers[MAGIC]).toBeTrue();
+    });
+
+    test('without leaveAtOnce a done run in a fight waits for it to settle', async () => {
+        const hit = inside.npc('Blue dragon', 3225, 3202, { index: 4, options: ['Attack'] }).fighting(4);
+        const r = await simulate(pickup, {
+            params: { ...PARAMS, ignoreAttackers: true },
+            timeline: hit.series(40, (w, i) =>
+                i >= 30 ? taken(inside.tick(i)) : i >= 4 ? taken(hit.tick(i)) : w.ground('Knife', KNIFE.x, KNIFE.z),
+            ),
+        });
+        expect(r.result.reason).toContain('fight settled');
+    });
+
+    test('does not pray away from the area', async () => {
+        const far = world().player({ at: { x: 3224, z: 3230 } });
+        const r = await simulate(pickup, {
+            params: { ...PROTECT, maxWaitTicks: 5 },
+            react: walking(praying),
+            timeline: tab(far.series(3)),
+        });
+        expect(r.sends[0]).not.toBe(ON);
+    });
+
+    test('no prayer points fails the run', async () => {
+        const r = await simulate(pickup, { params: PROTECT, react: praying, timeline: tab(spawn.series(5), 0) });
+        expect(r.result.status).toBe('failed');
+        expect(r.result.code).toBe('no-prayer');
+    });
+});
+
+describe('pickup: leaveBy', () => {
+    const CAST = 'cast Falador Teleport';
+    const FALADOR = { x: 2965, z: 3378 };
+    /** `praying`, plus a teleport that spends the law rune and lands in Falador. */
+    const teleporting: TimelineOptions['react'] = (action, state) => {
+        if (action.type !== 'clickComponent') return praying(action, state);
+        return s => ({ ...world(s).player({ at: FALADOR }).build(), inventory: [] });
+    };
+    const LEAVE = { ...PROTECT, ignoreAttackers: true, leaveAtOnce: true, leaveBy: 'falador' };
+    const runed = inside.inv('Law rune', 1);
+    const waiting = runed.ground('Knife', KNIFE.x, KNIFE.z);
+
+    const left = (r: Awaited<ReturnType<typeof simulate>>) => {
+        const s = r.driver.state();
+        expect(r.sends).toContain(CAST);
+        expect(r.sends.indexOf(CAST)).toBeLessThan(r.sends.lastIndexOf('Protect from Magic off'));
+        expect([s.player?.worldX, s.player?.worldZ]).toEqual([FALADOR.x, FALADOR.z]);
+        expect(s.prayers.activePrayers[MAGIC]).toBeFalse();
+    };
+
+    test('a stop inside the room teleports out, then switches the prayer off', async () => {
+        const r = await simulate(pickup, {
+            params: LEAVE,
+            react: teleporting,
+            // Nothing on the ground: the run waits for a respawn until the stop.
+            timeline: tab(runed.series(3)),
+            stops: [{ kind: 'ticks', ticks: 8 }],
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.result.reason).not.toContain('holding every');
+        left(r);
+        expect(r.result.warnings).toBeUndefined();
+    });
+
+    test('a normal completion teleports out', async () => {
+        const r = await simulate(pickup, {
+            params: LEAVE,
+            react: teleporting,
+            timeline: tab(waiting.series(10, (w, i) => (i >= 4 ? taken(runed.tick(i)) : w))),
+        });
+        expect(r.result.reason).toBe('finish: holding every requested item');
+        left(r);
+    });
+
+    test('a failed cast is warned of in the result and leaves the prayer on', async () => {
+        const r = await simulate(pickup, {
+            params: LEAVE,
+            react: praying,
+            timeline: tab(waiting.series(10, (w, i) => (i >= 4 ? taken(runed.tick(i)) : w))),
+        });
+        expect(r.sends).toContain(CAST);
+        expect(r.result.status).toBe('done');
+        expect(r.result.warnings).toEqual([
+            expect.stringMatching(
+                /^left in the area: could not leave by Falador Teleport \(.+\); Protect from Magic still on$/,
+            ),
+        ]);
+        expect(r.driver.state().prayers.activePrayers[MAGIC]).toBeTrue();
+    });
+
+    test('casts nothing when the run ends away from the area', async () => {
+        const r = await simulate(pickup, {
+            params: { ...LEAVE, maxWaitTicks: 5 },
+            pathfinder: fakePaths(() => ({ success: false, waypoints: [], error: 'blocked' })),
+            timeline: tab(
+                world()
+                    .player({ at: { x: 3224, z: 3260 } })
+                    .series(3),
+            ),
+            stops: [{ kind: 'ticks', ticks: 3 }],
+        });
+        expect(r.sends).not.toContain(CAST);
     });
 });

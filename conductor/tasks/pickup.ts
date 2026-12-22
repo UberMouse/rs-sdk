@@ -1,18 +1,31 @@
 import { z } from 'zod/v4';
-import type { BotWorldState, GroundItem } from '../../sdk/types';
+import { type BotWorldState, type GroundItem, PRAYER_LEVELS } from '../../sdk/types';
 import { PICKUP_GRACE_TICKS, PICKUP_WAIT_TICKS, pickup } from '../actions/pickup';
+import { prayerActive, prayerIndex, setPrayer } from '../actions/prayer';
+import { castWhenFree, TELEPORT_NAMES, TELEPORTS } from '../actions/teleport';
 import { walkTo } from '../actions/walk';
 import { log, type Op, ticks } from '../core/op';
+import {
+    FLICK_END_PASSES,
+    FLICK_PRAYERS,
+    FLICK_SETTLE_TICKS,
+    flickInFlight,
+    prayerFlickGuard,
+    withRetake,
+} from '../lib/prayer-flick';
 import { areaWatchReport, type AreaWatch, newAreaWatch, outsideSighting, trackIdle } from '../lib/area-watch';
 import { AreaSchema, inArea, refuseArea, returnToAreaStep, WALK_TO_AREA_SILENT_TICKS, walkToArea } from '../lib/area';
 import { defineTask, type Outcome, type TaskContext } from '../lib/task';
-import { countItems, exactName, INVENTORY_SLOTS, TICK_MS } from '../lib/util';
-import { foodCount } from '../lib/interrupts';
+import { chebyshev, countItems, exactName, INVENTORY_SLOTS, TICK_MS } from '../lib/util';
+import { foodCount, type TaskGuard } from '../lib/interrupts';
 import { failStreak } from '../lib/streak';
 import { failStreakTicks } from '../lib/watchdog';
 import { WILDERNESS_MAX_WORK_LEVEL, wildernessFoodRefusal, wildernessWorkRefusal } from '../lib/wilderness';
 
 const FAIL_LIMIT = 3;
+const NO_PRAYER = 'With `protect`: no prayer points left, or the Prayer level is too low.';
+/** `protect` is switched on once the bot is within this many tiles of the area's radius (inside the dragon room's gate). */
+export const PROTECT_REACH = 6;
 /** Ticks to wait for a spawn to reappear before looking again. */
 const WAIT_TICKS = 5;
 /** The longest wait the param allows: 300 s. */
@@ -91,6 +104,24 @@ const Params = z.object({
         .describe(
             "With `wilderness`: the tiles the item spawns on. Only an item on one of them is taken, so another player's drop on any other tile is left (an Iron Man account is disqualified by it). Without it the tiles are those where the item stands at the first look with no other player in view. Residual risk: a lone item another player dropped on a spawn tile while out of view is still taken.",
         ),
+    protect: z
+        .enum(FLICK_PRAYERS)
+        .optional()
+        .describe(
+            `A protection prayer to hold while at the area: switched on once within ${PROTECT_REACH} tiles of its radius, then flicked so it drains no points. It stays on after a run with \`leaveAtOnce\` and no \`leaveBy\` (follow with \`prayer\` off once away) and after a failed \`leaveBy\` cast, else it is switched off at the end.`,
+        ),
+    leaveAtOnce: z
+        .boolean()
+        .default(false)
+        .describe(
+            'End as soon as every count is held, even in a fight, so the next phase can teleport out; without it and with no `leaveBy` the run waits for the fight to end.',
+        ),
+    leaveBy: z
+        .enum(TELEPORT_NAMES)
+        .optional()
+        .describe(
+            'Teleport out when the run ends at the area (done, failed or stopped), and switch `protect` off after it; a cast that fails is warned of and leaves the prayer on. A killed process (SIGINT, SIGTERM, SIGHUP) casts nothing. For a room the bot must not be left standing in.',
+        ),
     wilderness: z
         .boolean()
         .default(false)
@@ -111,6 +142,8 @@ interface PickupMemory {
     spawnTiles: Set<string> | null;
     /** Wilderness: HP at the last look, to tell HP falling while a player is near. */
     lastHp: number | null;
+    /** What `onEnd` left behind when its `leaveBy` cast failed (a result warning); null otherwise. */
+    leftBehind: string | null;
 }
 type Ctx = TaskContext<PickupParams, PickupMemory>;
 
@@ -133,6 +166,34 @@ function threatened(ctx: Ctx): boolean {
     if (!p || !ctx.params.wilderness) return false;
     if (!playersNear(s)) return false;
     return s.nearbyPlayers.some(o => o.combatTargetType === 'player') || (ctx.memory.lastHp ?? p.hp) > p.hp;
+}
+
+/** Within PROTECT_REACH of the area: where `protect` is wanted. */
+const atArea = (s: BotWorldState, { area }: PickupParams) =>
+    !!s.player && chebyshev({ x: s.player.worldX, z: s.player.worldZ }, area) <= area.radius + PROTECT_REACH;
+
+/** Switches `protect` on at the area (a guard, so it also applies during the walk in). */
+function protectGuard(p: PickupParams, protect: string): TaskGuard {
+    const index = prayerIndex(protect)!;
+    return {
+        name: 'protect',
+        policy: 'suspend',
+        outcomes: { 'no-prayer': NO_PRAYER },
+        episode: () => ({}),
+        when: s =>
+            !prayerActive(s, index) &&
+            atArea(s, p) &&
+            !s.dialog.isOpen &&
+            !s.interface.isOpen &&
+            !flickInFlight(p, s.tick),
+        *run(_fired, run) {
+            const r = yield* setPrayer(run, protect, true);
+            if (r.ok) return;
+            if (r.reason === 'level' || r.reason === 'no-points') return { fail: r.message, code: 'no-prayer' };
+            yield* log(`could not switch ${protect} on: ${r.message}`);
+            yield* ticks(1);
+        },
+    };
 }
 
 const held = (state: BotWorldState, name: string) => countItems(state, exactName(name));
@@ -193,10 +254,15 @@ export default defineTask({
         'Fails `attacked` if in combat (unless `ignoreAttackers` or `wilderness`) or, with `wilderness`, if a player attacks it (HP low with no food ends the run through the low-hp guard); fails when the inventory is full while nothing wanted is on the ground. ' +
         'With `wilderness` (the underground Wilderness only) it takes an item only from a spawn tile while no other player is in view, and fails `players-near` if one stays. ' +
         'Refuses areas reaching the Wilderness unless `wilderness`.',
-    rules: ['The inventory needs a free slot for each entry of `items`.'],
+    rules: [
+        'The inventory needs a free slot for each entry of `items`.',
+        `\`protect\` needs the prayer's Prayer level (${FLICK_PRAYERS.map(n => `${n} ${PRAYER_LEVELS[prayerIndex(n)!]}`).join(', ')}) and prayer points left.`,
+        "`leaveBy` needs the spell's Magic level and runes (see `teleport`), which are not checked at the start.",
+    ],
     outcomes: {
         attacked: 'The bot was in combat while picking up, or (with `wilderness`) a player attacked it.',
         'players-near': 'With `wilderness`: another player stayed in view, so nothing was taken.',
+        'no-prayer': NO_PRAYER,
     },
     spots: [
         'Panning tray on a Table: `area` {x:3369,z:3379,radius:4}.',
@@ -204,13 +270,18 @@ export default defineTask({
         'Knife (SE of Lumbridge castle): `area` {x:3224,z:3202,radius:4}.',
     ],
     params: Params,
-    diagnostics: ctx => areaWatchReport(ctx.memory.areaWatch, ctx.params.area),
+    diagnostics(ctx) {
+        const report = areaWatchReport(ctx.memory.areaWatch, ctx.params.area);
+        const { leftBehind } = ctx.memory;
+        return leftBehind ? { ...report, warnings: [...report.warnings, leftBehind] } : report;
+    },
     memory: (): PickupMemory => ({
         noItemSinceTick: null,
         standTries: 0,
         areaWatch: newAreaWatch(),
         spawnTiles: null,
         lastHp: null,
+        leftBehind: null,
     }),
     stepTimeoutMs: STEP_TIMEOUT_MS,
     silent: SILENT,
@@ -227,6 +298,38 @@ export default defineTask({
         return refuseArea(ctx.params.area);
     },
     allowWilderness: params => params.wilderness,
+    keepsFightFor: params => params.leaveAtOnce || !!params.leaveBy,
+    // No re-attack: the bot is here to take items, and the flick's retake of a pending take is all it needs.
+    guardsFor: p =>
+        p.protect
+            ? [
+                  // Both get \`p\` itself: the flick records when it fired under that object.
+                  protectGuard(p, p.protect),
+                  prayerFlickGuard(p.protect, p, p.protect, { reattack: () => false }),
+              ]
+            : [],
+    *onEnd(ctx) {
+        const { protect, leaveAtOnce, leaveBy } = ctx.params;
+        const at = ctx.state();
+        if (leaveBy && atArea(at, ctx.params) && (at.player?.hp ?? 0) > 0) {
+            const left = yield* castWhenFree(ctx, TELEPORTS[leaveBy]);
+            // The prayer stays on in the room: unflicked it still holds until the points run out.
+            if (!left.ok) {
+                const on = protect && prayerActive(ctx.state(), prayerIndex(protect)!);
+                ctx.memory.leftBehind = `left in the area: could not leave by ${TELEPORTS[leaveBy].name} (${left.message})${on ? `; ${protect} still on` : ''}`;
+                return;
+            }
+        } else if (leaveAtOnce && !leaveBy) return;
+        if (!protect) return;
+        const index = prayerIndex(protect)!;
+        // A flick's off and on may straddle a tick: settle, then switch off, again if a late on lands after it.
+        let s = yield* ticks(FLICK_SETTLE_TICKS);
+        for (let pass = 0; pass < FLICK_END_PASSES && prayerActive(s, index); pass++) {
+            const r = yield* setPrayer(ctx, protect, false);
+            if (!r.ok) yield* log(`could not switch ${protect} off: ${r.message}`);
+            s = yield* ticks(1);
+        }
+    },
     // Monsters that hunt the bot while it takes the spawn must not refuse the start (players still fail `attacked` in the steps).
     startInCombat: params => params.wilderness || params.ignoreAttackers,
 
@@ -310,7 +413,7 @@ export default defineTask({
                         return;
                     }
                 }
-                const picked = yield* pickup(ctx, item);
+                const picked = yield* withRetake(ctx.params, item, pickup(ctx, item));
                 const fails = ctx.streak('pickupFails');
                 if (picked.ok) {
                     fails.reset();

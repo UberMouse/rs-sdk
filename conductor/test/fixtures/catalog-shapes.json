@@ -514,6 +514,23 @@
         },
         "required": ["potions"]
     },
+    "eat": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+            "food": {
+                "type": "string",
+                "minLength": 1
+            },
+            "to": {
+                "default": 0.85,
+                "type": "number",
+                "minimum": 0.1,
+                "maximum": 1
+            }
+        },
+        "required": ["food"]
+    },
     "essence-mine": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -1326,6 +1343,18 @@
                     },
                     "required": ["x", "z"]
                 }
+            },
+            "protect": {
+                "type": "string",
+                "enum": ["Protect from Melee", "Protect from Missiles", "Protect from Magic"]
+            },
+            "leaveAtOnce": {
+                "default": false,
+                "type": "boolean"
+            },
+            "leaveBy": {
+                "type": "string",
+                "enum": ["varrock", "lumbridge", "falador", "camelot", "ardougne", "watchtower", "trollheim"]
             },
             "wilderness": {
                 "default": false,

@@ -97,6 +97,15 @@ describe('nextUses', () => {
         expect(nextUses(s, [FEATHERS], 5)).toHaveLength(3);
     });
 
+    test('a tool is not used up: one pestle serves every use of a round', () => {
+        const PESTLE: HeldRecipe = { label: 'grind', use: FEATHER, on: SHAFT, skill, level: 1, tool: true };
+        expect(nextUses(pack([FEATHER, SHAFT, SHAFT, SHAFT]), [PESTLE], 3)).toMatchObject([
+            { sourceSlot: 0, targetSlot: 1 },
+            { sourceSlot: 0, targetSlot: 2 },
+            { sourceSlot: 0, targetSlot: 3 },
+        ]);
+    });
+
     test('a herb with no Identify option is left', () => {
         const s = pack([GRIMY]);
         expect(nextUses({ ...s, inventory: [{ ...s.inventory[0]!, optionsWithIndex: [] }] }, [CLEAN], 1)).toEqual([]);

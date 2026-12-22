@@ -113,7 +113,7 @@ describe('catalogEntry', () => {
     });
 
     test('pickup, talk, interact and combat list the codes their plans branch on', async () => {
-        expect(await codes('pickup')).toEqual(['attacked', 'died', 'losing-fight', 'players-near']);
+        expect(await codes('pickup')).toEqual(['attacked', 'died', 'losing-fight', 'no-prayer', 'players-near']);
         expect(await codes('talk')).toEqual(['died', 'losing-fight', 'unreachable']);
         expect(await codes('combat')).toEqual([
             'dialog',
@@ -136,7 +136,7 @@ describe('catalogEntry', () => {
 describe('listCatalog', () => {
     test('no names: one summary line per task, then the closing line', async () => {
         const names = taskNames();
-        expect(names).toHaveLength(35);
+        expect(names).toHaveLength(36);
         const lines = (await listCatalog([])).split('\n');
         expect(lines).toHaveLength(names.length + 1);
         names.forEach((name, i) => expect(lines[i]!.startsWith(`${name}: `)).toBe(true));

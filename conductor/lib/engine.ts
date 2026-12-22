@@ -430,6 +430,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         }
     };
 
+    const keepsFight = (): boolean => !!def.keepsFight || (parsed.success && !!def.keepsFightFor?.(parsed.data));
     // A dialog the run keeps open for the next phase: the eat would close it. Only above the HP floor: the hold
     // widens the low-hp eat window from 50% down to the floor, never to death; below it the guard eats even if
     // that closes the dialog.
@@ -513,7 +514,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         const keepsDialog = endStatus === 'done' && !!atStop && holdsDialog(atStop);
         const asked: End = { status: endStatus, reason: endReason, by: endBy, code: endCode };
         const { status, reason, by, code } =
-            endStatus === 'done' && atStop && inFight(atStop) && !keepsDialog && !def.keepsFight
+            endStatus === 'done' && atStop && inFight(atStop) && !keepsDialog && !keepsFight()
                 ? await settle(asked)
                 : asked;
         // Not awaited here: a client with no canvas answers only by timing out, which must not hold up the eat, the

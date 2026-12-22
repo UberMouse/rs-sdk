@@ -26,7 +26,7 @@ const RUNE_STOCK = 30;
 
 const inStoreroom = (v: PlanView) => inRoom(lvl(v), px(v), pz(v));
 /** Trollheim's surface, or inside the Troll Stronghold (z offset by 6400). Other underground areas are not north. */
-const north = (v: PlanView) =>
+export const north = (v: PlanView) =>
     (px(v) >= 2815 && px(v) <= 2940 && pz(v) >= 3600 && pz(v) <= 3999) ||
     (px(v) >= 2819 && px(v) <= 2872 && pz(v) >= 10047 && pz(v) <= 10112);
 const stocked = (v: PlanView) =>

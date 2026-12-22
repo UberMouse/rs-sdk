@@ -160,6 +160,8 @@ export interface TaskDef<S extends z.ZodType = z.ZodType, M extends object = Unt
     startInCombat?(params: z.infer<S>, state: BotWorldState): boolean;
     /** A `done` run hands a fight that is on to the next phase, rather than waiting for it to end (`drink`: one click, and the fight goes on). */
     keepsFight?: boolean;
+    /** `keepsFight` decided by the run's params (`pickup` with `leaveAtOnce` or `leaveBy`). */
+    keepsFightFor?(params: z.infer<S>): boolean;
     /**
      * The Wilderness guard ends a run in the Wilderness. A task whose work is there (the Wilderness agility
      * course) opts out of it, per its params; every other task keeps the guard. `death` still ends the run.

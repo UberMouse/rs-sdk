@@ -31,6 +31,8 @@ export interface HeldRecipe {
     level: number;
     /** How many of each input one use takes from a stack (15 feathers and shafts); default 1. */
     per?: number;
+    /** `use` is a tool the action does not consume (a pestle and mortar): one serves every use of a round. */
+    tool?: boolean;
 }
 
 /**
@@ -83,7 +85,7 @@ export function nextUses(s: BotWorldState, recipes: readonly HeldRecipe[], max: 
             const action = on ? useOn(use.item, on.item) : clean(use.item);
             if (!action) break;
             out.push(action);
-            for (const l of [use, on]) if (l) l.count -= r.per ?? 1;
+            for (const l of [r.tool ? undefined : use, on]) if (l) l.count -= r.per ?? 1;
         }
     }
     return out;

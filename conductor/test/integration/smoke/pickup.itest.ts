@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { connectSdk, disconnectQuietly } from '../../../lib/env';
 import { itestTimeout, runTask, withFixtureBot } from '../harness';
 
 // The knife ground spawn SE of Lumbridge castle: the verified spot in the pickup task description.
@@ -47,6 +48,39 @@ test(
                 const detail = `${JSON.stringify(run.result)}\n${run.stderr}`;
                 expect(run.result.status, detail).toBe('done');
                 expect(run.result.inventoryDelta['Panning tray'], detail).toBe(1);
+            },
+            { connect: false },
+        );
+    },
+    itestTimeout({ taskMinutes: 3 }),
+);
+
+test(
+    'pickup task holds Protect from Magic at the area and switches it off at the end',
+    async () => {
+        await withFixtureBot(
+            { position: KNIFE_SPAWN, skills: { Prayer: 43 } },
+            async ({ name, env }) => {
+                const run = await runTask(
+                    name,
+                    'pickup',
+                    {
+                        area: { x: KNIFE_SPAWN.x, z: KNIFE_SPAWN.z, radius: 4 },
+                        items: [{ item: 'Knife', count: 1 }],
+                        protect: 'Protect from Magic',
+                    },
+                    ['minutes:3'],
+                );
+                const detail = `${JSON.stringify(run.result)}\n${run.stderr}`;
+                expect(run.result.status, detail).toBe('done');
+                expect(run.result.stepRuns['interrupt:protect'], detail).toBeGreaterThan(0);
+                const sdk = await connectSdk(env, 'observe');
+                try {
+                    const state = await sdk.waitForReady();
+                    expect(state.prayers.activePrayers[12], detail).toBeFalse();
+                } finally {
+                    await disconnectQuietly(sdk);
+                }
             },
             { connect: false },
         );

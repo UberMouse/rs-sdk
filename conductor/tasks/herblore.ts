@@ -125,6 +125,20 @@ const secondaryKey = (name: string): SecondaryKey | undefined =>
 const HERBLORE = 'Herblore';
 const herbOf = (key: string) => HERBS.find(h => h.key === key)!;
 
+const PESTLE_AND_MORTAR = 233;
+const BLUE_DRAGON_SCALE = 243;
+/** Blue dragon scales into dust with a held Pestle and mortar, for a phase's `carry` (grinding takes no level). */
+export const grinding = (): HeldRecipe[] => [
+    {
+        label: 'grind scale',
+        use: PESTLE_AND_MORTAR,
+        on: BLUE_DRAGON_SCALE,
+        skill: HERBLORE,
+        level: 1,
+        tool: true,
+    },
+];
+
 /** Identifying the grimy herbs (`herbs`, default all) the level allows, as a phase's `carry` or this task's queue takes it. */
 export const cleaning = (herbs: readonly Herb[] = HERBS): HeldRecipe[] =>
     herbs.map(h => ({ label: `clean ${h.key}`, use: h.grimy, skill: HERBLORE, level: h.cleanLevel }));
