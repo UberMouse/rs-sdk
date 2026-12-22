@@ -10,7 +10,11 @@ import { CANT_REACH, messageCursor, messageSince } from './messages';
 
 /** The ticks an obstacle gets from the send to the XP: the walk to it and its scripted movement (16 s). */
 export const OBSTACLE_WAIT_TICKS = Math.ceil(16_000 / TICK_MS);
-/** Ticks after the XP for the script's last move (the pipe pays before its final step) to land. */
+/**
+ * Ticks to hold the next click after the XP for an obstacle whose script still delays the player once it has paid
+ * (the barbarian pipe): a click sent into the delay is refused. Every other obstacle pays with its
+ * last move, so its next click goes out on the XP's tick.
+ */
 export const OBSTACLE_SETTLE_TICKS = 1;
 /** The server turning the interaction down because of where the bot stands or who else is on the obstacle. */
 export const OBSTACLE_REFUSED = /can not do that from here|can't enter .* from this side|being used/i;
@@ -30,9 +34,10 @@ const spot = (s: BotWorldState) => (s.player ? `${s.player.level}:${s.player.wor
  * side; `fell` a failed obstacle (the XP, if any, did not come with a crossing); `no-xp` means the bot
  * moved but nothing was paid in time (displaced, or a slow script); `timeout` means nothing observable happened.
  * `no-option` and `send-failed` mean nothing reached the game. The level an obstacle needs is not
- * checked (the game only says so in chat): tasks refuse that in preflight.
+ * checked (the game only says so in chat): tasks refuse that in preflight. `settle` is the ticks to hold after the
+ * XP (OBSTACLE_SETTLE_TICKS) for an obstacle whose script goes on after paying.
  */
-export function* obstacle(ctx: ActionContext, loc: NearbyLoc, option: RegExp): Op<ObstacleResult> {
+export function* obstacle(ctx: ActionContext, loc: NearbyLoc, option: RegExp, settle = 0): Op<ObstacleResult> {
     const before = ctx.state();
     const xpBefore = agilityXp(before);
     const startedAt = spot(before);
@@ -51,8 +56,8 @@ export function* obstacle(ctx: ActionContext, loc: NearbyLoc, option: RegExp): O
         OBSTACLE_WAIT_TICKS,
     );
     if (crossed(w.state)) {
-        const settled = yield* ticks(OBSTACLE_SETTLE_TICKS);
-        return { ok: true, xp: agilityXp(settled) - xpBefore };
+        const after = settle ? yield* ticks(settle) : w.state;
+        return { ok: true, xp: agilityXp(after) - xpBefore };
     }
     const no = refused(w.state);
     if (no) return { ok: false, reason: 'refused', message: `${loc.name} at (${loc.x},${loc.z}): ${no}` };

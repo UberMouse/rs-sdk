@@ -16,9 +16,9 @@ const WALK_ACROSS = /^walk-across$/i;
 const crossed = (w: ReturnType<typeof world>, xp = 187) =>
     w.player({ at: { x: 2474, z: 3428 } }).skill('Agility', 1, xp);
 
-async function run(states: BotWorldState[], opts: TimelineOptions = {}, option = WALK_ACROSS) {
+async function run(states: BotWorldState[], opts: TimelineOptions = {}, option = WALK_ACROSS, settle?: number) {
     const driver = new TimelineDriver(states, opts);
-    const r = await interpret(obstacle(driver, log, option), { driver });
+    const r = await interpret(obstacle(driver, log, option, settle), { driver });
     if (r.kind !== 'returned') throw new Error(`obstacle did not return: ${JSON.stringify(r)}`);
     return { result: r.value, driver };
 }
@@ -38,13 +38,19 @@ describe('obstacle', () => {
                 reason: 'Walk-across Log balance',
             },
         });
-        // The XP tick, then the settle ticks.
-        expect(driver.state().tick).toBe(6 + OBSTACLE_SETTLE_TICKS);
+        // Nothing is held after the XP's tick: the next click goes out on it.
+        expect(driver.state().tick).toBe(6);
     });
 
-    test('the XP is read after the settle ticks, so a move that lands later is included', async () => {
-        const { result } = await run(across.series(20, (w, i) => (i >= 6 ? crossed(w, i >= 7 ? 300 : 187) : w)));
+    test('an obstacle that delays past its payout is held for the settle ticks, and the XP read after them', async () => {
+        const { result, driver } = await run(
+            across.series(20, (w, i) => (i >= 6 ? crossed(w, i >= 7 ? 300 : 187) : w)),
+            {},
+            WALK_ACROSS,
+            OBSTACLE_SETTLE_TICKS,
+        );
         expect(result).toEqual({ ok: true, xp: 300 });
+        expect(driver.state().tick).toBe(6 + OBSTACLE_SETTLE_TICKS);
     });
 
     test('walking to the obstacle is not a crossing: XP is needed', async () => {

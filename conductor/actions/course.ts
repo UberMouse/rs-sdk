@@ -62,6 +62,8 @@ export interface Obstacle {
      * does not end the retry of the obstacle that fell.
      */
     ladder?: Connector;
+    /** The script delays the player after paying (obstacle.ts OBSTACLE_SETTLE_TICKS). */
+    settle?: number;
     /** A lap starts with this one: a run that stops at a lap's edge (a level reached) stops before it. */
     lapStart?: boolean;
 }
@@ -228,6 +230,7 @@ const BARBARIAN: Course = {
             label: 'pipe',
             name: /^obstacle pipe$/i,
             option: /^squeeze-through$/i,
+            settle: OBSTACLE_SETTLE_TICKS,
             near: { x: 2552, z: 3559, radius: 3 },
             from: p => p.level === 0 && p.z >= 3560,
         },
@@ -480,7 +483,7 @@ export function* crossObstacle(ctx: ActionContext, o: Obstacle): Op<CrossResult>
     if (!loc) loc = findObstacleLoc(o, yield* scan(), level);
     if (!loc) loc = knownLoc(o, state);
     if (!loc) return { ok: false, reason: 'not-found', message: `no ${o.label} found near (${o.near.x},${o.near.z})` };
-    return yield* obstacle(ctx, loc, o.option);
+    return yield* obstacle(ctx, loc, o.option, o.settle);
 }
 
 /** The course whose raised section the bot stands on. */
