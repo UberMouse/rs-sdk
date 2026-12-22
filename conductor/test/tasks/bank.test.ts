@@ -44,6 +44,30 @@ const sentAs = (r: Simulation, reason: string) =>
 const refusal = refusalResult(bank, carrying);
 
 describe('bank: the trip', () => {
+    test('the Shantay chest under guards: Open, the dialog guard clears its message box, done, nothing open', async () => {
+        const chest = world()
+            .player({ at: { x: AREA.x, z: AREA.z } })
+            .loc('Shantay chest', BOOTH.x, BOOTH.z, { options: ['Open'] })
+            .inv('Logs', 2);
+        const r = await simulate(bank, {
+            params: { deposit: [{ item: 'Logs' }] },
+            timeline: chest.series(1),
+            react: (action, state) => {
+                if (action.type === 'interactLoc') return s => world(s).dialog().build();
+                if (action.type === 'clickDialogOption') return s => world(s).dialog(false).bank(BANK_CONTENTS).build();
+                return react(action, state);
+            },
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.sends[0]).toBe('Open Shantay chest');
+        expect(r.sends).not.toContain('continue the chest message');
+        expect(r.sends.at(-1)).toBe(CLOSE);
+        expect(r.events.some(e => JSON.stringify(e).includes('guard interrupt:dialog'))).toBe(true);
+        expect(r.driver.state().dialog.isOpen).toBe(false);
+        expect(r.driver.state().bank.isOpen).toBe(false);
+        expect(r.result.inventoryDelta).toEqual({ Logs: -2 });
+    });
+
     test('opens the bank, deposits, withdraws, closes, and is done', async () => {
         const r = await simulate(bank, {
             params: { area: AREA, deposit: [{ item: 'Logs' }], withdraw: [{ item: 'Bones', count: 3 }] },
@@ -220,6 +244,18 @@ describe('bank: no area walks to the nearest bank', () => {
         });
         expect(r.result.code).toBe('no-bank');
         expect(r.result.reason).toContain('no reachable bank');
+    });
+
+    test('a Shantay chest in view is used without walking', async () => {
+        const chest = lumbridge.loc('Shantay chest', 3225, 3222, { options: ['Open'] });
+        const r = await simulate(bank, {
+            params: { deposit: [{ item: 'Logs' }] },
+            timeline: chest.series(1),
+            react: (action, state) =>
+                action.type === 'interactLoc' ? s => world(s).bank(BANK_CONTENTS).build() : react(action, state),
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.steps[0]).toBe('operate');
     });
 
     test('a bank already in view is used without walking', async () => {

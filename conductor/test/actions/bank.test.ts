@@ -77,6 +77,14 @@ describe('openBank', () => {
         expect(sends.map(a => a.reason)).toEqual(['Open Shantay chest', 'continue the chest message']);
     });
 
+    test('the Shantay chest: a refused click on its message box is send-failed', async () => {
+        const chest = world().loc('Shantay chest', BOOTH.x, BOOTH.z, { options: ['Open'] });
+        const { result } = await runOp([chest.build(), chest.dialog().tick(1).build()], openBank, {
+            respond: a => (a.type === 'clickDialogOption' ? { success: false, message: 'not connected' } : undefined),
+        });
+        expect(result).toEqual({ ok: false, reason: 'send-failed', message: 'not connected' });
+    });
+
     test('an open bank is success without sending anything', async () => {
         const { result, sends, driver } = await runOp(opened.series(1), openBank);
         expect(result).toEqual({ ok: true, message: 'Bank already open' });

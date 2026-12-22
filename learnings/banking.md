@@ -99,7 +99,7 @@ await new Promise(r => setTimeout(r, 500));
 
 ## Shantay Pass chest
 
-The bank task cannot use the Shantay Pass bank chest, although [the bank index](../wiki/services/bank.md) lists it: it looks for a banker or a booth and failed at (3308, 3120) with `cannot open bank (no-bank-found)`. Bank elsewhere. [v 2026-12-21 conductor5 local]
+The bank task uses the Shantay Pass bank chest ([the bank index](../wiki/services/bank.md)): its option is `Open` and a message box comes before the bank, which the run clicks through. Verified at (3308, 3120). [v 2026-12-22 conductor4w4 local]
 
 ## One bank for the whole account
 

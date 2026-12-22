@@ -4,8 +4,8 @@
 //   pathing covers the last tiles, and a task walks first when it must. It does not click through a
 //   dialog a booth or banker interaction opens either: their Bank option opens the interface directly, so
 //   a dialog there is a level-up, which the dialog guard clears. The Shantay chest (no upstream support:
-//   its name is not "bank chest" and its option is Open) shows a message box first, which openBank
-//   clicks through.
+//   its name is not "bank chest" and its option is Open) shows a message box first. Under a task run the
+//   dialog guard normally clears it; openBank's own click covers runs where that guard is off.
 // - "Open" means the bank state (bank.isOpen: the component link that gates item sends and fills
 //   bank.items), not any open interface, so a leftover book is not "already open".
 // - A send the client refuses is `send-failed` (upstream ignores it and waits out the timeout), and
@@ -83,6 +83,24 @@ const boothOption = (booth: NearbyLoc) =>
     booth.optionsWithIndex.find(o => /use/i.test(o.text)) ??
     (SHANTAY_CHEST.test(booth.name) ? booth.optionsWithIndex.find(o => /^open$/i.test(o.text)) : undefined);
 
+/** What openBank can use: the booth or chest and the banker in view, each with its option that opens the bank. */
+function bankTargets(s: BotWorldState) {
+    const booth = findUsableBooth(s);
+    const banker: NearbyNpc | null = shortestNameMatch(s.nearbyNpcs, /banker/i);
+    return {
+        booth,
+        boothOp: booth && boothOption(booth),
+        banker,
+        bankerOp: banker?.optionsWithIndex.find(o => /^bank$/i.test(o.text)),
+    };
+}
+
+/** A booth, chest or banker is in view that openBank would use. */
+export function bankInView(s: BotWorldState): boolean {
+    const t = bankTargets(s);
+    return !!t.boothOp || !!t.bankerOp;
+}
+
 /**
  * Opens the bank by its booth (preferred: stationary) or a banker, and waits for the bank to open.
  * `no-bank-found` is no booth or banker in view with a usable option (bank booths only publish within
@@ -92,10 +110,7 @@ const boothOption = (booth: NearbyLoc) =>
 export function* openBank(ctx: ActionContext): Op<OpenBankResult> {
     const before = ctx.state();
     if (before.bank.isOpen) return { ok: true, message: 'Bank already open' };
-    const booth = findUsableBooth(before);
-    const boothOp = booth && boothOption(booth);
-    const banker: NearbyNpc | null = shortestNameMatch(before.nearbyNpcs, /banker/i);
-    const bankerOp = banker?.optionsWithIndex.find(o => /^bank$/i.test(o.text));
+    const { booth, boothOp, banker, bankerOp } = bankTargets(before);
     const cursor = messageCursor(before);
 
     let action: BotAction;
@@ -132,7 +147,12 @@ export function* openBank(ctx: ActionContext): Op<OpenBankResult> {
         OPEN_BANK_WAIT_TICKS,
     );
     if (messageBox && !w.state.bank.isOpen && w.state.dialog.isOpen) {
-        yield* send({ type: 'clickDialogOption', optionIndex: 0, reason: 'continue the chest message' });
+        const clicked = yield* send({
+            type: 'clickDialogOption',
+            optionIndex: 0,
+            reason: 'continue the chest message',
+        });
+        if (!clicked.success) return { ok: false, reason: 'send-failed', message: clicked.message };
         w = yield* wait('bank open', s => s.bank.isOpen || cantReach(s), OPEN_BANK_WAIT_TICKS);
     }
     // The interface may have opened on a retry even after a can't-reach message, so it is checked first.

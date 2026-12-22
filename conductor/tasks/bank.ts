@@ -1,7 +1,7 @@
 import { z } from 'zod/v4';
 import type { BankItem } from '../../sdk/types';
 import { workQueue } from '../actions/held-queue';
-import { deposit, OPEN_BANK_WAIT_TICKS, withBank, withdraw, type WithdrawResult } from '../actions/bank';
+import { bankInView, deposit, OPEN_BANK_WAIT_TICKS, withBank, withdraw, type WithdrawResult } from '../actions/bank';
 import { CLEANUP_CLOSE_WAIT_TICKS } from '../actions/modal';
 import { log, type Op } from '../core/op';
 import { type Area, AreaSchema, refuseArea, WALK_TO_AREA_SILENT_TICKS, walkToArea } from '../lib/area';
@@ -27,7 +27,7 @@ const SILENT = [WALK_TO_AREA_SILENT_TICKS, OPEN_FAILS];
 
 const Params = z.object({
     area: AreaSchema.optional().describe(
-        'Where to bank: the bot walks here first. Omit it to walk to the bank the fewest run ticks away by the world index (lib/banks.ts: any bank site the bot can reach, through the doors its levels open and the Al Kharid toll if it carries 10 coins; quest-gated banks are never picked, as the bot state shows no quests), or not at all with a bank booth or banker already in view. Draynor is never picked (dark wizards): pass it as an explicit area.',
+        'Where to bank: the bot walks here first. Omit it to walk to the bank the fewest run ticks away by the world index (lib/banks.ts: any bank site the bot can reach, through the doors its levels open and the Al Kharid toll if it carries 10 coins; quest-gated banks are never picked, as the bot state shows no quests), or not at all with a bank booth, bank chest or banker already in view. Draynor is never picked (dark wizards): pass it as an explicit area.',
     ),
     deposit: z
         .array(
@@ -350,16 +350,10 @@ function* performRemaining(ctx: Ctx): Op<string | null> {
     return null;
 }
 
-/** A booth or banker already in view: openBank uses it, no walk. */
-const bankInView = (ctx: Ctx): boolean => {
-    const s = ctx.state();
-    return s.nearbyLocs.some(l => /^bank booth$/i.test(l.name)) || s.nearbyNpcs.some(n => /banker/i.test(n.name));
-};
-
 /** The bank to walk to without an `area`: the one already chosen (until a walk to it fails), else the nearest to the bot; undefined (no walk) with a bank in view or no player. Off the surface it is the nearest by the world index's graph, which climbs out by the nearest known stairs, ladder or exit. */
 function chosenSiteOf(ctx: Ctx): BankSite | undefined {
     if (ctx.memory.chosen) return ctx.memory.chosen;
-    if (bankInView(ctx)) return undefined;
+    if (bankInView(ctx.state())) return undefined;
     const p = ctx.state().player;
     return p ? nearestBank({ level: p.level, x: p.worldX, z: p.worldZ }, accountOf(ctx.state())) : undefined;
 }
@@ -380,7 +374,8 @@ export default defineTask({
         "A plan phase's carried item actions still to do are finished standing before the bank opens. " +
         `An \`upTo\` entry can share one total with others through \`fillTo\` (several kinds of fish up to N in all; it needs \`upTo\`). Never sells or drops. Fails (no looping) if the walk cannot get there, if the bank holds fewer of an item than asked (unless \`upTo\`), or after ${OPEN_FAIL_LIMIT} failed opens.`,
     outcomes: {
-        'no-bank': 'No `area` was given and the walk to the nearest bank failed, or the bank would not open.',
+        'no-bank':
+            'The bank would not open (with or without `area`), or, without `area`, the walk to the nearest bank failed.',
     },
     rules: [
         'Needs at least one of `deposit`, `depositAllExcept`, `withdraw` and `kit`.',
@@ -413,7 +408,7 @@ export default defineTask({
         if (withdrawals.some(w => w.fillTo && !w.upTo)) return '`fillTo` needs `upTo` on the same entry';
         const s = ctx.state();
         // A walk the world index sees no way out of (an agility course entered by a jump), or a point no bot stands on.
-        if (!area && s.player && !bankInView(ctx) && !chosenSiteOf(ctx)) return NO_BANK_REACHED;
+        if (!area && s.player && !bankInView(s) && !chosenSiteOf(ctx)) return NO_BANK_REACHED;
         return refuseOverdraw(deposits, s, 'deposit');
     },
 
