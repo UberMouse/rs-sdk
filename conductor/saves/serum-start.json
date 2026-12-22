@@ -1,0 +1,263 @@
+{
+    "name": "serum-start",
+    "purpose": "Serum 207 from the diary: Herblore 15, Nature Spirit done, in Mort Myre at (3458,3384); 4 clean Tarromin, 3 Vials of water, 4 Ashes, 5 sharks held; Mort'ton quest not begun",
+    "source": {
+        "kind": "generated",
+        "spec": {
+            "position": {
+                "x": 3458,
+                "z": 3384,
+                "level": 0
+            },
+            "skills": {
+                "Attack": 70,
+                "Strength": 70,
+                "Defence": 70,
+                "Hitpoints": 80,
+                "Ranged": 60,
+                "Prayer": 47,
+                "Herblore": 15,
+                "Agility": 70
+            },
+            "inventory": [
+                {
+                    "id": 253,
+                    "count": 1
+                },
+                {
+                    "id": 253,
+                    "count": 1
+                },
+                {
+                    "id": 253,
+                    "count": 1
+                },
+                {
+                    "id": 253,
+                    "count": 1
+                },
+                {
+                    "id": 227,
+                    "count": 1
+                },
+                {
+                    "id": 227,
+                    "count": 1
+                },
+                {
+                    "id": 227,
+                    "count": 1
+                },
+                {
+                    "id": 592,
+                    "count": 1
+                },
+                {
+                    "id": 592,
+                    "count": 1
+                },
+                {
+                    "id": 592,
+                    "count": 1
+                },
+                {
+                    "id": 592,
+                    "count": 1
+                },
+                {
+                    "id": 385,
+                    "count": 1
+                },
+                {
+                    "id": 385,
+                    "count": 1
+                },
+                {
+                    "id": 385,
+                    "count": 1
+                },
+                {
+                    "id": 385,
+                    "count": 1
+                },
+                {
+                    "id": 385,
+                    "count": 1
+                }
+            ],
+            "equipment": [
+                {
+                    "id": 1305,
+                    "count": 1,
+                    "slot": 3
+                }
+            ],
+            "bank": [
+                {
+                    "id": 385,
+                    "count": 100
+                }
+            ],
+            "coins": 1000,
+            "varps": {
+                "107": 5,
+                "302": 61,
+                "307": 110
+            }
+        }
+    },
+    "sha1": "eb81d5582715deb047101e1524424462cecf9dd4",
+    "createdAt": "2026-12-22T16:33:13.116Z",
+    "saveVersion": 6,
+    "summary": {
+        "position": {
+            "x": 3458,
+            "z": 3384,
+            "level": 0
+        },
+        "levels": {
+            "Attack": 70,
+            "Defence": 70,
+            "Strength": 70,
+            "Hitpoints": 80,
+            "Ranged": 60,
+            "Prayer": 47,
+            "Herblore": 15,
+            "Agility": 70
+        },
+        "inventory": [
+            {
+                "id": 995,
+                "name": "coins",
+                "count": 1000
+            },
+            {
+                "id": 253,
+                "name": "tarromin",
+                "count": 1
+            },
+            {
+                "id": 253,
+                "name": "tarromin",
+                "count": 1
+            },
+            {
+                "id": 253,
+                "name": "tarromin",
+                "count": 1
+            },
+            {
+                "id": 253,
+                "name": "tarromin",
+                "count": 1
+            },
+            {
+                "id": 227,
+                "name": "vial_water",
+                "count": 1
+            },
+            {
+                "id": 227,
+                "name": "vial_water",
+                "count": 1
+            },
+            {
+                "id": 227,
+                "name": "vial_water",
+                "count": 1
+            },
+            {
+                "id": 592,
+                "name": "ashes",
+                "count": 1
+            },
+            {
+                "id": 592,
+                "name": "ashes",
+                "count": 1
+            },
+            {
+                "id": 592,
+                "name": "ashes",
+                "count": 1
+            },
+            {
+                "id": 592,
+                "name": "ashes",
+                "count": 1
+            },
+            {
+                "id": 385,
+                "name": "shark",
+                "count": 1
+            },
+            {
+                "id": 385,
+                "name": "shark",
+                "count": 1
+            },
+            {
+                "id": 385,
+                "name": "shark",
+                "count": 1
+            },
+            {
+                "id": 385,
+                "name": "shark",
+                "count": 1
+            },
+            {
+                "id": 385,
+                "name": "shark",
+                "count": 1
+            }
+        ],
+        "worn": [
+            {
+                "id": 1305,
+                "name": "dragon_longsword",
+                "count": 1
+            }
+        ],
+        "bank": [
+            {
+                "id": 385,
+                "name": "shark",
+                "count": 100
+            }
+        ],
+        "varps": {
+            "4": -1,
+            "9": -1,
+            "13": -1,
+            "16": -1,
+            "28": -1,
+            "41": -1,
+            "54": -1,
+            "55": -1,
+            "56": -1,
+            "64": -1,
+            "104": -1,
+            "107": 5,
+            "119": -1,
+            "120": -1,
+            "121": -1,
+            "123": -1,
+            "126": -1,
+            "163": -1,
+            "181": -1,
+            "205": -1,
+            "209": -1,
+            "217": -1,
+            "218": -1,
+            "257": -1,
+            "275": -1,
+            "276": -1,
+            "281": 1000,
+            "284": -1,
+            "302": 61,
+            "307": 110
+        },
+        "ironman": null
+    }
+}

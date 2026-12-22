@@ -7,6 +7,7 @@ import { defineRoute } from '@conductor/lib/route';
 import { MELEE_WEAPON, IRONMAN_HP, owned } from '@conductor/plans/lib/ironman';
 import { GHAST_STEEL } from '@conductor/plans/ghast-arrows';
 import { IRONMAN_COINS } from '@conductor/plans/knight-coins';
+import { diaryRead } from '@conductor/plans/serum-diary';
 import bank from '@conductor/tasks/bank';
 import interact from '@conductor/tasks/interact';
 import items from '@conductor/tasks/items';
@@ -172,6 +173,8 @@ export default defineRoute({
             until: v => v.questDone('druidspirit'),
             maxTicks: 6_000, // measured 868 for the quest, 237 for the sickle
         },
+        // Mort'ton is 115 ticks from the quest's end: the diary there makes Serum 207 of part 7's Tarromin.
+        { name: 'serum-diary', plan: 'serum-diary', until: diaryRead, maxTicks: 2_000 }, // est 260, the way back included
         // Ranged 40 to 99 on the ghasts (8,690 ticks measured). If the Bone Yard cannot be used (it is in the Wilderness:
         // on the real server a player may attack), the written fallback for Prayer is plan `ghast-prayer`, which goes on
         // to Prayer 99 here with the Dragon sword (about 19,500 ticks against 17,150).

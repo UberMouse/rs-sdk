@@ -1,19 +1,66 @@
 // Firemaking 1 -> 99 from Catherby: bank junk, steel axe (banked, else Bob's), tinderbox (banked, else Lumbridge
 // general), Lumbridge trees to FM 30, Draynor willows chop+burn to FM 99. That leaves Woodcutting at about 775,000 XP:
 // the route's yews (525,000) finish it to 99.
+//
+// Ashes for Serum 207 (plans/goutweed-potions.ts) come off the willow fires. A fire's Ashes lie 100 ticks from 100-200 ticks
+// after the light, for anyone and with no owner (firemaking.rs2 `obj_addall`), so only the tiles the last burn lit are swept.
+// Measured on 18 lines of c5time5 (2026-12-22): 16-18 of 25 lie at once 100 to 175 ticks into the next chop, all seen from
+// the willows. So the chop breaks off once for them.
 import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
+import { place } from '@conductor/lib/places';
+import type { TaskResult } from '@conductor/lib/task';
 import { bankAt, buy, upTo, walk } from '@conductor/plans/lib/phases';
 import { getKnife } from '@conductor/plans/lib/tick3';
 import { beatLogs } from '@conductor/plans/lib/tick3-logs';
 import { nearSpot } from '@conductor/plans/lib/view';
 import firemaking from '@conductor/tasks/firemaking';
+import bank from '@conductor/tasks/bank';
+import pickup from '@conductor/tasks/pickup';
 import woodcutting from '@conductor/tasks/woodcutting';
 
 const nearLumb = (v: PlanView) => nearSpot(v, { x: 3215, z: 3230 }, 45);
 const nearDraynor = (v: PlanView) => nearSpot(v, { x: 3090, z: 3240 }, 30);
 const hasAxe = (v: { inv(i: RegExp): number }) => v.inv(/^(?!broken ).* axe$/i) > 0;
 const kit = (v: { inv(i: RegExp): number }) => hasAxe(v) && v.inv(/^tinderbox$/i) > 0;
+
+const ASHES = 'Ashes';
+/** Ashes banked: about what the goutweed Tarromin takes (70 to 90), less what Slayer's demons drop. */
+export const FIRE_ASHES = 60;
+/**
+ * Own Ashes lying, and free slots, that break the chop off (the 3-tick chop holds about 11 logs by then); that send the bot
+ * on after the chop has settled, or from the bank, a few tiles off, back for more; and that keep a sweep going.
+ */
+const SWEEP = { lying: 10, free: 7 };
+const SWEEP_AGAIN = { lying: 6, free: 5 };
+const SWEEP_ON = { lying: 1, free: 1 };
+const BURN = 'burn-willow';
+const WILLOW_FIRES = { x: 3085, z: 3247, radius: 14 };
+/** The count that marks a tile the `run`th burn lit. */
+const litMark = (run: number, tile: string) => `lit-${run}-${tile}`;
+const litMarks = (r: TaskResult, v: PlanView) =>
+    ((r.diagnostics?.litTiles as string[] | undefined) ?? []).map(t => litMark(v.runs(BURN), t));
+/** Where the last burn's Ashes lie. Two on one tile are left, as `pickup` leaves them: one is from another player's fire. */
+const ownAshes = (v: PlanView) => {
+    const ashes = v.state.groundItems.filter(g => g.name === ASHES);
+    return ashes.filter(
+        g =>
+            v.count(litMark(v.runs(BURN), `${g.x},${g.z}`)) > 0 &&
+            ashes.filter(o => o.x === g.x && o.z === g.z).length === 1,
+    );
+};
+const ashesWanted = (v: PlanView) => FIRE_ASHES - (v.bank(ASHES) ?? 0) - v.inv(ASHES);
+const sweepDue = (v: PlanView) => {
+    const lying = ownAshes(v).length;
+    if (!lying || v.level('Herblore') >= 99 || ashesWanted(v) <= 0) return false;
+    const need =
+        v.lastDone('sweep') || v.lastFailed('sweep')
+            ? SWEEP_ON
+            : v.lastDone('bank-ashes', 'chop-willow')
+              ? SWEEP_AGAIN
+              : SWEEP;
+    return v.free >= need.free && lying >= need.lying;
+};
 
 export default definePlan({
     name: 'fm-wc-99',
@@ -48,6 +95,31 @@ export default definePlan({
             [{ item: 'Tinderbox', count: 1, maxUnitPrice: 10 }],
             v => v.inv(/^tinderbox$/i) === 0 && hasAxe(v),
         ),
+        // Above the burns: a pack the sweep filled goes to the bank, not back to the line.
+        phase(
+            pickup,
+            v => {
+                const lying = ownAshes(v);
+                return {
+                    area: WILLOW_FIRES,
+                    items: [
+                        {
+                            item: ASHES,
+                            tiles: lying.map(({ x, z }) => ({ x, z })),
+                            count: v.inv(ASHES) + Math.max(1, Math.min(lying.length, v.free, ashesWanted(v))),
+                        },
+                    ],
+                    // one gone meanwhile (its 100 ticks up, or taken) is not waited for
+                    maxWaitTicks: 1,
+                };
+            },
+            { name: 'sweep', when: sweepDue, onFail: 'retry', maxFails: 5 },
+        ),
+        phase(
+            bank,
+            { area: place('bank:draynor-bank').area(3), deposit: [{ item: ASHES }] },
+            { name: 'bank-ashes', when: v => nearDraynor(v) && v.inv(ASHES) > 0 },
+        ),
         phase(
             firemaking,
             { logs: 'Logs', area: { x: 3230, z: 3240, radius: 6 } },
@@ -61,9 +133,10 @@ export default definePlan({
         // full load of 25 logs.
         phase(
             firemaking,
-            { logs: 'Willow logs', area: { x: 3085, z: 3247, radius: 14 } },
+            { logs: 'Willow logs', area: WILLOW_FIRES },
             {
-                name: 'burn-willow',
+                name: BURN,
+                counts: litMarks,
                 when: v =>
                     v.inv('Willow logs') > 0 && v.full && v.inv(/^tinderbox$/i) > 0 && v.level('Firemaking') < 99,
                 until: v => v.level('Firemaking') >= 99,
@@ -116,6 +189,7 @@ export default definePlan({
             {
                 name: 'chop-willow',
                 when: v => kit(v) && v.level('Firemaking') >= 30 && v.level('Firemaking') < 99 && nearDraynor(v),
+                until: sweepDue,
             },
         ),
     ],

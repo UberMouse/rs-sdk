@@ -72,6 +72,7 @@ export const SECONDARIES = {
     chocolate: { name: 'Chocolate dust', id: 1975 },
     fungi: { name: 'Mort myre fungi', id: 2970 },
     cactus: { name: 'Potato cactus', id: 3138 },
+    ashes: { name: 'Ashes', id: 592 },
 } as const;
 type SecondaryKey = keyof typeof SECONDARIES;
 
@@ -88,6 +89,8 @@ export const RECIPES: readonly Recipe[] = [
     { herb: 'guam', secondary: 'newt', level: 3, potion: 'Attack potion', product: 121 },
     { herb: 'marrentill', secondary: 'unicorn', level: 5, potion: 'Antipoison', product: 175 },
     { herb: 'tarromin', secondary: 'limpwurt', level: 12, potion: 'Strength potion', product: 115 },
+    // Refused ("You're not sure what effect this might have") until Herbi Flax's diary is read (plans/serum-diary.ts).
+    { herb: 'tarromin', secondary: 'ashes', level: 15, potion: 'Serum 207', product: 3410 },
     { herb: 'harralander', secondary: 'eggs', level: 22, potion: 'Restore potion', product: 127 },
     { herb: 'harralander', secondary: 'chocolate', level: 26, potion: 'Energy potion', product: 3010 },
     { herb: 'ranarr', secondary: 'berries', level: 30, potion: 'Defence potion', product: 133 },

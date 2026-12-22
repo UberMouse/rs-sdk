@@ -79,6 +79,8 @@ interface Mem {
     bad: Set<string>;
     /** Lights that caught this run. */
     lit: number;
+    /** The tiles they burn on, "x,z": their Ashes are the bot's own. */
+    litTiles: string[];
 }
 type Ctx = TaskContext<FiremakingParams, Mem>;
 
@@ -148,7 +150,8 @@ export default defineTask({
     ],
     spots: ['`area` {x:3230,z:3240,radius:6}: the field east of the Lumbridge General Store.'],
     params: Params,
-    memory: (): Mem => ({ line: null, bad: new Set(), lit: 0 }),
+    memory: (): Mem => ({ line: null, bad: new Set(), lit: 0, litTiles: [] }),
+    diagnostics: ({ memory }) => ({ diagnostics: { litTiles: memory.litTiles } }),
     stepTimeoutMs: STEP_TIMEOUT_MS,
     silent: SILENT,
     // A light closes an open message itself (OpHeldUHandler clearPendingAction): closing a level-up first made
@@ -218,6 +221,7 @@ export default defineTask({
                 if (burned.ok) {
                     BURN_FAILS.clear(ctx);
                     mem.lit++;
+                    mem.litTiles.push(key(line.x, line.z));
                     mem.line = { ...line, x: line.x - 1 };
                     // The bot steps west once the fire catches: let it, so the next light starts from the next tile.
                     yield* wait(
