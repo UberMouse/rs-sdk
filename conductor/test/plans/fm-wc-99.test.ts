@@ -86,7 +86,7 @@ describe('fm-wc-99: the ash sweep', () => {
         const [want] = params(view({ ashes: 14, strangers: 5 })).items;
         expect(want!.tiles).toHaveLength(14);
         expect(want!.tiles[0]).toEqual({ x: 3098, z: 3248 });
-        expect(want!.count).toBe(14);
+        expect(want!.count).toBe(7);
         // pickup refuses two on a tile: counted as lying, they would fail the sweep until it ended the plan
         expect(sweeps({ ashes: 1, doubled: 1, last: 'sweep' })).toBe(false);
         expect(sweeps({ ashes: 2, doubled: 1, last: 'sweep' })).toBe(true);
@@ -97,7 +97,7 @@ describe('fm-wc-99: the ash sweep', () => {
         expect(sweeps({ ashes: 20, free: 6 })).toBe(false);
         expect(sweeps({ ashes: 20, herblore: 99 })).toBe(false);
         const params = phaseOf('sweep').params as (v: PlanView) => { items: { count: number }[] };
-        expect(params(view({ ashes: 20, banked: FIRE_ASHES - 4 })).items[0]!.count).toBe(4);
+        expect(params(view({ ashes: 20, banked: FIRE_ASHES - 4 })).items[0]!.count).toBe(2);
     });
 
     test('banks what it holds before the next burn or chop, and still sweeps when the last log took a slot', () => {
@@ -122,8 +122,27 @@ const areaOf = (name: string, axe: number) => {
 describe('fm-wc-99: where it plays', () => {
     test('an Adamant axe moves the willows and the fires to Seers', () => {
         expect(areaOf('chop-willow', 1)).toMatchObject({ x: 2711, z: 3509 });
-        expect(areaOf('burn-willow', 1)).toMatchObject({ x: 2728, z: 3503 });
+        expect(areaOf('burn-willow', 1)).toMatchObject({ x: 2728, z: 3511 });
         expect(areaOf('chop-willow', 0)).toMatchObject({ x: 3085, z: 3232 });
         expect(areaOf('burn-willow', 0)).toMatchObject({ x: 3085, z: 3247 });
+    });
+});
+
+const seers = (s: Setup & { willows?: number }) => {
+    const v = view(s);
+    return {
+        ...v,
+        inv: (i: string | RegExp) => (i === 'Adamant axe' ? 1 : i === 'Willow logs' ? (s.willows ?? 0) : v.inv(i)),
+    } as PlanView;
+};
+describe('fm-wc-99: the Seers sweep', () => {
+    test('comes after a burn, for the Ashes of the burn before', () => {
+        const due = phaseOf('sweep').when!;
+        // the marks are the first burn's, two burns have been made
+        expect(due(seers({ ashes: 5, litIn: 1, burns: 2 }))).toBe(true);
+        expect(due(seers({ ashes: 4, litIn: 1, burns: 2 }))).toBe(false);
+        expect(due(seers({ ashes: 1, litIn: 1, burns: 2, last: 'sweep' }))).toBe(true);
+        expect(due(seers({ ashes: 12, litIn: 1, burns: 2, willows: 3 }))).toBe(false);
+        expect(due(seers({ ashes: 12, litIn: 1, burns: 3 }))).toBe(false);
     });
 });
