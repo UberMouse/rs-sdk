@@ -405,7 +405,8 @@ export function waterfallPlan(spec: WaterfallSpec): PlanDef {
                 'bank-runes',
                 northBank,
                 { keep: ['Coins', 'Rope', ...FOODS, ...gear] },
-                v => runesAny(v) && !has(v, AMULET) && surface(v),
+                // Law and Fire too: a teleport kit left in the pack is refused like the quest's own runes
+                v => (runesAny(v) || v.inv('Law rune') + v.inv('Fire rune') > 0) && !has(v, AMULET) && surface(v),
             ),
             // the tomb refuses the gear too, worn or carried: bank it (and top the food up) between the cellar and the tomb
             bankAt(

@@ -172,6 +172,10 @@ needsUnless?, bankNeeds?, kit?, method? })`. The plan's own `until(v)` ends the 
 - `alerts` (optional, `Record<string, Predicate>`) says something loudly without ending the plan (a supply run dry): the
   first time a predicate holds, at a selection, its key is printed as `WARNING: ...`, emitted as a `warning` event and
   listed in the result's `warnings`, once a run.
+- `spells` (optional) lets every walk of every phase cast a spellbook teleport with the runes held, whatever the
+  phase's own `spells` param says. Bank phases of such a plan keep `TELEPORT_KIT` (`lib/teleport-kit.ts`): nothing
+  withdraws the runes again. Leave them out where the next stretch is one they must not be carried into (a tomb that
+  refuses runes, the Wilderness, where a death drops them).
 - `kit` (optional, the same entries as `needs`) declares the tools and coins the plan's tasks refuse to start
   without: `[{ item: /^(bronze|iron|steel|black|mithril) axe$/i, label: 'axe' }, { item: 'Knife' }, { item: 'Coins', count: 200 }]`.
   Resolved at the start, before `needs` and the first phase: when one is held short of its count (pack plus worn)

@@ -1,5 +1,5 @@
 // Holy Grail prep (fresh-account variant): the plan assumes Excalibur and the armour are banked, the pack holds 290-300
-// coins (fares are counted by the coin total) and nothing is worn (Entrana's boat refuses gear). Strip, bank all, take 300 coins.
+// coins (fares are counted by the coin total) and nothing is worn (Entrana's boat refuses gear). Strip, bank all but the teleport runes, take 300 coins.
 import { isTeleportRune, TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { definePlan, phase } from '@conductor/lib/plan';
 import { unequipAll } from '@conductor/plans/lib/phases';
@@ -12,7 +12,7 @@ const packed = (v: { state: { inventory: { name: string }[] } }) =>
 export default definePlan({
     name: 'grail-prep',
     spells: true,
-    description: 'Holy Grail prep: unequip, bank everything, hold 300 coins.',
+    description: 'Holy Grail prep: unequip, bank everything but the teleport runes, hold 300 coins.',
     until: v => worn(v) === 0 && v.inv('Coins') >= 290 && v.inv('Coins') <= 300 && packed(v) === 1,
     progress: v => [worn(v), v.inv('Coins'), packed(v)].join('|'),
     phases: [

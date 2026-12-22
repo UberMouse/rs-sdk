@@ -54,7 +54,7 @@ export default defineRoute({
                     name: 'priest-kit',
                     task: bank,
                     params: {
-                        depositAllExcept: ['Coins'],
+                        depositAllExcept: ['Coins', 'Law rune', 'Air rune', 'Fire rune'],
                         withdraw: [
                             { item: 'Pot', count: 1 },
                             { item: 'Bronze pickaxe', count: 1 },

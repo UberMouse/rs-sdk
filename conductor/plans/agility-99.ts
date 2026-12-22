@@ -75,7 +75,8 @@ export default definePlan({
         bankAt(
             'bank-edge',
             { ...EDGEVILLE, radius: 5 },
-            { keep: ['Swordfish', 'Tuna', ...TELEPORT_KIT], take: [upTo('Swordfish', 24)] },
+            // no teleport runes on the course: a death in the Wilderness drops them and no cast is taken there
+            { keep: ['Swordfish', 'Tuna'], take: [upTo('Swordfish', 24)] },
             v => restock(v) && atEdge(v),
         ),
         walk('to-edge', EDGEVILLE, v => restock(v) && !atEdge(v), undefined, { tolerance: 4 }),
