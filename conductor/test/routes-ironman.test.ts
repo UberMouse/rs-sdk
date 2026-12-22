@@ -451,6 +451,14 @@ describe('an account under the goutweed levels', () => {
     });
 });
 
+test('a new Dramen staff is cut only when the account has none: the last one may be worn', async () => {
+    const leg = ['ironman-8-slayer', 'dramen-staff'] as const;
+    const account = world().skill('Slayer', 1).quests({ zanaris: 'done' });
+    expect(await met(...leg, account)).toBe(false);
+    expect(await met(...leg, account, { 'Dramen staff': 1 })).toBe(true);
+    expect(await met(...leg, account.equipment({ name: 'Dramen staff', id: 772 }))).toBe(true);
+});
+
 // A death with every coin in the pack left none for the gem that names the live task (slayer-99 drill, 2026-12-22).
 test('Slayer starts with its coins banked, so a death leaves the price of a new gem', async () => {
     const leg = ['ironman-8-slayer', 'slayer-99/bank-pack'] as const;

@@ -83,7 +83,8 @@ export default defineRoute({
             // Only once a death has taken the last one: Lost City leaves two spares in the bank.
             name: 'dramen-staff',
             plan: 'recut-dramen',
-            until: v => slayerDone(v) || owned(v, 'Dramen staff') > 0,
+            // `held`, not `owned`: the last one may be on the bot's weapon hand.
+            until: v => slayerDone(v) || v.held('Dramen staff') + (v.bank('Dramen staff') ?? 0) > 0,
             maxTicks: 3_000,
         },
         {
