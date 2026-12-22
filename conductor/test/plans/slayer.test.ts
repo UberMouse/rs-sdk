@@ -27,7 +27,7 @@ import {
 import { potionWithdrawals } from '../../lib/slayer/potions';
 import bankTask from '../../tasks/bank';
 import { skipVerdict } from '../../lib/slayer/yield';
-import { SLAYER_LOOT } from '../../lib/slayer/spots';
+import { SLAYER_LOOT, slayerLoot } from '../../lib/slayer/spots';
 import {
     BAG_OF_SALT,
     BRIMHAVEN_SPOTS,
@@ -2333,6 +2333,16 @@ const need = (name: string): { chance: number; stack: number } | undefined =>
 describe('the loot list of a kind (SLAYER_LOOT)', () => {
     /** The kinds whose herb drop is a script (`randomherb`), not a wiki drop table. */
     const SCRIPTED = new Set(['cockatrice', 'aberrant specters']);
+    test('herbs are taken, a fish eaten for room, until Herblore is 99; then nothing Herblore uses is', () => {
+        expect(slayerLoot('cockatrice', 98)).toEqual({ loot: ['Herb', 'Limpwurt root'], lootMakeRoom: 'eat' });
+        expect(slayerLoot('cockatrice', 99)).toEqual({ loot: [] });
+        expect(slayerLoot('fire giants', 99).loot).toEqual(['Coins', 'Fire rune', 'Chaos rune', 'Blood rune']);
+        // No herb in the table: a full pack leaves coins and runes.
+        expect(slayerLoot('pyrefiends', 80)).toEqual({ loot: SLAYER_LOOT.pyrefiends! });
+        expect(slayerLoot('hellhounds', 80)).toEqual({ loot: [] });
+        expect(paramsOf(vannaka, view({ task: 'Hill Giants' }))).toMatchObject({ lootMakeRoom: 'eat' });
+    });
+
     test('every kind is a spot the plans fight', () => {
         const keys = new Set(ALL_SPOTS.map(sp => sp.key));
         for (const k of Object.keys(SLAYER_LOOT)) expect(keys.has(k), k).toBe(true);

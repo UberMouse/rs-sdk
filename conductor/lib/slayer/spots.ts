@@ -1118,3 +1118,21 @@ export const SLAYER_LOOT: Record<string, string[]> = {
     skeletons: ['Herb'],
     zombies: ['Herb'],
 };
+/** What of `SLAYER_LOOT` only Herblore uses. */
+export const HERBLORE_LOOT: readonly string[] = [
+    'Herb',
+    'Limpwurt root',
+    'White berries',
+    'Snape grass',
+    'Unicorn horn dust',
+    'Eye of newt',
+];
+/**
+ * The loot of a kind at this Herblore level. Below 99 a herb is worth the 42 ticks a goutweed one costs (wiki/skills/herblore.md), so
+ * a full pack eats a fish for it (about 15 ticks with the fish). At 99 nothing brews during the block and the pickup is a loss.
+ */
+export const slayerLoot = (key: string, herblore: number): { loot: string[]; lootMakeRoom?: 'eat' } => {
+    const all = SLAYER_LOOT[key] ?? [];
+    if (herblore >= 99) return { loot: all.filter(i => !HERBLORE_LOOT.includes(i)) };
+    return { loot: all, ...(all.includes('Herb') && { lootMakeRoom: 'eat' as const }) };
+};
