@@ -6,7 +6,16 @@ import { type Op, wait } from '../core/op';
 import { TICK_MS } from '../lib/util';
 import { MOVED_PREFIX, movementWatch } from './movement';
 import type { ActionContext, Failure } from './context';
-import { type InteractResult, interactItem, interactLoc, interactNpc, sendUseOnLoc, sendUseOnNpc } from './interact';
+import { EAT_ATTEMPT_TICKS } from './eat';
+import {
+    type InteractResult,
+    interactItem,
+    interactLoc,
+    interactNpc,
+    pickOption,
+    sendUseOnLoc,
+    sendUseOnNpc,
+} from './interact';
 import { CANT_REACH, dialogPageSince, dialogSince, messageCursor, messagesSince, messageSince } from './messages';
 
 /** Ticks to wait for the effect (10 s as `use`: the walk up to the target plus the action). */
@@ -26,6 +35,17 @@ export const REFUSAL =
 export const PICK_FAILED = /fail to pick the lock/i;
 /** One that sprung the lock's trap instead: a tenth of the hitpoints, and as shut as before. */
 export const TRAPPED = /activated a trap on the lock/i;
+/** Shears used on a sheep, one time in four (general_use/scripts/shear_sheep.rs2). */
+const SHEEP_AWAY = /sheep manages to get away/i;
+const MISSES = [PICK_FAILED, TRAPPED, SHEEP_AWAY];
+
+/** An eat with no effect by then was sent within the delay of the last one, which the server ignores (EAT_ATTEMPT_TICKS). */
+const BITE_WAIT_TICKS = EAT_ATTEMPT_TICKS + 1;
+const bites = (t: InteractTarget, option: number | RegExp) => {
+    if (t.kind !== 'item') return false;
+    const picked = pickOption(t.item.optionsWithIndex, t.item.name, option);
+    return picked.ok && /^eat$/i.test(picked.label);
+};
 
 /** What to interact with. */
 export type InteractTarget =
@@ -137,7 +157,7 @@ function verdictOf(
         if (said) return { kind: 'effect', effect: `"${said}"` };
     }
     // before the state change: a sprung trap's hit may show as one
-    const missed = messages.find(m => PICK_FAILED.test(m.text) || TRAPPED.test(m.text));
+    const missed = messages.find(m => MISSES.some(r => r.test(m.text)));
     if (missed) return { kind: 'failed', reason: 'missed', message: `${name}: "${missed.text}"` };
     const change = expect ? null : stateChange(target, before, s, moved);
     if (change) return { kind: 'effect', effect: change };
@@ -157,7 +177,7 @@ function verdictOf(
  * Sends `option` (a pattern on the option text, or an index) on `target` and waits for its effect. `ok`
  * carries the effect seen. `no-option` and `send-failed` mean nothing reached the game; `cant-reach` is
  * the server's "I can't reach that!", `refused` a refusal message ("Nothing interesting happens."),
- * `missed` a lock pick that failed, `rejected` a discarded op with nothing else shown, `no-effect` a timeout. A walk to a far target
+ * `missed` a roll that failed and can be tried again (MISSES), `rejected` a discarded op with nothing else shown, `no-effect` a timeout. A walk to a far target
  * counts against the wait, so the caller walks near first. The effect can also be the player moved by the
  * game (a teleport, a door pass-through) or the loc changed.
  */
@@ -178,6 +198,8 @@ export function* interact(
                   ? interactLoc(target.loc, option)
                   : interactItem(target.item, option),
         opts,
+        // with `expect`, no answer may still be a bite taken
+        !opts.expect && bites(target, option),
     );
 }
 
@@ -247,6 +269,7 @@ function* attempt(
     what: string,
     send: () => Op<InteractResult>,
     { expect, settle }: InteractOptions,
+    bite = false,
 ): Op<InteractionResult> {
     const before = ctx.state();
     const cursor = messageCursor(before);
@@ -258,7 +281,7 @@ function* attempt(
     const w = yield* wait(
         `${what} ${name}`,
         s => verdictOf(target, before, cursor, expect, MESSAGE_GRACE_TICKS, s, watch(s)) !== null,
-        INTERACT_WAIT_TICKS,
+        bite ? BITE_WAIT_TICKS : INTERACT_WAIT_TICKS,
     );
     // At the end of the wait a bare message counts at once.
     const verdict = verdictOf(target, before, cursor, expect, 0, w.state, watch(w.state));
@@ -274,6 +297,7 @@ function* attempt(
     if (verdict) return { ok: false, reason: verdict.reason, message: verdict.message };
     if ((w.state.opFeedback?.opRejectedCount ?? 0) > rejected)
         return { ok: false, reason: 'rejected', message: `the server discarded the ${what} on ${name}` };
+    if (bite) return { ok: false, reason: 'missed', message: `${name}: the server took no bite` };
     return {
         ok: false,
         reason: 'no-effect',

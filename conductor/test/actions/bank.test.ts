@@ -173,6 +173,26 @@ describe('openBank', () => {
         expect(driver.state().tick).toBe(OPEN_BANK_WAIT_TICKS);
     });
 
+    test('an open the server dropped is sent again once the bot has stood still, not after the whole wait', async () => {
+        let opens = 0;
+        const { result, driver } = await runOp(idle.series(1), openBank, {
+            react: a =>
+                a.type === 'interactLoc' && ++opens === 2 ? s => ({ ...opened.build(), tick: s.tick }) : undefined,
+        });
+        expect(result.ok).toBe(true);
+        expect(opens).toBe(2);
+        expect(driver.state().tick).toBeLessThan(8);
+    });
+
+    test('a bot on its way to the booth is not standing still: the open is sent once', async () => {
+        const { result, sends } = await runOp(
+            idle.series(16, (w, i) => (i >= 14 ? opened : w.player({ at: { x: 3200 + i, z: 3200 } }))),
+            openBank,
+        );
+        expect(result.ok).toBe(true);
+        expect(sends).toHaveLength(1);
+    });
+
     test('a refused send is send-failed', async () => {
         const { result } = await runOp(idle.series(1), openBank, { respond: refuse });
         expect(result).toEqual({ ok: false, reason: 'send-failed', message: 'not connected' });
@@ -647,7 +667,8 @@ describe('withBank', () => {
         const body = (function* () {})();
         const r = await interpret(withBank(driver, body), { driver });
         expect(r).toMatchObject({ kind: 'returned', value: { ok: false, reason: 'timeout' } });
-        expect(sendsOf(driver)).toEqual(['Bank Bank booth', 'close bank']);
+        expect([...new Set(sendsOf(driver))]).toEqual(['Bank Bank booth', 'close bank']);
+        expect(sendsOf(driver).at(-1)).toBe('close bank');
         expect(driver.state().bank.isOpen).toBe(false);
     });
 });

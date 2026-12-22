@@ -39,6 +39,7 @@ function* used(
     walks = true,
     effect?: RegExp,
     refusals = false,
+    waitTicks = USE_WAIT_TICKS,
 ): Op<UseResult> {
     const label = `use ${item.name} on ${on}`;
     const before = ctx.state();
@@ -62,7 +63,7 @@ function* used(
             inventorySignature(s) !== inventory ||
             moved(s) !== null ||
             refused(s),
-        USE_WAIT_TICKS,
+        waitTicks,
     );
     const cantReach = messageSince(w.state, cursor, CANT_REACH);
     if (cantReach) return { ok: false, reason: 'cant-reach', message: `Cannot reach ${on}` };
@@ -74,8 +75,24 @@ function* used(
     return { ok: true };
 }
 
-/** Uses inventory `item` on inventory `target` (feathers on arrow shafts, a knife on logs). */
+/** Ticks an item used on an item may show nothing before it is sent again, and how often. */
+const COMBINE_STILL_TICKS = 4;
+const COMBINE_RESENDS = 2;
+
+/**
+ * Uses inventory `item` on inventory `target` (feathers on arrow shafts, a knife on logs). The server says nothing when
+ * it drops one that arrives while a script still holds the player (the chop that gave the branch), so one with no
+ * effect after COMBINE_STILL_TICKS is sent again, COMBINE_RESENDS times.
+ */
 export function* useItemOnItem(ctx: ActionContext, item: InventoryItem, target: InventoryItem): Op<UseResult> {
+    for (let i = 0; i < COMBINE_RESENDS; i++) {
+        const r = yield* combine(ctx, item, target, COMBINE_STILL_TICKS);
+        if (r.ok || r.reason !== 'timeout') return r;
+    }
+    return yield* combine(ctx, item, target, USE_WAIT_TICKS - COMBINE_RESENDS * COMBINE_STILL_TICKS);
+}
+
+function* combine(ctx: ActionContext, item: InventoryItem, target: InventoryItem, waitTicks: number): Op<UseResult> {
     return yield* used(
         ctx,
         item,
@@ -87,6 +104,9 @@ export function* useItemOnItem(ctx: ActionContext, item: InventoryItem, target: 
             reason: `use ${item.name} on ${target.name}`,
         },
         NEVER_WALKS,
+        undefined,
+        false,
+        waitTicks,
     );
 }
 

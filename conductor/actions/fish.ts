@@ -41,7 +41,7 @@ export const tileOf = (n: { x: number; z: number; tileX?: number; tileZ?: number
  * Fishes at `spot` with `option` and waits until one of `catches` is gained or the spot is no longer
  * there: fishing spots teleport to another tile every few minutes, and the interaction ends with it
  * (`spot-moved`, also when it left view). The server can drop the fishing with the spot still there (seen as long as
- * 106 ticks idle): that is `stopped`, and the caller casts again. Success needs a fish gained; fish already carried don't
+ * 112 ticks idle, one of them from a cast that never began): that is `stopped`, and the caller casts again. Success needs a fish gained; fish already carried don't
  * count. `resume` sends nothing and just waits (for `FISH_RESUME_WAIT_TICKS`) for the next fish.
  * `no-option` and `send-failed` mean nothing reached the game.
  */
@@ -80,7 +80,6 @@ export function* fish(
         return t.x === home.x && t.z === home.z;
     };
     const gained = (s: BotWorldState) => held(s) > before;
-    let animated = opts.resume === true;
     let idleSince: number | null = null;
     let tile = '';
     const stopped = (s: BotWorldState) => {
@@ -90,11 +89,10 @@ export function* fish(
         const still = now === tile;
         tile = now;
         if (p.animId !== -1) {
-            animated = true;
             idleSince = null;
         } else if (!still) idleSince = null;
         else idleSince ??= s.tick;
-        return animated && idleSince !== null && s.tick - idleSince >= FISH_STOPPED_TICKS;
+        return idleSince !== null && s.tick - idleSince >= FISH_STOPPED_TICKS;
     };
     const waited = yield* wait(
         `fish at spot (${home.x},${home.z})`,
