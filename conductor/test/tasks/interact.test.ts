@@ -20,6 +20,12 @@ const opens = (a: BotAction) =>
         ? (s: ReturnType<typeof graveyard.build>) => world(s).message('You open the coffin.').build()
         : undefined;
 
+/** Why a `wilderness` interaction at the coffin ended, the bot holding no food. */
+const coffinInWilderness = async (escape: boolean) => {
+    const params = { ...coffinParams, wilderness: true, escape };
+    return (await simulate(interact, { params, timeline: graveyard.series(3) })).result.reason;
+};
+
 describe('interact: the interaction', () => {
     test('sends the option on the nearest match and is done on its effect', async () => {
         const r = await simulate(interact, { params: coffinParams, timeline: graveyard.series(30), react: opens });
@@ -186,6 +192,11 @@ describe('interact: guards and params', () => {
         });
         expect(r.result.status).toBe('done');
         expect(r.sends.some(s => /eat/i.test(s))).toBe(true);
+    });
+
+    test('an escape into the Wilderness starts with no food', async () => {
+        expect(await coffinInWilderness(false)).toContain('needs');
+        expect(await coffinInWilderness(true)).not.toContain('needs');
     });
 
     test('a Wilderness spot is refused', async () => {

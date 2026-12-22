@@ -10,7 +10,7 @@ import { foodCount, isAttacked } from '../lib/interrupts';
 import { FINAL_WALK_FAILURES } from '../lib/spot';
 import { failStreak } from '../lib/streak';
 import { defineTask, type TaskContext } from '../lib/task';
-import { squareReachesWilderness, WILDERNESS_MIN_FOOD, wildernessFoodRefusal } from '../lib/wilderness';
+import { isInWilderness, squareReachesWilderness, WILDERNESS_MIN_FOOD, wildernessFoodRefusal } from '../lib/wilderness';
 
 /** A far trip is many walks of WALK_MAX_TICKS; one step is one walk, so the step budget covers a walk and a gate. */
 const STEP_TIMEOUT_MS = 180_000;
@@ -87,7 +87,8 @@ const Params = z.object({
         .min(0)
         .default(WILDERNESS_MIN_FOOD)
         .describe(
-            'Food items (anything with an Eat option) a `wilderness` run must carry to start; at least 1 whatever this is set to.',
+            'Food items (anything with an Eat option) a `wilderness` run must carry to start; at least 1 whatever this is set to. ' +
+                'A `flee` from inside the Wilderness to a `to` outside it needs none.',
         ),
 });
 
@@ -189,6 +190,11 @@ export default defineTask({
                     return `(${p.x},${p.z}) is in the Wilderness (set wilderness: true)`;
             return null;
         }
+        // A flee from inside the Wilderness to a point outside it is the way out: refusing it for lack of food would leave
+        // the bot there.
+        const p = ctx.state().player;
+        const leaving = !!p && isInWilderness(p.level, p.worldX, p.worldZ) && !squareReachesWilderness(to.x, to.z, 0);
+        if (ctx.params.flee && leaving) return null;
         return wildernessFoodRefusal(foodCount(ctx.state()), minFood, 'a Wilderness trip');
     },
 

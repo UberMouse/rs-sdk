@@ -2,7 +2,7 @@
 // quest id zanaris, varp zanaris 0-6), start to done.
 // Stages: 1 started (Warrior at the Lumbridge Swamp camp); 2 Shamus (chop the leprechaun tree, 'Tree' with a 'Chop' option)
 // told the way; 3 Tree Spirit dead; 4 Dramen branch cut; 5 staff carved; 6 done (the shed door at (3202,3169) with the staff WORN).
-// The Entrana monk refuses any carried or worn axe, staff, weapon or armour, so the bronze axe is dropped after Shamus and a
+// The Entrana monk refuses any carried or worn axe, staff, weapon or armour, so the bronze axe is banked after Shamus and a
 // new one comes from the Entrana zombies (50/128) in the dungeon. The dungeon ladder is one way (and drains 95% Prayer): the
 // way out is the dungeon's Magic door at (2874,9750) (areas/area_entrana/scripts/entrana_dungeon.rs2), which puts the bot at
 // (3250,3772), Wilderness level 32 (no teleport works there), then a run south to the shed. No Magic level or runes needed.
@@ -134,7 +134,7 @@ export default questSteps(ID, {
         ].join('|'),
     steps: [
         // --- out of the Wilderness: nothing else runs there (every other task ends at the Wilderness guard) ---
-        flee('wild-out', [SHED_STAND.x, SHED_STAND.z], inWild, { tol: 2, p: { wilderness: true, minFood: 1 } }),
+        flee('wild-out', [SHED_STAND.x, SHED_STAND.z], inWild, { tol: 2, p: { wilderness: true } }),
         // --- the end: staff on, through the shed door ---
         open('enter-shed', 'Door', [3202, 3171], [wornStaff, mainland], { on: [3202, 3169] }),
         wear('wear-staff', [STAFF], [STAFF, not(wornStaff), mainland], { max: 2 }),
@@ -159,7 +159,8 @@ export default questSteps(ID, {
                     { ...DOOR },
                     staged(c, v => extras(v).length === 0),
                     {},
-                    { wilderness: true, minFood: 1 },
+                    // `escape`: the only way out, so it starts with no food left and under attack.
+                    { wilderness: true, escape: true },
                 ),
             ),
         ),

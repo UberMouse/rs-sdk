@@ -48,7 +48,8 @@ describe('herblore-edgeville: phase choice', () => {
             travel.preflight?.({ params: parsed, state: () => fed(at(DUNGEON), n).build() } as never);
         expect(refusal(2)).toBeNull();
         expect(refusal(1)).toBeNull();
-        expect(refusal(0)).toContain('needs 1 food');
+        // the way out of the Wilderness is not refused for lack of food
+        expect(refusal(0)).toBeNull();
         const fightParams = planParams(plan).phases[plan.phases.indexOf(fight)]?.params as Record<string, unknown>;
         expect(fightParams.minFood).toBe(3);
     });

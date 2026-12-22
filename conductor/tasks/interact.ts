@@ -116,7 +116,7 @@ const Params = z
             .boolean()
             .default(false)
             .describe(
-                'The interaction is the way out of danger (a ladder up from a dungeon with nothing left to eat, a cell door beside an NPC): the run may start while the bot is attacked, and at low HP with no food the low-HP guard neither fails the run nor rests in place, as for `travel` with `flee`. Death still ends the run.',
+                'The interaction is the way out of danger (a ladder up from a dungeon with nothing left to eat, a cell door beside an NPC): the run may start while the bot is attacked, and at low HP with no food the low-HP guard neither fails the run nor rests in place, as for `travel` with `flee`; `wilderness` then needs no food to start. Death still ends the run.',
             ),
         minFood: z
             .number()
@@ -303,7 +303,8 @@ export default defineTask({
             return `/${option}/ could send a destructive option (${DESTRUCTIVE_ITEM_OPTIONS.join(', ')}) on an item; use the drop task for dropping`;
         if (rx && target === 'npc' && rx.test(ATTACK_OPTION)) return 'attacking is the combat task, not interact';
         if (use && !heldItem(ctx)) return missingItem(use.item, name);
-        if (!wilderness) return null;
+        // An `escape` is the way out: with no food left it must still start.
+        if (!wilderness || ctx.params.escape) return null;
         return wildernessFoodRefusal(foodCount(ctx.state()), minFood, 'a Wilderness trip');
     },
 

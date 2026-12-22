@@ -546,6 +546,20 @@ describe('travel: wilderness opt-in', () => {
         expect(r.result.reason).toBe('preflight: a Wilderness trip needs 3 food (minFood), bot has 2');
     });
 
+    test('a flee from inside the Wilderness starts with no food; from outside it is refused', async () => {
+        const inside = await simulate(travel, {
+            params: { to: { x: 3000, z: 3500 }, wilderness: true, flee: true },
+            timeline: wild(3600).series(1),
+            react: walking(),
+        });
+        expect(inside.result.reason).not.toContain('food');
+        const outside = await simulate(travel, {
+            params: { to: DOOR, wilderness: true, flee: true },
+            timeline: edge.series(1),
+        });
+        expect(outside.result.reason).toContain('food');
+    });
+
     test('minFood 0 is clamped to one food: a foodless bot is refused, one with a bite starts', async () => {
         const none = await simulate(travel, {
             params: { to: DOOR, wilderness: true, minFood: 0 },

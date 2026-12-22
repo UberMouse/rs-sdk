@@ -151,9 +151,10 @@ describe('lost-city out by the Magic door', () => {
         expect(phase(lostCity, 'wild-out').params).toMatchObject({
             flee: true,
             wilderness: true,
-            minFood: 1,
             to: { x: 3202, z: 3171 },
         });
+        // the door is the only way out of the dungeon: no food may be left
+        expect(phase(lostCity, 'magic-door').params).toMatchObject({ wilderness: true, escape: true });
         expect(pick(carved({ x: 3250, z: 3519, inv: ['Knife', 'Dramen staff', 'Shark'] }))).toBe('wear-staff');
     });
 });
