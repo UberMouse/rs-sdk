@@ -51,13 +51,13 @@ export function targetLabel(p: CombatParams): string {
     return range ? `${p.target} (${range})` : p.target;
 }
 
-/** `visible` mode only (Wilderness coordinates apply on the surface, hence `level === 0`): the point is on the surface within WILDERNESS_MARGIN of the Wilderness, where the bot must not go. */
-const nearWilderness = (state: BotWorldState, p: CombatParams, at: { x: number; z: number }) =>
-    p.targetRange === 'visible' && state.player?.level === 0 && squareReachesWilderness(at.x, at.z, WILDERNESS_MARGIN);
+/** The point is on the surface within WILDERNESS_MARGIN of the Wilderness (its coordinates apply on the surface, hence `level === 0`). */
+const nearWilderness = (state: BotWorldState, at: { x: number; z: number }) =>
+    state.player?.level === 0 && squareReachesWilderness(at.x, at.z, WILDERNESS_MARGIN);
 
 /** A target or loot at `at` is allowed by the range mode: inside the area, or (visible) anywhere safe in view. */
 export const inRange = (state: BotWorldState, p: CombatParams, at: { x: number; z: number }) =>
-    p.targetRange === 'visible' ? !nearWilderness(state, p, at) : inArea(p.area, at);
+    p.targetRange === 'visible' ? !nearWilderness(state, at) : inArea(p.area, at);
 
 /** The NPC is listed at 0 HP. */
 export const npcDead = (n: NearbyNpc) => n.hp === 0 || n.healthPercent === 0;
@@ -99,8 +99,8 @@ export function outsideTarget(state: BotWorldState, p: CombatParams): Sighting |
  * The NPC taken to be already attacking the bot: the nearest one facing a player, however far, as a ranged attacker
  * stands off and a melee one is left behind while the bot walks. The server's single combat forces the bot onto an
  * NPC ("I'm already under attack!") only once that NPC has hit it; a farther one merely facing the bot is a guess.
- * Such a one (beyond ATTACKER_REACH) is not taken inside the margin of the Wilderness that `inRange` keeps the bot
- * out of. This is the one place the attacker is chosen.
+ * Such a one (beyond ATTACKER_REACH) is not taken in or within the margin of the surface Wilderness, in either
+ * `targetRange` mode, unless the run is `wilderness`. This is the one place the attacker is chosen.
  */
 export function attackingTarget(state: BotWorldState, p: CombatParams): NearbyNpc | undefined {
     // Facing a player does not say which player; a recent hit on the bot can, and so can having no listed player
@@ -119,7 +119,7 @@ export function attackingTarget(state: BotWorldState, p: CombatParams): NearbyNp
         n =>
             !npcDead(n) &&
             !othersFight(n) &&
-            !(n.distance > ATTACKER_REACH && nearWilderness(state, p, n)) &&
+            !(n.distance > ATTACKER_REACH && !p.wilderness && nearWilderness(state, n)) &&
             (p.fightBack || matches(n, p)) &&
             n.reachable !== false &&
             n.combatLevel <= limit &&

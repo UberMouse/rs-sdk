@@ -48,7 +48,11 @@ describe('attackingTarget', () => {
 
     // The Wilderness starts at z 3520 here; the margin reaches 3 tiles south of it.
     const edge = { x: 3100, z: 3510 };
-    const visible = params({ food: ['Shark'], targetRange: 'visible' });
+    const modes = {
+        visible: params({ food: ['Shark'], targetRange: 'visible' }),
+        area: params({ food: ['Shark'] }),
+        wilderness: params({ food: ['Shark'], wilderness: true }),
+    };
     const facing = (botZ: number, npcZ: number) =>
         hit(
             sharks(me.player({ at: { x: edge.x, z: botZ } }), 1).npc('Hellhound', edge.x, npcZ, {
@@ -59,11 +63,13 @@ describe('attackingTarget', () => {
             }),
         );
     test.each([
-        ['beyond reach, clear of the Wilderness margin', 3510, 3515, 4],
-        ['beyond reach, inside the margin', 3510, 3518, undefined],
-        ['within reach inside the margin', 3516, 3518, 4],
-    ])('visible mode: one %s', (_name, botZ, npcZ, index) => {
-        expect<number | undefined>(attackingTarget(facing(botZ, npcZ).build(), visible)?.index).toBe(index);
+        ['visible', 'beyond reach, clear of the Wilderness margin', 3510, 3515, 4],
+        ['visible', 'beyond reach, inside the margin', 3510, 3518, undefined],
+        ['visible', 'within reach inside the margin', 3516, 3518, 4],
+        ['area', 'beyond reach, inside the margin', 3510, 3518, undefined],
+        ['wilderness', 'beyond reach, inside the margin', 3510, 3518, 4],
+    ] as const)('%s mode: one %s', (mode, _name, botZ, npcZ, index) => {
+        expect<number | undefined>(attackingTarget(facing(botZ, npcZ).build(), modes[mode])?.index).toBe(index);
     });
 
     test('pickTarget takes the attacker over a nearer free one', () => {
