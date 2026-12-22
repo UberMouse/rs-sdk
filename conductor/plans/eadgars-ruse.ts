@@ -140,6 +140,9 @@ const ERRAND_ITEMS = [
     'Vodka',
     'Pineapple',
 ];
+const holdsJunk: Cond = v => v.state.inventory.some(i => ![...TOOLS, ...FOOD, ...ERRAND_ITEMS].includes(i.name));
+// Up to `count` held in all: the supplies bank runs again after a restart, and must not take as much again.
+const topUp = (item: string, count: number) => ({ item, count, upTo: true, fillTo: { items: [item], count } });
 const FIGHT = { skill: 'Strength', allowMaxed: true } as const;
 
 const tale = story({ south, prison, kitchen, cave, plateau }, [
@@ -167,18 +170,18 @@ const tale = story({ south, prison, kitchen, cave, plateau }, [
             {
                 keep: [...TOOLS, ...RUNES, 'Drunk parrot', 'Ranarr weed', 'Vial of water', 'Grain', 'Raw chicken'],
                 take: [
-                    { item: 'Willow logs', count: 2, upTo: true },
-                    { item: 'Coins', count: 300, upTo: true },
+                    topUp('Willow logs', 2),
+                    topUp('Coins', 300),
                     // for the pineapple, when no Drunk parrot is banked
-                    { item: 'Knife', count: 1, upTo: true },
-                    { item: 'Law rune', count: 4, upTo: true },
-                    { item: 'Air rune', count: 12, upTo: true },
-                    { item: 'Water rune', count: 4, upTo: true },
-                    { item: 'Drunk parrot', count: 1, upTo: true },
-                    { item: 'Ranarr weed', count: 1, upTo: true },
-                    { item: 'Vial of water', count: 1, upTo: true },
-                    { item: 'Grain', count: 10, upTo: true },
-                    { item: 'Raw chicken', count: 5, upTo: true },
+                    topUp('Knife', 1),
+                    topUp('Law rune', 4),
+                    topUp('Air rune', 12),
+                    topUp('Water rune', 4),
+                    topUp('Drunk parrot', 1),
+                    topUp('Ranarr weed', 1),
+                    topUp('Vial of water', 1),
+                    topUp('Grain', 10),
+                    topUp('Raw chicken', 5),
                     ...FOOD.map(item => ({ item, count: 3, upTo: true, fillTo: { items: FOOD, count: 3 } })),
                 ],
             },
@@ -483,14 +486,14 @@ export default questSteps(ID, {
             undefined,
             {
                 keep: [...TOOLS, ...FOOD, ...ERRAND_ITEMS, 'Herb'],
-                take: [{ item: 'Ranarr weed', count: 1, upTo: true }],
+                take: [topUp('Ranarr weed', 1)],
             },
             any(
                 all(
                     isNext('druids'),
                     any(v => v.free < 4, ran('junk-herbs').none),
                 ),
-                all(isNext('wheat'), v => v.free < 4, grain.lt(10)),
+                all(isNext('wheat'), v => v.free < 4, grain.lt(10), holdsJunk),
             ),
         ),
         // A full pack takes no grain or raw chicken: the herbs are no more use by then.
@@ -498,7 +501,7 @@ export default questSteps(ID, {
             'junk-pack',
             undefined,
             { keep: [...TOOLS, ...FOOD, ...ERRAND_ITEMS], take: [] },
-            all(isNext('wheat', 'chickens'), v => v.free < 1),
+            all(isNext('wheat', 'chickens'), v => v.free < 1, holdsJunk),
             { skip: 3 },
         ),
 
