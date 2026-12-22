@@ -10,13 +10,13 @@ Status: model, 2026-12-22. No bot was run for this document; the live rates in i
 
 | Case                                   | M           | T           |
 | -------------------------------------- | ----------- | ----------- |
-| **With goutweed (main case)**          | **380,892** | **345,945** |
-| Without goutweed (fallback)            | 418,609     | 348,075     |
-| Goutweed + Snape grass and dragon scales (composed from measured parts, never run together) | 365,137 | 333,283 |
+| **With goutweed (main case)**          | **380,076** | **345,129** |
+| Without goutweed (fallback)            | 417,793     | 347,259     |
+| Goutweed + Snape grass and dragon scales (composed from measured parts, never run together) | 364,321 | 332,467 |
 
-- **342,000 is not beaten.** M is 38.9k over. T is 3.9k over, and T's Slayer rate is not measured.
-- The target is real time. conductor5 ran about 11% over clean ticks outside one stall (route-342k): M with that overhead is 423k, T 384k. At 2.5% overhead the clean total must be 333.7k or less.
-- route-342k's own columns, for comparison: M 491,941, T 388,081, R 333,642. R is not solved here.
+- **342,000 is not beaten.** M is 38.1k over. T is 3.1k over, and T's Slayer rate is not measured.
+- The target is real time. conductor5 ran about 11% over clean ticks outside one stall (route-342k): M with that overhead is 422k, T 383k. At 2.5% overhead the clean total must be 333.7k or less.
+- route-342k's own columns, for comparison: M 491,125, T 387,265, R 332,826. R is not solved here.
 
 ## Measured inputs
 
@@ -37,8 +37,8 @@ Woodcutting reaches 99 before the yews (willows burned first, then maples), so t
 
 | Leg | M | T | Basis |
 | --- | --- | --- | --- |
-| Opening, Thieving 99, fish and cook 99, Agility 99 | 34,338 | 34,026 | M5, with the melee-40 fix measured on conductor4w6 |
-| XP quests and unlocks (route-342k rows 9-14, 16, 18, 19, 21-23) | 31,531 | 31,531 | M5; Imp Catcher at its clean run, 3,140 |
+| Opening, Thieving 99, fish and cook 99, Agility 99 | 33,240 | 32,928 | M5, with the melee-40 fix measured on conductor4w6; Thieving 99 inferred ([Leg corrections](#leg-corrections-2026-12-22)) |
+| XP quests and unlocks (route-342k rows 9-14, 16, 18, 19, 21-23) | 31,813 | 31,813 | M5, with the walk out of the Wilderness course (282); Imp Catcher at its clean run, 3,140 |
 | Death Plateau, Troll Stronghold, Eadgar's Ruse | 7,935 | 7,935 | 2,285 M, the rest E |
 | Food stock | 4,866 | 1,000 | M5 / E |
 | Plague City (for the Ardougne Teleport) | 2,500 | 2,500 | E |
@@ -50,7 +50,7 @@ Woodcutting reaches 99 before the yews (willows burned first, then maples), so t
 | Adamant axe errand, Entrana kit and pipe | 1,400 | 1,400 | E |
 | Two more Magic Guild visits (law price) | 1,200 | 1,200 | E |
 | Bulk vials and newts for T's druid loop | - | (2,000 without goutweed) | E |
-| **Total** | **94,614** | **90,436** | |
+| **Total** | **93,798** | **89,620** | |
 
 conductor5 legs far over their estimates:
 
@@ -64,6 +64,27 @@ conductor5 legs far over their estimates:
 | Ranged prep | 1,521 | 995 | used as measured |
 
 Under estimate on conductor5: food stock (4,866 against 9,000), nature runes (332 against 897), Dusty key (751 against 1,200), Dragon longsword (1,189 against 1,500).
+
+## Leg corrections (2026-12-22)
+
+Source: the fresh account c5fresh (50 ms ticks) against conductor5 (200 ms). Totals on this page include these; the solver was not rerun, because both rows sit in the fixed block and simply add.
+
+| Route total: M, goutweed potions, Slayer 100k/gh | Ticks | Basis |
+| --- | --- | --- |
+| Before | 336,484 | |
+| Walk out of the Wilderness course after Agility 99, missing from the route | +282 | measured at 200 ms, conductor5 |
+| thieving99 with pickpocket on the success message (7,148 → 6,050) | −1,098 | inferred: about 1,200 successes a tick cheaper each (1ddb5a93b), plus about 100 for a fresh account's lower start level; no full leg has run on the new code |
+| **Total** | **335,668** | **6,332 under 342,000 (1.9% for all overhead)** |
+| Herblore at 18.7 XP a tick instead of 22.0 | +4,758 | provisional, until PotionReview's live run; 18.7 is PotionPlan's steady estimate |
+| **Total at 18.7** | **340,426** | **1,574 under 342,000 (0.5%)** |
+
+The Herblore line: the block with potions is 44,527 − 17,567 = 26,960 ticks at 22.0 XP a tick, so at 18.7 it is 26,960 × 22.0 / 18.7 = 31,718, or +4,758.
+
+The other legs c5fresh ran over keep their conductor5 rows, which were already measured at 200 ms: restless-ghost 869, priest-in-peril 3,114, jungle-potion 1,119, murder-mystery 1,093, agility-99 11,029, tools-food 2,870 (M) / 2,558 (T). crafting80 (6,322) and cs-shark (4,200) also stay: c5fresh's 8,026 and 4,051 are 50 ms runs, one each.
+
+Not counted: a third essence trip in Priest in Peril. A pack with 25 free slots takes 50 essence in two trips, against 23-24 a trip in both runs, for about −600 (inferred, not built).
+
+**200 against 400 ms:** the rows above are 200 ms or faster. [tick-transfer.md](tick-transfer.md) has one 100 against 400 ms pair, where Knight pickpocketing made 18% less XP a tick at 400 ms. TickTest's 200 against 400 ms result: **pending**, not priced here.
 
 ## Variable blocks
 
@@ -130,7 +151,7 @@ The solver enforces totals, coins, strings, herb counts and the Fletching 55 and
 
 ## Gaps to 342,000, largest first
 
-M with goutweed: 38.9k over clean, 47.2k over at 2.5% overhead. "Alone" means this item closes the 38.9k with everything else as in M.
+M with goutweed: 38.1k over clean, 46.4k over at 2.5% overhead. "Alone" means this item closes the gap with everything else as in M. The break-even rates in this table were solved before the [leg corrections](#leg-corrections-2026-12-22) (−816) and are slightly stricter than needed.
 
 | # | Gap (ticks at stake) | Number it must reach | Being worked on |
 | --- | --- | --- | --- |
@@ -145,13 +166,13 @@ M with goutweed: 38.9k over clean, 47.2k over at 2.5% overhead. "Alone" means th
 | 9 | **Glass** (10.6k) | 71 XP/tick is −0.9k; 45 is +4.6k | YewGlass |
 | 10 | **400 ms** (in no total) | the knight pickpocket loop made 18% less XP a tick at 400 ms (`tick-transfer.md`, one run); on Thieving 99 alone that is about +1.3k | nobody |
 
-The shortest route under the line on present evidence: **Slayer at 100k/gh plus the Snape and scale potions gives M 338.3k**; a Prayer rate of 20/tick on top gives 331.8k. All three are unproven, and 338.3k leaves 1.1% for overhead.
+The shortest route under the line on present evidence: **Slayer at 100k/gh plus the Snape and scale potions gives M 337.5k**; a Prayer rate of 20/tick on top gives 331.0k. All three are unproven, and 337.5k leaves 1.3% for overhead.
 
 ## Live results
 
 ### Potions on the goutweed herbs: PASS (2026-12-22, conductor4w1, instance 2, 200 ms ticks)
 
-Snape grass and dragon scale potions save **17.6k ticks on M** (380,892 → 363,325; with Slayer at 100k/gh 354,050 → 336,484) and 14.4k on T (345,945 → 331,503), with the measured costs below put into `solve2.py` (the model's 55 and 24 ticks a potion gave 15.8k). The goutweed loop needs 481 herbs instead of 951. The legs were measured apart, not as one plan.
+Snape grass and dragon scale potions save **17.6k ticks on M** (380,076 → 362,509; with Slayer at 100k/gh 353,234 → 335,668) and 14.4k on T (345,129 → 330,687), with the measured costs below put into `solve2.py` (the model's 55 and 24 ticks a potion gave 15.8k). The goutweed loop needs 481 herbs instead of 951. The legs were measured apart, not as one plan.
 
 | Leg | Measured | Spread |
 | --- | --- | --- |
@@ -275,7 +296,7 @@ The master walks its list in order and each allowed row rolls 1/weight (`slayer_
 ## What a skeptic would attack
 
 - **No route has been run end to end.** The blocks come from different accounts, saves and tick lengths (100-210 ms), and several from one run.
-- **M's Slayer rate is out of date (2026-12-21, after b52acae2b).** conductor4 made 86.6k/gh over all its recorded ticks (Slayer 71-97), and the model in [slayer-rate.md](slayer-rate.md) gives about 94k/gh with the flick fix and 100k/gh with super potions. At 100k/gh the Slayer row falls from 116.7k to 89.9k ticks, which puts M near 354k. With the Snape and scale potions as measured (Live results) M is 336.5k, 5.5k under the line before any overhead; conductor5 ran about 11% over its clean ticks, so the paper margin is not a forecast. That is modelled: the potion gain is one pair of hellhound runs, no whole plan has run on the new code, and nothing below Slayer 71 is recorded. Nothing found supports 115.5k/gh, so Slayer alone does not beat 342,000; it needs the Snape and scale potions as well. M's tables are not re-solved yet.
+- **M's Slayer rate is out of date (2026-12-21, after b52acae2b).** conductor4 made 86.6k/gh over all its recorded ticks (Slayer 71-97), and the model in [slayer-rate.md](slayer-rate.md) gives about 94k/gh with the flick fix and 100k/gh with super potions. At 100k/gh the Slayer row falls from 116.7k to 89.9k ticks, which puts M near 353k. With the Snape and scale potions as measured (Live results) M is 335.7k, 6.3k under the line before any overhead; conductor5 ran about 11% over its clean ticks, so the paper margin is not a forecast. That is modelled: the potion gain is one pair of hellhound runs, no whole plan has run on the new code, and nothing below Slayer 71 is recorded. Nothing found supports 115.5k/gh, so Slayer alone does not beat 342,000; it needs the Snape and scale potions as well. M's tables are not re-solved yet.
 - **Slayer's 77k/gh is from conductor4 at combat 99.** Here the melee 99s are not finished when Slayer starts, which makes it slower; the flick fix and potions make it faster. Neither is in M.
 - **T is not a forecast.** Its 100k/gh Slayer and druid rates are wishes, and its 3.9k gap rests on them.
 - **Goutweed's XP per herb assumes every guam, irit and harralander gets its potion.** The chocolate supply is priced, not run; at 60 ticks a potion M loses 2.8k. Guards that punish one late tick have not met 400 ms or network jitter.

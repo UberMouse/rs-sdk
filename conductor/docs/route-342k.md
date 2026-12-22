@@ -10,9 +10,9 @@ Status: design, 2026-12-22. Nothing here was run for this document. Units: **tic
 
 | | Clean ticks (no failures or idle) | Meaning |
 |---|---|---|
-| **M**: measured methods, today's route order | **492k** | 1.44x the record before any overhead. Matches speedrun-route's 507k and the method review's 440-455k after its levers. |
-| **T**: M plus the ranked changes in section 3 at the rates I consider reachable | **388k** | 1.13x the record clean. At conductor5's real overhead (about 11% outside the imp stall: Part II clock 154.3k vs 114.2k clean) it is about 431k. |
-| **R**: the 342k route | **333.6k** | Leaves 8.4k ticks (2.5%) for every failure, idle gap and relaunch together. Each R rate is unmeasured. |
+| **M**: measured methods, today's route order | **491k** | 1.44x the record before any overhead. Matches speedrun-route's 507k and the method review's 440-455k after its levers. |
+| **T**: M plus the ranked changes in section 3 at the rates I consider reachable | **387k** | 1.13x the record clean. At conductor5's real overhead (about 11% outside the imp stall: Part II clock 154.3k vs 114.2k clean) it is about 431k. |
+| **R**: the 342k route | **332.8k** | Leaves 9.2k ticks (2.8%) for every failure, idle gap and relaunch together. Each R rate is unmeasured. |
 
 **342k cannot be beaten with what we have plus the cheap changes.** It needs all of these together:
 - Slayer at 125k/gh. Measured is 77k/gh whole-plan, at `roadmap.md:15`.
@@ -25,7 +25,7 @@ conductor5 itself cannot get there either. It ended Part II at about 154.3k rout
 
 ## 1. Tick budget, fresh account to max
 
-Basis key: **M5** = measured on conductor5 (journal line). **M4** = measured on conductor4 (log). **w6** = measured on worker conductor4w6. **est** = speedrun-route estimate. **model** = computed from server data or a floor, unproven.
+Basis key: **M5** = measured on conductor5 (journal line). **M4** = measured on conductor4 (log). **w6** = measured on worker conductor4w6. conductor5's Part I and II legs ran at 200 ms ticks. Never take a leg's ticks from a 50 ms run (`learnings/local-server.md`). **est** = speedrun-route estimate. **model** = computed from server data or a floor, unproven.
 
 ### Part I: opening and gathering 99s
 
@@ -35,16 +35,16 @@ Basis key: **M5** = measured on conductor5 (journal line). **M4** = measured on 
 | 2 | thieving-40 + coin top-up | Thieving 40, 700 gp | 1,440 | 1,440 | 1,440 | M5 :345 (1,046) + w6 394 |
 | 3 | melee40 (Steel scimitar) | Att/Def 40 | 1,190 | 1,190 | 1,190 | w6 (conductor5 ran 2,954 on Mithril, :348-349) |
 | 4 | tools-food | Fish 67, Cook 70 | 2,870 | 2,558 | 2,558 | M5 :351; w6 2,558 |
-| 5 | thieving99 | Thieving 99, +60k gp | 7,148 | 7,148 | 7,148 | M5 :355 |
+| 5 | thieving99 | Thieving 99, +60k gp | 6,050 | 6,050 | 6,050 | inferred: M5 :355 (7,148 at 200 ms) less about 1,200 for the pickpocket-on-message change (1ddb5a93b, one tick a success), plus about 100 for a fresh account's lower start level |
 | 6-7 | cs-swordfish + cs-shark | Fishing 99, Cooking 99, banked fish | 9,677 | 9,677 | 9,677 | M5 :365, :367 |
 | 8 | agility-99 | Agility 99 | 11,029 | 11,029 | 11,029 | M5 :380 |
-| | **Subtotal** | | **34,338** | **34,026** | **34,026** | |
+| | **Subtotal** | | **33,240** | **32,928** | **32,928** | |
 
 ### Part II: unlock quests, XP lumps, Crafting, Fletching, Woodcutting/Firemaking
 
 | # | Leg | Delivers | M | T | R | Basis |
 |---|---|---|---|---|---|---|
-| 9 | rune-mysteries | RC unlock | 1,015 | 1,015 | 1,015 | M5 :386 |
+| 9 | leave the Wilderness course + rune-mysteries | RC unlock | 1,297 | 1,297 | 1,297 | M5 :386 at 200 ms: walk from the course to Edgeville 282, quest 1,015 |
 | 10 | restless-ghost | Prayer +28k | 869 | 869 | 869 | M5 :391 |
 | 11 | priest-kit + priest-in-peril | Prayer +35k, Morytania | 3,114 | 3,114 | 3,114 | M5 :392, :399 |
 | 12 | druidic-ritual | Herblore +6k | 1,784 | 1,784 | 1,784 | M5 :403 |
@@ -61,7 +61,7 @@ Basis key: **M5** = measured on conductor5 (journal line). **M4** = measured on 
 | 23 | knife-prep + lost-city-law-rune + lost-city | Zanaris, Dragon longsword access | 3,219 | 3,219 | 3,219 | M5 :503-511 |
 | 24 | flax-gnome-spin; R adds blue d'hide bodies (row 40) | Crafting 99 | 15,719 | 15,719 | 9,300 | M5 :524 (605k at 38.5 XP/tick); R is a model |
 | 25 | fletch-99 | Fletching 99 (+870k Woodcutting wasted) | 13,722 | 13,722 | 13,722 | M5 :537 |
-| | **Subtotal** | | **79,822** | **77,874** | **68,835** | |
+| | **Subtotal** | | **80,104** | **78,156** | **69,117** | |
 
 ### Part III: coins and kit
 
@@ -110,9 +110,9 @@ Basis key: **M5** = measured on conductor5 (journal line). **M4** = measured on 
 
 | | M | T | R |
 |---|---|---|---|
-| Clean ticks | **491,941** | **388,081** | **333,642** |
-| Plus 11% overhead (conductor5 minus the stall) | 546k | 431k | 370k |
-| Plus 2.5% overhead | 504k | 398k | **342.0k** |
+| Clean ticks | **491,125** | **387,265** | **332,826** |
+| Plus 11% overhead (conductor5 minus the stall) | 545k | 430k | 369k |
+| Plus 2.5% overhead | 503k | 397k | **341.1k** |
 
 ### Per skill in R (where the ticks go)
 
@@ -128,7 +128,7 @@ Basis key: **M5** = measured on conductor5 (journal line). **M4** = measured on 
 | Agility | 11.0k |
 | Prayer top-up | 10.5k |
 | Woodcutting + Firemaking | 10.0k |
-| Thieving + coins | 15.9k |
+| Thieving + coins | 14.8k |
 | Magic + Smithing | 6.2k (+ KS/EW lumps 4.8k) |
 
 ## 2. XP overlaps to exploit, and what each saves
@@ -187,7 +187,7 @@ Basis key: **M5** = measured on conductor5 (journal line). **M4** = measured on 
 
 ## 5. Verdict and the first 3 things to build
 
-- **Can 342k be beaten with what we have plus the top-ranked changes? No.** T is 388k clean, about 400-430k real, which is 1.17-1.26x the record.
+- **Can 342k be beaten with what we have plus the top-ranked changes? No.** T is 387k clean, about 400-430k real, which is 1.17-1.26x the record.
 - 342k needs the R column: Slayer 125k/gh, Herblore 140k/gh, adult blue dragons for Prayer plus hides for Crafting, RC 160k/gh, and overhead at or under 2.5%. Each is 1.2-2.1x a measured rate, and none is proven.
 - The honest first goal is T on a fresh account, about 1.15x the record. Push toward R only once the shadow overhead fix (rank 0) has shown 5% or less over a whole part.
 
