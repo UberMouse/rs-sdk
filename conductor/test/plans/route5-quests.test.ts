@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import type { PlanView } from '../../lib/plan';
 import ewPrep from '../../plans/ew-prep';
 import knightsSword from '../../plans/knights-sword';
+import merlinsPrep from '../../plans/merlins-prep';
 import ksPrep from '../../plans/ks-prep';
 
 const labels = (p: { kit?: { item: string | RegExp; label?: string }[] }) =>
@@ -23,6 +24,15 @@ const view = (inv: Record<string, number>, level = 42): PlanView =>
 
 const fires = (v: PlanView) => ewPrep.phases.filter(p => p.when?.(v)).map(p => p.name);
 
+/** The ks-prep phase that runs with this pack. */
+const first = (inv: Record<string, number>) => ksPrep.phases.find(p => p.when?.(view(inv)))?.name;
+/** What each dough phase that would run with this pack mixes the flour with. */
+const dough = (inv: Record<string, number>) =>
+    ksPrep.phases
+        .filter(p => p.name?.startsWith('make-dough'))
+        .filter(p => p.when?.(view({ 'Pot of flour': 1, 'Pie dish': 1, ...inv })))
+        .map(p => (p.params as { combine: { on: string } }).combine.on);
+
 describe('route 5 quest plans: kits', () => {
     test('ks-prep takes a pickaxe, coins and sharks', () => {
         expect(labels(ksPrep)).toEqual(['pickaxe', 'Coins', 'Shark or Swordfish']);
@@ -32,6 +42,27 @@ describe('route 5 quest plans: kits', () => {
         expect(ksPrep.phases.filter(p => p.when?.(far)).map(p => p.name)).toContain('to-mine');
         Object.assign(far.state.player ?? {}, { worldX: 2980, worldZ: 3245 });
         expect(ksPrep.phases.filter(p => p.when?.(far)).map(p => p.name)).not.toContain('to-mine');
+    });
+    test('ks-prep started again mid-way buys no second bucket and jug, and mines no second clay', () => {
+        expect(first({})).toBe('shop-containers');
+        expect(first({ Bucket: 1, Jug: 1 })).toBe('mine-clay');
+        expect(first({ Bucket: 1, Jug: 1, Clay: 1 })).toBe('fill-bucket');
+        expect(first({ 'Bucket of water': 1, 'Jug of water': 1, Clay: 1 })).toBe('mine-iron');
+        const baking = { Bucket: 1, 'Iron bar': 4, 'Pot of flour': 1, Redberries: 1 };
+        expect(first({ ...baking, 'Jug of water': 1, 'Pie dish': 1 })).toBe('make-dough');
+        expect(first({ ...baking, Jug: 1, 'Pie shell': 1 })).toBe('combine-berries');
+    });
+    test('ks-prep makes the dough with either water, and with both held', () => {
+        expect(dough({ 'Jug of water': 1 })).toEqual(['^Jug of water$']);
+        expect(dough({ 'Bucket of water': 1 })).toEqual(['^Bucket of water$']);
+        expect(dough({ 'Jug of water': 2, 'Bucket of water': 1 })).toEqual(['^Jug of water$']);
+        expect(dough({})).toEqual([]);
+    });
+    test('merlins-prep started again tops the food up to 12, so the bread has room', () => {
+        const bank = merlinsPrep.phases.find(p => p.name === 'bank-prep')!.params as {
+            withdraw: { item: string; count: number; fillTo?: { items: string[]; count: number } }[];
+        };
+        expect(bank.withdraw.find(w => w.item === 'Swordfish')!.fillTo).toEqual({ items: ['Swordfish'], count: 12 });
     });
     test('knights-sword takes a pickaxe and sharks', () => {
         expect(labels(knightsSword)).toEqual(['pickaxe', 'Shark or Swordfish']);

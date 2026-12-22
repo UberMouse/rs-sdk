@@ -35,7 +35,8 @@ export default definePlan({
                     { item: 'Bucket', count: 1, upTo: true },
                     { item: 'Tinderbox', count: 1, upTo: true },
                     { item: 'Bread', count: 1, upTo: true },
-                    { item: 'Swordfish', count: 12, upTo: true },
+                    // up to 12, not 12 more: a prep started again would fill the pack and have no room for the bread
+                    { item: 'Swordfish', count: 12, upTo: true, fillTo: { items: ['Swordfish'], count: 12 } },
                     // for whatever of bread, tinderbox and bucket the bank has none of
                     { item: 'Coins', count: 30, upTo: true },
                 ],

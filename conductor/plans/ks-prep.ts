@@ -23,6 +23,11 @@ const atMine = (v: PlanView) => nearSpot(v, MINE, MINE.radius + 30, 0);
 const ORES = 9;
 const L15 = (v: PlanView) => v.level('Smithing') >= 15;
 const water = (v: PlanView) => v.inv(/^(bucket|jug) of water$/i);
+/** Bucket and Jug, empty or full: one softens the clay, the other wets the dough. Read from the pack, as a restart is. */
+const CONTAINERS = 2;
+const containers = (v: PlanView) => v.inv(/^(bucket|jug)( of water)?$/i);
+/** The dish the clay is for is made, or already part of the pie. */
+const dished = (v: PlanView) => v.inv(/^(unfired pie dish|pie dish|pie shell|uncooked berry pie|redberry pie)$/i) > 0;
 const clay = (v: PlanView) => v.inv(/^(soft )?clay$/i);
 
 export default definePlan({
@@ -57,10 +62,17 @@ export default definePlan({
             v => v.inv('Pie dish') > 0 && v.inv('Pastry dough') > 0,
         ),
         // The dough combine opens a menu (bread/pastry/pizza/pitta): pick pastry.
-        combine(
-            'make-dough',
-            { use: '^Pot of flour$', on: '^(Bucket|Jug) of water$', choice: '^Pastry dough' },
-            v => v.inv('Pot of flour') > 0 && water(v) > 0 && v.inv('Pie dish') > 0,
+        ...['Jug of water', 'Bucket of water'].map((full, i, all) =>
+            // One name each: the task refuses a pattern that fits two different items, and both can be left.
+            combine(
+                i ? 'make-dough-bucket' : 'make-dough',
+                { use: '^Pot of flour$', on: `^${full}$`, choice: '^Pastry dough' },
+                v =>
+                    v.inv('Pot of flour') > 0 &&
+                    v.inv('Pie dish') > 0 &&
+                    v.inv(full) > 0 &&
+                    all.slice(0, i).every(o => v.inv(o) === 0),
+            ),
         ),
         phase(
             crafting,
@@ -104,7 +116,7 @@ export default definePlan({
             'Shop keeper',
             { x: 2947, z: 3217 },
             one('Bucket', 'Jug'),
-            v => L15(v) && v.runs('shop-containers') === 0,
+            v => L15(v) && containers(v) < CONTAINERS,
         ),
         phase(
             fill,
@@ -121,7 +133,7 @@ export default definePlan({
             { rock: 'clay', onFull: 'stop', area: MINE },
             {
                 name: 'mine-clay',
-                when: v => L15(v) && v.runs('shop-containers') > 0 && clay(v) === 0 && v.runs('mine-clay') === 0,
+                when: v => L15(v) && containers(v) >= CONTAINERS && clay(v) === 0 && !dished(v),
                 until: v => clay(v) >= 1,
             },
         ),
