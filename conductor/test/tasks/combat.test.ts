@@ -85,6 +85,30 @@ const healing =
         };
     };
 
+/** Chicken 5 fought from tick 2 and at 0 HP from tick 6, still the client's target until tick 9; chicken 6 stands by. */
+const besideDying = (after: (w: World, i: number) => World) =>
+    base.series(30, (w, i) => {
+        const next = w.npc('Chicken', COOP.x + 4, COOP.z, { index: 6, options: ['Attack'] });
+        if (i < 2) return chickenAt(next);
+        if (i < 6) return chickenAt(next).fighting(CHICKEN);
+        const hit = next.skill('Attack', 1, 25);
+        return after(i < 9 ? chickenAt(hit, COOP.x + 1, COOP.z, { hp: 0, maxHp: 3 }).fighting(CHICKEN) : hit, i);
+    });
+/** Every attack a run sends, as [NPC index, tick since the start]. */
+const attacksSent = async (params: object, timeline: BotWorldState[]) => {
+    const sent: [number, number][] = [];
+    const t0 = timeline[0]!.tick;
+    await simulate(combat, {
+        params: { ...PARAMS, ...params },
+        timeline,
+        react: (a, state) => {
+            if (a.type === 'interactNpc') sent.push([a.npcIndex, state.tick - t0]);
+            return undefined;
+        },
+    });
+    return sent;
+};
+
 describe('combat: fighting', () => {
     test('sends the published Attack op even when it sits at index 5 (the Chompy bird)', async () => {
         // Ops 1-4 unset (the client publishes only the set ones, with their index): Attack is the fifth.
@@ -122,22 +146,51 @@ describe('combat: fighting', () => {
         expect(r.result.xpGained).toEqual({ Attack: 25 });
     });
 
-    test('a chicken further than two tiles is walked to first, to within two', async () => {
-        const r = await simulate(combat, {
-            params: PARAMS,
-            timeline: kill(chickenAt(base, COOP.x + 5, COOP.z)),
-            react: walking(),
-            stops: xp(25),
-        });
-        expect(r.result.reason).toBe('reached +25 Attack xp');
-        expect(r.sends).toEqual([`walk to (${COOP.x + 5}, ${COOP.z})`, ATTACK]);
+    /** An area wide enough for a chicken beyond ATTACK_BY_OP_WITHIN: one the bot walks to before it clicks. */
+    const WIDE = { ...PARAMS, area: { ...AREA, radius: 20 } };
+
+    test('a chicken in reach is clicked from where the bot stands; one further than the op walks is walked to', async () => {
+        const run = (off: number) =>
+            simulate(combat, {
+                params: WIDE,
+                timeline: kill(chickenAt(base, COOP.x + off, COOP.z), 40, 14),
+                react: walking(),
+                stops: xp(25),
+            });
+        const near = await run(5);
+        expect(near.result.reason).toBe('reached +25 Attack xp');
+        expect(near.sends).toEqual([ATTACK]);
+        const far = await run(13);
+        expect(far.result.reason).toBe('reached +25 Attack xp');
+        expect(far.sends).toEqual([`walk to (${COOP.x + 13}, ${COOP.z})`, ATTACK]);
+    });
+
+    test('the next target is clicked on the state that shows the last one at 0 HP, not when the client drops it', async () => {
+        const sent = await attacksSent(
+            { maxTicks: 12 },
+            besideDying((w, i) => (i >= 7 ? w.fighting(6) : w)),
+        );
+        expect(sent).toEqual([
+            [CHICKEN, 0],
+            [6, 6],
+        ]);
+    });
+
+    test('an attack the server refuses because the last death has not run yet is sent again', async () => {
+        const sent = await attacksSent(
+            { maxTicks: 14 },
+            besideDying((w, i) => (i >= 7 ? w.fighting(6).message("I'm already under attack!") : w)),
+        );
+        expect(sent[1]).toEqual([6, 6]);
+        expect(sent[2]?.[0]).toBe(6);
+        expect(sent[2]?.[1]).toBeLessThanOrEqual(8);
     });
 
     test('an NPC that turns on the bot during the walk is the one attacked', async () => {
-        const far = chickenAt(base, COOP.x + 5, COOP.z);
+        const far = chickenAt(base, COOP.x + 13, COOP.z);
         const turned = far.npc('Chicken', COOP.x + 3, COOP.z, { index: 6, options: ['Attack'], attacking: true });
         const r = await simulate(combat, {
-            params: PARAMS,
+            params: WIDE,
             timeline: far.series(20, (w, i) => {
                 const t = turned.player({ inCombat: true, lastDamageTick: 1 });
                 if (i >= 10) return t.fighting(false).skill('Attack', 1, 25);
@@ -146,17 +199,17 @@ describe('combat: fighting', () => {
             react: walking(),
             stops: xp(25),
         });
-        expect(r.sends[0]).toBe(`walk to (${COOP.x + 5}, ${COOP.z})`);
+        expect(r.sends[0]).toBe(`walk to (${COOP.x + 13}, ${COOP.z})`);
         expect(attacked(r)[0]).toBe(6);
     });
 
     test('a failed walk is a failed attack, with upstream wording', async () => {
         const r = await simulate(combat, {
-            params: PARAMS,
-            timeline: chickenAt(base, COOP.x + 5, COOP.z).series(1),
+            params: WIDE,
+            timeline: chickenAt(base, COOP.x + 13, COOP.z).series(1),
             pathfinder: noRoute,
         });
-        const walk = `Cannot reach Chicken: No path to (${COOP.x + 5}, ${COOP.z}) from (${COOP.x}, ${COOP.z}): no path`;
+        const walk = `Cannot reach Chicken: No path to (${COOP.x + 13}, ${COOP.z}) from (${COOP.x}, ${COOP.z}): no path`;
         expect(r.result.reason).toBe(`fight: 6 attacks in a row failed (last: ${walk})`);
         expect(r.sends).toEqual([]);
         expect(logged(r)).toEqual(Array<string>(6).fill(`attack Chicken failed: ${walk}`));
@@ -1121,7 +1174,7 @@ describe('combat: targetRange visible', () => {
             stops: xp(25),
         });
         expect(seen.result.reason).toBe('reached +25 Attack xp');
-        expect(seen.sends).toEqual([`walk to (${COOP.x + 12}, ${COOP.z})`, ATTACK]);
+        expect(seen.sends).toEqual([ATTACK]);
         const ignored = await simulate(combat, { params: PARAMS, timeline: outside.series(1) });
         expect(ignored.result.reason).toBe('fight: no free reachable Chicken in the area');
         expect(ignored.sends).toEqual([]);
@@ -2272,19 +2325,14 @@ describe('combat: prayers', () => {
         expect(r.driver.state().prayers.activePrayers[MELEE]).toBe(false);
     });
 
-    test('a far target gets the prayer before the walk and the attack, so the first hit lands protected', async () => {
+    test('a far target gets the prayer before the attack that walks to it, so the first hit lands protected', async () => {
         const r = await simulate(combat, {
             params,
             timeline: tab(kill(chickenAt(base, COOP.x + 5, COOP.z), 30, 10)),
             react: walking(prayerReact),
             stops: xp(25),
         });
-        expect(r.sends).toEqual([
-            'Protect from Melee on',
-            `walk to (${COOP.x + 5}, ${COOP.z})`,
-            ATTACK,
-            'Protect from Melee off',
-        ]);
+        expect(r.sends).toEqual(['Protect from Melee on', ATTACK, 'Protect from Melee off']);
     });
 
     test('keepPrayersOn leaves the prayer on when the run ends', async () => {
@@ -3297,8 +3345,8 @@ describe('combat: the underground Wilderness opt-in', () => {
             ),
             react: walking(consume),
         });
-        // It walks to the caster (6 tiles off), not the free druid beside it.
-        expect(r.sends[0]).toBe('walk to (3116, 9934)');
+        // The caster (6 tiles off), not the free druid beside it.
+        expect(attacked(r)[0]).toBe(21);
     });
 
     test('with it a fight with no XP for 40 ticks (a druid casting across a rock) steps back to the area centre', async () => {

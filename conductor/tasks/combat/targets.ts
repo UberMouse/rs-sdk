@@ -14,7 +14,21 @@ import { type CombatParams, type Ctx, FINISH_COOLDOWN_TICKS, finisherFor, NO_FOO
  * kill (the combat timer, with `targetIndex` already -1): waiting for it to clear idles through the ticks the
  * next attack could use, and holds loot back. The target is what the next step needs.
  */
-export const fighting = (s: BotWorldState) => !!s.player?.combat.inCombat && s.player.combat.targetIndex >= 0;
+export const fighting = (s: BotWorldState) =>
+    !!s.player?.combat.inCombat && s.player.combat.targetIndex >= 0 && !targetDead(s);
+
+/**
+ * The NPC the bot targets shows 0 HP: the fight is over, though the client keeps the dead target 1 to 3 ticks more. The
+ * server drops its single-combat lock (`%lastcombat = null`, npc_death.rs2) on the tick after, before it runs the
+ * players, so an attack sent on this state is mostly taken; one that comes too early is sent again (`attackLost`).
+ * A `finisher` monster at 0 HP is not dead: it heals 1 HP and waits for its item (rockslug.rs2, gargoyle.rs2).
+ */
+const targetDead = (s: BotWorldState) => {
+    const c = s.player!.combat;
+    if (c.targetType !== 'npc') return false;
+    const npc = s.nearbyNpcs.find(n => n.index === c.targetIndex);
+    return npc?.hp === 0 && !finisherFor(npc.name);
+};
 
 /** Nothing is fighting the bot and it is fighting nothing: the moment to loot or to end for a full pack. */
 export const nothingFighting = (ctx: Ctx) => !fighting(ctx.state()) && attackers(ctx.state()).length === 0;
@@ -70,7 +84,7 @@ export const targetEnded = (state: BotWorldState, e: { index: number; name: stri
 
 /** A matching NPC that is free, attackable and of a level the task wants, whether or not there is a route to it. */
 const wantedFree = (n: BotWorldState['nearbyNpcs'][number], p: CombatParams) =>
-    matches(n, p) && !n.inCombat && levelWanted(n, p) && n.options.some(o => ATTACK_OPTION.test(o));
+    matches(n, p) && !n.inCombat && !npcDead(n) && levelWanted(n, p) && n.options.some(o => ATTACK_OPTION.test(o));
 
 /** A matching NPC the bot may attack now, wherever it stands: free and reachable. */
 const freeTarget = (n: BotWorldState['nearbyNpcs'][number], p: CombatParams) =>

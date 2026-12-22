@@ -56,7 +56,6 @@ import {
     Params,
     PRAYER_FAILS,
     SILENT,
-    SLAYER_TASK_COMPLETE,
     STALL_TICKS,
     STEP_TIMEOUT_MS,
     STYLE_FAILS,
@@ -113,6 +112,9 @@ import {
     setFightTarget,
     settleKill,
     styleFor,
+    taskCompleted,
+    taskOver,
+    attackLost,
     UNLOCK_PAGE_TICKS,
     waitForKill,
     walkAndAttack,
@@ -193,10 +195,6 @@ function* takeLoot(ctx: Ctx, item: GroundItem): Op<Outcome> {
     m.lootFailing.clear();
     lootFails.reset();
 }
-
-/** The Slayer task completion message arrived since `tick`. */
-const taskCompleted = (s: BotWorldState, tick: number) =>
-    s.gameMessages.some(m => m.tick >= tick && SLAYER_TASK_COMPLETE.test(m.text));
 
 export default defineTask({
     name: 'combat',
@@ -806,7 +804,8 @@ export default defineTask({
         {
             name: 'task-complete',
             when: ctx =>
-                ctx.params.stopOnTaskComplete && !fighting(ctx.state()) && taskCompleted(ctx.state(), ctx.startTick),
+                taskOver(ctx, ctx.state()) ||
+                (ctx.params.stopOnTaskComplete && !fighting(ctx.state()) && taskCompleted(ctx.state(), ctx.startTick)),
             run(ctx) {
                 settleKill(ctx);
                 return {
@@ -894,7 +893,7 @@ export default defineTask({
                 settleKill(ctx, state);
                 notePackFull(ctx);
                 for (const line of skippedLootLines(ctx)) yield* log(line);
-                if (fighting(state)) return yield* waitForKill(ctx);
+                if (fighting(state) && !attackLost(ctx, state)) return yield* waitForKill(ctx);
                 ctx.memory.fightStartedAtTick = null;
 
                 const chosen = yield* chooseTarget(ctx);

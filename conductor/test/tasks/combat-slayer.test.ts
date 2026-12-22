@@ -122,6 +122,16 @@ describe('combat: stopOnTaskComplete', () => {
         expect(r.sends).toEqual(['Attack Chicken']);
     });
 
+    test('with `handOver` the message ends the run though the next target is already clicked', async () => {
+        const timeline = kills(1, base, (w, i) => (i >= 6 ? chickenAt(w).fighting(CHICKEN).message(COMPLETE) : w));
+        const r = await simulate(combat, {
+            params: { ...PARAMS, stopOnTaskComplete: true, handOver: true },
+            timeline,
+        });
+        expect(r.result.code).toBe('task-complete');
+        expect(r.sends).toEqual(['Attack Chicken']);
+    });
+
     test('a completion message from before the run does not stop it', async () => {
         const timeline = kills(1).map(s => ({
             ...s,

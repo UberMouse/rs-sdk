@@ -15,7 +15,7 @@ export const ATTACK_OPTION = /attack/i;
  * Single-way combat refusals from player_combat.rs2 ("I'm already under attack!", "Someone else is
  * fighting that."): they clear on their own, a few ticks after the other fight's last hit.
  */
-const ALREADY_FIGHTING = /already under attack|someone else is fighting|someone else is already fighting/i;
+export const ALREADY_FIGHTING = /already under attack|someone else is fighting|someone else is already fighting/i;
 
 export type AttackResult =
     | { ok: true }

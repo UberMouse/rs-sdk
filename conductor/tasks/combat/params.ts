@@ -89,6 +89,8 @@ export const AFTER_WALK_TICKS = SEND_TICKS + ATTACK_WAIT_TICKS + ATTACK_RETRY_TI
  * on the way, which the client's own pathing for the attack does not.
  */
 export const ATTACK_WALK_BEYOND = 2;
+/** A melee target with a clear route no further than this is clicked at once: within the ticks a fight with no hit stays published. */
+export const ATTACK_BY_OP_WITHIN = 12;
 const STYLE_FAIL_LIMIT = 3;
 const EQUIP_FAIL_LIMIT = 3;
 const BURY_FAIL_LIMIT = 3;

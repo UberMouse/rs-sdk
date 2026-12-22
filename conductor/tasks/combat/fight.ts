@@ -2,7 +2,8 @@
 import { type BotWorldState, type NearbyNpc } from '../../../sdk/types';
 import { approach, decideApproach, npcTarget } from '../../actions/approach';
 import { collisionPaths } from '../../actions/paths';
-import { attack, type AttackResult } from '../../actions/attack';
+import { ALREADY_FIGHTING, attack, type AttackResult } from '../../actions/attack';
+import { messageSince } from '../../actions/messages';
 import type { ReasonOf } from '../../actions/context';
 import { withoutReattack } from '../../lib/prayer-flick';
 import { walkTo } from '../../actions/walk';
@@ -12,9 +13,10 @@ import { returnToAreaStep } from '../../lib/area';
 import { attackers, isLevelUp } from '../../lib/interrupts';
 import { COMBAT_SPELLS, STAFF_RUNES } from '../../lib/spells';
 import { type Outcome, type Step } from '../../lib/task';
-import { countItems, exactName, findSkill } from '../../lib/util';
+import { countItems, exactName, findSkill, totalXp } from '../../lib/util';
 import { wantsToEat } from '../../lib/eat-step';
 import {
+    ATTACK_BY_OP_WITHIN,
     ATTACK_WALK_BEYOND,
     AFTER_WALK_TICKS,
     type CombatMemory,
@@ -31,6 +33,7 @@ import {
     NO_TARGET_LIMIT,
     NO_TARGET_WAIT_TICKS,
     NOTHING_REACHED,
+    SLAYER_TASK_COMPLETE,
     STALL_MARK_STALE_TICKS,
     STALL_TICKS,
 } from './params';
@@ -183,6 +186,8 @@ export function* waitForKill(ctx: Ctx): Op<Outcome> {
             wantsToEat(s, ctx.params) ||
             prayerChoice(s, ctx.params).kind !== 'none' ||
             !!finishDue(ctx, s) ||
+            attackLost(ctx, s) ||
+            taskOver(ctx, s) ||
             (stopOnDialog && s.dialog.isOpen),
         FIGHT_SLICE_TICKS,
     );
@@ -201,8 +206,30 @@ export function* waitForKill(ctx: Ctx): Op<Outcome> {
     // The fight's end (Sir Mordred's scripted death) reaches the bot a tick or so before the dialog it opens; an attack
     // sent in that gap closes the dialog before the plan's `talk` can answer it. Give the dialog a moment to show.
     if (stopOnDialog && !fighting(w.state) && !w.state.dialog.isOpen)
-        yield* wait('dialog after the fight', st => st.dialog.isOpen, DIALOG_LAG_TICKS);
+        yield* wait(
+            'dialog after the fight',
+            st => st.dialog.isOpen,
+            // From 0 HP on, the script's own death comes first.
+            DIALOG_LAG_TICKS + (dying && npcDead(dying) ? DROP_LAG_TICKS : 0),
+        );
 }
+
+/**
+ * The server refused the attack sent last for a fight that was still on (the last NPC's death not yet run, or another
+ * attacker), and nothing has been hit since: the client goes on showing the target, but the attack is gone.
+ */
+export function attackLost(ctx: Ctx, s: BotWorldState): boolean {
+    const sent = ctx.memory.refusals.sent;
+    return !!sent && totalXp(s) === sent.xp && messageSince(s, sent.cursor, ALREADY_FIGHTING) !== null;
+}
+
+/** The Slayer task's last kill is in and the run may leave a fight: what it has just clicked is not worth a kill. */
+export const taskOver = (ctx: Ctx, s: BotWorldState): boolean =>
+    ctx.params.stopOnTaskComplete && ctx.params.handOver && taskCompleted(s, ctx.startTick);
+
+/** The Slayer task completion message arrived since `tick`. */
+export const taskCompleted = (s: BotWorldState, tick: number) =>
+    s.gameMessages.some(m => m.tick >= tick && SLAYER_TASK_COMPLETE.test(m.text));
 
 /** Gets to an NPC the client cannot route to, when a shut door stands in the way (actions/approach.ts). */
 function approachNpc(ctx: Ctx, npc: NearbyNpc) {
@@ -232,7 +259,9 @@ export function* walkAndAttack(
     ctx: Ctx,
     npc: NearbyNpc,
 ): Op<{ ok: true } | { ok: false; message: string; reason?: ReasonOf<AttackResult> }> {
-    if (npc.distance > ATTACK_WALK_BEYOND) {
+    // The attack op walks by itself, on the NPC's heels and with no tick between arriving and clicking.
+    const byOp = needsReach(ctx.params) && npc.reachable === true && npc.distance <= ATTACK_BY_OP_WITHIN;
+    if (npc.distance > ATTACK_WALK_BEYOND && !byOp) {
         const walked = yield* walkTo(ctx, npc.x, npc.z, ATTACK_WALK_BEYOND, { reserveTicks: AFTER_WALK_TICKS });
         if (!walked.ok) return { ok: false, message: `Cannot reach ${npc.name}: ${walked.message}` };
     }
