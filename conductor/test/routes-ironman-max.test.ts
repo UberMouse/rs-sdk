@@ -375,7 +375,8 @@ test('the sword already held still has its pack banked before the Slayer block',
     expect(prep[1]!.until(view(armed, { 'Mithril platebody': 1 }))).toBe(false);
     expect(prep[1]!.until(view(armed))).toBe(true);
     const held = afterPart5().inv('Dragon longsword', 1, { id: 1305 });
-    expect(prep[0]!.until(view(held.inv('Coins', 5, { id: 995 })))).toBe(true);
+    expect(prep[0]!.until(view(held))).toBe(true);
+    expect(prep[0]!.until(view(held.inv('Coins', 5, { id: 995 })))).toBe(false);
     expect(prep[0]!.until(view(held.inv('Swordfish', 3, { id: 373 })))).toBe(false);
 });
 

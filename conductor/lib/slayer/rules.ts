@@ -219,6 +219,8 @@ export const CAST_OUT_COUNT = 'cast-out';
 const FIGHT_PHASES = ['fight', SPARSE_FIGHT_PHASE, 'finish'];
 
 export const hasGem = (v: PlanView) => v.inv(GEM_ITEM) > 0;
+/** The bank holds a gem, as last seen open: a restock banks the spare ones. */
+const gemBanked = (v: PlanView) => (v.bank(GEM_ITEM) ?? 0) > 0;
 /** The master just refused a new task (one is live, and the bot does not know which): not asked again, the gem says it. */
 const taskActive = (v: PlanView) => v.last?.phase === ASSIGN_PHASE && v.last.code === 'task-active';
 /** The task is not known, or the master says one is live that the plan thinks done. */
@@ -1155,15 +1157,20 @@ export function slayerRules(spec: SlayerPlanSpec) {
     const assignDue = (v: PlanView) =>
         outside(v) && !taskActive(v) && (v.slayer === null || (v.slayer === undefined && !hasGem(v)));
     const gemDue = (v: PlanView) =>
-        outside(v) && taskUnknown(v) && !hasGem(v) && v.inv(COINS) >= GEM_MAX_PRICE && v.runs(GEM_PHASE) === 0;
-    /** The gem is wanted and the pack lacks its coins: the bank may have them (once). */
+        outside(v) &&
+        taskUnknown(v) &&
+        !hasGem(v) &&
+        v.inv(COINS) > 0 &&
+        v.runs(GEM_PHASE) === 0 &&
+        // a banked one is fetched first (`gemCoinsDue`)
+        !(gemBanked(v) && v.runs(GEM_COINS_PHASE) === 0);
+    /** The gem is wanted: the bank holds one, or the pack has no coin for it and the bank may (once). */
     const gemCoinsDue = (v: PlanView) =>
         outside(v) &&
         taskUnknown(v) &&
         !hasGem(v) &&
-        v.inv(COINS) < GEM_MAX_PRICE &&
         !inMorytania(v) &&
-        bankCoins(v) >= GEM_MAX_PRICE &&
+        (gemBanked(v) || (v.inv(COINS) === 0 && bankCoins(v) > 0)) &&
         v.runs(GEM_COINS_PHASE) === 0;
     /** Something is due in Zanaris (her task, her shop and the gear she sells, the Zanaris bank): the staff must be worn for the walk in. */
     const zanarisDue = (v: PlanView) =>
@@ -1350,6 +1357,9 @@ export function slayerRequires(spec: SlayerPlanSpec, minCombat: number): Record<
         // (lib/slayer/phases.ts), where a plan that ended in the field would leave the bot with no food.
         [`${MIN_TRIP_FISH} fish (or the spot's minimum) in the pack and the bank`]: v =>
             !r.fishShort(v) || inCombat(v) || !r.atRestockBank(v),
+        // A death took them: the master gives no other task, so asking again changes nothing.
+        [`an ${GEM_ITEM} or a coin to buy one (a task is live, and only the gem says which)`]: v =>
+            !taskActive(v) || hasGem(v) || gemBanked(v) || v.inv(COINS) > 0 || v.bank(COINS) !== 0,
         [taskRequirement(spec)]: v => !v.slayer || (r.spotOf(v) !== undefined && r.fightable(v)) || r.rerollable(v),
     };
 }

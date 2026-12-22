@@ -278,6 +278,29 @@ describe('choosing the phase', () => {
         expect(chosen(vannaka, view({ gem: false, coins: 0, bankCoins: 500 }))).toBe('gem-coins');
     });
 
+    test('a banked gem is fetched before one is bought, and a last coin buys one', () => {
+        const banked = { gem: false, coins: 100, bankItems: { 'Enchanted gem': 1 } };
+        expect(chosen(chaeldar, view({ ...banked, pack: ['Dramen staff'] }))).toBe('wield-dramen');
+        const inside = { at: [3153, 9578] as [number, number], worn: ['Dramen staff'] };
+        expect(chosen(chaeldar, view({ ...inside, ...banked }))).toBe('gem-coins');
+        expect(chosen(chaeldar, view({ ...inside, ...banked, coins: 0, bankCoins: 0 }))).toBe('gem-coins');
+        // the trip found none: bought after all
+        expect(chosen(chaeldar, view({ ...inside, ...banked, ran: { 'gem-coins': 1 } }))).toBe('slayer-gem');
+        expect(chosen(chaeldar, view({ ...inside, gem: false, coins: 1 }))).toBe('slayer-gem');
+    });
+
+    test('refused a new task with neither gem nor coin anywhere, the plan ends at once and says so', () => {
+        const [, holds] = Object.entries(chaeldar.requires!).find(([need]) => need.includes('coin to buy one'))!;
+        const refused = { phase: 'slayer-assign', status: 'failed', code: 'task-active' } as const;
+        const broke = { gem: false, coins: 0, bankCoins: 0 };
+        expect(holds(view({ ...broke, last: refused }))).toBe(false);
+        // the first ask tells whether a task is live at all
+        expect(holds(view(broke))).toBe(true);
+        expect(holds(view({ ...broke, coins: 1, last: refused }))).toBe(true);
+        expect(holds(view({ ...broke, bankCoins: 25, last: refused }))).toBe(true);
+        expect(holds(view({ ...broke, bankItems: { 'Enchanted gem': 1 }, last: refused }))).toBe(true);
+    });
+
     test('the gem check skips a rest at low HP only with a bank in view', () => {
         const bare = view({});
         const seeing = (w: ReturnType<typeof world>) => ({

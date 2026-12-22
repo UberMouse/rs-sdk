@@ -410,6 +410,27 @@ describe('a prep is left out once its quest has begun', () => {
     });
 });
 
+// A death with every coin in the pack left none for the gem that names the live task (slayer-99 drill, 2026-12-22).
+test('Slayer starts with its coins banked, so a death leaves the price of a new gem', async () => {
+    const leg = ['ironman-8-slayer', 'slayer-99/bank-pack'] as const;
+    const w = held(world().skill('Slayer', 1), 'Dragon longsword').inv('Coins', 33_720, { id: 995 });
+    expect(await met(...leg, w)).toBe(false);
+    expect(await met(...leg, held(world().skill('Slayer', 1), 'Dragon longsword'))).toBe(true);
+    const { def } = await loadRoute('ironman-8-slayer', REPO_ROOT);
+    const prep = def.legs.find(l => l.name === 'slayer-99')!.prep!.find(p => p.name === 'bank-pack')!;
+    const { result } = await simulate(bank, {
+        params: prep.params as Record<string, unknown>,
+        timeline: w
+            .player({ at: { x: 2655, z: 3283 } })
+            .loc('Bank booth', 2656, 3283, { options: ['Use-quickly'] })
+            .bank([])
+            .series(60),
+        react: bankReact([]),
+    });
+    expect(result.status).toBe('done');
+    expect(result.inventoryDelta).toEqual({ Coins: -33_720 });
+});
+
 describe('ranged-bow kit', () => {
     test('keeps the Dusty key when it banks the pack', async () => {
         const kit = (await import('../plans/ranged-bow')).default.phases.find(p => p.name === 'kit')!;

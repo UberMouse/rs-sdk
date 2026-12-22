@@ -117,20 +117,22 @@ export default defineRoute({
             prep: [
                 {
                     // The sword may already be held, which skips fetch-weapon: the pack is banked here, so the gem
-                    // purchase and the first task start with room.
+                    // purchase and the first task start with room. The coins too: a death with all of them in the
+                    // pack left none for the gem that names the live task, and Chaeldar gives no other. The plan
+                    // fetches what a buy, a fare or a fee takes.
                     name: 'bank-pack',
                     task: bank,
-                    params: { depositAllExcept: ['Coins', ...DRAGON_WEAPONS] },
+                    params: { depositAllExcept: [...DRAGON_WEAPONS] },
                     until: v =>
                         (findSkill(v.state, 'Slayer')?.baseLevel ?? 1) >= 2 ||
-                        v.state.inventory.every(i => i.name === 'Coins' || DRAGON_WEAPON.test(i.name)),
+                        v.state.inventory.every(i => DRAGON_WEAPON.test(i.name)),
                     maxTicks: 3_000,
                 },
                 {
                     name: 'fetch-weapon',
                     task: bank,
                     params: {
-                        depositAllExcept: ['Coins'],
+                        depositAllExcept: [],
                         kit: [
                             { item: DRAGON_WEAPON_PATTERN },
                             ...ARMOUR.map(a => ({ item: `^${a}$`, optional: true })),
