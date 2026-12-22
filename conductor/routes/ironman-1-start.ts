@@ -2,6 +2,7 @@
 // banked food. Starts in Lumbridge with a fresh account's kit. maxTicks about twice the measured leg.
 import type { PlanView } from '@conductor/lib/plan';
 import { defineRoute } from '@conductor/lib/route';
+import { COINS_AFTER, fed } from '@conductor/plans/thieving-40';
 import { onTutorialIsland } from '@conductor/lib/route-bank';
 import talk from '@conductor/tasks/talk';
 
@@ -30,9 +31,8 @@ export default defineRoute({
             // the coins are spent by melee40's scimitar and tools-food's axe, so the scimitar or Attack 40 stands for them
             until: v =>
                 v.level('Thieving') >= 40 &&
-                v.level('Fishing') >= 20 &&
-                v.level('Cooking') >= 25 &&
-                (v.inv('Coins') >= 700 || v.held('Steel scimitar') > 0 || v.level('Attack') >= 40),
+                fed(v) &&
+                (v.inv('Coins') >= COINS_AFTER || v.held('Steel scimitar') > 0 || v.level('Attack') >= 40),
             maxTicks: 3_500, // measured 1,090 + ~400 for the coins
         },
         {

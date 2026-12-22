@@ -14,10 +14,10 @@ const food = ['Shrimps', 'Bread'];
 // Coins the fresh account needs after Thieving 40: the Steel scimitar (400), the steel axe (200), the fly rod (5) and
 // the Al Kharid toll (10 gp each way, twice) for melee40 and tools-food, with a margin. Measured 2026-12-21: Thieving 40
 // alone leaves 371 coins, which left tools-food's buy-rod with 3.
-const COINS_AFTER = 700;
+export const COINS_AFTER = 700;
 const robbed = (v: PlanView) => v.level('Thieving') >= 40 && v.inv('Coins') >= COINS_AFTER;
 // tools-food, two legs on, requires these; netting and cooking the food trains them.
-const fed = (v: PlanView) => v.level('Fishing') >= 20 && v.level('Cooking') >= 25;
+export const fed = (v: PlanView) => v.level('Fishing') >= 20 && v.level('Cooking') >= 25;
 const enough = (v: PlanView) => robbed(v) && fed(v);
 const alKharidBank = place('bank:al-kharid-bank');
 const { x: bankX, z: bankZ } = alKharidBank.stand;

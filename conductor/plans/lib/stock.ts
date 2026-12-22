@@ -23,14 +23,14 @@ export interface Want {
 
 const known = (v: PlanView) => v.bank('Coins') !== undefined;
 
-export function stockPlan(name: string, description: string, wants: Want[], done?: Predicate) {
+export function stockPlan(name: string, description: string, wants: Want[]) {
     // Named, so a bank phase walks there: the shops can be far from any bank (Shantay's pass is).
     const area = place('bank:ardougne-south-bank').area(3);
     const short = (v: PlanView, w: Want) => Math.max(0, w.count(v) - owned(v, w.item));
     const allOwned = (v: PlanView) => wants.every(w => short(v, w) === 0);
     const budget = (v: PlanView) => wants.reduce((n, w) => n + short(v, w) * w.price, 100);
     const holding = (v: PlanView) => wants.some(w => v.inv(w.item) > 0);
-    const met: Predicate = v => known(v) && (done?.(v) === true || allOwned(v)) && !holding(v);
+    const met: Predicate = v => known(v) && allOwned(v) && !holding(v);
     const stash = (v: PlanView) => holding(v) && (allOwned(v) || v.free === 0);
     const needCoins = (v: PlanView) => v.coins < budget(v) && (v.bank('Coins') ?? 0) > 0;
     const buys = (v: PlanView, w: Want) =>

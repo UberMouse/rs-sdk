@@ -2,7 +2,7 @@
 import { guildRunes } from '@conductor/plans/lib/guild-runes';
 import { runecraftRunes } from '@conductor/plans/lib/ironman';
 
-// Bought in this order: the Law runes last, so coins that run short leave fewer trips rather than none.
+// Bought in this order, the Law runes last: coins that run short fail the plan with the Water and Air already bought.
 export const RC_VISIT = { 'Water rune': runecraftRunes, 'Air rune': runecraftRunes, 'Law rune': runecraftRunes };
 
 export default guildRunes(

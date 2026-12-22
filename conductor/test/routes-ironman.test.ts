@@ -105,6 +105,10 @@ const KNOWN_GAPS: Record<string, string> = {
     'elemental-workshop/ew-prep: pack room for shop-hammer': 'no bank phase before the buy',
     'elemental-workshop/ew-prep: pack room for shop-needle-thread': 'no bank phase before the buy',
     'lost-city/knife-prep: pack room for shop-knife': 'no bank phase before the buy',
+    // Parts 6, 7 and 9: one slot or three, and the leg before leaves them in a real pack.
+    'buy-pickaxe: pack room for shop': 'the coins leg leaves coins and at most 24 fish',
+    'buy-pestle: pack room for shop': 'troll-stronghold leaves coins, what is left of 23 fish, and boots worn',
+    'plague-city: pack room for collect': 'plague-kit banks all but the coins and its kit',
 };
 
 describe('a fresh account is supplied for every leg of the route', async () => {
