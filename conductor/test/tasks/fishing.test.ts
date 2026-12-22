@@ -486,6 +486,23 @@ describe('fishing: tick3', () => {
         expect(clicked).toEqual([7, 7, 8, 8]);
     });
 
+    test('a shark fallback is fished the plain way, with nothing said', async () => {
+        const net = kit.npc('Fishing spot', SPOT.x, SPOT.z, { index: 7, options: ['Net', 'Harpoon'] });
+        const r = await simulate(fishing, {
+            params: { ...params, fallback: 'shark' },
+            timeline: net.series(30, (w, i) => w.skill('Fishing', 99, i >= 20 ? 100 : 0)),
+            stops: xp(100),
+        });
+        expect(r.sends).toEqual(['Harpoon Fishing spot']);
+        expect(r.result.stepRuns).toEqual({ fish: 1 });
+        expect(logged(r)).not.toContain('tick3: no knife or Logs left, going on the normal way');
+    });
+
+    test('shark as the method is refused', async () => {
+        const r = await simulate(fishing, { params: { method: 'shark', tick3: true }, timeline: pier.series(2) });
+        expect(r.result.reason).toBe('preflight: tick3 works harpoon, lure, not shark');
+    });
+
     test('with no spot it sends nothing and waits', async () => {
         const r = await simulate(fishing, {
             params,
@@ -563,12 +580,12 @@ describe('fishing: tick3', () => {
         expect(logged(r)).toEqual(['tick3: no knife or Logs left, going on the normal way']);
     });
 
-    test('every-tick beats with no fish are given up for the plain way after 58 ticks', async () => {
+    test('every-tick beats with no fish are given up for the plain way after 145 ticks', async () => {
         const timeline = pier.series(340, (w, i) => w.skill('Fishing', 99, i >= 320 ? 100 : 0));
         const r = await simulate(fishing, { params, timeline, stops: xp(100) });
         expect(r.result.status).toBe('done');
         expect(logged(r)).toContain(
-            'tick3: 0 fish in 58 ticks of beats, no clear gain over the plain way, going on the normal way',
+            'tick3: 0 fish in 145 ticks of beats, no clear gain over the plain way, going on the normal way',
         );
         expect(r.sends.at(-1)).toBe('Harpoon Fishing spot');
     });
@@ -582,6 +599,6 @@ describe('fishing: tick3', () => {
             params: { tick3: true },
             timeline: kit.inv('Small fishing net', 1).series(1),
         });
-        expect(net.result.reason).toBe('preflight: tick3 works harpoon, shark, lure, not net');
+        expect(net.result.reason).toBe('preflight: tick3 works harpoon, lure, not net');
     });
 });

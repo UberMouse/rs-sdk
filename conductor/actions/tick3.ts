@@ -32,10 +32,12 @@ export const BEAT_DRY_TICKS = 600;
  * Every-tick beats are held to a rate as well: one beat that reaches the server late shares a tick with the next
  * and neither rolls, so a slow or jittery link gets little, not nothing. They must take `CLEARLY_BETTER` times the
  * plain way's catches; once they are `BEHIND_CATCHES` catches short of that (a running total that a good spell
- * pays back, never below 0) they are given up. With no catch at all that is about 60 ticks of harpoon at 99.
+ * pays back, never below 0) they are given up. For harpoon at 99 that is about 140 ticks with no catch and about
+ * 600 at the plain rate. A smaller margin also drops good beats on bad luck: at 4 catches, ones running 1.8 times
+ * the plain rate last a median of 1,000 ticks.
  */
 export const CLEARLY_BETTER = 1.25;
-export const BEHIND_CATCHES = 4;
+export const BEHIND_CATCHES = 10;
 
 /** Beats judged against the plain rate since they were last on it or ahead. */
 export interface BeatScore {

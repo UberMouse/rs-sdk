@@ -46,23 +46,28 @@ beat that straddles a server tick cuts one (below). [v 2026-12-23 c5tick local]
   shark gave 8 fish in 900 ticks against 16 the plain way.
 - Fly fishing: one beat every 3 ticks. A click every tick never rolls (the first fly click has no roll branch).
 
-Measured at level 99, 600 ticks an arm, XP a tick over the whole run. 200 ms: shark over 900 ticks. 400 ms: instance 7,
-one run each. "Delay" holds every game packet that long in each direction, so the round trip is twice it.
-[v 2026-12-23 c5tick local]
+Measured at level 99, XP a tick over the whole run, at 400 ms ticks unless said; 600 ticks an arm (yews 1,400).
+"RTT" is the delay a local proxy added, in total for the round trip. "215 ms" is the real server's ping: 108 ms each
+way, 15 ms of jitter, 1 packet in 100 held 150 ms more, `LITE_PUBLISH=tick-end` and `LITE_PAIR_PRAYERS=1`. The other
+columns ran the default client mode. [v 2026-12-23 c5tick local]
 
-| What | Spot | 200 ms plain -> tick3 | 400 ms tick3 (plain) | 400 ms, delay |
-|---|---|---|---|---|
-| Willow, adamant axe | Seers (2711, 3509) | 197 -> 239 | 253 | not run |
-| Harpoon (tuna/swordfish) | Catherby | 136 -> 221 | 197 (97) | 80 ms: 212; 150 ms: 3 |
-| Shark | Catherby | 49 -> 125 | not run | not run |
-| Fly fishing | Barbarian Village (3106, 3430) | 173 -> 265 | 250 | 150 ms: 160 (all 8 Logs cut in the first 64 beats, then plain) |
+| What (spot) | RTT 0: tick3 (plain) | RTT 160 | RTT 215: tick3 (plain) | RTT 300 | Logs cut at 215 |
+|---|---|---|---|---|---|
+| Harpoon (Catherby) | 197 (97) | 212 | 232 (129) | 3 | 2 |
+| Shark (Catherby) | 200 ms ticks: 125 (49) | - | 87, 92 (87, 83) | - | 7, 8 |
+| Willow, adamant axe (Seers 2711,3509) | 253 (200 ms ticks: 197) | - | 304 | - | 1 |
+| Fly (Barbarian Village 3106,3430) | 250 (200 ms ticks: 173) | - | 339 | 160, all 8 Logs cut | 0 |
+| Yew, adamant axe (Seers 2709,3461) | - | - | 203, 169 (147, 144) | - | 1, 0 |
 
-At 200 ms, with 1 beat in 20 sent a tick late: willow and harpoon still gained and cut no log.
+- **Harpoon gains about 80% at 215 ms; shark gains nothing**, so `fishing` beats harpoon and lure only and takes a
+  shark `fallback` the normal way.
+- Yews: 23.5 ticks a log against 30.1 the plain way (two pairs, 54-65 logs against 46-47). Yews fall at random, so
+  one run says little.
+- At 200 ms ticks, with 1 beat in 20 sent a tick late, willow and harpoon still gained and cut no log.
 
 **A beat must reach the server within one tick.** Its packets go out over about 70 ms. When a tick boundary falls
 between the make button and the `closeModal`, and the knife was used on a tick the clock was due (delay 0), the cut
-runs at once: one Logs lost. Seen from packet times on a proxy: 1 log in 600 ticks of harpoon at no delay (one beat
-left 224 ms after the tick). So the round trip plus the beat must fit in the tick: at 400 ms, 160 ms of round trip is
-fine and 300 ms is not. At 300 ms harpoon and shark stop rolling (their next beat shares a tick with the last one; the
-task gives the beats up after 300 dry ticks) and fly fishing cuts a log about every 8 beats. Before using `tick3` on a
-distant server, measure the round trip; leave it off above about 200 ms. [v 2026-12-23 c5tick local]
+runs at once: one Logs lost. Seen from packet times on a proxy: one beat left 224 ms after the tick. So the round trip
+plus the beat must fit in the tick. At 300 ms harpoon stops rolling (its next beat shares a tick with the last one) and
+fly fishing cuts a log about every 8 beats. Harpoon beats are held against the plain rate and given up for the run when
+10 catches short of 1.25 times it (about 140 ticks with no catch, 600 at the plain rate).

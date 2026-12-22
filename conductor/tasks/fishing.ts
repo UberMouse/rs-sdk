@@ -89,7 +89,6 @@ export const METHODS = {
         toolName: 'harpoon',
         level: 76,
         fish: [/^raw shark$/i],
-        rolls: [[3, 40, 76]],
     },
     cage: {
         option: /^cage$/i,
@@ -128,12 +127,13 @@ const SPOT_NAME = /^fishing spot$/i;
 const WHIRLPOOL_IDS = new Set([403, 404, 405, 406]);
 
 /**
- * The methods `tick3` works, each with the ticks between its beats. A harpoon click only rolls on the tick the
+ * The methods `tick3` works, each with the ticks between its beats. Shark is left out: at a 215 ms round trip its
+ * beats took 19 and 20 sharks in 600 ticks against 19 and 18 the plain way, and cut 7 and 8 logs. A harpoon click only rolls on the tick the
  * clock is due and a stale one re-arms it for 5, so it beats every tick: the knife in front of each click keeps
  * a late packet from locking it out of phase. A fly click also reaches the roll from 1 or 2 ticks early, and the
  * next beat would cancel that, so it beats once a roll.
  */
-const BEAT_PERIOD: Partial<Record<MethodName, number>> = { harpoon: 1, shark: 1, lure: 3 };
+const BEAT_PERIOD: Partial<Record<MethodName, number>> = { harpoon: 1, lure: 3 };
 
 /**
  * How long with no spot in reach before failing. A spot re-arms its hop 280 + random(250) ticks after the last
@@ -197,7 +197,7 @@ const Params = z
             .boolean()
             .default(false)
             .describe(
-                'Roll every 3 ticks (harpoon 6, shark 6 and lure 5 otherwise): a knife is used on a log in the ticks the spot is clicked, and the cut is dropped. Needs a knife and a plain Logs in the inventory; a cut that slips through uses one up, and with none left it fishes normally.',
+                'Roll every 3 ticks (harpoon 6 and lure 5 otherwise): a knife is used on a log in the ticks the spot is clicked, and the cut is dropped. Needs a knife and a plain Logs in the inventory; a cut that slips through uses one up, and with none left it fishes normally.',
             ),
     })
     .refine(p => p.fallback === undefined || p.fallback !== p.method, {
@@ -290,6 +290,12 @@ function pickKind(ctx: Ctx): { kind: MethodName; spots: NearbyNpc[] } | null {
     return null;
 }
 
+/** The spot to fish now has a beat (or there is none, which the beat step waits out). */
+const hasBeat = (ctx: Ctx) => {
+    const kind = pickKind(ctx)?.kind;
+    return kind === undefined || BEAT_PERIOD[kind] !== undefined;
+};
+
 /** No spot of the kind in reach: wait, failing after NO_SPOT_GIVE_UP_TICKS with none. */
 function* waitForSpot(ctx: Ctx): Op<Outcome> {
     const isFishable = kinds(ctx.params).map(k => fishable(ctx.params, k));
@@ -338,7 +344,7 @@ export default defineTask({
         '`fallback` must differ from `method`.',
         'The tool and any bait of `method` and of `fallback` must be in the inventory (worn does not count); bait is used up one per catch.',
         'The base Fishing level must reach that of `method` and of `fallback`.',
-        `\`tick3\` uses a knife and a plain Logs from the inventory (without both the run fishes the normal way), and works ${Object.keys(BEAT_PERIOD).join(', ')} only (for \`fallback\` too).`,
+        `\`tick3\` uses a knife and a plain Logs from the inventory (without both the run fishes the normal way), and takes ${Object.keys(BEAT_PERIOD).join(' or ')} as \`method\`; a \`fallback\` without a beat (shark) is fished the normal way.`,
     ],
     spots: [
         'Fishing Guild (live-tested at Fishing 68): Net/Harpoon spot near (2605,3418).',
@@ -366,7 +372,7 @@ export default defineTask({
         if (refused) return refused;
         const s = ctx.state();
         if (ctx.params.tick3) {
-            const none = kinds(ctx.params).find(k => !BEAT_PERIOD[k]);
+            const none = BEAT_PERIOD[ctx.params.method] ? undefined : ctx.params.method;
             if (none) return `tick3 works ${Object.keys(BEAT_PERIOD).join(', ')}, not ${none}`;
         }
         for (const k of kinds(ctx.params)) {
@@ -405,7 +411,7 @@ export default defineTask({
         returnToAreaStep<FishingParams>(params => params.area),
         {
             name: 'fish-tick3',
-            when: ctx => ctx.params.tick3 && beatWith(ctx.memory, ctx.state()) !== null,
+            when: ctx => ctx.params.tick3 && beatWith(ctx.memory, ctx.state()) !== null && hasBeat(ctx),
             *run(ctx) {
                 const picked = pickKind(ctx);
                 const items = beatWith(ctx.memory, ctx.state());
@@ -443,7 +449,7 @@ export default defineTask({
             when: () => true,
             *run(ctx) {
                 const mem = ctx.memory;
-                if (ctx.params.tick3) yield* noteBeatsOver(mem);
+                if (ctx.params.tick3 && beatWith(mem, ctx.state()) === null) yield* noteBeatsOver(mem);
                 const picked = pickKind(ctx);
                 if (!picked) {
                     mem.fishing = null;

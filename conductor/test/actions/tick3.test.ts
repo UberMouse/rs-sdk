@@ -83,14 +83,14 @@ const givenUpAt = (gap: number, plain: number, until = 3000) => {
 describe('beatIsPoor', () => {
     const plain = 0.056; // harpoon at Fishing 99: a catch every 18 ticks
 
-    test('beats that catch nothing are given up in about 60 ticks', () => {
-        expect(givenUpAt(100_000, plain)).toBe(58);
+    test('beats that catch nothing are given up in about 140 ticks', () => {
+        expect(givenUpAt(100_000, plain)).toBe(143);
     });
 
     test('beats at the plain rate are given up, later', () => {
         const at = givenUpAt(18, plain)!;
-        expect(at).toBeGreaterThan(200);
-        expect(at).toBeLessThan(400);
+        expect(at).toBeGreaterThan(450);
+        expect(at).toBeLessThan(700);
     });
 
     test('beats at twice the plain rate are kept', () => {
