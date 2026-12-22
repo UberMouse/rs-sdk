@@ -645,21 +645,22 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
         );
     }
     phases.push(
-        // A purchase at the master (gear, the gem) with a full pack: room is made at the bank first.
+        // A purchase at the master (gear, the gem) with a full pack, or after a failed gear purchase: the bank first.
+        // Retried, not skipped: a skip would leave a full pack with no phase.
         phase(bank, r.roomParams, {
             name: 'buy-room',
             keeps: KEEP,
             when: r.roomDue,
-            onFail: 'continue',
-            maxFails: 2,
+            onFail: 'retry',
+            maxFails: 3,
         }),
     );
     if (gears.length)
         phases.push(
             // The pack is short of a piece's price and the bank may hold it (`gearGettable` says so): the coins it lacks at the master's bank.
             // What the plan does not keep is banked first (a pack full of leftovers would leave the coins no slot), and the withdrawal is
-            // not `upTo`: one the bank cannot fill (too few coins, no room) fails the phase, which makes the piece not gettable, instead of
-            // ending `done` with the coins still short.
+            // not `upTo`: one the bank cannot fill (too few coins, no room) fails the phase instead of ending `done` with the coins still
+            // short. That makes the piece not gettable for a task that can be rerolled; any other is retried (a skip would leave no phase).
             phase(
                 bank,
                 v => ({
@@ -677,7 +678,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                         return r.outside(v) && g !== undefined && !inMorytania(v) && v.inv(COINS) < r.gearCost(g);
                     },
                     counts: (res, v) => (res.status === 'done' ? [] : [r.buyFailedKey(v)]),
-                    onFail: 'continue',
+                    onFail: 'retry',
                     maxFails: GEAR_MAX_FAILS,
                 },
             ),

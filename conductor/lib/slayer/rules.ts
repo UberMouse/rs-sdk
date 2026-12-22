@@ -410,7 +410,10 @@ const gearCost = (g: Gear) => g.cost * (g.take ?? 1);
 const bankCoins = (v: PlanView) => (inMorytania(v) ? 0 : (v.bank(COINS) ?? Infinity));
 /** Failed gear errands in one assignment after which a task that can be rerolled is, instead of tried again. */
 export const BUY_TRIES = 2;
-/** The most times in a row a gear errand fails before the plan ends on it: only a task that cannot be rerolled gets there. */
+/**
+ * The most times in a row a gear errand fails before the plan ends on it. The count is per phase name, across assignments,
+ * and cleared only when that errand succeeds: failures of rerolled tasks add to it.
+ */
 export const GEAR_MAX_FAILS = 8;
 const keyGettable = (s: SlayerSpot, v: PlanView) => s.item === DUSTY_KEY && v.combatLevel >= JAILER_COMBAT;
 /** The phases of the Jailer errand: a key that is still missing after one of them is not coming from the bank. */
@@ -667,7 +670,8 @@ export function slayerRules(spec: SlayerPlanSpec) {
     };
     /**
      * The log line of a reroll made for want of coins (pack and bank): the boat's fare, a dungeon's entry fee or a piece of
-     * gear. Only for a task that would otherwise be fought: one parked or lost too often is rerolled for that.
+     * gear; else for a gear errand that failed. Only for a task that would otherwise be fought: one parked or lost too often
+     * is rerolled for that.
      */
     const coinNoteOf = (v: PlanView): string | undefined => {
         const s = spotOf(v);
@@ -680,7 +684,9 @@ export function slayerRules(spec: SlayerPlanSpec) {
                 : feeDue(s, v) > 0 && coins < entryCoins(s, v) + ENTRY_COIN_RESERVE
                   ? 'the entry fee'
                   : gear && `the ${gear.item}`;
-        return want ? `rerolled ${s.key}: no coins for ${want}` : undefined;
+        if (want) return `rerolled ${s.key}: no coins for ${want}`;
+        const unbought = acquireFailed(v) ? (s.gear ?? []).find(g => !gearHeld(g, v)) : undefined;
+        return unbought && `rerolled ${s.key}: could not buy the ${unbought.item}`;
     };
     /** Whether the bot can fight the spot now: its levels, and the item, gear or quest its way needs. */
     const ready = (s: SlayerSpot, v: PlanView) =>
@@ -748,15 +754,19 @@ export function slayerRules(spec: SlayerPlanSpec) {
     };
     /**
      * The bank params that free a slot for certain. Loot and potions are banked, the fish kept (a restock would only fetch
-     * them again) but for one. With no fish and nothing else to bank, one item of the kit's spares.
+     * them again) but for one in a full pack. With no fish and nothing else to bank, one item of the kit's spares (not a
+     * stack: depositing 1 of it frees nothing). A pack with a free slot keeps its fish and spares.
      */
     const roomParams = (v: PlanView) => {
         const keep = [...KEEP.filter(i => !POTION_ITEMS.includes(i) && !ANTIDOTE_ITEMS.includes(i)), ...FOOD];
         const fish = FOOD.find(f => v.inv(f) > 0);
         const frees = fish !== undefined || v.state.inventory.some(i => !keep.includes(i.name));
         const essential = [COINS, GEM_ITEM, DRAMEN_STAFF, DUSTY_KEY, JAIL_KEY, ...SLAYER_GEAR.map(g => g.item)];
-        const spare = frees ? undefined : v.state.inventory.findLast(i => !essential.includes(i.name))?.name;
-        const one = fish ?? spare;
+        const stacks = TELEPORT_RUNES.map(r => r.item);
+        const spare = frees
+            ? undefined
+            : v.state.inventory.findLast(i => i.count === 1 && ![...essential, ...stacks].includes(i.name))?.name;
+        const one = v.free === 0 ? (fish ?? spare) : undefined;
         return {
             area: bankArea(masterBankNow(v)),
             deposit: one === undefined ? [] : [{ item: one, count: 1 }],

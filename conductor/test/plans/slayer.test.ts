@@ -7,7 +7,8 @@ import { join } from 'node:path';
 import { REPO_ROOT } from '../../lib/env';
 import { guardLabel, PLAYER_TARGET_OFFSET } from '../../lib/interrupts';
 import { definePlan, phase as planPhase, type Phase, type PlanDef, type PlanView } from '../../lib/plan';
-import { slayerKey, type SlayerTask } from '../../lib/slayer';
+import { bankArea } from '../../lib/slayer/spots';
+import { SLAYER_MASTERS, slayerKey, type SlayerTask } from '../../lib/slayer';
 import {
     bestSpot,
     CLIMBING_BOOTS,
@@ -49,7 +50,7 @@ import type { TaskResult } from '../../lib/task';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import waitTask from '../../tasks/wait';
 import { simulate, simulatePlan } from '../simulate';
-import { bankReact, consume, walking } from '../react';
+import { bankReact, consume, shopReact, walking } from '../react';
 import { world } from '../world';
 import vannaka, { spec as vannakaSpec } from '../../plans/slayer-vannaka';
 import turael, { spec as turaelSpec } from '../../plans/slayer-turael';
@@ -2979,6 +2980,26 @@ describe('a gear purchase', () => {
         expect((paramsOf(vannaka, full) as Room).deposit).toEqual([{ item: 'Rune med helm', count: 1 }]);
     });
 
+    test('a rune stack is not the spare: one rune deposited frees no slot', () => {
+        const pack = [...Array.from({ length: 26 }, () => 'Rune med helm'), 'Law rune', ['Air rune', 40] as const];
+        const full = view({ ...owner, task: 'Banshees', fish: 0, pack: pack as Opts['pack'], at: [3094, 3492] });
+        expect((paramsOf(vannaka, full) as Room).deposit).toEqual([{ item: 'Rune med helm', count: 1 }]);
+    });
+
+    test('after a failed purchase with a free slot no fish is banked', () => {
+        const after = view({ ...owner, task: 'Banshees', at: [3094, 3492], last: failed });
+        expect((paramsOf(vannaka, after) as Room).deposit).toEqual([]);
+    });
+
+    test('a task rerolled for a failed purchase says so', () => {
+        const twice = { task: 'Basilisks', coins: 50_000, counts: { 'buyFailed:0': 2 }, last: failed };
+        expect(rerollNote(twice)).toBe('rerolled basilisks: could not buy the Mirror shield');
+        const coins = { ...twice, counts: {}, last: { phase: 'gear-coins', status: 'failed' as const } };
+        expect(rerollNote({ ...coins, coins: 70, bankCoins: 50_000 })).toBe(
+            'rerolled basilisks: could not buy the Mirror shield',
+        );
+    });
+
     test('the gem the same way', () => {
         expect(chosen(vannaka, view({ gem: false, coins: 100, fish: 17, pack: loot }))).toBe('buy-room');
     });
@@ -2986,6 +3007,59 @@ describe('a gear purchase', () => {
     test('a stack already held takes the salt without room', () => {
         const salted = { task: 'Rockslugs', coins: 5000, pack: [...loot.slice(1), [BAG_OF_SALT.item, 2]] };
         expect(chosen(vannaka, view(salted as Opts))).toBe('gear-buy');
+    });
+});
+
+/**
+ * The whole Chaeldar plan from its Zanaris bank, with the pack logged on conductor4w5 and a Banshees task: the bank
+ * booth does not answer the first phase run, which fails it.
+ */
+async function buyEarmuffs(coins: number, fishHeld: number) {
+    let pack = world()
+        .player({ at: { x: SLAYER_MASTERS.Chaeldar.x, z: SLAYER_MASTERS.Chaeldar.z }, combatLevel: 110 })
+        .quests({ priestperil: 'done', zanaris: 'done' })
+        .skill('Slayer', 60)
+        .skill('Attack', 80)
+        .skill('Strength', 80)
+        .skill('Defence', 80)
+        .inv('Coins', coins)
+        .inv('Enchanted gem', 1, { id: 4155 })
+        .inv('Dragon longsword', 1, { id: 1305 });
+    const runes = { 'Law rune': 563, 'Air rune': 556, 'Earth rune': 557, 'Water rune': 555 };
+    for (const [rune, id] of Object.entries(runes)) pack = pack.inv(rune, 20, { id });
+    pack = pack.inv('Swordfish', fishHeld, { id: 373 });
+    const zanarisBank = bankArea('zanaris-bank');
+    const timeline = pack
+        .loc('Bank booth', zanarisBank.x, zanarisBank.z, { options: ['Bank'] })
+        .npc('Chaeldar', SLAYER_MASTERS.Chaeldar.x, SLAYER_MASTERS.Chaeldar.z + 1, { options: ['Talk-to', 'Trade'] })
+        .message('Your new task is to kill 30 Banshees.')
+        .series(1);
+    const bank = bankReact([{ name: 'Coins', count: 50_000, id: 995 }]);
+    const shop = shopReact([{ name: 'Earmuffs', count: 5, buyPrice: EARMUFFS.cost, id: 4166 }]);
+    let phaseRuns = 0;
+    const react = walking((action, s) => {
+        if (action.type === 'shopBuy' || action.type === 'closeShop' || /trade/i.test(action.reason))
+            return shop(action, s);
+        if (action.type === 'closeModal' && s.shop.isOpen) return shop(action, s);
+        return phaseRuns === 1 && action.type === 'interactLoc' ? undefined : bank(action, s);
+    });
+    const plan = definePlan({
+        name: 'test-plan',
+        phases: chaeldar.phases,
+        until: v => v.inv(EARMUFFS.item) > 0,
+    });
+    return simulatePlan(plan, { timeline, react, phaseRun: run => (phaseRuns++, run) });
+}
+
+describe('a failed bank trip for a gear purchase, through the plan runner', () => {
+    test.each([
+        ['with a full pack', 'buy-room', 50_000, 21],
+        ['for the coins of a task that cannot be rerolled', 'gear-coins', 10, 15],
+    ])('%s: %s is tried again and the purchase goes through', async (_, errand, coins, fishHeld) => {
+        const r = await buyEarmuffs(coins, fishHeld);
+        expect(r.runs.map(x => x.phase)).toEqual([errand, errand, 'gear-buy']);
+        expect(r.runs[0]!.result.status).not.toBe('done');
+        expect(r.result).toMatchObject({ status: 'done', reason: 'plan until met' });
     });
 });
 
