@@ -1,6 +1,6 @@
 // The fresh Iron Man routes (conductor/routes/ironman*.ts): every leg names a committed plan that loads, the routes lint
 // without errors, and a check of a fresh account with an empty bank starts at the first leg.
-import { PICKAXE, tiers } from '../lib/intents';
+import { type Intent, isIntent, PICKAXE, tiers } from '../lib/intents';
 import { isTeleportRune } from '../lib/teleport-kit';
 import { describe, expect, test } from 'bun:test';
 import { existsSync, readdirSync } from 'node:fs';
@@ -261,7 +261,7 @@ async function met(route: string, name: string, w: World, banked: Record<string,
     );
     return specs.get(name)!.until(routeView(w.build(), new Map(Object.entries(banked))));
 }
-const PART5 = 'ironman-5-ranged-prayer';
+const PART4 = 'ironman-4-unlocks';
 const ID: Record<string, number> = {
     'Jail key': 1591,
     'Dusty key': 1590,
@@ -280,19 +280,19 @@ describe('a leg stays met once a later leg has spent its stock', () => {
     test('knight-coins: the sword money withdrawn, held beside what stays banked, or with the staff', async () => {
         const w = low();
         const short = { Coins: IRONMAN_COINS - 10_000 };
-        expect(await met(PART5, 'knight-coins', w, short)).toBe(false);
-        expect(await met(PART5, 'knight-coins', w.inv('Coins', 30_000), short)).toBe(true);
+        expect(await met(PART4, 'knight-coins', w, short)).toBe(false);
+        expect(await met(PART4, 'knight-coins', w.inv('Coins', 30_000), short)).toBe(true);
         // past the sturdy door, with the staff: the sword leg has begun
         const inZanaris = held(w.inv('Coins', 30_000), 'Dramen staff').player({ at: { x: 3240, z: 9560 } });
-        expect(await met(PART5, 'knight-coins', inZanaris)).toBe(true);
-        expect(await met(PART5, 'knight-coins', w.inv('Coins', 30_000))).toBe(false);
+        expect(await met(PART4, 'knight-coins', inZanaris)).toBe(true);
+        expect(await met(PART4, 'knight-coins', w.inv('Coins', 30_000))).toBe(false);
     });
 
     test('food-stock: 12 withdrawn after it, with the sword got', async () => {
         const short = { Swordfish: 188 };
-        expect(await met(PART5, 'food-stock', low(), short)).toBe(false);
-        expect(await met(PART5, 'food-stock', held(low(), 'Dragon dagger'), short)).toBe(true);
-        expect(await met(PART5, 'food-stock', low(), { Shark: 200 })).toBe(true);
+        expect(await met(PART4, 'food-stock', low(), short)).toBe(false);
+        expect(await met(PART4, 'food-stock', held(low(), 'Dragon dagger'), short)).toBe(true);
+        expect(await met(PART4, 'food-stock', low(), { Shark: 200 })).toBe(true);
     });
 
     test('fly-85: its fish eaten and its logs burnt by the harpoon legs', async () => {
@@ -318,6 +318,14 @@ describe('a leg stays met once a later leg has spent its stock', () => {
         expect(await met(...leg, world().quests({ druidspirit: 'done', mortton: 'started' }))).toBe(true);
     });
 
+    test('priest-kit: a pickaxe worn and none in the pack counts as fetched', async () => {
+        const leg = ['ironman-3-quests-crafting', 'priest-in-peril/priest-kit'] as const;
+        const kit = low().inv('Pot').inv('Coins', 300).inv('Swordfish', 10, { id: 373 });
+        expect(await met(...leg, kit)).toBe(false);
+        expect(await met(...leg, kit.inv('Bronze pickaxe'))).toBe(true);
+        expect(await met(...leg, kit.equipment({ name: 'Bronze pickaxe', id: 1265 }))).toBe(true);
+    });
+
     test('mithril-scimitar: worn, not only bought; banked by a later leg, or left behind for Excalibur', async () => {
         const id = 1329;
         const leg = ['ironman-1-start', 'mithril-scimitar'] as const;
@@ -338,7 +346,9 @@ test('no bank prep is met while the pack still holds what it deposits', async ()
         .flatMap(l => l.prep ?? [])
         .filter(p => p.task?.name === 'bank')
         .filter(p => {
-            const kept = (p.params as { depositAllExcept?: string[] }).depositAllExcept;
+            const kept = (p.params as { depositAllExcept?: (string | Intent)[] }).depositAllExcept?.map(k =>
+                isIntent(k) ? tiers(k)[0]! : k,
+            );
             if (!kept) return false;
             let w = world().skill('Fletching', 1).skill('Runecraft', 1).inv('Junk', 1, { id: 1 });
             // the teleport runes are left out: every kept name at once would not fit a pack

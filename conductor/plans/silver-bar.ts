@@ -3,6 +3,7 @@
 // waited for.
 import { definePlan, phase } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
+import { TREE_KIT } from '@conductor/plans/knife-prep';
 import { bankAt, upTo } from '@conductor/plans/lib/phases';
 import shop from '@conductor/tasks/shop';
 import wait from '@conductor/tasks/wait';
@@ -21,7 +22,7 @@ export default definePlan({
         bankAt(
             'coins',
             place('bank:ardougne-south-bank').area(3),
-            { keep: ['Coins'], take: [upTo('Coins', 1_000)] },
+            { keep: ['Coins', ...TREE_KIT], take: [upTo('Coins', 1_000)] },
             v => v.free === 0 || (v.coins < PRICE && v.bank('Coins') !== 0),
         ),
         // `follows` on both: a look at an empty shelf and the wait for it are no stall (at most 50 in a row)

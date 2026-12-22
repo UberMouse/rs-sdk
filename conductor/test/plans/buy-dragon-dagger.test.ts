@@ -1,0 +1,63 @@
+// buy-dragon-dagger: what it draws and where, from Lost City's end in Zanaris and from anywhere else.
+import { describe, expect, test } from 'bun:test';
+import { planView } from '../../lib/plan/view';
+import plan from '../../plans/buy-dragon-dagger';
+import { STARTER_ARROWS } from '../../plans/ranged-prep';
+import { type World, world } from '../world';
+
+const viewOf = (w: World) =>
+    planView(w.build(), {
+        def: plan,
+        summaries: new Map(plan.phases.map(p => [p.name, { runs: 0 }])),
+        last: null,
+        bank: null,
+        journal: { text: () => null, age: () => null } as never,
+        slayer: undefined,
+    });
+const next = (w: World) => {
+    const v = viewOf(w);
+    const p = plan.phases.find(q => !q.when || q.when(v));
+    return { name: p?.name, params: (typeof p?.params === 'function' ? p.params(v) : p?.params) as never };
+};
+const COINS = { id: 995 };
+const questEnd = world()
+    .skill('Ranged', 1)
+    .player({ at: { x: 3221, z: 9590 } })
+    .equipment({ name: 'Dramen staff', id: 772 })
+    .inv('Dramen staff', 2, { id: 772 });
+const taken = (params: { withdraw: { item: string; count: number }[] }) =>
+    Object.fromEntries(params.withdraw.map(w => [w.item, w.count]));
+
+describe('buy-dragon-dagger', () => {
+    test("from Lost City's end it draws the kit at the Zanaris bank, and leaves the worn staff on", () => {
+        const { name, params } = next(questEnd);
+        expect(name).toBe('bank-kit');
+        expect(params).toMatchObject({ area: { x: 3153, z: 9578 }, depositAllExcept: [] });
+        expect(taken(params)).toMatchObject({ Coins: 30_000, Diamond: 1, Shortbow: 1, 'Iron arrow': STARTER_ARROWS });
+        expect(taken(params)).not.toHaveProperty('Dramen staff');
+    });
+
+    test('above ground it takes the staff at whatever bank is nearest', () => {
+        const { name, params } = next(
+            world()
+                .skill('Ranged', 1)
+                .player({ at: { x: 3222, z: 3218 } }),
+        );
+        expect(name).toBe('bank-kit');
+        expect(params).not.toHaveProperty('area');
+        expect(taken(params)).toHaveProperty('Dramen staff');
+    });
+
+    test('the Diamond pays the door, Jakut is next, and the plan ends with the dagger worn', () => {
+        const kit = questEnd.inv('Coins', 30_000, COINS);
+        expect(next(kit.inv('Diamond', 1, { id: 1601 })).name).toBe('pay-door');
+        const inside = kit.player({ at: { x: 3238, z: 9558 } });
+        expect(next(inside).name).toBe('buy');
+        expect(plan.needsUnless!(viewOf(inside))).toBe(true);
+        expect(next(questEnd.inv('Dragon dagger', 1, { id: 1215 })).name).toBe('wield-dagger');
+        // before the door, coins and no Diamond: the bank is asked, and says so when it has none
+        expect(next(kit).name).toBe('bank-kit');
+        expect(plan.needsUnless!(viewOf(kit))).toBe(false);
+        expect(plan.until!(viewOf(questEnd.equipment({ name: 'Dragon dagger', id: 1215 })))).toBe(true);
+    });
+});

@@ -7,7 +7,13 @@ import plan from '../../plans/ranged-prep';
 
 const match = (item: string | RegExp) => (typeof item === 'string' ? exactName(item) : item);
 
-const view = (items: Record<string, number>, ranged = 1, free = 10, unstrung = false): PlanView => {
+const view = (
+    items: Record<string, number>,
+    ranged = 1,
+    free = 10,
+    unstrung = false,
+    bank = {} as Record<string, number>,
+): PlanView => {
     const state = {
         player: { combatLevel: 120 },
         equipment: [],
@@ -22,6 +28,8 @@ const view = (items: Record<string, number>, ranged = 1, free = 10, unstrung = f
         state,
         inv: (item: string | RegExp) => countItems(state as unknown as BotWorldState, match(item)),
         held: (item: string | RegExp) => heldCount(state as unknown as BotWorldState, match(item)),
+        bank: (item: string) => bank[item] ?? 0,
+        runs: () => 0,
         level: () => ranged,
         free,
     } as unknown as PlanView;
@@ -40,6 +48,12 @@ describe('ranged-prep', () => {
     test('with no bow it buys the starter pair when it has the coins, else fetches coins', () => {
         expect(names(view({ Coins: 5000 }))).toEqual(['starter']);
         expect(names(view({ Coins: 100 }))).toEqual(['coins']);
+    });
+
+    test('a banked bow and arrows are fetched before anything is bought', () => {
+        const stock = { Shortbow: 1, 'Iron arrow': 250 };
+        expect(names(view({ Coins: 5000 }, 1, 10, false, stock))).toEqual(['fetch']);
+        expect(names(view({ Coins: 5000 }, 1, 10, false, { Shortbow: 1 }))).toEqual(['starter']);
     });
 
     test('an unstrung Shortbow (same name, no Wield option) is no bow', () => {

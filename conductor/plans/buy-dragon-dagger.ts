@@ -1,12 +1,22 @@
-// Withdraw staff + coins + a cut Diamond (the Zanaris door man's fee, one a visit) + mithril, wear staff, buy the Dragon
-// dagger from Jakut, wield it, bank staff.
-import { definePlan, type PlanView } from '@conductor/lib/plan';
+// Withdraw coins + a cut Diamond (the Zanaris door man's fee, one a visit) + mithril, buy the Dragon dagger from Jakut and
+// wield it. It starts in Zanaris, where Lost City leaves the bot with the Dramen staff worn and all else banked: the bank
+// there is on the near side of the door. Elsewhere (a death, a restart) it banks where it is and brings the staff.
+// Ranged-prep's bow and arrows come along, so that it goes to the chickens from here.
+import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
+import { inZanaris } from '@conductor/lib/slayer/rules';
 import { MELEE_WEAPON } from '@conductor/plans/lib/ironman';
-import { at, bankAt, buy, locOp, tile, upTo, walk, wear } from '@conductor/plans/lib/phases';
-import { pz, wears } from '@conductor/plans/lib/view';
+import { STARTER_ARROWS, STARTER_BOW } from '@conductor/plans/ranged-prep';
+import bank from '@conductor/tasks/bank';
+import { at, buy, locOp, tile, upTo, walk, wear } from '@conductor/plans/lib/phases';
+import { px, wears } from '@conductor/plans/lib/view';
 
 const wornStaff = (v: PlanView) => wears(v, /^dramen staff$/i);
 const { name: DAGGER, price: PRICE } = MELEE_WEAPON;
+/** Where the door man leaves a bot that has paid. */
+const DOOR = tile(3238, 9558);
+/** Behind the Sturdy door, which has no way to the bank but out: the Diamond is paid. */
+const pastDoor = (v: PlanView) => inZanaris(v) && px(v) >= DOOR.x;
+const ZANARIS_BANK = { x: 3153, z: 9578, radius: 4 };
 const wornDagger = (v: PlanView) => v.worn(DAGGER) > 0;
 
 export default definePlan({
@@ -15,27 +25,20 @@ export default definePlan({
     // Jakut asks 30,000 gp and the door man a cut Diamond: the bank and pack must hold them until the dagger is bought.
     // The Dramen staff (Lost City) opens the way to Jakut.
     bankNeeds: [{ item: 'Coins', count: PRICE }, { item: 'Diamond' }, { item: 'Dramen staff' }],
-    // past the door (underground) the Diamond is already paid
-    needsUnless: v => v.inv(DAGGER) > 0 || wornDagger(v) || pz(v) > 9000,
-    until: v => v.runs('bank-end') > 0,
+    // past the door the Diamond is already paid
+    needsUnless: v => v.inv(DAGGER) > 0 || wornDagger(v) || (pastDoor(v) && v.inv('Coins') >= PRICE),
+    until: wornDagger,
     phases: [
         // The Mithril armour is worn when the bank has it; the errand does without.
         wear('wear-armour', ['Mithril platebody', 'Mithril platelegs'], v => v.inv('Mithril platebody') > 0, {
             maxFails: 2,
             optionalItems: ['Mithril platebody', 'Mithril platelegs'],
         }),
-        bankAt(
-            'bank-end',
-            { x: 3153, z: 9578, radius: 4 },
-            { keep: [] },
-            v => wornDagger(v) && v.inv(DAGGER) === 0 && v.inv('Dramen staff') > 0,
-            { maxFails: 2 },
-        ),
         wear('wield-dagger', [DAGGER], v => v.inv(DAGGER) > 0, { maxFails: 2 }),
         walk(
             'to-zanaris',
             { x: 3212, z: 9551 },
-            v => pz(v) < 9000 && wornStaff(v) && v.inv('Coins') >= PRICE && v.inv('Diamond') > 0 && !wornDagger(v),
+            v => !inZanaris(v) && wornStaff(v) && v.inv('Coins') >= PRICE && v.inv('Diamond') > 0 && !wornDagger(v),
             { maxFails: 2 },
             { tolerance: 3 },
         ),
@@ -44,45 +47,52 @@ export default definePlan({
             '^Sturdy door$',
             '^Open$',
             at(3236, 9558),
-            v => pz(v) > 9000 && v.inv('Diamond') > 0 && wornStaff(v) && v.inv('Coins') >= PRICE && !wornDagger(v),
+            v => inZanaris(v) && v.inv('Diamond') > 0 && wornStaff(v) && v.inv('Coins') >= PRICE && !wornDagger(v),
             { maxFails: 3 },
-            { tile: tile(3238, 9558), choices: ['Okay'] },
+            { tile: DOOR, choices: ['Okay'] },
         ),
         buy(
             'buy',
             'Jakut',
             { x: 3252, z: 9572 },
             [{ item: DAGGER, count: 1, maxUnitPrice: PRICE }],
-            v => v.inv('Diamond') === 0 && pz(v) > 9000 && wornStaff(v) && v.inv('Coins') >= PRICE && !wornDagger(v),
+            v => pastDoor(v) && wornStaff(v) && v.inv('Coins') >= PRICE && !wornDagger(v),
             { maxFails: 2, obtains: [DAGGER] },
         ),
         wear(
             'wear-staff',
             ['Dramen staff'],
-            v => v.inv('Dramen staff') > 0 && v.inv('Coins') >= PRICE && !wornDagger(v),
+            v => v.inv('Dramen staff') > 0 && !wornStaff(v) && v.inv('Coins') >= PRICE && !wornDagger(v),
             {
                 maxFails: 2,
             },
         ),
-        bankAt(
-            'bank-kit',
-            { x: 2657, z: 3285, radius: 4 },
-            {
-                keep: [],
-                take: [
-                    upTo('Dramen staff', 1),
+        phase(
+            bank,
+            v => ({
+                ...(inZanaris(v) && { area: ZANARIS_BANK }),
+                depositAllExcept: [],
+                withdraw: [
+                    // a worn one stays on
+                    ...(wornStaff(v) ? [] : [upTo('Dramen staff', 1)]),
                     { item: 'Coins', count: PRICE },
                     upTo('Diamond', 1),
                     upTo('Mithril platebody', 1),
                     upTo('Mithril platelegs', 1),
+                    ...(v.level('Ranged') < 40 ? [upTo(STARTER_BOW, 1), upTo('Iron arrow', STARTER_ARROWS)] : []),
                 ],
+            }),
+            {
+                name: 'bank-kit',
+                obtains: ['Coins', 'Diamond', 'Dramen staff'],
+                when: v =>
+                    !wornDagger(v) &&
+                    v.inv(DAGGER) === 0 &&
+                    (v.inv('Coins') < PRICE ||
+                        (!pastDoor(v) && v.inv('Diamond') === 0) ||
+                        (!inZanaris(v) && v.inv('Dramen staff') === 0 && !wornStaff(v))),
+                maxFails: 2,
             },
-            v =>
-                !wornDagger(v) &&
-                v.inv(DAGGER) === 0 &&
-                ((v.inv('Dramen staff') === 0 && !wornStaff(v)) ||
-                    (pz(v) < 9000 && (v.inv('Coins') < PRICE || v.inv('Diamond') === 0))),
-            { maxFails: 2 },
         ),
     ],
 });

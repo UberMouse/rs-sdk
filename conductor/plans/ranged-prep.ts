@@ -1,17 +1,24 @@
-// Ranged 1 -> 40 on Lumbridge chickens (Shortbow, Iron arrows from Lowe's); ranged-dragons takes over from there.
+// Ranged 1 -> 40 on Lumbridge chickens (Shortbow and Iron arrows); ranged-dragons takes over from there. fletch-arrows
+// buys both at Hickton's and buy-dragon-dagger brings them; banked ones are fetched, and Lowe's sells them when there are none.
 import { definePlan, phase } from '@conductor/lib/plan';
 import { FOODS } from '@conductor/lib/food';
 import bank from '@conductor/tasks/bank';
 import combat from '@conductor/tasks/combat';
+import { bankAt, upTo } from '@conductor/plans/lib/phases';
 import shop from '@conductor/tasks/shop';
 import type { PlanView } from '@conductor/lib/plan';
 
 const chickens = { x: 3231, z: 3295, radius: 8 };
 const food: string[] = [...FOODS];
 const MIN_ARROWS = 30;
+export const STARTER_BOW = 'Shortbow';
+/** Iron arrows for the chickens (65 of 150 lost) and what the ghasts want of them below Ranged 50 (plans/ghast-arrows.ts). */
+export const STARTER_ARROWS = 250;
 
 const arrows = (v: PlanView): number => v.held('Iron arrow');
 const hasBow = (v: PlanView): boolean => v.held('Shortbow') > 0;
+const starterBanked = (v: PlanView): boolean =>
+    (v.bank(STARTER_BOW) ?? 0) > 0 && (v.bank('Iron arrow') ?? 0) >= MIN_ARROWS && v.runs('fetch') === 0;
 
 export default definePlan({
     name: 'ranged-prep',
@@ -19,7 +26,7 @@ export default definePlan({
     requires: { 'combat level 5+': v => (v.state.player?.combatLevel ?? 0) >= 5 },
     // Lowe's sells the Shortbow (50 gp) and 150 Iron arrows a lot (about 500 gp): the figure covers a second lot and more.
     bankNeeds: [{ item: 'Coins', count: 3050 }],
-    needsUnless: v => hasBow(v) && arrows(v) >= MIN_ARROWS,
+    needsUnless: v => (hasBow(v) && arrows(v) >= MIN_ARROWS) || starterBanked(v),
     until: v => v.level('Ranged') >= 40,
     phases: [
         phase(
@@ -38,6 +45,15 @@ export default definePlan({
                 when: v => v.level('Ranged') < 40 && hasBow(v) && arrows(v) >= MIN_ARROWS,
                 until: v => v.level('Ranged') >= 40,
             },
+        ),
+        bankAt(
+            'fetch',
+            undefined,
+            {
+                keep: ['Dusty key', 'Coins', ...FOODS],
+                take: [upTo(STARTER_BOW, 1), upTo('Iron arrow', STARTER_ARROWS)],
+            },
+            v => v.level('Ranged') < 40 && !hasBow(v) && starterBanked(v),
         ),
         phase(
             shop,
@@ -64,7 +80,8 @@ export default definePlan({
             {
                 name: 'starter',
                 obtains: ['Shortbow', 'Iron arrow'],
-                when: v => v.level('Ranged') < 40 && !hasBow(v) && v.inv('Coins') >= 3100 && v.free >= 3,
+                when: v =>
+                    v.level('Ranged') < 40 && !hasBow(v) && !starterBanked(v) && v.inv('Coins') >= 3100 && v.free >= 3,
             },
         ),
         phase(
@@ -83,7 +100,7 @@ export default definePlan({
             { area: { x: 3254, z: 3420, radius: 3 }, withdraw: [{ item: 'Coins', count: 22000 }] },
             {
                 name: 'coins',
-                when: v => v.level('Ranged') < 40 && !hasBow(v) && v.inv('Coins') < 3100,
+                when: v => v.level('Ranged') < 40 && !hasBow(v) && !starterBanked(v) && v.inv('Coins') < 3100,
                 onFail: 'continue',
                 maxFails: 2,
             },

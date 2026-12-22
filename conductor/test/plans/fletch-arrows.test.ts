@@ -5,6 +5,7 @@ import { planView } from '../../lib/plan/view';
 import { xpForLevel } from '../../lib/xp';
 import { levelForXp } from '../../lib/xp';
 import plan, { arrows, shopCost, STEEL_ARROWS } from '../../plans/fletch-arrows';
+import { STARTER_ARROWS } from '../../plans/ranged-prep';
 import { world } from '../world';
 
 const AT = {
@@ -23,6 +24,13 @@ interface Sim {
     runs: Record<string, number>;
     stock: Record<string, number>;
 }
+const SHELF: Record<string, number> = {
+    Feather: 1500,
+    'Steel arrowtips': 600,
+    'Mithril arrowtips': 400,
+    Shortbow: 4,
+    'Iron arrow': 800,
+};
 const fresh = (over: Partial<Sim> = {}): Sim => ({
     at: 'seers',
     xp: 0,
@@ -30,12 +38,12 @@ const fresh = (over: Partial<Sim> = {}): Sim => ({
     bank: null,
     realBank: { Coins: 39_000, Feather: 146 },
     runs: {},
-    stock: { Feather: 1500, 'Steel arrowtips': 600, 'Mithril arrowtips': 400 },
+    stock: { ...SHELF },
     ...over,
 });
 
 const view = (s: Sim) => {
-    let w = world().player({ at: AT[s.at] }).skill('Fletching', levelForXp(s.xp), s.xp);
+    let w = world().player({ at: AT[s.at] }).skill('Ranged', 1).skill('Fletching', levelForXp(s.xp), s.xp);
     for (const [name, count] of Object.entries(s.inv)) w = w.inv(name, count, { id: 2000 });
     return planView(w.build(), {
         def: plan,
@@ -63,7 +71,13 @@ function assemble(s: Sim, use: string, on: string, out: string, xpEach: number) 
     add(s.inv, out, n);
     s.xp += n * xpEach;
 }
-const WARE_PRICE: Record<string, number> = { Feather: 2, 'Steel arrowtips': 6, 'Mithril arrowtips': 16 };
+const WARE_PRICE: Record<string, number> = {
+    Feather: 2,
+    'Steel arrowtips': 6,
+    'Mithril arrowtips': 16,
+    Shortbow: 50,
+    'Iron arrow': 3,
+};
 
 /** What a run of the phase does to the scripted world. */
 function run(s: Sim, name: string) {
@@ -92,10 +106,11 @@ function run(s: Sim, name: string) {
             break;
         case 'buy-feathers':
         case 'buy-tips':
-            s.at = name === 'buy-tips' ? 'hickton' : 'guild';
+        case 'buy-starter':
+            s.at = name === 'buy-feathers' ? 'guild' : 'hickton';
             for (const { item, count } of params.buy!) {
                 let got = 0;
-                const full = item === 'Feather' ? 1500 : item === 'Steel arrowtips' ? 600 : 400;
+                const full = SHELF[item]!;
                 while (got < count && s.stock[item]! > 0) {
                     const price = shopCost(WARE_PRICE[item]!, full - s.stock[item]! + 1);
                     const unit = price - shopCost(WARE_PRICE[item]!, full - s.stock[item]!);
@@ -160,6 +175,7 @@ const EFFECTS = Object.fromEntries(
         'cut-shafts',
         'to-hickton',
         'buy-tips',
+        'buy-starter',
         'carry-back',
         'headless',
         'steel',
@@ -199,7 +215,8 @@ describe('fletch-arrows: the run', () => {
     test('banks, buys the Feathers it lacks and the tips, then chops and makes the arrows', () => {
         const s = fresh();
         const done = play(s);
-        expect(done.slice(0, 4)).toEqual(['draw-stock', 'buy-feathers', 'buy-tips', 'chop-logs']);
+        expect(done.slice(0, 5)).toEqual(['draw-stock', 'buy-feathers', 'buy-tips', 'buy-starter', 'chop-logs']);
+        expect([s.inv.Shortbow, s.inv['Iron arrow']]).toEqual([1, STARTER_ARROWS]);
         expect(done).not.toContain('to-seers');
         expect(levelForXp(s.xp)).toBe(70);
         expect(s.inv['Steel arrow']).toBe(STEEL_ARROWS);
@@ -207,7 +224,7 @@ describe('fletch-arrows: the run', () => {
         expect(s.inv.Coins).toBeGreaterThan(0);
         expect(done.filter(n => n === 'buy-tips')).toHaveLength(1);
         // the first load is small, and its shafts are feathered before more is cut
-        expect(done.slice(3, 6)).toEqual(['chop-logs', 'cut-shafts', 'headless']);
+        expect(done.slice(4, 7)).toEqual(['chop-logs', 'cut-shafts', 'headless']);
     });
 
     test('forgetting the run before every phase still ends at 70 with the Steel arrows', () => {

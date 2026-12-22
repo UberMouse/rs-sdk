@@ -6,6 +6,7 @@
 // Coins: about 19,000 for the tips and 5,000 for some 600 Feathers past the 146 the chickens leave; with less, the shops
 // sell what the coins reach and willow longbows (plans/fletch-99.ts) make up the rest, as they do when a shop is short.
 // Feathers missing from the bank are bought at the Fishing Guild (Fishing 68).
+// Hickton also sells ranged-prep's Shortbow and Iron arrows, bought last with what the tips leave of the coins.
 // The counts are worked out from the XP still to go and what the pack holds, so a restart carries on.
 import { AXE, tiers } from '@conductor/lib/intents';
 import { definePlan, phase, type Phase, type PlanView } from '@conductor/lib/plan';
@@ -13,6 +14,7 @@ import { xpForLevel } from '@conductor/lib/xp';
 import { fletchTo } from '@conductor/plans/fletch-99';
 import { buyEntries, owned, xpOf } from '@conductor/plans/lib/ironman';
 import { F, upTo } from '@conductor/plans/lib/phases';
+import { STARTER_ARROWS, STARTER_BOW } from '@conductor/plans/ranged-prep';
 import bank from '@conductor/tasks/bank';
 import fletching from '@conductor/tasks/fletching';
 import shop from '@conductor/tasks/shop';
@@ -56,6 +58,8 @@ const KEEP = [
     MITHRIL_TIPS,
     'Steel arrow',
     'Mithril arrow',
+    STARTER_BOW,
+    'Iron arrow',
 ];
 
 /** What `count` of an item costs from a shop's full stock: each one sold adds 1% of the base price, to six times it. */
@@ -101,6 +105,18 @@ export function arrows(v: PlanView) {
     };
 }
 
+/** What ranged-prep is short of; none once Ranged is past it. */
+const starter = (v: PlanView) =>
+    v.level('Ranged') >= 40
+        ? []
+        : [
+              ...(owned(v, STARTER_BOW) === 0 ? [{ item: STARTER_BOW, count: 1 }] : []),
+              ...(owned(v, 'Iron arrow') < STARTER_ARROWS
+                  ? [{ item: 'Iron arrow', count: STARTER_ARROWS - owned(v, 'Iron arrow') }]
+                  : []),
+          ];
+const STARTER_COST = 50 + shopCost(3, STARTER_ARROWS);
+
 const below = (v: PlanView) => v.level('fletching') < TARGET;
 /** Arrows can give no more (a shop short, or no coins): willows make up the rest. */
 const stalled = (v: PlanView) => below(v) && arrows(v).count === 0;
@@ -108,7 +124,8 @@ const stalled = (v: PlanView) => below(v) && arrows(v).count === 0;
 const coinsWanted = (v: PlanView) => {
     const a = arrows(v);
     const feathers = Math.max(0, a.feathers - (v.bank(FEATHER) ?? 0));
-    return Math.ceil(1.1 * (shopCost(2, feathers) + shopCost(6, a.steelTips) + shopCost(16, a.mithrilTips)));
+    const bow = v.runs('buy-starter') === 0 && starter(v).length > 0 ? STARTER_COST : 0;
+    return Math.ceil(1.1 * (shopCost(2, feathers) + shopCost(6, a.steelTips) + shopCost(16, a.mithrilTips) + bow));
 };
 /** Little room, and something in it the run has no use for: the shops and the grove need the slots. */
 const cluttered = (v: PlanView) => v.free < 6 && v.state.inventory.some(i => !KEEP.includes(i.name));
@@ -176,6 +193,16 @@ export default definePlan({
                 ...F(3),
             },
         ),
+        phase(shop, v => ({ npc: 'Hickton', at: HICKTON, buy: starter(v).map(sometimes) }), {
+            name: 'buy-starter',
+            // after the tips, which the coins are for first
+            when: v =>
+                below(v) &&
+                (arrows(v).tips === 0 || v.runs('buy-tips') >= 2) &&
+                v.runs('buy-starter') === 0 &&
+                starter(v).length > 0,
+            ...F(1),
+        }),
         // instant uses first: the levels they give are levels the knife does not stop for
         phase(fletching, { product: 'headless arrow' }, { name: 'headless', when: v => below(v) && canHead(v) }),
         phase(
