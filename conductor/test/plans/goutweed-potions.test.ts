@@ -131,6 +131,14 @@ describe('goutweed-potions: choosing a leg at the bank', () => {
         );
     });
 
+    test('a Harralander counts towards 99 only as far as the banked Chocolate dust brews it', () => {
+        const at = { level: 98, xp: xpForLevel(99) - 10_000 };
+        const bank = { Harralander: 73, 'Ranarr weed': 2, 'Vial of water': 9 };
+        expect(next(view({ ...at, bank }))).toBe('restock');
+        expect(next(view({ ...at, bank: { ...bank, 'Chocolate dust': 2 } }))).toBe('restock');
+        expect(next(view({ ...at, bank: { ...bank, 'Chocolate dust': 4 } }))).toBe('batch-chocolate');
+    });
+
     test('grimy herbs in the bank are withdrawn to be cleaned; unground scales to be ground', () => {
         expect(next(view({ bank: { Herb: 5 } }))).toBe('grimy');
         expect(next(view({ bank: { 'Blue dragon scale': 5, 'Pestle and mortar': 1 } }))).toBe('grind');

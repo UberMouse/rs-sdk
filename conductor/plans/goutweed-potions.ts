@@ -110,10 +110,13 @@ const deficit = (v: PlanView, s: Secondary) =>
     unlocked(v, s).reduce((n, p) => n + have(v, p.leaf), 0) -
     have(v, SECONDARY[s]) -
     (s === 'scale' ? have(v, RAW_SCALE) : 0);
+/** Banked leaves of a potion that can still be brewed: Chocolate dust is never fetched, so no more than it finishes. */
+const brewableLeaves = (v: PlanView, p: Potion) =>
+    p.secondary === 'chocolate' ? Math.min(banked(v, p.leaf), banked(v, SECONDARY.chocolate)) : banked(v, p.leaf);
 /** The banked leaves' potions reach level 99: from here every shortfall is worth a trip and any batch is brewed. */
 const finishing = (v: PlanView) => {
     const xp = findSkill(v.state, 'Herblore')?.experience ?? 0;
-    const banks = POTIONS.filter(p => herbLevel(v) >= p.level).reduce((n, p) => n + banked(v, p.leaf) * p.xp, 0);
+    const banks = POTIONS.filter(p => herbLevel(v) >= p.level).reduce((n, p) => n + brewableLeaves(v, p) * p.xp, 0);
     return banks >= xpForLevel(99) - xp;
 };
 const atLeast = (v: PlanView, n: number) => (finishing(v) ? 1 : n);

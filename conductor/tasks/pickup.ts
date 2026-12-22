@@ -4,7 +4,7 @@ import { PICKUP_GRACE_TICKS, PICKUP_WAIT_TICKS, pickup } from '../actions/pickup
 import { prayerActive, prayerIndex, setPrayer } from '../actions/prayer';
 import { castWhenFree, TELEPORT_NAMES, TELEPORTS } from '../actions/teleport';
 import { walkTo } from '../actions/walk';
-import { log, type Op, ticks } from '../core/op';
+import { log, type Op, ticks, wait } from '../core/op';
 import {
     FLICK_END_PASSES,
     FLICK_PRAYERS,
@@ -17,7 +17,7 @@ import { areaWatchReport, type AreaWatch, newAreaWatch, outsideSighting, trackId
 import { AreaSchema, inArea, refuseArea, returnToAreaStep, WALK_TO_AREA_SILENT_TICKS, walkToArea } from '../lib/area';
 import { defineTask, type Outcome, type TaskContext } from '../lib/task';
 import { chebyshev, countItems, exactName, INVENTORY_SLOTS, TICK_MS } from '../lib/util';
-import { foodCount, type TaskGuard } from '../lib/interrupts';
+import { foodCount, isAttacked, type TaskGuard } from '../lib/interrupts';
 import { failStreak } from '../lib/streak';
 import { failStreakTicks } from '../lib/watchdog';
 import { WILDERNESS_MAX_WORK_LEVEL, wildernessFoodRefusal, wildernessWorkRefusal } from '../lib/wilderness';
@@ -32,6 +32,8 @@ const WAIT_TICKS = 5;
 const MAX_WAIT_TICKS = 750;
 /** The wait when the param is left out: 90 s. */
 const DEFAULT_WAIT_TICKS = 225;
+/** Waited after a \`leaveBy\` cast for the last hit to stop reading as an attack (lib/interrupts.ts RECENT_HIT_TICKS). */
+export const LEAVE_SETTLE_TICKS = 20;
 /** Walking to a far area outlasts the default step timeout. */
 const STEP_TIMEOUT_MS = 120_000;
 
@@ -131,7 +133,7 @@ const Params = z.object({
         .enum(TELEPORT_NAMES)
         .optional()
         .describe(
-            'Teleport out when the run ends at the area (done, failed or stopped), and switch `protect` off after it; a cast that fails is warned of and leaves the prayer on. A killed process (SIGINT, SIGTERM, SIGHUP) casts nothing. For a room the bot must not be left standing in.',
+            `Teleport out when the run ends at the area (done, failed or stopped), and switch \`protect\` off after it; after the cast the run waits (up to ${LEAVE_SETTLE_TICKS} ticks) until no longer under attack; a cast that fails is warned of and leaves the prayer on. A killed process (SIGINT, SIGTERM, SIGHUP) casts nothing. For a room the bot must not be left standing in.`,
         ),
     wilderness: z
         .boolean()
@@ -334,6 +336,7 @@ export default defineTask({
     *onEnd(ctx) {
         const { protect, leaveAtOnce, leaveBy } = ctx.params;
         const at = ctx.state();
+        let teleported = false;
         if (leaveBy && atArea(at, ctx.params) && (at.player?.hp ?? 0) > 0) {
             const left = yield* castWhenFree(ctx, TELEPORTS[leaveBy]);
             // The prayer stays on in the room: unflicked it still holds until the points run out.
@@ -342,16 +345,21 @@ export default defineTask({
                 ctx.memory.leftBehind = `left in the area: could not leave by ${TELEPORTS[leaveBy].name} (${left.message})${on ? `; ${protect} still on` : ''}`;
                 return;
             }
+            teleported = true;
         } else if (leaveAtOnce && !leaveBy) return;
-        if (!protect) return;
-        const index = prayerIndex(protect)!;
-        // A flick's off and on may straddle a tick: settle, then switch off, again if a late on lands after it.
-        let s = yield* ticks(FLICK_SETTLE_TICKS);
-        for (let pass = 0; pass < FLICK_END_PASSES && prayerActive(s, index); pass++) {
-            const r = yield* setPrayer(ctx, protect, false);
-            if (!r.ok) yield* log(`could not switch ${protect} off: ${r.message}`);
-            s = yield* ticks(1);
+        if (protect) {
+            const index = prayerIndex(protect)!;
+            // A flick's off and on may straddle a tick: settle, then switch off, again if a late on lands after it.
+            let s = yield* ticks(FLICK_SETTLE_TICKS);
+            for (let pass = 0; pass < FLICK_END_PASSES && prayerActive(s, index); pass++) {
+                const r = yield* setPrayer(ctx, protect, false);
+                if (!r.ok) yield* log(`could not switch ${protect} off: ${r.message}`);
+                s = yield* ticks(1);
+            }
         }
+        // A run that left a fight is not settled by the engine, and a plan's next phase would be refused "in combat".
+        // After the prayer is off: the wait runs under no guards, so nothing would flick it and it would drain.
+        if (teleported) yield* wait('left the fight', s => !isAttacked(s), LEAVE_SETTLE_TICKS);
     },
     // Monsters that hunt the bot while it takes the spawn must not refuse the start (players still fail `attacked` in the steps).
     startInCombat: params => params.wilderness || params.ignoreAttackers,

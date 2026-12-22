@@ -1,6 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import pickup from '../../tasks/pickup';
+import { StateDecoder } from '../../core/drivers/recording';
+import leaveFixture from '../fixtures/goutweed-leave-dragons.json';
 import type { BotWorldState } from '../../../sdk/types';
+import { isAttacked } from '../../lib/interrupts';
 import type { TimelineOptions } from '../../core/drivers/timeline';
 import { fakePaths } from '../paths';
 import { walking } from '../react';
@@ -574,6 +577,16 @@ describe('pickup: protect', () => {
     });
 });
 
+/**
+ * The live failure (conductor4w1, 2026-12-22T14-00-20-649Z-pickup, then `eat` refused "in combat"): ticks
+ * 3004-3013 of that run's recording, the last scale taken on 3005, the teleport landing on 3009 with a dragon's hit
+ * and the prayer showing off on 3012. After tick 3013 the last state repeats and the hit ages.
+ */
+const recorded = () => {
+    const decoder = new StateDecoder();
+    return leaveFixture.map(f => decoder.decode(f.d, (f as { x?: string[] }).x));
+};
+
 describe('pickup: leaveBy', () => {
     const CAST = 'cast Falador Teleport';
     const FALADOR = { x: 2965, z: 3378 };
@@ -617,6 +630,34 @@ describe('pickup: leaveBy', () => {
         expect(r.result.reason).toBe('finish: holding every requested item');
         left(r);
     });
+
+    for (const protect of ['Protect from Magic', undefined]) {
+        test(`the recorded leave ${protect ? 'switches the prayer off at once, then ' : 'without protect '}waits out the last hit`, async () => {
+            let offTick: number | undefined;
+            const r = await simulate(pickup, {
+                params: {
+                    area: { x: 2906, z: 9803, radius: 9 },
+                    items: [{ item: 'Blue dragon scale', count: 19 }],
+                    ignoreAttackers: true,
+                    leaveAtOnce: true,
+                    leaveBy: 'falador',
+                    protect,
+                },
+                // The recording already holds what the cast and the prayer click did.
+                react: (action, state) => {
+                    if (action.reason === 'Protect from Magic off') offTick ??= state.tick;
+                    return undefined;
+                },
+                timeline: recorded(),
+            });
+            expect(r.result.reason).toBe('finish: holding every requested item');
+            expect(r.sends).toContain(CAST);
+            if (protect) expect(offTick).toBeLessThanOrEqual(3012);
+            else expect(offTick).toBeUndefined();
+            // The engine refuses the next phase's start on this.
+            expect(isAttacked(r.driver.state())).toBeFalse();
+        });
+    }
 
     test('a failed cast is warned of in the result and leaves the prayer on', async () => {
         const r = await simulate(pickup, {
