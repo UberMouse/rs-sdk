@@ -13,8 +13,8 @@
 //
 // Three kinds of recipe go further than a use on one tick:
 // - `cast`, a spell on an item (High Alchemy), keeps the walk but holds the player for its delay. It is sent only on a
-//   walk with further to go than the delay lasts, and only once the bot moves (a cast in the tick of the walk's click
-//   leaves the bot standing). It is never sent standing: a task can cast standing just as well, and what a walk leaves
+//   walk with further to go than the delay lasts (a walk click in it is refused), only once the bot runs (a cast in the
+//   tick of the walk's click leaves the bot standing), and not where the bot would enter a map square in the delay. It is never sent standing: a task can cast standing just as well, and what a walk leaves
 //   goes on the next one.
 // - `make` (glassblowing) opens a make menu, which the queue answers; the make then runs as a weak queue while the bot
 //   walks.
@@ -90,8 +90,39 @@ export const HELD_STALL_TICKS = 100;
  * step runs again with a fresh budget rather than ending the run `stuck`.
  */
 export const HELD_BUDGET_RESERVE_TICKS = 10;
-/** Tiles a leg must still have to go for a cast to be sent: running them outlasts a High Alchemy's delay (3 ticks). */
-export const CAST_CLEARANCE_TILES = 9;
+/** Ticks after a walk's click before a cast: read in the tick of the click, the cast would leave the bot standing. */
+export const CAST_AFTER_CLICK_TICKS = 2;
+/** Side of a map square. Entering one queues its music script (`[mapzone,...]` in the content's music/scripts/move.rs2). */
+const MAP_SQUARE = 64;
+const RUN_TILES = 2;
+const square = (n: number) => Math.floor(n / MAP_SQUARE);
+
+/**
+ * Whether a cast now could stop the bot at a map square's edge. A held player with a script queued does not move
+ * (engine Player.updateMovement), and entering a square queues one, so a cast whose hold covers the entry stands the
+ * bot there until the hold ends. True when a tile the hold may cover, from the last one run (its script may still be
+ * queued) to the tiles run before the hold's last tick, toward `to` on either axis, is in another square than `at`.
+ */
+export function castMeetsEdge(from: Tile, at: Tile, to: Tile, hold: number): boolean {
+    const reach = RUN_TILES * (hold - 1);
+    const ahead = (a: number, b: number) => a + Math.max(-reach, Math.min(reach, b - a));
+    return (['x', 'z'] as const).some(
+        k => square(from[k]) !== square(at[k]) || square(ahead(at[k], to[k])) !== square(at[k]),
+    );
+}
+type Tile = { x: number; z: number };
+
+/** The walk's leg a step is on. */
+export interface HeldLeg {
+    /** The tile clicked, where the bot is and where it was a tick ago. */
+    to: Tile;
+    at: Tile;
+    from: Tile;
+    /** Tiles still to go before the walk may click again: the click comes this far short of `to`. */
+    tiles: number;
+    /** Ticks since the leg's click. */
+    since: number;
+}
 /** Ticks a make menu gets to open, and the ticks with no input used after its click that mean it was cancelled. */
 export const MAKE_MENU_TICKS = 5;
 export const MAKE_STALL_TICKS = 6;
@@ -204,6 +235,14 @@ export class HeldQueue {
         return !this.stopped && (this.canMake(s) || nextUses(s, this.recipes, 1).length > 0);
     }
 
+    /**
+     * A cast still holds the player: the server refuses a walk click, and a standstill is the hold's (a script queued
+     * under it), after which the bot runs on along the path it has.
+     */
+    holds(s: BotWorldState): boolean {
+        return s.tick <= this.busyUntil;
+    }
+
     /** A walk has clicked a new leg, which empties the server's weak queue: the make starts over. */
     walked(): void {
         this.making = null;
@@ -216,11 +255,12 @@ export class HeldQueue {
     /**
      * Sends the next round and returns without waiting, so the caller's own wait lets it land. Sends nothing
      * while the last sends are still to show, or under anything open but its own make menu. `leg` is the walk the step
-     * is on, with the tiles it still has to go and whether the bot has moved since its click: casts are sent only on one.
+     * is on: casts are sent only on one, where the bot is running, its next click comes after the hold and no map
+     * square's edge does before it (`castMeetsEdge`).
      * After HELD_MISS_LIMIT rounds that changed nothing the queue stops for good, with a log line: whoever has the items
      * next deals with them.
      */
-    *step(ctx: ActionContext, leg?: { tiles: number; moving: boolean }): Op<void> {
+    *step(ctx: ActionContext, leg?: HeldLeg): Op<void> {
         const s = ctx.state();
         if (this.stopped) return;
         if (this.making?.stage === 'menu' && isSkillMenu(s.dialog)) return yield* this.answer(s);
@@ -269,8 +309,11 @@ export class HeldQueue {
             yield* send(useOn(held(s, make.use)!, held(s, make.on!)!));
             return;
         }
-        const cast = leg?.moving && leg.tiles >= CAST_CLEARANCE_TILES ? readyCast(s, this.recipes) : undefined;
-        if (!cast) return;
+        const running =
+            leg && leg.since >= CAST_AFTER_CLICK_TICKS && (leg.at.x !== leg.from.x || leg.at.z !== leg.from.z);
+        const cast = running ? readyCast(s, this.recipes) : undefined;
+        if (!cast || leg!.tiles < RUN_TILES * cast.hold || castMeetsEdge(leg!.from, leg!.at, leg!.to, cast.hold))
+            return;
         this.busyUntil = s.tick + cast.hold;
         this.sent = { tick: s.tick, signature: now, last: now };
         yield* send(castOf(cast));

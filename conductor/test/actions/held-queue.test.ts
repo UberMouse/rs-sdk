@@ -2,7 +2,8 @@ import { describe, expect, test } from 'bun:test';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import {
     HELD_BUDGET_RESERVE_TICKS,
-    CAST_CLEARANCE_TILES,
+    CAST_AFTER_CLICK_TICKS,
+    castMeetsEdge,
     HELD_MISS_LIMIT,
     HELD_PER_ROUND,
     HELD_STALL_TICKS,
@@ -271,7 +272,7 @@ const BLOW: HeldRecipe = { label: 'blow', use: PIPE, on: GLASS, skill, level: 1,
 const DROP: HeldRecipe = { label: 'drop', use: ORB, skill, level: 1, drop: true };
 const MENU = ['Vial', 'Orb'].flatMap(p => ['Make X', 'Make 10', 'Make 5', `\\n\\n\\n\\n${p}`]);
 
-/** Steps a queue once a tick with the leg's tiles to go, answering its sends with `react`. */
+/** Steps a queue once a tick on a leg north with `tiles` to go, clear of any map square's edge, answering its sends with `react`. */
 async function stepping(
     s: BotWorldState,
     recipes: HeldRecipe[],
@@ -280,6 +281,7 @@ async function stepping(
     react: (a: BotAction, st: BotWorldState) => Effect | undefined = () => undefined,
     queue = new HeldQueue(recipes),
     moving = true,
+    since = CAST_AFTER_CLICK_TICKS,
 ) {
     const sent: { tick: number; action: BotAction }[] = [];
     const driver: TimelineDriver = new TimelineDriver([s], {
@@ -293,7 +295,7 @@ async function stepping(
     const r = await interpret(
         (function* () {
             for (let i = 0; i < ticks; i++) {
-                yield* queue.step(ctx, tiles === undefined ? undefined : { tiles, moving });
+                yield* queue.step(ctx, tiles === undefined ? undefined : leg(tiles, moving, since));
                 yield* wait('tick', () => false, 1);
             }
         })(),
@@ -302,6 +304,10 @@ async function stepping(
     if (r.kind !== 'returned') throw new Error(JSON.stringify(r));
     return { sent, driver, queue };
 }
+const leg = (tiles: number, moving: boolean, since: number) => {
+    const at = { x: 3210, z: 3210 };
+    return { to: { x: at.x, z: at.z + tiles }, at, from: moving ? { x: at.x, z: at.z - 2 } : at, tiles, since };
+};
 const types = (r: { sent: { action: BotAction }[] }) => r.sent.map(x => x.action.type);
 /** The alchemy as the server does it, a tick later. */
 const alched = (a: BotAction, st: BotWorldState): Effect | undefined => {
@@ -320,7 +326,14 @@ describe('a queued cast', () => {
         const r = await stepping(bows, [ALCH], 12, 20, alched);
         expect(types(r)).toEqual(['spellOnItem', 'spellOnItem', 'spellOnItem']);
         expect(r.sent.map(x => x.tick - r.sent[0]!.tick)).toEqual([0, 5, 10]);
-        expect((await stepping(bows, [ALCH], 6, CAST_CLEARANCE_TILES - 1)).sent).toEqual([]);
+        // The next click must come after the hold: 5 ticks of running, 10 tiles.
+        expect((await stepping(bows, [ALCH], 1, 10)).sent).toHaveLength(1);
+        expect((await stepping(bows, [ALCH], 6, 9)).sent).toEqual([]);
+    });
+
+    test('is not sent the tick after the click, which the server may read with it', async () => {
+        const early = CAST_AFTER_CLICK_TICKS - 1;
+        expect((await stepping(bows, [ALCH], 1, 20, alched, new HeldQueue([ALCH]), true, early)).sent).toEqual([]);
     });
 
     test('is not sent until the bot moves: in the tick of the walk click it would hold the bot where it stands', async () => {
@@ -336,6 +349,94 @@ describe('a queued cast', () => {
     test('needs its runes: without them nothing is sent', async () => {
         const r = await stepping(pack([BOW]), [ALCH], 6, 20);
         expect(r.sent).toEqual([]);
+    });
+});
+
+const onRow = (x: number) => ({ x, z: 3436 });
+describe('castMeetsEdge', () => {
+    // Squares meet between x 3007 and 3008.
+    test('is true while the hold covers the entry, and until its script has run', () => {
+        expect(castMeetsEdge(onRow(3019), onRow(3017), onRow(2996), 5)).toBe(false);
+        expect(castMeetsEdge(onRow(3017), onRow(3015), onRow(2996), 5)).toBe(true);
+        expect(castMeetsEdge(onRow(3009), onRow(3007), onRow(2996), 5)).toBe(true);
+        expect(castMeetsEdge(onRow(3007), onRow(3005), onRow(2996), 5)).toBe(false);
+    });
+    test('a shorter hold covers fewer tiles, and an edge past the leg does not count', () => {
+        expect(castMeetsEdge(onRow(3015), onRow(3013), onRow(2996), 3)).toBe(false);
+        expect(castMeetsEdge(onRow(3013), onRow(3011), onRow(3009), 5)).toBe(false);
+        expect(castMeetsEdge(onRow(3003), onRow(3005), onRow(3030), 5)).toBe(true);
+    });
+});
+
+type XZ = { x: number; z: number };
+/**
+ * The server's holds: a cast delays the player for its hold; a walk click in it is refused and `freezes` stands him
+ * till its end, his path kept.
+ */
+async function walkCasting(s: BotWorldState, recipes: HeldRecipe[], freezes: (from: XZ, to: XZ) => boolean) {
+    const clicks: number[] = [];
+    let casts = 0;
+    let heldUntil = 0;
+    let frozen = false;
+    let { worldX: x, worldZ: z } = s.player!;
+    let latest = 0;
+    const driver: TimelineDriver = new TimelineDriver([s], {
+        react: (a, st) => {
+            if (a.type === 'spellOnItem') {
+                casts++;
+                heldUntil = st.tick + 5;
+                return alched(a, st);
+            }
+            if (a.type !== 'walkTo') return undefined;
+            clicks.push(st.tick);
+            if (st.tick + 1 <= heldUntil) return undefined;
+            const walk = ++latest;
+            return now => {
+                if (walk !== latest) return now;
+                if (now.tick >= heldUntil) frozen = false;
+                const was = { x, z };
+                for (let i = 0; i < 2 && !frozen; i++) {
+                    const to = { x: x + Math.sign(a.x - x), z: z + Math.sign(a.z - z) };
+                    if (i === 1) frozen = now.tick < heldUntil && freezes(was, to);
+                    ({ x, z } = to);
+                }
+                return world(now).player({ at: { x, z } }).build();
+            };
+        },
+    });
+    const ctx = {
+        state: () => driver.state(),
+        pathfinder: straightPaths(),
+        carry: new HeldQueue(recipes),
+        stepTicksLeft: () => undefined,
+    };
+    const r = await interpret(walkTo(ctx, x, z + 60, 0), { driver });
+    expect(r).toMatchObject({ kind: 'returned', value: { ok: true } });
+    return { ticks: driver.state().tick - s.tick, casts, clicks: clicks.length };
+}
+
+const enters = (a: XZ, b: XZ) => a.x >> 6 !== b.x >> 6 || a.z >> 6 !== b.z >> 6;
+describe('casts on a walk', () => {
+    const bows = Array.from({ length: 12 }, () => BOW);
+    const from = (z: number) => pack([...bows, RUNE], 50, world().player({ at: { x: 3210, z } }));
+    const start = from(3230);
+
+    // Five starts, so the edge (z 3264) comes at every point of a hold.
+    test.each([3226, 3228, 3230, 3232, 3234])("cost no ticks from z %i, a map square's edge on the way", async z => {
+        const plain = await walkCasting(from(z), [], enters);
+        const alch = await walkCasting(from(z), [ALCH], enters);
+        expect(alch.casts).toBeGreaterThanOrEqual(2);
+        expect(alch).toMatchObject({ ticks: plain.ticks, clicks: plain.clicks });
+    });
+
+    test('a standstill in a hold is waited out, not clicked again', async () => {
+        let once = true;
+        const stand = () => once && !(once = false);
+        const plain = await walkCasting(start, [], () => false);
+        const alch = await walkCasting(start, [ALCH], stand);
+        expect(alch.clicks).toBe(plain.clicks);
+        expect(alch.ticks - plain.ticks).toBeLessThanOrEqual(4);
+        expect(alch.ticks).toBeGreaterThan(plain.ticks);
     });
 });
 

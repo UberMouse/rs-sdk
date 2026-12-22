@@ -140,8 +140,8 @@ needsUnless?, bankNeeds?, kit?, method? })`. The plan's own `until(v)` ends the 
   another task leaves the rest in the pack, so keep a phase that works them for a walk that was too short. When the game
   takes nothing three times running the queue stops with a log line and the walk goes on, the items still held.
   Three recipe kinds go further than an instant item action: `cast` (High Alchemy: `alching(ids)` of
-  `tasks/spell-items.ts`) is sent only on a leg at least `CAST_CLEARANCE_TILES` long, so the walk click that ends it
-  does not land in the cast's delay (a cast does not stop a path already clicked); `make` (glassblowing: `blowing()` of
+  `tasks/spell-items.ts`) is sent only where the walk's next click comes after the cast's delay (a cast does not
+  stop a path already clicked) and no map square's edge comes in it (`castMeetsEdge`; learnings/walking.md); `make` (glassblowing: `blowing()` of
   `tasks/crafting.ts`) opens the menu and takes Make 10, which any walk click or held action cancels, so the queue
   holds its other actions while it runs and starts it again after a click; `drop` clears the product. Every walk clicks
   as far along its route as one leg goes (`legEnd`, `walk/plane.ts`), so few clicks land on a cast or a make.

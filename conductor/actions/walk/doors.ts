@@ -413,6 +413,7 @@ export function* sendWalk(to: Point, toward?: Point, noHopTile = false): Op<void
  * to a waypoint already passed takes a tick, in which the bot carries on along its last walk. One tick
  * per wait, so the stop can compare positions; the guards act at every one. Before each it steps the run's carried item
  * actions (ActionContext.carry): the one place a walk waits with no loc or NPC interaction pending that they would cancel.
+ * A standstill while a carried cast holds the bot is not a stop.
  */
 export function* awaitLeg(
     w: Walk,
@@ -429,13 +430,22 @@ export function* awaitLeg(
         Math.ceil(Math.ceil(chebyshev(last, to) / RUN_TILES_PER_TICK) * LEG_SLACK),
     );
     let lastMoveTick = start.tick;
+    let heldTicks = 0;
+    let before = last;
     // The leg's click has just been sent.
     w.ctx.carry?.walked();
     for (;;) {
         const at = w.ctx.state().player;
         if (w.ctx.carry) {
-            const moving = !!at && (at.worldX !== start.player.worldX || at.worldZ !== start.player.worldZ);
-            yield* w.ctx.carry.step(w.ctx, { tiles: at ? chebyshev(posOf(at), to) : 0, moving });
+            const here = at ? posOf(at) : last;
+            yield* w.ctx.carry.step(w.ctx, {
+                to,
+                at: here,
+                from: before,
+                tiles: chebyshev(here, to) - tolerance,
+                since: w.ctx.state().tick - start.tick,
+            });
+            before = here;
         }
         const s = (yield* wait(`walk to (${to.x}, ${to.z})`, () => false, allowed(w, 1))).state;
         const p = s.player;
@@ -443,9 +453,13 @@ export function* awaitLeg(
             w.before = last;
             last = posOf(p);
             lastMoveTick = s.tick;
+        } else if (w.ctx.carry?.holds(s)) {
+            // Not stopped: the bot runs on when the cast's hold ends, and a click sent in it would be refused.
+            lastMoveTick = s.tick;
+            heldTicks++;
         }
         if (p && chebyshev(posOf(p), to) <= tolerance) return { arrived: true, state: s };
-        if (cut?.(s) || s.tick - lastMoveTick >= STOPPED_TICKS || s.tick - start.tick >= legTicks || outOfTime(w, s))
-            return { arrived: false, state: s };
+        const stopped = s.tick - lastMoveTick >= STOPPED_TICKS || s.tick - start.tick - heldTicks >= legTicks;
+        if (cut?.(s) || stopped || outOfTime(w, s)) return { arrived: false, state: s };
     }
 }
