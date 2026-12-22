@@ -1,0 +1,639 @@
+import { describe, expect, test } from 'bun:test';
+import type { BotAction, BotWorldState } from '../../../sdk/types';
+import type { Effect } from '../../core/drivers/timeline';
+import ghasts, { NO_GHAST_GIVE_UP_TICKS, OUTSIDE } from '../../tasks/ghasts';
+import { simulate, logged } from '../simulate';
+import { type World, world } from '../world';
+
+type Tile = { x: number; z: number };
+interface Ghast extends Tile {
+    index: number;
+    visible: boolean;
+    hp: number;
+    /** Faces the bot. */
+    attacking?: boolean;
+}
+interface SwampSpec {
+    at?: Tile;
+    charges?: number;
+    plants?: number;
+    food?: number;
+    herbs?: number;
+    hp?: number;
+    points?: number;
+    ghasts?: Ghast[];
+    /** Hits a ghast takes to die. */
+    swings?: number;
+    /** The pouch's use does nothing: the server refuses it with this message. */
+    refuse?: string;
+    /** The attack does nothing, and the server says this. */
+    refuseAttack?: string;
+    /** Which uses or attacks (counted from 0) are refused; default all. */
+    refused?: (n: number) => boolean;
+    /** Every attack on this ghast is refused: it is another player's fight. */
+    othersGhast?: number;
+    /** A drop, a style change, a fill or a walk the server ignores. */
+    ignore?: ('drop' | 'style' | 'fill' | 'walk')[];
+    /** A level-up dialog opens on this tick and stays until clicked through. */
+    levelUpAt?: number;
+    /** Cast Bloom grows nothing. */
+    barren?: boolean;
+    /** No loc is listed. */
+    noLocs?: boolean;
+    /** The server refuses to wield the bow. */
+    noWield?: string;
+    /** A bow in the pack with this many arrows in the quiver: the fight shoots them, and they land under the ghast. */
+    arrows?: number;
+    /** Another player's: a Herb and arrows lying by the bot before it fights anything. */
+    litter?: boolean;
+    /** Rotten food in the pack. */
+    rot?: number;
+}
+
+const HERE = { x: 3460, z: 3382 };
+const AREA = { x: 3462, z: 3382, radius: 18 };
+const BLOOM = { x: 3406, z: 3390 };
+const PARAMS = { area: AREA, bloom: BLOOM, charges: 9 };
+const STYLES = [
+    { index: 0, name: 'Chop', type: 'Accurate', damageType: 'Slash', trainsSkills: ['Attack'] },
+    { index: 1, name: 'Slash', type: 'Aggressive', damageType: 'Slash', trainsSkills: ['Strength'] },
+];
+const BOW = { id: 861, options: [{ text: 'Wield', opIndex: 2 }] };
+const RANGED = { skill: 'Ranged', weapon: 'Magic shortbow', ammo: 'Steel arrow' };
+const RANGED_STYLES = [{ index: 1, name: 'Rapid', type: 'Rapid', damageType: 'Ranged', trainsSkills: ['Ranged'] }];
+const POUCH = { id: 2958, options: [{ text: 'Fill', opIndex: 1 }] };
+const EMPTY = { id: 2957, options: [{ text: 'Fill', opIndex: 1 }] };
+const SICKLE = { id: 2963, options: [{ text: 'Cast Bloom', opIndex: 3 }] };
+const ghast = (index: number, x = HERE.x + 1, z = HERE.z, visible = false): Ghast => ({
+    index,
+    x,
+    z,
+    visible,
+    hp: 45,
+});
+
+// The pouch is one stack; `inv` gives a slot each to names it does not know as stackable.
+const addStack = (w: World, n: number) => {
+    const s = w.inv('Druid pouch', 1, POUCH).build();
+    s.inventory = s.inventory.map(i => (i.id === 2958 ? { ...i, count: n } : i));
+    return world(s);
+};
+
+/** A scripted swamp that answers the bot's sends: the pouch, the fight, the bloom, the walk, the grotto. */
+function swamp(spec: SwampSpec = {}) {
+    const sim = {
+        at: { ...(spec.at ?? HERE) },
+        level: 0,
+        charges: spec.charges ?? 5,
+        plants: spec.plants ?? 0,
+        herbs: spec.herbs ?? 0,
+        hp: spec.hp ?? 99,
+        food: spec.food ?? 0,
+        points: spec.points ?? 40,
+        kills: 0,
+        ghasts: (spec.ghasts ?? [ghast(1)]).map(g => ({ ...g })),
+        bloomed: [] as Tile[],
+        ground: (spec.litter
+            ? [
+                  { name: 'Herb', x: HERE.x, z: HERE.z + 1, count: 1 },
+                  { name: 'Steel arrow', x: HERE.x, z: HERE.z - 1, count: 50 },
+              ]
+            : []) as (Tile & { name: string; count: number })[],
+        quiver: spec.arrows ?? 0,
+        picked: 0,
+        rot: spec.rot ?? 0,
+        bow: false,
+        target: null as number | null,
+        walk: null as Tile | null,
+        style: spec.arrows === undefined ? 0 : 1,
+        messages: [] as string[],
+        /** Each use of the pouch and each attack: the tick and the ghast. */
+        uses: [] as { tick: number; index: number }[],
+        attacks: [] as { tick: number; index: number }[],
+        prayers: new Set<number>(),
+        /** Per tick: kills so far and prayers on. */
+        history: [] as { kills: number; prayers: number }[],
+        dialog: false,
+    };
+    const build = (tick: number): BotWorldState => {
+        let w: World = world()
+            .tick(tick)
+            .player({ at: { ...sim.at, level: sim.level }, hp: sim.hp, maxHp: 99 })
+            .skill('Prayer', sim.points, 100_000 + 750 * sim.kills)
+            .skill('Strength', 99, 1_000_000 + 4500 * sim.kills)
+            .combatStyle(sim.style, spec.arrows === undefined ? STYLES : RANGED_STYLES)
+            .inv('Silver sickle(b)', 1, SICKLE)
+            .inv('Druid pouch', sim.charges || 1, sim.charges ? POUCH : EMPTY);
+        if (sim.charges) w = addStack(w, sim.charges);
+        if (sim.food) w = w.inv('Shark', sim.food, { id: 385, options: [{ text: 'Eat', opIndex: 1 }] });
+        if (sim.plants) w = w.inv('Mort myre pear', sim.plants, { id: 2974 });
+        if (sim.herbs) w = w.inv('Herb', sim.herbs, { id: 199 });
+        if (sim.rot) w = w.inv('Rotten food', sim.rot, { id: 2959 });
+        for (const g of sim.ghasts)
+            w = w.npc('Ghast', g.x, g.z, {
+                id: g.visible ? 1053 : 1052,
+                index: g.index,
+                options: g.visible ? ['Attack'] : [],
+                attacking: g.attacking,
+                ...(g.hp < 45 && { hp: g.hp, maxHp: 45, healthPercent: (g.hp / 45) * 100 }),
+            });
+        for (const l of sim.bloomed) w = w.loc('A golden pear bush', l.x, l.z, { options: ['Pick'] });
+        if (spec.noLocs) {
+            // Nothing to click.
+        } else if (sim.level === 0 && sim.at.z > 9000) {
+            w = w.loc('Altar of nature', 3441, 9740, { options: ['Pray-at'] });
+            w = w.loc('Grotto', 3442, 9734, { options: ['Exit'] });
+        } else {
+            w = w.loc('Bridge', 3440, 3330, { options: ['Jump'] });
+            w = w.loc('Grotto', 3440, 3337, { options: ['Enter'] });
+        }
+        for (const g of sim.ground) w = w.ground(g.name, g.x, g.z, g.count, { id: g.name === 'Herb' ? 199 : 886 });
+        if (spec.arrows !== undefined) {
+            if (!sim.bow) w = w.inv('Magic shortbow', 1, BOW);
+            if (sim.picked) w = w.inv('Steel arrow', sim.picked, { id: 886 });
+            const worn = [
+                ...(sim.bow ? [{ name: 'Magic shortbow', id: 861 }] : []),
+                ...(sim.quiver ? [{ name: 'Steel arrow', id: 886, count: sim.quiver }] : []),
+            ];
+            w = w.equipment(...worn);
+        }
+        for (const m of sim.messages) w = w.message(m);
+        if (sim.dialog) w = w.dialog({ text: 'Congratulations, you just advanced a Strength level.' });
+        const state = w.build();
+        // `skill` sets the base level with the current points; the base is what the altar restores to.
+        state.skills = state.skills.map(k => (k.name === 'Prayer' ? { ...k, baseLevel: 47 } : k));
+        state.prayers = {
+            ...state.prayers,
+            prayerLevel: 47,
+            activePrayers: Array.from({ length: 15 }, (_, i) => sim.prayers.has(i)),
+        };
+        const c = state.player!.combat;
+        state.player!.combat =
+            sim.target === null
+                ? { ...c, inCombat: false, targetType: 'none', targetIndex: -1 }
+                : { ...c, inCombat: true, targetType: 'npc', targetIndex: sim.target };
+        return state;
+    };
+    const queue: BotAction[] = [];
+    let now = 0;
+    const refused = (n: number) => spec.refused?.(n) ?? true;
+    const ignored = (what: NonNullable<SwampSpec['ignore']>[number]) => !!spec.ignore?.includes(what);
+    const apply = (a: BotAction) => {
+        if (a.type === 'togglePrayer' && !sim.prayers.delete(a.prayerIndex)) sim.prayers.add(a.prayerIndex);
+        if (a.type === 'setCombatStyle' && !ignored('style')) sim.style = a.style;
+        if (a.type === 'clickDialogOption') sim.dialog = false;
+        if (a.type === 'walkTo' && !ignored('walk')) sim.walk = { x: a.x, z: a.z };
+        if (a.type === 'useItemOnNpc') {
+            sim.uses.push({ tick: now, index: a.npcIndex });
+            if (spec.refuse && refused(sim.uses.length - 1)) return void sim.messages.push(spec.refuse);
+            const g = sim.ghasts.find(n => n.index === a.npcIndex);
+            if (g) {
+                g.visible = true;
+                sim.charges--;
+            }
+        }
+        if (a.type === 'interactNpc') {
+            sim.attacks.push({ tick: now, index: a.npcIndex });
+            if (a.npcIndex === spec.othersGhast) return void sim.messages.push('Someone else is fighting that.');
+            if (spec.refuseAttack && refused(sim.attacks.length - 1)) return void sim.messages.push(spec.refuseAttack);
+            sim.target = a.npcIndex;
+        }
+        if (a.type === 'useInventoryItem' && a.reason.startsWith('Cast Bloom')) {
+            sim.points = Math.max(0, sim.points - 4);
+            sim.bloomed = (spec.barren ? [] : [0, 1, 2]).map(i => ({ x: BLOOM.x + 1, z: BLOOM.z - 1 + i }));
+        }
+        if (a.type === 'useInventoryItem' && a.reason.startsWith('Fill') && !ignored('fill')) {
+            sim.plants -= 3;
+            sim.charges += 9;
+        }
+        if (a.type === 'interactLoc') {
+            if (a.reason.startsWith('Pick')) {
+                sim.bloomed = sim.bloomed.filter(l => l.x !== a.x || l.z !== a.z);
+                sim.plants++;
+            }
+            if (a.reason.startsWith('Jump')) sim.at = sim.at.z < 3330 ? { x: 3440, z: 3331 } : { x: 3441, z: 3328 };
+            if (a.reason.startsWith('Enter')) sim.at = { x: 3442, z: 9734 };
+            if (a.reason.startsWith('Pray')) sim.points = 47;
+            if (a.reason.startsWith('Exit')) sim.at = { x: 3440, z: 3337 };
+        }
+        if (a.type === 'useInventoryItem' && a.reason.startsWith('Eat')) {
+            sim.food--;
+            sim.hp = 99;
+        }
+        if (a.type === 'useInventoryItem' && a.reason === 'Wield Magic shortbow') {
+            if (spec.noWield) sim.messages.push('An attacking Ghast just misses you.', spec.noWield);
+            else sim.bow = true;
+        }
+        if (a.type === 'dropItem' && !ignored('drop')) sim.rot--;
+        if (a.type === 'pickupItem') {
+            const here = (g: (typeof sim.ground)[number]) =>
+                g.x === a.x && g.z === a.z && (g.name === 'Herb') === a.reason.endsWith('Herb');
+            for (const g of sim.ground.filter(here))
+                if (g.name === 'Herb') sim.herbs++;
+                else sim.picked += g.count;
+            sim.ground = sim.ground.filter(g => !here(g));
+        }
+    };
+    const step = () => {
+        const fought = sim.ghasts.find(g => g.index === sim.target);
+        if (sim.target !== null && !fought) sim.target = null;
+        const shoots = spec.arrows !== undefined;
+        if (fought && (!shoots || sim.quiver > 0)) {
+            if (shoots) {
+                sim.quiver--;
+                const pile = sim.ground.find(g => g.name === 'Steel arrow' && g.x === fought.x && g.z === fought.z);
+                if (pile) pile.count++;
+                else sim.ground.push({ name: 'Steel arrow', x: fought.x, z: fought.z, count: 1 });
+            }
+            fought.hp -= Math.ceil(45 / (spec.swings ?? 3));
+            if (fought.hp <= 0) {
+                sim.ghasts = sim.ghasts.filter(g => g !== fought);
+                sim.ground.push({ name: 'Herb', x: fought.x, z: fought.z, count: 1 });
+                sim.kills++;
+                sim.target = null;
+            }
+        }
+        for (const a of queue.splice(0)) apply(a);
+        for (let i = 0; i < 2 && sim.walk; i++) {
+            sim.at = {
+                x: sim.at.x + Math.sign(sim.walk.x - sim.at.x),
+                z: sim.at.z + Math.sign(sim.walk.z - sim.at.z),
+            };
+            if (sim.at.x === sim.walk.x && sim.at.z === sim.walk.z) sim.walk = null;
+        }
+    };
+    let registered = false;
+    let tick = 0;
+    const effect: Effect = s => {
+        now = s.tick;
+        if (s.tick !== tick) {
+            step();
+            sim.history.push({ kills: sim.kills, prayers: sim.prayers.size });
+            if (s.tick === spec.levelUpAt) sim.dialog = true;
+        }
+        tick = s.tick;
+        return build(s.tick);
+    };
+    return {
+        sim,
+        timeline: [build(0)],
+        react: (action: BotAction) => {
+            queue.push(action);
+            if (registered) return undefined;
+            registered = true;
+            return effect;
+        },
+    };
+}
+
+const run = (spec: SwampSpec, params: object = {}, ticksStop = 60) => {
+    const s = swamp(spec);
+    return simulate(ghasts, {
+        params: { ...PARAMS, leave: false, ...params },
+        timeline: s.timeline,
+        react: s.react,
+        stops: [{ kind: 'ticks', ticks: ticksStop }],
+    }).then(r => ({ ...r, sim: s.sim }));
+};
+
+describe('ghasts: hunting', () => {
+    test('shows a ghast with the pouch, kills it, takes its Herb and goes on to the next', async () => {
+        const r = await run({ ghasts: [ghast(1), ghast(2, HERE.x + 4)] });
+        expect(r.result.status).toBe('done');
+        expect(r.sends).toEqual([
+            'combat style Slash',
+            'use Druid pouch on Ghast',
+            'Attack Ghast',
+            'take Herb',
+            'use Druid pouch on Ghast',
+            'Attack Ghast',
+            'take Herb',
+        ]);
+        expect(r.sim.kills).toBe(2);
+        expect(r.result.diagnostics).toMatchObject({ kills: 2, reveals: 2, herbs: 2, chargesLeft: 3 });
+    });
+
+    test('a ghast already visible is attacked without spending a charge', async () => {
+        const r = await run({ ghasts: [ghast(1, HERE.x + 1, HERE.z, true)] }, { loot: false });
+        expect(r.sends).toEqual(['combat style Slash', 'Attack Ghast']);
+        expect(r.result.diagnostics).toMatchObject({ kills: 1, reveals: 0, chargesLeft: 5 });
+    });
+
+    test('flicked boosts go on with the attack and off at the kill', async () => {
+        const r = await run({}, { loot: false, prayers: ['Ultimate Strength'] });
+        expect(r.sends).toContain('Ultimate Strength on');
+        expect(r.sim.history.some(h => h.kills === 0 && h.prayers === 1)).toBe(true);
+        // Off while the run goes on after the kill, not only by the cleanup at its end.
+        expect(r.sim.history.filter(h => h.kills === 1).slice(3, 20)).toEqual(
+            Array.from({ length: 17 }, () => ({ kills: 1, prayers: 0 })),
+        );
+    });
+
+    test('low HP mid-fight eats and the fight goes on', async () => {
+        const r = await run({ hp: 20, food: 1, swings: 6 }, { loot: false }, 30);
+        expect(r.sends).toContain('Eat Shark');
+        expect(r.sim.kills).toBe(1);
+    });
+
+    test('drops the Rotten food a ghast left in the pack', async () => {
+        const r = await run({ rot: 2 }, { loot: false }, 30);
+        expect(r.sim.rot).toBe(0);
+        expect(r.sim.kills).toBe(1);
+    });
+
+    test('twelve refused uses of the pouch in a row fail the run', async () => {
+        const r = await run({ refuse: "I can't reach that!", ghasts: Array.from({ length: 14 }, (_, i) => ghast(i)) });
+        expect(r.result.status).toBe('failed');
+        expect(r.result.reason).toBe("reveal: 12 engagements in a row failed (last: I can't reach that!)");
+    });
+
+    test('no ghast in the area for the give-up time fails with no-ghast', async () => {
+        const r = await run({ ghasts: [] }, {}, NO_GHAST_GIVE_UP_TICKS + 100);
+        expect(r.result.status).toBe('failed');
+        expect(r.result.code).toBe('no-ghast');
+        expect(r.result.reason).toBe(`wait-ghast: no ghast in the area for ${NO_GHAST_GIVE_UP_TICKS} ticks`);
+    });
+});
+
+describe('ghasts: one ghast that will not do', () => {
+    test.each([
+        ['the pouch', { refuse: "I can't reach that!" }, "I can't reach that!"],
+        [
+            'the attack',
+            { refuseAttack: "I can't reach that!", ghasts: [ghast(1, HERE.x + 1, HERE.z, true)] },
+            'Cannot reach Ghast',
+        ],
+    ])('a lone ghast that always refuses %s ends no-ghast, naming the refusal', async (_, spec, why) => {
+        const r = await run(spec, { loot: false }, NO_GHAST_GIVE_UP_TICKS + 100);
+        expect(r.result).toMatchObject({ status: 'failed', code: 'no-ghast' });
+        expect(r.result.reason).toBe(
+            `wait-ghast: no ghast in the area for ${NO_GHAST_GIVE_UP_TICKS} ticks (last refusal: ${why})`,
+        );
+    });
+
+    test("another player's ghast nearer than a free one stays skipped though it targets a player", async () => {
+        const theirs = { ...ghast(1, HERE.x + 1, HERE.z, true), attacking: true };
+        const spec = { othersGhast: 1, ghasts: [theirs, ghast(2, HERE.x + 4, HERE.z, true)] };
+        const r = await run(spec, { loot: false }, 400);
+        expect(r.result.status).toBe('done');
+        expect(r.sim.kills).toBe(1);
+        expect(r.sim.attacks.slice(0, 2).map(a => a.index)).toEqual([1, 2]);
+        const theirTicks = r.sim.attacks.filter(a => a.index === 1).map(a => a.tick);
+        expect(theirTicks.length).toBeGreaterThan(12);
+        expect(theirTicks.slice(1).every((t, i) => t - theirTicks[i]! >= 20)).toBe(true);
+    });
+});
+
+describe('ghasts: setup steps that get nowhere', () => {
+    test('Rotten food that will not drop', async () => {
+        const r = await run({ rot: 2, ignore: ['drop'] }, {}, 400);
+        expect(r.result.status).toBe('failed');
+        expect(r.result.reason).toStartWith('drop-rot: 12 drops of Rotten food in a row failed (last: ');
+    });
+
+    test('a combat style that will not change', async () => {
+        const r = await run({ ignore: ['style'] }, {}, 200);
+        expect(r.result.status).toBe('failed');
+        expect(r.result.reason).toBe('style: 12 combat style changes in a row failed (last: still not Slash)');
+    });
+
+    test('a walk into the swamp that does not move', async () => {
+        const r = await run({ at: { x: 3444, z: 3465 }, ignore: ['walk'] }, {}, 2000);
+        expect(r.result.status).toBe('failed');
+        expect(r.result.reason).toStartWith('walk-in: 12 walks into the swamp in a row failed (last: ');
+    });
+
+    test('a pouch that does not fill', async () => {
+        const r = await run({ plants: 3, ignore: ['fill'] }, {}, 200);
+        expect(r.result.status).toBe('failed');
+        expect(r.result.reason).toBe('fill: 12 refill actions in a row failed (last: the pouch did not fill)');
+    });
+
+    test('a level-up mid-fight is clicked through and the ghast still dies', async () => {
+        const r = await run({ levelUpAt: 4, swings: 8 }, { loot: false }, 40);
+        expect(r.sends).toContain('continue dialog');
+        expect(r.sim.kills).toBe(1);
+    });
+});
+
+const many = (n: number, visible = false) =>
+    Array.from({ length: n }, (_, i) => ghast(i + 1, HERE.x + 1, HERE.z, visible));
+const everyOther = (n: number) => n % 2 === 0;
+
+describe('ghasts: refusals', () => {
+    test('"already under attack" backs off a few ticks and uses the pouch on the same ghast again', async () => {
+        const r = await run({ refuse: "I'm already under attack!", refused: n => n === 0 }, { loot: false });
+        expect(r.sim.uses.map(u => u.index)).toEqual([1, 1]);
+        const gap = r.sim.uses[1]!.tick - r.sim.uses[0]!.tick;
+        expect(gap).toBeGreaterThanOrEqual(3);
+        expect(gap).toBeLessThan(15);
+        expect(r.sim.kills).toBe(1);
+    });
+
+    test('a ghast attacking the bot is taken again though an attack on it was just refused', async () => {
+        const attacking = { ...ghast(1, HERE.x + 1, HERE.z, true), attacking: true };
+        const spec = { refuseAttack: "I can't reach that!", refused: (n: number) => n === 0 };
+        const r = await run({ ...spec, ghasts: [attacking] }, { loot: false });
+        expect(r.sim.attacks[1]!.tick - r.sim.attacks[0]!.tick).toBeLessThan(5);
+        expect(r.sim.kills).toBe(1);
+    });
+
+    test('a skipped ghast in view is waited out, not a stuck run', async () => {
+        const r = await run({ refuse: "I can't reach that!", refused: n => n === 0 }, { loot: false });
+        expect(r.result.status).toBe('done');
+        expect(r.sim.uses[1]!.tick - r.sim.uses[0]!.tick).toBeGreaterThanOrEqual(20);
+        expect(r.sim.kills).toBe(1);
+    });
+
+    test('a dead ghast still in view is waited out, not a stuck run', async () => {
+        const r = await run({ ghasts: [{ ...ghast(1, HERE.x + 1, HERE.z, true), hp: 0 }] }, {}, 40);
+        expect(r.result.status).toBe('done');
+        expect(r.sends).toEqual(['combat style Slash']);
+    });
+
+    test('over twelve refused uses of the pouch with reveals between them do not fail the run', async () => {
+        const spec = { refuse: "I'm already under attack!", refused: everyOther, ghasts: many(14), charges: 20 };
+        const r = await run(spec, { loot: false }, 400);
+        expect(r.result.status).toBe('done');
+        expect(r.sim.kills).toBe(14);
+        expect(r.sim.uses.length).toBe(28);
+    });
+
+    test('over twelve refused attacks with fights between them do not fail the run', async () => {
+        const spec = { refuseAttack: "I'm already under attack!", refused: everyOther, ghasts: many(14, true) };
+        const r = await run(spec, { loot: false }, 400);
+        expect(r.result.status).toBe('done');
+        expect(r.sim.kills).toBe(14);
+        expect(r.sim.attacks.length).toBeGreaterThanOrEqual(28);
+    });
+
+    test('twelve refill actions in a row with nothing grown fail the run', async () => {
+        const r = await run({ at: BLOOM, charges: 0, ghasts: [], barren: true }, {}, 200);
+        expect(r.result.status).toBe('failed');
+        expect(r.result.reason).toBe('refill: 12 refill actions in a row failed (last: nothing bloomed)');
+    });
+
+    test('an altar trip with no loc listed lets ticks pass and fails after twelve tries', async () => {
+        const r = await run({ at: { x: 3441, z: 3328 }, charges: 0, points: 0, noLocs: true }, {}, 200);
+        expect(r.result.status).toBe('failed');
+        expect(r.result.reason).toBe('altar: 12 altar actions in a row failed (last: the grotto trip made no headway)');
+        expect(r.sim.history.length).toBeGreaterThanOrEqual(22);
+    });
+
+    test('a refused wield fails naming the item and what the game said', async () => {
+        const r = await run({ arrows: 100, noWield: 'You need a Ranged level of 50.' }, RANGED, 300);
+        expect(r.result.status).toBe('failed');
+        expect(r.result.reason).toBe(
+            'wield: 12 attempts to wield Magic shortbow in a row failed (last: You need a Ranged level of 50.)',
+        );
+    });
+});
+
+describe('ghasts: by bow', () => {
+    test('wields the bow, shoots, and takes its own arrows and Herb after the kill', async () => {
+        const r = await run({ arrows: 100 }, RANGED);
+        expect(r.result.status).toBe('done');
+        expect(r.sends.slice(0, 3)).toEqual(['Wield Magic shortbow', 'use Druid pouch on Ghast', 'Attack Ghast']);
+        expect(r.sends.slice(3).toSorted()).toEqual(['take Herb', 'take Steel arrow']);
+        expect(r.sim.picked).toBe(3);
+        expect(r.result.diagnostics).toMatchObject({ kills: 1, herbs: 1 });
+    });
+
+    test("never takes a Herb or arrows that lay there before the bot's fight", async () => {
+        const r = await run({ arrows: 100, litter: true }, RANGED);
+        expect(r.sim.picked).toBe(3);
+        expect(r.sim.ground).toEqual([
+            { name: 'Herb', x: HERE.x, z: HERE.z + 1, count: 1 },
+            { name: 'Steel arrow', x: HERE.x, z: HERE.z - 1, count: 50 },
+        ]);
+    });
+
+    test('with no arrows left it fails out-of-ammo, and with banking hands over', async () => {
+        const spent = await run({ arrows: 0 }, RANGED);
+        expect(spent.result).toMatchObject({ status: 'failed', code: 'out-of-ammo' });
+        expect(spent.result.reason).toBe('out-of-ammo: no Steel arrow left');
+        const banking = await run({ arrows: 0 }, { ...RANGED, banking: true });
+        expect(banking.result).toMatchObject({ status: 'done', code: 'out-of-ammo' });
+        expect(banking.result.reason).toBe('out-of-ammo: no Steel arrow left');
+    });
+});
+
+describe('ghasts: charges and prayer', () => {
+    test('an empty pouch is refilled from the bloom tile before hunting', async () => {
+        const r = await run({ at: BLOOM, charges: 0, ghasts: [] }, {}, 20);
+        expect(r.sends.slice(1, 6)).toEqual([
+            'Cast Bloom Silver sickle(b)',
+            'Pick A golden pear bush',
+            'Pick A golden pear bush',
+            'Pick A golden pear bush',
+            'Fill Druid pouch',
+        ]);
+        expect(r.sim.charges).toBe(9);
+    });
+
+    test('no prayer points and no altar fails the refill with no-prayer', async () => {
+        const r = await run({ at: BLOOM, charges: 0, points: 0 }, { altar: false });
+        expect(r.result.status).toBe('failed');
+        expect(r.result.code).toBe('no-prayer');
+        expect(r.result.reason).toBe('refill: no prayer points left to cast Bloom');
+    });
+
+    test('short of points, the bot jumps to the island, prays at the grotto altar and jumps back', async () => {
+        const r = await run({ at: { x: 3441, z: 3328 }, charges: 0, points: 0, ghasts: [] }, {}, 60);
+        expect(r.sends.slice(1, 6)).toEqual([
+            'Jump Bridge',
+            'Enter Grotto',
+            'Pray-at Altar of nature',
+            'Exit Grotto',
+            'Jump Bridge',
+        ]);
+        expect(r.result.diagnostics).toMatchObject({ recharges: 1 });
+        expect(r.sim.points).toBeGreaterThan(30);
+    });
+});
+
+describe('ghasts: the ends of a run', () => {
+    test("a pack with no room for a refill's plants ends pack-full, handing over with banking", async () => {
+        const spec = { at: BLOOM, charges: 0, food: 26, ghasts: [] };
+        const alone = await run(spec, {}, 20);
+        expect(alone.result).toMatchObject({ status: 'failed', code: 'pack-full' });
+        expect(alone.result.reason).toBe('refill: no room in the pack for the 3 plants of a refill');
+        const banking = await run(spec, { banking: true, leave: true }, 20);
+        expect(banking.result).toMatchObject({ status: 'done', code: 'pack-full' });
+        expect(banking.sim.at).toEqual(BLOOM);
+    });
+
+    test('with banking, a pack full of Herbs ends done and stays in the swamp', async () => {
+        const r = await run({ herbs: 22 }, { banking: true, leave: true });
+        expect(r.result).toMatchObject({ status: 'done', code: 'herbs-full' });
+        expect(r.sim.at).toEqual(HERE);
+    });
+
+    test('low on HP with no food, the run ends out-of-food and walks out', async () => {
+        const r = await run({ hp: 50, ghasts: [] }, { leave: true }, 90);
+        expect(r.result).toMatchObject({ status: 'done', code: 'out-of-food' });
+        expect(r.result.reason).toBe('out-of-food: hp 50 with no food');
+        expect(r.sim.at.z).toBeGreaterThan(3457);
+    });
+
+    test('a stopped run walks out of the swamp', async () => {
+        const r = await run({ ghasts: [] }, { leave: true }, 10);
+        expect(r.result.status).toBe('done');
+        expect(r.sim.at.z).toBeGreaterThan(3457);
+        expect(Math.abs(r.sim.at.x - OUTSIDE.x)).toBeLessThanOrEqual(2);
+    });
+
+    test('a run stopped in the grotto leaves it and the island first', async () => {
+        const r = await run({ at: { x: 3442, z: 9734 }, points: 47, ghasts: [] }, { leave: true }, 1);
+        expect(r.sends).toContain('Exit Grotto');
+        expect(r.sends).toContain('Jump Bridge');
+        expect(r.sim.at.z).toBeGreaterThan(3457);
+    });
+
+    test.each([
+        ['the grotto', { x: 3442, z: 9734 }, ['Exit Grotto', 'Jump Bridge']],
+        ['the island', { x: 3440, z: 3332 }, ['Jump Bridge']],
+    ])('a run started in %s with prayer full gets off it and hunts', async (_, at, way) => {
+        const r = await run({ at, points: 47, ghasts: [] }, {}, 60);
+        expect(r.sends.slice(1, 1 + way.length)).toEqual(way);
+        expect(r.sim.at.z).toBe(AREA.z);
+        expect(Math.abs(r.sim.at.x - AREA.x)).toBeLessThanOrEqual(4);
+    });
+
+    test('a bot outside the swamp walks in first', async () => {
+        const r = await run({ at: { x: 3444, z: 3465 }, ghasts: [] }, {}, 80);
+        expect(r.steps[1]).toBe('walk-in');
+        expect(r.sim.at.z).toBeLessThanOrEqual(3387);
+        expect(logged(r)).toEqual([]);
+    });
+});
+
+const refusal = async (w: World, params: object = {}) =>
+    (await simulate(ghasts, { params: { ...PARAMS, ...params }, timeline: w.series(1) })).result.reason;
+
+describe('ghasts: preflight', () => {
+    const kit = world().inv('Silver sickle(b)', 1, SICKLE).inv('Druid pouch', 1, EMPTY).skill('Prayer', 20);
+
+    test('refuses without the sickle or the pouch', async () => {
+        expect(await refusal(world())).toBe('preflight: no Silver sickle(b) in the inventory');
+        expect(await refusal(world().inv('Silver sickle(b)', 1, SICKLE))).toBe(
+            'preflight: no Druid pouch in the inventory',
+        );
+    });
+
+    test('refuses Ranged with no bow or arrows named, and a weapon the bot does not have', async () => {
+        expect(await refusal(kit, { skill: 'Ranged' })).toBe('preflight: Ranged needs `weapon` (a bow) and `ammo`');
+        expect(await refusal(kit, { weapon: 'Dragon longsword' })).toBe(
+            'preflight: no Dragon longsword worn or in the inventory',
+        );
+    });
+
+    test('refuses a prayer the bot cannot use and prayers that switch each other off', async () => {
+        expect(await refusal(kit, { prayers: ['Ultimate Strength'] })).toBe(
+            'preflight: Ultimate Strength needs Prayer 31, the bot has 20',
+        );
+        expect(await refusal(kit, { prayers: ['Burst of Strength', 'Superhuman Strength'] })).toContain(
+            'switch each other off',
+        );
+    });
+});

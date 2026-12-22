@@ -42,6 +42,17 @@
 13. **Ghasts (~98 s):** Ghasts are invisible but listed in nearby NPCs by name with no level or Attack option. Use the filled pouch on one (`interact` use): it turns visible and the player auto-retaliates (18-42 s per kill). Messages "That's one Ghast", "two Ghasts", "all three Ghasts". Ghasts rot food (Rotten food, Pie dish) which fills slots.
 14. **Finish:** the last Nature Spirit talk in the grotto finishes the quest.
 
+## Ghasts after the quest
+
+- Each kill pays 750 Prayer XP at any later time (`ghast.rs2` `ghast_vis_reward`, no stage condition on the XP); the reward needs the bot to have dealt the most damage and struck last. [v 2026-12-22 c5rune local]
+- Pouch charges stack without limit. Fill takes 3 items at once and gives 3 a Mort myre pear, 2 a budding stem, 1 a fungus. A bloomed plant stays 25 ticks. [v 2026-12-22 c5rune local]
+- Bloom tile (3406, 3390) has 8 adjacent plants, two of them pear bushes; 45-90 charges took 7-12 casts of 1-7 Prayer points. [v 2026-12-22 c5rune local]
+- Using the pouch on a ghast spends one charge and shows it; a shown ghast that is not fighting turns invisible again within 20 ticks (`ai_timer`). The pouch is refused ("I'm already under attack!") while another ghast has hit or been hit in the last 8 ticks, and works at once after a kill. [v 2026-12-22 c5rune local]
+- With charges held, an invisible ghast that attacks spends one and shows itself; food rots only with an empty pouch (`ghast.rs2`). Ghast attacks on the player are at least 26 ticks apart for unengaged ghasts. [server data 2026-12-22; rot with an empty pouch v 2026-12-22 c5rune local]
+- The dead ghast stays listed, still visible with 0 HP, for a tick or two: filter it out before picking a target. [v 2026-12-22 c5rune local]
+- Altar of nature (underground grotto, (3441, 9740)) "Pray-at" recharges Prayer to base + 2 after the quest; a trip from the bloom tile and back over the stepping stones (Agility 99) took about 80-100 ticks. [v 2026-12-22 c5rune local]
+- Nearest bank: Canifis (3512, 3480), about 40 ticks from the swamp. [v 2026-12-22 c5rune local]
+
 ## Key NPCs & Locations
 
 | NPC / Location                | Where to Find                                         |

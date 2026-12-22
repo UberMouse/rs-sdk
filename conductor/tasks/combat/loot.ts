@@ -86,7 +86,7 @@ function addSite(w: GroundWatch, state: BotWorldState, site: Omit<Site, 'tick'>)
  * at any look since. What remains is a player outside the client's ~15-tile player list firing at the target by the
  * pile within the lost-arrow slack, or a player who appears and leaves between two looks, or a pile another player fired and left over 100 ticks earlier, which the server reveals to all and which is then first seen in the arrow-flight window beside the site within the count budget.
  */
-export function observeGround(ctx: Ctx, state: BotWorldState) {
+export function observeGround(ctx: LootWatcher, state: BotWorldState) {
     const w = ctx.memory.ground;
     const e = w.engaged;
     if (e && !state.nearbyNpcs.some(n => n.index === e.index && n.name === e.name && !npcDead(n))) {
@@ -118,8 +118,7 @@ export function observeGround(ctx: Ctx, state: BotWorldState) {
         } else entries.set(key, { count: i.count, entries: 1 });
     }
     // Arrows fired since the last look, the most a pile of the bot's own ammo can have grown by (shared out below).
-    const { skill, ammo } = ctx.params;
-    const ammoName = skill === 'Ranged' && ammo ? ammo : null;
+    const ammoName = firedAmmo(ctx.params);
     const ammoNow = ammoName ? ammoLeft(state, ammoName) : null;
     const left = w.ammo !== null && ammoNow !== null ? Math.max(0, w.ammo - ammoNow) : 0;
     w.ammo = ammoNow;
@@ -155,6 +154,19 @@ export function observeGround(ctx: Ctx, state: BotWorldState) {
             if (w.owned.delete(key) && nearPlayer(state, key)) w.seen.delete(key);
             else if (state.tick - last > SEEN_GRACE_TICKS) w.seen.delete(key);
         }
+}
+
+/** What the ground watch reads of a task's context: any task that fights may keep one. */
+export type LootWatcher = { memory: { ground: GroundWatch }; params: { skill: string; ammo?: string } };
+
+/** The ammunition the run fires, whose piles are owned by the strict rules; null for another style. */
+const firedAmmo = ({ skill, ammo }: LootWatcher['params']) => (skill === 'Ranged' && ammo ? ammo : null);
+
+/** The ground items that are the bot's own, by what `observeGround` has seen (a pure read). */
+export function ownGroundItems(ctx: LootWatcher, state: BotWorldState) {
+    const sites = currentSites(ctx.memory.ground, state);
+    const ammoName = firedAmmo(ctx.params);
+    return state.groundItems.filter(i => ownedItem(ctx.memory.ground, sites, i, ammoName));
 }
 
 /** Takes `n` arrows from those fired and not yet seen landing; false (taking none) when fewer were fired. */
@@ -262,8 +274,7 @@ export function lootItems(ctx: Ctx, bones = true, state: BotWorldState = ctx.sta
     const names = lootNames(ctx.params, bones);
     if (names.length === 0) return [];
     const sites = currentSites(ctx.memory.ground, state);
-    const { skill, ammo } = ctx.params;
-    const ammoName = skill === 'Ranged' && ammo ? ammo : null;
+    const ammoName = firedAmmo(ctx.params);
     return state.groundItems
         .filter(i => names.some(n => exactName(n).test(i.name)))
         .filter(i => i.reachable !== false && i.distance <= LOOT_RADIUS && inRange(state, ctx.params, i))

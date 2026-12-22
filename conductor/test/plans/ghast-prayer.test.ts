@@ -1,0 +1,177 @@
+// The ghast-prayer plan's legs: hunting, the walk to the Canifis bank and the bank visit.
+import { describe, expect, test } from 'bun:test';
+import type { PlanView } from '../../lib/plan';
+import { shortBankNeeds } from '../../lib/plan/kit';
+import plan, { FOOD_HELD, FOODS, IRON, MAGIC_BOW, STARTER_BOW, STEEL, SWORD } from '../../plans/ghast-prayer';
+import { PLANT_SLOTS } from '../../tasks/ghasts';
+
+const SWAMP = { x: 3462, z: 3382 };
+const BANK = { x: 3512, z: 3480 };
+
+/** A view with only what the plan reads. `items` are held, `banked` is what the bank is known to hold. */
+function view({
+    at = SWAMP,
+    free = 20,
+    herbs = 0,
+    food = { Shark: FOOD_HELD } as Record<string, number>,
+    level = 60,
+    ranged = 99,
+    items = [SWORD] as string[],
+    banked = {} as Record<string, number>,
+    quests = ['druidspirit', 'zanaris'],
+} = {}): PlanView {
+    return {
+        free,
+        floor: 0,
+        state: {
+            player: { worldX: at.x, worldZ: at.z, level: 0 },
+            inventory: Array.from({ length: 28 - free }, (_, i) => ({ id: 199, name: i < herbs ? 'Herb' : 'Junk' })),
+        },
+        inv: (name: string) => ({ Herb: herbs, ...food })[name] ?? 0,
+        held: (re: RegExp) => items.filter(i => re.test(i)).length,
+        bank: (name: string) => banked[name],
+        level: (skill: string) => (skill === 'Ranged' ? ranged : level),
+        questDone: (id: string) => quests.includes(id),
+    } as unknown as PlanView;
+}
+
+const picked = (v: PlanView) => plan.phases.find(p => p.when?.(v) ?? true)?.name;
+const unmet = (v: PlanView) =>
+    Object.entries(plan.requires ?? {})
+        .filter(([, holds]) => !holds(v))
+        .map(([need]) => need);
+
+describe('ghast-prayer', () => {
+    test('hunts with room in the pack and food held', () => {
+        expect(picked(view())).toBe('hunt');
+    });
+
+    test('walks to the bank when the Herbs fill the pack, and banks there', () => {
+        expect(picked(view({ free: PLANT_SLOTS, herbs: 18 }))).toBe('to-bank');
+        expect(picked(view({ at: BANK, free: PLANT_SLOTS, herbs: 18 }))).toBe('bank-dragon');
+    });
+
+    test("a pack with no room for a refill's plants is a bank trip, whatever fills it", () => {
+        expect(picked(view({ free: 3 }))).toBe('hunt');
+        expect(picked(view({ free: 2 }))).toBe('to-bank');
+        expect(picked(view({ at: BANK, free: 0 }))).toBe('bank-dragon');
+    });
+
+    test('the bank visit deposits the food too and takes FOOD_HELD', () => {
+        const banks = plan.phases.filter(q => q.name.startsWith('bank-'));
+        expect(banks).toHaveLength(4);
+        const fillTo = { items: FOODS, count: FOOD_HELD };
+        for (const p of banks) {
+            const { depositAllExcept, withdraw } = p.params as { depositAllExcept: string[]; withdraw: unknown[] };
+            expect(FOODS.filter(f => depositAllExcept.includes(f))).toEqual([]);
+            // Best first, one shared total.
+            expect(withdraw.slice(0, 3)).toEqual(FOODS.map(item => ({ item, count: FOOD_HELD, upTo: true, fillTo })));
+        }
+    });
+
+    test('needs Lost City and Attack 60 for the Dragon longsword', () => {
+        expect(unmet(view())).toEqual([]);
+        expect(unmet(view({ quests: ['druidspirit'] }))).toEqual(['Lost City done']);
+        expect(unmet(view({ level: 59 }))).toEqual(['Attack 60+']);
+    });
+
+    test('out of arrows with none banked walks to the bank and ends the plan there', () => {
+        const spent = { ranged: 40, items: [STARTER_BOW], banked: { [IRON]: 0, [STARTER_BOW]: 0 } };
+        expect(unmet(view(spent))).toEqual([]);
+        expect(picked(view(spent))).toBe('to-bank');
+        expect(unmet(view({ ...spent, at: BANK }))).toEqual([expect.stringContaining(IRON)]);
+        // A bank not seen yet may hold them: the visit goes ahead.
+        expect(unmet(view({ ...spent, at: BANK, banked: {} }))).toEqual([]);
+    });
+
+    test('out of food is a bank trip', () => {
+        expect(picked(view({ food: {} }))).toBe('to-bank');
+    });
+
+    test('Swordfish or Tuna are food: hunted on, and a bank of only those is accepted', () => {
+        for (const fish of ['Swordfish', 'Tuna']) {
+            expect(picked(view({ food: { [fish]: 1 } }))).toBe('hunt');
+            const at = view({ at: BANK, food: {}, banked: { Shark: 0, Swordfish: 0, Tuna: 0, [fish]: 95 } });
+            expect(unmet(at)).toEqual([]);
+            expect(picked(at)).toBe('bank-dragon');
+        }
+    });
+
+    test('no food held or banked ends at the bank, saying so', () => {
+        const none = { food: {}, banked: { Shark: 0, Swordfish: 0, Tuna: 0 } };
+        expect(unmet(view(none))).toEqual([]);
+        expect(picked(view(none))).toBe('to-bank');
+        expect(unmet(view({ ...none, at: BANK }))).toEqual(['food held or banked (Shark, Swordfish, Tuna)']);
+    });
+
+    test('Steel gone with Iron banked switches the Magic shortbow to Iron', () => {
+        const at = { at: BANK, ranged: 70, items: [MAGIC_BOW], banked: { [STEEL]: 0, [IRON]: 500 } };
+        expect(picked(view(at))).toBe('bank-magic-iron');
+        expect(unmet(view(at))).toEqual([]);
+        expect(picked(view({ ...at, at: SWAMP, items: [MAGIC_BOW, IRON] }))).toBe('hunt-bow-iron');
+        // Steel still banked comes first, whatever Iron is held.
+        expect(picked(view({ ...at, items: [MAGIC_BOW, IRON], banked: { [STEEL]: 550 } }))).toBe('bank-magic');
+    });
+
+    test('a Steel hunt is left to pick its arrows up: only a change of weapon stops it', () => {
+        const spent = view({ ranged: 70, items: [MAGIC_BOW], banked: { [STEEL]: 0 } });
+        const steel = plan.phases.find(p => p.name === 'hunt-bow')!;
+        expect(steel.until?.(spent)).toBe(false);
+        expect(steel.until?.(view({ ranged: 99 }))).toBe(true);
+    });
+
+    test('Steel and Iron both gone ends at the bank', () => {
+        const spent = { ranged: 70, items: [MAGIC_BOW], banked: { [STEEL]: 0, [IRON]: 0 } };
+        expect(picked(view(spent))).toBe('to-bank');
+        expect(unmet(view({ ...spent, at: BANK }))).toEqual([expect.stringContaining(IRON)]);
+    });
+
+    test('550 Steel and 500 Iron arrows are enough to start', () => {
+        const state = { equipment: [], inventory: [] };
+        const bank = new Map([
+            ['Swordfish', 95],
+            ['Tuna', 159],
+            [SWORD, 1],
+            [MAGIC_BOW, 1],
+            [STEEL, 550],
+            [IRON, 500],
+        ]);
+        expect(shortBankNeeds(state as never, bank, plan.bankNeeds!)).toEqual([]);
+        bank.delete(IRON);
+        expect(shortBankNeeds(state as never, bank, plan.bankNeeds!)).toEqual([expect.stringContaining('700 arrows')]);
+    });
+
+    test('ends at Prayer 99', () => {
+        expect(plan.until?.(view({ level: 98 }))).toBe(false);
+        expect(plan.until?.(view({ level: 99 }))).toBe(true);
+    });
+
+    test('below Ranged 99 the kills are by bow: the Shortbow to 50, then the Magic shortbow', () => {
+        const items = [STARTER_BOW, IRON, MAGIC_BOW, STEEL];
+        expect(picked(view({ ranged: 40, items }))).toBe('hunt-starter');
+        expect(picked(view({ ranged: 50, items }))).toBe('hunt-bow');
+        expect(picked(view({ ranged: 99, items: [...items, SWORD] }))).toBe('hunt');
+    });
+
+    test('from Ranged 50 the Magic shortbow is required, the Shortbow no longer', () => {
+        const at = { at: BANK, ranged: 70, items: [STARTER_BOW, IRON], banked: { [MAGIC_BOW]: 0 } };
+        expect(picked(view(at))).toBe('bank-magic');
+        expect(unmet(view(at))).toEqual([expect.stringContaining(MAGIC_BOW)]);
+        expect(unmet(view({ at: BANK, ranged: 99, items: [SWORD], banked: { [STARTER_BOW]: 0 } }))).toEqual([]);
+    });
+
+    test('a weapon or arrows the bank may hold are a bank trip', () => {
+        expect(picked(view({ ranged: 99, items: [MAGIC_BOW] }))).toBe('to-bank');
+        expect(picked(view({ ranged: 60, items: [MAGIC_BOW], banked: { [MAGIC_BOW]: 0 } }))).toBe('to-bank');
+        expect(picked(view({ ranged: 60, items: [MAGIC_BOW], banked: { [STEEL]: 900, [MAGIC_BOW]: 1 } }))).toBe(
+            'to-bank',
+        );
+    });
+
+    test('the declared needs are checked only for a start without the bow and arrows below Ranged 99', () => {
+        expect(plan.needsUnless?.(view({ ranged: 40, items: [STARTER_BOW, IRON] }))).toBe(false);
+        expect(plan.needsUnless?.(view({ ranged: 70, items: [MAGIC_BOW, STEEL] }))).toBe(true);
+        expect(plan.needsUnless?.(view({ ranged: 70, items: [MAGIC_BOW, IRON] }))).toBe(true);
+        expect(plan.needsUnless?.(view({ ranged: 99, items: [] }))).toBe(true);
+    });
+});

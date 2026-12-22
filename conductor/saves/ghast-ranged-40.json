@@ -1,0 +1,252 @@
+{
+    "name": "ghast-ranged-40",
+    "purpose": "route state at Ranged 40 for ghasts by bow: Shortbow+iron worn, Magic shortbow and steel arrows held, longsword banked, Nature Spirit and Lost City done",
+    "source": {
+        "kind": "generated",
+        "spec": {
+            "position": {
+                "x": 3458,
+                "z": 3384,
+                "level": 0
+            },
+            "skills": {
+                "Attack": 83,
+                "Strength": 83,
+                "Defence": 83,
+                "Hitpoints": 83,
+                "Ranged": 40,
+                "Prayer": 60,
+                "Agility": 99,
+                "Crafting": 80,
+                "Fletching": 80,
+                "Woodcutting": 75
+            },
+            "inventory": [
+                {
+                    "id": 2963,
+                    "count": 1
+                },
+                {
+                    "id": 2957,
+                    "count": 1
+                },
+                {
+                    "id": 861,
+                    "count": 1
+                },
+                {
+                    "id": 886,
+                    "count": 3000
+                },
+                {
+                    "id": 385,
+                    "count": 1
+                },
+                {
+                    "id": 385,
+                    "count": 1
+                },
+                {
+                    "id": 385,
+                    "count": 1
+                },
+                {
+                    "id": 385,
+                    "count": 1
+                },
+                {
+                    "id": 385,
+                    "count": 1
+                },
+                {
+                    "id": 385,
+                    "count": 1
+                },
+                {
+                    "id": 385,
+                    "count": 1
+                },
+                {
+                    "id": 385,
+                    "count": 1
+                }
+            ],
+            "equipment": [
+                {
+                    "id": 841,
+                    "count": 1,
+                    "slot": 3
+                },
+                {
+                    "id": 884,
+                    "count": 600,
+                    "slot": 13
+                }
+            ],
+            "bank": [
+                {
+                    "id": 385,
+                    "count": 500
+                },
+                {
+                    "id": 1305,
+                    "count": 1
+                }
+            ],
+            "coins": 1000,
+            "varps": {
+                "107": 5,
+                "147": 6,
+                "302": 61,
+                "307": 110
+            }
+        }
+    },
+    "sha1": "9f04fc7f766e5295685720e1743cb5443af6c801",
+    "createdAt": "2026-12-22T13:29:13.735Z",
+    "saveVersion": 6,
+    "summary": {
+        "position": {
+            "x": 3458,
+            "z": 3384,
+            "level": 0
+        },
+        "levels": {
+            "Attack": 83,
+            "Defence": 83,
+            "Strength": 83,
+            "Hitpoints": 83,
+            "Ranged": 40,
+            "Prayer": 60,
+            "Woodcutting": 75,
+            "Fletching": 80,
+            "Crafting": 80,
+            "Agility": 99
+        },
+        "inventory": [
+            {
+                "id": 995,
+                "name": "coins",
+                "count": 1000
+            },
+            {
+                "id": 2963,
+                "name": "silver_sickle_blessed",
+                "count": 1
+            },
+            {
+                "id": 2957,
+                "name": "druid_pouch_empty",
+                "count": 1
+            },
+            {
+                "id": 861,
+                "name": "magic_shortbow",
+                "count": 1
+            },
+            {
+                "id": 886,
+                "name": "steel_arrow",
+                "count": 3000
+            },
+            {
+                "id": 385,
+                "name": "shark",
+                "count": 1
+            },
+            {
+                "id": 385,
+                "name": "shark",
+                "count": 1
+            },
+            {
+                "id": 385,
+                "name": "shark",
+                "count": 1
+            },
+            {
+                "id": 385,
+                "name": "shark",
+                "count": 1
+            },
+            {
+                "id": 385,
+                "name": "shark",
+                "count": 1
+            },
+            {
+                "id": 385,
+                "name": "shark",
+                "count": 1
+            },
+            {
+                "id": 385,
+                "name": "shark",
+                "count": 1
+            },
+            {
+                "id": 385,
+                "name": "shark",
+                "count": 1
+            }
+        ],
+        "worn": [
+            {
+                "id": 841,
+                "name": "shortbow",
+                "count": 1
+            },
+            {
+                "id": 884,
+                "name": "iron_arrow",
+                "count": 600
+            }
+        ],
+        "bank": [
+            {
+                "id": 385,
+                "name": "shark",
+                "count": 500
+            },
+            {
+                "id": 1305,
+                "name": "dragon_longsword",
+                "count": 1
+            }
+        ],
+        "varps": {
+            "4": -1,
+            "9": -1,
+            "13": -1,
+            "16": -1,
+            "28": -1,
+            "41": -1,
+            "54": -1,
+            "55": -1,
+            "56": -1,
+            "64": -1,
+            "104": -1,
+            "107": 5,
+            "119": -1,
+            "120": -1,
+            "121": -1,
+            "123": -1,
+            "126": -1,
+            "147": 6,
+            "163": -1,
+            "181": -1,
+            "205": -1,
+            "209": -1,
+            "217": -1,
+            "218": -1,
+            "257": -1,
+            "275": -1,
+            "276": -1,
+            "281": 1000,
+            "284": -1,
+            "302": 61,
+            "307": 110
+        },
+        "ironman": null
+    }
+}

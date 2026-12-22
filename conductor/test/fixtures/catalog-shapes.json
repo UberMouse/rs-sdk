@@ -792,6 +792,114 @@
         },
         "required": ["product"]
     },
+    "ghasts": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+            "area": {
+                "type": "object",
+                "properties": {
+                    "x": {
+                        "type": "number"
+                    },
+                    "z": {
+                        "type": "number"
+                    },
+                    "radius": {
+                        "default": 15,
+                        "type": "number",
+                        "minimum": 2
+                    },
+                    "level": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                    }
+                },
+                "required": ["x", "z"]
+            },
+            "bloom": {
+                "type": "object",
+                "properties": {
+                    "x": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                    },
+                    "z": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                    }
+                },
+                "required": ["x", "z"]
+            },
+            "charges": {
+                "default": 30,
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+            },
+            "refillAt": {
+                "default": 3,
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+            },
+            "loot": {
+                "default": true,
+                "type": "boolean"
+            },
+            "weapon": {
+                "type": "string"
+            },
+            "ammo": {
+                "type": "string"
+            },
+            "skill": {
+                "default": "Strength",
+                "type": "string",
+                "enum": ["Strength", "Attack", "Defence", "Ranged"]
+            },
+            "altar": {
+                "default": true,
+                "type": "boolean"
+            },
+            "banking": {
+                "default": false,
+                "type": "boolean"
+            },
+            "leave": {
+                "default": true,
+                "type": "boolean"
+            },
+            "prayers": {
+                "default": [],
+                "type": "array",
+                "items": {
+                    "type": "string",
+                    "enum": [
+                        "Thick Skin",
+                        "Burst of Strength",
+                        "Clarity of Thought",
+                        "Rock Skin",
+                        "Superhuman Strength",
+                        "Improved Reflexes",
+                        "Rapid Restore",
+                        "Rapid Heal",
+                        "Protect Item",
+                        "Steel Skin",
+                        "Ultimate Strength",
+                        "Incredible Reflexes",
+                        "Protect from Magic",
+                        "Protect from Missiles",
+                        "Protect from Melee"
+                    ]
+                }
+            }
+        },
+        "required": ["area", "bloom"]
+    },
     "goutweed": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",

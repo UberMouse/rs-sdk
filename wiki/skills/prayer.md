@@ -62,6 +62,22 @@ Pray at any church altar to fully restore prayer points.
 - Edgeville Dungeon hill giants (3100-3114, 9827-9840): burying their Big bones (always dropped; 375 XP each at the local 25x rate) while training Mithril-scimitar Strength gave 57k Prayer/h (+9,525, Prayer 1->33 in 10 min), at ~7 ticks per bury and 575k Strength/h, against 619k/h without burying. Hazard below combat 56: [hazards](../../learnings/hazards.md). [v 2026-10-16 conductor2w3 local]
 - Taverley Dungeon baby blue dragons (room ~(2898, 9766), behind the Dusty-key gate (2924, 9803)): `combat` with `buryBones` gave ~112k Prayer/h at Prayer 83-85, plus ~253k HP xp/h and ~764k/h melee; ~19 food/h; details and the key recipe in the section below. Hazard: [hazards](../../learnings/hazards.md). [v 2026-10-31 conductor3 local]
 
+## Mort Myre ghasts (after Nature Spirit)
+
+Every ghast killed with Nature Spirit past the druid pouch pays 750 Prayer XP (25x; `ghast.rs2` `ghast_vis_reward`), plus the melee or Ranged XP of its 45 HP and a herb on 33/128 kills. No bones. Plan `ghast-prayer` (task `ghasts`); mechanics in [Nature Spirit](../quests/nature-spirit.md#ghasts-after-the-quest). Ticks are game ticks on a 100 ms instance; 400 ms not measured.
+
+| Setup | Ticks a kill, all overheads | Prayer XP/tick | Run |
+|---|---|---|---|
+| Att/Str 99, Dragon longsword, no prayers or potions | 32.6 (126 kills, 4,101 ticks, one bank trip) | 23.0 | [v 2026-12-22 c5rune local] |
+| Att/Str 70 rising to 82, same | 37.6 (43 kills, 1,619 ticks) | 19.9 | [v 2026-12-22 c5rune local] |
+| Ranged 99, Magic shortbow (rapid), Rune arrows | about 29 (52 kills in the first 1,500 ticks, no bank trip or altar) | about 26 | [v 2026-12-22 c5rune local] |
+| Ranged 40 to 99, Shortbow and Iron arrows to 50 then Magic shortbow and Steel arrows (plan `ghast-prayer`) | 45.8 (216 kills, 9,897 ticks, 3 bank trips, 1 altar trip) | 16.4, with 99.5 Ranged XP/tick | [v 2026-12-22 c5rune local] |
+
+- By bow, a kill takes about 47 ticks around Ranged 60, 39 around 70, 36 around 80 and 35 at 90+ (Steel arrows). About 2.6 Steel arrows are lost a kill with the piles picked up after each one; 18 Sharks for 216 kills; lowest HP 53 (Hitpoints 83-92, Attack/Strength/Defence 83). [v 2026-12-22 c5rune local]
+- A melee cycle is about 6 ticks from a kill to the next ghast shown and engaged, 20 of fighting, 3 of refilling the pouch and 1 of looting. [v 2026-12-22 c5rune local]
+- Food: about 5 Sharks per 100 kills at Hitpoints 99. Herbs: about 21 per 100 kills picked up. [v 2026-12-22 c5rune local]
+- Flicking Ultimate Strength and Incredible Reflexes did not pay on the 100 ms instance: each click drops the target, most swings came 6 ticks apart instead of 5, and 1,500 ticks gave 34-35 kills against 42 without prayers. At 400 ms it is untested. [v 2026-12-22 c5rune local]
+
 ## Adult blue dragons (Taverley Dungeon)
 
 Spawns (2897, 9797), (2899, 9802), (2904, 9802) (level 111, 105 HP, size 4, wander 4, respawn 60 ticks), in the room north-west of the Dusty-key gate. Dragon bones bury for 1,800 XP and each kill drops one Blue dragonhide (1,750 Crafting XP a hide as a d'hide body, `leather.dbrow`). Fought with melee 99, Dragon longsword, anti-dragon shield, Protect from Melee + Ultimate Strength flicked:

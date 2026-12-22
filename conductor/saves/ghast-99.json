@@ -1,0 +1,171 @@
+{
+    "name": "ghast-99",
+    "purpose": "Mort Myre ghast Prayer: Att/Str/Def/HP 99, Prayer 47, Agility 99, Dragon longsword worn, blessed sickle + empty druid pouch + 4 sharks (500 banked), Nature Spirit done (varp 307=110), in the swamp at (3458,3384)",
+    "source": {
+        "kind": "generated",
+        "spec": {
+            "position": {
+                "x": 3458,
+                "z": 3384,
+                "level": 0
+            },
+            "skills": {
+                "Attack": 99,
+                "Strength": 99,
+                "Defence": 99,
+                "Hitpoints": 99,
+                "Prayer": 47,
+                "Agility": 99,
+                "Crafting": 80
+            },
+            "inventory": [
+                {
+                    "id": 2963,
+                    "count": 1
+                },
+                {
+                    "id": 2957,
+                    "count": 1
+                },
+                {
+                    "id": 385,
+                    "count": 1
+                },
+                {
+                    "id": 385,
+                    "count": 1
+                },
+                {
+                    "id": 385,
+                    "count": 1
+                },
+                {
+                    "id": 385,
+                    "count": 1
+                }
+            ],
+            "equipment": [
+                {
+                    "id": 1305,
+                    "count": 1,
+                    "slot": 3
+                }
+            ],
+            "bank": [
+                {
+                    "id": 385,
+                    "count": 500
+                }
+            ],
+            "coins": 1000,
+            "varps": {
+                "107": 5,
+                "302": 61,
+                "307": 110
+            }
+        }
+    },
+    "sha1": "78c6c6b6fb11ea58f726512385fca9daa5e40f6e",
+    "createdAt": "2026-12-22T11:12:56.727Z",
+    "saveVersion": 6,
+    "summary": {
+        "position": {
+            "x": 3458,
+            "z": 3384,
+            "level": 0
+        },
+        "levels": {
+            "Attack": 99,
+            "Defence": 99,
+            "Strength": 99,
+            "Hitpoints": 99,
+            "Prayer": 47,
+            "Crafting": 80,
+            "Agility": 99
+        },
+        "inventory": [
+            {
+                "id": 995,
+                "name": "coins",
+                "count": 1000
+            },
+            {
+                "id": 2963,
+                "name": "silver_sickle_blessed",
+                "count": 1
+            },
+            {
+                "id": 2957,
+                "name": "druid_pouch_empty",
+                "count": 1
+            },
+            {
+                "id": 385,
+                "name": "shark",
+                "count": 1
+            },
+            {
+                "id": 385,
+                "name": "shark",
+                "count": 1
+            },
+            {
+                "id": 385,
+                "name": "shark",
+                "count": 1
+            },
+            {
+                "id": 385,
+                "name": "shark",
+                "count": 1
+            }
+        ],
+        "worn": [
+            {
+                "id": 1305,
+                "name": "dragon_longsword",
+                "count": 1
+            }
+        ],
+        "bank": [
+            {
+                "id": 385,
+                "name": "shark",
+                "count": 500
+            }
+        ],
+        "varps": {
+            "4": -1,
+            "9": -1,
+            "13": -1,
+            "16": -1,
+            "28": -1,
+            "41": -1,
+            "54": -1,
+            "55": -1,
+            "56": -1,
+            "64": -1,
+            "104": -1,
+            "107": 5,
+            "119": -1,
+            "120": -1,
+            "121": -1,
+            "123": -1,
+            "126": -1,
+            "163": -1,
+            "181": -1,
+            "205": -1,
+            "209": -1,
+            "217": -1,
+            "218": -1,
+            "257": -1,
+            "275": -1,
+            "276": -1,
+            "281": 1000,
+            "284": -1,
+            "302": 61,
+            "307": 110
+        },
+        "ironman": null
+    }
+}
