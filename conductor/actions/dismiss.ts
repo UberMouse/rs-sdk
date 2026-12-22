@@ -174,6 +174,15 @@ export const pageOf = (d: DialogState): string =>
 const optionTexts = (d: DialogState) => d.options.map(o => o.text).join(' | ');
 
 /**
+ * Whether `now` is another page than `before`, which read `page`. Several levels gained at once queue one level-up page
+ * each, all with the same text: only the client's page identity tells them apart. That identity also changes on the
+ * click itself (`isWaiting`, the server not yet answered), which is no move.
+ */
+const movedOn = (before: DialogState, page: string, now: DialogState): boolean =>
+    pageOf(now) !== page ||
+    (!now.isWaiting && before.pageId !== undefined && now.pageId !== undefined && now.pageId !== before.pageId);
+
+/**
  * Clicks through "click here to continue" dialogs and closes informational modals (`closableInterface`)
  * until neither is open (a skill make menu does not count), at most DISMISS_MAX_ACTIONS times.
  * `dialogs: false` or `modals: false` leaves that kind alone; `page` limits which dialog pages are clicked (`clicks`
@@ -202,7 +211,8 @@ export function* dismiss(
             };
 
         if (dialog) {
-            const page = pageOf(s.dialog);
+            const before = s.dialog;
+            const page = pageOf(before);
             // "Click here to continue" carries a server-assigned index (often 1, not 0); a bare 0 is only
             // for a page that publishes no option mid-transition, as upstream.
             const option = s.dialog.options[0]?.index ?? 0;
@@ -210,7 +220,7 @@ export function* dismiss(
             if (!sent.success) return { ok: false, reason: 'send-failed', message: sent.message };
             const w = yield* wait(
                 'dialog moved on',
-                st => !st.dialog.isOpen || pageOf(st.dialog) !== page,
+                st => !st.dialog.isOpen || movedOn(before, page, st.dialog),
                 DISMISS_WAIT_TICKS,
             );
             if (w.kind === 'timeout')

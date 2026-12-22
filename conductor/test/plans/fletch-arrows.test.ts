@@ -108,9 +108,8 @@ function run(s: Sim, name: string) {
             }
             break;
         case 'chop-logs': {
-            const free = 28 - Object.keys(s.inv).length;
-            add(s.inv, 'Logs', Math.min(free, arrows(view(s)).logs));
-            s.at = 'seers';
+            while (!phase.until!(view(s))) add(s.inv, 'Logs', 1);
+            s.at = 'hickton';
             break;
         }
         case 'cut-shafts': {
@@ -120,12 +119,6 @@ function run(s: Sim, name: string) {
             s.xp += 187.5 * logs;
             break;
         }
-        case 'to-hickton':
-            s.at = 'hickton';
-            break;
-        case 'carry-back':
-            s.at = 'seers';
-            break;
         case 'headless':
             assemble(s, 'Feather', 'Arrow shaft', 'Headless arrow', 25);
             break;
@@ -203,17 +196,18 @@ describe('fletch-arrows: the counts', () => {
 });
 
 describe('fletch-arrows: the run', () => {
-    test('banks, buys what Feathers it lacks, chops, cuts, walks to Hickton and tips', () => {
+    test('banks, buys the Feathers it lacks and the tips, then chops and makes the arrows', () => {
         const s = fresh();
         const done = play(s);
-        expect(done.slice(0, 2)).toEqual(['draw-stock', 'buy-feathers']);
+        expect(done.slice(0, 4)).toEqual(['draw-stock', 'buy-feathers', 'buy-tips', 'chop-logs']);
         expect(done).not.toContain('to-seers');
         expect(levelForXp(s.xp)).toBe(70);
         expect(s.inv['Steel arrow']).toBe(STEEL_ARROWS);
         expect(s.stock['Steel arrowtips']).toBe(0);
         expect(s.inv.Coins).toBeGreaterThan(0);
-        expect(done.indexOf('to-hickton')).toBeLessThan(done.indexOf('buy-tips'));
-        expect(done.indexOf('cut-shafts')).toBeLessThan(done.indexOf('to-hickton'));
+        expect(done.filter(n => n === 'buy-tips')).toHaveLength(1);
+        // the first load is small, and its shafts are feathered before more is cut
+        expect(done.slice(3, 6)).toEqual(['chop-logs', 'cut-shafts', 'headless']);
     });
 
     test('forgetting the run before every phase still ends at 70 with the Steel arrows', () => {

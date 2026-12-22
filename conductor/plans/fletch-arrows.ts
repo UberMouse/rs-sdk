@@ -1,6 +1,8 @@
-// Fletching 1 -> 70 on arrows, the fresh Iron Man route's way to the yews: plain logs by the Seers bank into Arrow shafts,
-// Feathers on them, then arrowheads bought at Hickton's in Catherby: 600 Steel (the arrows the Mort Myre ghasts take
-// later, instead of buying them at Lowe's) and Mithril for the XP left over. 70 takes about 760 arrows from 51 logs.
+// Fletching 1 -> 70 on arrows, the fresh Iron Man route's way to the yews: arrowheads bought at Hickton's in Catherby,
+// 600 Steel (the arrows the Mort Myre ghasts take later, instead of buying them at Lowe's) and Mithril for the XP left
+// over, then plain logs from the trees north of Catherby into Arrow shafts, Feathers on them and the tips on those.
+// 70 takes about 760 arrows from 51 logs. The first logs are cut a few at a time: a level gained while cutting stops the
+// knife, one gained on a Feather or a tip costs nothing.
 // Coins: about 19,000 for the tips and 5,000 for some 600 Feathers past the 146 the chickens leave; with less, the shops
 // sell what the coins reach and willow longbows (plans/fletch-99.ts) make up the rest, as they do when a shop is short.
 // Feathers missing from the bank are bought at the Fishing Guild (Fishing 68).
@@ -9,9 +11,9 @@ import { definePlan, phase, type Phase, type PlanView } from '@conductor/lib/pla
 import { xpForLevel } from '@conductor/lib/xp';
 import { fletchTo } from '@conductor/plans/fletch-99';
 import { buyEntries, owned, xpOf } from '@conductor/plans/lib/ironman';
-import { F, upTo, walk } from '@conductor/plans/lib/phases';
+import { F, upTo } from '@conductor/plans/lib/phases';
 import bank from '@conductor/tasks/bank';
-import fletching, { assembling } from '@conductor/tasks/fletching';
+import fletching from '@conductor/tasks/fletching';
 import shop from '@conductor/tasks/shop';
 import woodcutting from '@conductor/tasks/woodcutting';
 
@@ -35,8 +37,13 @@ const SHAFTS_PER_LOG = 15;
 const HICKTON = { x: 2822, z: 3442 };
 /** Roachey's Fishing Guild shop. */
 const GUILD = { x: 2596, z: 3400 };
-const SEERS_BANK = { x: 2727, z: 3494, level: 0 };
-const TREES = { x: 2723, z: 3487, radius: 36, level: 0 };
+/** The densest plain trees near Hickton's, north of Catherby. */
+const TREES = { x: 2800, z: 3465, radius: 14, level: 0 };
+/** Below this level the logs are cut a few at a time, so that most levels come from the Feathers and tips. */
+const SMALL_LOADS_BELOW = 45;
+const SMALL_LOAD = 4;
+/** fletch-99's willow longbows start here. */
+const WILLOW_LEVEL = 40;
 const KEEP = [
     'Knife',
     'Bronze axe',
@@ -53,6 +60,8 @@ const KEEP = [
     HEADLESS,
     STEEL_TIPS,
     MITHRIL_TIPS,
+    'Steel arrow',
+    'Mithril arrow',
 ];
 
 /** What `count` of an item costs from a shop's full stock: each one sold adds 1% of the base price, to six times it. */
@@ -116,10 +125,13 @@ const bankShort = (v: PlanView) =>
     (arrows(v).feathers > 0 && (v.bank(FEATHER) ?? 0) > 0);
 const canHead = (v: PlanView) => v.inv(FEATHER) > 0 && v.inv(SHAFT) > 0;
 const canTip = (v: PlanView, tips: string) => v.inv(HEADLESS) > 0 && v.inv(tips) > 0;
-const atHickton = (v: PlanView) => v.within({ ...HICKTON, radius: 8 });
-
-const HEADS = assembling('headless arrow');
-const ALL_ASSEMBLY = [...HEADS, ...assembling('steel arrow'), ...assembling('mithril arrow')];
+/** No arrows to be had and too low for willows: the shafts alone make up the levels. */
+const shaftsOnly = (v: PlanView) => stalled(v) && v.level('fletching') < WILLOW_LEVEL;
+/** Logs enough to stop chopping and cut them. */
+const loaded = (v: PlanView) =>
+    v.full ||
+    (!shaftsOnly(v) && arrows(v).logs === 0) ||
+    (v.level('fletching') < SMALL_LOADS_BELOW && v.inv(LOGS) >= SMALL_LOAD);
 
 /** Willow longbows for what arrows did not give: fletch-99's phases. */
 const willows: Phase[] = fletchTo(TARGET, 'fletch-arrows-willows').phases.map(p => ({
@@ -157,32 +169,6 @@ export default definePlan({
             ...F(3),
         }),
         phase(
-            woodcutting,
-            { tree: 'tree', onFull: 'stop', area: TREES },
-            {
-                name: 'chop-logs',
-                when: v => below(v) && arrows(v).logs > 0 && !v.full,
-                until: v => v.full || arrows(v).logs === 0,
-                carry: HEADS,
-                obtains: [LOGS],
-                leftOut: [
-                    { site: 'tree:kandarin:60', reason: 'the wood west of the village: the trees by the bank do' },
-                ],
-            },
-        ),
-        phase(
-            fletching,
-            { product: 'arrow shaft', batch: 10 },
-            { name: 'cut-shafts', when: v => below(v) && v.inv(LOGS) > 0 },
-        ),
-        walk(
-            'to-hickton',
-            { ...HICKTON, level: 0 },
-            v => below(v) && arrows(v).tips > 0 && v.runs('buy-tips') < 2 && !atHickton(v),
-            { carry: HEADS },
-            { tolerance: 6 },
-        ),
-        phase(
             shop,
             v => {
                 const a = arrows(v);
@@ -196,14 +182,7 @@ export default definePlan({
                 ...F(3),
             },
         ),
-        // back towards the yews, tipping on the way
-        walk(
-            'carry-back',
-            SEERS_BANK,
-            v => below(v) && atHickton(v) && (canTip(v, STEEL_TIPS) || canTip(v, MITHRIL_TIPS) || canHead(v)),
-            { carry: ALL_ASSEMBLY },
-            { tolerance: 3 },
-        ),
+        // instant uses first: the levels they give are levels the knife does not stop for
         phase(fletching, { product: 'headless arrow' }, { name: 'headless', when: v => below(v) && canHead(v) }),
         phase(
             fletching,
@@ -214,6 +193,25 @@ export default definePlan({
             fletching,
             { product: 'mithril arrow' },
             { name: 'mithril', when: v => below(v) && canTip(v, MITHRIL_TIPS) && v.level('fletching') >= 45 },
+        ),
+        phase(
+            fletching,
+            { product: 'arrow shaft', batch: 10 },
+            { name: 'cut-shafts', when: v => below(v) && v.inv(LOGS) > 0 && loaded(v) },
+        ),
+        phase(
+            woodcutting,
+            { tree: 'tree', onFull: 'stop', area: TREES },
+            {
+                name: 'chop-logs',
+                when: v => below(v) && (arrows(v).logs > 0 || shaftsOnly(v)) && !v.full,
+                until: loaded,
+                obtains: [LOGS],
+                leftOut: [
+                    { site: 'tree:kandarin:76', reason: 'the rest of the wood: the trees here are enough' },
+                    { site: 'tree:catherby:0', reason: 'one tree at the edge of the next wood' },
+                ],
+            },
         ),
         ...willows,
     ],

@@ -49,6 +49,20 @@ describe('dismiss', () => {
         expect(sends).toEqual([click(0), click(0)]);
     });
 
+    test('pages with the same text are told apart by the page identity, not by the click waiting', async () => {
+        // A burst of level-ups: one page a level, all reading the same.
+        const open = levelUp.build();
+        const page = (tick: number, pageId: string, isWaiting = false) => ({
+            ...open,
+            tick,
+            dialog: { ...open.dialog, pageId, isWaiting },
+        });
+        const states = [page(0, 'a'), page(1, 'b', true), page(2, 'c'), closed.tick(3).build()];
+        const { result, sends } = await runOp(states, dismiss);
+        expect(result).toEqual({ ok: true, actions: 2 });
+        expect(sends).toEqual([click(0), click(0)]);
+    });
+
     test('a page that publishes no option is clicked with 0', async () => {
         const bare = world().dialog();
         const { result, sends } = await runOp([bare.build(), closed.build()], dismiss);
