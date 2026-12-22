@@ -154,12 +154,15 @@ describe('a restart after Lost City drew its fish and the bar its coins', () => 
 
     test('goes on with the quest, whose dungeon has one way out', () => {
         expect(due(dungeon.quests({ zanaris: 'started' }), bank)).toBe('lost-city');
+        expect(due(dungeon.quests({ zanaris: 'started' }), { Coins: 0, 'Silver bar': 1 })).toBe('lost-city');
         expect(due(dungeon.quests({ zanaris: 'done' }), bank)).toBe('buy-dragon-dagger');
     });
     test('before the quest, and for more than it can have taken, the stock legs are due', () => {
         expect(due(dungeon, bank)).toBe('knight-coins');
-        expect(due(dungeon.quests({ zanaris: 'started' }), { ...bank, Coins: 30_000 })).toBe('knight-coins');
-        expect(due(dungeon.quests({ zanaris: 'started' }), { ...bank, Swordfish: 100 })).toBe('food-stock');
+        const ashore = dungeon.quests({ zanaris: 'started' }).player({ at: { x: 3092, z: 3243 } });
+        expect(due(ashore, bank)).toBe('lost-city');
+        expect(due(ashore, { ...bank, Coins: 30_000 })).toBe('knight-coins');
+        expect(due(ashore, { ...bank, Swordfish: 100 })).toBe('food-stock');
     });
 });
 

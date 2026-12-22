@@ -10,6 +10,7 @@ import { inWorkshop } from '@conductor/plans/elemental-workshop';
 import { ewPrepDone } from '@conductor/plans/ew-prep';
 import { takeTreeKit, TREE_KIT, treeKitHeld } from '@conductor/plans/knife-prep';
 import { IRONMAN_COINS } from '@conductor/plans/knight-coins';
+import { mainland } from '@conductor/plans/lost-city';
 import { yewsDone } from '@conductor/plans/yew-alch';
 import { axeOwned, naturesBought, lawsBought } from '@conductor/plans/yew-kit';
 import bank from '@conductor/tasks/bank';
@@ -25,6 +26,8 @@ const bankOf = (v: PlanView, item: string) => v.bank(item) ?? 0;
  * lost to a death): a restart in the quest, whose dungeon has one way out, does not go back to earn or catch them.
  */
 const SPENT_SINCE = { coins: 2_000, hp: 2 * 22 * 20 };
+/** On Entrana, in its dungeon or in the Wilderness past it: only the quest's own plan finds the way out. */
+const cutOffByQuest = (v: PlanView) => begun(v, 'zanaris') && !v.questDone('zanaris') && !mainland(v);
 const haveWeapon = (v: PlanView) => dragonWeapon(v) !== undefined;
 // `held` skips an unstrung bow, which shares the strung one's name.
 const strungMagicBow = (v: PlanView) => v.held(/^magic shortbow$/i) > 0;
@@ -239,6 +242,7 @@ export default defineRoute({
             // coins held and banked both count; the weapon's price held with the Dramen staff past Zanaris's sturdy door (z > 9000)
             // shows the sword buy has begun
             until: v =>
+                cutOffByQuest(v) ||
                 bankOf(v, 'Coins') + v.inv('Coins') >= IRONMAN_COINS - (begun(v, 'zanaris') ? SPENT_SINCE.coins : 0) ||
                 (v.z > 9_000 && v.inv('Coins') >= MELEE_WEAPON.price && v.held('Dramen staff') > 0) ||
                 haveWeapon(v),
@@ -257,6 +261,7 @@ export default defineRoute({
             plan: 'food-stock',
             // eaten from here on: the Dragon dagger, the Dusty key or Ranged 40 show the later legs began
             until: v =>
+                cutOffByQuest(v) ||
                 bankHp(v) >= IRONMAN_HP - (begun(v, 'zanaris') ? SPENT_SINCE.hp : 0) ||
                 haveWeapon(v) ||
                 v.level('Ranged') >= 40,
