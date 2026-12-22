@@ -2,16 +2,33 @@
 // Rommik's crafting shop next door, then coal at the Seers' Village coal rocks (Mining 30), where the quest starts: the quest's 4, and 6 more for the Adamantite
 // bar of the Iron Man route's Adamant axe (plans/yew-kit.ts), mined here while the bot is at the rocks.
 // The key to the workshop is cut with the wielded scimitar in the quest plan, so no knife is bought.
+import { place } from '@conductor/lib/places';
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
-import { buy, one, walk } from '@conductor/plans/lib/phases';
+import { bankAt, buy, one, walk } from '@conductor/plans/lib/phases';
 import { nearSpot } from '@conductor/plans/lib/view';
 import items from '@conductor/tasks/items';
-import mining from '@conductor/tasks/mining';
+import mining, { PICKAXE_LEVELS } from '@conductor/tasks/mining';
 import { AXE_COAL } from '@conductor/plans/lib/ironman';
 
 /** The quest's 4 and the axe's bar. */
 const COAL_WANTED = 4 + AXE_COAL;
 const COAL = { x: 2582, z: 3480, radius: 13 };
+const seersBank = place('bank:seers-village-bank').area(3);
+/** What the way to the coal needs: the junk, and the Earth, Fire and Water runes, give way to it (Camelot takes Air and Law). */
+const PACK = [
+    'Coins',
+    'Hammer',
+    'Needle',
+    'Thread',
+    'Coal',
+    'Swordfish',
+    'Shark',
+    'Law rune',
+    'Air rune',
+    ...Object.keys(PICKAXE_LEVELS).map(tier => `${tier} pickaxe`),
+];
+const crowded = (v: PlanView) =>
+    v.inv('Hammer') > 0 && v.inv('Needle') > 0 && v.inv('Thread') > 0 && v.free < COAL_WANTED - v.inv('Coal');
 const atCoal = (v: PlanView) => nearSpot(v, COAL, COAL.radius + 8, 0);
 
 export const ewPrepDone = (v: PlanView) =>
@@ -42,6 +59,7 @@ export default definePlan({
             v => v.inv('Needle') === 0 || v.inv('Thread') === 0,
             { maxFails: 3 },
         ),
+        bankAt('make-room', seersBank, { keep: PACK }, v => v.inv('Coal') < COAL_WANTED && crowded(v)),
         // The last quest leaves its empties and up to 13 fish: a pack one slot short of the coal ends the prep, and the route.
         // The Bucket goes last: merlins-prep wants one, and takes it from the bank or a shop.
         ...['Jug', 'Pot', 'Swordfish', 'Bucket'].map(item =>
