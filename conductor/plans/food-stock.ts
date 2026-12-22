@@ -1,36 +1,44 @@
-// Catherby: harpoon fishing -> range cooking -> bank cooked sharks and swordfish until N are banked (Slayer's food).
+// Catherby: cook the raw fish the bank holds, then harpoon fishing -> range cooking -> bank cooked fish until the banked
+// ones heal N HP (lib/food.ts: every fish counts, whatever kind).
 import { definePlan, phase } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
+import { bankHp, FISH, fishPattern } from '@conductor/lib/food';
+import { IRONMAN_HP } from '@conductor/plans/lib/ironman';
 import { bankAt, buy, one, upTo, walk } from '@conductor/plans/lib/phases';
+import bank from '@conductor/tasks/bank';
 import cooking from '@conductor/tasks/cooking';
 import fishing from '@conductor/tasks/fishing';
 import type { PlanView } from '@conductor/lib/plan';
 
-const cooked = /^(shark|swordfish|tuna|trout|salmon)$/i;
+const cooked = fishPattern();
 const rawAny = /^raw /i;
 const range = place('range:catherby', { near: { x: 2817, z: 3443 } }).area(5);
 const bankArea = place('bank:catherby-bank').area(3);
 const KEEP = ['Harpoon', 'Coins'];
 
-/** Sharks and swordfish in the bank (known once a bank phase has opened it). */
-export const bankedFood = (v: PlanView): number => (v.bank('Shark') ?? 0) + (v.bank('Swordfish') ?? 0);
+/** The Cooking level each raw fish takes; under it the fish is left raw. */
+const COOK_LEVEL = { Shark: 80, Swordfish: 45, Lobster: 40, Tuna: 30, Salmon: 25, Trout: 15 } as const;
+const rawName = (f: (typeof FISH)[number]) => `Raw ${f.toLowerCase()}`;
+const cookable = (v: PlanView) => FISH.filter(f => v.level('Cooking') >= COOK_LEVEL[f]);
+/** The pack holds a raw fish the level cooks; one it does not (a Shark under 80) is banked raw with the rest. */
+const rawHeld = (v: PlanView) => cookable(v).some(f => v.inv(rawName(f)) > 0);
+/** Raw fish the bank holds that can be cooked: cooking them is many times quicker than catching more. */
+const rawBanked = (v: PlanView) => cookable(v).some(f => (v.bank(rawName(f)) ?? 0) > 0);
 
-// A run asks for another count from a draft plan file:
-// `import { foodStock } from '@conductor/plans/food-stock'; export default foodStock(600);`
-// The count is checked against the bank, so the last catch is banked (bank-cooked) before the plan ends.
+// A run asks for another target from a draft plan file:
+// `import { foodStock } from '@conductor/plans/food-stock'; export default foodStock(6000);`
+// The HP is checked against the bank, so the last catch is banked (bank-cooked) before the plan ends.
 export const foodStock = (
     target: number | ((v: PlanView) => number),
     name = 'food-stock',
-    stock: (v: PlanView) => number = bankedFood,
-    banks = 'sharks and swordfish',
-) =>
-    definePlan({
+    stock: (v: PlanView) => number = v => bankHp(v),
+    banks = 'fish',
+) => {
+    const short = (v: PlanView) => stock(v) < (typeof target === 'number' ? target : target(v));
+    return definePlan({
         name,
-        description: `Harry harpoon -> Catherby harpoon fishing -> range cooking -> bank cooked ${banks}`,
-        until: v =>
-            v.bank('Swordfish') !== undefined &&
-            stock(v) >= (typeof target === 'number' ? target : target(v)) &&
-            v.inv(cooked) === 0,
+        description: `Cook the banked raw fish, then Catherby harpoon fishing and range cooking, until the banked ${banks} heal the target HP`,
+        until: v => v.bank('Swordfish') !== undefined && !short(v) && v.inv(cooked) === 0,
         requires: {
             'combat level 5+': v => (v.state.player?.combatLevel ?? 0) >= 5,
             'fishing 50+': v => v.level('Fishing') >= 50,
@@ -63,21 +71,40 @@ export const foodStock = (
                 v => v.runs('prep') > 0 && v.inv('Harpoon') === 0 && v.inv('Coins') >= 100,
                 { obtains: ['Harpoon'] },
             ),
-            bankAt('bank-cooked', bankArea, { keep: KEEP }, v => v.inv(cooked) > 0 && v.inv(rawAny) === 0),
-            phase(
-                cooking,
-                { food: 'Raw shark', area: range, dropBurnt: true },
-                { name: 'cook-shark', when: v => v.inv('Raw shark') > 0, onFail: 'continue' },
+            bankAt(
+                'bank-cooked',
+                bankArea,
+                { keep: KEEP },
+                v => !rawHeld(v) && (v.inv(cooked) > 0 || (v.full && v.inv(rawAny) > 0)),
             ),
-            phase(
-                cooking,
-                { food: 'Raw swordfish', area: range, dropBurnt: true },
-                { name: 'cook-swordfish', when: v => v.inv('Raw swordfish') > 0, onFail: 'continue' },
+            ...FISH.map(f =>
+                phase(
+                    cooking,
+                    { food: rawName(f), area: range, dropBurnt: true },
+                    {
+                        name: `cook-${f.toLowerCase()}`,
+                        when: v => v.inv(rawName(f)) > 0 && v.level('Cooking') >= COOK_LEVEL[f],
+                        // the last kind fails the plan: it would be chosen again for ever
+                        onFail: f === 'Trout' ? undefined : 'continue',
+                    },
+                ),
             ),
+            // only what the level cooks: a raw Shark under 80 would be taken out and banked again for ever
             phase(
-                cooking,
-                { food: 'Raw tuna', area: range, dropBurnt: true },
-                { name: 'cook-tuna', when: v => v.inv('Raw tuna') > 0 },
+                bank,
+                v => {
+                    const raw = cookable(v).map(rawName);
+                    return {
+                        area: bankArea,
+                        depositAllExcept: KEEP,
+                        withdraw: raw.map(item => ({ ...upTo(item, 26), fillTo: { items: raw, count: 26 } })),
+                    };
+                },
+                {
+                    name: 'raw',
+                    keeps: KEEP,
+                    when: v => short(v) && !rawHeld(v) && v.inv(cooked) === 0 && rawBanked(v),
+                },
             ),
             phase(fishing, {
                 method: 'harpoon',
@@ -87,8 +114,7 @@ export const foodStock = (
             }),
         ],
     });
+};
 
-// The fresh Iron Man route's top-up: conductor/docs/route-342k.md right-sizes food-stock to about 150 (the Catherby legs
-// already bank surplus fish); 200 leaves a margin over it.
-export const IRONMAN_FOOD = 200;
-export default foodStock(IRONMAN_FOOD);
+// The fresh Iron Man route's top-up for part 5: see IRONMAN_HP.
+export default foodStock(IRONMAN_HP);

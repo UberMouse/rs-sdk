@@ -5,14 +5,14 @@
 // About 20% of the shots delete the arrow; the rest land in a pile that combat loots back (the bot's own arrow pile).
 import { definePlan, phase } from '@conductor/lib/plan';
 import type { PlanView } from '@conductor/lib/plan';
-import { orShark } from '@conductor/plans/lib/phases';
+import { FISH, fishPattern, packFish, takeFish } from '@conductor/lib/food';
 import bank from '@conductor/tasks/bank';
 import combat from '@conductor/tasks/combat';
 import shop from '@conductor/tasks/shop';
 import travel from '@conductor/tasks/travel';
 
-const food = ['Swordfish', 'Tuna', 'Lobster', 'Salmon', 'Shark'];
-const foodN = (v: PlanView) => food.reduce((n, f) => n + v.inv(f), 0);
+const food: string[] = [...FISH];
+const foodN = (v: PlanView) => packFish(v);
 /** Count in the pack plus worn, by exact name. */
 const held = (v: PlanView, name: string): number => v.held(new RegExp(`^${name}$`, 'i'));
 const below = (v: PlanView) => (v.state.player?.worldZ ?? 0) > 9000;
@@ -83,14 +83,14 @@ export default definePlan({
     // The fights need food, which only the restock bank run gets.
     bankNeeds: [
         { item: 'Coins', count: 3700 },
-        { item: /^(swordfish|shark)$/i, label: 'Shark or Swordfish', count: FOOD_MIN },
+        { item: fishPattern(), label: 'fish', count: FOOD_MIN },
     ],
     needsUnless: v => held(v, 'Iron arrow') > 0 || held(v, 'Steel arrow') > 0,
     until: v => v.level('Ranged') >= 99,
     phases: [
         phase(
             bank,
-            {
+            v => ({
                 area: { x: 2947, z: 3367, radius: 6 },
                 depositAllExcept: [
                     'Dusty key',
@@ -111,12 +111,13 @@ export default definePlan({
                     { item: 'Shortbow', count: 1, upTo: true },
                     { item: 'Steel arrow', count: 1000, upTo: true },
                     { item: 'Iron arrow', count: 1000, upTo: true },
-                    ...orShark('Swordfish', 12),
+                    ...takeFish(v, 12),
                     { item: 'Coins', count: 11000, upTo: true },
                 ],
-            },
+            }),
             {
                 name: 'restock',
+                obtains: ['Coins'],
                 // whichever bows and arrows the bank has; with none, Lowe's sells an Oak shortbow and Iron arrows
                 optionalItems: ['Magic shortbow', 'Willow shortbow', 'Shortbow', 'Steel arrow'],
                 when: v =>
@@ -173,6 +174,7 @@ export default definePlan({
             },
             {
                 name: 'defend',
+                optionalItems: ['Excalibur'],
                 when: v => below(v) && inCombat(v) && nearGate(v),
                 until: v => !inCombat(v),
                 onFail: 'continue',

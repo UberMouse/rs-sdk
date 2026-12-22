@@ -121,7 +121,8 @@ describe('a fresh account is supplied for every leg of the route', async () => {
     test('every leg is walked, with every item its until reads', () => {
         // A leg whose until already holds has none of its needs checked. A prep's may hold: it then does not run either.
         // skip-tutorial is met in the walk's Lumbridge view, which is past the island.
-        expect(walk.unrun.filter(id => !id.includes('/') && id !== 'skip-tutorial')).toEqual([]);
+        // quest-food is met by the fish part 5 leaves banked: it fishes only when an account is short of them.
+        expect(walk.unrun.filter(id => !id.includes('/') && id !== 'skip-tutorial' && id !== 'quest-food')).toEqual([]);
         expect(walk.unnamed).toEqual([]);
     });
 

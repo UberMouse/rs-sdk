@@ -2,7 +2,15 @@
 // Plateau and Troll Stronghold), Magic 61, Hitpoints 85, Defence 85 and Prayer 37, all of which the parts before give.
 import { defineRoute } from '@conductor/lib/route';
 import { begun } from '@conductor/plans/lib/view';
-import { goutweedFish, herbloreDone, owned } from '@conductor/plans/lib/ironman';
+import { fishPattern, ownedHp } from '@conductor/lib/food';
+import {
+    GOUTWEED_EATEN,
+    goutweedFish,
+    goutweedHp,
+    goutweedTripOwned,
+    herbloreDone,
+    owned,
+} from '@conductor/plans/lib/ironman';
 import type { PlanView } from '@conductor/lib/plan';
 import bank from '@conductor/tasks/bank';
 import shop from '@conductor/tasks/shop';
@@ -10,8 +18,8 @@ import shop from '@conductor/tasks/shop';
 const PESTLE = 'Pestle and mortar';
 /** goutweed-potions buys and fills Vials by the dozen (Eadgar's Ruse buys one): the potions block is under way. */
 const potionsBegun = (v: PlanView) => owned(v, 'Vial of water') + owned(v, 'Vial') > 1;
-/** The Swordfish goutweed-potions needs to start a trip (its bankNeeds). */
-const TRIP_SWORDFISH = 6;
+/** The fish the Troll Stronghold fights and climb are given (plans/troll-stronghold.ts `supplies`). */
+const TROLL_FISH = 23;
 
 export default defineRoute({
     name: 'ironman-7-herblore',
@@ -35,35 +43,39 @@ export default defineRoute({
             until: v => v.questDone('death'),
             maxTicks: 10_000,
         },
+        // The quests eat fish and nothing before them fishes: stock the goutweed fish first, which covers them.
+        {
+            name: 'quest-food',
+            plan: 'goutweed-food',
+            // Not mid-quest: the fishing plan would bank what the quest holds. Eadgar's Ruse takes 3 fish.
+            until: v =>
+                begun(v, 'eadgar') ||
+                (begun(v, 'troll') && !v.questDone('troll')) ||
+                goutweedFish(v) >= (v.questDone('troll') ? 3 : TROLL_FISH + 3),
+            maxTicks: 20_000,
+        },
         {
             name: 'troll-stronghold',
             plan: 'troll-stronghold',
             prep: [
                 {
                     name: 'troll-food',
-                    // The plan's own supplies take 15 Tuna, which the account may be short of: with 23 fish held it takes
-                    // none, so they are all drawn here, Swordfish first and Tuna for what they lack.
+                    // The plan's own supplies take nothing with 23 fish held, so they are all drawn here, strongest first.
                     task: bank,
                     params: {
-                        depositAllExcept: ['Coins', 'Swordfish', 'Tuna', 'Climbing boots'],
+                        depositAllExcept: ['Coins', ...GOUTWEED_EATEN, 'Climbing boots'],
                         withdraw: [
                             { item: 'Coins', count: 100, upTo: true },
-                            {
-                                item: 'Swordfish',
-                                count: 23,
+                            ...GOUTWEED_EATEN.map(item => ({
+                                item,
+                                count: TROLL_FISH,
                                 upTo: true,
-                                fillTo: { items: ['Swordfish', 'Tuna'], count: 23 },
-                            },
-                            {
-                                item: 'Tuna',
-                                count: 23,
-                                upTo: true,
-                                fillTo: { items: ['Swordfish', 'Tuna'], count: 23 },
-                            },
+                                fillTo: { items: GOUTWEED_EATEN, count: TROLL_FISH },
+                            })),
                         ],
                     },
                     // room for the Climbing boots it buys on the way
-                    until: v => begun(v, 'troll') || (v.inv(/^(Swordfish|Tuna)$/) >= 23 && v.free >= 3),
+                    until: v => begun(v, 'troll') || (v.inv(fishPattern(GOUTWEED_EATEN)) >= TROLL_FISH && v.free >= 3),
                     maxTicks: 3_000,
                 },
             ],
@@ -87,12 +99,12 @@ export default defineRoute({
             maxTicks: 2_000,
         },
         { name: 'eadgars-ruse', plan: 'eadgars-ruse', until: v => v.questDone('eadgar'), maxTicks: 22_000 }, // measured 10,550
-        // after the quests, which eat fish of their own
+        // again after the quests, which ate from the stock
         {
             name: 'goutweed-food',
             plan: 'goutweed-food',
-            // once the block is under way, a resume fishes again only with less than a trip's Swordfish
-            until: v => owned(v, 'Swordfish') >= (potionsBegun(v) ? TRIP_SWORDFISH : goutweedFish(v)),
+            // once the block is under way, a resume fishes again only with less than a trip's fish
+            until: v => (potionsBegun(v) ? goutweedTripOwned(v) : ownedHp(v, GOUTWEED_EATEN) >= goutweedHp(v)),
             maxTicks: 20_000,
         },
         // Its runes, Staff of air, Dusty key and coins are in the bank from the parts before (guild-runes, ranged).

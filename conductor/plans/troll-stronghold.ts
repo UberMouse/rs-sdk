@@ -1,6 +1,7 @@
 // Troll Stronghold (server/content/scripts/quests/quest_troll; id troll, varp troll_quest 0/10/20/30/40/50).
 // Start save: lib:troll-stronghold-start (Burthorpe, Death Plateau done). The plan also frees Mad Eadgar (Berry's Cell key 2,
 // the cell beside Godric's): Eadgar's Ruse starts from that, and the cave north of the ridge is closed to anyone who has not.
+import { fishHealing, fishPattern } from '@conductor/lib/food';
 import { prayerActive, prayerIndex } from '@conductor/actions/prayer';
 import { attackers } from '@conductor/lib/interrupts';
 import { journalReadBlocker } from '@conductor/lib/journal-memory';
@@ -44,7 +45,8 @@ import prayer from '@conductor/tasks/prayer';
 import talkTask from '@conductor/tasks/talk';
 
 const ID = 'troll';
-const FOOD = ['Swordfish', 'Tuna'];
+const FOOD = fishHealing(10);
+const FOOD_ITEM = fishPattern(FOOD);
 const MELEE = 'Protect from Melee' as const;
 const TROLL = /^Mountain Troll$|^Thrower Troll$/;
 
@@ -64,7 +66,16 @@ const freedGodric = any(said(/Thank you, my friend/i), written(/rescued Godric/)
 const freedEadgar = any(said(/off back home/i), written(/Mad Eadgar/));
 const boots: Cond = v => v.held('Climbing boots') > 0;
 const noKeyYet = all('!Prison key', v => !v.state.groundItems.some(g => /^Prison key$/i.test(g.name)));
-const food = inv(/^(Swordfish|Tuna)$/);
+const food = inv(FOOD_ITEM);
+/** Fish the quest is not started without. */
+const START_FISH = 23;
+// Asked only before the quest: a started run has eaten some and goes on. Right after `supplies` only the pack counts
+// (the bank as last seen may still list what was just taken); at any other time the bank counts too, once seen.
+const fedToStart: Cond = v => {
+    if (!notStarted(v) || food(v) >= START_FISH) return true;
+    if (v.last?.phase === 'supplies') return false;
+    return v.bank('Coins') === undefined || food(v) + FOOD.reduce((n, f) => n + (v.bank(f) ?? 0), 0) >= START_FISH;
+};
 
 // --- places ---
 const surface = floor(0);
@@ -118,6 +129,7 @@ export default questSteps(ID, {
     name: 'troll-stronghold',
     description:
         'Troll Stronghold: Denulth, the secret path, the rocks, Dad, the stronghold, the keys, Godric, Dunstan.',
+    requires: { '23 fish healing 10 or more (Shark, Swordfish, Lobster, Tuna) to start': fedToStart },
     // The quest tab, the fights won, the keys and the place in the stronghold; the food and the arena retries are not progress.
     flags: {
         dad: dadBeaten,
@@ -247,7 +259,7 @@ export default questSteps(ID, {
         // --- from the arena to the Stronghold's door ---
         item(
             'eat',
-            '^(Swordfish|Tuna)$',
+            FOOD_ITEM.source,
             'Eat',
             [
                 any(v => v.hp.current < 48, all(just('to-door'), food.gt(18))),
@@ -314,18 +326,23 @@ export default questSteps(ID, {
         }),
 
         // --- before the quest ---
-        // Food for the fights and the climb: it is eaten on the way, so a resumed run must not fetch it again.
+        // Food for the fights and the climb: it is eaten on the way, so a resumed run must not fetch it again. A bank
+        // short of it ends the run at the plan's `requires`.
         task(
             'supplies',
             bankTask,
             {
-                kit: [
-                    { item: '^Coins$', count: 12 },
-                    { item: '^Swordfish$', count: 8 },
-                    { item: '^Tuna$', count: 15 },
-                ],
+                depositAllExcept: ['Coins', ...FOOD, 'Dragon longsword', 'Climbing boots'],
+                // any mix of the fish, so withdrawals; `kit` takes one kind for an entry
+                withdraw: FOOD.map(f => ({
+                    item: f,
+                    count: START_FISH,
+                    upTo: true,
+                    fillTo: { items: FOOD, count: START_FISH },
+                })),
+                kit: [{ item: '^Coins$', count: 12 }],
             },
-            [notStarted, food.lt(23)],
+            [notStarted, food.lt(START_FISH)],
         ),
         // On the road by the Taverley altar.
         op('altar', /^Altar/, /^Pray/, place('altar:druids-circle').at({ tolerance: 2 }), [

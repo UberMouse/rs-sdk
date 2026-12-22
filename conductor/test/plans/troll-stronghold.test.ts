@@ -3,7 +3,9 @@
 // Godric still in his cell.
 import { describe, expect, test } from 'bun:test';
 import type { PlanView } from '../../lib/plan';
+import { planView } from '../../lib/plan/view';
 import plan from '../../plans/troll-stronghold';
+import { type World, world } from '../world';
 
 interface Opts {
     x: number;
@@ -110,5 +112,44 @@ describe('troll-stronghold markers', () => {
         } as PlanView;
         expect(phase('stronghold-door').when!(flagged)).toBe(true);
         expect(plan.phases.map(p => p.name).filter(n => n.endsWith('-settle'))).toEqual([]);
+    });
+});
+
+// The food floor: no talk to Denulth on a bank short of fish, and no block on a run already started.
+const noJournal = { text: () => null, age: () => null };
+const fed = (w: World, banked: Record<string, number> | null, after?: string) =>
+    Object.values(plan.requires!).every(holds =>
+        holds(
+            planView(w.build(), {
+                def: plan,
+                summaries: new Map(plan.phases.map(p => [p.name, { runs: 0 }])),
+                last: after ? { phase: after, status: 'done', reason: '' } : null,
+                bank: banked && new Map(Object.entries(banked)),
+                journal: noJournal as never,
+                slayer: undefined,
+            }),
+        ),
+    );
+const fresh = world().quests({});
+
+describe('troll-stronghold food floor', () => {
+    test('a short or empty fish bank ends the run before the talk, naming the food', () => {
+        expect(Object.keys(plan.requires!).join()).toContain('23 fish');
+        expect(fed(fresh, { Coins: 100 })).toBe(false);
+        expect(fed(fresh, { Tuna: 22 })).toBe(false);
+        // what supplies took is all there is, though the bank as last seen may still list it
+        expect(fed(fresh.inv('Tuna', 12, { id: 361 }), { Tuna: 12 }, 'supplies')).toBe(false);
+    });
+
+    test('23 of any mix held or banked, or a bank not yet seen, lets it start', () => {
+        expect(fed(fresh, null)).toBe(true);
+        expect(fed(fresh, { Tuna: 12, Shark: 11 })).toBe(true);
+        expect(fed(fresh.inv('Tuna', 23, { id: 361 }), {}, 'supplies')).toBe(true);
+    });
+
+    test('a started run with its fish eaten carries on', () => {
+        const resumed = world().quests({ troll: 'started' });
+        expect(fed(resumed, { Coins: 100 })).toBe(true);
+        expect(fed(resumed, {}, 'supplies')).toBe(true);
     });
 });

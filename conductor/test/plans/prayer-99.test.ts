@@ -27,12 +27,15 @@ describe('prayer-99', () => {
     });
 });
 
-describe('prayer-99: a bank with only Shark', () => {
-    test('the restock takes sharks for the swordfish it lacks, and they count as food', () => {
+describe('prayer-99: whatever fish the bank holds', () => {
+    test('the restock takes the strongest first, and any of them counts as food', () => {
         const restock = plan.phases.find(p => p.name === 'restock')!;
-        const take = (restock.params as { withdraw: { item: string; fillTo?: unknown }[] }).withdraw;
-        expect(take.find(w => w.item === 'Shark')!.fillTo).toEqual({ items: ['Swordfish', 'Shark'], count: 20 });
-        const sharks = { ...view({ Prayer: 50 }), inv: (n: string) => (n === 'Shark' || n === 'Dusty key' ? 10 : 0) };
-        expect(fights(sharks as unknown as PlanView)).toEqual(['fight-defence']);
+        const v = { ...view({ Prayer: 50 }), bank: () => 100, questDone: () => true } as unknown as PlanView;
+        const params = typeof restock.params === 'function' ? restock.params(v) : restock.params;
+        const take = (params as { withdraw: { item: string }[] }).withdraw;
+        expect(take[0]!.item).toBe('Shark');
+        expect(take.map(w => w.item)).toContain('Tuna');
+        const tuna = { ...view({ Prayer: 50 }), inv: (n: string) => (n === 'Tuna' || n === 'Dusty key' ? 10 : 0) };
+        expect(fights(tuna as unknown as PlanView)).toEqual(['fight-defence']);
     });
 });

@@ -4,6 +4,7 @@
 // kills, the logs, pestle and food banked.
 // Routes: the secret path (lib/troll-path.ts), then the Secret Door (2827,3647) into the prison, or the pass cave and the
 // ridge to the cave entrance (2892,3672) with Protect from Missiles on.
+import { fishHealing, fishPattern } from '@conductor/lib/food';
 import { prayerActive, prayerIndex } from '@conductor/actions/prayer';
 import { journalReadBlocker } from '@conductor/lib/journal-memory';
 import type { PlanView } from '@conductor/lib/plan';
@@ -47,7 +48,7 @@ import pick from '@conductor/tasks/pick';
 import prayer from '@conductor/tasks/prayer';
 
 const ID = 'eadgar';
-const FOOD = ['Swordfish', 'Tuna'];
+const FOOD = fishHealing(10);
 const NO_THANKS = { ch: ['No thanks'] };
 const TOOLS = ['Coins', 'Pestle and mortar', 'Tinderbox', 'Knife', 'Willow logs'];
 
@@ -130,7 +131,7 @@ const tale = story({ south, prison, kitchen, cave, plateau }, [
         'supplies',
         any(
             past(60),
-            all('Pestle and mortar', 'Tinderbox', stack(/logs$/i).ge(2), v => v.inv(/^(Swordfish|Tuna)$/) >= 3),
+            all('Pestle and mortar', 'Tinderbox', stack(/logs$/i).ge(2), v => v.inv(fishPattern(FOOD)) >= 3),
             gotGround,
         ),
         undefined,
@@ -138,8 +139,7 @@ const tale = story({ south, prison, kitchen, cave, plateau }, [
             keep: TOOLS,
             take: [
                 { item: 'Willow logs', count: 2, upTo: true },
-                { item: 'Swordfish', count: 3, upTo: true },
-                { item: 'Tuna', count: 3, upTo: true, fillTo: { items: FOOD, count: 3 } },
+                ...FOOD.map(item => ({ item, count: 3, upTo: true, fillTo: { items: FOOD, count: 3 } })),
                 { item: 'Coins', count: 300, upTo: true },
             ],
         }),

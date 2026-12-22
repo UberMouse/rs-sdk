@@ -1,10 +1,11 @@
 // Fresh Iron Man, part 5 (speedrun-route.md legs 29-36): coins, food, the Dragon longsword, the Dusty key, Ranged 99 and
 // Prayer 99. maxTicks about 1.5-2x the doc estimate.
+import { bankHp, FISH } from '@conductor/lib/food';
 import type { PlanView } from '@conductor/lib/plan';
 import { defineRoute } from '@conductor/lib/route';
 import { dkReady } from '@conductor/plans/dk-prep';
 import { inCell } from '@conductor/plans/dusty-key';
-import { IRONMAN_FOOD } from '@conductor/plans/food-stock';
+import { IRONMAN_HP } from '@conductor/plans/lib/ironman';
 import { IRONMAN_COINS } from '@conductor/plans/knight-coins';
 import bank from '@conductor/tasks/bank';
 import travel from '@conductor/tasks/travel';
@@ -34,11 +35,11 @@ export default defineRoute({
             plan: 'food-stock',
             // eaten from here on: the Dragon longsword, the Dusty key or Ranged 40 show the later legs began
             until: v =>
-                bankOf(v, 'Shark') + bankOf(v, 'Swordfish') >= IRONMAN_FOOD ||
+                bankHp(v) >= IRONMAN_HP ||
                 haveDL(v) ||
                 v.inv('Dusty key') + bankOf(v, 'Dusty key') > 0 ||
                 v.level('Ranged') >= 40,
-            maxTicks: 6_000, // 200 fish (route-342k.md row 27); est 9,000 for 600
+            maxTicks: 6_000, // about 30 ticks a fish caught, under 5 a fish only cooked
         },
         {
             name: 'buy-dragon-longsword',
@@ -88,8 +89,7 @@ export default defineRoute({
                         depositAllExcept: [
                             'Dusty key',
                             'Coins',
-                            'Swordfish',
-                            'Shark',
+                            ...FISH,
                             'Magic shortbow',
                             'Shortbow',
                             'Iron arrow',

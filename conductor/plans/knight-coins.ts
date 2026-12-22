@@ -1,23 +1,23 @@
-// Pickpocket Knights of Ardougne with swordfish/tuna from the bank (Shark when Swordfish is short); coins and food at
-// Ardougne South.
+// Pickpocket Knights of Ardougne with banked fish, the weakest first (the strong ones are for the fights); coins and food
+// at Ardougne South.
 import { definePlan, phase } from '@conductor/lib/plan';
+import { bankHp, FISH, fishPattern, takeFish } from '@conductor/lib/food';
 import bank from '@conductor/tasks/bank';
 import thieving from '@conductor/tasks/thieving';
 import interact from '@conductor/tasks/interact';
 import talk from '@conductor/tasks/talk';
-import { orShark, upTo, walk } from '@conductor/plans/lib/phases';
+import { walk } from '@conductor/plans/lib/phases';
 import { onKaramja } from '@conductor/plans/lib/view';
 import type { PlanView } from '@conductor/lib/plan';
 
 const area = { x: 2659, z: 3308, radius: 20 };
 const bankArea = { x: 2657, z: 3285, radius: 4 };
-const FOOD = ['Swordfish', 'Tuna', 'Salmon', 'Trout', 'Shark'];
-const food = /^(swordfish|tuna|salmon|trout|shark)$/i;
+const FOOD: string[] = [...FISH];
+const food = fishPattern();
 const px = (v: PlanView): number => v.state.player?.worldX ?? 0;
 const nearArdougne = (v: PlanView): boolean => px(v) < 2720 && v.floor === 0;
 // A success pays into the Coins stack or a free slot; a full pack with no Coins stack loses every payout.
 const coinsLost = (v: PlanView): boolean => v.inv('Coins') === 0 && v.state.inventory.length >= 28;
-const bankFood = (v: PlanView): number => FOOD.reduce((n, f) => n + (v.bank(f) ?? 0), 0);
 
 const banked = (v: PlanView): number => v.bank('Coins') ?? 0;
 // Banked plus carried: the banked count only changes when a bank phase opens the bank, so a thieving phase
@@ -30,8 +30,7 @@ export const knightCoins = (target: number, name = 'knight-coins') =>
     definePlan({
         name,
         ...(name === 'knight-coins' && { method: 'knight-ardougne-pickpocket' }),
-        description:
-            'Knights of Ardougne with banked swordfish/tuna (Shark when Swordfish is short); coins banked at Ardougne South',
+        description: 'Knights of Ardougne with banked fish, the weakest first; coins banked at Ardougne South',
         until: v => banked(v) >= target,
         requires: { 'combat level 5+': v => (v.state.player?.combatLevel ?? 0) >= 5 },
         phases: [
@@ -64,16 +63,16 @@ export const knightCoins = (target: number, name = 'knight-coins') =>
             ),
             phase(
                 bank,
-                {
+                v => ({
                     area: bankArea,
                     deposit: [],
                     depositAllExcept: [],
-                    withdraw: [...orShark('Swordfish', 16), upTo('Tuna', 8)],
-                },
+                    withdraw: takeFish(v, 24, { first: 'weak' }),
+                }),
                 {
                     name: 'restock',
                     when: v =>
-                        nearArdougne(v) && v.inv(food) === 0 && (v.bank('Swordfish') === undefined || bankFood(v) > 0),
+                        nearArdougne(v) && v.inv(food) === 0 && (v.bank('Swordfish') === undefined || bankHp(v) > 0),
                 },
             ),
             phase(

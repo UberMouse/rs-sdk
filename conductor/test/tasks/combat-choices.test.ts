@@ -1,7 +1,8 @@
 // Table tests of the fight's pure choices: who is already attacking, and what to do about the prayers.
 import { describe, expect, test } from 'bun:test';
 import { PRAYER_LEVELS } from '../../../sdk/types';
-import { foodHeal, npcMaxHit } from '../../lib/combat-data';
+import { npcMaxHit } from '../../lib/combat-data';
+import { foodHeal } from '../../lib/food';
 import { prayerChoice, type PrayerChoice, safeUnprotected } from '../../tasks/combat/choices';
 import { Params } from '../../tasks/combat/params';
 import { attackingTarget, pickTarget } from '../../tasks/combat/targets';

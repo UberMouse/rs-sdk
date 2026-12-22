@@ -1,12 +1,16 @@
 // Prayer on Taverley Dungeon baby blue dragons: combat buries the Babydragon bones, bank food at Falador West, defend against Lesser demons at the Dusty-key gate.
 import { definePlan, phase } from '@conductor/lib/plan';
 import type { PlanView } from '@conductor/lib/plan';
-import { bankAt, flee, orShark, upTo, walk } from '@conductor/plans/lib/phases';
-import { foodCount, inCombat, px, pz } from '@conductor/plans/lib/view';
+import { FISH, packFish, takeFish } from '@conductor/lib/food';
+import { flee, walk } from '@conductor/plans/lib/phases';
+import { inCombat, px, pz } from '@conductor/plans/lib/view';
+import bank from '@conductor/tasks/bank';
 import combat from '@conductor/tasks/combat';
 
-const food = ['Swordfish', 'Tuna', 'Lobster', 'Salmon', 'Shark'];
-const foodN = (v: PlanView) => foodCount(v, food);
+const food: string[] = [...FISH];
+const foodN = (v: PlanView) => packFish(v);
+/** Fills the pack: the gear is worn, so only the Dusty key and the coins ride along. */
+const TRIP_FISH = 26;
 const below = (v: PlanView) => pz(v) > 9000;
 // the gate approach: outside the baby-dragon room, near the Dusty-key gate (2924,9803)
 const nearGate = (v: PlanView) => px(v) > 2908 && pz(v) > 9780;
@@ -100,17 +104,14 @@ export const makePrayer99 = ({ flick = false }: { flick?: boolean } = {}) => {
                 ),
             ),
             flee('leave', { x: 2947, z: 3370 }, v => below(v) && foodN(v) < 3, { maxFails: 4 }, { tolerance: 3 }),
-            bankAt(
-                'restock',
-                { x: 2947, z: 3367, radius: 6 },
-                {
-                    keep: ['Dusty key', 'Coins'],
-                    // without the protection the Lesser demons' hits cost more food a trip
-                    take: flick
-                        ? [...orShark('Swordfish', 8), upTo('Lobster', 8), upTo('Tuna', 6), upTo('Salmon', 4)]
-                        : [...orShark('Swordfish', 20), upTo('Tuna', 6), upTo('Lobster', 8), upTo('Salmon', 4)],
-                },
-                v => foodN(v) < 3,
+            phase(
+                bank,
+                v => ({
+                    area: { x: 2947, z: 3367, radius: 6 },
+                    depositAllExcept: ['Dusty key', 'Coins'],
+                    withdraw: takeFish(v, TRIP_FISH),
+                }),
+                { name: 'restock', keeps: ['Dusty key', 'Coins'], when: v => foodN(v) < 3 },
             ),
             walk('to-dragons', { x: 2898, z: 9768 }, v => !below(v) && foodN(v) >= 3, undefined, { tolerance: 5 }),
         ],

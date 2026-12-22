@@ -8,7 +8,7 @@ import { REPO_ROOT } from '../lib/env';
 import { MAX_XP, xpForLevel } from '../lib/xp';
 import alch from '../plans/alch-platebodies';
 import guildIronman, { FIRST_VISIT } from '../plans/guild-runes-ironman';
-import { goutweedFish, naturesWanted, oreNeed, runecraftRunes, slayerFish } from '../plans/lib/ironman';
+import { goutweedHp, naturesWanted, oreNeed, runecraftRunes, slayerHp } from '../plans/lib/ironman';
 import { runesShort } from '../plans/lib/guild-runes';
 import plagueKit from '../plans/plague-kit';
 import deathPlateau from '../plans/death-plateau';
@@ -78,19 +78,20 @@ describe('what is still needed', () => {
         expect(naturesWanted(v)).toBe(oreNeed(v) + 170);
         expect(oreNeed(view(atMax()))).toBe(0);
     });
-    test('the goutweed trips eat fewer Swordfish the nearer Herblore is to 99', () => {
-        expect(goutweedFish(view(afterPart5()))).toBe(200);
-        expect(goutweedFish(view(at(afterPart5(), 'Herblore', 95)))).toBeLessThan(80);
-        expect(goutweedFish(view(atMax()))).toBe(0);
+    test('the goutweed trips eat less fish the nearer Herblore is to 99', () => {
+        expect(goutweedHp(view(afterPart5()))).toBeGreaterThan(3000);
+        expect(goutweedHp(view(at(afterPart5(), 'Herblore', 95)))).toBeLessThan(1500);
+        expect(goutweedHp(view(atMax()))).toBe(0);
     });
-    test('goutweed-food counts Swordfish only, the one fish the potions plan eats', () => {
-        expect(met('goutweed-food', afterPart5(), { Swordfish: 200 })).toBe(true);
-        expect(met('goutweed-food', afterPart5(), { Swordfish: 80, Shark: 300 })).toBe(false);
+    test('goutweed-food counts the HP of every fish healing 10 or more', () => {
+        expect(met('goutweed-food', afterPart5(), { Swordfish: 100, Tuna: 200 })).toBe(true);
+        expect(met('goutweed-food', afterPart5(), { Tuna: 335 })).toBe(true);
+        expect(met('goutweed-food', afterPart5(), { Tuna: 334, Trout: 300, Salmon: 300 })).toBe(false);
     });
     test('Slayer fish and Runecraft runes shrink as the XP arrives', () => {
-        expect(slayerFish(view(afterPart5()))).toBe(500);
-        expect(slayerFish(view(at(afterPart5(), 'Slayer', 90)))).toBeLessThan(400);
-        expect(slayerFish(view(atMax()))).toBe(0);
+        expect(slayerHp(view(afterPart5()))).toBeGreaterThan(6000);
+        expect(slayerHp(view(at(afterPart5(), 'Slayer', 90)))).toBeLessThan(5000);
+        expect(slayerHp(view(atMax()))).toBe(0);
         const whole = runecraftRunes(view(afterPart5()));
         expect(whole).toBeGreaterThanOrEqual(660);
         expect(runecraftRunes(view(at(afterPart5(), 'Runecraft', 90)))).toBeLessThan(whole / 1.5);
@@ -120,9 +121,9 @@ describe('a leg stays met once a later leg has spent its stock', () => {
         const mid = at(afterPart5(), 'Slayer', 2);
         expect(met('slayer-supplies', mid, { Rope: 1, 'Shantay pass': 1 })).toBe(true);
         expect(met('slayer-supplies', mid, { 'Shantay pass': 5 })).toBe(false);
-        expect(met('slayer-food', mid, { Swordfish: 24 })).toBe(true);
-        expect(met('slayer-food', mid, { Swordfish: 23 })).toBe(false);
-        expect(met('slayer-food', afterPart5(), { Swordfish: 24 })).toBe(false);
+        expect(met('slayer-food', mid, { Tuna: 28 })).toBe(true);
+        expect(met('slayer-food', mid, { Tuna: 27 })).toBe(false);
+        expect(met('slayer-food', afterPart5(), { Swordfish: 28 })).toBe(false);
         expect(met('slayer-supplies', afterPart5())).toBe(false);
         expect(met('slayer-supplies', afterPart5(), { Rope: 20, 'Shantay pass': 20 })).toBe(false);
         expect(met('slayer-supplies', afterPart5(), { Rope: 20, 'Shantay pass': 20, 'Law rune': 100 })).toBe(true);
@@ -138,8 +139,20 @@ describe('a leg stays met once a later leg has spent its stock', () => {
         }
     });
     test('the potions block under way fishes again only with less than a trip of Swordfish', () => {
-        expect(met('goutweed-food', afterPart5(), { Swordfish: 6, 'Vial of water': 9 })).toBe(true);
-        expect(met('goutweed-food', afterPart5(), { Swordfish: 5, 'Vial of water': 9 })).toBe(false);
+        expect(met('goutweed-food', afterPart5(), { Swordfish: 9, 'Vial of water': 9 })).toBe(true);
+        // HP enough but fewer fish than the plan's bankNeeds asks for
+        expect(met('goutweed-food', afterPart5(), { Shark: 5, 'Vial of water': 9 })).toBe(false);
+        expect(met('goutweed-food', afterPart5(), { Tuna: 8, 'Vial of water': 9 })).toBe(false);
+    });
+    test('the quests are stocked with fish first, and never fished for mid-quest', () => {
+        const w = afterPart5().quests({ death: 'done' });
+        expect(met('quest-food', w, { Tuna: 25 })).toBe(false);
+        expect(met('quest-food', w, { Lobster: 13, Shark: 13 })).toBe(true);
+        expect(met('quest-food', afterPart5().quests({ troll: 'started' }))).toBe(true);
+        expect(met('quest-food', afterPart5().quests({ troll: 'done' }), { Tuna: 2 })).toBe(false);
+        expect(met('quest-food', afterPart5().quests({ troll: 'done', eadgar: 'started' }))).toBe(true);
+        const draw = legNamed('troll-stronghold').prep![0]!;
+        expect(draw.until(view(w.inv('Lobster', 23, { id: 379 })))).toBe(true);
     });
     test('the law runes, the talisman and the quest kit once their work is done', () => {
         const w = at(afterPart5(), 'Runecraft', 99);

@@ -2,7 +2,8 @@
 // without them or stop. The target choice is `attackingTarget` in targets.ts.
 import type { BotWorldState, InventoryItem } from '../../../sdk/types';
 import { prayerActive, prayerIndex } from '../../actions/prayer';
-import { foodHeal, npcMaxHit } from '../../lib/combat-data';
+import { npcMaxHit } from '../../lib/combat-data';
+import { foodHeal } from '../../lib/food';
 import { attackers } from '../../lib/interrupts';
 import { flickInFlight } from '../../lib/prayer-flick';
 import { LOW_HP_FRACTION } from '../../lib/threat';

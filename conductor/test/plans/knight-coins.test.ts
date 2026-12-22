@@ -56,14 +56,18 @@ describe('knight-coins target', () => {
     });
 });
 
-describe('knight-coins: a bank with only Shark', () => {
-    test('restock still runs, and takes sharks for the swordfish it lacks', () => {
+describe('knight-coins: whatever fish the bank holds', () => {
+    test('restock runs on any of them and takes the weakest first, leaving the strong ones for the fights', () => {
         const restock = defaultPlan.phases.find(p => p.name === 'restock')!;
-        const v = view({ food: 0 });
-        expect(restock.when!({ ...v, bank: (n: string) => (n === 'Shark' ? 50 : 0) } as unknown as PlanView)).toBe(
-            true,
-        );
-        const take = (restock.params as { withdraw: { item: string; fillTo?: unknown }[] }).withdraw;
-        expect(take.find(w => w.item === 'Shark')!.fillTo).toEqual({ items: ['Swordfish', 'Shark'], count: 16 });
+        const v = {
+            ...view({ food: 0 }),
+            bank: (n: string) => (n === 'Shark' ? 50 : 0),
+            questDone: () => true,
+        } as unknown as PlanView;
+        expect(restock.when!(v)).toBe(true);
+        const params = typeof restock.params === 'function' ? restock.params(v) : restock.params;
+        const take = (params as { withdraw: { item: string; fillTo: { count: number } }[] }).withdraw;
+        expect(take.map(w => w.item)).toEqual(['Trout', 'Salmon', 'Tuna', 'Lobster', 'Swordfish', 'Shark']);
+        expect(take[0]!.fillTo.count).toBe(24);
     });
 });

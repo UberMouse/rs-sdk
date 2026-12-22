@@ -10,7 +10,6 @@ import { readWieldRequirements, type WieldRequirement } from '../../wiki/world/s
 import { blocks, readScripts } from '../../wiki/world/sources/triggers';
 import type { Skill } from '../../wiki/world/model/server';
 import { maxHit } from '../../wiki/world/model/combat';
-import { readFoods } from '../../wiki/world/model/items';
 
 export type Slot =
     | 'head'
@@ -343,20 +342,4 @@ export function npcMaxHit(name: string): number | undefined {
     const how = npcAttack(name);
     if (!how.known || how.unprotectable || how.styles.some(style => style !== 'melee')) return undefined;
     return Math.max(...npcs!.get(name.trim().toLowerCase())!.configs.map(c => c.meleeMax));
-}
-
-let heals: Map<string, number> | undefined;
-
-/** The hitpoints one of the food of that display name heals (consume_normal.dbrow), 0 for an item with no such row. */
-export function foodHeal(name: string): number {
-    if (!heals) {
-        const byObj = readFoods(readDbrows());
-        heals = new Map();
-        for (const [obj, c] of readConfigs('obj')) {
-            const heal = byObj.get(obj);
-            const shown = c.name?.[0]?.toLowerCase();
-            if (heal !== undefined && shown && !heals.has(shown)) heals.set(shown, heal);
-        }
-    }
-    return heals.get(name.toLowerCase()) ?? 0;
 }

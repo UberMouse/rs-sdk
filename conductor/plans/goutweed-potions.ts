@@ -7,7 +7,7 @@
 //
 // Needs: Eadgar's Ruse done, Magic 61, Hitpoints 85, Defence 85, Prayer 37 with points left (Protect from Magic stands in
 // for the anti-dragon shield, flicked so it costs none), and banked: a worn or banked Staff of air, a Dusty key, Law,
-// Water, Fire and Coins, and Swordfish.
+// Water, Fire and Coins, and fish healing 10 or more (lib/food.ts), strongest taken first.
 //
 // Trip sizes (ticks of the 200 ms local stack; conductor/docs/route-joint.md, Live results).
 // Measured: goutweed 40.7 ticks a herb; a Snape grass trip 644-653 ticks for 28 grass (125 out, 113 back, 31 a respawn
@@ -23,6 +23,8 @@
 // killed process (SIGINT, SIGTERM, SIGHUP) runs no cleanup: after a kill, restart the plan at once.
 import { prayerActive, prayerIndex } from '@conductor/actions/prayer';
 import { definePlan, phase, type Phase, type PlanView } from '@conductor/lib/plan';
+import { FISH, fishForHp, packFish, packHp, takeFish } from '@conductor/lib/food';
+import { GOUTWEED_EATEN as EATEN, GOUTWEED_FOOD_NEED, GOUTWEED_MIN_HEAL } from '@conductor/plans/lib/ironman';
 import { xpForLevel } from '@conductor/lib/xp';
 import { findSkill } from '@conductor/lib/util';
 import { px, pz } from '@conductor/plans/lib/view';
@@ -38,7 +40,6 @@ import prayer from '@conductor/tasks/prayer';
 import shop from '@conductor/tasks/shop';
 import teleport from '@conductor/tasks/teleport';
 
-const FOOD = 'Swordfish';
 const PRAYER = 'Protect from Magic' as const;
 const BANK = { x: 2945, z: 3368, radius: 6 };
 const SNAPE_SPAWNS = { x: 2907, z: 3296, radius: 3 };
@@ -49,8 +50,8 @@ const SCALE_TRIP = 22;
 const GRASS_TRIP = 27;
 /** Potions a bank trip brews, one slot each for the herb, the Vial of water and the secondary. */
 const BATCH = 9;
-/** Food a scale trip takes: it cost about 27 HP with Protect from Magic, and each Swordfish more is a scale less. */
-const SCALE_FOOD = 4;
+/** HP of fish a scale trip takes: it cost about 27 HP with Protect from Magic, and each fish more is a scale less. */
+const SCALE_HP = 56;
 /** No trip starts under this fraction of HP, and HP is topped up to EAT_TO at the bank first. */
 const TRIP_HP = 0.8;
 const EAT_TO = 0.85;
@@ -124,7 +125,7 @@ const atLeast = (v: PlanView, n: number) => (finishing(v) ? 1 : n);
 const batchGroup = (v: PlanView) => GROUPS.find(s => potions(v, s) >= atLeast(v, BATCH));
 
 const hpFrac = (v: PlanView) => (v.hp.max > 0 ? v.hp.current / v.hp.max : 0);
-const food = (v: PlanView) => v.inv(FOOD);
+const food = (v: PlanView) => packFish(v, EATEN);
 const below = (v: PlanView) => pz(v) > 6400;
 /** Taverley Dungeon east of the gate and the dragon room. */
 const inDungeon = (v: PlanView) => px(v) >= 2880 && px(v) <= 2945 && pz(v) >= 9750 && pz(v) <= 9900;
@@ -143,7 +144,7 @@ const brewable = (v: PlanView) =>
     );
 /** Items a leg holds on purpose; anything else at the bank goes in. */
 const KEPT = new Set(
-    [FOOD, 'Law rune', 'Water rune', 'Fire rune', 'Air rune', 'Coins', 'Dusty key', 'Pestle and mortar'].map(n =>
+    [...FISH, 'Law rune', 'Water rune', 'Fire rune', 'Air rune', 'Coins', 'Dusty key', 'Pestle and mortar'].map(n =>
         n.toLowerCase(),
     ),
 );
@@ -173,7 +174,7 @@ const kitted = (v: PlanView) =>
     v.inv('Law rune') > 0 &&
     v.inv('Water rune') > 0 &&
     v.state.prayers.prayerPoints > 0 &&
-    food(v) >= SCALE_FOOD &&
+    packHp(v, EATEN) >= SCALE_HP &&
     hpFrac(v) >= TRIP_HP &&
     v.inv(RAW_SCALE) === 0;
 const unsafe = (v: PlanView) => hpFrac(v) < LEAVE_HP || (food(v) === 0 && hpFrac(v) < TRIP_HP);
@@ -286,8 +287,9 @@ export default definePlan({
         trip('staff'),
         phase(
             eat,
-            { food: FOOD, to: EAT_TO },
-            { name: 'eat', when: v => home(v) && hpFrac(v) < TRIP_HP && food(v) > 0 },
+            // the weakest held first: the strong ones stay for the walks
+            v => ({ food: FISH.findLast(f => v.inv(f) > 0)!, to: EAT_TO }),
+            { name: 'eat', when: v => home(v) && hpFrac(v) < TRIP_HP && packFish(v) > 0 },
         ),
         phase(
             herblore,
@@ -394,7 +396,7 @@ export default definePlan({
         ),
         phase(
             bank,
-            {
+            v => ({
                 area: BANK,
                 depositAllExcept: ['Law rune', 'Water rune', 'Dusty key'],
                 withdraw: [
@@ -407,11 +409,12 @@ export default definePlan({
                         upTo: true,
                         fillTo: { items: ['Pestle and mortar'], count: 1 },
                     },
-                    { item: FOOD, count: SCALE_FOOD, upTo: true, fillTo: { items: [FOOD], count: SCALE_FOOD } },
+                    ...takeFish(v, fishForHp(v, SCALE_HP, GOUTWEED_MIN_HEAL), { minHeal: GOUTWEED_MIN_HEAL }),
                 ],
-            },
+            }),
             {
                 name: 'scale-kit',
+                keeps: ['Law rune', 'Water rune', 'Dusty key'],
                 when: v => choosing(v) && scaleDue(v) && !kitted(v) && !v.lastDone('scale-kit'),
             },
         ),
@@ -433,7 +436,7 @@ export default definePlan({
         { item: 'Law rune', count: 3 },
         { item: 'Water rune', count: 1 },
         { item: 'Fire rune', count: 2 },
-        { item: FOOD, count: 6 },
+        GOUTWEED_FOOD_NEED,
         { item: 'Coins', count: 100 },
         { item: 'Dusty key' },
     ],
