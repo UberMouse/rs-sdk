@@ -160,4 +160,35 @@ describe('per-client cycle counters', () => {
 
         expect(a.getDialogHistory().map(d => d.text)).toEqual([['second line'], ['first line']]);
     });
+
+    test('pages passed within a tick, which the server never opens, are put together from their lines', () => {
+        if (!available) {
+            return;
+        }
+
+        const a = makeClient('botd');
+        // an NPC chat page: a root holding the name, a line and the continue button
+        const [ROOT, NAME, LINE] = [4882, 4884, 4885];
+        const set = (comId: number, text: string) => {
+            const bytes = new Packet(new Uint8Array(3 + text.length));
+            bytes.p2(comId);
+            bytes.pjstr(text);
+            bytes.pos = 0;
+            dispatch(a, ServerProt.IF_SETTEXT, bytes, bytes.data.length);
+        };
+        for (const line of ['first line', 'second line', 'third line']) {
+            set(NAME, 'Edmond');
+            set(LINE, line);
+        }
+        const open = new Packet(new Uint8Array(2));
+        open.p2(ROOT);
+        open.pos = 0;
+        dispatch(a, ServerProt.IF_OPENCHAT, open, 2);
+
+        expect(a.getDialogHistory().map(d => d.text)).toEqual([
+            ['Edmond', 'third line'],
+            ['Edmond', 'second line'],
+            ['Edmond', 'first line'],
+        ]);
+    });
 });

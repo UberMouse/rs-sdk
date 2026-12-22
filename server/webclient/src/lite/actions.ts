@@ -1126,6 +1126,18 @@ const levelExperienceTable: number[] = (() => {
 /** Pages kept: more than one long conversation, since a burst of clicks passes several a tick. */
 const DIALOG_HISTORY_MAX = 40;
 
+/** Records a page the server passed without opening it (dialog-transcript.ts). */
+export function recordDialogPage(c: LiteClient, lines: string[] | null): void {
+    const last = c.dialogHistory[0];
+    if (!lines || last?.text.join('\n') === lines.join('\n')) {
+        return;
+    }
+    c.dialogHistory.unshift({ text: lines, tick: c.cycle.value, interfaceId: -1 });
+    if (c.dialogHistory.length > DIALOG_HISTORY_MAX) {
+        c.dialogHistory.pop();
+    }
+}
+
 /**
  * Records the chat page showing. `opened`: the server has just opened it (IF_OPENCHAT), so it is a page of its own
  * whatever the last one said; otherwise it is recorded only when it differs from the last one recorded. Pages the

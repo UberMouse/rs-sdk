@@ -1,3 +1,4 @@
+import { DialogTranscript } from '#/bot/dialog-transcript.js';
 import { MarketSearchInput, RESULT_ICON, visibleSearchComponent, SEARCH_FIELD } from '#/client/MarketSearchInput.js';
 import { playWave, setWaveVolume } from '#3rdparty/audio.js';
 import { stopMidi, setMidiVolume, playMidi } from '#3rdparty/tinymidipcm.js';
@@ -2759,6 +2760,18 @@ export class Client extends GameShell {
     /**
      * Capture the current dialog text to history
      */
+    private readonly transcript = new DialogTranscript();
+
+    /** Records a page the server passed without opening it (dialog-transcript.ts). */
+    private recordDialogPage(lines: string[] | null): void {
+        const last = this.dialogHistory[0];
+        if (!lines || last?.text.join('\n') === lines.join('\n')) return;
+        this.dialogHistory.unshift({ text: lines, tick: Client.loopCycle, interfaceId: -1 });
+        if (this.dialogHistory.length > this.dialogHistoryMax) {
+            this.dialogHistory.pop();
+        }
+    }
+
     captureDialogToHistory(opened: boolean = false): void {
         // `opened`: the server has just opened the page (IF_OPENCHAT), so it is a page of its own whatever the
         // last one said. Pages replaced within one tick (a continue sent ahead) are seen only there.
@@ -8614,6 +8627,7 @@ export class Client extends GameShell {
                 this.mainModalId = -1;
                 this.resumedPauseButton = false;
                 invalidateDialogPage(this);
+                this.recordDialogPage(this.transcript.take(comId));
                 this.captureDialogToHistory(true);
 
                 this.ptype = -1;
@@ -8645,6 +8659,7 @@ export class Client extends GameShell {
             }
 
             if (this.ptype === ServerProt.IF_CLOSE) {
+                this.recordDialogPage(this.transcript.take());
                 if (this.sideModalId !== -1) {
                     this.sideModalId = -1;
                     this.redrawSide = true;
@@ -8849,6 +8864,7 @@ export class Client extends GameShell {
 
                 IfType.list[comId].text = text;
                 getDialogPageId(this);
+                this.recordDialogPage(this.transcript.set(comId, text));
 
                 if (IfType.list[comId].layerId === this.sideIcon[this.activeIcon]) {
                     this.redrawSide = true;

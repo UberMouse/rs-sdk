@@ -119,6 +119,7 @@ export function dispatch(c: LiteClient, opcode: number, buf: Packet, psize: numb
             c.mainModalId = -1;
             c.resumedPauseButton = false;
             invalidateDialogPage(c);
+            c.recordDialogPage(c.transcript.take(comId));
             c.captureDialogToHistory(true);
             return;
         }
@@ -131,6 +132,7 @@ export function dispatch(c: LiteClient, opcode: number, buf: Packet, psize: numb
             return;
         }
         case ServerProt.IF_CLOSE: {
+            c.recordDialogPage(c.transcript.take());
             c.sideModalId = -1;
             c.chatModalId = -1;
             c.dialogInputOpen = false;
@@ -240,6 +242,7 @@ export function dispatch(c: LiteClient, opcode: number, buf: Packet, psize: numb
             if (textCom) {
                 textCom.text = text;
                 getDialogPageId(c);
+                c.recordDialogPage(c.transcript.set(comId, text));
             }
             return;
         }

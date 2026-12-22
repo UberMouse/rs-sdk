@@ -120,7 +120,8 @@ for (const kind of ['browser', 'lite'] as const) {
                     out, ingame: true, chatModalId: -1, sideModalId: -1,
                     mainModalId: -1, resumedPauseButton: false,
                     sideIcon: [], activeIcon: 0, randomIn: null,
-                    captureDialogToHistory() {}
+                    captureDialogToHistory() {},
+                    recordDialogPage() {}, transcript: { set: () => null, take: () => null }
                 });
             }
             const executor = new ActionExecutor(client);

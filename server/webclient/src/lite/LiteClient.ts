@@ -11,6 +11,7 @@
 // the three screen-projection methods return null (the bridge only uses them to
 // draw a click marker - see ActionExecutor.test.ts, which stubs them the same way).
 
+import { DialogTranscript } from '#/bot/dialog-transcript.js';
 import IfType from '#/config/IfType.js';
 import { setSpecialAttack } from '#/bot/SpecialAttack.js';
 import type { ActionResult } from '#/bot/ActionExecutor.js';
@@ -909,6 +910,10 @@ export class LiteClient {
     }
     getInterfaceDebugInfo(interfaceId: number): string[] {
         return A.getInterfaceDebugInfo(this, interfaceId);
+    }
+    readonly transcript = new DialogTranscript();
+    recordDialogPage(lines: string[] | null): void {
+        A.recordDialogPage(this, lines);
     }
     captureDialogToHistory(opened = false): void {
         A.captureDialogToHistory(this, opened);
