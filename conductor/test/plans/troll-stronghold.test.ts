@@ -268,6 +268,25 @@ describe('troll-stronghold on the ridge the Thrower Trolls line', () => {
     });
 });
 
+const trollOn = (points: number) =>
+    onRidge(2914, 3639, points).npc('Mountain Troll', 2914, 3640, { attacking: true, combatLevel: 71 });
+
+describe('troll-stronghold with a Mountain Troll on the bot', () => {
+    test("it is fought behind Protect from Melee, but not on the points the Generals' hall needs", () => {
+        expect(pick(trollOn(99), [])).toBe('troll-defend');
+        expect(pick(trollOn(39), [])).toBe('troll-defend-bare');
+        for (const name of ['troll-defend', 'troll-defend-door', 'troll-defend-room']) {
+            expect(phase(name).params).toMatchObject({ flick: 'Protect from Melee', handOver: true });
+            expect(phase(`${name}-bare`).params).not.toHaveProperty('prayers');
+        }
+    });
+
+    test('only the one in the hall leaves the prayer on', () => {
+        expect(phase('troll-defend').params).toMatchObject({ keepPrayersOn: false });
+        expect(phase('troll-defend-room').params).toMatchObject({ keepPrayersOn: true });
+    });
+});
+
 // Another General is on the bot from the key's drop to the stairs: nothing there waits for calm or drops the prayer.
 describe("troll-stronghold in the Generals' hall with a second General on the bot", () => {
     const attacked = world()

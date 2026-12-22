@@ -119,8 +119,34 @@ const FIGHT = {
     maxLevelGap: 30,
 } as const;
 const PRAY = { prayers: [MELEE], flick: MELEE };
-const defend = (name: string, area: [number, number, number, number?], where: Cond, skip: number | true) =>
-    fight(name, 'Mountain Troll', area, [where, trollOnMe, not(dialogOpen)], { p: FIGHT, until: not(trollOnMe), skip });
+const prayerPoints = (v: PlanView) => v.state.skills.find(k => k.name === 'Prayer')?.level ?? 0;
+/** Prayer points under which the Mountain Trolls are fought without: the Generals' hall is to have them. */
+const HALL_POINTS = 40;
+const canPray: Cond = v => v.level('Prayer') >= 43 && prayerPoints(v) >= HALL_POINTS;
+/**
+ * Not waited out: the next troll would come in the wait, where nothing prays and only the shared guard eats. It is fought
+ * by the next run, or left behind by the walk.
+ */
+const defend = (
+    name: string,
+    area: [number, number, number, number?],
+    where: Cond,
+    skip: number | true,
+    keepPrayersOn = false,
+) =>
+    [true, false].map(prayed =>
+        fight(
+            prayed ? name : `${name}-bare`,
+            'Mountain Troll',
+            area,
+            [where, trollOnMe, not(dialogOpen), prayed ? canPray : not(canPray)],
+            {
+                p: { ...FIGHT, handOver: true, maxTicks: 600, ...(prayed && { ...PRAY, keepPrayersOn }) },
+                until: not(trollOnMe),
+                skip,
+            },
+        ),
+    );
 // The Generals never stop: a fight with one ends as its key drops and is not waited out (`handOver` needs the `maxTicks`).
 const fightGeneral = { ...FIGHT, ...PRAY, keepPrayersOn: true, handOver: true, maxTicks: 600 };
 
@@ -142,7 +168,6 @@ const wantJournal: Cond = v => {
 const missilesOn: Cond = v => prayerActive(v.state, prayerIndex(MISSILES) ?? -1);
 /** From the pass to the Stronghold's side: over the ridge the Thrower Trolls line. */
 const toDoor = all(on, inBox(2853, Infinity, 3650, 3700, 0));
-const prayerPoints = (v: PlanView) => v.state.skills.find(k => k.name === 'Prayer')?.level ?? 0;
 const pickpocket = (guard: string, x: number, z: number) =>
     ({
         target: 'npc',
@@ -242,10 +267,10 @@ export default questSteps(ID, {
             ),
         ),
         cont('dad-end', { if: [dialogOpen, dadChoice], ch: ['going now'], skip: true }),
-        defend('troll-defend', [2916, 3632, 8], all(surface, posX.gt(2890)), true),
+        ...defend('troll-defend', [2916, 3632, 8], all(surface, posX.gt(2890)), true),
         // The trolls round the Stronghold door refuse the Enter click while they are on the bot: fight them off first.
-        defend('troll-defend-door', [2846, 3688, 10], all(surface, posX.le(2890), posZ.ge(3640)), 6),
-        defend('troll-defend-room', [2835, 10091, 6, 2], all(floor(2), noKeyYet), true),
+        ...defend('troll-defend-door', [2846, 3688, 10], all(surface, posX.le(2890), posZ.ge(3640)), 6),
+        ...defend('troll-defend-room', [2835, 10091, 6, 2], all(floor(2), noKeyYet), true, true),
         cont('dialog', [dialogOpen, not(dadChoice)], { skip: true }),
         fight('dad', 'Dad', [2910, 3614, 10], [on, arena, not(dadBeaten)], {
             p: { ...FIGHT, ...PRAY, stopOnDialog: true },
