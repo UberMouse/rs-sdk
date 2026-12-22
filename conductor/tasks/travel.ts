@@ -2,7 +2,8 @@ import { z } from 'zod/v4';
 import { GATE_MAX_TICKS, GNOME_GATE, insideFence, passGate } from '../actions/gate';
 import { collisionPaths } from '../actions/paths';
 import { timedOutAdvancing, WALK_MAX_TICKS, walkTo, type WalkResult } from '../actions/walk';
-import { log, ticks } from '../core/op';
+import { log, ticks, wait } from '../core/op';
+import { COMBAT_FLAG_TICKS } from '../lib/combat-flag';
 import { WALK_FAIL_LIMIT } from '../lib/area';
 import { chebyshev } from '../lib/connectors';
 import { foodCount, isAttacked } from '../lib/interrupts';
@@ -17,8 +18,14 @@ const STEP_TIMEOUT_MS = 180_000;
 const FLEE_SETTLE_LOOPS = 15;
 const GATE_FAILS = failStreak({ name: 'gateFails', limit: WALK_FAIL_LIMIT, worstTicks: GATE_MAX_TICKS });
 const WALK_FAILS = failStreak({ name: 'walkFails', limit: WALK_FAIL_LIMIT, worstTicks: WALK_MAX_TICKS });
+/** The most ticks a settled combat flag (lib/combat-flag.ts, no target) holds after a hit, and one for the tick it
+ * drops on. A flag with a target can outlast it: the wait then ends at this bound. */
+const FLAG_WAIT_TICKS = COMBAT_FLAG_TICKS + 1;
+/** Waits for the flag in one run: one cut short by an attack is waited again after the fight, up to this many. */
+const FLAG_WAITS = 3;
 // The fight-at-destination wait is a hand-written count of one-tick loops.
-const SILENT = [WALK_FAILS, GATE_FAILS, FLEE_SETTLE_LOOPS];
+// Hits that cost no HP can cut every flag wait, so the waits and the fights between them are one silent stretch.
+const SILENT = [WALK_FAILS, GATE_FAILS, FLAG_WAITS * (FLAG_WAIT_TICKS + FLEE_SETTLE_LOOPS)];
 /** How close a user waypoint must be passed. */
 const WAYPOINT_TOLERANCE = 4;
 /** Standing this close to the gate's stand tile the gate is opened. */
@@ -88,6 +95,8 @@ type TravelParams = z.infer<typeof Params>;
 interface TravelMemory {
     /** Index of the next user waypoint to reach. */
     nextWaypoint: number;
+    /** The wait for the combat flag is over: it dropped, timed out or was cut FLAG_WAITS times. */
+    waited: boolean;
 }
 type Ctx = TaskContext<TravelParams, TravelMemory>;
 
@@ -129,7 +138,10 @@ const arrived = (ctx: Ctx) => {
         !needsGnomeGate(ctx)
     );
 };
-/** Something is still attacking: the client's inCombat flag alone outlasts a fight by far longer than FLEE_SETTLE_LOOPS. */
+/**
+ * Something is still attacking: the inCombat flag alone holds up to COMBAT_FLAG_TICKS after the last hit, longer than
+ * FLEE_SETTLE_LOOPS.
+ */
 const fighting = (ctx: Ctx) => isAttacked(ctx.state());
 const waypointsLeft = (ctx: Ctx) => ctx.params.waypoints.slice(ctx.memory.nextWaypoint);
 
@@ -140,14 +152,15 @@ export default defineTask({
     description:
         'Walks to `to`, through `waypoints` first. Uses walkTo, so it opens the doors and gates on its route and ' +
         'climbs the stairs, ladders and trapdoors in the connectors table of known shortcuts, quest dungeons included. ' +
-        `A destination inside the Gnome Stronghold goes via its entrance gate at ${GNOME_GATE.loc.x},${GNOME_GATE.loc.z}, opened here ` +
-        "(declining Femi's boxes dialog once). Far trips take several walks. Attacks do not stop the walk, so " +
+        `A destination inside the Gnome Stronghold goes via its gate at ${GNOME_GATE.loc.x},${GNOME_GATE.loc.z}, opened here. ` +
+        'Far trips take several walks. Attacks do not stop the walk, so ' +
         "monsters en route cost HP, not the run; it eats held food at low HP, and with none the engine's low-HP guard, which ends the " +
         'run when HP is low, fails it when low in a fight or still losing HP (except with `flee`); death still ends it. Done within `tolerance` of `to` (with ' +
-        `\`flee\`, once nothing attacks there, failing if still attacked after ${FLEE_SETTLE_LOOPS} ticks). Fails where ` +
+        `\`flee\`, once nothing attacks there; failing if still attacked after ${FLEE_SETTLE_LOOPS} ticks). Fails where ` +
         `the route breaks: no path, a locked gate, or ${WALK_FAIL_LIMIT} failed walks in a row. Never enters the ` +
         'Wilderness unless `wilderness: true`.',
     rules: [
+        `A \`flee\` run at \`to\` with the combat flag still up waits up to ${FLAG_WAIT_TICKS} ticks for it to drop; a wait cut by an attack is waited again after the fight, ${FLAG_WAITS} waits at most.`,
         'Without `wilderness: true`, `to` and every waypoint must lie outside the Wilderness.',
         'The walk stays on foot unless `spells: true`; a cast spends runes (law runes above all) and is never made while the pack holds an item the teleport deletes.',
     ],
@@ -160,7 +173,7 @@ export default defineTask({
             'route cost HP. Carry only food and no valuables: a PvP or skeleton death loses the inventory.',
     ],
     params: Params,
-    memory: (): TravelMemory => ({ nextWaypoint: 0 }),
+    memory: (): TravelMemory => ({ nextWaypoint: 0, waited: false }),
     stepTimeoutMs: STEP_TIMEOUT_MS,
     silent: SILENT,
     startInCombat: params => params.flee,
@@ -180,6 +193,21 @@ export default defineTask({
     },
 
     steps: [
+        {
+            // A flee done with the combat flag still up: a plan that flees on the flag chooses it again, and it ends done
+            // in the same state, which the plan's instant-repeat check reads as out of things to do (it does not read the
+            // flag). Wait for the flag first.
+            name: 'flag-at-destination',
+            when: ctx =>
+                ctx.params.flee && !ctx.memory.waited && arrived(ctx) && !fighting(ctx) && !!here(ctx)?.combat.inCombat,
+            *run(ctx) {
+                yield* log('at the destination with the combat flag still up: waiting for it to drop');
+                const w = yield* wait('combat-flag', s => !s.player?.combat.inCombat || isAttacked(s), FLAG_WAIT_TICKS);
+                // A counter, not a streak: the step stops applying during the fight, which would reset a streak.
+                if (isAttacked(w.state) && ctx.counter('flagWaitsCut').add() < FLAG_WAITS) return;
+                ctx.memory.waited = true;
+            },
+        },
         {
             name: 'arrived',
             when: ctx => arrived(ctx) && !(ctx.params.flee && fighting(ctx)),

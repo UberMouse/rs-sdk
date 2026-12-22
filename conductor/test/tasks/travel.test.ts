@@ -1,3 +1,5 @@
+import { TICK_MS } from '@conductor/lib/util';
+import { COMBAT_FLAG_TICKS } from '../../lib/combat-flag';
 import { describe, expect, test } from 'bun:test';
 import type { BotAction } from '../../../sdk/types';
 import type { Effect } from '../../core/drivers/timeline';
@@ -354,7 +356,7 @@ describe('travel: flee', () => {
     });
 
     test('a combat flag left up by a fight long over does not keep a flee from being done', async () => {
-        // The last hit is at tick 2; the client keeps inCombat for ~88 ticks after it, past the settle loops.
+        // The last hit is at tick 2, and the flag is still up past the settle loops.
         const r = await simulate(travel, {
             params: { to, flee: true },
             timeline: base.series(80, (w, i) => w.player({ inCombat: true, lastDamageTick: Math.min(i, 2) })),
@@ -362,6 +364,87 @@ describe('travel: flee', () => {
         });
         expect(r.result.status).toBe('done');
         expect(r.result.reason).toContain('arrived within');
+    });
+
+    /** At `to`, the flag up `ticks` more ticks after a hit just before the run. */
+    const lingering = (ticks: number) =>
+        base.player({ at: to }).series(60, (w, i) => w.player({ inCombat: i < ticks, lastDamageTick: 0 }));
+
+    test('a flee from the tile the bot stands on waits for the combat flag to drop before it is done', async () => {
+        // From tick 12 the hit is too old to be an attack, and the flag is still up.
+        const r = await simulate(travel, {
+            params: { to, flee: true },
+            timeline: lingering(20).slice(12),
+            react: walking(),
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.result.stepRuns['flag-at-destination']).toBe(1);
+        // The hit was at tick 0 and the run starts at 12: 8 ticks of flag left.
+        expect(r.result.durationMs).toBe(8 * TICK_MS);
+        expect(walks(r)).toEqual([]);
+    });
+
+    test('a flag that never drops ends the wait after its bound', async () => {
+        const r = await simulate(travel, {
+            params: { to, flee: true },
+            timeline: base
+                .player({ at: to })
+                .series(60, w => w.player({ inCombat: true, lastDamageTick: 0 }))
+                .slice(12),
+            react: walking(),
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.result.durationMs).toBe((COMBAT_FLAG_TICKS + 1) * TICK_MS);
+    });
+
+    test('an attacker hitting during the wait ends it at once, and the fight is waited out', async () => {
+        // A goblin lands one hit at tick 15 and is gone at 20; the flag stays up until 40.
+        const timeline = base.player({ at: to }).series(60, (w, i) => {
+            const next = w.player({ inCombat: i < 40, lastDamageTick: i < 15 ? 0 : 15 });
+            return i >= 15 && i < 20 ? next.npc('Goblin', 3299, 3250, { attacking: true, inCombat: true }) : next;
+        });
+        const r = await simulate(travel, {
+            params: { to, flee: true },
+            timeline: timeline.slice(12),
+            react: walking(),
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.result.stepRuns['flag-at-destination']).toBe(2);
+        expect(r.result.stepRuns['fight-at-destination']).toBeGreaterThan(0);
+        expect(r.result.durationMs).toBe((40 - 12) * TICK_MS);
+    });
+
+    test('an attacker that keeps coming back cuts three waits at most, then the flee is done with the flag up', async () => {
+        // A goblin lands a hit at ticks 15, 40, 65 and 90, gone 5 ticks after each; the flag never drops.
+        const hits = [15, 40, 65, 90];
+        const timeline = base.player({ at: to }).series(120, (w, i) => {
+            const hit = hits.findLast(t => t <= i);
+            const next = w.player({ inCombat: true, lastDamageTick: hit ?? 0 });
+            return hit !== undefined && i < hit + 5
+                ? next.npc('Goblin', 3299, 3250, { attacking: true, inCombat: true })
+                : next;
+        });
+        const r = await simulate(travel, {
+            params: { to, flee: true },
+            timeline: timeline.slice(12),
+            react: walking(),
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.result.stepRuns['flag-at-destination']).toBe(3);
+        // Done once the third attacker is over, before the fourth.
+        expect(r.result.durationMs).toBeLessThan((90 - 12) * TICK_MS);
+    });
+
+    test('a flee that walked there waits for the flag too: done with it up, a plan would choose it again', async () => {
+        const r = await simulate(travel, {
+            params: { to, flee: true },
+            timeline: base.series(80, (w, i) => w.player({ inCombat: i < 40, lastDamageTick: Math.min(i, 2) })),
+            react: walking(),
+        });
+        expect(r.result.status).toBe('done');
+        expect(walks(r).length).toBeGreaterThan(0);
+        expect(r.result.stepRuns['flag-at-destination']).toBe(1);
+        expect(r.result.durationMs).toBe(40 * TICK_MS);
     });
 
     test('a ranged attacker still landing hits, with nothing beside the bot, is still a fight', async () => {
