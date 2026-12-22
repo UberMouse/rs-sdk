@@ -5,9 +5,9 @@
 // Chocolate (Energy potion, harralander: the Tree Gnome Stronghold grocers) and Eye of newt (Jatix). Wine of zamorak
 // (Ranging potion, dwarf weed) is taken with Telekinetic Grab at the Chaos Temple north of Falador. Without Plague City
 // the Vials are empty ones from Jatix filled at the Taverley fountain and Chocolate dust is only used when banked. White
-// berries (cadantine) are only used when banked. The next leg is chosen from what the bank, the pack and the position
+// berries (cadantine), Limpwurt roots (tarromin) and Unicorn horn dust (marrentill) are only used when banked: Slayer drops them. The next leg is chosen from what the bank, the pack and the position
 // show, so a restart carries on. Water runes are topped up at Betty's in Port Sarim; Law and Fire runes are not bought, so
-// short of them the plan ends at the bank and says so. Marrentill and tarromin have no potion here and stay banked.
+// short of them the plan ends at the bank and says so. Marrentill and tarromin past those stay banked.
 //
 // Needs: Eadgar's Ruse done, Magic 61, Hitpoints 85, Defence 85, Prayer 37 with points left (Protect from Magic stands in
 // for the anti-dragon shield, flicked so it costs none), and banked: a worn or banked Staff of air, a Dusty key, Law,
@@ -110,7 +110,7 @@ const COINS = 400;
 interface Potion {
     herb: string;
     leaf: string;
-    secondary: 'newt' | 'snape' | 'scale' | 'chocolate' | 'berries' | 'wine';
+    secondary: 'newt' | 'snape' | 'scale' | 'chocolate' | 'berries' | 'roots' | 'horn' | 'wine';
     level: number;
     xp: number;
 }
@@ -123,20 +123,26 @@ const POTIONS: readonly Potion[] = [
     { herb: 'irit', leaf: 'Irit leaf', secondary: 'newt', level: 45, xp: 2500 },
     { herb: 'guam', leaf: 'Guam leaf', secondary: 'newt', level: 3, xp: 625 },
     { herb: 'harralander', leaf: 'Harralander', secondary: 'chocolate', level: 26, xp: 1687 },
-    // never fetched (Isafdar, the Wilderness and drops): the ones already banked
+    // never fetched (NOT_FETCHED): the ones already banked
     { herb: 'cadantine', leaf: 'Cadantine', secondary: 'berries', level: 66, xp: 3750 },
+    { herb: 'tarromin', leaf: 'Tarromin', secondary: 'roots', level: 12, xp: 1250 },
+    { herb: 'marrentill', leaf: 'Marrentill', secondary: 'horn', level: 5, xp: 937 },
     { herb: 'dwarf weed', leaf: 'Dwarf weed', secondary: 'wine', level: 72, xp: 4062 },
 ];
 type Secondary = Potion['secondary'];
+/** Drops only (Slayer's, or Isafdar and the Wilderness): a leaf counts no further than the ones banked. */
+const NOT_FETCHED: readonly Secondary[] = ['berries', 'roots', 'horn'];
 const SECONDARY: Record<Secondary, string> = {
     snape: 'Snape grass',
     scale: 'Dragon scale dust',
     newt: 'Eye of newt',
     chocolate: 'Chocolate dust',
     berries: 'White berries',
+    roots: 'Limpwurt root',
+    horn: 'Unicorn horn dust',
     wine: WINE,
 };
-const GROUPS: readonly Secondary[] = ['snape', 'scale', 'newt', 'chocolate', 'berries', 'wine'];
+const GROUPS: readonly Secondary[] = ['snape', 'scale', 'newt', 'chocolate', 'berries', 'roots', 'horn', 'wine'];
 const RAW_SCALE = 'Blue dragon scale';
 const CHOCOLATE_BAR = 'Chocolate bar';
 /** What a secondary is banked or held as before it is ground. */
@@ -174,18 +180,19 @@ const ardougne = (v: PlanView) =>
 /** Runes for the cast out (2 Law, 2 Water) and the one home (1 of each), and Coins to spend there. */
 const canGoWest = (v: PlanView) =>
     ardougne(v) && have(v, 'Law rune') >= 3 && have(v, 'Water rune') >= 3 && have(v, 'Coins') >= MIN_COINS;
-/** White berries are never fetched, nor Chocolate without Ardougne Teleport: no more leaves than they finish. */
+/** The drops are never fetched, nor Chocolate without Ardougne Teleport: no more leaves than they finish. */
 const brewableLeaves = (v: PlanView, p: Potion) =>
-    p.secondary === 'berries' || (p.secondary === 'chocolate' && !ardougne(v))
+    NOT_FETCHED.includes(p.secondary) || (p.secondary === 'chocolate' && !ardougne(v))
         ? Math.min(banked(v, p.leaf), banked(v, SECONDARY[p.secondary]))
         : banked(v, p.leaf);
-/** The banked leaves' potions reach level 99: from here every shortfall is worth a trip and any batch is brewed. */
-const finishing = (v: PlanView) => {
-    const xp = findSkill(v.state, 'Herblore')?.experience ?? 0;
+/** The Herblore XP held, with what the banked leaves' potions will pay. */
+export const xpInHand = (v: PlanView) => {
     const level = herbLevel(v);
-    const banks = POTIONS.filter(p => level >= p.level).reduce((n, p) => n + brewableLeaves(v, p) * p.xp, 0);
-    return banks >= xpForLevel(99) - xp;
+    const potionXp = POTIONS.filter(p => level >= p.level).reduce((n, p) => n + brewableLeaves(v, p) * p.xp, 0);
+    return (findSkill(v.state, 'Herblore')?.experience ?? 0) + potionXp;
 };
+/** The banked leaves' potions reach level 99: from here every shortfall is worth a trip and any batch is brewed. */
+const finishing = (v: PlanView) => xpInHand(v) >= xpForLevel(99);
 const atLeast = (v: PlanView, n: number) => (finishing(v) ? 1 : n);
 /** The group a batch is withdrawn for: the first with a batch's worth (any, when finishing). */
 const batchGroup = (v: PlanView) => GROUPS.find(s => potions(v, s) >= atLeast(v, BATCH));
@@ -219,7 +226,7 @@ const KEPT = new Set(
 const cargo = (v: PlanView) => v.state.inventory.filter(i => !KEPT.has(i.name.toLowerCase())).length;
 /** At home with nothing to brew, swap or fill, and nothing but supplies held: where the next leg is chosen. */
 const atRest = (v: PlanView) => home(v) && v.inv('Goutweed') === 0 && v.inv('Vial') === 0 && !brewable(v);
-const choosing = (v: PlanView) => atRest(v) && v.bank('Coins') !== undefined && cargo(v) === 0;
+export const choosing = (v: PlanView) => atRest(v) && v.bank('Coins') !== undefined && cargo(v) === 0;
 
 /** The next batch's group and its size, for what it lacks of vials and newts. */
 const nextBatch = (v: PlanView) => {
@@ -681,6 +688,8 @@ export default definePlan({
         batch('newt'),
         batch('chocolate'),
         batch('berries'),
+        batch('roots'),
+        batch('horn'),
         batch('wine'),
         phase(
             bank,

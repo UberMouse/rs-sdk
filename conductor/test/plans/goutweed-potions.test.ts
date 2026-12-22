@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import type { PlanView } from '../../lib/plan';
 import { xpForLevel } from '../../lib/xp';
 import plan from '../../plans/goutweed-potions';
+import beforeSlayer, { leftToSlayer, SLAYER_HERB_XP } from '../../plans/goutweed-potions-slayer';
 
 const HOME = { x: 2945, z: 3368 };
 const DRAGON_ROOM = { x: 2906, z: 9803 };
@@ -89,6 +90,11 @@ function view({
         lastFailed: (...names: string[]) => !!last && last.status === 'failed' && names.includes(last.phase),
     } as unknown as PlanView;
 }
+const slayer = (v: PlanView, level: number): PlanView => ({
+    ...v,
+    level: (s: string) => (s === 'Slayer' ? level : v.level(s)),
+});
+const stops = (v: PlanView) => beforeSlayer.until!(v);
 const next = (v: PlanView) => plan.phases.find(p => !p.when || p.when(v))?.name;
 const STOCK = { 'Law rune': 30, 'Water rune': 30, 'Fire rune': 30, Swordfish: 6 };
 
@@ -352,5 +358,47 @@ describe('goutweed-potions: trips', () => {
 
     test('a scale kit is no walk in without prayer points', () => {
         expect(next(view({ held: kit, prayerPoints: 0 }))).not.toBe('scales');
+    });
+});
+
+describe("goutweed-potions: Slayer's drops", () => {
+    const near = { level: 98, xp: xpForLevel(99) - 3000 };
+
+    test('White berries, Limpwurt roots and horn dust are brewed when banked', () => {
+        const stock = { 'Vial of water': 9 };
+        for (const [leaf, drop, batch] of [
+            ['Cadantine', 'White berries', 'batch-berries'],
+            ['Tarromin', 'Limpwurt root', 'batch-roots'],
+            ['Marrentill', 'Unicorn horn dust', 'batch-horn'],
+        ] as const) {
+            expect(next(view({ bank: { ...stock, [leaf]: 9, [drop]: 9 } }))).toBe(batch);
+            // too few for a batch, but enough for 99
+            expect(next(view({ ...near, bank: { ...stock, [leaf]: 5, [drop]: 4 } }))).toBe(batch);
+        }
+    });
+
+    test('a leaf without its drop counts for nothing and is not waited for', () => {
+        expect(next(view({ ...near, bank: { Tarromin: 100, Marrentill: 138, Cadantine: 20 } }))).toBe('restock');
+    });
+});
+
+describe('goutweed-potions-slayer: stops where the drops take over', () => {
+    const goal = xpForLevel(99) - SLAYER_HERB_XP;
+
+    test('counts the banked leaves, and ends only at the bank with the pack put away', () => {
+        const at = { level: 96, xp: goal - 6000 };
+        expect(stops(view(at))).toBe(false);
+        // two Kwuarm for two Weapon poisons at 3,437 XP
+        const bank = { Kwuarm: 2 };
+        expect(stops(view({ ...at, bank }))).toBe(true);
+        expect(stops(view({ ...at, bank, held: { Herb: 5 } }))).toBe(false);
+        expect(stops(view({ ...at, bank, at: DRAGON_ROOM }))).toBe(false);
+        expect(stops(view({ ...at, bank: null }))).toBe(false);
+    });
+
+    test('its leg stays met away from the bank, and once Slayer has begun', () => {
+        expect(leftToSlayer(slayer(view({ level: 97, xp: goal, at: DRAGON_ROOM }), 1))).toBe(true);
+        expect(leftToSlayer(slayer(view({ level: 83, xp: goal - 1 }), 1))).toBe(false);
+        expect(leftToSlayer(slayer(view({ level: 83, xp: goal - 1 }), 2))).toBe(true);
     });
 });

@@ -1,5 +1,6 @@
-// Fresh Iron Man, part 7: Herblore 99 on goutweed herbs (plans/goutweed-potions.ts). That needs Eadgar's Ruse (so Death
-// Plateau and Troll Stronghold), Magic 61, Hitpoints 85, Defence 85 and Prayer 37, all of which the parts before give.
+// Fresh Iron Man, part 7: Herblore on goutweed herbs (plans/goutweed-potions-slayer.ts), as far as the herbs Slayer drops do
+// not take it; part 9 brews those to 99. That needs Eadgar's Ruse (so Death Plateau and Troll Stronghold), Magic 61,
+// Hitpoints 85, Defence 85 and Prayer 37, all of which the parts before give.
 import { defineRoute } from '@conductor/lib/route';
 import { begun } from '@conductor/plans/lib/view';
 import { dkReady } from '@conductor/plans/dk-prep';
@@ -11,9 +12,9 @@ import {
     goutweedFish,
     goutweedHp,
     goutweedTripOwned,
-    herbloreDone,
     owned,
 } from '@conductor/plans/lib/ironman';
+import { leftToSlayer } from '@conductor/plans/goutweed-potions-slayer';
 import type { PlanView } from '@conductor/lib/plan';
 import bank from '@conductor/tasks/bank';
 import items from '@conductor/tasks/items';
@@ -119,7 +120,9 @@ export default defineRoute({
             name: 'goutweed-food',
             plan: 'goutweed-food',
             // once the block is under way, a resume fishes again only with less than a trip's fish
-            until: v => (potionsBegun(v) ? goutweedTripOwned(v) : ownedHp(v, GOUTWEED_EATEN) >= goutweedHp(v)),
+            until: v =>
+                leftToSlayer(v) ||
+                (potionsBegun(v) ? goutweedTripOwned(v) : ownedHp(v, GOUTWEED_EATEN) >= goutweedHp(v)),
             maxTicks: 20_000,
         },
         // The potion trips' Dusty key (nothing before them uses one), from Velrak in Taverley Dungeon
@@ -134,10 +137,10 @@ export default defineRoute({
                     maxTicks: 1_000,
                 },
             ],
-            until: v => herbloreDone(v) || (owned(v, 'Dusty key') > 0 && !inCell(v)), // out of Velrak's cell
+            until: v => leftToSlayer(v) || (owned(v, 'Dusty key') > 0 && !inCell(v)), // out of Velrak's cell
             maxTicks: 3_500, // est 1,200
         },
-        // Its runes, Staff of air and coins are in the bank from the parts before (guild-runes).
-        { name: 'herblore-99', plan: 'goutweed-potions', until: herbloreDone, maxTicks: 120_000 },
+        // Its runes, Staff of air, Dusty key and coins are in the bank from the parts before (guild-runes, ranged).
+        { name: 'herblore-to-slayer', plan: 'goutweed-potions-slayer', until: leftToSlayer, maxTicks: 120_000 },
     ],
 });

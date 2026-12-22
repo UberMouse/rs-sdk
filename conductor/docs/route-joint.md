@@ -215,6 +215,22 @@ The 64 herbs of this run give 623, 940 and 1,125 XP a herb (13.2, 18.1, 21.0 XP 
 - **Left on the table:** the walker goes out to the grass the long way (125 ticks, 105-113 back over the crumbling wall), and stands about 40 ticks at the dungeon door (2889,9830) on the way to the scales. The third grass spawn (2917,3274) is inside the Crafting Guild fence, too far round to be worth the 30-tick respawn.
 - **For a plan:** grass is `pickup` with area (2907,3296) radius 3 and 28 `Snape grass`, then `bank`. Scales are `pickup` with area (2906,9803) radius 9 and `ignoreAttackers`, which walks in by itself, then `teleport` falador. The scale plan needs a Prayer switch (no task turns one on), and `pickup` ends only once the fight settles: it held the bot 84 ticks in the dragon room. A bot that started a trip at 54 HP with 4 food died there when `teleport` refused to start in combat (main fixed that in f69fa28cb, not rerun here).
 
+### Slayer's herbs against stolen ones (recordings of c5time5 and conductor5, 2026-12-22/23)
+
+Slayer drops from the same herb table as Sanfew's swap, so a herb picked up is one goutweed herb less. Measured: 147 herbs, 34 Limpwurt
+root drops and 10 White berries over 1.81M Slayer XP (about 81, 19 and 5.5 for 1 to 99); the drop tables times the kills give 146.5 herbs. A full pack
+left 117 of the 200 drops lying. A pickup costs 2 to 5 ticks. goutweed-potions stole 718 herbs in 38 trips, **32.6 ticks a herb**, not 40.7.
+
+| Order (ticks against Herblore 99 first; model on those measurements) | Herbs, berries, roots, Law runes | Potions in Slayer | Total |
+| --- | --- | --- | --- |
+| Herblore 99, then Slayer | 0 | 0 | 0 |
+| Slayer, then Herblore | −3.15k | +0.75 to 1.25k (no Super attack) | about −2.15k |
+| **Herblore to 130k XP short, Slayer, then the rest** (the route) | −3.15k | 0 (+0.15k for the extra stop) | about **−3.0k** |
+
+- Assumes 85% of the drops are picked up, which needs the fight to make room in a full pack. No run has played the split order yet.
+- When Herblore stops matters little as long as what is left covers the drops, so it stops late (`SLAYER_HERB_XP`, plans/goutweed-potions-slayer.ts).
+- Super strength cannot be made before Slayer: nothing earlier in the route gathers Limpwurt roots.
+
 ### Prayer: adult blue dragons and Slayer bones (conductor4w6, instance 2, 200 ms, 2026-12-22)
 
 | Question | Verdict |

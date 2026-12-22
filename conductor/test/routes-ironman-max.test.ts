@@ -113,6 +113,9 @@ describe('what is still needed', () => {
     });
 });
 
+const herblorePrep = (name: string) => legNamed('herblore-99').prep!.find(p => p.name === name)!;
+const standing = (x: number, z: number) => view(afterPart5().player({ at: { x, z } }));
+
 const done = () => at(at(afterPart5(), 'Magic', 99), 'Smithing', 99);
 
 describe('a leg stays met once a later leg has spent its stock', () => {
@@ -134,7 +137,22 @@ describe('a leg stays met once a later leg has spent its stock', () => {
     });
     test('the herb legs once Herblore is 99', () => {
         const w = at(afterPart5(), 'Herblore', 99);
-        for (const leg of ['goutweed-food', 'herblore-99']) expect(met(leg, w)).toBe(true);
+        for (const leg of ['goutweed-food', 'herblore-to-slayer', 'herblore-99']) expect(met(leg, w)).toBe(true);
+    });
+    test('Slayer runs between the goutweed herbs and the last of Herblore, and a resume in it steals no more', () => {
+        const order = def.legs.map(l => l.name);
+        const legs = ['eadgars-ruse', 'herblore-to-slayer', 'slayer-99', 'herblore-99', 'rc-runes'];
+        expect(order.filter(n => legs.includes(n))).toEqual(legs);
+        const mid = at(at(afterPart5(), 'Herblore', 96), 'Slayer', 40);
+        for (const leg of ['goutweed-food', 'herblore-to-slayer']) expect(met(leg, mid)).toBe(true);
+        expect(met('herblore-99', mid)).toBe(false);
+    });
+    test('the last Herblore leg gets out of the last Slayer dungeon, but not off a goutweed trip', () => {
+        // hellhounds, Taverley Dungeon; the Troll Stronghold's storeroom
+        expect(herblorePrep('walk-out').until(standing(2860, 9840))).toBe(false);
+        for (const name of ['teleport-out', 'walk-out', 'herblore-food'])
+            expect(herblorePrep(name).until(standing(2865, 10088))).toBe(true);
+        expect(herblorePrep('herblore-food').until(standing(2946, 3368))).toBe(false);
     });
     test('Slayer food and supplies once Slayer is begun or done', () => {
         expect(met('slayer-food', atMax())).toBe(true);
