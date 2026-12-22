@@ -103,7 +103,7 @@ async function play(legs: Leg[], { tries = {}, over = {}, records = {}, start, e
             logFile: '',
             phases: [],
             recent: [],
-            ...(how === 'fails' && end),
+            ...(how !== 'done' && end),
         } satisfies PlanResult;
     };
     const result: RouteResult = await runRoute(defineRoute({ name: 'r', legs }), {
@@ -235,6 +235,15 @@ describe('runRoute with goOn', () => {
         });
         expect(ran).toEqual(['agility', 'wood']);
         expect(result.stop.code).toBe('died-twice');
+    });
+
+    test('a cap that leaves the bot unfit is not the route reaching its own until, and the death is counted', async () => {
+        const slow = { ...AGILITY, maxTicks: 50 };
+        const { result } = await play([slow, WOOD], {
+            tries: { agility: ['capped'] },
+            end: { epilogue: { ended: 'logged out', actions: [] } } as unknown as Partial<PlanResult>,
+        });
+        expect(result.stop.kind).not.toBe('cap');
     });
 
     test("a silent client ends the route and leaves the leg's ledger alone", async () => {

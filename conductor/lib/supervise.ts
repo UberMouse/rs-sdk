@@ -9,6 +9,7 @@
 export interface RouteEnd {
     status: string;
     stop: { kind: string; leg: string | null; reason: string; code?: string };
+    deaths?: number;
 }
 
 export interface RunEnd {
@@ -142,6 +143,8 @@ export async function supervise(d: SuperviseDeps, o: SuperviseOptions): Promise<
     let futile = 0;
     let lastEnd = '';
     let repeats = 0;
+    /** Deaths since the last wait on them: each route process counts its own from 0. */
+    let deaths = 0;
     while (!d.stopped()) {
         await ensureClient();
         await freeLease();
@@ -189,10 +192,13 @@ export async function supervise(d: SuperviseDeps, o: SuperviseOptions): Promise<
             continue;
         }
         if (trouble) continue;
-        // two deaths in one run of the route: a new process would count from 0 again, and each death loses gear
-        if (result?.stop.code === 'died-twice') {
-            d.ping(`waiting for changed code or a route-reload, the route ended on its deaths: ${reason}`);
-            await pause(Number.POSITIVE_INFINITY, () => d.codeChanged(startedAt));
+        // each death loses gear: at the second, over however many processes, someone has to look
+        deaths += result?.deaths ?? 0;
+        if (deaths >= 2) {
+            deaths = 0;
+            const endedAt = d.now();
+            d.ping(`waiting for changed code or a route-reload, two deaths: ${reason}`);
+            await pause(Number.POSITIVE_INFINITY, () => d.codeChanged(endedAt));
             continue;
         }
         // a leg may have failed for want of a line or a client that is back since: tried again before it is given up on.

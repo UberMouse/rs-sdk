@@ -341,6 +341,8 @@ export interface RouteResult extends TickRate {
     /** The legs a `--go-on` route has put off and not done since, and those waiting for them; absent when none. */
     putOff?: PutOffLeg[];
     waiting?: { leg: string; for: string; why: string }[];
+    /** The legs of a `--go-on` route this process ran that ended in a death; absent when none. */
+    deaths?: number;
     /** What went wrong around the legs without stopping the route (a journal line not written); absent when none. */
     warnings?: string[];
     /**
@@ -1466,13 +1468,26 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             if (stop.stop.kind === 'killed' || deps.killed?.()) return stop;
             const s = readState();
             if (typeof legStops(deps.stops, s, xpBefore, s.tick - startTick) === 'string') return stop;
-            // no client to play the next leg with, whether or not it is back by now
-            if (clientGone(stop.stop.reason)) return { ...stop, stop: { ...stop.stop, code: CLIENT_GONE_CODE } };
-            // the next leg would start logged out, poisoned or under attack: the route's end looks after the bot
-            if (unfit) return stop;
+            if (fatal) deaths++;
+            // no client to play the next leg with (whether or not it is back by now), or a bot logged out, poisoned or
+            // under attack: the route ends, and its end looks after the bot
+            const gone = clientGone(stop.stop.reason);
+            if (gone || unfit) {
+                // never `cap`: that says the route reached its own `--until`, and this was one leg's
+                const cap = stop.stop.kind === 'cap';
+                return {
+                    ...stop,
+                    ...(cap && { status: 'failed' as const }),
+                    ...(deaths && { deaths }),
+                    stop: {
+                        ...stop.stop,
+                        ...(cap && { kind: 'failed' as const }),
+                        ...(gone && { code: CLIENT_GONE_CODE }),
+                    },
+                };
+            }
             // unmet requires ran nothing, and say nothing of the bot
             if (stop.stop.kind !== 'requires-unmet') inARow++;
-            if (fatal) deaths++;
             putOff(leg, fatal ? { ...stop.stop, code: 'died' } : stop.stop, true);
         }
         const failed = [...off.values()].map(p => p.said);
@@ -1493,7 +1508,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
                         say: `${inARow} legs failed with none done between and others could still be played, look at the bot; `,
                     }
                   : null;
-        return result(
+        const ended = result(
             'put-off',
             'failed',
             worst.leg,
@@ -1501,6 +1516,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             early?.code ?? worst.code,
             PUT_OFF_RESUME,
         );
+        return { ...ended, ...(deaths && { deaths }) };
     }
 }
 

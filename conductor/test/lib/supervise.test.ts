@@ -209,24 +209,26 @@ describe('supervise', () => {
         expect(played.starts).toEqual([0, 1000]);
     });
 
-    test('a route ended on two deaths is not started again until the code changes', async () => {
+    test('two deaths, over two processes, wait for code changed after the second', async () => {
+        const died: RunEnd = {
+            ...end('put-off'),
+            result: { status: 'failed', deaths: 1, stop: { kind: 'put-off', leg: 'leg', reason: 'x' } },
+        };
+        const asked: number[] = [];
         const r = await run({
             runs: [
-                {
-                    ms: 0,
-                    end: {
-                        ...end('put-off'),
-                        result: {
-                            status: 'failed',
-                            stop: { kind: 'put-off', leg: 'leg', reason: 'x', code: 'died-twice' },
-                        },
-                    },
-                },
+                { ms: 1_000, end: died },
+                { ms: 1_000, end: died },
                 { ms: 0, end: end('complete') },
             ],
-            codeChanged: (_, now) => now >= 3_600_000,
+            codeChanged: (at, now) => {
+                asked.push(at);
+                return now >= 3_600_000;
+            },
         });
-        expect(r.starts).toEqual([0, 3_600_000]);
+        expect(r.starts[2]).toBe(3_600_000);
+        // a change made while the second run ran says nothing
+        expect(asked.at(-1)).toBeGreaterThan(r.starts[1]!);
     });
 
     test('a route that ends by itself as its client leaves keeps its RESULT', async () => {
