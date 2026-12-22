@@ -1089,3 +1089,151 @@ describe('bank: a trip in one send', () => {
         expect(r.result.inventoryDelta).toEqual({ Logs: -1 });
     });
 });
+
+/** A walk click shuts the bank as it sets off, and an equip shuts it as it moves the item from the pack to worn. */
+const shut = (s: BotWorldState) => (s.bank.isOpen ? world(s).bank(false).build() : s);
+
+describe('bank: the walk out', () => {
+    const WALK = 'walk out of the bank';
+    const OUT = { x: AREA.x + 6, z: AREA.z };
+    const WIELD = 'Wield Bronze axe';
+    const walks = walking((action, state) => {
+        if (action.type !== 'useInventoryItem') return react(action, state);
+        const item = state.inventory.find(i => i.slot === action.slot);
+        if (!item || !/^wield/i.test(action.reason)) return react(action, state);
+        return s => {
+            const next = shut(s);
+            const inventory = next.inventory.filter(i => i.id !== item.id);
+            if (inventory.length === next.inventory.length) return next;
+            return { ...next, inventory, equipment: [...next.equipment, { ...item, slot: next.equipment.length }] };
+        };
+    });
+    const out: TimelineOptions['react'] = (action, state) => {
+        const effect = walks(action, state);
+        if (action.type !== 'walkTo' || !effect) return effect;
+        return s => shut(effect(s));
+    };
+    const withAxe = [...BANK_CONTENTS, { name: 'Bronze axe', count: 1 }];
+    const axeBank: TimelineOptions['react'] = (action, state) =>
+        action.type === 'interactLoc' ? bankReact(withAxe)(action, state) : out!(action, state);
+
+    test('the walk goes behind the last bank click in place of the close', async () => {
+        const r = await simulate(bank, {
+            params: { deposit: [{ item: 'Logs' }], walkOut: OUT },
+            timeline: carrying.series(1),
+            react: out,
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.sends).toEqual([OPEN, 'deposit Logs', WALK]);
+        expect(r.steps).toEqual(['operate', 'finish']);
+        expect(sentAs(r, WALK)).toEqual([{ type: 'walkTo', ...OUT, running: true, reason: WALK }]);
+    });
+
+    test('a walk the client refuses leaves the close to shut the bank', async () => {
+        const r = await simulate(bank, {
+            params: { deposit: [{ item: 'Logs' }], walkOut: OUT },
+            timeline: carrying.series(1),
+            react: out,
+            respond: a => (a.type === 'walkTo' ? { success: false, message: 'no' } : undefined),
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.sends).toEqual([OPEN, 'deposit Logs', WALK, CLOSE]);
+    });
+
+    test('a walk that leaves the bank open is followed by the close', async () => {
+        const r = await simulate(bank, {
+            params: { deposit: [{ item: 'Logs' }], walkOut: OUT },
+            timeline: carrying.series(1),
+            react,
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.sends).toEqual([OPEN, 'deposit Logs', WALK, CLOSE]);
+    });
+
+    test('with nothing to move, or the kit last, no walk is sent', async () => {
+        const none = await simulate(bank, {
+            params: { depositAllExcept: ['Logs', 'Bronze axe', 'Shrimps'], walkOut: OUT },
+            timeline: carrying.series(1),
+            react: out,
+        });
+        expect(none.result.status).toBe('done');
+        expect(none.sends).toEqual([OPEN, CLOSE]);
+        const kit = await simulate(bank, {
+            params: { deposit: [{ item: 'Logs' }], kit: [{ item: '^Bones$' }], walkOut: OUT },
+            timeline: carrying.series(1),
+            react: out,
+        });
+        expect(kit.result.status).toBe('done');
+        expect(kit.sends).not.toContain(WALK);
+    });
+
+    test('a held item is equipped behind the walk, in the same send', async () => {
+        const r = await simulate(bank, {
+            params: { deposit: [{ item: 'Logs' }], walkOut: OUT, wear: ['bronze axe'] },
+            timeline: carrying.series(1),
+            react: out,
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.sends).toEqual([OPEN, 'deposit Logs', WALK, WIELD]);
+        expect(r.steps).toEqual(['operate', 'finish']);
+    });
+
+    test('a withdrawn item is equipped after it arrives, while walking', async () => {
+        const r = await simulate(bank, {
+            params: { withdraw: [{ item: 'Bronze axe', count: 1 }], walkOut: OUT, wear: ['Bronze axe'] },
+            timeline: standing.series(1),
+            react: axeBank,
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.sends).toEqual([OPEN, 'withdraw Bronze axe', WALK, WIELD]);
+        expect(r.steps).toEqual(['operate', 'wear', 'finish']);
+    });
+
+    test('cut off as a withdrawal lands, the resumed trip equips it once', async () => {
+        const r = await simulate(bank, {
+            params: { withdraw: [{ item: 'Bronze axe', count: 1 }], wear: ['Bronze axe'] },
+            timeline: hurtOnLanding(standing.inv('Shrimps', 1)),
+            react: axeBank,
+        });
+        expect(r.result.status).toBe('done');
+        expect(sentAs(r, 'withdraw Bronze axe')).toHaveLength(1);
+        expect(sentAs(r, WIELD)).toHaveLength(1);
+    });
+
+    test('an item already worn is left alone', async () => {
+        const r = await simulate(bank, {
+            params: { deposit: [{ item: 'Logs' }], wear: ['Bronze axe'] },
+            timeline: carrying.equipment({ name: 'Bronze axe', id: 1351 }).series(1),
+            react: out,
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.sends).toEqual([OPEN, 'deposit Logs', CLOSE]);
+    });
+
+    test('an equip that does not take is sent once more, then fails the run', async () => {
+        const r = await simulate(bank, {
+            params: { deposit: [{ item: 'Logs' }], walkOut: OUT, wear: ['Bronze axe'] },
+            timeline: carrying.series(1),
+            react: (action, state) => (action.type === 'useInventoryItem' ? undefined : out!(action, state)),
+        });
+        expect(r.sends).toEqual([OPEN, 'deposit Logs', WALK, WIELD, WIELD]);
+        expect(r.result.reason).toBe('wear: bank operations made but not wearing Bronze axe (not held, or refused)');
+    });
+
+    test('a wear item neither held nor withdrawn fails the run', async () => {
+        const r = await simulate(bank, {
+            params: { deposit: [{ item: 'Logs' }], wear: ['Rune scimitar'] },
+            timeline: carrying.series(1),
+            react: out,
+        });
+        expect(r.result.reason).toBe('wear: bank operations made but not wearing Rune scimitar (not held, or refused)');
+    });
+
+    test('refuses a walk out into the Wilderness', async () => {
+        const r = await simulate(bank, {
+            params: { deposit: [{ item: 'Logs' }], walkOut: { x: 3100, z: 3600 } },
+            timeline: carrying.series(1),
+        });
+        expect(r.result.reason).toBe('preflight: `walkOut` is in the Wilderness');
+    });
+});

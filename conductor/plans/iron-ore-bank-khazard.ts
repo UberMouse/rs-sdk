@@ -12,6 +12,8 @@ import travel from '@conductor/tasks/travel';
 // Level 0 named: the plan may start in the Magic Guild (floor 1), where a bank walk would otherwise stay on that floor.
 const yanilleBank = { ...place('bank:yanille-bank').area(3), level: 0 };
 const mine = { x: 2631, z: 3142, radius: 11 };
+/** On the run from the Yanille bank to the mine, near enough for one click: the bank's last click walks off to it. */
+const WAY_TO_MINE = { x: 2623, z: 3125 };
 /** Iron ore banked: what the Smithing 87 -> 99 platebody run needs (about 588) and the casts to Magic 99 (about 811). */
 const ORE = 811;
 const far = (v: PlanView, c: { x: number; z: number }, r: number) => !nearSpot(v, c, r);
@@ -51,7 +53,7 @@ export const ironOreKhazard = (
             ),
             phase(
                 bank,
-                { area: yanilleBank, depositAllExcept: [...picks, 'Coins'] },
+                { area: yanilleBank, depositAllExcept: [...picks, 'Coins'], walkOut: WAY_TO_MINE },
                 { name: 'bank-ore', when: v => v.inv('Iron ore') > 0 && (v.full || far(v, mine, 14)) },
             ),
             phase(travel, { to: { x: 2631, z: 3141 }, tolerance: 3 }, { name: 'to-mine', when: v => far(v, mine, 10) }),

@@ -153,6 +153,30 @@
                     "type": "string"
                 }
             },
+            "walkOut": {
+                "type": "object",
+                "properties": {
+                    "x": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                    },
+                    "z": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                    }
+                },
+                "required": ["x", "z"]
+            },
+            "wear": {
+                "default": [],
+                "type": "array",
+                "items": {
+                    "type": "string",
+                    "minLength": 1
+                }
+            },
             "spells": {
                 "default": false,
                 "type": "boolean"

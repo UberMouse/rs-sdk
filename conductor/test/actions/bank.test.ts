@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type { BotWorldState } from '../../../sdk/types';
+import type { BotAction, BotWorldState } from '../../../sdk/types';
 import {
     BANK_TRANSFER_WAIT_TICKS,
     bankInView,
@@ -679,6 +679,10 @@ const counting = (perTick: Map<number, number>, react = bankWorld): TimelineOpti
     };
 };
 
+/** bankWorld, with a walk click shutting the bank as it does in the game. */
+const walkShuts: TimelineOptions['react'] = (a, s) =>
+    bankWorld(a.type === 'walkTo' ? { type: 'closeModal', reason: a.reason } : a, s);
+
 describe('transfer', () => {
     test('a counted deposit over ten packets is one X press, which the client answers itself', async () => {
         const pack = idle.bank([]).inv('Coins', 5000);
@@ -764,6 +768,22 @@ describe('transfer', () => {
         expect(sends.findIndex(a => a.type === 'closeModal')).toBe(24);
         expect([...perTick.values()]).toEqual([20, 5]);
         expect(driver.state().tick).toBe(2);
+    });
+
+    test('what goes behind the last packet takes the place of the close, and its packets of the send', async () => {
+        const walk: BotAction = { type: 'walkTo', x: 3200, z: 3430, running: true, reason: 'walk out' };
+        const perTick = new Map<number, number>();
+        const { result, sends } = await runOp(
+            many.series(1),
+            ctx =>
+                transfer(ctx, fourOfEach(many), { close: true, behind: () => Array.from({ length: 5 }, () => walk) }),
+            { react: counting(perTick, walkShuts) },
+        );
+        expect(result.map(r => r.ok)).toEqual(Array(6).fill(true));
+        // Five behind leave 15 a send: three moves of four in the first, three and the walks in the second.
+        expect([...perTick.values()]).toEqual([12, 17]);
+        expect(sends.slice(-5)).toEqual(Array.from({ length: 5 }, () => walk));
+        expect(sends.some(a => a.type === 'closeModal')).toBe(false);
     });
 
     test('a send of what had not gone yet is not a resend: a lost packet is still sent once more', async () => {

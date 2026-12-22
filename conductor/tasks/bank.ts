@@ -1,6 +1,6 @@
 import { z } from 'zod/v4';
 import { shortestNameMatch } from '../../sdk/action-quantity';
-import type { BankItem, InventoryItem } from '../../sdk/types';
+import type { BankItem, BotAction, BotWorldState, InventoryItem } from '../../sdk/types';
 import { workQueue } from '../actions/held-queue';
 import {
     bankInView,
@@ -17,8 +17,9 @@ import {
     withdraw,
     type WithdrawResult,
 } from '../actions/bank';
+import { EQUIP_WAIT_TICKS, equipAction } from '../actions/equip';
 import { CLEANUP_CLOSE_WAIT_TICKS } from '../actions/modal';
-import { log, type Op } from '../core/op';
+import { log, type Op, sendAll, wait } from '../core/op';
 import { type Area, AreaSchema, refuseArea, WALK_TO_AREA_SILENT_TICKS, walkToArea } from '../lib/area';
 import { accountOf } from '../lib/account';
 import { type BankSite, bankArea, nearestBank, NO_BANK_REACHED } from '../lib/banks';
@@ -29,9 +30,12 @@ import { matcher, patternParam } from '../lib/spot';
 import { failStreak } from '../lib/streak';
 import { defineTask, type TaskContext } from '../lib/task';
 import { countItems, exactName, INVENTORY_SLOTS } from '../lib/util';
+import { isInWilderness } from '../lib/wilderness';
 
 /** Consecutive failed opens before the task fails. */
 const OPEN_FAIL_LIMIT = 3;
+/** How long the equips sent behind the last bank click get to show before they are sent again. */
+export const WEAR_BEHIND_WAIT_TICKS = 2;
 /** Walks to a far bank outlast the engine's default step timeout. */
 const STEP_TIMEOUT_MS = 300_000;
 /** One failed open changes nothing the watchdog sees: the open's wait, then withBank's close (a late-open wait and a second try). */
@@ -124,6 +128,21 @@ const Params = z.object({
         .array(patternParam('A pack item `kit` must not deposit to make room.'))
         .default([])
         .describe('Pack items `kit` may not deposit to make room, besides the kit items themselves.'),
+    walkOut: z
+        .object({
+            x: z.number().int().describe('Tile x of the walk click.'),
+            z: z.number().int().describe('Tile z of the walk click.'),
+        })
+        .optional()
+        .describe(
+            'A tile on the way of what comes next: its walk click goes out behind the last bank click, in the same tick, and shuts the bank. The task does not wait to arrive. Keep it within about 40 tiles of the bank (one client walk, which opens no doors). Not sent when the last operation is `kit` or the last ones have nothing to move; what comes next then walks as usual.',
+        ),
+    wear: z
+        .array(z.string().min(1))
+        .default([])
+        .describe(
+            'Items to have on when done, by exact name (whole name, case-insensitive): ones already held are equipped behind the last bank click, ones this trip withdraws right after they arrive. One already worn by that name is left alone. A held one that `depositAllExcept` does not keep is banked, not worn.',
+        ),
     spells: z
         .boolean()
         .default(false)
@@ -153,6 +172,8 @@ interface BankMemory {
     chosen: BankSite | null;
     /** `upTo` entries that came up short or were skipped, for the done reason. Pushed when an entry ends, so an abort never records one twice. */
     upToShort: string[];
+    /** Equips went behind the last bank click: they get a moment to show before any is sent again. */
+    wornBehind: boolean;
 }
 type Ctx = TaskContext<BankParams, BankMemory>;
 type Operation =
@@ -472,9 +493,40 @@ function* performKit(ctx: Ctx, op: Extract<Operation, { kind: 'kit' }>): Op<stri
     return null;
 }
 
+/** The `wear` names not worn. */
+const unworn = (ctx: Ctx, s: BotWorldState): string[] =>
+    ctx.params.wear.filter(name => !s.equipment.some(i => exactName(name).test(i.name)));
+
+/**
+ * The `wear` items `s` holds and does not wear, each with the click that equips it, leaving out the obj ids in
+ * `leaving`.
+ */
+function wearable(ctx: Ctx, s: BotWorldState, leaving: ReadonlySet<number> = new Set()) {
+    return unworn(ctx, s).flatMap(name => {
+        const item = s.inventory.find(i => exactName(name).test(i.name) && !leaving.has(i.id));
+        const action = item && equipAction(item);
+        return action ? [{ item, action }] : [];
+    });
+}
+
+/** What goes behind the last click of the trip: the walk out, then the equips of held `wear` items. */
+function behindBank(ctx: Ctx, moves: readonly Move[]): (s: BotWorldState) => BotAction[] {
+    const leaving = new Set(moves.flatMap(m => ('deposit' in m ? [m.deposit.id] : [])));
+    return s => {
+        const { walkOut } = ctx.params;
+        const equips = wearable(ctx, s, leaving).map(w => w.action);
+        if (equips.length > 0) ctx.memory.wornBehind = true;
+        const walk: BotAction[] = walkOut
+            ? [{ type: 'walkTo', ...walkOut, running: true, reason: 'walk out of the bank' }]
+            : [];
+        return [...walk, ...equips];
+    };
+}
+
 /**
  * The operations still to make, in order, with the bank open; the first failure message ends them. Each round
- * sends every move it can at once (actions/bank.ts `transfer`), and the last one shuts the bank behind them.
+ * sends every move it can at once (actions/bank.ts `transfer`), and the last one shuts the bank behind them, with the
+ * walk out and the equips when asked for (`behindBank`).
  */
 function* performRemaining(ctx: Ctx): Op<string | null> {
     const total = operationsOf(ctx.params).length;
@@ -496,7 +548,9 @@ function* performRemaining(ctx: Ctx): Op<string | null> {
                 ctx.memory.inFlight[first + n] ??= heldOf(ctx.state().inventory, made);
         }
         const moves = round.flatMap(p => p.moves);
-        const results = moves.length ? yield* transfer(ctx, moves, { close: first + round.length === total }) : [];
+        const close = first + round.length === total;
+        const behind = close ? behindBank(ctx, moves) : undefined;
+        const results = moves.length ? yield* transfer(ctx, moves, { close, behind }) : [];
         let at = 0;
         for (const planned of round) {
             const failed = yield* planned.finish(results.slice(at, (at += planned.moves.length)));
@@ -529,6 +583,7 @@ export default defineTask({
     description:
         'Walks to a bank, opens it, deposits, withdraws and closes it; done when every operation is made. ' +
         'Deposits run first (`deposit`, then `depositAllExcept`), then withdrawals, then `kit`, so freed slots can be refilled in one trip. ' +
+        'It can leave walking (`walkOut`) with gear on (`wear`). ' +
         "A plan phase's carried item actions still to do are finished standing before the bank opens. " +
         `An \`upTo\` entry can share one total with others through \`fillTo\` (several kinds of fish up to N in all; it needs \`upTo\`). Never sells or drops. Fails (no looping) if the walk cannot get there, if the bank holds fewer of an item than asked (unless \`upTo\`), or after ${OPEN_FAIL_LIMIT} failed opens.`,
     outcomes: {
@@ -549,7 +604,7 @@ export default defineTask({
         'No bank in Lumbridge castle or anywhere in Lumbridge on this server: its map data has no booth or banker on any floor (learnings/banking.md).',
     ],
     params: Params,
-    memory: (): BankMemory => ({ opsMade: 0, inFlight: {}, chosen: null, upToShort: [] }),
+    memory: (): BankMemory => ({ opsMade: 0, inFlight: {}, chosen: null, upToShort: [], wornBehind: false }),
     stepTimeoutMs: STEP_TIMEOUT_MS,
     silent: SILENT,
     // A withdrawal or kit may be the food the bot lacks, so resting at low HP with none held would strand it short of the bank.
@@ -563,6 +618,8 @@ export default defineTask({
             return 'nothing to deposit or withdraw';
         const refused = refuseArea(area);
         if (refused) return refused;
+        const { walkOut } = ctx.params;
+        if (walkOut && isInWilderness(0, walkOut.x, walkOut.z)) return '`walkOut` is in the Wilderness';
         if (withdrawals.some(w => w.fillTo && !w.upTo)) return '`fillTo` needs `upTo` on the same entry';
         const s = ctx.state();
         // A walk the world index sees no way out of (an agility course entered by a jump), or a point no bot stands on.
@@ -650,6 +707,31 @@ export default defineTask({
                 if (trip.value) return { fail: trip.value };
                 // The bank modal hides the inventory, so a bank that stays open is a failure.
                 if (!trip.closed.ok) return { fail: `operations done but cannot close bank: ${trip.closed.message}` };
+            },
+        },
+        {
+            // What did not go behind the last bank click (withdrawn this trip) or did not take. Stateless but for
+            // the one wait, so a resumed step sends only what is still not on.
+            name: 'wear',
+            when: ctx => !nextOp(ctx) && unworn(ctx, ctx.state()).length > 0,
+            *run(ctx) {
+                const on = (s: BotWorldState) => unworn(ctx, s).length === 0;
+                if (ctx.memory.wornBehind) {
+                    ctx.memory.wornBehind = false;
+                    const w = yield* wait('wear', on, WEAR_BEHIND_WAIT_TICKS);
+                    if (w.kind === 'met') return;
+                }
+                const equips = wearable(ctx, ctx.state());
+                if (equips.length > 0) {
+                    yield* sendAll(equips.map(w => w.action));
+                    // Each has left its slot: what a swap puts there is another item.
+                    const gone = (s: BotWorldState) =>
+                        equips.every(({ item }) => !s.inventory.some(i => i.slot === item.slot && i.id === item.id));
+                    yield* wait('wear', gone, EQUIP_WAIT_TICKS);
+                }
+                const off = unworn(ctx, ctx.state());
+                if (off.length > 0)
+                    return { fail: `bank operations made but not wearing ${off.join(', ')} (not held, or refused)` };
             },
         },
         {

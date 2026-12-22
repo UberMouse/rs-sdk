@@ -15,7 +15,8 @@
 // - Upstream sends one transfer and waits for it. Both ops are `transfer`, which sends the packets of any number of
 //   moves together, at most BATCH_PACKETS a send (the server reads five a tick), makes up an amount from 10s, 5s,
 //   1s and All rather than X (whose count dialog costs ticks), confirms each send from the inventory and sends
-//   again only what is missing. It can close the bank with the last send.
+//   again only what is missing. It can close the bank with the last send, or send a caller's walk click and equips
+//   there in the close's place (both shut the bank server-side).
 // - closeBank takes its per-attempt wait as a parameter (upstream: a fixed 5s), so withBank's close on
 //   an abort fits the interpreter's cleanup cap.
 // withBank has no upstream method: it is withModal (modal.ts) over openBank and closeBank, so an abort
@@ -252,6 +253,12 @@ export type MoveResult = DepositResult | WithdrawResult;
 export interface TransferOptions {
     /** Close the bank behind the last packet, in the same tick; the result is then confirmed with it shut. */
     close?: boolean;
+    /**
+     * With `close`: actions that shut the bank themselves (a walk click, an equip of a held item), sent behind the
+     * last packet in place of the close, so they land in the same tick. None, or every one refused by the client,
+     * and the close is sent as usual. Asked again for each send that closes, with the state it goes on.
+     */
+    behind?: (s: BotWorldState) => BotAction[];
     /** Withdraw as banknotes (the note/item toggle, which is sticky server-side, is synced first). */
     asNote?: boolean;
 }
@@ -405,7 +412,7 @@ export function rowShares(rows: readonly BankItem[], amount: number | 'all'): Ex
  * send from the inventory. What is missing once every move has been sent is sent once more, unless the game said why
  * not. Amounts go as 10s, 5s, 1s and All (packetAmounts). Each move must name a different item: they are confirmed by
  * inventory count. The results are deposit's and withdraw's, in the order of `moves`. With `close` the bank is shut by a packet behind
- * the last move's (and opened again for a resend).
+ * the last move's, or by `behind`'s actions (and opened again for a resend).
  */
 export function* transfer(ctx: ActionContext, moves: readonly Move[], opts: TransferOptions = {}): Op<MoveResult[]> {
     let s = ctx.state();
@@ -441,6 +448,8 @@ export function* transfer(ctx: ActionContext, moves: readonly Move[], opts: Tran
         return { move, id, name, deposit: depositing, before, requested, want, ...fresh };
     });
     let stop = false;
+    // What goes behind the last packet takes its place among the packets of a send.
+    const limit = BATCH_PACKETS - ((opts.close && opts.behind?.(s).length) || 0);
     for (let attempt = 0; attempt < TRANSFER_ATTEMPTS && !stop; attempt++) {
         // The moves this attempt has not sent yet. A send takes whole moves (none is over MIX_PACKET_LIMIT).
         let unsent = pending.filter(p => !landed(s, p, asNote));
@@ -463,7 +472,8 @@ export function* transfer(ctx: ActionContext, moves: readonly Move[], opts: Tran
                 const packets = packetsFor(s, p, asNote, free);
                 free -= slotsTaken(s, p, asNote);
                 if (packets.length === 0) continue;
-                if (later.length > 0 || actions.length + packets.length > BATCH_PACKETS) {
+                // A move is never split, and one alone always goes (none is over MIX_PACKET_LIMIT).
+                if (later.length > 0 || (actions.length > 0 && actions.length + packets.length > limit)) {
                     later.push(p);
                     continue;
                 }
@@ -477,10 +487,12 @@ export function* transfer(ctx: ActionContext, moves: readonly Move[], opts: Tran
             }
             if (actions.length === 0) break;
             const closing = !!opts.close && later.length === 0;
-            const close: BotAction[] = closing ? [{ type: 'closeModal', reason: 'close bank' }] : [];
+            const close: BotAction = { type: 'closeModal', reason: 'close bank' };
+            const behind = closing ? (opts.behind?.(s) ?? []) : [];
+            const tail = behind.length > 0 || !closing ? behind : [close];
             const cursor = messageCursor(s);
             const refused = (st: BotWorldState) => messageSince(st, cursor, REFUSED) !== null;
-            const results = yield* sendAll([...actions, ...close]);
+            const results = yield* sendAll([...actions, ...tail]);
             for (const [i, owner] of owners.entries()) {
                 const r = results[i]!;
                 if (!r.success) owner.refusedSend = r.message;
@@ -491,9 +503,11 @@ export function* transfer(ctx: ActionContext, moves: readonly Move[], opts: Tran
                 stop = true;
                 break;
             }
+            // None of what was to shut the bank left the client: the close does it.
+            if (behind.length > 0 && behind.every((_, i) => !results[actions.length + i]!.success)) yield* send(close);
             const w = yield* confirmBatch(ctx, {
                 label: `bank transfer of ${sending.map(p => p.name).join(', ')}`,
-                packets: actions.length,
+                packets: actions.length + behind.length,
                 before: s,
                 progress: st => sending.map(p => movedIn(st, p, asNote)).join(),
                 done: st => sending.every(p => landed(st, p, asNote)) && (!closing || bankClosed(st)),

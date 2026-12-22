@@ -48,9 +48,14 @@ if (!ore.success) {
   deposit, withdraw and close packets take 5 ticks. [v 2026-12-23 conductor5s local]
 - Withdraw with amounts of 1, 5, 10 and All. X opens a count dialog that costs at least one more tick with the lite
   client.
-- Close Window only asks for the close: the bank shuts later in the same tick, so a wield or eat sent behind it in
-  that tick is refused. A walk click shuts it at once.
-- The conductor's ops do this (`conductor/actions/bank.ts` `transfer`, `shop.ts` `buyAll`).
+- A walk click shuts the bank itself (no Close Window needed) and so does a wield; a wield does not stop the walk.
+  Sent in one batch with the bank open, all of these land in the same tick: deposit + walk; deposit + walk + wield
+  (either order); deposit + Close Window + wield or eat; deposit + eat + walk; a wield alone. [v 2026-12-23 conductor5s local]
+- An item withdrawn in the same batch cannot be wielded: the lite client reads the item from its own inventory, which
+  has not updated yet. Wield it once it shows, already walking. [v 2026-12-23 conductor5s local]
+- The conductor's ops do this (`conductor/actions/bank.ts` `transfer`, `shop.ts` `buyAll`; the `bank` task's
+  `walkOut` and `wear`). `walkOut` saved 4-6 ticks a Yanille bank trip to the Khazard iron rocks (bank click to
+  arrival 28-29 ticks, 32-35 without; 3 trips each). [v 2026-12-23 conductor5s local]
 
 ## Depositing Items
 

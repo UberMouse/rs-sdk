@@ -261,3 +261,53 @@ test(
     },
     itestTimeout({ taskMinutes: 3 }),
 );
+
+test(
+    'bank task walks out behind the last click, the held axe on and the withdrawn gear worn',
+    async () => {
+        const out = { x: BANK.x, z: BANK.z - 8 };
+        await withFixtureBot(
+            {
+                position: BANK,
+                inventory: [
+                    { id: Items.LOGS, count: 1 },
+                    { id: Items.BRONZE_AXE, count: 1 },
+                ],
+                bank: [{ id: Items.BRONZE_SWORD, count: 1 }],
+            },
+            async ({ name }) => {
+                const run = await runTask(
+                    name,
+                    'bank',
+                    {
+                        area: { x: BANK.x, z: BANK.z, radius: 6 },
+                        deposit: [{ item: 'Logs' }],
+                        walkOut: out,
+                        wear: ['Bronze axe'],
+                    },
+                    ['minutes:3'],
+                );
+                const detail = `${JSON.stringify(run.result)}\n${run.stderr}`;
+                expect(run.result.status, detail).toBe('done');
+                expect(run.result.inventoryDelta, detail).toEqual({ Logs: -1, 'Bronze axe': -1 });
+                const again = await runTask(
+                    name,
+                    'bank',
+                    {
+                        area: { x: BANK.x, z: BANK.z, radius: 6 },
+                        withdraw: [{ item: 'Bronze sword', count: 1 }],
+                        walkOut: out,
+                        wear: ['Bronze sword'],
+                    },
+                    ['minutes:3'],
+                );
+                const second = `${JSON.stringify(again.result)}\n${again.stderr}`;
+                expect(again.result.status, second).toBe('done');
+                expect(again.result.stepRuns.wear, second).toBe(1);
+                expect(again.result.inventoryDelta['Bronze sword'] ?? 0, second).toBe(0);
+            },
+            { connect: false },
+        );
+    },
+    itestTimeout({ taskMinutes: 6 }),
+);
