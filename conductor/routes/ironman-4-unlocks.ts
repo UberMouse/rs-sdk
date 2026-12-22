@@ -3,7 +3,7 @@
 import type { PlanView } from '@conductor/lib/plan';
 import { begun } from '@conductor/plans/lib/view';
 import { owned } from '@conductor/plans/lib/ironman';
-import { MAGIC_COINS } from '@conductor/plans/knight-coins-magic';
+import { MAGIC_COINS } from '@conductor/plans/magic-blast-giants';
 import bank from '@conductor/tasks/bank';
 import travel from '@conductor/tasks/travel';
 import { defineRoute } from '@conductor/lib/route';
@@ -138,8 +138,7 @@ export default defineRoute({
             until: v => v.questDone('grail'),
             maxTicks: 4000,
         },
-        // Lost City takes Magic 31 (the Lumbridge Teleport out), and the Magic Guild in part 6 takes 66: trained in one
-        // stretch here, as a second trip to the giants costs about 700 ticks of walking, banking and buying.
+        // The Magic Guild in part 6 takes Magic 66: trained in one stretch here, before lost-city.
         {
             name: 'magic-to-66-blast',
             plan: 'magic-blast-giants',
@@ -160,7 +159,8 @@ export default defineRoute({
                     maxTicks: 1_500,
                 },
             ],
-            until: v => v.level('Magic') >= 66,
+            // Not from among the giants; a distance, as later legs are underground too.
+            until: v => v.level('Magic') >= 66 && !v.within({ x: 3107, z: 9834, radius: 40 }),
             maxTicks: 8_000, // from Magic 1: 1,000 striking, 900 blasting, the walks and banks
         },
         {

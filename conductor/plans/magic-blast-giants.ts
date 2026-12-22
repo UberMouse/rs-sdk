@@ -1,7 +1,7 @@
 // Magic 66 via Wind Blast on the Edgeville Dungeon giants: Varrock East bank (coins, food), Zaff (Staff of air + Staff
 // of fire), Aubury (mind and death runes), walk to Edgeville and down, cast with the worn Staff of air; restock at
 // Edgeville. Below Magic 41 (Wind Blast) it casts Wind Strike at the same giants, so the plan starts from Magic 1.
-// The plan ends only once out of the dungeon. The staves are bought first: they are the fixed cost, and the shop's rune prices climb as its stock runs down.
+// The staves are bought first: they are the fixed cost, and the shop's rune prices climb as its stock runs down.
 import { combatAtLeast, definePlan, phase } from '@conductor/lib/plan';
 import type { PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
@@ -30,7 +30,7 @@ const MIND = 150;
 // A full-stock shop asks about 9,400: two staves 3,000, 150 Mind runes 715, 120 Death runes 5,700. The rest covers a
 // stock other players have run down. They are drawn once (bank-east runs once), so a badly run-down shop can end the
 // plan short of 66.
-const COINS = 12_000;
+export const MAGIC_COINS = 12_000;
 const foodN = (v: PlanView) => foodCount(v, food);
 const GOAL = 66;
 const trained = (v: PlanView) => v.level('Magic') >= GOAL;
@@ -67,8 +67,9 @@ export default definePlan({
         'Magic 66 from 1: Wind Strike, then Wind Blast from 41, with a Staff of air on the Edgeville Dungeon giants; buys staves and runes in Varrock',
     // The combat task refuses the level-28 giants below combat 23.
     requires: combatAtLeast(23),
-    bankNeeds: [{ item: 'Coins', count: COINS }],
-    needsUnless: ready,
+    bankNeeds: [{ item: 'Coins', count: MAGIC_COINS }],
+    // With the staff held part of the coins is spent: a restart buys what it can with the rest.
+    needsUnless: hasStaff,
     // Not met among the giants: a run that ended there would leave the bot standing in the fight.
     until: v => trained(v) && !below(v),
     phases: [
@@ -149,7 +150,7 @@ export default definePlan({
             eastBank,
             {
                 keep: ['Coins', 'Mind rune', 'Death rune', 'Staff of air', 'Staff of fire'],
-                take: [upTo('Coins', COINS), ...fish],
+                take: [upTo('Coins', MAGIC_COINS), ...fish],
             },
             v => v.runs('bank-east') === 0 && !farFromEast(v),
         ),

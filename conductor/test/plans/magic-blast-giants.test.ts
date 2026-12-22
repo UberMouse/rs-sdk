@@ -143,4 +143,9 @@ describe('magic-blast-giants', () => {
         expect(admits(22)).toBe(false);
         expect(admits(23)).toBe(true);
     });
+
+    test('the 12k coins are asked for only until the staff is held: a restart goes on with what is left', () => {
+        expect(plan.needsUnless!(view({ Coins: 9000 }, 1, surface))).toBe(true);
+        expect(plan.needsUnless!(view({ Coins: 9000 }, 1, { ...surface, staff: false }))).toBe(false);
+    });
 });
