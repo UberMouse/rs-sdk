@@ -96,6 +96,7 @@ function executeOptions(
         botName,
         runId: phaseRun.runId,
         logFile: phaseRun.logFile,
+        ...(run.opts.runStart && { runStart: run.opts.runStart }),
         rawParams,
         stops: [],
         partOf: runId,

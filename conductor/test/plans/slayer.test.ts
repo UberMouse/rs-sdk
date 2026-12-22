@@ -2529,6 +2529,22 @@ describe("the Slayer Tower's second floor (abyssal demons, nechryael)", () => {
         },
     );
 
+    test('restarted with no points and the bank unread: fought on unflicked while the fish last, then left', () => {
+        const dry = {
+            ...GEARED,
+            bankFish: undefined,
+            task: 'Abyssal demons',
+            at: [3419, 3566] as [number, number],
+            level: 2,
+            worn: PEG,
+            prayer: { points: 0, level: 99 },
+        };
+        expect(chosen(chaeldar, view(dry))).toBe('fight');
+        expect(paramsOf(chaeldar, view(dry))).not.toHaveProperty('flick');
+        // below the trip's least fish the fight is not taken up again
+        expect(chosen(chaeldar, view({ ...dry, fish: 3 }))).not.toBe('fight');
+    });
+
     test('the peg is bought before the trip, and nothing is worn twice', () => {
         const bare = view({ ...GEARED, task: 'Nechryael', coins: 1000, at: [3202, 3173] });
         expect(chosen(chaeldar, bare)).not.toBe('via');

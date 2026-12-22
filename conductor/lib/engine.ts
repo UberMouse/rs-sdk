@@ -13,6 +13,7 @@ import type { WalkWorld } from './walk-graph';
 import { clearStrayChoice, dismiss, leftoverModal, strayChoice } from '../actions/dismiss';
 import { eat } from '../actions/eat';
 import { closeModalUntil } from '../actions/modal';
+import { PRAYERS, setPrayer } from '../actions/prayer';
 import { type Command, log, type Op, wait } from '../core/op';
 import { type BankMemory, bankMemory, watchBank } from './bank-memory';
 import { sleep } from './env';
@@ -78,6 +79,16 @@ export const SCREENSHOT_GRACE_MS = 250;
 
 /** What the run-start close of a leftover modal is reported as, in `stepRuns` and the step events. */
 export const LEFTOVER_STEP = 'close-leftover';
+/** What the run-start switching off of leftover prayers is reported as. */
+export const LEFTOVER_PRAYERS_STEP = 'leftover-prayers';
+
+/**
+ * Held by the caller for its whole process (run-task.ts: a task, a plan or a route) and handed to every task run of it:
+ * `pending` until the first of them gets past its preflight, which switches off the prayers found on.
+ */
+export interface RunStart {
+    pending: boolean;
+}
 /** Ticks the run-start close waits for the first of its two closes (closeModalUntil). */
 export const LEFTOVER_CLOSE_TICKS = 5;
 
@@ -119,6 +130,20 @@ function* closeLeftover(ctx: ActionContext, what: string): Op<Outcome> {
     }
     const r = yield* closeModalUntil(ctx, what, s => !leftoverModal(s), LEFTOVER_CLOSE_TICKS);
     if (!r.ok) yield* log(`${what} left open before the run did not close: ${r.message}`);
+}
+
+/**
+ * Switches off the prayers found on when the process's first task run starts. A run killed or crashed mid-fight leaves
+ * its prayers on, and they drain the points to nothing while the next one walks or banks, with no altar in places
+ * (Morytania). All of them, the ones this task uses too: a task switches on what it wants itself, and `combat` then
+ * switches off at its end what it switched on. Clicks as the epilogue and combat's cleanup do (setPrayer).
+ */
+function* dropLeftoverPrayers(ctx: ActionContext, on: string[]): Op<Outcome> {
+    yield* log(`${on.join(', ')} left on before the run: switching off`);
+    for (const name of on) {
+        const r = yield* setPrayer(ctx, name, false);
+        if (!r.ok) yield* log(`${name} left on before the run did not switch off: ${r.message}`);
+    }
 }
 
 /**
@@ -164,6 +189,8 @@ export interface ExecuteOptions {
     carry?: readonly HeldRecipe[];
     /** The plan's `spells` (ActionContext.walkSpells); recorded with the run's inputs, as `bank` is. */
     walkSpells?: boolean;
+    /** The process's run start, still pending or not (RunStart); recorded with the run's inputs, as `bank` is. */
+    runStart?: RunStart;
     botName: string;
     runId: string;
     /** Where the event sink writes; reported in the result. */
@@ -874,6 +901,18 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
             const criticalGuards = guards.filter(g => g.critical);
             const end = await runOp(LEFTOVER_STEP, closeLeftover(ctx, leftover), criticalGuards);
             if (end) return finish(end.status, end.reason, end.by, end.code);
+        }
+        if (opts.runStart?.pending) {
+            opts.runStart.pending = false;
+            const active = driver.state().prayers?.activePrayers ?? [];
+            const on = PRAYERS.filter((_, i) => active[i]);
+            if (on.length) {
+                begin(LEFTOVER_PRAYERS_STEP);
+                stepRuns[LEFTOVER_PRAYERS_STEP] = 1;
+                const criticalGuards = guards.filter(g => g.critical);
+                const end = await runOp(LEFTOVER_PRAYERS_STEP, dropLeftoverPrayers(ctx, on), criticalGuards);
+                if (end) return finish(end.status, end.reason, end.by, end.code);
+            }
         }
         for (;;) {
             loops++;

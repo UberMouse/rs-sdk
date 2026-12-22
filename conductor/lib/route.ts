@@ -69,6 +69,12 @@ export interface Leg extends LegSpec {
      */
     restartsOnDeath?: number;
     /**
+     * The leg's plan copes with a bank not yet seen and opens it when its own work needs it, so the route reads none for
+     * this leg unless a predicate's answer hangs on what it holds: a restart goes on from where the bot stands rather
+     * than walking to a bank first. Only for a leg that is run for long and restarted mid-way.
+     */
+    bankOnDemand?: boolean;
+    /**
      * How a shadow run (RouteDeps.shadow, design section B) runs this leg: `full` (the default) as main does, `skip` not
      * at all (a `shadow skip` row), `{capTicks}` for at most that many game ticks, a `shadow-cap` stop when it ends there
      * with its until unmet. A main run ignores it.
@@ -255,7 +261,8 @@ const textReads = (f: Predicate): Set<string> => {
  */
 export function routeReadsBank(route: RouteDef, view: PlanView, from?: string): boolean {
     const { pending } = nextLeg(route.legs, view, from);
-    return pending.filter(l => l.skip === undefined).some(legReadsBank);
+    const run = pending.filter(l => l.skip === undefined);
+    return run[0]?.bankOnDemand !== true && run.some(legReadsBank);
 }
 
 /** Whether a predicate reads the bank, by either evidence (routeReadsBank). */
@@ -1290,7 +1297,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         }
         if (deps.killed?.()) return result('killed', 'stopped', leg.name, 'killed');
         // the record is handed to the leg's plan too, so a leg that reads the bank has it opened even when decided
-        if (legReadsBank(leg)) {
+        if (!leg.bankOnDemand && legReadsBank(leg)) {
             const noBank = await openBank(leg.name);
             if (noBank) return noBank;
         }

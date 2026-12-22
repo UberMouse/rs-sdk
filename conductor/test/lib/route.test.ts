@@ -1175,6 +1175,48 @@ describe('routeReadsBank', () => {
     });
 });
 
+describe('a leg whose plan reads the bank itself (bankOnDemand)', () => {
+    const fish: Leg = {
+        name: 'fish',
+        plan: 'chop-forever',
+        bankOnDemand: true,
+        until: level('Mining', 10),
+        prep: [{ name: 'kit', task: shopTask, until: v => v.level('Mining') >= 1 || (v.bank('Logs') ?? 0) > 0 }],
+    };
+
+    test('no bank is read before it, unless an earlier leg hangs on one', () => {
+        const route = defineRoute({ name: 'r', legs: [fish] });
+        expect(routeReadsBank(route, routeView(BASE.build(), null))).toBe(false);
+        const earlier: Leg = { name: 'ore', plan: 'p', until: v => (v.bank('Iron ore') ?? 0) >= 100 };
+        const both = defineRoute({ name: 'r', legs: [earlier, fish] });
+        expect(routeReadsBank(both, routeView(BASE.build(), null))).toBe(true);
+        expect(routeReadsBank(both, routeView(BASE.build(), null), 'fish')).toBe(false);
+    });
+
+    test('the leg runs with the bank unread, and has it read only when an answer hangs on it', async () => {
+        for (const [leg, opens] of [
+            [fish, 0],
+            [{ ...fish, requires: { logs: v => (v.bank('Logs') ?? 0) === 0 } }, 1],
+        ] as [Leg, number][]) {
+            let opened = 0;
+            const { deps, calls } = scripted(
+                BASE.build(),
+                { fish: { to: setLevel('Mining', 10) } },
+                {
+                    openBank: async () => {
+                        opened++;
+                        return { bank: new Map(), result: {} as never };
+                    },
+                },
+            );
+            const r = await runRoute(defineRoute({ name: 'r', legs: [leg] }), deps);
+            expect(r.stop.kind).toBe('complete');
+            expect(calls).toContain('run fish');
+            expect(opened).toBe(opens);
+        }
+    });
+});
+
 describe('routeWarnings', () => {
     test('a clean route passes', () => {
         const route = defineRoute({

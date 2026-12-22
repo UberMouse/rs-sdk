@@ -475,6 +475,8 @@ export interface LiveRunOptions extends ResultBase {
     warn(msg: string): void;
     /** The plan's `spells`, recorded with the run's inputs (RunInputs.walkSpells). */
     walkSpells?: boolean;
+    /** The process's run start is still pending (ExecuteOptions.runStart), recorded with the run's inputs. */
+    runStart?: boolean;
 }
 
 /**
@@ -506,6 +508,7 @@ export function openLiveRun(sdk: BotSDK, o: LiveRunOptions): LiveRun {
             ...(o.bank && { bank: o.bank }),
             ...(o.carry && { carry: o.carry }),
             ...(o.walkSpells && { walkSpells: true as const }),
+            ...(o.runStart && { runStart: true as const }),
         },
         o.warn,
     );
