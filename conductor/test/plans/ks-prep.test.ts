@@ -1,0 +1,57 @@
+// ks-prep: the needle and thread bought for Elemental Workshop leave the flour and redberries their slots, on a pack
+// that carries the teleport runes.
+import { expect, test } from 'bun:test';
+import { planView } from '../../lib/plan/view';
+import { xpForLevel } from '../../lib/xp';
+import plan from '../../plans/ks-prep';
+import { type World, world } from '../world';
+
+const view = (w: World) =>
+    planView(w.build(), {
+        def: plan,
+        summaries: new Map(plan.phases.map(p => [p.name, { runs: 0 }])),
+        last: null,
+        bank: null,
+        journal: { text: () => undefined, age: () => undefined } as never,
+        slayer: undefined,
+    });
+const picks = (w: World) => {
+    const v = view(w);
+    return plan.phases.find(p => (!p.when || p.when(v)) && !p.until?.(v))?.name;
+};
+const mined = (w: World) => plan.phases.find(p => p.name === 'mine-iron')!.until!(view(w));
+
+// The pack the fresh account came to Rimmington with (c6fresh1), the containers bought.
+const RUNES = ['Law rune', 'Air rune', 'Earth rune', 'Water rune', 'Fire rune'];
+const arrived = RUNES.reduce((w, rune, i) => w.inv(rune, 20, { id: 563 - i }), world())
+    .player({ at: { x: 2946, z: 3205 } })
+    .skill('Smithing', 15, xpForLevel(15))
+    .inv('Bronze pickaxe')
+    .inv('Coins', 97)
+    .inv('Swordfish', 8, { id: 373 })
+    .inv('Bucket')
+    .inv('Jug', 1, { id: 1935 });
+const tooled = arrived.inv('Needle').inv('Thread');
+const atMine = (w: World, ore: number) =>
+    w
+        .inv('Bucket', 0)
+        .inv('Jug', 0)
+        .inv('Bucket of water', 1, { id: 1929 })
+        .inv('Jug of water', 1, { id: 1937 })
+        .inv('Clay', 1, { id: 434 })
+        .inv('Iron ore', ore, { id: 440 });
+
+test('the tools are bought beside the store, and not into a pack too full for them', () => {
+    expect(picks(arrived)).toBe('shop-needle-thread');
+    expect(picks(arrived.inv('Swordfish', 11, { id: 373 }))).not.toBe('shop-needle-thread');
+});
+
+test('mining stops with a slot each left for the flour and redberries, which are then bought', () => {
+    expect(mined(atMine(tooled, 5))).toBe(false);
+    expect(mined(atMine(tooled, 6))).toBe(true);
+    expect(picks(atMine(tooled, 6))).toBe('shop-flour');
+    expect(view(atMine(tooled, 6)).free).toBe(2);
+    // without the tools the eight still fit
+    expect(mined(atMine(arrived, 7))).toBe(false);
+    expect(mined(atMine(arrived, 8))).toBe(true);
+});

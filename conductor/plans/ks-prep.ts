@@ -32,6 +32,10 @@ const dished = (v: PlanView) => v.inv(/^(unfired pie dish|pie dish|pie shell|unc
 const nearRommik = (v: PlanView) => nearSpot(v, { x: 2946, z: 3205 }, 25, 0);
 const sewing = (v: PlanView) => Math.min(1, owned(v, 'Needle')) + Math.min(1, owned(v, 'Thread'));
 const clay = (v: PlanView) => v.inv(/^(soft )?clay$/i);
+/** Slots the flour and redberries still need, bought once the iron ore is mined. */
+const groceries = (v: PlanView) => Number(v.inv('Pot of flour') === 0) + Number(v.inv('Redberries') === 0);
+/** Free slots the tools take only with: their own two, the clay, the groceries and four ore. */
+const SEWING_ROOM = 9;
 
 export default definePlan({
     name: 'ks-prep',
@@ -128,7 +132,8 @@ export default definePlan({
             'Rommik',
             { x: 2946, z: 3205 },
             one('Needle', 'Thread'),
-            v => L15(v) && v.runs('shop-needle-thread') === 0 && nearRommik(v) && sewing(v) < 2 && v.free > 1,
+            v =>
+                L15(v) && v.runs('shop-needle-thread') === 0 && nearRommik(v) && sewing(v) < 2 && v.free >= SEWING_ROOM,
             { onFail: 'continue' },
         ),
         phase(
@@ -156,7 +161,9 @@ export default definePlan({
             {
                 name: 'mine-iron',
                 when: v => L15(v) && clay(v) > 0 && v.inv('Iron ore') === 0 && v.inv('Iron bar') < 2,
-                until: v => v.inv('Iron ore') >= 8,
+                // The teleport runes and tools leave less than eight: the groceries keep their slots, and fewer ore
+                // still make the two bars most times (a short batch is mined again).
+                until: v => v.inv('Iron ore') >= 8 || (v.inv('Iron ore') >= 2 && v.free <= groceries(v)),
             },
         ),
         buy(

@@ -39,6 +39,9 @@ const KS_KEPT = [
     'Pie shell',
     'Uncooked berry pie',
     'Redberry pie',
+    // for elemental-workshop (ks-prep buys them beside Rimmington's store)
+    'Needle',
+    'Thread',
     ...TELEPORT_KIT,
 ];
 
