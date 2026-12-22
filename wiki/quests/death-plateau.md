@@ -6,7 +6,7 @@
 | Length | Medium |
 | Quest Points | 1 |
 
-Most of this is read from scripts (`death_guard_equiproom.rs2` and the death quest scripts) and `.jm2` map data; the whole quest was walked in game by the promoted plan `conductor/plans/death-plateau.ts` (questw2): from a fresh load of `lib:death-plateau-start` to quest done in 603 s, one run, no combat, no deaths. [v 2026-10-24 questw2 local]
+Most of this is read from scripts (`death_guard_equiproom.rs2` and the death quest scripts) and `.jm2` map data; the whole quest was walked in game by the promoted plan `conductor/plans/death-plateau.ts` (questw2): from a fresh load of `lib:death-plateau-start` to quest done in 603 s, one run, no combat, no deaths. [v 2026-10-24 questw2 local] The plan ran again unchanged on the main account: one run, 1,687 ticks (100 ms ticks), no death. [v 2026-12-22 conductor5 local]
 
 ## Requirements
 
