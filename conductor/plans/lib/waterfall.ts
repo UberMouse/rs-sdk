@@ -4,6 +4,7 @@
 // tree, ledge door, key crate, two doors, six pillars, statue, chalice. Phases are chosen from the held items, the
 // quest tab and the position. A plan differs in the gear it wears after the tomb, how it gets that gear (its `prep`
 // phases) and the checks that go with it.
+import { sameSideOfDoor } from '@conductor/lib/area';
 import { phase, type Phase, type PlanDef, type PlanView, type Predicate } from '@conductor/lib/plan';
 import {
     at,
@@ -44,6 +45,8 @@ const FOOD_STOCK = 18;
 const FOOD_ORDER = ['Swordfish', 'Lobster', 'Salmon', 'Tuna', 'Trout'];
 export const food = (v: PlanView) => foodCount(v, FOODS);
 const inCellar = (v: PlanView) => box(v, 2505, 2555, 9550, 9590);
+/** In Golrie's locked room, north of the cellar's door. */
+const atGolrie = (v: PlanView) => sameSideOfDoor({ x: 2515, z: 9575 }, { x: 2515, z: 9577 }, { x: px(v), z: pz(v) });
 const inTomb = (v: PlanView) => box(v, 2520, 2565, 9805, 9850);
 export const inDungeon = (v: PlanView) => box(v, 2560, 2612, 9855, 9925);
 const puzzleRoom = (v: PlanView) => box(v, 2560, 2575, 9902, 9925);
@@ -91,12 +94,12 @@ const FIGHTS: { names: [string, string]; spot: { x: number; z: number; level: nu
     {
         names: ['cellar-fight', 'cellar-wait'],
         spot: { x: 2533, z: 9558, level: 0 },
-        where: v => inCellar(v) && pz(v) < 9576,
+        where: v => inCellar(v) && !atGolrie(v),
     },
     {
         names: ['golrie-fight', 'golrie-wait'],
         spot: { x: 2515, z: 9579, level: 0 },
-        where: v => inCellar(v) && pz(v) >= 9576,
+        where: atGolrie,
     },
 ];
 
@@ -422,10 +425,10 @@ export function waterfallPlan(spec: WaterfallSpec): PlanDef {
                     !lastIs(v, 'bank-gear-off'),
             ),
             // ---- Golrie's cellar ----
-            openLoc('cell-door', '^Door$', at(2515, 9577), v => inCellar(v) && has(v, PEBBLE) && pz(v) >= 9576, {
+            openLoc('cell-door', '^Door$', at(2515, 9577), v => atGolrie(v) && has(v, PEBBLE), {
                 maxFails: 4,
             }),
-            ladderUp('cellar-up', at(2533, 9556), v => inCellar(v) && has(v, PEBBLE) && pz(v) < 9576, { maxFails: 4 }),
+            ladderUp('cellar-up', at(2533, 9556), v => inCellar(v) && !atGolrie(v) && has(v, PEBBLE), { maxFails: 4 }),
             // Golrie's talk ends where its script pauses (the dialog closes for the search of the junk, a few ticks before
             // the pebble page opens): stand still, as a step cancels the script, until the pebble or the next page
             phase(
@@ -434,25 +437,22 @@ export function waterfallPlan(spec: WaterfallSpec): PlanDef {
                 {
                     name: 'golrie-settle',
                     when: v =>
-                        inCellar(v) &&
+                        atGolrie(v) &&
                         !has(v, PEBBLE) &&
                         has(v, KEY) &&
-                        pz(v) >= 9576 &&
                         lastDone(v, 'golrie') &&
                         !v.state.dialog.isOpen,
                     until: v => has(v, PEBBLE) || v.state.dialog.isOpen,
                     maxFails: 2,
                 },
             ),
-            dialog(
-                'golrie-dialog',
-                v => inCellar(v) && !has(v, PEBBLE) && has(v, KEY) && pz(v) >= 9576 && v.state.dialog.isOpen,
-                { onFail: 'continue' },
-            ),
+            dialog('golrie-dialog', v => atGolrie(v) && !has(v, PEBBLE) && has(v, KEY) && v.state.dialog.isOpen, {
+                onFail: 'continue',
+            }),
             talkTo(
                 'golrie',
                 { npc: '^Golrie$', at: at(2515, 9579, 2, 0) },
-                v => inCellar(v) && !has(v, PEBBLE) && has(v, KEY) && pz(v) >= 9576,
+                v => atGolrie(v) && !has(v, PEBBLE) && has(v, KEY),
                 { maxFails: 4 },
             ),
             talkUse(
@@ -461,7 +461,7 @@ export function waterfallPlan(spec: WaterfallSpec): PlanDef {
                 '^Door$',
                 tile(2515, 9575),
                 at(2515, 9575, 1, 0),
-                v => inCellar(v) && !has(v, PEBBLE) && has(v, KEY) && pz(v) < 9576,
+                v => inCellar(v) && !atGolrie(v) && !has(v, PEBBLE) && has(v, KEY),
                 F(4),
             ),
             // the key lands a tick after the search: the view is stale right after it (see key-settle)

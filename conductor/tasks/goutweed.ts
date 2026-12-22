@@ -3,6 +3,7 @@ import type { BotWorldState, NearbyLoc } from '../../sdk/types';
 import { interactLoc } from '../actions/interact';
 import { collisionPaths } from '../actions/paths';
 import { log, type Op, send, ticks, wait } from '../core/op';
+import { sameSideOfDoor } from '../lib/area';
 import { eatStep } from '../lib/eat-step';
 import { findFood } from '../lib/interrupts';
 import { patrolCycle, PatrolTracker, type Phase, planRun, type Tile } from '../lib/patrol';
@@ -205,37 +206,11 @@ function look(ctx: Ctx, s: BotWorldState): { knockedOut: boolean } {
     return { knockedOut };
 }
 
-let corridor: ReadonlySet<string> | undefined;
 /**
- * Whether the tile is on the corridor side of the inner door: reached from the door stand with the door shut. Its x does
- * not tell: tiles of the guards' room lie east of the door too, walled off from the corridor.
+ * Whether the tile is on the corridor side of the inner door with the door shut. Its x does not tell: tiles of the
+ * guards' room lie east of the door too, walled off from the corridor.
  */
-function inCorridor(ctx: Ctx, t: Tile): boolean {
-    if (!corridor) {
-        const paths = ctx.pathfinder ?? collisionPaths;
-        const seen = new Set([`${DOOR_STAND.x},${DOOR_STAND.z}`]);
-        const queue: Tile[] = [DOOR_STAND];
-        while (queue.length) {
-            const at = queue.pop()!;
-            for (const [dx, dz] of [
-                [1, 0],
-                [-1, 0],
-                [0, 1],
-                [0, -1],
-            ] as const) {
-                const next = { x: at.x + dx, z: at.z + dz };
-                const key = `${next.x},${next.z}`;
-                // The collision data has the door open: the way through it is what shut takes away.
-                if (seen.has(key) || same(next, INNER_DOOR) || !inRoom(0, next.x, next.z)) continue;
-                if (!paths.canStep(0, at.x, at.z, dx, dz)) continue;
-                seen.add(key);
-                queue.push(next);
-            }
-        }
-        corridor = seen;
-    }
-    return corridor.has(`${t.x},${t.z}`);
-}
+const inCorridor = (ctx: Ctx, t: Tile) => sameSideOfDoor(INNER_DOOR, DOOR_STAND, t, ctx.pathfinder);
 
 /**
  * The walkable steps from a tile inside the room to the `allowed` tiles. A diagonal needs both ways round it open, as the

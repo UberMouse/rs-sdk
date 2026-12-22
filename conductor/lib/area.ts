@@ -1,10 +1,11 @@
-// "Stay near here": the area param, the walk back to it, and which targets count as inside it.
-// Every task that works one spot (trees, rocks, fishing spots, monsters) shares this.
+// "Stay near here": the area param, the walk back to it, and which targets count as inside it. Every task that works one
+// spot (trees, rocks, fishing spots, monsters) shares this. And which side of a shut door a tile is on (sameSideOfDoor).
 import { z } from 'zod/v4';
+import { collisionPaths, type Pathfinder } from '../actions/paths';
 import { timedOutAdvancing, WALK_MAX_TICKS, walkTo } from '../actions/walk';
 import { log, type Op } from '../core/op';
 import type { Step, TaskContext } from './task';
-import { distance } from './util';
+import { chebyshev, distance } from './util';
 import { assertWindowCovers, failStreakTicks } from './watchdog';
 import { squareReachesWilderness } from './wilderness';
 
@@ -48,6 +49,64 @@ export type Area = z.infer<typeof AreaSchema>;
 /** A target the task may work on: within the radius when there is an area, anywhere when there isn't. */
 export function inArea(area: Area | undefined, point: { x: number; z: number }): boolean {
     return !area || distance(area, point) <= area.radius;
+}
+
+/** Tiles from the door `sameSideOfDoor` looks: past them it knows nothing of a way round. */
+const DOOR_REACH = 24;
+/** The step out over the wall edge a straight door stands on, by its angle (west, north, east, south). */
+const DOOR_EDGE = [
+    [-1, 0],
+    [0, 1],
+    [1, 0],
+    [0, -1],
+] as const;
+interface Spot {
+    x: number;
+    z: number;
+}
+const doorSides = new WeakMap<Pathfinder, Map<string, ReadonlySet<string>>>();
+
+/**
+ * Whether `tile` is on `stand`'s side of a shut door: reached from the stand, within DOOR_REACH of the door, without
+ * going through it. For a door that closes a room off, where one coordinate does not tell (a wall that is not straight, a
+ * room behind the room); where a way round is near, both sides are one.
+ */
+export function sameSideOfDoor(
+    door: Spot & { level?: number },
+    stand: Spot,
+    tile: Spot,
+    paths: Pathfinder = collisionPaths,
+): boolean {
+    const level = door.level ?? 0;
+    const known = doorSides.get(paths) ?? new Map<string, ReadonlySet<string>>();
+    doorSides.set(paths, known);
+    const key = [level, door.x, door.z, stand.x, stand.z].join();
+    let side = known.get(key);
+    if (!side) known.set(key, (side = floodSide({ ...door, level }, stand, paths)));
+    return side.has(`${tile.x},${tile.z}`);
+}
+
+function floodSide(door: Spot & { level: number }, stand: Spot, paths: Pathfinder): ReadonlySet<string> {
+    const at = paths.doorAt(door.level, door.x, door.z);
+    if (at?.shape !== 0) throw new Error(`no straight door at ${door.x},${door.z} on level ${door.level}`);
+    const [ox, oz] = DOOR_EDGE[at.angle]!;
+    const isDoor = (t: Spot) => t.x === door.x && t.z === door.z;
+    const seen = new Set([`${stand.x},${stand.z}`]);
+    const queue = [stand];
+    while (queue.length) {
+        const from = queue.pop()!;
+        for (const [dx, dz] of DOOR_EDGE) {
+            const to = { x: from.x + dx, z: from.z + dz };
+            const key = `${to.x},${to.z}`;
+            // The collision data has the door open: the step over its edge is what shut takes away.
+            const through = (isDoor(from) && dx === ox && dz === oz) || (isDoor(to) && dx === -ox && dz === -oz);
+            if (through || seen.has(key) || chebyshev(to, door) > DOOR_REACH) continue;
+            if (!paths.canStep(door.level, from.x, from.z, dx, dz)) continue;
+            seen.add(key);
+            queue.push(to);
+        }
+    }
+    return seen;
 }
 
 /** Preflight check for an area param; returns a refusal reason or null. */
