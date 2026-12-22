@@ -40,7 +40,7 @@ function view({
     level = 70,
     xp,
     hp = 99,
-    prayerPoints = 40,
+    prayerPoints = 43,
     magicOn = false,
     last,
     free,
@@ -81,6 +81,7 @@ function view({
             nearbyPlayers: [],
         },
         inv: (n: string) => held[n] ?? 0,
+        worn: () => 0,
         bank: (n: string) => (bank === null ? undefined : (bank[n] ?? SUPPLIES[n] ?? 0)),
         level: (skill: string) => (skill === 'Magic' ? 99 : level),
         count: (name: string) => counted[name] ?? 0,
@@ -137,8 +138,10 @@ describe('goutweed-potions: choosing a leg at the bank', () => {
         expect(next(view({ bank: { Kwuarm: 22, 'Ranarr weed': 27 } }))).toBe('scale-kit');
     });
 
-    test('no prayer points left leaves the scales and carries on', () => {
-        expect(next(view({ prayerPoints: 0, bank: { Kwuarm: 22 } }))).toBe('restock');
+    test('no prayer points left: the altar before the scales, and no altar while no trip needs them', () => {
+        expect(next(view({ prayerPoints: 0, bank: { Kwuarm: 22 } }))).toBe('recharge');
+        expect(next(view({ prayerPoints: 1, bank: { Kwuarm: 22 } }))).toBe('scale-kit');
+        expect(next(view({ prayerPoints: 0, bank: { Kwuarm: 21 } }))).toBe('restock');
     });
 
     test('once the banked herbs reach 99, any shortfall is fetched and any batch brewed', () => {
@@ -348,16 +351,6 @@ describe('goutweed-potions: trips', () => {
         expect((scales.params as (v: PlanView) => { leaveBy: string })(view()).leaveBy).toBe('falador');
     });
 
-    test('refuses to run with no prayer points only at home, so a restart away from it gets out first', () => {
-        const points = plan.requires!['prayer points left (recharge at an altar first)']!;
-        expect(points(view({ prayerPoints: 0 }))).toBeFalse();
-        expect(points(view({ prayerPoints: 1 }))).toBeTrue();
-        expect(points(view({ prayerPoints: 0, at: DRAGON_ROOM }))).toBeTrue();
-        const north = view({ prayerPoints: 0, at: { x: 2865, z: 10088 } });
-        expect(points(north)).toBeTrue();
-        expect(points(view({ prayerPoints: 0, at: { x: 2890, z: 3679 } }))).toBeTrue();
-    });
-
     test('a scale kit is no walk in without prayer points', () => {
         expect(next(view({ held: kit, prayerPoints: 0 }))).not.toBe('scales');
     });
@@ -412,6 +405,7 @@ describe('goutweed-potions-slayer: stops where the drops take over', () => {
 
 const wearing = (v: PlanView, ...names: string[]) => {
     (v.state as { equipment: unknown }).equipment = names.map(name => ({ name }));
+    (v as { worn: unknown }).worn = (n: string) => (names.includes(n) ? 1 : 0);
     return v;
 };
 const cadantines = (cadantine: number) => ({ Cadantine: cadantine, 'Vial of water': 9 });
@@ -471,9 +465,50 @@ describe('goutweed-potions: White berries', () => {
     });
 
     test('a restart in the Wilderness without prayer points still walks out', () => {
-        const need = Object.entries(plan.requires!).find(([k]) => k.startsWith('prayer points'))![1];
-        expect(need(view({ at: SPAWN, prayerPoints: 0 }))).toBe(true);
-        expect(need(view({ prayerPoints: 0 }))).toBe(false);
+        expect(next(view({ level: 72, at: SPAWN, prayerPoints: 0 }))).toBe('berries');
+    });
+
+    test('a trip needs 75 prayer points, or all a lower level has: the altar first', () => {
+        const bank = cadantines(22);
+        const prayers = (prayerPoints: number, prayerLevel: number) => {
+            const v = view({ level: 72, bank, prayerPoints });
+            v.state.prayers.prayerLevel = prayerLevel;
+            return next(v);
+        };
+        expect(prayers(26, 99)).toBe('recharge');
+        expect(prayers(75, 99)).toBe('berry-kit');
+        expect(prayers(42, 43)).toBe('recharge');
+        expect(prayers(43, 43)).toBe('berry-kit');
+    });
+
+    test('the armour taken off is put back on before the next trolls, a piece at a time', () => {
+        const armour = { 'Adamant full helm': 1, 'Mithril platebody': 1 };
+        const bare = (s: Setup = {}) => wearing(view({ bank: armour, ...s }), 'Staff of air');
+        expect(next(bare())).toBe('rearm-kit');
+        // not for a trip that would strip it again
+        expect(next(bare({ level: 72, bank: { ...armour, ...cadantines(22) } }))).toBe('berry-kit');
+        const kit = bare({ bank: {}, held: armour, last: { phase: 'rearm-kit' } });
+        expect(next(kit)).toBe('rearm');
+        const rearm = plan.phases.find(p => p.name === 'rearm')!;
+        expect((rearm.params as (v: PlanView) => unknown)(kit)).toEqual({ equip: ['^Adamant full helm$'] });
+        const half = wearing(
+            view({ held: { 'Mithril platebody': 1 }, last: { phase: 'rearm' } }),
+            'Staff of air',
+            'Adamant full helm',
+        );
+        expect(next(half)).toBe('rearm');
+        expect((rearm.params as (v: PlanView) => unknown)(half)).toEqual({ equip: ['^Mithril platebody$'] });
+        // stripped off for the berries it is banked, and better gear stays on
+        expect(next(bare({ held: armour, last: { phase: 'berry-strip' } }))).toBe('stash');
+        expect(next(wearing(view({ bank: armour }), 'Staff of air', 'Rune platebody'))).toBe('restock');
+    });
+
+    test('armour that cannot be worn is banked and left off', () => {
+        const armour = { 'Mithril platebody': 1 };
+        const rearm = plan.phases.find(p => p.name === 'rearm')!;
+        expect(rearm.counts!({ status: 'failed' } as unknown as TaskResult, view())).toEqual(['no-armour']);
+        expect(next(view({ held: armour, last: { phase: 'rearm', status: 'failed' } }))).toBe('stash');
+        expect(next(view({ bank: armour, counted: { 'no-armour': 1 } }))).toBe('restock');
     });
 
     test('does without berries after two trips that brought none, before the plan limit ends it', () => {

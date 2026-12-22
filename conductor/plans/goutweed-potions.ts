@@ -11,7 +11,7 @@
 // show, so a restart carries on. Water runes are topped up at Betty's in Port Sarim; Law and Fire runes are not bought, so
 // short of them the plan ends at the bank and says so. Marrentill and tarromin past those stay banked.
 //
-// Needs: Eadgar's Ruse done, Magic 61, Hitpoints 85, Defence 85, Prayer 37 with points left (Protect from Magic stands in
+// Needs: Eadgar's Ruse done, Magic 61, Hitpoints 85, Defence 85, Prayer 37 (Protect from Magic stands in
 // for the anti-dragon shield, flicked so it costs none), and banked: a worn or banked Staff of air, a Dusty key, Law,
 // Water, Fire and Coins (about 5,000 for the Vials of the whole way), and fish healing 10 or more (lib/food.ts), strongest taken first.
 //
@@ -29,7 +29,9 @@
 // Measured 2026-12-23 (conductor4w1's save): the berry trip walks, no runes carried. Falador West to the spawns about 320
 // ticks (the walk rounds a wall, up to z 3865, Wilderness level 44), 20 berries in 127, out to Edgeville 225, then about 100
 // back to the bank; no damage taken (the Red dragon never came). It carries food alone and wears the Staff of air alone (a
-// death leaves the three most valuable things, so the staff too): whatever else is worn is banked first.
+// death leaves the three most valuable things, so the staff too): whatever else is worn is banked first, and the armour is
+// put back on for the next trolls. In recordings at Defence 99 (2026-12-22) a crossing past them cost 1.1 HP in armour (84
+// crossings, largest hit 12) and 4 without (7 crossings, largest 10); a Troll General, who hits up to 38, hit in none.
 // A cadantine brewed instead of herbs stolen is worth about 170 ticks, so a trip pays from about 5. The run ends on the Wilderness's south edge, where `berries-out` takes it on to Edgeville.
 //
 // Stop it with a plan stop (--until, operator stop): a scales run stopped in the dragon room teleports out first. A
@@ -37,7 +39,8 @@
 import { prayerActive, prayerIndex } from '@conductor/actions/prayer';
 import { definePlan, phase, type Phase, type PlanView } from '@conductor/lib/plan';
 import { FISH, fishForHp, packFish, packHp, takeFish } from '@conductor/lib/food';
-import { GOUTWEED_EATEN as EATEN, GOUTWEED_FOOD_NEED, GOUTWEED_MIN_HEAL } from '@conductor/plans/lib/ironman';
+import { ARMOUR, GOUTWEED_EATEN as EATEN, GOUTWEED_FOOD_NEED, GOUTWEED_MIN_HEAL } from '@conductor/plans/lib/ironman';
+import { place } from '@conductor/lib/places';
 import { xpForLevel } from '@conductor/lib/xp';
 import { findSkill } from '@conductor/lib/util';
 import { px, pz } from '@conductor/plans/lib/view';
@@ -49,6 +52,7 @@ import eat from '@conductor/tasks/eat';
 import fill from '@conductor/tasks/fill';
 import { inRoom } from '@conductor/tasks/goutweed';
 import herblore, { cleaning, grinding, HERBS } from '@conductor/tasks/herblore';
+import interact from '@conductor/tasks/interact';
 import items from '@conductor/tasks/items';
 import pickup from '@conductor/tasks/pickup';
 import { ITEM_SPAWNS } from '@conductor/lib/item-spawns';
@@ -129,6 +133,8 @@ const BERRY_LAST = 6;
 const BERRY_HP = 100;
 /** Berry trips that brought nothing (a player, no prayer points) after which the run does without. */
 const NO_BERRIES = 2;
+/** Prayer points a berry trip starts with, or all the level gives: the prayer is not flicked there, and 20 berries drained 73. */
+const BERRY_POINTS = 75;
 const STAFF = 'Staff of air';
 /** `items` selector: everything worn but the staff. */
 const NOT_STAFF = `^(?!${STAFF}$)`;
@@ -314,8 +320,7 @@ const newtsToBuy = (v: PlanView, slots: number) =>
         ? slots
         : Math.max(0, NEWT_STOCK - banked(v, 'Eye of newt'));
 
-/** A scale trip is worth it, and there are prayer points to switch Protect from Magic on with. */
-const scaleDue = (v: PlanView) => deficit(v, 'scale') >= atLeast(v, SCALE_TRIP) && v.state.prayers.prayerPoints > 0;
+const scaleDue = (v: PlanView) => deficit(v, 'scale') >= atLeast(v, SCALE_TRIP);
 const grassDue = (v: PlanView) => deficit(v, 'snape') >= atLeast(v, GRASS_TRIP);
 /**
  * The pack holds a scale trip's kit, nothing else and no scales: the walk in (and the room) is one pickup run. A pack
@@ -342,6 +347,17 @@ const onGrass = (v: PlanView) =>
 
 /** At the bank, no safer trip due: the berries are next. */
 const berryTripNext = (v: PlanView) => choosing(v) && !scaleDue(v) && !grassDue(v) && !wineDue(v) && berriesDue(v);
+/** The next trip is one with Protect from Magic, and the points are short of it: the altar first. */
+const prayerDue = (v: PlanView) => {
+    const { prayerPoints, prayerLevel } = v.state.prayers;
+    if (choosing(v) && scaleDue(v)) return prayerPoints === 0;
+    return berryTripNext(v) && prayerPoints < Math.min(BERRY_POINTS, prayerLevel);
+};
+/** A piece of the armour not worn, `count` of which says where it is. */
+const missing = (v: PlanView, count: (item: string) => number) =>
+    ARMOUR.filter(piece => v.worn(piece) === 0 && count(piece) > 0);
+/** Stripped for the berries, or by a death: only then, so that better gear is left on. */
+const armourOff = (v: PlanView) => !overdressed(v) && missing(v, piece => banked(v, piece)).length > 0;
 const wineDue = (v: PlanView) =>
     v.level('Magic') >= 33 &&
     have(v, 'Law rune') >= 2 &&
@@ -405,9 +421,6 @@ export default definePlan({
     requires: {
         ...goutweedPlan.requires,
         'Prayer 37': v => v.level('Prayer') >= 37,
-        // Without points no scales are fetched and their herbs would pile up. Asked only at home, where ending the plan
-        // is safe: a restart in the dungeon or north still gets out first.
-        'prayer points left (recharge at an altar first)': v => !home(v) || wild(v) || v.state.prayers.prayerPoints > 0,
         'Law runes for the trips (3 held or banked; none sold on the way, buy with plan magic-guild-law-air)': v =>
             !stuckWithout(v) || have(v, 'Law rune') >= 3,
         'Fire runes for Trollheim Teleport (2 held or banked)': v => !stuckWithout(v) || have(v, 'Fire rune') >= 2,
@@ -598,6 +611,13 @@ export default definePlan({
         ),
         trip('walk-in'),
         trip('staff'),
+        // Before `stash`, which would bank it again.
+        phase(items, v => ({ equip: [`^${missing(v, piece => v.inv(piece))[0]}$`] }), {
+            name: 'rearm',
+            when: v => home(v) && v.lastDone('rearm-kit', 'rearm') && missing(v, piece => v.inv(piece)).length > 0,
+            counts: r => (r.status === 'done' ? [] : ['no-armour']),
+            onFail: 'continue',
+        }),
         phase(
             eat,
             // the weakest held first: the strong ones stay for the walks
@@ -798,6 +818,16 @@ export default definePlan({
             },
         ),
         phase(
+            interact,
+            {
+                target: 'loc',
+                name: '^Altar of Guthix$',
+                option: '^Pray-at$',
+                at: place('altar:druids-circle').at({ tolerance: 2 }),
+            },
+            { name: 'recharge', when: prayerDue, onFail: 'retry', maxFails: 3 },
+        ),
+        phase(
             bank,
             v => ({
                 area: BANK,
@@ -858,6 +888,18 @@ export default definePlan({
             {
                 name: 'berry-kit',
                 when: v => berryTripNext(v) && !v.lastDone('berry-kit'),
+            },
+        ),
+        phase(
+            bank,
+            (v: PlanView) => ({
+                area: BANK,
+                depositAllExcept: [],
+                withdraw: missing(v, piece => banked(v, piece)).map(item => ({ item, count: 1, upTo: true })),
+            }),
+            {
+                name: 'rearm-kit',
+                when: v => choosing(v) && !berriesDue(v) && armourOff(v) && v.count('no-armour') === 0,
             },
         ),
         // The goutweed restock and the way back north, once no other leg is due.
