@@ -38,8 +38,8 @@ This table replaces the M, T and R totals below for the Iron Man route (`conduct
 | yews to Fletching 99 on the 3-tick beat, alched on the spot | 5,800 | model: 8,383 (c5time5) at the rate of a trial on conductor4w7, 52 logs in 1,500 ticks against 36 (2026-12-22T16-59-08-125Z); 6,600 at the trial's own rate |
 | **Part 5** | | |
 | ranged-bow | 136 | measured: c5time5 before-ranged-bow |
-| knight-coins (39,100 coins, to 223,000) | 2,262 | model: 17.3 coins a tick |
-| buy-dragon-longsword | 440 | measured: c5time5 before-buy-dragon-longsword |
+| knight-coins (153,000; the yews leave more, so the leg is met) | 0 | model: was 2,262 to 223,000 with the longsword |
+| buy-dragon-dagger | 440 | measured: c5time5 buying the longsword, the same walk |
 | ranged-prep | 865 | measured: c5time5 before-ranged-prep |
 | Silver bar, sickle and quest kit | 282 | measured: c5time5 before-silver-sickle and before-quest-kit (it made the bar another way) |
 | to the altar and pray | 214 | measured: c5time5 before-to-altar |
@@ -67,16 +67,16 @@ This table replaces the M, T and R totals below for the Iron Man route (`conduct
 | mining-99 | 0 | model: essence and part 6 ore reach 99 |
 | **In the route, not yet in the rows above** | | |
 | Serum 207, with the diary and the Ashes | -3,000 | model: HerbSerum, net of both |
-| **Total** | **257,532** | 124,621 measured, 132,911 modelled |
+| **Total** | **255,270** | 124,621 measured, 130,649 modelled |
 
 Planned and not in the route yet (modelled):
 
 | Change | Ticks |
 |---|---|
 | Herblore split round Slayer with Slayer's herbs (HerbOrder: 19,600 in all with the serum) | -883 |
-| **Total with these** | **256,649** |
+| **Total with these** | **254,387** |
 
-Against 342,000: 257,532 leaves 84,468 (25%) for failures and idle, 256,649 leaves 85,351 (25%). At conductor5's 11% overhead they are 285,900 and 284,900.
+Against 342,000: 255,270 leaves 86,730 (25%) for failures and idle, 254,387 leaves 87,613 (26%). At conductor5's 11% overhead they are 283,300 and 282,400.
 
 The total depends on:
 - `LITE_PUBLISH=tick-end` in the bot's `bot.env`: without it the knights make 11.9 coins a tick, not 17.3, about 5,000 ticks more.

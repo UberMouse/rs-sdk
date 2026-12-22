@@ -161,7 +161,10 @@ With 54 ms added each way (a 215 ms round trip at 400 ms ticks, scaled), 3,000 t
 - **Amulet of power: about 2,500 over the block** (model), as good as an Amulet of strength or better, as it also adds attack. The gem and bar are Waterfall's.
   The Cosmic rune comes from part 5's ghasts (1/128 a kill, about 216 kills: 4 routes in 5), else from the Otherworldly beings. Shantay's shop to the
   finished amulet, beings included, took 970 ticks (M, conductor4w6).
-- **Both potions on every task, not on four: about 3,300** (model), 17 three-dose vials of each boost. A vial of Super strength is worth about 255 ticks.
+- **Both potions on every task, not on four: up to 2,900** (model: 48.1k fight ticks to 45.2k with the last set), about 900 of it Super attack's.
+  A vial of Super strength is worth about 255 ticks. **The route starts the block with no Super strength**: goutweed-potions brews Super attack
+  (irit) and no Super strength, which needs the Limpwurt roots Slayer drops (about 14, below), so the other 2,000 come only as far as those are
+  brewed during the block. A restock takes potions with or without a task, as no restock is made for them after an assignment on a short task.
 - **A third flicked prayer does not hold**: `wiki/skills/prayer.md`.
 - Not worth it (model): an Amulet of glory (the power's gain), a longsword with the dagger only for specials (1,600 for 30,000 coins), Magic (Fire Wave 2.0
   damage a tick at best, a Blood rune a cast), a Magic shortbow with Rune arrows

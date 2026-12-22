@@ -1,6 +1,6 @@
 {
-    "name": "route-before-buy-dragon-longsword",
-    "purpose": "Iron Man route, the account before leg buy-dragon-longsword: c5time5 (played fresh, never helped) at tick 117721 of its run. Earlier legs of today's route whose goal it does not meet (start it with --from buy-dragon-longsword): yew-kit, yew-alch, knight-coins. Legs from here on it has done already: ranged-bow, rc-coins.",
+    "name": "route-before-buy-dragon-dagger",
+    "purpose": "Iron Man route, the account before leg buy-dragon-dagger (saved when the leg bought the longsword): c5time5 (played fresh, never helped) at tick 117721 of its run. Earlier legs of today's route whose goal it does not meet (start it with --from buy-dragon-dagger): yew-kit, yew-alch, knight-coins. Legs from here on it has done already: ranged-bow, rc-coins.",
     "source": {
         "kind": "snapshot",
         "bot": "c5time5"
