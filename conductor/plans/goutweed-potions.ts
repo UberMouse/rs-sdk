@@ -268,8 +268,12 @@ const newtsToBuy = (v: PlanView, slots: number) =>
 /** A scale trip is worth it, and there are prayer points to switch Protect from Magic on with. */
 const scaleDue = (v: PlanView) => deficit(v, 'scale') >= atLeast(v, SCALE_TRIP) && v.state.prayers.prayerPoints > 0;
 const grassDue = (v: PlanView) => deficit(v, 'snape') >= atLeast(v, GRASS_TRIP);
-/** The pack holds a scale trip's kit and no scales: the walk in (and the room) is one pickup run. */
+/**
+ * The pack holds a scale trip's kit, nothing else and no scales: the walk in (and the room) is one pickup run. A pack
+ * with other things in it (a Slayer restock's) goes to the bank first.
+ */
 const kitted = (v: PlanView) =>
+    cargo(v) === 0 &&
     v.inv('Dusty key') > 0 &&
     v.inv('Law rune') > 0 &&
     v.inv('Water rune') > 0 &&

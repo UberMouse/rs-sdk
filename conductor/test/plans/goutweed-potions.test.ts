@@ -362,6 +362,11 @@ describe('goutweed-potions: trips', () => {
 });
 
 describe("goutweed-potions: Slayer's drops", () => {
+    test("a Slayer pack that holds a scale kit's items is banked, not walked to the dragons", () => {
+        const kit = { 'Law rune': 24, 'Water rune': 157, 'Dusty key': 1, Swordfish: 12 };
+        expect(next(view({ held: { ...kit, 'Dramen staff': 1, 'Chaos rune': 1 } }))).toBe('stash');
+    });
+
     const near = { level: 98, xp: xpForLevel(99) - 3000 };
 
     test('White berries, Limpwurt roots and horn dust are brewed when banked', () => {
