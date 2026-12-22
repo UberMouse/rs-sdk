@@ -1,0 +1,43 @@
+{
+    "name": "route-before-skip-tutorial",
+    "purpose": "Iron Man route, the account before leg skip-tutorial: c5time5 (played fresh, never helped) at tick 54 of its run. As today's route brings it.",
+    "source": {
+        "kind": "snapshot",
+        "bot": "c5time5"
+    },
+    "sha1": "38b02f5ea92183e8034a4a5ef4c858a36a235aec",
+    "createdAt": "2026-12-22T16:42:25.624Z",
+    "saveVersion": 10,
+    "summary": {
+        "position": {
+            "x": 3094,
+            "z": 3106,
+            "level": 0
+        },
+        "levels": {
+            "Hitpoints": 10
+        },
+        "inventory": [],
+        "worn": [],
+        "bank": [],
+        "varps": {
+            "4": -1,
+            "9": -1,
+            "13": -1,
+            "16": -1,
+            "28": -1,
+            "64": -1,
+            "166": 2,
+            "168": 2,
+            "169": 2,
+            "181": -1,
+            "209": -1,
+            "275": -1,
+            "367": -1
+        },
+        "ironman": {
+            "eligible": true,
+            "reason": "none"
+        }
+    }
+}

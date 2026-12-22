@@ -1,0 +1,248 @@
+{
+    "name": "route-before-catherby-swordfish",
+    "purpose": "Iron Man route, the account before leg catherby-swordfish: c5time5 (played fresh, never helped) at tick 12584 of its run. As today's route brings it.",
+    "source": {
+        "kind": "snapshot",
+        "bot": "c5time5"
+    },
+    "sha1": "1322397b9edd45ea0c9fc9689513cd99ff26cf7e",
+    "createdAt": "2026-12-22T16:42:25.679Z",
+    "saveVersion": 10,
+    "summary": {
+        "position": {
+            "x": 2655,
+            "z": 3283,
+            "level": 0
+        },
+        "levels": {
+            "Attack": 40,
+            "Defence": 40,
+            "Strength": 20,
+            "Hitpoints": 37,
+            "Prayer": 18,
+            "Cooking": 72,
+            "Fishing": 68,
+            "Thieving": 99
+        },
+        "inventory": [
+            {
+                "id": 333,
+                "name": "trout",
+                "count": 1
+            },
+            {
+                "id": 333,
+                "name": "trout",
+                "count": 1
+            },
+            {
+                "id": 333,
+                "name": "trout",
+                "count": 1
+            },
+            {
+                "id": 333,
+                "name": "trout",
+                "count": 1
+            },
+            {
+                "id": 333,
+                "name": "trout",
+                "count": 1
+            },
+            {
+                "id": 333,
+                "name": "trout",
+                "count": 1
+            },
+            {
+                "id": 333,
+                "name": "trout",
+                "count": 1
+            },
+            {
+                "id": 333,
+                "name": "trout",
+                "count": 1
+            },
+            {
+                "id": 333,
+                "name": "trout",
+                "count": 1
+            },
+            {
+                "id": 333,
+                "name": "trout",
+                "count": 1
+            },
+            {
+                "id": 333,
+                "name": "trout",
+                "count": 1
+            },
+            {
+                "id": 333,
+                "name": "trout",
+                "count": 1
+            }
+        ],
+        "worn": [
+            {
+                "id": 1325,
+                "name": "steel_scimitar",
+                "count": 1
+            },
+            {
+                "id": 1171,
+                "name": "wooden_shield",
+                "count": 1
+            }
+        ],
+        "bank": [
+            {
+                "id": 995,
+                "name": "coins",
+                "count": 60071
+            },
+            {
+                "id": 1925,
+                "name": "bucket_empty",
+                "count": 1
+            },
+            {
+                "id": 1931,
+                "name": "pot_empty",
+                "count": 1
+            },
+            {
+                "id": 1205,
+                "name": "bronze_dagger",
+                "count": 1
+            },
+            {
+                "id": 841,
+                "name": "shortbow",
+                "count": 1
+            },
+            {
+                "id": 882,
+                "name": "bronze_arrow",
+                "count": 25
+            },
+            {
+                "id": 556,
+                "name": "airrune",
+                "count": 25
+            },
+            {
+                "id": 558,
+                "name": "mindrune",
+                "count": 15
+            },
+            {
+                "id": 555,
+                "name": "waterrune",
+                "count": 6
+            },
+            {
+                "id": 557,
+                "name": "earthrune",
+                "count": 4
+            },
+            {
+                "id": 559,
+                "name": "bodyrune",
+                "count": 2
+            },
+            {
+                "id": 1351,
+                "name": "bronze_axe",
+                "count": 1
+            },
+            {
+                "id": 590,
+                "name": "tinderbox",
+                "count": 1
+            },
+            {
+                "id": 303,
+                "name": "net",
+                "count": 1
+            },
+            {
+                "id": 1277,
+                "name": "bronze_sword",
+                "count": 1
+            },
+            {
+                "id": 323,
+                "name": "burntfish1",
+                "count": 4
+            },
+            {
+                "id": 315,
+                "name": "shrimp",
+                "count": 12
+            },
+            {
+                "id": 1265,
+                "name": "bronze_pickaxe",
+                "count": 1
+            },
+            {
+                "id": 321,
+                "name": "raw_anchovies",
+                "count": 5
+            },
+            {
+                "id": 1353,
+                "name": "steel_axe",
+                "count": 1
+            },
+            {
+                "id": 333,
+                "name": "trout",
+                "count": 19
+            },
+            {
+                "id": 314,
+                "name": "feather",
+                "count": 146
+            },
+            {
+                "id": 309,
+                "name": "fly_fishing_rod",
+                "count": 1
+            }
+        ],
+        "varps": {
+            "4": -1,
+            "9": -1,
+            "13": -1,
+            "16": -1,
+            "20": 17957394,
+            "21": 336908552,
+            "22": 336659456,
+            "23": 2164740,
+            "24": -2145906652,
+            "25": 32,
+            "28": -1,
+            "59": -1,
+            "64": -1,
+            "166": 2,
+            "168": 2,
+            "169": 2,
+            "181": -1,
+            "209": -1,
+            "275": -1,
+            "281": 1000,
+            "300": 1000,
+            "346": 2,
+            "367": -1
+        },
+        "ironman": {
+            "eligible": true,
+            "reason": "none"
+        }
+    }
+}

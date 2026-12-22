@@ -1,0 +1,155 @@
+{
+    "name": "route-before-thieving-40",
+    "purpose": "Iron Man route, the account before leg thieving-40: c5time5 (played fresh, never helped) at tick 974 of its run. As today's route brings it.",
+    "source": {
+        "kind": "snapshot",
+        "bot": "c5time5"
+    },
+    "sha1": "574df324f39256d8ed5aa5147148a6766be55fae",
+    "createdAt": "2026-12-22T16:42:25.671Z",
+    "saveVersion": 10,
+    "summary": {
+        "position": {
+            "x": 3230,
+            "z": 3300,
+            "level": 0
+        },
+        "levels": {
+            "Attack": 20,
+            "Defence": 20,
+            "Strength": 20,
+            "Hitpoints": 23,
+            "Prayer": 18
+        },
+        "inventory": [
+            {
+                "id": 1351,
+                "name": "bronze_axe",
+                "count": 1
+            },
+            {
+                "id": 590,
+                "name": "tinderbox",
+                "count": 1
+            },
+            {
+                "id": 303,
+                "name": "net",
+                "count": 1
+            },
+            {
+                "id": 315,
+                "name": "shrimp",
+                "count": 1
+            },
+            {
+                "id": 1925,
+                "name": "bucket_empty",
+                "count": 1
+            },
+            {
+                "id": 1931,
+                "name": "pot_empty",
+                "count": 1
+            },
+            {
+                "id": 2309,
+                "name": "bread",
+                "count": 1
+            },
+            {
+                "id": 1265,
+                "name": "bronze_pickaxe",
+                "count": 1
+            },
+            {
+                "id": 1205,
+                "name": "bronze_dagger",
+                "count": 1
+            },
+            {
+                "id": 314,
+                "name": "feather",
+                "count": 220
+            },
+            {
+                "id": 841,
+                "name": "shortbow",
+                "count": 1
+            },
+            {
+                "id": 882,
+                "name": "bronze_arrow",
+                "count": 25
+            },
+            {
+                "id": 556,
+                "name": "airrune",
+                "count": 25
+            },
+            {
+                "id": 558,
+                "name": "mindrune",
+                "count": 15
+            },
+            {
+                "id": 555,
+                "name": "waterrune",
+                "count": 6
+            },
+            {
+                "id": 557,
+                "name": "earthrune",
+                "count": 4
+            },
+            {
+                "id": 559,
+                "name": "bodyrune",
+                "count": 2
+            }
+        ],
+        "worn": [
+            {
+                "id": 1277,
+                "name": "bronze_sword",
+                "count": 1
+            },
+            {
+                "id": 1171,
+                "name": "wooden_shield",
+                "count": 1
+            }
+        ],
+        "bank": [
+            {
+                "id": 995,
+                "name": "coins",
+                "count": 25
+            }
+        ],
+        "varps": {
+            "4": -1,
+            "9": -1,
+            "13": -1,
+            "16": -1,
+            "20": 131072,
+            "21": 67108864,
+            "28": -1,
+            "59": -1,
+            "64": -1,
+            "166": 2,
+            "168": 2,
+            "169": 2,
+            "181": -1,
+            "209": -1,
+            "275": -1,
+            "281": 1000,
+            "300": 1000,
+            "367": -1
+        },
+        "ironman": {
+            "eligible": true,
+            "reason": "none"
+        }
+    }
+}

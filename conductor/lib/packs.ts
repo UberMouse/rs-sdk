@@ -8,7 +8,7 @@ import { readConfigs } from '../../wiki/world/sources/configs';
 import { REPO_ROOT } from './env';
 
 /** `interface` names components as `<interface>:<component>`. */
-type PackKind = 'obj' | 'loc' | 'npc' | 'interface';
+type PackKind = 'obj' | 'loc' | 'npc' | 'interface' | 'varp';
 
 interface Pack {
     names: Map<number, string>;
@@ -49,6 +49,8 @@ export interface ObjInfo {
     stackable: boolean;
     /** Its base value in coins (shops price from it); 1 when the config names none. */
     cost: number;
+    /** Its pack options (`iop2=Wield`), by the index an op names. */
+    options: { text: string; opIndex: number }[];
 }
 
 let objs: Map<string, ObjInfo> | undefined;
@@ -64,6 +66,10 @@ export function objInfo(obj: string): ObjInfo | undefined {
                 ...(category && { category }),
                 stackable: c.stackable?.[0] === 'yes',
                 cost: Number(c.cost?.[0] ?? 1),
+                options: [1, 2, 3, 4, 5].flatMap(opIndex => {
+                    const text = c[`iop${opIndex}`]?.[0];
+                    return text ? [{ text, opIndex }] : [];
+                }),
             });
         }
     }

@@ -1,0 +1,295 @@
+{
+    "name": "route-before-jungle-potion",
+    "purpose": "Iron Man route, the account before leg jungle-potion: c5time5 (played fresh, never helped) at tick 40607 of its run. Earlier legs of today's route whose goal it does not meet (start it with --from jungle-potion): entrana-buckets.",
+    "source": {
+        "kind": "snapshot",
+        "bot": "c5time5"
+    },
+    "sha1": "0f47b64930f666bb2c14026bea6dd19e17702f30",
+    "createdAt": "2026-12-22T16:42:25.694Z",
+    "saveVersion": 10,
+    "summary": {
+        "position": {
+            "x": 2925,
+            "z": 3486,
+            "level": 0
+        },
+        "levels": {
+            "Attack": 40,
+            "Defence": 42,
+            "Strength": 41,
+            "Hitpoints": 42,
+            "Prayer": 59,
+            "Cooking": 99,
+            "Fishing": 99,
+            "Mining": 32,
+            "Herblore": 28,
+            "Agility": 99,
+            "Thieving": 99
+        },
+        "inventory": [
+            {
+                "id": 2952,
+                "name": "dagger_wolfbane",
+                "count": 1
+            },
+            {
+                "id": 1265,
+                "name": "bronze_pickaxe",
+                "count": 1
+            },
+            {
+                "id": 995,
+                "name": "coins",
+                "count": 278
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            }
+        ],
+        "worn": [
+            {
+                "id": 552,
+                "name": "amulet_of_ghostspeak",
+                "count": 1
+            },
+            {
+                "id": 1325,
+                "name": "steel_scimitar",
+                "count": 1
+            },
+            {
+                "id": 1171,
+                "name": "wooden_shield",
+                "count": 1
+            }
+        ],
+        "bank": [
+            {
+                "id": 995,
+                "name": "coins",
+                "count": 59766
+            },
+            {
+                "id": 1925,
+                "name": "bucket_empty",
+                "count": 1
+            },
+            {
+                "id": 1205,
+                "name": "bronze_dagger",
+                "count": 1
+            },
+            {
+                "id": 841,
+                "name": "shortbow",
+                "count": 1
+            },
+            {
+                "id": 882,
+                "name": "bronze_arrow",
+                "count": 25
+            },
+            {
+                "id": 556,
+                "name": "airrune",
+                "count": 25
+            },
+            {
+                "id": 558,
+                "name": "mindrune",
+                "count": 15
+            },
+            {
+                "id": 555,
+                "name": "waterrune",
+                "count": 6
+            },
+            {
+                "id": 557,
+                "name": "earthrune",
+                "count": 4
+            },
+            {
+                "id": 559,
+                "name": "bodyrune",
+                "count": 2
+            },
+            {
+                "id": 1351,
+                "name": "bronze_axe",
+                "count": 1
+            },
+            {
+                "id": 590,
+                "name": "tinderbox",
+                "count": 1
+            },
+            {
+                "id": 303,
+                "name": "net",
+                "count": 1
+            },
+            {
+                "id": 1277,
+                "name": "bronze_sword",
+                "count": 1
+            },
+            {
+                "id": 323,
+                "name": "burntfish1",
+                "count": 4
+            },
+            {
+                "id": 315,
+                "name": "shrimp",
+                "count": 12
+            },
+            {
+                "id": 321,
+                "name": "raw_anchovies",
+                "count": 5
+            },
+            {
+                "id": 1353,
+                "name": "steel_axe",
+                "count": 1
+            },
+            {
+                "id": 333,
+                "name": "trout",
+                "count": 31
+            },
+            {
+                "id": 314,
+                "name": "feather",
+                "count": 146
+            },
+            {
+                "id": 309,
+                "name": "fly_fishing_rod",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 116
+            },
+            {
+                "id": 361,
+                "name": "tuna",
+                "count": 160
+            },
+            {
+                "id": 359,
+                "name": "raw_tuna",
+                "count": 72
+            },
+            {
+                "id": 371,
+                "name": "raw_swordfish",
+                "count": 26
+            },
+            {
+                "id": 311,
+                "name": "harpoon",
+                "count": 1
+            },
+            {
+                "id": 1438,
+                "name": "air_talisman",
+                "count": 1
+            },
+            {
+                "id": 1436,
+                "name": "blankrune",
+                "count": 22
+            }
+        ],
+        "varps": {
+            "4": -1,
+            "9": -1,
+            "13": -1,
+            "16": -1,
+            "20": 1100088083,
+            "21": -1766338295,
+            "22": 891225728,
+            "23": 2566196,
+            "24": -2145783252,
+            "25": 17826850,
+            "28": -1,
+            "59": -1,
+            "63": 6,
+            "64": 53300553,
+            "80": 4,
+            "101": 7,
+            "107": 5,
+            "152": 1,
+            "166": 2,
+            "168": 2,
+            "169": 2,
+            "181": -1,
+            "209": -1,
+            "264": 6,
+            "266": 2,
+            "275": -1,
+            "281": 1000,
+            "300": 1000,
+            "302": 61,
+            "303": 4,
+            "346": 19,
+            "367": -1
+        },
+        "ironman": {
+            "eligible": true,
+            "reason": "none"
+        }
+    }
+}

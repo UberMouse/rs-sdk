@@ -1,0 +1,684 @@
+{
+    "name": "route-before-troll-stronghold",
+    "purpose": "Iron Man route, the account before leg troll-stronghold: c5time5 (played fresh, never helped) at tick 243339 of its run. Parts 8 and 9 came first on c5time5: Slayer and all combat 99, Runecraft 54. Earlier legs of today's route whose goal it does not meet (start it with --from troll-stronghold): yew-kit, yew-alch. Legs from here on it has done already: slayer-food, slayer-supplies, slayer-99, rc-coins, rc-runes, body-talisman, plague-kit, plague-city, read-scroll.",
+    "source": {
+        "kind": "snapshot",
+        "bot": "c5time5"
+    },
+    "sha1": "f84f6ee2ae26fc02fda9a990fd95ed36ce730f00",
+    "createdAt": "2026-12-22T16:42:25.777Z",
+    "saveVersion": 10,
+    "summary": {
+        "position": {
+            "x": 2897,
+            "z": 3528,
+            "level": 0
+        },
+        "levels": {
+            "Attack": 99,
+            "Defence": 99,
+            "Strength": 99,
+            "Hitpoints": 99,
+            "Ranged": 99,
+            "Prayer": 99,
+            "Magic": 99,
+            "Cooking": 99,
+            "Woodcutting": 99,
+            "Fletching": 99,
+            "Fishing": 99,
+            "Firemaking": 99,
+            "Crafting": 99,
+            "Smithing": 99,
+            "Mining": 95,
+            "Herblore": 46,
+            "Agility": 99,
+            "Thieving": 99,
+            "Slayer": 99,
+            "Runecraft": 54
+        },
+        "inventory": [
+            {
+                "id": 3097,
+                "name": "steel_claws",
+                "count": 1
+            },
+            {
+                "id": 995,
+                "name": "coins",
+                "count": 4972
+            },
+            {
+                "id": 563,
+                "name": "lawrune",
+                "count": 1
+            },
+            {
+                "id": 556,
+                "name": "airrune",
+                "count": 3
+            },
+            {
+                "id": 555,
+                "name": "waterrune",
+                "count": 1
+            }
+        ],
+        "worn": [
+            {
+                "id": 1506,
+                "name": "gasmask",
+                "count": 1
+            },
+            {
+                "id": 1275,
+                "name": "rune_pickaxe",
+                "count": 1
+            },
+            {
+                "id": 1121,
+                "name": "mithril_platebody",
+                "count": 1
+            },
+            {
+                "id": 4156,
+                "name": "slayer_mirror_shield",
+                "count": 1
+            },
+            {
+                "id": 1071,
+                "name": "mithril_platelegs",
+                "count": 1
+            }
+        ],
+        "bank": [
+            {
+                "id": 1205,
+                "name": "bronze_dagger",
+                "count": 1
+            },
+            {
+                "id": 841,
+                "name": "shortbow",
+                "count": 2
+            },
+            {
+                "id": 882,
+                "name": "bronze_arrow",
+                "count": 25
+            },
+            {
+                "id": 558,
+                "name": "mindrune",
+                "count": 62
+            },
+            {
+                "id": 557,
+                "name": "earthrune",
+                "count": 125
+            },
+            {
+                "id": 559,
+                "name": "bodyrune",
+                "count": 50
+            },
+            {
+                "id": 303,
+                "name": "net",
+                "count": 1
+            },
+            {
+                "id": 1277,
+                "name": "bronze_sword",
+                "count": 1
+            },
+            {
+                "id": 323,
+                "name": "burntfish1",
+                "count": 4
+            },
+            {
+                "id": 315,
+                "name": "shrimp",
+                "count": 12
+            },
+            {
+                "id": 321,
+                "name": "raw_anchovies",
+                "count": 5
+            },
+            {
+                "id": 333,
+                "name": "trout",
+                "count": 21
+            },
+            {
+                "id": 314,
+                "name": "feather",
+                "count": 146
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 44
+            },
+            {
+                "id": 361,
+                "name": "tuna",
+                "count": 159
+            },
+            {
+                "id": 359,
+                "name": "raw_tuna",
+                "count": 72
+            },
+            {
+                "id": 371,
+                "name": "raw_swordfish",
+                "count": 26
+            },
+            {
+                "id": 311,
+                "name": "harpoon",
+                "count": 1
+            },
+            {
+                "id": 1436,
+                "name": "blankrune",
+                "count": 22
+            },
+            {
+                "id": 1931,
+                "name": "pot_empty",
+                "count": 2
+            },
+            {
+                "id": 1777,
+                "name": "bow_string",
+                "count": 1885
+            },
+            {
+                "id": 1779,
+                "name": "flax",
+                "count": 29
+            },
+            {
+                "id": 1325,
+                "name": "steel_scimitar",
+                "count": 1
+            },
+            {
+                "id": 1171,
+                "name": "wooden_shield",
+                "count": 1
+            },
+            {
+                "id": 294,
+                "name": "glarials_pebble_waterfall_quest",
+                "count": 1
+            },
+            {
+                "id": 292,
+                "name": "baxtorian_book_waterfall_quest",
+                "count": 1
+            },
+            {
+                "id": 297,
+                "name": "glarials_urn_empty_waterfall_quest",
+                "count": 1
+            },
+            {
+                "id": 1601,
+                "name": "diamond",
+                "count": 1
+            },
+            {
+                "id": 2357,
+                "name": "gold_bar",
+                "count": 2
+            },
+            {
+                "id": 299,
+                "name": "mithril_seed",
+                "count": 40
+            },
+            {
+                "id": 954,
+                "name": "rope",
+                "count": 19
+            },
+            {
+                "id": 298,
+                "name": "baxtorian_key_waterfall_quest",
+                "count": 1
+            },
+            {
+                "id": 1521,
+                "name": "oak_logs",
+                "count": 7
+            },
+            {
+                "id": 1519,
+                "name": "willow_logs",
+                "count": 17
+            },
+            {
+                "id": 2349,
+                "name": "bronze_bar",
+                "count": 18
+            },
+            {
+                "id": 2351,
+                "name": "iron_bar",
+                "count": 3
+            },
+            {
+                "id": 1733,
+                "name": "needle",
+                "count": 1
+            },
+            {
+                "id": 2888,
+                "name": "elemental_workshop_lava_bowl",
+                "count": 1
+            },
+            {
+                "id": 2890,
+                "name": "elemental_shield",
+                "count": 1
+            },
+            {
+                "id": 1935,
+                "name": "jug_empty",
+                "count": 1
+            },
+            {
+                "id": 2886,
+                "name": "elemental_workshop_shield_book",
+                "count": 1
+            },
+            {
+                "id": 2887,
+                "name": "elemental_workshop_key",
+                "count": 1
+            },
+            {
+                "id": 32,
+                "name": "lit_black_candle",
+                "count": 1
+            },
+            {
+                "id": 590,
+                "name": "tinderbox",
+                "count": 1
+            },
+            {
+                "id": 28,
+                "name": "insect_repellent",
+                "count": 1
+            },
+            {
+                "id": 1329,
+                "name": "mithril_scimitar",
+                "count": 1
+            },
+            {
+                "id": 15,
+                "name": "holy_table_napkin",
+                "count": 1
+            },
+            {
+                "id": 16,
+                "name": "magic_whistle",
+                "count": 1
+            },
+            {
+                "id": 17,
+                "name": "grail_bell",
+                "count": 1
+            },
+            {
+                "id": 35,
+                "name": "excalibur",
+                "count": 1
+            },
+            {
+                "id": 560,
+                "name": "deathrune",
+                "count": 33
+            },
+            {
+                "id": 1381,
+                "name": "staff_of_air",
+                "count": 1
+            },
+            {
+                "id": 52,
+                "name": "arrow_shaft",
+                "count": 1275
+            },
+            {
+                "id": 1353,
+                "name": "steel_axe",
+                "count": 2
+            },
+            {
+                "id": 1623,
+                "name": "uncut_sapphire",
+                "count": 1
+            },
+            {
+                "id": 383,
+                "name": "raw_shark",
+                "count": 1
+            },
+            {
+                "id": 1515,
+                "name": "yew_logs",
+                "count": 3
+            },
+            {
+                "id": 946,
+                "name": "knife",
+                "count": 2
+            },
+            {
+                "id": 1357,
+                "name": "adamant_axe",
+                "count": 1
+            },
+            {
+                "id": 1265,
+                "name": "bronze_pickaxe",
+                "count": 1
+            },
+            {
+                "id": 2976,
+                "name": "sickle_mould",
+                "count": 1
+            },
+            {
+                "id": 2966,
+                "name": "mirror",
+                "count": 1
+            },
+            {
+                "id": 2952,
+                "name": "dagger_wolfbane",
+                "count": 1
+            },
+            {
+                "id": 2327,
+                "name": "meat_pie",
+                "count": 3
+            },
+            {
+                "id": 2323,
+                "name": "apple_pie",
+                "count": 2
+            },
+            {
+                "id": 884,
+                "name": "iron_arrow",
+                "count": 380
+            },
+            {
+                "id": 201,
+                "name": "unidentified_marentill",
+                "count": 19
+            },
+            {
+                "id": 207,
+                "name": "unidentified_ranarr",
+                "count": 6
+            },
+            {
+                "id": 205,
+                "name": "unidentified_harralander",
+                "count": 9
+            },
+            {
+                "id": 199,
+                "name": "unidentified_guam",
+                "count": 18
+            },
+            {
+                "id": 203,
+                "name": "unidentified_tarromin",
+                "count": 6
+            },
+            {
+                "id": 215,
+                "name": "unidentified_cadantine",
+                "count": 2
+            },
+            {
+                "id": 209,
+                "name": "unidentified_irit",
+                "count": 2
+            },
+            {
+                "id": 2958,
+                "name": "druid_pouch",
+                "count": 5
+            },
+            {
+                "id": 2963,
+                "name": "silver_sickle_blessed",
+                "count": 1
+            },
+            {
+                "id": 552,
+                "name": "amulet_of_ghostspeak",
+                "count": 1
+            },
+            {
+                "id": 861,
+                "name": "magic_shortbow",
+                "count": 1
+            },
+            {
+                "id": 440,
+                "name": "iron_ore",
+                "count": 128
+            },
+            {
+                "id": 2347,
+                "name": "hammer",
+                "count": 1
+            },
+            {
+                "id": 561,
+                "name": "naturerune",
+                "count": 150
+            },
+            {
+                "id": 1854,
+                "name": "shantay_pass",
+                "count": 20
+            },
+            {
+                "id": 1387,
+                "name": "staff_of_fire",
+                "count": 1
+            },
+            {
+                "id": 213,
+                "name": "unidentified_kwuarm",
+                "count": 2
+            },
+            {
+                "id": 565,
+                "name": "bloodrune",
+                "count": 10
+            },
+            {
+                "id": 239,
+                "name": "white_berries",
+                "count": 3
+            },
+            {
+                "id": 225,
+                "name": "limpwurt_root",
+                "count": 1
+            },
+            {
+                "id": 2485,
+                "name": "unidentified_lantadyme",
+                "count": 1
+            },
+            {
+                "id": 235,
+                "name": "unicorn_horn_dust",
+                "count": 1
+            },
+            {
+                "id": 772,
+                "name": "dramen_staff",
+                "count": 1
+            },
+            {
+                "id": 1591,
+                "name": "jail_key",
+                "count": 1
+            },
+            {
+                "id": 1590,
+                "name": "dusty_key",
+                "count": 1
+            },
+            {
+                "id": 4158,
+                "name": "slayer_leafbladed_spear",
+                "count": 1
+            },
+            {
+                "id": 562,
+                "name": "chaosrune",
+                "count": 120
+            },
+            {
+                "id": 1351,
+                "name": "bronze_axe",
+                "count": 1
+            },
+            {
+                "id": 554,
+                "name": "firerune",
+                "count": 570
+            },
+            {
+                "id": 4155,
+                "name": "slayer_gem",
+                "count": 2
+            },
+            {
+                "id": 1161,
+                "name": "adamant_full_helm",
+                "count": 1
+            },
+            {
+                "id": 995,
+                "name": "coins",
+                "count": 13245
+            },
+            {
+                "id": 1925,
+                "name": "bucket_empty",
+                "count": 4
+            },
+            {
+                "id": 952,
+                "name": "spade",
+                "count": 1
+            },
+            {
+                "id": 1305,
+                "name": "dragon_longsword",
+                "count": 1
+            },
+            {
+                "id": 1446,
+                "name": "body_talisman",
+                "count": 1
+            },
+            {
+                "id": 555,
+                "name": "waterrune",
+                "count": 184
+            },
+            {
+                "id": 556,
+                "name": "airrune",
+                "count": 567
+            },
+            {
+                "id": 563,
+                "name": "lawrune",
+                "count": 121
+            },
+            {
+                "id": 309,
+                "name": "fly_fishing_rod",
+                "count": 1
+            }
+        ],
+        "varps": {
+            "4": -1,
+            "5": 10,
+            "9": -1,
+            "13": -1,
+            "14": 7,
+            "16": 45518153,
+            "20": 1939810231,
+            "21": -1631585923,
+            "22": 903855862,
+            "23": -1929957764,
+            "24": -2145387843,
+            "25": -235385301,
+            "28": -1,
+            "59": -1,
+            "63": 6,
+            "64": 43977978,
+            "65": 10,
+            "66": 524286,
+            "80": 4,
+            "101": 29,
+            "107": 5,
+            "122": 7,
+            "134": 140162,
+            "147": 6,
+            "152": 1,
+            "165": 30,
+            "166": 2,
+            "168": 2,
+            "169": 2,
+            "175": 12,
+            "181": -1,
+            "192": 2,
+            "209": -1,
+            "264": 6,
+            "266": 2,
+            "275": -1,
+            "277": -1,
+            "281": 1000,
+            "298": 226,
+            "299": 1073918,
+            "300": 1000,
+            "302": 61,
+            "303": 4,
+            "307": 110,
+            "308": 3,
+            "311": 2304,
+            "314": 80,
+            "315": 8,
+            "346": -1610597741,
+            "367": -1,
+            "394": 11,
+            "395": 31
+        },
+        "ironman": {
+            "eligible": true,
+            "reason": "none"
+        }
+    }
+}

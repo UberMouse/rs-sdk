@@ -1,0 +1,85 @@
+// The library's `route-before-<leg>` saves: the account as the Iron Man route (conductor/routes/ironman.ts) brings it to a
+// leg, and what another save holds more than that. A leg measured on a richer account (its errands banked, a level the
+// route has not trained yet) measures less than the route will pay, so a figure names the save and its `--leg-diff`.
+import type { RouteDef } from '../../lib/route';
+import { QUESTS } from '../../lib/quests';
+import { beforeLabel } from './leg-saves';
+import { decodeSave, saveProgress } from './saves';
+import { itemTotals, questStage, viewOfSave } from './save-view';
+
+/** The library name of a leg's save. */
+export const legSaveName = (leg: string): string => `route-${beforeLabel(leg)}`;
+
+export interface LegDiff {
+    /** `Magic 90 (66 there)`. */
+    levels: string[];
+    /** Coins held and banked, over the leg's. */
+    coins: number;
+    /** Items held, worn or banked beyond the leg's count. */
+    items: string[];
+    /** Quests further on than the leg's save has them. */
+    quests: string[];
+}
+
+/** What `save` has more than `base`: levels, coins, items owned wherever they are, quest stages. */
+export function legDiff(save: Uint8Array, base: Uint8Array): LegDiff {
+    const [a, b] = [decodeSave(save), decodeSave(base)];
+    const levels = Object.entries(a.levels)
+        .filter(([skill, level]) => level > levelOf(b.levels, skill))
+        .map(([skill, level]) => `${skill} ${level} (${levelOf(b.levels, skill)} there)`);
+    const [mine, theirs] = [a, b].map(s => itemTotals(s.inventory, s.worn, s.bank)) as [
+        Map<string, number>,
+        Map<string, number>,
+    ];
+    const items = [...mine]
+        .filter(([name, n]) => name !== 'Coins' && n > (theirs.get(name) ?? 0))
+        .map(
+            ([name, n]) =>
+                `${n - (theirs.get(name) ?? 0)} ${name}${theirs.has(name) ? ` (${n} against ${theirs.get(name)})` : ''}`,
+        )
+        .sort((x, y) => x.replace(/^\d+ /, '').localeCompare(y.replace(/^\d+ /, '')));
+    const quests = Object.keys(QUESTS).flatMap(id => {
+        const [x, y] = [questStage(a.varps, id), questStage(b.varps, id)];
+        return x.stage > y.stage ? [`${QUESTS[id]!.name} ${x.progress}, stage ${x.stage} (${y.stage} there)`] : [];
+    });
+    return { levels, coins: Math.max(0, (mine.get('Coins') ?? 0) - (theirs.get('Coins') ?? 0)), items, quests };
+}
+
+const levelOf = (levels: Record<string, number>, skill: string) => levels[skill] ?? (skill === 'Hitpoints' ? 10 : 1);
+
+/** A diff as load.ts prints it: one line per kind, or that there is nothing. */
+export function legDiffLines(d: LegDiff, leg: string): string[] {
+    const lines = [
+        ...(d.levels.length ? [`levels: ${d.levels.join(', ')}`] : []),
+        ...(d.quests.length ? [`quests: ${d.quests.join('; ')}`] : []),
+        ...(d.coins ? [`coins: ${d.coins} more`] : []),
+        ...(d.items.length ? [`items: ${d.items.join(', ')}`] : []),
+    ];
+    return lines.length
+        ? [`more than ${legSaveName(leg)}, so a figure measured from it must say so:`, ...lines.map(l => `  ${l}`)]
+        : [`nothing more than ${legSaveName(leg)}`];
+}
+
+/** Ticks the account had played when the save was taken. */
+export const playedTicks = (bytes: Uint8Array): number => saveProgress(bytes).playtime;
+
+/**
+ * How a save sits in the route's order before `leg`: the legs before it the save has not done, and the legs from it on
+ * that it has. Both empty for a save the route itself would bring there.
+ */
+export function routeFit(route: RouteDef, leg: string, save: Uint8Array): { missing: string[]; ahead: string[] } {
+    const at = route.legs.findIndex(l => l.name === leg);
+    if (at < 0)
+        throw new Error(`no leg "${leg}" in route ${route.name}; legs: ${route.legs.map(l => l.name).join(', ')}`);
+    const view = viewOfSave(save);
+    const run = route.legs.map((l, i) => ({
+        name: l.name,
+        i,
+        skip: l.skip !== undefined,
+        met: !l.skip && !!l.until(view),
+    }));
+    return {
+        missing: run.filter(l => l.i < at && !l.skip && !l.met).map(l => l.name),
+        ahead: run.filter(l => l.i >= at && l.met).map(l => l.name),
+    };
+}
