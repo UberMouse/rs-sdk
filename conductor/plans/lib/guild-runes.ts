@@ -1,6 +1,6 @@
 // Runes from the Magic Guild store in Yanille (default stock), topped up to what is still wanted: a count held or banked
-// is never bought again. Each unit under full stock lifts the price by 1% of base, and the store restocks one rune in 300
-// ticks, so a caller spreads a big purchase over visits far apart (conductor/docs/route-joint.md).
+// is never bought again. Each unit under full stock lifts the price by 1% of base, and the store restocks a Law or Nature
+// rune in 300 ticks (an elemental one in 18), so a caller spreads a big purchase over visits far apart (conductor/docs/route-joint.md).
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
 import { bankAt, upTo } from '@conductor/plans/lib/phases';
@@ -16,6 +16,8 @@ export const runesShort = (v: PlanView, wants: Runes) =>
     Object.entries(wants).map(([item, count]) => ({ item, count: Math.max(0, count(v) - owned(v, item)) }));
 export const runesMet = (v: PlanView, wants: Runes) => runesShort(v, wants).every(r => r.count === 0);
 
+const inStore = (v: PlanView) => v.within({ ...GUILD_STORE, radius: 6 });
+
 /** A rune's cost in the objs (server/content skill_magic/configs/runes.obj). */
 const RUNE_COST: Record<string, number> = {
     'Nature rune': 20,
@@ -25,16 +27,14 @@ const RUNE_COST: Record<string, number> = {
     'Fire rune': 4,
     'Earth rune': 4,
 };
-/** Air runes the store is still short of by the Runecraft visit: the Slayer block's, one back in 300 ticks. */
-const RUNE_SOLD: Record<string, number> = { 'Air rune': 450 };
 /**
- * Coins for what `wants` is short of: each unit sold under full stock adds 1% of base, to six times base, counting the
- * ones of this visit already held as just bought (a restart in the store). Stock still down from runes since spent costs
- * more; the buy then ends the plan short.
+ * Coins for what `wants` is short of. Each unit sold under full stock adds 1% of base, to six times base, and a visit
+ * starts from a full store: by the next one the runes of the last have restocked. In the store, what is already held
+ * counts as just bought (a restart in the middle of the buy).
  */
 export const runesCost = (v: PlanView, wants: Runes) =>
     runesShort(v, wants).reduce((sum, { item, count }) => {
-        const sold = (RUNE_SOLD[item] ?? 0) + wants[item]!(v) - count;
+        const sold = inStore(v) ? wants[item]!(v) - count : 0;
         for (let n = 0; n < count; n++) sum += runePrice(RUNE_COST[item]!, sold + n);
         return sum;
     }, 0);
@@ -42,8 +42,6 @@ export const runesCost = (v: PlanView, wants: Runes) =>
 const known = (v: PlanView) => v.bank('Coins') !== undefined;
 /** Coins still banked are all taken into the pack: the store's price climbs as it sells, so no sum is exact. */
 const coinsBanked = (v: PlanView) => (v.bank('Coins') ?? 0) > 0;
-
-const inStore = (v: PlanView) => v.within({ ...GUILD_STORE, radius: 6 });
 
 export function guildRunes(name: string, description: string, wants: Runes) {
     return definePlan({

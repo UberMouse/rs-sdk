@@ -160,7 +160,7 @@ describe('a leg stays met once a later leg has spent its stock', () => {
         for (const leg of ['guild-runes', 'iron-ore-khazard']) expect(met(leg, w, left)).toBe(true);
     });
     test('a restart in the Guild store does not go back to earn what the runes bought cost', () => {
-        const w = afterPart5();
+        const w = afterPart5().player({ at: { x: 2595, z: 3088, level: 1 } });
         const need = runecraftRunes(view(w));
         const elementals = { 'Water rune': need, 'Air rune': need };
         expect(met('rc-coins', w, { ...elementals, 'Law rune': 470, Coins: 90_000 })).toBe(true);

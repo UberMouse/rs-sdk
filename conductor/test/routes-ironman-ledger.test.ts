@@ -72,7 +72,7 @@ const nature = (visit: number) => visitCost('Nature rune', NATURE_VISITS, visit)
 const GUILD_ELEMENTALS = 3_900;
 /** c5time5: 700 Air, 150 Earth and 80 Water, 12,363. */
 const BLOCK_ELEMENTALS = 12_400;
-/** 675 Water, and 675 Air with the store still short of the block's: about. */
+/** 675 Water and 675 Air from a full store: about 22k, with margin. */
 const RC_ELEMENTALS = 27_000;
 
 type Stock = 'Coins' | 'Nature rune' | 'Law rune' | 'Bow string' | 'Coal';
@@ -175,6 +175,18 @@ describe('the Iron Man route ledger', () => {
                         cheaper.push(`${n} from visit ${from} to ${to}`);
                 }
         expect(cheaper).toEqual([]);
+    });
+
+    // the yews' coins cover them: what is left of earlier visits' runes has restocked in the store
+    test('the Runecraft coin leg is skipped with the ledger coins and the runes left over', () => {
+        const before = world()
+            .skill('Runecraft', 1, 0)
+            .inv('Coins', 98_000)
+            .inv('Law rune', 200)
+            .inv('Water rune', 250)
+            .build();
+        const leg = route.legs.find(l => l.name === 'rc-coins')!;
+        expect(leg.until(routeView(before, new Map()))).toBe(true);
     });
 
     test('the elemental runes the Guild visit buys are the ones priced', () =>

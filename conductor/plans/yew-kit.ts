@@ -105,8 +105,8 @@ export default definePlan({
             { spell: 'camelot' },
             {
                 name: 'to-camelot',
-                // without the runes (a run cut off in the middle of the buy) the store comes first
-                when: v => bar(v) && naturesBought(v) && canTeleport(v) && !v.within(SEERS),
+                // the store is finished first, and without the runes (a run cut off in the middle of the buy) it comes first
+                when: v => bar(v) && naturesBought(v) && lawsBought(v) && canTeleport(v) && !v.within(SEERS),
                 ...F(2),
             },
         ),
