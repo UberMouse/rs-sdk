@@ -759,6 +759,23 @@ describe('interact: an item used on an NPC', () => {
         expect(r.driver.ticksElapsed).toBeLessThan(12);
     });
 
+    test('a bite the server ignored so soon after the last is taken again at once', async () => {
+        let n = 0;
+        const r = await simulate(interact, {
+            params: { target: 'item', name: '^Swordfish$', option: '^Eat$' },
+            timeline: world()
+                .inv('Swordfish', 8, { id: 373, options: [{ text: 'Eat', opIndex: 1 }] })
+                .series(60),
+            react: a =>
+                a.type === 'useInventoryItem' && ++n === 2
+                    ? s => ({ ...s, inventory: s.inventory.slice(1) })
+                    : undefined,
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.sends).toHaveLength(2);
+        expect(r.driver.ticksElapsed).toBeLessThan(10);
+    });
+
     test('a discarded op is retried on another cow', async () => {
         const sent: BotAction[] = [];
         let n = 0;
