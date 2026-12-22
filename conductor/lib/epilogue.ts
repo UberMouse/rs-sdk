@@ -174,6 +174,26 @@ export interface Leave {
     loggingOut?(): void;
     /** Whether the client has left the game, when the state no longer says (the lite client just stops). */
     gone?(): boolean;
+    /** The run holds its dialog open for a next one (`TaskResult.holdsDialog`): left so while the bot is left alone. */
+    holdsDialog?: boolean;
+}
+
+/** Ticks a held dialog is watched for a hit before it is left open: longer than an NPC's slowest swing. */
+export const HELD_DIALOG_WATCH_TICKS = 8;
+
+/**
+ * Whether the held dialog may be left as it is: still open after HELD_DIALOG_WATCH_TICKS with no new hit, no poison and
+ * nothing that would attack the bot there. The fight that opened it still reads as one (Sir Mordred faces the bot and
+ * the combat timer runs), and every eat, walk or click would close it.
+ */
+function* leftAlone(ctx: ActionContext, leave: Leave, poisonSeen: number | null): Op<boolean> {
+    const hitAt = ctx.state().player?.combat.lastDamageTick;
+    const troubled = (s: BotWorldState) =>
+        !s.dialog.isOpen ||
+        s.player?.combat.lastDamageTick !== hitAt ||
+        isPoisoned(s, poisonSeen) ||
+        !!leave.exposed(s);
+    return !troubled((yield* wait('held dialog', troubled, HELD_DIALOG_WATCH_TICKS)).state);
 }
 
 export interface Epilogue {
@@ -210,7 +230,7 @@ export const endangered = (s: BotWorldState): boolean => isAttacked(s) || ownFig
  * or answer the dialog the task chose to stop on, and the next phase is the one that answers it. The cost: a bot still
  * under attack or poisoned gets no help after the hold; the engine holds only above its HP floor, checked once at the
  * run's end. A bot with nothing to take it over (`leaving`) is looked after even so: safety outranks the dialog, and in a
- * safe spot the epilogue touches nothing.
+ * safe spot the epilogue touches nothing, and it leaves the dialog open while nothing hits the bot (`Leave.holdsDialog`).
  */
 export const needsEpilogue = (r: Pick<TaskResult, 'status' | 'reason' | 'holdsDialog'>, leaving = false): boolean =>
     (leaving || !r.holdsDialog) && !CLIENT_GONE.test(r.reason);
@@ -379,6 +399,10 @@ export function* epilogue(
             inCombat: first.player.combat.inCombat,
             ticks: 0,
         };
+    }
+    if (leave?.holdsDialog && (yield* leftAlone(ctx, leave, poisonSeen))) {
+        yield* log('epilogue: skipped: nothing hits the bot, so the dialog held for the next phase is left open');
+        return null;
     }
     if (!endangered(first) && !isPoisoned(first, poisonSeen) && !exposed(first)) return null;
     // Set once an antipoison is drunk here, whatever the messages show yet.

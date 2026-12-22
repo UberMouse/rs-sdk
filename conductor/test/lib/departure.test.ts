@@ -303,6 +303,44 @@ describe('leaving a bot', () => {
         expect(needsEpilogue(held)).toBe(false);
         expect(needsEpilogue(held, true)).toBe(true);
     });
+
+    /** Just after Sir Mordred's scripted death: Morgan's choice open, Mordred still facing the bot, the timer running. */
+    const morgan = world()
+        .player({ at: AT, hp: 30, maxHp: 40, inCombat: true, lastDamageTick: 0 })
+        .npcBeside('Sir Mordred', { index: 5, options: ['Attack'], attacking: true })
+        .dialog({ options: ['Tell me how to untrap Merlin and I might.', 'No. He deserves to die.', 'Ok then.'] });
+
+    const heldRun = async (timeline: BotWorldState[], hunters: Hunters = peaceful) => {
+        const driver = new TimelineDriver(timeline, { react: walled() });
+        const epilogue = await runEpilogue(driver, {
+            leave: { exposed: s => exposedBy(s, [], hunters), holdsDialog: true },
+            pathfinder: straightPaths(),
+            walkWorld: noCrossings(),
+        });
+        return { epilogue, sends: driver.commands.filter(c => c.type === 'send') };
+    };
+
+    test('a held dialog is left open while nothing hits the bot, though the fight still reads as one', async () => {
+        const r = await heldRun(morgan.series(40));
+        expect(r.epilogue).toBeNull();
+        expect(r.sends).toEqual([]);
+    });
+
+    test.each([
+        [
+            'a hit lands',
+            morgan.series(40).map((s, i) => ({
+                ...s,
+                player: { ...s.player!, combat: { ...s.player!.combat, lastDamageTick: i < 4 ? 0 : s.tick } },
+            })),
+            peaceful,
+        ],
+        ['the spot is exposed', morgan.series(40), hostile],
+    ])('a held dialog gives way when %s', async (_name, timeline, hunters) => {
+        const r = await heldRun(timeline, hunters);
+        expect(r.epilogue).not.toBeNull();
+        expect(r.sends.length).toBeGreaterThan(0);
+    });
 });
 
 const damage = (tick: number, sourceIndex: number): CombatEvent => ({

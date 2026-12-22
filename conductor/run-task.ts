@@ -558,7 +558,12 @@ function withEpilogue(
                 ...(runStartTick !== null && { runStartTick }),
                 ...((signalPath || (result.status === 'done' && !leaving)) && { budgetTicks: SIGNAL_EPILOGUE_TICKS }),
                 ...(leaving && {
-                    leave: { exposed: s => exposedBy(s, safe.attacks?.()), loggingOut, gone: () => gone },
+                    leave: {
+                        exposed: s => exposedBy(s, safe.attacks?.()),
+                        loggingOut,
+                        gone: () => gone,
+                        holdsDialog: result.holdsDialog,
+                    },
                 }),
             });
             if (!epilogue) return result;

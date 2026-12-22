@@ -233,7 +233,7 @@ describe('prayerFlickGuard', () => {
                 yield* ticks(10);
             })(),
         );
-        started(take);
+        started(take, before);
         const flickOnly = ['Protect from Melee flick off', 'Protect from Melee flick on'];
         expect(fire(g, at(fighting(7, [MELEE]), true))).toEqual([...flickOnly, 'take 526']);
         expect(fire(g, at(fighting(11, [MELEE]), false))).toEqual(flickOnly);
@@ -260,7 +260,9 @@ describe('prayerFlickGuard', () => {
                 yield* ticks(10);
             })(),
         );
-        expect(started(take)).toEqual(first ? ['Protect from Melee flick off', 'Protect from Melee flick on'] : []);
+        expect(started(take, fighting(tick, [MELEE]))).toEqual(
+            first ? ['Protect from Melee flick off', 'Protect from Melee flick on'] : [],
+        );
         // The flick holds while the take is on.
         const from = first ? tick : flicked;
         expect(g.when(fighting(from + FLICK_HOLD_TICKS - 1, [MELEE]), run)).toBe(false);
@@ -310,11 +312,13 @@ describe('flickInFlight', () => {
     });
 });
 
-/** Runs a `withRetake` op up to its take's first wait, returning what it sent before it. */
-function started(op: Op<void>): string[] {
+/** Runs a `withRetake` op started on `s` up to its take's wait, returning what it sent before it. */
+function started(op: Op<void>, s: ReturnType<typeof fighting>): string[] {
     const sent: string[] = [];
-    for (let r = op.next(); !r.done; r = op.next({ success: true, message: 'ok' })) {
-        if (r.value.type === 'wait') break;
+    const reply = { success: true, message: 'ok', kind: 'timeout', state: s };
+    for (let r = op.next(); !r.done; r = op.next(reply)) {
+        // The flick reads the tick its clicks left on (`ticks(0)`); the take's own wait is longer.
+        if (r.value.type === 'wait' && r.value.ticks > 0) break;
         if (r.value.type === 'send') sent.push(r.value.action.reason);
     }
     return sent;
