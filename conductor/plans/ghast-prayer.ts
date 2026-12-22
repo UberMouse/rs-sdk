@@ -21,9 +21,10 @@ export const MAGIC_BOW = 'Magic shortbow';
 export const STARTER_BOW = 'Shortbow';
 /** Stands for whichever Dragon longsword or dagger the account has (`weaponOf`). */
 export const SWORD = MELEE_WEAPON.name;
-/** A Shortbow fires no better than Iron; the Magic shortbow takes Steel (Lowe's sells it), and Iron once Steel is gone. */
+export const BRONZE = 'Bronze arrow';
 export const IRON = 'Iron arrow';
 export const STEEL = 'Steel arrow';
+export const MITHRIL = 'Mithril arrow';
 
 interface Loadout {
     /** The hunt phase and the bank phase made with this gear. */
@@ -32,34 +33,48 @@ interface Loadout {
     /** It is the gear below this Ranged level. */
     below: number;
     weapon: string;
-    ammo?: { name: string; take: number };
+    ammo?: string;
     /** Passed over once none of its ammo is held and the bank is known to have none. */
     whileStocked?: boolean;
 }
+/** A bow's loadouts, its arrows in the order they are shot: each while it lasts, the last one named when all are gone. */
+const bow = (below: number, weapon: string, arrows: [ammo: string, hunt: string, bank: string][]): Loadout[] =>
+    arrows.map(([ammo, hunt, bank], i) => ({
+        hunt,
+        bank,
+        below,
+        weapon,
+        ammo,
+        whileStocked: i < arrows.length - 1,
+    }));
 const LOADOUTS: Loadout[] = [
-    { hunt: 'hunt-starter', bank: 'bank-shortbow', below: 50, weapon: STARTER_BOW, ammo: { name: IRON, take: 1000 } },
-    {
-        hunt: 'hunt-bow',
-        bank: 'bank-magic',
-        below: 99,
-        weapon: MAGIC_BOW,
-        ammo: { name: STEEL, take: 5000 },
-        whileStocked: true,
-    },
-    { hunt: 'hunt-bow-iron', bank: 'bank-magic-iron', below: 99, weapon: MAGIC_BOW, ammo: { name: IRON, take: 5000 } },
+    // a Shortbow fires no better than Iron
+    ...bow(50, STARTER_BOW, [
+        [IRON, 'hunt-starter', 'bank-shortbow'],
+        [BRONZE, 'hunt-starter-bronze', 'bank-shortbow-bronze'],
+    ]),
+    // Steel is what Lowe sells
+    ...bow(99, MAGIC_BOW, [
+        [STEEL, 'hunt-bow', 'bank-magic'],
+        [MITHRIL, 'hunt-bow-mithril', 'bank-magic-mithril'],
+        [IRON, 'hunt-bow-iron', 'bank-magic-iron'],
+        [BRONZE, 'hunt-bow-bronze', 'bank-magic-bronze'],
+    ]),
     { hunt: 'hunt', bank: 'bank-dragon', below: Infinity, weapon: SWORD },
 ];
+/** Every arrow of the quiver's kind the bank has. */
+const ALL_ARROWS = 5000;
 
 const held = (v: PlanView, item: string) => v.held(exactName(item)) > 0;
 const weaponOf = (v: PlanView, l: Loadout) => (l.weapon === SWORD ? (dragonWeapon(v) ?? SWORD) : l.weapon);
-const itemsOf = (v: PlanView, l: Loadout) => (l.ammo ? [weaponOf(v, l), l.ammo.name] : [weaponOf(v, l)]);
+const itemsOf = (v: PlanView, l: Loadout) => (l.ammo ? [weaponOf(v, l), l.ammo] : [weaponOf(v, l)]);
 
 /** Held, or the bank may hold it: it has not been seen, or has some. */
 const stocked = (v: PlanView, item: string) => held(v, item) || v.bank(item) !== 0;
 
 /** What the kills are made with at the account's Ranged level. */
 export const gear = (v: PlanView): Loadout =>
-    LOADOUTS.find(l => v.level('Ranged') < l.below && (!l.whileStocked || stocked(v, l.ammo!.name)))!;
+    LOADOUTS.find(l => v.level('Ranged') < l.below && (!l.whileStocked || stocked(v, l.ammo!)))!;
 
 export const needsBank = (v: PlanView) =>
     herbsFillPack(v.state) ||
@@ -86,7 +101,7 @@ const hunt = (l: Loadout) =>
         ghasts,
         v =>
             l.ammo
-                ? { ...HUNT, skill: 'Ranged' as const, weapon: l.weapon, ammo: l.ammo.name }
+                ? { ...HUNT, skill: 'Ranged' as const, weapon: l.weapon, ammo: l.ammo }
                 : { ...HUNT, weapon: weaponOf(v, l) },
         {
             name: l.hunt,
@@ -108,14 +123,14 @@ const restock = (l: Loadout) =>
                 'Silver sickle(b)',
                 'Druid pouch',
                 ...(l.weapon === SWORD ? DRAGON_WEAPONS : [l.weapon]),
-                ...(l.ammo ? [l.ammo.name] : []),
+                ...(l.ammo ? [l.ammo] : []),
             ],
             take: [
                 ...FOODS.map(f => ({ ...upTo(f, FOOD_HELD), fillTo: { items: FOODS, count: FOOD_HELD } })),
                 ...(l.weapon === SWORD
                     ? takeDragonWeapon()
                     : [{ ...upTo(l.weapon, 1), fillTo: { items: [l.weapon], count: 1 } }]),
-                ...(l.ammo ? [upTo(l.ammo.name, l.ammo.take)] : []),
+                ...(l.ammo ? [upTo(l.ammo, ALL_ARROWS)] : []),
             ],
         },
         v => needsBank(v) && atBank(v) && gear(v) === l,
@@ -134,14 +149,14 @@ export const ghastPlan = (name: 'ghast-prayer' | 'ghast-ranged') =>
         rateSkill: name === RANGED_ONLY ? 'Ranged' : 'Prayer',
         description:
             name === RANGED_ONLY
-                ? 'Ranged to 99 on Mort Myre ghasts after Nature Spirit (with 750 Prayer XP a kill): a Shortbow and Iron arrows below 50, then a Magic shortbow and Steel arrows, Iron once Steel is gone; Attack 60 and Lost City done are needed from the start; Herbs banked and food (Shark, Swordfish or Tuna) taken at Canifis'
-                : 'Prayer from Mort Myre ghasts after Nature Spirit, by bow below Ranged 99 (training Ranged too: a Shortbow and Iron arrows below 50, then a Magic shortbow and Steel arrows, Iron once Steel is gone) and by Dragon longsword or dagger after; Attack 60 and Lost City done are needed from the start; Herbs banked and food (Shark, Swordfish or Tuna) taken at Canifis',
+                ? 'Ranged to 99 on Mort Myre ghasts after Nature Spirit (with 750 Prayer XP a kill): a Shortbow and Iron arrows below 50, then a Magic shortbow and Steel arrows, then Mithril, then Iron; Bronze once those are gone; Attack 60 and Lost City done are needed from the start; Herbs banked and food (Shark, Swordfish or Tuna) taken at Canifis'
+                : 'Prayer from Mort Myre ghasts after Nature Spirit, by bow below Ranged 99 (training Ranged too: a Shortbow and Iron arrows below 50, then a Magic shortbow and Steel arrows, then Mithril, then Iron; Bronze once those are gone) and by Dragon longsword or dagger after; Attack 60 and Lost City done are needed from the start; Herbs banked and food (Shark, Swordfish or Tuna) taken at Canifis',
         requires: {
             'Nature Spirit done': v => v.questDone('druidspirit'),
             'Lost City done': v => v.questDone('zanaris'),
             ...levelAtLeast('attack', 60),
             // Asked at the bank only, so a run out of arrows or food ends outside the swamp.
-            [`the gear of its Ranged level held or banked (${STARTER_BOW} and ${IRON} below 50, ${MAGIC_BOW} and ${STEEL} or ${IRON} below 99, then a Dragon longsword or dagger)`]:
+            [`the gear of its Ranged level held or banked (${STARTER_BOW} and ${IRON} or ${BRONZE} below 50, ${MAGIC_BOW} and ${STEEL}, ${MITHRIL}, ${IRON} or ${BRONZE} below 99, then a Dragon longsword or dagger; Lowe in Varrock sells arrows)`]:
                 v => !atBank(v) || itemsOf(v, gear(v)).every(i => stocked(v, i)),
             [`food held or banked (${FOODS.join(', ')})`]: v => !atBank(v) || FOODS.some(f => stocked(v, f)),
         },
@@ -152,10 +167,15 @@ export const ghastPlan = (name: 'ghast-prayer' | 'ghast-ranged') =>
             { item: new RegExp(`^(${FOODS.join('|')})$`, 'i'), count: FOOD_HELD, label: `fish (${FOODS.join(', ')})` },
             ...(name === RANGED_ONLY ? [] : [{ item: DRAGON_WEAPON, count: 1, label: 'Dragon longsword or dagger' }]),
             { item: MAGIC_BOW, count: 1 },
-            { item: new RegExp(`^(${STEEL}|${IRON})$`, 'i'), count: 600, label: `arrows (${STEEL} and ${IRON})` },
+            {
+                item: new RegExp(`^(${STEEL}|${MITHRIL}|${IRON})$`, 'i'),
+                count: 600,
+                label: `arrows (${STEEL}, ${MITHRIL} and ${IRON})`,
+            },
         ],
         // Not checked again on a restart that holds the bow and arrows, nor once Ranged is done.
-        needsUnless: v => v.level('Ranged') >= 99 || (held(v, MAGIC_BOW) && (held(v, STEEL) || held(v, IRON))),
+        needsUnless: v =>
+            v.level('Ranged') >= 99 || (held(v, MAGIC_BOW) && [STEEL, MITHRIL, IRON].some(a => held(v, a))),
         until: v => (name === RANGED_ONLY ? v.level('Ranged') >= 99 : v.level('Prayer') >= 99),
         phases: [
             walk('to-barrier', BARRIER.at, west, undefined, { met: DUNGEON_MET, tolerance: 2 }),
