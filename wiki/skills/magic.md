@@ -54,6 +54,7 @@ Equip a staff and select an elemental spell from the combat style menu to auto-c
 
 - Magic 43, 1 nature + 4 fire runes, 1,325 Magic XP per cast at 25x (`skill_magic/configs/magic_spells.dbrow:183-187`). Pays the bar's smelting Smithing XP with no failure roll (iron always succeeds, no Ring of Forging needed) and needs no furnace (`skill_magic/scripts/spells/superheat.rs2`). With 2+ coal held and Smithing 30+, iron ore superheats into steel. A worn Staff of fire replaces the 4 fire runes (`skill_magic/scripts/magic.rs2:53-67`); Zaff (Varrock, 3203,3433) sells it for 1,500 gp. [server data, unverified in game 2026-10-16]
 - Run in game: banked loop of 25 iron ore per trip (Varrock West bank to the Varrock West anvil) cast Superheat from 811 banked ore and took Magic 66 -> 99 and Smithing 87 -> 99 together (plan `superheat-banked-west`, 0.45 game hours). Measured 1,990,701 Magic XP and 1,301,714 Smithing XP per game hour. [v 2026-12-21 conductor4 local] A later run reached 99/99 in 3,636 ticks, about 678 casts, about 134 ticks per 25 casts. [v 2026-12-21 conductor5 local]
+- Superheating costs little ticks when it is cast on a run: a cast holds the player 3 ticks but keeps the path already clicked, so mining iron at Port Khazard with a rune pickaxe the cast on a run of 2 ticks or more to the next rock costs about 1 tick instead of 3 (plan `khazard-platebodies`, `tasks/mining.ts` `cast-on-the-way`). The click on the rock is dropped by the cast and is sent again after the hold. [v 2026-12-23 conductor4w5 local, 200 ms ticks]
 
 ## High Level Alchemy
 

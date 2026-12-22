@@ -369,6 +369,18 @@ export const METHODS: MethodDef[] = [
             end: 'drop',
         },
         plans: ['khazard-platebodies'],
+        measured: [
+            {
+                xpPerHour: { mining: 740_303, magic: 1_396_000, smithing: 793_182 },
+                level: { mining: 54, magic: 90, smithing: 87 },
+                tool: 'rune_pickaxe',
+                worn: ['staff_of_fire'],
+                bot: 'conductor4w5',
+                date: '2026-12-22',
+                hours: 0.69,
+                from: 'stats.ts conductor4w5 --methods, the run to Magic and Smithing 99; the staff is wielded in its first phases',
+            },
+        ],
         notes:
             'The floor model has no High Alchemy step and no casts on the walks: the plan alchs the platebodies on the ' +
             'run back (Magic XP and 336 coins each), so nothing is in fact dropped.',

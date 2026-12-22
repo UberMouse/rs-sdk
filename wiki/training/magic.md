@@ -7,7 +7,7 @@ Min is the level the whole method needs, every skill of it at that level togethe
 
 | Method | Where | Min | 10 | 20 | 30 | 40 | 50 | 60 | 70 | 80 | 90 | 99 | gp/hr | Binding | Measured |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| `iron-khazard-superheat-platebody-alch` | [Kandarin](../places/kandarin.md) `rock:kandarin:6` | 1.08M at 43 | - | - | - | - | 1.12M | 1.15M | 1.16M | 1.16M | 1.16M | 1.16M | 0 | player | - |
+| `iron-khazard-superheat-platebody-alch` | [Kandarin](../places/kandarin.md) `rock:kandarin:6` | 1.08M at 43 | - | - | - | - | 1.12M | 1.15M | 1.16M | 1.16M | 1.16M | 1.16M | 0 | player | 1.4M at 90 (116%) |
 | `iron-khazard-superheat-platebody-drop` | [Kandarin](../places/kandarin.md) `rock:kandarin:6` | 1.06M at 43 | - | - | - | - | 1.09M | 1.13M | 1.14M | 1.14M | 1.14M | 1.14M | 0 | player | 771k at 55 (70%) |
 | `iron-se-varrock-superheat-platebody-bank` | [Varrock East mine (Misthalin)](../places/varrock-east-mine.md) `rock:varrock-east-mine:0` | 886k at 43 | - | - | - | - | 907k | 932k | 938k | 938k | 938k | 938k | 79.4k | player | 596k at 55 (63%) |
 | `superheat-iron-varrock-east-platebody` | [Varrock East bank (Varrock)](../places/varrock-east-bank.md) `bank:varrock-east-bank:0` | 2.19M at 43 | - | - | - | - | 2.19M | 2.19M | 2.19M | 2.19M | 2.19M | 2.19M | 185k | player | 1.59M at 55 (72%) |
@@ -18,6 +18,7 @@ Min is the level the whole method needs, every skill of it at that level togethe
   - **Requires**: Reach: none. Levels: Mining 15, Magic 43, Smithing 33, each with the other skills at 99; every skill at once: 43. Tools: best pickaxe usable (wielded), Hammer.
   - **Sink**: superheat here, then smithing at [Yanille (Kandarin)](../places/yanille.md) `anvil:yanille:0`, then drop; legs 31 + 32 run ticks.
   - **Supplies/hr** at 99: 877 Nature rune, 3.51k Fire rune; 31.6k gp.
+  - **Measured**: 1.4M at 90 by conductor4w5 on 2026-12-22, with the Rune pickaxe, wearing Staff of fire.
 - `iron-khazard-superheat-platebody-drop`: Iron at Port Khazard, superheated at the rocks, smithed into platebodies and dropped. Plans: khazard-superheat. The plan carries the pickaxe and the nature runes and mines until full; the floor wields the pickaxe. Neither carries coal: iron with coal superheats to steel from Smithing 30.
   - **Requires**: Reach: none. Levels: Mining 15, Magic 43, Smithing 33, each with the other skills at 99; every skill at once: 43. Tools: best pickaxe usable (wielded), Hammer.
   - **Sink**: superheat here, then smithing at [Port Khazard (Kandarin)](../places/port-khazard.md) `anvil:port-khazard:0`, then drop; legs 34 + 33 run ticks.

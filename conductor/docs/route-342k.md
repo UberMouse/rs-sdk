@@ -48,7 +48,8 @@ This table replaces the M, T and R totals below for the Iron Man route (`conduct
 | ghasts to Ranged 99 | 8,690 | measured: c5time5, clean ticks |
 | entrana-buckets and entrana-glass, to 99, 76,250 of it from Nature Spirit | 11,600 | model: 679,700 XP after 310 strings and the workshop, at 64.7 a tick measured, and 1,100 of errand (200 more than after Lost City, by the walk planner); the end has never run |
 | **Part 6** | | |
-| pickaxe, natures, ore, superheat, platebodies | 10,371 | measured: c5time5 before-buy-pickaxe to part-6-done |
+| pickaxe and natures | 718 | measured: c5time5 before-buy-pickaxe to before-iron-ore-khazard |
+| magic-smithing-99, one bankless loop from the iron to alched platebodies | 6,228 | measured: conductor4w5 2026-12-22T21-15-43-593Z from c5time5's save; the three legs it replaces took 9,653 |
 | **Part 7** | | |
 | death-plateau, troll-stronghold, eadgars-ruse | 6,050 | model: c5time5's 9,107 less a ~2,100 Ranarr hunt that is being fixed and the 950 of the parrot, vial and grain |
 | dusty-key and pestle | 1,400 | model: estimate |
@@ -67,16 +68,16 @@ This table replaces the M, T and R totals below for the Iron Man route (`conduct
 | mining-99 | 0 | model: essence and part 6 ore reach 99 |
 | **In the route, not yet in the rows above** | | |
 | Serum 207, with the diary and the Ashes | -3,000 | model: HerbSerum, net of both |
-| **Total** | **257,532** | 124,621 measured, 132,911 modelled |
+| **Total** | **254,107** | 121,196 measured, 132,911 modelled |
 
 Planned and not in the route yet (modelled):
 
 | Change | Ticks |
 |---|---|
 | Herblore split round Slayer with Slayer's herbs (HerbOrder: 19,600 in all with the serum) | -883 |
-| **Total with these** | **256,649** |
+| **Total with these** | **253,224** |
 
-Against 342,000: 257,532 leaves 84,468 (25%) for failures and idle, 256,649 leaves 85,351 (25%). At conductor5's 11% overhead they are 285,900 and 284,900.
+Against 342,000: 254,107 leaves 87,893 (26%) for failures and idle, 253,224 leaves 88,776 (26%). At conductor5's 11% overhead they are 282,100 and 281,100.
 
 The total depends on:
 - `LITE_PUBLISH=tick-end` in the bot's `bot.env`: without it the knights make 11.9 coins a tick, not 17.3, about 5,000 ticks more.
