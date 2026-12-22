@@ -1,5 +1,8 @@
 import { describe, expect, test } from 'bun:test';
+import type { BotAction } from '../../../sdk/types';
+import type { Effect } from '../../core/drivers/timeline';
 import {
+    CLICKS_PER_TICK,
     converse,
     MAX_CLICKS,
     PAGE_STALL_LIMIT,
@@ -187,5 +190,64 @@ describe('startTalk', () => {
         const r = await runOp(duke.series(1), ctx => startTalk(ctx, npc));
         expect(r.result).toMatchObject({ ok: false, reason: 'timeout' });
         expect(r.driver.state().tick).toBe(TALK_OPEN_TICKS);
+    });
+});
+
+/** The server's side of the clicks: a continue only moves a continue page, so one sent too many does nothing. */
+const GO = ['Click here to continue'];
+function server(pages: Page[], words: (i: number) => string = i => `page ${i}`) {
+    let at = 0;
+    const read: number[] = [];
+    const show = (w: typeof base, i: number) => {
+        const p = pages[Math.min(i, pages.length - 1)] ?? null;
+        return w.dialog(p === null ? false : { text: words(i), options: p });
+    };
+    const react = (a: BotAction): Effect | undefined => {
+        if (a.type !== 'clickDialogOption') return undefined;
+        const p = pages[at];
+        const isContinue = p?.length === 1 && p[0] === GO[0];
+        if (!p || (a.ahead && !isContinue)) return undefined;
+        read.push(at++);
+        const i = at;
+        return s => show(world(s), i).build();
+    };
+    return { read, react, first: show(base, 0).series(3) };
+}
+const bursting = async (pages: Page[], choices: RegExp[], words?: (i: number) => string) => {
+    const sv = server(pages, words);
+    const progress = { answered: 0 };
+    const r = await runOp(sv.first, ctx => converse(ctx, choices, progress, true), { react: sv.react });
+    return { ...r, pressed: sv.read };
+};
+const ahead = (sends: BotAction[]) => sends.filter(a => a.type === 'clickDialogOption' && a.ahead).length;
+
+describe('converse with burst', () => {
+    test('a run of continue pages goes in one batch of five clicks', async () => {
+        const { result, sends, pressed } = await bursting([GO, GO, GO, GO, GO, GO, GO, null], []);
+        expect(result).toEqual({ ok: true, answered: 0 });
+        expect(pressed).toEqual([0, 1, 2, 3, 4, 5, 6]);
+        expect(sends.filter(a => a.type === 'clickDialogOption')).toHaveLength(2 * CLICKS_PER_TICK);
+    });
+    test('a choice is never pressed ahead: it is read off its page, and continues follow it', async () => {
+        const { result, pressed, sends } = await bursting([GO, GO, ['A', 'B'], GO, ['C', 'D'], null], [/^B/, /^C/]);
+        expect(result).toEqual({ ok: true, answered: 2 });
+        expect(pressed).toEqual([0, 1, 2, 3, 4]);
+        const choices = sends.filter(a => a.type === 'clickDialogOption' && a.reason === 'dialog choice');
+        expect(choices.map(a => a.type === 'clickDialogOption' && a.ahead)).toEqual([undefined, undefined]);
+    });
+    test('a choice nobody expected still stops the talk on its page', async () => {
+        const { result, pressed } = await bursting([GO, ['A', 'B'], null], []);
+        expect(result).toMatchObject({ ok: false, reason: 'unexpected-choice' });
+        expect(pressed).toEqual([0]);
+    });
+    test('a level-up box is clicked alone', async () => {
+        const { sends } = await bursting([GO, null], [], () => 'Congratulations, you just advanced an attack level.');
+        expect(ahead(sends)).toBe(0);
+    });
+    test('without burst nothing is sent ahead', async () => {
+        const sv = server([GO, GO, null]);
+        const r = await runOp(sv.first, ctx => converse(ctx, [], { answered: 0 }, false), { react: sv.react });
+        expect(ahead(r.sends)).toBe(0);
+        expect(sv.read).toEqual([0, 1]);
     });
 });

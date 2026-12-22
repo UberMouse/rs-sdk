@@ -5,8 +5,14 @@
 // that offers it (by its text, colour tags stripped), fails on a missing or unexpected option with the options
 // shown, and is done only when the dialog has closed after the last choice. The dialog guard leaves a choice
 // alone but clicks the continue pages, so a task running this op sets `allow: ['dialog']`.
-import type { BotWorldState, DialogState, NearbyNpc } from '../../sdk/types';
-import { log, type Op, send, wait } from '../core/op';
+// With `burst`, a continue page's click goes with more continues sent ahead of their pages, so a run of pages takes
+// one tick. The engine runs a dialogue script inside each click packet and reads 5 of them a tick from one player
+// (the rest wait for the next tick). A continue is refused while a choice is pending or while the script is not
+// paused (ResumePauseButtonHandler.ts), so one sent too many does nothing, and no choice is ever sent ahead: each is
+// read off its own page.
+import type { BotAction, BotWorldState, DialogState, NearbyNpc } from '../../sdk/types';
+import { log, type Op, send, sendAll, wait } from '../core/op';
+import { isLevelUp } from '../lib/interrupts';
 import { TICK_MS } from '../lib/util';
 import type { ActionContext, Failure } from './context';
 import { CANT_REACH, messageCursor, messageSince } from './messages';
@@ -26,6 +32,13 @@ export const REOPEN_GRACE_TICKS = 4;
 export const OPTION_APPEAR_TICKS = 2;
 /** Clicks that sit on one unchanged page before the conversation counts as stuck. */
 export const PAGE_STALL_LIMIT = 3;
+/** The click packets the engine reads from a player in one tick (ClientGameProtCategory.USER_EVENT). */
+export const CLICKS_PER_TICK = 5;
+/** Whether a conversation sends its continues ahead when its caller does not say. */
+export const BURST_DEFAULT: boolean = false;
+const CONTINUE_OPTION = /continue/i;
+/** A continue for the page the server has open once it has read the clicks before it; refused when there is none. */
+const CONTINUE_AHEAD: BotAction = { type: 'clickDialogOption', optionIndex: 0, ahead: true, reason: 'continue ahead' };
 /** Clicks one conversation may take; the longest quest conversation here is about 40 pages. */
 export const MAX_CLICKS = 120;
 /** The worst case of one click and its wait, in ticks. */
@@ -98,9 +111,15 @@ export function* startTalk(ctx: ActionContext, npc: NearbyNpc, option: RegExp = 
  * offered after the last was answered; both name the options. `closed-early` is the dialog closing with
  * choices left; `stuck` a page that did not move PAGE_STALL_LIMIT clicks in a row (or MAX_CLICKS in all).
  * `progress.answered` is the count of choices answered, updated at each click so a cancelled call can
- * be resumed on the dialog still open.
+ * be resumed on the dialog still open. With `burst` each click is followed in the same tick by continues up to
+ * CLICKS_PER_TICK in all (not on a level-up box); the pages passed that way are never seen.
  */
-export function* converse(ctx: ActionContext, choices: readonly RegExp[], progress: TalkProgress): Op<ConverseResult> {
+export function* converse(
+    ctx: ActionContext,
+    choices: readonly RegExp[],
+    progress: TalkProgress,
+    burst = BURST_DEFAULT,
+): Op<ConverseResult> {
     let s = ctx.state();
     let stalls = 0;
     let clicks = 0;
@@ -157,11 +176,15 @@ export function* converse(ctx: ActionContext, choices: readonly RegExp[], progre
         }
         const chose = d.options.length > 1;
         const page = pageOf(d);
-        const sent = yield* send({
+        const click: BotAction = {
             type: 'clickDialogOption',
             optionIndex: index,
             reason: chose ? 'dialog choice' : 'continue dialog',
-        });
+        };
+        const more = burst && !isLevelUp(s) && (chose || d.options.some(o => CONTINUE_OPTION.test(o.text)));
+        const sent = more
+            ? (yield* sendAll([click, ...Array.from({ length: CLICKS_PER_TICK - 1 }, () => CONTINUE_AHEAD)]))[0]!
+            : yield* send(click);
         if (!sent.success) return { ok: false, reason: 'send-failed', message: sent.message };
         clicks++;
         // Counted at once, before any wait: a cancel from here on finds the choice already made.

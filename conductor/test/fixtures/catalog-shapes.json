@@ -2140,6 +2140,9 @@
                 "default": false,
                 "type": "boolean"
             },
+            "burst": {
+                "type": "boolean"
+            },
             "amount": {
                 "type": "integer",
                 "minimum": 1,
