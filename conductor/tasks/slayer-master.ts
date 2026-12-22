@@ -233,7 +233,7 @@ export default defineTask({
     stepTimeoutMs: 480_000,
     silent: SILENT,
     // The gem is read where the bot stands, and the plan goes for food next. With a bank beside it, resting first would
-    // only delay that; anywhere else the bot rests before the food trip, which walks past whatever is in the way.
+    // only delay that; anywhere else the bot, out of combat, rests before the food trip, which walks past whatever is in the way.
     keepGoingWithoutFood: params => params.mode === 'check' && params.bankBeside,
     preflight(ctx) {
         const { master, mode } = ctx.params;

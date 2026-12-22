@@ -650,7 +650,7 @@ export default defineTask({
     // The cost: with any withdrawal or kit (food or not) and no food held the guard stands down in combat as well as out of it;
     // the bank has no flee, so an attacked trip carries on rather than failing 'no food'. Deposit-only trips keep the guard.
     // `toRead` stands it down the same way, or a restart beside a bank at low HP would rest out the whole regeneration
-    // first; a route sets it only with the bank in view, so no walk goes with it.
+    // first; a route sets it only with the bank in view, so at most the last few tiles are walked.
     keepGoingWithoutFood: params => params.toRead || params.withdraw.length > 0 || params.kit.length > 0,
 
     preflight(ctx) {

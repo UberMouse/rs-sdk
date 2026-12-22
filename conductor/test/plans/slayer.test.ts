@@ -256,6 +256,18 @@ describe('choosing the phase', () => {
         expect(chosen(vannaka, view({ gem: false, coins: 0, bankCoins: 500 }))).toBe('gem-coins');
     });
 
+    test('the gem check skips a rest at low HP only with a bank in view', () => {
+        const bare = view({});
+        const seeing = (w: ReturnType<typeof world>) => ({
+            ...bare,
+            state: { ...bare.state, nearbyLocs: w.build().nearbyLocs },
+        });
+        const away = seeing(world());
+        const beside = seeing(world().loc('Bank booth', 3100, 3490, { options: ['Bank'] }));
+        expect(paramsOf(vannaka, away)).toMatchObject({ mode: 'check', bankBeside: false });
+        expect(paramsOf(vannaka, beside)).toMatchObject({ mode: 'check', bankBeside: true });
+    });
+
     test('a task with a spot is fought with the params its spot and the view give', () => {
         const p = paramsOf(vannaka, view({ task: 'Hill Giants', levels: { Attack: 99 } }));
         expect(chosen(vannaka, view({ task: 'Hill Giants' }))).toBe('fight');
