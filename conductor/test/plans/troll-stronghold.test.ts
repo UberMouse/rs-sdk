@@ -98,18 +98,20 @@ describe('troll-stronghold markers', () => {
         expect(dad.until!(view({ ...IN_ARENA, messages: ["You don't need to fight him again."] }))).toBe(true);
     });
 
-    test('the journal is not read while the bot is in a fight', () => {
+    test('the journal is not read while the bot is attacked, and is read under a flag that only lingers', () => {
         const base = view({ x: 2850, z: 3560 });
-        const fighting = {
-            ...base,
-            state: {
-                ...base.state,
-                tick: 1,
-                player: { ...base.state.player, combat: { inCombat: true, lastDamageTick: 1 } },
-            },
-        };
+        const flagged = (lastDamageTick: number) =>
+            ({
+                ...base,
+                state: {
+                    ...base.state,
+                    tick: 100,
+                    player: { ...base.state.player, combat: { inCombat: true, lastDamageTick } },
+                },
+            }) as unknown as PlanView;
         expect(phase('journal-read').when!(base)).toBe(true);
-        expect(phase('journal-read').when!(fighting as PlanView)).toBe(false);
+        expect(phase('journal-read').when!(flagged(100))).toBe(false);
+        expect(phase('journal-read').when!(flagged(-1))).toBe(true);
     });
 
     // No settle phase waits the flag out: the runner disengages if the engine refuses the click (lib/plan/escape.ts).
@@ -117,11 +119,7 @@ describe('troll-stronghold markers', () => {
         const base = view({ x: 2839, z: 3689, journal: JOURNAL_EADGAR_ONLY });
         const flagged = {
             ...base,
-            state: {
-                ...base.state,
-                tick: 1,
-                player: { ...base.state.player, combat: { inCombat: true, lastDamageTick: 1 } },
-            },
+            state: { ...base.state, player: { ...base.state.player, combat: { inCombat: true } } },
         } as PlanView;
         expect(phase('stronghold-door').when!(flagged)).toBe(true);
         expect(plan.phases.map(p => p.name).filter(n => n.endsWith('-settle'))).toEqual([]);
@@ -150,6 +148,19 @@ describe('troll-stronghold markers', () => {
     });
 });
 
+describe('troll-stronghold prison door already unlocked', () => {
+    const UNLOCKED = 'I have found my way into the prison.';
+    const hall = { x: 2831, z: 10090, level: 2, prayer: true };
+
+    test('the Generals are not fought for a key that no longer drops, and the way down is taken without one', () => {
+        expect(phase('general').when!(view({ ...hall, journal: 'I beat the Troll Champion' }))).toBe(true);
+        const after = view({ ...hall, journal: UNLOCKED });
+        expect(phase('general').when!(after)).toBe(false);
+        expect(phase('to-generals').when!(view({ ...hall, x: 2838, journal: UNLOCKED }))).toBe(false);
+        expect(phase('stairs-down').when!(after)).toBe(true);
+    });
+});
+
 // The food floor: no talk to Denulth on a bank short of fish, and no block on a run already started.
 const noJournal = { text: () => null, age: () => null };
 const fed = (w: World, banked: Record<string, number> | null, after?: string) =>
@@ -165,7 +176,7 @@ const fed = (w: World, banked: Record<string, number> | null, after?: string) =>
             }),
         ),
     );
-const fresh = world().quests({});
+const fresh = world().quests({}).skill('Prayer', 99);
 
 describe('troll-stronghold food floor', () => {
     test('a short or empty fish bank ends the run before the talk, naming the food', () => {
@@ -183,7 +194,7 @@ describe('troll-stronghold food floor', () => {
     });
 
     test('a started run with its fish eaten carries on', () => {
-        const resumed = world().quests({ troll: 'started' });
+        const resumed = world().quests({ troll: 'started' }).skill('Prayer', 99);
         expect(fed(resumed, { Coins: 100 })).toBe(true);
         expect(fed(resumed, {}, 'supplies')).toBe(true);
     });

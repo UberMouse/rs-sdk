@@ -56,8 +56,8 @@ export const pathNorth = (
     }),
 ];
 
-/** South from the plateau to Burthorpe while `going`. `alsoRocks` adds places the walk to the rocks starts from. */
-export const pathSouth = (going: Cond, alsoRocks?: { if: Cond; skip: number }): Step[] => [
+/** South from the plateau to Burthorpe while `going`. */
+export const pathSouth = (going: Cond): Step[] => [
     go('to-burthorpe', { x: 2880, z: 3556 }, [going, surface, posX.lt(2878), posX.gt(2822), posZ.lt(3566)], {
         tol: 2,
         p: { waypoints: HUT_WAY.toReversed() },
@@ -89,14 +89,7 @@ export const pathSouth = (going: Cond, alsoRocks?: { if: Cond; skip: number }): 
     go(
         'to-rocks-back',
         { x: 2857, z: 3613 },
-        [
-            going,
-            surface,
-            any(
-                all(posX.lt(2870), posZ.ge(3614), any(posZ.lt(3628), all(climbed('rocks-south'), posZ.lt(3634)))),
-                ...(alsoRocks ? [alsoRocks.if] : []),
-            ),
-        ],
-        { tol: 1, ...(alsoRocks && { skip: alsoRocks.skip }) },
+        [going, surface, posX.lt(2870), posZ.ge(3614), any(posZ.lt(3628), all(climbed('rocks-south'), posZ.lt(3634)))],
+        { tol: 1 },
     ),
 ];

@@ -8,7 +8,8 @@
 //   (certificate) -> Dunstan (certificate + Iron bar + Climbing boots = Spiked boots) -> Tenzing (boots, 10 Bread,
 //   10 Trout) -> Secret way map -> walk the secret path north-east of the hut -> Denulth (map + Combination).
 // Start save: lib:death-plateau-start (Burthorpe, 5000 coins, 10 Bread, 10 Trout, 1 Iron bar, scimitar worn).
-// Restart-safe within reason: gates read held items, position and the dialog and message history, never run counts.
+// Restart-safe: progress is read from held items, position, the dialog and message history and the quest journal; run
+// counts only gate the shopping before the quest and the journal read.
 import { prayerActive, prayerIndex } from '@conductor/actions/prayer';
 import type { PlanView } from '@conductor/lib/plan';
 import {
@@ -128,6 +129,8 @@ const missiles = (v: PlanView) => prayerActive(v.state, prayerIndex(MISSILES) ??
 const prayerPoints = (v: PlanView) => v.state.skills.find(k => k.name === 'Prayer')?.level ?? 0;
 /** East of this on the secret path the Thrower Trolls are within a few tiles of their throwing range. */
 const EXPOSED_X = 2842;
+/** The path's waypoint (2836,3601): where the walk back leaves the exposed stretch. */
+const PATH_CLEAR = 6;
 
 // --- what the bank was short of, before the quest starts ---
 const supplied: Cond = v => v.quest(ID) === 'none' && v.runs('supplies') > 0;
@@ -302,31 +305,34 @@ export default questSteps(ID, {
         //     (2864..2871,3608..3615), and straight back. The troll camp (z<=3600, x 2851-2876) lies south of the path
         //     behind cliffs; a plain travel to the zone could route through it, so every leg has waypoints.
         op('stile-out', 'Stile', 'Climb-over', [2817, 3564, 1], [on, scouted, northSide, posZ.lt(3568)]),
-        // The path's east end passes the Thrower Trolls' reach: Protect from Missiles is on there only.
-        task('missiles-off', prayer, { off: [MISSILES] }, [northSide, posX.lt(EXPOSED_X), missiles]),
-        go('path-back-east', { x: EXPOSED_X - 1, z: 3604 }, [on, scouted, northSide, posX.ge(EXPOSED_X)], { tol: 1 }),
-        go('path-back', { x: 2817, z: 3566 }, [on, scouted, northSide, posX.lt(EXPOSED_X), posZ.ge(3568)], {
-            tol: 1,
-            p: { waypoints: SECRET_PATH.toReversed().slice(3) },
-        }),
-        go(
-            'path-near',
-            { x: EXPOSED_X, z: 3605 },
-            [on, 'Secret way map', not(scouted), northSide, posX.lt(EXPOSED_X)],
-            {
-                tol: 1,
-                p: { waypoints: SECRET_PATH.slice(1, -3) },
-            },
-        ),
+        // The path's east end passes the Thrower Trolls' reach: Protect from Missiles is on there only, both ways. Off
+        // and on are a tile apart, and each walk ends clear of that tile, so neither undoes the other.
         task('missiles-on', prayer, { on: [MISSILES] }, [
             on,
-            'Secret way map',
-            not(scouted),
+            any('Secret way map', scouted),
             northSide,
             posX.ge(EXPOSED_X - 1),
             not(missiles),
             v => v.level('Prayer') >= 40 && prayerPoints(v) > 0,
         ]),
+        task('missiles-off', prayer, { off: [MISSILES] }, [northSide, posX.lt(EXPOSED_X - 1), missiles]),
+        go('path-back-east', SECRET_PATH[PATH_CLEAR]!, [on, scouted, northSide, posX.ge(EXPOSED_X - 1)], {
+            tol: 1,
+            p: { waypoints: SECRET_PATH.toReversed().slice(1, -PATH_CLEAR - 1) },
+        }),
+        go('path-back', { x: 2817, z: 3566 }, [on, scouted, northSide, posX.lt(EXPOSED_X - 1), posZ.ge(3568)], {
+            tol: 1,
+            p: { waypoints: SECRET_PATH.toReversed().slice(-PATH_CLEAR - 1) },
+        }),
+        go(
+            'path-near',
+            { x: EXPOSED_X, z: 3605 },
+            [on, 'Secret way map', not(scouted), northSide, posX.lt(EXPOSED_X - 1)],
+            {
+                tol: 1,
+                p: { waypoints: SECRET_PATH.slice(1, -3) },
+            },
+        ),
         go(
             'path-forth',
             { x: 2865, z: 3609 },

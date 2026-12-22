@@ -3,7 +3,7 @@
 // the cell beside Godric's): Eadgar's Ruse starts from that, and the cave north of the ridge is closed to anyone who has not.
 import { fishHealing, fishPattern } from '@conductor/lib/food';
 import { prayerActive, prayerIndex } from '@conductor/actions/prayer';
-import { attackers } from '@conductor/lib/interrupts';
+import { attackers, isAttacked } from '@conductor/lib/interrupts';
 import { journalReadBlocker } from '@conductor/lib/journal-memory';
 import { phase, type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
@@ -71,7 +71,10 @@ const dadBeaten = any(
 const freedGodric = any(said(/Thank you, my friend/i), written(/rescued Godric/));
 const freedEadgar = any(said(/off back home/i), written(/Mad Eadgar/));
 const boots: Cond = v => v.held('Climbing boots') > 0;
-const noKeyYet = all('!Prison key', v => !v.state.groundItems.some(g => /^Prison key$/i.test(g.name)));
+// The prison door has been unlocked: it opens without the key from then on, and no General drops another.
+const unlocked = written(/found my way into the prison/);
+const noKeyYet = all('!Prison key', not(unlocked), v => !v.state.groundItems.some(g => /^Prison key$/i.test(g.name)));
+const wayDown = all(any('Prison key', unlocked), not(all(freedGodric, freedEadgar)));
 const food = inv(FOOD_ITEM);
 /** Fish the quest is not started without. */
 const START_FISH = 23;
@@ -104,6 +107,9 @@ const trollOnMe = (v: PlanView) =>
     v.state.nearbyNpcs.some(
         n => TROLL.test(n.name) && ((n.inCombat && n.distance <= 8) || (inCombat(v) && n.distance <= 2)),
     );
+// Waits (the journal, the eating) are held off by an attacker or a fresh hit, never by the bare combat flag: it stays up
+// well after a fight, and nothing else may be left to run.
+const underAttack: Cond = v => isAttacked(v.state);
 const generalOnMe: Cond = v =>
     v.state.nearbyNpcs.some(n => /^Troll General$/.test(n.name) && n.inCombat && n.distance <= 8);
 const FIGHT = { skill: 'Strength', allowMaxed: true, food: FOOD, eatBelow: 0.6, maxLevelGap: 30 } as const;
@@ -122,7 +128,10 @@ const wantJournal: Cond = v => {
     const age = v.journalAge(ID);
     // Dad's last words are lost when the dialog shuts on its own or a settle runs after the fight: the journal says it.
     const dadUnsure = arena(v) && v.runs('dad') > 0 && !dadBeaten(v);
-    return age === undefined || (age >= 1 && (dadUnsure || just('dad', 'dad-end', 'cell-godric', 'cell-eadgar')(v)));
+    return (
+        age === undefined ||
+        (age >= 1 && (dadUnsure || just('dad', 'dad-end', 'prison-door', 'cell-godric', 'cell-eadgar')(v)))
+    );
 };
 const prayerPoints = (v: PlanView) => v.state.skills.find(k => k.name === 'Prayer')?.level ?? 0;
 const pickpocket = (guard: string, x: number, z: number) =>
@@ -139,7 +148,11 @@ export default questSteps(ID, {
     name: 'troll-stronghold',
     description:
         'Troll Stronghold: Denulth, the secret path, the rocks, Dad, the stronghold, the keys, Godric, Dunstan.',
-    requires: { '23 fish healing 10 or more (Shark, Swordfish, Lobster, Tuna) to start': fedToStart },
+    requires: {
+        '23 fish healing 10 or more (Shark, Swordfish, Lobster, Tuna) to start': fedToStart,
+        // Protect from Melee for Dad and the Generals' hall: nothing in there is safe without it.
+        'Prayer 43': v => v.level('Prayer') >= 43,
+    },
     // The quest tab, the fights won, the keys and the place in the stronghold; the food and the arena retries are not progress.
     flags: {
         dad: dadBeaten,
@@ -154,7 +167,8 @@ export default questSteps(ID, {
         north: northSide,
         arena,
     },
-    // The weapon for the fights and the Climbing boots' price; the food is the supplies step's kit.
+    // The weapon for the fights and the Climbing boots' price; the food is left to the supplies step, which takes any mix
+    // of fish.
     bankNeeds: [{ item: 'Coins', count: 12 }, { item: 'Dragon longsword' }],
     needsUnless: v => v.quest(ID) !== 'none',
     steps: [
@@ -174,7 +188,7 @@ export default questSteps(ID, {
             'journal-read',
             journal,
             { quest: ID },
-            [on, v => journalReadBlocker(v.state) === null, not(any(inCombat, trollOnMe, generalOnMe)), wantJournal],
+            [on, v => journalReadBlocker(v.state) === null, not(any(underAttack, trollOnMe, generalOnMe)), wantJournal],
             { skip: 6 },
         ),
         task('prayer-off', prayer, { off: [MELEE] }, [v => v.floor <= 1, dungeon, ran('prayer-off').none]),
@@ -197,7 +211,7 @@ export default questSteps(ID, {
                     when: v =>
                         v.quest(ID) === 'started' &&
                         stronghold(v) &&
-                        !inCombat(v) &&
+                        !underAttack(v) &&
                         v.hp.current < Math.min(GENERAL_HP_FLOOR, v.hp.max) &&
                         food(v) > 0,
                     onFail: 'continue',
@@ -254,12 +268,12 @@ export default questSteps(ID, {
         op('stairs-prison', 'Stone Staircase', 'Climb-down', undefined, inBox(2848, Infinity, 10100, 10112, 1), {
             on: [2852, 10107],
         }),
-        op('prison-door', 'Prison Door', 'Unlock', undefined, [floor(1), posX.lt(2848), 'Prison key'], {
+        op('prison-door', 'Prison Door', 'Unlock', undefined, [floor(1), posX.lt(2848), wayDown], {
             on: [2848, 10107],
         }),
 
         // --- the Generals' hall ---
-        op('stairs-down', 'Stone Staircase', 'Climb-down', [2841, 10106, 2, 2], [floor(2), 'Prison key'], {
+        op('stairs-down', 'Stone Staircase', 'Climb-down', [2841, 10106, 2, 2], [floor(2), wayDown], {
             on: [2843, 10108],
             retry: 6,
         }),
@@ -289,10 +303,8 @@ export default questSteps(ID, {
                 { skip: 6 },
             ),
         ),
-        // The Generals stand in the hall's west: walk there under Protect from Melee (the first Enter click lands at its east end).
-        task('prayer-room', prayer, { on: [MELEE] }, [generals, posX.gt(2834), noKeyYet, ran('prayer-room').none], {
-            skip: true,
-        }),
+        // The Generals stand in the hall's west: `prayer-hall` has Protect from Melee on for the walk there (the first
+        // Enter click lands at its east end).
         go('to-generals', { x: 2831, z: 10088, level: 2 }, [generals, posX.gt(2834), noKeyYet], { tol: 3 }),
         // A General that is busy or between respawns (100 ticks) is waited for, not a failed plan.
         fight('general', 'Troll General', [2831, 10090, 12, 2], [generals, noKeyYet], {

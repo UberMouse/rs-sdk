@@ -7,6 +7,7 @@
 // through it to the cave: no way goes near a Thrower Troll. Down by Falador Teleport when the pack holds its runes,
 // else the same way back on foot.
 import { fishHealing, fishPattern } from '@conductor/lib/food';
+import { isAttacked } from '@conductor/lib/interrupts';
 import { journalReadBlocker } from '@conductor/lib/journal-memory';
 import { phase, type PlanView } from '@conductor/lib/plan';
 import {
@@ -21,7 +22,6 @@ import {
     floor,
     go,
     inBox,
-    inCombat,
     inv,
     just,
     mix,
@@ -54,8 +54,7 @@ import pick from '@conductor/tasks/pick';
 const ID = 'eadgar';
 const FOOD = fishHealing(10);
 const FOOD_ITEM = fishPattern(FOOD);
-// Under this many HP the bot eats before going on: no walk of the quest has cost more (a crossing past the throwers,
-// which no way here takes, cost up to 72 in the recordings).
+// Under this many HP the bot eats before going on: more than any walk on these routes costs.
 const HP_FLOOR = 70;
 const RUNES = ['Law rune', 'Air rune', 'Water rune'];
 const NO_THANKS = { ch: ['No thanks'] };
@@ -112,6 +111,9 @@ const mountain = all(
     not(all(posX.le(2822), posZ.lt(3612))),
 );
 const atSecretDoor = all(posX.le(2840), posZ.ge(3640));
+// An attacker or a fresh hit, never the bare combat flag: it stays up well after a fight (a walk in from the kitchen),
+// and a journal read that waits for it leaves the plan with nothing to run.
+const underAttack: Cond = v => isAttacked(v.state);
 const trollOnMe = (v: PlanView) =>
     v.state.nearbyNpcs.some(m => /^(Mountain|Thrower) Troll$/.test(m.name) && m.inCombat && m.distance <= 8);
 
@@ -193,7 +195,8 @@ const tale = story({ south, prison, kitchen, cave, plateau }, [
                 ],
             },
             {
-                // Each saves a walk when the bank holds it; the plan gets it itself otherwise.
+                // Each saves a walk when the bank holds it; the plan gets it itself otherwise, but for the Knife, which the
+                // chunks need when there is no parrot.
                 optionalItems: [
                     'Law rune',
                     'Air rune',
@@ -347,7 +350,7 @@ const tale = story({ south, prison, kitchen, cave, plateau }, [
         'plateau',
         task('burn', firemaking, { logs: 'Willow logs', area: { x: 2892, z: 3680, radius: 8 } }),
     ),
-    // A fire that burns out under the use is lit again (the burn beat is then not done).
+    // A fire that burns out under the use is lit again while a log is left (the burn beat is then not done).
     beat('dry', gotDried, 'plateau', use('dry', 'Troll thistle', 'Fire', undefined, { skip: 3 })),
     beat('grind', gotGround, undefined, mix('grind', 'Pestle and mortar', 'Dried thistle', 'Ground thistle')),
     // Tegid parts with his robe only once Eadgar has asked for it.
@@ -368,7 +371,8 @@ const tale = story({ south, prison, kitchen, cave, plateau }, [
         'drawers-open',
         any(past(100), key.some, ran('drawers-open').some),
         'kitchen',
-        op('drawers-open', 'Kitchen Drawers', 'Open', DRAWERS, { on: [2852, 10049, 1] }),
+        // A run started again while they are still open finds no Open: the search then goes ahead.
+        op('drawers-open', 'Kitchen Drawers', 'Open', DRAWERS, { on: [2852, 10049, 1], skip: 2 }),
     ),
     beat(
         'drawers-search',
@@ -409,7 +413,8 @@ const hasTele: Cond = v =>
     v.inv('Law rune') >= 1 &&
     v.inv('Water rune') >= 1 &&
     (v.inv('Air rune') >= 3 || v.worn('Staff of air') > 0);
-// The beats that move the quest's stage: the journal is read again after one of them.
+// The phases after which the quest's stage may have moved (a beat, the walk that opens the storeroom door, a dialog
+// answered): the journal is read again.
 const STAGE_BEATS = [
     'sanfew-start',
     'burntmeat-1',
@@ -431,12 +436,17 @@ export default questSteps(ID, {
     name: 'eadgars-ruse',
     description:
         "Eadgar's Ruse: Sanfew, Burntmeat, Eadgar, the parrot (Ardougne zoo) under the prison rack, the scarecrow items, the Troll potion, the Fake man, the storeroom key and goutweed, Sanfew.",
-    requires: { 'Herblore 31': v => v.level('Herblore') >= 31 },
+    requires: {
+        'Herblore 31': v => v.level('Herblore') >= 31,
+        // the thistle dries on a Willow fire
+        'Firemaking 30': v => v.level('Firemaking') >= 30,
+    },
     // The tools the tasks refuse to start without; the consumables come from the `supplies` beat, so a resumed run never
     // goes back to a bank for what the quest used up.
     kit: [{ item: 'Pestle and mortar' }, { item: 'Tinderbox' }],
     // No phase fetches these. The rest of what the supplies bank takes only saves a walk: an errand gets it otherwise.
-    bankNeeds: [{ item: 'Willow logs' }],
+    // two: one Eadgar takes, one is burnt
+    bankNeeds: [{ item: 'Willow logs', count: 2 }],
     needsUnless: v => v.questStarted(ID),
     progress: v => `${stageOf(v)}|${tale.next(v)}`,
     steps: [
@@ -446,7 +456,7 @@ export default questSteps(ID, {
             { quest: ID },
             [
                 v => v.questStarted(ID),
-                not(inCombat),
+                not(underAttack),
                 any(
                     v => v.journalAge(ID) === undefined,
                     all(v => (v.journalAge(ID) ?? 0) >= 1, just(...STAGE_BEATS)),
@@ -460,7 +470,7 @@ export default questSteps(ID, {
         raw(
             phase(eat, v => ({ food: FOOD.find(f => v.inv(f) > 0)!, to: Math.min(1, HP_FLOOR / v.hp.max) }), {
                 name: 'eat-up',
-                when: v => !inCombat(v) && v.hp.current < Math.min(HP_FLOOR, v.hp.max) && v.inv(FOOD_ITEM) > 0,
+                when: v => !underAttack(v) && v.hp.current < Math.min(HP_FLOOR, v.hp.max) && v.inv(FOOD_ITEM) > 0,
                 onFail: 'continue',
                 maxFails: 3,
             }),

@@ -89,6 +89,29 @@ describe('death-plateau secret path', () => {
         expect(active({ ...going, x: 2855, z: 3607, missiles: true })).not.toContain('missiles-off');
     });
 
+    test('a walk that stops on the edge of the stretch has a next step, and the prayer stays as it is', () => {
+        const edge = { ...going, x: 2841, z: 3604 };
+        expect(active({ ...edge, missiles: true })).toContain('path-forth');
+        expect(active({ ...edge, missiles: true })).not.toContain('missiles-off');
+        expect(active({ ...edge, missiles: true })).not.toContain('path-near');
+        const back = { x: 2842, z: 3605, messages: ['There are no trolls on the secret path.'] };
+        expect(active(back)).toContain('path-back-east');
+        expect(active({ ...back, x: 2836, z: 3601 })).not.toContain('path-back-east');
+        expect(active({ ...back, x: 2836, z: 3601 })).toContain('path-back');
+    });
+
+    test('a run started again on the way back prays before it passes the throwers', () => {
+        const o = { x: 2857, z: 3608, messages: ['There are no trolls on the secret path.'] };
+        const first = active(o).filter(n => n !== 'journal-read');
+        expect(first[0]).toBe('missiles-on');
+    });
+
+    test('supplies taken again after a restart only top up what is held', () => {
+        const bank = plan.phases.find(p => p.name === 'supplies')!;
+        const { withdraw } = bank.params as { withdraw: { upTo?: boolean; fillTo?: unknown }[] };
+        expect(withdraw.filter(w => !w.upTo || !w.fillTo)).toEqual([]);
+    });
+
     test('on the way back from the scout it leaves the throwers first, then takes the path home', () => {
         const o = { x: 2857, z: 3608, messages: ['There are no trolls on the secret path.'] };
         expect(active(o)).toContain('path-back-east');

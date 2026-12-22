@@ -3,6 +3,7 @@
 // ledger, the plan's default fails) to phases, built through the lib/phases.ts builders, so a step emits the phase its
 // builder call would. A stage condition is declared once on `stage(...)` or `ledger(...).at(...)` and ANDed, ahead of
 // the step's own `if`, into the `when` of every phase inside.
+import { isAttacked } from '@conductor/lib/interrupts';
 import { journalReadBlocker } from '@conductor/lib/journal-memory';
 import { type Phase, type PlanDef, phase, type PlanView, type Predicate } from '@conductor/lib/plan';
 import type { TaskDef } from '@conductor/lib/task';
@@ -674,7 +675,8 @@ export const readJournal = (id: string, begin: string): Step =>
             ran(JOURNAL_READ).lt(2),
             v => v.journalAge(id) === undefined,
             v => journalReadBlocker(v.state) === null,
-            not(view.inCombat),
+            // Not the bare combat flag: it stays up well after a fight, and nothing else may be left to run.
+            not(v => isAttacked(v.state)),
         ],
         { skip: 6 },
     );

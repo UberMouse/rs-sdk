@@ -118,6 +118,8 @@ const KNOWN_GAPS: Record<string, string> = {
     'buy-pickaxe: pack room for shop': 'the coins leg leaves coins and at most 24 fish',
     'buy-pestle: pack room for shop': 'troll-stronghold leaves coins, what is left of 23 fish, and boots worn',
     'plague-city: pack room for collect': 'plague-kit banks all but the coins and its kit',
+    // The walk models one log left of the woodcutting legs; c5time5 held 17. No leg chops for Eadgar's two.
+    'eadgars-ruse: bankNeeds 2 Willow logs': 'fm-wc-99 and fletch-99 leave their spare Willow logs banked',
 };
 
 describe('a fresh account is supplied for every leg of the route', async () => {

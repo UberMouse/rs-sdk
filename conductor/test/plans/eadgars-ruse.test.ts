@@ -13,6 +13,8 @@ interface Opts {
     held?: Record<string, number>;
     quest?: 'none' | 'started' | 'done';
     inCombat?: boolean;
+    /** A hit taken this tick. */
+    hit?: boolean;
     dialogOpen?: boolean;
     last?: { phase: string; status: string };
     fire?: boolean;
@@ -45,12 +47,12 @@ const view = (o: Opts): PlanView => {
         state: {
             equipment: [],
             inventory: Object.entries(held).map(([name, n], slot) => ({ slot, id: slot, name, count: n })),
-            tick: 1,
+            tick: 100,
             player: {
                 worldX: o.x,
                 worldZ: o.z,
                 level: o.level ?? 0,
-                combat: { inCombat: o.inCombat ?? false, lastDamageTick: o.inCombat ? 1 : -1 },
+                combat: { inCombat: o.inCombat ?? false, lastDamageTick: o.hit ? 100 : -1 },
             },
             recentDialogs: [],
             gameMessages: [],
@@ -100,7 +102,9 @@ describe('eadgars-ruse story stage', () => {
         expect(read.when!(view({ ...SOUTH, journal: J.started, journalAge: 6 }))).toBe(true);
         const after = { phase: 'eadgar-1', status: 'done' };
         expect(read.when!(view({ ...SOUTH, journal: J.started, journalAge: 1, last: after }))).toBe(true);
-        expect(read.when!(view({ ...SOUTH, journalAge: 2, inCombat: true }))).toBe(false);
+        expect(read.when!(view({ ...SOUTH, journalAge: 2, inCombat: true, hit: true }))).toBe(false);
+        // the flag outlasts the fight: with no attacker and no fresh hit it holds nothing back
+        expect(read.when!(view({ ...SOUTH, journalAge: 2, inCombat: true }))).toBe(true);
         expect(read.when!(view({ ...SOUTH, journalAge: 2, dialogOpen: true }))).toBe(false);
         expect(read.when!(view({ ...SOUTH, quest: 'none' }))).toBe(false);
     });
@@ -237,5 +241,26 @@ describe('eadgars-ruse errand faults', () => {
         expect(active(o)).toContain('burn');
         expect(active({ ...o, fire: true })).not.toContain('burn');
         expect(active({ ...o, fire: true })).toContain('dry');
+    });
+});
+
+describe('eadgars-ruse supplies after a restart', () => {
+    interface Supplies {
+        depositAllExcept: string[];
+        withdraw: { item: string; upTo?: boolean; fillTo?: unknown }[];
+    }
+    const params = () => {
+        const p = phase('supplies').params;
+        return (typeof p === 'function' ? p(view(SOUTH)) : p) as Supplies;
+    };
+
+    test('every take only tops up what is held', () => {
+        expect(params().withdraw.filter(w => !w.upTo || !w.fillTo)).toEqual([]);
+    });
+
+    test('what an errand has made or been given is kept in the pack', () => {
+        const made = ['Vial of water', 'Unfinished potion', 'Troll potion', 'Alco-chunks', 'Drunk parrot', 'Grain'];
+        const { depositAllExcept } = params();
+        expect(made.filter(item => !depositAllExcept.includes(item))).toEqual([]);
     });
 });
