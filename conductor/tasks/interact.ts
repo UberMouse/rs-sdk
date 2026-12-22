@@ -294,7 +294,7 @@ export default defineTask({
         '`opIndex` needs `target: "item"` and `option`: the label expected at that index.',
         '`allowDestructiveOption` applies only to an `opIndex` op.',
         '`unreachable` needs `at` and a loc or NPC target.',
-        '`wilderness` needs `minFood` food items held to start.',
+        '`wilderness` needs `minFood` food items held to start, unless `escape`.',
     ],
     outcomes: {
         unreachable:
