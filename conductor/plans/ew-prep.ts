@@ -39,6 +39,10 @@ const crowded = (v: PlanView) =>
     v.inv('Hammer') > 0 && v.inv('Needle') > 0 && v.inv('Thread') > 0 && v.free < COAL_WANTED - v.inv('Coal') + SPARE;
 /** A deposit of an item not held fails, so only the food held is named. */
 const FOODS = ['Swordfish', 'Shark'];
+/** The bank has something to take out of the pack; with nothing, a second visit would change nothing and end the plan. */
+const slimmable = (v: PlanView) =>
+    FOODS.reduce((n, item) => n + v.inv(item), 0) > CROWDED_FOOD ||
+    v.state.inventory.some(i => !FOODS.includes(i.name) && !PACK.some(p => p.toLowerCase() === i.name.toLowerCase()));
 const atCoal = (v: PlanView) => nearSpot(v, COAL, COAL.radius + 8, 0);
 
 export const ewPrepDone = (v: PlanView) =>
@@ -85,7 +89,7 @@ export default definePlan({
                     v.inv('Coal') < COAL_WANTED &&
                     crowded(v) &&
                     TELEPORT_KIT.some(rune => v.inv(rune) > 0) &&
-                    FOODS.some(item => v.inv(item) > 0),
+                    slimmable(v),
             },
         ),
         // The last quest leaves its empties and up to 13 fish: a pack one slot short of the coal ends the prep, and the route.
