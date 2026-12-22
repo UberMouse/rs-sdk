@@ -126,6 +126,7 @@ const KNOWN_GAPS: Record<string, string> = {
     // Part 4, not yet looked at against a real pack: each prep is one shop plan with no bank phase.
     'elemental-workshop/ew-prep: pack room for shop-hammer': 'no bank phase before the buy',
     'elemental-workshop/ew-prep: pack room for shop-needle-thread': 'no bank phase before the buy',
+    // No account stops here: the walk does not model the runner freeing a slot (test/lib/plan-room.test.ts).
     'melee40: pack room for scimitar': "the runner drops or eats one of thieving-40's fish (lib/plan/room.ts)",
     // Parts 6, 7 and 9: one slot or three, and the leg before leaves them in a real pack.
     'nature-spirit: pack room for mould': 'quest-gear banks all but its few coins just before',

@@ -3,7 +3,9 @@ import { describe, expect, test } from 'bun:test';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import type { Effect } from '../../core/drivers/timeline';
 import { definePlan, phase, type PlanDef, type PlanView } from '../../lib/plan';
-import { lootWanted, ROOM_PHASE } from '../../lib/plan/room';
+import { lootWanted, ROOM_PHASE, spareSlot } from '../../lib/plan/room';
+import type { PlanRun } from '../../lib/plan/run';
+import melee40 from '../../plans/melee40';
 import { planView } from '../../lib/plan/view';
 import combatTask from '../../tasks/combat';
 import interactTask from '../../tasks/interact';
@@ -267,5 +269,34 @@ describe('combat loot the plan is after', () => {
         });
         expect(fights.length).toBeGreaterThan(0);
         for (const params of fights) expect(params).toMatchObject({ lootMakeRoom: 'eat' });
+    });
+});
+
+describe("melee40's scimitar from the pack thieving-40 leaves", () => {
+    const eat = [{ text: 'Eat', opIndex: 1 }];
+    const tools = ['Coins', 'Small fishing net', 'Bronze axe', 'Bronze pickaxe', 'Tinderbox'];
+    const gives = (food: Record<string, number>) => {
+        let w = tools.reduce((x, name) => x.inv(name, 1), start);
+        for (const [name, n] of Object.entries(food))
+            w = w.inv(name, n, { options: name.startsWith('Raw') ? [] : eat });
+        const v = planView(w.build(), {
+            def: melee40,
+            summaries: new Map(melee40.phases.map(p => [p.name, { runs: 0 }])),
+            last: null,
+            bank: null,
+            journal: { text: () => undefined, age: () => undefined },
+            slayer: undefined,
+        });
+        expect(v.full).toBe(true);
+        return spareSlot({ def: melee40 } as PlanRun, v);
+    };
+    const slots = INVENTORY_SLOTS - tools.length;
+
+    test.each([
+        ['cooked shrimps', { Shrimps: slots }, { item: 'Shrimps', how: 'eat' }],
+        ['raw shrimps and one bite', { 'Raw shrimps': slots - 1, Shrimps: 1 }, { item: 'Raw shrimps', how: 'drop' }],
+        ['raw shrimps and bread', { 'Raw shrimps': slots - 2, Bread: 2 }, { item: 'Bread', how: 'eat' }],
+    ])('has a slot to give with %s', (_name, food, spare) => {
+        expect(gives(food)).toEqual(spare as { item: string; how: 'eat' | 'drop' });
     });
 });
