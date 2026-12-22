@@ -11,6 +11,7 @@ import cooking from '@conductor/tasks/cooking';
 import fishing from '@conductor/tasks/fishing';
 import items from '@conductor/tasks/items';
 import shop from '@conductor/tasks/shop';
+import woodcutting from '@conductor/tasks/woodcutting';
 
 /** Where harpoon-99 takes over: its fish from here reach Fishing 99. */
 const HARPOON_FROM = 85;
@@ -22,6 +23,8 @@ const QUEST_FISH = 100;
 const COOK_TO = 60;
 /** Shrimps that reach Cooking 15 from 1 even with half of them burnt. */
 const SHRIMPS = 8;
+/** Catherby has no plain trees: harpoon-99's beats cut about one log in 250 ticks, over some 4,000. */
+const HARPOON_LOGS = 15;
 const river = { x: 3239, z: 3248, radius: 10 };
 const fire = { x: 3245, z: 3246, radius: 3 };
 /** The fire stands in a house: with its door shut behind a cook, no spot is reachable and the fishing only waits. */
@@ -61,7 +64,7 @@ export default definePlan({
     name: 'fly-85',
     description:
         'Buy a fly rod and feathers, net shrimps to Fishing 20, then 3-tick fly fish and cook at Lumbridge to Fishing 85',
-    until: v => fishingDone(v) && cookingDone(v),
+    until: v => fishingDone(v) && cookingDone(v) && (v.inv('Logs') >= HARPOON_LOGS || v.runs('harpoon-logs') > 0),
     bankNeeds: [{ item: 'Coins' }],
     phases: [
         bankAt(
@@ -96,6 +99,17 @@ export default definePlan({
         // For `tick3`: the knife that spawns in Lumbridge, and logs for it.
         getKnife({ x: 3224, z: 3202 }, v => !needsNet(v) && !fishingDone(v)),
         beatLogs({ x: 3195, z: 3220, radius: 12 }, v => !fishingDone(v)),
+        phase(
+            woodcutting,
+            { tree: 'tree', onFull: 'stop', area: { x: 3195, z: 3220, radius: 12 } },
+            {
+                name: 'harpoon-logs',
+                when: v => fishingDone(v) && cookingDone(v) && !v.full,
+                until: v => v.inv('Logs') >= HARPOON_LOGS || v.full,
+                obtains: ['Logs'],
+                onFail: 'continue',
+            },
+        ),
         cook('cook-shrimps', 'Raw shrimps', 1),
         cook('cook-anchovies', 'Raw anchovies', 1),
         cook('cook-salmon', 'Raw salmon', 25),
@@ -111,6 +125,8 @@ export default definePlan({
         dropOf('drop-shrimps', 'Shrimps', () => true),
         dropOf('drop-anchovies', 'Anchovies', () => true),
         dropOf('drop-raw-salmon', 'Raw salmon', v => !cookingDone(v) && v.level('Cooking') < 25),
+        dropOf('drop-last-salmon', 'Raw salmon', v => fishingDone(v) && cookingDone(v)),
+        dropOf('drop-last-trout', 'Raw trout', v => fishingDone(v) && cookingDone(v)),
         dropOf('drop-trout', 'Trout', v => !wantBank(v)),
         dropOf('drop-salmon', 'Salmon', v => !wantBank(v)),
         // walking out opens the door
