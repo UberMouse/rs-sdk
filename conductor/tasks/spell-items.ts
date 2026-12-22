@@ -12,23 +12,24 @@ interface SpellInfo {
     name: string;
     component: number;
     level: number;
-    hold: number;
+    /** The script's `p_delay` after the cast. */
+    delay: number;
 }
 
 /**
  * The item spells: the SDK's component id and the Magic level the server requires
- * (server/content/scripts/skill_magic/configs/magic_spells.dbrow `levelrequired`), and the ticks its script
- * holds the player after a cast (`p_delay` in skill_magic/scripts/spells/).
+ * (server/content/scripts/skill_magic/configs/magic_spells.dbrow `levelrequired`), and the delay its script
+ * ends with (`p_delay` in skill_magic/scripts/spells/).
  */
 const SPELLS: Record<(typeof SPELL_NAMES)[number], SpellInfo> = {
-    superheat: { name: 'Superheat Item', component: Spells.SUPERHEAT, level: 43, hold: 1 },
-    'low-alchemy': { name: 'Low Level Alchemy', component: Spells.LOW_ALCHEMY, level: 21, hold: 1 },
-    'high-alchemy': { name: 'High Level Alchemy', component: Spells.HIGH_ALCHEMY, level: 55, hold: 3 },
-    'enchant-1': { name: 'Lvl-1 Enchant', component: Spells.ENCHANT_LVL1, level: 7, hold: 1 },
-    'enchant-2': { name: 'Lvl-2 Enchant', component: Spells.ENCHANT_LVL2, level: 27, hold: 1 },
-    'enchant-3': { name: 'Lvl-3 Enchant', component: Spells.ENCHANT_LVL3, level: 49, hold: 1 },
-    'enchant-4': { name: 'Lvl-4 Enchant', component: Spells.ENCHANT_LVL4, level: 57, hold: 1 },
-    'enchant-5': { name: 'Lvl-5 Enchant', component: Spells.ENCHANT_LVL5, level: 68, hold: 1 },
+    superheat: { name: 'Superheat Item', component: Spells.SUPERHEAT, level: 43, delay: 1 },
+    'low-alchemy': { name: 'Low Level Alchemy', component: Spells.LOW_ALCHEMY, level: 21, delay: 1 },
+    'high-alchemy': { name: 'High Level Alchemy', component: Spells.HIGH_ALCHEMY, level: 55, delay: 3 },
+    'enchant-1': { name: 'Lvl-1 Enchant', component: Spells.ENCHANT_LVL1, level: 7, delay: 1 },
+    'enchant-2': { name: 'Lvl-2 Enchant', component: Spells.ENCHANT_LVL2, level: 27, delay: 1 },
+    'enchant-3': { name: 'Lvl-3 Enchant', component: Spells.ENCHANT_LVL3, level: 49, delay: 1 },
+    'enchant-4': { name: 'Lvl-4 Enchant', component: Spells.ENCHANT_LVL4, level: 57, delay: 1 },
+    'enchant-5': { name: 'Lvl-5 Enchant', component: Spells.ENCHANT_LVL5, level: 68, delay: 1 },
 };
 
 /** Consecutive casts with no effect (no XP, no refusal) before the task fails. */
@@ -93,8 +94,7 @@ const itemsLeft = (ctx: Ctx) => ctx.state().inventory.filter(i => isTarget(ctx, 
 const NATURE_RUNE_ID = 561;
 /**
  * Ticks from a queued High Alchemy's send until the player is free again: the tick the server casts it, then
- * p_delay(3) (skill_magic/scripts/spells/alchemy.rs2). SPELLS' `hold` is one less because castOnItem counts it from
- * the XP it has already seen.
+ * p_delay(3) (skill_magic/scripts/spells/alchemy.rs2). Counted from the send, so the same however late states are.
  */
 const HIGH_ALCHEMY_HOLD_TICKS = 4;
 
@@ -155,7 +155,7 @@ export default defineTask({
                 const item = ctx.state().inventory.find(i => isTarget(ctx, i));
                 if (!item) return { fail: 'no target item left (stop-none should have ended the run)' };
                 const spell = SPELLS[ctx.params.spell];
-                const cast = yield* castOnItem(ctx, item, spell.component, spell.name, spell.hold);
+                const cast = yield* castOnItem(ctx, item, spell.component, spell.name, spell.delay);
                 if (cast.ok) {
                     CAST_FAILS.clear(ctx);
                     ctx.memory.casts++;

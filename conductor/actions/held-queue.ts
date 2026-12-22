@@ -61,15 +61,15 @@ export interface HeldRecipe {
 }
 
 /**
- * Uses sent a round, all on one tick. The next round waits for the inventory to change, usually 2 ticks after the sends,
- * so the queue gets about one use a tick, standing or walking (200 ms ticks; 400 ms untested). The server itself took
- * two a tick for every kind measured; five is its cap on a player's packets a tick, which the walk's own sends share
- * (learnings/walking.md).
+ * Uses sent a round, all on one tick. The next round waits for the inventory to change: 2 ticks after the sends where the
+ * state is a tick late (lib/state-lag.ts), so about one use a tick, standing or walking (200 ms ticks; 400 ms untested),
+ * and by the same count two a tick where it is not (unmeasured). The server itself took two a tick for every kind
+ * measured; five is its cap on a player's packets a tick, which the walk's own sends share (learnings/walking.md).
  */
 export const HELD_PER_ROUND = 2;
 /**
  * Ticks the inventory gets to show the last sends before they count as missed: the server handles them on its next
- * tick, and the state usually shows that a tick later.
+ * tick, and the state shows that then or a tick later (lib/state-lag.ts).
  */
 export const HELD_LAND_TICKS = 3;
 /** Rounds of sends in a row that changed nothing after which the queue stops: the game is refusing them. */

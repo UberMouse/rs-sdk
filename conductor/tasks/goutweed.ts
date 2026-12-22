@@ -6,6 +6,7 @@ import { log, type Op, send, ticks, wait } from '../core/op';
 import { eatStep } from '../lib/eat-step';
 import { findFood } from '../lib/interrupts';
 import { patrolCycle, PatrolTracker, type Phase, planRun, type Tile } from '../lib/patrol';
+import { stateLag } from '../lib/state-lag';
 import { failStreak } from '../lib/streak';
 import { defineTask, type Outcome, type TaskContext } from '../lib/task';
 import { LOW_HP_FRACTION } from '../lib/threat';
@@ -107,12 +108,6 @@ export const CRATE_STANDS: readonly { x: number; z: number; crate: Tile }[] = [
 ];
 const GOUTWEED = /^Goutweed$/i;
 
-/**
- * Ticks the published guard positions trail the server: the lite client publishes a tick's state on PLAYER_INFO, which
- * the engine sends before NPC_INFO, so it shows the NPCs (and the bot's own tile, see `Memory.pos`) as of the tick
- * before.
- */
-export const STATE_LAG_TICKS = 1;
 /** Ticks the search looks ahead: every guard's loop is shorter. */
 const HORIZON = 60;
 /** Ticks one attempt may take before it is counted as failed. */
@@ -161,8 +156,8 @@ type GoutweedParams = z.infer<typeof Params>;
 interface Memory {
     tracker: PatrolTracker;
     /**
-     * Where the server has the bot: `here` now, `prev` a tick before. The state shows the bot a tick behind
-     * (STATE_LAG_TICKS), so the position is the walk's own target and the state only corrects it.
+     * Where the server has the bot: `here` now, `prev` a tick before. The state may show the bot a tick behind
+     * (lib/state-lag.ts), so the position is the walk's own target and the state only corrects it.
      */
     pos: { here: Tile; prev: Tile; hp: number } | null;
     /** Goutweed held when the run started. */
@@ -333,7 +328,7 @@ function* steal(ctx: Ctx): Op<Outcome> {
                     : CRATE_STANDS.some(c => c.x === t.x && c.z === t.z),
             steps: stepsFrom(ctx, door ? DOOR_STAND.x : ROOM.minX),
             speed: p.runEnergy > 0 ? 2 : 1,
-            danger: ahead => m.tracker.danger(ahead + STATE_LAG_TICKS),
+            danger: ahead => m.tracker.danger(ahead + stateLag(s)),
             horizon: HORIZON,
         });
         if (plan && !same(plan.next, here)) {

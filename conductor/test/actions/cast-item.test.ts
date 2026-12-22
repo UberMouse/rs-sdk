@@ -6,8 +6,8 @@ import { refuse, runOp } from './harness';
 
 const base = world().skill('Magic', 43, 0).inv('Iron ore', 2, { id: 440 }).inv('Nature rune', 5);
 const ore = base.build().inventory[0]!;
-const run = (states: ReturnType<typeof base.series>, hold = 0, opts = {}) =>
-    runOp(states, ctx => castOnItem(ctx, ore, Spells.SUPERHEAT, 'Superheat Item', hold), opts);
+const run = (states: ReturnType<typeof base.series>, delay?: number, opts = {}) =>
+    runOp(states, ctx => castOnItem(ctx, ore, Spells.SUPERHEAT, 'Superheat Item', delay), opts);
 
 describe('castOnItem', () => {
     test('sends the spell on the item slot and succeeds on the Magic XP the cast pays', async () => {
@@ -21,12 +21,18 @@ describe('castOnItem', () => {
         expect(driver.state().tick).toBe(2);
     });
 
-    test('holdTicks keeps the op going after the XP, for the spell delay', async () => {
+    test('the spell delay is waited out after the XP, a tick longer when the state is not late', async () => {
         const { driver } = await run(
             base.series(10, (w, i) => (i >= 2 ? w.skill('Magic', 43, 1325) : w)),
             1,
         );
         expect(driver.state().tick).toBe(3);
+        const whole = base.series(10, (w, i) => (i >= 2 ? w.skill('Magic', 43, 1325) : w));
+        const fresh = await run(
+            whole.map(s => ({ ...s, tickEnd: true as const })),
+            1,
+        );
+        expect(fresh.driver.state().tick).toBe(4);
     });
 
     test('Magic XP from before the cast is no evidence: a timeout after the wait budget', async () => {
@@ -56,7 +62,7 @@ describe('castOnItem', () => {
     });
 
     test('a refused send is send-failed, with nothing waited for', async () => {
-        const { result, driver } = await run(base.series(1), 0, { respond: refuse });
+        const { result, driver } = await run(base.series(1), undefined, { respond: refuse });
         expect(result).toEqual({ ok: false, reason: 'send-failed', message: 'not connected' });
         expect(driver.ticksElapsed).toBe(0);
     });

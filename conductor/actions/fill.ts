@@ -3,13 +3,17 @@
 // any-evidence wait: the fill animation starts a tick or two before the container swaps, and an early return
 // sent the next fill while the player was busy. Does not walk first; the client's pathing handles a nearby source.
 import type { InventoryItem, NearbyLoc } from '../../sdk/types';
-import { type Op, send, wait } from '../core/op';
+import { type Op, send, ticks, wait } from '../core/op';
+import { delayTicks } from '../lib/state-lag';
 import { countItemId, TICK_MS } from '../lib/util';
 import type { ActionContext, Failure } from './context';
 import { CANT_REACH, messageCursor, messageSince } from './messages';
 
 /** useItemOnLoc's 10s wait, in ticks. */
 export const FILL_WAIT_TICKS = Math.ceil(10_000 / TICK_MS);
+
+/** water_sources.rs2 swaps the container, then p_delay(0): a fill sent inside it is dropped. */
+const FILL_DELAY = 0;
 
 const NOTHING = /nothing interesting happens/i;
 
@@ -35,7 +39,12 @@ export function* fillContainer(ctx: ActionContext, item: InventoryItem, source: 
         s => held(s) < had || !!messageSince(s, cursor, CANT_REACH) || !!messageSince(s, cursor, NOTHING),
         FILL_WAIT_TICKS,
     );
-    if (held(w.state) < had) return { ok: true };
+    if (held(w.state) < had) {
+        // Zero on a late state; `ticks(0)` would still run the run's stop checks once more.
+        const hold = delayTicks(w.state, FILL_DELAY);
+        if (hold > 0) yield* ticks(hold);
+        return { ok: true };
+    }
     if (messageSince(w.state, cursor, CANT_REACH))
         return { ok: false, reason: 'cant-reach', message: `Cannot reach ${source.name}` };
     const nothing = messageSince(w.state, cursor, NOTHING);

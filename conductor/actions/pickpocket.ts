@@ -35,8 +35,8 @@ export type PickpocketResult =
 
 /**
  * Picks `npc`'s pocket once and waits for the result: the "You pick ..." message is a success, the fail
- * message a caught attempt. Upstream decides success on XP, but the XP reaches the state a tick after the
- * message, so a next attempt sent on the message would read the previous attempt's late XP as its own
+ * message a caught attempt. Upstream decides success on XP, but the XP can reach the state a tick after the
+ * message (lib/state-lag.ts), so a next attempt sent on the message would read the previous attempt's late XP as its own
  * success. `in-combat` is the server's refusal within 8 ticks of any combat; `not-started` is no sign the
  * op ran within PICKPOCKET_ACK_TICKS (stunned, mid-action, a modal open, the NPC out of range).
  */

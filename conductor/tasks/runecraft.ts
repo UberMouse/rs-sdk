@@ -15,6 +15,7 @@ import {
     PORTAL,
     USE_OPTION,
 } from '../lib/runecraft';
+import { delayTicks } from '../lib/state-lag';
 import { failStreak, MISSING_WAIT_TICKS, missingTargetStreak } from '../lib/streak';
 import { defineTask, type TaskContext } from '../lib/task';
 import { countItems } from '../lib/util';
@@ -29,7 +30,8 @@ const RUINS_TOLERANCE = 3;
 const ENTER_WAIT_TICKS = 15;
 const CRAFT_WAIT_TICKS = 15;
 const LEAVE_WAIT_TICKS = 30;
-const CRAFT_DELAY_TICKS = 3;
+/** runecraft.rs2: the bind goes on with p_delay(3) once the essence is gone. */
+const CRAFT_DELAY = 3;
 const FAIL_LIMIT = 3;
 const NO_PORTAL = missingTargetStreak('noPortal');
 const NO_ALTAR = missingTargetStreak('noAltar');
@@ -40,7 +42,7 @@ const LEAVE_FAILS = failStreak({
     worstTicks: LEAVE_WAIT_TICKS,
     what: 'portal uses',
 });
-// One failed craft: the wait for the essence to go (CRAFT_WAIT_TICKS; CRAFT_DELAY_TICKS follows only a success).
+// One failed craft: the wait for the essence to go (CRAFT_WAIT_TICKS; the bind's delay follows only a success).
 const CRAFT_FAILS = failStreak({ name: 'craftFails', limit: FAIL_LIMIT, worstTicks: CRAFT_WAIT_TICKS, what: 'crafts' });
 // One failed entry: the wait to land in the temple (ENTER_WAIT_TICKS).
 const ENTER_FAILS = failStreak({ name: 'enterFails', limit: FAIL_LIMIT, worstTicks: ENTER_WAIT_TICKS });
@@ -155,8 +157,8 @@ export default defineTask({
                     if (w.kind === 'met') {
                         ctx.memory.crafted = true;
                         yield* log(`crafted ${ctx.params.altar} runes`);
-                        // runecraft.rs2 deletes the essence, then p_delay(3): a portal click inside it is dropped.
-                        yield* ticks(CRAFT_DELAY_TICKS);
+                        // A portal click inside the bind's delay is dropped.
+                        yield* ticks(delayTicks(w.state, CRAFT_DELAY));
                         return;
                     }
                 }

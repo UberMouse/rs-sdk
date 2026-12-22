@@ -2,9 +2,10 @@
 // Any item spell cast on an inventory item (Superheat Item, the alchemies, the enchants). Magic XP is the
 // evidence of a landed cast: every item spell pays it before its other effects (skill_magic give_spell_xp).
 // Every item spell ends in p_delay(n) (1 tick; 3 for High Level Alchemy) and a cast sent while the player
-// is held is discarded with no message, so the op waits `holdTicks` after the XP before it returns.
+// is held is discarded with no message, so the op waits that delay out after the XP before it returns.
 import type { BotWorldState, InventoryItem } from '../../sdk/types';
 import { type Op, send, ticks, wait } from '../core/op';
+import { delayTicks } from '../lib/state-lag';
 import { findSkill, TICK_MS } from '../lib/util';
 import type { ActionContext, Failure } from './context';
 import { messageCursor, messageSince } from './messages';
@@ -32,8 +33,8 @@ type CastItemResult =
 const magicXp = (s: BotWorldState) => findSkill(s, 'Magic')?.experience ?? 0;
 
 /**
- * Casts the spell with component id `spell` on `item`, waits until Magic XP is gained, then `holdTicks`
- * more for the spell's own delay. `no-runes` and `level` are the server's refusals; `refused` is any other ("You need to cast superheat item on ore.",
+ * Casts the spell with component id `spell` on `item`, waits until Magic XP is gained, then for the
+ * script's own `p_delay(delay)` to end. `no-runes` and `level` are the server's refusals; `refused` is any other ("You need to cast superheat item on ore.",
  * a Smithing level too low for the bar); `timeout` is no XP and no message within the wait.
  */
 export function* castOnItem(
@@ -41,7 +42,7 @@ export function* castOnItem(
     item: InventoryItem,
     spell: number,
     spellName: string,
-    holdTicks = 0,
+    delay?: number,
 ): Op<CastItemResult> {
     const before = ctx.state();
     const cursor = messageCursor(before);
@@ -63,7 +64,7 @@ export function* castOnItem(
     );
     const gained = magicXp(w.state) - xp0;
     if (gained > 0) {
-        if (holdTicks > 0) yield* ticks(holdTicks);
+        if (delay !== undefined) yield* ticks(delayTicks(w.state, delay));
         return { ok: true, xpGained: gained };
     }
     const no = messageSince(w.state, cursor, NO_RUNES);

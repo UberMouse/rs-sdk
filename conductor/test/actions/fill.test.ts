@@ -24,6 +24,14 @@ async function run(states: BotWorldState[], opts: TimelineOptions = {}) {
 }
 
 describe('fillContainer', () => {
+    test("returns once the server takes the next fill: the swap's delay has a tick to go when the state is not late", async () => {
+        const states = start.series(10, (w, i) => (i >= 2 ? filled.tick(i) : w));
+        expect((await run(states)).driver.state().tick).toBe(2);
+        const fresh = await run(states.map(s => ({ ...s, tickEnd: true as const })));
+        expect(fresh.result).toEqual({ ok: true });
+        expect(fresh.driver.state().tick).toBe(3);
+    });
+
     test('uses the container on the source and succeeds once one fewer is held', async () => {
         const { result, driver } = await run(start.series(10, (w, i) => (i >= 2 ? filled : w)));
         expect(result).toEqual({ ok: true });

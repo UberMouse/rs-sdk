@@ -52,7 +52,8 @@ await new Promise(r => setTimeout(r, 1500));  // Wait for result
   55 / 50 gp, Paladin 70 / 80 gp, Hero 80 / 200-300 gp). [v 2026-10-10 conductor2 local; read from content]
 - A repeated pickpocket is 2 ticks a success: the server pays on the tick after the op
   (`p_delay(0)`, `scripts/thieving.rs2`), so send the next op on the "You pick the ... pocket."
-  message. The XP reaches the client state a tick after that message; waiting for it makes 3 ticks.
+  message. The XP reaches the client state a tick after that message (lite client's default, see
+  `learnings/walking.md`); waiting for it makes 3 ticks.
   After a catch, the stun ends 8 ticks after "You've been stunned!", which follows "You fail to
   pick" by 2. At Thieving 99 on knights: 240 successes in 700 ticks against 180 when waiting for
   XP. [v 2026-12-22 conductor4w5 local, 200 ms]

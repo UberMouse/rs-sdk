@@ -47,6 +47,31 @@ describe('runecraft: the trip', () => {
         expect(logged(r)).toEqual(['crafted air runes']);
     });
 
+    // The essence goes on tick 10 (seen on 11 when states are late); its p_delay(3) drops a click sent before the state of 14.
+    for (const [mode, seen, extra] of [
+        ['late', 11, {}],
+        ['whole', 10, { tickEnd: true as const }],
+    ] as const)
+        test(`the portal is clicked once the bind's delay is over (${mode} states)`, async () => {
+            const clicked: number[] = [];
+            await simulate(runecraft, {
+                params: { altar: 'air' },
+                timeline: outside()
+                    .series(40, (w, i) => {
+                        if (i < 4) return w;
+                        if (i < seen) return temple(5).tick(i);
+                        if (i < 20) return crafted(temple(5)).tick(i);
+                        return crafted(outside(0)).tick(i);
+                    })
+                    .map(st => ({ ...st, ...extra })),
+                react: (action, st) => {
+                    if (action.type === 'interactLoc' && action.reason === 'Use Portal') clicked.push(st.tick);
+                    return undefined;
+                },
+            });
+            expect(clicked).toEqual([14]);
+        });
+
     test('a talisman use that teleports nothing is retried, and the third failure fails', async () => {
         const r = await simulate(runecraft, { params: { altar: 'air' }, timeline: outside().series(80) });
         expect(r.result.status).toBe('failed');

@@ -2,9 +2,9 @@
 
 Successful patterns for movement and pathfinding.
 
-## The published state trails the server by a tick (lite client)
+## The published state trails the server by a tick (lite client's default)
 
-The lite client publishes each tick's state on PLAYER_INFO, before NPC_INFO is applied and before it snaps its own player: at tick T, `nearbyNpcs` tiles and `player.worldX/Z` are the server's positions at the end of T-1. Timing against a patrol must add that tick (`conductor/lib/patrol.ts`, `tasks/goutweed.ts` `STATE_LAG_TICKS`); a walk sent at T arrives at end of T+1 and shows at T+2. [v 2026-12-22 conductor4w7 local]
+By default the lite client publishes each tick's state on PLAYER_INFO, before it has read the rest of the tick and before it snaps its own player: at tick T the chat is T's, but `nearbyNpcs`, `player.worldX/Z`, ground items, inventory, XP, dialogs and shops are the server's at the end of T-1. A walk sent at T arrives at the end of T+1 and shows at T+2. A client started with `LITE_PUBLISH=tick-end` (env or `bot.env`) publishes the whole tick instead, and its states say `tickEnd: true`: the same walk shows at T+1. The server sends each tick's output as one websocket message, so its end is exact. Lumbridge - Varrock West - Falador (520 tiles, 120 clicks) took 304, 304, 305 ticks by default and 273, 273, 271 with it. Code whose timing depends on this asks `conductor/lib/state-lag.ts`. [v 2026-12-23 c5lag local]
 
 ## Basic Walking
 

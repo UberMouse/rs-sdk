@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { BotWorldState } from '../../../sdk/types';
 import { collisionPaths } from '../../actions/paths';
 import { watched } from '../../lib/patrol';
-import goutweed, { guardLoops, LANDING, STATE_LAG_TICKS } from '../../tasks/goutweed';
+import goutweed, { guardLoops, LANDING } from '../../tasks/goutweed';
 import { walking } from '../react';
 import { logged, simulate } from '../simulate';
 import { attackedFrom, type World, world } from '../world';
@@ -98,31 +98,34 @@ describe('stealing', () => {
         expect(actions(r).some(a => a.type === 'interactLoc')).toBeTrue();
     });
 
-    test('never sends itself onto a tile a guard will watch', async () => {
-        // This guard, this far round its loop, watches tiles of the way the run takes unguarded.
-        const loop = guardLoops().get(1146)!;
-        const offset = 12;
-        const at = (i: number) =>
-            room().npc('Guard', loop[(i + offset) % loop.length]!.x, loop[(i + offset) % loop.length]!.z, { id: 1146 });
-        const walks: { tick: number; x: number; z: number }[] = [];
-        const move = walking();
-        await run(
-            Array.from({ length: 80 }, (_, i) => at(i).tick(i).build()),
-            {},
-            {
-                react: (a, s) => {
-                    if (a.type === 'walkTo') walks.push({ tick: s.tick, x: a.x, z: a.z });
-                    return move(a, s);
+    for (const tickEnd of [undefined, true as const])
+        test(`never sends itself onto a tile a guard will watch${tickEnd ? ', on states that are not late' : ''}`, async () => {
+            // This guard, this far round its loop, watches tiles of the way the run takes unguarded.
+            const loop = guardLoops().get(1146)!;
+            const offset = 12;
+            const at = (i: number) =>
+                room().npc('Guard', loop[(i + offset) % loop.length]!.x, loop[(i + offset) % loop.length]!.z, {
+                    id: 1146,
+                });
+            const walks: { tick: number; x: number; z: number }[] = [];
+            const move = walking();
+            await run(
+                Array.from({ length: 80 }, (_, i) => ({ ...at(i).tick(i).build(), ...(tickEnd && { tickEnd }) })),
+                {},
+                {
+                    react: (a, s) => {
+                        if (a.type === 'walkTo') walks.push({ tick: s.tick, x: a.x, z: a.z });
+                        return move(a, s);
+                    },
                 },
-            },
-        );
-        expect(walks.length).toBeGreaterThan(0);
-        for (const w of walks) {
-            // The guard the state of tick T shows is a tick old: the bot is checked against where it is two on.
-            const seen = watched(loop[(w.tick + 1 + STATE_LAG_TICKS + offset) % loop.length]!);
-            expect(seen.some(t => t.x === w.x && t.z === w.z)).toBeFalse();
-        }
-    });
+            );
+            expect(walks.length).toBeGreaterThan(0);
+            for (const w of walks) {
+                // The walk lands a tick on; a late state shows the guard where it was a tick before.
+                const seen = watched(loop[(w.tick + 1 + (tickEnd ? 0 : 1) + offset) % loop.length]!);
+                expect(seen.some(t => t.x === w.x && t.z === w.z)).toBeFalse();
+            }
+        });
 
     test('opens the door on the way out of the corridor', async () => {
         const closed = room({ x: 2862, z: 10092 }).loc('Door', 2861, 10092, { options: ['Open'] });
