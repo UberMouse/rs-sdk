@@ -67,6 +67,16 @@ describe('openBank', () => {
         ]);
     });
 
+    test('the Shantay chest: Open, click its message box through, then the bank', async () => {
+        const chest = world().loc('Shantay chest', BOOTH.x, BOOTH.z, { options: ['Open'] });
+        const { result, sends } = await runOp(
+            [chest.build(), chest.dialog().tick(1).build(), opened.tick(2).build()],
+            openBank,
+        );
+        expect(result.ok).toBe(true);
+        expect(sends.map(a => a.reason)).toEqual(['Open Shantay chest', 'continue the chest message']);
+    });
+
     test('an open bank is success without sending anything', async () => {
         const { result, sends, driver } = await runOp(opened.series(1), openBank);
         expect(result).toEqual({ ok: true, message: 'Bank already open' });
