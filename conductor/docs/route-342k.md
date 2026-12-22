@@ -10,9 +10,9 @@ Status: design, 2026-12-22. Nothing here was run for this document. Units: **tic
 
 | | Clean ticks (no failures or idle) | Meaning |
 |---|---|---|
-| **M**: measured methods, today's route order | **491k** | 1.44x the record before any overhead. Matches speedrun-route's 507k and the method review's 440-455k after its levers. |
-| **T**: M plus the ranked changes in section 3 at the rates I consider reachable | **387k** | 1.13x the record clean. At conductor5's real overhead (about 11% outside the imp stall: Part II clock 154.3k vs 114.2k clean) it is about 431k. |
-| **R**: the 342k route | **333.8k** | Leaves 8.2k ticks (2.4%) for every failure, idle gap and relaunch together. Each R rate is unmeasured. |
+| **M**: measured methods, today's route order | **480k** | 1.40x the record before any overhead. Matches speedrun-route's 507k and the method review's 440-455k after its levers. |
+| **T**: M plus the ranked changes in section 3 at the rates I consider reachable | **378k** | 1.10x the record clean. At conductor5's real overhead (about 11% outside the imp stall: Part II clock 154.3k vs 114.2k clean) it is about 419k. |
+| **R**: the 342k route | **329.8k** | Leaves 12.2k ticks (3.6%) for every failure, idle gap and relaunch together. Each R rate is unmeasured. |
 
 **342k cannot be beaten with what we have plus the cheap changes.** It needs all of these together:
 - Slayer at 125k/gh. Measured is 77k/gh whole-plan, at `roadmap.md:15`.
@@ -31,41 +31,43 @@ Basis key: **M5** = measured on conductor5 (journal line). **M4** = measured on 
 
 | # | Leg | Delivers | M | T | R | Basis |
 |---|---|---|---|---|---|---|
-| 1 | melee-chickens | Att/Str/Def 20 | 984 | 984 | 984 | M5 journal:342 |
+| 1 | melee-chickens | Att/Str/Def 20 | 790 | 790 | 790 | M5 journal:342. c5time5 replay, 2026-12-23: 790 |
 | 2 | thieving-40 + coin top-up | Thieving 40, 660 gp | 1,440 | 1,440 | 1,440 | M5 :345 (1,046) + w6 394 |
 | 3 | melee40 (Steel scimitar) | Att/Def 40 | 1,190 | 1,190 | 1,190 | w6 (conductor5 ran 2,954 on Mithril, :348-349) |
 | 4 | tools-food | Fish 67, Cook 70 | 2,870 | 2,558 | 2,558 | M5 :351; w6 2,558 |
 | 5 | thieving99 | Thieving 99, +60k gp | 6,050 | 6,050 | 6,050 | inferred: M5 :355 (7,148 at 200 ms) less about 1,200 for the pickpocket-on-message change (1ddb5a93b, one tick a success), plus about 100 for a fresh account's lower start level |
-| 6-7 | cs-swordfish + cs-shark | Fishing 99, Cooking 99, banked fish | 9,677 | 9,677 | 9,677 | M5 :365, :367 |
-| 8 | agility-99 | Agility 99 | 11,029 | 11,029 | 11,029 | M5 :380 |
-| | **Subtotal** | | **33,240** | **32,928** | **32,928** | |
+| 6-7 | cs-swordfish + cs-shark | Fishing 99, Cooking 99, banked fish | 8,482 | 8,482 | 8,482 | M5 :365, :367. c5time5 replay, 2026-12-23: catherby-swordfish 5,205 where the sum had 6,400 |
+| 8 | agility-99 | Agility 99 | 10,042 | 10,042 | 10,042 | M5 :380. c5time5 replay, 2026-12-23: 10,042 |
+| | **Subtotal** | | **30,864** | **30,552** | **30,552** | |
 
 ### Part II: unlock quests, XP lumps, Crafting, Fletching, Woodcutting/Firemaking
 
 | # | Leg | Delivers | M | T | R | Basis |
 |---|---|---|---|---|---|---|
-| 9 | leave the Wilderness course + rune-mysteries | RC unlock | 1,297 | 1,297 | 1,297 | M5 :386 at 200 ms: walk from the course to Edgeville 282, quest 1,015 |
-| 10 | restless-ghost | Prayer +28k | 869 | 869 | 869 | M5 :391 |
+| 9 | leave the Wilderness course + rune-mysteries | RC unlock | 1,147 | 1,147 | 1,147 | M5 :386 at 200 ms: walk from the course to Edgeville 282, quest 1,015. c5time5 replay, 2026-12-23: the quest 865, plus the 282 walk (assumed not inside it) |
+| 10 | restless-ghost | Prayer +28k | 723 | 723 | 723 | M5 :391. c5time5 replay, 2026-12-23: 723 |
 | 11 | priest-kit + priest-in-peril | Prayer +35k, Morytania | 3,114 | 3,114 | 3,114 | M5 :392, :399 |
 | 12 | druidic-ritual | Herblore +6k | 1,784 | 1,784 | 1,784 | M5 :403 |
 | 13 | jungle-potion | Herblore +19k | 1,119 | 1,119 | 1,119 | M5 :406 |
 | 14 | murder-mystery | Crafting +35k | 1,093 | 1,093 | 1,093 | M5 :415 + :424, failures removed |
-| 15 | crafting80 | Crafting 80 | 6,322 | 6,322 | 6,322 | M5 :433 |
+| 15 | crafting80 | Crafting 80 | 5,166 | 5,166 | 5,166 | M5 :433. c5time5 replay, 2026-12-23: 5,166 |
 | 16 | to-falador + waterfall-armour + waterfall-quest | Att/Str +344k/+361k | 4,589 | 4,589 | 4,589 | M5 :439-449 |
-| 17 | fm-wc-99 | Woodcutting 99, Firemaking 99 | 11,948 | 11,700 | 11,000 | M5 :459; three runs took 11,383, 11,994 and 11,723 (the 10,000 here before had no breakdown). R: several drops a tick, lighting through the level-up box, one 25-log fire line, the banked axe |
+| 17 | fm-wc-99 | Woodcutting 99, Firemaking 99 | 10,129 | 10,129 | 10,129 | M5 :459; three runs took 11,383, 11,994 and 11,723 (the 10,000 here before had no breakdown). R: several drops a tick, lighting through the level-up box, one 25-log fire line, the banked axe. c5time5 replay, 2026-12-23: 10,129, under the old R |
 | 18 | ks-prep + knights-sword | Smithing 82 | 3,553 | 3,553 | 3,553 | M5 :464-465 |
 | 19 | ew-prep + elemental-workshop | Crafting/Smithing +125k each | 1,217 | 1,217 | 1,217 | M5 :466-467 |
 | 20 | imp-catcher; R uses a wind-strike leg to Magic 44 | Magic 44 | 3,720 | 3,720 | 1,100 | est (conductor5 burned about 30k ticks in the bead stall, :472-486); R is a model (strikes cost runes, about 150 casts) |
 | 21 | merlins-prep + merlins-crystal | Grail gate | 3,263 | 3,263 | 3,263 | M5 :487-491 |
-| 22 | grail-prep + holy-grail | Def +382.5k, Prayer +275k | 3,556 | 3,556 | 3,556 | M5 :494-500 |
+| 22 | grail-prep + holy-grail | Def +382.5k, Prayer +275k | 3,234 | 3,234 | 3,234 | M5 :494-500. c5time5 replay, 2026-12-23: holy-grail 3,066, plus the 168 of grail-prep |
 | 23 | knife-prep + lost-city-law-rune + lost-city | Zanaris, Dragon longsword access | 3,219 | 3,219 | 3,219 | M5 :503-511 |
-| 24 | flax-gnome-spin; R adds blue d'hide bodies (row 40). **The route now runs entrana-glass instead** (see Yews and glass below) | Crafting 99 | 15,719 | 15,719 | 15,756 | M5 :524 (605k at 38.5 XP/tick); c5time5 15,756. The 9,300 once in R assumed d'hide bodies that no leg makes |
+| 24 | entrana-glass, Crafting 80 to 99 (the route ran flax-gnome-spin; see Yews and glass below) | Crafting 99 | 10,250 | 10,250 | 10,250 | glass 605k XP at 64.7 XP/tick, 9,350, plus about 900 of errand and sail home (416 and 370 measured, the sail home not run). flax-gnome-spin: 12,833 (c5time5 replay, 2026-12-23; 15,756 before) |
 | 25 | fletch-99 | Fletching 99 (+870k Woodcutting wasted) | 13,722 | 13,722 | 13,722 | M5 :537 |
-| | **Subtotal** | | **80,104** | **79,856** | **70,117** | |
+| | **Subtotal** | | **71,042** | **71,042** | **68,422** | |
+
+The 2026-12-23 replay figures are plan ticks: failed tries and preps come on top. Row 25 still prices the willow fletch-99, not the yews the route now runs.
 
 #### Yews and glass (the Iron Man route since 2026-12-23)
 
-Rows 24-26 of the route are now: fletch-40, entrana-glass, yew-kit, fletch-70, yew-alch-ironman, then knight-coins at the start of part 5. 64.7 XP a tick for glass (measured) puts Crafting 80 to 99 at about 9,400 ticks with its errand, against 15,756 spinning. Yews to Fletching 99 (230 Yew longbows) took 9,135 ticks on c5time5 (799 of them on a pack fault since fixed), 362k Magic XP and 17.4 coins a tick net of the Nature rune; 60 more bows took 2,830 (47.2 a bow, 16.1 coins a tick). The route makes 300.
+Rows 24-26 of the route are now: fletch-40, entrana-glass, yew-kit, fletch-70, yew-alch-ironman, then knight-coins at the start of part 5. 64.7 XP a tick for glass (measured) puts Crafting 80 to 99 at about 9,350 ticks, about 10,250 with its errand, against 12,833 spinning on today's code (c5time5 replay): glass still wins by about 2,600. Neither method sells anything, so coins do not change it: the strings spinning makes are surplus to the 619 that crafting80 banks. Yews to Fletching 99 (230 Yew longbows) took 9,135 ticks on c5time5 (799 of them on a pack fault since fixed), 362k Magic XP and 17.4 coins a tick net of the Nature rune; 60 more bows took 2,830 (47.2 a bow, 16.1 coins a tick). The route makes 300.
 
 Coins (`test/routes-ironman-ledger.test.ts` holds the sum): the legs after the yews spend about 413k (Dragon longsword 100k, pickaxe 32k, Magic Guild runes 166k, Runecraft 115k to 180k), the yews leave about 256k held, and knights make up the rest to 390k. Law runes are one price curve (40 coins and 1% of base more for each sold, 1,000 in stock, one back in 300 ticks): the route buys about 1,000 (400 at part 6, up to 100 before Slayer, about 525 to 675 for Runecraft, where the store is still about 150 short). Yews pay more a tick than knights (11.5), but Nature runes bound them: the Guild store holds 1,000, restocks one in 300 ticks and part 6 buys about 875. The yews' Magic XP saves part 6 only about 35 casts, since Smithing sets the ore count.
 
@@ -123,9 +125,9 @@ yews' end from Fletching 98, 3,857 ticks for 88 bows (43.8 a bow); `entrana-buck
 
 | | M | T | R |
 |---|---|---|---|
-| Clean ticks | **491,125** | **388,965** | **333,826** |
-| Plus 11% overhead (conductor5 minus the stall) | 545k | 432k | 371k |
-| Plus 2.5% overhead | 503k | 399k | **342.2k** |
+| Clean ticks | **479,687** | **377,775** | **329,755** |
+| Plus 11% overhead (conductor5 minus the stall) | 532k | 419k | 366k |
+| Plus 2.5% overhead | 492k | 387k | **338.0k** |
 
 ### Per skill in R (where the ticks go)
 
