@@ -1,4 +1,4 @@
-// `fletchTo(level, name)` ends at another level (plans/fletch-40.ts, fletch-70.ts: the Iron Man route's, before yews).
+// `fletchTo(level, name)` ends at another level (plans/fletch-arrows.ts takes its willows for what its arrows fall short of).
 // Fletching 1 -> 99 (99 = ~998k XP on this server's level table; 40 = 15.8k).
 // Kit: any axe and a Knife, fetched from the bank at the start when the pack lacks them (no knife phase: a bot with
 // neither in the bank is not this plan's start).

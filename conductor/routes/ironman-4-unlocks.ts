@@ -220,22 +220,6 @@ export default defineRoute({
             until: v => v.questDone('zanaris'),
             maxTicks: 6000,
         },
-        // Lost City ends by Lumbridge's trees: the arrow shafts are cut there, before the walk to Entrana and the Guild
-        {
-            name: 'fletch-40',
-            plan: 'fletch-40',
-            prep: [
-                {
-                    name: 'to-lumbridge',
-                    task: travel,
-                    params: { to: { x: 3222, z: 3218, level: 0 }, tolerance: 6 },
-                    until: v => v.level('Fletching') >= 40 || v.within({ x: 3222, z: 3218, radius: 60 }),
-                    maxTicks: 1_500,
-                },
-            ],
-            until: v => v.level('Fletching') >= 40,
-            maxTicks: 3_000, // measured 624 on conductor5's shafts
-        },
         {
             name: 'entrana-glass',
             plan: 'entrana-glass-ironman',
@@ -262,7 +246,8 @@ export default defineRoute({
             enough: axeOwned,
             maxTicks: 4_000,
         },
-        { name: 'fletch-70', plan: 'fletch-70', until: v => v.level('Fletching') >= 70, maxTicks: 6_000 },
+        // Arrows at Seers and Catherby, Fletching 1 to 70; its Steel arrows are the ghasts' (part 5)
+        { name: 'fletch-arrows', plan: 'fletch-arrows', until: v => v.level('Fletching') >= 70, maxTicks: 6_000 },
         {
             name: 'yew-alch',
             plan: 'yew-alch-ironman',
