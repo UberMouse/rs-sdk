@@ -114,7 +114,7 @@ import {
 import { shortNeeds } from './lib/plan/kit';
 import { attackers } from './lib/interrupts';
 import { bankOpenStopped, newAccountBank, openRouteBank, type RouteBankOpen } from './lib/route-bank';
-import { legFingerprint, routeFailureLedger, routeFailuresPath } from './lib/route-failures';
+import { legFingerprint, routeFailureLedger, routeFailuresPath, sharedCode } from './lib/route-failures';
 import { routeStatusPath, writeRouteStatus } from './lib/route-status';
 import { sampleStateAge } from './lib/shadow';
 import { takeBeforeSave } from './tools/lib/leg-saves';
@@ -920,6 +920,8 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
         return;
     }
     const failures = routeFailureLedger(routeFailuresPath(botName), r.def.name);
+    // the code as this process loaded it
+    sharedCode();
     const fingerprintOf = (spec: LegSpec) => legFingerprint(spec, r.plans.get(spec)?.source);
     // a leg refused repeat-failure is refused before the bank open too: nothing runs (the route's end still sees to the bot)
     // a reload asked for before this process loaded the code is answered by its start

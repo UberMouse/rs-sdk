@@ -2,9 +2,10 @@
 // name, so a route rerun as it is refuses a leg that failed the same way REPEAT_FAILURES times (lib/route.ts). It
 // outlives the process on purpose: the task-runner reruns a failed route with the identical command.
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { TASKS_DIR } from './catalog';
+import { REPO_ROOT } from './env';
 import { type FailureLedger, type Leg, type LegFailure, type LegSpec, legTarget } from './route';
 import { runsDir } from './run-cli';
 import { errMessage } from './util';
@@ -73,16 +74,37 @@ export function routeFailureLedger(path: string, route: string): FailureLedger {
     };
 }
 
+/** What every leg may run besides its own file, under conductor/. */
+const SHARED_CODE = ['actions', 'core', 'lib', 'plans/lib', 'tasks'];
+
+/** A hash of the code under `dirs`: file names and texts. */
+export function codeHash(dirs: readonly string[]): string {
+    const hash = createHash('sha256');
+    for (const dir of dirs)
+        for (const f of readdirSync(dir, { recursive: true, encoding: 'utf8' }).sort())
+            if (f.endsWith('.ts')) hash.update(`${f}\0`).update(readFileSync(join(dir, f)));
+    return hash.digest('hex').slice(0, 16);
+}
+
+let shared: string | undefined;
+/**
+ * The shared code's hash, taken once a process. A route asks for it as it starts: a failure hours later is that code's,
+ * whatever the files say by then.
+ */
+export const sharedCode = (): string => (shared ??= codeHash(SHARED_CODE.map(d => join(REPO_ROOT, 'conductor', d))));
+
 /**
  * RouteDeps.fingerprintOf: a hash of what a leg or prep runs, so an edit to it gives the leg a fresh try. `source` is
  * a plan or draft leg's file text; a task leg's is its catalog file's (conductor/tasks/<task>.ts). Its route-file
- * fields count too (task, params, maxTicks, the `requires` keys, the prep names), so a fix to the route unblocks it.
+ * fields count too (task, params, maxTicks, the `requires` keys, the prep names), so a fix to the route unblocks it, and
+ * so does the shared `code`: most repairs are made in a task or a library, not in the plan that failed.
  * Throws when it has no file text to hash (runRoute warns, rather than block on params alone).
  */
 export function legFingerprint(
     spec: LegSpec & Pick<Leg, 'requires' | 'prep'>,
     source: string | undefined,
     tasksDir = TASKS_DIR,
+    code = sharedCode(),
 ): string {
     let text = source;
     if (text === undefined && spec.task) {
@@ -91,6 +113,7 @@ export function legFingerprint(
     }
     if (text === undefined) throw new Error(`no file text for "${legTarget(spec)}" to fingerprint`);
     const fields = {
+        code,
         task: spec.task?.name ?? null,
         params: spec.params ?? null,
         maxTicks: spec.maxTicks ?? null,
