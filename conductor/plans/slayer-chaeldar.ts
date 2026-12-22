@@ -64,9 +64,7 @@ export const spec: SlayerPlanSpec = {
     master: 'Chaeldar',
     spots: [
         ...VANNAKA_SPOTS.filter(s => SHARED_WITH_VANNAKA.includes(s.key)),
-        // Trolls are left off, so the task is rerolled at Turael: the only way to the spot crosses the Thrower Trolls' range,
-        // which has killed a bot that set out hurt, and a Thrower that follows it in blocks every other attack.
-        ...CHAELDAR_SPOTS.filter(s => s.key !== 'trolls'),
+        ...CHAELDAR_SPOTS,
         ...TURAEL_SPOTS,
         ...TOWER_SPOTS,
         ...WEREWOLF_SPOTS,

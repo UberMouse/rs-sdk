@@ -23,6 +23,13 @@ export interface SlayerSpot {
     quest?: string;
     /** An item the way needs in the pack or worn (the Dusty key of the Taverley gate, got by the plan's Jailer errand; the bronze dragons' Dragonfire shield, which the plan cannot get). */
     item?: string;
+    /**
+     * The way costs HP (a range of aggressive NPCs is crossed, both ways): the bot sets out, in or out, only with `hp` or
+     * more, eating first. `zone` holds the crossing and the spot: inside it the fight goes on whatever the HP.
+     */
+    toll?: { hp: number; zone: { x: number; z: number; radius: number } };
+    /** Other monsters hit the bot there and stop it attacking the task's ("I'm already under attack!"): they are fought back (combat `fightBack`). */
+    fightBack?: boolean;
     /** The Slayer level the monster needs to be hurt (skill_slayer/configs/slayer_req.enum). */
     slayer?: number;
     /** Slayer-shop gear the fight needs (bought once at the master's shop, worn or used by the fight). */
@@ -677,6 +684,11 @@ const TROLL_AREA = { x: 2872, z: 3584, radius: 6 };
 /** Each crossing of the Thrower range costs about 36-42 HP (learnings/hazards.md); 110 assumes about 99 Hitpoints, as the toll is absolute HP. Mountain Trolls (level 69, 90 HP, cowardly) hit once per 6 ticks. */
 const TROLL_COMBAT = 110;
 /**
+ * The Thrower crossing (x 2843 east, z 3604) costs up to ~45 HP, and the low-HP guard stops to eat at half (50 of 99): set out
+ * with 90 and it never does. The zone is x 2843-2891, z 3568-3616.
+ */
+const TROLL_TOLL = { hp: 90, zone: { x: 2867, z: 3592, radius: 24 } };
+/**
  * What only Chaeldar hands out (skill_slayer/configs/slayer_master_tasks.dbrow chaeldar_task_table), beside the spots of
  * Vannaka and Turael she shares: cave crawlers in the Fremennik Slayer Dungeon, black demons in the Taverley Dungeon (level 172).
  * Not fought, and rerolled: gargoyles, and the Slayer Tower's second floor (nechryael 80, abyssal demons 85): see plans/slayer-chaeldar.ts.
@@ -708,17 +720,22 @@ export const CHAELDAR_SPOTS: SlayerSpot[] = [
         respawn: 60,
         via: FALADOR_VIA,
     },
-    // Death Plateau north of Burthorpe: the Mountain Trolls (level 69, 90 HP, cowardly: they hunt nothing at this combat, one crush hit per 6
-    // ticks) of the quest's plateau, wiki/npcs/mountain-troll.md; 900 Slayer XP a kill. See TROLL_AREA for the area.
+    // Death Plateau north of Burthorpe: the Mountain Trolls (level 69, 90 HP, cowardly, huntrange 1: they attack a bot of combat 138 or less
+    // that stands beside them, one crush hit per 6 ticks) of the quest's plateau, wiki/npcs/mountain-troll.md; 900 Slayer XP a kill. See TROLL_AREA for the area.
     {
         key: 'trolls',
         target: 'Mountain Troll',
+        // The protection is against the Thrower Trolls: their rocks never miss and come from tiles away. A Mountain Troll's few hits are taken.
+        attack: 'ranged',
         area: TROLL_AREA,
         bank: 'catherby-bank',
         minCombat: TROLL_COMBAT,
         food: DEEP_FOOD,
         bones: true,
         respawn: 100,
+        toll: TROLL_TOLL,
+        // A Thrower Troll that followed the bot in holds single combat until it is killed (it counts for the task).
+        fightBack: true,
     },
 ];
 

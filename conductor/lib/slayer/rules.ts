@@ -175,6 +175,9 @@ const LOSS_LIMIT = 2;
 /** Rest after a lost fight until HP is at this share of the maximum, the wait capped at `REST_TICKS` (HP regenerates slowly; the low-HP guard eats the rest of the way). */
 export const REST_HP_SHARE = 0.9;
 export const REST_TICKS = 300;
+/** Too hurt to set out across a `toll` spot's way: under its HP, and not already past (inside its zone). */
+const tollShort = (s: SlayerSpot, v: PlanView) =>
+    s.toll !== undefined && !v.within(s.toll.zone) && v.hp.current < Math.min(s.toll.hp, v.hp.max);
 /** Consecutive failed runs of one fight before the plan gives up on it; a spot with a respawn wait (few spawns) ends runs `no free reachable` after every couple of kills, so it is given as many as kills. */
 export const FIGHT_MAX_FAILS = 8;
 export const SPARSE_MAX_FAILS = 60;
@@ -510,7 +513,9 @@ const equipped = (s: SlayerSpot, v: PlanView) =>
  */
 const minFood = (s: SlayerSpot, v: PlanView) => {
     if (s.key === 'hill giants' && v.combatLevel < 56) return HUNTED_MIN_FOOD;
-    if (s.quest === undefined && flickReady(s.attack, v)) return Math.max(FLICK_MIN_FOOD, Math.ceil(s.food.min / 2));
+    // A `toll` spot keeps its whole reserve: the way out is eaten for.
+    if (s.quest === undefined && s.toll === undefined && flickReady(s.attack, v))
+        return Math.max(FLICK_MIN_FOOD, Math.ceil(s.food.min / 2));
     return s.food.min;
 };
 /**
@@ -656,8 +661,18 @@ export function slayerRules(spec: SlayerPlanSpec) {
      */
     const attackerNear = (v: PlanView) => {
         const s = spotOf(v) ?? leftover(v);
-        if (s && !s.ladder && besideOrAttacking(s, v)) return true;
+        // At a `toll` spot only a real attacker counts (the flee takes it): a monster merely beside the bot starts no finish fight.
+        if (s && !s.ladder && (s.toll ? attackers(v.state).length > 0 : besideOrAttacking(s, v))) return true;
         return (ladderHere(v)?.defend ?? []).some(n => onMe(v, n, HUNTER_REACH, true));
+    };
+    /**
+     * In a `toll` spot's zone with its fight over (the fish for the walk out are all that is left, or the task done): walked out
+     * at once. Its monsters attack a bot that stands about, so a finish fight or a wait there eats the walk out's fish.
+     */
+    const leavingToll = (v: PlanView) => {
+        if (!spec.spots.some(s => s.toll && v.within(s.toll.zone))) return false;
+        const cur = spotOf(v);
+        return !(cur && fightOn(cur, v));
     };
     /** A finish fight applies, outside a ladder's dungeon (the phase's own check): an attacker on the bot, fish left. */
     const finishable = (v: PlanView) => foodN(v) > FINISH_FOOD_FLOOR && inCombat(v) && attackerNear(v);
@@ -666,7 +681,8 @@ export function slayerRules(spec: SlayerPlanSpec) {
         inCombat(v) &&
         // Not on the flag a fight long over left up: travel `flee` is done once nothing attacks, so this would run it again at once.
         !flagOutlasted(v.state) &&
-        (foodN(v) <= FINISH_FOOD_FLOOR ||
+        (leavingToll(v) ||
+            foodN(v) <= FINISH_FOOD_FLOOR ||
             losingFight(v) ||
             (recovering(v) && !(fledOnce(v) && attackerNear(v) && foodN(v) > FINISH_FOOD_FLOOR)));
     /** What a fight's end counts: a loss (the low-HP guard gave up), or a run that reached nothing at a spot whose task can be rerolled. */
@@ -795,8 +811,9 @@ export function slayerRules(spec: SlayerPlanSpec) {
         kebabsEnough(s, v);
     const fightReady = (s: SlayerSpot, v: PlanView) =>
         v.slayer?.key === s.key && ready(s, v) && equipped(s, v) && foodN(v) >= minFood(s, v) && !recovering(v);
-    /** The spot's fight is on: ready, and a quest spot is fought from Morytania (the barrier phases take the bot there). */
-    const fightOn = (s: SlayerSpot, v: PlanView) => fightReady(s, v) && (s.quest === undefined || inMorytania(v));
+    /** The spot's fight is on: ready, hale enough for its way, and a quest spot is fought from Morytania (the barrier phases take the bot there). */
+    const fightOn = (s: SlayerSpot, v: PlanView) =>
+        fightReady(s, v) && !tollShort(s, v) && (s.quest === undefined || inMorytania(v));
     const fightable = (v: PlanView) => {
         const s = spotOf(v);
         return s !== undefined && ready(s, v);

@@ -14,8 +14,7 @@ const DRAGON_LONGSWORD = 1305;
 const SWORDFISH = 373;
 const COINS = 995;
 
-// Skipped while the Chaeldar plan rerolls trolls (plans/slayer-chaeldar.ts).
-test.skip(
+test(
     'slayer-chaeldar fights the Mountain Trolls of Death Plateau for a Trolls task',
     async () => {
         await withFixtureBot(

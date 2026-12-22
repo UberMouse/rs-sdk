@@ -10,6 +10,7 @@ import { SLAYER_MASTERS } from '../slayer';
 import bank from '../../tasks/bank';
 import combat, { DEFAULT_RESPAWN_WAIT_TICKS } from '../../tasks/combat';
 import drink from '../../tasks/drink';
+import eat from '../../tasks/eat';
 import interact from '../../tasks/interact';
 import items from '../../tasks/items';
 import shop from '../../tasks/shop';
@@ -473,6 +474,33 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             },
         ),
     );
+    // A spot whose way costs HP (`toll`) is walked to and from on full HP: the low-HP guard would otherwise eat in the middle
+    // of the crossing, standing under fire. Before every walk, restock and the way out included; the fight waits for it (`fightOn`).
+    if (spec.spots.some(s => s.toll)) {
+        const tolled = (v: PlanView) => {
+            const cur = r.spotOf(v);
+            return cur?.toll ? cur : spec.spots.find(s => s.toll && v.within(s.toll.zone));
+        };
+        phases.push(
+            phase(
+                eat,
+                v => ({ food: FOOD.find(f => v.inv(f) > 0)!, to: Math.min(1, tolled(v)!.toll!.hp / v.hp.max) }),
+                {
+                    name: 'eat-up',
+                    when: v => {
+                        const s = tolled(v);
+                        if (!s?.toll || !r.outside(v) || inCombat(v) || !FOOD.some(f => v.inv(f) > 0)) return false;
+                        if (v.hp.current >= Math.min(s.toll.hp, v.hp.max)) return false;
+                        // Across already, it is the way out that needs the HP: not between two fights.
+                        const cur = r.spotOf(v);
+                        return !(v.within(s.toll.zone) && cur && r.fightOn(cur, v));
+                    },
+                    onFail: 'continue',
+                    maxFails: 3,
+                },
+            ),
+        );
+    }
     if (r.isles.length)
         phases.push(
             // On an island with nothing to fight there (the task is done or not fought here, the fish are low, a fight was lost): the
@@ -861,7 +889,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             finisher: s.finisher === true,
             area: s.area,
             maxLevelGap: s.gap ?? 60,
-            fightBack: s.ladder?.fightBack === true,
+            fightBack: s.fightBack === true || s.ladder?.fightBack === true,
             // A task that ends among respawning monsters is left, not waited out: the phases above that leave all act under attack.
             handOver: true,
             respawnWaitTicks: s.respawn ?? DEFAULT_RESPAWN_WAIT_TICKS,

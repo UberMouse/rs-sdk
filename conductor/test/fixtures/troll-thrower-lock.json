@@ -1,0 +1,1470 @@
+{
+ "tick": 147282,
+ "combatTargetTelemetryVersion": 2,
+ "revision": 219831,
+ "player": {
+  "name": "Conductor5",
+  "combatLevel": 126,
+  "hp": 55,
+  "maxHp": 99,
+  "x": 9152,
+  "z": 8256,
+  "worldX": 2871,
+  "worldZ": 3584,
+  "level": 0,
+  "runEnergy": 100,
+  "runWeight": 24,
+  "animId": 1156,
+  "spotanimId": -1,
+  "combat": {
+   "inCombat": true,
+   "targetIndex": -1,
+   "targetType": "none",
+   "lastDamageTick": 147281
+  },
+  "isDead": false,
+  "lifeId": 2,
+  "respawnCount": 1,
+  "lastDeathTick": 108524
+ },
+ "skills": [
+  {
+   "name": "Attack",
+   "level": 99,
+   "baseLevel": 99,
+   "experience": 1000650
+  },
+  {
+   "name": "Defence",
+   "level": 99,
+   "baseLevel": 99,
+   "experience": 2954875
+  },
+  {
+   "name": "Strength",
+   "level": 99,
+   "baseLevel": 99,
+   "experience": 4716550
+  },
+  {
+   "name": "Hitpoints",
+   "level": 55,
+   "baseLevel": 99,
+   "experience": 2864742
+  },
+  {
+   "name": "Ranged",
+   "level": 99,
+   "baseLevel": 99,
+   "experience": 1001000
+  },
+  {
+   "name": "Prayer",
+   "level": 95,
+   "baseLevel": 99,
+   "experience": 1066675
+  },
+  {
+   "name": "Magic",
+   "level": 99,
+   "baseLevel": 99,
+   "experience": 1573890
+  },
+  {
+   "name": "Cooking",
+   "level": 99,
+   "baseLevel": 99,
+   "experience": 2272200
+  },
+  {
+   "name": "Woodcutting",
+   "level": 99,
+   "baseLevel": 99,
+   "experience": 1875937
+  },
+  {
+   "name": "Fletching",
+   "level": 99,
+   "baseLevel": 99,
+   "experience": 1002787
+  },
+  {
+   "name": "Fishing",
+   "level": 99,
+   "baseLevel": 99,
+   "experience": 1703750
+  },
+  {
+   "name": "Firemaking",
+   "level": 99,
+   "baseLevel": 99,
+   "experience": 999250
+  },
+  {
+   "name": "Crafting",
+   "level": 99,
+   "baseLevel": 99,
+   "experience": 998525
+  },
+  {
+   "name": "Smithing",
+   "level": 99,
+   "baseLevel": 99,
+   "experience": 1034427
+  },
+  {
+   "name": "Mining",
+   "level": 99,
+   "baseLevel": 99,
+   "experience": 1124250
+  },
+  {
+   "name": "Herblore",
+   "level": 46,
+   "baseLevel": 46,
+   "experience": 25937
+  },
+  {
+   "name": "Agility",
+   "level": 99,
+   "baseLevel": 99,
+   "experience": 1007615
+  },
+  {
+   "name": "Thieving",
+   "level": 99,
+   "baseLevel": 99,
+   "experience": 11047690
+  },
+  {
+   "name": "Slayer",
+   "level": 80,
+   "baseLevel": 80,
+   "experience": 283480
+  },
+  {
+   "name": "Stat19",
+   "level": 1,
+   "baseLevel": 1,
+   "experience": 0
+  },
+  {
+   "name": "Runecraft",
+   "level": 88,
+   "baseLevel": 88,
+   "experience": 466937
+  }
+ ],
+ "inventory": [
+  {
+   "slot": 0,
+   "id": 772,
+   "name": "Dramen staff",
+   "count": 1,
+   "optionsWithIndex": [
+    {
+     "text": "Wield",
+     "opIndex": 2
+    }
+   ]
+  },
+  {
+   "slot": 1,
+   "id": 995,
+   "name": "Coins",
+   "count": 1899,
+   "optionsWithIndex": []
+  },
+  {
+   "slot": 2,
+   "id": 1591,
+   "name": "Jail key",
+   "count": 1,
+   "optionsWithIndex": []
+  },
+  {
+   "slot": 3,
+   "id": 556,
+   "name": "Air rune",
+   "count": 31,
+   "optionsWithIndex": []
+  },
+  {
+   "slot": 4,
+   "id": 555,
+   "name": "Water rune",
+   "count": 10,
+   "optionsWithIndex": []
+  },
+  {
+   "slot": 5,
+   "id": 557,
+   "name": "Earth rune",
+   "count": 7,
+   "optionsWithIndex": []
+  },
+  {
+   "slot": 6,
+   "id": 4155,
+   "name": "Enchanted gem",
+   "count": 1,
+   "optionsWithIndex": [
+    {
+     "text": "Activate",
+     "opIndex": 1
+    }
+   ]
+  },
+  {
+   "slot": 9,
+   "id": 1590,
+   "name": "Dusty key",
+   "count": 1,
+   "optionsWithIndex": []
+  },
+  {
+   "slot": 11,
+   "id": 373,
+   "name": "Swordfish",
+   "count": 1,
+   "optionsWithIndex": [
+    {
+     "text": "Eat",
+     "opIndex": 1
+    }
+   ]
+  },
+  {
+   "slot": 12,
+   "id": 373,
+   "name": "Swordfish",
+   "count": 1,
+   "optionsWithIndex": [
+    {
+     "text": "Eat",
+     "opIndex": 1
+    }
+   ]
+  },
+  {
+   "slot": 13,
+   "id": 373,
+   "name": "Swordfish",
+   "count": 1,
+   "optionsWithIndex": [
+    {
+     "text": "Eat",
+     "opIndex": 1
+    }
+   ]
+  },
+  {
+   "slot": 14,
+   "id": 373,
+   "name": "Swordfish",
+   "count": 1,
+   "optionsWithIndex": [
+    {
+     "text": "Eat",
+     "opIndex": 1
+    }
+   ]
+  },
+  {
+   "slot": 15,
+   "id": 373,
+   "name": "Swordfish",
+   "count": 1,
+   "optionsWithIndex": [
+    {
+     "text": "Eat",
+     "opIndex": 1
+    }
+   ]
+  },
+  {
+   "slot": 16,
+   "id": 373,
+   "name": "Swordfish",
+   "count": 1,
+   "optionsWithIndex": [
+    {
+     "text": "Eat",
+     "opIndex": 1
+    }
+   ]
+  },
+  {
+   "slot": 17,
+   "id": 373,
+   "name": "Swordfish",
+   "count": 1,
+   "optionsWithIndex": [
+    {
+     "text": "Eat",
+     "opIndex": 1
+    }
+   ]
+  },
+  {
+   "slot": 18,
+   "id": 373,
+   "name": "Swordfish",
+   "count": 1,
+   "optionsWithIndex": [
+    {
+     "text": "Eat",
+     "opIndex": 1
+    }
+   ]
+  },
+  {
+   "slot": 19,
+   "id": 373,
+   "name": "Swordfish",
+   "count": 1,
+   "optionsWithIndex": [
+    {
+     "text": "Eat",
+     "opIndex": 1
+    }
+   ]
+  },
+  {
+   "slot": 20,
+   "id": 373,
+   "name": "Swordfish",
+   "count": 1,
+   "optionsWithIndex": [
+    {
+     "text": "Eat",
+     "opIndex": 1
+    }
+   ]
+  },
+  {
+   "slot": 21,
+   "id": 373,
+   "name": "Swordfish",
+   "count": 1,
+   "optionsWithIndex": [
+    {
+     "text": "Eat",
+     "opIndex": 1
+    }
+   ]
+  },
+  {
+   "slot": 22,
+   "id": 373,
+   "name": "Swordfish",
+   "count": 1,
+   "optionsWithIndex": [
+    {
+     "text": "Eat",
+     "opIndex": 1
+    }
+   ]
+  },
+  {
+   "slot": 23,
+   "id": 373,
+   "name": "Swordfish",
+   "count": 1,
+   "optionsWithIndex": [
+    {
+     "text": "Eat",
+     "opIndex": 1
+    }
+   ]
+  },
+  {
+   "slot": 24,
+   "id": 373,
+   "name": "Swordfish",
+   "count": 1,
+   "optionsWithIndex": [
+    {
+     "text": "Eat",
+     "opIndex": 1
+    }
+   ]
+  },
+  {
+   "slot": 25,
+   "id": 373,
+   "name": "Swordfish",
+   "count": 1,
+   "optionsWithIndex": [
+    {
+     "text": "Eat",
+     "opIndex": 1
+    }
+   ]
+  }
+ ],
+ "equipment": [
+  {
+   "slot": 0,
+   "id": 1161,
+   "name": "Adamant full helm",
+   "count": 1,
+   "optionsWithIndex": [
+    {
+     "text": "Wear",
+     "opIndex": 2
+    }
+   ]
+  },
+  {
+   "slot": 3,
+   "id": 1305,
+   "name": "Dragon longsword",
+   "count": 1,
+   "optionsWithIndex": [
+    {
+     "text": "Wield",
+     "opIndex": 2
+    }
+   ]
+  },
+  {
+   "slot": 4,
+   "id": 1121,
+   "name": "Mithril platebody",
+   "count": 1,
+   "optionsWithIndex": [
+    {
+     "text": "Wear",
+     "opIndex": 2
+    }
+   ]
+  },
+  {
+   "slot": 5,
+   "id": 1171,
+   "name": "Wooden shield",
+   "count": 1,
+   "optionsWithIndex": [
+    {
+     "text": "Wield",
+     "opIndex": 2
+    }
+   ]
+  }
+ ],
+ "combatStyle": {
+  "currentStyle": 1,
+  "weaponName": "Dragon longsword",
+  "styles": [
+   {
+    "index": 0,
+    "name": "Chop",
+    "type": "Accurate",
+    "trainsSkills": [
+     "Attack"
+    ],
+    "damageType": "Slash"
+   },
+   {
+    "index": 1,
+    "name": "Slash",
+    "type": "Aggressive",
+    "trainsSkills": [
+     "Strength"
+    ],
+    "damageType": "Slash"
+   },
+   {
+    "index": 2,
+    "name": "Lunge",
+    "type": "Controlled",
+    "trainsSkills": [
+     "Attack",
+     "Strength",
+     "Defence"
+    ],
+    "damageType": "Stab"
+   },
+   {
+    "index": 3,
+    "name": "Block",
+    "type": "Defensive",
+    "trainsSkills": [
+     "Defence"
+    ],
+    "damageType": "Slash"
+   }
+  ],
+  "tabInterfaceId": 2423,
+  "known": true
+ },
+ "nearbyNpcs": [
+  {
+   "kind": "npc",
+   "id": 1106,
+   "index": 6852,
+   "name": "Mountain Troll",
+   "combatLevel": 69,
+   "x": 2872,
+   "z": 3583,
+   "tileX": 2872,
+   "tileZ": 3583,
+   "size": 1,
+   "distance": 1,
+   "hp": null,
+   "maxHp": null,
+   "healthPercent": null,
+   "targetIndex": -1,
+   "inCombat": false,
+   "lastCombatTick": null,
+   "animId": -1,
+   "spotanimId": -1,
+   "optionsWithIndex": [
+    {
+     "text": "Attack",
+     "opIndex": 2
+    }
+   ],
+   "options": [
+    "Attack"
+   ],
+   "reachable": true
+  },
+  {
+   "kind": "npc",
+   "id": 1107,
+   "index": 6854,
+   "name": "Mountain Troll",
+   "combatLevel": 69,
+   "x": 2870,
+   "z": 3584,
+   "tileX": 2870,
+   "tileZ": 3584,
+   "size": 1,
+   "distance": 1,
+   "hp": null,
+   "maxHp": null,
+   "healthPercent": null,
+   "targetIndex": -1,
+   "inCombat": false,
+   "lastCombatTick": null,
+   "animId": -1,
+   "spotanimId": -1,
+   "optionsWithIndex": [
+    {
+     "text": "Attack",
+     "opIndex": 2
+    }
+   ],
+   "options": [
+    "Attack"
+   ],
+   "reachable": true
+  },
+  {
+   "kind": "npc",
+   "id": 1105,
+   "index": 6851,
+   "name": "Thrower Troll",
+   "combatLevel": 67,
+   "x": 2873,
+   "z": 3587,
+   "tileX": 2873,
+   "tileZ": 3587,
+   "size": 1,
+   "distance": 3,
+   "hp": null,
+   "maxHp": null,
+   "healthPercent": null,
+   "targetIndex": -1,
+   "inCombat": false,
+   "lastCombatTick": null,
+   "animId": -1,
+   "spotanimId": -1,
+   "optionsWithIndex": [
+    {
+     "text": "Attack",
+     "opIndex": 2
+    }
+   ],
+   "options": [
+    "Attack"
+   ],
+   "reachable": true
+  },
+  {
+   "kind": "npc",
+   "id": 1104,
+   "index": 6848,
+   "name": "Thrower Troll",
+   "combatLevel": 67,
+   "x": 2872,
+   "z": 3590,
+   "tileX": 2872,
+   "tileZ": 3590,
+   "size": 1,
+   "distance": 6,
+   "hp": null,
+   "maxHp": null,
+   "healthPercent": null,
+   "targetIndex": -1,
+   "inCombat": false,
+   "lastCombatTick": null,
+   "animId": -1,
+   "spotanimId": -1,
+   "optionsWithIndex": [
+    {
+     "text": "Attack",
+     "opIndex": 2
+    }
+   ],
+   "options": [
+    "Attack"
+   ],
+   "reachable": true
+  },
+  {
+   "kind": "npc",
+   "id": 1110,
+   "index": 6853,
+   "name": "Mountain Troll",
+   "combatLevel": 69,
+   "x": 2875,
+   "z": 3591,
+   "tileX": 2875,
+   "tileZ": 3591,
+   "size": 1,
+   "distance": 7,
+   "hp": null,
+   "maxHp": null,
+   "healthPercent": null,
+   "targetIndex": -1,
+   "inCombat": false,
+   "lastCombatTick": null,
+   "animId": -1,
+   "spotanimId": -1,
+   "optionsWithIndex": [
+    {
+     "text": "Attack",
+     "opIndex": 2
+    }
+   ],
+   "options": [
+    "Attack"
+   ],
+   "reachable": true
+  },
+  {
+   "kind": "npc",
+   "id": 1110,
+   "index": 6847,
+   "name": "Mountain Troll",
+   "combatLevel": 69,
+   "x": 2864,
+   "z": 3592,
+   "tileX": 2864,
+   "tileZ": 3592,
+   "size": 1,
+   "distance": 8,
+   "hp": null,
+   "maxHp": null,
+   "healthPercent": null,
+   "targetIndex": -1,
+   "inCombat": false,
+   "lastCombatTick": null,
+   "animId": -1,
+   "spotanimId": -1,
+   "optionsWithIndex": [
+    {
+     "text": "Attack",
+     "opIndex": 2
+    }
+   ],
+   "options": [
+    "Attack"
+   ],
+   "reachable": true
+  },
+  {
+   "kind": "npc",
+   "id": 1111,
+   "index": 6849,
+   "name": "Mountain Troll",
+   "combatLevel": 69,
+   "x": 2865,
+   "z": 3592,
+   "tileX": 2865,
+   "tileZ": 3592,
+   "size": 1,
+   "distance": 8,
+   "hp": null,
+   "maxHp": null,
+   "healthPercent": null,
+   "targetIndex": -1,
+   "inCombat": false,
+   "lastCombatTick": null,
+   "animId": -1,
+   "spotanimId": -1,
+   "optionsWithIndex": [
+    {
+     "text": "Attack",
+     "opIndex": 2
+    }
+   ],
+   "options": [
+    "Attack"
+   ],
+   "reachable": true
+  },
+  {
+   "kind": "npc",
+   "id": 1109,
+   "index": 6859,
+   "name": "Mountain Troll",
+   "combatLevel": 69,
+   "x": 2876,
+   "z": 3592,
+   "tileX": 2876,
+   "tileZ": 3592,
+   "size": 1,
+   "distance": 8,
+   "hp": null,
+   "maxHp": null,
+   "healthPercent": null,
+   "targetIndex": -1,
+   "inCombat": false,
+   "lastCombatTick": null,
+   "animId": -1,
+   "spotanimId": -1,
+   "optionsWithIndex": [
+    {
+     "text": "Attack",
+     "opIndex": 2
+    }
+   ],
+   "options": [
+    "Attack"
+   ],
+   "reachable": true
+  },
+  {
+   "kind": "npc",
+   "id": 1112,
+   "index": 6856,
+   "name": "Mountain Troll",
+   "combatLevel": 69,
+   "x": 2874,
+   "z": 3592,
+   "tileX": 2874,
+   "tileZ": 3592,
+   "size": 1,
+   "distance": 8,
+   "hp": null,
+   "maxHp": null,
+   "healthPercent": null,
+   "targetIndex": -1,
+   "inCombat": false,
+   "lastCombatTick": null,
+   "animId": -1,
+   "spotanimId": -1,
+   "optionsWithIndex": [
+    {
+     "text": "Attack",
+     "opIndex": 2
+    }
+   ],
+   "options": [
+    "Attack"
+   ],
+   "reachable": true
+  },
+  {
+   "kind": "npc",
+   "id": 1102,
+   "index": 6839,
+   "name": "Thrower Troll",
+   "combatLevel": 67,
+   "x": 2869,
+   "z": 3593,
+   "tileX": 2869,
+   "tileZ": 3593,
+   "size": 1,
+   "distance": 9,
+   "hp": null,
+   "maxHp": null,
+   "healthPercent": null,
+   "targetIndex": -1,
+   "inCombat": false,
+   "lastCombatTick": null,
+   "animId": -1,
+   "spotanimId": -1,
+   "optionsWithIndex": [
+    {
+     "text": "Attack",
+     "opIndex": 2
+    }
+   ],
+   "options": [
+    "Attack"
+   ],
+   "reachable": true
+  },
+  {
+   "kind": "npc",
+   "id": 1103,
+   "index": 6842,
+   "name": "Thrower Troll",
+   "combatLevel": 67,
+   "x": 2870,
+   "z": 3594,
+   "tileX": 2870,
+   "tileZ": 3594,
+   "size": 1,
+   "distance": 10,
+   "hp": null,
+   "maxHp": null,
+   "healthPercent": null,
+   "targetIndex": 32769,
+   "inCombat": true,
+   "lastCombatTick": null,
+   "animId": -1,
+   "spotanimId": -1,
+   "optionsWithIndex": [
+    {
+     "text": "Attack",
+     "opIndex": 2
+    }
+   ],
+   "options": [
+    "Attack"
+   ],
+   "reachable": true
+  },
+  {
+   "kind": "npc",
+   "id": 1107,
+   "index": 6844,
+   "name": "Mountain Troll",
+   "combatLevel": 69,
+   "x": 2864,
+   "z": 3594,
+   "tileX": 2864,
+   "tileZ": 3594,
+   "size": 1,
+   "distance": 10,
+   "hp": null,
+   "maxHp": null,
+   "healthPercent": null,
+   "targetIndex": -1,
+   "inCombat": false,
+   "lastCombatTick": null,
+   "animId": -1,
+   "spotanimId": -1,
+   "optionsWithIndex": [
+    {
+     "text": "Attack",
+     "opIndex": 2
+    }
+   ],
+   "options": [
+    "Attack"
+   ],
+   "reachable": true
+  },
+  {
+   "kind": "npc",
+   "id": 1111,
+   "index": 6858,
+   "name": "Mountain Troll",
+   "combatLevel": 69,
+   "x": 2881,
+   "z": 3587,
+   "tileX": 2881,
+   "tileZ": 3587,
+   "size": 1,
+   "distance": 10,
+   "hp": null,
+   "maxHp": null,
+   "healthPercent": null,
+   "targetIndex": -1,
+   "inCombat": false,
+   "lastCombatTick": null,
+   "animId": -1,
+   "spotanimId": -1,
+   "optionsWithIndex": [
+    {
+     "text": "Attack",
+     "opIndex": 2
+    }
+   ],
+   "options": [
+    "Attack"
+   ],
+   "reachable": true
+  },
+  {
+   "kind": "npc",
+   "id": 1108,
+   "index": 6845,
+   "name": "Mountain Troll",
+   "combatLevel": 69,
+   "x": 2862,
+   "z": 3595,
+   "tileX": 2862,
+   "tileZ": 3595,
+   "size": 1,
+   "distance": 11,
+   "hp": null,
+   "maxHp": null,
+   "healthPercent": null,
+   "targetIndex": -1,
+   "inCombat": false,
+   "lastCombatTick": null,
+   "animId": -1,
+   "spotanimId": -1,
+   "optionsWithIndex": [
+    {
+     "text": "Attack",
+     "opIndex": 2
+    }
+   ],
+   "options": [
+    "Attack"
+   ],
+   "reachable": true
+  },
+  {
+   "kind": "npc",
+   "id": 1106,
+   "index": 6841,
+   "name": "Mountain Troll",
+   "combatLevel": 69,
+   "x": 2859,
+   "z": 3591,
+   "tileX": 2859,
+   "tileZ": 3591,
+   "size": 1,
+   "distance": 12,
+   "hp": null,
+   "maxHp": null,
+   "healthPercent": null,
+   "targetIndex": -1,
+   "inCombat": false,
+   "lastCombatTick": null,
+   "animId": -1,
+   "spotanimId": -1,
+   "optionsWithIndex": [
+    {
+     "text": "Attack",
+     "opIndex": 2
+    }
+   ],
+   "options": [
+    "Attack"
+   ],
+   "reachable": true
+  },
+  {
+   "kind": "npc",
+   "id": 1109,
+   "index": 6846,
+   "name": "Mountain Troll",
+   "combatLevel": 69,
+   "x": 2867,
+   "z": 3597,
+   "tileX": 2867,
+   "tileZ": 3597,
+   "size": 1,
+   "distance": 13,
+   "hp": null,
+   "maxHp": null,
+   "healthPercent": null,
+   "targetIndex": -1,
+   "inCombat": false,
+   "lastCombatTick": null,
+   "animId": -1,
+   "spotanimId": -1,
+   "optionsWithIndex": [
+    {
+     "text": "Attack",
+     "opIndex": 2
+    }
+   ],
+   "options": [
+    "Attack"
+   ],
+   "reachable": true
+  },
+  {
+   "kind": "npc",
+   "id": 1108,
+   "index": 6838,
+   "name": "Mountain Troll",
+   "combatLevel": 69,
+   "x": 2858,
+   "z": 3590,
+   "tileX": 2858,
+   "tileZ": 3590,
+   "size": 1,
+   "distance": 13,
+   "hp": null,
+   "maxHp": null,
+   "healthPercent": null,
+   "targetIndex": -1,
+   "inCombat": false,
+   "lastCombatTick": null,
+   "animId": -1,
+   "spotanimId": -1,
+   "optionsWithIndex": [
+    {
+     "text": "Attack",
+     "opIndex": 2
+    }
+   ],
+   "options": [
+    "Attack"
+   ],
+   "reachable": true
+  },
+  {
+   "kind": "npc",
+   "id": 1112,
+   "index": 6850,
+   "name": "Mountain Troll",
+   "combatLevel": 69,
+   "x": 2867,
+   "z": 3598,
+   "tileX": 2867,
+   "tileZ": 3598,
+   "size": 1,
+   "distance": 14,
+   "hp": null,
+   "maxHp": null,
+   "healthPercent": null,
+   "targetIndex": -1,
+   "inCombat": false,
+   "lastCombatTick": null,
+   "animId": -1,
+   "spotanimId": -1,
+   "optionsWithIndex": [
+    {
+     "text": "Attack",
+     "opIndex": 2
+    }
+   ],
+   "options": [
+    "Attack"
+   ],
+   "reachable": true
+  }
+ ],
+ "nearbyPlayers": [],
+ "nearbyLocs": [],
+ "groundItems": [],
+ "gameMessages": [
+  {
+   "type": 0,
+   "text": "It heals some health.",
+   "sender": "",
+   "tick": 147267,
+   "observationId": 219794,
+   "fromSelf": false
+  },
+  {
+   "type": 0,
+   "text": "I'm already under attack!",
+   "sender": "",
+   "tick": 147280,
+   "observationId": 219825,
+   "fromSelf": false
+  },
+  {
+   "type": 0,
+   "text": "I'm already under attack!",
+   "sender": "",
+   "tick": 147281,
+   "observationId": 219826,
+   "fromSelf": false
+  }
+ ],
+ "recentDialogs": [],
+ "menuActions": [],
+ "shop": {
+  "isOpen": false,
+  "title": "",
+  "shopItems": [],
+  "playerItems": []
+ },
+ "bank": {
+  "isOpen": false,
+  "items": [],
+  "noteMode": false
+ },
+ "trade": {
+  "isOpen": false,
+  "screen": null,
+  "partner": null,
+  "myOffer": [],
+  "theirOffer": [],
+  "myAccepted": false,
+  "partnerAccepted": false
+ },
+ "ge": null,
+ "inGame": true,
+ "combatEvents": [
+  {
+   "tick": 147265,
+   "type": "damage_taken",
+   "damage": 6,
+   "sourceType": "npc",
+   "sourceIndex": -1,
+   "targetType": "player",
+   "targetIndex": -1,
+   "observationId": 219791
+  },
+  {
+   "tick": 147274,
+   "type": "damage_taken",
+   "damage": 1,
+   "sourceType": "npc",
+   "sourceIndex": 6842,
+   "targetType": "player",
+   "targetIndex": -1,
+   "observationId": 219807
+  },
+  {
+   "tick": 147281,
+   "type": "damage_taken",
+   "damage": 1,
+   "sourceType": "npc",
+   "sourceIndex": 6854,
+   "targetType": "player",
+   "targetIndex": -1,
+   "observationId": 219826
+  }
+ ],
+ "dialog": {
+  "isOpen": false,
+  "options": [],
+  "isWaiting": false,
+  "allComponents": []
+ },
+ "interface": {
+  "isOpen": false,
+  "interfaceId": -1,
+  "options": [],
+  "debugInfo": []
+ },
+ "modalOpen": false,
+ "modalInterface": -1,
+ "prayers": {
+  "activePrayers": [
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false
+  ],
+  "prayerPoints": 95,
+  "prayerLevel": 99
+ },
+ "questTab": [
+  {
+   "name": "Troll Stronghold",
+   "colour": 16252928
+  },
+  {
+   "name": "Big Chompy Bird Hunting",
+   "colour": 16252928
+  },
+  {
+   "name": "Tai Bwo Wannai Trio",
+   "colour": 16252928
+  },
+  {
+   "name": "Throne of Miscellania",
+   "colour": 16252928
+  },
+  {
+   "name": "Black Knight's Fortress",
+   "colour": 16252928
+  },
+  {
+   "name": "Cook's Assistant",
+   "colour": 16252928
+  },
+  {
+   "name": "Demon Slayer",
+   "colour": 16252928
+  },
+  {
+   "name": "Rune Mysteries Quest",
+   "colour": 63488
+  },
+  {
+   "name": "Doric's Quest",
+   "colour": 16252928
+  },
+  {
+   "name": "The Restless Ghost",
+   "colour": 63488
+  },
+  {
+   "name": "Goblin Diplomacy",
+   "colour": 16252928
+  },
+  {
+   "name": "Ernest the Chicken",
+   "colour": 16252928
+  },
+  {
+   "name": "Imp Catcher",
+   "colour": 63488
+  },
+  {
+   "name": "Pirate's Treasure",
+   "colour": 16252928
+  },
+  {
+   "name": "Prince Ali Rescue",
+   "colour": 16252928
+  },
+  {
+   "name": "Romeo & Juliet",
+   "colour": 16252928
+  },
+  {
+   "name": "Sheep Shearer",
+   "colour": 16252928
+  },
+  {
+   "name": "Shield of Arrav",
+   "colour": 16252928
+  },
+  {
+   "name": "The Knight's Sword",
+   "colour": 63488
+  },
+  {
+   "name": "Vampire Slayer",
+   "colour": 16252928
+  },
+  {
+   "name": "Witch's Potion",
+   "colour": 16252928
+  },
+  {
+   "name": "Watch Tower",
+   "colour": 16252928
+  },
+  {
+   "name": "Waterfall Quest",
+   "colour": 63488
+  },
+  {
+   "name": "Witch's House",
+   "colour": 16252928
+  },
+  {
+   "name": "Biohazard",
+   "colour": 16252928
+  },
+  {
+   "name": "Clock Tower",
+   "colour": 16252928
+  },
+  {
+   "name": "Digsite Quest",
+   "colour": 16252928
+  },
+  {
+   "name": "Druidic Ritual",
+   "colour": 63488
+  },
+  {
+   "name": "Dwarf Cannon",
+   "colour": 16252928
+  },
+  {
+   "name": "Family Crest",
+   "colour": 16252928
+  },
+  {
+   "name": "Fight Arena",
+   "colour": 16252928
+  },
+  {
+   "name": "Fishing Contest",
+   "colour": 16252928
+  },
+  {
+   "name": "Gertrude's Cat",
+   "colour": 16252928
+  },
+  {
+   "name": "The Grand Tree",
+   "colour": 16252928
+  },
+  {
+   "name": "Hazeel Cult",
+   "colour": 16252928
+  },
+  {
+   "name": "Hero's Quest",
+   "colour": 16252928
+  },
+  {
+   "name": "Holy Grail",
+   "colour": 63488
+  },
+  {
+   "name": "Jungle Potion",
+   "colour": 63488
+  },
+  {
+   "name": "Legends Quest",
+   "colour": 16252928
+  },
+  {
+   "name": "Lost City",
+   "colour": 63488
+  },
+  {
+   "name": "Merlin's Crystal",
+   "colour": 63488
+  },
+  {
+   "name": "Monk's Friend",
+   "colour": 16252928
+  },
+  {
+   "name": "Murder Mystery",
+   "colour": 63488
+  },
+  {
+   "name": "Observatory Quest",
+   "colour": 16252928
+  },
+  {
+   "name": "Plague City",
+   "colour": 63488
+  },
+  {
+   "name": "Scorpion Catcher",
+   "colour": 16252928
+  },
+  {
+   "name": "Sea Slug Quest",
+   "colour": 16252928
+  },
+  {
+   "name": "Sheep Herder",
+   "colour": 16252928
+  },
+  {
+   "name": "Shilo Village",
+   "colour": 16252928
+  },
+  {
+   "name": "Temple of Ikov",
+   "colour": 16252928
+  },
+  {
+   "name": "The Tourist Trap",
+   "colour": 16252928
+  },
+  {
+   "name": "Tree Gnome Village",
+   "colour": 16252928
+  },
+  {
+   "name": "Tribal Totem",
+   "colour": 16252928
+  },
+  {
+   "name": "Dragon Slayer",
+   "colour": 16252928
+  },
+  {
+   "name": "Elemental Workshop",
+   "colour": 63488
+  },
+  {
+   "name": "Priest in Peril",
+   "colour": 63488
+  },
+  {
+   "name": "Nature Spirit",
+   "colour": 16252928
+  },
+  {
+   "name": "Death Plateau",
+   "colour": 16252928
+  },
+  {
+   "name": "Regicide",
+   "colour": 16252928
+  },
+  {
+   "name": "Eadgar's Ruse",
+   "colour": 16252928
+  },
+  {
+   "name": "Shades of Mortton",
+   "colour": 16252928
+  },
+  {
+   "name": "Underground Pass",
+   "colour": 16252928
+  },
+  {
+   "name": "The Fremennik Trials",
+   "colour": 16252928
+  },
+  {
+   "name": "Horror from the Deep",
+   "colour": 16252928
+  },
+  {
+   "name": "Monkey Madness",
+   "colour": 16252928
+  },
+  {
+   "name": "Haunted Mine",
+   "colour": 16252928
+  },
+  {
+   "name": "Troll Romance",
+   "colour": 16252928
+  },
+  {
+   "name": "In Search of the Myreque",
+   "colour": 16252928
+  },
+  {
+   "name": "Creature of Fenkenstrain",
+   "colour": 16252928
+  }
+ ],
+ "isSkulled": false,
+ "autoRetaliateEnabled": true,
+ "specialEnergy": 100,
+ "specialActive": false,
+ "opFeedback": {
+  "mapFlagUnsetCount": 104332,
+  "lastMapFlagUnsetTick": 147281,
+  "opRejectedCount": 86218,
+  "lastOpRejectedTick": 147274
+ }
+}

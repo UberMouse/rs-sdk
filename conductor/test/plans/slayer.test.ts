@@ -1652,6 +1652,21 @@ function mapSpawns(square: string, namePrefix: string): { x: number; z: number; 
         .map(m => ({ floor: Number(m[1]), x: mx * 64 + Number(m[2]), z: mz * 64 + Number(m[3]) }));
 }
 
+const TROLL_TRIP = { task: 'Trolls', combat: 126, fish: 20, bankFish: 40 };
+const TROLL_BANK = [2809, 3441] as [number, number];
+const TROLL_POCKET = [2872, 3584] as [number, number];
+const TROLL_CROSSING = [2860, 3604] as [number, number];
+
+// A Mountain Troll beside the bot: attacking it (`attacking`), or only standing there with the flag of a fight long over.
+const besideTroll = (attacking: boolean, o: Parameters<typeof view>[0]) => {
+    const base = view({ ...TROLL_TRIP, ...o, at: TROLL_POCKET, hp: [55, 99], fighting: 'Mountain Troll' });
+    const npcs = world()
+        .npcBeside('Mountain Troll', { attacking, options: ['Attack'] })
+        .build().nearbyNpcs;
+    const player = { combat: { inCombat: true, lastDamageTick: 0 } };
+    return { ...base, state: { ...base.state, tick: 500, player, nearbyNpcs: npcs } } as unknown as PlanView;
+};
+
 describe("Death Plateau: the trolls keep out of the Thrower Trolls' range", () => {
     const trolls = spotOfKey('trolls');
     const area = trolls.area;
@@ -1692,20 +1707,57 @@ describe("Death Plateau: the trolls keep out of the Thrower Trolls' range", () =
         expect(respawn).toMatch(/\[death_troll_melee1\][^[]*respawnrate=100/);
     });
 
-    test('a trolls task, new or part done, is rerolled at Turael and never walked to', () => {
-        for (const kills of [17, 85]) {
-            const at = { task: 'Trolls', kills, combat: 126, fish: 20, bankFish: 40 };
-            // At the Catherby bank, and already standing on the plateau.
-            for (const pos of [
-                [2809, 3441],
-                [2872, 3584],
-            ] as [number, number][])
-                expect(chosen(chaeldar, view({ ...at, at: pos }))).toBe('reroll');
+    test('a trolls task is fought from the Catherby restock, and rerolled under the combat floor', () => {
+        const at = { at: [2872, 3584] as [number, number], task: 'Trolls', combat: 126, fish: 20, bankFish: 40 };
+        expect(chosen(chaeldar, view(at))).toBe('fight-sparse');
+        expect(paramsOf(chaeldar, view(at))).toMatchObject({
+            target: 'Mountain Troll',
+            area,
+            buryBones: true,
+            // A Thrower Troll that followed the bot in has to be killed before a Mountain Troll can be attacked.
+            fightBack: true,
+        });
+        expect(chosen(chaeldar, view({ ...at, combat: 90 }))).toBe('reroll');
+        expect(chosen(chaeldar, view({ ...at, fish: 2 }))).toBe('restock');
+    });
+
+    test('a hurt bot does not set out across the Thrower range: it eats first, or restocks, or stays', () => {
+        expect(chosen(chaeldar, view({ ...TROLL_TRIP, at: TROLL_BANK, hp: [52, 99] }))).toBe('eat-up');
+        expect(paramsOf(chaeldar, view({ ...TROLL_TRIP, at: TROLL_BANK, hp: [52, 99] }))).toEqual({
+            food: 'Lobster',
+            to: 90 / 99,
+        });
+        expect(chosen(chaeldar, view({ ...TROLL_TRIP, at: TROLL_BANK, hp: [90, 99], fish: 24 }))).toBe('fight-sparse');
+        expect(chosen(chaeldar, view({ ...TROLL_TRIP, at: TROLL_BANK, hp: [52, 99], fish: 0 }))).toBe('restock');
+        // No fish anywhere: whatever runs then, it is not the fight.
+        const none = view({ ...TROLL_TRIP, at: TROLL_BANK, hp: [52, 99], fish: 0, bankFish: 0 });
+        expect(pickPhase(chaeldar, none)?.name).not.toBe('fight-sparse');
+    });
+
+    test('the Throwers are prayed against, and the fish for the walk out are kept while it flicks', () => {
+        const prayer = { points: 40 };
+        const fight = view({ ...TROLL_TRIP, at: TROLL_POCKET, combat: 126, prayer });
+        expect(paramsOf(chaeldar, fight)).toMatchObject({ flick: 'Protect from Missiles' });
+        const short = view({ ...TROLL_TRIP, at: TROLL_POCKET, fish: 9, prayer, hp: [90, 99] });
+        expect(pickPhase(chaeldar, short)?.name).not.toBe('fight-sparse');
+    });
+
+    test('with the fight over and the combat flag up, the pocket is walked out of, not fought or waited in', () => {
+        for (const o of [{ fish: 9 }, { task: null }]) {
+            expect(chosen(chaeldar, besideTroll(true, o))).toBe('flee');
+            expect(paramsOf(chaeldar, besideTroll(true, o))).toMatchObject({ flee: true });
+            // No finish fight for a bystander: the flag is waited out, then the walk.
+            expect(chosen(chaeldar, besideTroll(false, o))).toBe('settle');
         }
-        // With too few fish for the walk to Turael the bank comes first, then the reroll: still no fight.
-        expect(chosen(chaeldar, view({ task: 'Trolls', combat: 126, fish: 0, bankFish: 40, at: [2809, 3441] }))).toBe(
-            'restock',
-        );
+        expect(chosen(chaeldar, besideTroll(true, {}))).toBe('fight-sparse');
+    });
+
+    test('the way out is eaten for in the pocket, before the walk; between fights and mid-crossing it is not', () => {
+        // Down to the fish the fight leaves with, or with the task done: fed before the walk back over.
+        expect(chosen(chaeldar, view({ ...TROLL_TRIP, at: TROLL_POCKET, hp: [52, 99], fish: 9 }))).toBe('eat-up');
+        expect(chosen(chaeldar, view({ ...TROLL_TRIP, at: TROLL_POCKET, hp: [52, 99], task: null }))).toBe('eat-up');
+        expect(chosen(chaeldar, view({ ...TROLL_TRIP, at: TROLL_POCKET, hp: [52, 99] }))).toBe('fight-sparse');
+        expect(chosen(chaeldar, view({ ...TROLL_TRIP, at: TROLL_CROSSING, hp: [30, 99] }))).toBe('fight-sparse');
     });
 });
 
@@ -1904,8 +1956,6 @@ describe("slayer-chaeldar against the content's own list", () => {
             'dagannoth',
             'elves',
             'shadow warriors',
-            // Left off for now: the crossing to the only spot kills (plans/slayer-chaeldar.ts).
-            'trolls',
         ];
         const spotKeys = new Set(herSpots.map(s => s.key));
         for (const k of unsupported) {

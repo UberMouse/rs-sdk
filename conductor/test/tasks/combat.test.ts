@@ -27,6 +27,8 @@ import {
     withoutRefused,
 } from '../../tasks/combat/refusals';
 import type { Ctx } from '../../tasks/combat/params';
+import { recentlyHit } from '../../lib/interrupts';
+import { pickTarget } from '../../tasks/combat/targets';
 import { consume, said, walking } from '../react';
 import { simulate, type Simulation, logged } from '../simulate';
 import { type World, world } from '../world';
@@ -422,6 +424,48 @@ describe('combat: fightBack against an attacker that is not the target', () => {
 
     test('without it the bot keeps to its target, which the server refuses while the stray is on it', async () => {
         expect(attacked(await runStray(false))[0]).toBe(7);
+    });
+});
+
+// The state conductor5 was stuck in on Death Plateau (2026-12-22, run 10-47-16-989Z, tick 147282): a Thrower Troll that
+// followed it in, 10 tiles off, is the only NPC the server lets it attack ("I'm already under attack!" for the rest).
+describe('combat: fightBack against a ranged stray that followed the bot (recorded on Death Plateau)', () => {
+    const THROWER = 6842;
+    const locked = world('troll-thrower-lock');
+    const params = combat.params.parse({
+        target: 'Mountain Troll',
+        area: { x: 2872, z: 3584, radius: 6 },
+        maxLevelGap: 60,
+        food: ['Swordfish'],
+        fightBack: true,
+    });
+
+    test('the Thrower Troll is picked before the free Mountain Trolls beside the bot', () => {
+        expect(pickTarget(locked.build(), params).target?.index).toBe(THROWER);
+    });
+
+    test('without fightBack a Mountain Troll is picked, which the server refuses', () => {
+        expect(pickTarget(locked.build(), { ...params, fightBack: false }).target?.name).toBe('Mountain Troll');
+    });
+
+    test('on the crossing a Thrower facing from afar does not pull the bot off its walk to the area', async () => {
+        // The crossing tile, outside the area, with the Thrower two tiles off the path.
+        // Not flagged in combat on this tick (the engine refuses to start a run so), with the recorded hits still recent.
+        const crossing = locked.player({ at: { x: 2860, z: 3604 }, inCombat: false });
+        const r = await simulate(combat, {
+            params: { ...params, skill: 'Strength', allowMaxed: true },
+            timeline: crossing.series(3),
+        });
+        expect(recentlyHit(crossing.build())).toBe(true);
+        expect(r.sends[0]).toMatch(/walk/i);
+        expect(r.sends.filter(reason => /attack/i.test(reason))).toEqual([]);
+    });
+
+    test('a Mountain Troll beside the bot that faces it: the Thrower comes first only while hits are landing', () => {
+        const facing = locked.npcBeside('Mountain Troll', { attacking: true, options: ['Attack'], combatLevel: 69 });
+        expect(pickTarget(facing.build(), params).target?.index).toBe(THROWER);
+        const quiet = facing.tick(facing.build().tick + 100);
+        expect(pickTarget(quiet.build(), params).target?.name).toBe('Mountain Troll');
     });
 });
 

@@ -505,7 +505,7 @@ export const Params = z
             .boolean()
             .default(false)
             .describe(
-                'Fight an NPC that attacks the bot even when it is not the target, within the level limit, before the next target. ' +
+                'Fight an NPC that attacks the bot even when it is not the target, from any distance (a ranged one) and within the level limit, before the target. ' +
                     'Without it the bot keeps attacking its target and the server refuses every attack ("I\'m already under attack!") ' +
                     'while the stray one hits on, for as long as the stray lives (wild dogs in the Brimhaven Dungeon). The target is ' +
                     'still picked once nothing else attacks; `onlyAttackers` is the other way, never picking a free one.',

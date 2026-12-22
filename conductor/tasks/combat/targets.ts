@@ -110,7 +110,8 @@ export function outsideTarget(state: BotWorldState, p: CombatParams): Sighting |
 }
 
 /**
- * The NPC taken to be already attacking the bot: the nearest one facing a player, however far, as a ranged attacker
+ * The NPC taken to be already attacking the bot: the nearest one facing a player (with `fightBack`, one that is not the
+ * target first), however far, as a ranged attacker
  * stands off and a melee one is left behind while the bot walks. The server's single combat forces the bot onto an
  * NPC ("I'm already under attack!") only once that NPC has hit it; a farther one merely facing the bot is a guess.
  * Such a one (beyond ATTACKER_REACH) is not taken in or within the margin of the surface Wilderness, in either
@@ -128,7 +129,10 @@ export function attackingTarget(state: BotWorldState, p: CombatParams): NearbyNp
                 (pl.combatTargetType === 'npc' && pl.combatTargetIndex === n.index),
         );
     const limit = levelLimit(state, p);
-    const facing = [...facingPlayer(state)].sort((a, b) => a.distance - b.distance);
+    // With `fightBack`, a stray that is hitting the bot comes before a nearer target: a Thrower Troll beside the Mountain
+    // Trolls stands tiles away, and once it has hit the bot every other attack is refused.
+    const stray = (n: NearbyNpc) => (p.fightBack && recentlyHit(state) && !matches(n, p) ? 1 : 0);
+    const facing = [...facingPlayer(state)].sort((a, b) => stray(b) - stray(a) || a.distance - b.distance);
     return facing.find(
         n =>
             !npcDead(n) &&
