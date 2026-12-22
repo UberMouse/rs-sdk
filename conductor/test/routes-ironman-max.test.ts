@@ -11,6 +11,7 @@ import guildIronman, { FIRST_VISIT } from '../plans/guild-runes-ironman';
 import { goutweedFish, naturesWanted, oreNeed, runecraftRunes, slayerFish } from '../plans/lib/ironman';
 import { runesShort } from '../plans/lib/guild-runes';
 import plagueKit from '../plans/plague-kit';
+import deathPlateau from '../plans/death-plateau';
 import slayerSupplies from '../plans/slayer-supplies';
 import bodyTalisman from '../plans/body-talisman';
 import { type World, world } from './world';
@@ -115,13 +116,30 @@ describe('a leg stays met once a later leg has spent its stock', () => {
     });
     test('Slayer food and supplies once Slayer is begun or done', () => {
         expect(met('slayer-food', atMax())).toBe(true);
-        expect(met('slayer-supplies', at(afterPart5(), 'Slayer', 2))).toBe(true);
+        // under way: nothing is bought or fished again until a trip's worth is out
+        const mid = at(afterPart5(), 'Slayer', 2);
+        expect(met('slayer-supplies', mid, { Rope: 1, 'Shantay pass': 1 })).toBe(true);
+        expect(met('slayer-supplies', mid, { 'Shantay pass': 5 })).toBe(false);
+        expect(met('slayer-food', mid, { Swordfish: 10 })).toBe(true);
+        expect(met('slayer-food', mid, { Swordfish: 9 })).toBe(false);
+        expect(met('slayer-food', afterPart5(), { Swordfish: 10 })).toBe(false);
         expect(met('slayer-supplies', afterPart5())).toBe(false);
-        expect(met('slayer-supplies', afterPart5(), { Rope: 8, 'Shantay pass': 8 })).toBe(false);
-        expect(met('slayer-supplies', afterPart5(), { Rope: 8, 'Shantay pass': 8, 'Law rune': 100 })).toBe(true);
+        expect(met('slayer-supplies', afterPart5(), { Rope: 20, 'Shantay pass': 20 })).toBe(false);
+        expect(met('slayer-supplies', afterPart5(), { Rope: 20, 'Shantay pass': 20, 'Law rune': 100 })).toBe(true);
         const gate = Object.values(legNamed('slayer-99').requires!)[0]!;
         expect(gate(view(afterPart5(), { 'Law rune': 99 }))).toBe(false);
         expect(gate(view(afterPart5(), { 'Law rune': 100 }))).toBe(true);
+    });
+    test('a restart in the teleport loop does not go back to earn or buy runes', () => {
+        const mid = afterPart5().skill('Runecraft', 40, 40_000);
+        for (const leg of ['rc-coins', 'rc-runes']) {
+            expect(met(leg, mid, { 'Law rune': 3 })).toBe(true);
+            expect(met(leg, mid, { 'Law rune': 2 })).toBe(false);
+        }
+    });
+    test('the potions block under way fishes again only with less than a trip of Swordfish', () => {
+        expect(met('goutweed-food', afterPart5(), { Swordfish: 6, 'Vial of water': 9 })).toBe(true);
+        expect(met('goutweed-food', afterPart5(), { Swordfish: 5, 'Vial of water': 9 })).toBe(false);
     });
     test('the law runes, the talisman and the quest kit once their work is done', () => {
         const w = at(afterPart5(), 'Runecraft', 99);
@@ -172,13 +190,21 @@ describe('stock plans', () => {
         const rich = w.inv('Coins', 2000, { id: 995 });
         expect(picks(slayerSupplies, rich)[0]).toBe('buy-rope');
         const bought = rich.inv('Rope', 1, { id: 954 });
-        expect(picks(slayerSupplies, bought, { Rope: 7, 'Shantay pass': 8, 'Law rune': 100 })).toContain('stash');
-        expect(slayerSupplies.until!(view(w, { Rope: 8, 'Shantay pass': 8, 'Law rune': 100 }))).toBe(true);
+        expect(picks(slayerSupplies, bought, { Rope: 19, 'Shantay pass': 20, 'Law rune': 100 })).toContain('stash');
+        expect(slayerSupplies.until!(view(w, { Rope: 20, 'Shantay pass': 20, 'Law rune': 100 }))).toBe(true);
     });
     test('nothing banked twice: a banked count is never bought again', () => {
         expect(
-            picks(slayerSupplies, afterPart5().inv('Coins', 2000, { id: 995 }), { Rope: 8, 'Law rune': 100 })[0],
+            picks(slayerSupplies, afterPart5().inv('Coins', 2000, { id: 995 }), { Rope: 20, 'Law rune': 100 })[0],
         ).toBe('buy-shantay-pass');
+    });
+});
+
+describe('death-plateau', () => {
+    test("takes Thieving 99's banked bread when all ten are there, else it goes to the baker", () => {
+        const w = afterPart5().quests({ death: 'none' });
+        expect(picks(deathPlateau, w, { Bread: 10 })).toContain('banked-bread');
+        expect(picks(deathPlateau, w, { Bread: 9 })).not.toContain('banked-bread');
     });
 });
 

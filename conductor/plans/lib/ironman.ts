@@ -35,7 +35,7 @@ export const goutweedFish = (v: PlanView) =>
 
 // --- Slayer ---
 /** Ropes and Shantay passes banked for the Kalphite tasks (one of each a trip). */
-export const ROPES = 8;
+export const ROPES = 20;
 /** Law runes banked for the block's teleports (conductor/docs/route-joint.md); without them the legs take twice as long. */
 export const SLAYER_LAWS = 100;
 export const meleeDone = (v: PlanView) => ['Attack', 'Strength', 'Defence', 'Hitpoints'].every(s => v.level(s) >= 99);

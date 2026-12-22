@@ -3,17 +3,29 @@
 // because it takes two thirds of the law runes, which the Magic Guild needs the Slayer block to restock.
 import type { PlanView } from '@conductor/lib/plan';
 import { defineRoute } from '@conductor/lib/route';
-import { owned, runecraftDone as done, runecraftRunes } from '@conductor/plans/lib/ironman';
+import { owned, runecraftDone as done, runecraftRunes, xpOf } from '@conductor/plans/lib/ironman';
 import { runesMet } from '@conductor/plans/lib/guild-runes';
 import { RC_VISIT } from '@conductor/plans/guild-runes-rc';
 import { RC_COINS } from '@conductor/plans/knight-coins-rc';
 import { plagueKitHeld } from '@conductor/plans/plague-kit';
 import { begun } from '@conductor/plans/lib/view';
 import interact from '@conductor/tasks/interact';
+import teleport from '@conductor/tasks/teleport';
 import travel from '@conductor/tasks/travel';
 
 const SCROLL = 'A magic scroll';
-const lawBought = (v: PlanView) => done(v) || owned(v, 'Law rune') >= runecraftRunes(v);
+// Once the loop has begun (no earlier leg gives Runecraft XP) the runes are bought: a restart mid-loop holds fewer than the
+// estimate from the first cast, and goes on while there is a trip's worth.
+const lawBought = (v: PlanView) =>
+    done(v) ||
+    owned(v, 'Law rune') >= runecraftRunes(v) ||
+    (xpOf(v, 'Runecraft') > 0 && owned(v, 'Law rune') >= TRIP_LAWS);
+const TRIP_LAWS = 3;
+/**
+ * A walk finds its way from here. Not underground (z over 4000, Zanaris included), Morytania, or Karamja and Brimhaven,
+ * where the last Slayer kill can leave the bot.
+ */
+const canWalkOut = (v: PlanView) => v.z < 4000 && v.x < 3400 && !(v.x >= 2720 && v.x <= 2970 && v.z < 3250);
 
 export default defineRoute({
     name: 'ironman-9-runecraft',
@@ -23,11 +35,12 @@ export default defineRoute({
             plan: 'knight-coins-rc',
             prep: [
                 {
-                    name: 'leave-dungeon',
-                    task: travel,
-                    params: { to: { x: 2657, z: 3285, level: 0 }, tolerance: 4, flee: true },
-                    until: v => lawBought(v) || v.z < 6400,
-                    maxTicks: 2_000,
+                    // With the runes the Slayer block leaves in the pack.
+                    name: 'teleport-out',
+                    task: teleport,
+                    params: { spell: 'falador' },
+                    until: v => lawBought(v) || canWalkOut(v),
+                    maxTicks: 100,
                 },
             ],
             until: v => lawBought(v) || owned(v, 'Coins') >= RC_COINS,
@@ -36,7 +49,7 @@ export default defineRoute({
         {
             name: 'rc-runes',
             plan: 'guild-runes-rc',
-            until: v => done(v) || runesMet(v, RC_VISIT),
+            until: v => lawBought(v) || runesMet(v, RC_VISIT),
             maxTicks: 3_000,
         },
         {

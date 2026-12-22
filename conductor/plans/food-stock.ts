@@ -22,10 +22,11 @@ export const foodStock = (
     target: number | ((v: PlanView) => number),
     name = 'food-stock',
     stock: (v: PlanView) => number = bankedFood,
+    banks = 'sharks and swordfish',
 ) =>
     definePlan({
         name,
-        description: 'Harry harpoon -> Catherby harpoon fishing -> range cooking -> bank cooked sharks and swordfish',
+        description: `Harry harpoon -> Catherby harpoon fishing -> range cooking -> bank cooked ${banks}`,
         until: v =>
             v.bank('Swordfish') !== undefined &&
             stock(v) >= (typeof target === 'number' ? target : target(v)) &&

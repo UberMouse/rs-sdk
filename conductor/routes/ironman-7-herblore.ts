@@ -8,8 +8,10 @@ import bank from '@conductor/tasks/bank';
 import shop from '@conductor/tasks/shop';
 
 const PESTLE = 'Pestle and mortar';
-/** Eadgar's Ruse done, or a resume past it: its errands are not repeated. */
-const eadgarDone = (v: PlanView) => v.questDone('eadgar');
+/** goutweed-potions buys and fills Vials by the dozen (Eadgar's Ruse buys one): the potions block is under way. */
+const potionsBegun = (v: PlanView) => owned(v, 'Vial of water') + owned(v, 'Vial') > 1;
+/** The Swordfish goutweed-potions needs to start a trip (its bankNeeds). */
+const TRIP_SWORDFISH = 6;
 
 export default defineRoute({
     name: 'ironman-7-herblore',
@@ -24,7 +26,9 @@ export default defineRoute({
                     // The plan needs the whole pack (it fills 27 slots), and reads its dice stage off the coins held: it starts
                     // with at most its own 5,000 and nothing else.
                     params: { depositAllExcept: [] },
-                    until: v => begun(v, 'death') || (v.free >= 27 && v.inv('Coins') <= 5_000),
+                    until: v =>
+                        begun(v, 'death') ||
+                        (v.state.inventory.every(i => i.name === 'Coins') && v.inv('Coins') <= 5_000),
                     maxTicks: 3_000,
                 },
             ],
@@ -38,13 +42,19 @@ export default defineRoute({
                 {
                     name: 'troll-food',
                     // The plan's own supplies take 15 Tuna, which the account may be short of: with 23 fish held it takes
-                    // none, so they are all drawn here in Swordfish.
+                    // none, so they are all drawn here, Swordfish first and Tuna for what they lack.
                     task: bank,
                     params: {
-                        depositAllExcept: ['Coins', 'Swordfish', 'Climbing boots'],
+                        depositAllExcept: ['Coins', 'Swordfish', 'Tuna', 'Climbing boots'],
                         withdraw: [
                             { item: 'Coins', count: 100, upTo: true },
                             { item: 'Swordfish', count: 23, upTo: true },
+                            {
+                                item: 'Tuna',
+                                count: 23,
+                                upTo: true,
+                                fillTo: { items: ['Swordfish', 'Tuna'], count: 23 },
+                            },
                         ],
                     },
                     // room for the Climbing boots it buys on the way
@@ -71,12 +81,13 @@ export default defineRoute({
             until: v => owned(v, PESTLE) > 0,
             maxTicks: 2_000,
         },
-        { name: 'eadgars-ruse', plan: 'eadgars-ruse', until: eadgarDone, maxTicks: 22_000 }, // measured 10,550
+        { name: 'eadgars-ruse', plan: 'eadgars-ruse', until: v => v.questDone('eadgar'), maxTicks: 22_000 }, // measured 10,550
         // after the quests, which eat fish of their own
         {
             name: 'goutweed-food',
             plan: 'goutweed-food',
-            until: v => owned(v, 'Swordfish') >= goutweedFish(v),
+            // once the block is under way, a resume fishes again only with less than a trip's Swordfish
+            until: v => owned(v, 'Swordfish') >= (potionsBegun(v) ? TRIP_SWORDFISH : goutweedFish(v)),
             maxTicks: 20_000,
         },
         // Its runes, Staff of air, Dusty key and coins are in the bank from the parts before (guild-runes, ranged).
