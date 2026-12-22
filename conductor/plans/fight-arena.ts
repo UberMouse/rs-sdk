@@ -24,7 +24,6 @@ import {
     op,
     open,
     questSteps,
-    ran,
     readJournal,
     saidPage as seen,
     search,
@@ -84,11 +83,21 @@ const scorpionDown = any(
     seen(/tougher challenge|your puppy|Bring on Bouncer/i),
     says(/After I'd defeated the Scorpion|defeated a giant Scorpion/),
 );
-// the last two: a Bouncer's death scene cut short, which Jeremy's talk makes up
 const mourned = seen(/only friend|Nooooo|pleasure of killing you|They may go/i);
 const bouncerDown = any(mourned, says(/a giant Scorpion and a monstrous dog/));
-/** The Bouncer is dead, but the General has not let the Servils go yet, which Lady Servil waits for: Jeremy calls him. */
-const generalDue = all(says(/but he wants to kill me himself/), ran('nudge').none, not(mourned));
+/** Lady Servil refused: the General has not let the Servils go, whatever pages were seen. */
+const sentBack = seen(/go back and help/i);
+/**
+ * The General has let the Servils go, which the quest counts at the end of his last page: a flick's click can cut the
+ * Bouncer's death scene anywhere before it.
+ */
+const freed = any(
+    says(/but I ran away/),
+    seen(/interest is in me now/i),
+    all(seen(/pleasure of killing you/i), not(sentBack)),
+);
+/** The Bouncer is dead and the Servils are not free: Jeremy calls the General again. */
+const generalDue = all(bouncerDown, not(freed));
 /** Begun again under attack, which the journal cannot be opened under: who is there tells the stage. */
 const midFight = all(inArena, inCombat, v => v.journalAge(ID) === undefined, not(ogreDown), not(jailed));
 /**
@@ -156,7 +165,7 @@ export default questSteps(ID, {
             'protect-on',
             prayer,
             { on: [PROTECT], handOver: true },
-            [not(protectOn), not(inJail), not(bouncerDown), any(keys.some, inArena)],
+            [not(protectOn), not(inJail), any(inArena, all(keys.some, not(bouncerDown)))],
             { skip: 4 },
         ),
         // After the prayer: the arena is no place to read in without it
@@ -169,17 +178,11 @@ export default questSteps(ID, {
             [any(protectOn, strengthOn), bouncerDown, not(inArena)],
             { skip: 2 },
         ),
+        // refused by Lady Servil: in again by the cell block's door, which takes the player straight to the arena
+        open('back-in', 'Door', [2584, 3141], [just('finish'), sentBack, not(inArena)], { max: 4, on: [2585, 3141] }),
         talk('finish', servil, [started(ID), bouncerDown, not(inArena)]),
         // The General turns on the player once the Bouncer is dead, and comes back when killed: the quest is at its last
         // stage by then, so out by the arena door, which opens under attack.
-        // the exit flicks Protect from Melee alone, so nothing else may be left on to drain
-        task(
-            'strength-off',
-            prayer,
-            { off: ['Ultimate Strength'], handOver: true },
-            [inArena, bouncerDown, strengthOn],
-            { skip: 2 },
-        ),
         task(
             'arena-exit',
             interact,
@@ -236,8 +239,8 @@ export default questSteps(ID, {
             ),
         ]),
         beast('ogre', 'Khazard Ogre', [inArena, out('Khazard Ogre'), not(ogreDown)]),
-        // a beast on its way out of its cage
-        task('release-wait', wait, { ticks: 10, inFight: true }, [inArena, not(bouncerDown)]),
+        // a beast on its way out of its cage, or the General's pages on their way
+        task('release-wait', wait, { ticks: 10, inFight: true }, [inArena, any(not(bouncerDown), generalDue)]),
         // --- Jeremy ---
         use(
             'free-jeremy',

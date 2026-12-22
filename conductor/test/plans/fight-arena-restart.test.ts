@@ -101,4 +101,45 @@ describe('fight-arena begun again', () => {
     test('attacked by the ogre before the journal is read, the caged Bouncer is not the fight', () => {
         expect(caged(undefined, 'Khazard Ogre', true)).toBe('ogre');
     });
+
+    // After the Bouncer: the dialog history in one go, and a journal read before the fight or never.
+    const after = (
+        pages: string[],
+        { at = ARENA, journal, last = 'bouncer' }: { at?: typeof ARENA; journal?: string; last?: string } = {},
+    ) => {
+        const state = world()
+            .player({ at })
+            .quests({ arena: 'started' })
+            .inv('Khazard cell keys', 1, { id: 76 })
+            .equipment(...worn.map((name, i) => ({ name, id: 100 + i })))
+            .build();
+        state.prayers = { ...state.prayers, activePrayers: Array.from({ length: 18 }, (_, i) => i === PROTECT) };
+        // protect-off has run by the time Lady Servil is spoken to
+        if (last === 'finish') state.prayers.activePrayers[PROTECT] = false;
+        state.recentDialogs = pages.map(text => ({ text: [text], tick: 1, interfaceId: 0 }));
+        const view = planView(state, {
+            def: fightArena,
+            summaries: new Map(
+                fightArena.phases.map(p => [p.name, { runs: p.name === 'nudge' || p.name === 'start' ? 1 : 0 }]),
+            ),
+            last: { phase: last, status: 'done' } as never,
+            bank: null,
+            journal: { text: () => journal, age: () => (journal === undefined ? undefined : 3) },
+            slayer: undefined,
+        });
+        return fightArena.phases.find(p => !p.when || p.when(view))?.name;
+    };
+    const DIED = "Nooooo! Bouncer! How dare you? You've taken the life of my only friend.";
+    const LAST_PAGE = 'You must remain here so that I may at least have the pleasure of killing you myself.';
+    const REFUSED = "Oh no, they won't stand a chance. Please go back and help.";
+
+    test.each([
+        ['the death scene cut short, in one go', [DIED], {}, 'nudge'],
+        ['the same with the journal read before the Bouncer', [DIED], { journal: SCORPION }, 'nudge'],
+        ["the General's last page seen", [DIED, LAST_PAGE], {}, 'arena-exit'],
+        ['Lady Servil refuses', [DIED, REFUSED], { at: OUTSIDE, last: 'finish' }, 'back-in'],
+        ['back in the arena after that', [DIED, LAST_PAGE, REFUSED], { last: 'back-in' }, 'nudge'],
+    ])('%s', (_name, pages, more, next) => {
+        expect(after(pages, more)).toBe(next);
+    });
 });

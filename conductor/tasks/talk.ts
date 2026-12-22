@@ -39,7 +39,7 @@ const FAIL_LIMIT = 3;
 const NO_DIALOG = missingTargetStreak('noDialog');
 const NO_LOC = missingTargetStreak('noLoc');
 const NO_NPC = missingTargetStreak('noNpc');
-/** Uses the server discarded in a row: each use of a list can leave the player delayed (a pillar's rune, 2 ticks). */
+/** Uses the server discarded in a row: each use of a list can leave the player delayed (2 ticks). */
 const USE_REFUSED = failStreak({ name: 'useRefused', limit: 10, worstTicks: 2, what: 'refused uses' });
 // One failed use: the wait for its effect (USE_WAIT_TICKS).
 const USE_FAILS = failStreak({ name: 'useFails', limit: FAIL_LIMIT, worstTicks: USE_WAIT_TICKS, what: 'uses' });

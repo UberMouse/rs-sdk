@@ -148,11 +148,14 @@ export default questSteps(ID, {
         // --- the falls ---
         stage(
             [inFalls, not(finished(ID))],
-            use('chalice', URN, 'Chalice of eternity', [2603, 9912, 1, 0], [URN, chaliceRoom, `!${AMULET}`]),
+            use('chalice', URN, 'Chalice of eternity', [2603, 9912, 1, 0], [URN, chaliceRoom, `!${AMULET}`], {
+                ...RUN,
+            }),
             stage(
                 [pillarRoom, AMULET],
                 protect('falls-off', false, praying),
                 use('statue', AMULET, 'Statue of Glarial', [2565, 9915, 1, 0], not(anyRune), {
+                    ...RUN,
                     expect: 'ground raises',
                 }),
                 // A rune a phase, each on its own count: a pillar refuses a rune it already has, so a plan begun again
@@ -165,7 +168,7 @@ export default questSteps(ID, {
                             'Pillar',
                             [stand, z, 1, 0],
                             v => v.inv(rune) === 6 - i,
-                            { on: [x, z] },
+                            { on: [x, z], ...RUN },
                         ),
                     ),
                 ),
@@ -243,7 +246,8 @@ export default questSteps(ID, {
         ),
         stage(
             [PEBBLE, surface],
-            use('tombstone', PEBBLE, 'Tombstone of glarial', TOMBSTONE, not(anyRune)),
+            // the giants here may be on the bot as it goes down: waited out, the prayer drains unflicked for the whole wait
+            use('tombstone', PEBBLE, 'Tombstone of glarial', TOMBSTONE, not(anyRune), { ...RUN }),
             // walked to first: the drop is where the bot stands
             drop(
                 'drop-runes',

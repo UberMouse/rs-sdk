@@ -77,4 +77,9 @@ describe('waterfall-rush', () => {
             [1, 2, 3, 4, 5, 6].flatMap(n => ['air', 'earth', 'water'].map(r => `pillar-${n}-${r}`)),
         );
     });
+
+    test('the uses among monsters hand a fight on: waited out, the unflicked prayer drained 24 points', () => {
+        for (const name of ['tombstone', 'statue', 'pillar-1-air', 'chalice'])
+            expect(phaseOf(name).params).toMatchObject({ handOver: true, flick: 'Protect from Melee' });
+    });
 });
