@@ -474,9 +474,22 @@ export function submitCountDialog(c: LiteClient, value: number): boolean {
     return true;
 }
 
-export function clickDialogOption(c: LiteClient, optionIndex = 0): boolean {
+export function clickDialogOption(c: LiteClient, optionIndex = 0, ahead = false): boolean {
     if (!c.isInGame()) {
         return false;
+    }
+
+    // `ahead`: a continue for the page the server will have open once it has read the clicks sent before this
+    // one. The client still shows the earlier page, so neither its latch nor its options say anything about it,
+    // and the engine refuses a RESUME that nothing is waiting for, or that a choice is pending on.
+    if (ahead && optionIndex === 0) {
+        if (c.chatModalId === -1) {
+            return false;
+        }
+        c.writeOpcode(ClientProt.RESUME_PAUSEBUTTON);
+        c.out.p2(c.chatModalId);
+        c.resumedPauseButton = true;
+        return true;
     }
 
     // A pending choice (OK-typed options, registered server-side via

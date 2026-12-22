@@ -695,6 +695,11 @@ export type BotAction =
           optionIndex: number;
           reason: string;
           guard?: { pageId: string; componentId: number };
+          /**
+           * With `optionIndex` 0: send the continue although one is already on its way, for a page the server
+           * opens before it reads this click (several dialogue answers read in one tick).
+           */
+          ahead?: boolean;
       }
     // clickComponent: IF_BUTTON packet - for simple buttons, spellcasting, etc.
     | { type: 'clickComponent'; componentId: number; reason: string }

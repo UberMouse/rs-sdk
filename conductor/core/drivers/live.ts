@@ -174,7 +174,7 @@ export class LiveDriver implements Driver {
             case 'interactPlayer':
                 return sdk.sendInteractPlayer(a.playerIndex, a.optionIndex);
             case 'clickDialogOption':
-                return sdk.sendClickDialog(a.optionIndex);
+                return sdk.sendClickDialog(a.optionIndex, { ahead: a.ahead });
             case 'clickComponent':
                 return sdk.sendClickComponent(a.componentId);
             case 'clickComponentWithOption':

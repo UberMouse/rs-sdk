@@ -1346,8 +1346,8 @@ export class BotSDK {
      * await sdk.sendClickDialog(opt?.index ?? 0);  // ← .index, NOT array position
      * ```
      */
-    async sendClickDialog(option: number = 0): Promise<ActionResult> {
-        return this.sendAction({ type: 'clickDialogOption', optionIndex: option, reason: 'SDK' });
+    async sendClickDialog(option: number = 0, opts: { ahead?: boolean } = {}): Promise<ActionResult> {
+        return this.sendAction({ type: 'clickDialogOption', optionIndex: option, ahead: opts.ahead, reason: 'SDK' });
     }
 
     /**

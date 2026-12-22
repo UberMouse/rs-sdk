@@ -118,6 +118,29 @@ class Capture {
 }
 
 describe('outgoing action encoding', () => {
+    test('a continue `ahead` goes out behind one already on its way, for a page not shown yet', () => {
+        if (!available) {
+            return;
+        }
+
+        const c = makeClient('bota');
+        c.ingame = true;
+        c.chatModalId = 4882;
+        expect(c.clickDialogOption(0)).toBe(true);
+        expect(c.clickDialogOption(0)).toBe(false);
+
+        const start = c.out.pos;
+        expect(c.clickDialogOption(0, true)).toBe(true);
+        const r = new Capture(c.out, start);
+        expect(r.g1()).toBe(ClientProt.RESUME_PAUSEBUTTON);
+        expect(r.g2()).toBe(4882);
+        expect(r.at).toBe(c.out.pos);
+
+        // With no dialogue there is nothing for it to follow.
+        c.chatModalId = -1;
+        expect(c.clickDialogOption(0, true)).toBe(false);
+    });
+
     test('OPHELDU field order matches OpHeldUDecoder (obj, slot, com, useObj, useSlot, useCom)', () => {
         if (!available) {
             console.warn(`[skip] ${ORIGIN} unreachable`);

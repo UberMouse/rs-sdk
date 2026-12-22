@@ -2571,9 +2571,20 @@ export class Client extends GameShell {
     /**
      * Click a dialog continue button or select a dialog option
      */
-    clickDialogOption(optionIndex: number = 0): boolean {
+    clickDialogOption(optionIndex: number = 0, ahead: boolean = false): boolean {
         if (!this.ingame || !this.out) {
             return false;
+        }
+
+        // A continue for a page the server opens before it reads this click (see lite/actions.ts).
+        if (ahead && optionIndex === 0) {
+            if (this.chatModalId === -1) {
+                return false;
+            }
+            this.writePacketOpcode(ClientProt.RESUME_PAUSEBUTTON);
+            this.out.p2(this.chatModalId);
+            this.resumedPauseButton = true;
+            return true;
         }
 
         // A pending choice (OK-typed options, registered server-side via

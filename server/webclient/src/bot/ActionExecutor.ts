@@ -150,7 +150,7 @@ export class ActionExecutor {
                         }
                     }
                     return this.wrapBool(
-                        this.client.clickDialogOption(action.optionIndex),
+                        this.client.clickDialogOption(action.optionIndex, action.ahead),
                         `Clicked dialog option ${action.optionIndex}`,
                         'Failed to click dialog option'
                     );
