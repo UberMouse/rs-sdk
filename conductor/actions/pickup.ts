@@ -55,7 +55,7 @@ export function* pickup(ctx: ActionContext, item: GroundItem, telegrab = false):
     if (messageSince(w.state, cursor, NO_SPACE))
         return { ok: false, reason: 'inventory-full', message: 'Inventory is full' };
     const refused = messageSince(w.state, cursor, NO_CAST);
-    if (refused) return { ok: false, reason: 'refused', message: `${refused}` };
+    if (refused) return { ok: false, reason: 'refused', message: refused };
     if (gained(w.state)) return { ok: true };
     if (w.kind === 'timeout') return { ok: false, reason: 'timeout', message: 'Timed out waiting for pickup' };
     // The ground removal can publish a tick before the inventory add lands.

@@ -6,11 +6,12 @@
 // (Ranging potion, dwarf weed) is taken with Telekinetic Grab at the Chaos Temple north of Falador. Without Plague City
 // the Vials are empty ones from Jatix filled at the Taverley fountain and Chocolate dust is only used when banked. White
 // berries (cadantine) are only used when banked. The next leg is chosen from what the bank, the pack and the position
-// show, so a restart carries on.
+// show, so a restart carries on. Water runes are topped up at Betty's in Port Sarim; Law and Fire runes are not bought, so
+// short of them the plan ends at the bank and says so. Marrentill and tarromin have no potion here and stay banked.
 //
 // Needs: Eadgar's Ruse done, Magic 61, Hitpoints 85, Defence 85, Prayer 37 with points left (Protect from Magic stands in
 // for the anti-dragon shield, flicked so it costs none), and banked: a worn or banked Staff of air, a Dusty key, Law,
-// Water, Fire and 3,000 Coins, and fish healing 10 or more (lib/food.ts), strongest taken first.
+// Water, Fire and Coins (about 5,000 for the Vials of the whole way), and fish healing 10 or more (lib/food.ts), strongest taken first.
 //
 // Trip sizes (ticks of the 200 ms local stack; conductor/docs/route-joint.md, Live results).
 // Measured 2026-12-23: a Vial of water from Aemad 2.2 ticks, a chocolate walk about 260 for up to 23, a wine about 53
@@ -21,8 +22,8 @@
 // Modelled: the trip triggers. A grass trip costs about 238 ticks of walking plus 15.5 a grass, a scale trip about 330
 // plus 7 a scale, and a herb brewed instead of a new one stolen is worth 80-150 ticks, so both pay from a handful;
 // waiting for GRASS_TRIP (27) and SCALE_TRIP (22) leaves herbs banked but spends the walk once. Near level 99, when the
-// banked herbs could reach it, any shortfall sends the trip. About 3 Law runes a storeroom trip and 1 a scale trip: 46 to
-// 99 is about 0.97M XP, about 870 herbs at 1,120 XP each, 46 storeroom trips and 3 scale trips, about 140 Law.
+// banked herbs could reach it, any shortfall sends the trip. Law runes: 4 a storeroom trip (Trollheim 2, two Falador
+// Teleports), 1 a scale trip, 3 an Ardougne trip, 1 a wine and 1 home from the temple.
 //
 // Stop it with a plan stop (--until, operator stop): a scales run stopped in the dragon room teleports out first. A
 // killed process (SIGINT, SIGTERM, SIGHUP) runs no cleanup: after a kill, restart the plan at once.
@@ -43,6 +44,7 @@ import pickup from '@conductor/tasks/pickup';
 import { ITEM_SPAWNS } from '@conductor/lib/item-spawns';
 import prayer from '@conductor/tasks/prayer';
 import shop from '@conductor/tasks/shop';
+import { TELEPORTS } from '@conductor/actions/teleport';
 import teleport from '@conductor/tasks/teleport';
 import travel from '@conductor/tasks/travel';
 
@@ -55,7 +57,12 @@ const FOUNTAIN = { x: 2891, z: 3438, radius: 3 };
 const SANFEW = { x: 2898, z: 3427, radius: 6 };
 /** Runes owned under which the teleport from Sanfew is not cast: the walk is slow, but the trips need the rest. */
 const SPARE_LAW = 40;
-const SPARE_WATER = 20;
+const SPARE_WATER = 3;
+/** Water runes owned under which Betty (Port Sarim, stock 1,000, 4 coins) is visited, and how many a visit buys. */
+const WATER_LOW = 10;
+const WATER_BUY = 150;
+const BETTY = { x: 3012, z: 3259 };
+const RUNE_COINS = 1000;
 
 const SCALE_TRIP = 22;
 const GRASS_TRIP = 27;
@@ -69,8 +76,8 @@ const EAT_TO = 0.85;
 /** Under this the dragon room is left (the shared low-HP guard eats from half HP while food lasts). */
 const LEAVE_HP = 0.5;
 // Vials of water are sold filled by Aemad in East Ardougne (stock 500, one back every 30 ticks, 2 coins rising as the
-// stock runs down): 2.3 ticks a vial against 14 for an empty one from Jatix filled at the fountain. Chocolate (Energy
-// potion, harralander) is 23 a visit from the two Tree Gnome Stronghold grocers, about 285 ticks there and home.
+// stock runs down), far quicker than an empty one from Jatix filled at the fountain. Chocolate (Energy potion,
+// harralander) is up to 23 a visit from the two Tree Gnome Stronghold grocers (times: the header).
 const ARDOUGNE_BANK = { x: 2655, z: 3283, radius: 3 };
 const AEMAD = { x: 2614, z: 3293 };
 const HUDO = { x: 2446, z: 3509, level: 1 };
@@ -150,8 +157,16 @@ const deficit = (v: PlanView, s: Secondary) =>
     unlocked(v, s).reduce((n, p) => n + have(v, p.leaf), 0) -
     have(v, SECONDARY[s]) -
     (UNGROUND[s] ? have(v, UNGROUND[s]) : 0);
-/** Ardougne Teleport, the way to Aemad and the gnome grocers. */
-const ardougne = (v: PlanView) => v.questDone('elena') && v.level('Magic') >= 51;
+/**
+ * Ardougne Teleport, the way to Aemad and the gnome grocers. It also needs the Plague City scroll read, which nothing
+ * here can see: after NO_ARDOUGNE failed casts or visits (`no-ardougne`) the run does without (Jatix's empty Vials).
+ */
+const NO_ARDOUGNE = 3;
+const ardougne = (v: PlanView) =>
+    v.questDone('elena') && v.level('Magic') >= TELEPORTS.ardougne.level && v.count('no-ardougne') < NO_ARDOUGNE;
+/** Runes for the cast out (2 Law, 2 Water) and the one home (1 of each), and Coins to spend there. */
+const canGoWest = (v: PlanView) =>
+    ardougne(v) && have(v, 'Law rune') >= 3 && have(v, 'Water rune') >= 3 && have(v, 'Coins') > 0;
 /** White berries are never fetched, nor Chocolate without Ardougne Teleport: no more leaves than they finish. */
 const brewableLeaves = (v: PlanView, p: Potion) =>
     p.secondary === 'berries' || (p.secondary === 'chocolate' && !ardougne(v))
@@ -203,9 +218,10 @@ const nextBatch = (v: PlanView) => {
     const s = batchGroup(v) ?? (leaves(v, 'newt') >= atLeast(v, BATCH) ? 'newt' : undefined);
     return s && { s, n: Math.min(BATCH, s === 'newt' ? leaves(v, s) : potions(v, s)) };
 };
+/** The next batch is short of Vials and more are still wanted: near 99 it brews with those there are. */
 const vialsLack = (v: PlanView) => {
     const b = nextBatch(v);
-    return !!b && banked(v, 'Vial of water') < b.n;
+    return !!b && banked(v, 'Vial of water') < b.n && vialsWanted(v) > 0;
 };
 const newtsLack = (v: PlanView) => {
     const b = nextBatch(v);
@@ -227,10 +243,10 @@ const chocolateDue = (v: PlanView) =>
     deficit(v, 'chocolate') >= (finishing(v) ? CHOCOLATE_LAST : CHOCOLATE_TRIP);
 const chocolateHeld = (v: PlanView) => v.inv(CHOCOLATE_BAR) + v.inv(SECONDARY.chocolate);
 /** The Jatix visit: Eyes of newt, and empty Vials only where Aemad cannot be reached. */
-const jatixDue = (v: PlanView) => newtsLack(v) || (vialsLack(v) && !ardougne(v));
+const jatixDue = (v: PlanView) => newtsLack(v) || (vialsLack(v) && !canGoWest(v));
 /** Eyes of newt to buy this visit; empty Vials take the other slots where Aemad cannot be reached. */
 const newtsToBuy = (v: PlanView, slots: number) =>
-    ardougne(v) || banked(v, 'Vial of water') >= VIALS_ENOUGH
+    canGoWest(v) || banked(v, 'Vial of water') >= VIALS_ENOUGH
         ? slots
         : Math.max(0, NEWT_STOCK - banked(v, 'Eye of newt'));
 
@@ -256,7 +272,13 @@ const onGrass = (v: PlanView) =>
         v.lastFailed('grass') ||
         (!v.lastDone('grass') && v.within({ ...SNAPE_SPAWNS, radius: 8 }) && v.inv('Snape grass') > 0));
 
-const wineDue = (v: PlanView) => v.level('Magic') >= 33 && deficit(v, 'wine') >= atLeast(v, WINE_TRIP);
+const wineDue = (v: PlanView) =>
+    v.level('Magic') >= 33 &&
+    have(v, 'Law rune') >= 2 &&
+    have(v, 'Water rune') >= 1 &&
+    deficit(v, 'wine') >= atLeast(v, WINE_TRIP);
+/** At the bank with nothing it could brew as it is: running short of runes or Coins stops the run here. */
+const stuckWithout = (v: PlanView) => choosing(v) && (!batchGroup(v) || vialsDue(v));
 /** At the temple with a trip on: sent there by its kit, a failed pickup to retry, or a restart that already holds wine. */
 const onWine = (v: PlanView) =>
     home(v) &&
@@ -316,6 +338,11 @@ export default definePlan({
         // Without points no scales are fetched and their herbs would pile up. Asked only at home, where ending the plan
         // is safe: a restart in the dungeon or north still gets out first.
         'prayer points left (recharge at an altar first)': v => !home(v) || v.state.prayers.prayerPoints > 0,
+        'Law runes for the trips (3 held or banked; not sold on the way)': v =>
+            !stuckWithout(v) || have(v, 'Law rune') >= 3,
+        'Fire runes for Trollheim Teleport (2 held or banked)': v => !stuckWithout(v) || have(v, 'Fire rune') >= 2,
+        'Water runes, or Coins to buy them': v => !stuckWithout(v) || have(v, 'Water rune') + have(v, 'Coins') > 0,
+        'Coins for Vials and Eye of newt': v => !stuckWithout(v) || !vialsDue(v) || have(v, 'Coins') > 0,
     },
     phases: [
         // Out of the dragon room on a restart there, or when the scales run's own teleport (\`leaveBy\`) failed: with
@@ -358,7 +385,17 @@ export default definePlan({
             {
                 name: 'aemad',
                 // px: the gnome side of `west` has no business walking back for Vials
-                when: v => west(v) && px(v) >= 2550 && vialsWanted(v) > 0 && !v.full && !v.lastFailed('aemad'),
+                // a seen bank: an unseen one reads as holding no Vials
+                when: v =>
+                    west(v) &&
+                    px(v) >= 2550 &&
+                    v.bank('Coins') !== undefined &&
+                    v.inv('Coins') >= 15 &&
+                    vialsWanted(v) > 0 &&
+                    !v.full &&
+                    !v.lastFailed('aemad'),
+                counts: r =>
+                    r.status === 'done' || (r.inventoryDelta['Vial of water'] ?? 0) > 0 ? [] : ['no-ardougne'],
                 obtains: ['Vial of water'],
                 onFail: 'continue',
             },
@@ -369,7 +406,10 @@ export default definePlan({
             {
                 name: 'to-gnomes',
                 when: v =>
-                    west(v) && chocolateDue(v) && chocolateHeld(v) === 0 && v.lastDone('to-ardougne', 'ardougne-bank'),
+                    west(v) &&
+                    chocolateDue(v) &&
+                    chocolateHeld(v) === 0 &&
+                    (v.lastDone('to-ardougne', 'ardougne-bank') || v.lastFailed('to-gnomes')),
                 onFail: 'retry',
                 maxFails: 3,
             },
@@ -544,6 +584,31 @@ export default definePlan({
                 when: v => atRest(v) && (v.bank('Coins') === undefined || cargo(v) > 0),
             },
         ),
+        // Water runes run low: Coins from the bank, then Betty.
+        phase(
+            bank,
+            {
+                area: BANK,
+                depositAllExcept: ['Law rune', 'Water rune', 'Coins'],
+                withdraw: [
+                    { item: 'Coins', count: RUNE_COINS, upTo: true, fillTo: { items: ['Coins'], count: RUNE_COINS } },
+                ],
+            },
+            {
+                name: 'rune-kit',
+                when: v =>
+                    choosing(v) && have(v, 'Water rune') < WATER_LOW && have(v, 'Coins') > 0 && !v.lastDone('rune-kit'),
+            },
+        ),
+        phase(
+            shop,
+            {
+                npc: 'Betty',
+                at: BETTY,
+                buy: [{ item: 'Water rune', count: WATER_BUY, minCount: 1, maxUnitPrice: 6 }],
+            },
+            { name: 'runes', when: v => home(v) && v.lastDone('rune-kit'), onFail: 'retry', maxFails: 3 },
+        ),
         // Law and Water for Ardougne Teleport and the way home, Coins, and the pestle for the bars.
         phase(
             bank,
@@ -566,7 +631,7 @@ export default definePlan({
                 name: 'ardougne-kit',
                 when: v =>
                     choosing(v) &&
-                    ardougne(v) &&
+                    canGoWest(v) &&
                     (vialsLack(v) || (!batchGroup(v) && chocolateDue(v))) &&
                     !v.lastDone('ardougne-kit'),
             },
@@ -577,9 +642,12 @@ export default definePlan({
             {
                 name: 'to-ardougne',
                 when: v =>
-                    atRest(v) && v.lastDone('ardougne-kit') && v.inv('Law rune') >= 2 && v.inv('Water rune') >= 2,
-                onFail: 'retry',
-                maxFails: 3,
+                    atRest(v) &&
+                    (v.lastDone('ardougne-kit') || v.lastFailed('to-ardougne')) &&
+                    v.inv('Law rune') >= 3 &&
+                    v.inv('Water rune') >= 3,
+                counts: r => (r.status === 'done' ? [] : ['no-ardougne']),
+                onFail: 'continue',
             },
         ),
         // Grimy herbs banked above an earlier level, tried once at each level.
@@ -612,7 +680,7 @@ export default definePlan({
             },
             { name: 'vial-kit', when: v => choosing(v) && jatixDue(v) && !v.lastDone('vial-kit') },
         ),
-        // Scales a cut-short trip banked unground: withdrawn, then `stash` grinds them.
+        // Scales and Chocolate bars banked unground: withdrawn, then `stash` grinds them.
         phase(
             bank,
             {
@@ -687,10 +755,12 @@ export default definePlan({
     kit: [{ item: 'Staff of air' }],
     bankNeeds: [
         { item: 'Law rune', count: 3 },
-        { item: 'Water rune', count: 1 },
+        { item: 'Water rune', count: 1, optional: true },
         { item: 'Fire rune', count: 2 },
         GOUTWEED_FOOD_NEED,
-        { item: 'Coins', count: 3000 },
+        { item: 'Coins', count: 100 },
+        // the Vials of the whole way
+        { item: 'Coins', count: 3000, optional: true },
         { item: 'Dusty key' },
     ],
 });

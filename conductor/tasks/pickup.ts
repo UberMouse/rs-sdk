@@ -59,7 +59,7 @@ const SILENT = [
     MAX_WAIT_TICKS,
     PLAYERS_NEAR,
     WALK_TO_AREA_SILENT_TICKS,
-    failStreakTicks(Math.max(FAIL_LIMIT, STANDS.length), PICKUP_WAIT_TICKS + PICKUP_GRACE_TICKS),
+    failStreakTicks(Math.max(FAIL_LIMIT, STANDS.length + 1), PICKUP_WAIT_TICKS + PICKUP_GRACE_TICKS),
 ];
 const Params = z.object({
     area: AreaSchema.describe('Where to pick up: the bot walks here, and only ground items inside it are taken.'),
@@ -121,7 +121,7 @@ const Params = z.object({
         .boolean()
         .default(false)
         .describe(
-            "Cast Telekinetic Grab on each item instead of taking it, for one whose take is punished (the Chaos Temple's Wine of zamorak). One refused from where the bot stands (no line to the item) is tried again from beside its tile. Costs a Law and an Air rune a cast (a worn staff of air supplies the Air) and needs Magic 33, neither checked at the start; a refused cast counts as a failed pickup.",
+            "Cast Telekinetic Grab on each item instead of taking it, for one whose take is punished (the Chaos Temple's Wine of zamorak). A blocked-tile item refused from where the bot stands (no line to it) is tried again from beside its tile. Costs a Law and an Air rune a cast (a worn staff of air supplies the Air) and needs Magic 33, neither checked at the start; a refused cast counts as a failed pickup.",
         ),
     protect: z
         .enum(FLICK_PRAYERS)
@@ -166,8 +166,11 @@ interface PickupMemory {
 }
 type Ctx = TaskContext<PickupParams, PickupMemory>;
 
-/** Failures in a row that end the run: one per side for a blocked-tile item, FAIL_LIMIT otherwise. */
-const failLimit = (blocked: boolean) => (blocked ? STANDS.length : FAIL_LIMIT);
+/**
+ * Failures in a row that end the run: FAIL_LIMIT, or for a blocked-tile item one per side (and with `telegrab` one more,
+ * for the cast made before walking to any).
+ */
+const failLimit = (blocked: boolean, telegrab: boolean) => (blocked ? STANDS.length + (telegrab ? 1 : 0) : FAIL_LIMIT);
 
 const tileKey = (tx: number, tz: number) => `${tx},${tz}`;
 
@@ -231,13 +234,14 @@ const missing = (ctx: Ctx) => ctx.params.items.find(w => held(ctx.state(), w.ite
 
 /**
  * Walks to the tile beside a blocked-tile `item` that the take is tried from: the four sides in a fixed order
- * (north first), the next one after each refusal. Returns a failure message, or null once the bot
- * stands there. A side with a wall or another table on it is unwalkable and is skipped here.
+ * (north first), the next one after each refusal (with `telegrab` the first try is a cast from where the bot stands, so
+ * north follows that). Returns a failure message, or null once the bot stands there. A side with a wall or another table
+ * on it is unwalkable and is skipped here.
  */
 function* standBeside(ctx: Ctx, item: GroundItem): Op<string | null> {
     const me = ctx.state().player;
     if (!me) return 'no player state';
-    const [dx, dz] = STANDS[ctx.memory.standTries % STANDS.length] ?? STANDS[0];
+    const [dx, dz] = STANDS[(ctx.memory.standTries - (ctx.params.telegrab ? 1 : 0)) % STANDS.length] ?? STANDS[0];
     const side = { x: item.x + dx, z: item.z + dz };
     if (me.worldX === side.x && me.worldZ === side.z) return null;
     const walked = yield* walkTo(ctx, side.x, side.z, 0, { reserveTicks: PICKUP_WAIT_TICKS + PICKUP_GRACE_TICKS });
@@ -288,6 +292,7 @@ export default defineTask({
     rules: [
         'The inventory needs a free slot for each entry of `items`.',
         `\`protect\` needs the prayer's Prayer level (${FLICK_PRAYERS.map(n => `${n} ${PRAYER_LEVELS[prayerIndex(n)!]}`).join(', ')}) and prayer points left.`,
+        '`telegrab` casts from where the bot stands and needs Magic 33, a Law rune and an Air rune (or a worn staff of air) a cast, none checked at the start.',
         "`leaveBy` needs the spell's Magic level and runes (see `teleport`), which are not checked at the start.",
     ],
     outcomes: {
@@ -448,7 +453,7 @@ export default defineTask({
                     const stood = yield* standBeside(ctx, item);
                     if (stood) {
                         const fails = ctx.streak('pickupFails');
-                        if (fails.add() >= failLimit(true))
+                        if (fails.add() >= failLimit(true, ctx.params.telegrab))
                             return { fail: `${STANDS.length} sides beside ${item.name} failed (last: ${stood})` };
                         return;
                     }
@@ -463,7 +468,7 @@ export default defineTask({
                 yield* log(`pickup of ${item.name} at (${item.x},${item.z}) failed: ${picked.message}`);
                 // A take refused from this side (a wall between) is tried from the next side.
                 if (blocked && picked.reason === 'cant-reach') ctx.memory.standTries += 1;
-                const limit = failLimit(blocked);
+                const limit = failLimit(blocked, ctx.params.telegrab);
                 if (fails.add() >= limit) return { fail: `${limit} pickups in a row failed (last: ${picked.message})` };
             },
         },

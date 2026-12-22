@@ -25,6 +25,9 @@ interface Setup {
     elena?: boolean;
 }
 
+/** Banked unless a test says otherwise: the supplies the plan's legs ask for. */
+const SUPPLIES: Record<string, number> = { 'Law rune': 100, 'Water rune': 100, 'Fire rune': 100, Coins: 5000 };
+
 /** A view with only what the plan reads. */
 function view({
     at = HOME,
@@ -72,7 +75,7 @@ function view({
             nearbyPlayers: [],
         },
         inv: (n: string) => held[n] ?? 0,
-        bank: (n: string) => (bank === null ? undefined : (bank[n] ?? 0)),
+        bank: (n: string) => (bank === null ? undefined : (bank[n] ?? SUPPLIES[n] ?? 0)),
         level: (skill: string) => (skill === 'Magic' ? 99 : level),
         count: () => 0,
         questDone: (id: string) => id !== 'elena' || elena,
@@ -241,12 +244,45 @@ describe('goutweed-potions: trips', () => {
         expect(next(view({ at, held, bank: { 'Vial of water': 500 } }))).toBe('from-west');
     });
 
+    test('near 99 a batch brews with the Vials there are, when no more are wanted', () => {
+        const near = { level: 98, xp: xpForLevel(99) - 7000 };
+        const bank = { 'Ranarr weed': 9, 'Snape grass': 9, 'Vial of water': 5 };
+        expect(next(view({ ...near, bank }))).toBe('batch-snape');
+    });
+
+    test('goes to Ardougne only with runes for both casts and Coins, else buys empty Vials', () => {
+        const bank = { 'Ranarr weed': 9, 'Snape grass': 9 };
+        const stock = { 'Law rune': 3, 'Water rune': 10, Coins: 5000 };
+        expect(next(view({ bank: { ...bank, ...stock } }))).toBe('ardougne-kit');
+        expect(next(view({ bank: { ...bank, ...stock, 'Law rune': 2 } }))).toBe('vial-kit');
+        const last = { phase: 'ardougne-kit' };
+        expect(next(view({ bank, held: stock, last }))).toBe('to-ardougne');
+        expect(next(view({ bank, held: { ...stock, 'Water rune': 2 }, last }))).not.toBe('to-ardougne');
+    });
+
+    test('buys Water runes from Betty when under 10 are left', () => {
+        const bank = { 'Water rune': 9, Coins: 5000 };
+        expect(next(view({ bank }))).toBe('rune-kit');
+        expect(next(view({ bank: { ...bank, 'Water rune': 10 } }))).toBe('restock');
+        expect(next(view({ bank, held: { Coins: 1000 }, last: { phase: 'rune-kit' } }))).toBe('runes');
+    });
+
+    test('ends at the bank, naming the runes, when Law runes run out', () => {
+        const law = plan.requires!['Law runes for the trips (3 held or banked; not sold on the way)']!;
+        const out = { 'Law rune': 2, 'Water rune': 50, Coins: 5000 };
+        expect(law(view({ bank: out }))).toBe(false);
+        // with a batch still to brew, it brews first
+        expect(law(view({ bank: { ...out, 'Ranarr weed': 9, 'Snape grass': 9, 'Vial of water': 9 } }))).toBe(true);
+    });
+
     test('teleports back from Sanfew after the swap, with the runes for it', () => {
         const at = { x: 2897, z: 3427 };
         const held = { Herb: 22, 'Law rune': 3, 'Water rune': 1 };
         const bank = { 'Law rune': 40, 'Water rune': 20 };
         expect(next(view({ at, held, bank, last: { phase: 'exchange' } }))).toBe('exchange-home');
-        expect(next(view({ at, held, bank: { 'Law rune': 40 }, last: { phase: 'exchange' } }))).toBe('stash');
+        expect(next(view({ at, held, bank: { 'Law rune': 40, 'Water rune': 0 }, last: { phase: 'exchange' } }))).toBe(
+            'stash',
+        );
         expect(next(view({ at, held: { Herb: 22 }, last: { phase: 'exchange' } }))).toBe('stash');
     });
 

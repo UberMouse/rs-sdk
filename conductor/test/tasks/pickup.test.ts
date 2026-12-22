@@ -58,6 +58,10 @@ describe('pickup: picking up', () => {
         });
         const types = r.commands.flatMap(c => (c.type === 'send' ? [c.action.type] : []));
         expect(types.slice(0, 2)).toEqual(['spellOnGroundItem', 'walkTo']);
+        // north is the first side walked to
+        expect(r.commands.find(c => c.type === 'send' && c.action.type === 'walkTo')).toMatchObject({
+            action: { x: KNIFE.x, z: KNIFE.z + 1 },
+        });
         expect(types.filter(t => t === 'spellOnGroundItem').length).toBeGreaterThan(1);
     });
 
