@@ -1,7 +1,7 @@
-// Fishing and Cooking 99 together: 3-tick fly fishing on the Lumbridge river, each load cooked on the fire beside it.
-// The catch past what Cooking needs is dropped; the last loads are banked as cooked food for quests. Starts anywhere
-// with coins banked. A beat costs 3 ticks a roll and a cook 3 ticks a fish; neither can run during the other
-// (learnings/fishing.md).
+// Fishing 1 to 85 by 3-tick fly fishing on the Lumbridge river, each load cooked on the fire beside it, then
+// harpoon-99 finishes both skills on fish that also feed the goutweed trips. Cooked here: what gets Cooking to 60 and
+// the trout and salmon banked for quests; the rest of the catch is dropped. Starts anywhere with coins banked. A beat
+// costs 3 ticks a roll and a cook 3 ticks a fish; neither can run during the other (learnings/fishing.md).
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
 import { bankAt, buy, one, upTo } from '@conductor/plans/lib/phases';
@@ -12,12 +12,14 @@ import fishing from '@conductor/tasks/fishing';
 import items from '@conductor/tasks/items';
 import shop from '@conductor/tasks/shop';
 
-/** Fish caught from Fishing 20 to 99 are about 680; one feather each, and some spare. */
-const FEATHERS = 750;
+/** Where harpoon-99 takes over: its fish from here reach Fishing 99. */
+const HARPOON_FROM = 85;
+/** Fish caught from Fishing 20 to HARPOON_FROM are about 420; one feather each, and some spare. */
+const FEATHERS = 500;
 /** Cooked trout and salmon banked for the quests. */
-const QUEST_FISH = 150;
-/** From this Cooking level a load is banked rather than dropped, until the quest fish are in: few burn. */
-const BANK_FROM = 80;
+const QUEST_FISH = 100;
+/** Cooking here: enough to cook tuna and swordfish with few burnt, and then the quest fish are kept. */
+const COOK_TO = 60;
 /** Shrimps that reach Cooking 15 from 1 even with half of them burnt. */
 const SHRIMPS = 8;
 const river = { x: 3239, z: 3248, radius: 10 };
@@ -31,12 +33,12 @@ const keep = ['Fly fishing rod', 'Feather', 'Coins', 'Small fishing net', ...BEA
  */
 const needsNet = (v: PlanView) =>
     v.level('Fishing') < 20 || (v.level('Cooking') < 15 && v.inv(/^raw (shrimps|anchovies)$/i) < SHRIMPS);
-const fishingDone = (v: PlanView) => v.level('Fishing') >= 99;
-const cookingDone = (v: PlanView) => v.level('Cooking') >= 99;
+const fishingDone = (v: PlanView) => v.level('Fishing') >= HARPOON_FROM;
 const banked = (v: PlanView) => (v.bank('Trout') ?? 0) + (v.bank('Salmon') ?? 0);
 const raw = (v: PlanView) => v.inv(/^raw (shrimps|anchovies|trout|salmon)$/i);
 const cooked = (v: PlanView) => v.inv(/^(trout|salmon)$/i);
-const wantBank = (v: PlanView) => v.level('Cooking') >= BANK_FROM && banked(v) < QUEST_FISH;
+const wantBank = (v: PlanView) => v.level('Cooking') >= COOK_TO && banked(v) < QUEST_FISH;
+const cookingDone = (v: PlanView) => v.level('Cooking') >= COOK_TO && banked(v) >= QUEST_FISH;
 /** The rod and enough feathers for what is left to catch. */
 const equipped = (v: PlanView) => v.inv('Fly fishing rod') > 0 && v.inv('Feather') > 0;
 
@@ -54,10 +56,10 @@ const dropOf = (name: string, item: string, when: (v: PlanView) => boolean) =>
     });
 
 export default definePlan({
-    name: 'fly-99',
+    name: 'fly-85',
     description:
-        'Buy a fly rod and feathers, net shrimps to Fishing 20, then 3-tick fly fish and cook at Lumbridge to 99 in both',
-    until: v => fishingDone(v) && cookingDone(v) && banked(v) >= QUEST_FISH,
+        'Buy a fly rod and feathers, net shrimps to Fishing 20, then 3-tick fly fish and cook at Lumbridge to Fishing 85',
+    until: v => fishingDone(v) && cookingDone(v),
     bankNeeds: [{ item: 'Coins' }],
     phases: [
         bankAt(
@@ -115,12 +117,13 @@ export default definePlan({
                 method: 'lure' as const,
                 area: river,
                 tick3: true,
-                // With Cooking done and the quest fish in, nothing caught is wanted.
-                onFull: cookingDone(v) && !wantBank(v) ? ('drop' as const) : ('stop' as const),
+                // With the cooking done, nothing caught is wanted.
+                onFull: cookingDone(v) ? ('drop' as const) : ('stop' as const),
             }),
-            { name: 'lure', when: v => equipped(v) && !fishingDone(v) && !v.full },
+            // a pack full of raw fish with the cooking done is dropped by the fishing itself
+            { name: 'lure', when: v => equipped(v) && !fishingDone(v) && (!v.full || cookingDone(v)) },
         ),
-        // Fishing 99 with Cooking or the quest fish still short: nothing more is caught.
+        // Fishing is there with the cooking still short: nothing more is dropped.
         phase(
             fishing,
             { method: 'lure', area: river, onFull: 'stop', tick3: true },
