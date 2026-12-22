@@ -97,6 +97,8 @@ const besideDying = (after: (w: World, i: number) => World) =>
         const hit = next.skill('Attack', 1, 25);
         return after(i < 9 ? chickenAt(hit, COOP.x + 1, COOP.z, { hp: 0, maxHp: 3 }).fighting(CHICKEN) : hit, i);
     });
+/** From tick 7 the bot fights the next chicken (`besideDying`). */
+const nextOne = (w: World, i: number) => (i >= 7 ? w.fighting(6) : w);
 /** Every attack a run sends, as [NPC index, tick since the start]. */
 const attacksSent = async (params: object, timeline: BotWorldState[]) => {
     const sent: [number, number][] = [];
@@ -187,6 +189,27 @@ describe('combat: fighting', () => {
             [CHICKEN, 0],
             [6, 6],
         ]);
+    });
+
+    describe('a kill with loot wanted', () => {
+        const loot = { loot: ['Bones'], maxTicks: 14 };
+
+        test('is waited out for its drop, but not by a `handOver` run', async () => {
+            expect((await attacksSent({ ...loot, handOver: true }, besideDying(nextOne)))[1]).toEqual([6, 6]);
+            const waited = (await attacksSent(loot, besideDying(nextOne)))[1];
+            expect(waited === undefined || waited[1] > 6).toBe(true);
+        });
+
+        test('a `handOver` run turns back for the drop once it shows', async () => {
+            const r = await simulate(combat, {
+                params: { ...PARAMS, ...loot, handOver: true },
+                timeline: besideDying((w, i) =>
+                    i >= 9 ? nextOne(w, i).ground('Bones', COOP.x + 1, COOP.z) : nextOne(w, i),
+                ),
+            });
+            expect(attacked(r).slice(0, 2)).toEqual([CHICKEN, 6]);
+            expect(r.sends.findIndex(s => /bones/i.test(s))).toBeGreaterThanOrEqual(2);
+        });
     });
 
     test('an attack the server refuses because the last death has not run yet is sent again', async () => {

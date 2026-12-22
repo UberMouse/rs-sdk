@@ -227,7 +227,9 @@ export function dropDue(ctx: Ctx, state: BotWorldState = ctx.state()) {
     if (!ctx.params.takeDrop || !kill || lootNames(ctx.params).length === 0) return false;
     const age = state.tick - kill.tick;
     if (age > KILL_LOOT_WINDOW_TICKS) return false;
-    return killDropItems(ctx, state).length > 0 || (age <= DROP_LAG_TICKS && stillListed(state, kill));
+    if (killDropItems(ctx, state).length > 0) return true;
+    // A `handOver` run (Slayer) goes on to the next monster and turns back only for a drop that did come.
+    return !ctx.params.handOver && age <= DROP_LAG_TICKS && stillListed(state, kill);
 }
 
 /**
