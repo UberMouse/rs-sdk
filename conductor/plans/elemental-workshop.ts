@@ -254,7 +254,7 @@ export default questSteps(ID, {
                             told(p => p.turns === 0),
                         ),
                     ),
-                    eat('make-room', FOOD, [v => v.free < 2, food.gt(8)], { skip: 6 }),
+                    eat('make-room', FOOD, [v => v.free < 2, food.gt(6)], { skip: 6 }),
                     search('leather', 'Boxes', [2724, 9894, 2], ['!Leather', ran('leather').none], {
                         on: [2724, 9894],
                         skip: 3,
