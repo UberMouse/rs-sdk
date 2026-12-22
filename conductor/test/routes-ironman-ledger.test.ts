@@ -112,16 +112,16 @@ const LEDGER: Record<string, { flow?: Flow; topUp?: Flow; run: string }> = {
     // the rod, 500 Feathers and the scimitar (model: the shop prices)
     'fly-85': { flow: { Coins: -1_500 }, run: 'model: the shop prices' },
     'mithril-scimitar': { flow: { Coins: -1_040 }, run: 'model: the shop price' },
+    // the staves and the casting runes
+    'magic-to-66-blast': { flow: { Coins: -9_396 }, run: C5 },
+    // 35 Law, 150 Air and the other elementals for the quest legs' teleports
+    'guild-runes-teleport': { flow: { Coins: -3_100 }, run: 'model: the store price curve' },
     crafting80: { flow: { 'Bow string': 310 }, run: 'model: the leg stops at 310' },
     // its ew-prep mines the quest's 4 and the axe's bar; the quest takes 4
     'elemental-workshop': { flow: { Coal: AXE_COAL }, run: 'conductor5' },
     'opening-coins': { topUp: { Coins: OPENING_COINS }, run: 'its plan target' },
-    // fire and Woodcutting, the quest preps and the Magic leg's staves and runes
-    'magic-to-66-blast': { flow: { Coins: -9_396 }, run: C5 },
     // 72 at Lost City and 550 before it
     'lost-city': { flow: { Coins: -622 }, run: C5 },
-    // the Guild visit for the quest legs' teleports, about 60 Law runes and elementals (model; its leg is not in yet)
-    'holy-grail': { flow: { Coins: -4_000 }, run: 'model' },
     'yew-kit': {
         flow: {
             'Nature rune': YEW_BOWS + EARLY_NATURES,

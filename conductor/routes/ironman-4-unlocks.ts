@@ -1,5 +1,5 @@
 // Fresh Iron Man, part 4 (speedrun-route.md legs 7 and 20-28): Firemaking and Woodcutting 99,
-// the unlock quests (Magic 66 on the way), Crafting 99 on Entrana glass, and Fletching 99 and the route's coins on alched
+// the unlock quests, Crafting 99 on Entrana glass, and Fletching 99 and the route's coins on alched
 // yews. Each leg's ticks are from the route doc; maxTicks is about twice that.
 import { OPENING_COINS } from '@conductor/plans/knight-coins-opening';
 import type { PlanView } from '@conductor/lib/plan';
@@ -11,7 +11,6 @@ import { ironmanGlassDone } from '@conductor/plans/entrana-glass-ironman';
 import { yewsDone } from '@conductor/plans/yew-alch';
 import { axeOwned, naturesBought, lawsBought } from '@conductor/plans/yew-kit';
 import { inEntranaBounds } from '@conductor/tasks/crafting';
-import { MAGIC_COINS } from '@conductor/plans/magic-blast-giants';
 import bank from '@conductor/tasks/bank';
 import travel from '@conductor/tasks/travel';
 import { defineRoute } from '@conductor/lib/route';
@@ -141,34 +140,6 @@ export default defineRoute({
             ],
             until: v => v.questDone('grail'),
             maxTicks: 4000,
-        },
-        // The Magic Guild in part 6 takes Magic 66: trained in one stretch here, before lost-city.
-        {
-            name: 'magic-to-66-blast',
-            plan: 'magic-blast-giants',
-            prep: [
-                {
-                    name: 'magic-coins',
-                    plan: 'knight-coins-magic',
-                    until: v =>
-                        v.level('Magic') >= 66 || v.held('Staff of air') > 0 || owned(v, 'Coins') >= MAGIC_COINS,
-                    maxTicks: 5_000,
-                },
-                // the plan's own walk to Varrock goes by Lumbridge: get there directly first
-                {
-                    name: 'to-varrock-east',
-                    task: travel,
-                    params: { to: { x: 3254, z: 3420, level: 0 }, tolerance: 3 },
-                    until: v =>
-                        v.level('Magic') >= 66 ||
-                        v.held('Staff of air') > 0 ||
-                        v.within({ x: 3254, z: 3420, radius: 20 }),
-                    maxTicks: 1_500,
-                },
-            ],
-            // Not from among the giants; a distance, as later legs are underground too.
-            until: v => v.level('Magic') >= 66 && !v.within({ x: 3107, z: 9834, radius: 40 }),
-            maxTicks: 8_000, // from Magic 1: 1,000 striking, 900 blasting, the walks and banks
         },
         {
             name: 'lost-city',

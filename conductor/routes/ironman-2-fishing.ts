@@ -1,8 +1,11 @@
 // Fresh Iron Man, part 2 (speedrun-route.md legs 8-9): Fishing and Cooking 99 at Catherby, banking the sharks and
 // swordfish later legs eat.
+// Then Magic 66 and the runes for the teleports of parts 3 and 4.
 import { blown } from '@conductor/plans/entrana-glass-ironman';
 import { defineRoute } from '@conductor/lib/route';
-import { BUCKET_STOCK, bucketsOwned } from '@conductor/plans/lib/ironman';
+import { BUCKET_STOCK, bucketsOwned, owned } from '@conductor/plans/lib/ironman';
+import { MAGIC_COINS } from '@conductor/plans/magic-blast-giants';
+import travel from '@conductor/tasks/travel';
 
 export default defineRoute({
     name: 'ironman-2-fishing',
@@ -25,6 +28,42 @@ export default defineRoute({
             plan: 'entrana-buckets',
             until: v => bucketsOwned(v) >= BUCKET_STOCK || blown(v),
             maxTicks: 1_500,
+        },
+        // Magic 66 this early (the Magic Guild in part 6 takes it too) opens the Guild's Law runes, the only ones the
+        // account can buy: the walks of parts 3 and 4 then teleport.
+        {
+            name: 'magic-to-66-blast',
+            plan: 'magic-blast-giants',
+            prep: [
+                {
+                    name: 'magic-coins',
+                    plan: 'knight-coins-magic',
+                    until: v =>
+                        v.level('Magic') >= 66 || v.held('Staff of air') > 0 || owned(v, 'Coins') >= MAGIC_COINS,
+                    maxTicks: 5_000,
+                },
+                // the plan's own walk to Varrock goes by Lumbridge: get there directly first
+                {
+                    name: 'to-varrock-east',
+                    task: travel,
+                    params: { to: { x: 3254, z: 3420, level: 0 }, tolerance: 3 },
+                    until: v =>
+                        v.level('Magic') >= 66 ||
+                        v.held('Staff of air') > 0 ||
+                        v.within({ x: 3254, z: 3420, radius: 20 }),
+                    maxTicks: 1_500,
+                },
+            ],
+            // Not from among the giants; a distance, as later legs are underground too.
+            until: v => v.level('Magic') >= 66 && !v.within({ x: 3107, z: 9834, radius: 40 }),
+            maxTicks: 8_000, // from Magic 1: 1,000 striking, 900 blasting, the walks and banks
+        },
+        {
+            name: 'guild-runes-teleport',
+            plan: 'guild-runes-teleport',
+            // part 3 begun: the runes are being cast, and a second visit would walk back for them
+            until: v => owned(v, 'Law rune') > 0 || v.level('Agility') > 1,
+            maxTicks: 1_500, // measured 498 from Edgeville
         },
     ],
 });
