@@ -22,15 +22,26 @@ const AMULET = { name: 'Ghostspeak amulet', id: 552 };
 const SICKLE = ['Silver sickle', 1, { id: 2961 }] as const;
 const dead = world().player({ at: LUMBRIDGE }).quests({ priestperil: 'done', druidspirit: 'started' });
 
+/** The world with that many prayer points left. */
+const low = (w: World, points = 10): World => {
+    const { build } = w;
+    return Object.assign(Object.create(w) as World, {
+        build: () => {
+            const s = build.call(w);
+            return { ...s, prayers: { ...s.prayers, prayerPoints: points } };
+        },
+    });
+};
+
 describe('nature-spirit after a death', () => {
     test('the bank, the amulet, a new sickle, and back to the holy barrier', () => {
         expect(picks(dead)).toBe('refit');
         const coins = dead.inv('Coins', 400);
-        expect(picks(coins, ['refit'])).toBe('amulet');
+        expect(picks(coins, ['refit', 'arm'])).toBe('amulet');
         const amulet = coins.equipment(AMULET);
-        expect(picks(amulet, ['refit'])).toBe('bar');
-        expect(picks(amulet.inv('Silver bar', 1, { id: 2355 }), ['refit'])).toBe('mould');
-        expect(picks(amulet.inv(...SICKLE), ['refit'])).toBe('back-to-barrier');
+        expect(picks(amulet, ['refit', 'arm'])).toBe('bar');
+        expect(picks(amulet.inv('Silver bar', 1, { id: 2355 }), ['refit', 'arm'])).toBe('mould');
+        expect(picks(amulet.inv(...SICKLE), ['refit', 'arm'])).toBe('back-to-barrier');
         expect(picks(amulet.inv(...SICKLE).player({ at: { x: 3438, z: 9888 } }))).toBe('pass');
     });
 
@@ -57,12 +68,41 @@ describe('nature-spirit after a death', () => {
         expect(plan.until!(viewOf(dead))).toBe(false);
     });
 
-    test('the ghasts are fought with the best weapon held, a bow in the hand or none', () => {
-        const { params } = plan.phases.find(p => p.name === 'ghasts')!;
-        const weapon = (w: World) => (typeof params === 'function' ? params(viewOf(w)) : params).weapon;
-        const armed = dead.inv('Mithril scimitar', 1, { id: 1329 }).inv('Dragon dagger', 1, { id: 1215 });
-        expect(weapon(armed)).toBe('Dragon dagger');
-        expect(weapon(armed.equipment({ name: 'Shortbow', id: 841 }))).toBe('Dragon dagger');
-        expect(weapon(dead)).toBeUndefined();
+    test('the prayer points are topped up after the sickle is made, on the way to Drezel, once', () => {
+        const fresh = world().skill('Prayer', 83).quests({ priestperil: 'done' }).equipment(AMULET);
+        const errand = fresh.player({ at: LUMBRIDGE }).inv('Silver bar', 1, { id: 2355 });
+        expect(picks(low(errand))).toBe('mould');
+        const made = fresh.player({ at: { x: 3274, z: 3184 } }).inv(...SICKLE);
+        expect(picks(low(made))).toBe('to-altar');
+        expect(picks(low(made.player({ at: { x: 3415, z: 3488 } })))).toBe('pray');
+        expect(picks(low(made, 80))).toBe('start');
+    });
+
+    const BOW = { name: 'Shortbow', id: 841 };
+    const DAGGER = ['Dragon dagger', 1, { id: 1215 }] as const;
+
+    test('back with the bow wielded and the dagger in the pack, it is wielded before a ghast is made visible', () => {
+        const ready = dead
+            .player({ at: { x: 3440, z: 3349 } })
+            .inv('Silver sickle(b)', 1, { id: 2963 })
+            .inv('Druid pouch', 3, { id: 2957 });
+        const armed = ready.inv('Mithril scimitar', 1, { id: 1329 }).inv(...DAGGER);
+        for (const w of [armed, armed.equipment(BOW)]) {
+            expect(picks(w)).toBe('wield');
+            const { params } = plan.phases.find(p => p.name === 'wield')!;
+            expect(typeof params === 'function' && params(viewOf(w))).toEqual({ equip: ['^Dragon dagger$'] });
+        }
+        expect(picks(ready.equipment({ name: 'Dragon dagger', id: 1215 }))).not.toBe('wield');
+        // none at all: it goes on with what is worn
+        expect(picks(ready.equipment(BOW))).not.toBe('wield');
+    });
+
+    test('with the dagger only in the bank, one bank visit takes it before the way back', () => {
+        const bow = dead.equipment(BOW);
+        expect(picks(bow, ['refit'])).toBe('arm');
+        const { params } = plan.phases.find(p => p.name === 'arm')!;
+        expect((params as { withdraw: { item: string }[] }).withdraw.map(w => w.item)).toContain('Dragon dagger');
+        expect(picks(bow, ['refit', 'arm'])).toBe('amulet');
+        expect(picks(bow.inv(...DAGGER), ['refit'])).toBe('amulet');
     });
 });

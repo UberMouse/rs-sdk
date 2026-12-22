@@ -4,6 +4,7 @@
 // builder call would. A stage condition is declared once on `stage(...)` or `ledger(...).at(...)` and ANDed, ahead of
 // the step's own `if`, into the `when` of every phase inside.
 import { isAttacked } from '@conductor/lib/interrupts';
+import { exactName } from '@conductor/lib/items';
 import { journalReadBlocker } from '@conductor/lib/journal-memory';
 import type { FLICK_PRAYERS } from '@conductor/lib/prayer-flick';
 import { type Phase, type PlanDef, phase, type PlanView, type Predicate } from '@conductor/lib/plan';
@@ -570,6 +571,18 @@ export const eat = (name: string, food: string, w?: If | O, o?: O): Step =>
     st(w, o, (_, when, opts) => eatPhase(name, food, when, opts));
 export const wear = (name: string, gear: Parameters<typeof wearPhase>[1], w?: If | O, o?: O): Step =>
     st(w, o, (_, when, opts) => wearPhase(name, gear, when, opts));
+/** Wield the best melee weapon held when it is not in hand: before a fight that answers an attack with what is worn. */
+export const wieldBest = (name: string, w?: If | O, o?: O): Step =>
+    st(w, o, (_, when, opts) =>
+        phase(items, v => ({ equip: [exactName(view.bestWeapon(v)!).source] }), {
+            ...opts,
+            name,
+            when: v => {
+                const best = view.bestWeapon(v);
+                return best !== undefined && v.worn(best) === 0 && (when?.(v) ?? true);
+            },
+        }),
+    );
 /** Drop pack items: names (anchored), or `{ item, count }`. */
 export const drop = (
     name: string,
@@ -612,11 +625,7 @@ export const flee = (
     );
 
 type CombatIn = z.input<typeof combat.params>;
-type FightO = O & {
-    p?: Omit<CombatIn, 'target' | 'area'>;
-    /** The weapon to wield, picked as the fight starts; undefined fights with what is worn. */
-    weapon?: (v: PlanView) => string | undefined;
-};
+type FightO = O & { p?: Omit<CombatIn, 'target' | 'area'> };
 /** Fight `target` in the area `[x, z, radius, level?]`; `p` more combat params (food, eatBelow, prayers...). */
 export const fight = (
     name: string,
@@ -629,13 +638,7 @@ export const fight = (
         const a = Array.isArray(area)
             ? { x: area[0], z: area[1], radius: area[2], ...(area[3] === undefined ? {} : { level: area[3] }) }
             : area;
-        const params = { target, area: a, ...x.p } as CombatIn;
-        const { weapon } = x;
-        return phase(combat, weapon ? v => ({ ...params, weapon: weapon(v) }) : params, {
-            ...opts,
-            name,
-            ...(when ? { when } : {}),
-        });
+        return phase(combat, { target, area: a, ...x.p } as CombatIn, { ...opts, name, ...(when ? { when } : {}) });
     });
 /** Each item that spawns on the map is taken only from its spawn tiles (lib/item-spawns.ts). */
 const spawnOnly = (wanted: { item: string; count?: number }[]) =>

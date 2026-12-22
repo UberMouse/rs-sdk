@@ -14,7 +14,6 @@ import { MORTTON_COINS, morttonDeadEnd } from '@conductor/plans/mortton-temple';
 import { diaryRead } from '@conductor/plans/serum-diary';
 import bank from '@conductor/tasks/bank';
 import { inEntranaBounds } from '@conductor/tasks/crafting';
-import interact from '@conductor/tasks/interact';
 import items from '@conductor/tasks/items';
 import travel from '@conductor/tasks/travel';
 
@@ -26,13 +25,10 @@ const strungMagicBow = (v: PlanView) => v.held(/^magic shortbow$/i) > 0;
 
 /** The sickle mould's 10 and room to spare, which the kit may be short of. */
 const MOULD_COINS = 100;
-const PATERDOMUS = ['quest:priestperil>=4', 'quest:priestperil>=5', 'quest:priestperil>=6', 'quest:priestperil>=8'];
-const ALTAR = { x: 3415, z: 3488, level: 0 };
 const natureBegun = (v: PlanView) => v.quest('druidspirit') !== 'none';
 const sickleGot = (v: PlanView) => natureBegun(v) || owned(v, 'Silver sickle') + owned(v, 'Silver sickle(b)') > 0;
 /** The bar, or the sickle made of it, in the pack: the quest's plan asks for one of the two there. */
 const sickleKit = (v: PlanView) => v.inv('Silver bar') > 0 || v.inv('Silver sickle') > 0;
-const prayerPoints = (v: PlanView) => v.state.prayers.prayerPoints;
 
 export default defineRoute({
     name: 'ironman-5-ranged-prayer',
@@ -181,21 +177,6 @@ export default defineRoute({
                     until: (v: PlanView) => v.worn(item) > 0 || v.inv(item) === 0,
                     maxTicks: 100,
                 })),
-                // Bloom, cast with the blessed sickle, costs prayer points: a top-up at the temple on the way
-                {
-                    name: 'to-altar',
-                    task: travel,
-                    params: { to: { x: 3415, z: 3488, level: 0 }, tolerance: 2, met: PATERDOMUS },
-                    until: v => natureBegun(v) || prayerPoints(v) >= 80 || v.within({ ...ALTAR, radius: 4 }),
-                    maxTicks: 2_000,
-                },
-                {
-                    name: 'pray',
-                    task: interact,
-                    params: { target: 'loc', name: '^Altar$', option: '^Pray-at$' },
-                    until: v => natureBegun(v) || prayerPoints(v) >= 80,
-                    maxTicks: 100,
-                },
             ],
             until: v => v.questDone('druidspirit'),
             maxTicks: 6_000, // measured 868 for the quest, 237 for the sickle
