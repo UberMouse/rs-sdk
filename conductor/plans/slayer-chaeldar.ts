@@ -37,6 +37,7 @@
 // specters', whose goo no prayer stops). After a fight lost on `losing-fight` the bot flees to the bank, rests and refills to the full kit
 // before it fights again, and a monster lost twice is rerolled at Turael (a Turael kind keeps its recovery only). Herbs and the other
 // herblore drops of the monsters that carry them are picked up from the run's own kills.
+import { MELEE_WEAPON } from '@conductor/plans/lib/ironman';
 import { definePlan } from '@conductor/lib/plan';
 import {
     BRIMHAVEN_SPOTS,
@@ -90,7 +91,7 @@ export default definePlan({
     alerts: SLAYER_ALERTS,
     // The Dramen staff opens the shed door in and the ladder out; the plan wields it only for Zanaris.
     // The Dragon longsword (Attack 60, Lost City) is fetched when the bank holds it, and only then does `regear` wield it after Zanaris.
-    kit: [{ item: 'Dramen staff' }, { item: 'Dragon longsword', optional: true }],
+    kit: [{ item: 'Dramen staff' }, { item: MELEE_WEAPON.name, optional: true }],
     requires: {
         'Lost City done': v => v.questDone('zanaris'),
         ...slayerRequires(spec, MIN_COMBAT),

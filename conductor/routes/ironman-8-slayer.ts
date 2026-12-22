@@ -5,6 +5,8 @@ import { defineRoute } from '@conductor/lib/route';
 import { ownedHp } from '@conductor/lib/food';
 import { findSkill } from '@conductor/lib/util';
 import {
+    MELEE_PATTERN,
+    MELEE_WEAPON,
     owned,
     ROPES,
     SLAYER_LAWS,
@@ -19,7 +21,7 @@ import items from '@conductor/tasks/items';
 /** Law runes the block may have cast before its first kills take Slayer past 1. */
 const LAWS_BEFORE_KILLS = 20;
 
-const WEAPON = 'Dragon longsword';
+const WEAPON = MELEE_WEAPON.name;
 /** Part 4's armour (waterfall-armour), which the glass and magic parts leave banked. */
 const ARMOUR = ['Adamant full helm', 'Mithril platebody', 'Mithril platelegs'];
 /**
@@ -85,7 +87,7 @@ export default defineRoute({
                     task: bank,
                     params: {
                         depositAllExcept: ['Coins'],
-                        kit: [{ item: `^${WEAPON}$` }, ...ARMOUR.map(a => ({ item: `^${a}$`, optional: true }))],
+                        kit: [{ item: MELEE_PATTERN }, ...ARMOUR.map(a => ({ item: `^${a}$`, optional: true }))],
                     },
                     until: v => v.held(WEAPON) > 0 && ARMOUR.every(a => v.held(a) > 0 || v.bank(a) === 0),
                     maxTicks: 3_000,
@@ -93,7 +95,7 @@ export default defineRoute({
                 {
                     name: 'wield-weapon',
                     task: items,
-                    params: { equip: [`^${WEAPON}$`] },
+                    params: { equip: [MELEE_PATTERN] },
                     until: v => v.worn(WEAPON) > 0 || v.inv(WEAPON) === 0,
                     maxTicks: 100,
                 },

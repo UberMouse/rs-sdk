@@ -1,4 +1,5 @@
 // Dusty key from a fresh start in Taverley Dungeon: kill the Jailer (drops Jail key), unlock Velrak's cell, ask Velrak for the Dusty key.
+import { MELEE_WEAPON } from '@conductor/plans/lib/ironman';
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { FOODS } from '@conductor/lib/food';
 import { at, interactUse, talkTo, tile, walk } from '@conductor/plans/lib/phases';
@@ -9,7 +10,8 @@ import combat from '@conductor/tasks/combat';
 export const inCell = (v: { x: number; z: number }) => v.x >= 2929 && v.x <= 2934 && v.z >= 9680 && v.z <= 9689;
 
 /** The fight takes the first weapon held or worn, else whatever is wielded. */
-const bestWeapon = (v: PlanView) => MELEE_WEAPONS.find(w => v.held(new RegExp(`^${w}$`, 'i')) > 0);
+const bestWeapon = (v: PlanView) =>
+    [MELEE_WEAPON.name, ...MELEE_WEAPONS].find(w => v.held(new RegExp(`^${w}$`, 'i')) > 0);
 
 export default definePlan({
     name: 'dusty-key',

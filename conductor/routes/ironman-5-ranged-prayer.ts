@@ -11,8 +11,7 @@ import bank from '@conductor/tasks/bank';
 import travel from '@conductor/tasks/travel';
 
 const bankOf = (v: PlanView, item: string) => v.bank(item) ?? 0;
-const haveDL = (v: PlanView) =>
-    v.inv('Dragon longsword') + v.worn('Dragon longsword') + bankOf(v, 'Dragon longsword') > 0;
+const haveDL = (v: PlanView) => v.inv(MELEE_WEAPON.name) + v.worn(MELEE_WEAPON.name) + bankOf(v, MELEE_WEAPON.name) > 0;
 // `held` skips an unstrung bow, which shares the strung one's name.
 const strungMagicBow = (v: PlanView) => v.held(/^magic shortbow$/i) > 0;
 

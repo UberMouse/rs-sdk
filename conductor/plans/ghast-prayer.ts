@@ -1,6 +1,7 @@
 // Prayer on Mort Myre ghasts after Nature Spirit: 750 Prayer XP a kill. The ghasts task hunts, refills the Druid pouch
 // and prays at the grotto; the plan banks the Herbs and takes food at Canifis. Below Ranged 99 the kills are made by bow,
 // which trains Ranged on the same ghasts; the bot picks its own arrows up again.
+import { MELEE_WEAPON } from '@conductor/plans/lib/ironman';
 import { definePlan, levelAtLeast, phase } from '@conductor/lib/plan';
 import type { PlanView } from '@conductor/lib/plan';
 import { bankAt, upTo, walk } from '@conductor/plans/lib/phases';
@@ -14,7 +15,7 @@ const BANK = { x: 3512, z: 3480 };
 
 export const MAGIC_BOW = 'Magic shortbow';
 export const STARTER_BOW = 'Shortbow';
-export const SWORD = 'Dragon longsword';
+export const SWORD = MELEE_WEAPON.name;
 /** A Shortbow fires no better than Iron; the Magic shortbow takes Steel (Lowe's sells it), and Iron once Steel is gone. */
 export const IRON = 'Iron arrow';
 export const STEEL = 'Steel arrow';

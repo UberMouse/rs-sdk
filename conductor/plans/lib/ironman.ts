@@ -136,11 +136,14 @@ export const GUILD_LAWS = 350;
 /** The block's and 320 of Runecraft's: what the block leaves banked counts towards rc-runes. */
 export const SLAYER_VISIT_LAWS = 400;
 /**
- * The melee weapon the route buys for Slayer, and what it costs: the part 5 knight target (plans/knight-coins.ts) and
- * test/routes-ironman-ledger.test.ts read it. A poisoned Dragon dagger (30,000 coins) with its special attack is being
- * measured against it; the legs that buy and wield the weapon still name the longsword.
+ * The melee weapon the route buys for Slayer, and what it costs: the part 5 knight target (plans/knight-coins.ts), the
+ * ledger test, and every plan and leg of the route that buys, fetches or wields it read this. A poisoned Dragon dagger
+ * (30,000 coins) with its special attack is being measured against the longsword. Jakut sells the dagger too; a poisoned
+ * one also needs a poisoning step.
  */
 export const MELEE_WEAPON = { name: 'Dragon longsword', price: 100_000 };
+/** The weapon's name as a whole-name pattern (`(p)` in a poisoned one is literal). */
+export const MELEE_PATTERN = `^${MELEE_WEAPON.name.replace(/[()]/g, '\\$&')}$`;
 /**
  * Law runes the block's teleports cast, with room: c5time5 used about 8 in its first 21,400 Slayer ticks (levels 1 to
  * 80). Without any, a walk is taken instead.
