@@ -1,0 +1,59 @@
+{
+ "id": "ikov",
+ "varp": "ikov",
+ "complete": 80,
+ "stages": {
+  "ikov_not_started": 0,
+  "ikov_started": 10,
+  "ikov_disabled_trap": 20,
+  "ikov_pulled_lever": 30,
+  "ikov_defeated_fire_warrior": 40,
+  "ikov_spoken_winelda": 50,
+  "ikov_paid_winelda": 60,
+  "ikov_helping_armadyl": 70,
+  "ikov_completed_armadyl": 80,
+  "ikov_completed_lucien": 90
+ },
+ "steps": {
+  "ikov_started/ikov_lucien1": {"from":[0],"to":10,"act":{"k":"npc","npc":"ikov_lucien1","op":1,"opName":"Talk-to"},"say":["I'm a mighty hero!","That sounds like a laugh!"],"needs":{},"does":{"gives":{"ikov_pendantoflucien":1}},"src":"quests/quest_ikov/scripts/lucien.rs2:67","trigger":"[opnpc1,ikov_lucien1] quests/quest_ikov/scripts/lucien.rs2:1","digest":"06592ae2e0","confirmed":0,"npc":{"placed":true}},
+  "ikov_disabled_trap/ikov_traplever": {"from":[10],"to":20,"act":{"k":"loc","loc":"ikov_traplever","op":2,"opName":"Search for traps"},"say":[],"needs":{"reqs":["skill:thieving:42"]},"does":{},"src":"quests/quest_ikov/scripts/ikov_dungeon.rs2:160","trigger":"[oploc2,ikov_traplever] quests/quest_ikov/scripts/ikov_dungeon.rs2:155","digest":"f86cac8741","confirmed":0},
+  "ikov_pulled_lever/ikov_traplever": {"from":[20],"to":30,"act":{"k":"loc","loc":"ikov_traplever","op":1,"opName":"Pull"},"say":[],"needs":{},"does":{},"src":"quests/quest_ikov/scripts/ikov_dungeon.rs2:134","trigger":"[oploc1,ikov_traplever] quests/quest_ikov/scripts/ikov_dungeon.rs2:133","digest":"a5acc28161","confirmed":0},
+  "ikov_defeated_fire_warrior/kill_ikov_firewarrior": {"from":[30],"to":40,"act":{"k":"kill","npc":"ikov_firewarrior"},"say":[],"needs":{},"does":{},"later":true,"src":"quests/quest_ikov/scripts/fire_warrior_of_leskarus.rs2:31","trigger":"[ai_queue3,ikov_firewarrior] quests/quest_ikov/scripts/fire_warrior_of_leskarus.rs2:22","digest":"99b23782c0","confirmed":0,"npc":{"placed":false,"raisedBy":[{"from":[0,10,20,30],"act":{"k":"loc","loc":"ikov_firewarriordoor","op":1,"opName":"Open"},"say":[],"needs":{"other":["npc_find(coord, ikov_firewarrior, 5, 0) = false"]},"at":{"level":0,"x":2646,"z":9866},"ticks":1000,"src":"quests/quest_ikov/scripts/ikov_dungeon.rs2:191"}]}},
+  "ikov_spoken_winelda/ikov_winelda": {"from":[40],"to":50,"act":{"k":"npc","npc":"ikov_winelda","op":1,"opName":"Talk-to"},"say":["Yes we do!"],"or":{"0":["Yes I do!"]},"needs":{},"does":{},"src":"quests/quest_ikov/scripts/winelda.rs2:71","trigger":"[opnpc1,ikov_winelda] quests/quest_ikov/scripts/winelda.rs2:1","digest":"c5deca7fbe","confirmed":0,"npc":{"placed":true}},
+  "ikov_paid_winelda/ikov_winelda": {"from":[50],"to":60,"act":{"k":"npc","npc":"ikov_winelda","op":1,"opName":"Talk-to"},"say":[],"needs":{"held":{"limpwurt_root":20}},"does":{"takes":{"limpwurt_root":20},"lands":{"level":0,"x":2664,"z":9876}},"src":"quests/quest_ikov/scripts/winelda.rs2:8","trigger":"[opnpc1,ikov_winelda] quests/quest_ikov/scripts/winelda.rs2:1","digest":"c9651f03f3","confirmed":0,"npc":{"placed":true}},
+  "ikov_helping_armadyl/_guardian_of_armadyl": {"from":[60],"to":70,"act":{"k":"npc","npc":"_guardian_of_armadyl","op":1},"say":["I seek the Staff of Armadyl.","Lucien will give me a grand reward for it!","You're right, it's time for my yearly bath.","Ok! I'll help!"],"needs":{"lacks":{"held":["ikov_staffofarmardyl"],"worn":["ikov_pendantoflucien"]},"other":["~obj_gettotal(ikov_staffofarmardyl) > 0 = false"]},"does":{"gives":{"ikov_pendantofarmardyl":1}},"src":"quests/quest_ikov/scripts/guardian_of_armadyl.rs2:113","trigger":"[opnpc1,_guardian_of_armadyl] quests/quest_ikov/scripts/guardian_of_armadyl.rs2:1","digest":"6e6db075c8","confirmed":0,"npc":{"placed":true}},
+  "ikov_completed_armadyl/kill_ikov_lucien2": {"from":[70],"to":80,"act":{"k":"kill","npc":"ikov_lucien2"},"say":[],"needs":{},"does":{"xp":{"ranged":10500,"fletching":8000}},"later":true,"src":"quests/quest_ikov/scripts/quest_ikov.rs2:61","trigger":"[ai_queue3,ikov_lucien2] quests/quest_ikov/scripts/lucien.rs2:108","digest":"304a48617b","confirmed":0,"npc":{"placed":true}},
+  "ikov_completed_lucien/ikov_lucien2": {"from":[60],"to":90,"act":{"k":"npc","npc":"ikov_lucien2","op":1,"opName":"Talk-to"},"say":["Yes! Here it is."],"needs":{"held":{"ikov_staffofarmardyl":1}},"does":{"takes":{"ikov_staffofarmardyl":1},"xp":{"ranged":10500,"fletching":8000}},"later":true,"src":"quests/quest_ikov/scripts/quest_ikov.rs2:71","trigger":"[opnpc1,ikov_lucien2] quests/quest_ikov/scripts/lucien.rs2:23","digest":"ae6df8333d","confirmed":0,"npc":{"placed":true}}
+ },
+ "flags": {},
+ "items": {},
+ "journal": {
+  "title": "Temple of Ikov",
+  "pages": [
+   {"stages":[0],"lines":["I can start this quest at the Flying Horse Inn in Ardougne by speaking to Lucien","I must have:","Level 42 thieving","Level 40 ranged"]},
+   {"stages":[10],"lines":["Lucien has asked me to retrieve the Staff of Armadyl from the Temple of Ikov. The entrance is near Hemenster. He has given me a pendant so I can enter the chamber of fear."]},
+   {"stages":[20,30],"lines":["Lucien has asked me to retrieve the Staff of Armadyl from","the Temple of Ikov. The entrance is near Hemenster. He has","given me a pendant so I can enter the chamber of fear.","I have entered the chamber of fear. I found a trap on a","lever and have disabled it. I pulled the lever.","I have found some boots of lightness. I have entered the","Ice Cavern and found some arrows made of ice."]},
+   {"stages":[40],"lines":["Lucien has asked me to retrieve the Staff of Armadyl from","the Temple of Ikov. The entrance is near Hemenster. He has","given me a pendant so I can enter the chamber of fear.","I have entered the chamber of fear. I found a trap on a","lever and have disabled it. I pulled the lever; I went into","another chamber and was attacked by a Fire Warrior! I","killed it using arrows made of ice and my trusty bow."]},
+   {"stages":[50],"lines":["Lucien has asked me to retrieve the Staff of Armadyl from","the Temple of Ikov. The entrance is near Hemenster. He has","given me a pendant so I can enter the chamber of fear.","I have entered the chamber of fear. I found a trap on a","lever and have disabled it. I pulled the lever; I went into","another chamber and was attacked by a Fire Warrior! I","killed it using arrows made of ice and my trusty bow.","My path is blocked by lava. Winelda will teleport me across if I first get her twenty limpwurt roots"]},
+   {"stages":[60],"lines":["Lucien has asked me to retrieve the Staff of Armadyl from","the Temple of Ikov. The entrance is near Hemenster. He has","given me a pendant so I can enter the chamber of fear.","I have entered the chamber of fear. I found a trap on a","lever and have disabled it. I pulled the lever; I went into","another chamber and was attacked by a Fire Warrior! I","killed it using arrows made of ice and my trusty bow.","My path was blocked by lava. Winelda teleported me across","after I got her twenty limpwurt roots."],"sometimes":[{"line":"I now have the staff. Lucien said that he would be staying in his house north of Varrock","shown":["~obj_gettotal(ikov_staffofarmardyl) > 0"],"hidden":["~obj_gettotal(ikov_staffofarmardyl) > 0 = false"]}]},
+   {"stages":[70],"lines":["Lucien has asked me to retrieve the Staff of Armadyl from","the Temple of Ikov. The entrance is near Hemenster. He has","given me a pendant so I can enter the chamber of fear.","I have entered the chamber of fear. I found a trap on a","lever and have disabled it. I pulled the lever; I went into","another chamber and was attacked by a Fire Warrior! I","killed it using arrows made of ice and my trusty bow.","I agreed to help the Guardians of Armadyl, I will kill Lucien. The guardians gave me a pendant that I will need to enable me to attack him"]},
+   {"stages":[80],"lines":["Lucien has asked me to retrieve the Staff of Armadyl from","the Temple of Ikov. The entrance is near Hemenster. He has","given me a pendant so I can enter the chamber of fear.","I agreed to help the Guardians of Armadyl. I killed","Lucien and banished him from this plane!","QUEST COMPLETE!"]},
+   {"stages":[90],"lines":["Lucien has asked me to retrieve the Staff of Armadyl from","the Temple of Ikov. The entrance is near Hemenster. He has","given me a pendant so I can enter the chamber of fear.","I recovered the Staff of Armadyl from the Temple of Ikov.","Lucien was staying at his house north of Varrock. He said","that the staff had made him more powerful!","QUEST COMPLETE!"]}
+  ],
+  "alike": [[20,30]],
+  "src": "quests/quest_ikov/scripts/ikov_journal.rs2:1"
+ },
+ "notRead": [],
+ "names": {
+  "ikov_firewarrior": "Fire Warrior of Lesarkus",
+  "ikov_firewarriordoor": "Door",
+  "ikov_lucien1": "Lucien",
+  "ikov_lucien2": "Lucien",
+  "ikov_pendantofarmardyl": "Armadyl pendant",
+  "ikov_pendantoflucien": "Pendant of lucien",
+  "ikov_staffofarmardyl": "Staff of armadyl",
+  "ikov_traplever": "Lever",
+  "ikov_winelda": "Winelda",
+  "limpwurt_root": "Limpwurt root"
+ }
+}

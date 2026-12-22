@@ -24,6 +24,7 @@ const view = (tab: 'none' | 'started', phaseNames: ReadonlySet<string>): PlanVie
         quest: () => tab,
         questDone: () => false,
         journalSays: () => false,
+        journalText: () => undefined,
         bank: () => undefined,
         level: () => 1,
         full: false,

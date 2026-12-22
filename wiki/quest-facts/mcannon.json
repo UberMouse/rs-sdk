@@ -1,0 +1,75 @@
+{
+ "id": "mcannon",
+ "varp": "mcannon",
+ "complete": 11,
+ "stages": {
+  "mcannon_not_started": 0,
+  "mcannon_tasked_with_fixing_railings": 1,
+  "mcannon_tasked_with_checking_guard_tower": 2,
+  "mcannon_tasked_with_finding_goblin_cave": 3,
+  "mcannon_tasked_with_finding_gilobs_son": 4,
+  "mcannon_return_to_dwarf_commander": 5,
+  "mcannon_tasked_with_fixing_cannon": 6,
+  "mcannon_inspected_cannon_first_time": 7,
+  "mcannon_has_repaired_cannon": 8,
+  "mcannon_tasked_with_speaking_to_nulodion": 9,
+  "mcannon_return_to_dwarf_commander_with_notes": 10,
+  "mcannon_complete": 11
+ },
+ "steps": {
+  "mcannon_tasked_with_fixing_railings/lawgof2": {"from":[0],"to":1,"act":{"k":"npc","npc":"lawgof2","op":1,"opName":"Talk-to"},"say":["Yeah, I'd love to help."],"needs":{},"does":{"gives":{"mcannonrailing1_obj":6}},"src":"quests/quest_mcannon/scripts/npcs/lawgof2.rs2:34","trigger":"[opnpc1,lawgof2] quests/quest_mcannon/scripts/npcs/lawgof2.rs2:1","digest":"c93f80fa9b","confirmed":0,"npc":{"placed":true}},
+  "mcannon_tasked_with_checking_guard_tower/lawgof2": {"from":[1],"to":2,"act":{"k":"npc","npc":"lawgof2","op":1,"opName":"Talk-to"},"say":[],"needs":{"other":["getbit_range(%mcannonmulti, 5, 10) = 63"]},"does":{},"src":"quests/quest_mcannon/scripts/npcs/lawgof2.rs2:57","trigger":"[opnpc1,lawgof2] quests/quest_mcannon/scripts/npcs/lawgof2.rs2:1","digest":"335c850cfd","confirmed":0,"npc":{"placed":true}},
+  "mcannon_tasked_with_finding_goblin_cave/lawgof2": {"from":[2],"to":3,"act":{"k":"npc","npc":"lawgof2","op":1,"opName":"Talk-to"},"say":[],"needs":{"held":{"mcannonremains":1}},"does":{"takes":{"mcannonremains":1}},"src":"quests/quest_mcannon/scripts/npcs/lawgof2.rs2:83","trigger":"[opnpc1,lawgof2] quests/quest_mcannon/scripts/npcs/lawgof2.rs2:1","digest":"7c1494e39e","confirmed":0,"npc":{"placed":true}},
+  "mcannon_tasked_with_finding_gilobs_son/mcannoncave": {"from":[3],"to":4,"act":{"k":"loc","loc":"mcannoncave","op":1,"opName":"Enter"},"say":[],"needs":{},"does":{"lands":{"level":0,"x":2620,"z":9797}},"src":"quests/quest_mcannon/scripts/locs/mcannon_cave.rs2:7","trigger":"[oploc1,mcannoncave] quests/quest_mcannon/scripts/locs/mcannon_cave.rs2:2","digest":"b977f97727","confirmed":0},
+  "mcannon_return_to_dwarf_commander/dwarfchildtw1": {"from":[4],"to":5,"act":{"k":"npc","npc":"dwarfchildtw1","op":1,"opName":"Talk-to"},"say":[],"needs":{},"does":{},"src":"quests/quest_mcannon/scripts/npcs/dwarfchildtw1.rs2:15","trigger":"[opnpc1,dwarfchildtw1] quests/quest_mcannon/scripts/npcs/dwarfchildtw1.rs2:1","digest":"4c96ebfed1","confirmed":0,"npc":{"placed":false,"raisedBy":[{"from":[4],"act":{"k":"loc","loc":"mcannoncrateboy","op":1,"opName":"Search"},"say":[],"needs":{"other":["npc_find(coord, dwarfchildtw1, 14, 0) = false"]},"at":{"level":0,"x":2571,"z":9851},"ticks":120,"src":"quests/quest_mcannon/scripts/locs/mcannon_crate.rs2:13"}]}},
+  "mcannon_tasked_with_fixing_cannon/lawgof2": {"from":[5],"to":6,"act":{"k":"npc","npc":"lawgof2","op":1,"opName":"Talk-to"},"say":["Ok, I'll see what I can do."],"needs":{},"does":{"gives":{"mcannontoolkit":1}},"src":"quests/quest_mcannon/scripts/npcs/lawgof2.rs2:123","trigger":"[opnpc1,lawgof2] quests/quest_mcannon/scripts/npcs/lawgof2.rs2:1","digest":"b7c7654ce0","confirmed":0,"npc":{"placed":true}},
+  "mcannon_inspected_cannon_first_time/broken_multicannon": {"from":[6],"to":7,"act":{"k":"loc","loc":"broken_multicannon","op":1,"opName":"Inspect"},"say":[],"needs":{},"does":{},"src":"quests/quest_mcannon/scripts/locs/mcannon_broken_cannon.rs2:4","trigger":"[oploc1,broken_multicannon] quests/quest_mcannon/scripts/locs/mcannon_broken_cannon.rs2:1","digest":"2b4f0ef1ca","confirmed":0},
+  "mcannon_has_repaired_cannon/broken_multicannon": {"from":[7],"to":8,"act":{"k":"loc","loc":"broken_multicannon","op":1,"opName":"Inspect"},"say":[],"needs":{"other":["getbit_range(%mcannonmulti, 0, 3) = 15"]},"does":{},"src":"quests/quest_mcannon/scripts/locs/mcannon_broken_cannon.rs2:8","trigger":"[oploc1,broken_multicannon] quests/quest_mcannon/scripts/locs/mcannon_broken_cannon.rs2:1","digest":"6849e7a451","confirmed":0},
+  "mcannon_tasked_with_speaking_to_nulodion/lawgof2": {"from":[8],"to":9,"act":{"k":"npc","npc":"lawgof2","op":1,"opName":"Talk-to"},"say":["Ok then, just for you!"],"needs":{},"does":{},"src":"quests/quest_mcannon/scripts/npcs/lawgof2.rs2:172","trigger":"[opnpc1,lawgof2] quests/quest_mcannon/scripts/npcs/lawgof2.rs2:1","digest":"46cc393fbf","confirmed":0,"npc":{"placed":true}},
+  "mcannon_return_to_dwarf_commander_with_notes/nulodion": {"from":[9],"to":10,"act":{"k":"npc","npc":"nulodion","op":1,"opName":"Talk-to"},"say":[],"needs":{},"does":{"gives":{"nulodions_notes":1,"ammo_mould":1}},"src":"quests/quest_mcannon/scripts/npcs/nulodion.rs2:25","trigger":"[opnpc1,nulodion] quests/quest_mcannon/scripts/npcs/nulodion.rs2:8","digest":"d743ccd04b","confirmed":0,"npc":{"placed":true}},
+  "mcannon_complete/lawgof2": {"from":[10],"to":11,"act":{"k":"npc","npc":"lawgof2","op":1,"opName":"Talk-to"},"say":[],"needs":{"held":{"ammo_mould":1,"nulodions_notes":1}},"does":{"takes":{"ammo_mould":1,"nulodions_notes":1},"xp":{"crafting":750}},"later":true,"src":"quests/quest_mcannon/scripts/quest_mcannon.rs2:24","trigger":"[opnpc1,lawgof2] quests/quest_mcannon/scripts/npcs/lawgof2.rs2:1","digest":"75063f2276","confirmed":0,"npc":{"placed":true}}
+ },
+ "flags": {
+  "mcannonmulti/broken_multicannon": {"from":[7],"act":{"k":"loc","loc":"broken_multicannon","op":1,"opName":"Inspect"},"say":["Shaft"],"needs":{"held":{"mcannontoolkit":1},"other":["getbit_range(%mcannonmulti, 0, 3) ! 15","testbit(%mcannonmulti, 3) ! ^true"]},"does":{"sets":{"%mcannonmulti":"setbit(%mcannonmulti, 3)"},"xp":{"crafting":1.2}},"chance":true,"src":"quests/quest_mcannon/scripts/locs/mcannon_broken_cannon.rs2:69","trigger":"[oploc1,broken_multicannon] quests/quest_mcannon/scripts/locs/mcannon_broken_cannon.rs2:1","digest":"6614077ac2","confirmed":0},
+  "mcannonmulti/mcannonrailing6": {"from":[1],"act":{"k":"loc","loc":"mcannonrailing6","op":1,"opName":"Inspect"},"say":["Try to replace the railing."],"needs":{"other":["testbit(%mcannonmulti, 10) ! ^true"]},"does":{"sets":{"%mcannonmulti":"setbit(%mcannonmulti, 10)"},"takes":{"mcannonrailing1_obj":1}},"chance":true,"src":"quests/quest_mcannon/scripts/locs/railings.rs2:81","trigger":"[oploc1,mcannonrailing6] quests/quest_mcannon/scripts/locs/railings.rs2:39","digest":"d26c3bc330","confirmed":0}
+ },
+ "items": {
+  "ammo_mould": [{"from":[9],"act":{"k":"npc","npc":"nulodion","op":1,"opName":"Talk-to"},"say":[],"needs":{},"n":1,"src":"quests/quest_mcannon/scripts/npcs/nulodion.rs2:23"},{"from":[10],"act":{"k":"npc","npc":"nulodion","op":1,"opName":"Talk-to"},"say":[],"needs":{"held":{"nulodions_notes":1},"lacks":{"held":["ammo_mould"]}},"n":1,"src":"quests/quest_mcannon/scripts/npcs/nulodion.rs2:54"},{"from":[11],"act":{"k":"npc","npc":"nulodion","op":1,"opName":"Talk-to"},"say":["I was hoping you might sell me a cannon?","Ok, I'll take a cannon please."],"needs":{"held":{"coins":750000}},"n":1,"takes":{"coins":750000},"src":"quests/quest_mcannon/scripts/npcs/nulodion.rs2:160"}],
+  "mcannontoolkit": [{"from":[6,7],"act":{"k":"npc","npc":"lawgof2","op":1,"opName":"Talk-to"},"say":[],"needs":{"lacks":{"held":["mcannontoolkit"]}},"n":1,"src":"quests/quest_mcannon/scripts/npcs/lawgof2.rs2:139"},{"from":[5],"act":{"k":"npc","npc":"lawgof2","op":1,"opName":"Talk-to"},"say":["Ok, I'll see what I can do."],"needs":{},"n":1,"src":"quests/quest_mcannon/scripts/npcs/lawgof2.rs2:121"}],
+  "nulodions_notes": [{"from":[9],"act":{"k":"npc","npc":"nulodion","op":1,"opName":"Talk-to"},"say":[],"needs":{},"n":1,"src":"quests/quest_mcannon/scripts/npcs/nulodion.rs2:22"},{"from":[10],"act":{"k":"npc","npc":"nulodion","op":1,"opName":"Talk-to"},"say":[],"needs":{"lacks":{"held":["nulodions_notes"]}},"n":1,"src":"quests/quest_mcannon/scripts/npcs/nulodion.rs2:48"}]
+ },
+ "journal": {
+  "title": "Dwarf Cannon",
+  "pages": [
+   {"stages":[0],"lines":["I can start this quest by speaking to the Commander of the Black Watch. He is defending an area north-west of the Fishing Guild against goblin attack."]},
+   {"stages":[1],"lines":["I have spoken to the Commander, he recruited me","into the Black Guard and asked me to help the dwarves."],"sometimes":[{"line":"I have repaired all the broken railings,","shown":["getbit_range(%mcannonmulti, 5, 10) = 63"],"hidden":["getbit_range(%mcannonmulti, 5, 10) ! 63"]},{"line":"I should report back to the Commander.","shown":["getbit_range(%mcannonmulti, 5, 10) = 63"],"hidden":["getbit_range(%mcannonmulti, 5, 10) ! 63"]},{"line":"My first task is to fix the broken railings in the dwarves defensive perimeter.","shown":["getbit_range(%mcannonmulti, 5, 10) ! 63"],"hidden":["getbit_range(%mcannonmulti, 5, 10) = 63"]}]},
+   {"stages":[2],"lines":["I have spoken to the Commander, he recruited me","into the Black Guard and asked me to help the dwarves."],"sometimes":[{"line":"I went to the watchtower where I found some dwarf","shown":["inv_total(inv, mcannonremains) >= 1"],"hidden":["inv_total(inv, mcannonremains) = 0"]},{"line":"remains.","shown":["inv_total(inv, mcannonremains) >= 1"],"hidden":["inv_total(inv, mcannonremains) = 0"]},{"line":"I should take them back to the Commander.","shown":["inv_total(inv, mcannonremains) >= 1"],"hidden":["inv_total(inv, mcannonremains) = 0"]},{"line":"I have repaired all the broken railings,","shown":["inv_total(inv, mcannonremains) = 0"],"hidden":["inv_total(inv, mcannonremains) >= 1"]},{"line":"The Commander has asked me to check up on his guards at the watchtower to the South of his camp.","shown":["inv_total(inv, mcannonremains) = 0"],"hidden":["inv_total(inv, mcannonremains) >= 1"]}]},
+   {"stages":[3],"lines":["I have spoken to the Commander, he recruited me","into the Black Guard and asked me to help the dwarves.","I gave the remains to the Commander.","He sent me to find the Goblin base."]},
+   {"stages":[4],"lines":["I have spoken to the Commander, he recruited me","into the Black Guard and asked me to help the dwarves.","I found the Goblin's base.","Next I need to find the Dwarf child."]},
+   {"stages":[5],"lines":["I have spoken to the Commander, he recruited me","into the Black Guard and asked me to help the dwarves.","I have rescued the dwarf child and sent him back to the","Commander.","I need to speak to the Commander again."]},
+   {"stages":[6,7],"lines":["I have spoken to the Commander, he recruited me","into the Black Guard and asked me to help the dwarves.","The Commander has asked me to fix the multicannon."]},
+   {"stages":[8],"lines":["I have spoken to the Commander, he recruited me","into the Black Guard and asked me to help the dwarves.","I've fixed the broken multicannon,","I need to speak to the Commander again."]},
+   {"stages":[9],"lines":["I have spoken to the Commander, he recruited me","into the Black Guard and asked me to help the dwarves.","The Commander asked me to find Nulodion the Cannon Engineer, he needs to know what ammunition the multicannon fires."]},
+   {"stages":[10],"lines":["I have spoken to the Commander, he recruited me","into the Black Guard and asked me to help the dwarves.","I've spoken to Nulodion,","He gave me an ammo mould and notes,","I need to speak to the Commander again."]},
+   {"stages":[11],"lines":["I have spoken to the Commander, he recruited me","into the Black Guard and asked me to help the dwarves.","I've helped the dwarves keep out the Goblins, and found","the remains of their friend.","I fixed the cannon and got a mould for the Commander.","I can now buy a multicannon from Nulodion as a reward.","QUEST COMPLETE!"]}
+  ],
+  "alike": [[6,7]],
+  "src": "quests/quest_mcannon/scripts/mcannon_journal.rs2:1"
+ },
+ "notRead": [],
+ "names": {
+  "ammo_mould": "Ammo mould",
+  "broken_multicannon": "Broken MultiCannon",
+  "coins": "Coins",
+  "dwarfchildtw1": "Dwarf youngster",
+  "lawgof2": "Dwarf Commander",
+  "mcannoncave": "Cave Entrance",
+  "mcannoncrateboy": "Crate",
+  "mcannonrailing1_obj": "Railing",
+  "mcannonrailing6": "Railing",
+  "mcannonremains": "Dwarf remains",
+  "mcannontoolkit": "Tool kit",
+  "nulodion": "Nulodion",
+  "nulodions_notes": "Nulodion's notes"
+ }
+}

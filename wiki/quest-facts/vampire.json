@@ -1,0 +1,41 @@
+{
+ "id": "vampire",
+ "varp": "vampire",
+ "complete": 3,
+ "stages": {
+  "quest_vampire_not_started": 0,
+  "quest_vampire_started": 1,
+  "quest_vampire_spoke_to_harlow": 2,
+  "vampire_complete": 3
+ },
+ "steps": {
+  "quest_vampire_started/morgan": {"from":[0],"to":1,"act":{"k":"npc","npc":"morgan","op":1,"opName":"Talk-to"},"say":["Ok, I'm up for an adventure."],"or":{"0":["Have you got any tips on killing the vampire?"]},"needs":{},"does":{},"src":"quests/quest_vampire/scripts/quest_vampire.rs2:6","trigger":"[opnpc1,morgan] areas/area_draynor/scripts/morgan.rs2:3","digest":"30f4e1e16c","confirmed":1,"npc":{"placed":true}},
+  "quest_vampire_spoke_to_harlow/dr_harlow": {"from":[1],"to":2,"act":{"k":"npc","npc":"dr_harlow","op":1,"opName":"Talk-to"},"say":["Morgan needs your help"],"needs":{},"does":{},"src":"quests/quest_vampire/scripts/quest_vampire.rs2:6","trigger":"[opnpc1,dr_harlow] areas/area_varrock/scripts/harlow.rs2:1","digest":"36f7e9e402","confirmed":0,"npc":{"placed":true}},
+  "vampire_complete/kill_count_draynor": {"from":[0,1,2],"to":3,"act":{"k":"kill","npc":"count_draynor"},"say":[],"needs":{"held":{"hammer":1,"stake":1}},"does":{"takes":{"stake":1},"xp":{"attack":4825}},"later":true,"src":"quests/quest_vampire/scripts/quest_vampire.rs2:6","trigger":"[ai_queue3,count_draynor] quests/quest_vampire/scripts/count_draynor.rs2:49","digest":"6ec95b2a5c","confirmed":1,"npc":{"placed":false,"raisedBy":[{"from":[1,2],"act":{"k":"loc","loc":"loc_2614","op":1,"opName":"Open"},"say":[],"needs":{"other":["npc_findnext = false"]},"at":{"level":0,"x":3078,"z":9774},"ticks":500,"src":"quests/quest_vampire/scripts/quest_vampire.rs2:27"},{"from":[1,2],"act":{"k":"loc","loc":"loc_2614","op":1,"opName":"Open"},"say":[],"needs":{"other":["%npc_attacking_uid ! uid","npc_findnext = true"]},"at":{"level":0,"x":3078,"z":9774},"ticks":500,"src":"quests/quest_vampire/scripts/quest_vampire.rs2:27"},{"from":[1,2],"act":{"k":"loc","loc":"loc_2614","op":1,"opName":"Open"},"say":[],"needs":{"other":["npc_findnext = true","npc_type ! count_draynor"]},"at":{"level":0,"x":3078,"z":9774},"ticks":500,"src":"quests/quest_vampire/scripts/quest_vampire.rs2:27"}]}}
+ },
+ "flags": {},
+ "items": {
+  "stake": [{"from":[2],"act":{"k":"npc","npc":"dr_harlow","op":1,"opName":"Talk-to"},"say":[],"needs":{"held":{"beer":1},"lacks":{"held":["stake"]}},"n":1,"takes":{"beer":1},"src":"areas/area_varrock/scripts/harlow.rs2:50"}]
+ },
+ "journal": {
+  "title": "Vampire Slayer",
+  "pages": [
+   {"stages":[0],"lines":["I can start this quest by speaking to Morgan who is in Draynor Village.","Requirements:","Must be able to kill a level 34 Vampire."]},
+   {"stages":[1],"lines":["I spoke to Morgan in Draynor Village. He told me that the","locals are being attacked by a terrifying Vampire!","I need to speak to Dr Harlow who can normally be found in the Jolly Boar Inn North East of Varrock."]},
+   {"stages":[2],"lines":["I spoke to Morgan in Draynor Village. He told me that the","locals are being attacked by a terrifying Vampire!","I have spoken to Dr Harlow. He seemed terribly drunk, and","he kept asking me to buy him drinks.","When I'm ready, I should go to Draynor Manor, north of Draynor to kill the Vampire that's living in the basement."],"sometimes":[{"line":"I should see what advice Dr Harlow can give me about killing Vampires.","shown":["inv_total(inv, stake) = 0"],"hidden":["inv_total(inv, stake) >= 1"]},{"line":"Dr Harlow gave me a stake to finish off the Vampire when","shown":["inv_total(inv, stake) >= 1"],"hidden":["inv_total(inv, stake) = 0"]},{"line":"I'm fighting it, and I have some garlic which should weaken","shown":["inv_total(inv, garlic) >= 1","inv_total(inv, hammer) = 0","inv_total(inv, stake) >= 1"]},{"line":"the Vampire.","shown":["inv_total(inv, garlic) >= 1","inv_total(inv, hammer) = 0","inv_total(inv, stake) >= 1"]},{"line":"I'll need a hammer to drive the stake deeply into the Vampire's chest. I can get a hammer from any general store.","shown":["inv_total(inv, garlic) >= 1","inv_total(inv, hammer) = 0","inv_total(inv, stake) >= 1"]},{"line":"I'm fighting it. I've got a hammer to drive the stake deep","shown":["inv_total(inv, hammer) >= 1","inv_total(inv, stake) >= 1"]},{"line":"into the Vampire's chest, and I have some garlic which","shown":["inv_total(inv, garlic) >= 1","inv_total(inv, hammer) >= 1","inv_total(inv, stake) >= 1"]},{"line":"should weaken the Vampire.","shown":["inv_total(inv, garlic) >= 1","inv_total(inv, hammer) >= 1","inv_total(inv, stake) >= 1"]},{"line":"I'm fighting it.","shown":["inv_total(inv, garlic) = 0","inv_total(inv, hammer) = 0","inv_total(inv, stake) >= 1"]},{"line":"Dr Harlow said I should get some garlic to weaken the Vampire. He thought I might find some garlic somewhere in Morgan's house.","shown":["inv_total(inv, garlic) = 0","inv_total(inv, stake) >= 1"]},{"line":"I'll also need a hammer to drive the stake deeply into the Vampire's chest. I can get a hammer from any general store.","shown":["inv_total(inv, garlic) = 0","inv_total(inv, hammer) = 0","inv_total(inv, stake) >= 1"]},{"line":"into the Vampire's chest.","shown":["inv_total(inv, garlic) = 0","inv_total(inv, hammer) >= 1","inv_total(inv, stake) >= 1"]}]},
+   {"stages":[3],"lines":["I spoke to Morgan in Draynor Village. He told me that","the locals are being attacked by a terrifying vampire!","I have spoken to Dr Harlow. He seemed terribly drunk, and","he kept asking me to buy him drinks.","I have killed the Vampire, Count Draynor. Draynor","Village is now safe!","QUEST COMPLETE!"]}
+  ],
+  "alike": [],
+  "src": "quests/quest_vampire/scripts/vampire_journal.rs2:1"
+ },
+ "notRead": [],
+ "names": {
+  "beer": "Beer",
+  "count_draynor": "Count Draynor",
+  "dr_harlow": "Dr Harlow",
+  "hammer": "Hammer",
+  "loc_2614": "Coffin",
+  "morgan": "Morgan",
+  "stake": "Stake"
+ }
+}

@@ -18,15 +18,40 @@ export interface StageReading {
 }
 
 const patterns = new Map<string, RegExp | null>();
-/** A line with `{...}` parts as a pattern, any text in place of each; null for a line that is all fixed text. */
+/** A proc's text in front of fixed text (`{~ds_map_pieces()}The Duke ...`): none, or several lines of it. */
+const LEADING_PROC = /^\{~[^{}]*\}(?=.)/;
+/** Where readPage took a line with a proc's text in front, and what that text may be. */
+const PREFIXED = '\u0001';
+// oxlint-disable-next-line no-control-regex
+const PROC_TEXT = /[^\u0000\u0001]{0,600}\u0001/g;
+
+/**
+ * What stands for one `{...}`: digits for a number, else any text. It never holds the `\u0000` readPage puts where
+ * it took a line.
+ */
+function any(placeholder: string, first: boolean, last: boolean): string {
+    if (placeholder.startsWith('{tostring(')) return '-?\\d+';
+    // Nothing follows to stop a lazy match, so it takes all it may.
+    if (last) return '[^\\u0000]{1,40}';
+    if (first && placeholder.startsWith('{~')) return '[^\\u0000]{0,600}?';
+    return '[^\\u0000]{1,40}?';
+}
+
+/** A line with `{...}` parts as a pattern; null for a line that is all fixed text. */
 function pattern(line: string): RegExp | null {
     let re = patterns.get(line);
     if (re === undefined) {
-        const source = line.split(/\{[^{}]*\}/).map(s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-        patterns.set(line, (re = source.length > 1 ? new RegExp(source.join('.{1,40}?')) : null));
+        // Fixed text at the even places, placeholders at the odd ones.
+        const parts = line.split(/(\{[^{}]*\})/);
+        const source = parts.map((s, i) =>
+            i % 2 ? any(s, i === 1 && !parts[0], i === parts.length - 2 && !parts.at(-1)) : escaped(s),
+        );
+        patterns.set(line, (re = parts.length > 1 ? new RegExp(source.join('')) : null));
     }
     return re;
 }
+
+const escaped = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Where a script's line stands in a text, or null. */
 function find(line: string, text: string): { at: number; length: number } | null {
@@ -45,15 +70,34 @@ export const sameText = (line: string, shown: string): boolean => {
     return find(journalText(line), text)?.length === text.length;
 };
 
-/** Each page's lines, the longest first, so that one is never taken for a part of a longer one. */
-const ordered = new WeakMap<JournalPage, { line: string; extra: JournalLine | null }[]>();
-function linesOf(page: JournalPage): { line: string; extra: JournalLine | null }[] {
+/** A line as readPage looks for it. */
+interface Sought {
+    line: string;
+    extra: JournalLine | null;
+    /** A proc's text stands in front of it: whatever is left there once every line is taken. */
+    prefixed: boolean;
+}
+
+/** Whether a line ends in a value that takes all that follows, so the lines there must be taken first. */
+const greedy = (line: string): boolean => /\{(?!tostring\()[^{}]*\}$/.test(line);
+
+/**
+ * Each page's lines, the longest first, so that one is never taken for a part of a longer one; the greedy ones after
+ * all the others.
+ */
+const ordered = new WeakMap<JournalPage, Sought[]>();
+function linesOf(page: JournalPage): Sought[] {
     let lines = ordered.get(page);
     if (!lines) {
         lines = [
             ...page.lines.map(line => ({ line, extra: null })),
             ...(page.sometimes ?? []).map(extra => ({ line: extra.line, extra })),
-        ].sort((a, b) => b.line.length - a.line.length);
+        ]
+            .map(x => {
+                const line = x.line.replace(LEADING_PROC, '');
+                return { ...x, line, prefixed: line !== x.line };
+            })
+            .sort((a, b) => Number(greedy(a.line)) - Number(greedy(b.line)) || b.line.length - a.line.length);
         ordered.set(page, lines);
     }
     return lines;
@@ -63,23 +107,27 @@ function linesOf(page: JournalPage): { line: string; extra: JournalLine | null }
 function readPage(page: JournalPage, text: string): string[] | null {
     let left = text;
     const flags = new Set<string>();
-    for (const { line, extra } of linesOf(page)) {
+    for (const { line, extra, prefixed } of linesOf(page)) {
         const m = find(line, left);
         if (!m && !extra) return null;
         // A separator that no line holds, so two pieces never read as one line across the gap.
-        if (m) left = `${left.slice(0, m.at)}\u0000${left.slice(m.at + m.length)}`;
+        if (m) left = `${left.slice(0, m.at)}${prefixed ? PREFIXED : ''}\u0000${left.slice(m.at + m.length)}`;
         for (const f of (m ? extra?.shown : extra?.hidden) ?? []) flags.add(f);
     }
-    return left.replaceAll('\u0000', '').trim() ? null : [...flags];
+    const over = left.replace(PROC_TEXT, '').replaceAll('\u0000', '');
+    return over.trim() ? null : [...flags];
 }
 
-/** The stages of a quest whose journal shows `shown`. A stage the facts have no text for is always among them. */
+/**
+ * The stages of a quest whose journal shows `shown`; none when no page can print it. A stage the facts have no text
+ * for (`unread`) is among them whenever some page can.
+ */
 export function readStage(
     { pages, unread = [] }: { pages: readonly JournalPage[]; unread?: readonly number[] },
     shown: string,
 ): StageReading {
     const text = journalText(shown);
-    const stages = new Set<number>(unread);
+    const stages = new Set<number>();
     let flags: string[] | null = null;
     for (const page of pages) {
         const read = readPage(page, text);
@@ -87,5 +135,6 @@ export function readStage(
         for (const s of page.stages) stages.add(s);
         flags = flags === null ? read : flags.filter(f => read.includes(f));
     }
-    return { stages: [...stages].sort((a, b) => a - b), flags: (flags ?? []).sort() };
+    if (flags === null) return { stages: [], flags: [] };
+    return { stages: [...new Set([...stages, ...unread])].sort((a, b) => a - b), flags: flags.sort() };
 }

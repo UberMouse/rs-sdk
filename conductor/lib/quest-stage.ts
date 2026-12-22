@@ -1,0 +1,79 @@
+// A quest's stage, read from its journal: which of the stages the game's scripts name (wiki/quest-facts, generated) can
+// print the text the plan last saw. A client is told no quest variable but the tab's colour, and guesses from items,
+// position or old dialogs go wrong after a restart; the journal says the same thing whenever it is read.
+//
+// A plan reads the journal with the `journal` task while `stageStale` holds, and conditions its steps on `stageIs`.
+// While the journal is unread the stage is unknown: `stageIs` is false, and so `not(stageIs(...))` is true without
+// meaning anything, so write steps on the stages they name.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { readStage } from '../../wiki/world/quest-facts/match';
+import type { QuestFacts } from '../../wiki/world/quest-facts/types';
+import { QUEST_STAGES, type FactQuest, type StageName } from '../../wiki/quest-facts/stages';
+import { journalReadBlocker } from './journal-memory';
+import type { PlanView } from './plan';
+
+const FACTS = join(import.meta.dir, '../../wiki/quest-facts');
+
+type Facts = Pick<QuestFacts, 'journal' | 'complete' | 'stages'>;
+const loaded = new Map<FactQuest, Facts>();
+const factsOf = (quest: FactQuest): Facts => {
+    let f = loaded.get(quest);
+    if (!f) loaded.set(quest, (f = JSON.parse(readFileSync(join(FACTS, `${quest}.json`), 'utf8')) as Facts));
+    return f;
+};
+
+/** Readings by quest and text: a plan asks many conditions of one text. */
+const readings = new Map<string, readonly number[]>();
+
+/**
+ * The stages the quest can be at, as far as the plan has seen: from the tab when it shows the quest not started or
+ * done, else from the journal. Null when it is started and the journal is unread, or shows a text the facts do not
+ * know: anything is possible. (A quest whose stage is a few bits of its var can show started with those still 0.)
+ */
+export function stagesSeen(v: PlanView, quest: FactQuest): readonly number[] | null {
+    const facts = factsOf(quest);
+    const tab = v.quest(quest);
+    if (tab === 'none') return [0];
+    if (tab === 'done') return Object.values(facts.stages).filter(s => s >= facts.complete);
+    const text = v.journalText(quest);
+    if (text === undefined || !facts.journal) return null;
+    const key = `${quest} ${text}`;
+    let stages = readings.get(key);
+    if (!stages) readings.set(key, (stages = readStage(facts.journal, text).stages));
+    return stages.length ? stages : null;
+}
+
+/** The quest is surely at one of these stages: every stage it can be at is among them. */
+export function stageIs<Q extends FactQuest>(quest: Q, ...names: StageName<Q>[]): (v: PlanView) => boolean {
+    const of: Readonly<Record<string, number>> = QUEST_STAGES[quest];
+    const wanted = new Set(names.map(n => of[n]!));
+    return v => stagesSeen(v, quest)?.every(s => wanted.has(s)) ?? false;
+}
+
+/** The quest is surely between two stages, both included. */
+export function stageIn<Q extends FactQuest>(
+    quest: Q,
+    first: StageName<Q>,
+    last: StageName<Q>,
+): (v: PlanView) => boolean {
+    const of: Readonly<Record<string, number>> = QUEST_STAGES[quest];
+    const names = Object.keys(of).filter(n => of[n]! >= of[first]! && of[n]! <= of[last]!);
+    if (!names.length) throw new Error(`${quest}: ${first} is not before ${last}`);
+    return stageIs(quest, ...(names as StageName<Q>[]));
+}
+
+/** Acting phase runs after which the journal is read again whatever they were. */
+const STALE_RUNS = 10;
+
+/**
+ * The journal must be read: never seen in this plan run, or `movers`, the phases that can move the stage, may have
+ * moved it since. The read itself waits until it can go out (no dialog or modal open, out of combat).
+ */
+export const stageStale =
+    (quest: FactQuest, movers: readonly string[]) =>
+    (v: PlanView): boolean => {
+        const age = v.journalAge(quest);
+        const due = age === undefined || age >= STALE_RUNS || (age >= 1 && movers.includes(v.last?.phase ?? ''));
+        return due && !v.state.player?.combat?.inCombat && journalReadBlocker(v.state) === null;
+    };

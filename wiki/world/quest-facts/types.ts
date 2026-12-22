@@ -160,7 +160,8 @@ export type FlagStep = Omit<Step, 'to'>;
 /**
  * What the quest journal prints at some stages: the lines it always prints there, and those it prints depending on
  * something else. Colour tags are dropped (a client shows none); a `{expr}` is a value the script computes
- * (`{5 - %eadgar_chickens} raw chickens`): any text matches it. Read with `readStage` (match.ts).
+ * (`{5 - %eadgar_chickens} raw chickens`): any text matches it. A line the journal prints more than once is listed
+ * that many times. Read with `readStage` (match.ts).
  */
 export interface JournalPage {
     /** The stages that print this page; more than one when they print exactly the same. */
@@ -199,14 +200,16 @@ export interface QuestFacts {
     /** By id, `<flag it sets>/<what it acts on>`: only flags that a step's conditions or the journal ask about. */
     flags: Record<string, FlagStep>;
     /**
-     * Where the quest's own items come from, by obj, for every one a step, flag or source here needs. An item with no
-     * entry comes from no script the reader follows: a map spawn, a drop table, a shop.
+     * Where the quest's own items come from, by obj, for every one a step, flag or source here needs; and, for any other
+     * obj that does not stack and that the steps both give and take or need (Rune Mysteries' `air_talisman`), where that
+     * one comes from, the quest's ways and any other. An item with no entry comes from no script the reader follows: a
+     * map spawn, a drop table, a shop.
      */
     items: Record<string, Source[]>;
     journal: {
         title: string;
         pages: JournalPage[];
-        /** Stages whose text the reader could not work out: no reading rules them out. Absent: none. */
+        /** Stages whose text the reader could not work out: no reading that fits some page rules them out. Absent: none. */
         unread?: number[];
         /**
          * Groups of stages that some text the journal can print fits alike, so that a bot reading it knows only the

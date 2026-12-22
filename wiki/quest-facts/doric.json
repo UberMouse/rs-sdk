@@ -1,0 +1,37 @@
+{
+ "id": "doric",
+ "varp": "doricquest",
+ "complete": 100,
+ "stages": {
+  "stage_0": 0,
+  "stage_10": 10,
+  "doric_complete": 100
+ },
+ "steps": {
+  "stage_10/doric": {"from":[0],"to":10,"act":{"k":"npc","npc":"doric","op":1,"opName":"Talk-to"},"say":["I wanted to use your anvils.","Yes, I will get you materials."],"needs":{},"does":{},"src":"quests/quest_doric/scripts/quest_doric.rs2:59","trigger":"[opnpc1,doric] quests/quest_doric/scripts/quest_doric.rs2:8","digest":"031e4c7f40","confirmed":0,"npc":{"placed":true}},
+  "stage_10/use_on_doric_anvil": {"from":[0],"to":10,"act":{"k":"use","on":{"loc":"doric_anvil"}},"say":["Sorry, would it be OK if I used your anvils?","Yes, I will get you materials."],"needs":{"other":["npc_find(coord, doric, 5, 0) = true"]},"does":{},"src":"quests/quest_doric/scripts/quest_doric.rs2:59","trigger":"[oplocu,_anvil] skill_smithing/scripts/smithing/smithing.rs2:39","digest":"adfd3b17eb","confirmed":0},
+  "doric_complete/doric": {"from":[10],"to":100,"act":{"k":"npc","npc":"doric","op":1,"opName":"Talk-to"},"say":[],"needs":{"held":{"clay":6,"copper_ore":4,"iron_ore":2}},"does":{"takes":{"clay":6,"copper_ore":4,"iron_ore":2},"gives":{"coins":180},"xp":{"mining":1300}},"later":true,"src":"quests/quest_doric/scripts/quest_doric.rs2:98","trigger":"[opnpc1,doric] quests/quest_doric/scripts/quest_doric.rs2:8","digest":"f8707c7a52","confirmed":0,"npc":{"placed":true}},
+  "doric_complete/use_on_doric_anvil": {"from":[10],"to":100,"act":{"k":"use","on":{"loc":"doric_anvil"}},"say":[],"needs":{"held":{"clay":6,"copper_ore":4,"iron_ore":2},"other":["npc_find(coord, doric, 5, 0) = true"]},"does":{"takes":{"clay":6,"copper_ore":4,"iron_ore":2},"gives":{"coins":180},"xp":{"mining":1300}},"later":true,"src":"quests/quest_doric/scripts/quest_doric.rs2:98","trigger":"[oplocu,_anvil] skill_smithing/scripts/smithing/smithing.rs2:39","digest":"b0cab828a1","confirmed":0}
+ },
+ "flags": {},
+ "items": {},
+ "journal": {
+  "title": "Dorics' Quest",
+  "pages": [
+   {"stages":[0],"lines":["I can start this quest by talking to Doric at his home","north of Falador."]},
+   {"stages":[10],"lines":["I have spoken to Doric","I need to collect some items and bring them to Doric","6 Clay","4 Copper Ore","2 Iron Ore"]},
+   {"stages":[100],"lines":["I have spoken to Doric","I have collected some Clay, Copper Ore, and Iron Ore.","Doric rewarded me for all my hard work.","I can now use Doric's Anvils whenever I want.","QUEST COMPLETE!"]}
+  ],
+  "alike": [],
+  "src": "quests/quest_doric/scripts/doric_journal.rs2:1"
+ },
+ "notRead": [],
+ "names": {
+  "clay": "Clay",
+  "coins": "Coins",
+  "copper_ore": "Copper ore",
+  "doric": "Doric",
+  "doric_anvil": "Anvil",
+  "iron_ore": "Iron ore"
+ }
+}

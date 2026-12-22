@@ -1,0 +1,55 @@
+{
+ "id": "runemysteries",
+ "varp": "runemysteries",
+ "complete": 6,
+ "stages": {
+  "runemysteries_not_started": 0,
+  "runemysteries_started": 1,
+  "runemysteries_given_talisman": 2,
+  "runemysteries_received_package": 3,
+  "runemysteries_given_package": 4,
+  "runemysteries_received_notes": 5,
+  "runemysteries_complete": 6
+ },
+ "steps": {
+  "runemysteries_started/duke_of_lumbridge": {"from":[0],"to":1,"act":{"k":"npc","npc":"duke_of_lumbridge","op":1,"opName":"Talk-to"},"say":["Have you any quests for me?","Sure, no problem."],"needs":{"other":["held differs between the ways: antidragonbreathshield"]},"does":{"gives":{"air_talisman":1}},"src":"areas/area_lumbridge/scripts/duke_horacio.rs2:30","trigger":"[opnpc1,duke_of_lumbridge] areas/area_lumbridge/scripts/duke_horacio.rs2:1","digest":"c920dab748","confirmed":3,"ways":7,"npc":{"placed":true}},
+  "runemysteries_given_talisman/head_wizard": {"from":[1],"to":2,"act":{"k":"npc","npc":"head_wizard","op":1,"opName":"Talk-to"},"say":["I'm looking for the head wizard.","Ok, here you are."],"or":{"1":["No, I'll only give it to the head wizard."]},"needs":{"held":{"air_talisman":1}},"does":{"takes":{"air_talisman":1}},"src":"areas/area_wizard_tower/scripts/sedridor.rs2:107","trigger":"[opnpc1,head_wizard] areas/area_wizard_tower/scripts/sedridor.rs2:1","digest":"a87a622e1e","confirmed":0,"npc":{"placed":true}},
+  "runemysteries_received_package/head_wizard": {"from":[1],"to":3,"act":{"k":"npc","npc":"head_wizard","op":1,"opName":"Talk-to"},"say":["I'm looking for the head wizard.","Ok, here you are."],"or":{"1":["No, I'll only give it to the head wizard."]},"after":["Yes, certainly."],"needs":{"held":{"air_talisman":1}},"does":{"takes":{"air_talisman":1},"gives":{"research_package":1}},"src":"areas/area_wizard_tower/scripts/sedridor.rs2:129","trigger":"[opnpc1,head_wizard] areas/area_wizard_tower/scripts/sedridor.rs2:1","digest":"3f3a462928","confirmed":0,"npc":{"placed":true}},
+  "runemysteries_received_package/head_wizard#2": {"from":[2],"to":3,"act":{"k":"npc","npc":"head_wizard","op":1,"opName":"Talk-to"},"say":["Yes, certainly."],"needs":{},"does":{"gives":{"research_package":1}},"src":"areas/area_wizard_tower/scripts/sedridor.rs2:129","trigger":"[opnpc1,head_wizard] areas/area_wizard_tower/scripts/sedridor.rs2:1","digest":"e1b099eeea","confirmed":0,"npc":{"placed":true}},
+  "runemysteries_given_package/aubury": {"from":[3],"to":4,"act":{"k":"npc","npc":"aubury","op":1,"opName":"Talk-to"},"say":["I have been sent here with a package for you."],"needs":{"held":{"research_package":1}},"does":{"takes":{"research_package":1}},"src":"areas/area_varrock/scripts/aubury.rs2:60","trigger":"[opnpc1,aubury] areas/area_varrock/scripts/aubury.rs2:1","digest":"e945852171","confirmed":2,"npc":{"placed":true}},
+  "runemysteries_given_package/use_on_aubury": {"from":[3],"to":4,"act":{"k":"use","items":["research_package"],"on":{"npc":"aubury"}},"say":[],"needs":{"held":{"research_package":1}},"does":{"takes":{"research_package":1}},"src":"areas/area_varrock/scripts/aubury.rs2:60","trigger":"[opnpcu,aubury] areas/area_varrock/scripts/aubury.rs2:35","digest":"e512782bdb","confirmed":0,"npc":{"placed":true}},
+  "runemysteries_received_notes/aubury": {"from":[4],"to":5,"act":{"k":"npc","npc":"aubury","op":1,"opName":"Talk-to"},"say":[],"needs":{},"does":{"gives":{"research_notes":1}},"src":"areas/area_varrock/scripts/aubury.rs2:6","trigger":"[opnpc1,aubury] areas/area_varrock/scripts/aubury.rs2:1","digest":"c34e63f93b","confirmed":2,"npc":{"placed":true}},
+  "runemysteries_complete/head_wizard": {"from":[5],"to":6,"act":{"k":"npc","npc":"head_wizard","op":1,"opName":"Talk-to"},"say":[],"needs":{"held":{"research_notes":1},"other":["~obj_gettotal(research_notes) ! 0"]},"does":{"takes":{"research_notes":1},"gives":{"air_talisman":1}},"later":true,"src":"quests/quest_runemysteries/scripts/quest_runemysteries.rs2:2","trigger":"[opnpc1,head_wizard] areas/area_wizard_tower/scripts/sedridor.rs2:1","digest":"1673a1f314","confirmed":2,"npc":{"placed":true}},
+  "runemysteries_complete/use_on_head_wizard": {"from":[5],"to":6,"act":{"k":"use","items":["research_notes"],"on":{"npc":"head_wizard"}},"say":[],"needs":{"held":{"research_notes":1},"other":["~obj_gettotal(research_notes) ! 0"]},"does":{"takes":{"research_notes":1},"gives":{"air_talisman":1}},"later":true,"src":"quests/quest_runemysteries/scripts/quest_runemysteries.rs2:2","trigger":"[opnpcu,head_wizard] areas/area_wizard_tower/scripts/sedridor.rs2:47","digest":"fb7c27757e","confirmed":0,"npc":{"placed":true}}
+ },
+ "flags": {},
+ "items": {
+  "air_talisman": [{"from":[5],"act":{"k":"npc","npc":"head_wizard","op":1,"opName":"Talk-to"},"say":[],"needs":{"held":{"research_notes":1},"other":["~obj_gettotal(research_notes) ! 0"]},"n":1,"takes":{"research_notes":1},"src":"areas/area_wizard_tower/scripts/sedridor.rs2:179"},{"from":[5],"act":{"k":"use","items":["research_notes"],"on":{"npc":"head_wizard"}},"say":[],"needs":{"held":{"research_notes":1},"other":["~obj_gettotal(research_notes) ! 0"]},"n":1,"takes":{"research_notes":1},"src":"areas/area_wizard_tower/scripts/sedridor.rs2:179"},{"from":[0],"act":{"k":"npc","npc":"duke_of_lumbridge","op":1,"opName":"Talk-to"},"say":["Have you any quests for me?","Sure, no problem."],"needs":{"other":["%dragonquest <= 9"]},"n":1,"src":"areas/area_lumbridge/scripts/duke_horacio.rs2:35"},{"from":[1,2,3,4,5],"act":{"k":"npc","npc":"duke_of_lumbridge","op":1,"opName":"Talk-to"},"say":["Have you any quests for me?"],"needs":{"other":["%dragonquest <= 9","~obj_gettotal(air_talisman) = 0"]},"n":1,"src":"areas/area_lumbridge/scripts/duke_horacio.rs2:48"},{"from":[0,1,2,3,4,5,6],"act":{"k":"kill","npc":"goblin"},"say":[],"needs":{},"n":1,"ground":{},"src":"drop tables/scripts/goblin.rs2:29"}],
+  "research_notes": [{"from":[4],"act":{"k":"npc","npc":"aubury","op":1,"opName":"Talk-to"},"say":[],"needs":{},"n":1,"src":"areas/area_varrock/scripts/aubury.rs2:7"},{"from":[5],"act":{"k":"npc","npc":"aubury","op":1,"opName":"Talk-to"},"say":[],"needs":{"other":["~obj_gettotal(research_notes) = 0"]},"n":1,"src":"areas/area_varrock/scripts/aubury.rs2:14"}],
+  "research_package": [{"from":[2],"act":{"k":"npc","npc":"head_wizard","op":1,"opName":"Talk-to"},"say":["Yes, certainly."],"needs":{},"n":1,"src":"areas/area_wizard_tower/scripts/sedridor.rs2:128"},{"from":[3],"act":{"k":"npc","npc":"head_wizard","op":1,"opName":"Talk-to"},"say":[],"needs":{"other":["~obj_gettotal(research_package) = 0"]},"n":1,"src":"areas/area_wizard_tower/scripts/sedridor.rs2:17"},{"from":[1],"act":{"k":"npc","npc":"head_wizard","op":1,"opName":"Talk-to"},"say":["I'm looking for the head wizard.","Ok, here you are.","Yes, certainly."],"or":{"1":["No, I'll only give it to the head wizard."]},"needs":{"held":{"air_talisman":1}},"n":1,"takes":{"air_talisman":1},"src":"areas/area_wizard_tower/scripts/sedridor.rs2:128"}]
+ },
+ "journal": {
+  "title": "Rune Mysteries",
+  "pages": [
+   {"stages":[0],"lines":["I can start this quest by speaking to Duke Horacio of Lumbridge, upstairs in Lumbridge Castle"]},
+   {"stages":[1],"lines":["I spoke to Duke Horacio and he showed me a strange","talisman that had been found by one of his subjects.","I agreed to take it to the Wizards' Tower, South West of","Lumbridge for further examination by the wizards.","I need to find the Head Wizard and give him the Talisman"]},
+   {"stages":[2],"lines":["I spoke to Duke Horacio and he showed me a strange","talisman that had been found by one of his subjects.","I agreed to take it to the Wizards' Tower, South West of","Lumbridge for further examination by the wizards.","I gave the Talisman to the Head Wizard of the Tower and","agreed to help him with his research into rune stones.","I should talk to the Head Wizard again"]},
+   {"stages":[3],"lines":["I spoke to Duke Horacio and he showed me a strange","talisman that had been found by one of his subjects.","I agreed to take it to the Wizards' Tower, South West of","Lumbridge for further examination by the wizards.","I gave the Talisman to the Head Wizard of the Tower and","agreed to help him with his research into rune stones.","I should take this Research Package to Aubury in Varrock"]},
+   {"stages":[4],"lines":["I spoke to Duke Horacio and he showed me a strange","talisman that had been found by one of his subjects.","I agreed to take it to the Wizards' Tower, South West of","Lumbridge for further examination by the wizards.","I gave the Talisman to the Head Wizard of the Tower and","agreed to help him with his research into rune stones.","I took the research package to Varrock and delivered it.","I should speak to Aubury again when he has finished examining the research package I have delivered him."]},
+   {"stages":[5],"lines":["I spoke to Duke Horacio and he showed me a strange","talisman that had been found by one of his subjects.","I agreed to take it to the Wizards' Tower, South West of","Lumbridge for further examination by the wizards.","I gave the Talisman to the Head Wizard of the Tower and","agreed to help him with his research into rune stones.","I took the research package to Varrock and delivered it.","Aubury was interested in the research package and gave","me his own research notes to deliver to Sedridor.","I should take the notes to Sedridor and see what he says"]},
+   {"stages":[6],"lines":["I spoke to Duke Horacio and he showed me a strange","talisman that had been found by one of his subjects.","I agreed to take it to the Wizards' Tower, South West of","Lumbridge for further examination by the wizards.","I gave the Talisman to the Head Wizard of the Tower and","agreed to help him with his research into rune stones.","I took the research package to Varrock and delivered it.","Aubury was interested in the research package and gave","me his own research notes to deliver to Sedridor.","I delivered the notes to Sedridor. As a thank you","for my help, he granted me permission to use the Rune","Essence Mine whenever I please.","QUEST COMPLETE!"]}
+  ],
+  "alike": [],
+  "src": "quests/quest_runemysteries/scripts/runemysteries_journal.rs2:1"
+ },
+ "notRead": [],
+ "names": {
+  "air_talisman": "Air talisman",
+  "aubury": "Aubury",
+  "duke_of_lumbridge": "Duke Horacio",
+  "goblin": "Goblin",
+  "head_wizard": "Sedridor",
+  "research_notes": "Notes",
+  "research_package": "Research package"
+ }
+}

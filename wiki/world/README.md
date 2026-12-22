@@ -31,6 +31,17 @@ not across a wall: a diagonal would count only beside an open tile), nearest
 the centre of their cover, so a pool spawned at one end of its enum stands by the middle; its nearest sinks are
 priced from that stand.
 
+`wiki/quest-facts/` is generated and checked the same way (`quest-facts/build.ts`; the types, with what each field
+means, are `quest-facts/types.ts`). `<quest>.json` says what the scripts let move the quest: its stages by constant
+name, every act that writes the stage (from, to, the answers in order, what it needs, takes, gives and spawns, the
+script line), the acts that set the flags those ask about, where the quest's own items come from, and what its
+journal prints at each stage. What the reader could not follow is in `notRead`, with why; conditions it could not
+turn into a need are in `needs.other`, as written. `confirmed` counts the recorded runs that made a step
+(`bun conductor/tools/quest-confirm.ts --events <file> --runs <folder>... --write`, then `bun run world`), and starts
+again at 0 when the step changes. `index.json` has the coverage per quest and hashes of what the files were built
+from, so a build that depends on nothing new takes them as they are. Plans read a quest's stage from its journal
+through `conductor/lib/quest-stage.ts`.
+
 A site is a cluster of same-kind features (locs or npc spawns) in one area: its id is
 `kind:area:n`, its centre the mean tile, its stand tile a walkable tile beside it, a walk's first.
 An npc whose approach ops widen their range (`if (npc_range(coord) > n) { p_aprange(n); ... }`,

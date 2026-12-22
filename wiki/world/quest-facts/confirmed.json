@@ -1,0 +1,768 @@
+{
+ "arthur": {
+  "arthur_started/king_arthur": {
+   "digest": "e670945517",
+   "runs": 4
+  },
+  "arthur_spoken_gawain/sir_gawain": {
+   "digest": "a7acb5607b",
+   "runs": 1
+  },
+  "arthur_spoken_gawain/sir_gawain#2": {
+   "digest": "950a3c0ed7",
+   "runs": 1
+  },
+  "arthur_spoken_lancelot/sir_lancelot": {
+   "digest": "69fb866e10",
+   "runs": 1
+  },
+  "arthur_spoken_lancelot/sir_lancelot#2": {
+   "digest": "da2daa3954",
+   "runs": 1
+  },
+  "arthur_spoken_morgan_lefaye/kill_sir_mordred": {
+   "digest": "58fcdfc78d",
+   "runs": 1
+  },
+  "arthur_spoken_morgan_lefaye/kill_sir_mordred#2": {
+   "digest": "e5ef5a0b62",
+   "runs": 1
+  },
+  "arthur_excalibur_bound/bat_bones": {
+   "digest": "2c118baab0",
+   "runs": 1
+  },
+  "arthur_freed_merlin/use_on_merlins_crystal": {
+   "digest": "10705c3866",
+   "runs": 1
+  },
+  "arthur_complete/king_arthur": {
+   "digest": "966aa9f9bd",
+   "runs": 3
+  }
+ },
+ "cook": {
+  "stage_1/cook": {
+   "digest": "6ce66e15d6",
+   "runs": 1
+  },
+  "cook_complete/cook": {
+   "digest": "d415593b22",
+   "runs": 1
+  }
+ },
+ "death": {
+  "death_started/death_ig_commander": {
+   "digest": "5d807a625e",
+   "runs": 1
+  },
+  "death_started/death_ig_commander#2": {
+   "digest": "346cbdc525",
+   "runs": 1
+  },
+  "death_spoken_headservant/death_headservant": {
+   "digest": "448e7c5b5d",
+   "runs": 1
+  },
+  "death_spoken_harold/death_guard_equiproom": {
+   "digest": "a3a6f7ad5e",
+   "runs": 1
+  },
+  "death_spoken_headservant2/death_headservant": {
+   "digest": "c10d464ca1",
+   "runs": 1
+  },
+  "death_given_iou/death_guard_equiproom": {
+   "digest": "cc1c403559",
+   "runs": 1
+  },
+  "death_found_combo/death_iou": {
+   "digest": "b59608faed",
+   "runs": 1
+  },
+  "death_unlocked_door/use_on_death_stone_mechanism_corner": {
+   "digest": "785fe91310",
+   "runs": 1
+  },
+  "death_unlocked_door/use_on_death_stone_mechanism_side": {
+   "digest": "7b0d7aaef3",
+   "runs": 1
+  },
+  "death_complete/death_ig_commander": {
+   "digest": "f3a5cd3e00",
+   "runs": 1
+  }
+ },
+ "dragon": {
+  "quest_dragon_spoken_to_guildmaster/guildmaster": {
+   "digest": "2304fb6ec7",
+   "runs": 3
+  },
+  "dragon_complete/kill_elvarg": {
+   "digest": "e6bf21069f",
+   "runs": 1
+  },
+  "dragon_complete/kill_elvarg#2": {
+   "digest": "58deff0c01",
+   "runs": 1
+  }
+ },
+ "druid": {
+  "druid_started/kaqemeex": {
+   "digest": "d9cbd53fde",
+   "runs": 4
+  },
+  "druid_spoken_sanfew/sanfew": {
+   "digest": "634c99acfa",
+   "runs": 4
+  },
+  "druid_spoken_sanfew/sanfew#2": {
+   "digest": "2efc5cdf7f",
+   "runs": 4
+  },
+  "druid_given_ingredients/sanfew": {
+   "digest": "5a0bf37828",
+   "runs": 4
+  },
+  "druid_complete/kaqemeex": {
+   "digest": "f4b8e0b350",
+   "runs": 4
+  }
+ },
+ "drunkmonk": {
+  "drunkmonk_spoken_to_omad/brother_omad": {
+   "digest": "fe825e8a20",
+   "runs": 1
+  },
+  "drunkmonk_retrieved_blanket/brother_omad": {
+   "digest": "d16fd1baa9",
+   "runs": 1
+  },
+  "drunkmonk_looking_cedric/brother_omad": {
+   "digest": "c4e82f0372",
+   "runs": 1
+  },
+  "drunkmonk_finding_water/brother_cedric": {
+   "digest": "0e5f0446a9",
+   "runs": 1
+  },
+  "drunkmonk_fixed_cart/brother_cedric": {
+   "digest": "e375bff9ff",
+   "runs": 1
+  },
+  "drunkmonk_complete/brother_omad": {
+   "digest": "95cf97334e",
+   "runs": 1
+  }
+ },
+ "eadgar": {
+  "eadgar_started/sanfew": {
+   "digest": "2bea051b3d",
+   "runs": 1
+  },
+  "eadgar_spoken_burntmeat_first/eadgar_troll_chief_cook": {
+   "digest": "19ffb71ebe",
+   "runs": 1
+  },
+  "eadgar_needs_parrot/troll_eadgar": {
+   "digest": "7a9add7ed5",
+   "runs": 1
+  },
+  "eadgar_explained_plan/troll_eadgar": {
+   "digest": "70a099fb0f",
+   "runs": 1
+  },
+  "eadgar_hid_parrot/use_on_eadgar_rack": {
+   "digest": "2f0c978bba",
+   "runs": 1
+  },
+  "eadgar_needs_items/troll_eadgar": {
+   "digest": "6f830ccf6e",
+   "runs": 1
+  },
+  "eadgar_needs_potion/troll_eadgar": {
+   "digest": "958f8232fc",
+   "runs": 1
+  },
+  "eadgar_needs_parrot_back/troll_eadgar": {
+   "digest": "f7154e303c",
+   "runs": 1
+  },
+  "eadgar_got_parrot_back/eadgar_rack": {
+   "digest": "bcd90ada93",
+   "runs": 1
+  },
+  "eadgar_got_fake_man/troll_eadgar": {
+   "digest": "67f1ae9063",
+   "runs": 1
+  },
+  "eadgar_got_burnt_meat/eadgar_troll_chief_cook": {
+   "digest": "bc59882a0b",
+   "runs": 1
+  },
+  "eadgar_unlocked_storeroom/eadgar_storeroomdoor": {
+   "digest": "4ee21479d4",
+   "runs": 1
+  },
+  "eadgar_complete/sanfew": {
+   "digest": "7974c20371",
+   "runs": 1
+  }
+ },
+ "elemental_workshop": {
+  "stage_1/use_on_elemental_workshop_workbench": {
+   "digest": "64c21d2947",
+   "runs": 4
+  }
+ },
+ "elena": {
+  "quest_elena_started/edmond": {
+   "digest": "8fe8e41001",
+   "runs": 1
+  },
+  "elena_complete/edmond": {
+   "digest": "89e739b8d2",
+   "runs": 1
+  }
+ },
+ "gobdip": {
+  "gobdip_started/rustyanchor_bartender": {
+   "digest": "33ab18445b",
+   "runs": 1
+  },
+  "gobdip_started/rustyanchor_bartender#2": {
+   "digest": "9e930bcd3c",
+   "runs": 1
+  },
+  "gobdip_will_bring_armour/general_wartface": {
+   "digest": "856949ba99",
+   "runs": 1
+  },
+  "gobdip_gave_orange/general_wartface": {
+   "digest": "5746f1ace9",
+   "runs": 1
+  },
+  "gobdip_gave_blue/general_wartface": {
+   "digest": "a1ab287cd3",
+   "runs": 1
+  },
+  "gobdip_complete/general_wartface": {
+   "digest": "6235dafc53",
+   "runs": 1
+  }
+ },
+ "grail": {
+  "grail_started/king_arthur": {
+   "digest": "3ac2001b90",
+   "runs": 4
+  },
+  "grail_finding_percival/fisher_king": {
+   "digest": "21dae350b8",
+   "runs": 1
+  },
+  "grail_given_whistle/percy_sacks": {
+   "digest": "da80f15824",
+   "runs": 1
+  },
+  "grail_given_whistle/percy_sacks#2": {
+   "digest": "3abad14123",
+   "runs": 1
+  },
+  "grail_complete/king_arthur": {
+   "digest": "38c1accb22",
+   "runs": 4
+  }
+ },
+ "haunted": {
+  "haunted_started/veronica": {
+   "digest": "d0f0f7c8dc",
+   "runs": 2
+  },
+  "haunted_spoken_to_oddenstein/professor_oddenstein": {
+   "digest": "90950e76f1",
+   "runs": 1
+  },
+  "haunted_complete/professor_oddenstein": {
+   "digest": "b0c1feb461",
+   "runs": 2
+  }
+ },
+ "hetty": {
+  "hetty_started/hetty": {
+   "digest": "1d633bf447",
+   "runs": 1
+  }
+ },
+ "imp": {
+  "imp_started/wizard_mizgog": {
+   "digest": "36e7e35d8b",
+   "runs": 4
+  },
+  "imp_complete/wizard_mizgog": {
+   "digest": "7285fd8d0f",
+   "runs": 5
+  }
+ },
+ "itexam": {
+  "itexam_complete/use_on_archaeological_expert": {
+   "digest": "525c740d15",
+   "runs": 2
+  }
+ },
+ "junglepotion": {
+  "junglepotion_get_snake_weed/trufitus": {
+   "digest": "582a9d289c",
+   "runs": 4
+  },
+  "junglepotion_found_snake_weed/snake_vine_full": {
+   "digest": "73f53e2502",
+   "runs": 3
+  },
+  "junglepotion_get_ardrigal/trufitus": {
+   "digest": "c9f3c3acad",
+   "runs": 3
+  },
+  "junglepotion_found_ardrigal/ardrigal_palm_full": {
+   "digest": "d658dd5697",
+   "runs": 3
+  },
+  "junglepotion_get_sito_foil/trufitus": {
+   "digest": "78663e7fb0",
+   "runs": 3
+  },
+  "junglepotion_found_sito_foil/sito_soil_full": {
+   "digest": "1e58089feb",
+   "runs": 3
+  },
+  "junglepotion_get_volencia_moss/trufitus": {
+   "digest": "63e9f21ddb",
+   "runs": 3
+  },
+  "junglepotion_found_volencia_moss/volencia_moss_rock_full": {
+   "digest": "e58cb76615",
+   "runs": 3
+  },
+  "junglepotion_get_rogues_purse/trufitus": {
+   "digest": "4bb1e018c7",
+   "runs": 3
+  },
+  "junglepotion_found_rogues_purse/rogues_purse_cave_full": {
+   "digest": "748e80224e",
+   "runs": 3
+  },
+  "junglepotion_complete/trufitus": {
+   "digest": "dfdfa3f21d",
+   "runs": 3
+  }
+ },
+ "murder": {
+  "murder_started/murderguard": {
+   "digest": "dd26c47ec0",
+   "runs": 2
+  },
+  "murder_complete/murderguard": {
+   "digest": "4585da4d6d",
+   "runs": 2
+  }
+ },
+ "priest": {
+  "priest_started/father_aereck": {
+   "digest": "d02f96d866",
+   "runs": 3
+  },
+  "priest_spoken_urhney/father_urhney": {
+   "digest": "1ad4916809",
+   "runs": 2
+  },
+  "priest_spoken_ghost/ghostx": {
+   "digest": "0ecbbe9cec",
+   "runs": 2
+  },
+  "priest_obtained_skull/ghostskull": {
+   "digest": "042aca3eae",
+   "runs": 2
+  },
+  "priest_complete/use_on_restless_ghost_altar": {
+   "digest": "d1c1f4110f",
+   "runs": 3
+  }
+ },
+ "priestperil": {
+  "priestperil_started/king_roald": {
+   "digest": "eee140c1bf",
+   "runs": 5
+  },
+  "priestperil_poured_blessed_water/use_on_priestperil_coffin_noanim": {
+   "digest": "4c1ebc73c4",
+   "runs": 1
+  },
+  "priestperil_meet_in_mausoleum/priestperiltrappedmonk": {
+   "digest": "e252dd5774",
+   "runs": 1
+  },
+  "priestperil_begin_bring_essence/priestperiltrappedmonk2": {
+   "digest": "1585083499",
+   "runs": 1
+  },
+  "stage_11/priestperiltrappedmonk2": {
+   "digest": "8d61c62e4b",
+   "runs": 1
+  },
+  "stage_12/priestperiltrappedmonk2": {
+   "digest": "094d898cb9",
+   "runs": 1
+  },
+  "stage_13/priestperiltrappedmonk2": {
+   "digest": "91e5fcb98c",
+   "runs": 1
+  },
+  "stage_14/priestperiltrappedmonk2": {
+   "digest": "7bf592ee48",
+   "runs": 1
+  },
+  "stage_15/priestperiltrappedmonk2": {
+   "digest": "a22207aea6",
+   "runs": 1
+  },
+  "stage_16/priestperiltrappedmonk2": {
+   "digest": "544bc0a8a4",
+   "runs": 1
+  },
+  "stage_17/priestperiltrappedmonk2": {
+   "digest": "3a312c752f",
+   "runs": 1
+  },
+  "stage_18/priestperiltrappedmonk2": {
+   "digest": "33c63f21b3",
+   "runs": 1
+  },
+  "stage_19/priestperiltrappedmonk2": {
+   "digest": "c0696b573a",
+   "runs": 1
+  },
+  "stage_20/priestperiltrappedmonk2": {
+   "digest": "4afe32ca8e",
+   "runs": 1
+  },
+  "stage_21/priestperiltrappedmonk2": {
+   "digest": "f7630b9dad",
+   "runs": 1
+  },
+  "stage_22/priestperiltrappedmonk2": {
+   "digest": "1c31f00006",
+   "runs": 1
+  },
+  "stage_23/priestperiltrappedmonk2": {
+   "digest": "fe1663536c",
+   "runs": 1
+  },
+  "stage_24/priestperiltrappedmonk2": {
+   "digest": "6dea3f3040",
+   "runs": 1
+  },
+  "stage_25/priestperiltrappedmonk2": {
+   "digest": "0b34a73e2b",
+   "runs": 1
+  },
+  "stage_26/priestperiltrappedmonk2": {
+   "digest": "bd4e9b638d",
+   "runs": 1
+  },
+  "stage_27/priestperiltrappedmonk2": {
+   "digest": "8de9a21170",
+   "runs": 1
+  },
+  "stage_28/priestperiltrappedmonk2": {
+   "digest": "9e6174ebd3",
+   "runs": 1
+  },
+  "stage_29/priestperiltrappedmonk2": {
+   "digest": "472b3d5388",
+   "runs": 1
+  },
+  "stage_30/priestperiltrappedmonk2": {
+   "digest": "eb6e9e621c",
+   "runs": 1
+  },
+  "stage_31/priestperiltrappedmonk2": {
+   "digest": "adc13b1082",
+   "runs": 1
+  },
+  "stage_32/priestperiltrappedmonk2": {
+   "digest": "084ab7cfc9",
+   "runs": 1
+  },
+  "stage_33/priestperiltrappedmonk2": {
+   "digest": "f418f9ec54",
+   "runs": 1
+  },
+  "stage_34/priestperiltrappedmonk2": {
+   "digest": "adf5ee9a68",
+   "runs": 1
+  },
+  "stage_35/priestperiltrappedmonk2": {
+   "digest": "f832c09a37",
+   "runs": 1
+  },
+  "stage_36/priestperiltrappedmonk2": {
+   "digest": "3ad428de08",
+   "runs": 1
+  },
+  "stage_37/priestperiltrappedmonk2": {
+   "digest": "59d5df4141",
+   "runs": 1
+  },
+  "stage_38/priestperiltrappedmonk2": {
+   "digest": "033963338b",
+   "runs": 1
+  },
+  "stage_39/priestperiltrappedmonk2": {
+   "digest": "0e63fea3c7",
+   "runs": 1
+  },
+  "stage_40/priestperiltrappedmonk2": {
+   "digest": "ecc9c97306",
+   "runs": 1
+  },
+  "stage_41/priestperiltrappedmonk2": {
+   "digest": "8d25ba8a8d",
+   "runs": 1
+  },
+  "stage_42/priestperiltrappedmonk2": {
+   "digest": "543b4cde3f",
+   "runs": 1
+  },
+  "stage_43/priestperiltrappedmonk2": {
+   "digest": "631b8b7217",
+   "runs": 1
+  },
+  "stage_44/priestperiltrappedmonk2": {
+   "digest": "2b8eeaabe8",
+   "runs": 1
+  },
+  "stage_45/priestperiltrappedmonk2": {
+   "digest": "6e2e205f94",
+   "runs": 1
+  },
+  "stage_46/priestperiltrappedmonk2": {
+   "digest": "d4b23a92b9",
+   "runs": 1
+  },
+  "stage_47/priestperiltrappedmonk2": {
+   "digest": "bad7cc2290",
+   "runs": 1
+  },
+  "stage_48/priestperiltrappedmonk2": {
+   "digest": "09f5b07ddc",
+   "runs": 1
+  },
+  "stage_49/priestperiltrappedmonk2": {
+   "digest": "f8854f49c1",
+   "runs": 1
+  },
+  "stage_50/priestperiltrappedmonk2": {
+   "digest": "0482c55776",
+   "runs": 1
+  },
+  "stage_51/priestperiltrappedmonk2": {
+   "digest": "13e425d908",
+   "runs": 1
+  },
+  "stage_52/priestperiltrappedmonk2": {
+   "digest": "b6a99499f7",
+   "runs": 1
+  },
+  "stage_53/priestperiltrappedmonk2": {
+   "digest": "18ccc8b884",
+   "runs": 1
+  },
+  "stage_54/priestperiltrappedmonk2": {
+   "digest": "c52d994c65",
+   "runs": 1
+  },
+  "stage_55/priestperiltrappedmonk2": {
+   "digest": "78826c2fd6",
+   "runs": 1
+  },
+  "stage_56/priestperiltrappedmonk2": {
+   "digest": "3e0cc20f3b",
+   "runs": 1
+  },
+  "stage_57/priestperiltrappedmonk2": {
+   "digest": "e29975b74f",
+   "runs": 1
+  },
+  "stage_58/priestperiltrappedmonk2": {
+   "digest": "7f902d27b6",
+   "runs": 1
+  },
+  "stage_59/priestperiltrappedmonk2": {
+   "digest": "8ae53f7b50",
+   "runs": 1
+  },
+  "priestperil_complete/priestperiltrappedmonk2": {
+   "digest": "fa06d09e64",
+   "runs": 4
+  }
+ },
+ "romeojuliet": {
+  "romeojuliet_spoken_juliet/juliet": {
+   "digest": "2abbe73de3",
+   "runs": 2
+  },
+  "romeojuliet_passed_message/romeo": {
+   "digest": "2dfa3abdf3",
+   "runs": 2
+  },
+  "romeojuliet_spoken_father/father_lawrence": {
+   "digest": "f9e9cbafaa",
+   "runs": 2
+  },
+  "romeojuliet_spoken_apothecary/apothecary": {
+   "digest": "a669a5f46c",
+   "runs": 2
+  },
+  "romeojuliet_juliet_crypt/juliet": {
+   "digest": "af72bdd4f3",
+   "runs": 2
+  },
+  "romeojuliet_complete/romeo": {
+   "digest": "1dbfb5fb49",
+   "runs": 2
+  }
+ },
+ "runemysteries": {
+  "runemysteries_started/duke_of_lumbridge": {
+   "digest": "c920dab748",
+   "runs": 3
+  },
+  "runemysteries_given_package/aubury": {
+   "digest": "e945852171",
+   "runs": 2
+  },
+  "runemysteries_received_notes/aubury": {
+   "digest": "c34e63f93b",
+   "runs": 2
+  },
+  "runemysteries_complete/head_wizard": {
+   "digest": "1673a1f314",
+   "runs": 2
+  }
+ },
+ "squire": {
+  "squire_started/squire": {
+   "digest": "8c9d8b9b41",
+   "runs": 3
+  },
+  "squire_spoken_reldo/reldo": {
+   "digest": "f172221722",
+   "runs": 3
+  },
+  "squire_spoken_reldo/reldo#2": {
+   "digest": "5fecc76c10",
+   "runs": 3
+  },
+  "squire_given_pie/thurgo": {
+   "digest": "7695362571",
+   "runs": 3
+  },
+  "squire_spoken_thurgo/thurgo": {
+   "digest": "38463dc1d9",
+   "runs": 3
+  },
+  "squire_looking_portrait/squire": {
+   "digest": "da1f52e446",
+   "runs": 3
+  },
+  "squire_looking_blurite/thurgo": {
+   "digest": "4dfe2a1e77",
+   "runs": 3
+  },
+  "squire_complete/squire": {
+   "digest": "49d3e05bb7",
+   "runs": 3
+  }
+ },
+ "tree": {
+  "tree_started/king_bolren": {
+   "digest": "56043eca2e",
+   "runs": 1
+  },
+  "tree_complete/king_bolren": {
+   "digest": "9ad0e78280",
+   "runs": 1
+  },
+  "tree_complete/king_bolren#2": {
+   "digest": "5152ff40ce",
+   "runs": 1
+  }
+ },
+ "troll": {
+  "troll_started/death_ig_commander": {
+   "digest": "defb29f002",
+   "runs": 1
+  },
+  "troll_entered_prison/troll_stronghold_prison_door_closed": {
+   "digest": "4466d61980",
+   "runs": 1
+  },
+  "troll_freed_godric/troll_celldoor_godric": {
+   "digest": "31a8044562",
+   "runs": 1
+  },
+  "troll_freed_godric/troll_celldoor_godric#2": {
+   "digest": "db22d78d2c",
+   "runs": 1
+  },
+  "troll_complete/death_smithy": {
+   "digest": "3d3c00c0c1",
+   "runs": 1
+  }
+ },
+ "vampire": {
+  "quest_vampire_started/morgan": {
+   "digest": "30f4e1e16c",
+   "runs": 1
+  },
+  "vampire_complete/kill_count_draynor": {
+   "digest": "6ec95b2a5c",
+   "runs": 1
+  }
+ },
+ "waterfall": {
+  "waterfall_started/almera_waterfall_quest": {
+   "digest": "193c86d9ac",
+   "runs": 6
+  },
+  "waterfall_complete/use_on_baxtorian_chalice_waterfall_quest": {
+   "digest": "10163c688c",
+   "runs": 7
+  }
+ },
+ "zanaris": {
+  "zanaris_started/warrioradventurerpg": {
+   "digest": "1f5ea4c133",
+   "runs": 14
+  },
+  "zanaris_spoken_shamus/zanarisleprechaun": {
+   "digest": "418da27d9d",
+   "runs": 6
+  },
+  "zanaris_spirit_defeated/kill_tree_spirit": {
+   "digest": "4d76157346",
+   "runs": 6
+  },
+  "zanaris_tree_chopped/dramentree": {
+   "digest": "c4c8486936",
+   "runs": 6
+  },
+  "zanaris_staff_made/use_on_dramen_branch": {
+   "digest": "37be54d027",
+   "runs": 6
+  },
+  "zanaris_complete/zanarisdoor": {
+   "digest": "4867c4e5a0",
+   "runs": 8
+  }
+ }
+}

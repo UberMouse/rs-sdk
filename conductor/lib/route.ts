@@ -224,6 +224,7 @@ const VIEW_KEYS = Object.keys({
     coins: 1,
     questStarted: 1,
     journalSays: 1,
+    journalText: 1,
     journalAge: 1,
     slayer: 1,
 } satisfies Record<keyof PlanView, 1>);

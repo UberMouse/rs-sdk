@@ -1,0 +1,41 @@
+{
+ "id": "elemental_workshop",
+ "varp": "elemental_workshop_bits",
+ "bits": [20,20],
+ "complete": 1,
+ "stages": {
+  "stage_0": 0,
+  "stage_1": 1
+ },
+ "steps": {
+  "stage_1/use_on_elemental_workshop_workbench": {"from":[0],"to":1,"act":{"k":"use","items":["elemental_workshop_bar"],"on":{"loc":"elemental_workshop_workbench"}},"say":[],"needs":{"held":{"elemental_workshop_shield_book":1,"hammer":1},"reqs":["skill:smithing:20"]},"does":{"takes":{"elemental_workshop_bar":1},"gives":{"elemental_shield":1},"xp":{"smithing":5020,"crafting":5000}},"later":true,"src":"quests/quest_elemental_workshop/scripts/quest_elemental_workshop.rs2:273","trigger":"[oplocu,elemental_workshop_workbench] quests/quest_elemental_workshop/scripts/quest_elemental_workshop.rs2:246","digest":"64c21d2947","confirmed":4}
+ },
+ "flags": {},
+ "items": {
+  "elemental_workshop_bar": [{"from":[0,1],"act":{"k":"use","items":["elemental_workshop_ore"],"on":{"loc":"elemental_workshop_furnace"}},"say":[],"needs":{"held":{"coal":4},"other":["testbit(%elemental_workshop_bits, ^elemental_workshop_air_blowing) = 1","testbit(%elemental_workshop_bits, ^elemental_workshop_furnace_lit) = 1"]},"n":1,"takes":{"elemental_workshop_ore":1,"coal":4},"src":"quests/quest_elemental_workshop/scripts/quest_elemental_workshop.rs2:241"}],
+  "elemental_workshop_ore": [{"from":[0,1],"act":{"k":"kill","npc":"earth_elemental_rock_version"},"say":[],"needs":{},"n":1,"ground":{},"src":"quests/quest_elemental_workshop/scripts/elemental_earth.rs2:7"}],
+  "elemental_workshop_shield_book": [{"from":[0,1],"act":{"k":"loc","loc":"elemental_workshop_bookcase","op":1,"opName":"Search"},"say":[],"needs":{"lacks":{"held":["elemental_workshop_shield_book"]},"free":1},"n":1,"src":"quests/quest_elemental_workshop/scripts/quest_elemental_workshop.rs2:12"}]
+ },
+ "journal": {
+  "title": "Elemental Workshop",
+  "pages": [
+   {"stages":[0],"lines":[],"sometimes":[{"line":"I have found a battered book in a house in Seers Village.","hidden":["testbit(%elemental_workshop_bits, ^elemental_workshop_entered) ! ^true","testbit(%elemental_workshop_bits, ^elemental_workshop_read_book) ! ^true","testbit(%elemental_workshop_bits, ^elemental_workshop_slashed_book) ! ^true"]},{"line":"It tells of magic ore and a workshop created to fashion it.","hidden":["testbit(%elemental_workshop_bits, ^elemental_workshop_entered) ! ^true","testbit(%elemental_workshop_bits, ^elemental_workshop_read_book) ! ^true","testbit(%elemental_workshop_bits, ^elemental_workshop_slashed_book) ! ^true"]},{"line":"Cutting open the spine of the book with a blade,","hidden":["testbit(%elemental_workshop_bits, ^elemental_workshop_entered) ! ^true","testbit(%elemental_workshop_bits, ^elemental_workshop_slashed_book) ! ^true"]},{"line":"I found a key hidden under the leather binding.","hidden":["testbit(%elemental_workshop_bits, ^elemental_workshop_entered) ! ^true","testbit(%elemental_workshop_bits, ^elemental_workshop_slashed_book) ! ^true"]},{"line":"I have found a secret door in the Seers Village smithy.","shown":["testbit(%elemental_workshop_bits, ^elemental_workshop_entered) = ^true"],"hidden":["testbit(%elemental_workshop_bits, ^elemental_workshop_entered) ! ^true"]},{"line":"Where is this workshop and how do I get in?","hidden":["testbit(%elemental_workshop_bits, ^elemental_workshop_entered) ! ^true","testbit(%elemental_workshop_bits, ^elemental_workshop_read_book) ! ^true","testbit(%elemental_workshop_bits, ^elemental_workshop_slashed_book) ! ^true"]},{"line":"I managed to get the waterwheel in the northern water","shown":["testbit(%elemental_workshop_bits, ^elemental_workshop_entered) = ^true","testbit(%elemental_workshop_bits, ^elemental_workshop_water_flowing) = ^true"]},{"line":"area going by turning some valves and pulling a lever.","shown":["testbit(%elemental_workshop_bits, ^elemental_workshop_entered) = ^true","testbit(%elemental_workshop_bits, ^elemental_workshop_water_flowing) = ^true"]},{"line":"The bellows in the eastern air area are now fixed,","shown":["testbit(%elemental_workshop_bits, ^elemental_workshop_bellows_repaired) = ^true","testbit(%elemental_workshop_bits, ^elemental_workshop_entered) = ^true"]},{"line":"I just needed to stitch some leather over that hole.","shown":["testbit(%elemental_workshop_bits, ^elemental_workshop_bellows_repaired) = ^true","testbit(%elemental_workshop_bits, ^elemental_workshop_entered) = ^true"]},{"line":"I lit the furnace with lava taken from the trough,","shown":["testbit(%elemental_workshop_bits, ^elemental_workshop_entered) = ^true","testbit(%elemental_workshop_bits, ^elemental_workshop_furnace_lit) = ^true"]},{"line":"using the stone bowl I found.","shown":["testbit(%elemental_workshop_bits, ^elemental_workshop_entered) = ^true","testbit(%elemental_workshop_bits, ^elemental_workshop_furnace_lit) = ^true"]},{"line":"I have made a bar from the elemental ore.","shown":["inv_total(inv, elemental_workshop_bar) >= 1","testbit(%elemental_workshop_bits, ^elemental_workshop_entered) = ^true"]},{"line":"Now I just need to make something from it.","shown":["inv_total(inv, elemental_workshop_bar) >= 1","testbit(%elemental_workshop_bits, ^elemental_workshop_entered) = ^true"]},{"line":"All I need to do now is make the shield.","shown":["inv_total(inv, elemental_workshop_bar) >= 1","testbit(%elemental_workshop_bits, ^elemental_workshop_entered) = ^true"]},{"line":"There is obviously lots to do here.","shown":["inv_total(inv, elemental_workshop_bar) = 0","testbit(%elemental_workshop_bits, ^elemental_workshop_entered) = ^true"]},{"line":"I can start this quest by reading a","shown":["testbit(%elemental_workshop_bits, ^elemental_workshop_entered) ! ^true","testbit(%elemental_workshop_bits, ^elemental_workshop_read_book) ! ^true","testbit(%elemental_workshop_bits, ^elemental_workshop_slashed_book) ! ^true"]},{"line":"book found in Seers village.","shown":["testbit(%elemental_workshop_bits, ^elemental_workshop_entered) ! ^true","testbit(%elemental_workshop_bits, ^elemental_workshop_read_book) ! ^true","testbit(%elemental_workshop_bits, ^elemental_workshop_slashed_book) ! ^true"]},{"line":"Minimum requirements:","shown":["testbit(%elemental_workshop_bits, ^elemental_workshop_entered) ! ^true","testbit(%elemental_workshop_bits, ^elemental_workshop_read_book) ! ^true","testbit(%elemental_workshop_bits, ^elemental_workshop_slashed_book) ! ^true"]},{"line":"Level 20 Mining","shown":["testbit(%elemental_workshop_bits, ^elemental_workshop_entered) ! ^true","testbit(%elemental_workshop_bits, ^elemental_workshop_read_book) ! ^true","testbit(%elemental_workshop_bits, ^elemental_workshop_slashed_book) ! ^true"]},{"line":"Level 20 Smithing","shown":["testbit(%elemental_workshop_bits, ^elemental_workshop_entered) ! ^true","testbit(%elemental_workshop_bits, ^elemental_workshop_read_book) ! ^true","testbit(%elemental_workshop_bits, ^elemental_workshop_slashed_book) ! ^true"]},{"line":"Level 20 Crafting","shown":["testbit(%elemental_workshop_bits, ^elemental_workshop_entered) ! ^true","testbit(%elemental_workshop_bits, ^elemental_workshop_read_book) ! ^true","testbit(%elemental_workshop_bits, ^elemental_workshop_slashed_book) ! ^true"]}]},
+   {"stages":[1],"lines":["I have found a battered book in a house in Seers Village.","It tells of magic ore and a workshop created to fashion it.","After fixing up the old workshop machinery, collecting ore","and smelting it I was able to create an Elemental Shield.","QUEST COMPLETE!"]}
+  ],
+  "alike": [],
+  "src": "quests/quest_elemental_workshop/scripts/elemental_workshop_journal.rs2:1"
+ },
+ "notRead": [],
+ "names": {
+  "coal": "Coal",
+  "earth_elemental_rock_version": "Earth elemental",
+  "elemental_shield": "Elemental shield",
+  "elemental_workshop_bar": "Elemental metal",
+  "elemental_workshop_bookcase": "Bookcase",
+  "elemental_workshop_furnace": "Furnace",
+  "elemental_workshop_ore": "Elemental ore",
+  "elemental_workshop_shield_book": "Battered book",
+  "elemental_workshop_workbench": "Workbench",
+  "hammer": "Hammer"
+ }
+}

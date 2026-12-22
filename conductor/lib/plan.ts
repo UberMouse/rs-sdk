@@ -98,6 +98,8 @@ export interface PlanView {
      * Throws on an unknown id, as `quest` does.
      */
     journalSays(id: string, pattern: RegExp): boolean | undefined;
+    /** That text itself; what lib/quest-stage.ts reads the quest's stage from. Throws on an unknown id, as `quest` does. */
+    journalText(id: string): string | undefined;
     /**
      * Acting phase runs (of tasks without `observes`) that ended since the quest's journal was last seen open: 0 right
      * after a read; undefined before this plan run has seen it. Throws on an unknown id, as `quest` does.

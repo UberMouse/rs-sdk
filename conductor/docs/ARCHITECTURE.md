@@ -78,7 +78,8 @@ branches on its `code` (declared in the task's `outcomes`), never on the reason 
 
 A quest's exact journal stage (when the quest tab is too coarse) comes from the `journal` task
 (`conductor/tasks/journal.ts`), which reads the quest journal; a plan's predicates read it with
-`v.journalSays` and `v.journalAge`.
+`v.journalSays` and `v.journalAge`, or, by the scripts' own stage names, with `stageIs` and `stageIn`
+(`conductor/lib/quest-stage.ts`; example `conductor/plans/holy-grail.ts`).
 
 ## Telemetry
 

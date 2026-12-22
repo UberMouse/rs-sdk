@@ -70,7 +70,8 @@ export type Expr = Node &
     (
         | { t: 'num'; n: number }
         | { t: 'coord'; tile: Tile }
-        | { t: 'str' }
+        /** `raw`: the string's own text, when parseScript was asked to keep it (`strings`); `text` has it blanked. */
+        | { t: 'str'; raw?: string }
         /**
          * A local, varp, constant, command, call or `interface:component` reference; `args` null when
          * written without parentheses.
@@ -120,6 +121,8 @@ class Parser {
     constructor(
         private readonly toks: Token[],
         private readonly code: string,
+        /** Each string literal's text by `line:column` of its opening quote (stringsOf), or none kept. */
+        private readonly strings: ReadonlyMap<string, string> | null = null,
     ) {}
 
     /** The statements up to the end of the tokens. */
@@ -313,7 +316,10 @@ class Parser {
             return { t: 'num', n: -Number(this.next().v), text: this.text(t), line: t.line };
         if (t.k === 'num') return { t: 'num', n: Number(t.v), text: t.v, line: t.line };
         if (t.k === 'coord') return { t: 'coord', tile: coordTile(t.v), text: t.v, line: t.line };
-        if (t.k === 'str') return { t: 'str', text: t.v, line: t.line };
+        if (t.k === 'str') {
+            const raw = this.strings?.get(`${t.line}:${t.at - this.code.lastIndexOf('\n', t.at - 1) - 1}`);
+            return { t: 'str', text: t.v, line: t.line, ...(raw === undefined ? {} : { raw }) };
+        }
         if (t.k !== 'name') throw this.error(t);
         let name = t.v;
         // `questlist:zanaris`, written with no space: a `case x :` key has one before its colon.
@@ -348,11 +354,39 @@ export interface Script {
     body: Stmt[];
 }
 
-/** A trigger's or callable's body parsed, or the construct that stopped the parser. */
-export function parseScript(file: string, line: number, raw: string): Script | { error: string } {
+/**
+ * The string literals of a body, by `line:column` of the opening quote, unescaped: codeOf blanks them but keeps every
+ * column, so a parsed string finds its own text here. `line` is the body's first line.
+ */
+function stringsOf(raw: string, code: string, line: number): Map<string, string> {
+    const out = new Map<string, string>();
+    const lines = raw.split('\n');
+    for (const [i, blanked] of code.split('\n').entries()) {
+        for (let at = blanked.indexOf('"'); at >= 0;) {
+            // codeOf's string ends at the next quote outside a `<...>` interpolation, which may hold quotes.
+            let end = at + 1;
+            for (let depth = 0; end < blanked.length && (depth || blanked[end] !== '"'); end++)
+                depth = blanked[end] === '<' && blanked.includes('>', end) ? 1 : blanked[end] === '>' ? 0 : depth;
+            out.set(`${line + i}:${at}`, lines[i]!.slice(at + 1, end).replace(/\\(.)/g, '$1'));
+            at = blanked.indexOf('"', end + 1);
+        }
+    }
+    return out;
+}
+
+/**
+ * A trigger's or callable's body parsed, or the construct that stopped the parser. `strings` keeps each string
+ * literal's text on its expression (`raw`).
+ */
+export function parseScript(
+    file: string,
+    line: number,
+    raw: string,
+    { strings = false }: { strings?: boolean } = {},
+): Script | { error: string } {
     const code = codeOf(raw);
     try {
-        const p = new Parser(tokenize(code, line), code);
+        const p = new Parser(tokenize(code, line), code, strings ? stringsOf(raw, code, line) : null);
         const params = p.params();
         return { file, params, body: p.script() };
     } catch (e) {

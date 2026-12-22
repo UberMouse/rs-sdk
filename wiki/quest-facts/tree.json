@@ -1,0 +1,64 @@
+{
+ "id": "tree",
+ "varp": "treequest",
+ "complete": 9,
+ "stages": {
+  "tree_not_started": 0,
+  "tree_started": 1,
+  "tree_spoken_montai": 2,
+  "tree_given_logs_montai": 3,
+  "tree_finding_trackers": 4,
+  "tree_ballista_fired": 5,
+  "tree_retrieved_orb": 6,
+  "tree_returned_first_orb": 7,
+  "tree_defeated_warlord": 8,
+  "tree_complete": 9
+ },
+ "steps": {
+  "tree_started/king_bolren": {"from":[0],"to":1,"act":{"k":"npc","npc":"king_bolren","op":1,"opName":"Talk-to"},"say":["Can I help at all?","I would be glad to help."],"needs":{"lacks":{"held":["trail_clue_medium_anagram011"]}},"does":{},"src":"areas/area_gnome/scripts/king_bolren.rs2:30","trigger":"[opnpc1,king_bolren] areas/area_gnome/scripts/king_bolren.rs2:1","digest":"56043eca2e","confirmed":1,"npc":{"placed":true}},
+  "tree_spoken_montai/commander_montai": {"from":[1],"to":2,"act":{"k":"npc","npc":"commander_montai","op":1,"opName":"Talk-to"},"say":["Ok, I'll gather some wood."],"needs":{},"does":{},"src":"areas/area_gnome/scripts/commander_montai.rs2:17","trigger":"[opnpc1,commander_montai] areas/area_gnome/scripts/commander_montai.rs2:1","digest":"a860da819f","confirmed":0,"npc":{"placed":true}},
+  "tree_given_logs_montai/commander_montai": {"from":[2],"to":3,"act":{"k":"npc","npc":"commander_montai","op":1,"opName":"Talk-to"},"say":[],"needs":{"held":{"logs":6}},"does":{"takes":{"logs":6}},"src":"areas/area_gnome/scripts/commander_montai.rs2:33","trigger":"[opnpc1,commander_montai] areas/area_gnome/scripts/commander_montai.rs2:1","digest":"f5e21e0786","confirmed":0,"npc":{"placed":true}},
+  "tree_finding_trackers/commander_montai": {"from":[3],"to":4,"act":{"k":"npc","npc":"commander_montai","op":1,"opName":"Talk-to"},"say":["I'll try my best."],"needs":{},"does":{},"src":"areas/area_gnome/scripts/commander_montai.rs2:52","trigger":"[opnpc1,commander_montai] areas/area_gnome/scripts/commander_montai.rs2:1","digest":"9aa3e7d032","confirmed":0,"npc":{"placed":true}},
+  "tree_ballista_fired/catabow": {"from":[4],"to":5,"act":{"k":"loc","loc":"catabow","op":2,"opName":"Fire"},"say":["0004","0003","0005"],"needs":{},"does":{},"src":"quests/quest_tree/scripts/quest_tree.rs2:24","trigger":"[oploc2,catabow] quests/quest_tree/scripts/quest_tree.rs2:1","digest":"cb7a0472e3","confirmed":0},
+  "tree_retrieved_orb/chestopen_khazard": {"from":[5],"to":6,"act":{"k":"loc","loc":"chestopen_khazard","op":1,"opName":"Search"},"say":[],"needs":{"lacks":{"held":["orb_of_protection"]},"other":["inv_total(bank, orb_of_protection) > 0 = false"]},"does":{"gives":{"orb_of_protection":1}},"src":"quests/quest_tree/scripts/quest_tree.rs2:83","trigger":"[oploc1,chestopen_khazard] quests/quest_tree/scripts/quest_tree.rs2:77","digest":"d3b6e48a52","confirmed":0},
+  "tree_returned_first_orb/king_bolren": {"from":[6],"to":7,"act":{"k":"npc","npc":"king_bolren","op":1,"opName":"Talk-to"},"say":["I will find the warlord and bring back the orbs."],"needs":{"held":{"orb_of_protection":1},"lacks":{"held":["trail_clue_medium_anagram011"]}},"does":{"takes":{"orb_of_protection":1}},"src":"areas/area_gnome/scripts/king_bolren.rs2:72","trigger":"[opnpc1,king_bolren] areas/area_gnome/scripts/king_bolren.rs2:1","digest":"3d2a7bf966","confirmed":0,"npc":{"placed":true}},
+  "tree_defeated_warlord/kill_khazard_warlord": {"from":[7],"to":8,"act":{"k":"kill","npc":"khazard_warlord"},"say":[],"needs":{"lacks":{"held":["orbs_of_protection"]},"other":["inv_total(bank, orbs_of_protection) > 0 = false"]},"does":{"gives":{"orbs_of_protection":1}},"src":"quests/quest_tree/scripts/khazard_warlord.rs2:45","trigger":"[ai_queue3,khazard_warlord] quests/quest_tree/scripts/khazard_warlord.rs2:24","digest":"35231d619a","confirmed":0,"npc":{"placed":true}},
+  "tree_complete/king_bolren": {"from":[8],"to":9,"act":{"k":"npc","npc":"king_bolren","op":1,"opName":"Talk-to"},"say":[],"needs":{"held":{"orbs_of_protection":1},"lacks":{"held":["trail_clue_medium_anagram011"]},"other":["npc_find(coord, king_bolren, 4, 0) = false"]},"does":{"takes":{"orbs_of_protection":1},"gives":{"gnome_amulet":1},"xp":{"attack":11450}},"later":true,"src":"quests/quest_tree/scripts/quest_tree.rs2:96","trigger":"[opnpc1,king_bolren] areas/area_gnome/scripts/king_bolren.rs2:1","digest":"9ad0e78280","confirmed":1,"npc":{"placed":true}},
+  "tree_complete/king_bolren#2": {"from":[8],"to":9,"act":{"k":"npc","npc":"king_bolren","op":1,"opName":"Talk-to"},"say":[],"needs":{"held":{"orbs_of_protection":1},"lacks":{"held":["trail_clue_medium_anagram011"]},"other":["npc_find(coord, king_bolren, 4, 0) = true"]},"does":{"takes":{"orbs_of_protection":1},"gives":{"gnome_amulet":1},"xp":{"attack":11450}},"later":true,"src":"quests/quest_tree/scripts/quest_tree.rs2:96","trigger":"[opnpc1,king_bolren] areas/area_gnome/scripts/king_bolren.rs2:1","digest":"5152ff40ce","confirmed":1,"npc":{"placed":true}}
+ },
+ "flags": {},
+ "items": {
+  "orb_of_protection": [{"from":[5,6],"act":{"k":"loc","loc":"chestopen_khazard","op":1,"opName":"Search"},"say":[],"needs":{"lacks":{"held":["orb_of_protection"]},"other":["inv_total(bank, orb_of_protection) > 0 = false"]},"n":1,"src":"quests/quest_tree/scripts/quest_tree.rs2:85"}],
+  "orbs_of_protection": [{"from":[7,8],"act":{"k":"kill","npc":"khazard_warlord"},"say":[],"needs":{"lacks":{"held":["orbs_of_protection"]},"other":["inv_total(bank, orbs_of_protection) > 0 = false"]},"n":1,"src":"quests/quest_tree/scripts/khazard_warlord.rs2:46"}]
+ },
+ "journal": {
+  "title": "Tree Gnome Village",
+  "pages": [
+   {"stages":[0],"lines":["I can start this quest by speaking to Bolren at the center of the Tree Gnome maze, West of Port Khazard","I need to be able to defeat a level 112 Warlord"]},
+   {"stages":[1],"lines":["I spoke to King Bolren who told me that one of their orbs of","protection has been stolen by Khazard troops.","Commander Montai, North of the maze, can help me get it"]},
+   {"stages":[2],"lines":["I spoke to King Bolren who told me that one of their orbs of","protection has been stolen by Khazard troops.","I spoke to Montai. The orb was in the Khazard stronghold","North of the battlefield, but it was secure in there.","I need to bring Montai logs to fortify their defences"]},
+   {"stages":[3],"lines":["I spoke to King Bolren who told me that one of their orbs of","protection has been stolen by Khazard troops.","I spoke to Montai. The orb was in the Khazard stronghold","North of the battlefield, but it was secure in there.","I brought Montai logs to help fortify their defences.","I should speak to Montai again and see what to do next"]},
+   {"stages":[4],"lines":["I spoke to King Bolren who told me that one of their orbs of","protection has been stolen by Khazard troops.","I spoke to Montai. The orb was in the Khazard stronghold","North of the battlefield, but it was secure in there.","I brought Montai logs to help fortify their defences.","Now their defences were secure, they were ready to use the","Gnome Ballista to break through the enemy defences.","I need to head into the Battlefield and find the three Gnome trackers who have the firing coordinates and then fire the ballista!"]},
+   {"stages":[5],"lines":["I spoke to King Bolren who told me that one of their orbs of","protection has been stolen by Khazard troops.","I spoke to Montai. The orb was in the Khazard stronghold","North of the battlefield, but it was secure in there.","I brought Montai logs to help fortify their defences.","Now their defences were secure, they were ready to use the","Gnome Ballista to break through the enemy defences.","I found the three trackers and used their coordinates to fire","the ballista straight into the Khazard stronghold.","With the Khazard stronghold exposed I should get inside and retrieve the gnomes' orb of protection."]},
+   {"stages":[6],"lines":["I spoke to King Bolren who told me that one of their orbs of","protection has been stolen by Khazard troops.","I spoke to Montai. The orb was in the Khazard stronghold","North of the battlefield, but it was secure in there.","I brought Montai logs to help fortify their defences.","Now their defences were secure, they were ready to use the","Gnome Ballista to break through the enemy defences.","I found the three trackers and used their coordinates to fire","the ballista straight into the Khazard stronghold.","With the stronghold breached by ballista fire, I was able to","make my way inside and recover the orb of protection.","I should return the orb to King Bolren immediately"]},
+   {"stages":[7],"lines":["I spoke to King Bolren who told me that one of their orbs of","protection has been stolen by Khazard troops.","I spoke to Montai. The orb was in the Khazard stronghold","North of the battlefield, but it was secure in there.","I brought Montai logs to help fortify their defences.","Now their defences were secure, they were ready to use the","Gnome Ballista to break through the enemy defences.","I found the three trackers and used their coordinates to fire","the ballista straight into the Khazard stronghold.","With the stronghold breached by ballista fire, I was able to","make my way inside and recover the orb of protection.","I returned the orb to King Bolren, but while I was busy getting","it the Khazard troops invaded the village and stole the","remaining two orbs before heading north.","I should retrieve the two remaining orbs from the warlord"]},
+   {"stages":[8],"lines":["I spoke to King Bolren who told me that one of their orbs of","protection has been stolen by Khazard troops.","I spoke to Montai. The orb was in the Khazard stronghold","North of the battlefield, but it was secure in there.","I brought Montai logs to help fortify their defences.","Now their defences were secure, they were ready to use the","Gnome Ballista to break through the enemy defences.","I found the three trackers and used their coordinates to fire","the ballista straight into the Khazard stronghold.","With the stronghold breached by ballista fire, I was able to","make my way inside and recover the orb of protection.","I returned the orb to King Bolren, but while I was busy getting","it the Khazard troops invaded the village and stole the","remaining two orbs before heading north.","After a fierce battle I defeated the warlord who'd stolen","the orbs, and reclaimed them for the gnome people.","I should return them now to King Bolren where they belong"]},
+   {"stages":[9],"lines":["I spoke to King Bolren who told me that one of their orbs of","protection has been stolen by Khazard troops.","I spoke to Montai. The orb was in the Khazard stronghold","North of the battlefield, but it was secure in there.","I brought Montai logs to help fortify their defences.","Now their defences were secure, they were ready to use the","Gnome Ballista to break through the enemy defences.","I found the three trackers and used their coordinates to fire","the ballista straight into the Khazard stronghold.","With the stronghold breached by ballista fire, I was able to","make my way inside and recover the orb of protection.","I returned the orb to King Bolren, but while I was busy getting","it the Khazard troops invaded the village and stole the","remaining two orbs before heading north.","After a fierce battle I defeated the warlord who'd stolen","the orbs, and reclaimed them for the gnome people.","I returned them to King Bolren, and was rewarded for all","of my help to the Gnome people in recovering the orbs.","I can now use the gnome's spirit tree to teleport around the","world to places that are linked to the spirit tree!","QUEST COMPLETE!"]}
+  ],
+  "alike": [],
+  "src": "quests/quest_tree/scripts/tree_journal.rs2:1"
+ },
+ "notRead": [],
+ "names": {
+  "catabow": "Ballista",
+  "chestopen_khazard": "Open chest",
+  "commander_montai": "Commander Montai",
+  "gnome_amulet": "Gnome amulet",
+  "khazard_warlord": "Khazard warlord",
+  "king_bolren": "King Bolren",
+  "logs": "Logs",
+  "orb_of_protection": "Orb of protection",
+  "orbs_of_protection": "Orb of protection",
+  "trail_clue_medium_anagram011": "Clue scroll"
+ }
+}

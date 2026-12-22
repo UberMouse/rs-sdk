@@ -1,0 +1,34 @@
+{
+ "id": "cook",
+ "varp": "cookquest",
+ "complete": 2,
+ "stages": {
+  "stage_0": 0,
+  "stage_1": 1,
+  "cook_complete": 2
+ },
+ "steps": {
+  "stage_1/cook": {"from":[0],"to":1,"act":{"k":"npc","npc":"cook","op":1,"opName":"Talk-to"},"say":["What's wrong?","Yes, I'll help you."],"needs":{"lacks":{"held":["trail_clue_medium_anagram002"]}},"does":{},"src":"quests/quest_cook/scripts/quest_cook.rs2:33","trigger":"[opnpc1,cook] areas/area_lumbridge/scripts/cook.rs2:1","digest":"6ce66e15d6","confirmed":1,"npc":{"placed":true}},
+  "cook_complete/cook": {"from":[1],"to":2,"act":{"k":"npc","npc":"cook","op":1,"opName":"Talk-to"},"say":[],"needs":{"held":{"bucket_milk":1,"egg":1,"pot_flour":1},"lacks":{"held":["trail_clue_medium_anagram002"]}},"does":{"takes":{"egg":1,"bucket_milk":1,"pot_flour":1},"xp":{"cooking":300}},"later":true,"src":"quests/quest_cook/scripts/quest_cook.rs2:89","trigger":"[opnpc1,cook] areas/area_lumbridge/scripts/cook.rs2:1","digest":"d415593b22","confirmed":1,"npc":{"placed":true}}
+ },
+ "flags": {},
+ "items": {},
+ "journal": {
+  "title": "The Cooks' Quest",
+  "pages": [
+   {"stages":[0],"lines":["I can start this quest by speaking to the Cook in the","Kitchen on the ground floor of Lumbridge Castle."]},
+   {"stages":[1],"lines":["It's the Duke of Lumbridges' birthday and I have to help his Cook make him a birthday cake. To do this I need to bring him the following ingredients:"],"sometimes":[{"line":"I have a bucket of milk with me","shown":["inv_total(inv, bucket_milk) >= 1"],"hidden":["inv_total(inv, bucket_milk) = 0"]},{"line":"I have an egg with me","shown":["inv_total(inv, egg) >= 1"],"hidden":["inv_total(inv, egg) = 0"]},{"line":"I have a pot of flour with me","shown":["inv_total(inv, pot_flour) >= 1"],"hidden":["inv_total(inv, pot_flour) = 0"]},{"line":"a pot of flour","shown":["inv_total(inv, pot_flour) = 0"],"hidden":["inv_total(inv, pot_flour) >= 1"]},{"line":"an egg","shown":["inv_total(inv, egg) = 0"],"hidden":["inv_total(inv, egg) >= 1"]},{"line":"a bucket of milk","shown":["inv_total(inv, bucket_milk) = 0"],"hidden":["inv_total(inv, bucket_milk) >= 1"]}]},
+   {"stages":[2],"lines":["It was the Duke of Lumbridge's birthday, but his cook had forgotten to buy the ingredients he needed to make him a cake. I brought the cook an egg, some flour and some milk and the cook made a delicious looking cake with them.","As a reward he now lets me use his high quality range which","lets me burn things less whenever I wish to cook there.","QUEST COMPLETE!"]}
+  ],
+  "alike": [],
+  "src": "quests/quest_cook/scripts/cook_journal.rs2:1"
+ },
+ "notRead": [],
+ "names": {
+  "bucket_milk": "Bucket of milk",
+  "cook": "Cook",
+  "egg": "Egg",
+  "pot_flour": "Pot of flour",
+  "trail_clue_medium_anagram002": "Clue scroll"
+ }
+}

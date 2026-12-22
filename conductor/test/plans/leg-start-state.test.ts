@@ -1,17 +1,29 @@
 // A leg starts in whatever state the leg before left: a full pack, spent Prayer points, no food.
 import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { QuestFacts } from '../../../wiki/world/quest-facts/types';
 import grailPrep from '../../plans/grail-prep';
 import holyGrail from '../../plans/holy-grail';
 import lostCity from '../../plans/lost-city';
 import { routeView } from '../../lib/route';
 import { world, type World } from '../world';
 
+const FACTS = JSON.parse(
+    readFileSync(join(import.meta.dir, '../../../wiki/quest-facts/grail.json'), 'utf8'),
+) as QuestFacts;
+/** The Grail journal after the Crone: the first trip to the realm is ahead. */
+const AFTER_CRONE = FACTS.journal!.pages.find(p => p.stages.includes(FACTS.stages.grail_spoken_crone!))!.lines.join(
+    ' ',
+);
+
 /** `prayerBase`: the Prayer level, when some of its points are spent. */
 const first = (p: typeof holyGrail, w: World, prayerBase?: number) => {
     const state = w.build();
     const prayer = state.skills.find(k => k.name === 'Prayer');
     if (prayer && prayerBase) prayer.baseLevel = prayerBase;
-    return p.phases.find(x => !x.when || x.when(routeView(state, new Map())))?.name;
+    const v = Object.assign(routeView(state, new Map()), { journalText: () => AFTER_CRONE, journalAge: () => 0 });
+    return p.phases.find(x => !x.when || x.when(v))?.name;
 };
 const item = (name: string, i: number) => ({ name, id: 100 + i });
 const ARMOUR = ['Excalibur', 'Mithril platebody', 'Mithril platelegs', 'Mithril full helm'];

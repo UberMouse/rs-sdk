@@ -1,0 +1,75 @@
+{
+ "id": "seaslug",
+ "varp": "seaslugquest",
+ "complete": 12,
+ "stages": {
+  "seaslug_not_started": 0,
+  "seaslug_started": 1,
+  "seaslug_spoken_holgart": 2,
+  "seaslug_boat_repaired": 3,
+  "seaslug_spoken_kennith": 4,
+  "seaslug_sailed_kent": 5,
+  "seaslug_spoken_kent": 6,
+  "seaslug_lit_torch": 7,
+  "seaslug_kennith_need_escape": 8,
+  "seaslug_panel_opened": 9,
+  "seaslug_need_kennith_path": 10,
+  "seaslug_saved_kennith": 11,
+  "seaslug_complete": 12
+ },
+ "steps": {
+  "seaslug_started/caroline": {"from":[0],"to":1,"act":{"k":"npc","npc":"caroline","op":1,"opName":"Talk-to"},"say":["I suppose so, how do I get there?"],"needs":{},"does":{},"src":"areas/area_ardougne_east/scripts/caroline.rs2:23","trigger":"[opnpc1,caroline] areas/area_ardougne_east/scripts/caroline.rs2:1","digest":"4c13152241","confirmed":0,"npc":{"placed":true}},
+  "seaslug_spoken_holgart/holgartland": {"from":[1],"to":2,"act":{"k":"npc","npc":"holgartland","op":1,"opName":"Talk-to"},"say":[],"needs":{},"does":{},"src":"areas/area_ardougne_east/scripts/holgart_ardougne.rs2:30","trigger":"[opnpc1,holgartland] areas/area_ardougne_east/scripts/holgart_ardougne.rs2:1","digest":"fc4b9c626a","confirmed":0,"npc":{"placed":true}},
+  "seaslug_boat_repaired/holgartland": {"from":[2],"to":3,"act":{"k":"npc","npc":"holgartland","op":1,"opName":"Talk-to"},"say":[],"after":["Okay, lets do it."],"needs":{"held":{"swamppaste":1},"lacks":{"held":["torch_lit"]}},"does":{"takes":{"swamppaste":1},"lands":{"level":0,"x":2782,"z":3273}},"src":"areas/area_ardougne_east/scripts/holgart_ardougne.rs2:45","trigger":"[opnpc1,holgartland] areas/area_ardougne_east/scripts/holgart_ardougne.rs2:1","digest":"05eefc9728","confirmed":0,"npc":{"placed":true}},
+  "seaslug_boat_repaired/holgartland#2": {"from":[2],"to":3,"act":{"k":"npc","npc":"holgartland","op":1,"opName":"Talk-to"},"say":[],"needs":{"held":{"swamppaste":1}},"does":{"takes":{"swamppaste":1}},"src":"areas/area_ardougne_east/scripts/holgart_ardougne.rs2:45","trigger":"[opnpc1,holgartland] areas/area_ardougne_east/scripts/holgart_ardougne.rs2:1","digest":"c8e5f35acb","confirmed":0,"npc":{"placed":true}},
+  "seaslug_boat_repaired/holgartland#3": {"from":[2],"to":3,"act":{"k":"npc","npc":"holgartland","op":1,"opName":"Talk-to"},"say":[],"after":["Okay, lets do it."],"needs":{"held":{"swamppaste":1,"torch_lit":1}},"does":{"takes":{"swamppaste":1},"other":["inv_del(inv, torch_lit, inv_total(inv, torch_lit))","inv_add(inv, torch_unlit, inv_total(inv, torch_lit))"],"lands":{"level":0,"x":2782,"z":3273}},"src":"areas/area_ardougne_east/scripts/holgart_ardougne.rs2:45","trigger":"[opnpc1,holgartland] areas/area_ardougne_east/scripts/holgart_ardougne.rs2:1","digest":"bc5a42178f","confirmed":0,"npc":{"placed":true}},
+  "seaslug_spoken_kennith/kennithwall": {"from":[3],"to":4,"act":{"k":"loc","loc":"kennithwall","op":1,"opName":"Shout-across"},"say":[],"needs":{"other":["npc_find(movecoord(coord, 0, 0, 2), kennith, 5, 0) = true"]},"does":{},"src":"areas/area_fishing_platform/scripts/kennith.rs2:10","trigger":"[oploc1,kennithwall] quests/quest_seaslug/scripts/quest_seaslug.rs2:119","digest":"a51aae3edf","confirmed":0},
+  "seaslug_sailed_kent/holgartplatform": {"from":[4],"to":5,"act":{"k":"npc","npc":"holgartplatform","op":1,"opName":"Talk-to"},"say":[],"needs":{},"does":{"lands":{"level":0,"x":2800,"z":3320}},"src":"areas/area_fishing_platform/scripts/holgart_platform.rs2:26","trigger":"[opnpc1,holgartplatform] areas/area_fishing_platform/scripts/holgart_platform.rs2:1","digest":"49977f315b","confirmed":0,"npc":{"placed":true}},
+  "seaslug_spoken_kent/kent": {"from":[5],"to":6,"act":{"k":"npc","npc":"kent","op":1,"opName":"Talk-to"},"say":[],"needs":{},"does":{"drops":[{"obj":"seasluginv","n":1}]},"src":"areas/area_fishing_platform/scripts/kent.rs2:17","trigger":"[opnpc1,kent] areas/area_fishing_platform/scripts/kent.rs2:1","digest":"647f73b03c","confirmed":0,"npc":{"placed":true}},
+  "seaslug_lit_torch/dry_sticks": {"from":[6],"to":7,"act":{"k":"item","obj":"dry_sticks","op":1,"opName":"Rub-together"},"say":[],"needs":{"lacks":{"held":["torch_unlit"]},"reqs":["skill:firemaking:30"]},"does":{},"chance":true,"src":"quests/quest_seaslug/scripts/quest_seaslug.rs2:62","trigger":"[opheld1,dry_sticks] quests/quest_seaslug/scripts/quest_seaslug.rs2:42","digest":"992d8f2c59","confirmed":0},
+  "seaslug_lit_torch/dry_sticks#2": {"from":[6],"to":7,"act":{"k":"item","obj":"dry_sticks","op":1,"opName":"Rub-together"},"say":[],"needs":{"held":{"torch_unlit":1},"reqs":["skill:firemaking:30"]},"does":{"takes":{"torch_unlit":1},"gives":{"torch_lit":1}},"chance":true,"src":"quests/quest_seaslug/scripts/quest_seaslug.rs2:62","trigger":"[opheld1,dry_sticks] quests/quest_seaslug/scripts/quest_seaslug.rs2:42","digest":"33fbde1224","confirmed":0},
+  "seaslug_kennith_need_escape/kennithwall": {"from":[7],"to":8,"act":{"k":"loc","loc":"kennithwall","op":1,"opName":"Shout-across"},"say":[],"needs":{"other":["npc_find(movecoord(coord, 0, 0, 2), kennith, 5, 0) = true"]},"does":{},"src":"areas/area_fishing_platform/scripts/kennith.rs2:23","trigger":"[oploc1,kennithwall] quests/quest_seaslug/scripts/quest_seaslug.rs2:119","digest":"a2a4d301c0","confirmed":0},
+  "seaslug_panel_opened/loosepanel": {"from":[8],"to":9,"act":{"k":"loc","loc":"loosepanel","op":1,"opName":"Kick"},"say":[],"needs":{},"does":{},"src":"quests/quest_seaslug/scripts/quest_seaslug.rs2:90","trigger":"[oploc1,loosepanel] quests/quest_seaslug/scripts/quest_seaslug.rs2:81","digest":"c195359727","confirmed":0},
+  "seaslug_need_kennith_path/kennithwall": {"from":[9],"to":10,"act":{"k":"loc","loc":"kennithwall","op":1,"opName":"Shout-across"},"say":[],"needs":{"other":["npc_find(movecoord(coord, 0, 0, 2), kennith, 5, 0) = true"]},"does":{},"src":"areas/area_fishing_platform/scripts/kennith.rs2:31","trigger":"[oploc1,kennithwall] quests/quest_seaslug/scripts/quest_seaslug.rs2:119","digest":"7102aacea3","confirmed":0},
+  "seaslug_saved_kennith/fishingcrane": {"from":[10],"to":11,"act":{"k":"loc","loc":"fishingcrane","op":1,"opName":"Rotate"},"say":[],"needs":{"other":["coordz(coord) < coordz(movecoord(loc_coord, 0, 0, 3)) = false"]},"does":{},"src":"quests/quest_seaslug/scripts/quest_seaslug.rs2:114","trigger":"[oploc1,fishingcrane] quests/quest_seaslug/scripts/quest_seaslug.rs2:96","digest":"f5b6d3d420","confirmed":0},
+  "seaslug_complete/caroline": {"from":[11],"to":12,"act":{"k":"npc","npc":"caroline","op":1,"opName":"Talk-to"},"say":[],"needs":{},"does":{"sets":{"%qp":"add(%qp, ^seaslug_questpoints)"},"gives":{"bigoysterpearls":1},"xp":{"fishing":7175}},"src":"areas/area_ardougne_east/scripts/caroline.rs2:42","trigger":"[opnpc1,caroline] areas/area_ardougne_east/scripts/caroline.rs2:1","digest":"3835350d55","confirmed":0,"npc":{"placed":true}}
+ },
+ "flags": {},
+ "items": {
+  "torch_lit": [{"from":[0,1,2,3,4,5,6,7,8,9,10,11,12],"act":{"k":"item","obj":"dry_sticks","op":1,"opName":"Rub-together"},"say":[],"needs":{"held":{"torch_unlit":1},"reqs":["skill:firemaking:30"]},"n":1,"takes":{"torch_unlit":1},"src":"quests/quest_seaslug/scripts/quest_seaslug.rs2:57"}]
+ },
+ "journal": {
+  "title": "Sea Slug",
+  "pages": [
+   {"stages":[0],"lines":["I can start this quest by speaking to Caroline who is East of Ardougne","Requirements:","You'll need level 30 Firemaking"]},
+   {"stages":[1],"lines":["I have spoken to Caroline and agreed to help.","I need to talk to Holgart He'll take me to the Fishing Platform.","I need to get to the Fishing Platform and find out what's happened to Kent and Kennith."]},
+   {"stages":[2],"lines":["I have spoken to Caroline and agreed to help.","I need to get to the Fishing Platform and find out what's happened to Kent and Kennith."],"sometimes":[{"line":"I've spoken to Holgart, but his boat is broken.","shown":["inv_total(inv, swamppaste) = 0"],"hidden":["inv_total(inv, swamppaste) >= 1"]},{"line":"He needs me to bring him some Swamp Paste.","shown":["inv_total(inv, swamppaste) = 0"],"hidden":["inv_total(inv, swamppaste) >= 1"]},{"line":"I can make Swamp Paste by mixing Swamp Tar with Flour and then heating the mixture on a Fire.","shown":["inv_total(inv, swamppaste) = 0"],"hidden":["inv_total(inv, swamppaste) >= 1"]},{"line":"I can find Swamp Tar in the Swamp South of Lumbridge.","shown":["inv_total(inv, swamppaste) = 0"],"hidden":["inv_total(inv, swamppaste) >= 1"]},{"line":"I need to take the Swamp Paste to Holgart He's near Caroline, they're East of Ardougne.","shown":["inv_total(inv, swamppaste) >= 1"],"hidden":["inv_total(inv, swamppaste) = 0"]}]},
+   {"stages":[3],"lines":["I have spoken to Caroline and agreed to help.","I gave Holgart the Swamp Paste and his boat is now","ready to take me to the Fishing Platform.","I need to find Kent and Kennith."]},
+   {"stages":[4,5],"lines":["I have spoken to Caroline and agreed to help.","I gave Holgart the Swamp Paste and his boat is now","ready to take me to the Fishing Platform.","I've found Kennith, he's hiding behind some boxes.","I need to find Kent."]},
+   {"stages":[6],"lines":["I have spoken to Caroline and agreed to help.","I gave Holgart the Swamp Paste and his boat is now","ready to take me to the Fishing Platform.","I've found Kennith, he's hiding behind some boxes.","I've found Kent on a small island.","Kent has asked me to help Kennith escape.","After speaking to Bailey, I found out that Sea Slugs are afraid of heat.","I should find a way of lighting this damp torch."]},
+   {"stages":[7],"lines":["I have spoken to Caroline and agreed to help.","I gave Holgart the Swamp Paste and his boat is now","ready to take me to the Fishing Platform.","I've found Kennith, he's hiding behind some boxes.","I've found Kent on a small island.","Kent has asked me to help Kennith escape.","After speaking to Bailey, I found out that Sea Slugs are","afraid of heat.","I should find a way of lighting this damp torch.","Kennith won't go near the Sea Slugs.","I need to find another way to get him out."]},
+   {"stages":[8,9],"lines":["I have spoken to Caroline and agreed to help.","I gave Holgart the Swamp Paste and his boat is now","ready to take me to the Fishing Platform.","I've found Kennith, he's hiding behind some boxes.","I've found Kent on a small island.","Kent has asked me to help Kennith escape.","After speaking to Bailey, I found out that Sea Slugs are","afraid of heat.","I should find a way of lighting this damp torch.","I've created an opening to let Kenneth escape.","Kennith won't go near the Sea Slugs.","I need to find another way to get him out."]},
+   {"stages":[10],"lines":["I have spoken to Caroline and agreed to help.","I gave Holgart the Swamp Paste and his boat is now","ready to take me to the Fishing Platform.","I've found Kennith, he's hiding behind some boxes.","I've found Kent on a small island.","Kent has asked me to help Kennith escape.","After speaking to Bailey, I found out that Sea Slugs are","afraid of heat.","I should find a way of lighting this damp torch.","I've created an opening to let Kenneth escape.","Kennith can't get downstairs without some help.","Kennith won't go near the Sea Slugs.","I need to find another way to get him out."]},
+   {"stages":[11],"lines":["I have spoken to Caroline and agreed to help.","I gave Holgart the Swamp Paste and his boat is now","ready to take me to the Fishing Platform.","I've found Kennith, he's hiding behind some boxes.","I've found Kent on a small island.","Kent has asked me to help Kennith escape.","After speaking to Bailey, I found out that Sea Slugs are","afraid of heat.","I should find a way of lighting this damp torch.","I've created an opening to let Kenneth escape.","Kennith can't get downstairs without some help.","I've used the Crane to lower Kennith into the boat.","I need to take the boat back to shore and talk to Caroline."]},
+   {"stages":[12],"lines":["I have spoken to Caroline and agreed to help.","I gave Holgart the Swamp Paste and his boat is now","ready to take me to the Fishing Platform.","I've found Kennith, he's hiding behind some boxes.","I've found Kent on a small island.","Kent has asked me to help Kennith escape.","After speaking to Bailey, I found out that Sea Slugs are","afraid of heat.","I should find a way of lighting this damp torch.","I've created an opening to let Kenneth escape.","Kennith can't get downstairs without some help.","I've used the Crane to lower Kennith into the boat.","I've spoken to Caroline and she thanked me for rescuing","her family from the Sea Slugs.","QUEST COMPLETE!"]}
+  ],
+  "alike": [[4,5],[8,9]],
+  "src": "quests/quest_seaslug/scripts/seaslug_journal.rs2:1"
+ },
+ "notRead": [],
+ "names": {
+  "bigoysterpearls": "Oyster pearls",
+  "caroline": "Caroline",
+  "dry_sticks": "Dry sticks",
+  "fishingcrane": "Crane",
+  "holgartland": "Holgart",
+  "holgartplatform": "Holgart",
+  "kennithwall": "Crates",
+  "kent": "Kent",
+  "loosepanel": "Loose panel",
+  "seasluginv": "Sea slug",
+  "swamppaste": "Swamp paste",
+  "torch_lit": "Torch",
+  "torch_unlit": "Torch"
+ }
+}

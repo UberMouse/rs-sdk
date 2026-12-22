@@ -871,6 +871,9 @@ Variants worth comparing with `bun conductor/tools/stats.ts`. Each line: hypothe
 Review findings `task-review` deferred because their fix needs work outside the reviewed change
 (most findings are fixed in the same pass).
 
+- quest facts: a talk that moves neither the stage nor a flag has no entry (Shamus' "How do I get to Zanaris again?" from stage 2), so a lost-city rehearsal ends 79 of 400 cases stuck at him; needs a new entry kind in `wiki/world/quest-facts` and in `conductor/rehearse` (game-semantics G1)
+- quest facts: item sources whose obj comes from a proc parameter or struct are missed with no `notRead` (the troll prison key pickpocket, `eadgar_ground_troll_thistle_potion`); the reader must follow them (game-semantics G1)
+- quest facts: an alternative dialogue answer that is not the last one is not listed ("What makes you think it's out here?", Lost City start) (game-semantics G1)
 - approach: no integration test on a live door (`conductor/test/integration/actions/approach.itest.ts`: a target behind a shut door, and a penned one that is not walked to) (contract T8)
 - death-plateau supplies (2026-12-23): no leg guarantees the 10 banked Trout and the Iron bar it needs, and Trout has no later source on the route (thieving99 eats it); reserve or gather them before ironman-7 (`conductor/routes/ironman-7-herblore.ts`, robustness R4)
 - bank withdraw by name (2026-12-22): with strung and unstrung bows both banked, a withdraw or kit entry may take the unstrung row (bank rows carry no options); needs id-based rows (`conductor/tasks/bank.ts`, contract T5)

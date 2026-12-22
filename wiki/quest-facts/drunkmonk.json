@@ -1,0 +1,53 @@
+{
+ "id": "drunkmonk",
+ "varp": "drunkmonkquest",
+ "complete": 80,
+ "stages": {
+  "drunkmonk_not_started": 0,
+  "drunkmonk_spoken_to_omad": 10,
+  "drunkmonk_retrieved_blanket": 20,
+  "drunkmonk_looking_cedric": 30,
+  "drunkmonk_finding_water": 40,
+  "drunkmonk_given_water": 50,
+  "drunkmonk_fixing_cart": 60,
+  "drunkmonk_fixed_cart": 70,
+  "drunkmonk_complete": 80
+ },
+ "steps": {
+  "drunkmonk_spoken_to_omad/brother_omad": {"from":[0],"to":10,"act":{"k":"npc","npc":"brother_omad","op":1,"opName":"Talk-to"},"say":["Why can't you sleep, what's wrong?","Can I help at all?"],"needs":{},"does":{},"src":"areas/area_ardougne_east/scripts/brother_omad.rs2:35","trigger":"[opnpc1,brother_omad] areas/area_ardougne_east/scripts/brother_omad.rs2:1","digest":"fe825e8a20","confirmed":1,"npc":{"placed":true}},
+  "drunkmonk_retrieved_blanket/brother_omad": {"from":[10],"to":20,"act":{"k":"npc","npc":"brother_omad","op":1,"opName":"Talk-to"},"say":[],"needs":{"held":{"childs_blanket":1}},"does":{"takes":{"childs_blanket":1}},"src":"areas/area_ardougne_east/scripts/brother_omad.rs2:49","trigger":"[opnpc1,brother_omad] areas/area_ardougne_east/scripts/brother_omad.rs2:1","digest":"d16fd1baa9","confirmed":1,"npc":{"placed":true}},
+  "drunkmonk_looking_cedric/brother_omad": {"from":[20],"to":30,"act":{"k":"npc","npc":"brother_omad","op":1,"opName":"Talk-to"},"say":["Who's Brother Cedric?","Where should I look?"],"needs":{},"does":{},"src":"areas/area_ardougne_east/scripts/brother_omad.rs2:83","trigger":"[opnpc1,brother_omad] areas/area_ardougne_east/scripts/brother_omad.rs2:1","digest":"c4e82f0372","confirmed":1,"npc":{"placed":true}},
+  "drunkmonk_finding_water/brother_cedric": {"from":[30],"to":40,"act":{"k":"npc","npc":"brother_cedric","op":1,"opName":"Talk-to"},"say":[],"needs":{},"does":{},"src":"areas/area_ardougne_east/scripts/brother_cedric.rs2:27","trigger":"[opnpc1,brother_cedric] areas/area_ardougne_east/scripts/brother_cedric.rs2:1","digest":"0e5f0446a9","confirmed":1,"npc":{"placed":true}},
+  "drunkmonk_given_water/brother_cedric": {"from":[40],"to":50,"act":{"k":"npc","npc":"brother_cedric","op":1,"opName":"Talk-to"},"say":[],"needs":{"held":{"jug_water":1}},"does":{"takes":{"jug_water":1}},"src":"areas/area_ardougne_east/scripts/brother_cedric.rs2:40","trigger":"[opnpc1,brother_cedric] areas/area_ardougne_east/scripts/brother_cedric.rs2:1","digest":"ff2db44b35","confirmed":0,"npc":{"placed":true}},
+  "drunkmonk_fixing_cart/brother_cedric": {"from":[40],"to":60,"act":{"k":"npc","npc":"brother_cedric","op":1,"opName":"Talk-to"},"say":[],"needs":{"held":{"jug_water":1}},"does":{"takes":{"jug_water":1}},"src":"areas/area_ardougne_east/scripts/brother_cedric.rs2:55","trigger":"[opnpc1,brother_cedric] areas/area_ardougne_east/scripts/brother_cedric.rs2:1","digest":"e755bfe75c","confirmed":0,"npc":{"placed":true}},
+  "drunkmonk_fixing_cart/brother_cedric#2": {"from":[50],"to":60,"act":{"k":"npc","npc":"brother_cedric","op":1,"opName":"Talk-to"},"say":["Yes, I'd be happy to!"],"needs":{},"does":{},"src":"areas/area_ardougne_east/scripts/brother_cedric.rs2:55","trigger":"[opnpc1,brother_cedric] areas/area_ardougne_east/scripts/brother_cedric.rs2:1","digest":"54c1eba822","confirmed":0,"npc":{"placed":true}},
+  "drunkmonk_fixed_cart/brother_cedric": {"from":[60],"to":70,"act":{"k":"npc","npc":"brother_cedric","op":1,"opName":"Talk-to"},"say":[],"needs":{"held":{"logs":1}},"does":{"takes":{"logs":1}},"src":"areas/area_ardougne_east/scripts/brother_cedric.rs2:68","trigger":"[opnpc1,brother_cedric] areas/area_ardougne_east/scripts/brother_cedric.rs2:1","digest":"e375bff9ff","confirmed":1,"npc":{"placed":true}},
+  "drunkmonk_complete/brother_omad": {"from":[70],"to":80,"act":{"k":"npc","npc":"brother_omad","op":1,"opName":"Talk-to"},"say":[],"needs":{},"does":{"gives":{"lawrune":8},"xp":{"woodcutting":2000}},"later":true,"src":"quests/quest_drunkmonk/scripts/quest_drunkmonk.rs2:100","trigger":"[opnpc1,brother_omad] areas/area_ardougne_east/scripts/brother_omad.rs2:1","digest":"95cf97334e","confirmed":1,"npc":{"placed":true}}
+ },
+ "flags": {},
+ "items": {},
+ "journal": {
+  "title": "Monk's Friend",
+  "pages": [
+   {"stages":[0],"lines":["I can start this quest by speaking to Brother Omad in the","Monastery south of Ardougne"]},
+   {"stages":[10],"lines":["Brother Omad asked me to recover a child's blanket.","I need to find a secret cave that is hidden under a ring of","stones in the forest south of Ardougne"]},
+   {"stages":[20],"lines":["Brother Omad asked me to recover a child's blanket.","I found the secret cave and gave back the blanket."]},
+   {"stages":[30],"lines":["Brother Omad asked me to recover a child's blanket.","I found the secret cave and gave back the blanket.","I agreed to find Brother Cedric. He is somewhere in the","forest south of Ardougne"]},
+   {"stages":[40],"lines":["Brother Omad asked me to recover a child's blanket.","I found the secret cave and gave back the blanket.","I found Brother Cedric in the forest south of Ardougne.","I need to take him a jug of water"]},
+   {"stages":[50,60],"lines":["Brother Omad asked me to recover a child's blanket.","I found the secret cave and gave back the blanket.","I found Brother Cedric in the forest south of Ardougne. I","sobered him up.","He needs some wood for his cart"]},
+   {"stages":[70],"lines":["Brother Omad asked me to recover a child's blanket.","I found the secret cave and gave back the blanket.","I found Brother Cedric in the forest south of Ardougne. I","sobered him up and I helped him fix his cart.","Brother Cedric said that I should tell Brother Omad that","he is on the way."]},
+   {"stages":[80],"lines":["Brother Omad asked me to recover a child's blanket.","I found the secret cave and gave back the blanket.","I found Brother Cedric in the forest south of Ardougne. I","sobered him up and I helped him fix his cart.","I had a party with the Monks. There were party balloons","and we danced the night away!","QUEST COMPLETE!"]}
+  ],
+  "alike": [[50,60]],
+  "src": "quests/quest_drunkmonk/scripts/drunkmonk_journal.rs2:1"
+ },
+ "notRead": [],
+ "names": {
+  "brother_cedric": "Brother Cedric",
+  "brother_omad": "Brother Omad",
+  "childs_blanket": "Child's blanket",
+  "jug_water": "Jug of water",
+  "lawrune": "Law rune",
+  "logs": "Logs"
+ }
+}

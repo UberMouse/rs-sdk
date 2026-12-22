@@ -1,0 +1,72 @@
+{
+ "id": "horror",
+ "varp": "horrorquest",
+ "complete": 10,
+ "stages": {
+  "horror_not_started": 0,
+  "horror_started": 1,
+  "horror_entered_lighthouse": 2,
+  "horror_fixing_lighthouse": 3,
+  "horror_repaired_lighthouse": 4,
+  "horror_defeated_dagjr": 5,
+  "horror_complete": 10
+ },
+ "steps": {
+  "horror_started/horror_girlfriend_prequest": {"from":[0],"to":1,"act":{"k":"npc","npc":"horror_girlfriend_prequest","op":1,"opName":"Talk-to"},"say":["With what?","But how can I help?","Okay, I'll help!"],"needs":{},"does":{},"src":"quests/quest_horror/scripts/horror_girlfriend.rs2:89","trigger":"[opnpc1,horror_girlfriend_prequest] quests/quest_horror/scripts/horror_girlfriend.rs2:1","digest":"c41bb3f34d","confirmed":0,"npc":{"placed":true}},
+  "horror_entered_lighthouse/horror_lighthouse_doorway": {"from":[0,1],"to":2,"act":{"k":"loc","loc":"horror_lighthouse_doorway","op":1,"opName":"Walk-through"},"say":[],"needs":{"other":["%horrorbridgeleft = 1","%horrorbridgeright = 1","%horrorlighthouseentrance = 1","coordz(coord) ! coordz(loc_coord)"]},"does":{},"src":"quests/quest_horror/scripts/quest_horror.rs2:23","trigger":"[oploc1,horror_lighthouse_doorway] quests/quest_horror/scripts/quest_horror.rs2:1","digest":"c5b2f64358","confirmed":0},
+  "horror_entered_lighthouse/horror_girlfriend_prequest": {"from":[1],"to":2,"act":{"k":"npc","npc":"horror_girlfriend_prequest","op":1,"opName":"Talk-to"},"say":[],"needs":{"held":{"horror_key":1},"other":["%horrorbridgeleft = 1","%horrorbridgeright = 1"]},"does":{},"src":"quests/quest_horror/scripts/horror_girlfriend.rs2:31","trigger":"[opnpc1,horror_girlfriend_prequest] quests/quest_horror/scripts/horror_girlfriend.rs2:1","digest":"722cda353a","confirmed":0,"npc":{"placed":true}},
+  "horror_repaired_lighthouse/use_on_horror_lighthouse_cog_broken": {"from":[0,1,2,3],"to":4,"act":{"k":"use","items":["molten_glass"],"on":{"loc":"horror_lighthouse_cog_broken"}},"say":[],"needs":{"other":["%horrorlight = 1","%horrortar = 1"]},"does":{"sets":{"%horrorglass":"^true"},"takes":{"molten_glass":1}},"src":"quests/quest_horror/scripts/quest_horror.rs2:285","trigger":"[oplocu,horror_lighthouse_cog_broken] quests/quest_horror/scripts/quest_horror.rs2:245","digest":"920f93c6ef","confirmed":0},
+  "horror_repaired_lighthouse/use_on_horror_lighthouse_cog_broken#2": {"from":[0,1,2,3],"to":4,"act":{"k":"use","items":["tinderbox"],"on":{"loc":"horror_lighthouse_cog_broken"}},"say":[],"needs":{"other":["%horrorglass = 1","%horrortar = 1"]},"does":{"sets":{"%horrorlight":"^true"}},"src":"quests/quest_horror/scripts/quest_horror.rs2:285","trigger":"[oplocu,horror_lighthouse_cog_broken] quests/quest_horror/scripts/quest_horror.rs2:245","digest":"9c7eb75985","confirmed":0},
+  "horror_defeated_dagjr/kill_horror_dagannoth_jr4": {"from":[4],"to":5,"act":{"k":"kill","npc":"horror_dagannoth_jr4"},"say":[],"needs":{"other":["%npc_aggressive_player = uid","inzone(0_39_72_0_0, 0_39_72_63_63, coord) = false"]},"does":{},"later":true,"src":"quests/quest_horror/scripts/horror_dagannoth.rs2:27","trigger":"[ai_queue3,horror_dagannoth_jr4] quests/quest_horror/scripts/horror_dagannoth.rs2:15","digest":"a6d8355de1","confirmed":0,"npc":{"placed":false}},
+  "horror_defeated_dagjr/kill_horror_dagannoth_jr4#2": {"from":[4],"to":5,"act":{"k":"kill","npc":"horror_dagannoth_jr4"},"say":[],"needs":{"other":["%npc_aggressive_player = uid","inzone(0_39_72_0_0, 0_39_72_63_63, coord) = true","npc_findnext = false"]},"does":{"spawns":[{"npc":"horror_dagganoth_aira","at":{"level":0,"x":2506,"z":4642},"ticks":1000}]},"later":true,"src":"quests/quest_horror/scripts/horror_dagannoth.rs2:27","trigger":"[ai_queue3,horror_dagannoth_jr4] quests/quest_horror/scripts/horror_dagannoth.rs2:15","digest":"697d1e2ae3","confirmed":0,"npc":{"placed":false}},
+  "horror_defeated_dagjr/kill_horror_dagannoth_jr4#3": {"from":[4],"to":5,"act":{"k":"kill","npc":"horror_dagannoth_jr4"},"say":[],"needs":{"other":["%npc_aggressive_player = uid","inzone(0_39_72_0_0, 0_39_72_63_63, coord) = true","npc_findnext = true"]},"does":{},"later":true,"src":"quests/quest_horror/scripts/horror_dagannoth.rs2:27","trigger":"[ai_queue3,horror_dagannoth_jr4] quests/quest_horror/scripts/horror_dagannoth.rs2:15","digest":"b27917016c","confirmed":0,"npc":{"placed":false}},
+  "horror_complete/kill__dagannoth_mother": {"from":[5],"to":10,"act":{"k":"kill","npc":"_dagannoth_mother"},"say":[],"needs":{"other":["%npc_aggressive_player = uid","inzone(0_39_72_0_0, 0_39_72_63_63, coord) = true"]},"does":{"lands":{"level":1,"x":2515,"z":10001},"xp":{"magic":4662,"strength":4662,"ranged":4662},"gives":{"horror_casket":1}},"later":true,"src":"quests/quest_horror/scripts/quest_horror.rs2:495","trigger":"[ai_queue3,_dagannoth_mother] quests/quest_horror/scripts/horror_dagannoth.rs2:216","digest":"b313cf80a3","confirmed":0,"npc":{"placed":true}}
+ },
+ "flags": {
+  "horrorbridgeleft/use_on_horror_broken_bridge_left_spot": {"from":[1,2,3,4,5,10],"act":{"k":"use","items":["woodplank"],"on":{"loc":"horror_broken_bridge_left_spot"}},"say":[],"needs":{"held":{"hammer":1,"nails":4}},"does":{"takes":{"woodplank":1,"nails":4},"sets":{"%horrorbridgeleft":"^true"}},"src":"quests/quest_horror/scripts/quest_horror.rs2:135","trigger":"[oplocu,horror_broken_bridge_left_spot] quests/quest_horror/scripts/quest_horror.rs2:110","digest":"d362f65a84","confirmed":0},
+  "horrorbridgeright/use_on_horror_broken_bridge_right_spot": {"from":[1,2,3,4,5,10],"act":{"k":"use","items":["woodplank"],"on":{"loc":"horror_broken_bridge_right_spot"}},"say":[],"needs":{"held":{"hammer":1,"nails":4}},"does":{"takes":{"woodplank":1,"nails":4},"sets":{"%horrorbridgeright":"^true"}},"src":"quests/quest_horror/scripts/quest_horror.rs2:164","trigger":"[oplocu,horror_broken_bridge_right_spot] quests/quest_horror/scripts/quest_horror.rs2:139","digest":"4f1b496d20","confirmed":0},
+  "horroragilitykey/gunnjorn": {"from":[1,2,3,4,5,10],"act":{"k":"npc","npc":"gunnjorn","op":1,"opName":"Talk-to"},"say":[],"needs":{"free":1,"other":["%horroragilitykey = 0","%horrorlighthouseentrance = 0"]},"does":{"sets":{"%horroragilitykey":"^true"},"gives":{"horror_key":1}},"src":"areas/area_barbarian_outpost/scripts/gunnjorn.rs2:24","trigger":"[opnpc1,gunnjorn] areas/area_barbarian_outpost/scripts/gunnjorn.rs2:1","digest":"6357e7bb2b","confirmed":0},
+  "horrorlighthouseentrance/horror_lighthouse_doorway": {"from":[0,1],"act":{"k":"loc","loc":"horror_lighthouse_doorway","op":1,"opName":"Walk-through"},"say":[],"needs":{"held":{"horror_key":1},"other":["coordz(coord) ! coordz(loc_coord)"]},"does":{"takes":{"horror_key":1},"sets":{"%horrorlighthouseentrance":"^true"}},"src":"quests/quest_horror/scripts/quest_horror.rs2:44","trigger":"[oploc1,horror_lighthouse_doorway] quests/quest_horror/scripts/quest_horror.rs2:1","digest":"8b28008eed","confirmed":0},
+  "horrorlighthouseentrance/use_on_horror_lighthouse_doorway": {"from":[0,1,2,3,4,5,10],"act":{"k":"use","items":["horror_key"],"on":{"loc":"horror_lighthouse_doorway"}},"say":[],"needs":{},"does":{"takes":{"horror_key":1},"sets":{"%horrorlighthouseentrance":"^true"}},"src":"quests/quest_horror/scripts/quest_horror.rs2:57","trigger":"[oplocu,horror_lighthouse_doorway] quests/quest_horror/scripts/quest_horror.rs2:50","digest":"96a60b2787","confirmed":0},
+  "horrortar/use_on_horror_lighthouse_cog_broken": {"from":[0,1,2,3,4,5,10],"act":{"k":"use","items":["swamp_tar"],"on":{"loc":"horror_lighthouse_cog_broken"}},"say":[],"needs":{},"does":{"sets":{"%horrortar":"^true"},"takes":{"swamp_tar":1}},"src":"quests/quest_horror/scripts/quest_horror.rs2:265","trigger":"[oplocu,horror_lighthouse_cog_broken] quests/quest_horror/scripts/quest_horror.rs2:245","digest":"ef8c7efef6","confirmed":0},
+  "horrorglass/use_on_horror_lighthouse_cog_broken": {"from":[0,1,2,3,4,5,10],"act":{"k":"use","items":["molten_glass"],"on":{"loc":"horror_lighthouse_cog_broken"}},"say":[],"needs":{},"does":{"sets":{"%horrorglass":"^true"},"takes":{"molten_glass":1}},"src":"quests/quest_horror/scripts/quest_horror.rs2:275","trigger":"[oplocu,horror_lighthouse_cog_broken] quests/quest_horror/scripts/quest_horror.rs2:245","digest":"48f71bfc8a","confirmed":0},
+  "horrorlight/use_on_horror_lighthouse_cog_broken": {"from":[0,1,2,3,4,5,10],"act":{"k":"use","items":["tinderbox"],"on":{"loc":"horror_lighthouse_cog_broken"}},"say":[],"needs":{"other":["%horrortar >= 1"]},"does":{"sets":{"%horrorlight":"^true"}},"src":"quests/quest_horror/scripts/quest_horror.rs2:255","trigger":"[oplocu,horror_lighthouse_cog_broken] quests/quest_horror/scripts/quest_horror.rs2:245","digest":"2fb7fdbf67","confirmed":0}
+ },
+ "items": {
+  "horror_key": [{"from":[1,2,3,4,5,10],"act":{"k":"npc","npc":"gunnjorn","op":1,"opName":"Talk-to"},"say":[],"needs":{"free":1,"other":["%horroragilitykey = 0","%horrorlighthouseentrance = 0"]},"n":1,"src":"areas/area_barbarian_outpost/scripts/gunnjorn.rs2:25"},{"from":[1,2,3,4,5,10],"act":{"k":"npc","npc":"gunnjorn","op":1,"opName":"Talk-to"},"say":[],"needs":{"free":1,"other":["%horroragilitykey = 1","%horrorlighthouseentrance = 0","~obj_gettotal(horror_key) = 0"]},"n":1,"src":"areas/area_barbarian_outpost/scripts/gunnjorn.rs2:10"}]
+ },
+ "journal": {
+  "title": "Horror from the Deep",
+  "pages": [
+   {"stages":[0],"lines":["I can start this quest by speaking to Larrissa at the Lighthouse to the North of the Barbarian Outpost.","To complete this quest I need:","Level 35 agility","Level 13 or higher magic will be an advantage","I must also be able to defeat strong level 100 enemies"]},
+   {"stages":[1],"lines":["Larrissa is very worried about her boyfriend Jossik.","I need to repair the bridge leading to Rellekka."],"sometimes":[{"line":"I also need to use the key I got from Gunnjorn to enter the lighthouse.","shown":["%horroragilitykey = 1"]},{"line":"I also need to get the lighthouse key from her cousin","hidden":["%horroragilitykey = 1"]},{"line":"Gunnjorn.","hidden":["%horroragilitykey = 1"]}]},
+   {"stages":[2,3],"lines":["I repaired the bridge leading to Rellekka and got a key from Gunnjorn so I could enter the lighthouse."],"sometimes":[{"line":"I have fixed the lighthouse lens.","shown":["%horrorglass = 1"]},{"line":"I have re-tarred the lighthouse torch.","shown":["%horrortar = 1"]},{"line":"I have relit the lighthouse torch.","shown":["%horrorlight = 1"]},{"line":"Now I need to find some way of fixing the lighthouse lamp.","hidden":["%horrorlight = 1"]}]},
+   {"stages":[4],"lines":["I repaired the bridge leading to Rellekka and got a key from Gunnjorn so I could enter the lighthouse.","I managed to repair the lighthouse light with some molten glass, some swamp tar and a tinderbox.","I must search this place and find out what has happened to Larrissa's boyfriend Jossik!"]},
+   {"stages":[5],"lines":["I repaired the bridge leading to Rellekka and got a key from Gunnjorn so I could enter the lighthouse.","I managed to repair the lighthouse light with some molten glass, some swamp tar and a tinderbox.","I found Jossik in an underground cavern, behind a strange","wall where he had been attacked by some sea creatures.","I must defeat these sea monsters to save him!"]},
+   {"stages":[10],"lines":["I travelled to an isolated lighthouse north of the Barbarian","outpost, to find a Fremennik girl called Larrissa locked","outside, and worried about her boyfriend Jossik.","I recovered a spare key from Larrissa's cousin Gunnjorn and repaired the bridge to Rellekka with some planks.","After I entered the lighthouse, and repaired the lighting","mechanism, I discovered a strange wall that blocked the","entrance to an underground cavern, where Jossik was.","After I killed some strange sea monsters, I managed to","get Jossik out of the cavern and back to the lighthouse.","I found a strange casket on the dead body of the sea","monster, which Jossik said he could tell me about.","QUEST COMPLETE!"]}
+  ],
+  "alike": [[2,3]],
+  "src": "quests/quest_horror/scripts/horror_journal.rs2:1"
+ },
+ "notRead": [
+  {"what":"write","src":"quests/quest_horror/scripts/horror_girlfriend.rs2:75","text":"%horrorquest = ^horror_entered_lighthouse;","why":"no path of any trigger the reader walks writes it"}
+ ],
+ "names": {
+  "gunnjorn": "Gunnjorn",
+  "hammer": "Hammer",
+  "horror_broken_bridge_left_spot": "Broken bridge",
+  "horror_broken_bridge_right_spot": "Broken bridge",
+  "horror_casket": "Rusty casket",
+  "horror_dagannoth_jr4": "Dagannoth",
+  "horror_dagganoth_aira": "Dagannoth mother",
+  "horror_girlfriend_prequest": "Larrissa",
+  "horror_key": "Lighthouse key",
+  "horror_lighthouse_cog_broken": "Lighting mechanism",
+  "horror_lighthouse_doorway": "Doorway",
+  "molten_glass": "Molten glass",
+  "nails": "Nails",
+  "swamp_tar": "Swamp tar",
+  "tinderbox": "Tinderbox",
+  "woodplank": "Plank"
+ }
+}

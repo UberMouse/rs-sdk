@@ -1,0 +1,49 @@
+{
+ "id": "haunted",
+ "varp": "haunted",
+ "complete": 3,
+ "stages": {
+  "haunted_not_started": 0,
+  "haunted_started": 1,
+  "haunted_spoken_to_oddenstein": 2,
+  "haunted_complete": 3
+ },
+ "steps": {
+  "haunted_started/veronica": {"from":[0],"to":1,"act":{"k":"npc","npc":"veronica","op":1,"opName":"Talk-to"},"say":["Aha, sounds like a quest. I'll help."],"needs":{},"does":{},"src":"areas/area_draynor/scripts/veronica.rs2:16","trigger":"[opnpc1,veronica] areas/area_draynor/scripts/veronica.rs2:1","digest":"d0f0f7c8dc","confirmed":2,"npc":{"placed":true}},
+  "haunted_spoken_to_oddenstein/professor_oddenstein": {"from":[1],"to":2,"act":{"k":"npc","npc":"professor_oddenstein","op":1,"opName":"Talk-to"},"say":["I'm looking for a guy called Ernest.","I'm glad Veronica didn't actually get engaged to a chicken."],"or":{"1":["Change him back this instant!"]},"needs":{},"does":{},"src":"areas/area_draynor/scripts/professor_oddenstein.rs2:55","trigger":"[opnpc1,professor_oddenstein] areas/area_draynor/scripts/professor_oddenstein.rs2:1","digest":"90950e76f1","confirmed":1,"npc":{"placed":true}},
+  "haunted_complete/professor_oddenstein": {"from":[2],"to":3,"act":{"k":"npc","npc":"professor_oddenstein","op":1,"opName":"Talk-to"},"say":[],"needs":{"held":{"oil_can":1,"pressure_gauge":1,"rubber_tube":1}},"does":{"takes":{"pressure_gauge":1,"oil_can":1,"rubber_tube":1},"gives":{"coins":300}},"src":"areas/area_draynor/scripts/professor_oddenstein.rs2:77","trigger":"[opnpc1,professor_oddenstein] areas/area_draynor/scripts/professor_oddenstein.rs2:1","digest":"b0c1feb461","confirmed":2,"npc":{"placed":true}}
+ },
+ "flags": {
+  "haunted_manor_fountain_poisoned/use_on_hauntedfountain": {"from":[0,1,2,3],"act":{"k":"use","items":["poisoned_fish_food"],"on":{"loc":"hauntedfountain"}},"say":[],"needs":{},"does":{"takes":{"poisoned_fish_food":1},"sets":{"%haunted_manor_fountain_poisoned":"1"}},"src":"quests/quest_haunted/scripts/quest_haunted.rs2:93","trigger":"[oplocu,hauntedfountain] quests/quest_haunted/scripts/quest_haunted.rs2:81","digest":"673902b73d","confirmed":0}
+ },
+ "items": {
+  "poison": [{"from":[0,1,2,3],"act":{"k":"npc","npc":"clivet_hazeel_cultist","op":1,"opName":"Talk-to"},"say":["What do you mean?","So what would I have to do?","Ok, count me in."],"needs":{"reqs":["quest:hazeelcult>=2"],"other":["%hazeelcultquest <= 2"]},"n":1,"src":"quests/quest_hazeelcult/scripts/clivet.rs2:116"},{"from":[0,1,2,3],"act":{"k":"npc","npc":"clivet_hazeel_cultist","op":1,"opName":"Talk-to"},"say":["What do you mean?","So what would I have to do?","Ok, count me in."],"needs":{"reqs":["quest:hazeelcult>=3"],"other":["%hazeelcultquest <= 3"]},"n":1,"src":"quests/quest_hazeelcult/scripts/clivet.rs2:116"},{"from":[0,1,2,3],"act":{"k":"npc","npc":"clivet_hazeel_cultist","op":1,"opName":"Talk-to"},"say":[],"needs":{"lacks":{"held":["poison"]},"reqs":["quest:hazeelcult>=4"],"other":["%hazeelcult_side >= 1","%hazeelcultquest <= 4"]},"n":1,"src":"quests/quest_hazeelcult/scripts/clivet.rs2:35"}],
+  "poisoned_fish_food": [{"from":[0,1,2,3],"act":{"k":"use","items":["fish_food"],"on":{"obj":"poison"}},"say":[],"needs":{},"n":1,"takes":{"fish_food":1,"poison":1},"src":"quests/quest_haunted/scripts/quest_haunted.rs2:78"},{"from":[0,1,2,3],"act":{"k":"use","items":["poison"],"on":{"obj":"fish_food"}},"say":[],"needs":{},"n":1,"takes":{"fish_food":1,"poison":1},"src":"quests/quest_haunted/scripts/quest_haunted.rs2:78"}],
+  "pressure_gauge": [{"from":[0,1,2],"act":{"k":"loc","loc":"hauntedfountain","op":1,"opName":"Search"},"say":[],"needs":{"lacks":{"held":["pressure_gauge"]},"other":["%haunted_manor_fountain_poisoned = 1"]},"n":1,"src":"quests/quest_haunted/scripts/quest_haunted.rs2:60"}]
+ },
+ "journal": {
+  "title": "Ernest the Chicken",
+  "pages": [
+   {"stages":[0],"lines":["I can start this quest by speaking to Veronica who is outside Draynor Manor","There aren't any requirements for this quest"]},
+   {"stages":[1],"lines":["I have spoken to Veronica","I need to find Ernest","He went into Draynor Manor and hasn't returned"]},
+   {"stages":[2],"lines":["I have spoken to Veronica","I've spoken to Dr Oddenstein, and discovered Ernest is a","chicken","I need to bring Dr Oddenstein parts for his machine","1 Oil Can","1 Pressure Gauge","1 Rubber Tube"]},
+   {"stages":[3],"lines":["I have spoken to Veronica","I have collected all the parts for the machine","Dr Oddenstein thanked me for helping fix his machine","We turned Ernest back to normal and he rewarded me","QUEST COMPLETE!"]}
+  ],
+  "alike": [],
+  "src": "quests/quest_haunted/scripts/haunted_journal.rs2:1"
+ },
+ "notRead": [],
+ "names": {
+  "clivet_hazeel_cultist": "Clivet",
+  "coins": "Coins",
+  "fish_food": "Fish food",
+  "hauntedfountain": "Fountain",
+  "oil_can": "Oil can",
+  "poison": "Poison",
+  "poisoned_fish_food": "Poisoned fish food",
+  "pressure_gauge": "Pressure gauge",
+  "professor_oddenstein": "Professor Oddenstein",
+  "rubber_tube": "Rubber tube",
+  "veronica": "Veronica"
+ }
+}

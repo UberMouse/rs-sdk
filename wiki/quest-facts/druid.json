@@ -1,0 +1,52 @@
+{
+ "id": "druid",
+ "varp": "druidquest",
+ "complete": 4,
+ "stages": {
+  "druid_not_started": 0,
+  "druid_started": 1,
+  "druid_spoken_sanfew": 2,
+  "druid_given_ingredients": 3,
+  "druid_complete": 4
+ },
+ "steps": {
+  "druid_started/kaqemeex": {"from":[0],"to":1,"act":{"k":"npc","npc":"kaqemeex","op":1,"opName":"Talk-to"},"say":["I'm in search of a quest.","Ok, I will try and help."],"needs":{},"does":{},"src":"areas/area_taverly/scripts/kaqemeex.rs2:76","trigger":"[opnpc1,kaqemeex] areas/area_taverly/scripts/kaqemeex.rs2:1","digest":"d9cbd53fde","confirmed":4,"npc":{"placed":true}},
+  "druid_spoken_sanfew/sanfew": {"from":[1],"to":2,"act":{"k":"npc","npc":"sanfew","op":1,"opName":"Talk-to"},"say":["I've been sent to help purify the Varrock stone circle."],"needs":{"reqs":["quest:eadgar>=101"]},"does":{},"src":"areas/area_taverly/scripts/sanfew.rs2:40","trigger":"[opnpc1,sanfew] areas/area_taverly/scripts/sanfew.rs2:1","digest":"634c99acfa","confirmed":4,"npc":{"placed":true}},
+  "druid_spoken_sanfew/sanfew#2": {"from":[1],"to":2,"act":{"k":"npc","npc":"sanfew","op":1,"opName":"Talk-to"},"say":["I've been sent to help purify the Varrock stone circle."],"needs":{"other":["%eadgar_quest <= 9"]},"does":{},"src":"areas/area_taverly/scripts/sanfew.rs2:40","trigger":"[opnpc1,sanfew] areas/area_taverly/scripts/sanfew.rs2:1","digest":"2efc5cdf7f","confirmed":4,"npc":{"placed":true}},
+  "druid_given_ingredients/sanfew": {"from":[2],"to":3,"act":{"k":"npc","npc":"sanfew","op":1,"opName":"Talk-to"},"say":[],"needs":{"held":{"enchanted_bear_meat":1,"enchanted_beef":1,"enchanted_chicken":1,"enchanted_rat_meat":1}},"does":{"takes":{"enchanted_beef":1,"enchanted_rat_meat":1,"enchanted_bear_meat":1,"enchanted_chicken":1}},"src":"areas/area_taverly/scripts/sanfew.rs2:64","trigger":"[opnpc1,sanfew] areas/area_taverly/scripts/sanfew.rs2:1","digest":"5a0bf37828","confirmed":4,"npc":{"placed":true}},
+  "druid_complete/kaqemeex": {"from":[3],"to":4,"act":{"k":"npc","npc":"kaqemeex","op":1,"opName":"Talk-to"},"say":[],"needs":{},"does":{"xp":{"herblore":250}},"later":true,"src":"quests/quest_druid/scripts/quest_druid.rs2:2","trigger":"[opnpc1,kaqemeex] areas/area_taverly/scripts/kaqemeex.rs2:1","digest":"f4b8e0b350","confirmed":4,"npc":{"placed":true}}
+ },
+ "flags": {},
+ "items": {
+  "enchanted_bear_meat": [{"from":[2],"act":{"k":"use","items":["raw_bear_meat"],"on":{"loc":"cauldron_of_thunder"}},"say":[],"needs":{},"n":1,"takes":{"raw_bear_meat":1},"src":"quests/quest_druid/scripts/quest_druid.rs2:31"}],
+  "enchanted_beef": [{"from":[2],"act":{"k":"use","items":["raw_beef"],"on":{"loc":"cauldron_of_thunder"}},"say":[],"needs":{},"n":1,"takes":{"raw_beef":1},"src":"quests/quest_druid/scripts/quest_druid.rs2:27"}],
+  "enchanted_chicken": [{"from":[2],"act":{"k":"use","items":["raw_chicken"],"on":{"loc":"cauldron_of_thunder"}},"say":[],"needs":{},"n":1,"takes":{"raw_chicken":1},"src":"quests/quest_druid/scripts/quest_druid.rs2:35"}],
+  "enchanted_rat_meat": [{"from":[2],"act":{"k":"use","items":["raw_rat_meat"],"on":{"loc":"cauldron_of_thunder"}},"say":[],"needs":{},"n":1,"takes":{"raw_rat_meat":1},"src":"quests/quest_druid/scripts/quest_druid.rs2:23"}]
+ },
+ "journal": {
+  "title": "Druidic Ritual",
+  "pages": [
+   {"stages":[0],"lines":["I can start this quest by speaking to Kaqemeex who is at","the Druids Circle just North of Taverley"]},
+   {"stages":[1],"lines":["I told Kaqemeex I would help them prepare their ceremony.","I should speak to Sanfew in the village to the South"]},
+   {"stages":[2],"lines":["I told Kaqemeex I would help them prepare their ceremony.","Sanfew told me for the ritual they would need me to place","raw bear meat, raw chicken, raw rat meat and raw beef in","the Cauldron of Thunder in the dungeon South of Taverley"]},
+   {"stages":[3],"lines":["I told Kaqemeex I would help them prepare their ceremony.","The ceremony required various meats being placed in the","Cauldron of Thunder. I did this and gave them to Sanfew.","I should speak to Kaqemeex again and claim my reward"]},
+   {"stages":[4],"lines":["I told Kaqemeex I would help them prepare their ceremony.","The ceremony required various meats being placed in the","Cauldron of Thunder. I did this and gave them to Sanfew.","Kaqemeex then taught me the basics of the skill Herblore.","QUEST COMPLETE!"]}
+  ],
+  "alike": [],
+  "src": "quests/quest_druid/scripts/druid_journal.rs2:1"
+ },
+ "notRead": [],
+ "names": {
+  "cauldron_of_thunder": "Cauldron of Thunder",
+  "enchanted_bear_meat": "Enchanted bear",
+  "enchanted_beef": "Enchanted beef",
+  "enchanted_chicken": "Enchanted chicken",
+  "enchanted_rat_meat": "Enchanted rat",
+  "kaqemeex": "Kaqemeex",
+  "raw_bear_meat": "Raw bear meat",
+  "raw_beef": "Raw beef",
+  "raw_chicken": "Raw chicken",
+  "raw_rat_meat": "Raw rat meat",
+  "sanfew": "Sanfew"
+ }
+}

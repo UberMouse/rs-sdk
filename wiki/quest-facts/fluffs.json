@@ -1,0 +1,60 @@
+{
+ "id": "fluffs",
+ "varp": "fluffs",
+ "complete": 6,
+ "stages": {
+  "fluffs_not_started": 0,
+  "fluffs_started": 1,
+  "fluffs_paid_boy": 2,
+  "fluffs_gave_milk": 3,
+  "fluffs_gave_sardine": 4,
+  "fluffs_rescued": 5,
+  "fluffs_complete": 6
+ },
+ "steps": {
+  "fluffs_started/gertrude": {"from":[0],"to":1,"act":{"k":"npc","npc":"gertrude","op":1,"opName":"Talk-to"},"say":["Well, I suppose I could."],"needs":{},"does":{},"src":"areas/area_varrock/scripts/gertrude.rs2:109","trigger":"[opnpc1,gertrude] areas/area_varrock/scripts/gertrude.rs2:2","digest":"b276a55819","confirmed":0,"npc":{"placed":true}},
+  "fluffs_paid_boy/shilop": {"from":[1],"to":2,"act":{"k":"npc","npc":"shilop","op":1,"opName":"Talk-to"},"say":["What will make you tell me?","Okay then, I'll pay."],"needs":{"held":{"coins":100},"other":[".npc_find(npc_coord, wilough, 3, ^vis_lineofsight) = true"]},"does":{"takes":{"coins":100}},"src":"quests/quest_fluffs/scripts/quest_fluffs.rs2:113","trigger":"[opnpc1,shilop] areas/area_varrock/scripts/shilop.rs2:1","digest":"f1cc76c7ac","confirmed":0,"npc":{"placed":true}},
+  "fluffs_paid_boy/wilough": {"from":[1],"to":2,"act":{"k":"npc","npc":"wilough","op":1,"opName":"Talk-to"},"say":["What will make you tell me?","Okay then, I'll pay."],"needs":{"held":{"coins":100},"lacks":{"held":["trail_clue_hard_riddle016"]},"other":[".npc_find(npc_coord, shilop, 3, ^vis_lineofsight) = true"]},"does":{"takes":{"coins":100}},"src":"quests/quest_fluffs/scripts/quest_fluffs.rs2:113","trigger":"[opnpc1,wilough] areas/area_varrock/scripts/wilough.rs2:1","digest":"02f624b5e5","confirmed":0,"npc":{"placed":true}},
+  "fluffs_gave_milk/use_on_gertrudescat": {"from":[2],"to":3,"act":{"k":"use","items":["bucket_milk"],"on":{"npc":"gertrudescat"}},"say":[],"needs":{},"does":{"takes":{"bucket_milk":1},"gives":{"bucket_empty":1}},"src":"quests/quest_fluffs/scripts/quest_fluffs.rs2:210","trigger":"[opnpcu,gertrudescat] quests/quest_fluffs/scripts/quest_fluffs.rs2:195","digest":"117cfb83e4","confirmed":0,"npc":{"placed":true}},
+  "fluffs_gave_sardine/use_on_gertrudescat": {"from":[3],"to":4,"act":{"k":"use","items":["seasoned_sardine"],"on":{"npc":"gertrudescat"}},"say":[],"needs":{},"does":{"takes":{"seasoned_sardine":1}},"chance":true,"src":"quests/quest_fluffs/scripts/quest_fluffs.rs2:220","trigger":"[opnpcu,gertrudescat] quests/quest_fluffs/scripts/quest_fluffs.rs2:195","digest":"60fc03670d","confirmed":0,"ways":7,"npc":{"placed":true}},
+  "fluffs_rescued/use_on_gertrudescat": {"from":[4],"to":5,"act":{"k":"use","items":["gertrudekittens"],"on":{"npc":"gertrudescat"}},"say":[],"needs":{},"does":{"takes":{"gertrudekittens":1}},"src":"quests/quest_fluffs/scripts/quest_fluffs.rs2:246","trigger":"[opnpcu,gertrudescat] quests/quest_fluffs/scripts/quest_fluffs.rs2:195","digest":"7622dc3928","confirmed":0,"npc":{"placed":true}},
+  "fluffs_complete/gertrude": {"from":[5],"to":6,"act":{"k":"npc","npc":"gertrude","op":1,"opName":"Talk-to"},"say":[],"needs":{},"does":{"gives":{"chocolate_cake":1,"stew":1},"sets":{"%qp":"%qp + ^fluffs_questpoints"},"xp":{"cooking":1525}},"src":"areas/area_varrock/scripts/gertrude.rs2:53","trigger":"[opnpc1,gertrude] areas/area_varrock/scripts/gertrude.rs2:2","digest":"7c36ba5b2c","confirmed":0,"ways":134,"npc":{"placed":true}}
+ },
+ "flags": {},
+ "items": {
+  "gertrudekittens": [{"from":[4],"act":{"k":"npc","npc":"kittens_mew","op":1,"opName":"Search"},"say":[],"needs":{"lacks":{"held":["gertrudekittens"]},"other":["inv_total(bank, gertrudekittens) = 0","npc_coord = %fluffs_crate"]},"n":1,"src":"quests/quest_fluffs/scripts/quest_fluffs.rs2:276"}],
+  "seasoned_sardine": [{"from":[0,1,2,3,4,5,6],"act":{"k":"use","items":["raw_sardine"],"on":{"obj":"doogleleaves"}},"say":[],"needs":{},"n":1,"takes":{"doogleleaves":1,"raw_sardine":1},"src":"quests/quest_fluffs/scripts/quest_fluffs.rs2:143"},{"from":[0,1,2,3,4,5,6],"act":{"k":"use","items":["doogleleaves"],"on":{"obj":"raw_sardine"}},"say":[],"needs":{},"n":1,"takes":{"raw_sardine":1,"doogleleaves":1},"src":"quests/quest_fluffs/scripts/quest_fluffs.rs2:158"}]
+ },
+ "journal": {
+  "title": "Gertrude's Cat",
+  "pages": [
+   {"stages":[0],"lines":["I can start this quest by talking to Gertrude. She can be found in a house south of the road leading","west out of Varrock."]},
+   {"stages":[1],"lines":["I accepted the challenge of finding Gertrude's lost cat.","I need to speak to Shilop and Wilough at the marketplace."]},
+   {"stages":[2],"lines":["I accepted the challenge of finding Gertrude's lost cat.","I spoke to Shilop, Gertrude's Son.","I need to go to their play area and find the lost cat and return it to Gertrude."]},
+   {"stages":[3],"lines":["I accepted the challenge of finding Gertrude's lost cat.","I spoke to Shilop, Gertrude's Son.","I found the lost cat but it won't come back.","I still need to get her to follow me home."]},
+   {"stages":[4],"lines":["I accepted the challenge of finding Gertrude's lost cat.","I spoke to Shilop, Gertrude's Son.","I found the lost cat but it won't come back.","I gave the cat milk and sardines.","I still need to get her to follow me home."]},
+   {"stages":[5],"lines":["I accepted the challenge of finding Gertrude's lost cat.","I spoke to Shilop, Gertrude's Son.","The cat didn't follow me back.","I gave the cat milk and sardines.","I gave Fluffs her kitten back.","She ran off home."]},
+   {"stages":[6],"lines":["I helped Gertrude to find her lost cat,","I fed it and returned her missing kitten,","Gertrude gave me my very own pet for a reward.","QUEST COMPLETE!"]}
+  ],
+  "alike": [],
+  "src": "quests/quest_fluffs/scripts/fluffs_journal.rs2:1"
+ },
+ "notRead": [],
+ "names": {
+  "bucket_empty": "Bucket",
+  "bucket_milk": "Bucket of milk",
+  "chocolate_cake": "Chocolate cake",
+  "coins": "Coins",
+  "doogleleaves": "Doogle leaves",
+  "gertrude": "Gertrude",
+  "gertrudekittens": "Fluffs' kitten",
+  "gertrudescat": "Gertrudes cat",
+  "kittens_mew": "Crate",
+  "raw_sardine": "Raw sardine",
+  "seasoned_sardine": "Seasoned sardine",
+  "shilop": "Shilop",
+  "stew": "Stew",
+  "trail_clue_hard_riddle016": "Clue scroll",
+  "wilough": "Wilough"
+ }
+}

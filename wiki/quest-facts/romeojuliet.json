@@ -1,0 +1,56 @@
+{
+ "id": "romeojuliet",
+ "varp": "rjquest",
+ "complete": 100,
+ "stages": {
+  "romeojuliet_not_started": 0,
+  "romeojuliet_spoken_romeo": 10,
+  "romeojuliet_spoken_juliet": 20,
+  "romeojuliet_passed_message": 30,
+  "romeojuliet_spoken_father": 40,
+  "romeojuliet_spoken_apothecary": 50,
+  "romeojuliet_juliet_crypt": 60,
+  "romeojuliet_complete": 100
+ },
+ "steps": {
+  "romeojuliet_spoken_romeo/romeo": {"from":[0],"to":10,"act":{"k":"npc","npc":"romeo","op":1,"opName":"Talk-to"},"say":["Can I help find her for you?"],"needs":{},"does":{},"src":"areas/area_varrock/scripts/romeo.rs2:43","trigger":"[opnpc1,romeo] areas/area_varrock/scripts/romeo.rs2:1","digest":"17555e61af","confirmed":0,"npc":{"placed":true}},
+  "romeojuliet_spoken_juliet/juliet": {"from":[0],"to":20,"act":{"k":"npc","npc":"juliet","op":1,"opName":"Talk-to"},"say":["I guess I could find him."],"needs":{},"does":{"gives":{"julietmessage":1}},"src":"areas/area_varrock/scripts/juliet.rs2:63","trigger":"[opnpc1,juliet] areas/area_varrock/scripts/juliet.rs2:1","digest":"2abbe73de3","confirmed":2,"npc":{"placed":true}},
+  "romeojuliet_spoken_juliet/juliet#2": {"from":[10],"to":20,"act":{"k":"npc","npc":"juliet","op":1,"opName":"Talk-to"},"say":[],"needs":{},"does":{"gives":{"julietmessage":1}},"src":"areas/area_varrock/scripts/juliet.rs2:63","trigger":"[opnpc1,juliet] areas/area_varrock/scripts/juliet.rs2:1","digest":"c9115497bb","confirmed":0,"npc":{"placed":true}},
+  "romeojuliet_passed_message/romeo": {"from":[20],"to":30,"act":{"k":"npc","npc":"romeo","op":1,"opName":"Talk-to"},"say":[],"needs":{},"does":{"takes":{"julietmessage":1}},"src":"areas/area_varrock/scripts/romeo.rs2:58","trigger":"[opnpc1,romeo] areas/area_varrock/scripts/romeo.rs2:1","digest":"2dfa3abdf3","confirmed":2,"npc":{"placed":true}},
+  "romeojuliet_spoken_father/father_lawrence": {"from":[30],"to":40,"act":{"k":"npc","npc":"father_lawrence","op":1,"opName":"Talk-to"},"say":[],"needs":{},"does":{},"src":"areas/area_varrock/scripts/father_lawrence.rs2:62","trigger":"[opnpc1,father_lawrence] areas/area_varrock/scripts/father_lawrence.rs2:1","digest":"f9e9cbafaa","confirmed":2,"npc":{"placed":true}},
+  "romeojuliet_spoken_apothecary/apothecary": {"from":[40],"to":50,"act":{"k":"npc","npc":"apothecary","op":1,"opName":"Talk-to"},"say":[],"needs":{},"does":{},"src":"areas/area_varrock/scripts/apothecary.rs2:81","trigger":"[opnpc1,apothecary] areas/area_varrock/scripts/apothecary.rs2:1","digest":"a669a5f46c","confirmed":2,"npc":{"placed":true}},
+  "romeojuliet_juliet_crypt/juliet": {"from":[50],"to":60,"act":{"k":"npc","npc":"juliet","op":1,"opName":"Talk-to"},"say":[],"needs":{"held":{"cadava":1}},"does":{"takes":{"cadava":1}},"src":"areas/area_varrock/scripts/juliet.rs2:99","trigger":"[opnpc1,juliet] areas/area_varrock/scripts/juliet.rs2:1","digest":"af72bdd4f3","confirmed":2,"npc":{"placed":true}},
+  "romeojuliet_complete/romeo": {"from":[60],"to":100,"act":{"k":"npc","npc":"romeo","op":1,"opName":"Talk-to"},"say":[],"needs":{},"does":{},"later":true,"src":"quests/quest_romeojuliet/scripts/quest_romeojuliet.rs2:2","trigger":"[opnpc1,romeo] areas/area_varrock/scripts/romeo.rs2:1","digest":"1dbfb5fb49","confirmed":2,"npc":{"placed":true}}
+ },
+ "flags": {},
+ "items": {
+  "cadava": [{"from":[50],"act":{"k":"npc","npc":"apothecary","op":1,"opName":"Talk-to"},"say":[],"needs":{"held":{"cadavaberries":1},"lacks":{"held":["cadava"]}},"n":1,"takes":{"cadavaberries":1},"src":"areas/area_varrock/scripts/apothecary.rs2:66"}],
+  "cadavaberries": [{"from":[0,10,20,30,40,50,60,100],"act":{"k":"kill","npc":"imp"},"say":[],"needs":{},"n":1,"ground":{},"src":"drop tables/scripts/imp.rs2:67"}]
+ },
+ "journal": {
+  "title": "Romeo & Juliet",
+  "pages": [
+   {"stages":[0],"lines":["I can start this quest by talking to Romeo in Varrock Square."]},
+   {"stages":[10],"lines":["I have agreed to find Juliet for Romeo and tell her how he","feels. For some reason he can't just do this himself.","I should go and speak to Juliet. I can find her west of Varrock."]},
+   {"stages":[20],"lines":["I have agreed to find Juliet for Romeo and tell her how he","feels. For some reason he can't just do this himself.","I found Juliet on the Western edge of Varrock, and told her about Romeo. She gave me a message to take back.","I should take the message from Juliet to Romeo."]},
+   {"stages":[30],"lines":["I have agreed to find Juliet for Romeo and tell her how he","feels. For some reason he can't just do this himself.","I found Juliet on the Western edge of Varrock, and told her about Romeo. She gave me a message to take back.","I delivered the message to Romeo, and he was sad to hear","that Juliet's father opposed their marriage. However, he","said that Father Lawrence might be able to overcome this.","I should find Father Lawrence and see how we can help"]},
+   {"stages":[40],"lines":["I have agreed to find Juliet for Romeo and tell her how he","feels. For some reason he can't just do this himself.","I found Juliet on the Western edge of Varrock, and told her about Romeo. She gave me a message to take back.","I delivered the message to Romeo, and he was sad to hear","that Juliet's father opposed their marriage. However, he","said that Father Lawrence might be able to overcome this.","I found Father Lawrence and he suggested the use of a","potion to fool Juliet's father that she is dead so that","Romeo and Juliet can be together in peace.","I need to find the Apothecary to make a cadava potion."]},
+   {"stages":[50],"lines":["I have agreed to find Juliet for Romeo and tell her how he","feels. For some reason he can't just do this himself.","I found Juliet on the Western edge of Varrock, and told her about Romeo. She gave me a message to take back.","I delivered the message to Romeo, and he was sad to hear","that Juliet's father opposed their marriage. However, he","said that Father Lawrence might be able to overcome this.","I found Father Lawrence and he suggested the use of a","potion to fool Juliet's father that she is dead so that","Romeo and Juliet can be together in peace.","I went to the Apothecary regarding making this cadava","potion, and he told me to bring him some cadava berries."],"sometimes":[{"line":"I should take this cadava potion to Juliet.","shown":["inv_total(inv, cadava) >= 1"],"hidden":["inv_total(inv, cadava) = 0"]},{"line":"I should take these cadava berries to the Apothecary.","shown":["inv_total(inv, cadava) = 0","inv_total(inv, cadavaberries) >= 1"]},{"line":"I will have to find some cadava berries.","shown":["inv_total(inv, cadava) = 0","inv_total(inv, cadavaberries) = 0"]}]},
+   {"stages":[60],"lines":["I have agreed to find Juliet for Romeo and tell her how he","feels. For some reason he can't just do this himself.","I found Juliet on the Western edge of Varrock, and told her about Romeo. She gave me a message to take back.","I delivered the message to Romeo, and he was sad to hear","that Juliet's father opposed their marriage. However, he","said that Father Lawrence might be able to overcome this.","I found Father Lawrence and he suggested the use of a","potion to fool Juliet's father that she is dead so that","Romeo and Juliet can be together in peace.","I went to the Apothecary regarding making this cadava","potion, and he told me to bring him some cadava berries.","After the Apothecary made me the potion, I delivered it to","Juliet. She asked me to tell Romeo the plan.","I have to find Romeo and tell him what's happened."]},
+   {"stages":[100],"lines":["I have agreed to find Juliet for Romeo and tell her how he","feels. For some reason he can't just do this himself.","I found Juliet on the Western edge of Varrock, and told her about Romeo. She gave me a message to take back.","I delivered the message to Romeo, and he was sad to hear","that Juliet's father opposed their marriage. However, he","said that Father Lawrence might be able to overcome this.","I found Father Lawrence and he suggested the use of a","potion to fool Juliet's father that she is dead so that","Romeo and Juliet can be together in peace.","I went to the Apothecary regarding making this cadava","potion, and he told me to bring him some cadava berries.","After the Apothecary made me the potion, I delivered it to","Juliet. She asked me to tell Romeo the plan.","I told Romeo what was going to happen, but I'm not exactly","sure he understood what was happening. Ah well, I was","rewarded for all of my help regardless.","QUEST COMPLETE!"]}
+  ],
+  "alike": [],
+  "src": "quests/quest_romeojuliet/scripts/romeojuliet_journal.rs2:1"
+ },
+ "notRead": [],
+ "names": {
+  "apothecary": "Apothecary",
+  "cadava": "Cadava potion",
+  "cadavaberries": "Cadava berries",
+  "father_lawrence": "Father Lawrence",
+  "imp": "Imp",
+  "juliet": "Juliet",
+  "julietmessage": "Message",
+  "romeo": "Romeo"
+ }
+}

@@ -20,7 +20,13 @@ import type { World } from './types';
 import { cmp } from './util';
 
 /** The folders renderWorld owns outright: a file in them that it did not render is stale. */
-export const GENERATED_DIRS: readonly string[] = ['wiki/places', 'wiki/resources', 'wiki/services', 'wiki/training'];
+export const GENERATED_DIRS: readonly string[] = [
+    'wiki/places',
+    'wiki/resources',
+    'wiki/services',
+    'wiki/training',
+    'wiki/quest-facts',
+];
 
 /** The folders of the npc, shop and item generators (wiki/generate-*.ts), which name their own stale pages. */
 export const PAGE_DIRS: readonly string[] = ['wiki/items', 'wiki/npcs', 'wiki/shops'];

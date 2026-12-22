@@ -1,0 +1,41 @@
+{
+ "id": "hetty",
+ "varp": "hetty",
+ "complete": 3,
+ "stages": {
+  "hetty_not_started": 0,
+  "hetty_started": 1,
+  "hetty_objects_given": 2,
+  "hetty_complete": 3
+ },
+ "steps": {
+  "hetty_started/hetty": {"from":[0],"to":1,"act":{"k":"npc","npc":"hetty","op":1,"opName":"Talk-to"},"say":["I am in search of a quest.","Yes help me become one with my darker side."],"needs":{},"does":{},"src":"areas/area_rimmington/scripts/hetty.rs2:80","trigger":"[opnpc1,hetty] areas/area_rimmington/scripts/hetty.rs2:1","digest":"1d633bf447","confirmed":1,"npc":{"placed":true}},
+  "hetty_objects_given/hetty": {"from":[1],"to":2,"act":{"k":"npc","npc":"hetty","op":1,"opName":"Talk-to"},"say":[],"needs":{"held":{"burnt_meat":1,"eye_of_newt":1,"onion":1,"rats_tail":1}},"does":{"takes":{"burnt_meat":1,"rats_tail":1,"eye_of_newt":1,"onion":1}},"src":"areas/area_rimmington/scripts/hetty.rs2:24","trigger":"[opnpc1,hetty] areas/area_rimmington/scripts/hetty.rs2:1","digest":"83626278a4","confirmed":0,"npc":{"placed":true}},
+  "hetty_complete/hettycauldron": {"from":[2],"to":3,"act":{"k":"loc","loc":"hettycauldron","op":1,"opName":"Drink From"},"say":[],"needs":{},"does":{"xp":{"magic":325}},"later":true,"src":"quests/quest_hetty/scripts/quest_hetty.rs2:10","trigger":"[oploc1,hettycauldron] quests/quest_hetty/scripts/quest_hetty.rs2:1","digest":"cf45e03384","confirmed":0}
+ },
+ "flags": {},
+ "items": {
+  "rats_tail": [{"from":[1,2],"act":{"k":"kill","npc":"rat"},"say":[],"needs":{"lacks":{"held":["rats_tail"]},"other":["inv_total(bank, rats_tail) < 1"]},"n":1,"ground":{},"src":"drop tables/scripts/rat.rs2:11"}]
+ },
+ "journal": {
+  "title": "Witch's Potion",
+  "pages": [
+   {"stages":[0],"lines":["I can start this quest by speaking to Hetty in her house in Rimmington, West of Port Sarim"]},
+   {"stages":[1],"lines":["I spoke to Hetty in her house at Rimmington. Hetty told me","she could increase my magic power if I can bring her","certain ingredients for a potion.","Hetty needs me to bring her the following:"],"sometimes":[{"line":"I have an onion with me","shown":["inv_total(inv, onion) >= 1"],"hidden":["inv_total(inv, onion) = 0"]},{"line":"I have a rat's tail with me","shown":["inv_total(inv, rats_tail) >= 1"],"hidden":["inv_total(inv, rats_tail) = 0"]},{"line":"I have a piece of burnt meat with me","shown":["inv_total(inv, burnt_meat) >= 1"],"hidden":["inv_total(inv, burnt_meat) = 0"]},{"line":"I have an eye of newt with me","shown":["inv_total(inv, eye_of_newt) >= 1"],"hidden":["inv_total(inv, eye_of_newt) = 0"]},{"line":"An eye of newt","shown":["inv_total(inv, eye_of_newt) = 0"],"hidden":["inv_total(inv, eye_of_newt) >= 1"]},{"line":"A piece of burnt meat","shown":["inv_total(inv, burnt_meat) = 0"],"hidden":["inv_total(inv, burnt_meat) >= 1"]},{"line":"A rat's tail","shown":["inv_total(inv, rats_tail) = 0"],"hidden":["inv_total(inv, rats_tail) >= 1"]},{"line":"An onion","shown":["inv_total(inv, onion) = 0"],"hidden":["inv_total(inv, onion) >= 1"]}]},
+   {"stages":[2],"lines":["I brought her an onion, a rat's tail, a piece of burnt meat","and an eye of newt which she used to make a potion.","I should drink from the cauldron and improve my magic!"]},
+   {"stages":[3],"lines":["I brought her an onion, a rat's tail, a piece of burnt meat","and an eye of newt which she used to make a potion.","I drank from the cauldron and my magic power increased!","QUEST COMPLETE!"]}
+  ],
+  "alike": [],
+  "src": "quests/quest_hetty/scripts/hetty_journal.rs2:1"
+ },
+ "notRead": [],
+ "names": {
+  "burnt_meat": "Burnt meat",
+  "eye_of_newt": "Eye of newt",
+  "hetty": "Hetty",
+  "hettycauldron": "Cauldron",
+  "onion": "Onion",
+  "rat": "Rat",
+  "rats_tail": "Rat's tail"
+ }
+}

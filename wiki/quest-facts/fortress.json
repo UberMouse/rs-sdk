@@ -1,0 +1,41 @@
+{
+ "id": "fortress",
+ "varp": "spy",
+ "complete": 4,
+ "stages": {
+  "stage_0": 0,
+  "stage_1": 1,
+  "stage_2": 2,
+  "stage_3": 3,
+  "blackknight_complete": 4
+ },
+ "steps": {
+  "stage_1/sir_amik_varze": {"from":[0],"to":1,"act":{"k":"npc","npc":"sir_amik_varze","op":1,"opName":"Talk-to"},"say":["I seek a quest!","I laugh in the face of danger!"],"needs":{"reqs":["questpoints:12"]},"does":{},"src":"quests/quest_blackknight/scripts/quest_blackknight.rs2:149","trigger":"[opnpc1,sir_amik_varze] areas/area_falador/scripts/sir_amik_varze.rs2:1","digest":"e0ba96203e","confirmed":0,"npc":{"placed":true}},
+  "stage_2/witchgrill": {"from":[1],"to":2,"act":{"k":"loc","loc":"witchgrill","op":1,"opName":"Listen-at"},"say":[],"needs":{},"does":{},"src":"quests/quest_blackknight/scripts/quest_blackknight.rs2:149","trigger":"[oploc1,witchgrill] quests/quest_blackknight/scripts/quest_blackknight.rs2:132","digest":"609e75bb4d","confirmed":0},
+  "stage_3/use_on_blackknighthole": {"from":[2],"to":3,"act":{"k":"use","items":["cabbage"],"on":{"loc":"blackknighthole"}},"say":[],"needs":{},"does":{"takes":{"cabbage":1}},"src":"quests/quest_blackknight/scripts/quest_blackknight.rs2:149","trigger":"[oplocu,blackknighthole] quests/quest_blackknight/scripts/quest_blackknight.rs2:91","digest":"8cd1207065","confirmed":0},
+  "blackknight_complete/queue_black_knights_fortress_quest_complete": {"from":[0,1,2,3],"to":4,"act":{"k":"event","trigger":"[queue,black_knights_fortress_quest_complete]"},"say":[],"needs":{},"does":{"gives":{"coins":2500}},"src":"quests/quest_blackknight/scripts/quest_blackknight.rs2:153","trigger":"[queue,black_knights_fortress_quest_complete] quests/quest_blackknight/scripts/quest_blackknight.rs2:152","digest":"9939684ce8","confirmed":0},
+  "blackknight_complete/sir_amik_varze": {"from":[3],"to":4,"act":{"k":"npc","npc":"sir_amik_varze","op":1,"opName":"Talk-to"},"say":[],"needs":{},"does":{"gives":{"coins":2500}},"src":"quests/quest_blackknight/scripts/quest_blackknight.rs2:149","trigger":"[opnpc1,sir_amik_varze] areas/area_falador/scripts/sir_amik_varze.rs2:1","digest":"500055ba82","confirmed":0,"npc":{"placed":true}}
+ },
+ "flags": {},
+ "items": {},
+ "journal": {
+  "title": "Black Knight's Fortress",
+  "pages": [
+   {"stages":[0],"lines":["I can start this quest at the White Knight's Castle in","Falador by speaking to Sir Amik Varze","I must be able to kill Level 33 Knights and I must have a","total of at least 12 Quest Points"]},
+   {"stages":[1],"lines":["Sir Amik Varze asked me to investigate the Black","Knight's Fortress which is located on Ice Mountain."]},
+   {"stages":[2],"lines":["Sir Amik Varze asked me to investigate the Black Knight's","Fortress. I sneaked inside disguised as a Guard.","I eavesdropped on a Witch and the Black Knight Captain","and discovered that their invincibility potion can be","destroyed with a normal cabbage."]},
+   {"stages":[3],"lines":["Sir Amik Varze asked me to investigate the Black Knight's","Fortress. I sneaked inside disguised as a Guard.","I eavesdropped on a Witch and the Black Knight Captain","and discovered that their invincibility potion can be","destroyed with a normal cabbage.","Now that I have sabotaged the witch's potion, I can claim my","reward from Sir Amik Varze in the White Knight's Castle"]},
+   {"stages":[4],"lines":["Sir Amik Varze asked me to investigate the Black Knight's","Fortress. I sneaked inside disguised as a Guard.","I eavesdropped on a Witch and the Black Knight Captain","and discovered that their invincibility potion can be","destroyed with a normal cabbage.","I found a cabbage, and used it to destroy the potion, then","claimed my reward for a job well done.","QUEST COMPLETE!","Reward:","3 Quest Points","2500gp"]}
+  ],
+  "alike": [],
+  "src": "quests/quest_blackknight/scripts/blackknight_journal.rs2:1"
+ },
+ "notRead": [],
+ "names": {
+  "blackknighthole": "Hole",
+  "cabbage": "Cabbage",
+  "coins": "Coins",
+  "sir_amik_varze": "Sir Amik Varze",
+  "witchgrill": "Grill"
+ }
+}

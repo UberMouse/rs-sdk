@@ -44,6 +44,7 @@ import { contentHash } from './content-hash';
 import { joinUse, questFacts, type QuestFacts } from './requirements';
 import { formatDistance, nearestSinks, priceCrossings, SINKS, type DistanceReport } from './distance';
 import { METHODS } from './methods';
+import { questFactFiles } from './quest-facts/build';
 import { methodModel, resolveMethods, toWorldMethod, type MethodModel } from './model/method';
 import { legFinder } from './model/legs';
 import { ROOT, WORLD_JSON } from './paths';
@@ -1800,10 +1801,11 @@ if (import.meta.main) {
     const npcs = npcPages(world);
     const shops = shopPages(world, npcs.files);
     const items = itemPages(world, new Map([...npcs.files, ...shops.files]));
-    const files = new Map([...worldFiles, ...npcs.files, ...shops.files, ...items.files]);
+    const facts = questFactFiles(world);
+    const files = new Map([...worldFiles, ...npcs.files, ...shops.files, ...items.files, ...facts]);
     const removals = [...npcs.stale, ...shops.stale, ...items.stale];
     // Every world file but world.json is a page, the README included.
-    const generated = `world.json, ${worldFiles.size - 1} world pages (README.md among them) and ${files.size - worldFiles.size} npc, shop and item pages`;
+    const generated = `world.json, ${worldFiles.size - 1} world pages (README.md among them), ${files.size - worldFiles.size - facts.size} npc, shop and item pages and ${facts.size} quest-facts files`;
     if (process.argv.includes('--check')) {
         const stale = drift(files, ROOT, removals);
         if (stale.length) {

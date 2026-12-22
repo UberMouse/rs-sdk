@@ -1,0 +1,57 @@
+{
+ "id": "ball",
+ "varp": "ballquest",
+ "complete": 7,
+ "stages": {
+  "ball_not_started": 0,
+  "ball_started": 1,
+  "ball_found_magnet": 2,
+  "ball_unlocked_mousedoor": 3,
+  "ball_read_diary_after_door": 5,
+  "ball_defeated_experiment": 6,
+  "ball_complete": 7
+ },
+ "steps": {
+  "ball_started/ballboy": {"from":[0],"to":1,"act":{"k":"npc","npc":"ballboy","op":1,"opName":"Talk-to"},"say":["What's the matter?","Ok, I'll see what I can do."],"needs":{},"does":{},"src":"areas/area_taverly/scripts/boy.rs2:12","trigger":"[opnpc1,ballboy] areas/area_taverly/scripts/boy.rs2:1","digest":"deb1f8319b","confirmed":0,"npc":{"placed":true}},
+  "ball_started/ai_timer_nora_t_hagg": {"from":[3],"to":1,"act":{"k":"event","trigger":"[ai_timer,nora_t_hagg]"},"say":[],"needs":{"other":["(coordz(coord) - coordz(npc_coord)) < 0","(coordz(coord) - coordz(npc_coord)) > 0 = false","huntnext = true","lineofsight(npc_coord, coord) = true","loc_find(movecoord(coord, 0, 0, 1), hedge) = false"]},"does":{"takes":{"witches_shedkey":2147483647,"ball":2147483647},"lands":{"level":0,"x":2929,"z":3456}},"repeats":true,"src":"quests/quest_ball/scripts/witch.rs2:25","trigger":"[ai_timer,nora_t_hagg] quests/quest_ball/scripts/witch.rs2:1","digest":"75bc62380c","confirmed":0},
+  "ball_started/ai_timer_nora_t_hagg#2": {"from":[3],"to":1,"act":{"k":"event","trigger":"[ai_timer,nora_t_hagg]"},"say":[],"needs":{"other":["(coordz(coord) - coordz(npc_coord)) > 0","huntnext = true","lineofsight(npc_coord, coord) = true","loc_find(movecoord(coord, 0, 0, -1), hedge) = false","loc_find(movecoord(coord, 0, 0, -1), hedgecorner) = false"]},"does":{"takes":{"witches_shedkey":2147483647,"ball":2147483647},"lands":{"level":0,"x":2929,"z":3456}},"repeats":true,"src":"quests/quest_ball/scripts/witch.rs2:25","trigger":"[ai_timer,nora_t_hagg] quests/quest_ball/scripts/witch.rs2:1","digest":"99be71c11f","confirmed":0},
+  "ball_started/ai_timer_nora_t_hagg#3": {"from":[3],"to":1,"act":{"k":"event","trigger":"[ai_timer,nora_t_hagg]"},"say":[],"needs":{"other":["(coordz(coord) - coordz(npc_coord)) < 0","(coordz(coord) - coordz(npc_coord)) > 0","huntnext = true","lineofsight(npc_coord, coord) = true","loc_find(movecoord(coord, 0, 0, -1), hedge) = true","loc_find(movecoord(coord, 0, 0, 1), hedge) = false"]},"does":{"takes":{"witches_shedkey":2147483647,"ball":2147483647},"lands":{"level":0,"x":2929,"z":3456}},"repeats":true,"src":"quests/quest_ball/scripts/witch.rs2:25","trigger":"[ai_timer,nora_t_hagg] quests/quest_ball/scripts/witch.rs2:1","digest":"33f83089d2","confirmed":0},
+  "ball_started/ai_timer_nora_t_hagg#4": {"from":[3],"to":1,"act":{"k":"event","trigger":"[ai_timer,nora_t_hagg]"},"say":[],"needs":{"other":["(coordz(coord) - coordz(npc_coord)) < 0","(coordz(coord) - coordz(npc_coord)) > 0","huntnext = true","lineofsight(npc_coord, coord) = true","loc_find(movecoord(coord, 0, 0, -1), hedge) = false","loc_find(movecoord(coord, 0, 0, -1), hedgecorner) = true","loc_find(movecoord(coord, 0, 0, 1), hedge) = false"]},"does":{"takes":{"witches_shedkey":2147483647,"ball":2147483647},"lands":{"level":0,"x":2929,"z":3456}},"repeats":true,"src":"quests/quest_ball/scripts/witch.rs2:25","trigger":"[ai_timer,nora_t_hagg] quests/quest_ball/scripts/witch.rs2:1","digest":"a725721c55","confirmed":0},
+  "ball_found_magnet/magnetcbopen": {"from":[1],"to":2,"act":{"k":"loc","loc":"magnetcbopen","op":1,"opName":"Search"},"say":[],"needs":{"other":["~obj_gettotal(magnet) > 0 = false"]},"does":{"gives":{"magnet":1}},"src":"quests/quest_ball/scripts/quest_ball.rs2:73","trigger":"[oploc1,magnetcbopen] quests/quest_ball/scripts/quest_ball.rs2:65","digest":"583117559e","confirmed":0},
+  "ball_unlocked_mousedoor/use_on_witchrat": {"from":[2],"to":3,"act":{"k":"use","items":["magnet"],"on":{"npc":"witchrat"}},"say":[],"needs":{},"does":{"takes":{"magnet":1}},"src":"quests/quest_ball/scripts/quest_ball.rs2:110","trigger":"[opnpcu,witchrat] quests/quest_ball/scripts/quest_ball.rs2:101","digest":"a256496568","confirmed":0,"npc":{"placed":false,"raisedBy":[{"from":[0,1,2,3,5,6,7],"act":{"k":"use","items":["cheese"],"on":{"loc":"witchmousehole"}},"say":[],"needs":{},"at":{"level":0,"x":2903,"z":3466},"ticks":50,"src":"quests/quest_ball/scripts/quest_ball.rs2:85"},{"from":[0,1,2,3,5,6,7],"act":{"k":"item","obj":"cheese","op":5},"say":[],"needs":{"other":["inzone(0_45_54_21_10, 0_45_54_23_11, coord) = true"]},"at":{"level":0,"x":2903,"z":3466},"ticks":50,"src":"quests/quest_ball/scripts/quest_ball.rs2:85"}]}},
+  "ball_read_diary_after_door/witches_diary": {"from":[3],"to":5,"act":{"k":"item","obj":"witches_diary","op":1,"opName":"Read"},"say":[],"needs":{},"does":{"sets":{"%book_page":"0","%open_book":"witches_diary"}},"src":"quests/quest_ball/scripts/witches_diary.rs2:8","trigger":"[opheld1,witches_diary] quests/quest_ball/scripts/witches_diary.rs2:2","digest":"924c80fdf3","confirmed":0},
+  "ball_defeated_experiment/kill_shapeshifterwolf": {"from":[0,1,2,3,5],"to":6,"act":{"k":"kill","npc":"shapeshifterwolf"},"say":[],"needs":{},"does":{},"src":"quests/quest_ball/scripts/witches_experiement.rs2:45","trigger":"[ai_queue3,shapeshifterwolf] quests/quest_ball/scripts/witches_experiement.rs2:33","digest":"0be8882f9f","confirmed":0,"npc":{"placed":false,"raisedBy":[{"from":[0,1,2,3,5,6,7],"act":{"k":"kill","npc":"shapeshifterbear"},"say":[],"needs":{},"at":{"level":0,"x":2935,"z":3462},"ticks":500,"src":"quests/quest_ball/scripts/witches_experiement.rs2:28"}]}},
+  "ball_complete/ballboy": {"from":[1,2,3,5,6],"to":7,"act":{"k":"npc","npc":"ballboy","op":1,"opName":"Talk-to"},"say":[],"needs":{"held":{"ball":1}},"does":{"takes":{"ball":1},"xp":{"hitpoints":6325}},"later":true,"src":"quests/quest_ball/scripts/quest_ball.rs2:199","trigger":"[opnpc1,ballboy] areas/area_taverly/scripts/boy.rs2:1","digest":"9562c1bba3","confirmed":0,"npc":{"placed":true}}
+ },
+ "flags": {},
+ "items": {
+  "magnet": [{"from":[0,1,2,3,5,6,7],"act":{"k":"loc","loc":"magnetcbopen","op":1,"opName":"Search"},"say":[],"needs":{"other":["~obj_gettotal(magnet) > 0 = false"]},"n":1,"src":"quests/quest_ball/scripts/quest_ball.rs2:75"}]
+ },
+ "journal": {
+  "title": "Witch's House",
+  "pages": [
+   {"stages":[0],"lines":["I can start this quest by speaking to the little boy","standing by the long garden just north of taverley","I must be able to defeat a level 53 enemy"]},
+   {"stages":[1],"lines":["A small boy has kicked his ball over the fence into the","nearby garden, and I have agreed to retrieve it for him.","I should find a way into the garden where the ball is"]},
+   {"stages":[2],"lines":["A small boy has kicked his ball over the fence into the","nearby garden, and I have agreed to retrieve it for him.","I have found a magnet in a cupboard in the basement"]},
+   {"stages":[3,5],"lines":["A small boy has kicked his ball over the fence into the","nearby garden, and I have agreed to retrieve it for him.","I have found a magnet in a cupboard in the basement.","I have worked out how to unlock the back door to the","garden"]},
+   {"stages":[6],"lines":["A small boy has kicked his ball over the fence into the","nearby garden, and I have agreed to retrieve it for him.","Now the shapeshifter is dead I should return the boy's ball"]},
+   {"stages":[7],"lines":["A small boy has kicked his ball over the fence into the","nearby garden, and I have agreed to retrieve it for him.","After puzzling through the strangely elaborate security","system, and defeating a very strange monster, I returned","the child's ball to him, and he thanked me for my help.","QUEST COMPLETE!"]}
+  ],
+  "alike": [[3,5]],
+  "src": "quests/quest_ball/scripts/ball_journal.rs2:1"
+ },
+ "notRead": [],
+ "names": {
+  "ball": "Ball",
+  "ballboy": "Boy",
+  "cheese": "Cheese",
+  "magnet": "Magnet",
+  "magnetcbopen": "Cupboard",
+  "shapeshifterbear": "Witches experiment third form",
+  "shapeshifterwolf": "Witches experiment fourth form",
+  "witches_diary": "Diary",
+  "witches_shedkey": "Key",
+  "witchmousehole": "Mouse hole",
+  "witchrat": "Mouse"
+ }
+}

@@ -1,0 +1,629 @@
+{
+ "inputs": "aecb3d482f559361",
+ "files": {
+  "wiki/quest-facts/arena.json": "72688059dc15cf52",
+  "wiki/quest-facts/arthur.json": "5867b80bba345e03",
+  "wiki/quest-facts/ball.json": "98feeaf90ccb6cca",
+  "wiki/quest-facts/biohazard.json": "7e496eee0a5f8b74",
+  "wiki/quest-facts/blackarmgang.json": "11eb3e7725c03436",
+  "wiki/quest-facts/chompybird.json": "1a253c23ef5e0a78",
+  "wiki/quest-facts/cog.json": "b5d9f01a2aa98bfa",
+  "wiki/quest-facts/cook.json": "3854162aec507073",
+  "wiki/quest-facts/creatureoffenkenstrain.json": "c139e450a316460c",
+  "wiki/quest-facts/crest.json": "6cfe54ae49f6409e",
+  "wiki/quest-facts/death.json": "8dfeca82ec1d829e",
+  "wiki/quest-facts/demon.json": "522b1a8d71ee0b02",
+  "wiki/quest-facts/desertrescue.json": "b2156db63f39d73b",
+  "wiki/quest-facts/doric.json": "d51120ca9fbf0800",
+  "wiki/quest-facts/dragon.json": "6a9908612b871662",
+  "wiki/quest-facts/druid.json": "0964b0284af67bde",
+  "wiki/quest-facts/druidspirit.json": "8e45169afa52ccb6",
+  "wiki/quest-facts/drunkmonk.json": "72dd04dd5b23a603",
+  "wiki/quest-facts/eadgar.json": "02ed8a2e48a8fc40",
+  "wiki/quest-facts/elemental_workshop.json": "eae83fab50b7f0d6",
+  "wiki/quest-facts/elena.json": "2403cd5e6d12f8f3",
+  "wiki/quest-facts/fishingcompo.json": "39a6d9c7a6fe176d",
+  "wiki/quest-facts/fluffs.json": "8f65beeeb30dd531",
+  "wiki/quest-facts/fortress.json": "42fab41d9e667367",
+  "wiki/quest-facts/gobdip.json": "98746f35706ad9af",
+  "wiki/quest-facts/grail.json": "af76ae9d579dad46",
+  "wiki/quest-facts/grandtree.json": "25cc98a135c671de",
+  "wiki/quest-facts/haunted.json": "6cd366ab90d74d05",
+  "wiki/quest-facts/hauntedmine.json": "dbefc918b74fed8e",
+  "wiki/quest-facts/hazeelcult.json": "7aa8eb22e35a0885",
+  "wiki/quest-facts/hero.json": "580937511db385b6",
+  "wiki/quest-facts/hetty.json": "4f5599ac9cf4ebb4",
+  "wiki/quest-facts/horror.json": "3951d2983a930798",
+  "wiki/quest-facts/hunt.json": "412974fb08c77c23",
+  "wiki/quest-facts/ikov.json": "5d4f8f9870d57f2b",
+  "wiki/quest-facts/imp.json": "38da4354462fe7ed",
+  "wiki/quest-facts/itexam.json": "ffd25252cc74255a",
+  "wiki/quest-facts/itgronigen.json": "334e2eeb3287544a",
+  "wiki/quest-facts/itwatchtower.json": "a323d019af45346f",
+  "wiki/quest-facts/junglepotion.json": "16f5ed3171eb8540",
+  "wiki/quest-facts/legends.json": "8a969f39e762860d",
+  "wiki/quest-facts/mcannon.json": "a8455eda733f98ae",
+  "wiki/quest-facts/misc.json": "73637697c4968c74",
+  "wiki/quest-facts/mm.json": "792203974a6b1db2",
+  "wiki/quest-facts/mortton.json": "129ca50050462dd0",
+  "wiki/quest-facts/murder.json": "801b0faf7f03a87e",
+  "wiki/quest-facts/priest.json": "9fcdf51c110d6f7d",
+  "wiki/quest-facts/priestperil.json": "0dd5ddb57c413eba",
+  "wiki/quest-facts/prince.json": "64d053bc0fae2f20",
+  "wiki/quest-facts/regicide.json": "686b05b9249ca150",
+  "wiki/quest-facts/romeojuliet.json": "b0d0439b06655d38",
+  "wiki/quest-facts/routequest.json": "597d62c38648f95e",
+  "wiki/quest-facts/runemysteries.json": "bb518457ad876163",
+  "wiki/quest-facts/scorpcatcher.json": "4026961eb2fcb69b",
+  "wiki/quest-facts/seaslug.json": "47158e1cafaaddd2",
+  "wiki/quest-facts/sheep.json": "958df7675034b09d",
+  "wiki/quest-facts/sheepherder.json": "2e602cae7ae93a12",
+  "wiki/quest-facts/squire.json": "b601700a29518e49",
+  "wiki/quest-facts/tbwt.json": "e7ac91ab089004ba",
+  "wiki/quest-facts/totem.json": "64ed9ec1d6251a3a",
+  "wiki/quest-facts/tree.json": "ab0b2f6ada073cb5",
+  "wiki/quest-facts/troll.json": "37e7a595ac6e59d1",
+  "wiki/quest-facts/troll_love.json": "21827ff168e54a18",
+  "wiki/quest-facts/upass.json": "075cc579a4da2fe0",
+  "wiki/quest-facts/vampire.json": "9bff7485358d145f",
+  "wiki/quest-facts/viking.json": "c57f5467b388a84a",
+  "wiki/quest-facts/waterfall.json": "d32af7686aa44a4f",
+  "wiki/quest-facts/zanaris.json": "918d0174e01072f3",
+  "wiki/quest-facts/zombiequeen.json": "e5fe7d057f36501a",
+  "wiki/quest-facts/stages.ts": "e8a781c8d7de6608"
+ },
+ "coverage": {
+  "arena": {
+   "stages": 14,
+   "steps": 35,
+   "flags": 0,
+   "confirmed": 0,
+   "notRead": 0,
+   "alike": 0
+  },
+  "arthur": {
+   "stages": 8,
+   "steps": 10,
+   "flags": 7,
+   "confirmed": 10,
+   "notRead": 0,
+   "alike": 0
+  },
+  "ball": {
+   "stages": 7,
+   "steps": 10,
+   "flags": 0,
+   "confirmed": 0,
+   "notRead": 0,
+   "alike": 2
+  },
+  "biohazard": {
+   "stages": 13,
+   "steps": 13,
+   "flags": 6,
+   "confirmed": 0,
+   "notRead": 0,
+   "alike": 0
+  },
+  "blackarmgang": {
+   "stages": 5,
+   "steps": 7,
+   "flags": 13,
+   "confirmed": 0,
+   "notRead": 0,
+   "alike": 5
+  },
+  "chompybird": {
+   "stages": 15,
+   "steps": 33,
+   "flags": 5,
+   "confirmed": 0,
+   "notRead": 0,
+   "alike": 6
+  },
+  "cog": {
+   "stages": 9,
+   "steps": 34,
+   "flags": 0,
+   "confirmed": 0,
+   "notRead": 0,
+   "alike": 6
+  },
+  "cook": {
+   "stages": 3,
+   "steps": 2,
+   "flags": 0,
+   "confirmed": 2,
+   "notRead": 0,
+   "alike": 0
+  },
+  "creatureoffenkenstrain": {
+   "stages": 8,
+   "steps": 18,
+   "flags": 24,
+   "confirmed": 0,
+   "notRead": 0,
+   "alike": 0
+  },
+  "crest": {
+   "stages": 12,
+   "steps": 15,
+   "flags": 1,
+   "confirmed": 0,
+   "notRead": 0,
+   "alike": 0
+  },
+  "death": {
+   "stages": 10,
+   "steps": 13,
+   "flags": 27,
+   "confirmed": 10,
+   "notRead": 1,
+   "alike": 0
+  },
+  "demon": {
+   "stages": 31,
+   "steps": 35,
+   "flags": 0,
+   "confirmed": 0,
+   "notRead": 0,
+   "alike": 27
+  },
+  "desertrescue": {
+   "stages": 30,
+   "steps": 47,
+   "flags": 31,
+   "confirmed": 0,
+   "notRead": 412,
+   "alike": 11
+  },
+  "doric": {
+   "stages": 3,
+   "steps": 4,
+   "flags": 0,
+   "confirmed": 0,
+   "notRead": 0,
+   "alike": 0
+  },
+  "dragon": {
+   "stages": 8,
+   "steps": 10,
+   "flags": 17,
+   "confirmed": 3,
+   "notRead": 0,
+   "alike": 3
+  },
+  "druid": {
+   "stages": 5,
+   "steps": 5,
+   "flags": 0,
+   "confirmed": 5,
+   "notRead": 0,
+   "alike": 0
+  },
+  "druidspirit": {
+   "stages": 24,
+   "steps": 69,
+   "flags": 3,
+   "confirmed": 0,
+   "notRead": 0,
+   "alike": 4
+  },
+  "drunkmonk": {
+   "stages": 9,
+   "steps": 9,
+   "flags": 0,
+   "confirmed": 6,
+   "notRead": 0,
+   "alike": 2
+  },
+  "eadgar": {
+   "stages": 16,
+   "steps": 19,
+   "flags": 14,
+   "confirmed": 13,
+   "notRead": 0,
+   "alike": 2
+  },
+  "elemental_workshop": {
+   "stages": 2,
+   "steps": 1,
+   "flags": 0,
+   "confirmed": 1,
+   "notRead": 0,
+   "alike": 0
+  },
+  "elena": {
+   "stages": 22,
+   "steps": 31,
+   "flags": 0,
+   "confirmed": 2,
+   "notRead": 0,
+   "alike": 10
+  },
+  "fishingcompo": {
+   "stages": 6,
+   "steps": 41,
+   "flags": 5,
+   "confirmed": 0,
+   "notRead": 0,
+   "alike": 0
+  },
+  "fluffs": {
+   "stages": 7,
+   "steps": 7,
+   "flags": 0,
+   "confirmed": 0,
+   "notRead": 0,
+   "alike": 0
+  },
+  "fortress": {
+   "stages": 5,
+   "steps": 5,
+   "flags": 0,
+   "confirmed": 0,
+   "notRead": 0,
+   "alike": 0
+  },
+  "gobdip": {
+   "stages": 7,
+   "steps": 23,
+   "flags": 0,
+   "confirmed": 6,
+   "notRead": 0,
+   "alike": 0
+  },
+  "grail": {
+   "stages": 8,
+   "steps": 10,
+   "flags": 0,
+   "confirmed": 5,
+   "notRead": 0,
+   "alike": 0
+  },
+  "grandtree": {
+   "stages": 17,
+   "steps": 31,
+   "flags": 0,
+   "confirmed": 0,
+   "notRead": 1,
+   "alike": 0
+  },
+  "haunted": {
+   "stages": 4,
+   "steps": 3,
+   "flags": 1,
+   "confirmed": 3,
+   "notRead": 0,
+   "alike": 0
+  },
+  "hauntedmine": {
+   "stages": 11,
+   "steps": 42,
+   "flags": 18,
+   "confirmed": 0,
+   "notRead": 0,
+   "alike": 2
+  },
+  "hazeelcult": {
+   "stages": 8,
+   "steps": 14,
+   "flags": 0,
+   "confirmed": 0,
+   "notRead": 0,
+   "alike": 6
+  },
+  "hero": {
+   "stages": 15,
+   "steps": 19,
+   "flags": 0,
+   "confirmed": 0,
+   "notRead": 0,
+   "alike": 11
+  },
+  "hetty": {
+   "stages": 4,
+   "steps": 3,
+   "flags": 0,
+   "confirmed": 1,
+   "notRead": 0,
+   "alike": 0
+  },
+  "horror": {
+   "stages": 7,
+   "steps": 9,
+   "flags": 8,
+   "confirmed": 0,
+   "notRead": 1,
+   "alike": 2
+  },
+  "hunt": {
+   "stages": 5,
+   "steps": 5,
+   "flags": 10,
+   "confirmed": 0,
+   "notRead": 0,
+   "alike": 0
+  },
+  "ikov": {
+   "stages": 10,
+   "steps": 9,
+   "flags": 0,
+   "confirmed": 0,
+   "notRead": 0,
+   "alike": 2
+  },
+  "imp": {
+   "stages": 3,
+   "steps": 2,
+   "flags": 0,
+   "confirmed": 2,
+   "notRead": 0,
+   "alike": 0
+  },
+  "itexam": {
+   "stages": 10,
+   "steps": 10,
+   "flags": 15,
+   "confirmed": 1,
+   "notRead": 1,
+   "alike": 0
+  },
+  "itgronigen": {
+   "stages": 9,
+   "steps": 22,
+   "flags": 0,
+   "confirmed": 0,
+   "notRead": 0,
+   "alike": 0
+  },
+  "itwatchtower": {
+   "stages": 14,
+   "steps": 32,
+   "flags": 50,
+   "confirmed": 0,
+   "notRead": 0,
+   "alike": 2
+  },
+  "junglepotion": {
+   "stages": 14,
+   "steps": 18,
+   "flags": 0,
+   "confirmed": 11,
+   "notRead": 0,
+   "alike": 12
+  },
+  "legends": {
+   "stages": 33,
+   "steps": 87,
+   "flags": 59,
+   "confirmed": 0,
+   "notRead": 3,
+   "alike": 3
+  },
+  "mcannon": {
+   "stages": 12,
+   "steps": 11,
+   "flags": 2,
+   "confirmed": 0,
+   "notRead": 0,
+   "alike": 2
+  },
+  "misc": {
+   "stages": 11,
+   "steps": 14,
+   "flags": 197,
+   "confirmed": 0,
+   "notRead": 0,
+   "alike": 0
+  },
+  "mm": {
+   "stages": 11,
+   "steps": 21,
+   "flags": 81,
+   "confirmed": 0,
+   "notRead": 7,
+   "alike": 4
+  },
+  "mortton": {
+   "stages": 19,
+   "steps": 135,
+   "flags": 83,
+   "confirmed": 0,
+   "notRead": 1,
+   "alike": 2
+  },
+  "murder": {
+   "stages": 3,
+   "steps": 5,
+   "flags": 25,
+   "confirmed": 2,
+   "notRead": 0,
+   "alike": 0
+  },
+  "priest": {
+   "stages": 6,
+   "steps": 5,
+   "flags": 0,
+   "confirmed": 5,
+   "notRead": 0,
+   "alike": 0
+  },
+  "priestperil": {
+   "stages": 61,
+   "steps": 119,
+   "flags": 0,
+   "confirmed": 54,
+   "notRead": 0,
+   "alike": 52
+  },
+  "prince": {
+   "stages": 9,
+   "steps": 12,
+   "flags": 7,
+   "confirmed": 0,
+   "notRead": 0,
+   "alike": 2
+  },
+  "regicide": {
+   "stages": 16,
+   "steps": 20,
+   "flags": 4,
+   "confirmed": 0,
+   "notRead": 2,
+   "alike": 4
+  },
+  "romeojuliet": {
+   "stages": 8,
+   "steps": 8,
+   "flags": 0,
+   "confirmed": 6,
+   "notRead": 0,
+   "alike": 0
+  },
+  "routequest": {
+   "stages": 18,
+   "steps": 23,
+   "flags": 0,
+   "confirmed": 0,
+   "notRead": 1,
+   "alike": 5
+  },
+  "runemysteries": {
+   "stages": 7,
+   "steps": 9,
+   "flags": 0,
+   "confirmed": 4,
+   "notRead": 0,
+   "alike": 0
+  },
+  "scorpcatcher": {
+   "stages": 5,
+   "steps": 6,
+   "flags": 0,
+   "confirmed": 0,
+   "notRead": 0,
+   "alike": 0
+  },
+  "seaslug": {
+   "stages": 13,
+   "steps": 15,
+   "flags": 0,
+   "confirmed": 0,
+   "notRead": 0,
+   "alike": 4
+  },
+  "sheep": {
+   "stages": 22,
+   "steps": 22,
+   "flags": 0,
+   "confirmed": 0,
+   "notRead": 0,
+   "alike": 0
+  },
+  "sheepherder": {
+   "stages": 4,
+   "steps": 3,
+   "flags": 4,
+   "confirmed": 0,
+   "notRead": 0,
+   "alike": 0
+  },
+  "squire": {
+   "stages": 8,
+   "steps": 8,
+   "flags": 0,
+   "confirmed": 8,
+   "notRead": 0,
+   "alike": 0
+  },
+  "tbwt": {
+   "stages": 7,
+   "steps": 15,
+   "flags": 58,
+   "confirmed": 0,
+   "notRead": 2,
+   "alike": 7
+  },
+  "totem": {
+   "stages": 6,
+   "steps": 5,
+   "flags": 26,
+   "confirmed": 0,
+   "notRead": 0,
+   "alike": 0
+  },
+  "tree": {
+   "stages": 10,
+   "steps": 10,
+   "flags": 0,
+   "confirmed": 3,
+   "notRead": 0,
+   "alike": 0
+  },
+  "troll": {
+   "stages": 6,
+   "steps": 9,
+   "flags": 17,
+   "confirmed": 5,
+   "notRead": 0,
+   "alike": 0
+  },
+  "troll_love": {
+   "stages": 11,
+   "steps": 15,
+   "flags": 0,
+   "confirmed": 0,
+   "notRead": 1,
+   "alike": 0
+  },
+  "upass": {
+   "stages": 11,
+   "steps": 14,
+   "flags": 15,
+   "confirmed": 0,
+   "notRead": 0,
+   "alike": 8
+  },
+  "vampire": {
+   "stages": 4,
+   "steps": 3,
+   "flags": 0,
+   "confirmed": 2,
+   "notRead": 0,
+   "alike": 0
+  },
+  "viking": {
+   "stages": 11,
+   "steps": 111,
+   "flags": 39,
+   "confirmed": 0,
+   "notRead": 9,
+   "alike": 9
+  },
+  "waterfall": {
+   "stages": 9,
+   "steps": 10,
+   "flags": 0,
+   "confirmed": 2,
+   "notRead": 0,
+   "alike": 0
+  },
+  "zanaris": {
+   "stages": 7,
+   "steps": 6,
+   "flags": 0,
+   "confirmed": 6,
+   "notRead": 0,
+   "alike": 0
+  },
+  "zombiequeen": {
+   "stages": 17,
+   "steps": 31,
+   "flags": 0,
+   "confirmed": 0,
+   "notRead": 0,
+   "alike": 12
+  }
+ }
+}

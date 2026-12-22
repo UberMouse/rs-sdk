@@ -1,0 +1,59 @@
+{
+ "id": "squire",
+ "varp": "squire",
+ "complete": 7,
+ "stages": {
+  "squire_not_started": 0,
+  "squire_started": 1,
+  "squire_spoken_reldo": 2,
+  "squire_given_pie": 3,
+  "squire_spoken_thurgo": 4,
+  "squire_looking_portrait": 5,
+  "squire_looking_blurite": 6,
+  "squire_complete": 7
+ },
+ "steps": {
+  "squire_started/squire": {"from":[0],"to":1,"act":{"k":"npc","npc":"squire","op":1,"opName":"Talk-to"},"say":["And how is life as a squire?","I can make a new sword if you like...","So would these dwarves make another one?","Ok, I'll give it a go."],"needs":{},"does":{},"src":"quests/quest_squire/scripts/quest_squire.rs2:57","trigger":"[opnpc1,squire] areas/area_falador/scripts/squire.rs2:1","digest":"8c9d8b9b41","confirmed":3,"npc":{"placed":true}},
+  "squire_spoken_reldo/reldo": {"from":[1],"to":2,"act":{"k":"npc","npc":"reldo","op":1,"opName":"Talk-to"},"say":["What do you know about the Imcando dwarves?"],"needs":{"other":["%phoenixgang = 0"]},"does":{},"src":"quests/quest_squire/scripts/quest_squire.rs2:123","trigger":"[opnpc1,reldo] areas/area_varrock/scripts/reldo.rs2:1","digest":"f172221722","confirmed":3,"npc":{"placed":true}},
+  "squire_spoken_reldo/reldo#2": {"from":[1],"to":2,"act":{"k":"npc","npc":"reldo","op":1,"opName":"Talk-to"},"say":["What do you know about the Imcando dwarves?"],"needs":{"other":["%phoenixgang >= 1"]},"does":{},"src":"quests/quest_squire/scripts/quest_squire.rs2:123","trigger":"[opnpc1,reldo] areas/area_varrock/scripts/reldo.rs2:1","digest":"5fecc76c10","confirmed":3,"npc":{"placed":true}},
+  "squire_given_pie/thurgo": {"from":[2],"to":3,"act":{"k":"npc","npc":"thurgo","op":1,"opName":"Talk-to"},"say":["Would you like a redberry pie?"],"needs":{"held":{"redberry_pie":1}},"does":{"takes":{"redberry_pie":1}},"src":"quests/quest_squire/scripts/quest_squire.rs2:151","trigger":"[opnpc1,thurgo] areas/area_port_sarim/scripts/thurgo.rs2:1","digest":"7695362571","confirmed":3,"npc":{"placed":true}},
+  "squire_spoken_thurgo/thurgo": {"from":[3],"to":4,"act":{"k":"npc","npc":"thurgo","op":1,"opName":"Talk-to"},"say":[],"needs":{},"does":{},"src":"quests/quest_squire/scripts/quest_squire.rs2:161","trigger":"[opnpc1,thurgo] areas/area_port_sarim/scripts/thurgo.rs2:1","digest":"38463dc1d9","confirmed":3,"npc":{"placed":true}},
+  "squire_looking_portrait/squire": {"from":[4],"to":5,"act":{"k":"npc","npc":"squire","op":1,"opName":"Talk-to"},"say":[],"needs":{},"does":{},"src":"quests/quest_squire/scripts/quest_squire.rs2:75","trigger":"[opnpc1,squire] areas/area_falador/scripts/squire.rs2:1","digest":"da1f52e446","confirmed":3,"npc":{"placed":true}},
+  "squire_looking_blurite/thurgo": {"from":[5],"to":6,"act":{"k":"npc","npc":"thurgo","op":1,"opName":"Talk-to"},"say":[],"needs":{"held":{"knights_portrait":1},"lacks":{"held":["faladian_sword"]}},"does":{"takes":{"knights_portrait":1}},"src":"quests/quest_squire/scripts/quest_squire.rs2:183","trigger":"[opnpc1,thurgo] areas/area_port_sarim/scripts/thurgo.rs2:1","digest":"4dfe2a1e77","confirmed":3,"npc":{"placed":true}},
+  "squire_complete/squire": {"from":[6],"to":7,"act":{"k":"npc","npc":"squire","op":1,"opName":"Talk-to"},"say":[],"needs":{"held":{"faladian_sword":1},"other":["inv_total(bank, faladian_sword) >= 1 = false"]},"does":{"takes":{"faladian_sword":1},"xp":{"smithing":12725}},"later":true,"src":"quests/quest_squire/scripts/quest_squire.rs2:220","trigger":"[opnpc1,squire] areas/area_falador/scripts/squire.rs2:1","digest":"49d3e05bb7","confirmed":3,"npc":{"placed":true}}
+ },
+ "flags": {},
+ "items": {
+  "faladian_sword": [{"from":[6],"act":{"k":"npc","npc":"thurgo","op":1,"opName":"Talk-to"},"say":[],"needs":{"held":{"blurite_ore":1,"iron_bar":2},"lacks":{"held":["faladian_sword"]}},"n":1,"takes":{"blurite_ore":1,"iron_bar":2},"src":"quests/quest_squire/scripts/quest_squire.rs2:195"}],
+  "knights_portrait": [{"from":[5,6,7],"act":{"k":"loc","loc":"_cupboard_opened","op":1,"at":{"level":2,"x":2984,"z":3336}},"say":[],"needs":{"lacks":{"held":["knights_portrait"]},"other":["inv_total(bank, knights_portrait) = 0","npc_find(coord, sir_vyvin, 1, 0) = false"]},"n":1,"src":"general_use/scripts/cupboards.rs2:29"},{"from":[5,6,7],"act":{"k":"loc","loc":"cupboardopen","op":2,"opName":"Search","at":{"level":2,"x":2984,"z":3336}},"say":[],"needs":{"lacks":{"held":["knights_portrait"]},"other":["inv_total(bank, knights_portrait) = 0","npc_find(coord, sir_vyvin, 1, 0) = false"]},"n":1,"src":"general_use/scripts/cupboards.rs2:29"},{"from":[5,6,7],"act":{"k":"loc","loc":"cupboardopen_high","op":2,"opName":"Search","at":{"level":2,"x":2984,"z":3336}},"say":[],"needs":{"lacks":{"held":["knights_portrait"]},"other":["inv_total(bank, knights_portrait) = 0","npc_find(coord, sir_vyvin, 1, 0) = false"]},"n":1,"src":"general_use/scripts/cupboards.rs2:29"},{"from":[5,6,7],"act":{"k":"loc","loc":"cupboardopen_big","op":2,"opName":"Search","at":{"level":2,"x":2984,"z":3336}},"say":[],"needs":{"lacks":{"held":["knights_portrait"]},"other":["inv_total(bank, knights_portrait) = 0","npc_find(coord, sir_vyvin, 1, 0) = false"]},"n":1,"src":"general_use/scripts/cupboards.rs2:29"}]
+ },
+ "journal": {
+  "title": "The Knight's Sword",
+  "pages": [
+   {"stages":[0],"lines":["I can start this quest by talking to the Squire in the","courtyard of the White Knights' Castle.","I would have an advantage if I had a combat level of 20."],"sometimes":[{"line":"I need a mining level of 10","shown":["stat(mining) <= 9"],"hidden":["skill:mining:10"]},{"line":"I have a mining level of 10","shown":["skill:mining:10"],"hidden":["stat(mining) <= 9"]}]},
+   {"stages":[1],"lines":["I told the Squire I would help him to replace the sword he had","lost. It could only be made by an Imcando dwarf.","The Squire suggests I speak to Reldo in the Varrock Palace","Library for information about the Imcando Dwarves."]},
+   {"stages":[2],"lines":["I told the Squire I would help him to replace the sword he had","lost. It could only be made by an Imcando dwarf.","Reldo couldn't give me much information about the Imcando","except a few live on the southern peninsula of Asgarnia,","they dislike strangers, and LOVE redberry pies."]},
+   {"stages":[3],"lines":["I told the Squire I would help him to replace the sword he had","lost. It could only be made by an Imcando dwarf.","I found an Imcando dwarf named Thurgo thanks to","information provided by Reldo. He wasn't very talkative","until I gave him a Redberry pie, which he gobbled up.","He will help me now I have gained his trust through pie."]},
+   {"stages":[4],"lines":["I told the Squire I would help him to replace the sword he had","lost. It could only be made by an Imcando dwarf.","I found an Imcando dwarf named Thurgo thanks to","information provided by Reldo. He wasn't very talkative","until I gave him a Redberry pie, which he gobbled up.","Thurgo needs a picture of the sword before he can help.","I should probably ask the Squire about obtaining one."]},
+   {"stages":[5],"lines":["I told the Squire I would help him to replace the sword he had","lost. It could only be made by an Imcando dwarf.","I found an Imcando dwarf named Thurgo thanks to","information provided by Reldo. He wasn't very talkative","until I gave him a Redberry pie, which he gobbled up.","Turgo needed a picture of the sword to replace.","The Squire told me about a portrait of Sir Vyvin's father","which has a picture of the sword in Sir Vyvin's room."]},
+   {"stages":[6],"lines":["I told the Squire I would help him to replace the sword he had","lost. It could only be made by an Imcando dwarf.","I found an Imcando dwarf named Thurgo thanks to","information provided by Reldo. He wasn't very talkative","until I gave him a Redberry pie, which he gobbled up.","Turgo needed a picture of the sword before he could start","work on a replacement. I took him a portrait of it."],"sometimes":[{"line":"Thurgo has now smithed me a replica of Sir Vyvin's sword.","hidden":["inv_total(bank, faladian_sword) >= 1 = false","inv_total(inv, faladian_sword) = 0","inv_total(worn, faladian_sword) = 0"]},{"line":"I should return it to the Squire for my reward.","hidden":["inv_total(bank, faladian_sword) >= 1 = false","inv_total(inv, faladian_sword) = 0","inv_total(worn, faladian_sword) = 0"]},{"line":"According to Thurgo to make a replica sword he will need two","shown":["inv_total(bank, faladian_sword) >= 1 = false","inv_total(inv, faladian_sword) = 0","inv_total(worn, faladian_sword) = 0"]},{"line":"Iron Bars and some Blurite Ore. Blurite Ore can only be","shown":["inv_total(bank, faladian_sword) >= 1 = false","inv_total(inv, faladian_sword) = 0","inv_total(worn, faladian_sword) = 0"]},{"line":"found deep in the caves below Thurgo's house. I should","shown":["inv_total(bank, faladian_sword) >= 1 = false","inv_total(inv, faladian_sword) = 0","inv_total(worn, faladian_sword) = 0"]},{"line":"prepare myself to fend off Ice giants.","shown":["inv_total(bank, faladian_sword) >= 1 = false","inv_total(inv, faladian_sword) = 0","inv_total(worn, faladian_sword) = 0"]}]},
+   {"stages":[7],"lines":["I told the Squire I would help him to replace the sword he had","lost. It could only be made by an Imcando dwarf.","I found an Imcando dwarf named Thurgo thanks to","information provided by Reldo. He wasn't very talkative","until I gave him a Redberry pie, which he gobbled up.","Turgo needed a picture of the sword before he could start","work on a replacement. I took him a portrait of it.","After bringing Thurgo two iron bars and some blurite ore","he made me a fine replica of Sir Vyvin's sword, which I","returned to the Squire for a reward.","QUEST COMPLETE!"]}
+  ],
+  "alike": [],
+  "src": "quests/quest_squire/scripts/squire_journal.rs2:1"
+ },
+ "notRead": [],
+ "names": {
+  "blurite_ore": "Blurite ore",
+  "cupboardopen": "Open Cupboard",
+  "cupboardopen_big": "Large open cupboard",
+  "cupboardopen_high": "Cupboard",
+  "faladian_sword": "Blurite sword",
+  "iron_bar": "Iron bar",
+  "knights_portrait": "Portrait",
+  "redberry_pie": "Redberry pie",
+  "reldo": "Reldo",
+  "squire": "Squire",
+  "thurgo": "Thurgo"
+ }
+}

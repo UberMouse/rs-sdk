@@ -154,6 +154,10 @@ export function planView(s: BotWorldState, ctx: PlanViewContext): PlanView {
             const text = journalSeen.text(id);
             return text === undefined ? undefined : stateless(pat).test(text);
         },
+        journalText: id => {
+            if (!QUESTS[id]) throw new Error(`unknown quest "${id}"; see QUESTS in lib/quests.ts`);
+            return journalSeen.text(id);
+        },
         journalAge: id => {
             if (!QUESTS[id]) throw new Error(`unknown quest "${id}"; see QUESTS in lib/quests.ts`);
             return journalSeen.age(id);

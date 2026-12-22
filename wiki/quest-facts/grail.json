@@ -1,0 +1,66 @@
+{
+ "id": "grail",
+ "varp": "grail",
+ "complete": 10,
+ "stages": {
+  "grail_not_started": 0,
+  "grail_started": 2,
+  "grail_spoken_merlin": 3,
+  "grail_spoken_crone": 4,
+  "grail_failed_defeat_titan": 7,
+  "grail_finding_percival": 8,
+  "grail_given_whistle": 9,
+  "grail_complete": 10
+ },
+ "steps": {
+  "grail_started/king_arthur": {"from":[0],"to":2,"act":{"k":"npc","npc":"king_arthur","op":1,"opName":"Talk-to"},"say":["Tell me of this quest.","I'd enjoy trying that."],"needs":{"reqs":["quest:arthur"]},"does":{},"src":"areas/area_camelot/scripts/king_arthur.rs2:65","trigger":"[opnpc1,king_arthur] areas/area_camelot/scripts/king_arthur.rs2:1","digest":"3ac2001b90","confirmed":4,"npc":{"placed":true}},
+  "grail_spoken_merlin/merlin2": {"from":[2],"to":3,"act":{"k":"npc","npc":"merlin2","op":1,"opName":"Talk-to"},"say":[],"needs":{},"does":{},"src":"areas/area_camelot/scripts/merlin.rs2:20","trigger":"[opnpc1,merlin2] areas/area_camelot/scripts/merlin.rs2:6","digest":"2bed2c02ce","confirmed":0,"npc":{"placed":false,"raisedBy":[{"from":[2,3,4,7,8,9,10],"act":{"k":"loc","loc":"merlinworkshop","op":1,"opName":"Open"},"say":[],"needs":{"other":["~check_axis(coord, loc_coord, loc_angle) = true"]},"at":{"level":1,"x":2767,"z":3500},"ticks":500,"src":"quests/quest_grail/scripts/quest_grail.rs2:9"}]}},
+  "grail_spoken_crone/high_priest_of_entrana": {"from":[3],"to":4,"act":{"k":"npc","npc":"high_priest_of_entrana","op":1,"opName":"Talk-to"},"say":[],"needs":{"other":["npc_find(coord, grail_crone, 9, 0) = false"]},"does":{"spawns":[{"npc":"grail_crone","at":{"level":0,"x":2851,"z":3342},"ticks":500}]},"src":"quests/quest_grail/scripts/grail_crone.rs2:10","trigger":"[opnpc1,high_priest_of_entrana] areas/area_entrana/scripts/high_priest_of_entrana.rs2:1","digest":"e67eb1d246","confirmed":0,"npc":{"placed":true}},
+  "grail_spoken_crone/high_priest_of_entrana#2": {"from":[3],"to":4,"act":{"k":"npc","npc":"high_priest_of_entrana","op":1,"opName":"Talk-to"},"say":[],"needs":{"other":["npc_find(coord, grail_crone, 9, 0) = true"]},"does":{},"src":"quests/quest_grail/scripts/grail_crone.rs2:10","trigger":"[opnpc1,high_priest_of_entrana] areas/area_entrana/scripts/high_priest_of_entrana.rs2:1","digest":"f39587e28e","confirmed":0,"npc":{"placed":true}},
+  "grail_failed_defeat_titan/kill_black_knight_titan": {"from":[4],"to":7,"act":{"k":"kill","npc":"black_knight_titan"},"say":[],"needs":{"lacks":{"worn":["excalibur"]},"other":["distance(coord, npc_coord) > 11 = false"]},"does":{},"later":true,"src":"quests/quest_grail/scripts/black_knight_titan.rs2:32","trigger":"[ai_queue3,black_knight_titan] quests/quest_grail/scripts/black_knight_titan.rs2:10","digest":"dad5162a22","confirmed":0,"npc":{"placed":true}},
+  "grail_finding_percival/fisher_king": {"from":[0,2,3,4,7],"to":8,"act":{"k":"npc","npc":"fisher_king","op":1,"opName":"Talk-to"},"say":["You don't look too well."],"needs":{},"does":{},"src":"quests/quest_grail/scripts/fisher_king.rs2:32","trigger":"[opnpc1,fisher_king] quests/quest_grail/scripts/fisher_king.rs2:1","digest":"21dae350b8","confirmed":1,"npc":{"placed":true}},
+  "grail_given_whistle/percy_sacks": {"from":[8],"to":9,"act":{"k":"loc","loc":"percy_sacks","op":2,"opName":"Open"},"say":["Come with me, I shall make you a king."],"or":{"0":["Your father wishes to speak to you."]},"needs":{"held":{"magic_whistle":1},"other":["npc_find(coord, sir_percival, 4, 0) = false"]},"does":{"spawns":[{"npc":"sir_percival","ticks":500}],"takes":{"magic_whistle":1}},"src":"quests/quest_grail/scripts/sir_percival.rs2:47","trigger":"[oploc2,percy_sacks] quests/quest_grail/scripts/quest_grail.rs2:20","digest":"da80f15824","confirmed":1},
+  "grail_given_whistle/percy_sacks#2": {"from":[8],"to":9,"act":{"k":"loc","loc":"percy_sacks","op":2,"opName":"Open"},"say":["Come with me, I shall make you a king."],"or":{"0":["Your father wishes to speak to you."]},"needs":{"held":{"magic_whistle":1},"other":["npc_find(coord, sir_percival, 4, 0) = true"]},"does":{"takes":{"magic_whistle":1}},"src":"quests/quest_grail/scripts/sir_percival.rs2:47","trigger":"[oploc2,percy_sacks] quests/quest_grail/scripts/quest_grail.rs2:20","digest":"3abad14123","confirmed":1},
+  "grail_given_whistle/sir_percival": {"from":[8],"to":9,"act":{"k":"npc","npc":"sir_percival","op":1,"opName":"Talk-to"},"say":["Come with me, I shall make you a king."],"or":{"0":["Your father wishes to speak to you."]},"needs":{"held":{"magic_whistle":1}},"does":{"takes":{"magic_whistle":1}},"src":"quests/quest_grail/scripts/sir_percival.rs2:47","trigger":"[opnpc1,sir_percival] quests/quest_grail/scripts/sir_percival.rs2:1","digest":"35a35e398c","confirmed":0,"npc":{"placed":false,"raisedBy":[{"from":[8],"act":{"k":"loc","loc":"percy_sacks","op":2,"opName":"Open"},"say":[],"needs":{"other":["npc_find(coord, sir_percival, 4, 0) = false"]},"ticks":500,"src":"quests/quest_grail/scripts/quest_grail.rs2:24"}]}},
+  "grail_complete/king_arthur": {"from":[9],"to":10,"act":{"k":"npc","npc":"king_arthur","op":1,"opName":"Talk-to"},"say":[],"needs":{"held":{"holy_grail":1}},"does":{"takes":{"holy_grail":1},"xp":{"prayer":11000,"defence":15300}},"later":true,"src":"quests/quest_grail/scripts/quest_grail.rs2:114","trigger":"[opnpc1,king_arthur] areas/area_camelot/scripts/king_arthur.rs2:1","digest":"38c1accb22","confirmed":4,"npc":{"placed":true}}
+ },
+ "flags": {},
+ "items": {
+  "holy_grail": [{"from":[9,10],"act":{"k":"ground","obj":"holy_grail","op":3},"say":[],"needs":{"other":["~obj_gettotal(holy_grail) > 0 = false"]},"n":1,"src":"quests/quest_grail/scripts/quest_grail.rs2:73"}],
+  "holy_table_napkin": [{"from":[4],"act":{"k":"npc","npc":"brother_galahad","op":1,"opName":"Talk-to"},"say":["I seek an item from the realm of the Fisher King."],"needs":{"lacks":{"held":["holy_table_napkin"]}},"n":1,"src":"areas/area_seers/scripts/brother_galahad.rs2:98"},{"from":[8,9],"act":{"k":"npc","npc":"brother_galahad","op":1,"opName":"Talk-to"},"say":["I'm on a quest to find the Holy Grail!","Why did you leave?"],"needs":{"lacks":{"held":["holy_table_napkin"]}},"n":1,"src":"areas/area_seers/scripts/brother_galahad.rs2:98"},{"from":[7],"act":{"k":"npc","npc":"brother_galahad","op":1,"opName":"Talk-to"},"say":["I have lost the holy table napkin"],"needs":{"lacks":{"held":["holy_table_napkin"]},"other":["inv_total(bank, holy_table_napkin) = 0"]},"n":1,"src":"areas/area_seers/scripts/brother_galahad.rs2:19"}],
+  "magic_whistle": [{"from":[0,2,3,4,7,8,9,10],"act":{"k":"loc","loc":"whistledoor","op":1,"opName":"Open"},"say":[],"needs":{"held":{"holy_table_napkin":1},"other":["inv_total(inv, magic_whistle) <= 1"]},"n":1,"ground":{"at":{"level":2,"x":3107,"z":3359}},"src":"quests/quest_grail/scripts/quest_grail.rs2:33"}]
+ },
+ "journal": {
+  "title": "Holy Grail",
+  "pages": [
+   {"stages":[0],"lines":["I can start this quest by speaking to King Arthur at","Camelot Castle, just North West of Catherby","To complete this quest I must be able to defeat a Level","120 Black Knight Titan."]},
+   {"stages":[2],"lines":["King Arthur has sent me questing for the Holy Grail of","legend. I should start my quest by speaking to Merlin in his","study next to the Camelot library for directions to it."]},
+   {"stages":[3],"lines":["I started my Quest for the Holy Grail in Camelot Castle.","King Arthur sent me to Merlin for advice on locating it.","Merlin suggested two things to help find the Grail:","Speak to Galahad who lives West of McGrubor's Wood.","Talk to someone on a 'Holy Island' he can't remember."]},
+   {"stages":[4],"lines":["I started my Quest for the Holy Grail in Camelot Castle.","King Arthur sent me to Merlin for advice on locating it.","According to a Crone on Entrana I need to go to where the","'Six Heads' face and blow a magic whistle there.","To get the Magic Whistle I need to carry something from","the Realm of the Fisher King to a Haunted House..."]},
+   {"stages":[7],"lines":["I started my Quest for the Holy Grail in Camelot Castle.","King Arthur sent me to Merlin for advice on locating it.","I spoke to Galahad in his shack West of McGrubor's Wood.","Galahad gave me a napkin from the Realm of the Fisher","King.","I used the napkin to find a holy whistle that could teleport","me to the Realm of the Fisher King.","I blew the Whistle at the correct location and was","teleported to the Realm of the Fisher King. The path to","the Fisher King's castle was blocked by a mighty warrior","called the Black Knight Titan who seemed invincible!","I need to find a weapon that can defeat him somehow."]},
+   {"stages":[8],"lines":["I started my Quest for the Holy Grail in Camelot Castle.","King Arthur sent me to Merlin for advice on locating it.","I spoke to Galahad in his shack West of McGrubor's Wood.","Galahad gave me a napkin from the Realm of the Fisher","King.","I used the napkin to find a holy whistle that could teleport","me to the Realm of the Fisher King.","I blew the Whistle at the correct location and was","teleported to the Realm of the Fisher King. The path to","the Fisher King's castle was blocked by a mighty warrior","called the Black Knight Titan who seemed invincible!","I defeated the Black Knight Titan with Excalibur's","power.Once past the Titan I entered the Grail Castle.","The Fisher King couldn't give me the Grail, but legends say","that the person who restores the land could claim the","Grail.","The Fisher King is very sick. He has asked me to find his","son Sir Percival, a Knight of the Round Table."],"sometimes":[{"line":"King Arthur gave me a magic golden feather to help locate","shown":["inv_total(inv, magic_golden_feather) >= 1"],"hidden":["inv_total(inv, magic_golden_feather) = 0"]},{"line":"Sir Percival - I should use it to find him!","shown":["inv_total(inv, magic_golden_feather) >= 1"],"hidden":["inv_total(inv, magic_golden_feather) = 0"]}]},
+   {"stages":[9],"lines":["I started my Quest for the Holy Grail in Camelot Castle.","King Arthur sent me to Merlin for advice on locating it.","I spoke to Galahad in his shack West of McGrubor's Wood.","Galahad gave me a napkin from the Realm of the Fisher","King.","I used the napkin to find a holy whistle that could teleport","me to the Realm of the Fisher King.","I blew the Whistle at the correct location and was","teleported to the Realm of the Fisher King. The path to","the Fisher King's castle was blocked by a mighty warrior","called the Black Knight Titan who seemed invincible!","I defeated the Black Knight Titan with Excalibur's","power.Once past the Titan I entered the Grail Castle.","The Fisher King couldn't give me the Grail, but legends say","that the person who restores the land could claim the","Grail.","I honoured the Fisher King's request to find his son, and","used a Magic Golden Feather to track him down. When he","heard of his father's illness he rushed back to the Grail","Castle using a Magic Whistle that I gave him."],"sometimes":[{"line":"Now I have the Grail with me. I should take it to Arthur.","shown":["inv_total(inv, holy_grail) >= 1"],"hidden":["inv_total(inv, holy_grail) = 0"]},{"line":"I should follow him to the Castle to get the Holy Grail.","shown":["inv_total(inv, holy_grail) = 0"],"hidden":["inv_total(inv, holy_grail) >= 1"]}]},
+   {"stages":[10],"lines":["I started my Quest for the Holy Grail in Camelot Castle.","King Arthur sent me to Merlin for advice on locating it.","I spoke to Galahad in his shack West of McGrubor's Wood.","Galahad gave me a napkin from the Realm of the Fisher","King.","I used the napkin to find a holy whistle that could teleport","me to the Realm of the Fisher King.","I blew the Whistle at the correct location and was","teleported to the Realm of the Fisher King. The path to","the Fisher King's castle was blocked by a mighty warrior","called the Black Knight Titan who seemed invincible!","I defeated the Black Knight Titan with Excalibur's","power.Once past the Titan I entered the Grail Castle.","The Fisher King couldn't give me the Grail, but legends say","that the person who restores the land could claim the","Grail.","I returned to the Grail Castle to find that the land had","been renewed with Percival as the new King there. Out of","gratitude he allowed me to take the Grail, which I took to","King Arthur to prove my prowess as a Knight.","QUEST COMPLETE!"]}
+  ],
+  "alike": [],
+  "src": "quests/quest_grail/scripts/grail_journal.rs2:1"
+ },
+ "notRead": [],
+ "names": {
+  "black_knight_titan": "Black Knight Titan",
+  "brother_galahad": "Galahad",
+  "excalibur": "Excalibur",
+  "fisher_king": "The Fisher King",
+  "grail_crone": "Crone",
+  "high_priest_of_entrana": "High Priest",
+  "holy_grail": "Holy grail",
+  "holy_table_napkin": "Holy table napkin",
+  "king_arthur": "King Arthur",
+  "magic_whistle": "Magic whistle",
+  "merlin2": "Merlin",
+  "merlinworkshop": "Door",
+  "percy_sacks": "Sacks",
+  "sir_percival": "Sir Percival",
+  "whistledoor": "Door"
+ }
+}

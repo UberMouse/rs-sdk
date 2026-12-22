@@ -528,7 +528,12 @@ plan, `<phase> looked 3 times in a row with no acting run between`.
 **In predicates.** `v.journalSays(id, pattern)` is true when the journal, as last seen open by the
 plan run, matches, and `undefined` before it was seen; `v.journalAge(id)` is the number of acting
 runs that ended since it was seen (0 right after a read), `undefined` before. Both throw on an
-unknown quest id.
+unknown quest id. Prefer `stageIs('grail', 'grail_finding_percival')` and `stageIn(quest, first, last)`
+(`lib/quest-stage.ts`) to a pattern or an item count: they read the stage from the journal by the
+generated map of every text it can print (`wiki/quest-facts/`), and hold only when every stage the
+text fits is among those named. They are false while the journal is unread, so write steps on the
+stages they are for, not on `not(stageIs(...))`, and open the plan with a `journal` phase whose
+condition is `stageStale(quest, movers)`, `movers` being the phases that can move the stage.
 
 **Computed params and counts.** `Phase.params` is raw params or a function `(v: PlanView) => params`, evaluated at the selection that
 chose the phase; the task parses it when the phase starts, so a computed phase is checked by its tests, not by the plan's start-up

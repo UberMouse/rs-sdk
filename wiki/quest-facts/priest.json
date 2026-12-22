@@ -1,0 +1,48 @@
+{
+ "id": "priest",
+ "varp": "prieststart",
+ "complete": 5,
+ "stages": {
+  "priest_not_started": 0,
+  "priest_started": 1,
+  "priest_spoken_urhney": 2,
+  "priest_spoken_ghost": 3,
+  "priest_obtained_skull": 4,
+  "priest_complete": 5
+ },
+ "steps": {
+  "priest_started/father_aereck": {"from":[0],"to":1,"act":{"k":"npc","npc":"father_aereck","op":1,"opName":"Talk-to"},"say":["I'm looking for a quest!"],"needs":{},"does":{},"src":"areas/area_lumbridge/scripts/father_aereck.rs2:45","trigger":"[opnpc1,father_aereck] areas/area_lumbridge/scripts/father_aereck.rs2:1","digest":"d02f96d866","confirmed":3,"npc":{"placed":true}},
+  "priest_spoken_urhney/father_urhney": {"from":[1],"to":2,"act":{"k":"npc","npc":"father_urhney","op":1,"opName":"Talk-to"},"say":["Father Aereck sent me to talk to you.","He's got a ghost haunting his graveyard."],"or":{"1":["You mean he gets himself into lots of problems?"]},"needs":{},"does":{"gives":{"amulet_of_ghostspeak":1}},"src":"areas/area_lumbridge/scripts/father_urhney.rs2:50","trigger":"[opnpc1,father_urhney] areas/area_lumbridge/scripts/father_urhney.rs2:1","digest":"1ad4916809","confirmed":2,"npc":{"placed":true}},
+  "priest_spoken_ghost/ghostx": {"from":[2],"to":3,"act":{"k":"npc","npc":"ghostx","op":1,"opName":"Talk-to"},"say":["Yep, now tell me what the problem is."],"needs":{"worn":["amulet_of_ghostspeak"]},"does":{},"src":"quests/quest_priest/scripts/restless_ghost.rs2:138","trigger":"[opnpc1,ghostx] quests/quest_priest/scripts/restless_ghost.rs2:1","digest":"0ecbbe9cec","confirmed":2,"npc":{"placed":false,"raisedBy":[{"from":[0,1,2,3,4],"act":{"k":"loc","loc":"shutghostcoffin","op":1,"opName":"Open"},"say":[],"needs":{"other":["npc_find(loc_coord, ghostx, 4, 0) = false"]},"at":{"level":0,"x":3249,"z":3194},"ticks":100,"src":"quests/quest_priest/scripts/quest_priest.rs2:33"},{"from":[0,1,2,3,4],"act":{"k":"loc","loc":"restless_ghost_altar","op":1,"opName":"Close"},"say":[],"needs":{"other":["npc_find(loc_coord, ghostx, 4, 0) = false"]},"at":{"level":0,"x":3249,"z":3194},"ticks":100,"src":"quests/quest_priest/scripts/quest_priest.rs2:33"},{"from":[0,1,2,3,4],"act":{"k":"loc","loc":"restless_ghost_altar","op":2,"opName":"Search"},"say":[],"needs":{"other":["npc_find(loc_coord, ghostx, 4, 0) = false"]},"at":{"level":0,"x":3249,"z":3194},"ticks":100,"src":"quests/quest_priest/scripts/quest_priest.rs2:33"}]}},
+  "priest_obtained_skull/ghostskull": {"from":[3],"to":4,"act":{"k":"ground","obj":"ghostskull","op":3},"say":[],"needs":{"lacks":{"held":["ghostskull"]},"other":["inv_total(bank, ghostskull) > 0 = false"]},"does":{"spawns":[{"npc":"skull_skeleton","at":{"level":0,"x":3120,"z":9565},"ticks":500}]},"src":"quests/quest_priest/scripts/quest_priest.rs2:75","trigger":"[opobj3,ghostskull] quests/quest_priest/scripts/quest_priest.rs2:68","digest":"042aca3eae","confirmed":2},
+  "priest_complete/use_on_restless_ghost_altar": {"from":[4],"to":5,"act":{"k":"use","items":["ghostskull"],"on":{"loc":"restless_ghost_altar"}},"say":[],"needs":{},"does":{"takes":{"ghostskull":1},"xp":{"prayer":1125}},"later":true,"src":"quests/quest_priest/scripts/quest_priest.rs2:95","trigger":"[oplocu,restless_ghost_altar] quests/quest_priest/scripts/quest_priest.rs2:53","digest":"d1c1f4110f","confirmed":3}
+ },
+ "flags": {},
+ "items": {
+  "amulet_of_ghostspeak": [{"from":[1],"act":{"k":"npc","npc":"father_urhney","op":1,"opName":"Talk-to"},"say":["Father Aereck sent me to talk to you.","He's got a ghost haunting his graveyard."],"or":{"1":["You mean he gets himself into lots of problems?"]},"needs":{},"n":1,"src":"areas/area_lumbridge/scripts/father_urhney.rs2:51"},{"from":[2,3,4,5],"act":{"k":"npc","npc":"father_urhney","op":1,"opName":"Talk-to"},"say":["I've lost the amulet."],"needs":{"other":["~obj_gettotal(amulet_of_ghostspeak) = 0"]},"n":1,"src":"areas/area_lumbridge/scripts/father_urhney.rs2:63"}]
+ },
+ "journal": {
+  "title": "The Restless Ghost",
+  "pages": [
+   {"stages":[0],"lines":["I can start this quest by speaking to Father Aereck in the church next to Lumbridge Castle","I must be unafraid of a Level 13 Skeleton"]},
+   {"stages":[1],"lines":["Father Aereck asked me to help him deal with the Ghost in","the graveyard next to the church.","I should find Father Urhney who is an expert on ghosts.","He lives in a shack in Lumbridge Swamp."]},
+   {"stages":[2],"lines":["Father Aereck asked me to help him deal with the Ghost in","the graveyard next to the church.","I found Father Urhney in the swamp south of Lumbridge. He","gave me an Amulet of Ghostspeak to talk to the ghost.","I should talk to the Ghost to find out why it is haunting the","graveyard crypt."]},
+   {"stages":[3],"lines":["Father Aereck asked me to help him deal with the Ghost in","the graveyard next to the church.","I found Father Urhney in the swamp south of Lumbridge. He","gave me an Amulet of Ghostspeak to talk to the ghost.","I spoke to the Ghost and he told me he could not rest in","peace because an evil wizard had stolen his skull.","I should go and search the Wizard's Tower South West of","Lumbridge for the Ghost's Skull."]},
+   {"stages":[4],"lines":["Father Aereck asked me to help him deal with the Ghost in","the graveyard next to the church.","I found Father Urhney in the swamp south of Lumbridge. He","gave me an Amulet of Ghostspeak to talk to the ghost.","I spoke to the Ghost and he told me he could not rest in","peace because an evil wizard had stolen his skull.","I found the Ghost's Skull in the basement of the Wizards'","Tower. It was guarded by a skeleton, but I took it anyway.","I should take the Skull back to the Ghost so it can rest"]},
+   {"stages":[5],"lines":["Father Aereck asked me to help him deal with the Ghost in","the graveyard next to the church.","I found Father Urhney in the swamp south of Lumbridge. He","gave me an Amulet of Ghostspeak to talk to the ghost.","I spoke to the Ghost and he told me he could not rest in","peace because an evil wizard had stolen his skull.","I found the Ghost's Skull in the basement of the Wizards'","Tower. It was guarded by a skeleton, but I took it anyway.","I placed the Skull in the Ghost's coffin, and allowed it to rest","in peace once more, with gratitude for my help.","QUEST COMPLETE!"]}
+  ],
+  "alike": [],
+  "src": "quests/quest_priest/scripts/priest_journal.rs2:1"
+ },
+ "notRead": [],
+ "names": {
+  "amulet_of_ghostspeak": "Ghostspeak amulet",
+  "father_aereck": "Father Aereck",
+  "father_urhney": "Father Urhney",
+  "ghostskull": "Skull",
+  "ghostx": "Restless ghost",
+  "restless_ghost_altar": "Coffin",
+  "shutghostcoffin": "Coffin",
+  "skull_skeleton": "Skeleton"
+ }
+}
