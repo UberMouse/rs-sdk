@@ -453,7 +453,7 @@ describe('stock plans', () => {
         ).toBe('buy-shantay-pass');
     });
     test('a shop that sold short is not asked again, and the plan ends with what is banked', () => {
-        const short = { ...BLOCK_RUNES, Rope: 7, 'Shantay pass': 20 };
+        const short = { ...BLOCK_RUNES, Rope: 7, 'Shantay pass': 20, 'Ball of wool': 1 };
         const w = view(afterPart5(), short);
         // 20 Ropes are two trips' worth of pack
         const asked = { ...w, runs: (phase: string) => (phase === 'buy-rope' ? 2 : 0) };
@@ -483,7 +483,7 @@ describe('gathering plans', () => {
             withdraw: { item: string; fillTo?: { items: string[]; count: number } }[];
         };
         const weapons = p.withdraw.filter(w => w.fillTo?.count === 1);
-        expect(weapons[0]!.item).toBe(MELEE_WEAPON.name);
+        expect(weapons.map(w => w.item)).toContain(MELEE_WEAPON.name);
         expect(weapons.map(w => w.item)).toEqual(MELEE_WEAPONS);
         expect(picks(bodyTalisman, worn.inv('Dragon longsword', 1, { id: 1305 }))[0]).toBe('guards');
     });

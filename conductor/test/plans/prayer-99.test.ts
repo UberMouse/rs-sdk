@@ -9,6 +9,15 @@ const view = (levels: Record<string, number>): PlanView =>
         level: (s: string) => levels[s] ?? 99,
         inv: () => 10,
     }) as unknown as PlanView;
+const paramsOf = (p: (typeof plan.phases)[number]) => {
+    const v = {
+        ...view({}),
+        held: (n: string) => (n === 'Dragon dagger' ? 1 : 0),
+        bank: () => 0,
+        questDone: () => true,
+    };
+    return (typeof p.params === 'function' ? p.params(v as unknown as PlanView) : p.params) ?? {};
+};
 const fights = (v: PlanView) => plan.phases.filter(p => p.name.startsWith('fight-') && p.when!(v)).map(p => p.name);
 
 describe('prayer-99', () => {
@@ -19,11 +28,18 @@ describe('prayer-99', () => {
     });
 
     test('flicks no prayer by default; the flicked variant does and needs Protect from Melee', () => {
-        for (const p of plan.phases) expect(p.params ?? {}).not.toHaveProperty('flick');
+        for (const p of plan.phases) expect(paramsOf(p)).not.toHaveProperty('flick');
         expect(Object.keys(plan.requires!)).not.toContain('Prayer 43+ (Protect from Melee)');
         const flicked = makePrayer99({ flick: true });
-        expect(flicked.phases[0]!.params).toHaveProperty('flick', 'Protect from Melee');
+        expect(paramsOf(flicked.phases[0]!)).toHaveProperty('flick', 'Protect from Melee');
         expect(Object.keys(flicked.requires!)).toContain('Prayer 43+ (Protect from Melee)');
+    });
+});
+
+describe('prayer-99: the weapon', () => {
+    test('fights with the Dragon weapon held, its special on', () => {
+        const fight = plan.phases.find(p => p.name === 'fight-strength')!;
+        expect(paramsOf(fight)).toMatchObject({ weapon: 'Dragon dagger', special: true });
     });
 });
 

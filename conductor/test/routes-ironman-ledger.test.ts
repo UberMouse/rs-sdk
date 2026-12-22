@@ -140,7 +140,7 @@ const LEDGER: Record<string, { flow?: Flow; topUp?: Flow; run: string }> = {
         run: C5,
     },
     'knight-coins': { topUp: { Coins: IRONMAN_COINS }, run: 'its plan target' },
-    'buy-dragon-longsword': { flow: { Coins: -MELEE_WEAPON.price }, run: C5 },
+    'buy-dragon-dagger': { flow: { Coins: -MELEE_WEAPON.price }, run: C5 },
     'silver-bar': { flow: { Coins: -150 }, run: 'model: the shop price' },
     // the Shortbow and 150 Iron arrows: c5time5 paid 5,028 with 433
     'ranged-prep': { flow: { Coins: -1_800 }, run: C5 },

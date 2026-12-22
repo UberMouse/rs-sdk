@@ -8,6 +8,7 @@ import type { TaskResult } from '../task';
 import { npcMaxHit } from '../combat-data';
 import { bankedFish, FISH, fishForHp, foodHeal, FOODS, KEBAB } from '../food';
 import { worn as wornBy } from '../items';
+import { DRAGON_WEAPON } from '../melee-weapon';
 import { poisonedAt } from '../poison';
 import { exactName, INVENTORY_SLOTS } from '../util';
 import { ZANARIS_AREA } from '../connectors';
@@ -277,14 +278,14 @@ export const prayerParams = (attack: SlayerSpot['attack'], v: PlanView) => {
 const KIT_PIECES = {
     head: ['full helm', 'med helm'],
     shield: ['kiteshield', 'sq shield'],
-    weapon: ['scimitar', 'longsword', 'sword'],
+    weapon: ['scimitar', 'longsword', 'sword', 'dagger(p)', 'dagger'],
 } as const;
 type KitSlot = keyof typeof KIT_PIECES;
 /** In the order they go back on: the weapon first (a two-handed one held the shield off). */
 const KIT_SLOTS: KitSlot[] = ['weapon', 'shield', 'head'];
 /**
  * The metals in the order of their worth with the base level the kit needs (levelrequire/scripts/tier*.rs2: Attack for a weapon, Defence for
- * armour). Dragon is the exception: only the med helm (Defence 60) and the longsword (Lost City done, a weapon's `quest`) are wielded here; the scimitar and
+ * armour). Dragon is the exception: only the med helm (Defence 60), the longsword and the dagger (Lost City done, a weapon's `quest`) are wielded here; the scimitar and
  * the square shield ask a quest the plan does not check (Monkey Madness, Legends' Quest).
  */
 const KIT_TIERS: { metal: string; level: number; quest?: string }[] = [
@@ -300,9 +301,8 @@ const KIT_TIERS: { metal: string; level: number; quest?: string }[] = [
 const kitPieces = (tier: (typeof KIT_TIERS)[number], slot: KitSlot) =>
     KIT_PIECES[slot].filter(
         p =>
-            tier.metal !== 'Dragon' ||
-            (slot === 'head' && p === 'med helm') ||
-            (slot === 'weapon' && p === 'longsword'),
+            (tier.metal !== 'Dragon' && !p.startsWith('dagger')) ||
+            (tier.metal === 'Dragon' && (slot === 'weapon' ? DRAGON_WEAPON.test(`Dragon ${p}`) : p === 'med helm')),
     );
 /** The kit names of a slot that the plan wears. */
 const kitNames = (slot: KitSlot) => KIT_TIERS.flatMap(t => kitPieces(t, slot).map(p => `${t.metal} ${p}`));
@@ -1207,7 +1207,13 @@ export function slayerRules(spec: SlayerPlanSpec) {
                     (slot !== 'weapon' || t.quest === undefined || v.questDone(t.quest)) &&
                     kitPieces(t, slot).some(p => v.inv(`${t.metal} ${p}`) > 0),
             );
-            return tier ? [`^${tier.metal} (${kitPieces(tier, slot).join('|')})$`] : [];
+            return tier
+                ? [
+                      `^${tier.metal} (${kitPieces(tier, slot)
+                          .map(p => p.replace(/[()]/g, '\\$&'))
+                          .join('|')})$`,
+                  ]
+                : [];
         });
     };
 

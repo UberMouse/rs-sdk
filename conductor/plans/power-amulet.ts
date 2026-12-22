@@ -1,73 +1,131 @@
-// The Amulet of power the Slayer block wears, made at Al Kharid from what quests leave in the bank: a Diamond and a Gold
-// bar (Waterfall gives two of each, the Zanaris door man takes one Diamond a visit), a Ball of wool and a Cosmic rune.
-// Only the mould is bought: Dommik's shop, 5 coins, next to the furnace.
+// The Amulet of power the Slayer block wears: a Diamond amulet made at Al Kharid from what quests leave in the bank (Waterfall
+// gives two Diamonds and two Gold bars, the Zanaris door man takes one Diamond a visit), a Ball of wool and Dommik's mould,
+// then the enchant. Its Cosmic rune no shop in reach stocks. The ghasts of part 5 drop two at 1/128 and the ghasts task picks
+// them up, about 4 routes in 5; without one the Otherworldly beings of Zanaris, beside Chaeldar, drop two at 5/128, about 26
+// kills or 900 ticks at 99s. The amulet is worth about 2,500 (conductor/tools/damage.ts).
+import { FOODS, takeFish } from '@conductor/lib/food';
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
+import { DRAGON_WEAPON, dragonWeapon, takeDragonWeapon } from '@conductor/lib/melee-weapon';
 import { AMULET } from '@conductor/lib/slayer/rules';
-import { bankAt, buy, combine, one, upTo, walk } from '@conductor/plans/lib/phases';
 import { owned } from '@conductor/plans/lib/ironman';
+import { buy, combine, one, upTo, walk, wear } from '@conductor/plans/lib/phases';
 import { near } from '@conductor/plans/lib/view';
+import bank from '@conductor/tasks/bank';
+import combat from '@conductor/tasks/combat';
 import gemAmulet from '@conductor/tasks/gem-amulet';
 import spellItems from '@conductor/tasks/spell-items';
 
 /** Obj ids: the unstrung and the strung amulet are both named "Diamond amulet". */
 const UNSTRUNG = 1681;
 const STRUNG = 1700;
+const DIAMOND_AMULET = 'Diamond amulet';
+const COSMIC = 'Cosmic rune';
+const STAFF = 'Dramen staff';
 const BANK = { x: 3269, z: 3167, radius: 6 };
 const FURNACE = { x: 3275, z: 3186 };
+const BEINGS = { x: 3153, z: 9544, radius: 14 };
 const MOULD = 'Amulet mould';
 const EARTH_RUNES = 10;
+/** The mould's price, 5 coins, with a margin. */
+const COINS = 100;
+/** The beings hit up to 7 and the flick stops nearly all of it. */
+const FISH = 5;
 
-const NEEDS: { item: string; count: number }[] = [
+const PIECES: { item: string; count: number }[] = [
     { item: 'Diamond', count: 1 },
     { item: 'Gold bar', count: 1 },
     { item: 'Ball of wool', count: 1 },
-    { item: 'Cosmic rune', count: 1 },
-    { item: 'Earth rune', count: EARTH_RUNES },
-    { item: 'Coins', count: 100 },
 ];
-const made = (v: PlanView) => v.held(new RegExp(`^${AMULET}$`)) > 0;
-
+const RUNES = { item: 'Earth rune', count: EARTH_RUNES };
+const made = (v: PlanView) => v.held(AMULET) > 0;
 const holds = (v: PlanView, id: number) => v.state.inventory.some(i => i.id === id);
 const begun = (v: PlanView) => holds(v, UNSTRUNG) || holds(v, STRUNG);
-/** The pack has what the steps left still use up. */
+const inZanaris = (v: PlanView) => v.x >= 3136 && v.x <= 3263 && v.z >= 9472 && v.z <= 9599;
+/** The pack has what the steps left still use, the way into Zanaris and the weapon for the beings included. */
 const packed = (v: PlanView) =>
-    v.inv('Cosmic rune') > 0 &&
-    v.inv('Earth rune') >= EARTH_RUNES &&
+    v.inv(RUNES.item) >= RUNES.count &&
     (holds(v, STRUNG) || v.inv('Ball of wool') > 0) &&
-    (begun(v) || (v.inv('Diamond') > 0 && v.inv('Gold bar') > 0));
+    (begun(v) || (v.inv('Diamond') > 0 && v.inv('Gold bar') > 0)) &&
+    (v.inv(COSMIC) > 0 || (v.held(STAFF) > 0 && v.held(DRAGON_WEAPON) > 0));
+/** The amulet lacks only the rune. */
+const runeless = (v: PlanView) => holds(v, STRUNG) && v.inv(COSMIC) === 0 && packed(v);
 
 /** No amulet yet, the levels to make one, and every piece held or banked (a bank not seen yet counts as having them). */
 export const amuletWanted = (v: PlanView) =>
-    !made(v) &&
-    (v.bank(AMULET) ?? 0) === 0 &&
+    v.worn(AMULET) + owned(v, AMULET) === 0 &&
     v.level('Crafting') >= 70 &&
     v.level('Magic') >= 57 &&
-    (begun(v) || v.bank('Coins') === undefined || NEEDS.every(n => owned(v, n.item) >= n.count));
+    v.questDone('zanaris') &&
+    (owned(v, DIAMOND_AMULET) > 0 || v.bank('Coins') === undefined || PIECES.every(n => owned(v, n.item) >= n.count));
 
 export default definePlan({
     name: 'power-amulet',
-    description: 'Make an Amulet of power at Al Kharid: Diamond amulet, strung and enchanted (Crafting 70, Magic 57).',
-    bankNeeds: NEEDS,
-    needsUnless: v => begun(v) || made(v),
+    description:
+        'Make an Amulet of power: a Diamond amulet at Al Kharid, strung, a Cosmic rune off the Otherworldly beings in Zanaris, the enchant (Crafting 70, Magic 57).',
+    bankNeeds: [...PIECES, RUNES, { item: STAFF }, { item: 'Coins', count: COINS }],
+    needsUnless: v => begun(v) || owned(v, DIAMOND_AMULET) > 0 || made(v),
     until: made,
+    progress: v => [begun(v), holds(v, STRUNG), v.inv(COSMIC), v.inv(MOULD)].join('|'),
     phases: [
         phase(
-            spellItems,
-            { spell: 'enchant-4', item: '^Diamond amulet$', ids: [STRUNG], count: 1 },
+            bank,
+            v => ({
+                area: BANK,
+                depositAllExcept: ['Coins', MOULD, DIAMOND_AMULET, STAFF],
+                withdraw: [
+                    // with an amulet already made only the wool is asked for: a bank without it skips it
+                    ...[DIAMOND_AMULET, 'Diamond', 'Gold bar', 'Ball of wool', COSMIC, STAFF].map(i => upTo(i, 1)),
+                    ...takeDragonWeapon(),
+                    upTo(RUNES.item, RUNES.count),
+                    upTo('Coins', COINS),
+                    ...takeFish(v, FISH),
+                ],
+            }),
             {
-                name: 'enchant',
-                when: v => holds(v, STRUNG) && packed(v),
+                name: 'bank',
+                obtains: ['Coins'],
+                when: v => !packed(v) || (!begun(v) && v.inv(MOULD) === 0 && v.inv('Coins') < 5),
                 maxFails: 2,
             },
+        ),
+        phase(
+            spellItems,
+            { spell: 'enchant-4', item: `^${DIAMOND_AMULET}$`, ids: [STRUNG], count: 1 },
+            { name: 'enchant', when: v => holds(v, STRUNG) && v.inv(COSMIC) > 0 && packed(v), maxFails: 2 },
         ),
         combine(
             'string',
-            { use: '^Ball of wool$', on: { name: '^Diamond amulet$', id: UNSTRUNG } },
+            { use: '^Ball of wool$', on: { name: `^${DIAMOND_AMULET}$`, id: UNSTRUNG } },
             v => holds(v, UNSTRUNG) && packed(v),
+            { maxFails: 2 },
+        ),
+        phase(
+            combat,
+            v => ({
+                target: 'Otherworldly being',
+                skill: 'Strength' as const,
+                allowMaxed: true,
+                weapon: dragonWeapon(v),
+                special: true,
+                prayers: ['Protect from Melee', 'Ultimate Strength'],
+                flick: 'Protect from Melee' as const,
+                loot: [COSMIC, 'Law rune', 'Nature rune'],
+                food: [...FOODS],
+                eatBelow: 0.4,
+                area: BEINGS,
+                maxLevelGap: 40,
+                respawnWaitTicks: 60,
+            }),
             {
-                maxFails: 2,
+                name: 'beings',
+                when: v => runeless(v) && inZanaris(v),
+                until: v => v.inv(COSMIC) > 0,
+                onFail: 'retry',
+                maxFails: 3,
             },
         ),
+        wear('wield-staff', [STAFF], v => runeless(v) && v.inv(STAFF) > 0, { maxFails: 2 }),
+        walk('to-zanaris', { x: BEINGS.x, z: BEINGS.z }, runeless, { maxFails: 3 }, { tolerance: 8 }),
         phase(
             gemAmulet,
             { gem: 'Diamond' },
@@ -78,25 +136,8 @@ export default definePlan({
             },
         ),
         walk('to-furnace', FURNACE, v => packed(v) && v.inv(MOULD) > 0, { maxFails: 2 }, { tolerance: 1 }),
-        buy('mould', 'Dommik', { x: 3322, z: 3194 }, one(MOULD), v => packed(v) && v.inv('Coins') >= 5, {
+        buy('mould', 'Dommik', { x: 3322, z: 3194 }, one(MOULD), v => packed(v), {
             maxFails: 2,
         }),
-        bankAt(
-            'bank',
-            BANK,
-            {
-                keep: ['Coins', MOULD, 'Diamond amulet'],
-                take: [
-                    upTo('Diamond', 1),
-                    upTo('Gold bar', 1),
-                    upTo('Ball of wool', 1),
-                    upTo('Cosmic rune', 1),
-                    upTo('Earth rune', EARTH_RUNES),
-                    upTo('Coins', 100),
-                ],
-            },
-            v => !packed(v) || v.inv('Coins') < 5,
-            { maxFails: 2 },
-        ),
     ],
 });

@@ -1,8 +1,9 @@
-// Fresh Iron Man, part 5 (speedrun-route.md legs 29-36): a Magic shortbow, coins, food, the Dragon longsword, Nature
+// Fresh Iron Man, part 5 (speedrun-route.md legs 29-36): a Magic shortbow, coins, food, the Dragon dagger, Nature
 // Spirit and Ranged 99 on its ghasts (Prayer 89 with them; the rest comes after Slayer, part 8), then Crafting
 // 99 on Entrana glass. The yews of part 4 made
 // most of the coins; knights make up the rest. maxTicks about 1.5-2x the measured or estimated figure.
 import { bankHp, FOODS } from '@conductor/lib/food';
+import { DRAGON_WEAPON, dragonWeapon, takeDragonWeapon } from '@conductor/lib/melee-weapon';
 import type { PlanView } from '@conductor/lib/plan';
 import { defineRoute } from '@conductor/lib/route';
 import { BUCKET_STOCK, bucketsOwned, MELEE_WEAPON, IRONMAN_HP, owned } from '@conductor/plans/lib/ironman';
@@ -18,7 +19,7 @@ import travel from '@conductor/tasks/travel';
 
 const onEntrana = (v: PlanView) => inEntranaBounds(v.x, v.z);
 const bankOf = (v: PlanView, item: string) => v.bank(item) ?? 0;
-const haveDL = (v: PlanView) => v.inv(MELEE_WEAPON.name) + v.worn(MELEE_WEAPON.name) + bankOf(v, MELEE_WEAPON.name) > 0;
+const haveWeapon = (v: PlanView) => dragonWeapon(v) !== undefined;
 // `held` skips an unstrung bow, which shares the strung one's name.
 const strungMagicBow = (v: PlanView) => v.held(/^magic shortbow$/i) > 0;
 
@@ -82,8 +83,8 @@ export default defineRoute({
             until: v =>
                 bankOf(v, 'Coins') + v.inv('Coins') >= IRONMAN_COINS ||
                 (v.z > 9_000 && v.inv('Coins') >= MELEE_WEAPON.price && v.held('Dramen staff') > 0) ||
-                haveDL(v),
-            maxTicks: 20_000, // about 10,000: 115k more than the yews made, at 11.5 a tick
+                haveWeapon(v),
+            maxTicks: 10_000, // met when the yews made their 183k; 11.5 coins a tick for what they left short
         },
         // Nature Spirit's sickle: a bought bar, so no mining or smelting. The quest's plan makes the sickle of it at Al
         // Kharid.
@@ -96,14 +97,14 @@ export default defineRoute({
         {
             name: 'food-stock',
             plan: 'food-stock',
-            // eaten from here on: the Dragon longsword, the Dusty key or Ranged 40 show the later legs began
-            until: v => bankHp(v) >= IRONMAN_HP || haveDL(v) || v.level('Ranged') >= 40,
+            // eaten from here on: the Dragon dagger, the Dusty key or Ranged 40 show the later legs began
+            until: v => bankHp(v) >= IRONMAN_HP || haveWeapon(v) || v.level('Ranged') >= 40,
             maxTicks: 6_000, // about 30 ticks a fish caught, under 5 a fish only cooked
         },
         {
-            name: 'buy-dragon-longsword',
-            plan: 'buy-dragon-longsword',
-            until: haveDL,
+            name: 'buy-dragon-dagger',
+            plan: 'buy-dragon-dagger',
+            until: haveWeapon,
             maxTicks: 4_000, // est 1,500
         },
         // fletch-arrows (part 4) made them: Lowe's, on the way to the chickens, only when Hickton's shelf was too short for it.
@@ -145,7 +146,7 @@ export default defineRoute({
                         depositAllExcept: [],
                         withdraw: [
                             { item: 'Coins', count: QUEST_COINS, upTo: true },
-                            { item: MELEE_WEAPON.name, count: 1, upTo: true },
+                            ...takeDragonWeapon(),
                             { item: 'Adamant full helm', count: 1, upTo: true },
                             { item: 'Silver bar', count: 1, upTo: true },
                             // a rerun after the furnace and before the quest began
@@ -156,15 +157,15 @@ export default defineRoute({
                     until: v =>
                         natureBegun(v) ||
                         (v.inv('Coins') <= QUEST_COINS &&
-                            v.held(MELEE_WEAPON.name) > 0 &&
+                            v.held(DRAGON_WEAPON) > 0 &&
                             v.inv('Swordfish') > 0 &&
                             sickleKit(v)),
                     maxTicks: 3_000,
                 },
-                ...[MELEE_WEAPON.name, 'Adamant full helm'].map((item, i) => ({
+                ...[DRAGON_WEAPON, /^Adamant full helm$/].map((item, i) => ({
                     name: i === 0 ? 'wear-weapon' : 'wear-helm',
                     task: items,
-                    params: { equip: [`^${item}$`] },
+                    params: { equip: [item.source] },
                     until: (v: PlanView) => v.worn(item) > 0 || v.inv(item) === 0,
                     maxTicks: 100,
                 })),

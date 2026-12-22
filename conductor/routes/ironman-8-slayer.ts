@@ -4,6 +4,7 @@
 import type { PlanView } from '@conductor/lib/plan';
 import { defineRoute } from '@conductor/lib/route';
 import { FISH, KEBAB, ownedHp } from '@conductor/lib/food';
+import { DRAGON_WEAPON, DRAGON_WEAPON_PATTERN, DRAGON_WEAPONS } from '@conductor/lib/melee-weapon';
 import { spareFishHp } from '@conductor/plans/slayer-food';
 import { outOfDungeon } from '@conductor/plans/lib/out-of-dungeon';
 import { findSkill } from '@conductor/lib/util';
@@ -12,8 +13,6 @@ import {
     ARMOUR,
     GOUTWEED_EATEN,
     goutweedHp,
-    MELEE_PATTERN,
-    MELEE_WEAPON,
     owned,
     ROPES,
     SLAYER_LAWS,
@@ -22,6 +21,7 @@ import {
     slayerDone,
     slayerHp,
 } from '@conductor/plans/lib/ironman';
+import { poisonWanted } from '@conductor/plans/poison-dagger';
 import { amuletWanted } from '@conductor/plans/power-amulet';
 import bank from '@conductor/tasks/bank';
 import items from '@conductor/tasks/items';
@@ -29,7 +29,7 @@ import items from '@conductor/tasks/items';
 /** Law runes the block may have cast before its first kills take Slayer past 1. */
 const LAWS_BEFORE_KILLS = 20;
 
-const WEAPON = MELEE_WEAPON.name;
+const wielded = (v: PlanView) => v.worn(DRAGON_WEAPON) > 0;
 /**
  * Of the runes slayer-supplies bought, the share that still counts as bought: teleports are cast while Slayer is still 1,
  * and a restart there must not walk back to the Guild for the few spent.
@@ -80,11 +80,21 @@ export default defineRoute({
             maxTicks: 4_000,
         },
         {
-            // Beside the Shantay passes' shop. Skipped without a piece (a Cosmic rune is a drop): the fights go on without it.
+            // Beside the Shantay passes' shop, then on to Zanaris, where Chaeldar is.
             name: 'power-amulet',
             plan: 'power-amulet',
+            prep: [
+                {
+                    // skipped without a poison banked
+                    name: 'poison-dagger',
+                    plan: 'poison-dagger',
+                    until: v => v.level('Slayer') >= 2 || !poisonWanted(v),
+                    maxTicks: 1_000,
+                },
+            ],
+            // Wanted only while the pieces are owned: the fights go on without it.
             until: v => slayerDone(v) || !amuletWanted(v),
-            maxTicks: 3_000,
+            maxTicks: 6_000, // the Cosmic rune is a 5/128 drop: about 900 on average
         },
         {
             name: 'slayer-99',
@@ -105,10 +115,10 @@ export default defineRoute({
                     // purchase and the first task start with room.
                     name: 'bank-pack',
                     task: bank,
-                    params: { depositAllExcept: ['Coins', WEAPON] },
+                    params: { depositAllExcept: ['Coins', ...DRAGON_WEAPONS] },
                     until: v =>
                         (findSkill(v.state, 'Slayer')?.baseLevel ?? 1) >= 2 ||
-                        v.state.inventory.every(i => i.name === 'Coins' || i.name === WEAPON),
+                        v.state.inventory.every(i => i.name === 'Coins' || DRAGON_WEAPON.test(i.name)),
                     maxTicks: 3_000,
                 },
                 {
@@ -116,16 +126,19 @@ export default defineRoute({
                     task: bank,
                     params: {
                         depositAllExcept: ['Coins'],
-                        kit: [{ item: MELEE_PATTERN }, ...ARMOUR.map(a => ({ item: `^${a}$`, optional: true }))],
+                        kit: [
+                            { item: DRAGON_WEAPON_PATTERN },
+                            ...ARMOUR.map(a => ({ item: `^${a}$`, optional: true })),
+                        ],
                     },
-                    until: v => v.held(WEAPON) > 0 && ARMOUR.every(a => v.held(a) > 0 || v.bank(a) === 0),
+                    until: v => v.held(DRAGON_WEAPON) > 0 && ARMOUR.every(a => v.held(a) > 0 || v.bank(a) === 0),
                     maxTicks: 3_000,
                 },
                 {
                     name: 'wield-weapon',
                     task: items,
-                    params: { equip: [MELEE_PATTERN] },
-                    until: v => v.worn(WEAPON) > 0 || v.inv(WEAPON) === 0,
+                    params: { equip: [DRAGON_WEAPON_PATTERN] },
+                    until: v => wielded(v) || v.inv(DRAGON_WEAPON) === 0,
                     maxTicks: 100,
                 },
                 // one each: a piece the account does not own is skipped

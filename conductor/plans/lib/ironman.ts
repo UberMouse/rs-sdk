@@ -150,16 +150,12 @@ export const LAW_TRIPS: number = 24;
 const RC_LAWS_WITH_ALTAR = 40;
 export const GUILD_LAWS = LAW_TRIPS ? 150 : 350;
 /**
- * The melee weapon the route buys for Slayer, and what it costs: the part 5 knight target (plans/knight-coins.ts), the
- * ledger test, and every plan and leg of the route that buys, fetches or wields it read this. A poisoned Dragon dagger
- * (30,000 coins) with its special attack is being measured against the longsword. Jakut sells the dagger too; a poisoned
- * one also needs a poisoning step.
+ * The melee weapon the route buys, and what it costs: the part 5 knight target (plans/knight-coins.ts), the
+ * ledger test and the plan that buys it read this. The fights take any of lib/melee-weapon.ts, which says why it is the dagger.
  */
-export const MELEE_WEAPON = { name: 'Dragon longsword', price: 100_000 };
+export const MELEE_WEAPON = { name: 'Dragon dagger', price: 30_000 };
 /** Part 4's armour (waterfall-armour), which the glass, magic and prayer legs leave banked. */
 export const ARMOUR = ['Adamant full helm', 'Mithril platebody', 'Mithril platelegs'];
-/** The weapon's name as a whole-name pattern (`(p)` in a poisoned one is literal). */
-export const MELEE_PATTERN = `^${MELEE_WEAPON.name.replace(/[()]/g, '\\$&')}$`;
 /**
  * Law runes the block's teleports cast, with room: c5time5 used about 8 in its first 21,400 Slayer ticks (levels 1 to
  * 80). Without any, a walk is taken instead.
@@ -167,16 +163,11 @@ export const MELEE_PATTERN = `^${MELEE_WEAPON.name.replace(/[()]/g, '\\$&')}$`;
 export const SLAYER_LAWS = 80;
 /** The block's, and 320 of Runecraft's: what the block leaves banked counts towards rc-runes. */
 export const SLAYER_VISIT_LAWS = SLAYER_LAWS + (LAW_TRIPS ? RC_LAWS_WITH_ALTAR : 320);
-/** The other runes of the block's teleports. */
-/** The amulet's enchant (plans/power-amulet.ts) takes 10 of the Earth runes. */
+/** The other runes of the block's teleports, and 10 Earth for the amulet's enchant (plans/power-amulet.ts). */
 export const SLAYER_RUNES = { 'Air rune': 250, 'Earth rune': 50, 'Water rune': 14, 'Fire rune': 40 } as const;
 /** Balls of wool the block's start wants: one, to string the Amulet of power (plans/power-amulet.ts), until it is made. */
 export const amuletWool = (v: PlanView) =>
-    v.level('Slayer') >= 2 ||
-    v.worn(AMULET) + owned(v, AMULET) > 0 ||
-    v.state.inventory.some(i => i.name === 'Diamond amulet')
-        ? 0
-        : 1;
+    v.level('Slayer') >= 2 || v.worn(AMULET) + owned(v, AMULET) > 0 || owned(v, 'Diamond amulet') > 0 ? 0 : 1;
 export const meleeDone = (v: PlanView) => ['Attack', 'Strength', 'Defence', 'Hitpoints'].every(s => v.level(s) >= 99);
 export const slayerDone = (v: PlanView) => v.level('Slayer') >= 99 && meleeDone(v);
 /**

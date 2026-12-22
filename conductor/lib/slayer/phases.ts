@@ -975,6 +975,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             thenSkills: [...MELEE],
             ...slayerLoot(s, v.level('Herblore')),
             allowMaxed: true,
+            special: true,
             food: FOOD,
             eatBelow: 0.5,
             // A bury costs ticks for nothing once Prayer is 99.

@@ -1,7 +1,7 @@
 // Troll Stronghold (server/content/scripts/quests/quest_troll; id troll, varp troll_quest 0/10/20/30/40/50).
 // Start save: lib:troll-stronghold-start (Burthorpe, Death Plateau done). The plan also frees Mad Eadgar (Berry's Cell key 2,
 // the cell beside Godric's): Eadgar's Ruse starts from that, and the cave north of the ridge is closed to anyone who has not.
-import { MELEE_PATTERN, MELEE_WEAPON } from '@conductor/plans/lib/ironman';
+import { ANY_DRAGON_WEAPON, DRAGON_WEAPON, DRAGON_WEAPON_PATTERN, DRAGON_WEAPONS } from '@conductor/lib/melee-weapon';
 import { fishHealing, fishPattern } from '@conductor/lib/food';
 import { prayerActive, prayerIndex } from '@conductor/actions/prayer';
 import { attackers, isAttacked } from '@conductor/lib/interrupts';
@@ -109,7 +109,14 @@ const trollOnMe = (v: PlanView) =>
 const underAttack: Cond = v => isAttacked(v.state);
 const generalOnMe: Cond = v =>
     v.state.nearbyNpcs.some(n => /^Troll General$/.test(n.name) && n.inCombat && n.distance <= 8);
-const FIGHT = { skill: 'Strength', allowMaxed: true, food: FOOD, eatBelow: 0.6, maxLevelGap: 30 } as const;
+const FIGHT = {
+    skill: 'Strength',
+    allowMaxed: true,
+    special: true,
+    food: FOOD,
+    eatBelow: 0.6,
+    maxLevelGap: 30,
+} as const;
 const PRAY = { prayers: [MELEE], flick: MELEE };
 const defend = (name: string, area: [number, number, number, number?], where: Cond, skip: number | true) =>
     fight(name, 'Mountain Troll', area, [where, trollOnMe, not(dialogOpen)], { p: FIGHT, until: not(trollOnMe), skip });
@@ -166,7 +173,10 @@ export default questSteps(ID, {
     },
     // The weapon for the fights and the Climbing boots' price; the food is left to the supplies step, which takes any mix
     // of fish.
-    bankNeeds: [{ item: 'Coins', count: 12 }, { item: MELEE_WEAPON.name }],
+    bankNeeds: [
+        { item: 'Coins', count: 12 },
+        { item: DRAGON_WEAPON, label: 'Dragon longsword or dagger' },
+    ],
     needsUnless: v => v.quest(ID) !== 'none',
     steps: [
         // One-shot: bank the superheat leftovers (runes, hammer, claws, ore) so slots are free for boots, and take the
@@ -175,12 +185,15 @@ export default questSteps(ID, {
             'prep',
             bankTask,
             {
-                depositAllExcept: ['Coins', ...FOOD, MELEE_WEAPON.name],
-                kit: [{ item: MELEE_PATTERN, count: 1 }],
+                depositAllExcept: ['Coins', ...FOOD, ...DRAGON_WEAPONS],
+                kit: [{ item: DRAGON_WEAPON_PATTERN, count: 1 }],
             },
-            [ran('prep').none, `!${MELEE_WEAPON.name}`, v => v.worn(MELEE_WEAPON.name) === 0],
+            [ran('prep').none, v => v.held(DRAGON_WEAPON) === 0],
+            { optionalItems: ANY_DRAGON_WEAPON },
         ),
-        wear('wield-dl', [MELEE_WEAPON.name], MELEE_WEAPON.name),
+        wear('wield-weapon', [DRAGON_WEAPON_PATTERN], v => v.inv(DRAGON_WEAPON) > 0, {
+            optionalItems: ANY_DRAGON_WEAPON,
+        }),
         task(
             'journal-read',
             journal,
@@ -396,7 +409,7 @@ export default questSteps(ID, {
             bankTask,
             {
                 // Whatever else the pack carries goes: with 23 food a full pack leaves no slot for the Climbing boots.
-                depositAllExcept: ['Coins', ...FOOD, MELEE_WEAPON.name, 'Climbing boots'],
+                depositAllExcept: ['Coins', ...FOOD, ...DRAGON_WEAPONS, 'Climbing boots'],
                 // any mix of the fish, so withdrawals; `kit` takes one kind for an entry
                 withdraw: FOOD.map(f => ({
                     item: f,

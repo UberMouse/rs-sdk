@@ -4,6 +4,7 @@
 // `x` or `floor` still works. Where two plans' variants differ, each has its own name. No coordinate argument has a
 // default: pass the floor where the plan's variant defaulted it (`near(v, x, z, r, 0)`).
 import { inFight } from '@conductor/lib/interrupts';
+import { DRAGON_WEAPONS } from '@conductor/lib/melee-weapon';
 import type { PlanView } from '@conductor/lib/plan';
 import { chebyshev } from '@conductor/lib/util';
 
@@ -82,7 +83,7 @@ export const nearLoc = (v: PlanView, re: RegExp) => v.state.nearbyLocs.some(l =>
 
 /** Melee weapons, best first: a plan takes or wields the first one it has. */
 export const MELEE_WEAPONS = [
-    'Dragon longsword',
+    ...DRAGON_WEAPONS,
     'Rune scimitar',
     'Adamant longsword',
     'Adamant scimitar',

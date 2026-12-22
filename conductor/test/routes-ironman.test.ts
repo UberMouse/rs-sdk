@@ -64,7 +64,7 @@ const SUPPLIES: Record<string, Supply> = {
     // the opening (saves/opening-after-knights.json: 22,118 held at its end)
     'knights-99': { items: { Coins: 22_000 }, source: 'opening-after-knights, 2026-12-22' },
     'harpoon-99': { items: { Swordfish: 106, Tuna: 108 }, source: 'c5tick 2026-12-22T17-08-39-769Z, from Fishing 92' },
-    'waterfall-rush': { items: { Diamond: 2 }, source: 'quest_waterfall.rs2, waterfall_quest_complete' },
+    'waterfall-rush': { items: { Diamond: 2, 'Gold bar': 2 }, source: 'quest_waterfall.rs2, waterfall_quest_complete' },
     'fm-wc-99': { levels: { Woodcutting: 95 }, source: 'the willows chopped for Firemaking 99 leave 224,000 XP short' },
     'merlins-crystal': { items: { Excalibur: 1 }, source: "the quest's Excalibur is kept (quest_arthur)" },
     'elemental-workshop': { items: { 'Elemental shield': 1 }, source: 'the quest ends by making it' },
@@ -94,6 +94,10 @@ const SUPPLIES: Record<string, Supply> = {
     },
     'troll-stronghold': { items: { 'Law talisman': 1 }, source: 'quest_troll.rs2, troll_quest_complete' },
     'dusty-key': { items: { 'Dusty key': 1 }, source: "Velrak's key, plan dusty-key" },
+    'slayer-supplies': {
+        items: { 'Ball of wool': 1, 'Earth rune': 150 },
+        source: "plan slayer-supplies: the Amulet of power's wool, SLAYER_RUNES",
+    },
     'guild-runes': {
         upTo: {
             'Nature rune': 800,
@@ -240,6 +244,7 @@ const ID: Record<string, number> = {
     'Jail key': 1591,
     'Dusty key': 1590,
     'Dragon longsword': 1305,
+    'Dragon dagger': 1215,
     Swordfish: 373,
     Shark: 385,
     'Dramen staff': 772,
@@ -252,18 +257,18 @@ const low = () => world().skill('Ranged', 1).skill('Attack', 1).skill('Fishing',
 describe('a leg stays met once a later leg has spent its stock', () => {
     test('knight-coins: the sword money withdrawn, held beside what stays banked, or with the staff', async () => {
         const w = low();
-        expect(await met(PART5, 'knight-coins', w, { Coins: 200_000 })).toBe(false);
-        expect(await met(PART5, 'knight-coins', w.inv('Coins', 100_000), { Coins: 200_000 })).toBe(true);
+        expect(await met(PART5, 'knight-coins', w, { Coins: 170_000 })).toBe(false);
+        expect(await met(PART5, 'knight-coins', w.inv('Coins', 30_000), { Coins: 170_000 })).toBe(true);
         // past the sturdy door, with the staff: the sword leg has begun
-        const inZanaris = held(w.inv('Coins', 100_000), 'Dramen staff').player({ at: { x: 3240, z: 9560 } });
+        const inZanaris = held(w.inv('Coins', 30_000), 'Dramen staff').player({ at: { x: 3240, z: 9560 } });
         expect(await met(PART5, 'knight-coins', inZanaris)).toBe(true);
-        expect(await met(PART5, 'knight-coins', w.inv('Coins', 100_000))).toBe(false);
+        expect(await met(PART5, 'knight-coins', w.inv('Coins', 30_000))).toBe(false);
     });
 
     test('food-stock: 12 withdrawn after it, with the sword got', async () => {
         const short = { Swordfish: 188 };
         expect(await met(PART5, 'food-stock', low(), short)).toBe(false);
-        expect(await met(PART5, 'food-stock', held(low(), 'Dragon longsword'), short)).toBe(true);
+        expect(await met(PART5, 'food-stock', held(low(), 'Dragon dagger'), short)).toBe(true);
         expect(await met(PART5, 'food-stock', low(), { Shark: 200 })).toBe(true);
     });
 

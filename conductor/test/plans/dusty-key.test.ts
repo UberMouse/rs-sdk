@@ -36,7 +36,7 @@ describe('dusty-key: the cell door', () => {
 describe('dusty-key: the Jailer weapon', () => {
     const jailer = plan.phases.find(p => p.name === 'jailer')!;
     const weapon = (...held: string[]) => {
-        const v = { held: (re: RegExp) => held.filter(n => re.test(n)).length } as unknown as PlanView;
+        const v = { held: (name: string) => held.filter(n => n === name).length } as unknown as PlanView;
         return (jailer.params as (v: PlanView) => { weapon?: string })(v).weapon;
     };
 
