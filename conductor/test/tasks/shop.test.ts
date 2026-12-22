@@ -152,6 +152,20 @@ describe('shop: the trip', () => {
         expect(r.steps).toEqual(['trade', 'finish']);
     });
 
+    test('above the shop it walks down first when the shop names its floor', async () => {
+        const upstairs = carrying.player({ at: { ...KEEPER, level: 1 } });
+        const first = async (at: { x: number; z: number; level?: number }) =>
+            (
+                await simulate(shop, {
+                    params: { ...NPC, at, sell: [{ item: 'Logs' }] },
+                    timeline: upstairs.series(1),
+                    react,
+                })
+            ).steps[0];
+        expect(await first({ ...KEEPER, level: 0 })).toBe('walk-to-shop');
+        expect(await first(KEEPER)).toBe('trade');
+    });
+
     test('three failed walks in a row fail the run', async () => {
         const away = carrying.player({ at: { x: KEEPER.x, z: KEEPER.z + 40 } });
         const r = await simulate(shop, {

@@ -242,7 +242,7 @@ export default questSteps(ID, {
         buy(
             'pickaxe',
             'Bob',
-            { x: 3232, z: 3203 },
+            { x: 3232, z: 3203, level: 0 },
             [{ item: 'Bronze pickaxe', count: 1 }],
             [needIron, inv('Iron ore').none, stack(/pickaxe$/i).none],
         ),
@@ -256,7 +256,7 @@ export default questSteps(ID, {
         buy(
             'fishing-gear',
             'Gerrant',
-            { x: 3013, z: 3225 },
+            { x: 3013, z: 3225, level: 0 },
             [
                 { item: 'Fly fishing rod', count: 1 },
                 { item: 'Feather', count: 30 },
@@ -294,7 +294,7 @@ export default questSteps(ID, {
         buy(
             'buy-bread',
             'Baker',
-            { x: 2656, z: 3314 },
+            { x: 2656, z: 3314, level: 0 },
             [{ item: 'Bread', count: 10 }],
             ['Combination', inv('Bread').lt(10), '!Secret way map', not(paid), not(scouted), coins.ge(120)],
         ),

@@ -82,11 +82,16 @@ const Params = z.object({
         .object({
             x: z.number().describe('World tile x (east-west) of the shop.'),
             z: z.number().describe('World tile z (north-south) of the shop.'),
+            level: z
+                .number()
+                .int()
+                .min(0)
+                .max(3)
+                .optional()
+                .describe('Floor of the shop, 0 the ground. Without it the walk keeps to the floor the bot is on.'),
         })
         .optional()
-        .describe(
-            "Walk here first (the shop's world tile coordinates, on the ground floor). Omit when already standing in the shop.",
-        ),
+        .describe("Walk here first (the shop's world tile coordinates). Omit when already standing in the shop."),
     sell: z
         .array(
             z.object({
@@ -551,14 +556,16 @@ export default defineTask({
             name: 'walk-to-shop',
             when: ctx => {
                 const { at } = ctx.params;
-                return !!at && !ctx.state().shop.isOpen && !!nextTrade(ctx) && ctx.distanceTo(at.x, at.z) > AT_REACH;
+                if (!at || ctx.state().shop.isOpen || !nextTrade(ctx)) return false;
+                const otherFloor = at.level !== undefined && ctx.state().player?.level !== at.level;
+                return otherFloor || ctx.distanceTo(at.x, at.z) > AT_REACH;
             },
             *run(ctx) {
                 const { at } = ctx.params;
                 // Narrowing only: when() guarantees it.
                 if (!at) return;
                 const before = ctx.distanceTo(at.x, at.z);
-                const r = yield* walkTo(ctx, at.x, at.z, WALK_TOLERANCE);
+                const r = yield* walkTo(ctx, at.x, at.z, WALK_TOLERANCE, { level: at.level });
                 if (r.ok) {
                     WALK_FAILS.clear(ctx);
                     return;
