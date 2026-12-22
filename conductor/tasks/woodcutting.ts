@@ -2,7 +2,7 @@ import { z } from 'zod/v4';
 import type { NearbyLoc } from '../../sdk/types';
 import { CHOP_OPTION, CHOP_WAIT_TICKS, chop } from '../actions/chop';
 import { drop } from '../actions/drop';
-import { BEAT_DRY_TICKS, beatItems, noteBeatsOver, timedBeat } from '../actions/tick3';
+import { BEAT_DRY_TICKS, beatWith, noteBeatsOver, timedBeat } from '../actions/tick3';
 import type { Op } from '../core/op';
 import { AreaSchema, refuseArea } from '../lib/area';
 import { counted, gathering, type GatherMemory, nearestTarget } from '../lib/gather';
@@ -77,7 +77,7 @@ function choppable({ tree }: WoodcuttingParams): (loc: NearbyLoc) => boolean {
 const BEAT_PERIOD = 3;
 
 /** One tick3 beat on the nearest tree (actions/tick3.ts). */
-function* beatTree(ctx: Ctx, items: NonNullable<ReturnType<typeof beatItems>>): Op<Outcome> {
+function* beatTree(ctx: Ctx, items: NonNullable<ReturnType<typeof beatWith>>): Op<Outcome> {
     return yield* timedBeat(ctx, {
         memory: ctx.memory,
         skill: 'Woodcutting',
@@ -103,7 +103,7 @@ const trees = gathering<WoodcuttingParams>({
     maxGiveUpTicks: NO_TREE_GIVE_UP_TICKS,
     streaks: [CHOP_FAILS],
     *take(ctx, tree) {
-        const items = ctx.params.tick3 ? beatItems(ctx.state()) : null;
+        const items = ctx.params.tick3 ? beatWith(ctx.memory, ctx.state()) : null;
         if (items) return yield* beatTree(ctx, items);
         if (ctx.params.tick3) yield* noteBeatsOver(ctx.memory);
         return yield* counted(ctx, CHOP_FAILS, 'chop', yield* chop(ctx, tree, TREES[ctx.params.tree].logs));
@@ -116,14 +116,14 @@ export default defineTask({
         'Chops the nearest tree of one kind, repeating until stopped. ' +
         `When every tree in reach is a stump it waits up to ${(NO_TREE_GIVE_UP_TICKS * TICK_MS) / 60_000} min for respawns, then fails ` +
         '"area depleted: no reachable <tree> in radius N for Ns" with `area`, "no reachable <tree> nearby for Ns" without. ' +
-        `With \`tick3\` it also fails after ${BEAT_DRY_TICKS} ticks of beats with no XP, naming the last refusal. ` +
+        `With \`tick3\`, ${BEAT_DRY_TICKS} ticks of beats with no XP put the rest of the run back on the normal way. ` +
         `${UNDER_ATTACK_NOTE} ` +
         'Refuses areas reaching the Wilderness.',
     rules: [
         `Needs an axe in the inventory or worn, and the base Woodcutting level for the tree: ${Object.entries(TREES)
             .map(([tree, t]) => `${tree} ${t.level}`)
             .join(', ')}.`,
-        '`tick3` needs a knife and a plain Logs in the inventory, and a `tree` other than "tree".',
+        '`tick3` uses a knife and a plain Logs from the inventory (without both the run chops the normal way), and needs a `tree` other than "tree".',
     ],
     spots: [
         '`tick3` measured on the Seers willows (2711,3509), radius 9, at 200 ms: 0.19 logs a tick against 0.14.',
@@ -140,10 +140,8 @@ export default defineTask({
     preflight(ctx) {
         const s = ctx.state();
         if (![...s.inventory, ...s.equipment].some(i => AXE.test(i.name))) return 'no axe in inventory or equipped';
-        if (ctx.params.tick3) {
-            if (ctx.params.tree === 'tree') return 'tick3 uses plain Logs on the knife, so it cannot chop them';
-            if (!beatItems(s)) return 'tick3 needs a knife and Logs in inventory';
-        }
+        if (ctx.params.tick3 && ctx.params.tree === 'tree')
+            return 'tick3 uses plain Logs on the knife, so it cannot chop them';
         const need = TREES[ctx.params.tree].level;
         return refuseSkillLevel(s, 'Woodcutting', need, ctx.params.tree) ?? refuseArea(ctx.params.area);
     },

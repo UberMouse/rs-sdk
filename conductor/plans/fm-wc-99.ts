@@ -3,6 +3,8 @@
 // (dropped) to WC 99.
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { bankAt, buy, upTo, walk } from '@conductor/plans/lib/phases';
+import { getKnife } from '@conductor/plans/lib/tick3';
+import { beatLogs } from '@conductor/plans/lib/tick3-logs';
 import { nearSpot } from '@conductor/plans/lib/view';
 import firemaking from '@conductor/tasks/firemaking';
 import woodcutting from '@conductor/tasks/woodcutting';
@@ -68,10 +70,17 @@ export default definePlan({
             {
                 name: 'burn-leftover',
                 when: v =>
-                    v.inv('Logs') > 0 && v.inv(/^tinderbox$/i) > 0 && v.level('Firemaking') >= 30 && nearDraynor(v),
+                    v.runs('beat-logs') === 0 &&
+                    v.inv('Logs') > 0 &&
+                    v.inv(/^tinderbox$/i) > 0 &&
+                    v.level('Firemaking') >= 30 &&
+                    nearDraynor(v),
                 until: v => v.inv('Logs') === 0,
             },
         ),
+        // For the willows' `tick3`: the knife that spawns in Lumbridge, and logs for it by Draynor once the leftovers
+        // are burnt.
+        getKnife({ x: 3224, z: 3202 }, v => kit(v) && nearLumb(v) && v.level('Firemaking') < 99),
         walk('to-lumbridge', { x: 3200, z: 3222 }, v => kit(v) && v.level('Firemaking') < 30 && !nearLumb(v)),
         phase(
             woodcutting,
@@ -92,9 +101,13 @@ export default definePlan({
             { x: 3088, z: 3236 },
             v => kit(v) && v.level('Firemaking') >= 30 && v.level('Firemaking') < 99 && !nearDraynor(v),
         ),
+        beatLogs(
+            { x: 3100, z: 3247, radius: 9 },
+            v => v.level('Firemaking') >= 30 && v.level('Firemaking') < 99 && nearDraynor(v),
+        ),
         phase(
             woodcutting,
-            { tree: 'willow', onFull: 'stop', area: { x: 3085, z: 3232, radius: 9 } },
+            { tree: 'willow', onFull: 'stop', tick3: true, area: { x: 3085, z: 3232, radius: 9 } },
             {
                 name: 'chop-willow',
                 when: v => kit(v) && v.level('Firemaking') >= 30 && v.level('Firemaking') < 99 && nearDraynor(v),

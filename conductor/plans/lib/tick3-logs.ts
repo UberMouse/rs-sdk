@@ -1,0 +1,30 @@
+// The plain logs a `tick3` phase uses, chopped by a plan that works near plain trees (lib/tick3.ts has the knife).
+import { type Phase, phase, type PlanView, type Predicate } from '@conductor/lib/plan';
+import { BEAT_LOGS } from '@conductor/plans/lib/tick3';
+import woodcutting from '@conductor/tasks/woodcutting';
+
+const hasAxe = (v: PlanView) => v.inv(/^(?!broken ).* axe$/i) + v.worn(/^(?!broken ).* axe$/i) > 0;
+
+/** Chops `count` plain logs in `area` for the knife, when the pack holds none and an axe. */
+export const beatLogs = (
+    area: { x: number; z: number; radius: number },
+    when: Predicate = () => true,
+    count = BEAT_LOGS,
+): Phase =>
+    phase(
+        woodcutting,
+        { tree: 'tree', onFull: 'stop', area },
+        {
+            name: 'beat-logs',
+            when: v =>
+                v.inv('Knife') > 0 &&
+                v.inv('Logs') === 0 &&
+                v.free >= count &&
+                hasAxe(v) &&
+                v.runs('beat-logs') < 2 &&
+                when(v),
+            until: v => v.inv('Logs') >= count,
+            obtains: ['Logs'],
+            onFail: 'continue',
+        },
+    );

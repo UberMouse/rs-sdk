@@ -2,7 +2,14 @@ import { z } from 'zod/v4';
 import type { NearbyNpc } from '../../sdk/types';
 import { FISH_WAIT_TICKS, countAny, fish, tileOf } from '../actions/fish';
 import { drop } from '../actions/drop';
-import { BEAT_DRY_TICKS, beatItems, type BeatMemory, noteBeatsOver, timedBeat } from '../actions/tick3';
+import {
+    BEAT_DRY_TICKS,
+    beatWith,
+    EVERY_TICK_DRY_TICKS,
+    type BeatMemory,
+    noteBeatsOver,
+    timedBeat,
+} from '../actions/tick3';
 import { log, type Op } from '../core/op';
 import { areaWatchReport, type AreaWatch, newAreaWatch, outsideSighting } from '../lib/area-watch';
 import { AreaSchema, inArea, refuseArea, returnToAreaStep, WALK_TO_AREA_SILENT_TICKS } from '../lib/area';
@@ -307,14 +314,14 @@ export default defineTask({
         'With a small `area` the spot can be away from it for up to ~3.5 minutes per hop, and the task waits for it, failing ' +
         `("area depleted", naming a spot visible outside the area) only after ${ticksToSeconds(NO_SPOT_GIVE_UP_TICKS)} s with none. ` +
         'It also fails when the bait runs out. ' +
-        `With \`tick3\` it fails after ${BEAT_DRY_TICKS} ticks of beats with no XP, naming the last refusal. ` +
+        `With \`tick3\`, ${EVERY_TICK_DRY_TICKS} ticks (harpoon, shark) or ${BEAT_DRY_TICKS} (lure) of dry beats end them. ` +
         `${UNDER_ATTACK_NOTE} ` +
         'Refuses areas reaching the Wilderness.',
     rules: [
         '`fallback` must differ from `method`.',
         'The tool and any bait of `method` and of `fallback` must be in the inventory (worn does not count); bait is used up one per catch.',
         'The base Fishing level must reach that of `method` and of `fallback`.',
-        `\`tick3\` needs a knife and a plain Logs in the inventory, and works ${Object.keys(BEAT_PERIOD).join(', ')} only (for \`fallback\` too).`,
+        `\`tick3\` uses a knife and a plain Logs from the inventory (without both the run fishes the normal way), and works ${Object.keys(BEAT_PERIOD).join(', ')} only (for \`fallback\` too).`,
     ],
     spots: [
         'Fishing Guild (live-tested at Fishing 68): Net/Harpoon spot near (2605,3418).',
@@ -344,7 +351,6 @@ export default defineTask({
         if (ctx.params.tick3) {
             const none = kinds(ctx.params).find(k => !BEAT_PERIOD[k]);
             if (none) return `tick3 works ${Object.keys(BEAT_PERIOD).join(', ')}, not ${none}`;
-            if (!beatItems(s)) return 'tick3 needs a knife and Logs in inventory';
         }
         for (const k of kinds(ctx.params)) {
             const low = refuseSkillLevel(s, 'Fishing', METHODS[k].level, k);
@@ -382,10 +388,10 @@ export default defineTask({
         returnToAreaStep<FishingParams>(params => params.area),
         {
             name: 'fish-tick3',
-            when: ctx => ctx.params.tick3 && beatItems(ctx.state()) !== null,
+            when: ctx => ctx.params.tick3 && beatWith(ctx.memory, ctx.state()) !== null,
             *run(ctx) {
                 const picked = pickKind(ctx);
-                const items = beatItems(ctx.state());
+                const items = beatWith(ctx.memory, ctx.state());
                 if (!picked || !items) return yield* waitForSpot(ctx);
                 const period = BEAT_PERIOD[picked.kind];
                 if (!period) return { fail: `tick3 has no beat for ${picked.kind}` };

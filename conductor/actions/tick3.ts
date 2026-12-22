@@ -6,13 +6,15 @@
 // refused (a felled tree, a moving spot). The sends go out one after another, the menu unseen: the server handles
 // them in order, 3 or 4 of them under its 5 packets a tick. Sends that reach the server bunched up or late (a
 // loaded machine) can still let a cut land, so carry spare logs. `beat` sends and waits for nothing; `timedBeat`
-// waits out the beat and fails a run of dry ones.
+// waits out the beat and gives the beats up after a run of dry ones.
 import type { BotAction, BotWorldState, InventoryItem } from '../../sdk/types';
 import { log, type Op, send, wait } from '../core/op';
 import { findSkill } from '../lib/util';
 import type { ActionContext } from './context';
 import { CANT_REACH, messageCursor, messageSince } from './messages';
 
+/** Ticks between the beats of a method that rolls once a beat (the roll is 2 ticks after the click lands). */
+export const BEAT_ROLL_TICKS = 3;
 /** skill_multi3:make1_a, the arrow shafts button (server/content/pack/interface.pack). */
 export const SHAFTS_MAKE_ONE = 8889;
 /** The only log used: its menu's first button is arrow shafts, level 1 Fletching. */
@@ -25,6 +27,12 @@ const KNIFE = /^knife$/i;
  * the plain chop's fail streak.
  */
 export const BEAT_DRY_TICKS = 600;
+
+/**
+ * The same for beats that go every tick: a link too slow for one tick a beat (a round trip of about 300 ms at
+ * 400 ms ticks) gains next to nothing, and the fall back to the normal way should come sooner.
+ */
+export const EVERY_TICK_DRY_TICKS = 300;
 
 /** The knife and the log a beat needs, or null when either is missing. */
 export function beatItems(s: BotWorldState): { knife: InventoryItem; log: InventoryItem } | null {
@@ -45,15 +53,25 @@ export interface BeatProgress {
 export interface BeatMemory {
     /** The run of tick3 beats under way. */
     beats: BeatProgress | null;
-    /** The run has logged that it has no knife or Logs left to beat with. */
+    /** The run has logged that it beats no more. */
     beatsOver: boolean;
+    /** The beats went dry: the rest of the run goes the normal way. */
+    beatsDry?: boolean;
 }
 
+/** What to beat with: null without a knife and Logs, and once the run's beats have gone dry. */
+export const beatWith = (memory: BeatMemory, s: BotWorldState) => (memory.beatsDry ? null : beatItems(s));
+
 /**
- * Records a beat on `tick` and says whether the beats have gone BEAT_DRY_TICKS without XP. A gap between
+ * Records a beat on `tick` and says whether the beats have gone `dryTicks` without XP. A gap between
  * beats (a drop, a wait for a respawn) starts the count again.
  */
-export function beatIsDry(memory: { beats: BeatProgress | null }, xp: number, tick: number): boolean {
+export function beatIsDry(
+    memory: { beats: BeatProgress | null },
+    xp: number,
+    tick: number,
+    dryTicks: number = BEAT_DRY_TICKS,
+): boolean {
     const b = memory.beats;
     const fresh = !b || xp > b.xp || tick - b.beatTick > BEAT_GAP_TICKS;
     memory.beats = {
@@ -62,7 +80,7 @@ export function beatIsDry(memory: { beats: BeatProgress | null }, xp: number, ti
         beatTick: tick,
         ...(!fresh && b.refused !== undefined && { refused: b.refused }),
     };
-    return tick - memory.beats.gainTick >= BEAT_DRY_TICKS;
+    return tick - memory.beats.gainTick >= dryTicks;
 }
 /** Ticks between two beats beyond which they are not one run of beats. */
 const BEAT_GAP_TICKS = 10;
@@ -98,28 +116,31 @@ export function* beat(
 }
 
 /**
- * One beat of a task's tick3 step: fails the run once the beats have gone dry, else beats and waits out the
- * `period` ticks to the next one.
+ * One beat of a task's tick3 step: beats and waits out the `period` ticks to the next one. Once the beats have
+ * gone dry it gives them up for the run instead (`beatWith` answers null), so the task goes on the normal way.
  */
 export function* timedBeat(
     ctx: ActionContext,
     opts: {
         memory: BeatMemory;
-        /** The skill whose XP shows the beats work, and what they gather, for the failure. */
+        /** The skill whose XP shows the beats work, and what they gather, for the log. */
         skill: string;
         what: string;
         period: number;
         items: { knife: InventoryItem; log: InventoryItem };
         click: () => BotAction | null;
     },
-): Op<{ fail: string } | undefined> {
+): Op<undefined> {
     const { memory, period } = opts;
     const before = ctx.state();
     const at = before.tick;
-    if (beatIsDry(memory, findSkill(before, opts.skill)?.experience ?? 0, at)) {
+    const dryTicks = period === 1 ? EVERY_TICK_DRY_TICKS : BEAT_DRY_TICKS;
+    if (beatIsDry(memory, findSkill(before, opts.skill)?.experience ?? 0, at, dryTicks)) {
         const last = memory.beats?.refused;
         const why = last === undefined ? '' : ` (last refused: ${last})`;
-        return { fail: `no ${opts.what} in ${BEAT_DRY_TICKS} ticks of tick3 beats${why}` };
+        memory.beatsDry = memory.beatsOver = true;
+        yield* log(`tick3: no ${opts.what} in ${dryTicks} ticks of beats${why}, going on the normal way`);
+        return;
     }
     const cursor = messageCursor(before);
     let refused = yield* beat(opts.items, opts.click);

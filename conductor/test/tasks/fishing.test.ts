@@ -563,15 +563,19 @@ describe('fishing: tick3', () => {
         expect(logged(r)).toEqual(['tick3: no knife or Logs left, going on the normal way']);
     });
 
-    test('beats with no fish for long fail the run', async () => {
-        const r = await simulate(fishing, { params, timeline: pier.series(2) });
-        expect(r.result.reason).toBe('fish-tick3: no fish in 600 ticks of tick3 beats');
+    test('every-tick beats with no fish are given up for the plain way after 300 ticks', async () => {
+        const timeline = pier.series(340, (w, i) => w.skill('Fishing', 99, i >= 320 ? 100 : 0));
+        const r = await simulate(fishing, { params, timeline, stops: xp(100) });
+        expect(r.result.status).toBe('done');
+        expect(logged(r)).toContain('tick3: no fish in 300 ticks of beats, going on the normal way');
+        expect(r.sends.at(-1)).toBe('Harpoon Fishing spot');
     });
 
-    test('refuses without a knife and Logs, and a method with no beat', async () => {
-        const bare = world().skill('Fishing', 99, 0).inv('Harpoon', 1, { id: 311 }).series(1);
-        const none = await simulate(fishing, { params, timeline: bare });
-        expect(none.result.reason).toBe('preflight: tick3 needs a knife and Logs in inventory');
+    test('without a knife and Logs it fishes the normal way; a method with no beat is refused', async () => {
+        const bare = world().skill('Fishing', 99, 0).inv('Harpoon', 1, { id: 311 }).series(30);
+        const none = await simulate(fishing, { params, timeline: bare, stops: ['ticks:20'] });
+        expect(none.result.stepRuns['fish-tick3']).toBeUndefined();
+        expect(logged(none)[0]).toBe('tick3: no knife or Logs left, going on the normal way');
         const net = await simulate(fishing, {
             params: { tick3: true },
             timeline: kit.inv('Small fishing net', 1).series(1),

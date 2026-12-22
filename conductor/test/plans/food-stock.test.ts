@@ -65,16 +65,25 @@ describe('food-stock', () => {
     });
     test('phase choice: cook raw, bank cooked, else fish', () => {
         const done = { prep: 1 };
-        expect(names(plan, view({ runs: done, inv: { Harpoon: 1, 'Raw shark': 20 } }))).toEqual([
+        const beat = { Knife: 1, Logs: 3 };
+        expect(names(plan, view({ runs: done, inv: { ...beat, Harpoon: 1, 'Raw shark': 20 } }))).toEqual([
             'cook-shark',
             'fishing',
         ]);
-        expect(names(plan, view({ runs: done, inv: { Harpoon: 1, Shark: 20 } }))).toEqual(['bank-cooked', 'fishing']);
-        expect(names(plan, view({ runs: done, inv: { Harpoon: 1 } }))).toEqual(['fishing']);
-        expect(names(plan, view({ runs: done, inv: { Harpoon: 1, Shark: 5, 'Raw shark': 5 } }))).toEqual([
+        expect(names(plan, view({ runs: done, inv: { ...beat, Harpoon: 1, Shark: 20 } }))).toEqual([
+            'bank-cooked',
+            'fishing',
+        ]);
+        expect(names(plan, view({ runs: done, inv: { ...beat, Harpoon: 1 } }))).toEqual(['fishing']);
+        expect(names(plan, view({ runs: done, inv: { ...beat, Harpoon: 1, Shark: 5, 'Raw shark': 5 } }))).toEqual([
             'cook-shark',
             'fishing',
         ]);
+    });
+    test('for tick3 it takes the knife spawn when it holds none', () => {
+        const done = { prep: 1 };
+        expect(names(plan, view({ runs: done, inv: { Harpoon: 1 } }))).toEqual(['get-knife', 'fishing']);
+        expect(names(plan, view({ runs: done, inv: { Harpoon: 1, Knife: 1 } }))).toEqual(['fishing']);
     });
     test('first run banks to get the harpoon, then buys one if the bank had none', () => {
         expect(names(plan, view({}))).toContain('prep');

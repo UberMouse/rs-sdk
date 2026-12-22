@@ -5,6 +5,8 @@
 import { definePlan, phase } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
 import { bankAt, buy, one, upTo } from '@conductor/plans/lib/phases';
+import { BEAT_KEEP, getKnife } from '@conductor/plans/lib/tick3';
+import { beatLogs } from '@conductor/plans/lib/tick3-logs';
 import cooking from '@conductor/tasks/cooking';
 import fishing from '@conductor/tasks/fishing';
 import thieving from '@conductor/tasks/thieving';
@@ -13,7 +15,7 @@ const cooked = /^(trout|salmon)$/i;
 const raw = /^raw (trout|salmon)$/i;
 const pot = { x: 3232, z: 3238, radius: 5 };
 const vbank = place('bank:varrock-east-bank').area(3);
-const keep = ['Fly fishing rod', 'Feather', 'Coins'];
+const keep = ['Fly fishing rod', 'Feather', 'Coins', ...BEAT_KEEP];
 
 export default definePlan({
     name: 'tools-food',
@@ -45,6 +47,9 @@ export default definePlan({
             one('Steel axe'),
             v => v.runs('buy-axe') === 0 && v.inv('Steel axe') === 0 && v.inv('Coins') >= 200,
         ),
+        // For `tick3`: the knife that spawns beside Bob's, and logs for it while the steel axe is still held.
+        getKnife({ x: 3224, z: 3202 }, v => v.inv('Steel axe') > 0),
+        beatLogs({ x: 3195, z: 3220, radius: 12 }),
         phase(
             thieving,
             { npc: 'Man', area: { x: 3222, z: 3218, radius: 15 } },
@@ -79,7 +84,7 @@ export default definePlan({
         ),
         phase(
             fishing,
-            { method: 'lure', onFull: 'stop', area: { x: 3239, z: 3248, radius: 10 } },
+            { method: 'lure', onFull: 'stop', tick3: true, area: { x: 3239, z: 3248, radius: 10 } },
             {
                 when: v => v.inv('Fly fishing rod') > 0 && v.inv('Feather') > 0,
             },

@@ -2,6 +2,7 @@
 import { definePlan, phase } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
 import { bankAt, buy, one, upTo, walk } from '@conductor/plans/lib/phases';
+import { BEAT_KEEP, getKnife } from '@conductor/plans/lib/tick3';
 import cooking from '@conductor/tasks/cooking';
 import fishing from '@conductor/tasks/fishing';
 
@@ -9,7 +10,7 @@ const cooked = /^(shark|swordfish|tuna|trout|salmon)$/i;
 const rawAny = /^raw /i;
 const range = place('range:catherby', { near: { x: 2817, z: 3443 } }).area(5);
 const bankArea = place('bank:catherby-bank').area(3);
-const KEEP = ['Harpoon', 'Coins'];
+const KEEP = ['Harpoon', 'Coins', ...BEAT_KEEP];
 
 export default definePlan({
     name: 'catherby-shark-fallback',
@@ -30,12 +31,19 @@ export default definePlan({
                 ],
             },
         ),
+        // For `tick3`: a knife and logs from the bank, else the knife's Catherby spawn. No plain trees grow nearby, so
+        // with no Logs banked the fishing goes the normal way.
         bankAt(
             'prep',
             bankArea,
-            { keep: ['Coins'], take: [upTo('Harpoon', 1), upTo('Coins', 2000)] },
+            {
+                keep: ['Coins', ...BEAT_KEEP],
+                take: [upTo('Harpoon', 1), upTo('Coins', 2000), upTo('Knife', 1), upTo('Logs', 3)],
+            },
             v => v.runs('prep') === 0,
+            { optionalItems: ['Knife', 'Logs'] },
         ),
+        getKnife({ x: 2820, z: 3450 }, v => v.runs('prep') > 0),
         buy(
             'buy-harpoon',
             'Harry',
@@ -44,7 +52,13 @@ export default definePlan({
             v => v.runs('prep') > 0 && v.inv('Harpoon') === 0 && v.inv('Coins') >= 100,
             { obtains: ['Harpoon'] },
         ),
-        bankAt('bank-cooked', bankArea, { keep: KEEP }, v => v.inv(cooked) > 0 && v.inv(rawAny) === 0),
+        bankAt(
+            'bank-cooked',
+            bankArea,
+            { keep: KEEP, take: [upTo('Logs', 3)] },
+            v => v.inv(cooked) > 0 && v.inv(rawAny) === 0,
+            { optionalItems: ['Logs'] },
+        ),
         bankAt('bank-raw', bankArea, { keep: KEEP }, v => v.level('Cooking') >= 99 && v.inv(rawAny) > 0 && v.full),
         phase(
             cooking,
@@ -68,19 +82,20 @@ export default definePlan({
         bankAt(
             'withdraw-swordfish',
             bankArea,
-            { keep: KEEP, take: [upTo('Raw swordfish', 26)] },
+            { keep: KEEP, take: [upTo('Raw swordfish', 22)] },
             v => v.level('Cooking') < 99 && v.inv(rawAny) === 0 && (v.bank('Raw swordfish') ?? 0) > 0,
         ),
         bankAt(
             'withdraw-tuna',
             bankArea,
-            { keep: KEEP, take: [upTo('Raw tuna', 26)] },
+            { keep: KEEP, take: [upTo('Raw tuna', 22)] },
             v => v.level('Cooking') < 99 && v.inv(rawAny) === 0 && (v.bank('Raw tuna') ?? 0) > 0,
         ),
         phase(fishing, {
             method: 'harpoon',
             fallback: 'shark',
             onFull: 'stop',
+            tick3: true,
             area: { x: 2848, z: 3427, radius: 15 },
         }),
     ],

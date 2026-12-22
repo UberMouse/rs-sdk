@@ -3,11 +3,12 @@
 // Kit: any axe and a Knife, fetched from the bank at the start when the pack lacks them (no knife phase: a bot with
 // neither in the bank is not this plan's start).
 // 1 -> 40: Lumbridge trees -> arrow shafts (187.5 XP/log, stack).
-// 40 -> 99: Seers willows -> Willow longbow -> strung on the run to the bank (`carry`), 13 per trip, strings from the Seers bank; when the
-// bank holds < 13 strings, a flax trip (27 flax -> 27 strings) refills it. Slots at Seers: Knife + Steel axe + 13 strings + 13 logs
-// = 28; flax trip: Knife + 27 flax = 28.
+// 40 -> 99: Seers willows -> Willow longbow -> strung on the run to the bank (`carry`), 12 per trip, strings from the Seers bank; when the
+// bank holds < 12 strings, a flax trip (flax until full -> strings) refills it. Slots at Seers: Knife + Steel axe + 1 log (tick3)
+// + 12 strings + 12 willow logs = 27.
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { at, bankAt, stairs, upTo, walk } from '@conductor/plans/lib/phases';
+import { beatLogs } from '@conductor/plans/lib/tick3-logs';
 import { idCount, nearSpot } from '@conductor/plans/lib/view';
 import fletching, { stringing } from '@conductor/tasks/fletching';
 import pick from '@conductor/tasks/pick';
@@ -15,11 +16,13 @@ import spinning from '@conductor/tasks/spinning';
 import woodcutting from '@conductor/tasks/woodcutting';
 
 const WILLOW_LONGBOW_UNSTRUNG = 58;
-const PAIRS = 13;
+const PAIRS = 12;
 const SEERS_BANK = { x: 2727, z: 3494, radius: 3, level: 0 };
 const unstrung = (v: PlanView) => idCount(v, WILLOW_LONGBOW_UNSTRUNG);
 const far = (v: PlanView) => !nearSpot(v, { x: 2740, z: 3470 }, 80);
-const STRINGS = { keep: ['Knife', 'Steel axe'], take: [upTo('Steel axe', 1), upTo('Bow string', PAIRS)] };
+// One plain log stays in the pack for the willows' `tick3`: every Seers bank trip deposits what there is and takes one.
+const BEAT_LOG = upTo('Logs', 1);
+const STRINGS = { keep: ['Knife', 'Steel axe'], take: [upTo('Steel axe', 1), upTo('Bow string', PAIRS), BEAT_LOG] };
 
 export const fletchTo = (level: number, name: string) =>
     definePlan({
@@ -41,8 +44,9 @@ export const fletchTo = (level: number, name: string) =>
             bankAt(
                 'get-knife',
                 SEERS_BANK,
-                { keep: ['Steel axe', 'Bow string'], take: [upTo('Knife', 1), upTo('Willow logs', PAIRS)] },
+                { keep: ['Steel axe', 'Bow string'], take: [upTo('Knife', 1), upTo('Willow logs', PAIRS), BEAT_LOG] },
                 v => v.level('fletching') >= 40 && v.inv('Knife') === 0 && !far(v),
+                { optionalItems: ['Logs'] },
             ),
             phase(
                 fletching,
@@ -66,6 +70,7 @@ export const fletchTo = (level: number, name: string) =>
                 SEERS_BANK,
                 STRINGS,
                 v => v.level('fletching') >= 40 && v.inv('Bow string') > PAIRS && v.inv('Flax') === 0,
+                { optionalItems: ['Logs'] },
             ),
             bankAt(
                 'bank-and-fetch',
@@ -80,7 +85,7 @@ export const fletchTo = (level: number, name: string) =>
                             (v.runs('bank-and-fetch') === 0 ||
                                 (v.bank('Bow string') ?? 0) >= PAIRS ||
                                 v.inv('Willow logs') > 0))),
-                { carry: stringing('long bow', 'Willow logs') },
+                { carry: stringing('long bow', 'Willow logs'), optionalItems: ['Logs'] },
             ),
             phase(
                 pick,
@@ -94,9 +99,14 @@ export const fletchTo = (level: number, name: string) =>
                         v.inv('Willow logs') === 0,
                 },
             ),
+            beatLogs(
+                { x: 2723, z: 3487, radius: 12 },
+                v => v.level('fletching') >= 40 && v.inv('Bow string') >= PAIRS && v.inv('Willow logs') === 0,
+                1,
+            ),
             phase(
                 woodcutting,
-                { tree: 'willow', onFull: 'stop', area: { x: 2711, z: 3509, radius: 9, level: 0 } },
+                { tree: 'willow', onFull: 'stop', tick3: true, area: { x: 2711, z: 3509, radius: 9, level: 0 } },
                 {
                     name: 'chop',
                     when: v => v.level('fletching') >= 40 && v.inv('Steel axe') > 0 && v.inv('Bow string') >= PAIRS,

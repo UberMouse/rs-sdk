@@ -2,6 +2,7 @@
 import { definePlan, phase } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
 import { bankAt, buy, one, upTo, walk } from '@conductor/plans/lib/phases';
+import { BEAT_KEEP, getKnife } from '@conductor/plans/lib/tick3';
 import cooking from '@conductor/tasks/cooking';
 import fishing from '@conductor/tasks/fishing';
 
@@ -28,7 +29,19 @@ export default definePlan({
                 { x: 2800, z: 3440 },
             ],
         }),
-        bankAt('prep', bankArea, { keep: ['Coins'], take: [upTo('Coins', 2000)] }, v => v.runs('prep') === 0),
+        // For `tick3`: a knife and logs from the bank, else the knife's Catherby spawn. No plain trees grow nearby, so
+        // with no Logs banked the fishing goes the normal way.
+        bankAt(
+            'prep',
+            bankArea,
+            {
+                keep: ['Coins', ...BEAT_KEEP],
+                take: [upTo('Coins', 2000), upTo('Knife', 1), upTo('Logs', 3)],
+            },
+            v => v.runs('prep') === 0,
+            { optionalItems: ['Knife', 'Logs'] },
+        ),
+        getKnife({ x: 2820, z: 3450 }, v => v.runs('prep') > 0),
         buy(
             'buy-harpoon',
             'Harry',
@@ -39,8 +52,12 @@ export default definePlan({
         bankAt(
             'bank-cooked',
             bankArea,
-            { keep: ['Harpoon', 'Coins', 'Dusty key', 'Dragonfire shield', 'Excalibur'] },
+            {
+                keep: ['Harpoon', 'Coins', 'Dusty key', 'Dragonfire shield', 'Excalibur', ...BEAT_KEEP],
+                take: [upTo('Logs', 3)],
+            },
             v => v.inv(cooked) > 0 && v.inv(rawAny) === 0,
+            { optionalItems: ['Logs'] },
         ),
         phase(
             cooking,
@@ -52,6 +69,6 @@ export default definePlan({
             { food: 'Raw tuna', area: range, dropBurnt: true },
             { name: 'cook-tuna', when: v => v.inv('Raw tuna') > 0 },
         ),
-        phase(fishing, { method: 'harpoon', onFull: 'stop', area: { x: 2848, z: 3428, radius: 14 } }),
+        phase(fishing, { method: 'harpoon', onFull: 'stop', tick3: true, area: { x: 2848, z: 3428, radius: 14 } }),
     ],
 });

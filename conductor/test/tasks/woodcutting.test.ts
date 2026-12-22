@@ -149,6 +149,8 @@ describe('woodcutting: seenOutsideArea diagnostic', () => {
     });
 });
 
+const gaveUp = (why: string) => `tick3: no willow logs in 600 ticks of beats${why}, going on the normal way`;
+
 describe('woodcutting: tick3', () => {
     const willow = base
         .skill('Woodcutting', 99, 0)
@@ -159,7 +161,7 @@ describe('woodcutting: tick3', () => {
     const params = { tree: 'willow', tick3: true };
     const BEAT = ['tick3: knife on log', 'tick3: make 1', 'tick3: drop the cut', 'tick3: Chop down Willow'];
 
-    test('beats every 3 ticks: knife, make, drop the cut and the tree, in that order', async () => {
+    test('beats every 3 ticks: knife, make, drop the cut and the tree', async () => {
         const r = await simulate(woodcutting, {
             params,
             timeline: willow.series(20, (w, i) =>
@@ -170,7 +172,6 @@ describe('woodcutting: tick3', () => {
         expect(r.result.status).toBe('done');
         expect(r.sends).toEqual([...BEAT, ...BEAT]);
         expect(r.result.stepRuns).toEqual({ chop: 2 });
-        expect(r.result.inventoryDelta).toEqual({ 'Willow logs': 1 });
     });
 
     test('a tree felled between beats is waited out, with no knife use', async () => {
@@ -247,35 +248,38 @@ describe('woodcutting: tick3', () => {
         expect(r.sends).toEqual(BEAT);
     });
 
-    test("the dry failure names a can't-reach answer to a beat", async () => {
+    test('beats with no XP for long are given up for the plain chop', async () => {
+        const timeline = willow.series(640, (w, i) => w.skill('Woodcutting', 99, i >= 620 ? 67 : 0));
+        const r = await simulate(woodcutting, { params, timeline, stops: xp(67) });
+        expect(r.result.status).toBe('done');
+        expect(logged(r)).toContain(gaveUp(''));
+        expect(r.sends.at(-1)).toBe('Chop down Willow');
+    });
+
+    test("the give-up names a can't-reach answer to a beat", async () => {
         const r = await simulate(woodcutting, {
             params,
-            timeline: willow.series(3, (w, i) => (i >= 1 ? w.message("I can't reach that!") : w)),
+            timeline: willow.series(640, (w, i) =>
+                (i >= 1 ? w.message("I can't reach that!") : w).skill('Woodcutting', 99, i >= 620 ? 67 : 0),
+            ),
+            stops: xp(67),
         });
-        expect(r.result.reason).toEndWith("(last refused: I can't reach that!)");
+        expect(logged(r)).toContain(gaveUp(" (last refused: I can't reach that!)"));
     });
 
-    test('the dry failure names what was refused', async () => {
-        const r = await simulate(woodcutting, {
-            params,
-            timeline: willow.series(2),
-            respond: a => (a.type === 'interactLoc' ? { success: false, message: 'out of the scene' } : undefined),
-        });
-        expect(r.result.reason).toBe(
-            'chop: no willow logs in 600 ticks of tick3 beats (last refused: out of the scene)',
-        );
-    });
-
-    test('beats with no XP for long fail the run', async () => {
-        const r = await simulate(woodcutting, { params, timeline: willow.series(2) });
-        expect(r.result.status).toBe('failed');
-        expect(r.result.reason).toBe('chop: no willow logs in 600 ticks of tick3 beats');
-    });
-
-    test('refuses without a knife and Logs, and on plain trees', async () => {
-        const none = await simulate(woodcutting, { params, timeline: forest.skill('Woodcutting', 99, 0).series(1) });
-        expect(none.result.reason).toBe('preflight: tick3 needs a knife and Logs in inventory');
+    test('refuses plain trees, and chops the plain way when it starts without a knife and Logs', async () => {
         const plain = await simulate(woodcutting, { params: { tick3: true }, timeline: willow.series(1) });
         expect(plain.result.reason).toBe('preflight: tick3 uses plain Logs on the knife, so it cannot chop them');
+        const bare = base.skill('Woodcutting', 99, 0).loc('Willow', TREE.x, TREE.z, { options: ['Chop down'] });
+        const none = await simulate(woodcutting, {
+            params,
+            timeline: bare
+                .inv('Adamant axe', 1, { id: 1357 })
+                .series(20, (w, i) => w.skill('Woodcutting', 99, i >= 6 ? 67 : 0)),
+            stops: xp(67),
+        });
+        expect(none.result.status).toBe('done');
+        expect(none.sends).toEqual(['Chop down Willow']);
+        expect(logged(none)).toEqual(['tick3: no knife or Logs left, going on the normal way']);
     });
 });

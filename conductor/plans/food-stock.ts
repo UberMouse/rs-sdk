@@ -6,6 +6,7 @@ import { bankHp, FISH, fishPattern } from '@conductor/lib/food';
 import { IRONMAN_HP } from '@conductor/plans/lib/ironman';
 import { bankAt, buy, one, upTo, walk } from '@conductor/plans/lib/phases';
 import bank from '@conductor/tasks/bank';
+import { BEAT_KEEP, getKnife } from '@conductor/plans/lib/tick3';
 import cooking from '@conductor/tasks/cooking';
 import fishing from '@conductor/tasks/fishing';
 import type { PlanView } from '@conductor/lib/plan';
@@ -14,7 +15,7 @@ const cooked = fishPattern();
 const rawAny = /^raw /i;
 const range = place('range:catherby', { near: { x: 2817, z: 3443 } }).area(5);
 const bankArea = place('bank:catherby-bank').area(3);
-const KEEP = ['Harpoon', 'Coins'];
+const KEEP = ['Harpoon', 'Coins', ...BEAT_KEEP];
 
 /** The Cooking level each raw fish takes; under it the fish is left raw. */
 const COOK_LEVEL = { Shark: 80, Swordfish: 45, Lobster: 40, Tuna: 30, Salmon: 25, Trout: 15 } as const;
@@ -57,12 +58,19 @@ export const foodStock = (
                 },
             ),
             // the coins, when the bank has them, are for Harry's harpoon when it holds none
+            // For `tick3`: a knife and logs from the bank, else the knife's Catherby spawn. No plain trees grow nearby, so
+            // with no Logs banked the fishing goes the normal way.
             bankAt(
                 'prep',
                 bankArea,
-                { keep: ['Coins'], take: [upTo('Harpoon', 1), upTo('Coins', 100)] },
+                {
+                    keep: ['Coins', ...BEAT_KEEP],
+                    take: [upTo('Harpoon', 1), upTo('Coins', 100), upTo('Knife', 1), upTo('Logs', 3)],
+                },
                 v => v.runs('prep') === 0,
+                { optionalItems: ['Knife', 'Logs'] },
             ),
+            getKnife({ x: 2820, z: 3450 }, v => v.runs('prep') > 0),
             buy(
                 'buy-harpoon',
                 'Harry',
@@ -74,8 +82,9 @@ export const foodStock = (
             bankAt(
                 'bank-cooked',
                 bankArea,
-                { keep: KEEP },
+                { keep: KEEP, take: [upTo('Logs', 3)] },
                 v => !rawHeld(v) && (v.inv(cooked) > 0 || (v.full && v.inv(rawAny) > 0)),
+                { optionalItems: ['Logs'] },
             ),
             ...FISH.map(f =>
                 phase(
@@ -110,6 +119,7 @@ export const foodStock = (
                 method: 'harpoon',
                 fallback: 'shark',
                 onFull: 'stop',
+                tick3: true,
                 area: { x: 2848, z: 3427, radius: 15 },
             }),
         ],
