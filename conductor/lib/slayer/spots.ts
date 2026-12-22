@@ -1006,12 +1006,14 @@ export const TURAEL_SPOTS: SlayerSpot[] = [
     {
         key: 'bears',
         target: 'Bear',
-        area: { x: 2973, z: 3488, radius: 26 },
-        bank: 'falador-west-bank',
+        // Nine spawns of wiki/npcs/bear.md between Ardougne and Seers' Village (x 2691-2718, z 3330-3344), four tiles of wander each; the ones
+        // west of the Goblin Village road are four, scattered over 40 tiles.
+        area: { x: 2705, z: 3337, radius: 18 },
+        bank: 'ardougne-north-bank',
         minCombat: 30,
         food: EASY,
         respawn: 100,
-        via: FALADOR_VIA,
+        via: ardougneVia(2700, 3336, 30),
     },
     // The Ardougne Zoo's pen (x 2599-2606, z 3275-3282): 15 monkeys against Karamja's three. Its railing (loc `railing`, blockrange=no) stops
     // the bot and not an arrow, so they are shot from the path west of it; the arrows stay in the pen.
