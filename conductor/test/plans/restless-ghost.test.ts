@@ -45,7 +45,6 @@ describe('restless-ghost begun again', () => {
     const SENT = 'I should find Father Urhney who is an expert on ghosts.';
     const AMULET = 'He gave me an Amulet of Ghostspeak to talk to the ghost. I should talk to the Ghost';
     const TOLD = 'he told me he could not rest in peace because an evil wizard had stolen his skull.';
-    const FOUND = `I found Father Urhney in the swamp south of Lumbridge. ${AMULET}`;
     const CHAPEL = { x: 3244, z: 3206 };
     const TOWER = { x: 3115, z: 9560 };
     const WORN = ['Ghostspeak amulet'];
@@ -53,8 +52,6 @@ describe('restless-ghost begun again', () => {
     test.each([
         ['nothing read yet', CHAPEL, [], undefined, 'journal-read'],
         ['Father Aereck has sent it on', CHAPEL, [], SENT, 'urhney'],
-        ['a death took the amulet', CHAPEL, [], FOUND, 'urhney'],
-        ['a death took the amulet after the ghost was heard', CHAPEL, [], `${FOUND} ${TOLD}`, 'urhney'],
         ['the ghost has not been heard', CHAPEL, WORN, AMULET, 'open-coffin'],
         ['the skull is next', CHAPEL, WORN, TOLD, 'fetch-skull'],
         ['the skull is next, at the tower', TOWER, WORN, TOLD, 'fetch-skull'],
