@@ -18,10 +18,7 @@ const WAY_TO_MINE = { x: 2623, z: 3125 };
 const ORE = 811;
 const far = (v: PlanView, c: { x: number; z: number }, r: number) => !nearSpot(v, c, r);
 
-/**
- * The plan to another end and with other pickaxes (any one of `picks` held does; a bank is asked for each in turn):
- * `plans/iron-ore-ironman.ts`.
- */
+/** The plan to another end and with other pickaxes (any one of `picks` held does; a bank is asked for each in turn). */
 export const ironOreKhazard = (
     name: string,
     description: string,

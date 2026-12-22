@@ -154,8 +154,8 @@ const LEDGER: Record<string, { flow?: Flow; topUp?: Flow; run: string }> = {
         },
         run: 'model: the store price curve',
     },
-    'superheat-magic-smithing-99': { flow: { 'Nature rune': -ORE }, run: 'model: one a cast' },
-    'alch-platebodies': { flow: { 'Nature rune': -PLATES, Coins: PLATES * 336 }, run: C5 },
+    // one a cast and one a platebody
+    'magic-smithing-99': { flow: { 'Nature rune': -ORE - PLATES, Coins: PLATES * 336 }, run: 'model' },
     // the faster Herblore plan's model: Vials of water, Eyes of newt and a pestle
     'buy-pestle': { flow: { Coins: -5_000, 'Law rune': -HERBLORE_LAWS }, run: 'model' },
     // 20 Ropes and Shantay passes: 597
@@ -255,7 +255,7 @@ describe('the Iron Man route ledger', () => {
 
     // alch coins are counted on, and the essence ends Mining: neither is in the leg's until
     test.each([
-        ['alch-platebodies', 'death-plateau'],
+        ['magic-smithing-99', 'death-plateau'],
         ['body-runecraft-99', 'mining-99'],
         ['herblore-to-slayer', 'body-runecraft-99'],
         ['fight-arena', 'knights-99'],

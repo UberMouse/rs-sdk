@@ -10,11 +10,13 @@
 import { definePlan, levelAtLeast, phase, type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
 import { MAX_XP } from '@conductor/lib/xp';
-import { MAGIC_PER_CAST, magicSmithingDone, xpOf } from '@conductor/plans/lib/ironman';
-import { bankAt, upTo, wear } from '@conductor/plans/lib/phases';
+import { GUILD_STORE, MAGIC_PER_CAST, magicSmithingDone, owned, xpOf } from '@conductor/plans/lib/ironman';
+import { upTo, wear } from '@conductor/plans/lib/phases';
 import { nearSpot } from '@conductor/plans/lib/view';
+import bank from '@conductor/tasks/bank';
 import mining from '@conductor/tasks/mining';
 import pickup from '@conductor/tasks/pickup';
+import shop from '@conductor/tasks/shop';
 import smithing from '@conductor/tasks/smithing';
 import spellItems, { alching, heatingIron } from '@conductor/tasks/spell-items';
 import travel from '@conductor/tasks/travel';
@@ -95,6 +97,15 @@ const pile = (v: PlanView) =>
     v.state.groundItems.find(g => g.name === 'Coins' && isPlateCoins(g.count) && nearSpot(v, g, 30));
 const GEM = '^uncut ';
 const KIT = [PICK, HAMMER, NATURE, ORE, BAR, PLATE];
+/**
+ * What a death took and no bank holds is bought again: the Hammer at the general store by the mine (1 coin), the Staff of
+ * fire at the Magic Guild by the bank (1,500). The Rune pickaxe is the route's own leg.
+ */
+const gone = (v: PlanView, item: string) => v.held(item) === 0 && v.bank(item) === 0;
+const HAMMER_COINS = 10;
+const STAFF_COINS = 2_000;
+const shopping = (v: PlanView) => (gone(v, HAMMER) ? HAMMER_COINS : 0) + (gone(v, STAFF) ? STAFF_COINS : 0);
+const KHAZARD_STORE = { x: 2655, z: 3152 };
 /** Something in the pack the loop has no slot for (the runes of the Guild visit, the coins it left): banked first. */
 const cluttered = (v: PlanView) =>
     v.state.inventory.some(
@@ -102,10 +113,13 @@ const cluttered = (v: PlanView) =>
             !KIT.includes(i.name) &&
             i.name !== STAFF &&
             !new RegExp(GEM, 'i').test(i.name) &&
-            !(i.name === 'Coins' && isPlateCoins(i.count)),
+            !(i.name === 'Coins' && (isPlateCoins(i.count) || shopping(v) > 0)),
     );
 /** Held, worn or banked; not yet known while the bank has not been seen. */
 const has = (item: string) => (v: PlanView) => v.held(item) > 0 || v.bank(item) !== 0;
+const hasOrBuys = (item: string, coins: number) => (v: PlanView) => has(item)(v) || owned(v, 'Coins') >= coins;
+/** In the bank, or it has not been seen. */
+const banked = (v: PlanView, item: string) => v.held(item) === 0 && v.bank(item) !== 0;
 
 const castOre = { spell: 'superheat' as const, item: `^${ORE}$` };
 const iron = { rock: 'iron' as const, onFull: 'stop' as const, area: mine };
@@ -116,7 +130,7 @@ export default definePlan({
     method: 'iron-khazard-superheat-platebody-alch',
     description:
         'Iron at Port Khazard superheated between the rocks, platebodies at the Yanille anvil alched on the run back: no bank, to Magic and Smithing 99',
-    bankNeeds: [PICK, HAMMER, STAFF, NATURE].map(item => ({ item })),
+    bankNeeds: [PICK, NATURE].map(item => ({ item })),
     // the platebodies of the last forging are alched where the bot stands
     until: v => magicSmithingDone(v) && (v.inv(PLATE) === 0 || v.inv(NATURE) === 0),
     progress: v => `${xpOf(v, 'Magic')}|${xpOf(v, 'Smithing')}|${xpOf(v, 'Mining')}`,
@@ -125,8 +139,8 @@ export default definePlan({
         ...levelAtLeast('Smithing', 33),
         ...levelAtLeast('Mining', 41),
         [`${PICK} held or banked`]: has(PICK),
-        [`${HAMMER} held or banked`]: has(HAMMER),
-        [`${STAFF} worn, held or banked`]: has(STAFF),
+        [`${HAMMER}, or ${HAMMER_COINS} coins for one`]: hasOrBuys(HAMMER, HAMMER_COINS),
+        [`${STAFF}, or ${STAFF_COINS} coins for one`]: hasOrBuys(STAFF, STAFF_COINS),
         'Nature runes held or banked': v => has(NATURE)(v) || (ore(v) === 0 && v.inv(BAR) >= BARS_PER_PLATE),
     },
     phases: [
@@ -136,16 +150,43 @@ export default definePlan({
             { spell: 'high-alchemy', item: `^${PLATE}$` },
             { name: 'alch-last', when: magicSmithingDone },
         ),
-        bankAt(
-            'fetch',
-            yanilleBank,
-            { keep: KIT, take: [upTo(PICK, 1), upTo(HAMMER, 1), upTo(STAFF, 1), upTo(NATURE, 2000)] },
-            v =>
-                cluttered(v) ||
-                v.held(PICK) === 0 ||
-                v.inv(HAMMER) === 0 ||
-                v.held(STAFF) === 0 ||
-                (v.inv(NATURE) === 0 && v.bank(NATURE) !== 0),
+        phase(
+            bank,
+            v => ({
+                area: yanilleBank,
+                depositAllExcept: shopping(v) ? [...KIT, 'Coins'] : KIT,
+                withdraw: [
+                    ...[PICK, HAMMER, STAFF].map(item => upTo(item, 1)),
+                    upTo(NATURE, 2000),
+                    ...(shopping(v) ? [upTo('Coins', shopping(v))] : []),
+                ],
+            }),
+            {
+                name: 'fetch',
+                obtains: [PICK, HAMMER, STAFF, NATURE, 'Coins'],
+                when: v =>
+                    cluttered(v) ||
+                    [PICK, HAMMER, STAFF, NATURE].some(item => banked(v, item)) ||
+                    (v.coins < shopping(v) && v.bank('Coins') !== 0),
+            },
+        ),
+        phase(
+            travel,
+            { to: GUILD_STORE, tolerance: 3 },
+            {
+                name: 'to-guild',
+                when: v => gone(v, STAFF) && !v.within({ ...GUILD_STORE, radius: 6 }),
+            },
+        ),
+        phase(
+            shop,
+            { npc: 'Magic Store owner', buy: [{ item: STAFF, count: 1, maxUnitPrice: STAFF_COINS }] },
+            { name: 'buy-staff', when: v => gone(v, STAFF) },
+        ),
+        phase(
+            shop,
+            { npc: 'Shop keeper', at: KHAZARD_STORE, buy: [{ item: HAMMER, count: 1, maxUnitPrice: HAMMER_COINS }] },
+            { name: 'buy-hammer', when: v => gone(v, HAMMER) },
         ),
         // What the run was too short for: the five platebodies are one batch of the anvil's Make 5.
         phase(spellItems, castOre, {

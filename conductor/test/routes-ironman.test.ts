@@ -67,7 +67,12 @@ const SUPPLIES: Record<string, Supply> = {
     'waterfall-rush': { items: { Diamond: 2 }, source: 'quest_waterfall.rs2, waterfall_quest_complete' },
     'fm-wc-99': { levels: { Woodcutting: 95 }, source: 'the willows chopped for Firemaking 99 leave 224,000 XP short' },
     'merlins-crystal': { items: { Excalibur: 1 }, source: "the quest's Excalibur is kept (quest_arthur)" },
-    'elemental-workshop': { items: { 'Elemental shield': 1 }, source: 'the quest ends by making it' },
+    'elemental-workshop': {
+        items: { 'Elemental shield': 1 },
+        // the essence, ore and coal of Priest in Peril, The Knight's Sword and this leg: the Rune pickaxe takes 41
+        levels: { Mining: 47 },
+        source: "the quest ends by making it; Mining from c6fresh1's before-merlins-crystal save, 2026-12-22",
+    },
     'knight-coins': { upTo: { Coins: IRONMAN_COINS }, source: 'IRONMAN_COINS (plans/knight-coins.ts)' },
     'entrana-buckets': { upTo: { Bucket: 10 }, source: 'plan entrana-buckets: bought up to 10 and banked' },
     'yew-kit': {
@@ -102,11 +107,6 @@ const SUPPLIES: Record<string, Supply> = {
             'Fire rune': 130,
         },
         source: 'plan guild-runes-ironman: tops up to these',
-    },
-    'iron-ore-khazard': { upTo: { 'Iron ore': 700 }, source: 'plan iron-ore-ironman: the ore still to superheat' },
-    'superheat-magic-smithing-99': {
-        upTo: { 'Iron platebody': 120 },
-        source: 'the platebodies the ore is forged into',
     },
     'rc-runes': {
         upTo: { 'Law rune': 600, 'Water rune': 600, 'Air rune': 600 },

@@ -41,6 +41,8 @@ function view({ inv = {}, bank = {}, worn = ['Staff of fire'], at = ROCKS, short
         level: (s: string) => ((left as Record<string, number>)[s] === 0 ? 99 : 90),
         x: at.x,
         z: at.z,
+        within: (a: { x: number; z: number; radius: number }) =>
+            Math.max(Math.abs(a.x - at.x), Math.abs(a.z - at.z)) <= a.radius,
         coins: held('Coins'),
         full: slots >= SLOTS,
         free: SLOTS - slots,
@@ -54,6 +56,7 @@ const paramsOf = (name: string, o: Opts) => {
     const p = plan.phases.find(ph => ph.name === name)!.params;
     return typeof p === 'function' ? p(view(o)) : p;
 };
+const starts = (o: Opts) => Object.values(plan.requires!).every(r => r(view(o)));
 
 describe('khazard-platebodies: a loop', () => {
     test('mines, casts what the run is too short for, drops the coins for the last ore, and goes', () => {
@@ -103,6 +106,36 @@ describe('khazard-platebodies: a restart', () => {
         expect(phaseOf({ worn: [], bank: { 'Staff of fire': 1 }, at: BANK })).toBe('fetch');
         expect(phaseOf({ inv: { 'Law rune': 150 } })).toBe('fetch');
         expect(phaseOf({ inv: { Coins: 8437 } })).toBe('fetch');
+    });
+});
+
+describe('khazard-platebodies: a Hammer or Staff of fire no bank holds', () => {
+    const GUILD = { x: 2595, z: 3088 };
+    test('the staff is bought at the Guild, with coins from the bank first', () => {
+        const lost = { worn: [], bank: { Coins: 50_000 }, at: BANK };
+        expect(phaseOf(lost)).toBe('fetch');
+        expect(paramsOf('fetch', lost)).toMatchObject({
+            withdraw: expect.arrayContaining([{ item: 'Coins', count: 2000, upTo: true }]),
+            depositAllExcept: expect.arrayContaining(['Coins']),
+        });
+        const paid = { ...lost, inv: { Coins: 2000 } };
+        expect(phaseOf(paid)).toBe('to-guild');
+        expect(phaseOf({ ...paid, at: GUILD })).toBe('buy-staff');
+        // bought: put on, and the change banked
+        const bought = { inv: { 'Staff of fire': 1, Coins: 500 }, worn: [], at: GUILD };
+        expect(phaseOf(bought)).toBe('wield-fire');
+        expect(phaseOf({ ...bought, inv: { Coins: 500 }, worn: ['Staff of fire'] })).toBe('fetch');
+    });
+    test('the hammer is bought by the mine', () => {
+        const lost = { inv: { Hammer: 0 }, bank: { Coins: 50_000 }, at: BANK };
+        expect(phaseOf(lost)).toBe('fetch');
+        expect(phaseOf({ ...lost, inv: { Hammer: 0, Coins: 10 } })).toBe('buy-hammer');
+    });
+    test('the plan starts with coins for one, and refuses without', () => {
+        expect(starts({})).toBe(true);
+        expect(starts({ inv: { Hammer: 0 }, worn: [] })).toBe(false);
+        expect(starts({ inv: { Hammer: 0 }, worn: [], bank: { Coins: 2000 } })).toBe(true);
+        expect(starts({ inv: { 'Rune pickaxe': 0 }, bank: { Coins: 90_000 } })).toBe(false);
     });
 });
 

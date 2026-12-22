@@ -343,14 +343,14 @@ describe('waitsFor', () => {
         delete text['wood'];
     });
 
-    test('two legs on one stock keep their order, and an alch leg leaves coins', () => {
+    test('two legs on one stock keep their order, and a leg that alchs leaves coins', () => {
         for (const name of ['a', 'b']) plans[name] = { phases: [phase({ ...work, name: 'shop' }, {})] };
         const buys = (name: string, skill: string): Leg => ({ ...leg(name, skill) });
         expect(why(buys('a', 'Thieving'), buys('b', 'Fletching'))).toBe('Coins to spend');
         plans['c'] = plans['d'] = { needs: [{ item: 'Law rune', count: 1 }] };
         const casts = (name: string, skill: string): Leg => leg(name, skill);
         expect(why(casts('c', 'Thieving'), casts('d', 'Woodcutting'))).toBe('Law rune to spend');
-        expect(why(buys('a', 'Thieving'), leg('alch-platebodies', 'Fletching'))).toBe('Coins to spend');
+        expect(why(buys('a', 'Thieving'), leg('magic-smithing-99', 'Fletching'))).toBe('Coins to spend');
     });
 
     test("a prep's needs are its leg's, and a leg that says nothing of what it gives holds all up", () => {
