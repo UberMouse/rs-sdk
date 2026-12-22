@@ -178,6 +178,8 @@ export interface ExecuteOptions {
      * same points. A non-null return ends the run `done` with it as the reason.
      */
     externalStop?: (s: BotWorldState) => string | null;
+    /** As `TaskDef.handsOver`, from outside: the caller acts on a fight this run ends in, so it is not settled. */
+    handsOver?: () => boolean;
     /** The runId of the plan this run is a phase of; copied into the result. */
     partOf?: string;
 }
@@ -557,7 +559,8 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         const keepsDialog = endStatus === 'done' && !!atStop && holdsDialog(atStop);
         const asked: End = { status: endStatus, reason: endReason, by: endBy, code: endCode };
         const fightOn = endStatus === 'done' && !!atStop && inFight(atStop) && !keepsDialog;
-        const { status, reason, by, code } = fightOn && !def.handsOver?.(ctx) ? await settle(asked) : asked;
+        const { status, reason, by, code } =
+            fightOn && !def.handsOver?.(ctx) && !opts.handsOver?.() ? await settle(asked) : asked;
         // Not awaited here: a client with no canvas answers only by timing out, which must not hold up the eat, the
         // result or a plan's next phase. It joins `screenshots` when it lands; the process settles it before it exits.
         const shot = status !== 'done' ? takeScreenshot(status) : undefined;

@@ -291,6 +291,8 @@ export interface TaskResult {
      * refusal or end of its making (EngineCode in lib/engine.ts); absent for a `done` or a fail that carried none.
      */
     code?: string;
+    /** A plan's: the `eatBelow` of its last phase that had one, for the epilogue. */
+    eatBelow?: number;
     params: unknown;
     durationMs: number;
     loops: number;

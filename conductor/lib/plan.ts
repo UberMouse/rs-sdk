@@ -148,6 +148,11 @@ export interface Phase {
     when?: Predicate;
     /** Ends the phase `done`, checked at every tick of it; a phase whose `until` holds is not started. */
     until?: Predicate;
+    /**
+     * Whether this phase is the way out of where the bot stands. A plan that would end `done` (a stop, its `until`) while
+     * the bot is fighting there runs the phase once first, whatever its `when` says (lib/plan/runner.ts `endPlan`).
+     */
+    atStop?: Predicate;
     /** What a `failed` or `stuck` run means for the plan; default the plan's `defaults`, else 'fail'. */
     onFail?: OnFail;
     /**
@@ -201,6 +206,7 @@ export type PhaseOptions = Partial<
         | 'name'
         | 'when'
         | 'until'
+        | 'atStop'
         | 'onFail'
         | 'maxFails'
         | 'follows'

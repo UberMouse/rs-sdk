@@ -53,6 +53,8 @@ export function addRun(run: PlanRun, summary: PhaseSummary, { phaseRun, result, 
     run.inFlight = null;
     run.screenshots.push(...result.screenshots);
     run.lastPhase = summary.phase;
+    const { eatBelow } = (result.params ?? {}) as { eatBelow?: unknown };
+    if (typeof eatBelow === 'number') run.eatBelow = eatBelow;
 }
 
 /** The plan's time share: its phase runs' kinds, the kit fetch as bank time, the ticks no phase run covers as idle. */
@@ -100,6 +102,7 @@ function build(
         loops: run.loops,
         stepRuns,
         lastStep: runs.lastStep,
+        ...(run.eatBelow !== undefined && { eatBelow: run.eatBelow }),
         ...gainsSince(run.ledger, s),
         ...(bankFirst &&
             bankLast && { bankDelta: countsDelta(Object.fromEntries(bankFirst), Object.fromEntries(bankLast)) }),

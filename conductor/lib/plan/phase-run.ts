@@ -33,7 +33,7 @@ export async function runPhase(
     run: PlanRun,
     phase: Phase,
     start: PhaseStart,
-    extra: Pick<ExecuteOptions, 'now' | 'externalStop' | 'carry'>,
+    extra: Pick<ExecuteOptions, 'now' | 'externalStop' | 'handsOver' | 'carry'>,
 ): Promise<FinishedRun> {
     const { state } = start;
     const index = run.loops++;
@@ -77,7 +77,7 @@ function executeOptions(
     phaseRun: PhaseRun,
     rawParams: unknown,
     bank: ExecuteOptions['bank'],
-    extra: Pick<ExecuteOptions, 'now' | 'externalStop' | 'carry'>,
+    extra: Pick<ExecuteOptions, 'now' | 'externalStop' | 'handsOver' | 'carry'>,
 ): ExecuteOptions {
     const { botName, runId, tickRate, pathfinder } = run.opts;
     // The phase's driver, with every state it hands out observed for the bank, journal and Slayer memories, and every

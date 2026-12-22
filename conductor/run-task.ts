@@ -509,6 +509,12 @@ let loggedOut: Epilogue | null = null;
 /** How often the gateway is asked whether a bot pressing the logout button has left. */
 const LOGOUT_POLL_MS = 500;
 
+/** The eat line the run fought by: a plan's last phase's, else the task's own `eatBelow` param. */
+function eatLine(result: TaskResult): number | undefined {
+    const own = (result.params as { eatBelow?: unknown } | undefined)?.eatBelow;
+    return result.eatBelow ?? (typeof own === 'number' ? own : undefined);
+}
+
 /**
  * A run that ends with the bot under attack or poisoned, `done` included, gets lib/epilogue.ts before the process
  * exits and the guards with it: eat, run, teleport, hold the bot's own fight, cure or restock a poisoned bot. `leaving`
@@ -559,6 +565,7 @@ function withEpilogue(
             const epilogue = await runEpilogue(driver, {
                 safe: safe.spot(),
                 poisonedAt: safe.poisonedAt?.(),
+                eatBelow: eatLine(result),
                 ...(runStartTick !== null && { runStartTick }),
                 ...((signalPath || (result.status === 'done' && !leaving)) && { budgetTicks: SIGNAL_EPILOGUE_TICKS }),
                 ...(leaving && {

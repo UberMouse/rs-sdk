@@ -168,6 +168,8 @@ export class PlanRun {
     last: PlanView['last'] = null;
     /** The phase of the last phase run, of any task: the result's `lastStep`. */
     lastPhase: string | null = null;
+    /** The `eatBelow` of the last phase run that had one (TaskResult.eatBelow). */
+    eatBelow: number | undefined;
     /** The last phase run ended holding its dialog (`TaskResult.holdsDialog`) and no run has started since. */
     holdsDialog = false;
     inFlight: InFlight | null = null;

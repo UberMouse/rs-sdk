@@ -6,6 +6,7 @@
 // EPILOGUE_TICKS (a done route leg that has a next one, and the first SIGTERM or SIGHUP, get SIGNAL_EPILOGUE_TICKS),
 // plus a logout wait past it when the bot is to be left, and only adds an `epilogue` to the RESULT: the run's status
 // and reason are the run's own.
+// Every pass while it is hit, the protection prayer against what hits it goes on (protectionAgainst), off again once safe.
 // In order, each pass: eat while HP is under the eat line and food is held; when nothing is attacking any more,
 // wait out the hit-recency window (RECENT_HIT_TICKS without a hit is what makes it `safe`) with no flee or teleport;
 // teleport (a standard-spellbook town teleport the bot can cast) when HP is low with no food, or when walking away
@@ -14,9 +15,14 @@
 // on; a foe that follows is then fought where the bot stands), toward the last place the bot stood out of combat
 // when that lies away from the fight, else directly away, never deeper into the Wilderness. With auto-retaliate
 // off the bot would not defend itself where it stands, so it teleports at once when it can and otherwise keeps
-// walking. It never attacks, picks nothing up, and does nothing at all when the bot is neither under attack nor
-// poisoned, nor (with `leave`) standing where it may be attacked. A death earlier in the run (runStartTick) ends it
-// `died` at once, the state shown being a respawn, unless a bot to be left is in danger again.
+// walking. A leg is walked only where the ground pathfinder has a route (a way it has none to costs no tick and is
+// not asked again; where its route stops short is run to instead), and breaks off when an eat is due.
+// With the ways off spent and still hit (or low on HP), it walks for the nearest bank, ladders and all: somewhere the
+// attacker is left behind. It eats below the run's own eat line (`eatBelow`) as well as the shared one, and while it is
+// still hit with food held it goes on past its budget (`overtimeTicks`). It never attacks, picks nothing up, and does
+// nothing at all when the bot is neither under attack nor poisoned, nor (with `leave`) standing where it may be
+// attacked. A death earlier in the run (runStartTick) ends it `died` at once, the state shown being a respawn, unless a
+// bot to be left is in danger again.
 //
 // A poisoned bot (lib/poison.ts) is not safe once nothing attacks it: the poison goes on taking HP with nothing
 // watching. So a run that ends poisoned gets the epilogue too, whatever its HP and food. It drinks a held antipoison
@@ -32,12 +38,13 @@
 // shake the fight), eating as above, and presses the button again until the client is gone; a bot that got clear
 // shortly before the budget ran out is waited on past it. A bot logged out needs its client started again before the
 // next run.
-import type { BotWorldState } from '../../sdk/types';
+import { type BotWorldState, PRAYER_LEVELS } from '../../sdk/types';
 import type { ActionContext } from '../actions/context';
 import { dismiss } from '../actions/dismiss';
 import { closeBank, deposit, withBank, withdraw } from '../actions/bank';
 import { EAT_ATTEMPT_TICKS, eat } from '../actions/eat';
-import type { Pathfinder } from '../actions/paths';
+import { collisionPaths, type Pathfinder } from '../actions/paths';
+import { prayerActive, prayerIndex, PRAYERS, setPrayer } from '../actions/prayer';
 import { closeShop } from '../actions/shop';
 import { castTeleport, missingRunes, TELEPORT_WAIT_TICKS, TELEPORTS, type TeleportName } from '../actions/teleport';
 import { walkTo } from '../actions/walk';
@@ -52,8 +59,10 @@ import {
     isFood,
     lowForAttackers,
     ownFight,
+    RECENT_HIT_TICKS,
     recentlyHit,
 } from './interrupts';
+import { type HitStyle, npcAttack } from './combat-data';
 import { nearestBank } from './banks';
 import { type Attack, attackWatch } from './exposure';
 import { FRESH_HIT_TICKS, isPoisoned, POISON_HIT_SLACK_TICKS, POISON_HIT_TICKS, poisonedAt, poisonPin } from './poison';
@@ -61,7 +70,7 @@ import type { TaskResult } from './task';
 import { settleCombatFlags } from './combat-flag';
 import { chebyshev, errMessage, findSkill, INVENTORY_SLOTS, TICK_MS } from './util';
 import type { WalkWorld } from './walk-graph';
-import { facingFoes, isLowHp } from './threat';
+import { facingFoes, hpBelow, isLowHp } from './threat';
 import { wildernessLevel } from './wilderness';
 
 /**
@@ -90,18 +99,29 @@ export const RANGED_REACH = 10;
 export const FLEE_DISTANCE = 14;
 /** Ticks one walk leg may take; HP and the fight are re-read between legs. */
 export const FLEE_LEG_TICKS = 10;
+/** The most destinations fleeDestinations offers: the safe spot and five directions. */
+const FLEE_WAYS = 6;
 /** Walk legs per epilogue before it stands its ground. */
 export const MAX_FLEE_LEGS = 6;
-/** Eats sent per epilogue, counting ones that showed no effect. */
+/** Eats that showed no effect before it gives up eating. */
 export const MAX_EPILOGUE_EATS = 12;
+/** Ticks before a protection click that has not shown is sent again (the click is a toggle). */
+export const PRAYER_RESEND_TICKS = 2;
 /** A remembered safe spot closer than this (tiles) is no place to run to. */
 export const MIN_SAFE_SPOT_DISTANCE = 6;
 /** A remembered safe spot farther than this (tiles) is stale: the directional flee is used instead. */
 export const MAX_SAFE_SPOT_DISTANCE = FLEE_DISTANCE * 2;
 /** HP lost since a walk leg began, as a fraction of max HP, that counts as the fight following (a teleport). */
 export const LOSING_FRACTION = 0.15;
+/** Ticks one walk leg toward the exit (the nearest bank) may take: its route is planned across floors. */
+export const EXIT_LEG_TICKS = 30;
 /** Walk tolerance at a flee destination. */
 const FLEE_TOLERANCE = 2;
+const PROTECT: Readonly<Record<HitStyle, string>> = {
+    melee: 'Protect from Melee',
+    ranged: 'Protect from Missiles',
+    magic: 'Protect from Magic',
+};
 /** The town teleports tried, in order: no quest needed. */
 const ESCAPE_SPELLS: readonly TeleportName[] = ['lumbridge', 'varrock', 'falador', 'camelot'];
 /** The server refuses a teleport above this Wilderness level. */
@@ -308,6 +328,27 @@ export function fleeDestinations(s: BotWorldState, safe: SafeSpot | null, foe: P
     return out;
 }
 
+/**
+ * The protection prayer (its index) against what is hitting the bot: the style (lib/combat-data.ts npcAttack) of the NPC
+ * of its latest hit, else of the NPCs facing it, a ranged or magic one first (walking does not stop those). Null with no
+ * attacker to read, or a prayer the bot cannot turn on.
+ */
+export function protectionAgainst(s: BotWorldState): number | null {
+    const hit = s.combatEvents
+        .filter(e => e.type === 'damage_taken' && e.sourceType === 'npc' && s.tick - e.tick <= RECENT_HIT_TICKS)
+        .sort((a, b) => b.tick - a.tick)[0];
+    const hitter = hit && s.nearbyNpcs.find(n => n.index === hit.sourceIndex);
+    const facing = facingPlayer(s).filter(n => n.distance <= RANGED_REACH);
+    const styles = (hitter ? [hitter] : facing).flatMap(n => npcAttack(n.name).styles);
+    // An NPC with both hits in melee only beside the bot.
+    const far = !hitter || hitter.distance > 1;
+    const style = (far ? styles.find(x => x !== 'melee') : undefined) ?? styles[0];
+    const index = style && prayerIndex(PROTECT[style]);
+    if (index === undefined) return null;
+    const { prayerPoints, prayerLevel } = s.prayers;
+    return prayerPoints > 0 && prayerLevel >= (PRAYER_LEVELS[index] ?? 1) ? index : null;
+}
+
 const antidoteIn = (s: BotWorldState) => s.inventory.find(i => ANTIPOISON.test(i.name));
 
 /** The first escape teleport the bot can cast now (level, runes, outside Wilderness level 21+), if any. */
@@ -379,6 +420,12 @@ export function* epilogue(
      * from then on it keeps walking, past the leg cap.
      */
     cautiousHold = false,
+    more: {
+        /** The run's own eat line, a fraction of max HP: eaten at below it too while the bot is hit. */
+        eatBelow?: number;
+        /** Ticks past the budget it goes on while still hit with food held. */
+        overtimeTicks?: number;
+    } = {},
 ): Op<Epilogue | null> {
     const first = ctx.state();
     if (!first.player || !first.inGame) return null;
@@ -435,6 +482,49 @@ export function* epilogue(
     const trouble = endangered(now) ? 'under attack' : isPoisoned(now, poisonSeen) ? 'poisoned' : exposed(now);
     yield* log(`epilogue: bot ${trouble} at the end of the run (hp ${hpBefore}/${now.player.maxHp}); keeping it alive`);
     const gone = () => !ctx.state().inGame || !!leave?.gone?.();
+    // The protection clicks are not waited for: a wait is a tick with no eat.
+    let prayerSentAt = -Infinity;
+    const prayed = new Set<number>();
+    const protect = function* (): Op<void> {
+        const s = ctx.state();
+        if (!endangered(s) && !recentlyHit(s)) return;
+        const index = protectionAgainst(s);
+        if (index === null || prayerActive(s, index) || s.tick - prayerSentAt < PRAYER_RESEND_TICKS) return;
+        prayerSentAt = s.tick;
+        prayed.add(index);
+        yield* send({ type: 'togglePrayer', prayerIndex: index, reason: `${PRAYERS[index]} on` });
+    };
+    const paths = ctx.pathfinder ?? collisionPaths;
+    // Ways the ground pathfinder has no route to, by tile: asked once, never walked.
+    const closed = new Set<string>();
+    /**
+     * The tile to walk for `goal`: itself when the route reaches it, else where the route stops short, if that is still a
+     * way off and farther from the foe; null for neither. It takes no tick.
+     */
+    const wayTo = (goal: Point): Point | null => {
+        const s = ctx.state();
+        const p = s.player;
+        const key = `${goal.x},${goal.z}`;
+        if (!p || closed.has(key)) return null;
+        const here = { x: p.worldX, z: p.worldZ };
+        const route = paths.findPath({ ...here, level: p.level }, goal, []);
+        const end = route.success ? route.waypoints.at(-1) : undefined;
+        if (end && chebyshev(end, goal) <= FLEE_TOLERANCE) return goal;
+        closed.add(key);
+        const foe = foeOf(s);
+        const short =
+            end &&
+            chebyshev(here, end) >= MIN_SAFE_SPOT_DISTANCE &&
+            (!foe || chebyshev(end, foe) > chebyshev(here, foe));
+        return short ? { x: end.x, z: end.z } : null;
+    };
+    const low = (s: BotWorldState) =>
+        lowForAttackers(s) ||
+        (more.eatBelow !== undefined && hpBelow(s, more.eatBelow) && (endangered(s) || recentlyHit(s)));
+    const eatDue = (s: BotWorldState) => eats < MAX_EPILOGUE_EATS && low(s) && !!findFood(s);
+    // The way to the exit, until a walk there is refused. Only once something has shown itself to get away from.
+    let exitClosed = false;
+    let seenFoe = false;
     const drink = function* (): Op<void> {
         const item = antidoteIn(ctx.state());
         if (!item || diedSince(ctx.state(), startTick)) return;
@@ -482,21 +572,25 @@ export function* epilogue(
         // Out of combat is not safe while hits still land (a ranged attacker out of reach): wait for RECENT_HIT_TICKS
         // without one.
         const unsafe = exposed(s);
+        // Not when the logout button is about to be pressed: it goes first.
+        if (!(unsafe && quiet(s))) yield* protect();
         if (!endangered(s) && !recentlyHit(s) && !unsafe) {
             ended = 'safe';
             break;
         }
-        const left = deadline - s.tick;
-        if (left <= 0) break;
-        const lowHp = lowForAttackers(s);
+        // Past the budget only while still hit with food to eat: it never gives up with food uneaten.
+        const over = s.tick - deadline;
+        if (over >= 0 && !(over < (more.overtimeTicks ?? 0) && endangered(s) && findFood(s))) break;
+        const left = over < 0 ? -over : EXIT_LEG_TICKS;
+        const lowHp = low(s);
         const food = findFood(s);
         // Sticky: a leg away drops the attacker from reach, and its target may stay published a while.
         shy ||= cautiousHold && (lowHp || attackers(s).some(n => n.combatLevel > p.combatLevel));
 
         if (lowHp && food && eats < MAX_EPILOGUE_EATS) {
-            eats++;
             const r = yield* eat(ctx, food, Math.min(EAT_ATTEMPT_TICKS, left));
             if (r.ok) actions.push('ate');
+            else eats++;
             // The eat's HP is not a fall or a rise of the fight's making.
             hpMark = ctx.state().player?.hp ?? hpMark;
             continue;
@@ -555,6 +649,30 @@ export function* epilogue(
             yield* ticks(1);
             continue;
         }
+        // Still hit and no way off left, or low on HP: make for somewhere it can be left behind.
+        seenFoe ||= foeOf(s) !== null;
+        if (!clearing && (atHold || lowHp) && !exitClosed && seenFoe) {
+            const bank = nearestBank({ level: p.level, x: p.worldX, z: p.worldZ });
+            const there = bank && chebyshev({ x: p.worldX, z: p.worldZ }, bank.stand) <= FLEE_TOLERANCE;
+            if (bank && !there) {
+                const w = yield* walkTo(ctx, bank.stand.x, bank.stand.z, FLEE_TOLERANCE, {
+                    level: bank.stand.level,
+                    maxTicks: Math.min(EXIT_LEG_TICKS, left),
+                    reserveTicks: 0,
+                    done: x => eatDue(x) || (!endangered(x) && !recentlyHit(x)),
+                });
+                if (w.ok || w.reason === 'timeout') {
+                    actions.push('walked');
+                    // A leg that ended where it began would spin.
+                    yield* ticks(1);
+                } else {
+                    exitClosed = true;
+                    yield* log(`epilogue: no way out to the bank at (${bank.stand.x},${bank.stand.z}): ${w.message}`);
+                }
+                continue;
+            }
+            exitClosed = true;
+        }
         let goal = target;
         const onward = clearing || atHold;
         if (onward) {
@@ -576,11 +694,22 @@ export function* epilogue(
             }
         }
         if (!goal) continue;
+        const way = wayTo(goal);
+        if (!way) {
+            // No route: the next way, at once. With none left the planned ones are done and it holds where it is.
+            if (onward) {
+                detour++;
+                // Every turn from here closed: a tick before the next look, from a foe that may have moved.
+                if (detour % FLEE_WAYS === 0) yield* ticks(1);
+            } else destination++;
+            continue;
+        }
         legs++;
         hpMark = p.hp;
-        const w = yield* walkTo(ctx, goal.x, goal.z, FLEE_TOLERANCE, {
+        const w = yield* walkTo(ctx, way.x, way.z, FLEE_TOLERANCE, {
             maxTicks: Math.min(FLEE_LEG_TICKS, left),
             reserveTicks: 0,
+            done: eatDue,
         });
         if (w.ok || w.reason === 'timeout') {
             actions.push('walked');
@@ -594,6 +723,14 @@ export function* epilogue(
             yield* log(`epilogue: could not walk to (${goal.x},${goal.z}): ${w.message}`);
             // A refusal that took no tick must not spin.
             yield* ticks(1);
+        }
+    }
+    // Safe: what it prayed goes off. Still attacked, it stays on, as nothing watches the bot from here.
+    const after = ctx.state();
+    if (after.inGame && !endangered(after) && !recentlyHit(after)) {
+        for (const index of prayed) {
+            const r = yield* setPrayer(ctx, PRAYERS[index]!, false);
+            if (!r.ok) yield* log(`epilogue: ${r.message}`);
         }
     }
     if (ended === 'safe' && poisoned(ctx.state())) {
@@ -735,6 +872,8 @@ export async function runEpilogue(
         /** The last poisoning the run saw (safeSpotTracker), which the latest messages may no longer hold. */
         poisonedAt?: number | null;
         leave?: Leave;
+        /** The run's own eat line (TaskResult.eatBelow or its `eatBelow` param). */
+        eatBelow?: number;
     } = {},
 ): Promise<Epilogue | null> {
     let startTick: number;
@@ -764,12 +903,18 @@ export async function runEpilogue(
         return { ...rest, ended: 'logged out' };
     };
     const budget = opts.budgetTicks ?? EPILOGUE_TICKS;
+    // Not for a killed run or a leg with a next one: their budget is all there is.
+    const overtimeTicks = budget >= EPILOGUE_TICKS ? budget : 0;
     try {
         const r = await interpret(
-            epilogue(ctx, opts.safe ?? null, progress, budget, opts.runStartTick, opts.poisonedAt, leave),
+            epilogue(ctx, opts.safe ?? null, progress, budget, opts.runStartTick, opts.poisonedAt, leave, false, {
+                eatBelow: opts.eatBelow,
+                overtimeTicks,
+            }),
             {
                 driver,
-                onTick: s => (s.tick - startTick > budget + EPILOGUE_GRACE_TICKS ? 'epilogue out of time' : null),
+                onTick: s =>
+                    s.tick - startTick > budget + overtimeTicks + EPILOGUE_GRACE_TICKS ? 'epilogue out of time' : null,
             },
         );
         if (r.kind === 'returned') return r.value;
@@ -816,7 +961,7 @@ export async function runEpilogue(
 
 /** One line for the console: what it did, why it ended, where the bot stands. */
 export const epilogueSummary = (e: Epilogue): string =>
-    `epilogue: ${e.actions.join(', ') || 'nothing done'} (${e.ended}${e.cutShort ? `: ${e.cutShort}` : ''}), hp ${e.hpAfter}/${e.maxHp}, inCombat ${e.inCombat}${e.ended === 'logged out' ? '; THE BOT IS LOGGED OUT: start its client before the next run' : ''}`;
+    `epilogue: ${e.actions.join(', ') || 'nothing done'} (${e.ended}${e.cutShort ? `: ${e.cutShort}` : ''})${e.ended === 'timeout' && e.inCombat ? ' GAVE UP STILL UNDER ATTACK,' : ','} hp ${e.hpAfter}/${e.maxHp}, inCombat ${e.inCombat}${e.ended === 'logged out' ? '; THE BOT IS LOGGED OUT: start its client before the next run' : ''}`;
 
 /**
  * The run's result with its epilogue: status, reason, duration and XP are the run's own; the final position, HP and

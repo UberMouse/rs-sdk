@@ -61,7 +61,7 @@ export const UNDER_ATTACK_NOTE =
     `A named attacker fails it only after ${NO_PROGRESS_TICKS} ticks with no HP change on either side; ` +
     `an unknown attacker (a player, a ranged hit) after ${UNKNOWN_ATTACKER_TICK_LIMIT} ticks, or sooner once ${UNKNOWN_ATTACKER_HP_LOSS} HP is lost.`;
 /** A hit this many ticks old still counts as an ongoing attack. */
-const RECENT_HIT_TICKS = 10;
+export const RECENT_HIT_TICKS = 10;
 /** An NPC farther than this (tiles) is not the one fighting the bot. */
 export const ATTACKER_REACH = 2;
 /** The run fails on the interface guard's Nth close within one episode that leaves the interface open. */

@@ -395,6 +395,8 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
         phase(travel, wayOut, {
             name: 'flee',
             when: r.mustFlee,
+            // A plan that ends in a toll zone walks out first: the monsters there never let a fight settle.
+            atStop: r.inTollZone,
             counts: (_, v) => (r.recovering(v) ? ['fled'] : []),
             onFail: 'continue',
             maxFails: 3,

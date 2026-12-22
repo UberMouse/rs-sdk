@@ -5,7 +5,7 @@
 //
 // Every phase run gets its own driver, log and recording from `newPhaseRun`, so each replays like a task run.
 import type { BotWorldState } from '../../../sdk/types';
-import { guardLabel } from '../interrupts';
+import { findFood, guardLabel, isAttacked, lowForAttackers, ownFight, recentlyHit } from '../interrupts';
 import {
     invalidParams,
     type OnFailDecision,
@@ -35,6 +35,8 @@ import { type Reads, recordReads, viewOf } from './view';
 const DEATH_GUARD = guardLabel('death');
 const PHASE_UNTIL = 'until met';
 const PLAN_UNTIL = 'plan until met';
+/** Ticks a plan's way out may take once it would end: the Slayer flee from the Death Plateau pocket takes about 275. */
+export const WAY_OUT_TICKS = 500;
 
 export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult> {
     const parsed = parsePhases(def);
@@ -61,11 +63,11 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
             run.rateLog.note();
             const selectedAt = run.now();
             const stopped = diedBetweenPhases(run, s) ?? stopMet(run, s, selectedAt);
-            if (stopped) return finish(run, stopped);
+            if (stopped) return endPlan(run, stopped);
             const v = viewOf(run, s);
             const planReads: Reads = {};
             const over = planOver(run, s, v, planReads);
-            if (over) return finish(run, over);
+            if (over) return endPlan(run, over);
 
             const chosen: Selection | null = selectPhase(run, s, v, rails.skip, planReads) ?? stillWanted(fled, s, v);
             const escaped = fled !== null;
@@ -95,6 +97,8 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
                 { params: () => run.walkOuts.begin(phase, keepKit(def, phase, s, v), s), state: s, at: selectedAt },
                 {
                     externalStop: st => stop.check(st),
+                    // A plan ending here leaves a fight it has a way out of to that phase: waiting it out only loses HP.
+                    handsOver: () => stop.planEnd?.status === 'done' && !!wayOutNow(run),
                     now: stop.now,
                     ...(phase.carry && { carry: phase.carry }),
                 },
@@ -133,7 +137,7 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
                 emitPhaseEnd(run, phase.name, ended, decision);
             }
             const end = planEnd ?? rails.refusedAgain(phase, result) ?? rails.failed(phase, result, decision);
-            if (end) return finish(run, end);
+            if (end) return endPlan(run, end);
             const hurt = await escapeAfterFailure(run, phase.name, result);
             if (hurt) return finish(run, hurt);
 
@@ -161,6 +165,60 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
         const what = running ? `phase "${running.name}"` : 'plan';
         return finish(run, { status: 'error', reason: `${what} threw: ${errMessage(e)}` });
     }
+}
+
+/**
+ * The phase to leave by when the plan would end with the bot in a fight: the first whose `atStop` holds. None for a bot
+ * out of one, or low on HP with no food (the epilogue, which teleports, acts at once). A throwing predicate gives none:
+ * the plan is ending, and the epilogue still follows.
+ */
+function wayOut(run: PlanRun, s: BotWorldState) {
+    if (!s.player || !(isAttacked(s) || ownFight(s) || recentlyHit(s))) return undefined;
+    if (lowForAttackers(s) && !findFood(s)) return undefined;
+    try {
+        const v = viewOf(run, s);
+        const entry = run.entries.find(({ phase }) => !!phase.atStop && ask(phase, 'atStop', () => phase.atStop!(v)));
+        return entry && { ...entry, v };
+    } catch (e) {
+        if (!(e instanceof PredicateError)) throw e;
+        run.say(e.message);
+        return undefined;
+    }
+}
+
+function wayOutNow(run: PlanRun) {
+    const s = stateOrNull(run);
+    return s ? wayOut(run, observe(run, s)) : undefined;
+}
+
+/**
+ * Ends the plan with `end`. A `done` one that finds the bot fighting where a phase says how to get out runs that phase
+ * first, at most WAY_OUT_TICKS; what is still hitting the bot after it is the epilogue's (lib/epilogue.ts).
+ */
+async function endPlan(run: PlanRun, end: PlanEnd): Promise<PlanResult> {
+    const out = end.status === 'done' ? wayOutNow(run) : undefined;
+    const s = stateOrNull(run);
+    if (!out || !s) return finish(run, end);
+    const { phase, summary, v } = out;
+    run.say(`${end.reason} in a fight: leaving by phase ${phase.name} first (at most ${WAY_OUT_TICKS} ticks)`);
+    const from = s.tick;
+    const ended = await runPhase(
+        run,
+        phase,
+        { params: () => keepKit(run.def, phase, s, v), state: s },
+        {
+            now: run.now,
+            externalStop: st => (st.tick - from >= WAY_OUT_TICKS ? `no way out in ${WAY_OUT_TICKS} ticks` : null),
+            handsOver: () => true,
+            ...(phase.carry && { carry: phase.carry }),
+        },
+    );
+    addRun(run, summary, ended);
+    emitPhaseEnd(run, phase.name, ended);
+    const { result } = ended;
+    if (result.endedBy !== DEATH_GUARD) return finish(run, end);
+    const reason = `${phase.name}: ${result.reason.replace(`${DEATH_GUARD}: `, '')}`;
+    return finish(run, { status: 'failed', code: 'died', phase: phase.name, reason });
 }
 
 function logStart(run: PlanRun): void {

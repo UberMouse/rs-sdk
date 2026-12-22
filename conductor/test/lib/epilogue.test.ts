@@ -11,6 +11,7 @@ import {
     FLEE_DISTANCE,
     MAX_FLEE_LEGS,
     needsEpilogue,
+    protectionAgainst,
     runEpilogue,
     epilogueSummary,
     safeSpotTracker,
@@ -19,8 +20,10 @@ import {
     trackSafeSpot,
     withEpilogueResult,
 } from '../../lib/epilogue';
+import { nearestBank } from '../../lib/banks';
 import { isPoisoned, POISON_LASTS_TICKS } from '../../lib/poison';
-import { noCrossings, straightPaths } from '../paths';
+import { prayerIndex } from '../../actions/prayer';
+import { fakePaths, noCrossings, straightPaths } from '../paths';
 import { bankReact, walking } from '../react';
 import { type BankContents, type World, world } from '../world';
 
@@ -273,7 +276,9 @@ describe('epilogue: under attack at the end of a run', () => {
         const { epilogue, sends } = await run(tl);
         const types = sends.map(s => s.type);
         expect(types.filter(x => x === 'walkTo').length).toBeGreaterThan(0);
-        expect(types.filter(x => x === 'walkTo').length).toBeLessThanOrEqual(MAX_FLEE_LEGS);
+        // At most MAX_FLEE_LEGS away from the foe; the walks after them make for the bank, far to the north.
+        const flee = sends.filter(a => a.type === 'walkTo' && a.z <= AT.z + FLEE_DISTANCE);
+        expect(flee.length).toBeLessThanOrEqual(MAX_FLEE_LEGS);
         const eatAt = types.indexOf('useInventoryItem');
         expect(eatAt).toBeGreaterThan(types.indexOf('walkTo'));
         expect(epilogue?.ended).toBe('timeout');
@@ -471,12 +476,16 @@ describe("epilogue: the bot's own fight", () => {
 });
 
 describe('epilogue: a leg that does not shake the fight', () => {
-    test('HP fell and the foe is still on it: holds after the first leg', async () => {
+    test('HP fell and the foe is still on it: one leg away from it, then for the nearest bank', async () => {
         const tl = fighting(38)
             .inv('Shrimps', 4)
             .series(100, (w, i) => w.player({ hp: Math.max(30, 38 - i), lastDamageTick: i }));
         const { sends } = await run(tl);
-        expect(sends.filter(s => s.type === 'walkTo')).toHaveLength(1);
+        const walks = sends.flatMap(s => (s.type === 'walkTo' ? [s] : []));
+        // West, away from the goblin; after it, every walk is north, to Varrock's bank.
+        expect(walks[0]!.x).toBeLessThan(AT.x);
+        expect(walks.slice(1).every(w => w.z > AT.z + FLEE_DISTANCE)).toBe(true);
+        expect(walks.length).toBeGreaterThan(1);
     });
 });
 
@@ -510,7 +519,7 @@ describe('a cut-short epilogue keeps its record', () => {
         // The clock jumps past the budget while the bot holds after its walk legs.
         const tl = fighting(30)
             .series(60, (w, i) => w.player({ lastDamageTick: i }))
-            .map((s, i) => ({ ...s, tick: i < 14 ? i : EPILOGUE_TICKS + EPILOGUE_GRACE_TICKS + 20 }));
+            .map((s, i) => ({ ...s, tick: i < 14 ? i : 2 * EPILOGUE_TICKS + EPILOGUE_GRACE_TICKS + 20 }));
         const { epilogue } = await run(tl);
         expect(epilogue?.ended).toBe('out of time');
         expect(epilogue?.hpBefore).toBe(30);
@@ -855,3 +864,105 @@ describe('a poisoned bot with no food', () => {
         expect(t.poisonedAt!()).toBeNull();
     });
 });
+
+/** The bot `over` ticks of a fight that follows wherever it walks, its hits kept recent. */
+const followed = (w: World, ticks: number, hp: number) =>
+    w.series(ticks, (x, i) => x.player({ hp, lastDamageTick: i }));
+
+const epilogueOf = async (
+    timeline: BotWorldState[],
+    opts: { eatBelow?: number; paths?: ReturnType<typeof fakePaths>; react?: ReturnType<typeof walking> } = {},
+) => {
+    const driver = new TimelineDriver(timeline, { react: opts.react ?? walking() });
+    const epilogue = await runEpilogue(driver, {
+        pathfinder: opts.paths ?? straightPaths(),
+        walkWorld: noCrossings(),
+        eatBelow: opts.eatBelow,
+    });
+    const sends = driver.commands.flatMap(c => (c.type === 'send' ? [c.action] : []));
+    return { epilogue: epilogue!, sends, driver };
+};
+
+/** As recorded: every way out of the pocket stops a few tiles short of where it was asked. */
+const short = () =>
+    fakePaths(() => ({ success: true, reachedDestination: false, waypoints: [{ x: 2870, z: 3601, level: 0 }] }));
+
+// The last state of the fight a run stopped at 4500 ticks in the Death Plateau troll pocket (c5troll, 2026-12-22,
+// run 13-50-19-368Z-combat), at the 52 HP its epilogue began with and died from.
+describe('epilogue: the recorded stop in the troll pocket', () => {
+    const pocket = world('troll-pocket-stop');
+    test('prays against what is hitting it before anything else', async () => {
+        const index = protectionAgainst(pocket.build());
+        expect([prayerIndex('Protect from Missiles'), prayerIndex('Protect from Melee')]).toContain(index!);
+        const { sends } = await epilogueOf(pocket.series(40), { paths: short() });
+        expect(sends[0]).toMatchObject({ type: 'togglePrayer', prayerIndex: index });
+    });
+
+    test('a way with no route costs no tick: nothing is walked toward it', async () => {
+        const paths = short();
+        const { sends } = await epilogueOf(followed(pocket, 60, 90), { paths });
+        const walked = sends.flatMap(a => (a.type === 'walkTo' ? [`${a.x},${a.z}`] : []));
+        // Only the exit's own walk may ask the recorded refused tiles; no flee destination is walked to.
+        expect(walked.every(t => t === '2870,3601')).toBe(true);
+    });
+
+    test('eats when due while still hit', async () => {
+        const { epilogue } = await epilogueOf(followed(pocket, 40, 30), { paths: short() });
+        expect(epilogue.actions[0]).toStartWith('ate');
+    });
+});
+
+describe('epilogue: the run eat line, the way out and giving up', () => {
+    const hurt = fighting(22).inv('Shrimps', 3);
+
+    test('eats below the run eat line, above the shared one', async () => {
+        const atLine = await epilogueOf(followed(hurt, 30, 22), { eatBelow: 0.6 });
+        expect(atLine.sends.some(a => a.type === 'useInventoryItem')).toBe(true);
+        const shared = await epilogueOf(followed(hurt, 30, 22));
+        expect(shared.sends.some(a => a.type === 'useInventoryItem')).toBe(false);
+    });
+
+    test('still hit with the ways off spent: walks for the nearest bank', async () => {
+        const stand = nearestBank({ level: 0, x: AT.x, z: AT.z })!.stand;
+        const paths = straightPaths();
+        await epilogueOf(followed(fighting(38), 200, 38), { paths });
+        expect(paths.queries.some(q => q.to.x === stand.x && q.to.z === stand.z)).toBe(true);
+    });
+
+    test('still hit with food at the end of its budget: it goes on rather than give up', async () => {
+        const { epilogue } = await epilogueOf(followed(fighting(38).inv('Shrimps', 3), 400, 38), {
+            react: walking(undefined, () => true),
+        });
+        expect(epilogue.ticks).toBeGreaterThan(EPILOGUE_TICKS);
+        expect(epilogue.ticks).toBeLessThanOrEqual(2 * EPILOGUE_TICKS + EPILOGUE_GRACE_TICKS);
+    });
+
+    test('a timeout under attack says so', async () => {
+        const { epilogue } = await epilogueOf(followed(fighting(38), 400, 38), {
+            react: walking(undefined, () => true),
+        });
+        expect(epilogueSummary(epilogue)).toContain('GAVE UP STILL UNDER ATTACK');
+    });
+
+    test('what it prayed goes off once nothing attacks it', async () => {
+        const points = { activePrayers: Array<boolean>(15).fill(false), prayerPoints: 40, prayerLevel: 43 };
+        const timeline = fighting(38)
+            .series(60, (w, i) => (i < 5 ? w : calm(38)))
+            .map(x => ({ ...x, prayers: points }));
+        const { sends } = await epilogueOf(timeline, { react: walking(toggles) });
+        expect(sends.filter(a => a.type === 'togglePrayer')).toHaveLength(2);
+    });
+});
+
+/** A toggle flips the prayer's flag from the next tick on. */
+const toggles: Parameters<typeof walking>[0] = (action, state) => {
+    if (action.type !== 'togglePrayer') return undefined;
+    const next = !state.prayers.activePrayers[action.prayerIndex];
+    return s => ({
+        ...s,
+        prayers: {
+            ...s.prayers,
+            activePrayers: s.prayers.activePrayers.map((v, i) => (i === action.prayerIndex ? next : v)),
+        },
+    });
+};

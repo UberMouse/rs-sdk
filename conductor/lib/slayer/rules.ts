@@ -665,12 +665,14 @@ export function slayerRules(spec: SlayerPlanSpec) {
         if (s && !s.ladder && (s.toll ? attackers(v.state).length > 0 : besideOrAttacking(s, v))) return true;
         return (ladderHere(v)?.defend ?? []).some(n => onMe(v, n, HUNTER_REACH, true));
     };
+    /** Where a spot's monsters follow and attack a bot that stands about (`toll.zone`). */
+    const inTollZone = (v: PlanView) => spec.spots.some(s => s.toll && v.within(s.toll.zone));
     /**
      * In a `toll` spot's zone with its fight over (the fish for the walk out are all that is left, or the task done): walked out
      * at once. Its monsters attack a bot that stands about, so a finish fight or a wait there eats the walk out's fish.
      */
     const leavingToll = (v: PlanView) => {
-        if (!spec.spots.some(s => s.toll && v.within(s.toll.zone))) return false;
+        if (!inTollZone(v)) return false;
         const cur = spotOf(v);
         return !(cur && fightOn(cur, v));
     };
@@ -1187,6 +1189,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         leaveCast,
         finishKey,
         walkOutDue,
+        inTollZone,
         ladders,
         ladderHere,
         isles,

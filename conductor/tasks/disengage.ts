@@ -33,6 +33,7 @@ export default defineTask({
     description:
         'Gets the bot out of a fight it did not choose: the safety step every run ends with, as a task. It eats at low HP, ' +
         'stands and fights its own target only if never low and not outlevelled, else walks away (never deeper into the Wilderness), ' +
+        'prays protection against what hits it, makes for the nearest bank when it cannot shake it, ' +
         'teleports when low with no food, and cures or restocks a poisoned bot. It may start in combat. Done once nothing attacks it; failed if ' +
         `still attacked or poisoned after about ${EPILOGUE_TICKS} ticks. The plan runner runs it when a phase is refused ` +
         'under attack; a plan needs no phase of its own for that.',

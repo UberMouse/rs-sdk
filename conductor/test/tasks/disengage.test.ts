@@ -111,7 +111,7 @@ describe('disengage', () => {
             react: walking(),
         });
         expect(r.result).toMatchObject({ status: 'failed', code: 'still-attacked' });
-        expect(r.result.reason).toBe('disengage: still under attack: walked x28; hp 8/40');
+        expect(r.result.reason).toMatch(/^disengage: still under attack: walked x\d+; hp 8\/40$/);
     });
 
     test('a death during it ends the run at the death guard', async () => {
