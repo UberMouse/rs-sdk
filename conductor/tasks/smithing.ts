@@ -181,7 +181,7 @@ const Params = z.object({
         .literal(SMITH_QUANTITIES)
         .default(1)
         .describe(
-            '`smith` mode only: how many products one click of the anvil makes (its Make 1, 5 and 10 buttons). More saves the interface round trip of every product (about 10 ticks each alone, 3 in a batch); when the bars cover fewer than that, the largest button they cover is used and the rest go one at a time.',
+            '`smith` mode only: how many products one click of the anvil makes (its Make 1, 5 and 10 buttons). More saves the interface round trip of every product (about 10 ticks each alone, 5 in a batch); when the bars cover fewer than that, the largest button they cover is used and the rest go one at a time.',
         ),
     onDone: z
         .enum(['keep', 'drop'])

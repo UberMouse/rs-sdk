@@ -104,12 +104,13 @@ describe('smith', () => {
             kit.tick(1).build(),
             anvilOpen(kit.tick(2)).build(),
             anvilOpen(kit.tick(3)).build(),
-            ...[1, 2, 3, 4, 5].flatMap(n => [made(n, 1 + 3 * n), made(n, 2 + 3 * n), made(n, 3 + 3 * n)]),
+            // The server makes one every 5 ticks: ticks 4, 9, 14, 19 and 24.
+            ...[1, 2, 3, 4, 5].flatMap(n => [0, 1, 2, 3, 4].map(i => made(n, 5 * n - 1 + i))),
         ];
         const { result, sends, driver } = await runOp(states, ctx => smith(ctx, anvil, 'dagger', BRONZE_BAR, 5));
         expect(result).toEqual({ ok: true, xpGained: 625, product: 'dagger', message: 'Smithed 5 dagger' });
         expect(sends).toEqual([useBar, { ...clickDagger, optionIndex: 2 }]);
-        expect(driver.state().tick).toBe(16 + SMITH_DELAY_TICKS);
+        expect(driver.state().tick).toBe(24 + SMITH_DELAY_TICKS);
     });
 
     test('a batch that stops short of its products reports a timeout and closes up', async () => {
@@ -142,8 +143,8 @@ describe('smith', () => {
             anvilOpen(kit.tick(2)).build(),
             anvilOpen(kit.tick(3)).build(),
             made(1, 4).build(),
-            made(2, 7).build(),
-            made(2, 8)
+            made(2, 9).build(),
+            made(2, 12)
                 .dialog({ options: ['Click here to continue'] })
                 .build(),
         ];

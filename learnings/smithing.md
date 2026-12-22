@@ -72,6 +72,9 @@ A bar used on the anvil within 3 ticks of the previous item's Smithing XP is los
 opens. The level-up box, when there is one, shows 3 ticks after the XP; a bar used once it is open
 still opens the interface. [v 2026-10-10 itest-fixture local]
 
+A Make 5 or Make 10 batch makes one item every 5 ticks (`smithing_anvil`: `p_delay(1)`, the item,
+`p_delay(2)`). [v 2026-12-23 c5lag local]
+
 ### XP Rates
 
 - 13 bronze bars = 2,015 Smithing XP (Smithing 1 -> 20); 8 iron ore smelted = 1,250 XP. [v 2026-10-24 conductor3 local]

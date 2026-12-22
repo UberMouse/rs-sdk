@@ -26,18 +26,19 @@ export const SMELT_MAKE_TICKS = Math.ceil(6000 / TICK_MS);
 export const SMITH_CLOSE_TICKS = 5;
 /**
  * Ticks after the Smithing XP before the player takes a new interaction: smithing_anvil
- * (skill_smithing/scripts/smithing/smithing.rs2) delays the player 2 ticks after the product, and a
+ * (skill_smithing/scripts/smithing/smithing.rs2) holds the player with p_delay(2) after the product, and a
  * level-up box opens 3 ticks after the XP. A bar used on the anvil sooner is lost: no interface opens.
  */
 export const SMITH_DELAY_TICKS = 3;
 /**
  * The anvil's quantity buttons (inv_button1-3 of smithing:column*: attempt_smithing with count 1, 5, 10). With more than
- * one, the server loops smithing_anvil: p_delay(1), the product, p_delay(2), so one product takes 3 ticks.
+ * one, the server loops smithing_anvil: p_delay(1), the product, p_delay(2). A p_delay(n) resumes n + 1 ticks later, so
+ * one product takes 5 ticks.
  */
 export const SMITH_QUANTITIES = [1, 5, 10] as const;
 export type SmithQuantity = (typeof SMITH_QUANTITIES)[number];
-/** Ticks one product of a batch takes (smithing_anvil's p_delay(1) and p_delay(2)). */
-export const SMITH_PRODUCT_TICKS = 3;
+/** Ticks from one product of a batch to the next (smithing_anvil's p_delay(1) and p_delay(2): 2 + 3). */
+export const SMITH_PRODUCT_TICKS = 5;
 /** Slack ticks added to each product of a batch's wait. */
 export const SMITH_PRODUCT_SLACK_TICKS = 1;
 /**
