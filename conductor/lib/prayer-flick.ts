@@ -164,7 +164,8 @@ export function prayerFlickGuard(
             // and a flick of part of the set drains.
             const s = yield* ticks(0);
             if (!clear(s)) return;
-            yield* click(s);
+            // As flickAhead's: the low-HP guard fires inside this one, and must not cut an off from its on.
+            yield* uninterruptible(click(s));
             // The clicks cleared a pending take or the combat target: set it again in this tick, after them.
             const item = taking.get(key);
             if (item) {

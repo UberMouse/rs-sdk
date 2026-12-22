@@ -127,6 +127,8 @@ export const tickRateOf = (tickMs: number | undefined): TickRate =>
 export interface TickRateSource {
     get(): TickRate | undefined;
     done: Promise<TickRate>;
+    /** The fields of the rate known before the measurement. */
+    known?: Pick<TickRate, 'tickEnd' | 'clock'>;
 }
 
 /**
@@ -138,7 +140,7 @@ export async function rateForResult(
     urgent: boolean,
 ): Promise<TickRate | undefined> {
     if (!source) return undefined;
-    return urgent ? (source.get() ?? { tickMsUnknown: true }) : source.done;
+    return urgent ? (source.get() ?? { ...source.known, tickMsUnknown: true }) : source.done;
 }
 
 /** A source already known (a test, a caller that measured). */
@@ -168,7 +170,7 @@ export function startTickRate(
         if (clock) rate.clock = clock;
         return rate;
     });
-    return { get: () => rate, done };
+    return { get: () => rate, done, known: { ...(tickEnd && { tickEnd }), ...(clock && { clock }) } };
 }
 
 type Fetch = (url: string, init?: { signal?: AbortSignal }) => Promise<{ ok: boolean; json(): Promise<unknown> }>;

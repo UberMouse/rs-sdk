@@ -143,7 +143,8 @@ export interface ExecuteOptions {
     sinks: Sinks;
     /**
      * The engine's tick length (lib/tick-rate.ts), which may still be measuring when the run starts: logged in the
-     * start event when known then, else in a `tick-rate` event once it is; the result waits for it.
+     * start event when known then, else in a `tick-rate` event once it is; the result waits for it, except that of
+     * a failed run left in danger (rateForResult).
      */
     tickRate?: TickRateSource;
     /** Wall-clock milliseconds for the watchdog, `minutes:` stops and progress lines. Default `driver.now()`. */
@@ -610,6 +611,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
     // A task built without defineTask (a cast, JSON) bypasses the AllowableGuard type.
     // `allowGuards` counts too: it must not be a way round the refusal.
     const allowed: readonly string[] = [...(def.allow ?? []), ...(def.allowGuards?.(ctx.params) ?? [])];
+    Object.assign(ctx, { allowed });
     const critical = GUARDS.filter(g => g.critical && allowed.includes(g.name)).map(g => g.name);
     if (critical.length)
         return refuse('error', 'bad-declaration', `task allows critical guard(s): ${critical.join(', ')}`);
@@ -655,6 +657,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         policy: g.policy,
         critical: g.critical,
         urgent: g.urgent,
+        yieldsToUrgent: g.yieldsToUrgent,
         when: s =>
             g.when(s, ctx) &&
             !(goesOnWithoutFood && g.name === lowHpGuard.name && !findFood(s)) &&

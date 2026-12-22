@@ -176,16 +176,20 @@ const optionTexts = (d: DialogState) => d.options.map(o => o.text).join(' | ');
 /**
  * Clicks through "click here to continue" dialogs and closes informational modals (`closableInterface`)
  * until neither is open (a skill make menu does not count), at most DISMISS_MAX_ACTIONS times.
- * `dialogs: false` or `modals: false` leaves that kind alone. `ok` once nothing it handles is open;
+ * `dialogs: false` or `modals: false` leaves that kind alone; `page` limits which dialog pages are clicked (`clicks`
+ * is how many clicks or closes came before), and a page it refuses is left open. `ok` once nothing it handles is open;
  * `choice` when a dialog with several options is open (left unanswered, nothing sent); `stuck` when a
  * click or close showed no effect within DISMISS_WAIT_TICKS, or the cap ran out.
  */
-export function* dismiss(ctx: ActionContext, which: { dialogs?: boolean; modals?: boolean } = {}): Op<DismissResult> {
+export function* dismiss(
+    ctx: ActionContext,
+    which: { dialogs?: boolean; modals?: boolean; page?: (s: BotWorldState, clicks: number) => boolean } = {},
+): Op<DismissResult> {
     const dialogs = which.dialogs ?? true;
     const modals = which.modals ?? true;
     let s = ctx.state();
     for (let actions = 0; ; actions++) {
-        const dialog = dialogs && s.dialog.isOpen && !isSkillMenu(s.dialog);
+        const dialog = dialogs && s.dialog.isOpen && !isSkillMenu(s.dialog) && (which.page?.(s, actions) ?? true);
         const modal = !dialog && modals && closableInterface(s);
         if (!dialog && !modal) return { ok: true, actions };
         if (dialog && s.dialog.options.length > 1)

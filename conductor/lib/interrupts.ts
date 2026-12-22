@@ -77,6 +77,8 @@ export interface GuardRun extends ActionContext {
     readonly startTick: number;
     /** Where the bot stood at the start of the previous loop; null without a player. */
     readonly previousPos: { x: number; z: number } | null;
+    /** The guards the task turned off for this run. */
+    readonly allowed?: readonly string[];
 }
 
 /**
@@ -92,6 +94,8 @@ export interface TaskGuard<E extends object = object, N extends string = string>
     critical?: boolean;
     /** Never waits on a dialog or interface guard, and interrupts their handlers (Guard.urgent). */
     urgent?: boolean;
+    /** Off under an urgent guard (Guard.yieldsToUrgent). */
+    yieldsToUrgent?: boolean;
     /** Fresh state for a new episode. */
     episode(): E;
     /** Pure: the engine calls it often, several times a tick inside waits. */
@@ -182,6 +186,26 @@ export function lowForAttackers(s: BotWorldState): boolean {
     return isLowHp(s, underFire(s) ? attackers(s).length : 0);
 }
 
+/**
+ * Health regeneration is a normal server timer: none runs while a box is open, and the dialog and interface guards are
+ * off under the low-HP guard. Closes what they would have. A run that allows `dialog` keeps its dialog, but for a
+ * level-up box and the unlock page its click opens, which are part of no conversation. Returns why a box it tried to
+ * close is still open, or null.
+ */
+function* closeBoxes(run: GuardRun): Op<string | null> {
+    const allowed = run.allowed ?? [];
+    const keepsDialog = allowed.includes('dialog');
+    if (!keepsDialog) {
+        const choice = yield* clearStrayChoice(run);
+        if (!choice.ok) return choice.message;
+    }
+    const r = yield* dismiss(run, {
+        modals: !allowed.includes('interface'),
+        ...(keepsDialog && { page: (s, clicks) => isLevelUp(s) || (clicks > 0 && isUnlockPage(s)) }),
+    });
+    return r.ok ? null : r.message;
+}
+
 interface LowHpEpisode {
     /** HP when the guard last ran, to tell whether the bot is still losing HP. */
     lastHp: number | null;
@@ -190,6 +214,8 @@ interface LowHpEpisode {
     eats: number;
     /** Ticks waited since HP last rose (or since the episode began). */
     regenTicks: number;
+    /** Why a box in the way of regeneration would not close. */
+    blocked: string | null;
 }
 
 /**
@@ -206,7 +232,7 @@ export const lowHpGuard: TaskGuard<LowHpEpisode, GuardName> = {
         'losing-fight':
             'The low-HP guard gave up under fire: repeated eats without HP gain, or the eat cap reached; a plan may flee on it.',
     },
-    episode: () => ({ lastHp: null, startHp: null, eats: 0, regenTicks: 0 }),
+    episode: () => ({ lastHp: null, startHp: null, eats: 0, regenTicks: 0, blocked: null }),
     when: s => lowForAttackers(s),
     *run(_fired, run, episode) {
         // The aborted step's cleanup may have taken ticks since the guard fired: decide on the state now.
@@ -224,12 +250,13 @@ export const lowHpGuard: TaskGuard<LowHpEpisode, GuardName> = {
             if (p?.combat.inCombat || hpFell) return { fail: `${where}, no food`, code: 'low-hp' };
             if (hpRose) episode.regenTicks = 0;
             episode.regenTicks += REGEN_SLICE_TICKS;
-            if (episode.regenTicks > REGEN_CAP_TICKS)
-                return { fail: `${where} not regenerating: no HP gained in ${REGEN_CAP_TICKS} ticks`, code: 'low-hp' };
-            // The server runs no health regeneration under an open box, and no dialog or interface guard runs under
-            // this one: a level-up box or a leftover modal is closed here. An eat closes them itself.
-            const boxes = { dialogs: isLevelUp(s), modals: closableInterface(s) };
-            if (boxes.dialogs || boxes.modals) yield* dismiss(run, boxes);
+            if (episode.regenTicks > REGEN_CAP_TICKS) {
+                const open = episode.blocked ?? (s.dialog.isOpen ? 'a dialog is open' : null);
+                const why = `no HP gained in ${REGEN_CAP_TICKS} ticks${open ? `; ${open}` : ''}`;
+                return { fail: `${where} not regenerating: ${why}`, code: 'low-hp' };
+            }
+            // An eat closes an open box itself; a wait for regeneration has to.
+            episode.blocked = yield* closeBoxes(run);
             yield* ticks(REGEN_SLICE_TICKS);
             return;
         }
@@ -310,6 +337,7 @@ export const lowHpGuard: TaskGuard<LowHpEpisode, GuardName> = {
 export const dialogGuard: TaskGuard<{ stuckRuns: number; seen: Set<string> }, GuardName> = {
     name: 'dialog',
     policy: 'suspend',
+    yieldsToUrgent: true,
     episode: () => ({ stuckRuns: 0, seen: new Set<string>() }),
     when: s => s.dialog.isOpen && !isSkillMenu(s.dialog),
     *run(_fired, run, episode) {
@@ -354,6 +382,7 @@ export const dialogGuard: TaskGuard<{ stuckRuns: number; seen: Set<string> }, Gu
 export const interfaceGuard: TaskGuard<{ stuckCloses: number }, GuardName> = {
     name: 'interface',
     policy: 'suspend',
+    yieldsToUrgent: true,
     episode: () => ({ stuckCloses: 0 }),
     when: closableInterface,
     *run(fired, run, episode) {

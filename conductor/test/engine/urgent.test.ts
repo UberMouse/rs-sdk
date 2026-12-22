@@ -3,7 +3,16 @@
 // level-up box up. The dialog guard clicked for 2 ticks before low-hp could decide, then the result waited 2 s for the
 // tick-rate measurement while the Jogre took HP from 12 to 4; the epilogue started there and the bot died walking.
 import { describe, expect, test } from 'bun:test';
-import { log, ticks } from '../../core/op';
+import { join } from 'node:path';
+import { type Guard, guardsUnder, interpret } from '../../core/interpret';
+import { readRecording } from '../../core/drivers/recording';
+import { prayerIndex } from '../../actions/prayer';
+import { prayerFlickGuard } from '../../lib/prayer-flick';
+import type { TaskGuard } from '../../lib/interrupts';
+import { GatedSends, gateAt } from '../core/fixtures';
+import combat from '../../tasks/combat';
+import { replayRun } from '../../tools/lib/replay';
+import { log, send, ticks } from '../../core/op';
 import type { TickRateSource } from '../../lib/tick-rate';
 import { definePlan, phase } from '../../lib/plan';
 import { defineTask } from '../../lib/task';
@@ -74,6 +83,107 @@ describe('a level-up box and the low-HP guard', () => {
         expect(clicks(r.sends)).toHaveLength(1);
         expect(r.result.status).toBe('done');
     });
+});
+
+describe('waiting for health with no food, out of a fight', () => {
+    const alone = world().player({ at: { x: 2849, z: 9517 }, hp: 12, maxHp: 45 });
+    const healed = alone.player({ hp: 30 });
+    const waits = (shown: World, allow?: ('dialog' | 'interface')[]) =>
+        runTask(
+            [fight],
+            [world().player({ at: { x: 2849, z: 9517 }, hp: 45, maxHp: 45 }), shown, alone, healed].map((w, i) =>
+                w.tick(i).build(),
+            ),
+            { ...(allow && { allow }) },
+        );
+    const UNLOCK = { text: 'You can now wield Steel Weaponry!' };
+
+    test('the page a level-up opens is closed too: regeneration waits behind any box', async () => {
+        const r = await waits(alone.dialog(UNLOCK));
+        expect(clicks(r.sends)).toHaveLength(1);
+        expect(r.result.status).toBe('done');
+    });
+
+    test('a leftover modal is closed', async () => {
+        const r = await waits(alone.modal(3000));
+        expect(r.driver.commands.some(c => c.type === 'send' && c.action.type === 'closeModal')).toBe(true);
+    });
+
+    test('a task that drives its own dialogs keeps them, but not a level-up box', async () => {
+        expect(clicks((await waits(alone.dialog(UNLOCK), ['dialog'])).sends)).toEqual([]);
+        expect(clicks((await waits(alone.dialog(LEVEL_UP), ['dialog'])).sends)).toHaveLength(1);
+    });
+});
+
+/** The flick's own handler, which reads nothing of the run. */
+const clickFlick =
+    (g: TaskGuard): Guard['run'] =>
+    s =>
+        g.run(s, {} as never, {}) as ReturnType<Guard['run']>;
+
+const guard = (name: string, more: Partial<Guard>): Guard => ({
+    name,
+    policy: 'suspend',
+    when: () => false,
+    run: () => undefined,
+    ...more,
+});
+
+describe('what stays on under the low-HP guard', () => {
+    const low = guard('low-hp', { policy: 'abort', urgent: true });
+    const box = guard('dialog', { yieldsToUrgent: true });
+    const prayer = guard('prayer-flick', {});
+
+    test('a prayer guard runs on; a box guard does not; low HP fires inside both', () => {
+        expect(guardsUnder([low, box, prayer], low)).toEqual([prayer]);
+        expect(guardsUnder([low, box, prayer], prayer)).toEqual([low]);
+    });
+
+    test('HP dropping while a flick is going out: the prayer is switched back on before the eat', async () => {
+        const melee = prayerIndex('Protect from Melee')!;
+        const states = [45, 45, 12].map((hp, i) => {
+            const s = world().player({ hp, maxHp: 45 }).tick(i).build();
+            const activePrayers = Array.from({ length: 15 }, (_, p) => p === melee);
+            return { ...s, prayers: { ...s.prayers, activePrayers } };
+        });
+        const gate = gateAt(2, 'clicked');
+        const driver = new GatedSends(states, { 'Protect from Melee flick off': () => gate.promise });
+        const flick = prayerFlickGuard('Protect from Melee', {});
+        const eat: Guard = {
+            name: 'low-hp',
+            policy: 'abort',
+            urgent: true,
+            when: s => s.player!.hp < 20,
+            *run() {
+                yield* send({ type: 'useInventoryItem', slot: 0, optionIndex: 1, reason: 'eat' });
+                return { done: 'ate' };
+            },
+        };
+        await interpret(ticks(5), {
+            driver,
+            guards: [eat, { ...guard(flick.name, {}), when: s => flick.when(s, {} as never), run: clickFlick(flick) }],
+            onTick: gate.onTick,
+        });
+        const sends = driver.commands.flatMap(c => (c.type === 'send' ? [c.action.reason] : []));
+        expect(sends.slice(0, 3)).toEqual(['Protect from Melee flick off', 'Protect from Melee flick on', 'eat']);
+    });
+});
+
+test('a failed run that is safe keeps its measured tick rate', async () => {
+    const late: TickRateSource = { get: () => undefined, done: Promise.resolve({ tickMs: 400 }) };
+    const r = await runTask(
+        [{ name: 'give-up', when: () => true, run: () => ({ fail: 'nothing to do' }) }],
+        [world().player({ hp: 45, maxHp: 45 }).build()],
+        { tickRate: late },
+    );
+    expect(r.result).toMatchObject({ status: 'failed', tickMs: 400 });
+});
+
+test('the recorded Jogre fight gives up at 12 HP without a click on the level-up box', async () => {
+    const recording = readRecording(join(import.meta.dir, '../fixtures/urgent/jogre-level-up.ticks.ndjson.gz'));
+    const report = await replayRun(recording, combat);
+    expect(report.divergence?.expected).toContain('continue dialog');
+    expect(report.replayed.reason).toContain('hp 12/45');
 });
 
 test("a plan's failed result does not wait for the tick rate either", async () => {
