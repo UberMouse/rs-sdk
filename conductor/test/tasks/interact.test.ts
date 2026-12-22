@@ -909,7 +909,9 @@ describe('interact: the Wilderness opt-in', () => {
 const opensDialog = (a: BotAction) => a.type === 'interactLoc';
 
 const clicked = (r: Awaited<ReturnType<typeof simulate>>) =>
-    r.driver.commands.filter(c => c.type === 'send' && c.action.type === 'clickDialogOption' && !c.action.ahead);
+    r.driver.commands.filter(
+        c => c.type === 'send' && c.action.type === 'clickDialogOption' && c.action.reason !== 'continue ahead',
+    );
 
 describe('interact: a dialog the interaction opens', () => {
     const doorWorld = world().loc('Door', 3016, 3246, { options: ['Open'] });

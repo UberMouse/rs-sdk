@@ -180,8 +180,11 @@ export function* converse(
             reason: chose ? 'dialog choice' : 'continue dialog',
         };
         const more = burst && !isLevelUp(s) && (chose || d.options.some(o => CONTINUE_OPTION.test(o.text)));
+        // A burst's own continue goes `ahead` too: the client latches a dialog whose click it has sent, and a continue
+        // sent ahead can leave that latch on a page the script then sits on (a p_delay), where a plain click is refused.
+        const lead: BotAction = more && !chose ? { ...click, optionIndex: 0, ahead: true } : click;
         const sent = more
-            ? (yield* sendAll([click, ...Array.from({ length: PACKETS_A_TICK - 1 }, () => CONTINUE_AHEAD)]))[0]!
+            ? (yield* sendAll([lead, ...Array.from({ length: PACKETS_A_TICK - 1 }, () => CONTINUE_AHEAD)]))[0]!
             : yield* send(click);
         if (!sent.success) return { ok: false, reason: 'send-failed', message: sent.message };
         clicks++;

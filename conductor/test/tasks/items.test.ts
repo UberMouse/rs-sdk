@@ -539,7 +539,7 @@ describe('items: combine choice', () => {
         let answers = 0;
         return (a: BotAction): Effect | undefined => {
             if (a.type === 'useItemOnItem') return s => world(s).dialog({ text: 'menu', options: MENU }).build();
-            if (a.type !== 'clickDialogOption' || a.ahead) return undefined;
+            if (a.type !== 'clickDialogOption' || a.reason === 'continue ahead') return undefined;
             const make = ++answers >= makeOn;
             return s => ({
                 ...world(s).dialog(false).build(),

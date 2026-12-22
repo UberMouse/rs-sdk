@@ -31,7 +31,7 @@ const DUKE_PAGES: Page[] = [
 const clicks = (r: Simulation) =>
     r.driver.commands.filter(
         // pages' own clicks: the continues sent ahead with them are not pages answered
-        c => c.type === 'send' && c.action.type === 'clickDialogOption' && !c.action.ahead,
+        c => c.type === 'send' && c.action.type === 'clickDialogOption' && c.action.reason !== 'continue ahead',
     );
 /** The world index of each NPC an op went to. */
 const talkedTo = (r: Simulation) =>
