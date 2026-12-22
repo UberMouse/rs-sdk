@@ -224,6 +224,20 @@ Seed `invariants` with the list below on the first write.
    curator, and make agent-prompt or tool fixes it names with transcript evidence (small,
    reviewed, committed as `agents: <what and why>`). Reset `runsSinceRetro`, set `lastRetroAt`.
 
+### Looking for what we missed
+
+The user kept finding what we should have found first (prayer flicking, wrong combat styles, coding habits: 2026-12-22),
+so finding it is part of the loop and not only of the retrospective. Angles, tried and untried:
+`conductor/docs/investigation-angles.md`.
+
+- **Choosing or approving a method:** what do the scripts in `server/content` allow here that we don't do, and how would a
+  strong player set it up (gear per slot, stand tile, what else the errand buys)?
+- **Before spending over 20k coins:** price it in ticks. A payoff marked unproven is proven first.
+- **On every runner report:** yield per trip and XP per tick, best trip against usual trip. What would make a watcher wince
+  is a fix, also when the run says `done`.
+- **When the user points something out:** which routine question would have caught it? Add it to that file.
+- **While runs are going:** send an agent after an untried angle, or a new one of your own.
+
 ### Optimizing a method
 
 Getting each method down to tick-perfect is the conductor's job, not a one-off: the user wants
