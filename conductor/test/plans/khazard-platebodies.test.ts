@@ -1,0 +1,161 @@
+// The bankless Khazard loop: which phase runs for a pack and a position, so that a restart anywhere goes on from there.
+import { describe, expect, test } from 'bun:test';
+import type { PlanView } from '../../lib/plan';
+import { MAX_XP } from '../../lib/xp';
+import plan, { loadFor } from '../../plans/khazard-platebodies';
+
+const ROCKS = { x: 2630, z: 3139 };
+const ANVIL = { x: 2613, z: 3081 };
+const ROAD = { x: 2621, z: 3110 };
+const BANK = { x: 2612, z: 3093 };
+const SLOTS = 28;
+const STACKS = ['Nature rune', 'Coins'];
+
+interface Opts {
+    /** Over the kit: pickaxe, hammer and 200 natures. 0 takes an item out. */
+    inv?: Record<string, number>;
+    bank?: Record<string, number>;
+    worn?: string[];
+    at?: { x: number; z: number };
+    /** XP short of 99. */
+    short?: { Magic?: number; Smithing?: number };
+    ground?: { name: string; count: number; x: number; z: number }[];
+}
+function view({ inv = {}, bank = {}, worn = ['Staff of fire'], at = ROCKS, short = {}, ground = [] }: Opts): PlanView {
+    const pack = Object.entries({ 'Rune pickaxe': 1, Hammer: 1, 'Nature rune': 200, ...inv }).filter(([, n]) => n > 0);
+    const slots = pack.reduce((n, [name, count]) => n + (STACKS.includes(name) ? 1 : count), 0);
+    const left = { Magic: 500_000, Smithing: 500_000, ...short };
+    const held = (n: string) => pack.find(([name]) => name === n)?.[1] ?? 0;
+    return {
+        state: {
+            player: { worldX: at.x, worldZ: at.z, level: 0 },
+            inventory: pack.map(([name, count]) => ({ name, count })),
+            equipment: worn.map(name => ({ name })),
+            skills: Object.entries(left).map(([name, n]) => ({ name, experience: MAX_XP - n })),
+            groundItems: ground,
+        },
+        inv: held,
+        held: (n: string) => held(n) + (worn.includes(n) ? 1 : 0),
+        worn: (n: string) => (worn.includes(n) ? 1 : 0),
+        bank: (n: string) => bank[n] ?? 0,
+        level: (s: string) => ((left as Record<string, number>)[s] === 0 ? 99 : 90),
+        x: at.x,
+        z: at.z,
+        coins: held('Coins'),
+        full: slots >= SLOTS,
+        free: SLOTS - slots,
+    } as unknown as PlanView;
+}
+const phaseOf = (o: Opts) => {
+    const v = view(o);
+    return plan.phases.find(p => !p.when || p.when(v))?.name;
+};
+const paramsOf = (name: string, o: Opts) => {
+    const p = plan.phases.find(ph => ph.name === name)!.params;
+    return typeof p === 'function' ? p(view(o)) : p;
+};
+
+describe('khazard-platebodies: a loop', () => {
+    test('mines, casts what the run is too short for, drops the coins for the last ore, and goes', () => {
+        expect(phaseOf({})).toBe('mine');
+        const full = { 'Iron ore': 9, 'Iron bar': 15, Coins: 1680 };
+        expect(phaseOf({ inv: full })).toBe('cast');
+        expect(paramsOf('cast', { inv: full })).toMatchObject({ count: 4 });
+        const cast = { 'Iron ore': 5, 'Iron bar': 19, Coins: 1680 };
+        expect(phaseOf({ inv: cast })).toBe('last-ore');
+        expect(paramsOf('last-ore', { inv: cast })).toMatchObject({ count: 1, makeRoom: ['^coins$', '^uncut '] });
+        expect(phaseOf({ inv: { 'Iron ore': 6, 'Iron bar': 19 } })).toBe('to-anvil');
+    });
+    test('at the anvil it casts the rest, then smiths, then goes back', () => {
+        expect(phaseOf({ inv: { 'Iron ore': 2, 'Iron bar': 23 }, at: ANVIL })).toBe('cast-rest');
+        expect(phaseOf({ inv: { 'Iron bar': 25 }, at: ANVIL })).toBe('smith');
+        expect(phaseOf({ inv: { 'Iron platebody': 5 }, at: ANVIL })).toBe('to-mine');
+    });
+    test('its own coins are picked up on return, and not the pile just dropped for the last ore', () => {
+        const pile = { name: 'Coins', count: 1680, x: 2634, z: 3137 };
+        expect(phaseOf({ ground: [pile] })).toBe('take-coins');
+        expect(phaseOf({ ground: [pile], inv: { 'Iron ore': 5, 'Iron bar': 19 } })).toBe('mine');
+        // someone else's
+        expect(phaseOf({ ground: [{ ...pile, count: 1000 }] })).toBe('mine');
+    });
+    test('the way out goes round by the side the load ended on, and straight on from the road', () => {
+        const load = { 'Iron ore': 6, 'Iron bar': 19 };
+        const first = (at: { x: number; z: number }) =>
+            (paramsOf('to-anvil', { inv: load, at }) as { waypoints: { x: number; z: number }[] }).waypoints[0];
+        expect(first({ x: 2627, z: 3141 })).toEqual({ x: 2621, z: 3131 });
+        expect(first({ x: 2637, z: 3138 })).toEqual({ x: 2620, z: 3114 });
+        expect(first(ROAD)).toBeUndefined();
+    });
+});
+
+describe('khazard-platebodies: a restart', () => {
+    test.each([
+        ['on the way out', { inv: { 'Iron ore': 3, 'Iron bar': 22 }, at: ROAD }, 'to-anvil'],
+        ['with part of the load forged', { inv: { 'Iron bar': 10, 'Iron platebody': 3 }, at: ANVIL }, 'smith'],
+        ['on the way back', { inv: { 'Iron platebody': 2, Coins: 1008 }, at: ROAD }, 'to-mine'],
+        ['with part of a load mined', { inv: { 'Iron ore': 2, 'Iron bar': 6 } }, 'mine'],
+        ['with the staff in the pack', { inv: { 'Staff of fire': 1 }, worn: [] }, 'wield-fire'],
+    ] as [string, Opts, string][])('%s goes on from there', (_, o, name) => expect(phaseOf(o)).toBe(name));
+
+    test('gear lost to a death, or a pack with other things in it, goes by the bank', () => {
+        expect(phaseOf({ inv: { 'Rune pickaxe': 0 }, bank: { 'Rune pickaxe': 1 } })).toBe('fetch');
+        expect(phaseOf({ inv: { Hammer: 0 }, bank: { Hammer: 1 } })).toBe('fetch');
+        expect(phaseOf({ worn: [], bank: { 'Staff of fire': 1 }, at: BANK })).toBe('fetch');
+        expect(phaseOf({ inv: { 'Law rune': 150 } })).toBe('fetch');
+        expect(phaseOf({ inv: { Coins: 8437 } })).toBe('fetch');
+    });
+});
+
+describe('khazard-platebodies: runes', () => {
+    test('banked natures are fetched; with none anywhere it forges the bars held and stops', () => {
+        expect(phaseOf({ inv: { 'Nature rune': 0 }, bank: { 'Nature rune': 50 } })).toBe('fetch');
+        expect(phaseOf({ inv: { 'Nature rune': 0 } })).toBeUndefined();
+        expect(phaseOf({ inv: { 'Nature rune': 0, 'Iron ore': 25 } })).toBeUndefined();
+        expect(phaseOf({ inv: { 'Nature rune': 0, 'Iron bar': 25 } })).toBe('to-anvil');
+        expect(phaseOf({ inv: { 'Nature rune': 0, 'Iron bar': 25 }, at: ANVIL })).toBe('smith');
+        expect(phaseOf({ inv: { 'Nature rune': 0, 'Iron platebody': 5 }, at: ANVIL })).toBeUndefined();
+    });
+});
+
+describe('khazard-platebodies: the end', () => {
+    test('the last load is no more than Smithing needs, in whole platebodies', () => {
+        expect(loadFor(view({}))).toBe(25);
+        // Magic there already: 5 ore pay 4,687.5
+        expect(loadFor(view({ short: { Magic: 0, Smithing: 4_000 } }))).toBe(5);
+        expect(loadFor(view({ short: { Magic: 0, Smithing: 9_000 } }))).toBe(10);
+        // Magic takes 12 casts, Smithing 5 ore
+        expect(loadFor(view({ short: { Magic: 12 * 1325, Smithing: 4_000 } }))).toBe(12);
+    });
+    test('the load wanted does not move as it is cast', () => {
+        const before = { short: { Magic: 12 * 1325, Smithing: 4_000 }, inv: { 'Iron ore': 12 } };
+        const after = {
+            short: { Magic: 9 * 1325, Smithing: 4_000 - 3 * 312.5 },
+            inv: { 'Iron ore': 9, 'Iron bar': 3 },
+        };
+        expect(loadFor(view(before))).toBe(loadFor(view(after)));
+    });
+    test('Magic 99 first: it goes on to Smithing 99', () => {
+        const short = { Magic: 0 };
+        expect(phaseOf({ short })).toBe('mine');
+        expect(phaseOf({ short, inv: { 'Iron bar': 25 }, at: ANVIL })).toBe('smith');
+        expect(plan.until!(view({ short }))).toBe(false);
+    });
+    test('Smithing 99 first: only casts are left, the bars are dropped and never forged', () => {
+        const short = { Smithing: 0 };
+        expect(phaseOf({ short, inv: { 'Iron bar': 25 }, at: ANVIL })).toBe('to-mine');
+        // the bars are no part of the load: it still mines
+        expect(phaseOf({ short, inv: { 'Iron bar': 25 } })).toBe('last-ore');
+        expect(paramsOf('last-ore', { short, inv: { 'Iron bar': 25 } })).toMatchObject({
+            makeRoom: ['^Iron bar$', '^uncut '],
+        });
+        expect(phaseOf({ short, inv: { 'Iron ore': 5, 'Iron bar': 20 } })).toBe('cast-all');
+        expect(phaseOf({ short: { Smithing: 0, Magic: 3 * 1325 }, inv: { 'Iron ore': 3 } })).toBe('cast-all');
+    });
+    test('it ends at both 99s, once the platebodies held are alched or the runes are out', () => {
+        const short = { Magic: 0, Smithing: 0 };
+        expect(phaseOf({ short, inv: { 'Iron platebody': 5 }, at: ANVIL })).toBe('alch-last');
+        expect(plan.until!(view({ short, inv: { 'Iron platebody': 5 } }))).toBe(false);
+        expect(plan.until!(view({ short }))).toBe(true);
+        expect(plan.until!(view({ short, inv: { 'Iron platebody': 5, 'Nature rune': 0 } }))).toBe(true);
+    });
+});
