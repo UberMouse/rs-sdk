@@ -25,7 +25,6 @@ import { RC_VISIT } from '@conductor/plans/guild-runes-rc';
 import { plagueKitHeld } from '@conductor/plans/plague-kit';
 import { begun, px, pz } from '@conductor/plans/lib/view';
 import { north } from '@conductor/plans/goutweed';
-import { place } from '@conductor/lib/places';
 import { inRoom } from '@conductor/tasks/goutweed';
 import bank from '@conductor/tasks/bank';
 import interact from '@conductor/tasks/interact';
@@ -80,19 +79,6 @@ export default defineRoute({
                     plan: 'goutweed-food',
                     until: v => atTrolls(v) || (goutweedTripOwned(v) && ownedHp(v, GOUTWEED_EATEN) >= stealHp(v)),
                     maxTicks: 20_000,
-                },
-                {
-                    // Protect from Magic for the scales: the plan refuses to start at 0 points
-                    name: 'herblore-prayer',
-                    task: interact,
-                    params: {
-                        target: 'loc',
-                        name: '^Altar of Guthix$',
-                        option: '^Pray-at$',
-                        at: place('altar:druids-circle').at({ tolerance: 2 }),
-                    },
-                    until: v => atTrolls(v) || v.state.prayers.prayerPoints > 0,
-                    maxTicks: 1_000,
                 },
             ],
             until: herbloreDone,
