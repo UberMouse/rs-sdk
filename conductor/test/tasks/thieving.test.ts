@@ -327,8 +327,9 @@ describe('thieving: failure streaks', () => {
         const r = await simulate(thieving, { params: PARAMS, timeline: castle.series(1), react: t.react });
         expect(r.result.status).toBe('failed');
         expect(r.result.reason).toMatch(/^pickpocket: 4 pickpockets in a row refused \(last: Pickpocket never started/);
-        expect(r.sends).toEqual(Array<string>(4).fill(PICK));
-        expect(t.sendTicks[1]! - t.sendTicks[0]!).toBeGreaterThanOrEqual(PICKPOCKET_ACK_TICKS + STUN_TICKS);
+        // Each attempt is its send and the one resend; the next waits a stun.
+        expect(r.sends).toEqual(Array<string>(8).fill(PICK));
+        expect(t.sendTicks[2]! - t.sendTicks[0]!).toBeGreaterThanOrEqual(PICKPOCKET_ACK_TICKS + STUN_TICKS);
     });
 
     test('a refused combat message counts the same way', async () => {

@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import {
     PICKPOCKET_ACK_TICKS,
     PICKPOCKET_APPROACH_TICKS,
+    PICKPOCKET_RESEND_TICKS,
     PICKPOCKET_RESOLVE_TICKS,
     PICKPOCKET_XP_TICKS,
     pickpocket,
@@ -23,7 +24,7 @@ describe('pickpocket', () => {
             street.series(12, (w, i) => {
                 if (i >= 5) return w.message(attempt).message(picked).skill('Thieving', 1, 8);
                 if (i >= 4) return w.message(attempt).message(picked);
-                return i >= 3 ? w.message(attempt) : w;
+                return i >= 1 ? w.message(attempt) : w;
             }),
             ctx => pickpocket(ctx, man),
         );
@@ -63,6 +64,17 @@ describe('pickpocket', () => {
             ctx => pickpocket(ctx, man),
         );
         expect(result).toEqual({ ok: true, outcome: 'caught' });
+    });
+
+    test('a send the server drops is sent once more after two idle ticks', async () => {
+        const { result, sends } = await runOp(
+            street.series(12, (w, i) =>
+                i >= PICKPOCKET_RESEND_TICKS + 1 ? w.message(attempt).message("You pick the man's pocket.") : w,
+            ),
+            ctx => pickpocket(ctx, man),
+        );
+        expect(result).toEqual({ ok: true, outcome: 'success' });
+        expect(sends.length).toBe(2);
     });
 
     test('the wait for the attempt runs on while the bot is still walking after the NPC', async () => {

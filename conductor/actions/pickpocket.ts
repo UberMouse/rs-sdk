@@ -14,6 +14,12 @@ export const PICKPOCKET_OPTION = /^pickpocket$/i;
 export const PICKPOCKET_ACK_TICKS = 6;
 /** The most the wait for the attempt takes in all, however long the bot keeps moving after a fleeing NPC. */
 export const PICKPOCKET_APPROACH_TICKS = 20;
+/**
+ * Standing still this long after a send with no attempt message, the op is sent once more. An op the server drops
+ * gets no message, and one that took answers on the next tick; a second send while the first is running is
+ * refused (the player is delayed).
+ */
+export const PICKPOCKET_RESEND_TICKS = 2;
 /** After the attempt message, how long the result message gets to land (the script's p_delay is a tick or two). */
 export const PICKPOCKET_RESOLVE_TICKS = 10;
 /**
@@ -62,12 +68,13 @@ export function* pickpocket(ctx: ActionContext, npc: NearbyNpc): Op<PickpocketRe
     const xpBefore = thievingXp(before);
     const cursor = messageCursor(before);
 
-    const sent = yield* send({
-        type: 'interactNpc',
+    const click = {
+        type: 'interactNpc' as const,
         npcIndex: npc.index,
         optionIndex: option.opIndex,
         reason: `${option.text} ${npc.name}`,
-    });
+    };
+    const sent = yield* send(click);
     if (!sent.success)
         return {
             ok: false,
@@ -92,16 +99,28 @@ export function* pickpocket(ctx: ActionContext, npc: NearbyNpc): Op<PickpocketRe
     };
     let movedAt = before.tick;
     let at = before.player;
+    /** Ticks the bot has stood where it is, as of `s`. */
     const stoodStill = (s: BotWorldState) => {
         if (s.player && (s.player.worldX !== at?.worldX || s.player.worldZ !== at?.worldZ)) {
             movedAt = s.tick;
             at = s.player;
         }
-        return s.tick - movedAt >= PICKPOCKET_ACK_TICKS;
+        return s.tick - movedAt;
     };
-    const stop = (s: BotWorldState) => !!decided(s) || attempted(s) || !visible(s) || stoodStill(s);
+    let resent = false;
+    const stop = (s: BotWorldState) =>
+        !!decided(s) ||
+        attempted(s) ||
+        !visible(s) ||
+        stoodStill(s) >= (resent ? PICKPOCKET_ACK_TICKS : PICKPOCKET_RESEND_TICKS);
 
-    const acked = yield* wait(`pickpocket ${npc.name}`, stop, PICKPOCKET_APPROACH_TICKS);
+    let acked = yield* wait(`pickpocket ${npc.name}`, stop, PICKPOCKET_APPROACH_TICKS);
+    const left = before.tick + PICKPOCKET_APPROACH_TICKS - acked.state.tick;
+    if (!decided(acked.state) && !attempted(acked.state) && visible(acked.state) && left > 0) {
+        resent = true;
+        yield* send(click);
+        acked = yield* wait(`pickpocket ${npc.name}`, stop, left);
+    }
     const early = decided(acked.state);
     if (early) return yield* withXp(early, xpBefore);
     if (!attempted(acked.state)) {
