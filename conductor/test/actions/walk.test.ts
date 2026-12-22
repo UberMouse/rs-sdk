@@ -291,7 +291,7 @@ const openDoor = world()
 
 const openAt = (l: NearbyLoc): NearbyLoc => ({ ...openDoor, distance: l.distance });
 
-type DoorAnswer = 'open' | 'locked' | 'no-key' | 'cant-reach' | 'ignore';
+type DoorAnswer = 'armour' | 'open' | 'locked' | 'no-key' | 'cant-reach' | 'ignore';
 /**
  * The door answers each Open in turn (the last answer repeats): it opens from the next tick on, or the
  * game says it is locked or out of reach, or nothing happens.
@@ -312,11 +312,13 @@ function doorAnswers(...answers: DoorAnswer[]) {
             });
         }
         const text =
-            answer === 'locked'
-                ? 'The door is locked.'
-                : answer === 'no-key'
-                  ? 'You need a key.'
-                  : "I can't reach that!";
+            answer === 'armour'
+                ? 'Suddenly the suit of armour comes to life!'
+                : answer === 'locked'
+                  ? 'The door is locked.'
+                  : answer === 'no-key'
+                    ? 'You need a key.'
+                    : "I can't reach that!";
         let said = false;
         // Said once, on the next tick.
         return s => {
@@ -359,6 +361,39 @@ describe('walkTo: doors', () => {
         ]);
         // The first open waited its full DOOR_OPEN_TICKS.
         expect(w.sentAt[1]).toBe(DOOR_OPEN_TICKS);
+    });
+
+    test('a door that wakes a suit of armour is opened again at once, once per suit', async () => {
+        const w = await walk(corridor(), DEST.x, DEST.z, 0, {
+            paths: throughDoor,
+            blocked: wall,
+            react: doorAnswers('armour', 'armour', 'open'),
+        });
+        expect(w.result()).toEqual({ ok: true, message: 'Arrived' });
+        expect(w.sends).toEqual([
+            'Open Door',
+            'Open Door',
+            'Open Door',
+            'walk to (3200, 3205)',
+            'walk to (3200, 3215)',
+        ]);
+        expect(w.sentAt[2]).toBeLessThan(DOOR_OPEN_TICKS);
+    });
+
+    test('a door that walks the bot through and shuts is not walked back across', async () => {
+        const before = { x: DOOR.x, z: DOOR.z - 1 };
+        const paths = fakePaths(full(before, DOOR, DEST), [{ ...DOOR, angle: 3 }]);
+        // Through to the far side of the door's wall, the door shut behind it.
+        const passes = (action: BotAction): Effect | undefined =>
+            action.type === 'interactLoc'
+                ? s => ({ ...world(s).player({ at: DOOR }).build(), nearbyLocs: [] })
+                : undefined;
+        const open = world()
+            .player({ at: START })
+            .loc('Door', DOOR.x, DOOR.z, { id: DOOR_ID, options: ['Open'] });
+        const w = await walk(open.series(1), DEST.x, DEST.z, 0, { paths, blocked: wall, react: passes });
+        expect(w.result()).toEqual({ ok: true, message: 'Arrived' });
+        expect(w.sends).toEqual(['Open Door', 'walk to (3200, 3215)']);
     });
 
     test('a locked door is routed around from the next route on', async () => {

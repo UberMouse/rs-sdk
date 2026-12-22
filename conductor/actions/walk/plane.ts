@@ -6,7 +6,7 @@ import { npcBlocksPlayers } from '../../lib/packs';
 import { isInWilderness } from '../../lib/wilderness';
 import type { ActionContext, Failure } from '../context';
 import { canPayToll, TOLL_GATE_LOCS, TOLL_LEVEL } from '../toll';
-import { collisionPaths, type PathResult, type Waypoint } from '../paths';
+import { collisionPaths, type DoorInfo, type PathResult, type Waypoint } from '../paths';
 import {
     awaitLeg,
     DOOR_OPEN_TICKS,
@@ -331,11 +331,21 @@ export function* walkOnPlane(
             const closed = new Set(doors.filter(d => !seenOpen(w.ctx.state(), d)).map(tileKey));
             clicks = longLegs(pos, waypoints, wp => nearDoor(closed, wp));
         }
-        for (const wp of clicks) {
+        /** The first waypoint not left behind by a door that walked the bot through. */
+        let ahead = 0;
+        for (const [at, wp] of clicks.entries()) {
+            if (at < ahead) continue;
             if (outOfTime(w)) return timedOut();
             if (shut.size > 0 && nearDoor(shut, wp) && chebyshev(pos, wp) <= DOOR_REACH) {
-                yield* openDoorBy(w, doors, shut, wp);
+                const from = posOf(w.ctx.state().player ?? { worldX: pos.x, worldZ: pos.z });
+                const door = yield* openDoorBy(w, doors, shut, wp);
                 if (w.noBlade) return noBladeFailure(w.noBlade, x, z);
+                const here = w.ctx.state().player;
+                if (door && here && walkedThrough(door, from, posOf(here))) {
+                    pos = posOf(here);
+                    ahead = pastDoor(clicks, at, door, pos);
+                    if (at < ahead) continue;
+                }
             }
 
             // Intermediate waypoints only need passing near; the last must honour the caller's
@@ -454,6 +464,28 @@ export function longLegs<P extends Point>(from: Point, path: readonly P[], keep:
         tiles = 0;
     }
     return out;
+}
+
+/** Which side of the door's wall `p` is on (angle: 0 west edge of its tile, 1 north, 2 east, 3 south). */
+const doorSide = (d: DoorInfo, p: Point) =>
+    d.angle === 0 ? p.x >= d.x : d.angle === 1 ? p.z > d.z : d.angle === 2 ? p.x > d.x : p.z >= d.z;
+
+/**
+ * The open itself took the bot across the doorway (the Taverley cauldron doors walk it through and shut behind it):
+ * it was on one side when Open was sent and stands next to the door on the other.
+ */
+const walkedThrough = (d: DoorInfo, from: Point, to: Point) =>
+    d.shape === 0 && doorSide(d, from) !== doorSide(d, to) && chebyshev(to, d) <= 1;
+
+/**
+ * The first waypoint of `path` from `i` on that is neither behind a bot walked through `door` nor where it stands:
+ * walking back to one on the side it came from crosses the door twice more. Never past the last.
+ */
+function pastDoor(path: readonly Point[], i: number, door: DoorInfo, at: Point): number {
+    const behind = (p: Point) => chebyshev(p, door) <= 3 && doorSide(door, p) !== doorSide(door, at);
+    let k = i;
+    while (k < path.length - 1 && (behind(path[k]!) || chebyshev(path[k]!, at) === 0)) k++;
+    return k;
 }
 
 /** A door on the route is on the waypoint's tile or a cardinal neighbour of it. */

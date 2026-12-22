@@ -44,6 +44,10 @@ const WEB_CUT_FAILED = /fail to cut/i;
 // A web has no locked outcome, so its stop set differs from DOOR_REFUSAL; NO_BLADE is a subset of WEB_STOP.
 const WEB_STOP = /sharp blade|can't reach|cannot reach/i;
 const DOOR_REFUSAL = /locked|need a key|can't reach|cannot reach/i;
+// The Taverley cauldron doors (prison_doors.rs2) wake a Suit of armour instead of opening, one per suit standing.
+const DOOR_WOKE = /comes to life/i;
+/** Opens a walk sends again at once after the door woke a suit instead: the door has two. */
+const DOOR_WAKES = 2;
 
 export type Point = { x: number; z: number };
 type DoorOpen = 'opened' | 'already-open' | 'locked' | 'cant-reach' | 'not-found' | 'no-blade' | 'unslashed';
@@ -149,11 +153,16 @@ function noteLocked(s: BotWorldState, door: DoorInfo): void {
  * Opens the first route door within a tile (Manhattan) of `wp`, as upstream does: one opened (or open
  * already) leaves `shut`; a locked one is routed around from the next route on; one out of reach three
  * times is too; one the scene does not show (the collision data has a door the map does not) is skipped
- * for the next. Only one door is tried per waypoint, and the walk goes on either way.
+ * for the next. Only one door is tried per waypoint, and the walk goes on either way. Returns the door it opened.
  */
-export function* openDoorBy(w: Walk, doors: readonly DoorInfo[], shut: Set<string>, wp: Point): Op<void> {
+export function* openDoorBy(
+    w: Walk,
+    doors: readonly DoorInfo[],
+    shut: Set<string>,
+    wp: Point,
+): Op<DoorInfo | undefined> {
     for (const door of doors) {
-        if (w.avoided.has(doorKey(door))) return;
+        if (w.avoided.has(doorKey(door))) return undefined;
         if (Math.abs(door.x - wp.x) + Math.abs(door.z - wp.z) > 1) continue;
         const key = tileKey(door);
         // The toll gate is crossed (and paid) only when this waypoint is on its far side: the route may
@@ -168,6 +177,7 @@ export function* openDoorBy(w: Walk, doors: readonly DoorInfo[], shut: Set<strin
         if (r === 'opened' || r === 'already-open') {
             shut.delete(key);
             yield* pause(w, 1);
+            return r === 'opened' ? door : undefined;
         } else if (r === 'locked') {
             w.avoided.set(doorKey(door), door);
             // The toll gate is locked only while the bot has no coins, which changes: not remembered.
@@ -193,8 +203,9 @@ export function* openDoorBy(w: Walk, doors: readonly DoorInfo[], shut: Set<strin
             } else
                 yield* log(`walk: door at (${door.x}, ${door.z}) out of reach (attempt ${fails}/${DOOR_FAIL_LIMIT})`);
         }
-        return;
+        return undefined;
     }
+    return undefined;
 }
 
 /**
@@ -256,7 +267,8 @@ function* openDoorAt(w: Walk, at: Point, toward: Point = w.target): Op<DoorOpen>
         if (!crossesToll(w, toward)) return 'already-open';
         return yield* payTollAt(w);
     }
-    const first = yield* tryOpen(w, door, open.opIndex);
+    let first = yield* tryOpen(w, door, open.opIndex);
+    for (let n = 0; n < DOOR_WAKES && first === 'woke'; n++) first = yield* tryOpen(w, door, open.opIndex);
     if (first === 'opened' || first === 'locked') return first;
     if (!(yield* walkBeside(w, door))) return 'cant-reach';
     const second = yield* tryOpen(w, door, open.opIndex);
@@ -316,7 +328,11 @@ function* slashWebAt(w: Walk, web: NearbyLoc, option: number): Op<DoorOpen> {
 }
 
 /** Sends Open on `door` and waits for it to open (gone, or no Open option), or the game's refusal. */
-function* tryOpen(w: Walk, door: NearbyLoc, option: number): Op<'opened' | 'locked' | 'cant-reach' | 'timeout'> {
+function* tryOpen(
+    w: Walk,
+    door: NearbyLoc,
+    option: number,
+): Op<'opened' | 'locked' | 'cant-reach' | 'woke' | 'timeout'> {
     const cursor = messageCursor(w.ctx.state());
     const sent = yield* interactLoc(door, option);
     if (!sent.ok) {
@@ -326,9 +342,15 @@ function* tryOpen(w: Walk, door: NearbyLoc, option: number): Op<'opened' | 'lock
     const closed = (s: BotWorldState) =>
         s.nearbyLocs.some(l => l.x === door.x && l.z === door.z && l.id === door.id && hasOpen(l));
     const refusal = (s: BotWorldState) => messageSince(s, cursor, DOOR_REFUSAL);
-    const waited = yield* wait(`open ${door.name}`, s => !!refusal(s) || !closed(s), allowed(w, DOOR_OPEN_TICKS));
+    const woke = (s: BotWorldState) => messageSince(s, cursor, DOOR_WOKE);
+    const waited = yield* wait(
+        `open ${door.name}`,
+        s => !!refusal(s) || !!woke(s) || !closed(s),
+        allowed(w, DOOR_OPEN_TICKS),
+    );
     const said = refusal(waited.state);
     if (said) return LOCKED.test(said) ? 'locked' : 'cant-reach';
+    if (woke(waited.state)) return 'woke';
     return closed(waited.state) ? 'timeout' : 'opened';
 }
 
