@@ -21,11 +21,13 @@ import {
     not,
     open,
     questSteps,
+    readJournal,
     ran,
     talk,
     useEach,
     who,
     worn,
+    written,
 } from '@conductor/plans/lib/quest-steps';
 
 const AMULET = /^Ghostspeak amulet$/i;
@@ -48,6 +50,9 @@ const westStart = all(
     not(wearing),
 );
 // The NPC names are unanchored patterns, as the plan always matched them.
+/** Behind it, in this run or, after a restart, by the quest journal. */
+const sent = any(ran('aerick').some, just('aerick'), written('priest', /should find Father Urhney/));
+const told = any(ran('ghost-talk').some, just('ghost-talk'), written('priest', /stolen his skull/));
 const ghost = who(/Restless ghost/, COFFIN_SPOT);
 const urhney = who(/Father Urhney/, { x: 3235, z: 3153, tolerance: 2 });
 const aereck = who(/Father Aereck/, { x: 3244, z: 3206, tolerance: 3 });
@@ -71,16 +76,12 @@ export default questSteps('priest', {
         item('wear-amulet', AMULET.source, '^wear', held(AMULET)),
         // The skeleton the skull summons is chasing: run to the coffin (travel may start in combat).
         flee('flee-skeleton', { x: COFFIN_SPOT.x, z: COFFIN_SPOT.z, level: 0 }, ['Skull', inCombat], { tol: 3 }),
+        readJournal('priest', 'aerick'),
         open('open-coffin-final', 'Coffin', COFFIN_SPOT, 'Skull', { skip: true }),
-        get(
-            'fetch-skull',
-            [SKULL_SPOT.x, SKULL_SPOT.z, 3],
-            ['Skull'],
-            [wearing, any(ran('ghost-talk').some, just('ghost-talk'))],
-        ),
+        get('fetch-skull', [SKULL_SPOT.x, SKULL_SPOT.z, 3], ['Skull'], [wearing, told]),
         talk('ghost-talk', ghost, just('open-coffin'), { skip: true, ch: ['now tell me what the problem is'] }),
         open('open-coffin', 'Coffin', COFFIN_SPOT, [wearing, not(just('ghost-talk'))], { skip: true }),
-        talk('urhney', urhney, any(ran('aerick').some, just('aerick')), {
+        talk('urhney', urhney, sent, {
             ch: ['Father Aereck sent me', 'ghost haunting his graveyard'],
         }),
         talk('aerick', aereck, { skip: true, ch: ["I'm looking for a quest"] }),

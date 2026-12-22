@@ -12,6 +12,8 @@ export interface Resumed {
     /** The ids of the held items the plan knows by id. */
     ids?: Record<string, number>;
     worn?: string[];
+    /** The npcs in sight. */
+    npcs?: string[];
     journal?: string;
     /** Times the journal read has run without the journal being seen. */
     reads?: number;
@@ -20,7 +22,7 @@ export interface Resumed {
 /** The first phase whose `when` holds, as the runner picks it. */
 export function resumed(
     plan: PlanDef,
-    { quest, at, held = [], ids = {}, worn = [], journal, reads = 0 }: Resumed,
+    { quest, at, held = [], ids = {}, worn = [], npcs = [], journal, reads = 0 }: Resumed,
 ): string | undefined {
     const items = Array.isArray(held) ? held.map(i => [i, 1] as const) : Object.entries(held);
     const w = items.reduce(
@@ -30,7 +32,8 @@ export function resumed(
             .quests({ [quest]: 'started' })
             .equipment(...worn.map((name, i) => ({ name, id: 100 + i }))),
     );
-    const v = planView(w.build(), {
+    const seen = npcs.reduce((sum, name) => sum.npc(name, at.x, at.z), w);
+    const v = planView(seen.build(), {
         def: plan,
         summaries: new Map(plan.phases.map(p => [p.name, { runs: p.name === 'journal-read' ? reads : 0 }])),
         last: null,

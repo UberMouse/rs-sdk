@@ -3,6 +3,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { PlanView } from '../../lib/plan';
 import plan from '../../plans/restless-ghost';
+import { resumed } from './resumed';
 
 /** A view at (x, z) holding these items (patterns are tested against the names). */
 const view = (x: number, z: number, held: string[] = [], floor = 0, wornAmulet = false): PlanView =>
@@ -36,5 +37,25 @@ describe('restless-ghost start', () => {
         expect(toLumbridge.when!(view(3104, 3163, [], 0, true))).toBe(false);
         expect(toLumbridge.when!(view(3104, 3163, ['Skull']))).toBe(false);
         expect(toLumbridge.when!(view(3104, 3163, [], 1))).toBe(false);
+    });
+});
+
+// Begun again: run counts are gone, the quest journal (priest_journal.rs2) is not.
+describe('restless-ghost begun again', () => {
+    const SENT = 'I should find Father Urhney who is an expert on ghosts.';
+    const AMULET = 'He gave me an Amulet of Ghostspeak to talk to the ghost. I should talk to the Ghost';
+    const TOLD = 'he told me he could not rest in peace because an evil wizard had stolen his skull.';
+    const CHAPEL = { x: 3244, z: 3206 };
+    const TOWER = { x: 3115, z: 9560 };
+    const WORN = ['Ghostspeak amulet'];
+
+    test.each([
+        ['nothing read yet', CHAPEL, [], undefined, 'journal-read'],
+        ['Father Aereck has sent it on', CHAPEL, [], SENT, 'urhney'],
+        ['the ghost has not been heard', CHAPEL, WORN, AMULET, 'open-coffin'],
+        ['the skull is next', CHAPEL, WORN, TOLD, 'fetch-skull'],
+        ['the skull is next, at the tower', TOWER, WORN, TOLD, 'fetch-skull'],
+    ])('%s', (_name, at, worn, journal, next) => {
+        expect(resumed(plan, { quest: 'priest', at, worn, journal })).toBe(next);
     });
 });
