@@ -160,6 +160,8 @@ describe('a fresh account is supplied for every leg of the route', async () => {
                         'skip-tutorial',
                         'quest-food',
                         'rc-coins',
+                        // Lost City's spares are banked
+                        'dramen-staff',
                         'slayer-food',
                         'law-talisman',
                         'ghast-arrows',

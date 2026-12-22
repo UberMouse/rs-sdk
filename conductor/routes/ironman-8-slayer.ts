@@ -80,6 +80,13 @@ export default defineRoute({
             maxTicks: 4_000,
         },
         {
+            // Only once a death has taken the last one: Lost City leaves two spares in the bank.
+            name: 'dramen-staff',
+            plan: 'recut-dramen',
+            until: v => slayerDone(v) || owned(v, 'Dramen staff') > 0,
+            maxTicks: 3_000,
+        },
+        {
             // skipped without a poison banked; a leg of its own, as the amulet's may have nothing to do
             name: 'poison-dagger',
             plan: 'poison-dagger',
