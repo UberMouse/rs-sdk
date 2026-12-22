@@ -54,12 +54,15 @@ export default defineRoute({
         {
             name: 'thieving99',
             plan: 'thieving99',
-            // The coins are spent later, after Agility 99 (part 3's first leg). Part 2 carries 2,000 of them for a Harpoon
-            // and the Buckets: a restart there must not walk back to the knights, so the pack's count too, and the few spent.
+            // The coins are spent later, after Agility 99 (part 3's first leg), or at the waterfall where --go-on got there
+            // without it. Part 2 carries 2,000 of them for a Harpoon and the Buckets: a restart there must not walk back to
+            // the knights, so the pack's count too, and the few spent.
             until: v =>
                 v.level('Thieving') >= 99 &&
                 ((banked(v, 'Coins') >= 55_000 && banked(v, 'Coins') + v.inv('Coins') >= 59_000) ||
-                    v.level('Agility') >= 99),
+                    v.level('Agility') >= 99 ||
+                    v.quest('waterfall') !== 'none' ||
+                    v.held('Mithril scimitar') > 0),
             maxTicks: 14_000, // measured 7,215
         },
     ],

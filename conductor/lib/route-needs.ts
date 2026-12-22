@@ -53,6 +53,17 @@ const LEAVES: Readonly<Record<string, readonly (string | RegExp)[]>> = {
     Thieving: ['Coins'],
 };
 
+/** The legs that eat or count the banked fish, by name: of two the later never goes first. */
+const EATERS = new Set(['herblore-99', 'slayer-food', 'slayer-99']);
+
+/** What a leg of the route leaves that its `until` does not say, by the leg's name. */
+const ALSO_GIVES: Readonly<Record<string, { skills?: string[]; items?: string[] }>> = {
+    'alch-platebodies': { items: ['Coins'] },
+    'yew-alch': { items: ['Coins'] },
+    // its essence is what ends Mining: iron mined in its place would be ticks thrown away
+    'body-runecraft-99': { skills: ['Mining'] },
+};
+
 /** What the needs of a leg are read from: a spec's own plan, and its file's text where it has one. */
 export interface LegSources {
     plan(spec: LegSpec): PlanDef;
@@ -110,10 +121,31 @@ function given(leg: Leg): Facts | null {
         }
     }
     for (const s of named([leg.until]).skills) facts.items.push(...(LEAVES[s] ?? []));
+    for (const s of ALSO_GIVES[leg.name]?.skills ?? []) facts.skills.add(s);
+    facts.items.push(...(ALSO_GIVES[leg.name]?.items ?? []));
     return facts;
 }
 /** The skills QUEST_FACTS names that are not COMBAT. */
 const SKILLS = new Set(['Herblore', 'Smithing', 'Crafting', 'Mining', 'Woodcutting', 'Agility', 'Firemaking']);
+
+/**
+ * The shared stocks a leg draws on: the fish (EATERS), coins when it shops, law and nature runes when its plans or text
+ * name them. Of two
+ * legs on one stock the later never goes first: what it spends may be what the blocked one is counted on to have. One that was to earn coins counts as on that stock.
+ */
+function draws(leg: Leg, from: LegSources): Set<string> {
+    const out = new Set<string>(EATERS.has(leg.name) ? ['fish'] : []);
+    for (const spec of [leg, ...(leg.prep ?? [])] as LegSpec[]) {
+        const def = from.plan(spec);
+        if (spec.task?.name === 'shop' || def.phases.some(p => p.task.name === 'shop')) out.add('Coins');
+        const text = (from.source?.(spec) ?? '').replace(/\/\/.*$/gm, '');
+        const listed = [...(def.kit ?? []), ...(def.needs ?? []), ...(def.bankNeeds ?? [])].map(n => n.item);
+        const read = named([spec.until, ...Object.values((spec as Leg).requires ?? {})]).items;
+        for (const rune of ['Law rune', 'Nature rune'])
+            if (mentions(text, rune) || [...listed, ...read].some(i => matches(i, rune))) out.add(rune);
+    }
+    return out;
+}
 
 /** Whether the leg trains skills nothing is fought for: its `until` is on levels alone, none of them of combat. */
 const peaceful = (own: Facts) =>
@@ -131,7 +163,7 @@ const mentions = (text: string, word: string): boolean =>
 
 /**
  * Why `leg` has to wait for `blocked`, a leg before it that is not done: the first thing `blocked` gives that `leg` needs
- * or may need. Null when it needs none of it and can be played now.
+ * or may need, or a stock both draw on. Null when there is neither and it can be played now.
  */
 export function waitsFor(leg: Leg, blocked: Leg, from: LegSources): string | null {
     const gives = given(blocked);
@@ -158,7 +190,9 @@ export function waitsFor(leg: Leg, blocked: Leg, from: LegSources): string | nul
         if (!known) return `what quest ${q} asks for is not known`;
         for (const a of known.asks) (a in QUEST_FACTS ? needs.quests : needs.skills).add(a);
     }
-    const text = specs.map(s => (from.source?.(s) ?? '').replace(/\/\/.*$/gm, '')).join('\n');
+    // the route's own predicates too: predicateCalls passes over what stands behind an `||` or `&&`
+    const said = [...specs.map(s => s.until), ...Object.values(leg.requires ?? {})].map(String);
+    const text = [...specs.map(s => (from.source?.(s) ?? '').replace(/\/\/.*$/gm, '')), ...said].join('\n');
 
     for (const q of gives.quests) if (needs.quests.has(q) || mentions(text, q)) return `quest ${q}`;
     for (const s of gives.skills) if (needs.skills.has(s) || mentions(text, s)) return `${s} levels`;
@@ -167,5 +201,9 @@ export function waitsFor(leg: Leg, blocked: Leg, from: LegSources): string | nul
         if (fights && FOODS.some(f => matches(i, f))) return 'food';
         if (needs.items.some(n => matches(n, i)) || saysItem(text, i)) return `item ${i}`;
     }
+    const theirs = draws(blocked, from);
+    // coins it was to earn are not there to spend either
+    if (gives.items.includes('Coins')) theirs.add('Coins');
+    for (const stock of draws(leg, from)) if (theirs.has(stock)) return `${stock} to spend`;
     return null;
 }

@@ -919,6 +919,8 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
     const failures = routeFailureLedger(routeFailuresPath(botName), r.def.name);
     const fingerprintOf = (spec: LegSpec) => legFingerprint(spec, r.plans.get(spec)?.source);
     // a leg refused repeat-failure is refused before the bank open too: nothing runs (the route's end still sees to the bot)
+    // a reload asked for before this process loaded the code is answered by its start
+    if (args.goOn) rmSync(reloadFile(botName), { force: true });
     if (!args.retry && !args.goOn) {
         const block = repeatFailureBlock(r.def, routeView(first, null), {
             ...(args.from !== undefined && { from: args.from }),
@@ -1002,7 +1004,7 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
                 // No logout after a done leg: the next one takes over, and after the last `leaveRoute` sees to the bot.
                 epilogue: (res, append) =>
                     res.status !== 'done' || underAttack()
-                        ? withEpilogue(sdk, res, safe, append, print, false, legMayLogOut(res.status, args.goOn))
+                        ? withEpilogue(sdk, res, safe, append, print, false, legMayLogOut(res.status))
                         : Promise.resolve(res),
                 print,
                 warn,

@@ -5,7 +5,9 @@
 // the run it was measured in, or says it is modelled. The order of parts 7 and 8 does not change the sums. A leg that is
 // not listed moves none of these.
 import { describe, expect, test } from 'bun:test';
-import { routeView } from '../lib/route';
+import { type Leg, type LegSpec, routeView, taskLegPlan } from '../lib/route';
+import { waitsFor } from '../lib/route-needs';
+import { loadRoutePlans } from '../lib/run-cli';
 import { IRONMAN_COINS } from '../plans/knight-coins';
 import { OPENING_COINS } from '../plans/knight-coins-opening';
 import {
@@ -166,10 +168,10 @@ const LEDGER: Record<string, { flow?: Flow; topUp?: Flow; run: string }> = {
 /** More left at the end than this was earned for nothing. */
 const SURPLUS: Record<Stock, number> = { Coins: 30_000, 'Nature rune': 80, 'Law rune': 50, 'Bow string': 300, Coal: 4 };
 
-function walk() {
+function walk(legs: readonly Leg[] = route.legs) {
     const held: Record<Stock, number> = { Coins: 0, 'Nature rune': 0, 'Law rune': 0, 'Bow string': 0, Coal: 0 };
     const short: string[] = [];
-    for (const leg of route.legs) {
+    for (const leg of legs) {
         const entry = LEDGER[leg.name];
         for (const [stock, n] of Object.entries(entry?.topUp ?? {}) as [Stock, number][])
             held[stock] = Math.max(held[stock], n);
@@ -181,6 +183,26 @@ function walk() {
     return { held, short };
 }
 
+const { plans } = await loadRoutePlans(route);
+const sources = {
+    plan: (s: LegSpec) => plans.get(s)?.def ?? taskLegPlan(s),
+    source: (s: LegSpec) => plans.get(s)?.source,
+};
+/** The order `--go-on` plays the route in with `blocked` failing: what it can play past it, then it, then the rest. */
+function goOnOrder(blocked: Leg): Leg[] {
+    const open = route.legs.filter(l => l.skip === undefined);
+    const order = open.splice(0, open.indexOf(blocked));
+    for (;;) {
+        const next = open.find(
+            (l, i) => l !== blocked && open.slice(0, i).every(e => waitsFor(l, e, sources) === null),
+        );
+        if (!next) return [...order, ...open];
+        order.push(...open.splice(open.indexOf(next), 1));
+    }
+}
+
+const at = (name: string) => route.legs.find(l => l.name === name)!;
+
 describe('the Iron Man route ledger', () => {
     test('every entry names a leg of the route', () => {
         const names = new Set(route.legs.map(l => l.name));
@@ -188,6 +210,25 @@ describe('the Iron Man route ledger', () => {
     });
 
     test('no stock runs out', () => expect(walk().short).toEqual([]));
+
+    test('no stock runs out on any order --go-on plays with one leg put off', () => {
+        const short = route.legs
+            .filter(l => l.skip === undefined)
+            .flatMap(b => walk(goOnOrder(b)).short.map(s => `${b.name} put off: ${s}`));
+        expect(short).toEqual([]);
+    });
+
+    // alch coins are counted on, and the essence ends Mining: neither is in the leg's until
+    test.each([
+        ['alch-platebodies', 'death-plateau'],
+        ['body-runecraft-99', 'mining-99'],
+        ['herblore-99', 'body-runecraft-99'],
+        ['melee40', 'tools-food'],
+        ['melee-chickens', 'thieving-40'],
+        ['herblore-99', 'slayer-food'],
+    ])('%s put off holds %s back', (first, then) => {
+        expect(waitsFor(at(then), at(first), sources)).not.toBeNull();
+    });
 
     test('little is left over', () => {
         const { held } = walk();

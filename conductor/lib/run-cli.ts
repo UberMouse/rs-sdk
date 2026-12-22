@@ -41,8 +41,8 @@ export const USAGE = `usage: bun conductor/run-task.ts <bot> <task> [--params '<
   --route: legs run back to back from the first unmet one (each ends with a LEG line); --from starts at a leg;
   --check only reports, per leg, whether its requires, needs and kit hold now (observe mode, no game action);
   --retry runs a leg refused for failing the same way twice in a row (repeat-failure), its count reset;
-  --go-on puts a leg that fails off and plays on with the later legs that need nothing it gives, trying it again after
-  each; the route then ends naming what is still not done (stop kind put-off), or reload when a put-off leg's file has
+  --go-on puts a leg that fails off and plays on with the later legs that need nothing it gives, trying it again once
+  nothing else can be played; the route then ends naming what is still not done (stop kind put-off), or reload when a put-off leg's file has
   changed and a rerun would load it;
   --shadow runs it as the shadow lookahead's (tools/shadow.ts): one leg, then a shadow-leg stop; each leg's shadow
   field applies; needs an explicit --journal, so a shadow never writes the main journal by default`;
