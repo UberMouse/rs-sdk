@@ -100,7 +100,9 @@ export async function runPlanLeg(sdk: BotSDK, def: PlanDef, ctx: PlanLegContext)
         log.append(sourceEvent({ file: ctx.file, copy }));
     } else log.append(sourceEvent(null));
     // a plan that only works from the state it was proven in: said at the start, where a runner can still fix the draft
-    for (const w of planWarnings(def, ctx.file === undefined ? undefined : readFileSync(ctx.file, 'utf8'))) {
+    // (a route's plans are past that, and the checks that read the text can take a minute)
+    const lintText = ctx.file !== undefined && !ctx.route ? readFileSync(ctx.file, 'utf8') : undefined;
+    for (const w of planWarnings(def, lintText)) {
         warn(`plan ${def.name}: ${w}`);
         log.append({ type: 'warning', plan: def.name, warning: w });
     }

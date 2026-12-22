@@ -306,7 +306,7 @@ async function loadRouteRun(file: string): Promise<RouteRun> {
     const run: RouteRun = { def, plans, soFar: null, leg: null, result: null };
     route = run;
     for (const e of loadErrors) console.error(`run-task: route ${def.name}: ${e}`);
-    const { errors, warnings } = lintRoute(def, plans);
+    const { errors, warnings } = lintRoute(def, plans, { live: !args.check });
     for (const w of warnings) console.error(`run-task: route ${def.name}: ${w}`);
     if (args.from !== undefined && !def.legs.some(l => l.name === args.from))
         errors.push(`--from: no leg "${args.from}"; legs: ${def.legs.map(l => l.name).join(', ')}`);

@@ -27,7 +27,9 @@ import type { TaskResult } from '../../lib/task';
 import * as util from '../../lib/util';
 import { chopper, FakeGame, logsOf } from '../core/fake-game';
 import { REPO_ROOT } from '../../lib/env';
+import type { PlanView } from '../../lib/plan';
 import { defineRoute } from '../../lib/route';
+import chopPlan from '../fixtures/plans/chop';
 
 const FIXTURES = join(import.meta.dir, '../fixtures/plans');
 
@@ -237,6 +239,21 @@ describe('loadRoute and its plans', () => {
         const lint = lintRoute(route, plans);
         expect(lint.errors).toEqual([expect.stringMatching(/^unknown-plan: leg "a"/)]);
         expect(lint.warnings).toContainEqual(expect.stringMatching(/^inv-until: leg "b"/));
+        // a live start refuses the same, and says what costs nothing to find
+        const live = lintRoute(route, plans, { live: true });
+        expect(live.errors).toEqual(lint.errors);
+        expect(live.warnings).toContainEqual(expect.stringMatching(/^inv-until: leg "b"/));
+    });
+
+    test('a live start leaves out the checks that read the text of the plans', () => {
+        const chop = { name: 'c', draft: 'chop.ts', until: (v: PlanView) => v.level('Woodcutting') >= 5 };
+        const route = defineRoute({ name: 'r', legs: [chop] });
+        const leg = route.legs[0]!;
+        const source = '// run it with --until minutes: 30';
+        const plans = new Map([[leg, { def: chopPlan, path: 'chop.ts', source }]]);
+        const said = (live: boolean) => lintRoute(route, plans, { live }).warnings.join('\n');
+        expect(said(false)).toContain('coverage-minutes-stop');
+        expect(said(true)).not.toContain('coverage-');
     });
 });
 
