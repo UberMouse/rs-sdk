@@ -1,7 +1,7 @@
 // Magic and Smithing to 99 with no bank: mine 25 iron at Port Khazard, superheat it between the rocks and on the run to
-// the Yanille anvil, smith 5 platebodies, and high-alch them on the run back. A loop is about 265 ticks (measured
-// 2026-12-23, conductor4w5, 200 ms ticks) against 360 for the same ore banked at Yanille, superheated at Varrock West and
-// alched in a leg of its own.
+// the Yanille anvil, smith 5 platebodies, and high-alch them on the run back. A loop is 261 to 268 ticks, and
+// Magic 90 and Smithing 87 to 99 took 6,228 with the Yanille bank first (conductor4w5, 2026-12-23), against 9,653 for the
+// ore banked at Yanille, superheated at Varrock West and alched in legs of their own (c5time5).
 //
 // The pack is Rune pickaxe, Hammer, Nature runes and 25 ore, the Staff of fire worn, so the alched coins have no slot
 // for the last ore: they are dropped as it is mined and picked up on the way back, about 95 ticks later (another player
@@ -104,7 +104,8 @@ const gone = (v: PlanView, item: string) => v.held(item) === 0 && v.bank(item) =
 const HAMMER_COINS = 10;
 const STAFF_COINS = 2_000;
 const shopping = (v: PlanView) => (gone(v, HAMMER) ? HAMMER_COINS : 0) + (gone(v, STAFF) ? STAFF_COINS : 0);
-const KHAZARD_STORE = { x: 2655, z: 3152 };
+/** Level 0 named: the staff bought just before leaves the bot on the Guild's floor 1. */
+const KHAZARD_STORE = { x: 2655, z: 3152, level: 0 };
 /** Something in the pack the loop has no slot for (the runes of the Guild visit, the coins it left): banked first. */
 const cluttered = (v: PlanView) =>
     v.state.inventory.some(

@@ -136,6 +136,8 @@ describe('khazard-platebodies: a Hammer or Staff of fire no bank holds', () => {
         const lost = { inv: { Hammer: 0 }, bank: { Coins: 50_000 }, at: BANK };
         expect(phaseOf(lost)).toBe('fetch');
         expect(phaseOf({ ...lost, inv: { Hammer: 0, Coins: 10 } })).toBe('buy-hammer');
+        // from the Guild's floor 1 a spot with no floor led upstairs
+        expect(paramsOf('buy-hammer', lost)).toMatchObject({ at: { level: 0 } });
     });
     test('the plan starts with coins for one, and refuses without', () => {
         expect(starts({})).toBe(true);
