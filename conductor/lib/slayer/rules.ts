@@ -113,8 +113,9 @@ export const FINISH_FOOD_FLOOR = 1;
 /** The least fish a task to be rerolled, or a bank trip, is begun with. */
 const REROLL_FOOD = 4;
 /**
- * Fish eaten a kill at a flicked fight, measured at 100 ms (docs/slayer-rate.md). At 200 ms with every switch landing
- * hellhounds need almost none, so it is a ceiling on what a departure tops up for, not a floor; `minFood` is the floor.
+ * Fish eaten a kill at a flicked fight at 100 ms. At 200 ms with every switch landing hellhounds need almost none, so it is
+ * a ceiling on what a departure tops up for, not a floor; `minFood` is the floor. Only the infernal mages' figure is
+ * reproduced from the run logs; docs/slayer-rate.md ("Fish a kill") has each beside what the logs give.
  */
 const FISH_PER_KILL: Partial<Record<string, number>> = {
     trolls: 2.2,
@@ -288,13 +289,14 @@ export const bootsWearable = (v: PlanView) =>
  */
 export const SLAYER_SUPPLIES: PlanNeed[] = [
     ...TELEPORT_RUNES.map(r => ({ item: r.item, count: r.block, optional: true })),
+    // One need a boost: a run without one of them says so once and goes on with the other.
     ...SUPER_POTIONS.map(name => ({
         item: new RegExp(`^${name}\\(\\d\\)$`, 'i'),
         count: POTIONS_PER_BLOCK,
-        label: name,
+        label: `${name} vials (any dose)`,
         optional: true,
     })),
-    { item: CLIMBING_BOOTS, optional: true },
+    { item: CLIMBING_BOOTS, label: `${CLIMBING_BOOTS} (need Death Plateau done)`, optional: true },
 ];
 /** The plans' `alerts`: every leg that would cast a teleport is walked from here on. */
 export const SLAYER_ALERTS = {
@@ -653,6 +655,23 @@ export function slayerRules(spec: SlayerPlanSpec) {
         const verdict = s && skipVerdictOf(s, v);
         return verdict?.skip ? skipNote(verdict) : undefined;
     };
+    /**
+     * The log line of a reroll made for want of coins (pack and bank): the boat's fare, a dungeon's entry fee or a piece of
+     * gear. Only for a task that would otherwise be fought: one parked or lost too often is rerolled for that.
+     */
+    const coinNoteOf = (v: PlanView): string | undefined => {
+        const s = spotOf(v);
+        if (!s || !rerollable(v) || parked(s, v) || lossParked(s, v)) return undefined;
+        const coins = v.inv(COINS) + bankCoins(v);
+        const gear = (s.gear ?? []).find(g => !gearHeld(g, v) && coins < gearCost(g));
+        const want =
+            coins < isleFare(s, v)
+                ? 'the boat fare'
+                : feeDue(s, v) > 0 && coins < entryCoins(s, v) + ENTRY_COIN_RESERVE
+                  ? 'the entry fee'
+                  : gear && `the ${gear.item}`;
+        return want ? `rerolled ${s.key}: no coins for ${want}` : undefined;
+    };
     /** Whether the bot can fight the spot now: its levels, and the item, gear or quest its way needs. */
     const ready = (s: SlayerSpot, v: PlanView) =>
         v.combatLevel >= s.minCombat &&
@@ -1006,6 +1025,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         fightCounts,
         rerollKey,
         skipNoteOf,
+        coinNoteOf,
         entriesKey,
         unreachable,
         denied,

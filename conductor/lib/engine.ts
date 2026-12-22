@@ -384,7 +384,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
             return null;
         }
     };
-    /** Walks that left a teleport out for want of its runes (actions/walk/hops.ts logs each). */
+    /** Walks that left a better teleport out for want of its runes (actions/walk/hops.ts logs each). */
     let teleportsLeftOut = 0;
     const ctx: TaskContext<unknown, object> = {
         botName,

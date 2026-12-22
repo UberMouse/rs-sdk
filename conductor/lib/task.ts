@@ -307,7 +307,11 @@ export interface TaskResult {
     inCombat: boolean | null;
     screenshots: string[];
     logFile: string;
-    /** Task-specific counts from the task's `diagnostics` hook (area tasks: idleTicks, seenOutsideAreaTicks, nearestOutsideArea); absent when empty. */
+    /**
+     * Counts from the task's `diagnostics` hook (area tasks: idleTicks, seenOutsideAreaTicks, nearestOutsideArea) and the
+     * engine's `teleportsLeftOut` (walks that left a better teleport out for want of runes; a plan's result sums its
+     * phases'); absent when empty.
+     */
     diagnostics?: Record<string, unknown>;
     /** What a runner should act on though the run ended well (a matching target idled past outside the area); absent when none. */
     warnings?: string[];

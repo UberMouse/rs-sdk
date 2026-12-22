@@ -33,17 +33,20 @@ const BOOSTS: Boost[] = [
 ];
 /**
  * The tasks the potions are spent on: the long fights, where they save the most ticks (13.8% on hellhounds, measured). The
- * supply is limited (limpwurt roots), about 11 of each over Slayer 1 to 99 for these (modelled, docs/slayer-rate.md).
+ * supply is limited (limpwurt roots).
  */
 const POTION_TASKS = ['hellhounds', 'fire giants', 'blue dragons', 'infernal mages'];
 export const potionTask = (v: PlanView) => POTION_TASKS.includes(v.slayer?.key ?? '');
-/** Potions of each boost Slayer 1 to 99 takes, for the bank to be stocked with. */
+/**
+ * Four-dose potions of each boost to stock the bank with for Slayer 1 to 99 on these tasks: an estimate, not derived in any
+ * doc (44 doses are about 44,000 fight ticks at the ~1,000 a dose of docs/slayer-rate.md, whose ~70 doses are for every fight).
+ */
 export const POTIONS_PER_BLOCK = 11;
 /** A boost falls by 1 about every 100 ticks: drinking again at half of it keeps three quarters on average, for one dose per ~1,000 ticks. */
 const REDRINK_SHARE = 0.5;
 /** A task with fewer kills left is finished on the boost it has. */
 const MIN_KILLS = 4;
-/** Potions of each boost a restock fills the pack to when the fish leave the room: 6 doses, about 6,000 ticks. */
+/** Vials of each boost a restock fills the pack to when the fish leave the room: 5 to 8 doses with full ones banked. */
 const PER_TRIP = 2;
 const DOSES = [4, 3, 2, 1];
 const doseNames = (b: Boost) => b.potions.flatMap(p => DOSES.map(d => `${p.name}(${d})`));
@@ -80,17 +83,22 @@ export const potionsKept = (v: PlanView, per: number) => BOOSTS.every(b => heldC
 /** No Strength potion is held and the bank has one: worth a restock on the way. Attack's alone is not, it comes along with the next. */
 export const strengthDue = (v: PlanView) =>
     potionTask(v) && heldCount(BOOSTS[0]!, v) === 0 && banked(BOOSTS[0]!, v) > 0;
-/** The restock's withdrawals: the best kind the bank holds first, the part-used ones of it first. */
+/**
+ * The restock's withdrawals, best potion first. With room for more than one vial, one part-used vial (so they get used up)
+ * and then the fullest: a vial counts the same whatever it holds, and part-used ones alone would set out on a few doses.
+ */
 export const potionWithdrawals = (per: number) =>
     (per > 0 ? BOOSTS : []).flatMap(b =>
-        b.potions.flatMap(p =>
-            DOSES.toReversed().map(d => ({
-                item: `${p.name}(${d})`,
-                count: per,
+        b.potions.flatMap(p => {
+            const take = (dose: number, count: number) => ({
+                item: `${p.name}(${dose})`,
+                count,
                 upTo: true,
-                fillTo: { items: doseNames(b), count: per },
-            })),
-        ),
+                fillTo: { items: doseNames(b), count },
+            });
+            const partUsed = per > 1 ? DOSES.toReversed().slice(0, -1) : [];
+            return [...partUsed.map(d => take(d, 1)), ...DOSES.map(d => take(d, per))];
+        }),
     );
 
 /** The potions to drink a dose of now: held, with half the boost gone or none on, for a task that is not about to end. */

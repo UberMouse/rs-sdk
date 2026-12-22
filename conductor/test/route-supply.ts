@@ -414,8 +414,9 @@ export function walkRoute(
         const state = now().state;
         if (!def.needsUnless?.(now())) {
             for (const n of def.needs ?? []) for (const s of shortNeeds(state, [n])) gap(`needs ${s}`, [n]);
-            for (const n of def.bankNeeds ?? [])
-                for (const s of shortBankNeeds(state, new Map(), [n])) gap(`bankNeeds ${s}`, [n]);
+            // An optional one warns and the plan goes on, so no leg needs it.
+            for (const need of def.bankNeeds?.filter(n => !n.optional) ?? [])
+                for (const s of shortBankNeeds(state, new Map(), [need])) gap(`bankNeeds ${s}`, [need]);
         }
         for (const n of def.kit ?? []) if (!n.optional) for (const s of shortNeeds(state, [n])) gap(`kit ${s}`, [n]);
         const full = view({ levels: levelsOf(account), quests: account.quests, pack: FULL_PACK });

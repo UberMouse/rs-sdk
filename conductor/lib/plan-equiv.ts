@@ -639,6 +639,7 @@ export function planStructure(def: PlanDef): Map<string, string> {
     for (const k of ['description', 'needs', 'bankNeeds', 'kit', 'method', 'defaults', 'settle'] as const)
         out.set(`plan ${k}`, canon(def[k]));
     out.set('plan requires keys', canon(Object.keys(def.requires ?? {})));
+    out.set('plan alerts keys', canon(Object.keys(def.alerts ?? {})));
     for (const k of ['until', 'progress', 'needsUnless'] as const)
         out.set(`plan has ${k}`, canon(def[k] !== undefined));
     out.set('phase order', canon(def.phases.map(p => p.name)));
@@ -671,6 +672,11 @@ function evaluate(def: PlanDef, c: Case): Map<string, string> {
     for (const [k, pred] of Object.entries(def.requires ?? {}))
         out.set(
             `plan requires "${k}"`,
+            outcome(() => pred(v), true),
+        );
+    for (const [k, pred] of Object.entries(def.alerts ?? {}))
+        out.set(
+            `plan alert "${k}"`,
             outcome(() => pred(v), true),
         );
     if (def.until)
@@ -968,7 +974,15 @@ function searchCases(
 }
 
 /** The fields of a plan the runner reads outside its phases. */
-const PLAN_FIELDS = ['plan name', 'plan needs', 'plan bankNeeds', 'plan kit', 'plan method', 'plan has needsUnless'];
+const PLAN_FIELDS = [
+    'plan name',
+    'plan needs',
+    'plan bankNeeds',
+    'plan alerts keys',
+    'plan kit',
+    'plan method',
+    'plan has needsUnless',
+];
 
 /**
  * As `comparePlans`, for a plan whose phases were reordered, merged or re-expressed: only what the runner would do is

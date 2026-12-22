@@ -84,7 +84,7 @@ function build(
     const bankLast = run.bankSeen.counts();
     const warnings = [...run.warnings];
     const { teleportsLeftOut } = run;
-    if (teleportsLeftOut) warnings.push(`${teleportsLeftOut} teleports walked for want of runes`);
+    if (teleportsLeftOut) warnings.push(`${teleportsLeftOut} walks left a better teleport out for want of runes`);
     const stepRuns: Record<string, number> = {};
     for (const sum of runs.phases) if (sum.runs) stepRuns[sum.phase] = sum.runs;
     return {

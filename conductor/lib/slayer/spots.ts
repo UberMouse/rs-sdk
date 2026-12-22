@@ -91,6 +91,8 @@ export interface Via {
     met?: string[];
     /** The trip is still to make. */
     pending(v: PlanView): boolean;
+    /** Close enough to go on from: the `via` phase ends here, short of the tile. Its `pending` must be false there. */
+    near?(v: PlanView): boolean;
 }
 
 /** A ladder into a dungeon whose floor the walker's graph does not hold: the plan climbs it itself (`interact` walks to its foot) and fights inside. */
@@ -230,6 +232,8 @@ export const FALADOR_VIA: Via = {
     x: 3012,
     z: 3355,
     pending: v => v.z < 9000 && v.x > 3012 + 60,
+    // Falador Teleport lands at (2965,3378), west of the tile and on the way to Taverley.
+    near: v => v.within({ x: 2965, z: 3378, radius: 12, level: 0 }),
 };
 /** A tile on Karamja to walk to first, from the dock: the combat walk would take the whole way from Musa Point in one step. */
 const karamjaVia = (x: number, z: number, radius: number): Via => ({

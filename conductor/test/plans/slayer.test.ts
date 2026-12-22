@@ -20,6 +20,8 @@ import {
     SLAYER_SUPPLIES,
     TELEPORT_RUNES,
 } from '../../lib/slayer/rules';
+import { potionWithdrawals } from '../../lib/slayer/potions';
+import bankTask from '../../tasks/bank';
 import { skipVerdict } from '../../lib/slayer/yield';
 import { SLAYER_LOOT } from '../../lib/slayer/spots';
 import {
@@ -46,8 +48,8 @@ import {
 import type { TaskResult } from '../../lib/task';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import waitTask from '../../tasks/wait';
-import { simulatePlan } from '../simulate';
-import { consume, walking } from '../react';
+import { simulate, simulatePlan } from '../simulate';
+import { bankReact, consume, walking } from '../react';
 import { world } from '../world';
 import vannaka, { spec as vannakaSpec } from '../../plans/slayer-vannaka';
 import turael, { spec as turaelSpec } from '../../plans/slayer-turael';
@@ -1247,7 +1249,8 @@ describe('the Brimhaven Dungeon: fire giants, greater demons and bronze dragons'
                 const { withdraw } = paramsOf(chaeldar, view({ ...low, pack, bankItems: store })) as {
                     withdraw: { item: string; count: number }[];
                 };
-                const of = (item: string) => withdraw.find(w => w.item === item)?.count ?? 0;
+                // A potion is listed twice: once for the part-used vial, then to fill.
+                const of = (item: string) => Math.max(0, ...withdraw.filter(w => w.item === item).map(w => w.count));
                 return { fish: of('Shark'), strength: of('Super strength(3)'), attack: of('Super attack(3)') };
             };
             const kit = KEEP.filter(k => !/potion|Super|rune$|Coins|gem|staff|key/i.test(k));
@@ -2809,5 +2812,168 @@ describe('the supplies of a whole run', () => {
         expect(dry(goblinsWith({ bankItems: { 'Law rune': 0 }, pack: [['Law rune', 3]] }))).toBe(false);
         expect(dry(goblinsWith({ bankItems: { 'Law rune': 40 } }))).toBe(false);
         expect(dry(goblinsWith({}))).toBe(false);
+    });
+});
+
+/** The pack items a restock's potion withdrawals bring in from that bank. */
+const withdrawPotions = async (banked: Record<string, number>, per: number, held: string[] = []) => {
+    const contents = Object.entries(banked).map(([name, count], i) => ({ name, count, id: 100 + i }));
+    let pack = world()
+        .player({ at: { x: 3092, z: 3243 } })
+        .loc('Bank booth', 3091, 3243, { options: ['Bank'] });
+    for (const name of held) pack = pack.inv(name, 1, { id: 99 });
+    const react = bankReact(contents);
+    const r = await simulate(bankTask, {
+        params: { withdraw: potionWithdrawals(per), area: { x: 3092, z: 3243, radius: 3 } },
+        timeline: pack.series(1),
+        react,
+    });
+    expect(r.result.status).toBe('done');
+    return r.result.inventoryDelta;
+};
+
+describe('the potion withdrawals reach their doses', () => {
+    test('one part-used vial is used up and the rest are the fullest', async () => {
+        expect(await withdrawPotions({ 'Super attack(1)': 5, 'Super attack(4)': 5 }, 2)).toEqual({
+            'Super attack(1)': 1,
+            'Super attack(4)': 1,
+        });
+        expect(await withdrawPotions({ 'Super attack(3)': 1, 'Super attack(4)': 5, 'Super attack(2)': 4 }, 2)).toEqual({
+            'Super attack(2)': 1,
+            'Super attack(4)': 1,
+        });
+    });
+
+    test('with none part-used both are full, and with room for one it is the fullest', async () => {
+        expect(await withdrawPotions({ 'Super strength(4)': 5 }, 2)).toEqual({ 'Super strength(4)': 2 });
+        expect(await withdrawPotions({ 'Super strength(1)': 5, 'Super strength(4)': 5 }, 1)).toEqual({
+            'Super strength(4)': 1,
+        });
+    });
+
+    test('a vial already in the pack stands for the part-used one', async () => {
+        expect(await withdrawPotions({ 'Super attack(1)': 5, 'Super attack(4)': 5 }, 2, ['Super attack(2)'])).toEqual({
+            'Super attack(4)': 1,
+        });
+    });
+});
+
+describe('with one of the two boosts missing, the other is used', () => {
+    const at = {
+        task: 'hellhounds',
+        combat: 100,
+        fish: 20,
+        key: true,
+        at: [2859, 9845] as [number, number],
+        prayer: { points: 60, level: 80 },
+        boost: { Attack: 0, Strength: 0 },
+    };
+    const away = { ...at, at: [2946, 3368] as [number, number] };
+    test.each([
+        ['Super attack', 'Super strength'],
+        ['Super strength', 'Super attack'],
+    ])('only %s: it alone is drunk, and no trip is made for %s', (has, lacks) => {
+        const held = { ...at, pack: [`${has}(3)`] };
+        expect(paramsOf(chaeldar, view(held))).toEqual({ potions: [has] });
+        const stocked = view({ ...away, pack: [`${has}(3)`], bankItems: { [`${lacks}(4)`]: 0, [`${has}(4)`]: 5 } });
+        expect(chosen(chaeldar, stocked)).not.toBe('restock');
+    });
+
+    test('a restock takes what the bank has', () => {
+        const low = { ...away, fish: 0, bankFish: 90, bankItems: { 'Super attack(4)': 5 } };
+        const { withdraw } = paramsOf(chaeldar, view(low)) as { withdraw: { item: string; upTo: boolean }[] };
+        expect(withdraw.find(w => w.item === 'Super attack(4)')).toMatchObject({ upTo: true });
+    });
+
+    test('Super attack alone: one warning a run, for Super strength', async () => {
+        const stocked: [string, number][] = [
+            ...TELEPORT_RUNES.map(r => [r.item, r.block] as [string, number]),
+            ['Super attack(4)', 11],
+            [CLIMBING_BOOTS, 1],
+        ];
+        const plan = definePlan({
+            name: 'supplies',
+            description: 'a run with the slayer supplies as its bank needs',
+            bankNeeds: SLAYER_SUPPLIES,
+            until: v => v.runs('look') > 0,
+            phases: [planPhase(waitTask, { ticks: 1 }, { name: 'look', when: () => true })],
+        });
+        const r = await simulatePlan(plan, {
+            timeline: world()
+                .bank(stocked.map(([name, count], i) => ({ name, count, id: 100 + i })))
+                .series(1),
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.result.warnings).toEqual([
+            'short for the whole run: 11 Super strength vials (any dose) (held 0, bank 0)',
+        ]);
+    });
+
+    test('Super strength missing takes no slot from the fish', () => {
+        const low = { ...away, fish: 0, bankFish: 90 };
+        const kit = KEEP.filter(k => !/potion|Super|rune$|Coins|gem|staff|key/i.test(k));
+        const fishWith = (strength: number) => {
+            const bankItems = { 'Super attack(4)': 5, 'Super strength(4)': strength };
+            const { withdraw } = paramsOf(chaeldar, view({ ...low, pack: kit.slice(0, 6), bankItems })) as {
+                withdraw: { item: string; count: number }[];
+            };
+            return withdraw.find(w => w.item === 'Shark')!.count;
+        };
+        expect(fishWith(0)).toBe(fishWith(5) + 2);
+    });
+
+    test('the alerts say nothing of potions', () => {
+        expect(Object.keys(SLAYER_ALERTS).join()).not.toMatch(/super|potion/i);
+    });
+});
+
+const rerollNote = (o: Opts) => paramsOf(chaeldar, view({ combat: 126, coins: 70, bankCoins: 0, fish: 10, ...o })).note;
+
+describe('a task rerolled for want of coins says so', () => {
+    test('the entry fee, the fare or a piece of gear', () => {
+        const giants = { task: 'Fire Giants', at: [3000, 3208] as [number, number] };
+        expect(rerollNote(giants)).toBe('rerolled fire giants: no coins for the entry fee');
+        expect(rerollNote({ ...giants, coins: 0 })).toBe('rerolled fire giants: no coins for the boat fare');
+        expect(rerollNote({ task: 'Basilisks' })).toBe('rerolled basilisks: no coins for the Mirror shield');
+    });
+
+    test('a task rerolled for another reason does not', () => {
+        expect(rerollNote({ task: 'Steel Dragons' })).toBeUndefined();
+        expect(rerollNote({ task: 'Fire Giants', coins: 5000, counts: { 'lost:fire giants': 2 } })).toBeUndefined();
+    });
+});
+
+describe('the walk-in by Falador ends where the teleport lands', () => {
+    const hounds = { task: 'hellhounds', combat: 100, fish: 20, key: true };
+    const until = (at: [number, number]) => phaseOf(chaeldar, 'via').until!(view({ ...hounds, at }));
+    test('the via phase stops at the landing and is not chosen again; a walk from the east goes to its tile', () => {
+        expect(chosen(chaeldar, view({ ...hounds, at: [3201, 3172] }))).toBe('via');
+        expect(until([3201, 3172])).toBe(false);
+        expect(until([3100, 3360])).toBe(false);
+        expect(until([3012, 3355])).toBe(false);
+        expect(until([2965, 3378])).toBe(true);
+        expect(chosen(chaeldar, view({ ...hounds, at: [2965, 3378] }))).not.toBe('via');
+    });
+});
+
+const spellsAt = (name: string, o: Opts) =>
+    (phaseOf(chaeldar, name).params as (v: PlanView) => { at: { spells?: boolean } })(view(o)).at.spells;
+
+describe('the legs that may cast a teleport say so', () => {
+    const rich = { task: 'Fire Giants', combat: 100, bankFish: 40, bankCoins: 5000, fish: 12 };
+    const at = (xz: [number, number]) => ({ ...rich, prayer: { points: 80, level: 88 }, at: xz });
+    test('the altar, the sails and the barrier', () => {
+        expect(spellsAt('altar', at([2679, 3275]))).toBe(true);
+        expect(spellsAt('sail-in', at([2679, 3275]))).toBe(true);
+        expect(spellsAt('sail-home', at([2745, 3152]))).toBe(true);
+        expect(phaseOf(chaeldar, 'tower-barrier').params).toMatchObject({ at: { spells: true } });
+    });
+
+    test('the coin errands at the bank', () => {
+        const banshees = { task: 'Banshees', combat: 126, pip: true };
+        for (const name of ['gear-coins', 'gem-coins']) {
+            const params = phaseOf(chaeldar, name).params as (v: PlanView) => { spells?: boolean };
+            expect(params(view(name === 'gem-coins' ? { coins: 0 } : banshees)).spells, name).toBe(true);
+        }
     });
 });

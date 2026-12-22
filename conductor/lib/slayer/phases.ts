@@ -771,6 +771,8 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                     const s = r.spotOf(v);
                     return s?.via !== undefined && r.fightOn(s, v) && s.via.pending(v);
                 },
+                // A via that says it is close enough ends there: the walk to its tile would double back from a teleport.
+                until: v => r.spotOf(v)?.via?.near?.(v) === true,
                 maxFails: 3,
             },
         ),
@@ -875,7 +877,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             phase(
                 slayerMaster,
                 // A task skipped for its slow rate says so in the run's log (`[slayer-skip]`, lib/slayer/yield.ts).
-                v => ({ master: 'Turael' as const, reroll: true, note: r.skipNoteOf(v) }),
+                v => ({ master: 'Turael' as const, reroll: true, note: r.skipNoteOf(v) ?? r.coinNoteOf(v) }),
                 {
                     name: 'reroll',
                     when: r.rerollDue,
@@ -921,7 +923,13 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             shop,
             { npc: spec.master, at: shopAt, buy: [{ item: GEM_ITEM, count: 1, maxUnitPrice: GEM_MAX_PRICE }] },
             // Not gettable (no stock, a price change): the assignment is asked anyway, and a refusal fails it with its code.
-            { name: GEM_PHASE, when: r.gemDue, obtains: [GEM_ITEM], onFail: 'continue', maxFails: 2 },
+            {
+                name: GEM_PHASE,
+                when: r.gemDue,
+                obtains: [GEM_ITEM],
+                onFail: 'continue',
+                maxFails: 2,
+            },
         ),
         phase(
             slayerMaster,

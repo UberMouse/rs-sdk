@@ -144,7 +144,10 @@ export class PlanRun {
     loops = 0;
     /** What `PlanDef.alerts` and the optional `bankNeeds` have said, each once. */
     readonly warnings = new Set<string>();
-    /** Teleports the phases' walks left out for want of runes (`TaskResult.diagnostics`). */
+    /**
+     * The phases' walks that left a better teleport out for want of its runes (`TaskResult.diagnostics`): once a walk,
+     * which may have cast another teleport.
+     */
     teleportsLeftOut = 0;
     /** What phases' `counts` have named, and how often (`PlanView.count`). */
     readonly counted = new Map<string, number>();

@@ -198,14 +198,14 @@ describe('walkToSpotStep: spells', () => {
         .inv('Earth rune', 1)
         .inv('Law rune', 1);
 
-    const taskWith = (spells?: boolean) =>
+    const taskWith = (spells?: boolean, at: At = GOAL) =>
         defineTask({
             name: 'spell-walker',
             description: 'spells option test',
             params: z.object({}),
             silent: [walkToSpotSilentTicks(1)],
             steps: [
-                walkToSpotStep<object, object>(1, { at: () => GOAL, ...(spells === undefined ? {} : { spells }) }),
+                walkToSpotStep<object, object>(1, { at: () => at, ...(spells === undefined ? {} : { spells }) }),
                 { name: 'there', when: () => true, run: () => ({ done: 'at the spot' }) },
             ],
         });
@@ -214,6 +214,16 @@ describe('walkToSpotStep: spells', () => {
 
     test('with spells the walk casts the teleport it holds the runes for', async () => {
         const r = await run(true);
+        expect(r.result.status).toBe('done');
+        expect(r.sends).toContain('cast Lumbridge Teleport');
+    });
+
+    test("`at.spells` casts it too, without the step's option", async () => {
+        const r = await simulate(taskWith(undefined, { ...GOAL, spells: true }), {
+            params: {},
+            timeline: runes.series(1),
+            react: walking(cast),
+        });
         expect(r.result.status).toBe('done');
         expect(r.sends).toContain('cast Lumbridge Teleport');
     });

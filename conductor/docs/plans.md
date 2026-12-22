@@ -151,13 +151,18 @@ needsUnless?, bankNeeds?, kit?, method? })`. The plan's own `until(v)` ends the 
   known until a phase has opened it, so the plan checks it at the first selection after the bank has been seen open
   (its first bank phase), once, before any later phase is chosen: a short one ends the plan `failed` with
   `plan needs 1 Rune scimitar (held 0, bank 0)`. A plan that never opens the bank is never checked. `needsUnless` skips it
-  too. Where an item can be bought from default shop stock, add the errand phase instead of declaring a need; a phase that
+  too. An entry marked `optional: true` (what a whole run takes and a route should bank first: runes, potions) never ends
+  the plan: short, it is one `warning` event and result `warnings` entry, `short for the whole run: ...`, and the plan goes
+  on. Where an item can be bought from default shop stock, add the errand phase instead of declaring a need; a phase that
   gets or makes an item its params do not name says so with `obtains: ['Shears']` so `assumed-items` (plan-lint) is satisfied.
   A phase that takes an item only when it is there (armour worn if banked, one bow of several) says so with
   `optionalItems: ['Mithril platebody']`, and `assumed-items` asks for no declaration of it.
 - A gathering phase's `area` holds every tile of a spot it holds any of (`tools/lib/area-spots.ts`, run over every
   promoted plan by `test/area-spots.test.ts`); a spot left partly outside on purpose is named on the phase with why:
   `leftOut: [{ site: 'fishing-spot:draynor-fishing:0', reason: 'dark wizards attack at the northern tiles' }]`.
+- `alerts` (optional, `Record<string, Predicate>`) says something loudly without ending the plan (a supply run dry): the
+  first time a predicate holds, at a selection, its key is printed as `WARNING: ...`, emitted as a `warning` event and
+  listed in the result's `warnings`, once a run.
 - `kit` (optional, the same entries as `needs`) declares the tools and coins the plan's tasks refuse to start
   without: `[{ item: /^(bronze|iron|steel|black|mithril) axe$/i, label: 'axe' }, { item: 'Knife' }, { item: 'Coins', count: 200 }]`.
   Resolved at the start, before `needs` and the first phase: when one is held short of its count (pack plus worn)
