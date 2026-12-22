@@ -109,6 +109,48 @@ describe('waiting for health with no food, out of a fight', () => {
         expect(r.driver.commands.some(c => c.type === 'send' && c.action.type === 'closeModal')).toBe(true);
     });
 
+    test('a choice nobody will answer now is declined', async () => {
+        const r = await waits(alone.dialog({ options: ['Yes, ok.', 'No thanks.'] }));
+        expect(r.sends[0]).toBe('decline stray choice');
+    });
+
+    test('a box that will not close is named when the wait gives up', async () => {
+        const shown = Array.from({ length: 600 }, (_, i) =>
+            alone
+                .dialog(UNLOCK)
+                .tick(i + 1)
+                .build(),
+        );
+        const r = await runTask(
+            [fight],
+            [
+                world()
+                    .player({ at: { x: 2849, z: 9517 }, hp: 45, maxHp: 45 })
+                    .build(),
+                ...shown,
+            ],
+            { stuckAfterMs: 3_600_000, stepTimeoutMs: 3_600_000 },
+        );
+        expect(r.result.reason).toContain('not regenerating: no HP gained in 500 ticks; dialog still on the same page');
+    });
+
+    test('a run that keeps its dialog still clicks on from a level-up box to the unlock page', async () => {
+        const r = await runTask(
+            [fight],
+            [world().player({ at: { x: 2849, z: 9517 }, hp: 45, maxHp: 45 }), alone.dialog(LEVEL_UP), healed].map(
+                (w, i) => w.tick(i).build(),
+            ),
+            {
+                allow: ['dialog'],
+                react: action =>
+                    action.type === 'clickDialogOption'
+                        ? s => ({ ...s, dialog: alone.dialog(UNLOCK).build().dialog })
+                        : undefined,
+            },
+        );
+        expect(clicks(r.sends).length).toBeGreaterThanOrEqual(2);
+    });
+
     test('a task that drives its own dialogs keeps them, but not a level-up box', async () => {
         expect(clicks((await waits(alone.dialog(UNLOCK), ['dialog'])).sends)).toEqual([]);
         expect(clicks((await waits(alone.dialog(LEVEL_UP), ['dialog'])).sends)).toHaveLength(1);
@@ -167,6 +209,11 @@ describe('what stays on under the low-HP guard', () => {
         const sends = driver.commands.flatMap(c => (c.type === 'send' ? [c.action.reason] : []));
         expect(sends.slice(0, 3)).toEqual(['Protect from Melee flick off', 'Protect from Melee flick on', 'eat']);
     });
+});
+
+test('an urgent result keeps what is known of the tick rate before it is measured', async () => {
+    const r = await run([attacked(12)], { ...unmeasured, known: { tickEnd: true } });
+    expect(r.result).toMatchObject({ tickMsUnknown: true, tickEnd: true });
 });
 
 test('a failed run that is safe keeps its measured tick rate', async () => {

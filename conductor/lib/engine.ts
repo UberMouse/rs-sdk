@@ -611,7 +611,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
     // A task built without defineTask (a cast, JSON) bypasses the AllowableGuard type.
     // `allowGuards` counts too: it must not be a way round the refusal.
     const allowed: readonly string[] = [...(def.allow ?? []), ...(def.allowGuards?.(ctx.params) ?? [])];
-    Object.assign(ctx, { allowed });
+    ctx.allowed = allowed;
     const critical = GUARDS.filter(g => g.critical && allowed.includes(g.name)).map(g => g.name);
     if (critical.length)
         return refuse('error', 'bad-declaration', `task allows critical guard(s): ${critical.join(', ')}`);

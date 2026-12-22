@@ -62,6 +62,8 @@ export interface TaskContext<P = unknown, M extends object = UntypedMemory> {
     distanceTo(x: number, z: number): number;
     /** Where the bot stood at the start of the previous loop (the engine sets it); null without a player. */
     previousPos: { x: number; z: number } | null;
+    /** The guards the task turned off for this run (GuardRun.allowed; the engine sets it). */
+    allowed?: readonly string[];
     /** Where the walkTo op gets its routes (ActionContext); unset, the SDK's collision data. */
     readonly pathfinder?: Pathfinder;
     /** Where the walkTo op plans its way (ActionContext); unset, the world index's. */

@@ -185,9 +185,11 @@ defineTask({
   as built a task's own guard: `guards: [underAttackGuard]` on the task def, checked after the
   shared guards. Under an abort guard's handler only critical, higher-ranked and suspend guards
   stay on, so a task guard never cuts short the low-HP eat.
-  Low HP is `urgent`: no suspend guard runs under it (a level-up box must not delay the eat or the
-  give-up), it fires inside a suspend guard's handler, and a failed run that leaves the bot in danger
-  waits for no tick-rate measurement or screenshot before its result, as the epilogue follows it.
+  Low HP is `urgent`: no dialog or interface guard (`yieldsToUrgent`) runs under it (a level-up box
+  must not delay the eat or the give-up) while a prayer guard goes on, it fires inside a suspend
+  guard's handler, and a failed run that leaves the bot in danger waits for no tick-rate measurement
+  or screenshot before its result, as the epilogue follows it. With no food it closes boxes itself,
+  as none of them lets health regenerate.
 - Deleted: `waitUnlessThreatened`, `waitOrTimeout`, per-task combat-tick loops,
   `expectDialog`, `Date.now()` in tasks.
 
