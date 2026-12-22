@@ -108,6 +108,12 @@ if (drift > MAX_DRIFT) {
 `fishing` with `tick3: true` (a knife and a plain Logs in the pack): see
 [fletching.md](fletching.md#3-tick-gathering-the-knife-on-a-log-sets-the-skill-clock).
 
+- The permanent fire by the Lumbridge lure spots (3245,3246) stands in a house with a door at (3246,3244). Once the
+  door shuts behind a cook, every spot reads `reachable: false` and `fishing` waits its 280 s out; walk out first
+  (`plans/fly-85.ts`). [v 2026-12-23 c5tick local]
+- The server can end a fishing with the spot still there (c5rune stood 106 ticks idle at Catherby): `fishing` casts
+  again after 10 idle ticks. [v 2026-12-23 c5tick local]
+
 ## Whirlpools (random event)
 
 A server with random events on can turn a spot into a whirlpool (NPC ids 403-406) that keeps the name, options and
