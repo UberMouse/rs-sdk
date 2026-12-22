@@ -24,7 +24,6 @@ import {
     cont,
     dialogOpen,
     fight,
-    finished,
     floor,
     get,
     go,
@@ -33,12 +32,12 @@ import {
     inv,
     item,
     not,
-    one,
     op,
     open,
     posX,
     posZ,
     questSteps,
+    ran,
     raw,
     saidLine,
     stage,
@@ -118,6 +117,11 @@ const armed = all(
         v => v.state.inventory.some(i => i.name !== 'Coins' && !isTeleportRune(i.name)),
     ),
 );
+
+/** The bank has been looked in for the sword the Titan falls to, and it was not there. */
+const swordLost = all(toKing, napkin.some, excTotal.none, ran('gear').some);
+/** Short of the next fare, or of the sword's price and the fares after it. */
+const short = all(any(toCrone, toKing, toPercival, percivalSent), any(coins.lt(30), all(swordLost, coins.lt(620))));
 
 const ARTHUR = who('King Arthur', [2764, 3515, 3]);
 // Step off a ship's deck (level 1) by its gangplank.
@@ -205,12 +209,19 @@ export default questSteps(ID, {
     description:
         'Holy Grail to done: Arthur, Merlin, Entrana High Priest, Galahad napkin, Seers gear, Draynor Manor whistles, ships to Karamja, six heads, Black Knight Titan, Fisherman bell, Fisher King, Percival, restored realm grail, Arthur. Needs the lite client (reads the quest journal).',
     requires: {
-        'coins for the four fares (120+) unless the quest is far on': any(coins.ge(30), finished(ID), grail.some),
+        'coins for the four fares (120+) unless the quest is far on': any(
+            coins.ge(30),
+            // begun, `fares` takes them from the bank
+            begun(ID),
+            grail.some,
+        ),
         'a grail journal text the quest facts know': v => v.journalText(ID) === undefined || stagesSeen(v, ID) !== null,
     },
     // What the `gear` bank run withdraws before the Titan. No armour: Protect from Melee stops all his hits, and the
     // Iron Man's Defence is 1.
     bankNeeds: [{ item: 'Excalibur' }],
+    // Begun, a death may have taken the sword: `lady` gives it back.
+    needsUnless: begun(ID),
     fails: { max: 4 },
     // The quest tab, the story markers and the key items held; walking and fighting cycles do not count.
     flags: {
@@ -375,6 +386,15 @@ export default questSteps(ID, {
             { on: [3106, 3361, 2] },
         ),
 
+        // --- after a death: the coins and the sword are gone, the coins banked are not ---
+        bank('fares', undefined, { take: [upTo('Coins', 800)] }, [mainland, not(topManor), short, v => v.free > 0], {
+            max: 2,
+        }),
+        // She gives back an Excalibur that is neither held nor banked, for 500 coins.
+        talk('lady', who(/Lady of the Lake/, [2924, 3405, 3]), [swordLost, mainland, coins.ge(500)], {
+            ch: ['I seek the sword Excalibur'],
+        }),
+
         // --- gear from the Seers bank, then wear it ---
         wear('wear', ['Excalibur'], ['Excalibur', stageIn(ID, 'grail_spoken_crone', 'grail_given_whistle')], {
             max: 3,
@@ -382,7 +402,8 @@ export default questSteps(ID, {
         bank(
             'gear',
             { x: 2726, z: 3492, radius: 5 },
-            { take: [...one('Excalibur'), upTo('Swordfish', 10)] },
+            // up to: the sword a death took is not in the bank (`lady`)
+            { take: [upTo('Excalibur', 1), upTo('Swordfish', 10)] },
             [napkin.some, excTotal.none, mainland],
             { max: 3 },
         ),

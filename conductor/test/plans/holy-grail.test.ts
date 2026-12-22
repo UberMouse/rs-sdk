@@ -30,11 +30,12 @@ interface World {
     modal?: boolean;
     inCombat?: boolean;
     npcs?: { name: string; x: number; z: number }[];
+    ran?: string[];
     prayer?: number;
 }
 const view = (w: World): PlanView => {
     const { tab = 'started', text, age = 0, last, pack = {}, worn = [], at = [2757, 3500] } = w;
-    const { dialog = false, modal = false, inCombat = false, npcs = [], prayer = 43 } = w;
+    const { dialog = false, modal = false, inCombat = false, npcs = [], prayer = 43, ran = [] } = w;
     const count = (n: string | RegExp) =>
         Object.entries(pack)
             .filter(([k]) => (typeof n === 'string' ? k.toLowerCase() === n.toLowerCase() : n.test(k)))
@@ -48,7 +49,7 @@ const view = (w: World): PlanView => {
         journalText: () => text,
         journalAge: () => (text === undefined ? undefined : age),
         last: last ? { phase: last, status: 'done' } : undefined,
-        runs: () => 0,
+        runs: (p: string) => (ran.includes(p) ? 1 : 0),
         x: at[0],
         z: at[1],
         floor: at[2] ?? 0,
@@ -133,6 +134,17 @@ describe('holy-grail', () => {
         const fed = { Coins: 230, Swordfish: 10, ...napkin };
         expect(next({ ...geared, pack: fed })).toBe('whistle-door');
         expect(next({ ...geared, pack: { ...fed, 'Magic whistle': 2 } })).toBe('ship-karamja');
+    });
+    test('after a death in the realm: the fares, Galahad, and the Lady for the sword the bank has not got', () => {
+        const text = textAt('grail_spoken_crone');
+        const armour = { 'Mithril platebody': 1, 'Mithril platelegs': 1 };
+        expect(next({ text, pack: armour })).toBe('fares');
+        expect(next({ text, pack: { ...armour, Coins: 800 } })).toBe('galahad');
+        const napkin = { ...armour, 'Holy table napkin': 1 };
+        expect(next({ text, pack: { ...napkin, Coins: 800 } })).toBe('gear');
+        expect(next({ text, pack: { ...napkin, Coins: 800 }, ran: ['gear'] })).toBe('lady');
+        expect(next({ text, pack: { ...napkin, Coins: 230 }, ran: ['gear'] })).toBe('fares');
+        expect(next({ text, pack: { ...napkin, Coins: 300, Excalibur: 1 }, ran: ['gear'] })).toBe('wear');
     });
     test('after the Fisher King: the sacks; after Percival: the ship again', () => {
         const pack = { Coins: 290, 'Holy table napkin': 1, 'Magic whistle': 2 };
