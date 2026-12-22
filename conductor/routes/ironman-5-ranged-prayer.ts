@@ -95,7 +95,11 @@ export default defineRoute({
         {
             name: 'ghast-arrows',
             plan: 'ghast-arrows',
-            until: v => owned(v, 'Steel arrow') + v.worn('Steel arrow') >= GHAST_STEEL || v.level('Ranged') >= 50,
+            // not once the quest has begun: the stock plan banks the pack, the quest's items with it
+            until: v =>
+                natureBegun(v) ||
+                owned(v, 'Steel arrow') + v.worn('Steel arrow') >= GHAST_STEEL ||
+                v.level('Ranged') >= 50,
             // a short shelf: the Iron arrows of ranged-prep make up the rest
             enough: v => owned(v, 'Steel arrow') >= GHAST_STEEL * (2 / 3),
             maxTicks: 3_000,

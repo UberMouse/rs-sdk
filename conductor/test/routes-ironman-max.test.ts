@@ -2,7 +2,7 @@
 // spent what it gathered, and the parts' own errand plans pick their phases from what is held and banked.
 import { describe, expect, test } from 'bun:test';
 import { type LegSpec, predicateReadsBank, routeView } from '../lib/route';
-import type { PlanDef } from '../lib/plan';
+import type { PlanDef, PlanView } from '../lib/plan';
 import { loadRoute } from '../lib/run-cli';
 import { REPO_ROOT } from '../lib/env';
 import { MAX_XP, xpForLevel } from '../lib/xp';
@@ -238,6 +238,17 @@ test('Death Plateau starts with no more coins than it was written for: its dice 
     expect(prep.until(view(afterPart5()))).toBe(true);
     expect(prep.until(view(afterPart5().inv('Tuna', 2, { id: 361 })))).toBe(false);
     expect(prep.until(view(rich.quests({ death: 'started' })))).toBe(true);
+});
+
+/** A view at 400 Steel arrows and Ranged 40, Nature Spirit at `stage`. */
+const shortOfSteel = (stage: string) =>
+    ({ quest: () => stage, inv: () => 400, bank: () => 0, worn: () => 0, level: () => 40 }) as unknown as PlanView;
+
+describe('ghast arrows', () => {
+    test('a restart in Nature Spirit does not shop: the stock plan would bank the quest items', () => {
+        expect(specs.get('ghast-arrows')!.until(shortOfSteel('started'))).toBe(true);
+        expect(specs.get('ghast-arrows')!.until(shortOfSteel('none'))).toBe(false);
+    });
 });
 
 describe('guild runes', () => {
