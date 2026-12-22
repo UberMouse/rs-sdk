@@ -11,6 +11,7 @@ import { ALSO_GIVES, EATERS, waitsFor } from '../lib/route-needs';
 import { loadRoutePlans } from '../lib/run-cli';
 import { IRONMAN_COINS } from '../plans/knight-coins';
 import { OPENING_COINS } from '../plans/knight-coins-opening';
+import { STARTER_ARROWS } from '../plans/ranged-prep';
 import {
     AXE_COAL,
     GUILD_LAWS,
@@ -64,8 +65,13 @@ const MEASURED: { name: string; constant: number; used: number; run: string }[] 
     { name: 'Slayer Earth runes', constant: SLAYER_RUNES['Earth rune'], used: slayerUse(8), run: C5 },
     { name: 'Slayer Water runes', constant: SLAYER_RUNES['Water rune'], used: slayerUse(2), run: C5 },
     { name: 'Slayer Law runes', constant: SLAYER_LAWS, used: slayerUse(13), run: C5 },
-    // 500 bought for ranged-prep, 380 left after the ghasts
-    { name: 'Iron arrows a lot (ranged-prep)', constant: 150, used: 120, run: C5 },
+    // 65 the chickens cost c6fresh1, 62 and 15 the ghasts
+    {
+        name: 'Iron arrows (Hickton)',
+        constant: STARTER_ARROWS,
+        used: 127,
+        run: 'c6fresh1 and conductor4w8, 2026-12-22',
+    },
     { name: 'Yew longbows', constant: YEW_BOWS, used: 228, run: C5 },
 ];
 
@@ -133,7 +139,8 @@ const LEDGER: Record<string, { flow?: Flow; topUp?: Flow; run: string }> = {
         run: 'model: the store price curve',
     },
     // 600 Steel and 159 Mithril arrowtips measured at 18,300; the 759 Feathers at 6,360 with none banked, by the price curve
-    'fletch-arrows': { flow: { Coins: -25_000 }, run: 'c5quest2 2026-12-23' },
+    // and the Shortbow and 250 Iron arrows, 1,614 by the price curve
+    'fletch-arrows': { flow: { Coins: -26_700 }, run: 'c5quest2 2026-12-23' },
     // 768 coins a High Alch
     'yew-alch': {
         flow: { 'Bow string': -YEW_BOWS, 'Nature rune': -YEW_BOWS, Coins: YEW_BOWS * 768 },
@@ -142,8 +149,6 @@ const LEDGER: Record<string, { flow?: Flow; topUp?: Flow; run: string }> = {
     'knight-coins': { topUp: { Coins: IRONMAN_COINS }, run: 'its plan target' },
     'buy-dragon-dagger': { flow: { Coins: -MELEE_WEAPON.price }, run: C5 },
     'silver-bar': { flow: { Coins: -150 }, run: 'model: the shop price' },
-    // the Shortbow and 150 Iron arrows: c5time5 paid 5,028 with 433
-    'ranged-prep': { flow: { Coins: -1_800 }, run: C5 },
     'ranged-bow': { flow: { 'Bow string': -2 }, run: C5 },
     // 13,000 the hammer, the rest 64 sets, from Crafting 82
     'mortton-temple': { flow: { Coins: -31_671 }, run: 'conductor4w8 2026-12-22T21-34-28-728Z' },

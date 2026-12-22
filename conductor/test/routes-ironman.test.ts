@@ -256,7 +256,7 @@ async function met(route: string, name: string, w: World, banked: Record<string,
     );
     return specs.get(name)!.until(routeView(w.build(), new Map(Object.entries(banked))));
 }
-const PART5 = 'ironman-5-ranged-prayer';
+const PART4 = 'ironman-4-unlocks';
 const ID: Record<string, number> = {
     'Jail key': 1591,
     'Dusty key': 1590,
@@ -275,19 +275,19 @@ describe('a leg stays met once a later leg has spent its stock', () => {
     test('knight-coins: the sword money withdrawn, held beside what stays banked, or with the staff', async () => {
         const w = low();
         const short = { Coins: IRONMAN_COINS - 10_000 };
-        expect(await met(PART5, 'knight-coins', w, short)).toBe(false);
-        expect(await met(PART5, 'knight-coins', w.inv('Coins', 30_000), short)).toBe(true);
+        expect(await met(PART4, 'knight-coins', w, short)).toBe(false);
+        expect(await met(PART4, 'knight-coins', w.inv('Coins', 30_000), short)).toBe(true);
         // past the sturdy door, with the staff: the sword leg has begun
         const inZanaris = held(w.inv('Coins', 30_000), 'Dramen staff').player({ at: { x: 3240, z: 9560 } });
-        expect(await met(PART5, 'knight-coins', inZanaris)).toBe(true);
-        expect(await met(PART5, 'knight-coins', w.inv('Coins', 30_000))).toBe(false);
+        expect(await met(PART4, 'knight-coins', inZanaris)).toBe(true);
+        expect(await met(PART4, 'knight-coins', w.inv('Coins', 30_000))).toBe(false);
     });
 
     test('food-stock: 12 withdrawn after it, with the sword got', async () => {
         const short = { Swordfish: 188 };
-        expect(await met(PART5, 'food-stock', low(), short)).toBe(false);
-        expect(await met(PART5, 'food-stock', held(low(), 'Dragon dagger'), short)).toBe(true);
-        expect(await met(PART5, 'food-stock', low(), { Shark: 200 })).toBe(true);
+        expect(await met(PART4, 'food-stock', low(), short)).toBe(false);
+        expect(await met(PART4, 'food-stock', held(low(), 'Dragon dagger'), short)).toBe(true);
+        expect(await met(PART4, 'food-stock', low(), { Shark: 200 })).toBe(true);
     });
 
     test('fly-85: its fish eaten and its logs burnt by the harpoon legs', async () => {

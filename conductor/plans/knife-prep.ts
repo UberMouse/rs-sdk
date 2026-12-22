@@ -4,6 +4,10 @@ import { definePlan, type PlanView } from '@conductor/lib/plan';
 import { bankAt, buy, one, upTo } from '@conductor/plans/lib/phases';
 
 const AXES = ['Bronze axe', 'Iron axe', 'Steel axe', 'Black axe', 'Mithril axe', 'Adamant axe', 'Rune axe'];
+/** What it fetches: a plan before it that banks the pack keeps these. */
+export const TREE_KIT = ['Knife', ...AXES];
+/** The bank stop's entries for a Knife and one axe, the one held if any. */
+export const takeTreeKit = [upTo('Knife', 1), ...AXES.map(a => ({ ...upTo(a, 1), fillTo: { items: AXES, count: 1 } }))];
 const axes = (v: PlanView) => AXES.reduce((n, a) => n + v.inv(a) + v.worn(a), 0);
 const axesBanked = (v: PlanView) => AXES.reduce((n, a) => n + (v.bank(a) ?? 0), 0);
 /** A Knife, and an axe when one is banked: without one the quest fetches it itself. */
@@ -20,11 +24,7 @@ export default definePlan({
             'fetch',
             undefined,
             {
-                take: [
-                    upTo('Coins', 20),
-                    upTo('Knife', 1),
-                    ...AXES.map(a => ({ ...upTo(a, 1), fillTo: { items: AXES, count: 1 } })),
-                ],
+                take: [upTo('Coins', 20), ...takeTreeKit],
             },
             v => v.runs('fetch') === 0,
             { optionalItems: ['Coins', 'Knife', ...AXES] },

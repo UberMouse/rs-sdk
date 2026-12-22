@@ -120,10 +120,24 @@ describe('what is still needed', () => {
 const herblorePrep = (name: string) => legNamed('herblore-99').prep!.find(p => p.name === name)!;
 const standing = (x: number, z: number) => view(afterPart5().player({ at: { x, z } }));
 
-test("the bow leg leaves Zanaris, where Lost City ends, before its walk to Seers' Village", () => {
-    const [first] = legNamed('ranged-bow').prep!;
-    expect(first!.until(standing(3220, 9592))).toBe(false);
-    expect(first!.until(standing(3202, 3173))).toBe(true);
+test('Zanaris is entered once: the bow and the bar before Lost City, the dagger from where it ends', () => {
+    const names = def.legs.map(l => l.name);
+    const from = names.indexOf('yew-alch');
+    expect(names.slice(from, from + 9)).toEqual([
+        'yew-alch',
+        'ranged-bow',
+        'knight-coins',
+        'silver-bar',
+        'food-stock',
+        'lost-city',
+        'buy-dragon-dagger',
+        'ranged-prep',
+        'ghast-arrows',
+    ]);
+    const [leave] = legNamed('ranged-prep').prep!;
+    const inZanaris = at(afterPart5(), 'Ranged', 1).player({ at: { x: 3222, z: 9588 } });
+    expect(leave!.until(view(inZanaris))).toBe(false);
+    expect(leave!.until(standing(3202, 3173))).toBe(true);
 });
 
 /** Whether buy-pickaxe's prep `n` has nothing to do at (x, z). */

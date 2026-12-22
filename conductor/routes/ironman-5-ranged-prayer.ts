@@ -1,14 +1,11 @@
-// Fresh Iron Man, part 5 (speedrun-route.md legs 29-36): a Magic shortbow, coins, food, the Dragon dagger, Nature
-// Spirit, Crafting 99 on the temple of Mort'ton (Entrana glass is its fallback) and Ranged 99 on the ghasts (Prayer 89
-// with them; the rest comes after Slayer, part 8). The yews of part 4 made
-// most of the coins; knights make up the rest. maxTicks about 1.5-2x the measured or estimated figure.
-import { bankHp, FOODS } from '@conductor/lib/food';
-import { DRAGON_WEAPON, dragonWeapon, takeDragonWeapon } from '@conductor/lib/melee-weapon';
+// Fresh Iron Man, part 5 (speedrun-route.md legs 33-36): Ranged 40, Nature Spirit, Crafting 99 on the temple of Mort'ton (Entrana glass is its fallback) and Ranged 99 on the ghasts (Prayer 89
+// with them; the rest comes after Slayer, part 8). It starts in Zanaris, with part 4's
+// Dragon dagger, bow and coins. maxTicks about 1.5-2x the measured or estimated figure.
+import { DRAGON_WEAPON, takeDragonWeapon } from '@conductor/lib/melee-weapon';
 import type { PlanView } from '@conductor/lib/plan';
 import { defineRoute } from '@conductor/lib/route';
-import { BUCKET_STOCK, bucketsOwned, MELEE_WEAPON, IRONMAN_HP, owned } from '@conductor/plans/lib/ironman';
+import { BUCKET_STOCK, bucketsOwned, owned } from '@conductor/plans/lib/ironman';
 import { ghastArrowsOwned } from '@conductor/plans/ghast-arrows';
-import { IRONMAN_COINS } from '@conductor/plans/knight-coins';
 import { ironmanGlassDone } from '@conductor/plans/entrana-glass-ironman';
 import { MORTTON_COINS, morttonDeadEnd } from '@conductor/plans/mortton-temple';
 import { diaryRead } from '@conductor/plans/serum-diary';
@@ -19,14 +16,12 @@ import travel from '@conductor/tasks/travel';
 
 const onEntrana = (v: PlanView) => inEntranaBounds(v.x, v.z);
 const bankOf = (v: PlanView, item: string) => v.bank(item) ?? 0;
-const haveWeapon = (v: PlanView) => dragonWeapon(v) !== undefined;
-// `held` skips an unstrung bow, which shares the strung one's name.
-const strungMagicBow = (v: PlanView) => v.held(/^magic shortbow$/i) > 0;
 
 /** The sickle mould's 10 and room to spare, which the kit may be short of. */
 const MOULD_COINS = 100;
 const natureBegun = (v: PlanView) => v.quest('druidspirit') !== 'none';
-const sickleGot = (v: PlanView) => natureBegun(v) || owned(v, 'Silver sickle') + owned(v, 'Silver sickle(b)') > 0;
+export const sickleGot = (v: PlanView) =>
+    natureBegun(v) || owned(v, 'Silver sickle') + owned(v, 'Silver sickle(b)') > 0;
 /** The bar, or the sickle made of it, in the pack: the quest's plan asks for one of the two there. */
 const sickleKit = (v: PlanView) => v.inv('Silver bar') > 0 || v.inv('Silver sickle') > 0;
 
@@ -34,82 +29,11 @@ export default defineRoute({
     name: 'ironman-5-ranged-prayer',
     legs: [
         {
-            name: 'ranged-bow',
-            plan: 'ranged-bow',
-            // an unstrung Magic shortbow may be held already: fetch a Bow string so cut-and-string can finish it
-            prep: [
-                {
-                    // Lost City ends in Zanaris: its ladder asks the Dramen staff worn, as the quest leaves it
-                    name: 'leave-zanaris',
-                    task: travel,
-                    params: { to: { x: 3202, z: 3173, level: 0 }, tolerance: 3 },
-                    until: v => v.z < 9000,
-                    maxTicks: 500,
-                },
-                {
-                    name: 'bow-string',
-                    task: bank,
-                    params: {
-                        // a Camelot Teleport saves about 330 ticks of the walk from there
-                        spells: true,
-                        area: { x: 2726, z: 3495, radius: 3 },
-                        depositAllExcept: [
-                            'Dusty key',
-                            'Coins',
-                            ...FOODS,
-                            'Magic shortbow',
-                            'Shortbow',
-                            'Iron arrow',
-                            'Steel arrow',
-                        ],
-                        withdraw: [{ item: 'Bow string', count: 2, upTo: true }],
-                    },
-                    until: v => v.inv('Bow string') > 0 || strungMagicBow(v),
-                    maxTicks: 1_500,
-                },
-            ],
-            // banked by the legs after this one, which keep no bow: a restart there makes no second one
-            until: v => v.level('Ranged') >= 99 || strungMagicBow(v) || bankOf(v, 'Magic shortbow') > 0,
-            maxTicks: 4_000, // est 1,500
-        },
-        {
-            name: 'knight-coins',
-            plan: 'knight-coins',
-            // coins held and banked both count; the weapon's price held with the Dramen staff past Zanaris's sturdy door (z > 9000)
-            // shows the sword buy has begun
-            until: v =>
-                bankOf(v, 'Coins') + v.inv('Coins') >= IRONMAN_COINS ||
-                (v.z > 9_000 && v.inv('Coins') >= MELEE_WEAPON.price && v.held('Dramen staff') > 0) ||
-                haveWeapon(v),
-            maxTicks: 10_000, // met when the yews made their 183k; 11.5 coins a tick for what they left short
-        },
-        // Nature Spirit's sickle: a bought bar, so no mining or smelting. The quest's plan makes the sickle of it at Al
-        // Kharid.
-        {
-            name: 'silver-bar',
-            plan: 'silver-bar',
-            until: v => sickleGot(v) || owned(v, 'Silver bar') > 0,
-            maxTicks: 4_000, // the shelf's one bar is back in 1,000
-        },
-        {
-            name: 'food-stock',
-            plan: 'food-stock',
-            // eaten from here on: the Dragon dagger, the Dusty key or Ranged 40 show the later legs began
-            until: v => bankHp(v) >= IRONMAN_HP || haveWeapon(v) || v.level('Ranged') >= 40,
-            maxTicks: 6_000, // about 30 ticks a fish caught, under 5 a fish only cooked
-        },
-        {
-            name: 'buy-dragon-dagger',
-            plan: 'buy-dragon-dagger',
-            until: haveWeapon,
-            maxTicks: 4_000, // est 1,500
-        },
-        {
             name: 'ranged-prep',
             plan: 'ranged-prep',
             prep: [
                 {
-                    name: 'leave-taverley',
+                    name: 'leave-zanaris',
                     task: travel,
                     params: { to: { x: 3222, z: 3218, level: 0 }, tolerance: 6 },
                     until: v => v.z < 9000 || v.level('Ranged') >= 40,
@@ -119,7 +43,7 @@ export default defineRoute({
             until: v => v.level('Ranged') >= 40,
             maxTicks: 3_000, // est 995
         },
-        // fletch-arrows (part 4) made the Steel and ranged-prep leaves some of its Iron: Lowe's, on the way to the barrier, for
+        // fletch-arrows (part 4) made the Steel and bought the Iron for ranged-prep and this: Lowe's, on the way to the barrier, for
         // what they left short. Before Nature Spirit, whose prep banks the coins.
         {
             name: 'ghast-arrows',

@@ -1,18 +1,28 @@
 // Fresh Iron Man, part 4 (speedrun-route.md legs 7 and 20-28): Firemaking and Woodcutting 99,
-// the unlock quests, and Fletching 99 and the route's coins on alched
-// yews. Each leg's ticks are from the route doc; maxTicks is about twice that.
+// the unlock quests, Fletching 99 and the route's coins on alched
+// yews, a Magic shortbow, Nature Spirit's Silver bar and the Dragon dagger. Each leg's ticks are from the route doc; maxTicks is about twice that.
 import { OPENING_COINS } from '@conductor/plans/knight-coins-opening';
 import { isTeleportRune, TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { begun } from '@conductor/plans/lib/view';
 import { scimitarPreps } from '@conductor/plans/lib/scimitar';
-import { owned, YEW_BOWS } from '@conductor/plans/lib/ironman';
+import { IRONMAN_HP, MELEE_WEAPON, owned, YEW_BOWS } from '@conductor/plans/lib/ironman';
 import { inWorkshop } from '@conductor/plans/elemental-workshop';
 import { ewPrepDone } from '@conductor/plans/ew-prep';
-import { treeKitHeld } from '@conductor/plans/knife-prep';
+import { takeTreeKit, TREE_KIT, treeKitHeld } from '@conductor/plans/knife-prep';
+import { IRONMAN_COINS } from '@conductor/plans/knight-coins';
 import { yewsDone } from '@conductor/plans/yew-alch';
 import { axeOwned, naturesBought, lawsBought } from '@conductor/plans/yew-kit';
 import bank from '@conductor/tasks/bank';
+import { bankHp, FOODS } from '@conductor/lib/food';
+import { dragonWeapon } from '@conductor/lib/melee-weapon';
+import type { PlanView } from '@conductor/lib/plan';
 import { defineRoute } from '@conductor/lib/route';
+import { sickleGot } from '@conductor/routes/ironman-5-ranged-prayer';
+
+const bankOf = (v: PlanView, item: string) => v.bank(item) ?? 0;
+const haveWeapon = (v: PlanView) => dragonWeapon(v) !== undefined;
+// `held` skips an unstrung bow, which shares the strung one's name.
+const strungMagicBow = (v: PlanView) => v.held(/^magic shortbow$/i) > 0;
 
 /** What knights-sword's clear-pack leaves in the pack: the kit, and whatever ks-prep has made so far (it withdraws none). */
 const KS_KEPT = [
@@ -181,6 +191,69 @@ export default defineRoute({
             until: v => yewsDone(v, 99, YEW_BOWS) && v.level('Woodcutting') >= 99,
             maxTicks: 45_000,
         },
+        // The yews end at the Seers bank, and the Magic trees stand by it: the bow and the bar come before Lost City, so that
+        // the bot goes to Zanaris once.
+        {
+            name: 'ranged-bow',
+            plan: 'ranged-bow',
+            // an unstrung Magic shortbow may be held already: fetch a Bow string so cut-and-string can finish it
+            prep: [
+                {
+                    name: 'bow-string',
+                    task: bank,
+                    params: {
+                        area: { x: 2726, z: 3495, radius: 3 },
+                        depositAllExcept: [
+                            'Dusty key',
+                            // the bow's tools, which Lost City's leprechaun tree and branch take next
+                            ...TREE_KIT,
+                            ...FOODS,
+                            'Magic shortbow',
+                            'Shortbow',
+                            'Iron arrow',
+                            'Steel arrow',
+                        ],
+                        withdraw: [
+                            { item: 'Bow string', count: 2, upTo: true },
+                            ...takeTreeKit,
+                            // the Silver bar's
+                            { item: 'Coins', count: 1_000, upTo: true },
+                        ],
+                    },
+                    until: v => v.inv('Bow string') > 0 || strungMagicBow(v),
+                    maxTicks: 1_500,
+                },
+            ],
+            // banked by the legs after this one, which keep no bow: a restart there makes no second one
+            until: v => v.level('Ranged') >= 99 || strungMagicBow(v) || bankOf(v, 'Magic shortbow') > 0,
+            maxTicks: 4_000, // est 1,500
+        },
+        {
+            name: 'knight-coins',
+            plan: 'knight-coins',
+            // coins held and banked both count; the weapon's price held with the Dramen staff past Zanaris's sturdy door (z > 9000)
+            // shows the sword buy has begun
+            until: v =>
+                bankOf(v, 'Coins') + v.inv('Coins') >= IRONMAN_COINS ||
+                (v.z > 9_000 && v.inv('Coins') >= MELEE_WEAPON.price && v.held('Dramen staff') > 0) ||
+                haveWeapon(v),
+            maxTicks: 10_000, // met when the yews made their 183k; 11.5 coins a tick for what they left short
+        },
+        // Nature Spirit's sickle: a bought bar, so no mining or smelting. The quest's plan makes the sickle of it at Al
+        // Kharid.
+        {
+            name: 'silver-bar',
+            plan: 'silver-bar',
+            until: v => sickleGot(v) || owned(v, 'Silver bar') > 0,
+            maxTicks: 4_000, // the shelf's one bar is back in 1,000
+        },
+        {
+            name: 'food-stock',
+            plan: 'food-stock',
+            // eaten from here on: the Dragon dagger, the Dusty key or Ranged 40 show the later legs began
+            until: v => bankHp(v) >= IRONMAN_HP || haveWeapon(v) || v.level('Ranged') >= 40,
+            maxTicks: 6_000, // about 30 ticks a fish caught, under 5 a fish only cooked
+        },
         {
             name: 'lost-city',
             plan: 'lost-city',
@@ -194,6 +267,13 @@ export default defineRoute({
             ],
             until: v => v.questDone('zanaris'),
             maxTicks: 6000,
+        },
+        // Lost City ends in Zanaris: its bank has the dagger's coins and Diamond, so neither goes through the quest.
+        {
+            name: 'buy-dragon-dagger',
+            plan: 'buy-dragon-dagger',
+            until: haveWeapon,
+            maxTicks: 4_000, // est 150
         },
     ],
 });
