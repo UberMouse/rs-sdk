@@ -96,34 +96,41 @@ export function outsideTarget(state: BotWorldState, p: CombatParams): Sighting |
 }
 
 /**
- * The in-limit target: first a matching NPC that is already fighting the bot (the server refuses an attack on
- * any other NPC while one is on the bot, "I'm already under attack!", and the bot would repeat it until the
- * attacker died to its auto-retaliate), else the nearest free one, or else a free matching NPC that is too strong.
+ * The target that is already attacking the bot, which the server's single combat makes the only one it lets the bot
+ * attack ("I'm already under attack!"): the nearest one facing a player, however far, as a ranged attacker stands off
+ * and a melee one is left behind while the bot walks.
  */
-export function pickTarget(state: BotWorldState, p: CombatParams) {
-    const limit = levelLimit(state, p);
-    // `attackers` cannot tell the bot's attacker from an NPC fighting another player; a recent hit on the bot can,
-    // and so can having no listed player (Elvarg faces the bot long before its first hit; a player the client does
-    // not list cannot be seen, so this is a heuristic). Whatever the hit, an NPC facing a listed player, or one a
-    // listed player targets, is that player's fight.
-    const mine = recentlyHit(state) || state.nearbyPlayers.length === 0;
-    const othersFight = (n: BotWorldState['nearbyNpcs'][number]) =>
+export function attackingTarget(state: BotWorldState, p: CombatParams): NearbyNpc | undefined {
+    // Facing a player does not say which player; a recent hit on the bot can, and so can having no listed player
+    // (Elvarg faces the bot long before its first hit; a player the client does not list cannot be seen, so this is a
+    // heuristic). Whatever the hit, an NPC facing a listed player, or one a listed player targets, is that player's fight.
+    if (!recentlyHit(state) && state.nearbyPlayers.length > 0) return undefined;
+    const othersFight = (n: NearbyNpc) =>
         state.nearbyPlayers.some(
             pl =>
                 n.targetIndex - PLAYER_TARGET_OFFSET === pl.index ||
                 (pl.combatTargetType === 'npc' && pl.combatTargetIndex === n.index),
         );
-    // The Wilderness druids cast from up to 8 tiles (attackrange 8), so an attacker may stand beyond ATTACKER_REACH; the
-    // server still refuses any other target ("I'm already under attack!").
-    const facing = p.wilderness ? [...facingPlayer(state)].sort((a, b) => a.distance - b.distance) : attackers(state);
-    const attacker = (mine ? facing : []).find(
+    const limit = levelLimit(state, p);
+    const facing = [...facingPlayer(state)].sort((a, b) => a.distance - b.distance);
+    return facing.find(
         n =>
+            !npcDead(n) &&
             !othersFight(n) &&
             (p.fightBack || matches(n, p)) &&
             n.reachable !== false &&
             n.combatLevel <= limit &&
             n.options.some(o => ATTACK_OPTION.test(o)),
     );
+}
+
+/**
+ * The in-limit target: first the one already attacking the bot (`attackingTarget`), else the nearest free one, or else
+ * a free matching NPC that is too strong.
+ */
+export function pickTarget(state: BotWorldState, p: CombatParams) {
+    const limit = levelLimit(state, p);
+    const attacker = attackingTarget(state, p);
     if (attacker) return { target: attacker, tooStrong: undefined, limit };
     const candidates = p.onlyAttackers ? [] : state.nearbyNpcs.filter(n => freeTarget(n, p) && inRange(state, p, n));
     const target = candidates.filter(n => n.combatLevel <= limit).sort((a, b) => a.distance - b.distance)[0];

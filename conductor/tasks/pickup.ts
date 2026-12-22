@@ -438,7 +438,7 @@ export default defineTask({
                         return;
                     }
                 }
-                const picked = yield* withRetake(ctx.params, item, pickup(ctx, item));
+                const picked = yield* withRetake(ctx.params, item, ctx.state(), pickup(ctx, item));
                 const fails = ctx.streak('pickupFails');
                 if (picked.ok) {
                     fails.reset();

@@ -472,7 +472,7 @@ export const Params = z
                 'Prayers to hold on for the fight, by whole name, case-insensitive, not a regex (e.g. ["Protect from ' +
                     'Melee"]); prayers that switch each other off cannot be named together. Turned on once a target is ' +
                     'picked (before the attack); those this run turned on go off when it ends. The run fails when the ' +
-                    'prayer points run out.',
+                    'prayer points run out, unless a prayer potion is held or the unprotected fight is safe (`out-of-prayer`).',
             ),
         flick: z
             .enum(FLICK_PRAYERS)

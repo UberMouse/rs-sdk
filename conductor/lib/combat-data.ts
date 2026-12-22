@@ -9,6 +9,8 @@ import { readDbrows } from '../../wiki/world/sources/dbrows';
 import { readWieldRequirements, type WieldRequirement } from '../../wiki/world/sources/levelrequire';
 import { blocks, readScripts } from '../../wiki/world/sources/triggers';
 import type { Skill } from '../../wiki/world/model/server';
+import { maxHit } from '../../wiki/world/model/combat';
+import { readFoods } from '../../wiki/world/model/items';
 
 export type Slot =
     | 'head'
@@ -271,7 +273,7 @@ function signalsOf(
 
 const ORDER: HitStyle[] = ['melee', 'ranged', 'magic'];
 
-let npcs: Map<string, { configs: { trigger: string[]; level: number }[] }> | undefined;
+let npcs: Map<string, { configs: { trigger: string[]; level: number; meleeMax: number }[] }> | undefined;
 
 function loadNpcs() {
     npcs = new Map();
@@ -283,6 +285,8 @@ function loadNpcs() {
         entry.configs.push({
             trigger: [config, ...(c.category?.[0] ? [`_${c.category[0]}`] : [])],
             level: Number(c.vislevel?.[0]) || 0,
+            // `npc_melee_maxhit` (npc_combat_melee.rs2): the strength level plus 9, with the npc's `strengthbonus`.
+            meleeMax: maxHit((Number(c.strength?.[0]) || 1) + 9, Number(paramValue(c, 'strengthbonus')) || 0),
         });
         npcs.set(key, entry);
     }
@@ -332,4 +336,27 @@ export function npcAttack(name: string): NpcAttack {
         level: lowestLevel(entry.configs),
         known: true,
     };
+}
+
+/** The hardest melee hit of any NPC of the display name, or undefined when it has no config or hits another way. */
+export function npcMaxHit(name: string): number | undefined {
+    const how = npcAttack(name);
+    if (!how.known || how.unprotectable || how.styles.some(style => style !== 'melee')) return undefined;
+    return Math.max(...npcs!.get(name.trim().toLowerCase())!.configs.map(c => c.meleeMax));
+}
+
+let heals: Map<string, number> | undefined;
+
+/** The hitpoints one of the food of that display name heals (consume_normal.dbrow), 0 for an item with no such row. */
+export function foodHeal(name: string): number {
+    if (!heals) {
+        const byObj = readFoods(readDbrows());
+        heals = new Map();
+        for (const [obj, c] of readConfigs('obj')) {
+            const heal = byObj.get(obj);
+            const shown = c.name?.[0]?.toLowerCase();
+            if (heal !== undefined && shown && !heals.has(shown)) heals.set(shown, heal);
+        }
+    }
+    return heals.get(name.toLowerCase()) ?? 0;
 }

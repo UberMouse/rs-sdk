@@ -2226,6 +2226,10 @@ describe('combat: prayer flick', () => {
     });
 });
 
+/** A kill with the prayer points running out under it at tick 8. */
+const drained = (w: World) =>
+    kill(w, 30, 20).map((s, i) => prayerTab(s, { active: i < 8 ? [MELEE] : [], points: i < 8 ? 3 : 0 }));
+
 describe('combat: prayers', () => {
     const params = { ...PARAMS, prayers: ['Protect from Melee'] };
 
@@ -2386,13 +2390,44 @@ describe('combat: prayers', () => {
         const timeline = w.map((s, i) => prayerTab(s, { active: i < 8 ? [MELEE] : [], points: i < 8 ? 3 : 0 }));
         const r = await simulate(combat, { params, timeline, react: prayerReact });
         expect(r.result.status).toBe('failed');
-        expect(r.result.reason).toBe('out-of-prayer: out of prayer points');
+        expect(r.result.reason).toBe('prayer-on: out of prayer points');
+        expect(r.result.code).toBe('out-of-prayer');
     });
 
-    test('a failing toggle fails the run after three tries', async () => {
+    /** Food enough to fight the Chicken unprotected: a full HP bar of heals. */
+    const fed = coop.inv('Shark', 3, { id: 385 });
+
+    test('out of points with the unprotected hits survivable, the fight goes on and the RESULT warns', async () => {
         const r = await simulate(combat, {
-            params,
-            timeline: tab(coop.series(1)),
+            params: { ...params, food: ['Shark'] },
+            timeline: drained(fed),
+            react: prayerReact,
+            stops: xp(25),
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.result.warnings?.join()).toContain('noPrayer');
+    });
+
+    test('out of points with a prayer potion held, it is drunk', async () => {
+        const w = coop.skill('Prayer', 43).inv('Prayer potion(2)', 1, { id: 141 });
+        const timeline = drained(w).map((s, i) => ({
+            ...s,
+            skills: s.skills.map(k => (k.name === 'Prayer' && i >= 8 ? { ...k, level: 0 } : k)),
+        }));
+        const r = await simulate(combat, { params, timeline, react: prayerReact, stops: xp(25) });
+        expect(r.sends.some(a => a.includes('Prayer potion'))).toBe(true);
+    });
+
+    test('a toggle that does not take fails at once when the fight is not safe without it', async () => {
+        const r = await simulate(combat, { params, timeline: tab(coop.series(1)) });
+        expect(r.result.code).toBe('out-of-prayer');
+        expect(r.sends).toEqual(['Protect from Melee on']);
+    });
+
+    test('a failing toggle fails the run after three tries where the fight is safe', async () => {
+        const r = await simulate(combat, {
+            params: { ...params, food: ['Shark'] },
+            timeline: tab(coop.inv('Shark', 3, { id: 385 }).series(1)),
         });
         expect(r.result.status).toBe('failed');
         expect(r.result.reason).toMatch(

@@ -85,6 +85,7 @@ import {
     unlootable,
     wantedGroundItems,
 } from './combat/loot';
+import { prayerChoice, safeUnprotected } from './combat/choices';
 import {
     fighting,
     finishDue,
@@ -105,7 +106,6 @@ import {
     keptDialog,
     killsSoFar,
     noteEngaged,
-    prayersOff,
     refuseSpell,
     returnToArea,
     setFightTarget,
@@ -166,7 +166,7 @@ function* takeLoot(ctx: Ctx, item: GroundItem): Op<Outcome> {
     // only a successful pickup clears it.
     const lootFails = ctx.counter('lootFails');
     settleKill(ctx);
-    const r = yield* withRetake(ctx.params, item, pickup(ctx, item));
+    const r = yield* withRetake(ctx.params, item, ctx.state(), pickup(ctx, item));
     if (r.ok) {
         m.lootPicked++;
         lootFails.reset();
@@ -237,6 +237,8 @@ export default defineTask({
             'With `finisher`, the target is at finishing HP and the finisher item is no longer carried (failed).',
         [NOTHING_REACHED]:
             'No free reachable target stood in the area for the whole run, and nothing was attacked or killed (failed).',
+        'out-of-prayer':
+            'The prayer points are spent (or the protection click does not take), no prayer potion is held and the unprotected hits are not survivable (failed).',
         'loot-failing': `${LOOT_FAIL_LIMIT} pickups in a row failed and none has succeeded since the run began or the last give-up (failed).`,
         'pack-full-loot':
             'Wanted loot lies in reach, the pack has no room for it and `lootMakeRoom` cannot make any (failed).',
@@ -255,6 +257,8 @@ export default defineTask({
         const { kills, lootPicked, fullPackTicks } = ctx.memory;
         const area = areaWatchReport(ctx.memory.areaWatch, ctx.params.area);
         const warnings = [...area.warnings];
+        if (ctx.params.prayers.length > 0 && ctx.state().prayers.prayerPoints <= 0)
+            warnings.push('noPrayer: the prayer points are spent and the run has no protection; restock or recharge');
         if (ctx.params.flick !== undefined && ctx.params.prayers.length >= 3)
             warnings.push(
                 `flick: ${ctx.params.prayers.length} prayers are flicked together; a flick is 2 clicks per prayer and the server takes 5 a tick, so the third comes back a tick late and the re-attack that follows the clicks (7 packets) lands a tick late too, which loses the swing it saves (name at most 2: the protection plus Ultimate Strength)`,
@@ -560,22 +564,26 @@ export default defineTask({
         },
         returnToArea,
         {
-            name: 'out-of-prayer',
-            // An empty prayer tab mid-fight leaves the bot unprotected: end the run, not the fight.
-            when: ctx => ctx.params.prayers.length > 0 && ctx.state().prayers.prayerPoints <= 0,
-            run: () => ({ fail: 'out of prayer points' }),
-        },
-        {
             name: 'prayer-on',
-            // On once a target is picked (before the fight step walks to it and attacks) or a fight is on.
+            // Turned on once a target is picked (before the fight step walks to it and attacks) or a fight is on; a
+            // restore and the stop for want of points do not wait for one.
             when: ctx => {
                 const s = ctx.state();
-                const p = ctx.params;
-                if (prayersOff(s, p).length === 0) return false;
-                return fighting(s) || attackers(s).length > 0 || !!pickTarget(s, p).target;
+                const choice = prayerChoice(s, ctx.params);
+                if (choice.kind !== 'turn-on') return choice.kind !== 'none';
+                return fighting(s) || attackers(s).length > 0 || !!pickTarget(s, ctx.params).target;
             },
             *run(ctx) {
-                for (const name of prayersOff(ctx.state(), ctx.params)) {
+                const choice = prayerChoice(ctx.state(), ctx.params);
+                const outOfPrayer = { fail: 'out of prayer points', code: 'out-of-prayer' };
+                if (choice.kind === 'stop') return outOfPrayer;
+                if (choice.kind === 'drink') {
+                    const r = yield* eat(ctx, choice.item);
+                    if (r.ok) return void PRAYER_FAILS.clear(ctx);
+                    return PRAYER_FAILS.missWith(ctx, `could not drink ${choice.item.name}: ${r.message}`);
+                }
+                if (choice.kind !== 'turn-on') return;
+                for (const name of choice.names) {
                     const r = yield* setPrayer(ctx, name, true);
                     if (r.ok) {
                         PRAYER_FAILS.clear(ctx);
@@ -583,8 +591,12 @@ export default defineTask({
                         yield* log(`prayer ${name} on`);
                         continue;
                     }
-                    if (r.reason === 'no-points') return { fail: 'out of prayer points' };
+                    // The points ran out under the click: the next look chooses again.
+                    if (r.reason === 'no-points') return;
                     if (r.reason === 'level') return { fail: r.message };
+                    // A click that does not take leaves the bot unprotected: not worth a retry unless that is safe.
+                    if (!safeUnprotected(ctx.state(), ctx.params))
+                        return { ...outOfPrayer, fail: `could not turn ${name} on: ${r.message}` };
                     const failed = PRAYER_FAILS.missWith(ctx, `could not turn ${name} on: ${r.message}`);
                     if (failed) return failed;
                 }

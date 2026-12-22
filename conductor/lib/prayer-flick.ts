@@ -20,8 +20,10 @@
 // (the lite client sends no move packet with an op on an NPC already in reach; a client that does, or a target out of
 // reach, puts the op in the next tick). With 3 or more prayers (6 clicks + the op) it lands a tick late and the swing is not
 // saved. A ground-item take is an interaction too: the clicks leave its walk running and drop the take, so the bot ends
-// on the tile without the item. A step taking one runs it in `withRetake`, and the flick sends the take again instead of
-// the attack (two packets when the item is not underfoot, so with two prayers the take itself lands a tick later).
+// on the tile without the item. A step taking one runs it in `withRetake`: the take leaves behind a flick, or soon after
+// one, and the next flick is held until it is done. Only a longer one is flicked over, and then the flick sends the take
+// again instead of the attack. A take is two packets when the item is not underfoot, so behind the four clicks of two
+// prayers it lands a tick later.
 // The attack replaces whatever the bot was doing, so it is held back while a step walks (`withoutReattack`) and when the
 // task says so (`reattack`, such as an eat that is due: the eat would be the sixth packet).
 // A prayer script needs `p_finduid`, which fails while the player is delayed: the click does nothing. `bury_bone.rs2`
@@ -40,6 +42,18 @@ export const FLICK_PRAYERS = ['Protect from Melee', 'Protect from Missiles', 'Pr
 
 /** Ticks between two flicks. The timer is 5 ticks; 3 leaves room for a state tick the client missed. */
 export const FLICK_PERIOD_TICKS = 3;
+
+/**
+ * Ticks a flick is held back while a take is on: a click drops the take, and the drain timer (5 ticks) still has one
+ * to run.
+ */
+export const FLICK_HOLD_TICKS = 4;
+
+/** Tiles a running bot covers in a tick. */
+const RUN_TILES_PER_TICK = 2;
+
+/** Ticks a take of an item `distance` tiles off needs: the send, then the run there. */
+const takeTicks = (distance: number) => 1 + Math.ceil(distance / RUN_TILES_PER_TICK);
 
 /** Ticks after a flick fired during which its off and on may still be landing (the packets can straddle a game tick). */
 export const FLICK_SETTLE_TICKS = 2;
@@ -73,10 +87,14 @@ export function* withoutReattack<T>(key: object, op: Op<T>): Op<T> {
 const taking = new WeakMap<object, GroundItem>();
 
 /**
- * Runs `op`, a take of `item`, with the flick of `key` sending the take again after its clicks (they drop it, see the
- * header) while the item still lies there, in place of the re-attack.
+ * Runs `op`, a take of `item` sent at once on the state `s`, so that the flick of `key` does not cut it: its clicks drop
+ * a pending take (see the header). Where the take would not be done within FLICK_HOLD_TICKS of the last flick, the flick
+ * fires first, in the same tick. While the take is on the flick then waits that long, and after it sends the take again
+ * in place of the re-attack.
  */
-export function* withRetake<T>(key: object, item: GroundItem, op: Op<T>): Op<T> {
+export function* withRetake<T>(key: object, item: GroundItem, s: BotWorldState, op: Op<T>): Op<T> {
+    if (s.tick - (lastFired.get(key) ?? -Infinity) + takeTicks(item.distance) > FLICK_HOLD_TICKS)
+        yield* flickAhead(key, s);
     taking.set(key, item);
     try {
         return yield* op;
@@ -162,7 +180,10 @@ export function prayerFlickGuard(
         policy: 'suspend',
         episode: () => ({}),
         // The guard is checked several times a tick (between steps and in waits): the period also stops a second fire in one tick.
-        when: s => s.tick - (lastFired.get(key) ?? -Infinity) >= FLICK_PERIOD_TICKS && anyOn(s) && clear(s),
+        when: s =>
+            s.tick - (lastFired.get(key) ?? -Infinity) >= (taking.has(key) ? FLICK_HOLD_TICKS : FLICK_PERIOD_TICKS) &&
+            anyOn(s) &&
+            clear(s),
         *run(): Op<void> {
             // The state it fired on may be ticks old (a guard found during a slow send runs once that settles). Stamped
             // with that tick, the next flick would follow this one at once, while some prayers still read off in flight,

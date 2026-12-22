@@ -3,8 +3,7 @@ import { type BotWorldState, type NearbyNpc } from '../../../sdk/types';
 import { approach, decideApproach, npcTarget } from '../../actions/approach';
 import { collisionPaths } from '../../actions/paths';
 import { attack } from '../../actions/attack';
-import { prayerActive, prayerIndex } from '../../actions/prayer';
-import { flickInFlight, withoutReattack } from '../../lib/prayer-flick';
+import { withoutReattack } from '../../lib/prayer-flick';
 import { walkTo } from '../../actions/walk';
 import { log, type Op, ticks, wait } from '../../core/op';
 import { trackIdle } from '../../lib/area-watch';
@@ -36,6 +35,7 @@ import {
 } from './params';
 import { ammoLeft, dropDue, lootNames, observed, observeGround, stillListed, wantedGroundItems } from './loot';
 import {
+    attackingTarget,
     cappedWithoutFood,
     cutOffTargets,
     finishDue,
@@ -46,6 +46,7 @@ import {
     targetEnded,
     targetLabel,
 } from './targets';
+import { prayerChoice } from './choices';
 
 /**
  * The style that trains `skill`, preferring one that trains only it (not a controlled style). Ranged takes Rapid:
@@ -72,15 +73,6 @@ export function refuseSpell(s: BotWorldState, p: CombatParams): string | null {
     }
     return null;
 }
-
-/** The configured prayers that are off. */
-export const prayersOff = (s: BotWorldState, p: CombatParams) =>
-    p.prayers.filter(
-        n =>
-            !prayerActive(s, prayerIndex(n) ?? -1) &&
-            // A flicked prayer (with `flick`, all of `prayers`) reads off while its flick's on is in flight, not when it needs turning on.
-            !(p.flick !== undefined && flickInFlight(p, s.tick)),
-    );
 
 const notContinue = (x: string) => x !== '' && !/^click here to continue$/i.test(x.trim());
 /**
@@ -187,6 +179,7 @@ export function* waitForKill(ctx: Ctx): Op<Outcome> {
             // `takeDrop`: auto-retaliate may carry the fight on to another NPC the tick this one dies.
             dropDue(ctx, s) ||
             wantsToEat(s, ctx.params) ||
+            prayerChoice(s, ctx.params).kind !== 'none' ||
             !!finishDue(ctx, s) ||
             (stopOnDialog && s.dialog.isOpen),
         FIGHT_SLICE_TICKS,
@@ -245,7 +238,8 @@ export function* walkAndAttack(ctx: Ctx, npc: NearbyNpc): Op<{ ok: true } | { ok
             return { ok: false, message: `Cannot reach ${npc.name}: ${near.message}` };
     }
     ctx.memory.fought = true;
-    return yield* attack(ctx, npc);
+    // Something may have turned on the bot during the walk: then it is the only one the server lets it attack.
+    return yield* attack(ctx, attackingTarget(ctx.state(), ctx.params) ?? npc);
 }
 
 /**

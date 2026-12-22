@@ -5,6 +5,7 @@ import { type GuardOutcome, interpret } from '../../core/interpret';
 import { type Op, ticks } from '../../core/op';
 import {
     FLICK_PERIOD_TICKS,
+    FLICK_HOLD_TICKS,
     FLICK_SETTLE_TICKS,
     flickAhead,
     flickInFlight,
@@ -223,19 +224,47 @@ describe('prayerFlickGuard', () => {
             ...s,
             groundItems: there ? [{ id: 526, name: 'Bones', count: 1, x: 10, z: 20, distance: 3 }] : [],
         });
+        const before = at(fighting(3, [MELEE]), true);
         const take = withRetake(
             key,
-            at(fighting(3, [MELEE]), true).groundItems[0]!,
+            before.groundItems[0]!,
+            before,
             (function* (): Op<void> {
                 yield* ticks(10);
             })(),
         );
-        take.next();
+        started(take);
         const flickOnly = ['Protect from Melee flick off', 'Protect from Melee flick on'];
-        expect(fire(g, at(fighting(3, [MELEE]), true))).toEqual([...flickOnly, 'take 526']);
-        expect(fire(g, at(fighting(6, [MELEE]), false))).toEqual(flickOnly);
+        expect(fire(g, at(fighting(7, [MELEE]), true))).toEqual([...flickOnly, 'take 526']);
+        expect(fire(g, at(fighting(11, [MELEE]), false))).toEqual(flickOnly);
         take.return();
-        expect(fire(g, at(fighting(9, [MELEE]), true))).toEqual([...flickOnly, 'attack 7']);
+        expect(fire(g, at(fighting(15, [MELEE]), true))).toEqual([...flickOnly, 'attack 7']);
+    });
+
+    // [last flick, take sent on, item distance, the take flicks first]
+    test.each([
+        ['the flick just fired', 3, 4, 2, false],
+        ['two ticks old, the item underfoot', 3, 5, 0, false],
+        ['two ticks old, a run to make', 3, 5, 3, true],
+        ['about to be due', 3, 6, 2, true],
+    ])('a take that would be cut flicks first: %s', (_name, flicked, tick, distance, first) => {
+        const key = {};
+        const g = prayerFlickGuard('Protect from Melee', key);
+        fire(g, fighting(flicked, [MELEE]));
+        const item = { id: 526, name: 'Bones', count: 1, x: 10, z: 20, distance, reachable: true };
+        const take = withRetake(
+            key,
+            item,
+            fighting(tick, [MELEE]),
+            (function* (): Op<void> {
+                yield* ticks(10);
+            })(),
+        );
+        expect(started(take)).toEqual(first ? ['Protect from Melee flick off', 'Protect from Melee flick on'] : []);
+        // The flick holds while the take is on.
+        const from = first ? tick : flicked;
+        expect(g.when(fighting(from + FLICK_HOLD_TICKS - 1, [MELEE]), run)).toBe(false);
+        expect(g.when(fighting(from + FLICK_HOLD_TICKS, [MELEE]), run)).toBe(true);
     });
 
     test('a name that is no prayer is refused', () => {
@@ -280,6 +309,16 @@ describe('flickInFlight', () => {
         expect(flickInFlight({}, 4)).toBe(false);
     });
 });
+
+/** Runs a `withRetake` op up to its take's first wait, returning what it sent before it. */
+function started(op: Op<void>): string[] {
+    const sent: string[] = [];
+    for (let r = op.next(); !r.done; r = op.next({ success: true, message: 'ok' })) {
+        if (r.value.type === 'wait') break;
+        if (r.value.type === 'send') sent.push(r.value.action.reason);
+    }
+    return sent;
+}
 
 /** What `flickAhead` sends for `key` on `s`. */
 const ahead = (key: object, s: ReturnType<typeof fighting>) => {

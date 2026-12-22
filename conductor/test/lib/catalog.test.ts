@@ -133,6 +133,7 @@ describe('catalogEntry', () => {
             'no-attackers',
             'no-finisher',
             'nothing-reached',
+            'out-of-prayer',
             'pack-full-loot',
             'task-complete',
             'time-up',
