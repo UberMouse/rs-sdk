@@ -1,12 +1,14 @@
 // Fresh Iron Man, part 8: Slayer 1 to 99 from Chaeldar (Turael for the tasks she cannot be fought), which also ends any
 // melee level still under 99, and then the Bone Yard, which tops Prayer up. Chaeldar takes combat 70 and Lost City; the parts
 // before give combat 120 or more.
+import { planeOf } from '@conductor/lib/connectors';
 import type { PlanView } from '@conductor/lib/plan';
 import { defineRoute } from '@conductor/lib/route';
 import { FISH, KEBAB, ownedHp } from '@conductor/lib/food';
 import { DRAGON_WEAPON, DRAGON_WEAPON_PATTERN, DRAGON_WEAPONS } from '@conductor/lib/melee-weapon';
 import { spareFishHp } from '@conductor/plans/slayer-food';
 import { outOfDungeon } from '@conductor/plans/lib/out-of-dungeon';
+import { inWild } from '@conductor/plans/lost-city';
 import { findSkill } from '@conductor/lib/util';
 import {
     amuletWool,
@@ -83,8 +85,13 @@ export default defineRoute({
             // Only once a death has taken the last one: Lost City leaves two spares in the bank.
             name: 'dramen-staff',
             plan: 'recut-dramen',
-            // `held`, not `owned`: the last one may be on the bot's weapon hand.
-            until: v => slayerDone(v) || v.held('Dramen staff') + (v.bank('Dramen staff') ?? 0) > 0,
+            // `held`, not `owned`: the last one may be on the bot's weapon hand. A restart between the carving and the
+            // way out runs the plan again: no later leg can walk out of the Entrana dungeon or the Wilderness.
+            until: v =>
+                slayerDone(v) ||
+                (v.held('Dramen staff') + (v.bank('Dramen staff') ?? 0) > 0 &&
+                    planeOf(v.floor, v.x, v.z) !== '0u-entrana-dungeon' &&
+                    !inWild(v)),
             maxTicks: 3_000,
         },
         {

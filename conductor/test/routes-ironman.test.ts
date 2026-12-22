@@ -459,6 +459,25 @@ test('a new Dramen staff is cut only when the account has none: the last one may
     expect(await met(...leg, account.equipment({ name: 'Dramen staff', id: 772 }))).toBe(true);
 });
 
+test('a restart after the carving finishes the way out before Slayer goes on', async () => {
+    const leg = ['ironman-8-slayer', 'dramen-staff'] as const;
+    const staffed = held(world().skill('Slayer', 1).quests({ zanaris: 'done' }), 'Dramen staff');
+    // at the tree, at the Magic door, and in the Wilderness it lands in
+    for (const [x, z] of [
+        [2860, 9737],
+        [2873, 9750],
+        [3250, 3772],
+    ] as const)
+        expect(await met(...leg, staffed.player({ at: { x, z } }))).toBe(false);
+    // out, and a Slayer resume among the Taverley black demons, as far north as the dungeon the staff is cut in
+    for (const [x, z] of [
+        [3202, 3171],
+        [2861, 9775],
+        [2900, 9750],
+    ] as const)
+        expect(await met(...leg, staffed.player({ at: { x, z } }))).toBe(true);
+});
+
 // A death with every coin in the pack left none for the gem that names the live task (slayer-99 drill, 2026-12-22).
 test('Slayer starts with its coins banked, so a death leaves the price of a new gem', async () => {
     const leg = ['ironman-8-slayer', 'slayer-99/bank-pack'] as const;
