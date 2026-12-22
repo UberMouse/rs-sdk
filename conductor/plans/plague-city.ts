@@ -9,7 +9,7 @@
 //   then Snape grass) to Bravek -> 27 Warrant; door, A small key from the Barrel (2534,3268), stairs down, door (2539,9672),
 //   Elena -> 28; up, manhole, the sewer, Mud pile (2561,9738) to the garden, Edmond -> 30.
 // Start save: lib:plague-city-start (Ardougne market, rope, 4 buckets, milk, chocolate dust, snape grass in the pack).
-// Restart-safe: gates read held items, the position and the dialog and message history, never run counts.
+// Restart-safe: gates read held items, the position, the dialog and message history and the quest journal, never run counts.
 import {
     all,
     any,
@@ -28,6 +28,7 @@ import {
     posX,
     posZ,
     questSteps,
+    readJournal,
     search,
     stage,
     stairs,
@@ -38,6 +39,7 @@ import {
     who,
     wear,
     worn,
+    written,
 } from '@conductor/plans/lib/quest-steps';
 import { progressFlags } from '@conductor/plans/lib/quest-plan';
 import { lastIs, px, pz } from '@conductor/plans/lib/view';
@@ -57,19 +59,22 @@ const nearBerries = all(surface, inBox(2655, 2680, 3470, 3510));
 const wearingMask = worn(/^gas mask$/i);
 const hasMask = any('Gas mask', wearingMask);
 
-// stage markers
-const softenTalk = heard(/now for the digging/i);
-const softened = heard(/soft enough (to dig|already)/i);
-const filled = heard(/fill the bucket from the/i);
-const ropeTied = heard(/tie the end of the rope/i);
-const pipeOpen = heard(/done the job/i);
-const shown = heard(/timbered building|far north side/i);
-const bookReturned = heard(/missing that/i);
-const tedTalked = heard(/slightly over a week ago/i);
-const milliTalked = heard(/mossy windowless/i);
-const houseAsked = heard(/hopes up/i);
-const clerkAsked = heard(/keep it short|suppose they can come in/i);
-const freed = heard(/go and see my father/i);
+// stage markers: the dialog and message history, or the quest journal, which outlives a restart
+const says = (re: RegExp) => written(ID, re);
+const freed = any(heard(/go and see my father/i), says(/freed Elena/));
+const softenTalk = any(heard(/now for the digging/i), says(/spoken to Edmond about getting into/));
+const softened = any(heard(/soft enough (to dig|already)/i), says(/softened the ground/));
+const filled = any(heard(/fill the bucket from the/i), 'Bucket of water', softened);
+const pipeOpen = any(heard(/done the job/i), says(/managed to clear the way/));
+const ropeTied = any(heard(/tie the end of the rope/i), says(/tied a rope to the sewer/));
+const shown = any(heard(/timbered building|far north side/i), says(/spoken to Jethick/));
+// The journal reads the same before and after the book goes back; the book itself tells.
+const bookReturned = any(heard(/missing that/i), all(says(/spoken to Jethick/), '!Book'));
+const tedTalked = any(heard(/slightly over a week ago/i), says(/daughter Milli may have seen/));
+const milliTalked = any(heard(/mossy windowless/i), says(/spoken to Milli about/));
+// "clearance" holds until Bravek asks for his cure; after a restart in between, the Clerk repeats that he will see the bot.
+const clerkAsked = any(heard(/keep it short|suppose they can come in/i), says(/Bravek might give me/));
+const houseAsked = any(heard(/hopes up/i), says(/need clearance from/), clerkAsked);
 
 const LOBBY = [
     { x: 2529, z: 3315 },
@@ -88,6 +93,7 @@ export default questSteps(ID, {
     // `bare: true` steps carry no fail options at all (no `onFail`, no failure limit), unlike this default.
     fails: { max: 3 },
     steps: [
+        readJournal(ID, 'start'),
         // --- the finish: Elena freed, back through the manhole and the sewer to the garden ---
         stage(
             [not(done), freed],

@@ -1,0 +1,40 @@
+// What a quest plan does first when it is started again with the client: the quest begun, the dialog and message history
+// gone, and the quest journal read (`journal`) or not yet (undefined).
+import type { PlanDef } from '../../lib/plan';
+import { planView } from '../../lib/plan/view';
+import { world } from '../world';
+
+export interface Resumed {
+    quest: string;
+    at: { x: number; z: number; level?: number };
+    /** What the pack holds: names, or counts by name. */
+    held?: string[] | Record<string, number>;
+    /** The ids of the held items the plan knows by id. */
+    ids?: Record<string, number>;
+    worn?: string[];
+    journal?: string;
+}
+
+/** The first phase whose `when` holds, as the runner picks it. */
+export function resumed(
+    plan: PlanDef,
+    { quest, at, held = [], ids = {}, worn = [], journal }: Resumed,
+): string | undefined {
+    const items = Array.isArray(held) ? held.map(i => [i, 1] as const) : Object.entries(held);
+    const w = items.reduce(
+        (sum, [name, count], i) => sum.inv(name, count, { id: ids[name] ?? 10 + i }),
+        world()
+            .player({ at })
+            .quests({ [quest]: 'started' })
+            .equipment(...worn.map((name, i) => ({ name, id: 100 + i }))),
+    );
+    const v = planView(w.build(), {
+        def: plan,
+        summaries: new Map(plan.phases.map(p => [p.name, { runs: 0 }])),
+        last: null,
+        bank: null,
+        journal: { text: () => journal, age: () => (journal === undefined ? undefined : 1) },
+        slayer: undefined,
+    });
+    return plan.phases.find(p => !p.when || p.when(v))?.name;
+}

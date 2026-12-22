@@ -3,6 +3,7 @@
 // ledger, the plan's default fails) to phases, built through the lib/phases.ts builders, so a step emits the phase its
 // builder call would. A stage condition is declared once on `stage(...)` or `ledger(...).at(...)` and ANDed, ahead of
 // the step's own `if`, into the `when` of every phase inside.
+import { journalReadBlocker } from '@conductor/lib/journal-memory';
 import { type Phase, type PlanDef, phase, type PlanView, type Predicate } from '@conductor/lib/plan';
 import type { TaskDef } from '@conductor/lib/task';
 import {
@@ -38,6 +39,7 @@ import * as view from '@conductor/plans/lib/view';
 import combat from '@conductor/tasks/combat';
 import interact from '@conductor/tasks/interact';
 import items from '@conductor/tasks/items';
+import journal from '@conductor/tasks/journal';
 import pickup from '@conductor/tasks/pickup';
 import { ITEM_SPAWNS } from '@conductor/lib/item-spawns';
 import type { z } from 'zod/v4';
@@ -160,6 +162,14 @@ export const heard =
     (re: RegExp): Cond =>
     v =>
         view.heard(v, re);
+/**
+ * `re` in the quest's journal as last seen open (its lines joined by single spaces). Unlike the dialog and message
+ * history it is still there after a restart; false before this plan run has read it (`readJournal`).
+ */
+export const written =
+    (id: string, re: RegExp): Cond =>
+    v =>
+        v.journalSays(id, re) === true;
 export const floor =
     (n: number): Cond =>
     v =>
@@ -646,6 +656,24 @@ export const task =
         return [phase(def, params, { ...r.opts, name, ...(r.when ? { when: r.when } : {}) })];
     };
 /** A hand-written phase, or a function of the context to phases (`staged(c, ...)` is the stage's `when`). */
+/**
+ * Reads the quest's journal for `written`, once, when the plan starts on a quest already begun: what a restart lost with
+ * the dialog history. Not after the plan's own `begin` phase, which leaves nothing to look up.
+ */
+export const readJournal = (id: string, begin: string): Step =>
+    task(
+        'journal-read',
+        journal,
+        { quest: id },
+        [
+            started(id),
+            ran(begin).none,
+            v => v.journalAge(id) === undefined,
+            v => journalReadBlocker(v.state) === null,
+            not(view.inCombat),
+        ],
+        { skip: 6 },
+    );
 export const raw =
     (p: Phase | ((c: Ctx) => Phase | Phase[])): Step =>
     c => {
