@@ -385,7 +385,7 @@ export default questSteps(ID, {
             'refit',
             bankTask,
             {
-                depositAllExcept: ['Coins', ...FOOD, MELEE_WEAPON.name, 'Prison key', 'Cell key 1', 'Cell key 2'],
+                depositAllExcept: ['Coins', ...FOOD, ...DRAGON_WEAPONS, 'Prison key', 'Cell key 1', 'Cell key 2'],
                 withdraw: [
                     { item: 'Coins', count: 300, upTo: true },
                     ...FOOD.map(f => ({
