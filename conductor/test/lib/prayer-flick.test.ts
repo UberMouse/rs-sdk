@@ -253,6 +253,20 @@ describe('flickInFlight', () => {
         expect(FLICK_SETTLE_TICKS).toBe(2);
     });
 
+    test('counts from the last click when a tick starts between the off and the on', () => {
+        const key = {};
+        const g = prayerFlickGuard('Protect from Melee', key);
+        const op = g.run(withPrayer(152), run, g.episode()) as Op<GuardOutcome>;
+        // The off goes out on tick 152 and the on on 153: the prayer reads off on 154, with the on still in flight.
+        let now = withPrayer(152);
+        const reply = (c: { type: string }) => {
+            if (c.type === 'send') now = withPrayer(153);
+            return c.type === 'wait' ? { kind: 'timeout', state: now } : { success: true, message: 'ok' };
+        };
+        for (let r = op.next(); !r.done; r = op.next(reply(r.value)));
+        expect([153, 154, 155].map(t => flickInFlight(key, t))).toEqual([true, true, false]);
+    });
+
     test("is per run: another run's flick does not count", () => {
         const mine = {};
         fire(prayerFlickGuard('Protect from Melee', mine), withPrayer(4));
@@ -264,7 +278,9 @@ describe('flickInFlight', () => {
 const ahead = (key: object, s: ReturnType<typeof fighting>) => {
     const sent: string[] = [];
     const op = flickAhead(key, s);
-    for (let r = op.next(); !r.done; r = op.next({ success: true, message: 'ok' }))
+    const reply = (c: { type: string }) =>
+        c.type === 'wait' ? { kind: 'timeout', state: s } : { success: true, message: 'ok' };
+    for (let r = op.next(); !r.done; r = op.next(reply(r.value)))
         if (r.value.type === 'send') sent.push(r.value.action.reason);
     return sent;
 };

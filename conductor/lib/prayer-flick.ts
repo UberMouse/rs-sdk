@@ -50,6 +50,9 @@ export const FLICK_END_PASSES = 3;
 /** The tick each run's flick last fired on, keyed by the run's params object (the one `guardsFor` and the steps share). */
 const lastFired = new WeakMap<object, number>();
 
+/** The tick each run's last flick click was sent on: later than `lastFired` when the clicks straddled a tick. */
+const lastClicked = new WeakMap<object, number>();
+
 /** The runs with a walk on (`withoutReattack`), keyed as `lastFired`. */
 const walking = new WeakSet<object>();
 
@@ -149,6 +152,7 @@ export function prayerFlickGuard(
                 if (!r.success) yield* log(`prayer flick: ${f.name} ${verb} send failed: ${r.message}`);
             }
         }
+        lastClicked.set(key, (yield* ticks(0)).tick);
     }
     lastFired.set(key, -Infinity);
     flickers.set(key, click);
@@ -191,8 +195,8 @@ export function prayerFlickGuard(
 
 /**
  * Whether a state at `tick` may show a run's flicked prayer off only because the flick's on is still in flight: a
- * flick fired within FLICK_SETTLE_TICKS. A step that turns the prayer on again then would toggle it off (a toggle is
+ * flick fired, or its last click sent, within FLICK_SETTLE_TICKS. A step that turns the prayer on again then would toggle it off (a toggle is
  * not an idempotent send), so it waits this window out; a prayer off with no flick fired is turned on at once.
  */
 export const flickInFlight = (key: object, tick: number): boolean =>
-    tick - (lastFired.get(key) ?? -Infinity) < FLICK_SETTLE_TICKS;
+    tick - Math.max(lastFired.get(key) ?? -Infinity, lastClicked.get(key) ?? -Infinity) < FLICK_SETTLE_TICKS;
