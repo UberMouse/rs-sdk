@@ -2,7 +2,10 @@
 // pack holds, and a step runs only in its own region (south of the stronghold, the prison, Eadgar's cave, the plateau).
 import { describe, expect, test } from 'bun:test';
 import type { PlanView } from '../../lib/plan';
+import { FISH as ALL_FISH } from '../../lib/food';
 import plan from '../../plans/eadgars-ruse';
+
+const FISH: readonly string[] = ALL_FISH;
 
 interface Opts {
     x: number;
@@ -11,6 +14,7 @@ interface Opts {
     journal?: string;
     journalAge?: number;
     held?: Record<string, number>;
+    bank?: Record<string, number>;
     quest?: 'none' | 'started' | 'done';
     inCombat?: boolean;
     /** A hit taken this tick. */
@@ -32,6 +36,7 @@ const view = (o: Opts): PlanView => {
         questStarted: () => (o.quest ?? 'started') !== 'none',
         held: count,
         inv: count,
+        bank: (item: string) => o.bank?.[item],
         // the supplies bank has been run
         runs: (name: string) => (name === 'supplies' ? 1 : 0),
         x: o.x,
@@ -222,14 +227,8 @@ describe('eadgars-ruse errand faults', () => {
 
     test('a full pack at the chickens is emptied of junk, grain or no grain', () => {
         const held = { ...done, Grain: 10, 'Raw chicken': 4, ...full };
-        const o = { held, journal: J.started, journalAge: 0, x: 2818, z: 3561, quest: 'none' as const };
+        const o = { held, journal: J.started, journalAge: 0, x: 2818, z: 3561 };
         expect(active(o)).toContain('junk-pack');
-    });
-
-    test('a herb too high to clean is banked', () => {
-        const held = { ...HELD, Herb: 1, 'Drunk parrot': 1, 'Vial of water': 1 };
-        const o = { held, journal: J.plan, journalAge: 0, ...SOUTH, last: { phase: 'identify', status: 'failed' } };
-        expect(active(o)).toContain('identify-junk');
     });
 
     test('a dried thistle needs a fire: the log is lit again when the fire is gone', () => {
@@ -251,12 +250,37 @@ describe('eadgars-ruse errand faults', () => {
 describe('eadgars-ruse supplies after a restart', () => {
     interface Supplies {
         depositAllExcept: string[];
-        withdraw: { item: string; upTo?: boolean; fillTo?: unknown }[];
+        withdraw: { item: string; count: number; upTo?: boolean; fillTo?: unknown }[];
     }
-    const params = () => {
-        const p = phase('supplies').params;
-        return (typeof p === 'function' ? p(view(SOUTH)) : p) as Supplies;
+    const params = (held: Record<string, number> = {}, banked: Record<string, number> = {}) => {
+        const p = phase('supplies').params as (v: PlanView) => Supplies;
+        return p(view({ ...SOUTH, held, bank: banked }));
     };
+
+    test('what the errands done have no more use for stays in the bank, so the fish fit', () => {
+        const done = { 'Drunk parrot': 1, 'Unfinished potion': 1, Grain: 10, 'Raw chicken': 5 };
+        const { withdraw, depositAllExcept } = params(done);
+        const spent = ['Coins', 'Knife', 'Vial of water', 'Ranarr weed', 'Herb'];
+        expect(withdraw.map(w => w.item).filter(i => spent.includes(i))).toEqual([]);
+        expect(depositAllExcept).not.toContain('Coins');
+        expect(params({ 'Drunk parrot': 1 }).withdraw.map(w => w.item)).toContain('Coins');
+        expect(params({ 'Unfinished potion': 1 }).withdraw.map(w => w.item)).toContain('Knife');
+    });
+
+    test('with every errand banked, all of it and three fish fit', () => {
+        const ends = { 'Drunk parrot': 1, 'Vial of water': 1, Grain: 10, 'Raw chicken': 5 };
+        const { withdraw } = params({ 'Pestle and mortar': 1, Tinderbox: 1 }, ends);
+        const stacks = /rune$|^Coins$/;
+        const fish = withdraw.filter(w => FISH.includes(w.item));
+        const slots = withdraw
+            .filter(w => !fish.includes(w) && !['Ranarr weed', 'Unfinished potion', 'Troll potion'].includes(w.item))
+            .reduce((n, w) => n + (stacks.test(w.item) ? 1 : w.count), 2 + 3);
+        expect(slots).toBe(28);
+    });
+
+    test('a banked grimy Ranarr is taken, and no other herb', () => {
+        expect(params().withdraw.find(w => w.item === 'Herb')).toMatchObject({ ids: [207], count: 1 });
+    });
 
     test('every take only tops up what is held', () => {
         expect(params().withdraw.filter(w => !w.upTo || !w.fillTo)).toEqual([]);
@@ -269,10 +293,11 @@ describe('eadgars-ruse supplies after a restart', () => {
     });
 });
 
-// The test world is Herblore 57: a Kwuarm (id 213, level 54) it cleans, a Cadantine (215, level 65) it does not.
+/** At the druids, holding one unidentified herb: a Ranarr (id 207) or another. */
 const holdingHerb = (id: number) => {
     const v = view({
-        ...SOUTH,
+        x: 2562,
+        z: 3357,
         held: { ...HELD, Herb: 1, 'Vial of water': 1, 'Drunk parrot': 1 },
         journal: J.started,
     });
@@ -281,10 +306,42 @@ const holdingHerb = (id: number) => {
 };
 
 describe('eadgars-ruse herbs from the druids', () => {
-    test('a herb above the level is banked without the clean step being asked, which would refuse', () => {
-        expect(phase('identify').when!(holdingHerb(215))).toBe(false);
-        expect(phase('identify-junk').when!(holdingHerb(215))).toBe(true);
-        expect(phase('identify').when!(holdingHerb(213))).toBe(true);
-        expect(phase('identify-junk').when!(holdingHerb(213))).toBe(false);
+    test('the druids are killed on, with no herb cleaned or banked, until one is a Ranarr', () => {
+        const picks = (v: PlanView) => ['druids', 'identify', 'junk-herbs'].filter(n => phase(n).when!(v));
+        expect(picks(holdingHerb(215))).toEqual(['druids']);
+        expect(picks(holdingHerb(207))).toEqual(['identify']);
+        expect(phase('druids').until!(holdingHerb(215))).toBe(false);
+        expect(phase('druids').until!(holdingHerb(207))).toBe(true);
+    });
+});
+
+describe('eadgars-ruse grain and chickens from the bank', () => {
+    const held = { ...HELD, 'Vial of water': 1, 'Drunk parrot': 1 };
+    const o = { journal: J.started, journalAge: 0, x: 2616, z: 3332 };
+
+    test('they are put back while the druids are still to be killed, and taken again after', () => {
+        expect(next({ ...o, held: { ...held, Grain: 10, 'Raw chicken': 5 } })).toBe('junk-herbs');
+        expect(next({ ...o, held })).toBe('to-druids');
+        const bank = { Grain: 10, 'Raw chicken': 5 };
+        expect(next({ ...o, held: { ...held, 'Unfinished potion': 1 }, bank })).toBe('junk-pack');
+        expect(next({ ...o, held: { ...held, 'Unfinished potion': 1 }, bank: {} })).toBe('wheat-in');
+    });
+});
+
+describe('eadgars-ruse chickens', () => {
+    const held = { ...HELD, 'Unfinished potion': 1, 'Drunk parrot': 1, Grain: 10 };
+    const o = { held, journal: J.started, journalAge: 0 };
+
+    test('they come after Sanfew, in the yard the way up passes, before the stile is climbed', () => {
+        expect(next({ ...o, ...SOUTH, quest: 'none' })).toBe('sanfew-start');
+        // Sanfew is upstairs
+        expect(next({ ...o, ...SOUTH, level: 1 })).toBe('to-burthorpe-n');
+        expect(next({ ...o, x: 2897, z: 3531 })).toBe('to-stile');
+        expect(next({ ...o, x: 2817, z: 3561 })).toBe('chickens');
+        expect(next({ ...o, x: 2817, z: 3561, held: { ...held, 'Raw chicken': 5 } })).toBe('stile');
+    });
+
+    test('from the north side of the stile it is climbed back first', () => {
+        expect(next({ ...o, x: 2817, z: 3564 })).toBe('chickens-stile');
     });
 });

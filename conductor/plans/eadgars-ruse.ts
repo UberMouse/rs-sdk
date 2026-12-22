@@ -33,6 +33,7 @@ import {
     ran,
     raw,
     stack,
+    staged,
     talk,
     tally,
     task,
@@ -42,6 +43,7 @@ import {
 } from '@conductor/plans/lib/quest-steps';
 import { beat, story } from '@conductor/plans/lib/story';
 import { climbed, pathNorth, pathSouth } from '@conductor/plans/lib/troll-path';
+import bankTask from '@conductor/tasks/bank';
 import eat from '@conductor/tasks/eat';
 import firemaking from '@conductor/tasks/firemaking';
 import goutweed, { inRoom as storeroom } from '@conductor/tasks/goutweed';
@@ -85,7 +87,6 @@ const past = stageOf.ge;
 const chunks = inv('Pineapple chunks');
 const alco = inv('Alco-chunks');
 const ranarr = inv('Ranarr weed');
-const herb = inv('Herb');
 const grain = inv('Grain');
 const key = inv('Storeroom key');
 const gotPotion = any(past(85), 'Troll potion');
@@ -93,6 +94,7 @@ const gotGround = any(gotPotion, 'Ground thistle');
 const gotDried = any(gotGround, 'Dried thistle');
 const gotUnf = any(gotPotion, 'Unfinished potion');
 const gotParrot = any(past(50), 'Drunk parrot');
+const gotAlco = any(gotParrot, alco.some);
 
 // --- places ---
 const inside = posZ.ge(10000);
@@ -107,14 +109,15 @@ const drawersOpen: Cond = v =>
             l.z === 10049 &&
             l.optionsWithIndex.some(o => o.text === 'Search'),
     );
-// A grimy herb the level allows (all are named "Herb"). Asked for one it can't clean, the herblore task refuses, and the
-// same refusal twice ends the plan.
-const cleanable: Cond = v =>
-    v.state.inventory.some(i => HERBS.some(h => h.grimy === i.id && h.cleanLevel <= v.level('Herblore')));
+// Every grimy herb is named "Herb"; only a Ranarr is wanted, told by its id.
+const GRIMY_RANARR = HERBS.find(h => h.key === 'ranarr')!.grimy;
+const grimyRanarr: Cond = v => v.state.inventory.some(i => i.id === GRIMY_RANARR);
 const fireNear: Cond = v => v.state.nearbyLocs.some(l => /^Fire$/i.test(l.name) && l.distance <= 8);
 const inStore: Cond = v => storeroom(v.floor, v.x, v.z);
 const plateau = all(floor(0), posX.ge(2878), posZ.ge(3660), posZ.lt(3700));
 const south = all(v => v.floor <= 1, posZ.lt(3550), posX.gt(2822));
+/** Tenzing's hut and its yard, with the north side of the stile. */
+const yard = inBox(2810, 2829, 3550, 3568, 0);
 const outside = all(floor(0), not(inside));
 const mountain = all(
     outside,
@@ -154,6 +157,8 @@ const ERRAND_ITEMS = [
     'Vodka',
     'Pineapple',
 ];
+/** What Eadgar's fake man is stuffed with: fifteen slots. */
+const PACK_FILLERS = ['Grain', 'Raw chicken'];
 // What the grain, the chickens and the rest of the story still use.
 const LATE_KEEP = [...TOOLS.filter(t => t !== 'Coins' && t !== 'Knife'), ...FOOD, ...ERRAND_ITEMS];
 const shortOfRoom: Cond = v =>
@@ -163,7 +168,7 @@ const shortOfRoom: Cond = v =>
 const topUp = (item: string, count: number) => ({ item, count, upTo: true, fillTo: { items: [item], count } });
 const FIGHT = { skill: 'Strength', allowMaxed: true } as const;
 
-const tale = story({ south, prison, kitchen, cave, plateau }, [
+const tale = story({ south, prison, kitchen, cave, plateau, yard }, [
     // --- the errands, before the story asks for them: near Taverley, the gnomes and Ardougne ---
     // Little food: the pack will hold grain, chickens, chunks and potion parts.
     beat(
@@ -182,49 +187,71 @@ const tale = story({ south, prison, kitchen, cave, plateau }, [
         undefined,
         // What the bank holds of the errands' ends is taken now (`upTo`: none is fine, the errand then runs). 25 slots
         // before food: the grain and chickens are handed in at Eadgar's second visit, ahead of the thistle and robe.
-        bank(
-            'supplies',
-            undefined,
-            {
-                // everything an errand has made, or a restart would bank the unfinished potion and grind for another
-                keep: [...TOOLS, ...ERRAND_ITEMS],
-                take: [
-                    topUp('Willow logs', 2),
-                    topUp('Coins', 300),
-                    // for the pineapple, when no Drunk parrot is banked
-                    topUp('Knife', 1),
-                    topUp('Law rune', 4),
-                    topUp('Air rune', 12),
-                    topUp('Water rune', 4),
-                    topUp('Drunk parrot', 1),
-                    topUp('Ranarr weed', 1),
-                    topUp('Vial of water', 1),
-                    topUp('Unfinished potion', 1),
-                    topUp('Troll potion', 1),
-                    topUp('Grain', 10),
-                    topUp('Raw chicken', 5),
-                    ...FOOD.map(item => ({ item, count: 3, upTo: true, fillTo: { items: FOOD, count: 3 } })),
-                ],
-            },
-            {
-                // Each saves a walk when the bank holds it; the plan gets it itself otherwise, but for the Knife, which the
-                // chunks need when there is no parrot.
-                optionalItems: [
-                    'Law rune',
-                    'Air rune',
-                    'Water rune',
-                    'Drunk parrot',
-                    'Ranarr weed',
-                    'Vial of water',
-                    'Unfinished potion',
-                    'Troll potion',
-                    'Grain',
-                    'Raw chicken',
-                    'Coins',
-                    'Knife',
-                    ...FOOD,
-                ],
-            },
+        raw(c =>
+            phase(
+                bankTask,
+                v => {
+                    // What the errands done, or their ends in the bank, leave no use for would take the food's slots.
+                    const has = (item: string) => v.inv(item) + (v.bank(item) ?? 0) > 0;
+                    const potion = gotUnf(v) || has('Unfinished potion') || has('Troll potion');
+                    const parrot = gotAlco(v) || has('Drunk parrot');
+                    const spent = [
+                        ...(parrot && (potion || has('Vial of water')) ? ['Coins'] : []),
+                        ...(parrot || chunks.some(v) ? ['Knife'] : []),
+                        ...(potion ? ['Vial of water', 'Ranarr weed', 'Herb'] : []),
+                    ];
+                    const left = (item: string) => !spent.includes(item);
+                    return {
+                        // everything an errand has made, or a restart would bank the unfinished potion and grind for another
+                        depositAllExcept: [...TOOLS, ...ERRAND_ITEMS].filter(left),
+                        withdraw: [
+                            topUp('Willow logs', 2),
+                            topUp('Coins', 300),
+                            // for the pineapple, when no Drunk parrot is banked
+                            topUp('Knife', 1),
+                            topUp('Law rune', 4),
+                            topUp('Air rune', 12),
+                            topUp('Water rune', 4),
+                            topUp('Drunk parrot', 1),
+                            topUp('Ranarr weed', 1),
+                            { ...topUp('Herb', 1), ids: [GRIMY_RANARR] },
+                            topUp('Vial of water', 1),
+                            topUp('Unfinished potion', 1),
+                            topUp('Troll potion', 1),
+                            topUp('Grain', 10),
+                            topUp('Raw chicken', 5),
+                            ...FOOD.map(item => ({
+                                item,
+                                count: 3,
+                                upTo: true,
+                                fillTo: { items: FOOD, count: 3 },
+                            })),
+                        ].filter(w => left(w.item)),
+                    };
+                },
+                {
+                    name: 'supplies',
+                    when: staged(c),
+                    // Each saves a walk when the bank holds it; the plan gets it itself otherwise, but for the Knife, which
+                    // the chunks need when there is no parrot.
+                    optionalItems: [
+                        'Law rune',
+                        'Air rune',
+                        'Water rune',
+                        'Drunk parrot',
+                        'Ranarr weed',
+                        'Herb',
+                        'Vial of water',
+                        'Unfinished potion',
+                        'Troll potion',
+                        'Grain',
+                        'Raw chicken',
+                        'Coins',
+                        'Knife',
+                        ...FOOD,
+                    ],
+                },
+            ),
         ),
     ),
     beat(
@@ -275,7 +302,7 @@ const tale = story({ south, prison, kitchen, cave, plateau }, [
     ),
     beat(
         'druids',
-        any(gotUnf, ranarr.some, herb.some),
+        any(gotUnf, ranarr.some, grimyRanarr),
         undefined,
         // The druids' tower is entered by picking its door (Thieving 46), which fails now and then; it shuts behind the bot.
         go('to-druids', { x: 2566, z: 3356, level: 0 }, not(inBox(2552, 2575, 3350, 3362, 0)), { tol: 1 }),
@@ -289,20 +316,18 @@ const tale = story({ south, prison, kitchen, cave, plateau }, [
         ),
         fight('druids', 'Chaos druid', [2562, 3357, 13], {
             p: { ...FIGHT, food: FOOD, eatBelow: 0.5, loot: ['Herb'], maxLevelGap: 30 },
-            until: any(herb.some, ranarr.some),
+            until: any(grimyRanarr, v => v.free === 0),
             retry: 6,
         }),
     ),
     beat(
         'identify',
-        any(gotUnf, ranarr.some, herb.none),
+        any(gotUnf, ranarr.some, not(grimyRanarr)),
         undefined,
-        // A herb above the account's level is banked, and the druids killed on for another.
-        bank('identify-junk', undefined, { keep: [...TOOLS, ...FOOD, ...ERRAND_ITEMS], take: [] }, not(cleanable)),
-        task('identify', herblore, { mode: 'clean' }, cleanable, { skip: true, obtains: ['Ranarr weed'] }),
+        task('identify', herblore, { mode: 'clean', herbs: ['ranarr'] }, { obtains: ['Ranarr weed'] }),
     ),
     beat('unf', gotUnf, undefined, task('unf', herblore, { mode: 'unfinished', herbs: ['ranarr'] })),
-    // Last of the errands: ten grain and five chickens fill most of the pack.
+    // Last of the errands: ten grain and, later, five chickens fill most of the pack.
     beat(
         'wheat',
         any(past(70), grain.ge(10)),
@@ -311,11 +336,14 @@ const tale = story({ south, prison, kitchen, cave, plateau }, [
         go('wheat-in', { x: 2649, z: 3347 }, not(within(FARM.x, FARM.z, 6)), { tol: 2, skip: 2 }),
         task('wheat', pick, { loc: 'Wheat', item: 'Grain', count: 10, area: { ...FARM, radius: 10 } }, { retry: 4 }),
     ),
+
+    // --- the story: Sanfew, then Burntmeat and Eadgar send the player to each other ---
+    beat('sanfew-start', past(10), 'south', talk('sanfew-start', SANFEW, { ch: ['more work', "I'll do it"] })),
     beat(
         'chickens',
         any(past(70), inv('Raw chicken').ge(5)),
-        undefined,
-        // They are in the hut's yard, south of the Death Plateau stile; a walk to them stops on its north side.
+        'yard',
+        // In the hut's yard, by the stile the way up climbs. From its north side they are out of reach.
         op('chickens-stile', 'Stile', 'Climb-over', [2817, 3564, 1], inBox(2810, 2825, 3563, 3568, 0), { retry: 3 }),
         // The yard is behind the hut's back door: open it when the fight finds none reachable.
         op('chickens-door', 'Door', 'Open', [2820, 3556, 1], [within(2820, 3556, 5), v => v.lastFailed('chickens')], {
@@ -328,9 +356,6 @@ const tale = story({ south, prison, kitchen, cave, plateau }, [
             retry: 4,
         }),
     ),
-
-    // --- the story: Sanfew, then Burntmeat and Eadgar send the player to each other ---
-    beat('sanfew-start', past(10), 'south', talk('sanfew-start', SANFEW, { ch: ['more work', "I'll do it"] })),
     beat('burntmeat-1', past(20), 'kitchen', talk('burntmeat-1', BURNTMEAT, { ch: [] })),
     beat('eadgar-1', past(30), 'cave', talk('eadgar-1', EADGAR, NO_THANKS)),
     beat('eadgar-2', past(50), 'cave', talk('eadgar-2', EADGAR, NO_THANKS)),
@@ -415,7 +440,9 @@ const { isNext, nextAt } = tale;
 const toStronghold = nextAt('prison', 'kitchen');
 const toCave = nextAt('cave', 'plateau');
 const north = any(toStronghold, toCave);
-const southward = nextAt('south');
+const toYard = nextAt('yard');
+/** Past the yard on the mountain or in the Stronghold, chickens still wanted, the way is south as well. */
+const southward = any(nextAt('south'), all(toYard, any(inside, posZ.gt(3568))));
 // Falador Teleport's runes (Magic 37); a worn Staff of air stands for the air runes.
 const hasTele: Cond = v =>
     v.level('Magic') >= 37 &&
@@ -507,27 +534,26 @@ export default questSteps(ID, {
                 tol: 2,
             },
         ),
-        // Clean junk herbs fill the pack and the loot then fails ("no free reachable druid"): bank them, and take a banked
-        // Ranarr weed if an earlier grind left one.
+        // The druids' other herbs stay in the pack, unidentified, until it is full: a trip to the bank and the locked door
+        // again cost more than their slots. Grain and chickens the supplies took go back, for that room.
         bank(
             'junk-herbs',
             undefined,
-            {
-                keep: [...TOOLS, ...FOOD, ...ERRAND_ITEMS, 'Herb'],
-                take: [topUp('Ranarr weed', 1)],
-            },
-            any(
-                all(
-                    isNext('druids'),
-                    any(v => v.free < 4, ran('junk-herbs').none),
-                ),
-            ),
+            { keep: [...TOOLS, ...FOOD, ...ERRAND_ITEMS].filter(i => !PACK_FILLERS.includes(i)), take: [] },
+            [isNext('druids'), v => v.free === 0 || PACK_FILLERS.some(i => v.inv(i) > 0)],
         ),
         // Ten grain and five chickens need fifteen slots less what is held: the herbs, the knife and the coins have done
         // their work by then. Asked before the grain, so the chicken loot never stops on a full pack.
-        bank('junk-pack', undefined, { keep: LATE_KEEP, take: [] }, all(isNext('wheat', 'chickens'), shortOfRoom), {
-            skip: 3,
-        }),
+        bank(
+            'junk-pack',
+            undefined,
+            { keep: LATE_KEEP, take: [topUp('Grain', 10), topUp('Raw chicken', 5)] },
+            any(
+                all(isNext('wheat', 'chickens'), shortOfRoom),
+                all(isNext('wheat'), v => v.inv('Grain') + (v.bank('Grain') ?? 0) >= 10),
+            ),
+            { skip: 3, optionalItems: PACK_FILLERS },
+        ),
         ...tale.steps,
 
         // --- the way down: teleported, or on foot from where the Stronghold lets out ---
@@ -578,8 +604,10 @@ export default questSteps(ID, {
         }),
 
         // --- between Burthorpe and the mountain ---
-        go('to-burthorpe-n', { x: 2897, z: 3531, level: 0 }, [north, south, posZ.lt(3520)], { tol: 3 }),
-        ...pathNorth(north),
+        go('to-burthorpe-n', { x: 2897, z: 3531, level: 0 }, [any(all(north, south), toYard), posZ.lt(3520)], {
+            tol: 3,
+        }),
+        ...pathNorth(north, { toStile: any(north, toYard) }),
         ...pathSouth(all(southward, not(hasTele))),
         go(
             'to-taverley',
