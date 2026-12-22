@@ -15,6 +15,8 @@
 // `--route` rehearses each leg of a route from the save a live account left before it (`<stamp>-before-<leg>.sav` in
 // --saves), its preps first.
 //
+// --die      at each kill the bot also dies: it starts again in Lumbridge with what a death leaves (tools/lib/death.ts),
+//            and nothing it dropped. The bank is the start's plus what the plan has banked so far.
 // --root     the checkout whose recorded runs say what no quest fact knows (a herb identified, a lever pulled)
 // --bank     more in the bank at the start of a leg, for a save older than the legs that would have supplied it
 //
@@ -49,7 +51,7 @@ import { legsWithSaves, planOfLeg } from '../rehearse/route';
 import { startsOf } from '../rehearse/starts';
 
 const USAGE =
-    "usage: bun conductor/tools/rehearse.ts <plan> [--check] [--root <checkout>] [--quest <id>]\n       bun conductor/tools/rehearse.ts --route <route> --saves <dir> [--leg <name>] [--bank 'Item=n'] [--root <checkout>]";
+    "usage: bun conductor/tools/rehearse.ts <plan> [--check] [--die] [--root <checkout>] [--quest <id>]\n       bun conductor/tools/rehearse.ts --route <route> --saves <dir> [--leg <name>] [--bank 'Item=n'] [--die] [--root <checkout>]";
 
 async function planOf(name: string): Promise<PlanDef> {
     const file = name.endsWith('.ts') ? resolve(name) : join(REPO_ROOT, 'conductor/plans', `${name}.ts`);
@@ -102,6 +104,7 @@ const { values, positionals } = parseArgs({
         saves: { type: 'string' },
         leg: { type: 'string' },
         bank: { type: 'string', default: '' },
+        die: { type: 'boolean', default: false },
     },
 });
 /** `--bank`: items by name that legs without a save of their own would have left there. */
@@ -119,13 +122,16 @@ async function rehearseAll(
     facts: QuestFacts,
     starts: Shape[],
     learned: Learned,
-    opts: Pick<Opts, 'preps' | 'goal'> = {},
+    opts: Pick<Opts, 'preps' | 'goal' | 'die'> = {},
 ): Promise<number> {
     let failed = 0;
     let all = 0;
+    let unmet = 0;
     for (const start of starts) {
         const cases = await restartCases(plan, facts, start, learned, opts);
-        all += cases.length;
+        all += cases.length - 1;
+        // A kill that ends as the failing plain run does counts for nothing, and no phase after its failure is tried.
+        if (cases[0]!.failure) unmet++;
         for (const [n, c] of cases.entries()) {
             const rows = c.result.phases;
             if (n === 0) {
@@ -133,14 +139,18 @@ async function rehearseAll(
                 console.log(`plain: ${rows.map(p => p.phase).join(' ')}`);
             }
             if (!c.failure) continue;
-            failed++;
-            console.log(`${n ? `restart after ${n} (${rows[n - 1]!.phase})` : 'no fault'}: ${kindOf(c.failure)}`);
+            if (n) failed++;
+            console.log(
+                `${n ? `${opts.die ? 'death' : 'restart'} after ${n} (${rows[n - 1]!.phase})` : 'no fault'}: ${kindOf(c.failure)}`,
+            );
             for (const p of rows.slice(n ? n - 1 : -6, n ? n + 8 : undefined))
                 console.log(`    ${p.phase.padEnd(20)} ${p.status}: ${p.reason} (stage ${p.stage}) [${p.holds}]`);
         }
     }
-    console.log(`${plan.name}: ${all - failed} of ${all} restarts end as the plain run should`);
-    return failed;
+    const kind = opts.die ? 'deaths' : 'restarts';
+    console.log(`${plan.name}: ${all - failed} of ${all} ${kind} end as the plain run should`);
+    if (unmet) console.log(`${plan.name}: NOT PASSED, the plain run fails from ${unmet} of ${starts.length} starts`);
+    return failed + unmet;
 }
 
 /** What the recorded runs of these plans under --root came to. */
@@ -158,8 +168,14 @@ async function rehearseRoute(name: string, dir: string): Promise<number> {
         default: RouteDef;
     };
     let failed = 0;
-    for (const { leg, start } of legsWithSaves(route, dir, questOfLeg)) {
-        if (values.leg !== undefined && values.leg !== leg.name) continue;
+    const found = legsWithSaves(route, dir, questOfLeg).filter(
+        f => values.leg === undefined || values.leg === f.leg.name,
+    );
+    // A leg with no save is not rehearsed: a run of none must not read as a pass.
+    if (!found.length) fail(`no save before ${values.leg ?? 'any leg'} of ${name} in ${dir}`, 2);
+    const without = route.legs.filter(l => !l.skip && !found.some(f => f.leg === l)).map(l => l.name);
+    if (values.leg === undefined && without.length) console.log(`no save, not rehearsed: ${without.join(', ')}`);
+    for (const { leg, start } of found) {
         const quest = questOfLeg(leg);
         console.log(`== ${leg.name}, from ${start.name}`);
         const facts = quest ? factsOf(await planOf(leg.plan!), quest) : NO_QUEST;
@@ -171,6 +187,7 @@ async function rehearseRoute(name: string, dir: string): Promise<number> {
         failed += await rehearseAll(await planOfLeg(leg, planOf), facts, [banked], await learnedOf(names, facts), {
             preps,
             goal: leg.until,
+            die: values.die,
         });
     }
     return failed;
@@ -185,4 +202,5 @@ const plan = await planOf(positionals[0]!);
 const facts = factsOf(plan, values.quest);
 if (values.check) process.exit((await check(plan, facts, resolve(values.root))) ? 1 : 0);
 
-process.exit((await rehearseAll(plan, facts, startsOf(plan, facts), await learnedOf([plan.name], facts))) ? 1 : 0);
+const learned = await learnedOf([plan.name], facts);
+process.exit((await rehearseAll(plan, facts, startsOf(plan, facts), learned, { die: values.die })) ? 1 : 0);

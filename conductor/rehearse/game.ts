@@ -11,8 +11,9 @@ import { nearestBank } from '../lib/banks';
 import { CONNECTORS, MAX_HOPS } from '../lib/connectors';
 import { PLAYER_TARGET_OFFSET } from '../lib/interrupts';
 import { JOURNAL_INTERFACE } from '../lib/journal-memory';
-import { configId, objInfo } from '../lib/packs';
+import { configId, configName, objInfo } from '../lib/packs';
 import { isSlotName, WORN_SLOTS } from '../tasks/items';
+import { deathOf, RESPAWN as DIED_TO } from '../tools/lib/death';
 import { baseState } from '../lib/plan-coverage';
 import { QUESTS, type QuestProgress } from '../lib/quests';
 import { planWay } from '../lib/walk-graph';
@@ -47,7 +48,7 @@ interface Live {
     /** On the bot. */
     fights: boolean;
 }
-/** An account to start from. Objs by config name; `tools/rehearse.ts --starts` reads a list of these. */
+/** An account to start from. Objs by config name. */
 export interface Shape {
     name: string;
     at: At;
@@ -192,6 +193,8 @@ const SLOTS: Record<string, number> = {
     quiver: 13,
 };
 const slotOf = (o: string) => SLOTS[slot(o) ?? ''];
+/** An item as a save has it. */
+const saved = (o: string, n: number): [number, number] => [configId('obj', o)!, n];
 const costOf = (o: string) => Math.max(1, Number(objs.get(o)?.cost?.[0] ?? 1));
 /** Ways already planned, by from, to and reach: a plan's cases walk the same ones over and over. */
 const planned = new Map<string, { ticks: number; at: At } | null>();
@@ -431,20 +434,33 @@ export class Game {
     private die(): void {
         this.deaths++;
         this.live = [];
-        // Three single items are kept, the dearest, of what was carried and worn; the rest lies where the bot fell.
-        const all = [...this.held].flatMap(([o, n]) => Array.from({ length: Math.min(n, 3) }, () => o));
-        const kept = [...all, ...this.worn].sort((a, b) => costOf(b) - costOf(a)).slice(0, 3);
-        const lost = new Map(this.held);
-        for (const o of this.worn) lost.set(o, (lost.get(o) ?? 0) + 1);
+        // What the server's death leaves (tools/lib/death.ts). What falls is left out: it is gone in 200 ticks.
+        const { kept } = deathOf(
+            [...this.held].map(([o, n]) => saved(o, n)),
+            this.worn.map(o => saved(o, 1)),
+        );
         this.held = new Map();
         this.worn = [];
-        for (const o of kept) {
-            this.give(o);
-            lost.set(o, lost.get(o)! - 1);
-        }
-        for (const [obj, n] of lost) if (n > 0) this.ground.push({ obj, at: { ...this.at } });
-        this.at = { x: 3222, z: 3218, level: 0 };
+        for (const k of kept) this.give(configName('obj', k.id)!);
+        this.at = { ...DIED_TO };
         this.hp = this.maxHp;
+        for (const skill of Object.keys(this.current)) delete this.current[skill];
+        this.praying.clear();
+    }
+    /** A death asked for (`--die`), which is not one the plan walked into. */
+    killed(): void {
+        this.die();
+        this.deaths--;
+    }
+    /** The plan and its client start again: what was on the client's screen or waiting for its answer is gone. */
+    restarted(): void {
+        this.said = [];
+        this.shows = null;
+        this.waiting = null;
+        this.asked = false;
+        this.praying.clear();
+        this.waited = 0;
+        this.unfinished = false;
     }
     private kill(f: Live): void {
         this.live = this.live.filter(l => l !== f);

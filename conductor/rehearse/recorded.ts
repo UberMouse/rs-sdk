@@ -81,6 +81,16 @@ function whole(file: string): ReturnType<typeof readRecording> | null {
     }
 }
 
+/** A run folder's files; none for one that went away with its worktree while they were being listed. */
+function logsIn(dir: string): string[] {
+    try {
+        return readdirSync(dir);
+    } catch (e) {
+        if ((e as NodeJS.ErrnoException).code === 'ENOENT') return [];
+        throw e;
+    }
+}
+
 /** Every phase run of `plan` under `root` whose recording is still there, the oldest run first; `unread` counts those whose params no longer parse. */
 export async function recordedPhases(
     root: string,
@@ -102,7 +112,7 @@ export async function recordedPhases(
     );
     const out: RecordedPhase[] = [];
     for (const { bot, dir } of botRunDirs(root))
-        for (const log of readdirSync(dir)
+        for (const log of logsIn(dir)
             .filter(f => f.endsWith(`-plan-${plan}.ndjson`))
             .sort()) {
             const events = readFileSync(join(dir, log), 'utf8')

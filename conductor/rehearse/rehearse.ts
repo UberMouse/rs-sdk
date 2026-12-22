@@ -113,6 +113,8 @@ export interface Opts {
     goal?: Predicate;
     /** Kill the plan and the client right after this many phase runs. */
     restartAfter?: number;
+    /** The bot dies at that kill, and starts again from what a death leaves. */
+    die?: boolean;
 }
 
 const MAX_TICKS = 20_000;
@@ -124,7 +126,7 @@ const MAX_TICKS = 20_000;
 export async function rehearse(
     plan: PlanDef,
     game: Game,
-    { preps = [], goal, restartAfter }: Opts = {},
+    { preps = [], goal, restartAfter, die = false }: Opts = {},
 ): Promise<Rehearsal> {
     const phases: PhaseRow[] = [];
     const driver = new GameDriver(game);
@@ -192,8 +194,9 @@ export async function rehearse(
         });
         if (cut) {
             cut = false;
-            game.said = [];
-            game.shows = null;
+            if (die) game.killed();
+            game.restarted();
+            driver.publish();
             continue;
         }
         if (until && result.status === 'done' && until(now())) continue;

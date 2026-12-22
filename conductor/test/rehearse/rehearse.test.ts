@@ -65,6 +65,20 @@ test('the plan killed at each phase boundary comes to the same end', async () =>
     expect(restarts.map(c => c.failure)).toEqual(restarts.map(() => null));
 });
 
+test('a death leaves three items and the bot in Lumbridge, and the plan reads that state', async () => {
+    const game = new Game(facts, atTree(), () => 0);
+    const held = { knife: 1, coins: 500, bronze_axe: 1, shark: 2 };
+    game.held = new Map(Object.entries(held));
+    game.killed();
+    expect([...game.held.values()].reduce((a, b) => a + b)).toBe(3);
+    expect([game.at.x, game.at.z, game.deaths]).toEqual([3221, 3218, 0]);
+
+    // Three dearer things are worn, so the kit's knife is lost: a restart reading the pack of before would not miss it.
+    const armed = { ...atTree(), bank: {}, worn: ['rune_full_helm', 'rune_platebody', 'rune_platelegs'] };
+    const [, ...deaths] = await restartCases(lostCity, facts, armed, undefined, { die: true });
+    expect(deaths.some(c => c.failure?.reason.includes('knife'))).toBe(true);
+});
+
 const stuck = (tile: number, stage: number) => kindOf({ phase: 'walk', reason: `stuck at ${tile} (stage ${stage})` });
 
 test('failures of one kind differ in their numbers, not in their stage', () => {

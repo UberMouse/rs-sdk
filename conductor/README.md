@@ -166,7 +166,7 @@ cycle names it with `method` (a `wiki/world/methods.ts` id, whose record lists t
 
 `bun conductor/tools/rehearse.ts <quest plan>` rehearses a quest plan without a server: the real runner and engine on a
 model of the game (`conductor/rehearse/`), once plain and once for each phase, with the plan killed after that phase and
-started again. `--route <route> --saves <dir>` does the same for a route's legs, each from the save taken before it.
+started again; `--die` has the bot die at each of those kills, too. `--route <route> --saves <dir>` does the same for a route's legs, each from the save taken before it.
 `--check --root <main checkout>` holds the model against the plan's recorded runs, and a verdict on a plan is worth no
 more than it: run it first. A new quest needs its generated `wiki/quest-facts/<quest>.json`, a plan that ends once the
 quest is done, and only tasks the model plays; the tool's header has the details and what is not checked.
