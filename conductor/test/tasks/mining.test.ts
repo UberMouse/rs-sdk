@@ -2,6 +2,7 @@ import { DROPS_PER_TICK } from '../../actions/drop';
 import { describe, expect, test } from 'bun:test';
 import mining from '../../tasks/mining';
 import { heatingIron } from '../../tasks/spell-items';
+import { TimelineDriver } from '../../core/drivers/timeline';
 import { fakePaths } from '../paths';
 import { walking } from '../react';
 import { simulate, logged } from '../simulate';
@@ -307,14 +308,39 @@ describe('mining: casts carried between the rocks', () => {
     const heating = base.skill('Mining', 60, 0).skill('Magic', 60, 0).inv('Iron ore', 1, { id: 440 });
     const fuelled = heating.inv('Nature rune', 50, { id: 561 });
     const params = { rock: 'iron', onFull: 'stop', count: 1 };
-    const run = (w: World) =>
-        simulate(mining, { params, timeline: w.series(12), react: walking(), carry: heatingIron(), stops: [] });
+    const run = async (w: World) => {
+        const sentAt: number[] = [];
+        // running to the rock: 2 tiles a tick from the click on it
+        const driver: TimelineDriver = new TimelineDriver(w.series(1), {
+            react: a => {
+                if (a.type !== 'interactLoc') return undefined;
+                const from = driver.state().tick;
+                const at = driver.state().player!.worldX;
+                return s =>
+                    world(s)
+                        .player({ at: { x: Math.min(a.x - 1, at + 2 * (s.tick - from)), z: ROCK.z } })
+                        .build();
+            },
+            respond: () => {
+                sentAt.push(driver.state().tick);
+                return undefined;
+            },
+        });
+        return { ...(await simulate(mining, { params, driver, carry: heatingIron() })), sentAt };
+    };
     const HEAT = 'superheat 440';
 
     test('with the next rock far enough it clicks the rock, casts on the run, then clicks the rock again', async () => {
         const r = await run(rocks(fuelled, IRON, ROCK.x + 5));
         expect(r.steps[0]).toBe('cast-on-the-way');
-        expect(r.sends[0]).toBe('Mine Rocks');
+        expect(r.sends.slice(0, 3)).toEqual([MINE, expect.stringContaining(HEAT), MINE]);
+        const [, cast, again] = r.sentAt;
+        expect(again! - cast!).toBe(3);
+    });
+    test("with a map square's edge on the run it does not cast", async () => {
+        // x 3264 is the next square
+        const w = rocks(fuelled.player({ at: { x: 3260, z: 3220 } }), IRON, 3266, 3220);
+        expect((await run(w)).steps[0]).toBe('mine');
     });
     test('beside the rock it mines and does not cast', async () => {
         const r = await run(rocks(fuelled, IRON, 3223, 3218));

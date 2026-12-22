@@ -458,7 +458,8 @@ export function* awaitLeg(
             lastMoveTick = s.tick;
             heldTicks++;
         }
-        // The next click would be refused in a cast's hold, and the bot runs on toward `to` meanwhile.
+        // The next click would be refused in a cast's hold, and the bot runs on toward `to` meanwhile:
+        // the leg ends the few tiles of `tolerance` later at most.
         if (p && chebyshev(posOf(p), to) <= tolerance && !w.ctx.carry?.busy(s)) return { arrived: true, state: s };
         const stopped = s.tick - lastMoveTick >= STOPPED_TICKS || s.tick - start.tick - heldTicks >= legTicks;
         if (cut?.(s) || stopped || outOfTime(w, s)) return { arrived: false, state: s };

@@ -74,6 +74,12 @@ describe('khazard-platebodies: a loop', () => {
         expect(phaseOf({ inv: { 'Iron bar': 25 }, at: ANVIL })).toBe('smith');
         expect(phaseOf({ inv: { 'Iron platebody': 5 }, at: ANVIL })).toBe('to-mine');
     });
+    test('a platebody still held when the pack is full is alched, for the last ore has no other slot', () => {
+        const full = { 'Iron platebody': 2, 'Iron ore': 4, 'Iron bar': 19 };
+        expect(phaseOf({ inv: full })).toBe('alch-rest');
+        expect(phaseOf({ inv: { ...full, 'Iron platebody': 1, Coins: 336 } })).toBe('alch-rest');
+        expect(phaseOf({ inv: { ...full, 'Iron platebody': 0, 'Iron ore': 5, Coins: 672 } })).toBe('last-ore');
+    });
     test('its own coins are picked up on return, and not the pile just dropped for the last ore', () => {
         const pile = { name: 'Coins', count: 1680, x: 2634, z: 3137 };
         expect(phaseOf({ ground: [pile] })).toBe('take-coins');
@@ -147,6 +153,11 @@ describe('khazard-platebodies: runes', () => {
         expect(phaseOf({ inv: { 'Nature rune': 0, 'Iron bar': 25 } })).toBe('to-anvil');
         expect(phaseOf({ inv: { 'Nature rune': 0, 'Iron bar': 25 }, at: ANVIL })).toBe('smith');
         expect(phaseOf({ inv: { 'Nature rune': 0, 'Iron platebody': 5 }, at: ANVIL })).toBeUndefined();
+        // out in the middle of a load: the bars are forged, the ore is kept
+        const mid = { 'Nature rune': 0, 'Iron ore': 5, 'Iron bar': 13 };
+        expect(starts({ inv: mid })).toBe(true);
+        expect(phaseOf({ inv: mid })).toBe('to-anvil');
+        expect(phaseOf({ inv: mid, at: ANVIL })).toBe('smith');
     });
 });
 

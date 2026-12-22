@@ -81,13 +81,12 @@ export function loadFor(v: PlanView): number {
 }
 /** At Smithing 99 the bars held are litter, not load. */
 const toMine = (v: PlanView) => Math.max(0, loadFor(v) - (smiths(v) ? metal(v) : ore(v)));
-/** Ore can still be cast. Out of runes no phase but the last forging runs, so the plan ends and the route buys more. */
+/** Ore can still be cast. Out of runes only the bars held are forged, so the plan ends and the route buys more. */
 const fuelled = (v: PlanView) => v.inv(NATURE) > 0;
 /** The load is whole, or the bot is on its way with one (a restart), or at the anvil with part of it forged. */
 const going = (v: PlanView) =>
     smiths(v) &&
-    (fuelled(v) || v.inv(BAR) >= BARS_PER_PLATE) &&
-    (metal(v) >= loadFor(v) || (!atMine(v) && metal(v) >= BARS_PER_PLATE));
+    (fuelled(v) ? metal(v) >= loadFor(v) || (!atMine(v) && metal(v) >= BARS_PER_PLATE) : v.inv(BAR) >= BARS_PER_PLATE);
 /** Ore the run to the anvil leaves uncast. */
 const castFirst = (v: PlanView) => ore(v) + toMine(v) - WALK_CASTS;
 
@@ -141,7 +140,7 @@ export default definePlan({
         [`${PICK} held or banked`]: has(PICK),
         [`${HAMMER}, or ${HAMMER_COINS} coins for one`]: hasOrBuys(HAMMER, HAMMER_COINS),
         [`${STAFF}, or ${STAFF_COINS} coins for one`]: hasOrBuys(STAFF, STAFF_COINS),
-        'Nature runes held or banked': v => has(NATURE)(v) || (ore(v) === 0 && v.inv(BAR) >= BARS_PER_PLATE),
+        'Nature runes held or banked': v => has(NATURE)(v) || v.inv(BAR) >= BARS_PER_PLATE,
     },
     phases: [
         wear('wield-fire', [STAFF], v => v.inv(STAFF) > 0),
@@ -255,6 +254,12 @@ export default definePlan({
                 onFail: 'continue',
                 maxFails: 5,
             },
+        ),
+        // A platebody neither the run back nor the rocks had a run long enough for would keep the last ore's slot.
+        phase(
+            spellItems,
+            { spell: 'high-alchemy', item: `^${PLATE}$` },
+            { name: 'alch-rest', when: v => fuelled(v) && v.full && toMine(v) > 0 && v.inv(PLATE) > 0 },
         ),
         phase(
             mining,
