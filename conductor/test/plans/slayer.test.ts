@@ -633,16 +633,12 @@ describe('gear: bought once at the master, worn by the fight, put back after', (
         expect(p.keeps).toEqual(params.depositAllExcept);
     });
 
-    test('a failed errand makes the piece not gettable: the task is rerolled', () => {
-        const v = view({
-            ...banshees,
-            at: [3094, 3492],
-            level: 0,
-            coins: 10,
-            bankCoins: 5000,
-            last: { phase: 'gear-coins', status: 'failed' },
-        });
-        expect(chosen(vannaka, v)).not.toBe('gear-coins');
+    test('a failed coins errand rerolls a task that can be, and is tried again for one that cannot', () => {
+        const failed = { coins: 10, bankCoins: 50_000, at: [3094, 3492] as [number, number], level: 0 };
+        const last = { phase: 'gear-coins', status: 'failed' as const };
+        expect(chosen(vannaka, view({ ...failed, task: 'Basilisks', combat: 126, last }))).not.toBe('gear-coins');
+        // Banshees are Turael's own kind: no reroll, so giving up would end the plan with no task.
+        expect(chosen(vannaka, view({ ...banshees, ...failed, last }))).toBe('gear-coins');
     });
 
     test('the piece is worn at the start of the fight, a two-handed spear and a shield by params', () => {
@@ -2927,6 +2923,72 @@ describe('with one of the two boosts missing, the other is used', () => {
     });
 });
 
+describe('a gear purchase', () => {
+    const at = [3201, 3172] as [number, number];
+    const owner = { combat: 126, coins: 50_000, pip: true, at, fish: 17 };
+    const loot = Array.from({ length: 28 }, () => 'Grimy guam');
+    type Room = { deposit: { item: string; count: number }[]; depositAllExcept: string[] };
+    const failed = { phase: 'gear-buy', status: 'failed' as const };
+
+    test.each([
+        ['Mirror shield', 'Basilisks'],
+        ['Earmuffs', 'Banshees'],
+    ])('a full pack: %s is bought after loot and a fish are banked', (piece, task) => {
+        const full = view({ ...owner, task, pack: loot });
+        expect(chosen(chaeldar, full)).not.toBe('gear-buy');
+        const room = view({ ...owner, task, pack: loot, at: [3094, 3492] });
+        expect(chosen(vannaka, room)).toBe('buy-room');
+        const params = paramsOf(vannaka, room) as Room;
+        expect(params.deposit).toEqual([{ item: 'Lobster', count: 1 }]);
+        expect(params.depositAllExcept).toContain('Lobster');
+        expect(params.depositAllExcept).toContain('Coins');
+        expect(params.depositAllExcept).not.toContain('Grimy guam');
+        const roomy = view({ ...owner, task, pack: loot.slice(1), at: [3094, 3492] });
+        expect(paramsOf(vannaka, roomy)).toMatchObject({ buy: [{ item: piece }] });
+    });
+
+    test.each(['Banshees', 'Basilisks'])('failed once for %s: the bank, then the shop again', task => {
+        const after = { ...owner, task, at: [3094, 3492] as [number, number], counts: { 'buyFailed:0': 1 } };
+        expect(chosen(vannaka, view({ ...after, last: failed }))).toBe('buy-room');
+        expect(chosen(vannaka, view({ ...after, last: { phase: 'buy-room', status: 'done' } }))).toBe('gear-buy');
+    });
+
+    test('failed twice: a task that can be rerolled is, Turael own kind goes on being bought', () => {
+        const twice = { combat: 126, coins: 50_000, pip: true, fish: 17, counts: { 'buyFailed:0': 2 }, last: failed };
+        expect(chosen(chaeldar, view({ ...twice, task: 'Basilisks' }))).toBe('reroll');
+        const banshees = view({ ...twice, task: 'Banshees', at: [3094, 3492] });
+        expect(chosen(vannaka, banshees)).toBe('buy-room');
+        for (const plan of [vannaka, chaeldar])
+            for (const [label, holds] of Object.entries(plan.requires!))
+                if (label.startsWith('a task with')) expect(holds(banshees)).toBe(true);
+    });
+
+    test('each failure is counted for its assignment, and the errands end the plan only after many', () => {
+        const v = view({ ...owner, task: 'Banshees' });
+        for (const name of ['gear-buy', 'gear-coins']) {
+            const p = phaseOf(vannaka, name);
+            expect(p.counts!(ended('failed'), v)).toEqual(['buyFailed:0']);
+            expect(p.counts!(ended('done'), v)).toEqual([]);
+            expect(p.maxFails).toBeGreaterThan(2);
+        }
+    });
+
+    test('a pack of only kept things still frees a slot', () => {
+        const spares = Array.from({ length: 28 }, () => 'Rune med helm');
+        const full = view({ ...owner, task: 'Banshees', fish: 0, pack: spares, at: [3094, 3492] });
+        expect((paramsOf(vannaka, full) as Room).deposit).toEqual([{ item: 'Rune med helm', count: 1 }]);
+    });
+
+    test('the gem the same way', () => {
+        expect(chosen(vannaka, view({ gem: false, coins: 100, fish: 17, pack: loot }))).toBe('buy-room');
+    });
+
+    test('a stack already held takes the salt without room', () => {
+        const salted = { task: 'Rockslugs', coins: 5000, pack: [...loot.slice(1), [BAG_OF_SALT.item, 2]] };
+        expect(chosen(vannaka, view(salted as Opts))).toBe('gear-buy');
+    });
+});
+
 const rerollNote = (o: Opts) => paramsOf(chaeldar, view({ combat: 126, coins: 70, bankCoins: 0, fish: 10, ...o })).note;
 
 describe('a task rerolled for want of coins says so', () => {
@@ -2969,9 +3031,9 @@ describe('the legs that may cast a teleport say so', () => {
         expect(phaseOf(chaeldar, 'tower-barrier').params).toMatchObject({ at: { spells: true } });
     });
 
-    test('the coin errands at the bank', () => {
+    test('the coin and room errands at the bank', () => {
         const banshees = { task: 'Banshees', combat: 126, pip: true };
-        for (const name of ['gear-coins', 'gem-coins']) {
+        for (const name of ['gear-coins', 'gem-coins', 'buy-room']) {
             const params = phaseOf(chaeldar, name).params as (v: PlanView) => { spells?: boolean };
             expect(params(view(name === 'gem-coins' ? { coins: 0 } : banshees)).spells, name).toBe(true);
         }

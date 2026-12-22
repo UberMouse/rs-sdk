@@ -58,6 +58,7 @@ import {
     FOOD,
     foodN,
     GEM_COINS_PHASE,
+    GEAR_MAX_FAILS,
     GEM_ITEM,
     GEM_MAX_PRICE,
     FINISH_MAX_TICKS,
@@ -643,6 +644,16 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             ),
         );
     }
+    phases.push(
+        // A purchase at the master (gear, the gem) with a full pack: room is made at the bank first.
+        phase(bank, r.roomParams, {
+            name: 'buy-room',
+            keeps: KEEP,
+            when: r.roomDue,
+            onFail: 'continue',
+            maxFails: 2,
+        }),
+    );
     if (gears.length)
         phases.push(
             // The pack is short of a piece's price and the bank may hold it (`gearGettable` says so): the coins it lacks at the master's bank.
@@ -665,8 +676,9 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                         const g = r.missingGear(v);
                         return r.outside(v) && g !== undefined && !inMorytania(v) && v.inv(COINS) < r.gearCost(g);
                     },
+                    counts: (res, v) => (res.status === 'done' ? [] : [r.buyFailedKey(v)]),
                     onFail: 'continue',
-                    maxFails: 2,
+                    maxFails: GEAR_MAX_FAILS,
                 },
             ),
             // The buy-once errand of the Slayer gear (a stack, bags of salt, is bought again when fewer than its `min` are left).
@@ -684,12 +696,13 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                     name: 'gear-buy',
                     when: v => {
                         const g = r.missingGear(v);
-                        return r.outside(v) && g !== undefined && v.inv(COINS) >= r.gearCost(g);
+                        return r.outside(v) && g !== undefined && v.inv(COINS) >= r.gearCost(g) && !r.roomDue(v);
                     },
                     obtains: gears.map(g => g.item),
-                    // A shop that cannot sell makes the piece not gettable (`acquireFailed`): the task is rerolled, or the idle rail ends the plan.
+                    // Tried again after a bank visit (`roomDue`); after `BUY_TRIES` a task that can be is rerolled (`acquireFailed`).
+                    counts: (res, v) => (res.status === 'done' ? [] : [r.buyFailedKey(v)]),
                     onFail: 'continue',
-                    maxFails: 2,
+                    maxFails: GEAR_MAX_FAILS,
                 },
             ),
         );
@@ -925,7 +938,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             // Not gettable (no stock, a price change): the assignment is asked anyway, and a refusal fails it with its code.
             {
                 name: GEM_PHASE,
-                when: r.gemDue,
+                when: v => r.gemDue(v) && !r.roomDue(v),
                 obtains: [GEM_ITEM],
                 onFail: 'continue',
                 maxFails: 2,

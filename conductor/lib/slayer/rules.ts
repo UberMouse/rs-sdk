@@ -408,9 +408,10 @@ const gearHeld = (g: Gear, v: PlanView) => (g.slot === 'stack' ? v.inv(g.item) >
 const gearCost = (g: Gear) => g.cost * (g.take ?? 1);
 /** Coins the bank may add: whatever it was last seen holding, or unknown (counts as enough). None in Morytania: the bank is beyond the barrier. */
 const bankCoins = (v: PlanView) => (inMorytania(v) ? 0 : (v.bank(COINS) ?? Infinity));
-/** The last phase run was a gear errand and failed: the shop or the bank cannot supply it. */
-const acquireFailed = (v: PlanView) =>
-    (v.last?.status === 'failed' || v.last?.status === 'stuck') && ['gear-coins', 'gear-buy'].includes(v.last.phase);
+/** Failed gear errands in one assignment after which a task that can be rerolled is, instead of tried again. */
+export const BUY_TRIES = 2;
+/** The most times in a row a gear errand fails before the plan ends on it: only a task that cannot be rerolled gets there. */
+export const GEAR_MAX_FAILS = 8;
 const keyGettable = (s: SlayerSpot, v: PlanView) => s.item === DUSTY_KEY && v.combatLevel >= JAILER_COMBAT;
 /** The phases of the Jailer errand: a key that is still missing after one of them is not coming from the bank. */
 const KEY_ERRAND_PHASES = ['key-jailer', 'key-velrak', 'key-cell'];
@@ -608,6 +609,15 @@ export function slayerRules(spec: SlayerPlanSpec) {
         Object.values(r.xpGained).every(x => x === 0) &&
         !(r.code === NOTHING_REACHED && rerolls(s));
 
+    /** What a failed gear errand counts under, for the current assignment. */
+    const buyFailedKey = (v: PlanView) => `buyFailed:${assignment(v)}`;
+    /**
+     * The gear errands give up: the bank could not supply the coins just now, or `BUY_TRIES` errands failed this assignment.
+     * Only for a task that can be rerolled: any other is tried again (after a bank visit), as giving up would leave the plan
+     * with no task it can work and no reroll.
+     */
+    const acquireFailed = (v: PlanView) =>
+        rerollable(v) && (v.lastFailed('gear-coins') || v.count(buyFailedKey(v)) >= BUY_TRIES);
     const gearGettable = (g: Gear, v: PlanView) =>
         (g.wield === undefined || v.level(g.wield.skill) >= g.wield.level) &&
         (gearHeld(g, v) || (!acquireFailed(v) && v.inv(COINS) + bankCoins(v) >= gearCost(g)));
@@ -723,6 +733,36 @@ export function slayerRules(spec: SlayerPlanSpec) {
     const keyDue = (v: PlanView) => {
         const s = spotOf(v);
         return s?.item === DUSTY_KEY && ready(s, v) && v.inv(s.item) === 0 && !keyBanked(s, v);
+    };
+
+    /**
+     * A shop purchase is due (a piece of gear, the gem) and the pack has no slot for it, or a gear purchase just failed: a
+     * bank visit comes first. A stack already held takes no slot.
+     */
+    const roomDue = (v: PlanView) => {
+        if (inMorytania(v) || !outside(v)) return false;
+        const g = missingGear(v);
+        // A failed purchase is tried again only after a bank visit, whatever the pack had room for.
+        if (g !== undefined && v.lastFailed('gear-buy')) return true;
+        return v.free === 0 && ((g !== undefined && !(g.slot === 'stack' && v.inv(g.item) > 0)) || gemDue(v));
+    };
+    /**
+     * The bank params that free a slot for certain. Loot and potions are banked, the fish kept (a restock would only fetch
+     * them again) but for one. With no fish and nothing else to bank, one item of the kit's spares.
+     */
+    const roomParams = (v: PlanView) => {
+        const keep = [...KEEP.filter(i => !POTION_ITEMS.includes(i) && !ANTIDOTE_ITEMS.includes(i)), ...FOOD];
+        const fish = FOOD.find(f => v.inv(f) > 0);
+        const frees = fish !== undefined || v.state.inventory.some(i => !keep.includes(i.name));
+        const essential = [COINS, GEM_ITEM, DRAMEN_STAFF, DUSTY_KEY, JAIL_KEY, ...SLAYER_GEAR.map(g => g.item)];
+        const spare = frees ? undefined : v.state.inventory.findLast(i => !essential.includes(i.name))?.name;
+        const one = fish ?? spare;
+        return {
+            area: bankArea(masterBankNow(v)),
+            deposit: one === undefined ? [] : [{ item: one, count: 1 }],
+            depositAllExcept: keep,
+            spells: true,
+        };
     };
 
     // --- Banks ------------------------------------------------------------------------------------------------------
@@ -1027,6 +1067,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         skipNoteOf,
         coinNoteOf,
         entriesKey,
+        buyFailedKey,
         unreachable,
         denied,
         drezelDue,
@@ -1053,6 +1094,8 @@ export function slayerRules(spec: SlayerPlanSpec) {
         runesDue,
         restockParams,
         assignDue,
+        roomDue,
+        roomParams,
         gemDue,
         gemCoinsDue,
         zanarisDue,
