@@ -248,9 +248,20 @@ export async function loadRoutePlans(
 /** The route lint findings that refuse the route before it touches the bot; the rest are warnings. */
 const ROUTE_LINT_ERRORS = /^(unknown-plan|bad-params|requires-collision):/;
 
-/** routeWarnings over the loaded plans, split into what refuses the route and what is only said. */
-export function lintRoute(route: RouteDef, plans: Map<LegSpec, LegPlan>): { errors: string[]; warnings: string[] } {
-    const all = routeWarnings(route, spec => plans.get(spec));
+/**
+ * routeWarnings over the loaded plans, split into what refuses the route and what is only said. `live` leaves out the
+ * checks that read the plans' text: they only advise an author, and took a minute in which a restarted bot stood still
+ * where the last run was killed.
+ */
+export function lintRoute(
+    route: RouteDef,
+    plans: Map<LegSpec, LegPlan>,
+    { live = false }: { live?: boolean } = {},
+): { errors: string[]; warnings: string[] } {
+    const all = routeWarnings(route, spec => {
+        const plan = plans.get(spec);
+        return plan && live ? { def: plan.def } : plan;
+    });
     return {
         errors: all.filter(w => ROUTE_LINT_ERRORS.test(w)),
         warnings: all.filter(w => !ROUTE_LINT_ERRORS.test(w)),

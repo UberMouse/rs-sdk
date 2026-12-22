@@ -76,11 +76,25 @@ const withLevel = (s: BotWorldState, skill: string, level: number): BotWorldStat
     skills: s.skills.map(k => (k.name === skill ? { ...k, level, baseLevel: level } : k)),
 });
 
+/**
+ * `read` with its answers kept: a case's state never changes, and the `when`s of a plan ask it for the same few items and
+ * levels thousands of times (a minute for goutweed-potions).
+ */
+function once<K extends string | RegExp, V>(read: (key: K) => V): (key: K) => V {
+    const seen = new Map<string, V>();
+    return key => {
+        const id = `${typeof key} ${key}`;
+        if (!seen.has(id)) seen.set(id, read(key));
+        return seen.get(id)!;
+    };
+}
+
 /** The plan's view of a case's state (the same as plan-equiv builds). */
 function viewOf(def: PlanDef, c: Case, state: BotWorldState) {
     const summaries = new Map(def.phases.map(p => [p.name, { runs: c.runs(p.name) }]));
     const journal = { text: (id: string) => c.journal.get(id)?.text, age: (id: string) => c.journal.get(id)?.age };
-    return planView(state, { def, summaries, last: c.last, bank: c.bank, journal, slayer: c.slayer });
+    const v = planView(state, { def, summaries, last: c.last, bank: c.bank, journal, slayer: c.slayer });
+    return { ...v, level: once(v.level) };
 }
 
 const holds = (f: () => unknown): boolean => {
@@ -159,8 +173,11 @@ export function levelGaps(def: PlanDef, source: string, skill: string, goal: num
     const check = (c: Case): boolean => {
         let fresh = false;
         const outcomes = def.phases.map(() => [] as boolean[]);
+        // the bank and the pack are the same at every level
+        const { bank, inv } = viewOf(def, c, c.state);
+        const kept = { bank: once(bank), inv: once(inv) };
         at.forEach((level, i) => {
-            const v = viewOf(def, c, withLevel(c.state, skill, level));
+            const v = { ...viewOf(def, c, withLevel(c.state, skill, level)), ...kept };
             def.phases.forEach((p, k) => {
                 const on = p.when ? holds(() => p.when!(v)) : true;
                 outcomes[k]!.push(on);
