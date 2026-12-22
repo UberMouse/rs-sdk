@@ -5,6 +5,7 @@
 // the step's own `if`, into the `when` of every phase inside.
 import { isAttacked } from '@conductor/lib/interrupts';
 import { journalReadBlocker } from '@conductor/lib/journal-memory';
+import type { FLICK_PRAYERS } from '@conductor/lib/prayer-flick';
 import { type Phase, type PlanDef, phase, type PlanView, type Predicate } from '@conductor/lib/plan';
 import type { TaskDef } from '@conductor/lib/task';
 import {
@@ -372,17 +373,27 @@ const dropOf = (list: readonly (string | { item: string; count?: number })[], an
     });
 
 // Every kind below is `kind(name, ...arguments, when?, options?)`: `when` is an `If` (a function, a list, an item
-// name), and a plain object in its place is the options. `ch` are dialog choices, `on` the loc's tile.
+// name), and a plain object in its place is the options. `ch` are dialog choices, `on` the loc's tile, `flick` the
+// protection prayer that is on, flicked on the way there.
+type ProtectionPrayer = (typeof FLICK_PRAYERS)[number];
 type OnTile = O & { on?: TileIn };
-type LocO = O & { on?: TileIn; ch?: string[]; expect?: string; unreachable?: boolean; escape?: boolean };
+type LocO = O & {
+    on?: TileIn;
+    ch?: string[];
+    expect?: string;
+    unreachable?: boolean;
+    escape?: boolean;
+    flick?: ProtectionPrayer;
+};
 const locExtra = (x: LocO) =>
-    x.on || x.ch || x.expect || x.unreachable || x.escape
+    x.on || x.ch || x.expect || x.unreachable || x.escape || x.flick
         ? {
               ...(x.on ? { tile: tl(x.on) } : {}),
               ...(x.ch ? { choices: x.ch } : {}),
               ...(x.expect ? { expect: x.expect } : {}),
               ...(x.unreachable ? { unreachable: true } : {}),
               ...(x.escape ? { escape: true } : {}),
+              ...(x.flick ? { flick: x.flick } : {}),
           }
         : undefined;
 

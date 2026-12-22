@@ -17,7 +17,6 @@ import {
     finished,
     floor,
     go,
-    flee,
     held,
     inBox,
     item,
@@ -48,6 +47,8 @@ import wait from '@conductor/tasks/wait';
 
 const ID = 'waterfall';
 const PROTECT = 'Protect from Melee';
+/** Going on under attack with the prayer flicked, so that it costs no points. */
+const RUN = { escape: true, flick: PROTECT } as const;
 const PROTECT_INDEX = 14;
 const RUNES = ['Air rune', 'Earth rune', 'Water rune'];
 
@@ -70,7 +71,8 @@ const onIslet = inBox(2511, 2513, 3465, 3468);
 const onLedge = inBox(2510, 2512, 3462, 3464);
 
 const praying: Cond = v => v.state.prayers.activePrayers[PROTECT_INDEX] === true;
-const drained: Cond = v => v.state.prayers.prayerPoints < v.state.prayers.prayerLevel;
+/** Too few for the falls, whose shadow spiders halve the points with each attack. */
+const drained: Cond = v => v.state.prayers.prayerPoints < 40;
 const runes =
     (n: number): Cond =>
     v =>
@@ -129,7 +131,9 @@ export default questSteps(ID, {
         stage(
             [finished(ID), not(surface)],
             protect('out-protect', true, [not(praying), inBox(2560, 2575, 9893, 9904)]),
-            go('out', { x: 2527, z: 3413, level: 0 }, undefined, { p: { flee: true, met: [`quest:${ID}>=8`] } }),
+            go('out', { x: 2527, z: 3413, level: 0 }, undefined, {
+                p: { flee: true, flick: PROTECT, met: [`quest:${ID}>=8`] },
+            }),
         ),
         // --- the falls ---
         stage(
@@ -150,17 +154,17 @@ export default questSteps(ID, {
             protect('falls-on', true, [not(praying), not(pillarRoom), not(chaliceRoom)]),
             use('door2', KEY, 'Door', [2566, 9901, 1, 0], [KEY, inBox(2560, 2575, 9894, 9901)], {
                 on: [2566, 9901],
-                escape: true,
+                ...RUN,
                 expect: 'you open the door and walk through',
             }),
             use('door1', KEY, 'Door', [2568, 9893, 1, 0], [KEY, posZ.le(9893)], {
                 on: [2568, 9893],
-                escape: true,
+                ...RUN,
                 expect: 'you open the door and walk through',
             }),
             op('key-crate', 'Crate', '^Search$', [2588, 9888, 1, 0], `!${KEY}`, {
                 on: [2589, 9888],
-                escape: true,
+                ...RUN,
                 expect: 'large key',
             }),
         ),
@@ -195,9 +199,9 @@ export default questSteps(ID, {
         stage(
             inTomb,
             protect('tomb-on', true, not(praying)),
-            up('tomb-up', [2555, 9844], [AMULET, URN], { escape: true }),
+            up('tomb-up', [2555, 9844], [AMULET, URN], { ...RUN }),
             op('tomb-urn', 'Tomb of glarial', '^Search$', [2541, 9811], [AMULET], {
-                escape: true,
+                ...RUN,
                 expect: 'take the urn|nothing of interest',
             }),
             op(
@@ -207,13 +211,13 @@ export default questSteps(ID, {
                 [2530, 9845],
                 v => v.state.nearbyLocs.some(l => l.name === 'Open chest'),
                 {
-                    escape: true,
+                    ...RUN,
                     expect: 'small amulet',
                 },
             ),
             // the lid changes a tick after the animation that ends `tomb-lid`
             task('tomb-lid-lifts', wait, { ticks: 2, inFight: true }, just('tomb-lid')),
-            op('tomb-lid', 'Closed chest', '^Open$', [2530, 9845], undefined, { escape: true }),
+            op('tomb-lid', 'Closed chest', '^Open$', [2530, 9845], undefined, { ...RUN }),
         ),
         stage(
             [PEBBLE, surface],
@@ -232,8 +236,8 @@ export default questSteps(ID, {
             inCellar,
             stage(
                 [PEBBLE, `!${KEY}`],
-                up('cellar-up', [2533, 9556], not(behindGate), { escape: true }),
-                op('gate-out', 'Door', '^Open$', [2515, 9577], behindGate, { on: [2515, 9575], escape: true }),
+                up('cellar-up', [2533, 9556], not(behindGate), { ...RUN }),
+                op('gate-out', 'Door', '^Open$', [2515, 9577], behindGate, { on: [2515, 9575], ...RUN }),
             ),
             protect('cellar-on', true, [not(praying), not(behindGate)]),
             stage(
@@ -245,10 +249,10 @@ export default questSteps(ID, {
                 }),
                 task('golrie', interact, { target: 'npc', name: '^Golrie$', option: '^Talk-to$', escape: true }, KEY),
             ),
-            use('gate-in', KEY, 'Door', [2515, 9575, 1, 0], [KEY, not(behindGate)], { on: [2515, 9575], escape: true }),
+            use('gate-in', KEY, 'Door', [2515, 9575, 1, 0], [KEY, not(behindGate)], { on: [2515, 9575], ...RUN }),
             op('cellar-crate', 'Crate', '^Search$', [2548, 9566], undefined, {
                 on: [2548, 9565],
-                escape: true,
+                ...RUN,
                 expect: 'large key',
             }),
         ),
@@ -285,7 +289,7 @@ export default questSteps(ID, {
         stage(
             [not(begun(ID)), onMountain],
             protect('mountain-on', true, not(praying)),
-            flee('mountain', { x: 2809, z: 3441, level: 0 }),
+            go('mountain', { x: 2809, z: 3441, level: 0 }, undefined, { p: { flee: true, flick: PROTECT } }),
         ),
         // --- the start: 25 coins from the bank, 2 Earth runes, food, a rope ---
         stage(

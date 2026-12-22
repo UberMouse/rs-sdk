@@ -110,6 +110,14 @@ const attacksSent = async (params: object, timeline: BotWorldState[]) => {
     });
     return sent;
 };
+/** Why a run against a level 60 chicken with no food ended. */
+const strongChicken = async (more: object) =>
+    (
+        await simulate(combat, {
+            params: { ...PARAMS, maxLevelGap: 100, ...more },
+            timeline: base.series(5, w => chickenAt(w, COOP.x + 1, COOP.z, { combatLevel: 60 })),
+        })
+    ).result.reason;
 
 describe('combat: fighting', () => {
     test('sends the published Attack op even when it sits at index 5 (the Chompy bird)', async () => {
@@ -280,6 +288,12 @@ describe('combat: fighting', () => {
             timeline: base.series(5, (w, i) => (i >= 1 ? chickenAt(w, COOP.x + 1, COOP.z, { combatLevel: 20 }) : w)),
         });
         expect(r.result.reason).toMatch(/^fight: Chicken is level 20, above the limit \d+$/);
+    });
+
+    test('a flicked protection stands in for the food a strong target needs', async () => {
+        expect(await strongChicken({})).toContain('capped at');
+        const flicked = { prayers: ['Protect from Melee'], flick: 'Protect from Melee' };
+        expect(await strongChicken(flicked)).not.toContain('above the limit');
     });
 
     test('a fight that never ends fails after `fightTicks`, 225 by default', async () => {

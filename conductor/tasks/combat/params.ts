@@ -374,7 +374,7 @@ export const Params = z
             .describe(
                 "Refuse (and never attack) NPCs with a combat level above the bot's combat level plus this. A plan that " +
                     'fights far stronger monsters (Slayer: fire giant 86, abyssal demon 124) raises it for that phase and ' +
-                    'carries food; without food the limit stays at a low cap whatever this says.',
+                    'carries food; without food or `flick` the limit stays at a low cap whatever this says.',
             ),
         level: z
             .number()

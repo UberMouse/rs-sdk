@@ -16,6 +16,20 @@ describe('waterfall-rush', () => {
         expect(phaseOf('tomb-on').params).toMatchObject({ on: ['Protect from Melee'] });
     });
 
+    test('every walk through a hostile place flicks it: unflicked the falls emptied the points', () => {
+        for (const name of [
+            'mountain',
+            'cellar-crate',
+            'gate-in',
+            'tomb-lid',
+            'tomb-urn',
+            'key-crate',
+            'door1',
+            'door2',
+        ])
+            expect(phaseOf(name).params).toMatchObject({ flick: 'Protect from Melee' });
+    });
+
     test('it goes off on the surface ahead of the walks with the amulet, which would drain it', () => {
         before('surface-off', 'take-runes');
         before('surface-off', 'to-raft');

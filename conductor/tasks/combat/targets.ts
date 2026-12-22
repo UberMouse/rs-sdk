@@ -33,10 +33,13 @@ const targetDead = (s: BotWorldState) => {
 /** Nothing is fighting the bot and it is fighting nothing: the moment to loot or to end for a full pack. */
 export const nothingFighting = (ctx: Ctx) => !fighting(ctx.state()) && attackers(ctx.state()).length === 0;
 
-/** Highest NPC combat level to fight; without food the engine can only wait out low HP, so it is capped. */
+/** What keeps the bot up against a strong target: food to eat, or a flicked protection prayer that takes no hits at all. */
+export const sustained = (s: BotWorldState, p: CombatParams) => foodInInventory(s, p) || p.flick !== undefined;
+
+/** Highest NPC combat level to fight; with neither food nor a flicked protection the engine can only wait out low HP, so it is capped. */
 export function levelLimit(s: BotWorldState, p: CombatParams) {
     const limit = uncappedLimit(s, p);
-    return foodInInventory(s, p) ? limit : Math.min(limit, NO_FOOD_MAX_NPC_LEVEL);
+    return sustained(s, p) ? limit : Math.min(limit, NO_FOOD_MAX_NPC_LEVEL);
 }
 
 /** The level limit before the no-food cap: combat level + `maxLevelGap`. */
@@ -44,7 +47,7 @@ const uncappedLimit = (s: BotWorldState, p: CombatParams) => (s.player?.combatLe
 
 /** True when the no-food cap, not combat level + `maxLevelGap`, is what holds the limit down. */
 export const cappedWithoutFood = (s: BotWorldState, p: CombatParams) =>
-    !foodInInventory(s, p) && uncappedLimit(s, p) > NO_FOOD_MAX_NPC_LEVEL;
+    !sustained(s, p) && uncappedLimit(s, p) > NO_FOOD_MAX_NPC_LEVEL;
 
 export const matches = (npc: NearbyNpc, p: CombatParams) => exactName(p.target).test(npc.name);
 
