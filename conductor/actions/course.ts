@@ -48,9 +48,10 @@ export interface Obstacle {
     lastOfLap?: boolean;
     /**
      * Walk to within `radius` of this tile before interacting when farther: the script only works from one
-     * side (the client's own approach stops at the nearest edge of the loc, which may be the wrong one).
+     * side (the client's own approach stops at the nearest edge of the loc, which may be the wrong one). `when`
+     * limits that walk to the tiles the script turns down: from the others the click goes straight out.
      */
-    stand?: { x: number; z: number; radius: number };
+    stand?: { x: number; z: number; radius: number; when?: (p: Spot) => boolean };
     /**
      * Where the bot may be, after this obstacle fell, for it to be tried again. A pit's ladder lands the bot
      * where the position alone names the next obstacle of the lap, which skips this one (no bonus then).
@@ -61,8 +62,14 @@ export interface Obstacle {
      * does not end the retry of the obstacle that fell.
      */
     ladder?: Connector;
-    /** The lap starts here, outside the course's danger (the Wilderness door): a run that stops at a lap's edge stops here. */
+    /** A lap starts with this one: a run that stops at a lap's edge (a level reached) stops before it. */
     lapStart?: boolean;
+}
+
+/** A course whose laps stay inside a closed compound, apart from the way in: a run leaves by `exit` before it ends. */
+export interface Compound {
+    inside: (p: Spot) => boolean;
+    exit: Obstacle;
 }
 
 export interface Course {
@@ -77,6 +84,7 @@ export interface Course {
     reach: number;
     agilityLevel: number;
     obstacles: Obstacle[];
+    closed?: Compound;
 }
 
 /**
@@ -103,6 +111,7 @@ export const GNOME: Course = {
             near: { ...LOG_TILE, radius: 3 },
             known: { id: 2295, ...LOG_TILE, opIndex: 1, name: 'Log balance', text: 'Walk-across' },
             from: p => p.level === 0 && p.z >= LOG_MIN_Z,
+            lapStart: true,
         },
         {
             label: 'net up',
@@ -229,6 +238,7 @@ const BARBARIAN: Course = {
             near: { x: 2551, z: 3550, radius: 3 },
             stand: { x: 2551, z: 3555, radius: 1 },
             from: p => inBarbYard(p) && p.z >= BARB_WALL_MIN_Z && p.x >= 2543,
+            lapStart: true,
             retryFrom: inBarbYard,
         },
         {
@@ -290,8 +300,6 @@ const WILD_PIT_LADDER: Connector = {
 const WILD_COMPOUND_MIN_Z = 3931;
 /** The compound's ground. */
 const inCompound = (p: Spot) => p.level === 0 && p.z >= WILD_COMPOUND_MIN_Z && p.z < UNDERGROUND_Z;
-/** The gate is taken from here south (the rocks' end of the compound). */
-const WILD_GATE_MAX_Z = 3935;
 /** The rocks' first row (the lap's end, back towards the gate). */
 const WILD_ROCKS_Z = 3936;
 /** The pipe's row: it is crossed from here south; the rope swing's side starts north of it. */
@@ -305,12 +313,14 @@ const WILD_STONES_MIN_Z = 3954;
  * z+3904, and m46_161.jm2 for the cave). A compound (z >= 3931) behind a 13-tile ridge corridor (x 2998, z 3917..3930),
  * entered through the door (2998,3917) and left through the gate (2998,3931), both ridge walks that can fall
  * into the wolf field south of the compound (white wolves, combat 38, around 2988..3006 x 3917..3926). A lap:
- * ridge north (15 xp), pipe (3004,3938; from the south side only, 12.5), rope swing (3005,3952; from z <= 3953, falls into
- * the skeleton cave at z 10357), stepping stones (3001,3960; falls into lava, to (3002,3963)), log balance
- * (3001,3945; bridge-flagged; falls into the cave at (2998,10345)), rocks (2993..2995,3936; no xp of their own, the
- * 498.9 xp bonus when the whole lap went through), then the gate: ridge south (15). The cave's only ladder
- * (3005,10363) lands at (x, z-6400) by the stones, so the rope, the stones and the log are retried by memory.
- * A failed obstacle costs 15 to 22 percent of max HP (the stones' lava is the worst).
+ * pipe (3004,3938; from the south side only, 12.5), rope swing (3005,3952; from z <= 3953, falls into the skeleton
+ * cave at z 10357), stepping stones (3001,3960; falls into lava, to (3002,3963)), log balance (3001,3945;
+ * bridge-flagged; falls into the cave at (2998,10345)), rocks (2993..2995,3936; no xp of their own, the 498.9 xp bonus
+ * when the lap went through). The bonus reads only those five (a progress varp the ridge does not touch), and the
+ * rocks end beside the pipe, so laps stay in the compound: the ridge is crossed once in and once out (36 ticks and
+ * 30 xp a lap were not worth it). The cave's only ladder (3005,10363) lands at (x, z-6400) by the stones, so the
+ * rope, the stones and the log are retried by memory. A failed obstacle costs 15 to 22 percent of max HP (the
+ * stones' lava is the worst).
  */
 export const WILDERNESS: Course = {
     start: { x: 2998, z: 3915, radius: 3 },
@@ -336,26 +346,20 @@ export const WILDERNESS: Course = {
             lapStart: true,
         },
         {
-            label: 'gate',
-            name: /^gate$/i,
-            option: /^open$/i,
-            near: { x: 2998, z: WILD_COMPOUND_MIN_Z, radius: 2 },
-            from: p => inCompound(p) && p.x <= 2996 && p.z <= WILD_GATE_MAX_Z,
-            lastOfLap: true,
-        },
-        {
             label: 'pipe',
             name: /^obstacle pipe$/i,
             option: /^squeeze-through$/i,
             near: { x: 3004, z: 3938, radius: 2 },
-            from: p => inCompound(p) && p.x >= 2997 && p.z <= WILD_PIPE_Z,
+            from: p => inCompound(p) && p.z <= WILD_PIPE_Z,
+            lapStart: true,
         },
         {
             label: 'rope swing',
             name: /^ropeswing$/i,
             option: /^swing-on$/i,
             near: { x: 3005, z: 3952, radius: 3 },
-            stand: { x: 3005, z: 3952, radius: 1 },
+            // The script refuses only from north of its start tile (the pit ladder lands there).
+            stand: { x: 3005, z: 3952, radius: 1, when: p => p.z > WILD_ROPE_MAX_Z },
             from: p => inCompound(p) && p.x >= 2997 && p.z > WILD_PIPE_Z && p.z <= WILD_ROPE_MAX_Z,
             retryFrom: inCompound,
         },
@@ -382,8 +386,19 @@ export const WILDERNESS: Course = {
             option: /^climb$/i,
             near: { x: 2994, z: 3936, radius: 3 },
             from: p => inCompound(p) && p.x <= 2996 && p.z >= WILD_ROCKS_Z && p.z <= WILD_ROPE_MAX_Z,
+            lastOfLap: true,
         },
     ],
+    closed: {
+        inside: inCompound,
+        exit: {
+            label: 'gate',
+            name: /^gate$/i,
+            option: /^open$/i,
+            near: { x: 2998, z: WILD_COMPOUND_MIN_Z, radius: 2 },
+            from: inCompound,
+        },
+    },
 };
 
 export const COURSES = { gnome: GNOME, barbarian: BARBARIAN, wilderness: WILDERNESS } as const;

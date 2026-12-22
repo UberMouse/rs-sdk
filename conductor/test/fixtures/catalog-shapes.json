@@ -13,6 +13,11 @@
                 "minimum": 1,
                 "maximum": 9007199254740991
             },
+            "toLevel": {
+                "type": "integer",
+                "minimum": 2,
+                "maximum": 99
+            },
             "minFood": {
                 "type": "integer",
                 "minimum": 0,

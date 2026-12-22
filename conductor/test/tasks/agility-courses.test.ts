@@ -415,13 +415,13 @@ describe('agility: wilderness course', () => {
         )[0];
 
     test('resumes from every part of the lap', async () => {
-        // The ridge's far end next to the gate: the pipe; the rocks' end: the gate; the rope's end: the stones.
+        // The ridge's far end next to the gate and the rocks' end: the pipe; the rope's end: the stones.
         expect(await firstFrom({ x: 2998, z: 3932, level: 0 })).toBe(PIPE);
         expect(await firstFrom({ x: 3004, z: 3950, level: 0 })).toBe(ROPE);
         expect(await firstFrom({ x: 3005, z: 3958, level: 0 })).toBe(STONES);
         expect(await firstFrom({ x: 2996, z: 3960, level: 0 })).toBe(LOG);
         expect(await firstFrom({ x: 2994, z: 3945, level: 0 })).toBe(ROCKS);
-        expect(await firstFrom({ x: 2993, z: 3933, level: 0 })).toBe(GATE);
+        expect(await firstFrom({ x: 2993, z: 3933, level: 0 })).toBe(PIPE);
         expect(await firstFrom({ x: 3001, z: 3923, level: 0 })).toBe(DOOR);
     });
 
@@ -533,7 +533,7 @@ describe('agility: wilderness course', () => {
         expect(r.sends[0]).toStartWith('walk to');
     });
 
-    test('a ridge fall into the wolf field with the food short of a lap start keeps going: the door is not a lap start there', async () => {
+    test('a ridge fall into the wolf field with the food short of a lap keeps going in, and leaves at the lap start', async () => {
         const fell = { done: false };
         const inner = wildernessReactor((a, c) =>
             a.locId === 2309 && !fell.done
@@ -559,19 +559,64 @@ describe('agility: wilderness course', () => {
                 };
             },
         });
-        expect(withoutWalks(r.sends).slice(0, 3)).toEqual([DOOR, DOOR, PIPE]);
+        expect(withoutWalks(r.sends)).toEqual([DOOR, DOOR, GATE]);
+        expect(r.result.reason).toBe(`out-of-food: out of food after 0 laps${LEAVE_NOTE}`);
+    });
+
+    test('rocks that pay nothing (the lap bonus was missed) count no lap: the next one starts at the pipe', async () => {
+        const paid = { done: false };
+        const r = await simulate(agility, {
+            params: { course: 'wilderness', laps: 1 },
+            timeline: at(course, { x: 2994, z: 3945, level: 0 }).series(600),
+            react: wildernessReactor((a, c) =>
+                a.locId === 2328 && !paid.done ? ((paid.done = true), { ...c, xp: 0 }) : c,
+            ),
+        });
+        expect(withoutWalks(r.sends)).toEqual([ROCKS, PIPE, ROPE, STONES, LOG, ROCKS, GATE]);
+        expect(r.result.reason).toBe(`stop-laps: 1 laps${LEAVE_NOTE}`);
+        expect(logged(r)[0]).toMatch(/^rocks failed \(no-xp\)/);
+    });
+
+    test('laps stay in the compound: the ridge is crossed once in and once out', async () => {
+        const r = await simulate(agility, {
+            params: { course: 'wilderness', laps: 3 },
+            timeline: at(course, ENTRANCE).series(900),
+            react: wildernessReactor(),
+        });
+        const lap = [PIPE, ROPE, STONES, LOG, ROCKS];
+        expect(withoutWalks(r.sends)).toEqual([DOOR, ...lap, ...lap, ...lap, GATE]);
+        expect(r.result.reason).toBe(`stop-laps: 3 laps${LEAVE_NOTE}`);
+        // The rope is clicked straight from the pipe's end: no walk to its start tile first.
+        expect(r.sends.join('|')).toContain(`${PIPE}|${ROPE}`);
+    });
+
+    test('a fall off the gate lands in the wolf field, outside: the run ends there and does not go back in', async () => {
+        const r = await simulate(agility, {
+            params: { course: 'wilderness', laps: 1 },
+            timeline: at(course, ENTRANCE).series(600),
+            react: wildernessReactor((a, c) =>
+                a.locId === 2307 || a.locId === 2308
+                    ? {
+                          to: { x: 3001, z: 3923, level: 0 },
+                          xp: 0,
+                          message: 'You lose your footing and fall into the wolf pit.',
+                      }
+                    : c,
+            ),
+        });
+        expect(withoutWalks(r.sends)).toEqual(LAP);
         expect(r.result.reason).toBe(`stop-laps: 1 laps${LEAVE_NOTE}`);
     });
 
-    test('rocks that pay nothing (the lap bonus was missed) are a displacement, and the gate still follows', async () => {
+    test('toLevel stops at the next lap start, out through the gate', async () => {
         const r = await simulate(agility, {
-            params: { course: 'wilderness', laps: 1 },
-            timeline: at(course, { x: 2994, z: 3945, level: 0 }).series(400),
-            react: wildernessReactor((a, c) => (a.locId === 2328 ? { ...c, xp: 0 } : c)),
+            params: { course: 'wilderness', toLevel: 60 },
+            timeline: at(course, { x: 3004, z: 3950, level: 0 }).series(400),
+            // Level 60 is reached at the stones, mid-lap: the lap is finished first.
+            react: walking(react(wildernessCrossing, 60)),
         });
-        expect(withoutWalks(r.sends).slice(0, 2)).toEqual([ROCKS, GATE]);
-        expect(r.result.reason).toBe(`stop-laps: 1 laps${LEAVE_NOTE}`);
-        expect(logged(r)[0]).toMatch(/^rocks failed \(no-xp\)/);
+        expect(withoutWalks(r.sends)).toEqual([ROPE, STONES, LOG, ROCKS, GATE]);
+        expect(r.result.reason).toBe(`stop-level: Agility 60 after 1 laps${LEAVE_NOTE}`);
     });
 
     test('needs agility 52 and 3 food by default; minFood changes that', async () => {
@@ -593,35 +638,37 @@ describe('agility: wilderness course', () => {
         expect(fine.result.reason).toBe(`stop-laps: 1 laps${LEAVE_NOTE}`);
     });
 
-    test("with the food gone at the lap's end it stops at the door; mid-lap it carries on to that edge", async () => {
-        const atDoor = await simulate(agility, {
-            params: { course: 'wilderness', minFood: 1 },
-            timeline: at(course, { x: 2993, z: 3933, level: 0 }).inv('Salmon', 1, { id: 329 }).series(200),
-            react: starvingAt(2307, 2308),
-        });
-        expect(atDoor.result.status).toBe('done');
-        expect(atDoor.result.reason).toBe(`out-of-food: out of food after 1 laps${LEAVE_NOTE}`);
-        expect(withoutWalks(atDoor.sends)).toEqual([GATE]);
-
-        // The last food goes at the pipe, mid-lap: the rest of the lap is crossed, the stop comes at the door.
+    test('out of food at a lap start it leaves by the gate; mid-lap it carries on to that edge', async () => {
+        // The last food goes at the pipe, mid-lap: the rest of the lap is crossed, then the gate.
         const midLap = await simulate(agility, {
             params: { course: 'wilderness', minFood: 1 },
             timeline: at(course, { x: 2998, z: 3932, level: 0 }).inv('Salmon', 1, { id: 329 }).series(500),
             react: starvingAt(2288),
         });
+        expect(midLap.result.status).toBe('done');
         expect(midLap.result.reason).toBe(`out-of-food: out of food after 1 laps${LEAVE_NOTE}`);
         expect(withoutWalks(midLap.sends)).toEqual(LAP.slice(1));
     });
 
-    test('a lap is not started on the last bite: with one food left at the door it stops there', async () => {
+    test('a run started inside the compound with no food is let in by preflight and leaves at once', async () => {
+        const r = await simulate(agility, {
+            params: { course: 'wilderness' },
+            timeline: at(course, { x: 2993, z: 3933, level: 0 }).inv('Salmon', 0, { id: 329 }).series(200),
+            react: wildernessReactor(),
+        });
+        expect(withoutWalks(r.sends)).toEqual([GATE]);
+        expect(r.result.reason).toBe(`out-of-food: out of food after 0 laps${LEAVE_NOTE}`);
+    });
+
+    test('a lap is not started on the last bite: with one food left it leaves', async () => {
         const r = await simulate(agility, {
             params: { course: 'wilderness', minFood: 2 },
-            timeline: at(course, { x: 2993, z: 3933, level: 0 }).inv('Salmon', 2, { id: 329 }).series(200),
-            react: foodLeftAt(1, 2307, 2308),
+            timeline: at(course, { x: 3005, z: 3951, level: 0 }).inv('Salmon', 2, { id: 329 }).series(400),
+            react: foodLeftAt(1, 2328),
         });
         expect(r.result.status).toBe('done');
         expect(r.result.reason).toBe(`out-of-food: out of food after 1 laps${LEAVE_NOTE}`);
-        expect(withoutWalks(r.sends)).toEqual([GATE]);
+        expect(withoutWalks(r.sends)).toEqual([ROPE, STONES, LOG, ROCKS, GATE]);
     });
 
     test('minFood 0 on the Wilderness course is raised to 1', async () => {
@@ -635,8 +682,8 @@ describe('agility: wilderness course', () => {
     test('out of food short of the laps asked for fails, with the same reason', async () => {
         const r = await simulate(agility, {
             params: { course: 'wilderness', minFood: 1, laps: 2 },
-            timeline: at(course, { x: 2993, z: 3933, level: 0 }).inv('Salmon', 1, { id: 329 }).series(200),
-            react: starvingAt(2307, 2308),
+            timeline: at(course, { x: 2998, z: 3932, level: 0 }).inv('Salmon', 1, { id: 329 }).series(500),
+            react: starvingAt(2288),
         });
         expect(r.result.status).toBe('failed');
         expect(r.result.reason).toBe(`out-of-food: out of food after 1 laps${LEAVE_NOTE}`);
@@ -647,7 +694,7 @@ describe('agility: wilderness course', () => {
             params: { course: 'wilderness', minFood: 1 },
             timeline: at(course, { x: 2998, z: 3932, level: 0 })
                 .inv('Salmon', 1, { id: 329 })
-                .series(300, (w, i) => w.player({ hp: Math.max(5, 50 - 3 * i) })),
+                .series(300, (w, i) => w.player({ hp: i < 2 ? 50 : Math.max(1, 24 - i) })),
             react: starvingAt(2288),
         });
         expect(r.result.status).toBe('failed');

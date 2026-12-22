@@ -23,7 +23,7 @@ import { hpBelow } from '../lib/threat';
 import { defineTask, type Outcome, type TaskContext } from '../lib/task';
 
 import { failStreakTicks } from '../lib/watchdog';
-import { chebyshev } from '../lib/util';
+import { chebyshev, findSkill } from '../lib/util';
 
 /** Consecutive obstacles that did not pay out (refused, no effect, not found) before the task fails. */
 const OBSTACLE_FAIL_LIMIT = 6;
@@ -84,6 +84,13 @@ const Params = z.object({
         .min(1)
         .optional()
         .describe('Stop after this many completed laps; omit to run until a `--until` stop.'),
+    toLevel: z
+        .number()
+        .int()
+        .min(2)
+        .max(99)
+        .optional()
+        .describe('Stop at the next lap start once the base Agility level is at least this.'),
     minFood: z
         .number()
         .int()
@@ -99,7 +106,10 @@ const Params = z.object({
 });
 
 type AgilityParams = z.infer<typeof Params>;
+type Stop = 'stop-laps' | 'stop-level' | 'out-of-food';
 interface AgilityMemory {
+    /** The stop step that is taking the bot out of a course's compound before it ends the run. */
+    leaving?: Stop;
     /** Laps completed this run (the last obstacle crossed). */
     laps: number;
     /** The obstacle that last fell and has not been crossed since: tried again from anywhere its `retryFrom` says. */
@@ -113,8 +123,8 @@ const minFood = (params: AgilityParams): number => {
     return params.course === 'wilderness' ? Math.max(1, n) : n;
 };
 /** Food the bot needs at a decision point to go on: the lap reserve at a lap start, any at all elsewhere. */
-const foodNeeded = (ctx: Ctx, atLapStart: boolean): number =>
-    atLapStart ? Math.min(LAP_FOOD_RESERVE, minFood(ctx.params)) : 1;
+const foodNeeded = (ctx: Ctx, lapStart: boolean): number =>
+    lapStart ? Math.min(LAP_FOOD_RESERVE, minFood(ctx.params)) : 1;
 /** Tiles (Chebyshev, as a walk's tolerance counts) between the bot and a tile; Infinity without a player. */
 const awayFrom = (ctx: Ctx, t: { x: number; z: number }): number => {
     const p = ctx.state().player;
@@ -124,6 +134,43 @@ const awayFrom = (ctx: Ctx, t: { x: number; z: number }): number => {
 const leaveNote = (ctx: Ctx): string =>
     ctx.params.course === 'wilderness' ? ' (still in the Wilderness: travel out now)' : '';
 const nextOf = (ctx: Ctx): Obstacle | undefined => nextObstacle(courseOf(ctx), ctx.state(), ctx.memory.retry);
+
+/** The bot is inside a compound it has to leave before the run ends. */
+const enclosed = (ctx: Ctx): boolean => {
+    const p = spotOf(ctx.state());
+    return !!p && !!courseOf(ctx).closed?.inside(p);
+};
+
+/** The next obstacle starts a lap; the way in from outside a compound only counts from beside the course's start. */
+function atLapStart(ctx: Ctx): boolean {
+    const course = courseOf(ctx);
+    const next = nextOf(ctx);
+    if (!next?.lapStart) return false;
+    if (!course.closed || enclosed(ctx)) return true;
+    // By tile, not by the obstacle's `from`: the door's side also covers the wolf field a ridge fall lands in.
+    const p = ctx.state().player;
+    return !!p && awayFrom(ctx, course.start) <= course.start.radius && p.worldZ <= next.near.z;
+}
+
+/** Out of food on a course that needs it, where it can stop: a closed course only at a lap start. */
+function outOfFood(ctx: Ctx): boolean {
+    if (minFood(ctx.params) === 0) return false;
+    const closed = !!courseOf(ctx).closed;
+    if (closed && !atLapStart(ctx)) return false;
+    return foodCount(ctx.state()) < foodNeeded(ctx, closed);
+}
+
+/** A stop: ends the run with `outcome`, after crossing out of the course's compound when the bot is inside it. */
+const stopStep = (name: Stop, holds: (ctx: Ctx) => boolean, outcome: (ctx: Ctx) => Outcome) => ({
+    name,
+    when: (ctx: Ctx) => ctx.memory.leaving === name || holds(ctx),
+    *run(ctx: Ctx): Op<Outcome> {
+        const exit = courseOf(ctx).closed?.exit;
+        if (!exit || !enclosed(ctx)) return outcome(ctx);
+        ctx.memory.leaving = name;
+        return yield* crossNext(ctx, exit);
+    },
+});
 
 /** How close to a ladder's stand tile the bot walks before climbing. */
 const LADDER_STAND_RADIUS = 1;
@@ -147,7 +194,9 @@ function* crossNext(ctx: Ctx, o: Obstacle): Op<Outcome> {
     // Some obstacles only work from one side: stand there first (the client would stop at the loc's nearest edge).
     // A ladder out of a pit is walked to likewise: a fall can land farther from it than the scan sees (the log's pit is 18 tiles off).
     const stand = o.stand ?? (o.ladder ? { ...o.ladder.stand, radius: LADDER_STAND_RADIUS } : undefined);
-    if (stand && awayFrom(ctx, stand) > stand.radius) {
+    const here = spotOf(ctx.state());
+    const walkFirst = !!stand && (o.stand?.when === undefined || (!!here && o.stand.when(here)));
+    if (stand && walkFirst && awayFrom(ctx, stand) > stand.radius) {
         const walked = yield* walkToward(ctx, o, stand);
         if (walked !== 'arrived') return walked;
     }
@@ -195,13 +244,13 @@ export default defineTask({
     name: 'agility',
     description:
         'Runs laps of an agility course for Agility XP. Each obstacle is picked from where the bot stands, so it ' +
-        "resumes mid-lap and re-routes after a fall; it only walks on the ground and the course's own obstacles are the " +
-        "plane changes. This task does not travel. Done after `laps` laps, or at a lap's edge once short of food " +
-        "(failed instead when `laps` is not reached). On the Wilderness course a run can still fail at the engine's " +
-        "low-HP guard, which ends the run when HP is low, if the food runs out mid-lap (the lap has no way out). The engine's Wilderness guard, which refuses to walk into the Wilderness, is off for that course, and a `done` run there (laps reached, or " +
-        `out of food) leaves the bot in the Wilderness at the door (${WILDERNESS.start.x},~${WILDERNESS.start.z}), so ` +
-        'the caller must travel out immediately (a plan puts a leave-the-Wilderness travel step after every ' +
-        'wilderness agility run).',
+        'resumes mid-lap and re-routes after a fall. It does not travel. Done after `laps` laps, at `toLevel`, or at a ' +
+        "lap's edge once short of food (failed instead when `laps` is not reached). On the Wilderness course the laps " +
+        'stay inside the compound and a done run first crosses the ridge out, to the door ' +
+        `(${WILDERNESS.start.x},~${WILDERNESS.start.z}); a run stopped by anything else is left inside. Food running ` +
+        'out mid-lap there can still end it at the low-HP guard. The Wilderness guard is off for that course, ' +
+        'and a done run leaves the bot in the Wilderness: travel out next. A player attack is ridden ' +
+        'out: it eats and carries on, so carry nothing but food.',
     rules: [
         `The bot's base Agility level must reach the course's: ${Object.entries(COURSES)
             .map(([c, k]) => `${c} ${k.agilityLevel}`)
@@ -217,8 +266,8 @@ export default defineTask({
             'Rope swing, log, net, ledge, ladder, three walls, 139.5 XP a lap before 25x; the rope, log and ledge can fail, 9-17% HP each; ' +
             'falls into the pit under the rope are climbed out of and retried; carry food, `minFood`.',
         `"wilderness": Wilderness course at (${WILDERNESS.start.x},${WILDERNESS.start.z}), Wilderness level ~53: PvP risk, white wolves in the field ` +
-            'south of the door, skeletons in the pit cave. Ridge, pipe, rope, stepping stones, log, rocks, ridge, 601 XP a lap before 25x; ' +
-            'every obstacle but the pipe can fail for 15-22% HP. The walk refuses the Wilderness, so stand at its edge first, then ' +
+            'south of the door, skeletons in the pit cave. Ridge in, then laps of pipe, rope, stepping stones, log, rocks, 571 XP a ' +
+            'lap before 25x, and the ridge out; every obstacle but the pipe can fail for 15-22% HP. The walk refuses the Wilderness, so stand at its edge first, then ' +
             `travel to {x:${WILDERNESS.start.x},z:${WILDERNESS.start.z}} with wilderness:true. Carry only food and no valuables (a PvP or skeleton death loses the whole inventory).`,
     ],
     params: Params,
@@ -229,6 +278,8 @@ export default defineTask({
     // in a fight with no food left.
     stepTimeoutMs: STEP_TIMEOUT_MS,
     silent: SILENT,
+    // A hit does not stop an obstacle, so a run starts under attack: the skeletons beside the Wilderness course may not let up between runs.
+    startInCombat: () => true,
 
     preflight(ctx) {
         const course = courseOf(ctx);
@@ -240,17 +291,26 @@ export default defineTask({
         if (!nextObstacle(course, s) && !onCourseGround(course, p))
             return `not at the ${ctx.params.course} course: at (${p.x},${p.z}) level ${p.level}; this task does not travel there`;
         const food = foodCount(s);
-        if (food < minFood(ctx.params))
+        // Inside a compound a run short of food still has to lap to its edge and leave.
+        if (food < minFood(ctx.params) && !course.closed?.inside(p))
             return `the ${ctx.params.course} course needs ${minFood(ctx.params)} food (minFood), bot has ${food}`;
         return null;
     },
 
     steps: [
-        {
-            name: 'stop-laps',
-            when: ctx => ctx.params.laps !== undefined && ctx.memory.laps >= ctx.params.laps,
-            run: ctx => ({ done: `${ctx.memory.laps} laps${leaveNote(ctx)}` }),
-        },
+        stopStep(
+            'stop-laps',
+            ctx => ctx.params.laps !== undefined && ctx.memory.laps >= ctx.params.laps,
+            ctx => ({ done: `${ctx.memory.laps} laps${leaveNote(ctx)}` }),
+        ),
+        stopStep(
+            'stop-level',
+            ctx =>
+                ctx.params.toLevel !== undefined &&
+                (findSkill(ctx.state(), 'Agility')?.baseLevel ?? 0) >= ctx.params.toLevel &&
+                atLapStart(ctx),
+            ctx => ({ done: `Agility ${ctx.params.toLevel} after ${ctx.memory.laps} laps${leaveNote(ctx)}` }),
+        ),
         // Between obstacles, where an eat works (mid-script it does not): keep HP out of the low-HP guard's reach.
         eatStep<AgilityParams>({
             wants: s => hpBelow(s, EAT_BELOW_FRACTION) && !!findFood(s),
@@ -260,31 +320,12 @@ export default defineTask({
             logFailure: (food, r) => `eat ${food.name} failed (${r.reason}): ${r.message}`,
             keepOnSuccess: true,
         }),
-        {
-            // Out of food on a course that needs it: stop where the course lets the bot stop (a lap's start, outside its danger).
-            name: 'out-of-food',
-            when: ctx => {
-                if (minFood(ctx.params) === 0) return false;
-                const course = courseOf(ctx);
-                const hasLapStart = course.obstacles.some(o => o.lapStart);
-                const next = nextOf(ctx);
-                // By tile, not by the obstacle's `from`: the door's side also covers the wolf field a ridge fall lands in.
-                const p = ctx.state().player;
-                const atLapStart =
-                    !!next?.lapStart &&
-                    !!p &&
-                    awayFrom(ctx, course.start) <= course.start.radius &&
-                    p.worldZ <= next.near.z;
-                if (hasLapStart && !atLapStart) return false;
-                return foodCount(ctx.state()) < foodNeeded(ctx, hasLapStart);
-            },
-            run(ctx) {
-                const reason = `out of food after ${ctx.memory.laps} laps${leaveNote(ctx)}`;
-                // Short of the laps asked for: the caller asked for more than the food allowed.
-                if (ctx.params.laps !== undefined && ctx.memory.laps < ctx.params.laps) return { fail: reason };
-                return { done: reason };
-            },
-        },
+        stopStep('out-of-food', outOfFood, ctx => {
+            const reason = `out of food after ${ctx.memory.laps} laps${leaveNote(ctx)}`;
+            // Short of the laps asked for: the caller asked for more than the food allowed.
+            if (ctx.params.laps !== undefined && ctx.memory.laps < ctx.params.laps) return { fail: reason };
+            return { done: reason };
+        }),
         {
             // Standing on the course's ground but on none of the obstacles' sides: walk to the lap start.
             name: 'to-course-start',
