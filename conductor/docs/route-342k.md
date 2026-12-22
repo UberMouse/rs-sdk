@@ -115,6 +115,24 @@ Basis key: **M5** = measured on conductor5 (journal line). **M4** = measured on 
 | 8 | agility-99 | Agility 99 | 10,042 | 10,042 | 10,042 | M5 :380. c5time5 replay, 2026-12-23: 10,042 |
 | | **Subtotal** | | **30,864** | **30,552** | **30,552** | |
 
+#### The faster opening (route `ironman-opening`, 2026-12-22)
+
+Quests before training: Protect from Melee (Prayer 47 from Restless Ghost), flicked, stands in for levels, armour and food. Three whole runs in a row from `lib:fresh-lumbridge`, no deaths and no damage from the start of Waterfall to the end of Fight Arena (worker simplify1, isolated `--fast` stack, `LITE_PUBLISH=tick-end`, commit c66ae5f32). Not yet run on a 400 ms server.
+
+| Leg | Delivers | Ticks, three runs | Today |
+|---|---|---|---|
+| first-coins | 12 coins from Men | 17 / 24 / 99 | - |
+| restless-ghost | Prayer 47 | 622 / 629 / 625 | 869 (row 10) |
+| waterfall-rush | Attack and Strength 83 | 1,913 / 1,885 / 1,917 | 4,589 (row 16) |
+| fight-arena | Attack 92, Thieving 57, Hitpoints 31, 1,000 gp | 1,052 / 1,021 / 1,083 | not on the route |
+| knights-99 | Thieving 99, about 22k gp | 2,296 / 2,479 / 2,341 | rows 1-3 and 5: 9,664 |
+| **Total** | | **5,900 / 6,038 / 6,065** | |
+
+- It replaces rows 1, 2, 3 and 5 of Part I and rows 10 and 16 of Part II: 15,122 ticks for a mean of 6,001.
+- It does not give what those rows also gave: 60k coins (it ends with about 22k; the other 38k are about 3,300 ticks of knights at 11.6 gp a tick, where they are needed), Defence 40 (15,789 XP) and the 11 Bread. Row 4 (tools-food: Fishing 67, Cooking 70, axe) stays. So the net gain is about 9,100 ticks, or about 5,800 with the coins made up.
+- Thin spot: prayer points are down to 2-6 on the walk out of the falls, as each shadow spider attack halves them. The points held in all three runs.
+- `ironman.ts` still runs the old Part I: the switch, and moving rows 10 and 16 out of parts 3 and 4, is open.
+
 ### Part II: unlock quests, XP lumps, Crafting, Fletching, Woodcutting/Firemaking
 
 | # | Leg | Delivers | M | T | R | Basis |
