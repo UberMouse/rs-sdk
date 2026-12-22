@@ -20,7 +20,12 @@ const keeps = (plan: PlanDef, name: string) => {
 };
 
 // Five coal mined, the tools held.
-const coalPack = (free: number) => ({ free, inv: (item: string) => (item === 'Coal' ? 5 : 1) }) as unknown as PlanView;
+const coalPack = (free: number, inventory = ['Pot']) =>
+    ({
+        free,
+        inv: (item: string) => (item === 'Coal' ? 5 : 1),
+        state: { inventory: inventory.map(name => ({ name })) },
+    }) as unknown as PlanView;
 
 describe('teleport kit', () => {
     test('the plans that keep the kit let their walks cast with it', () => {
@@ -54,6 +59,8 @@ describe('teleport kit', () => {
         const makeRoom = ewPrep.phases.find(p => p.name === 'make-room')!;
         expect(makeRoom.when!(coalPack(7))).toBe(true);
         expect(makeRoom.when!(coalPack(8))).toBe(false);
+        // slimmed already, a kept blade aside: not chosen again, whatever the count says
+        expect(makeRoom.when!(coalPack(7, ['Knife', 'Swordfish', 'Bronze pickaxe', 'Law rune']))).toBe(false);
     });
 
     test('the Wilderness legs board and lap without the runes', () => {
