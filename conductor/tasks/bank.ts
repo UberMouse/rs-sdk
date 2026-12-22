@@ -5,6 +5,7 @@ import { workQueue } from '../actions/held-queue';
 import {
     bankInView,
     combineDeposits,
+    BANK_TRANSFER_WAIT_TICKS,
     deposit,
     type DepositResult,
     type Move,
@@ -19,11 +20,12 @@ import {
 } from '../actions/bank';
 import { EQUIP_WAIT_TICKS, equipAction } from '../actions/equip';
 import { CLEANUP_CLOSE_WAIT_TICKS } from '../actions/modal';
+import { walkTo } from '../actions/walk';
 import { log, type Op, sendAll, wait } from '../core/op';
 import { type Area, AreaSchema, refuseArea, WALK_TO_AREA_SILENT_TICKS, walkToArea } from '../lib/area';
 import { accountOf } from '../lib/account';
 import { type BankSite, bankArea, nearestBank, NO_BANK_REACHED } from '../lib/banks';
-import { heldCount } from '../lib/items';
+import { heldCount, held as holds } from '../lib/items';
 import { stacks } from '../lib/packs';
 import { refuseOverdraw } from '../lib/preflight';
 import { matcher, patternParam } from '../lib/spot';
@@ -36,6 +38,8 @@ import { isInWilderness } from '../lib/wilderness';
 const OPEN_FAIL_LIMIT = 3;
 /** How long the equips sent behind the last bank click get to show before they are sent again. */
 export const WEAR_BEHIND_WAIT_TICKS = 2;
+/** As far as `walkOut` may be: one client walk, which opens no doors. */
+const WALK_OUT_MAX_TILES = 40;
 /** Walks to a far bank outlast the engine's default step timeout. */
 const STEP_TIMEOUT_MS = 300_000;
 /** One failed open changes nothing the watchdog sees: the open's wait, then withBank's close (a late-open wait and a second try). */
@@ -135,13 +139,13 @@ const Params = z.object({
         })
         .optional()
         .describe(
-            'A tile on the way of what comes next: its walk click goes out behind the last bank click, in the same tick, and shuts the bank. The task does not wait to arrive. Keep it within about 40 tiles of the bank (one client walk, which opens no doors). Not sent when the last operation is `kit` or the last ones have nothing to move; what comes next then walks as usual.',
+            `A tile on the way of what comes next: its walk click goes out behind the last bank click, in the same tick, and shuts the bank. The task does not wait to arrive. At most ${WALK_OUT_MAX_TILES} tiles (one client walk, which opens no doors) from \`area\`, else refused; without \`area\`, from the bot, else not sent. Not sent either when the last operation is \`kit\` or the last ones have nothing to move; what comes next then walks as usual.`,
         ),
     wear: z
         .array(z.string().min(1))
         .default([])
         .describe(
-            'Items to have on when done, by exact name (whole name, case-insensitive): ones already held are equipped behind the last bank click, ones this trip withdraws right after they arrive. One already worn by that name is left alone. A held one that `depositAllExcept` does not keep is banked, not worn.',
+            'Items to have on when done, by exact name (whole name, case-insensitive): ones already held are equipped behind the last bank click, ones this trip withdraws right after they arrive. One already worn by that name is left alone; a name neither worn, held nor matched by `withdraw` or `kit` is refused. A held one that `depositAllExcept` does not keep is banked, not worn.',
         ),
     spells: z
         .boolean()
@@ -503,19 +507,30 @@ const unworn = (ctx: Ctx, s: BotWorldState): string[] =>
  */
 function wearable(ctx: Ctx, s: BotWorldState, leaving: ReadonlySet<number> = new Set()) {
     return unworn(ctx, s).flatMap(name => {
-        const item = s.inventory.find(i => exactName(name).test(i.name) && !leaving.has(i.id));
-        const action = item && equipAction(item);
-        return action ? [{ item, action }] : [];
+        const [first] = s.inventory.flatMap(item => {
+            if (!exactName(name).test(item.name) || leaving.has(item.id)) return [];
+            const action = equipAction(item);
+            return action ? [{ item, action }] : [];
+        });
+        return first ? [first] : [];
     });
 }
 
-/** What goes behind the last click of the trip: the walk out, then the equips of held `wear` items. */
-function behindBank(ctx: Ctx, moves: readonly Move[]): (s: BotWorldState) => BotAction[] {
-    const leaving = new Set(moves.flatMap(m => ('deposit' in m ? [m.deposit.id] : [])));
+/**
+ * What goes behind the last click of the trip: the walk out, then the equips of held `wear` items. An equip changes
+ * the pack count of its item and of what it replaces, which would misread a move of either, so an item the send
+ * moves is left to the `wear` step, and so is everything when a worn id is moved: the state does not tell which worn
+ * item an equip replaces.
+ */
+function behindBank(
+    ctx: Ctx,
+    moves: readonly Move[],
+    walkOut: BankParams['walkOut'],
+): (s: BotWorldState) => BotAction[] {
+    const moving = new Set(moves.map(m => ('deposit' in m ? m.deposit.id : m.withdraw.id)));
     return s => {
-        const { walkOut } = ctx.params;
-        const equips = wearable(ctx, s, leaving).map(w => w.action);
-        if (equips.length > 0) ctx.memory.wornBehind = true;
+        const swaps = s.equipment.some(e => moving.has(e.id));
+        const equips = swaps ? [] : wearable(ctx, s, moving).map(w => w.action);
         const walk: BotAction[] = walkOut
             ? [{ type: 'walkTo', ...walkOut, running: true, reason: 'walk out of the bank' }]
             : [];
@@ -549,8 +564,26 @@ function* performRemaining(ctx: Ctx): Op<string | null> {
         }
         const moves = round.flatMap(p => p.moves);
         const close = first + round.length === total;
-        const behind = close ? behindBank(ctx, moves) : undefined;
-        const results = moves.length ? yield* transfer(ctx, moves, { close, behind }) : [];
+        let { walkOut } = ctx.params;
+        // With `area` preflight bounds it.
+        if (close && walkOut && !ctx.params.area && ctx.distanceTo(walkOut.x, walkOut.z) > WALK_OUT_MAX_TILES) {
+            yield* log(`walkOut (${walkOut.x},${walkOut.z}) is over ${WALK_OUT_MAX_TILES} tiles away: not sent`);
+            walkOut = undefined;
+        }
+        const results = moves.length
+            ? yield* transfer(ctx, moves, {
+                  close,
+                  behind: close ? behindBank(ctx, moves, walkOut) : undefined,
+                  sentBehind: sent => {
+                      if (sent.some(a => a.type === 'useInventoryItem')) ctx.memory.wornBehind = true;
+                  },
+                  walkBack: from =>
+                      walkTo(ctx, from.x, from.z, 1, {
+                          level: from.level,
+                          reserveTicks: OPEN_BANK_WAIT_TICKS + BANK_TRANSFER_WAIT_TICKS,
+                      }),
+              })
+            : [];
         let at = 0;
         for (const planned of round) {
             const failed = yield* planned.finish(results.slice(at, (at += planned.moves.length)));
@@ -620,8 +653,21 @@ export default defineTask({
         if (refused) return refused;
         const { walkOut } = ctx.params;
         if (walkOut && isInWilderness(0, walkOut.x, walkOut.z)) return '`walkOut` is in the Wilderness';
+        if (
+            walkOut &&
+            area &&
+            Math.max(Math.abs(walkOut.x - area.x), Math.abs(walkOut.z - area.z)) > WALK_OUT_MAX_TILES
+        )
+            return `\`walkOut\` is more than ${WALK_OUT_MAX_TILES} tiles from \`area\``;
         if (withdrawals.some(w => w.fillTo && !w.upTo)) return '`fillTo` needs `upTo` on the same entry';
         const s = ctx.state();
+        const unobtainable = ctx.params.wear.find(
+            name =>
+                !holds(s, name) &&
+                !withdrawals.some(w => exactName(name).test(w.item)) &&
+                !kit.some(k => matcher(k.item).test(name)),
+        );
+        if (unobtainable) return `\`wear\` ${unobtainable} is not worn, not held and not withdrawn`;
         // A walk the world index sees no way out of (an agility course entered by a jump), or a point no bot stands on.
         if (!area && s.player && !bankInView(s) && !chosenSiteOf(ctx)) return NO_BANK_REACHED;
         return refuseOverdraw(deposits, s, 'deposit');

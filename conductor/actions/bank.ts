@@ -16,7 +16,8 @@
 //   moves together, at most BATCH_PACKETS a send (the server reads five a tick), makes up an amount from 10s, 5s,
 //   1s and All rather than X (whose count dialog costs ticks), confirms each send from the inventory and sends
 //   again only what is missing. It can close the bank with the last send, or send a caller's walk click and equips
-//   there in the close's place (both shut the bank server-side).
+//   there in the close's place (both shut the bank server-side). A resend after a walk walks back first
+//   (`walkBack`).
 // - closeBank takes its per-attempt wait as a parameter (upstream: a fixed 5s), so withBank's close on
 //   an abort fits the interpreter's cleanup cap.
 // withBank has no upstream method: it is withModal (modal.ts) over openBank and closeBank, so an abort
@@ -28,7 +29,8 @@ import {
     validateActionQuantity,
 } from '../../sdk/action-quantity';
 import type { BankItem, BotAction, BotWorldState, InventoryItem, NearbyLoc, NearbyNpc } from '../../sdk/types';
-import { BATCH_PACKETS, type Op, PACKETS_A_TICK, send, sendAll, ticks, wait } from '../core/op';
+import { BATCH_PACKETS, log, type Op, PACKETS_A_TICK, send, sendAll, ticks, wait } from '../core/op';
+import type { Tile } from '../lib/connectors';
 import { stacks } from '../lib/packs';
 import { countItemId, INVENTORY_SLOTS, TICK_MS } from '../lib/util';
 import { confirmBatch } from './confirm';
@@ -259,6 +261,14 @@ export interface TransferOptions {
      * and the close is sent as usual. Asked again for each send that closes, with the state it goes on.
      */
     behind?: (s: BotWorldState) => BotAction[];
+    /** Called after a send with those of `behind`'s actions that left the client, when any did. */
+    sentBehind?: (actions: readonly BotAction[]) => void;
+    /**
+     * Walks back to `from`, where the transfer started, before a resend opens the bank again after a walk click went
+     * out behind it: a booth is seen only from nearby and openBank does not walk. The caller's, as the walk op
+     * imports this one.
+     */
+    walkBack?: (from: Tile) => Op<{ ok: boolean; message?: string }>;
     /** Withdraw as banknotes (the note/item toggle, which is sticky server-side, is synced first). */
     asNote?: boolean;
 }
@@ -451,6 +461,9 @@ export function* transfer(ctx: ActionContext, moves: readonly Move[], opts: Tran
     // What goes behind the last packet takes its place among the packets of a send.
     const limit = BATCH_PACKETS - ((opts.close && opts.behind?.(s).length) || 0);
     let sent = false;
+    const me = s.player;
+    const from = me ? { level: me.level, x: me.worldX, z: me.worldZ } : undefined;
+    let walkedOff = false;
     try {
         for (let attempt = 0; attempt < TRANSFER_ATTEMPTS && !stop; attempt++) {
             // The moves this attempt has not sent yet. A send takes whole moves (none is over MIX_PACKET_LIMIT).
@@ -458,6 +471,11 @@ export function* transfer(ctx: ActionContext, moves: readonly Move[], opts: Tran
             while (unsent.length > 0) {
                 if (!s.bank.isOpen) {
                     // Shut behind the last send (or by someone else, when it is left open): only our own is opened again.
+                    if (walkedOff && from && opts.walkBack) {
+                        const back = yield* opts.walkBack(from);
+                        if (!back.ok) yield* log(`walk back to the bank failed: ${back.message}`);
+                        walkedOff = false;
+                    }
                     const again = opts.close ? yield* openBank(ctx) : undefined;
                     if (!again?.ok) {
                         stop = true;
@@ -506,9 +524,18 @@ export function* transfer(ctx: ActionContext, moves: readonly Move[], opts: Tran
                     stop = true;
                     break;
                 }
+                const wentBehind: BotAction[] = [];
+                for (const [i, action] of behind.entries()) {
+                    const r = results[actions.length + i]!;
+                    if (r.success) wentBehind.push(action);
+                    else yield* log(`${action.reason}, sent behind the last bank click, refused: ${r.message}`);
+                }
+                if (wentBehind.length > 0) {
+                    walkedOff ||= wentBehind.some(x => x.type === 'walkTo');
+                    opts.sentBehind?.(wentBehind);
+                }
                 // None of what was to shut the bank left the client: the close does it.
-                if (behind.length > 0 && behind.every((_, i) => !results[actions.length + i]!.success))
-                    yield* send(close);
+                if (behind.length > 0 && wentBehind.length === 0) yield* send(close);
                 const w = yield* confirmBatch(ctx, {
                     label: `bank transfer of ${sending.map(p => p.name).join(', ')}`,
                     packets: actions.length + behind.length,
@@ -527,6 +554,7 @@ export function* transfer(ctx: ActionContext, moves: readonly Move[], opts: Tran
     } finally {
         // The record is worked out from the pack: after a close in the same tick the server sends no bank update,
         // and a stop (a plan's `until`) can cancel the op on the very state that first shows the pack changed.
+        // A cancel before the pack shows the moves records the old counts: they are not guessed.
         if (sent) ctx.noteBank?.(bankAfter(listed, ctx.state(), pending, asNote));
     }
     return pending.map(p => moveResult(s, p, asNote));
