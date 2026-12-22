@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { PlanView } from '../../lib/plan';
 import { shortBankNeeds } from '../../lib/plan/kit';
+import { DRAGON_WEAPON } from '../../lib/melee-weapon';
 import plan, { FOOD_HELD, FOODS, IRON, MAGIC_BOW, STARTER_BOW, STEEL, SWORD } from '../../plans/ghast-prayer';
 import { PLANT_SLOTS } from '../../tasks/ghasts';
 
@@ -30,7 +31,7 @@ function view({
             inventory: Array.from({ length: 28 - free }, (_, i) => ({ id: 199, name: i < herbs ? 'Herb' : 'Junk' })),
         },
         inv: (name: string) => ({ Herb: herbs, ...food })[name] ?? 0,
-        held: (re: RegExp) => items.filter(i => re.test(i)).length,
+        held: (re: RegExp | string) => items.filter(i => (typeof re === 'string' ? i === re : re.test(i))).length,
         bank: (name: string) => banked[name],
         level: (skill: string) => (skill === 'Ranged' ? ranged : level),
         questDone: (id: string) => quests.includes(id),
@@ -44,6 +45,14 @@ const unmet = (v: PlanView) =>
         .map(([need]) => need);
 
 describe('ghast-prayer', () => {
+    test('above Ranged 99 the longsword or the poisoned dagger serves as well as the plain dagger', () => {
+        for (const weapon of ['Dragon longsword', 'Dragon dagger(p)', 'Dragon dagger']) {
+            const v = view({ items: [weapon] });
+            expect(picked(v)).toBe('hunt');
+            expect(unmet(v)).toEqual([]);
+        }
+    });
+
     test('hunts with room in the pack and food held', () => {
         expect(picked(view())).toBe('hunt');
     });
@@ -199,6 +208,6 @@ describe('ghast-ranged', () => {
         expect(ranged.until!(atLevel(98))).toBe(false);
         expect(ranged.until!(atLevel(99))).toBe(true);
         expect(ranged.bankNeeds!.map(n => n.item)).not.toContain(SWORD);
-        expect(plan.bankNeeds!.map(n => n.item)).toContain(SWORD);
+        expect(plan.bankNeeds!.map(n => n.item)).toContainEqual(DRAGON_WEAPON);
     });
 });
