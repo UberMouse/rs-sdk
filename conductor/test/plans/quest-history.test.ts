@@ -30,7 +30,6 @@ const WITHOUT_JOURNAL: Record<string, string> = {
     'fremennik-trials': UNSETTLED,
     'gertrudes-cat': UNSETTLED,
     'monks-friend': UNSETTLED,
-    'nature-spirit': UNSETTLED,
     'scorpion-catcher': UNSETTLED,
     'shilo-village': UNSETTLED,
     'vampire-slayer': UNSETTLED,

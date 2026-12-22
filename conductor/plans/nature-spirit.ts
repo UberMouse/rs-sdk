@@ -26,6 +26,7 @@ import {
     dialogOpen,
     drop,
     fight,
+    finished,
     floor,
     get,
     give,
@@ -42,6 +43,8 @@ import {
     op,
     posZ,
     questSteps,
+    readJournal,
+    refit,
     saidLine,
     search,
     stage,
@@ -53,7 +56,10 @@ import {
     wear,
     worn,
     within,
+    written,
 } from '@conductor/plans/lib/quest-steps';
+import { BARRIER, DUNGEON_MET } from '@conductor/lib/slayer/spots';
+import { west } from '@conductor/plans/ghast-prayer';
 import { nearNpc } from '@conductor/plans/lib/view';
 
 const ID = 'druidspirit';
@@ -81,6 +87,9 @@ const filliman: Cond = v => nearNpc(v, /^Filliman Tarlock$/);
 const sickle = inv('Silver sickle');
 const blessed = inv('Silver sickle(b)');
 const anySickle = total(sickle, blessed);
+/** No sickle, plain or blessed: a death took it, once the quest is begun with one (`start` needs it held). */
+const sickleLost = all(anySickle.none, inv('Sickle mould').none);
+const noAmulet = all(inv('Ghostspeak amulet').none, not(worn(/ghostspeak/i)));
 const mirror = inv('Mirror');
 const journal = inv('Journal');
 const spell = inv('Druidic spell');
@@ -136,24 +145,55 @@ const door = (name: string, when: If, ch?: string[]) => op(name, 'Grotto', 'Ente
 const pick = (name: string, loc: string, option: string) =>
     op(name, loc, option, undefined, [blessed.some, plants.lt(3), nearLoc(new RegExp(`^${loc}$`))]);
 
+/**
+ * The pouch is given once, as the sickle is blessed, and a death never keeps it: without it no ghast can be made visible
+ * and the quest cannot be finished. The journal, read as the plan starts, tells a blessing that is behind.
+ */
+const pouchLost = all(on, pouch.none, written(ID, /has blessed the silver sickle/));
+
 export default questSteps(ID, {
     name: 'nature-spirit',
     description:
         'Nature Spirit to done: sickle (Al Kharid mould + furnace), Drezel, Mort Myre, Filliman (mirror, journal, spell), blessing, fungus ritual, grotto, blessed sickle, pouch, 3 ghasts.',
     requires: {
-        'Priest in Peril done (Wolfbane held)': v =>
-            v.questDone('priestperil') &&
-            v.inv('Wolfbane') + v.state.equipment.filter(e => /wolfbane/i.test(e.name)).length > 0,
+        'Priest in Peril done': v => v.questDone('priestperil'),
     },
-    // The bank holds the Wolfbane dagger and the amulet; the sickle needs a Silver bar and 10 gp for the mould.
-    kit: [{ item: 'Coins', count: 10 }, { item: 'Wolfbane' }, { item: 'Ghostspeak amulet' }],
+    // The sickle needs a Silver bar and 10 gp for the mould. The amulet is in the bank unless a death took it (`amulet`).
+    kit: [
+        { item: 'Coins', count: 10 },
+        { item: 'Ghostspeak amulet', optional: true },
+    ],
     needs: [{ item: 'Silver bar' }],
     // begun, or the sickle already made (a restart after the furnace)
     needsUnless: v => v.quest(ID) !== 'none' || anySickle.ge(1)(v),
     // `bare: true` steps carry no fail options at all (no `onFail`, no failure limit), unlike this default.
     fails: { skip: true },
+    until: any(finished(ID), pouchLost),
     steps: [
+        readJournal(ID, 'start'),
         wear('wear-amulet', ['Ghostspeak amulet'], ['Ghostspeak amulet', not(worn(/ghostspeak/i))], { max: 2 }),
+        // ---- after a death, here or in an earlier quest: what it dropped, then the way back over the Salve ----
+        refit(
+            undefined,
+            [
+                ['Coins', 400],
+                ['Silver bar', 1],
+                ['Silver sickle', 1],
+                ['Swordfish', 10],
+            ],
+            [begun(ID), west, sickleLost],
+        ),
+        talk('amulet', who('Father Urhney', { x: 3235, z: 3153, tolerance: 2 }), [west, noAmulet], {
+            ch: ["I've lost the amulet"],
+        }),
+        buy(
+            'bar',
+            'Silver merchant',
+            { x: 2658, z: 3316 },
+            [{ item: 'Silver bar', count: 1, maxUnitPrice: 200 }],
+            [begun(ID), west, sickleLost, '!Silver bar'],
+        ),
+        go('back-to-barrier', BARRIER.at, [on, west, anySickle.some], { tol: 2, p: { met: DUNGEON_MET } }),
         // A menu the guard declined stays open (the Nature Spirit's sickle questions): "Ok thanks" closes it.
         cont('menu', menuOpen, { ch: ['^Ok,? thanks'] }),
         cont('dialog', [dialogOpen, not(menuOpen)]),
@@ -287,7 +327,7 @@ export default questSteps(ID, {
         go(
             'to-bank',
             [3441, 3327],
-            [needIsland, not(onIsland), not(southBank), not(inGrotto), not(dungeon), floor(0)],
+            [needIsland, not(west), not(onIsland), not(southBank), not(inGrotto), not(dungeon), floor(0)],
             { tol: 1, p: { met: MET }, bare: true },
         ),
         // ---- Drezel's blessing, then the logs ----
