@@ -32,7 +32,7 @@ Retro #13's build order (1-5 below) has landed: `a520c8f9e`, `55ed60881`, `c5318
 **Retro #13 (2026-12-21 19:10Z-21:30Z; all five items landed, see retro #14): what stops an unattended fresh run.** conductor5 Part III lost ~7.8k server ticks (100 ms) to failures, most of them recurring; idle outside the user's restart (13.3k) was ~4.4k, all after a failed leg (successful boundaries: 0). Build order:
 1. **Track the conductor5 routes and drafts** (`conductor/runs/conductor5/{routes,plans}` is gitignored): `part1b/1c/2/3.ts` into `conductor/routes/`, and fold `c5-ranged-dragons`, `c5-dusty-key` (weapon), `dk-prep`, the `dl-kit` Diamond and the `to-ardougne` prep into the promoted plans. ~5k of the 7.8k.
 2. **A route leg's `until` cuts the plan's cleanup phases** (dusty-key left the bot locked in Velrak's cell, then three runs refused "no bank"/"No connector"): the runner should end a leg on the plan's own `until` as well, or `--check` should reject a leg `until` weaker than it.
-3. **`travel` `flee` waits on the raw `inCombat` flag** (`tasks/travel.ts:130`; the flag lasts ~88 ticks after the last hit, the wait is 15): use `isAttacked`.
+3. **`travel` `flee` waits for the combat flag at its destination: landed** (`23ec74472`, `3aecc5fd0`). The flag ends 32 ticks after the last hit; the wait cost 0 ticks over 30,826 ticks of conductor5's Slayer.
 4. **Every non-`done` task run on a lite client waits 10 s for a screenshot** (`lite/runner.ts:164` sends `dataUrl: ''`, gateway and SDK drop empty): send `'data:,'`. 81 conductor5 runs since 11:00Z.
 5. **Slayer food floor** (conductor4 died 20:05Z, poisoned by cave crawlers, no food): restock fails at the bank below a minimum of fish, not in the field at zero; refuse a run start under half HP with no food.
 
@@ -244,7 +244,7 @@ Plague City's dig blocks Plague City. Other top quest XP after the route: Dragon
 ## Backlog
 
 - **Retro #15 (1) Magic 31 before `lost-city`** (`routes/ironman-4-unlocks.ts`; coordinate with RouteParts, which owns the `magic-blast-giants` leg in part 6). Blocks every fresh run.
-- **Retro #15 (2) Route supply test** (`conductor/test/routes-ironman.test.ts`): walk the legs in order, carrying the levels each `until` and quest reward guarantees and the items earlier legs bank; fail when a leg's plan `requires` or `needs` is not covered. Would have caught Magic 31.
+- **Retro #15 (2) Route supply test: landed** (`38ac0b8b1`, `conductor/test/routes-ironman.test.ts`).
 - **Retro #15 (3) The plan runner handles "under attack" once** (`lib/plan.ts`, after the four in-flight fixes land): on a phase refused by `engine.ts:602` ("handle the attacker first"), disengage (reuse the epilogue's eat/flee/defend), retry the phase, and keep it out of the idle rail; an idle end with the plan `until` unmet is `failed`, not `done`. Replaces per-task `startInCombat` / `handsOver` / retry opt-ins.
 
 - **Retro #14 (1) A combat or loot fault should not end a long leg (task-author).** `looting keeps failing` ended prayer-99 runs (conductor5 5.5k ticks, conductor4 2.8k on ranged; XP kept, cost is the relaunch): after `LOOT_FAIL_LIMIT` (`tasks/combat.ts:658`), give up that item and keep fighting. `no free reachable <npc>` ended 40+ runs across both accounts (conductor4 15k ticks, 5.7k with no XP): check that every promoted combat phase sets `respawnWaitTicks` (`eadgars-ruse` and `imp-catcher` do now).
@@ -676,7 +676,7 @@ their shapes. Miscellania's coal, maples and fish need the kingdom quest and los
 
 ## Experiments
 
-- **Retro #15: Slayer XP per tick on the route's account** (decides the 342k margin). conductor5 (melee 99) continues past 80 to 90 on the promoted `slayer-chaeldar` plan; report whole-block ticks (roll, travel, restock included) and XP per tick by kind. Then one worker block with super attack/strength against one without, same save. Pass: >= 98.3k/gh (XP per 9,000 ticks).
+- **Retro #15: Slayer XP per tick on the route's account: failed the mark.** conductor5, 1 to 90 on `slayer-chaeldar` at 100 ms ticks: 535,100 XP in about 76,600 ticks, **63k/gh** (80 to 90: 64k/gh) against the 98.3k/gh needed; the fights alone give 93k/gh (table: `docs/slayer-rate.md`). Next: a rule for which tasks to swap, Falador Teleport to Taverley, food by kills left, target choice, weapon and potion A/B; then measure again on a worker from Slayer 1.
 - **Retro #15: quest-leg sweep.** Load c5fresh's latest save into 2-3 workers; run each remaining leg of parts 4-9 with `--from <leg>`; on a stop, record it and start the next leg. conductor5's `shadow-part2-*` saves are richer than a fresh account (Magic 44): good for positions and fights, not for prerequisites.
 
 - **Retro #14: do ticks per action depend on tick length?** From one save, run 3,000 ticks each of knight pickpocketing and Catherby cooking at 50, 100, 200 and 400 ms, two repeats, on an idle machine. Metric: median ticks between successive XP drops (expected 3 and 4). 50 ms already shows 4 and 5; `tick-transfer.md` saw 14% fewer pickpocket attempts at 400 ms than at 100 (one run). If 400 ms also costs a tick, every click-paced leg of the 336k route is under-priced and the record budget changes.
