@@ -45,7 +45,7 @@ import { climbed, pathNorth, pathSouth } from '@conductor/plans/lib/troll-path';
 import eat from '@conductor/tasks/eat';
 import firemaking from '@conductor/tasks/firemaking';
 import goutweed, { inRoom as storeroom } from '@conductor/tasks/goutweed';
-import herblore from '@conductor/tasks/herblore';
+import herblore, { HERBS } from '@conductor/tasks/herblore';
 import interact from '@conductor/tasks/interact';
 import items from '@conductor/tasks/items';
 import journal from '@conductor/tasks/journal';
@@ -99,6 +99,18 @@ const inside = posZ.ge(10000);
 const prison = all(inside, floor(0));
 const kitchen = all(inside, floor(1));
 const cave = all(inside, floor(2), posX.ge(2880));
+const drawersOpen: Cond = v =>
+    v.state.nearbyLocs.some(
+        l =>
+            l.name === 'Kitchen Drawers' &&
+            l.x === 2852 &&
+            l.z === 10049 &&
+            l.optionsWithIndex.some(o => o.text === 'Search'),
+    );
+// A grimy herb the level allows (all are named "Herb"). Asked for one it can't clean, the herblore task refuses, and the
+// same refusal twice ends the plan.
+const cleanable: Cond = v =>
+    v.state.inventory.some(i => HERBS.some(h => h.grimy === i.id && h.cleanLevel <= v.level('Herblore')));
 const fireNear: Cond = v => v.state.nearbyLocs.some(l => /^Fire$/i.test(l.name) && l.distance <= 8);
 const inStore: Cond = v => storeroom(v.floor, v.x, v.z);
 const plateau = all(floor(0), posX.ge(2878), posZ.ge(3660), posZ.lt(3700));
@@ -286,10 +298,8 @@ const tale = story({ south, prison, kitchen, cave, plateau }, [
         any(gotUnf, ranarr.some, herb.none),
         undefined,
         // A herb above the account's level is banked, and the druids killed on for another.
-        bank('identify-junk', undefined, { keep: [...TOOLS, ...FOOD, ...ERRAND_ITEMS], take: [] }, v =>
-            v.lastFailed('identify'),
-        ),
-        task('identify', herblore, { mode: 'clean' }, { skip: true, obtains: ['Ranarr weed'] }),
+        bank('identify-junk', undefined, { keep: [...TOOLS, ...FOOD, ...ERRAND_ITEMS], take: [] }, not(cleanable)),
+        task('identify', herblore, { mode: 'clean' }, cleanable, { skip: true, obtains: ['Ranarr weed'] }),
     ),
     beat('unf', gotUnf, undefined, task('unf', herblore, { mode: 'unfinished', herbs: ['ranarr'] })),
     // Last of the errands: ten grain and five chickens fill most of the pack.
@@ -366,13 +376,12 @@ const tale = story({ south, prison, kitchen, cave, plateau }, [
     beat('rack-parrot', past(86), 'prison', op('rack-parrot', 'Rack', 'Search', RACK, rackTile)),
     beat('eadgar-6', past(87), 'cave', talk('eadgar-6', EADGAR, NO_THANKS)),
     beat('burntmeat-2', past(90), 'kitchen', talk('burntmeat-2', BURNTMEAT, { ch: ['where can I get some goutweed'] })),
-    // The drawers close again by themselves after 300 ticks, so a second Open would shut them.
+    // Behind while the drawers offer Search: they close again by themselves after 300 ticks, and open ones take no Open.
     beat(
         'drawers-open',
-        any(past(100), key.some, ran('drawers-open').some),
+        any(past(100), key.some, drawersOpen),
         'kitchen',
-        // A run started again while they are still open finds no Open: the search then goes ahead.
-        op('drawers-open', 'Kitchen Drawers', 'Open', DRAWERS, { on: [2852, 10049, 1], skip: 2 }),
+        op('drawers-open', 'Kitchen Drawers', 'Open', DRAWERS, { on: [2852, 10049, 1], retry: 3 }),
     ),
     beat(
         'drawers-search',

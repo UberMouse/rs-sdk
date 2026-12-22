@@ -192,11 +192,15 @@ describe('eadgars-ruse stronghold', () => {
         expect(active(down)).toContain('to-store');
     });
 
-    test('the drawers are opened once: they shut by themselves, and Open would close them', () => {
+    test('shut drawers are opened, open ones are searched (a run started again finds no Open)', () => {
         const o = { held, journalAge: 0, x: 2852, z: 10050, level: 1 };
-        expect(
-            active({ ...o, journal: 'The Troll Cook told me the key to the storeroom is in a fake bottom' }),
-        ).toContain('drawers-open');
+        const troll = { ...o, journal: 'The Troll Cook told me the key to the storeroom is in a fake bottom' };
+        expect(active(troll)).toContain('drawers-open');
+        const open = view(troll);
+        const drawers = { name: 'Kitchen Drawers', x: 2852, z: 10049, optionsWithIndex: [{ text: 'Search' }] };
+        (open.state as { nearbyLocs: unknown[] }).nearbyLocs = [drawers];
+        expect(phase('drawers-open').when!(open)).toBe(false);
+        expect(phase('drawers-search').when!(open)).toBe(true);
     });
 
     test('the storeroom door is opened from the east side once it is unlocked', () => {
@@ -262,5 +266,25 @@ describe('eadgars-ruse supplies after a restart', () => {
         const made = ['Vial of water', 'Unfinished potion', 'Troll potion', 'Alco-chunks', 'Drunk parrot', 'Grain'];
         const { depositAllExcept } = params();
         expect(made.filter(item => !depositAllExcept.includes(item))).toEqual([]);
+    });
+});
+
+// The test world is Herblore 57: a Kwuarm (id 213, level 54) it cleans, a Cadantine (215, level 65) it does not.
+const holdingHerb = (id: number) => {
+    const v = view({
+        ...SOUTH,
+        held: { ...HELD, Herb: 1, 'Vial of water': 1, 'Drunk parrot': 1 },
+        journal: J.started,
+    });
+    (v.state.inventory.find(i => i.name === 'Herb') as { id: number }).id = id;
+    return v;
+};
+
+describe('eadgars-ruse herbs from the druids', () => {
+    test('a herb above the level is banked without the clean step being asked, which would refuse', () => {
+        expect(phase('identify').when!(holdingHerb(215))).toBe(false);
+        expect(phase('identify-junk').when!(holdingHerb(215))).toBe(true);
+        expect(phase('identify').when!(holdingHerb(213))).toBe(true);
+        expect(phase('identify-junk').when!(holdingHerb(213))).toBe(false);
     });
 });
