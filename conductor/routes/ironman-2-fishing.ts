@@ -7,13 +7,21 @@ import { BUCKET_STOCK, bucketsOwned, owned } from '@conductor/plans/lib/ironman'
 import { MAGIC_COINS } from '@conductor/plans/magic-blast-giants';
 import travel from '@conductor/tasks/travel';
 
+/** Of the 104 a run banked by Cooking 85: Agility's 24, and the quests' and the Magic leg's withdrawals after it. */
+const SWORDFISH = 80;
+
 export default defineRoute({
     name: 'ironman-2-fishing',
     legs: [
         {
             name: 'catherby-swordfish',
             plan: 'catherby-swordfish',
-            until: v => v.level('Fishing') >= 80 && v.level('Cooking') >= 85,
+            // fly-85 may end at both levels: the Swordfish are asked for too, as Agility's laps start with 20 and Merlin's
+            // Crystal with 8. Eaten from Agility on.
+            until: v =>
+                v.level('Fishing') >= 80 &&
+                v.level('Cooking') >= 85 &&
+                (owned(v, 'Swordfish') >= SWORDFISH || v.level('Agility') > 1),
             maxTicks: 13_000,
         },
         {

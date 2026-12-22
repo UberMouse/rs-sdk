@@ -273,6 +273,20 @@ describe('a leg stays met once a later leg has spent its stock', () => {
         expect(await met('ironman-1-start', 'fly-85', w.skill('Fishing', 99))).toBe(true);
     });
 
+    test('catherby-swordfish: not on the levels alone, which fly-85 may reach, and met once Agility eats them', async () => {
+        const w = low().skill('Fishing', 86).skill('Cooking', 85).skill('Agility', 1);
+        const leg = ['ironman-2-fishing', 'catherby-swordfish'] as const;
+        expect(await met(...leg, w, { Swordfish: 79 })).toBe(false);
+        expect(await met(...leg, w, { Swordfish: 80 })).toBe(true);
+        expect(await met(...leg, w.skill('Agility', 52))).toBe(true);
+    });
+
+    test('serum-diary: met by the diary read, whatever became of the book', async () => {
+        const leg = ['ironman-5-ranged-prayer', 'serum-diary'] as const;
+        expect(await met(...leg, world().quests({ druidspirit: 'done' }).inv('Diary', 1, { id: 3395 }))).toBe(false);
+        expect(await met(...leg, world().quests({ druidspirit: 'done', mortton: 'started' }))).toBe(true);
+    });
+
     test('mithril-scimitar: worn, not only bought; banked by a later leg, or left behind for Excalibur', async () => {
         const id = 1329;
         const leg = ['ironman-1-start', 'mithril-scimitar'] as const;
