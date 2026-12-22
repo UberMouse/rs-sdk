@@ -77,8 +77,10 @@ describe('yew-kit', () => {
         expect(total).toBeGreaterThan(30);
         expect(total).toBeLessThan(50);
     });
+    test('cut off between the Nature runes and the teleport runes, it buys before it casts', () =>
+        expect(first(view({ at: 'store', inv: { 'Adamantite bar': 1, Coins: 40_000, ...natures } }))).toBe('buy'));
     test('teleports to Seers and smiths the axe', () => {
-        const inv = { 'Adamantite bar': 1, 'Law rune': YEW_KIT_LAWS, ...natures };
+        const inv = { 'Adamantite bar': 1, 'Law rune': YEW_KIT_LAWS, 'Air rune': 5, ...natures };
         expect(first(view({ inv }))).toBe('to-camelot');
         expect(first(view({ at: 'seers', inv }))).toBe('smith-axe');
     });

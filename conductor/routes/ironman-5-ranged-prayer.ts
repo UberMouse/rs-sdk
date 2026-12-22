@@ -22,13 +22,13 @@ export default defineRoute({
         {
             name: 'knight-coins',
             plan: 'knight-coins',
-            // coins held and banked both count; 100k held with the Dramen staff past Zanaris's sturdy door (z > 9000)
+            // coins held and banked both count; the weapon's price held with the Dramen staff past Zanaris's sturdy door (z > 9000)
             // shows the sword buy has begun
             until: v =>
                 bankOf(v, 'Coins') + v.inv('Coins') >= IRONMAN_COINS ||
                 (v.z > 9_000 && v.inv('Coins') >= MELEE_WEAPON.price && v.held('Dramen staff') > 0) ||
                 haveDL(v),
-            maxTicks: 20_000, // about 11,500: 133k more than the yews made, at 11.5 a tick
+            maxTicks: 20_000, // about 10,000: 115k more than the yews made, at 11.5 a tick
         },
         {
             name: 'food-stock',

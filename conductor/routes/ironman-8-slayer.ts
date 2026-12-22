@@ -22,6 +22,11 @@ const LAWS_BEFORE_KILLS = 20;
 const WEAPON = 'Dragon longsword';
 /** Part 4's armour (waterfall-armour), which the glass and magic parts leave banked. */
 const ARMOUR = ['Adamant full helm', 'Mithril platebody', 'Mithril platelegs'];
+/**
+ * Of the runes slayer-supplies bought, the share that still counts as bought: teleports are cast while Slayer is still 1,
+ * and a restart there must not walk back to the Guild for the few spent.
+ */
+const KEPT_AT_SLAYER_1 = 0.75;
 /** A hard spot's restock in HP: 14 Sharks, the dearest spot's minimum fish (the specters', lib/slayer/spots.ts). */
 const MID_BLOCK_HP = 280;
 
@@ -46,8 +51,8 @@ export default defineRoute({
                     ? owned(v, 'Rope') >= 1 && owned(v, 'Shantay pass') >= 1
                     : owned(v, 'Rope') >= ROPES &&
                       owned(v, 'Shantay pass') >= ROPES &&
-                      owned(v, 'Law rune') >= SLAYER_VISIT_LAWS &&
-                      Object.entries(SLAYER_RUNES).every(([rune, n]) => owned(v, rune) >= n)),
+                      owned(v, 'Law rune') >= SLAYER_VISIT_LAWS * KEPT_AT_SLAYER_1 &&
+                      Object.entries(SLAYER_RUNES).every(([rune, n]) => owned(v, rune) >= n * KEPT_AT_SLAYER_1)),
             maxTicks: 4_000,
         },
         {

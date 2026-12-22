@@ -31,6 +31,7 @@ const ORE = 'Adamantite ore';
 const BAR = 'Adamantite bar';
 /** One Camelot Teleport. */
 const TELEPORT = { 'Air rune': 5, 'Law rune': 1 };
+const canTeleport = (v: PlanView) => Object.entries(TELEPORT).every(([item, n]) => v.inv(item) >= n);
 const SEERS = { x: 2725, z: 3491, radius: 40, level: 0 };
 
 const bar = (v: PlanView) => v.inv(BAR) > 0;
@@ -73,7 +74,8 @@ const CHEST_WAIT = 850;
 
 export default definePlan({
     name: 'yew-kit',
-    description: 'Adamant axe (coal, castle chest ore, Ardougne furnace, Seers anvil) and the yew Nature runes',
+    description:
+        'Adamant axe (coal, castle chest ore, Ardougne furnace, Seers anvil), the yew Nature runes and the first Law runes',
     requires: {
         ...levelAtLeast('Magic', 66),
         ...levelAtLeast('Thieving', 72),
@@ -103,7 +105,8 @@ export default definePlan({
             { spell: 'camelot' },
             {
                 name: 'to-camelot',
-                when: v => bar(v) && naturesBought(v) && !v.within(SEERS),
+                // without the runes (a run cut off in the middle of the buy) the store comes first
+                when: v => bar(v) && naturesBought(v) && canTeleport(v) && !v.within(SEERS),
                 ...F(2),
             },
         ),

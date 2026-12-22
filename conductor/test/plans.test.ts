@@ -129,7 +129,7 @@ test('a plan handed the bank record opens the bank at its start only when the pa
     const cases = [
         { file: 'knight-coins.ts', phase: 'check-bank', kept: 'Shark' },
         { file: 'slayer-supplies.ts', phase: 'open', kept: 'Coins' },
-        { file: 'guild-runes-ironman.ts', phase: 'bank-coins', kept: 'Air rune' },
+        { file: 'guild-runes-ironman.ts', phase: 'bank-coins', kept: 'Law rune' },
     ];
     for (const c of cases) {
         const { def } = plans.find(p => p.file === c.file)!;

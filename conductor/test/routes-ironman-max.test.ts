@@ -131,7 +131,9 @@ describe('a leg stays met once a later leg has spent its stock', () => {
         expect(met('slayer-supplies', afterPart5())).toBe(false);
         expect(met('slayer-supplies', afterPart5(), { Rope: 20, 'Shantay pass': 20 })).toBe(false);
         expect(met('slayer-supplies', afterPart5(), SUPPLIED)).toBe(true);
-        expect(met('slayer-supplies', afterPart5(), { ...SUPPLIED, 'Air rune': 699 })).toBe(false);
+        // runes cast while Slayer is still 1 do not send it back to the Guild; most of them gone does
+        expect(met('slayer-supplies', afterPart5(), { ...SUPPLIED, 'Air rune': 600 })).toBe(true);
+        expect(met('slayer-supplies', afterPart5(), { ...SUPPLIED, 'Air rune': 524 })).toBe(false);
         const gate = Object.values(legNamed('slayer-99').requires!)[0]!;
         expect(gate(view(afterPart5(), { 'Law rune': 179 }))).toBe(false);
         expect(gate(view(afterPart5(), { 'Law rune': 180 }))).toBe(true);

@@ -177,6 +177,9 @@ describe('the Iron Man route ledger', () => {
         expect(cheaper).toEqual([]);
     });
 
+    test('the elemental runes the Guild visit buys are the ones priced', () =>
+        expect([FIRST_VISIT['Water rune'](), FIRST_VISIT['Fire rune']()]).toEqual([300, 130]));
+
     test('the elemental runes the block buys are the ones priced', () =>
         expect(SLAYER_RUNES).toEqual({ 'Air rune': 700, 'Earth rune': 150, 'Water rune': 80 }));
 });
