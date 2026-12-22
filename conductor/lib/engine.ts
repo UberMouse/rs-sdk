@@ -135,7 +135,8 @@ function* closeLeftover(ctx: ActionContext, what: string): Op<Outcome> {
 /**
  * Switches off the prayers found on when the process's first task run starts. A run killed or crashed mid-fight leaves
  * its prayers on, and they drain the points to nothing while the next one walks or banks, with no altar in places
- * (Morytania). All of them, the ones this task uses too: a task switches on what it wants itself, and `combat` then
+ * (Morytania). Under attack the protection prayers stay until a later task run starts in the clear: a run that flees
+ * turns nothing back on. All of them otherwise, the ones this task uses too: a task switches on what it wants itself, and `combat` then
  * switches off at its end what it switched on. Clicks as the epilogue and combat's cleanup do (setPrayer).
  */
 function* dropLeftoverPrayers(ctx: ActionContext, on: string[]): Op<Outcome> {
@@ -903,9 +904,11 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
             if (end) return finish(end.status, end.reason, end.by, end.code);
         }
         if (opts.runStart?.pending) {
-            opts.runStart.pending = false;
-            const active = driver.state().prayers?.activePrayers ?? [];
-            const on = PRAYERS.filter((_, i) => active[i]);
+            const seen = driver.state();
+            const active = seen.prayers?.activePrayers ?? [];
+            const found = PRAYERS.filter((_, i) => active[i]);
+            const on = isAttacked(seen) ? found.filter(n => !n.startsWith('Protect')) : found;
+            opts.runStart.pending = on.length < found.length;
             if (on.length) {
                 begin(LEFTOVER_PRAYERS_STEP);
                 stepRuns[LEFTOVER_PRAYERS_STEP] = 1;

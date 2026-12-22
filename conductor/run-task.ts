@@ -1023,6 +1023,7 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
                 bank: lr.bank,
                 ...(lr.handover && { handover: lr.handover }),
                 ...(loaded && { file: loaded.path }),
+                runStart,
                 stops: lr.stops,
                 tickRate: rate,
                 digestEvery: args.digestEvery,

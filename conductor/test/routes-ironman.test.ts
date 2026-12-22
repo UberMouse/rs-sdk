@@ -6,7 +6,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { REPO_ROOT } from '../lib/env';
 import { shortNeeds } from '../lib/plan/kit';
-import { type Leg, type LegSpec, routeCheck, routeReadsBank, routeView } from '../lib/route';
+import { type Leg, type LegSpec, nextLeg, routeCheck, routeReadsBank, routeView } from '../lib/route';
 import { lintRoute, loadRoute, loadRoutePlans } from '../lib/run-cli';
 import bank from '../tasks/bank';
 import dkPrep, { dkReady } from '../plans/dk-prep';
@@ -523,8 +523,13 @@ describe('a restart in the middle of the Slayer block', () => {
     test('reads no bank and runs no prep, so the plan goes on where the bot stands', async () => {
         const { def } = await loadRoute('ironman-8-slayer', REPO_ROOT);
         const leg = def.legs.find(l => l.name === 'slayer-99')!;
-        const view = routeView(inTower.build(), null);
+        // a fight's food in the pack, with --from and without
+        const view = routeView(held(inTower, 'Swordfish', 7).build(), null);
         expect(routeReadsBank(def, view, 'slayer-99')).toBe(false);
+        expect(routeReadsBank(def, view)).toBe(false);
+        expect(nextLeg(def.legs, view).pending[0]!.name).toBe('slayer-99');
+        // without the food the bank is read first, as before
+        expect(routeReadsBank(def, routeView(inTower.build(), null))).toBe(true);
         // the preps that put kit on: none takes off what the plan wears
         for (const prep of leg.prep!.filter(p => p.name !== 'fetch-weapon')) expect(prep.until(view)).toBe(true);
     });

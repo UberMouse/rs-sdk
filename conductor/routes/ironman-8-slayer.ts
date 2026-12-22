@@ -10,6 +10,7 @@ import { spareFishHp } from '@conductor/plans/slayer-food';
 import { outOfDungeon } from '@conductor/plans/lib/out-of-dungeon';
 import { inWild } from '@conductor/plans/lost-city';
 import { findSkill } from '@conductor/lib/util';
+import { HARD } from '@conductor/lib/slayer/spots';
 import {
     amuletWool,
     ARMOUR,
@@ -50,6 +51,12 @@ const slayerFoodHeld = (v: PlanView) => ownedHp(v, [KEBAB]) + spareFishHp(v, own
 
 /** The Slayer block is under way: the first task's kills are in. */
 const slayerBegun = (v: PlanView) => (findSkill(v.state, 'Slayer')?.baseLevel ?? 1) >= 2;
+
+/**
+ * The block is under way and the pack still holds the food of a fight: a restart goes on where the bot stands (a trip to
+ * a bank is ~500 ticks from the Tower). Reads no bank.
+ */
+const inTheField = (v: PlanView) => slayerBegun(v) && FISH.reduce((n, f) => n + v.inv(f), 0) >= HARD.min;
 
 export default defineRoute({
     name: 'ironman-8-slayer',
@@ -116,7 +123,7 @@ export default defineRoute({
             name: 'slayer-99',
             plan: 'slayer-chaeldar',
             // A restart mid-task goes on where it stands: the plan needs no bank open to fight (500 ticks from the Tower).
-            bankOnDemand: true,
+            bankOnDemand: inTheField,
             // Asked before every phase, and teleports are cast while Slayer is still 1: hence the allowance. A plan run
             // handed no record has not seen the bank until it opens it, so an unseen bank is not judged; the route's own check is,
             // as an unread bank changes this answer and makes the route open it.

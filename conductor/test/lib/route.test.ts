@@ -1175,11 +1175,13 @@ describe('routeReadsBank', () => {
     });
 });
 
+const startOf = (legs: Leg[]) => nextLeg(legs, routeView(BASE.build(), null)).pending[0]!.name;
+
 describe('a leg whose plan reads the bank itself (bankOnDemand)', () => {
     const fish: Leg = {
         name: 'fish',
         plan: 'chop-forever',
-        bankOnDemand: true,
+        bankOnDemand: v => v.level('Mining') >= 1,
         until: level('Mining', 10),
         prep: [{ name: 'kit', task: shopTask, until: v => v.level('Mining') >= 1 || (v.bank('Logs') ?? 0) > 0 }],
     };
@@ -1188,9 +1190,20 @@ describe('a leg whose plan reads the bank itself (bankOnDemand)', () => {
         const route = defineRoute({ name: 'r', legs: [fish] });
         expect(routeReadsBank(route, routeView(BASE.build(), null))).toBe(false);
         const earlier: Leg = { name: 'ore', plan: 'p', until: v => (v.bank('Iron ore') ?? 0) >= 100 };
-        const both = defineRoute({ name: 'r', legs: [earlier, fish] });
+        // not mid-way: the earlier leg is judged first
+        const both = defineRoute({ name: 'r', legs: [earlier, { ...fish, bankOnDemand: () => false }] });
         expect(routeReadsBank(both, routeView(BASE.build(), null))).toBe(true);
-        expect(routeReadsBank(both, routeView(BASE.build(), null), 'fish')).toBe(false);
+        const midWay = defineRoute({ name: 'r', legs: [earlier, fish] });
+        expect(routeReadsBank(midWay, routeView(BASE.build(), null), 'fish')).toBe(false);
+        expect(routeReadsBank(midWay, routeView(BASE.build(), null))).toBe(false);
+    });
+
+    test('mid-way it is started at, past legs only the unread bank leaves open and never past an unmet one', () => {
+        const hangs: Leg = { name: 'ore', plan: 'p', until: v => (v.bank('Iron ore') ?? 0) >= 100 };
+        const unmet: Leg = { name: 'attack', plan: 'p', until: level('Attack', 99) };
+        expect(startOf([hangs, fish])).toBe('fish');
+        expect(startOf([hangs, unmet, fish])).toBe('ore');
+        expect(startOf([hangs, { ...fish, bankOnDemand: () => false }])).toBe('ore');
     });
 
     test('the leg runs with the bank unread, and has it read only when an answer hangs on it', async () => {

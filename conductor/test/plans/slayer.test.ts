@@ -875,7 +875,13 @@ describe('gear: bought once at the master, worn by the fight, put back after', (
 });
 
 describe('Taverley: the Dusty key', () => {
-    const task = { task: 'Hellhounds', combat: 126, at: [3094, 3492] as [number, number] };
+    // The bank seen and holding no key: unread, a restock looks there first.
+    const task = {
+        task: 'Hellhounds',
+        combat: 126,
+        at: [3094, 3492] as [number, number],
+        bankItems: { 'Dusty key': 0 },
+    };
     test('a task behind the gate with no key fetches it: the Jailer, his Jail key, Velrak', () => {
         expect(chosen(vannaka, view(task))).toBe('key-jailer');
         expect(chosen(vannaka, view({ ...task, pack: ['Jail key'] }))).toBe('key-cell');
@@ -920,6 +926,11 @@ describe('Taverley: the Dusty key', () => {
         expect(restock(view(banked)).withdraw.map(w => w.item)).toContain('Dusty key');
         // After that restock the key is in the pack, and the fight is on.
         expect(chosen(vannaka, view({ ...banked, key: true, at: [2946, 3368] }))).toBe('fight-sparse');
+    });
+
+    test('with the bank unread a restock looks for the key before the errand', () => {
+        expect(chosen(vannaka, view({ ...task, bankItems: {} }))).toBe('restock');
+        expect(chosen(vannaka, view(task))).toBe('key-jailer');
     });
 
     test('a restock that did not bring the key, or an errand phase after it, never chooses restock again', () => {
@@ -1120,7 +1131,7 @@ describe("Chaeldar's plan: Zanaris and the Dramen staff", () => {
         const leave = phaseOf(chaeldar, 'leave-zanaris');
         const going = (o: Parameters<typeof view>[0]) =>
             paramsOf(chaeldar, view({ worn: ['Dragon longsword'], at, ...o }));
-        const hounds = { task: 'Hellhounds', combat: 126 };
+        const hounds = { task: 'Hellhounds', combat: 126, bankItems: { 'Dusty key': 0 } };
         expect(going({ ...hounds, key: true })).toMatchObject({ to: { x: 2859, z: 9845 }, spells: true, flee: true });
         // No Dusty key yet: the Jailer.
         expect(going(hounds)).toMatchObject({ to: { x: 2933, z: 9693 } });

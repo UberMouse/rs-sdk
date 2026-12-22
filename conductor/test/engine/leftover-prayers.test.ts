@@ -5,7 +5,7 @@ import { LEFTOVER_PRAYERS_STEP, type RunStart } from '../../lib/engine';
 import { definePlan, phase } from '../../lib/plan';
 import prayer from '../../tasks/prayer';
 import { simulate, simulatePlan } from '../simulate';
-import { world } from '../world';
+import { attackedFrom, world } from '../world';
 
 const MELEE = 14;
 const STRENGTH = 10;
@@ -42,6 +42,17 @@ describe('prayers left on by a killed run', () => {
         expect(runStart.pending).toBe(false);
         const next = await run(runStart, { on: ['Thick Skin'] }, MELEE);
         expect(next.sends).toEqual(['Thick Skin on']);
+    });
+
+    test('under attack the protection stays until a run starts in the clear', async () => {
+        const runStart = { pending: true };
+        const attacked = attackedFrom(world(praying(STRENGTH, MELEE)), 3).build();
+        const first = await simulate(prayer, { params: { on: ['Thick Skin'] }, timeline: [attacked], react, runStart });
+        expect(first.sends).toEqual(['Ultimate Strength off', 'Thick Skin on']);
+        expect(runStart.pending).toBe(true);
+        const calm = await run(runStart, { on: ['Thick Skin'] }, MELEE);
+        expect(calm.sends).toEqual(['Protect from Melee off', 'Thick Skin on']);
+        expect(runStart.pending).toBe(false);
     });
 
     test('one the first task wants is switched on again by the task', async () => {

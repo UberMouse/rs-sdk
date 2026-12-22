@@ -485,8 +485,11 @@ export const GEAR_MAX_FAILS = 8;
 const keyGettable = (s: SlayerSpot, v: PlanView) => s.item === DUSTY_KEY && v.combatLevel >= JAILER_COMBAT;
 /** The phases of the Jailer errand: a key that is still missing after one of them is not coming from the bank. */
 const KEY_ERRAND_PHASES = ['key-jailer', 'key-velrak', 'key-cell'];
-/** The bank holds a Dusty key the pack lacks (a key is never used up: the gate only checks it). */
-const keyInBank = (s: SlayerSpot, v: PlanView) => s.item === DUSTY_KEY && !held(v, s.item) && (v.bank(s.item) ?? 0) > 0;
+/**
+ * The bank holds a Dusty key the pack lacks (a key is never used up: the gate only checks it), or has not been seen:
+ * then one restock looks before the errand is made.
+ */
+const keyInBank = (s: SlayerSpot, v: PlanView) => s.item === DUSTY_KEY && !held(v, s.item) && (v.bank(s.item) ?? 1) > 0;
 /**
  * The spot's Dusty key is not in the pack but the bank holds one: a restock fetches it instead of the Jailer errand (~900 ticks and a
  * fight that may find no Jailer). Once only: not again right after a restock (done or failed) or after a phase of the errand, which
