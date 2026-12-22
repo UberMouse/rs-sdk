@@ -260,6 +260,15 @@ describe('a leg stays met once a later leg has spent its stock', () => {
         expect(await met('ironman-1-start', 'tools-food', w.skill('Thieving', 50))).toBe(true);
     });
 
+    test('thieving99: 2,000 of its coins in the pack for the Harpoon and the Buckets of part 2', async () => {
+        const w = low().skill('Thieving', 99).skill('Agility', 1);
+        // c5time5 at the sharks: a restart walked back to the knights
+        expect(await met('ironman-1-start', 'thieving99', w.inv('Coins', 1_995), { Coins: 58_071 })).toBe(true);
+        expect(await met('ironman-1-start', 'thieving99', w, { Coins: 52_000 })).toBe(false);
+        // not banked yet: the later legs take what they need from the bank
+        expect(await met('ironman-1-start', 'thieving99', w.inv('Coins', 60_000))).toBe(false);
+    });
+
     test('thieving-40: the coins spent on the scimitar', async () => {
         const w = low().skill('Thieving', 41).skill('Fishing', 20).skill('Cooking', 25).inv('Coins', 300);
         expect(await met('ironman-1-start', 'thieving-40', w)).toBe(false);
