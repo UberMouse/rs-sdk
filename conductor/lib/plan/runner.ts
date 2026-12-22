@@ -5,7 +5,9 @@
 //
 // Every phase run gets its own driver, log and recording from `newPhaseRun`, so each replays like a task run.
 import type { BotWorldState } from '../../../sdk/types';
-import { findFood, guardLabel, isAttacked, lowForAttackers, ownFight, recentlyHit } from '../interrupts';
+import { endangered } from '../epilogue';
+import { findFood, guardLabel, lowForAttackers, recentlyHit } from '../interrupts';
+import { poisonOnly } from '../poison';
 import {
     invalidParams,
     type OnFailDecision,
@@ -63,11 +65,11 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
             run.rateLog.note();
             const selectedAt = run.now();
             const stopped = diedBetweenPhases(run, s) ?? stopMet(run, s, selectedAt);
-            if (stopped) return endPlan(run, stopped);
+            if (stopped) return await endPlan(run, stopped);
             const v = viewOf(run, s);
             const planReads: Reads = {};
             const over = planOver(run, s, v, planReads);
-            if (over) return endPlan(run, over);
+            if (over) return await endPlan(run, over);
 
             const chosen: Selection | null = selectPhase(run, s, v, rails.skip, planReads) ?? stillWanted(fled, s, v);
             const escaped = fled !== null;
@@ -137,7 +139,7 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
                 emitPhaseEnd(run, phase.name, ended, decision);
             }
             const end = planEnd ?? rails.refusedAgain(phase, result) ?? rails.failed(phase, result, decision);
-            if (end) return endPlan(run, end);
+            if (end) return await endPlan(run, end);
             const hurt = await escapeAfterFailure(run, phase.name, result);
             if (hurt) return finish(run, hurt);
 
@@ -173,7 +175,8 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
  * the plan is ending, and the epilogue still follows.
  */
 function wayOut(run: PlanRun, s: BotWorldState) {
-    if (!s.player || !(isAttacked(s) || ownFight(s) || recentlyHit(s))) return undefined;
+    // Poison's hits are no fight to leave.
+    if (!s.player || !(endangered(s) || (recentlyHit(s) && !poisonOnly(s)))) return undefined;
     if (lowForAttackers(s) && !findFood(s)) return undefined;
     try {
         const v = viewOf(run, s);
@@ -193,32 +196,50 @@ function wayOutNow(run: PlanRun) {
 
 /**
  * Ends the plan with `end`. A `done` one that finds the bot fighting where a phase says how to get out runs that phase
- * first, at most WAY_OUT_TICKS; what is still hitting the bot after it is the epilogue's (lib/epilogue.ts).
+ * first, at most WAY_OUT_TICKS; what is still hitting the bot after it is the epilogue's (lib/epilogue.ts). A way out
+ * that did not end done is named in the reason; a death or an error in it is the plan's end.
  */
 async function endPlan(run: PlanRun, end: PlanEnd): Promise<PlanResult> {
     const out = end.status === 'done' ? wayOutNow(run) : undefined;
     const s = stateOrNull(run);
     if (!out || !s) return finish(run, end);
     const { phase, summary, v } = out;
+    const failedOut = (why: string) => {
+        run.say(`way out ${phase.name}: ${why}`);
+        return finish(run, { ...end, reason: `${end.reason}; way out ${phase.name}: ${why}` });
+    };
     run.say(`${end.reason} in a fight: leaving by phase ${phase.name} first (at most ${WAY_OUT_TICKS} ticks)`);
     const from = s.tick;
-    const ended = await runPhase(
-        run,
-        phase,
-        { params: () => keepKit(run.def, phase, s, v), state: s },
-        {
-            now: run.now,
-            externalStop: st => (st.tick - from >= WAY_OUT_TICKS ? `no way out in ${WAY_OUT_TICKS} ticks` : null),
-            handsOver: () => true,
-            ...(phase.carry && { carry: phase.carry }),
-        },
-    );
-    addRun(run, summary, ended);
-    emitPhaseEnd(run, phase.name, ended);
-    const { result } = ended;
-    if (result.endedBy !== DEATH_GUARD) return finish(run, end);
-    const reason = `${phase.name}: ${result.reason.replace(`${DEATH_GUARD}: `, '')}`;
-    return finish(run, { status: 'failed', code: 'died', phase: phase.name, reason });
+    // As before any run: a dialog held by the last one is not held through this one.
+    run.holdsDialog = false;
+    try {
+        const ended = await runPhase(
+            run,
+            phase,
+            { params: () => keepKit(run.def, phase, s, v), state: s },
+            {
+                now: run.now,
+                externalStop: st => (st.tick - from >= WAY_OUT_TICKS ? `no way out in ${WAY_OUT_TICKS} ticks` : null),
+                handsOver: () => true,
+                ...(phase.carry && { carry: phase.carry }),
+            },
+        );
+        addRun(run, summary, ended);
+        emitPhaseEnd(run, phase.name, ended);
+        const { result } = ended;
+        if (result.endedBy === DEATH_GUARD) {
+            const reason = `${phase.name}: ${result.reason.replace(`${DEATH_GUARD}: `, '')}`;
+            return finish(run, { status: 'failed', code: 'died', phase: phase.name, reason });
+        }
+        if (result.status === 'error')
+            return finish(run, { status: 'error', phase: phase.name, reason: `${phase.name}: ${result.reason}` });
+        const arrived = result.status === 'done' && !result.reason.startsWith('no way out');
+        return arrived ? finish(run, end) : failedOut(result.reason);
+    } catch (e) {
+        // The plan is ending all the same, and the epilogue still has to follow it.
+        run.emit({ type: 'exception', message: errMessage(e), stack: e instanceof Error ? e.stack : undefined });
+        return failedOut(`threw: ${errMessage(e)}`);
+    }
 }
 
 function logStart(run: PlanRun): void {

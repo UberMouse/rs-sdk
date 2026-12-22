@@ -2,7 +2,7 @@
 import { countsDelta, endWorld, gainsSince } from '../run-ledger';
 import { inDanger } from '../interrupts';
 import { rateForResult, tickRateFields } from '../tick-rate';
-import type { TaskStatus } from '../task';
+import { eatLineOf, type TaskStatus } from '../task';
 import { xpGainedSince } from '../util';
 import type { PhaseRunRef, PhaseSummary, PlanEndCode, PlanResult } from '../plan';
 import type { FinishedRun } from './phase-run';
@@ -53,8 +53,7 @@ export function addRun(run: PlanRun, summary: PhaseSummary, { phaseRun, result, 
     run.inFlight = null;
     run.screenshots.push(...result.screenshots);
     run.lastPhase = summary.phase;
-    const { eatBelow } = (result.params ?? {}) as { eatBelow?: unknown };
-    if (typeof eatBelow === 'number') run.eatBelow = eatBelow;
+    run.eatBelow = eatLineOf(result) ?? run.eatBelow;
 }
 
 /** The plan's time share: its phase runs' kinds, the kit fetch as bank time, the ticks no phase run covers as idle. */

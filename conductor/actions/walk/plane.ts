@@ -249,6 +249,7 @@ export function* walkOnPlane(
         barred,
         doorFails: new Map(),
         doorRetries: 0,
+        ...(opts.done && { done: opts.done }),
     };
     const timedOut = (): WalkResult => {
         const p = ctx.state().player;
@@ -628,7 +629,7 @@ function* walkLeg(
         const at = posOf(q);
         // Closing on the waypoint is the progress; a hop that got nowhere is the leg stuck.
         // Stuck is measured from where the whole leg began (`from`): a hop that went nowhere ends it.
-        if (chebyshev(at, wp) >= chebyshev(start, wp) - 1 || outOfTime(w, hop.state))
+        if (w.done?.(hop.state) || chebyshev(at, wp) >= chebyshev(start, wp) - 1 || outOfTime(w, hop.state))
             return legStatus(at, wp, tolerance, from);
         start = at;
     }

@@ -110,8 +110,8 @@ export function outsideTarget(state: BotWorldState, p: CombatParams): Sighting |
 }
 
 /**
- * The NPC taken to be already attacking the bot: the nearest one facing a player (with `fightBack`, one that is not the
- * target first), however far, as a ranged attacker
+ * The NPC taken to be already attacking the bot: the nearest one facing a player (with `fightBack` and the bot being
+ * hit, one that is not the target first), however far, as a ranged attacker
  * stands off and a melee one is left behind while the bot walks. The server's single combat forces the bot onto an
  * NPC ("I'm already under attack!") only once that NPC has hit it; a farther one merely facing the bot is a guess.
  * Such a one (beyond ATTACKER_REACH) is not taken in or within the margin of the surface Wilderness, in either

@@ -1652,7 +1652,8 @@ function mapSpawns(square: string, namePrefix: string): { x: number; z: number; 
         .map(m => ({ floor: Number(m[1]), x: mx * 64 + Number(m[2]), z: mz * 64 + Number(m[3]) }));
 }
 
-const TROLL_TRIP = { task: 'Trolls', combat: 126, fish: 20, bankFish: 40 };
+// Fought when the reroll of it was missed (or few kills are left): a whole task is otherwise rerolled (lib/slayer/yield.ts).
+const TROLL_TRIP = { task: 'Trolls', combat: 126, fish: 20, bankFish: 40, counts: { 'reroll-missed:trolls': 1 } };
 const TROLL_BANK = [2809, 3441] as [number, number];
 const TROLL_POCKET = [2872, 3584] as [number, number];
 const TROLL_CROSSING = [2860, 3604] as [number, number];
@@ -1707,8 +1708,21 @@ describe("Death Plateau: the trolls keep out of the Thrower Trolls' range", () =
         expect(respawn).toMatch(/\[death_troll_melee1\][^[]*respawnrate=100/);
     });
 
+    test('a plan that ends in the toll zone leaves by the flee phase, one that ends at the bank does not', () => {
+        const flee = phaseOf(chaeldar, 'flee');
+        expect(flee.atStop!(view({ ...TROLL_TRIP, at: TROLL_POCKET }))).toBe(true);
+        expect(flee.atStop!(view({ ...TROLL_TRIP, at: TROLL_BANK }))).toBe(false);
+    });
+
+    test('a whole trolls task is rerolled at Turael for its rate; the last kills of one are fought', () => {
+        const at = { task: 'Trolls', combat: 126, fish: 20, bankFish: 40, at: TROLL_BANK };
+        for (const kills of [55, 70, 85]) expect(skipVerdict('trolls', kills)!.skip, `${kills}`).toBe(true);
+        expect(chosen(chaeldar, view({ ...at, kills: 70 }))).toBe('reroll');
+        expect(chosen(chaeldar, view({ ...at, kills: 20 }))).not.toBe('reroll');
+    });
+
     test('a trolls task is fought from the Catherby restock, and rerolled under the combat floor', () => {
-        const at = { at: [2872, 3584] as [number, number], task: 'Trolls', combat: 126, fish: 20, bankFish: 40 };
+        const at = { ...TROLL_TRIP, at: [2872, 3584] as [number, number] };
         expect(chosen(chaeldar, view(at))).toBe('fight-sparse');
         expect(paramsOf(chaeldar, view(at))).toMatchObject({
             target: 'Mountain Troll',

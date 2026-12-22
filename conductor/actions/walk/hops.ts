@@ -483,6 +483,7 @@ function* walkHops(ctx: ActionContext, dest: Tile, tolerance: number, opts: Walk
                     maxTicks: deadline - s.tick,
                     reserveTicks: reserve,
                     met: rec.met,
+                    ...(opts.done && { done: opts.done }),
                     ...(opts.maxRouteTiles === undefined ? {} : { maxRouteTiles: opts.maxRouteTiles }),
                 });
                 if (last.ok) {
@@ -516,8 +517,12 @@ function* walkHops(ctx: ActionContext, dest: Tile, tolerance: number, opts: Walk
             maxTicks: deadline - s.tick,
             reserveTicks: reserve + hopTicks(next),
             met: rec.met,
-            ...(sides.length && !over(s) && { done: over }),
+            ...((opts.done || sides.length) && {
+                done: (x: BotWorldState) => opts.done?.(x) === true || (sides.length > 0 && !over(s) && over(x)),
+            }),
         });
+        // The caller's `done` ends the whole walk: no hop is made from short of its stand.
+        if (opts.done?.(ctx.state())) return { ok: true, message: 'Arrived' };
         if (walked.ok && !over(s) && over(ctx.state())) {
             madeMove = true;
             triedHop(ctx, `${name} (walked through)`);

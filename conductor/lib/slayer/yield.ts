@@ -14,6 +14,8 @@ export interface KindYield {
     ticks: number;
     /** Ticks of the walks, boats and restock the task adds (to the spot and from it to Zanaris, beyond the walk any task makes to the master). */
     overhead: number;
+    /** The plan rate the task is judged against, when judged on a newer one than REFERENCE_XP_PER_TICK. */
+    reference?: number;
 }
 
 /**
@@ -37,6 +39,8 @@ export const KIND_YIELD: Readonly<Record<string, KindYield>> = {
     'fire giants': { xp: 1110, ticks: 94, overhead: 400 },
     // 52 kills at 78 ticks from one to the next with the prayers flicked, no potions (100 ms ticks, 2026-12-21); the Taverley walk in from Falador ~300.
     hellhounds: { xp: 1160, ticks: 78, overhead: 300 },
+    // Whole tasks ran 10.4-12.0 xp/tick (2026-12-22), under the 12.2 floor at the plan's 15.7/tick: rerolled from about 27 kills up.
+    trolls: { xp: 900, ticks: 75, overhead: 800, reference: 15.7 },
 };
 
 /** Slayer XP per tick the plan makes over a whole cycle, assignment, walks and restocks included: 72k an hour (plan runs 2026-12-21/22: 58-77k, 9,000 ticks to the hour; wiki/skills/slayer.md), rounded down. */
@@ -61,6 +65,8 @@ export interface SkipVerdict {
     rate: number;
     /** The rate a task of this length must beat to be worth fighting rather than rerolling (see `skipVerdict`). */
     floor: number;
+    /** The plan rate it was judged against. */
+    reference: number;
     /** The task is slow enough that the reroll pays. */
     skip: boolean;
 }
@@ -79,12 +85,13 @@ export function skipVerdict(key: string, kills: number): SkipVerdict | undefined
     if (!y || kills <= 0) return undefined;
     const xp = kills * y.xp;
     const ticks = y.overhead + kills * y.ticks;
-    const best = TURAEL_TASK.xp + REFERENCE_XP_PER_TICK * (ticks - REROLL_TICKS - TURAEL_TASK.ticks);
-    return { key, kills, xp, ticks, rate: xp / ticks, floor: Math.max(0, best) / ticks, skip: xp < best };
+    const reference = y.reference ?? REFERENCE_XP_PER_TICK;
+    const best = TURAEL_TASK.xp + reference * (ticks - REROLL_TICKS - TURAEL_TASK.ticks);
+    return { key, kills, xp, ticks, rate: xp / ticks, floor: Math.max(0, best) / ticks, reference, skip: xp < best };
 }
 
 /** The line a skip decision writes to the run's log; `[slayer-skip]` is the tag to grep. */
 export const SKIP_TAG = '[slayer-skip]';
 export const skipNote = (v: SkipVerdict): string =>
     `${SKIP_TAG} ${v.key} x${v.kills}: ${v.rate.toFixed(1)} xp/tick (${v.xp} xp in ${v.ticks} ticks) under the ${v.floor.toFixed(1)} floor ` +
-    `(reference ${REFERENCE_XP_PER_TICK}/tick, reroll ${REROLL_TICKS} ticks + a Turael task of ${TURAEL_TASK.ticks} ticks, ${TURAEL_TASK.xp} xp): rerolled at Turael`;
+    `(reference ${v.reference}/tick, reroll ${REROLL_TICKS} ticks + a Turael task of ${TURAEL_TASK.ticks} ticks, ${TURAEL_TASK.xp} xp): rerolled at Turael`;

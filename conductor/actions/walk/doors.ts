@@ -72,6 +72,8 @@ export interface Walk {
     doorRetries: number;
     /** The web the server said needs a sharper weapon: ends the walk `no-blade`. */
     noBlade?: Point;
+    /** The caller's `WalkOptions.done`: a leg ends the tick it holds, as a run's leg is many ticks. */
+    done?: (s: BotWorldState) => boolean;
 }
 
 export const posOf = (p: { worldX: number; worldZ: number }): Point => ({ x: p.worldX, z: p.worldZ });
@@ -426,7 +428,7 @@ export function* awaitLeg(w: Walk, to: Point, tolerance: number): Op<{ arrived: 
             last = posOf(p);
             lastMoveTick = s.tick;
         }
-        if (s.tick - lastMoveTick >= STOPPED_TICKS || s.tick - start.tick >= legTicks || outOfTime(w, s))
+        if (w.done?.(s) || s.tick - lastMoveTick >= STOPPED_TICKS || s.tick - start.tick >= legTicks || outOfTime(w, s))
             return { arrived: false, state: s };
     }
 }

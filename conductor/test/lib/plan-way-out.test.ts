@@ -4,6 +4,7 @@ import { definePlan, phase, type PlanDef } from '../../lib/plan';
 import { WAY_OUT_TICKS } from '../../lib/plan/runner';
 import travelTask from '../../tasks/travel';
 import waitTask from '../../tasks/wait';
+import { TICK_MS } from '../../lib/util';
 import { walking } from '../react';
 import { simulatePlan } from '../simulate';
 import { world } from '../world';
@@ -35,10 +36,10 @@ describe('a plan stop met in a fight', () => {
     test('runs the way-out phase before the plan ends, without waiting the fight out first', async () => {
         const r = await run(plan(true));
         expect(r.runs.map(x => x.phase)).toEqual(['work', 'out']);
-        expect(r.result).toMatchObject({ status: 'done', reason: 'reached 10 ticks' });
-        // No 100-tick settle: the way out starts at once and is bounded.
-        const work = r.result.phases[0]!;
-        expect(work.timeShare).toBeDefined();
+        expect(r.result.status).toBe('done');
+        // Still hit at the end of it: the reason says the way out did not get there.
+        expect(r.result.reason).toStartWith('reached 10 ticks; way out out: ');
+        // No 100-tick settle: the way out starts at once.
         expect(r.runs[0]!.result.reason).not.toContain('in combat after');
     });
 
@@ -47,8 +48,34 @@ describe('a plan stop met in a fight', () => {
         expect(r.runs.map(x => x.phase)).toEqual(['work']);
     });
 
-    test('bounded: a way out that never gets there ends the plan', async () => {
-        const r = await run(plan(true));
-        expect(r.driver.state().tick).toBeLessThan(10 + WAY_OUT_TICKS + 200);
+    test('a way out that gets clear leaves the reason as the stop', async () => {
+        const over = calm.series(400, (w, i) =>
+            i < 3 || i > 16
+                ? w
+                : w.player({ inCombat: true, lastDamageTick: i }).npcBeside('Goblin', { attacking: true }),
+        );
+        const r = await simulatePlan(plan(true), {
+            timeline: over,
+            react: walking(),
+            stops: [{ kind: 'ticks', ticks: 10 }],
+        });
+        expect(r.runs.map(x => x.phase)).toEqual(['work', 'out']);
+        expect(r.result).toMatchObject({ status: 'done', reason: 'reached 10 ticks' });
+    });
+
+    test('bounded: a way out that never gets there is ended, and named', async () => {
+        const r = await simulatePlan(plan(true), {
+            timeline: fight,
+            react: walking(undefined, () => true),
+            stops: [{ kind: 'ticks', ticks: 10 }],
+        });
+        expect(r.runs[1]!.result.durationMs).toBeLessThanOrEqual((WAY_OUT_TICKS + 1) * TICK_MS);
+        expect(r.result.reason).toContain('way out out: ');
+    });
+
+    test('low on HP with no food: no way out, the epilogue acts at once', async () => {
+        const low = attacked.player({ hp: 5 }).series(100, (w, i) => w.player({ lastDamageTick: i }));
+        const r = await simulatePlan(plan(true), { timeline: low, stops: [{ kind: 'ticks', ticks: 0 }] });
+        expect(r.runs.map(x => x.phase)).toEqual([]);
     });
 });

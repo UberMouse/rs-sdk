@@ -80,7 +80,7 @@ import {
     USAGE,
 } from './lib/run-cli';
 import { runScreenshot, screenshotsPending, settleScreenshots } from './lib/screenshot';
-import type { TaskDef, TaskResult } from './lib/task';
+import { eatLineOf, type TaskDef, type TaskResult } from './lib/task';
 import { errMessage, fileStamp } from './lib/util';
 import type { StopCondition } from './lib/stop';
 import { BASE_TICK_MS, startTickRate, tickRateFields, type TickRateSource } from './lib/tick-rate';
@@ -509,18 +509,12 @@ let loggedOut: Epilogue | null = null;
 /** How often the gateway is asked whether a bot pressing the logout button has left. */
 const LOGOUT_POLL_MS = 500;
 
-/** The eat line the run fought by: a plan's last phase's, else the task's own `eatBelow` param. */
-function eatLine(result: TaskResult): number | undefined {
-    const own = (result.params as { eatBelow?: unknown } | undefined)?.eatBelow;
-    return result.eatBelow ?? (typeof own === 'number' ? own : undefined);
-}
-
 /**
  * A run that ends with the bot under attack or poisoned, `done` included, gets lib/epilogue.ts before the process
  * exits and the guards with it: eat, run, teleport, hold the bot's own fight, cure or restock a poisoned bot. `leaving`
  * (nothing takes the bot over: every end but a route leg with a next one) also covers a bot standing where it may be
  * attacked, and logs it out there (`ended: 'logged out'`): its client has exited and must be started again. Up to
- * EPILOGUE_TICKS (60 s); SIGNAL_EPILOGUE_TICKS (20 s) when `signalPath` is set, and for a done leg of a route, plus
+ * EPILOGUE_TICKS (60 s, as long again while still hit with food held); SIGNAL_EPILOGUE_TICKS (20 s) when `signalPath` is set, and for a done leg of a route, plus
  * the logout wait past it (EPILOGUE_GRACE_TICKS) when leaving. The result keeps its status and reason and gains an `epilogue`. Skipped when the client is gone or another controller
  * took the bot over (no connection to act through).
  */
@@ -565,7 +559,7 @@ function withEpilogue(
             const epilogue = await runEpilogue(driver, {
                 safe: safe.spot(),
                 poisonedAt: safe.poisonedAt?.(),
-                eatBelow: eatLine(result),
+                eatBelow: eatLineOf(result),
                 ...(runStartTick !== null && { runStartTick }),
                 ...((signalPath || (result.status === 'done' && !leaving)) && { budgetTicks: SIGNAL_EPILOGUE_TICKS }),
                 ...(leaving && {

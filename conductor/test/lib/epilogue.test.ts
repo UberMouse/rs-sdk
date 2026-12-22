@@ -507,7 +507,7 @@ describe('epilogue: death', () => {
                     ? calm(40)
                           .message('Oh dear, you are dead!')
                           .player({ at: { x: 3222, z: 3218 } })
-                    : w,
+                    : w.player({ lastDamageTick: i }),
             );
         const { epilogue } = await run(tl);
         expect(epilogue?.ended).toBe('died');
@@ -966,3 +966,62 @@ const toggles: Parameters<typeof walking>[0] = (action, state) => {
         },
     });
 };
+
+const PRAYING = { activePrayers: Array<boolean>(15).fill(false), prayerPoints: 40, prayerLevel: 43 };
+
+describe('epilogue: protection, legs that break off, and where the way out may not go', () => {
+    test('a far Thrower is prayed against though the hit is put on the melee troll the bot faces', () => {
+        const state = world()
+            .player({ hp: 55, maxHp: 99, inCombat: true })
+            .npcBeside('Mountain Troll', { attacking: true })
+            .npc('Thrower Troll', AT.x + 5, AT.z, { attacking: true })
+            .build();
+        const hit = {
+            tick: state.tick,
+            type: 'damage_taken' as const,
+            damage: 9,
+            sourceType: 'npc' as const,
+            sourceIndex: 1,
+            targetType: 'player' as const,
+            targetIndex: -1,
+        };
+        const s = { ...state, prayers: PRAYING, combatEvents: [hit] };
+        expect(protectionAgainst(s)).toBe(prayerIndex('Protect from Missiles')!);
+    });
+
+    test('a walk leg breaks off for the eat that falls due during it', async () => {
+        const timeline = fighting(38)
+            .inv('Shrimps', 3)
+            .series(40, (w, i) => w.player({ hp: i < 3 ? 38 : 8, lastDamageTick: i }));
+        const eatenAt: number[] = [];
+        const walk = walking();
+        await epilogueOf(timeline, {
+            react: (a, s) => {
+                if (a.type === 'useInventoryItem') eatenAt.push(s.tick);
+                return walk(a, s);
+            },
+        });
+        expect(eatenAt[0]).toBeLessThanOrEqual(4);
+    });
+
+    test('from deep in the Wilderness the way out never heads north to a bank', async () => {
+        const deep = { x: 3100, z: 3900 };
+        expect(nearestBank({ level: 0, ...deep })!.stand.z).toBeGreaterThan(deep.z);
+        const paths = straightPaths();
+        const { sends } = await epilogueOf(followed(fighting(38).player({ at: deep }), 120, 38), { paths });
+        expect(sends.every(a => a.type !== 'walkTo' || a.z <= deep.z + FLEE_DISTANCE * MAX_FLEE_LEGS)).toBe(true);
+        const stand = nearestBank({ level: 0, ...deep })!.stand;
+        expect(paths.queries.some(q => q.to.x === stand.x && q.to.z === stand.z)).toBe(false);
+    });
+
+    test('clear only past the budget: it waits out the last hit and ends safe', async () => {
+        const last = EPILOGUE_TICKS + 20;
+        const timeline = fighting(38)
+            .inv('Shrimps', 3)
+            .series(EPILOGUE_TICKS + 80, (w, i) =>
+                i < last ? w.player({ lastDamageTick: i }) : calm(38).player({ lastDamageTick: last }),
+            );
+        const { epilogue } = await epilogueOf(timeline, { react: walking(undefined, () => true) });
+        expect(epilogue.ended).toBe('safe');
+    });
+});

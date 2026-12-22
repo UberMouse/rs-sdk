@@ -337,6 +337,12 @@ export interface TaskResult {
     watchdog?: string[];
 }
 
+/** The eat line a run fought by: a plan's last phase's, else its own `eatBelow` param. */
+export function eatLineOf(result: Pick<TaskResult, 'eatBelow' | 'params'>): number | undefined {
+    const own = (result.params as { eatBelow?: unknown } | undefined)?.eatBelow;
+    return result.eatBelow ?? (typeof own === 'number' ? own : undefined);
+}
+
 /** Where a run's output goes: its NDJSON log, the console and screenshots. Tests pass in-memory ones. */
 export interface Sinks {
     /** Appends one event to the run's log; the sink stamps the time. */
