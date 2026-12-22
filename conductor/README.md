@@ -209,6 +209,13 @@ entry changes, or `--retry` (ledger: `conductor/runs/<bot>/route-failures.json`)
 `conductor/runs/<bot>/route-status.json` at each leg start and end (leg, status, ticks, pid; at a leg end, a fingerprint
 of what later legs need).
 
+`--go-on` is for a run nobody watches: a leg that fails is put off (a `PUT-OFF <json>` line) and the route plays on with
+the later legs that need nothing it gives, trying it again after each leg done, up to 5 failures. What needs what is read
+in `lib/route-needs.ts`; anything it does not know counts as needed (a quest missing from its `QUEST_FACTS`, say), so add
+a new quest of the route there. The route ends `put-off` naming what is not done and what waits for it. It ends `reload`,
+to be started again at once, when a put-off leg's plan file has changed or someone made
+`conductor/runs/<bot>/route-reload` (for a fix in task or library code).
+
 The shadow lookahead runs the route ahead of the bot on a copy of its account, on isolated instance 5 at 100 ms a tick,
 so a leg that fails there is fixed first:
 

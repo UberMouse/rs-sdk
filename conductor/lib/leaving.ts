@@ -7,8 +7,11 @@ import { isPoisoned } from './poison';
 import type { RouteStopKind } from './route';
 import type { TaskResult, TaskStatus } from './task';
 
-/** A route leg's epilogue may log out only when the leg did not end done: after a done leg the next one takes over. */
-export const legMayLogOut = (status: TaskStatus): boolean => status !== 'done';
+/**
+ * A route leg's epilogue may log out only when the leg did not end done: after a done leg the next one takes over, and
+ * with `--go-on` (`goesOn`) after any.
+ */
+export const legMayLogOut = (status: TaskStatus, goesOn = false): boolean => status !== 'done' && !goesOn;
 
 /**
  * Whether the route's end looks after the bot as one to be left. Not while the run is being stopped (the signal path

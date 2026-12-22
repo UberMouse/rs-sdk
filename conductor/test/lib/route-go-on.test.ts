@@ -1,0 +1,278 @@
+import { describe, expect, test } from 'bun:test';
+import type { BotWorldState } from '../../../sdk/types';
+import { wait } from '../../core/op';
+import { definePlan, phase, type PlanDef, type PlanResult, type PlanView } from '../../lib/plan';
+import { waitsFor } from '../../lib/route-needs';
+import {
+    defineRoute,
+    type FailureLedger,
+    type Leg,
+    type LegFailure,
+    PROGRESS_CEILING,
+    type PutOffLeg,
+    type RouteDeps,
+    type RouteResult,
+    runRoute,
+} from '../../lib/route';
+import { defineTask } from '../../lib/task';
+import { z } from 'zod/v4';
+import { world } from '../world';
+
+const work = defineTask({
+    name: 'work',
+    description: 'does something',
+    params: z.object({}),
+    steps: [
+        {
+            name: 'work',
+            when: () => true,
+            *run() {
+                yield* wait('a tick', () => true, 1);
+                return { done: 'worked' };
+            },
+        },
+    ],
+});
+const planOf = (name: string, more: Partial<PlanDef> = {}) => definePlan({ name, phases: [phase(work, {})], ...more });
+const level = (skill: string, n: number) => (v: PlanView) => v.level(skill) >= n;
+const leg = (name: string, skill: string, more: Partial<Leg> = {}): Leg => ({
+    name,
+    plan: name,
+    until: level(skill, 10),
+    ...more,
+});
+
+/** agility's 10 is asked for by the quest alone; woodcutting and thieving need nothing of the others. */
+const AGILITY = leg('agility', 'Agility');
+const WOOD = leg('wood', 'Woodcutting');
+const THIEF = leg('thief', 'Thieving');
+const TROLL: Leg = { name: 'troll', plan: 'troll', until: v => v.questDone('troll') };
+
+type Try = 'done' | 'fails' | 'capped';
+interface Setup {
+    /** Each leg's tries in order, the last one repeated; default done. */
+    tries?: Record<string, Try[]>;
+    over?: Partial<RouteDeps>;
+    records?: Record<string, LegFailure>;
+    start?: BotWorldState;
+}
+
+/** One process of the route on a mutable state, with what it ran and put off. */
+async function play(legs: Leg[], { tries = {}, over = {}, records = {}, start }: Setup = {}) {
+    let state =
+        start ??
+        world().tick(100).skill('Agility', 1).skill('Woodcutting', 1).skill('Thieving', 1).skill('Mining', 1).build();
+    const ran: string[] = [];
+    const putOff: PutOffLeg[] = [];
+    const ledger: FailureLedger = {
+        records: { ...records },
+        set: (row, rec) => {
+            if (rec) records[row] = rec;
+            else delete records[row];
+        },
+    };
+    const runLeg: RouteDeps['runLeg'] = async lr => {
+        const name = lr.leg.name;
+        const list = tries[name] ?? ['done'];
+        const how = list[Math.min(ran.filter(r => r === name).length, list.length - 1)]!;
+        ran.push(name);
+        state = { ...state, tick: state.tick + 50 };
+        const skill = { agility: 'Agility', wood: 'Woodcutting', thief: 'Thieving', mine: 'Mining' }[name];
+        if (how === 'done' && skill) state = { ...world(state).skill(skill, 10).build(), tick: state.tick };
+        const cap = lr.stops.find(s => s.kind === 'ticks');
+        return {
+            task: `plan:${name}`,
+            bot: 'tester',
+            runId: `${name}-${ran.length}`,
+            status: how === 'done' || how === 'capped' ? 'done' : 'failed',
+            reason: how === 'capped' && cap?.kind === 'ticks' ? `reached ${cap.ticks} ticks` : `${name} ${how}`,
+            params: {},
+            durationMs: 1,
+            loops: 1,
+            stepRuns: {},
+            lastStep: null,
+            xpGained: {},
+            levelsGained: {},
+            inventoryDelta: {},
+            finalPos: null,
+            hp: null,
+            inCombat: null,
+            screenshots: [],
+            logFile: '',
+            phases: [],
+            recent: [],
+        } satisfies PlanResult;
+    };
+    const result: RouteResult = await runRoute(defineRoute({ name: 'r', legs }), {
+        bot: 'tester',
+        stops: [],
+        plan: spec => planOf(spec.plan!),
+        readState: () => state,
+        runLeg,
+        runPrep: runLeg,
+        appendJournal: () => {},
+        failures: ledger,
+        fingerprintOf: () => 'same',
+        goOn: { onPutOff: p => void putOff.push(p) },
+        ...over,
+    });
+    return { result, ran, putOff, records };
+}
+
+describe('runRoute with goOn', () => {
+    test('a failed leg is put off, the legs that need nothing of it play on, and it is tried again after each', async () => {
+        const { result, ran, putOff } = await play([AGILITY, WOOD, THIEF], { tries: { agility: ['fails', 'done'] } });
+        expect(ran).toEqual(['agility', 'wood', 'agility', 'thief']);
+        expect(result.stop.kind).toBe('complete');
+        expect(result.putOff).toBeUndefined();
+        expect(putOff).toEqual([{ leg: 'agility', kind: 'failed', reason: 'agility fails', tries: 1 }]);
+    });
+
+    test('without the flag the same failure stops the route', async () => {
+        const { result, ran } = await play([AGILITY, WOOD], {
+            tries: { agility: ['fails'] },
+            over: { goOn: undefined },
+        });
+        expect(ran).toEqual(['agility']);
+        expect(result.stop).toMatchObject({ kind: 'failed', leg: 'agility' });
+    });
+
+    test('a leg that needs what a blocked one gives waits, and the route ends naming both', async () => {
+        const { result, ran } = await play([AGILITY, TROLL, WOOD], { tries: { agility: ['fails'] } });
+        expect(ran).toEqual(['agility', 'wood', 'agility']);
+        expect(result.status).toBe('failed');
+        expect(result.stop).toMatchObject({ kind: 'put-off', leg: 'agility' });
+        expect(result.stop.reason).toContain('waiting: troll (Agility levels of agility)');
+        expect(result.putOff).toMatchObject([{ leg: 'agility', kind: 'repeat-failure', tries: 2 }]);
+        expect(result.waiting).toEqual([{ leg: 'troll', for: 'agility', why: 'Agility levels' }]);
+    });
+
+    test('nothing is tried twice with no leg done between', async () => {
+        const { ran, result } = await play([AGILITY, WOOD], { tries: { agility: ['fails'], wood: ['fails'] } });
+        expect(ran).toEqual(['agility', 'wood']);
+        expect(result.putOff?.map(p => p.leg)).toEqual(['agility', 'wood']);
+    });
+
+    test('a leg that has failed PROGRESS_CEILING times is tried no more, in this process or the next', async () => {
+        const rec: LegFailure = {
+            leg: 'agility',
+            phase: 'plan',
+            reason: 'agility fails',
+            count: PROGRESS_CEILING - 1,
+            planFingerprint: 'same',
+            lastRunId: null,
+        };
+        const first = await play([AGILITY, WOOD, THIEF], { tries: { agility: ['fails'] }, records: { agility: rec } });
+        // refused at the start (twice the same), tried after wood, and that was the last
+        expect(first.ran).toEqual(['wood', 'agility', 'thief']);
+        expect(first.putOff[0]).toMatchObject({ kind: 'repeat-failure', tries: 0 });
+        const second = await play([AGILITY, WOOD, THIEF], { records: first.records });
+        expect(second.ran).toEqual(['wood', 'thief']);
+        // a changed plan is a fresh try
+        const fixed = await play([AGILITY, WOOD], { records: first.records, over: { fingerprintOf: () => 'new' } });
+        expect(fixed.ran).toEqual(['agility', 'wood']);
+        expect(fixed.result.stop.kind).toBe('complete');
+    });
+
+    test("a leg's own maxTicks puts it off; the route's until and a kill end the route", async () => {
+        const slow = { ...AGILITY, maxTicks: 50 };
+        const capped = await play([slow, WOOD], { tries: { agility: ['capped'] } });
+        expect(capped.ran).toEqual(['agility', 'wood', 'agility']);
+        const until = await play([AGILITY, WOOD], {
+            tries: { agility: ['fails'] },
+            over: { stops: [{ kind: 'ticks', ticks: 50 }] },
+        });
+        expect(until.ran).toEqual(['agility']);
+        expect(until.result.stop.kind).toBe('failed');
+        let killed = false;
+        const kill = await play([AGILITY, WOOD], {
+            tries: { agility: ['fails'] },
+            over: { killed: () => killed, epilogue: () => void (killed = true) },
+        });
+        expect(kill.ran).toEqual(['agility']);
+    });
+
+    test('a reload asked for ends the route before the next leg, with what is put off', async () => {
+        const seen: string[][] = [];
+        const { result, ran } = await play([AGILITY, WOOD, THIEF], {
+            tries: { agility: ['fails'] },
+            over: {
+                goOn: {
+                    reload: specs => {
+                        seen.push(specs.map(s => s.name));
+                        return seen.length === 3 ? 'agility.ts has changed' : null;
+                    },
+                },
+            },
+        });
+        expect(ran).toEqual(['agility', 'wood']);
+        expect(seen).toEqual([[], ['agility'], ['agility']]);
+        expect(result.stop).toMatchObject({ kind: 'reload', reason: 'agility.ts has changed' });
+        expect(result.status).toBe('stopped');
+        expect(result.putOff).toMatchObject([{ leg: 'agility' }]);
+    });
+
+    test('a leg already met and a placeholder hold nothing up', async () => {
+        const start = world().tick(1).skill('Agility', 10).skill('Woodcutting', 1).skill('Mining', 1).build();
+        const { ran, result } = await play([leg('mine', 'Mining'), AGILITY, { ...THIEF, skip: 'not built' }, WOOD], {
+            tries: { mine: ['fails'] },
+            start,
+        });
+        expect(ran).toEqual(['mine', 'wood', 'mine']);
+        expect(result.waiting).toBeUndefined();
+    });
+});
+
+const quest = (id: string): Leg => ({ name: id.replace('_', '-'), plan: id, until: v => v.questDone(id) });
+
+describe('waitsFor', () => {
+    const plans: Record<string, Partial<PlanDef>> = {};
+    const text: Record<string, string> = {};
+    const from = {
+        plan: (s: { name: string }) => planOf(s.name, plans[s.name]),
+        source: (s: { name: string }) => text[s.name],
+    };
+    const why = (later: Leg, blocked: Leg) => waitsFor(later, blocked, from);
+
+    test('quests: what one asks for, by the table and not by what its plan says', () => {
+        expect(why(quest('grail'), quest('arthur'))).toBe('quest arthur');
+        expect(why(quest('elemental_workshop'), quest('squire'))).toBe('Smithing levels');
+        expect(why(quest('waterfall'), quest('druid'))).toBeNull();
+        expect(why(quest('waterfall'), quest('dragon'))).toBe('what dragon gives is not known');
+        expect(why(quest('dragon'), quest('druid'))).toBe('what quest dragon asks for is not known');
+    });
+
+    test('combat levels hold up all but the legs that train a skill in peace', () => {
+        const melee = leg('melee', 'Attack');
+        expect(why(WOOD, melee)).toBeNull();
+        expect(why(leg('slayer', 'Slayer'), melee)).toBe('Attack levels');
+        expect(why({ name: 'kit', plan: 'kit', until: v => v.inv('Rope') > 0 }, melee)).toBe('Attack levels');
+    });
+
+    test('what training leaves behind counts: the food of the fishing, the ore of the mining', () => {
+        const fish = leg('fish', 'Fishing');
+        expect(why(quest('waterfall'), fish)).toBe('food');
+        expect(why(WOOD, fish)).toBeNull();
+        plans['smith'] = { bankNeeds: [{ item: 'Iron ore', count: 5 }] };
+        expect(why(leg('smith', 'Smithing'), leg('mine', 'Mining'))).toBe('item / ore$/i');
+    });
+
+    test('a name in the plan counts wherever it stands, but not in a comment', () => {
+        const rope: Leg = { name: 'rope', plan: 'rope', until: v => v.bank('Rope')! > 0 };
+        text['wood'] = "const kit = ['Rope'];";
+        expect(why(WOOD, rope)).toBe('item Rope');
+        text['wood'] = '// no Rope needed';
+        expect(why(WOOD, rope)).toBeNull();
+        text['wood'] = "trains('Agility')";
+        expect(why(WOOD, AGILITY)).toBe('Agility levels');
+        delete text['wood'];
+    });
+
+    test("a prep's needs are its leg's, and a leg that says nothing of what it gives holds all up", () => {
+        plans['prep'] = { requires: { agile: level('Agility', 5) } };
+        expect(why({ ...WOOD, prep: [{ name: 'prep', plan: 'prep', until: () => false }] }, AGILITY)).toBe(
+            'Agility levels',
+        );
+        expect(why(WOOD, { name: 'walk', plan: 'walk', until: v => v.x > 3 })).toBe('what walk gives is not known');
+    });
+});

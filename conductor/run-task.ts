@@ -31,6 +31,7 @@
 // First, so a fast stack's clock is set before anything reads the time.
 // oxlint-disable-next-line import/no-unassigned-import -- run for its effect
 import './local/clock/run';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BotSDK } from '../sdk/index';
 import type { BotWorldState } from '../sdk/types';
@@ -73,6 +74,7 @@ import {
     openLiveRun,
     parseRunArgs,
     type Printable,
+    reloadFile,
     type ResultBase,
     ResultLine,
     runsDir,
@@ -873,6 +875,28 @@ async function runJob(sdk: BotSDK): Promise<void> {
     }
 }
 
+/** A reload asked for by hand (a fix in task or library code): the file is there, and is taken away. */
+function reloadAsked(bot: string): string | null {
+    const file = reloadFile(bot);
+    if (!existsSync(file)) return null;
+    rmSync(file, { force: true });
+    return `asked for by ${file}`;
+}
+
+/** A plan of `specs` whose file is no longer what this process loaded, as the reason for a new one to take over. */
+function changedPlan(specs: LegSpec[], plans: RouteRun['plans']): string | null {
+    for (const spec of specs) {
+        const loaded = plans.get(spec);
+        if (!loaded) continue;
+        try {
+            if (readFileSync(loaded.path, 'utf8') !== loaded.source) return `${spec.name}: ${loaded.path} has changed`;
+        } catch {
+            // being written: asked again after the next leg
+        }
+    }
+    return null;
+}
+
 /**
  * Never settles: a leg cut short by a signal hands nothing back to the route, whose RESULT is the signal path's. A
  * function declaration: runScript's job calls it before this line is reached.
@@ -895,7 +919,7 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
     const failures = routeFailureLedger(routeFailuresPath(botName), r.def.name);
     const fingerprintOf = (spec: LegSpec) => legFingerprint(spec, r.plans.get(spec)?.source);
     // a leg refused repeat-failure is refused before the bank open too: nothing runs (the route's end still sees to the bot)
-    if (!args.retry) {
+    if (!args.retry && !args.goOn) {
         const block = repeatFailureBlock(r.def, routeView(first, null), {
             ...(args.from !== undefined && { from: args.from }),
             records: failures.records,
@@ -978,7 +1002,7 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
                 // No logout after a done leg: the next one takes over, and after the last `leaveRoute` sees to the bot.
                 epilogue: (res, append) =>
                     res.status !== 'done' || underAttack()
-                        ? withEpilogue(sdk, res, safe, append, print, false, legMayLogOut(res.status))
+                        ? withEpilogue(sdk, res, safe, append, print, false, legMayLogOut(res.status, args.goOn))
                         : Promise.resolve(res),
                 print,
                 warn,
@@ -1045,6 +1069,13 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
             fingerprintOf,
             ...(args.retry && { retry: true }),
             ...(args.shadow && { shadow: true }),
+            ...(args.goOn && {
+                goOn: {
+                    source: spec => r.plans.get(spec)?.source,
+                    onPutOff: leg => print(`PUT-OFF ${JSON.stringify(leg)}`),
+                    reload: specs => reloadAsked(botName) ?? changedPlan(specs, r.plans),
+                },
+            }),
             // the account's save at each leg boundary, for the shadow and a runner to restart the leg from
             saveBefore: async (leg, index) => {
                 const later = r.def.legs.slice(index + 1).map(l => l.name);
