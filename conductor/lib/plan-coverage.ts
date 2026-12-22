@@ -27,7 +27,7 @@ const MAX_LEVEL = 99;
 /** The cases drawn from the whole plan's literals, on top of the ones from each predicate's own. */
 const RANDOM_CASES = 150;
 
-function baseState(skillLevel: number): BotWorldState {
+export function baseState(skillLevel: number): BotWorldState {
     return {
         tick: 0,
         inGame: true,

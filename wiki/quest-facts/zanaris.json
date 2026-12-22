@@ -1,0 +1,473 @@
+{
+ "id": "zanaris",
+ "varp": "zanaris",
+ "complete": 6,
+ "stages": {
+  "zanaris_not_started": 0,
+  "zanaris_started": 1,
+  "zanaris_spoken_shamus": 2,
+  "zanaris_spirit_defeated": 3,
+  "zanaris_tree_chopped": 4,
+  "zanaris_staff_made": 5,
+  "zanaris_complete": 6
+ },
+ "steps": {
+  "zanaris_started/warrioradventurerpg": {
+   "from": [
+    0
+   ],
+   "to": 1,
+   "act": {
+    "k": "npc",
+    "npc": "warrioradventurerpg",
+    "op": 1,
+    "opName": "Talk-to"
+   },
+   "say": [
+    "What are you camped here for?",
+    "Who's Zanaris?",
+    "If it's hidden how are you planning to find it?",
+    "Looks like you don't know either."
+   ],
+   "needs": {},
+   "does": {},
+   "src": "areas/area_lumbridge/scripts/warrior_zanaris.rs2:67",
+   "trigger": "[opnpc1,warrioradventurerpg] areas/area_lumbridge/scripts/warrior_zanaris.rs2:1",
+   "digest": "1f5ea4c133",
+   "confirmed": 14,
+   "npc": {
+    "placed": true
+   }
+  },
+  "zanaris_spoken_shamus/zanarisleprechaun": {
+   "from": [
+    1
+   ],
+   "to": 2,
+   "act": {
+    "k": "npc",
+    "npc": "zanarisleprechaun",
+    "op": 1,
+    "opName": "Talk-to"
+   },
+   "say": [
+    "How does it fit in a shed then?"
+   ],
+   "or": {
+    "0": [
+     "I've been in that shed, I didn't see a city."
+    ]
+   },
+   "needs": {},
+   "does": {},
+   "src": "quests/quest_zanaris/scripts/shamus.rs2:46",
+   "trigger": "[opnpc1,zanarisleprechaun] quests/quest_zanaris/scripts/shamus.rs2:1",
+   "digest": "bc6fecc53f",
+   "confirmed": 6,
+   "npc": {
+    "placed": false,
+    "raisedBy": [
+     {
+      "from": [
+       1
+      ],
+      "act": {
+       "k": "loc",
+       "loc": "leprechauntree",
+       "op": 1,
+       "opName": "Chop"
+      },
+      "say": [],
+      "needs": {
+       "anyOf": [
+        [
+         "category:weapon_axe:held",
+         "category:weapon_axe:worn"
+        ]
+       ],
+       "other": [
+        "npc_find(0_49_50_3_11, zanarisleprechaun, 15, 0) = false"
+       ]
+      },
+      "at": {
+       "level": 0,
+       "x": 3139,
+       "z": 3211
+      },
+      "ticks": 100,
+      "src": "quests/quest_zanaris/scripts/quest_zanaris.rs2:25"
+     }
+    ]
+   }
+  },
+  "zanaris_spirit_defeated/kill_tree_spirit": {
+   "from": [
+    2
+   ],
+   "to": 3,
+   "act": {
+    "k": "kill",
+    "npc": "tree_spirit"
+   },
+   "say": [],
+   "needs": {},
+   "does": {},
+   "src": "quests/quest_zanaris/scripts/tree_spirit.rs2:17",
+   "trigger": "[ai_queue3,tree_spirit] quests/quest_zanaris/scripts/tree_spirit.rs2:1",
+   "digest": "4d76157346",
+   "confirmed": 6,
+   "npc": {
+    "placed": false,
+    "raisedBy": [
+     {
+      "from": [
+       2
+      ],
+      "act": {
+       "k": "loc",
+       "loc": "dramentree",
+       "op": 1,
+       "opName": "Chop down"
+      },
+      "say": [],
+      "needs": {
+       "reqs": [
+        "skill:woodcutting:36"
+       ],
+       "anyOf": [
+        [
+         "category:weapon_axe:held",
+         "category:weapon_axe:worn"
+        ]
+       ],
+       "other": [
+        "npc_find(0_44_152_44_9, tree_spirit, 6, 0) = false"
+       ]
+      },
+      "at": {
+       "level": 0,
+       "x": 2860,
+       "z": 9737
+      },
+      "ticks": 1000,
+      "src": "quests/quest_zanaris/scripts/quest_zanaris.rs2:45"
+     }
+    ]
+   }
+  },
+  "zanaris_tree_chopped/dramentree": {
+   "from": [
+    3
+   ],
+   "to": 4,
+   "act": {
+    "k": "loc",
+    "loc": "dramentree",
+    "op": 1,
+    "opName": "Chop down"
+   },
+   "say": [],
+   "needs": {
+    "free": 1,
+    "reqs": [
+     "skill:woodcutting:36"
+    ],
+    "anyOf": [
+     [
+      "category:weapon_axe:held",
+      "category:weapon_axe:worn"
+     ]
+    ]
+   },
+   "does": {
+    "gives": {
+     "dramen_branch": 1
+    }
+   },
+   "src": "quests/quest_zanaris/scripts/quest_zanaris.rs2:65",
+   "trigger": "[oploc1,dramentree] quests/quest_zanaris/scripts/quest_zanaris.rs2:28",
+   "digest": "c4c8486936",
+   "confirmed": 6
+  },
+  "zanaris_staff_made/use_on_dramen_branch": {
+   "from": [
+    4
+   ],
+   "to": 5,
+   "act": {
+    "k": "use",
+    "items": [
+     "knife"
+    ],
+    "on": {
+     "obj": "dramen_branch"
+    }
+   },
+   "say": [],
+   "needs": {
+    "reqs": [
+     "skill:crafting:31"
+    ]
+   },
+   "does": {
+    "takes": {
+     "dramen_branch": 1
+    },
+    "gives": {
+     "dramen_staff": 1
+    }
+   },
+   "src": "quests/quest_zanaris/scripts/quest_zanaris.rs2:84",
+   "trigger": "[opheldu,dramen_branch] quests/quest_zanaris/scripts/quest_zanaris.rs2:71",
+   "digest": "37be54d027",
+   "confirmed": 6
+  },
+  "zanaris_complete/zanarisdoor": {
+   "from": [
+    5
+   ],
+   "to": 6,
+   "act": {
+    "k": "loc",
+    "loc": "zanarisdoor",
+    "op": 1,
+    "opName": "Open"
+   },
+   "say": [],
+   "needs": {
+    "worn": [
+     "dramen_staff"
+    ],
+    "other": [
+     "~check_axis(coord, loc_coord, loc_angle) = false"
+    ]
+   },
+   "does": {
+    "lands": {
+     "level": 0,
+     "x": 3220,
+     "z": 9592
+    }
+   },
+   "later": true,
+   "src": "quests/quest_zanaris/scripts/quest_zanaris.rs2:104",
+   "trigger": "[oploc1,zanarisdoor] quests/quest_zanaris/scripts/quest_zanaris.rs2:89",
+   "digest": "4867c4e5a0",
+   "confirmed": 8
+  }
+ },
+ "flags": {},
+ "items": {
+  "dramen_branch": [
+   {
+    "from": [
+     3,
+     4,
+     5,
+     6
+    ],
+    "act": {
+     "k": "loc",
+     "loc": "dramentree",
+     "op": 1,
+     "opName": "Chop down"
+    },
+    "say": [],
+    "needs": {
+     "free": 1,
+     "reqs": [
+      "skill:woodcutting:36"
+     ],
+     "anyOf": [
+      [
+       "category:weapon_axe:held",
+       "category:weapon_axe:worn"
+      ]
+     ]
+    },
+    "n": 1,
+    "src": "quests/quest_zanaris/scripts/quest_zanaris.rs2:67"
+   }
+  ],
+  "dramen_staff": [
+   {
+    "from": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6
+    ],
+    "act": {
+     "k": "use",
+     "items": [
+      "knife"
+     ],
+     "on": {
+      "obj": "dramen_branch"
+     }
+    },
+    "say": [],
+    "needs": {
+     "reqs": [
+      "skill:crafting:31"
+     ]
+    },
+    "n": 1,
+    "takes": {
+     "dramen_branch": 1
+    },
+    "src": "quests/quest_zanaris/scripts/quest_zanaris.rs2:87"
+   },
+   {
+    "from": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6
+    ],
+    "act": {
+     "k": "use",
+     "items": [
+      "dramen_branch"
+     ],
+     "on": {
+      "obj": "knife"
+     }
+    },
+    "say": [],
+    "needs": {
+     "reqs": [
+      "skill:crafting:31"
+     ]
+    },
+    "n": 1,
+    "takes": {
+     "dramen_branch": 1
+    },
+    "src": "quests/quest_zanaris/scripts/quest_zanaris.rs2:87"
+   }
+  ]
+ },
+ "journal": {
+  "title": "Lost City",
+  "pages": [
+   {
+    "stages": [
+     0
+    ],
+    "lines": [
+     "I can start this quest by speaking to the Adventurers in the Swamp just south of Lumbridge.",
+     "To complete this quest I need:",
+     "Level 31 Crafting",
+     "Level 36 Woodcutting",
+     "and be able to defeat a Level 101 Spirit without weapons"
+    ]
+   },
+   {
+    "stages": [
+     1
+    ],
+    "lines": [
+     "According to one of the adventurers in Lumbridge Swamp",
+     "the entrance to Zanaris is somewhere around there.",
+     "Apparently there is a leprechaun hiding in a tree nearby who can tell me how to enter the Lost City of Zanaris"
+    ]
+   },
+   {
+    "stages": [
+     2
+    ],
+    "lines": [
+     "According to one of the adventurers in Lumbridge Swamp",
+     "the entrance to Zanaris is somewhere around there.",
+     "I found a Leprechaun hiding in a nearby tree.",
+     "He told me that the entrance to Zanaris is in the shed in Lumbridge swamp but only if I am carrying a Dramen Staff",
+     "I can find a Dramen Tree in a cave on Entrana",
+     "somewhere"
+    ]
+   },
+   {
+    "stages": [
+     3
+    ],
+    "lines": [
+     "According to one of the adventurers in Lumbridge Swamp",
+     "the entrance to Zanaris is somewhere around there.",
+     "I found a Leprechaun hiding in a nearby tree.",
+     "He told me that the entrance to Zanaris is in the shed in",
+     "Lumbridge swamp but only if I am carrying a Dramen Staff.",
+     "The Dramen Tree was guarded by a powerful Tree Spirit.",
+     "With the Spirit defeated I can cut a branch from the tree"
+    ]
+   },
+   {
+    "stages": [
+     4
+    ],
+    "lines": [
+     "According to one of the adventurers in Lumbridge Swamp",
+     "the entrance to Zanaris is somewhere around there.",
+     "I found a Leprechaun hiding in a nearby tree.",
+     "He told me that the entrance to Zanaris is in the shed in",
+     "Lumbridge swamp but only if I am carrying a Dramen Staff.",
+     "The Dramen Tree was guarded by a powerful Tree Spirit.",
+     "I cut a branch from the tree.",
+     "I should craft the branch from the tree into a staff"
+    ]
+   },
+   {
+    "stages": [
+     5
+    ],
+    "lines": [
+     "According to one of the adventurers in Lumbridge Swamp",
+     "the entrance to Zanaris is somewhere around there.",
+     "I found a Leprechaun hiding in a nearby tree.",
+     "He told me that the entrance to Zanaris is in the shed in",
+     "Lumbridge swamp but only if I am carrying a Dramen Staff.",
+     "The Dramen Tree was guarded by a powerful Tree Spirit.",
+     "I cut a branch from the tree and crafted a Dramen Staff.",
+     "I should enter Zanaris by going to the shed in Lumbridge Swamp while keeping the Dramen staff with me"
+    ]
+   },
+   {
+    "stages": [
+     6
+    ],
+    "lines": [
+     "According to one of the adventurers in Lumbridge Swamp",
+     "the entrance to Zanaris is somewhere around there.",
+     "I found a Leprechaun hiding in a nearby tree.",
+     "He told me that the entrance to Zanaris is in the shed in",
+     "Lumbridge swamp but only if I am carrying a Dramen Staff.",
+     "The Dramen Tree was guarded by a powerful Tree Spirit.",
+     "I cut a branch from the tree and crafted a Dramen Staff.",
+     "With the mystical Dramen Staff in my possession I was",
+     "able to enter Zanaris through the shed in Lumbridge",
+     "swamp",
+     "QUEST COMPLETE!"
+    ]
+   }
+  ],
+  "alike": [],
+  "src": "quests/quest_zanaris/scripts/zanaris_journal.rs2:1"
+ },
+ "notRead": [],
+ "names": {
+  "dramen_branch": "Dramen branch",
+  "dramen_staff": "Dramen staff",
+  "dramentree": "Dramen tree",
+  "knife": "Knife",
+  "leprechauntree": "Tree",
+  "tree_spirit": "Tree spirit",
+  "warrioradventurerpg": "Warrior",
+  "zanarisdoor": "Door",
+  "zanarisleprechaun": "Shamus"
+ }
+}

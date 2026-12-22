@@ -87,7 +87,7 @@ const refMatches = (r: ItemRef, i: InventoryItem) =>
 const countRef = (items: InventoryItem[], r: ItemRef) =>
     items.filter(i => refMatches(r, i)).reduce((n, i) => n + i.count, 0);
 
-const isSlotName = (s: string) => Object.hasOwn(WORN_SLOTS, s.toLowerCase());
+export const isSlotName = (s: string) => Object.hasOwn(WORN_SLOTS, s.toLowerCase());
 
 const Params = z
     .object({

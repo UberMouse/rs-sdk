@@ -61,7 +61,7 @@ export function keepKit(def: PlanDef, chosen: Phase, s: BotWorldState, v: PlanVi
  * The items a kit run must not deposit to make room: the plan's `needs` and every name in a phase's `depositAllExcept` (or its `keeps`, for computed params)
  * (a resumed start holds the food and stock those phases keep).
  */
-function keptNames(def: PlanDef): string[] {
+export function keptNames(def: PlanDef): string[] {
     const listed = def.phases.flatMap(p => {
         const given = (p.params as { depositAllExcept?: unknown } | null)?.depositAllExcept;
         const names = Array.isArray(given) ? given.filter((n): n is string => typeof n === 'string') : [];
