@@ -442,7 +442,7 @@ export function* awaitLeg(
                 to,
                 at: here,
                 from: before,
-                tiles: chebyshev(here, to) - tolerance,
+                tiles: chebyshev(here, to),
                 since: w.ctx.state().tick - start.tick,
             });
             before = here;
@@ -458,7 +458,8 @@ export function* awaitLeg(
             lastMoveTick = s.tick;
             heldTicks++;
         }
-        if (p && chebyshev(posOf(p), to) <= tolerance) return { arrived: true, state: s };
+        // The next click would be refused in a cast's hold, and the bot runs on toward `to` meanwhile.
+        if (p && chebyshev(posOf(p), to) <= tolerance && !w.ctx.carry?.busy(s)) return { arrived: true, state: s };
         const stopped = s.tick - lastMoveTick >= STOPPED_TICKS || s.tick - start.tick - heldTicks >= legTicks;
         if (cut?.(s) || stopped || outOfTime(w, s)) return { arrived: false, state: s };
     }

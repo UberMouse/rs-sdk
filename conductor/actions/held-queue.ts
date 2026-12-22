@@ -118,7 +118,7 @@ export interface HeldLeg {
     to: Tile;
     at: Tile;
     from: Tile;
-    /** Tiles still to go before the walk may click again: the click comes this far short of `to`. */
+    /** Tiles still to go to `to`: the walk clicks again some tiles short of it, but never in a hold (`HeldQueue.busy`). */
     tiles: number;
     /** Ticks since the leg's click. */
     since: number;
@@ -243,6 +243,11 @@ export class HeldQueue {
         return s.tick <= this.busyUntil;
     }
 
+    /** The server would refuse a click sent on `s`: the last cast still holds the player. */
+    busy(s: BotWorldState): boolean {
+        return s.tick < this.busyUntil;
+    }
+
     /** A walk has clicked a new leg, which empties the server's weak queue: the make starts over. */
     walked(): void {
         this.making = null;
@@ -273,7 +278,7 @@ export class HeldQueue {
             yield* send({ type: 'closeModal', reason: 'close a stale make menu' });
             return;
         }
-        if (covered(s) || s.tick < this.busyUntil) return;
+        if (covered(s) || this.busy(s)) return;
         if (this.making && (yield* this.stepMaking(s))) return;
         const now = signature(s);
         if (this.sent) {

@@ -373,9 +373,16 @@ type XZ = { x: number; z: number };
  * The server's holds: a cast delays the player for its hold; a walk click in it is refused and `freezes` stands him
  * till its end, his path kept.
  */
-async function walkCasting(s: BotWorldState, recipes: HeldRecipe[], freezes: (from: XZ, to: XZ) => boolean) {
+async function walkCasting(
+    s: BotWorldState,
+    recipes: HeldRecipe[],
+    freezes: (from: XZ, to: XZ) => boolean,
+    tiles = 60,
+    tolerance = 0,
+) {
     const clicks: number[] = [];
     let casts = 0;
+    let refused = 0;
     let heldUntil = 0;
     let frozen = false;
     let { worldX: x, worldZ: z } = s.player!;
@@ -384,11 +391,12 @@ async function walkCasting(s: BotWorldState, recipes: HeldRecipe[], freezes: (fr
         react: (a, st) => {
             if (a.type === 'spellOnItem') {
                 casts++;
-                heldUntil = st.tick + 5;
+                heldUntil = st.tick + (recipes[0]?.cast?.hold ?? 0);
                 return alched(a, st);
             }
             if (a.type !== 'walkTo') return undefined;
             clicks.push(st.tick);
+            if (st.tick < heldUntil) refused++;
             if (st.tick + 1 <= heldUntil) return undefined;
             const walk = ++latest;
             return now => {
@@ -410,9 +418,9 @@ async function walkCasting(s: BotWorldState, recipes: HeldRecipe[], freezes: (fr
         carry: new HeldQueue(recipes),
         stepTicksLeft: () => undefined,
     };
-    const r = await interpret(walkTo(ctx, x, z + 60, 0), { driver });
+    const r = await interpret(walkTo(ctx, x, z + tiles, tolerance), { driver });
     expect(r).toMatchObject({ kind: 'returned', value: { ok: true } });
-    return { ticks: driver.state().tick - s.tick, casts, clicks: clicks.length };
+    return { ticks: driver.state().tick - s.tick, casts, clicks: clicks.length, refused };
 }
 
 const enters = (a: XZ, b: XZ) => a.x >> 6 !== b.x >> 6 || a.z >> 6 !== b.z >> 6;
@@ -428,6 +436,21 @@ describe('casts on a walk', () => {
         expect(alch.casts).toBeGreaterThanOrEqual(2);
         expect(alch).toMatchObject({ ticks: plain.ticks, clicks: plain.clicks });
     });
+
+    // Holds of each length, so that one ends short of, at and past the tile a leg's next click goes out on.
+    test.each([3, 4, 5, 6, 7])(
+        'of a %i-tick hold: no click goes out in it, and it costs at most a tick',
+        async hold => {
+            const spell: HeldRecipe = { ...ALCH, cast: { ...ALCH.cast!, hold } };
+            for (const tiles of [44, 47, 50, 53, 56]) {
+                const plain = await walkCasting(from(3203), [], () => false, tiles, 2);
+                const cast = await walkCasting(from(3203), [spell], () => false, tiles, 2);
+                expect(cast.casts).toBeGreaterThanOrEqual(2);
+                expect(cast.refused).toBe(0);
+                expect(cast.ticks - plain.ticks).toBeLessThanOrEqual(1);
+            }
+        },
+    );
 
     test('a standstill in a hold is waited out, not clicked again', async () => {
         let once = true;
