@@ -338,9 +338,17 @@ export default questSteps(ID, {
         go('to-door', { x: 2841, z: 3690 }, [on, inBox(2853, Infinity, 3650, 3700, 0)], { tol: 1 }),
         op('arena-exit', 'Arena Exit', 'Open', [2916, 3627, 1], [on, dadBeaten, arena], { on: [2916, 3629] }),
         go('after-arena', { x: 2905, z: 3643 }, [on, inBox(2896, Infinity, 3629, 3644, 0)], { tol: 2 }),
-        op('arena-gate', 'Arena Entrance', 'Open', undefined, [on, not(dadBeaten), inBox(2890, 2896, 3612, 3625, 0)], {
-            on: [2897, 3618],
-        }),
+        // with Dad beaten, too: after a death the way to the Stronghold is through his arena again
+        op(
+            'arena-gate',
+            'Arena Entrance',
+            'Open',
+            undefined,
+            [on, not(freedGodric), inBox(2890, 2896, 3612, 3625, 0)],
+            {
+                on: [2897, 3618],
+            },
+        ),
         go(
             'to-arena',
             { x: 2897, z: 3617 },

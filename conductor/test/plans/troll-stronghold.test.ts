@@ -226,6 +226,11 @@ describe('troll-stronghold after a death on the climb', () => {
         expect(pick(boots(dead), ['refit'])).toBe('to-stile');
     });
 
+    test('Dad beaten, it goes through his arena again', () => {
+        expect(pick(boots(dead.player({ at: { x: 2895, z: 3617 } })), ['refit'])).toBe('arena-gate');
+        expect(pick(boots(dead.player({ at: { x: 2900, z: 3617 } })), ['refit'])).toBe('arena-exit');
+    });
+
     test('the rocks are climbed only in the boots', () => {
         const rocks = dead.player({ at: { x: 2857, z: 3609 } });
         expect(pick(rocks, ['refit']) ?? '').not.toMatch(/^rocks/);
