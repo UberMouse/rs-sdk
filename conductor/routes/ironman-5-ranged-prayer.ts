@@ -1,6 +1,7 @@
 // Fresh Iron Man, part 5 (speedrun-route.md legs 29-36): a Magic shortbow, coins, food, the Dragon longsword, Nature
 // Spirit, Ranged 99 on its ghasts and Prayer 99 at the Bone Yard. The yews of part 4 made most of the coins; knights make
 // up the rest. maxTicks about 1.5-2x the measured or estimated figure.
+import { boneYardDone } from '@conductor/plans/bone-yard-ironman';
 import { bankHp, FOODS } from '@conductor/lib/food';
 import type { PlanView } from '@conductor/lib/plan';
 import { defineRoute } from '@conductor/lib/route';
@@ -185,9 +186,9 @@ export default defineRoute({
         // Nothing is worn and a death costs the fish and the walk back: the plan ends on one, and is started again.
         {
             name: 'bone-yard-prayer',
-            plan: 'bone-yard-prayer',
+            plan: 'bone-yard-ironman',
             restartsOnDeath: 3,
-            until: v => v.level('Prayer') >= 99,
+            until: boneYardDone,
             maxTicks: 30_000, // measured 17,048 from Prayer 89
         },
     ],

@@ -1,8 +1,9 @@
 // What the Iron Man route's legs spend and make of the stocks more than one leg shares, walked in route order from a fresh
 // account. The supply walk (route-supply.ts) already checks that every item has an earlier source; this one counts them:
 // no balance goes below zero and little is left over. The Magic Guild's Nature and Law runes are priced by the visit:
-// each rune the store is short adds 1% of base (to six times base), and one comes back in 300 ticks. Prices and amounts
-// are c5time5's real purchases where it has made them (its runs, 2026-12-22); "guess" marks the others. A leg that is not listed moves none of these.
+// each rune the store is short adds 1% of base (to six times base), and one comes back in 300 ticks. Every flow names
+// the run it was measured in, or says it is modelled. The order of parts 7 and 8 does not change the sums. A leg that is
+// not listed moves none of these.
 import { describe, expect, test } from 'bun:test';
 import { routeView } from '../lib/route';
 import { IRONMAN_COINS } from '../plans/knight-coins';
@@ -10,9 +11,10 @@ import {
     AXE_COAL,
     GUILD_LAWS,
     MELEE_WEAPON,
+    EARLY_NATURES,
     naturesWanted,
     oreNeed,
-    runecraftRunes,
+    runecraftLaws,
     runePrice,
     SLAYER_LAWS,
     SLAYER_RUNES,
@@ -34,9 +36,30 @@ const GUILD_NATURES = naturesWanted(atPart6);
 const ORE = oreNeed(atPart6);
 /** Plates forged of the ore, five bars each, all alched. */
 const PLATES = Math.floor(ORE / 5);
-/** Laws cast: goutweed's trips (plans/goutweed-potions.ts), then the block's teleports. */
+/** c5time5's saves of 2026-12-22, from the yews to Slayer 80. */
+const C5 = 'c5time5 2026-12-22';
+/** Law runes of the goutweed trips (model: the faster Herblore plan's). */
 const HERBLORE_LAWS = 200;
-const RC_LAWS = runecraftRunes(routeView(world().skill('Runecraft', 1, 0).build(), new Map()));
+/** Of Slayer XP 1 to 99, the part c5time5 had done at Slayer 80. */
+const SLAYER_PART = 267_620 / 998_458;
+/** Each rune c5time5 cast from Slayer 1 to 80, scaled to the whole block. */
+const slayerUse = (used: number) => Math.round(used / SLAYER_PART);
+const RC_LAWS = runecraftLaws(routeView(world().skill('Runecraft', 1, 0).build(), new Map()));
+
+/**
+ * The amounts the route provides for, against what a run used: a constant above FACTOR times its row buys or earns what
+ * nothing spends.
+ */
+const FACTOR = 2;
+const MEASURED: { name: string; constant: number; used: number; run: string }[] = [
+    { name: 'Slayer Air runes', constant: SLAYER_RUNES['Air rune'], used: slayerUse(45), run: C5 },
+    { name: 'Slayer Earth runes', constant: SLAYER_RUNES['Earth rune'], used: slayerUse(8), run: C5 },
+    { name: 'Slayer Water runes', constant: SLAYER_RUNES['Water rune'], used: slayerUse(2), run: C5 },
+    { name: 'Slayer Law runes', constant: SLAYER_LAWS, used: slayerUse(13), run: C5 },
+    // 500 bought for ranged-prep, 380 left after the ghasts
+    { name: 'Iron arrows a lot (ranged-prep)', constant: 150, used: 120, run: C5 },
+    { name: 'Yew longbows', constant: YEW_BOWS, used: 228, run: C5 },
+];
 
 type Rune = 'Nature rune' | 'Law rune';
 const BASE: Record<Rune, number> = { 'Nature rune': 20, 'Law rune': 40 };
@@ -56,12 +79,12 @@ const GAPS = [45_000, 60_000, 75_000];
 const LAW_VISITS = [
     YEW_KIT_LAWS,
     GUILD_LAWS - YEW_KIT_LAWS,
-    SLAYER_VISIT_LAWS - (GUILD_LAWS - HERBLORE_LAWS),
-    RC_LAWS - (SLAYER_VISIT_LAWS - SLAYER_LAWS),
+    Math.max(0, SLAYER_VISIT_LAWS - (GUILD_LAWS - HERBLORE_LAWS)),
+    Math.max(0, RC_LAWS - (SLAYER_VISIT_LAWS - SLAYER_LAWS)),
 ];
-const NATURE_VISITS = [YEW_BOWS, GUILD_NATURES, 0, 0];
-/** Law runes cast after each visit and before the next. */
-const LAWS_CAST = [0, HERBLORE_LAWS, SLAYER_LAWS, RC_LAWS];
+const NATURE_VISITS = [YEW_BOWS + EARLY_NATURES, GUILD_NATURES - EARLY_NATURES, 0, 0];
+/** Law runes cast after each visit and before the next: Slayer's by what was measured, not by what it is given. */
+const LAWS_CAST = [0, HERBLORE_LAWS, slayerUse(13), RC_LAWS];
 /** What one visit's `buys` cost after the visits before it. */
 const visitCost = (rune: Rune, buys: number[], visit: number) =>
     price(rune, buys.slice(0, visit + 1), GAPS) - price(rune, buys.slice(0, visit), GAPS);
@@ -69,58 +92,68 @@ const law = (visit: number) => visitCost('Law rune', LAW_VISITS, visit);
 const nature = (visit: number) => visitCost('Nature rune', NATURE_VISITS, visit);
 /** 300 Water and 130 Fire for the goutweed trips. */
 const GUILD_ELEMENTALS = 3_900;
-/** c5time5: 700 Air, 150 Earth and 80 Water, 12,363. */
-const BLOCK_ELEMENTALS = 12_400;
+/** 250 Air, 40 Earth and 15 Water: c5time5 paid about 9 an Air rune. */
+const BLOCK_ELEMENTALS = 3_000;
 /** 675 Water and 675 Air from a full store: about 22k, with margin. */
 const RC_ELEMENTALS = 27_000;
 
 type Stock = 'Coins' | 'Nature rune' | 'Law rune' | 'Bow string' | 'Coal';
 type Flow = Partial<Record<Stock, number>>;
 /** `topUp`: the leg earns until that many are held, and nothing when they already are. */
-const LEDGER: Record<string, { flow?: Flow; topUp?: Flow }> = {
-    crafting80: { flow: { 'Bow string': 619 } }, // conductor5
+const LEDGER: Record<string, { flow?: Flow; topUp?: Flow; run: string }> = {
+    crafting80: { flow: { 'Bow string': 310 }, run: 'model: the leg stops at 310' },
     // its ew-prep mines the quest's 4 and the axe's bar; the quest takes 4
-    'elemental-workshop': { flow: { Coal: AXE_COAL } },
-    // net of everything before it: c5time5 held 39,689 banked
-    'lost-city': { flow: { Coins: 39_689 } },
+    'elemental-workshop': { flow: { Coal: AXE_COAL }, run: 'conductor5' },
+    // net of everything before it, with the old opening: the new one leaves less (route-342k.md)
+    'lost-city': { flow: { Coins: 39_689 }, run: C5 },
     'yew-kit': {
         flow: {
-            'Nature rune': YEW_BOWS,
+            'Nature rune': YEW_BOWS + EARLY_NATURES,
             'Law rune': YEW_KIT_LAWS,
             Coins: -nature(0) - law(0),
             Coal: -AXE_COAL,
         },
+        run: 'model: the store price curve',
     },
-    'fletch-70': { flow: { 'Bow string': -57 } },
+    'fletch-70': { flow: { 'Bow string': -57 }, run: C5 },
     // 768 coins a High Alch
-    'yew-alch': { flow: { 'Bow string': -YEW_BOWS, 'Nature rune': -YEW_BOWS, Coins: YEW_BOWS * 768 } },
-    'knight-coins': { topUp: { Coins: IRONMAN_COINS } },
-    'buy-dragon-longsword': { flow: { Coins: -MELEE_WEAPON.price } },
-    'silver-bar': { flow: { Coins: -150 } },
-    // Lowe's price from 12, 1% of base more for each sold: an estimate for 600 bought 200 at a time
-    'ghast-arrows': { flow: { Coins: -27_500 } },
-    // the Shortbow and 500 Iron arrows: c5time5 paid 29,300 for these and its 550 Steel together
-    'ranged-prep': { flow: { Coins: -5_300 } },
-    'ranged-bow': { flow: { 'Bow string': -2 } },
-    'buy-pickaxe': { flow: { Coins: -32_000 } },
+    'yew-alch': {
+        flow: { 'Bow string': -YEW_BOWS, 'Nature rune': -YEW_BOWS, Coins: YEW_BOWS * 768 },
+        run: C5,
+    },
+    'knight-coins': { topUp: { Coins: IRONMAN_COINS }, run: 'its plan target' },
+    'buy-dragon-longsword': { flow: { Coins: -MELEE_WEAPON.price }, run: C5 },
+    'silver-bar': { flow: { Coins: -150 }, run: 'model: the shop price' },
+    // 550 cost c5time5 24,237
+    'ghast-arrows': { flow: { Coins: -27_500 }, run: C5 },
+    // the Shortbow and 150 Iron arrows: c5time5 paid 5,028 with 433
+    'ranged-prep': { flow: { Coins: -1_800 }, run: C5 },
+    'ranged-bow': { flow: { 'Bow string': -2 }, run: C5 },
+    'buy-pickaxe': { flow: { Coins: -32_000 }, run: C5 },
     'guild-runes': {
         flow: {
-            'Nature rune': GUILD_NATURES,
+            'Nature rune': GUILD_NATURES - EARLY_NATURES,
             'Law rune': LAW_VISITS[1]!,
             Coins: -nature(1) - law(1) - GUILD_ELEMENTALS,
         },
+        run: 'model: the store price curve',
     },
-    'superheat-magic-smithing-99': { flow: { 'Nature rune': -ORE } },
-    'alch-platebodies': { flow: { 'Nature rune': -PLATES, Coins: PLATES * 336 } },
+    'superheat-magic-smithing-99': { flow: { 'Nature rune': -ORE }, run: 'model: one a cast' },
+    'alch-platebodies': { flow: { 'Nature rune': -PLATES, Coins: PLATES * 336 }, run: C5 },
     // the faster Herblore plan's model: Vials of water, Eyes of newt and a pestle
-    'buy-pestle': { flow: { Coins: -5_000, 'Law rune': -HERBLORE_LAWS } },
+    'buy-pestle': { flow: { Coins: -5_000, 'Law rune': -HERBLORE_LAWS }, run: 'model' },
     // 20 Ropes and Shantay passes: 597
-    'slayer-supplies': { flow: { 'Law rune': LAW_VISITS[2]!, Coins: -law(2) - BLOCK_ELEMENTALS - 600 } },
-    // c5time5 earned about 8,500 over its upkeep (a Mirror shield with it) in 21,400 ticks, levels 1 to 80: a careful
-    // figure for the whole block
-    'slayer-99': { flow: { Coins: 20_000, 'Law rune': -SLAYER_LAWS } },
-    'rc-runes': { flow: { Coins: -law(3) - RC_ELEMENTALS, 'Law rune': LAW_VISITS[3]! } },
-    'body-runecraft-99': { flow: { 'Law rune': -RC_LAWS } },
+    'slayer-supplies': {
+        flow: { 'Law rune': LAW_VISITS[2]!, Coins: -law(2) - BLOCK_ELEMENTALS - 600 },
+        run: 'model: the store price curve',
+    },
+    // c5time5's coins fell 1,471 from 1 to 80, a Mirror shield among them: nothing is counted on
+    'slayer-99': { flow: { 'Law rune': -slayerUse(13) }, run: C5 },
+    'rc-runes': {
+        flow: { Coins: -law(3) - RC_ELEMENTALS, 'Law rune': LAW_VISITS[3]! },
+        run: 'model: the store price curve',
+    },
+    'body-runecraft-99': { flow: { 'Law rune': -RC_LAWS }, run: 'model' },
 };
 
 /** More left at the end than this was earned for nothing. */
@@ -162,7 +195,7 @@ describe('the Iron Man route ledger', () => {
     // Moving runes between two visits, as far as every cast still has its rune, never makes them cheaper.
     test.each([
         ['Law rune', LAW_VISITS, LAWS_CAST],
-        ['Nature rune', NATURE_VISITS, [YEW_BOWS, GUILD_NATURES, 0, 0]],
+        // the yews' visit also buys for part 6, so that the store is never asked for more than it holds
     ] as [Rune, number[], number[]][])('%s: no other split over the visits is cheaper', (rune, buys, cast) => {
         const enough = (split: number[]) => {
             let held = 0;
@@ -195,6 +228,10 @@ describe('the Iron Man route ledger', () => {
     test('the elemental runes the Guild visit buys are the ones priced', () =>
         expect([FIRST_VISIT['Water rune'](), FIRST_VISIT['Fire rune']()]).toEqual([300, 130]));
 
-    test('the elemental runes the block buys are the ones priced', () =>
-        expect(SLAYER_RUNES).toEqual({ 'Air rune': 700, 'Earth rune': 150, 'Water rune': 80 }));
+    test('no visit asks the store for more than it holds', () =>
+        expect(Math.max(...NATURE_VISITS, ...LAW_VISITS)).toBeLessThan(1_000));
+
+    test.each(MEASURED)('$name is within FACTOR of what a run used', ({ constant, used }) =>
+        expect(constant).toBeLessThanOrEqual(used * FACTOR),
+    );
 });

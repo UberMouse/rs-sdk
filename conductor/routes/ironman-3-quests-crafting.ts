@@ -1,11 +1,21 @@
 // Fresh Iron Man, part 3 (speedrun-route.md legs 11-19): Agility 99, the quest sweep and Crafting 80. A maxTicks is only
 // a safety stop: at least twice the leg's estimate (speedrun-route.md) and above what fresh accounts have measured.
 import { WILDERNESS } from '@conductor/actions/course';
+import type { PlanView } from '@conductor/lib/plan';
+import { owned } from '@conductor/plans/lib/ironman';
 import { defineRoute } from '@conductor/lib/route';
 import { isInWilderness } from '@conductor/lib/wilderness';
 import { begun, onKaramja } from '@conductor/plans/lib/view';
 import bank from '@conductor/tasks/bank';
 import travel from '@conductor/tasks/travel';
+
+/** The strings the fletching takes (fletch-40, fletch-70, the yews), and a few over. */
+const STRINGS = 310;
+/** The strings banked and the glass's Crafting 46, or the fletching that uses them begun. */
+const stringsDone = (v: PlanView) =>
+    v.level('Fletching') > 1 ||
+    v.level('Crafting') >= 80 ||
+    (owned(v, 'Bow string') >= STRINGS && v.level('Crafting') >= 46);
 
 export default defineRoute({
     name: 'ironman-3-quests-crafting',
@@ -81,12 +91,12 @@ export default defineRoute({
                 {
                     name: 'ferry-home',
                     plan: 'karamja-home',
-                    until: v => v.level('Crafting') >= 80 || !onKaramja(v),
+                    until: v => stringsDone(v) || !onKaramja(v),
                     maxTicks: 1_500,
                 },
             ],
-            until: v => v.level('Crafting') >= 80,
-            maxTicks: 20_000, // est 8,400
+            until: stringsDone,
+            maxTicks: 20_000, // est 4,000: stops at the strings, not at Crafting 80
         },
     ],
 });

@@ -5,8 +5,9 @@ import { xpForLevel } from '@conductor/lib/xp';
 import { ashore, glassPlan } from '@conductor/plans/entrana-glass';
 import { xpOf } from '@conductor/plans/lib/ironman';
 
-export const NATURE_SPIRIT_CRAFTING = 75_000;
-const blown = (v: PlanView) =>
+/** Nature Spirit's reward and the 1,250 its steps give. */
+export const NATURE_SPIRIT_CRAFTING = 76_250;
+export const blown = (v: PlanView) =>
     v.level('crafting') >= 99 ||
     (!v.questDone('druidspirit') && xpOf(v, 'Crafting') >= xpForLevel(99) - NATURE_SPIRIT_CRAFTING);
 export const ironmanGlassDone = ashore(blown);

@@ -84,49 +84,54 @@ const wild = (v: PlanView) => isInWilderness(lvl(v), px(v), pz(v));
 const stripped = (v: PlanView) => v.state.equipment.length === 0;
 /** Nothing in the pack but what the trip is for: a death drops the rest. */
 const packClean = (v: PlanView) => v.state.inventory.every(i => [...FOOD, 'Bones', 'Big bones'].includes(i.name));
-const goal = (v: PlanView) => v.level('Prayer') >= 99;
+/** The Bone Yard plan `name`, burying until `goal`. */
+export const boneYard = (name: string, goal: (v: PlanView) => boolean) =>
+    definePlan({
+        name,
+        description:
+            'Prayer from the bones lying at the Wilderness Bone Yard (level 26-29), food from Edgeville; wears nothing and carries only food. ' +
+            `Skeletons there attack at any combat level: needs Hitpoints ${MIN_HITPOINTS}. A death ends the plan; start it again.`,
+        bankNeeds: [
+            { item: new RegExp(`^(${FOOD.join('|')})$`, 'i'), count: MIN_FOOD, label: 'food for the Bone Yard' },
+        ],
+        until: goal,
+        requires: {
+            [`Hitpoints ${MIN_HITPOINTS}+ (skeletons hunt every combat level)`]: v =>
+                v.level('Hitpoints') >= MIN_HITPOINTS,
+        },
+        rateSkill: 'Prayer',
+        phases: [
+            // consumers first: a lap while stocked, or while already out there (the task leaves by itself when it must)
+            phase(
+                boneRoute,
+                { route: ROUTE, leaveTo: SOUTH },
+                {
+                    name: 'bones',
+                    when: v => !goal(v) && (wild(v) || (stripped(v) && packClean(v) && food(v) >= MIN_FOOD)),
+                    until: goal,
+                    // attacked by a player, or nothing to take: the run has walked out, so go again
+                    onFail: 'continue',
+                    maxFails: 3,
+                },
+            ),
+            // the ghast leg ends with what it wears and may have a pack of Herbs: banked first, to make room for the gear
+            bankAt(
+                'unload',
+                { ...EDGEVILLE, radius: 5 },
+                { keep: FOOD },
+                v => !wild(v) && !stripped(v) && v.free < v.state.equipment.length,
+            ),
+            unequipAll('strip', v => !wild(v) && !stripped(v)),
+            bankAt(
+                'restock',
+                { ...EDGEVILLE, radius: 5 },
+                {
+                    keep: FOOD,
+                    take: FOOD.map(f => ({ ...upTo(f, STOCK_FOOD), fillTo: { items: FOOD, count: STOCK_FOOD } })),
+                },
+                v => !wild(v) && (food(v) < MIN_FOOD || !packClean(v)),
+            ),
+        ],
+    });
 
-export default definePlan({
-    name: 'bone-yard-prayer',
-    description:
-        'Prayer from the bones lying at the Wilderness Bone Yard (level 26-29), food from Edgeville; wears nothing and carries only food. ' +
-        `Skeletons there attack at any combat level: needs Hitpoints ${MIN_HITPOINTS}. A death ends the plan; start it again.`,
-    bankNeeds: [{ item: new RegExp(`^(${FOOD.join('|')})$`, 'i'), count: MIN_FOOD, label: 'food for the Bone Yard' }],
-    until: goal,
-    requires: {
-        [`Hitpoints ${MIN_HITPOINTS}+ (skeletons hunt every combat level)`]: v => v.level('Hitpoints') >= MIN_HITPOINTS,
-    },
-    rateSkill: 'Prayer',
-    phases: [
-        // consumers first: a lap while stocked, or while already out there (the task leaves by itself when it must)
-        phase(
-            boneRoute,
-            { route: ROUTE, leaveTo: SOUTH },
-            {
-                name: 'bones',
-                when: v => !goal(v) && (wild(v) || (stripped(v) && packClean(v) && food(v) >= MIN_FOOD)),
-                until: goal,
-                // attacked by a player, or nothing to take: the run has walked out, so go again
-                onFail: 'continue',
-                maxFails: 3,
-            },
-        ),
-        // the ghast leg ends with what it wears and may have a pack of Herbs: banked first, to make room for the gear
-        bankAt(
-            'unload',
-            { ...EDGEVILLE, radius: 5 },
-            { keep: FOOD },
-            v => !wild(v) && !stripped(v) && v.free < v.state.equipment.length,
-        ),
-        unequipAll('strip', v => !wild(v) && !stripped(v)),
-        bankAt(
-            'restock',
-            { ...EDGEVILLE, radius: 5 },
-            {
-                keep: FOOD,
-                take: FOOD.map(f => ({ ...upTo(f, STOCK_FOOD), fillTo: { items: FOOD, count: STOCK_FOOD } })),
-            },
-            v => !wild(v) && (food(v) < MIN_FOOD || !packClean(v)),
-        ),
-    ],
-});
+export default boneYard('bone-yard-prayer', v => v.level('Prayer') >= 99);

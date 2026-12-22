@@ -35,15 +35,13 @@ export const buyEntries = (item: string, count: number) =>
 export const BUCKET_STOCK = 8;
 /** Empty ones and ones full of sand: entrana-glass counts both. */
 export const bucketsOwned = (v: PlanView) => owned(v, 'Bucket') + owned(v, 'Bucket of sand');
-/**
- * Yew longbows the route makes and alches from Fletching 70, the leg's parameter: 229 reach 99, the rest pay coins (16 to
- * 17 a tick net, knights 11.5). Nature runes bound it: the Magic Guild store holds 1,000, restocks one in 300 ticks, and
- * part 6 buys about 875 there, so more bows would leave part 6 short. knight-coins (part 5) makes up what is left.
- * test/routes-ironman-ledger.test.ts holds both sums.
- */
-export const YEW_BOWS = 300;
 /** A Yew longbow cut and strung. */
 const XP_PER_BOW = 3750;
+/**
+ * Yew longbows the route makes from Fletching 70: the ones that reach 99 and no more. A bow past that takes about 47
+ * ticks for some 700 coins, under the knights' 17.3 coins a tick (conductor/docs/route-342k.md).
+ */
+export const YEW_BOWS = Math.ceil((xpForLevel(99) - xpForLevel(70)) / XP_PER_BOW);
 /** The Fletching XP `bows` made since 70 end at: they are counted by XP, which spending the coins does not undo. */
 export const yewXp = (bows: number) => xpForLevel(70) + bows * XP_PER_BOW;
 export const YEW_XP = yewXp(YEW_BOWS);
@@ -55,11 +53,17 @@ export const runePrice = (base: number, n: number) => Math.floor((base * (1000 +
 /** A Nature rune's base cost (server/content skill_magic/configs/runes.obj). */
 const NATURE_COST = 20;
 /**
- * The yew Nature runes to hold: one a bow still to make, or as many as the coins reach when they are short of it (the
- * store's price after what is held, which this visit bought). The yews then end early, and the coin legs make it up.
+ * Natures of part 6's bought at the yews' visit as well: part 6 takes about 1,120 and the store holds 1,000, which others
+ * buy from too.
+ */
+export const EARLY_NATURES = 200;
+/**
+ * The Nature runes to hold after the yews' visit: one a bow still to make and EARLY_NATURES, or as many as the coins
+ * reach when they are short of it (the store's price after what is held, which this visit bought). Bows without a rune
+ * are banked.
  */
 export function yewNaturesAffordable(v: PlanView): number {
-    const want = yewNatures(v);
+    const want = yewNatures(v) + (magicSmithingDone(v) ? 0 : EARLY_NATURES);
     let held = owned(v, 'Nature rune');
     let coins = owned(v, 'Coins');
     while (held < want && coins >= runePrice(NATURE_COST, held)) coins -= runePrice(NATURE_COST, held++);
@@ -70,8 +74,8 @@ export const AXE_COAL = 6;
 
 // --- Magic and Smithing: superheating iron ore ---
 const MAGIC_PER_CAST = 1325;
-/** Smithing XP one ore is worth (smelted by the cast, forged into platebodies): c5time5 made about 980. */
-const SMITHING_PER_ORE = 960;
+/** Smithing XP one ore is worth, smelted by the cast and forged into platebodies. */
+const SMITHING_PER_ORE = 937.5;
 /** Spare ore: the superheat plan withdraws 25 a visit. */
 const ORE_MARGIN = 30;
 export const magicSmithingDone = (v: PlanView) => v.level('Magic') >= 99 && v.level('Smithing') >= 99;
@@ -136,9 +140,14 @@ export const ROPES = 20;
  * them, the Slayer block SLAYER_LAWS and Runecraft 675. A visit earlier than the runes are needed buys for the Runecraft loop.
  */
 export const YEW_KIT_LAWS = 150;
-export const GUILD_LAWS = 350;
-/** The block's and 320 of Runecraft's: what the block leaves banked counts towards rc-runes. */
-export const SLAYER_VISIT_LAWS = 400;
+/**
+ * Trips to the Law altar on Entrana that the Runecraft loop makes for its own Law runes (plan body-runecraft, branch
+ * law-altar). 0 buys them all. Set it to 24 with that plan: the purchase below and the knights' target follow.
+ */
+export const LAW_TRIPS: number = 0;
+/** Law runes bought for Runecraft with the altar: enough to reach its trips. */
+const RC_LAWS_WITH_ALTAR = 40;
+export const GUILD_LAWS = LAW_TRIPS ? 320 : 350;
 /**
  * The melee weapon the route buys for Slayer, and what it costs: the part 5 knight target (plans/knight-coins.ts), the
  * ledger test, and every plan and leg of the route that buys, fetches or wields it read this. A poisoned Dragon dagger
@@ -155,8 +164,10 @@ export const MELEE_PATTERN = `^${MELEE_WEAPON.name.replace(/[()]/g, '\\$&')}$`;
  * 80). Without any, a walk is taken instead.
  */
 export const SLAYER_LAWS = 80;
+/** The block's, and 320 of Runecraft's: what the block leaves banked counts towards rc-runes. */
+export const SLAYER_VISIT_LAWS = SLAYER_LAWS + (LAW_TRIPS ? RC_LAWS_WITH_ALTAR : 320);
 /** The other runes of the block's teleports. */
-export const SLAYER_RUNES = { 'Air rune': 700, 'Earth rune': 150, 'Water rune': 80 } as const;
+export const SLAYER_RUNES = { 'Air rune': 250, 'Earth rune': 40, 'Water rune': 14 } as const;
 export const meleeDone = (v: PlanView) => ['Attack', 'Strength', 'Defence', 'Hitpoints'].every(s => v.level(s) >= 99);
 export const slayerDone = (v: PlanView) => v.level('Slayer') >= 99 && meleeDone(v);
 /**
@@ -177,3 +188,7 @@ export const SPARE_CASTS = SPARE_TRIPS * RUNES_PER_TRIP;
 /** Runes of each kind for the trips left: the two air trips, and a few casts to get to the loop. */
 export const runecraftRunes = (v: PlanView) =>
     runecraftDone(v) ? 0 : (Math.ceil((MAX_XP - xpOf(v, 'Runecraft')) / XP_PER_TRIP) + SPARE_TRIPS) * RUNES_PER_TRIP;
+
+/** The Law runes of the Runecraft loop still to buy: all of them, or with the altar's trips only the way to them. */
+export const runecraftLaws = (v: PlanView) =>
+    LAW_TRIPS ? Math.min(RC_LAWS_WITH_ALTAR, runecraftRunes(v)) : runecraftRunes(v);

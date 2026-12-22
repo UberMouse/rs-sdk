@@ -115,5 +115,13 @@ export default defineRoute({
             until: slayerDone,
             maxTicks: 250_000, // model about 100,000 (conductor/docs/slayer-rate.md)
         },
+        // what the kills did not bury of the Prayer XP part 5 left (plans/bone-yard-ironman.ts)
+        {
+            name: 'prayer-top-up',
+            plan: 'bone-yard-prayer',
+            restartsOnDeath: 3,
+            until: v => v.level('Prayer') >= 99,
+            maxTicks: 5_000,
+        },
     ],
 });

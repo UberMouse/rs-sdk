@@ -1,7 +1,7 @@
 // Pickpocket Knights of Ardougne with banked fish, the weakest first (the strong ones are for the fights); coins and food
 // at Ardougne South. Banked Yew longbows and Iron platebodies come along as notes and are High Alched one in each stun,
 // where it costs no ticks (learnings/thieving.md), as far as the Nature runes go: with Magic 55 and a Staff of fire.
-import { MELEE_WEAPON } from '@conductor/plans/lib/ironman';
+import { LAW_TRIPS, MELEE_WEAPON } from '@conductor/plans/lib/ironman';
 import { definePlan, phase } from '@conductor/lib/plan';
 import { bankHp, FOODS, fishPattern, takeFish } from '@conductor/lib/food';
 import bank from '@conductor/tasks/bank';
@@ -174,5 +174,6 @@ export const knightCoins = (target: number, name = 'knight-coins') =>
 // The fresh Iron Man's part 5 target: what the yews (part 4, about 245k held after them) do not cover of the weapon, the
 // arrows, the pickaxe, the runes of parts 6 to 9 and the herblore supplies, less the platebodies' alching and what
 // Slayer earns, with under 20k over. test/routes-ironman-ledger.test.ts holds the sum, from c5time5's real purchases.
-export const IRONMAN_COINS = 220_000 + MELEE_WEAPON.price;
+// The Law altar's trips save the Runecraft runes' coins.
+export const IRONMAN_COINS = (LAW_TRIPS ? 120_000 : 220_000) + MELEE_WEAPON.price;
 export default knightCoins(IRONMAN_COINS);

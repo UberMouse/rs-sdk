@@ -1,5 +1,6 @@
 // Fresh Iron Man, part 2 (speedrun-route.md legs 8-9): Fishing and Cooking 99 at Catherby, banking the sharks and
 // swordfish later legs eat.
+import { blown } from '@conductor/plans/entrana-glass-ironman';
 import { defineRoute } from '@conductor/lib/route';
 import { BUCKET_STOCK, bucketsOwned } from '@conductor/plans/lib/ironman';
 
@@ -22,7 +23,7 @@ export default defineRoute({
         {
             name: 'entrana-buckets',
             plan: 'entrana-buckets',
-            until: v => bucketsOwned(v) >= BUCKET_STOCK || v.level('Crafting') >= 99,
+            until: v => bucketsOwned(v) >= BUCKET_STOCK || blown(v),
             maxTicks: 1_500,
         },
     ],

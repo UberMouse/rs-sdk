@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import type { BotWorldState } from '../../../sdk/types';
 import type { PlanView } from '../../lib/plan';
 import plan from '../../plans/yew-kit';
-import { YEW_BOWS, YEW_KIT_LAWS } from '../../plans/lib/ironman';
+import { EARLY_NATURES, YEW_BOWS, YEW_KIT_LAWS } from '../../plans/lib/ironman';
 import { xpForLevel } from '../../lib/xp';
 
 interface Opts {
@@ -29,6 +29,7 @@ const view = ({ inv = {}, bank = {}, at = 'elsewhere', runs = { kit: 1 } }: Opts
         bank: (name: string) => bank[name] ?? 0,
         worn: () => 0,
         within: (a: { x: number }) => (at === 'seers' && a.x === 2725) || (at === 'store' && a.x === 2595),
+        level: () => 66,
         runs: (name: string) => runs[name] ?? 0,
     } as unknown as PlanView;
 };
@@ -37,7 +38,8 @@ const buys = (v: PlanView) => {
     const p = plan.phases.find(x => x.name === 'buy')!.params;
     return (typeof p === 'function' ? p(v) : p) as { buy: { item: string; count: number; minCount: number }[] };
 };
-const natures = { 'Nature rune': YEW_BOWS };
+const NATURES = YEW_BOWS + EARLY_NATURES;
+const natures = { 'Nature rune': NATURES };
 
 describe('yew-kit', () => {
     test('banks first', () => expect(first(view({ runs: {} }))).toBe('kit'));
@@ -59,7 +61,7 @@ describe('yew-kit', () => {
         const v = view({ at: 'store', inv: { 'Adamantite bar': 1, Coins: 40_000 } });
         expect(first(v)).toBe('buy');
         const bought = buys(v).buy;
-        expect(bought.filter(b => b.item === 'Nature rune').reduce((s, b) => s + b.count, 0)).toBe(YEW_BOWS);
+        expect(bought.filter(b => b.item === 'Nature rune').reduce((s, b) => s + b.count, 0)).toBe(NATURES);
         expect(bought.every(b => b.count <= 200)).toBe(true);
         // the route's first share, which the teleport home takes its one from
         expect(bought).toContainEqual({ item: 'Law rune', count: YEW_KIT_LAWS, minCount: 0 });

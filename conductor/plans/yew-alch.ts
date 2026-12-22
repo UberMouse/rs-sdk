@@ -107,8 +107,7 @@ export const yewAlch = ({ fletching: level = 99, coins, bows: count, tick3 = fal
             ...levelAtLeast('woodcutting', 60),
             ...levelAtLeast('fletching', 70),
             ...levelAtLeast('magic', 55),
-            // Both read the bank as last seen: while it is unseen, neither check fails.
-            'Nature runes held or banked': v => !noNatures(v),
+            // Reads the bank as last seen: while it is unseen, it does not fail. With no Nature rune the bows are banked.
             'Bow strings held or banked, or bows left to alch': v => !(outOfStrings(v) && bows(v) === 0),
         },
         phases: [
@@ -158,10 +157,13 @@ export const yewAlch = ({ fletching: level = 99, coins, bows: count, tick3 = fal
                 bank,
                 v => {
                     const axe = betterAxe(v);
+                    // no rune to alch them with: the bows wait in the bank, for the knights' stuns
+                    const store = noNatures(v) && bows(v) > 0 && unstrung(v) === 0;
                     return {
                         area: SEERS_BANK,
                         // out of the pack the coins are safe, and a worse axe than the one taken
                         deposit: [
+                            ...(store ? [{ item: 'Yew longbow' }] : []),
                             ...(v.coins > 0 ? [{ item: 'Coins' }] : []),
                             ...AXES.filter(a => axe && v.inv(a) > 0).map(item => ({ item })),
                         ],
@@ -185,7 +187,9 @@ export const yewAlch = ({ fletching: level = 99, coins, bows: count, tick3 = fal
                     name: 'bank',
                     // a kit fetch takes the first axe it finds: swap it once the bank has been seen
                     when: v =>
-                        (tripOver(v) && logs(v) === 0) || v.inv(NATURE) === 0 || (logs(v) === 0 && !!betterAxe(v)),
+                        (tripOver(v) && logs(v) === 0) ||
+                        (v.inv(NATURE) === 0 && v.bank(NATURE) !== 0) ||
+                        (logs(v) === 0 && !!betterAxe(v)),
                     carry: [...strung, ...alch],
                 },
             ),

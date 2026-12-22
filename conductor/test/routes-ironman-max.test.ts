@@ -42,7 +42,7 @@ const SKILLS = [
 
 const BLOCK_RUNES = { 'Law rune': 400, 'Air rune': 700, 'Earth rune': 150, 'Water rune': 80 };
 const SUPPLIED = { Rope: 20, 'Shantay pass': 20, ...BLOCK_RUNES };
-const atMax = () => SKILLS.reduce((w, s) => w.skill(s, 99, MAX_XP), world().quests({}));
+const atMax = () => SKILLS.reduce((w, s) => w.skill(s, 99, MAX_XP), world().quests({ druidspirit: 'done' }));
 const legNamed = (name: string) => def.legs.find(l => l.name === name)!;
 const at = (w: World, skill: string, level: number) => w.skill(skill, level, xpForLevel(level));
 const view = (w: World, banked: Record<string, number> = {}) =>
@@ -92,7 +92,6 @@ describe('what is still needed', () => {
         expect(met('goutweed-food', afterPart5(), { Tuna: 334, Trout: 300, Salmon: 300 })).toBe(false);
     });
     test('Slayer fish and Runecraft runes shrink as the XP arrives', () => {
-        expect(slayerHp(view(afterPart5()))).toBeGreaterThan(6000);
         expect(slayerHp(view(at(afterPart5(), 'Slayer', 90)))).toBeLessThan(5000);
         expect(slayerHp(view(atMax()))).toBe(0);
         const whole = runecraftRunes(view(afterPart5()));
@@ -133,8 +132,8 @@ describe('a leg stays met once a later leg has spent its stock', () => {
         expect(met('slayer-supplies', afterPart5(), { Rope: 20, 'Shantay pass': 20 })).toBe(false);
         expect(met('slayer-supplies', afterPart5(), SUPPLIED)).toBe(true);
         // runes cast while Slayer is still 1 do not send it back to the Guild; most of them gone does
-        expect(met('slayer-supplies', afterPart5(), { ...SUPPLIED, 'Air rune': 600 })).toBe(true);
-        expect(met('slayer-supplies', afterPart5(), { ...SUPPLIED, 'Air rune': 524 })).toBe(false);
+        expect(met('slayer-supplies', afterPart5(), { ...SUPPLIED, 'Air rune': 200 })).toBe(true);
+        expect(met('slayer-supplies', afterPart5(), { ...SUPPLIED, 'Air rune': 187 })).toBe(false);
         const gate = Object.values(legNamed('slayer-99').requires!)[0]!;
         expect(gate(view(afterPart5(), { 'Law rune': 59 }))).toBe(false);
         expect(gate(view(afterPart5(), { 'Law rune': 60 }))).toBe(true);

@@ -137,7 +137,7 @@ export const ghastPlan = (name: 'ghast-prayer' | 'ghast-ranged') =>
             { item: new RegExp(`^(${FOODS.join('|')})$`, 'i'), count: FOOD_HELD, label: `fish (${FOODS.join(', ')})` },
             ...(name === RANGED_ONLY ? [] : [{ item: SWORD, count: 1 }]),
             { item: MAGIC_BOW, count: 1 },
-            { item: new RegExp(`^(${STEEL}|${IRON})$`, 'i'), count: 700, label: `arrows (${STEEL} and ${IRON})` },
+            { item: new RegExp(`^(${STEEL}|${IRON})$`, 'i'), count: 600, label: `arrows (${STEEL} and ${IRON})` },
         ],
         // Not checked again on a restart that holds the bow and arrows, nor once Ranged is done.
         needsUnless: v => v.level('Ranged') >= 99 || (held(v, MAGIC_BOW) && (held(v, STEEL) || held(v, IRON))),

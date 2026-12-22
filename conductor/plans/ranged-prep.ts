@@ -17,7 +17,7 @@ export default definePlan({
     name: 'ranged-prep',
     description: "Ranged 1 -> 40 on Lumbridge chickens with a Shortbow and Iron arrows from Lowe's",
     requires: { 'combat level 5+': v => (v.state.player?.combatLevel ?? 0) >= 5 },
-    // Lowe's sells the Shortbow (50 gp) and two lots of 500 Iron arrows (1,500 each): 3,050 gp, from pack or bank.
+    // Lowe's sells the Shortbow (50 gp) and 150 Iron arrows a lot (about 500 gp): the figure covers a second lot and more.
     bankNeeds: [{ item: 'Coins', count: 3050 }],
     needsUnless: v => hasBow(v) && arrows(v) >= MIN_ARROWS,
     until: v => v.level('Ranged') >= 40,
@@ -44,7 +44,7 @@ export default definePlan({
             {
                 npc: 'Lowe',
                 at: { x: 3232, z: 3423 },
-                buy: [{ item: 'Iron arrow', count: 500, minCount: 30, maxUnitPrice: 40 }],
+                buy: [{ item: 'Iron arrow', count: 150, minCount: 30, maxUnitPrice: 40 }],
             },
             {
                 name: 'more-arrows',
@@ -58,7 +58,7 @@ export default definePlan({
                 at: { x: 3232, z: 3423 },
                 buy: [
                     { item: 'Shortbow', count: 1, maxUnitPrice: 150 },
-                    { item: 'Iron arrow', count: 500, minCount: 30, maxUnitPrice: 40 },
+                    { item: 'Iron arrow', count: 150, minCount: 30, maxUnitPrice: 40 },
                 ],
             },
             {

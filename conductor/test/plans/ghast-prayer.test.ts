@@ -153,7 +153,7 @@ describe('ghast-prayer', () => {
         ]);
         expect(shortBankNeeds(state as never, bank, plan.bankNeeds!)).toEqual([]);
         bank.delete(IRON);
-        expect(shortBankNeeds(state as never, bank, plan.bankNeeds!)).toEqual([expect.stringContaining('700 arrows')]);
+        expect(shortBankNeeds(state as never, bank, plan.bankNeeds!)).toEqual([expect.stringContaining('600 arrows')]);
     });
 
     test('ends at Prayer 99', () => {

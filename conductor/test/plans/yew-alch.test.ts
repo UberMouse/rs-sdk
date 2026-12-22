@@ -159,14 +159,18 @@ describe('yew-alch: the end', () => {
         expect(holds(view({ strings: 1, bank: { 'Bow string': 0 } }))).toBe(true);
         expect(holds(view({ logs: 1, bank: { 'Bow string': 0 } }))).toBe(true);
     });
-    test('out of nature runes, the plan fails rather than ends done', () => {
-        const holds = plan.requires!['Nature runes held or banked']!;
-        const out = view({ natures: 0, bank: { 'Nature rune': 0 } });
-        expect(plan.until!(out)).toBe(false);
-        expect(holds(out)).toBe(false);
-        expect(holds(view({ natures: 1, bank: { 'Nature rune': 0 } }))).toBe(true);
-        expect(holds(view({ natures: 0, bank: { 'Nature rune': 5 } }))).toBe(true);
+    test('with no nature rune the plan goes on to its level, banking the bows', () => {
+        const none = { natures: 0, bank: { 'Nature rune': 0 } };
+        expect(plan.until!(view(none))).toBe(false);
+        expect(plan.until!(view({ ...none, level: 99 }))).toBe(true);
+        const v = view({ ...none, bows: 8 });
+        const banking = plan.phases.find(p => p.name === 'bank')!;
+        expect(first(v)).toBe('bank');
+        const sent = (banking.params as (v: PlanView) => { deposit: { item: string }[] })(v);
+        expect(sent.deposit).toContainEqual({ item: 'Yew longbow' });
     });
+    test('a bank with no rune is not asked for one each loop', () =>
+        expect(first(view({ natures: 0, strings: 8, bank: { 'Nature rune': 0 } }))).toBe('chop'));
     test('not while the bank is unseen', () => {
         const unseen = view({ natures: 0 });
         for (const holds of Object.values(plan.requires!).slice(-2)) expect(holds(unseen)).toBe(true);
