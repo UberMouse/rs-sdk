@@ -1,3 +1,4 @@
+import { DROPS_PER_TICK } from '../../actions/drop';
 import { describe, expect, test } from 'bun:test';
 import woodcutting from '../../tasks/woodcutting';
 import { simulate, logged } from '../simulate';
@@ -73,8 +74,8 @@ describe('woodcutting: a full inventory', () => {
             stops: xp(25),
         });
         expect(r.result.reason).toBe('reached +25 Woodcutting xp');
-        // The logs are all gone the tick after the first drop.
-        expect(r.sends).toEqual(['drop Logs', CHOP]);
+        // The logs are all gone the tick after the first batch of drops.
+        expect(r.sends).toEqual([...Array(DROPS_PER_TICK).fill('drop Logs'), CHOP]);
         expect(r.steps).toEqual(['drop-logs', 'chop']);
         // 27 logs start, none after the drop, one chopped later: the drop must not eat that one.
         expect(r.result.inventoryDelta).toEqual({ Logs: -26 });

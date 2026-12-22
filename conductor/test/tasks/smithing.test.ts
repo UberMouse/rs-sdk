@@ -1,3 +1,4 @@
+import { DROP_RESEND_TICKS, DROP_WAIT_TICKS } from '../../actions/drop';
 import { describe, expect, test } from 'bun:test';
 import type { BotAction } from '../../../sdk/types';
 import { SMITHING_INTERFACE } from '../../actions/dismiss';
@@ -593,6 +594,8 @@ describe('smithing: smith', () => {
 });
 
 const dropped = (r: Simulation) => r.sends.filter(x => x.startsWith('drop'));
+/** Sends one drop that is never seen to land makes before it times out: the first and its resends. */
+const sendsPerDrop = Math.ceil(DROP_WAIT_TICKS / DROP_RESEND_TICKS);
 
 describe('smithing: onDone', () => {
     const WORK = {
@@ -656,10 +659,10 @@ describe('smithing: onDone', () => {
         const r = await simulate(smithing, {
             params: DROP_PARAMS,
             timeline: bars(1).series(1),
-            react: (a, s) => (a.type === 'dropItem' && ++drops <= 3 ? undefined : react(a, s)),
+            react: (a, s) => (a.type === 'dropItem' && ++drops <= 3 * sendsPerDrop ? undefined : react(a, s)),
         });
         expect(r.result.status).toBe('done');
-        expect(dropped(r)).toEqual(Array(4).fill('drop Bronze dagger'));
+        expect(dropped(r)).toEqual(Array(3 * sendsPerDrop + 1).fill('drop Bronze dagger'));
     });
 
     test('four failed drops in a row fail the run, naming the last one', async () => {
@@ -671,7 +674,7 @@ describe('smithing: onDone', () => {
         });
         expect(r.result.status).toBe('failed');
         expect(r.result.reason).toContain('4 drops of the products in a row failed (last: Drop of Bronze dagger');
-        expect(dropped(r)).toHaveLength(4);
+        expect(dropped(r)).toHaveLength(4 * sendsPerDrop);
     });
 
     test('drops the game-named Adamnt warhammer', async () => {

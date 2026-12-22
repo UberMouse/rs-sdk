@@ -1,3 +1,4 @@
+import { DROPS_PER_TICK } from '../../actions/drop';
 import { describe, expect, test } from 'bun:test';
 import mining from '../../tasks/mining';
 import { fakePaths } from '../paths';
@@ -21,6 +22,9 @@ const PARAMS = { rock: 'copper' };
 const ore = (w: World, n: number) => w.inv('Copper ore', n).skill('Mining', 1, 25 * n);
 const xp = xpStop('Mining');
 const MINE = 'Mine Rocks';
+
+/** The sends of one full batch of `name` ore drops. */
+const dropBatch = (name: string) => Array(DROPS_PER_TICK).fill(`drop ${name} ore`);
 
 describe('mining: rune essence', () => {
     test('mines the essence rock (id 2491) in the essence mine until the inventory is full', async () => {
@@ -220,7 +224,7 @@ describe('mining: a full inventory', () => {
             stops: xp(25),
         });
         expect(r.result.reason).toBe('reached +25 Mining xp');
-        expect(r.sends).toEqual(['drop Copper ore', MINE]);
+        expect(r.sends).toEqual([...Array(DROPS_PER_TICK).fill('drop Copper ore'), MINE]);
         expect(r.steps).toEqual(['drop-ores', 'mine']);
         expect(r.result.inventoryDelta).toEqual({ 'Copper ore': -26 });
     });
@@ -236,7 +240,7 @@ describe('mining: a full inventory', () => {
             }),
             stops: xp(25),
         });
-        expect(r.sends).toEqual(['drop Copper ore', 'drop Tin ore', MINE]);
+        expect(r.sends).toEqual([...dropBatch('Copper'), ...dropBatch('Tin'), MINE]);
     });
 
     test('onFull drop fails when the inventory is full of other items', async () => {

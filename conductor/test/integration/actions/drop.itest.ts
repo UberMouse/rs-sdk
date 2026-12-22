@@ -111,3 +111,20 @@ test(
     },
     TIMEOUT_MS,
 );
+
+test(
+    'the drop op sends a batch a tick: a dozen logs are gone within a few ticks',
+    async () => {
+        const dozen = Array.from({ length: 12 }, () => ({ id: Items.LOGS, count: 1 }));
+        await withFixtureBot({ position: field(), inventory: dozen }, async ({ sdk }) => {
+            expect(countLogs(sdk.getInventory())).toBe(12);
+            const start = sdk.getState()!.tick;
+            const r = await runLive(sdk, ctx => drop(ctx, LOGS));
+            expect(r).toEqual({ ok: true, slotsDropped: 12 });
+            expect(countLogs(sdk.getInventory())).toBe(0);
+            // Three batches, plus the state's lag behind the sends; one drop at a time took over twenty.
+            expect(sdk.getState()!.tick - start).toBeLessThanOrEqual(7);
+        });
+    },
+    TIMEOUT_MS,
+);

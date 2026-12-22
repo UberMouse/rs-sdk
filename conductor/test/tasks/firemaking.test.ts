@@ -292,7 +292,7 @@ describe('firemaking: guards', () => {
         expect(r.sends).toEqual([LIGHT, 'Eat Shrimps', LIGHT]);
     });
 
-    test('a level-up dialog mid-light is cleared and the light still counts', async () => {
+    test('a level-up message mid-light is left open: the next light closes it', async () => {
         const r = await simulate(firemaking, {
             params: PARAMS,
             timeline: kit.series(20, (w, i) => {
@@ -301,7 +301,7 @@ describe('firemaking: guards', () => {
             }),
         });
         expect(r.result.reason).toBe('finish: no Logs left to burn (lit 1)');
-        expect(r.sends).toEqual([LIGHT, 'continue dialog']);
+        expect(r.sends).toEqual([LIGHT]);
         expect(logged(r)).toEqual(['line: (3230,3240) west to (3227,3240)']);
     });
 });

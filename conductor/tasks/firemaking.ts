@@ -151,6 +151,9 @@ export default defineTask({
     memory: (): Mem => ({ line: null, bad: new Set(), lit: 0 }),
     stepTimeoutMs: STEP_TIMEOUT_MS,
     silent: SILENT,
+    // A light closes an open message itself (OpHeldUHandler clearPendingAction): closing a level-up first made
+    // the next light 8 ticks, not 4.
+    allow: ['dialog'],
 
     preflight(ctx) {
         const s = ctx.state();

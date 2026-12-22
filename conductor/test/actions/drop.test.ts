@@ -1,6 +1,14 @@
 import { describe, expect, test } from 'bun:test';
-import type { BotAction } from '../../../sdk/types';
-import { DROP_ORES_PER_TICK, DROP_WAIT_TICKS, drop, dropOres } from '../../actions/drop';
+import type { BotAction, BotWorldState } from '../../../sdk/types';
+import {
+    DROP_ORES_PER_TICK,
+    DROP_RESEND_TICKS,
+    DROP_WAIT_TICKS,
+    DROPS_PER_TICK,
+    drop,
+    dropOres,
+} from '../../actions/drop';
+import type { Effect } from '../../core/drivers/timeline';
 import { consume } from '../react';
 import { world } from '../world';
 import { refuse, runOp } from './harness';
@@ -11,8 +19,66 @@ const axe = world().inv('Bronze axe', 1);
 const mixed = axe.inv('Logs', 3).inv('Oak logs', 1);
 const dropOf = (slot: number): BotAction => ({ type: 'dropItem', slot, reason: 'drop Logs' });
 
+/** A react that records the tick of each send, and hands `effect` the send's slot and that tick. */
+function record(effect: (slot: number, sentAt: number) => Effect | undefined) {
+    const sentAt: [slot: number, tick: number][] = [];
+    const react = (action: BotAction, state: BotWorldState) => {
+        if (action.type !== 'dropItem') return undefined;
+        sentAt.push([action.slot, state.tick]);
+        return effect(action.slot, state.tick);
+    };
+    return { sentAt, react };
+}
+/** The drop of `slot` shows from tick `at` on; until then the effect stands without changing anything. */
+const gone =
+    (slot: number, at: number): Effect =>
+    s =>
+        s.tick < at ? { ...s } : { ...s, inventory: s.inventory.filter(i => i.slot !== slot) };
+const perTick = (sentAt: [number, number][]) =>
+    Object.entries(Object.groupBy(sentAt, ([, tick]) => tick)).map(([, v]) => v?.length);
+
 describe('drop', () => {
-    test("'all' drops every slot of the first matching item, one at a time, and leaves the others", async () => {
+    test('sends DROPS_PER_TICK a tick without waiting to see each, and each slot once', async () => {
+        for (const lag of [1, 2]) {
+            const { sentAt, react } = record((slot, tick) => gone(slot, tick + lag));
+            const { result, driver } = await runOp(axe.inv('Logs', 27).series(1), ctx => drop(ctx, LOGS), { react });
+            expect(result).toEqual({ ok: true, slotsDropped: 27 });
+            expect(perTick(sentAt)).toEqual([5, 5, 5, 5, 5, 2]);
+            expect(new Set(sentAt.map(([slot]) => slot)).size).toBe(27);
+            expect(driver.state().tick).toBe(5 + lag);
+            expect(driver.state().inventory.map(i => i.name)).toEqual(['Bronze axe']);
+        }
+        expect(DROPS_PER_TICK).toBe(5);
+    });
+
+    test('resends only the slot still holding the item', async () => {
+        let lost = true;
+        const { sentAt, react } = record((slot, tick) => {
+            if (slot === 2 && lost) {
+                lost = false;
+                return undefined;
+            }
+            return gone(slot, tick + 1);
+        });
+        const { result } = await runOp(mixed.series(1), ctx => drop(ctx, LOGS), { react });
+        expect(result).toEqual({ ok: true, slotsDropped: 3 });
+        expect(sentAt).toEqual([
+            [1, 0],
+            [2, 0],
+            [3, 0],
+            [2, DROP_RESEND_TICKS],
+        ]);
+    });
+
+    test('never sends a slot that holds another item by the time of the resend', async () => {
+        const one = axe.inv('Logs', 1).inv('Oak logs', 1);
+        const swapped = world().inv('Bronze axe', 1).inv('Oak logs', 2);
+        const { result, sends } = await runOp([one.build(), swapped.tick(1).build()], ctx => drop(ctx, LOGS, 1));
+        expect(result).toEqual({ ok: true, slotsDropped: 1 });
+        expect(sends).toEqual([dropOf(1)]);
+    });
+
+    test("'all' drops every slot of the first matching item, and leaves the others", async () => {
         const { result, sends, driver } = await runOp(mixed.series(1), ctx => drop(ctx, LOGS), { react: consume });
         expect(result).toEqual({ ok: true, slotsDropped: 3 });
         expect(sends).toEqual([dropOf(1), dropOf(2), dropOf(3)]);
@@ -62,6 +128,16 @@ describe('drop', () => {
         const refused = await runOp(mixed.series(1), ctx => drop(ctx, LOGS), { respond: refuse });
         expect(refused.result).toEqual({ ok: false, reason: 'send-failed', slotsDropped: 0, message: 'not connected' });
         expect(refused.driver.ticksElapsed).toBe(0);
+    });
+
+    test('untilDialog drops one at a time and never resends', async () => {
+        const { sentAt, react } = record((slot, tick) => gone(slot, tick + DROP_RESEND_TICKS + 2));
+        const { result } = await runOp(mixed.series(1), ctx => drop(ctx, LOGS, 2, { untilDialog: true }), { react });
+        expect(result).toEqual({ ok: true, slotsDropped: 2 });
+        expect(sentAt).toEqual([
+            [1, 0],
+            [2, DROP_RESEND_TICKS + 2],
+        ]);
     });
 });
 

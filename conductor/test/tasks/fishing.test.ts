@@ -1,3 +1,4 @@
+import { DROPS_PER_TICK } from '../../actions/drop';
 import { describe, expect, test } from 'bun:test';
 import { FISH_RESUME_WAIT_TICKS } from '../../actions/fish';
 import fishing from '../../tasks/fishing';
@@ -208,7 +209,7 @@ describe('fishing: a full inventory', () => {
             stops: xp(10),
         });
         expect(r.result.reason).toBe('reached +10 Fishing xp');
-        expect(r.sends).toEqual(['drop Raw shrimps', NET]);
+        expect(r.sends).toEqual([...Array(DROPS_PER_TICK).fill('drop Raw shrimps'), NET]);
         expect(r.steps).toEqual(['drop-fish', 'fish']);
     });
 

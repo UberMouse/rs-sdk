@@ -1,5 +1,6 @@
-// Firemaking + Woodcutting 1 -> 99 from Catherby: bank junk, steel axe (Bob's), tinderbox (Lumbridge general),
-// Lumbridge trees to FM 30, Draynor willows chop+burn to FM 99, then Draynor north oaks (dropped) to WC 99.
+// Firemaking + Woodcutting 1 -> 99 from Catherby: bank junk, steel axe (banked, else Bob's), tinderbox (banked,
+// else Lumbridge general), Lumbridge trees to FM 30, Draynor willows chop+burn to FM 99, then Draynor north oaks
+// (dropped) to WC 99.
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { bankAt, buy, upTo, walk } from '@conductor/plans/lib/phases';
 import { nearSpot } from '@conductor/plans/lib/view';
@@ -15,18 +16,18 @@ export default definePlan({
     name: 'fm-wc-99',
     description: 'Firemaking 1-99 (Lumbridge trees, Draynor willows), then oaks to Woodcutting 99.',
     requires: { 'combat level 45+': v => (v.state.player?.combatLevel ?? 0) >= 45 },
-    // The kit costs 201 gp (Steel axe 200, Tinderbox 1); a run that holds it already buys nothing.
+    // The kit costs at most 201 gp (Steel axe 200, Tinderbox 1); what the bank holds is not bought.
     bankNeeds: [{ item: 'Coins', count: 201 }],
     needsUnless: kit,
     until: v => v.level('Firemaking') >= 99 && v.level('Woodcutting') >= 99,
     phases: [
-        // A banked tinderbox is taken; the coins, when the bank has them, are what buy-axe and buy-tinderbox spend.
+        // A banked axe and tinderbox are taken; the coins, when the bank has them, are what buy-axe and buy-tinderbox spend.
         bankAt(
             'bank-start',
             undefined,
-            { keep: ['Coins'], take: [upTo('Tinderbox', 1), upTo('Coins', 201)] },
+            { keep: ['Coins'], take: [upTo('Steel axe', 1), upTo('Tinderbox', 1), upTo('Coins', 201)] },
             v => v.runs('bank-start') === 0 && !kit(v),
-            { optionalItems: ['Tinderbox'] },
+            { optionalItems: ['Steel axe', 'Tinderbox'] },
         ),
         buy(
             'buy-axe',
@@ -51,9 +52,11 @@ export default definePlan({
                 until: v => v.level('Firemaking') >= 30,
             },
         ),
+        // Radius 14 (a straight-line distance) holds 27 open tiles in a row at z=3248 (x 3072..3098): one line takes a
+        // full load of 25 logs.
         phase(
             firemaking,
-            { logs: 'Willow logs', area: { x: 3088, z: 3247, radius: 6 } },
+            { logs: 'Willow logs', area: { x: 3085, z: 3247, radius: 14 } },
             {
                 name: 'burn-willow',
                 when: v =>
