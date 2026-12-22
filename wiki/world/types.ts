@@ -505,6 +505,11 @@ export interface Roll {
     high: number;
     /** The stat_random call, as `file:line`. */
     source: string;
+    /**
+     * A trapped lock (skill_thieving/scripts/doors/locked_door.rs2): a second roll before each attempt, whose success
+     * means no trap. A sprung trap takes a tenth of the current hitpoints and spends the attempt.
+     */
+    trap?: { low: number; high: number };
     fail: {
         /** Ticks a failed attempt takes, its delays summed. */
         ticks: number;

@@ -30,6 +30,7 @@
 import { reachCollision } from '../../wiki/world/collision';
 import { CROSSING_TICKS, crossingTicks, halfTicks } from '../../wiki/world/distance';
 import { locSizes } from '../../wiki/world/place';
+import { statRandomChance } from '../../wiki/world/roll';
 import {
     type Edge,
     IntList,
@@ -48,6 +49,7 @@ import type { TeleportName } from '../actions/teleport';
 import { type Account, currentLevel, meetsSet } from './account';
 import { type Connector, sameTile, type Tile } from './connectors';
 import { doorRefusal, isKeyDoor, isWalkerDoor, keyOf, NOT_WALKER_DOORS, pays, triggerOp } from './walker-doors';
+import { LOW_HP_FRACTION } from './threat';
 import { isInWilderness } from './wilderness';
 import { WORLD } from './world-index';
 import { chebyshev } from './util';
@@ -230,19 +232,20 @@ export function walkGraph(input: {
         if (op === undefined || moveRefusal(g)) continue;
         // The checked side's edges carry the row's requirement, the other side's none (reach.ts).
         const sigs = new Set([gated, '']);
-        const move = (landings: readonly Tile[]): Move => ({
+        const move = (landings: readonly Tile[], rolled = true): Move => ({
             via: 'gate',
             act: g.act ?? { kind: 'loc-op', loc: g.loc, op },
             at: g.tile,
             landings,
-            ...(g.roll && { roll: g.roll }),
+            ...(rolled && g.roll && { roll: g.roll }),
             source: g.source,
         });
         if (door) {
             const tiles = wallTiles(g);
             if (!tiles) continue;
-            addMove(tiles[0], tiles[1], sigs, move([tiles[1]]));
-            addMove(tiles[1], tiles[0], sigs, move([tiles[0]]));
+            // The unchecked side of a `from` door is not rolled (Gate.roll).
+            addMove(tiles[0], tiles[1], sigs, move([tiles[1]], g.from !== 'far'));
+            addMove(tiles[1], tiles[0], sigs, move([tiles[0]], g.from !== 'loc'));
         } else if (g.to) {
             const t = at(g.to);
             // The loc's approach tiles are beside its footprint (reach.ts approach), at most its longer side away.
@@ -429,6 +432,10 @@ export function nearestWay(from: Tile, targets: readonly Tile[], opts: WalkSearc
     const moveHalf = (m: Move, e: Edge): number | undefined => {
         if (opts.avoid?.(m)) return undefined;
         if (m.roll && m.roll.fail.damage > 0 && m.roll.fail.damage >= hitpoints) return undefined;
+        // A lock that may spring a trap is left shut to a hurt account (actions/cross.ts stops picking there too).
+        const trap = m.roll?.trap;
+        if (trap && hitpoints < (account.levels.hitpoints ?? BASE_HITPOINTS) * LOW_HP_FRACTION)
+            if (statRandomChance(currentLevel(account, m.roll!.stat), trap.low, trap.high) < 1) return undefined;
         const ticks = crossingTicks(e, m.roll && currentLevel(account, m.roll.stat));
         return ticks === undefined ? undefined : halfTicks(ticks);
     };

@@ -2,15 +2,19 @@
 // @ 4c2069cc0, which wait for an animation, dialog or interface that a scripted move need not show.
 // Makes one move of the walk graph (lib/walk-graph.ts Move: a crossing row's act, a gate row's op): finds the loc,
 // npc or obj by its config (lib/packs.ts), sends the act, answers the row's dialogue choices as they are shown and
-// waits until the bot stands on one of the move's landings. The walk to the move's approach is the caller's
+// waits until the bot stands on one of the move's landings. A lock pick (a roll of Thieving) is sent again at once
+// until it opens, up to the attempts its odds call for. The walk to the move's approach is the caller's
 // (walkTo's); the client's own pathing covers the last tiles. Refusals are read as obstacle.ts reads them, and a
 // failed roll as obstacle.ts reads a fall: tried again while `retry` says the way through is still the better one.
 import type { BotWorldState, InventoryItem, NearbyLoc, NearbyNpc } from '../../sdk/types';
 import { CROSSING_TICKS } from '../../wiki/world/distance';
 import { actName } from '../../wiki/world/reach';
+import { statRandomChance } from '../../wiki/world/roll';
 import { type Op, scan, send, ticks, wait } from '../core/op';
 import { configId, configName, objInfo } from '../lib/packs';
 import { chebyshev, sameTile, type Tile } from '../lib/connectors';
+import { hpBelow, LOW_HP_FRACTION } from '../lib/threat';
+import { findSkill } from '../lib/util';
 import type { Move } from '../lib/walk-graph';
 import type { ActionContext, Failure } from './context';
 import { cleanText } from './dismiss';
@@ -41,6 +45,19 @@ const TELEPORT_JUMP = 10;
 /** A choice dialog has more than one option; a lone Continue is the dialog guard's. */
 const CHOICE_MIN_OPTIONS = 2;
 
+// skill_thieving/scripts/doors/locked_door.rs2: a pick that failed, one that sprung the trap instead, and the answer to
+// a pick from the free side, which then walks the player through (not the refusal REFUSAL's "already" reads it as).
+const PICK_FAILED = /fail to pick the lock/i;
+const TRAPPED = /activated a trap on the lock/i;
+const ALREADY_UNLOCKED = /already unlocked/i;
+/** The chance a walk accepts of giving up on a lock it could have picked. */
+export const LOCK_MISS_ODDS = 0.001;
+/** Picks, trapped ones included, however the hitpoints hold: past any door's cap a bot can reach. */
+export const LOCK_MAX_ATTEMPTS = 500;
+/** The picks to make before the lock counts as shut: all of them fail with chance LOCK_MISS_ODDS at most. */
+export const lockAttemptCap = (chance: number): number =>
+    chance >= 1 ? 1 : chance <= 0 ? 0 : Math.ceil(Math.log(LOCK_MISS_ODDS) / Math.log(1 - chance));
+
 /** The sends of a move besides its act: its dialogue choices. */
 const CROSS_SEND_TICKS = 2;
 
@@ -64,11 +81,12 @@ export const retryFits = (m: Move, tick: number, deadline: number | undefined): 
 export type CrossResult =
     | { ok: true; at: Tile; attempts: number }
     /**
-     * `refused`: the game said no (a message, a discarded op, a choice the row does not answer); `fell`: a failed
+     * `refused`: the game said no (a message, a discarded op, a choice the row does not answer, a lock not picked in
+     * lockAttemptCap picks); `hurt`: a trapped lock left the bot under the low-HP line; `fell`: a failed
      * roll not tried again; `no-move`: nothing moved the bot in time; `no-target`, `no-item`, `send-failed`:
      * nothing reached the game.
      */
-    | Failure<'refused' | 'fell' | 'no-move' | 'no-target' | 'no-item' | 'send-failed'>;
+    | Failure<'refused' | 'fell' | 'hurt' | 'no-move' | 'no-target' | 'no-item' | 'send-failed'>;
 
 interface CrossOptions {
     /** After a failed roll: whether to try again (the walk's plan still prices the move as the better way). */
@@ -179,6 +197,9 @@ function* sendAct(ctx: ActionContext, m: Move): Op<Sent> {
  * crossWaitTicks. The bot should stand on or near the move's approach (walkTo there first).
  */
 export function* cross(ctx: ActionContext, m: Move, opts: CrossOptions = {}): Op<CrossResult> {
+    const lock = m.roll?.stat === 'thieving' ? m.roll : undefined;
+    /** Picks that failed; a sprung trap spends no pick of the cap (HP bounds those). */
+    let misses = 0;
     for (let attempt = 1; ; attempt++) {
         const before = ctx.state();
         const start = here(before);
@@ -202,11 +223,14 @@ export function* cross(ctx: ActionContext, m: Move, opts: CrossOptions = {}): Op
             return (
                 messageSince(s, cursor, OBSTACLE_REFUSED) ??
                 messageSince(s, cursor, CANT_REACH) ??
-                (p && sameTile(p, start) ? messageSince(s, cursor, REFUSAL) : null)
+                (p && sameTile(p, start) && !messageSince(s, cursor, ALREADY_UNLOCKED)
+                    ? messageSince(s, cursor, REFUSAL)
+                    : null)
             );
         };
         // A fall message is a failed roll only on a move that has one.
         const fall = (s: BotWorldState): string | null => {
+            if (lock) return messageSince(s, cursor, PICK_FAILED) ?? messageSince(s, cursor, TRAPPED);
             const said = m.roll ? messageSince(s, cursor, OBSTACLE_FELL) : null;
             if (said) return said;
             const to = m.roll?.fail.to;
@@ -249,6 +273,22 @@ export function* cross(ctx: ActionContext, m: Move, opts: CrossOptions = {}): Op
         const no = refusal(w.state);
         if (no) return { ok: false, reason: 'refused', message: `${where(m)}: ${no}` };
         const slip = fall(w.state);
+        if (slip && lock) {
+            // The same pick again at once: nothing about the way has changed.
+            if (TRAPPED.test(slip)) {
+                // `attempt` bounds a bot whose hitpoints regenerate as fast as the traps take them.
+                if (hpBelow(w.state, LOW_HP_FRACTION) || attempt >= LOCK_MAX_ATTEMPTS)
+                    return { ok: false, reason: 'hurt', message: `${where(m)}: a trap, and hitpoints are low` };
+            } else {
+                const level = findSkill(w.state, 'Thieving')?.level ?? 1;
+                const cap = lockAttemptCap(statRandomChance(level, lock.low, lock.high));
+                if (++misses >= cap)
+                    return { ok: false, reason: 'refused', message: `${where(m)}: not picked in ${misses} attempts` };
+            }
+            if (!retryFits(m, ctx.state().tick, opts.deadline))
+                return { ok: false, reason: 'fell', message: `${where(m)}: ${slip}` };
+            continue;
+        }
         if (slip) {
             if (attempt >= CROSS_MAX_ATTEMPTS || !retryFits(m, ctx.state().tick, opts.deadline) || !opts.retry?.())
                 return { ok: false, reason: 'fell', message: `${where(m)}: ${slip}` };

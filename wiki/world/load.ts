@@ -75,6 +75,9 @@ function rollProblem(r: unknown): string | undefined {
     if (!isObject(r)) return 'a roll that is not an object';
     if (!isName(r.stat) || !isInt(r.low) || !isInt(r.high) || !isName(r.source))
         return 'a roll needs a stat, whole low and high bounds, and a source';
+    const t = r.trap;
+    if (t !== undefined && (!isObject(t) || !isInt(t.low) || !isInt(t.high)))
+        return "a roll's trap needs whole low and high bounds";
     const f = r.fail;
     if (!isObject(f) || !isCount(f.ticks) || !isCount(f.damage)) return "a roll's fail needs ticks and damage";
     const d = f.hpDamage;

@@ -58,7 +58,7 @@
 // dialogue choice is not kept: the player picks it.
 import { codeOf } from '../classify';
 import { minimalSets, requirementSet, subsetOf } from '../requirements';
-import type { Gate, HpDamage, Quest, Side, Tile } from '../types';
+import type { Gate, HpDamage, Quest, Roll, Side, Tile } from '../types';
 import { cmp, push } from '../util';
 import { conditionReader, FLIP, NEGATE, nameOf, readsSubjects, type QuestRef } from './conditions';
 import { first, type Config } from './configs';
@@ -2072,6 +2072,8 @@ export interface CuratedGate {
     scan?: string;
     /** For a gate: what else to know about it (written to World.gates). */
     notes?: string;
+    /** For a gate: a roll the scan can't read, its bounds from a data row (the locked doors'), as Gate.roll. */
+    roll?: Roll;
     /**
      * For a gate: the stage constant (`^name`, or `^name+1` one past it) of each `quest:<id>>=<n>` in its
      * requirements that the scan does not name (one it does not propose).
@@ -2254,7 +2256,18 @@ export function reviewGates(
         if (!overrides && e.scan !== undefined) fail('scan pins an override: a gate that matches the scan has none');
         if (e.why !== undefined && !e.why.trim()) fail('why is empty');
         if (e.kind !== 'gate') {
-            if (e.requires || e.from || e.oneWay || e.to || e.notes || e.byConfig || e.stages || e.at || e.choices)
+            if (
+                e.requires ||
+                e.from ||
+                e.oneWay ||
+                e.to ||
+                e.notes ||
+                e.roll ||
+                e.byConfig ||
+                e.stages ||
+                e.at ||
+                e.choices
+            )
                 fail(`a ${e.kind} has no requires, from, oneWay, to, notes, byConfig, stages, at or choices`);
             if (!e.why?.trim()) fail(`a ${e.kind} needs its reason in why`);
             continue;
@@ -2435,6 +2448,7 @@ export function placeGates(input: GatePlacementInput): GatePlacement {
                         ? { act: { kind: 'loc-op' as const, loc: config, op: Number(op), choices: e.choices } }
                         : {}),
                     source: e.source,
+                    ...(e.roll ? { roll: e.roll } : {}),
                     ...(notes ? { notes } : {}),
                 });
             }

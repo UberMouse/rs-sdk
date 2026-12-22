@@ -12,7 +12,7 @@
 // `unclear` the script's meaning is not settled here, with what is unclear. A gate's `from`, `oneWay`, `to`, `at`,
 // `byConfig`, `stages` and `choices` are sources/gate-scan.ts CuratedGate's.
 import type { CuratedGate, CuratedKind } from './sources/gate-scan';
-import type { Side } from './types';
+import type { Roll, Side } from './types';
 
 /** Requirement sets as written here: the sets joined by ` | `, each set's requirements by spaces. */
 const sets = (requires: string | string[][]): string[][] =>
@@ -37,6 +37,7 @@ const gate = (
         at?: string[];
         choices?: string[];
         scan?: string;
+        roll?: Roll;
     } = {},
 ): CuratedGate => {
     const { byConfig, ...rest } = more;
@@ -951,18 +952,28 @@ export const GATE_LIST: readonly CuratedGate[] = [
     ]),
     ...(
         [
-            ['loc_2550', 1, 'loc'],
-            ['loc_2551', 16, 'loc'],
-            ['east_ardy_sewer_gate_north', 31, 'loc'],
-            ['east_ardy_sewer_gate_south', 31, 'loc'],
-            ['loc_2554', 46, 'loc'],
-            ['loc_2555', 61, 'loc'],
-            ['loc_2556', 13, 'loc'],
-            ['loc_2557', 23, 'loc'],
-            ['loc_2558', 39, 'far'],
-            ['loc_2559', 82, 'far'],
+            // door, level, locked side, door_successchance, trap_successchance
+            ['loc_2550', 1, 'loc', [32, 250]],
+            ['loc_2551', 16, 'loc', [32, 250]],
+            ['east_ardy_sewer_gate_north', 31, 'loc', [16, 100]],
+            ['east_ardy_sewer_gate_south', 31, 'loc', [16, 100]],
+            ['loc_2554', 46, 'loc', [8, 75], [220, 280]],
+            ['loc_2555', 61, 'loc', [4, 40], [200, 270]],
+            ['loc_2556', 13, 'loc', [4, 40], [32, 250]],
+            ['loc_2557', 23, 'loc', [24, 175]],
+            ['loc_2558', 39, 'far', [12, 87]],
+            ['loc_2559', 82, 'far', [40, 82]],
         ] as const
-    ).flatMap(([door, level, from]) => {
+    ).flatMap(([door, level, from, [low, high], trap]) => {
+        // A failed pick costs no delay and does no damage (locked_door.rs2:154-200).
+        const roll: Roll = {
+            stat: 'thieving',
+            low,
+            high,
+            source: 'skill_thieving/scripts/doors/locked_door.rs2:169',
+            ...(trap ? { trap: { low: trap[0], high: trap[1] } } : {}),
+            fail: { ticks: 0, damage: 0, hpDamage: { a: 0, b: 1, c: 0 } },
+        };
         const tool = ['loc_2557', 'loc_2558', 'loc_2559'].includes(door) ? 'item:lockpick:held ' : '';
         const why =
             'The level, tool and which side is locked are fields of its locked_door dbrow (skill_thieving/configs/doors/locked_door.dbrow), which the scan does not read; from the unlocked side it is free.';
@@ -971,7 +982,7 @@ export const GATE_LIST: readonly CuratedGate[] = [
                 `oploc2,${door}`,
                 'skill_thieving/scripts/doors/locked_door.rs2:154',
                 `${tool}members skill:thieving:${level}`,
-                { from, why, scan: 'fda40776' },
+                { from, why, scan: 'fda40776', roll },
             ),
             ...(tool
                 ? [
@@ -979,7 +990,7 @@ export const GATE_LIST: readonly CuratedGate[] = [
                           `oplocu,${door}`,
                           'skill_thieving/scripts/doors/locked_door.rs2:154',
                           `item:lockpick:held members skill:thieving:${level}`,
-                          { from, why, scan: '0871505e' },
+                          { from, why, scan: '0871505e', roll },
                       ),
                   ]
                 : []),
