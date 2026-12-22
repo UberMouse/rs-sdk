@@ -424,6 +424,10 @@
                 "minimum": 1,
                 "maximum": 600
             },
+            "spells": {
+                "default": false,
+                "type": "boolean"
+            },
             "handOver": {
                 "default": false,
                 "type": "boolean"

@@ -167,7 +167,7 @@ export const SLAYER_LAWS = 80;
 /** The block's, and 320 of Runecraft's: what the block leaves banked counts towards rc-runes. */
 export const SLAYER_VISIT_LAWS = SLAYER_LAWS + (LAW_TRIPS ? RC_LAWS_WITH_ALTAR : 320);
 /** The other runes of the block's teleports. */
-export const SLAYER_RUNES = { 'Air rune': 250, 'Earth rune': 40, 'Water rune': 14 } as const;
+export const SLAYER_RUNES = { 'Air rune': 250, 'Earth rune': 40, 'Water rune': 14, 'Fire rune': 40 } as const;
 export const meleeDone = (v: PlanView) => ['Attack', 'Strength', 'Defence', 'Hitpoints'].every(s => v.level(s) >= 99);
 export const slayerDone = (v: PlanView) => v.level('Slayer') >= 99 && meleeDone(v);
 /**

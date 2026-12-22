@@ -90,6 +90,7 @@ import {
     missedKey,
     ZANARIS_EXIT,
     bankHasFood,
+    MASTER_BANK,
 } from './rules';
 
 /** The way into and out of the Slayer Tower's Morytania, in the order they are picked (see spots.ts TOWER_SPOTS). */
@@ -143,6 +144,8 @@ function towerPhases(r: SlayerRules): Phase[] {
     ];
 }
 
+/** The Jailer's room in Taverley Dungeon. */
+const JAILER_AREA = { x: 2933, z: 9693, radius: 6 };
 /** In Velrak's cell, south of the Jailer's room, and the tile outside its door. */
 const inCell = (v: PlanView) => v.x >= 2929 && v.x <= 2935 && v.z >= 9683 && v.z <= 9689;
 const CELL_EXIT = { x: 2929, z: 9690 };
@@ -213,8 +216,9 @@ function keyPhases(r: SlayerRules): Phase[] {
                 loot: [JAIL_KEY],
                 // Slayer sets out with a full pack: a fish makes room for the key.
                 lootMakeRoom: 'eat' as const,
-                area: { x: 2933, z: 9693, radius: 6 },
+                area: JAILER_AREA,
                 respawnWaitTicks: 40,
+                spells: true,
             }),
             {
                 name: 'key-jailer',
@@ -272,6 +276,7 @@ const SETTLE_TICKS = 100;
 /** The phase that takes a bot off a ship's deck. */
 const DISEMBARK_PHASE = 'disembark';
 const SAIL_HOME_PHASE = 'sail-home';
+const LEAVE_ZANARIS_PHASE = 'leave-zanaris';
 const SAIL_IN_PHASE = 'sail-in';
 /** The sailor's talk: walks to him, pays the fare and sails (the game puts the bot on the destination deck). */
 const sail = (leg: Leg) => ({
@@ -311,6 +316,31 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
     ];
     // Due for: recovery, low food, the way-in carry, or runes missing from the pack.
     const restockDue = (v: PlanView) => r.outside(v) && (restockForOther(v) || (r.runesDue(v) && restockLoopGuard(v)));
+
+    /** Where the phases after `leave-zanaris` go first, in their order: the altar, the bank, the task's spot, Turael. */
+    const onward = (v: PlanView): { to: { x: number; z: number; level?: number }; met?: string[] } => {
+        const exit = { to: ZANARIS_EXIT };
+        if (v.lastFailed(LEAVE_ZANARIS_PHASE)) return exit;
+        if (r.altarDue(v)) {
+            const { x, z } = r.altarOf(v).at({ tolerance: 2 });
+            return { to: { x, z } };
+        }
+        // Zanaris's own bank is no way out: the ladder is, as for a restock that is not made here.
+        if (restockDue(v) || r.topUpDue(v)) {
+            if (r.bankNow(v) === MASTER_BANK.Chaeldar) return exit;
+            const { x, z } = bankArea(r.bankNow(v));
+            return { to: { x, z } };
+        }
+        if (r.rerollDue(v)) return { to: { x: SLAYER_MASTERS.Turael.x, z: SLAYER_MASTERS.Turael.z } };
+        if (r.keyDue(v)) return { to: { x: JAILER_AREA.x, z: JAILER_AREA.z } };
+        if (r.towerEntry(v)) return { to: { x: BARRIER.at.x, z: BARRIER.at.z }, met: DUNGEON_MET };
+        const s = r.spotOf(v);
+        if (!s || !r.fightOn(s, v)) return exit;
+        if (s.isle) return { to: { x: s.isle.in.sailor.at.x, z: s.isle.in.sailor.at.z } };
+        if (s.ladder) return { to: { ...s.ladder.top, level: 0 } };
+        if (s.via?.pending(v)) return { to: { x: s.via.x, z: s.via.z }, ...(s.via.met && { met: s.via.met }) };
+        return { to: { x: s.area.x, z: s.area.z, ...(s.area.level !== undefined && { level: s.area.level }) } };
+    };
 
     /** A flee's destination: the dungeon's ladder, the island's way off it, else the bank. */
     const wayOut = (v: PlanView) => {
@@ -527,11 +557,15 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
         );
     if (spec.master === 'Chaeldar')
         phases.push(
-            phase(
-                travel,
-                { to: ZANARIS_EXIT, tolerance: 3, flee: true },
-                { name: 'leave-zanaris', when: v => inZanaris(v) && !r.zanarisDue(v), maxFails: 3 },
-            ),
+            // Along the way to what comes next, until out of Zanaris: a teleport that way is cast where the bot stands, not after
+            // the walk to the ladder (25 ticks). A way that failed once is left by the ladder.
+            phase(travel, v => ({ tolerance: 3, spells: true, flee: true, ...onward(v) }), {
+                name: LEAVE_ZANARIS_PHASE,
+                when: v => inZanaris(v) && !r.zanarisDue(v),
+                until: v => !inZanaris(v),
+                onFail: 'retry',
+                maxFails: 3,
+            }),
             phase(
                 items,
                 { equip: [`^${DRAMEN_STAFF}$`] },
@@ -895,6 +929,8 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             // A task that ends among respawning monsters is left, not waited out: the phases above that leave all act under attack.
             handOver: true,
             respawnWaitTicks: s.respawn ?? DEFAULT_RESPAWN_WAIT_TICKS,
+            // The first walk: from Turael to the Dwarves Falador's teleport saves 45 ticks. A walk back in a fight is too short for one.
+            spells: true,
             // The completion message ends the run `done`; `until` below is the backstop for a plan that started with it said.
             stopOnTaskComplete: true,
             ...prayerParams(s.attack, v),

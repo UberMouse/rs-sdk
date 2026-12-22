@@ -9,7 +9,7 @@ import { withoutReattack } from '../../lib/prayer-flick';
 import { walkTo } from '../../actions/walk';
 import { log, type Op, ticks, wait } from '../../core/op';
 import { trackIdle } from '../../lib/area-watch';
-import { returnToAreaStep } from '../../lib/area';
+import { returnToAreaStep, walkToArea } from '../../lib/area';
 import { attackers, isLevelUp } from '../../lib/interrupts';
 import { COMBAT_SPELLS, STAFF_RUNES } from '../../lib/spells';
 import { type Outcome, type Step } from '../../lib/task';
@@ -356,7 +356,9 @@ export const returnToArea: Step<CombatParams, CombatMemory> = {
     ...returnToAreaBase,
     // It may run mid-fight (`area` mode), where a flick's re-attack would turn the bot back.
     *run(ctx: Ctx) {
-        return yield* withoutReattack(ctx.params, returnToAreaBase.run(ctx) as Op<Outcome>);
+        const { area, spells } = ctx.params;
+        const failure = yield* withoutReattack(ctx.params, walkToArea(ctx, area, undefined, { spells }));
+        return failure ? { fail: failure } : undefined;
     },
     when: (ctx: Ctx) =>
         returnToAreaBase.when(ctx) &&

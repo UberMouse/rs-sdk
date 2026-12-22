@@ -617,11 +617,11 @@ describe('teleport runes: carried through the restock, cast on the walks back', 
 
     test('the restock fills the pack with the runes first, as up-to withdrawals (none in the bank: skipped)', () => {
         const withdraw = restockParams({ pack: ['Dramen staff', 'Coins'] }).withdraw as Withdraw[];
-        expect(withdraw.slice(0, 4)).toEqual(
+        expect(withdraw.slice(0, RUNES.length)).toEqual(
             RUNES.map(([item, count]) => ({ item, count, upTo: true, fillTo: { items: [item], count } })),
         );
         // No potion is known to be banked: the fish are next.
-        expect(withdraw[4]?.item).toBe('Shark');
+        expect(withdraw[RUNES.length]?.item).toBe('Shark');
     });
 
     test('the restock walk to its bank may cast a teleport', () => {
@@ -648,15 +648,15 @@ describe('teleport runes: carried through the restock, cast on the walks back', 
     });
 
     test('with runes banked the fish leave room for them and two slots for the gem and a piece of gear', () => {
-        // Two kept items (Dramen staff, Coins) and four runes to come: 28 - 6 - 2.
+        // Two kept items (Dramen staff, Coins) and five runes to come: 28 - 7 - 2.
         const banked = { pack: PACK, bankRunes: true };
-        expect(fish({ ...TAKE_24, ...banked })).toBe(20);
-        expect(fish({ ...TAKE_28, ...banked })).toBe(20);
+        expect(fish({ ...TAKE_24, ...banked })).toBe(19);
+        expect(fish({ ...TAKE_28, ...banked })).toBe(19);
     });
 
     test('runes already held take their slots, which the fish then need not leave for the withdrawal', () => {
         const held = RUNES.map(([item, n]) => [item, n] as [string, number]);
-        expect(fish({ ...TAKE_24, pack: [...PACK, ...held], bankRunes: true })).toBe(20);
+        expect(fish({ ...TAKE_24, pack: [...PACK, ...held], bankRunes: true })).toBe(19);
     });
 
     describe('runes left in the bank (another run banked them): the restock fetches them with the fish high', () => {
@@ -665,7 +665,7 @@ describe('teleport runes: carried through the restock, cast on the walks back', 
             const v = view({ ...TAKE_24, ...ENOUGH, at: [3000, 3208] });
             expect(chosen(chaeldar, v)).toBe('restock');
             const withdraw = paramsOf(chaeldar, v).withdraw as Withdraw[];
-            expect(withdraw.slice(0, 4).map(w => w.item)).toEqual(RUNES.map(([item]) => item));
+            expect(withdraw.slice(0, RUNES.length).map(w => w.item)).toEqual(RUNES.map(([item]) => item));
             expect(paramsOf(chaeldar, v).depositAllExcept).toEqual(expect.arrayContaining(RUNES.map(([i]) => i)));
         });
 
@@ -1072,6 +1072,24 @@ describe("Chaeldar's plan: Zanaris and the Dramen staff", () => {
         const inside = { ...outside, at: [3212, 9551] as [number, number], worn: ['Dramen staff'] };
         expect(chosen(chaeldar, view({ ...inside, task: null }))).toBe('slayer-assign');
         expect(chosen(chaeldar, view({ ...inside, ...GOBLINS, at: [3212, 9551] }))).toBe('leave-zanaris');
+    });
+
+    test('the way out of Zanaris goes toward what comes next, by a teleport cast inside, and ends once out', () => {
+        const at = [3212, 9551] as [number, number];
+        const leave = phaseOf(chaeldar, 'leave-zanaris');
+        const going = (o: Parameters<typeof view>[0]) =>
+            paramsOf(chaeldar, view({ worn: ['Dragon longsword'], at, ...o }));
+        const hounds = { task: 'Hellhounds', combat: 126 };
+        expect(going({ ...hounds, key: true })).toMatchObject({ to: { x: 2859, z: 9845 }, spells: true, flee: true });
+        // No Dusty key yet: the Jailer.
+        expect(going(hounds)).toMatchObject({ to: { x: 2933, z: 9693 } });
+        // The Slayer Tower: the temple's barrier.
+        expect(going({ task: 'Bloodveld', combat: 126, pip: true })).toMatchObject({ to: { x: 3440, z: 9889 } });
+        // A way that failed is left by the ladder.
+        const failed = { last: { phase: 'leave-zanaris', status: 'failed' as const } };
+        expect(going({ ...hounds, key: true, ...failed })).toMatchObject({ to: { x: 3202, z: 3173 } });
+        expect(leave.until?.(view({ ...hounds, at: [2965, 3378] }))).toBe(true);
+        expect(leave.until?.(view({ ...hounds, at }))).toBe(false);
     });
 
     test('the staff comes off for a fight: the best weapon in the pack goes back on', () => {
@@ -1565,7 +1583,7 @@ describe('the Brimhaven Dungeon: fire giants, greater demons and bronze dragons'
         expect(swordfish.count).toBe(21);
     });
 
-    test('the fish leave a slot for the axe too when the pack also holds the four teleport runes', () => {
+    test('the fish leave a slot for the axe too when the pack also holds the teleport runes', () => {
         const withRunes = view({
             ...dock,
             task: 'Bronze Dragons',
@@ -1577,8 +1595,8 @@ describe('the Brimhaven Dungeon: fire giants, greater demons and bronze dragons'
         const swordfish = (paramsOf(chaeldar, withRunes).withdraw as { item: string; count: number }[]).find(
             w => w.item === 'Swordfish',
         )!;
-        // 28 slots less the eight held (shield, staff, gem, coins, four runes), the axe and the two reserved ones.
-        expect(swordfish.count).toBe(17);
+        // 28 slots less the nine held (shield, staff, gem, coins, five runes), the axe and the two reserved ones.
+        expect(swordfish.count).toBe(16);
     });
 
     test('the entry coins are the fee and both fares, and the axe is any of the bank axes', () => {
@@ -2399,7 +2417,9 @@ describe('the loot list of a kind (SLAYER_LOOT)', () => {
         for (const kept of ['Coins', 'Law rune', 'Air rune', 'Earth rune']) expect(KEEP).toContain(kept);
         // Water rune: kept now (the Falador Teleport to Turael's reroll).
         expect(KEEP).toContain('Water rune');
-        for (const banked of ['Nature rune', 'Fire rune', 'Chaos rune', 'Death rune', 'Blood rune', 'Herb'])
+        // Fire rune: the Varrock Teleport to the Slayer Tower's barrier.
+        expect(KEEP).toContain('Fire rune');
+        for (const banked of ['Nature rune', 'Chaos rune', 'Death rune', 'Blood rune', 'Herb'])
             expect(all.has(banked) && !KEEP.includes(banked), banked).toBe(true);
         for (const name of ['restock', 'topup']) expect(phaseOf(chaeldar, name).keeps).toEqual(KEEP);
     });

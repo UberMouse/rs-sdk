@@ -81,7 +81,7 @@ export const trainSkill = (v: PlanView): Melee =>
     v.level('Attack') < WEAPON_ATTACK ? 'Attack' : (MELEE.find(m => v.level(m) < 99) ?? 'Strength');
 
 /** Where each master stands: the bank the bot restocks at on the way to him (Burthorpe has none). */
-const MASTER_BANK: Record<SlayerPlanSpec['master'], BankId> = {
+export const MASTER_BANK: Record<SlayerPlanSpec['master'], BankId> = {
     Vannaka: 'edgeville-bank',
     Turael: 'falador-west-bank',
     Chaeldar: 'zanaris-bank',
@@ -298,7 +298,8 @@ const ALL_KIT_NAMES = KIT_TIERS.flatMap(t => KIT_SLOTS.flatMap(slot => KIT_PIECE
 /**
  * The runes of the teleports the walk casts toward the master and the spot (Lumbridge: earth, air, law, back to the
  * Zanaris shed; Camelot: air, law, to the Fremennik cave; Falador: water, air, law, the walk from the Zanaris shed to Turael's
- * reroll, 226 run ticks on foot against ~95). `count` is what each restock fills the pack to (runes stack: some 8 casts of
+ * reroll, 226 run ticks on foot against ~95; Varrock: fire, air, law, to the Slayer Tower's barrier, 108 run ticks from there against 190
+ * from Lumbridge). `count` is what each restock fills the pack to (runes stack: some 8 casts of
  * each), `block` what Slayer 1 to 99 takes (about 3 casts an assignment over ~60 assignments, with a margin) for the bank to
  * be stocked with. The bank may hold none: the restock then skips them and every walk stays on foot.
  */
@@ -307,6 +308,7 @@ export const TELEPORT_RUNES = [
     { item: 'Air rune', count: 150, block: 1000 },
     { item: 'Earth rune', count: 20, block: 150 },
     { item: 'Water rune', count: 15, block: 80 },
+    { item: 'Fire rune', count: 10, block: 40 },
 ] as const;
 /** Climbing boots (+2 Strength, 12 coins from Tenzing once Death Plateau is done): worn by the fight when the feet are free. */
 export const CLIMBING_BOOTS = 'Climbing boots';

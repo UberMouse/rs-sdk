@@ -426,6 +426,12 @@ export const Params = z
             .max(FIGHT_TICKS_MAX)
             .default(FIGHT_TIMEOUT_TICKS)
             .describe('The longest one fight may last before the run fails: raise it for a boss and a weak weapon.'),
+        spells: z
+            .boolean()
+            .default(false)
+            .describe(
+                'Let the walk to `area` cast a spellbook teleport when it saves a long walk; it spends law and other runes.',
+            ),
         handOver: z
             .boolean()
             .default(false)

@@ -50,7 +50,7 @@ const SKILLS = [
     'Runecraft',
 ];
 
-const BLOCK_RUNES = { 'Law rune': 400, 'Air rune': 700, 'Earth rune': 150, 'Water rune': 80 };
+const BLOCK_RUNES = { 'Law rune': 400, 'Air rune': 700, 'Earth rune': 150, 'Water rune': 80, 'Fire rune': 40 };
 const SUPPLIED = { Rope: 20, 'Shantay pass': 20, ...BLOCK_RUNES };
 const atMax = () => SKILLS.reduce((w, s) => w.skill(s, 99, MAX_XP), world().quests({ druidspirit: 'done' }));
 const legNamed = (name: string) => def.legs.find(l => l.name === name)!;
