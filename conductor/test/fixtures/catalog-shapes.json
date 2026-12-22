@@ -159,6 +159,53 @@
             }
         }
     },
+    "bone-route": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+            "route": {
+                "minItems": 2,
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "x": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                        },
+                        "z": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                        },
+                        "item": {
+                            "type": "string",
+                            "enum": ["Bones", "Big bones"]
+                        }
+                    },
+                    "required": ["x", "z", "item"]
+                }
+            },
+            "leaveTo": {
+                "type": "object",
+                "properties": {
+                    "x": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                    },
+                    "z": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                    }
+                },
+                "required": ["x", "z"]
+            }
+        },
+        "required": ["route", "leaveTo"]
+    },
     "combat": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",

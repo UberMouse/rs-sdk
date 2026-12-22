@@ -146,7 +146,7 @@ describe('catalogEntry', () => {
 describe('listCatalog', () => {
     test('no names: one summary line per task, then the closing line', async () => {
         const names = taskNames();
-        expect(names).toHaveLength(36);
+        expect(names).toHaveLength(37);
         const lines = (await listCatalog([])).split('\n');
         expect(lines).toHaveLength(names.length + 1);
         names.forEach((name, i) => expect(lines[i]!.startsWith(`${name}: `)).toBe(true));
