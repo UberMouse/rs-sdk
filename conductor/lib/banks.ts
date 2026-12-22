@@ -36,3 +36,7 @@ export const bankArea = (b: BankSite): Area => ({
     radius: BANK_STAND_RADIUS,
     level: b.stand.level,
 });
+
+/** The `bank` task's preflight refusal where no walk reaches a bank; a route's bank open goes on without a record on it. */
+export const NO_BANK_REACHED =
+    'no bank a walk reaches from here (lib/banks.ts): pass an explicit `area` for the bank to walk to';

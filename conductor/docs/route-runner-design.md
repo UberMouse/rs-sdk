@@ -103,6 +103,9 @@ One process, one controller connection, one tick-rate measurement, one safe-spot
 1. Load route and every leg's plan; lint each (`planWarnings`, params parse); refuse on errors before touching the bot.
 2. Read state. If any pending leg's `until` or `requires` reads the bank, run one `bank` open (the existing
    `bank` task, nearest bank) first so `bank()` is defined; the route keeps that bank record and hands it to legs.
+   Where no bank is within reach (preflight refusal, a walk that fails, an open that fails: Karamja, mid Troll
+   Stronghold) the route goes on with the bank unread, and opens it before the next leg that reads it (not from the
+   tile it was refused on). Any other failure of the open stops the route.
 3. **Resume rule (idempotent restart):** the next leg is the first whose `until` is unmet on the current state.
    Legs before it are reported `skipped: until met`. `--from` forces a start leg (conductor override).
 4. For each pending leg: check route `requires` (unmet -> stop `requires-unmet`, bot untouched), run `prep`, run

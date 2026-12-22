@@ -97,12 +97,29 @@ describe('openRouteBank', () => {
         expect('bank' in opened).toBe(true);
     });
 
-    test('a bank that cannot open stops the route failed, with the reason and no legs', async () => {
+    test('a bank that will not open leaves it unread: the route goes on', async () => {
         const { opened } = await open(atBooth.inv('Logs', 1).build(), false);
-        expect('bank' in opened).toBe(false);
-        if ('bank' in opened) return;
+        expect(opened).toMatchObject({ unread: expect.stringMatching(/^operate: cannot open bank \(timeout\)/) });
+    });
+
+    test('a refusal for no bank within reach leaves it unread', async () => {
+        const karamja = world().player({ at: { x: 2915, z: 3170 } });
+        const { opened, sim } = await open(karamja.build());
+        expect(sim.result.reason).toStartWith('preflight: no bank a walk reaches');
+        expect(opened).toMatchObject({ unread: sim.result.reason });
+    });
+
+    test('any other failure stops the route failed, with the reason and no legs', async () => {
+        const died = (await open(atBooth.build(), false)).sim.result;
+        const opened = await openRouteBank({
+            state: () => atBooth.build(),
+            stops: [],
+            run: async () => ({ ...died, code: 'death', reason: 'died during the run' }),
+        });
+        expect('status' in opened).toBe(true);
+        if (!('status' in opened)) return;
         expect(opened.status).toBe('failed');
-        expect(opened.reason).toStartWith('bank open: operate: cannot open bank (timeout)');
+        expect(opened.reason).toBe('bank open: died during the run');
         expect(bankOpenStopped('r', 'tester', opened, { tickMsUnknown: true })).toMatchObject({ tickMsUnknown: true });
         expect(bankOpenStopped('r', 'tester', opened, { tickMs: 200 })).toEqual({
             task: 'route:r',

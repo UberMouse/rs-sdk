@@ -1,8 +1,11 @@
 // The route's one bank open (conductor/docs/route-runner-design.md, `--route` step 2): when a pending leg's predicates
 // read the bank, the `bank` task runs once before selection, depositing nothing, and the route takes the bank as seen
-// open from then on (RouteDeps.bank). The task run itself is the caller's (run-task.ts: a live run; a test: simulate).
+// open from then on (RouteDeps.bank). With no bank within reach the route goes on without the record and opens it
+// before the next leg that reads it. The task run itself is the caller's (run-task.ts: a live run; a test: simulate).
 import type { BotWorldState } from '../../sdk/types';
 import { bankMemory } from './bank-memory';
+import { NO_BANK_REACHED } from './banks';
+import { PREFLIGHT_REASON } from './engine';
 import { RESUME, type RouteResult } from './route';
 import type { StopCondition } from './stop';
 import type { TaskResult, TaskStatus } from './task';
@@ -28,11 +31,15 @@ export const bankOpenParams = (s: BotWorldState | null): { depositAllExcept: str
 
 export type RouteBankOpen =
     | { bank: ReadonlyMap<string, number>; result: TaskResult }
+    /** No bank can be reached or opened from where the bot stands: the route goes on with the bank unread. */
+    | { unread: string; result: TaskResult }
     | { status: TaskStatus; reason: string; result: TaskResult };
 
 /**
  * Opens the bank once and reads it: `run` runs the `bank` task with `params` and `stops`, handing `observe` every state
- * it reads. A run that ends without the bank seen open (refused, failed, cut by a stop) is the reason the route stops.
+ * it reads. A run that ends without the bank seen open (refused, failed, cut by a stop) is the reason the route stops,
+ * unless it failed for want of a bank within reach (Karamja, mid Troll Stronghold): the legs there may well need none,
+ * and the route reads it again before a later leg that does (RouteDeps.openBank).
  */
 export async function openRouteBank(o: {
     state(): BotWorldState | null;
@@ -48,6 +55,8 @@ export async function openRouteBank(o: {
     );
     const bank = memory.counts();
     if (result.status === 'done' && bank) return { bank, result };
+    const noBank = result.code === 'no-bank' || result.reason === `${PREFLIGHT_REASON}${NO_BANK_REACHED}`;
+    if (result.status === 'failed' && noBank) return { unread: result.reason, result };
     return {
         status: result.status === 'done' ? 'failed' : result.status,
         reason: `bank open: ${result.status === 'done' ? 'the bank was never seen open' : result.reason}`,

@@ -6,7 +6,7 @@ import { CLEANUP_CLOSE_WAIT_TICKS } from '../actions/modal';
 import { log, type Op } from '../core/op';
 import { type Area, AreaSchema, refuseArea, WALK_TO_AREA_SILENT_TICKS, walkToArea } from '../lib/area';
 import { accountOf } from '../lib/account';
-import { type BankSite, bankArea, nearestBank } from '../lib/banks';
+import { type BankSite, bankArea, nearestBank, NO_BANK_REACHED } from '../lib/banks';
 import { configName, objInfo } from '../lib/packs';
 import { heldCount } from '../lib/items';
 import { refuseOverdraw } from '../lib/preflight';
@@ -379,6 +379,9 @@ export default defineTask({
         'Deposits run first (`deposit`, then `depositAllExcept`), then withdrawals, then `kit`, so freed slots can be refilled in one trip. ' +
         "A plan phase's carried item actions still to do are finished standing before the bank opens. " +
         `An \`upTo\` entry can share one total with others through \`fillTo\` (several kinds of fish up to N in all; it needs \`upTo\`). Never sells or drops. Fails (no looping) if the walk cannot get there, if the bank holds fewer of an item than asked (unless \`upTo\`), or after ${OPEN_FAIL_LIMIT} failed opens.`,
+    outcomes: {
+        'no-bank': 'No `area` was given and the walk to the nearest bank failed, or the bank would not open.',
+    },
     rules: [
         'Needs at least one of `deposit`, `depositAllExcept`, `withdraw` and `kit`.',
         'Every `deposit` item must be in the inventory, and its counts together (an entry without `count` means all) must not exceed what is held: an item listed twice needs a `count` on each entry.',
@@ -410,8 +413,7 @@ export default defineTask({
         if (withdrawals.some(w => w.fillTo && !w.upTo)) return '`fillTo` needs `upTo` on the same entry';
         const s = ctx.state();
         // A walk the world index sees no way out of (an agility course entered by a jump), or a point no bot stands on.
-        if (!area && s.player && !bankInView(ctx) && !chosenSiteOf(ctx))
-            return 'no bank a walk reaches from here (lib/banks.ts): pass an explicit `area` for the bank to walk to';
+        if (!area && s.player && !bankInView(ctx) && !chosenSiteOf(ctx)) return NO_BANK_REACHED;
         return refuseOverdraw(deposits, s, 'deposit');
     },
 
@@ -456,7 +458,10 @@ export default defineTask({
                     },
                     { spells: ctx.params.spells },
                 );
-                if (failure) return { fail: ctx.params.area ? failure : `no reachable bank: ${failure}` };
+                if (failure)
+                    return ctx.params.area
+                        ? { fail: failure }
+                        : { fail: `no reachable bank: ${failure}`, code: 'no-bank' };
             },
         },
         {
@@ -485,7 +490,8 @@ export default defineTask({
                 if (!trip.ok) {
                     yield* log(`open bank failed (${trip.reason}): ${trip.message}`);
                     if (!trip.closed.ok) yield* log(`a bank may be left open after it: ${trip.closed.message}`);
-                    return OPEN_FAILS.missWith(ctx, `cannot open bank (${trip.reason}): ${trip.message}`);
+                    const failed = OPEN_FAILS.missWith(ctx, `cannot open bank (${trip.reason}): ${trip.message}`);
+                    return failed && { ...failed, code: 'no-bank' };
                 }
                 OPEN_FAILS.clear(ctx);
                 if (trip.value) return { fail: trip.value };

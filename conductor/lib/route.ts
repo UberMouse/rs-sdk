@@ -1,6 +1,7 @@
 // A route: legs (plans, drafts or single tasks) run back to back toward absolute goals, resumable at the first unmet
 // leg. Pure: every effect (reading the world, running a leg, the journal, the epilogue) is injected, so run-task.ts
 // supplies the live ones and a test a scripted world. Design: conductor/docs/route-runner-design.md, "A. Route runner".
+import type { RouteBankOpen } from './route-bank';
 import type { BotWorldState } from '../../sdk/types';
 import type { Epilogue } from './epilogue';
 import type { FloorResult } from './floor-check';
@@ -452,6 +453,13 @@ export interface RouteDeps extends TickRate {
      */
     bank?: ReadonlyMap<string, number> | null;
     /**
+     * The bank open again, under `stops`: called before a leg that reads the bank while the record is null (the open
+     * before the route found no bank within reach, or the route had no leg reading it then).
+     */
+    openBank?(stops: StopCondition[]): Promise<RouteBankOpen>;
+    /** The open before the route found no bank from where the bot stands: not tried again until it has moved. */
+    bankUnread?: boolean;
+    /**
      * Runs the leg's plan and returns its own result. A kill mid-leg is not returned here: the caller's signal path
      * prints `soFar` (onKillable) instead, since a plan result ended by a kill would stop the route `failed`.
      */
@@ -574,6 +582,7 @@ export const rowName = (run: Pick<LegRun, 'leg' | 'prepFor'>) =>
     run.prepFor ? `${run.prepFor}/${run.leg.name}` : run.leg.name;
 /** Whether the run ended on one of the stops it was given (a cap), not on its own end. */
 const capped = (lr: LegRun, r: PlanResult) => lr.stops.some(c => r.reason === `reached ${describeStop(c)}`);
+const tileOf = (s: BotWorldState) => `${s.player?.worldX},${s.player?.worldZ}`;
 const failKind = (s: TaskStatus): RouteStopKind => (s === 'stuck' ? 'stuck' : 'failed');
 const failReason = (r: PlanResult) => (r.code ? `${r.code}: ${r.reason}` : r.reason);
 const prepGap = (code: PlanResult['code']) => PREP_END_CODES.find(c => c === code);
@@ -962,6 +971,25 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         }
     }
 
+    /** Where the bank was last found out of reach. */
+    let unreadAt = deps.bankUnread ? tileOf(first.state) : null;
+    /** Reads the bank before a leg that asks after it, when the record is still null; a RouteResult stops the route. */
+    async function readBankFor(leg: Leg): Promise<RouteResult | null> {
+        if (bank || !deps.openBank || !legReadsBank(leg)) return null;
+        const s = readState();
+        if (tileOf(s) === unreadAt) return null;
+        const routeStops = legStops(deps.stops, s, xpBefore, s.tick - startTick);
+        if (typeof routeStops === 'string') return result('cap', 'stopped', leg.name, routeStops);
+        const opened = await deps.openBank(routeStops);
+        lastTick = readState().tick;
+        if ('bank' in opened) bank = opened.bank;
+        else if ('unread' in opened) {
+            unreadAt = tileOf(readState());
+            warnings.push(`${leg.name}: bank not read: ${opened.unread}`);
+        } else return result(failKind(opened.status), opened.status, leg.name, opened.reason);
+        return null;
+    }
+
     /** The leg being worked on, for a stop the loop cannot attribute otherwise. */
     let current: string | null = null;
     /** Whether a leg (not a prep) has run: a shadow run stops before the next. */
@@ -1004,6 +1032,8 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
                 continue;
             }
             if (deps.killed?.()) return result('killed', 'stopped', leg.name, 'killed');
+            const noBank = await readBankFor(leg);
+            if (noBank) return noBank;
             view = readView();
             lastTick = view.state.tick;
             if (leg.until(view)) {

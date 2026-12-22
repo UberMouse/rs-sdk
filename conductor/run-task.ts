@@ -905,13 +905,18 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
         }
     }
     let bank = newAccountBank(sdk.getState());
+    let bankUnread = false;
     if (!bank && routeReadsBank(r.def, routeView(first, null), args.from)) {
-        const opened = await openBankOnce(sdk, rate, safe);
-        if (!('bank' in opened)) {
+        const opened = await openBankOnce(sdk, rate, safe, stops);
+        if ('status' in opened) {
             r.result = bankOpenStopped(r.def.name, botName, opened, tickRateNow());
             return;
         }
-        bank = opened.bank;
+        if ('bank' in opened) bank = opened.bank;
+        else {
+            bankUnread = true;
+            print(`run-task: bank not read, going on: ${opened.unread}`);
+        }
     }
     if (stopping()) return;
     const underAttack = () => {
@@ -1002,6 +1007,8 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
                 return s;
             },
             bank,
+            bankUnread,
+            openBank: routeStops => openBankOnce(sdk, rate, safe, routeStops),
             runLeg: legRun,
             runPrep: legRun,
             // runRoute calls it as soon as the leg's runLeg returns, with nothing awaited between: a signal cannot
@@ -1038,14 +1045,19 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
 
 /**
  * The route's one bank open (lib/route-bank.ts) as a live task run of its own, with its log, recording and journal
- * line; the epilogue follows a run that did not open it.
+ * line; the epilogue follows a run that stops the route.
  */
-async function openBankOnce(sdk: BotSDK, rate: TickRateSource, safe: SafeTracker): Promise<RouteBankOpen> {
+async function openBankOnce(
+    sdk: BotSDK,
+    rate: TickRateSource,
+    safe: SafeTracker,
+    routeStops: StopCondition[],
+): Promise<RouteBankOpen> {
     const task = await loadTask('bank');
     let bankRun: LiveRun | null = null;
     const opened = await openRouteBank({
         state: () => sdk.getState(),
-        stops,
+        stops: routeStops,
         run: async (params, bankStops, observe) => {
             const live = openLiveRun(sdk, {
                 dir,
@@ -1083,7 +1095,7 @@ async function openBankOnce(sdk: BotSDK, rate: TickRateSource, safe: SafeTracker
         },
     });
     journalLeg('bank open', opened.result);
-    if (!('bank' in opened)) await withEpilogue(sdk, opened.result, safe, e => bankRun?.append(e), print);
+    if ('status' in opened) await withEpilogue(sdk, opened.result, safe, e => bankRun?.append(e), print);
     return opened;
 }
 

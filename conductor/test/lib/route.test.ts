@@ -798,6 +798,47 @@ describe('predicateReads', () => {
     });
 });
 
+const died = async () => ({ status: 'failed' as const, reason: 'bank open: died', result: {} as never });
+
+describe('a bank the open before the route could not reach', () => {
+    const legs: Leg[] = [
+        { name: 'mining', plan: 'p', until: level('Mining', 10) },
+        { name: 'ore', plan: 'p', until: v => (v.bank('Iron ore') ?? 0) >= 100 },
+    ];
+    const route = defineRoute({ name: 'r', legs });
+    const runs = { mining: { to: setLevel('Mining', 10) } };
+    const moved = (s: BotWorldState) =>
+        world(setLevel('Mining', 10)(s))
+            .player({ at: { x: 3000, z: 3000 } })
+            .build();
+
+    test('is read again before the leg that asks after it', async () => {
+        let opens = 0;
+        const openBank = async () => (opens++, { bank: new Map([['Iron ore', 100]]), result: {} as never });
+        const { deps, calls } = scripted(BASE.build(), { mining: { to: moved } }, { openBank, bankUnread: true });
+        const r = await runRoute(route, deps);
+        expect(opens).toBe(1);
+        expect(r.stop.kind).toBe('complete');
+        expect(calls).not.toContain('run ore');
+    });
+
+    test('is not tried again from the tile it was refused on; the leg runs with the bank unread', async () => {
+        let opens = 0;
+        const openBank = async () => (opens++, { unread: 'x', result: {} as never });
+        const { deps, calls } = scripted(BASE.build(), runs, { openBank, bankUnread: true });
+        await runRoute(route, deps);
+        expect(opens).toBe(0);
+        expect(calls).toContain('run ore');
+    });
+
+    test('any other failure of that open stops the route', async () => {
+        const { deps, calls } = scripted(BASE.build(), { mining: { to: moved } }, { openBank: died, bankUnread: true });
+        const r = await runRoute(route, deps);
+        expect(r.stop).toMatchObject({ kind: 'failed', leg: 'ore', reason: 'bank open: died' });
+        expect(calls).not.toContain('run ore');
+    });
+});
+
 describe('routeReadsBank', () => {
     test('true when a pending leg reads the bank, false when only met legs do', () => {
         const legs: Leg[] = [

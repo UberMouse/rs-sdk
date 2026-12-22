@@ -212,6 +212,16 @@ describe('bank: no area walks to the nearest bank', () => {
         expect(logged(r)[0]).toBe('no area given: walking to the nearest bank, Al Kharid (3269,3167)');
     });
 
+    test('with no area, a walk that fails ends no-bank', async () => {
+        const r = await simulate(bank, {
+            params: { deposit: [{ item: 'Logs' }] },
+            timeline: lumbridge.series(1),
+            pathfinder: fakePaths(() => ({ success: false, waypoints: [], error: 'blocked' })),
+        });
+        expect(r.result.code).toBe('no-bank');
+        expect(r.result.reason).toContain('no reachable bank');
+    });
+
     test('a bank already in view is used without walking', async () => {
         const r = await simulate(bank, {
             params: { deposit: [{ item: 'Logs' }] },
