@@ -938,6 +938,16 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             // The completion message ends the run `done`; `until` below is the backstop for a plan that started with it said.
             stopOnTaskComplete: true,
             ...prayerParams(s.attack, v),
+            ...(s.shoot && {
+                skill: 'Ranged' as const,
+                // No melee style on a bow, and what drops lies behind the fence.
+                thenSkills: [],
+                loot: [],
+                lootNear: [],
+                weapon: s.shoot.weapon,
+                ammo: s.shoot.ammo,
+                overFence: true,
+            }),
         };
     };
     phases.push(

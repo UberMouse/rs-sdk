@@ -47,12 +47,23 @@ export interface SlayerSpot {
     ladder?: Ladder;
     /** Items the way in uses up (a Rope for the Kalphite tunnel, the desert's Shantay pass): the restock at the spot's bank withdraws one of each. */
     carry?: string[];
+    /** The monster is shot over a fence (combat `overFence`): the spot is taken only with the bow and enough arrows held or banked (rules.ts `bestSpot`). */
+    shoot?: Shoot;
     /** A tile the bot goes to first, by `travel`, while `pending` holds: the combat walk knows no quest (`met`). */
     via?: Via;
     /** How far above the bot's combat level the monster may stand (the combat task's `maxLevelGap`). */
     gap?: number;
     /** An island the spot is on, reached by a boat the walker does not take: the plan sails in, fights and sails back to the bank. */
     isle?: Isle;
+}
+
+/** A bow fight: what is worn for it and the arrows a kill takes. */
+export interface Shoot {
+    weapon: string;
+    ammo: string;
+    /** The Ranged level the bow asks. */
+    level: number;
+    arrowsPerKill: number;
 }
 
 /** One boat leg: the sailor to talk to, and where the ship lands (its deck on floor 1, and the gangplank that leads off it). */
@@ -252,6 +263,15 @@ const karamjaVia = (x: number, z: number, radius: number): Via => ({
     level: 0,
     pending: v => KARAMJA.inside(v.x, v.z) && v.floor === 0 && !v.within({ x, z, radius, level: 0 }),
 });
+/** A tile near Ardougne, walked to first by `travel`, which casts the Ardougne or Camelot Teleport where that is shorter. */
+const ardougneVia = (x: number, z: number, radius: number): Via => ({
+    x,
+    z,
+    level: 0,
+    pending: v => !v.within({ x, z, radius, level: 0 }),
+});
+/** The bow of the shot spots, with the arrows worth losing in a pen: a level-3 monkey needs no better. */
+export const MAGIC_SHORTBOW: Shoot = { weapon: 'Magic shortbow', ammo: 'Iron arrow', level: 50, arrowsPerKill: 3 };
 const TOWER_GROUND_VIA: Via = {
     x: 3420,
     z: 3556,
@@ -992,6 +1012,20 @@ export const TURAEL_SPOTS: SlayerSpot[] = [
         food: EASY,
         respawn: 100,
         via: FALADOR_VIA,
+    },
+    // The Ardougne Zoo's pen (x 2599-2606, z 3275-3282): 15 monkeys against Karamja's three. Its railing (loc `railing`, blockrange=no) stops
+    // the bot and not an arrow, so they are shot from the path west of it; the arrows stay in the pen.
+    {
+        key: 'monkeys',
+        target: 'Monkey',
+        attack: 'none',
+        area: { x: 2598, z: 3280, radius: 9 },
+        bank: 'ardougne-south-bank',
+        minCombat: 30,
+        food: EASY,
+        shoot: MAGIC_SHORTBOW,
+        carry: [MAGIC_SHORTBOW.weapon, MAGIC_SHORTBOW.ammo],
+        via: ardougneVia(2598, 3280, 20),
     },
     // Karamja's monkeys (wiki/npcs/monkey.md): three spawns beside the volcano's road (x 2873-2877, z 3148-3154, and (2879,3161)), level 3,
     // roaming 11 tiles; reached from Musa Point on foot (the zoo pen of East Ardougne is fenced, and the jungle spawns east of the

@@ -232,7 +232,9 @@ const ALL_SPOTS = [
 ];
 const spotsOf = (plan: PlanDef) =>
     (plan === chaeldar ? chaeldarSpec : plan === turael ? turaelSpec : vannakaSpec).spots;
-const spotOfKey = (k: string) => ALL_SPOTS.find(sp => sp.key === k)!;
+const spotOfKey = (k: string) => ALL_SPOTS.find(sp => sp.key === k && !sp.shoot)!;
+/** The spot shot at over a fence. */
+const ZOO = ALL_SPOTS.find(sp => sp.key === 'monkeys' && sp.shoot)!;
 /** In Morytania (the Tower's first floor), with Priest in Peril done. */
 const TOWER = { at: [3422, 3564] as [number, number], level: 1, pip: true };
 
@@ -1951,8 +1953,8 @@ describe('the spot tables against the content', () => {
 
     test('one spot per task in the Slayer plans, banks and keys named', () => {
         const keys = ALL_SPOTS.map(s => s.key);
-        // Spiders twice: the deadly red ones for a combat level their neighbours leave alone, else the giant ones.
-        expect(keys.filter((k, i) => keys.indexOf(k) !== i)).toEqual(['spiders']);
+        // Spiders twice: the deadly red ones for a combat level their neighbours leave alone, else the giant ones. Monkeys: the zoo's with a bow, else Karamja's.
+        expect(keys.filter((k, i) => keys.indexOf(k) !== i).sort()).toEqual(['monkeys', 'spiders']);
         for (const s of [...VANNAKA_SPOTS, ...SPECTER_SPOTS, ...FREMENNIK_SPOTS])
             expect(TURAEL_KINDS).not.toContain(s.key);
     });
@@ -2096,7 +2098,9 @@ describe('banking is kept to what the fight needs', () => {
 describe('Karamja: monkeys and the lesser demons under the volcano (a boat from Port Sarim, no bank there)', () => {
     const PORT_SARIM: [number, number] = [3030, 3218];
     const MUSA: [number, number] = [2956, 3143];
-    const COINS60 = { coins: 60, combat: 120 };
+    /** No bow in the bank: the monkeys are Karamja's. */
+    const NO_BOW = { bankItems: { 'Magic shortbow': 0 } };
+    const COINS60 = { coins: 60, combat: 120, ...NO_BOW };
 
     test('every spot of the island is reached by the boat and its fare is carried: a pack short of both legs restocks coins first', () => {
         const v = view({ task: 'Monkeys', at: PORT_SARIM, coins: 30, combat: 120, bankFish: 40, bankCoins: 5000 });
@@ -2137,10 +2141,10 @@ describe('Karamja: monkeys and the lesser demons under the volcano (a boat from 
     });
 
     test('on Karamja the monkeys are walked to by a via, then fought as a sparse spot with their area', () => {
-        const far = view({ task: 'Monkeys', at: MUSA, level: 0, coins: 30, combat: 120 });
+        const far = view({ task: 'Monkeys', at: MUSA, level: 0, coins: 30, combat: 120, ...NO_BOW });
         expect(chosen(turael, far)).toBe('via');
         expect(paramsOf(turael, far)).toMatchObject({ to: { x: 2877, z: 3156 } });
-        const near = view({ task: 'Monkeys', at: [2878, 3157], coins: 30, combat: 120 });
+        const near = view({ task: 'Monkeys', at: [2878, 3157], coins: 30, combat: 120, ...NO_BOW });
         expect(chosen(turael, near)).toBe('fight-sparse');
         expect(paramsOf(turael, near)).toMatchObject({
             target: 'Monkey',
@@ -2447,6 +2451,68 @@ describe('the loot list of a kind (SLAYER_LOOT)', () => {
 });
 
 const slugs = (o: Opts = {}) => view({ task: 'Rockslugs', kills: 67, coins: 5000, combat: 126, ...o });
+
+const restockWithdraw = (o: Opts) =>
+    (phaseOf(chaeldar, 'restock').params as (v: PlanView) => { withdraw: Withdraw[] })(view(o)).withdraw;
+
+describe("monkeys over the zoo's fence", () => {
+    const BOW = {
+        task: 'Monkeys',
+        kills: 40,
+        combat: 126,
+        levels: { Attack: 99, Strength: 99, Defence: 99, Ranged: 99 },
+    };
+    const banked = { ...BOW, bankItems: { 'Magic shortbow': 1, 'Iron arrow': 380, Lobster: 100 } };
+    const IN_ARDOUGNE: [number, number] = [2653, 3283];
+
+    test('the bow and arrows held or banked choose the zoo; without them, or enough arrows, or the Ranged level, Karamja', () => {
+        const spot = (o: Opts) => bestSpot(TURAEL_SPOTS, view(o));
+        expect(spot(banked)).toBe(ZOO);
+        expect(spot({ ...BOW, pack: ['Magic shortbow', ['Iron arrow', 200]] })).toBe(ZOO);
+        const karamja = spotOfKey('monkeys');
+        expect(spot({ ...BOW, bankItems: { 'Magic shortbow': 0 } })).toBe(karamja);
+        // A bank not seen open yet may hold them.
+        expect(spot(BOW)).toBe(ZOO);
+        expect(spot({ ...banked, bankItems: { 'Magic shortbow': 1, 'Iron arrow': 50 } })).toBe(karamja);
+        expect(spot({ ...banked, bankItems: { 'Magic shortbow': 0, 'Iron arrow': 380 } })).toBe(karamja);
+        expect(spot({ ...banked, levels: { ...BOW.levels, Ranged: 49 } as Opts['levels'] })).toBe(karamja);
+        // At the pen the last arrows are shot before the task moves.
+        expect(spot({ ...BOW, at: [2598, 3280], pack: ['Magic shortbow', ['Iron arrow', 5]] })).toBe(ZOO);
+    });
+
+    test('the restock takes the bow and the arrows for the kills, only for this task', () => {
+        const got = restockWithdraw({ ...banked, at: IN_ARDOUGNE });
+        expect(got.find(w => w.item === 'Magic shortbow')).toMatchObject({ count: 1 });
+        expect(got.find(w => w.item === 'Iron arrow')).toMatchObject({ count: 40 * ZOO.shoot!.arrowsPerKill });
+        expect(
+            restockWithdraw({ ...banked, task: 'Fire Giants', at: IN_ARDOUGNE }).some(w => w.item === 'Magic shortbow'),
+        ).toBe(false);
+    });
+
+    test('at the pen the bow is shot over the fence', () => {
+        const v = view({ ...BOW, at: [2598, 3280], pack: ['Magic shortbow', ['Iron arrow', 160]], fish: 10 });
+        expect(paramsOf(chaeldar, v)).toMatchObject({
+            target: 'Monkey',
+            skill: 'Ranged',
+            weapon: 'Magic shortbow',
+            ammo: 'Iron arrow',
+            overFence: true,
+            thenSkills: [],
+            loot: [],
+            lootNear: [],
+        });
+    });
+
+    test('the kit goes back on after it: the longsword, then the shield the bow held off', () => {
+        const v = view({
+            task: 'Hill Giants',
+            levels: { Attack: 99, Defence: 99 },
+            worn: ['Magic shortbow'],
+            pack: ['Dragon longsword', 'Rune kiteshield'],
+        });
+        expect(slayerRegear(v)).toEqual(['^Dragon (longsword)$', '^Rune (kiteshield|sq shield)$']);
+    });
+});
 
 describe('the slow-task skip (lib/slayer/yield.ts)', () => {
     test('the verdict of the measured kinds: rockslugs of a long task are under the floor, the fast kinds never', () => {

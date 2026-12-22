@@ -51,6 +51,8 @@ import {
     type Leg,
     MAINLAND_ALTARS,
     SLAYER_GEAR,
+    MAGIC_SHORTBOW,
+    type Shoot,
     type SlayerSpot,
     TURAEL_KINDS,
     UNFIGHTABLE_KINDS,
@@ -183,6 +185,8 @@ export const GEM_ITEM = 'Enchanted gem';
 export const GEM_MAX_PRICE = 25;
 export const DRAMEN_STAFF = 'Dramen staff';
 const STAFF_GEAR: Gear = { item: DRAMEN_STAFF, cost: 0, slot: 'weapon' };
+/** The bow of a shot spot, as the gear that takes the place of the kit's weapon and shield (nothing buys it). */
+const BOW_GEAR: Gear = { item: MAGIC_SHORTBOW.weapon, cost: 0, slot: 'weapon', twoHanded: true };
 /** Outside the shed door of Lumbridge Swamp (3202,3169): where the way out of Zanaris comes out. */
 export const ZANARIS_EXIT = { x: 3202, z: 3173 };
 /** Phase names the rules read back through `v.last` and `v.runs`. */
@@ -471,11 +475,13 @@ const keyBanked = (s: SlayerSpot, v: PlanView) =>
     !v.lastDone(RESTOCK_PHASE, ...KEY_ERRAND_PHASES);
 /** Inside the spot's dungeon, or past the gate that took the pass, the way in has been paid for: what it used up is not needed. */
 const carryUsed = (s: SlayerSpot, v: PlanView, item: string) =>
-    s.ladder !== undefined &&
-    (insideLadder(s.ladder, v) ||
-        (s.ladder.pastGate?.(v.x, v.z) === true && s.ladder.gateItems?.includes(item) === true) ||
-        // The rope just used on the entrance: the climb that follows needs none.
-        (item === s.ladder.down?.rope && v.lastDone('rope')));
+    // Worn for the fight (a bow, its arrows), not used up.
+    worn(v, item) ||
+    (s.ladder !== undefined &&
+        (insideLadder(s.ladder, v) ||
+            (s.ladder.pastGate?.(v.x, v.z) === true && s.ladder.gateItems?.includes(item) === true) ||
+            // The rope just used on the entrance: the climb that follows needs none.
+            (item === s.ladder.down?.rope && v.lastDone('rope'))));
 const onIsle = (isle: Isle, v: PlanView) => isle.inside(v.x, v.z);
 /** Coins both boat legs of an island cost: there and back. */
 const roundTripFare = (isle: Isle) => isle.fare * 2;
@@ -553,7 +559,7 @@ const staffWieldable = (v: PlanView) => {
         occupant === undefined ||
         MAGE_STAFF.test(occupant.name) ||
         kitNames('weapon').some(n => exactName(n).test(occupant.name)) ||
-        [...SLAYER_GEAR, STAFF_GEAR].some(g => g.slot === 'weapon' && exactName(g.item).test(occupant.name))
+        [...SLAYER_GEAR, STAFF_GEAR, BOW_GEAR].some(g => g.slot === 'weapon' && exactName(g.item).test(occupant.name))
     );
 };
 
@@ -565,9 +571,25 @@ export const onMe = (v: PlanView, name: string, reach: number, flagged = false) 
     v.attackedBy(name) > 0 || ((!flagged || inCombat(v)) && v.npcs(name, reach) > 0);
 /** The spot's monster is on the bot (beside it, or attacking it). */
 const besideOrAttacking = (s: SlayerSpot, v: PlanView) => onMe(v, s.target, 3);
-/** The task's spot: of several for one kind, the first the bot's combat level allows (listed best first), else the first. */
+/** The arrows a restock takes for a shot spot's task. */
+const arrowsFor = (shoot: Shoot, v: PlanView) => shoot.arrowsPerKill * (v.slayer?.left ?? 0);
+/**
+ * The bow and the arrows for the kills left are the bot's (worn, held, or banked; a bank not seen
+ * open yet may hold them, and one look settles it). At the spot any arrow will do: the
+ * task is not moved elsewhere for the last few.
+ */
+const canShoot = (s: SlayerSpot, shoot: Shoot, v: PlanView) => {
+    const wornCount = v.state.equipment.find(i => exactName(shoot.ammo).test(i.name))?.count ?? 0;
+    const here = v.inv(shoot.ammo) + wornCount;
+    return (
+        v.level('Ranged') >= shoot.level &&
+        (held(v, shoot.weapon) || (v.bank(shoot.weapon) ?? 1) > 0) &&
+        (v.within(s.area) ? here > 0 : here + (v.bank(shoot.ammo) ?? Infinity) >= arrowsFor(shoot, v))
+    );
+};
+/** The task's spot: of several for one kind, the first the bot's combat level (and bow) allows (listed best first), else the first that needs no bow. */
 export const bestSpot = (spots: readonly SlayerSpot[], v: PlanView): SlayerSpot | undefined => {
-    const own = spots.filter(s => s.key === v.slayer?.key);
+    const own = spots.filter(s => s.key === v.slayer?.key && (!s.shoot || canShoot(s, s.shoot, v)));
     return own.find(s => v.combatLevel >= s.minCombat) ?? own[0];
 };
 /** The food figures of a flicked fight at the spot on the tick length seen so far, or none: the full amount. */
@@ -994,7 +1016,10 @@ export function slayerRules(spec: SlayerPlanSpec) {
         return s !== undefined && ready(s, v) && carryDue(s, v);
     };
     /** The items the way into a spot banked at `id` uses up, one of each. */
-    const carryAt = (id: BankId) => [...new Set(spec.spots.filter(s => s.bank === id).flatMap(s => s.carry ?? []))];
+    const carryAt = (id: BankId, v: PlanView) => [
+        // A bow only for its own task: the other spots banked there want the slots for fish.
+        ...new Set(spec.spots.filter(s => s.bank === id && (!s.shoot || s === spotOf(v))).flatMap(s => s.carry ?? [])),
+    ];
     /**
      * The fish and the potions of each boost a restock at `id` takes up to, and the top-up's reach. Main's `takeAt`, except where the teleport runes are in play
      * (held, or the bank holds one the pack lacks): they take slots before the fish do, and RESERVED_SLOTS stay free for the gem and
@@ -1002,7 +1027,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
      */
     const fishRoom = (v: PlanView, id: BankId): { fish: number; potions: number } => {
         const wanted = takeAt(id);
-        const carry = carryAt(id);
+        const carry = carryAt(id, v);
         // The Dusty key the restock withdraws takes a slot too: whenever this bank serves a key spot, the pack lacks the key and the bank holds one.
         const keySlot = spec.spots.some(s => s.bank === id && keyInBank(s, v)) ? 1 : 0;
         const antidoteSlot = antidoteWanted(v) && antidoteBanked(v) ? 1 : 0;
@@ -1037,7 +1062,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
     /** The restock's bank params: up to the bank's `take` fish in all, the kinds in preference order, and one of each item the way into a spot banked there uses up. */
     const restockParams = (v: PlanView) => {
         const id = bankNow(v);
-        const carry = carryAt(id);
+        const carry = carryAt(id, v);
         const { fish: full, potions } = fishRoom(v, id);
         const take = restockTake(v, id, full);
         const here = spec.spots.filter(s => s.bank === id);
@@ -1070,7 +1095,11 @@ export function slayerRules(spec: SlayerPlanSpec) {
                 ...(bootsWearable(v)
                     ? [{ item: CLIMBING_BOOTS, count: 1, upTo: true, fillTo: { items: [CLIMBING_BOOTS], count: 1 } }]
                     : []),
-                ...carry.map(item => ({ item, count: 1, upTo: true, fillTo: { items: [item], count: 1 } })),
+                ...carry.map(item => {
+                    const shoot = spotOf(v)?.shoot;
+                    const count = shoot?.ammo === item ? arrowsFor(shoot, v) : 1;
+                    return { item, count, upTo: true, fillTo: { items: [item], count } };
+                }),
                 // The Dusty key a bank holds (the bank task skips it when it has none), kept in the pack by KEEP.
                 ...(here.some(s => s.item === DUSTY_KEY)
                     ? [{ item: DUSTY_KEY, count: 1, upTo: true, fillTo: { items: [DUSTY_KEY], count: 1 } }]
@@ -1111,9 +1140,11 @@ export function slayerRules(spec: SlayerPlanSpec) {
     /** The pieces to put on now: for each slot the Slayer gear (or the staff) left free, the best metal in the pack the bot can wield. */
     const regear = (v: PlanView): string[] => {
         const staff = spec.master === 'Chaeldar' ? [STAFF_GEAR] : [];
-        const slayerGear = [...SLAYER_GEAR, ...staff];
-        const used = new Set([...spec.spots.flatMap(s => (s.gear ?? []).map(g => g.item)), ...staff.map(g => g.item)]);
-        const needed = spotOf(v)?.gear ?? [];
+        const slayerGear = [...SLAYER_GEAR, BOW_GEAR, ...staff];
+        const gearOf = (s: SlayerSpot) => [...(s.gear ?? []), ...(s.shoot ? [BOW_GEAR] : [])];
+        const used = new Set([...spec.spots.flatMap(gearOf), ...staff].map(g => g.item));
+        const task = spotOf(v);
+        const needed = task ? gearOf(task) : [];
         return KIT_SLOTS.flatMap(slot => {
             // A two-handed piece of Slayer gear takes the shield slot too.
             const gear = slayerGear.filter(g => g.slot === slot || (slot === 'shield' && g.twoHanded === true));

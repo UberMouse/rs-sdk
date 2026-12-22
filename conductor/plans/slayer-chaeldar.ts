@@ -16,8 +16,8 @@
 // Fought (Chaeldar's list): hellhounds and baby blue dragons (Taverley, Dusty key), basilisks, cockatrice, pyrefiends, jellies,
 // turoth, kurask, rockslugs and cave crawlers (Fremennik Slayer Dungeon, with the Slayer gear they need), black demons (Taverley,
 // Dusty key), lesser demons (under Karamja's volcano: the Port Sarim boat, 30 coins each way, no bank there, see below), and with Priest in Peril done the Slayer Tower: bloodveld, infernal mages, aberrant specters, banshees, crawling
-// hands (ground floor). Fought (Turael's list, after a reroll): goblins, cows, birds, scorpions, dwarves, zombies, skeletons, rats,
-// spiders, bats, ghosts, bears, wolves, werewolves, monkeys (Karamja). Kalphite (Turael's own kind, which he cannot take back) is fought in the Kalphite Lair
+// hands (ground and first floor). Fought (Turael's list, after a reroll): goblins, cows, birds, scorpions, dwarves, zombies, skeletons, rats,
+// spiders, bats, ghosts, bears, wolves, werewolves, monkeys (shot over the Ardougne Zoo's fence, or on Karamja without the bow). Kalphite (Turael's own kind, which he cannot take back) is fought in the Kalphite Lair
 // (combat 100+): a Rope on the tunnel entrance and a Shantay pass for the desert gate are withdrawn at the Al Kharid bank, one of each a
 // trip, and used up on the way in; with neither in the pack or the bank the plan ends `plan requires ...` on that task. Trolls (combat 110+)
 // are fought on Death Plateau's south-east corner, outside the Thrower Trolls' range (the walk in crosses it), restocking at Catherby. Fire giants (combat
