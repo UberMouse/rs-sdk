@@ -6,7 +6,15 @@
 // 3 ticks (adamant 4), and the pack holds only the talisman and the three rune stacks, so 24 essence.
 import { definePlan, levelAtLeast, phase, type PlanView } from '@conductor/lib/plan';
 import { exactName } from '@conductor/lib/items';
-import { LOOP_ALTARS, onEntrana, TRIP_RUNES, VARROCK_STOP } from '@conductor/lib/runecraft-loop';
+import {
+    LOOP_ALTARS,
+    onEntrana,
+    onWay,
+    OUT_SPELL,
+    SHIP_WAY,
+    TRIP_RUNES,
+    VARROCK_STOP,
+} from '@conductor/lib/runecraft-loop';
 import { inEssenceMine, inTempleSquare } from '@conductor/lib/runecraft';
 import { place } from '@conductor/lib/places';
 import { MAX_XP } from '@conductor/lib/xp';
@@ -51,6 +59,18 @@ const onLawTrip = (v: PlanView) =>
 const onBodyTrip = (v: PlanView) =>
     v.inv(BODY) > 0 &&
     (v.inv(ESSENCE) > 0 || inEssenceMine(v.state) || inTempleSquare(v.state, LOOP_ALTARS.body.square));
+/**
+ * Law trip essence held away from the ship's way, which only a restart that walked to a bank does, without the cast back to
+ * it: the trip carries one Water rune, for the cast out of the mine.
+ */
+const castSpent = (v: PlanView) =>
+    onLawTrip(v) &&
+    v.inv(ESSENCE) > 0 &&
+    !inEssenceMine(v.state) &&
+    !inTempleSquare(v.state, LOOP_ALTARS.law.square) &&
+    !onEntrana({ x: v.x, z: v.z }) &&
+    !onWay({ x: v.x, z: v.z }, SHIP_WAY) &&
+    OUT_SPELL.runes.some(r => v.inv(r.name) < r.count);
 /** The Laws owned are short of the body trips left. They are made to LAW_MARGIN over, which the held Body talisman then remembers. */
 const lawsShort = (v: PlanView) => owned(v, LAW) < lawsForBody(v) + (v.inv(BODY) > 0 ? 0 : LAW_MARGIN);
 /** What a law trip needs from the pack and the bank, a bank not seen yet counting as empty. */
@@ -116,6 +136,17 @@ export default definePlan({
                 name: 'law-kit',
                 when: v => lawNext(v) && !onLawTrip(v) && !nearVarrock(v) && lawKit.some(r => v.inv(r.name) < r.count),
             },
+        ),
+        phase(
+            bank,
+            v => ({
+                // the talisman and the Fire rune too, which leaves the runes a slot: the ship's own bank stop hands them out
+                depositAllExcept: [ESSENCE, ...OUT_SPELL.runes.map(r => r.name)],
+                withdraw: OUT_SPELL.runes
+                    .filter(r => v.inv(r.name) < r.count)
+                    .map(r => ({ item: r.name, count: r.count - v.inv(r.name) })),
+            }),
+            { name: 'law-cast', when: castSpent },
         ),
         phase(
             runecraftLoop,

@@ -15,7 +15,9 @@ import {
     FALADOR_STOP,
     LOOP_ALTAR_NAMES,
     LOOP_ALTARS,
+    onWay,
     OUT_SPELL,
+    SHIP_WAY,
     tilesToRock,
     TO_MONKS,
     TRIP_RUNES,
@@ -49,8 +51,6 @@ const CRAFT = /^craft-?rune$/i;
 /** The rock's Mine (rocks.loc `op1=Mine`), sent by index: the rock is often out of the published view. */
 const MINE_OPTION = 1;
 
-/** The surface within this many tiles of a way's hops is on the way; further off the bot teleports to its start. */
-const ON_WAY_TILES = 14;
 /** Ticks the server's scripts take after the bot reaches what it clicked: the wizard's p_delay(4), the ruins' p_delay(1). */
 const EFFECT_TICKS = 12;
 /** Running time to ruins at the far side of the loaded scene. */
@@ -140,8 +140,6 @@ const inTemple = (ctx: Ctx, s: BotWorldState) => inTempleSquare(s, altarOf(ctx).
 const underground = (ctx: Ctx, s: BotWorldState) => inEssenceMine(s) || inTemple(ctx, s);
 const held = (s: BotWorldState, name: string): InventoryItem | undefined =>
     s.inventory.find(i => exactName(name).test(i.name));
-const onWay = (s: BotWorldState, tiles: readonly { x: number; z: number }[]) =>
-    tiles.some(t => chebyshev(posOf(s), t) <= ON_WAY_TILES);
 
 /** What the pack lacks for one trip's two casts. */
 const tripRunes = (ctx: Ctx, s: BotWorldState): string[] =>
@@ -154,9 +152,8 @@ const wayToWizard = (ctx: Ctx) => {
 /** On a law trip, between the wizard and the ship or back, where its two bank stops are. */
 const surfaceLeg = (ctx: Ctx, s: BotWorldState, laden: boolean) =>
     isLaw(ctx) && !underground(ctx, s) && !byEntrana(s) && essence(s) > 0 === laden;
-const toShip = (ctx: Ctx, s: BotWorldState) =>
-    surfaceLeg(ctx, s, true) && onWay(s, [OUT_SPELL.dest, ...FALADOR_STOP.hops, ...TO_MONKS]);
-const toWizard = (ctx: Ctx, s: BotWorldState) => surfaceLeg(ctx, s, false) && onWay(s, wayToWizard(ctx));
+const toShip = (ctx: Ctx, s: BotWorldState) => surfaceLeg(ctx, s, true) && onWay(posOf(s), SHIP_WAY);
+const toWizard = (ctx: Ctx, s: BotWorldState) => surfaceLeg(ctx, s, false) && onWay(posOf(s), wayToWizard(ctx));
 
 function* cast(ctx: Ctx, spell: TeleportSpell): Op<Outcome> {
     const missing = missingRunes(ctx.state(), spell);
@@ -431,7 +428,9 @@ export default defineTask({
             when: ctx => essence(ctx.state()) > 0,
             *run(ctx) {
                 const a = altarOf(ctx);
-                const there = isLaw(ctx) ? byEntrana(ctx.state()) : onWay(ctx.state(), [OUT_SPELL.dest, ...a.hops]);
+                const there = isLaw(ctx)
+                    ? byEntrana(ctx.state())
+                    : onWay(posOf(ctx.state()), [OUT_SPELL.dest, ...a.hops]);
                 if (!there) return yield* cast(ctx, OUT_SPELL);
                 // The client walks to a loc anywhere in its scene, so the talisman is used as soon as the ruins are loaded.
                 const way = yield* runWay(ctx, a.hops, st => inScene(st, a.ruins), `the ${ctx.params.altar} ruins`);
@@ -495,7 +494,7 @@ export default defineTask({
                 if (crafted && !isTeleportRune(crafted.name))
                     yield* send({ type: 'dropItem', slot: crafted.slot, reason: `drop ${crafted.name}` });
                 const { back, wizard } = altarOf(ctx);
-                if (!onWay(ctx.state(), wayToWizard(ctx))) return yield* cast(ctx, back);
+                if (!onWay(posOf(ctx.state()), wayToWizard(ctx))) return yield* cast(ctx, back);
                 const way = yield* runWay(ctx, wizard.hops, s => !!wizardIn(ctx, s), wizard.label);
                 if (!way.ok) return way.outcome;
                 return yield* askWizard(ctx);
