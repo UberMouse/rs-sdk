@@ -14,7 +14,7 @@
     "lint": "oxlint --deny-warnings conductor wiki/world",
     "fmt": "oxfmt '{conductor,wiki/world}/**/*.ts'",
     "fmt:check": "oxfmt --check '{conductor,wiki/world}/**/*.ts'",
-    "verify:conductor": "bun run fmt:check && bun run lint && bun conductor/tools/typecheck.ts && bun wiki/world/check-cached.ts",
+    "verify:conductor": "bun run fmt:check && bun run lint && bun conductor/tools/verify.ts",
     "world": "bun wiki/world/build.ts",
     "prepare": "git config core.hooksPath .githooks"
   },

@@ -78,6 +78,7 @@ describe('cachedCheck', () => {
     let lines: string[] = [];
     const run = (over: Partial<CheckRun> = {}) =>
         cachedCheck({
+            name: 'a check',
             key: () => state,
             check: () => (ran++, code),
             cache,
@@ -119,6 +120,12 @@ describe('cachedCheck', () => {
         run({ full: true });
         run();
         expect(ran).toBe(3);
+    });
+
+    test('records nothing the check says it cannot', () => {
+        run({ unrecordable: () => 'it read elsewhere' });
+        run();
+        expect(ran).toBe(2);
     });
 
     test('records nothing when the inputs changed during the check', () => {

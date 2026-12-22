@@ -92,21 +92,30 @@ export function importedFiles(root: string, entry = 'wiki/world/build.ts'): stri
 }
 
 /** Every file under `path` (itself, when it is a file); nothing when it does not exist. */
-function filesUnder(root: string, path: string): string[] {
+function filesUnder(root: string, path: string, skip: ReadonlySet<string>): string[] {
+    if (skip.has(path)) return [];
     const at = join(root, path);
     if (!existsSync(at)) return [];
     if (!lstatSync(at).isDirectory()) return [path];
     return readdirSync(at, { withFileTypes: true }).flatMap(e => {
         if (e.name === 'node_modules') return [];
-        return e.isDirectory() ? filesUnder(root, `${path}/${e.name}`) : [`${path}/${e.name}`];
+        return e.isDirectory() ? filesUnder(root, `${path}/${e.name}`, skip) : [`${path}/${e.name}`];
     });
 }
 
-/** The hash of `paths` (repo-relative; folders whole) and `extra`: names and bytes, so a move counts too. */
-export function stateKey(root: string, paths: readonly string[], extra: readonly string[]): string {
+/**
+ * The hash of `paths` (repo-relative; folders whole, less the folders in `skip`) and `extra`: names and
+ * bytes, so a move counts too.
+ */
+export function stateKey(
+    root: string,
+    paths: readonly string[],
+    extra: readonly string[],
+    skip: ReadonlySet<string> = new Set(),
+): string {
     const hash = createHash('sha256');
     for (const value of extra) hash.update(`${value}\0`);
-    const files = [...new Set(paths.flatMap(p => filesUnder(root, p)))].sort(cmp);
+    const files = [...new Set(paths.flatMap(p => filesUnder(root, p, skip)))].sort(cmp);
     for (const file of files) {
         const at = join(root, file);
         // The check reads through a link, and what is behind it is not hashed: no key, so it runs in full.
@@ -126,6 +135,10 @@ function currentKey(): string {
 }
 
 export interface CheckRun {
+    /** What the log lines call it. */
+    name: string;
+    /** Why a pass just run must not be recorded (it read what the key does not cover), if so. */
+    unrecordable?(): string | undefined;
     /** The hash of the state on disk now; it throws when it cannot be told. */
     key(): string;
     /** Runs the full check; its exit code. */
@@ -136,18 +149,16 @@ export interface CheckRun {
 }
 
 /** Skips the check when this state has passed before, else runs it and records a pass; the exit code. */
-export function cachedCheck({ key, check, cache, full, log }: CheckRun): number {
+export function cachedCheck({ name, key, check, unrecordable, cache, full, log }: CheckRun): number {
     let before: string | null = null;
     try {
         before = key();
     } catch (error) {
-        log(`world check: running in full, its inputs could not be hashed (${String(error)})`);
+        log(`${name}: running in full, its inputs could not be hashed (${String(error)})`);
     }
     if (before && !full && existsSync(join(cache, before))) {
         const passed = readFileSync(join(cache, before), 'utf8').trim();
-        log(
-            `world check: SKIPPED, these inputs and generated pages (${before.slice(0, 12)}) already passed ${passed}; --full runs it`,
-        );
+        log(`${name}: SKIPPED, these exact inputs (${before.slice(0, 12)}) already passed ${passed}; --full runs it`);
         return 0;
     }
     const code = check();
@@ -156,19 +167,26 @@ export function cachedCheck({ key, check, cache, full, log }: CheckRun): number 
     if (code !== 0 || !before) return code;
     try {
         // Files edited while it ran were maybe not what it checked: record nothing then.
-        if (key() !== before) log('world check: passed, not recorded: its inputs changed while it ran');
+        const reason = key() !== before ? 'its inputs changed while it ran' : unrecordable?.();
+        if (reason) log(`${name}: passed, not recorded: ${reason}`);
         else {
             mkdirSync(cache, { recursive: true });
             writeFileSync(join(cache, before), `${new Date().toISOString()} in ${ROOT}\n`);
         }
     } catch (error) {
-        log(`world check: passed, not recorded (${String(error)})`);
+        log(`${name}: passed, not recorded (${String(error)})`);
     }
     return code;
 }
 
-if (import.meta.main) {
-    process.exitCode = cachedCheck({
+/** The folder of one check's passes, shared by every worktree. */
+export const passCache = (check: string): string =>
+    join(process.env.XDG_CACHE_HOME || join(homedir(), '.cache'), 'rs-sdk', check);
+
+/** `bun wiki/world/build.ts --check`, or its skip; the exit code. */
+export function worldCheck(full: boolean): number {
+    return cachedCheck({
+        name: 'world check',
         key: currentKey,
         check: () => {
             const run = Bun.spawnSync([process.execPath, join(ROOT, 'wiki/world/build.ts'), '--check'], {
@@ -177,10 +195,13 @@ if (import.meta.main) {
                 stderr: 'inherit',
             });
             // A check killed by a signal has no exit code: that is a failure.
+            if (run.signalCode) console.log(`world check: killed by ${run.signalCode} (low memory?), run it again`);
             return run.signalCode ? 1 : run.exitCode;
         },
-        cache: join(process.env.XDG_CACHE_HOME || join(homedir(), '.cache'), 'rs-sdk', 'world-check'),
-        full: process.argv.includes('--full') || process.env.WORLD_CHECK_FULL === '1',
+        cache: passCache('world-check'),
+        full: full || process.env.WORLD_CHECK_FULL === '1',
         log: line => console.log(line),
     });
 }
+
+if (import.meta.main) process.exitCode = worldCheck(process.argv.includes('--full'));

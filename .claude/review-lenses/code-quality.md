@@ -5,7 +5,7 @@ belongs to the other lenses; this one judges the code as code.
 
 ## Criteria
 
-- **Q1 Types.** `bun run verify:conductor` (which runs `tsc --noEmit -p conductor`) is clean. No `any`, `as`, or `!`
+- **Q1 Types.** `bun run verify:conductor` (which type-checks `tsconfig.verify.json`, conductor/ included) is clean. No `any`, `as`, or `!`
   hiding a value that can be absent or the wrong shape at runtime (SDK state fields marked
   optional, `find` results). `ctx.memory` is typed by the task's `memory` factory and read without
   a cast or a narrowing of `unknown`. Params types come from the zod schema
