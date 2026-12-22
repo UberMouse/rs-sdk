@@ -457,6 +457,20 @@ export function decodeSave(bytes: Uint8Array): SaveSummary {
     };
 }
 
+/** The playtime stored in a save (ticks: the order saves were played in, whatever the clock said) and each skill's XP. */
+export function saveProgress(bytes: Uint8Array): { playtime: number; xp: Record<string, number> } {
+    verifySave(bytes);
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    // Magic, version and position, then appearance and energy, whose last four bytes are the playtime.
+    const stats = 4 + 5 + APPEARANCE_AND_ENERGY_BYTES;
+    const xp: Record<string, number> = {};
+    STATS.forEach((skill, i) => {
+        // Five bytes a stat: XP in tenths, then the current level.
+        if (skill) xp[skill] = view.getInt32(stats + i * 5) / 10;
+    });
+    return { playtime: view.getInt32(stats - 4), xp };
+}
+
 // ---- library ----
 
 const ItemSchema = z.object({ id: z.number(), name: z.string(), count: z.number() });

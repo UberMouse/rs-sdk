@@ -8,6 +8,7 @@ import {
     ironmanLoss,
     ironmanReasonName,
     LIBRARY_DIR,
+    saveProgress,
     unstackableStacks,
     verifySave,
 } from '../../../tools/lib/saves';
@@ -183,6 +184,12 @@ describe('saves in the engine format', () => {
             expect(summary.bank.map(i => [i.id, i.count])).toEqual([[995, 254]]);
         });
     }
+
+    test('the playtime and each skill XP read back, XP in whole points', () => {
+        const progress = saveProgress(engineSave(10, content));
+        expect(progress.playtime).toBe(123456);
+        expect(progress.xp).toMatchObject({ Hitpoints: 980, Woodcutting: 7345, Slayer: 7345, Runecraft: 0 });
+    });
 
     test('the CRC covers the level playtimes of a version 9 save', () => {
         const bytes = engineSave(9, content);

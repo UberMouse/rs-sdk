@@ -47,6 +47,8 @@ export interface ObjInfo {
     name: string;
     category?: string;
     stackable: boolean;
+    /** Its base value in coins (shops price from it); 1 when the config names none. */
+    cost: number;
 }
 
 let objs: Map<string, ObjInfo> | undefined;
@@ -61,6 +63,7 @@ export function objInfo(obj: string): ObjInfo | undefined {
                 name: c.name?.[0] ?? name,
                 ...(category && { category }),
                 stackable: c.stackable?.[0] === 'yes',
+                cost: Number(c.cost?.[0] ?? 1),
             });
         }
     }
