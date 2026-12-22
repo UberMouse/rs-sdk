@@ -14,7 +14,6 @@ import { expect, test } from 'bun:test';
 const LOST = 'lost';
 const UNSETTLED = 'unsettled';
 const WITHOUT_JOURNAL: Record<string, string> = {
-    'death-plateau': 'no journal read yet',
     'elemental-workshop':
         "the machines say again how they stand when they are used; no journal tells the puzzle's state",
     'jungle-potion': 'Trufitus gives the clue again (`clue`)',

@@ -29,6 +29,7 @@ import {
     questSteps,
     ran,
     stack,
+    readJournal,
     said,
     started,
     talk,
@@ -37,6 +38,7 @@ import {
     use,
     who,
     within,
+    written,
 } from '@conductor/plans/lib/quest-steps';
 import { HUT_WAY, SECRET_PATH } from '@conductor/plans/lib/secret-path';
 import bank from '@conductor/tasks/bank';
@@ -59,28 +61,52 @@ const hut = inBox(2815, 2822, 3552, 3559, 0);
 const cave = all(posX.lt(2400), posZ.gt(4000));
 const northSide = any(inBox(-Infinity, 2822, 3563, 3612, 0), inBox(2812, 2872, 3585, 3612, 0));
 
-// --- what is behind: held items, the dialog and message markers (stages only go up) ---
+// --- what is behind: held items, the dialog and message markers, and the quest journal, which outlives a restart
+//     (stages only go up) ---
+const says = (re: RegExp) => written(ID, re);
 const noItem = (...names: string[]) => total(...names.map(n => inv(n))).none;
 const toCombination = any('Iou', 'Combination');
 // The early talks chain: each marker implies the earlier ones, so one that slid out of the ~20-page dialog history is
 // still known. The ale is handed over in the first game's conversation; later games follow a lost bet.
 /** The coins after the ale: the 5000 of the start save less its 2 gp. */
 const START_COINS = 4998;
-const aleGiven = any('Asgarnian ale', toCombination, said(/hit the spot/i), coins.lt(START_COINS));
-const eohricAgain = any(said(/open up after a drink|got in trouble a few times/i), aleGiven);
-const haroldAsked = any(said(/don't want to talk about it/i), eohricAgain);
-const eohricAsked = any(said(/Harold is staying at the/i), haroldAsked);
+const aleGiven = any(
+    'Asgarnian ale',
+    toCombination,
+    said(/hit the spot/i),
+    says(/bought the guard a drink/),
+    coins.lt(START_COINS),
+);
+const eohricAgain = any(
+    said(/open up after a drink|got in trouble a few times/i),
+    says(/buy the guard a drink/),
+    aleGiven,
+);
+const haroldAsked = any(said(/don't want to talk about it/i), says(/wouldn't talk to me/), eohricAgain);
+const eohricAsked = any(said(/Harold is staying at the/i), says(/Eohric said that/), haroldAsked);
 const gambling = all(eohricAgain, not(toCombination));
-const unlocked = said(/equipment room door has unlocked/i);
+const unlocked = any(said(/equipment room door has unlocked/i), says(/unlocked the door/));
 const sabaDone = any(
     said(/Where does this Sherpa live|it can't be far as he used/i),
+    says(/there is a sherpa living|found the sherpa's house/),
     'Climbing boots',
     'Spiked boots',
     'Certificate',
     'Secret way map',
 );
-const smithyDeal = any(said(/on one condition|have a deal/i), 'Certificate', 'Spiked boots', 'Secret way map');
-const scouted = said(/no trolls on the secret path|trolls haven't found the path/i);
+const smithyDeal = any(
+    said(/on one condition|have a deal/i),
+    says(/Dunstan will help me|given Dunstan the certificate/),
+    'Certificate',
+    'Spiked boots',
+    'Secret way map',
+);
+/** Dunstan has the certificate; the boots are still his to spike. */
+const certGiven = says(/given Dunstan the certificate/);
+const scouted = any(
+    said(/no trolls on the secret path|trolls haven't found the path/i),
+    says(/I have found another way up/),
+);
 
 const askTenzing = all(
     on,
@@ -88,7 +114,14 @@ const askTenzing = all(
     noItem('Climbing boots', 'Spiked boots', 'Certificate', 'Secret way map'),
     not(smithyDeal),
 );
-const payTenzing = all(on, 'Spiked boots', inv('Bread').ge(10), inv('Trout').ge(10), '!Secret way map', not(scouted));
+/** Tenzing has the three; he gives the map in the same talk, so only one cut short in between leaves it to ask for. */
+const paid = says(/gave Tenzing the ten loaves/);
+const payTenzing = all(
+    on,
+    any(all('Spiked boots', inv('Bread').ge(10), inv('Trout').ge(10)), paid),
+    '!Secret way map',
+    not(scouted),
+);
 
 const MISSILES = 'Protect from Missiles';
 const missiles = (v: PlanView) => prayerActive(v.state, prayerIndex(MISSILES) ?? -1);
@@ -167,6 +200,7 @@ export default questSteps(ID, {
     bankNeeds: [{ item: 'Coins', count: 5000 }],
     needsUnless: v => v.quest(ID) !== 'none',
     steps: [
+        readJournal(ID, 'start'),
         // The dice game's stake, the trout Tenzing takes and the iron bar Dunstan spikes the boots with, from the bank before the
         // quest starts (they are used up on the way, so a resumed run must not fetch them again).
         task(
@@ -249,7 +283,7 @@ export default questSteps(ID, {
             'Baker',
             { x: 2656, z: 3314 },
             [{ item: 'Bread', count: 10 }],
-            ['Combination', inv('Bread').lt(10), '!Secret way map', not(scouted), coins.ge(120)],
+            ['Combination', inv('Bread').lt(10), '!Secret way map', not(paid), not(scouted), coins.ge(120)],
         ),
 
         // --- the end ---
@@ -309,8 +343,15 @@ export default questSteps(ID, {
         op('hut-door', 'Door', 'Open', [2824, 3555, 1], [any(askTenzing, payTenzing), not(hut), not(cave)], {
             on: [2822, 3555],
         }),
-        talk('dunstan-spikes', DUNSTAN, [on, 'Certificate', 'Climbing boots']),
-        talk('denulth-cert', DENULTH, [on, smithyDeal, '!Certificate', 'Climbing boots', '!Spiked boots']),
+        talk('dunstan-spikes', DUNSTAN, [on, any('Certificate', certGiven), 'Climbing boots']),
+        talk('denulth-cert', DENULTH, [
+            on,
+            smithyDeal,
+            not(certGiven),
+            '!Certificate',
+            'Climbing boots',
+            '!Spiked boots',
+        ]),
         talk('dunstan-deal', DUNSTAN, [on, 'Climbing boots', not(smithyDeal)]),
         talk('tenzing-start', TENZING, [askTenzing, hut], { ch: ['get those for you'] }),
         op('cave-out', 'Cave Exit', '^Enter$|^Exit$|^Leave$', [2268, 4752, 2], [cave, sabaDone]),
