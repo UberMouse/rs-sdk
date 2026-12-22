@@ -131,7 +131,7 @@ Quests before training: Protect from Melee (Prayer 47 from Restless Ghost), flic
 - It replaces rows 1, 2, 3 and 5 of Part I and rows 10 and 16 of Part II: 15,122 ticks for a mean of 6,001.
 - It does not give what those rows also gave: 60k coins (it ends with about 22k; the other 38k are about 3,300 ticks of knights at 11.6 gp a tick, where they are needed), Defence 40 (15,789 XP) and the 11 Bread. Row 4 (tools-food: Fishing 67, Cooking 70, axe) stays. So the net gain is about 9,100 ticks, or about 5,800 with the coins made up.
 - Thin spot: prayer points are down to 2-6 on the walk out of the falls, as each shadow spider attack halves them (which alone cannot take the last point). The points held in all three runs; one later run had none left there, a fight at the tombstone having been waited out with the prayer unflicked (fixed: those uses hand the fight on). At 0 the walk out goes unprotected.
-- `ironman.ts` still runs the old Part I: the switch, and moving rows 10 and 16 out of parts 3 and 4, is open.
+- Part 1 of `ironman.ts` runs it: tutorial, the opening, `fly-85` (Fishing 1 to 85, in place of row 4), then `mithril-scimitar`, the weapon the old rows gave (1,040 gp, beside the bank `fly-85` ends at). Rows 10 and 16 are gone. Defence stays 1 until Slayer, so no leg buys or needs armour; that Priest in Peril, Merlin's Crystal and the Wilderness laps are survived that way is not yet shown by a run.
 
 ### Part II: unlock quests, XP lumps, Crafting, Fletching, Woodcutting/Firemaking
 

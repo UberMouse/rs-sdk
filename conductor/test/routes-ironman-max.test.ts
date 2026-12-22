@@ -123,10 +123,14 @@ describe('a leg stays met once a later leg has spent its stock', () => {
         for (const leg of ['buy-pickaxe', 'guild-runes', 'iron-ore-khazard']) expect(met(leg, done())).toBe(true);
     });
     // a knights top-up on a restart in a later quest would bank that quest's items
-    test('the opening coin top-up once the Waterfall has begun, however few coins are left', () => {
-        expect(met('opening-coins', world(), { Coins: 64_999 })).toBe(false);
-        expect(met('opening-coins', world(), { Coins: 65_000 })).toBe(true);
-        expect(met('opening-coins', world().quests({ waterfall: 'done' }))).toBe(true);
+    test('the opening coin top-up once fm-wc-99 has its axe, however few coins are left', () => {
+        const w = at(world(), 'Firemaking', 1);
+        expect(met('opening-coins', w, { Coins: 52_999 })).toBe(false);
+        expect(met('opening-coins', w, { Coins: 53_000 })).toBe(true);
+        // the opening has done the quest: it says nothing about the coins
+        expect(met('opening-coins', w.quests({ waterfall: 'done' }))).toBe(false);
+        expect(met('opening-coins', w, { 'Steel axe': 1 })).toBe(true);
+        expect(met('opening-coins', at(world(), 'Firemaking', 30))).toBe(true);
     });
     test('a short bank stops at the pickaxe leg, not at Nurmof', () => {
         const gate = Object.values(legNamed('buy-pickaxe').requires!)[0]!;
