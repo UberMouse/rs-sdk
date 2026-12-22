@@ -50,7 +50,19 @@ async function open(start: BotWorldState, opens = true, routeStops: StopConditio
     return { opened, sim: sim!, given };
 }
 
+/** The bank a route's open walks to from a tile; undefined is the nearest. */
+const openAt = (x: number, z: number) => bankOpenParams(world().player({ at: { x, z } }).build()).area;
+
 describe('bankOpenParams', () => {
+    test('east of the Salve it goes to Canifis, as no walk comes back from a bank across the river', () => {
+        const canifis = { x: 3512, z: 3480, radius: 4 };
+        expect(openAt(3462, 3382)).toEqual(canifis);
+        expect(openAt(3406, 3390)).toEqual(canifis);
+        expect(openAt(3442, 9740)).toEqual(canifis);
+        expect(openAt(3254, 3420)).toBeUndefined();
+        expect(openAt(3412, 3488)).toBeUndefined();
+    });
+
     test('keeps every pack name once; an empty pack keeps none', () => {
         const s = atBooth.inv('Logs', 2).inv('Bronze axe', 1).build();
         const dup = { ...s, inventory: [...s.inventory, { ...s.inventory[0]!, slot: 9 }] };

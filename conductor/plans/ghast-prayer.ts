@@ -3,6 +3,8 @@
 // which trains Ranged on the same ghasts; the bot picks its own arrows up again.
 import { MELEE_WEAPON } from '@conductor/plans/lib/ironman';
 import { definePlan, levelAtLeast, phase } from '@conductor/lib/plan';
+import { BARRIER, DUNGEON_MET, inPaterdomusDungeon } from '@conductor/lib/slayer/spots';
+import interact from '@conductor/tasks/interact';
 import type { PlanView } from '@conductor/lib/plan';
 import { bankAt, upTo, walk } from '@conductor/plans/lib/phases';
 import { near } from '@conductor/plans/lib/view';
@@ -61,6 +63,11 @@ export const needsBank = (v: PlanView) =>
     FOODS.every(f => v.inv(f) === 0) ||
     !itemsOf(gear(v)).every(i => held(v, i));
 const atBank = (v: PlanView) => near(v, BANK.x, BANK.z, 8);
+/**
+ * West of the Salve (after a death, or a walk that left Morytania): no walk leads back, only the temple's holy barrier.
+ * The second box is the bank below the temple, where a walk east dead-ends.
+ */
+const west = (v: PlanView) => v.z < 4000 && (v.x < 3400 || (v.x < 3424 && v.z > 3440 && v.z < 3482));
 
 const HUNT = {
     // Sixteen spawns within 12 tiles of the centre.
@@ -136,6 +143,8 @@ export const ghastPlan = (name: 'ghast-prayer' | 'ghast-ranged') =>
         needsUnless: v => v.level('Ranged') >= 99 || (held(v, MAGIC_BOW) && (held(v, STEEL) || held(v, IRON))),
         until: v => (name === RANGED_ONLY ? v.level('Ranged') >= 99 : v.level('Prayer') >= 99),
         phases: [
+            walk('to-barrier', BARRIER.at, west, undefined, { met: DUNGEON_MET, tolerance: 2 }),
+            phase(interact, BARRIER, { name: 'barrier', when: v => inPaterdomusDungeon(v), maxFails: 3 }),
             walk('to-bank', BANK, v => needsBank(v) && !atBank(v), undefined, {
                 flee: true,
                 met: ['quest:druidspirit>=1'],

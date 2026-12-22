@@ -23,6 +23,8 @@ function view({
     return {
         free,
         floor: 0,
+        x: at.x,
+        z: at.z,
         state: {
             player: { worldX: at.x, worldZ: at.z, level: 0 },
             inventory: Array.from({ length: 28 - free }, (_, i) => ({ id: 199, name: i < herbs ? 'Herb' : 'Junk' })),
@@ -82,6 +84,19 @@ describe('ghast-prayer', () => {
         expect(unmet(view({ ...spent, at: BANK }))).toEqual([expect.stringContaining(IRON)]);
         // A bank not seen yet may hold them: the visit goes ahead.
         expect(unmet(view({ ...spent, at: BANK, banked: {} }))).toEqual([]);
+    });
+
+    test('west of the Salve, where a death leaves it, goes back by the holy barrier', () => {
+        for (const at of [
+            { x: 3222, z: 3218 },
+            { x: 3373, z: 3378 },
+            { x: 3423, z: 3478 },
+        ])
+            expect(picked(view({ at }))).toBe('to-barrier');
+        expect(picked(view({ at: { x: 3440, z: 9887 } }))).toBe('barrier');
+        // out of the barrier, and at the bloom spot in the swamp
+        expect(picked(view({ at: { x: 3423, z: 3485 } }))).toBe('hunt');
+        expect(picked(view({ at: { x: 3406, z: 3390 } }))).toBe('hunt');
     });
 
     test('out of food is a bank trip', () => {

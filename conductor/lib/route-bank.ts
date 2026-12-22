@@ -26,14 +26,30 @@ export function newAccountBank(s: BotWorldState | null): ReadonlyMap<string, num
     return p && onTutorialIsland(p.worldX, p.worldZ) ? new Map() : null;
 }
 
+/** The bank east of the Salve. */
+const CANIFIS_BANK = { x: 3512, z: 3480, radius: 4 };
+/**
+ * East of the River Salve, the swamp's grotto included: the nearest listed bank is across it, and no walk leads back
+ * (the holy barrier is no walked door), so the open goes to Canifis.
+ */
+const eastOfSalve = ({ worldX: x, worldZ: z }: { worldX: number; worldZ: number }) =>
+    (z > 3200 && z < 3600 && (x >= 3424 || (x >= 3398 && z < 3460))) ||
+    (x >= 3425 && x <= 3460 && z >= 9728 && z <= 9765);
+
 /**
  * The `bank` task's params for an open that moves nothing: every item name in the pack is kept, so none is deposited.
  * `toRead` only with the bank in view: a trip to a bank out of sight rests first at low HP, as nothing flees on the way.
  */
-export const bankOpenParams = (s: BotWorldState | null): { depositAllExcept: string[]; toRead: boolean } => ({
-    toRead: !!s && bankInView(s),
-    depositAllExcept: [...new Set((s?.inventory ?? []).map(i => i.name))],
-});
+export const bankOpenParams = (
+    s: BotWorldState | null,
+): { depositAllExcept: string[]; toRead: boolean; area?: typeof CANIFIS_BANK } => {
+    const inView = !!s && bankInView(s);
+    return {
+        toRead: inView,
+        depositAllExcept: [...new Set((s?.inventory ?? []).map(i => i.name))],
+        ...(!inView && s?.player && eastOfSalve(s.player) && { area: CANIFIS_BANK }),
+    };
+};
 
 export type RouteBankOpen =
     | { bank: ReadonlyMap<string, number>; result: TaskResult }
