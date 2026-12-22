@@ -854,6 +854,7 @@ Variants worth comparing with `bun conductor/tools/stats.ts`. Each line: hypothe
 Review findings `task-review` deferred because their fix needs work outside the reviewed change
 (most findings are fixed in the same pass).
 
+- approach: no integration test on a live door (`conductor/test/integration/actions/approach.itest.ts`: a target behind a shut door, and a penned one that is not walked to) (contract T8)
 - bank withdraw by name (2026-12-22): with strung and unstrung bows both banked, a withdraw or kit entry may take the unstrung row (bank rows carry no options); needs id-based rows (`conductor/tasks/bank.ts`, contract T5)
 - repeated plan failure (2026-12-21, conductor5 ranged-dragons loop): a plan phase that fails the same way 3 times should stop instead of retrying (`onFail: 'retry'`)
 - watchdog `danger`, ended phases (2026-12-22): the low-HP guard (`LOW_HP_FRACTION` 0.5) ends a phase with no food above the signal's 40% line and only the run's wind-down is recorded after, so a bot left in danger is mostly not reported (`conductor/lib/danger-watch.ts`)

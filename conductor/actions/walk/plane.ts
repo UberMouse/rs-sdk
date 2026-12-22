@@ -131,7 +131,7 @@ export interface WalkOptions {
     maxRouteTiles?: number;
     /**
      * Ends the walk `ok` as soon as the state passes, wherever the bot then stands: asked before the first route,
-     * after each door opened and after each leg. For a walk whose goal is not a tile (actions/approach.ts).
+     * after each door opened and each leg. For a walk whose goal is not a tile (actions/approach.ts).
      */
     done?: (s: BotWorldState) => boolean;
     /**
@@ -262,6 +262,7 @@ export function* walkOnPlane(
 
     for (let i = 0; i < MAX_ROUTES; i++) {
         if (outOfTime(w)) return timedOut();
+        if (done()) return { ok: true, message: 'Arrived' };
         let path = route(w);
         let end = lastWaypoint(path);
         if (!end) {
@@ -347,13 +348,13 @@ export function* walkOnPlane(
                 const from = posOf(w.ctx.state().player ?? { worldX: pos.x, worldZ: pos.z });
                 const door = yield* openDoorBy(w, doors, shut, wp);
                 if (w.noBlade) return noBladeFailure(w.noBlade, x, z);
+                if (done()) return { ok: true, message: 'Arrived' };
                 const here = w.ctx.state().player;
                 if (door && here && walkedThrough(door, from, posOf(here), [routeStart, ...waypoints])) {
                     pos = posOf(here);
                     ahead = pastDoor(clicks, at, door, pos);
+                    if (at < ahead) continue;
                 }
-                if (done()) return { ok: true, message: 'Arrived' };
-                if (at < ahead) continue;
             }
 
             // Intermediate waypoints only need passing near; the last must honour the caller's

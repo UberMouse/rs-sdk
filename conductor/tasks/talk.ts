@@ -1,6 +1,6 @@
 import { z } from 'zod/v4';
 import type { BotWorldState, NearbyLoc, NearbyNpc } from '../../sdk/types';
-import { approach, APPROACH_MAX_ROUTE_TILES } from '../actions/approach';
+import { approach, APPROACH_MAX_ROUTE_TILES, locTarget, npcTarget } from '../actions/approach';
 import { CONVERSE_MAX_TICKS, converse, TALK_OPEN_TICKS, TALK_OPTION, type TalkProgress } from '../actions/talk';
 import { CLEANUP_CLOSE_WAIT_TICKS, closeModalUntil } from '../actions/modal';
 import {
@@ -280,11 +280,9 @@ function* approachNpc(ctx: Ctx): Op<void> {
     if (findNpc(ctx)) return;
     const npc = matching(ctx, false)[0];
     if (!npc) return;
-    const now = () => {
-        const n = ctx.state().nearbyNpcs.find(o => o.index === npc.index);
-        return n && { x: n.tileX ?? n.x, z: n.tileZ ?? n.z, reachable: n.reachable };
-    };
-    const r = yield* approach(ctx, npc.name, now, { reserveTicks: CONVERSE_MAX_TICKS + PRESS_MAX_TICKS });
+    const r = yield* approach(ctx, npc.name, npcTarget(ctx, npc.index), {
+        reserveTicks: CONVERSE_MAX_TICKS + PRESS_MAX_TICKS,
+    });
     if (!r.ok) yield* log(`walk to the unreachable ${npc.name} failed (${r.reason}): ${r.message}`);
 }
 
@@ -293,8 +291,7 @@ function* approachLoc(ctx: Ctx): Op<void> {
     if (findLoc(ctx)) return;
     const loc = namedLocs(ctx)[0];
     if (!loc) return;
-    const now = () => ctx.state().nearbyLocs.find(l => l.x === loc.x && l.z === loc.z && l.id === loc.id);
-    const r = yield* approach(ctx, loc.name, now, { reserveTicks: USE_WAIT_TICKS, doorOnly: true });
+    const r = yield* approach(ctx, loc.name, locTarget(ctx, loc), { reserveTicks: USE_WAIT_TICKS, doorOnly: true });
     if (!r.ok && r.reason !== 'no-door')
         yield* log(`walk to the unreachable ${loc.name} failed (${r.reason}): ${r.message}`);
 }
@@ -321,8 +318,8 @@ export default defineTask({
     name: 'talk',
     description:
         'Talks to an NPC and answers its dialog from a list of choices, e.g. to do a quest step; or continues a dialog ' +
-        'a previous step left open, or only uses items on a loc. An NPC or loc in view behind a shut door is first ' +
-        `approached (doors opened, same floor, a route of at most ${APPROACH_MAX_ROUTE_TILES} tiles). ` +
+        'a previous step left open, or only uses items on a loc. An NPC in view with no route to it, or a loc behind a ' +
+        `shut door, is first approached (doors opened, same floor, a route of at most ${APPROACH_MAX_ROUTE_TILES} tiles). ` +
         'Done once the dialog has closed after the last choice ' +
         "(and its `travels`, `amount` or `press` follow-up). Fails with the dialog's options when an expected option is " +
         'missing or an unexpected choice appears, and when the dialog closes with choices left; a failure after an ' +

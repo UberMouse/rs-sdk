@@ -2,7 +2,7 @@
 // Gets the bot to where it can interact with an NPC or a loc. A target is reached when the client can route to
 // it (`reachable`, the interaction's own reach rule), never by tile distance: a tile 3 from an NPC may be on the
 // far side of its wall, with the door on the way still shut. The walk opens the doors on its way (walkOnPlane)
-// and ends as soon as the target is reachable.
+// and ends as soon as the target is reachable. Unlike walkAdjacentTo it does not end on a tile beside the target.
 import type { BotWorldState } from '../../sdk/types';
 import type { Op } from '../core/op';
 import { chebyshev } from '../lib/util';
@@ -35,6 +35,17 @@ export type ApproachMove =
     | { kind: 'walk'; x: number; z: number }
     | { kind: 'cannot'; reason: ApproachFailure; message: string };
 
+/** The NPC with that index as each state shows it. */
+export const npcTarget = (ctx: ActionContext, index: number) => (): ApproachTarget | undefined => {
+    const n = ctx.state().nearbyNpcs.find(o => o.index === index);
+    return n && { x: n.tileX ?? n.x, z: n.tileZ ?? n.z, reachable: n.reachable };
+};
+
+/** That loc (its tile and id) as each state shows it. */
+export const locTarget =
+    (ctx: ActionContext, loc: { x: number; z: number; id: number }) => (): ApproachTarget | undefined =>
+        ctx.state().nearbyLocs.find(l => l.x === loc.x && l.z === loc.z && l.id === loc.id);
+
 export interface ApproachOptions {
     /** Ticks the step still needs after the approach (WalkOptions.reserveTicks). */
     reserveTicks: number;
@@ -61,7 +72,10 @@ export function decideApproach(
     // The open ground's route, NPCs aside: they move, and the walk itself goes round them.
     const path = paths.findPath(from, target, []);
     const end = path.success ? path.waypoints.at(-1) : undefined;
-    if (!end || chebyshev(end, target) > ROUTE_END_TILES)
+    // Only a blocked tile (a loc's own) may be left short: a route that stops short of open ground never gets there
+    // (a pen, the far bank of water), whatever doors it passes.
+    const short = path.reachedDestination === false && paths.walkable(from.level, target.x, target.z);
+    if (!end || short || chebyshev(end, target) > ROUTE_END_TILES)
         return cannot('no-way', `no route leads from (${from.x}, ${from.z}) to ${where}`);
     if (doorOnly && !paths.doorsAlong(path.waypoints).some(d => !seenOpen(s, d)))
         return cannot('no-door', `no shut door stands between (${from.x}, ${from.z}) and ${where}`);

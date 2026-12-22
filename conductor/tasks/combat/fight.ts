@@ -1,6 +1,7 @@
 // Combat fight helpers: gear, style, spell, prayer and dialog checks, kill counting, the kill wait, the attack and the return-to-area step.
 import { type BotWorldState, type NearbyNpc } from '../../../sdk/types';
-import { approach } from '../../actions/approach';
+import { approach, decideApproach, npcTarget } from '../../actions/approach';
+import { collisionPaths } from '../../actions/paths';
 import { attack } from '../../actions/attack';
 import { prayerActive, prayerIndex } from '../../actions/prayer';
 import { flickInFlight, withoutReattack } from '../../lib/prayer-flick';
@@ -36,7 +37,7 @@ import {
 import { ammoLeft, dropDue, lootNames, observed, observeGround, stillListed, wantedGroundItems } from './loot';
 import {
     cappedWithoutFood,
-    cutOffTarget,
+    cutOffTargets,
     finishDue,
     fighting,
     npcDead,
@@ -210,34 +211,44 @@ export function* waitForKill(ctx: Ctx): Op<Outcome> {
 
 /** Gets to an NPC the client cannot route to, when a shut door stands in the way (actions/approach.ts). */
 function approachNpc(ctx: Ctx, npc: NearbyNpc) {
-    const now = () => {
-        const n = ctx.state().nearbyNpcs.find(o => o.index === npc.index);
-        return n && { x: n.tileX ?? n.x, z: n.tileZ ?? n.z, reachable: n.reachable };
-    };
-    return approach(ctx, npc.name, now, { reserveTicks: AFTER_WALK_TICKS, doorOnly: true });
+    return approach(ctx, npc.name, npcTarget(ctx, npc.index), { reserveTicks: AFTER_WALK_TICKS, doorOnly: true });
+}
+
+/** Ranged and Magic need no reach: they never walk to a cut-off NPC, so a safespot is held. */
+const needsReach = ({ skill }: CombatParams) => skill !== 'Ranged' && skill !== 'Magic';
+
+/** The nearest cut-off target with a shut door on the way: a nearer penned one does not hide it. */
+function behindShutDoor(ctx: Ctx): NearbyNpc | undefined {
+    const paths = ctx.pathfinder ?? collisionPaths;
+    const s = ctx.state();
+    return cutOffTargets(s, ctx.params).find(
+        n => decideApproach(paths, s, n.name, npcTarget(ctx, n.index)(), true).kind === 'walk',
+    );
 }
 
 /**
  * bot.attack's walk to a far NPC, then the attack op; a failed walk reads as upstream's out-of-reach. The walk
- * arrives by tile distance, so an NPC still cut off after it (behind a shut door) is approached before the attack.
+ * arrives by tile distance, so a melee attack approaches an NPC still cut off after it (behind a shut door).
  */
 export function* walkAndAttack(ctx: Ctx, npc: NearbyNpc): Op<{ ok: true } | { ok: false; message: string }> {
     if (npc.distance > ATTACK_WALK_BEYOND) {
         const walked = yield* walkTo(ctx, npc.x, npc.z, ATTACK_WALK_BEYOND, { reserveTicks: AFTER_WALK_TICKS });
         if (!walked.ok) return { ok: false, message: `Cannot reach ${npc.name}: ${walked.message}` };
     }
-    const near = yield* approachNpc(ctx, npc);
-    // Gone from view is the attack's to report.
-    if (!near.ok && near.reason !== 'target-gone')
-        return { ok: false, message: `Cannot reach ${npc.name}: ${near.message}` };
+    if (needsReach(ctx.params)) {
+        const near = yield* approachNpc(ctx, npc);
+        // Only a walk that failed withholds the attack: with no door or no way the op goes out and the server answers.
+        if (!near.ok && (near.reason === 'walk-failed' || near.reason === 'still-unreachable'))
+            return { ok: false, message: `Cannot reach ${npc.name}: ${near.message}` };
+    }
     ctx.memory.fought = true;
     return yield* attack(ctx, npc);
 }
 
 /**
  * The NPC to act on: `engaged` if given, else the nearest free in-limit one. With none, `outcome` is what
- * the step returns: a fail (only too-strong targets, or none for NO_TARGET_LIMIT looks) or nothing after a
- * short wait.
+ * the step returns: a fail (only too-strong targets, or none for NO_TARGET_LIMIT looks), or nothing, after a
+ * walk to a melee target behind a shut door or else after a short wait.
  */
 export function* chooseTarget(ctx: Ctx, engaged?: NearbyNpc): Op<{ target: NearbyNpc } | { outcome: Outcome }> {
     const picked = engaged ? undefined : pickTarget(ctx.state(), ctx.params);
@@ -258,12 +269,11 @@ export function* chooseTarget(ctx: Ctx, engaged?: NearbyNpc): Op<{ target: Nearb
             },
         };
     }
-    const cutOff = engaged ? undefined : cutOffTarget(ctx.state(), ctx.params);
+    const cutOff = !engaged && needsReach(ctx.params) ? behindShutDoor(ctx) : undefined;
     if (cutOff) {
         const near = yield* approachNpc(ctx, cutOff);
         if (near.ok) return { outcome: undefined };
-        // No shut door is the ordinary penned NPC, looked at again every wait: not worth a line.
-        if (near.reason !== 'no-door') yield* log(`walk to the unreachable ${cutOff.name} failed: ${near.message}`);
+        yield* log(`walk to the unreachable ${cutOff.name} failed: ${near.message}`);
     }
     const lookLimit = Math.max(NO_TARGET_LIMIT, Math.ceil(ctx.params.respawnWaitTicks / NO_TARGET_WAIT_TICKS));
     if (noTarget.add() >= lookLimit)

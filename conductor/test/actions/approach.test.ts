@@ -1,12 +1,14 @@
 import { describe, expect, test } from 'bun:test';
 import { join } from 'node:path';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
-import { APPROACH_TRIES, decideApproach } from '../../actions/approach';
+import { approach, APPROACH_TRIES, decideApproach, npcTarget } from '../../actions/approach';
 import { readRecording } from '../../core/drivers/recording';
+import { defineTask } from '../../lib/task';
 import combat from '../../tasks/combat';
 import interact from '../../tasks/interact';
 import talk from '../../tasks/talk';
 import { replayRun } from '../../tools/lib/replay';
+import { z } from 'zod/v4';
 import { dialogScript } from '../dialog-script';
 import { door, fakePaths, noCrossings } from '../paths';
 import { simulate, type Simulation } from '../simulate';
@@ -80,6 +82,78 @@ describe('decideApproach', () => {
     });
 });
 
+test('open ground the route stops short of is penned or over water, whatever door it passes', () => {
+    const pastDoor = fakePaths(
+        (from, _to) => ({
+            success: true,
+            reachedDestination: false,
+            waypoints: [{ x: DOOR.x, z: DOOR.z, level: from.level }],
+        }),
+        [door(DOOR.x, DOOR.z)],
+        (bx, bz) => bx === NPC.x + 5 && bz === NPC.z,
+    );
+    const s = base.loc('Door', DOOR.x, DOOR.z, DOOR_OPTIONS).build();
+    for (const doorOnly of [true, false])
+        expect(decideApproach(pastDoor, s, 'Cook', { ...NPC, reachable: false }, doorOnly)).toMatchObject({
+            reason: 'no-way',
+        });
+    // A blocked tile (a loc's own) is left short by every route: that one is walked to.
+    const loc = { x: NPC.x + 5, z: NPC.z, reachable: false };
+    const beside = fakePaths(
+        (from, _to) => ({
+            success: true,
+            reachedDestination: false,
+            waypoints: [
+                { x: DOOR.x, z: DOOR.z, level: from.level },
+                { x: loc.x - 1, z: loc.z, level: from.level },
+            ],
+        }),
+        [door(DOOR.x, DOOR.z)],
+        (bx, bz) => bx === loc.x && bz === loc.z,
+    );
+    expect(decideApproach(beside, s, 'Range', loc, true)).toMatchObject({ kind: 'walk' });
+});
+
+/** A task of one approach to a Cook the client never calls reachable. */
+const approachCook = (bot: World) => {
+    const task = defineTask({
+        name: 'test',
+        description: 'approaches the Cook',
+        params: z.object({}),
+        steps: [
+            {
+                name: 'approach',
+                when: () => true,
+                *run(ctx) {
+                    const cook = ctx.state().nearbyNpcs[0]!;
+                    const r = yield* approach(ctx, cook.name, npcTarget(ctx, cook.index), { reserveTicks: 2 });
+                    return r.ok ? { done: 'there' } : { fail: `${r.reason}: ${r.message}` };
+                },
+            },
+        ],
+    });
+    return simulate(task, {
+        params: {},
+        timeline: bot.npc('Cook', NPC.x, NPC.z, { options: ['Talk-to'], reachable: false }).series(400),
+        pathfinder: throughDoor(),
+        walkWorld: noCrossings(),
+    });
+};
+
+describe('the approach op gives up', () => {
+    test(`after ${APPROACH_TRIES} walks that leave the target unreachable`, async () => {
+        const r = await approachCook(base.player({ at: NPC }));
+        expect(r.result.reason).toContain(
+            `still-unreachable: Cook at (${NPC.x}, ${NPC.z}) is still unreachable after ${APPROACH_TRIES} walks`,
+        );
+    });
+
+    test('on the first walk that fails', async () => {
+        const r = await approachCook(base);
+        expect(r.result.reason).toContain('walk-failed: ');
+    });
+});
+
 describe('approach through the talk task', () => {
     const params = { npc: 'Cook' };
 
@@ -140,8 +214,8 @@ describe('approach through the talk task', () => {
         expect(r.result.code).toBe('unreachable');
         expect(r.result.reason).toBe('talk: no reachable /Cook/ in sight (1 in view but unreachable from here)');
         expect(sent(r, 'interactNpc')).toBe(0);
-        // Three looks of at most APPROACH_TRIES walks, each a few opens: never a loop.
-        expect(sent(r, 'walkTo') + sent(r, 'interactLoc')).toBeLessThan(10 * APPROACH_TRIES * 10);
+        // Three looks of APPROACH_TRIES walks, each a few opens (24 sends): never a loop.
+        expect(sent(r, 'walkTo') + sent(r, 'interactLoc')).toBeLessThanOrEqual(3 * APPROACH_TRIES * 3);
     });
 });
 
@@ -176,6 +250,78 @@ describe('approach through the interact task', () => {
         expect(r.result.status).toBe('failed');
         expect(r.result.code).toBe('unreachable');
         expect(r.sends).toEqual([]);
+    });
+});
+
+test('talk uses an item on a loc behind a shut door once the door is open', async () => {
+    const shut = base
+        .inv('Pot', 1)
+        .loc('Door', DOOR.x, DOOR.z, DOOR_OPTIONS)
+        .loc('Barrel', NPC.x, NPC.z, { options: ['Search'], reachable: false });
+    const r = await simulate(talk, {
+        params: { use: { items: ['^Pot$'], onLoc: '^Barrel$' } },
+        timeline: shut.series(100),
+        react: action => (action.type === 'interactLoc' ? barrelReached(shut.build()) : undefined),
+        pathfinder: throughDoor(),
+        walkWorld: noCrossings(),
+    });
+    expect(r.sends[0]).toBe('Open Door');
+    expect(r.driver.commands.some(c => c.type === 'send' && c.action.type === 'useItemOnLoc')).toBe(true);
+});
+
+/** The door opened (gone from its tile) and the loc behind it reachable. */
+const barrelReached =
+    (shut: BotWorldState) =>
+    (s: BotWorldState): BotWorldState => ({
+        ...s,
+        nearbyLocs: shut.nearbyLocs.flatMap(l => (l.name === 'Door' ? [] : [{ ...l, reachable: true }])),
+    });
+
+describe('which target interact approaches', () => {
+    test('an NPC behind a shut door is talked to once it is open', async () => {
+        const shut = shutDoorWorld('Cook', ['Talk-to']);
+        const r = await simulate(interact, {
+            params: { target: 'npc', name: '^Cook$', option: '^Talk-to$' },
+            timeline: shut.series(60),
+            react: action => (action.type === 'interactLoc' ? s => withDoor(s, true, shut.build()) : undefined),
+            pathfinder: throughDoor(),
+            walkWorld: noCrossings(),
+        });
+        expect(r.sends.slice(0, 2)).toEqual(['Open Door', 'Talk-to Cook']);
+    });
+
+    test('a reachable match without the option does not hide the one behind the door that offers it', async () => {
+        const shut = base
+            .loc('Door', DOOR.x, DOOR.z, DOOR_OPTIONS)
+            .loc('Range', X - 2, Z, { options: ['Examine'] })
+            .loc('Range', NPC.x, NPC.z, { options: ['Cook'], reachable: false });
+        const r = await simulate(interact, {
+            params: { target: 'loc', name: '^Range$', option: '^Cook$' },
+            timeline: shut.series(60),
+            react: action =>
+                action.type === 'interactLoc' && action.x === DOOR.x ? barrelReached(shut.build()) : undefined,
+            pathfinder: throughDoor(),
+            walkWorld: noCrossings(),
+        });
+        expect(r.sends.slice(0, 2)).toEqual(['Open Door', 'Cook Range']);
+    });
+
+    test('a door shut again before the op lands is opened again, not a failure', async () => {
+        const shut = shutDoorWorld('Cook', ['Talk-to']);
+        let talks = 0;
+        const r = await simulate(interact, {
+            params: { target: 'npc', name: '^Cook$', option: '^Talk-to$' },
+            timeline: shut.series(100),
+            react: (action, state) => {
+                if (action.type === 'interactLoc') return s => withDoor(s, true, shut.build());
+                if (action.type !== 'interactNpc' || ++talks > 1) return undefined;
+                const said = { type: 0, text: "I can't reach that!", sender: '', tick: state.tick + 1 };
+                return s => ({ ...withDoor(s, false, shut.build()), gameMessages: [said] });
+            },
+            pathfinder: throughDoor(),
+            walkWorld: noCrossings(),
+        });
+        expect(r.sends.slice(0, 4)).toEqual(['Open Door', 'Talk-to Cook', 'Open Door', 'Talk-to Cook']);
     });
 });
 
@@ -223,6 +369,54 @@ describe('approach in a fight', () => {
             walkWorld: noCrossings(),
         });
         expect(r.sends.slice(0, 2)).toEqual(['Open Door', 'Attack Chicken']);
+    });
+
+    test('Ranged and Magic hold their spot: no door is opened for them', async () => {
+        for (const skill of ['Ranged', 'Magic']) {
+            const r = await simulate(combat, {
+                params: {
+                    ...params,
+                    skill,
+                    ...(skill === 'Ranged' ? { weapon: 'Shortbow', ammo: 'Bronze arrow' } : { spell: 'Wind Strike' }),
+                },
+                timeline: fighter(false)
+                    .equipment({ name: 'Shortbow' }, { name: 'Bronze arrow', count: 100 })
+                    .inv('Air rune', 100)
+                    .inv('Mind rune', 100)
+                    .skill('Magic', 50)
+                    .series(400),
+                pathfinder: nearDoor(),
+                walkWorld: noCrossings(),
+            });
+            expect(sent(r, 'interactLoc') + sent(r, 'walkTo')).toBe(0);
+            expect(r.result.code).toBe('nothing-reached');
+        }
+    });
+
+    test('a penned monster nearer by does not hide one behind a shut door', async () => {
+        const PEN = { x: X, z: Z + 1 };
+        const shut = fighter(false).npc('Chicken', PEN.x, PEN.z, { index: 77, options: ['Attack'], reachable: false });
+        const paths = fakePaths(
+            (from, to) =>
+                to.z === PEN.z
+                    ? { success: false, waypoints: [] }
+                    : {
+                          success: true,
+                          reachedDestination: true,
+                          waypoints: [
+                              { ...NEAR.door, level: from.level },
+                              { ...to, level: from.level },
+                          ],
+                      },
+            [door(NEAR.door.x, NEAR.door.z)],
+        );
+        const r = await simulate(combat, {
+            params,
+            timeline: shut.series(40),
+            pathfinder: paths,
+            walkWorld: noCrossings(),
+        });
+        expect(r.sends[0]).toBe('Open Door');
     });
 
     test('a penned monster with no shut door in the way is left alone', async () => {

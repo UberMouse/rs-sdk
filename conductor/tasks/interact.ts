@@ -1,6 +1,6 @@
 import { z } from 'zod/v4';
 import type { InventoryItem, NearbyLoc, NearbyNpc } from '../../sdk/types';
-import { approach, APPROACH_MAX_ROUTE_TILES } from '../actions/approach';
+import { approach, APPROACH_MAX_ROUTE_TILES, locTarget, npcTarget } from '../actions/approach';
 import {
     INTERACT_WAIT_TICKS,
     interact,
@@ -167,79 +167,61 @@ type Ctx = TaskContext<InteractParams, Memory>;
 
 const byDistance = <T extends { distance: number }>(xs: T[]) => xs.sort((a, b) => a.distance - b.distance);
 
-/** What matches `name` (and `tile`) in view, nearest first; `unreachable` counts those the client cannot route to and the task leaves. */
-function candidates(ctx: Ctx): { targets: InteractTarget[]; unreachable: number } {
-    const { target, name, tile, npcId, unreachable: takeUnreachable } = ctx.params;
+/** What matches `name` (and `tile`) in view, nearest first, whether or not the client can route to it. */
+function named(ctx: Ctx): InteractTarget[] {
+    const { target, name, tile, npcId } = ctx.params;
     const ids = npcId === undefined ? undefined : [npcId].flat();
     const state = ctx.state();
     const rx = matcher(name);
     if (target === 'item') {
         const items: InventoryItem[] = state.inventory.filter(i => rx.test(i.name));
-        return { targets: items.map(item => ({ kind: 'item', item })), unreachable: 0 };
+        return items.map(item => ({ kind: 'item', item }));
     }
     if (target === 'npc') {
-        const named: NearbyNpc[] = state.nearbyNpcs.filter(
+        const npcs: NearbyNpc[] = state.nearbyNpcs.filter(
             n => rx.test(n.name) && (!ids || ids.includes(n.id)) && (!tile || onTile(npcTile(n), tile)),
         );
-        const usable = byDistance(named.filter(n => takeUnreachable || n.reachable !== false));
-        return { targets: usable.map(npc => ({ kind: 'npc', npc })), unreachable: named.length - usable.length };
+        return byDistance(npcs).map(npc => ({ kind: 'npc', npc }));
     }
-    const named: NearbyLoc[] = state.nearbyLocs.filter(l => rx.test(l.name) && (!tile || onTile(l, tile)));
-    const usable = byDistance(named.filter(l => takeUnreachable || l.reachable !== false));
-    return { targets: usable.map(loc => ({ kind: 'loc', loc })), unreachable: named.length - usable.length };
+    const locs: NearbyLoc[] = state.nearbyLocs.filter(l => rx.test(l.name) && (!tile || onTile(l, tile)));
+    return byDistance(locs).map(loc => ({ kind: 'loc', loc }));
 }
 
+const reachable = (t: InteractTarget): boolean =>
+    t.kind === 'item' || (t.kind === 'npc' ? t.npc : t.loc).reachable !== false;
+
+/** The matches the task may act on; `unreachable` counts those the client cannot route to and the task leaves. */
+function candidates(ctx: Ctx): { targets: InteractTarget[]; unreachable: number } {
+    const all = named(ctx);
+    const targets = all.filter(t => ctx.params.unreachable || reachable(t));
+    return { targets, unreachable: all.length - targets.length };
+}
+
+const finder = (ctx: Ctx, t: Exclude<InteractTarget, { kind: 'item' }>) =>
+    t.kind === 'npc' ? npcTarget(ctx, t.npc.index) : locTarget(ctx, t.loc);
+
 /**
- * With no target in reach, approaches the nearest match in view (one offering `option`, when given) the client
- * cannot route to: a door on the way is opened. Not for `unreachable`, which sends from where the bot stands.
+ * With no match in reach that offers `option` (any match, for a use), approaches the nearest one in view that does:
+ * a door on the way is opened. Not for `unreachable`, which sends from where the bot stands.
  */
 function* approachTarget(ctx: Ctx): Op<void> {
-    const { target, name, tile, npcId, option, unreachable } = ctx.params;
-    if (target === 'item' || unreachable || candidates(ctx).targets.length > 0) return;
-    const ids = npcId === undefined ? undefined : [npcId].flat();
-    const rx = matcher(name);
-    const offers = (options: string[]) => option === undefined || options.some(o => matcher(option).test(o));
-    const state = ctx.state();
-    const found =
-        target === 'npc'
-            ? byDistance(
-                  state.nearbyNpcs.filter(
-                      n =>
-                          rx.test(n.name) &&
-                          (!ids || ids.includes(n.id)) &&
-                          (!tile || onTile(npcTile(n), tile)) &&
-                          offers(n.options),
-                  ),
-              )[0]
-            : byDistance(
-                  state.nearbyLocs.filter(l => rx.test(l.name) && (!tile || onTile(l, tile)) && offers(l.options)),
-              )[0];
-    if (!found) return;
-    const now = () => {
-        const s = ctx.state();
-        if (!('index' in found)) return s.nearbyLocs.find(l => l.x === found.x && l.z === found.z && l.id === found.id);
-        const n = s.nearbyNpcs.find(o => o.index === found.index);
-        return n && { ...npcTile(n), reachable: n.reachable };
-    };
-    const r = yield* approach(ctx, found.name, now, {
+    const { target, option, unreachable } = ctx.params;
+    if (target === 'item' || unreachable) return;
+    const offers = (t: InteractTarget) => option === undefined || optionsOf(t).some(o => matcher(option).test(o));
+    if (candidates(ctx).targets.some(offers)) return;
+    const found = named(ctx).find(offers);
+    if (!found || found.kind === 'item') return;
+    const r = yield* approach(ctx, targetName(found), finder(ctx, found), {
         reserveTicks: CONVERSE_MAX_TICKS + INTERACT_WAIT_TICKS + SETTLE_MAX_TICKS,
         // A loc across water or behind bars is ordinary here: only a shut door in the way is worth a walk.
         doorOnly: true,
     });
     if (!r.ok && r.reason !== 'no-door')
-        yield* log(`walk to the unreachable ${found.name} failed (${r.reason}): ${r.message}`);
+        yield* log(`walk to the unreachable ${targetName(found)} failed (${r.reason}): ${r.message}`);
 }
 
 /** Whether the client cannot route to the target as the state shows it now. */
-function cutOff(ctx: Ctx, t: InteractTarget): boolean {
-    if (t.kind === 'item') return false;
-    const s = ctx.state();
-    const now =
-        t.kind === 'npc'
-            ? s.nearbyNpcs.find(n => n.index === t.npc.index)
-            : s.nearbyLocs.find(l => l.x === t.loc.x && l.z === t.loc.z && l.id === t.loc.id);
-    return now?.reachable === false;
-}
+const cutOff = (ctx: Ctx, t: InteractTarget): boolean => t.kind !== 'item' && finder(ctx, t)()?.reachable === false;
 
 /** The distinct problems of the held stacks, as one message (preflight and the step word it the same). */
 const joinProblems = (problems: (string | null)[]) => [...new Set(problems)].filter(Boolean).join('; ');

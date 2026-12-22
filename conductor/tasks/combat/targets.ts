@@ -68,22 +68,21 @@ export const targetEnded = (state: BotWorldState, e: { index: number; name: stri
     return !npc || npcDead(npc);
 };
 
-/** A matching NPC the bot may attack now, wherever it stands: free, reachable, attackable, of a level the task wants. */
-const freeTarget = (n: BotWorldState['nearbyNpcs'][number], p: CombatParams) =>
-    matches(n, p) &&
-    n.reachable !== false &&
-    !n.inCombat &&
-    levelWanted(n, p) &&
-    n.options.some(o => ATTACK_OPTION.test(o));
+/** A matching NPC that is free, attackable and of a level the task wants, whether or not there is a route to it. */
+const wantedFree = (n: BotWorldState['nearbyNpcs'][number], p: CombatParams) =>
+    matches(n, p) && !n.inCombat && levelWanted(n, p) && n.options.some(o => ATTACK_OPTION.test(o));
 
-/** The nearest free in-limit target in view and in range that the client cannot route to: one to approach. */
-export function cutOffTarget(state: BotWorldState, p: CombatParams): NearbyNpc | undefined {
-    if (p.onlyAttackers) return undefined;
+/** A matching NPC the bot may attack now, wherever it stands: free and reachable. */
+const freeTarget = (n: BotWorldState['nearbyNpcs'][number], p: CombatParams) =>
+    n.reachable !== false && wantedFree(n, p);
+
+/** The free in-limit targets in view and in range that the client cannot route to, nearest first: ones to approach. */
+export function cutOffTargets(state: BotWorldState, p: CombatParams): NearbyNpc[] {
+    if (p.onlyAttackers) return [];
     const limit = levelLimit(state, p);
     return state.nearbyNpcs
-        .filter(n => n.reachable === false && freeTarget({ ...n, reachable: true }, p) && n.combatLevel <= limit)
-        .filter(n => inRange(state, p, n))
-        .sort((a, b) => a.distance - b.distance)[0];
+        .filter(n => n.reachable === false && wantedFree(n, p) && n.combatLevel <= limit && inRange(state, p, n))
+        .sort((a, b) => a.distance - b.distance);
 }
 
 /**
