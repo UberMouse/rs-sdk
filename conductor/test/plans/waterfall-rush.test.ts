@@ -1,7 +1,9 @@
 // The Waterfall Quest from nothing at 10 Hitpoints (conductor/docs/route-342k.md, Part I): the prayer in each hostile place, the runes
 // left outside the tomb, and the 18 runes on the pillars before the amulet (a wrong statue costs 20 Hitpoints).
 import { describe, expect, test } from 'bun:test';
+import { planView } from '../../lib/plan/view';
 import plan from '../../plans/waterfall-rush';
+import { world } from '../world';
 
 const phaseOf = (name: string) => plan.phases.find(p => p.name === name)!;
 const names = plan.phases.map(p => p.name);
@@ -34,6 +36,23 @@ describe('waterfall-rush', () => {
         before('surface-off', 'take-runes');
         before('surface-off', 'to-raft');
         before('surface-off', 'altar-ardougne');
+    });
+
+    test('it goes on again in the chalice room, before the walk out: that walk is a single phase', () => {
+        const done = world()
+            .player({ at: { x: 2603, z: 9912 } })
+            .quests({ waterfall: 'done' });
+        const view = planView(done.build(), {
+            def: plan,
+            summaries: new Map(),
+            last: null,
+            bank: null,
+            journal: { text: () => null, age: () => null } as never,
+            slayer: undefined,
+        });
+        expect(plan.phases.find(p => !p.when || p.when(view))?.name).toBe('out-protect');
+        before('out-protect', 'out');
+        expect(phaseOf('out').params).toMatchObject({ flick: 'Protect from Melee' });
     });
 
     test('the tomb refuses runes: they are dropped at the tombstone and taken back', () => {

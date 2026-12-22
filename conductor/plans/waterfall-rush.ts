@@ -130,7 +130,8 @@ export default questSteps(ID, {
         // --- out, the quest done: the Chalice's flood is refused then, so the doors and the barrel ---
         stage(
             [finished(ID), not(surface)],
-            protect('out-protect', true, [not(praying), inBox(2560, 2575, 9893, 9904)]),
+            // before the walk, not on it: the walk is one phase, and the giants and spiders by the key doors hit for 5
+            protect('out-protect', true, not(praying)),
             go('out', { x: 2527, z: 3413, level: 0 }, undefined, {
                 p: { flee: true, flick: PROTECT, met: [`quest:${ID}>=8`] },
             }),
