@@ -282,6 +282,16 @@ describe('choosing the phase', () => {
         expect(p).not.toHaveProperty('flick');
     });
 
+    test('big bones are buried until Prayer 99, and left after', () => {
+        for (const [level, buries] of [
+            [98, true],
+            [99, false],
+        ] as const) {
+            const v = view({ task: 'Hill Giants', prayer: { points: 40, level } });
+            expect(paramsOf(vannaka, v).buryBones).toBe(buries);
+        }
+    });
+
     test('the melee skill is Attack to 99, then Strength, then Defence; all three at 99 still fights', () => {
         expect(skill({})).toBe('Attack');
         expect(skill({ Attack: 99 })).toBe('Strength');

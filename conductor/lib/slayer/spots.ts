@@ -29,7 +29,7 @@ export interface SlayerSpot {
     gear?: Gear[];
     /** Finish the monster with its item at low HP (a Bag of salt on a rockslug). */
     finisher?: boolean;
-    /** Bury the bones the kills drop (big bones, dragon bones) for Prayer XP. */
+    /** Bury the bones the kills drop (big bones, dragon bones) for Prayer XP, until Prayer 99. */
     bones?: boolean;
     /** The monster, or one that wanders into its area, poisons: a restock takes an antipoison the bank holds. */
     poisons?: boolean;

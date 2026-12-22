@@ -823,7 +823,8 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             allowMaxed: true,
             food: FOOD,
             eatBelow: 0.5,
-            buryBones: s.bones === true,
+            // A bury costs ticks for nothing once Prayer is 99.
+            buryBones: s.bones === true && v.level('Prayer') < 99,
             // Worn at the start of the run, before its walk: a Nose peg is on before the specters are near.
             wear: [
                 ...(s.gear ?? []).filter(g => g.slot === 'head').map(g => g.item),
