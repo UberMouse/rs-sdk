@@ -44,6 +44,15 @@ written down somewhere the agent didn't read is a different finding from missing
    last retro by who caught them (the user, an agent, a check). Any miss the user caught, or a
    row whose "Check added" is still pending, is a finding. Propose the L1 rule, L2 signal or
    skeptic line that would have caught it.
+7. **Code habits behind the failures** (user, 2026-12-22): group the window's failed runs and `fix`
+   commits by the habit in the code that caused them, not by task. Examples: each task handling
+   "under attack" on its own, success judged by a message instead of the state, an area one tile
+   too tight, a failure reported as `done`, the same phase group copied between plans. For each:
+   counts, three pieces of evidence, the places in today's code that still have it (from a grep),
+   and what stops the whole class. Prefer making it impossible (a type, one shared function, the
+   engine doing it once), then an automatic check, then a review-lens line, and a written rule
+   last. Say whether the changes made for the previous retrospective's habits worked: did the
+   count go down?
 
 ## Do
 
@@ -57,6 +66,7 @@ Findings:
 - <finding> — evidence: <run ids / stats lines / transcript:turn "quote">
 Proposals for the conductor:
 - <action>: <objective | experiment | task-author fix | curator cleanup | agent prompt edit (file + the line) | tool fix>
+Code habits: <habit> — <runs / fix commits, against the last retro> — <sites left> — <what stops it>
 Roadmap edits: <one line each, or "none">
 Spend since last retro: <tokens and wall time per agentType, from corpus/stats>
 ```
