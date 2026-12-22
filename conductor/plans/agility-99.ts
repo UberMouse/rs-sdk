@@ -1,6 +1,7 @@
 // Draynor bank (stash tools/logs) -> gnome course to 52 -> Edgeville, bank swordfish/tuna -> Wilderness course to 99,
 // then walk back out to Edgeville. A bot already at 52 or more (a quest XP pick) goes straight to the Wilderness.
 import { WILDERNESS } from '@conductor/actions/course';
+import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { isInWilderness } from '@conductor/lib/wilderness';
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { bankAt, flee, upTo, walk } from '@conductor/plans/lib/phases';
@@ -73,7 +74,7 @@ export default definePlan({
         bankAt(
             'bank-edge',
             { ...EDGEVILLE, radius: 5 },
-            { keep: ['Swordfish', 'Tuna'], take: [upTo('Swordfish', 24)] },
+            { keep: ['Swordfish', 'Tuna', ...TELEPORT_KIT], take: [upTo('Swordfish', 24)] },
             v => restock(v) && atEdge(v),
         ),
         walk('to-edge', EDGEVILLE, v => restock(v) && !atEdge(v), undefined, { tolerance: 4 }),
@@ -86,7 +87,7 @@ export default definePlan({
         bankAt(
             'bank-draynor',
             { x: 3092, z: 3243, radius: 5 },
-            { keep: [] },
+            { keep: TELEPORT_KIT },
             v => low(v) && v.runs('bank-draynor') === 0,
         ),
     ],

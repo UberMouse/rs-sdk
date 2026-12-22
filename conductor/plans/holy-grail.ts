@@ -9,6 +9,7 @@
 // move no stage, so those two still read the dialog history; repeating them is harmless.
 // Needs: Merlin's Crystal done with Excalibur banked (Seers Village) with rune armour (chainbody: the platebody needs Dragon Slayer) + boots + 20 lobsters, Attack
 // 70+, Prayer 43+ (Protect from Melee), 290-300 coins and nothing else in the pack (the Entrana boat refuses gear).
+import { isTeleportRune, TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { journalReadBlocker } from '@conductor/lib/journal-memory';
 import { phase, type PlanView } from '@conductor/lib/plan';
 import { stageIn, stageIs, stageStale, stagesSeen } from '@conductor/lib/quest-stage';
@@ -115,7 +116,7 @@ const armed = all(
     mainland,
     any(
         v => v.state.equipment.length > 0,
-        v => v.state.inventory.some(i => i.name !== 'Coins'),
+        v => v.state.inventory.some(i => i.name !== 'Coins' && !isTeleportRune(i.name)),
     ),
 );
 
@@ -410,7 +411,7 @@ export default questSteps(ID, {
                     all(armed, v => v.state.equipment.length > 0 && v.free >= v.state.equipment.length),
                 ),
             ),
-            bank('bank-arms', undefined, { keep: ['Coins'] }, armed, { max: 3 }),
+            bank('bank-arms', undefined, { keep: ['Coins', ...TELEPORT_KIT] }, armed, { max: 3 }),
             talk('entrana-out', who('Monk of Entrana', [3047, 3236, 2]), toCrone, {
                 ch: ['Yes, okay'],
                 p: { travels: true },
