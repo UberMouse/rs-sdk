@@ -52,6 +52,11 @@ describe('BotSDK.sendSpecialAttack', () => {
         expect(await sdk.sendSpecialAttack()).toMatchObject({ success: true });
     });
 
+    test('a special spent before a state shows it on is confirmed by its energy too', async () => {
+        const { sdk } = stubSdk(clicked, [{ specialActive: false, specialEnergy: 75 }]);
+        expect(await sdk.sendSpecialAttack()).toMatchObject({ success: true });
+    });
+
     test('rejects a non-boolean without sending', async () => {
         const { sdk, sent } = stubSdk(clicked);
         expect(await sdk.sendSpecialAttack(1 as unknown as boolean)).toMatchObject({ success: false, reason: 'invalid_argument' });

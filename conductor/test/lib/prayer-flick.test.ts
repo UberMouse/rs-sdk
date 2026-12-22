@@ -299,6 +299,38 @@ describe('prayerFlickGuard', () => {
     });
 });
 
+/** In a fight with a weapon in hand. */
+const armed = (tick: number, weapon: { name: string; id: number }) => ({
+    ...fighting(tick, [MELEE, ULTIMATE]),
+    equipment: [{ ...weapon, slot: 3, count: 1, options: [], optionsWithIndex: [] }],
+});
+
+/** The ticks flicks go out on, every third from 11, with the special seen to have swung on tick `swung`. */
+const specialFlicks = (weapon: { name: string; id: number }, swung = 17) => {
+    const g = prayerFlickGuard(['Protect from Melee', 'Ultimate Strength'], {});
+    const at: number[] = [];
+    for (let t = 11; t <= 23; t++) {
+        const s = { ...armed(t, weapon), specialEnergy: t < swung ? 100 : 75 };
+        if (!g.when(s, run)) continue;
+        at.push(t);
+        fire(g, s);
+    }
+    return at;
+};
+
+describe('a flick after a special', () => {
+    test("waits a tick behind the dagger's, whose delay ignores the clicks", () => {
+        expect(specialFlicks({ name: 'Dragon dagger', id: 1215 })).toEqual([11, 14, 18, 21]);
+    });
+    test('goes out again when the last was sent the tick before, as a round trip lands it in the delay', () => {
+        expect(specialFlicks({ name: 'Dragon dagger', id: 1215 }, 18)).toEqual([11, 14, 17, 18, 21]);
+        expect(specialFlicks({ name: 'Dragon dagger', id: 1215 }, 19)).toEqual([11, 14, 17, 20, 23]);
+    });
+    test('goes out on time behind the longsword, which has no delay', () => {
+        expect(specialFlicks({ name: 'Dragon longsword', id: 1305 })).toEqual([11, 14, 17, 20, 23]);
+    });
+});
+
 describe('flickInFlight', () => {
     test('is true only for the settle window after the tick a flick fired on', () => {
         const key = {};

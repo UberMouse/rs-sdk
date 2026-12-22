@@ -49,6 +49,34 @@ export const FLICK_PERIOD_TICKS = 3;
  */
 export const FLICK_HOLD_TICKS = 4;
 
+/** The worn slot of the weapon (sdk equipment). */
+const WEAPON_SLOT = 3;
+
+/** Weapons whose special delays the player (`p_delay(0)` between its two hits, pvm_dragon_dagger.rs2). */
+const DELAYING_SPECIAL = /^dragon dagger/i;
+/** The special's own click holds the guards back until its effect shows: the energy it is compared with can be this old. */
+const SPECIAL_SEEN_TICKS = 3;
+
+/**
+ * Whether the state shows the dagger's special just swung: the prayer clicks sent on it are read in the delay between its
+ * two hits, where they do nothing, and the timer takes points. One tick later is still inside the timer.
+ */
+function specialDelayWatch() {
+    let now = { tick: -Infinity, energy: 0 };
+    let before = now;
+    return (s: BotWorldState): boolean => {
+        const energy = s.specialEnergy ?? 0;
+        if (s.tick !== now.tick) before = now;
+        now = { tick: s.tick, energy };
+        const fresh = now.tick - before.tick <= SPECIAL_SEEN_TICKS;
+        return (
+            fresh &&
+            energy < before.energy &&
+            s.equipment.some(i => i.slot === WEAPON_SLOT && DELAYING_SPECIAL.test(i.name))
+        );
+    };
+}
+
 /** Tiles a running bot covers in a tick. */
 const RUN_TILES_PER_TICK = 2;
 
@@ -174,6 +202,7 @@ export function prayerFlickGuard(
         if (index === undefined) throw new Error(`no prayer called ${name}`);
         return { name, index };
     });
+    const specialDelays = specialDelayWatch();
     const anyOn = (s: BotWorldState) => flicked.some(f => prayerActive(s, f.index));
     /** Off then on for each of the set that is on in `s`: a toggle of one that is off would turn it on. */
     function* click(s: BotWorldState): Op<void> {
@@ -200,11 +229,16 @@ export function prayerFlickGuard(
         policy: 'suspend',
         episode: () => ({}),
         // The guard is checked several times a tick (between steps and in waits): the period also stops a second fire in one tick.
-        when: s =>
-            !pending.has(key) &&
-            s.tick - (lastFired.get(key) ?? -Infinity) >= (taking.has(key) ? FLICK_HOLD_TICKS : FLICK_PERIOD_TICKS) &&
-            anyOn(s) &&
-            clear(s),
+        when: s => {
+            const since = s.tick - (lastFired.get(key) ?? -Infinity);
+            // Asked on every state, whatever else holds the flick back: it compares the energy with the last one's.
+            // With a round trip on the wire the clicks sent the tick before land in the delay: they go out again at once,
+            // behind it. Without one those took effect and these do nothing.
+            const due = specialDelays(s)
+                ? since === 1
+                : since >= (taking.has(key) ? FLICK_HOLD_TICKS : FLICK_PERIOD_TICKS);
+            return due && !pending.has(key) && anyOn(s) && clear(s);
+        },
         *run(): Op<void> {
             // The state it fired on may be ticks old (a guard found during a slow send runs once that settles). Stamped
             // with that tick, the next flick would follow this one at once, while some prayers still read off in flight,

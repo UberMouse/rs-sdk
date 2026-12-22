@@ -1628,9 +1628,9 @@ export class BotSDK {
 
         // The click reaches the server a tick or so later; a second call before that
         // would still read the old state and toggle the special back off.
-        const applied = result.data.instant
-            ? (s: BotWorldState) => (s.specialEnergy ?? energyBefore) < energyBefore
-            : (s: BotWorldState) => s.specialActive === on;
+        // Turned on just before a swing, the special is spent before any state shows it on.
+        const spent = (s: BotWorldState) => (s.specialEnergy ?? energyBefore) < energyBefore;
+        const applied = result.data.instant ? spent : (s: BotWorldState) => s.specialActive === on || (on && spent(s));
         try {
             await this.waitForCondition(applied, 3000);
             return result;
