@@ -205,9 +205,9 @@ export default defineTask({
 
     steps: [
         {
-            // A flee done with the combat flag still up: a plan that flees on the flag chooses it again, and it ends done
-            // in the same state, which the plan's instant-repeat check reads as out of things to do (it does not read the
-            // flag). Wait for the flag first.
+            // A flee done with the combat flag still up: a plan whose `inCombat` still holds for the bot's own fight would
+            // choose it again, and it would end done at once in the same state, which the plan reads as nothing left to
+            // do. Wait for the flag first: a fight of its own ends with it.
             name: 'flag-at-destination',
             when: ctx =>
                 ctx.params.flee && !ctx.memory.waited && arrived(ctx) && !fighting(ctx) && !!here(ctx)?.combat.inCombat,
