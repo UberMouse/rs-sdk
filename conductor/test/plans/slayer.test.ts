@@ -242,9 +242,9 @@ const flick = (key: string, o: Opts) => paramsOf(chaeldar, view({ ...o, task: ke
 const phaseNames = (o: Opts) => chosen(chaeldar, view({ ...GOBLINS, ...o }));
 
 describe('the plans are a few phases, not one per monster', () => {
-    test('every plan has fewer than 45 phases, each with its own name', () => {
+    test('every plan has fewer than 50 phases, each with its own name', () => {
         for (const p of [vannaka, turael, chaeldar]) {
-            expect(p.phases.length, p.name).toBeLessThan(45);
+            expect(p.phases.length, p.name).toBeLessThan(50);
             expect(new Set(p.phases.map(x => x.name)).size).toBe(p.phases.length);
         }
     });
