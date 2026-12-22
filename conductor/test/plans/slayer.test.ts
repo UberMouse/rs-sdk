@@ -931,6 +931,8 @@ describe('Taverley: the Dusty key', () => {
     test('with the bank unread a restock looks for the key before the errand', () => {
         expect(chosen(vannaka, view({ ...task, bankItems: {} }))).toBe('restock');
         expect(chosen(vannaka, view(task))).toBe('key-jailer');
+        // with the Jail key held the errand is finished, not left for a bank
+        expect(chosen(vannaka, view({ ...task, bankItems: {}, pack: ['Jail key'] }))).not.toBe('restock');
     });
 
     test('a restock that did not bring the key, or an errand phase after it, never chooses restock again', () => {

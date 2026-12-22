@@ -10,6 +10,7 @@ import { spareFishHp } from '@conductor/plans/slayer-food';
 import { outOfDungeon } from '@conductor/plans/lib/out-of-dungeon';
 import { inWild } from '@conductor/plans/lost-city';
 import { findSkill } from '@conductor/lib/util';
+import { bankInView } from '@conductor/actions/bank';
 import { HARD } from '@conductor/lib/slayer/spots';
 import {
     amuletWool,
@@ -54,9 +55,11 @@ const slayerBegun = (v: PlanView) => (findSkill(v.state, 'Slayer')?.baseLevel ??
 
 /**
  * The block is under way and the pack still holds the food of a fight: a restart goes on where the bot stands (a trip to
- * a bank is ~500 ticks from the Tower). Reads no bank.
+ * a bank is ~500 ticks from the Tower). Not at a bank, where reading one costs nothing and the earlier legs are judged:
+ * a block ended there for want of a rope buys one. Reads no bank contents.
  */
-const inTheField = (v: PlanView) => slayerBegun(v) && FISH.reduce((n, f) => n + v.inv(f), 0) >= HARD.min;
+const inTheField = (v: PlanView) =>
+    slayerBegun(v) && !bankInView(v.state) && FISH.reduce((n, f) => n + v.inv(f), 0) >= HARD.min;
 
 export default defineRoute({
     name: 'ironman-8-slayer',

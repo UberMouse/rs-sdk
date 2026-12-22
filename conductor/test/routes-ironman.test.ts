@@ -515,6 +515,8 @@ describe('a restart in the middle of the Slayer block', () => {
     // Slayer 85 in the Tower: the Nose peg worn, the bot's own armour and sword in the pack.
     const inTower = world()
         .skill('Slayer', 85)
+        .skill('Crafting', 99)
+        .skill('Magic', 99)
         .player({ at: { x: 3420, z: 3560, level: 2 } })
         .equipment({ name: 'Nose peg', id: 4168 })
         .inv('Adamant full helm', 1, { id: 1161 })
@@ -528,6 +530,11 @@ describe('a restart in the middle of the Slayer block', () => {
         expect(routeReadsBank(def, view, 'slayer-99')).toBe(false);
         expect(routeReadsBank(def, view)).toBe(false);
         expect(nextLeg(def.legs, view).pending[0]!.name).toBe('slayer-99');
+        // at a bank, reading it costs nothing: the earlier legs are judged (a rope run out is bought again)
+        const atBank = held(inTower, 'Swordfish', 7)
+            .player({ at: { x: 3512, z: 3480 } })
+            .loc('Bank booth', 3512, 3481, { options: ['Use-quickly'] });
+        expect(routeReadsBank(def, routeView(atBank.build(), null))).toBe(true);
         // without the food the bank is read first, as before
         expect(routeReadsBank(def, routeView(inTower.build(), null))).toBe(true);
         // the preps that put kit on: none takes off what the plan wears

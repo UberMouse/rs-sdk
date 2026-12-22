@@ -207,10 +207,13 @@ export function nextLeg(legs: Leg[], view: PlanView, from?: string): { skipped: 
         if (start < 0) start = legs.length;
         else start = underway(legs, start, view);
     }
-    const skipped = legs.slice(0, start).map(leg => ({
-        leg,
-        reason: leg.skip ?? (from !== undefined ? `before --from ${from}` : UNTIL_MET),
-    }));
+    const before = (leg: Leg) => {
+        if (from !== undefined) return `before --from ${from}`;
+        return decide(leg.until, view) === true
+            ? UNTIL_MET
+            : `passed over: ${legs[start]!.name} is mid-way, bank unread`;
+    };
+    const skipped = legs.slice(0, start).map(leg => ({ leg, reason: leg.skip ?? before(leg) }));
     return { skipped, pending: legs.slice(start) };
 }
 
@@ -790,10 +793,10 @@ export function repeatFailureBlock(
         fingerprintOf(spec: LegSpec, row: string): string;
     },
 ): RepeatBlock | null {
-    const start = o.from === undefined ? 0 : route.legs.findIndex(l => l.name === o.from);
     // an unknown --from is nextLeg's error to report
-    if (start < 0) return null;
-    for (const leg of route.legs.slice(start)) {
+    if (o.from !== undefined && !route.legs.some(l => l.name === o.from)) return null;
+    // from where the run would start: a leg passed over mid-way is neither run nor judged
+    for (const leg of nextLeg(route.legs, view, o.from).pending) {
         if (leg.skip !== undefined) continue;
         const met = known(leg.until, view);
         if (met) continue;

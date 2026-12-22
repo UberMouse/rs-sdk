@@ -1198,6 +1198,19 @@ describe('a leg whose plan reads the bank itself (bankOnDemand)', () => {
         expect(routeReadsBank(midWay, routeView(BASE.build(), null))).toBe(false);
     });
 
+    test('a leg passed over is not reported met, and its failure record refuses nothing', () => {
+        const hangs: Leg = { name: 'ore', plan: 'chop-forever', until: v => (v.bank('Iron ore') ?? 0) >= 100 };
+        const view = routeView(BASE.build(), null);
+        expect(nextLeg([hangs, fish], view).skipped[0]!.reason).toBe('passed over: fish is mid-way, bank unread');
+        const block = (row: string) =>
+            repeatFailureBlock(defineRoute({ name: 'r', legs: [hangs, fish] }), view, {
+                records: { [row]: chopFailure(2) },
+                fingerprintOf: () => 'fp',
+            });
+        expect(block('ore')).toBeNull();
+        expect(block('fish')?.leg).toBe('fish');
+    });
+
     test('mid-way it is started at, past legs only the unread bank leaves open and never past an unmet one', () => {
         const hangs: Leg = { name: 'ore', plan: 'p', until: v => (v.bank('Iron ore') ?? 0) >= 100 };
         const unmet: Leg = { name: 'attack', plan: 'p', until: level('Attack', 99) };
