@@ -22,6 +22,7 @@ import {
     posX,
     posZ,
     questSteps,
+    refit,
     search,
     started,
     talk,
@@ -39,6 +40,8 @@ const surface = all(posZ.lt(6000), floor(0));
 const karamja = all(surface, posZ.lt(3190), posX.lt(2990));
 const portSarim = all(surface, inBox(2990, 3060, 3190, Infinity));
 const onDeck = inBox(2940, 2975, 3130, 3160, 1);
+/** Where a leg before this one, or a death, leaves the bot, with the quest still to do. */
+const mainland = all(surface, not(karamja), v => !v.questDone(ID));
 
 // the herb of each stage, in quest order
 const HERB_NAMES = ['Snake weed', 'Ardrigal', 'Sito foil', 'Volencia moss', 'Rogues purse'];
@@ -72,10 +75,18 @@ export default questSteps(ID, {
     // The clue stage Trufitus reached and whether its herb is held; the herb searches do not count.
     progress: v => [v.quest(ID), asked(v), holds(v), unidentified.some(v)].join('|'),
     steps: [
+        // A death drops the fare and the food and leaves the bot in Lumbridge, with the quest wherever it was. The coins pay
+        // for the way back over too, and for the ferry home after it.
+        refit(
+            { x: 3092, z: 3243, radius: 5 },
+            [
+                ['Coins', 300],
+                ['Swordfish', 10],
+            ],
+            [mainland, inv('Coins').lt(30)],
+        ),
         // Anywhere else on the mainland: walk to Captain Tobias at the Port Sarim quay first.
-        go('to-port-sarim', { x: 3028, z: 3216, level: 0 }, [notStarted, not(karamja), not(portSarim), not(onDeck)], {
-            tol: 3,
-        }),
+        go('to-port-sarim', { x: 3028, z: 3216, level: 0 }, [mainland, not(portSarim)], { tol: 3 }),
         // Jogres hit in the pothole dungeon and Identify refuses to start in combat: identify outside.
         item('identify', 'Unidentified herb', 'Identify', [unidentified.some, not(underground)]),
         // Out as soon as there is nothing to search for down there (a herb held, or no clue to go by after a restart)

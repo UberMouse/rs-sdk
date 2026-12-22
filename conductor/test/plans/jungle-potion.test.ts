@@ -97,3 +97,20 @@ describe('jungle-potion: which herb counts', () => {
         expect(picks(viewOf(above))).toBe('clue');
     });
 });
+
+describe('jungle-potion: after a death on Karamja', () => {
+    const dead = world()
+        .player({ at: { x: 3222, z: 3218 } })
+        .quests({ junglepotion: 'started' });
+
+    test('it takes the fare from the bank, walks to the quay and sails back', () => {
+        expect(picks(viewOf(dead))).toBe('refit');
+        const paid = dead.inv('Coins', 300);
+        expect(picks(viewOf(paid))).toBe('to-port-sarim');
+        expect(picks(viewOf(paid.player({ at: { x: 3028, z: 3217 } })))).toBe('ship');
+    });
+
+    test('done, it goes nowhere', () => {
+        expect(picks(viewOf(dead.quests({ junglepotion: 'done' })))).toBeUndefined();
+    });
+});
