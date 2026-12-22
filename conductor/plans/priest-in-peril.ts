@@ -40,6 +40,7 @@ import {
     posX,
     posZ,
     questSteps,
+    readJournal,
     rep,
     saidLine,
     saidPage,
@@ -54,6 +55,7 @@ import {
     useEach,
     wear,
     who,
+    written,
 } from '@conductor/plans/lib/quest-steps';
 import { idCount, px, pz } from '@conductor/plans/lib/view';
 import bank from '@conductor/tasks/bank';
@@ -93,18 +95,21 @@ const late = all(started(ID), pot.none);
 const twoShort: Cond = v => v.free >= 23 && v.free < 25;
 const talked61 = saidLine(/keep it equipped whenever I fight werewolves/i);
 // The cell door talk (stage 4 -> 5) ends with Drezel's "find the key to your cell"; it stays in the 10-page dialog history.
-const cellDone = saidLine(/find the key to your cell/i);
+// The journal tells it, too, after a restart, as it does the knock and the dog below.
+const says = (re: RegExp) => written(ID, re);
+const cellDone = any(saidLine(/find the key to your cell/i), says(/makeshift cell upstairs/));
 const insideTemple = all(surface0, inBox(3409, 3418, 3481, 3495));
 // Walks cannot plan from the temple's upper floors to the dungeon or Varrock: climb down with the ladder and stairs.
 const wantDown = any(all(gold.some, plain.some, cellDone), late);
 // Stages 6-7 need the top floor (Iron key, murky or blessed bucket); a walk from outside cannot reach it.
 const needTop = any(iron.some, all(murky.some, noKeys), blessed.some);
 // The stage 2 pages (agreeing, the reminder) and the stage 3 one, of the temple door's knock.
-const agreed = saidPage(/one dead dog coming up|go kill the horrible dog/i);
+const agreed = any(saidPage(/one dead dog coming up|go kill the horrible dog/i), says(/annoying dog below/));
 const helpless = heard(/helpless dog/i);
 const dogDead: Cond = any(
     saidPage(/go tell the King/i),
     helpless,
+    says(/kill it, which I did easily/),
     v => v.last?.phase === 'dog' && v.last.code === 'kills',
 );
 // Stages 1-3: a Pot, started, no Bucket yet.
@@ -138,6 +143,7 @@ export default questSteps(ID, {
     needs: [{ item: 'Pot' }, { item: /pickaxe$/i, label: 'pickaxe' }, { item: 'Coins', count: 2 }],
     needsUnless: begun(ID),
     steps: [
+        readJournal(ID, 'roald-start'),
         // Before the essence loop the pack must be nearly empty (3 essence a trip with a junk pack was a bug):
         // wear the Amulet of accuracy, bank the rest of the account's items; keep the pickaxe, Pot (stage marker), coins, 3 food.
         wear('wear-amulet', ['Amulet of accuracy'], [begun(ID), 'Amulet of accuracy'], {

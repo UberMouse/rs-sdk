@@ -5,6 +5,7 @@ import { planParams, type PlanView } from '../../lib/plan';
 import { planView } from '../../lib/plan/view';
 import plan from '../../plans/priest-in-peril';
 import { type World, world } from '../world';
+import { resumed } from './resumed';
 
 const DOOR = { x: 3405, z: 3489 };
 /** By the dog, below the ladder landing. */
@@ -131,5 +132,29 @@ describe('priest-in-peril: banking the junk', () => {
         expect(planParams(plan).phases[i]?.params).toMatchObject({
             depositAllExcept: expect.arrayContaining(['bronze pickaxe', 'mithril pickaxe', 'rune pickaxe']),
         });
+    });
+});
+
+// Begun again with the dialog history lost: the quest journal (priestperil_journal.rs2) says how far it is.
+describe('priest-in-peril begun again', () => {
+    const KNOCKED = 'He told me that there was an annoying dog below the temple, and has asked me to kill it for him';
+    const KILLED =
+        'He told me that there was an annoying dog below the temple, and asked me to kill it, which I did easily.';
+    const CELL = `${KILLED} I returned to the temple and found the real Drezel locked in a makeshift cell upstairs`;
+    const TEMPLE = { x: 3408, z: 3489 };
+    const TOP = { x: 3415, z: 3489, level: 2 };
+    const WELL = { x: 3423, z: 9889 };
+    const KEYED = ['Pot', 'Bucket', 'Golden key'];
+
+    test.each([
+        ['nothing read yet', TEMPLE, ['Pot'], undefined, 'journal-read'],
+        ['the door is not knocked at', TEMPLE, ['Pot'], 'Drezel lives in a temple to the east', 'knock'],
+        ['the dog is alive', TEMPLE, ['Pot'], KNOCKED, 'dog'],
+        ['the dog is dead', TEMPLE, ['Pot'], KILLED, 'bucket'],
+        ['Drezel has not been found', TOP, KEYED, KILLED, 'cell-door'],
+        ['Drezel has been found', TOP, KEYED, CELL, 'down-ladder'],
+        ['at the well', WELL, KEYED, CELL, 'fill'],
+    ])('%s', (_name, at, held, journal, next) => {
+        expect(resumed(plan, { quest: 'priestperil', at, held, ids: { Bucket: 1925 }, journal })).toBe(next);
     });
 });
