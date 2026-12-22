@@ -217,6 +217,9 @@ Seed `invariants` with the list below on the first write.
    its report names as the one its final smoke test ran from), then run the `task-review` skill (`.claude/skills/task-review/SKILL.md`),
    handing it that worker and replay, plus a second free worker if parallel fixes should be
    possible. It ends in a commit or a revert; clear the gate.
+   **Landing lane:** the reviewed commit goes to one lander, which rebases it in the `landing` worktree,
+   runs `verify:conductor` and `bun test conductor` once per batch and reports the head to merge ff-only.
+   Briefs never ask anyone else for the full pair, and never say to wait for free memory (retro #16).
 8. **Retrospective** when `runsSinceRetro >= 10`, or a runner reports a goal unreachable: dispatch
    `retrospective`. It reads the game outcomes and the agents' transcripts
    (`.claude/skills/session-forensics`). On its report: review the roadmap diff and commit

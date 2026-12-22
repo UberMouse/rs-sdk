@@ -112,7 +112,7 @@ For each: <file>:<line> [<lens> <criterion>, band <band>] <summary>
   Fix: <suggestion>
 Change only what these findings call for. Re-run `bun test` on the changed area, the integration
 tests for the files you touched (`bun run test:integration <name>`, never the full suite), and
-`bun run verify:conductor`, in the foreground (timeout 600000): never end your turn while something
+`bun run lint`, in the foreground (timeout 600000; never `bun test conductor` or `verify:conductor`, §5): never end your turn while something
 you started is still running (retro #13: a fix agent did, and its orchestrator was made to report early).
 Format only your files (`bunx oxfmt <files>`, not `bun run fmt`: other agents' uncommitted
 files are in conductor/ too); a verify error in a file you didn't touch is theirs, not yours.
@@ -132,12 +132,12 @@ same bot.
 ## 4. Round 2
 
 Only when a fix was band A or B: a round of C fixes alone is closed by your own read of the fix
-diff and `bun test conductor`, with no second round. Otherwise re-run §1–§2 for only the lenses
+diff and the tests that cover it, with no second round. Otherwise re-run §1–§2 for only the lenses
 that had A or B fix findings, on the whole change, telling the
 reviewers which round-1 fixes to re-check, the round-1 findings that were dropped (so they
 aren't re-raised), and the newest smoke-test logs, which every round-2 reviewer must read (the
 post-fix log is where regressions show). Round 2 usually finds problems the fixes introduced:
-fix those as in §3. There is no round 3: close with `bun run verify:conductor` and the
+fix those as in §3. There is no round 3: close with the tests that cover the change and the
 conductor's own read of the round-2 fix diff (each finding resolved, nothing out of scope, no
 new defect). Then:
 
@@ -150,9 +150,14 @@ new defect). Then:
 
 A review never runs the full `bun run test:integration`: it is too slow for the loop (a review
 once took 76 minutes for a 140-line change, with every fix author re-running it, 2026-10-11, and
-the user ruled it out). Before the commit, `bun test conductor`, `bun run verify:conductor`, and
-the integration tests named after the touched files (`bun run test:integration <name>`) are the
-gate.
+the user ruled it out). Before the commit, the unit tests that cover the touched files, `bun run lint`,
+`bun run fmt:check` and the integration tests named after the touched files
+(`bun run test:integration <name>`) are the gate.
+
+The full pair (`bun run verify:conductor`, `bun test conductor`) is the **landing lane's**: one lander
+rebases the reviewed commits in order, runs the pair once per batch, and hands back a red commit. Nobody
+else runs it. Retro #16 measured 58% of review time with a check queued or running, about 160 full runs
+for ten landings.
 
 Before you commit and report, make sure nothing you started is still running (a test or smoke
 run in the background, a subagent): wait for it or stop it. An orchestrator that reports with

@@ -29,4 +29,4 @@ Return JSON only:
       "reasoning": "<one line>", "duplicates": [] } ] }
 ```
 
-Bash is for reading only (`git diff`, `grep`, `bun run verify:conductor`). Never drive a bot.
+Bash is for reading only (`git diff`, `grep`); no `verify:conductor`, `tsc` or test suite. Never drive a bot.

@@ -65,8 +65,8 @@ you never commit, and you only touch the bot you were given.
   wait budget, or its inventory or position blocks your smoke test, stop and report that
   instead of working around it.
 - **Machine load is not a reason to stop.** Heavy commands wait on
-  `kx-build-slot --label <what> -- <command>`; run targeted `bun test <file>` while iterating
-  and the full `bun test conductor` once at the end; finish the smoke test, or name the exact
+  `kx-build-slot --label <what> -- <command>`; run only the test files you touched or that cover
+  what you touched, never the whole suite (Finish, below); finish the smoke test, or name the exact
   command that is blocked (retro #7: an author stopped PARTIAL on load after 100 min).
 - One file per task: `conductor/tasks/<name>.ts`, `name` matching the filename. Put shared
   helpers in `conductor/lib/` only when a second task needs them.
@@ -315,7 +315,8 @@ not one per loop.
 The unit tests below are for new tasks and for new or rewritten steps (contract T8 in
 `.claude/review-lenses/contract.md`); any changed task still needs a passing integration smoke.
 
-`bun test conductor` runs the unit tests with no server, in well under 10 seconds.
+`bun test <file>` runs a unit test file with no server. The whole suite (`bun test conductor`) takes minutes
+and about 5 GB: it is not yours to run (retro #16).
 
 1. **Unit tests**: `conductor/test/tasks/<name>.test.ts`, using `simulate(task, { params, timeline,
    respond, scan, stops })` (`conductor/test/simulate.ts`) over worlds from `world()`
@@ -405,9 +406,10 @@ it take no screenshots; when you need them, load without `--client` and run the 
 instead (`bun conductor/tools/client.ts <worker> --headless`), then
 `bun conductor/tools/screenshot.ts <worker>`. Every later `load.ts` logs that client out for good
 (it auto-logs in once, then exits after 120 s out of the game): stop it, load, then start it again.
-Finish, in the foreground (timeout 600000; never end your turn while they run), with `bun test conductor` and `bun run verify:conductor` (oxfmt check, oxlint with
-warnings denied, tsc) and fix everything it reports under `conductor/` (`bun run fmt` formats in
-place). Commits run the same format and lint checks on staged files and are refused until they
+Finish, in the foreground (timeout 600000; never end your turn while they run), with the test files that
+cover your change, `bunx oxfmt` on your files and `bun run lint`, and fix everything they report. Never run
+`bun test conductor` or `bun run verify:conductor`: the conductor's landing lane runs both once for each
+batch of reviewed commits, and a red commit comes back to you. Commits run the same format and lint checks on staged files and are refused until they
 pass.
 
 ## Report

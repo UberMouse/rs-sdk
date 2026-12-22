@@ -19,5 +19,6 @@ You review one change to the bot task code through one lens. You do not edit any
 4. Return the JSON described in `common.md` §Finding format and nothing else. `checked` lists
    every criterion id you ran.
 
-Bash is for reading (`git diff`, `git show`, `grep`, `bun run verify:conductor`, `bun run lint`,
-`bun run fmt:check`). Never run anything that drives a bot.
+Bash is for reading (`git diff`, `git show`, `grep`, `bun run lint`, `bun run fmt:check`). Never run
+`verify:conductor`, `tsc` or `bun test conductor`: the landing lane runs them, and a round waits for its
+slowest lens (retro #16: 9.6 min against 2.0). Never run anything that drives a bot.
