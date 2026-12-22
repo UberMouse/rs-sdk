@@ -22,6 +22,9 @@ const MESSAGE_GRACE_TICKS = 2;
 export const REFUSAL =
     /nothing interesting happens|maybe i should|can't do that|cannot do that|you need|you'll need|too busy|doesn't want that|you don't have|you haven't|you are not|you're not|isn't possible|already|don't see that being any help|little far with that strong current|can't get a good shot|remember putting that type of rune/i;
 
+/** A lock pick that failed (skill_thieving/scripts/doors/locked_door.rs2): the script has ended and it can be tried again. */
+export const PICK_FAILED = /fail to pick the lock/i;
+
 /** What to interact with. */
 export type InteractTarget =
     | { kind: 'npc'; npc: NearbyNpc }
@@ -30,7 +33,7 @@ export type InteractTarget =
 
 type InteractionResult =
     | { ok: true; effect: string }
-    | Failure<'no-option' | 'send-failed' | 'cant-reach' | 'refused' | 'rejected' | 'no-effect'>;
+    | Failure<'no-option' | 'send-failed' | 'cant-reach' | 'refused' | 'missed' | 'rejected' | 'no-effect'>;
 
 /**
  * Most ticks the settle after a game-driven move waits: a rope thrown across water ends on the throw
@@ -107,7 +110,7 @@ function stateChange(
 
 type Verdict =
     | { kind: 'effect'; effect: string }
-    | { kind: 'failed'; reason: 'cant-reach' | 'refused'; message: string };
+    | { kind: 'failed'; reason: 'cant-reach' | 'refused' | 'missed'; message: string };
 
 /**
  * How the interaction stands in `s`, or null while it is undecided. A state change is the effect; a
@@ -134,6 +137,8 @@ function verdictOf(
         const change = stateChange(target, before, s, moved);
         if (change) return { kind: 'effect', effect: change };
     }
+    const missed = messages.find(m => PICK_FAILED.test(m.text));
+    if (missed) return { kind: 'failed', reason: 'missed', message: `${name}: "${missed.text}"` };
     const refusal = messages.find(m => REFUSAL.test(m.text));
     if (refusal) return { kind: 'failed', reason: 'refused', message: `${name}: "${refusal.text}"` };
     if (!expect) {
@@ -150,7 +155,7 @@ function verdictOf(
  * Sends `option` (a pattern on the option text, or an index) on `target` and waits for its effect. `ok`
  * carries the effect seen. `no-option` and `send-failed` mean nothing reached the game; `cant-reach` is
  * the server's "I can't reach that!", `refused` a refusal message ("Nothing interesting happens."),
- * `rejected` a discarded op with nothing else shown, `no-effect` a timeout. A walk to a far target
+ * `missed` a lock pick that failed, `rejected` a discarded op with nothing else shown, `no-effect` a timeout. A walk to a far target
  * counts against the wait, so the caller walks near first. The effect can also be the player moved by the
  * game (a teleport, a door pass-through) or the loc changed.
  */

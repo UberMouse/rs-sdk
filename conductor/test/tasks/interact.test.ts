@@ -42,6 +42,34 @@ const openPraying = (on: boolean) =>
     });
 
 describe('interact: the interaction', () => {
+    test('a lock pick that fails is tried again at once, three times in all', async () => {
+        const params = { target: 'loc', name: '^door$', option: '^pick lock$', expect: 'manage to pick the lock' };
+        const door = world().loc('Door', 3200, 3201, { options: ['Open', 'Pick Lock'] });
+        const picks = async (fails: number) => {
+            let n = 0;
+            return await simulate(interact, {
+                params,
+                timeline: door.series(60),
+                react: a =>
+                    a.type === 'interactLoc'
+                        ? s =>
+                              world(s)
+                                  .message(++n > fails ? 'You manage to pick the lock.' : 'You fail to pick the lock.')
+                                  .build()
+                        : undefined,
+            });
+        };
+        const second = await picks(1);
+        expect(second.result.status).toBe('done');
+        expect(second.sends).toEqual(['Pick Lock Door', 'Pick Lock Door']);
+        // the script answers in the tick it runs: no waiting out the interaction
+        expect(second.driver.ticksElapsed).toBeLessThan(6);
+        const never = await picks(9);
+        expect(never.sends).toHaveLength(3);
+        expect(never.result).toMatchObject({ status: 'failed' });
+        expect(never.result.reason).toContain('fail to pick the lock');
+    });
+
     test('sends the option on the nearest match and is done on its effect', async () => {
         const r = await simulate(interact, { params: coffinParams, timeline: graveyard.series(30), react: opens });
         expect(r.result.status).toBe('done');

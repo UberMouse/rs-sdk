@@ -289,15 +289,15 @@ function* answerDialog(ctx: Ctx, said = 'the interaction was sent earlier') {
 export default defineTask({
     name: 'interact',
     description:
-        'One interaction with an NPC, a loc or an inventory item by option, or one item used on a loc or NPC, done when its effect is seen (see `expect`). ' +
+        'One interaction with an NPC, a loc or an inventory item by option, or one used on a loc or NPC, done when its effect is seen (`expect`). ' +
         'It picks the nearest reachable match that offers the option; with none, it opens the shut door to one in view ' +
         `(same floor, at most ${APPROACH_MAX_ROUTE_TILES} tiles). ` +
         'After a use, an `unreachable` op or a move the ' +
         `game made it waits for the world to settle (position, floor and animation unchanged for ${SETTLE_STABLE_TICKS} ` +
         `ticks, at most ${SETTLE_MAX_TICKS}; the effect says when the cap ended it), so a rope throw ends once the bot ` +
         'has landed. Fails with the options on offer when the target has none matching, and at once on "I can\'t reach ' +
-        'that!", a refusal ("Nothing interesting happens.", "You need ...") or no effect; only a failed send or a ' +
-        'discarded op is retried. Refuses a destructive option on an item, Attack on an NPC (use `combat`), and a ' +
+        'that!", a refusal ("Nothing interesting happens.", "You need ...") or no effect; only a failed send, ' +
+        'discarded op or failed lock pick is retried. Refuses a destructive option on an item, Attack on an NPC (use `combat`), and a ' +
         'target or `at` in the Wilderness unless `wilderness`.',
     rules: [
         'Give `option` or `use`, not both.',
@@ -458,7 +458,7 @@ export default defineTask({
                     return { done: `${what} on ${name}: ${r.effect}` };
                 }
                 yield* log(`${what} on ${name} failed (${r.reason}): ${r.message}`);
-                // Repeat only a send that never landed (an option sent twice can undo itself: Open, Wear), or a use
+                // Repeat only a send that never landed (an option sent twice can undo itself: Open, Wear), a failed lock pick, or a use
                 // refused over this one NPC, which the next try leaves for another.
                 const skipped =
                     held !== undefined && chosen.kind === 'npc' && r.reason === 'refused' && NPC_SKIP.test(r.message);
@@ -471,8 +471,8 @@ export default defineTask({
                     ctx.memory.refusedNpcs.push(chosen.npc.index);
                 // A door shut in the way since the choice: nothing happened, and the next try approaches again.
                 const shutOut = r.reason === 'cant-reach' && !takeUnreachable && cutOff(ctx, chosen);
-                if (r.reason !== 'send-failed' && r.reason !== 'rejected' && !skipped && !shutOut)
-                    return { fail: `${r.reason}: ${r.message}` };
+                const again = r.reason === 'send-failed' || r.reason === 'rejected' || r.reason === 'missed';
+                if (!again && !skipped && !shutOut) return { fail: `${r.reason}: ${r.message}` };
                 // A destructive op (the toad's "Drop") may already have landed unseen: never send it a second time.
                 const sentLabel =
                     opIndex !== undefined && chosen.kind === 'item'
