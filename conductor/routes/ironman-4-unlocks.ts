@@ -3,6 +3,7 @@
 // yews. Each leg's ticks are from the route doc; maxTicks is about twice that.
 import { OPENING_COINS } from '@conductor/plans/knight-coins-opening';
 import type { PlanView } from '@conductor/lib/plan';
+import { isTeleportRune, TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { begun } from '@conductor/plans/lib/view';
 import { BUCKET_STOCK, bucketsOwned, owned, YEW_BOWS } from '@conductor/plans/lib/ironman';
 import { ewPrepDone } from '@conductor/plans/ew-prep';
@@ -51,6 +52,7 @@ const KS_KEPT = [
     'Pie shell',
     'Uncooked berry pie',
     'Redberry pie',
+    ...TELEPORT_KIT,
 ];
 
 const onEntrana = (v: PlanView) => inEntranaBounds(v.x, v.z);
@@ -171,7 +173,7 @@ export default defineRoute({
                     until: v =>
                         begun(v, 'grail') ||
                         (v.state.equipment.length === 0 &&
-                            v.state.inventory.length === 1 &&
+                            v.state.inventory.filter(i => !isTeleportRune(i.name)).length === 1 &&
                             v.inv('Coins') <= 300 &&
                             v.inv('Coins') >= 290),
                     maxTicks: 1000,

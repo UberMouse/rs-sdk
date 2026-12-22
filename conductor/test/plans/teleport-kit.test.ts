@@ -29,13 +29,11 @@ describe('teleport kit', () => {
 
     test.each([
         [agility, 'bank-draynor'],
-        [agility, 'bank-edge'],
         [druidic, 'bank-junk'],
         [fm, 'bank-start'],
         [prep, 'make-room'],
         [prep, 'bank-all'],
         [grail, 'bank-arms'],
-        [lost, 'stash'],
         [magic, 'restock'],
         [magic, 'bank-east'],
         [merlins, 'bank-prep'],
@@ -44,15 +42,33 @@ describe('teleport kit', () => {
     });
 
     test('a pack too full for the coal banks the junk and the runes Camelot does not take', () => {
-        const kept = keeps(ewPrep, 'make-room');
+        const makeRoomParams = ewPrep.phases.find(p => p.name === 'make-room')!.params as (v: PlanView) => {
+            depositAllExcept: string[];
+        };
+        const kept = makeRoomParams(coalPack(7)).depositAllExcept;
         expect(kept).toEqual(expect.arrayContaining(['Law rune', 'Air rune', 'Coal', 'bronze pickaxe']));
         for (const gone of ['Water rune', 'Earth rune', 'Fire rune', 'Pot', 'Swordfish'])
             expect(kept).not.toContain(gone);
 
         const makeRoom = ewPrep.phases.find(p => p.name === 'make-room')!;
-        expect(makeRoom.params).toMatchObject({ deposit: [{ item: 'Swordfish' }] });
         expect(makeRoom.when!(coalPack(7))).toBe(true);
         expect(makeRoom.when!(coalPack(8))).toBe(false);
+    });
+
+    test('the Wilderness legs board and lap without the runes', () => {
+        for (const [plan, name] of [
+            [agility, 'bank-edge'],
+            [lost, 'stash'],
+        ] as [PlanDef, string][])
+            for (const rune of TELEPORT_KIT) expect(keeps(plan, name)).not.toContain(rune);
+    });
+
+    test('a crowded pack fed with sharks is slimmed too', () => {
+        const makeRoom = ewPrep.phases.find(p => p.name === 'make-room')!;
+        const params = makeRoom.params as (v: PlanView) => { deposit: { item: string }[] };
+        const sharks = { free: 0, inv: (item: string) => (item === 'Swordfish' ? 0 : 1) } as unknown as PlanView;
+        expect(params(sharks).deposit).toEqual([{ item: 'Shark' }]);
+        expect(makeRoom.when!({ ...coalPack(0), inv: (item: string) => (item === 'Swordfish' ? 0 : 1) })).toBe(true);
     });
 
     test('the essence trips keep the Varrock runes alone', () => {

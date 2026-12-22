@@ -15,13 +15,13 @@ const giants = { x: 3107, z: 9834, radius: 12 };
 const eastBank = place('bank:varrock-east-bank').area(3);
 const edgeBank = { x: 3094, z: 3492, radius: 3 };
 const food = ['Salmon', 'Trout', 'Tuna', 'Swordfish'];
+const PROTECT = 'Protect from Melee' as const;
+const PROTECT_LEVEL = 43;
 const MIN_FOOD = 4;
 // A combat phase ends at this much food, so some is left for the walk out.
 const LEAVE_FOOD = 1;
 // A part fill fails the task, and the next selection skips a failed `continue` phase: one that leaves too few runes
 // to cast usually ends the plan at once. This only bounds part fills spread over turns (enough to cast, short later).
-const PROTECT = 'Protect from Melee' as const;
-const PROTECT_LEVEL = 43;
 const RUNE_FAILS = 10;
 // The combat task fails after CASTS_PER_TARGET_LIMIT casts at one target, which splashes on a level-28 giant reach at
 // low Magic in metal armour: the phase is run again, not skipped (skipped, no other phase applies and the plan ends).
@@ -68,7 +68,10 @@ const fighting = {
  * opening's Defence 1 and 32 Hitpoints otherwise runs out of food and walks out to restock.
  */
 const protect = (v: PlanView) =>
-    v.level('Prayer') >= PROTECT_LEVEL ? { prayers: [PROTECT], flick: PROTECT } : ({} as const);
+    // combat refuses a prayer with no points left, though the flick spends none
+    v.level('Prayer') >= PROTECT_LEVEL && v.state.prayers.prayerPoints > 0
+        ? { prayers: [PROTECT], flick: PROTECT }
+        : ({} as const);
 const canCast = (v: PlanView) =>
     !trained(v) && ready(v) && v.inv('Staff of air') === 0 && foodN(v) >= MIN_FOOD && below(v);
 const lowFood = (v: PlanView) => foodN(v) <= LEAVE_FOOD;

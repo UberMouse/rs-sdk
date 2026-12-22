@@ -175,7 +175,7 @@ export default defineTask({
     rules: [
         `A \`flee\` run at \`to\` with the combat flag still up waits up to ${FLAG_WAIT_TICKS} ticks for it to drop; a wait cut by an attack is waited again after the fight, ${FLAG_WAITS} waits at most.`,
         'Without `wilderness: true`, `to` and every waypoint must lie outside the Wilderness.',
-        'The walk stays on foot unless `spells: true`; a cast spends runes (law runes above all) and is never made while the pack holds an item the teleport deletes.',
+        'The walk stays on foot unless `spells: true` or the running plan sets `spells`; a cast spends runes (law runes above all) and is never made while the pack holds an item the teleport deletes.',
     ],
     spots: [
         "The Gnome Stronghold's agility course start is {x:2474,z:3436}; the route from Lumbridge (about 700 tiles) " +

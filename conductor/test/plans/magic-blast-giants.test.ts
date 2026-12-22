@@ -84,10 +84,14 @@ describe('magic-blast-giants', () => {
 
     test('from Prayer 43 both combat phases flick Protect from Melee, below it they pray nothing', () => {
         for (const name of ['strike', 'cast']) {
-            const params = (prayer: number) =>
-                (phase(name).params as (v: PlanView) => object)({ level: () => prayer } as unknown as PlanView);
+            const params = (prayer: number, points = prayer) =>
+                (phase(name).params as (v: PlanView) => object)({
+                    level: () => prayer,
+                    state: { prayers: { prayerPoints: points } },
+                } as unknown as PlanView);
             expect(params(43)).toMatchObject({ prayers: ['Protect from Melee'], flick: 'Protect from Melee' });
             expect(params(42)).not.toHaveProperty('prayers');
+            expect(params(43, 0)).not.toHaveProperty('prayers');
         }
     });
 

@@ -8,7 +8,7 @@
 // grail. Entrana and the Fisher Realm are told apart by place. Inside the blighted realm the Fisherman and the bell
 // move no stage, so those two still read the dialog history; repeating them is harmless.
 // Needs: Merlin's Crystal done with Excalibur banked (Seers Village) with rune armour (chainbody: the platebody needs Dragon Slayer) + boots + 20 lobsters, Attack
-// 70+, Prayer 43+ (Protect from Melee), 290-300 coins and nothing else in the pack (the Entrana boat refuses gear).
+// 70+, Prayer 43+ (Protect from Melee), 290-300 coins and nothing else in the pack but teleport runes (the Entrana boat refuses gear).
 import { isTeleportRune, TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { journalReadBlocker } from '@conductor/lib/journal-memory';
 import { phase, type PlanView } from '@conductor/lib/plan';

@@ -76,9 +76,10 @@ const spiritDead = saidLine(/Tree Spirit defeated|now chop the tree/i);
 const spiritNear = (v: PlanView) => nearNpc(v, /^Tree spirit$/i);
 const shamusNear = (v: PlanView) => nearNpc(v, /^Shamus$/i);
 
-// What the pack may hold on the boat: the knife and food. Anything else (an axe, unequipped gear) is banked first.
-const KIT_ITEM = new RegExp(`^(Knife|Shark|Swordfish|${TELEPORT_KIT.join('|')})$`, 'i');
-const KIT_NAMES = ['Knife', 'Shark', 'Swordfish', ...TELEPORT_KIT];
+// What the pack may hold on the boat: the knife and food. Anything else (an axe, unequipped gear, the teleport runes) is
+// banked first: the way out runs south through the Wilderness, where a death would keep a Law rune over the staff.
+const KIT_ITEM = /^(Knife|Shark|Swordfish)$/i;
+const KIT_NAMES = ['Knife', 'Shark', 'Swordfish'];
 const FOOD = ['Shark', 'Swordfish'];
 const STOCK_FOOD = 22;
 // The least to board with: the Tree spirit took 11 to 13 swordfish (a 12-fish pack was marginal), one goes through the Magic
@@ -262,7 +263,7 @@ export default questSteps(ID, {
                     'fetch-axe',
                     undefined,
                     {
-                        keep: KIT_NAMES,
+                        keep: [...KIT_NAMES, ...TELEPORT_KIT],
                         take: AXES.map(a => ({ ...upTo(a, 1), fillTo: { items: [...AXES], count: 1 } })),
                     },
                     [not(hasAxe), not(shamusNear)],

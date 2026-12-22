@@ -5,7 +5,6 @@ import type { PlanView } from '../../lib/plan';
 import lostCity from '../../plans/lost-city';
 import lawRune from '../../plans/lost-city-law-rune';
 import talk from '../../tasks/talk';
-import { TELEPORT_KIT } from '../../lib/teleport-kit';
 import { dialogScript } from '../dialog-script';
 import { simulate } from '../simulate';
 import { world } from '../world';
@@ -93,7 +92,7 @@ describe('lost-city boat leg', () => {
 
     test('the stash bank keeps the kit, nothing else', () => {
         expect(phase(lostCity, 'stash').params).toMatchObject({
-            depositAllExcept: ['Knife', 'Shark', 'Swordfish', ...TELEPORT_KIT],
+            depositAllExcept: ['Knife', 'Shark', 'Swordfish'],
         });
     });
 
