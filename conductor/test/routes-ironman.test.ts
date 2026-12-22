@@ -96,6 +96,7 @@ const SUPPLIES: Record<string, Supply> = {
         levels: { Ranged: 99, Hitpoints: 85 },
         source: 'its until; Ranged 99 alone pays 4.3M Hitpoints XP',
     },
+    'troll-stronghold': { items: { 'Law talisman': 1 }, source: 'quest_troll.rs2, troll_quest_complete' },
     'dusty-key': { items: { 'Dusty key': 1 }, source: "Velrak's key, plan dusty-key" },
     'guild-runes': {
         upTo: {
@@ -149,10 +150,12 @@ describe('a fresh account is supplied for every leg of the route', async () => {
         // A leg whose until already holds has none of its needs checked. A prep's may hold: it then does not run either.
         // skip-tutorial is met in the walk's Lumbridge view, which is past the island.
         // quest-food and slayer-food are met by the fish parts 2 and 5 leave banked: they run only when an account is short.
-        // rc-coins is a backstop: it runs only when the coins came up short.
+        // rc-coins is a backstop: it runs only when the coins came up short. law-talisman only once Troll Stronghold's is lost.
         expect(
             walk.unrun.filter(
-                id => !id.includes('/') && !['skip-tutorial', 'quest-food', 'rc-coins', 'slayer-food'].includes(id),
+                id =>
+                    !id.includes('/') &&
+                    !['skip-tutorial', 'quest-food', 'rc-coins', 'slayer-food', 'law-talisman'].includes(id),
             ),
         ).toEqual([]);
         expect(walk.unnamed).toEqual([]);
@@ -302,7 +305,7 @@ test('no bank prep is met while the pack still holds what it deposits', async ()
         .filter(p => {
             const kept = (p.params as { depositAllExcept?: string[] }).depositAllExcept;
             if (!kept) return false;
-            let w = world().skill('Fletching', 1).inv('Junk', 1, { id: 1 });
+            let w = world().skill('Fletching', 1).skill('Runecraft', 1).inv('Junk', 1, { id: 1 });
             kept.forEach((name, i) => (w = w.inv(name, 1, { id: i + 2 })));
             return p.until(routeView(w.build(), new Map()));
         });

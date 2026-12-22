@@ -116,6 +116,32 @@ describe('what is still needed', () => {
 const herblorePrep = (name: string) => legNamed('herblore-99').prep!.find(p => p.name === name)!;
 const standing = (x: number, z: number) => view(afterPart5().player({ at: { x, z } }));
 
+describe('the Law talisman', () => {
+    const [leg, preps] = [legNamed('law-talisman'), legNamed('law-talisman').prep!];
+    test("Troll Stronghold's, held or banked, leaves nothing to do", () => {
+        expect(met('law-talisman', afterPart5(), { 'Law talisman': 1 })).toBe(true);
+        expect(met('law-talisman', afterPart5().inv('Law talisman', 1, { id: 1458 }))).toBe(true);
+        expect(met('law-talisman', afterPart5())).toBe(false);
+    });
+    // Dunstan does not offer one to an account whose bank holds it: with the bank unread the route opens it first
+    test('the route reads the bank before it asks Dunstan', () => expect(predicateReadsBank(leg.until)).toBe(true));
+    test('the pack is banked before the walk, for the slot the talisman takes', () => {
+        const pack = preps.find(p => p.name === 'talisman-pack')!;
+        expect(pack.until(view(afterPart5().inv('Coins', 5, { id: 995 })))).toBe(true);
+        expect(pack.until(view(afterPart5().inv('Tuna', 28, { id: 361 })))).toBe(false);
+    });
+});
+
+test('the Bone Yard has its fish before it starts, and a restart out there does not go fishing', () => {
+    const food = legNamed('bone-yard-prayer').prep!.find(p => p.name === 'yard-food')!;
+    const w = at(afterPart5(), 'Prayer', 90);
+    expect(food.until(view(w, { Tuna: 16 }))).toBe(false);
+    expect(food.until(view(w, { Tuna: 17 }))).toBe(true);
+    expect(food.until(view(w.player({ at: { x: 3226, z: 3745 } })))).toBe(true);
+    // what the plan stops at covers it
+    expect(goutweedHp(view(at(w, 'Herblore', 98)))).toBeGreaterThanOrEqual(170);
+});
+
 const done = () => at(at(afterPart5(), 'Magic', 99), 'Smithing', 99);
 
 describe('a leg stays met once a later leg has spent its stock', () => {
@@ -330,11 +356,11 @@ describe('guild runes', () => {
         expect(guildIronman.until!({ ...view(w, {}), runs: () => 0 })).toBe(false);
         expect(guildIronman.until!(visited)).toBe(true);
         const enough = def.legs.find(l => l.name === 'guild-runes')!.enough!;
-        const stocked = { 'Nature rune': 100, 'Law rune': 200, 'Fire rune': 100 };
+        const stocked = { 'Nature rune': 100, 'Law rune': GUILD_LAWS - 20, 'Fire rune': 100 };
         expect(enough(view(w, stocked))).toBe(true);
         expect(enough(view(w, { ...stocked, 'Nature rune': 99 }))).toBe(false);
         // part 7's teleports, which nothing buys once Magic and Smithing are 99
-        expect(enough(view(w, { ...stocked, 'Law rune': 199 }))).toBe(false);
+        expect(enough(view(w, { ...stocked, 'Law rune': GUILD_LAWS - 21 }))).toBe(false);
         expect(enough(view(w, { ...stocked, 'Fire rune': 99 }))).toBe(false);
     });
 });

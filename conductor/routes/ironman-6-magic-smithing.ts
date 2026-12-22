@@ -2,8 +2,9 @@
 // the coins part 4's yews made), the first Magic Guild visit, iron ore at Port Khazard, superheating to Magic and Smithing
 // 99, and the platebodies it forges alched. Measured at 100 ms ticks on conductor5 (journal c5:c5-magic-smithing).
 import type { PlanView } from '@conductor/lib/plan';
+import { place } from '@conductor/lib/places';
 import { defineRoute } from '@conductor/lib/route';
-import { magicSmithingDone as done, oreNeed, owned } from '@conductor/plans/lib/ironman';
+import { GUILD_LAWS, magicSmithingDone as done, oreNeed, owned } from '@conductor/plans/lib/ironman';
 import { runesMet } from '@conductor/plans/lib/guild-runes';
 import { FIRST_VISIT } from '@conductor/plans/guild-runes-ironman';
 import bank from '@conductor/tasks/bank';
@@ -41,7 +42,12 @@ export default defineRoute({
                 {
                     name: 'pickaxe-coins',
                     task: bank,
-                    params: { depositAllExcept: ['Coins'], withdraw: [{ item: 'Coins', count: 40_000, upTo: true }] },
+                    // on the way from the ghasts to the mine: the nearest bank there, Canifis, is the wrong way
+                    params: {
+                        area: place('bank:varrock-east-bank').area(5),
+                        depositAllExcept: ['Coins'],
+                        withdraw: [{ item: 'Coins', count: 40_000, upTo: true }],
+                    },
                     until: v => v.coins >= PICK_PRICE || v.held(PICK) > 0,
                     maxTicks: 1_500,
                 },
@@ -72,7 +78,7 @@ export default defineRoute({
             // Fire runes are part 7's teleports, which nothing buys once Magic and Smithing are 99.
             enough: v =>
                 owned(v, 'Nature rune') >= Math.min(oreNeed(v), 100) &&
-                owned(v, 'Law rune') >= 200 &&
+                owned(v, 'Law rune') >= GUILD_LAWS - 20 &&
                 owned(v, 'Fire rune') >= 100,
             maxTicks: 2_000,
         },

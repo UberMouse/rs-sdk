@@ -33,7 +33,7 @@ This table replaces the M, T and R totals below for the Iron Man route (`conduct
 | fletch-40 and fletch-70 | 3,657 | measured: c5time5 before-fletch-99 |
 | entrana-buckets and entrana-glass, to 76,250 short of 99 | 9,070 | model: 64.7 XP a tick measured; the end has never run |
 | yew-kit | 2,492 | measured: c5time5 before-yew-kit |
-| yews to Fletching 99 on the 3-tick beat, alched on the spot | 5,800 | model: 8,383 (c5time5) at the rate of a trial on conductor4w7, 52 logs in 1,500 ticks against 36 |
+| yews to Fletching 99 on the 3-tick beat, alched on the spot | 5,800 | model: 8,383 (c5time5) at the rate of a trial on conductor4w7, 52 logs in 1,500 ticks against 36 (2026-12-22T16-59-08-125Z); 6,600 at the trial's own rate |
 | **Part 5** | | |
 | ranged-bow | 136 | measured: c5time5 before-ranged-bow |
 | knight-coins (71,500 coins, to 250,000) | 4,134 | model: 17.3 coins a tick |
