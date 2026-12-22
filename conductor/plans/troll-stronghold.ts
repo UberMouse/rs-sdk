@@ -37,15 +37,13 @@ import {
     wear,
     who,
 } from '@conductor/plans/lib/quest-steps';
-import { HUT_WAY } from '@conductor/plans/lib/secret-path';
-import { climbed, northSide, pathNorth, pathSouth } from '@conductor/plans/lib/troll-path';
+import { boots, bootsAtHut, toHut, climbed, northSide, pathNorth, pathSouth } from '@conductor/plans/lib/troll-path';
 import bankTask from '@conductor/tasks/bank';
 import eat from '@conductor/tasks/eat';
 import interact from '@conductor/tasks/interact';
 import journal from '@conductor/tasks/journal';
 import pickup from '@conductor/tasks/pickup';
 import prayer from '@conductor/tasks/prayer';
-import talkTask from '@conductor/tasks/talk';
 
 const ID = 'troll';
 const FOOD = fishHealing(10);
@@ -71,7 +69,6 @@ const dadBeaten = any(
 // Godric's thanks as his cell opens (Eadgar's cell gives the same "You unlock the cell door" message, so not that).
 const freedGodric = any(said(/Thank you, my friend/i), written(/rescued Godric/));
 const freedEadgar = any(said(/off back home/i), written(/Mad Eadgar/));
-const boots: Cond = v => v.held('Climbing boots') > 0;
 // The prison door has been unlocked: it opens without the key from then on, and no General drops another.
 const unlocked = written(/found my way into the prison/);
 const noKeyYet = all('!Prison key', not(unlocked), v => !v.state.groundItems.some(g => /^Prison key$/i.test(g.name)));
@@ -93,7 +90,6 @@ const arena = inBox(2897, 2920, 3596, 3628, 0);
 const dungeon = inBox(2800, 2900, 10000, Infinity);
 const prison = all(surface, dungeon);
 const generals = inBox(2818, 2840, 10065, 10110, 2);
-const hut = inBox(2815, 2822, 3552, 3559, 0);
 const passMouth = inBox(2895, 2912, 3636, 3646, 0);
 
 /** The Stronghold inside, and the ground outside its door. */
@@ -368,24 +364,7 @@ export default questSteps(ID, {
             rocks: all(on, boots),
             stile: on,
             toStile: all(on, boots),
-            atHut: [
-                op(
-                    'hut-door',
-                    'Door',
-                    'Open',
-                    [2824, 3555, 1],
-                    [on, not(boots), not(lastDone('hut-door')), inBox(2823, 2828, 3550, 3560, 0)],
-                    { on: [2822, 3555] },
-                ),
-                task(
-                    'boots-buy',
-                    talkTask,
-                    { npc: '^Tenzing$', choices: ['buy some Climbing boots', 'sounds good', 'Nothing, thanks'] },
-                    [on, hut, not(boots), inv('Coins').ge(12), v => v.free > 0],
-                ),
-                wear('boots-wear', ['Climbing boots'], ['Climbing boots', surface]),
-                go('through-hut', { x: 2817, z: 3561 }, [on, hut], { tol: 1 }),
-            ],
+            atHut: bootsAtHut(on),
         }),
         // A death takes the boots, the coins and the fish, and leaves the bot in Lumbridge: once a run, what the climb and
         // the fights need again. The bank may be short of fish by now; the climb goes on with what there is.
@@ -407,10 +386,7 @@ export default questSteps(ID, {
             [on, not(freedGodric), not(boots), surface, posZ.lt(3500), v => v.runs('refit') === 0],
             { optionalItems: ['Coins', ...FOOD] },
         ),
-        go('to-hut', { x: 2825, z: 3555 }, [on, not(boots), surface, posX.ge(2830), posZ.lt(3580)], {
-            tol: 1,
-            p: { waypoints: HUT_WAY },
-        }),
+        toHut(on),
 
         // --- before the quest ---
         // Food for the fights and the climb: it is eaten on the way, so a resumed run must not fetch it again. A bank

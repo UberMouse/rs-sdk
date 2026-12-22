@@ -7,6 +7,7 @@ import {
     floor,
     go,
     inBox,
+    inv,
     just,
     lastDone,
     not,
@@ -14,8 +15,11 @@ import {
     posX,
     posZ,
     type Step,
+    task,
+    wear,
 } from '@conductor/plans/lib/quest-steps';
 import { HUT_WAY, SECRET_PATH } from '@conductor/plans/lib/secret-path';
+import talkTask from '@conductor/tasks/talk';
 
 const surface = floor(0);
 const doneOf = (...names: string[]): Cond => all(just(...names), v => v.last?.status === 'done');
@@ -34,6 +38,35 @@ const rocks = (name: string, tile: [number, number], from: [number, number] | un
             skip: 8,
         }),
     );
+
+/** The rocks are climbed only in these; a death takes them. */
+export const boots: Cond = v => v.held('Climbing boots') > 0;
+const hut = inBox(2815, 2822, 3552, 3559, 0);
+/** In Tenzing's hut, with 12 coins: he sells the Climbing boots to anyone past Death Plateau. For `atHut` of `pathNorth`. */
+export const bootsAtHut = (going: Cond): Step[] => [
+    op(
+        'hut-door',
+        'Door',
+        'Open',
+        [2824, 3555, 1],
+        [going, not(boots), not(lastDone('hut-door')), inBox(2823, 2828, 3550, 3560, 0)],
+        { on: [2822, 3555] },
+    ),
+    task(
+        'boots-buy',
+        talkTask,
+        { npc: '^Tenzing$', choices: ['buy some Climbing boots', 'sounds good', 'Nothing, thanks'] },
+        [going, hut, not(boots), inv('Coins').ge(12), v => v.free > 0],
+    ),
+    wear('boots-wear', ['Climbing boots'], [going, 'Climbing boots', surface]),
+    go('through-hut', { x: 2817, z: 3561 }, [going, hut, boots], { tol: 1 }),
+];
+/** To the hut's door from anywhere south of it, with no boots. */
+export const toHut = (going: Cond): Step =>
+    go('to-hut', { x: 2825, z: 3555 }, [going, not(boots), surface, posX.ge(2830), posZ.lt(3580)], {
+        tol: 1,
+        p: { waypoints: HUT_WAY },
+    });
 
 /**
  * North to the foot of the plateau while `going`; the rocks, the stile and the walk to it take their own condition when

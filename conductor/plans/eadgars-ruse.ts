@@ -42,7 +42,7 @@ import {
     within,
 } from '@conductor/plans/lib/quest-steps';
 import { beat, story } from '@conductor/plans/lib/story';
-import { climbed, pathNorth, pathSouth } from '@conductor/plans/lib/troll-path';
+import { boots, bootsAtHut, toHut, climbed, pathNorth, pathSouth } from '@conductor/plans/lib/troll-path';
 import bankTask from '@conductor/tasks/bank';
 import eat from '@conductor/tasks/eat';
 import firemaking from '@conductor/tasks/firemaking';
@@ -174,8 +174,8 @@ const tale = story({ south, prison, kitchen, cave, plateau, yard }, [
     beat(
         'supplies',
         any(
-            past(60),
-            gotGround,
+            // no Climbing boots: a death took them with all the rest, so once more
+            all(any(past(60), gotGround), any(boots, ran('supplies').some)),
             all(
                 any(past(10), ran('supplies').some),
                 'Pestle and mortar',
@@ -196,7 +196,7 @@ const tale = story({ south, prison, kitchen, cave, plateau, yard }, [
                     const potion = gotUnf(v) || has('Unfinished potion') || has('Troll potion');
                     const parrot = gotAlco(v) || has('Drunk parrot');
                     const spent = [
-                        ...(parrot && (potion || has('Vial of water')) ? ['Coins'] : []),
+                        ...(parrot && (potion || has('Vial of water')) && boots(v) ? ['Coins'] : []),
                         ...(parrot || chunks.some(v) ? ['Knife'] : []),
                         ...(potion ? ['Vial of water', 'Ranarr weed', 'Herb'] : []),
                     ];
@@ -608,7 +608,12 @@ export default questSteps(ID, {
         go('to-burthorpe-n', { x: 2897, z: 3531, level: 0 }, [any(all(north, south), toYard), posZ.lt(3520)], {
             tol: 3,
         }),
-        ...pathNorth(north, { toStile: any(north, toYard) }),
+        ...pathNorth(north, {
+            rocks: all(north, boots),
+            toStile: any(all(north, boots), toYard),
+            atHut: bootsAtHut(north),
+        }),
+        toHut(north),
         ...pathSouth(all(southward, not(hasTele))),
         go(
             'to-taverley',

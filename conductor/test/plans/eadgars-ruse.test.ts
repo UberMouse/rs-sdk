@@ -22,6 +22,10 @@ interface Opts {
     dialogOpen?: boolean;
     last?: { phase: string; status: string };
     fire?: boolean;
+    /** The plan has just started: nothing has run. */
+    restarted?: boolean;
+    /** The Climbing boots are gone. */
+    barefoot?: boolean;
 }
 
 const view = (o: Opts): PlanView => {
@@ -34,11 +38,12 @@ const view = (o: Opts): PlanView => {
         quest: () => o.quest ?? 'started',
         questDone: () => o.quest === 'done',
         questStarted: () => (o.quest ?? 'started') !== 'none',
-        held: count,
+        // the route comes with the Climbing boots worn
+        held: (item: string | RegExp) => (item === 'Climbing boots' && !o.barefoot ? 1 : count(item)),
         inv: count,
         bank: (item: string) => o.bank?.[item],
         // the supplies bank has been run
-        runs: (name: string) => (name === 'supplies' ? 1 : 0),
+        runs: (name: string) => (name === 'supplies' && !o.restarted ? 1 : 0),
         x: o.x,
         z: o.z,
         last: o.last ?? null,
@@ -343,5 +348,24 @@ describe('eadgars-ruse chickens', () => {
 
     test('from the north side of the stile it is climbed back first', () => {
         expect(next({ ...o, x: 2817, z: 3564 })).toBe('chickens-stile');
+    });
+});
+
+describe('eadgars-ruse after a death on the mountain', () => {
+    // Past the errands, in Lumbridge: the Climbing boots, the coins and the food are gone.
+    const o = { journal: J.potionPlan, journalAge: 0, held: { 'Pestle and mortar': 1, Tinderbox: 1 } };
+    const names = (held: Record<string, number>, x: number, z: number, level = 0) =>
+        active({ ...o, held: { ...o.held, ...held }, x, z, level, barefoot: true });
+
+    test('the supplies once more, then new boots from Tenzing, then the rocks', () => {
+        const dead = { ...o, x: 3222, z: 3218, restarted: true, barefoot: true };
+        expect(next(dead)).toBe('supplies');
+        expect(next({ ...dead, held: { ...o.held, 'Climbing boots': 1 } })).not.toBe('supplies');
+        const potion = { 'Troll potion': 1, 'Dirty robe': 1 };
+        expect(names({ ...potion, Coins: 100 }, 2897, 3531)).toContain('to-hut');
+        expect(names({ ...potion, Coins: 100 }, 2818, 3555)).toContain('boots-buy');
+        expect(names({ ...potion, 'Climbing boots': 1 }, 2897, 3531)).toContain('to-stile');
+        expect(names({ ...potion, Coins: 100 }, 2857, 3609).filter(n => n.startsWith('rocks'))).toEqual([]);
+        expect(names({ ...potion, 'Climbing boots': 1 }, 2857, 3609)).toContain('rocks-1');
     });
 });
