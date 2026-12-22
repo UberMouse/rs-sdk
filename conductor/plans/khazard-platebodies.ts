@@ -161,7 +161,7 @@ export default definePlan({
                 area: yanilleBank,
                 depositAllExcept: shopping(v) ? [...KIT, 'Coins'] : KIT,
                 withdraw: [
-                    // `upTo` does not count what is held: a second Hammer would keep the last ore's slot
+                    // only what is neither held nor worn: a second Hammer would keep the last ore's slot
                     ...[PICK, HAMMER, STAFF].filter(item => v.held(item) === 0).map(item => upTo(item, 1)),
                     upTo(NATURE, 2000),
                     ...(shopping(v) ? [upTo('Coins', shopping(v))] : []),

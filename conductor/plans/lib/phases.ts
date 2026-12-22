@@ -197,8 +197,13 @@ export const bankAt = (
     );
 /** One of each item: withdraw or buy entries `{ item, count: 1 }`. */
 export const one = (...names: string[]) => names.map(item => ({ item, count: 1 }));
-/** A withdraw entry topping the pack up to `count`. */
+/** A withdraw entry for `count` more, or what the bank has. What the pack holds already is not counted: `topUp` does. */
 export const upTo = (item: string, count: number): Withdraw => ({ item, count, upTo: true });
+/** A withdraw entry that brings the pack to `count` in all. What is worn is not counted. */
+export const topUp = (item: string, count: number): Withdraw => ({
+    ...upTo(item, count),
+    fillTo: { items: [item], count },
+});
 /** The best melee weapon the bank holds, one in all. */
 export const takeBestWeapon: Withdraw[] = MELEE_WEAPONS.map(w => ({
     ...upTo(w, 1),
