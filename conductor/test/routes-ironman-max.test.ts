@@ -202,7 +202,7 @@ describe('stock plans', () => {
 
 describe('death-plateau', () => {
     test("takes Thieving 99's banked bread when all ten are there, else it goes to the baker", () => {
-        const w = afterPart5().quests({ death: 'none' });
+        const w = afterPart5();
         expect(picks(deathPlateau, w, { Bread: 10 })).toContain('banked-bread');
         expect(picks(deathPlateau, w, { Bread: 9 })).not.toContain('banked-bread');
     });
