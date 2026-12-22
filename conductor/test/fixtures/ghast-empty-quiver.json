@@ -1,0 +1,886 @@
+[
+    {
+        "tick": 2834,
+        "combatTargetTelemetryVersion": 2,
+        "revision": 3305,
+        "player": {
+            "name": "C5time5",
+            "combatLevel": 106,
+            "hp": 64,
+            "maxHp": 75,
+            "x": 5056,
+            "z": 5312,
+            "worldX": 3455,
+            "worldZ": 3369,
+            "level": 0,
+            "runEnergy": 100,
+            "runWeight": 25,
+            "animId": 424,
+            "spotanimId": -1,
+            "combat": { "inCombat": true, "targetIndex": 1644, "targetType": "npc", "lastDamageTick": 2834 },
+            "isDead": false,
+            "lifeId": 1,
+            "respawnCount": 0,
+            "lastDeathTick": null
+        },
+        "skills": [
+            { "name": "Attack", "level": 86, "baseLevel": 86, "experience": 416150 },
+            { "name": "Defence", "level": 87, "baseLevel": 87, "experience": 452100 },
+            { "name": "Strength", "level": 85, "baseLevel": 85, "experience": 400675 },
+            { "name": "Hitpoints", "level": 64, "baseLevel": 75, "experience": 200462 },
+            { "name": "Ranged", "level": 79, "baseLevel": 79, "experience": 251900 },
+            { "name": "Prayer", "level": 26, "baseLevel": 85, "experience": 390962 },
+            { "name": "Magic", "level": 90, "baseLevel": 90, "experience": 570487 },
+            { "name": "Cooking", "level": 99, "baseLevel": 99, "experience": 1042200 },
+            { "name": "Woodcutting", "level": 99, "baseLevel": 99, "experience": 2450312 },
+            { "name": "Fletching", "level": 99, "baseLevel": 99, "experience": 1232100 },
+            { "name": "Fishing", "level": 99, "baseLevel": 99, "experience": 998750 },
+            { "name": "Firemaking", "level": 99, "baseLevel": 99, "experience": 999250 },
+            { "name": "Crafting", "level": 99, "baseLevel": 99, "experience": 1074775 },
+            { "name": "Smithing", "level": 87, "baseLevel": 87, "experience": 451332 },
+            { "name": "Mining", "level": 54, "baseLevel": 54, "experience": 45812 },
+            { "name": "Herblore", "level": 46, "baseLevel": 46, "experience": 25937 },
+            { "name": "Agility", "level": 99, "baseLevel": 99, "experience": 1004302 },
+            { "name": "Thieving", "level": 99, "baseLevel": 99, "experience": 2575767 },
+            { "name": "Slayer", "level": 1, "baseLevel": 1, "experience": 0 },
+            { "name": "Stat19", "level": 1, "baseLevel": 1, "experience": 0 },
+            { "name": "Runecraft", "level": 1, "baseLevel": 1, "experience": 0 }
+        ],
+        "inventory": [
+            {
+                "slot": 0,
+                "id": 217,
+                "name": "Herb",
+                "count": 1,
+                "optionsWithIndex": [{ "text": "Identify", "opIndex": 1 }]
+            },
+            {
+                "slot": 1,
+                "id": 211,
+                "name": "Herb",
+                "count": 1,
+                "optionsWithIndex": [{ "text": "Identify", "opIndex": 1 }]
+            },
+            {
+                "slot": 2,
+                "id": 373,
+                "name": "Swordfish",
+                "count": 1,
+                "optionsWithIndex": [{ "text": "Eat", "opIndex": 1 }]
+            },
+            {
+                "slot": 3,
+                "id": 373,
+                "name": "Swordfish",
+                "count": 1,
+                "optionsWithIndex": [{ "text": "Eat", "opIndex": 1 }]
+            },
+            {
+                "slot": 4,
+                "id": 373,
+                "name": "Swordfish",
+                "count": 1,
+                "optionsWithIndex": [{ "text": "Eat", "opIndex": 1 }]
+            },
+            {
+                "slot": 5,
+                "id": 373,
+                "name": "Swordfish",
+                "count": 1,
+                "optionsWithIndex": [{ "text": "Eat", "opIndex": 1 }]
+            },
+            {
+                "slot": 6,
+                "id": 841,
+                "name": "Shortbow",
+                "count": 1,
+                "optionsWithIndex": [{ "text": "Wield", "opIndex": 2 }]
+            },
+            {
+                "slot": 7,
+                "id": 2958,
+                "name": "Druid pouch",
+                "count": 37,
+                "optionsWithIndex": [{ "text": "Fill", "opIndex": 1 }]
+            },
+            {
+                "slot": 8,
+                "id": 2963,
+                "name": "Silver sickle(b)",
+                "count": 1,
+                "optionsWithIndex": [
+                    { "text": "Wield", "opIndex": 2 },
+                    { "text": "Cast Bloom", "opIndex": 3 }
+                ]
+            },
+            {
+                "slot": 9,
+                "id": 884,
+                "name": "Iron arrow",
+                "count": 321,
+                "optionsWithIndex": [{ "text": "Wield", "opIndex": 2 }]
+            },
+            {
+                "slot": 10,
+                "id": 886,
+                "name": "Steel arrow",
+                "count": 407,
+                "optionsWithIndex": [{ "text": "Wield", "opIndex": 2 }]
+            },
+            {
+                "slot": 11,
+                "id": 199,
+                "name": "Herb",
+                "count": 1,
+                "optionsWithIndex": [{ "text": "Identify", "opIndex": 1 }]
+            },
+            {
+                "slot": 12,
+                "id": 205,
+                "name": "Herb",
+                "count": 1,
+                "optionsWithIndex": [{ "text": "Identify", "opIndex": 1 }]
+            },
+            {
+                "slot": 13,
+                "id": 213,
+                "name": "Herb",
+                "count": 1,
+                "optionsWithIndex": [{ "text": "Identify", "opIndex": 1 }]
+            },
+            {
+                "slot": 14,
+                "id": 199,
+                "name": "Herb",
+                "count": 1,
+                "optionsWithIndex": [{ "text": "Identify", "opIndex": 1 }]
+            },
+            {
+                "slot": 15,
+                "id": 207,
+                "name": "Herb",
+                "count": 1,
+                "optionsWithIndex": [{ "text": "Identify", "opIndex": 1 }]
+            },
+            {
+                "slot": 16,
+                "id": 199,
+                "name": "Herb",
+                "count": 1,
+                "optionsWithIndex": [{ "text": "Identify", "opIndex": 1 }]
+            }
+        ],
+        "equipment": [
+            {
+                "slot": 0,
+                "id": 1161,
+                "name": "Adamant full helm",
+                "count": 1,
+                "optionsWithIndex": [{ "text": "Wear", "opIndex": 2 }]
+            },
+            {
+                "slot": 2,
+                "id": 552,
+                "name": "Ghostspeak amulet",
+                "count": 1,
+                "optionsWithIndex": [{ "text": "Wear", "opIndex": 2 }]
+            },
+            {
+                "slot": 3,
+                "id": 861,
+                "name": "Magic shortbow",
+                "count": 1,
+                "optionsWithIndex": [{ "text": "Wield", "opIndex": 2 }]
+            },
+            {
+                "slot": 4,
+                "id": 1121,
+                "name": "Mithril platebody",
+                "count": 1,
+                "optionsWithIndex": [{ "text": "Wear", "opIndex": 2 }]
+            },
+            {
+                "slot": 7,
+                "id": 1071,
+                "name": "Mithril platelegs",
+                "count": 1,
+                "optionsWithIndex": [{ "text": "Wear", "opIndex": 2 }]
+            }
+        ],
+        "combatStyle": {
+            "currentStyle": 1,
+            "weaponName": "Magic shortbow",
+            "styles": [
+                {
+                    "index": 0,
+                    "name": "Accurate",
+                    "type": "Accurate",
+                    "trainsSkills": ["Ranged"],
+                    "damageType": "Ranged"
+                },
+                { "index": 1, "name": "Rapid", "type": "Rapid", "trainsSkills": ["Ranged"], "damageType": "Ranged" },
+                {
+                    "index": 2,
+                    "name": "Longrange",
+                    "type": "Longrange",
+                    "trainsSkills": ["Ranged", "Defence"],
+                    "damageType": "Ranged"
+                }
+            ],
+            "tabInterfaceId": 1764,
+            "known": true
+        },
+        "nearbyNpcs": [
+            {
+                "kind": "npc",
+                "id": 1053,
+                "index": 1644,
+                "name": "Ghast",
+                "combatLevel": 30,
+                "x": 3456,
+                "z": 3368,
+                "tileX": 3455,
+                "tileZ": 3367,
+                "size": 2,
+                "distance": 1,
+                "hp": 41,
+                "maxHp": 45,
+                "healthPercent": 91,
+                "targetIndex": 32769,
+                "inCombat": true,
+                "lastCombatTick": 2833,
+                "animId": 1087,
+                "spotanimId": -1,
+                "optionsWithIndex": [{ "text": "Attack", "opIndex": 2 }],
+                "options": ["Attack"],
+                "reachable": true
+            },
+            {
+                "kind": "npc",
+                "id": 1043,
+                "index": 1637,
+                "name": "Willow the wisp",
+                "combatLevel": 0,
+                "x": 3450,
+                "z": 3370,
+                "tileX": 3450,
+                "tileZ": 3370,
+                "size": 1,
+                "distance": 5,
+                "hp": null,
+                "maxHp": null,
+                "healthPercent": null,
+                "targetIndex": -1,
+                "inCombat": false,
+                "lastCombatTick": null,
+                "animId": -1,
+                "spotanimId": -1,
+                "optionsWithIndex": [],
+                "options": [],
+                "reachable": false
+            }
+        ],
+        "nearbyPlayers": [],
+        "nearbyLocs": [],
+        "groundItems": [
+            { "id": 559, "name": "Body rune", "count": 3, "x": 3454, "z": 3368, "distance": 1, "reachable": true },
+            { "id": 995, "name": "Coins", "count": 26, "x": 3454, "z": 3369, "distance": 1, "reachable": false },
+            { "id": 313, "name": "Fishing bait", "count": 7, "x": 3456, "z": 3370, "distance": 1, "reachable": true },
+            { "id": 886, "name": "Steel arrow", "count": 1, "x": 3455, "z": 3367, "distance": 2, "reachable": true },
+            { "id": 1939, "name": "Swamp tar", "count": 1, "x": 3458, "z": 3367, "distance": 3, "reachable": true },
+            { "id": 207, "name": "Herb", "count": 1, "x": 3457, "z": 3373, "distance": 4, "reachable": false },
+            { "id": 1939, "name": "Swamp tar", "count": 1, "x": 3459, "z": 3374, "distance": 5, "reachable": true },
+            { "id": 995, "name": "Coins", "count": 18, "x": 3460, "z": 3372, "distance": 5, "reachable": true }
+        ],
+        "gameMessages": [
+            {
+                "type": 0,
+                "text": "Congratulations, you just advanced a ranged level.",
+                "sender": "",
+                "tick": 2815,
+                "observationId": 3283,
+                "fromSelf": false
+            },
+            {
+                "type": 0,
+                "text": "The druid pouch makes the Ghast visible.",
+                "sender": "",
+                "tick": 2828,
+                "observationId": 3298,
+                "fromSelf": false
+            },
+            {
+                "type": 0,
+                "text": "There is no ammo left in your quiver.",
+                "sender": "",
+                "tick": 2834,
+                "observationId": 3305,
+                "fromSelf": false
+            }
+        ],
+        "recentDialogs": [],
+        "shop": { "isOpen": false, "title": "", "shopItems": [], "playerItems": [] },
+        "bank": { "isOpen": false, "items": [], "noteMode": false },
+        "trade": {
+            "isOpen": false,
+            "screen": null,
+            "partner": null,
+            "myOffer": [],
+            "theirOffer": [],
+            "myAccepted": false,
+            "partnerAccepted": false
+        },
+        "ge": null,
+        "inGame": true,
+        "combatEvents": [],
+        "dialog": { "isOpen": false, "options": [], "isWaiting": false, "allComponents": [] },
+        "interface": { "isOpen": false, "interfaceId": -1, "options": [], "debugInfo": [] },
+        "modalOpen": false,
+        "modalInterface": -1,
+        "prayers": {
+            "activePrayers": [
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false
+            ],
+            "prayerPoints": 26,
+            "prayerLevel": 85
+        },
+        "questTab": [
+            { "name": "Troll Stronghold", "colour": 16252928 },
+            { "name": "Big Chompy Bird Hunting", "colour": 16252928 },
+            { "name": "Tai Bwo Wannai Trio", "colour": 16252928 },
+            { "name": "Throne of Miscellania", "colour": 16252928 },
+            { "name": "Black Knight's Fortress", "colour": 16252928 },
+            { "name": "Cook's Assistant", "colour": 16252928 },
+            { "name": "Demon Slayer", "colour": 16252928 },
+            { "name": "Rune Mysteries Quest", "colour": 63488 },
+            { "name": "Doric's Quest", "colour": 16252928 },
+            { "name": "The Restless Ghost", "colour": 63488 },
+            { "name": "Goblin Diplomacy", "colour": 16252928 },
+            { "name": "Ernest the Chicken", "colour": 16252928 },
+            { "name": "Imp Catcher", "colour": 16252928 },
+            { "name": "Pirate's Treasure", "colour": 16252928 },
+            { "name": "Prince Ali Rescue", "colour": 16252928 },
+            { "name": "Romeo & Juliet", "colour": 16252928 },
+            { "name": "Sheep Shearer", "colour": 16252928 },
+            { "name": "Shield of Arrav", "colour": 16252928 },
+            { "name": "The Knight's Sword", "colour": 63488 },
+            { "name": "Vampire Slayer", "colour": 16252928 },
+            { "name": "Witch's Potion", "colour": 16252928 },
+            { "name": "Watch Tower", "colour": 16252928 },
+            { "name": "Waterfall Quest", "colour": 63488 },
+            { "name": "Witch's House", "colour": 16252928 },
+            { "name": "Biohazard", "colour": 16252928 },
+            { "name": "Clock Tower", "colour": 16252928 },
+            { "name": "Digsite Quest", "colour": 16252928 },
+            { "name": "Druidic Ritual", "colour": 63488 },
+            { "name": "Dwarf Cannon", "colour": 16252928 },
+            { "name": "Family Crest", "colour": 16252928 },
+            { "name": "Fight Arena", "colour": 16252928 },
+            { "name": "Fishing Contest", "colour": 16252928 },
+            { "name": "Gertrude's Cat", "colour": 16252928 },
+            { "name": "The Grand Tree", "colour": 16252928 },
+            { "name": "Hazeel Cult", "colour": 16252928 },
+            { "name": "Hero's Quest", "colour": 16252928 },
+            { "name": "Holy Grail", "colour": 63488 },
+            { "name": "Jungle Potion", "colour": 63488 },
+            { "name": "Legends Quest", "colour": 16252928 },
+            { "name": "Lost City", "colour": 63488 },
+            { "name": "Merlin's Crystal", "colour": 63488 },
+            { "name": "Monk's Friend", "colour": 16252928 },
+            { "name": "Murder Mystery", "colour": 63488 },
+            { "name": "Observatory Quest", "colour": 16252928 },
+            { "name": "Plague City", "colour": 16252928 },
+            { "name": "Scorpion Catcher", "colour": 16252928 },
+            { "name": "Sea Slug Quest", "colour": 16252928 },
+            { "name": "Sheep Herder", "colour": 16252928 },
+            { "name": "Shilo Village", "colour": 16252928 },
+            { "name": "Temple of Ikov", "colour": 16252928 },
+            { "name": "The Tourist Trap", "colour": 16252928 },
+            { "name": "Tree Gnome Village", "colour": 16252928 },
+            { "name": "Tribal Totem", "colour": 16252928 },
+            { "name": "Dragon Slayer", "colour": 16252928 },
+            { "name": "Elemental Workshop", "colour": 63488 },
+            { "name": "Priest in Peril", "colour": 63488 },
+            { "name": "Nature Spirit", "colour": 63488 },
+            { "name": "Death Plateau", "colour": 16252928 },
+            { "name": "Regicide", "colour": 16252928 },
+            { "name": "Eadgar's Ruse", "colour": 16252928 },
+            { "name": "Shades of Mortton", "colour": 16252928 },
+            { "name": "Underground Pass", "colour": 16252928 },
+            { "name": "The Fremennik Trials", "colour": 16252928 },
+            { "name": "Horror from the Deep", "colour": 16252928 },
+            { "name": "Monkey Madness", "colour": 16252928 },
+            { "name": "Haunted Mine", "colour": 16252928 },
+            { "name": "Troll Romance", "colour": 16252928 },
+            { "name": "In Search of the Myreque", "colour": 16252928 },
+            { "name": "Creature of Fenkenstrain", "colour": 16252928 }
+        ],
+        "isSkulled": false,
+        "autoRetaliateEnabled": true,
+        "specialEnergy": 100,
+        "specialActive": false,
+        "opFeedback": {
+            "mapFlagUnsetCount": 2230,
+            "lastMapFlagUnsetTick": 2834,
+            "opRejectedCount": 2046,
+            "lastOpRejectedTick": 2834
+        },
+        "tickEnd": true
+    },
+    {
+        "tick": 2835,
+        "combatTargetTelemetryVersion": 2,
+        "revision": 3306,
+        "player": {
+            "name": "C5time5",
+            "combatLevel": 106,
+            "hp": 64,
+            "maxHp": 75,
+            "x": 5056,
+            "z": 5312,
+            "worldX": 3455,
+            "worldZ": 3369,
+            "level": 0,
+            "runEnergy": 100,
+            "runWeight": 25,
+            "animId": -1,
+            "spotanimId": -1,
+            "combat": { "inCombat": true, "targetIndex": -1, "targetType": "none", "lastDamageTick": 2834 },
+            "isDead": false,
+            "lifeId": 1,
+            "respawnCount": 0,
+            "lastDeathTick": null
+        },
+        "skills": [
+            { "name": "Attack", "level": 86, "baseLevel": 86, "experience": 416150 },
+            { "name": "Defence", "level": 87, "baseLevel": 87, "experience": 452100 },
+            { "name": "Strength", "level": 85, "baseLevel": 85, "experience": 400675 },
+            { "name": "Hitpoints", "level": 64, "baseLevel": 75, "experience": 200462 },
+            { "name": "Ranged", "level": 79, "baseLevel": 79, "experience": 251900 },
+            { "name": "Prayer", "level": 26, "baseLevel": 85, "experience": 390962 },
+            { "name": "Magic", "level": 90, "baseLevel": 90, "experience": 570487 },
+            { "name": "Cooking", "level": 99, "baseLevel": 99, "experience": 1042200 },
+            { "name": "Woodcutting", "level": 99, "baseLevel": 99, "experience": 2450312 },
+            { "name": "Fletching", "level": 99, "baseLevel": 99, "experience": 1232100 },
+            { "name": "Fishing", "level": 99, "baseLevel": 99, "experience": 998750 },
+            { "name": "Firemaking", "level": 99, "baseLevel": 99, "experience": 999250 },
+            { "name": "Crafting", "level": 99, "baseLevel": 99, "experience": 1074775 },
+            { "name": "Smithing", "level": 87, "baseLevel": 87, "experience": 451332 },
+            { "name": "Mining", "level": 54, "baseLevel": 54, "experience": 45812 },
+            { "name": "Herblore", "level": 46, "baseLevel": 46, "experience": 25937 },
+            { "name": "Agility", "level": 99, "baseLevel": 99, "experience": 1004302 },
+            { "name": "Thieving", "level": 99, "baseLevel": 99, "experience": 2575767 },
+            { "name": "Slayer", "level": 1, "baseLevel": 1, "experience": 0 },
+            { "name": "Stat19", "level": 1, "baseLevel": 1, "experience": 0 },
+            { "name": "Runecraft", "level": 1, "baseLevel": 1, "experience": 0 }
+        ],
+        "inventory": [
+            {
+                "slot": 0,
+                "id": 217,
+                "name": "Herb",
+                "count": 1,
+                "optionsWithIndex": [{ "text": "Identify", "opIndex": 1 }]
+            },
+            {
+                "slot": 1,
+                "id": 211,
+                "name": "Herb",
+                "count": 1,
+                "optionsWithIndex": [{ "text": "Identify", "opIndex": 1 }]
+            },
+            {
+                "slot": 2,
+                "id": 373,
+                "name": "Swordfish",
+                "count": 1,
+                "optionsWithIndex": [{ "text": "Eat", "opIndex": 1 }]
+            },
+            {
+                "slot": 3,
+                "id": 373,
+                "name": "Swordfish",
+                "count": 1,
+                "optionsWithIndex": [{ "text": "Eat", "opIndex": 1 }]
+            },
+            {
+                "slot": 4,
+                "id": 373,
+                "name": "Swordfish",
+                "count": 1,
+                "optionsWithIndex": [{ "text": "Eat", "opIndex": 1 }]
+            },
+            {
+                "slot": 5,
+                "id": 373,
+                "name": "Swordfish",
+                "count": 1,
+                "optionsWithIndex": [{ "text": "Eat", "opIndex": 1 }]
+            },
+            {
+                "slot": 6,
+                "id": 841,
+                "name": "Shortbow",
+                "count": 1,
+                "optionsWithIndex": [{ "text": "Wield", "opIndex": 2 }]
+            },
+            {
+                "slot": 7,
+                "id": 2958,
+                "name": "Druid pouch",
+                "count": 37,
+                "optionsWithIndex": [{ "text": "Fill", "opIndex": 1 }]
+            },
+            {
+                "slot": 8,
+                "id": 2963,
+                "name": "Silver sickle(b)",
+                "count": 1,
+                "optionsWithIndex": [
+                    { "text": "Wield", "opIndex": 2 },
+                    { "text": "Cast Bloom", "opIndex": 3 }
+                ]
+            },
+            {
+                "slot": 9,
+                "id": 884,
+                "name": "Iron arrow",
+                "count": 321,
+                "optionsWithIndex": [{ "text": "Wield", "opIndex": 2 }]
+            },
+            {
+                "slot": 10,
+                "id": 886,
+                "name": "Steel arrow",
+                "count": 407,
+                "optionsWithIndex": [{ "text": "Wield", "opIndex": 2 }]
+            },
+            {
+                "slot": 11,
+                "id": 199,
+                "name": "Herb",
+                "count": 1,
+                "optionsWithIndex": [{ "text": "Identify", "opIndex": 1 }]
+            },
+            {
+                "slot": 12,
+                "id": 205,
+                "name": "Herb",
+                "count": 1,
+                "optionsWithIndex": [{ "text": "Identify", "opIndex": 1 }]
+            },
+            {
+                "slot": 13,
+                "id": 213,
+                "name": "Herb",
+                "count": 1,
+                "optionsWithIndex": [{ "text": "Identify", "opIndex": 1 }]
+            },
+            {
+                "slot": 14,
+                "id": 199,
+                "name": "Herb",
+                "count": 1,
+                "optionsWithIndex": [{ "text": "Identify", "opIndex": 1 }]
+            },
+            {
+                "slot": 15,
+                "id": 207,
+                "name": "Herb",
+                "count": 1,
+                "optionsWithIndex": [{ "text": "Identify", "opIndex": 1 }]
+            },
+            {
+                "slot": 16,
+                "id": 199,
+                "name": "Herb",
+                "count": 1,
+                "optionsWithIndex": [{ "text": "Identify", "opIndex": 1 }]
+            }
+        ],
+        "equipment": [
+            {
+                "slot": 0,
+                "id": 1161,
+                "name": "Adamant full helm",
+                "count": 1,
+                "optionsWithIndex": [{ "text": "Wear", "opIndex": 2 }]
+            },
+            {
+                "slot": 2,
+                "id": 552,
+                "name": "Ghostspeak amulet",
+                "count": 1,
+                "optionsWithIndex": [{ "text": "Wear", "opIndex": 2 }]
+            },
+            {
+                "slot": 3,
+                "id": 861,
+                "name": "Magic shortbow",
+                "count": 1,
+                "optionsWithIndex": [{ "text": "Wield", "opIndex": 2 }]
+            },
+            {
+                "slot": 4,
+                "id": 1121,
+                "name": "Mithril platebody",
+                "count": 1,
+                "optionsWithIndex": [{ "text": "Wear", "opIndex": 2 }]
+            },
+            {
+                "slot": 7,
+                "id": 1071,
+                "name": "Mithril platelegs",
+                "count": 1,
+                "optionsWithIndex": [{ "text": "Wear", "opIndex": 2 }]
+            }
+        ],
+        "combatStyle": {
+            "currentStyle": 1,
+            "weaponName": "Magic shortbow",
+            "styles": [
+                {
+                    "index": 0,
+                    "name": "Accurate",
+                    "type": "Accurate",
+                    "trainsSkills": ["Ranged"],
+                    "damageType": "Ranged"
+                },
+                { "index": 1, "name": "Rapid", "type": "Rapid", "trainsSkills": ["Ranged"], "damageType": "Ranged" },
+                {
+                    "index": 2,
+                    "name": "Longrange",
+                    "type": "Longrange",
+                    "trainsSkills": ["Ranged", "Defence"],
+                    "damageType": "Ranged"
+                }
+            ],
+            "tabInterfaceId": 1764,
+            "known": true
+        },
+        "nearbyNpcs": [
+            {
+                "kind": "npc",
+                "id": 1053,
+                "index": 1644,
+                "name": "Ghast",
+                "combatLevel": 30,
+                "x": 3456,
+                "z": 3368,
+                "tileX": 3455,
+                "tileZ": 3367,
+                "size": 2,
+                "distance": 1,
+                "hp": 41,
+                "maxHp": 45,
+                "healthPercent": 91,
+                "targetIndex": 32769,
+                "inCombat": true,
+                "lastCombatTick": 2833,
+                "animId": -1,
+                "spotanimId": -1,
+                "optionsWithIndex": [{ "text": "Attack", "opIndex": 2 }],
+                "options": ["Attack"],
+                "reachable": true
+            },
+            {
+                "kind": "npc",
+                "id": 1043,
+                "index": 1637,
+                "name": "Willow the wisp",
+                "combatLevel": 0,
+                "x": 3450,
+                "z": 3370,
+                "tileX": 3450,
+                "tileZ": 3370,
+                "size": 1,
+                "distance": 5,
+                "hp": null,
+                "maxHp": null,
+                "healthPercent": null,
+                "targetIndex": -1,
+                "inCombat": false,
+                "lastCombatTick": null,
+                "animId": -1,
+                "spotanimId": -1,
+                "optionsWithIndex": [],
+                "options": [],
+                "reachable": false
+            }
+        ],
+        "nearbyPlayers": [],
+        "nearbyLocs": [],
+        "groundItems": [
+            { "id": 559, "name": "Body rune", "count": 3, "x": 3454, "z": 3368, "distance": 1, "reachable": true },
+            { "id": 995, "name": "Coins", "count": 26, "x": 3454, "z": 3369, "distance": 1, "reachable": false },
+            { "id": 313, "name": "Fishing bait", "count": 7, "x": 3456, "z": 3370, "distance": 1, "reachable": true },
+            { "id": 886, "name": "Steel arrow", "count": 1, "x": 3455, "z": 3367, "distance": 2, "reachable": true },
+            { "id": 1939, "name": "Swamp tar", "count": 1, "x": 3458, "z": 3367, "distance": 3, "reachable": true },
+            { "id": 207, "name": "Herb", "count": 1, "x": 3457, "z": 3373, "distance": 4, "reachable": false },
+            { "id": 1939, "name": "Swamp tar", "count": 1, "x": 3459, "z": 3374, "distance": 5, "reachable": true },
+            { "id": 995, "name": "Coins", "count": 18, "x": 3460, "z": 3372, "distance": 5, "reachable": true }
+        ],
+        "gameMessages": [
+            {
+                "type": 0,
+                "text": "Congratulations, you just advanced a ranged level.",
+                "sender": "",
+                "tick": 2815,
+                "observationId": 3283,
+                "fromSelf": false
+            },
+            {
+                "type": 0,
+                "text": "The druid pouch makes the Ghast visible.",
+                "sender": "",
+                "tick": 2828,
+                "observationId": 3298,
+                "fromSelf": false
+            },
+            {
+                "type": 0,
+                "text": "There is no ammo left in your quiver.",
+                "sender": "",
+                "tick": 2834,
+                "observationId": 3305,
+                "fromSelf": false
+            }
+        ],
+        "recentDialogs": [],
+        "shop": { "isOpen": false, "title": "", "shopItems": [], "playerItems": [] },
+        "bank": { "isOpen": false, "items": [], "noteMode": false },
+        "trade": {
+            "isOpen": false,
+            "screen": null,
+            "partner": null,
+            "myOffer": [],
+            "theirOffer": [],
+            "myAccepted": false,
+            "partnerAccepted": false
+        },
+        "ge": null,
+        "inGame": true,
+        "combatEvents": [],
+        "dialog": { "isOpen": false, "options": [], "isWaiting": false, "allComponents": [] },
+        "interface": { "isOpen": false, "interfaceId": -1, "options": [], "debugInfo": [] },
+        "modalOpen": false,
+        "modalInterface": -1,
+        "prayers": {
+            "activePrayers": [
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false
+            ],
+            "prayerPoints": 26,
+            "prayerLevel": 85
+        },
+        "questTab": [
+            { "name": "Troll Stronghold", "colour": 16252928 },
+            { "name": "Big Chompy Bird Hunting", "colour": 16252928 },
+            { "name": "Tai Bwo Wannai Trio", "colour": 16252928 },
+            { "name": "Throne of Miscellania", "colour": 16252928 },
+            { "name": "Black Knight's Fortress", "colour": 16252928 },
+            { "name": "Cook's Assistant", "colour": 16252928 },
+            { "name": "Demon Slayer", "colour": 16252928 },
+            { "name": "Rune Mysteries Quest", "colour": 63488 },
+            { "name": "Doric's Quest", "colour": 16252928 },
+            { "name": "The Restless Ghost", "colour": 63488 },
+            { "name": "Goblin Diplomacy", "colour": 16252928 },
+            { "name": "Ernest the Chicken", "colour": 16252928 },
+            { "name": "Imp Catcher", "colour": 16252928 },
+            { "name": "Pirate's Treasure", "colour": 16252928 },
+            { "name": "Prince Ali Rescue", "colour": 16252928 },
+            { "name": "Romeo & Juliet", "colour": 16252928 },
+            { "name": "Sheep Shearer", "colour": 16252928 },
+            { "name": "Shield of Arrav", "colour": 16252928 },
+            { "name": "The Knight's Sword", "colour": 63488 },
+            { "name": "Vampire Slayer", "colour": 16252928 },
+            { "name": "Witch's Potion", "colour": 16252928 },
+            { "name": "Watch Tower", "colour": 16252928 },
+            { "name": "Waterfall Quest", "colour": 63488 },
+            { "name": "Witch's House", "colour": 16252928 },
+            { "name": "Biohazard", "colour": 16252928 },
+            { "name": "Clock Tower", "colour": 16252928 },
+            { "name": "Digsite Quest", "colour": 16252928 },
+            { "name": "Druidic Ritual", "colour": 63488 },
+            { "name": "Dwarf Cannon", "colour": 16252928 },
+            { "name": "Family Crest", "colour": 16252928 },
+            { "name": "Fight Arena", "colour": 16252928 },
+            { "name": "Fishing Contest", "colour": 16252928 },
+            { "name": "Gertrude's Cat", "colour": 16252928 },
+            { "name": "The Grand Tree", "colour": 16252928 },
+            { "name": "Hazeel Cult", "colour": 16252928 },
+            { "name": "Hero's Quest", "colour": 16252928 },
+            { "name": "Holy Grail", "colour": 63488 },
+            { "name": "Jungle Potion", "colour": 63488 },
+            { "name": "Legends Quest", "colour": 16252928 },
+            { "name": "Lost City", "colour": 63488 },
+            { "name": "Merlin's Crystal", "colour": 63488 },
+            { "name": "Monk's Friend", "colour": 16252928 },
+            { "name": "Murder Mystery", "colour": 63488 },
+            { "name": "Observatory Quest", "colour": 16252928 },
+            { "name": "Plague City", "colour": 16252928 },
+            { "name": "Scorpion Catcher", "colour": 16252928 },
+            { "name": "Sea Slug Quest", "colour": 16252928 },
+            { "name": "Sheep Herder", "colour": 16252928 },
+            { "name": "Shilo Village", "colour": 16252928 },
+            { "name": "Temple of Ikov", "colour": 16252928 },
+            { "name": "The Tourist Trap", "colour": 16252928 },
+            { "name": "Tree Gnome Village", "colour": 16252928 },
+            { "name": "Tribal Totem", "colour": 16252928 },
+            { "name": "Dragon Slayer", "colour": 16252928 },
+            { "name": "Elemental Workshop", "colour": 63488 },
+            { "name": "Priest in Peril", "colour": 63488 },
+            { "name": "Nature Spirit", "colour": 63488 },
+            { "name": "Death Plateau", "colour": 16252928 },
+            { "name": "Regicide", "colour": 16252928 },
+            { "name": "Eadgar's Ruse", "colour": 16252928 },
+            { "name": "Shades of Mortton", "colour": 16252928 },
+            { "name": "Underground Pass", "colour": 16252928 },
+            { "name": "The Fremennik Trials", "colour": 16252928 },
+            { "name": "Horror from the Deep", "colour": 16252928 },
+            { "name": "Monkey Madness", "colour": 16252928 },
+            { "name": "Haunted Mine", "colour": 16252928 },
+            { "name": "Troll Romance", "colour": 16252928 },
+            { "name": "In Search of the Myreque", "colour": 16252928 },
+            { "name": "Creature of Fenkenstrain", "colour": 16252928 }
+        ],
+        "isSkulled": false,
+        "autoRetaliateEnabled": true,
+        "specialEnergy": 100,
+        "specialActive": false,
+        "opFeedback": {
+            "mapFlagUnsetCount": 2230,
+            "lastMapFlagUnsetTick": 2834,
+            "opRejectedCount": 2046,
+            "lastOpRejectedTick": 2834
+        },
+        "tickEnd": true
+    }
+]

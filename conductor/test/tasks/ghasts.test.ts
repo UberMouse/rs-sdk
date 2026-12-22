@@ -4,6 +4,7 @@ import type { Effect } from '../../core/drivers/timeline';
 import ghasts, { NO_GHAST_GIVE_UP_TICKS, OUTSIDE } from '../../tasks/ghasts';
 import { simulate, logged } from '../simulate';
 import { type World, world } from '../world';
+import emptyQuiver from '../fixtures/ghast-empty-quiver.json';
 
 type Tile = { x: number; z: number };
 interface Ghast extends Tile {
@@ -44,6 +45,10 @@ interface SwampSpec {
     noWield?: string;
     /** A bow in the pack with this many arrows in the quiver: the fight shoots them, and they land under the ghast. */
     arrows?: number;
+    /** Steel arrows in the pack at the start. */
+    packed?: number;
+    /** Every wield of the arrows is ignored. */
+    noRearm?: boolean;
     /** Another player's: a Herb and arrows lying by the bot before it fights anything. */
     litter?: boolean;
     /** Rotten food in the pack. */
@@ -61,6 +66,7 @@ const STYLES = [
 const BOW = { id: 861, options: [{ text: 'Wield', opIndex: 2 }] };
 const RANGED = { skill: 'Ranged', weapon: 'Magic shortbow', ammo: 'Steel arrow' };
 const RANGED_STYLES = [{ index: 1, name: 'Rapid', type: 'Rapid', damageType: 'Ranged', trainsSkills: ['Ranged'] }];
+const ARROWS = { id: 886, options: [{ text: 'Wield', opIndex: 2 }] };
 const POUCH = { id: 2958, options: [{ text: 'Fill', opIndex: 1 }] };
 const EMPTY = { id: 2957, options: [{ text: 'Fill', opIndex: 1 }] };
 const SICKLE = { id: 2963, options: [{ text: 'Cast Bloom', opIndex: 3 }] };
@@ -100,7 +106,7 @@ function swamp(spec: SwampSpec = {}) {
               ]
             : []) as (Tile & { name: string; count: number })[],
         quiver: spec.arrows ?? 0,
-        picked: 0,
+        picked: spec.packed ?? 0,
         rot: spec.rot ?? 0,
         bow: false,
         target: null as number | null,
@@ -152,7 +158,7 @@ function swamp(spec: SwampSpec = {}) {
         for (const g of sim.ground) w = w.ground(g.name, g.x, g.z, g.count, { id: g.name === 'Herb' ? 199 : 886 });
         if (spec.arrows !== undefined) {
             if (!sim.bow) w = w.inv('Magic shortbow', 1, BOW);
-            if (sim.picked) w = w.inv('Steel arrow', sim.picked, { id: 886 });
+            if (sim.picked) w = w.inv('Steel arrow', sim.picked, ARROWS);
             const worn = [
                 ...(sim.bow ? [{ name: 'Magic shortbow', id: 861 }] : []),
                 ...(sim.quiver ? [{ name: 'Steel arrow', id: 886, count: sim.quiver }] : []),
@@ -227,6 +233,13 @@ function swamp(spec: SwampSpec = {}) {
             if (spec.noWield) sim.messages.push('An attacking Ghast just misses you.', spec.noWield);
             else sim.bow = true;
         }
+        if (a.type === 'useInventoryItem' && a.reason === 'Wield Steel arrow') {
+            sim.target = null;
+            if (!spec.noRearm) {
+                sim.quiver += sim.picked;
+                sim.picked = 0;
+            }
+        }
         if (a.type === 'dropItem' && !ignored('drop')) sim.rot--;
         if (a.type === 'pickupItem') {
             const here = (g: (typeof sim.ground)[number]) =>
@@ -255,6 +268,12 @@ function swamp(spec: SwampSpec = {}) {
                 sim.kills++;
                 sim.target = null;
             }
+        } else if (fought) {
+            // Nothing shot: the server drops the target.
+            sim.target = null;
+        } else if (shoots && now % 4 === 0) {
+            // The ghast's hit turns the bot to face it again (auto-retaliate).
+            sim.target = sim.ghasts.find(g => g.visible)?.index ?? null;
         }
         for (const a of queue.splice(0)) apply(a);
         for (let i = 0; i < 2 && sim.walk; i++) {
@@ -486,6 +505,41 @@ describe('ghasts: refusals', () => {
     });
 });
 
+/** A live fight (2026-12-22): the last worn arrow shot with 407 in the pack, and the ghast's hits kept turning the bot to it. */
+async function dryFight(edit: (s: BotWorldState) => BotWorldState = s => s) {
+    const [dry, unfaced] = emptyQuiver as unknown as BotWorldState[];
+    // Before the fight: nothing attacks, and enough arrows are worn that there is nothing to top up.
+    const arrows = unfaced!.inventory.find(i => i.name === 'Steel arrow')!;
+    const first: BotWorldState = {
+        ...unfaced!,
+        tick: 2833,
+        equipment: [...unfaced!.equipment, { ...arrows, slot: 13, count: 40 }],
+        nearbyNpcs: unfaced!.nearbyNpcs.map(n => ({ ...n, targetIndex: -1, inCombat: false })),
+        player: {
+            ...unfaced!.player!,
+            combat: { ...unfaced!.player!.combat, inCombat: false, lastDamageTick: -1 },
+        },
+    };
+    const flicker = Array.from({ length: 200 }, (_, i) => ({ ...(i % 4 < 2 ? dry! : unfaced!), tick: 2834 + i }));
+    const sent: { tick: number; reason: string }[] = [];
+    const r = await simulate(ghasts, {
+        params: { ...PARAMS, ...RANGED, leave: false, banking: true },
+        timeline: [first, ...flicker].map(edit),
+        react: (a, st) => {
+            sent.push({ tick: st.tick, reason: a.reason });
+            if (a.reason !== 'Wield Steel arrow') return undefined;
+            return now => {
+                const pack = now.inventory.find(i => i.name === 'Steel arrow');
+                if (!pack) return now;
+                const inventory = now.inventory.filter(i => i !== pack);
+                return { ...now, inventory, equipment: [...now.equipment, { ...pack, slot: 13 }] };
+            };
+        },
+        stops: [{ kind: 'ticks', ticks: 40 }],
+    });
+    return { ...r, sent };
+}
+
 describe('ghasts: by bow', () => {
     test('wields the bow, shoots, and takes its own arrows and Herb after the kill', async () => {
         const r = await run({ arrows: 100 }, RANGED);
@@ -503,6 +557,41 @@ describe('ghasts: by bow', () => {
             { name: 'Herb', x: HERE.x, z: HERE.z + 1, count: 1 },
             { name: 'Steel arrow', x: HERE.x, z: HERE.z - 1, count: 50 },
         ]);
+    });
+
+    test('a quiver that runs dry mid-fight is refilled from the pack and the attack sent again, in one tick', async () => {
+        const { sent } = await dryFight();
+        const at = sent.findIndex(s => s.reason === 'Wield Steel arrow');
+        expect(sent[at]!.tick).toBeLessThanOrEqual(2836);
+        expect(sent[at + 1]).toEqual({ tick: sent[at]!.tick, reason: 'Attack Ghast' });
+        expect(sent.filter(s => s.reason === 'Wield Steel arrow')).toHaveLength(1);
+    });
+
+    test('a quiver that runs dry with no arrows in the pack ends the fight at once, out of ammo', async () => {
+        const { result, sent } = await dryFight(s => ({
+            ...s,
+            inventory: s.inventory.filter(i => i.name !== 'Steel arrow'),
+            groundItems: [],
+        }));
+        expect(result).toMatchObject({ status: 'done', code: 'out-of-ammo' });
+        expect((result.diagnostics as { ticks: { fight: number } }).ticks.fight).toBeLessThan(5);
+        expect(sent.map(s => s.reason)).toEqual(['Attack Ghast']);
+    });
+
+    test('arrows the bot shot and picked up are wielded again when the quiver runs dry', async () => {
+        const r = await run({ arrows: 4, swings: 3, ghasts: [ghast(1), ghast(2, HERE.x + 2)] }, RANGED, 120);
+        expect(r.sim.kills).toBe(2);
+    });
+
+    test('a wield the server ignores in a fight fails the run', async () => {
+        const r = await run({ arrows: 0, packed: 5, noRearm: true }, RANGED, 400);
+        expect(r.result.reason).toContain('attempts to wield Steel arrow in a row failed');
+    });
+
+    test('few arrows worn are topped up from the pack before the next ghast', async () => {
+        const r = await run({ arrows: 5, packed: 100 }, RANGED);
+        expect(r.sends.slice(0, 3)).toEqual(['Wield Magic shortbow', 'Wield Steel arrow', 'use Druid pouch on Ghast']);
+        expect(r.sends.filter(s => s === 'Wield Steel arrow')).toHaveLength(1);
     });
 
     test('with no arrows left it fails out-of-ammo, and with banking hands over', async () => {

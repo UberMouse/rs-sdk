@@ -22,7 +22,7 @@ import { log, send, ticks, wait, type Op } from '../core/op';
 import { AreaSchema, inArea, refuseArea, returnToAreaStep, WALK_TO_AREA_SILENT_TICKS } from '../lib/area';
 import { prayerFlickGuard } from '../lib/prayer-flick';
 import { findFood } from '../lib/interrupts';
-import { EQUIP_OPTION, heldCount } from '../lib/items';
+import { canEquip, EQUIP_OPTION, heldCount } from '../lib/items';
 import { failStreak } from '../lib/streak';
 import { defineTask, type Outcome, type TaskContext } from '../lib/task';
 import { distance, exactName, findSkill } from '../lib/util';
@@ -54,6 +54,8 @@ const VISIBLE_REACH = 8;
 /** How far a herb is walked to during a fight, and between fights. */
 const LOOT_REACH = 6;
 const LOOT_BETWEEN_REACH = 2;
+/** Fewer worn arrows than this are topped up from the pack between ghasts, so that no fight runs out of them. */
+export const QUIVER_LOW = 40;
 /** Slots kept free of herbs for the plants of a refill. */
 export const PLANT_SLOTS = 4;
 /** What an attacking ghast leaves of the food when the pouch is empty. */
@@ -193,6 +195,12 @@ export const herbsFillPack = (s: BotWorldState) =>
     freeSlots(s) <= PLANT_SLOTS && s.inventory.some(i => i.name === 'Herb');
 /** The pack cannot hold the plants of even one Fill. */
 export const noRoomForRefill = (s: BotWorldState) => freeSlots(s) + plants(s) < FILL_ITEMS;
+
+const wornCount = (s: BotWorldState, name: string) =>
+    s.equipment.reduce((n, e) => n + (exactName(name).test(e.name) ? (e.count ?? 1) : 0), 0);
+/** A bow fight with none of its arrows worn: the bot swings on and the server only says there is no ammo left. */
+const quiverEmpty = (ctx: Ctx, s: BotWorldState) =>
+    ctx.params.skill === 'Ranged' && !!ctx.params.ammo && wornCount(s, ctx.params.ammo) === 0;
 
 const setupMiss = (ctx: Ctx, what: string, last: string) =>
     SETUP_FAILS.missWith(ctx, `${SETUP_FAILS.limit} ${what} in a row failed (last: ${last})`);
@@ -372,11 +380,34 @@ function lootToTake(ctx: Ctx, s: BotWorldState, reach: number, arrows: boolean):
         .sort((a, b) => a.distance - b.distance)[0];
 }
 
+/**
+ * The pack's arrows wielded mid-fight and the attack sent again in the same tick, in that order: the wield drops the
+ * target. With none in the pack the fight is over, for the loot step to take the fallen ones or the run to end.
+ */
+function* rearm(ctx: Ctx, index: number): Op<Outcome> {
+    const s = ctx.state();
+    const arrows = s.inventory.find(i => exactName(ctx.params.ammo!).test(i.name) && canEquip(i));
+    if (!arrows) {
+        ctx.memory.fight = null;
+        yield* setPrayers(ctx, false);
+        return;
+    }
+    const wielded = yield* interactItem(arrows, EQUIP_OPTION);
+    const npc = byIndex(s, index);
+    const again = npc && (yield* interactNpc(npc, /attack/i));
+    if (again && !again.ok) yield* log(`attack not sent again: ${again.message}`);
+    const w = yield* wait('arrows in the quiver', st => !quiverEmpty(ctx, st), 5);
+    if (w.kind === 'met') return;
+    return setupMiss(ctx, `attempts to wield ${arrows.name}`, wielded.ok ? 'the quiver stayed empty' : wielded.message);
+}
+
 function* fightStep(ctx: Ctx): Op<Outcome> {
     const f = ctx.memory.fight!;
     looked(ctx, ctx.state());
     const hpOf = (s: BotWorldState) => byIndex(s, f.index)?.healthPercent ?? null;
     const before = ctx.state();
+    // Ahead of the waits: a ghast that hits back turns the bot to face it again and again, so they never time out.
+    if (quiverEmpty(ctx, before) && !dead(byIndex(before, f.index))) return yield* rearm(ctx, f.index);
     const startHp = hpOf(before);
     const reach = (s: BotWorldState) => {
         const n = byIndex(s, f.index);
@@ -393,6 +424,7 @@ function* fightStep(ctx: Ctx): Op<Outcome> {
             dead(byIndex(looked(ctx, s), f.index)) ||
             !facing(s, f.index) ||
             hpOf(s) !== startHp ||
+            quiverEmpty(ctx, s) ||
             (toBoost && !f.boosted && reach(s)),
         SWING_WAIT_TICKS,
     );
@@ -451,13 +483,15 @@ function* takeLoot(ctx: Ctx, item: GroundItem): Op<void> {
     }
 }
 
-/** The named item in the pack that is not worn yet: the weapon, or the arrows when the quiver holds none of them. */
+/** The named item in the pack to put on: the weapon when it is not worn, or the arrows when few of them are. */
 function toWield(ctx: Ctx, s: BotWorldState): InventoryItem | undefined {
-    for (const name of [ctx.params.weapon, ctx.params.ammo]) {
-        if (!name || s.equipment.some(e => exactName(name).test(e.name))) continue;
-        const item = s.inventory.find(
-            i => exactName(name).test(i.name) && i.optionsWithIndex.some(o => EQUIP_OPTION.test(o.text)),
-        );
+    const { weapon, ammo } = ctx.params;
+    for (const [name, enough] of [
+        [weapon, 1],
+        [ammo, QUIVER_LOW],
+    ] as const) {
+        if (!name || wornCount(s, name) >= enough) continue;
+        const item = s.inventory.find(i => exactName(name).test(i.name) && canEquip(i));
         if (item) return item;
     }
     return undefined;
