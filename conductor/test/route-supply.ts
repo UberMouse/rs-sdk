@@ -11,7 +11,9 @@
 // Pack room: a plan is asked about a pack of junk with coins in it, as an earlier leg may leave one. A shop or pickup
 // phase it would pick then needs an earlier-listed bank phase (`depositAllExcept`) it would pick too.
 //
-// Not covered: items consumed or dropped (stocks only grow; coins are charged for shop buys only, not tolls, fares or
+// Lost: one of each item a plan drops (`drop` of the items task), what a bank trip carries; a spare stays banked.
+//
+// Not covered: items consumed, or more than one dropped (nothing else shrinks a stock; coins are charged for shop buys only, not tolls, fares or
 // fees), worn against carried, pack space for what talk, interact, combat or a bank withdrawal hands over, levels a task's preflight asks that no `requires` states, and XP from
 // training that no `until` names (only the Hitpoints XP that melee and ranged levels imply).
 import { pattern } from '../lib/intents';
@@ -314,6 +316,29 @@ function gathered(def: PlanDef): [string, number][] {
     });
 }
 
+/** An item no plan knows. */
+const UNKNOWN = 'Unknown thing';
+
+/**
+ * The items of the pack that the plan drops by name, whenever the phase runs. A phase that would drop UNKNOWN too sheds all
+ * but what it keeps: the bank trips before it leave such a pack little to lose.
+ */
+function dropped(def: PlanDef, v: PlanView): string[] {
+    const pack = v.state.inventory.map(i => i.name);
+    const lost = def.phases.flatMap(({ params }) => {
+        let list: Params[];
+        try {
+            list = entries(asParams(typeof params === 'function' ? params(v) : params).drop);
+        } catch {
+            return []; // a phase that only makes sense mid-run
+        }
+        const res = list.flatMap(e => (text(e.item) ? [new RegExp(`^(?:${plain(e.item)})$`, 'i')] : []));
+        const names = pack.filter(n => res.some(re => re.test(n)));
+        return names.includes(UNKNOWN) ? [] : names;
+    });
+    return [...new Set(lost)];
+}
+
 /** Every item name the route's needs, kits, withdrawals and buys spell, to start probing the `until`s with. */
 function itemNames(plans: PlanDef[]): string[] {
     const names = new Set<string>(['Coins']);
@@ -489,6 +514,9 @@ export function walkRoute(
         }
         for (const [name, count] of [...made, ...sure.items.filter(([item]) => !fromBank(item))])
             account.items.set(key(account.items, name), Math.max(have(account.items, name), count));
+        const pack = new Map([...account.items.keys(), UNKNOWN].map(n => [n, 1]));
+        const loaded = view({ levels: levelsOf(account), quests: account.quests, started: account.begun, pack });
+        for (const name of dropped(def, loaded)) account.items.set(name, Math.max(0, have(account.items, name) - 1));
         for (const quest of supply?.begins ?? []) account.begun!.add(quest);
         for (const [name, count] of Object.entries(supply?.items ?? {}))
             account.items.set(key(account.items, name), have(account.items, name) + count);

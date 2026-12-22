@@ -74,7 +74,11 @@ const SUPPLIES: Record<string, Supply> = {
         levels: { Mining: 47 },
         source: "the quest ends by making it; Mining from c6fresh1's before-merlins-crystal save, 2026-12-22",
     },
-    'entrana-buckets': { upTo: { Bucket: 10 }, source: 'plan entrana-buckets: bought up to 10 and banked' },
+    'entrana-buckets': {
+        items: { Tinderbox: 1 },
+        upTo: { Bucket: 10 },
+        source: 'plan entrana-buckets: bought up to 10 and banked, with a spare Tinderbox',
+    },
     'yew-kit': {
         items: { 'Adamant axe': 1 },
         upTo: { 'Nature rune': 300 },
@@ -189,6 +193,21 @@ describe('a fresh account is supplied for every leg of the route', async () => {
     test('no leg needs something no earlier leg supplies', () => {
         expect([...found].filter(([k]) => !(k in KNOWN_GAPS)).map(([, line]) => line)).toEqual([]);
     });
+
+    test('the spare Tinderbox lasts from Catherby to Eadgar', () => {
+        const to = (leg: string, supplies = SUPPLIES) => {
+            const legs = def.legs.slice(0, def.legs.findIndex(l => l.name === leg) + 1);
+            return walkRoute({ ...def, legs }, plans, FRESH, supplies);
+        };
+        const boxesAfter = (leg: string) => to(leg).account.items.get('Tinderbox');
+        const temple = def.legs.findIndex(l => l.name === 'mortton-temple');
+        expect(boxesAfter(def.legs[temple - 1]!.name)).toBe(2);
+        expect(boxesAfter('mortton-temple')).toBe(1);
+        // without it the walk says who goes short
+        const bucketsOnly = { ...SUPPLIES['entrana-buckets']!, items: {} };
+        const short = to('eadgars-ruse', { ...SUPPLIES, 'entrana-buckets': bucketsOnly });
+        expect(short.gaps.map(gapKey)).toContainEqual(expect.stringMatching(/^eadgars-ruse: kit .*Tinderbox/));
+    }, 60_000); // three walks: 2 s alone, over 5 with the other suites beside it
 
     test('the glass has what it needs after a temple that ran out of work', () => {
         const legs = def.legs.filter(l => l.name !== 'mortton-temple');

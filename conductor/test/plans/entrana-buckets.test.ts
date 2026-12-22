@@ -8,24 +8,31 @@ interface Opts {
     coins?: number;
     free?: number;
     seen?: boolean;
+    tinderboxes?: number;
 }
-const view = ({ held = 0, banked = 0, coins = 100, free = 20, seen = true }: Opts): PlanView =>
+const view = ({ held = 0, banked = 0, coins = 100, free = 20, seen = true, tinderboxes = 1 }: Opts): PlanView =>
     ({
         inv: (n: string) => (n === 'Coins' ? coins : n === 'Bucket' ? held : 0),
-        bank: (n: string) => (!seen ? undefined : n === 'Bucket' ? banked : 0),
+        bank: (n: string) => (!seen ? undefined : n === 'Bucket' ? banked : n === 'Tinderbox' ? tinderboxes : 0),
         free,
     }) as unknown as PlanView;
 const first = (v: PlanView) => plan.phases.find(p => !p.when || p.when(v))?.name;
 const buy = (v: PlanView) => {
     const p = plan.phases.find(x => x.name === 'buy')!.params;
-    return (typeof p === 'function' ? p(v) : p) as { buy: { count: number }[] };
+    return (typeof p === 'function' ? p(v) : p) as { buy: { item: string; count: number }[] };
 };
+const items = (v: PlanView) => buy(v).buy.map(b => b.item);
 
 describe('entrana-buckets', () => {
     test('looks in the bank first', () => expect(first(view({ seen: false }))).toBe('bank'));
     test('buys up to ten, what is banked counted', () => {
         expect(first(view({ banked: 1 }))).toBe('buy');
         expect(buy(view({ banked: 1 })).buy[0]!.count).toBe(9);
+    });
+    test('buys a spare Tinderbox beside the only one, and never runs for that alone', () => {
+        expect(items(view({ tinderboxes: 1 }))).toEqual(['Bucket', 'Tinderbox']);
+        expect(items(view({ tinderboxes: 2 }))).toEqual(['Bucket']);
+        expect(plan.until!(view({ banked: 8, tinderboxes: 0 }))).toBe(true);
     });
     test('banks first without coins or pack room', () => {
         expect(first(view({ coins: 0 }))).toBe('bank');

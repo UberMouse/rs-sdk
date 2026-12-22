@@ -84,6 +84,7 @@ Planned and not in the route yet (modelled):
 | Herblore split round Slayer with Slayer's herbs (HerbOrder: 19,600 in all with the serum) | -883 |
 | On `next`: Zanaris once, with Lost City after the yews, and Hickton's bow and Iron arrows for the chickens (measured: conductor4w9 live, 2026-12-22T22-19-10-409Z save; ranged-bow 82 for 454, silver-bar 66 for 109, buy-dragon-dagger 104 for 342, ranged-prep 834 for 1,019, ghast-arrows met for 150) | -988 |
 | On `next`: elemental-workshop with its 10 coal at the mean, 440 ticks for the 386 c6fresh1 took (Bronze pickaxe, Mining 38: 427 ± 122 by the server's roll, and the walks) | +54 |
+| On `next`: eadgars-ruse with the spare Tinderbox, not yet played, not in the total | about -500 |
 | **Total with these** | **242,841** |
 
 Against 342,000: 244,658 leaves 97,342 (28%) for failures and idle, 242,841 leaves 99,159 (29%). At conductor5's 11% overhead they are 271,600 and 269,600.
