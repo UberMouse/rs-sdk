@@ -836,6 +836,15 @@ describe('Taverley: the Dusty key', () => {
         expect(chosen(vannaka, view({ ...task, key: true, at: [2946, 3368] }))).toBe('fight-sparse');
     });
 
+    test('a full pack makes room for both keys: a fish eaten for the Jail key, one dropped before Velrak', () => {
+        expect(paramsOf(vannaka, view(task))).toMatchObject({ loot: ['Jail key'], lootMakeRoom: 'eat' });
+        const full = view({ ...task, fish: 0, pack: ['Jail key', 'Swordfish', ...Array<string>(26).fill('Kebab')] });
+        expect(chosen(vannaka, full)).toBe('key-room');
+        expect(paramsOf(vannaka, full)).toEqual({ drop: [{ item: '^Kebab$', count: 1 }] });
+        const roomy = view({ ...task, pack: ['Jail key', ...Array<string>(26).fill('Swordfish')] });
+        expect(chosen(vannaka, roomy)).toBe('key-cell');
+    });
+
     test('a key in the bank is fetched by a restock, not fetched again from the Jailer', () => {
         const banked = { ...task, bankItems: { 'Dusty key': 1 } };
         expect(chosen(vannaka, view(banked))).toBe('restock');

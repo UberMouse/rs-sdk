@@ -149,6 +149,13 @@ const cellDone = (v: PlanView) => v.runs('key-cell') > v.runs('key-velrak');
 /** The Dusty key of the Taverley gate: the Jailer's Jail key, Velrak's cell door, then Velrak (wiki/skills/prayer.md). */
 function keyPhases(r: SlayerRules): Phase[] {
     return [
+        // Velrak hands the key over whatever the pack holds: with no slot free it falls to the ground.
+        phase(items, (v: PlanView) => ({ drop: [{ item: `^${FOOD.findLast(f => v.inv(f) > 0)}$`, count: 1 }] }), {
+            name: 'key-room',
+            when: v => r.keyDue(v) && jail(v) > 0 && v.free === 0 && FOOD.some(f => v.inv(f) > 0),
+            onFail: 'continue',
+            maxFails: 3,
+        }),
         phase(
             talk,
             { npc: '^Velrak the explorer$', choices: ['know anywhere good', 'Yes please'] },
@@ -186,6 +193,8 @@ function keyPhases(r: SlayerRules): Phase[] {
                 food: FOOD,
                 eatBelow: 0.5,
                 loot: [JAIL_KEY],
+                // Slayer sets out with a full pack: a fish makes room for the key.
+                lootMakeRoom: 'eat' as const,
                 area: { x: 2933, z: 9693, radius: 6 },
                 respawnWaitTicks: 40,
             }),
