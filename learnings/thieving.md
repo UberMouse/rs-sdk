@@ -57,9 +57,13 @@ await new Promise(r => setTimeout(r, 1500));  // Wait for result
   After a catch, the stun ends 8 ticks after "You've been stunned!", which follows "You fail to
   pick" by 2. At Thieving 99 on knights: 240 successes in 700 ticks against 180 when waiting for
   XP. [v 2026-12-22 conductor4w5 local, 200 ms]
-- Food is accepted during a stun, but its 3-tick delay is added to the stun (`consume.rs2`,
-  `%action_delay + $skill_delay`), so eating in it neither gains nor loses against eating after
-  it. [v 2026-12-22 conductor4w3 local; read from content]
+- Food is accepted during a stun, but its 3-tick delay is added to `%action_delay` (`consume.rs2`),
+  which a catch sets to the end of the stun, and a pickpocket op sent while it is ahead is held until
+  it passes: an eat inside a stun costs 3 ticks (14 to the next attempt instead of 11). Eating from
+  the second success after a stun, in the same tick as the next pick, costs nothing.
+  [v 2026-12-23 conductor4w2 local, 200 ms]
+- Send the pickpocket to a knight at any distance: the server follows the NPC the op is on. An NPC is
+  not picked across a corner, so a diagonal one costs a tick. [v 2026-12-23 conductor4w2 local, 200 ms]
 - Lumbridge castle Men: four spawns lie within 15 tiles of (3222, 3218): (3216, 3219),
   (3221, 3219), (3231, 3207) and (3235, 3219); each wanders up to 5 tiles. Radius 6 left a run idle with Men
   just outside, and some stand behind shut doors (the `thieving` task opens them).
