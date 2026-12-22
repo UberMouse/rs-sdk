@@ -2,6 +2,7 @@
 // Eadgar's cell gives the same "You unlock the cell door" message as Godric's, which once ended the plan at Dunstan with
 // Godric still in his cell.
 import { describe, expect, test } from 'bun:test';
+import { prayerIndex } from '../../actions/prayer';
 import type { PlanView } from '../../lib/plan';
 import { planView } from '../../lib/plan/view';
 import plan from '../../plans/troll-stronghold';
@@ -235,5 +236,91 @@ describe('troll-stronghold after a death on the climb', () => {
         const rocks = dead.player({ at: { x: 2857, z: 3609 } });
         expect(pick(rocks, ['refit']) ?? '').not.toMatch(/^rocks/);
         expect(pick(boots(rocks), ['refit'])).toBe('rocks-1');
+    });
+});
+
+const praying = (w: World, name: string | null) => {
+    const s = w.build();
+    const activePrayers = Array.from({ length: 15 }, (_, i) => name !== null && i === prayerIndex(name));
+    return { build: () => ({ ...s, prayers: { ...s.prayers, activePrayers } }) } as World;
+};
+const inHall = (w: World, prayer = true) => praying(w, prayer ? 'Protect from Melee' : null);
+const onRidge = (x: number, z: number, points = 99) =>
+    world()
+        .player({ at: { x, z } })
+        .quests({ troll: 'started' })
+        .skill('Prayer', points)
+        .equipment(SWORD, { name: 'Climbing boots', id: 3105 });
+
+describe('troll-stronghold on the ridge the Thrower Trolls line', () => {
+    const MISSILES = 'Protect from Missiles';
+
+    test('Protect from Missiles goes on before the walk, which flicks it, and off at the Stronghold', () => {
+        expect(pick(praying(onRidge(2908, 3654), null), [])).toBe('missiles-on');
+        expect(pick(praying(onRidge(2908, 3654), MISSILES), [])).toBe('to-door');
+        expect(phase('to-door').params).toMatchObject({ flick: MISSILES });
+        expect(pick(praying(onRidge(2841, 3690), MISSILES), [])).toBe('missiles-off');
+        expect(pick(praying(onRidge(2841, 3690), null), [])).toBe('stronghold-door');
+    });
+
+    test('with no prayer to use it walks all the same', () => {
+        expect(pick(praying(onRidge(2908, 3654, 0), null), [])).toBe('to-door-bare');
+    });
+});
+
+const trollOn = (points: number) =>
+    onRidge(2914, 3639, points).npc('Mountain Troll', 2914, 3640, { attacking: true, combatLevel: 71 });
+
+describe('troll-stronghold with a Mountain Troll on the bot', () => {
+    test("it is fought behind Protect from Melee, but not on the points the Generals' hall needs", () => {
+        expect(pick(trollOn(99), [])).toBe('troll-defend');
+        expect(pick(trollOn(39), [])).toBe('troll-defend-bare');
+        for (const name of ['troll-defend', 'troll-defend-door', 'troll-defend-room']) {
+            expect(phase(name).params).toMatchObject({ flick: 'Protect from Melee', handOver: true });
+            expect(phase(`${name}-bare`).params).not.toHaveProperty('prayers');
+        }
+    });
+
+    test('only the one in the hall leaves the prayer on', () => {
+        expect(phase('troll-defend').params).toMatchObject({ keepPrayersOn: false });
+        expect(phase('troll-defend-room').params).toMatchObject({ keepPrayersOn: true });
+    });
+});
+
+// Another General is on the bot from the key's drop to the stairs: nothing there waits for calm or drops the prayer.
+describe("troll-stronghold in the Generals' hall with a second General on the bot", () => {
+    const attacked = world()
+        .player({ at: { x: 2830, z: 10086, level: 2 } })
+        .quests({ troll: 'started' })
+        .skill('Prayer', 99)
+        .equipment(SWORD)
+        .npc('Troll General', 2831, 10086, { attacking: true, combatLevel: 113 });
+    const key = attacked.ground('Prison key', 2832, 10085, 1, { id: 3135 });
+    const held = attacked.inv('Prison key', 1, { id: 3135 });
+
+    test('it is fought until a key drops, then the key and the stairs come before it', () => {
+        expect(pick(inHall(attacked), [])).toBe('general-defend');
+        expect(pick(inHall(key), [])).toBe('key-pickup');
+        expect(pick(inHall(held), [])).toBe('stairs-down');
+    });
+
+    test('Protect from Melee goes back on before the way to the stairs, up to them', () => {
+        expect(pick(inHall(held, false), [])).toBe('prayer-hall');
+        const byStairs = held.player({ at: { x: 2841, z: 10106, level: 2 } });
+        expect(pick(inHall(byStairs, false), [])).toBe('prayer-hall');
+        expect(pick(inHall(byStairs), [])).toBe('stairs-down');
+    });
+
+    test('a Mountain Troll on the bot does not hold it there either', () => {
+        const troll = held.npc('Mountain Troll', 2830, 10087, { attacking: true, combatLevel: 69 });
+        expect(pick(inHall(troll), [])).toBe('stairs-down');
+    });
+
+    test('the runs start and end under attack', () => {
+        expect(phase('stairs-down').params).toMatchObject({ escape: true, flick: 'Protect from Melee' });
+        expect(phase('key-pickup').params).toMatchObject({ ignoreAttackers: true, leaveAtOnce: true });
+        expect(phase('prayer-hall').params).toMatchObject({ handOver: true });
+        for (const name of ['general', 'general-defend'])
+            expect(phase(name).params).toMatchObject({ handOver: true, maxTicks: 600, keepPrayersOn: true });
     });
 });
