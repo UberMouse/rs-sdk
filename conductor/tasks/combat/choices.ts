@@ -3,7 +3,7 @@
 import type { BotWorldState, InventoryItem } from '../../../sdk/types';
 import { prayerActive, prayerIndex } from '../../actions/prayer';
 import { npcMaxHit } from '../../lib/combat-data';
-import { foodHeal } from '../../lib/food';
+import { sureHeal } from '../../lib/food';
 import { attackers } from '../../lib/interrupts';
 import { flickInFlight } from '../../lib/prayer-flick';
 import { LOW_HP_FRACTION } from '../../lib/threat';
@@ -25,7 +25,7 @@ const threats = (s: BotWorldState, p: CombatParams) => [p.target, ...attackers(s
 export function safeUnprotected(s: BotWorldState, p: CombatParams): boolean {
     const me = s.player;
     if (!me) return false;
-    const healing = heldFood(s, p).reduce((n, i) => n + foodHeal(i.name) * i.count, 0);
+    const healing = heldFood(s, p).reduce((n, i) => n + sureHeal(i.name) * i.count, 0);
     return healing >= me.maxHp && threats(s, p).every(n => (npcMaxHit(n) ?? Infinity) < me.maxHp * LOW_HP_FRACTION);
 }
 

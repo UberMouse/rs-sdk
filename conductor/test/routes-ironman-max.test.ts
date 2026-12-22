@@ -125,6 +125,8 @@ describe('a leg stays met once a later leg has spent its stock', () => {
         expect(met('slayer-supplies', mid, { 'Shantay pass': 5 })).toBe(false);
         expect(met('slayer-food', mid, { Tuna: 28 })).toBe(true);
         expect(met('slayer-food', mid, { Tuna: 27 })).toBe(false);
+        expect(met('slayer-food', mid, { Kebab: 26 })).toBe(true);
+        expect(met('slayer-food', mid, { Kebab: 25 })).toBe(false);
         expect(met('slayer-food', afterPart5(), { Swordfish: 28 })).toBe(false);
         expect(met('slayer-supplies', afterPart5())).toBe(false);
         expect(met('slayer-supplies', afterPart5(), { Rope: 20, 'Shantay pass': 20 })).toBe(false);

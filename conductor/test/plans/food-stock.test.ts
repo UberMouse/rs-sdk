@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { PlanView } from '../../lib/plan';
 import defaultPlan, { foodStock } from '../../plans/food-stock';
-import slayerFood from '../../plans/slayer-food';
+import slayerFood, { slayerKebabs } from '../../plans/slayer-food';
 
 const view = (o: {
     shark?: number;
@@ -79,16 +79,19 @@ describe('food-stock', () => {
     });
 });
 
-const slayerView = (tuna: number) =>
+const slayerView = (tuna: number, kebabs = 0) =>
     ({
-        ...view({ bank: { Tuna: tuna, Trout: 31 } }),
+        ...view({ bank: { Tuna: tuna, Trout: 31, Kebab: kebabs } }),
         state: { player: { combatLevel: 100 }, skills: [] },
         level: () => 1,
     }) as unknown as PlanView;
 
 describe('slayer-food', () => {
-    test('counts every fish, Tuna and Trout included, in HP', () => {
+    test('buys kebabs for the HP the banked fish do not heal', () => {
         expect(slayerFood.until!(slayerView(700))).toBe(true);
-        expect(slayerFood.until!(slayerView(300))).toBe(false);
+        // the block's 6,274 HP less 300 Tuna and 31 Trout (3,217) is 284 kebabs at 10.8
+        expect(slayerKebabs(slayerView(300))).toBe(284);
+        expect(slayerFood.until!(slayerView(300, 283))).toBe(false);
+        expect(slayerFood.until!(slayerView(300, 284))).toBe(true);
     });
 });

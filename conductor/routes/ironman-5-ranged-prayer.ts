@@ -1,6 +1,6 @@
 // Fresh Iron Man, part 5 (speedrun-route.md legs 29-36): coins, food, the Dragon longsword, the Dusty key, Ranged 99 and
 // Prayer 99. maxTicks about 1.5-2x the doc estimate.
-import { bankHp, FISH } from '@conductor/lib/food';
+import { bankHp, FOODS } from '@conductor/lib/food';
 import type { PlanView } from '@conductor/lib/plan';
 import { defineRoute } from '@conductor/lib/route';
 import { dkReady } from '@conductor/plans/dk-prep';
@@ -89,7 +89,7 @@ export default defineRoute({
                         depositAllExcept: [
                             'Dusty key',
                             'Coins',
-                            ...FISH,
+                            ...FOODS,
                             'Magic shortbow',
                             'Shortbow',
                             'Iron arrow',

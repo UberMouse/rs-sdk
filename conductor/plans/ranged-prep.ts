@@ -1,13 +1,13 @@
 // Ranged 1 -> 40 on Lumbridge chickens (Shortbow, Iron arrows from Lowe's); ranged-dragons takes over from there.
 import { definePlan, phase } from '@conductor/lib/plan';
-import { FISH } from '@conductor/lib/food';
+import { FOODS } from '@conductor/lib/food';
 import bank from '@conductor/tasks/bank';
 import combat from '@conductor/tasks/combat';
 import shop from '@conductor/tasks/shop';
 import type { PlanView } from '@conductor/lib/plan';
 
 const chickens = { x: 3231, z: 3295, radius: 8 };
-const food: string[] = [...FISH];
+const food: string[] = [...FOODS];
 const MIN_ARROWS = 30;
 
 const arrows = (v: PlanView): number => v.held('Iron arrow');
@@ -67,7 +67,7 @@ export default definePlan({
             bank,
             {
                 area: { x: 3254, z: 3420, radius: 3 },
-                depositAllExcept: ['Dusty key', 'Coins', ...FISH, 'Shortbow', 'Iron arrow'],
+                depositAllExcept: ['Dusty key', 'Coins', ...FOODS, 'Shortbow', 'Iron arrow'],
             },
             {
                 name: 'tidy',

@@ -1,6 +1,6 @@
 // Dusty key from a fresh start in Taverley Dungeon: kill the Jailer (drops Jail key), unlock Velrak's cell, ask Velrak for the Dusty key.
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
-import { FISH } from '@conductor/lib/food';
+import { FOODS } from '@conductor/lib/food';
 import { at, interactUse, talkTo, tile, walk } from '@conductor/plans/lib/phases';
 import { has } from '@conductor/plans/lib/view';
 import combat from '@conductor/tasks/combat';
@@ -60,7 +60,7 @@ export default definePlan({
                 skill: 'Strength' as const,
                 allowMaxed: true,
                 weapon: bestWeapon(v),
-                food: [...FISH],
+                food: [...FOODS],
                 loot: ['Jail key'],
                 lootMakeRoom: 'eat' as const,
                 area: { x: 2932, z: 9696, radius: 6 },

@@ -16,3 +16,7 @@ The Kebab seller (by the Al Kharid furnace) sells one kebab a conversation for 1
   The worst ten in a row healed 53 HP, the worst of 18 separate tens 76 (mean ten 109). [v 2026-12-23 conductor4w8 local]
 - Too small to answer a big hit: most bites are 9 HP at 99, against 14 for a Swordfish and 20 for a Shark. Keep fish
   where a hit can be large (a Troll General hits up to about 38, [hazards](hazards.md)).
+- In the food list (`conductor/lib/food.ts`) a kebab counts 10.8 HP, is taken and eaten after the fish, and is left out
+  wherever a bite must be sure (`minHeal` above 0: goutweed, the Troll Generals, the Dusty key prep). The low-HP guard
+  eats it only when no other food is held. The Slayer block's food leg (plan `slayer-food`) buys kebabs for what the
+  banked fish do not heal: about 0.2 ticks a HP against about 2.5 for fish caught and cooked.

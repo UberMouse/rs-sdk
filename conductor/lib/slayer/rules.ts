@@ -5,7 +5,7 @@
 import { attackers, isAttacked, recentlyHit } from '../interrupts';
 import type { PlanNeed, PlanView } from '../plan';
 import type { TaskResult } from '../task';
-import { FISH, fishForHp } from '../food';
+import { fishForHp, FOODS } from '../food';
 import { worn as wornBy } from '../items';
 import { poisonedAt, poisonOnly } from '../poison';
 import { exactName, INVENTORY_SLOTS } from '../util';
@@ -83,7 +83,7 @@ export const VANNAKA_WEST_X = 3070;
 /** A finishing fight runs this long at most (a fire giant takes ~60 ticks): then the bot leaves whatever is still on it. */
 export const FINISH_MAX_TICKS = 150;
 /** Fish the plan eats (lib/food.ts), best heal first: a pack of the best kind lasts longest. */
-export const FOOD: string[] = [...FISH];
+export const FOOD: string[] = [...FOODS];
 /** The plans' `bankNeeds`: some of the fish the restock withdraws, in the pack, worn or the bank. */
 export const SLAYER_BANK_NEEDS: PlanNeed[] = [
     { item: new RegExp(`^(${FOOD.join('|')})$`, 'i'), count: 4, label: `fish (${FOOD.join(', ')})` },

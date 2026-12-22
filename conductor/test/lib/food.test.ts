@@ -1,6 +1,18 @@
 // The one food list: heal values from the server content, stocks counted in HP, and what a bank trip takes.
 import { describe, expect, test } from 'bun:test';
-import { bankHp, DEATH_TROUT, FISH, fishForHp, fishHealing, foodHeal, ownedHp, takeFish } from '../../lib/food';
+import {
+    bankHp,
+    DEATH_TROUT,
+    FISH,
+    fishForHp,
+    fishHealing,
+    FOODS,
+    foodHeal,
+    KEBAB_HEAL,
+    ownedHp,
+    sureHeal,
+    takeFish,
+} from '../../lib/food';
 import type { PlanView } from '../../lib/plan';
 
 const view = (bank: Record<string, number> | undefined, inv: Record<string, number> = {}, death = true) =>
@@ -34,8 +46,17 @@ describe('food list', () => {
     test('a trip takes the strong end first, or the weak end, up to one shared count', () => {
         const strong = takeFish(view({}), 12, { minHeal: 10 });
         expect(strong.map(t => t.item)).toEqual(['Shark', 'Swordfish', 'Lobster', 'Tuna']);
-        expect(strong.every(t => t.upTo && t.fillTo.count === 12 && t.fillTo.items.length === FISH.length)).toBe(true);
-        expect(takeFish(view({}), 12, { first: 'weak' })[0]!.item).toBe('Trout');
+        expect(strong.every(t => t.upTo && t.fillTo.count === 12 && t.fillTo.items.length === FOODS.length)).toBe(true);
+        expect(takeFish(view({}), 12, { first: 'weak', minHeal: 1 })[0]!.item).toBe('Trout');
+    });
+    test('a kebab counts at its average, is taken after the fish, and never where a bite must be sure', () => {
+        expect(foodHeal('kebab')).toBe(KEBAB_HEAL);
+        expect(sureHeal('Kebab')).toBe(0);
+        expect(bankHp(view({ Kebab: 10, Swordfish: 1 }))).toBe(10 * KEBAB_HEAL + foodHeal('Swordfish'));
+        expect(takeFish(view({}), 12).at(-1)!.item).toBe('Kebab');
+        expect(takeFish(view({}), 12, { first: 'weak' })[0]!.item).toBe('Kebab');
+        expect(fishHealing(1)).toEqual([...FISH]);
+        expect(takeFish(view({}), 12, { minHeal: 1 }).map(t => t.item)).not.toContain('Kebab');
     });
     test('fish for an HP target: the strongest banked first, the weakest allowed for what is short', () => {
         expect(fishForHp(view({ Swordfish: 30 }), 84, 10)).toBe(6);

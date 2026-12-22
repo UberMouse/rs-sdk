@@ -5,13 +5,13 @@
 // About 20% of the shots delete the arrow; the rest land in a pile that combat loots back (the bot's own arrow pile).
 import { definePlan, phase } from '@conductor/lib/plan';
 import type { PlanView } from '@conductor/lib/plan';
-import { FISH, fishPattern, packFish, takeFish } from '@conductor/lib/food';
+import { FOODS, fishPattern, packFish, takeFish } from '@conductor/lib/food';
 import bank from '@conductor/tasks/bank';
 import combat from '@conductor/tasks/combat';
 import shop from '@conductor/tasks/shop';
 import travel from '@conductor/tasks/travel';
 
-const food: string[] = [...FISH];
+const food: string[] = [...FOODS];
 const foodN = (v: PlanView) => packFish(v);
 /** Count in the pack plus worn, by exact name. */
 const held = (v: PlanView, name: string): number => v.held(new RegExp(`^${name}$`, 'i'));

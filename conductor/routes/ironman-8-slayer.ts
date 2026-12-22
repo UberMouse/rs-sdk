@@ -20,8 +20,8 @@ export default defineRoute({
         {
             name: 'slayer-food',
             plan: 'slayer-food',
-            // Once the block is under way a resume fishes again only with too few fish for the dearest spot: the Slayer
-            // plan never fishes, it ends `plan requires`.
+            // Once the block is under way a resume buys again only with too little food for the dearest spot: the Slayer
+            // plan never gets more, it ends `plan requires`.
             until: v => slayerDone(v) || ownedHp(v) >= (v.level('Slayer') >= 2 ? MID_BLOCK_HP : slayerHp(v)),
             maxTicks: 30_000,
         },

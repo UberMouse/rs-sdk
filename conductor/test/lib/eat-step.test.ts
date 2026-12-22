@@ -1,3 +1,4 @@
+import { findFood } from '../../lib/interrupts';
 import { describe, expect, test } from 'bun:test';
 import { z } from 'zod/v4';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
@@ -109,5 +110,14 @@ describe('wantsToEat', () => {
 
     test('is true below the line with food held', () => {
         expect(wantsToEat(hurt.build(), params)).toBe(true);
+    });
+});
+
+const EAT = [{ text: 'Eat', opIndex: 1 }];
+describe('findFood', () => {
+    test('a kebab is eaten in an emergency only when nothing else is', () => {
+        const kebabs = world().inv('Kebab', 3, { id: 1971, options: EAT });
+        expect(findFood(kebabs.inv('Trout', 1, { id: 333, options: EAT }).build())?.name).toBe('Trout');
+        expect(findFood(kebabs.build())?.name).toBe('Kebab');
     });
 });

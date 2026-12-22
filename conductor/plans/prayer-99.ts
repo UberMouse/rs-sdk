@@ -1,13 +1,13 @@
 // Prayer on Taverley Dungeon baby blue dragons: combat buries the Babydragon bones, bank food at Falador West, defend against Lesser demons at the Dusty-key gate.
 import { definePlan, phase } from '@conductor/lib/plan';
 import type { PlanView } from '@conductor/lib/plan';
-import { FISH, packFish, takeFish } from '@conductor/lib/food';
+import { FOODS, packFish, takeFish } from '@conductor/lib/food';
 import { flee, walk } from '@conductor/plans/lib/phases';
 import { inCombat, px, pz } from '@conductor/plans/lib/view';
 import bank from '@conductor/tasks/bank';
 import combat from '@conductor/tasks/combat';
 
-const food: string[] = [...FISH];
+const food: string[] = [...FOODS];
 const foodN = (v: PlanView) => packFish(v);
 /** Fills the pack: the gear is worn, so only the Dusty key and the coins ride along. */
 const TRIP_FISH = 26;
