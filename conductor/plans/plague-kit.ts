@@ -1,6 +1,7 @@
 // Everything Plague City takes in the pack: a Rope, four empty Buckets (each general store stocks two), a Bucket of milk
 // and Chocolate dust (Heckel Funch, Grand Tree upstairs), and a Snape grass (ground spawn). What the bank holds is
 // fetched first; the rest of the pack is banked, the coins kept.
+import { ITEM_SPAWNS } from '@conductor/lib/item-spawns';
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { bankAt, upTo, walk } from '@conductor/plans/lib/phases';
 import { owned } from '@conductor/plans/lib/ironman';
@@ -56,6 +57,8 @@ export default definePlan({
         ),
         store('buckets-varrock', 'Shop keeper', { x: 3218, z: 3413 }),
         store('buckets-falador', 'Shop keeper', { x: 2957, z: 3387 }),
+        // one more than the four need, for a short stock at either
+        store('buckets-rimmington', 'Shop keeper', { x: 2947, z: 3217 }),
         walk('to-funch', funch, v => coins(v) && !atFunch(v) && groceriesShort(v)),
         phase(
             shop,
@@ -76,7 +79,8 @@ export default definePlan({
             pickup,
             {
                 area: { x: 2906, z: 3296, radius: 5 },
-                items: [{ item: 'Snape grass', count: 1 }],
+                // its own spawn tiles: another player's drop beside them is left
+                items: [{ item: 'Snape grass', count: 1, tiles: ITEM_SPAWNS['Snape grass'] }],
                 maxWaitTicks: 225,
                 ignoreAttackers: true,
             },
