@@ -98,11 +98,12 @@ export default defineRoute({
                     name: 'leave-dungeon',
                     task: travel,
                     params: { to: { x: 2809, z: 3441, level: 0 }, tolerance: 4 },
-                    until: v => v.z < 6000 || (v.level('Firemaking') >= 99 && v.level('Woodcutting') >= 99),
+                    until: v => v.z < 6000 || v.level('Firemaking') >= 99,
                     maxTicks: 1500,
                 },
             ],
-            until: v => v.level('Firemaking') >= 99 && v.level('Woodcutting') >= 99,
+            // Woodcutting is not asked for: what the willows leave short of 99, about 50 yew logs, comes with the yews.
+            until: v => v.level('Firemaking') >= 99,
             maxTicks: 16000,
         },
         {
@@ -265,7 +266,7 @@ export default defineRoute({
         {
             name: 'yew-alch',
             plan: 'yew-alch-ironman',
-            until: v => yewsDone(v, 99, YEW_BOWS),
+            until: v => yewsDone(v, 99, YEW_BOWS) && v.level('Woodcutting') >= 99,
             maxTicks: 45_000,
         },
     ],

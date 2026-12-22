@@ -69,6 +69,7 @@ const SUPPLIES: Record<string, Supply> = {
     thieving99: { items: { Coins: 60_000 }, source: C5FRESH },
     'catherby-swordfish': { items: { Swordfish: 104 }, source: C5FRESH },
     waterfall: { items: { Diamond: 2 }, source: 'quest_waterfall.rs2, waterfall_quest_complete' },
+    'fm-wc-99': { levels: { Woodcutting: 95 }, source: 'the willows chopped for Firemaking 99 leave 224,000 XP short' },
     'merlins-crystal': { items: { Excalibur: 1 }, source: "the quest's Excalibur is kept (quest_arthur)" },
     'elemental-workshop': { items: { 'Elemental shield': 1 }, source: 'the quest ends by making it' },
     'knight-coins': { upTo: { Coins: 250_000 }, source: 'IRONMAN_COINS (plans/knight-coins.ts)' },
