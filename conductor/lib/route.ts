@@ -384,6 +384,8 @@ export interface LegRun {
     stops: StopCondition[];
     /** The bank as the route knows it at the run's start (RouteDeps.bank, moved on by each run's bankDelta); null unknown. */
     bank: ReadonlyMap<string, number> | null;
+    /** RunPlanOptions.handover: the run's own `until`, when the route has more to run after it. */
+    handover?: Predicate;
 }
 
 /**
@@ -1040,6 +1042,8 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             def: eff.def,
             stops: [...eff.stops, ...routeStops, ...(cap ? [cap] : [])],
             bank: bankStale ? null : bank,
+            ...((prepFor || pending.slice(pending.indexOf(spec as Leg) + 1).some(l => l.skip === undefined)) &&
+                !deps.shadow && { handover: spec.until }),
         };
     };
     /** A shadow run's `ticks:` stop for a leg's `shadow: {capTicks}`, else undefined. */

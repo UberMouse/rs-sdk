@@ -120,6 +120,8 @@ export interface SimulatePlanOptions {
     onKillable?: RunPlanOptions['onKillable'];
     /** RunPlanOptions.tickRate. */
     tickRate?: TickRateSource;
+    /** RunPlanOptions.handover. */
+    handover?: RunPlanOptions['handover'];
 }
 
 /** One phase run of a simulated plan: its own log, and the result it ended with. */
@@ -176,6 +178,7 @@ export async function simulatePlan(plan: PlanDef, opts: SimulatePlanOptions): Pr
         ...(opts.onKillable && { onKillable: opts.onKillable }),
         ...(opts.tickRate && { tickRate: opts.tickRate }),
         ...(opts.bank && { bank: opts.bank }),
+        ...(opts.handover && { handover: opts.handover }),
     });
     const runs = logs.map(r => ({
         ...r,

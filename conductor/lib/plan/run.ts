@@ -14,7 +14,17 @@ import type { StopCondition } from '../stop';
 import type { Sinks, TaskResult, TaskStatus } from '../task';
 import type { TickRateSource } from '../tick-rate';
 import { errMessage, TICK_MS } from '../util';
-import type { Phase, PhaseRunRef, PhaseSummary, PlanDef, PlanEndCode, PlanParams, PlanResult, PlanView } from '../plan';
+import type {
+    Phase,
+    PhaseRunRef,
+    PhaseSummary,
+    PlanDef,
+    PlanEndCode,
+    PlanParams,
+    PlanResult,
+    PlanView,
+    Predicate,
+} from '../plan';
 
 /** What one phase run is given: its own driver, log and recording. */
 export interface PhaseRun {
@@ -47,6 +57,12 @@ export interface RunPlanOptions {
      * its bankDelta is against it. `bankNeeds` are still judged only once this run has seen the bank open.
      */
     bank?: ReadonlyMap<string, number>;
+    /**
+     * Another run follows this one at once (a route's next leg, LegRun.handover) and this holds when what this one was for
+     * is done: a plan that ends done with it true reads no late reward XP (settle.ts `settleXp`), unless its last phase
+     * is of a task whose rewards come late.
+     */
+    handover?: Predicate;
     /** Resolves with the next published state; the plan reads a few after it ends done, for late reward XP. */
     nextTick?(): Promise<BotWorldState>;
     /**

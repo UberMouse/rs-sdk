@@ -954,6 +954,7 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
                 runsRoot: join(REPO_ROOT, 'conductor/runs'),
                 route: { name: r.def.name, runId: routeRunId, leg: rowName(lr) },
                 bank: lr.bank,
+                ...(lr.handover && { handover: lr.handover }),
                 ...(loaded && { file: loaded.path }),
                 stops: lr.stops,
                 tickRate: rate,

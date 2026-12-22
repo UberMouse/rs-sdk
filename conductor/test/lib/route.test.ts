@@ -38,6 +38,7 @@ import { defineTask, type TaskStatus } from '../../lib/task';
 import { countItems } from '../../lib/util';
 import { appendRunLine } from '../../lib/journal';
 import { shortNeeds } from '../../lib/plan/kit';
+import { PLAN_SETTLE_TICKS } from '../../lib/plan/settle';
 import shopTask from '../../tasks/shop';
 import { act } from '../core/fixtures';
 import { simulatePlan } from '../simulate';
@@ -659,7 +660,14 @@ describe('runRoute with runPlan', () => {
 
     /** Each leg runs its effective plan through the real runPlan on one scripted world. */
     function realDeps(driver: TimelineDriver): RouteDeps {
-        const runOne = async (lr: LegRun) => (await simulatePlan(lr.def, { driver, stops: lr.stops })).result;
+        const runOne = async (lr: LegRun) =>
+            (
+                await simulatePlan(lr.def, {
+                    driver,
+                    stops: lr.stops,
+                    ...(lr.handover && { handover: lr.handover }),
+                })
+            ).result;
         return {
             bot: 'tester',
             stops: [],
@@ -724,6 +732,40 @@ describe('runRoute with runPlan', () => {
             ['five', 'done', 'plan until met'],
         ]);
         expect(logs(driver.state())).toBe(5);
+    });
+
+    /** The ticks each leg took, its settle included. */
+    const legTicks = async (legs: Leg[], over: Partial<RouteDeps> = {}) => {
+        const driver = new TimelineDriver([BASE.build()], { react: addLog });
+        const r = await runRoute(defineRoute({ name: 'r', legs }), { ...realDeps(driver), ...over });
+        expect(r.stop.kind).toBe('complete');
+        return r.legs.map(l => l.ticks);
+    };
+
+    describe('the leg change', () => {
+        const two: Leg = { name: 'two', plan: 'chop-forever', until: v => v.inv('Logs') >= 2 };
+        const five: Leg = { name: 'five', plan: 'chop-forever', until: v => v.inv('Logs') >= 5 };
+        test('a leg with its until met hands over in the tick it ends; the last one still settles its XP', async () => {
+            const [alone] = await legTicks([two]);
+            const [first, last] = await legTicks([two, five]);
+            expect(alone! - first!).toBe(PLAN_SETTLE_TICKS);
+            // three more logs, a tick each, and the settle
+            expect(last).toBe(3 + PLAN_SETTLE_TICKS);
+        });
+
+        test('a skip leg after it is nothing to hand over to', async () => {
+            const [alone] = await legTicks([two]);
+            const [first] = await legTicks([two, { ...five, skip: 'not built' }]);
+            expect(first).toBe(alone!);
+        });
+
+        test('a leg that ends on a task whose rewards come late settles before the next', async () => {
+            const talks = definePlan({ name: 'talks', phases: [phase({ ...chop, name: 'talk' }, {})] });
+            const plan = (s: { plan?: string }) => (s.plan === 'talks' ? talks : PLANS['chop-forever']!);
+            const [alone] = await legTicks([two]);
+            const [first] = await legTicks([{ ...two, plan: 'talks' }, five], { plan });
+            expect(first).toBe(alone!);
+        });
     });
 
     test('a leg that hits its maxTicks stops the route cap', async () => {

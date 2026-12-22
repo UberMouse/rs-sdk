@@ -12,7 +12,7 @@ import type { SafeTracker } from './epilogue';
 import { floorCheck } from './floor-check';
 import { methodRateOf } from './method-rate';
 import { type LiveWatchdog, startLiveWatchdog } from './live-watchdog';
-import { type PlanDef, type PlanResult } from './plan';
+import { type PlanDef, type PlanResult, type Predicate } from './plan';
 import { runPlan } from './plan/runner';
 import { planWarnings } from './plan-warnings';
 import { type LiveRun, openLiveRun, openRunLog, type RunLog, sourceEvent } from './run-cli';
@@ -40,6 +40,8 @@ export const newPlanLegHandles = (): PlanLegHandles => ({ current: null, log: nu
 export interface PlanLegContext {
     /** A route leg's bank record (RunPlanOptions.bank). */
     bank?: ReadonlyMap<string, number> | null;
+    /** RunPlanOptions.handover. */
+    handover?: Predicate;
     bot: string;
     /** Where the logs, recordings and the plan copy go: `runsDir(bot)` in the CLI. */
     dir: string;
@@ -120,6 +122,7 @@ export async function runPlanLeg(sdk: BotSDK, def: PlanDef, ctx: PlanLegContext)
     // The plan's own result is held before the epilogue runs: a signal during it prints this one.
     let result = await runPlan(def, {
         ...(ctx.bank && { bank: ctx.bank }),
+        ...(ctx.handover && { handover: ctx.handover }),
         botName: bot,
         runId,
         logFile: log.logFile,

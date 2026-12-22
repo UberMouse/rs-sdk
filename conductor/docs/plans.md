@@ -492,6 +492,9 @@ lastReason }`, `recent`, the last 3 phase runs `{ phase, runId, logFile, status,
   A plan that ends done after at least one phase reads `PLAN_SETTLE_TICKS` more states (`runPlan`'s optional
   `nextTick`) before building the result, so reward XP published after the `until` holds (a quest's lump)
   appears in the plan total but in no phase's `xpGained`.
+  A route leg or prep with another run after it skips those reads (`runPlan`'s `handover`, set by `runRoute`) when its
+  `until` already holds, so the next leg's first command goes out in the tick this one ends; late XP then counts in the
+  next leg's total. A plan whose last phase is a `talk` or `interact` (a quest's hand-in) still reads them.
   The task-runner, the journal and `stats.ts` read it as they read any task's result; `params`
   holds each phase's task and parsed params (the same whether the plan ran or not), so `stats.ts`
   keys a plan as one method and its XP/hour compares with single tasks.
