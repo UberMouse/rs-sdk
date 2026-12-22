@@ -74,9 +74,17 @@ export default defineRoute({
                 {
                     name: 'clear-pack',
                     task: bank,
-                    params: { depositAllExcept: KS_KEPT },
+                    // the flax and the knights legs banked the teleport runes: this quest and the ones after it cast them
+                    params: {
+                        depositAllExcept: KS_KEPT,
+                        withdraw: TELEPORT_KIT.map(item => ({ item, count: 100_000, upTo: true })),
+                    },
                     // only once nothing else is held: an `until` met halfway through a deposit stops the bank run there
-                    until: v => begun(v, 'squire') || v.state.inventory.every(i => KS_KEPT.includes(i.name)),
+                    until: v =>
+                        begun(v, 'squire') ||
+                        (v.state.inventory.every(i => KS_KEPT.includes(i.name)) &&
+                            // a pack ks-prep has filled goes on without them
+                            (v.free < TELEPORT_KIT.length || TELEPORT_KIT.every(rune => !v.bank(rune)))),
                     maxTicks: 800,
                 },
                 {

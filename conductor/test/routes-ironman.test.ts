@@ -341,6 +341,28 @@ describe('a prep is left out once its quest has begun', () => {
         expect(await met('ironman-4-unlocks', prep, made.inv('Oak logs', 1, { id: 1521 }))).toBe(false);
     });
 
+    test('knights-sword/clear-pack takes the teleport runes back out of the bank, unless the pack has no room', async () => {
+        const leg = ['ironman-4-unlocks', 'knights-sword/clear-pack'] as const;
+        const w = world().quests({}).inv('Coins', 100, { id: 995 });
+        expect(await met(...leg, w, { 'Law rune': 12 })).toBe(false);
+        expect(await met(...leg, w, { 'Law rune': 0 })).toBe(true);
+        expect(await met(...leg, held(w, 'Swordfish', 24), { 'Law rune': 12 })).toBe(true);
+        const { def } = await loadRoute('ironman-4-unlocks', REPO_ROOT);
+        const prep = def.legs.find(l => l.name === 'knights-sword')!.prep![0]!;
+        const r = await simulate(bank, {
+            params: prep.params as Record<string, unknown>,
+            timeline: w
+                .player({ at: { x: 2655, z: 3283 } })
+                .inv('Oak logs', 1, { id: 1521 })
+                .loc('Bank booth', 2656, 3283, { options: ['Use-quickly'] })
+                .bank([{ name: 'Law rune', count: 12, id: 563 }])
+                .series(60),
+            react: bankReact([{ name: 'Law rune', count: 12, id: 563 }]),
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.result.inventoryDelta).toEqual({ 'Law rune': 12, 'Oak logs': -1 });
+    });
+
     test('merlins-prep: Excalibur held, not the quest begun or the repellent', async () => {
         const prep = 'merlins-crystal/merlins-prep';
         const w = questStarted('arthur');
