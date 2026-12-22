@@ -25,6 +25,7 @@ const pick = (at: { x: number; z: number; level?: number }, items: string[], jou
         at,
         held: {
             Coins: 10_000,
+            'Iron bar': 1,
             ...(food && { Bread: food, Trout: food }),
             ...Object.fromEntries(items.map(i => [i, 1])),
         },
@@ -57,5 +58,53 @@ describe('death-plateau begun again', () => {
     test('a talk cut short after Tenzing took the food goes back to him, not to the baker', () => {
         expect(pick(HUT, ['Combination'], PAID, 0)).toBe('tenzing-give');
         expect(pick(CAMP, ['Combination'], PAID, 0)).toBe('hut-door');
+    });
+});
+
+const afterDeath = (at: { x: number; z: number; level?: number }, held: Record<string, number>, journal: string) =>
+    resumed(deathPlateau, { quest: 'death', at, held, journal });
+
+// A death keeps three items and leaves the bot in Lumbridge; Harold, Denulth and Tenzing each give theirs again.
+describe('death-plateau after a death', () => {
+    const LUMBRIDGE = { x: 3221, z: 3218 };
+    const FALADOR = { x: 2946, z: 3369 };
+    const DRINK = `${ASKED} I bought the guard a drink`;
+    const IOU = `${DRINK} I gambled with the guard until he ran out of money`;
+    const GAMBLED = IOU.replace(ASKED, `${OPEN} ${ASKED}`);
+    /** What the refit brings. */
+    const REFITTED = { Coins: 5000, Bread: 10, Trout: 10, 'Iron bar': 1 };
+
+    test.each([
+        ['at the dice', DRINK],
+        ['with the boots at Dunstan', PRICE],
+        ['with the certificate given', CERT],
+    ])('%s: the bank first', (_name, journal) => {
+        expect(afterDeath(LUMBRIDGE, { Coins: 3 }, journal)).toBe('refit');
+    });
+
+    test('nothing to fetch once Tenzing is paid', () => {
+        expect(afterDeath(LUMBRIDGE, {}, PAID)).toBe('back-to-burthorpe');
+        expect(afterDeath(LUMBRIDGE, {}, SAFE)).toBe('back-to-burthorpe');
+    });
+
+    test.each([
+        ['the ale was not bought yet', FALADOR, `${ASKED} Eohric says to buy the guard a drink`, 'to-bar'],
+        ['the IOU is asked for again', HAROLD, IOU, 'harold-again'],
+        ['Dunstan is asked without the boots', FALADOR, BOOTS, 'dunstan-deal'],
+        ['Denulth is asked without the boots', FALADOR, PRICE, 'denulth-cert'],
+        ['Tenzing has another pair', FALADOR, CERT, 'hut-door'],
+        ['Tenzing has another pair, at his table', HUT, CERT, 'tenzing-boots'],
+        ['the Combination last', CAMP, `${SAFE} ${GAMBLED}`, 'hut-door'],
+    ])('%s', (_name, at, journal, step) => {
+        expect(afterDeath(at, REFITTED, journal)).toBe(step);
+    });
+
+    test('the map drawn again, then the Combination from Harold, then Denulth', () => {
+        const map = { 'Secret way map': 1 };
+        expect(afterDeath(HUT, {}, SAFE)).toBe('tenzing-give');
+        expect(afterDeath(HUT, map, `${SAFE} ${GAMBLED}`)).toBe('to-burthorpe');
+        expect(afterDeath(CAMP, map, `${SAFE} ${GAMBLED}`)).toBe('door-gamble');
+        expect(afterDeath(HAROLD, map, `${SAFE} ${GAMBLED}`)).toBe('harold-again');
+        expect(afterDeath(CAMP, { ...map, Combination: 1 }, `${SAFE} ${GAMBLED}`)).toBe('finish');
     });
 });

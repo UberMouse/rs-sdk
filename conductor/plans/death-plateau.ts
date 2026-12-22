@@ -29,6 +29,7 @@ import {
     posZ,
     questSteps,
     ran,
+    refit,
     stack,
     readJournal,
     said,
@@ -76,7 +77,8 @@ const aleGiven = any(
     toCombination,
     said(/hit the spot/i),
     says(/bought the guard a drink/),
-    coins.lt(START_COINS),
+    // not after a death, which takes the coins too
+    all(coins.lt(START_COINS), ran('refit').none),
 );
 const eohricAgain = any(
     said(/open up after a drink|got in trouble a few times/i),
@@ -86,6 +88,8 @@ const eohricAgain = any(
 const haroldAsked = any(said(/don't want to talk about it/i), says(/wouldn't talk to me/), eohricAgain);
 const eohricAsked = any(said(/Harold is staying at the/i), says(/Eohric said that/), haroldAsked);
 const gambling = all(eohricAgain, not(toCombination));
+/** Harold owes the IOU: he writes another when the account has neither it nor the Combination. */
+const iouGiven = says(/gambled with the guard until/);
 const unlocked = any(said(/equipment room door has unlocked/i), says(/unlocked the door/));
 const sabaDone = any(
     said(/Where does this Sherpa live|it can't be far as he used/i),
@@ -103,7 +107,9 @@ const smithyDeal = any(
     'Secret way map',
 );
 /** Dunstan has the certificate; the boots are still his to spike. */
-const certGiven = says(/given Dunstan the certificate/);
+const certGiven = any(said(/You give Dunstan the certificate/i), says(/given Dunstan the certificate/));
+/** Tenzing has asked for the spikes and handed over his boots, which a death takes. */
+const bootsGiven = says(/found the sherpa's house/);
 const scouted = any(
     said(/no trolls on the secret path|trolls haven't found the path/i),
     says(/I have found another way up/),
@@ -114,15 +120,15 @@ const askTenzing = all(
     sabaDone,
     noItem('Climbing boots', 'Spiked boots', 'Certificate', 'Secret way map'),
     not(smithyDeal),
+    not(bootsGiven),
 );
-/** Tenzing has the three; he gives the map in the same talk, so only one cut short in between leaves it to ask for. */
-const paid = says(/gave Tenzing the ten loaves/);
-const payTenzing = all(
-    on,
-    any(all('Spiked boots', inv('Bread').ge(10), inv('Trout').ge(10)), paid),
-    '!Secret way map',
-    not(scouted),
-);
+/** Tenzing has the three; he gives the map in the same talk, and again when that was cut short or a death took it. */
+const paid = any(said(/You give Tenzing the loaves/i), says(/gave Tenzing the ten loaves/));
+const payTenzing = all(on, any(all('Spiked boots', inv('Bread').ge(10), inv('Trout').ge(10)), paid), '!Secret way map');
+/** What Tenzing wants is still to be brought. */
+const unpaid = all('!Secret way map', not(paid), not(scouted));
+/** He gives another pair, but only once Dunstan has the certificate. */
+const lostBoots = all(on, certGiven, unpaid, noItem('Climbing boots', 'Spiked boots'));
 
 const MISSILES = 'Protect from Missiles';
 const missiles = (v: PlanView) => prayerActive(v.state, prayerIndex(MISSILES) ?? -1);
@@ -132,13 +138,29 @@ const EXPOSED_X = 2842;
 /** The path's waypoint (2836,3601): where the walk back leaves the exposed stretch. */
 const PATH_CLEAR = 6;
 
-// --- what the bank was short of, before the quest starts ---
-const supplied: Cond = v => v.quest(ID) === 'none' && v.runs('supplies') > 0;
-const needIron = all(supplied, '!Iron bar');
+// --- what the bank was short of, before the quest starts or after a death ---
+const supplied = any(
+    all(notStarted, ran('supplies').some),
+    // the coins spent on them come after the dice
+    all(on, ran('refit').some, unpaid, any('Combination', unlocked)),
+);
+const needIron = all(supplied, '!Iron bar', '!Spiked boots');
 const needTrout = all(supplied, inv('Trout').lt(10));
 const needRawTrout = all(needTrout, total(inv('Trout'), inv('Raw trout')).lt(10));
 const LEFTOVERS = /^(Raw salmon|Salmon|Iron ore|Feather|Fly fishing rod)$|pickaxe$/i;
-const KEPT = ['Coins', 'Trout', 'Iron bar', 'Bread', 'Law rune', 'Air rune', 'Water rune'];
+const KEPT = [
+    'Coins',
+    'Trout',
+    'Iron bar',
+    'Bread',
+    'Law rune',
+    'Air rune',
+    'Water rune',
+    'Combination',
+    'Climbing boots',
+    'Spiked boots',
+    'Certificate',
+];
 const IRON_MINE = { x: 2980, z: 3240, radius: 14 };
 const FURNACE = { x: 2975, z: 3368, radius: 5 };
 const TROUT_RIVER = { x: 3239, z: 3248, radius: 10 };
@@ -206,6 +228,25 @@ export default questSteps(ID, {
     needsUnless: v => v.quest(ID) !== 'none',
     steps: [
         readJournal(ID, 'start'),
+        // After a death: the stake for the dice, or what Tenzing and Dunstan still have to get.
+        refit(
+            { x: 2946, z: 3369, radius: 5 },
+            [
+                ['Coins', 5000],
+                ['Bread', 10],
+                ['Trout', 10],
+                ['Iron bar', 1],
+            ],
+            [
+                on,
+                unpaid,
+                any(
+                    inv('Trout').lt(10),
+                    all('!Iron bar', '!Spiked boots'),
+                    all(not(toCombination), not(iouGiven), coins.lt(1000)),
+                ),
+            ],
+        ),
         // The dice game's stake, the trout Tenzing takes and the iron bar Dunstan spikes the boots with, from the bank before the
         // quest starts (they are used up on the way, so a resumed run must not fetch them again).
         task(
@@ -273,7 +314,7 @@ export default questSteps(ID, {
         // What the making left behind would crowd out Tenzing's bread.
         task('clear-made', bank, { depositAllExcept: KEPT }, [
             supplied,
-            'Iron bar',
+            any('Iron bar', 'Spiked boots'),
             inv('Trout').ge(10),
             v => v.state.inventory.some(i => LEFTOVERS.test(i.name)),
         ]),
@@ -296,8 +337,10 @@ export default questSteps(ID, {
             'Baker',
             { x: 2656, z: 3314, level: 0 },
             [{ item: 'Bread', count: 10 }],
-            ['Combination', inv('Bread').lt(10), '!Secret way map', not(paid), not(scouted), coins.ge(120)],
+            [on, any('Combination', unlocked), inv('Bread').lt(10), unpaid, coins.ge(120)],
         ),
+        // From Lumbridge, after a death: the steps below walk from Burthorpe.
+        go('back-to-burthorpe', { x: 2897, z: 3530, level: 0 }, [on, floor(0), not(cave), posX.ge(3000)], { tol: 5 }),
 
         // --- the end ---
         talk('finish', DENULTH, [on, 'Secret way map', 'Combination', scouted, not(northSide), posX.ge(2878)]),
@@ -305,7 +348,7 @@ export default questSteps(ID, {
         go(
             'to-burthorpe',
             { x: 2880, z: 3556 },
-            [on, scouted, not(northSide), floor(0), posX.lt(2878), posZ.lt(3600)],
+            [on, scouted, 'Secret way map', not(northSide), floor(0), posX.lt(2878), posZ.lt(3600)],
             {
                 tol: 2,
                 p: { waypoints: HUT_WAY.toReversed() },
@@ -356,19 +399,21 @@ export default questSteps(ID, {
 
         // --- Tenzing's boots, spiked by Dunstan for Denulth's certificate ---
         talk('tenzing-give', TENZING, [payTenzing, hut]),
-        op('hut-door', 'Door', 'Open', [2824, 3555, 1], [any(askTenzing, payTenzing), not(hut), not(cave)], {
+        talk('tenzing-boots', TENZING, [lostBoots, hut]),
+        op('hut-door', 'Door', 'Open', [2824, 3555, 1], [any(askTenzing, payTenzing, lostBoots), not(hut), not(cave)], {
             on: [2822, 3555],
         }),
-        talk('dunstan-spikes', DUNSTAN, [on, any('Certificate', certGiven), 'Climbing boots']),
+        talk('dunstan-spikes', DUNSTAN, [on, any('Certificate', all(certGiven, 'Climbing boots'))]),
         talk('denulth-cert', DENULTH, [
             on,
             smithyDeal,
             not(certGiven),
             '!Certificate',
-            'Climbing boots',
+            any('Climbing boots', bootsGiven),
             '!Spiked boots',
+            unpaid,
         ]),
-        talk('dunstan-deal', DUNSTAN, [on, 'Climbing boots', not(smithyDeal)]),
+        talk('dunstan-deal', DUNSTAN, [on, any('Climbing boots', bootsGiven), not(smithyDeal)]),
         talk('tenzing-start', TENZING, [askTenzing, hut], { ch: ['get those for you'] }),
         op('cave-out', 'Cave Exit', '^Enter$|^Exit$|^Leave$', [2268, 4752, 2], [cave, sabaDone]),
         talk('saba', who('Saba', [2270, 4758, 2]), [cave, not(sabaDone)], { ch: ['another way up Death Plateau'] }),
@@ -401,6 +446,7 @@ export default questSteps(ID, {
         item('read-iou', 'Iou', 'Read', 'Iou', { expect: 'found the combination' }),
 
         // --- Harold ---
+        talk('harold-again', HAROLD, [haroldsRoom, gambling, iouGiven]),
         ...BETS.map(({ bet, min, max }, i) =>
             talk(`gamble-${i}`, HAROLD, [haroldsRoom, gambling, coins.ge(min), coins.le(max)], {
                 ch: ['gamble'],
