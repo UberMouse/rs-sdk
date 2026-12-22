@@ -221,13 +221,22 @@ Slayer drops from the same herb table as Sanfew's swap, so a herb picked up is o
 root drops and 10 White berries over 1.81M Slayer XP (about 81, 19 and 5.5 for 1 to 99); the drop tables times the kills give 146.5 herbs. A full pack
 left 117 of the 200 drops lying. A pickup costs 2 to 5 ticks. goutweed-potions stole 718 herbs in 38 trips, **32.6 ticks a herb**, not 40.7.
 
-| Order (ticks against Herblore 99 first; model on those measurements) | Herbs, berries, roots, Law runes | Potions in Slayer | Total |
-| --- | --- | --- | --- |
-| Herblore 99, then Slayer | 0 | 0 | 0 |
-| Slayer, then Herblore | −3.15k | +0.75 to 1.25k (no Super attack) | about −2.15k |
-| **Herblore to 130k XP short, Slayer, then the rest** (the route) | −3.15k | 0 (+0.15k for the extra stop) | about **−3.0k** |
+Herblore 81 to 99 (684k XP, after Eadgar's Ruse), one model over the savings, since they share herbs: 1,330 XP a herb, 32.6 ticks to
+steal it and 15.0 for its vial, second ingredient and brewing. No run has played it.
 
-- Assumes 85% of the drops are picked up, which needs the fight to make room in a full pack. No run has played the split order yet.
+| With | Herbs brewed | Of them stolen | Ticks |
+| --- | --- | --- | --- |
+| Goutweed alone | 514 | 514 | 24.5k |
+| White berries (one Wilderness trip) | 473 | 473 | 23.35k |
+| Serum 207 of the tarromin | 449 | 449 | 22.05k |
+| **Herblore 130k XP short, Slayer, then its drops** (the route's order) | 487 | 418 | 21.65k |
+| Berries and serum | 416 | 416 | 21.3k |
+| **All of them** | 416 | 347 | **19.6k** (19.2k to 20.2k on the XP a herb) |
+
+- The split order is worth about 1.7k beside the other two, not the 2.8k it has alone: the serum takes the tarromin the roots would, and
+  the berry trip covers the cadantine. The serum's 300 ticks of errands and its 70 Ashes are assumed. Herbs from part 5's ghasts are not counted.
+- Slayer before all of Herblore gets the same drops but fights without Super attack (0.75k to 1.25k, calculator).
+- Assumes 85% of the drops are picked up, which needs the fight to make room in a full pack; at half, all of them take 20.4k.
 - When Herblore stops matters little as long as what is left covers the drops, so it stops late (`SLAYER_HERB_XP`, plans/goutweed-potions-slayer.ts).
 - Super strength cannot be made before Slayer: nothing earlier in the route gathers Limpwurt roots.
 
