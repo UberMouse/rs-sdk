@@ -16,18 +16,16 @@ export default definePlan({
     name: 'fm-wc-99',
     description: 'Firemaking 1-99 (Lumbridge trees, Draynor willows), then oaks to Woodcutting 99.',
     requires: { 'combat level 45+': v => (v.state.player?.combatLevel ?? 0) >= 45 },
-    // The kit costs at most 201 gp (Steel axe 200, Tinderbox 1); what the bank holds is not bought.
-    bankNeeds: [{ item: 'Coins', count: 201 }],
-    needsUnless: kit,
     until: v => v.level('Firemaking') >= 99 && v.level('Woodcutting') >= 99,
     phases: [
-        // A banked axe and tinderbox are taken; the coins, when the bank has them, are what buy-axe and buy-tinderbox spend.
+        // A banked axe and tinderbox are taken. What is missing is bought with up to 201 gp (Steel axe 200, Tinderbox 1)
+        // from the bank: no `bankNeeds`, which would ask the coins of an account whose kit is banked.
         bankAt(
             'bank-start',
             undefined,
             { keep: ['Coins'], take: [upTo('Steel axe', 1), upTo('Tinderbox', 1), upTo('Coins', 201)] },
             v => v.runs('bank-start') === 0 && !kit(v),
-            { optionalItems: ['Steel axe', 'Tinderbox'] },
+            { optionalItems: ['Steel axe', 'Tinderbox', 'Coins'] },
         ),
         buy(
             'buy-axe',
