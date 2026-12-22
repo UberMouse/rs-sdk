@@ -22,7 +22,7 @@ import { log, send, ticks, wait, type Op } from '../core/op';
 import { AreaSchema, inArea, refuseArea, returnToAreaStep, WALK_TO_AREA_SILENT_TICKS } from '../lib/area';
 import { prayerFlickGuard } from '../lib/prayer-flick';
 import { findFood } from '../lib/interrupts';
-import { canEquip, EQUIP_OPTION, heldCount } from '../lib/items';
+import { canEquip, EQUIP_OPTION, heldCount, wornCount } from '../lib/items';
 import { failStreak } from '../lib/streak';
 import { defineTask, type Outcome, type TaskContext } from '../lib/task';
 import { distance, exactName, findSkill } from '../lib/util';
@@ -78,7 +78,7 @@ export const REFILL_FAILS = failStreak({
     what: 'refill actions',
 });
 export const ALTAR_FAILS = failStreak({ name: 'altarFails', limit: 12, worstTicks: 20, what: 'altar actions' });
-/** The wield, drop, style and walk-in steps; each counts its own and writes its own failure text. */
+/** The wield, drop, style and walk-in steps and the fight's own wield; each step counts its own and writes its own failure text. */
 export const SETUP_FAILS = failStreak({ name: 'setupFails', limit: 12, worstTicks: 20 });
 /** Ticks for a jump, a grotto door or a prayer at the altar to land (a failed jump swims back first). */
 export const ALTAR_WAIT_TICKS = 20;
@@ -126,7 +126,7 @@ const Params = z.object({
         .string()
         .optional()
         .describe(
-            'Exact item name of the arrows for "Ranged": wielded from the pack when the quiver holds none of them, and picked up again.',
+            `Exact item name of the arrows for "Ranged": picked up again, and wielded from the pack between ghasts when under ${QUIVER_LOW} are worn and in a fight when none are.`,
         ),
     skill: z
         .enum(['Strength', 'Attack', 'Defence', 'Ranged'])
@@ -196,11 +196,9 @@ export const herbsFillPack = (s: BotWorldState) =>
 /** The pack cannot hold the plants of even one Fill. */
 export const noRoomForRefill = (s: BotWorldState) => freeSlots(s) + plants(s) < FILL_ITEMS;
 
-const wornCount = (s: BotWorldState, name: string) =>
-    s.equipment.reduce((n, e) => n + (exactName(name).test(e.name) ? (e.count ?? 1) : 0), 0);
 /** A bow fight with none of its arrows worn: the bot swings on and the server only says there is no ammo left. */
 const quiverEmpty = (ctx: Ctx, s: BotWorldState) =>
-    ctx.params.skill === 'Ranged' && !!ctx.params.ammo && wornCount(s, ctx.params.ammo) === 0;
+    ctx.params.skill === 'Ranged' && !!ctx.params.ammo && wornCount(s, exactName(ctx.params.ammo)) === 0;
 
 const setupMiss = (ctx: Ctx, what: string, last: string) =>
     SETUP_FAILS.missWith(ctx, `${SETUP_FAILS.limit} ${what} in a row failed (last: ${last})`);
@@ -490,7 +488,7 @@ function toWield(ctx: Ctx, s: BotWorldState): InventoryItem | undefined {
         [weapon, 1],
         [ammo, QUIVER_LOW],
     ] as const) {
-        if (!name || wornCount(s, name) >= enough) continue;
+        if (!name || wornCount(s, exactName(name)) >= enough) continue;
         const item = s.inventory.find(i => exactName(name).test(i.name) && canEquip(i));
         if (item) return item;
     }

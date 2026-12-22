@@ -118,6 +118,8 @@ function swamp(spec: SwampSpec = {}) {
         /** Each use of the pouch and each attack: the tick and the ghast. */
         uses: [] as { tick: number; index: number }[],
         attacks: [] as { tick: number; index: number }[],
+        /** The tick of each wield of the arrows. */
+        wields: [] as number[],
         prayers: new Set<number>(),
         /** Per tick: kills so far and prayers on. */
         history: [] as { kills: number; prayers: number }[],
@@ -234,6 +236,7 @@ function swamp(spec: SwampSpec = {}) {
             else sim.bow = true;
         }
         if (a.type === 'useInventoryItem' && a.reason === 'Wield Steel arrow') {
+            sim.wields.push(now);
             sim.target = null;
             if (!spec.noRearm) {
                 sim.quiver += sim.picked;
@@ -578,14 +581,24 @@ describe('ghasts: by bow', () => {
         expect(sent.map(s => s.reason)).toEqual(['Attack Ghast']);
     });
 
-    test('arrows the bot shot and picked up are wielded again when the quiver runs dry', async () => {
-        const r = await run({ arrows: 4, swings: 3, ghasts: [ghast(1), ghast(2, HERE.x + 2)] }, RANGED, 120);
-        expect(r.sim.kills).toBe(2);
+    test('a dry quiver is refilled mid-fight and the ghast still dies', async () => {
+        const r = await run({ arrows: 40, packed: 100, swings: 45 }, RANGED, 120);
+        expect(r.sends.slice(0, 5)).toEqual([
+            'Wield Magic shortbow',
+            'use Druid pouch on Ghast',
+            'Attack Ghast',
+            'Wield Steel arrow',
+            'Attack Ghast',
+        ]);
+        expect(r.sim.wields).toEqual([r.sim.attacks[1]!.tick]);
+        expect(r.sim.kills).toBe(1);
     });
 
     test('a wield the server ignores in a fight fails the run', async () => {
-        const r = await run({ arrows: 0, packed: 5, noRearm: true }, RANGED, 400);
-        expect(r.result.reason).toContain('attempts to wield Steel arrow in a row failed');
+        const r = await run({ arrows: 40, packed: 100, swings: 45, noRearm: true }, RANGED, 400);
+        expect(r.result.reason).toMatch(/^fight: 12 attempts to wield Steel arrow in a row failed/);
+        expect(r.sim.attacks[0]!.tick).toBeLessThan(r.sim.wields[0]!);
+        expect(r.sim.wields).toHaveLength(12);
     });
 
     test('few arrows worn are topped up from the pack before the next ghast', async () => {
