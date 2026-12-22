@@ -325,7 +325,30 @@ const until = async (seen: () => boolean) => {
     while (!seen()) await Bun.sleep(100);
 };
 
+const TOOL = join(import.meta.dir, '../../tools/watchdog.ts');
+/** A watcher of `botx` under `root` that ends when process `owner` does (watchdog.ts WATCHDOG_EXIT_WITH). */
+const spawnWatcher = (root: string, owner: number, args: string[]) =>
+    Bun.spawn(['bun', TOOL, 'botx', '--root', root, '--watch', ...args], {
+        stdout: 'pipe',
+        env: { ...process.env, WATCHDOG_EXIT_WITH: String(owner) },
+    });
+
 describe('tools/watchdog.ts --watch', () => {
+    test('a watcher with an owner ends when the owner is killed', async () => {
+        const root = mkdtempSync(join(tmpdir(), 'watchdog-owner-'));
+        mkdirSync(join(root, 'conductor/runs/botx'), { recursive: true });
+        const owner = Bun.spawn(['sleep', '60']);
+        const watcher = spawnWatcher(root, owner.pid, []);
+        try {
+            owner.kill('SIGKILL');
+            await owner.exited;
+            expect(await watcher.exited).toBe(0);
+        } finally {
+            owner.kill('SIGKILL');
+            watcher.kill();
+        }
+    }, 30_000);
+
     test('the danger pass prints its line between checks, and nothing under --json', async () => {
         const root = mkdtempSync(join(tmpdir(), 'watchdog-danger-tool-'));
         const dir = join(root, 'conductor/runs/botx');
@@ -341,9 +364,8 @@ describe('tools/watchdog.ts --watch', () => {
             join(dir, '2026-12-22T00-00-00-000Z-plan-food-stock.ndjson'),
             evs.map(e => JSON.stringify(e)).join('\n') + '\n',
         );
-        const tool = join(import.meta.dir, '../../tools/watchdog.ts');
         const watch = (...args: string[]) => {
-            const proc = Bun.spawn(['bun', tool, 'botx', '--root', root, '--watch', ...args], { stdout: 'pipe' });
+            const proc = spawnWatcher(root, process.pid, args);
             const out = { text: '' };
             const done = (async () => {
                 const decoder = new TextDecoder();

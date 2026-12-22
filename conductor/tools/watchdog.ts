@@ -385,6 +385,17 @@ if (values.watch) {
 }
 once();
 if (values.watch) {
+    // Test use: a test names its own pid, so a watcher it spawned ends with it even when the test process is killed
+    // and can stop nothing. No other watcher has an owner: it outlives the shell that started it.
+    const owner = Number(process.env.WATCHDOG_EXIT_WITH);
+    if (owner)
+        setInterval(() => {
+            try {
+                process.kill(owner, 0);
+            } catch {
+                process.exit(0);
+            }
+        }, 500);
     every(intervalS * 1000, once);
     every(DANGER_INTERVAL_MS, dangerPass);
 }
