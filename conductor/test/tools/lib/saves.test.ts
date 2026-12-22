@@ -242,9 +242,10 @@ describe('a save written by the real engine', () => {
         const name = 'rune-mysteries-done';
         const bytes = new Uint8Array(readFileSync(join(LIBRARY_DIR, `${name}.sav`)));
         const { summary } = JSON.parse(readFileSync(join(LIBRARY_DIR, `${name}.json`), 'utf8'));
-        // The library JSON predates the ironman field, so compare without it.
-        const { saveVersion, ironman, ...decoded } = decodeSave(bytes);
+        // The library JSON predates the ironman and current fields, so compare without them.
+        const { saveVersion, ironman, current, ...decoded } = decodeSave(bytes);
         expect(ironman).toBeNull();
+        expect(current.Hitpoints).toBeGreaterThan(0);
         expect(saveVersion).toBe(8);
         expect(decoded).toEqual(summary);
         verifySave(bytes);

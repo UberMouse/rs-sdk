@@ -76,7 +76,11 @@ test('a death leaves three items and the bot in Lumbridge, and the plan reads th
     // Three dearer things are worn, so the kit's knife is lost: a restart reading the pack of before would not miss it.
     const armed = { ...atTree(), bank: {}, worn: ['rune_full_helm', 'rune_platebody', 'rune_platelegs'] };
     const [, ...deaths] = await restartCases(lostCity, facts, armed, undefined, { die: true });
-    expect(deaths.some(c => c.failure?.reason.includes('knife'))).toBe(true);
+    const lostKnife = (cases: typeof deaths) => cases.some(c => c.failure?.reason.includes('knife'));
+    expect(lostKnife(deaths)).toBe(true);
+    // With coins banked the runner buys another.
+    const paid = await restartCases(lostCity, facts, { ...armed, bank: { coins: 100 } }, undefined, { die: true });
+    expect(lostKnife(paid)).toBe(false);
 });
 
 const stuck = (tile: number, stage: number) => kindOf({ phase: 'walk', reason: `stuck at ${tile} (stage ${stage})` });

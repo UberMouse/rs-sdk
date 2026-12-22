@@ -7,10 +7,11 @@ import type { Pathfinder } from '../actions/paths';
 import { ticks } from '../core/op';
 import type { PlanDef, Predicate } from '../lib/plan';
 import { keptNames } from '../lib/plan/kit';
+import { KIT_SHOPS } from '../lib/plan/kit-shops';
 import { runPlan } from '../lib/plan/runner';
 import { routeView } from '../lib/route';
 import type { TaskDef } from '../lib/task';
-import { objName } from './data';
+import { objName, objNamed } from './data';
 import type { Game } from './game';
 
 class GameDriver implements Driver {
@@ -117,6 +118,21 @@ export interface Opts {
     die?: boolean;
 }
 
+/**
+ * A required kit item the account has none of is bought, as lib/plan/kit.ts does when there are coins for it: it
+ * appears in the bank, for the model's kit run to fetch. The walk to the shop is not played.
+ */
+function buyKit(game: Game, kit: readonly { item: string; optional: boolean }[]): void {
+    for (const k of kit) {
+        const is = new RegExp(k.item, 'i');
+        const banked = [...game.bank].flatMap(([o, n]) => (n > 0 ? [o] : []));
+        if (k.optional || [...game.held.keys(), ...game.worn, ...banked].some(o => is.test(objName(o)))) continue;
+        const shop = KIT_SHOPS.find(s => is.test(s.item));
+        if (shop && (game.held.get('coins') ?? 0) + (game.bank.get('coins') ?? 0) >= shop.price)
+            game.bank.set(objNamed(shop.item)!, 1);
+    }
+}
+
 const MAX_TICKS = 20_000;
 
 /**
@@ -157,6 +173,7 @@ export async function rehearse(
             const is = new RegExp(k.item, 'i');
             return held.filter(i => is.test(i.name)).reduce((n, i) => n + i.count, 0) < k.count;
         });
+        if (short) buyKit(game, kit);
         const why = short && game.run('bank', { kit, keep: keptNames(def) });
         game.shows = null;
         driver.publish();
