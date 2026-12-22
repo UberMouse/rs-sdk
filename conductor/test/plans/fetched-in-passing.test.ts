@@ -1,8 +1,9 @@
-// The Iron Man route's errands made in passing (shantay-shopping): nothing owned is fetched again, wherever a run starts.
+// The Iron Man route's errands made in passing (shantay-shopping, gnome-errands): nothing owned is fetched again, wherever a run starts.
 import { describe, expect, test } from 'bun:test';
 import type { PlanDef, PlanView } from '../../lib/plan';
 import { routeView } from '../../lib/route';
 import { xpForLevel } from '../../lib/xp';
+import gnomeErrands from '../../plans/gnome-errands';
 import shantay from '../../plans/shantay-shopping';
 import { world } from '../world';
 
@@ -42,5 +43,32 @@ describe('shantay-shopping', () => {
     test('a restart among the bars does not buy the forged ones again', () => {
         const bank = { 'Shantay pass': 20, Knife: 1 };
         expect(next(shantay, view({ bank, pack: { Hammer: 1, 'Bronze bar': 1 }, smithing: 14 }))).toBe('forge');
+    });
+});
+
+describe('gnome-errands', () => {
+    const FUNCH = { x: 2493, z: 3488, level: 1 };
+    const after = (v: At) => view({ at: FUNCH, ran: ['kit'], ...v });
+    const groceries = { 'Bucket of milk': 1, 'Chocolate dust': 5 };
+    test('buys the treat and the groceries at Funch, no Knife when one is held', () => {
+        expect(buys(gnomeErrands, 'groceries', after({ pack: { Knife: 1 } }))).toEqual({
+            Pineapple: 1,
+            Vodka: 1,
+            'Bucket of milk': 1,
+            'Chocolate dust': 5,
+        });
+    });
+    test('goes no further than what is missing: the parrot in steps, then the vial and the grain', () => {
+        const pack = { ...groceries, Knife: 1, Vodka: 1 };
+        expect(next(gnomeErrands, after({ pack: { ...pack, Pineapple: 1 } }))).toBe('chunks');
+        const cut = { ...pack, 'Pineapple chunks': 1 };
+        expect(next(gnomeErrands, after({ pack: cut }))).toBe('pete');
+        expect(next(gnomeErrands, after({ pack: cut, ran: ['kit', 'pete'] }))).toBe('pete-b');
+        expect(next(gnomeErrands, after({ pack: cut, ran: ['kit', 'pete', 'pete-b'] }))).toBe('alco');
+        expect(next(gnomeErrands, after({ pack: { ...groceries, 'Alco-chunks': 1 } }))).toBe('catch');
+        const parrot = { ...groceries, 'Drunk parrot': 1 };
+        expect(next(gnomeErrands, after({ pack: parrot }))).toBe('vial');
+        expect(next(gnomeErrands, after({ pack: { ...parrot, 'Vial of water': 1 } }))).toBe('wheat-in');
+        expect(gnomeErrands.until!(after({ bank: { ...parrot, 'Vial of water': 1, Grain: 10 } }))).toBe(true);
     });
 });

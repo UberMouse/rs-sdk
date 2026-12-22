@@ -5,6 +5,7 @@ import type { PlanView } from '@conductor/lib/plan';
 import { owned } from '@conductor/plans/lib/ironman';
 import { defineRoute } from '@conductor/lib/route';
 import { isInWilderness } from '@conductor/lib/wilderness';
+import { errandsDone } from '@conductor/plans/gnome-errands';
 import { shantayDone } from '@conductor/plans/shantay-shopping';
 import { begun, onKaramja } from '@conductor/plans/lib/view';
 import bank from '@conductor/tasks/bank';
@@ -103,6 +104,14 @@ export default defineRoute({
             ],
             until: stringsDone,
             maxTicks: 20_000, // est 4,000: stops at the strings, not at Crafting 80
+        },
+        // from the Stronghold's flax by Funch and Ardougne
+        {
+            name: 'gnome-errands',
+            plan: 'gnome-errands',
+            // Eadgar's Ruse and Plague City use them up
+            until: v => begun(v, 'eadgar') || begun(v, 'elena') || errandsDone(v),
+            maxTicks: 2_000,
         },
     ],
 });
