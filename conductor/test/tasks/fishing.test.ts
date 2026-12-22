@@ -51,12 +51,25 @@ describe('fishing: fishing', () => {
     test('a resumed wait that times out casts again', async () => {
         const second = 5 + FISH_RESUME_WAIT_TICKS + 30;
         const r = await simulate(fishing, {
-            timeline: shore.series(second + 5, (w, i) => caught(w, i >= second ? 2 : i >= 5 ? 1 : 0)),
+            // the net's animation plays on: without it the fishing counts as stopped
+            timeline: shore
+                .player({ animId: 621 })
+                .series(second + 5, (w, i) => caught(w, i >= second ? 2 : i >= 5 ? 1 : 0)),
             stops: xp(20),
         });
         expect(r.result.reason).toBe('reached +20 Fishing xp');
         expect(r.sends).toEqual([NET, NET]);
         expect(logged(r)).toEqual(['fish failed: timed out waiting for a fish at (3086,3228)']);
+    });
+
+    test('a fishing that stops with the spot there is cast again, with no failure counted', async () => {
+        const r = await simulate(fishing, {
+            timeline: shore.series(40, (w, i) => caught(w, i >= 25 ? 2 : i >= 5 ? 1 : 0)),
+            stops: xp(20),
+        });
+        expect(r.result.reason).toBe('reached +20 Fishing xp');
+        expect(r.sends).toEqual([NET, NET]);
+        expect(logged(r)).toEqual(['fishing stopped at (3086,3228)']);
     });
 
     test('only spots of the method count: a Lure/Bait spot is ignored for net, picked for lure', async () => {

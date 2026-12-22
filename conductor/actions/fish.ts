@@ -17,7 +17,15 @@ export const FISH_WAIT_TICKS = Math.ceil(45_000 / TICK_MS);
 /** Waiting for the next catch of a fishing already under way (24 s), before the caller casts again. */
 export const FISH_RESUME_WAIT_TICKS = Math.ceil(24_000 / TICK_MS);
 
-type FishResult = { ok: true } | Failure<'spot-moved' | 'cant-reach' | 'timeout' | 'send-failed' | 'no-option'>;
+/**
+ * Ticks standing still with no animation after which a fishing that has been seen under way (or was resumed) has
+ * stopped: a harpoon animates every 5 ticks and is idle for 3 of them.
+ */
+export const FISH_STOPPED_TICKS = 10;
+
+type FishResult =
+    | { ok: true }
+    | Failure<'spot-moved' | 'stopped' | 'cant-reach' | 'timeout' | 'send-failed' | 'no-option'>;
 
 /** How many items matching any of `patterns` the inventory holds. */
 export const countAny = (state: BotWorldState, patterns: readonly RegExp[]): number =>
@@ -32,7 +40,8 @@ export const tileOf = (n: { x: number; z: number; tileX?: number; tileZ?: number
 /**
  * Fishes at `spot` with `option` and waits until one of `catches` is gained or the spot is no longer
  * there: fishing spots teleport to another tile every few minutes, and the interaction ends with it
- * (`spot-moved`, also when it left view). Success needs a fish gained; fish already carried don't
+ * (`spot-moved`, also when it left view). The server can drop the fishing with the spot still there (seen as long as
+ * 106 ticks idle): that is `stopped`, and the caller casts again. Success needs a fish gained; fish already carried don't
  * count. `resume` sends nothing and just waits (for `FISH_RESUME_WAIT_TICKS`) for the next fish.
  * `no-option` and `send-failed` mean nothing reached the game.
  */
@@ -71,9 +80,25 @@ export function* fish(
         return t.x === home.x && t.z === home.z;
     };
     const gained = (s: BotWorldState) => held(s) > before;
+    let animated = opts.resume === true;
+    let idleSince: number | null = null;
+    let tile = '';
+    const stopped = (s: BotWorldState) => {
+        const p = s.player;
+        if (!p) return false;
+        const now = `${p.worldX},${p.worldZ}`;
+        const still = now === tile;
+        tile = now;
+        if (p.animId !== -1) {
+            animated = true;
+            idleSince = null;
+        } else if (!still) idleSince = null;
+        else idleSince ??= s.tick;
+        return animated && idleSince !== null && s.tick - idleSince >= FISH_STOPPED_TICKS;
+    };
     const waited = yield* wait(
         `fish at spot (${home.x},${home.z})`,
-        s => gained(s) || !here(s) || !!messageSince(s, cursor, CANT_REACH),
+        s => gained(s) || !here(s) || !!messageSince(s, cursor, CANT_REACH) || stopped(s),
         opts.resume ? FISH_RESUME_WAIT_TICKS : FISH_WAIT_TICKS,
     );
     if (gained(waited.state)) return { ok: true };
@@ -81,5 +106,7 @@ export function* fish(
         return { ok: false, reason: 'cant-reach', message: `cannot reach fishing spot (${home.x},${home.z})` };
     if (waited.kind === 'timeout')
         return { ok: false, reason: 'timeout', message: `timed out waiting for a fish at (${home.x},${home.z})` };
+    if (here(waited.state))
+        return { ok: false, reason: 'stopped', message: `fishing stopped at (${home.x},${home.z})` };
     return { ok: false, reason: 'spot-moved', message: `fishing spot (${home.x},${home.z}) moved away` };
 }
