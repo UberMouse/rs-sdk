@@ -271,7 +271,7 @@ describe('guards during a generator step', () => {
             const r = await runTask([step('chop', chop)], states, { respond: respond as never });
             expect(r.result.status).toBe('done');
             expect(r.result.code).toBeUndefined();
-            expect(r.events.some(e => String(e.msg).includes('refused eat, HP recovered'))).toBe(true);
+            expect(r.events.some(e => String(e.msg).includes('did not land, HP no longer low'))).toBe(true);
         });
 
         test('hitting the eat cap under fire gives up with losing-fight', async () => {

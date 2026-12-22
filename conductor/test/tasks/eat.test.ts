@@ -38,7 +38,9 @@ describe('eat', () => {
                 // consume.rs2: dropped while `%eat_delay >= map_clock`; a send lands in the tick after
                 if (s.tick + 1 < ready) return undefined;
                 ready = s.tick + 4;
-                return heals(a, s);
+                const eaten = heals(a, s)!;
+                const said = { type: 0, text: 'You eat the swordfish.', sender: '', tick: s.tick + 1, fromSelf: false };
+                return st => ({ ...eaten(st), gameMessages: [...st.gameMessages, said] });
             },
         });
         expect(r.result.reason).toBe('enough: hp 92');

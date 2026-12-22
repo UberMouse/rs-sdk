@@ -12,7 +12,7 @@ import { type BankContents, type ShopContents, stackable, world } from './world'
  * game. Once the scripted inventory holds no such item it returns the state unchanged, which retires the
  * effect (see Effect): an item the script adds later is not the one that was eaten or dropped.
  */
-const takeOne =
+export const takeOne =
     (id: number, slot: number): Effect =>
     s => {
         const item = s.inventory.find(i => i.slot === slot && i.id === id) ?? s.inventory.find(i => i.id === id);

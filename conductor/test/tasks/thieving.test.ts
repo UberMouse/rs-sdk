@@ -195,6 +195,22 @@ describe('thieving: pickpocketing', () => {
         expect(eatTicks[0]!).toBe(t.sendTicks[r.sends.indexOf('Eat Shrimps')]!);
     });
 
+    test('no eat is sent inside the delay of the last one, where it would count as failed', async () => {
+        const eatTicks: number[] = [];
+        const t = thief(['success'], (a, s) => {
+            if (a.type === 'useInventoryItem') eatTicks.push(s.tick);
+            return consume(a, s);
+        });
+        await simulate(thieving, {
+            params: { ...PARAMS, food: ['Shrimps'] },
+            // Under eatBelow (0.6), over the low-HP guard's half.
+            timeline: castle.player({ hp: 13, maxHp: 23 }).inv('Shrimps', 2).message('You eat the shrimps.').series(60),
+            react: t.react,
+            stops: xp(24),
+        });
+        expect(eatTicks[0]).toBeGreaterThanOrEqual(2);
+    });
+
     test('a food that is never used up fails the run after three eats', async () => {
         const r = await simulate(thieving, {
             params: { ...PARAMS, food: ['Shrimps'] },

@@ -6,7 +6,7 @@ import { failStreak } from '../lib/streak';
 import { defineTask } from '../lib/task';
 
 const FAIL_LIMIT = 4;
-/** One drink that did nothing. A potion has no delay of its own and takes none from the next swing (consume.rs2 `_potion`), so a try waits no longer than an eat's. */
+/** One drink that did nothing. A potion has no eat delay and takes none from the next swing (consume.rs2 `_potion`), so a try waits no longer than an eat's; the next dose waits for it (eatDelayLeft). */
 const DRINK_FAILS = failStreak({
     name: 'drinkFails',
     limit: FAIL_LIMIT,

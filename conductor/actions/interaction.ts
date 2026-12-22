@@ -2,11 +2,11 @@
 // the state before the send. "I can't reach that!", a known refusal message and an opFeedback discard are
 // refusals. The caller walks first and answers any dialog the interaction opens.
 import type { BotWorldState, InventoryItem, NearbyLoc, NearbyNpc } from '../../sdk/types';
-import { type Op, wait } from '../core/op';
+import { type Op, ticks, wait } from '../core/op';
 import { TICK_MS } from '../lib/util';
 import { MOVED_PREFIX, movementWatch } from './movement';
 import type { ActionContext, Failure } from './context';
-import { EAT_ATTEMPT_TICKS } from './eat';
+import { EAT_ATTEMPT_TICKS, eatDelayLeft } from './eat';
 import {
     type InteractResult,
     interactItem,
@@ -39,7 +39,7 @@ export const TRAPPED = /activated a trap on the lock/i;
 const SHEEP_AWAY = /sheep manages to get away/i;
 const MISSES = [PICK_FAILED, TRAPPED, SHEEP_AWAY];
 
-/** An eat with no effect by then was sent within the delay of the last one, which the server ignores (EAT_ATTEMPT_TICKS). */
+/** An eat with no effect by then was dropped by the server. */
 const BITE_WAIT_TICKS = EAT_ATTEMPT_TICKS + 1;
 const bites = (t: InteractTarget, option: number | RegExp) => {
     if (t.kind !== 'item') return false;
@@ -187,6 +187,16 @@ export function* interact(
     option: number | RegExp,
     opts: InteractOptions = {},
 ): Op<InteractionResult> {
+    const eats = bites(target, option);
+    const delay = eats ? eatDelayLeft(ctx.state()) : 0;
+    if (delay > 0 && target.kind === 'item') {
+        yield* ticks(delay);
+        // The last bite's slot may only empty now.
+        const { id, slot } = target.item;
+        const held = ctx.state().inventory.filter(i => i.id === id);
+        const item = held.find(i => i.slot === slot) ?? held[0];
+        if (item) target = { kind: 'item', item };
+    }
     return yield* attempt(
         ctx,
         target,
@@ -199,7 +209,7 @@ export function* interact(
                   : interactItem(target.item, option),
         opts,
         // with `expect`, no answer may still be a bite taken
-        !opts.expect && bites(target, option),
+        !opts.expect && eats,
     );
 }
 
