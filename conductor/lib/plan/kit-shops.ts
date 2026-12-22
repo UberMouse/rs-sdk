@@ -1,0 +1,22 @@
+// Where a kit item neither held nor banked is bought: the cheap tools an account owns one of, which a death takes for
+// good (death.rs2 keeps the three dearest items) while the quest that needs them goes on. Shops that always sell them,
+// near Lumbridge, where a death leaves the bot. Not the dearer things: those are kept, or are a leg's own errand.
+export interface KitShop {
+    item: string;
+    npc: string;
+    at: { x: number; z: number };
+    /** The most paid for one: the price on a full shelf, and what a sold-down one adds. */
+    price: number;
+}
+
+const BOB = { npc: 'Bob', at: { x: 3231, z: 3203 } };
+const GENERAL_STORE = { npc: 'Shop keeper', at: { x: 3212, z: 3246 } };
+/** Best first, where a kit entry's pattern takes more than one of them. */
+export const KIT_SHOPS: readonly KitShop[] = [
+    { item: 'Bronze pickaxe', ...BOB, price: 5 },
+    { item: 'Bronze axe', ...BOB, price: 30 },
+    { item: 'Knife', npc: 'Shantay', at: { x: 3304, z: 3123 }, price: 10 },
+    { item: 'Hammer', ...GENERAL_STORE, price: 5 },
+    { item: 'Tinderbox', ...GENERAL_STORE, price: 5 },
+    { item: 'Pestle and mortar', npc: 'Jatix', at: { x: 2899, z: 3427 }, price: 10 },
+];
