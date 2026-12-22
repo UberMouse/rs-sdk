@@ -115,6 +115,13 @@ structure over patching it, so it cannot drift.
   `stopped` is a death. The `idle` case is a socket that is nominally open but
   has heard nothing for ~60s; the engine writes PLAYER_INFO to every player every
   tick, so silence that long is a dead socket that never sent a FIN.
+- **When a tick's state is published is a switch.** `LITE_PUBLISH=player-info`
+  (default) publishes inside the `PLAYER_INFO` handler like the browser client:
+  the state then holds the tick's chat but the tick before's npcs, inventory, xp,
+  modals and own tile, which the server sends after it. `LITE_PUBLISH=tick-end`
+  (env or `bot.env`) publishes when the websocket message that held `PLAYER_INFO`
+  has been read to its end: the engine sends all of `processClientsOut` as one
+  message. The runner logs the mode, and the state then carries `tickEnd: true`.
 - **Entity positions are snapped, not interpolated.** `LiteClient.snapEntities`
   puts `x`/`z` on `routeX[0]`/`routeZ[0]` each tick instead of easing a few
   units per frame. Cheaper, and strictly more accurate for a bot.

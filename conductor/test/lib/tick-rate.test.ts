@@ -13,6 +13,7 @@ import {
     type TickRate,
     type TickRateSource,
     tickMsOf,
+    tickRateFields,
     wallMs,
 } from '../../lib/tick-rate';
 import type { BotWorldState } from '../../../sdk/types';
@@ -265,6 +266,19 @@ describe('tick-rate normalisation', () => {
         expect(await src.done).toEqual({ tickMsUnknown: true });
         expect(src.get()).toEqual({ tickMsUnknown: true });
         expect(warnings).toHaveLength(1);
+    });
+
+    test('startTickRate records that the client publishes at the end of the tick, measured or not', async () => {
+        const { opts } = scriptedCounter(200, 0, () => 2);
+        const measured = startTickRate('http://x', 'a', () => {}, { ...opts, tickEnd: true });
+        expect(await measured.done).toEqual({ tickMs: 200, tickEnd: true });
+        const failed = startTickRate('http://x', 'a', () => {}, {
+            fetch: async () => ({ ok: false, json: async () => ({}) }),
+            sleep: async () => {},
+            tickEnd: true,
+        });
+        expect(await failed.done).toEqual({ tickMsUnknown: true, tickEnd: true });
+        expect(tickRateFields({ tickMs: 200, tickEnd: true })).toEqual({ tickMs: 200, tickEnd: true });
     });
 });
 

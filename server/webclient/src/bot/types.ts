@@ -477,6 +477,8 @@ export interface BotState {
 
 // Extended world state interface for agent (includes extra debug info)
 export interface BotWorldState extends BotState {
+    /** The Lite client publishes after the whole tick is read (LITE_PUBLISH=tick-end), not on PLAYER_INFO. */
+    tickEnd?: true;
     /** Tick on which a policy-gated Lite runner already emitted KBD op2. */
     fastKbdAttackTick?: number;
     /** Prayer-on packets emitted in-process immediately before first-spawn KBD op2. */

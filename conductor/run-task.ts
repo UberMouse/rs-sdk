@@ -187,6 +187,11 @@ function writeRouteEnd(result: RouteResult): void {
 
 /** The engine's tick length, measuring from the start of the job (the run does not wait for it). */
 let tickRate: TickRateSource | undefined;
+/** The client's publish mode (TickRate.tickEnd): known at once, so a result made before the measurement has it. */
+let tickEnd: true | undefined;
+
+/** The tick rate as far as it is known now. */
+const tickRateNow = () => tickRateFields({ ...tickRate?.get(), tickEnd });
 
 /** What the run in progress has open: the plan's, or the route's running leg's. */
 const legHandles = (): PlanLegHandles | null =>
@@ -194,7 +199,7 @@ const legHandles = (): PlanLegHandles | null =>
 
 /** Who the result of a run that never produced one is for. */
 function resultBase(): ResultBase {
-    const tick = tickRateFields(tickRate?.get());
+    const tick = tickRateNow();
     // a route leg killed before its plan started counts as the route's
     if (args.route !== undefined) return { task: routeTask(), bot: botName, params: {}, ...tick };
     if (plan) return { task: `plan:${plan.def.name}`, bot: botName, params: planParams(plan.def), ...tick };
@@ -225,7 +230,7 @@ const routeTask = () => `route:${route?.def.name ?? args.route}`;
  */
 function routeEnd(reason: string, killed: boolean, current?: { run: LegRun; result: PlanResult }): RouteResult {
     const soFar = route?.soFar?.(reason, current);
-    const tick = tickRateFields(tickRate?.get());
+    const tick = tickRateNow();
     const base: RouteResult = soFar ?? {
         task: routeTask(),
         status: 'stopped',
@@ -701,7 +706,8 @@ async function runJob(sdk: BotSDK): Promise<void> {
         (current ?? h?.current)?.append(event);
     });
     // Measured while the run goes (it takes seconds); a run reads it at its end. `tickMsUnknown` when the gateway can't say.
-    const rate = (tickRate = startTickRate(env.webOrigin, botName, warn));
+    tickEnd = sdk.getState()?.tickEnd;
+    const rate = (tickRate = startTickRate(env.webOrigin, botName, warn, { tickEnd }));
     if ('task' in job) {
         const { task } = job;
         const live = openLiveRun(sdk, {
@@ -805,7 +811,7 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
             },
         });
         if (block) {
-            r.result = repeatRefusal(r.def, botName, block, rate.get());
+            r.result = repeatRefusal(r.def, botName, block, tickRateNow());
             return;
         }
     }
@@ -813,7 +819,7 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
     if (!bank && routeReadsBank(r.def, routeView(first, null), args.from)) {
         const opened = await openBankOnce(sdk, rate, safe);
         if (!('bank' in opened)) {
-            r.result = bankOpenStopped(r.def.name, botName, opened, rate.get());
+            r.result = bankOpenStopped(r.def.name, botName, opened, tickRateNow());
             return;
         }
         bank = opened.bank;
@@ -888,6 +894,7 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
             get tickMsUnknown() {
                 return rate.get()?.tickMsUnknown;
             },
+            tickEnd,
             stops,
             ...(args.from !== undefined && { from: args.from }),
             plan: spec => {

@@ -628,6 +628,12 @@ export interface OpFeedbackState {
 
 export interface BotWorldState {
     tick: number;
+    /**
+     * Everything here is as the server had it at the end of `tick` (Lite client with LITE_PUBLISH=tick-end); one
+     * republished between ticks (after an action) can also hold what has arrived since.
+     * Absent: published on PLAYER_INFO, so own tile, npcs, ground items, inventory, xp and modals are the tick before's.
+     */
+    tickEnd?: true;
     /** Version of nearby-player combat-target telemetry emitted by the Lite client. */
     combatTargetTelemetryVersion?: number;
     /** Tick on which an updated Lite runner already emitted policy-gated KBD op2. */

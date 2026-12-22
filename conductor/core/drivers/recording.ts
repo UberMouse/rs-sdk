@@ -51,6 +51,8 @@ export interface RunInputs {
     /** The engine's tick length in ms when the run began and it was measured by then (lib/tick-rate.ts); absent: unknown or 400. */
     tickMs?: number;
     tickMsUnknown?: true;
+    /** The client publishes at the end of each tick (TickRate.tickEnd); every state says it too. */
+    tickEnd?: true;
     /** The plan's bank record at the phase's start (ExecuteOptions.bank). */
     bank?: Record<string, number>;
     /** The item actions the run did while it walked (ExecuteOptions.carry). */

@@ -56,6 +56,14 @@ export default class ClientStream {
         return this.wsin.available;
     }
 
+    /**
+     * rs-sdk: the websocket message last read from has been read to its end. The engine sends a tick's
+     * output (World.processClientsOut) as one message, so after PLAYER_INFO this is the end of the tick.
+     */
+    get atMessageEnd(): boolean {
+        return this.wsin.atMessageEnd;
+    }
+
     // note: Java throws IOException on failure
     write(src: Uint8Array, len: number): void {
         if (this.dummy) {
@@ -223,6 +231,10 @@ class WebSocketReader {
 
     get available(): number {
         return this.total;
+    }
+
+    get atMessageEnd(): boolean {
+        return !this.event || this.event.available === 0;
     }
 
     private onmessage = (e: MessageEvent): void => {

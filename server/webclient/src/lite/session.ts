@@ -17,7 +17,7 @@ import { loginJitterMs } from './LoginBackoff.js';
 
 import { invalidateCache, loadCache } from './cache.js';
 import { CLIENT_VERSION, GameConnection, LoginError, OutdatedClientError } from './net/GameConnection.js';
-import { LiteClient } from './LiteClient.js';
+import { LiteClient, type PublishAt } from './LiteClient.js';
 import { LocIndex } from './world/LocIndex.js';
 import { ClientProt } from '#/io/ClientProt.js';
 import WordFilter from '#/wordfilter/WordFilter.js';
@@ -51,6 +51,8 @@ export interface SessionOptions {
      */
     profanityFilter?: boolean;
     quiet?: boolean;
+    /** When each tick's state is published; see PublishAt. Default `player-info`. */
+    publishAt?: PublishAt;
     /**
      * Called exactly once when the packet loop ends, whatever the cause. Fires
      * before `stopped` resolves, so a supervisor can re-login straight away.
@@ -158,7 +160,8 @@ export async function startSession(opts: SessionOptions): Promise<LiteSession> {
         locIndex,
         username: opts.username,
         password: opts.password,
-        maxMessageLength: opts.maxMessageLength
+        maxMessageLength: opts.maxMessageLength,
+        publishAt: opts.publishAt
     });
 
     let running = true;

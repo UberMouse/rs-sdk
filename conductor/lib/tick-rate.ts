@@ -95,12 +95,18 @@ export const wallMs = (gameMsSpan: number, tickMs: number): number => (gameMsSpa
 export interface TickRate {
     tickMs?: number;
     tickMsUnknown?: true;
+    /**
+     * The client published each state at the end of its tick (BotWorldState.tickEnd). Absent: on PLAYER_INFO, a tick
+     * late for most of it. The same work takes fewer ticks with it, so compare ticks only between runs of one kind.
+     */
+    tickEnd?: true;
 }
 
 /** The record's fields as they sit in an event or a result (nothing when it is not known yet). */
 export const tickRateFields = (r: TickRate | undefined): TickRate => ({
     ...(r?.tickMs !== undefined && { tickMs: r.tickMs }),
     ...(r?.tickMsUnknown && { tickMsUnknown: true as const }),
+    ...(r?.tickEnd && { tickEnd: true as const }),
 });
 
 /** The record of a tick length that is either measured or not known. */
@@ -124,13 +130,13 @@ export function knownTickRate(rate: TickRate | number): TickRateSource {
 
 /**
  * Starts measuring and returns at once. A failed measurement is `warn`ed and recorded as
- * `tickMsUnknown`: it never fails a run.
+ * `tickMsUnknown`: it never fails a run. `tickEnd`: the client's (TickRate.tickEnd), recorded with it.
  */
 export function startTickRate(
     webOrigin: string,
     bot: string,
     warn: (msg: string) => void,
-    opts: MeasureOptions = {},
+    { tickEnd, ...opts }: MeasureOptions & Pick<TickRate, 'tickEnd'> = {},
 ): TickRateSource {
     let rate: TickRate | undefined;
     const done = measureTickMs(webOrigin, bot, opts).then(ms => {
@@ -138,6 +144,7 @@ export function startTickRate(
             warn("could not measure the engine's tick length from the gateway; recorded as unknown");
             rate = { tickMsUnknown: true };
         } else rate = { tickMs: ms };
+        if (tickEnd) rate.tickEnd = true;
         return rate;
     });
     return { get: () => rate, done };

@@ -35,6 +35,7 @@ import type { CycleCounter } from '#/client/LoopCycle.js';
 import Skill from '#/client/Skill.js';
 
 import { ClientProt } from '#/io/ClientProt.js';
+import { ServerProt } from '#/io/ServerProt.js';
 import Packet from '#/io/Packet.js';
 
 import { TypedArray1d, TypedArray3d } from '#/util/Arrays.js';
@@ -81,7 +82,21 @@ export interface LiteClientOptions {
     username: string;
     password: string;
     maxMessageLength?: number;
+    publishAt?: PublishAt;
 }
+
+/**
+ * When a tick's state is handed to the bridge.
+ *
+ * - `player-info`: inside the PLAYER_INFO handler, as the browser client does. The state then holds the
+ *   tick's chat but the tick before's npcs, ground items, inventory, xp, modals and own tile: the server
+ *   sends those after PLAYER_INFO, and snapEntities has not run.
+ * - `tick-end`: once the websocket message that held PLAYER_INFO is read to its end and entities are
+ *   snapped, so everything in the state is of the same tick. Marked `tickEnd: true` on the state.
+ */
+export type PublishAt = 'player-info' | 'tick-end';
+
+export const PUBLISH_AT: readonly PublishAt[] = ['player-info', 'tick-end'];
 
 export class LiteClient {
     // ---- fields the bot bridge reads via `(client as any)` -------------------
@@ -206,6 +221,12 @@ export class LiteClient {
     private readonly loginPass: string;
     private readonly maxMessageLength: number;
     private onGameTickCallback: (() => void) | null = null;
+    private readonly publishAt: PublishAt;
+    /**
+     * `tick-end`: packetsReceived at the PLAYER_INFO whose tick is not published yet, or -1. Infinity when that
+     * PLAYER_INFO ended its message, so no message end closes its tick.
+     */
+    private unpublishedSince = -1;
     private loggedOut = false;
     private collector: BotStateCollector | null = null;
     private executor: ActionExecutor | null = null;
@@ -234,6 +255,7 @@ export class LiteClient {
         // bot.ejs), lite has no config channel - keep this default in sync with
         // the engine's WorldConfig node.maxMessageLength default.
         this.maxMessageLength = opts.maxMessageLength ?? 400;
+        this.publishAt = opts.publishAt ?? 'player-info';
         this.world = new SceneLite(opts.locIndex);
 
         for (let i = 0; i < 5000; i++) {
@@ -256,11 +278,40 @@ export class LiteClient {
     async pumpPackets(): Promise<void> {
         let guard = 0;
         while (!this.loggedOut && (await handlePacket(this))) {
+            // Several ticks can be queued after a stall: each is published at the end of its own message.
+            // A message that ends with PLAYER_INFO itself is no whole tick (npc info always follows), so it
+            // comes from a server that does not batch: that tick waits for the socket to run dry, or for the
+            // next PLAYER_INFO.
+            if (this.unpublishedSince !== -1 && this.conn.stream.atMessageEnd) {
+                if (this.packetsReceived === this.unpublishedSince) {
+                    this.unpublishedSince = Number.POSITIVE_INFINITY;
+                } else if (this.packetsReceived > this.unpublishedSince) {
+                    this.publishPending();
+                }
+            }
             if (++guard > 5000) {
                 break;
             }
         }
+        if (!this.loggedOut && this.ptype === -1 && this.conn.stream.available === 0) {
+            this.publishPending();
+        }
         this.snapEntities();
+    }
+
+    /** `tick-end`: publishes the tick still waiting, if any. */
+    publishPending(): void {
+        if (this.unpublishedSince === -1) {
+            return;
+        }
+        this.unpublishedSince = -1;
+        this.snapEntities();
+        // Contained like a throw from the PLAYER_INFO handler, where `player-info` publishes.
+        try {
+            this.onGameTickCallback?.();
+        } catch (err) {
+            this.recordDispatchError(ServerProt.PLAYER_INFO, err);
+        }
     }
 
     /**
@@ -434,6 +485,10 @@ export class LiteClient {
         }
         this.lastTickTime = now;
 
+        if (this.publishAt === 'tick-end') {
+            this.unpublishedSince = this.packetsReceived;
+            return;
+        }
         this.onGameTickCallback?.();
     }
 
@@ -942,6 +997,7 @@ export class LiteClient {
 
         return {
             ...baseState,
+            ...(this.publishAt === 'tick-end' && { tickEnd: true as const }),
             dialog: {
                 ...baseState.dialog,
                 isOpen: this.isDialogOpen(),

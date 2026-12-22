@@ -258,6 +258,8 @@ export interface ResultBase {
     tickMs?: number;
     /** The tick length could not be measured; there is no `tickMs`. */
     tickMsUnknown?: true;
+    /** The client publishes at the end of each tick (TickRate.tickEnd). */
+    tickEnd?: true;
 }
 
 /** The result of a run that never produced one (a usage error, a failed connection, a kill). */
@@ -485,7 +487,8 @@ export function openLiveRun(sdk: BotSDK, o: LiveRunOptions): LiveRun {
             params: o.params,
             stops: o.stops,
             ...(o.partOf !== undefined && { partOf: o.partOf }),
-            ...tickRateFields(o.tickRate?.get()),
+            // The mode is known at once, the tick length seconds later.
+            ...tickRateFields({ ...o.tickRate?.get(), tickEnd: sdk.getState()?.tickEnd }),
             ...(o.bank && { bank: o.bank }),
             ...(o.carry && { carry: o.carry }),
         },
@@ -513,8 +516,8 @@ export function openLiveRun(sdk: BotSDK, o: LiveRunOptions): LiveRun {
         kill(reason, durationMs = Date.now() - startedAt) {
             recorder?.close();
             const open = !log.ended;
-            const rate = o.tickRate?.get();
-            const result = errorResult({ ...o, ...tickRateFields(rate) }, reason, durationMs, open ? log : null);
+            const rate = tickRateFields({ ...o.tickRate?.get(), tickEnd: sdk.getState()?.tickEnd });
+            const result = errorResult({ ...o, ...rate }, reason, durationMs, open ? log : null);
             if (open) log.append({ type: 'result', ...result });
             return result;
         },

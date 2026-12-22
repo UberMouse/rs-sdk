@@ -17,7 +17,7 @@ import { startSession, type LiteSession } from './session.js';
 import { type ActionResult } from '#/bot/ActionExecutor.js';
 import { BotActionQueue, type QueuedBotAction } from '#/bot/ActionQueue.js';
 import type { BotAction, BotWorldState } from '#/bot/types.js';
-import type { LiteClient } from './LiteClient.js';
+import { PUBLISH_AT, type LiteClient, type PublishAt } from './LiteClient.js';
 import {
     FAST_KBD_RUNTIME_MODE,
     findFastKbdAttackTarget,
@@ -401,8 +401,15 @@ const host = LEGACY_SERVER_HOSTS[env.SERVER ?? ''] ?? (env.SERVER || 'localhost'
 // mirror the server's NODE_PROFANITY_FILTER by hand: PROFANITY_FILTER=false in
 // bot.env or the process env disables local chat censoring.
 const profanityRaw = (env.PROFANITY_FILTER ?? process.env.PROFANITY_FILTER ?? '').toLowerCase();
+// LITE_PUBLISH (bot.env or process env): when each tick's state is published, see PublishAt.
+const publishAt = (env.LITE_PUBLISH || process.env.LITE_PUBLISH || 'player-info') as PublishAt;
+if (!PUBLISH_AT.includes(publishAt)) {
+    console.error(`[lite-runner] LITE_PUBLISH must be one of ${PUBLISH_AT.join(', ')}, not '${publishAt}'`);
+    process.exit(1);
+}
 const session = await startSession({
     host,
+    publishAt,
     username: env.BOT_USERNAME!,
     password: env.PASSWORD!,
     profanityFilter: ['false', '0', 'off', 'no'].includes(profanityRaw) ? false : undefined,
@@ -416,7 +423,7 @@ const session = await startSession({
     throw err;
 });
 
-console.log(`[lite-runner] '${env.BOT_USERNAME}' logged into ${host}`);
+console.log(`[lite-runner] '${env.BOT_USERNAME}' logged into ${host}, state published at ${publishAt}`);
 
 // SERVER doubles as game-server origin and gateway address, which breaks for
 // local hosts with an explicit web port (localhost:8888 is the engine, not the

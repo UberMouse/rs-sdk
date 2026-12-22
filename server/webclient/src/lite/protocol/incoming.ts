@@ -349,11 +349,15 @@ export function dispatch(c: LiteClient, opcode: number, buf: Packet, psize: numb
             return;
         }
         case ServerProt.PLAYER_INFO: {
+            // A tick still waiting for its message to end goes out before the next one overwrites it.
+            c.publishPending();
             getPlayerPos(c, buf, psize);
             c.awaitingPlayerInfo = false;
             c.sceneState = 2;
             // PLAYER_INFO arrives exactly once per server tick - the bridge hangs
-            // its state publication off this, same as the browser client.
+            // its state publication off this, same as the browser client. The rest of
+            // the tick (npcs, zones, invs, stats, modals) follows it in the same
+            // message; see LiteClient.publishAt for waiting for that.
             c.notifyGameTick();
             return;
         }

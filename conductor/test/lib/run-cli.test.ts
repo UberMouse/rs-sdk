@@ -383,6 +383,23 @@ describe('a plan whose phases run on openLiveRun', () => {
         finished.close();
     });
 
+    test('a kill before the tick length is measured still says the client publishes at the end of the tick', () => {
+        const game = new FakeGame();
+        game.state = { ...game.state, tickEnd: true };
+        const run = openLiveRun(game as unknown as BotSDK, {
+            dir,
+            task: 'chopper',
+            bot: 'tester',
+            params: {},
+            stops: [],
+            print: () => {},
+            warn: noRecorderWarnings,
+        });
+        expect(run.kill('killed by SIGTERM')).toMatchObject({ tickEnd: true });
+        expect(readRecording(recordingFile(run.logFile)).header.run.tickEnd).toBe(true);
+        run.close();
+    });
+
     test('two runs of one task opened in the same millisecond get their own logs', () => {
         const game = new FakeGame();
         const open = () =>

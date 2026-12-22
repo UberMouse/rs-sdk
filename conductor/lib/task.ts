@@ -268,6 +268,8 @@ export interface TaskResult {
     tickMs?: number;
     /** The tick length could not be measured (the run was warned): no rate can be computed from `durationMs`. */
     tickMsUnknown?: true;
+    /** The client published at the end of each tick (TickRate.tickEnd): ticks compare only with runs that did too. */
+    tickEnd?: true;
     status: TaskStatus;
     reason: string;
     /**
