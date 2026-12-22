@@ -14,7 +14,7 @@
     "lint": "oxlint --deny-warnings conductor wiki/world",
     "fmt": "oxfmt '{conductor,wiki/world}/**/*.ts'",
     "fmt:check": "oxfmt --check '{conductor,wiki/world}/**/*.ts'",
-    "verify:conductor": "bun run fmt:check && bun run lint && tsc --noEmit -p conductor && tsc --noEmit -p wiki/world && tsc --noEmit -p wiki/tsconfig.generators.json && bun wiki/world/check-cached.ts",
+    "verify:conductor": "bun run fmt:check && bun run lint && bun conductor/tools/typecheck.ts && bun wiki/world/check-cached.ts",
     "world": "bun wiki/world/build.ts",
     "prepare": "git config core.hooksPath .githooks"
   },
@@ -22,7 +22,8 @@
     "@types/bun": "latest",
     "oxfmt": "0.70.0",
     "oxlint": "1.85.0",
-    "puppeteer": "^24.0.0"
+    "puppeteer": "^24.0.0",
+    "typescript7": "npm:typescript@7.1.2"
   },
   "peerDependencies": {
     "typescript": "^5"

@@ -1,0 +1,15 @@
+{
+    // verify:conductor's type check: conductor/, wiki/world and the page generators as one program
+    // (conductor/tools/typecheck.ts), so the files they share are read and checked once. It is the union
+    // of the includes of conductor/tsconfig.json, wiki/world/tsconfig.json and
+    // wiki/tsconfig.generators.json, which editors still use; keep them in step.
+    "extends": "./tsconfig.json",
+    "include": [
+        "conductor/**/*.ts",
+        "wiki/world/**/*.ts",
+        "wiki/generate-npcs.ts",
+        "wiki/generate-shops.ts",
+        "wiki/generate-items.ts"
+    ],
+    "exclude": ["conductor/runs"]
+}

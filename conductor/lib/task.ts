@@ -200,7 +200,8 @@ export interface TaskDef<S extends z.ZodType = z.ZodType, M extends object = Unt
     diagnostics?(ctx: TaskContext<z.infer<S>, M>): { diagnostics?: Record<string, unknown>; warnings?: string[] };
     /** Checked once before the loop; return a reason to refuse to start. */
     preflight?(ctx: TaskContext<z.infer<S>, M>): string | null;
-    steps: Step<z.infer<S>, M>[];
+    /** `NoInfer`: `memory` alone types `M`; a shared step factory's default (`object`) must not widen it. */
+    steps: Step<z.infer<S>, NoInfer<M>>[];
     /**
      * Everything that can keep the task from changing XP, position, HP or inventory: its declared fail streaks
      * (lib/streak.ts) and other silent stretches in ticks. defineTask and the engine size `stuckAfterMs`

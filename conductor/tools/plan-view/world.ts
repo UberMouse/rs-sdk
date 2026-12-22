@@ -110,7 +110,8 @@ export class RsWorldProxy {
 
     private respond(rel: string, body: Buffer, meta: Meta): Response {
         const immutable = rel.startsWith('static/');
-        return new Response(body, {
+        // A copy: a Buffer's backing store may be shared, which BodyInit refuses (TypeScript 6+ lib).
+        return new Response(new Uint8Array(body), {
             headers: {
                 ...ISOLATION_HEADERS,
                 'Content-Type': meta.type,
