@@ -148,7 +148,9 @@ function shopsForKit(run: PlanRun): KitShop[] {
 /** Takes the coins for `shops` from the bank and buys one item at each; the plan's end when a run fails. */
 async function buyKit(run: PlanRun, shops: KitShop[]): Promise<PlanEnd | null> {
     run.say(`kit: the bank has no ${shops.map(b => b.item).join(', ')}: buying`);
-    const coins = { withdraw: [{ item: 'Coins', count: shops.reduce((n, b) => n + b.price, 0), upTo: true }] };
+    const coins = {
+        withdraw: [{ item: 'Coins', count: shops.reduce((n, b) => n + b.price + (b.toll ?? 0), 0), upTo: true }],
+    };
     const paid = kitEnd(await runKitPhase(run, phase(bankTask, coins, { name: KIT_COINS_PHASE }), coins));
     if (paid) return paid;
     for (const { item, npc, at, price } of shops) {

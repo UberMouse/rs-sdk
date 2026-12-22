@@ -7,6 +7,8 @@ export interface KitShop {
     at: { x: number; z: number };
     /** The most paid for one: the price on a full shelf, and what a sold-down one adds. */
     price: number;
+    /** What the way there and back costs. */
+    toll?: number;
 }
 
 const BOB = { npc: 'Bob', at: { x: 3231, z: 3203 } };
@@ -15,7 +17,7 @@ const GENERAL_STORE = { npc: 'Shop keeper', at: { x: 3212, z: 3246 } };
 export const KIT_SHOPS: readonly KitShop[] = [
     { item: 'Bronze pickaxe', ...BOB, price: 5 },
     { item: 'Bronze axe', ...BOB, price: 30 },
-    { item: 'Knife', npc: 'Shantay', at: { x: 3304, z: 3123 }, price: 10 },
+    { item: 'Knife', npc: 'Shantay', at: { x: 3304, z: 3123 }, price: 10, toll: 20 },
     { item: 'Hammer', ...GENERAL_STORE, price: 5 },
     { item: 'Tinderbox', ...GENERAL_STORE, price: 5 },
     { item: 'Pestle and mortar', npc: 'Jatix', at: { x: 2899, z: 3427 }, price: 10 },
