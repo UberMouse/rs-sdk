@@ -2,10 +2,12 @@
 // Cauldron of Thunder in Taverley Dungeon (use the four meats), Sanfew (enchanted meats), Kaqemeex (finish).
 // Phases are chosen from the held items and the quest tab. Needs ~3 food (Salmon/Trout/Lobster/Tuna/Swordfish).
 import {
+    all,
     any,
     bank,
     type Cond,
     fight,
+    finished,
     held,
     inCombat,
     inv,
@@ -31,6 +33,7 @@ const RAW = ['Raw beef', 'Raw chicken', 'Raw rat meat', 'Raw bear meat'];
 const ENCHANTED = ['Enchanted beef', 'Enchanted chicken', 'Enchanted rat', 'Enchanted bear'];
 const food = total(...FOOD.map(f => inv(f)));
 const anyRaw = any(...RAW);
+const allRaw = all(...RAW);
 const anyEnchanted = any(...ENCHANTED);
 const underground = posZ.gt(9000);
 // Restart-safe: "Sanfew has been spoken to" is read from position: the bot is in Sanfew's upstairs room or underground
@@ -49,6 +52,10 @@ export default questSteps(ID, {
     name: 'druidic-ritual',
     description:
         'Druidic Ritual: four raw meats (Lumbridge chickens, cows, giant rats; Taverley bears), Kaqemeex, Sanfew, Cauldron of Thunder, Sanfew, Kaqemeex.',
+    // The hunts start on three food, which `bank-food` takes from the bank when fewer are held.
+    bankNeeds: [{ item: 'Swordfish', count: 3 }],
+    // With the four meats held, raw or enchanted, no hunt is left and no food is needed.
+    needsUnless: any(food.ge(3), allRaw, anyEnchanted, finished(ID)),
     // Which meats are held, enchanted or taken to Sanfew; hunting more of one meat does not count.
     flags: { ...Object.fromEntries(RAW.map(r => [r, r])), enchanted: anyEnchanted, sanfew: spokeToSanfew },
     steps: [

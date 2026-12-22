@@ -210,7 +210,7 @@ const tale = story({ south, prison, kitchen, cave, plateau }, [
         'identify',
         any(gotUnf, ranarr.some, herb.none),
         undefined,
-        task('identify', herblore, { mode: 'clean' }, { skip: true }),
+        task('identify', herblore, { mode: 'clean' }, { skip: true, obtains: ['Ranarr weed'] }),
     ),
     beat('unf', gotUnf, undefined, task('unf', herblore, { mode: 'unfinished', herbs: ['ranarr'] })),
     // Last of the errands: ten grain and five chickens fill most of the pack.
