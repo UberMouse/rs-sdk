@@ -49,6 +49,8 @@ describe('ghast-prayer', () => {
         for (const weapon of ['Dragon longsword', 'Dragon dagger(p)', 'Dragon dagger']) {
             const v = view({ items: [weapon] });
             expect(picked(v)).toBe('hunt');
+            const hunt = plan.phases.find(p => p.name === 'hunt')!.params;
+            expect((typeof hunt === 'function' ? hunt(v) : hunt).weapon).toBe(weapon);
             expect(unmet(v)).toEqual([]);
         }
     });

@@ -69,7 +69,7 @@ describe('gem-amulet: what stops it', () => {
         expect(r.sends).toEqual([]);
     });
 
-    test('a click that makes nothing fails after three tries, with what the game said', async () => {
+    test('a click that makes nothing fails saying no amulet was made', async () => {
         const refused = ready().series(200, (w, i) =>
             i < 2 ? w : w.modal(JEWELRY).message('You need a Diamond to make this.'),
         );

@@ -52,7 +52,12 @@ describe('amuletWanted', () => {
         expect(amuletWanted(banked(undefined))).toBe(true);
         expect(amuletWanted(banked(all))).toBe(true);
         expect(amuletWanted(banked({ ...all, Diamond: 0 }))).toBe(false);
-        expect(amuletWanted(banked({ Coins: 5000, 'Diamond amulet': 1 }))).toBe(true);
+        // an amulet already made waives its pieces, not the enchant's runes or the way to the Cosmic one
+        const unstrung = { 'Diamond amulet': 1, 'Earth rune': 10, 'Dramen staff': 1 };
+        expect(amuletWanted(banked(unstrung))).toBe(true);
+        expect(amuletWanted(banked({ ...unstrung, 'Earth rune': 9 }))).toBe(false);
+        expect(amuletWanted(banked({ ...unstrung, 'Dramen staff': 0 }))).toBe(false);
+        expect(amuletWanted(banked({ ...unstrung, 'Dramen staff': 0, 'Cosmic rune': 1 }))).toBe(true);
         expect(amuletWanted(banked({ ...all, 'Amulet of power': 1 }))).toBe(false);
         expect(amuletWanted(banked(all, { Crafting: 69 }))).toBe(false);
         expect(amuletWanted(banked(all, { Magic: 56 }))).toBe(false);

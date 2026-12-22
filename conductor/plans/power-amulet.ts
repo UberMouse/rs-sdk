@@ -57,10 +57,12 @@ export const amuletWanted = (v: PlanView) =>
     v.level('Crafting') >= 70 &&
     v.level('Magic') >= 57 &&
     v.questDone('zanaris') &&
-    (owned(v, DIAMOND_AMULET) > 0 ||
-        v.bank('Coins') === undefined ||
-        ([...PIECES, RUNES, { item: 'Coins', count: COINS }].every(n => owned(v, n.item) >= n.count) &&
-            v.held(STAFF) + (v.bank(STAFF) ?? 0) > 0));
+    (v.bank('Coins') === undefined ||
+        // a Diamond amulet already made waives only its pieces and their coins
+        ((owned(v, DIAMOND_AMULET) > 0 ||
+            [...PIECES, { item: 'Coins', count: COINS }].every(n => owned(v, n.item) >= n.count)) &&
+            owned(v, RUNES.item) >= RUNES.count &&
+            (owned(v, COSMIC) > 0 || v.held(STAFF) + (v.bank(STAFF) ?? 0) > 0)));
 
 export default definePlan({
     name: 'power-amulet',
