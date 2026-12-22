@@ -89,6 +89,9 @@ Planned and not in the route yet (modelled):
 
 Against 342,000: 244,658 leaves 97,342 (28%) for failures and idle, 242,841 leaves 99,159 (29%). At conductor5's 11% overhead they are 271,600 and 269,600.
 
+Measured and not taken:
+- Fire altar trips by Ring of dueling for the body trips (prototype on branch `fire-trip`): 138 ticks a trip (8 trips in 1,105 ticks by play time, conductor4w9), 24 essence, 4,200 XP, 2 Law and 2 Water runes, against the body trip's 177.5 ticks and 4,500 XP. That saves about 229 ticks a ring of 8. A Fire talisman (2 in 128 from dark wizards and skeletons, 64 kills) costs about 1,000 to 1,700 ticks (estimate), the saving of 5 to 8 rings, and each ring takes an Emerald, a Gold bar and a Cosmic rune. Reopen only if a Fire talisman drops during Slayer.
+
 The total depends on:
 - `LITE_PUBLISH=tick-end` in the bot's `bot.env`: without it the knights make 11.9 coins a tick, not 17.3, about 5,000 ticks more.
 - The Law altar lowers the knights' target by 70,000 coins (-4,046) and costs +1,546 in the Runecraft leg: -2,500 net, not the -6,500 planned before.
