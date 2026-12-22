@@ -51,8 +51,12 @@ export interface Faults {
     drop: number;
     /** The chance that an act works and its run reports failed. */
     misreport: number;
+    /** The chance that a talk which would make a step is cut short just before the server saves it. */
+    cut: number;
+    /** The chance that a quest item the quest gives again is gone after an act. */
+    lose: number;
 }
-export const NO_FAULTS: Faults = { drop: 0, misreport: 0 };
+export const NO_FAULTS: Faults = { drop: 0, misreport: 0, cut: 0, lose: 0 };
 
 /** Open ground: the modelled tasks do not walk by it, and the runner wants one. */
 const OPEN: Pathfinder = {
@@ -84,13 +88,18 @@ function modelled(task: TaskDef, game: Game, faults: Faults, last: { faulted: bo
                     const may = !looks && !last.faulted;
                     const dropped = may && roll < faults.drop;
                     const misread = may && !dropped && roll < faults.drop + faults.misreport;
-                    if (!looks) last.faulted = dropped || misread;
+                    const at = roll - faults.drop - faults.misreport;
+                    game.cuts = may && at >= 0 && at < faults.cut;
                     const why = dropped ? null : game.run(task.name, ctx.params as Record<string, unknown>);
+                    const cut = game.cut;
+                    const lost = may && at >= faults.cut && at < faults.cut + faults.lose && game.lose();
+                    if (!looks) last.faulted = dropped || misread || cut || lost;
                     yield* ticks(1);
                     if (game.shows !== 'dialog') game.shows = null;
                     yield* ticks(1);
-                    last.hit = dropped || (misread && why === null);
+                    last.hit = dropped || cut || lost || (misread && why === null);
                     if (dropped) return rng() < 0.5 ? { done: 'done, though nothing happened' } : { fail: 'no effect' };
+                    if (cut) return { fail: 'the dialog was cut short' };
                     if (why !== null) return { fail: why };
                     return misread ? { fail: 'no effect seen, though it worked' } : { done: 'ok' };
                 },

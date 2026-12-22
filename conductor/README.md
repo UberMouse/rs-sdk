@@ -162,10 +162,10 @@ cycle names it with `method` (a `wiki/world/methods.ts` id, whose record lists t
 `stats.ts --methods` sets its runs beside the method's floor.
 
 `bun conductor/tools/rehearse.ts <quest plan>` rehearses a quest plan without a server: the real runner and engine on a
-model of the game (`conductor/rehearse/`), from several starting accounts, with acts that do nothing, results that lie and
-the plan killed and started again. It prints one line per kind of failure with a seed that replays it. Run it with
-`--check --root <main checkout>` first: that holds the model against the plan's recorded runs, and a verdict on a plan is
-worth no more than it. A new quest needs its generated `wiki/quest-facts/<quest>.json`, a plan that ends once the quest is
+model of the game (`conductor/rehearse/`), from several starting accounts, with acts that do nothing, results that lie,
+talks cut short and the plan killed and started again. It prints one line per kind of failure with a seed that
+replays it. Run it with `--check --root <main checkout>` first: that holds the model against the plan's recorded runs, and
+a verdict on a plan is worth no more than it. A new quest needs its generated `wiki/quest-facts/<quest>.json`, a plan that ends once the quest is
 done, and only tasks the model plays; the tool's header has the details and what is not checked.
 
 `bun conductor/tools/plan-view.ts` serves a page (http://127.0.0.1:7790/) that follows the plan a

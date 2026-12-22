@@ -146,6 +146,9 @@ export class Game {
     clock = 0;
     lastHit = -1;
     deaths = 0;
+    /** Set for one act: a talk that would make a step stops just before it. `cut`: it did. */
+    cuts = false;
+    cut = false;
     said: string[];
     readonly levels: Record<string, number>;
     /** The quest's other vars, as its steps have set them. */
@@ -393,6 +396,11 @@ export class Game {
             .filter(e => this.open(e, d, say))
             .sort((a, b) => b.say.length - a.say.length);
         if (!s) return false;
+        if (this.cuts && d.k === 'npc') {
+            this.cut = true;
+            this.said.push(...heardAt(s.src, true));
+            return true;
+        }
         const left = say.slice(this.answers(s, say)!);
         this.effects(s);
         this.stage = s.to;
@@ -432,8 +440,8 @@ export class Game {
         }
         return false;
     }
-    /** An act that gives one of the quest's items. */
-    private source(d: Did, say: readonly RegExp[]): boolean {
+    /** An act that gives one of the quest's items: null, or a reason once he has given it and an answer is left over. */
+    private source(d: Did, say: readonly RegExp[]): string | null | false {
         for (const [obj, ways] of Object.entries(this.facts.items)) {
             const w = ways.find(s => this.open(s, d, say));
             if (!w) continue;
@@ -441,7 +449,7 @@ export class Game {
             if (w.ground) this.ground.push({ obj, at: w.ground.at ?? this.at });
             else this.give(obj, w.n ?? 1);
             this.said.push(...heardAt(w.src));
-            return true;
+            return this.answers(w, say)! < say.length ? 'an answer was never asked for' : null;
         }
         return false;
     }
@@ -479,20 +487,35 @@ export class Game {
         if (this.made(d, say)) return null;
         const flag = Object.values(this.facts.flags).find(f => this.open(f, d, say));
         if (flag) return (this.effects(flag), null);
-        if (this.source(d, say) || this.raised(d, say)) return null;
+        const given = this.source(d, say);
+        if (given !== false) return given;
+        if (this.raised(d, say)) return null;
         const moved = this.moved(d, say);
         if (moved !== false) return moved === true ? null : moved;
         if (d.k !== 'npc' && d.k !== 'loc') return 'nothing interesting happens';
         const known = this.ways().some(w => about(w.act, d));
+        // A shopkeeper asks what to buy when the quest has no part for him: a menu, and no answer fits it.
+        if (d.k === 'npc' && optionsOf(npcs.get(d.npc), 'op').some(o => o.text === 'Trade'))
+            return 'no answer for his shop menu';
         // A conversation or a door the quest has no part in ends as any does, unless answers were left over.
         if (known) return say.length || d.k === 'loc' ? 'nothing interesting happens' : null;
         this.assumed.add(`does nothing to the quest: ${JSON.stringify(d.k === 'npc' ? d.npc : d.loc)}`);
         return null;
     }
 
+    /** Takes away a held quest item that the quest gives again at this stage; whether there was one. */
+    lose(): boolean {
+        const again = Object.entries(this.facts.items).find(
+            ([o, ways]) => this.held.has(o) && ways.some(w => w.from.includes(this.stage)),
+        );
+        if (again) this.held.delete(again[0]);
+        return again !== undefined;
+    }
+
     // ---- the tasks ----
     /** Does what a run of the catalog task would. `null` is done, a string why it failed. */
     run(task: string, p: Params): string | null {
+        this.cut = false;
         const say = ((p.choices as string[] | undefined) ?? []).map(re);
         const s = p.at as { x: number; z: number; level?: number; tolerance?: number } | undefined;
         if (task === 'talk' && p.continue) {

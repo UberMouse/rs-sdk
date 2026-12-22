@@ -2,7 +2,7 @@
 // (conductor/rehearse/game.ts), started from several accounts, with acts that do nothing, results that lie, and the
 // plan killed and started again. Thousands of runs cost what one live run does.
 //
-//   bun conductor/tools/rehearse.ts <plan> [--cases <n>] [--faults drop,misreport,kill] [--starts <file>|recorded]
+//   bun conductor/tools/rehearse.ts <plan> [--cases <n>] [--faults drop,misreport,cut,kill,lose] [--starts <file>|recorded]
 //                                   [--seed <n>] [--root <checkout>] [--quest <id>]
 //   bun conductor/tools/rehearse.ts <plan> --check [--root <checkout>]
 //
@@ -13,7 +13,8 @@
 // of the checkout at --root and its worktrees) and prints those it could not have come to.
 //
 // --cases    default 100; case n starts from start n (they repeat) with random seed n
-// --faults   default all three; `none` for none. No two faults fall on acts in a row
+// --faults   default all but `lose` (a quest item gone, which the quest gives again); `none` for none. `cut` ends a talk just
+//            before the server saves what it told. No two faults fall on acts in a row
 // --starts   a JSON list of accounts (Shape in rehearse/game.ts), or `recorded`: those of the plan's recorded runs.
 //            Default: the plan's needs, kit and withdrawals packed or banked, bare or geared (rehearse/starts.ts)
 //
@@ -40,7 +41,7 @@ import { recordedPhases, recordedStarts, refuted, UNSEEN } from '../rehearse/rec
 import { startsOf } from '../rehearse/starts';
 
 const USAGE =
-    'usage: bun conductor/tools/rehearse.ts <plan> [--cases n] [--faults drop,misreport,kill] [--starts <file>|recorded] [--seed n] [--check] [--root <checkout>] [--quest <id>]';
+    'usage: bun conductor/tools/rehearse.ts <plan> [--cases n] [--faults drop,misreport,cut,kill,lose] [--starts <file>|recorded] [--seed n] [--check] [--root <checkout>] [--quest <id>]';
 
 async function planOf(name: string): Promise<PlanDef> {
     const file = name.endsWith('.ts') ? resolve(name) : join(REPO_ROOT, 'conductor/plans', `${name}.ts`);
@@ -93,7 +94,7 @@ const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: {
         cases: { type: 'string', default: '100' },
-        faults: { type: 'string', default: FAULTS.join(',') },
+        faults: { type: 'string', default: FAULTS.filter(f => f !== 'lose').join(',') },
         starts: { type: 'string' },
         seed: { type: 'string' },
         check: { type: 'boolean', default: false },

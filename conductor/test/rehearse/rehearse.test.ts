@@ -6,6 +6,8 @@ import type { QuestFacts } from '../../../wiki/world/quest-facts/types';
 import lostCity from '../../plans/lost-city';
 import { questOf, rehearseCase } from '../../rehearse/cases';
 import { holds } from '../../rehearse/conditions';
+import { Game } from '../../rehearse/game';
+import { heardAt } from '../../rehearse/heard';
 import { startsOf } from '../../rehearse/starts';
 
 const facts = zanaris as unknown as QuestFacts;
@@ -41,4 +43,29 @@ test('a script condition reads as it holds, and as null when it cannot be read',
     expect(read('npc_find(coord, sir_percival, 4, 0) = false')).toBe(true);
     expect(read('%other >= 1')).toBeNull();
     expect(read('~check_axis(coord, loc_coord, loc_angle) = false')).toBeNull();
+});
+
+const SHAMUS = 'quests/quest_zanaris/scripts/shamus.rs2:46';
+
+test('what a talk shows before the server saves the stage leaves out what it shows after', () => {
+    expect(heardAt(SHAMUS, true).at(-1)).toContain('running a ship from Port Sarim');
+    expect(heardAt(SHAMUS).at(-1)).toBe('The leprechaun magically disappears.');
+});
+
+test('a talk cut short is read and makes no step; the next one makes it', () => {
+    const [start] = startsOf(lostCity, facts);
+    const game = new Game(
+        facts,
+        { ...start!, at: { x: 3148, z: 3203, level: 0 }, stage: 1, held: { bronze_axe: 1 } },
+        () => 0.5,
+    );
+    const talk = () => game.run('talk', { npc: '^Shamus$', choices: ['How does it fit'] });
+    expect(game.run('interact', { target: 'loc', name: '^Tree$', option: '^Chop$' })).toBeNull();
+    game.cuts = true;
+    talk();
+    expect([game.cut, game.stage]).toEqual([true, 1]);
+    expect(game.said.join(' ')).toContain('Port Sarim');
+    game.cuts = false;
+    expect(talk()).toBeNull();
+    expect([game.cut, game.stage]).toEqual([false, 2]);
 });

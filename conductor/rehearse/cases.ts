@@ -8,7 +8,8 @@ import { QUESTS } from '../lib/quests';
 import { Game, type Shape } from './game';
 import { failure, type Rehearsal, rehearse } from './rehearse';
 
-export const FAULTS = ['drop', 'misreport', 'kill'] as const;
+/** `lose` is asked for by name: a plan need not get back what only a death or a drop by hand loses. */
+export const FAULTS = ['drop', 'misreport', 'cut', 'kill', 'lose'] as const;
 export type Fault = (typeof FAULTS)[number];
 /** The chance of each fault at an act. */
 const CHANCE = 0.12;
@@ -37,7 +38,12 @@ export async function rehearseCase(
     const run = async (random: number, kills: number[], faulty: boolean) => {
         const game = new Game(facts, start, seededRng(random));
         const chance = (f: Fault) => (faulty && faults.includes(f) ? CHANCE : 0);
-        const result = await rehearse(plan, game, { drop: chance('drop'), misreport: chance('misreport') }, kills);
+        const result = await rehearse(
+            plan,
+            game,
+            { drop: chance('drop'), misreport: chance('misreport'), cut: chance('cut'), lose: chance('lose') },
+            kills,
+        );
         return { start, plain: !faulty, kills, game, result, failure: failure(result, game) };
     };
     const own = (starts.indexOf(start) + 1) as number;
