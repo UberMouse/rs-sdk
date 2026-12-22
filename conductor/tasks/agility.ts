@@ -280,8 +280,8 @@ export default defineTask({
     memory: (): AgilityMemory => ({ laps: 0 }),
     allowWilderness: params => params.course === 'wilderness',
     // No under-attack guard: an obstacle is a script that carries the bot off (the skeletons beside the Wilderness
-    // course and its wolves fall behind), and being hit does not cancel it. The low-HP guard eats, and fails the run
-    // in a fight with no food left.
+    // course and its wolves fall behind), and being hit does not cancel it. The low-HP guard eats; with no food left
+    // it fails the run in a fight on the other courses, and is held off on the Wilderness one (keepGoingWithoutFood).
     stepTimeoutMs: STEP_TIMEOUT_MS,
     silent: SILENT,
     // A hit does not stop an obstacle, so a run starts under attack: the skeletons beside the Wilderness course may not let up between runs.

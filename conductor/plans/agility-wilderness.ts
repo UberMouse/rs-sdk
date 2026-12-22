@@ -37,7 +37,12 @@ export default definePlan({
         phase(
             agility,
             { course: 'wilderness', minFood: 4 },
-            { when: v => inCompound(v) || (atCourse(v) && food(v) >= 4) },
+            {
+                when: v => inCompound(v) || (atCourse(v) && food(v) >= 4),
+                // A lost fight or a refused eat under attack: standing in the compound is worse than going on.
+                onFail: r => (r.code === 'losing-fight' || r.code === 'low-hp' ? 'retry' : 'fail'),
+                maxFails: 10,
+            },
         ),
         // out of the Wilderness once food is short
         phase(
@@ -49,7 +54,8 @@ export default definePlan({
         phase(
             travel,
             { to: DOOR, wilderness: true, minFood: 3, tolerance: 2 },
-            { name: 'enter', when: v => !inWild(v) && food(v) >= 10 },
+            // Already in the Wilderness (a restart on the way), food for the laps is enough to go on.
+            { name: 'enter', when: v => !atCourse(v) && (inWild(v) ? food(v) >= 4 : food(v) >= 10) },
         ),
         phase(
             bank,

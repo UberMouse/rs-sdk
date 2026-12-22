@@ -89,7 +89,8 @@ Lap (from `wilderness_course.rs2`, `m46_61.jm2` at x+2944, z+3904, `m46_161.jm2`
 - At tick-end publishing, the gate or door the last crossing swung open is missing from the scene for a few ticks. [v 2026-12-23 c5bone local]
 
 - Plan `conductor/plans/agility-99.ts`, one run from Agility 1 to 99 (200 ms ticks, tick-end): 7,961 ticks, ending in Edgeville outside the Wilderness. Draynor bank 20, to the gnome course 499, gnome laps 1-52 1,093, to Edgeville 497, bank 5, to the course door 257, Wilderness laps 52-99 5,331 (68 laps, 20 falls, 14 of 24 swordfish eaten, lowest HP 21/59), walk out 239. Attack 40, Strength 60, Defence 20, HP 59. [v 2026-12-23 c5bone local]
-- A bot already at 52 or more (a quest XP pick) skips the gnome leg. A player who attacks is ridden out; a death loses only the food and ends the run.
+- A bot already at 52 or more (a quest XP pick) skips the gnome leg. The pack is banked down to food before the walk in; worn items stay on, so wear nothing of value. A player who attacks is ridden out; a death loses what is carried and ends the run.
+- Walking out of the course toward Edgeville goes west past ice spiders, ice warriors and ice giants before the gate at (2948, 3904): a bot with no food that left the compound on 5 HP died to them. [v 2026-12-23 conductor4w9 local]
 
 ## Individual Shortcuts
 

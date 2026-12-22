@@ -972,3 +972,4 @@ Review findings `task-review` deferred because their fix needs work outside the 
 - monks-friend: the door phase no longer fires after a failed walk whose reason said "unreachable" (not run live).
 - troll-stronghold: a `dad` fight failing with "dialog open before any fight" now takes the generic dialog phase (not run live).
 - ghasts loot (2026-12-23): a non-ammo drop first seen beside the bot's fight counts as its own even with other players in view, so another player's drop turning public there (after 100 ticks) could be picked up by an Iron Man; the rule is the shared one in `conductor/tasks/combat/loot.ts` `ownedItem` (safety S2)
+- agility: a retried `wild-laps` failure (losing-fight, low-hp) under attack gets a `disengage` run inside the closed compound first (up to about 60 s of eating and walking) before lapping resumes; skipping it needs a phase option in the plan runner (robustness R5)
