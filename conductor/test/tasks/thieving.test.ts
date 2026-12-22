@@ -13,6 +13,7 @@ import { stepBudgetTicks } from '../../lib/task';
 import thieving, { AFTER_WALK_TICKS, PICKPOCKET_NPCS } from '../../tasks/thieving';
 import { consume, walking } from '../react';
 import { simulate, logged } from '../simulate';
+import { door, fakePaths, noCrossings } from '../paths';
 import { type World, world } from '../world';
 import { xpStop, noRoute, refusalReason } from '../stops';
 
@@ -359,10 +360,10 @@ describe('thieving: failure streaks', () => {
         expect(logged(r)[0]).toBe('pickpocket Man failed: Man left view before the attempt');
     });
 
-    test('no Man in the area waits, then fails after a hundred looks', async () => {
+    test('no Man in the area waits, then fails after fifty looks', async () => {
         const r = await simulate(thieving, { params: PARAMS, timeline: base.series(1) });
-        expect(r.result.reason).toBe('pickpocket: no free reachable Man in the area after 100 looks');
-        expect(r.driver.state().tick).toBe(99 * 3);
+        expect(r.result.reason).toBe('pickpocket: no free reachable Man in the area after 50 looks');
+        expect(r.driver.state().tick).toBe(49 * 3);
         expect(r.sends).toEqual([]);
     });
 
@@ -370,7 +371,7 @@ describe('thieving: failure streaks', () => {
         const t = thief(['success']);
         const r = await simulate(thieving, {
             params: PARAMS,
-            timeline: base.series(200, (w, i) => (i >= 150 ? manAt(w) : w)),
+            timeline: base.series(200, (w, i) => (i >= 130 ? manAt(w) : w)),
             react: t.react,
             stops: xp(8),
         });
@@ -401,7 +402,7 @@ describe('thieving: failure streaks', () => {
             inCombat: true,
         });
         const r = await simulate(thieving, { params: PARAMS, timeline: w.series(1) });
-        expect(r.result.reason).toBe('pickpocket: no free reachable Man in the area after 100 looks');
+        expect(r.result.reason).toBe('pickpocket: no free reachable Man in the area after 50 looks');
     });
 
     test('a failed walk to the Man is a failed attempt', async () => {
@@ -571,5 +572,87 @@ describe('thieving: seenOutsideArea diagnostic', () => {
         const r = await simulate(thieving, { params: PARAMS, timeline: w.series(1) });
         expect(r.result.diagnostics?.seenOutsideAreaTicks).toBe(0);
         expect(r.result.warnings).toBeUndefined();
+    });
+});
+
+/** The door leaves its tile and every Man can be routed to. */
+const opened = (s: BotWorldState): BotWorldState => ({
+    ...s,
+    nearbyLocs: [],
+    nearbyNpcs: s.nearbyNpcs.map(n => ({ ...n, reachable: true })),
+});
+const targets = (r: Awaited<ReturnType<typeof simulate>>) =>
+    r.driver.commands.flatMap(c => (c.type === 'send' && c.action.type === 'interactNpc' ? [c.action.npcIndex] : []));
+
+describe('thieving: a Man behind a shut door', () => {
+    /** A wall runs north-south just east of this column, with the door in it. */
+    const DOOR = { x: SPOT.x + 2, z: SPOT.z };
+    const throughDoor = () =>
+        fakePaths(
+            (from, to) => ({
+                success: true,
+                reachedDestination: true,
+                // Only a route to the far side of the wall passes the door.
+                waypoints: [...(to.x > DOOR.x ? [DOOR] : []), to].map(w => ({ x: w.x, z: w.z, level: from.level })),
+            }),
+            [door(DOOR.x, DOOR.z)],
+        );
+    const shut = base
+        .loc('Door', DOOR.x, DOOR.z, { options: ['Open'] })
+        .npc('Man', SPOT.x + 3, SPOT.z, { index: MAN, options: ['Pickpocket'], reachable: false });
+    test('the only Man is behind a shut door: it is opened and his pocket picked', async () => {
+        const t = thief(['success'], walking());
+        const r = await simulate(thieving, {
+            params: PARAMS,
+            timeline: shut.series(1),
+            react: (action, state) => (action.type === 'interactLoc' ? opened : t.react(action, state)),
+            stops: xp(8),
+            pathfinder: throughDoor(),
+            walkWorld: noCrossings(),
+        });
+        expect(r.result.reason).toBe('reached +8 Thieving xp');
+        expect(r.sends[0]).toBe('Open Door');
+        expect(r.sends.at(-1)).toBe(PICK);
+        expect(targets(r)).toEqual([MAN]);
+    });
+
+    test('a reachable Man further off is preferred: the door stays shut', async () => {
+        const t = thief(['success'], walking());
+        const r = await simulate(thieving, {
+            params: PARAMS,
+            timeline: shut.npc('Man', SPOT.x - 4, SPOT.z, { index: 8, options: ['Pickpocket'] }).series(1),
+            react: t.react,
+            stops: xp(8),
+            pathfinder: throughDoor(),
+            walkWorld: noCrossings(),
+        });
+        expect(r.result.reason).toBe('reached +8 Thieving xp');
+        expect(r.sends).not.toContain('Open Door');
+        expect(targets(r)).toEqual([8]);
+    });
+
+    test('a door that never gives way fails after six walks, not after the looks', async () => {
+        const r = await simulate(thieving, {
+            params: PARAMS,
+            timeline: shut.series(1),
+            pathfinder: throughDoor(),
+            walkWorld: noCrossings(),
+        });
+        expect(r.result.status).toBe('failed');
+        expect(r.result.reason).toContain('pickpocket: 6 pickpockets in a row failed');
+        expect(targets(r)).toEqual([]);
+    });
+
+    test('a penned Man with no door on the way is not walked to', async () => {
+        const r = await simulate(thieving, {
+            params: PARAMS,
+            timeline: base
+                .npc('Man', SPOT.x + 3, SPOT.z, { index: MAN, options: ['Pickpocket'], reachable: false })
+                .series(1),
+            pathfinder: throughDoor(),
+            walkWorld: noCrossings(),
+        });
+        expect(r.result.reason).toBe('pickpocket: no free reachable Man in the area after 50 looks');
+        expect(r.sends).toEqual([]);
     });
 });
