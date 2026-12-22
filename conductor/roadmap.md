@@ -8,6 +8,13 @@ Goal: 99 in all 20 skills (total level 1980; Slayer joined with rev 291) on the 
 
 ## Now
 
+**Retro #16 (2026-12-22 12:50Z; window from 10:41Z).**
+
+- **conductor5 has 18 of 20 at 99** (Runecraft 99 at 12:47Z). Left: Herblore 46 (`goutweed-potions`) and Slayer 90.
+- **Waiting for checks is the largest part of landing a change.** 12 review-and-commit trees took 824 agent-minutes of wall time, 474 (58%) with a check queued or running. About 114 `verify:conductor` and 49 full-suite invocations since 10:41Z against about ten landings; 7-9 checks queued from 11:06Z, available memory median 2.1-2.4 GB. One landing lane (Backlog, retro #16 (1)).
+- **A server refusal can loop a fight for ever.** c5fresh clicked the temple guardian dog 910 times in two runs (2,767 ticks, no XP, "You have no reason to attack a helpless dog!"), stopped by hand. `actions/attack.ts` takes the bot facing the NPC as engaged, so nothing counts it (Backlog, retro #16 (2)).
+- **Code sites today (`failure-patterns.ts`, f016dbae6):** settle/flee phases 44, under-attack opt-ins 12, dialog-history predicates 87, plans with supply warnings 31 (53 warnings). Stops per 100k ticks, against 23:50Z-10:41Z: under attack 5.7 -> 3.0, reach 11.9 -> 4.2, quiet end 8.1 -> 5.5, assumed account 12.8 -> 14.9, other 1.0 -> 5.2 (unread). The rates include test-worker runs; the supply declarations landed 12:16Z, too late to show.
+
 **Retro #15 (2026-12-22 10:35Z; window 2026-12-21 23:30Z onward, VM paused 00:32-10:14Z).**
 
 - **The route is about 366k clean as recorded, not 335.7k** (375k at 2.5% overhead, 406k at 11%; `docs/route-joint.md`, "Checked against the recordings"). Overhead, Slayer and the potion loop decide it.
@@ -243,8 +250,10 @@ Plague City's dig blocks Plague City. Other top quest XP after the route: Dragon
 
 ## Backlog
 
+- **Retro #16 (1) One landing lane (conductor).** Authors, fixers, lenses and review delegates run only the tests of the files they touch plus `fmt`/`lint` on them; never `verify:conductor` or `bun test conductor`. One lander takes reviewed commits in order, rebases, runs the full pair once per batch, merges ff-only, and returns a red commit to its author. At once, without the lander: drop "wait while less than 5 GB is available" from briefs (10 briefs; 133 agent-minutes in calls that began with that wait), and take `verify:conductor` out of `.claude/agents/task-reviewer.md:22` (10 of 47 lens reviewers ran checks: median 9.6 min against 2.0).
+- **Retro #16 (2) A refused action that repeats ends the run (task-author).** One engine rail: the same server message 20 times with no XP and no inventory change fails the run with code `refused`, naming the message. Replay test on `c5fresh/2026-12-22T00-05-47-338Z-combat.ticks.ndjson.gz`. Flax picking (inventory changes) must not fire it.
+- **Retro #16 (3) Hand-written supply drafts run `--check` first (conductor, task-runner).** Five conductor5 runs failed on a missing supply or no free slot (`c5-laws` twice, `c5-rc-supply-b` twice, `body-runecraft` water runes).
 - **Retro #15 (1) Magic 31 before `lost-city`** (`routes/ironman-4-unlocks.ts`; coordinate with RouteParts, which owns the `magic-blast-giants` leg in part 6). Blocks every fresh run.
-- **Retro #15 (2) Route supply test: landed** (`38ac0b8b1`, `conductor/test/routes-ironman.test.ts`).
 - **Retro #15 (3) The plan runner handles "under attack" once** (`lib/plan.ts`, after the four in-flight fixes land): on a phase refused by `engine.ts:602` ("handle the attacker first"), disengage (reuse the epilogue's eat/flee/defend), retry the phase, and keep it out of the idle rail; an idle end with the plan `until` unmet is `failed`, not `done`. Replaces per-task `startInCombat` / `handsOver` / retry opt-ins.
 
 - **Retro #14 (1) A combat or loot fault should not end a long leg (task-author).** `looting keeps failing` ended prayer-99 runs (conductor5 5.5k ticks, conductor4 2.8k on ranged; XP kept, cost is the relaunch): after `LOOT_FAIL_LIMIT` (`tasks/combat.ts:658`), give up that item and keep fighting. `no free reachable <npc>` ended 40+ runs across both accounts (conductor4 15k ticks, 5.7k with no XP): check that every promoted combat phase sets `respawnWaitTicks` (`eadgars-ruse` and `imp-catcher` do now).
@@ -676,6 +685,8 @@ their shapes. Miscellania's coal, maples and fish need the kingdom quest and los
 
 ## Experiments
 
+- **Retro #16: what one landing costs on an idle machine.** Time `verify:conductor` and `bun test conductor` alone, after FastGates. Under 3 minutes together: the lander runs them per commit; over: per batch.
+- **Retro #16: refusal census after every full run.** Count server messages repeated 10+ times with no XP and no inventory change over the route recordings; read each new message once.
 - **Retro #15: Slayer XP per tick on the route's account: failed the mark.** conductor5, 1 to 90 on `slayer-chaeldar` at 100 ms ticks: 535,100 XP in about 76,600 ticks, **63k/gh** (80 to 90: 64k/gh) against the 98.3k/gh needed; the fights alone give 93k/gh (table: `docs/slayer-rate.md`). Next: a rule for which tasks to swap, Falador Teleport to Taverley, food by kills left, target choice, weapon and potion A/B; then measure again on a worker from Slayer 1.
 - **Retro #15: quest-leg sweep.** Load c5fresh's latest save into 2-3 workers; run each remaining leg of parts 4-9 with `--from <leg>`; on a stop, record it and start the next leg. conductor5's `shadow-part2-*` saves are richer than a fresh account (Magic 44): good for positions and fights, not for prerequisites.
 

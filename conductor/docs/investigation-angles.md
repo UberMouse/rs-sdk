@@ -31,6 +31,8 @@ Taken from what the user had to point out on the conductor4 run.
 | No-delay census (12-23) | Every held, use and button script with no `p_delay` | A second held use per tick saves 0.5 a use, only while standing: likely under 500 ticks on the route | if a recording shows thousands of standing uses |
 | Near misses (12-23) | Ticks with HP within one or two hits of an attacker present, 2.7M recorded ticks (`.durable-state/nearmiss/`) | 19 of 30 deaths followed a failed run's blocking screenshot (fixed in c531806c0); about one death expected in a full run (0-3). A phase that fails under attack gets one eat; prayer running out ends the run mid-fight | after each full run |
 | Random stretches (12-23) | 47 random 200-tick windows read as a strong player would, each pattern then counted over 984k ticks (`.durable-state/randomwatch/`) | The client publishes before the tick is fully read, so bots may act a tick late (under test); free targets clicked while another monster attacks; packs full of uneaten fish block herbs | every retrospective, new seed |
+| Server's complaints (12-23) | Every game message in 3,544 recordings, then streaks of one message | 910 refused attacks on a guard dog (2,767 ticks) with no detector; "already under attack" streaks 1,253 ticks | after each full run |
+| Swarm waits (12-23) | Each agent's wall time by check, sub-agent and sleep, from transcripts | 58% of review time has a check in flight; a wait for 5 GB free in ten briefs; lens reviewers running the gate | while several agents land at once |
 
 ## Untried
 
@@ -48,3 +50,4 @@ Taken from what the user had to point out on the conductor4 run.
 | Real-server premortem | 400 ms, lag, other players, shared shop stock: what breaks | failures |
 | Agent economy | Tokens per tick saved, by dispatch type | tokens |
 | Hand-off loss | What a brief or report dropped that the next agent had to find again | waste |
+| Refused clicks without a message | UNSET_MAP_FLAG / `opRejectedCount` streaks, same method as the server's complaints | unknown |
