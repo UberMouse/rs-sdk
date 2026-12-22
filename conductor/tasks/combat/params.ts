@@ -549,6 +549,8 @@ export type CombatParams = z.infer<typeof Params>;
 export interface CombatMemory {
     /** The setup faults preflight found (lib/setup-audit.ts): warnings for the RESULT, never a refusal. */
     setupWarnings: SetupWarning[];
+    /** The carried melee weapon to wield over a staff in hand, when the run names no \`weapon\`. */
+    staffSwap: string | undefined;
     /** Idle ticks and the ones with a target in view outside the area (diagnostic, lib/area-watch.ts). */
     areaWatch: AreaWatch;
     /** The tick the fight being waited out was first seen, until the bot is out of combat. */

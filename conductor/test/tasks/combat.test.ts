@@ -638,6 +638,22 @@ describe('combat: style and equipment', () => {
         return { ...w, inventory };
     };
 
+    test('with a staff in hand and a better melee weapon carried, wields it though no weapon is named', async () => {
+        const trained = coop.skill('Attack', 5, 0);
+        const held = trained
+            .equipment({ name: 'Dramen staff', id: 772 })
+            .inv('Steel scimitar', 1, { ...sword, id: 1325 });
+        const armedHeld = trained
+            .equipment({ name: 'Steel scimitar', id: 1325 })
+            .inv('Dramen staff', 1, { ...sword, id: 772 });
+        const r = await simulate(combat, {
+            params: PARAMS,
+            timeline: [held.build(), ...kill(armedHeld).slice(1)],
+            stops: xp(25),
+        });
+        expect(r.sends).toEqual(['Wield Steel scimitar', ATTACK]);
+    });
+
     test('with an unstrung and a strung bow of one name, wields the strung one', async () => {
         const r = await simulate(combat, {
             params: { ...PARAMS, weapon: 'Magic shortbow' },

@@ -224,6 +224,39 @@ function slotRules(phase: SetupPhase, a: SetupAccount, worn: Map<Slot, ItemData>
     }
 }
 
+const perTick = (i: ItemData | undefined, style: HitStyle) => (i ? styleScore(i, style) / i.attackRate : 0);
+
+/** The held weapon that beats the worn one for the style, if any does. */
+function betterWeapon(style: HitStyle, a: SetupAccount, worn: Map<Slot, ItemData>): ItemData | undefined {
+    const cur = worn.get('weapon');
+    const shield = worn.get('shield');
+    const ammo = worn.get('ammo');
+    const candidates = heldFor(a, 'weapon').filter(c => {
+        if (c.name === cur?.name) return false;
+        // a rune axe or pickaxe in the pack is a tool, not a weapon to switch to (unless a tool is what is wielded)
+        if (c.skillingTool && !cur?.skillingTool) return false;
+        if (c.twoHanded && shield && !cur?.twoHanded) return false;
+        if (style === 'melee') return !isRangedWeapon(c) && Math.max(c.bonus.stab, c.bonus.slash, c.bonus.crush) > 0;
+        if (style === 'ranged') return !!cur && c.category === cur.category && c.bonus.range > 0 && fitsAmmo(c, ammo);
+        return c.bonus.magic > 0;
+    });
+    const margin = style === 'melee' ? WEAPON_MARGIN : 0;
+    const better = candidates.sort((x, y) => perTick(y, style) - perTick(x, style))[0];
+    const curScoreOk = !cur || (style === 'ranged' ? isRangedWeapon(cur) : style === 'magic' || !isRangedWeapon(cur));
+    return better && curScoreOk && perTick(better, style) > perTick(cur, style) + margin ? better : undefined;
+}
+
+/**
+ * The melee weapon in the pack to wield over a staff in hand (a Dramen staff left on after Zanaris): a melee run that
+ * names no `weapon` would hit with the staff. Undefined when the staff is not in hand or nothing carried beats it.
+ */
+export function weaponOverStaff(phase: SetupPhase, a: SetupAccount): string | undefined {
+    if (styleOf(phase.skill) !== 'melee' || phase.weapon) return undefined;
+    const worn = effectiveWorn(phase, a);
+    if (worn.get('weapon')?.category !== 'weapon_staff') return undefined;
+    return betterWeapon('melee', { ...a, bank: null }, worn)?.name;
+}
+
 function weaponRules(phase: SetupPhase, a: SetupAccount, worn: Map<Slot, ItemData>, out: SetupWarning[]): void {
     const style = styleOf(phase.skill);
     const cur = worn.get('weapon');
@@ -241,24 +274,11 @@ function weaponRules(phase: SetupPhase, a: SetupAccount, worn: Map<Slot, ItemDat
         });
     if (!a.levels) return;
 
-    // weapon
-    const shield = worn.get('shield');
     const ammo = worn.get('ammo');
-    const candidates = heldFor(a, 'weapon').filter(c => {
-        if (c.name === cur?.name) return false;
-        // a rune axe or pickaxe in the pack is a tool, not a weapon to switch to (unless a tool is what is wielded)
-        if (c.skillingTool && !cur?.skillingTool) return false;
-        if (c.twoHanded && shield && !cur?.twoHanded) return false;
-        if (style === 'melee') return !isRangedWeapon(c) && Math.max(c.bonus.stab, c.bonus.slash, c.bonus.crush) > 0;
-        if (style === 'ranged') return !!cur && c.category === cur.category && c.bonus.range > 0 && fitsAmmo(c, ammo);
-        return c.bonus.magic > 0;
-    });
+    const better = betterWeapon(style, a, worn);
     // per tick: a 2h sword's bonuses come every 7 ticks, a scimitar's every 4
-    const scoreOf = (i?: ItemData) => (i ? styleScore(i, style) / i.attackRate : 0);
-    const margin = style === 'melee' ? WEAPON_MARGIN : 0;
-    const better = candidates.sort((x, y) => scoreOf(y) - scoreOf(x))[0];
-    const curScoreOk = !cur || (style === 'ranged' ? isRangedWeapon(cur) : style === 'magic' || !isRangedWeapon(cur));
-    if (better && curScoreOk && scoreOf(better) > scoreOf(cur) + margin)
+    const scoreOf = (i?: ItemData) => perTick(i, style);
+    if (better)
         out.push({
             code: 'better-weapon',
             message: `${better.name} is held and beats ${cur ? cur.name : 'the empty weapon slot'} for ${phase.skill} (${scoreOf(better).toFixed(1)} vs ${scoreOf(cur).toFixed(1)} per tick)`,

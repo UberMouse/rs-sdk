@@ -23,7 +23,7 @@ import { carried, findEquippable, held, isUnwearableTwin, worn } from '../lib/it
 import { exactName, findSkill } from '../lib/util';
 import { MAX_XP } from '../lib/xp';
 import { questProgress } from '../lib/quests';
-import { accountOf, auditSetup } from '../lib/setup-audit';
+import { accountOf, auditSetup, weaponOverStaff } from '../lib/setup-audit';
 import { eatStep, foodInInventory, wantsToEat } from '../lib/eat-step';
 import {
     ATTACK_FAILS,
@@ -218,6 +218,7 @@ export default defineTask({
         'Each of `prayers` needs its Prayer level, and the bot needs prayer points left to start. `flick` must be named there; every prayer there is flicked with it, so a prayer on that is not in `prayers` makes the flick drain. Only Protect from Melee, Missiles and Magic and the melee boosts exist in this revision: no Sharp Eye, Hawk Eye or Mystic Will.',
         '`finisher` needs `target` to be a gargoyle or rockslug and the item carried at the start; no other Slayer monster is finished by item in this game revision.',
         "Preflight audits the setup against the live account and the server's data (armour that costs the style's accuracy, a better weapon or ammo held, a missing protection or offensive melee prayer, food a flick makes spare, Attack or Defence trained at 99); the findings are `setupWarnings` in the RESULT's diagnostics and never refuse the run.",
+        'A melee run that names no `weapon` and starts with a staff in hand wields the better melee weapon carried.',
         "A Slayer assignment is read from the master's dialog (`talk`), not by this task: a plan sets `target`, `kills` or `stopOnTaskComplete` per monster.",
     ],
     outcomes: {
@@ -288,6 +289,7 @@ export default defineTask({
     },
     memory: (): CombatMemory => ({
         setupWarnings: [],
+        staffSwap: undefined,
         areaWatch: newAreaWatch(),
         ground: newGroundWatch(),
         fightStartedAtTick: null,
@@ -404,10 +406,9 @@ export default defineTask({
         // Warn only: a failed audit must not refuse a run.
         try {
             const bank = ctx.bank;
-            ctx.memory.setupWarnings = auditSetup(
-                p,
-                accountOf(s, bank ? n => bank.call(ctx, n) : null, id => questProgress(s, id) === 'done'),
-            );
+            const account = accountOf(s, bank ? n => bank.call(ctx, n) : null, id => questProgress(s, id) === 'done');
+            ctx.memory.staffSwap = weaponOverStaff(p, account);
+            ctx.memory.setupWarnings = auditSetup({ ...p, weapon: p.weapon ?? ctx.memory.staffSwap }, account);
         } catch (e) {
             rethrowIfCancelled(e);
             ctx.memory.setupWarnings = [];
@@ -467,13 +468,15 @@ export default defineTask({
             name: 'equip',
             when: ctx => {
                 const s = ctx.state();
-                const { weapon, shield, ammo, wear } = ctx.params;
+                const { shield, ammo, wear } = ctx.params;
+                const weapon = ctx.params.weapon ?? ctx.memory.staffSwap;
                 const pending = (n?: string) => !!n && !worn(s, n) && carried(s, n);
                 // Carried ammo is wielded even with some already worn: arrows picked up land in the inventory.
                 return pending(weapon) || pending(shield) || wear.some(pending) || (!!ammo && carried(s, ammo));
             },
             *run(ctx) {
-                const { weapon, shield, ammo, wear } = ctx.params;
+                const { shield, ammo, wear } = ctx.params;
+                const weapon = ctx.params.weapon ?? ctx.memory.staffSwap;
                 const swaps = ctx.counter('wearEquips');
                 for (const n of [weapon, shield, ...wear, ammo]) {
                     // Fresh state per item: equipping the weapon may have moved the shield's slot.
