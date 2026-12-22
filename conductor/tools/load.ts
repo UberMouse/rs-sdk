@@ -1,10 +1,17 @@
 // Load a save into a worker account, for testing in parallel without touching the main account.
 //
 //   bun conductor/tools/load.ts <worker> <source> [--client] [--create] [--takeover] [--instance <n>]
+//   bun conductor/tools/load.ts <worker> --leg <leg> [the same flags]
+//   bun conductor/tools/load.ts <source> --leg-diff <leg>
 //
 //   <source>  lib:<name>      a library save (conductor/saves/<name>.sav)
 //             bot:<bot>       a live copy of another bot's save, taken without logging it out
 //             path/to/x.sav   a save file
+//
+// --leg <leg> loads the library's route-before-<leg>: the account as a fresh Iron Man brings it to that leg of
+// conductor/routes/ironman.ts (its json's purpose says where it differs from today's route). --leg-diff <leg> loads
+// nothing: it prints what <source> has more than that save (levels, quest stages, coins, items). A figure measured on a
+// richer account must say so: with its errands banked a quest took 4,662 ticks, and the fresh account 9,107.
 //
 // Only loads into accounts whose bots/<worker>/bot.env has WORKER=true. --create makes the account
 // (create-bot.ts --local) and marks it, refusing a name the server already has a save for.
@@ -38,21 +45,38 @@ import {
     verifySave,
     writeSave,
 } from './lib/saves';
+import { legDiff, legDiffLines, legSaveName } from './lib/route-saves';
 import { errMessage, fail, fileStamp, parseCli } from '../lib/util';
 
 const usage =
-    'usage: bun conductor/tools/load.ts <worker> <lib:<name>|bot:<bot>|file.sav> [--client] [--create] [--takeover] [--instance <n>]';
+    'usage: bun conductor/tools/load.ts <worker> <lib:<name>|bot:<bot>|file.sav> [--client] [--create] [--takeover] [--instance <n>]\n' +
+    '       bun conductor/tools/load.ts <worker> --leg <leg> [the same flags]\n' +
+    '       bun conductor/tools/load.ts <source> --leg-diff <leg>';
 const { values: flags, positionals } = parseCli(
     {
         client: { type: 'boolean' },
         create: { type: 'boolean' },
         takeover: { type: 'boolean' },
         instance: { type: 'string' },
+        leg: { type: 'string' },
+        'leg-diff': { type: 'string' },
     },
     usage,
 );
-const [worker, source] = positionals;
-if (!worker || !source || positionals.length > 2) fail(usage, 2);
+const diffLeg = flags['leg-diff'];
+// A comparison names no worker, a leg names the source.
+const [worker, source] =
+    diffLeg !== undefined
+        ? ['', positionals[0]]
+        : [positionals[0], flags.leg === undefined ? positionals[1] : `lib:${legSaveName(flags.leg)}`];
+const wanted = diffLeg === undefined && flags.leg === undefined ? 2 : 1;
+if (
+    worker === undefined ||
+    !source ||
+    positionals.length !== wanted ||
+    (diffLeg !== undefined && flags.leg !== undefined)
+)
+    fail(usage, 2);
 // Checked up front, so a typo never gets as far as --create making an account.
 if (!/^(lib|bot):./.test(source) && !source.endsWith('.sav')) {
     fail(`unknown source "${source}": use lib:<name>, bot:<bot> or a path ending .sav`, 2);
@@ -94,6 +118,18 @@ async function resolveSource(spec: string): Promise<{ bytes: Uint8Array; from: s
     const bytes = new Uint8Array(readFileSync(path));
     verifySave(bytes);
     return { bytes, from: path };
+}
+
+if (diffLeg !== undefined) {
+    try {
+        const { bytes } = await resolveSource(source);
+        const { bytes: base, entry } = readLibrarySave(legSaveName(diffLeg));
+        console.log(`${source}: ${legDiffLines(legDiff(bytes, base), diffLeg).join('\n')}`);
+        console.log(`${entry.name}: ${entry.purpose}`);
+        process.exit(0);
+    } catch (e) {
+        fail(`load.ts: ${errMessage(e)}`);
+    }
 }
 
 const botDir = join(REPO_ROOT, 'bots', worker);

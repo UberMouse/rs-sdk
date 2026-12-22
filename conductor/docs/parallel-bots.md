@@ -156,6 +156,10 @@ player is out of scope: kick, write, relog.
 
 - **Sources:** `lib:<name>` (library), `bot:<bot>` (a live copy, no logout) or `path.sav`;
   anything else is a usage error.
+- **A route leg's own save:** `load.ts <worker> --leg <leg>` loads `route-before-<leg>`, the account as c5time5 (a fresh
+  Iron Man nobody helped) brought it to that leg of `conductor/routes/ironman.ts`. The entry's purpose says what differs
+  from today's route; run the leg with `--from <leg>`. `fletch-70` and `mining-99` have none. Measuring from any other save,
+  run `load.ts <save> --leg-diff <leg>` and put what it lists (errands banked, levels, coins) beside the figure.
 - **Only workers can be loaded into:** `load.ts` writes only to accounts whose `bot.env` has
   `WORKER=true`. `--create` makes one with `create-bot.ts --local` and marks it, and refuses a
   name the server already has an account for (`bots/` is per checkout, so the name could be
