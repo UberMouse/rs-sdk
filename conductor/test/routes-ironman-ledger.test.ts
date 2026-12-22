@@ -4,7 +4,7 @@
 // each rune the store is short adds 1% of base (to six times base), and one comes back in 300 ticks. Every flow names
 // the run it was measured in, or says it is modelled. The order of parts 7 and 8 does not change the sums. A leg that is
 // not listed moves none of these.
-import { RC_VISIT } from '../plans/guild-runes-rc';
+import { RC_VISIT, VISIT as GUILD_VISIT } from '../plans/guild-runes-rc';
 import { describe, expect, test } from 'bun:test';
 import { type Leg, type LegSpec, routeView, taskLegPlan } from '../lib/route';
 import { ALSO_GIVES, EATERS, waitsFor } from '../lib/route-needs';
@@ -200,11 +200,32 @@ const SURPLUS: Record<Stock, number> = {
     'Fire rune': 10,
 };
 
-function walk(legs: readonly Leg[] = route.legs) {
+/** An account under the goutweed walk's levels at part 7 (`belowGoutweed`): all of Herblore falls to part 9. */
+function putOffLedger(): typeof LEDGER {
+    const at9 = routeView(world().skill('Herblore', 46, xpForLevel(46)).skill('Runecraft', 1, 0).build(), new Map());
+    // Part 6's runes last through Slayer, whose own visit then buys none.
+    const kept = GUILD_LAWS - slayerUse(13);
+    const bought = GUILD_VISIT['Law rune'](at9) - kept;
+    const used = Math.ceil(((MAX_XP - xpForLevel(46)) / 697_000) * 108);
+    const rcBuy = Math.max(0, RC_LAWS - (kept + bought - used));
+    const run = 'model: 108 Law runes for 697,000 XP (c5time5)';
+    return {
+        ...LEDGER,
+        'buy-pestle': { flow: { Coins: -8 }, run },
+        'slayer-supplies': { flow: { Coins: -BLOCK_ELEMENTALS - 600 }, run },
+        'herblore-99': { flow: { 'Law rune': bought - used, Coins: -price('Law rune', [bought], []) - 5_000 }, run },
+        'rc-runes': {
+            ...LEDGER['rc-runes']!,
+            flow: { 'Law rune': rcBuy, Coins: -price('Law rune', [bought + rcBuy], []) - RC_ELEMENTALS },
+        },
+    };
+}
+
+function walk(legs: readonly Leg[] = route.legs, ledger = LEDGER) {
     const held = Object.fromEntries(Object.keys(SURPLUS).map(k => [k, 0])) as Record<Stock, number>;
     const short: string[] = [];
     for (const leg of legs) {
-        const entry = LEDGER[leg.name];
+        const entry = ledger[leg.name];
         for (const [stock, n] of Object.entries(entry?.topUp ?? {}) as [Stock, number][])
             held[stock] = Math.max(held[stock], n);
         for (const [stock, n] of Object.entries(entry?.flow ?? {}) as [Stock, number][]) {
@@ -242,6 +263,9 @@ describe('the Iron Man route ledger', () => {
     });
 
     test('no stock runs out', () => expect(walk().short).toEqual([]));
+
+    test('no stock runs out with all of Herblore put off to part 9', () =>
+        expect(walk(route.legs, putOffLedger()).short).toEqual([]));
 
     test('no stock runs out on any order --go-on plays with one leg put off', () => {
         const short = route.legs

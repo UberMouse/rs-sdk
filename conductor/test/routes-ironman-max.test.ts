@@ -251,11 +251,11 @@ describe('a leg stays met once a later leg has spent its stock', () => {
     test('the last Herblore leg buys Law runes when Slayer cast them all, and not on a goutweed trip', () => {
         const laws = (w: World, n: number) => herblorePrep('herblore-laws').until(view(w, { 'Law rune': n }));
         const near = afterPart5().skill('Herblore', 98, MAX_XP - 130_000);
-        expect(laws(near, 24)).toBe(false);
-        expect(laws(near, 25)).toBe(true);
+        expect(laws(near, 25)).toBe(false);
+        expect(laws(near, 26)).toBe(true);
         expect(laws(near.player({ at: { x: 2865, z: 10088 } }), 0)).toBe(true);
         // its plan buys at least as many
-        expect(RC_VISIT['Law rune'](view(near))).toBeGreaterThanOrEqual(25);
+        expect(RC_VISIT['Law rune'](view(near))).toBeGreaterThanOrEqual(26);
     });
     test('Slayer food and supplies once Slayer is begun or done', () => {
         expect(met('slayer-food', atMax())).toBe(true);

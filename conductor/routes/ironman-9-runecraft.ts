@@ -6,10 +6,9 @@ import type { PlanView } from '@conductor/lib/plan';
 import { TRIP_RUNES } from '@conductor/lib/runecraft-loop';
 import { defineRoute } from '@conductor/lib/route';
 import { ownedHp } from '@conductor/lib/food';
-import { MAX_XP } from '@conductor/lib/xp';
-import { xpInHand } from '@conductor/plans/goutweed-potions';
 import {
     GOUTWEED_EATEN,
+    goutweedHp,
     goutweedTripOwned,
     herbloreDone,
     LAW_TRIPS,
@@ -21,7 +20,7 @@ import {
 } from '@conductor/plans/lib/ironman';
 import { outOfDungeon } from '@conductor/plans/lib/out-of-dungeon';
 import { runesCost, runesMet } from '@conductor/plans/lib/guild-runes';
-import { RC_VISIT } from '@conductor/plans/guild-runes-rc';
+import { herbloreLaws, RC_VISIT, toSteal } from '@conductor/plans/guild-runes-rc';
 import { plagueKitHeld } from '@conductor/plans/plague-kit';
 import { begun, px, pz } from '@conductor/plans/lib/view';
 import { north } from '@conductor/plans/goutweed';
@@ -46,13 +45,10 @@ const DUNSTAN = { x: 2919, z: 3573 };
 const TALISMAN_PACK = ['Coins', 'Law rune', 'Water rune', 'Air rune'];
 
 /**
- * Fish HP for the goutweed still to steal: what the banked leaves do not brew, at goutweedHp's 3.3 a thousand XP. Under
- * goutweedHp, so the food plan reaches it; the plan itself cannot fish, and ends the route short of it.
+ * Fish HP for the goutweed still to steal: what the banked leaves do not brew, at goutweedHp's 3.3 a thousand XP. Never
+ * over goutweedHp, where the food plan stops; the potions plan itself cannot fish, and ends the route short of it.
  */
-const toSteal = (v: PlanView) => Math.max(0, MAX_XP - xpInHand(v));
-const stealHp = (v: PlanView) => Math.min(3400, Math.ceil(toSteal(v) / 300));
-/** Law runes for the rest of Herblore: 108 went on 697,000 XP of goutweed (c5time5), and a few casts to brew what is banked. */
-const herbloreLaws = (v: PlanView) => Math.min(25, 6 + Math.ceil(toSteal(v) / 6_500));
+const stealHp = (v: PlanView) => Math.min(goutweedHp(v), Math.ceil(toSteal(v) / 300));
 
 /** On a goutweed trip: a restart there goes on with it. */
 const atTrolls = (v: PlanView) => north(v) || inRoom(v.floor, px(v), pz(v));

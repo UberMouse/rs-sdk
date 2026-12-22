@@ -99,6 +99,11 @@ export const naturesWanted = (v: PlanView) =>
 
 // --- Herblore: plans/goutweed-potions.ts ---
 export const herbloreDone = (v: PlanView) => v.level('Herblore') >= 99;
+/**
+ * Under the levels the goutweed walk asks for (plans/goutweed.ts). The ghasts give the Hitpoints: an account that lost its
+ * Druid pouch, or came out of them a level short, leaves all of Herblore to part 9, after Slayer.
+ */
+export const belowGoutweed = (v: PlanView) => v.level('Hitpoints') < 85 || v.level('Defence') < 85;
 /** A Troll General's hits (up to about 38) and the 3 ticks an eat costs: nothing under Tuna for the goutweed walk. */
 export const GOUTWEED_MIN_HEAL = 10;
 /** The fish a goutweed trip eats, strongest first. */
