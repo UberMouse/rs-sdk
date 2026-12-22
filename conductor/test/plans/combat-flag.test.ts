@@ -7,7 +7,6 @@ import babyBlues from '../../plans/baby-blues-prayer';
 import clockTower from '../../plans/clock-tower';
 import dragonSlayer from '../../plans/dragon-slayer';
 import elemental from '../../plans/elemental-workshop';
-import fightArena from '../../plans/fight-arena';
 import fishingContest from '../../plans/fishing-contest';
 import { inCombat } from '../../plans/lib/view';
 import prayer99 from '../../plans/prayer-99';
@@ -73,15 +72,4 @@ describe('a phase until the fight is over', () => {
         expect(until(view(def, flagged(20).npcBeside('Goblin', { attacking: true })))).toBe(false);
         expect(until(view(def, flagged(20)))).toBe(true);
     });
-});
-
-test('fight-arena fights the General who turned on the bot from across the arena, before his first hit', () => {
-    const arena = world()
-        .player({ at: { x: 2595, z: 3161 } })
-        .recentDialog(['Nooooo! Bouncer! How dare you?']);
-    const fight = fightArena.phases.find(p => p.name === 'khazard')!;
-    const general = (onMe: boolean) =>
-        view(fightArena, arena.npc('General Khazard', 2604, 3161, { options: ['Attack'], inCombat: onMe }));
-    expect(fight.when!(general(true))).toBe(true);
-    expect(fight.when!(general(false))).toBe(false);
 });

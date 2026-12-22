@@ -31,7 +31,7 @@ export function resumed(
     const w = items.reduce(
         (sum, [name, count], i) => sum.inv(name, count, { id: ids[name] ?? 10 + i }),
         world()
-            .player({ at, inCombat })
+            .player({ at, inCombat, ...(inCombat ? { lastDamageTick: world().build().tick } : {}) })
             .quests({ [quest]: 'started' })
             .equipment(...worn.map((name, i) => ({ name, id: 100 + i }))),
     );

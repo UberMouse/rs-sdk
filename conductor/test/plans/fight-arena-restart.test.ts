@@ -70,7 +70,7 @@ describe('fight-arena begun again', () => {
         const w = names.reduce(
             (sum, name, i) => sum.npc(name, name === inRing ? ARENA.x : 2608, name === inRing ? ARENA.z : 3159 + 3 * i),
             world()
-                .player({ at: ARENA, inCombat })
+                .player({ at: ARENA, inCombat, ...(inCombat ? { lastDamageTick: world().build().tick } : {}) })
                 .quests({ arena: 'started' })
                 .inv('Khazard cell keys', 1, { id: 76 })
                 .equipment(...worn.map((name, i) => ({ name, id: 100 + i }))),
