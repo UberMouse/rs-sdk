@@ -2,7 +2,7 @@
 //
 //   bun conductor/tools/supervise.ts <bot> --route <file|name> [--hang <seconds>] [-- <more run-task.ts arguments>]
 //
-// Starts the bot's lite client (tools/lib/client.ts, on the environment given: LITE_PUBLISH=tick-end) and
+// Starts the bot's lite client (tools/lib/client.ts, publishing at tick-end unless LITE_PUBLISH or bot.env says otherwise) and
 // `run-task.ts <bot> --route <r> --go-on`, and starts either again when it dies, or both when the client publishes no
 // state for `--hang` seconds (default 20) or loses the game. The route resumes at its first unmet leg, with the bank as
 // the last process saw it (lib/bank-record.ts). It ends when the route is complete or reaches its own `--until`.
@@ -27,7 +27,9 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { deathsPath, dropDeaths } from '../lib/deaths';
 import { FETCH_TIMEOUT_MS, loadBotEnvOrFail, REPO_ROOT, sleep } from '../lib/env';
+import { ROUTE_CODE_DIRS } from '../lib/route-failures';
 import { reloadFile, runsDir } from '../lib/run-cli';
 import { pidAlive, readCmdline } from '../lib/run-logs';
 import { type BotStatus, routeOutput, type Run, supervise } from '../lib/supervise';
@@ -41,6 +43,8 @@ const [bot, ...more] = positionals;
 const hang = Number(flags.hang ?? 20);
 if (!bot || !flags.route || !(hang > 0)) fail(usage, 2);
 if (more.includes('--takeover')) fail('supervise never takes a bot from another controller: leave out --takeover', 2);
+// Else the client publishes a tick before it has read it, and each walk stands still for its first tick: 8% of a run.
+process.env.LITE_PUBLISH ||= 'tick-end';
 const env = loadBotEnvOrFail(bot);
 const dir = runsDir(bot);
 mkdirSync(dir, { recursive: true });
@@ -80,7 +84,11 @@ async function status(): Promise<BotStatus | null> {
 
 function startRun(): Run {
     // a new process loads the code as it is now: a reload asked for before is done with this
-    rmSync(reloadFile(bot!), { force: true });
+    if (existsSync(reloadFile(bot!))) {
+        rmSync(reloadFile(bot!), { force: true });
+        // whoever asked for it has seen to the gear
+        dropDeaths(deathsPath(bot!));
+    }
     const args = ['conductor/run-task.ts', bot!, '--route', flags.route!, '--go-on', ...more];
     // a session of its own: a Ctrl-C at the supervisor reaches the route through `stop` alone
     const child: ChildProcess = spawn(process.execPath, args, {
@@ -113,11 +121,10 @@ function startRun(): Run {
     };
 }
 
-const CODE_DIRS = ['actions', 'core', 'lib', 'plans', 'routes', 'tasks'].map(d => join(REPO_ROOT, 'conductor', d));
 /** Whether a file under the folders a route loads was written after `at`. */
 const codeChanged = (at: number): boolean =>
     existsSync(reloadFile(bot!)) ||
-    CODE_DIRS.some(d =>
+    ROUTE_CODE_DIRS.some(d =>
         readdirSync(d, { recursive: true, encoding: 'utf8' }).some(f => {
             try {
                 return f.endsWith('.ts') && statSync(join(d, f)).mtimeMs > at;

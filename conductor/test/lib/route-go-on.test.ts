@@ -8,6 +8,7 @@ import {
     type FailureLedger,
     type Leg,
     type LegFailure,
+    type LegSpec,
     PROGRESS_CEILING,
     type PutOffLeg,
     type RouteDeps,
@@ -225,6 +226,75 @@ describe('runRoute with goOn', () => {
         const twice = await play([AGILITY, WOOD, THIEF], { tries: { agility: ['fails'], wood: ['fails'] }, end });
         expect(twice.ran).toEqual(['agility', 'wood']);
         expect(twice.result.stop).toMatchObject({ kind: 'put-off', code: 'died-twice' });
+    });
+
+    test('after a second death only the legs that need nothing lost are played, in the next process too', async () => {
+        const end = { code: 'died', epilogue: { ended: 'died', actions: [] } } as unknown as Partial<PlanResult>;
+        const SLAYER = leg('slayer', 'Slayer');
+        // no level or quest says whether these fight: their plans do
+        const SHOP: Leg = { name: 'shop', plan: 'shop', until: v => v.inv('Pot') > 0 };
+        const HUNT: Leg = { name: 'hunt', plan: 'hunt', until: v => v.inv('Bones') > 0 };
+        const MINE = leg('mine', 'Mining');
+        const book = { count: 0, legs: [] as string[], lost: [] as string[] };
+        const deaths = {
+            ...book,
+            died(name: string) {
+                this.count++;
+                this.legs.push(name);
+                this.lost = ['Rune scimitar', 'Rune pickaxe'];
+            },
+        };
+        const over = {
+            plan: (spec: LegSpec) =>
+                planOf(spec.plan!, {
+                    ...(spec.name === 'mine' && { kit: [{ item: /pickaxe$/i, label: 'a pickaxe' }] }),
+                    ...(spec.name === 'hunt' && { phases: [phase({ ...work, name: 'combat' }, {})] }),
+                }),
+            goOn: { deaths },
+        };
+        const legs = [AGILITY, WOOD, SLAYER, MINE, THIEF];
+        const tries: Record<string, Try[]> = { agility: ['fails'], wood: ['fails'] };
+        const first = await play(legs, { tries, end, over });
+        expect(first.ran).toEqual(['agility', 'wood', 'thief']);
+        expect(first.result.stop).toMatchObject({ kind: 'put-off', code: 'died-twice' });
+        expect(first.result.stop.reason).toContain('slayer (may be a fight');
+        expect(first.result.stop.reason).toContain('mine (item Rune pickaxe)');
+        const next = await play(legs, { over });
+        expect(next.ran).toEqual(['thief']);
+        expect(next.result.stop).toMatchObject({ kind: 'put-off', leg: 'agility', code: 'died-twice' });
+        // the pickaxe is back
+        const start = world()
+            .skill('Slayer', 1)
+            .skill('Mining', 1)
+            .skill('Thieving', 10)
+            .inv('Rune pickaxe', 1, { id: 1275 });
+        const plans = await play([HUNT, SHOP], { over });
+        expect(plans.ran[0]).toBe('shop');
+        expect(plans.ran).not.toContain('hunt');
+        expect(plans.result.stop.reason).toContain('hunt (may be a fight');
+        const again = await play([MINE, SLAYER], { over, start: start.build() });
+        expect(again.ran).toEqual(['mine']);
+    });
+
+    test('a death in a leg that was done all the same, or was stopped by a kill, is told to the book', async () => {
+        const end = { code: 'died', epilogue: { ended: 'died', actions: [] } } as unknown as Partial<PlanResult>;
+        const told: string[] = [];
+        const deaths = { count: 0, legs: [], lost: [], died: (name: string) => void told.push(name) };
+        const again = { ...AGILITY, restartsOnDeath: 1 };
+        const done = await play([again, WOOD], {
+            tries: { agility: ['fails', 'done'] },
+            end,
+            over: { goOn: { deaths } },
+        });
+        expect(done.result.stop.kind).toBe('complete');
+        expect(told).toEqual(['agility']);
+        let killed = false;
+        await play([AGILITY, WOOD], {
+            tries: { agility: ['fails'] },
+            end,
+            over: { goOn: { deaths }, killed: () => killed, epilogue: () => void (killed = true) },
+        });
+        expect(told).toEqual(['agility', 'agility']);
     });
 
     test('a death in the epilogue counts as one', async () => {

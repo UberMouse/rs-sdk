@@ -13,6 +13,9 @@ export const EAT_WAIT_TICKS = Math.ceil(5000 / TICK_MS);
  */
 export const EAT_ATTEMPT_TICKS = 3;
 
+/** Ticks after an eat is seen to have landed until the server takes the next one (EAT_ATTEMPT_TICKS). */
+export const EAT_DELAY_TICKS = 2;
+
 export type EatResult = { ok: true; hpGained: number } | Failure<'no-option' | 'send-failed' | 'timeout'>;
 
 const hpOf = (s: BotWorldState) => s.player?.hp ?? 0;

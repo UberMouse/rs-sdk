@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { FAILED_IN_A_ROW_CODE } from '../../lib/route';
+import { DIED_TWICE_CODE, FAILED_IN_A_ROW_CODE } from '../../lib/route';
 import {
     BACKOFF_MS,
     END_WAIT_MS,
@@ -220,15 +220,14 @@ describe('supervise', () => {
         expect(played.starts).toEqual([0, 1000]);
     });
 
-    test('two deaths, over two processes, wait for code changed after the second', async () => {
+    test('a route with nothing left to play after its deaths waits for code changed after it ended', async () => {
         const died: RunEnd = {
-            ...end('put-off'),
-            result: { status: 'failed', deaths: 1, stop: { kind: 'put-off', leg: 'leg', reason: 'x' } },
+            ...end('put-off', 1),
+            result: { status: 'failed', stop: { kind: 'put-off', leg: 'leg', reason: 'x', code: DIED_TWICE_CODE } },
         };
         const asked: number[] = [];
         const r = await run({
             runs: [
-                { ms: 1_000, end: died },
                 { ms: 1_000, end: died },
                 { ms: 0, end: end('complete') },
             ],
@@ -237,9 +236,9 @@ describe('supervise', () => {
                 return now >= 3_600_000;
             },
         });
-        expect(r.starts[2]).toBe(3_600_000);
-        // a change made while the second run ran says nothing
-        expect(asked.at(-1)).toBeGreaterThan(r.starts[1]!);
+        expect(r.starts[1]).toBe(3_600_000);
+        // a change made while it ran says nothing
+        expect(asked.at(-1)).toBeGreaterThan(r.starts[0]!);
     });
 
     test('a route that ends by itself as its client leaves keeps its RESULT', async () => {

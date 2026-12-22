@@ -86,6 +86,11 @@ export function codeHash(dirs: readonly string[]): string {
     return hash.digest('hex').slice(0, 16);
 }
 
+/** The folders a route's process loads its code from. */
+export const ROUTE_CODE_DIRS: readonly string[] = ['actions', 'core', 'lib', 'plans', 'routes', 'tasks'].map(d =>
+    join(REPO_ROOT, 'conductor', d),
+);
+
 let shared: string | undefined;
 /**
  * The shared code's hash, taken once a process. A route asks for it as it starts: a failure hours later is that code's,

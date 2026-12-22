@@ -89,6 +89,7 @@ import { BASE_TICK_MS, startTickRate, tickRateFields, type TickRateSource } from
 import { appendRunLine, describeCommand } from './lib/journal';
 import { processAwakeClock } from './lib/awake-clock';
 import { bankRecordPath, recordBank } from './lib/bank-record';
+import { deathBook, deathsPath, dropDeaths } from './lib/deaths';
 import { clock } from './lib/run-watchdog';
 import { exposedBy } from './lib/exposure';
 import { legMayLogOut, routeEndLeaves, settleCut, signalEpilogue } from './lib/leaving';
@@ -114,7 +115,14 @@ import {
 import { shortNeeds } from './lib/plan/kit';
 import { attackers } from './lib/interrupts';
 import { bankOpenStopped, newAccountBank, openRouteBank, type RouteBankOpen } from './lib/route-bank';
-import { legFingerprint, routeFailureLedger, routeFailuresPath, sharedCode } from './lib/route-failures';
+import {
+    codeHash,
+    legFingerprint,
+    ROUTE_CODE_DIRS,
+    routeFailureLedger,
+    routeFailuresPath,
+    sharedCode,
+} from './lib/route-failures';
 import { routeStatusPath, writeRouteStatus } from './lib/route-status';
 import { sampleStateAge } from './lib/shadow';
 import { takeBeforeSave } from './tools/lib/leg-saves';
@@ -759,6 +767,8 @@ function routeSignal(sdk: BotSDK, signal: 'SIGTERM' | 'SIGHUP', finish: () => vo
 
 /** The bank as the last process left it, where it still holds (lib/bank-record.ts). */
 let keptBank: ReadonlyMap<string, number> | null = null;
+/** The bank of some process before, which may have changed since (BankRecorder.old). */
+let oldBank: ReadonlyMap<string, number> | null = null;
 
 /** Ticks after a death before the next leg of a `--go-on` route starts. */
 const RESPAWN_SETTLE_TICKS = 20;
@@ -772,6 +782,7 @@ const run = await runScript(
         startTick = sdk.getState()?.tick ?? null;
         const recorder = recordBank(sdk, { path: bankRecordPath(botName), server: env.server ?? '', warn });
         keptBank = recorder.kept;
+        oldBank = recorder.old;
         // every end but SIGKILL, the signal paths' included
         process.on('exit', () => recorder.save(resultLine.printed?.status === 'failed'));
         try {
@@ -925,7 +936,11 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
     const fingerprintOf = (spec: LegSpec) => legFingerprint(spec, r.plans.get(spec)?.source);
     // a leg refused repeat-failure is refused before the bank open too: nothing runs (the route's end still sees to the bot)
     // a reload asked for before this process loaded the code is answered by its start
-    if (args.goOn) rmSync(reloadFile(botName), { force: true });
+    if (args.goOn && existsSync(reloadFile(botName))) {
+        rmSync(reloadFile(botName), { force: true });
+        dropDeaths(deathsPath(botName));
+    }
+    const deaths = args.goOn && deathBook(sdk, { path: deathsPath(botName), code: codeHash(ROUTE_CODE_DIRS), warn });
     if (!args.retry && !args.goOn) {
         const block = repeatFailureBlock(r.def, routeView(first, null), {
             ...(args.from !== undefined && { from: args.from }),
@@ -1060,6 +1075,7 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
             },
             bank,
             ...(bankUnread !== undefined && { bankUnread }),
+            ...(oldBank && { oldBank }),
             openBank: routeStops => openBankOnce(sdk, rate, safe, routeStops),
             runLeg: legRun,
             runPrep: legRun,
@@ -1084,6 +1100,7 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
             ...(args.shadow && { shadow: true }),
             ...(args.goOn && {
                 goOn: {
+                    ...(deaths && { deaths }),
                     source: spec => r.plans.get(spec)?.source,
                     onPutOff: leg => print(`PUT-OFF ${JSON.stringify(leg)}`),
                     reload: specs => reloadAsked(botName) ?? changedPlan(specs, r.plans),

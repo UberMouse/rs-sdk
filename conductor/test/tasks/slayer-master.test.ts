@@ -101,6 +101,21 @@ describe('slayer-master: assign', () => {
         expect(r.steps).toEqual(['talk']);
     });
 
+    test('ends as his chat closes, with no wait for it to open again', async () => {
+        const s = script(REPEAT, talkOpens);
+        let lastClick = 0;
+        const r = await simulate(slayerMaster, {
+            params: {},
+            timeline: dungeon.series(200),
+            react: (a, now) => {
+                if (a.type === 'clickDialogOption') lastClick = now.tick;
+                return s.react(a, now);
+            },
+        });
+        expect(r.result.code).toBe('assigned');
+        expect(r.driver.state().tick - lastClick).toBeLessThanOrEqual(2);
+    });
+
     test('the first visit ever goes through the introduction to the first task and its gem', async () => {
         const { r } = await run(FIRST);
         expect(r.result.status).toBe('done');

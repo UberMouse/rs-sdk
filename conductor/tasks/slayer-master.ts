@@ -142,7 +142,9 @@ type Answer = { ok: true } | { ok: false; message: string };
 function* answer(ctx: Ctx, prefer: readonly RegExp[]): Op<Answer> {
     const progress: TalkProgress = { answered: 0 };
     for (let pass = 0; ; pass++) {
-        const r = yield* converse(ctx, [], progress);
+        // the gem's chat is not a master's
+        const npc = ctx.params.mode === 'assign' ? ctx.params.master : undefined;
+        const r = yield* converse(ctx, [], progress, undefined, npc);
         note(ctx);
         if (r.ok) return { ok: true };
         // `unexpected-choice` is the stop at a choice page: the dialog is still open on it.

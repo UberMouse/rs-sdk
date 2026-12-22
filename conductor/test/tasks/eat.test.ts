@@ -29,6 +29,23 @@ describe('eat', () => {
         expect(r.sends).toEqual([EAT, EAT]);
     });
 
+    test('the next bite waits out the food delay, inside which the server drops an eat', async () => {
+        let ready = 0;
+        const r = await simulate(eat, {
+            params: { food: 'Swordfish' },
+            timeline: hurt(50).series(1),
+            react: (a, s) => {
+                // consume.rs2: dropped while `%eat_delay >= map_clock`; a send lands in the tick after
+                if (s.tick + 1 < ready) return undefined;
+                ready = s.tick + 4;
+                return heals(a, s);
+            },
+        });
+        expect(r.result.reason).toBe('enough: hp 92');
+        expect(r.sends).toEqual([EAT, EAT, EAT]);
+        expect(r.driver.ticksElapsed).toBeLessThan(10);
+    });
+
     test('eats nothing at or above `to`', async () => {
         const r = await run(hurt(90).series(1), { food: 'Swordfish', to: 0.9 });
         expect(r.result.status).toBe('done');

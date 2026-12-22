@@ -2,7 +2,7 @@
 // can reach closes the chat and opens it again (if_close, p_stopaction, a main interface, a queue or a timer), so the
 // engine closes it only when the script ends. `converse` need not wait for those to reopen (actions/talk.ts). An NPC
 // not listed gets the wait, so leaving one out costs ticks and nothing else; test/lib/dialog-closes.test.ts checks
-// every name against server/content.
+// every name against server/content. The Slayer masters' shop does close the chat, as the last thing their script does.
 export const CLOSES_FOR_GOOD: ReadonlySet<string> = new Set([
     'Aggie',
     'Askeladden',
@@ -14,6 +14,7 @@ export const CLOSES_FOR_GOOD: ReadonlySet<string> = new Set([
     'Burntmeat',
     'Captain Siad',
     'Cave monk',
+    'Chaeldar',
     'Chemist',
     'Clerk',
     'Clivet',
@@ -21,6 +22,7 @@ export const CLOSES_FOR_GOOD: ReadonlySet<string> = new Set([
     'Customs officer',
     'DeVinci',
     'Dr Harlow',
+    'Duradel',
     'Duke Horacio',
     'Eohric',
     'Guardian of Armadyl',
@@ -36,6 +38,7 @@ export const CLOSES_FOR_GOOD: ReadonlySet<string> = new Set([
     'Klarense',
     'Lalli',
     'Leela',
+    'Mazchna',
     'Mercenary Captain',
     'Merlin',
     'Milli Rehnison',
@@ -59,5 +62,7 @@ export const CLOSES_FOR_GOOD: ReadonlySet<string> = new Set([
     'The Fisher King',
     'Thorvald the Warrior',
     'Thurgo',
+    'Turael',
+    'Vannaka',
     'Warrior',
 ]);

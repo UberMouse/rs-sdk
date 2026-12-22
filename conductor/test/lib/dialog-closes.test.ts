@@ -65,7 +65,9 @@ function closers(display: string): string[] {
             }
         }
     }
-    return todo.filter(key => CLOSERS.test(blocks.get(key)!.body));
+    // A script whose last act is to open a shop has nothing left to say.
+    const shopEnds = todo.every(key => !/~openshop_activenpc;\s*\S/.test(blocks.get(key)!.body));
+    return todo.filter(key => CLOSERS.test(blocks.get(key)!.body) && !(shopEnds && key === 'proc,openshop_activenpc'));
 }
 
 describe('NPCs whose chat closes for good', () => {
