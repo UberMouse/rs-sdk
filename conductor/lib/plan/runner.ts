@@ -184,7 +184,10 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
             if (hurt) return finish(run, hurt);
 
             // Settled before any rail judges the run: every selection reads a world that stopped changing.
-            const after = await settlePhase(run, phase, stateOrNull(run), walking);
+            const after = await settlePhase(run, phase, stateOrNull(run), {
+                walking,
+                ownEnd: result.status === 'done' && !cut,
+            });
             const nowhere = observes
                 ? rails.looked(phase.name, journalMoved)
                 : rails.acted({

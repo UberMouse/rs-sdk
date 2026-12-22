@@ -290,7 +290,8 @@ export interface PlanDef {
      * two states in a row have the same idleSignature before it selects again: a task can end before the move or
      * pickup it caused is published. The first read is compared with the run's end state, so a boundary costs 1 to
      * PHASE_SETTLE_READS (5) ticks. HP is not part of the comparison, so a fight that changes only HP settles at
-     * once. Default true. A phase's own `settle` overrides it after that phase's runs.
+     * once. Default: true, except after a run that ended done by itself in a task whose end state is already settled
+     * under tick-end publishing (ENDS_SETTLED in lib/plan/settle.ts). A phase's own `settle` overrides it after that phase's runs.
      */
     settle?: boolean;
     /**

@@ -1866,9 +1866,9 @@ describe('phase runs', () => {
 async function settling(
     def: PlanDef,
     ticks: (BotWorldState | Error)[],
-    opts: { nextTick?: boolean; stops?: StopCondition[] } = {},
+    opts: { nextTick?: boolean; stops?: StopCondition[]; tickEnd?: true } = {},
 ) {
-    let cur = BASE.build();
+    let cur: BotWorldState = { ...BASE.build(), ...(opts.tickEnd && { tickEnd: true }) };
     const queue = [...ticks];
     const events: Record<string, unknown>[] = [];
     let reads = 0;
@@ -1914,6 +1914,14 @@ const goPhase = (opts: PhaseOptions = {}) =>
 /** A one-phase plan whose phase is done at once and changes nothing. */
 const stay = (until: Predicate) =>
     definePlan({ name: 'test-plan', phases: [phase(scripted('stay', [{ done: 'stayed' }]), {})], until });
+
+/** The plan's settle reads after one run of a task called `name`, before the end-of-plan settle. */
+const settleReads = async (name: string, o: { tickEnd?: true; phase?: PhaseOptions; end?: object } = {}) => {
+    const run = phase(scripted(name, [(o.end ?? { done: 'x' }) as { done: string }]), {}, o.phase ?? {});
+    const def = definePlan({ name: 'test-plan', phases: [run], until: v => v.runs(run.name) >= 1 });
+    const r = await settling(def, [], { ...(o.tickEnd && { tickEnd: true }) });
+    return r.reads - (r.result.status === 'done' ? PLAN_SETTLE_TICKS : 0);
+};
 
 describe('the settle after a phase run', () => {
     test('the next selection sees the state published after the run: a phase gated on it is chosen', async () => {
@@ -1988,6 +1996,19 @@ describe('the settle after a phase run', () => {
             [eastBy(1)],
         );
         expect(own.selected).toEqual(['go', 'there']);
+    });
+
+    test('under tick-end publishing only a run that ends by itself in a task known to end settled skips it', async () => {
+        expect(await settleReads('bank', { tickEnd: true })).toBe(0);
+        expect(await settleReads('bank')).toBe(1);
+        for (const name of ['interact', 'talk', 'travel', 'wait', 'combat'])
+            expect(await settleReads(name, { tickEnd: true }), name).toBe(1);
+        expect(await settleReads('bank', { tickEnd: true, phase: { settle: true } })).toBe(1);
+        expect(await settleReads('bank', { tickEnd: true, phase: { onFail: 'continue' }, end: { fail: 'x' } })).toBe(1);
+        // Cut short by its own `until` (met from the second look on): whatever it was doing has not landed.
+        let looks = 0;
+        expect(await settleReads('bank', { tickEnd: true, phase: { until: () => looks++ > 0 }, end: {} })).toBe(1);
+        expect(looks).toBeGreaterThan(1);
     });
 
     test('a nextTick that throws ends the settle with the last state read, and the plan goes on', async () => {

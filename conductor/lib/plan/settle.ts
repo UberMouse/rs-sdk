@@ -18,6 +18,35 @@ export const PHASE_SETTLE_READS = 5;
  */
 export const idleSignature = (s: BotWorldState) => progressSignature(s, { hp: false });
 
+/**
+ * Tasks that end on an effect they saw (an item, XP, a spell) with the bot standing, so under tick-end publishing the end
+ * state is already the settled one. Each has over 30 such ends in the recordings, none with its next phase changed by
+ * the settle.
+ * interact, talk, travel, wait and combat did (a ladder's move, a dialog that opens a tick later), and stay out.
+ */
+const ENDS_SETTLED = new Set([
+    'bank',
+    'fletching',
+    'herblore',
+    'items',
+    'journal',
+    'kebabs',
+    'mining',
+    'pick',
+    'pickup',
+    'prayer',
+    'shop',
+    'slayer-master',
+    'smithing',
+    'spell-items',
+    'spinning',
+    'woodcutting',
+]);
+
+/** Whether the end state of a phase run needs no settle. `ownEnd`: done by itself, not cut short by an `until` or a stop. */
+export const endsSettled = (p: Phase, after: BotWorldState | null, ownEnd: boolean) =>
+    ownEnd && after?.tickEnd === true && ENDS_SETTLED.has(p.task.name);
+
 const COINS_ID = 995;
 
 /**
@@ -87,11 +116,11 @@ export async function settlePhase(
     run: PlanRun,
     p: Phase,
     after: BotWorldState | null,
-    walking: boolean,
+    { walking, ownEnd }: { walking: boolean; ownEnd: boolean },
 ): Promise<BotWorldState | null> {
     const { opts } = run;
     const signature = walking ? (s: BotWorldState) => progressSignature(s, { hp: false, pos: false }) : idleSignature;
-    if (!opts.nextTick || !(p.settle ?? run.def.settle ?? true)) return after;
+    if (!opts.nextTick || !(p.settle ?? run.def.settle ?? !endsSettled(p, after, ownEnd))) return after;
     let prev = after;
     let reads = 0;
     while (reads < PHASE_SETTLE_READS) {

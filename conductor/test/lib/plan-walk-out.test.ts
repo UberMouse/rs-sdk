@@ -272,7 +272,7 @@ async function reads(walking: boolean) {
         lastPlanTick: null,
     } as unknown as PlanRun;
     const bank = phase(bankTask, {}, { name: 'bank' });
-    await settlePhase(run, bank, world().player({ at: HERE }).build(), walking);
+    await settlePhase(run, bank, world().player({ at: HERE }).build(), { walking, ownEnd: true });
     return taken;
 }
 
