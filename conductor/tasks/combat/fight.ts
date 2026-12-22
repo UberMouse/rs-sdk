@@ -35,6 +35,8 @@ import {
     SLAYER_TASK_COMPLETE,
     STALL_MARK_STALE_TICKS,
     STALL_TICKS,
+    kindOf,
+    sameNpc,
 } from './params';
 import { ammoLeft, dropDue, observed, observeGround, stillListed, waitsForDrops, wantedGroundItems } from './loot';
 import {
@@ -127,7 +129,7 @@ export function settleKill(ctx: Ctx, state: BotWorldState = ctx.state(), atEnd =
 }
 
 /** The NPC is of the kind `target` names (an attacker of another kind that the bot fought back is no kill of it). */
-const isTarget = (ctx: Ctx, e: { name: string }) => exactName(ctx.params.target).test(e.name);
+const isTarget = (ctx: Ctx, e: { name: string }) => kindOf(e.name) === kindOf(ctx.params.target);
 
 /** Kills of `target` so far, counting the one just ended that no step has settled yet. A pure read. */
 export function killsSoFar(ctx: Ctx, state: BotWorldState): number {
@@ -203,7 +205,7 @@ export function* waitForKill(ctx: Ctx): Op<Outcome> {
     settleKill(ctx, w.state);
     // The kill reaches the bot a tick or so before its drop: the NPC is listed at 0 HP and leaves the list as the drop
     // spawns. Wait for that, or the next step starts a walk to another target and leaves the drop behind.
-    const dying = ended && w.state.nearbyNpcs.find(n => n.index === ended.index && n.name === ended.name);
+    const dying = ended && w.state.nearbyNpcs.find(n => sameNpc(n, ended));
     if (dying && npcDead(dying) && !fighting(w.state) && waitsForDrops(ctx.params)) {
         const gone = yield* wait('drop after the kill', s => !stillListed(observed(ctx, s), ended), DROP_LAG_TICKS);
         observeGround(ctx, gone.state);

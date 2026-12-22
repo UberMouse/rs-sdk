@@ -108,6 +108,17 @@ Smelt a gold bar with a mould at a furnace. Gems can be added for bonus stats.
 - **Glass-blowing pipe:** Entrana
 - **Entrana orb loop (plan `conductor/plans/entrana-glass.ts`; `crafting` with `method: glass`):** pipe from the ground spawn at (2822,3355), eight seaweed spawns at (2804-2810, 3380-3388), range (2822,3351), sand pit (2816,3341), furnace (2833,3351), orbs blown on the walk back and dropped. Two more seaweed spawns, (2803,3382) and (2804,3385), cannot be reached. Seaweed on a range always gives soda ash (no Cooking XP). Sand and glass take one use a tick when sent without waiting; seaweed about 3 ticks each. A dark bear (level 19, spawn (2809,3376)) attacks at the seaweed. The Port Sarim monk refuses axes, staves, weapons and armour (`learnings/ships.md`). [v 2026-12-22 conductor4w2 local, 200 ms ticks]
 
+## Flamtaer temple (Shades of Mort'ton)
+
+- Repairing the temple at (3506, 3316) from Crafting 20, with the Flamtaer hammer (13,000 coins, counts as 40 levels for
+  the success roll and the amount): one swing in 4 ticks, repeating by itself until a level-up. Measured at 82-85: 82,600
+  XP in 911 ticks with 52 ticks of the probe's own waits, about 96 a tick, HP untouched at combat 88.
+  [v 2026-12-23 conductor4w8 local] By the script's formula about 81 a tick at 68 and 112 at 99
+  (`minigames/game_mortton/scripts/flamtaer_temple.rs2`).
+- A set (1 Plank, 1 Limestone brick, 5 Swamp paste) is 800 units, about 10,000 XP. The pool holds 15,000 and is the
+  player's own; the walls are shared. Finished walls pay the same (Reinforce).
+- Task `temple`, plan `conductor/plans/mortton-temple.ts`; the quest: [shades-of-mortton.md](../quests/shades-of-mortton.md).
+
 ## Bowstrings
 
 Spin flax on a spinning wheel (a ground-level wheel at (3081, 3430) in Barbarian Village is unverified) to create bowstrings (level 10, 15 XP each; wool to ball of wool needs no level, 2.5 XP). Useful for Fletching.

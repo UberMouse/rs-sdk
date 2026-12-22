@@ -17,6 +17,7 @@ import { log, type Op } from '../core/op';
 import { stacks } from '../lib/packs';
 import { refuseOverdraw } from '../lib/preflight';
 import { isInWilderness } from '../lib/wilderness';
+import { matcher, patternParam } from '../lib/spot';
 import { failStreak } from '../lib/streak';
 import { defineTask, type TaskContext } from '../lib/task';
 import { countItems, exactName, INVENTORY_SLOTS, TICK_MS } from '../lib/util';
@@ -78,6 +79,9 @@ const Params = z.object({
         .describe(
             'The shopkeeper to trade with, by exact name (whole name, case-insensitive, not a regex): "Shop keeper", "Bob".',
         ),
+    trade: patternParam(
+        'The option that opens the shop, for a keeper of two: `^Trade-Builders-Store$`. Default the first Trade option.',
+    ).optional(),
     at: z
         .object({
             x: z.number().describe('World tile x (east-west) of the shop.'),
@@ -154,6 +158,7 @@ const Params = z.object({
 });
 
 type ShopParams = z.infer<typeof Params>;
+const tradeOption = (ctx: Ctx) => (ctx.params.trade === undefined ? undefined : matcher(ctx.params.trade));
 /**
  * The baseline of the trades under way: the first one's index, the coins the inventory held before their first
  * send, and each one's item count then, in trade order (one trade, or the purchases sent together).
@@ -414,7 +419,11 @@ function* performPurchases(ctx: Ctx, trades: BuyTrade[]): Op<Ending | null> {
     const orders = wanted.filter(o => o.amount > 0);
     const last = over < 0 && index + trades.length === tradesOf(ctx.params).length;
     const before = countItems(state, COINS);
-    const results = yield* buyAll(ctx, orders, last ? { close: { target: exactName(ctx.params.npc) } } : {});
+    const results = yield* buyAll(
+        ctx,
+        orders,
+        last ? { close: { target: exactName(ctx.params.npc), trade: tradeOption(ctx) } } : {},
+    );
     const coins = countItems(ctx.state(), COINS);
     let failed: Ending | null = null;
     for (const [n, t] of ordered.entries()) {
@@ -600,7 +609,12 @@ export default defineTask({
             when: ctx => !!nextTrade(ctx),
             *run(ctx) {
                 const stepStart = ctx.state().tick;
-                const trip = yield* withShop(ctx, exactName(ctx.params.npc), performRemaining(ctx, stepStart));
+                const trip = yield* withShop(
+                    ctx,
+                    exactName(ctx.params.npc),
+                    performRemaining(ctx, stepStart),
+                    tradeOption(ctx),
+                );
                 if (!trip.ok) {
                     yield* log(`open shop failed (${trip.reason}): ${trip.message}`);
                     if (!trip.closed.ok) yield* log(`a shop may be left open after it: ${trip.closed.message}`);

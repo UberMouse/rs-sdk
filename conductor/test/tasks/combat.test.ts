@@ -3980,3 +3980,19 @@ describe('combat: the special attack', () => {
         expect(await specials(false)).toBe(0);
     });
 });
+
+const shade = (w: World, name: string) => w.npc(name, COOP.x + 1, COOP.z, { index: CHICKEN, options: ['Attack'] });
+
+describe('combat: an NPC that changes name in the fight', () => {
+    test('a Loar Shadow risen as a Loar Shade is one target and one kill', async () => {
+        const r = await simulate(combat, {
+            params: { ...PARAMS, target: 'Loar Shadow', kills: 1 },
+            timeline: base.series(30, (w, i) => {
+                if (i >= 10) return w.fighting(false).skill('Attack', 1, 25);
+                return shade(i >= 2 ? w.fighting(CHICKEN) : w, i >= 4 ? 'Loar Shade' : 'Loar Shadow');
+            }),
+        });
+        expect(r.result.reason).toBe('kills-reached: 1 kills of Loar Shadow');
+        expect(r.sends.filter(s => s.startsWith('Attack'))).toEqual(['Attack Loar Shadow']);
+    });
+});

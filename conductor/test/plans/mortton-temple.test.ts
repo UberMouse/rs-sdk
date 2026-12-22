@@ -1,0 +1,220 @@
+// The mortton-temple plan picks its step by the journal's stage and what is held, so a restart or a death goes on.
+import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { QuestFacts } from '../../../wiki/world/quest-facts/types';
+import type { PlanView } from '../../lib/plan';
+import { MAX_XP } from '../../lib/xp';
+import plan, { MORTTON_COINS, setsLeft, TRIP_SETS, tripSets, XP_PER_SET } from '../../plans/mortton-temple';
+
+const FACTS = JSON.parse(
+    readFileSync(join(import.meta.dir, '../../../wiki/quest-facts/mortton.json'), 'utf8'),
+) as QuestFacts;
+const textAt = (stage: string) =>
+    FACTS.journal!.pages.find(p => p.stages.includes(FACTS.stages[stage]!))!.lines.join(' ');
+
+const HERB = 'Unidentified herb';
+const IDS: Record<string, number> = { [HERB]: 1534, 'Unidentified tarromin': 203, Tarromin: 253 };
+interface Setup {
+    stage?: string;
+    done?: boolean;
+    pack?: Record<string, number>;
+    bank?: Record<string, number>;
+    at?: readonly [number, number];
+    npcs?: string[];
+    locs?: { name: string; id?: number; options?: string[]; x?: number; z?: number }[];
+    counts?: Record<string, number>;
+    runs?: Record<string, number>;
+    last?: { phase: string; status: string };
+    xp?: number;
+}
+const TOWN = [3490, 3290] as const;
+const matches = (n: string | RegExp, k: string) =>
+    typeof n === 'string' ? k.toLowerCase() === n.toLowerCase() : n.test(k);
+const view = (s: Setup = {}): PlanView => {
+    const { stage = 'mortton_read_diary', done = false, pack = {}, bank, at = TOWN, npcs = [], locs = [] } = s;
+    const count = (n: string | RegExp) => Object.entries(pack).reduce((a, [k, c]) => a + (matches(n, k) ? c : 0), 0);
+    const xp = s.xp ?? 115_881;
+    return {
+        inv: count,
+        held: count,
+        worn: () => 0,
+        bank: bank ? (n: string) => bank[n] ?? 0 : () => undefined,
+        coins: pack.Coins ?? 0,
+        quest: () => (done ? 'done' : 'started'),
+        questStarted: () => !done,
+        questDone: () => done,
+        journalText: () => textAt(stage),
+        journalAge: () => 0,
+        level: () => (xp >= MAX_XP ? 99 : 68),
+        count: (n: string) => s.counts?.[n] ?? 0,
+        runs: (n: string) => s.runs?.[n] ?? 0,
+        last: s.last,
+        lastDone: (...n: string[]) => s.last?.status === 'done' && n.includes(s.last.phase),
+        lastFailed: (...n: string[]) => s.last?.status === 'failed' && n.includes(s.last.phase),
+        said: () => false,
+        within: (a: { x: number; z: number; radius: number }) =>
+            Math.max(Math.abs(at[0] - a.x), Math.abs(at[1] - a.z)) <= a.radius,
+        x: at[0],
+        z: at[1],
+        floor: 0,
+        free: 28 - Object.keys(pack).length,
+        state: {
+            tick: 1,
+            player: { worldX: at[0], worldZ: at[1], level: 0, combat: { inCombat: false, lastDamageTick: -1 } },
+            inventory: Object.entries(pack)
+                .filter(([, c]) => c > 0)
+                .map(([name, c], slot) => ({
+                    slot,
+                    id: IDS[name] ?? 1,
+                    name: name === 'Unidentified tarromin' ? HERB : name,
+                    count: c,
+                })),
+            equipment: [],
+            skills: [{ name: 'Crafting', level: 68, baseLevel: 68, experience: xp }],
+            dialog: { isOpen: false, options: [] },
+            recentDialogs: [],
+            gameMessages: [],
+            nearbyLocs: locs.map(l => ({
+                id: l.id ?? 1,
+                name: l.name,
+                x: l.x ?? at[0],
+                z: l.z ?? at[1],
+                distance: 1,
+                options: l.options ?? [],
+                optionsWithIndex: (l.options ?? []).map((text, i) => ({ text, opIndex: i + 1 })),
+            })),
+            nearbyNpcs: npcs.map(name => ({ name, x: at[0], z: at[1], distance: 1, options: [] })),
+            modalOpen: false,
+            interface: { isOpen: false, interfaceId: -1 },
+        },
+    } as unknown as PlanView;
+};
+const phaseOf = (name: string) => plan.phases.find(p => p.name === name)!;
+const next = (s: Setup) => plan.phases.find(p => p.when?.(view(s)) ?? true)?.name;
+const KIT = { Coins: MORTTON_COINS, Ashes: 2, Tinderbox: 1, 'Steel axe': 1 };
+const HAMMER = { Coins: 20_000, 'Flamtaer hammer': 1, Ashes: 1, Tinderbox: 1, Logs: 1 };
+const STAND = [3503, 3316] as const;
+
+describe('mortton-temple: the kit', () => {
+    test('is fetched from the bank when it did not come along, and not when it did', () => {
+        expect(next({ pack: { Coins: 100 } })).toBe('kit');
+        expect(next({ pack: KIT, at: [3440, 3400] })).toBe('to-mortton');
+        expect(next({ pack: KIT })).toBe('vial');
+    });
+    test('is not looked for in a bank seen to hold none of it', () => {
+        expect(next({ pack: { ...KIT, Coins: 5_000 }, bank: { Coins: 0, Ashes: 0 } })).toBe('vial');
+    });
+});
+
+describe('mortton-temple: the quest', () => {
+    test('makes the serum from the vial, the sink, the table and the Ashes', () => {
+        expect(next({ pack: { ...KIT, Vial: 1 } })).toBe('fill-vial');
+        expect(next({ pack: { ...KIT, 'Vial of water': 1 } })).toBe('table');
+        expect(next({ pack: { ...KIT, 'Vial of water': 1, 'Unidentified tarromin': 2 } })).toBe('brew');
+        expect(next({ pack: { ...KIT, 'Tarromin potion (unf)': 1, Tarromin: 1 } })).toBe('brew');
+    });
+    test('Razmire, the shades until five remains, and Razmire again', () => {
+        const serum = { ...KIT, 'Serum 207 (3)': 1 };
+        expect(next({ stage: 'mortton_made_serum', pack: serum })).toBe('razmire-job-serum');
+        expect(next({ stage: 'mortton_made_serum', pack: serum, npcs: ['Razmire Keelgan'] })).toBe('razmire-job');
+        expect(next({ stage: 'mortton_kill_shades', pack: serum })).toBe('look-for-shades');
+        const npcs = ['Loar Shade'];
+        expect(next({ stage: 'mortton_kill_shades', pack: serum, npcs })).toBe('shades');
+        expect(next({ stage: 'mortton_killed_3_shades', pack: { ...serum, 'Loar remains': 5 }, npcs })).toBe(
+            'shades-count',
+        );
+        expect(next({ stage: 'mortton_killed_5_shades', pack: { ...serum, 'Loar remains': 3 }, npcs })).toBe(
+            'shade-again',
+        );
+        expect(next({ stage: 'mortton_killed_5_shades', pack: { ...serum, 'Loar remains': 5 } })).toBe(
+            'razmire-remains-serum',
+        );
+    });
+    test('the hammer and the oil are bought while Razmire is well, then Ulsquire is asked', () => {
+        const s = { stage: 'mortton_shades_to_razmire', npcs: ['Razmire Keelgan'] };
+        const pack = { ...KIT, 'Serum 207 (1)': 1, 'Loar remains': 3 };
+        expect(next({ ...s, pack })).toBe('general-store');
+        expect(next({ ...s, pack: { ...pack, ...HAMMER } })).toBe('buy-oil');
+        expect(next({ ...s, npcs: [], pack: { ...pack, ...HAMMER, 'Olive oil(3)': 1 } })).toBe(
+            'ulsquire-remains-serum',
+        );
+    });
+    test('the rite, step by step, each from what is seen', () => {
+        const pack = { ...HAMMER, 'Olive oil(3)': 1, 'Serum 207 (3)': 1, 'Loar remains': 2 };
+        const run = { runs: { repair: 1 }, at: STAND };
+        const can = { ...run, stage: 'mortton_can_light_altar', pack };
+        expect(next({ ...can, locs: [{ name: 'Fire altar' }] })).toBe('light-altar');
+        expect(next({ ...can, locs: [{ name: 'Flaming Fire altar' }] })).toBe('dip-oil');
+        const oil = { ...HAMMER, 'Sacred oil(3)': 1, 'Serum 207(p) (3)': 1, 'Loar remains': 2 };
+        expect(next({ ...run, stage: 'mortton_created_sacred_oil', pack: oil })).toBe('pyre-logs');
+        const logs = { ...HAMMER, 'Sacred oil(1)': 1, 'Pyre logs': 1, 'Serum 207(p) (3)': 1, 'Loar remains': 2 };
+        expect(next({ ...run, stage: 'mortton_created_pyre_logs', pack: logs })).toBe('lay-logs');
+        const laid = { ...run, stage: 'mortton_logs_on_pyre', pack: { ...logs, 'Pyre logs': 0 } };
+        const pyre = { name: 'Funeral Pyre', x: 3504, z: 3275 };
+        expect(next({ ...laid, locs: [{ ...pyre, id: 4094 }] })).toBe('lay-remains');
+        expect(next({ ...laid, locs: [{ ...pyre, id: 4100, options: ['Light'] }] })).toBe('light-pyre');
+        expect(next({ ...run, stage: 'mortton_lit_pyre', pack: logs })).toBe('ulsquire-end-holy');
+    });
+    test('a new run finding the altar up swings before it lights it, for the sanctity a logout loses', () => {
+        const pack = { ...HAMMER, 'Olive oil(3)': 1, 'Serum 207 (3)': 1, 'Loar remains': 2 };
+        const s = { stage: 'mortton_can_light_altar', at: STAND, pack, locs: [{ name: 'Fire altar' }] };
+        expect(next(s)).toBe('sanctify');
+        expect(next({ ...s, runs: { repair: 1 }, last: { phase: 'light-altar', status: 'failed' } })).toBe('sanctify');
+    });
+    test('a wall that falls before the altar was used is repaired again', () => {
+        const pack = { ...HAMMER, 'Olive oil(3)': 1, 'Serum 207 (3)': 1, 'Loar remains': 2 };
+        const s = { stage: 'mortton_can_light_altar', at: STAND, pack, runs: { repair: 1 } };
+        expect(next({ ...s, locs: [{ name: 'Broken fire altar' }] })).toBe('repair');
+    });
+    test('a death that left nothing goes back for the kit', () => {
+        expect(next({ stage: 'mortton_rebuild_temple', pack: {}, at: [3222, 3218] })).toBe('kit');
+    });
+});
+
+describe('mortton-temple: the training', () => {
+    const after = { done: true, stage: 'mortton_quest_complete' };
+    const holy = { Coins: 15_000, 'Flamtaer hammer': 1, 'Serum 207(p) (2)': 1 };
+    const DRY = { stocked: 1, 'pool-empty': 1 };
+    test('drops what the quest left, naming only what is held', () => {
+        const s = { ...after, pack: { ...holy, 'Sacred oil(1)': 1, Vial: 1 } };
+        expect(next(s)).toBe('shed');
+        const params = phaseOf('shed').params as unknown as (v: PlanView) => { drop: { item: string }[] };
+        const names = params(view(s)).drop.map(d => new RegExp(d.item, 'i'));
+        expect(names).toHaveLength(2);
+        expect(names.some(n => n.test('Sacred oil(1)'))).toBe(true);
+    });
+    test('buys only when pool and pack are used up', () => {
+        expect(next({ ...after, pack: holy, counts: { stocked: 1 } })).toBe('repair');
+        expect(next({ ...after, pack: holy })).toBe('repair'); // a new run asks the walls first
+        const dry = { ...after, pack: holy, counts: DRY, at: STAND };
+        expect(next(dry)).toBe('to-razmire');
+        expect(next({ ...dry, at: [3488, 3296] })).toBe('razmire-cure-holy');
+        expect(next({ ...dry, at: [3488, 3296], npcs: ['Razmire Keelgan'] })).toBe('supplies');
+        const pack = { ...holy, Plank: 8, 'Limestone brick': 8, 'Swamp paste': 40 };
+        expect(next({ ...dry, pack })).toBe('repair');
+    });
+    test('an empty shelf is waited out and asked again', () => {
+        const dry = {
+            ...after,
+            pack: holy,
+            counts: DRY,
+            at: [3488, 3296] as const,
+            npcs: ['Razmire Keelgan'],
+        };
+        expect(next({ ...dry, last: { phase: 'supplies', status: 'done' } })).toBe('restock');
+        expect(next({ ...dry, last: { phase: 'restock', status: 'done' } })).toBe('supplies');
+    });
+    test('the trip is no bigger than what is left, the coins or the slots', () => {
+        const base = { ...after, pack: holy };
+        expect(tripSets(view(base))).toBe(TRIP_SETS);
+        expect(tripSets(view({ ...base, xp: MAX_XP - 2 * XP_PER_SET }))).toBe(2);
+        expect(tripSets(view({ ...base, pack: { ...holy, Coins: 900 } }))).toBe(3);
+        expect(setsLeft(view({ ...base, xp: MAX_XP }))).toBe(0);
+    });
+    test('is over at Crafting 99, however it was trained', () => {
+        expect(plan.until?.(view({ ...after, xp: MAX_XP }))).toBe(true);
+        expect(plan.until?.(view({ xp: MAX_XP }))).toBe(true);
+        expect(plan.until?.(view(after))).toBe(false);
+    });
+});

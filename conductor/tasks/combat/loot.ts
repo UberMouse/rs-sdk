@@ -14,6 +14,7 @@ import {
     LOOT_RADIUS,
     LOOT_SKIP_TICKS,
     type Site,
+    sameNpc,
 } from './params';
 import { fighting, inRange, npcDead, targetEnded } from './targets';
 
@@ -55,7 +56,7 @@ function currentSites(w: GroundWatch, state: BotWorldState): Site[] {
     if (!e) return sites;
     // Gone or at 0 HP: it died where it last stood, and its drop shows now.
     if (targetEnded(state, e)) return [...sites, { ...e, tick: state.tick }];
-    const npc = state.nearbyNpcs.find(n => n.index === e.index && n.name === e.name)!;
+    const npc = state.nearbyNpcs.find(n => sameNpc(n, e))!;
     return [...sites, { ...npcSpot(npc), tick: state.tick }];
 }
 
@@ -99,7 +100,7 @@ function addSite(w: GroundWatch, state: BotWorldState, site: Omit<Site, 'tick'>)
 export function observeGround(ctx: LootWatcher, state: BotWorldState) {
     const w = ctx.memory.ground;
     const e = w.engaged;
-    if (e && !state.nearbyNpcs.some(n => n.index === e.index && n.name === e.name && !npcDead(n))) {
+    if (e && !state.nearbyNpcs.some(n => sameNpc(n, e) && !npcDead(n))) {
         addSite(w, state, e);
         w.lastKill = { ...e, tick: state.tick };
         w.engaged = null;
@@ -107,7 +108,7 @@ export function observeGround(ctx: LootWatcher, state: BotWorldState) {
     // A fight that broke off with the NPC alive: its tile counts for the usual window, then no longer.
     if (w.engaged && !fighting(state)) {
         const eng = w.engaged;
-        const npc = state.nearbyNpcs.find(n => n.index === eng.index && n.name === eng.name);
+        const npc = state.nearbyNpcs.find(n => sameNpc(n, eng));
         if (npc) addSite(w, state, npcSpot(npc));
         w.engaged = null;
     }
@@ -226,7 +227,7 @@ export function killDropItems(ctx: Ctx, state: BotWorldState = ctx.state()) {
 
 /** The NPC is still in the list: its drop spawns the tick it leaves. */
 export const stillListed = (s: BotWorldState, e: { index: number; name: string }) =>
-    s.nearbyNpcs.some(n => n.index === e.index && n.name === e.name);
+    s.nearbyNpcs.some(n => sameNpc(n, e));
 
 /**
  * `takeDrop`: the last kill's drop is still to be taken: it lies there, or has yet to show (the NPC still listed,

@@ -48,6 +48,16 @@ export const FINISHERS: Record<string, { item: string; hp: number }> = {
 /** What the finisher scripts say on a use, at or above the finishing HP (gargoyle.rs2, rockslug.rs2). */
 export const FINISHER_MESSAGE = /isn't weak enough|cracks apart|shrivels up and dies/i;
 export const finisherFor = (target: string) => FINISHERS[target.trim().toLowerCase()];
+/**
+ * NPCs that change name when fought and back when they respawn, under the same index: the shades of Mort'ton walk as a
+ * Shadow and rise as a Shade (game_mortton shade scripts, `next_npc_type`).
+ */
+const RISEN = /^(loar|phrin|riyl|asyn|fiyr) shade$/i;
+/** The name of an NPC whatever form it has: a risen Loar Shade is a Loar Shadow. */
+export const kindOf = (name: string) => name.trim().replace(RISEN, '$1 Shadow').toLowerCase();
+/** The same NPC as noted before, in either form. */
+export const sameNpc = (n: { index: number; name: string }, e: { index: number; name: string }) =>
+    n.index === e.index && kindOf(n.name) === kindOf(e.name);
 const DEFAULT_EAT_BELOW = 0.6;
 /** How long one fight may last before it counts as stuck (a chicken dies in a handful of ticks). */
 export const FIGHT_TIMEOUT_MS = 90_000;

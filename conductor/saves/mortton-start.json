@@ -1,0 +1,214 @@
+{
+    "name": "mortton-start",
+    "purpose": "Shades of Mort'ton from serum-diary's end: the diary read, at its shelf; Crafting 68, Herblore 35; coins, Ashes, tinderbox, axe and fish banked",
+    "source": {
+        "kind": "generated",
+        "spec": {
+            "position": {
+                "x": 3481,
+                "z": 3278,
+                "level": 0
+            },
+            "skills": {
+                "Attack": 86,
+                "Strength": 85,
+                "Defence": 87,
+                "Hitpoints": 68,
+                "Ranged": 40,
+                "Prayer": 60,
+                "Herblore": 35,
+                "Agility": 99,
+                "Crafting": 68,
+                "Firemaking": 99,
+                "Woodcutting": 99,
+                "Fletching": 99,
+                "Fishing": 99,
+                "Cooking": 99
+            },
+            "inventory": [
+                {
+                    "id": 3395,
+                    "count": 1
+                },
+                {
+                    "id": 2963,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                }
+            ],
+            "equipment": [
+                {
+                    "id": 1305,
+                    "count": 1,
+                    "slot": 3
+                }
+            ],
+            "bank": [
+                {
+                    "id": 995,
+                    "count": 60000
+                },
+                {
+                    "id": 592,
+                    "count": 60
+                },
+                {
+                    "id": 590,
+                    "count": 1
+                },
+                {
+                    "id": 1353,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 60
+                }
+            ],
+            "coins": 100,
+            "varps": {
+                "107": 5,
+                "302": 61,
+                "307": 110,
+                "339": 5
+            }
+        }
+    },
+    "sha1": "9b345c60d888418fdd29defcdd0375017f962269",
+    "createdAt": "2026-12-22T18:05:52.261Z",
+    "saveVersion": 6,
+    "summary": {
+        "position": {
+            "x": 3481,
+            "z": 3278,
+            "level": 0
+        },
+        "levels": {
+            "Attack": 86,
+            "Defence": 87,
+            "Strength": 85,
+            "Hitpoints": 68,
+            "Ranged": 40,
+            "Prayer": 60,
+            "Cooking": 99,
+            "Woodcutting": 99,
+            "Fletching": 99,
+            "Fishing": 99,
+            "Firemaking": 99,
+            "Crafting": 68,
+            "Herblore": 35,
+            "Agility": 99
+        },
+        "inventory": [
+            {
+                "id": 995,
+                "name": "coins",
+                "count": 100
+            },
+            {
+                "id": 3395,
+                "name": "serum_book",
+                "count": 1
+            },
+            {
+                "id": 2963,
+                "name": "silver_sickle_blessed",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            }
+        ],
+        "worn": [
+            {
+                "id": 1305,
+                "name": "dragon_longsword",
+                "count": 1
+            }
+        ],
+        "bank": [
+            {
+                "id": 995,
+                "name": "coins",
+                "count": 60000
+            },
+            {
+                "id": 592,
+                "name": "ashes",
+                "count": 60
+            },
+            {
+                "id": 590,
+                "name": "tinderbox",
+                "count": 1
+            },
+            {
+                "id": 1353,
+                "name": "steel_axe",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 60
+            }
+        ],
+        "varps": {
+            "4": -1,
+            "9": -1,
+            "13": -1,
+            "16": -1,
+            "28": -1,
+            "41": -1,
+            "54": -1,
+            "55": -1,
+            "56": -1,
+            "64": -1,
+            "104": -1,
+            "107": 5,
+            "119": -1,
+            "120": -1,
+            "121": -1,
+            "123": -1,
+            "126": -1,
+            "163": -1,
+            "181": -1,
+            "205": -1,
+            "209": -1,
+            "217": -1,
+            "218": -1,
+            "257": -1,
+            "275": -1,
+            "276": -1,
+            "281": 1000,
+            "284": -1,
+            "302": 61,
+            "307": 110,
+            "339": 5
+        },
+        "ironman": null
+    }
+}

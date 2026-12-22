@@ -1133,3 +1133,26 @@ describe('shop: purchases sent together, cut off', () => {
         expect(r.result.inventoryDelta).toEqual({ Hammer: 5, Shrimps: -1, Coins: -10 });
     });
 });
+
+describe('shop: a keeper of two shops', () => {
+    test('`trade` picks the option, and without it the first Trade one is taken', async () => {
+        const two = world()
+            .player({ at: KEEPER })
+            .npc('Razmire Keelgan', KEEPER.x, KEEPER.z + 1, {
+                index: 4,
+                options: ['Talk-to', 'Trade-General-Store', 'Trade-Builders-Store'],
+            })
+            .inv('Coins', 100);
+        const opened = async (trade?: string) => {
+            const r = await simulate(shop, {
+                params: { npc: 'Razmire Keelgan', buy: [{ item: 'Hammer', count: 1 }], ...(trade && { trade }) },
+                timeline: two.series(1),
+                react,
+            });
+            const first = r.commands.find(c => c.type === 'send' && c.action.type === 'interactNpc');
+            return first?.type === 'send' && first.action.type === 'interactNpc' ? first.action.optionIndex : undefined;
+        };
+        expect(await opened('^Trade-Builders-Store$')).toBe(3);
+        expect(await opened()).toBe(2);
+    });
+});

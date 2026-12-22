@@ -5,9 +5,16 @@ import { outsideSighting, type Sighting, WILDERNESS_MARGIN } from '../../lib/are
 import { inArea } from '../../lib/area';
 import { ATTACKER_REACH, attackers, facingPlayer, PLAYER_TARGET_OFFSET, recentlyHit } from '../../lib/interrupts';
 import { squareReachesWilderness } from '../../lib/wilderness';
-import { exactName } from '../../lib/util';
 import { foodInInventory } from '../../lib/eat-step';
-import { type CombatParams, type Ctx, FINISH_COOLDOWN_TICKS, finisherFor, NO_FOOD_MAX_NPC_LEVEL } from './params';
+import {
+    type CombatParams,
+    type Ctx,
+    FINISH_COOLDOWN_TICKS,
+    finisherFor,
+    NO_FOOD_MAX_NPC_LEVEL,
+    kindOf,
+    sameNpc,
+} from './params';
 
 /**
  * The bot has a target and is fighting it. `combat.inCombat` alone stays true for about 20 ticks after the
@@ -50,7 +57,7 @@ const uncappedLimit = (s: BotWorldState, p: CombatParams) => (s.player?.combatLe
 export const cappedWithoutFood = (s: BotWorldState, p: CombatParams) =>
     !sustained(s, p) && uncappedLimit(s, p) > NO_FOOD_MAX_NPC_LEVEL;
 
-export const matches = (npc: NearbyNpc, p: CombatParams) => exactName(p.target).test(npc.name);
+export const matches = (npc: NearbyNpc, p: CombatParams) => kindOf(npc.name) === kindOf(p.target);
 
 /** The NPC's combat level passes the `level` / `minLevel` / `maxLevel` filter. */
 export const levelWanted = (npc: NearbyNpc, p: CombatParams) =>
@@ -82,7 +89,7 @@ export const npcDead = (n: NearbyNpc) => n.hp === 0 || n.healthPercent === 0;
 
 /** The engaged NPC is gone from view, or still listed at 0 HP. */
 export const targetEnded = (state: BotWorldState, e: { index: number; name: string }) => {
-    const npc = state.nearbyNpcs.find(n => n.index === e.index && n.name === e.name);
+    const npc = state.nearbyNpcs.find(n => sameNpc(n, e));
     return !npc || npcDead(npc);
 };
 

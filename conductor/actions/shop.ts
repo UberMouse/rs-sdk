@@ -84,8 +84,13 @@ function findShopkeeper(s: BotWorldState, target: NearbyNpc | string | RegExp | 
  * Among several NPCs of that name the reachable one offering Trade is used, nearest first; only when
  * none offers it is the nearest named one returned, and the open fails `no-trade-option`.
  * Any open shop counts as open, so a caller that must trade with a particular one checks `shop.title`.
+ * `trade` picks the option for a keeper of two shops (Razmire's Trade-Builders-Store); default the first Trade option.
  */
-export function* openShop(ctx: ActionContext, target?: NearbyNpc | string | RegExp): Op<OpenShopResult> {
+export function* openShop(
+    ctx: ActionContext,
+    target?: NearbyNpc | string | RegExp,
+    trade: RegExp = /trade/i,
+): Op<OpenShopResult> {
     const before = ctx.state();
     if (before.shop.isOpen) return { ok: true, message: `Shop already open: ${before.shop.title}` };
     const npc = findShopkeeper(before, target);
@@ -96,7 +101,7 @@ export function* openShop(ctx: ActionContext, target?: NearbyNpc | string | RegE
             message: target === undefined ? 'No nearby NPC with a Trade option' : `Shopkeeper not found: ${target}`,
         };
     }
-    const tradeOption = npc.optionsWithIndex.find(o => /trade/i.test(o.text));
+    const tradeOption = npc.optionsWithIndex.find(o => trade.test(o.text));
     if (!tradeOption) return { ok: false, reason: 'no-trade-option', message: 'No trade option on NPC' };
 
     const cursor = messageCursor(before);
@@ -149,9 +154,10 @@ export type WithShopResult<T> = WithModalResult<T, Extract<OpenShopResult, { ok:
 const shopModal = (
     ctx: ActionContext,
     target: NearbyNpc | string | RegExp | undefined,
+    trade?: RegExp,
 ): ModalOps<Extract<OpenShopResult, { ok: false }>> => ({
     name: 'shop',
-    open: () => openShop(ctx, target),
+    open: () => openShop(ctx, target, trade),
     close: waitTicks => closeShop(ctx, waitTicks),
     isOpen: s => s.shop.isOpen,
     isClosed: shopClosed,
@@ -168,8 +174,9 @@ export function* withShop<T>(
     ctx: ActionContext,
     target: NearbyNpc | string | RegExp | undefined,
     body: Op<T>,
+    trade?: RegExp,
 ): Op<WithShopResult<T>> {
-    return yield* withModal(ctx, shopModal(ctx, target), body);
+    return yield* withModal(ctx, shopModal(ctx, target, trade), body);
 }
 
 /** What buy and sell answer when no shop is open: nothing is sent. */
@@ -194,10 +201,10 @@ export interface Order {
 
 export interface BuyOptions {
     /**
-     * Close the shop behind the last packet, in the same tick, and confirm with it shut. `target` is withShop's, to
+     * Close the shop behind the last packet, in the same tick, and confirm with it shut. `target` and `trade` are withShop's, to
      * open it again should something be missing.
      */
-    close?: { target: NearbyNpc | string | RegExp | undefined };
+    close?: { target: NearbyNpc | string | RegExp | undefined; trade?: RegExp };
 }
 
 /** An order being bought. */
@@ -304,7 +311,7 @@ export function* buyAll(ctx: ActionContext, orders: readonly Order[], opts: BuyO
     while (!complete(s) && packets < MAX_SHOP_ACTION_PACKETS && s.tick < deadline) {
         if (!s.shop.isOpen) {
             if (!closing) break;
-            const again = yield* openShop(ctx, opts.close?.target);
+            const again = yield* openShop(ctx, opts.close?.target, opts.close?.trade);
             if (!again.ok) break;
             s = ctx.state();
         }
