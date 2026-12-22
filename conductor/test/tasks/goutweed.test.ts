@@ -133,6 +133,22 @@ describe('stealing', () => {
         expect(r.sends.filter(x => !x.startsWith('click'))[0]).toBe('Open Door');
     });
 
+    // (2862, 10086) is in the guards' room though its x is past the door's.
+    test('a guards-side tile east of the door, with the door shut, goes to a crate', async () => {
+        const shut = room({ x: 2862, z: 10086 }).loc('Door', 2861, 10092, { options: ['Open'] });
+        const r = await run([shut.build()], {}, { react: walking() });
+        expect(actions(r).some(a => a.type === 'interactLoc' && a.z === 10074)).toBeTrue();
+        expect(r.sends).not.toContain('Open Door');
+    });
+
+    test('a corridor tile with the door shut goes to the door', async () => {
+        const shut = room().loc('Door', 2861, 10092, { options: ['Open'] });
+        const r = await run([shut.build()], {}, { react: walking() });
+        expect(r.sends).toContain('Open Door');
+        const walks = actions(r).flatMap(a => (a.type === 'walkTo' ? [a] : []));
+        expect(walks.at(-1)).toMatchObject({ x: 2862, z: 10092 });
+    });
+
     test('a catch fails the run on the fifteenth in a row', async () => {
         const hits = room().series(400, (w, i) => w.player({ hp: 99 - (Math.floor(i / 4) % 40) }));
         const r = await run(hits, { eatBelow: 0.55 });
@@ -161,8 +177,11 @@ describe('stealing', () => {
     test('five timed-out attempts in a row fail the run', async () => {
         const r = await run([room().build()], {}, { pathfinder: { ...collisionPaths, canStep: () => false } });
         expect(r.result.reason).toBe(
-            'steal: 5 attempts in a row failed (last: walking to a crate at (2865, 10088), hp 99)',
+            'steal: 5 attempts in a row failed (last: no path to a crate at (2865, 10088), hp 99)',
         );
+        // Each attempt ends at its first tick, not after ATTEMPT_TICKS.
+        expect(r.driver.state().tick).toBeLessThan(10);
+        expect(logged(r).filter(l => l.startsWith('no path'))).toHaveLength(5);
     });
 
     test('fails when a crate stand has no crate', async () => {

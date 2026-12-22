@@ -205,11 +205,43 @@ function look(ctx: Ctx, s: BotWorldState): { knockedOut: boolean } {
     return { knockedOut };
 }
 
+let corridor: ReadonlySet<string> | undefined;
 /**
- * The walkable steps from a tile inside the room. A diagonal needs both ways round it open, as the client's
- * route finder has it: it walks a cut corner in two steps, which would leave the bot a tile short.
+ * Whether the tile is on the corridor side of the inner door: reached from the door stand with the door shut. Its x does
+ * not tell: tiles of the guards' room lie east of the door too, walled off from the corridor.
  */
-function stepsFrom(ctx: Ctx, minX: number) {
+function inCorridor(ctx: Ctx, t: Tile): boolean {
+    if (!corridor) {
+        const paths = ctx.pathfinder ?? collisionPaths;
+        const seen = new Set([`${DOOR_STAND.x},${DOOR_STAND.z}`]);
+        const queue: Tile[] = [DOOR_STAND];
+        while (queue.length) {
+            const at = queue.pop()!;
+            for (const [dx, dz] of [
+                [1, 0],
+                [-1, 0],
+                [0, 1],
+                [0, -1],
+            ] as const) {
+                const next = { x: at.x + dx, z: at.z + dz };
+                const key = `${next.x},${next.z}`;
+                // The collision data has the door open: the way through it is what shut takes away.
+                if (seen.has(key) || same(next, INNER_DOOR) || !inRoom(0, next.x, next.z)) continue;
+                if (!paths.canStep(0, at.x, at.z, dx, dz)) continue;
+                seen.add(key);
+                queue.push(next);
+            }
+        }
+        corridor = seen;
+    }
+    return corridor.has(`${t.x},${t.z}`);
+}
+
+/**
+ * The walkable steps from a tile inside the room to the `allowed` tiles. A diagonal needs both ways round it open, as the
+ * client's route finder has it: it walks a cut corner in two steps, which would leave the bot a tile short.
+ */
+function stepsFrom(ctx: Ctx, allowed: (t: Tile) => boolean) {
     const paths = ctx.pathfinder ?? collisionPaths;
     return (t: Tile): Tile[] => {
         const out: Tile[] = [];
@@ -217,7 +249,7 @@ function stepsFrom(ctx: Ctx, minX: number) {
             for (let dz = -1; dz <= 1; dz++) {
                 const x = t.x + dx;
                 const tz = t.z + dz;
-                if ((!dx && !dz) || x < minX || x > ROOM.maxX || tz < ROOM.minZ || tz > ROOM.maxZ) continue;
+                if ((!dx && !dz) || !inRoom(0, x, tz) || !allowed({ x, z: tz })) continue;
                 const open =
                     paths.canStep(0, t.x, t.z, dx, dz) &&
                     (!dx ||
@@ -280,14 +312,15 @@ function* steal(ctx: Ctx): Op<Outcome> {
         if (look(ctx, s).knockedOut) return yield* caughtByGuard(ctx, doing);
         const here = m.pos!.here;
         m.pos!.prev = here;
-        const door = here.x > INNER_DOOR.x ? closedDoor(s) : undefined;
+        const door = inCorridor(ctx, here) ? closedDoor(s) : undefined;
         const stand = door ? undefined : CRATE_STANDS.find(c => c.x === here.x && c.z === here.z);
         const atDoor = !!door && here.x === DOOR_STAND.x && here.z === DOOR_STAND.z;
         doing = door ? 'walking to the door' : 'walking to a crate';
         if (atDoor) {
             doing = 'opening the door';
             const opened = yield* interactLoc(door, /^open$/i);
-            const through = (n: BotWorldState) => !closedDoor(n) || n.player!.worldX <= INNER_DOOR.x;
+            const through = (n: BotWorldState) =>
+                !closedDoor(n) || !inCorridor(ctx, { x: n.player!.worldX, z: n.player!.worldZ });
             if (!opened.ok) return { fail: opened.message };
             const end = yield* watch(ctx, 'door to open', DOOR_TICKS, through, true);
             if (end === 'caught') return yield* caughtByGuard(ctx, doing);
@@ -320,17 +353,25 @@ function* steal(ctx: Ctx): Op<Outcome> {
             CATCHES.clear(ctx);
             return;
         }
-        const plan = planRun({
+        const search = {
             from: here,
-            goal: t =>
+            goal: (t: Tile) =>
                 door
                     ? t.x === DOOR_STAND.x && t.z === DOOR_STAND.z
                     : CRATE_STANDS.some(c => c.x === t.x && c.z === t.z),
-            steps: stepsFrom(ctx, door ? DOOR_STAND.x : ROOM.minX),
+            steps: stepsFrom(ctx, door ? t => inCorridor(ctx, t) : () => true),
             speed: p.runEnergy > 0 ? 2 : 1,
-            danger: ahead => m.tracker.danger(ahead + stateLag(s)),
+            danger: (ahead: number) => m.tracker.danger(ahead + stateLag(s)),
             horizon: HORIZON,
-        });
+        };
+        const plan = planRun(search);
+        // Waiting for a patrol to pass helps only where there is a way there with no guard about.
+        if (plan?.ticks == null && planRun({ ...search, danger: () => new Set<number>() })?.ticks == null) {
+            const stuck = evidence(s, `no path ${door ? 'to the door' : 'to a crate'}`);
+            yield* log(stuck);
+            yield* ticks(1);
+            return TIMEOUTS.miss(ctx, stuck);
+        }
         if (plan && !same(plan.next, here)) {
             m.pos!.here = plan.next;
             // Not the walkTo op: each tick's step is chosen against the guards, and the op routes and waits for arrival.
