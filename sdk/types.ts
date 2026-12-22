@@ -147,11 +147,11 @@ export interface NearbyPlayer {
     /** Client-visible appearance and attack observations for overhead selection. */
     animId?: number;
     spotanimId?: number;
-    weaponId?: number|null;
+    weaponId?: number | null;
     weaponName?: string;
     headicons?: number;
-    hp?: number|null;
-    maxHp?: number|null;
+    hp?: number | null;
+    maxHp?: number | null;
 }
 
 /**
@@ -655,6 +655,11 @@ export interface BotWorldState {
     groundItems: GroundItem[];
     gameMessages: GameMessage[];
     recentDialogs: DialogEntry[];
+    /**
+     * `recentDialogs` also keeps the chat pages passed within one tick, which the server never opens. Absent on a
+     * client that predates it: a dialogue must then be clicked a page at a time, or those pages are lost.
+     */
+    dialogPagesKept?: true;
     dialog: DialogState;
     interface: InterfaceState;
     shop: ShopState;

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type { BotAction } from '../../../sdk/types';
+import type { BotAction, BotWorldState } from '../../../sdk/types';
 import type { Effect } from '../../core/drivers/timeline';
 import {
     converse,
@@ -213,10 +213,12 @@ function server(pages: Page[], words: (i: number) => string = i => `page ${i}`) 
     };
     return { read, react, first: show(base, 0).series(3) };
 }
+/** `states` as a client that keeps the pages a burst passes publishes them. */
+const keeping = (states: BotWorldState[]): BotWorldState[] => states.map(s => ({ ...s, dialogPagesKept: true }));
 const bursting = async (pages: Page[], choices: RegExp[], words?: (i: number) => string) => {
     const sv = server(pages, words);
     const progress = { answered: 0 };
-    const r = await runOp(sv.first, ctx => converse(ctx, choices, progress, true), { react: sv.react });
+    const r = await runOp(keeping(sv.first), ctx => converse(ctx, choices, progress, true), { react: sv.react });
     return { ...r, pressed: sv.read };
 };
 const ahead = (sends: BotAction[]) => sends.filter(a => a.type === 'clickDialogOption' && a.ahead).length;
@@ -246,7 +248,9 @@ describe('converse with burst', () => {
     });
     test('without burst nothing is sent ahead', async () => {
         const sv = server([GO, GO, null]);
-        const r = await runOp(sv.first, ctx => converse(ctx, [], { answered: 0 }, false), { react: sv.react });
+        const r = await runOp(keeping(sv.first), ctx => converse(ctx, [], { answered: 0 }, false), {
+            react: sv.react,
+        });
         expect(ahead(r.sends)).toBe(0);
         expect(sv.read).toEqual([0, 1]);
     });
@@ -254,9 +258,54 @@ describe('converse with burst', () => {
     test('a continue refused because the dialog has already closed is no failure', async () => {
         // The page the burst is decided on is gone by the time its clicks are sent, and the client refuses them all.
         const states = [base.dialog({ text: 'page 0', options: GO }).build(), base.tick(1).build()];
-        const r = await runOp(states, ctx => converse(ctx, [], { answered: 0 }, true), {
+        const r = await runOp(keeping(states), ctx => converse(ctx, [], { answered: 0 }, true), {
             respond: a => (a.type === 'clickDialogOption' ? refuse() : undefined),
         });
         expect(r.result).toEqual({ ok: true, answered: 0 });
+    });
+
+    test('the first continue of a burst goes ahead too, past the latch of a click already sent', async () => {
+        const { sends } = await bursting([GO, GO, null], []);
+        expect(sends.find(a => a.type === 'clickDialogOption')).toMatchObject({ ahead: true });
+    });
+
+    test('a client that does not keep passed pages is clicked a page at a time', async () => {
+        const sv = server([GO, GO, null]);
+        const r = await runOp(sv.first, ctx => converse(ctx, [], { answered: 0 }, true), { react: sv.react });
+        expect(ahead(r.sends)).toBe(0);
+        expect(sv.read).toEqual([0, 1]);
+    });
+
+    test('nothing is sent ahead in a fight', async () => {
+        const sv = server([GO, GO, null]);
+        const fighting = keeping(sv.first).map(s =>
+            world(s).player({ inCombat: true }).npcBeside('Jogre', { attacking: true }).build(),
+        );
+        const r = await runOp(fighting, ctx => converse(ctx, [], { answered: 0 }, true), { react: sv.react });
+        expect(ahead(r.sends)).toBe(0);
+    });
+
+    test('a menu that comes back as it was within one burst is a new page, not a stuck one', async () => {
+        const MENU = ['Ask', 'Leave'];
+        let id = 0;
+        let at = 0;
+        const show = (s: BotWorldState): BotWorldState => {
+            const w = world(s)
+                .dialog(at >= 2 ? false : { text: 'menu', options: MENU })
+                .build();
+            return { ...w, dialog: { ...w.dialog, pageId: `p${id}`, isWaiting: false } };
+        };
+        // Each choice's answer and its continues are read within the tick, which ends on the menu again, or closed.
+        const react = (a: BotAction): Effect | undefined => {
+            if (a.type !== 'clickDialogOption' || a.ahead) return undefined;
+            id++;
+            at++;
+            return show;
+        };
+        const progress = { answered: 0 };
+        const r = await runOp(keeping([show(base.build())]), ctx => converse(ctx, [/^Ask/, /^Ask/], progress, true), {
+            react,
+        });
+        expect(r.result).toEqual({ ok: true, answered: 2 });
     });
 });

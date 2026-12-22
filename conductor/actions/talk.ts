@@ -9,10 +9,11 @@
 // one tick. The engine runs a dialogue script inside each click packet and reads 5 of them a tick from one player
 // (the rest wait for the next tick). A continue is refused while a choice is pending or while the script is not
 // paused (ResumePauseButtonHandler.ts), so one sent too many does nothing, and no choice is ever sent ahead: each is
-// read off its own page.
+// read off its own page. No burst goes to a client that would lose the pages passed (`dialogPagesKept`), nor in a
+// fight, where it would fill the tick's 5 packets ahead of an eat or a prayer.
 import type { BotAction, BotWorldState, DialogState, NearbyNpc } from '../../sdk/types';
 import { log, type Op, PACKETS_A_TICK, send, sendAll, wait } from '../core/op';
-import { isLevelUp } from '../lib/interrupts';
+import { inFight, isLevelUp } from '../lib/interrupts';
 import { TICK_MS } from '../lib/util';
 import type { ActionContext, Failure } from './context';
 import { CANT_REACH, messageCursor, messageSince } from './messages';
@@ -32,7 +33,7 @@ export const REOPEN_GRACE_TICKS = 4;
 export const OPTION_APPEAR_TICKS = 2;
 /** Clicks that sit on one unchanged page before the conversation counts as stuck. */
 export const PAGE_STALL_LIMIT = 3;
-/** Whether a conversation sends its continues ahead when its caller does not say. */
+/** Whether a conversation sends its continues ahead when its caller does not say; only the talk task has a switch. */
 export const BURST_DEFAULT: boolean = true;
 const CONTINUE_OPTION = /continue/i;
 /** A continue for the page the server has open once it has read the clicks before it; refused when there is none. */
@@ -110,7 +111,8 @@ export function* startTalk(ctx: ActionContext, npc: NearbyNpc, option: RegExp = 
  * choices left; `stuck` a page that did not move PAGE_STALL_LIMIT clicks in a row (or MAX_CLICKS in all).
  * `progress.answered` is the count of choices answered, updated at each click so a cancelled call can
  * be resumed on the dialog still open. With `burst` each click is followed in the same tick by continues up to
- * PACKETS_A_TICK in all (not on a level-up box); the pages passed that way are never seen.
+ * PACKETS_A_TICK in all (not on a level-up box, in a fight, or with a client that does not keep passed pages); the
+ * pages passed that way are never seen.
  */
 export function* converse(
     ctx: ActionContext,
@@ -121,6 +123,9 @@ export function* converse(
     let s = ctx.state();
     let stalls = 0;
     let clicks = 0;
+    // What a failed send said, for the reason should the conversation then not move.
+    let refused = '';
+    const said = () => (refused ? ` (a send failed: ${refused})` : '');
     while (true) {
         if (!s.dialog.isOpen) {
             const w = yield* wait('dialog open again', st => st.dialog.isOpen, REOPEN_GRACE_TICKS);
@@ -136,7 +141,11 @@ export function* converse(
             continue;
         }
         if (clicks === MAX_CLICKS)
-            return { ok: false, reason: 'stuck', message: `conversation still open after ${MAX_CLICKS} clicks` };
+            return {
+                ok: false,
+                reason: 'stuck',
+                message: `conversation still open after ${MAX_CLICKS} clicks${said()}`,
+            };
 
         const d = s.dialog;
         let index: number;
@@ -179,22 +188,35 @@ export function* converse(
             optionIndex: index,
             reason: chose ? 'dialog choice' : 'continue dialog',
         };
-        const more = burst && !isLevelUp(s) && (chose || d.options.some(o => CONTINUE_OPTION.test(o.text)));
+        const sendAhead =
+            burst &&
+            s.dialogPagesKept === true &&
+            !inFight(s) &&
+            !isLevelUp(s) &&
+            (chose || d.options.some(o => CONTINUE_OPTION.test(o.text)));
         // A burst's own continue goes `ahead` too: the client latches a dialog whose click it has sent, and a continue
         // sent ahead can leave that latch on a page the script then sits on (a p_delay), where a plain click is refused.
-        const lead: BotAction = more && !chose ? { ...click, optionIndex: 0, ahead: true } : click;
-        const sent = more
+        const leadAhead = sendAhead && !chose;
+        const lead: BotAction = leadAhead ? { ...click, optionIndex: 0, ahead: true } : click;
+        const sent = sendAhead
             ? (yield* sendAll([lead, ...Array.from({ length: PACKETS_A_TICK - 1 }, () => CONTINUE_AHEAD)]))[0]!
             : yield* send(click);
-        // A continue sent ahead is refused only with no chat open: the burst before it reached further than the
-        // state showed when this one was decided. The wait below sees what there is now.
-        if (!sent.success && !(more && !chose)) return { ok: false, reason: 'send-failed', message: sent.message };
+        // A continue sent ahead is mostly refused for want of an open chat: the burst before it reached further than
+        // the state showed when this one was decided. The wait below sees what there is now.
+        if (!sent.success) {
+            if (!leadAhead) return { ok: false, reason: 'send-failed', message: sent.message };
+            refused = sent.message;
+        }
         clicks++;
         // Counted at once, before any wait: a cancel from here on finds the choice already made.
         if (chose) progress.answered++;
+        const pageId = d.pageId;
+        // A burst can come back round to a page that reads as this one did (a menu after its answer): the client's
+        // page id, new with every page the server opens and latched until then, still tells them apart.
+        const reopened = (now: DialogState) => sendAhead && !now.isWaiting && now.pageId !== pageId;
         const w = yield* wait(
             'dialog moved on',
-            st => !st.dialog.isOpen || pageOf(st.dialog) !== page,
+            st => !st.dialog.isOpen || pageOf(st.dialog) !== page || reopened(st.dialog),
             PAGE_WAIT_TICKS,
         );
         if (w.kind === 'timeout') {
@@ -203,9 +225,12 @@ export function* converse(
                 return {
                     ok: false,
                     reason: 'stuck',
-                    message: `the dialog did not move on: ${optionTexts(w.state.dialog)}`,
+                    message: `the dialog did not move on: ${optionTexts(w.state.dialog)}${said()}`,
                 };
-        } else stalls = 0;
+        } else {
+            stalls = 0;
+            refused = '';
+        }
         s = w.state;
     }
 }

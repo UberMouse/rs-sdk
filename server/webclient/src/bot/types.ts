@@ -443,6 +443,11 @@ export interface BotState {
     gameMessages: GameMessage[];
     /** Recent dialogs that have appeared (NPC chat, popups, etc.) */
     recentDialogs: DialogEntry[];
+    /**
+     * `recentDialogs` also keeps the chat pages passed within one tick, which the server never opens. Absent on a
+     * client that predates it: a dialogue must then be clicked a page at a time, or those pages are lost.
+     */
+    dialogPagesKept?: true;
     menuActions: MenuAction[];
     shop: ShopState;
     bank: BankState;

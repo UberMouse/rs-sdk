@@ -12,6 +12,7 @@
 // Failure `reason` strings match Client.ts's ClientActionFailureReason exactly,
 // because BotActions in the SDK branches on them.
 
+import { DIALOG_HISTORY_MAX, recordDialogPage as recordPage } from '#/bot/dialog-transcript.js';
 import IfType, { ButtonType, ComponentType } from '#/config/IfType.js';
 import LocType from '#/config/LocType.js';
 import ObjType from '#/config/ObjType.js';
@@ -1123,25 +1124,14 @@ const levelExperienceTable: number[] = (() => {
 
 // ============================================================== dialog log
 
-/** Pages kept: more than one long conversation, since a burst of clicks passes several a tick. */
-const DIALOG_HISTORY_MAX = 40;
-
 /** Records a page the server passed without opening it (dialog-transcript.ts). */
 export function recordDialogPage(c: LiteClient, lines: string[] | null): void {
-    const last = c.dialogHistory[0];
-    if (!lines || last?.text.join('\n') === lines.join('\n')) {
-        return;
-    }
-    c.dialogHistory.unshift({ text: lines, tick: c.cycle.value, interfaceId: -1 });
-    if (c.dialogHistory.length > DIALOG_HISTORY_MAX) {
-        c.dialogHistory.pop();
-    }
+    recordPage(c.dialogHistory, lines, c.cycle.value);
 }
 
 /**
  * Records the chat page showing. `opened`: the server has just opened it (IF_OPENCHAT), so it is a page of its own
- * whatever the last one said; otherwise it is recorded only when it differs from the last one recorded. Pages the
- * server replaces within one tick (a continue sent ahead) are seen only by the `opened` capture.
+ * whatever the last one said; otherwise it is recorded only when it differs from the last one recorded.
  */
 export function captureDialogToHistory(c: LiteClient, opened = false): void {
     if (c.chatModalId === -1) {

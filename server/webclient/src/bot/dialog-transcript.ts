@@ -22,6 +22,25 @@ function isChatPage(root: number): boolean {
     return known;
 }
 
+/** Pages of dialog history kept: more than one long conversation, since a burst of clicks passes several a tick. */
+export const DIALOG_HISTORY_MAX = 40;
+
+export type DialogRecord = { text: string[]; tick: number; interfaceId: number };
+
+/**
+ * Records a page put together from its lines, newest first. Its interface was never open here, so `interfaceId` is -1.
+ * One saying what the newest entry says is that page again (a close and an open in one tick).
+ */
+export function recordDialogPage(history: DialogRecord[], lines: string[] | null, tick: number): void {
+    if (!lines || history[0]?.text.join('\n') === lines.join('\n')) return;
+    history.unshift({ text: lines, tick, interfaceId: -1 });
+    if (history.length > DIALOG_HISTORY_MAX) history.pop();
+}
+
+/** The lines `getDialogText` leaves out of a page too. */
+const notText = (t: string) =>
+    t === 'Please wait...' || t === 'Click here to continue' || t.startsWith('Select an Option');
+
 /** The page whose lines are arriving. */
 export class DialogTranscript {
     private root = -1;
@@ -45,7 +64,10 @@ export class DialogTranscript {
         const lines = this.root === opened ? [] : [...this.lines].sort((a, b) => a[0] - b[0]).map(([, t]) => t);
         this.lines.clear();
         this.root = -1;
-        const clean = lines.map(t => t.trim().replace(/@\w{3}@/g, '')).filter(t => t && t !== 'Click here to continue');
+        const clean = lines.flatMap(line => {
+            const t = line.trim();
+            return notText(t) ? [] : t.replace(/@\w{3}@/g, '') || [];
+        });
         return clean.length > 0 ? clean : null;
     }
 }

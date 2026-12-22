@@ -1,4 +1,4 @@
-import { DialogTranscript } from '#/bot/dialog-transcript.js';
+import { DIALOG_HISTORY_MAX, DialogTranscript, recordDialogPage } from '#/bot/dialog-transcript.js';
 import { MarketSearchInput, RESULT_ICON, visibleSearchComponent, SEARCH_FIELD } from '#/client/MarketSearchInput.js';
 import { playWave, setWaveVolume } from '#3rdparty/audio.js';
 import { stopMidi, setMidiVolume, playMidi } from '#3rdparty/tinymidipcm.js';
@@ -562,7 +562,7 @@ export class Client extends GameShell {
     private nextMessageSequence: number = 0;
     // Dialog history storage (similar to message history)
     private dialogHistory: Array<{ text: string[]; tick: number; interfaceId: number }> = [];
-    private dialogHistoryMax: number = 40;
+    private readonly transcript = new DialogTranscript();
     private chatPublicMode: number = 0;
     private chatPrivateMode: number = 0;
     private chatTradeMode: number = 0;
@@ -2757,24 +2757,16 @@ export class Client extends GameShell {
         return texts;
     }
 
-    /**
-     * Capture the current dialog text to history
-     */
-    private readonly transcript = new DialogTranscript();
-
     /** Records a page the server passed without opening it (dialog-transcript.ts). */
     private recordDialogPage(lines: string[] | null): void {
-        const last = this.dialogHistory[0];
-        if (!lines || last?.text.join('\n') === lines.join('\n')) return;
-        this.dialogHistory.unshift({ text: lines, tick: Client.loopCycle, interfaceId: -1 });
-        if (this.dialogHistory.length > this.dialogHistoryMax) {
-            this.dialogHistory.pop();
-        }
+        recordDialogPage(this.dialogHistory, lines, Client.loopCycle);
     }
 
+    /**
+     * Records the chat page showing. `opened`: the server has just opened it (IF_OPENCHAT), so it is a page of its
+     * own whatever the last one said; otherwise it is recorded only when it differs from the last one recorded.
+     */
     captureDialogToHistory(opened: boolean = false): void {
-        // `opened`: the server has just opened the page (IF_OPENCHAT), so it is a page of its own whatever the
-        // last one said. Pages replaced within one tick (a continue sent ahead) are seen only there.
         if (this.chatModalId === -1) return;
 
         const texts = this.getDialogText();
@@ -2788,7 +2780,7 @@ export class Client extends GameShell {
             interfaceId: this.chatModalId
         });
 
-        if (this.dialogHistory.length > this.dialogHistoryMax) {
+        if (this.dialogHistory.length > DIALOG_HISTORY_MAX) {
             this.dialogHistory.pop();
         }
     }
