@@ -139,7 +139,7 @@ M with goutweed: 38.9k over clean, 47.2k over at 2.5% overhead. "Alone" means th
 | 3 | **Goutweed holding up** (37.7k if it fails) | 40 ticks a herb at 400 ms; 49 costs 8.6k. A walk that lands a tick late gets caught | Goutweed-review |
 | 4 | **Opening and quests** (65.9k) | cannot close it alone without −59%. Every 10% is 6.6k | EarlyGame |
 | 5 | **Potions on the goutweed herbs** (−15.8k) | Snape grass potions at 55 ticks each and lantadyme with scales at 24, both composed from measured legs. Needed with Slayer 96k | measured: −17.6k, see Live results. No plan yet |
-| 6 | **Prayer** (33.8k) | cannot close it alone (all of it is 33.8k). 20 XP/tick saves 6.6k | nobody |
+| 6 | **Prayer** (33.8k) | cannot close it alone (all of it is 33.8k). 20 XP/tick saves 6.6k | measured: adults not worth it yet (Live results) |
 | 7 | **Runecraft** (39.2k + 5.4k setup) | done; the computed floor, 171 ticks a trip, is −1.5k | Runecraft (finishing) |
 | 8 | **Yews and coins** (14.2k) | 341 bows from three Seers trees, after one 100-bow run. A steel axe is +5.3k | YewGlass |
 | 9 | **Glass** (10.6k) | 71 XP/tick is −0.9k; 45 is +4.6k | YewGlass |
@@ -178,6 +178,55 @@ The 64 herbs of this run give 623, 940 and 1,125 XP a herb (13.2, 18.1, 21.0 XP 
 - **Left on the table:** the walker goes out to the grass the long way (125 ticks, 105-113 back over the crumbling wall), and stands about 40 ticks at the dungeon door (2889,9830) on the way to the scales. The third grass spawn (2917,3274) is inside the Crafting Guild fence, too far round to be worth the 30-tick respawn.
 - **For a plan:** grass is `pickup` with area (2907,3296) radius 3 and 28 `Snape grass`, then `bank`. Scales are `pickup` with area (2906,9803) radius 9 and `ignoreAttackers`, which walks in by itself, then `teleport` falador. The scale plan needs a Prayer switch (no task turns one on), and `pickup` ends only once the fight settles: it held the bot 84 ticks in the dragon room. A bot that started a trip at 54 HP with 4 food died there when `teleport` refused to start in combat (main fixed that in f69fa28cb, not rerun here).
 
+### Prayer: adult blue dragons and Slayer bones (conductor4w6, instance 2, 200 ms, 2026-12-22)
+
+| Question | Verdict |
+| --- | --- |
+| A. Adult blue dragons for the Prayer top-up | **DEAD with today's `combat` task** (13.6 XP/tick before banking). With a drop wait added it is **not a PASS**: 17.4 XP/tick with banking, or about **+4.2k** ticks saved with the hides (bars: 20 XP/tick or 6,000). Not worth building ahead of the other gaps. |
+| B. Bury every Slayer bone | **DEAD.** A regular bone costs 7.7 ticks and is worth 7.0. The model's −6.6k is at most −3.3k if every bury were free, and about +0.4k (a loss) when a target is always waiting. |
+
+**Setup chosen for A.** Taverley Dungeon adults (3 spawns, 2900,9800), Dusty key. The Ogre Enclave (Watchtower) and the one dragon in the Heroes' Guild mine need unlocks the route does not have. Account as at step 11: Att/Str/Def/HP 99, Ranged 99, Prayer 83, Magic 66. Dragon longsword (aggressive), anti-dragon shield, mithril body and legs, Protect from Melee + Ultimate Strength flicked, sharks, Falador Teleport to Falador West. The shield needs QP 32 and the start of Dragon Slayer (2,500 ticks, modelled, not run).
+
+**A, fight only (no banking), about 1,560 ticks a run**
+
+| Method | Prayer XP/tick, each run | Pooled |
+| --- | --- | --- |
+| `combat` task, `buryBones`, hides looted | 14.10, 15.06 | |
+| `combat`, amulet of power and Incredible Reflexes added | 13.77, 11.43 | 13.6 over all four |
+| Scratch script: wait for the drop, bury, then attack; hides looted | 20.90, 19.74 | |
+| Same with amulet of power: hides looted, then left | 17.42, 16.26 | 18.6 over all four |
+| Ranged from a safespot (Magic shortbow, steel arrows), scratch script, 600 ticks | 6.0 | |
+
+- **1,800 XP a bone is confirmed live.** 1,750 Crafting XP a hide is from `leather.dbrow` (blue body 210.0 x 25 for 3 hides); no hide was tanned or sewn here.
+- The `combat` task buried 10-13 bones of 15-17 dragons: the drop shows a few ticks after the death and the next fight has begun.
+- The first two `combat` runs had conductor4w1 in the room; the other `combat` runs did not and were no faster.
+- Ranged was not tuned. The safespot works (1 damage in 600 ticks), but dragons wander out of bow range; with steel arrows and ~100 ticks a kill the ceiling is about 18 XP/tick.
+- Food: 0.46 shark a kill. No deaths. One early ranged trial stopped at 19 HP on a rock "safespot" that was not one.
+
+**A with banking (composed: measured fight rate + a measured trip of 335 ticks; no single run held both).** Trip: teleport 13, bank 27, walk back 295. On foot the round trip is about 540. A pack is 24 free slots (key and three rune stacks).
+
+| Case | XP/tick | Ticks for the 559k XP top-up (baby blues: 34.7k) |
+| --- | --- | --- |
+| Hides left, 52 kills a trip | 17.4 | 32.1k |
+| Hides banked, 16 kills a trip | 15.9 | 35.2k |
+| Hides banked, `combat` as it is | 11.8 | 47.4k |
+
+Combined saving with hides, drop wait added: glass not blown +8.4k (311 hides = 544k Crafting XP at 64.7 XP/tick), tanning and sewing −1.2k (model), shield errand −2.5k (model), dragons −0.5k = **+4.2k**. Over the four runs' spread it is −1k to +6.3k. With `combat` as it is: −8k.
+
+**B. Slayer bones**
+
+- **Cost of one bone: 7.7 ticks** (hill giants, `buryBones` on and off, two runs each way of ~1,550 ticks: 52 and 54 kills against 72 and 72). Targets were always free, so this is the worst case. In conductor4's recordings a baby blue bone took a median 8 ticks from pickup to the next attack.
+- **Worth:** a regular bone is 112.5 XP, 7.0 ticks of baby-blue top-up. Big (375), babydragon (750) and dragon (1,800) bones pay well and the plans already bury them.
+- **How many:** conductor4's Slayer recordings (907k Slayer XP) have about 475 kills of monsters whose regular bones were left (cockatrices, hellhounds, basilisks, crawling hands, dwarves, bloodveld, cows, bears, ice warriors), 53k Prayer XP. The drop-table figure of +122k did not show: rockslugs, jellies, cave crawlers, Kalphite workers and demons drop no bones. The mix is conductor4's, not a pure Chaeldar list.
+- No Chaeldar task was run; the hill-giant pair isolates the cost.
+
+**To build A** (not recommended at +4.2k):
+
+1. `combat`: after a kill, when `buryBones` or `loot` is set, wait for that kill's drop (a few ticks at adults) before picking the next target. This may also help any other spot with a slow death.
+2. A plan: area (2901,9801) radius 12, `target` "Blue dragon", `shield` "Anti-dragon shield", `flick` Protect from Melee with Ultimate Strength, `loot` Dragonhide, `eatBelow` 0.6, `respawnWaitTicks` 150; restock below 3 sharks; Dusty key kept.
+3. Leave the room by teleport. `teleport` refuses while a dragon is on the bot, so cast from a tile more than 7 from all three spawns, such as (2905,9794).
+4. A Cook's Assistant-style QP leg to 32, the Guildmaster, Oziach and Duke Horacio shield errand, and a tanning (Al Kharid) and sewing leg.
+
 ## Ideas not yet run
 
 Savings are M, modelled.
@@ -185,8 +234,8 @@ Savings are M, modelled.
 | Idea | Saving | Cheapest live test |
 | --- | --- | --- |
 | **Snape grass and dragon scale potions inside the goutweed loop** (ranarr, avantoe, lantadyme): fewer herbs for the same XP | −15.8k | 3,000 ticks of goutweed plus one grass trip and one scale trip from a post-Eadgar save: ticks per potion, XP per herb |
-| **Adult blue dragons for the Prayer top-up, hides made into bodies** (route-342k row 10): one action pays Prayer, Crafting and replaces most of the glass. 303 kills = 545k Prayer and 530k Crafting. The top-up would move before the glass, after Crafting 71 | about −9k at 20 Prayer XP/tick (range 0 to −16k), after QP 32 for the shield and tanning | 1,500 ticks at the adults with a shield, melee 99: kills, food, ticks per kill |
-| **Bury every Slayer bone** (drop tables give 232k Prayer XP over the block, 110k is counted) | −6.6k | one Chaeldar task with burying: XP and ticks against the same task without |
+| **Adult blue dragons for the Prayer top-up, hides made into bodies** (route-342k row 10): one action pays Prayer, Crafting and replaces most of the glass. 303 kills = 545k Prayer and 530k Crafting. The top-up would move before the glass, after Crafting 71 | about −9k at 20 Prayer XP/tick (range 0 to −16k), after QP 32 for the shield and tanning | run: not a pass (Live results) |
+| **Bury every Slayer bone** (drop tables give 232k Prayer XP over the block, 110k is counted) | −6.6k | run: dead (Live results) |
 | **Keep Slayer alchables and alch them on the run** (black, lesser, greater demons and fire giants drop rune and mithril armour) | −0.6k per 10k gp; 60k gp would be −3.8k (the amount is a guess) | no bot: price the drops in conductor4's recorded tasks |
 | **Superheat each iron ore at the rocks**, in the wait for the next one | about −2k | 300 ticks at the Khazard rocks with natures, with and without the casts: ores per tick |
 

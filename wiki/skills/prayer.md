@@ -62,6 +62,15 @@ Pray at any church altar to fully restore prayer points.
 - Edgeville Dungeon hill giants (3100-3114, 9827-9840): burying their Big bones (always dropped; 375 XP each at the local 25x rate) while training Mithril-scimitar Strength gave 57k Prayer/h (+9,525, Prayer 1->33 in 10 min), at ~7 ticks per bury and 575k Strength/h, against 619k/h without burying. Hazard below combat 56: [hazards](../../learnings/hazards.md). [v 2026-10-16 conductor2w3 local]
 - Taverley Dungeon baby blue dragons (room ~(2898, 9766), behind the Dusty-key gate (2924, 9803)): `combat` with `buryBones` gave ~112k Prayer/h at Prayer 83-85, plus ~253k HP xp/h and ~764k/h melee; ~19 food/h; details and the key recipe in the section below. Hazard: [hazards](../../learnings/hazards.md). [v 2026-10-31 conductor3 local]
 
+## Adult blue dragons (Taverley Dungeon)
+
+Spawns (2897, 9797), (2899, 9802), (2904, 9802) (level 111, 105 HP, size 4, wander 4, respawn 60 ticks), in the room north-west of the Dusty-key gate. Dragon bones bury for 1,800 XP and each kill drops one Blue dragonhide (1,750 Crafting XP a hide as a d'hide body, `leather.dbrow`). Fought with melee 99, Dragon longsword, anti-dragon shield, Protect from Melee + Ultimate Strength flicked:
+
+- A kill takes about 85-110 ticks including picking up and burying; shark use about 0.46 a kill (`combat` runs). [v 2026-12-22 conductor4w6 local]
+- The `combat` task leaves 3-5 of 16 dragons' bones on the ground: the drop shows a few ticks after the dragon dies and `combat` has already attacked the next one, and `loot` only runs with no fight on. Measured 11.4-15.1 Prayer XP/tick with `combat` (4 runs of ~1,560 ticks, no banking), against 16.3-20.9 (4 runs) when a script waits for each drop and buries it before the next attack. An amulet of power made no difference visible over that spread. [v 2026-12-22 conductor4w6 local]
+- Ranged maxrange safespot: a tile more than 7 (Chebyshev, or exactly 7,7) from all three spawn tiles is never targeted (`Npc.targetWithinMaxRange`, wanderrange 4 + 2 + 1), e.g. (2905, 9794) and (2901..2906, 9810): 1 damage in 600 ticks under attack from them. A dragon wanders out of bow range often; a rough scripted bow run made 6 XP/tick. Single rocks are not safespots here: the dragon reaches the tile beside one. [v 2026-12-22 conductor4w6 local]
+- Burying one bone costs about 7.7 ticks when a next target is always free (pickup, walk and the bury; hill giants, two runs each way: 29.3 against 21.6 ticks a kill). Regular bones (112.5 XP) are worth about 7 ticks of the baby-blue top-up, so picking them up pays only when the bot would otherwise wait for a respawn; big and babydragon bones pay. [v 2026-12-22 conductor4w6 local]
+
 ## Dusty key and baby blue dragons (Taverley Dungeon)
 
 Dusty key (dusty-key plan draft, conductor3): the Jailer is combat 47, so the plan requires that level.
