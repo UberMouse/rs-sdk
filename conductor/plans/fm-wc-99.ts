@@ -2,6 +2,10 @@
 // general), Lumbridge trees to FM 30, Draynor willows chop+burn to FM 99. That leaves Woodcutting at about 775,000 XP:
 // the route's yews (about a million) finish it to 99, which takes some 224,000 of them.
 //
+// With an Adamant axe (plans/yew-kit.ts makes one) it all plays at Seers instead: the axe cuts a willow 1.5 times as
+// often as steel at every level (trees.dbrow), the willows, ordinary trees, a bank and a line of 27 open tiles for the
+// fires are next to each other, and there is no walk to Bob's.
+//
 // Ashes for Serum 207 (plans/goutweed-potions.ts) come off the willow fires. A fire's Ashes lie 100 ticks from 100-200 ticks
 // after the light, for anyone and with no owner (firemaking.rs2 `obj_addall`), so only the tiles the last burn lit are swept.
 // Measured on 18 lines of c5time5 (2026-12-22): 16-18 of 25 lie at once 100 to 175 ticks into the next chop, all seen from
@@ -11,7 +15,7 @@ import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
 import type { TaskResult } from '@conductor/lib/task';
 import { bankAt, buy, upTo, walk } from '@conductor/plans/lib/phases';
-import { getKnife } from '@conductor/plans/lib/tick3';
+import { BEAT_KEEP, getKnife } from '@conductor/plans/lib/tick3';
 import { beatLogs } from '@conductor/plans/lib/tick3-logs';
 import { nearSpot } from '@conductor/plans/lib/view';
 import firemaking from '@conductor/tasks/firemaking';
@@ -35,7 +39,45 @@ const SWEEP = { lying: 10, free: 7 };
 const SWEEP_AGAIN = { lying: 6, free: 5 };
 const SWEEP_ON = { lying: 1, free: 1 };
 const BURN = 'burn-willow';
-const WILLOW_FIRES = { x: 3085, z: 3247, radius: 14 };
+interface Site {
+    /** Near enough that the bank, the trees and the fires are a short walk. */
+    near: (v: PlanView) => boolean;
+    /** Ordinary trees for Firemaking 30 and for the beats' logs, and where those logs are burnt. */
+    trees: Area;
+    beatTrees: Area;
+    logFires: Area;
+    leftover: Area;
+    willows: Area;
+    willowFires: Area;
+    bank: string;
+}
+type Area = { x: number; z: number; radius: number };
+const DRAYNOR: Site = {
+    near: v => nearDraynor(v),
+    trees: { x: 3195, z: 3220, radius: 12 },
+    beatTrees: { x: 3085, z: 3243, radius: 6 },
+    logFires: { x: 3230, z: 3240, radius: 6 },
+    leftover: { x: 3088, z: 3247, radius: 6 },
+    willows: { x: 3085, z: 3232, radius: 9 },
+    // Radius 14 (a straight-line distance) holds 27 open tiles in a row at z=3248 (x 3072..3098): one line takes a
+    // full load of 25 logs.
+    willowFires: { x: 3085, z: 3247, radius: 14 },
+    bank: 'bank:draynor-bank',
+};
+/** 28 open tiles in a row at z=3503 (x 2715..2742), 6 tiles south of the willows. */
+const SEERS_FIRES = { x: 2728, z: 3503, radius: 14 };
+const SEERS: Site = {
+    near: v => nearSpot(v, { x: 2715, z: 3498 }, 35),
+    trees: { x: 2710, z: 3488, radius: 24 },
+    beatTrees: { x: 2710, z: 3488, radius: 24 },
+    logFires: SEERS_FIRES,
+    leftover: SEERS_FIRES,
+    willows: { x: 2711, z: 3509, radius: 9 },
+    willowFires: SEERS_FIRES,
+    bank: 'bank:seers-village-bank',
+};
+const adamant = (v: PlanView) => v.inv('Adamant axe') + v.worn('Adamant axe') > 0;
+const site = (v: PlanView) => (adamant(v) ? SEERS : DRAYNOR);
 /** The count that marks a tile the `run`th burn lit. */
 const litMark = (run: number, tile: string) => `lit-${run}-${tile}`;
 const litMarks = (r: TaskResult, v: PlanView) =>
@@ -65,7 +107,8 @@ const sweepDue = (v: PlanView) => {
 export default definePlan({
     name: 'fm-wc-99',
     spells: true,
-    description: 'Firemaking 1-99 (Lumbridge trees, Draynor willows); Woodcutting ends near 95, the yews finish it.',
+    description:
+        'Firemaking 1-99 on willows, at Seers with an Adamant axe, else Draynor; Woodcutting ends near 95, the yews finish it.',
     requires: { 'combat level 45+': v => (v.state.player?.combatLevel ?? 0) >= 45 },
     until: v => v.level('Firemaking') >= 99,
     phases: [
@@ -75,11 +118,18 @@ export default definePlan({
             'bank-start',
             undefined,
             {
-                keep: ['Coins', ...TELEPORT_KIT],
-                take: [upTo('Steel axe', 1), upTo('Tinderbox', 1), upTo('Coins', 201)],
+                keep: ['Coins', ...TELEPORT_KIT, ...BEAT_KEEP, 'Adamant axe'],
+                take: [
+                    upTo('Adamant axe', 1),
+                    upTo('Steel axe', 1),
+                    upTo('Tinderbox', 1),
+                    upTo('Coins', 201),
+                    upTo('Knife', 1),
+                ],
             },
-            v => v.runs('bank-start') === 0 && !kit(v),
-            { optionalItems: ['Steel axe', 'Tinderbox', 'Coins'] },
+            // a banked Adamant axe is worth the visit to an account that holds another kit
+            v => v.runs('bank-start') === 0 && (!kit(v) || (!adamant(v) && (v.bank('Adamant axe') ?? 0) > 0)),
+            { optionalItems: ['Adamant axe', 'Steel axe', 'Tinderbox', 'Coins', 'Knife'] },
         ),
         buy(
             'buy-axe',
@@ -101,7 +151,7 @@ export default definePlan({
             v => {
                 const lying = ownAshes(v);
                 return {
-                    area: WILLOW_FIRES,
+                    area: site(v).willowFires,
                     items: [
                         {
                             item: ASHES,
@@ -115,80 +165,63 @@ export default definePlan({
             },
             { name: 'sweep', when: sweepDue, onFail: 'retry', maxFails: 5 },
         ),
-        phase(
-            bank,
-            { area: place('bank:draynor-bank').area(3), deposit: [{ item: ASHES }] },
-            { name: 'bank-ashes', when: v => nearDraynor(v) && v.inv(ASHES) > 0 },
-        ),
-        phase(
-            firemaking,
-            { logs: 'Logs', area: { x: 3230, z: 3240, radius: 6 } },
-            {
-                name: 'burn-logs',
-                when: v => v.full && v.inv('Logs') > 0 && v.level('Firemaking') < 30 && v.inv(/^tinderbox$/i) > 0,
-                until: v => v.level('Firemaking') >= 30,
-            },
-        ),
-        // Radius 14 (a straight-line distance) holds 27 open tiles in a row at z=3248 (x 3072..3098): one line takes a
-        // full load of 25 logs.
-        phase(
-            firemaking,
-            { logs: 'Willow logs', area: WILLOW_FIRES },
-            {
-                name: BURN,
-                counts: litMarks,
-                when: v =>
-                    v.inv('Willow logs') > 0 && v.full && v.inv(/^tinderbox$/i) > 0 && v.level('Firemaking') < 99,
-                until: v => v.level('Firemaking') >= 99,
-            },
-        ),
-        phase(
-            firemaking,
-            { logs: 'Logs', area: { x: 3088, z: 3247, radius: 6 } },
-            {
-                name: 'burn-leftover',
-                when: v =>
-                    v.runs('beat-logs') === 0 &&
-                    v.inv('Logs') > 0 &&
-                    v.inv(/^tinderbox$/i) > 0 &&
-                    v.level('Firemaking') >= 30 &&
-                    nearDraynor(v),
-                until: v => v.inv('Logs') === 0,
-            },
-        ),
-        // For the willows' `tick3`: the knife that spawns in Lumbridge, and logs for it by Draynor once the leftovers
-        // are burnt.
+        phase(bank, v => ({ area: place(site(v).bank).area(3), deposit: [{ item: ASHES }] }), {
+            name: 'bank-ashes',
+            when: v => site(v).near(v) && v.inv(ASHES) > 0,
+        }),
+        phase(firemaking, v => ({ logs: 'Logs', area: site(v).logFires }), {
+            name: 'burn-logs',
+            when: v => v.full && v.inv('Logs') > 0 && v.level('Firemaking') < 30 && v.inv(/^tinderbox$/i) > 0,
+            until: v => v.level('Firemaking') >= 30,
+        }),
+        phase(firemaking, v => ({ logs: 'Willow logs', area: site(v).willowFires }), {
+            name: BURN,
+            counts: litMarks,
+            when: v => v.inv('Willow logs') > 0 && v.full && v.inv(/^tinderbox$/i) > 0 && v.level('Firemaking') < 99,
+            until: v => v.level('Firemaking') >= 99,
+        }),
+        phase(firemaking, v => ({ logs: 'Logs', area: site(v).leftover }), {
+            name: 'burn-leftover',
+            when: v =>
+                v.runs('beat-logs') === 0 &&
+                v.inv('Logs') > 0 &&
+                v.inv(/^tinderbox$/i) > 0 &&
+                v.level('Firemaking') >= 30 &&
+                site(v).near(v),
+            until: v => v.inv('Logs') === 0,
+        }),
+        // For the willows' `tick3`: the knife (the banked one, else at Draynor the Lumbridge spawn), and logs for it once
+        // the leftovers are burnt.
         getKnife({ x: 3224, z: 3202 }, v => kit(v) && nearLumb(v) && v.level('Firemaking') < 99),
-        walk('to-lumbridge', { x: 3200, z: 3222 }, v => kit(v) && v.level('Firemaking') < 30 && !nearLumb(v)),
-        phase(
-            woodcutting,
-            { tree: 'tree', onFull: 'stop', area: { x: 3195, z: 3220, radius: 12 } },
-            {
-                name: 'chop-trees',
-                when: v => kit(v) && v.level('Firemaking') < 30 && nearLumb(v),
-                leftOut: [
-                    {
-                        site: 'tree:lumbridge-trees:0',
-                        reason: '10 trees feed one chopper; the rest of the wood is farther out',
-                    },
-                ],
-            },
+        walk(
+            'to-seers',
+            { x: 2715, z: 3500 },
+            v => kit(v) && adamant(v) && v.level('Firemaking') < 99 && !SEERS.near(v),
         ),
+        walk(
+            'to-lumbridge',
+            { x: 3200, z: 3222 },
+            v => kit(v) && !adamant(v) && v.level('Firemaking') < 30 && !nearLumb(v),
+        ),
+        phase(woodcutting, v => ({ tree: 'tree' as const, onFull: 'stop' as const, area: site(v).trees }), {
+            name: 'chop-trees',
+            when: v => kit(v) && v.level('Firemaking') < 30 && (adamant(v) ? SEERS.near(v) : nearLumb(v)),
+        }),
         walk(
             'to-draynor',
             { x: 3088, z: 3236 },
-            v => kit(v) && v.level('Firemaking') >= 30 && v.level('Firemaking') < 99 && !nearDraynor(v),
+            v => kit(v) && !adamant(v) && v.level('Firemaking') >= 30 && v.level('Firemaking') < 99 && !nearDraynor(v),
         ),
         beatLogs(
-            { x: 3085, z: 3243, radius: 6 },
-            v => v.level('Firemaking') >= 30 && v.level('Firemaking') < 99 && nearDraynor(v),
+            v => site(v).beatTrees,
+            v => v.level('Firemaking') >= 30 && v.level('Firemaking') < 99 && site(v).near(v),
         ),
         phase(
             woodcutting,
-            { tree: 'willow', onFull: 'stop', tick3: true, area: { x: 3085, z: 3232, radius: 9 } },
+            v => ({ tree: 'willow' as const, onFull: 'stop' as const, tick3: true, area: site(v).willows }),
             {
                 name: 'chop-willow',
-                when: v => kit(v) && v.level('Firemaking') >= 30 && v.level('Firemaking') < 99 && nearDraynor(v),
+                when: v => kit(v) && v.level('Firemaking') >= 30 && v.level('Firemaking') < 99 && site(v).near(v),
                 until: sweepDue,
             },
         ),

@@ -56,17 +56,15 @@ export default defineRoute({
         {
             name: 'opening-coins',
             plan: 'knight-coins-opening',
-            // Once fm-wc-99 has bought its axe the coins are being spent: a top-up on a restart in a later quest would
-            // bank that quest's items.
-            until: v => owned(v, 'Coins') >= OPENING_COINS || owned(v, 'Steel axe') > 0 || v.level('Firemaking') > 1,
+            // Once a later leg has begun the coins are being spent: a top-up on a restart in a later quest would bank that
+            // quest's items.
+            until: v =>
+                owned(v, 'Coins') >= OPENING_COINS ||
+                owned(v, 'Steel axe') > 0 ||
+                v.level('Firemaking') > 1 ||
+                begun(v, 'squire') ||
+                v.questDone('squire'),
             maxTicks: 8_000, // about 3,400 from 19,500
-        },
-        {
-            name: 'fm-wc-99',
-            plan: 'fm-wc-99',
-            // Woodcutting is not asked for: what the willows leave short of 99, about 50 yew logs, comes with the yews.
-            until: v => v.level('Firemaking') >= 99,
-            maxTicks: 16000,
         },
         {
             name: 'knights-sword',
@@ -153,6 +151,33 @@ export default defineRoute({
             until: v => v.questDone('grail'),
             maxTicks: 4000,
         },
+        // On the way from Port Sarim to Seers: the axe's ore at Ardougne, the runes at Yanille
+        {
+            name: 'yew-kit',
+            plan: 'yew-kit',
+            // yews already made need no kit, whatever became of the axe or the runes
+            until: v => yewsDone(v, 99, YEW_BOWS) || (axeOwned(v) && naturesBought(v) && lawsBought(v)),
+            // a short shelf: the bows its natures cover are alched, and the knights make up the coins
+            enough: axeOwned,
+            maxTicks: 4_000,
+        },
+        // at Seers, with yew-kit's Adamant axe
+        {
+            name: 'fm-wc-99',
+            plan: 'fm-wc-99',
+            // Woodcutting is not asked for: what the willows leave short of 99, about 50 yew logs, comes with the yews.
+            until: v => v.level('Firemaking') >= 99,
+            maxTicks: 16000,
+        },
+        // Arrows on Hickton's tips at Catherby, Fletching 1 to 70 in about 1,020 ticks; its Steel arrows are the ghasts'
+        // (part 5), and willows make up what a short shop or purse leaves
+        { name: 'fletch-arrows', plan: 'fletch-arrows', until: v => v.level('Fletching') >= 70, maxTicks: 6_000 },
+        {
+            name: 'yew-alch',
+            plan: 'yew-alch-ironman',
+            until: v => yewsDone(v, 99, YEW_BOWS) && v.level('Woodcutting') >= 99,
+            maxTicks: 45_000,
+        },
         {
             name: 'lost-city',
             plan: 'lost-city',
@@ -190,25 +215,6 @@ export default defineRoute({
             // ashore again: a resume on the island or the boat's deck at 99 runs the rest of the plan's way home
             until: ironmanGlassDone,
             maxTicks: 22_000, // measured 64.7 XP a tick, about 9,400 from Crafting 80
-        },
-        // On the way from Port Sarim to Seers: the axe's ore at Ardougne, the runes at Yanille
-        {
-            name: 'yew-kit',
-            plan: 'yew-kit',
-            // yews already made need no kit, whatever became of the axe or the runes
-            until: v => yewsDone(v, 99, YEW_BOWS) || (axeOwned(v) && naturesBought(v) && lawsBought(v)),
-            // a short shelf: the bows its natures cover are alched, and the knights make up the coins
-            enough: axeOwned,
-            maxTicks: 4_000,
-        },
-        // Arrows on Hickton's tips at Catherby, Fletching 1 to 70 in about 1,020 ticks; its Steel arrows are the ghasts'
-        // (part 5), and willows make up what a short shop or purse leaves
-        { name: 'fletch-arrows', plan: 'fletch-arrows', until: v => v.level('Fletching') >= 70, maxTicks: 6_000 },
-        {
-            name: 'yew-alch',
-            plan: 'yew-alch-ironman',
-            until: v => yewsDone(v, 99, YEW_BOWS) && v.level('Woodcutting') >= 99,
-            maxTicks: 45_000,
         },
     ],
 });

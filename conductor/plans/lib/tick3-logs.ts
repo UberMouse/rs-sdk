@@ -5,18 +5,23 @@ import woodcutting from '@conductor/tasks/woodcutting';
 
 export const hasAxe = (v: PlanView) => v.inv(/^(?!broken ).* axe$/i) + v.worn(/^(?!broken ).* axe$/i) > 0;
 
+type Area = { x: number; z: number; radius: number; partOf?: string };
+
 /**
  * Chops `count` plain logs in `area` for the knife, when the pack holds none and an axe. `partOf`: the world index's
  * tree spot the area holds only the near part of (test/area-spots.test.ts).
  */
 export const beatLogs = (
-    { partOf, ...area }: { x: number; z: number; radius: number; partOf?: string },
+    spot: Area | ((v: PlanView) => Area),
     when: Predicate = () => true,
     count = BEAT_LOGS,
-): Phase =>
-    phase(
+): Phase => {
+    const { partOf, ...area } = typeof spot === 'function' ? ({} as Area) : spot;
+    return phase(
         woodcutting,
-        { tree: 'tree', onFull: 'stop', area },
+        typeof spot === 'function'
+            ? v => ({ tree: 'tree' as const, onFull: 'stop' as const, area: spot(v) })
+            : { tree: 'tree', onFull: 'stop', area },
         {
             name: 'beat-logs',
             when: v =>
@@ -36,3 +41,4 @@ export const beatLogs = (
                 : undefined,
         },
     );
+};

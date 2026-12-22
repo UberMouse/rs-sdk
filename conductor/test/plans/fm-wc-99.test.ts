@@ -61,6 +61,7 @@ function view(s: Setup = {}): PlanView {
         inv: (i: string | RegExp) => (i === 'Ashes' ? held : i instanceof RegExp ? 1 : 0),
         bank: () => banked,
         within: () => true,
+        worn: () => 0,
         lastDone: (...n: string[]) => !!last && n.includes(last),
         lastFailed: () => false,
     } as unknown as PlanView;
@@ -108,5 +109,21 @@ describe('fm-wc-99: the ash sweep', () => {
         expect(names.indexOf('sweep')).toBeLessThan(names.indexOf('bank-ashes'));
         expect(names.indexOf('bank-ashes')).toBeLessThan(names.indexOf('burn-willow'));
         expect(sweeps({ ashes: 10, free: 5, last: 'chop-willow' })).toBe(true);
+    });
+});
+
+const areaOf = (name: string, axe: number) => {
+    const v = {
+        inv: (i: string | RegExp) => (i === 'Adamant axe' ? axe : 0),
+        worn: () => 0,
+    } as unknown as PlanView;
+    return (phaseOf(name).params as (v: PlanView) => { area: { x: number; z: number } })(v).area;
+};
+describe('fm-wc-99: where it plays', () => {
+    test('an Adamant axe moves the willows and the fires to Seers', () => {
+        expect(areaOf('chop-willow', 1)).toMatchObject({ x: 2711, z: 3509 });
+        expect(areaOf('burn-willow', 1)).toMatchObject({ x: 2728, z: 3503 });
+        expect(areaOf('chop-willow', 0)).toMatchObject({ x: 3085, z: 3232 });
+        expect(areaOf('burn-willow', 0)).toMatchObject({ x: 3085, z: 3247 });
     });
 });
