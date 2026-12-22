@@ -122,13 +122,24 @@ describe('logs', () => {
 
     test('the CLI compares the window with what came before', () => {
         const cli = join(REPO_ROOT, 'conductor/tools/failure-patterns.ts');
+        for (const dir of ['plans', 'tasks']) mkdirSync(join(root, 'conductor', dir), { recursive: true });
+        // a plan of the fixture's own: loading the real ones takes a minute
+        writeFileSync(
+            join(root, 'conductor/plans/calm.ts'),
+            `import { definePlan, phase } from '${REPO_ROOT}/conductor/lib/plan';
+import wait from '${REPO_ROOT}/conductor/tasks/wait';
+export default definePlan({ name: 'calm', phases: [phase(wait, { ticks: 1 }, { name: 'calm-down' })] });
+`,
+        );
         const since = new Date(T0 + MIN).toISOString();
         const p = Bun.spawnSync(['bun', cli, '--root', root, '--since', since]);
         const out = p.stdout.toString();
         expect(p.exitCode).toBe(0);
         expect(out).toContain('window: 1 runs');
         expect(out).toContain('against: 1 runs');
-        expect(out).toContain('settle/flee phases in plans: ');
+        expect(out).toContain('settle/flee phases in plans: 1\n');
+        expect(out).toContain('plans with supply warnings: 0 (0 warnings)');
+        expect(out).not.toContain('could not load');
         expect(Bun.spawnSync(['bun', cli, '--against', since]).exitCode).toBe(2);
         expect(Bun.spawnSync(['bun', cli, '--root', join(root, 'nowhere')]).exitCode).toBe(1);
     }, 60_000);

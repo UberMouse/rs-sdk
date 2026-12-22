@@ -10,7 +10,7 @@
 // Killed runs and bad params are no habit. Lost ticks are a stopped run's ticks when it gained no XP, plus the wall
 // time to the bot's next run (capped at 30 minutes, as 400 ms ticks). Top-level runs only, except `phase fails`.
 // Logs: <root>/conductor/runs, its worktrees' and .durable-state/worktree-runs; integration bots (`it*`) left out.
-// The site counts are this checkout's code, whatever `--root` says.
+// The site counts are of the code under `--root` too.
 import { closeSync, fstatSync, openSync, readdirSync, readFileSync, readSync } from 'node:fs';
 import { join } from 'node:path';
 import { REPO_ROOT } from '../lib/env';
@@ -288,5 +288,5 @@ if (import.meta.main) {
     const before = since === undefined ? undefined : tallyWindow(runs, against, since);
     for (const line of formatPatterns(tallyWindow(runs, since), before)) console.log(line);
     console.log('\ncode sites today:');
-    for (const line of await codeSites()) console.log(`  ${line}`);
+    for (const line of await codeSites(root)) console.log(`  ${line}`);
 }
