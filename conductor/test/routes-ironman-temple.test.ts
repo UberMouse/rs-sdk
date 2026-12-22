@@ -52,6 +52,7 @@ const inTown = () =>
         .skill('Crafting', 82)
         .skill('Ranged', 40)
         .skill('Prayer', 83)
+        .inv('Druid pouch', 1, { id: 2958 }) // Nature Spirit's, without which there are no ghasts
         .quests({ mortton: 'started', druidspirit: 'done', priestperil: 'done' });
 
 const TO: Record<string, (s: BotWorldState) => BotWorldState> = {

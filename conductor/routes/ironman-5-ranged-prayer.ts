@@ -29,6 +29,11 @@ const MOULD_COINS = 100;
 const PATERDOMUS = ['quest:priestperil>=4', 'quest:priestperil>=5', 'quest:priestperil>=6', 'quest:priestperil>=8'];
 const ALTAR = { x: 3415, z: 3488, level: 0 };
 const natureBegun = (v: PlanView) => v.quest('druidspirit') !== 'none';
+/**
+ * Nature Spirit begun and no Druid pouch: read only where the quest's plan has ended, so a death took it after the
+ * blessing. Nobody gives another, so there are no more ghasts; part 8 trains Ranged on dragons, after Slayer.
+ */
+const pouchGone = (v: PlanView) => natureBegun(v) && v.inv('Druid pouch') === 0 && v.bank('Druid pouch') === 0;
 const sickleGot = (v: PlanView) => natureBegun(v) || owned(v, 'Silver sickle') + owned(v, 'Silver sickle(b)') > 0;
 /** The bar, or the sickle made of it, in the pack: the quest's plan asks for one of the two there. */
 const sickleKit = (v: PlanView) => v.inv('Silver bar') > 0 || v.inv('Silver sickle') > 0;
@@ -198,6 +203,8 @@ export default defineRoute({
                 },
             ],
             until: v => v.questDone('druidspirit'),
+            // the plan ends when the quest cannot be finished
+            enough: pouchGone,
             maxTicks: 6_000, // measured 868 for the quest, 237 for the sickle
         },
         // Mort'ton is 115 ticks from the quest's end: the diary there makes Serum 207 of part 7's Tarromin.
@@ -218,7 +225,7 @@ export default defineRoute({
         {
             name: 'ghast-ranged',
             plan: 'ghast-ranged',
-            until: v => v.level('Ranged') >= 99 || v.level('Prayer') >= 99,
+            until: v => v.level('Ranged') >= 99 || v.level('Prayer') >= 99 || pouchGone(v),
             maxTicks: 20_000,
         },
         // The fallback for Crafting 99: the temple of Shades of Mort'ton pays more, and stands met by it. The account leaves
