@@ -20,6 +20,10 @@ const view = (held: string[], done = false): PlanView =>
 
 const phaseOf = (plan: typeof armour, name: string) => plan.phases.find(p => p.name === name)!;
 
+/** A view in combat in the Waterfall dungeon at (2566, worldZ). */
+const fighting = (worldZ: number) =>
+    ({ state: { player: { worldX: 2566, worldZ, combat: { inCombat: true } } } }) as unknown as PlanView;
+
 describe('waterfall-armour', () => {
     test('ends once the four pieces are held, not at the quest', () => {
         expect(armour.until!(view(GEAR.slice(0, 3)))).toBe(false);
@@ -57,5 +61,23 @@ describe('waterfall-quest', () => {
         expect(names.indexOf('golrie-dialog')).toBeLessThan(names.indexOf('golrie'));
         expect(phaseOf(quest, 'golrie-settle').task.name).toBe('wait');
         expect(phaseOf(quest, 'golrie-dialog').params).toMatchObject({ continue: true });
+    });
+
+    test('a locked door is gone through under attack, ahead of waiting the fight out', () => {
+        const names = quest.phases.map(p => p.name);
+        for (const n of ['door1', 'door2']) {
+            expect(names.indexOf(n)).toBeLessThan(names.indexOf('dungeon-fight'));
+            expect(phaseOf(quest, n).task.name).toBe('interact');
+            expect(phaseOf(quest, n).params).toMatchObject({
+                escape: true,
+                expect: 'you open the door and walk through',
+                use: { item: '^A key$' },
+            });
+        }
+    });
+
+    test('past the second door a flag still up starts no flee back to the Fire giants', () => {
+        expect(phaseOf(quest, 'giant-fight').when!(fighting(9895))).toBe(true);
+        expect(phaseOf(quest, 'giant-fight').when!(fighting(9902))).toBe(false);
     });
 });

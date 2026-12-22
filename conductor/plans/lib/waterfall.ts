@@ -85,7 +85,8 @@ const FIGHTS: { names: [string, string]; spot: { x: number; z: number; level: nu
     {
         names: ['giant-fight', 'giant-wait'],
         spot: { x: 2568, z: 9892, level: 0 },
-        where: v => inDungeon(v) && px(v) < 2580,
+        // south of the second door only: past it nothing attacks, and a flag still up would walk the bot back out
+        where: v => inDungeon(v) && px(v) < 2580 && pz(v) <= 9901,
     },
     {
         names: ['cellar-fight', 'cellar-wait'],
@@ -184,6 +185,27 @@ export function waterfallPlan(spec: WaterfallSpec): PlanDef {
                     },
                 ),
             ),
+            // The two locked doors, ahead of the fight phases: the Fire giants before them do not stop attacking, so a
+            // fight there is left by going through. `escape` starts the use under attack; `expect` names the door's
+            // message, so only a real pass is done (Golrie's key is also "A key").
+            interactUse(
+                'door2',
+                '^A key$',
+                '^Door$',
+                at(2566, 9901, 1, 0),
+                v => inDungeon(v) && has(v, KEY) && has(v, AMULET) && box(v, 2560, 2575, 9894, 9901),
+                F(10),
+                { tile: tile(2566, 9901), escape: true, expect: 'you open the door and walk through' },
+            ),
+            interactUse(
+                'door1',
+                '^A key$',
+                '^Door$',
+                at(2568, 9893, 1, 0),
+                v => inDungeon(v) && has(v, KEY) && has(v, AMULET) && box(v, 2560, 2612, 9855, 9893),
+                F(10),
+                { tile: tile(2568, 9893), escape: true, expect: 'you open the door and walk through' },
+            ),
             // Under attack in the dungeon (Skeletons 45 and Skeleton Mages by the key crate, Fire giants 86 by door 1) a
             // task will not start, so wait the fight out where we stand: a flee travel to the spot eats held food at low
             // HP while auto-retaliate (scimitar + adamant) fights back, and is done once out of combat.
@@ -215,24 +237,6 @@ export function waterfallPlan(spec: WaterfallSpec): PlanDef {
             pillar(4, 2569, 9910, { x: 2568, z: 9910 }),
             pillar(5, 2569, 9912, { x: 2568, z: 9912 }),
             pillar(6, 2569, 9914, { x: 2568, z: 9914 }),
-            talkUse(
-                'door2',
-                ['^A key$'],
-                '^Door$',
-                tile(2566, 9901),
-                at(2566, 9901, 1, 0),
-                v => inDungeon(v) && has(v, KEY) && has(v, AMULET) && box(v, 2560, 2575, 9894, 9901),
-                F(10),
-            ),
-            talkUse(
-                'door1',
-                ['^A key$'],
-                '^Door$',
-                tile(2568, 9893),
-                at(2568, 9893, 1, 0),
-                v => inDungeon(v) && has(v, KEY) && has(v, AMULET) && box(v, 2560, 2612, 9855, 9893),
-                F(10),
-            ),
             // the key lands a tick after the search: the view is stale right after it
             search(
                 'key-crate',
