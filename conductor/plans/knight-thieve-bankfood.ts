@@ -5,7 +5,7 @@ import { px } from '@conductor/plans/lib/view';
 import thieving from '@conductor/tasks/thieving';
 import type { PlanView } from '@conductor/lib/plan';
 
-const area = { x: 2659, z: 3308, radius: 20 };
+const area = { x: 2659, z: 3308, radius: 21 };
 const bankArea = { x: 2657, z: 3285, radius: 4 };
 const food = /^(swordfish|tuna|salmon|trout)$/i;
 const nearArdougne = (v: PlanView): boolean => px(v) < 2720;

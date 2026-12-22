@@ -13,7 +13,7 @@ import type { PlanView } from '@conductor/lib/plan';
 
 const guardArea = { x: 3006, z: 3321, radius: 8 };
 const falBank = place('bank:falador-east-bank').area(5);
-const knightArea = { x: 2659, z: 3308, radius: 20 };
+const knightArea = { x: 2659, z: 3308, radius: 21 };
 const ardBank = { x: 2657, z: 3285, radius: 4 };
 const food = /^(swordfish|tuna|salmon|trout)$/i;
 const foodList = ['Swordfish', 'Tuna', 'Salmon', 'Trout'];
