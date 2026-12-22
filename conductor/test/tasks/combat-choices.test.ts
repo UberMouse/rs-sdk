@@ -46,6 +46,26 @@ describe('attackingTarget', () => {
         expect<number | undefined>(attackingTarget(w.build(), params({ food: ['Shark'] }))?.index).toBe(index);
     });
 
+    // The Wilderness starts at z 3520 here; the margin reaches 3 tiles south of it.
+    const edge = { x: 3100, z: 3510 };
+    const visible = params({ food: ['Shark'], targetRange: 'visible' });
+    const facing = (botZ: number, npcZ: number) =>
+        hit(
+            sharks(me.player({ at: { x: edge.x, z: botZ } }), 1).npc('Hellhound', edge.x, npcZ, {
+                index: 4,
+                options: ['Attack'],
+                combatLevel: 122,
+                attacking: true,
+            }),
+        );
+    test.each([
+        ['beyond reach, clear of the Wilderness margin', 3510, 3515, 4],
+        ['beyond reach, inside the margin', 3510, 3518, undefined],
+        ['within reach inside the margin', 3516, 3518, 4],
+    ])('visible mode: one %s', (_name, botZ, npcZ, index) => {
+        expect<number | undefined>(attackingTarget(facing(botZ, npcZ).build(), visible)?.index).toBe(index);
+    });
+
     test('pickTarget takes the attacker over a nearer free one', () => {
         const p = params({ food: ['Shark'] });
         expect(pickTarget(hit(hound(free, 2, 5, true)).build(), p).target?.index).toBe(2);
@@ -59,7 +79,7 @@ describe('what the server says of food and monsters', () => {
         // The hardest of the configs of a name.
         expect([npcMaxHit('Hellhound'), npcMaxHit('Chicken')]).toEqual([11, 1]);
         // A hit no melee protection covers is not known.
-        expect(npcMaxHit('Aberrant spectre')).toBeUndefined();
+        expect(npcMaxHit('Aberrant specter')).toBeUndefined();
     });
 });
 
@@ -88,7 +108,7 @@ describe('prayerChoice', () => {
     });
 
     test('a monster whose hit is not known is not fought unprotected', () => {
-        const spectres = params({ target: 'Aberrant spectre', prayers: ['Protect from Magic'], food: ['Shark'] });
+        const spectres = params({ target: 'Aberrant specter', prayers: ['Protect from Magic'], food: ['Shark'] });
         expect(prayerChoice(praying(fed, 0), spectres).kind).toBe('stop');
         expect(safeUnprotected(praying(fed, 0), spectres)).toBe(false);
     });

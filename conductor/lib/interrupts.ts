@@ -62,7 +62,7 @@ export const UNDER_ATTACK_NOTE =
 /** A hit this many ticks old still counts as an ongoing attack. */
 const RECENT_HIT_TICKS = 10;
 /** An NPC farther than this (tiles) is not the one fighting the bot. */
-const ATTACKER_REACH = 2;
+export const ATTACKER_REACH = 2;
 /** The run fails on the interface guard's Nth close within one episode that leaves the interface open. */
 const INTERFACE_STUCK_LIMIT = 3;
 

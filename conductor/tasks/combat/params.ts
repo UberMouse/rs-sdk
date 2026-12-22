@@ -163,7 +163,7 @@ export const STYLE_FAILS = failStreak({
     limit: STYLE_FAIL_LIMIT,
     worstTicks: Math.max(STYLE_LIST_WAIT_TICKS, SEND_TICKS + STYLE_WAIT_TICKS),
 });
-/** One failed prayer click: the wait for the prayer to show as on (PRAYER_WAIT_TICKS). */
+/** One failed prayer click (the wait for the prayer to show as on, PRAYER_WAIT_TICKS) or failed prayer-potion drink. */
 export const PRAYER_FAILS = failStreak({
     name: 'prayerFails',
     limit: PRAYER_FAIL_LIMIT,
@@ -472,7 +472,8 @@ export const Params = z
                 'Prayers to hold on for the fight, by whole name, case-insensitive, not a regex (e.g. ["Protect from ' +
                     'Melee"]); prayers that switch each other off cannot be named together. Turned on once a target is ' +
                     'picked (before the attack); those this run turned on go off when it ends. The run fails when the ' +
-                    'prayer points run out, unless a prayer potion is held or the unprotected fight is safe (`out-of-prayer`).',
+                    'prayer points run out under a protection prayer, unless a prayer potion is held or the unprotected ' +
+                    'fight is safe (`out-of-prayer`); with no protection prayer named it fights on without them.',
             ),
         flick: z
             .enum(FLICK_PRAYERS)

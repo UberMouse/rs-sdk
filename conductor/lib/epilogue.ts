@@ -360,7 +360,8 @@ const quiet = (s: BotWorldState): boolean => {
 
 /**
  * The epilogue as an op; `safe` is where the bot last stood out of combat. Null when the bot is neither under attack
- * nor poisoned, nor (with `leave`) exposed (nothing was done). Bounded by `budgetTicks` from the first state: an eat or
+ * nor poisoned, nor (with `leave`) exposed (nothing was done), and when a held dialog (`leave.holdsDialog`) is left
+ * open because nothing hits the bot over HELD_DIALOG_WATCH_TICKS, whatever the fight flag says. Bounded by `budgetTicks` from the first state: an eat or
  * a cast may finish a few ticks past it, and a logout is waited for past it (LOGOUT_OVERTIME_TICKS).
  * `progress` is filled as it goes, for a caller that cuts it short.
  */
@@ -404,7 +405,10 @@ export function* epilogue(
         yield* log('epilogue: skipped: nothing hits the bot, so the dialog held for the next phase is left open');
         return null;
     }
-    if (!endangered(first) && !isPoisoned(first, poisonSeen) && !exposed(first)) return null;
+    // The held-dialog watch takes ticks: a hit or a hunter may have arrived during it.
+    const now = ctx.state();
+    if (!now.player || !now.inGame) return null;
+    if (!endangered(now) && !isPoisoned(now, poisonSeen) && !exposed(now)) return null;
     // Set once an antipoison is drunk here, whatever the messages show yet.
     let cured = false;
     const poisoned = (s: BotWorldState) => !cured && isPoisoned(s, poisonSeen);
@@ -412,9 +416,9 @@ export function* epilogue(
     const stranded = (s: BotWorldState) => poisoned(s) && !findFood(s) && !antidoteIn(s);
     const deadline = startTick + budgetTicks;
     const actions = progress.actions;
-    const hpBefore = first.player.hp;
+    const hpBefore = now.player.hp;
     progress.hpBefore = hpBefore;
-    const destinations = fleeDestinations(first, safe);
+    const destinations = fleeDestinations(now, safe);
     let destination = 0;
     // Ways past the planned ones found closed: the next fresh one is tried.
     let detour = 0;
@@ -427,10 +431,8 @@ export function* epilogue(
     let hpMark = hpBefore;
     let shy = false;
     let ended: EpilogueEnd = 'timeout';
-    const trouble = endangered(first) ? 'under attack' : isPoisoned(first, poisonSeen) ? 'poisoned' : exposed(first);
-    yield* log(
-        `epilogue: bot ${trouble} at the end of the run (hp ${hpBefore}/${first.player.maxHp}); keeping it alive`,
-    );
+    const trouble = endangered(now) ? 'under attack' : isPoisoned(now, poisonSeen) ? 'poisoned' : exposed(now);
+    yield* log(`epilogue: bot ${trouble} at the end of the run (hp ${hpBefore}/${now.player.maxHp}); keeping it alive`);
     const gone = () => !ctx.state().inGame || !!leave?.gone?.();
     const drink = function* (): Op<void> {
         const item = antidoteIn(ctx.state());
@@ -458,7 +460,7 @@ export function* epilogue(
     };
     // A bank or shop left open (a kill mid-banking) hides the inventory: the server drops the eat and the walk
     // under it. Close it first (dismiss leaves both alone).
-    if (first.bank.isOpen) yield* closeBank(ctx);
+    if (now.bank.isOpen) yield* closeBank(ctx);
     if (ctx.state().shop.isOpen) yield* closeShop(ctx);
     // A dialog swallows the eat and the walk; if it will not clear, the passes below meet that.
     const cleared = yield* dismiss(ctx);

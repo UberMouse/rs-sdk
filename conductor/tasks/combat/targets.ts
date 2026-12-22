@@ -3,7 +3,7 @@ import { type BotWorldState, type NearbyNpc } from '../../../sdk/types';
 import { ATTACK_OPTION } from '../../actions/attack';
 import { outsideSighting, type Sighting, WILDERNESS_MARGIN } from '../../lib/area-watch';
 import { inArea } from '../../lib/area';
-import { attackers, facingPlayer, PLAYER_TARGET_OFFSET, recentlyHit } from '../../lib/interrupts';
+import { ATTACKER_REACH, attackers, facingPlayer, PLAYER_TARGET_OFFSET, recentlyHit } from '../../lib/interrupts';
 import { squareReachesWilderness } from '../../lib/wilderness';
 import { exactName } from '../../lib/util';
 import { foodInInventory } from '../../lib/eat-step';
@@ -96,9 +96,11 @@ export function outsideTarget(state: BotWorldState, p: CombatParams): Sighting |
 }
 
 /**
- * The target that is already attacking the bot, which the server's single combat makes the only one it lets the bot
- * attack ("I'm already under attack!"): the nearest one facing a player, however far, as a ranged attacker stands off
- * and a melee one is left behind while the bot walks.
+ * The NPC taken to be already attacking the bot: the nearest one facing a player, however far, as a ranged attacker
+ * stands off and a melee one is left behind while the bot walks. The server's single combat forces the bot onto an
+ * NPC ("I'm already under attack!") only once that NPC has hit it; a farther one merely facing the bot is a guess.
+ * Such a one (beyond ATTACKER_REACH) is not taken inside the margin of the Wilderness that `inRange` keeps the bot
+ * out of. This is the one place the attacker is chosen.
  */
 export function attackingTarget(state: BotWorldState, p: CombatParams): NearbyNpc | undefined {
     // Facing a player does not say which player; a recent hit on the bot can, and so can having no listed player
@@ -117,6 +119,7 @@ export function attackingTarget(state: BotWorldState, p: CombatParams): NearbyNp
         n =>
             !npcDead(n) &&
             !othersFight(n) &&
+            !(n.distance > ATTACKER_REACH && nearWilderness(state, p, n)) &&
             (p.fightBack || matches(n, p)) &&
             n.reachable !== false &&
             n.combatLevel <= limit &&

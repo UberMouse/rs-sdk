@@ -18,7 +18,8 @@ const threats = (s: BotWorldState, p: CombatParams) => [p.target, ...attackers(s
 
 /**
  * The fight can go on without its protection prayer: none of its monsters can take the bot from the low-HP line to
- * death in one hit (only a melee hit is known), and the food held heals a full HP bar.
+ * death in one hit (only a melee hit is known), and the food held heals a full HP bar. It judges melee hits only: a
+ * metal dragon's breath, which no prayer blocks, is not counted.
  */
 export function safeUnprotected(s: BotWorldState, p: CombatParams): boolean {
     const me = s.player;
@@ -36,6 +37,9 @@ export type PrayerChoice =
     | { kind: 'stop' };
 
 const PRAYER_POTION = /^prayer potion\((\d)\)$/i;
+
+/** A protection prayer (`Protect from ...`; Protect Item is not one): what an unsafe fight cannot go without. */
+export const isProtection = (name: string) => /^protect from/i.test(name.trim());
 
 /** The configured prayers that are off. */
 export const prayersOff = (s: BotWorldState, p: CombatParams) =>
@@ -59,6 +63,6 @@ export function prayerChoice(s: BotWorldState, p: CombatParams): PrayerChoice {
         .sort((a, b) => a.name.localeCompare(b.name, 'en'));
     if (potion && (findSkill(s, 'Prayer')?.level ?? 0) < (findSkill(s, 'Prayer')?.baseLevel ?? 0))
         return { kind: 'drink', item: potion };
-    const protects = p.prayers.some(n => /^protect from/i.test(n.trim()));
+    const protects = p.prayers.some(isProtection);
     return !protects || safeUnprotected(s, p) ? { kind: 'none' } : { kind: 'stop' };
 }

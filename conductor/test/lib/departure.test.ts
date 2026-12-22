@@ -326,6 +326,18 @@ describe('leaving a bot', () => {
         expect(r.sends).toEqual([]);
     });
 
+    test('a held dialog that starts quiet and takes a hit during the watch is looked after', async () => {
+        const quiet = world()
+            .player({ at: AT, hp: 30, maxHp: 40 })
+            .dialog({ options: ['Tell me how to untrap Merlin and I might.', 'No. He deserves to die.'] });
+        const attacked = quiet
+            .player({ hp: 25, inCombat: true, lastDamageTick: 4 })
+            .npcBeside('Sir Mordred', { index: 5, options: ['Attack'], attacking: true });
+        const r = await heldRun(quiet.series(40, (w, i) => (i >= 4 ? attacked.tick(w.build().tick) : w)));
+        expect(r.epilogue).toMatchObject({ hpBefore: 25 });
+        expect(r.sends.length).toBeGreaterThan(0);
+    });
+
     test.each([
         [
             'a hit lands',

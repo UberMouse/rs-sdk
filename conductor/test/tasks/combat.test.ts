@@ -124,6 +124,23 @@ describe('combat: fighting', () => {
         expect(r.sends).toEqual([`walk to (${COOP.x + 5}, ${COOP.z})`, ATTACK]);
     });
 
+    test('an NPC that turns on the bot during the walk is the one attacked', async () => {
+        const far = chickenAt(base, COOP.x + 5, COOP.z);
+        const turned = far.npc('Chicken', COOP.x + 3, COOP.z, { index: 6, options: ['Attack'], attacking: true });
+        const r = await simulate(combat, {
+            params: PARAMS,
+            timeline: far.series(20, (w, i) => {
+                const t = turned.player({ inCombat: true, lastDamageTick: 1 });
+                if (i >= 10) return t.fighting(false).skill('Attack', 1, 25);
+                return i >= 1 ? t.tick(w.build().tick) : w;
+            }),
+            react: walking(),
+            stops: xp(25),
+        });
+        expect(r.sends[0]).toBe(`walk to (${COOP.x + 5}, ${COOP.z})`);
+        expect(attacked(r)[0]).toBe(6);
+    });
+
     test('a failed walk is a failed attack, with upstream wording', async () => {
         const r = await simulate(combat, {
             params: PARAMS,
@@ -2418,10 +2435,38 @@ describe('combat: prayers', () => {
         expect(r.sends.some(a => a.includes('Prayer potion'))).toBe(true);
     });
 
-    test('a toggle that does not take fails at once when the fight is not safe without it', async () => {
+    test('a protection click that does not take twice ends the run when the fight is not safe without it', async () => {
         const r = await simulate(combat, { params, timeline: tab(coop.series(1)) });
         expect(r.result.code).toBe('out-of-prayer');
-        expect(r.sends).toEqual(['Protect from Melee on']);
+        expect(r.sends).toEqual(Array<string>(2).fill('Protect from Melee on'));
+    });
+
+    test('one dropped protection click is retried and does not fail the run', async () => {
+        let dropped = false;
+        const r = await simulate(combat, {
+            params,
+            timeline: tab(kill(coop, 60, 40)),
+            react: (action, state) => {
+                if (!dropped && action.type === 'togglePrayer') {
+                    dropped = true;
+                    return undefined;
+                }
+                return prayerReact(action, state);
+            },
+            stops: xp(25),
+        });
+        expect(r.result.reason).toBe('reached +25 Attack xp');
+        expect(r.sends.slice(0, 2)).toEqual(Array<string>(2).fill('Protect from Melee on'));
+    });
+
+    test('a strength prayer that will not turn on only counts toward the streak, never `out-of-prayer`', async () => {
+        const r = await simulate(combat, {
+            params: { ...PARAMS, prayers: ['Ultimate Strength'] },
+            timeline: tab(coop.series(1)),
+        });
+        expect(r.result.status).toBe('failed');
+        expect(r.result.code).not.toBe('out-of-prayer');
+        expect(r.sends).toEqual(Array<string>(3).fill('Ultimate Strength on'));
     });
 
     test('a failing toggle fails the run after three tries where the fight is safe', async () => {
