@@ -25,10 +25,12 @@ interface World {
     dialog?: boolean;
     modal?: boolean;
     inCombat?: boolean;
+    npcs?: { name: string; x: number; z: number }[];
+    prayer?: number;
 }
 const view = (w: World): PlanView => {
     const { tab = 'started', text, age = 0, last, pack = {}, worn = [], at = [2757, 3500] } = w;
-    const { dialog = false, modal = false, inCombat = false } = w;
+    const { dialog = false, modal = false, inCombat = false, npcs = [], prayer = 43 } = w;
     const count = (n: string | RegExp) =>
         Object.entries(pack)
             .filter(([k]) => (typeof n === 'string' ? k.toLowerCase() === n.toLowerCase() : n.test(k)))
@@ -51,12 +53,12 @@ const view = (w: World): PlanView => {
             player: { worldX: at[0], worldZ: at[1], level: at[2] ?? 0, combat: { inCombat } },
             inventory: Object.entries(pack).map(([name, c], slot) => ({ slot, id: slot, name, count: c })),
             equipment: worn.map((name, slot) => ({ slot, id: slot, name, count: 1 })),
-            skills: [{ name: 'Prayer', level: 43, baseLevel: 43, experience: 0 }],
+            skills: [{ name: 'Prayer', level: prayer, baseLevel: 43, experience: 0 }],
             dialog: { isOpen: dialog, options: [] },
             recentDialogs: [],
             gameMessages: [],
             nearbyLocs: [],
-            nearbyNpcs: [],
+            nearbyNpcs: npcs,
             modalOpen: modal,
             interface: { isOpen: modal, interfaceId: modal ? 1 : -1 },
         },
@@ -165,6 +167,58 @@ describe('holy-grail', () => {
     test('every phase that moves the stage is a phase of the plan', () => {
         const names = holyGrail.phases.map(p => p.name);
         expect(MOVERS.filter(m => !names.includes(m))).toEqual([]);
+    });
+});
+
+// The ring's recorded miss (c5rune 2026-12-22T14-33-09, tick 2226): the bot at (2762,4694), the nearest maiden 6 south.
+const maiden = (x: number, z: number) => ({ name: 'Grail Maiden', x, z });
+
+describe('the grail bell', () => {
+    const MISSED = [maiden(2764, 4688), maiden(2767, 4688), maiden(2760, 4686), maiden(2769, 4680)];
+    const realm: World = {
+        text: textAt('grail_spoken_crone'),
+        age: 1,
+        pack: { 'Grail bell': 1 },
+        worn: ARMED.worn,
+        at: [2762, 4694],
+    };
+    const params = (w: World) => {
+        const p = holyGrail.phases.find(x => x.name === 'near-maiden')!.params as (v: PlanView) => unknown;
+        return p(view(w));
+    };
+
+    test('waits outside the wall while none is within 4 tiles', () => {
+        expect(next({ ...realm, npcs: MISSED })).toBe('maiden-wait');
+        const wait = holyGrail.phases.find(p => p.name === 'maiden-wait')!;
+        expect(wait.until!(view({ ...realm, npcs: MISSED }))).toBe(false);
+        expect(wait.until!(view({ ...realm, npcs: [maiden(2762, 4690)] }))).toBe(true);
+    });
+    test('rings once one is within 4, the engine radius, in either direction', () => {
+        expect(next({ ...realm, npcs: [...MISSED, maiden(2762, 4690)] })).toBe('ring');
+        expect(next({ ...realm, npcs: [maiden(2758, 4698)] })).toBe('ring');
+        expect(next({ ...realm, npcs: [maiden(2757, 4694)] })).toBe('maiden-wait');
+    });
+    test('walks along the row to a maiden who comes near it', () => {
+        const npcs = [maiden(2771, 4689)];
+        expect(next({ ...realm, npcs })).toBe('near-maiden');
+        expect(params({ ...realm, npcs })).toEqual({ to: { x: 2771, z: 4693 }, tolerance: 1 });
+    });
+    test('from elsewhere in the realm walks to the ringing spot first', () => {
+        const away: World = { ...realm, at: [2800, 4706] };
+        expect(next(away)).toBe('near-maiden');
+        expect(params(away)).toEqual({ to: { x: 2764, z: 4693 }, tolerance: 1 });
+    });
+    test('a ring that did nothing is tried again', () => {
+        const ring = holyGrail.phases.find(x => x.name === 'ring')!;
+        expect([ring.onFail, ring.maxFails]).toEqual(['retry', 8]);
+    });
+});
+
+describe('the Titan', () => {
+    const ready: World = { text: textAt('grail_spoken_crone'), age: 1, worn: ARMED.worn, at: [2792, 4722] };
+    test('fought praying while there is a point to switch a prayer on, else plain', () => {
+        expect(next(ready)).toBe('titan');
+        expect(next({ ...ready, prayer: 0 })).toBe('titan-melee');
     });
 });
 

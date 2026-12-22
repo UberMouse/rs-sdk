@@ -1,7 +1,7 @@
 // Holy Grail (quest id grail; wiki/quests/holy-grail.md, learnings/ships.md): Arthur, Merlin, Entrana (High Priest ->
 // Crone), Galahad (napkin), gear from the Seers bank, Draynor Manor whistles, ship to Karamja, the six heads, whistle
 // into the blighted Fisher Realm, Black Knight Titan (Excalibur worn, Protect from Melee), Fisherman -> Grail bell,
-// ring -> castle, Fisher King, whistle out, ship back, Percival in the Goblin Village sacks (takes a whistle), ship
+// ring -> castle (with a Grail Maiden close by), Fisher King, whistle out, ship back, Percival in the Goblin Village sacks (takes a whistle), ship
 // to Karamja again, whistle into the restored realm, Holy grail, whistle out, ship to Ardougne, Arthur.
 // Where the quest stands is its stage, read from the journal (lib/quest-stage.ts) when the plan starts and after each
 // step that moves it. Items say only what is in the pack: the napkin (Galahad), Excalibur, the whistles, the bell, the
@@ -10,6 +10,7 @@
 // Needs: Merlin's Crystal done with Excalibur banked (Seers Village) with rune armour (chainbody: the platebody needs Dragon Slayer) + boots + 20 lobsters, Attack
 // 70+, Prayer 43+ (Protect from Melee), 290-300 coins and nothing else in the pack (the Entrana boat refuses gear).
 import { journalReadBlocker } from '@conductor/lib/journal-memory';
+import { phase, type PlanView } from '@conductor/lib/plan';
 import { stageIn, stageIs, stageStale, stagesSeen } from '@conductor/lib/quest-stage';
 import { locOp, tile, unequipAll } from '@conductor/plans/lib/phases';
 import {
@@ -39,6 +40,7 @@ import {
     raw,
     saidLine,
     stage,
+    staged,
     started,
     stairs,
     tally,
@@ -51,6 +53,7 @@ import {
 } from '@conductor/plans/lib/quest-steps';
 import journal from '@conductor/tasks/journal';
 import pickup from '@conductor/tasks/pickup';
+import travel from '@conductor/tasks/travel';
 import wait from '@conductor/tasks/wait';
 
 const ID = 'grail';
@@ -134,9 +137,9 @@ const upstairs = (
     when: If,
     o?: { skip: number },
 ) => task(name, pickup, { area: { x, z, level: 2, radius: 2 }, items: [{ item: it, count }] }, when, o);
-// What the Titan fight starts with: Protect from Melee lasts about 5 ticks a point, and plain melee without it eats
-// through 10 swordfish. A leg hands over neither (seen: 4 of 59 points and a low-HP failure at 27% of the Titan).
-const TITAN_PRAYER = 40;
+// What the Titan fight starts with. Flicked, the prayers cost no points but need one to switch on: a few spare. Without
+// them plain melee eats through 10 swordfish (seen: a low-HP failure at 27% of the Titan).
+const TITAN_PRAYER = 10;
 const TITAN_FOOD = 5;
 /** Below TITAN_PRAYER points with more to get back: an altar restores only to the base level. */
 const prayerSpent: Cond = v => {
@@ -162,6 +165,36 @@ const TITAN = {
     allowMaxed: true,
 };
 const TITAN_AT = [2791, 4722, 6] as const;
+// Both flicked: Protect from Melee stops all his hits, Ultimate Strength shortens a fight that runs near the 90 s cap.
+const TITAN_PRAYERS = {
+    prayers: ['Protect from Melee', 'Ultimate Strength'],
+    flick: 'Protect from Melee' as const,
+};
+
+// The bell only takes the bot in with a maiden this close (quest_grail.rs2 [opheld1,grail_bell]:
+// `npc_find(coord, grail_maiden, 4, 0)`: Chebyshev tiles on the bot's floor, walls ignored). They wander.
+const MAIDEN_REACH = 4;
+const nearestMaiden = (v: PlanView): { x: number; z: number; far: number } | undefined =>
+    v.state.nearbyNpcs
+        .filter(n => n.name === 'Grail Maiden')
+        .map(n => ({ x: n.x, z: n.z, far: Math.max(Math.abs(n.x - v.x), Math.abs(n.z - v.z)) }))
+        .sort((a, b) => a.far - b.far)[0];
+const maidenNear: Cond = v => (nearestMaiden(v)?.far ?? Infinity) <= MAIDEN_REACH;
+// They wander behind a wall (no path to them), so the bot stands on the row outside it and waits for one to come by.
+const ROW = { z: 4693, from: 2763, to: 2773 };
+const RING_SPOT = { x: 2764, z: ROW.z };
+const farFrom = (v: PlanView, t: { x: number; z: number }) => Math.max(Math.abs(t.x - v.x), Math.abs(t.z - v.z));
+/** The tile to walk to for the next ring: beside the nearest maiden within reach of the row, else the row when away. */
+const standFor = (v: PlanView): { x: number; z: number } | undefined => {
+    const [beside] = v.state.nearbyNpcs
+        .filter(n => n.name === 'Grail Maiden' && ROW.z - n.z <= MAIDEN_REACH)
+        .map(n => ({ x: Math.min(ROW.to, Math.max(ROW.from, n.x)), z: ROW.z, off: n.x }))
+        .filter(t => Math.abs(t.x - t.off) <= MAIDEN_REACH)
+        .sort((a, b) => farFrom(v, a) - farFrom(v, b));
+    const stand = beside ? { x: beside.x, z: beside.z } : farFrom(v, RING_SPOT) > 10 ? RING_SPOT : undefined;
+    return stand && farFrom(v, stand) > 1 ? stand : undefined;
+};
+const walkToMaiden: Cond = v => !maidenNear(v) && standFor(v) !== undefined;
 
 export default questSteps(ID, {
     name: 'holy-grail',
@@ -237,9 +270,21 @@ export default questSteps(ID, {
             talk('fisher-king', who('The Fisher King', [2762, 4687, 2, 1]), [ringSeen, toKing], {
                 ch: ["You don't look too well"],
             }),
-            item('ring', 'Grail bell', 'Ring', [bell.some, not(ringSeen), toKing], {
-                at: [2762, 4694, 2],
+            raw(c =>
+                phase(travel, v => ({ to: standFor(v) ?? RING_SPOT, tolerance: 1 }), {
+                    name: 'near-maiden',
+                    when: staged(c, bell.some, not(ringSeen), toKing, walkToMaiden),
+                    onFail: 'continue',
+                    maxFails: 4,
+                }),
+            ),
+            task('maiden-wait', wait, { ticks: 200 }, [bell.some, not(ringSeen), toKing, not(maidenNear)], {
+                until: any(maidenNear, walkToMaiden),
+            }),
+            // She can step away before the ring is judged (after its message box): then "Nothing happens.", ring again.
+            item('ring', 'Grail bell', 'Ring', [bell.some, not(ringSeen), toKing, maidenNear], {
                 expect: 'inside the castle|Welcome to the Grail castle',
+                retry: 8,
             }),
             get('bell', [2762, 4694, 2], [{ item: 'Grail bell', count: 1 }], [bell.none, fishSeen, toKing], { max: 3 }),
             talk(
@@ -254,13 +299,14 @@ export default questSteps(ID, {
                 { ch: ['get into the castle'] },
             ),
         ),
-        // Protect from Melee while the Prayer points last (43 points last about 100 s), then plain melee with food.
+        // A fight over the 90 s cap is taken up again where the Titan stands.
         fight('titan', 'Black Knight Titan', TITAN_AT, [titanReady, prayerPoints.gt(0)], {
-            p: { ...TITAN, prayers: ['Protect from Melee'] },
+            p: { ...TITAN, ...TITAN_PRAYERS },
             until: all(blighted, west),
-            skip: 3,
+            retry: 3,
         }),
-        fight('titan-melee', 'Black Knight Titan', TITAN_AT, titanReady, {
+        // Only with no points to switch a prayer on: plain melee with food.
+        fight('titan-melee', 'Black Knight Titan', TITAN_AT, [titanReady, prayerPoints.is(0)], {
             p: TITAN,
             until: all(blighted, west),
             max: 3,
