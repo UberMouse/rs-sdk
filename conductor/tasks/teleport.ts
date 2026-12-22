@@ -45,10 +45,9 @@ export default defineTask({
         `a one-way ladder). Done once the bot stands within ${TELEPORT_TOLERANCE} tiles of the destination with the ` +
         'Magic XP paid; done at once, casting nothing, when it already stands there (even without the level or runes). ' +
         'Fails on missing level or runes, or when the server refuses (quest, duel arena, Tutorial Island, Fishing ' +
-        'Trawler, Castle Wars). A cast that took no law rune and paid no XP was dropped by the server (a random event due) ' +
-        'and is sent once more; a failed cast (no-teleport, send-failed) may otherwise have spent the runes: each ' +
-        'reselection may spend runes again, so a ' +
-        'plan that retries must bound it (maxFails). It may start in combat. Casts at low HP with no food too. ' +
+        'Trawler, Castle Wars). A cast that took no law rune and paid no XP (the server dropped it: a random event due) ' +
+        'is sent once more. Any other failed cast may have spent the runes: a plan that retries must bound it ' +
+        '(maxFails). It may start in combat. Casts at low HP with no food too. ' +
         'Never casts in the Wilderness: the shared ' +
         `wilderness guard fails any run that starts there (levels 1-${MAX_TELEPORT_WILDERNESS_LEVEL} included); the ` +
         `preflight refusal above level ${MAX_TELEPORT_WILDERNESS_LEVEL} is only a clearer message.`,
