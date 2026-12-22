@@ -60,6 +60,8 @@ export function deathBook(
     /** `file.lost` before the deaths `died` has not been told of yet, and what was carried at those. */
     let before: string[] | null = null;
     let had = new Set<string>();
+    /** The tick `died` counted a death at whose respawn had not been seen. */
+    let told: number | null = null;
     const write = () => {
         try {
             mkdirSync(dirname(o.path), { recursive: true });
@@ -75,7 +77,8 @@ export function deathBook(
         if (respawns !== undefined && s.player.respawnCount > respawns) {
             before ??= file.lost;
             had = had.union(new Set(recent.flatMap(carried)));
-            file.count++;
+            if (told === null || s.tick - told > CARRIED_TICKS) file.count++;
+            told = null;
             // written now, in case the process does not live to be told; `died` takes out what was kept
             file.lost = [...new Set([...before, ...had])];
             write();
@@ -100,8 +103,11 @@ export function deathBook(
                 const kept = new Set(recent.slice(-1).flatMap(carried));
                 file.lost = [...new Set([...before, ...had.difference(kept)])];
             }
-            // its respawn was not seen (a client that left and came back)
-            else file.count++;
+            // its respawn was not seen: it shows a tick or two later, or never (a client that left and came back)
+            else {
+                file.count++;
+                told = recent.at(-1)?.tick ?? null;
+            }
             before = null;
             had = new Set();
             write();

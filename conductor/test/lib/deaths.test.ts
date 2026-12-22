@@ -66,3 +66,12 @@ test('a pack shown empty a few ticks before the respawn is still what was lost',
     book.died('slayer');
     expect(book).toMatchObject({ count: 1, lost: ['Swordfish', 'Coins', 'Rune scimitar'] });
 });
+
+test('a death told of before its respawn shows counts once, and a later one counts again', () => {
+    const { book, see } = follow(GEAR.tick(100));
+    book.died('slayer');
+    see(world().tick(102), 1);
+    expect(book).toMatchObject({ count: 1, legs: ['slayer'], lost: ['Swordfish', 'Coins', 'Rune scimitar'] });
+    see(world().tick(400), 2);
+    expect(book.count).toBe(2);
+});
