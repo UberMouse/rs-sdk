@@ -285,7 +285,7 @@ describe('locate: limits and refusals', () => {
             params: PARAMS,
             timeline: base.series(600),
             react: hunt(q),
-            pathfinder: fakePaths(() => ({ ok: false, reason: 'no-path' }) as never),
+            pathfinder: fakePaths(() => ({ success: false, waypoints: [] })),
         });
         expect(r.result.status).toBe('failed');
         expect(r.result.reason).toMatch(/^hop: 3 hops in a row could not walk/);
