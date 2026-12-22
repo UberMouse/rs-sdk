@@ -5,7 +5,7 @@ import { chebyshev } from '../../lib/util';
 const CLICK_TICKS = 3;
 const STILL_TICKS = 2;
 
-const posOf = (s: BotWorldState) => ({ x: s.player?.worldX ?? 0, z: s.player?.worldZ ?? 0 });
+export const posOf = (s: BotWorldState) => ({ x: s.player?.worldX ?? 0, z: s.player?.worldZ ?? 0 });
 
 /**
  * The click on an NPC who walks about has lapsed: the bot has stood still for STILL_TICKS and is not beside him. A bot that

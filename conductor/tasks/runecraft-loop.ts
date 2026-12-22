@@ -24,7 +24,7 @@ import {
 import { failStreak } from '../lib/streak';
 import { defineTask, type Outcome, type TaskContext } from '../lib/task';
 import { chebyshev, countItems, exactName, INVENTORY_SLOTS } from '../lib/util';
-import { clickLapsed } from './runecraft-loop/lapse';
+import { clickLapsed, posOf } from './runecraft-loop/lapse';
 import {
     BOARD_TICKS,
     BOOTH_TICKS,
@@ -137,7 +137,6 @@ const inTemple = (ctx: Ctx, s: BotWorldState) => inTempleSquare(s, altarOf(ctx).
 const underground = (ctx: Ctx, s: BotWorldState) => inEssenceMine(s) || inTemple(ctx, s);
 const held = (s: BotWorldState, name: string): InventoryItem | undefined =>
     s.inventory.find(i => exactName(name).test(i.name));
-const posOf = (s: BotWorldState) => ({ x: s.player?.worldX ?? 0, z: s.player?.worldZ ?? 0 });
 const onWay = (s: BotWorldState, tiles: readonly { x: number; z: number }[]) =>
     tiles.some(t => chebyshev(posOf(s), t) <= ON_WAY_TILES);
 
@@ -175,7 +174,7 @@ const shutDoor = (ctx: Ctx, s: BotWorldState): NearbyLoc | undefined =>
         l => l.options.some(o => OPEN.test(o)) && altarOf(ctx).wizard.door.some(d => d.x === l.x && d.z === l.z),
     );
 
-/** Crafted runes the casts use (air, water) are kept: they pay for the trips. */
+/** Crafted runes the casts use (air, law) are kept: they pay for the trips. */
 const isTeleportRune = (name: string) => TRIP_RUNES.some(r => r.rune.test(name));
 
 /** Runs `hops` until `until`; a failure is logged and counted, `outcome` being what the step returns for it. */
@@ -259,12 +258,13 @@ export default defineTask({
     rules: [
         `Needs the altar's Runecraft level (${LOOP_ALTAR_NAMES.map(n => `${n} ${LOOP_ALTARS[n].level}`).join(', ')}) and its talisman, Rune Mysteries, and a pickaxe (worn, to free its slot).`,
         `\`air\` and \`body\`: Magic ${LOOP_ALTARS.body.back.level}, Plague City with the Ardougne scroll read, and the talisman and pickaxe held. A trip spends ${TRIP_RUNES.map(r => `${r.count} ${r.name}`).join(', ')}; with fewer the task starts only in the mine, in the temple or with essence held. Every other item held costs an essence a trip.`,
-        `\`law\`: a trip spends ${LOOP_ALTARS.law.runes.map(r => `${r.count} ${r.name}`).join(', ')} and makes 25 Law. Its banks hold what the pack does not: the talisman, the pickaxe and the runes may start in either, and anything else in the pack is banked. The Entrana monk takes no weapon or armour, so the task refuses to start with any worn but the pickaxe.`,
+        `\`law\`: a trip spends ${LOOP_ALTARS.law.runes.map(r => `${r.count} ${r.name}`).join(', ')} and makes 25 Law. Its banks hold what the pack does not: the talisman, the pickaxe and the runes may start in either, and anything else in the pack is banked. Falador Teleport needs Magic ${OUT_SPELL.level}. The Entrana monk takes no weapon or armour, so the task refuses to start with any worn (neck, feet, ring and ammunition slots aside) but the pickaxe.`,
         "Without `keepRunes` a held stack of the altar's rune is dropped whole, runes held before the run included: bank them first. Air and law runes are never dropped, as they pay for the casts.",
     ],
     outcomes: {
         'runes-spent': 'The teleport runes left do not pay for another trip.',
-        stranded: 'The runes for the next cast ran out in the middle of a trip.',
+        stranded:
+            'In the middle of a trip the runes for the next cast ran out, or a law trip found its talisman or a rune gone.',
     },
     spots: ['Law, Water and Air runes: the Magic Guild store in Yanille (plan magic-guild-law-air).'],
     params: Params,

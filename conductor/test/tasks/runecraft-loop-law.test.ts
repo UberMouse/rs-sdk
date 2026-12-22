@@ -28,6 +28,8 @@ interface Game {
     bank: Items;
     bankOpen: boolean;
     page: number;
+    /** A monk who finds something in his search, or one who says nothing; a gangplank that takes nobody ashore. */
+    fault?: 'refusal' | 'silent monk' | 'dead gangplank' | 'dead booth' | 'no wield' | 'stuck pickaxe';
 }
 const VARROCK = { x: 3213, z: 3424, level: 0 };
 const FALADOR = { x: 2965, z: 3378, level: 0 };
@@ -53,7 +55,9 @@ const build = (g: Game): World => {
     if (g.at.level === 1) w = w.loc('Gangplank', 2834, 3333, { id: 2415, options: ['Cross'] });
     if (g.at.x < 2500 && g.at.z > 4800) w = w.loc('Altar', 2464, 4831, { id: 2485, options: ['Craft-rune'] });
     if (g.bankOpen) w = w.bank(Object.entries(g.bank).map(([name, count]) => ({ name, id: ID[name], count })));
-    if (g.page > 0)
+    if (g.page > 0 && g.fault === 'refusal')
+        w = w.dialog({ text: 'NO WEAPONS OR ARMOUR are permitted', options: ['Click here to continue'] });
+    else if (g.page > 0)
         w = w.dialog(
             g.page === 2
                 ? { options: ['No, not right now.', "Yes, okay, I'm ready to go."] }
@@ -94,7 +98,7 @@ function play(start: Partial<Game>, opts: Partial<SimulateOptions> = {}) {
         } else if (a.type === 'closeModal') g.bankOpen = false;
         else if (why === 'Use-quickly Bank booth' && a.type === 'interactLoc') {
             g.at = { x: a.x, z: a.z + 1, level: 0 };
-            g.bankOpen = true;
+            g.bankOpen = g.fault !== 'dead booth';
         } else if (a.type === 'bankDeposit' && g.bankOpen) {
             const name = nameIn(s, a.slot);
             const n = name ? (a.amount === -1 ? (g.pack[name] ?? 0) : Math.min(a.amount, g.pack[name] ?? 0)) : 0;
@@ -108,10 +112,10 @@ function play(start: Partial<Game>, opts: Partial<SimulateOptions> = {}) {
             if (!name) return undefined;
             add(g.bank, name, -n);
             add(g.pack, name, n);
-        } else if (a.type === 'useEquipmentItem' && slots() < 28) {
+        } else if (a.type === 'useEquipmentItem' && slots() < 28 && g.fault !== 'stuck pickaxe') {
             const name = g.worn.shift();
             if (name) add(g.pack, name, 1);
-        } else if (why === `Wield ${PICK}`) {
+        } else if (why === `Wield ${PICK}` && g.fault !== 'no wield') {
             add(g.pack, PICK, -1);
             g.worn.push(PICK);
         } else if (why === 'Teleport Aubury') g.at = MINE;
@@ -120,14 +124,14 @@ function play(start: Partial<Game>, opts: Partial<SimulateOptions> = {}) {
             g.at = FALADOR;
         else if (why === 'cast Varrock Teleport' && spend({ 'Law rune': 1, 'Air rune': 3, 'Fire rune': 1 }))
             g.at = VARROCK;
-        else if (why === 'Talk-to Monk of Entrana') g.page = 1;
+        else if (why === 'Talk-to Monk of Entrana') g.page = g.fault === 'silent monk' ? 0 : 1;
         else if (a.type === 'clickDialogOption') {
             g.page++;
             if (g.page > 4) {
                 g.page = 0;
                 g.at = DECK;
             }
-        } else if (why === 'Cross Gangplank') g.at = ENTRANA;
+        } else if (why === 'Cross Gangplank') g.at = g.fault === 'dead gangplank' ? g.at : ENTRANA;
         else if (why === 'use Law talisman on Mysterious ruins') g.at = TEMPLE;
         else if (why === 'Craft-rune Altar') {
             add(g.pack, 'Law rune', g.pack[ESSENCE] ?? 0);
@@ -286,6 +290,52 @@ describe('runecraft-loop law: ends', () => {
     });
 });
 
+describe('runecraft-loop law: the crossing and the bank go wrong', () => {
+    const aboard = { [ESSENCE]: 25, 'Air rune': 594, 'Law talisman': 1, 'Fire rune': 1 };
+    const bank = { ...RICH, [PICK]: 1 };
+
+    test('a monk who refuses the gear ends the run at once', async () => {
+        const { r } = await play({ at: DOCK, pack: aboard, bank, fault: 'refusal' }, until(200));
+        expect(r.result.status).toBe('failed');
+        expect(r.result.reason).toBe('sail: the monk of Entrana refused the gear');
+    });
+
+    test('three tries at a monk who says nothing end the run', async () => {
+        const { r } = await play({ at: DOCK, pack: aboard, bank, fault: 'silent monk' }, until(600));
+        expect(r.result.status).toBe('failed');
+        expect(r.result.reason).toContain('the monk of Entrana said nothing');
+        expect(r.result.stepRuns).toEqual({ sail: 3 });
+    });
+
+    test('three tries at a gangplank that takes nobody ashore end the run', async () => {
+        const { r } = await play({ at: DECK, pack: aboard, bank, fault: 'dead gangplank' }, until(600));
+        expect(r.result.status).toBe('failed');
+        expect(r.result.reason).toContain('still on the ship');
+        expect(r.result.stepRuns).toEqual({ ashore: 3 });
+    });
+
+    test('three bank stops at a booth that never opens end the run', async () => {
+        const { r } = await play({ bank: BANKED, fault: 'dead booth' }, until(2000));
+        expect(r.result.status).toBe('failed');
+        expect(r.result.stepRuns).toEqual({ 'bank-talisman': 3 });
+    });
+
+    test('a pickaxe that cannot be wielded stays in the pack and the loop goes on', async () => {
+        const { r } = await play({ bank: BANKED, fault: 'no wield' }, until(60));
+        expect(r.steps.slice(0, 4)).toEqual(['bank-talisman', 'wield', 'to-mine', 'mine']);
+        expect(logged(r).some(x => String(x).includes('it stays in the pack'))).toBe(true);
+    });
+
+    test('a pickaxe that will not come off leaves nothing to move, and the bank stop gives up', async () => {
+        const pack = { [ESSENCE]: 25, 'Air rune': 3, 'Law talisman': 1, 'Fire rune': 1 };
+        const start = { at: BY_FALADOR_BOOTH, worn: [PICK], pack, bank: { ...RICH }, fault: 'stuck pickaxe' as const };
+        const { r, g } = await play(start, until(600));
+        expect(r.result.status).toBe('failed');
+        expect(r.result.reason).toContain('the Falador East bank had nothing to move for the trip');
+        expect(g.bankOpen).toBe(false);
+    });
+});
+
 const state = (pack: Items, worn: string[] = [], bank: Items = BANKED) =>
     build({ at: VARROCK, pack, worn, bank, bankOpen: true, page: 0 }).build();
 const said = (s: BotWorldState, kit: typeof MINE_KIT) =>
@@ -305,6 +355,11 @@ describe('law kits', () => {
         expect(said(state({ 'Law rune': 24, 'Air rune': 60, 'Water rune': 500 }, [PICK]), MINE_KIT)).toEqual([
             'in Water rune 499',
         ]);
+    });
+
+    test('a second pickaxe of the one kept is banked', () => {
+        const s = state({ 'Law rune': 24, 'Air rune': 60, 'Water rune': 1, [PICK]: 2 });
+        expect(said(s, MINE_KIT)).toEqual([`in ${PICK} 1`]);
     });
 
     test('readiness: the exact runes, one pickaxe or none, nothing else', () => {

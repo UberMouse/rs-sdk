@@ -2,7 +2,7 @@
 // with a pickaxe, held or worn, so it waits in the bank from Falador East until Varrock East. The talisman and the Fire rune
 // of the way back wait there in turn while the bot mines, and the way back is paid from the Laws just bound: 25 essence a trip.
 import type { BotAction, BotWorldState, InventoryItem, NearbyNpc } from '../../../sdk/types';
-import { openBank, type Move, transfer } from '../../actions/bank';
+import { closeBank, openBank, type Move, transfer } from '../../actions/bank';
 import { interactLoc, interactNpc } from '../../actions/interact';
 import { inScene } from '../../actions/run-hops';
 import { cleanText, PAGE_WAIT_TICKS, pageOf } from '../../actions/talk';
@@ -21,7 +21,7 @@ import {
 } from '../../lib/runecraft-loop';
 import { chebyshev, countItems, exactName, INVENTORY_SLOTS } from '../../lib/util';
 import type { ActionContext } from '../../actions/context';
-import { clickLapsed } from './lapse';
+import { clickLapsed, posOf } from './lapse';
 
 export const PICKAXE = /^\w+ pickaxe$/i;
 /** Best first; the bank stop takes the first one held there. */
@@ -110,6 +110,8 @@ export function kitMoves(s: BotWorldState, kit: Kit): { moves: Move[]; short: st
         if (row) withdrawals.push({ withdraw: row, amount: 1 });
         else short.push('a pickaxe');
     }
+    const spares = keep ? s.inventory.filter(i => i.id === keep.id).length - 1 : 0;
+    if (keep && spares > 0) deposits.push({ deposit: keep, amount: spares });
     for (const c of kit.carry) {
         const lacks = c.count - countItems(s, exactName(c.item));
         if (lacks <= 0) continue;
@@ -172,6 +174,11 @@ export function* bankKit(ctx: ActionContext, kit: Kit, onward: { x: number; z: n
     }
     const { moves, short } = kitMoves(ctx.state(), kit);
     if (short.length > 0) return { ok: false, message: `${kit.stop.label} lacks ${short.join(', ')}`, short };
+    // Nothing to move and still no kit (the bank found open with the pickaxe worn): shut it, so the next go takes it off.
+    if (moves.length === 0 && !kitReady(ctx.state(), kit)) {
+        yield* closeBank(ctx);
+        return { ok: false, message: `${kit.stop.label} had nothing to move for the trip` };
+    }
     const { x, z } = onward;
     const results = yield* transfer(ctx, moves, {
         close: true,
@@ -188,8 +195,7 @@ export const boothInScene = (s: BotWorldState, kit: Kit) => inScene(s, kit.stop.
 export const monkIn = (s: BotWorldState): NearbyNpc | undefined =>
     s.nearbyNpcs.filter(n => ENTRANA_MONK.test(n.name)).sort((a, b) => a.distance - b.distance)[0];
 
-const at = (s: BotWorldState) => ({ x: s.player?.worldX ?? 0, z: s.player?.worldZ ?? 0 });
-export const byEntrana = (s: BotWorldState) => onEntrana(at(s));
+export const byEntrana = (s: BotWorldState) => onEntrana(posOf(s));
 const GO = /okay, i'm ready to go/i;
 const REFUSED = /no weapons or armour|do not try and deceive/i;
 /** The run to the monk from where he comes into view, and his first page. */
@@ -230,7 +236,12 @@ export function* sail(
             dialog.options.length > 1 ? dialog.options.find(o => GO.test(cleanText(o.text))) : dialog.options[0];
         if (dialog.options.length > 1 && !option)
             return { ok: false, message: 'the monk of Entrana offered no passage' };
-        yield* send({ type: 'clickDialogOption', optionIndex: option?.index ?? 0, reason: 'answer the monk' });
+        const sent = yield* send({
+            type: 'clickDialogOption',
+            optionIndex: option?.index ?? 0,
+            reason: 'answer the monk',
+        });
+        if (!sent.success) return { ok: false, message: sent.message };
         yield* wait(
             'his next page',
             s => byEntrana(s) || !s.dialog.isOpen || pageOf(s.dialog) !== page,

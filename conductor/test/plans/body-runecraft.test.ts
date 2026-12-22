@@ -168,6 +168,17 @@ describe('body-runecraft: law trips', () => {
         expect(first(view({ ...pack, 'Law rune': NEED }, 92, [PICK], 1, { bank: null }))).toBe('body');
     });
 
+    const unseen = (level: number, extra: Record<string, number> = {}) =>
+        view({ ...pack, ...extra }, level, [PICK], 1, { bank: null });
+
+    test('the body phase of a run that has not seen the bank ends for a look once level 54 is reached', () => {
+        const until = plan.phases.find(p => p.name === 'body')!.until!;
+        expect(until(unseen(53))).toBe(false);
+        expect(until(unseen(54))).toBe(true);
+        expect(until(unseen(54, { 'Rune essence': 24 }))).toBe(false);
+        expect(until(unseen(92, { 'Law rune': NEED }))).toBe(false);
+    });
+
     test('worn armour comes off before the first trip', () => {
         expect(first(at(pack, 100, ARDOUGNE, 92, [PICK, 'Mithril chainbody']))).toBe('strip');
         const params = plan.phases.find(p => p.name === 'strip')!.params as (v: PlanView) => { unequip: string[] };

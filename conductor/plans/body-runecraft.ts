@@ -144,6 +144,7 @@ export default definePlan({
             { drop: [{ item: '^Air talisman$' }] },
             { name: 'drop-air-talisman', when: v => v.runs('air') > 0 && v.inv('Air talisman') > 0 },
         ),
-        phase(runecraftLoop, { altar: 'body' }, { name: 'body', until: lawNext }),
+        // Also until a bank not seen yet (a restart with a full kit) is due a look: only then can its Laws be judged short.
+        phase(runecraftLoop, { altar: 'body' }, { name: 'body', until: v => lawNext(v) || bankUnseen(v) }),
     ],
 });
