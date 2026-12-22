@@ -301,6 +301,11 @@ export class BotStateCollector implements ScanProvider {
         return map.componentIds[prayerIndex];
     }
 
+    /** Whether a prayer (0-14) is on, as last heard from the server. */
+    isPrayerActive(prayerIndex: number): boolean {
+        return this.collectPrayerState().activePrayers[prayerIndex] ?? false;
+    }
+
     private collectPrayerState(): PrayerState {
         const c = this.client as any;
         const defaultState: PrayerState = {

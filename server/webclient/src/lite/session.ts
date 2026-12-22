@@ -53,6 +53,8 @@ export interface SessionOptions {
     quiet?: boolean;
     /** When each tick's state is published; see PublishAt. Default `player-info`. */
     publishAt?: PublishAt;
+    /** Send a prayer flick's off and on in one message; see prayer-pair.ts. Default false. */
+    pairPrayers?: boolean;
     /**
      * Called exactly once when the packet loop ends, whatever the cause. Fires
      * before `stopped` resolves, so a supervisor can re-login straight away.
@@ -161,7 +163,8 @@ export async function startSession(opts: SessionOptions): Promise<LiteSession> {
         username: opts.username,
         password: opts.password,
         maxMessageLength: opts.maxMessageLength,
-        publishAt: opts.publishAt
+        publishAt: opts.publishAt,
+        pairPrayers: opts.pairPrayers
     });
 
     let running = true;

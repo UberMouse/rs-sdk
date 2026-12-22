@@ -122,6 +122,11 @@ structure over patching it, so it cannot drift.
   (env or `bot.env`) publishes when the websocket message that held `PLAYER_INFO`
   has been read to its end: the engine sends all of `processClientsOut` as one
   message. The runner logs the mode, and the state then carries `tickEnd: true`.
+- **A prayer flick can leave in one message.** The controller's off and on
+  arrive as separate actions and otherwise go out in separate messages; a server
+  tick that starts between them leaves the prayer off for a tick.
+  `LITE_PAIR_PRAYERS=1` (env or `bot.env`, default off) holds the output from the
+  off to the on, at most 150 ms (`prayer-pair.ts`).
 - **Entity positions are snapped, not interpolated.** `LiteClient.snapEntities`
   puts `x`/`z` on `routeX[0]`/`routeZ[0]` each tick instead of easing a few
   units per frame. Cheaper, and strictly more accurate for a bot.

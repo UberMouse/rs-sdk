@@ -52,6 +52,7 @@ import { SceneLite } from './world/SceneLite.js';
 import { buildCollision } from './world/CollisionBuilder.js';
 import { handlePacket } from './protocol/incoming.js';
 import { findPathToTile, tryMoveTo } from './movement.js';
+import { PrayerPairHold } from './prayer-pair.js';
 import * as A from './actions.js';
 
 export const MAX_PLAYER_COUNT = 2048;
@@ -83,6 +84,8 @@ export interface LiteClientOptions {
     password: string;
     maxMessageLength?: number;
     publishAt?: PublishAt;
+    /** Send a prayer's off and the on that follows it in one message; see prayer-pair.ts. Default false. */
+    pairPrayers?: boolean;
 }
 
 /**
@@ -224,6 +227,7 @@ export class LiteClient {
     private readonly maxMessageLength: number;
     private onGameTickCallback: (() => void) | null = null;
     readonly publishAt: PublishAt;
+    private readonly prayerPair: PrayerPairHold | null;
     /**
      * `tick-end`: packetsReceived at the PLAYER_INFO whose tick is not published yet, or -1. Infinity when that
      * PLAYER_INFO ended its message, so no message end closes its tick.
@@ -258,6 +262,7 @@ export class LiteClient {
         // the engine's WorldConfig node.maxMessageLength default.
         this.maxMessageLength = opts.maxMessageLength ?? 400;
         this.publishAt = opts.publishAt ?? 'player-info';
+        this.prayerPair = opts.pairPrayers ? new PrayerPairHold() : null;
         this.world = new SceneLite(opts.locIndex);
 
         for (let i = 0; i < 5000; i++) {
@@ -741,6 +746,9 @@ export class LiteClient {
     }
 
     flush(): void {
+        if (this.prayerPair?.holding) {
+            return;
+        }
         this.conn.flush();
     }
 
@@ -1037,6 +1045,7 @@ export class LiteClient {
      * so it re-activates after each await for free.
      */
     executeBotAction(action: BotAction): ActionResultOrPromise {
+        this.prayerPair?.onAction(action, i => this.bridge().collector.isPrayerActive(i));
         return this.bridge().executor.execute(action);
     }
 

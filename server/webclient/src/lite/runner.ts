@@ -407,9 +407,12 @@ if (!PUBLISH_AT.includes(publishAt)) {
     console.error(`[lite-runner] LITE_PUBLISH must be one of ${PUBLISH_AT.join(', ')}, not '${publishAt}'`);
     process.exit(1);
 }
+// LITE_PAIR_PRAYERS=1 (bot.env or process env): see prayer-pair.ts.
+const pairPrayers = (env.LITE_PAIR_PRAYERS || process.env.LITE_PAIR_PRAYERS) === '1';
 const session = await startSession({
     host,
     publishAt,
+    pairPrayers,
     username: env.BOT_USERNAME!,
     password: env.PASSWORD!,
     profanityFilter: ['false', '0', 'off', 'no'].includes(profanityRaw) ? false : undefined,
@@ -423,7 +426,7 @@ const session = await startSession({
     throw err;
 });
 
-console.log(`[lite-runner] '${env.BOT_USERNAME}' logged into ${host}, state published at ${publishAt}`);
+console.log(`[lite-runner] '${env.BOT_USERNAME}' logged into ${host}, state published at ${publishAt}${pairPrayers ? ', prayer flicks paired' : ''}`);
 
 // SERVER doubles as game-server origin and gateway address, which breaks for
 // local hosts with an explicit web port (localhost:8888 is the engine, not the
