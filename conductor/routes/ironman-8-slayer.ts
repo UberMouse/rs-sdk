@@ -55,6 +55,11 @@ export default defineRoute({
                       owned(v, 'Shantay pass') >= ROPES &&
                       owned(v, 'Law rune') >= SLAYER_VISIT_LAWS * KEPT_AT_SLAYER_1 &&
                       Object.entries(SLAYER_RUNES).every(([rune, n]) => owned(v, rune) >= n * KEPT_AT_SLAYER_1)),
+            // a short shelf: the block starts with what there is, down to what its own gate asks
+            enough: v =>
+                owned(v, 'Rope') >= 1 &&
+                owned(v, 'Shantay pass') >= 1 &&
+                owned(v, 'Law rune') >= SLAYER_LAWS - LAWS_BEFORE_KILLS,
             maxTicks: 4_000,
         },
         {

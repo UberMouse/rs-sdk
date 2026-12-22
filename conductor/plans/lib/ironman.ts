@@ -19,11 +19,15 @@ export const IRONMAN_HP = 2800;
 export const GUILD_STORE = { x: 2595, z: 3088, level: 1 };
 /** One buy entry: a buy call has a 150-tick deadline. */
 const BUY_ENTRY = 200;
-/** `count` of `item` as buy entries, each short enough for one buy call. */
+/**
+ * `count` of `item` as buy entries, each short enough for one buy call. A shelf that runs short (others buy there too)
+ * gives what it has: `minCount` 0.
+ */
 export const buyEntries = (item: string, count: number) =>
     Array.from({ length: Math.ceil(count / BUY_ENTRY) }, (_, i) => ({
         item,
         count: Math.min(BUY_ENTRY, count - i * BUY_ENTRY),
+        minCount: 0,
     }));
 
 // --- Entrana glass and the yews ---

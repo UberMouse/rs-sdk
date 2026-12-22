@@ -64,6 +64,8 @@ export default defineRoute({
             plan: 'guild-runes-rc',
             prep: outOfDungeon,
             until: v => lawBought(v) || runesMet(v, RC_VISIT),
+            // a short shelf: the loop starts on what there is, and a rerun buys the restocked rest
+            enough: v => owned(v, 'Law rune') >= 100 && owned(v, 'Water rune') >= 100 && owned(v, 'Air rune') >= 100,
             maxTicks: 3_000,
         },
         {

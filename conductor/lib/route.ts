@@ -57,6 +57,11 @@ export interface Leg extends LegSpec {
     requires?: Record<string, Predicate>;
     prep?: PrepLeg[];
     /**
+     * Enough of the leg's goal to go on: the route moves on when the plan ends done with `until` unmet and this holds
+     * (a shop that sold short). A rerun runs the leg again, as `until` is still unmet.
+     */
+    enough?: Predicate;
+    /**
      * How many times a run of the leg that ends `died` is started again by itself (a plan whose death costs little and
      * whose restart is the whole recovery). Default none: a death stops the route.
      */
@@ -1264,6 +1269,11 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             const end = await judge(leg.name, leg.until, untilWhat);
             if ('stop' in end) return end.stop;
             if (end.met) continue;
+            if (leg.enough && r.status === 'done') {
+                const part = await judge(leg.name, leg.enough, `leg "${leg.name}" enough`);
+                if ('stop' in part) return part.stop;
+                if (part.met) continue;
+            }
             const cap = shadowCap(leg);
             if (cap && r.reason === `reached ${describeStop(cap)}`)
                 return result('shadow-cap', 'stopped', leg.name, `shadow cap: ${r.reason}`);

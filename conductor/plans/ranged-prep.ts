@@ -41,7 +41,11 @@ export default definePlan({
         ),
         phase(
             shop,
-            { npc: 'Lowe', at: { x: 3232, z: 3423 }, buy: [{ item: 'Iron arrow', count: 500, maxUnitPrice: 40 }] },
+            {
+                npc: 'Lowe',
+                at: { x: 3232, z: 3423 },
+                buy: [{ item: 'Iron arrow', count: 500, minCount: 30, maxUnitPrice: 40 }],
+            },
             {
                 name: 'more-arrows',
                 when: v => v.level('Ranged') < 40 && hasBow(v) && arrows(v) < MIN_ARROWS && v.free >= 3,
@@ -54,7 +58,7 @@ export default definePlan({
                 at: { x: 3232, z: 3423 },
                 buy: [
                     { item: 'Shortbow', count: 1, maxUnitPrice: 150 },
-                    { item: 'Iron arrow', count: 500, maxUnitPrice: 40 },
+                    { item: 'Iron arrow', count: 500, minCount: 30, maxUnitPrice: 40 },
                 ],
             },
             {

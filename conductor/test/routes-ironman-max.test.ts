@@ -255,6 +255,15 @@ describe('guild runes', () => {
             .player({ at: { x: 2595, z: 3088, level: 1 } });
         expect(picks(guildIronman, w)[0]).toBe('buy');
     });
+    test('one visit: what a short shelf did not sell is left, and the route goes on with enough', () => {
+        const w = afterPart5().inv('Coins', 100_000, { id: 995 });
+        const visited = { ...view(w, {}), runs: (phase: string) => (phase === 'buy' ? 1 : 0) };
+        expect(guildIronman.until!({ ...view(w, {}), runs: () => 0 })).toBe(false);
+        expect(guildIronman.until!(visited)).toBe(true);
+        const enough = def.legs.find(l => l.name === 'guild-runes')!.enough!;
+        expect(enough(view(w, { 'Nature rune': 99 }))).toBe(false);
+        expect(enough(view(w, { 'Nature rune': 100 }))).toBe(true);
+    });
 });
 
 describe('stock plans', () => {
@@ -271,6 +280,14 @@ describe('stock plans', () => {
         expect(
             picks(slayerSupplies, afterPart5().inv('Coins', 2000, { id: 995 }), { ...BLOCK_RUNES, Rope: 20 })[0],
         ).toBe('buy-shantay-pass');
+    });
+    test('a shop that sold short is not asked again, and the plan ends with what is banked', () => {
+        const short = { ...BLOCK_RUNES, Rope: 7, 'Shantay pass': 20 };
+        const w = view(afterPart5(), short);
+        // 20 Ropes are two trips' worth of pack
+        const asked = { ...w, runs: (phase: string) => (phase === 'buy-rope' ? 2 : 0) };
+        expect(slayerSupplies.until!({ ...w, runs: () => 0 })).toBe(false);
+        expect(slayerSupplies.until!(asked)).toBe(true);
     });
 });
 

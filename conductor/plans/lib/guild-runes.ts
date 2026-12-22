@@ -40,6 +40,8 @@ export const runesCost = (v: PlanView, wants: Runes) =>
     }, 0);
 
 const known = (v: PlanView) => v.bank('Coins') !== undefined;
+/** The store has been bought from once: what it was short of is left for a later visit. */
+const visited = (v: PlanView) => v.runs('buy') > 0;
 /** Coins still banked are all taken into the pack: the store's price climbs as it sells, so no sum is exact. */
 const coinsBanked = (v: PlanView) => (v.bank('Coins') ?? 0) > 0;
 
@@ -49,7 +51,7 @@ export function guildRunes(name: string, description: string, wants: Runes) {
         description,
         requires: { 'Magic 66+ (the Guild door)': v => v.level('Magic') >= 66 },
         progress: v => `${v.coins}|${Object.keys(wants).map(r => owned(v, r))}`,
-        until: v => known(v) && runesMet(v, wants),
+        until: v => known(v) && (runesMet(v, wants) || visited(v)),
         phases: [
             bankAt(
                 'bank-coins',

@@ -32,16 +32,22 @@ export function stockPlan(
 ) {
     const short = (v: PlanView, w: Want) => Math.max(0, w.count(v) - owned(v, w.item));
     const allOwned = (v: PlanView) => wants.every(w => short(v, w) === 0);
+    const buyName = (w: Want) => `buy-${w.item.toLowerCase().replaceAll(' ', '-')}`;
+    // As many runs as a full shelf takes: past them a shop that sold short (others buy there too) is done with.
+    const spent = (v: PlanView, w: Want) =>
+        v.runs(buyName(w)) >= Math.ceil(w.count(v) / Math.min(w.stock, w.stackable ? Infinity : 14));
+    const settled = (v: PlanView) => wants.every(w => short(v, w) === 0 || spent(v, w));
     const budget = (v: PlanView) => wants.reduce((n, w) => n + short(v, w) * w.price, 100);
     const holding = (v: PlanView) => wants.some(w => v.inv(w.item) > 0);
-    const met: Predicate = v => known(v) && allOwned(v) && !holding(v);
-    const stash = (v: PlanView) => holding(v) && (allOwned(v) || v.free === 0);
+    const met: Predicate = v => known(v) && settled(v) && !holding(v);
+    const stash = (v: PlanView) => holding(v) && (settled(v) || v.free === 0);
     const needCoins = (v: PlanView) => v.coins < budget(v) && (v.bank('Coins') ?? 0) > 0;
     const buys = (v: PlanView, w: Want) =>
         known(v) &&
         !stash(v) &&
         !needCoins(v) &&
         short(v, w) > 0 &&
+        !spent(v, w) &&
         (w.stackable === true ? v.free > 0 || v.inv(w.item) > 0 : v.free > 0);
     return definePlan({
         name,
@@ -72,12 +78,12 @@ export function stockPlan(
                             {
                                 item: w.item,
                                 count: Math.max(1, Math.min(short(v, w), w.stock, w.stackable ? Infinity : v.free)),
-                                minCount: 1,
+                                minCount: 0,
                             },
                         ],
                     }),
                     {
-                        name: `buy-${w.item.toLowerCase().replaceAll(' ', '-')}`,
+                        name: buyName(w),
                         when: v => buys(v, w) && (!level || there(v)),
                         onFail: 'retry',
                         maxFails: 3,

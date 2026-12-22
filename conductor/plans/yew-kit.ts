@@ -33,6 +33,7 @@ const BAR = 'Adamantite bar';
 const TELEPORT = { 'Air rune': 5, 'Law rune': 1 };
 const canTeleport = (v: PlanView) => Object.entries(TELEPORT).every(([item, n]) => v.inv(item) >= n);
 const SEERS = { x: 2725, z: 3491, radius: 40, level: 0 };
+const SEERS_ANVIL = { x: 2713, z: 3494, level: 0 };
 
 const bar = (v: PlanView) => v.inv(BAR) > 0;
 const ore = (v: PlanView) => v.inv(ORE) > 0;
@@ -59,6 +60,9 @@ function lawsShort(v: PlanView): number {
     return n - held;
 }
 export const lawsBought = (v: PlanView) => lawsShort(v) === 0;
+/** One store visit a run: a shelf that ran short gave what it had, and the rest is bought at the next Guild visit. */
+const visited = (v: PlanView) => v.runs('buy') > 0;
+const shopped = (v: PlanView) => visited(v) || (naturesBought(v) && lawsBought(v));
 /** Still to do at the store: the Nature runes, the teleport back when there is an axe to smith, and the Law runes. */
 function toBuy(v: PlanView): [string, number][] {
     const wants: Record<string, number> = { [NATURE]: yewNaturesAffordable(v) - owned(v, NATURE) };
@@ -83,7 +87,7 @@ export default definePlan({
     },
     bankNeeds: [{ item: 'Hammer' }],
     progress: v => [v.coins, v.inv('Coal'), v.inv(ORE), v.inv(BAR), v.inv(AXE), v.inv(NATURE)].join('|'),
-    until: v => v.bank('Coins') !== undefined && axeOwned(v) && naturesBought(v) && lawsBought(v),
+    until: v => v.bank('Coins') !== undefined && axeOwned(v) && shopped(v),
     phases: [
         bankAt(
             'kit',
@@ -98,7 +102,7 @@ export default definePlan({
         phase(
             smithing,
             { mode: 'smith', bar: 'adamant', product: 'axe', area: { x: 2713, z: 3494, radius: 6 } },
-            { name: 'smith-axe', when: v => bar(v) && v.within(SEERS) && naturesBought(v) },
+            { name: 'smith-axe', when: v => bar(v) && v.within(SEERS) && (naturesBought(v) || visited(v)) },
         ),
         phase(
             teleport,
@@ -106,19 +110,25 @@ export default definePlan({
             {
                 name: 'to-camelot',
                 // the store is finished first, and without the runes (a run cut off in the middle of the buy) it comes first
-                when: v => bar(v) && naturesBought(v) && lawsBought(v) && canTeleport(v) && !v.within(SEERS),
+                when: v => bar(v) && shopped(v) && canTeleport(v) && !v.within(SEERS),
                 ...F(2),
             },
         ),
         phase(
             shop,
             v => ({ npc: 'Magic Store owner', buy: toBuy(v).flatMap(([item, count]) => buyEntries(item, count)) }),
-            { name: 'buy', when: v => v.within({ ...GUILD_STORE, radius: 6 }) && toBuy(v).length > 0 },
+            { name: 'buy', when: v => !visited(v) && v.within({ ...GUILD_STORE, radius: 6 }) && toBuy(v).length > 0 },
         ),
         phase(
             travel,
             { to: GUILD_STORE, tolerance: 3 },
-            { name: 'to-store', when: v => (bar(v) || axeOwned(v)) && toBuy(v).length > 0 },
+            { name: 'to-store', when: v => !visited(v) && (bar(v) || axeOwned(v)) && toBuy(v).length > 0 },
+        ),
+        // the store had no teleport runes left: the anvil is walked to
+        phase(
+            travel,
+            { to: SEERS_ANVIL, tolerance: 4 },
+            { name: 'to-seers', when: v => bar(v) && shopped(v) && !canTeleport(v) && !v.within(SEERS) },
         ),
         phase(
             smithing,

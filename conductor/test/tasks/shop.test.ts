@@ -413,6 +413,16 @@ describe('shop: failures', () => {
         );
     });
 
+    test('minCount 0 takes what there is, even nothing', async () => {
+        const out = await simulate(shop, {
+            params: { ...NPC, buy: [{ item: 'Tinderbox', count: 1, minCount: 0 }] },
+            timeline: carrying.series(1),
+            react,
+        });
+        expect(out.result.status).toBe('done');
+        expect(out.result.reason).toContain('short: Tinderbox 0 of 1');
+    });
+
     test('refuses a minCount above the count', async () => {
         const r = await refusal({ ...NPC, buy: [{ item: 'Hammer', count: 2, minCount: 3 }] });
         expect(r.reason).toBe('preflight: buy Hammer: minCount 3 is above count 2');

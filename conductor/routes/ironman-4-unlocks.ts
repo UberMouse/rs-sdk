@@ -247,6 +247,8 @@ export default defineRoute({
             plan: 'yew-kit',
             // yews already made need no kit, whatever became of the axe or the runes
             until: v => yewsDone(v, 99, YEW_BOWS) || (axeOwned(v) && naturesBought(v) && lawsBought(v)),
+            // a short shelf: the bows its natures cover are alched, and the knights make up the coins
+            enough: axeOwned,
             maxTicks: 4_000,
         },
         { name: 'fletch-70', plan: 'fletch-70', until: v => v.level('Fletching') >= 70, maxTicks: 6_000 },

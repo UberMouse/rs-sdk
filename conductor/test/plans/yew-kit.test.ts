@@ -35,7 +35,7 @@ const view = ({ inv = {}, bank = {}, at = 'elsewhere', runs = { kit: 1 } }: Opts
 const first = (v: PlanView) => plan.phases.find(p => !p.when || p.when(v))?.name;
 const buys = (v: PlanView) => {
     const p = plan.phases.find(x => x.name === 'buy')!.params;
-    return (typeof p === 'function' ? p(v) : p) as { buy: { item: string; count: number }[] };
+    return (typeof p === 'function' ? p(v) : p) as { buy: { item: string; count: number; minCount: number }[] };
 };
 const natures = { 'Nature rune': YEW_BOWS };
 
@@ -62,7 +62,9 @@ describe('yew-kit', () => {
         expect(bought.filter(b => b.item === 'Nature rune').reduce((s, b) => s + b.count, 0)).toBe(YEW_BOWS);
         expect(bought.every(b => b.count <= 200)).toBe(true);
         // the route's first share, which the teleport home takes its one from
-        expect(bought).toContainEqual({ item: 'Law rune', count: YEW_KIT_LAWS });
+        expect(bought).toContainEqual({ item: 'Law rune', count: YEW_KIT_LAWS, minCount: 0 });
+        // a shelf that runs short gives what it has
+        expect(bought.every(b => b.minCount === 0)).toBe(true);
     });
     test('the Law runes come after the Nature runes, from the coins left, and give or take the teleport', () => {
         const n = buys(view({ at: 'store', inv: { 'Adamant axe': 1, Coins: 1_000 } })).buy;
@@ -95,5 +97,15 @@ describe('yew-kit', () => {
         expect(plan.until!(view({ bank: { 'Adamant axe': 1 }, inv: { ...natures, 'Law rune': YEW_KIT_LAWS } }))).toBe(
             true,
         );
+    });
+    test('after one store visit a short shelf is not waited for: the axe is made and the plan ends', () => {
+        const visited = { kit: 1, buy: 1 };
+        const inv = { 'Adamantite bar': 1, 'Nature rune': 40, 'Air rune': 5, 'Law rune': 1, Coins: 40_000 };
+        expect(first(view({ at: 'store', inv, runs: visited }))).toBe('to-camelot');
+        // no teleport runes left on the shelf either: the anvil is walked to
+        const noLaw = { 'Adamantite bar': 1, 'Nature rune': 40, Coins: 40_000 };
+        expect(first(view({ at: 'store', inv: noLaw, runs: visited }))).toBe('to-seers');
+        expect(first(view({ at: 'seers', inv: noLaw, runs: visited }))).toBe('smith-axe');
+        expect(plan.until!(view({ bank: { 'Adamant axe': 1 }, runs: visited }))).toBe(true);
     });
 });

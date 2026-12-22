@@ -68,6 +68,8 @@ export default defineRoute({
             name: 'guild-runes',
             plan: 'guild-runes-ironman',
             until: v => done(v) || runesMet(v, FIRST_VISIT),
+            // a short shelf: superheating goes on with what there is, and a rerun buys the restocked rest
+            enough: v => owned(v, 'Nature rune') >= Math.min(oreNeed(v), 100),
             maxTicks: 2_000,
         },
         {

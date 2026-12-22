@@ -311,6 +311,18 @@ describe('runRoute', () => {
         expect(calls).not.toContain('epilogue run');
     });
 
+    test("a plan done short of the leg's until goes on when the leg's enough holds", async () => {
+        for (const [enough, stop] of [
+            [() => true, 'complete'],
+            [() => false, 'leg-incomplete'],
+        ] as const) {
+            const legs: Leg[] = [{ ...LEGS[0]!, enough }];
+            const { deps } = scripted(BASE.build(), {});
+            const r = await runRoute(defineRoute({ name: 'r', legs }), deps);
+            expect(r.stop.kind).toBe(stop);
+        }
+    });
+
     test('a leg with restartsOnDeath runs again after a death, that many times', async () => {
         const died = planResult('failed', 'died', { code: 'died' });
         for (const [restarts, runs] of [

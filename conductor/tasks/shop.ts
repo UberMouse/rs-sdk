@@ -134,10 +134,10 @@ const Params = z.object({
                 minCount: z
                     .number()
                     .int()
-                    .positive()
+                    .nonnegative()
                     .optional()
                     .describe(
-                        `Enough to go on with: a purchase that stops short of \`count\` with at least this many arrived counts as made. With \`maxUnitPrice\` it buys ${PRICE_CHUNK} or fewer at a time and stops at that price. At most \`count\`; omit to need all of \`count\`.`,
+                        `Enough to go on with: a purchase that stops short of \`count\` with at least this many arrived counts as made (0: take what there is, even nothing). With \`maxUnitPrice\` it buys ${PRICE_CHUNK} or fewer at a time and stops at that price. At most \`count\`; omit to need all of \`count\`.`,
                     ),
                 maxUnitPrice: z
                     .number()
