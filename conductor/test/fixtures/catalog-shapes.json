@@ -321,6 +321,10 @@
                 "type": "string",
                 "enum": ["area", "visible"]
             },
+            "overFence": {
+                "default": false,
+                "type": "boolean"
+            },
             "weapon": {
                 "type": "string"
             },
@@ -465,10 +469,6 @@
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 600
-            },
-            "overFence": {
-                "default": false,
-                "type": "boolean"
             },
             "prayers": {
                 "default": [],
@@ -689,6 +689,12 @@
                 "type": "integer",
                 "minimum": -9007199254740991,
                 "maximum": 9007199254740991
+            },
+            "prayed": {
+                "type": "array",
+                "items": {
+                    "type": "string"
+                }
             }
         }
     },
