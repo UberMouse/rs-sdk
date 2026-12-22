@@ -32,7 +32,8 @@
 // modelled run ends with one, so a plan that needs one to go on looks stuck here.
 // A pass can be wrong where the model is generous: an npc asked again at a later stage takes the same answers ("says it
 // again" in the taken-for-granted lines; a live talk may fail on them), a shop asks an item's base value and stocks
-// everything, and without --route the bank is made up, with plenty of the plan's kit and withdrawals.
+// everything, an act only a recorded run knows ("as recorded") ends where that run ended, with no way walked there, and
+// without --route the bank is made up, with plenty of the plan's kit and withdrawals.
 // Known and no fault of a plan: the model leaves the bot where it stands when a target is within the spot's tolerance, so
 // three talks and clicks around one camp look idle to the runner's idle rail. Lost City from a start at the Warrior's camp
 // ends that way ("start, chop-leprechaun, shamus done"); a live bot walks to each of them.
