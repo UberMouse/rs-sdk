@@ -1,0 +1,1648 @@
+{
+    "source": "bank task, conductor4w4, run 2026-12-22T13-33-23-155Z-bank (its ticks recording): the states at ticks 5, 13, 15, 17 and 19; the last four hold only what differs from approach, without the nearby entities",
+    "approach": {
+        "tick": 5,
+        "combatTargetTelemetryVersion": 2,
+        "revision": 5,
+        "player": {
+            "name": "Conductor4w4",
+            "combatLevel": 16,
+            "hp": 10,
+            "maxHp": 10,
+            "x": 6208,
+            "z": 6720,
+            "worldX": 3304,
+            "worldZ": 3124,
+            "level": 0,
+            "runEnergy": 100,
+            "runWeight": 0,
+            "animId": -1,
+            "spotanimId": -1,
+            "combat": {
+                "inCombat": false,
+                "targetIndex": -1,
+                "targetType": "none",
+                "lastDamageTick": -1
+            },
+            "isDead": false,
+            "lifeId": 1,
+            "respawnCount": 0,
+            "lastDeathTick": null
+        },
+        "skills": [
+            {
+                "name": "Attack",
+                "level": 40,
+                "baseLevel": 40,
+                "experience": 15789
+            },
+            {
+                "name": "Defence",
+                "level": 1,
+                "baseLevel": 1,
+                "experience": 0
+            },
+            {
+                "name": "Strength",
+                "level": 1,
+                "baseLevel": 1,
+                "experience": 0
+            },
+            {
+                "name": "Hitpoints",
+                "level": 10,
+                "baseLevel": 10,
+                "experience": 980
+            },
+            {
+                "name": "Ranged",
+                "level": 1,
+                "baseLevel": 1,
+                "experience": 0
+            },
+            {
+                "name": "Prayer",
+                "level": 1,
+                "baseLevel": 1,
+                "experience": 0
+            },
+            {
+                "name": "Magic",
+                "level": 1,
+                "baseLevel": 1,
+                "experience": 0
+            },
+            {
+                "name": "Cooking",
+                "level": 1,
+                "baseLevel": 1,
+                "experience": 0
+            },
+            {
+                "name": "Woodcutting",
+                "level": 1,
+                "baseLevel": 1,
+                "experience": 0
+            },
+            {
+                "name": "Fletching",
+                "level": 1,
+                "baseLevel": 1,
+                "experience": 0
+            },
+            {
+                "name": "Fishing",
+                "level": 1,
+                "baseLevel": 1,
+                "experience": 0
+            },
+            {
+                "name": "Firemaking",
+                "level": 1,
+                "baseLevel": 1,
+                "experience": 0
+            },
+            {
+                "name": "Crafting",
+                "level": 1,
+                "baseLevel": 1,
+                "experience": 0
+            },
+            {
+                "name": "Smithing",
+                "level": 1,
+                "baseLevel": 1,
+                "experience": 0
+            },
+            {
+                "name": "Mining",
+                "level": 1,
+                "baseLevel": 1,
+                "experience": 0
+            },
+            {
+                "name": "Herblore",
+                "level": 1,
+                "baseLevel": 1,
+                "experience": 0
+            },
+            {
+                "name": "Agility",
+                "level": 1,
+                "baseLevel": 1,
+                "experience": 0
+            },
+            {
+                "name": "Thieving",
+                "level": 1,
+                "baseLevel": 1,
+                "experience": 0
+            },
+            {
+                "name": "Slayer",
+                "level": 1,
+                "baseLevel": 1,
+                "experience": 0
+            },
+            {
+                "name": "Stat19",
+                "level": 1,
+                "baseLevel": 1,
+                "experience": 0
+            },
+            {
+                "name": "Runecraft",
+                "level": 1,
+                "baseLevel": 1,
+                "experience": 0
+            }
+        ],
+        "inventory": [
+            {
+                "slot": 0,
+                "id": 995,
+                "name": "Coins",
+                "count": 100,
+                "optionsWithIndex": []
+            }
+        ],
+        "equipment": [],
+        "combatStyle": {
+            "currentStyle": 0,
+            "weaponName": "Unarmed",
+            "styles": [
+                {
+                    "index": 0,
+                    "name": "Punch",
+                    "type": "Accurate",
+                    "trainsSkills": ["Attack"],
+                    "damageType": "Crush"
+                },
+                {
+                    "index": 1,
+                    "name": "Kick",
+                    "type": "Aggressive",
+                    "trainsSkills": ["Strength"],
+                    "damageType": "Crush"
+                },
+                {
+                    "index": 2,
+                    "name": "Block",
+                    "type": "Defensive",
+                    "trainsSkills": ["Defence"],
+                    "damageType": "Crush"
+                }
+            ],
+            "tabInterfaceId": 5855,
+            "known": true
+        },
+        "nearbyNpcs": [
+            {
+                "kind": "npc",
+                "id": 837,
+                "index": 208,
+                "name": "Shantay Guard",
+                "combatLevel": 22,
+                "x": 3301,
+                "z": 3124,
+                "tileX": 3301,
+                "tileZ": 3124,
+                "size": 1,
+                "distance": 3,
+                "hp": null,
+                "maxHp": null,
+                "healthPercent": null,
+                "targetIndex": -1,
+                "inCombat": false,
+                "lastCombatTick": null,
+                "animId": -1,
+                "spotanimId": -1,
+                "optionsWithIndex": [
+                    {
+                        "text": "Talk-to",
+                        "opIndex": 1
+                    },
+                    {
+                        "text": "Attack",
+                        "opIndex": 2
+                    }
+                ],
+                "options": ["Talk-to", "Attack"],
+                "reachable": true
+            },
+            {
+                "kind": "npc",
+                "id": 836,
+                "index": 212,
+                "name": "Shantay",
+                "combatLevel": 0,
+                "x": 3305,
+                "z": 3121,
+                "tileX": 3305,
+                "tileZ": 3121,
+                "size": 1,
+                "distance": 3,
+                "hp": null,
+                "maxHp": null,
+                "healthPercent": null,
+                "targetIndex": -1,
+                "inCombat": false,
+                "lastCombatTick": null,
+                "animId": -1,
+                "spotanimId": -1,
+                "optionsWithIndex": [
+                    {
+                        "text": "Talk-to",
+                        "opIndex": 1
+                    },
+                    {
+                        "text": "Trade",
+                        "opIndex": 3
+                    }
+                ],
+                "options": ["Talk-to", "Trade"],
+                "reachable": true
+            },
+            {
+                "kind": "npc",
+                "id": 837,
+                "index": 215,
+                "name": "Shantay Guard",
+                "combatLevel": 22,
+                "x": 3308,
+                "z": 3124,
+                "tileX": 3308,
+                "tileZ": 3124,
+                "size": 1,
+                "distance": 4,
+                "hp": null,
+                "maxHp": null,
+                "healthPercent": null,
+                "targetIndex": -1,
+                "inCombat": false,
+                "lastCombatTick": null,
+                "animId": -1,
+                "spotanimId": -1,
+                "optionsWithIndex": [
+                    {
+                        "text": "Talk-to",
+                        "opIndex": 1
+                    },
+                    {
+                        "text": "Attack",
+                        "opIndex": 2
+                    }
+                ],
+                "options": ["Talk-to", "Attack"],
+                "reachable": true
+            },
+            {
+                "kind": "npc",
+                "id": 837,
+                "index": 214,
+                "name": "Shantay Guard",
+                "combatLevel": 22,
+                "x": 3306,
+                "z": 3128,
+                "tileX": 3306,
+                "tileZ": 3128,
+                "size": 1,
+                "distance": 4,
+                "hp": null,
+                "maxHp": null,
+                "healthPercent": null,
+                "targetIndex": -1,
+                "inCombat": false,
+                "lastCombatTick": null,
+                "animId": -1,
+                "spotanimId": -1,
+                "optionsWithIndex": [
+                    {
+                        "text": "Talk-to",
+                        "opIndex": 1
+                    },
+                    {
+                        "text": "Attack",
+                        "opIndex": 2
+                    }
+                ],
+                "options": ["Talk-to", "Attack"],
+                "reachable": true
+            },
+            {
+                "kind": "npc",
+                "id": 838,
+                "index": 210,
+                "name": "Shantay Guard",
+                "combatLevel": 22,
+                "x": 3303,
+                "z": 3118,
+                "tileX": 3303,
+                "tileZ": 3118,
+                "size": 1,
+                "distance": 6,
+                "hp": null,
+                "maxHp": null,
+                "healthPercent": null,
+                "targetIndex": -1,
+                "inCombat": false,
+                "lastCombatTick": null,
+                "animId": -1,
+                "spotanimId": -1,
+                "optionsWithIndex": [
+                    {
+                        "text": "Talk-to",
+                        "opIndex": 1
+                    }
+                ],
+                "options": ["Talk-to"],
+                "reachable": true
+            },
+            {
+                "kind": "npc",
+                "id": 835,
+                "index": 209,
+                "name": "Irena",
+                "combatLevel": 0,
+                "x": 3303,
+                "z": 3111,
+                "tileX": 3303,
+                "tileZ": 3111,
+                "size": 1,
+                "distance": 13,
+                "hp": null,
+                "maxHp": null,
+                "healthPercent": null,
+                "targetIndex": -1,
+                "inCombat": false,
+                "lastCombatTick": null,
+                "animId": -1,
+                "spotanimId": -1,
+                "optionsWithIndex": [
+                    {
+                        "text": "Talk-to",
+                        "opIndex": 1
+                    }
+                ],
+                "options": ["Talk-to"],
+                "reachable": false
+            },
+            {
+                "kind": "npc",
+                "id": 80,
+                "index": 211,
+                "name": "Camel",
+                "combatLevel": 0,
+                "x": 3305,
+                "z": 3110,
+                "tileX": 3304,
+                "tileZ": 3109,
+                "size": 2,
+                "distance": 14,
+                "hp": null,
+                "maxHp": null,
+                "healthPercent": null,
+                "targetIndex": -1,
+                "inCombat": false,
+                "lastCombatTick": null,
+                "animId": -1,
+                "spotanimId": -1,
+                "optionsWithIndex": [],
+                "options": [],
+                "reachable": false
+            },
+            {
+                "kind": "npc",
+                "id": 61,
+                "index": 251,
+                "name": "Spider",
+                "combatLevel": 1,
+                "x": 3319,
+                "z": 3138,
+                "tileX": 3319,
+                "tileZ": 3138,
+                "size": 1,
+                "distance": 15,
+                "hp": null,
+                "maxHp": null,
+                "healthPercent": null,
+                "targetIndex": -1,
+                "inCombat": false,
+                "lastCombatTick": null,
+                "animId": -1,
+                "spotanimId": -1,
+                "optionsWithIndex": [
+                    {
+                        "text": "Attack",
+                        "opIndex": 2
+                    }
+                ],
+                "options": ["Attack"],
+                "reachable": true
+            }
+        ],
+        "nearbyPlayers": [],
+        "nearbyLocs": [
+            {
+                "id": 357,
+                "name": "Crate",
+                "x": 3299,
+                "z": 3119,
+                "level": 0,
+                "distance": 5,
+                "optionsWithIndex": [
+                    {
+                        "text": "Search",
+                        "opIndex": 1
+                    }
+                ],
+                "options": ["Search"],
+                "reachable": true
+            },
+            {
+                "id": 357,
+                "name": "Crate",
+                "x": 3299,
+                "z": 3120,
+                "level": 0,
+                "distance": 5,
+                "optionsWithIndex": [
+                    {
+                        "text": "Search",
+                        "opIndex": 1
+                    }
+                ],
+                "options": ["Search"],
+                "reachable": true
+            },
+            {
+                "id": 2693,
+                "name": "Shantay chest",
+                "x": 3309,
+                "z": 3120,
+                "level": 0,
+                "distance": 5,
+                "optionsWithIndex": [
+                    {
+                        "text": "Open",
+                        "opIndex": 1
+                    }
+                ],
+                "options": ["Open"],
+                "reachable": true
+            },
+            {
+                "id": 357,
+                "name": "Crate",
+                "x": 3309,
+                "z": 3122,
+                "level": 0,
+                "distance": 5,
+                "optionsWithIndex": [
+                    {
+                        "text": "Search",
+                        "opIndex": 1
+                    }
+                ],
+                "options": ["Search"],
+                "reachable": true
+            },
+            {
+                "id": 357,
+                "name": "Crate",
+                "x": 3309,
+                "z": 3123,
+                "level": 0,
+                "distance": 5,
+                "optionsWithIndex": [
+                    {
+                        "text": "Search",
+                        "opIndex": 1
+                    }
+                ],
+                "options": ["Search"],
+                "reachable": true
+            },
+            {
+                "id": 358,
+                "name": "Crate",
+                "x": 3298,
+                "z": 3120,
+                "level": 0,
+                "distance": 6,
+                "optionsWithIndex": [
+                    {
+                        "text": "Search",
+                        "opIndex": 1
+                    }
+                ],
+                "options": ["Search"],
+                "reachable": false
+            },
+            {
+                "id": 357,
+                "name": "Crate",
+                "x": 3298,
+                "z": 3121,
+                "level": 0,
+                "distance": 6,
+                "optionsWithIndex": [
+                    {
+                        "text": "Search",
+                        "opIndex": 1
+                    }
+                ],
+                "options": ["Search"],
+                "reachable": true
+            },
+            {
+                "id": 582,
+                "name": "Statue",
+                "x": 3302,
+                "z": 3118,
+                "level": 0,
+                "distance": 6,
+                "optionsWithIndex": [],
+                "options": [],
+                "reachable": true
+            },
+            {
+                "id": 582,
+                "name": "Statue",
+                "x": 3305,
+                "z": 3118,
+                "level": 0,
+                "distance": 6,
+                "optionsWithIndex": [],
+                "options": [],
+                "reachable": true
+            },
+            {
+                "id": 358,
+                "name": "Crate",
+                "x": 3310,
+                "z": 3122,
+                "level": 0,
+                "distance": 6,
+                "optionsWithIndex": [
+                    {
+                        "text": "Search",
+                        "opIndex": 1
+                    }
+                ],
+                "options": ["Search"],
+                "reachable": false
+            },
+            {
+                "id": 2692,
+                "name": "Prison door",
+                "x": 3297,
+                "z": 3124,
+                "level": 0,
+                "distance": 7,
+                "optionsWithIndex": [
+                    {
+                        "text": "Open",
+                        "opIndex": 1
+                    }
+                ],
+                "options": ["Open"],
+                "reachable": true
+            },
+            {
+                "id": 4031,
+                "name": "Shantay pass",
+                "x": 3302,
+                "z": 3116,
+                "level": 0,
+                "distance": 8,
+                "optionsWithIndex": [
+                    {
+                        "text": "Go-through",
+                        "opIndex": 1
+                    },
+                    {
+                        "text": "Look-at",
+                        "opIndex": 2
+                    }
+                ],
+                "options": ["Go-through", "Look-at"],
+                "reachable": true
+            },
+            {
+                "id": 1123,
+                "name": "Bush",
+                "x": 3294,
+                "z": 3114,
+                "level": 0,
+                "distance": 10,
+                "optionsWithIndex": [],
+                "options": [],
+                "reachable": false
+            },
+            {
+                "id": 2670,
+                "name": "Kharidian cactus (Healthy)",
+                "x": 3292,
+                "z": 3113,
+                "level": 0,
+                "distance": 12,
+                "optionsWithIndex": [
+                    {
+                        "text": "Cut",
+                        "opIndex": 1
+                    }
+                ],
+                "options": ["Cut"],
+                "reachable": false
+            },
+            {
+                "id": 472,
+                "name": "Rockslide",
+                "x": 3293,
+                "z": 3136,
+                "level": 0,
+                "distance": 12,
+                "optionsWithIndex": [],
+                "options": [],
+                "reachable": true
+            },
+            {
+                "id": 471,
+                "name": "Rockslide",
+                "x": 3296,
+                "z": 3136,
+                "level": 0,
+                "distance": 12,
+                "optionsWithIndex": [],
+                "options": [],
+                "reachable": true
+            },
+            {
+                "id": 471,
+                "name": "Rockslide",
+                "x": 3308,
+                "z": 3136,
+                "level": 0,
+                "distance": 12,
+                "optionsWithIndex": [],
+                "options": [],
+                "reachable": true
+            },
+            {
+                "id": 471,
+                "name": "Rockslide",
+                "x": 3310,
+                "z": 3136,
+                "level": 0,
+                "distance": 12,
+                "optionsWithIndex": [],
+                "options": [],
+                "reachable": true
+            },
+            {
+                "id": 471,
+                "name": "Rockslide",
+                "x": 3314,
+                "z": 3136,
+                "level": 0,
+                "distance": 12,
+                "optionsWithIndex": [],
+                "options": [],
+                "reachable": true
+            },
+            {
+                "id": 471,
+                "name": "Rockslide",
+                "x": 3316,
+                "z": 3136,
+                "level": 0,
+                "distance": 12,
+                "optionsWithIndex": [],
+                "options": [],
+                "reachable": true
+            },
+            {
+                "id": 471,
+                "name": "Rockslide",
+                "x": 3291,
+                "z": 3136,
+                "level": 0,
+                "distance": 13,
+                "optionsWithIndex": [],
+                "options": [],
+                "reachable": false
+            },
+            {
+                "id": 472,
+                "name": "Rockslide",
+                "x": 3298,
+                "z": 3137,
+                "level": 0,
+                "distance": 13,
+                "optionsWithIndex": [],
+                "options": [],
+                "reachable": true
+            },
+            {
+                "id": 2670,
+                "name": "Kharidian cactus (Healthy)",
+                "x": 3304,
+                "z": 3111,
+                "level": 0,
+                "distance": 13,
+                "optionsWithIndex": [
+                    {
+                        "text": "Cut",
+                        "opIndex": 1
+                    }
+                ],
+                "options": ["Cut"],
+                "reachable": false
+            },
+            {
+                "id": 472,
+                "name": "Rockslide",
+                "x": 3306,
+                "z": 3137,
+                "level": 0,
+                "distance": 13,
+                "optionsWithIndex": [],
+                "options": [],
+                "reachable": true
+            },
+            {
+                "id": 1123,
+                "name": "Bush",
+                "x": 3291,
+                "z": 3138,
+                "level": 0,
+                "distance": 14,
+                "optionsWithIndex": [],
+                "options": [],
+                "reachable": true
+            },
+            {
+                "id": 474,
+                "name": "Rockslide",
+                "x": 3293,
+                "z": 3138,
+                "level": 0,
+                "distance": 14,
+                "optionsWithIndex": [],
+                "options": [],
+                "reachable": true
+            },
+            {
+                "id": 1123,
+                "name": "Bush",
+                "x": 3318,
+                "z": 3116,
+                "level": 0,
+                "distance": 14,
+                "optionsWithIndex": [],
+                "options": [],
+                "reachable": false
+            },
+            {
+                "id": 2728,
+                "name": "Range",
+                "x": 3318,
+                "z": 3138,
+                "level": 0,
+                "distance": 14,
+                "optionsWithIndex": [],
+                "options": [],
+                "reachable": true
+            },
+            {
+                "id": 471,
+                "name": "Rockslide",
+                "x": 3289,
+                "z": 3137,
+                "level": 0,
+                "distance": 15,
+                "optionsWithIndex": [],
+                "options": [],
+                "reachable": true
+            },
+            {
+                "id": 388,
+                "name": "Wardrobe",
+                "x": 3319,
+                "z": 3137,
+                "level": 0,
+                "distance": 15,
+                "optionsWithIndex": [
+                    {
+                        "text": "Open",
+                        "opIndex": 1
+                    }
+                ],
+                "options": ["Open"],
+                "reachable": true
+            }
+        ],
+        "groundItems": [],
+        "gameMessages": [
+            {
+                "type": 0,
+                "text": "Welcome to RuneScape.",
+                "sender": "",
+                "tick": 1,
+                "observationId": 1,
+                "fromSelf": false
+            }
+        ],
+        "recentDialogs": [],
+        "menuActions": [],
+        "shop": {
+            "isOpen": false,
+            "title": "",
+            "shopItems": [],
+            "playerItems": []
+        },
+        "bank": {
+            "isOpen": false,
+            "items": [],
+            "noteMode": false
+        },
+        "trade": {
+            "isOpen": false,
+            "screen": null,
+            "partner": null,
+            "myOffer": [],
+            "theirOffer": [],
+            "myAccepted": false,
+            "partnerAccepted": false
+        },
+        "ge": null,
+        "inGame": true,
+        "combatEvents": [],
+        "dialog": {
+            "isOpen": false,
+            "options": [],
+            "isWaiting": false,
+            "allComponents": []
+        },
+        "interface": {
+            "isOpen": false,
+            "interfaceId": -1,
+            "options": [],
+            "debugInfo": []
+        },
+        "modalOpen": false,
+        "modalInterface": -1,
+        "prayers": {
+            "activePrayers": [
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false
+            ],
+            "prayerPoints": 1,
+            "prayerLevel": 1
+        },
+        "questTab": [
+            {
+                "name": "Troll Stronghold",
+                "colour": 16252928
+            },
+            {
+                "name": "Big Chompy Bird Hunting",
+                "colour": 16252928
+            },
+            {
+                "name": "Tai Bwo Wannai Trio",
+                "colour": 16252928
+            },
+            {
+                "name": "Throne of Miscellania",
+                "colour": 16252928
+            },
+            {
+                "name": "Black Knight's Fortress",
+                "colour": 16252928
+            },
+            {
+                "name": "Cook's Assistant",
+                "colour": 16252928
+            },
+            {
+                "name": "Demon Slayer",
+                "colour": 16252928
+            },
+            {
+                "name": "Rune Mysteries Quest",
+                "colour": 16252928
+            },
+            {
+                "name": "Doric's Quest",
+                "colour": 16252928
+            },
+            {
+                "name": "The Restless Ghost",
+                "colour": 16252928
+            },
+            {
+                "name": "Goblin Diplomacy",
+                "colour": 16252928
+            },
+            {
+                "name": "Ernest the Chicken",
+                "colour": 16252928
+            },
+            {
+                "name": "Imp Catcher",
+                "colour": 16252928
+            },
+            {
+                "name": "Pirate's Treasure",
+                "colour": 16252928
+            },
+            {
+                "name": "Prince Ali Rescue",
+                "colour": 16252928
+            },
+            {
+                "name": "Romeo & Juliet",
+                "colour": 16252928
+            },
+            {
+                "name": "Sheep Shearer",
+                "colour": 16252928
+            },
+            {
+                "name": "Shield of Arrav",
+                "colour": 16252928
+            },
+            {
+                "name": "The Knight's Sword",
+                "colour": 16252928
+            },
+            {
+                "name": "Vampire Slayer",
+                "colour": 16252928
+            },
+            {
+                "name": "Witch's Potion",
+                "colour": 16252928
+            },
+            {
+                "name": "Watch Tower",
+                "colour": 16252928
+            },
+            {
+                "name": "Waterfall Quest",
+                "colour": 16252928
+            },
+            {
+                "name": "Witch's House",
+                "colour": 16252928
+            },
+            {
+                "name": "Biohazard",
+                "colour": 16252928
+            },
+            {
+                "name": "Clock Tower",
+                "colour": 16252928
+            },
+            {
+                "name": "Digsite Quest",
+                "colour": 16252928
+            },
+            {
+                "name": "Druidic Ritual",
+                "colour": 16252928
+            },
+            {
+                "name": "Dwarf Cannon",
+                "colour": 16252928
+            },
+            {
+                "name": "Family Crest",
+                "colour": 16252928
+            },
+            {
+                "name": "Fight Arena",
+                "colour": 16252928
+            },
+            {
+                "name": "Fishing Contest",
+                "colour": 16252928
+            },
+            {
+                "name": "Gertrude's Cat",
+                "colour": 16252928
+            },
+            {
+                "name": "The Grand Tree",
+                "colour": 16252928
+            },
+            {
+                "name": "Hazeel Cult",
+                "colour": 16252928
+            },
+            {
+                "name": "Hero's Quest",
+                "colour": 16252928
+            },
+            {
+                "name": "Holy Grail",
+                "colour": 16252928
+            },
+            {
+                "name": "Jungle Potion",
+                "colour": 16252928
+            },
+            {
+                "name": "Legends Quest",
+                "colour": 16252928
+            },
+            {
+                "name": "Lost City",
+                "colour": 16252928
+            },
+            {
+                "name": "Merlin's Crystal",
+                "colour": 16252928
+            },
+            {
+                "name": "Monk's Friend",
+                "colour": 16252928
+            },
+            {
+                "name": "Murder Mystery",
+                "colour": 16252928
+            },
+            {
+                "name": "Observatory Quest",
+                "colour": 16252928
+            },
+            {
+                "name": "Plague City",
+                "colour": 16252928
+            },
+            {
+                "name": "Scorpion Catcher",
+                "colour": 16252928
+            },
+            {
+                "name": "Sea Slug Quest",
+                "colour": 16252928
+            },
+            {
+                "name": "Sheep Herder",
+                "colour": 16252928
+            },
+            {
+                "name": "Shilo Village",
+                "colour": 16252928
+            },
+            {
+                "name": "Temple of Ikov",
+                "colour": 16252928
+            },
+            {
+                "name": "The Tourist Trap",
+                "colour": 16252928
+            },
+            {
+                "name": "Tree Gnome Village",
+                "colour": 16252928
+            },
+            {
+                "name": "Tribal Totem",
+                "colour": 16252928
+            },
+            {
+                "name": "Dragon Slayer",
+                "colour": 16252928
+            },
+            {
+                "name": "Elemental Workshop",
+                "colour": 16252928
+            },
+            {
+                "name": "Priest in Peril",
+                "colour": 16252928
+            },
+            {
+                "name": "Nature Spirit",
+                "colour": 16252928
+            },
+            {
+                "name": "Death Plateau",
+                "colour": 16252928
+            },
+            {
+                "name": "Regicide",
+                "colour": 16252928
+            },
+            {
+                "name": "Eadgar's Ruse",
+                "colour": 16252928
+            },
+            {
+                "name": "Shades of Mortton",
+                "colour": 16252928
+            },
+            {
+                "name": "Underground Pass",
+                "colour": 16252928
+            },
+            {
+                "name": "The Fremennik Trials",
+                "colour": 16252928
+            },
+            {
+                "name": "Horror from the Deep",
+                "colour": 16252928
+            },
+            {
+                "name": "Monkey Madness",
+                "colour": 16252928
+            },
+            {
+                "name": "Haunted Mine",
+                "colour": 16252928
+            },
+            {
+                "name": "Troll Romance",
+                "colour": 16252928
+            },
+            {
+                "name": "In Search of the Myreque",
+                "colour": 16252928
+            },
+            {
+                "name": "Creature of Fenkenstrain",
+                "colour": 16252928
+            }
+        ],
+        "isSkulled": false,
+        "autoRetaliateEnabled": true,
+        "specialEnergy": 0,
+        "specialActive": false,
+        "opFeedback": {
+            "mapFlagUnsetCount": 0,
+            "lastMapFlagUnsetTick": -1,
+            "opRejectedCount": 0,
+            "lastOpRejectedTick": -1
+        }
+    },
+    "message": {
+        "tick": 13,
+        "player": {
+            "name": "Conductor4w4",
+            "combatLevel": 16,
+            "hp": 10,
+            "maxHp": 10,
+            "x": 6720,
+            "z": 6208,
+            "worldX": 3308,
+            "worldZ": 3120,
+            "level": 0,
+            "runEnergy": 100,
+            "runWeight": 0,
+            "animId": -1,
+            "spotanimId": -1,
+            "combat": {
+                "inCombat": false,
+                "targetIndex": -1,
+                "targetType": "none",
+                "lastDamageTick": -1
+            },
+            "isDead": false,
+            "lifeId": 1,
+            "respawnCount": 0,
+            "lastDeathTick": null
+        },
+        "dialog": {
+            "isOpen": true,
+            "options": [
+                {
+                    "index": 1,
+                    "text": "Click here to continue",
+                    "componentId": 362,
+                    "buttonType": 6
+                }
+            ],
+            "isWaiting": false,
+            "pageId": "mxyqv645-ekbnjodklp:1",
+            "allComponents": [
+                {
+                    "id": 359,
+                    "type": 0,
+                    "buttonType": 0,
+                    "option": "",
+                    "text": ""
+                },
+                {
+                    "id": 360,
+                    "type": 4,
+                    "buttonType": 0,
+                    "option": "",
+                    "text": "This chest is used by Shantay and his men. They can put things in"
+                },
+                {
+                    "id": 361,
+                    "type": 4,
+                    "buttonType": 0,
+                    "option": "",
+                    "text": "and out of storage for you. You open the bank."
+                },
+                {
+                    "id": 362,
+                    "type": 4,
+                    "buttonType": 6,
+                    "option": "Continue",
+                    "text": "Click here to continue"
+                }
+            ]
+        }
+    },
+    "open": {
+        "tick": 15,
+        "player": {
+            "name": "Conductor4w4",
+            "combatLevel": 16,
+            "hp": 10,
+            "maxHp": 10,
+            "x": 6720,
+            "z": 6208,
+            "worldX": 3308,
+            "worldZ": 3120,
+            "level": 0,
+            "runEnergy": 100,
+            "runWeight": 0,
+            "animId": -1,
+            "spotanimId": -1,
+            "combat": {
+                "inCombat": false,
+                "targetIndex": -1,
+                "targetType": "none",
+                "lastDamageTick": -1
+            },
+            "isDead": false,
+            "lifeId": 1,
+            "respawnCount": 0,
+            "lastDeathTick": null
+        },
+        "bank": {
+            "isOpen": true,
+            "items": [],
+            "noteMode": false
+        },
+        "interface": {
+            "isOpen": true,
+            "interfaceId": 5292,
+            "options": [
+                {
+                    "index": 1,
+                    "text": "Select",
+                    "componentId": 5386
+                },
+                {
+                    "index": 2,
+                    "text": "Select",
+                    "componentId": 5387
+                },
+                {
+                    "index": 3,
+                    "text": "Select",
+                    "componentId": 8130
+                },
+                {
+                    "index": 4,
+                    "text": "Select",
+                    "componentId": 8131
+                }
+            ],
+            "debugInfo": [
+                "#5292 type=0 btn=0 text=\"\"",
+                "  #5293 type=5 btn=0 text=\"\"",
+                "  #5294 type=5 btn=0 text=\"\"",
+                "  #5295 type=5 btn=0 text=\"\"",
+                "  #5296 type=5 btn=0 text=\"\"",
+                "  #5297 type=5 btn=0 text=\"\"",
+                "  #5298 type=5 btn=0 text=\"\"",
+                "  #5299 type=5 btn=0 text=\"\"",
+                "  #5300 type=5 btn=0 text=\"\"",
+                "  #5301 type=5 btn=0 text=\"\"",
+                "  #5302 type=5 btn=0 text=\"\"",
+                "  #5303 type=5 btn=0 text=\"\"",
+                "  #5304 type=5 btn=0 text=\"\"",
+                "  #5305 type=5 btn=0 text=\"\"",
+                "  #5306 type=5 btn=0 text=\"\"",
+                "  #5307 type=5 btn=0 text=\"\"",
+                "  #5308 type=5 btn=0 text=\"\"",
+                "  #5309 type=5 btn=0 text=\"\"",
+                "  #5310 type=5 btn=0 text=\"\"",
+                "  #5311 type=5 btn=0 text=\"\"",
+                "  #5312 type=5 btn=0 text=\"\"",
+                "  #5313 type=5 btn=0 text=\"\"",
+                "  #5314 type=5 btn=0 text=\"\"",
+                "  #5315 type=5 btn=0 text=\"\"",
+                "  #5316 type=5 btn=0 text=\"\"",
+                "  #5317 type=5 btn=0 text=\"\"",
+                "  #5318 type=5 btn=0 text=\"\"",
+                "  #5319 type=5 btn=0 text=\"\"",
+                "  #5320 type=5 btn=0 text=\"\"",
+                "  #5321 type=5 btn=0 text=\"\"",
+                "  #5322 type=5 btn=0 text=\"\"",
+                "  #5323 type=5 btn=0 text=\"\"",
+                "  #5324 type=5 btn=0 text=\"\"",
+                "  #5325 type=5 btn=0 text=\"\"",
+                "  #5326 type=5 btn=0 text=\"\"",
+                "  #5327 type=5 btn=0 text=\"\"",
+                "  #5328 type=5 btn=0 text=\"\"",
+                "  #5329 type=5 btn=0 text=\"\"",
+                "  #5330 type=5 btn=0 text=\"\"",
+                "  #5331 type=5 btn=0 text=\"\"",
+                "  #5332 type=5 btn=0 text=\"\"",
+                "  #5333 type=5 btn=0 text=\"\"",
+                "  #5334 type=5 btn=0 text=\"\"",
+                "  #5335 type=5 btn=0 text=\"\"",
+                "  #5336 type=5 btn=0 text=\"\"",
+                "  #5337 type=5 btn=0 text=\"\"",
+                "  #5338 type=5 btn=0 text=\"\"",
+                "  #5339 type=5 btn=0 text=\"\"",
+                "  #5340 type=5 btn=0 text=\"\"",
+                "  #5341 type=5 btn=0 text=\"\"",
+                "  #5342 type=5 btn=0 text=\"\"",
+                "  #5343 type=5 btn=0 text=\"\"",
+                "  #5344 type=5 btn=0 text=\"\"",
+                "  #5345 type=5 btn=0 text=\"\"",
+                "  #5346 type=5 btn=0 text=\"\"",
+                "  #5347 type=5 btn=0 text=\"\"",
+                "  #5348 type=5 btn=0 text=\"\"",
+                "  #5349 type=5 btn=0 text=\"\"",
+                "  #5350 type=5 btn=0 text=\"\"",
+                "  #5351 type=5 btn=0 text=\"\"",
+                "  #5352 type=5 btn=0 text=\"\"",
+                "  #5353 type=5 btn=0 text=\"\"",
+                "  #5354 type=5 btn=0 text=\"\"",
+                "  #5355 type=5 btn=0 text=\"\"",
+                "  #5356 type=5 btn=0 text=\"\"",
+                "  #5357 type=5 btn=0 text=\"\"",
+                "  #5358 type=5 btn=0 text=\"\"",
+                "  #5359 type=5 btn=0 text=\"\"",
+                "  #5360 type=5 btn=0 text=\"\"",
+                "  #5361 type=5 btn=0 text=\"\"",
+                "  #5362 type=5 btn=0 text=\"\"",
+                "  #5363 type=5 btn=0 text=\"\"",
+                "  #5364 type=5 btn=0 text=\"\"",
+                "  #5365 type=5 btn=0 text=\"\"",
+                "  #5366 type=5 btn=0 text=\"\"",
+                "  #5367 type=5 btn=0 text=\"\"",
+                "  #5368 type=5 btn=0 text=\"\"",
+                "  #5369 type=5 btn=0 text=\"\"",
+                "  #5370 type=5 btn=0 text=\"\"",
+                "  #5371 type=5 btn=0 text=\"\"",
+                "  #5372 type=5 btn=0 text=\"\"",
+                "  #5373 type=5 btn=0 text=\"\"",
+                "  #5374 type=5 btn=0 text=\"\"",
+                "  #5375 type=5 btn=0 text=\"\"",
+                "  #5376 type=5 btn=0 text=\"\"",
+                "  #5377 type=5 btn=0 text=\"\"",
+                "  #5378 type=5 btn=0 text=\"\"",
+                "  #5379 type=5 btn=0 text=\"\"",
+                "  #5380 type=5 btn=0 text=\"\"",
+                "  #5381 type=0 btn=0 text=\"\"",
+                "  #5383 type=4 btn=0 text=\"The Bank of RuneScape\"",
+                "  #5384 type=4 btn=3 text=\"Close Window\"",
+                "  #5385 type=0 btn=0 text=\"\"",
+                "    #5382 type=2 btn=0 text=\"\"",
+                "  #5386 type=5 btn=5 text=\"\"",
+                "  #5387 type=5 btn=5 text=\"\"",
+                "  #5388 type=4 btn=0 text=\"Withdraw as:\"",
+                "  #5389 type=4 btn=0 text=\"Item\"",
+                "  #5390 type=4 btn=0 text=\"Rearrange mode:\"",
+                "  #5391 type=4 btn=0 text=\"Note\"",
+                "  #8130 type=5 btn=5 text=\"\"",
+                "  #8131 type=5 btn=5 text=\"\"",
+                "  #8132 type=4 btn=0 text=\"Insert\"",
+                "  #8133 type=4 btn=0 text=\"Swap\""
+            ]
+        },
+        "modalOpen": true,
+        "modalInterface": 5292
+    },
+    "deposited": {
+        "tick": 17,
+        "player": {
+            "name": "Conductor4w4",
+            "combatLevel": 16,
+            "hp": 10,
+            "maxHp": 10,
+            "x": 6720,
+            "z": 6208,
+            "worldX": 3308,
+            "worldZ": 3120,
+            "level": 0,
+            "runEnergy": 100,
+            "runWeight": 0,
+            "animId": -1,
+            "spotanimId": -1,
+            "combat": {
+                "inCombat": false,
+                "targetIndex": -1,
+                "targetType": "none",
+                "lastDamageTick": -1
+            },
+            "isDead": false,
+            "lifeId": 1,
+            "respawnCount": 0,
+            "lastDeathTick": null
+        },
+        "bank": {
+            "isOpen": true,
+            "items": [
+                {
+                    "slot": 0,
+                    "id": 995,
+                    "name": "Coins",
+                    "count": 100
+                }
+            ],
+            "noteMode": false
+        },
+        "interface": {
+            "isOpen": true,
+            "interfaceId": 5292,
+            "options": [
+                {
+                    "index": 1,
+                    "text": "Select",
+                    "componentId": 5386
+                },
+                {
+                    "index": 2,
+                    "text": "Select",
+                    "componentId": 5387
+                },
+                {
+                    "index": 3,
+                    "text": "Select",
+                    "componentId": 8130
+                },
+                {
+                    "index": 4,
+                    "text": "Select",
+                    "componentId": 8131
+                }
+            ],
+            "debugInfo": [
+                "#5292 type=0 btn=0 text=\"\"",
+                "  #5293 type=5 btn=0 text=\"\"",
+                "  #5294 type=5 btn=0 text=\"\"",
+                "  #5295 type=5 btn=0 text=\"\"",
+                "  #5296 type=5 btn=0 text=\"\"",
+                "  #5297 type=5 btn=0 text=\"\"",
+                "  #5298 type=5 btn=0 text=\"\"",
+                "  #5299 type=5 btn=0 text=\"\"",
+                "  #5300 type=5 btn=0 text=\"\"",
+                "  #5301 type=5 btn=0 text=\"\"",
+                "  #5302 type=5 btn=0 text=\"\"",
+                "  #5303 type=5 btn=0 text=\"\"",
+                "  #5304 type=5 btn=0 text=\"\"",
+                "  #5305 type=5 btn=0 text=\"\"",
+                "  #5306 type=5 btn=0 text=\"\"",
+                "  #5307 type=5 btn=0 text=\"\"",
+                "  #5308 type=5 btn=0 text=\"\"",
+                "  #5309 type=5 btn=0 text=\"\"",
+                "  #5310 type=5 btn=0 text=\"\"",
+                "  #5311 type=5 btn=0 text=\"\"",
+                "  #5312 type=5 btn=0 text=\"\"",
+                "  #5313 type=5 btn=0 text=\"\"",
+                "  #5314 type=5 btn=0 text=\"\"",
+                "  #5315 type=5 btn=0 text=\"\"",
+                "  #5316 type=5 btn=0 text=\"\"",
+                "  #5317 type=5 btn=0 text=\"\"",
+                "  #5318 type=5 btn=0 text=\"\"",
+                "  #5319 type=5 btn=0 text=\"\"",
+                "  #5320 type=5 btn=0 text=\"\"",
+                "  #5321 type=5 btn=0 text=\"\"",
+                "  #5322 type=5 btn=0 text=\"\"",
+                "  #5323 type=5 btn=0 text=\"\"",
+                "  #5324 type=5 btn=0 text=\"\"",
+                "  #5325 type=5 btn=0 text=\"\"",
+                "  #5326 type=5 btn=0 text=\"\"",
+                "  #5327 type=5 btn=0 text=\"\"",
+                "  #5328 type=5 btn=0 text=\"\"",
+                "  #5329 type=5 btn=0 text=\"\"",
+                "  #5330 type=5 btn=0 text=\"\"",
+                "  #5331 type=5 btn=0 text=\"\"",
+                "  #5332 type=5 btn=0 text=\"\"",
+                "  #5333 type=5 btn=0 text=\"\"",
+                "  #5334 type=5 btn=0 text=\"\"",
+                "  #5335 type=5 btn=0 text=\"\"",
+                "  #5336 type=5 btn=0 text=\"\"",
+                "  #5337 type=5 btn=0 text=\"\"",
+                "  #5338 type=5 btn=0 text=\"\"",
+                "  #5339 type=5 btn=0 text=\"\"",
+                "  #5340 type=5 btn=0 text=\"\"",
+                "  #5341 type=5 btn=0 text=\"\"",
+                "  #5342 type=5 btn=0 text=\"\"",
+                "  #5343 type=5 btn=0 text=\"\"",
+                "  #5344 type=5 btn=0 text=\"\"",
+                "  #5345 type=5 btn=0 text=\"\"",
+                "  #5346 type=5 btn=0 text=\"\"",
+                "  #5347 type=5 btn=0 text=\"\"",
+                "  #5348 type=5 btn=0 text=\"\"",
+                "  #5349 type=5 btn=0 text=\"\"",
+                "  #5350 type=5 btn=0 text=\"\"",
+                "  #5351 type=5 btn=0 text=\"\"",
+                "  #5352 type=5 btn=0 text=\"\"",
+                "  #5353 type=5 btn=0 text=\"\"",
+                "  #5354 type=5 btn=0 text=\"\"",
+                "  #5355 type=5 btn=0 text=\"\"",
+                "  #5356 type=5 btn=0 text=\"\"",
+                "  #5357 type=5 btn=0 text=\"\"",
+                "  #5358 type=5 btn=0 text=\"\"",
+                "  #5359 type=5 btn=0 text=\"\"",
+                "  #5360 type=5 btn=0 text=\"\"",
+                "  #5361 type=5 btn=0 text=\"\"",
+                "  #5362 type=5 btn=0 text=\"\"",
+                "  #5363 type=5 btn=0 text=\"\"",
+                "  #5364 type=5 btn=0 text=\"\"",
+                "  #5365 type=5 btn=0 text=\"\"",
+                "  #5366 type=5 btn=0 text=\"\"",
+                "  #5367 type=5 btn=0 text=\"\"",
+                "  #5368 type=5 btn=0 text=\"\"",
+                "  #5369 type=5 btn=0 text=\"\"",
+                "  #5370 type=5 btn=0 text=\"\"",
+                "  #5371 type=5 btn=0 text=\"\"",
+                "  #5372 type=5 btn=0 text=\"\"",
+                "  #5373 type=5 btn=0 text=\"\"",
+                "  #5374 type=5 btn=0 text=\"\"",
+                "  #5375 type=5 btn=0 text=\"\"",
+                "  #5376 type=5 btn=0 text=\"\"",
+                "  #5377 type=5 btn=0 text=\"\"",
+                "  #5378 type=5 btn=0 text=\"\"",
+                "  #5379 type=5 btn=0 text=\"\"",
+                "  #5380 type=5 btn=0 text=\"\"",
+                "  #5381 type=0 btn=0 text=\"\"",
+                "  #5383 type=4 btn=0 text=\"The Bank of RuneScape\"",
+                "  #5384 type=4 btn=3 text=\"Close Window\"",
+                "  #5385 type=0 btn=0 text=\"\"",
+                "    #5382 type=2 btn=0 text=\"\"",
+                "  #5386 type=5 btn=5 text=\"\"",
+                "  #5387 type=5 btn=5 text=\"\"",
+                "  #5388 type=4 btn=0 text=\"Withdraw as:\"",
+                "  #5389 type=4 btn=0 text=\"Item\"",
+                "  #5390 type=4 btn=0 text=\"Rearrange mode:\"",
+                "  #5391 type=4 btn=0 text=\"Note\"",
+                "  #8130 type=5 btn=5 text=\"\"",
+                "  #8131 type=5 btn=5 text=\"\"",
+                "  #8132 type=4 btn=0 text=\"Insert\"",
+                "  #8133 type=4 btn=0 text=\"Swap\""
+            ]
+        },
+        "modalOpen": true,
+        "modalInterface": 5292,
+        "inventory": []
+    },
+    "closed": {
+        "tick": 19,
+        "player": {
+            "name": "Conductor4w4",
+            "combatLevel": 16,
+            "hp": 10,
+            "maxHp": 10,
+            "x": 6720,
+            "z": 6208,
+            "worldX": 3308,
+            "worldZ": 3120,
+            "level": 0,
+            "runEnergy": 100,
+            "runWeight": 0,
+            "animId": -1,
+            "spotanimId": -1,
+            "combat": {
+                "inCombat": false,
+                "targetIndex": -1,
+                "targetType": "none",
+                "lastDamageTick": -1
+            },
+            "isDead": false,
+            "lifeId": 1,
+            "respawnCount": 0,
+            "lastDeathTick": null
+        },
+        "inventory": []
+    }
+}

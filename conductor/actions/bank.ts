@@ -67,16 +67,18 @@ const isBankLoc = (name: string) => /bank booth|bank chest/i.test(name) || SHANT
 
 /**
  * The nearest booth or chest that can open the bank: not a 'Closed bank booth' (Fishing Guild), which
- * matches the name and may publish options but no bank op.
+ * matches the name and may publish options but no bank op, nor a Shantay chest with no route to it (seen over
+ * the Shantay Pass gate from the south: the walk has to go round to it).
  */
 function findUsableBooth(s: BotWorldState): NearbyLoc | null {
     const booths = s.nearbyLocs
         .filter(l => isBankLoc(l.name) && !/^closed/i.test(l.name) && l.optionsWithIndex.length > 0)
+        .filter(l => !(SHANTAY_CHEST.test(l.name) && l.reachable === false))
         .sort((a, b) => a.distance - b.distance);
     return booths.find(l => boothOption(l)) ?? booths[0] ?? null;
 }
 
-/** The option that opens the bank, in upstream's order: Bank, Use-quickly, then any Use. */
+/** The option that opens the bank, in upstream's order: Bank, Use-quickly, then any Use; the Shantay chest's is `Open`. */
 const boothOption = (booth: NearbyLoc) =>
     booth.optionsWithIndex.find(o => /^bank$/i.test(o.text)) ??
     booth.optionsWithIndex.find(o => /use.quickly/i.test(o.text)) ??
@@ -114,7 +116,10 @@ export function* openBank(ctx: ActionContext): Op<OpenBankResult> {
     const cursor = messageCursor(before);
 
     let action: BotAction;
+    /** The Shantay chest, when it is what is operated, says a message box before the bank. */
+    let messageBox = false;
     if (booth && boothOp) {
+        messageBox = SHANTAY_CHEST.test(booth.name);
         action = {
             type: 'interactLoc',
             x: booth.x,
@@ -140,7 +145,6 @@ export function* openBank(ctx: ActionContext): Op<OpenBankResult> {
     }
 
     const cantReach = (s: BotWorldState) => messageSince(s, cursor, CANT_REACH) !== null;
-    const messageBox = !!booth && SHANTAY_CHEST.test(booth.name);
     let w = yield* wait(
         'bank open',
         s => s.bank.isOpen || cantReach(s) || (messageBox && s.dialog.isOpen),

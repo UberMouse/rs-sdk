@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { BotWorldState } from '../../../sdk/types';
 import {
     BANK_TRANSFER_WAIT_TICKS,
+    bankInView,
     CLOSE_BANK_WAIT_TICKS,
     closeBank,
     deposit,
@@ -75,6 +76,14 @@ describe('openBank', () => {
         );
         expect(result.ok).toBe(true);
         expect(sends.map(a => a.reason)).toEqual(['Open Shantay chest', 'continue the chest message']);
+    });
+
+    test('a Shantay chest with no route to it is not operated; a banker in view is, with no message box', async () => {
+        const behindGate = world().loc('Shantay chest', BOOTH.x, BOOTH.z, { options: ['Open'], reachable: false });
+        expect(bankInView(behindGate.build())).toBe(false);
+        const { result, sends } = await runOp([behindGate.build()], openBank);
+        expect(result).toMatchObject({ ok: false, reason: 'no-bank-found' });
+        expect(sends).toEqual([]);
     });
 
     test('the Shantay chest: a refused click on its message box is send-failed', async () => {

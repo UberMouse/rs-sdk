@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
-import { CLOSE_BANK_WAIT_TICKS, OPEN_BANK_WAIT_TICKS } from '../../actions/bank';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { bankInView, CLOSE_BANK_WAIT_TICKS, OPEN_BANK_WAIT_TICKS } from '../../actions/bank';
 import { CLEANUP_CLOSE_WAIT_TICKS } from '../../actions/modal';
 import { TimelineDriver, type TimelineOptions } from '../../core/drivers/timeline';
 import { TICK_MS } from '../../lib/util';
@@ -66,6 +68,42 @@ describe('bank: the trip', () => {
         expect(r.driver.state().dialog.isOpen).toBe(false);
         expect(r.driver.state().bank.isOpen).toBe(false);
         expect(r.result.inventoryDelta).toEqual({ Logs: -2 });
+    });
+
+    describe('the Shantay chest as recorded live', () => {
+        const recorded = JSON.parse(
+            readFileSync(join(import.meta.dir, '../fixtures/shantay-chest.json'), 'utf8'),
+        ) as Record<'approach' | 'message' | 'open' | 'deposited' | 'closed', BotWorldState>;
+        const approach = recorded.approach;
+        /** A later recorded state, on the simulation's tick. */
+        const to = (part: 'message' | 'open' | 'deposited' | 'closed') => (s: BotWorldState) => ({
+            ...approach,
+            ...recorded[part],
+            tick: s.tick,
+        });
+
+        test('it is a bank in view from 5 tiles, and not one with no route to it', () => {
+            expect(bankInView(approach)).toBe(true);
+            const cut = approach.nearbyLocs.map(l => (l.name === 'Shantay chest' ? { ...l, reachable: false } : l));
+            expect(bankInView({ ...approach, nearbyLocs: cut })).toBe(false);
+        });
+
+        test('the bank task deposits at it: Open, its message box, the bank, closed', async () => {
+            const r = await simulate(bank, {
+                params: { depositAllExcept: [] },
+                timeline: [approach],
+                react: action => {
+                    if (action.type === 'interactLoc') return to('message');
+                    if (action.type === 'clickDialogOption') return to('open');
+                    if (action.type === 'bankDeposit') return to('deposited');
+                    if (action.type === 'closeModal') return to('closed');
+                    return undefined;
+                },
+            });
+            expect(r.result.status).toBe('done');
+            expect(r.sends).toEqual(['Open Shantay chest', 'continue dialog', 'deposit Coins', CLOSE]);
+            expect(r.result.inventoryDelta).toEqual({ Coins: -100 });
+        });
     });
 
     test('opens the bank, deposits, withdraws, closes, and is done', async () => {
