@@ -1,5 +1,9 @@
 // The Eadgar's Ruse plan's choice of the next step: the story stage comes from the quest journal, the errands from what the
 // pack holds, and a step runs only in its own region (south of the stronghold, the prison, Eadgar's cave, the plateau).
+import talkTask from '../../tasks/talk';
+import { dialogScript } from '../dialog-script';
+import { simulate } from '../simulate';
+import { world } from '../world';
 import { describe, expect, test } from 'bun:test';
 import type { PlanView } from '../../lib/plan';
 import { FISH as ALL_FISH } from '../../lib/food';
@@ -385,4 +389,24 @@ describe('eadgars-ruse after a death on the mountain', () => {
         expect(first(grain, 2817, 3561)).toBe('yard-to-hut');
         expect(first({ ...grain, 'Climbing boots': 1 }, 2817, 3561)).toBe('boots-wear');
     });
+});
+
+// death_sherpa.rs2, after Death Plateau: the sale ends in "Was there anything else?" and the same menu.
+test('eadgars-ruse: Tenzing sells the boots and the talk ends', async () => {
+    const MENU = [
+        'Can I buy some Climbing boots?',
+        'What does a Sherpa do?',
+        'How did you find out about the secret way?',
+        'Nice place you have here.',
+        'Nothing, thanks!',
+    ];
+    const r = await simulate(talkTask, {
+        params: plan.phases.find(p => p.name === 'boots-buy')!.params as { npc: string; choices: string[] },
+        timeline: world()
+            .player({ at: { x: 2818, z: 3555 } })
+            .npcBeside('Tenzing', { options: ['Talk-to'] })
+            .series(60),
+        react: dialogScript([[], MENU, [], ['OK, sounds good.', 'No, thanks.'], [], MENU, [], null]).react,
+    });
+    expect(r.result).toMatchObject({ status: 'done' });
 });
