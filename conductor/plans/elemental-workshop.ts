@@ -136,7 +136,7 @@ export default questSteps(ID, {
     // The pickaxe mines the Pile of Rock; the sharks or swordfish are the workshop's food (its elementals hit through HP 50).
     kit: [
         { item: /pickaxe$/i, label: 'pickaxe' },
-        { item: /^(shark|swordfish)$/i, label: 'Shark or Swordfish', count: 10 },
+        { item: /^(shark|swordfish)$/i, label: 'Shark or Swordfish', count: 8 },
     ],
     needsUnless: any(finished(ID), inWorkshop, 'Battered key', 'Elemental metal'),
     fails: { max: 4 },
