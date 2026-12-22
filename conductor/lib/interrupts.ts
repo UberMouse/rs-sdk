@@ -8,8 +8,8 @@ import { clearStrayChoice, closableInterface, dismiss, isSkillMenu, pageOf } fro
 import { EAT_ATTEMPT_TICKS, eat } from '../actions/eat';
 import type { GuardOutcome } from '../core/interpret';
 import { log, type Op, ticks } from '../core/op';
-import { DEATH_MESSAGE, lastSystemMessage, poisonOnly } from './poison';
-import { facingPlayer, isLowHp, PLAYER_TARGET_OFFSET } from './threat';
+import { DEATH_MESSAGE, lastSystemMessage, poisonedAt, poisonOnly } from './poison';
+import { attackable, facingPlayer, isLowHp, PLAYER_TARGET_OFFSET, UNATTACKABLE_HITTERS } from './threat';
 import { isInWilderness } from './wilderness';
 
 type InventoryItem = BotWorldState['inventory'][number];
@@ -413,12 +413,16 @@ export const GUARDS: readonly TaskGuard<object, GuardName>[] = [
  * else) cannot be told from the real attacker: it is treated as the attacker.
  *
  * An NPC with no Attack option (one just talked to faces the bot: Velrak in the Taverley cell) counts only
- * while hits are landing: content does let some hit (the Ghast, the Kalphite Larva, an ignored Drunken Dwarf).
+ * while hits are landing: content does let some hit (the Ghast, an ignored Drunken Dwarf). A poisoned bot's hits
+ * may be the poison's, so only the ones known to hit (UNATTACKABLE_HITTERS) count then.
  */
 export function attackers(s: BotWorldState): BotWorldState['nearbyNpcs'] {
     const hit = recentlyHit(s);
+    const poisoned = poisonedAt(s) !== null;
     return facingPlayer(s).filter(
-        n => n.distance <= ATTACKER_REACH && (hit || n.options.some(o => ATTACK_OPTION.test(o))),
+        n =>
+            n.distance <= ATTACKER_REACH &&
+            (attackable(n) || (hit && (!poisoned || UNATTACKABLE_HITTERS.test(n.name)))),
     );
 }
 
@@ -446,7 +450,7 @@ export const recentlyHit = (s: BotWorldState): boolean => {
 
 /**
  * In combat, and something attacks the bot: an attacker next to it, or a hit taken lately. A poisoned bot's hit
- * with no NPC facing a player is the poison's, not an attack.
+ * with no NPC facing a player that could have dealt it (facingFoes) is the poison's, not an attack.
  */
 export const isAttacked = (s: BotWorldState): boolean =>
     !!s.player?.combat.inCombat && (attackers(s).length > 0 || (recentlyHit(s) && !poisonOnly(s)));

@@ -3,7 +3,7 @@
 // says nothing, and nothing says when it wears off. A death (death.rs2 `clear_poison`) and an antipoison drink end it.
 import type { BotWorldState } from '../../sdk/types';
 import { GAME_MESSAGE_SYSTEM } from '../actions/messages';
-import { facingPlayer } from './threat';
+import { facingFoes } from './threat';
 
 export { GAME_MESSAGE_SYSTEM };
 export const POISONED_MESSAGE = /you have been poisoned/i;
@@ -45,11 +45,11 @@ export function isPoisoned(s: BotWorldState, seen: number | null = null): boolea
 }
 
 /**
- * No NPC faces a player and a poisoning is still in the messages: a recent hit, and the combat flag with it, is the
- * poison's and no fight. However old the message is: the poison may still tick and is not announced again, and with
- * nothing facing the bot there is nothing to fight anyway.
+ * No attackable NPC faces a player and a poisoning is still in the messages: a recent hit, and the combat flag with it,
+ * is the poison's and no fight. However old the message is: the poison may still tick and is not announced again, and
+ * with nothing to fight facing the bot there is nothing to fight anyway.
  */
-export const poisonOnly = (s: BotWorldState): boolean => facingPlayer(s).length === 0 && poisonedAt(s) !== null;
+export const poisonOnly = (s: BotWorldState): boolean => facingFoes(s).length === 0 && poisonedAt(s) !== null;
 
 /**
  * Keeps the poisoning message in the states of one bot after the client's buffer has scrolled past it: the buffer

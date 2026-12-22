@@ -1,6 +1,7 @@
 // The low-HP line the low-HP guard (lib/interrupts.ts) eats below, and the engine eats back above as
 // a run ends; and which NPCs face a player.
-import type { BotWorldState } from '../../sdk/types';
+import type { BotWorldState, NearbyNpc } from '../../sdk/types';
+import { ATTACK_OPTION } from '../actions/attack';
 
 /** Eat when HP drops below this fraction of max. */
 export const LOW_HP_FRACTION = 0.5;
@@ -37,4 +38,20 @@ export const PLAYER_TARGET_OFFSET = 32768;
 /** The NPCs facing some player, at any distance (the client does not publish which player; ranged attackers stand off). */
 export function facingPlayer(s: BotWorldState): BotWorldState['nearbyNpcs'] {
     return s.nearbyNpcs.filter(n => n.targetIndex >= PLAYER_TARGET_OFFSET);
+}
+
+/**
+ * NPCs with no Attack option whose hits are their own all the same: the Ghast while invisible (ghast.rs2 `ghast_invis`)
+ * and the Drunken Dwarf once angry, who throws rocks and offers only Talk-to (macro_event_drunken_dwarf.rs2).
+ */
+export const UNATTACKABLE_HITTERS = /^(ghast|drunken dwarf)$/i;
+
+export const attackable = (n: NearbyNpc): boolean => n.options.some(o => ATTACK_OPTION.test(o));
+
+/**
+ * The ones facing a player that could be hitting the bot: attackable, or one of UNATTACKABLE_HITTERS. A poisoned bot's
+ * hits are the poison's when there is none: an NPC only talked to (Trufitus) faces the bot on.
+ */
+export function facingFoes(s: BotWorldState): BotWorldState['nearbyNpcs'] {
+    return facingPlayer(s).filter(n => attackable(n) || UNATTACKABLE_HITTERS.test(n.name));
 }

@@ -61,7 +61,7 @@ import type { TaskResult } from './task';
 import { settleCombatFlags } from './combat-flag';
 import { chebyshev, errMessage, findSkill, INVENTORY_SLOTS, TICK_MS } from './util';
 import type { WalkWorld } from './walk-graph';
-import { isLowHp } from './threat';
+import { facingFoes, isLowHp } from './threat';
 import { wildernessLevel } from './wilderness';
 
 /**
@@ -239,7 +239,7 @@ const tileOf = (n: BotWorldState['nearbyNpcs'][number]): Point => ({ x: n.tileX 
 
 /**
  * The NPC to run from: the nearest of those hitting the bot, else (after a recent hit) the nearest facing a player
- * within RANGED_REACH, else the one the bot fights. The ranged guess is a heuristic: the client does not publish
+ * within RANGED_REACH (of a poisoned bot, only one of facingFoes), else the one the bot fights. The ranged guess is a heuristic: the client does not publish
  * whom an NPC faces, so a far NPC fighting someone else beside the bot is indistinguishable from a ranged attacker.
  */
 function foeOf(s: BotWorldState): Point | null {
@@ -247,7 +247,7 @@ function foeOf(s: BotWorldState): Point | null {
     if (hitting) return tileOf(hitting);
     // A ranged or magic attacker faces the bot from beyond melee reach.
     const shooting = recentlyHit(s)
-        ? facingPlayer(s)
+        ? (poisonedAt(s) === null ? facingPlayer(s) : facingFoes(s))
               .filter(n => n.distance <= RANGED_REACH)
               .sort((a, b) => a.distance - b.distance)[0]
         : undefined;
@@ -844,13 +844,14 @@ export interface SafeTracker {
 /**
  * Remembers where the bot last stood out of combat, from the states it is fed (`sdk.onStateUpdate`): the place to
  * run back to. Null until it has seen one. It also carries the last evidence of a poison (poisonedAt) across states,
- * and renews a seen poisoning from its rhythm: two fresh hits with nothing facing a player, POISON_HIT_TICKS apart. A
+ * and renews a seen poisoning from its rhythm: two fresh hits with nothing facing a player that could have dealt them
+ * (facingFoes), POISON_HIT_TICKS apart. A
  * lone such hit (a monster's last blow before it died) does not.
  */
 export function safeSpotTracker(): SafeTracker & { observe(s: BotWorldState): void } {
     let spot: SafeSpot | null = null;
     let poisoned: number | null = null;
-    // The last fresh hit taken with nothing facing a player, since the poisoning.
+    // The last fresh hit taken with none of facingFoes about, since the poisoning.
     let unfaced: number | null = null;
     const watch = attackWatch();
     return {
@@ -861,7 +862,7 @@ export function safeSpotTracker(): SafeTracker & { observe(s: BotWorldState): vo
             poisoned = poisonedAt(s, poisoned);
             const hit = s.player?.combat.lastDamageTick ?? -1;
             if (poisoned === null) unfaced = null;
-            else if (hit >= 0 && hit !== unfaced && s.tick - hit <= FRESH_HIT_TICKS && facingPlayer(s).length === 0) {
+            else if (hit >= 0 && hit !== unfaced && s.tick - hit <= FRESH_HIT_TICKS && facingFoes(s).length === 0) {
                 if (unfaced !== null && Math.abs(hit - unfaced - POISON_HIT_TICKS) <= POISON_HIT_SLACK_TICKS)
                     poisoned = Math.max(poisoned, hit);
                 unfaced = hit;

@@ -1,6 +1,9 @@
 import { describe, expect, test } from 'bun:test';
-import { type GuardRun, lowHpGuard } from '../../lib/interrupts';
-import { hpBelow, isLowHp, LOW_HP_FRACTION, LOW_HP_MAX_FRACTION, lowHpFraction } from '../../lib/threat';
+import { join } from 'node:path';
+import { readRecording, StateDecoder } from '../../core/drivers/recording';
+import { attackers, type GuardRun, isAttacked, lowHpGuard } from '../../lib/interrupts';
+import { poisonOnly } from '../../lib/poison';
+import { facingPlayer, hpBelow, isLowHp, LOW_HP_FRACTION, LOW_HP_MAX_FRACTION, lowHpFraction } from '../../lib/threat';
 import { world } from '../world';
 
 const at = (hp: number) => world().player({ maxHp: 49, hp }).build();
@@ -58,5 +61,55 @@ describe('lowHpGuard line', () => {
 
     test('eats at 60% with three attackers on the bot', () => {
         expect(lowHpGuard.when(crowd(true), {} as GuardRun)).toBe(true);
+    });
+});
+
+describe('a poisoned bot beside an NPC that only faces it', () => {
+    const talked = world()
+        .player({ inCombat: true, lastDamageTick: 0 })
+        .npcBeside('Trufitus', { options: ['Talk-to'], attacking: true });
+
+    test('is not attacked: the hit is the poison', () => {
+        const s = talked.message('You have been poisoned!').build();
+        expect(attackers(s)).toEqual([]);
+        expect(poisonOnly(s)).toBe(true);
+        expect(isAttacked(s)).toBe(false);
+    });
+
+    test('a Ghast, which has no Attack option while invisible, still counts', () => {
+        const s = world()
+            .player({ inCombat: true, lastDamageTick: 0 })
+            .npcBeside('Ghast', { options: [], attacking: true })
+            .message('You have been poisoned!')
+            .build();
+        expect(attackers(s).map(n => n.name)).toEqual(['Ghast']);
+        expect(poisonOnly(s)).toBe(false);
+        expect(isAttacked(s)).toBe(true);
+    });
+
+    test('with no poisoning, one with no Attack option that lands hits still counts', () => {
+        const s = talked.build();
+        expect(attackers(s).map(n => n.name)).toEqual(['Trufitus']);
+        expect(isAttacked(s)).toBe(true);
+    });
+});
+
+describe('a recorded run refused beside Trufitus', () => {
+    // c5time5, 2026-12-22T19-38-07Z: an interact phase of the jungle-potion plan, poisoned by the vines and just done
+    // talking, ended "in combat at (2808,3085); handle the attacker first".
+    const dec = new StateDecoder();
+    const states = readRecording(
+        join(import.meta.dir, '../fixtures/poisoned-beside-trufitus.ticks.ndjson.gz'),
+    ).records.flatMap(r => (r.k === 'p' ? [dec.decode(r.d, r.x)] : []));
+    const refusedOn = states.at(-1)!;
+
+    test('was in combat, hit, with Trufitus facing it', () => {
+        expect(refusedOn.player?.combat.inCombat).toBe(true);
+        expect(facingPlayer(refusedOn).map(n => n.name)).toContain('Trufitus');
+    });
+
+    test('is not attacked', () => {
+        expect(attackers(refusedOn)).toEqual([]);
+        expect(isAttacked(refusedOn)).toBe(false);
     });
 });

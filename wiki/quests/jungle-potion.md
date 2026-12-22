@@ -17,8 +17,8 @@ A live account run (conductor4: HP 99, 12 Swordfish, started at Hetty's house in
 
 ## Items Needed
 
-- Food: carry about 24 (salmon in separate slots). Karamja poisons the bot ("You have been poisoned!" near the SW marsh vines) and snakes bite; poison and snakes cost about 170 HP over the quest. A run with 12 salmon failed at the 4th hand-in: low HP, no food. [v 2026-10-24 questw3 local]
-- About 30 coins for the ship (Captain Tobias, Port Sarim). Antipoison(3) at Jiminua's store costs 432 gp and is not needed. [v 2026-10-24 questw3 local]
+- Food: carry about 24 (salmon in separate slots). The bot is poisoned near the SW marsh vines ("You have been poisoned!") and snakes bite; poison and snakes cost about 170 HP over the quest. A run with 12 salmon failed at the 4th hand-in: low HP, no food. [v 2026-10-24 questw3 local] The poisoner is the Tribesmen, which hunt only an account under combat 65 ([hazards](../../learnings/hazards.md)). (server data: `_unpack/225/all.npc` [tribesman]; not verified in game)
+- About 30 coins for the ship (Captain Tobias, Port Sarim). Antipoison(3) at Jiminua's store costs 432 gp; a run with about 24 food does not need it. [v 2026-10-24 questw3 local]
 - Start save `jungle-potion-start`: Port Sarim (3028,3218), Att 40 Str 47 Def 40 HP 48 Prayer 15 Herblore 28, steel scimitar worn, 24 salmon, 200 coins, varp 80 (druidquest) = 4. [v 2026-10-24 questw3 local]
 
 ## Rewards
