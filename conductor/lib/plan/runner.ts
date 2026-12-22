@@ -209,6 +209,7 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
                           progress: { before: startedAt, after: progressAt(run, viewOf(run, after ?? s)) },
                       }),
                       untilHolds: () => untilHolds(run, after ?? s),
+                      deadEnd: () => deadEndOf(run, after ?? s),
                   });
             if (nowhere && !(await putOff(nowhere, after))) return finish(run, nowhere);
         }
@@ -427,6 +428,14 @@ function progressAt({ def }: PlanRun, v: PlanView): string {
 function untilHolds(run: PlanRun, s: BotWorldState): boolean {
     const { until } = run.def;
     return !!until && ask(null, 'until', () => until(viewOf(run, s)));
+}
+
+/** The first of the plan's `deadEnds` that holds on `s`. */
+function deadEndOf(run: PlanRun, s: BotWorldState): string | undefined {
+    const v = viewOf(run, s);
+    return Object.entries(run.def.deadEnds ?? {}).find(([name, holds]) =>
+        ask(null, `dead end "${name}"`, () => holds(v)),
+    )?.[0];
 }
 
 /**

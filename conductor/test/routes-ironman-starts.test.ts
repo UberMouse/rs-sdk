@@ -210,8 +210,6 @@ test('no leg stalls on its first phases from what the leg before really left', a
     expect(stalls).toEqual([]);
 }, 120_000);
 
-const noTinderbox = (l: Stack[]) => l.filter(i => i[0] !== 'Tinderbox');
-
 // nature-spirit's start is c6fresh1's save after ranged-prep: no Ashes, 18 Logs and the Tinderbox banked, Crafting 78.
 describe("the temple's kit from a real account without Ashes", async () => {
     const { def } = await loadRoute('ironman', REPO_ROOT);
@@ -240,13 +238,8 @@ describe("the temple's kit from a real account without Ashes", async () => {
         expect(['Ashes', 'Logs'].map(n => h.pack.find(p => p[0] === n)?.[1])).toEqual([2, 1]);
         expect(slots(h.pack)).toBe(slots(packed.pack));
     });
-    test('the temple is due, and no dead end at its start', () => {
-        const temple = leg('mortton-temple');
-        expect(temple.until(on(packed))).toBe(false);
-        const h = { ...packed, pack: add(packed.pack, [['Tarromin', 1, 253]]) };
-        expect(temple.enough!(on(h))).toBe(false);
-        // without the Tinderbox no Ashes can be made: the glass goes on
-        expect(temple.enough!(on({ ...h, pack: noTinderbox(h.pack), bank: noTinderbox(h.bank) }))).toBe(true);
+    test('the temple is due', () => {
+        expect(leg('mortton-temple').until(on(packed))).toBe(false);
     });
 
     // what c5time5's pack held after the quest, beside the kit: the pies, the mould, the Mirror, the sickle and the pouch

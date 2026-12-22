@@ -97,6 +97,8 @@ export interface PlanEnd {
     phase?: string;
     /** PlanResult.ranOut */
     ranOut?: true;
+    /** PlanResult.deadEnd */
+    deadEnd?: string;
 }
 
 /** A plan predicate threw: the plan ends `error` with this message. */

@@ -268,6 +268,11 @@ export interface PlanDef {
     /** Ends the whole plan `done`. Without it a plan runs until a stop or a failure. */
     until?: Predicate;
     /**
+     * Why the plan can get no further, by name: asked in order when its phases change nothing any more, and the first that
+     * holds ends it out of work with the name in `PlanResult.deadEnd`. A route's leg says which of them it goes on after.
+     */
+    deadEnds?: Record<string, Predicate>;
+    /**
      * Where the plan is on the way to its goal, as a short string or number, read at every selection and logged on the
      * `select` event as `progress`. `watchdog.ts` treats a signature it has not seen before as progress and flags a plan
      * whose phases repeat without one (a quest plan returns its stage, so fishing XP cannot pass for a step). Without it
@@ -482,6 +487,8 @@ export interface PlanResult extends TaskResult {
     failedPhase?: string;
     /** A `plan-idle` end with the plan's `until` unmet where the phases ran out of work, not one that stalled. */
     ranOut?: true;
+    /** The plan's own `deadEnds` entry that held as it ran out. */
+    deadEnd?: string;
 }
 
 /** The prep gaps, a plan's ends before (or between) its phases' own: what a route's ledger records in place of a phase. */

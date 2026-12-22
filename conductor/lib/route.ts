@@ -64,6 +64,11 @@ export interface Leg extends LegSpec {
      */
     enough?: Predicate;
     /**
+     * The plan's dead ends (`PlanDef.deadEnds`) the route moves on after, `until` unmet: a later leg does the rest. A rerun
+     * runs the leg again.
+     */
+    deadEnds?: readonly string[];
+    /**
      * How many times a run of the leg that ends `died` is started again by itself (a plan whose death costs little and
      * whose restart is the whole recovery). Default none: a death stops the route.
      */
@@ -709,9 +714,12 @@ const prepGap = (code: PlanResult['code']) => PREP_END_CODES.find(c => c === cod
 /** Where a failed plan failed, for its LegFailure: its prep gap's code, the phase it names, else its last phase run's. */
 const failedPhase = (r: PlanResult) => prepGap(r.code) ?? r.failedPhase ?? r.recent.at(-1)?.phase ?? 'plan';
 
-/** A plan's ran-out end as the route takes it when `what` of the leg holds: done, under no code. */
-function legDone(r: PlanResult, what: 'until' | 'enough'): PlanResult {
-    const done: PlanResult = { ...r, status: 'done', reason: `${r.reason}; the leg's ${what} holds` };
+/** The plan ended in a dead end the leg goes on after. */
+const passes = (leg: Leg, r: PlanResult) => r.deadEnd !== undefined && !!leg.deadEnds?.includes(r.deadEnd);
+
+/** A plan's ran-out end as the route takes it when the leg goes on, for `why`: done, under no code. */
+function legDone(r: PlanResult, why: string): PlanResult {
+    const done: PlanResult = { ...r, status: 'done', reason: `${r.reason}; ${why}` };
     delete done.code;
     delete done.ranOut;
     return done;
@@ -1113,9 +1121,10 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
                 ? `; bank not read (${unreadWhy ?? NO_OPEN}): could not judge the until`
                 : '';
         const { enough } = lr.leg as Leg;
-        if (met) r = legDone(r, 'until');
+        if (met) r = legDone(r, "the leg's until holds");
+        else if (passes(lr.leg, r)) r = legDone(r, 'the leg goes on after it');
         // a shop that sold short can leave its plan with nothing left to try
-        else if (v && r.ranOut && enough && known(enough, v)) r = legDone(r, 'enough');
+        else if (v && r.ranOut && enough && known(enough, v)) r = legDone(r, "the leg's enough holds");
         const row = ranRow(name, lr.leg, r, Math.max(0, lastEnd - before));
         rows.push(row);
         for (const w of r.watchdog ?? []) watchdog.push(`${row.leg}: ${w}`);
@@ -1388,7 +1397,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         }
         const end = await judge(leg.name, leg.until, untilWhat);
         if ('stop' in end) return end.stop;
-        if (end.met) return null;
+        if (end.met || passes(leg, r)) return null;
         if (leg.enough && r.status === 'done') {
             const part = await judge(leg.name, leg.enough, `leg "${leg.name}" enough`);
             if ('stop' in part) return part.stop;

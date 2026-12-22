@@ -10,7 +10,7 @@ import { BUCKET_STOCK, bucketsOwned, MELEE_WEAPON, IRONMAN_HP, owned } from '@co
 import { ghastArrowsOwned } from '@conductor/plans/ghast-arrows';
 import { IRONMAN_COINS } from '@conductor/plans/knight-coins';
 import { ironmanGlassDone } from '@conductor/plans/entrana-glass-ironman';
-import { MORTTON_COINS, morttonDeadEnd } from '@conductor/plans/mortton-temple';
+import { MORTTON_COINS, MORTTON_DEAD_ENDS } from '@conductor/plans/mortton-temple';
 import { diaryRead } from '@conductor/plans/serum-diary';
 import bank from '@conductor/tasks/bank';
 import { inEntranaBounds } from '@conductor/tasks/crafting';
@@ -207,8 +207,8 @@ export default defineRoute({
             name: 'mortton-temple',
             plan: 'mortton-temple',
             until: v => v.level('Crafting') >= 99,
-            // no serum can be made again, or no coins for a set: entrana-glass finishes Crafting
-            enough: morttonDeadEnd,
+            // entrana-glass finishes Crafting then
+            deadEnds: Object.keys(MORTTON_DEAD_ENDS),
             restartsOnDeath: 2,
             maxTicks: 16_000, // measured 7,771 from Crafting 82 and no Ashes
         },

@@ -336,6 +336,25 @@ describe('runRoute', () => {
         }
     });
 
+    test("a plan's dead end is gone on after only when the leg names it", async () => {
+        const dead = planResult('failed', 'dead end "sold-out"', {
+            code: 'plan-idle',
+            ranOut: true,
+            deadEnd: 'sold-out',
+        });
+        for (const [deadEnds, stop] of [
+            [['no-coins', 'sold-out'], 'complete'],
+            [['no-coins'], 'leg-incomplete'],
+            [undefined, 'leg-incomplete'],
+        ] as const) {
+            const legs: Leg[] = [{ ...LEGS[0]!, ...(deadEnds && { deadEnds }) }];
+            const { deps } = scripted(BASE.build(), { attack: { result: dead } });
+            const r = await runRoute(defineRoute({ name: 'r', legs }), deps);
+            expect(r.stop.kind).toBe(stop);
+            expect(r.legs[0]!.status).toBe(stop === 'complete' ? 'done' : 'failed');
+        }
+    });
+
     test('a leg with restartsOnDeath runs again after a death, that many times', async () => {
         const died = planResult('failed', 'died', { code: 'died' });
         for (const [restarts, runs] of [
