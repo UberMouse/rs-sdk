@@ -1,6 +1,6 @@
 // Crafting 10 -> 99 on Tree Gnome Stronghold flax: pick flax in the field below the stronghold -> spin it into
 // bow strings at the wheel on the first floor (2475, 3398) -> bank the strings at the Stronghold south bank ->
-// back down the staircase to the field, looping. Run with `--until level:crafting:99`. From anywhere else it
+// walk down from the upstairs bank to the field, looping. Run with `--until level:crafting:99`. From anywhere else it
 // travels to the stronghold first (a wheel platform start leaves by the staircase in `descend`).
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
@@ -34,8 +34,9 @@ export default definePlan({
             '^Staircase$',
             '^Climb-down$',
             at(2475, 3401, 2, 1),
-            v => v.state.player?.level === 1 && !v.full && v.inv('Flax') < 28,
+            // The wheel floor only: the bank is upstairs too, and from there the walk to the field takes its own stairs.
+            v => v.state.player?.level === 1 && nearSpot(v, WHEEL, 10) && !v.full && v.inv('Flax') < 28,
         ),
-        phase(pick, { loc: 'Flax', item: 'Flax', area: { x: 2478, z: 3402, radius: 20 } }),
+        phase(pick, { loc: 'Flax', item: 'Flax', area: { x: 2478, z: 3402, radius: 20, level: 0 } }),
     ],
 });

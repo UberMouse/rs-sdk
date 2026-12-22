@@ -67,8 +67,10 @@ export default definePlan({
             '^Staircase$',
             '^Climb-down$',
             at(2475, 3401, 2, 1),
+            // The wheel floor only: the bank is upstairs too, and from there the walk to the field takes its own stairs.
             v =>
                 v.state.player?.level === 1 &&
+                nearSpot(v, WHEEL, 10) &&
                 ((v.inv('Shears') > 0 && v.inv('Wool') < 18 && v.level('Crafting') < 10) ||
                     (v.level('Crafting') >= 10 && !v.full && v.inv('Flax') < 28)),
         ),
@@ -101,7 +103,7 @@ export default definePlan({
         ),
         phase(
             pick,
-            { loc: 'Flax', item: 'Flax', area: { x: 2478, z: 3402, radius: 20 } },
+            { loc: 'Flax', item: 'Flax', area: { x: 2478, z: 3402, radius: 20, level: 0 } },
             { when: v => v.level('Crafting') >= 10 },
         ),
     ],
