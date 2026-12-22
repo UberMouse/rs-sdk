@@ -29,6 +29,7 @@ describe('teleport kit', () => {
 
     test.each([
         [agility, 'bank-draynor'],
+        [agility, 'runes-back'],
         [druidic, 'bank-junk'],
         [fm, 'bank-start'],
         [prep, 'make-room'],
@@ -69,6 +70,10 @@ describe('teleport kit', () => {
         const sharks = { free: 0, inv: (item: string) => (item === 'Swordfish' ? 0 : 1) } as unknown as PlanView;
         expect(params(sharks).deposit).toEqual([{ item: 'Shark' }]);
         expect(makeRoom.when!({ ...coalPack(0), inv: (item: string) => (item === 'Swordfish' ? 0 : 1) })).toBe(true);
+    });
+
+    test('none of the kit goes into the Wilderness', () => {
+        for (const rune of TELEPORT_KIT) expect(keeps(agility, 'bank-edge')).not.toContain(rune);
     });
 
     test('the essence trips keep the Varrock runes alone', () => {
