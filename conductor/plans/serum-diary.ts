@@ -29,7 +29,7 @@ export default definePlan({
     description: "Reads Herbi Flax's diary in Mort'ton, which lets the bot make Serum 207 of Tarromin and Ashes",
     requires: { 'Nature Spirit begun (it opens Mort Myre)': v => v.quest('druidspirit') !== 'none' },
     until: diaryRead,
-    progress: v => `${v.inv(DIARY)}|${inMortton(v)}`,
+    progress: v => `${v.quest('mortton')}|${v.inv(DIARY)}|${inMortton(v)}`,
     phases: [
         phase(
             read,
