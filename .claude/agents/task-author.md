@@ -68,6 +68,10 @@ you never commit, and you only touch the bot you were given.
   `kx-build-slot --label <what> -- <command>`; run only the test files you touched or that cover
   what you touched, never the whole suite (Finish, below); finish the smoke test, or name the exact
   command that is blocked (retro #7: an author stopped PARTIAL on load after 100 min).
+- **Leave nothing running.** Before you report, stop every background command you have not seen finish. Wait on
+  your own task id, never on `pgrep` for a command other agents also run (retro #18: two such waits ran 7 and 8.5 h
+  after their reports). A scan or A/B script runs as `kx-build-slot --label <what> -- timeout <secs> <command>`, one
+  slot per heavy process: `--timeout` on the slot limits only the wait for it.
 - One file per task: `conductor/tasks/<name>.ts`, `name` matching the filename. Put shared
   helpers in `conductor/lib/` only when a second task needs them.
 - The catalog text is what the conductor and runners read (`--list` is the index, `--list <task>` a
