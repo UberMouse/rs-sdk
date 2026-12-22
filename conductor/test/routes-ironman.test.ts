@@ -127,8 +127,7 @@ const KNOWN_GAPS: Record<string, string> = {
     'elemental-workshop/ew-prep: pack room for shop-hammer': 'no bank phase before the buy',
     'elemental-workshop/ew-prep: pack room for shop-needle-thread': 'no bank phase before the buy',
     // Parts 6, 7 and 9: one slot or three, and the leg before leaves them in a real pack.
-    'nature-spirit: pack room for mould': 'quest-gear banks all but the coins just before',
-    'silver-bar: pack room for shop': 'knight-coins leaves coins and what is left of its fish',
+    'nature-spirit: pack room for mould': 'quest-gear banks all but its few coins just before',
     'buy-pickaxe: pack room for shop': 'the coins leg leaves coins and at most 24 fish',
     'buy-pestle: pack room for shop': 'troll-stronghold leaves coins, what is left of 23 fish, and boots worn',
     'plague-city: pack room for collect': 'plague-kit banks all but the coins and its kit',

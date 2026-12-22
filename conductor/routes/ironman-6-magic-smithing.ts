@@ -68,8 +68,12 @@ export default defineRoute({
             name: 'guild-runes',
             plan: 'guild-runes-ironman',
             until: v => done(v) || runesMet(v, FIRST_VISIT),
-            // a short shelf: superheating goes on with what there is, and a rerun buys the restocked rest
-            enough: v => owned(v, 'Nature rune') >= Math.min(oreNeed(v), 100),
+            // a short shelf: superheating goes on with what there is, and a rerun buys the restocked rest. The Law and
+            // Fire runes are part 7's teleports, which nothing buys once Magic and Smithing are 99.
+            enough: v =>
+                owned(v, 'Nature rune') >= Math.min(oreNeed(v), 100) &&
+                owned(v, 'Law rune') >= 200 &&
+                owned(v, 'Fire rune') >= 100,
             maxTicks: 2_000,
         },
         {

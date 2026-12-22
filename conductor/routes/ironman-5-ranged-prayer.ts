@@ -10,7 +10,6 @@ import { IRONMAN_COINS } from '@conductor/plans/knight-coins';
 import bank from '@conductor/tasks/bank';
 import interact from '@conductor/tasks/interact';
 import items from '@conductor/tasks/items';
-import shop from '@conductor/tasks/shop';
 import travel from '@conductor/tasks/travel';
 
 const bankOf = (v: PlanView, item: string) => v.bank(item) ?? 0;
@@ -18,6 +17,8 @@ const haveDL = (v: PlanView) => v.inv(MELEE_WEAPON.name) + v.worn(MELEE_WEAPON.n
 // `held` skips an unstrung bow, which shares the strung one's name.
 const strungMagicBow = (v: PlanView) => v.held(/^magic shortbow$/i) > 0;
 
+/** The sickle mould's 10 and room to spare. */
+const QUEST_COINS = 100;
 const PATERDOMUS = ['quest:priestperil>=4', 'quest:priestperil>=5', 'quest:priestperil>=6', 'quest:priestperil>=8'];
 const ALTAR = { x: 3415, z: 3488, level: 0 };
 const natureBegun = (v: PlanView) => v.quest('druidspirit') !== 'none';
@@ -54,7 +55,8 @@ export default defineRoute({
                     maxTicks: 1_500,
                 },
             ],
-            until: v => v.level('Ranged') >= 99 || strungMagicBow(v),
+            // banked by the legs after this one, which keep no bow: a restart there makes no second one
+            until: v => v.level('Ranged') >= 99 || strungMagicBow(v) || bankOf(v, 'Magic shortbow') > 0,
             maxTicks: 4_000, // est 1,500
         },
         {
@@ -68,18 +70,13 @@ export default defineRoute({
                 haveDL(v),
             maxTicks: 20_000, // about 10,000: 115k more than the yews made, at 11.5 a tick
         },
-        // Nature Spirit's sickle: the East Ardougne silver stall's default stock is one bar, so no mining or smelting. The
-        // quest's plan makes the sickle of it at Al Kharid.
+        // Nature Spirit's sickle: a bought bar, so no mining or smelting. The quest's plan makes the sickle of it at Al
+        // Kharid.
         {
             name: 'silver-bar',
-            task: shop,
-            params: {
-                npc: 'Silver merchant',
-                at: { x: 2658, z: 3316 },
-                buy: [{ item: 'Silver bar', count: 1, maxUnitPrice: 200 }],
-            },
+            plan: 'silver-bar',
             until: v => sickleGot(v) || owned(v, 'Silver bar') > 0,
-            maxTicks: 1_000,
+            maxTicks: 4_000, // the shelf's one bar is back in 1,000
         },
         {
             name: 'food-stock',
@@ -99,6 +96,8 @@ export default defineRoute({
             name: 'ghast-arrows',
             plan: 'ghast-arrows',
             until: v => owned(v, 'Steel arrow') + v.worn('Steel arrow') >= GHAST_STEEL || v.level('Ranged') >= 50,
+            // a short shelf: the Iron arrows of ranged-prep make up the rest
+            enough: v => owned(v, 'Steel arrow') >= GHAST_STEEL * (2 / 3),
             maxTicks: 3_000,
         },
         {
@@ -124,16 +123,24 @@ export default defineRoute({
                     name: 'quest-gear',
                     task: bank,
                     params: {
-                        depositAllExcept: ['Coins'],
+                        // the route's coins stay behind: a death in Mort Myre would drop them
+                        depositAllExcept: [],
                         withdraw: [
+                            { item: 'Coins', count: QUEST_COINS, upTo: true },
                             { item: MELEE_WEAPON.name, count: 1, upTo: true },
                             { item: 'Adamant full helm', count: 1, upTo: true },
                             { item: 'Silver bar', count: 1, upTo: true },
+                            // a rerun after the furnace and before the quest began
+                            { item: 'Silver sickle', count: 1, upTo: true },
                             { item: 'Swordfish', count: 10, upTo: true },
                         ],
                     },
                     until: v =>
-                        natureBegun(v) || (v.held(MELEE_WEAPON.name) > 0 && v.inv('Swordfish') > 0 && sickleKit(v)),
+                        natureBegun(v) ||
+                        (v.inv('Coins') <= QUEST_COINS &&
+                            v.held(MELEE_WEAPON.name) > 0 &&
+                            v.inv('Swordfish') > 0 &&
+                            sickleKit(v)),
                     maxTicks: 3_000,
                 },
                 ...[MELEE_WEAPON.name, 'Adamant full helm'].map((item, i) => ({

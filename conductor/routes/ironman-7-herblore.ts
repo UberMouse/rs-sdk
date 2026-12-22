@@ -6,6 +6,7 @@ import { dkReady } from '@conductor/plans/dk-prep';
 import { inCell } from '@conductor/plans/dusty-key';
 import { fishPattern, ownedHp } from '@conductor/lib/food';
 import {
+    ARMOUR,
     GOUTWEED_EATEN,
     goutweedFish,
     goutweedHp,
@@ -15,6 +16,7 @@ import {
 } from '@conductor/plans/lib/ironman';
 import type { PlanView } from '@conductor/lib/plan';
 import bank from '@conductor/tasks/bank';
+import items from '@conductor/tasks/items';
 import shop from '@conductor/tasks/shop';
 
 const PESTLE = 'Pestle and mortar';
@@ -34,13 +36,24 @@ export default defineRoute({
                     name: 'clear-pack',
                     task: bank,
                     // The plan needs the whole pack (it fills 27 slots), and reads its dice stage off the coins held: it starts
-                    // with at most its own 5,000 and nothing else.
-                    params: { depositAllExcept: [] },
+                    // with at most its own 5,000 and nothing else. The armour part 5's Bone Yard banked comes out here, to
+                    // be worn for the trolls and the goutweed crossings.
+                    params: { depositAllExcept: [], withdraw: ARMOUR.map(item => ({ item, count: 1, upTo: true })) },
                     until: v =>
                         begun(v, 'death') ||
-                        (v.state.inventory.every(i => i.name === 'Coins') && v.inv('Coins') <= 5_000),
+                        (v.state.inventory.every(i => i.name === 'Coins' || ARMOUR.includes(i.name)) &&
+                            v.inv('Coins') <= 5_000 &&
+                            ARMOUR.every(a => v.held(a) > 0 || v.bank(a) === 0)),
                     maxTicks: 3_000,
                 },
+                // one each: a piece the account does not own is skipped
+                ...ARMOUR.map(a => ({
+                    name: `wear-${a.split(' ')[1]}`,
+                    task: items,
+                    params: { equip: [`^${a}$`] },
+                    until: (v: PlanView) => v.worn(a) > 0 || v.inv(a) === 0,
+                    maxTicks: 100,
+                })),
             ],
             until: v => v.questDone('death'),
             maxTicks: 10_000,

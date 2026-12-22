@@ -323,6 +323,19 @@ describe('runRoute', () => {
         }
     });
 
+    test("a plan out of work short of the leg's until goes on when the leg's enough holds", async () => {
+        const stuck = planResult('failed', 'nothing left to do', { code: 'plan-idle', ranOut: true });
+        for (const [enough, stop] of [
+            [() => true, 'complete'],
+            [() => false, 'leg-incomplete'],
+        ] as const) {
+            const legs: Leg[] = [{ ...LEGS[0]!, enough }];
+            const { deps } = scripted(BASE.build(), { attack: { result: stuck } });
+            const r = await runRoute(defineRoute({ name: 'r', legs }), deps);
+            expect(r.stop.kind).toBe(stop);
+        }
+    });
+
     test('a leg with restartsOnDeath runs again after a death, that many times', async () => {
         const died = planResult('failed', 'died', { code: 'died' });
         for (const [restarts, runs] of [

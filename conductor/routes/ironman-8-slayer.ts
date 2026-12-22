@@ -5,6 +5,7 @@ import { defineRoute } from '@conductor/lib/route';
 import { ownedHp } from '@conductor/lib/food';
 import { findSkill } from '@conductor/lib/util';
 import {
+    ARMOUR,
     MELEE_PATTERN,
     MELEE_WEAPON,
     owned,
@@ -22,8 +23,6 @@ import items from '@conductor/tasks/items';
 const LAWS_BEFORE_KILLS = 20;
 
 const WEAPON = MELEE_WEAPON.name;
-/** Part 4's armour (waterfall-armour), which the glass and magic parts leave banked. */
-const ARMOUR = ['Adamant full helm', 'Mithril platebody', 'Mithril platelegs'];
 /**
  * Of the runes slayer-supplies bought, the share that still counts as bought: teleports are cast while Slayer is still 1,
  * and a restart there must not walk back to the Guild for the few spent.

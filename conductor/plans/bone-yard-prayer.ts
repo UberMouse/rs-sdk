@@ -111,6 +111,13 @@ export default definePlan({
                 maxFails: 3,
             },
         ),
+        // the ghast leg ends with what it wears and may have a pack of Herbs: banked first, to make room for the gear
+        bankAt(
+            'unload',
+            { ...EDGEVILLE, radius: 5 },
+            { keep: FOOD },
+            v => !wild(v) && !stripped(v) && v.free < v.state.equipment.length,
+        ),
         unequipAll('strip', v => !wild(v) && !stripped(v)),
         bankAt(
             'restock',

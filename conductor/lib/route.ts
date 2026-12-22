@@ -57,8 +57,8 @@ export interface Leg extends LegSpec {
     requires?: Record<string, Predicate>;
     prep?: PrepLeg[];
     /**
-     * Enough of the leg's goal to go on: the route moves on when the plan ends done with `until` unmet and this holds
-     * (a shop that sold short). A rerun runs the leg again, as `until` is still unmet.
+     * Enough of the leg's goal to go on: the route moves on when the plan ends done, or out of work, with `until` unmet
+     * and this holds (a shop that sold short). A rerun runs the leg again, as `until` is still unmet.
      */
     enough?: Predicate;
     /**
@@ -650,9 +650,9 @@ const prepGap = (code: PlanResult['code']) => PREP_END_CODES.find(c => c === cod
 /** Where a failed plan failed, for its LegFailure: its prep gap's code, the phase it names, else its last phase run's. */
 const failedPhase = (r: PlanResult) => prepGap(r.code) ?? r.failedPhase ?? r.recent.at(-1)?.phase ?? 'plan';
 
-/** A plan's ran-out end as the route takes it when the leg's own `until` holds: done, under no code. */
-function legDone(r: PlanResult): PlanResult {
-    const done: PlanResult = { ...r, status: 'done', reason: `${r.reason}; the leg's until holds` };
+/** A plan's ran-out end as the route takes it when `what` of the leg holds: done, under no code. */
+function legDone(r: PlanResult, what: 'until' | 'enough'): PlanResult {
+    const done: PlanResult = { ...r, status: 'done', reason: `${r.reason}; the leg's ${what} holds` };
     delete done.code;
     delete done.ranOut;
     return done;
@@ -1009,7 +1009,10 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             met === undefined && bank === null && r.status !== 'done'
                 ? `; bank not read (${unreadWhy ?? NO_OPEN}): could not judge the until`
                 : '';
-        if (met) r = legDone(r);
+        const { enough } = lr.leg as Leg;
+        if (met) r = legDone(r, 'until');
+        // a shop that sold short can leave its plan with nothing left to try
+        else if (v && r.ranOut && enough && known(enough, v)) r = legDone(r, 'enough');
         const row = ranRow(name, lr.leg, r, Math.max(0, lastEnd - before));
         rows.push(row);
         for (const w of r.watchdog ?? []) watchdog.push(`${row.leg}: ${w}`);

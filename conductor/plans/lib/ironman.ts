@@ -146,6 +146,8 @@ export const SLAYER_VISIT_LAWS = 400;
  * one also needs a poisoning step.
  */
 export const MELEE_WEAPON = { name: 'Dragon longsword', price: 100_000 };
+/** Part 4's armour (waterfall-armour), which the glass, magic and prayer legs leave banked. */
+export const ARMOUR = ['Adamant full helm', 'Mithril platebody', 'Mithril platelegs'];
 /** The weapon's name as a whole-name pattern (`(p)` in a poisoned one is literal). */
 export const MELEE_PATTERN = `^${MELEE_WEAPON.name.replace(/[()]/g, '\\$&')}$`;
 /**
