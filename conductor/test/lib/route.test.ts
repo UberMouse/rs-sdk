@@ -9,6 +9,7 @@ import { send, wait } from '../../core/op';
 import { definePlan, phase, type PlanDef, type PlanResult } from '../../lib/plan';
 import { describeStop, type StopCondition } from '../../lib/stop';
 import {
+    BANK_RESUME,
     defineRoute,
     effectivePlan,
     type FailureLedger,
@@ -860,8 +861,16 @@ describe('a bank the open before the route could not reach', () => {
         expect(r.stop).toMatchObject({
             kind: 'failed',
             leg: 'ore',
-            reason: 'bank not read (walk failed): cannot judge leg "ore" until without it; rerun from within reach of a bank',
+            reason: 'bank not read (walk failed): cannot judge leg "ore" until without it',
         });
+        expect(r.stop.resume).toBe(BANK_RESUME);
+    });
+
+    test('is said in the RESULT warnings', async () => {
+        const { deps } = scripted(BASE.build(), runs, { bankUnread: 'walk failed' });
+        const r = await runRoute(defineRoute({ name: 'r', legs: [legs[0]!] }), deps);
+        expect(r.stop.kind).toBe('complete');
+        expect(r.warnings).toContain('bank not read before the route: walk failed');
     });
 
     test('an unknown until stops with nothing run, --from too, after trying the open where the bot is now', async () => {
@@ -928,48 +937,67 @@ describe('a bank the open before the route could not reach', () => {
         expect(r.stop.kind).toBe('complete');
     });
 
-    test("a leg run's until is judged with the bank read, not as an empty bank", async () => {
-        const hauling: Leg[] = [{ name: 'ore', plan: 'p', until: oreBanked }];
+    test("a done leg run's until that hangs on the unread bank has it read after the run", async () => {
         const bank = toOre();
-        let first = true;
-        const { deps } = scripted(BASE.build(), { ore: { to: hauled } });
-        const openBank = async () =>
-            first ? ((first = false), { unread: 'x', result: {} as never }) : bank.openBank();
-        // refused before the leg: the until hangs on the bank, so it stops; from a new tile the open succeeds
-        expect((await runRoute(defineRoute({ name: 'r', legs: hauling }), { ...deps, openBank })).stop.kind).toBe(
-            'failed',
-        );
-        const r = await runRoute(defineRoute({ name: 'r', legs: hauling }), { ...deps, openBank });
-        expect(r.legs.map(l => l.reason)).toEqual(['until met']);
-    });
-
-    test('a ran-out run is judged after its journal line: the bank read says it was done', async () => {
-        const bank = toOre();
-        const ledger = memLedger();
         const { deps, calls } = scripted(
             BASE.build(),
-            { ore: { to: s => hauled(setLevel('Mining', 10)(s)), result: ranOut() } },
-            { openBank: bank.openBank, failures: ledger.open() },
+            { ore: { to: s => hauled(setLevel('Mining', 10)(s)) } },
+            { openBank: bank.openBank, bankUnread: 'x' },
         );
+        // unmet on the level before the run, so only the end of the run asks the bank
         const r = await runRoute(defineRoute({ name: 'r', legs: atLevel }), deps);
-        expect(r.stop.kind).toBe('complete');
-        expect(r.legs[0]).toMatchObject({ status: 'done', reason: expect.stringContaining("the leg's until holds") });
-        expect(r.legs[0]!.code).toBeUndefined();
+        expect(bank.opens()).toBe(1);
         expect(calls.slice(0, 2)).toEqual(['run ore', 'journal ore']);
-        expect(ledger.records.has('ore')).toBe(false);
+        expect(r.stop.kind).toBe('complete');
     });
 
-    test('a ran-out run with no bank to judge it stops on the bank, its failure not counted', async () => {
+    test('a ran-out leg run with no bank to judge it stays failed and counted, the bank not opened', async () => {
         const ledger = memLedger();
-        const { deps } = scripted(
-            BASE.build(),
-            { ore: { to: setLevel('Mining', 10), result: ranOut() } },
-            { failures: ledger.open(), bankUnread: 'x' },
-        );
-        const r = await runRoute(defineRoute({ name: 'r', legs: atLevel }), deps);
-        expect(r.stop.reason).toContain('bank not read (x): cannot judge leg "ore" until');
+        const bank = toOre();
+        const once = () =>
+            scripted(
+                BASE.build(),
+                // moved from the tile the bank was refused on, so an open would be tried
+                { ore: { to: s => hauled(setLevel('Mining', 10)(s)), result: ranOut() } },
+                { openBank: bank.openBank, failures: ledger.open(), bankUnread: 'x' },
+            );
+        const first = once();
+        const r = await runRoute(defineRoute({ name: 'r', legs: atLevel }), first.deps);
+        expect(bank.opens()).toBe(0);
+        expect(r.stop).toMatchObject({ kind: 'leg-incomplete', leg: 'ore' });
+        expect(r.stop.reason).toContain("with the leg's until unjudged");
+        expect(r.stop.reason).toContain('bank not read (x): could not judge the until');
         expect(r.legs.map(l => l.status)).toEqual(['failed']);
-        expect(ledger.records.has('ore')).toBe(false);
+        expect(first.calls.slice(0, 2)).toEqual(['run ore', 'journal ore']);
+        expect(ledger.records.get('ore')?.count).toBe(1);
+    });
+
+    test('a ran-out prep run with no bank to judge it is prep-failed, saying so, then repeat-failure', async () => {
+        const prepped: Leg[] = [
+            {
+                name: 'ore',
+                plan: 'p',
+                until: level('Smithing', 10),
+                prep: [{ name: 'haul', plan: 'p', until: atLevel[0]!.until }],
+            },
+        ];
+        const ledger = memLedger();
+        // gains no XP, so the second identical failure repeats out
+        const once = () =>
+            runRoute(
+                defineRoute({ name: 'r', legs: prepped }),
+                scripted(
+                    BASE.build(),
+                    { 'ore/haul': { to: setLevel('Mining', 10), result: ranOut() } },
+                    { failures: ledger.open(), bankUnread: 'x' },
+                ).deps,
+            );
+        const first = await once();
+        expect(first.stop).toMatchObject({ kind: 'prep-failed', leg: 'ore' });
+        expect(first.stop.reason).toContain('bank not read (x): could not judge the until');
+        const second = await once();
+        expect(second.stop.kind).toBe('repeat-failure');
+        expect(second.stop.reason).toContain('bank not read (x): could not judge the until');
     });
 
     test('a requires that hangs on the unread bank stops before anything acts', async () => {
