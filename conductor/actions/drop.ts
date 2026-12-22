@@ -12,7 +12,7 @@ export const DROP_WAIT_TICKS = Math.ceil(5000 / TICK_MS);
  * and leaves the rest queued, so sending more would only queue them in front of whatever is sent next.
  */
 export const DROPS_PER_TICK = 5;
-/** Ticks a sent drop may go unobserved before its slot is sent again: above the state's two-tick lag. */
+/** Ticks a sent drop may go unobserved before its slot is sent again: above the two ticks a drop can take to show. */
 export const DROP_RESEND_TICKS = 4;
 
 export type DropResult =
@@ -91,8 +91,8 @@ export function* drop(
         const resendIn = DROP_RESEND_TICKS - (s.tick - Math.min(...inFlight.map(([, at]) => at)));
         const left = DROP_WAIT_TICKS - (s.tick - progressAt);
         const before = s;
-        // With slots still unsent the next batch goes on the next tick, seen or not: the state can show a drop
-        // two ticks after its send (lib/state-lag.ts), and waiting for that would halve the rate. untilDialog
+        // With slots still unsent the next batch goes on the next tick, seen or not: a drop can take two ticks
+        // from its send to show, and waiting for that would halve the rate. untilDialog
         // never resends, so it waits out what is left of the whole budget.
         const unsent = !opts.untilDialog && waitingOn.length < pending.size;
         const w = yield* wait(

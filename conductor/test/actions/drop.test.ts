@@ -85,6 +85,25 @@ describe('drop', () => {
         expect(driver.state().inventory.map(i => i.name)).toEqual(['Bronze axe', 'Oak logs']);
     });
 
+    test("'all' also drops and counts a matching item put into an empty slot mid-run", async () => {
+        const six = axe.inv('Logs', 6);
+        const seven = axe.inv('Logs', 7).tick(1);
+        const { result, sends, driver } = await runOp([six.build(), seven.build()], ctx => drop(ctx, LOGS), {
+            react: consume,
+        });
+        expect(result).toEqual({ ok: true, slotsDropped: 7 });
+        expect(sends).toEqual([1, 2, 3, 4, 5, 6, 7].map(dropOf));
+        expect(driver.state().inventory.map(i => i.name)).toEqual(['Bronze axe']);
+    });
+
+    test('slow slots are no timeout while each leaves within DROP_WAIT_TICKS of the last', async () => {
+        const gap = DROP_WAIT_TICKS - 1;
+        const { react } = record(slot => gone(slot, slot * gap));
+        const { result, driver } = await runOp(mixed.series(1), ctx => drop(ctx, LOGS), { react });
+        expect(result).toEqual({ ok: true, slotsDropped: 3 });
+        expect(driver.state().tick).toBe(3 * gap);
+    });
+
     test('a number drops that many slots', async () => {
         const { result, sends } = await runOp(mixed.series(1), ctx => drop(ctx, LOGS, 2), { react: consume });
         expect(result).toEqual({ ok: true, slotsDropped: 2 });
