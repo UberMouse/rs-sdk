@@ -30,6 +30,7 @@ const fire = { x: 3245, z: 3246, radius: 3 };
 /** The fire stands in a house: with its door shut behind a cook, no spot is reachable and the fishing only waits. */
 const inHouse = (v: PlanView) => v.x >= 3243 && v.x <= 3248 && v.z >= 3244 && v.z <= 3248;
 const draynorNet = { x: 3086, z: 3227, radius: 2 };
+const fewLogs = [{ site: 'tree:lumbridge-trees:0', reason: 'a handful of logs: the trees by the knife are enough' }];
 const keep = ['Fly fishing rod', 'Feather', 'Coins', 'Small fishing net', ...BEAT_KEEP, 'Bronze axe'];
 
 /**
@@ -93,18 +94,20 @@ export default definePlan({
             { method: 'net', onFull: 'stop', area: draynorNet },
             {
                 name: 'net',
+                leftOut: [{ site: 'fishing-spot:draynor-fishing:0', reason: 'dark wizards attack at the north tiles' }],
                 when: v => needsNet(v) && !v.full,
                 until: v => !needsNet(v),
             },
         ),
         // For `tick3`: the knife that spawns in Lumbridge, and logs for it.
         getKnife({ x: 3224, z: 3202 }, v => !needsNet(v) && !fishingDone(v)),
-        beatLogs({ x: 3195, z: 3220, radius: 12 }, v => !fishingDone(v)),
+        { ...beatLogs({ x: 3195, z: 3220, radius: 12 }, v => !fishingDone(v)), leftOut: fewLogs },
         phase(
             woodcutting,
             { tree: 'tree', onFull: 'stop', area: { x: 3195, z: 3220, radius: 12 } },
             {
                 name: 'harpoon-logs',
+                leftOut: fewLogs,
                 when: v => fishingDone(v) && cookingDone(v) && !v.full,
                 until: v => v.inv('Logs') >= HARPOON_LOGS || v.full,
                 obtains: ['Logs'],
