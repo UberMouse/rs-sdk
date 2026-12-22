@@ -2,7 +2,7 @@
 //
 //   bun conductor/tools/supervise.ts <bot> --route <file|name> [--hang <seconds>] [-- <more run-task.ts arguments>]
 //
-// Starts the bot's lite client (tools/lib/client.ts, on the environment given: LITE_PUBLISH=tick-end) and
+// Starts the bot's lite client (tools/lib/client.ts, publishing at tick-end unless LITE_PUBLISH or bot.env says otherwise) and
 // `run-task.ts <bot> --route <r> --go-on`, and starts either again when it dies, or both when the client publishes no
 // state for `--hang` seconds (default 20) or loses the game. The route resumes at its first unmet leg, with the bank as
 // the last process saw it (lib/bank-record.ts). It ends when the route is complete or reaches its own `--until`.
@@ -43,6 +43,8 @@ const [bot, ...more] = positionals;
 const hang = Number(flags.hang ?? 20);
 if (!bot || !flags.route || !(hang > 0)) fail(usage, 2);
 if (more.includes('--takeover')) fail('supervise never takes a bot from another controller: leave out --takeover', 2);
+// Else the client publishes a tick before it has read it, and each walk stands still for its first tick: 8% of a run.
+process.env.LITE_PUBLISH ||= 'tick-end';
 const env = loadBotEnvOrFail(bot);
 const dir = runsDir(bot);
 mkdirSync(dir, { recursive: true });

@@ -223,7 +223,7 @@ to be started again at once, when a put-off leg's plan file has changed or someo
 `conductor/runs/<bot>/route-reload` (for a fix in task or library code).
 
 ```bash
-LITE_PUBLISH=tick-end bun conductor/tools/supervise.ts <bot> --route <name>   # client and route, kept running
+bun conductor/tools/supervise.ts <bot> --route <name>   # client and route, kept running
 ```
 
 `tools/supervise.ts` runs a route with nobody there: it starts the bot's client and the route (`--go-on`) and starts them
