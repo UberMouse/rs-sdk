@@ -78,6 +78,14 @@ describe('nature-spirit after a death', () => {
         expect(picks(low(made, 80))).toBe('start');
     });
 
+    test('the fight with a visible ghast ends with it: the next is unseen until the pouch is used', () => {
+        const { until } = plan.phases.find(p => p.name === 'ghasts')!;
+        const swamp = dead.player({ at: { x: 3440, z: 3349 } });
+        const ghast = (options: string[]) => viewOf(swamp.npc('Ghast', 3441, 3350, { options }));
+        expect(until!(ghast(['Attack']))).toBe(false);
+        expect(until!(ghast([]))).toBe(true);
+    });
+
     const BOW = { name: 'Shortbow', id: 841 };
     const DAGGER = ['Dragon dagger', 1, { id: 1215 }] as const;
 

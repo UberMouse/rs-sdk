@@ -263,7 +263,8 @@ export default questSteps(ID, {
                     maxLevelGap: 20,
                     respawnWaitTicks: 60,
                 },
-                until: allThree,
+                // the next one is unseen until the pouch is used on it: nothing to wait for
+                until: any(allThree, not(ghastVisible)),
                 skip: 6,
             }),
             // Using the filled pouch on an unseen Ghast turns it visible and binds it to the bot.
