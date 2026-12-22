@@ -241,6 +241,65 @@ describe('talk: finding the NPC', () => {
         expect(r.result.code).toBe('unreachable');
     });
 
+    test('an NPC in view behind a door is walked to, then talked to', async () => {
+        const room = { x: base.build().player!.worldX + 5, z: base.build().player!.worldZ };
+        const shut = base.npc(DUKE, room.x, room.z, { options: ['Talk-to'], reachable: false });
+        const inside = base
+            .player({ at: room })
+            .npcBeside(DUKE, { options: ['Talk-to'] })
+            .build();
+        const script = dialogScript([[], null]);
+        // The walk's arrival is the door opened on the way: the NPC is reachable from then on.
+        const opened: typeof script.react = (action, state) =>
+            action.type === 'walkTo'
+                ? s => ({ ...s, player: inside.player, nearbyNpcs: inside.nearbyNpcs })
+                : script.react(action, state);
+        const r = await simulate(talk, { params: { npc: DUKE }, timeline: shut.series(60), react: opened });
+        expect(r.result.status).toBe('done');
+        expect(r.sends).toContain('Talk-to Duke Horacio');
+        expect(r.driver.commands.some(c => c.type === 'send' && c.action.type === 'walkTo')).toBe(true);
+    });
+
+    test('an approach that cannot get there ends unreachable after a bounded number of tries', async () => {
+        const shut = base.npc(DUKE, base.build().player!.worldX + 5, base.build().player!.worldZ, {
+            options: ['Talk-to'],
+            reachable: false,
+        });
+        const r = await simulate(talk, {
+            params: { npc: DUKE },
+            timeline: shut.series(200),
+            pathfinder: fakePaths(() => ({ success: false, waypoints: [] })),
+        });
+        expect(r.result.status).toBe('failed');
+        expect(r.result.code).toBe('unreachable');
+        const tries = r.events.filter(e => JSON.stringify(e).includes('walk to the unreachable'));
+        expect(tries.length).toBeGreaterThan(0);
+        expect(tries.length).toBeLessThanOrEqual(10);
+    });
+
+    test('an NPC whose only route is over the cap is not walked to and ends unreachable', async () => {
+        const { worldX: x, worldZ: z } = base.build().player!;
+        const shut = base.npc(DUKE, x + 5, z, { options: ['Talk-to'], reachable: false });
+        const r = await simulate(talk, {
+            params: { npc: DUKE },
+            timeline: shut.series(200),
+            // Round by the north: 20 up, 5 across, 20 back.
+            pathfinder: fakePaths((from, to) => ({
+                success: true,
+                reachedDestination: true,
+                waypoints: [
+                    { x, z: z + 20, level: from.level },
+                    { x: to.x, z: z + 20, level: from.level },
+                    { ...to, level: from.level },
+                ],
+            })),
+        });
+        expect(r.result.status).toBe('failed');
+        expect(r.result.code).toBe('unreachable');
+        expect(r.driver.commands.some(c => c.type === 'send' && c.action.type === 'walkTo')).toBe(false);
+        expect(r.events.some(e => JSON.stringify(e).includes('tiles, over the'))).toBe(true);
+    });
+
     test('three starts in a row that open no dialog fail the run with the last reason', async () => {
         const r = await simulate(talk, {
             params: dukeParams,

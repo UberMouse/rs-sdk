@@ -4,6 +4,10 @@
 //   * A Pot is the "before stage 8" flag (dropped with the empty Bucket once Drezel has been told of the coffin);
 //     started without a Pot = the essence era.
 //   * No Bucket + Pot = stages 1-3 (Roald, knock, dog); the Bucket is bought after the dog, so its presence = stage 3+.
+//     The door's knock tells stages 1, 2 and 3 apart (a choice, "go kill the horrible dog", "go tell the King"), and
+//     the dog is fought only once the knock has said stage 2. It counts as dead on any of: the fight's kill, only while
+//     that fight was the last phase run; its refusal ("helpless dog") in the messages, or the knock's stage 3 page,
+//     whatever ran since. A rerun knocks again, so none of this needs to outlive the client.
 //     The shop is a waypoint that tells Roald's second talk (stage 3 -> 4) apart from the first at the same palace.
 //   * Golden key + plain Bucket on level 2 = the cell door talk is done (stage 5); on level 0 it is not yet.
 //   * Murky/blessed bucket and Iron/Golden keys mark stages 5-7 by themselves.
@@ -27,6 +31,7 @@ import {
     finished,
     floor,
     go,
+    heard,
     type If,
     inBox,
     inv,
@@ -35,7 +40,9 @@ import {
     posX,
     posZ,
     questSteps,
+    rep,
     saidLine,
+    saidPage,
     stage,
     stairs,
     started,
@@ -48,10 +55,10 @@ import {
     wear,
     who,
 } from '@conductor/plans/lib/quest-steps';
-import { idCount, nearNpc, px, pz } from '@conductor/plans/lib/view';
+import { idCount, px, pz } from '@conductor/plans/lib/view';
 import bank from '@conductor/tasks/bank';
 import essenceMine from '@conductor/tasks/essence-mine';
-import mining from '@conductor/tasks/mining';
+import mining, { PICKAXE_LEVELS } from '@conductor/tasks/mining';
 
 const ID = 'priestperil';
 const FOOD = ['Lobster', 'Swordfish', 'Tuna', 'Salmon', 'Trout', 'Cooked meat', 'Bread'];
@@ -63,6 +70,7 @@ const MET8 = [...MET6, 'quest:priestperil>=8'];
 const BUCKET = 1925;
 const MURKY = 2953;
 const BLESSED = 2954;
+const PICKAXES = Object.keys(PICKAXE_LEVELS).map(tier => `${tier} pickaxe`);
 
 const dungeon = posZ.gt(9000);
 const inMine = (v: PlanView) => px(v) >= 2880 && px(v) < 2944 && pz(v) >= 4800 && pz(v) < 4864;
@@ -81,7 +89,8 @@ const noKeys = total(gold, iron).none;
 const noWater = total(murky, blessed).none;
 const ess = inv(/^rune essence$/i);
 const late = all(started(ID), pot.none);
-const dogNear: Cond = v => nearNpc(v, /^temple guardian$/i);
+/** One or two free slots short of the 25 an essence trip needs. */
+const twoShort: Cond = v => v.free >= 23 && v.free < 25;
 const talked61 = saidLine(/keep it equipped whenever I fight werewolves/i);
 // The cell door talk (stage 4 -> 5) ends with Drezel's "find the key to your cell"; it stays in the 10-page dialog history.
 const cellDone = saidLine(/find the key to your cell/i);
@@ -90,8 +99,14 @@ const insideTemple = all(surface0, inBox(3409, 3418, 3481, 3495));
 const wantDown = any(all(gold.some, plain.some, cellDone), late);
 // Stages 6-7 need the top floor (Iron key, murky or blessed bucket); a walk from outside cannot reach it.
 const needTop = any(iron.some, all(murky.some, noKeys), blessed.some);
-// The dog room: the ladder landing is (3405,9906), the dog spawns at (3405,9902).
-const atLanding = all(dungeon, posZ.ge(9904));
+// The stage 2 pages (agreeing, the reminder) and the stage 3 one, of the temple door's knock.
+const agreed = saidPage(/one dead dog coming up|go kill the horrible dog/i);
+const helpless = heard(/helpless dog/i);
+const dogDead: Cond = any(
+    saidPage(/go tell the King/i),
+    helpless,
+    v => v.last?.phase === 'dog' && v.last.code === 'kills',
+);
 // Stages 1-3: a Pot, started, no Bucket yet.
 const early = all(started(ID), pot.some, plain.none, noKeys, noWater);
 const atDoor = all(surface0, posX.ge(3400), posZ.le(3496));
@@ -134,7 +149,7 @@ export default questSteps(ID, {
             bank,
             {
                 deposit: [{ item: 'Swordfish', count: 7 }],
-                depositAllExcept: ['Bronze pickaxe', 'Swordfish', 'Coins', 'Pot', 'Bucket'],
+                depositAllExcept: [...PICKAXES, 'Swordfish', 'Coins', 'Pot', 'Bucket'],
             },
             [begun(ID), v => v.free < 20, inv('Swordfish').ge(7)],
             { skip: true },
@@ -142,6 +157,9 @@ export default questSteps(ID, {
         // --- done: the stage 61 talk, then through the barrier ---
         stage(
             done,
+            // Only a pack that could not be slimmed takes a third essence trip and overshoots the 50: leftovers would starve
+            // the next quest. In the dungeon only, where the quest ends: a later run elsewhere drops nothing.
+            drop('drop-essence', ['Rune essence'], [dungeon, ess.some]),
             barrier('pass', [dungeon, talked61]),
             talk('drezel-61', drezelDungeon, [not(east), not(talked61)], { skip: 4 }),
             barrier('pass-try', dungeon),
@@ -152,6 +170,11 @@ export default questSteps(ID, {
         task('mine', mining, { rock: 'essence', onFull: 'stop' }, [inMine, v => !v.full]),
         stage(
             [late, ess.none],
+            // 50 essence in two trips needs 25 free slots: the pickaxe, the coins (jungle-potion's fare) and 1 food. Food is
+            // dropped only when at most 2 drops get there, so never more than 2, across restarts too.
+            rep('slim-pack', 2, name =>
+                drop(name, [{ item: 'Swordfish', count: 1 }], [not(inMine), twoShort, inv('Swordfish').ge(2)]),
+            ),
             // essence-mine takes no walk tokens: climb out of the dungeon with a travel that has them.
             go('leave-dungeon', { x: 3405, z: 3504 }, dungeon, { tol: 2, p: { met: MET8 } }),
             task('enter-mine', essenceMine, { action: 'enter' }, [not(inMine), floor(0)]),
@@ -182,7 +205,10 @@ export default questSteps(ID, {
             useEach('fill', [{ id: BUCKET }], 'Well', { ...at(3422, 9889, 2), met: MET5 }, [cellDone, floor(0)], {
                 skip: true,
             }),
-            op('cell-door', 'Cell door', 'Talk-through', cellDoor, [not(cellDone), not(floor(2)), not(dungeon)]),
+            // The client's reach probe calls the door unreachable from the one tile it is talked through from.
+            op('cell-door', 'Cell door', 'Talk-through', cellDoor, [not(cellDone), not(dungeon)], {
+                unreachable: true,
+            }),
         ),
         stage(
             stage3,
@@ -209,20 +235,14 @@ export default questSteps(ID, {
         ),
         stage(
             early,
-            buy(
-                'bucket',
-                'Shop keeper',
-                { x: 3218, z: 3413 },
-                one('Bucket'),
-                any(all(surface0, posX.ge(3400), posZ.ge(3498)), all(dungeon, not(dogNear), not(atLanding))),
-            ),
+            buy('bucket', 'Shop keeper', { x: 3218, z: 3413 }, one('Bucket'), dogDead),
             // --- stages 1-2: knock, then the dog ---
-            cont('knock-talk', [atDoor, dialogOpen], { ch: ['Roald sent me', '^Sure'] }),
-            fight('dog', 'Temple guardian', [3405, 9902, 8], any(all(dungeon, any(dogNear, atLanding)), atDoor), {
-                p: { skill: 'Strength', allowMaxed: true, food: FOOD, maxLevelGap: 20 },
-                until: all(dungeon, not(dogNear), posZ.le(9903)),
+            cont('knock-talk', [atDoor, dialogOpen], { ch: ['Roald sent me', '^Sure'], skip: true }),
+            fight('dog', 'Temple guardian', [3405, 9902, 8], [agreed, not(dogDead)], {
+                p: { skill: 'Strength', allowMaxed: true, food: FOOD, maxLevelGap: 20, kills: 1 },
+                until: helpless,
             }),
-            op('knock', 'Large door', 'Knock-at', [3405, 3489, 2], [surface0, posX.lt(3400)]),
+            op('knock', 'Large door', 'Knock-at', [3405, 3489, 2], [not(agreed), not(dogDead)]),
         ),
         talk('roald-start', roald, not(begun(ID)), { ch: ['^Sure'] }),
     ],
@@ -236,6 +256,8 @@ export default questSteps(ID, {
             ['murky', murky.some],
             ['blessed', blessed.some],
             ['temple', insideTemple],
+            ['agreed', agreed],
+            ['dog', dogDead],
         ]) +
         '|' +
         (dungeon(v) ? 'dungeon' : inMine(v) ? 'mine' : ''),

@@ -35,6 +35,11 @@ const food = total(...FOOD.map(f => inv(f)));
 const anyRaw = any(...RAW);
 const allRaw = all(...RAW);
 const anyEnchanted = any(...ENCHANTED);
+/** What the quest uses; anything else in a crowded pack is banked first. */
+const KEEP = [...FOOD, ...RAW, ...ENCHANTED, 'Coins'];
+/** Free slots under this leave no room for the four meats beside the food. */
+const ROOM = 6;
+const crowded: Cond = v => v.free < ROOM && v.state.inventory.some(i => !KEEP.includes(i.name));
 const underground = posZ.gt(9000);
 // Restart-safe: "Sanfew has been spoken to" is read from position: the bot is in Sanfew's upstairs room or underground
 // in Taverley Dungeon (it only goes there from Sanfew with the raws).
@@ -59,6 +64,8 @@ export default questSteps(ID, {
     // Which meats are held, enchanted or taken to Sanfew; hunting more of one meat does not count.
     flags: { ...Object.fromEntries(RAW.map(r => [r, r])), enchanted: anyEnchanted, sanfew: spokeToSanfew },
     steps: [
+        // An earlier quest's leftovers (a pack of rune essence) leave no room, and the hunts would eat the food for it.
+        bank('bank-junk', undefined, { keep: KEEP }, [crowded, not(finished(ID)), not(underground)]),
         bank('bank-food', undefined, { take: [{ item: 'Swordfish', count: 8, upTo: true }] }, [
             ran('bank-food').none,
             food.lt(3),

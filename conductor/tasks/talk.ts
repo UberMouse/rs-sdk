@@ -12,6 +12,7 @@ import {
 } from '../actions/press';
 import { USE_WAIT_TICKS, useItemOnLoc } from '../actions/use';
 import { log, type Op, send, ticks, wait } from '../core/op';
+import { walkOnPlane } from '../actions/walk/plane';
 import { openConversation } from '../lib/preflight';
 import {
     AtSchema,
@@ -35,6 +36,8 @@ import { chebyshev } from '../lib/util';
 
 /** Failed walks, talks or uses in a row before the task fails. */
 const FAIL_LIMIT = 3;
+/** The longest first route (tiles) walked to an NPC in view with no route to it: behind a door, not round the map. */
+const APPROACH_MAX_ROUTE_TILES = 30;
 const NO_DIALOG = missingTargetStreak('noDialog');
 const NO_LOC = missingTargetStreak('noLoc');
 const NO_NPC = missingTargetStreak('noNpc');
@@ -256,22 +259,43 @@ function* followUp(ctx: Ctx): Op<FollowUp> {
     return { ok: true, note: notes.join(', ') };
 }
 
-/** The nearest reachable NPC of that name that has the conversation's option. */
-function findNpc(ctx: Ctx): NearbyNpc | undefined {
+/** The NPCs of that name with the conversation's option the client can route to (or cannot), nearest first. */
+function matching(ctx: Ctx, reachable: boolean): NearbyNpc[] {
     const name = ctx.params.npc && matcher(ctx.params.npc);
     const option = matcher(ctx.params.option);
     return ctx
         .state()
         .nearbyNpcs.filter(
-            n => name && name.test(n.name) && n.reachable !== false && n.options.some(o => option.test(o)),
+            n =>
+                name &&
+                name.test(n.name) &&
+                (n.reachable !== false) === reachable &&
+                n.options.some(o => option.test(o)),
         )
-        .sort((a, b) => a.distance - b.distance)[0];
+        .sort((a, b) => a.distance - b.distance);
+}
+
+const findNpc = (ctx: Ctx): NearbyNpc | undefined => matching(ctx, true)[0];
+
+/**
+ * With no NPC in reach, walks to the tile of one in view the client cannot route to: the walk opens the doors on the way
+ * (King Roald wanders behind a palace door). It walks on the bot's floor only, which holds the route cap: a walk over
+ * the graph's hops is not bounded by it. A walk that fails leaves the NPC unfound, a miss the caller counts.
+ */
+function* approachUnreachable(ctx: Ctx): Op<void> {
+    if (findNpc(ctx)) return;
+    const npc = matching(ctx, false)[0];
+    if (!npc) return;
+    const r = yield* walkOnPlane(ctx, npc.tileX ?? npc.x, npc.tileZ ?? npc.z, 0, {
+        maxRouteTiles: APPROACH_MAX_ROUTE_TILES,
+        reserveTicks: CONVERSE_MAX_TICKS + PRESS_MAX_TICKS,
+    });
+    if (!r.ok) yield* log(`walk to the unreachable ${npc.name} failed (${r.reason}): ${r.message}`);
 }
 
 /** ", N out of reach" when matching NPCs stand in view but the client cannot route to them (walk closer, or open the way). */
 function unreachableNote(ctx: Ctx): string {
-    const name = ctx.params.npc && matcher(ctx.params.npc);
-    const n = ctx.state().nearbyNpcs.filter(x => name && name.test(x.name) && x.reachable === false).length;
+    const n = matching(ctx, false).length;
     return n > 0 ? ` (${n} in view but unreachable from here)` : '';
 }
 
@@ -288,7 +312,9 @@ export default defineTask({
     name: 'talk',
     description:
         'Talks to an NPC and answers its dialog from a list of choices, e.g. to do a quest step; or continues a dialog ' +
-        'a previous step left open, or only uses items on a loc. Done once the dialog has closed after the last choice ' +
+        'a previous step left open, or only uses items on a loc. An NPC in view with no route to it (behind a door) is first ' +
+        `walked to, on the same floor, when the walk's first route is at most ${APPROACH_MAX_ROUTE_TILES} tiles. ` +
+        'Done once the dialog has closed after the last choice ' +
         "(and its `travels`, `amount` or `press` follow-up). Fails with the dialog's options when an expected option is " +
         'missing or an unexpected choice appears, and when the dialog closes with choices left; a failure after an ' +
         '`amount` bet says it was placed and the stake may be forfeited. Refuses an `at` in the Wilderness.',
@@ -301,7 +327,7 @@ export default defineTask({
     ],
     outcomes: {
         unreachable:
-            'No `npc` the bot can reach was found, and one or more stand in view that the bot has no route to from here.',
+            'No `npc` the bot can reach was found, and one or more stand in view that the bot has no route to, even after trying to walk to it.',
     },
     spots: [
         'Death Plateau dice game with Harold (stage 50+, gamble open): {"npc":"Harold","choices":["gamble"],"amount":1000,"press":{"component":"death_dice:com_28","ready":"Your roll","until":"You (win|lose)"}}. Harold wins ties, 15 of 36 rolls win, his gold is 100 plus the net losses of the player, the IOU comes with a win over a bet larger than that, max bet 1000, ~47 ticks a game; the reason ends with "You win!" or "You lose!", and the plan reads the coins and IOU. The door of his bedroom (upstairs in the Burthorpe inn) knocks with a dialog, so enter the room first.',
@@ -425,6 +451,7 @@ export default defineTask({
                     return;
                 }
                 if (!ctx.memory.talked && !ctx.state().dialog.isOpen) {
+                    yield* approachUnreachable(ctx);
                     // A new conversation; an open dialog is one a cut-off step left, resumed where it was.
                     progress.answered = 0;
                     const opened = yield* openConversation(ctx, findNpc(ctx), matcher(ctx.params.option), {

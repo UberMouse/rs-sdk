@@ -1,0 +1,135 @@
+// priest-in-peril: stages 1-3 share a pack (a Pot, no Bucket), so the knock and the dog's end tell them apart; and the
+// cell door is talked through although the client calls it unreachable.
+import { describe, expect, test } from 'bun:test';
+import { planParams, type PlanView } from '../../lib/plan';
+import { planView } from '../../lib/plan/view';
+import plan from '../../plans/priest-in-peril';
+import { type World, world } from '../world';
+
+const DOOR = { x: 3405, z: 3489 };
+/** By the dog, below the ladder landing. */
+const DOG_ROOM = { x: 3405, z: 9904 };
+const AGREED = ['Okey-dokey, one dead dog coming up.'];
+const REMINDER = ['Ah! I want you to go kill the horrible dog in the', 'mausoleum for me!'];
+const DEAD = ['HAHAHAHA nothing buddy!', 'Yeah, maybe you should go tell the King', 'what a great job you did'];
+const HELPLESS = 'You have no reason to attack a helpless dog!';
+
+const noJournal = { text: () => null, age: () => null };
+const viewOf = (w: World, last: PlanView['last'] = null) =>
+    planView(w.build(), {
+        def: plan,
+        summaries: new Map(plan.phases.map(p => [p.name, { runs: 0 }])),
+        last,
+        bank: null,
+        journal: noJournal as never,
+        slayer: undefined,
+    });
+/** The phase the runner would start: the first whose `when` holds (and whose `until` does not). */
+const picks = (v: PlanView) => plan.phases.find(p => (!p.when || p.when(v)) && !p.until?.(v))?.name ?? 'none';
+const phase = (name: string) => plan.phases.find(p => p.name === name)!;
+const early = (at: { x: number; z: number }) =>
+    world().player({ at }).quests({ priestperil: 'started' }).inv('Pot').inv('Coins', 300);
+/** At the cell door on the top floor, stage 4: the Pot, the Bucket and the Golden key held. */
+const atCellDoor = world()
+    .player({ at: { x: 3414, z: 3489, level: 2 } })
+    .quests({ priestperil: 'started' })
+    .inv('Pot')
+    .inv('Bucket', 1, { id: 1925 })
+    .inv('Golden key', 1, { id: 2944 });
+const ranDog = (code?: string): PlanView['last'] => ({
+    phase: 'dog',
+    status: 'done',
+    reason: 'fight',
+    ...(code ? { code } : {}),
+});
+
+describe('priest-in-peril: the dog', () => {
+    test('with nothing heard the door is knocked at, from anywhere, before any fight', () => {
+        expect(picks(viewOf(early(DOOR)))).toBe('knock');
+        expect(picks(viewOf(early(DOG_ROOM)))).toBe('knock');
+    });
+
+    test('the knock at stage 2 (agreeing, or the reminder) sends the bot to the dog for one kill', () => {
+        for (const page of [AGREED, REMINDER]) expect(picks(viewOf(early(DOOR).recentDialog(page)))).toBe('dog');
+        const i = plan.phases.indexOf(phase('dog'));
+        expect(planParams(plan).phases[i]?.params).toMatchObject({ kills: 1 });
+    });
+
+    test('a fight that counted its kill goes on to the Bucket, wherever in the room it ended', () => {
+        const w = early(DOG_ROOM).recentDialog(AGREED);
+        expect(picks(viewOf(w, ranDog('kills')))).toBe('bucket');
+    });
+
+    test("the dog's refusal ends the fight and reads as dead", () => {
+        const w = early(DOG_ROOM).recentDialog(AGREED).message(HELPLESS);
+        expect(phase('dog').until!(viewOf(w))).toBe(true);
+        expect(picks(viewOf(w, ranDog()))).toBe('bucket');
+    });
+
+    test('the refusal counts whatever ran last: a rerun after a stop, or a failed Bucket buy', () => {
+        const w = early(DOG_ROOM).recentDialog(AGREED).message(HELPLESS);
+        expect(picks(viewOf(w))).toBe('bucket');
+        expect(picks(viewOf(w, { phase: 'bucket', status: 'failed', reason: 'no shop' }))).toBe('bucket');
+    });
+
+    test('a rerun after the dog is dead: the knock says so, and no second fight starts', () => {
+        expect(picks(viewOf(early(DOOR)))).toBe('knock');
+        expect(picks(viewOf(early(DOOR).recentDialog(DEAD)))).toBe('bucket');
+    });
+});
+
+describe('priest-in-peril: the cell door', () => {
+    test('a failed run left on the top floor picks the door again', () => {
+        expect(picks(viewOf(atCellDoor))).toBe('cell-door');
+    });
+
+    test('it is sent although the client has no route to the door', () => {
+        const i = plan.phases.indexOf(phase('cell-door'));
+        expect(planParams(plan).phases[i]?.params).toMatchObject({ unreachable: true, option: '^Talk-through$' });
+    });
+});
+
+describe('priest-in-peril: the leftover essence', () => {
+    const left = world()
+        .player({ at: { x: 3439, z: 9896 } })
+        .quests({ priestperil: 'done' })
+        .inv('Rune essence', 22, { id: 1436 });
+
+    test('is dropped before the barrier is passed', () => {
+        expect(picks(viewOf(left.recentDialog(['I will keep it equipped whenever I fight werewolves'])))).toBe(
+            'drop-essence',
+        );
+        expect(picks(viewOf(left))).toBe('drop-essence');
+    });
+
+    test('a later run outside the dungeon drops no essence', () => {
+        expect(picks(viewOf(left.player({ at: DOOR })))).not.toBe('drop-essence');
+    });
+});
+
+describe('priest-in-peril: the essence trips', () => {
+    const late = world().player({ at: DOOR }).quests({ priestperil: 'started' }).inv('Coins', 298);
+    const fish = (n: number) => late.inv('Swordfish', n, { id: 373 });
+
+    /** Food dropped before the mine is entered, running whatever drop phase is picked. */
+    const dropped = (n: number) => {
+        let held = n;
+        while (picks(viewOf(fish(held).inv('Bronze pickaxe'))).startsWith('slim-pack')) held--;
+        expect(picks(viewOf(fish(held).inv('Bronze pickaxe')))).toBe('enter-mine');
+        return n - held;
+    };
+
+    test('food is dropped only to reach the 25 free slots two trips need, never more than 2', () => {
+        expect([1, 2, 3].map(dropped)).toEqual([0, 1, 2]);
+        expect([4, 5, 6].map(dropped)).toEqual([0, 0, 0]);
+    });
+});
+
+describe('priest-in-peril: banking the junk', () => {
+    test('every pickaxe is kept', () => {
+        const i = plan.phases.indexOf(phase('bank-junk'));
+        expect(planParams(plan).phases[i]?.params).toMatchObject({
+            depositAllExcept: expect.arrayContaining(['bronze pickaxe', 'mithril pickaxe', 'rune pickaxe']),
+        });
+    });
+});

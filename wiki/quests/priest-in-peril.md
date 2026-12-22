@@ -103,6 +103,9 @@ Gates (SDK pathfinder routes through both). [server data: collision probe 2026-1
 | 15 | Talk to Drezel once more | none (continue pages) | - | 60 -> 61 |
 
 Dialog notes:
+- The guardian refuses attacks once it has been killed for the quest (stage 3, and before stage 2): "You have no reason to attack a helpless dog!" (`areas/area_mausoleum/scripts/temple_guardian.rs2:14-22`). The dog respawns, so "no dog in sight" does not say it is dead; the knock at the door does (stage 2 "go kill the horrible dog", stage 3 "go tell the King"). [v 2026-12-22 c5fresh local]
+- King Roald wanders behind the palace door north of his spawn; with it shut he is in view with no route. `talk` walks to him, which opens it. [v 2026-12-22 c5fresh local]
+- The client reports the Cell door unreachable from (3414, 3489, 2) although Talk-through works from there: send it with `interact` `unreachable:true`. [v 2026-12-22 c5fresh local]
 - Step 2: knocking at stage 2 or 3 gives a reminder, at 4+ a choice of three joke lines; none moves the varp
   (`temple_doors.rs2:30-48`). "Nope." at the last knock choice ends it at stage 1.
 - Step 6: in a run the `interact` phase (Talk-through) followed by a `talk` with `continue:true` kept the dialog open

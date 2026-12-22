@@ -49,7 +49,7 @@ const ROCKS = {
 } as const satisfies Record<RockName, { level: number; respawnTicks: number; ore: string; ids: readonly number[] }>;
 
 /** Pickaxe levelrequire from skill_mining/configs/pickaxes.obj (pickaxe_checker.rs2 ignores a pickaxe below it). */
-const PICKAXE_LEVELS: Record<string, number> = {
+export const PICKAXE_LEVELS: Record<string, number> = {
     bronze: 1,
     iron: 1,
     steel: 6,

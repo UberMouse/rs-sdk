@@ -69,8 +69,8 @@ const logs = inv('Logs');
 const blanket = inv("Child's blanket");
 
 // Omad wanders out to the passage west of the chapel door (2602,3209); the closed door (it swings shut again) makes him
-// unreachable from inside, which an Omad talk reports as a failure. A walk's "no path" failure is not this case: it
-// carries no code, so it does not send the plan to the door
+// unreachable from inside. An Omad talk walks to him first, so this code means the talk's own walk did not get through.
+// A plan walk's "no path" failure is not this case: it carries no code, so it does not send the plan to the door
 const omadBlocked = all(v => v.last?.status === 'failed' && v.last.code === 'unreachable', posX.ge(2603));
 
 const omad = who('Brother Omad', [2604, 3209, 4]);
