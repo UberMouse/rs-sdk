@@ -82,6 +82,15 @@ describe('magic-blast-giants', () => {
         }
     });
 
+    test('from Prayer 43 both combat phases flick Protect from Melee, below it they pray nothing', () => {
+        for (const name of ['strike', 'cast']) {
+            const params = (prayer: number) =>
+                (phase(name).params as (v: PlanView) => object)({ level: () => prayer } as unknown as PlanView);
+            expect(params(43)).toMatchObject({ prayers: ['Protect from Melee'], flick: 'Protect from Melee' });
+            expect(params(42)).not.toHaveProperty('prayers');
+        }
+    });
+
     test('at 66 it walks out, and the plan is met only once out', () => {
         const pack = { 'Death rune': 60, Salmon: 8 };
         expect(phase('cast').until!(view(pack, 66))).toBe(true);
