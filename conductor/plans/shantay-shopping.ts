@@ -33,6 +33,7 @@ export const shantayDone = (v: PlanView) => barsLeft(v) === 0 && short(v).length
 
 export default definePlan({
     name: 'shantay-shopping',
+    spells: true,
     description: `${PASSES} Shantay passes, a Knife, a Hammer and Bronze bars from Shantay, the bars forged to Smithing ${SMITHING} at Varrock`,
     until: shantayDone,
     progress: v => [v.coins, v.inv(BAR), v.level('Smithing')].join('|'),

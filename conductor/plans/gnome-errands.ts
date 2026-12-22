@@ -53,6 +53,7 @@ export const errandsDone = (v: PlanView) =>
 
 export default definePlan({
     name: 'gnome-errands',
+    spells: true,
     description:
         "Drunk parrot, Vial of water, Grain, Bucket of milk and Chocolate dust, for Eadgar's Ruse and Plague City",
     until: errandsDone,
