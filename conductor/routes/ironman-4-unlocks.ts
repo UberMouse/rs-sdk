@@ -57,7 +57,7 @@ export default defineRoute({
         },
         {
             name: 'knights-sword',
-            plan: 'c5-knights-sword',
+            plan: 'knights-sword',
             prep: [
                 {
                     name: 'clear-pack',
@@ -73,7 +73,7 @@ export default defineRoute({
                 },
                 {
                     name: 'ks-prep',
-                    plan: 'c5-ks-prep',
+                    plan: 'ks-prep',
                     until: v => begun(v, 'squire') || (v.inv('Redberry pie') > 0 && v.inv('Iron bar') >= 2),
                     maxTicks: 5000,
                 },
@@ -83,11 +83,11 @@ export default defineRoute({
         },
         {
             name: 'elemental-workshop',
-            plan: 'c5-elemental-workshop',
+            plan: 'elemental-workshop',
             prep: [
                 {
                     name: 'ew-prep',
-                    plan: 'c5-ew-prep',
+                    plan: 'ew-prep',
                     until: v =>
                         begun(v, 'elemental_workshop') ||
                         (v.inv('Hammer') > 0 && v.inv('Needle') > 0 && v.inv('Thread') > 0 && v.inv('Coal') >= 4),
@@ -138,7 +138,7 @@ export default defineRoute({
         },
         {
             name: 'lost-city',
-            plan: 'c5-lost-city',
+            plan: 'lost-city',
             prep: [
                 {
                     name: 'knife-prep',
@@ -159,6 +159,6 @@ export default defineRoute({
             maxTicks: 6000,
         },
         { name: 'flax-gnome-spin', plan: 'flax-gnome-spin', until: v => v.level('Crafting') >= 99, maxTicks: 27000 },
-        { name: 'fletch-99', plan: 'c5-fletch-99', until: v => v.level('Fletching') >= 99, maxTicks: 27000 },
+        { name: 'fletch-99', plan: 'fletch-99', until: v => v.level('Fletching') >= 99, maxTicks: 27000 },
     ],
 });

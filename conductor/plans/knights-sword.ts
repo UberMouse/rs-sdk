@@ -76,10 +76,10 @@ export default questSteps(ID, {
     name: 'knights-sword',
     description:
         "The Knight's Sword: Squire, Reldo, Thurgo (pie), blurite ore in the Asgarnian Ice Dungeon, Thurgo, Squire, Sir Vyvin's cupboard portrait, Thurgo (portrait, sword), Squire.",
-    // The pickaxe mines the blurite ore; the sharks are the dungeon's food (the Ice dungeon hits through HP 50).
+    // The pickaxe mines the blurite ore; the sharks or swordfish are the dungeon's food (the Ice dungeon hits through HP 50).
     kit: [
         { item: /pickaxe$/i, label: 'pickaxe' },
-        { item: 'Shark', count: 10 },
+        { item: /^(shark|swordfish)$/i, label: 'Shark or Swordfish', count: 10 },
     ],
     fails: { max: 8 },
     // The quest tab and the quest items held; mining and smelting cycles do not count.

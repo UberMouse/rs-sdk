@@ -126,10 +126,10 @@ export default questSteps(ID, {
     // Start-only: the key cut, the tools, the coal. A run resumed past the key has used the knife; later needs are met by the
     // phases' own failures (a missing tool ends its phase).
     needs: [{ item: 'Hammer' }, { item: 'Needle' }, { item: 'Thread' }, { item: 'Coal', count: 4 }],
-    // The pickaxe mines the Pile of Rock; the sharks are the workshop's food (its elementals hit through HP 50).
+    // The pickaxe mines the Pile of Rock; the sharks or swordfish are the workshop's food (its elementals hit through HP 50).
     kit: [
         { item: /pickaxe$/i, label: 'pickaxe' },
-        { item: 'Shark', count: 10 },
+        { item: /^(shark|swordfish)$/i, label: 'Shark or Swordfish', count: 10 },
     ],
     needsUnless: any(finished(ID), inWorkshop, 'Battered key', 'Elemental metal'),
     fails: { max: 4 },

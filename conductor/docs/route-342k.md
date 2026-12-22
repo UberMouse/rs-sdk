@@ -53,8 +53,8 @@ Basis key: **M5** = measured on conductor5 (journal line). **M4** = measured on 
 | 15 | crafting80 | Crafting 80 | 6,322 | 6,322 | 6,322 | M5 :433 |
 | 16 | to-falador + waterfall-armour + waterfall-quest | Att/Str +344k/+361k | 4,589 | 4,589 | 4,589 | M5 :439-449 |
 | 17 | fm-wc-99 | Woodcutting 99, Firemaking 99 | 11,948 | 10,000 | 10,000 | M5 :459; conductor4 about 9.9k (`roadmap.md:12`) |
-| 18 | c5-ks-prep + knights-sword | Smithing 82 | 3,553 | 3,553 | 3,553 | M5 :464-465 |
-| 19 | c5-ew-prep + elemental-workshop | Crafting/Smithing +125k each | 1,217 | 1,217 | 1,217 | M5 :466-467 |
+| 18 | ks-prep + knights-sword | Smithing 82 | 3,553 | 3,553 | 3,553 | M5 :464-465 |
+| 19 | ew-prep + elemental-workshop | Crafting/Smithing +125k each | 1,217 | 1,217 | 1,217 | M5 :466-467 |
 | 20 | imp-catcher; R uses a wind-strike leg to Magic 44 | Magic 44 | 3,720 | 3,720 | 1,100 | est (conductor5 burned about 30k ticks in the bead stall, :472-486); R is a model (strikes cost runes, about 150 casts) |
 | 21 | merlins-prep + merlins-crystal | Grail gate | 3,263 | 3,263 | 3,263 | M5 :487-491 |
 | 22 | grail-prep + holy-grail | Def +382.5k, Prayer +275k | 3,556 | 3,556 | 3,556 | M5 :494-500 |

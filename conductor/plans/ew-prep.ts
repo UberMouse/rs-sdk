@@ -14,12 +14,12 @@ export default definePlan({
     description: 'Elemental Workshop prep: hammer, needle, thread and 4 coal',
     until: v => v.inv('Hammer') > 0 && v.inv('Needle') > 0 && v.inv('Thread') > 0 && v.inv('Coal') >= 4,
     progress: v => [v.inv('Hammer'), v.inv('Needle'), v.inv('Thread'), v.inv('Coal')].join('|'),
-    // The pickaxe mines the coal (Mining 30); the coins pay the three shop items; the sharks are for the walk to Seers' Village,
+    // The pickaxe mines the coal (Mining 30); the coins pay the three shop items; the sharks or swordfish are for the walk to Seers' Village,
     // which crosses the White Wolf Mountain pass (Ice warriors, wolves).
     kit: [
         { item: /pickaxe$/i, label: 'pickaxe' },
         { item: 'Coins', count: 20 },
-        { item: 'Shark', count: 10 },
+        { item: /^(shark|swordfish)$/i, label: 'Shark or Swordfish', count: 10 },
     ],
     phases: [
         buy('shop-hammer', 'Shop keeper', { x: 2947, z: 3217 }, one('Hammer'), v => v.inv('Hammer') === 0, {

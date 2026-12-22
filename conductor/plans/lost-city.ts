@@ -211,6 +211,8 @@ export default questSteps(ID, {
                 ),
                 op('chop-leprechaun', 'Tree', '^Chop$', [SWAMP.x, SWAMP.z, 12], [hasAxe, not(shamusNear)], {
                     skip: 3,
+                    // Shamus appearing is the chop's only effect and he leaves again: end the phase the tick he shows.
+                    until: shamusNear,
                 }),
             ),
             talk('start', who('Warrior', [SWAMP.x, SWAMP.z, 6]), [not(started(ID)), not(finished(ID))], {
