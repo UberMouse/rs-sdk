@@ -224,6 +224,8 @@ export class HeldQueue {
     private stopped = false;
     /** The tick the last cast's delay ends: the server takes no held item packet and no walk click before it. */
     private busyUntil = 0;
+    /** The runes held at the last `castNow`, until the next one has judged it. */
+    private runesAtCast: number | null = null;
     /** The make under way: its menu awaited, or running with `left` inputs last seen to fall at `tick`. */
     private making: { recipe: HeldRecipe; stage: 'menu' | 'run'; tick: number; left: number } | null = null;
     private makeMisses = 0;
@@ -251,6 +253,42 @@ export class HeldQueue {
     /** A walk has clicked a new leg, which empties the server's weak queue: the make starts over. */
     walked(): void {
         this.making = null;
+    }
+
+    /** The cast of at most `maxHold` ticks that could be sent now: one is ready, none still holds the player, and nothing a cast would not close hides the pack. */
+    castReady(s: BotWorldState, maxHold: number): { hold: number } | undefined {
+        if (this.stopped || this.making || s.interface.isOpen || s.bank.isOpen || s.shop.isOpen) return undefined;
+        return this.busy(s) ? undefined : readyCast(s, this.within(maxHold));
+    }
+
+    private within(maxHold: number): HeldRecipe[] {
+        return this.recipes.filter(r => r.cast && r.cast.hold <= maxHold);
+    }
+
+    /**
+     * Sends the ready cast now, for a task that casts between its own clicks (mining, between two rocks): the caller has
+     * seen the bot run and waits the returned hold out. Null when none is ready. The rune spent shows that the last one
+     * landed, as the pack changes for other reasons here; HELD_MISS_LIMIT in a row that spent none stop the queue.
+     */
+    *castNow(ctx: ActionContext, maxHold: number): Op<{ hold: number } | null> {
+        const s = ctx.state();
+        if (!this.castReady(s, maxHold)) return null;
+        const usable = this.within(maxHold);
+        const runes = countOf(s, ready(s, usable, 'cast')!.cast!.needs[0]!);
+        if (this.runesAtCast !== null) {
+            this.misses = runes < this.runesAtCast ? 0 : this.misses + 1;
+            this.runesAtCast = null;
+            if (this.misses >= HELD_MISS_LIMIT) {
+                yield* this.stop(s, 'the last casts spent no rune');
+                return null;
+            }
+        }
+        const cast = readyCast(s, usable)!;
+        this.busyUntil = s.tick + cast.hold;
+        this.runesAtCast = runes;
+        const r = yield* send(castOf(cast));
+        if (!r.success) this.refused = r.message;
+        return { hold: cast.hold };
     }
 
     private canMake(s: BotWorldState): boolean {

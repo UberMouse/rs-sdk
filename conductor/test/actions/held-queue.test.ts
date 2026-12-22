@@ -352,6 +352,63 @@ describe('a queued cast', () => {
     });
 });
 
+/** Casts with `castNow` every `every` ticks, `times` times, and returns what each gave. */
+async function castingNow(s: BotWorldState, maxHold: number, times: number, every: number, react = alched) {
+    const queue = new HeldQueue([ALCH]);
+    const driver: TimelineDriver = new TimelineDriver([s], { react });
+    const ctx = { state: () => driver.state(), stepTicksLeft: () => undefined };
+    const r = await interpret(
+        (function* () {
+            const got: ({ hold: number } | null)[] = [];
+            for (let i = 0; i < times; i++) {
+                got.push(yield* queue.castNow(ctx, maxHold));
+                yield* wait('tick', () => false, every);
+            }
+            return got;
+        })(),
+        { driver },
+    );
+    if (r.kind !== 'returned') throw new Error(JSON.stringify(r));
+    const logs = driver.commands.flatMap(c => (c.type === 'log' ? [c.msg] : []));
+    return { got: r.value, logs, queue, driver };
+}
+/** The alchemy with its rune spent. */
+const alchedForARune = (a: BotAction, st: BotWorldState): Effect | undefined => {
+    const effect = alched(a, st);
+    return (
+        effect &&
+        (s => {
+            const now = effect(s);
+            if (now === s) return s;
+            return {
+                ...now,
+                inventory: now.inventory.map(i => (i.id === RUNE ? { ...i, count: i.count - 1 } : i)),
+            };
+        })
+    );
+};
+
+describe('castNow, for a task between its own clicks', () => {
+    const bows = pack([...Array<number>(6).fill(BOW), [RUNE, 50]]);
+
+    test('casts and returns the hold, and nothing in the hold', async () => {
+        const r = await castingNow(bows, Infinity, 3, 1, alchedForARune);
+        expect(r.got).toEqual([{ hold: 5 }, null, null]);
+    });
+    test('a hold longer than the caller has time for is not cast', async () => {
+        expect((await castingNow(bows, 4, 2, 5)).got).toEqual([null, null]);
+        expect((await castingNow(bows, 5, 1, 5)).got).toEqual([{ hold: 5 }]);
+    });
+    test('casts that spend no rune stop the queue; ones that do never', async () => {
+        const deafened = await castingNow(bows, Infinity, HELD_MISS_LIMIT + 2, 5, () => undefined);
+        expect(deafened.got.filter(g => g !== null)).toHaveLength(HELD_MISS_LIMIT);
+        expect(deafened.logs[0]).toStartWith('held items: stopped (the last casts spent no rune)');
+        const heard = await castingNow(bows, Infinity, 6, 5, alchedForARune);
+        expect(heard.got.every(g => g !== null)).toBe(true);
+        expect(heard.logs).toEqual([]);
+    });
+});
+
 const onRow = (x: number) => ({ x, z: 3436 });
 describe('castMeetsEdge', () => {
     // Squares meet between x 3007 and 3008.

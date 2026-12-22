@@ -15,6 +15,8 @@ export interface GatherMemory extends BeatMemory {
     noneSinceTick: number | null;
     /** Idle ticks and the ones with a target in view outside the area (diagnostic, lib/area-watch.ts). */
     areaWatch: AreaWatch;
+    /** Items taken this run, for a task that counts them. */
+    taken: number;
 }
 
 type Params = { area?: Area | undefined };
@@ -104,6 +106,7 @@ export function gathering<P extends Params>(spec: GatherSpec<P>) {
             memory: (): GatherMemory => ({
                 noneSinceTick: null,
                 areaWatch: newAreaWatch(),
+                taken: 0,
                 beats: null,
                 beatsOver: false,
             }),
@@ -115,6 +118,6 @@ export function gathering<P extends Params>(spec: GatherSpec<P>) {
             // give-up is in ticks and the window wall-clock: ticks slow enough to use up STUCK_MARGIN_MS would fire it first.
             silent: [...spec.streaks, WALK_TO_AREA_SILENT_TICKS, spec.maxGiveUpTicks],
         },
-        steps: [returnToAreaStep<P>(params => params.area), take],
+        steps: [returnToAreaStep<P>(params => params.area), take] as [Step<P, object>, Step<P, GatherMemory>],
     };
 }

@@ -1586,6 +1586,18 @@
                 "default": "drop",
                 "type": "string",
                 "enum": ["drop", "stop"]
+            },
+            "makeRoom": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                    "type": "string"
+                }
+            },
+            "count": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
             }
         },
         "required": ["rock"]
