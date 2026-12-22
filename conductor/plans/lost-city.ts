@@ -82,7 +82,9 @@ const AXES = ['Bronze axe', 'Iron axe', 'Steel axe', 'Black axe', 'Mithril axe',
 const junk = (v: PlanView) => v.state.inventory.some(i => !KIT_ITEM.test(i.name));
 const geared = (v: PlanView) => v.state.equipment.length > 0;
 const foodHeld = (v: PlanView) => v.inv('Shark') + v.inv('Swordfish');
-const stocked = (v: PlanView) => foodHeld(v) >= STOCK_FOOD || v.runs('stock') >= 2;
+// A second run with the bank out of food would change nothing, which ends the plan as idle.
+const bankOut = (v: PlanView) => v.runs('stock') > 0 && FOOD.every(f => v.bank(f) === 0);
+const stocked = (v: PlanView) => foodHeld(v) >= STOCK_FOOD || bankOut(v) || v.runs('stock') >= 2;
 const demonOnMe = (v: PlanView) => attackers(v.state).some(n => /^(Greater|Black) demon$/i.test(n.name));
 const DRAYNOR_BANK = { x: 3092, z: 3243, radius: 3 };
 
@@ -244,7 +246,10 @@ export default questSteps(ID, {
             // --- the swamp: Warrior, the leprechaun tree, Shamus ---
             stage(
                 [started(ID), not(spoken)],
-                talk('shamus', { npc: '^Shamus$' }, shamusNear, { ch: ['How does it fit'] }),
+                talk('shamus', { npc: '^Shamus$' }, shamusNear, {
+                    // The second is what he offers once he has told the way (a restart that lost his dialog asks again).
+                    ch: ['How does it fit|How do I get to Zanaris again'],
+                }),
                 // Any axe cuts the leprechaun tree; the stash banks it again before the boat. It is no `kit` item: the kit stays in the pack.
                 bank(
                     'fetch-axe',

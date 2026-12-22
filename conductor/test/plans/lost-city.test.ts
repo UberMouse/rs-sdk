@@ -4,6 +4,10 @@ import { describe, expect, test } from 'bun:test';
 import type { PlanView } from '../../lib/plan';
 import lostCity from '../../plans/lost-city';
 import lawRune from '../../plans/lost-city-law-rune';
+import talk from '../../tasks/talk';
+import { dialogScript } from '../dialog-script';
+import { simulate } from '../simulate';
+import { world } from '../world';
 
 interface Held {
     inv?: string[];
@@ -36,6 +40,10 @@ const view = ({ inv = [], worn = [], x = 3100, z = 3240, said = ['Dramenwood sta
 const phase = (plan: typeof lostCity, name: string) => plan.phases.find(p => p.name === name)!;
 const KIT = ['Knife', 'Shark', 'Shark'];
 
+/** After one stock run, with `banked` of each fish left in the bank. */
+const stockedOnce = (banked: number) =>
+    ({ ...view({ inv: KIT }), runs: (n: string) => Number(n === 'stock'), bank: () => banked }) as PlanView;
+
 describe('lost-city boat leg', () => {
     test('with the axe in the pack the gear is banked first, not dropped', () => {
         const v = view({ inv: [...KIT, 'Bronze axe'], worn: ['Rune scimitar'] });
@@ -64,6 +72,12 @@ describe('lost-city boat leg', () => {
         expect(phase(lostCity, 'stash').when!(full)).toBe(false);
     });
 
+    test('with less food than wanted and none left in the bank, one stock run is enough', () => {
+        expect(phase(lostCity, 'stock').when!(stockedOnce(0))).toBe(false);
+        expect(phase(lostCity, 'board').when!(stockedOnce(0))).toBe(true);
+        expect(phase(lostCity, 'stock').when!(stockedOnce(50))).toBe(true);
+    });
+
     test('before Shamus has spoken none of the three applies', () => {
         const v = view({ inv: [...KIT, 'Bronze axe'], worn: ['Rune scimitar'], said: [] });
         for (const n of ['stash', 'strip', 'board']) expect(phase(lostCity, n).when!(v)).toBe(false);
@@ -81,6 +95,30 @@ describe('lost-city boat leg', () => {
         expect(fetch.when!(view({ inv: KIT, said: [] }))).toBe(true);
         expect(fetch.when!(view({ inv: [...KIT, 'Rune axe'], said: [] }))).toBe(false);
         expect(fetch.when!(view({ inv: KIT }))).toBe(false);
+    });
+});
+
+// shamus.rs2: at stage 1 he explains; from stage 2 on he only repeats it, under another option.
+describe('lost-city Shamus', () => {
+    test.each([
+        ['How does it fit in a shed then?', "I've been in that shed, I didn't see a city."],
+        ["I'm not sure.", 'How do I get to Zanaris again?'],
+    ])('the talk answers the menu "%s" | "%s"', async (...menu) => {
+        const r = await simulate(talk, {
+            params: phase(lostCity, 'shamus').params as { npc: string; choices: string[] },
+            timeline: world()
+                .npcBeside('Shamus', { options: ['Talk-to'] })
+                .series(40),
+            react: dialogScript([[], menu, [], null]).react,
+        });
+        expect(r.result.reason).toBe('talk: talked to ^Shamus$, 1 choice made');
+        expect(r.result.status).toBe('done');
+    });
+
+    test('what he repeats shows the way was told: the boat leg follows, not another chop', () => {
+        const v = view({ inv: [...KIT, 'Bronze axe'], said: ['The leprechaun magically disappears.'] });
+        expect(phase(lostCity, 'stash').when!(v)).toBe(true);
+        expect(phase(lostCity, 'chop-leprechaun').when!(v)).toBe(false);
     });
 });
 
