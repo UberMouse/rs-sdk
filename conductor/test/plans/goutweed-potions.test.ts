@@ -286,7 +286,10 @@ describe('goutweed-potions: trips', () => {
     });
 
     test('ends at the bank, naming the runes, when Law runes run out', () => {
-        const law = plan.requires!['Law runes for the trips (3 held or banked; not sold on the way)']!;
+        const law =
+            plan.requires![
+                'Law runes for the trips (3 held or banked; none sold on the way, buy with plan magic-guild-law-air)'
+            ]!;
         const out = { 'Law rune': 2, 'Water rune': 50, Coins: 5000 };
         expect(law(view({ bank: out }))).toBe(false);
         // with a batch still to brew, it brews first

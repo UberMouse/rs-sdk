@@ -345,7 +345,7 @@ export default definePlan({
         // Without points no scales are fetched and their herbs would pile up. Asked only at home, where ending the plan
         // is safe: a restart in the dungeon or north still gets out first.
         'prayer points left (recharge at an altar first)': v => !home(v) || v.state.prayers.prayerPoints > 0,
-        'Law runes for the trips (3 held or banked; not sold on the way)': v =>
+        'Law runes for the trips (3 held or banked; none sold on the way, buy with plan magic-guild-law-air)': v =>
             !stuckWithout(v) || have(v, 'Law rune') >= 3,
         'Fire runes for Trollheim Teleport (2 held or banked)': v => !stuckWithout(v) || have(v, 'Fire rune') >= 2,
         'Water runes, or Coins to buy them': v =>
