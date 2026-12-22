@@ -118,40 +118,7 @@ await bot.walkTo(3277, 3227); // Walk through to Al Kharid
 
 ## Buying Kebabs from the Kebab Seller (Al Kharid)
 
-Sells kebabs via dialog (not a shop interface). Location: (3273, 3180), spawns at (3272, 3182).
-
-```typescript
-// Walk to kebab seller
-await bot.walkTo(3273, 3180);
-
-// Find the kebab seller
-const seller = sdk
-  .getState()
-  ?.nearbyNpcs.find((n) => /kebab/i.test(n.name));
-if (!seller) throw new Error('No kebab seller nearby');
-const talkOpt = seller.optionsWithIndex.find((o) => /talk/i.test(o.text));
-if (!talkOpt) throw new Error('Kebab seller has no Talk-to option');
-await sdk.sendInteractNpc(seller.index, talkOpt.opIndex);
-await new Promise((r) => setTimeout(r, 1000));
-
-// Handle dialog to buy kebab (1gp each)
-for (let i = 0; i < 15; i++) {
-  const s = sdk.getState();
-  if (!s?.dialog.isOpen) {
-    await new Promise((r) => setTimeout(r, 200));
-    continue;
-  }
-  const buyOpt = s.dialog.options.find((o) => /yes/i.test(o.text));
-  if (buyOpt) {
-    await sdk.sendClickDialog(buyOpt.index);
-    break;
-  }
-  await sdk.sendClickDialog(0);
-  await new Promise((r) => setTimeout(r, 300));
-}
-```
-
-Kebabs cost 1gp and heal 1-19 HP (random). Good cheap food for training.
+Sold by dialogue, not a shop interface. Use the `kebabs` task; how it works and what a kebab heals: [food](food.md).
 
 ## Detecting Stuck in Dialog
 

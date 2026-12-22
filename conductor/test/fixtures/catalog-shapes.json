@@ -1318,6 +1318,51 @@
         },
         "required": ["quest"]
     },
+    "kebabs": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+            "count": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 28
+            },
+            "at": {
+                "default": {
+                    "x": 3273,
+                    "z": 3180,
+                    "tolerance": 3
+                },
+                "type": "object",
+                "properties": {
+                    "x": {
+                        "type": "number"
+                    },
+                    "z": {
+                        "type": "number"
+                    },
+                    "level": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                    },
+                    "tolerance": {
+                        "default": 3,
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                    },
+                    "met": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "required": ["x", "z"]
+            }
+        }
+    },
     "locate": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
