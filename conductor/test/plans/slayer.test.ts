@@ -329,7 +329,7 @@ describe('choosing the phase', () => {
         });
         expect(SLAYER_LOOT.basilisks).toEqual(['Herb', 'Coins', 'Nature rune', 'Law rune', 'Water rune']);
         expect(paramsOf(vannaka, view({ task: 'Hill Giants' }))).toMatchObject({ loot: SLAYER_LOOT['hill giants'] });
-        expect(paramsOf(turael, view(GOBLINS))).toMatchObject({ loot: ['Nature talisman'] });
+        expect(paramsOf(turael, view(GOBLINS))).toMatchObject({ loot: [], lootNear: ['Nature talisman'] });
     });
 
     test('with too few fish the restock is at the spot bank, with the spot bank as its area', () => {
@@ -2348,7 +2348,10 @@ describe('the loot list of a kind (SLAYER_LOOT)', () => {
         expect(lootOf('hellhounds', 80)).toEqual({ loot: [] });
         expect(paramsOf(vannaka, view({ task: 'Hill Giants' }))).toMatchObject({ lootMakeRoom: 'eat' });
         // The Nature talisman of the gem table: on the surface only.
-        expect(slayerLoot({ key: 'crawling hands', area: { z: 3556 } }, 99)).toEqual({ loot: ['Nature talisman'] });
+        expect(slayerLoot({ key: 'crawling hands', area: { z: 3556 } }, 99)).toEqual({
+            loot: [],
+            lootNear: ['Nature talisman'],
+        });
     });
 
     test('every kind is a spot the plans fight', () => {

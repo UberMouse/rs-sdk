@@ -1146,11 +1146,16 @@ export const slayerLoot = (
     { key, area }: { key: string; area: { z: number } },
     herblore: number,
 ): { loot: string[]; lootNear?: string[]; lootMakeRoom?: 'eat' } => {
-    const all = [...(SLAYER_LOOT[key] ?? []), ...(area.z < UNDERGROUND_Z ? [NATURE_TALISMAN] : [])];
-    if (herblore >= 99) return { loot: all.filter(i => !HERBLORE_LOOT.includes(i)) };
+    const listed = (SLAYER_LOOT[key] ?? []).filter(i => herblore < 99 || !HERBLORE_LOOT.includes(i));
+    const talisman = area.z < UNDERGROUND_Z ? [NATURE_TALISMAN] : [];
+    // A fight waits for the drop of a kill for `loot`, never for `lootNear`: a kind with nothing else to take is not held up.
+    const near = [
+        ...(herblore < 99 && ASH_KINDS.includes(key) ? ['Ashes'] : []),
+        ...(listed.length === 0 ? talisman : []),
+    ];
     return {
-        loot: all,
-        ...(ASH_KINDS.includes(key) && { lootNear: ['Ashes'] }),
-        ...(all.includes('Herb') && { lootMakeRoom: 'eat' as const }),
+        loot: listed.length === 0 ? [] : [...listed, ...talisman],
+        ...(near.length > 0 && { lootNear: near }),
+        ...(listed.includes('Herb') && { lootMakeRoom: 'eat' as const }),
     };
 };

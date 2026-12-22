@@ -28,6 +28,12 @@ const ARROW_FLIGHT_TICKS = 6;
 const SEEN_GRACE_TICKS = 200;
 
 /** Ammunition left, worn plus carried (a stack counts as its size). */
+/**
+ * A kill is waited out until its drop shows: for `loot` and bones, not for `lootNear`. The wait is mostly inside the weapon's
+ * cooldown: going on at once and turning back for the drop lost as much (Dwarves with coins, 3.9 ticks a kill against 3.5).
+ */
+export const waitsForDrops = (p: CombatParams) => p.loot.length > 0 || p.buryBones;
+
 export const ammoLeft = (s: BotWorldState, name: string) => heldCount(s, exactName(name));
 
 export const lootKey = (i: { id: number; x: number; z: number }) => `${i.id}@${i.x},${i.z}`;
@@ -232,8 +238,7 @@ export function dropDue(ctx: Ctx, state: BotWorldState = ctx.state()) {
     const age = state.tick - kill.tick;
     if (age > KILL_LOOT_WINDOW_TICKS) return false;
     if (killDropItems(ctx, state).length > 0) return true;
-    // A `handOver` run (Slayer) goes on to the next monster and turns back only for a drop that did come.
-    return !ctx.params.handOver && age <= DROP_LAG_TICKS && stillListed(state, kill);
+    return waitsForDrops(ctx.params) && age <= DROP_LAG_TICKS && stillListed(state, kill);
 }
 
 /**

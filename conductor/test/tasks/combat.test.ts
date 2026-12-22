@@ -222,9 +222,10 @@ describe('combat: fighting', () => {
     describe('a kill with loot wanted', () => {
         const loot = { loot: ['Bones'], maxTicks: 14 };
 
-        test('is waited out for its drop, but not by a `handOver` run', async () => {
-            expect((await attacksSent({ ...loot, handOver: true }, besideDying(nextOne)))[1]).toEqual([6, 6]);
-            const waited = (await attacksSent(loot, besideDying(nextOne)))[1];
+        test('is waited out for `loot`, but not for `lootNear`', async () => {
+            const near = { ...loot, loot: [], lootNear: ['Bones'], handOver: true };
+            expect((await attacksSent(near, besideDying(nextOne)))[1]).toEqual([6, 6]);
+            const waited = (await attacksSent({ ...loot, handOver: true }, besideDying(nextOne)))[1];
             expect(waited === undefined || waited[1] > 6).toBe(true);
         });
 
@@ -234,17 +235,6 @@ describe('combat: fighting', () => {
             // Within the kill's own reach but three tiles from the bot.
             expect(lootNearAt(3)).toEqual([]);
             expect(lootNearAt(2)).toEqual(['Ashes']);
-        });
-
-        test('a `handOver` run turns back for the drop once it shows', async () => {
-            const r = await simulate(combat, {
-                params: { ...PARAMS, ...loot, handOver: true },
-                timeline: besideDying((w, i) =>
-                    i >= 9 ? nextOne(w, i).ground('Bones', COOP.x + 1, COOP.z) : nextOne(w, i),
-                ),
-            });
-            expect(attacked(r).slice(0, 2)).toEqual([CHICKEN, 6]);
-            expect(r.sends.findIndex(s => /bones/i.test(s))).toBeGreaterThanOrEqual(2);
         });
     });
 

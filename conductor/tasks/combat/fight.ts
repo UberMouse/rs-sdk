@@ -36,7 +36,7 @@ import {
     STALL_MARK_STALE_TICKS,
     STALL_TICKS,
 } from './params';
-import { ammoLeft, dropDue, lootNames, observed, observeGround, stillListed, wantedGroundItems } from './loot';
+import { ammoLeft, dropDue, observed, observeGround, stillListed, waitsForDrops, wantedGroundItems } from './loot';
 import {
     attackingTarget,
     cappedWithoutFood,
@@ -203,9 +203,8 @@ export function* waitForKill(ctx: Ctx): Op<Outcome> {
     settleKill(ctx, w.state);
     // The kill reaches the bot a tick or so before its drop: the NPC is listed at 0 HP and leaves the list as the drop
     // spawns. Wait for that, or the next step starts a walk to another target and leaves the drop behind.
-    // A `handOver` run (Slayer) does not wait: `kill-drop` turns back for a wanted drop once it shows.
     const dying = ended && w.state.nearbyNpcs.find(n => n.index === ended.index && n.name === ended.name);
-    if (dying && npcDead(dying) && !fighting(w.state) && lootNames(ctx.params).length > 0 && !ctx.params.handOver) {
+    if (dying && npcDead(dying) && !fighting(w.state) && waitsForDrops(ctx.params)) {
         const gone = yield* wait('drop after the kill', s => !stillListed(observed(ctx, s), ended), DROP_LAG_TICKS);
         observeGround(ctx, gone.state);
     }
