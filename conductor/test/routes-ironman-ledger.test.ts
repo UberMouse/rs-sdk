@@ -2,8 +2,7 @@
 // account. The supply walk (route-supply.ts) already checks that every item has an earlier source; this one counts them:
 // no balance goes below zero and little is left over. The Magic Guild's Nature and Law runes are priced by the visit:
 // each rune the store is short adds 1% of base (to six times base), and one comes back in 300 ticks. Prices and amounts
-// are c5time5's real purchases where it has made them (its runs, 2026-12-22); "guess" marks the others. Slayer's coin
-// drops are not counted: no run shows any. A leg that is not listed moves none of these.
+// are c5time5's real purchases where it has made them (its runs, 2026-12-22); "guess" marks the others. A leg that is not listed moves none of these.
 import { describe, expect, test } from 'bun:test';
 import { routeView } from '../lib/route';
 import { IRONMAN_COINS } from '../plans/knight-coins';
@@ -114,8 +113,9 @@ const LEDGER: Record<string, { flow?: Flow; topUp?: Flow }> = {
     'buy-pestle': { flow: { Coins: -5_000, 'Law rune': -HERBLORE_LAWS } },
     // 20 Ropes and Shantay passes: 597
     'slayer-supplies': { flow: { 'Law rune': LAW_VISITS[2]!, Coins: -law(2) - BLOCK_ELEMENTALS - 600 } },
-    // conductor5's block: 3,546 coins fell to 48, none looted
-    'slayer-99': { flow: { Coins: -3_500, 'Law rune': -SLAYER_LAWS } },
+    // c5time5 earned about 8,500 over its upkeep (a Mirror shield with it) in 21,400 ticks, levels 1 to 80: a careful
+    // figure for the whole block
+    'slayer-99': { flow: { Coins: 20_000, 'Law rune': -SLAYER_LAWS } },
     'rc-runes': { flow: { Coins: -law(3) - RC_ELEMENTALS, 'Law rune': LAW_VISITS[3]! } },
     'body-runecraft-99': { flow: { 'Law rune': -RC_LAWS } },
 };

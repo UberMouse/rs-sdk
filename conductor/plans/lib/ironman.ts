@@ -127,13 +127,13 @@ export const goutweedHp = (v: PlanView) => {
 export const ROPES = 20;
 /**
  * Law runes held after each Magic Guild visit. The store's price rises 1% of base for each rune it is short, and one rune
- * comes back in 300 ticks, so the route's 1,075 are bought over its four visits: 150, 200, 250 and about 475 at the
+ * comes back in 300 ticks, so the route's 955 are bought over its four visits: 150, 200, 250 and about 355 at the
  * Runecraft one, which is the cheapest split there is (test/routes-ironman-ledger.test.ts). Herblore casts about 200 of
- * them, the Slayer block 200 and Runecraft 675. A visit earlier than the runes are needed buys for the Runecraft loop.
+ * them, the Slayer block SLAYER_LAWS and Runecraft 675. A visit earlier than the runes are needed buys for the Runecraft loop.
  */
 export const YEW_KIT_LAWS = 150;
 export const GUILD_LAWS = 350;
-/** The block's and 200 of Runecraft's. */
+/** The block's and 320 of Runecraft's: what the block leaves banked counts towards rc-runes. */
 export const SLAYER_VISIT_LAWS = 400;
 /**
  * The melee weapon the route buys for Slayer, and what it costs: the part 5 knight target (plans/knight-coins.ts) and
@@ -141,8 +141,11 @@ export const SLAYER_VISIT_LAWS = 400;
  * measured against it; the legs that buy and wield the weapon still name the longsword.
  */
 export const MELEE_WEAPON = { name: 'Dragon longsword', price: 100_000 };
-/** Law runes banked for the block's teleports (conductor/docs/route-joint.md); without them the legs take twice as long. */
-export const SLAYER_LAWS = 200;
+/**
+ * Law runes the block's teleports cast, with room: c5time5 used about 8 in its first 21,400 Slayer ticks (levels 1 to
+ * 80). Without any, a walk is taken instead.
+ */
+export const SLAYER_LAWS = 80;
 /** The other runes of the block's teleports. */
 export const SLAYER_RUNES = { 'Air rune': 700, 'Earth rune': 150, 'Water rune': 80 } as const;
 export const meleeDone = (v: PlanView) => ['Attack', 'Strength', 'Defence', 'Hitpoints'].every(s => v.level(s) >= 99);

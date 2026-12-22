@@ -136,13 +136,13 @@ describe('a leg stays met once a later leg has spent its stock', () => {
         expect(met('slayer-supplies', afterPart5(), { ...SUPPLIED, 'Air rune': 600 })).toBe(true);
         expect(met('slayer-supplies', afterPart5(), { ...SUPPLIED, 'Air rune': 524 })).toBe(false);
         const gate = Object.values(legNamed('slayer-99').requires!)[0]!;
-        expect(gate(view(afterPart5(), { 'Law rune': 179 }))).toBe(false);
-        expect(gate(view(afterPart5(), { 'Law rune': 180 }))).toBe(true);
+        expect(gate(view(afterPart5(), { 'Law rune': 59 }))).toBe(false);
+        expect(gate(view(afterPart5(), { 'Law rune': 60 }))).toBe(true);
         // a stray rune in the pack is not the block's supply
-        expect(gate(view(afterPart5().inv('Law rune', 1, { id: 563 }), { 'Law rune': 100 }))).toBe(false);
+        expect(gate(view(afterPart5().inv('Law rune', 1, { id: 563 }), { 'Law rune': 40 }))).toBe(false);
         // restocked, one teleport cast, no kill yet
         const casting = afterPart5().inv('Law rune', 29, { id: 563 });
-        expect(gate(view(casting, { 'Law rune': 170 }))).toBe(true);
+        expect(gate(view(casting, { 'Law rune': 50 }))).toBe(true);
     });
     test('a restart in the teleport loop does not go back to earn or buy runes', () => {
         const mid = afterPart5().skill('Runecraft', 40, 40_000);

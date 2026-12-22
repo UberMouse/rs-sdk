@@ -71,7 +71,7 @@ const SUPPLIES: Record<string, Supply> = {
     waterfall: { items: { Diamond: 2 }, source: 'quest_waterfall.rs2, waterfall_quest_complete' },
     'merlins-crystal': { items: { Excalibur: 1 }, source: "the quest's Excalibur is kept (quest_arthur)" },
     'elemental-workshop': { items: { 'Elemental shield': 1 }, source: 'the quest ends by making it' },
-    'knight-coins': { upTo: { Coins: 360_000 }, source: 'IRONMAN_COINS (plans/knight-coins.ts)' },
+    'knight-coins': { upTo: { Coins: 320_000 }, source: 'IRONMAN_COINS (plans/knight-coins.ts)' },
     'entrana-buckets': { upTo: { Bucket: 10 }, source: 'plan entrana-buckets: bought up to 10 and banked' },
     'yew-kit': {
         items: { 'Adamant axe': 1 },
