@@ -7,7 +7,7 @@
 //   Lens; the Lens to the Professor (-> 6, "Meet me at the Observatory"); dungeon ladder up (2423,9439) into the dome
 //   (2440,3165), Telescope (2440,3157) Use: a random constellation, the Professor finishes the quest.
 // Start save: lib:observatory-start (3 planks, bronze bar and molten glass held: no cheap source; 10 swordfish).
-// Restart-safe: gates read held items, the position and the dialog and message history, never run counts.
+// Restart-safe: gates read held items, the position, the dialog and message history and the quest journal, never run counts.
 import {
     all,
     any,
@@ -24,6 +24,7 @@ import {
     open,
     posZ,
     questSteps,
+    readJournal,
     search,
     stage,
     started,
@@ -31,6 +32,7 @@ import {
     up,
     use,
     who,
+    written,
 } from '@conductor/plans/lib/quest-steps';
 
 const ID = 'itgronigen';
@@ -44,7 +46,7 @@ const glass = inv('Molten glass');
 const mould = inv('Lens mould');
 const lens = inv('Lens');
 const key = inv('Keep key');
-const told = heard(/at last I can fix the telescope/i);
+const told = any(heard(/at last I can fix the telescope/i), written(ID, /has gone ahead to the Observatory/));
 const allHanded = all(planks.none, bar.none, glass.none, mould.none, lens.none);
 const needMould = all(started(ID), allHanded, not(told));
 // The sack alcove south of the Keep gate (2390,9457): reached from the north once the gate is open.
@@ -78,6 +80,7 @@ export default questSteps(ID, {
         dungeon,
     },
     steps: [
+        readJournal(ID, 'start'),
         // --- the finish: the telescope in the dome ---
         stage(
             [not(finished(ID)), told],
