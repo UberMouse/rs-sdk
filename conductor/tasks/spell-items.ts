@@ -93,10 +93,11 @@ const itemsLeft = (ctx: Ctx) => ctx.state().inventory.filter(i => isTarget(ctx, 
 
 const NATURE_RUNE_ID = 561;
 /**
- * Ticks from a queued High Alchemy's send until the player is free again: the tick the server casts it, then
- * p_delay(3) (skill_magic/scripts/spells/alchemy.rs2). Counted from the send, so the same however late states are.
+ * Ticks from a queued High Alchemy's send until the next send the server takes: it reads the cast a tick later, and
+ * after `p_delay(n)` the first packets it takes are read n + 2 ticks on (lib/state-lag.ts). A cast sent sooner is
+ * dropped with no message. Counted from the send, so the same however late states are.
  */
-const HIGH_ALCHEMY_HOLD_TICKS = 4;
+const HIGH_ALCHEMY_HOLD_TICKS = SPELLS['high-alchemy'].delay + 2;
 
 /**
  * High Alchemy on every held item of these obj ids, for a phase's `carry`: cast on the walks, at no ticks of their

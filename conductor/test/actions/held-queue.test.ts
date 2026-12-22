@@ -267,7 +267,7 @@ const RUNE = 21;
 const PIPE = 22;
 const GLASS = 23;
 const ORB = 24;
-const ALCH: HeldRecipe = { label: 'alch', use: BOW, skill, level: 1, cast: { spell: 1178, hold: 4, needs: [RUNE] } };
+const ALCH: HeldRecipe = { label: 'alch', use: BOW, skill, level: 1, cast: { spell: 1178, hold: 5, needs: [RUNE] } };
 const BLOW: HeldRecipe = { label: 'blow', use: PIPE, on: GLASS, skill, level: 1, make: { option: 'orb' } };
 const DROP: HeldRecipe = { label: 'drop', use: ORB, skill, level: 1, drop: true };
 const MENU = ['Vial', 'Orb'].flatMap(p => ['Make X', 'Make 10', 'Make 5', `\\n\\n\\n\\n${p}`]);
@@ -320,7 +320,7 @@ describe('a queued cast', () => {
     test('is sent only on a leg long enough to outlast its hold, one a hold', async () => {
         const r = await stepping(bows, [ALCH], 12, 20, alched);
         expect(types(r)).toEqual(['spellOnItem', 'spellOnItem', 'spellOnItem']);
-        expect(r.sent.map(x => x.tick - r.sent[0]!.tick)).toEqual([0, 4, 8]);
+        expect(r.sent.map(x => x.tick - r.sent[0]!.tick)).toEqual([0, 5, 10]);
         expect((await stepping(bows, [ALCH], 6, CAST_CLEARANCE_TILES - 1)).sent).toEqual([]);
     });
 

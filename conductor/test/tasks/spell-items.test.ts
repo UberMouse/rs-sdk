@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import spellItems from '../../tasks/spell-items';
+import spellItems, { alching } from '../../tasks/spell-items';
 import { simulate, logged } from '../simulate';
 import { type World, world } from '../world';
 
@@ -185,5 +185,12 @@ describe('spell-items: guards', () => {
         });
         expect(r.sends).toContain('Eat Shrimps');
         expect(r.result.status).toBe('done');
+    });
+});
+
+describe('alching', () => {
+    // Live: a cast 4 ticks after the last was never paid (36 of 36), one 5 ticks after always (160 of 160).
+    test('holds the walk queue for the 5 ticks the server takes no second cast in', () => {
+        expect(alching([855]).map(r => r.cast?.hold)).toEqual([5]);
     });
 });
