@@ -1,7 +1,12 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 
+import './dom-shim.js';
+
+import { BotStateCollector } from '#/bot/StateCollector.js';
 import type { BotAction } from '#/bot/types.js';
+import Packet from '#/io/Packet.js';
 
+import { LiteClient } from './LiteClient.js';
 import { PRAYER_PAIR_HOLD_MS, PrayerPairHold } from './prayer-pair.js';
 
 const MELEE = 14;
@@ -42,9 +47,60 @@ describe('PrayerPairHold', () => {
         expect(h.after(1)).toBe(false);
     });
 
+    // The server has not answered the off yet, so the prayer still reads on when the late on is written.
+    test('an on that comes after the hold ran out is not held', () => {
+        const h = setup([MELEE]);
+        h.act(toggle(MELEE));
+        h.after(PRAYER_PAIR_HOLD_MS);
+        expect(h.act(toggle(MELEE))).toBe(false);
+        expect(h.act(toggle(MELEE))).toBe(true);
+    });
+
+    test('an on that follows another action is not held', () => {
+        const h = setup([MELEE]);
+        h.act(toggle(MELEE));
+        h.act(attack);
+        expect(h.act(toggle(MELEE))).toBe(false);
+    });
+
     test('any other action releases it', () => {
         const h = setup([MELEE]);
         expect(h.act(toggle(MELEE))).toBe(true);
         expect(h.act(attack)).toBe(false);
+    });
+});
+
+/** The size of each message a client writes for an off and then an on, flushed after each. */
+function flickMessages(pairPrayers?: boolean): number[] {
+    const component = spyOn(BotStateCollector.prototype, 'getPrayerComponentId').mockReturnValue(5623);
+    const active = spyOn(BotStateCollector.prototype, 'isPrayerActive').mockReturnValue(true);
+    const out = Packet.alloc(1);
+    const sent: number[] = [];
+    const flush = (): void => {
+        if (out.pos > 0) {
+            sent.push(out.pos);
+        }
+        out.pos = 0;
+    };
+    const client = new LiteClient({ connection: { out, flush, isClosed: false } as never, locIndex: {} as never, username: 'pair', password: 'x', pairPrayers });
+    try {
+        for (let click = 0; click < 2; click++) {
+            client.executeBotAction(toggle(MELEE));
+            client.flush();
+        }
+        return sent;
+    } finally {
+        component.mockRestore();
+        active.mockRestore();
+    }
+}
+
+describe('LiteClient', () => {
+    test('writes each prayer click in its own message by default', () => {
+        expect(flickMessages()).toEqual([3, 3]);
+    });
+
+    test('writes an off and its on in one message with pairPrayers', () => {
+        expect(flickMessages(true)).toEqual([6]);
     });
 });
