@@ -106,6 +106,9 @@ const FURNACE = { x: 2975, z: 3368, radius: 5 };
 const TROUT_RIVER = { x: 3239, z: 3248, radius: 10 };
 const COOKING_POT = { x: 3232, z: 3238, radius: 5 };
 
+// Up to `count` held in all: the supplies bank runs again (the coins are topped up after a purchase).
+const topUp = (name: string, count: number) => ({ item: name, count, upTo: true, fillTo: { items: [name], count } });
+
 const DENULTH = who('Denulth', [2896, 3526, 2]);
 const EOHRIC = who('Eohric', [2902, 3565, 2, 1]);
 const HAROLD = who('Harold', [2905, 3539, 2, 1]);
@@ -178,12 +181,7 @@ export default questSteps(ID, {
                     { item: '^Water rune$', count: 1, optional: true },
                     { item: 'pickaxe$', count: 1, optional: true },
                 ],
-                withdraw: [
-                    { item: 'Trout', count: 10, upTo: true },
-                    { item: 'Iron bar', count: 1, upTo: true },
-                    { item: 'Fly fishing rod', count: 1, upTo: true },
-                    { item: 'Feather', count: 30, upTo: true },
-                ],
+                withdraw: [topUp('Trout', 10), topUp('Iron bar', 1), topUp('Fly fishing rod', 1), topUp('Feather', 30)],
             },
             [notStarted, any(ran('supplies').none, coins.lt(5000))],
             // without the runes the way is walked; what the bank lacks of the Trout and the bar is made below
