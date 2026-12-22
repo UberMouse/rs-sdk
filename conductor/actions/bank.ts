@@ -450,77 +450,85 @@ export function* transfer(ctx: ActionContext, moves: readonly Move[], opts: Tran
     let stop = false;
     // What goes behind the last packet takes its place among the packets of a send.
     const limit = BATCH_PACKETS - ((opts.close && opts.behind?.(s).length) || 0);
-    for (let attempt = 0; attempt < TRANSFER_ATTEMPTS && !stop; attempt++) {
-        // The moves this attempt has not sent yet. A send takes whole moves (none is over MIX_PACKET_LIMIT).
-        let unsent = pending.filter(p => !landed(s, p, asNote));
-        while (unsent.length > 0) {
-            if (!s.bank.isOpen) {
-                // Shut behind the last send (or by someone else, when it is left open): only our own is opened again.
-                const again = opts.close ? yield* openBank(ctx) : undefined;
-                if (!again?.ok) {
+    let sent = false;
+    try {
+        for (let attempt = 0; attempt < TRANSFER_ATTEMPTS && !stop; attempt++) {
+            // The moves this attempt has not sent yet. A send takes whole moves (none is over MIX_PACKET_LIMIT).
+            let unsent = pending.filter(p => !landed(s, p, asNote));
+            while (unsent.length > 0) {
+                if (!s.bank.isOpen) {
+                    // Shut behind the last send (or by someone else, when it is left open): only our own is opened again.
+                    const again = opts.close ? yield* openBank(ctx) : undefined;
+                    if (!again?.ok) {
+                        stop = true;
+                        break;
+                    }
+                    s = ctx.state();
+                }
+                const actions: BotAction[] = [];
+                const owners: Pending[] = [];
+                const sending: Pending[] = [];
+                const later: Pending[] = [];
+                let free = INVENTORY_SLOTS - s.inventory.length;
+                for (const p of unsent) {
+                    const packets = packetsFor(s, p, asNote, free);
+                    free -= slotsTaken(s, p, asNote);
+                    if (packets.length === 0) continue;
+                    // A move is never split, and one alone always goes (none is over MIX_PACKET_LIMIT).
+                    if (later.length > 0 || (actions.length > 0 && actions.length + packets.length > limit)) {
+                        later.push(p);
+                        continue;
+                    }
+                    p.packets = packets.length;
+                    p.movedAtSend = movedIn(s, p, asNote);
+                    sending.push(p);
+                    for (const a of packets) {
+                        actions.push(a);
+                        owners.push(p);
+                    }
+                }
+                if (actions.length === 0) break;
+                const closing = !!opts.close && later.length === 0;
+                const close: BotAction = { type: 'closeModal', reason: 'close bank' };
+                const behind = closing ? (opts.behind?.(s) ?? []) : [];
+                const tail = behind.length > 0 || !closing ? behind : [close];
+                const cursor = messageCursor(s);
+                const refused = (st: BotWorldState) => messageSince(st, cursor, REFUSED) !== null;
+                sent = true;
+                const results = yield* sendAll([...actions, ...tail]);
+                for (const [i, owner] of owners.entries()) {
+                    const r = results[i]!;
+                    if (!r.success) owner.refusedSend = r.message;
+                }
+                // Nothing left the client: waiting would only time out.
+                if (owners.every((_, i) => !results[i]!.success)) {
+                    s = ctx.state();
                     stop = true;
                     break;
                 }
-                s = ctx.state();
+                // None of what was to shut the bank left the client: the close does it.
+                if (behind.length > 0 && behind.every((_, i) => !results[actions.length + i]!.success))
+                    yield* send(close);
+                const w = yield* confirmBatch(ctx, {
+                    label: `bank transfer of ${sending.map(p => p.name).join(', ')}`,
+                    packets: actions.length + behind.length,
+                    before: s,
+                    progress: st => sending.map(p => movedIn(st, p, asNote)).join(),
+                    done: st => sending.every(p => landed(st, p, asNote)) && (!closing || bankClosed(st)),
+                    refused,
+                    packetWait: BANK_TRANSFER_WAIT_TICKS,
+                });
+                s = w.state;
+                // A refusal ends the resends; the moves not sent yet still go.
+                if (refused(s)) stop = true;
+                unsent = later;
             }
-            const actions: BotAction[] = [];
-            const owners: Pending[] = [];
-            const sending: Pending[] = [];
-            const later: Pending[] = [];
-            let free = INVENTORY_SLOTS - s.inventory.length;
-            for (const p of unsent) {
-                const packets = packetsFor(s, p, asNote, free);
-                free -= slotsTaken(s, p, asNote);
-                if (packets.length === 0) continue;
-                // A move is never split, and one alone always goes (none is over MIX_PACKET_LIMIT).
-                if (later.length > 0 || (actions.length > 0 && actions.length + packets.length > limit)) {
-                    later.push(p);
-                    continue;
-                }
-                p.packets = packets.length;
-                p.movedAtSend = movedIn(s, p, asNote);
-                sending.push(p);
-                for (const a of packets) {
-                    actions.push(a);
-                    owners.push(p);
-                }
-            }
-            if (actions.length === 0) break;
-            const closing = !!opts.close && later.length === 0;
-            const close: BotAction = { type: 'closeModal', reason: 'close bank' };
-            const behind = closing ? (opts.behind?.(s) ?? []) : [];
-            const tail = behind.length > 0 || !closing ? behind : [close];
-            const cursor = messageCursor(s);
-            const refused = (st: BotWorldState) => messageSince(st, cursor, REFUSED) !== null;
-            const results = yield* sendAll([...actions, ...tail]);
-            for (const [i, owner] of owners.entries()) {
-                const r = results[i]!;
-                if (!r.success) owner.refusedSend = r.message;
-            }
-            // Nothing left the client: waiting would only time out.
-            if (owners.every((_, i) => !results[i]!.success)) {
-                s = ctx.state();
-                stop = true;
-                break;
-            }
-            // None of what was to shut the bank left the client: the close does it.
-            if (behind.length > 0 && behind.every((_, i) => !results[actions.length + i]!.success)) yield* send(close);
-            const w = yield* confirmBatch(ctx, {
-                label: `bank transfer of ${sending.map(p => p.name).join(', ')}`,
-                packets: actions.length + behind.length,
-                before: s,
-                progress: st => sending.map(p => movedIn(st, p, asNote)).join(),
-                done: st => sending.every(p => landed(st, p, asNote)) && (!closing || bankClosed(st)),
-                refused,
-                packetWait: BANK_TRANSFER_WAIT_TICKS,
-            });
-            s = w.state;
-            // A refusal ends the resends; the moves not sent yet still go.
-            if (refused(s)) stop = true;
-            unsent = later;
         }
+    } finally {
+        // The record is worked out from the pack: after a close in the same tick the server sends no bank update,
+        // and a stop (a plan's `until`) can cancel the op on the very state that first shows the pack changed.
+        if (sent) ctx.noteBank?.(bankAfter(listed, ctx.state(), pending, asNote));
     }
-    if (opts.close && !s.bank.isOpen) ctx.noteBank?.(bankAfter(listed, s, pending, asNote));
     return pending.map(p => moveResult(s, p, asNote));
 }
 

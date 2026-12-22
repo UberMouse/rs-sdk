@@ -21,6 +21,7 @@ import { CLEANUP_CLOSE_WAIT_TICKS } from '../../actions/modal';
 import { TimelineDriver, type TimelineOptions } from '../../core/drivers/timeline';
 import { CLEANUP_TICKS, type Guard, interpret } from '../../core/interpret';
 import { send } from '../../core/op';
+import { bankMemory, watchBank } from '../../lib/bank-memory';
 import { bankWorld } from '../react';
 import { BANK_INTERFACE, type World, world } from '../world';
 import { refuse, runOp } from './harness';
@@ -736,6 +737,39 @@ describe('transfer', () => {
         expect(driver.state().tick).toBe(1);
         expect(driver.state().bank.isOpen).toBe(false);
         expect(Object.fromEntries(noted[0]!)).toEqual({ Bones: 2, 'Copper ore': 20, Logs: 3, 'Oak logs': 1 });
+    });
+
+    test('a stop on the state that first shows the pack emptied still records the deposit', async () => {
+        // The plan `until` case: the close goes with the deposit, so no bank update ever comes.
+        const full = opened.inv('Logs', 3);
+        const memory = bankMemory();
+        const driver = watchBank(new TimelineDriver([full.build(), opened.bank(false).tick(1).build()], {}), memory);
+        const r = await interpret(
+            transfer(driver, [{ deposit: full.build().inventory[0]!, amount: 'all' }], { close: true }),
+            { driver, onTick: s => (s.inventory.length === 0 ? 'plan until met' : null) },
+        );
+        expect(r.kind).toBe('cancelled');
+        expect(memory.counts()?.get('Logs')).toBe(3);
+    });
+
+    test('a bank update a tick after the pack update is not waited for, and the record holds the deposit', async () => {
+        const full = opened.inv('Logs', 3);
+        const memory = bankMemory();
+        const stale = opened.tick(1).build();
+        const updated = opened
+            .bank([...opened.build().bank.items, { name: 'Logs', count: 3 }])
+            .tick(2)
+            .build();
+        const timeline = new TimelineDriver([full.build(), stale, updated], {});
+        const driver = watchBank(timeline, memory);
+        const r = await interpret(transfer(driver, [{ deposit: full.build().inventory[0]!, amount: 'all' }]), {
+            driver,
+        });
+        expect(r.kind).toBe('returned');
+        expect(timeline.state().tick).toBe(1);
+        expect(memory.counts()?.get('Logs')).toBe(3);
+        await driver.nextTick();
+        expect(memory.counts()?.get('Logs')).toBe(3);
     });
 
     test('only what is missing is sent again, once the inventory stands still', async () => {
