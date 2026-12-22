@@ -16,8 +16,31 @@ const armour = (v: PlanView) =>
     held(v, 'Mithril platelegs') &&
     v.inv(/scimitar$/i) + v.worn(/scimitar$/i) > 0;
 
-/** What knights-sword's clear-pack leaves in the pack. */
-const KS_KEPT = ['Coins', 'Swordfish', 'Bronze pickaxe'];
+/** What knights-sword's clear-pack leaves in the pack: the kit, and whatever ks-prep has made so far (it withdraws none). */
+const KS_KEPT = [
+    'Coins',
+    'Swordfish',
+    'Bronze pickaxe',
+    'Tin ore',
+    'Copper ore',
+    'Bronze bar',
+    'Clay',
+    'Soft clay',
+    'Iron ore',
+    'Iron bar',
+    'Bucket',
+    'Jug',
+    'Bucket of water',
+    'Jug of water',
+    'Pot',
+    'Pot of flour',
+    'Redberries',
+    'Pie dish',
+    'Pastry dough',
+    'Pie shell',
+    'Uncooked berry pie',
+    'Redberry pie',
+];
 
 // A prep's `until` also holds once its quest has begun (or, for merlins-crystal, Excalibur is held): a resume in the
 // middle would otherwise bank the quest's items or make again what the quest has used up.

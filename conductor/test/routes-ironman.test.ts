@@ -246,6 +246,13 @@ describe('a prep is left out once its quest has begun', () => {
         expect(await met(route, prep, questStarted(quest).inv('Oak logs'))).toBe(true);
     });
 
+    test('knights-sword/clear-pack leaves what ks-prep has made, and still banks the leg before', async () => {
+        const prep = 'knights-sword/clear-pack';
+        const made = world().quests({}).inv('Redberry pie', 1, { id: 2325 }).inv('Iron bar', 1, { id: 2351 });
+        expect(await met('ironman-4-unlocks', prep, made)).toBe(true);
+        expect(await met('ironman-4-unlocks', prep, made.inv('Oak logs', 1, { id: 1521 }))).toBe(false);
+    });
+
     test('merlins-prep: Excalibur held, not the quest begun or the repellent', async () => {
         const prep = 'merlins-crystal/merlins-prep';
         const w = questStarted('arthur');

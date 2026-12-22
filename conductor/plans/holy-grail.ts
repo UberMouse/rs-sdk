@@ -118,6 +118,11 @@ const upstairs = (
 // through 10 swordfish. A leg hands over neither (seen: 4 of 59 points and a low-HP failure at 27% of the Titan).
 const TITAN_PRAYER = 40;
 const TITAN_FOOD = 5;
+/** Below TITAN_PRAYER points with more to get back: an altar restores only to the base level. */
+const prayerSpent: Cond = v => {
+    const prayer = v.state.skills.find(k => k.name === 'Prayer');
+    return !!prayer && prayer.level < Math.min(TITAN_PRAYER, prayer.baseLevel);
+};
 const food = tally(v => v.inv('Swordfish') + v.inv('Lobster'));
 // Still to fight him, and on the way there: the second trip (one whistle) does not.
 const titanAhead = all(napkin.some, bell.none, grail.none, hasGear, any(whistles.none, firstTrip));
@@ -247,17 +252,12 @@ export default questSteps(ID, {
         bank(
             'titan-food',
             { x: 2726, z: 3492, radius: 5 },
-            { take: [upTo('Swordfish', 10)] },
+            // not `upTo`: a short bank fails naming the shortage instead of being chosen again
+            { take: [{ item: 'Swordfish', count: TITAN_FOOD }] },
             [mainland, titanAhead, not(topManor), food.lt(TITAN_FOOD)],
             { max: 3 },
         ),
-        op(
-            'titan-altar',
-            'Altar',
-            'Pray-at',
-            [2694, 3462, 2, 0],
-            [mainland, titanAhead, not(topManor), prayerPoints.lt(TITAN_PRAYER)],
-        ),
+        op('titan-altar', 'Altar', 'Pray-at', [2694, 3462, 2, 0], [mainland, titanAhead, not(topManor), prayerSpent]),
 
         // --- ships out from Port Sarim ---
         talk('ship-karamja', who('Captain Tobias', [3028, 3216, 3]), [mainland, hasGear, wantIn, coins.ge(30)], {

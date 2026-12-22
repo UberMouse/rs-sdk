@@ -57,23 +57,21 @@ const nearLadder: Cond = v => {
     return !!p && p.level === 0 && p.worldX >= 3005 && p.worldX <= 3016 && p.worldZ >= 3145 && p.worldZ <= 3156;
 };
 const bars = inv('Iron bar');
-// Sir Vyvin within 1 tile of the bot refuses the search ("further away from his cupboard"). He leaves his corner only
-// through (2984,3335), where one stands to search: the bot waits a few tiles off (STAND_BACK) until he is more than a
-// tile from that tile and from wherever the bot stands.
+// Sir Vyvin within 1 tile of the searching bot refuses the search ("further away from his cupboard"). The pocket east of
+// the cupboard opens only through (2984,3335), where one stands to search: the bot waits outside his room's door
+// (STAND_BACK) until he is more than a tile from that tile.
 const SEARCH_TILE = { x: 2984, z: 3335 };
 const VYVIN_DISTANCE = 1;
 /** Ends early when he moves off; long enough for a few of them to outlast the engine sending a stuck NPC home (500). */
 const VYVIN_WAIT_TICKS = 200;
-const STAND_BACK = { x: 2981, z: 3337 };
-const vyvinNear: Cond = v => {
-    const p = v.state.player;
-    const spots = [SEARCH_TILE, ...(p ? [{ x: p.worldX, z: p.worldZ }] : [])];
-    return v.state.nearbyNpcs.some(
+// Every tile within 1 of it is north of the room's wall.
+const STAND_BACK = { x: 2982, z: 3338 };
+const vyvinNear: Cond = v =>
+    v.state.nearbyNpcs.some(
         n =>
             /^sir vyvin$/i.test(n.name) &&
-            spots.some(t => Math.max(Math.abs(n.x - t.x), Math.abs(n.z - t.z)) <= VYVIN_DISTANCE),
+            Math.max(Math.abs(n.x - SEARCH_TILE.x), Math.abs(n.z - SEARCH_TILE.z)) <= VYVIN_DISTANCE,
     );
-};
 /** Seen open: it offers Search. Closed (or not yet in sight) it is opened first. */
 const cupboardOpen: Cond = v =>
     v.state.nearbyLocs.some(l => /^cupboard$/i.test(l.name) && l.options.some(o => /^search$/i.test(o)));
@@ -136,7 +134,11 @@ export default questSteps(ID, {
                 until: not(vyvinNear),
             }),
             open('cupboard-open', 'Cupboard', CUPBOARD, [atSquire, not(cupboardOpen)], { skip: 12 }),
-            search('cupboard-search', 'Cupboard', CUPBOARD, [atSquire, cupboardOpen], { skip: 12 }),
+            // A refusal is a retried failure: ended done it would count towards the plan's three idle runs.
+            search('cupboard-search', 'Cupboard', CUPBOARD, [atSquire, cupboardOpen], {
+                expect: 'small portrait',
+                retry: 8,
+            }),
             talk('thurgo-ask', thurgo, nearLadder),
             talk('squire-report', squire, not(inDungeon)),
         ),

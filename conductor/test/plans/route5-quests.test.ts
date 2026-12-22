@@ -71,7 +71,7 @@ const vyvinAt = (vyvinX: number, at = { x: 2984, z: 3335 }, open = true) => {
     });
     return v;
 };
-const BACK = { x: 2981, z: 3337 };
+const BACK = { x: 2982, z: 3338 };
 const ksFires = (v: PlanView) => knightsSword.phases.filter(p => p.when?.(v)).map(p => p.name);
 
 describe('knights-sword: Sir Vyvin at the cupboard', () => {
