@@ -8,6 +8,18 @@ import { first, readConfigs } from '../../wiki/world/sources/configs';
 import { readPack } from '../../wiki/world/sources/packs';
 import { wildernessLevel } from './wilderness';
 
+/** Tiles a tick a run covers: a position that moved further was put there (a teleport, a ladder, a ride). */
+const RUN_TILES_PER_TICK = 2;
+/** Ticks after such a jump a hit may still be one from where the bot left. */
+const JUMP_HIT_TICKS = 1;
+
+const jumped = (from: BotWorldState, to: BotWorldState): boolean => {
+    const a = from.player!;
+    const b = to.player!;
+    const tiles = Math.max(Math.abs(a.worldX - b.worldX), Math.abs(a.worldZ - b.worldZ));
+    return tiles > RUN_TILES_PER_TICK * Math.max(1, to.tick - from.tick) || a.level !== b.level;
+};
+
 /** A hit is one the bot asked for when it targeted the source at most this many ticks before. */
 export const TARGETED_MEMORY_TICKS = 10;
 
@@ -68,7 +80,8 @@ export interface Attack {
 /**
  * Remembers the hits the run did not ask for, from the states it is fed: damage from an NPC the bot did not target in an
  * earlier state within TARGETED_MEMORY_TICKS (a facing can flicker to none), or from one that hunts this player (which would do it again). A fight the bot started with anything
- * else (cows, chickens, a hunter that spares its level) is not remembered, nor damage no attackable NPC dealt. One entry
+ * else (cows, chickens, a hunter that spares its level) is not remembered, nor damage no attackable NPC dealt. A hit
+ * that shows as the bot lands from a jump, by an NPC that is not where it landed, is filed where it left. One entry
  * per place and attacker.
  */
 export function attackWatch(hunters: () => Hunters = contentHunters) {
@@ -77,21 +90,30 @@ export function attackWatch(hunters: () => Hunters = contentHunters) {
     // The NPCs the bot targeted, by index, and when last. Never from the state that shows the hit: the hit's source is
     // read from that same facing.
     const targeted = new Map<number, number>();
+    // The last state before the latest jump, and the tick the jump showed.
+    let jump: { from: BotWorldState; tick: number } | null = null;
     return {
         observe(s: BotWorldState): void {
             const before = prev;
             prev = s;
             const p = s.player;
             if (!p || !before?.player) return;
+            if (jumped(before, s)) jump = { from: before, tick: s.tick };
+            const left = jump && s.tick - jump.tick <= JUMP_HIT_TICKS ? jump.from : null;
             const { targetType, targetIndex } = before.player.combat;
             if (targetType === 'npc') targeted.set(targetIndex, before.tick);
             for (const e of s.combatEvents) {
                 if (e.type !== 'damage_taken' || e.sourceType !== 'npc') continue;
                 // The list is cumulative: only the hits the state before did not have.
                 if (before.combatEvents.some(b => b.tick === e.tick && b.sourceIndex === e.sourceIndex)) continue;
-                const npc = [...s.nearbyNpcs, ...before.nearbyNpcs].find(n => n.index === e.sourceIndex);
+                const here = s.nearbyNpcs.find(n => n.index === e.sourceIndex);
+                const behind = left && (!here || here.distance > ATTACK_MEMORY_TILES) ? left : null;
+                const npc = [here, ...(behind ?? before).nearbyNpcs, ...before.nearbyNpcs].find(
+                    n => n?.index === e.sourceIndex,
+                );
                 // The client names the source by whom the bot faces: none for poison, a fall or a trap.
                 if (!npc?.options.includes('Attack')) continue;
+                const struck = (behind ?? s).player!;
                 const at = targeted.get(e.sourceIndex);
                 const invited = at !== undefined && e.tick - at <= TARGETED_MEMORY_TICKS;
                 if (invited) {
@@ -99,11 +121,11 @@ export function attackWatch(hunters: () => Hunters = contentHunters) {
                     const spared =
                         h?.spares &&
                         before.player.combatLevel > 2 * npc.combatLevel &&
-                        wildernessLevel(p.level, p.worldX, p.worldZ) === 0;
+                        wildernessLevel(struck.level, struck.worldX, struck.worldZ) === 0;
                     if (!h || spared) continue;
                 }
-                const spot = { x: p.worldX, z: p.worldZ, level: p.level, by: npc.name };
-                attacks.set(`${p.level},${p.worldX >> 3},${p.worldZ >> 3},${npc.name}`, spot);
+                const spot = { x: struck.worldX, z: struck.worldZ, level: struck.level, by: npc.name };
+                attacks.set(`${spot.level},${spot.x >> 3},${spot.z >> 3},${npc.name}`, spot);
             }
         },
         attacks: (): Attack[] => [...attacks.values()],

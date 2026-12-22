@@ -2,6 +2,8 @@
 // standing and when it is logged out. The two death states are c5fresh's, the last recorded before it was left
 // (2026-12-22: Jogres in the Karamja pothole dungeon, fire giants in the Waterfall dungeon).
 import { describe, expect, test } from 'bun:test';
+import { join } from 'node:path';
+import { readRecording, StateDecoder } from '../../core/drivers/recording';
 import type { BotWorldState, CombatEvent } from '../../../sdk/types';
 import { TimelineDriver, type TimelineOptions } from '../../core/drivers/timeline';
 import {
@@ -459,6 +461,42 @@ describe('exposure', () => {
         watch.observe(hitBy(stall, 1, 7));
         watch.observe(hitBy(stall, 2, -1));
         expect(watch.attacks()).toEqual([]);
+    });
+
+    test('a hit that shows as the bot lands from a teleport is filed where it left, unless its source is there', () => {
+        const dog = (w: World) => w.npc('Wild Dog', AT.x + 1, AT.z, { index: 9, options: ['Attack'] });
+        const before = calm().tick(1);
+        const landed = { x: AT.x + 500, z: AT.z + 500 };
+        for (const later of [0, 1]) {
+            const watch = attackWatch(() => peaceful);
+            watch.observe(dog(before).build());
+            const there = before.tick(2).player({ at: landed });
+            if (later) watch.observe(there.build());
+            watch.observe(hitBy(there.tick(2 + later), 2 + later, 9));
+            expect(watch.attacks()).toEqual([{ x: AT.x, z: AT.z, level: 0, by: 'Wild Dog' }]);
+        }
+        const watch = attackWatch(() => peaceful);
+        watch.observe(before.build());
+        const met = before
+            .tick(2)
+            .player({ at: landed })
+            .npc('Troll', landed.x + 1, landed.z, {
+                index: 9,
+                options: ['Attack'],
+            });
+        watch.observe(hitBy(met, 2, 9));
+        expect(watch.attacks()).toEqual([{ x: landed.x, z: landed.z, level: 0, by: 'Troll' }]);
+    });
+
+    test('a recorded teleport out of a fight files the landing hit where the bot left', () => {
+        // conductor4w9, 2026-12-22T13-00-08Z: Falador Teleport from the Brimhaven wild dogs; the dog's hit showed on
+        // the landing state and was filed as an attack at (3221,3219).
+        const dec = new StateDecoder();
+        const watch = attackWatch();
+        for (const r of readRecording(join(import.meta.dir, '../fixtures/teleport-landing-hit.ticks.ndjson.gz'))
+            .records)
+            if (r.k === 'p') watch.observe(dec.decode(r.d, r.x));
+        expect(watch.attacks()).toEqual([{ x: 2658, z: 9502, level: 0, by: 'Wild Dog' }]);
     });
 
     test('the run tracker carries the attacks', () => {
