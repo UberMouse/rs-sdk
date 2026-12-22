@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { BotWorldState } from '../../../sdk/types';
-import { FISH_RESUME_WAIT_TICKS, FISH_WAIT_TICKS, fish } from '../../actions/fish';
+import { FISH_RESUME_WAIT_TICKS, FISH_STOPPED_TICKS, FISH_WAIT_TICKS, fish } from '../../actions/fish';
 import { TimelineDriver, type TimelineOptions } from '../../core/drivers/timeline';
 import { interpret } from '../../core/interpret';
 import { world } from '../world';
@@ -59,10 +59,24 @@ describe('fish', () => {
     });
 
     test('resume sends nothing and waits the shorter budget', async () => {
-        const { result, driver } = await run(shore.series(1), {}, true);
+        const { result, driver } = await run(shore.player({ animId: 621 }).series(1), {}, true);
         expect(result.ok === false && result.reason).toBe('timeout');
         expect(driver.commands.filter(c => c.type === 'send')).toEqual([]);
         expect(driver.state().tick).toBe(FISH_RESUME_WAIT_TICKS);
+    });
+
+    test('a resumed fishing that stands idle with the spot there has stopped', async () => {
+        const { result, driver } = await run(shore.series(1), {}, true);
+        expect(result).toEqual({ ok: false, reason: 'stopped', message: 'fishing stopped at (3086,3228)' });
+        expect(driver.state().tick).toBeLessThanOrEqual(FISH_STOPPED_TICKS + 1);
+    });
+
+    test('a cast that animated and then went idle has stopped; the gap between rolls has not', async () => {
+        const harpoon = (w: typeof shore, i: number) => w.player({ animId: i > 0 && i < 40 && i % 5 < 2 ? 618 : -1 });
+        const { result, driver } = await run(shore.series(100, harpoon));
+        expect(result.ok === false && result.reason).toBe('stopped');
+        expect(driver.state().tick).toBeGreaterThanOrEqual(36 + FISH_STOPPED_TICKS);
+        expect(driver.state().tick).toBeLessThan(FISH_WAIT_TICKS);
     });
 
     test('a refused send is send-failed, with nothing waited for', async () => {
