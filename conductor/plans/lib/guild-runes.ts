@@ -25,11 +25,8 @@ const RUNE_COST: Record<string, number> = {
     'Fire rune': 4,
     'Earth rune': 4,
 };
-/**
- * Law runes the store is still short of by the Runecraft visit: the earlier parts' purchases, one back in 300 ticks.
- * All the route's Law runes are bought along one price curve (conductor5 found 161, about 300 sold).
- */
-const RUNE_SOLD: Record<string, number> = { 'Law rune': 150 };
+/** Air runes the store is still short of by the Runecraft visit: the Slayer block's, one back in 300 ticks. */
+const RUNE_SOLD: Record<string, number> = { 'Air rune': 450 };
 /**
  * Coins for what `wants` is short of: each unit sold under full stock adds 1% of base, to six times base, counting the
  * ones of this visit already held as just bought (a restart in the store). Stock still down from runes since spent costs

@@ -39,7 +39,7 @@ const SKILLS = [
     'Runecraft',
 ];
 
-const BLOCK_RUNES = { 'Law rune': 200, 'Air rune': 700, 'Earth rune': 150, 'Water rune': 80 };
+const BLOCK_RUNES = { 'Law rune': 400, 'Air rune': 700, 'Earth rune': 150, 'Water rune': 80 };
 const SUPPLIED = { Rope: 20, 'Shantay pass': 20, ...BLOCK_RUNES };
 const atMax = () => SKILLS.reduce((w, s) => w.skill(s, 99, MAX_XP), world().quests({}));
 const legNamed = (name: string) => def.legs.find(l => l.name === name)!;
@@ -77,7 +77,7 @@ describe('what is still needed', () => {
     test('ore and natures follow the XP left', () => {
         const v = view(afterPart5());
         expect(oreNeed(v)).toBeGreaterThan(700);
-        expect(naturesWanted(v)).toBe(oreNeed(v) + 170);
+        expect(naturesWanted(v)).toBe(oreNeed(v) + Math.ceil(oreNeed(v) / 5) + 10);
         expect(oreNeed(view(atMax()))).toBe(0);
     });
     test('the goutweed trips eat less fish the nearer Herblore is to 99', () => {
@@ -242,7 +242,7 @@ describe('guild runes', () => {
         const short = Object.fromEntries(
             runesShort(view(afterPart5(), { 'Law rune': 100 }), FIRST_VISIT).map(r => [r.item, r.count]),
         );
-        expect(short['Law rune']).toBe(300);
+        expect(short['Law rune']).toBe(250);
         expect(picks(guildIronman, afterPart5(), {})[0]).toBe('to-store');
         expect(picks(guildIronman, afterPart5(), { Coins: 200_000 })[0]).toBe('bank-coins');
     });

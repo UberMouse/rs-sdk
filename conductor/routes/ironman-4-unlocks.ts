@@ -7,7 +7,7 @@ import { BUCKET_STOCK, bucketsOwned, owned, YEW_BOWS } from '@conductor/plans/li
 import { ewPrepDone } from '@conductor/plans/ew-prep';
 import { glassDone } from '@conductor/plans/entrana-glass';
 import { yewsDone } from '@conductor/plans/yew-alch';
-import { axeOwned, naturesBought } from '@conductor/plans/yew-kit';
+import { axeOwned, naturesBought, lawsBought } from '@conductor/plans/yew-kit';
 import { inEntranaBounds } from '@conductor/tasks/crafting';
 import { MAGIC_COINS } from '@conductor/plans/magic-blast-giants';
 import bank from '@conductor/tasks/bank';
@@ -246,7 +246,7 @@ export default defineRoute({
             name: 'yew-kit',
             plan: 'yew-kit',
             // yews already made need no kit, whatever became of the axe or the runes
-            until: v => yewsDone(v, 99, YEW_BOWS) || (axeOwned(v) && naturesBought(v)),
+            until: v => yewsDone(v, 99, YEW_BOWS) || (axeOwned(v) && naturesBought(v) && lawsBought(v)),
             maxTicks: 4_000,
         },
         { name: 'fletch-70', plan: 'fletch-70', until: v => v.level('Fletching') >= 70, maxTicks: 6_000 },

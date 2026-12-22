@@ -2,12 +2,21 @@
 // 39 with steel, by the engine's table) and the Nature runes the bows are alched with. 6 coal from the bank (ew-prep
 // mines it; else the rocks south of Seers), the Adamantite ore from the Ardougne Castle chest (level 1, Search for
 // traps, Thieving 72), the bar at the Ardougne furnace, the runes at the Magic Guild store in Yanille, Camelot Teleport
-// and the Seers anvil. With an axe already held it only buys the runes. The route from Port Sarim is Ardougne, Yanille,
-// Seers. The castle room's door is locked: the walk to the chest picks it (Thieving 61).
-// About 940 ticks a round from Seers, 407 of them mining the coal.
+// and the Seers anvil. The store visit also buys the first share of the route's Law runes (plans/lib/ironman.ts). With an
+// axe already held it only buys the runes. The route from Port Sarim is Ardougne, Yanille, Seers. The castle room's
+// door is locked: the walk to the chest picks it (Thieving 61). About 940 ticks a round from Seers, 407 of them mining
+// the coal.
 import { definePlan, levelAtLeast, phase, type PlanView } from '@conductor/lib/plan';
 import { bankAt, F, locOp, upTo } from '@conductor/plans/lib/phases';
-import { AXE_COAL, buyEntries, GUILD_STORE, owned, yewNaturesAffordable } from '@conductor/plans/lib/ironman';
+import {
+    AXE_COAL,
+    buyEntries,
+    GUILD_STORE,
+    owned,
+    runePrice,
+    YEW_KIT_LAWS,
+    yewNaturesAffordable,
+} from '@conductor/plans/lib/ironman';
 import mining from '@conductor/tasks/mining';
 import shop from '@conductor/tasks/shop';
 import smithing from '@conductor/tasks/smithing';
@@ -17,6 +26,7 @@ import wait from '@conductor/tasks/wait';
 
 const AXE = 'Adamant axe';
 const NATURE = 'Nature rune';
+const LAW = 'Law rune';
 const ORE = 'Adamantite ore';
 const BAR = 'Adamantite bar';
 /** One Camelot Teleport. */
@@ -28,14 +38,34 @@ const ore = (v: PlanView) => v.inv(ORE) > 0;
 const coal = (v: PlanView) => v.inv('Coal') >= AXE_COAL;
 export const axeOwned = (v: PlanView) => owned(v, AXE) + v.worn(AXE) > 0;
 export const naturesBought = (v: PlanView) => owned(v, NATURE) >= yewNaturesAffordable(v);
-/** Still to do at the store: the runes, and the teleport back when there is an axe to smith. */
-const toBuy = (v: PlanView): [string, number][] =>
-    [
-        ...(bar(v) && !v.within(SEERS) ? Object.entries(TELEPORT) : []),
-        [NATURE, yewNaturesAffordable(v) - owned(v, NATURE)] as const,
-    ]
-        .map(([item, want]) => [item, item === NATURE ? want : want - v.inv(item)] as [string, number])
-        .filter(([, count]) => count > 0);
+/** Law runes the teleport back may have taken from the share bought here. */
+const LAW_SLACK = 5;
+/** A Law rune's base cost. */
+const LAW_COST = 40;
+/**
+ * The Law runes to buy here for the later parts (plans/lib/ironman.ts YEW_KIT_LAWS), from the coins the Nature runes
+ * leave: 0 once that many are held, give or take the teleport.
+ */
+function lawsShort(v: PlanView): number {
+    const held = owned(v, LAW);
+    if (held >= YEW_KIT_LAWS - LAW_SLACK) return 0;
+    const natures = yewNaturesAffordable(v);
+    let coins = owned(v, 'Coins');
+    // 20 is a Nature rune's base cost
+    for (let n = owned(v, NATURE); n < natures; n++) coins -= runePrice(20, n);
+    let n = held;
+    while (n < YEW_KIT_LAWS && coins >= runePrice(LAW_COST, n)) coins -= runePrice(LAW_COST, n++);
+    return n - held;
+}
+export const lawsBought = (v: PlanView) => lawsShort(v) === 0;
+/** Still to do at the store: the Nature runes, the teleport back when there is an axe to smith, and the Law runes. */
+function toBuy(v: PlanView): [string, number][] {
+    const wants: Record<string, number> = { [NATURE]: yewNaturesAffordable(v) - owned(v, NATURE) };
+    if (bar(v) && !v.within(SEERS))
+        for (const [item, want] of Object.entries(TELEPORT)) wants[item] = want - v.inv(item);
+    wants[LAW] = Math.max(wants[LAW] ?? 0, lawsShort(v));
+    return Object.entries(wants).filter(([, count]) => count > 0);
+}
 const axeToGet = (v: PlanView) => !axeOwned(v) && !bar(v);
 const atChest = (v: PlanView) => axeToGet(v) && coal(v) && !ore(v);
 /** A looted chest refills in 800 ticks. */
@@ -51,7 +81,7 @@ export default definePlan({
     },
     bankNeeds: [{ item: 'Hammer' }],
     progress: v => [v.coins, v.inv('Coal'), v.inv(ORE), v.inv(BAR), v.inv(AXE), v.inv(NATURE)].join('|'),
-    until: v => v.bank('Coins') !== undefined && axeOwned(v) && naturesBought(v),
+    until: v => v.bank('Coins') !== undefined && axeOwned(v) && naturesBought(v) && lawsBought(v),
     phases: [
         bankAt(
             'kit',

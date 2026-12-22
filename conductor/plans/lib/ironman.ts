@@ -68,8 +68,8 @@ export const AXE_COAL = 6;
 const MAGIC_PER_CAST = 1325;
 /** Smithing XP one ore is worth (smelted by the cast, forged into platebodies): c5time5 made about 980. */
 const SMITHING_PER_ORE = 960;
-/** Spare ore: the superheat plan withdraws 25 a visit, and the estimate has no other margin. */
-const ORE_MARGIN = 60;
+/** Spare ore: the superheat plan withdraws 25 a visit. */
+const ORE_MARGIN = 30;
 export const magicSmithingDone = (v: PlanView) => v.level('Magic') >= 99 && v.level('Smithing') >= 99;
 /**
  * Iron ore still to superheat (held or banked ore counts towards it). Bars not forged yet count as forged: else a restart
@@ -81,9 +81,12 @@ export function oreNeed(v: PlanView): number {
     const forged = Math.ceil((MAX_XP - xpOf(v, 'Smithing')) / SMITHING_PER_ORE) - owned(v, 'Iron bar');
     return Math.max(0, casts, forged) + ORE_MARGIN;
 }
-/** Natures for the casts, and for high-alching the platebodies they make. */
-export const NATURES_FOR_ALCH = 170;
-export const naturesWanted = (v: PlanView) => (magicSmithingDone(v) ? 0 : oreNeed(v) + NATURES_FOR_ALCH);
+/** Iron bars a platebody takes, and spare Nature runes over one a cast and one a platebody alched. */
+const BARS_PER_PLATE = 5;
+const SPARE_NATURES = 10;
+/** Natures for the casts, and for high-alching the platebodies they make (336 coins each: more than the rune's top price). */
+export const naturesWanted = (v: PlanView) =>
+    magicSmithingDone(v) ? 0 : oreNeed(v) + Math.ceil(oreNeed(v) / BARS_PER_PLATE) + SPARE_NATURES;
 
 // --- Herblore: plans/goutweed-potions.ts ---
 export const herbloreDone = (v: PlanView) => v.level('Herblore') >= 99;
@@ -122,6 +125,16 @@ export const goutweedHp = (v: PlanView) => {
 // --- Slayer ---
 /** Ropes and Shantay passes banked for the Kalphite tasks (one of each a trip). */
 export const ROPES = 20;
+/**
+ * Law runes held after each Magic Guild visit. The store's price rises 1% of base for each rune it is short, and one rune
+ * comes back in 300 ticks, so the route's 1,075 are bought over its four visits: 150, 200, 250 and about 475 at the
+ * Runecraft one, which is the cheapest split there is (test/routes-ironman-ledger.test.ts). Herblore casts about 200 of
+ * them, the Slayer block 200 and Runecraft 675. A visit earlier than the runes are needed buys for the Runecraft loop.
+ */
+export const YEW_KIT_LAWS = 150;
+export const GUILD_LAWS = 350;
+/** The block's and 200 of Runecraft's. */
+export const SLAYER_VISIT_LAWS = 400;
 /** Law runes banked for the block's teleports (conductor/docs/route-joint.md); without them the legs take twice as long. */
 export const SLAYER_LAWS = 200;
 /** The other runes of the block's teleports. */

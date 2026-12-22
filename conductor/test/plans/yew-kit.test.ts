@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import type { BotWorldState } from '../../../sdk/types';
 import type { PlanView } from '../../lib/plan';
 import plan from '../../plans/yew-kit';
-import { YEW_BOWS } from '../../plans/lib/ironman';
+import { YEW_BOWS, YEW_KIT_LAWS } from '../../plans/lib/ironman';
 import { xpForLevel } from '../../lib/xp';
 
 interface Opts {
@@ -61,7 +61,15 @@ describe('yew-kit', () => {
         const bought = buys(v).buy;
         expect(bought.filter(b => b.item === 'Nature rune').reduce((s, b) => s + b.count, 0)).toBe(YEW_BOWS);
         expect(bought.every(b => b.count <= 200)).toBe(true);
-        expect(bought).toContainEqual({ item: 'Law rune', count: 1 });
+        // the route's first share, which the teleport home takes its one from
+        expect(bought).toContainEqual({ item: 'Law rune', count: YEW_KIT_LAWS });
+    });
+    test('the Law runes come after the Nature runes, from the coins left, and give or take the teleport', () => {
+        const n = buys(view({ at: 'store', inv: { 'Adamant axe': 1, Coins: 1_000 } })).buy;
+        expect(n.map(b => b.item)).toEqual(['Nature rune']);
+        const axe = { bank: { 'Adamant axe': 1 } };
+        expect(plan.until!(view({ ...axe, inv: { ...natures, 'Law rune': YEW_KIT_LAWS - 1 } }))).toBe(true);
+        expect(plan.until!(view({ ...axe, inv: { ...natures, Coins: 30_000 } }))).toBe(false);
     });
     test('short of coins it buys what they reach', () => {
         const n = buys(view({ at: 'store', inv: { 'Adamant axe': 1, Coins: 1_000 } })).buy;
@@ -70,7 +78,7 @@ describe('yew-kit', () => {
         expect(total).toBeLessThan(50);
     });
     test('teleports to Seers and smiths the axe', () => {
-        const inv = { 'Adamantite bar': 1, ...natures };
+        const inv = { 'Adamantite bar': 1, 'Law rune': YEW_KIT_LAWS, ...natures };
         expect(first(view({ inv }))).toBe('to-camelot');
         expect(first(view({ at: 'seers', inv }))).toBe('smith-axe');
     });
@@ -78,6 +86,8 @@ describe('yew-kit', () => {
         const v = view({ bank: { 'Adamant axe': 1 }, inv: { Coins: 40_000 } });
         expect(first(v)).toBe('to-store');
         expect(plan.until!(v)).toBe(false);
-        expect(plan.until!(view({ bank: { 'Adamant axe': 1 }, inv: natures }))).toBe(true);
+        expect(plan.until!(view({ bank: { 'Adamant axe': 1 }, inv: { ...natures, 'Law rune': YEW_KIT_LAWS } }))).toBe(
+            true,
+        );
     });
 });

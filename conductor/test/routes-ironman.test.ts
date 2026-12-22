@@ -87,11 +87,9 @@ const SUPPLIES: Record<string, Supply> = {
     'guild-runes': {
         upTo: {
             'Nature rune': 800,
-            'Law rune': 400,
-            'Water rune': 300,
-            'Air rune': 1_500,
-            'Fire rune': 150,
-            'Earth rune': 150,
+            'Law rune': 350,
+            'Water rune': 80,
+            'Fire rune': 130,
         },
         source: 'plan guild-runes-ironman: tops up to these',
     },

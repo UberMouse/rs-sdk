@@ -107,7 +107,8 @@ export const knightCoins = (target: number, name = 'knight-coins') =>
         ],
     });
 
-// The fresh Iron Man's part 5 target: what the yews (part 4, about 250k held after them) do not cover of the Dragon
-// longsword, parts 5 and 6 and the Runecraft runes. test/routes-ironman-ledger.test.ts holds the sum.
+// The fresh Iron Man's part 5 target: what the yews (part 4, about 245k held after them) do not cover of the Dragon
+// longsword, the arrows, the pickaxe, the runes of parts 6 to 9 and the herblore supplies, less the platebodies' alching,
+// with under 20k over. test/routes-ironman-ledger.test.ts holds the sum, from c5time5's real purchases.
 export const IRONMAN_COINS = 390_000;
 export default knightCoins(IRONMAN_COINS);
