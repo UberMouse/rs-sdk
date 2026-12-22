@@ -226,8 +226,9 @@ test('the table: regressions first, sum over comparable legs only', () => {
         { ...planned('broke'), now: now({ status: 'cap', reason: 'reached ticks:200' }) },
         { ...planned('gone', { found: undefined }) },
     ];
-    expect(rows.map(difference)).toEqual([-20, 'modes differ', '-', '-']);
-    expect(totals(rows)).toEqual({ legs: 1, was: 100, now: 80, difference: -20 });
+    expect(rows.map(difference)).toEqual([-20, -20, '-', '-']);
+    expect(totals(rows, true)).toEqual({ legs: 1, was: 100, now: 80, difference: -20 });
+    expect(totals(rows)).toEqual({ legs: 2, was: 200, now: 160, difference: -40 });
     const lines = formatTable(rows, ['a note']).split('\n');
     expect(lines[0]).toBe('a note');
     expect(lines[1]).toStartWith('leg ');
@@ -236,8 +237,10 @@ test('the table: regressions first, sum over comparable legs only', () => {
     expect(lines[4]).toContain('done (2 runs) -> done');
     expect(lines[4]).toContain('old/tick-end');
     expect(lines[5]).toContain('no route leg');
-    expect(lines[6]).toBe('sum of 1 comparable legs: then 100, now 80, difference -20');
-    expect(lines[7]).toBe('broke: reached ticks:200');
+    expect(lines[4]).toContain('-20 (mode changed too)');
+    expect(lines[6]).toBe('sum, same mode (1 legs): then 100, now 80, difference -20');
+    expect(lines[7]).toBe('sum, all (2 legs): then 200, now 160, difference -40');
+    expect(lines[8]).toBe('broke: reached ticks:200');
 });
 
 const rec = (...samples: [number, number | null][]) =>

@@ -361,10 +361,12 @@ export function difference(r: Row): number | string {
     if (!r.now) return '-';
     if (r.was.status !== 'done' || r.now.status !== 'done') return '-';
     if (r.was.ticks === null || r.now.ticks === null) return '-';
-    if (r.was.mode !== r.now.mode) return 'modes differ';
     if (r.now.tickMs !== undefined && r.now.tickMs < MIN_TICK_MS) return `${r.now.tickMs} ms ticks`;
     return r.now.ticks - r.was.ticks;
 }
+
+/** The two sides ran in different client publish modes: the difference is the mode's change too. */
+export const modeChanged = (r: Row): boolean => !!r.now && r.was.mode !== r.now.mode;
 
 export interface Totals {
     legs: number;
@@ -373,12 +375,12 @@ export interface Totals {
     difference: number;
 }
 
-/** The sum over the legs whose two sides compare. */
-export function totals(rows: readonly Row[]): Totals {
+/** The sum over the legs whose two sides compare; `sameMode` leaves out those whose publish mode changed. */
+export function totals(rows: readonly Row[], sameMode = false): Totals {
     const t = { legs: 0, was: 0, now: 0, difference: 0 };
     for (const r of rows) {
         const d = difference(r);
-        if (typeof d !== 'number') continue;
+        if (typeof d !== 'number' || (sameMode && modeChanged(r))) continue;
         t.legs++;
         t.was += r.was.ticks!;
         t.now += r.now!.ticks!;
@@ -417,7 +419,7 @@ export function formatTable(rows: readonly Row[], notes: readonly string[] = [])
         r.save.label,
         String(r.was.ticks ?? '-'),
         String(r.now?.ticks ?? '-'),
-        signed(difference(r)),
+        signed(difference(r)) + (typeof difference(r) === 'number' && modeChanged(r) ? ' (mode changed too)' : ''),
         statusCell(r),
         `${r.was.mode ?? '-'}/${r.now?.mode ?? '-'}`,
         String(r.now?.deaths ?? '-'),
@@ -433,8 +435,11 @@ export function formatTable(rows: readonly Row[], notes: readonly string[] = [])
             .join(' | ')
             .trimEnd(),
     );
-    const t = totals(rows);
-    lines.push(`sum of ${t.legs} comparable legs: then ${t.was}, now ${t.now}, difference ${signed(t.difference)}`);
+    for (const [label, t] of [
+        ['same mode', totals(rows, true)],
+        ['all', totals(rows)],
+    ] as const)
+        lines.push(`sum, ${label} (${t.legs} legs): then ${t.was}, now ${t.now}, difference ${signed(t.difference)}`);
     for (const r of listed(rows)) if (r.now?.reason) lines.push(`${r.save.label}: ${r.now.reason}`);
     return [...notes, ...lines].join('\n');
 }

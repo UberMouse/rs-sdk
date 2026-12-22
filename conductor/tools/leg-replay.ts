@@ -8,8 +8,8 @@
 // onto the worker (load.ts --instance <n> --client) and run as a route of that one leg (run-task.ts --route, its preps
 // and maxTicks included). `--changed` keeps the legs with a commit on main, since they were played, to a plan, task or
 // library file they reach by import. A save whose leg no route under conductor/routes/ has is listed and skipped.
-// Ticks are compared only between runs of the same client publish mode (LITE_PUBLISH: the worker's bot.env decides
-// the new side). A failed leg does not stop the pass; SIGINT or SIGTERM ends it after stopping the leg in progress.
+// A difference across client publish modes (LITE_PUBLISH: the worker's bot.env decides the new side) is marked and
+// left out of the same-mode sum. `--legs` also sets the order. A failed leg does not stop the pass; SIGINT or SIGTERM ends it after stopping the leg in progress.
 // `--dry-run` needs no server and no worker.
 import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -84,7 +84,8 @@ for (const file of routeFileOrder(readdirSync(ROUTES_DIR))) {
 }
 const index = legIndex(routes);
 const runs = planRuns(runDir);
-const picked = saves.filter(s => !wanted.length || wanted.some(([leg]) => leg === s.label));
+// `--legs` names the order too
+const picked = wanted.length ? wanted.map(([leg]) => saves.find(s => s.label === leg)!) : saves;
 
 const since = new Date(Math.min(...picked.map(s => s.mtimeMs))).toISOString();
 const commits = parseLog(git('log', 'main', `--since=${since}`, LOG_FORMAT, '--name-only'));
@@ -168,7 +169,7 @@ if (flags.json) {
         JSON.stringify({
             account,
             notes,
-            totals: totals(rows),
+            totals: { sameMode: totals(rows, true), all: totals(rows) },
             legs: listed(rows).map(({ save, found, was, now, changes }) => ({
                 leg: save.label,
                 save: save.path,

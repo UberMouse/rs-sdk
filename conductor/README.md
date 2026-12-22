@@ -224,5 +224,5 @@ What a leg takes with the current code, from the `before-<leg>` saves an account
 bun conductor/tools/leg-replay.ts <account> --worker <worker> --instance <n> [--changed] [--dry-run]
 ```
 
-It prints ticks then and now per leg (compared only within one client publish mode), deaths, lowest HP, XP and the
+It prints ticks then and now per leg (marked where the client publish mode changed too), deaths, lowest HP, XP and the
 commits since; its header says how `--changed` decides.
