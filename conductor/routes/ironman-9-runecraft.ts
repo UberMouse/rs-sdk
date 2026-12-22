@@ -3,8 +3,9 @@
 // because it takes two thirds of the law runes, which the Magic Guild needs the Slayer block to restock.
 import type { PlanView } from '@conductor/lib/plan';
 import { defineRoute } from '@conductor/lib/route';
-import { owned, runecraftDone as done, runecraftRunes, xpOf } from '@conductor/plans/lib/ironman';
-import { runesMet } from '@conductor/plans/lib/guild-runes';
+import { owned, runecraftDone as done, runecraftRunes, SPARE_CASTS, xpOf } from '@conductor/plans/lib/ironman';
+import { runesCost, runesMet } from '@conductor/plans/lib/guild-runes';
+import { FIRST_VISIT } from '@conductor/plans/guild-runes-ironman';
 import { RC_VISIT } from '@conductor/plans/guild-runes-rc';
 import { RC_COINS } from '@conductor/plans/knight-coins-rc';
 import { plagueKitHeld } from '@conductor/plans/plague-kit';
@@ -15,12 +16,15 @@ import travel from '@conductor/tasks/travel';
 
 const SCROLL = 'A magic scroll';
 // Once the loop has begun (no earlier leg gives Runecraft XP) the runes are bought: a restart mid-loop holds fewer than the
-// estimate from the first cast, and goes on while there is a trip's worth.
+// estimate from the first cast, and goes on while there is a trip's worth. The casts before the first XP are the spare.
 const lawBought = (v: PlanView) =>
     done(v) ||
-    owned(v, 'Law rune') >= runecraftRunes(v) ||
+    owned(v, 'Law rune') >= runecraftRunes(v) - SPARE_CASTS ||
     (xpOf(v, 'Runecraft') > 0 && owned(v, 'Law rune') >= TRIP_LAWS);
 const TRIP_LAWS = 3;
+/** The visit has begun (Water is bought first, and the first visit left at most 300) and the coins cover the rest of it. */
+const coinsLeftCover = (v: PlanView) =>
+    owned(v, 'Water rune') > FIRST_VISIT['Water rune']() && owned(v, 'Coins') >= runesCost(v, RC_VISIT);
 /**
  * A walk finds its way from here. Not underground (z over 4000, Zanaris included), Morytania, or Karamja and Brimhaven,
  * where the last Slayer kill can leave the bot.
@@ -53,7 +57,7 @@ export default defineRoute({
                     maxTicks: 2_000,
                 },
             ],
-            until: v => lawBought(v) || owned(v, 'Coins') >= RC_COINS,
+            until: v => lawBought(v) || owned(v, 'Coins') >= RC_COINS || coinsLeftCover(v),
             maxTicks: 20_000,
         },
         {

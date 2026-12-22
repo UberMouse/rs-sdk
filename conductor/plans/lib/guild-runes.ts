@@ -17,6 +17,15 @@ export type Runes = Record<string, (v: PlanView) => number>;
 
 export const runesShort = (v: PlanView, wants: Runes) =>
     Object.entries(wants).map(([item, count]) => ({ item, count: Math.max(0, count(v) - owned(v, item)) }));
+const BASE_PRICE: Record<string, number> = { 'Law rune': 40, 'Nature rune': 20 };
+const ELEMENTAL_PRICE = 4;
+/** What the runes still short cost at most: as if every one owned had just been bought, each lifting the price by 1% of base. */
+export const runesCost = (v: PlanView, wants: Runes) =>
+    runesShort(v, wants).reduce((sum, { item, count }) => {
+        const all = count === 0 ? 0 : wants[item]!(v);
+        const lifted = 0.005 * (all ** 2 - (all - count) ** 2);
+        return sum + (BASE_PRICE[item] ?? ELEMENTAL_PRICE) * (count + lifted);
+    }, 0);
 export const runesMet = (v: PlanView, wants: Runes) => runesShort(v, wants).every(r => r.count === 0);
 
 const known = (v: PlanView) => v.bank('Coins') !== undefined;

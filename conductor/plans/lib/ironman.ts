@@ -22,11 +22,14 @@ const SMITHING_PER_ORE = 850;
 /** Spare ore: the superheat plan withdraws 25 a visit, and the estimate has no other margin. */
 const ORE_MARGIN = 60;
 export const magicSmithingDone = (v: PlanView) => v.level('Magic') >= 99 && v.level('Smithing') >= 99;
-/** Iron ore still to superheat (held or banked ore counts towards it). */
+/**
+ * Iron ore still to superheat (held or banked ore counts towards it). Bars not forged yet count as forged: else a restart
+ * between the casts and the anvil finds ore and natures short, and the route goes back to mine and steal for them.
+ */
 export function oreNeed(v: PlanView): number {
     if (magicSmithingDone(v)) return 0;
     const casts = Math.ceil((MAX_XP - Math.max(xpOf(v, 'Magic'), xpForLevel(66))) / MAGIC_PER_CAST);
-    const forged = Math.ceil((MAX_XP - xpOf(v, 'Smithing')) / SMITHING_PER_ORE);
+    const forged = Math.ceil((MAX_XP - xpOf(v, 'Smithing')) / SMITHING_PER_ORE) - owned(v, 'Iron bar');
     return Math.max(0, casts, forged) + ORE_MARGIN;
 }
 /** Natures for the casts, and for high-alching the platebodies they make. */
@@ -88,6 +91,9 @@ export const slayerHp = (v: PlanView) =>
 const XP_PER_TRIP = 4500;
 const RUNES_PER_TRIP = 3;
 export const runecraftDone = (v: PlanView) => v.level('Runecraft') >= 99;
+const SPARE_TRIPS = 3;
+/** Of `runecraftRunes`, what may be gone before the first trip has paid any XP. */
+export const SPARE_CASTS = SPARE_TRIPS * RUNES_PER_TRIP;
 /** Runes of each kind for the trips left: the two air trips, and a few casts to get to the loop. */
 export const runecraftRunes = (v: PlanView) =>
-    runecraftDone(v) ? 0 : (Math.ceil((MAX_XP - xpOf(v, 'Runecraft')) / XP_PER_TRIP) + 3) * RUNES_PER_TRIP;
+    runecraftDone(v) ? 0 : (Math.ceil((MAX_XP - xpOf(v, 'Runecraft')) / XP_PER_TRIP) + SPARE_TRIPS) * RUNES_PER_TRIP;
