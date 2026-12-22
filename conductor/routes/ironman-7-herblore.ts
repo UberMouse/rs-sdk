@@ -97,6 +97,8 @@ export default defineRoute({
                 },
             ],
             until: v => v.questDone('troll'),
+            // the plan's `refit` fetches fish and coins again and goes back up without fighting Dad
+            restartsOnDeath: 1,
             maxTicks: 10_000,
         },
         {
