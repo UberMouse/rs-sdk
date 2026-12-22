@@ -1,9 +1,13 @@
 // Guards at Falador to Thieving 55, then Knights of Ardougne to 99, then on until 60k coins are banked.
 // Pack: Coins 1 + 24 fish (12 Salmon, 12 Trout) at most.
+// Beside the knights it buys 11 Bread from the baker (stock 10, so over two visits) just before a restock or the last coin
+// run, which banks it:
+// one for Merlin's Crystal's beggar and ten for Death Plateau's Tenzing, so neither quest walks to Ardougne for bread.
 import { definePlan, phase } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
 import { bankAt, upTo, walk } from '@conductor/plans/lib/phases';
 import { px } from '@conductor/plans/lib/view';
+import shop from '@conductor/tasks/shop';
 import thieving from '@conductor/tasks/thieving';
 import type { PlanView } from '@conductor/lib/plan';
 
@@ -17,6 +21,10 @@ const nearArdougne = (v: PlanView): boolean => px(v) < 2720;
 const total = (v: PlanView): number => v.coins + (v.bank('Coins') ?? 0);
 const goalMet = (v: PlanView): boolean => v.level('Thieving') >= 99 && total(v) >= 60000;
 const withdraw = [upTo('Salmon', 12), upTo('Trout', 12)];
+const BREAD = 11;
+// A loaf is 12 gp at the baker's full stock; the price rises as it runs out.
+const BREAD_GP = 20;
+const breadShort = (v: PlanView): number => BREAD - v.inv('Bread') - (v.bank('Bread') ?? 0);
 
 export default definePlan({
     name: 'thieving99',
@@ -24,6 +32,29 @@ export default definePlan({
     until: v => v.level('Thieving') >= 99 && v.inv('Coins') === 0 && (v.bank('Coins') ?? 0) >= 60000,
     requires: { 'combat level 5+': v => (v.state.player?.combatLevel ?? 0) >= 5 },
     phases: [
+        // Right before a bank run that takes it (a restock, or the last coin run): held longer, the low-HP guard would eat it.
+        phase(
+            shop,
+            v => ({
+                npc: 'Baker',
+                at: { x: 2656, z: 3314 },
+                buy: [{ item: 'Bread', count: breadShort(v), minCount: 1 }],
+            }),
+            {
+                name: 'buy-bread',
+                when: v =>
+                    nearArdougne(v) &&
+                    v.level('Thieving') >= 55 &&
+                    (v.inv(food) === 0 || goalMet(v)) &&
+                    // none in the pack: a second visit at once would find the stall out of stock
+                    v.inv('Bread') === 0 &&
+                    v.bank('Bread') !== undefined &&
+                    breadShort(v) > 0 &&
+                    v.coins >= breadShort(v) * BREAD_GP,
+                onFail: 'continue',
+                maxFails: 3,
+            },
+        ),
         bankAt(
             'bank-coins',
             ardBank,
