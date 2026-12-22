@@ -72,6 +72,10 @@
                     "minLength": 1
                 }
             },
+            "toRead": {
+                "default": false,
+                "type": "boolean"
+            },
             "withdraw": {
                 "default": [],
                 "type": "array",
@@ -1755,6 +1759,10 @@
                 "default": "Vannaka",
                 "type": "string",
                 "enum": ["Turael", "Mazchna", "Vannaka", "Chaeldar", "Duradel"]
+            },
+            "bankBeside": {
+                "default": false,
+                "type": "boolean"
             },
             "mode": {
                 "default": "assign",
