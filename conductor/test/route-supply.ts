@@ -8,8 +8,11 @@
 // only moves, and a bank only hands back what it was given: neither an errand to one nor a plan's withdrawal supplies
 // an item, so an `until` that waits for such an item is a gap when the account lacks it.
 //
+// Pack room: a plan is asked about a pack of junk with coins in it, as an earlier leg may leave one. A shop or pickup
+// phase it would pick then needs an earlier-listed bank phase (`depositAllExcept`) it would pick too.
+//
 // Not covered: items consumed or dropped (stocks only grow; coins are charged for shop buys only, not tolls, fares or
-// fees), worn against carried, pack space, levels a task's preflight asks that no `requires` states, and XP from
+// fees), worn against carried, pack space for what talk, interact, combat or a bank withdrawal hands over, levels a task's preflight asks that no `requires` states, and XP from
 // training that no `until` names (only the Hitpoints XP that melee and ranged levels imply).
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -20,6 +23,7 @@ import { shortBankNeeds, shortNeeds } from '../lib/plan/kit';
 import { earnsCoins, wikiPrice } from '../lib/plan-supply';
 import { QUESTS } from '../lib/quests';
 import { type LegSpec, routeView, type RouteDef, taskLegPlan } from '../lib/route';
+import { INVENTORY_SLOTS } from '../lib/util';
 import { levelForXp, xpForLevel } from '../lib/xp';
 import { world } from './world';
 
@@ -321,6 +325,26 @@ const key = (items: Map<string, number>, name: string) =>
     [...items.keys()].find(k => k.toLowerCase() === name.toLowerCase()) ?? name;
 const have = (items: Map<string, number>, name: string) => items.get(key(items, name)) ?? 0;
 
+// --- pack room ---
+
+const FULL_PACK = new Map([
+    ['Coins', PLENTY],
+    ...Array.from({ length: INVENTORY_SLOTS - 1 }, (_, i) => [`Junk ${i}`, 1] as const),
+]);
+
+/** The plan's buy and pickup phases that a full pack of junk reaches with nothing listed before them banking it. */
+function cramped(def: PlanDef, v: PlanView): string[] {
+    const picks = def.phases.map(p => !p.when || p.when(v));
+    const banks = def.phases.map((p, i) => {
+        const params = typeof p.params === 'function' ? (picks[i] ? p.params(v) : {}) : p.params;
+        return p.task.name === 'bank' && Array.isArray(asParams(params).depositAllExcept);
+    });
+    const first = banks.findIndex((bankPhase, i) => bankPhase && picks[i]);
+    return def.phases.flatMap((p, i) =>
+        (p.task.name === 'shop' || p.task.name === 'pickup') && picks[i] && (first < 0 || first > i) ? [p.name] : [],
+    );
+}
+
 // --- the walk ---
 
 function describe(account: Account, need: PlanNeed[] | undefined): string {
@@ -394,6 +418,9 @@ export function walkRoute(
                 for (const s of shortBankNeeds(state, new Map(), [n])) gap(`bankNeeds ${s}`, [n]);
         }
         for (const n of def.kit ?? []) if (!n.optional) for (const s of shortNeeds(state, [n])) gap(`kit ${s}`, [n]);
+        const full = view({ levels: levelsOf(account), quests: account.quests, pack: FULL_PACK });
+        // a run not begun: no phase has run
+        for (const phase of cramped(def, { ...full, runs: () => 0 })) gap(`pack room for ${phase}`);
 
         // Coins: the dearest buy of each item the account lacks. A plan that earns coins pays its own way.
         const buys = new Map<string, number>();

@@ -67,3 +67,20 @@ describe('thieving-40: a scorpion at the river', () => {
         expect(selects(r)).not.toContain('flee-scorpion');
     });
 });
+
+describe('thieving-40: the fish it has no use for', () => {
+    test('every held Raw anchovies is dropped before anything else is done, and the cooking drops its burnt', async () => {
+        const held = world()
+            .player({ at: RIVER })
+            .inv('Small fishing net', 1)
+            .inv('Raw anchovies', 1, { id: 321 })
+            .inv('Raw anchovies', 1, { id: 321 });
+        const drop = thieving40.phases.find(p => p.name === 'drop-anchovies')!;
+        const r = await simulatePlan(
+            definePlan({ name: 'test-plan', phases: [drop], until: v => v.inv('Raw anchovies') === 0 }),
+            { timeline: held.series(1) },
+        );
+        expect(r.runs.map(x => x.result.status)).toEqual(['done']);
+        expect(thieving40.phases.find(p => p.name === 'cooking')!.params).toMatchObject({ dropBurnt: true });
+    });
+});

@@ -7,6 +7,7 @@ import { flee } from '@conductor/plans/lib/phases';
 import bank from '@conductor/tasks/bank';
 import cooking from '@conductor/tasks/cooking';
 import fishing from '@conductor/tasks/fishing';
+import items from '@conductor/tasks/items';
 import thieving from '@conductor/tasks/thieving';
 
 const food = ['Shrimps', 'Bread'];
@@ -36,6 +37,11 @@ export default definePlan({
             { onFail: 'retry', maxFails: 3 },
             { tolerance: 3 },
         ),
+        // The net catches anchovies too, which nothing here or later eats: dropped, or they fill the pack.
+        phase(items, v => ({ drop: [{ item: '^Raw anchovies$', count: v.inv('Raw anchovies') }] }), {
+            name: 'drop-anchovies',
+            when: v => v.inv('Raw anchovies') > 0,
+        }),
         phase(
             thieving,
             { npc: 'Al-Kharid warrior', area: { x: 3292, z: 3172, radius: 6 }, food },
@@ -47,7 +53,7 @@ export default definePlan({
         ),
         phase(
             cooking,
-            { food: 'Raw shrimps', area: { x: 3271, z: 3180, radius: 6 } },
+            { food: 'Raw shrimps', area: { x: 3271, z: 3180, radius: 6 }, dropBurnt: true },
             { when: v => v.inv('Raw shrimps') >= 10 || (v.full && v.inv('Raw shrimps') > 0) },
         ),
         phase(

@@ -72,7 +72,12 @@ const SUPPLIES: Record<string, Supply> = {
 };
 
 /** Gaps being fixed, by `<leg>: <need>`, with why each is still here. Remove an entry once the route supplies it. */
-const KNOWN_GAPS: Record<string, string> = {};
+const KNOWN_GAPS: Record<string, string> = {
+    // Part 4, not yet looked at against a real pack: each prep is one shop plan with no bank phase.
+    'elemental-workshop/ew-prep: pack room for shop-hammer': 'no bank phase before the buy',
+    'elemental-workshop/ew-prep: pack room for shop-needle-thread': 'no bank phase before the buy',
+    'lost-city/knife-prep: pack room for shop-knife': 'no bank phase before the buy',
+};
 
 describe('a fresh account is supplied for every leg of the route', async () => {
     const { def } = await loadRoute('ironman', REPO_ROOT);
