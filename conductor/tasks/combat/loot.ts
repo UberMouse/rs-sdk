@@ -27,13 +27,13 @@ const ARROW_FLIGHT_TICKS = 6;
 /** Ticks an item key stays remembered after leaving view: a pile that comes back within it is not new. */
 const SEEN_GRACE_TICKS = 200;
 
-/** Ammunition left, worn plus carried (a stack counts as its size). */
 /**
  * A kill is waited out until its drop shows: for `loot` and bones, not for `lootNear`. The wait is mostly inside the weapon's
  * cooldown: going on at once and turning back for the drop lost as much (Dwarves with coins, 3.9 ticks a kill against 3.5).
  */
 export const waitsForDrops = (p: CombatParams) => p.loot.length > 0 || p.buryBones;
 
+/** Ammunition left, worn plus carried (a stack counts as its size). */
 export const ammoLeft = (s: BotWorldState, name: string) => heldCount(s, exactName(name));
 
 export const lootKey = (i: { id: number; x: number; z: number }) => `${i.id}@${i.x},${i.z}`;
