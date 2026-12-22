@@ -432,6 +432,29 @@ describe('slayer-master: check (the gem)', () => {
         ]);
     });
 
+    test('a level-up page left by a killed run is clicked through and the gem still read', async () => {
+        const read = script(
+            [
+                GEM_OPEN,
+                pick('How am I doing so far?', 'Nothing really.'),
+                cont("You're currently assigned to kill hill giants; only 17 more to go."),
+                pick('Got any tips for me?', "That's all thanks."),
+                null,
+            ],
+            gemOpens,
+        );
+        const r = await simulate(slayerMaster, {
+            params: { mode: 'check' },
+            timeline: gem.dialog({ text: 'Congratulations, you just advanced a slayer level.' }).series(200),
+            react: (action, state) =>
+                action.type === 'clickDialogOption' && read.shown === 0
+                    ? s => world(s).dialog(false).build()
+                    : read.react(action, state),
+        });
+        expect(r.result.reason).toBe('gem: kill hill giants; 17 left');
+        expect(r.sends).toContain('Activate Enchanted gem');
+    });
+
     test('no task held: done no-task', async () => {
         const r = await checkRun([
             GEM_OPEN,

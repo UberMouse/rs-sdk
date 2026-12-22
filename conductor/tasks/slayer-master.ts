@@ -274,22 +274,31 @@ export default defineTask({
             *run(ctx) {
                 const m = ctx.memory;
                 m.startTick ??= ctx.state().tick;
-                if (!ctx.state().dialog.isOpen) {
-                    const gem = ctx.state().inventory.find(i => GEM_NAME.test(i.name));
-                    if (!gem) return { fail: 'no Enchanted gem in the pack' };
-                    const option = gem.optionsWithIndex.find(o => /^activate$/i.test(o.text));
-                    if (!option) return { fail: `no Activate option on ${gem.name}` };
-                    const sent = yield* send({
-                        type: 'useInventoryItem',
-                        slot: gem.slot,
-                        optionIndex: option.opIndex,
-                        reason: `${option.text} ${gem.name}`,
-                    });
-                    if (!sent.success) return { fail: `could not activate the gem: ${sent.message}` };
-                    const w = yield* wait('gem dialog', s => s.dialog.isOpen, TALK_OPEN_TICKS);
-                    if (w.kind === 'timeout')
-                        return { fail: `the gem opened no dialog within ${TALK_OPEN_TICKS} ticks` };
+                // A page already open is the gem's (a resumed read) or something else's, a level-up left by a
+                // killed run: it is clicked through, and the gem is activated unless that told of the task.
+                if (ctx.state().dialog.isOpen) {
+                    const r = yield* answer(ctx, GEM_CHOICES);
+                    if (!r.ok) {
+                        yield* closeDialog(ctx, 'close the open dialog before reading the gem');
+                        return { fail: r.message };
+                    }
+                    note(ctx);
+                    if (m.said.some(e => e.type === 'gem' || e.type === 'none' || e.type === 'completed'))
+                        return outcome(ctx);
                 }
+                const gem = ctx.state().inventory.find(i => GEM_NAME.test(i.name));
+                if (!gem) return { fail: 'no Enchanted gem in the pack' };
+                const option = gem.optionsWithIndex.find(o => /^activate$/i.test(o.text));
+                if (!option) return { fail: `no Activate option on ${gem.name}` };
+                const sent = yield* send({
+                    type: 'useInventoryItem',
+                    slot: gem.slot,
+                    optionIndex: option.opIndex,
+                    reason: `${option.text} ${gem.name}`,
+                });
+                if (!sent.success) return { fail: `could not activate the gem: ${sent.message}` };
+                const w = yield* wait('gem dialog', s => s.dialog.isOpen, TALK_OPEN_TICKS);
+                if (w.kind === 'timeout') return { fail: `the gem opened no dialog within ${TALK_OPEN_TICKS} ticks` };
                 const r = yield* answer(ctx, GEM_CHOICES);
                 if (!r.ok) {
                     yield* closeDialog(ctx, 'close the gem dialog after a failed read');
