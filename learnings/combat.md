@@ -103,6 +103,10 @@ if (gate) {
 }
 ```
 
+## Teleporting out of a fight
+
+A teleport spell casts while the bot is under attack: `skill_magic/scripts/spells/teleport.rs2` checks requirements, Wilderness level (over 20 blocks) and quests, not combat (seen with Falador Teleport among Taverley blue dragons, [herblore](../wiki/skills/herblore.md)). Poison keeps ticking after the teleport ([hazards](hazards.md)). [v 2026-12-21 conductor4w3 local]
+
 ## Timed stops end mid-fight
 
 A `--until minutes:N` stop can land while the player is fighting. The next `combat` run is then refused ("in combat at (x,z)") until the fight ends; wait for `player.combat.inCombat` to clear (or kill the target) before relaunching. Level-up dialogs during fights (10 in 2 min at low levels) are handled by the engine's dialog interrupt. [v 2026-10-09 conductor1 local]

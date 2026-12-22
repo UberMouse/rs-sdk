@@ -118,6 +118,10 @@ of Buy-1 packets.
 
 - Mithril scimitar 1,040 gp, stock 1, restocks about 1 per 4,000 ticks (~27 min): a second buy 12 min after the first found it out of stock; one ~28 min later worked. Buy one per trip. [v 2026-10-16 conductor2w3 local]
 
+## Antipoison
+
+The only shop that stocks it is [Jiminua's](../wiki/shops/jiminuas-jungle-store.md) on Karamja: Antipoison(3), 432 gp, stock 10 (the only `.inv` with `3doseantipoison` is `area_karamja/configs/karamja.inv`). Otherwise brew it (Herblore 5). [server data 2026-12-23]
+
 ## Money-Making Alternatives
 
 Since general stores can be overstocked, consider:

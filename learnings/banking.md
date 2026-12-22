@@ -97,6 +97,10 @@ await sdk.sendCloseModal();
 await new Promise(r => setTimeout(r, 500));
 ```
 
+## Shantay Pass chest
+
+The bank task cannot use the Shantay Pass bank chest, although [the bank index](../wiki/services/bank.md) lists it: it looks for a banker or a booth and failed at (3308, 3120) with `cannot open bank (no-bank-found)`. Bank elsewhere. [v 2026-12-21 conductor5 local]
+
 ## One bank for the whole account
 
 Every bank booth and banker opens the same contents (`[bank]` is `scope=perm` in `server/content/scripts/interface_bank/configs/bank.inv`). Coins or items banked at Varrock can be withdrawn at Draynor or Falador; don't walk to a particular town for them. [server data 2026-10-11]

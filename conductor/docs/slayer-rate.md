@@ -75,6 +75,33 @@ Drinking inside the fight would hold about +14 and is worth some 2% more (model)
 | Ticks | 4,349, provisional: the machine was overloaded | 2,790, altar trip included |
 | Outcome | two more bank trips, then died | 9 fish eaten, alive |
 
+## conductor5, Slayer 1 to 90, whole plan (2026-12-22, 100 ms ticks)
+
+`slayer-chaeldar` runs on the Iron Man route's account (Att/Str/Def 99, Dragon longsword), the runner's tally. Flicked melee loses about 12% of its swings at 100 ms
+against 200-400 ms, so the fight rates read a little low. 1 to 90: 535,100 Slayer XP in ~76,600 ticks, **7.0 a tick (63k a game hour)**; the fight phases alone 10.4.
+80 to 90: 267,931 XP in ~37,800 ticks, 7.1 a tick. That is under the 98.3k a game hour the 342k route needs (`roadmap.md`).
+
+A monster's ticks run from its assignment to the next one, so travel, restocks and deaths are in them.
+
+| Monster | Ticks | Slayer XP | XP/tick overall | XP/tick in fights |
+|---|---:|---:|---:|---:|
+| Hellhounds | 23,838 | 207,640 | 8.7 | 10.4 |
+| Trolls (a Thrower Troll follows and holds single combat) | 7,155 | 34,450 | 4.8 | 6.6 |
+| Fire giants | 6,978 | 81,030 | 11.6 | 13.3 |
+| Cave crawlers | 6,022 | 27,280 | 4.5 | 11.5 |
+| Infernal mages | 5,756 | 45,600 | 7.9 | 14.3 |
+| Pyrefiends | 5,341 | 66,150 | 12.4 | 14.9 |
+| Blue dragons | 3,756 | 30,000 | 8.0 | 10.7 |
+| Bears | 3,359 | 14,750 | 4.4 | 4.7 |
+| Crawling hands | 2,314 | 11,840 | 5.1 | - |
+| Monkeys | 1,933 | 2,100 | 1.1 | 1.9 |
+| Dwarves | 1,097 | 6,560 | 6.0 | - |
+| Ghosts | 1,031 | 6,000 | 5.8 | - |
+| Goblins | 902 | 1,100 | 1.2 | - |
+
+Where the ticks went, 1 to 90 (these overlap the table): low-rate monsters taken ~7,300; assignment and reroll travel ~6,260; death and rebuild ~8,100; flee legs and a
+finishing loop on dead wild dogs ~4,700; restocks ~3,000.
+
 ## Ranking (ticks saved over 1 to 99, each alone, model unless marked)
 
 | # | Fix | Saves | State |

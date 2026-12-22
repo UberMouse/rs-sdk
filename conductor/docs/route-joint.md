@@ -29,7 +29,7 @@ Status: model, 2026-12-22. No bot was run for this document; the live rates in i
 | Prayer at baby blues, no prayers | 16.13 XP/tick (145k/gh), food trips included | M5, one run, 89-99 | −4.2k against 129k/gh |
 | conductor5 legs | see "Fixed block" | M5 | −5.8k (M) |
 | Crafting while running | stringing and herb cleaning are free; 9 potions with their Snape grass 435 ticks against 481 | M, three trips each | inside the yew, goutweed and potion rows |
-| Slayer | 77k/gh whole plan | M, conductor4, Slayer 71-91. Later recordings: conductor4 86.6-92.6k/gh (71-99), conductor5 63k/gh (1-84, at 100 ms, where flicked swings slip; no law runes) | unchanged |
+| Slayer | 77k/gh whole plan | M, conductor4, Slayer 71-91. Later recordings: conductor4 86.6-92.6k/gh (71-99), conductor5 63k/gh (1-90, at 100 ms, where flicked swings slip; per monster in [slayer-rate.md](slayer-rate.md)) | unchanged |
 
 Woodcutting reaches 99 before the yews (willows burned first, then maples), so the yews are chopped at the level that was measured. Chopping them earlier would be slower: the adamant roll is 12-37/256 across levels (`trees.dbrow`).
 
