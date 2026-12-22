@@ -645,11 +645,15 @@ describe('travel: spells', () => {
         .inv('Air rune', 3)
         .inv('Earth rune', 1)
         .inv('Law rune', 1);
+    // The server takes the runes on the tick it accepts the cast; while none has gone, the walk clicks again.
     const lumbridgeCast = walking((a: BotAction): Effect | undefined =>
         a.type === 'clickComponent' && a.componentId === 1167
             ? t =>
                   world(t)
                       .player({ at: { x: 3221, z: 3218 } })
+                      .inv('Air rune', 0)
+                      .inv('Earth rune', 0)
+                      .inv('Law rune', 0)
                       .build()
             : undefined,
     );
