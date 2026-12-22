@@ -50,6 +50,9 @@ you never commit, and you only touch the bot you were given.
   its code. Never `git stash`, `git checkout -- <file>`, `git restore`, or swap a file to its
   HEAD version, even briefly: for a before/after comparison, copy `git show HEAD:<file>` into
   your scratchpad and run that copy.
+- **In a fresh worktree** run `(cd server/webclient && bun install)` once before the first
+  `load.ts --client`: the lite client's packages are not shared with the main checkout. Run git
+  only inside your own worktree; a guard refuses it in the main checkout (retro #15).
 - **Kill only a pid you started.** Never `pkill -f <pattern>` or `killall`: the pattern matches
   other agents' processes (runner plans, clients), and the permission classifier denies it.
 
