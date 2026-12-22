@@ -649,7 +649,8 @@ describe('travel: spells', () => {
     const lumbridgeCast = walking((a: BotAction): Effect | undefined =>
         a.type === 'clickComponent' && a.componentId === 1167
             ? t =>
-                  world(t)
+                  world(t) // the cast takes its law rune as it is accepted
+                      .inv('Law rune', 0)
                       .player({ at: { x: 3221, z: 3218 } })
                       .inv('Air rune', 0)
                       .inv('Earth rune', 0)
