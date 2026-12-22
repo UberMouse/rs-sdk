@@ -1,9 +1,11 @@
-// The Iron Man route's errands made in passing (shantay-shopping, gnome-errands): nothing owned is fetched again, wherever a run starts.
+// The Iron Man route's errands made in passing (shantay-shopping, gnome-errands) and the preps that take from the
+// bank first (knife-prep): nothing owned is fetched again, wherever a run starts.
 import { describe, expect, test } from 'bun:test';
 import type { PlanDef, PlanView } from '../../lib/plan';
 import { routeView } from '../../lib/route';
 import { xpForLevel } from '../../lib/xp';
 import gnomeErrands from '../../plans/gnome-errands';
+import knifePrep, { treeKitHeld } from '../../plans/knife-prep';
 import shantay from '../../plans/shantay-shopping';
 import { world } from '../world';
 
@@ -70,5 +72,17 @@ describe('gnome-errands', () => {
         expect(next(gnomeErrands, after({ pack: parrot }))).toBe('vial');
         expect(next(gnomeErrands, after({ pack: { ...parrot, 'Vial of water': 1 } }))).toBe('wheat-in');
         expect(gnomeErrands.until!(after({ bank: { ...parrot, 'Vial of water': 1, Grain: 10 } }))).toBe(true);
+    });
+});
+
+describe('knife-prep', () => {
+    test('looks in the bank before the shop', () => {
+        expect(next(knifePrep, view({}))).toBe('fetch');
+        expect(next(knifePrep, view({ ran: ['fetch'] }))).toBe('shop-knife');
+    });
+    test('asks for an axe only when one is banked', () => {
+        expect(treeKitHeld(view({ pack: { Knife: 1 }, bank: { 'Steel axe': 1 } }))).toBe(false);
+        expect(treeKitHeld(view({ pack: { Knife: 1, 'Steel axe': 1 } }))).toBe(true);
+        expect(treeKitHeld(view({ pack: { Knife: 1 } }))).toBe(true);
     });
 });

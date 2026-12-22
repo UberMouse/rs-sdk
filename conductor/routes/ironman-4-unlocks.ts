@@ -7,6 +7,7 @@ import { isTeleportRune, TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { begun } from '@conductor/plans/lib/view';
 import { BUCKET_STOCK, bucketsOwned, owned, YEW_BOWS } from '@conductor/plans/lib/ironman';
 import { ewPrepDone } from '@conductor/plans/ew-prep';
+import { treeKitHeld } from '@conductor/plans/knife-prep';
 import { ironmanGlassDone } from '@conductor/plans/entrana-glass-ironman';
 import { yewsDone } from '@conductor/plans/yew-alch';
 import { axeOwned, naturesBought, lawsBought } from '@conductor/plans/yew-kit';
@@ -148,7 +149,7 @@ export default defineRoute({
                 {
                     name: 'knife-prep',
                     plan: 'knife-prep',
-                    until: v => begun(v, 'zanaris') || v.inv('Knife') >= 1,
+                    until: v => begun(v, 'zanaris') || treeKitHeld(v),
                     maxTicks: 1500,
                 },
             ],
