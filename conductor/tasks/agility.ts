@@ -67,9 +67,8 @@ const SILENT = [OBSTACLE_FAILS, WALK_TO_AREA_SILENT_TICKS, failStreakTicks(FALL_
 /** Food a course's run needs to start with unless `minFood` says otherwise: the Wilderness course hurts and has no way out but its lap. */
 const DEFAULT_MIN_FOOD = { gnome: 0, barbarian: 0, wilderness: 3 } as const;
 /**
- * Food a lap of a course with a lap start (the Wilderness) must start with, capped by `minFood`: once the bot is at the
- * door with fewer it stops there. A lap costs up to 22% of max HP an obstacle and has no way out but its end, so a lap
- * begun on the last bite can run dry in the cave.
+ * Food a lap of a closed course (the Wilderness) must start with, capped by `minFood`: at a lap's start with fewer the
+ * bot leaves the compound and stops. An obstacle costs up to 22% of HP, so a lap begun on the last bite runs dry.
  */
 const LAP_FOOD_RESERVE = 2;
 
@@ -99,7 +98,7 @@ const Params = z.object({
         .describe(
             "Food items (anything with an Eat option) the bot must carry to start; the run stops at a lap's edge once " +
                 `it is short (none left; on the Wilderness course, fewer than ${LAP_FOOD_RESERVE} or \`minFood\`, whichever ` +
-                `is lower, at the door). Default by course: ${Object.entries(DEFAULT_MIN_FOOD)
+                `is lower, at a lap's start). Default by course: ${Object.entries(DEFAULT_MIN_FOOD)
                     .map(([c, n]) => `${c} ${n}`)
                     .join(', ')}; on the Wilderness course it is at least 1.`,
         ),
@@ -152,12 +151,19 @@ function atLapStart(ctx: Ctx): boolean {
     return !!p && awayFrom(ctx, course.start) <= course.start.radius && p.worldZ <= next.near.z;
 }
 
-/** Out of food on a course that needs it, where it can stop: a closed course only at a lap start. */
+/**
+ * Out of food on a course that needs it, where it can stop: a closed course at a lap start, or with none left anywhere
+ * outside its compound (a fall on the way in).
+ */
 function outOfFood(ctx: Ctx): boolean {
     if (minFood(ctx.params) === 0) return false;
-    const closed = !!courseOf(ctx).closed;
-    if (closed && !atLapStart(ctx)) return false;
-    return foodCount(ctx.state()) < foodNeeded(ctx, closed);
+    const { closed } = courseOf(ctx);
+    const food = foodCount(ctx.state());
+    if (closed && !atLapStart(ctx)) {
+        const p = spotOf(ctx.state());
+        return food === 0 && !!p && !closed.holds(p);
+    }
+    return food < foodNeeded(ctx, !!closed);
 }
 
 /** A stop: ends the run with `outcome`, after crossing out of the course's compound when the bot is inside it. */
@@ -247,10 +253,10 @@ export default defineTask({
         'resumes mid-lap and re-routes after a fall. It does not travel. Done after `laps` laps, at `toLevel`, or at a ' +
         "lap's edge once short of food (failed instead when `laps` is not reached). On the Wilderness course the laps " +
         'stay inside the compound and a done run first crosses the ridge out, to the door ' +
-        `(${WILDERNESS.start.x},~${WILDERNESS.start.z}); a run stopped by anything else is left inside. Food running ` +
-        'out mid-lap there can still end it at the low-HP guard. The Wilderness guard is off for that course, ' +
-        'and a done run leaves the bot in the Wilderness: travel out next. A player attack is ridden ' +
-        'out: it eats and carries on, so carry nothing but food.',
+        `(${WILDERNESS.start.x},~${WILDERNESS.start.z}), or ends in the wolf field south of the ridge after a fall on ` +
+        'the way; a run stopped by anything else is left inside. With no food left there it carries on to the end of the ' +
+        'lap whatever its HP. The Wilderness guard is off for that course, and a done run leaves the bot in the ' +
+        'Wilderness: travel out next. A player attack is ridden out: it eats and carries on, so carry nothing but food.',
     rules: [
         `The bot's base Agility level must reach the course's: ${Object.entries(COURSES)
             .map(([c, k]) => `${c} ${k.agilityLevel}`)
@@ -280,6 +286,9 @@ export default defineTask({
     silent: SILENT,
     // A hit does not stop an obstacle, so a run starts under attack: the skeletons beside the Wilderness course may not let up between runs.
     startInCombat: () => true,
+    // The compound has no way out but the lap: with no food left, resting in place or failing there only feeds the
+    // attackers, and a fall takes a share of current HP.
+    keepGoingWithoutFood: params => params.course === 'wilderness',
 
     preflight(ctx) {
         const course = courseOf(ctx);
@@ -292,7 +301,7 @@ export default defineTask({
             return `not at the ${ctx.params.course} course: at (${p.x},${p.z}) level ${p.level}; this task does not travel there`;
         const food = foodCount(s);
         // Inside a compound a run short of food still has to lap to its edge and leave.
-        if (food < minFood(ctx.params) && !course.closed?.inside(p))
+        if (food < minFood(ctx.params) && !course.closed?.holds(p))
             return `the ${ctx.params.course} course needs ${minFood(ctx.params)} food (minFood), bot has ${food}`;
         return null;
     },

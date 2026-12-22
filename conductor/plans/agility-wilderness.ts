@@ -1,4 +1,5 @@
 // Edgeville bank (food only) -> travel into the Wilderness to the course door -> laps until food runs short -> travel back -> bank, repeat.
+import { WILDERNESS } from '@conductor/actions/course';
 import { definePlan, phase } from '@conductor/lib/plan';
 import agility from '@conductor/tasks/agility';
 import bank from '@conductor/tasks/bank';
@@ -7,12 +8,19 @@ import travel from '@conductor/tasks/travel';
 const FOOD = /^(salmon|trout)$/i;
 const DOOR = { x: 2998, z: 3915 };
 const EDGEVILLE = { x: 3094, z: 3492 };
-type V = { inv: (i: RegExp | string) => number; state: { player?: { worldX: number; worldZ: number } | null } };
+type V = {
+    inv: (i: RegExp | string) => number;
+    state: { player?: { worldX: number; worldZ: number; level: number } | null };
+};
 const food = (v: V) => v.inv(FOOD);
 const pos = (v: V) => v.state.player;
 const atCourse = (v: V) => {
     const p = pos(v);
     return !!p && p.worldZ >= 3880 && p.worldX >= 2985 && p.worldX <= 3012;
+};
+const inCompound = (v: V) => {
+    const p = pos(v);
+    return !!p && !!WILDERNESS.closed?.holds({ x: p.worldX, z: p.worldZ, level: p.level });
 };
 const inWild = (v: V) => {
     const p = pos(v);
@@ -26,12 +34,16 @@ export default definePlan({
         'Wilderness agility course (Agility 52+): bank food at Edgeville, travel in, laps until food is short, travel out, repeat',
     phases: [
         // consumers first: laps while at the course with food for a lap
-        phase(agility, { course: 'wilderness', minFood: 4 }, { when: v => atCourse(v) && food(v) >= 4 }),
+        phase(
+            agility,
+            { course: 'wilderness', minFood: 4 },
+            { when: v => inCompound(v) || (atCourse(v) && food(v) >= 4) },
+        ),
         // out of the Wilderness once food is short
         phase(
             travel,
-            { to: EDGEVILLE, wilderness: true, minFood: 1, tolerance: 6 },
-            { name: 'leave', when: v => inWild(v) && food(v) < 4 },
+            { to: EDGEVILLE, wilderness: true, flee: true, tolerance: 6 },
+            { name: 'leave', when: v => inWild(v) && !inCompound(v) && food(v) < 4 },
         ),
         // in: stocked up at the bank
         phase(

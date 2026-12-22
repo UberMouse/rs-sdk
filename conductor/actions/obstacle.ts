@@ -17,7 +17,7 @@ export const OBSTACLE_WAIT_TICKS = Math.ceil(16_000 / TICK_MS);
  */
 export const OBSTACLE_SETTLE_TICKS = 1;
 /** The server turning the interaction down because of where the bot stands or who else is on the obstacle. */
-export const OBSTACLE_REFUSED = /can not do that from here|can't enter .* from this side|being used/i;
+export const OBSTACLE_REFUSED = /can ?not do that from here|can't enter .* from this side|being used/i;
 /** An obstacle failed: the bot slips, falls, and is moved off the course. */
 export const OBSTACLE_FELL = /\b(slip|slipped|fall|fell|tumble)\b/i;
 

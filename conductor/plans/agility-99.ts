@@ -1,8 +1,9 @@
 // Draynor bank (stash tools/logs) -> gnome course to 52 -> Edgeville, bank swordfish/tuna -> Wilderness course to 99,
 // then walk back out to Edgeville. A bot already at 52 or more (a quest XP pick) goes straight to the Wilderness.
+import { WILDERNESS } from '@conductor/actions/course';
 import { isInWilderness } from '@conductor/lib/wilderness';
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
-import { bankAt, upTo, walk } from '@conductor/plans/lib/phases';
+import { bankAt, flee, upTo, walk } from '@conductor/plans/lib/phases';
 import { nearSpot } from '@conductor/plans/lib/view';
 import agility from '@conductor/tasks/agility';
 
@@ -22,24 +23,23 @@ const inWild = (v: PlanView) => {
 /** Inside the course's compound, or in its pit cave (whose ladder leads back into it). */
 const inCompound = (v: PlanView) => {
     const p = v.state.player;
-    if (!p || p.worldX < 2985 || p.worldX > 3012) return false;
-    return (p.worldZ >= 3931 && p.worldZ <= 3970) || (p.worldZ >= 10330 && p.worldZ <= 10370);
+    return !!p && !!WILDERNESS.closed?.holds({ x: p.worldX, z: p.worldZ, level: p.level });
 };
 /** At the course: the compound, or the door, ridge and wolf field south of it. */
 const atWild = (v: PlanView) => inCompound(v) || nearSpot(v, DOOR, 14);
 const atGnome = (v: PlanView) => nearSpot(v, GNOME, 40);
 const atEdge = (v: PlanView) => nearSpot(v, EDGEVILLE, 15);
-/** Ready for the course, short of food and outside the Wilderness: fetch some first. */
-const restock = (v: PlanView) => !low(v) && agl(v) < 99 && !inWild(v) && food(v) < 10;
+/** Ready for the course, outside the Wilderness, and short of food or not yet banked (only food goes in): bank first. */
+const restock = (v: PlanView) => !low(v) && agl(v) < 99 && !inWild(v) && (food(v) < 10 || v.runs('bank-edge') === 0);
 
 export default definePlan({
     name: 'agility-99',
     bankNeeds: [{ item: FOOD, count: 20, label: 'Swordfish or Tuna (for the Wilderness laps 52-99)' }],
     description:
         'Agility 1 -> 99: gnome course to 52, then the Wilderness course to 99, ending in Edgeville. ' +
-        'The bot carries only swordfish or tuna, nothing of value: a player who attacks in the Wilderness is ridden out ' +
-        '(eat and carry on lapping, never fight back); a death loses only that food and ends the run, and running the ' +
-        'plan again restocks and carries on.',
+        'The pack is banked down to swordfish or tuna before the walk in (worn items stay on: wear nothing of value). A ' +
+        'player who attacks in the Wilderness is ridden out: eat and carry on lapping (auto-retaliate may swing back ' +
+        'between obstacles). A death loses what is carried and ends the run; running the plan again restocks.',
     until: v => agl(v) >= 99 && !inWild(v),
     phases: [
         phase(
@@ -49,20 +49,27 @@ export default definePlan({
                 name: 'wild-laps',
                 // Inside the compound it runs whatever the food or level: the task's own stop leaves by the gate.
                 when: v => !low(v) && (inCompound(v) || (agl(v) < 99 && atWild(v) && food(v) >= 4)),
+                // A lost fight or a refused eat under attack: standing in the compound is worse than going on.
+                onFail: r => (r.code === 'losing-fight' || r.code === 'low-hp' ? 'retry' : 'fail'),
+                maxFails: 10,
             },
         ),
-        walk(
+        // A flee: it starts under attack and with no food held.
+        flee(
             'leave',
             EDGEVILLE,
             v => !low(v) && inWild(v) && !inCompound(v) && (agl(v) >= 99 || food(v) < 4),
             undefined,
-            { wilderness: true, minFood: 1, tolerance: 6 },
+            { wilderness: true, tolerance: 6 },
         ),
-        walk('enter', DOOR, v => !low(v) && agl(v) < 99 && !atWild(v) && food(v) >= 10, undefined, {
-            wilderness: true,
-            minFood: 3,
-            tolerance: 2,
-        }),
+        walk(
+            'enter',
+            DOOR,
+            // Already in the Wilderness (a restart on the way), food for the laps is enough to go on.
+            v => !low(v) && agl(v) < 99 && !atWild(v) && (inWild(v) ? food(v) >= 4 : !restock(v)),
+            undefined,
+            { wilderness: true, minFood: 3, tolerance: 2 },
+        ),
         bankAt(
             'bank-edge',
             { ...EDGEVILLE, radius: 5 },

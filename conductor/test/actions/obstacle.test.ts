@@ -90,6 +90,13 @@ describe('obstacle', () => {
         expect(driver.state().tick).toBe(2);
     });
 
+    test("the rope swings' wording of the same refusal", async () => {
+        const { result } = await run(
+            across.series(20, (w, i) => (i >= 2 ? w.tick(i).message('You cannot do that from here.') : w)),
+        );
+        expect(result.ok === false && result.reason).toBe('refused');
+    });
+
     test('a message already on screen before the send is not an answer', async () => {
         const stale = across.tick(1).message('The pipe is being used').tick(0);
         const { result } = await run(stale.series(OBSTACLE_WAIT_TICKS + 2));

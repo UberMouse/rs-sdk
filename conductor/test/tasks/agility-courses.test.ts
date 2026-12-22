@@ -689,16 +689,17 @@ describe('agility: wilderness course', () => {
         expect(r.result.reason).toBe(`out-of-food: out of food after 1 laps${LEAVE_NOTE}`);
     });
 
-    test('food gone mid-lap and HP falling: the low-HP guard fails the run (no way out of the lap)', async () => {
+    test('food gone mid-lap and HP falling: it does not rest or fail, it finishes the lap and leaves', async () => {
         const r = await simulate(agility, {
             params: { course: 'wilderness', minFood: 1 },
             timeline: at(course, { x: 2998, z: 3932, level: 0 })
                 .inv('Salmon', 1, { id: 329 })
-                .series(300, (w, i) => w.player({ hp: i < 2 ? 50 : Math.max(1, 24 - i) })),
+                .series(500, (w, i) => w.player({ hp: i < 2 ? 50 : Math.max(10, 24 - i) })),
             react: starvingAt(2288),
         });
-        expect(r.result.status).toBe('failed');
-        expect(r.result.reason).toMatch(/^interrupt:low-hp: hp \d+\/50 at \(\d+,\d+\), no food$/);
+        expect(r.result.reason).toBe(`out-of-food: out of food after 1 laps${LEAVE_NOTE}`);
+        expect(withoutWalks(r.sends)).toEqual(LAP.slice(1));
+        expect(r.result.stepRuns['interrupt:low-hp']).toBeUndefined();
     });
 
     test('low HP in the compound eats, then the obstacle is tried again', async () => {
@@ -725,21 +726,21 @@ describe('agility: wilderness course', () => {
         expect(r.result.stepRuns['interrupt:under-attack']).toBeUndefined();
     });
 
-    test('low HP in a fight with no food left fails the run', async () => {
+    test('low HP in a fight with no food left carries on over the obstacles to the gate', async () => {
         const r = await simulate(agility, {
             params: { course: 'wilderness', minFood: 1 },
             // The last food is there for the preflight (tick 0) and gone after.
             timeline: at(course, { x: 3005, z: 3951, level: 0 })
                 .inv('Salmon', 1, { id: 329 })
-                .series(60, (w, i) =>
+                .series(400, (w, i) =>
                     attackedFrom(w, i, 60, 22)
                         .inv('Salmon', i === 0 ? 1 : 0, { id: 329 })
                         .player({ hp: i >= 3 ? 20 : 50 - i }),
                 ),
-            react: wildernessReactor((_, c, n) => (n === 0 ? null : c)),
+            react: wildernessReactor(),
         });
-        expect(r.result.status).toBe('failed');
-        expect(r.result.reason).toMatch(/^interrupt:low-hp: hp 20\/50 at \(3005,3951\), no food/);
+        expect(r.result.status).toBe('done');
+        expect(withoutWalks(r.sends)).toEqual([ROPE, STONES, LOG, ROCKS, GATE]);
     });
 
     test('below 75% HP it eats between obstacles, before the next one, until it is above the line', async () => {
@@ -794,5 +795,51 @@ describe('agility: wilderness course', () => {
         });
         expect(r.result.stepRuns['interrupt:wilderness']).toBeUndefined();
         expect(r.result.status).toBe('done');
+    });
+    test('a run restarted in the pit cave with no food climbs out, laps to the edge and leaves', async () => {
+        const r = await simulate(agility, {
+            params: { course: 'wilderness', minFood: 4 },
+            timeline: at(course, { x: 3005, z: 10357, level: 0 }).inv('Salmon', 0, { id: 329 }).series(500),
+            react: wildernessReactor(),
+        });
+        expect(r.result.reason).toBe(`out-of-food: out of food after 1 laps${LEAVE_NOTE}`);
+        expect(withoutWalks(r.sends)[0]).toBe(CAVE_LADDER);
+        expect(withoutWalks(r.sends).slice(-2)).toEqual([ROCKS, GATE]);
+    });
+
+    test('a ridge fall into the wolf field with no food left ends there, without going in', async () => {
+        let gone = false;
+        const inner = wildernessReactor((_, c) => ({ ...c, to: { x: 3001, z: 3923, level: 0 }, xp: 0 }));
+        const r = await simulate(agility, {
+            params: { course: 'wilderness' },
+            timeline: at(course, ENTRANCE).series(100),
+            react: (a, st) => {
+                const e = inner(a, st);
+                if (a.type === 'interactLoc') gone = true;
+                if (!e) return e;
+                return s => {
+                    const w = world(e(s));
+                    return (gone ? w.inv('Salmon', 0, { id: 329 }) : w).build();
+                };
+            },
+        });
+        expect(withoutWalks(r.sends)).toEqual([DOOR]);
+        expect(r.result.reason).toBe(`out-of-food: out of food after 0 laps${LEAVE_NOTE}`);
+    });
+
+    test('a run starts with an attacker already on the bot', async () => {
+        const r = await simulate(agility, {
+            params: { course: 'wilderness', laps: 1 },
+            timeline: at(course, { x: 3005, z: 3951, level: 0 }).series(400, (w, i) =>
+                attackedFrom(w, i + 6, 6, 22, { name: 'Skeleton' } as NpcOptions),
+            ),
+            react: wildernessReactor(),
+        });
+        expect(r.result.reason).toBe(`stop-laps: 1 laps${LEAVE_NOTE}`);
+    });
+
+    test('on the rocks approach, west of the pipe, the rocks are next: not the pipe', async () => {
+        expect(await firstFrom({ x: 2995, z: 3937, level: 0 })).toBe(ROCKS);
+        expect(await firstFrom({ x: 2995, z: 3933, level: 0 })).toBe(PIPE);
     });
 });

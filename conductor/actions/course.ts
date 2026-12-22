@@ -71,6 +71,8 @@ export interface Obstacle {
 /** A course whose laps stay inside a closed compound, apart from the way in: a run leaves by `exit` before it ends. */
 export interface Compound {
     inside: (p: Spot) => boolean;
+    /** `inside`, or the pit under it, whose only way out leads back inside. */
+    holds: (p: Spot) => boolean;
     exit: Obstacle;
 }
 
@@ -303,6 +305,9 @@ const WILD_PIT_LADDER: Connector = {
 const WILD_COMPOUND_MIN_Z = 3931;
 /** The compound's ground. */
 const inCompound = (p: Spot) => p.level === 0 && p.z >= WILD_COMPOUND_MIN_Z && p.z < UNDERGROUND_Z;
+/** The compound's box, and the skeleton cave under it (m46_161). */
+const inCompoundOrPit = (p: Spot) =>
+    p.x >= 2985 && p.x <= 3012 && ((inCompound(p) && p.z <= 3970) || (p.z >= 10330 && p.z <= 10370));
 /** The rocks' first row (the lap's end, back towards the gate). */
 const WILD_ROCKS_Z = 3936;
 /** The pipe's row: it is crossed from here south; the rope swing's side starts north of it. */
@@ -353,7 +358,8 @@ export const WILDERNESS: Course = {
             name: /^obstacle pipe$/i,
             option: /^squeeze-through$/i,
             near: { x: 3004, z: 3938, radius: 2 },
-            from: p => inCompound(p) && p.z <= WILD_PIPE_Z,
+            // West of the pipe the rows from the rocks' up are the rocks' own approach.
+            from: p => inCompound(p) && p.z <= WILD_PIPE_Z && (p.x >= 2997 || p.z < WILD_ROCKS_Z),
             lapStart: true,
         },
         {
@@ -394,6 +400,7 @@ export const WILDERNESS: Course = {
     ],
     closed: {
         inside: inCompound,
+        holds: inCompoundOrPit,
         exit: {
             label: 'gate',
             name: /^gate$/i,

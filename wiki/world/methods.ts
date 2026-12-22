@@ -484,7 +484,7 @@ export const METHODS: MethodDef[] = [
                 from: 'stats.ts conductor2w4 --methods (the run 2026-10-16T09-05-07-248Z, from the course)',
             },
         ],
-        notes: "Each run is the plan's whole run, ended by SIGTERM before a bank trip. The plan crosses the ridge gates each lap (150 XP tenths each way); the floor's lap leaves them out (no obstacle of the lap), so the plan runs well under it. Skeleton hits on the course are not modelled.",
+        notes: "Each run is the plan's whole run, ended by SIGTERM before a bank trip. Those runs crossed the ridge gates each lap (150 XP tenths each way), so they understate the laps as run now: the task crosses in and out once a trip, and the floor's lap leaves the ridge out. Skeleton hits on the course are not modelled.",
     },
     {
         id: 'agility-gnome-course',

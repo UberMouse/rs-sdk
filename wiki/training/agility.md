@@ -20,7 +20,7 @@ Min is the level the whole method needs, every skill of it at that level togethe
   - **Requires**: Reach: Alfred Grimhand's Barcrawl done (%barcrawl = ^barcrawl_complete, areas/area_barbarian_outpost/scripts/outpost_gate.rs2:2) + 35 Agility. Levels: Agility 35. Tools: none. Food: Salmon.
   - **Sink**: bank at [Ardougne North bank (East Ardougne)](../places/ardougne-north-bank.md) `bank:ardougne-north-bank:0`; legs 140 + 139 run ticks.
   - **Supplies/hr** at 99: none.
-- `agility-wilderness-course`: Laps of the Wilderness Agility Course, food from Edgeville. Plans: agility-wilderness. Each run is the plan's whole run, ended by SIGTERM before a bank trip. The plan crosses the ridge gates each lap (150 XP tenths each way); the floor's lap leaves them out (no obstacle of the lap), so the plan runs well under it. Skeleton hits on the course are not modelled.
+- `agility-wilderness-course`: Laps of the Wilderness Agility Course, food from Edgeville. Plans: agility-wilderness. Each run is the plan's whole run, ended by SIGTERM before a bank trip. Those runs crossed the ridge gates each lap (150 XP tenths each way), so they understate the laps as run now: the task crosses in and out once a trip, and the floor's lap leaves the ridge out. Skeleton hits on the course are not modelled.
   - **Requires**: Reach: 52 Agility. Levels: Agility 52. Tools: none. Food: Salmon.
   - **Sink**: bank at [Edgeville bank (Edgeville)](../places/edgeville-bank.md) `bank:edgeville-bank:0`; legs 261 + 261 run ticks.
   - **Supplies/hr** at 99: 15.4 Salmon; 769 gp.

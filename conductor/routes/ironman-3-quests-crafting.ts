@@ -1,5 +1,6 @@
 // Fresh Iron Man, part 3 (speedrun-route.md legs 11-19): Agility 99, the quest sweep and Crafting 80. A maxTicks is only
 // a safety stop: at least twice the leg's estimate (speedrun-route.md) and above what fresh accounts have measured.
+import { WILDERNESS } from '@conductor/actions/course';
 import { defineRoute } from '@conductor/lib/route';
 import { isInWilderness } from '@conductor/lib/wilderness';
 import { begun, onKaramja } from '@conductor/plans/lib/view';
@@ -9,16 +10,23 @@ import travel from '@conductor/tasks/travel';
 export default defineRoute({
     name: 'ironman-3-quests-crafting',
     legs: [
-        { name: 'agility-99', plan: 'agility-99', until: v => v.level('Agility') >= 99, maxTicks: 22_000 }, // est 10,740, measured 11,042
+        // est 10,740, measured 7,961. Not done while inside the course's compound, where only the plan knows the way out.
+        {
+            name: 'agility-99',
+            plan: 'agility-99',
+            until: v => v.level('Agility') >= 99 && !WILDERNESS.closed?.holds({ x: v.x, z: v.z, level: v.floor }),
+            maxTicks: 22_000,
+        },
         {
             name: 'rune-mysteries',
             plan: 'rune-mysteries',
-            // agility-99 ends inside the Wilderness, where rune-mysteries' walk is interrupted
+            // agility-99 ends in Edgeville; a run cut short at 99 can leave the bot in the Wilderness, where
+            // rune-mysteries' walk is interrupted
             prep: [
                 {
                     name: 'leave-wilderness',
                     task: travel,
-                    params: { to: { x: 3094, z: 3492 }, wilderness: true, tolerance: 4, minFood: 1 },
+                    params: { to: { x: 3094, z: 3492 }, wilderness: true, tolerance: 4, flee: true },
                     until: v => !isInWilderness(v.floor, v.x, v.z),
                     maxTicks: 1_500,
                 },
