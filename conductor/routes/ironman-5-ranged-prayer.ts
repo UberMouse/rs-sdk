@@ -4,6 +4,7 @@
 import { DRAGON_WEAPON, takeDragonWeapon } from '@conductor/lib/melee-weapon';
 import type { PlanView } from '@conductor/lib/plan';
 import { defineRoute } from '@conductor/lib/route';
+import { inZanaris } from '@conductor/lib/slayer/rules';
 import { BUCKET_STOCK, bucketsOwned, owned } from '@conductor/plans/lib/ironman';
 import { ghastArrowsOwned } from '@conductor/plans/ghast-arrows';
 import { ironmanGlassDone } from '@conductor/plans/entrana-glass-ironman';
@@ -15,6 +16,8 @@ import items from '@conductor/tasks/items';
 import travel from '@conductor/tasks/travel';
 
 const onEntrana = (v: PlanView) => inEntranaBounds(v.x, v.z);
+/** The foot of the ladder up to the Lumbridge Swamp. */
+const ZANARIS_LADDER = { x: 3222, z: 9586, level: 0 };
 const bankOf = (v: PlanView, item: string) => v.bank(item) ?? 0;
 
 /** The sickle mould's 10 and room to spare, which the kit may be short of. */
@@ -32,6 +35,14 @@ export default defineRoute({
             name: 'ranged-prep',
             plan: 'ranged-prep',
             prep: [
+                // Jakut's side of the Sturdy door: a walk to another floor sees no way through it, one to the ladder opens it
+                {
+                    name: 'to-ladder',
+                    task: travel,
+                    params: { to: ZANARIS_LADDER, tolerance: 3 },
+                    until: v => !inZanaris(v) || v.within({ ...ZANARIS_LADDER, radius: 5 }),
+                    maxTicks: 500,
+                },
                 {
                     name: 'leave-zanaris',
                     task: travel,

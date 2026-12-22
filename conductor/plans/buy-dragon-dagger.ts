@@ -3,18 +3,17 @@
 // there is on the near side of the door. Elsewhere (a death, a restart) it banks where it is and brings the staff.
 // Ranged-prep's bow and arrows come along, so that it goes to the chickens from here.
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
-import { ZANARIS_AREA } from '@conductor/lib/connectors';
+import { inZanaris } from '@conductor/lib/slayer/rules';
 import { MELEE_WEAPON } from '@conductor/plans/lib/ironman';
 import { STARTER_ARROWS, STARTER_BOW } from '@conductor/plans/ranged-prep';
 import bank from '@conductor/tasks/bank';
 import { at, buy, locOp, tile, upTo, walk, wear } from '@conductor/plans/lib/phases';
-import { box, px, wears } from '@conductor/plans/lib/view';
+import { px, wears } from '@conductor/plans/lib/view';
 
 const wornStaff = (v: PlanView) => wears(v, /^dramen staff$/i);
 const { name: DAGGER, price: PRICE } = MELEE_WEAPON;
 /** Where the door man leaves a bot that has paid. */
 const DOOR = tile(3238, 9558);
-const inZanaris = (v: PlanView) => box(v, ZANARIS_AREA.minX, ZANARIS_AREA.maxX, ZANARIS_AREA.minZ, ZANARIS_AREA.maxZ);
 /** Behind the Sturdy door, which has no way to the bank but out: the Diamond is paid. */
 const pastDoor = (v: PlanView) => inZanaris(v) && px(v) >= DOOR.x;
 const ZANARIS_BANK = { x: 3153, z: 9578, radius: 4 };

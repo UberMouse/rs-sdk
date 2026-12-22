@@ -136,9 +136,13 @@ test('Zanaris is entered once: the bow and the bar before Lost City, the dagger 
         'ranged-prep',
         'ghast-arrows',
     ]);
-    const [leave] = legNamed('ranged-prep').prep!;
+    const [ladder, leave] = legNamed('ranged-prep').prep!;
     const inZanaris = at(afterPart5(), 'Ranged', 1).player({ at: { x: 3222, z: 9588 } });
     expect(leave!.until(view(inZanaris))).toBe(false);
+    // the dagger is bought behind the Sturdy door, which only a walk inside Zanaris opens
+    expect(ladder!.until(view(inZanaris.player({ at: { x: 3251, z: 9570 } })))).toBe(false);
+    expect(ladder!.until(view(inZanaris))).toBe(true);
+    expect(ladder!.until(standing(3202, 3173))).toBe(true);
     expect(leave!.until(standing(3202, 3173))).toBe(true);
 });
 
