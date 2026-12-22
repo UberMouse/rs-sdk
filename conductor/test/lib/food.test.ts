@@ -63,5 +63,7 @@ describe('food list', () => {
         expect(fishForHp(view({ Swordfish: 3, Tuna: 30 }), 84, 10)).toBe(8);
         expect(fishForHp(view({ Tuna: 30 }, { Swordfish: 2 }), 84, 10)).toBe(8);
         expect(fishForHp(view(undefined), 84, 10)).toBe(9);
+        // what is short counts at the smallest heal (Trout's 7), not at the kebab that closes the list
+        expect(fishForHp(view(undefined), 84)).toBe(12);
     });
 });

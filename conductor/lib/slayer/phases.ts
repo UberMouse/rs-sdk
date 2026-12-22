@@ -57,7 +57,6 @@ import {
     FINISH_FOOD_FLOOR,
     finished,
     FOOD,
-    foodN,
     GEM_COINS_PHASE,
     GEAR_MAX_FAILS,
     GEM_ITEM,
@@ -192,7 +191,7 @@ function keyPhases(r: SlayerRules): Phase[] {
             }),
             {
                 name: 'key-jailer',
-                when: v => r.keyDue(v) && jail(v) === 0 && foodN(v) >= 4,
+                when: v => r.keyDue(v) && jail(v) === 0 && r.foodN(v) >= 4,
                 until: v => jail(v) > 0,
                 onFail: 'continue',
                 maxFails: 4,
@@ -418,7 +417,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                     );
                 },
                 // Ends at the last fish: the flee phase (at most that many fish, still hit) takes over, then the restock.
-                until: v => !inCombat(v) || foodN(v) <= FINISH_FOOD_FLOOR,
+                until: v => !inCombat(v) || r.foodN(v) <= FINISH_FOOD_FLOOR,
                 counts: (res, v) => [r.finishKey(v), ...r.fightCounts(res, v)],
                 onFail: 'retry',
                 // Failures add up over the whole run (only a done finish clears them), and `finishKey` already bounds it to one
@@ -716,7 +715,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                     r.recovering(v) &&
                     !inCombat(v) &&
                     // With fish in the pack: with none and no bank here, resting in the open is for the aggressors to find.
-                    foodN(v) > 0 &&
+                    r.foodN(v) > 0 &&
                     v.count('rested') < v.count('lost') &&
                     v.hp.current < REST_HP_SHARE * v.hp.max,
                 // An aggressor arriving ends the rest (the single-shot bound stays: `rested`).
@@ -801,7 +800,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
         // up to 100 ticks for it to end (engine.ts settle), unprotected, for a drink that is worth a few. That kill's drop may be left: one in ~10.
         until: (v: PlanView) =>
             finished(v) ||
-            foodN(v) < r.minFood(spotNow(v), v) ||
+            r.fightSpent(spotNow(v), v) ||
             (!isAttacked(v.state) && !ownFight(v.state) && dosesNow(v).length > 0) ||
             // Poisoned with a cure held: between two kills, though another attacker is already on the bot.
             // After a failed drink this fight runs on until it ends for another reason, and the drink is tried again then: ending
@@ -888,7 +887,11 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             phase(
                 slayerMaster,
                 // A task skipped for its slow rate says so in the run's log (`[slayer-skip]`, lib/slayer/yield.ts).
-                v => ({ master: 'Turael' as const, reroll: true, note: r.skipNoteOf(v) ?? r.coinNoteOf(v) }),
+                v => ({
+                    master: 'Turael' as const,
+                    reroll: true,
+                    note: r.skipNoteOf(v) ?? r.coinNoteOf(v) ?? r.kebabNoteOf(v),
+                }),
                 {
                     name: 'reroll',
                     when: r.rerollDue,

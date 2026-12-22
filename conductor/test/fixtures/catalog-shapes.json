@@ -1357,6 +1357,9 @@
                         "items": {
                             "type": "string"
                         }
+                    },
+                    "spells": {
+                        "type": "boolean"
                     }
                 },
                 "required": ["x", "z"]

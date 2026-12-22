@@ -94,11 +94,8 @@ export const SLAYER_BANK_NEEDS: PlanNeed[] = [
  * shortage ends the plan at the bank, not in the field.
  */
 export const MIN_TRIP_FISH = 10;
-export const foodN = (v: PlanView) => FOOD.reduce((n, f) => n + v.inv(f), 0);
 /** The bank has food for a restock: not known to be empty (undefined until the bank was seen open). */
 export const bankHasFood = (v: PlanView) => FOOD.reduce((n, f) => n + (v.bank(f) ?? 1), 0) > 0;
-/** Fish of any kind the bank is known to hold (0 until the bank was seen open: a top-up needs it seen, a restock does not). */
-const bankFood = (v: PlanView) => FOOD.reduce((n, f) => n + (v.bank(f) ?? 0), 0);
 
 /** The combat flag is up only for a hit long past: nothing beside the bot attacks and no hit lately. */
 const flagOutlasted = (s: PlanView['state']) =>
@@ -131,8 +128,19 @@ const TOPUP_MIN_SHORT = 4;
  * The fish to set out with, at most `reach` (what the pack takes): a flicked fight enough for the `hp` its kills left eat,
  * in the fish held and banked, never under the spot's `floor`; an unflicked one all the pack takes.
  */
-export const fishToSetOut = (v: PlanView, hp: number, floor: number, reach: number, flicked: boolean) =>
-    flicked ? Math.max(floor, Math.min(reach, fishForHp(v, hp))) : reach;
+export const fishToSetOut = (
+    v: PlanView,
+    hp: number,
+    floor: number,
+    reach: number,
+    flicked: boolean,
+    onlyFish = false,
+) => {
+    if (!flicked) return reach;
+    // `fishForHp` counts every food in the pack as staying: kebabs are not fish.
+    const want = onlyFish ? fishForHp(v, hp, 1) - v.inv(KEBAB) : fishForHp(v, hp);
+    return Math.max(floor, Math.min(reach, want));
+};
 /** Fish a flicked fight at a spot with no way out to guard leaves with at least (the protection stops the hits of its kind, not a stray other style). */
 const FLICK_MIN_FOOD = 4;
 /** Hill giants hunt players below combat 56 (learnings/hazards.md): more fish then. */
@@ -477,17 +485,25 @@ const minFood = (s: SlayerSpot, v: PlanView) => {
     return s.food.min;
 };
 /**
- * A kebab's bite can heal nothing, so kebabs cannot be the only food for a monster whose hardest hit is over a fifth of
- * the account's Hitpoints level, or at a `sureFood` spot: there the fish in the pack and the bank must number the spot's
- * `food.min` (a bank never seen counts as enough). A stock with no kebab is left to the food checks. A Turael kind is
- * exempt: it cannot be rerolled, so refusing its spot would strand the plan.
+ * A kebab's bite can heal nothing, so at some spots only sure food (the fish) may carry the fight: a monster whose hardest
+ * hit is over a fifth of the account's Hitpoints level, or a `sureFood` spot. A Turael kind is exempt: it cannot be
+ * rerolled, so refusing its spot would strand the plan.
  */
-const kebabsEnough = (s: SlayerSpot, v: PlanView) => {
-    if (TURAEL_KINDS.includes(s.key)) return true;
-    if (!s.sureFood && (npcMaxHit(s.target) ?? 0) <= v.level('Hitpoints') / 5) return true;
-    if (v.inv(KEBAB) + (v.bank(KEBAB) ?? 0) === 0) return true;
-    return FISH.reduce((n, f) => n + v.inv(f) + (v.bank(f) ?? Infinity), 0) >= s.food.min;
-};
+const sureOnly = (s: SlayerSpot, v: PlanView) =>
+    !TURAEL_KINDS.includes(s.key) && (s.sureFood === true || (npcMaxHit(s.target) ?? 0) > v.level('Hitpoints') / 5);
+/** The fish such a spot wants in the pack and the bank before kebabs may make up a trip's food. */
+const tripFloor = (s: SlayerSpot, v: PlanView) => Math.max(MIN_TRIP_FISH, minFood(s, v));
+const kebabsOwned = (v: PlanView) => v.inv(KEBAB) + (v.bank(KEBAB) ?? 0) > 0;
+/** A bank never seen open counts as enough. */
+const enoughFish = (s: SlayerSpot, v: PlanView) =>
+    FISH.reduce((n, f) => n + v.inv(f) + (v.bank(f) ?? Infinity), 0) >= tripFloor(s, v);
+/** Kebabs do not keep the bot from fighting the spot. A stock with none is left to the food checks. */
+const kebabsEnough = (s: SlayerSpot, v: PlanView) => !sureOnly(s, v) || !kebabsOwned(v) || enoughFish(s, v);
+/**
+ * Only the fish count as food for the spot's trip. With too few of them the task is rerolled instead, and every food
+ * counts for that walk, or a restock would loop.
+ */
+const fishOnly = (s: SlayerSpot, v: PlanView) => sureOnly(s, v) && kebabsOwned(v) && enoughFish(s, v);
 /** Underground tiles are 6400 north of the surface above them (the dungeons' z 9400-9999). */
 const surfaceZ = (z: number) => (z >= 6400 ? z - 6400 : z);
 /**
@@ -525,6 +541,17 @@ export const bestSpot = (spots: readonly SlayerSpot[], v: PlanView): SlayerSpot 
 /** The rules of one plan's spec. */
 export function slayerRules(spec: SlayerPlanSpec) {
     const spotOf = (v: PlanView): SlayerSpot | undefined => bestSpot(spec.spots, v);
+    /** The kinds that count as food for the current task's trip (`fishOnly`). */
+    const foodKinds = (v: PlanView): readonly string[] => {
+        const s = spotOf(v);
+        return s && fishOnly(s, v) ? FISH : FOOD;
+    };
+    /** The food in the pack that counts. */
+    const foodN = (v: PlanView) => foodKinds(v).reduce((n, f) => n + v.inv(f), 0);
+    /** The food the bank is known to hold (0 until it was seen open: a top-up needs it seen, a restock does not). */
+    const bankFood = (v: PlanView) => foodKinds(v).reduce((n, f) => n + (v.bank(f) ?? 0), 0);
+    /** A fight is left: the food is under the spot's minimum, or the fish are too few and only kebabs make it up. */
+    const fightSpent = (s: SlayerSpot, v: PlanView) => foodN(v) < minFood(s, v) || !kebabsEnough(s, v);
     const ladders = [
         ...new Map(spec.spots.flatMap(s => (s.ladder ? [[s.ladder.name, s.ladder] as const] : []))).values(),
     ];
@@ -701,6 +728,12 @@ export function slayerRules(spec: SlayerPlanSpec) {
         const unbought = acquireFailed(v) ? (s.gear ?? []).find(g => !gearHeld(g, v)) : undefined;
         return unbought && `rerolled ${s.key}: could not buy the ${unbought.item}`;
     };
+    /** The log line of a reroll made for want of fish at a spot kebabs are not food enough for (`kebabsEnough`). */
+    const kebabNoteOf = (v: PlanView): string | undefined => {
+        const s = spotOf(v);
+        if (!s || !rerollable(v) || parked(s, v) || lossParked(s, v) || kebabsEnough(s, v)) return undefined;
+        return `rerolled ${s.key}: kebabs only, under ${tripFloor(s, v)} fish for a monster they are not food enough for`;
+    };
     /** Whether the bot can fight the spot now: its levels, and the item, gear or quest its way needs. */
     const ready = (s: SlayerSpot, v: PlanView) =>
         v.combatLevel >= s.minCombat &&
@@ -835,9 +868,12 @@ export function slayerRules(spec: SlayerPlanSpec) {
         return Math.max(...spec.spots.filter(s => s.bank === id).map(s => s.food.take), MIN_TRIP_FISH, masterBank);
     };
     /** The pack and the bank together hold too few fish to go out on; a bank never seen open counts as enough. */
-    const fishShort = (v: PlanView) =>
-        foodN(v) + FOOD.reduce((n, f) => n + (v.bank(f) ?? Infinity), 0) <
-        Math.max(MIN_TRIP_FISH, spotOf(v)?.food.min ?? 0);
+    const fishShort = (v: PlanView) => {
+        const s = spotOf(v);
+        // Where only the fish count they are over the trip's floor, which can be under the spot's `min` (a flicked fight).
+        const floor = s && fishOnly(s, v) ? tripFloor(s, v) : Math.max(MIN_TRIP_FISH, s?.food.min ?? 0);
+        return foodKinds(v).reduce((n, f) => n + v.inv(f) + (v.bank(f) ?? Infinity), 0) < floor;
+    };
     /** At the bank a restock goes to (or just restocked): where a fish shortage is told. */
     const atRestockBank = (v: PlanView) => {
         const area = bankArea(bankNow(v));
@@ -858,12 +894,18 @@ export function slayerRules(spec: SlayerPlanSpec) {
         // On an island reached by ship the bank is across the sea: the trip comes when the fish run low.
         if (s.isle && onIsle(s.isle, v)) return false;
         const n = foodN(v);
-        const reach = Math.min(s.food.take, foodTake(v, bankNow(v)), INVENTORY_SLOTS - (v.state.inventory.length - n));
+        // Every food in the pack gives up its slot: a restock banks it all first.
+        const packed = FOOD.reduce((sum, f) => sum + v.inv(f), 0);
+        const reach = Math.min(
+            s.food.take,
+            foodTake(v, bankNow(v)),
+            INVENTORY_SLOTS - (v.state.inventory.length - packed),
+        );
         const flicked = flickReady(s.attack, v);
         // A flicked fight is topped up for as it is set out for: not from the far side of its walk-in, nor out of Paterdomus.
         if (flicked && ((s.via !== undefined && !s.via.pending(v)) || inPaterdomusDungeon(v))) return false;
         const hp = (HP_PER_KILL[s.key] ?? 0) * v.slayer!.left;
-        const want = fishToSetOut(v, hp, minFood(s, v), reach, flicked);
+        const want = fishToSetOut(v, hp, minFood(s, v), reach, flicked, fishOnly(s, v));
         const short = flicked ? TOPUP_MIN_SHORT : 1;
         if (n < minFood(s, v) || want - n < short || bankFood(v) === 0) return false;
         if (s.quest !== undefined) return !inMorytania(v);
@@ -1091,6 +1133,9 @@ export function slayerRules(spec: SlayerPlanSpec) {
         rerollKey,
         skipNoteOf,
         coinNoteOf,
+        kebabNoteOf,
+        foodN,
+        fightSpent,
         entriesKey,
         buyFailedKey,
         unreachable,

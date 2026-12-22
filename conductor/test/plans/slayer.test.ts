@@ -425,6 +425,54 @@ describe('kebabs as the only food', () => {
     });
 });
 
+/** At 70 Hitpoints a black demon's 16 is over a fifth: the spot fights on 10 fish. */
+const kebabStockView = (lobsters: number, kebabs: number, banked: number, hp = 70, o: Opts = {}) =>
+    kebabDemons(hp, banked, {
+        pack: [...(lobsters ? [['Lobster', lobsters] as [string, number]] : []), ['Kebab', kebabs]],
+        ...o,
+    });
+const atDemons = { at: [2861, 9775] as [number, number] };
+const demonFightSpent = (v: PlanView) => phaseOf(chaeldar, 'fight-sparse').until!(v);
+const kebabRerollNote = 'rerolled black demons: kebabs only, under 10 fish for a monster they are not food enough for';
+
+describe('kebabs at a spot they are not food enough for: the food count', () => {
+    test('a pack of kebabs with fish banked restocks before it fights', () => {
+        expect(chosen(chaeldar, kebabStockView(0, 20, 40))).toBe('restock');
+        expect(chosen(chaeldar, kebabStockView(0, 20, 40, 70, atDemons))).toBe('restock');
+        expect(chosen(chaeldar, kebabStockView(10, 10, 40, 70, atDemons))).toBe('fight-sparse');
+    });
+
+    test('the fight is left once the pack fish fall under the minimum, kebabs held or not', () => {
+        expect(demonFightSpent(kebabStockView(10, 15, 40, 70, atDemons))).toBe(false);
+        expect(demonFightSpent(kebabStockView(9, 15, 40, 70, atDemons))).toBe(true);
+        // and once pack and bank together are too few
+        expect(demonFightSpent(kebabStockView(9, 15, 0, 70, atDemons))).toBe(true);
+    });
+
+    test('with too few fish anywhere the task is rerolled, saying why, on whatever food there is', () => {
+        for (const v of [kebabStockView(0, 20, 0), kebabStockView(9, 5, 0)]) {
+            expect(chosen(chaeldar, v)).toBe('reroll');
+            expect(paramsOf(chaeldar, v).note).toBe(kebabRerollNote);
+        }
+        // kebabs still in the bank: one restock for the walk, then the reroll
+        const empty = kebabDemons(70, 0, { pack: [] });
+        expect(chosen(chaeldar, empty)).toBe('restock');
+        expect(chosen(chaeldar, kebabStockView(0, 20, 0, 70, { last: { phase: 'restock', status: 'done' } }))).toBe(
+            'reroll',
+        );
+    });
+
+    test('where kebabs are food enough, and with fish alone, the count is as before', () => {
+        expect(demonFightSpent(kebabStockView(0, 15, 0, 99, atDemons))).toBe(false);
+        expect(chosen(chaeldar, kebabStockView(0, 20, 0, 99, atDemons))).toBe('fight-sparse');
+        const fishOnly = (n: number) =>
+            kebabDemons(70, 0, { ...atDemons, pack: [['Lobster', n]], bankItems: undefined });
+        expect(demonFightSpent(fishOnly(10))).toBe(false);
+        expect(demonFightSpent(fishOnly(9))).toBe(true);
+        expect(chosen(chaeldar, fishOnly(10))).toBe('fight-sparse');
+    });
+});
+
 describe('after a lost fight', () => {
     const lost = { counts: { lost: 1, 'lost:goblins': 1 } };
 

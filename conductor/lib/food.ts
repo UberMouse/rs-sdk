@@ -104,5 +104,5 @@ export function fishForHp(v: PlanView, want: number, minHeal = 0): number {
             got += foodHeal(f);
             count++;
         }
-    return got >= want ? count : count + Math.ceil((want - got) / foodHeal(kinds.at(-1)!));
+    return got >= want ? count : count + Math.ceil((want - got) / Math.min(...kinds.map(foodHeal)));
 }
