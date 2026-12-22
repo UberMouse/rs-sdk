@@ -1761,8 +1761,8 @@ describe("Death Plateau: the trolls keep out of the Thrower Trolls' range", () =
         for (const o of [{ fish: 9 }, { task: null }]) {
             expect(chosen(chaeldar, besideTroll(true, o))).toBe('flee');
             expect(paramsOf(chaeldar, besideTroll(true, o))).toMatchObject({ flee: true });
-            // No finish fight for a bystander: the flag is waited out, then the walk.
-            expect(chosen(chaeldar, besideTroll(false, o))).toBe('settle');
+            // No finish fight for a bystander, and the flag of the last fight is no fight: fed, then the walk.
+            expect(chosen(chaeldar, besideTroll(false, o))).toBe('eat-up');
         }
         expect(chosen(chaeldar, besideTroll(true, {}))).toBe('fight-sparse');
     });

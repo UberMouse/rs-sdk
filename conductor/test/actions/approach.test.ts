@@ -6,6 +6,7 @@ import { collisionPaths } from '../../actions/paths';
 import { readRecording, StateDecoder } from '../../core/drivers/recording';
 import { defineTask } from '../../lib/task';
 import combat from '../../tasks/combat';
+import { ATTACK_BY_OP_WITHIN } from '../../tasks/combat/params';
 import interact from '../../tasks/interact';
 import talk from '../../tasks/talk';
 import { z } from 'zod/v4';
@@ -432,15 +433,16 @@ describe('approach in a fight', () => {
         expect(r.sends[0]).toBe('Open Door');
     });
 
-    /** A monster 6 tiles off that the client loses its route to as the bot walks up, with a door there or not. */
+    /** A monster too far off to click at once, that the client loses its route to as the bot walks up, with a door there or not. */
+    const FAR = ATTACK_BY_OP_WITHIN + 2;
     const lost = async (withShutDoor: boolean) => {
         const open = base
             .equipment({ name: 'Bronze sword' })
-            .npc('Chicken', X + 6, Z, { options: ['Attack'], reachable: true });
-        const shown = withShutDoor ? open.loc('Door', X + 5, Z, DOOR_OPTIONS) : open;
-        const beside = base.player({ at: { x: X + 4, z: Z } }).build().player!;
+            .npc('Chicken', X + FAR, Z, { options: ['Attack'], reachable: true });
+        const shown = withShutDoor ? open.loc('Door', X + FAR - 1, Z, DOOR_OPTIONS) : open;
+        const beside = base.player({ at: { x: X + FAR - 2, z: Z } }).build().player!;
         return simulate(combat, {
-            params,
+            params: { ...params, area: { ...params.area, radius: 20 } },
             timeline: shown.series(200),
             react: action =>
                 action.type === 'walkTo'
@@ -452,7 +454,7 @@ describe('approach in a fight', () => {
                     reachedDestination: true,
                     waypoints: [{ ...to, level: from.level }],
                 }),
-                [door(X + 5, Z)],
+                [door(X + FAR - 1, Z)],
             ),
             walkWorld: noCrossings(),
         });
