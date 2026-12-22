@@ -12,7 +12,7 @@ Status: design, 2026-12-22. Nothing here was run for this document. Units: **tic
 |---|---|---|
 | **M**: measured methods, today's route order | **491k** | 1.44x the record before any overhead. Matches speedrun-route's 507k and the method review's 440-455k after its levers. |
 | **T**: M plus the ranked changes in section 3 at the rates I consider reachable | **387k** | 1.13x the record clean. At conductor5's real overhead (about 11% outside the imp stall: Part II clock 154.3k vs 114.2k clean) it is about 431k. |
-| **R**: the 342k route | **332.8k** | Leaves 9.2k ticks (2.8%) for every failure, idle gap and relaunch together. Each R rate is unmeasured. |
+| **R**: the 342k route | **333.8k** | Leaves 8.2k ticks (2.4%) for every failure, idle gap and relaunch together. Each R rate is unmeasured. |
 
 **342k cannot be beaten with what we have plus the cheap changes.** It needs all of these together:
 - Slayer at 125k/gh. Measured is 77k/gh whole-plan, at `roadmap.md:15`.
@@ -52,7 +52,7 @@ Basis key: **M5** = measured on conductor5 (journal line). **M4** = measured on 
 | 14 | murder-mystery | Crafting +35k | 1,093 | 1,093 | 1,093 | M5 :415 + :424, failures removed |
 | 15 | crafting80 | Crafting 80 | 6,322 | 6,322 | 6,322 | M5 :433 |
 | 16 | to-falador + waterfall-armour + waterfall-quest | Att/Str +344k/+361k | 4,589 | 4,589 | 4,589 | M5 :439-449 |
-| 17 | fm-wc-99 | Woodcutting 99, Firemaking 99 | 11,948 | 10,000 | 10,000 | M5 :459; conductor4 about 9.9k (`roadmap.md:12`) |
+| 17 | fm-wc-99 | Woodcutting 99, Firemaking 99 | 11,948 | 11,700 | 11,000 | M5 :459; three runs took 11,383, 11,994 and 11,723 (the 10,000 here before had no breakdown). R: several drops a tick, lighting through the level-up box, one 25-log fire line, the banked axe |
 | 18 | ks-prep + knights-sword | Smithing 82 | 3,553 | 3,553 | 3,553 | M5 :464-465 |
 | 19 | ew-prep + elemental-workshop | Crafting/Smithing +125k each | 1,217 | 1,217 | 1,217 | M5 :466-467 |
 | 20 | imp-catcher; R uses a wind-strike leg to Magic 44 | Magic 44 | 3,720 | 3,720 | 1,100 | est (conductor5 burned about 30k ticks in the bead stall, :472-486); R is a model (strikes cost runes, about 150 casts) |
@@ -61,7 +61,7 @@ Basis key: **M5** = measured on conductor5 (journal line). **M4** = measured on 
 | 23 | knife-prep + lost-city-law-rune + lost-city | Zanaris, Dragon longsword access | 3,219 | 3,219 | 3,219 | M5 :503-511 |
 | 24 | flax-gnome-spin; R adds blue d'hide bodies (row 40) | Crafting 99 | 15,719 | 15,719 | 9,300 | M5 :524 (605k at 38.5 XP/tick); R is a model |
 | 25 | fletch-99 | Fletching 99 (+870k Woodcutting wasted) | 13,722 | 13,722 | 13,722 | M5 :537 |
-| | **Subtotal** | | **80,104** | **78,156** | **69,117** | |
+| | **Subtotal** | | **80,104** | **79,856** | **70,117** | |
 
 ### Part III: coins and kit
 
@@ -110,9 +110,9 @@ Basis key: **M5** = measured on conductor5 (journal line). **M4** = measured on 
 
 | | M | T | R |
 |---|---|---|---|
-| Clean ticks | **491,125** | **387,265** | **332,826** |
-| Plus 11% overhead (conductor5 minus the stall) | 545k | 430k | 369k |
-| Plus 2.5% overhead | 503k | 397k | **341.1k** |
+| Clean ticks | **491,125** | **388,965** | **333,826** |
+| Plus 11% overhead (conductor5 minus the stall) | 545k | 432k | 371k |
+| Plus 2.5% overhead | 503k | 399k | **342.2k** |
 
 ### Per skill in R (where the ticks go)
 
