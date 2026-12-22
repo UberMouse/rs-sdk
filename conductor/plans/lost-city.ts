@@ -64,7 +64,8 @@ const BRANCH = 'Dramen branch';
 const inDungeon = all(posZ.ge(9700), posZ.lt(9900), posX.ge(2800), posX.le(2900));
 const onEntrana = inBox(2816, 2885, 3328, 3412);
 const onDeck = all(onEntrana, floor(1), posX.le(2840), posZ.le(3336));
-const mainland = all(not(inDungeon), not(onEntrana), posX.lt(3300), posZ.lt(3600));
+// East to past the Shantay Pass (x 3304), where knife-prep leaves the bot.
+const mainland = all(not(inDungeon), not(onEntrana), posX.lt(3400), posZ.lt(3600));
 const inWild = (v: PlanView) => isInWilderness(v.floor, v.x, v.z);
 
 // Dialog markers.

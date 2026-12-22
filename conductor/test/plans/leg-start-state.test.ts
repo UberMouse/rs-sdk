@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'bun:test';
 import grailPrep from '../../plans/grail-prep';
 import holyGrail from '../../plans/holy-grail';
+import lostCity from '../../plans/lost-city';
 import { routeView } from '../../lib/route';
 import { world, type World } from '../world';
 
@@ -51,5 +52,16 @@ describe('holy-grail: before the Titan', () => {
     });
     test('sets off with both', () => {
         expect(first(holyGrail, geared(59, 10))).toBe('whistle-door');
+    });
+});
+
+describe('lost-city', () => {
+    test('has a way on from the Shantay Pass, where knife-prep ends', () => {
+        const w = world()
+            .quests({})
+            .skill('Woodcutting', 99)
+            .player({ at: { x: 3304, z: 3124 } })
+            .inv('Knife', 2, { id: 946 });
+        expect(first(lostCity, w)).toBeDefined();
     });
 });
