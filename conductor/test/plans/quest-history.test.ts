@@ -31,7 +31,6 @@ const WITHOUT_JOURNAL: Record<string, string> = {
     'dwarf-cannon': UNSETTLED,
     'fremennik-trials': UNSETTLED,
     'gertrudes-cat': UNSETTLED,
-    'grand-tree': UNSETTLED,
     'monks-friend': UNSETTLED,
     'nature-spirit': UNSETTLED,
     'scorpion-catcher': UNSETTLED,

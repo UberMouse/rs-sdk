@@ -5,7 +5,8 @@
 // journal found (cupboard, Glough's house level 1); 80 Glough had me jailed, the King freed me (glider pilot);
 // 90 foreman gave the lumber order (Karamja); 100 Charlie named Anita; 110 invasion plans (key on Glough's chest);
 // 120 King gave the twigs; 130 twigs on the pillars (trapdoor opens); 140 Black demon dead; 150 searching the roots; 160 done.
-// The quest tab shows only none/started/done, so stages ride on held items and dialog markers (see the predicates).
+// The quest tab shows only none/started/done, so stages ride on held items, dialog markers and, after a restart, the
+// quest journal (see the predicates).
 // Needs: melee able to kill the Black demon (level 172: Att/Str/Def 80, rune set), swordfish, 3000 coins (the ship, Femi's fee
 // if the boxes were declined), Agility 25 (the climb-tree in Glough's house).
 import { levelAtLeast } from '@conductor/lib/plan';
@@ -33,6 +34,7 @@ import {
     posZ,
     questSteps,
     ran,
+    readJournal,
     saidLine,
     stage,
     started,
@@ -44,6 +46,7 @@ import {
     wear,
     within,
     worn,
+    written,
     type Cond,
     type If,
     type O,
@@ -97,19 +100,19 @@ const cutscene: Cond = v => {
     return t >= 0 && v.state.tick - t < 80;
 };
 
-// Dialog markers (stage reached), each a line the game says only once that stage is passed.
-const m30 = saidLine(/chief tree guardian/i);
-const m40 = saidLine(/take care of this/i);
-const m50 = saidLine(/top level/i);
-const m60 = saidLine(/better search/i);
+// Dialog markers (stage reached), each a line the game says only once that stage is passed, or the journal's word for it.
+const says = (re: RegExp) => written(ID, re);
+const m30 = any(saidLine(/chief tree guardian/i), says(/Daconia rocks are killing the Grand tree/));
+const m40 = any(saidLine(/take care of this/i), says(/he blames it on humans/));
+const m50 = any(saidLine(/top level/i), says(/I can speak to Charlie|I found Charlie/));
+const m60 = any(saidLine(/better search/i), says(/agreed to search Glough's house/));
 // The History keeps only the last ~20 pages, so a second line stands in once Glough's default talk has pushed the first out.
-const m80 = saidLine(/glider pilot|shouldn't be here human/i);
-const m100 = saidLine(/chest keys|toad swamp/i);
-const m110 = saidLine(/odd twigs|not proof/i);
-const m130 = heard(/grinding|pulley/i);
-const m150 = saidLine(/help us search|more Daconia/i);
-const kfollow = saidLine(/not here, follow me/i);
-const ffollow = saidLine(/my office/i);
+const m80 = any(saidLine(/glider pilot|shouldn't be here human/i), says(/prison but the King freed me/));
+const m100 = any(saidLine(/chest keys|toad swamp/i), says(/suggested I ask Anita|I asked Anita/));
+const m110 = any(saidLine(/odd twigs|not proof/i), says(/isn't convinced but gave me/));
+const m130 = any(heard(/grinding|pulley/i), says(/used the twigs to open a trap door/));
+const demonDead = says(/I defeated the Black Demon/);
+const m150 = any(saidLine(/help us search|more Daconia/i), says(/has seen the light/));
 const demonSpawned = saidLine(/set a demon on me/i);
 const demonNear: Cond = v => nearNpc(v, /^black demon$/i);
 
@@ -118,6 +121,12 @@ const inStronghold = all(inBox(2380, 2500, 3390, 3540), level.le(3));
 const inDungeon = all(posZ.ge(9800), posX.ge(2400), posX.le(2560));
 const onKaramja = inBox(2760, 3100, 2900, 3260);
 const inYard = inBox(2945, 3010, 3005, 3075);
+// The King below the tree and the foreman in his office go on with the talk: there the bot has followed them.
+const kfollow = any(saidLine(/not here, follow me/i), inDungeon);
+const ffollow = any(
+    saidLine(/my office/i),
+    all(inBox(2948, 2962, 3018, 3035), v => nearNpc(v, /^foreman$/i)),
+);
 // The Stronghold ground south of the Grand Tree's doors (inside the entrance fence, outside the tree).
 const SQUARE = { x: 2465, z: 3489 };
 const onSquare = inBox(2380, 2500, 3390, 3491, 0);
@@ -274,6 +283,7 @@ export default questSteps(ID, {
             fresh,
             not(onKaramja),
         ]),
+        readJournal(ID, 'king-start'),
         // Open dialogs with no choice to make (conversations that close and reopen mid-script).
         cont('continue', [not(done), dialogOpen, v => v.state.dialog.options.length <= 1], { skip: 12 }),
         stage(
@@ -308,11 +318,18 @@ export default questSteps(ID, {
                         not(m150),
                         not(demonSpawned),
                         // The demon fought, or its cutscene seen: the dialog history alone rolls over (the fight's level-ups).
-                        any(ran('demon').some, all(saidLine(/headache/i), not(cutscene))),
+                        any(ran('demon').some, demonDead, all(saidLine(/headache/i), not(cutscene))),
                     ],
                     king([], at(2467, 9899)),
                     6,
                 ),
+            ),
+            // Logged out in the demon's cave: the scene is over and the demon gone, and only the trapdoor brings them back.
+            up(
+                'demon-again',
+                [2463, 9897, 1, 0],
+                [inDungeon, m130, not(demonDead), ran('demon').none, not(demonNear), not(saidLine(/headache/i))],
+                { skip: 3 },
             ),
             // --- stage 130: the trapdoor and the Black demon ---
             // A failed demon run is not retried through the bank: the plan fails fast (accepted).
