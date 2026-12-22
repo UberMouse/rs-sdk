@@ -35,6 +35,7 @@ import {
     item,
     not,
     one,
+    op,
     open,
     posX,
     posZ,
@@ -113,6 +114,14 @@ const upstairs = (
     when: If,
     o?: { skip: number },
 ) => task(name, pickup, { area: { x, z, level: 2, radius: 2 }, items: [{ item: it, count }] }, when, o);
+// What the Titan fight starts with: Protect from Melee lasts about 5 ticks a point, and plain melee without it eats
+// through 10 swordfish. A leg hands over neither (seen: 4 of 59 points and a low-HP failure at 27% of the Titan).
+const TITAN_PRAYER = 40;
+const TITAN_FOOD = 5;
+const food = tally(v => v.inv('Swordfish') + v.inv('Lobster'));
+// Still to fight him, and on the way there: the second trip (one whistle) does not.
+const titanAhead = all(napkin.some, bell.none, grail.none, hasGear, any(whistles.none, firstTrip));
+
 const TITAN = {
     weapon: 'Excalibur',
     food: ['Swordfish', 'Lobster'],
@@ -232,6 +241,22 @@ export default questSteps(ID, {
             'Sacks',
             [2960, 3509, 2],
             [mainland, not(dialogOpen), whistles.ge(2), coins.lt(260), napkin.some],
+        ),
+
+        // --- before the realm: food and Prayer points, neither of which can be had past Port Sarim ---
+        bank(
+            'titan-food',
+            { x: 2726, z: 3492, radius: 5 },
+            { take: [upTo('Swordfish', 10)] },
+            [mainland, titanAhead, not(topManor), food.lt(TITAN_FOOD)],
+            { max: 3 },
+        ),
+        op(
+            'titan-altar',
+            'Altar',
+            'Pray-at',
+            [2694, 3462, 2, 0],
+            [mainland, titanAhead, not(topManor), prayerPoints.lt(TITAN_PRAYER)],
         ),
 
         // --- ships out from Port Sarim ---

@@ -61,25 +61,33 @@ describe('ew-prep', () => {
     });
 });
 
-const vyvinAt = (vyvinX: number) => {
+/** Upstairs with the ore, the bot at (x, z); Vyvin at (vyvinX, 3335), the cupboard seen open or shut. */
+const vyvinAt = (vyvinX: number, at = { x: 2984, z: 3335 }, open = true) => {
     const v = view({ 'Blurite ore': 1 });
     Object.assign(v.state, {
-        player: { worldX: 2984, worldZ: 3335, level: 2 },
+        player: { worldX: at.x, worldZ: at.z, level: 2 },
         nearbyNpcs: [{ name: 'Sir Vyvin', x: vyvinX, z: 3335 }],
+        nearbyLocs: [{ name: 'Cupboard', x: 2984, z: 3336, options: [open ? 'Search' : 'Open'] }],
     });
     return v;
 };
+const BACK = { x: 2981, z: 3337 };
 const ksFires = (v: PlanView) => knightsSword.phases.filter(p => p.when?.(v)).map(p => p.name);
 
 describe('knights-sword: Sir Vyvin at the cupboard', () => {
-    test('waits (one wait, ended by his leaving) while he stands next to the bot, and does not search', () => {
-        expect(ksFires(vyvinAt(2985))).toContain('vyvin-wait');
+    test('steps off the tile he must leave by, then waits there until he is away from the cupboard', () => {
+        expect(ksFires(vyvinAt(2985))[0]).toBe('vyvin-stand-back');
+        expect(ksFires(vyvinAt(2985, BACK))[0]).toBe('vyvin-wait');
         const wait = knightsSword.phases.find(p => p.name === 'vyvin-wait');
-        expect(wait?.until?.(vyvinAt(2985))).toBe(false);
-        expect(wait?.until?.(vyvinAt(2988))).toBe(true);
+        expect(wait?.until?.(vyvinAt(2985, BACK))).toBe(false);
+        expect(wait?.until?.(vyvinAt(2986, BACK))).toBe(true);
     });
-    test('searches once he is 2 tiles away', () => {
-        expect(ksFires(vyvinAt(2986))).not.toContain('vyvin-wait');
-        expect(ksFires(vyvinAt(2986))).toContain('cupboard-search');
+    test('searches once he is 2 tiles from where the bot searches', () => {
+        expect(ksFires(vyvinAt(2986, BACK))[0]).toBe('cupboard-search');
+    });
+    test('a shut cupboard is opened, not searched', () => {
+        const picked = ksFires(vyvinAt(2986, BACK, false));
+        expect(picked[0]).toBe('cupboard-open');
+        expect(picked).not.toContain('cupboard-search');
     });
 });

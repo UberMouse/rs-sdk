@@ -16,6 +16,9 @@ const armour = (v: PlanView) =>
     held(v, 'Mithril platelegs') &&
     v.inv(/scimitar$/i) + v.worn(/scimitar$/i) > 0;
 
+/** What knights-sword's clear-pack leaves in the pack. */
+const KS_KEPT = ['Coins', 'Swordfish', 'Bronze pickaxe'];
+
 // A prep's `until` also holds once its quest has begun (or, for merlins-crystal, Excalibur is held): a resume in the
 // middle would otherwise bank the quest's items or make again what the quest has used up.
 export default defineRoute({
@@ -64,13 +67,9 @@ export default defineRoute({
                 {
                     name: 'clear-pack',
                     task: bank,
-                    params: { depositAllExcept: ['Coins', 'Swordfish', 'Bronze pickaxe'] },
-                    until: v =>
-                        begun(v, 'squire') ||
-                        (v.inv('Oak logs') === 0 &&
-                            v.inv('Steel axe') === 0 &&
-                            v.inv('Tinderbox') === 0 &&
-                            v.inv('Tin ore') === 0),
+                    params: { depositAllExcept: KS_KEPT },
+                    // only once nothing else is held: an `until` met halfway through a deposit stops the bank run there
+                    until: v => begun(v, 'squire') || v.state.inventory.every(i => KS_KEPT.includes(i.name)),
                     maxTicks: 800,
                 },
                 {

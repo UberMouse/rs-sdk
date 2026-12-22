@@ -12,6 +12,8 @@ export default definePlan({
     until: v => worn(v) === 0 && v.inv('Coins') >= 290 && v.inv('Coins') <= 300 && packed(v) === 1,
     progress: v => [worn(v), v.inv('Coins'), packed(v)].join('|'),
     phases: [
+        // Merlin's Crystal ends with a pack too full for the worn gear to come off into (1 free slot for 4 pieces).
+        phase(bank, { depositAllExcept: ['Coins'] }, { name: 'make-room', when: v => worn(v) > v.free }),
         unequipAll('strip', v => worn(v) > 0),
         phase(
             bank,

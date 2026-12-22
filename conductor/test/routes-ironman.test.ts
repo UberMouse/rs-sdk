@@ -213,6 +213,23 @@ describe('a leg stays met once a later leg has spent its stock', () => {
 
 const questStarted = (quest: string) => world().quests({ [quest]: 'started' });
 
+// The route stops a prep's run as soon as its `until` holds, mid-run too. Its withdrawals follow the deposits, so with
+// none of them in yet and something still to deposit it must not hold.
+test('no bank prep is met while the pack still holds what it deposits', async () => {
+    const { def } = await loadRoute('ironman', REPO_ROOT);
+    const early = def.legs
+        .flatMap(l => l.prep ?? [])
+        .filter(p => p.task?.name === 'bank')
+        .filter(p => {
+            const kept = (p.params as { depositAllExcept?: string[] }).depositAllExcept;
+            if (!kept) return false;
+            let w = world().inv('Junk', 1, { id: 1 });
+            kept.forEach((name, i) => (w = w.inv(name, 1, { id: i + 2 })));
+            return p.until(routeView(w.build(), new Map()));
+        });
+    expect(early.map(p => p.name)).toEqual([]);
+});
+
 describe('a prep is left out once its quest has begun', () => {
     test.each([
         ['ironman-3-quests-crafting', 'priest-in-peril/priest-kit', 'priestperil'],
