@@ -68,7 +68,6 @@ const SUPPLIES: Record<string, Supply> = {
     'fm-wc-99': { levels: { Woodcutting: 95 }, source: 'the willows chopped for Firemaking 99 leave 224,000 XP short' },
     'merlins-crystal': { items: { Excalibur: 1 }, source: "the quest's Excalibur is kept (quest_arthur)" },
     'elemental-workshop': { items: { 'Elemental shield': 1 }, source: 'the quest ends by making it' },
-    'knight-coins': { upTo: { Coins: IRONMAN_COINS }, source: 'IRONMAN_COINS (plans/knight-coins.ts)' },
     'entrana-buckets': { upTo: { Bucket: 10 }, source: 'plan entrana-buckets: bought up to 10 and banked' },
     'yew-kit': {
         items: { 'Adamant axe': 1 },
@@ -149,6 +148,7 @@ describe('a fresh account is supplied for every leg of the route', async () => {
         // A leg whose until already holds has none of its needs checked. A prep's may hold: it then does not run either.
         // skip-tutorial is met in the walk's Lumbridge view, which is past the island.
         // quest-food and slayer-food are met by the fish parts 2 and 5 leave banked: they run only when an account is short.
+        // knight-coins is met by the yews' coins since the Dragon dagger: a backstop for a short yew run.
         // rc-coins is a backstop: it runs only when the coins came up short. law-talisman only once Troll Stronghold's is lost,
         // ghast-arrows only when Hickton was short for fletch-arrows.
         // poison-dagger runs only with a Weapon poison banked, which the walk brews none of.
@@ -166,6 +166,7 @@ describe('a fresh account is supplied for every leg of the route', async () => {
                         // harpoon-99 banked its fish: only what other legs ate of them
                         'goutweed-food',
                         'poison-dagger',
+                        'knight-coins',
                     ].includes(id),
             ),
         ).toEqual([]);
@@ -259,8 +260,9 @@ const low = () => world().skill('Ranged', 1).skill('Attack', 1).skill('Fishing',
 describe('a leg stays met once a later leg has spent its stock', () => {
     test('knight-coins: the sword money withdrawn, held beside what stays banked, or with the staff', async () => {
         const w = low();
-        expect(await met(PART5, 'knight-coins', w, { Coins: 170_000 })).toBe(false);
-        expect(await met(PART5, 'knight-coins', w.inv('Coins', 30_000), { Coins: 170_000 })).toBe(true);
+        const short = { Coins: IRONMAN_COINS - 10_000 };
+        expect(await met(PART5, 'knight-coins', w, short)).toBe(false);
+        expect(await met(PART5, 'knight-coins', w.inv('Coins', 30_000), short)).toBe(true);
         // past the sturdy door, with the staff: the sword leg has begun
         const inZanaris = held(w.inv('Coins', 30_000), 'Dramen staff').player({ at: { x: 3240, z: 9560 } });
         expect(await met(PART5, 'knight-coins', inZanaris)).toBe(true);

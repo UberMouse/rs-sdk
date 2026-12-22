@@ -187,8 +187,10 @@ const LEDGER: Record<string, { flow?: Flow; topUp?: Flow; run: string }> = {
 };
 
 /** More left at the end than this was earned for nothing. */
+/** The Dragon dagger's saving, not spent yet: Mort'ton's temple (about 34,000 coins) is to take it; remove this with that leg. */
+const DAGGER_SAVING = 21_000;
 const SURPLUS: Record<Stock, number> = {
-    Coins: 30_000,
+    Coins: 30_000 + DAGGER_SAVING,
     'Nature rune': 80,
     'Law rune': 50,
     'Bow string': 300,
