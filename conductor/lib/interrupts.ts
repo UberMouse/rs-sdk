@@ -8,7 +8,7 @@ import { clearStrayChoice, closableInterface, dismiss, isSkillMenu, pageOf } fro
 import { EAT_ATTEMPT_TICKS, eat } from '../actions/eat';
 import type { GuardOutcome } from '../core/interpret';
 import { log, type Op, ticks } from '../core/op';
-import { KEBAB } from './food';
+import { sureFirst } from './food';
 import { DEATH_MESSAGE, lastSystemMessage, poisonedAt, poisonOnly } from './poison';
 import { attackable, facingPlayer, isLowHp, PLAYER_TARGET_OFFSET, UNATTACKABLE_HITTERS } from './threat';
 import { isInWilderness } from './wilderness';
@@ -110,16 +110,13 @@ export interface TaskGuard<E extends object = object, N extends string = string>
 /** The name a guard has in logs, step counts and failure reasons. */
 export const guardLabel = (name: string) => `interrupt:${name}`;
 
-const KEBAB_NAME = new RegExp(`^${KEBAB}$`, 'i');
-
 /** An inventory item with an Eat option; Drink items are not food here. */
 export const isFood = (item: InventoryItem): boolean => item.optionsWithIndex.some(o => /^eat$/i.test(o.text));
 /** Food items held: every item with an Eat option, counting stacks. */
 export const foodCount = (state: BotWorldState): number =>
     state.inventory.filter(isFood).reduce((n, i) => n + i.count, 0);
 /** The food to eat in an emergency: a kebab, whose bite may heal nothing (lib/food.ts), only when no other is held. */
-export const findFood = (state: BotWorldState): InventoryItem | undefined =>
-    state.inventory.find(i => isFood(i) && !KEBAB_NAME.test(i.name)) ?? state.inventory.find(isFood);
+export const findFood = (state: BotWorldState): InventoryItem | undefined => sureFirst(state.inventory.filter(isFood));
 
 const noEpisode = () => ({});
 

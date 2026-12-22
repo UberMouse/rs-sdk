@@ -133,7 +133,8 @@ export function* buyKebabs(ctx: ActionContext, seller: number, want: number, mem
                 ...(talk ? [talk] : []),
             ];
             const sent = yield* sendAll(clicks);
-            if (sent[2] && !sent[2].success) {
+            // Only a continue ahead refused after one was taken says the client is old; anything else is a miss.
+            if (sent[0]!.success && sent[2] && !sent[2].success) {
                 memory.noAhead = true;
                 yield* log(`kebab: the client sends no continue ahead (${sent[2].message}); a page at a time now`);
                 continue;

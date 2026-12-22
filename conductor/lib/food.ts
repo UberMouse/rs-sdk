@@ -40,12 +40,18 @@ export function foodHeal(name: string): number {
 export const FISH = ['Shark', 'Swordfish', 'Lobster', 'Tuna', 'Salmon', 'Trout'] as const;
 export type Fish = (typeof FISH)[number];
 
-/** Every food counted and eaten: the fish, then the kebab, so banked fish are taken and eaten before it. */
+/**
+ * Every food counted and eaten: the fish, then the kebab, so a strongest-first take gets the banked fish before it (a
+ * weakest-first one, knight-coins, takes kebabs first, which is fine). `sureFirst` picks what is eaten.
+ */
 export const FOODS = [...FISH, KEBAB] as const;
 export type Food = (typeof FOODS)[number];
 
 /** The hitpoints a bite cannot fall short of: a kebab's is rolled, so none. */
 export const sureHeal = (name: string): number => (name.toLowerCase() === KEBAB.toLowerCase() ? 0 : foodHeal(name));
+/** The food to eat of that held: the first that is not a kebab, whose bite may heal nothing, else the first. */
+export const sureFirst = <T extends { name: string }>(held: readonly T[]): T | undefined =>
+    held.find(i => i.name.toLowerCase() !== KEBAB.toLowerCase()) ?? held[0];
 /** The food sure to heal at least `minHeal` a bite, in `FOODS` order (all of it at 0). */
 export const fishHealing = (minHeal: number): Food[] => FOODS.filter(f => sureHeal(f) >= minHeal);
 /** Matches the food of `kinds` by whole name. */

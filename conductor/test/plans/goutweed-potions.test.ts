@@ -148,6 +148,10 @@ describe('goutweed-potions: choosing a leg at the bank', () => {
         expect(next(view({ hp: 70, held: { Swordfish: 4 } }))).toBe('eat');
     });
 
+    test('a pack with only a kebab is no food for the walks', () => {
+        expect(next(view({ hp: 70, held: { Kebab: 4 } }))).not.toBe('eat');
+    });
+
     test('brews what the pack holds before anything else', () => {
         expect(next(view({ held: { 'Ranarr weed': 9, 'Vial of water': 9, 'Snape grass': 9 } }))).toBe('brew');
         expect(next(view({ unf: [99], held: { 'Snape grass': 1 } }))).toBe('brew');

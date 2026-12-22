@@ -682,6 +682,12 @@ describe('a poisoned bot with no food', () => {
         expect(state.bank.isOpen).toBe(false);
     });
 
+    test('a bank with only kebabs has recovery food', async () => {
+        const start = booth(poisoned(12).player({ at: falador }));
+        const { epilogue } = await recover(start, [{ name: 'Kebab', count: 9, id: 1971 }]);
+        expect(epilogue?.actions).toContain('withdrew Kebab');
+    });
+
     test('reports poisoned when the bank holds no food', async () => {
         const start = booth(poisoned(12).player({ at: falador }));
         const { epilogue } = await recover(start, []);

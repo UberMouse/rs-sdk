@@ -259,6 +259,9 @@ export interface PlanDef {
      * `select` event as `progress`. `watchdog.ts` treats a signature it has not seen before as progress and flags a plan
      * whose phases repeat without one (a quest plan returns its stage, so fishing XP cannot pass for a step). Without it
      * the watchdog falls back on the `until`'s reads (`planReads`). Pure, like a `when`.
+     *
+     * The runner's idle rail (lib/plan/rails.ts) reads it too, as part of the state: it must change only on real
+     * progress, as a value that rises on every run would keep a looping plan alive.
      */
     progress?: (v: PlanView) => string | number;
     /**

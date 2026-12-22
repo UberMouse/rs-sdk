@@ -19,6 +19,7 @@ import {
     MAX_ENTRIES,
     SLAYER_ALERTS,
     SLAYER_SUPPLIES,
+    slayerRules,
     TELEPORT_RUNES,
 } from '../../lib/slayer/rules';
 import { potionWithdrawals } from '../../lib/slayer/potions';
@@ -81,7 +82,7 @@ interface Opts {
     /** In a fight, with this NPC beside the bot. */
     fighting?: string;
     /** Base levels of the melee skills (default 80 each). */
-    levels?: { Attack?: number; Strength?: number; Defence?: number };
+    levels?: { Attack?: number; Strength?: number; Defence?: number; Hitpoints?: number };
     coins?: number;
     /** Items worn, and items in the pack besides fish (by name; a stack by `[name, count]`). */
     worn?: string[];
@@ -356,6 +357,71 @@ describe('choosing the phase', () => {
         // A plan that cannot reroll, given a task it has no spot for.
         const v = view({ task: 'Bronze Dragons', combat: 120 });
         expect(turael.requires![taskRequirement(turaelSpec)]!(v)).toBe(false);
+    });
+});
+
+const kebabDemons = (hp: number, fish: number, o: Opts = {}) =>
+    view({
+        task: 'Black Demons',
+        combat: 120,
+        key: true,
+        fish: 0,
+        bankFish: fish,
+        bankItems: { Kebab: 100 },
+        pack: [['Kebab', 20]],
+        levels: { Hitpoints: hp },
+        ...o,
+    });
+const kebabReady = (key: string, v: PlanView) => slayerRules(chaeldarSpec).ready(spotOfKey(key), v);
+
+describe('kebabs as the only food', () => {
+    test('enough against a hit of a fifth of the Hitpoints level or less', () => {
+        expect(kebabReady('black demons', kebabDemons(99, 0))).toBe(true);
+        expect(chosen(chaeldar, kebabDemons(99, 0))).not.toBe('reroll');
+    });
+
+    test('a harder hit wants the fish the spot fights on, else the task is rerolled', () => {
+        expect(kebabReady('black demons', kebabDemons(70, 0))).toBe(false);
+        expect(chosen(chaeldar, kebabDemons(70, 0))).toBe('reroll');
+        expect(kebabReady('black demons', kebabDemons(70, 9))).toBe(false);
+        expect(kebabReady('black demons', kebabDemons(70, 10))).toBe(true);
+        expect(
+            kebabReady(
+                'black demons',
+                kebabDemons(70, 4, {
+                    pack: [
+                        ['Lobster', 6],
+                        ['Kebab', 20],
+                    ],
+                }),
+            ),
+        ).toBe(true);
+        // a bank never seen counts as enough
+        expect(kebabReady('black demons', kebabDemons(70, 0, { bankFish: undefined, bankItems: undefined }))).toBe(
+            true,
+        );
+    });
+
+    test('with no kebab held or banked the fish count is left to the food checks', () => {
+        expect(kebabReady('black demons', kebabDemons(70, 3, { pack: [], bankItems: undefined }))).toBe(true);
+    });
+
+    test('never at the specters, whatever the Hitpoints', () => {
+        const specters = (fish: number) =>
+            kebabDemons(99, fish, { task: 'Aberrant Specters', ...TOWER, pack: [['Kebab', 20], 'Nose peg'] });
+        expect(kebabReady('aberrant specters', specters(14))).toBe(true);
+        expect(kebabReady('aberrant specters', specters(0))).toBe(false);
+        expect(chosen(chaeldar, specters(0))).not.toMatch(/fight/);
+        const outside = kebabDemons(99, 0, {
+            task: 'Aberrant Specters',
+            pip: true,
+            pack: [['Kebab', 20], 'Nose peg'],
+        });
+        expect(chosen(chaeldar, outside)).toBe('reroll');
+    });
+
+    test('a Turael kind, which cannot be rerolled, takes kebabs whatever it hits', () => {
+        expect(slayerRules(turaelSpec).ready(spotOfKey('scorpions'), kebabDemons(10, 0))).toBe(true);
     });
 });
 

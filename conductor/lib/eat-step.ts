@@ -4,6 +4,7 @@
 import type { BotWorldState, InventoryItem } from '../../sdk/types';
 import { eat, type EatResult } from '../actions/eat';
 import { log } from '../core/op';
+import { sureFirst } from './food';
 import type { ReasonStreak } from './streak';
 import type { Step } from './task';
 import { hpBelow } from './threat';
@@ -56,9 +57,9 @@ export interface FoodParams {
     eatBelow: number;
 }
 
-/** The first inventory item that is configured food. */
+/** The configured food to eat: the first in the inventory, a kebab only when no other is held. */
 export const foodInInventory = (s: BotWorldState, p: Pick<FoodParams, 'food'>) =>
-    s.inventory.find(i => p.food.some(f => exactName(f).test(i.name)));
+    sureFirst(s.inventory.filter(i => p.food.some(f => exactName(f).test(i.name))));
 
 /**
  * HP is under `eatBelow` of max and configured food is held. The low-HP guard eats first below its line (`LOW_HP_FRACTION`

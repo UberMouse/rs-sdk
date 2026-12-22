@@ -127,6 +127,7 @@ const RECOVERY_FOODS = [
     'Herring',
     'Sardine',
     'Shrimps',
+    'Kebab',
 ];
 export const RECOVERY_FOOD_COUNT = 5;
 /** Antipoison and superantipoison doses, as the bank and pack name them. */

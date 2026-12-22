@@ -289,7 +289,7 @@ export default definePlan({
             eat,
             // the weakest held first: the strong ones stay for the walks
             v => ({ food: FISH.findLast(f => v.inv(f) > 0)!, to: EAT_TO }),
-            { name: 'eat', when: v => home(v) && hpFrac(v) < TRIP_HP && packFish(v) > 0 },
+            { name: 'eat', when: v => home(v) && hpFrac(v) < TRIP_HP && packFish(v, FISH) > 0 },
         ),
         phase(
             herblore,

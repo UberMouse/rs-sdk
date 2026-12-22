@@ -1,6 +1,9 @@
 // food-stock: the cooked-fish count is a parameter, checked against the bank.
 import { describe, expect, test } from 'bun:test';
 import type { PlanView } from '../../lib/plan';
+import { kebabStock } from '../../plans/kebab-stock';
+import { simulatePlan } from '../simulate';
+import { world } from '../world';
 import defaultPlan, { foodStock } from '../../plans/food-stock';
 import slayerFood, { slayerKebabs } from '../../plans/slayer-food';
 
@@ -93,5 +96,40 @@ describe('slayer-food', () => {
         expect(slayerKebabs(slayerView(300))).toBe(284);
         expect(slayerFood.until!(slayerView(300, 283))).toBe(false);
         expect(slayerFood.until!(slayerView(300, 284))).toBe(true);
+    });
+});
+
+const purse = (bank: Record<string, number> | undefined, inv: Record<string, number> = {}) =>
+    ({ inv: (n: string) => inv[n] ?? 0, bank: (n: string) => bank && (bank[n] ?? 0) }) as unknown as PlanView;
+
+const runKebabStock = (coins: number) =>
+    simulatePlan(kebabStock(5), {
+        timeline: [
+            world()
+                .bank([{ name: 'Coins', count: coins, id: 995 }])
+                .build(),
+        ],
+    });
+
+describe('kebab-stock coins', () => {
+    const NEED = 'coins for the kebabs left';
+    const holds = (v: PlanView) => kebabStock(10).requires![NEED]!(v);
+    test('counts pack and bank coins against the kebabs still to buy; an unseen bank counts as enough', () => {
+        expect(holds(purse(undefined))).toBe(true);
+        expect(holds(purse({ Coins: 9 }))).toBe(false);
+        expect(holds(purse({ Coins: 10 }))).toBe(true);
+        // stays true as kebabs are bought, and once more than the target is banked
+        expect(holds(purse({ Coins: 2, Kebab: 3 }, { Coins: 1, Kebab: 4 }))).toBe(true);
+        expect(holds(purse({ Kebab: 50 }))).toBe(true);
+        expect(kebabStock(() => 4).requires![NEED]!(purse({ Coins: 4 }))).toBe(true);
+    });
+
+    test('a short purse ends the plan naming the coins; enough of them runs a phase', async () => {
+        const short = await runKebabStock(2);
+        expect(short.result).toMatchObject({ status: 'failed', reason: `plan requires ${NEED}` });
+        expect(short.events.filter(e => e.type === 'select')).toHaveLength(0);
+        const enough = await runKebabStock(5);
+        expect(enough.result.reason).not.toContain('plan requires');
+        expect(enough.events.some(e => e.type === 'select' && e.phase === 'bank')).toBe(true);
     });
 });

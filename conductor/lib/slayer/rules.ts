@@ -5,7 +5,8 @@
 import { attackers, isAttacked, recentlyHit } from '../interrupts';
 import type { PlanNeed, PlanView } from '../plan';
 import type { TaskResult } from '../task';
-import { fishForHp, FOODS } from '../food';
+import { npcMaxHit } from '../combat-data';
+import { FISH, fishForHp, FOODS, KEBAB } from '../food';
 import { worn as wornBy } from '../items';
 import { poisonedAt, poisonOnly } from '../poison';
 import { exactName, INVENTORY_SLOTS } from '../util';
@@ -82,11 +83,11 @@ const MASTER_BANK: Record<SlayerPlanSpec['master'], BankId> = {
 export const VANNAKA_WEST_X = 3070;
 /** A finishing fight runs this long at most (a fire giant takes ~60 ticks): then the bot leaves whatever is still on it. */
 export const FINISH_MAX_TICKS = 150;
-/** Fish the plan eats (lib/food.ts), best heal first: a pack of the best kind lasts longest. */
+/** Food the plan eats (lib/food.ts): the fish, best heal first (a pack of the best kind lasts longest), then kebabs. */
 export const FOOD: string[] = [...FOODS];
-/** The plans' `bankNeeds`: some of the fish the restock withdraws, in the pack, worn or the bank. */
+/** The plans' `bankNeeds`: some of the food the restock withdraws, in the pack, worn or the bank. */
 export const SLAYER_BANK_NEEDS: PlanNeed[] = [
-    { item: new RegExp(`^(${FOOD.join('|')})$`, 'i'), count: 4, label: `fish (${FOOD.join(', ')})` },
+    { item: new RegExp(`^(${FOOD.join('|')})$`, 'i'), count: 4, label: `food (${FOOD.join(', ')})` },
 ];
 /**
  * The least fish, pack and bank together, a plan leaves a bank with (more where the spot's own minimum is higher): a
@@ -475,6 +476,18 @@ const minFood = (s: SlayerSpot, v: PlanView) => {
     if (s.quest === undefined && flickReady(s.attack, v)) return Math.max(FLICK_MIN_FOOD, Math.ceil(s.food.min / 2));
     return s.food.min;
 };
+/**
+ * A kebab's bite can heal nothing, so kebabs cannot be the only food for a monster whose hardest hit is over a fifth of
+ * the account's Hitpoints level, or at a `sureFood` spot: there the fish in the pack and the bank must number the spot's
+ * `food.min` (a bank never seen counts as enough). A stock with no kebab is left to the food checks. A Turael kind is
+ * exempt: it cannot be rerolled, so refusing its spot would strand the plan.
+ */
+const kebabsEnough = (s: SlayerSpot, v: PlanView) => {
+    if (TURAEL_KINDS.includes(s.key)) return true;
+    if (!s.sureFood && (npcMaxHit(s.target) ?? 0) <= v.level('Hitpoints') / 5) return true;
+    if (v.inv(KEBAB) + (v.bank(KEBAB) ?? 0) === 0) return true;
+    return FISH.reduce((n, f) => n + v.inv(f) + (v.bank(f) ?? Infinity), 0) >= s.food.min;
+};
 /** Underground tiles are 6400 north of the surface above them (the dungeons' z 9400-9999). */
 const surfaceZ = (z: number) => (z >= 6400 ? z - 6400 : z);
 /**
@@ -702,7 +715,8 @@ export function slayerRules(spec: SlayerPlanSpec) {
         (s.carry ?? []).every(i => v.inv(i) > 0 || (v.bank(i) ?? 1) > 0 || carryUsed(s, v, i)) &&
         // The boat's fare, there and back: in the pack, or the bank (unknown until seen: enough).
         v.inv(COINS) + bankCoins(v) >= isleFare(s, v) &&
-        entryGettable(s, v);
+        entryGettable(s, v) &&
+        kebabsEnough(s, v);
     const fightReady = (s: SlayerSpot, v: PlanView) =>
         v.slayer?.key === s.key && ready(s, v) && equipped(s, v) && foodN(v) >= minFood(s, v) && !recovering(v);
     /** The spot's fight is on: ready, and a quest spot is fought from Morytania (the barrier phases take the bot there). */

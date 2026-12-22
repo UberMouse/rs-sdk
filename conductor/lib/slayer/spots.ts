@@ -17,6 +17,8 @@ export interface SlayerSpot {
     minCombat: number;
     /** Fish carried at the start of a fight and the least a fight carries on (a restock when fewer are left). */
     food: { take: number; min: number };
+    /** Kebabs alone are not food enough here, whatever the monster's max hit (rules.ts, `kebabsEnough`). */
+    sureFood?: boolean;
     /** A quest (lib/quests.ts id) the way needs done: Priest in Peril opens Morytania, fought from beyond the barrier. */
     quest?: string;
     /** An item the way needs in the pack or worn (the Dusty key of the Taverley gate, got by the plan's Jailer errand; the bronze dragons' Dragonfire shield, which the plan cannot get). */
@@ -491,6 +493,8 @@ export const SPECTER_SPOTS: SlayerSpot[] = [
         bank: 'canifis-bank',
         minCombat: SPECTER_COMBAT,
         food: SPECTER_FOOD,
+        // Magic no prayer stops, which drains: it has killed a combat-97 bot (learnings/hazards.md).
+        sureFood: true,
         quest: 'priestperil',
         slayer: 60,
         gear: [NOSE_PEG],

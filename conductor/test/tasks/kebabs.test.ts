@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import kebabs from '../../tasks/kebabs';
 import { simulate } from '../simulate';
 import { AT, kebabSeller, shopWorld, type SellerOptions } from '../kebab-seller';
-import { walking } from '../react';
+import { consume, walking } from '../react';
 import { world } from '../world';
 
 async function run(coins: number, params: object = {}, seller: SellerOptions = {}, extra = {}) {
@@ -102,6 +102,29 @@ describe('kebabs', () => {
         const r = await run(5, {}, { deaf: true });
         expect(r.result).toMatchObject({ status: 'failed' });
         expect(r.result.reason).toContain('4 tries in a row bought no kebab');
+    });
+
+    test('a seller the client cannot reach fails after 3 tries', async () => {
+        const r = await simulate(kebabs, {
+            timeline: [shopWorld(5)],
+            respond: a =>
+                a.type === 'interactNpc' ? { success: false, reason: 'cant_reach', message: 'no route' } : undefined,
+        });
+        expect(r.result).toMatchObject({ status: 'failed', reason: 'buy: Cannot reach the Kebab seller' });
+        expect(count(r, 'kebab: talk')).toBe(3);
+    });
+
+    test('low HP mid-buy: the guard eats a fish, then the buying goes on', async () => {
+        const s = kebabSeller();
+        const start = world(shopWorld(6)).inv('Trout', 1, { id: 333, options: [{ text: 'Eat', opIndex: 1 }] });
+        const r = await simulate(kebabs, {
+            timeline: start.series(12, (w, i) => w.player({ hp: i === 3 ? 2 : 10, maxHp: 10 })),
+            react: (a, state) => (a.type === 'useInventoryItem' ? consume(a, state) : s.react(a, state)),
+            respond: s.respond,
+        });
+        expect(r.sends).toContain('Eat Trout');
+        expect(r.result).toMatchObject({ status: 'done', reason: 'finish: 6 kebabs held' });
+        expect(s.bought()).toBe(6);
     });
 
     test('walks to the spot when no seller is in view', async () => {

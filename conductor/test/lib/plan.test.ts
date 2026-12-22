@@ -1472,6 +1472,13 @@ describe('rails', () => {
         expect((await stocking()).result).toMatchObject({ status: 'failed', code: 'plan-idle' });
     });
 
+    test('a progress that goes up and down is no progress: the rail still ends the plan', async () => {
+        expect((await stocking(v => v.runs('bank') % 2)).result).toMatchObject({
+            status: 'failed',
+            code: 'plan-idle',
+        });
+    });
+
     test('phases that fail without changing anything are a stall: the plan fails', async () => {
         const r = await sim(
             plan([

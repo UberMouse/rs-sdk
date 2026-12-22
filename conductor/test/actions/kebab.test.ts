@@ -52,6 +52,31 @@ describe('buyKebabs', () => {
         expect(driver.ticksElapsed).toBeLessThanOrEqual(STILL_TICKS + 4);
     });
 
+    test('a first continue refused is a miss, not an old client', async () => {
+        const s = kebabSeller();
+        let continues = 0;
+        const driver = new TimelineDriver([shopWorld(5)], {
+            react: s.react,
+            // the first batch's two continues
+            respond: a =>
+                a.type === 'clickDialogOption' && ++continues <= 2
+                    ? { success: false, message: 'Failed to click dialog option' }
+                    : s.respond(a),
+        });
+        const memory = kebabMemory();
+        const r = await interpret(buyKebabs(driver, 7, 1, memory), { driver });
+        expect(r).toMatchObject({ kind: 'returned', value: { ok: true, bought: 1 } });
+        expect(memory.noAhead).toBe(false);
+    });
+
+    test('a third click refused after the first was taken is an old client', async () => {
+        const s = kebabSeller({ oldClient: true });
+        const driver = new TimelineDriver([shopWorld(5)], { react: s.react, respond: s.respond });
+        const memory = kebabMemory();
+        await interpret(buyKebabs(driver, 7, 2, memory), { driver });
+        expect(memory.noAhead).toBe(true);
+    });
+
     test('no-sale after tries that bought nothing', async () => {
         expect((await buy(5, 1, { deaf: true })).result).toMatchObject({ ok: false, reason: 'no-sale' });
     });

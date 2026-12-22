@@ -95,6 +95,15 @@ describe('eatStep', () => {
     });
 });
 
+describe('foodInInventory', () => {
+    test('a kebab in an earlier slot is eaten only when no other configured food is held', () => {
+        const kebabs = world().inv('Kebab', 2, { id: 1971 });
+        const food = { food: ['Kebab', 'Trout'] };
+        expect(foodInInventory(kebabs.inv('Trout', 1, { id: 333 }).build(), food)?.name).toBe('Trout');
+        expect(foodInInventory(kebabs.build(), food)?.name).toBe('Kebab');
+    });
+});
+
 describe('wantsToEat', () => {
     test('is false with no food held', () => {
         expect(wantsToEat(world().player({ hp: 5, maxHp: 10 }).build(), params)).toBe(false);
