@@ -13,6 +13,7 @@
 // fight, where it would fill the tick's 5 packets ahead of an eat or a prayer.
 import type { BotAction, BotWorldState, DialogState, NearbyNpc } from '../../sdk/types';
 import { log, type Op, PACKETS_A_TICK, send, sendAll, wait } from '../core/op';
+import { CLOSES_FOR_GOOD } from '../lib/dialog-closes';
 import { inFight, isLevelUp } from '../lib/interrupts';
 import { TICK_MS } from '../lib/util';
 import type { ActionContext, Failure } from './context';
@@ -26,7 +27,8 @@ export const TALK_OPEN_TICKS = Math.ceil(12_000 / TICK_MS);
 export const PAGE_WAIT_TICKS = Math.ceil(2000 / TICK_MS);
 /**
  * Ticks a closed dialog gets to open again before the conversation counts as over. A script's pause
- * between two pages (an item given, a message box) can close the dialog for a tick or two.
+ * between two pages (an item given, a message box) can close the dialog for a tick or two. No such wait follows the
+ * last answer to an NPC whose chat closes for good (lib/dialog-closes.ts).
  */
 export const REOPEN_GRACE_TICKS = 4;
 /** Ticks a dialog that publishes no option yet gets to show one before a bare click on option 0 (as dismiss). */
@@ -105,7 +107,8 @@ export function* startTalk(ctx: ActionContext, npc: NearbyNpc, option: RegExp = 
 /**
  * Answers the open conversation: continue pages are clicked through, each choice is answered with the
  * next of `choices` that matches one of its options (tested on the text without colour tags). `ok` when
- * the dialog has closed (and stayed closed REOPEN_GRACE_TICKS) after every choice was answered.
+ * the dialog has closed (and stayed closed REOPEN_GRACE_TICKS) after every choice was answered; with `npc`, the
+ * name of the NPC being talked to, at once when its chat is known to close for good.
  * `missing-option` is a choice with no option matching the next pattern, `unexpected-choice` one
  * offered after the last was answered; both name the options. `closed-early` is the dialog closing with
  * choices left; `stuck` a page that did not move PAGE_STALL_LIMIT clicks in a row (or MAX_CLICKS in all).
@@ -119,6 +122,7 @@ export function* converse(
     choices: readonly RegExp[],
     progress: TalkProgress,
     burst = BURST_DEFAULT,
+    npc?: string,
 ): Op<ConverseResult> {
     let s = ctx.state();
     let stalls = 0;
@@ -128,7 +132,8 @@ export function* converse(
     const said = () => (refused ? ` (a send failed: ${refused})` : '');
     while (true) {
         if (!s.dialog.isOpen) {
-            const w = yield* wait('dialog open again', st => st.dialog.isOpen, REOPEN_GRACE_TICKS);
+            const over = progress.answered >= choices.length && npc !== undefined && CLOSES_FOR_GOOD.has(npc);
+            const w = yield* wait('dialog open again', st => st.dialog.isOpen, over ? 0 : REOPEN_GRACE_TICKS);
             if (w.kind === 'timeout') {
                 if (progress.answered >= choices.length) return { ok: true, answered: progress.answered };
                 return {

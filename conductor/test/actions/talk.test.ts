@@ -309,3 +309,25 @@ describe('converse with burst', () => {
         expect(r.result).toEqual({ ok: true, answered: 2 });
     });
 });
+
+const closedAt = async (npc: string | undefined, choices: RegExp[]) => {
+    const sv = server([GO, null]);
+    const r = await runOp(sv.first, ctx => converse(ctx, choices, { answered: 0 }, false, npc), {
+        react: sv.react,
+    });
+    return { result: r.result, tick: r.driver.state().tick };
+};
+describe('converse: the wait for a closed dialog to open again', () => {
+    test('is skipped for an NPC whose chat closes for good', async () => {
+        const known = await closedAt('Duke Horacio', []);
+        const other = await closedAt('Harold', []);
+        expect(known.result).toEqual({ ok: true, answered: 0 });
+        expect(other.tick - known.tick).toBe(REOPEN_GRACE_TICKS);
+        expect((await closedAt(undefined, [])).tick).toBe(other.tick);
+    });
+    test('still runs with choices left to answer', async () => {
+        const left = await closedAt('Duke Horacio', [/^A/]);
+        expect(left.result).toMatchObject({ ok: false, reason: 'closed-early' });
+        expect(left.tick).toBe((await closedAt('Harold', [/^A/])).tick);
+    });
+});

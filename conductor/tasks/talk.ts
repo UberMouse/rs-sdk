@@ -187,6 +187,8 @@ interface TalkMemory {
     from: { x: number; z: number; level: number } | null;
     /** The conversation of a `travels` talk is over; only the journey is left to wait for (a cut-off step must not talk again). */
     talked: boolean;
+    /** The name of the NPC this step opened its conversation with. */
+    npc?: string;
     /** The amount prompt's answer was sent (recorded before the send: a cut-off step must not answer twice). */
     counted: boolean;
     /** Progress of the `press` click, kept across a cut-off step. */
@@ -498,7 +500,9 @@ export default defineTask({
                     yield* approachNpc(ctx);
                     // A new conversation; an open dialog is one a cut-off step left, resumed where it was.
                     progress.answered = 0;
-                    const opened = yield* openConversation(ctx, findNpc(ctx), matcher(ctx.params.option), {
+                    const npc = findNpc(ctx);
+                    ctx.memory.npc = npc?.name;
+                    const opened = yield* openConversation(ctx, npc, matcher(ctx.params.option), {
                         noNpc: NO_NPC,
                         talkFails: TALK_FAILS,
                         missing: () => {
@@ -522,7 +526,7 @@ export default defineTask({
                 const choices = ctx.params.choices.map(matcher);
                 const r = ctx.memory.talked
                     ? { ok: true as const, answered: progress.answered }
-                    : yield* converse(ctx, choices, progress, ctx.params.burst);
+                    : yield* converse(ctx, choices, progress, ctx.params.burst, ctx.memory.npc);
                 if (r.ok) {
                     ctx.memory.talked = ctx.params.travels || followsUp(ctx.params);
                     const said = `talked to ${ctx.params.npc}, ${r.answered} choice${r.answered === 1 ? '' : 's'} made`;
