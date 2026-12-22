@@ -44,6 +44,37 @@ Runs: cooking-400 run 1 was live while the machine slept (00:32Z to 10:14Z) and 
 are its repeats. Commits: c1b3c77e9 to 9aa404445; thieving, cooking and the walker did not change between them,
 `combat` did (ec8601112, after the 200 and 400 ms fights).
 
+## The route's biggest blocks at 400 ms with 215 ms delay
+
+Measured 2026-12-23 at d3e1c6891. **None of the seven is more than 5% slower.** Each block was played twice from the
+same save with the same plan, `--until ticks:1500`: on a `--fast` stack, and on an ordinary 400 ms stack with a TCP relay
+between the lite client and the engine (108 ms each way, ±15 ms, 1% of packets 150 ms later; gateway local). Both arms
+published at tick-end. Ticks and XP are the change in the save from just before the run to just after it, XP in the
+save's own units. One run an arm, three for knights; load 7-21 on 16 cores.
+
+| block | ticks (fast, delayed) | recorded on `--fast` | same save, `--fast` | 400 ms + 215 ms | difference |
+| --- | --- | --- | --- | --- | --- |
+| Slayer from 85 (hellhounds, flicked) | 1,570, 1,555 | 15.1 Slayer XP/tick (c5time5 slayer-85 to -90) | 17.7 (17.9 a fight tick) | 17.2 (18.2) | -3.2% (+1.7%) |
+| body-runecraft, after the Law trips | 1,505, 1,507 | 25.1 Runecraft XP/tick (c5time5 law-trips-done to water-short) | 23.9 | 23.9 | 0% (XP of all skills -1.4%) |
+| goutweed/herblore loop, its first 1,500 | 1,516, 1,509 | 30.3 Herblore XP/tick (c5time5, the whole leg) | 1,411 ticks to the same point | 1,413 | +0.1% |
+| ghasts by bow | 1,580, 1,586 | 66.3 Ranged XP/tick (c5time5 ghast-start to ranged-99) | 57.5 (walk in and bank) | 58.1 | +0.9% |
+| Bone Yard Prayer | 1,619, 1,626 | 28.4 Prayer XP/tick (c5time5) | 20.3 (24.1 while gathering) | 20.6 (24.7) | +1.5% |
+| Knights of Ardougne, three runs | 1,510 each, 1,511 each | 694.5 Thieving XP/tick (c6fresh1 opening-coins) | 724.8, 668.9, 688.6 (mean 694) | 687.7, 654.5, 737.0 (mean 693) | -0.1% |
+| Mort'ton temple, from the start | 1,504, 1,507 | 107.5 XP/tick (c6fresh1, the whole leg) | 51.2 | 52.0 | +1.6% |
+| Mort'ton temple, its middle | 1,505, 1,508 | | 152.0 | 151.7 | -0.2% |
+
+- The recorded rates are longer stretches of the leg by older code; compare the two arms, not a sample with a recording.
+- **Slayer**: the -3.2% is this harness, not delay. The delayed bot stood logged in among the hounds for a few seconds
+  before its run (a fast stack's world stands still then), so its first `slayer-check` was refused in combat and about
+  90 ticks went on getting clear. Once fighting it lost 1 prayer point in 1,463 ticks: the flicks landed.
+- **Goutweed/herblore**: XP comes in lumps at each brew, and the delayed sample stopped just before its third, so XP
+  over the 1,500 ticks reads -19%. The phases both arms finished took the same ticks.
+- **Knights**: the earlier gap does not show. Three runs an arm differ among themselves by 12% (stuns and walking).
+  The delayed rows under "Real server" were taken with the older publish mode.
+- **Route**: with no block over 5%, the 248,339 ticks of `route-342k.md` stand. Applying the point differences to the
+  seven blocks (167,353 of the ticks) would take off about 1,400, which is inside their noise. Not covered: a gateway
+  on the remote server (above, a tick more on every click), and the 3-tick methods.
+
 ## Where the extra ticks come from
 
 Line numbers are at 9aa404445.
