@@ -249,3 +249,9 @@ bun conductor/tools/leg-replay.ts <account> --worker <worker> --instance <n> [--
 
 It prints ticks then and now per leg (marked where the client publish mode changed too), deaths, lowest HP, XP and the
 commits since; its header says how `--changed` decides.
+
+Where a run's ticks went that were not work, by class and leg, and the largest single losses with their run ids:
+
+```bash
+bun conductor/tools/overhead.ts <bot | plan log.ndjson> [--since <ISO>] [--until <ISO>] [--legs]
+```
