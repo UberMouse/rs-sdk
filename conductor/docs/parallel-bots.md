@@ -157,9 +157,12 @@ player is out of scope: kick, write, relog.
 - **Sources:** `lib:<name>` (library), `bot:<bot>` (a live copy, no logout) or `path.sav`;
   anything else is a usage error.
 - **A route leg's own save:** `load.ts <worker> --leg <leg>` loads `route-before-<leg>`, the account as c5time5 (a fresh
-  Iron Man nobody helped) brought it to that leg of `conductor/routes/ironman.ts`. The entry's purpose says what differs
-  from today's route; run the leg with `--from <leg>`. `fletch-70` and `mining-99` have none. Measuring from any other save,
-  run `load.ts <save> --leg-diff <leg>` and put what it lists (errands banked, levels, coins) beside the figure.
+  Iron Man nobody helped) brought it to that leg of `conductor/routes/ironman.ts`. The load
+  prints what differs from today's route; run the leg with `--from <leg>`. `load.ts --legs` lists every leg, and those
+  with no save; `--leg` on one of them names the nearest earlier leg that has one. `library.ts legs <bot>` takes a route
+  run's own leg-boundary saves into the library, in place of the older ones. Measuring from any other save, run
+  `load.ts <save> --leg-diff <leg>` and put what it lists (errands banked, levels, coins) beside the figure.
+- **After a death:** `--died` with any source loads the account as the server's death code leaves it where the save stands.
 - **Only workers can be loaded into:** `load.ts` writes only to accounts whose `bot.env` has
   `WORKER=true`. `--create` makes one with `create-bot.ts --local` and marks it, and refuses a
   name the server already has an account for (`bots/` is per checkout, so the name could be

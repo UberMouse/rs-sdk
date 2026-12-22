@@ -1,40 +1,93 @@
 // The library's route-before-<leg> saves, and what load.ts --leg-diff says of another save.
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, test } from 'bun:test';
+import type { LegSpec, RouteDef } from '../../../lib/route';
 import route from '../../../routes/ironman';
 import { createSaveData } from '../../../../sdk/test/utils/save-generator';
-import { legDiff, legDiffLines, legSaveName, routeFit } from '../../../tools/lib/route-saves';
+import {
+    fitLine,
+    legDiff,
+    legDiffLines,
+    legSaveName,
+    noLegSave,
+    routeFit,
+    runLegSaves,
+    savedLegs,
+} from '../../../tools/lib/route-saves';
 import { listLibrary, readLibrarySave } from '../../../tools/lib/saves';
 import { viewOfSave } from '../../../tools/lib/save-view';
 
 const COINS = 995;
 const SWORDFISH = 373;
-/** No fresh account has been saved there yet: c5time5 fletched and mined at other places in the order. */
-const NO_SAVE = ['fletch-70', 'mining-99'];
 
-describe('route-before saves', () => {
-    const names = new Set(listLibrary().entries.map(e => e.name));
-    const legs = route.legs.filter(l => l.skip === undefined).map(l => l.name);
+// The route changes more often than an account can be played to its legs, so nothing here counts on today's legs: which
+// have no save is `load.ts --legs`, and how a save differs from today's order is what `load.ts --leg` prints.
+test('every route-before save decodes, says what it is, and its leg exists or it says the leg is gone', () => {
+    const legs = new Set(route.legs.map(l => legSaveName(l.name)));
+    const wrong = listLibrary()
+        .entries.filter(e => e.name.startsWith(legSaveName('')))
+        .flatMap(({ name }) => {
+            const { bytes, entry } = readLibrarySave(name);
+            const ok =
+                viewOfSave(bytes).level('Hitpoints') >= 10 && entry.purpose.startsWith('Iron Man route, the account');
+            const placed = legs.has(name) || entry.purpose.includes('leg gone');
+            return [
+                ...(ok ? [] : [`${name}: does not decode, or its purpose does not say what it is`]),
+                ...(placed
+                    ? []
+                    : [`${name}: no such leg now; put "leg gone" in the purpose in conductor/saves/${name}.json`]),
+            ];
+        });
+    expect(wrong).toEqual([]);
+});
 
-    test('every leg of the Iron Man route has one, or is listed as having none', () => {
-        expect(legs.filter(l => !names.has(legSaveName(l)))).toEqual(NO_SAVE);
+const leg = (name: string, level: number): LegSpec => ({ name, plan: name, until: v => v.level('Magic') >= level });
+const small: RouteDef = {
+    name: 'small',
+    legs: [leg('one', 10), leg('two', 20), leg('three', 30), leg('four', 40)],
+};
+const withMagic = (level: number) => createSaveData({ skills: { Magic: level } });
+const names = new Set(['route-before-one', 'route-before-two', 'route-before-old', 'lumbridge']);
+
+describe('a route and its saves', () => {
+    test('the fit names the earlier goals unmet and the later ones met', () => {
+        expect(routeFit(small, 'two', withMagic(10))).toEqual({ missing: [], ahead: [] });
+        expect(routeFit(small, 'three', withMagic(10))).toEqual({ missing: ['two'], ahead: [] });
+        expect(routeFit(small, 'two', withMagic(30))).toEqual({ missing: [], ahead: ['two', 'three'] });
+        expect(fitLine('two', { missing: [], ahead: [] })).toBe('');
+        expect(fitLine('three', routeFit(small, 'three', withMagic(10)))).toContain('--from three');
     });
 
-    test('none is left of a leg the route no longer has', () => {
-        const known = new Set(legs.map(legSaveName));
-        expect([...names].filter(n => n.startsWith('route-before-') && !known.has(n))).toEqual([]);
+    test('a leg without a save is named with the nearest earlier one that has it', () => {
+        expect(noLegSave(small, 'four', names)).toBe(
+            'no save was taken before leg "four"; the nearest earlier one is two: load --leg two',
+        );
+        expect(noLegSave(small, 'one', new Set())).toBe('no save was taken before leg "one"');
+        expect(noLegSave(small, 'five', names)).toContain('no leg "five" in route small; legs: one, two');
     });
 
-    test('each leaves its own leg to do', () => {
-        const done = legs
-            .filter(l => names.has(legSaveName(l)))
-            .filter(l => routeFit(route, l, readLibrarySave(legSaveName(l)).bytes).ahead.includes(l));
-        // c5time5 had fish left over that cover these two
-        expect(done).toEqual(['food-stock', 'quest-food']);
+    test('the listing has every leg, and the saves of legs gone', () => {
+        const { legs, gone } = savedLegs(small, names);
+        expect(legs.filter(l => !l.saved).map(l => l.leg)).toEqual(['three', 'four']);
+        expect(gone).toEqual(['route-before-old']);
     });
 
-    test('a restart in part 2 does not go back to the knights for the coins it carries', () => {
-        for (const leg of ['catherby-shark', 'agility-99'])
-            expect(routeFit(route, leg, readLibrarySave(legSaveName(leg)).bytes).missing).not.toContain('thieving99');
+    test("a run's own saves: the newest before each leg, none for a leg it did not save", () => {
+        const dir = mkdtempSync(join(tmpdir(), 'route-saves-'));
+        try {
+            for (const f of ['2026-01-01T00-00-00-000Z', '2026-01-02T00-00-00-000Z'])
+                writeFileSync(join(dir, `${f}-before-two.sav`), withMagic(10));
+            expect(runLegSaves(small, dir).map(f => f.file?.split('/').at(-1) ?? null)).toEqual([
+                null,
+                '2026-01-02T00-00-00-000Z-before-two.sav',
+                null,
+                null,
+            ]);
+        } finally {
+            rmSync(dir, { recursive: true });
+        }
     });
 });
 
@@ -67,9 +120,10 @@ describe('legDiff', () => {
 });
 
 test('viewOfSave reads the bank, the levels and the quest tab', () => {
-    const v = viewOfSave(readLibrarySave(legSaveName('waterfall')).bytes);
+    const save = createSaveData({ skills: { Crafting: 80 }, bank: [{ id: COINS, count: 59_766 }], varps: { 63: 6 } });
+    const v = viewOfSave(save);
     expect(v.level('Crafting')).toBe(80);
-    expect(v.questDone('priestperil')).toBe(true);
+    expect(v.questDone('runemysteries')).toBe(true);
     expect(v.questDone('waterfall')).toBe(false);
     expect(v.bank('Coins')).toBe(59_766);
 });

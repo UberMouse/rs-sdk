@@ -1,26 +1,26 @@
 {
-    "name": "route-before-prayer-99",
-    "purpose": "Iron Man route, the account before leg prayer-99: c5time5 (played fresh, never helped) at tick 135752 of its run. Ranged 99 came from ghasts: it stands in Mort Myre, no dragon bones buried for Prayer (89), Nature Spirit done. Earlier legs of today's route whose goal it does not meet (start it with --from prayer-99): yew-kit, yew-alch, dusty-key.",
+    "name": "route-before-ghast-ranged",
+    "purpose": "Iron Man route, the account before leg ghast-ranged: c5time5 at tick 120924 of its life. It stands among the ghasts, Ranged 40, Nature Spirit done. Against the route when added: goals of earlier legs it does not meet (a run from it starts with those; --from ghast-ranged does not): yew-kit, yew-alch; goals from here on it meets already: alch-platebodies, quest-food.",
     "source": {
         "kind": "snapshot",
         "bot": "c5time5"
     },
-    "sha1": "55af3819ff94ef5e027aa9ce1e4df7c7b02c78b9",
-    "createdAt": "2026-12-22T16:42:25.754Z",
+    "sha1": "8f45e3079f2b72f7e3c9a1e796e113c67dab496e",
+    "createdAt": "2026-12-22T16:52:15.978Z",
     "saveVersion": 10,
     "summary": {
         "position": {
-            "x": 3462,
-            "z": 3374,
+            "x": 3512,
+            "z": 3479,
             "level": 0
         },
         "levels": {
             "Attack": 86,
             "Defence": 87,
             "Strength": 85,
-            "Hitpoints": 87,
-            "Ranged": 99,
-            "Prayer": 89,
+            "Hitpoints": 68,
+            "Ranged": 40,
+            "Prayer": 83,
             "Magic": 90,
             "Cooking": 99,
             "Woodcutting": 99,
@@ -36,19 +36,34 @@
         },
         "inventory": [
             {
-                "id": 884,
-                "name": "iron_arrow",
-                "count": 128
-            },
-            {
-                "id": 205,
-                "name": "unidentified_harralander",
+                "id": 841,
+                "name": "shortbow",
                 "count": 1
             },
             {
-                "id": 2958,
-                "name": "druid_pouch",
-                "count": 58
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 2327,
+                "name": "meat_pie",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 861,
+                "name": "magic_shortbow",
+                "count": 1
+            },
+            {
+                "id": 886,
+                "name": "steel_arrow",
+                "count": 550
             },
             {
                 "id": 373,
@@ -58,21 +73,6 @@
             {
                 "id": 373,
                 "name": "swordfish",
-                "count": 1
-            },
-            {
-                "id": 373,
-                "name": "swordfish",
-                "count": 1
-            },
-            {
-                "id": 373,
-                "name": "swordfish",
-                "count": 1
-            },
-            {
-                "id": 199,
-                "name": "unidentified_guam",
                 "count": 1
             },
             {
@@ -81,33 +81,98 @@
                 "count": 1
             },
             {
-                "id": 205,
-                "name": "unidentified_harralander",
+                "id": 373,
+                "name": "swordfish",
                 "count": 1
             },
             {
-                "id": 217,
-                "name": "unidentified_dwarf_weed",
+                "id": 373,
+                "name": "swordfish",
                 "count": 1
             },
             {
-                "id": 205,
-                "name": "unidentified_harralander",
+                "id": 373,
+                "name": "swordfish",
                 "count": 1
             },
             {
-                "id": 203,
-                "name": "unidentified_tarromin",
+                "id": 2957,
+                "name": "druid_pouch_empty",
                 "count": 1
             },
             {
-                "id": 201,
-                "name": "unidentified_marentill",
+                "id": 373,
+                "name": "swordfish",
                 "count": 1
             },
             {
-                "id": 199,
-                "name": "unidentified_guam",
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 2327,
+                "name": "meat_pie",
+                "count": 1
+            },
+            {
+                "id": 2327,
+                "name": "meat_pie",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 2323,
+                "name": "apple_pie",
+                "count": 1
+            },
+            {
+                "id": 2323,
+                "name": "apple_pie",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
                 "count": 1
             }
         ],
@@ -123,8 +188,8 @@
                 "count": 1
             },
             {
-                "id": 861,
-                "name": "magic_shortbow",
+                "id": 1305,
+                "name": "dragon_longsword",
                 "count": 1
             },
             {
@@ -140,7 +205,7 @@
             {
                 "id": 884,
                 "name": "iron_arrow",
-                "count": 186
+                "count": 433
             }
         ],
         "bank": [
@@ -152,7 +217,7 @@
             {
                 "id": 841,
                 "name": "shortbow",
-                "count": 2
+                "count": 1
             },
             {
                 "id": 882,
@@ -227,7 +292,7 @@
             {
                 "id": 373,
                 "name": "swordfish",
-                "count": 75
+                "count": 73
             },
             {
                 "id": 361,
@@ -528,76 +593,6 @@
                 "id": 2952,
                 "name": "dagger_wolfbane",
                 "count": 1
-            },
-            {
-                "id": 2327,
-                "name": "meat_pie",
-                "count": 3
-            },
-            {
-                "id": 2323,
-                "name": "apple_pie",
-                "count": 2
-            },
-            {
-                "id": 1305,
-                "name": "dragon_longsword",
-                "count": 1
-            },
-            {
-                "id": 213,
-                "name": "unidentified_kwuarm",
-                "count": 2
-            },
-            {
-                "id": 217,
-                "name": "unidentified_dwarf_weed",
-                "count": 3
-            },
-            {
-                "id": 211,
-                "name": "unidentified_avantoe",
-                "count": 2
-            },
-            {
-                "id": 199,
-                "name": "unidentified_guam",
-                "count": 14
-            },
-            {
-                "id": 205,
-                "name": "unidentified_harralander",
-                "count": 2
-            },
-            {
-                "id": 207,
-                "name": "unidentified_ranarr",
-                "count": 3
-            },
-            {
-                "id": 201,
-                "name": "unidentified_marentill",
-                "count": 7
-            },
-            {
-                "id": 203,
-                "name": "unidentified_tarromin",
-                "count": 4
-            },
-            {
-                "id": 209,
-                "name": "unidentified_irit",
-                "count": 2
-            },
-            {
-                "id": 215,
-                "name": "unidentified_cadantine",
-                "count": 2
-            },
-            {
-                "id": 2485,
-                "name": "unidentified_lantadyme",
-                "count": 2
             }
         ],
         "varps": {
@@ -638,7 +633,7 @@
             "275": -1,
             "277": -1,
             "281": 1000,
-            "298": 226,
+            "298": 96,
             "299": 1073918,
             "300": 1000,
             "302": 61,

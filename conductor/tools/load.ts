@@ -3,6 +3,7 @@
 //   bun conductor/tools/load.ts <worker> <source> [--client] [--create] [--takeover] [--instance <n>]
 //   bun conductor/tools/load.ts <worker> --leg <leg> [the same flags]
 //   bun conductor/tools/load.ts <source> --leg-diff <leg>
+//   bun conductor/tools/load.ts --legs
 //
 //   <source>  lib:<name>      a library save (conductor/saves/<name>.sav)
 //             bot:<bot>       a live copy of another bot's save, taken without logging it out
@@ -12,7 +13,8 @@
 // Lumbridge), and prints what the death took.
 //
 // --leg <leg> loads the library's route-before-<leg>: the account as a fresh Iron Man brings it to that leg of
-// conductor/routes/ironman.ts (its json's purpose says where it differs from today's route). --leg-diff <leg> loads
+// conductor/routes/ironman.ts, and prints where it differs from what today's route would bring there. A leg with none is
+// said so, with the nearest earlier leg that has one; --legs lists them all (library.ts legs adds a run's). --leg-diff <leg> loads
 // nothing: it prints what <source> has more than that save (levels, quest stages, coins, items). A figure measured on a
 // richer account must say so: with its errands banked a quest took 4,662 ticks, and the fresh account 9,107.
 //
@@ -35,12 +37,14 @@
 import { appendFileSync, existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { isLocalServer } from '../../sdk/runner';
+import ironman from '../routes/ironman';
 import { startLiteClient, stopLiteClient } from './lib/client';
 import { loadBotEnvOrFail, REPO_ROOT } from '../lib/env';
 import { instanceOfServer, parseInstance, pointBotEnvFileAt } from '../lib/instance';
 import {
     atomicWrite,
     exportSave,
+    listLibrary,
     prepareForWrite,
     readLibrarySave,
     saveStatus,
@@ -49,13 +53,14 @@ import {
     writeSave,
 } from './lib/saves';
 import { deathLine, deathSave } from './lib/death';
-import { legDiff, legDiffLines, legSaveName } from './lib/route-saves';
+import { fitLine, legDiff, legDiffLines, legSaveName, noLegSave, routeFit, savedLegs } from './lib/route-saves';
 import { errMessage, fail, fileStamp, parseCli } from '../lib/util';
 
 const usage =
     'usage: bun conductor/tools/load.ts <worker> <lib:<name>|bot:<bot>|file.sav> [--client] [--create] [--takeover] [--instance <n>] [--died]\n' +
     '       bun conductor/tools/load.ts <worker> --leg <leg> [the same flags]\n' +
-    '       bun conductor/tools/load.ts <source> --leg-diff <leg>';
+    '       bun conductor/tools/load.ts <source> --leg-diff <leg>\n' +
+    '       bun conductor/tools/load.ts --legs';
 const { values: flags, positionals } = parseCli(
     {
         client: { type: 'boolean' },
@@ -65,10 +70,23 @@ const { values: flags, positionals } = parseCli(
         leg: { type: 'string' },
         died: { type: 'boolean' },
         'leg-diff': { type: 'string' },
+        legs: { type: 'boolean' },
     },
     usage,
 );
+const library = () => new Set(listLibrary().entries.map(e => e.name));
+if (flags.legs) {
+    const { legs, gone } = savedLegs(ironman, library());
+    for (const { leg, saved } of legs) {
+        const fit = saved ? fitLine(leg, routeFit(ironman, leg, readLibrarySave(legSaveName(leg)).bytes)) : '';
+        console.log(`${leg}: ${saved ? fit || 'as the route brings it' : 'NO SAVE'}`);
+    }
+    if (gone.length) console.log(`saves of legs the route no longer has: ${gone.join(', ')}`);
+    process.exit(0);
+}
 const diffLeg = flags['leg-diff'];
+const named = diffLeg ?? flags.leg;
+if (named !== undefined && !library().has(legSaveName(named))) fail(noLegSave(ironman, named, library()));
 // A comparison names no worker, a leg names the source.
 const [worker, source] =
     diffLeg !== undefined
@@ -181,6 +199,13 @@ try {
 
     // Log out before stopping the client: a failed logout (combat) then leaves the worker attended.
     // Every refusal comes before the worker is touched.
+    if (flags.leg !== undefined) {
+        const fit = ironman.legs.some(l => l.name === flags.leg)
+            ? fitLine(flags.leg, routeFit(ironman, flags.leg, found.bytes))
+            : 'leg gone';
+        if (fit) console.log(`${legSaveName(flags.leg)}: ${fit}`);
+    }
+
     await prepareForWrite(env, status, 'loading', flags.takeover);
     await stopLiteClient(worker);
     const runDir = join(REPO_ROOT, 'conductor/runs', worker);

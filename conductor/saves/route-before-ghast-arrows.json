@@ -1,25 +1,24 @@
 {
-    "name": "route-before-ranged-dragons",
-    "purpose": "Iron Man route, the account before leg ranged-dragons: c5time5 (played fresh, never helped) at tick 119673 of its run. c5time5 went to Ranged 99 on ghasts, not dragons: its state on the way to Nature Spirit, the silver sickle and quest things packed. Earlier legs of today's route whose goal it does not meet (start it with --from ranged-dragons): yew-kit, yew-alch, dusty-key.",
+    "name": "route-before-ghast-arrows",
+    "purpose": "Iron Man route, the account before leg ghast-arrows: c5time5 at tick 118387 of its life. It stands at Lowe, the sword bought. Against the route when added: goals of earlier legs it does not meet (a run from it starts with those; --from ghast-arrows does not): yew-kit, yew-alch, silver-bar; goals from here on it meets already: alch-platebodies, quest-food, rc-coins.",
     "source": {
         "kind": "snapshot",
         "bot": "c5time5"
     },
-    "sha1": "5408ffd9540fa0b371fa0bf2788edf16f722f997",
-    "createdAt": "2026-12-22T16:42:25.751Z",
+    "sha1": "72e82c15b0e74a21855d4668b623f5bd5314646b",
+    "createdAt": "2026-12-22T16:52:15.966Z",
     "saveVersion": 10,
     "summary": {
         "position": {
-            "x": 3274,
-            "z": 3184,
+            "x": 3229,
+            "z": 3428,
             "level": 0
         },
         "levels": {
             "Attack": 86,
             "Defence": 85,
             "Strength": 85,
-            "Hitpoints": 60,
-            "Ranged": 40,
+            "Hitpoints": 59,
             "Prayer": 83,
             "Magic": 90,
             "Cooking": 99,
@@ -36,107 +35,12 @@
         },
         "inventory": [
             {
-                "id": 841,
-                "name": "shortbow",
-                "count": 1
-            },
-            {
-                "id": 1265,
-                "name": "bronze_pickaxe",
-                "count": 1
-            },
-            {
-                "id": 552,
-                "name": "amulet_of_ghostspeak",
-                "count": 1
-            },
-            {
-                "id": 2952,
-                "name": "dagger_wolfbane",
-                "count": 1
-            },
-            {
-                "id": 861,
-                "name": "magic_shortbow",
-                "count": 1
-            },
-            {
-                "id": 886,
-                "name": "steel_arrow",
-                "count": 550
-            },
-            {
                 "id": 995,
                 "name": "coins",
-                "count": 290
-            },
-            {
-                "id": 373,
-                "name": "swordfish",
-                "count": 1
-            },
-            {
-                "id": 373,
-                "name": "swordfish",
-                "count": 1
-            },
-            {
-                "id": 373,
-                "name": "swordfish",
-                "count": 1
-            },
-            {
-                "id": 373,
-                "name": "swordfish",
-                "count": 1
-            },
-            {
-                "id": 373,
-                "name": "swordfish",
-                "count": 1
-            },
-            {
-                "id": 373,
-                "name": "swordfish",
-                "count": 1
-            },
-            {
-                "id": 373,
-                "name": "swordfish",
-                "count": 1
-            },
-            {
-                "id": 373,
-                "name": "swordfish",
-                "count": 1
-            },
-            {
-                "id": 373,
-                "name": "swordfish",
-                "count": 1
-            },
-            {
-                "id": 373,
-                "name": "swordfish",
-                "count": 1
-            },
-            {
-                "id": 2961,
-                "name": "silver_sickle",
-                "count": 1
-            },
-            {
-                "id": 2976,
-                "name": "sickle_mould",
-                "count": 1
+                "count": 50000
             }
         ],
         "worn": [
-            {
-                "id": 1161,
-                "name": "adamant_full_helm",
-                "count": 1
-            },
             {
                 "id": 1305,
                 "name": "dragon_longsword",
@@ -151,11 +55,6 @@
                 "id": 1071,
                 "name": "mithril_platelegs",
                 "count": 1
-            },
-            {
-                "id": 884,
-                "name": "iron_arrow",
-                "count": 433
             }
         ],
         "bank": [
@@ -242,7 +141,7 @@
             {
                 "id": 373,
                 "name": "swordfish",
-                "count": 85
+                "count": 95
             },
             {
                 "id": 361,
@@ -275,6 +174,11 @@
                 "count": 22
             },
             {
+                "id": 2952,
+                "name": "dagger_wolfbane",
+                "count": 1
+            },
+            {
                 "id": 1931,
                 "name": "pot_empty",
                 "count": 2
@@ -288,6 +192,11 @@
                 "id": 1779,
                 "name": "flax",
                 "count": 29
+            },
+            {
+                "id": 552,
+                "name": "amulet_of_ghostspeak",
+                "count": 1
             },
             {
                 "id": 1325,
@@ -410,6 +319,11 @@
                 "count": 1
             },
             {
+                "id": 1161,
+                "name": "adamant_full_helm",
+                "count": 1
+            },
+            {
                 "id": 1329,
                 "name": "mithril_scimitar",
                 "count": 1
@@ -465,6 +379,11 @@
                 "count": 2
             },
             {
+                "id": 1265,
+                "name": "bronze_pickaxe",
+                "count": 1
+            },
+            {
                 "id": 2347,
                 "name": "hammer",
                 "count": 1
@@ -482,7 +401,7 @@
             {
                 "id": 995,
                 "name": "coins",
-                "count": 112817
+                "count": 92382
             },
             {
                 "id": 561,
@@ -510,6 +429,11 @@
                 "count": 2
             },
             {
+                "id": 861,
+                "name": "magic_shortbow",
+                "count": 1
+            },
+            {
                 "id": 1357,
                 "name": "adamant_axe",
                 "count": 1
@@ -532,10 +456,10 @@
             "13": -1,
             "14": 7,
             "16": 45518153,
-            "20": 1906255667,
+            "20": 1906255635,
             "21": -1632110231,
             "22": 903845622,
-            "23": -1929957772,
+            "23": -1934152076,
             "24": -2145518915,
             "25": 18353707,
             "28": -1,

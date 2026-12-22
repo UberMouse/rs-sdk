@@ -2,16 +2,25 @@
 //
 //   bun conductor/tools/library.ts list
 //   bun conductor/tools/library.ts show <name>
+//   bun conductor/tools/library.ts legs <bot|dir of saves> [--bot <name>]
 //   bun conductor/tools/library.ts generate <name> (--preset <NAME> | --spec '<SaveConfig json>') --purpose "<text>" [--replace]
+//
+// legs takes a route run's own leg-boundary saves (`<stamp>-before-<leg>.sav`, which run-task keeps in
+// conductor/runs/<bot>/saves/) into the library as route-before-<leg>, one for each leg of conductor/routes/ironman.ts the
+// run left one of, in place of the entry there was. It changes nothing for the other legs and lists them.
 //
 // generate builds a save from a spec with sdk/test/utils/save-generator (levels, inventory, worn,
 // bank, position, varps) instead of playing the scenario into existence; --preset takes one of its
 // TestPresets. Snapshots of live bots go in with `save.ts snapshot <bot> <name> --library --purpose
 // "..."`. Load an entry into a worker with `load.ts <worker> lib:<name>`. An existing entry is replaced only with
 // --replace: other agents' tests depend on them.
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod/v4';
 import { createSaveData, type SaveConfig, TestPresets } from '../../sdk/test/utils/save-generator';
+import ironman from '../routes/ironman';
+import { botSavesDir } from './lib/leg-saves';
+import { legPurpose, legSaveName, runLegSaves } from './lib/route-saves';
 import { LIBRARY_DIR, listLibrary, readLibrarySave, unstackableStacks, writeLibrarySave } from './lib/saves';
 import { errMessage, fail, parseCli } from '../lib/util';
 
@@ -38,12 +47,13 @@ const SpecSchema = z.strictObject({
 const toSaveConfig = (spec: z.infer<typeof SpecSchema>): SaveConfig => spec;
 
 const usage =
-    'usage: bun conductor/tools/library.ts list | show <name> | generate <name> (--preset <NAME> | --spec <json>) --purpose <text> [--replace]';
+    'usage: bun conductor/tools/library.ts list | show <name> | legs <bot|dir> [--bot <name>] | generate <name> (--preset <NAME> | --spec <json>) --purpose <text> [--replace]';
 const { values: flags, positionals } = parseCli(
     {
         preset: { type: 'string' },
         spec: { type: 'string' },
         purpose: { type: 'string' },
+        bot: { type: 'string' },
         replace: { type: 'boolean' },
         help: { type: 'boolean', short: 'h' },
     },
@@ -93,6 +103,27 @@ try {
         case 'show': {
             if (!name) fail(usage, 2);
             console.log(JSON.stringify(readLibrarySave(name).entry, null, 4));
+            break;
+        }
+        case 'legs': {
+            if (!name) fail(usage, 2);
+            const isDir = existsSync(name) && statSync(name).isDirectory();
+            const bot = flags.bot ?? (isDir ? fail('a directory needs --bot <the account that played it>', 2) : name);
+            const found = runLegSaves(ironman, isDir ? name : botSavesDir(name));
+            if (found.every(f => !f.file)) fail(`no before-<leg> save of ${ironman.name} for ${name}`);
+            for (const { leg, file } of found) {
+                if (!file) continue;
+                const bytes = new Uint8Array(readFileSync(file));
+                const purpose = legPurpose(ironman, leg, bot, bytes);
+                writeLibrarySave(legSaveName(leg), bytes, {
+                    purpose,
+                    source: { kind: 'snapshot', bot },
+                    replace: true,
+                });
+                console.log(`${legSaveName(leg)}  ${purpose}`);
+            }
+            const none = found.filter(f => !f.file).map(f => f.leg);
+            if (none.length) console.log(`left as they were, the run kept no save of them: ${none.join(', ')}`);
             break;
         }
         case 'generate': {
