@@ -10,6 +10,7 @@ Goal: 99 in all 20 skills (total level 1980; Slayer joined with rev 291) on the 
 
 **Retro #15 (2026-12-22 10:35Z; window 2026-12-21 23:30Z onward, VM paused 00:32-10:14Z).**
 
+- **The route is about 366k clean as recorded, not 335.7k** (375k at 2.5% overhead, 406k at 11%; `docs/route-joint.md`, "Checked against the recordings"). Overhead, Slayer and the potion loop decide it.
 - **The 342k margin is a Slayer assumption.** The 335,668 / 340,426 totals price Slayer at 100k/gh (modelled; `docs/route-joint.md` rows 93 and 299). Break-even at 340,426 is **98.3k/gh**. At conductor4's measured 86.6k the route is about 354k; conductor5's fire giant run tonight made about 82k (81,030 XP in 8,919 ticks). Clean ticks only: no overhead is in either total. Measure Slayer before polishing anything else.
 - **A fresh account stops at `lost-city`: it needs Magic 31 and has Magic 1.** `3587323ca` dropped `imp-catcher`, the only Magic XP before it (conductor5s held Magic 44 there). `--check` reads `"Magic 31": false` as pending, not as impossible. Move the `magic-blast-giants` leg ahead of `lost-city`.
 - **Quest legs, not grind legs, stop c5fresh:** all 7 quest legs reached so far needed a hand (rune-mysteries, restless-ghost, priest-in-peril, druidic-ritual, jungle-potion, murder-mystery, waterfall); 8 of 9 grind legs ran unattended. So find the remaining quest faults in parallel on workers, not one stop at a time on c5fresh.

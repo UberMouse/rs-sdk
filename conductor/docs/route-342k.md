@@ -80,7 +80,7 @@ Basis key: **M5** = measured on conductor5 (journal line). **M4** = measured on 
 |---|---|---|---|---|---|
 | 31 | death-plateau | 2,285 | 2,285 | 2,285 | M4 log |
 | 32 | troll-stronghold (Eadgar freed) | 1,150 | 1,150 | 1,150 | est (conductor4 needed 11 runs, 7.8k ticks) |
-| 33 | eadgars-ruse, Herblore +275k | 4,500 | 4,500 | 4,500 | est (conductor4 completed it 2026-12-21 14:28Z, journal "+275000 Herblore 63->84") |
+| 33 | eadgars-ruse, Herblore +275k | 4,500 | 4,500 | 4,500 | est; **refuted: 10,550 in a clean run** (conductor4w1, 200 ms, 2026-12-22) |
 | 34 | herblore-supply: bulk vials and eyes of newt in one trip | 0 | 2,000 | 2,000 | est |
 | 35 | ranged-prep + ranged-bow (Magic shortbow) | 2,495 | 2,495 | 2,495 | ranged-prep 398 s at 400 ms (`roadmap.md:627`); ranged-bow est |
 | 36 | ranged-dragons block (M only). T/R charge 1,500 for slower early druid kills while Ranged 40-99 rides. | 15,000 | 1,500 | 1,500 | M: speedrun-route leg 35. T/R: 960k Ranged = 9.6k damage = about 480 druid kills |

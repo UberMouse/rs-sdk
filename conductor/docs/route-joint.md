@@ -29,7 +29,7 @@ Status: model, 2026-12-22. No bot was run for this document; the live rates in i
 | Prayer at baby blues, no prayers | 16.13 XP/tick (145k/gh), food trips included | M5, one run, 89-99 | −4.2k against 129k/gh |
 | conductor5 legs | see "Fixed block" | M5 | −5.8k (M) |
 | Crafting while running | stringing and herb cleaning are free; 9 potions with their Snape grass 435 ticks against 481 | M, three trips each | inside the yew, goutweed and potion rows |
-| Slayer | 77k/gh whole plan | M, conductor4, Slayer 71-91 | unchanged |
+| Slayer | 77k/gh whole plan | M, conductor4, Slayer 71-91. Later recordings: conductor4 86.6-92.6k/gh (71-99), conductor5 63k/gh (1-84, at 100 ms, where flicked swings slip; no law runes) | unchanged |
 
 Woodcutting reaches 99 before the yews (willows burned first, then maples), so the yews are chopped at the level that was measured. Chopping them earlier would be slower: the adamant roll is 12-37/256 across levels (`trees.dbrow`).
 
@@ -39,13 +39,13 @@ Woodcutting reaches 99 before the yews (willows burned first, then maples), so t
 | --- | --- | --- | --- |
 | Opening, Thieving 99, fish and cook 99, Agility 99 | 33,240 | 32,928 | M5, with the melee-40 fix measured on conductor4w6; Thieving 99 inferred ([Leg corrections](#leg-corrections-2026-12-22)) |
 | XP quests and unlocks (route-342k rows 9-14, 16, 18, 19, 21-23) | 31,813 | 31,813 | M5, with the walk out of the Wilderness course (282); Imp Catcher at its clean run, 3,140 |
-| Death Plateau, Troll Stronghold, Eadgar's Ruse | 7,935 | 7,935 | 2,285 M, the rest E |
+| Death Plateau, Troll Stronghold, Eadgar's Ruse | 7,935, **about 14,000 as recorded** | 7,935 | Eadgar's Ruse alone took 10,550 (conductor4w1, 200 ms) and 12,299 (conductor4w3, 100 ms) in clean runs; Troll Stronghold has no clean full run |
 | Food stock | 4,866 | 1,000 | M5 / E |
 | Plague City (for the Ardougne Teleport) | 2,500 | 2,500 | E |
 | Ranged 1-40 and the bow | 2,560 | 2,560 | M5 |
 | Magic to 66, natures, law and air visit | 2,064 | 2,064 | M5, M |
 | Dragon longsword, Dusty key | 1,940 | 1,940 | M5 |
-| Body talisman hunt, two air trips to Runecraft 20 | 2,300 | 2,300 | E |
+| Body talisman hunt, two air trips to Runecraft 20 | 2,300, **3,655 as recorded** | 2,300 | talisman 3,155 measured once (conductor4w7), air trips E |
 | Axe and Firemaking to 30, Fletching to 40 | 1,980 | 1,980 | M5, E |
 | Adamant axe errand, Entrana kit and pipe | 1,400 | 1,400 | E |
 | Two more Magic Guild visits (law price) | 1,200 | 1,200 | E |
@@ -77,6 +77,20 @@ Source: the fresh account c5fresh (50 ms ticks) against conductor5 (200 ms). Tot
 | **Total** | **335,668** | **6,332 under 342,000 (1.9% for all overhead)** |
 | Herblore at 18.7 XP a tick instead of 22.0 | +4,758 | provisional, until PotionReview's live run; 18.7 is PotionPlan's steady estimate |
 | **Total at 18.7** | **340,426** | **1,574 under 342,000 (0.5%)** |
+
+### Checked against the recordings (2026-12-22): about 366k, not 335.7k
+
+Every number the total leans on was compared with the runs (scripts: `.durable-state/claimdebt/`). The totals above do not survive it:
+
+| Case | Clean | +2.5% overhead | +11% overhead |
+| --- | --- | --- | --- |
+| Low: Slayer 100k/gh, a better Eadgar's Ruse than any recorded | 342k | 350k | 379k |
+| **Likely: Slayer 86.6k/gh, the measured quest rows, some Slayer food** | **366k** | **375k** | **406k** |
+| High: Slayer 70k/gh, slower potions and Prayer | 410k | 420k | 455k |
+
+- What moves it most: overhead (11% on conductor5; 2.5% has never been reached), the Slayer rate, the potion loop (its legs were measured apart).
+- Savings under test and not in this table: Prayer from ghasts or Bone Yard bones, 3-tick gathering, the quest changes, the Taverley prison door.
+- Unverified and under everything: XP 25x and Slayer XP 10x (`WorldConfig.ts:103-104`) are this repo's defaults. Read them on the real server before the record run.
 
 The Herblore line: the block with potions is 44,527 − 17,567 = 26,960 ticks at 22.0 XP a tick, so at 18.7 it is 26,960 × 22.0 / 18.7 = 31,718, or +4,758.
 
