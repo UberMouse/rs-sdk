@@ -31,6 +31,7 @@ interface Setup {
     npcs?: string[];
     locs?: { name: string; id?: number; options?: string[]; x?: number; z?: number }[];
     counts?: Record<string, number>;
+    ashesAt?: [number, number][];
     runs?: Record<string, number>;
     last?: { phase: string; status: string };
     xp?: number;
@@ -92,6 +93,7 @@ const view = (s: Setup = {}): PlanView => {
                 optionsWithIndex: (l.options ?? []).map((text, i) => ({ text, opIndex: i + 1 })),
             })),
             nearbyNpcs: npcs.map(name => ({ name, x: at[0], z: at[1], distance: 1, options: [] })),
+            groundItems: (s.ashesAt ?? []).map(([x, z]) => ({ id: 592, name: 'Ashes', x, z, count: 1 })),
             modalOpen: false,
             interface: { isOpen: false, interfaceId: -1 },
         },
@@ -209,6 +211,64 @@ describe('mortton-temple: the dead ends', () => {
         expect(morttonDeadEnd(view({ ...trained, bank: { Coins: 0 } }))).toBe(true);
         expect(morttonDeadEnd(view({ ...trained, bank: rich }))).toBe(false);
         expect(morttonDeadEnd(view({ done: true, pack: { Coins: 5_000 }, bank: {} }))).toBe(true); // the hammer is gone
+    });
+});
+
+describe('mortton-temple: no Ashes, held or banked', () => {
+    const EMPTY = { Coins: 0 };
+    const TARROMIN = { 'Unidentified tarromin': 1, 'Vial of water': 1 };
+    const start = { Coins: MORTTON_COINS, Tinderbox: 1, Logs: 3 };
+    const ENOUGH: Record<string, number>[] = [
+        { Ashes: 1 },
+        { Tinderbox: 1, Logs: 2 },
+        { Tinderbox: 1, 'Adamant axe': 1 },
+    ];
+    const BURNT = { runs: { 'burn-for-ashes': 1 }, bank: EMPTY };
+    const LIT = { 'lit-1': 2, 'lit-1-3490,3290': 1, 'lit-1-3489,3290': 1 };
+    test('burns two of its own logs first and keeps the one for the pyre', () => {
+        expect(next({ pack: start, bank: EMPTY })).toBe('burn-for-ashes');
+        const params = phaseOf('burn-for-ashes').params;
+        const count = (Logs: number) =>
+            (params as (v: PlanView) => { count: number })(view({ pack: { ...start, Logs } })).count;
+        expect([count(3), count(2), count(20)]).toEqual([2, 1, 2]);
+        const axe = { Coins: MORTTON_COINS, Tinderbox: 1, 'Adamant axe': 1 };
+        expect(next({ pack: axe, bank: EMPTY })).toBe('chop-fire-logs');
+    });
+    test('fetches vial and Tarromin while they burn, then waits for both fires and brews', () => {
+        const pack = { ...start, Logs: 1 };
+        expect(next({ ...BURNT, pack, counts: LIT })).toBe('vial');
+        const ready = { ...BURNT, pack: { ...pack, ...TARROMIN } };
+        expect(next({ ...ready, counts: LIT })).toBe('await-ashes');
+        expect(next({ ...ready, counts: LIT, ashesAt: [[3480, 3290]] })).toBe('await-ashes'); // another player's
+        expect(next({ ...ready, counts: LIT, ashesAt: [[3490, 3290]] })).toBe('pick-ashes');
+        const one = { ...BURNT, pack: { ...ready.pack, Ashes: 1 } };
+        expect(next({ ...one, counts: { ...LIT, 'picked-1': 1 } })).toBe('await-ashes');
+        expect(next({ ...one, counts: { ...LIT, 'picked-1': 1, 'burnt-out-1': 1 } })).toBe('brew');
+        expect(next({ ...one, pack: { ...one.pack, Ashes: 2 }, counts: { ...LIT, 'picked-1': 2 } })).toBe('brew');
+    });
+    test('goes to the bank for what makes a fire, and unread it is looked at first', () => {
+        const pack = { Coins: MORTTON_COINS };
+        expect(next({ pack, bank: { Tinderbox: 1, Logs: 18 } })).toBe('kit');
+        expect(next({ pack: start })).toBe('kit');
+    });
+    test('with no way to a fire it is a dead end, for the plan and for the leg', () => {
+        const pack = { Coins: MORTTON_COINS, ...TARROMIN };
+        const short: Record<string, number>[] = [{}, { Tinderbox: 1, Logs: 1 }, { Logs: 3, 'Steel axe': 1 }];
+        for (const extra of short) {
+            expect(next({ pack: { ...pack, ...extra }, bank: EMPTY })).toBe('dead-end');
+            expect(morttonDeadEnd(view({ pack: { ...pack, ...extra }, bank: EMPTY }))).toBe(true);
+            expect(morttonDeadEnd(view({ pack: { ...pack, ...extra } }))).toBe(false); // the bank is unread
+        }
+        for (const has of ENOUGH) {
+            expect(morttonDeadEnd(view({ pack, bank: { ...EMPTY, ...has } }))).toBe(false);
+            expect(morttonDeadEnd(view({ pack: { ...pack, ...has }, bank: EMPTY }))).toBe(false);
+        }
+    });
+    test('in training Razmire is asked before a serum is thought of', () => {
+        const s = { done: true, pack: { 'Flamtaer hammer': 1, Coins: 5_000 }, bank: EMPTY, at: [3489, 3296] as const };
+        const sick = { ...s, npcs: ['Afflicted(Razmire)'], counts: { stocked: 1, 'pool-empty': 1 } };
+        expect(next(sick)).toBe('razmire-wake');
+        expect(next({ ...sick, counts: { ...sick.counts, 'razmire-sick': 1 } })).not.toBe('razmire-wake');
     });
 });
 

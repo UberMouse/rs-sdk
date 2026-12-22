@@ -55,6 +55,12 @@ const Params = z.object({
     area: AreaSchema.describe(
         `Where to burn: the bot stays within \`radius\` of this centre and walks back when further, and lines are picked only on tiles inside it within ${SCAN_RADIUS} of the bot, as far as the client reports fires. Pick open ground: narrow paths between walls fit only a few fires.`,
     ),
+    count: z
+        .number()
+        .int()
+        .min(1)
+        .optional()
+        .describe('How many logs to burn, the rest kept. Omit to burn all of them.'),
 });
 
 type FiremakingParams = z.infer<typeof Params>;
@@ -174,6 +180,11 @@ export default defineTask({
             when: ctx => countItems(ctx.state(), exactName(ctx.params.logs)) === 0,
             run: ctx => ({ done: `no ${ctx.params.logs} left to burn (lit ${ctx.memory.lit})` }),
         },
+        {
+            name: 'burnt-enough',
+            when: ({ params, memory }) => params.count !== undefined && memory.lit >= params.count,
+            run: ({ params, memory }) => ({ done: `lit ${memory.lit} ${params.logs}` }),
+        },
         returnToAreaStep<FiremakingParams>(params => params.area),
         {
             name: 'no-tinderbox',
@@ -185,7 +196,8 @@ export default defineTask({
             when: () => true,
             *run(ctx) {
                 const mem = ctx.memory;
-                const left = countItems(ctx.state(), exactName(ctx.params.logs));
+                const { logs, count } = ctx.params;
+                const left = Math.min(countItems(ctx.state(), exactName(logs)), (count ?? Infinity) - mem.lit);
                 if (mem.line && (mem.line.x < mem.line.endX || !tileClear(ctx, ctx.state(), mem.line.x, mem.line.z)))
                     mem.line = null;
                 if (!mem.line) {

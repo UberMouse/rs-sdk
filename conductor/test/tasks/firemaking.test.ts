@@ -69,6 +69,18 @@ describe('firemaking: lighting', () => {
         expect(r.result.diagnostics?.litTiles).toEqual(['3230,3240', '3229,3240', '3228,3240']);
     });
 
+    test('burns as many as asked for and keeps the rest', async () => {
+        const { sim } = walker();
+        const r = await simulate(firemaking, {
+            params: { ...PARAMS, count: 2 },
+            ...sim,
+            timeline: kit.series(30, (w, i) => lit(w, i >= 8 ? 2 : i >= 4 ? 1 : 0)),
+        });
+        expect(r.result.reason).toBe('burnt-enough: lit 2 Logs');
+        expect(r.sends).toEqual([LIGHT, LIGHT]);
+        expect(r.result.diagnostics?.litTiles).toHaveLength(2);
+    });
+
     test('burns only the exact log type asked for', async () => {
         const oak = kit.inv('Oak logs', 1, { id: 1521 }).inv('Logs', 0).inv('Logs', 1).skill('Firemaking', 15, 0);
         const r = await simulate(firemaking, {

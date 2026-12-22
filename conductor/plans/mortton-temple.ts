@@ -47,6 +47,7 @@ import { xpOf } from '@conductor/plans/lib/ironman';
 import { nearNpc } from '@conductor/plans/lib/view';
 import fill from '@conductor/tasks/fill';
 import herblore from '@conductor/tasks/herblore';
+import firemaking from '@conductor/tasks/firemaking';
 import items from '@conductor/tasks/items';
 import journal from '@conductor/tasks/journal';
 import pickup from '@conductor/tasks/pickup';
@@ -227,7 +228,12 @@ const serumDue = all(
         building,
         cremating,
         toTell,
-        all(shopDue, not(razmireHoly)),
+        // after the quest he may be cured for good already: he is asked first
+        all(
+            shopDue,
+            not(razmireHoly),
+            any(not(finished(ID)), v => v.count('razmire-sick') > 0),
+        ),
     ),
 );
 /** The bank may hold some: not looked at yet, or seen there. */
@@ -236,17 +242,51 @@ const coinsDue: Cond = v =>
     v.coins < (v.inv(HAMMER) > 0 ? 0 : HAMMER_PRICE) + Math.min(TRIP_COINS, setsLeft(v) * 400) &&
     (v.inv(HAMMER) === 0 || supplyDue(v)) &&
     banked(v, 'Coins');
+// ---- Ashes of the bot's own fires, for an account with none: they lie 100 ticks, from 100-200 ticks after the light ----
+/** Two serums' Ashes, and a log kept for the pyre. */
+const FIRE_LOGS = 3;
+const AXE = / axe$/i;
+/** Axes the kit fetches: any other is not looked for in the bank. */
+const BANK_AXES = ['Steel axe', 'Adamant axe'];
+const BURN = 'burn-for-ashes';
+const litTile = (v: PlanView, at: string) => `lit-${v.runs(BURN)}-${at}`;
+const thisFire = (v: PlanView, what: 'lit' | 'picked' | 'burnt-out') => `${what}-${v.runs(BURN)}`;
+/** Fires of the last burn whose Ashes are still to come or lie. */
+const fires = (v: PlanView) =>
+    v.count(thisFire(v, 'burnt-out')) > 0 ? 0 : v.count(thisFire(v, 'lit')) - v.count(thisFire(v, 'picked'));
+const ownAshes = (v: PlanView) =>
+    v.state.groundItems.filter(g => g.name === 'Ashes' && v.count(litTile(v, `${g.x},${g.z}`)) > 0);
+/** A Tinderbox, and Logs to burn beside the pyre's or an axe for them. */
+const canBurn = (tinderbox: number, held: number, axes: number) => tinderbox > 0 && (axes > 0 || held >= 2);
+const burnsHere: Cond = v => canBurn(v.inv('Tinderbox'), v.inv('Logs'), v.inv(AXE));
+const total = (v: PlanView, item: string, unread: number) => v.inv(item) + (v.bank(item) ?? unread);
+/** The bank counted in; `unread` is what a bank not seen yet is taken to hold of each. */
+const burnsWithBank = (v: PlanView, unread: number) =>
+    canBurn(
+        total(v, 'Tinderbox', unread),
+        total(v, 'Logs', unread),
+        v.inv(AXE) + BANK_AXES.reduce((n, a) => n + (v.bank(a) ?? unread), 0),
+    );
+const ashesDue = all(
+    serumDue,
+    ashes.none,
+    v => fires(v) <= 0,
+    v => !banked(v, 'Ashes'),
+);
+
 const kitDue = all(
     not(all(finished(ID), v => setsLeft(v) === 0)),
     any(
         coinsDue,
         all(serumDue, ashes.none, v => banked(v, 'Ashes')),
+        all(ashesDue, not(burnsHere), v => burnsWithBank(v, 1)),
     ),
     v => v.runs('kit') < 4,
 );
 
 /** The table's Tarromin went with a death and none is banked: no Serum 207 can be made again. */
 const serumLost = all(serumDue, tarromin.none, v => v.count('table-searched') > 0);
+const ashesLost = all(ashesDue, not(burnsHere), not(kitDue));
 /** What the next buy takes: a set, and the hammer first. */
 const nextBuy = (v: PlanView) => (v.inv(HAMMER) > 0 ? 0 : HAMMER_PRICE) + SET_COINS;
 /** Nothing to work with and no coins, here or banked, to buy it. */
@@ -255,13 +295,17 @@ const broke = all(
     v => setsLeft(v) > 0 && v.coins < nextBuy(v) && !banked(v, 'Coins'),
 );
 /**
- * For the route's leg: a plan that ran out of work did so for one of its two real causes, so the glass leg finishes
- * Crafting. Read between legs, from the pack and the bank alone; false while the bank is unread and would decide it.
+ * For the route's leg: a plan that ran out of work did so for a real cause (no Serum 207 can be made: no Tarromin, or no
+ * Ashes and no fire to make them; or no coins), so the glass leg finishes Crafting. Read between legs, from the pack and
+ * the bank alone; false while the bank is unread.
  */
 export const morttonDeadEnd = (v: PlanView): boolean => {
-    const has = (item: string | RegExp) => v.inv(item) + (typeof item === 'string' ? (v.bank(item) ?? 0) : 0) > 0;
-    const noSerum = !v.questDone(ID) && !has(/^Serum 207/i) && tarromin.none(v) && !has('Tarromin');
-    return noSerum || v.coins + (v.bank('Coins') ?? 0) < nextBuy(v);
+    if (v.bank('Coins') === undefined) return false;
+    const has = (item: string) => total(v, item, 0) > 0;
+    const noTarromin = tarromin.none(v) && !has('Tarromin');
+    const noAshes = !has('Ashes') && !burnsWithBank(v, 0);
+    const noSerum = !v.questDone(ID) && v.inv(/^Serum 207/i) === 0 && (noTarromin || noAshes);
+    return noSerum || total(v, 'Coins', 0) < nextBuy(v);
 };
 
 const topUp = (name: string, count: number) => ({
@@ -291,7 +335,7 @@ const KEEP = [
     'Ashes',
     'Logs',
     'Tinderbox',
-    'Steel axe',
+    ...BANK_AXES,
     'Swordfish',
     'Shark',
     'Vial',
@@ -392,13 +436,13 @@ export default questSteps(ID, {
                     // For a death that lost the serum: the table gives its Tarromin once.
                     topUp('Tarromin', 1),
                     topUp('Tinderbox', 1),
-                    topUp('Logs', 1),
-                    topUp('Steel axe', 1),
+                    topUp('Logs', FIRE_LOGS),
+                    ...BANK_AXES.map(a => topUp(a, 1)),
                     topUp('Swordfish', 4),
                 ],
             },
             kitDue,
-            { optionalItems: ['Coins', 'Ashes', 'Tarromin', 'Tinderbox', 'Logs', 'Steel axe', 'Swordfish'] },
+            { optionalItems: ['Coins', 'Ashes', 'Tarromin', 'Tinderbox', 'Logs', ...BANK_AXES, 'Swordfish'] },
         ),
         go('to-mortton', [TOWN.x, TOWN.z], not(inTown), { tol: 4, max: 3, p: { met: MET } }),
         // Rogue's purse, once the Tarromin beside it is cleaned; after the quest all that takes a set's slots.
@@ -442,13 +486,55 @@ export default questSteps(ID, {
         use('lay-logs', 'Pyre logs', 'Funeral Pyre', atPyre, [logged, 'Pyre logs', remains.some], { on: PYRE }),
         ...cured('ulsquire-end', 'Ulsquire', toTell, []),
 
-        // ---- Serum 207 ----
-        task('brew', herblore, { mode: 'all', herbs: ['tarromin'], pairs: [{ unf: 'Tarromin', secondary: 'Ashes' }] }, [
-            serumDue,
-            tarromin.some,
-            ashes.some,
-            any('Vial of water', 'Tarromin potion (unf)'),
-        ]),
+        // ---- Serum 207: its fires first, they burn while the rest is fetched ----
+        op(
+            'chop-fire-logs',
+            'Dead tree',
+            'Chop down',
+            [3490, 3295, 5],
+            [ashesDue, 'Tinderbox', logs.lt(FIRE_LOGS), inv(AXE).some],
+            { expect: 'you get some logs' },
+        ),
+        raw(c =>
+            phase(
+                firemaking,
+                v => ({ logs: 'Logs', area: { ...TOWN, radius: 10 }, count: Math.min(FIRE_LOGS, v.inv('Logs')) - 1 }),
+                {
+                    name: BURN,
+                    when: v => c.stage.every(x => x(v)) && ashesDue(v) && v.inv('Tinderbox') > 0 && v.inv('Logs') >= 2,
+                    counts: (r, v) =>
+                        ((r.diagnostics?.litTiles as string[] | undefined) ?? []).flatMap(t => [
+                            thisFire(v, 'lit'),
+                            litTile(v, t),
+                        ]),
+                    maxFails: 4,
+                    onFail: 'continue',
+                },
+            ),
+        ),
+        raw(c =>
+            phase(
+                pickup,
+                v => ({
+                    area: { ...TOWN, radius: 12 },
+                    items: [
+                        {
+                            item: 'Ashes',
+                            tiles: ownAshes(v).map(({ x, z }) => ({ x, z })),
+                            count: v.inv('Ashes') + 1,
+                        },
+                    ],
+                    maxWaitTicks: 1,
+                }),
+                {
+                    name: 'pick-ashes',
+                    when: v => c.stage.every(x => x(v)) && fires(v) > 0 && ownAshes(v).length > 0,
+                    counts: (r, v) => (r.status === 'done' ? [thisFire(v, 'picked')] : []),
+                    onFail: 'continue',
+                    maxFails: 4,
+                },
+            ),
+        ),
         task('fill-vial', fill, { container: 'Vial', area: { x: 3495, z: 3288, radius: 6 } }, [
             serumDue,
             not(serumLost),
@@ -465,6 +551,27 @@ export default questSteps(ID, {
             max: 2,
             counts: r => (r.status === 'done' ? ['table-searched'] : []),
         }),
+        // Both fires' Ashes; someone else may take them, and the wait's end says so.
+        raw(c =>
+            phase(
+                wait,
+                { ticks: 320, orFail: true },
+                {
+                    name: 'await-ashes',
+                    when: v => c.stage.every(x => x(v)) && serumDue(v) && fires(v) > 0,
+                    until: v => ownAshes(v).length > 0,
+                    counts: (r, v) => (r.status === 'failed' ? [thisFire(v, 'burnt-out')] : []),
+                    maxFails: 4,
+                    onFail: 'continue',
+                },
+            ),
+        ),
+        task('brew', herblore, { mode: 'all', herbs: ['tarromin'], pairs: [{ unf: 'Tarromin', secondary: 'Ashes' }] }, [
+            serumDue,
+            tarromin.some,
+            ashes.some,
+            any('Vial of water', 'Tarromin potion (unf)'),
+        ]),
 
         // ---- the five shades ----
         fight('shades', 'Loar Shadow', SHADES, [hunting, remains.lt(5), shadeSeen], {
@@ -611,7 +718,7 @@ export default questSteps(ID, {
         // The journal cannot be read in a fight or under an open box: a stray shade is killed by the bot hitting back.
         task('interrupted', wait, { ticks: 5 }, [started(ID), v => inFight(v.state) || v.state.modalOpen]),
         // Ends the plan as out of work (`ranOut`), which a plan with no phase left to run does not say.
-        task('dead-end', wait, { ticks: 1 }, any(serumLost, broke)),
+        task('dead-end', wait, { ticks: 1 }, any(serumLost, ashesLost, broke)),
     ],
 });
 
