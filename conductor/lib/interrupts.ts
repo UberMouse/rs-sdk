@@ -469,8 +469,14 @@ export const ownFight = (s: BotWorldState): boolean => {
     return !!target && target.healthPercent !== 0 && target.options.some(o => ATTACK_OPTION.test(o));
 };
 
-/** Under attack, in its own fight, or low on HP: a bot nothing is watching is not safe like this. */
-export const inDanger = (state: BotWorldState): boolean => isAttacked(state) || ownFight(state) || isLowHp(state);
+/**
+ * Attacked, or still fighting its own target (one that is not hitting back, or not yet). What a plan's `inCombat` reads:
+ * the client's flag alone stays up long after the last hit (COMBAT_FLAG_TICKS).
+ */
+export const inFight = (s: BotWorldState): boolean => isAttacked(s) || ownFight(s);
+
+/** In a fight, or low on HP: a bot nothing is watching is not safe like this. */
+export const inDanger = (state: BotWorldState): boolean => inFight(state) || isLowHp(state);
 
 interface UnderAttackEpisode {
     /** The bot's highest hp this episode: the baseline for the unknown-attacker hp-loss check. */

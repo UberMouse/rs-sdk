@@ -22,9 +22,9 @@ import {
     guardLabel,
     GUARDS,
     inDanger,
+    inFight,
     isAttacked,
     lowHpGuard,
-    ownFight,
     wildernessGuard,
 } from './interrupts';
 import { unknownParamsReason } from './param-keys';
@@ -85,9 +85,6 @@ export const LEFTOVER_CLOSE_TICKS = 5;
  * Ticks a `done` run that ends in a fight waits for it to end (60 s: long enough for one slow kill).
  */
 export const SETTLE_TICKS = 100;
-
-/** Attacked, or still fighting its own target (one that is not hitting back, or not yet). */
-const inFight = (s: BotWorldState) => isAttacked(s) || ownFight(s);
 
 /**
  * The HP floor of `TaskDef.holdsDialog`: the hold widens the low-hp eat window from 50% of max HP down to

@@ -15,6 +15,14 @@ const flagged = (line: number, call: string) =>
     `line ${line}: ${call} matches a reason's text, which may be reworded: branch on \`last.code\``;
 
 describe('lintPlan', () => {
+    test("the client's combat flag read off the player is refused; an NPC's inCombat is not", () => {
+        for (const read of ['v.state.player?.combat.inCombat', 'v.state.player?.combat?.inCombat'])
+            expect(lintPlan(plan('a'), `const p = v => ${read} === true;`)).toEqual([
+                expect.stringContaining('use `inCombat` of plans/lib/view.ts'),
+            ]);
+        expect(lintPlan(plan('a'), 'const p = v => v.state.nearbyNpcs.some(n => n.inCombat);')).toEqual([]);
+    });
+
     test('a clean plan has no problems', () => {
         const src = `
             const ran = (v, name) => v.runs(name) > 0;

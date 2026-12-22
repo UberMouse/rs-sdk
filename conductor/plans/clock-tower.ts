@@ -23,6 +23,7 @@ import {
     floor,
     get,
     type If,
+    inCombat,
     not,
     op,
     posX,
@@ -81,7 +82,7 @@ export default questSteps(ID, {
             'fight',
             '.',
             [2580, 9640, 40],
-            v => !!v.state.player?.combat.inCombat || (v.last?.status === 'failed' && v.last.code === 'attacked'),
+            any(inCombat, v => v.last?.status === 'failed' && v.last.code === 'attacked'),
             {
                 p: {
                     skill: 'Strength',
@@ -90,8 +91,7 @@ export default questSteps(ID, {
                     food: ['Swordfish'],
                     maxLevelGap: 30,
                 },
-                until: v =>
-                    !v.state.player?.combat.inCombat && v.last?.phase !== 'get-red' && v.last?.phase !== 'get-black',
+                until: v => !inCombat(v) && v.last?.phase !== 'get-red' && v.last?.phase !== 'get-black',
             },
         ),
         cont('dialog', dialogOpen, { skip: true }),

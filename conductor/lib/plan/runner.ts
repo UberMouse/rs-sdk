@@ -30,7 +30,7 @@ import { addRun, finish, killedResult } from './result';
 import { ask, observe, type PlanEnd, PlanRun, PredicateError, type RunPlanOptions, stateOrNull, warn } from './run';
 import { escapeAfterFailure, escapeRefusal, onlyWalkedShort, refusedUnderAttack } from './escape';
 import { type Selection, selectPhase } from './select';
-import { settlePhase } from './settle';
+import { settleCombatFlag, settlePhase } from './settle';
 import { type Reads, recordReads, viewOf } from './view';
 
 /** `TaskResult.endedBy` of a run the death guard ended. */
@@ -55,6 +55,12 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
     if (short) return finish(run, short);
 
     const rails = new Rails(def, opts, run.first);
+    /** Waits out a leftover combat flag instead of ending the plan with nothing to do; false when `end` stands. */
+    const putOff = async (end: PlanEnd, s: BotWorldState | null): Promise<boolean> => {
+        if (!opts.nextTick || !rails.waitsForFlag(end, s)) return false;
+        await settleCombatFlag(run);
+        return true;
+    };
     /** The phase whose run is in progress, named when the run throws. */
     let running: Phase | null = null;
     /** The phase just refused under attack and where, to be run again if the escape left no phase applying. */
@@ -74,12 +80,15 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
             const chosen: Selection | null = selectPhase(run, s, v, rails.skip, planReads) ?? stillWanted(fled, s, v);
             const escaped = fled !== null;
             fled = null;
-            if (!chosen)
-                return finish(run, {
+            if (!chosen) {
+                const none: PlanEnd = {
                     status: 'failed',
                     reason: `no phase applies${escaped ? ' after an escape from an attack' : ''}${lastRun(run, ' (last: ', ')')}`,
                     code: 'no-phase',
-                });
+                };
+                if (await putOff(none, s)) continue;
+                return finish(run, none);
+            }
             const { phase, summary } = chosen;
             const observes = phase.task.observes === true;
             const skipped = rails.skip;
@@ -159,7 +168,7 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
                       }),
                       untilHolds: () => untilHolds(run, after ?? s),
                   });
-            if (nowhere) return finish(run, nowhere);
+            if (nowhere && !(await putOff(nowhere, after))) return finish(run, nowhere);
         }
     } catch (e) {
         if (e instanceof PredicateError) return finish(run, { status: 'error', reason: e.message });

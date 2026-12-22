@@ -100,6 +100,13 @@ const afterCodeCheck = (n: ts.Node): boolean => {
     return false;
 };
 
+/** The player's combat flag read off the state (`player?.combat.inCombat`); an NPC's `inCombat` is its own field. */
+const isRawCombatFlag = (n: ts.Node) =>
+    ts.isPropertyAccessExpression(n) &&
+    n.name.text === 'inCombat' &&
+    ts.isPropertyAccessExpression(n.expression) &&
+    n.expression.name.text === 'combat';
+
 /** The problems of a plan module: its default export `def` and its source text. Empty when it is clean. */
 export function lintPlan(def: PlanDef, source: string): string[] {
     const problems = invalidParams(def);
@@ -164,6 +171,10 @@ export function lintSource(def: PlanDef, source: string): string[] {
                 if (isPhaseAccess(n.left)) checkName(n.right, `.phase ${text}`);
                 if (isPhaseAccess(n.right)) checkName(n.left, `.phase ${text}`);
             }
+        } else if (isRawCombatFlag(n)) {
+            problems.push(
+                `${where(n)}: ${n.getText(file)} is the client's flag, which outlasts the fight: use \`inCombat\` of plans/lib/view.ts`,
+            );
         } else if (n.kind === ts.SyntaxKind.RegularExpressionLiteral && !rewritesText(n)) {
             const text = n.getText(file);
             const slash = text.lastIndexOf('/');

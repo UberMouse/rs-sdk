@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { readStage } from '../../wiki/world/quest-facts/match';
 import type { QuestFacts } from '../../wiki/world/quest-facts/types';
 import { QUEST_STAGES, type FactQuest, type StageName } from '../../wiki/quest-facts/stages';
+import { inFight } from './interrupts';
 import { journalReadBlocker } from './journal-memory';
 import type { PlanView } from './plan';
 
@@ -77,5 +78,5 @@ export const stageStale =
     (v: PlanView): boolean => {
         const age = v.journalAge(quest);
         const due = age === undefined || age >= STALE_RUNS || (age >= 1 && movers.includes(v.last?.phase ?? ''));
-        return due && !v.state.player?.combat?.inCombat && journalReadBlocker(v.state) === null;
+        return due && !inFight(v.state) && journalReadBlocker(v.state) === null;
     };

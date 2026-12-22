@@ -44,7 +44,13 @@ const view = (o: Opts): PlanView => {
         hp: { current: 90, max: 93 },
         state: {
             inventory: Object.entries(held).map(([name, n], slot) => ({ slot, id: slot, name, count: n })),
-            player: { worldX: o.x, worldZ: o.z, level: o.level ?? 0, combat: { inCombat: o.inCombat ?? false } },
+            tick: 1,
+            player: {
+                worldX: o.x,
+                worldZ: o.z,
+                level: o.level ?? 0,
+                combat: { inCombat: o.inCombat ?? false, lastDamageTick: o.inCombat ? 1 : -1 },
+            },
             recentDialogs: [],
             gameMessages: [],
             nearbyNpcs: [],

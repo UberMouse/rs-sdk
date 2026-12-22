@@ -6,6 +6,7 @@
 import { definePlan, phase } from '@conductor/lib/plan';
 import type { PlanView } from '@conductor/lib/plan';
 import { FOODS, fishPattern, packFish, takeFish } from '@conductor/lib/food';
+import { inCombat } from '@conductor/plans/lib/view';
 import bank from '@conductor/tasks/bank';
 import combat from '@conductor/tasks/combat';
 import shop from '@conductor/tasks/shop';
@@ -16,7 +17,6 @@ const foodN = (v: PlanView) => packFish(v);
 /** Count in the pack plus worn, by exact name. */
 const held = (v: PlanView, name: string): number => v.held(new RegExp(`^${name}$`, 'i'));
 const below = (v: PlanView) => (v.state.player?.worldZ ?? 0) > 9000;
-const inCombat = (v: PlanView) => v.state.player?.combat.inCombat === true;
 const nearGate = (v: PlanView) => (v.state.player?.worldX ?? 0) > 2908 && (v.state.player?.worldZ ?? 0) > 9780;
 
 /** Best first. A bow is needed at its Ranged level; the ammo needs a bow of at least its tier (steel: oak, iron: any). */

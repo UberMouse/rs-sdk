@@ -167,7 +167,8 @@ function view(o: Opts = {}): PlanView {
             prayers: o.prayer?.points === undefined ? undefined : { prayerPoints: o.prayer.points },
             nearbyNpcs: [],
             skills: Object.entries(o.boost ?? {}).map(([name, up]) => ({ name, level: 99 + up, baseLevel: 99 })),
-            player: { combat: { inCombat: o.fighting !== undefined } },
+            tick: 1,
+            player: { combat: { inCombat: o.fighting !== undefined, lastDamageTick: o.fighting ? 1 : -1 } },
             gameMessages: [],
             equipment: (o.worn ?? []).map(name => ({ name, slot: wornSlot(name) })),
             inventory: (o.pack ?? []).map(p =>
@@ -2012,7 +2013,7 @@ const wear = (task: string, pack: string[]) =>
     paramsOf(vannaka, view({ task, pack, key: true, combat: 126, at: [2946, 3368] })).wear;
 
 describe('settling a poisoned login (fixture poisoned-login)', () => {
-    test('one settle lasts until the hits prove the poison, the combat flag then not counted', async () => {
+    test('it settles only while a hit is fresh, and no more once the hits prove the poison', async () => {
         const base = poisonedLogin.base as unknown as BotWorldState;
         const changes = poisonedLogin.changes as {
             tick: number;
@@ -2039,9 +2040,9 @@ describe('settling a poisoned login (fixture poisoned-login)', () => {
             { ...chaeldar, phases: [settle], requires: {}, bankNeeds: [], kit: [], alerts: {} },
             { timeline },
         );
-        // Ended by the phase's `until`, not by its ticks running out under attack.
-        expect(r.runs[0]!.result.reason).not.toStartWith('waited');
-        expect(r.runs).toHaveLength(1);
+        // Ended by the phase's `until`, not by its ticks running out under attack: one settle for each hit before the proof.
+        for (const run of r.runs) expect(run.result.reason).not.toStartWith('waited');
+        expect(r.runs).toHaveLength(2);
     });
 });
 

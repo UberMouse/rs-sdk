@@ -17,6 +17,7 @@ import {
     type PlanResult,
     type Predicate,
 } from '../../lib/plan';
+import { COMBAT_FLAG_TICKS } from '../../lib/combat-flag';
 import { DEFAULT_MAX_NO_PROGRESS_DONES } from '../../lib/plan/rails';
 import type { PhaseRun } from '../../lib/plan/run';
 import { runPlan } from '../../lib/plan/runner';
@@ -1370,6 +1371,10 @@ const guardBeside = (v: PlanView) => v.npcs('Guard', 1) > 0;
 const spending = (extra: (w: typeof BASE, i: number) => typeof BASE = w => w) =>
     BASE.series(2000, (w, i) => extra(w.inv('Coins', 5000 - i, { id: 995 }), i));
 
+/** The client's combat flag up until tick `up`, with nothing attacking. */
+const flagged = (up: number, last = 30) => BASE.series(last, (w, i) => w.player({ inCombat: i < up }));
+const flagWaits = (r: PlanSimulation) => r.events.filter(e => e.type === 'flag-wait');
+
 describe('rails', () => {
     const noop = scripted('noop', [{ done: 'nothing to do' }]);
     const handBack = [phase(noop, {}, { name: 'a', when: v => v.last?.phase !== 'a' }), phase(noop, {}, { name: 'b' })];
@@ -1382,6 +1387,44 @@ describe('rails', () => {
         const longer = await sim(plan(handBack), { maxIdlePhases: 5 });
         expect(selected(longer)).toEqual(['a', 'b', 'a', 'b', 'a']);
         expect(longer.result.status).toBe('done');
+    });
+
+    describe('the combat flag left up by a fight that is over', () => {
+        // Reads the raw flag, as a condition that is not a plan's own may.
+        const gather = phase(chop, {}, { when: v => !v.state.player!.combat.inCombat && !v.full });
+
+        test('is waited out before the plan ends with no phase, and before it ends idle', async () => {
+            const blocked = await sim(
+                plan([gather], v => v.full),
+                { timeline: flagged(12) },
+            );
+            expect(blocked.result).toMatchObject({ status: 'done', reason: 'plan until met' });
+            expect(flagWaits(blocked)).toEqual([expect.objectContaining({ ticks: 12 })]);
+            const idle = await sim(
+                plan([gather, phase(noop, {}, { name: 'idle' })], v => v.full),
+                { timeline: flagged(12) },
+            );
+            expect(idle.result).toMatchObject({ status: 'done', reason: 'plan until met' });
+            expect(flagWaits(idle)).toHaveLength(1);
+        });
+
+        test('is waited out once: a flag that stays up ends the plan', async () => {
+            const r = await sim(
+                plan([gather], v => v.full),
+                { timeline: flagged(Infinity, 60) },
+            );
+            expect(r.result).toMatchObject({ status: 'failed', code: 'no-phase' });
+            expect(flagWaits(r)).toEqual([expect.objectContaining({ ticks: COMBAT_FLAG_TICKS })]);
+        });
+
+        test('is not waited out under attack', async () => {
+            const r = await sim(
+                plan([gather], v => v.full),
+                { timeline: [BASE.player({ inCombat: true }).npcBeside('Goblin', { attacking: true }).build()] },
+            );
+            expect(r.result).toMatchObject({ status: 'failed', code: 'no-phase' });
+            expect(flagWaits(r)).toEqual([]);
+        });
     });
 
     describe('a phase that ends done with no progress', () => {

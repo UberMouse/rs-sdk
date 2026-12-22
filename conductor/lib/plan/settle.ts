@@ -1,6 +1,8 @@
-// The reads a plan run takes off its phase runs: settlePhase after a phase run (PHASE_SETTLE_READS), settleXp after a plan that ended done (PLAN_SETTLE_TICKS), and the idleSignature both compare.
+// The reads a plan run takes off its phase runs: settlePhase after a phase run (PHASE_SETTLE_READS), settleXp after a plan that ended done (PLAN_SETTLE_TICKS), settleCombatFlag before one that ran out of phases ends, and the idleSignature both compare.
 import type { BotWorldState } from '../../../sdk/types';
+import { COMBAT_FLAG_TICKS } from '../combat-flag';
 import { progressSignature } from '../engine';
+import { isAttacked } from '../interrupts';
 import type { Phase } from '../plan';
 import { observe, type PlanRun } from './run';
 
@@ -24,6 +26,26 @@ const COINS_ID = 995;
 export const stableSignature = (s: BotWorldState) =>
     progressSignature(s, { hp: false, skipItems: [COINS_ID], quests: true });
 
+/** The next published state, observed; null from a client that stopped publishing: the caller goes on from the last one. */
+async function nextState(run: PlanRun): Promise<BotWorldState | null> {
+    try {
+        const s = await run.opts.nextTick?.();
+        return s ? observe(run, s) : null;
+    } catch {
+        return null;
+    }
+}
+
+/** Reads on until the combat flag is down, the bot is attacked after all, or COMBAT_FLAG_TICKS have passed. */
+export async function settleCombatFlag(run: PlanRun): Promise<void> {
+    run.say('nothing to do with the combat flag still up: waiting for it to drop');
+    const from = run.seen!.tick;
+    let s: BotWorldState | null;
+    do s = await nextState(run);
+    while (s?.player?.combat.inCombat && !isAttacked(s) && s.tick - from < COMBAT_FLAG_TICKS);
+    run.emit({ type: 'flag-wait', ticks: run.seen!.tick - from });
+}
+
 /**
  * Reads PLAN_SETTLE_TICKS more states before a plan that ended done builds its result: a reward lump (a quest's
  * XP) is granted in the server tick that flips the quest varp, but the client publishes the stat in a state after
@@ -35,16 +57,7 @@ export async function settleXp(run: PlanRun): Promise<void> {
     const { opts } = run;
     // No phase ran (loops === 0): there is no baseline state to settle against.
     if (!opts.nextTick || run.loops === 0) return;
-    for (let i = 0; i < PLAN_SETTLE_TICKS; i++) {
-        let s: BotWorldState;
-        try {
-            s = await opts.nextTick();
-        } catch {
-            // A client that stopped publishing: the result reads the last state seen.
-            return;
-        }
-        observe(run, s);
-    }
+    for (let i = 0; i < PLAN_SETTLE_TICKS; i++) if (!(await nextState(run))) return;
 }
 
 /**
@@ -65,15 +78,9 @@ export async function settlePhase(
     let prev = after;
     let reads = 0;
     while (reads < PHASE_SETTLE_READS) {
-        let s: BotWorldState;
-        try {
-            s = await opts.nextTick();
-        } catch {
-            // A client that stopped publishing: the selection reads the last state seen.
-            break;
-        }
+        const s = await nextState(run);
+        if (!s) break;
         reads++;
-        observe(run, s);
         const same = prev !== null && signature(prev) === signature(s);
         prev = s;
         if (same) break;

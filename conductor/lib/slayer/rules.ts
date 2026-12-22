@@ -2,13 +2,13 @@
 // plan's spec (`slayerRules`). The phases (phases.ts) only name when to run and compute their params from these.
 // The plan's memory is the view's `count`s (lib/plan.ts, `Phase.counts`): `lost`, `lost:<key>`, `fled`, `recovered`,
 // `rested`, `parked:<key>`, `rerolled:<key>`, `finished:<..>` and `ardougneFailed`, bumped by the phases that end in them.
-import { attackers, isAttacked, recentlyHit } from '../interrupts';
+import { attackers, inFight, isAttacked } from '../interrupts';
 import type { PlanNeed, PlanView } from '../plan';
 import type { TaskResult } from '../task';
 import { npcMaxHit } from '../combat-data';
 import { bankedFish, FISH, fishForHp, foodHeal, FOODS, KEBAB } from '../food';
 import { worn as wornBy } from '../items';
-import { poisonedAt, poisonOnly } from '../poison';
+import { poisonedAt } from '../poison';
 import { exactName, INVENTORY_SLOTS } from '../util';
 import { ZANARIS_AREA } from '../connectors';
 import { type Place, place } from '../places';
@@ -103,10 +103,6 @@ export const SLAYER_BANK_NEEDS: PlanNeed[] = [
 export const MIN_TRIP_FISH = 10;
 /** The bank has food for a restock: not known to be empty (undefined until the bank was seen open). */
 export const bankHasFood = (v: PlanView) => FOOD.reduce((n, f) => n + (v.bank(f) ?? 1), 0) > 0;
-
-/** The combat flag is up only for a hit long past: nothing beside the bot attacks and no hit lately. */
-const flagOutlasted = (s: PlanView['state']) =>
-    (s.player?.combat.lastDamageTick ?? -1) >= 0 && !recentlyHit(s) && attackers(s).length === 0;
 
 /** Tiles past a bank's area that still count as at it: the booth the bank task stopped by. */
 const BANK_MARGIN = 3;
@@ -226,8 +222,8 @@ export const worn = (v: PlanView, item: string) => wornBy(v.state, item);
 const held = (v: PlanView, item: string) => v.inv(item) > 0 || worn(v, item);
 /** The teleport runes the pack lacks and the bank holds (as last seen open): what a restock would withdraw. */
 const missingRunes = (v: PlanView) => TELEPORT_RUNES.filter(r => v.inv(r.item) === 0 && (v.bank(r.item) ?? 0) > 0);
-/** The combat flag, unless only a poison holds it up (lib/poison.ts): a poisoned bot nothing faces is in no fight. */
-export const inCombat = (v: PlanView) => v.state.player?.combat.inCombat === true && !poisonOnly(v.state);
+/** Attacked, or in a fight of its own: not the client's flag, which outlasts the fight and which a poison holds up. */
+export const inCombat = (v: PlanView) => inFight(v.state);
 export const poisonedNow = (v: PlanView) => poisonedAt(v.state) !== null;
 /** A poisoned bot holding a cure: drunk at the next gap. */
 export const cureDue = (v: PlanView) => poisonedNow(v) && heldAntidote(v) !== undefined;
@@ -681,8 +677,6 @@ export function slayerRules(spec: SlayerPlanSpec) {
     /** Down to the last fish with something still hitting the bot, or the fight just ended lost, or a recovery's flee is still due (made once; due again unless a known attacker is on the bot with fish left). */
     const mustFlee = (v: PlanView) =>
         inCombat(v) &&
-        // Not on the flag a fight long over left up: travel `flee` is done once nothing attacks, so this would run it again at once.
-        !flagOutlasted(v.state) &&
         (leavingToll(v) ||
             foodN(v) <= FINISH_FOOD_FLOOR ||
             losingFight(v) ||

@@ -2,6 +2,7 @@
 // nowhere, and says so as a PlanEnd; runPlan asks them after every phase run, in the order they are declared here.
 import type { BotWorldState } from '../../../sdk/types';
 import { PREFLIGHT_REASON } from '../engine';
+import { isAttacked } from '../interrupts';
 import type { OnFailDecision, Phase, PlanDef } from '../plan';
 import type { TaskResult, TaskStatus } from '../task';
 import { totalXp } from '../util';
@@ -78,6 +79,8 @@ export class Rails {
      */
     private readonly endsSinceXp = new Set<string>();
     private xpMark: number;
+    /** `waitsForFlag` has answered yes since XP last rose. */
+    private flagWaited = false;
     private readonly maxIdle: number;
     private readonly maxNoProgressDones: number;
     private readonly maxWaits: number;
@@ -96,6 +99,22 @@ export class Rails {
     /** The bot was moved between two phase runs (escape.ts): the next is not back to back with the last. */
     interrupted(): void {
         this.prevDone = null;
+    }
+
+    /**
+     * Whether an end for want of anything to do (`plan-idle`, `no-phase`) is put off until the client's combat flag drops:
+     * it is up with nothing attacking, and some conditions and task steps read it. Once per XP gain; the counts start again.
+     */
+    waitsForFlag(end: PlanEnd, s: BotWorldState | null): boolean {
+        if (end.code !== 'plan-idle' && end.code !== 'no-phase') return false;
+        if (this.flagWaited || !s?.player?.combat.inCombat || isAttacked(s)) return false;
+        this.flagWaited = true;
+        this.idle = [];
+        this.lookRun = [];
+        this.waitRun = [];
+        this.noProgress = null;
+        this.prevDone = null;
+        return true;
     }
 
     /**
@@ -168,6 +187,7 @@ export class Rails {
         if (after && totalXp(after) > this.xpMark) {
             this.xpMark = totalXp(after);
             this.endsSinceXp.clear();
+            this.flagWaited = false;
         }
         // A wait its phase's `until` ended (TaskDef.waits) is left out of the idle rail: what it waited on (an NPC moving)
         // can be outside the idle signature. The idle run built up so far is kept as it is: neither extended nor reset.

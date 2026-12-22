@@ -62,6 +62,9 @@ const jailed = seen(/liking to you|take him to the cells/i);
 const scorpionDown = seen(/tougher challenge|your puppy|Bring on Bouncer/i);
 const bouncerDown = seen(/only friend|Nooooo/i);
 
+/** The General turned on the bot, from across the arena too: his target is all that shows before his first hit. */
+const generalOnMe: Cond = v => v.state.nearbyNpcs.some(n => n.name === 'General Khazard' && n.inCombat);
+
 // Protect from Melee lasts about 6 ticks a point: only the Bouncer and the General need it
 const PROTECT = ['Protect from Melee'];
 const beast = (name: string, target: string, when: If, prayers: string[] = []) =>
@@ -106,7 +109,7 @@ export default questSteps(ID, {
         // of the arena cannot be used under attack.
         stage(
             [bouncerDown, inArena],
-            beast('khazard', 'General Khazard', inCombat),
+            beast('khazard', 'General Khazard', any(inCombat, generalOnMe)),
             open('arena-exit', 'Door', [2604, 3153], not(just('arena-exit')), { max: 4, on: [2606, 3152] }),
         ),
         beast('bouncer', 'Bouncer', [inArena, scorpionDown, not(bouncerDown), near('Bouncer')], PROTECT),

@@ -30,7 +30,7 @@ import {
     wear,
 } from '@conductor/plans/lib/phases';
 import { questPlan } from '@conductor/plans/lib/quest-plan';
-import { box, foodCount, has, hpFrac, inFight, lastDone, lastIs, pz, px } from '@conductor/plans/lib/view';
+import { box, foodCount, has, hpFrac, inCombat, lastDone, lastIs, pz, px } from '@conductor/plans/lib/view';
 import cooking from '@conductor/tasks/cooking';
 import fishing from '@conductor/tasks/fishing';
 import interact from '@conductor/tasks/interact';
@@ -211,7 +211,7 @@ export function waterfallPlan(spec: WaterfallSpec): PlanDef {
             // HP while auto-retaliate (scimitar + adamant) fights back, and is done once out of combat.
             // (two phases per fight so each failed wait hands the turn to the other, never to "no phase applies")
             ...FIGHTS.flatMap(({ names, spot, where }) =>
-                names.map(name => flee(name, spot, v => where(v) && inFight(v), F(40), { tolerance: 3 })),
+                names.map(name => flee(name, spot, v => where(v) && inCombat(v), F(40), { tolerance: 3 })),
             ),
             talkUse(
                 'chalice',
@@ -244,7 +244,7 @@ export function waterfallPlan(spec: WaterfallSpec): PlanDef {
                 tile(2589, 9888),
                 at(2588, 9888),
                 'large key|key',
-                v => inDungeon(v) && !inFight(v) && !has(v, KEY) && has(v, AMULET) && !lastDone(v, 'key-crate'),
+                v => inDungeon(v) && !inCombat(v) && !has(v, KEY) && has(v, AMULET) && !lastDone(v, 'key-crate'),
                 F(12),
             ),
             // the key lands a tick after the search: walk a few tiles so the next phase sees it
@@ -255,7 +255,7 @@ export function waterfallPlan(spec: WaterfallSpec): PlanDef {
                 F(2),
                 { tolerance: 1 },
             ),
-            eat('dungeon-eat', EAT, v => inDungeon(v) && !inFight(v) && hpFrac(v) < 0.6 && food(v) > 0, {
+            eat('dungeon-eat', EAT, v => inDungeon(v) && !inCombat(v) && hpFrac(v) < 0.6 && food(v) > 0, {
                 onFail: 'continue',
             }),
             walk(
@@ -337,11 +337,11 @@ export function waterfallPlan(spec: WaterfallSpec): PlanDef {
             ladderUp(
                 'tomb-bail',
                 at(2555, 9844),
-                v => inTomb(v) && !inFight(v) && hpFrac(v) < 0.5 && box(v, 2550, 2557, 9840, 9848),
+                v => inTomb(v) && !inCombat(v) && hpFrac(v) < 0.5 && box(v, 2550, 2557, 9840, 9848),
                 { maxFails: 4 },
             ),
-            flee('tomb-flee', { x: 2555, z: 9844, level: 0 }, v => inTomb(v) && inFight(v), F(4), { tolerance: 1 }),
-            eat('tomb-eat', EAT, v => inTomb(v) && !inFight(v) && hpFrac(v) < 0.6 && food(v) > 0, {
+            flee('tomb-flee', { x: 2555, z: 9844, level: 0 }, v => inTomb(v) && inCombat(v), F(4), { tolerance: 1 }),
+            eat('tomb-eat', EAT, v => inTomb(v) && !inCombat(v) && hpFrac(v) < 0.6 && food(v) > 0, {
                 onFail: 'continue',
             }),
             // the position is a tick stale after the climb: do not climb a ladder that is no longer there

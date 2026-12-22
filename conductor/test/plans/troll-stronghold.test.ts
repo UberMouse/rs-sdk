@@ -97,7 +97,11 @@ describe('troll-stronghold markers', () => {
         const base = view({ x: 2850, z: 3560 });
         const fighting = {
             ...base,
-            state: { ...base.state, player: { ...base.state.player, combat: { inCombat: true } } },
+            state: {
+                ...base.state,
+                tick: 1,
+                player: { ...base.state.player, combat: { inCombat: true, lastDamageTick: 1 } },
+            },
         };
         expect(phase('journal-read').when!(base)).toBe(true);
         expect(phase('journal-read').when!(fighting as PlanView)).toBe(false);
@@ -108,7 +112,11 @@ describe('troll-stronghold markers', () => {
         const base = view({ x: 2839, z: 3689, journal: JOURNAL_EADGAR_ONLY });
         const flagged = {
             ...base,
-            state: { ...base.state, player: { ...base.state.player, combat: { inCombat: true } } },
+            state: {
+                ...base.state,
+                tick: 1,
+                player: { ...base.state.player, combat: { inCombat: true, lastDamageTick: 1 } },
+            },
         } as PlanView;
         expect(phase('stronghold-door').when!(flagged)).toBe(true);
         expect(plan.phases.map(p => p.name).filter(n => n.endsWith('-settle'))).toEqual([]);

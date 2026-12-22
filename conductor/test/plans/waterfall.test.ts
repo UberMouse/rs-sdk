@@ -22,7 +22,14 @@ const phaseOf = (plan: typeof armour, name: string) => plan.phases.find(p => p.n
 
 /** A view in combat in the Waterfall dungeon at (2566, worldZ). */
 const fighting = (worldZ: number) =>
-    ({ state: { player: { worldX: 2566, worldZ, combat: { inCombat: true } } } }) as unknown as PlanView;
+    ({
+        state: {
+            tick: 1,
+            player: { worldX: 2566, worldZ, combat: { inCombat: true, lastDamageTick: 1 } },
+            nearbyNpcs: [],
+            gameMessages: [],
+        },
+    }) as unknown as PlanView;
 
 describe('waterfall-armour', () => {
     test('ends once the four pieces are held, not at the quest', () => {

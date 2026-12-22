@@ -317,6 +317,10 @@ A plan RESULT the runner ended or refused itself carries a `code`: `plan-require
   Two kinds of run do not count toward it: a failure that `onFail: 'retry'` retried, and a run of a
   `waits` task (the `wait` task) that its phase's `until` ended. They are bounded instead by
   `maxFails` and by `DEFAULT_MAX_WAITS` consecutive `until`-ended waits, of any phase.
+- **A leftover combat flag.** Before a plan ends `plan-idle` or `no-phase` with the client's combat flag up and nothing
+  attacking, the runner waits for the flag to drop (at most `COMBAT_FLAG_TICKS`; a `flag-wait` log event) and chooses
+  again, once per XP gain. A plan's `inCombat` (`plans/lib/view.ts`) does not read the flag alone, and the plan lint
+  refuses one that does; task steps still may.
 - **Done with no progress.** The same phase ending `done` 8 times in a row (`DEFAULT_MAX_NO_PROGRESS_DONES`,
   option `maxNoProgressDones`), each leaving XP, position, non-Coins inventory and the quest tab unchanged, ends
   the plan `stuck`: `<phase> ended done N times in a row with no progress (last: <reason>)`. It catches a phase
@@ -655,8 +659,8 @@ and the lib lacks stays in the plan file.
     | `heard(v, re)` `heardPage(v, re)`         | the matching said, else a game message                                      | `heard` (by the plan's `said` variant); fremennik's `heard` is `heardPage`                           |
     | `lastIs(v, ...names)` `lastDone(v, name)` | previous run was one of names / was name and done; unknown names read false | waterfall pair, witchs-house                                                                         |
     | `ran(v, name)`                            | `v.runs(name) > 0` (throws on an unknown name)                              | clock-tower, sea-slug                                                                                |
-    | `hpFrac` `inFight`                        | hp fraction; `!!combat?.inCombat`                                           | waterfall pair                                                                                       |
-    | `inCombat`                                | `combat.inCombat === true` (throws on a player with no combat)              | `inCombat`/`fighting` of six plans, restless-ghost                                                   |
+    | `hpFrac`                                  | hp fraction                                                                 | waterfall                                                                                            |
+    | `inCombat`                                | attacked, or in its own fight (`inFight`)                                   | the client's flag, up long after the last hit: the lint refuses it                                   |
     | `dialogOpen` `nearNpc` `nearLoc`          | dialog open; an NPC / loc nearby matches                                    | `dlg`; `nearNpc`, `nearLoc`                                                                          |
 
     No coordinate argument defaults a floor: a plan whose variant defaulted `level = 0` passes `0`.

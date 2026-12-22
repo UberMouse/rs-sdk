@@ -454,8 +454,8 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                 maxFails: 100,
             },
         ),
-        // The combat flag is up and there is nothing to fight (a poison's flag is not counted, `inCombat`): the walks and the bank are
-        // refused under attack, so the bot waits for the flag to drop instead of failing them.
+        // Hit lately and there is nothing to fight (a poison's hits are not counted, `inCombat`): the walks and the bank are
+        // refused under attack, so the bot waits for that to pass instead of failing them.
         phase(
             wait,
             { ticks: SETTLE_TICKS, handOver: true },

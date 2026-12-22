@@ -54,7 +54,13 @@ const view = (w: World): PlanView => {
         floor: at[2] ?? 0,
         free: 28 - Object.keys(pack).length,
         state: {
-            player: { worldX: at[0], worldZ: at[1], level: at[2] ?? 0, combat: { inCombat } },
+            tick: 1,
+            player: {
+                worldX: at[0],
+                worldZ: at[1],
+                level: at[2] ?? 0,
+                combat: { inCombat, lastDamageTick: inCombat ? 1 : -1 },
+            },
             inventory: Object.entries(pack).map(([name, c], slot) => ({ slot, id: slot, name, count: c })),
             equipment: worn.map((name, slot) => ({ slot, id: slot, name, count: 1 })),
             skills: [{ name: 'Prayer', level: prayer, baseLevel: 43, experience: 0 }],

@@ -28,6 +28,7 @@ import {
     get,
     go,
     inBox,
+    inCombat,
     inv,
     item,
     not,
@@ -85,7 +86,7 @@ const toPercival = stageIs(ID, 'grail_finding_percival');
 const percivalSent = stageIs(ID, 'grail_given_whistle');
 // The journal was never read and cannot be yet: a restart found a dialog, a modal or a fight.
 const journalUnread: Cond = v => v.journalAge(ID) === undefined;
-const journalBlocked: Cond = v => journalReadBlocker(v.state) !== null || !!v.state.player?.combat?.inCombat;
+const journalBlocked = any(v => journalReadBlocker(v.state) !== null, inCombat);
 const fishSeen = saidLine(/Just ring one of the bells|ALWAYS bells/i);
 const ringSeen = saidLine(/Somehow you are now inside|Welcome to the Grail castle/i);
 

@@ -606,9 +606,6 @@ const CASES: Case[] = [
     ['ran (unknown name throws)', v => view.ran(v, 'zz'), v => v.runs('zz') > 0],
     // waterfall pair
     ['hpFrac', view.hpFrac, v => v.hp.current / Math.max(1, v.hp.max)],
-    ['inFight', view.inFight, v => !!v.state.player?.combat?.inCombat],
-    // baby-blues-prayer, prayer-99, ranged-dragons `inCombat`; fishing-contest, temple-of-ikov, tree-gnome-village `fighting`
-    ['inCombat', view.inCombat, v => v.state.player?.combat.inCombat === true],
     // holy-grail, merlins-crystal `dlg`
     ['dialogOpen', view.dialogOpen, v => v.state.dialog.isOpen],
     // grand-tree, lost-city, shilo-village, tree-gnome-village
@@ -642,7 +639,6 @@ describe('view helpers equal the plan variant they copy', () => {
                 v => view.nearSpot(v, { x: 0, z: 0 }, 1, 0),
             ),
         ).toBe(true);
-        expect(differs(view.inFight, view.inCombat)).toBe(true);
         expect(
             differs(
                 v => view.started(v, 'merlin'),

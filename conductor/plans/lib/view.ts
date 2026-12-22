@@ -3,6 +3,7 @@
 // members (`v.x`, `v.within`, `v.said`, `v.lastDone`), whose edge cases differ; a partial PlanView mock with no
 // `x` or `floor` still works. Where two plans' variants differ, each has its own name. No coordinate argument has a
 // default: pass the floor where the plan's variant defaulted it (`near(v, x, z, r, 0)`).
+import { inFight } from '@conductor/lib/interrupts';
 import type { PlanView } from '@conductor/lib/plan';
 import { chebyshev } from '@conductor/lib/util';
 
@@ -70,10 +71,8 @@ export const ran = (v: PlanView, name: string) => v.runs(name) > 0;
 
 /** Hit points as a fraction of the maximum; 0 with no player. */
 export const hpFrac = (v: PlanView) => v.hp.current / Math.max(1, v.hp.max);
-/** The player is in combat; false with no player or no combat state. */
-export const inFight = (v: PlanView) => !!v.state.player?.combat?.inCombat;
-/** The player is in combat; false with no player, a throw on a player with no combat state. */
-export const inCombat = (v: PlanView) => v.state.player?.combat.inCombat === true;
+/** Attacked, or in a fight of its own (lib/interrupts.ts): not the client's flag, which outlasts the fight. */
+export const inCombat = (v: PlanView) => inFight(v.state);
 /** A dialog is open. */
 export const dialogOpen = (v: PlanView) => v.state.dialog.isOpen;
 /** An NPC nearby whose name `re` matches. */

@@ -38,9 +38,9 @@ describe('the recorded poisoned login', () => {
             expect(raw.player?.combat.inCombat).toBe(true);
             expect(poisonedAt(s)).toBe(raw.tick < 92 ? null : 92);
             expect(poisonOnly(s)).toBe(raw.tick >= 92);
-            expect(inCombat({ state: s } as PlanView)).toBe(raw.tick < 92);
-            // Hit this tick: an attack until proven.
+            // Hit this tick: an attack until proven, and a fight to the plans; nothing between the hits is.
             if (raw.player?.combat.lastDamageTick === raw.tick) expect(isAttacked(s)).toBe(raw.tick < 92);
+            expect(inCombat({ state: s } as PlanView)).toBe(isAttacked(s));
         }
     });
 
