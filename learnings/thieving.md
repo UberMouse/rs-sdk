@@ -64,6 +64,24 @@ await new Promise(r => setTimeout(r, 1500));  // Wait for result
   [v 2026-12-23 conductor4w2 local, 200 ms]
 - Send the pickpocket to a knight at any distance: the server follows the NPC the op is on. An NPC is
   not picked across a corner, so a diagonal one costs a tick. [v 2026-12-23 conductor4w2 local, 200 ms]
+- An alch in each stun is free. A catch on a pick the server reads on tick T holds the player to T+3, when the stun
+  begins; packets are taken from T+4 and the next pick from T+11. High Level Alchemy looks at neither `%stunned` nor
+  `%action_delay` and blocks 5 ticks (`p_delay(3)`), so one cast sent on "You fail to pick" + 2 is over at T+9; a second
+  would make the next pick 3 ticks late. 163 stuns gave 163 landed alchs and no late pick, with a 215 ms round trip too:
+  about 23 per 1,000 ticks at Thieving 99, each 5 ticks at a bank otherwise and 1,625 Magic XP. Between picks an alch
+  costs its 5 ticks. Notes can be alched and pay the item's price, so a whole stock takes one slot: `thieving`'s `alch`,
+  bank `asNotes`, plan `knight-coins`. [v 2026-12-23 simplify1 local, 400 ms fast stack]
+- Nothing lowers the catch chance at 99 or shortens the stun: `stat_random` caps the level at 99
+  (`PlayerOps.ts`), so a boost past it does nothing, and `thieving.rs2` reads no gloves or other gear. An op is refused
+  while a pick is being resolved, so a second knight cannot be picked in its tick either. 5.9% of picks on knights are
+  caught, for a ceiling of 18.6 coins a tick. [v 2026-12-23 simplify1 local; read from source]
+- Coins a tick on knights at 99, thieving phase only, by what the client publishes: 11.9 on the default (a tick lost on
+  nearly every pick), 17.0 to 17.9 with `LITE_PUBLISH=tick-end` (17.2 over 6,510 ticks, 6.4% caught, with and without a
+  215 ms round trip); with a round trip over a tick (460 ms) 11.1. What is lost past the catches is 3 to 9%: a knight
+  that steps away, and the walk from the bank to the first one. [v 2026-12-23 simplify1 local, 400 ms fast stack]
+- The four market knights wander 15 tiles from (2652,3318), (2653,3300), (2669,3298) and (2671,3313): the area is
+  (2661,3308) radius 35 (`conductor/plans/lib/knights.ts`). With radius 21 the task stood idle beside a knight just
+  outside it for 97 of 1,975 ticks. [v 2026-12-23 simplify1 local; map data]
 - Lumbridge castle Men: four spawns lie within 15 tiles of (3222, 3218): (3216, 3219),
   (3221, 3219), (3231, 3207) and (3235, 3219); each wanders up to 5 tiles. Radius 6 left a run idle with Men
   just outside, and some stand behind shut doors (the `thieving` task opens them).
