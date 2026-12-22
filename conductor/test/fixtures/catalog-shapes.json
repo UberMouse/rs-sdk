@@ -1658,6 +1658,10 @@
                     "required": ["x", "z"]
                 }
             },
+            "telegrab": {
+                "default": false,
+                "type": "boolean"
+            },
             "protect": {
                 "type": "string",
                 "enum": ["Protect from Melee", "Protect from Missiles", "Protect from Magic"]

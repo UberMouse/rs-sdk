@@ -117,6 +117,12 @@ const Params = z.object({
         .describe(
             "With `wilderness`: the tiles the item spawns on. Only an item on one of them is taken, so another player's drop on any other tile is left (an Iron Man account is disqualified by it). Without it the tiles are those where the item stands at the first look with no other player in view. Residual risk: a lone item another player dropped on a spawn tile while out of view is still taken.",
         ),
+    telegrab: z
+        .boolean()
+        .default(false)
+        .describe(
+            "Cast Telekinetic Grab on each item instead of taking it, for one whose take is punished (the Chaos Temple's Wine of zamorak). One refused from where the bot stands (no line to the item) is tried again from beside its tile. Costs a Law and an Air rune a cast (a worn staff of air supplies the Air) and needs Magic 33, neither checked at the start; a refused cast counts as a failed pickup.",
+        ),
     protect: z
         .enum(FLICK_PRAYERS)
         .optional()
@@ -437,7 +443,8 @@ export default defineTask({
                 }
                 ctx.memory.noItemSinceTick = null;
                 const blocked = item.reachable === false;
-                if (blocked) {
+                // A cast needs no side to stand on, until one is refused for want of a line to the item.
+                if (blocked && (!ctx.params.telegrab || ctx.memory.standTries > 0)) {
                     const stood = yield* standBeside(ctx, item);
                     if (stood) {
                         const fails = ctx.streak('pickupFails');
@@ -446,7 +453,7 @@ export default defineTask({
                         return;
                     }
                 }
-                const picked = yield* withRetake(ctx.params, item, ctx.state(), pickup(ctx, item));
+                const picked = yield* withRetake(ctx.params, item, ctx.state(), pickup(ctx, item, ctx.params.telegrab));
                 const fails = ctx.streak('pickupFails');
                 if (picked.ok) {
                     fails.reset();

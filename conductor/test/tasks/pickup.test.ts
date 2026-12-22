@@ -37,6 +37,30 @@ describe('pickup: picking up', () => {
         expect(logged(r)).toEqual([]);
     });
 
+    test('with `telegrab` casts on the item, also one on a blocked tile, without walking beside it', async () => {
+        const blocked = inside.ground('Knife', KNIFE.x, KNIFE.z, 1, { reachable: false });
+        const r = await simulate(pickup, {
+            params: { ...PARAMS, telegrab: true },
+            timeline: blocked.series(10, (w, i) => (i >= 4 ? taken(inside.tick(i)) : w)),
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.commands.flatMap(c => (c.type === 'send' ? [c.action.type] : []))).toEqual(['spellOnGroundItem']);
+    });
+
+    test('a cast refused for want of a line is tried again from beside the item', async () => {
+        const blocked = inside
+            .player({ at: { x: KNIFE.x, z: KNIFE.z - 3 } })
+            .ground('Knife', KNIFE.x, KNIFE.z, 1, { reachable: false });
+        const r = await simulate(pickup, {
+            params: { ...PARAMS, telegrab: true },
+            timeline: blocked.series(30, (w, i) => (i >= 1 && i <= 2 ? w.message(CANT_REACH) : w)),
+            react: walking(),
+        });
+        const types = r.commands.flatMap(c => (c.type === 'send' ? [c.action.type] : []));
+        expect(types.slice(0, 2)).toEqual(['spellOnGroundItem', 'walkTo']);
+        expect(types.filter(t => t === 'spellOnGroundItem').length).toBeGreaterThan(1);
+    });
+
     test('takes each wanted item in turn, the nearest of a kind first', async () => {
         const two = spawn.ground('Knife', 3224, 3200);
         const r = await simulate(pickup, {

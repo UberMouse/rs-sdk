@@ -59,4 +59,27 @@ describe('pickup', () => {
         const { result } = await runOp(lying.series(1), ctx => pickup(ctx, knife), { respond: refuse });
         expect(result).toEqual({ ok: false, reason: 'send-failed', message: 'not connected' });
     });
+
+    test('with `telegrab` casts Telekinetic Grab on the item, and reports the refusal to cast', async () => {
+        const { result, sends } = await runOp([lying.build(), lying.tick(2).build(), taken.tick(3).build()], ctx =>
+            pickup(ctx, knife, true),
+        );
+        expect(result).toEqual({ ok: true });
+        expect(sends).toEqual([
+            {
+                type: 'spellOnGroundItem',
+                x: at.x,
+                z: at.z,
+                itemId: knife.id,
+                spellComponent: 1168,
+                reason: 'telegrab Knife',
+            },
+        ]);
+
+        const text = 'You do not have enough Law Runes to cast this spell.';
+        const short = await runOp([lying.build(), lying.tick(2).message(text).build()], ctx =>
+            pickup(ctx, knife, true),
+        );
+        expect(short.result).toEqual({ ok: false, reason: 'refused', message: text });
+    });
 });

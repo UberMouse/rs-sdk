@@ -87,3 +87,41 @@ test(
     },
     itestTimeout({ taskMinutes: 3 }),
 );
+
+// The Wine of zamorak on the Chaos Temple's table north of Falador, whose take burns: taken with Telekinetic Grab.
+const WINE_SPAWN = { x: 2930, z: 3515 };
+
+test(
+    'pickup task takes the Chaos Temple wine with Telekinetic Grab, unharmed',
+    async () => {
+        await withFixtureBot(
+            {
+                position: { x: WINE_SPAWN.x, z: WINE_SPAWN.z - 2 },
+                skills: { Magic: 33, Hitpoints: 30, Attack: 40, Strength: 40, Defence: 40 },
+                inventory: [
+                    { id: 563, count: 3 },
+                    { id: 556, count: 3 },
+                ],
+            },
+            async ({ name }) => {
+                const run = await runTask(
+                    name,
+                    'pickup',
+                    {
+                        area: { ...WINE_SPAWN, radius: 4 },
+                        items: [{ item: 'Wine of zamorak', tiles: [WINE_SPAWN] }],
+                        telegrab: true,
+                        ignoreAttackers: true,
+                    },
+                    ['minutes:3'],
+                );
+                const detail = `${JSON.stringify(run.result)}\n${run.stderr}`;
+                expect(run.result.status, detail).toBe('done');
+                expect(run.result.inventoryDelta['Wine of zamorak'], detail).toBe(1);
+                expect(run.result.hp?.current, detail).toBe(30);
+            },
+            { connect: false },
+        );
+    },
+    itestTimeout({ taskMinutes: 3 }),
+);
