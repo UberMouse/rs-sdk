@@ -192,7 +192,14 @@ const wantedFree = (n: NearbyNpc, p: ThievingParams) =>
 /** An NPC of the task's kind the bot could pick now, wherever it stands. */
 const freeNpc = (n: NearbyNpc, p: ThievingParams) => n.reachable !== false && wantedFree(n, p);
 
-/** The NPCs that pass `free` and stand where the task may work, nearest first. */
+/** Tiles off along x and z together: 1 is beside the bot, 2 is diagonal to it. */
+const stepsOff = (state: BotWorldState, n: NearbyNpc) =>
+    state.player ? Math.abs(n.x - state.player.worldX) + Math.abs(n.z - state.player.worldZ) : 0;
+
+/**
+ * The NPCs that pass `free` and stand where the task may work, nearest first; of two as near, one beside the bot
+ * before one diagonal to it, which the bot has to step to (an NPC is not picked across a corner).
+ */
 const inRange = (state: BotWorldState, p: ThievingParams, free: typeof freeNpc) =>
     state.nearbyNpcs
         .filter(
@@ -202,7 +209,7 @@ const inRange = (state: BotWorldState, p: ThievingParams, free: typeof freeNpc) 
                 // Without an area nothing refuses a route to the Wilderness before the bot is in it.
                 (p.area !== undefined || !isInWilderness(state.player?.level ?? 0, n.x, n.z)),
         )
-        .sort((a, b) => a.distance - b.distance);
+        .sort((a, b) => a.distance - b.distance || stepsOff(state, a) - stepsOff(state, b));
 
 /** The nearest free, reachable, in-area NPC with a Pickpocket option. */
 const pickTarget = (state: BotWorldState, p: ThievingParams): NearbyNpc | undefined => inRange(state, p, freeNpc)[0];

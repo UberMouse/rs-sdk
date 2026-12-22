@@ -100,6 +100,14 @@ describe('thieving: pickpocketing', () => {
         expect(logged(r)).toEqual([]);
     });
 
+    test('of two Men a tile off, the one beside the bot is picked, not the diagonal one', async () => {
+        const two = manAt(manAt(base, SPOT.x + 1, SPOT.z + 1, 8), SPOT.x + 1, SPOT.z);
+        const t = thief(['success']);
+        const r = await simulate(thieving, { params: PARAMS, timeline: two.series(1), react: t.react, stops: xp(8) });
+        const sent = r.driver.commands.find(c => c.type === 'send')!;
+        expect(sent.type === 'send' && sent.action.type === 'interactNpc' && sent.action.npcIndex).toBe(MAN);
+    });
+
     test('a Man a few tiles off gets the op at once: the server walks the bot after him', async () => {
         const t = thief(['success']);
         const r = await simulate(thieving, {
