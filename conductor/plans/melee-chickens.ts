@@ -17,6 +17,8 @@ export default definePlan({
     name: 'melee-chickens',
     description: 'Attack, Strength and Defence to 20 on Lumbridge chickens, burying bones, keeping feathers',
     method: 'chickens-lumbridge',
+    // A fresh account's own sword and shield.
+    needs: [{ item: 'Bronze sword' }, { item: 'Wooden shield' }],
     until: v => v.level('Attack') >= 20 && v.level('Strength') >= 20 && v.level('Defence') >= 20,
     phases: [
         phase(

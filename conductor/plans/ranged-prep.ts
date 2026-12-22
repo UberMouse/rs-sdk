@@ -58,6 +58,7 @@ export default definePlan({
             },
             {
                 name: 'starter',
+                obtains: ['Shortbow', 'Iron arrow'],
                 when: v => v.level('Ranged') < 40 && !hasBow(v) && v.inv('Coins') >= 3100 && v.free >= 3,
             },
         ),

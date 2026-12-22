@@ -56,7 +56,16 @@ export default definePlan({
         walk('to-farm', { x: 3027, z: 3307 }, v => hasScim(v) && v.state.player?.level === 0 && !atFarm(v), undefined, {
             tolerance: 6,
         }),
-        buy('scimitar', 'Zeke', { x: 3288, z: 3190 }, one('Steel scimitar'), v => !hasScim(v) && v.inv('Coins') >= 400),
+        buy(
+            'scimitar',
+            'Zeke',
+            { x: 3288, z: 3190 },
+            one('Steel scimitar'),
+            v => !hasScim(v) && v.inv('Coins') >= 400,
+            {
+                obtains: ['Steel scimitar'],
+            },
+        ),
         phase(
             thieving,
             { npc: 'Al-Kharid warrior', area: { x: 3292, z: 3172, radius: 6 }, food: ['Shrimps', 'Bread'] },

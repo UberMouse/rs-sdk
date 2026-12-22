@@ -25,7 +25,7 @@ const fires = (v: PlanView) => ewPrep.phases.filter(p => p.when?.(v)).map(p => p
 
 describe('route 5 quest plans: kits', () => {
     test('ks-prep takes a pickaxe, coins and sharks', () => {
-        expect(labels(ksPrep)).toEqual(['pickaxe', 'Coins', 'Shark']);
+        expect(labels(ksPrep)).toEqual(['pickaxe', 'Coins', 'Shark or Swordfish']);
     });
     test('ks-prep walks to the Rimmington mine before the tin and copper, only when far from it', () => {
         const far = view({}, 5);
@@ -34,7 +34,7 @@ describe('route 5 quest plans: kits', () => {
         expect(ksPrep.phases.filter(p => p.when?.(far)).map(p => p.name)).not.toContain('to-mine');
     });
     test('knights-sword takes a pickaxe and sharks', () => {
-        expect(labels(knightsSword)).toEqual(['pickaxe', 'Shark']);
+        expect(labels(knightsSword)).toEqual(['pickaxe', 'Shark or Swordfish']);
     });
     test('knights-sword eats sharks before the descent', () => {
         const eat = knightsSword.phases.find(p => p.name === 'eat-before-descent');
@@ -49,7 +49,7 @@ describe('ew-prep', () => {
         expect(ewPrep.until?.(view({ ...done, Coal: 3 }))).toBe(false);
     });
     test('takes a pickaxe, coins and sharks, and walks to the coal rocks before mining', () => {
-        expect(labels(ewPrep)).toEqual(['pickaxe', 'Coins', 'Shark']);
+        expect(labels(ewPrep)).toEqual(['pickaxe', 'Coins', 'Shark or Swordfish']);
         const near = view({ Hammer: 1, Needle: 1, Thread: 1 });
         Object.assign(near.state.player ?? {}, { worldX: 2585, worldZ: 3480 });
         expect(fires(near)).toEqual(['mine-coal']);

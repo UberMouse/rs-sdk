@@ -59,11 +59,14 @@ const SUPPLIES: Record<string, Supply> = {
     'thieving-40': {
         // tools-food requires these; the net phase nets and cooks 14 shrimps, but the leg's until does not ask them
         levels: { Fishing: 20, Cooking: 25 },
-        source: "plan thieving-40's net and cooking phases",
+        // the coins its plan ends with (the leg's until takes the scimitar instead), and the feathers it has banked
+        upTo: { Coins: 700, Feather: 135 },
+        source: `plan thieving-40's net and cooking phases and COINS_AFTER; the feathers ${C5FRESH}`,
     },
     thieving99: { items: { Coins: 60_000 }, source: C5FRESH },
     'catherby-swordfish': { items: { Swordfish: 104 }, source: C5FRESH },
     waterfall: { items: { Diamond: 2 }, source: 'quest_waterfall.rs2, waterfall_quest_complete' },
+    'merlins-crystal': { items: { Excalibur: 1 }, source: "the quest's Excalibur is kept (quest_arthur)" },
     'elemental-workshop': { items: { 'Elemental shield': 1 }, source: 'the quest ends by making it' },
     'knight-coins': { upTo: { Coins: 190_000 }, source: "IRONMAN_COINS, the plan's end (plans/knight-coins.ts)" },
 };

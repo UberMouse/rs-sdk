@@ -19,6 +19,9 @@ export default definePlan({
         'fletching 80+': v => v.level('fletching') >= 80,
         'woodcutting 75+': v => v.level('woodcutting') >= 75,
     },
+    kit: [{ item: 'Knife' }, { item: /^(?!broken ).* axe$/i, label: 'axe' }],
+    bankNeeds: [{ item: 'Bow string' }],
+    needsUnless: v => strungBow(v) > 0,
     until: v => strungBow(v) > 0,
     phases: [
         phase(

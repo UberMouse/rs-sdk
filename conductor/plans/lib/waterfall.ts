@@ -119,6 +119,7 @@ export interface WaterfallSpec {
     /** What the plan wears for the dungeon fights after the tomb; the first item held stands for all of it. */
     gear: string[];
     bankNeeds: PlanDef['bankNeeds'];
+    kit?: PlanDef['kit'];
     needsUnless?: PlanDef['needsUnless'];
     /** When given, progress tags `gear` (after the quest tab) while it holds. */
     gearBought?: Predicate;
@@ -148,6 +149,7 @@ export function waterfallPlan(spec: WaterfallSpec): PlanDef {
         description:
             'Waterfall Quest: food, rope, runes, Almera, Hudon, Hadley book, Golrie cellar, Glarial tomb, falls, pillars, statue, chalice.',
         bankNeeds: spec.bankNeeds,
+        ...(spec.kit ? { kit: spec.kit } : {}),
         ...(spec.until ? { until: v => spec.until!(v) || v.questDone(Q) } : {}),
         ...(spec.needsUnless ? { needsUnless: spec.needsUnless } : {}),
         // The stage as far as the client can show it (the quest varp is not published). The fish phases and the food

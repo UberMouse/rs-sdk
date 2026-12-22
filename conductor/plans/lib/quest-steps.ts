@@ -251,6 +251,7 @@ export interface O {
     until?: Predicate;
     settle?: boolean;
     obtains?: Phase['obtains'];
+    optionalItems?: Phase['optionalItems'];
 }
 
 const conj = (cs: readonly Cond[]): Predicate | undefined =>
@@ -282,6 +283,7 @@ function resolve(c: Ctx, o: O = {}, extra: readonly Cond[] = []) {
     if (o.until) opts.until = o.until;
     if (o.settle !== undefined) opts.settle = o.settle;
     if (o.obtains) opts.obtains = o.obtains;
+    if (o.optionalItems) opts.optionalItems = o.optionalItems;
     return { when: conj([...c.stage, ...(o.if === undefined ? [] : [toCond(o.if)]), ...extra]), opts };
 }
 const mk =

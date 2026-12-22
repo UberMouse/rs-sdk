@@ -10,9 +10,11 @@ import { paramKeys, unknownParams } from '../lib/param-keys';
 import { isPlan, type PlanDef } from '../lib/plan';
 import { lintPlan, lintSource } from '../tools/lib/plan-lint';
 import { planWarnings } from '../lib/plan-warnings';
+import type { RouteDef } from '../lib/route';
 import { WORLD } from '../lib/world-index';
 
 const PLANS_DIR = join(REPO_ROOT, 'conductor/plans');
+const ROUTES_DIR = join(REPO_ROOT, 'conductor/routes');
 
 /** Each promoted plan's file, default export and source text, in file order. */
 async function promotedPlans(): Promise<{ file: string; def: PlanDef; source: string }[]> {
@@ -92,6 +94,25 @@ test("no promoted plan's phase passes a top-level param its task does not take",
         }
     expect(unlisted).toEqual([]);
     expect(dropped).toEqual([]);
+});
+
+// A plan a route runs starts from whatever the legs before it left: a supply it does not declare stops the route there.
+test('every plan a route runs declares its supplies', async () => {
+    const ran = new Set<string>();
+    for (const file of readdirSync(ROUTES_DIR).filter(f => f.endsWith('.ts'))) {
+        const route = ((await import(join(ROUTES_DIR, file))) as { default: RouteDef }).default;
+        for (const leg of route.legs)
+            for (const spec of [leg, ...(leg.prep ?? [])]) if (spec.plan) ran.add(`${spec.plan}.ts`);
+    }
+    const plans = (await promotedPlans()).filter(p => ran.has(p.file));
+    expect(plans.length).toBe(ran.size);
+    expect(
+        plans.flatMap(({ file, def }) =>
+            planWarnings(def)
+                .filter(w => isKit(w) || w.startsWith('assumed-items'))
+                .map(w => `conductor/plans/${file}: ${w}`),
+        ),
+    ).toEqual([]);
 });
 
 test('the plans axe pattern takes every real axe and not a broken one, pickaxe, battleaxe or thrownaxe', () => {

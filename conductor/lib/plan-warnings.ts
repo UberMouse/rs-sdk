@@ -2,10 +2,12 @@
 // fails the plan test): a plan may be right to rely on a bank it set up itself. Two shapes, both seen to cost a run:
 //   assumed-items  a phase withdraws or wields an item no earlier phase obtains and `needs` or `bankNeeds` does not name
 //                  (`bankNeeds` is for banked items, as `needs` sees the pack and worn gear only; a `requires` label
-//                  naming it also counts, and so does a phase's `obtains`)
+//                  naming it also counts, and so does a phase's `obtains`; an item a phase lists in `optionalItems`
+//                  is not assumed)
 //                  (waterfall-quest's `bank-gear` assumed a Rune scimitar and an adamant set: 43 min lost);
 //   kit-assumed    a phase whose task refuses to start without a tool (axe, pickaxe, knife, tinderbox, hammer, coins to
-//                  buy) that no `kit` or `needs` entry and no earlier phase obtains;
+//                  buy) that no `kit` or `needs` entry and no earlier phase obtains (a `bankNeeds` tool that a bank phase
+//                  withdraws is supplied, and so are coins when a phase earns them);
 //   dirty-pack     a gather phase (mining, woodcutting, fishing, thieving) that stops on a full pack feeds a later carry
 //                  or bank, with no phase before it that clears the pack on a free-slots test (priest-in-peril carried
 //                  3 essence a trip with a pack of junk: 14 min for a 4 min job).
@@ -27,7 +29,7 @@
 import { type PlanDef, type PlanNeed, type PlanView, staticParams } from './plan';
 import { itemData } from './combat-data';
 import { coverageWarnings } from './plan-coverage';
-import { unsuppliedCoins, unsuppliedItems } from './plan-supply';
+import { earnsCoins, unsuppliedCoins, unsuppliedItems } from './plan-supply';
 import {
     ARMOUR_SLOTS,
     auditSetup,
@@ -166,12 +168,21 @@ function obtains(phase: PlanDef['phases'][number], tool: Tool): boolean {
 /**
  * Warnings about a plan that are not errors (a plan may meet the tool some other way): `kit-assumed` for a phase whose
  * task refuses to start without a tool (axe, pickaxe, knife, tinderbox, hammer, coins to buy) that no `kit` or `needs`
- * entry and no earlier phase obtains (a bank withdraw, a pickup, a shop purchase). Phase order is the plan's priority
+ * entry and no earlier phase obtains (a bank withdraw, a pickup, a shop purchase). A tool `bankNeeds` names and some
+ * bank phase withdraws is supplied, as are coins some phase earns, wherever they stand. Phase order is the plan's priority
  * order, which is not always the order of time: a warning on a plan that fetches the tool in a later phase is its
  * author's to read.
  */
 function kitAssumed(def: PlanDef): string[] {
-    const declared = [...(def.kit ?? []), ...(def.needs ?? [])];
+    const withdrawn = (n: PlanNeed) =>
+        def.phases.some(
+            p =>
+                p.task.name === 'bank' &&
+                listOf(staticParams(p) as Params, 'withdraw').some(
+                    w => typeof w.item === 'string' && needCovers(n, w.item),
+                ),
+        );
+    const declared = [...(def.kit ?? []), ...(def.needs ?? []), ...(def.bankNeeds ?? []).filter(withdrawn)];
     const covered = (tool: Tool) =>
         declared.some(({ item }) =>
             typeof item === 'string' ? tool.is.test(item) : tool.samples.some(s => stateless(item).test(s)),
@@ -180,6 +191,7 @@ function kitAssumed(def: PlanDef): string[] {
     def.phases.forEach((p, i) => {
         const tool = toolOf(p.task.name, staticParams(p) as Params);
         if (!tool || covered(tool) || def.phases.slice(0, i).some(e => obtains(e, tool))) return;
+        if (tool === COINS && def.phases.some(earnsCoins)) return;
         out.push(
             `kit-assumed: phase "${p.name}" (${p.task.name}) needs ${tool.label} in the pack and no \`kit\`/\`needs\` entry or earlier phase obtains it: declare it in \`kit\``,
         );
@@ -362,6 +374,7 @@ export function planWarnings(def: PlanDef, source?: string): string[] {
 
     // assumed-items
     const missing: string[] = [];
+    const optional = new Set(def.phases.flatMap(p => p.optionalItems ?? []).map(o => o.toLowerCase()));
     def.phases.forEach((p, i) => {
         for (const item of itemsAssumed(staticParams(p))) {
             if (needs.some(n => needCovers(n, item)) || requireLabels.some(l => l.includes(item.toLowerCase())))
@@ -370,6 +383,7 @@ export function planWarnings(def: PlanDef, source?: string): string[] {
             // a phase that declares it `obtains` the item counts wherever it stands: it may run on the way round the loop
             const obtained =
                 def.phases.slice(0, i).some(q => search(q).includes(lower)) ||
+                optional.has(lower) ||
                 def.phases.some(q => q.obtains?.some(o => o.toLowerCase() === lower));
             if (!obtained && !missing.includes(item)) missing.push(item);
         }

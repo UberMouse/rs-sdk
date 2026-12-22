@@ -42,6 +42,7 @@ export default definePlan({
             { x: 2836, z: 3441 },
             one('Harpoon'),
             v => v.runs('prep') > 0 && v.inv('Harpoon') === 0 && v.inv('Coins') >= 100,
+            { obtains: ['Harpoon'] },
         ),
         bankAt('bank-cooked', bankArea, { keep: KEEP }, v => v.inv(cooked) > 0 && v.inv(rawAny) === 0),
         bankAt('bank-raw', bankArea, { keep: KEEP }, v => v.level('Cooking') >= 99 && v.inv(rawAny) > 0 && v.full),

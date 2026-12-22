@@ -125,7 +125,10 @@ export default questSteps(ID, {
     steps: [
         // Before the essence loop the pack must be nearly empty (3 essence a trip with a junk pack was a bug):
         // wear the Amulet of accuracy, bank the rest of the account's items; keep the pickaxe, Pot (stage marker), coins, 3 food.
-        wear('wear-amulet', ['Amulet of accuracy'], [begun(ID), 'Amulet of accuracy'], { skip: true }),
+        wear('wear-amulet', ['Amulet of accuracy'], [begun(ID), 'Amulet of accuracy'], {
+            skip: true,
+            optionalItems: ['Amulet of accuracy'],
+        }),
         task(
             'bank-junk',
             bank,

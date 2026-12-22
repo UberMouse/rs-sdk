@@ -11,13 +11,16 @@ export default definePlan({
     name: 'buy-dragon-longsword',
     description: 'Buy and wield a Dragon longsword at Jakut, Zanaris.',
     // Jakut asks 100,000 gp and the door man a cut Diamond: the bank and pack must hold them until the sword is bought.
-    bankNeeds: [{ item: 'Coins', count: 100000 }, { item: 'Diamond' }],
+    // The Dramen staff (Lost City) opens the way to Jakut.
+    bankNeeds: [{ item: 'Coins', count: 100000 }, { item: 'Diamond' }, { item: 'Dramen staff' }],
     // past the door (underground) the Diamond is already paid
     needsUnless: v => v.inv('Dragon longsword') > 0 || wornDL(v) || pz(v) > 9000,
     until: v => v.runs('bank-end') > 0,
     phases: [
+        // The Mithril armour is worn when the bank has it; the errand does without.
         wear('wear-armour', ['Mithril platebody', 'Mithril platelegs'], v => v.inv('Mithril platebody') > 0, {
             maxFails: 2,
+            optionalItems: ['Mithril platebody', 'Mithril platelegs'],
         }),
         bankAt(
             'bank-end',
@@ -49,7 +52,7 @@ export default definePlan({
             { x: 3252, z: 9572 },
             [{ item: 'Dragon longsword', count: 1, maxUnitPrice: 100000 }],
             v => v.inv('Diamond') === 0 && pz(v) > 9000 && wornStaff(v) && v.inv('Coins') >= 100000 && !wornDL(v),
-            { maxFails: 2 },
+            { maxFails: 2, obtains: ['Dragon longsword'] },
         ),
         wear('wear-staff', ['Dramen staff'], v => v.inv('Dramen staff') > 0 && v.inv('Coins') >= 100000 && !wornDL(v), {
             maxFails: 2,

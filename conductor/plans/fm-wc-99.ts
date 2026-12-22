@@ -18,6 +18,11 @@ export default definePlan({
     // The kit costs 201 gp (Steel axe 200, Tinderbox 1); a run that holds it already buys nothing.
     bankNeeds: [{ item: 'Coins', count: 201 }],
     needsUnless: kit,
+    // Fetched when banked: the coins are what buy-axe and buy-tinderbox spend.
+    kit: [
+        { item: 'Tinderbox', optional: true },
+        { item: 'Coins', count: 201, optional: true },
+    ],
     until: v => v.level('Firemaking') >= 99 && v.level('Woodcutting') >= 99,
     phases: [
         phase(

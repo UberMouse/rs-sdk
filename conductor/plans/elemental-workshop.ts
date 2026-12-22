@@ -125,7 +125,13 @@ export default questSteps(ID, {
         'Elemental Workshop: book, key, odd wall, stairs, ore from the rock elemental, bowl, valves, lever, bellows, lava, furnace, shield.',
     // Start-only: the key cut, the tools, the coal. A run resumed past the key has used the knife; later needs are met by the
     // phases' own failures (a missing tool ends its phase).
-    needs: [{ item: 'Hammer' }, { item: 'Needle' }, { item: 'Thread' }, { item: 'Coal', count: 4 }],
+    needs: [
+        { item: 'Hammer' },
+        { item: 'Needle' },
+        { item: 'Thread' },
+        { item: 'Coal', count: 4 },
+        { item: SLASH, label: 'a knife, bronze sword or scimitar' },
+    ],
     // The pickaxe mines the Pile of Rock; the sharks or swordfish are the workshop's food (its elementals hit through HP 50).
     kit: [
         { item: /pickaxe$/i, label: 'pickaxe' },
@@ -139,6 +145,8 @@ export default questSteps(ID, {
         // The scimitar comes off for the cut (`unwield`, below) and goes back on here, first of all, before any fight.
         wear('rewield', ['^\\w+ scimitar$'], [held(/^\w+ scimitar$/), not(wielding), any('Battered key', inWorkshop)], {
             max: 3,
+            // only the scimitar `unwield` took off, when there was one
+            optionalItems: ['\\w+ scimitar'],
         }),
         stage(
             not(finished(ID)),

@@ -94,6 +94,7 @@ export default definePlan({
                 name: 'chop',
                 when: v => v.level('fletching') >= 40 && v.inv('Steel axe') > 0 && v.inv('Bow string') >= PAIRS,
                 until: v => v.inv('Willow logs') >= PAIRS,
+                obtains: ['Willow logs'],
             },
         ),
         // ---- 1-40: axe from the Draynor bank first

@@ -202,6 +202,12 @@ export interface Phase {
      */
     obtains?: string[];
     /**
+     * Items this phase withdraws or wields only when they are there, the plan doing without or using another in their
+     * place (one bow of several, armour worn if held). The `assumed-items` warning asks for no declaration of them.
+     * Documentation to the lint only; the runner does not read it.
+     */
+    optionalItems?: string[];
+    /**
      * Item actions the phase's run does while it walks, at no cost in ticks (`cleaning()` and `brewing(pairs)` of the
      * herblore task, `stringing(...)` of the fletching task). Any task that walks takes them; a `bank` phase also
      * finishes what the walk was too short for before it opens the bank. Another task leaves the rest in the pack, so a
@@ -212,7 +218,20 @@ export interface Phase {
 
 /** A phase's optional fields, as `phase()` takes them. */
 export type PhaseOptions = Partial<
-    Pick<Phase, 'name' | 'when' | 'until' | 'onFail' | 'maxFails' | 'settle' | 'obtains' | 'counts' | 'keeps' | 'carry'>
+    Pick<
+        Phase,
+        | 'name'
+        | 'when'
+        | 'until'
+        | 'onFail'
+        | 'maxFails'
+        | 'settle'
+        | 'obtains'
+        | 'optionalItems'
+        | 'counts'
+        | 'keeps'
+        | 'carry'
+    >
 >;
 
 export const DEFAULT_MAX_FAILS = 3;

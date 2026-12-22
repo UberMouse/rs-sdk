@@ -529,7 +529,11 @@ export default definePlan({
             },
         ),
         phase(herblore, { mode: 'unfinished', herbs: ['ranarr'] }, { name: 'unf', when: v => isNext(v, 'unf') }),
-        phase(herblore, { mode: 'clean' }, { name: 'identify', when: v => isNext(v, 'identify'), onFail: 'continue' }),
+        phase(
+            herblore,
+            { mode: 'clean' },
+            { name: 'identify', when: v => isNext(v, 'identify'), onFail: 'continue', obtains: ['Ranarr weed'] },
+        ),
         // The druids' tower door is locked (Thieving 82 picks it); the picked door stays open for a while.
         phase(
             interact,

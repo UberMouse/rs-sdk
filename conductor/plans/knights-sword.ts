@@ -8,11 +8,13 @@
 // handed over and Thurgo is next. Start: 2 iron bars and a redberry pie in the pack or the bank, a pickaxe, Mining 10.
 import {
     all,
+    any,
     bank,
     begun,
     type Cond,
     down,
     eat,
+    finished,
     flee,
     floor,
     go,
@@ -81,6 +83,9 @@ export default questSteps(ID, {
         { item: /pickaxe$/i, label: 'pickaxe' },
         { item: /^(shark|swordfish)$/i, label: 'Shark or Swordfish', count: 10 },
     ],
+    // Thurgo takes two bars (ks-prep makes them); once the sword is made they are spent.
+    bankNeeds: [{ item: 'Iron bar', count: 2 }],
+    needsUnless: any(finished(ID), 'Blurite sword'),
     fails: { max: 8 },
     // The quest tab and the quest items held; mining and smelting cycles do not count.
     flags: {

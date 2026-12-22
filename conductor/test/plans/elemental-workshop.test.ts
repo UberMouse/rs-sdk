@@ -95,10 +95,10 @@ describe('elemental-workshop: puzzle state from the messages', () => {
 });
 
 describe('elemental-workshop: start needs', () => {
-    test('name the hammer, needle, thread and four coal (the key is cut with the scimitar)', () => {
+    test('name the hammer, needle, thread, four coal and a blade for the key', () => {
         const labels = (plan.needs ?? []).map(n => n.label ?? String(n.item));
-        expect(labels).toEqual(['Hammer', 'Needle', 'Thread', 'Coal']);
-        expect(plan.needs?.at(-1)?.count).toBe(4);
+        expect(labels).toEqual(['Hammer', 'Needle', 'Thread', 'Coal', 'a knife, bronze sword or scimitar']);
+        expect(plan.needs?.[3]?.count).toBe(4);
     });
 
     test('are skipped once the key is cut or the workshop entered', () => {
@@ -151,6 +151,6 @@ describe('elemental-workshop: the key is cut with the wielded scimitar', () => {
 
 describe('elemental-workshop: kit', () => {
     test('fetches a pickaxe and sharks from the bank', () => {
-        expect((plan.kit ?? []).map(k => k.label ?? String(k.item))).toEqual(['pickaxe', 'Shark']);
+        expect((plan.kit ?? []).map(k => k.label ?? String(k.item))).toEqual(['pickaxe', 'Shark or Swordfish']);
     });
 });

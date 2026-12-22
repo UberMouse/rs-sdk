@@ -40,6 +40,9 @@ export default definePlan({
     description:
         'Druidic Ritual: four raw meats (Lumbridge chickens, cows, giant rats; Taverley bears), Kaqemeex, Sanfew, Cauldron of Thunder, Sanfew, Kaqemeex.',
     requires: { ...QUEST_TAB_REQUIRED },
+    // The hunts start on three food, which `bank-food` takes from the bank when fewer are held.
+    bankNeeds: [{ item: 'Swordfish', count: 3 }],
+    needsUnless: v => FOOD.reduce((n, f) => n + v.inv(f), 0) >= 3 || v.quest('druid') === 'done',
     phases: [
         phase(
             bank,

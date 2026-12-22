@@ -129,6 +129,8 @@ export default questSteps(ID, {
     requires: {
         'coins for the four fares (120+) unless the quest is far on': any(coins.ge(30), finished(ID), grail.some),
     },
+    // The gear the `gear` bank run withdraws before the Titan.
+    bankNeeds: [{ item: 'Excalibur' }, { item: 'Mithril platebody' }, { item: 'Mithril platelegs' }],
     fails: { max: 4 },
     // The quest tab, the story markers and the key items held; walking and fighting cycles do not count.
     flags: {

@@ -23,6 +23,11 @@ export default definePlan({
         'Fishing 20+': v => v.level('Fishing') >= 20,
         'Cooking 25+': v => v.level('Cooking') >= 25,
     },
+    // The axe's 200 gp is never withdrawn, so it is held at the start; the feathers come from the bank, at least one
+    // for each of the 50 fish. A run that has the axe is past both.
+    needs: [{ item: 'Coins', count: 200 }],
+    bankNeeds: [{ item: 'Feather', count: 50 }],
+    needsUnless: v => v.held('Steel axe') > 0,
     until: v =>
         v.level('Fishing') >= 60 &&
         v.level('Cooking') >= 55 &&

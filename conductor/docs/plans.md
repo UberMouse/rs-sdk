@@ -153,6 +153,8 @@ needsUnless?, bankNeeds?, kit?, method? })`. The plan's own `until(v)` ends the 
   `plan needs 1 Rune scimitar (held 0, bank 0)`. A plan that never opens the bank is never checked. `needsUnless` skips it
   too. Where an item can be bought from default shop stock, add the errand phase instead of declaring a need; a phase that
   gets or makes an item its params do not name says so with `obtains: ['Shears']` so `assumed-items` (plan-lint) is satisfied.
+  A phase that takes an item only when it is there (armour worn if banked, one bow of several) says so with
+  `optionalItems: ['Mithril platebody']`, and `assumed-items` asks for no declaration of it.
 - `kit` (optional, the same entries as `needs`) declares the tools and coins the plan's tasks refuse to start
   without: `[{ item: /^(bronze|iron|steel|black|mithril) axe$/i, label: 'axe' }, { item: 'Knife' }, { item: 'Coins', count: 200 }]`.
   Resolved at the start, before `needs` and the first phase: when one is held short of its count (pack plus worn)
@@ -167,12 +169,14 @@ needsUnless?, bankNeeds?, kit?, method? })`. The plan's own `until(v)` ends the 
   keeps the axe, knife and coins. No kit is implied: a plan that needs no knife declares none, or it would cost a
   pack slot. `warnPlan` (`tools/lib/plan-lint.ts`) warns `kit-assumed` for a phase whose task needs a tool (axe, pickaxe,
   knife, tinderbox, hammer, coins to buy) that no `kit`/`needs` entry or earlier phase (a bank withdraw, pickup or
-  shop purchase) obtains; `unsupplied-item` for a skilling product (burnt/cooked/raw food, logs, ore, bars...)
+  shop purchase) obtains (nor a phase anywhere that earns coins, nor a bank phase anywhere that withdraws a tool
+  `bankNeeds` names); `unsupplied-item` for a skilling product (burnt/cooked/raw food, logs, ore, bars...)
   a phase uses as an input or the plan source waits on (`has(v, 'Burnt meat')`, never tested as missing) that no
   phase obtains and no `needs`/`bankNeeds`/`kit`/`obtains` names (lib/plan-supply.ts); `weapon-vs-style` for a
   combat phase whose weapon, ammo or kit weapon cannot train its `skill` (Ranged without weapon and ammo, bolts
   from a bow, a thrown weapon for a melee skill); `conductor/test/plans.test.ts` prints the promoted plans' warnings and fails only
-  one that declares a kit and still warns.
+  on a plan that declares a kit and still warns `kit-assumed`, and on a plan a route runs that warns `kit-assumed` or
+  `assumed-items`.
 - `method` (optional) is the id of the training method the plan runs, a record of
   `wiki/world/methods.ts` whose `plans` lists this plan back. `conductor/test/plans.test.ts` fails
   when the two disagree either way (a method world.json lacks, or one that doesn't list the plan; a

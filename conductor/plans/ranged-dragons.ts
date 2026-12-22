@@ -80,7 +80,11 @@ export default definePlan({
     requires: { 'Dusty key': v => v.inv('Dusty key') > 0 || !below(v) },
     // The Excalibur (no shop sells it) is optional: the defend phase continues without it, so it is no bankNeed.
     // With no arrows anywhere, Lowe's sells a bow (100 gp) and 1,200 Iron arrows (3,600 gp): 3,700 gp. A run holding arrows buys nothing.
-    bankNeeds: [{ item: 'Coins', count: 3700 }],
+    // The fights need food, which only the restock bank run gets.
+    bankNeeds: [
+        { item: 'Coins', count: 3700 },
+        { item: /^(swordfish|shark)$/i, label: 'Shark or Swordfish', count: FOOD_MIN },
+    ],
     needsUnless: v => held(v, 'Iron arrow') > 0 || held(v, 'Steel arrow') > 0,
     until: v => v.level('Ranged') >= 99,
     phases: [
@@ -113,6 +117,8 @@ export default definePlan({
             },
             {
                 name: 'restock',
+                // whichever bows and arrows the bank has; with none, Lowe's sells an Oak shortbow and Iron arrows
+                optionalItems: ['Magic shortbow', 'Willow shortbow', 'Shortbow', 'Steel arrow'],
                 when: v =>
                     !below(v) && (foodN(v) < FOOD_MIN || arrowsHeld(v) < MIN_ARROWS || !bowHeld(v)) && !fetchedLast(v),
             },
@@ -130,6 +136,7 @@ export default definePlan({
             },
             {
                 name: 'lowes',
+                obtains: ['Oak shortbow', 'Iron arrow'],
                 when: v =>
                     !below(v) &&
                     !bowHeld(v) &&

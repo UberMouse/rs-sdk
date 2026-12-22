@@ -181,6 +181,9 @@ const chopper = (kit?: PlanDef['kit'], extra: PlanDef['phases'] = []) =>
         phases: [...extra, phase(woodcutting, { tree: 'tree' }, { name: 'chop' })],
     });
 
+const withBankNeeds = (bankNeeds: PlanDef['bankNeeds'], phases: PlanDef['phases']) =>
+    definePlan({ name: 'lint-test', bankNeeds, phases });
+
 const buy = (kit?: PlanDef['kit']) =>
     definePlan({
         name: 'lint-test',
@@ -218,6 +221,31 @@ describe('planWarnings: kit-assumed', () => {
             phases: [phase(shopTask, { npc: 'Shop keeper', sell: [{ item: 'Logs' }] })],
         });
         expect(kitWarnings(sell)).toEqual([]);
+    });
+
+    test('a banked tool that a bank phase withdraws is supplied, wherever it stands; either half alone is not', () => {
+        const fetch = phase(bankTask, { withdraw: [{ item: 'Coins', count: 200 }] }, { name: 'fetch' });
+        const bought = buy().phases;
+        expect(kitWarnings(withBankNeeds([{ item: 'Coins', count: 200 }], [...bought, fetch]))).toEqual([]);
+        expect(kitWarnings(withBankNeeds([{ item: 'Coins', count: 200 }], bought))).toHaveLength(1);
+        expect(kitWarnings(withBankNeeds(undefined, [...bought, fetch]))).toHaveLength(1);
+    });
+
+    test('coins a phase earns supply a buy, wherever it stands', () => {
+        const earn = phase(thievingTask, { npc: 'Man' }, { name: 'earn' });
+        expect(kitWarnings(definePlan({ name: 'lint-test', phases: [...buy().phases, earn] }))).toEqual([]);
+    });
+});
+
+describe('planWarnings: optionalItems', () => {
+    test('an item a phase lists as optional is not assumed; the others still are', () => {
+        const fetch = phase(bankTask, withdraw('Rune scimitar', 'Rune platebody'), {
+            name: 'fetch',
+            optionalItems: ['rune platebody'],
+        });
+        expect(planWarnings(plan({ phases: [fetch] })).filter(w => w.startsWith('assumed-items'))).toEqual([
+            expect.stringContaining('no needs; Rune scimitar ('),
+        ]);
     });
 });
 
