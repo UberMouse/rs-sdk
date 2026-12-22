@@ -17,7 +17,8 @@ export const PICKPOCKET_APPROACH_TICKS = 20;
 /**
  * Standing still this long after a send with no attempt message, the op is sent once more. An op the server drops
  * gets no message, and one that took answers on the next tick; a second send while the first is running is
- * refused (the player is delayed).
+ * refused (the player is delayed). An op the server holds (`%action_delay` ahead, after an eat) is silent too:
+ * sending it again only replaces the same interaction.
  */
 export const PICKPOCKET_RESEND_TICKS = 2;
 /** After the attempt message, how long the result message gets to land (the script's p_delay is a tick or two). */

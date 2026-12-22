@@ -8,12 +8,11 @@ import {
     PICKPOCKET_RESOLVE_TICKS,
     PICKPOCKET_XP_TICKS,
     pickpocket,
-    type PickpocketResult,
     STUN_MARGIN_TICKS,
     STUN_TICKS,
 } from '../actions/pickpocket';
 import { collisionPaths } from '../actions/paths';
-import { WALK_MAX_TICKS, walkTo } from '../actions/walk';
+import { WALK_MAX_TICKS } from '../actions/walk';
 import { log, type Op, ticks } from '../core/op';
 import { areaWatchReport, type AreaWatch, newAreaWatch, outsideSighting, trackIdle } from '../lib/area-watch';
 import { AreaSchema, inArea, refuseArea, returnToAreaStep, WALK_TO_AREA_SILENT_TICKS, walkToArea } from '../lib/area';
@@ -81,15 +80,9 @@ const EAT_FAIL_LIMIT = 3;
  * is already past, so the eat goes out with the next pick and costs nothing.
  */
 export const EAT_AFTER_STUN_TICKS = 3;
-/**
- * An NPC further than this is walked to first (the walkTo op opens the doors on the way). Nearer ones get the
- * pickpocket op at once: the server walks the bot after them, so a knight that wandered off costs no tick of its own.
- * Past the client's view, so in practice only a target behind a shut door is walked to.
- */
-const PICK_WALK_BEYOND = 16;
-/** The op's own send takes a tick; walkTo's reserveTicks must count it. */
+/** The op's own send takes a tick; the reserveTicks of the walk before it must count it. */
 const SEND_TICKS = 1;
-/** What the pickpocket step does after its walk: the send, then the op's three waits. */
+/** What the pickpocket step does after a walk to a shut door: the send (and one resend), then the op's waits. */
 export const AFTER_WALK_TICKS =
     SEND_TICKS + PICKPOCKET_APPROACH_TICKS + PICKPOCKET_RESOLVE_TICKS + PICKPOCKET_XP_TICKS + PICK_RETRY_TICKS;
 const NO_PLAYER_WAIT_TICKS = 1;
@@ -100,14 +93,14 @@ const REGEN_CAP_TICKS = 800;
 const REGEN_SLICE_LIMIT = REGEN_CAP_TICKS / REGEN_SLICE_TICKS;
 const STEP_TIMEOUT_MS = 300_000;
 
-/** One attempt that never reaches the NPC: a walk to it that never moves the bot, then the send and the op's waits. */
+/** One attempt that never reaches the NPC: a walk toward it that never moves the bot, then the send and the op's waits. */
 const PICK_FAILS = failStreak({
     name: 'pickFails',
     limit: PICK_FAIL_LIMIT,
     worstTicks: WALK_MAX_TICKS + AFTER_WALK_TICKS,
     what: 'pickpockets',
 });
-/** One failed eat: the attempts that pass before it is judged. */
+/** One failed eat: the ticks a sent eat has to use the food up (it is judged at the next pickpocket step after). */
 const EAT_FAILS = failStreak({ name: 'eatFails', limit: EAT_FAIL_LIMIT, worstTicks: EAT_ATTEMPT_TICKS });
 /** One refused attempt: the send and the op's waits, then the stun wait it sets. */
 const BLOCKED = failStreak({
@@ -250,16 +243,6 @@ function* eatWithPick(ctx: Ctx): Op<{ fail: string } | undefined> {
     return;
 }
 
-/** Walks to a far NPC, then picks its pocket. */
-function* walkAndPick(ctx: Ctx, npc: NearbyNpc): Op<PickpocketResult> {
-    if (npc.distance > PICK_WALK_BEYOND) {
-        const walked = yield* walkTo(ctx, npc.x, npc.z, PICK_WALK_BEYOND, { reserveTicks: AFTER_WALK_TICKS });
-        if (!walked.ok)
-            return { ok: false, reason: 'cant-reach', message: `Cannot reach ${npc.name}: ${walked.message}` };
-    }
-    return yield* pickpocket(ctx, npc);
-}
-
 export default defineTask({
     name: 'thieving',
     description:
@@ -374,7 +357,8 @@ export default defineTask({
                 }
                 noTarget.reset();
 
-                const r = yield* walkAndPick(ctx, target);
+                // Any NPC in view gets the op at once: the server walks the bot after it.
+                const r = yield* pickpocket(ctx, target);
                 if (r.ok) {
                     PICK_FAILS.clear(ctx);
                     BLOCKED.clear(ctx);

@@ -120,19 +120,6 @@ describe('thieving: pickpocketing', () => {
         expect(r.sends).toEqual([PICK]);
     });
 
-    test('a Man past the view is walked to first', async () => {
-        const t = thief(['success'], walking());
-        const r = await simulate(thieving, {
-            params: { npc: 'Man' },
-            timeline: manAt(base, SPOT.x + 20, SPOT.z).series(1),
-            react: t.react,
-            stops: xp(8),
-        });
-        expect(r.result.reason).toBe('reached +8 Thieving xp');
-        expect(r.sends[0]).toStartWith('walk to (');
-        expect(r.sends.at(-1)).toBe(PICK);
-    });
-
     test('a caught attempt waits out the stun before the next send', async () => {
         const t = thief(['caught', 'success']);
         const r = await simulate(thieving, {
@@ -210,6 +197,17 @@ describe('thieving: pickpocketing', () => {
         });
         expect(r.result.status).toBe('failed');
         expect(r.result.reason).toBe('pickpocket: could not eat Shrimps: nothing was used up');
+    });
+
+    test('an eat the client refuses to send three times fails the run with its message', async () => {
+        const r = await simulate(thieving, {
+            params: { ...PARAMS, food: ['Shrimps'] },
+            timeline: castle.inv('Shrimps', 2).series(1, w => w.player({ hp: 5 })),
+            react: thief(['success']).react,
+            respond: a => (a.type === 'useInventoryItem' ? { success: false, message: 'no such slot' } : undefined),
+        });
+        expect(r.result.status).toBe('failed');
+        expect(r.result.reason).toBe('pickpocket: could not eat Shrimps: no such slot');
     });
 
     test('a stop on the XP of a success cuts in before the next pick, the XP published after the message', async () => {
@@ -436,16 +434,6 @@ describe('thieving: failure streaks', () => {
         });
         const r = await simulate(thieving, { params: PARAMS, timeline: w.series(1) });
         expect(r.result.reason).toBe('pickpocket: no free reachable Man in the area after 50 looks');
-    });
-
-    test('a failed walk to the Man is a failed attempt', async () => {
-        const r = await simulate(thieving, {
-            params: { npc: 'Man' },
-            timeline: manAt(base, SPOT.x + 20, SPOT.z).series(1),
-            pathfinder: noRoute,
-        });
-        expect(r.result.reason).toMatch(/^pickpocket: 6 pickpockets in a row failed \(last: Cannot reach Man: No path/);
-        expect(r.sends).toEqual([]);
     });
 });
 
