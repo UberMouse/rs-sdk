@@ -2,10 +2,13 @@
 import type { BotWorldState } from '../../../sdk/types';
 // The one task the engine runs itself: the plan's `kit` is fetched by a `bank` run (see fetchKit).
 import bankTask from '../../tasks/bank';
+import shopTask from '../../tasks/shop';
 import { inventoryCounts } from '../run-ledger';
 import { heldCount } from '../items';
+import type { TaskResult } from '../task';
 import { exactName } from '../util';
 import { phase, type Phase, type PlanDef, type PlanNeed, type PlanView } from '../plan';
+import { KIT_SHOPS, type KitShop } from './kit-shops';
 import { escapeRefusal, refusedUnderAttack } from './escape';
 import { emitPhaseEnd, runPhase } from './phase-run';
 import { bankRecord, observe, phaseEndTick, type PlanEnd, type PlanRun } from './run';
@@ -13,6 +16,9 @@ import { pattern } from './view';
 
 /** The name of the bank run that resolves `PlanDef.kit`, in the plan's events. */
 const KIT_PHASE = 'kit';
+/** The names of the runs that buy what the bank had none of (KIT_SHOPS). */
+const KIT_COINS_PHASE = 'kit-coins';
+const KIT_SHOP_PHASE = 'kit-shop';
 
 /** What a need is called in the start event and the failure reason: its label, else its name or pattern source. */
 export const needLabel = (n: PlanNeed): string => n.label ?? (typeof n.item === 'string' ? n.item : n.item.source);
@@ -99,9 +105,68 @@ function kitNeedsBank(run: PlanRun): boolean {
     });
 }
 
-/** Runs the `bank` task for the plan's kit (`PlanDef.kit`) as a phase run of its own, outside the phase summaries; the plan's end when it fails. */
+/** One run for the kit, outside the phase summaries, taken up again after an escape; its result, or the plan's end when there is none. */
+async function runKitPhase(run: PlanRun, kitPhase: Phase, params: unknown): Promise<TaskResult | PlanEnd> {
+    const attempt = () =>
+        runPhase(run, kitPhase, { params: () => params, state: run.seen ?? run.first }, { now: run.now });
+    let ended = await attempt();
+    while (refusedUnderAttack(ended.result)) {
+        const cannot = await escapeRefusal(run, kitPhase.name, ended);
+        if (cannot) return cannot;
+        ended = await attempt();
+    }
+    const { result, startTick } = ended;
+    run.inFlight = null;
+    run.screenshots.push(...result.screenshots);
+    emitPhaseEnd(run, kitPhase.name, ended);
+    run.kitTicks += phaseEndTick(run, startTick) - startTick;
+    return result;
+}
+
+const kitEnd = (r: TaskResult | PlanEnd): PlanEnd | null =>
+    r.status === 'done'
+        ? null
+        : { status: r.status === 'error' ? 'error' : 'failed', reason: `plan kit: ${r.reason}`, code: 'plan-kit' };
+
+/**
+ * The shops that sell what the kit is still short of now that the bank has been seen, one each; none when something else
+ * is short too, or more than one of an item: the plan would end on that all the same.
+ */
+function shopsForKit(run: PlanRun): KitShop[] {
+    const bank = bankRecord(run);
+    if (!bank) return [];
+    const s = run.seen ?? run.first;
+    const short = (run.def.kit ?? []).filter(
+        k => k.optional !== true && shortBankNeeds(s, new Map(Object.entries(bank)), [k]).length > 0,
+    );
+    const shops = short.map(k =>
+        (k.count ?? 1) === 1 ? KIT_SHOPS.find(b => pattern(k.item).test(b.item)) : undefined,
+    );
+    return shops.every(b => b !== undefined) ? shops : [];
+}
+
+/** Takes the coins for `shops` from the bank and buys one item at each; the plan's end when a run fails. */
+async function buyKit(run: PlanRun, shops: KitShop[]): Promise<PlanEnd | null> {
+    run.say(`kit: the bank has no ${shops.map(b => b.item).join(', ')}: buying`);
+    const coins = {
+        withdraw: [{ item: 'Coins', count: shops.reduce((n, b) => n + b.price + (b.toll ?? 0), 0), upTo: true }],
+    };
+    const paid = kitEnd(await runKitPhase(run, phase(bankTask, coins, { name: KIT_COINS_PHASE }), coins));
+    if (paid) return paid;
+    for (const { item, npc, at, price } of shops) {
+        const params = { npc, at, buy: [{ item, count: 1, maxUnitPrice: price }] };
+        const end = kitEnd(await runKitPhase(run, phase(shopTask, params, { name: KIT_SHOP_PHASE }), params));
+        if (end) return end;
+    }
+    return null;
+}
+
+/**
+ * Runs the `bank` task for the plan's kit (`PlanDef.kit`) as a phase run of its own, outside the phase summaries; the
+ * plan's end when it fails. A tool the bank turns out to have none of is bought (KIT_SHOPS) and the rest fetched again.
+ */
 async function resolveKit(run: PlanRun): Promise<PlanEnd | null> {
-    const { def, first } = run;
+    const { def } = run;
     const kitParams = {
         kit: (def.kit ?? []).map(k => ({
             item: pattern(k.item).source,
@@ -116,25 +181,11 @@ async function resolveKit(run: PlanRun): Promise<PlanEnd | null> {
             .join(', ')} from the bank`,
     );
     const kitPhase = phase(bankTask, kitParams, { name: KIT_PHASE });
-    const fetch = () =>
-        runPhase(run, kitPhase, { params: () => kitParams, state: run.seen ?? first }, { now: run.now });
-    let ended = await fetch();
-    while (refusedUnderAttack(ended.result)) {
-        const cannot = await escapeRefusal(run, KIT_PHASE, ended);
-        if (cannot) return cannot;
-        ended = await fetch();
-    }
-    const { result, startTick } = ended;
-    run.inFlight = null;
-    run.screenshots.push(...result.screenshots);
-    emitPhaseEnd(run, KIT_PHASE, ended);
-    run.kitTicks += phaseEndTick(run, startTick) - startTick;
-    if (result.status === 'done') return null;
-    return {
-        status: result.status === 'error' ? 'error' : 'failed',
-        reason: `plan kit: ${result.reason}`,
-        code: 'plan-kit',
-    };
+    const fetched = await runKitPhase(run, kitPhase, kitParams);
+    // Only the bank's own refusal: a death, a stop or a lost fight on the way there is the plan's end.
+    const shops = fetched.status === 'failed' && /kit: bank holds/.test(fetched.reason) ? shopsForKit(run) : [];
+    if (!shops.length) return kitEnd(fetched);
+    return (await buyKit(run, shops)) ?? kitEnd(await runKitPhase(run, kitPhase, kitParams));
 }
 
 /**

@@ -1,3 +1,4 @@
+import { DIALOG_HISTORY_MAX, DialogTranscript, recordDialogPage } from '#/bot/dialog-transcript.js';
 import { MarketSearchInput, RESULT_ICON, visibleSearchComponent, SEARCH_FIELD } from '#/client/MarketSearchInput.js';
 import { playWave, setWaveVolume } from '#3rdparty/audio.js';
 import { stopMidi, setMidiVolume, playMidi } from '#3rdparty/tinymidipcm.js';
@@ -561,8 +562,7 @@ export class Client extends GameShell {
     private nextMessageSequence: number = 0;
     // Dialog history storage (similar to message history)
     private dialogHistory: Array<{ text: string[]; tick: number; interfaceId: number }> = [];
-    private dialogHistoryMax: number = 10;
-    private lastCapturedDialogId: number = -1;
+    private readonly transcript = new DialogTranscript();
     private chatPublicMode: number = 0;
     private chatPrivateMode: number = 0;
     private chatTradeMode: number = 0;
@@ -2757,15 +2757,22 @@ export class Client extends GameShell {
         return texts;
     }
 
+    /** Records a page the server passed without opening it (dialog-transcript.ts). */
+    private recordDialogPage(lines: string[] | null): void {
+        recordDialogPage(this.dialogHistory, lines, Client.loopCycle);
+    }
+
     /**
-     * Capture the current dialog text to history
+     * Records the chat page showing. `opened`: the server has just opened it (IF_OPENCHAT), so it is a page of its
+     * own whatever the last one said; otherwise it is recorded only when it differs from the last one recorded.
      */
-    captureDialogToHistory(): void {
+    captureDialogToHistory(opened: boolean = false): void {
         if (this.chatModalId === -1) return;
-        if (this.chatModalId === this.lastCapturedDialogId) return;
 
         const texts = this.getDialogText();
         if (texts.length === 0) return;
+        const last = this.dialogHistory[0];
+        if (!opened && last && last.interfaceId === this.chatModalId && last.text.join('\n') === texts.join('\n')) return;
 
         this.dialogHistory.unshift({
             text: texts,
@@ -2773,11 +2780,9 @@ export class Client extends GameShell {
             interfaceId: this.chatModalId
         });
 
-        if (this.dialogHistory.length > this.dialogHistoryMax) {
+        if (this.dialogHistory.length > DIALOG_HISTORY_MAX) {
             this.dialogHistory.pop();
         }
-
-        this.lastCapturedDialogId = this.chatModalId;
     }
 
     /**
@@ -8614,6 +8619,8 @@ export class Client extends GameShell {
                 this.mainModalId = -1;
                 this.resumedPauseButton = false;
                 invalidateDialogPage(this);
+                this.recordDialogPage(this.transcript.take(comId));
+                this.captureDialogToHistory(true);
 
                 this.ptype = -1;
                 return true;
@@ -8644,6 +8651,7 @@ export class Client extends GameShell {
             }
 
             if (this.ptype === ServerProt.IF_CLOSE) {
+                this.recordDialogPage(this.transcript.take());
                 if (this.sideModalId !== -1) {
                     this.sideModalId = -1;
                     this.redrawSide = true;
@@ -8848,6 +8856,7 @@ export class Client extends GameShell {
 
                 IfType.list[comId].text = text;
                 getDialogPageId(this);
+                this.recordDialogPage(this.transcript.set(comId, text));
 
                 if (IfType.list[comId].layerId === this.sideIcon[this.activeIcon]) {
                     this.redrawSide = true;

@@ -506,7 +506,10 @@ describe('items: combine choice', () => {
             react,
         });
         expect(r.result.status).toBe('done');
-        expect(r.sends).toEqual(['use Pot of flour on Bucket of water', 'dialog choice']);
+        expect(r.sends.filter(x => x !== 'continue ahead')).toEqual([
+            'use Pot of flour on Bucket of water',
+            'dialog choice',
+        ]);
         expect(r.driver.state().dialog.isOpen).toBe(false);
     });
 
@@ -536,7 +539,7 @@ describe('items: combine choice', () => {
         let answers = 0;
         return (a: BotAction): Effect | undefined => {
             if (a.type === 'useItemOnItem') return s => world(s).dialog({ text: 'menu', options: MENU }).build();
-            if (a.type !== 'clickDialogOption') return undefined;
+            if (a.type !== 'clickDialogOption' || a.reason === 'continue ahead') return undefined;
             const make = ++answers >= makeOn;
             return s => ({
                 ...world(s).dialog(false).build(),
@@ -563,7 +566,7 @@ describe('items: combine choice', () => {
             react: everyUse(2),
         });
         expect(r.result.status).toBe('done');
-        expect(r.sends).toEqual([
+        expect(r.sends.filter(x => x !== 'continue ahead')).toEqual([
             'use Pot of flour on Bucket of water',
             'dialog choice',
             'use Pot of flour on Bucket of water',

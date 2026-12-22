@@ -6,7 +6,9 @@
 // not listed moves none of these.
 import { RC_VISIT } from '../plans/guild-runes-rc';
 import { describe, expect, test } from 'bun:test';
-import { routeView } from '../lib/route';
+import { type Leg, type LegSpec, routeView, taskLegPlan } from '../lib/route';
+import { ALSO_GIVES, EATERS, waitsFor } from '../lib/route-needs';
+import { loadRoutePlans } from '../lib/run-cli';
 import { IRONMAN_COINS } from '../plans/knight-coins';
 import { OPENING_COINS } from '../plans/knight-coins-opening';
 import {
@@ -109,8 +111,7 @@ type Flow = Partial<Record<Stock, number>>;
 /** `topUp`: the leg earns until that many are held, and nothing when they already are. */
 const LEDGER: Record<string, { flow?: Flow; topUp?: Flow; run: string }> = {
     'knights-99': { flow: { Coins: 22_000 }, run: 'saves/opening-after-knights.json' },
-    // the rod, 500 Feathers and the scimitar (model: the shop prices)
-    'fly-85': { flow: { Coins: -1_500 }, run: 'model: the shop prices' },
+    'fly-85': { flow: { Coins: -3_400 }, run: 'model: 500 Feathers were 3,205, and the rod and net' },
     'mithril-scimitar': { flow: { Coins: -1_040 }, run: 'model: the shop price' },
     // the staves and the casting runes
     'magic-to-66-blast': { flow: { Coins: -9_396 }, run: C5 },
@@ -197,10 +198,10 @@ const SURPLUS: Record<Stock, number> = {
     'Fire rune': 10,
 };
 
-function walk() {
+function walk(legs: readonly Leg[] = route.legs) {
     const held = Object.fromEntries(Object.keys(SURPLUS).map(k => [k, 0])) as Record<Stock, number>;
     const short: string[] = [];
-    for (const leg of route.legs) {
+    for (const leg of legs) {
         const entry = LEDGER[leg.name];
         for (const [stock, n] of Object.entries(entry?.topUp ?? {}) as [Stock, number][])
             held[stock] = Math.max(held[stock], n);
@@ -212,6 +213,26 @@ function walk() {
     return { held, short };
 }
 
+const { plans } = await loadRoutePlans(route);
+const sources = {
+    plan: (s: LegSpec) => plans.get(s)?.def ?? taskLegPlan(s),
+    source: (s: LegSpec) => plans.get(s)?.source,
+};
+/** The order `--go-on` plays the route in with `blocked` failing: what it can play past it, then it, then the rest. */
+function goOnOrder(blocked: Leg): Leg[] {
+    const open = route.legs.filter(l => l.skip === undefined);
+    const order = open.splice(0, open.indexOf(blocked));
+    for (;;) {
+        const next = open.find(
+            (l, i) => l !== blocked && open.slice(0, i).every(e => waitsFor(l, e, sources) === null),
+        );
+        if (!next) return [...order, ...open];
+        order.push(...open.splice(open.indexOf(next), 1));
+    }
+}
+
+const at = (name: string) => route.legs.find(l => l.name === name)!;
+
 describe('the Iron Man route ledger', () => {
     test('every entry names a leg of the route', () => {
         const names = new Set(route.legs.map(l => l.name));
@@ -219,6 +240,32 @@ describe('the Iron Man route ledger', () => {
     });
 
     test('no stock runs out', () => expect(walk().short).toEqual([]));
+
+    test('no stock runs out on any order --go-on plays with one leg put off', () => {
+        const short = route.legs
+            .filter(l => l.skip === undefined)
+            .flatMap(b => walk(goOnOrder(b)).short.map(s => `${b.name} put off: ${s}`));
+        expect(short).toEqual([]);
+    });
+
+    test('every leg the needs tables name is one of the route', () => {
+        const names = new Set(route.legs.map(l => l.name));
+        expect([...Object.keys(ALSO_GIVES), ...EATERS].filter(n => !names.has(n))).toEqual([]);
+    });
+
+    // alch coins are counted on, and the essence ends Mining: neither is in the leg's until
+    test.each([
+        ['alch-platebodies', 'death-plateau'],
+        ['body-runecraft-99', 'mining-99'],
+        ['herblore-to-slayer', 'body-runecraft-99'],
+        ['melee40', 'tools-food'],
+        ['melee-chickens', 'thieving-40'],
+        ['herblore-to-slayer', 'slayer-food'],
+        ['slayer-99', 'herblore-99'],
+        ['slayer-99', 'prayer-top-up'],
+    ])('%s put off holds %s back', (first, then) => {
+        expect(waitsFor(at(then), at(first), sources)).not.toBeNull();
+    });
 
     test('little is left over', () => {
         const { held } = walk();

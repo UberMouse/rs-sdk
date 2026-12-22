@@ -16,12 +16,14 @@ import {
     posZ,
     questSteps,
     ran,
+    readJournal,
     started,
     talk,
     total,
     useEach,
     who,
     within,
+    written,
 } from '@conductor/plans/lib/quest-steps';
 
 const ID = 'druid';
@@ -46,6 +48,12 @@ const underground = posZ.gt(9000);
 // in Taverley Dungeon (it only goes there from Sanfew with the raws).
 const spokeToSanfew = any(underground, within(2897, 3426, 6, 1));
 
+/**
+ * The journal still asks for the meats: with none held they were lost (a death drops them all), not handed in. It is
+ * read as the plan starts, so a hand-in since then has the last word.
+ */
+const meatsDue = all(ran('sanfew-turnin').none, written(ID, /need me to place|speak to Sanfew/i));
+
 const suitNear: Cond = v => v.state.nearbyNpcs.some(n => /suit of armour/i.test(n.name));
 
 const hunt = (name: string, target: string, meat: string, area: [number, number, number]) =>
@@ -66,6 +74,7 @@ export default questSteps(ID, {
     // Which meats are held, enchanted or taken to Sanfew; hunting more of one meat does not count.
     flags: { ...Object.fromEntries(RAW.map(r => [r, r])), enchanted: anyEnchanted, sanfew: spokeToSanfew },
     steps: [
+        readJournal(ID, 'kaqemeex-start'),
         // An earlier quest's leftovers (a pack of rune essence) leave no room, and the hunts would eat the food for it.
         bank('bank-junk', undefined, { keep: KEEP }, [crowded, not(finished(ID)), not(underground)]),
         bank('bank-food', undefined, { take: [{ item: 'Swordfish', count: 8, upTo: true }] }, [
@@ -78,7 +87,7 @@ export default questSteps(ID, {
             p: FIGHT,
             skip: true,
         }),
-        talk('kaqemeex-finish', KAQEMEEX, [on, not(anyRaw), not(anyEnchanted)]),
+        talk('kaqemeex-finish', KAQEMEEX, [on, not(anyRaw), not(anyEnchanted), not(meatsDue)]),
         talk('sanfew-turnin', SANFEW, ENCHANTED),
         useEach('cauldron', RAW, /Cauldron of Thunder/, [2892, 9830, 2, 0], [anyRaw, on, spokeToSanfew], { skip: 8 }),
         talk('sanfew-start', SANFEW, [on, ...RAW], {

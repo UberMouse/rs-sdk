@@ -180,6 +180,7 @@ export class BotStateCollector implements ScanProvider {
             groundItems: this.collectGroundItems(),
             gameMessages: this.collectGameMessages(currentTick, publish),
             recentDialogs: this.collectRecentDialogs(currentTick, publish),
+            ...(typeof c.recordDialogPage === 'function' && { dialogPagesKept: true as const }),
             menuActions: this.collectMenuActions(),
             shop: this.collectShopState(),
             bank: this.collectBankState(),

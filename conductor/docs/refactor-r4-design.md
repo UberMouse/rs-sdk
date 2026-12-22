@@ -33,13 +33,13 @@ kind's own keys (`on` the loc's tile, `ch` dialog choices, `p` more task params,
 Spots are tuples, `[x, z, tolerance = 1, level?]` as `at()` takes them; tiles `[x, z, level?]`. Naming rule below. A step sets `skip` or `max`, not both; the
 positional `when` and `if` are one or the other, and options go in the `when` slot or after it, not both (each throws).
 
-| kind                                                                        | names it takes                        | treatment                                                                                               |
-| --------------------------------------------------------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| kind                                                                        | names it takes                        | treatment                                                                                                                                                                    |
+| --------------------------------------------------------------------------- | ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `talk`, `who`                                                               | NPC                                   | anchored and regex-escaped (`'Silver sickle(b)'` matches literally); a leading `^` keeps a real pattern; a RegExp is used as its source, unanchored (`/experimental anvil/`) |
-| `use`, `mix`, `op`, `up`/`down`, `open`, `search`, `stairs`, `item`, `drop` | loc, item, option                     | same                                                                                                    |
-| `eat`, `wear`, `buy`, `bank`, `get`, `fight`, `go`                          | food, gear, ware, ground item, target | verbatim (task params are plain names or patterns the plan writes)                                      |
-| `ch` (dialog choices)                                                       | text                                  | never anchored (the talk task matches them as patterns)                                                 |
-| `held`, `lacks`, item-name `if`, `'!name'`                                  | item                                  | the view's exact name match                                                                             |
+| `use`, `mix`, `op`, `up`/`down`, `open`, `search`, `stairs`, `item`, `drop` | loc, item, option                     | same                                                                                                                                                                         |
+| `eat`, `wear`, `buy`, `bank`, `get`, `fight`, `go`                          | food, gear, ware, ground item, target | verbatim (task params are plain names or patterns the plan writes)                                                                                                           |
+| `ch` (dialog choices)                                                       | text                                  | never anchored (the talk task matches them as patterns)                                                                                                                      |
+| `held`, `lacks`, item-name `if`, `'!name'`                                  | item                                  | the view's exact name match                                                                                                                                                  |
 
 ### Stages: declare the condition once
 
@@ -60,25 +60,25 @@ semantic of their own: `said` is `heardPage`, `floor(n)` is `lvl(v) === n`.
 
 ### Step kinds and what each compiles to
 
-| step                                                   | compiles to                                                                                                              |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
-| `talk(name, who, when?, { ch, p })`                    | `talkTo(name, who, when, opts, { choices: ch, ...p })`; `who(npc, spot, extra?)` builds `{ npc, at }`                    |
-| `cont(name, when?, { ch })`                            | `dialog(name, when, opts, { choices: ch })`                                                                              |
-| `ask(name, who, marker, ...)` (ledger stage)           | two phases: `tick-name` (`when` = stage and `said(marker)`) then `name` talk (stage and not said)                        |
-| `tick(name, when?)` (ledger stage)                     | `phase(items, { drop: [{ item: '^Bones$', count: 1 }] })`, fails default `{ maxFails: 4 }` (set by `ledger(item, opts)`) |
-| `use(name, item, loc, spot, when?, { on, ch, expect })` | `interactUse(name, '^item$', '^loc$', at, when, opts, { tile })`                                                         |
-| `mix(name, a, on, product?, when?, { at })`            | `combine(name, { use, on, product }, when, opts, { at })`                                                                |
-| `op(name, loc, option, spot, when?, { on, ch, expect })` | `locOp` (`up`/`down` take the same `on`, `ch`, `expect`)                                                              |
-| `give(name, npc, item, spot, when?)`                   | `phase(interact, { target: 'npc', name, use: { item }, at })`: an item used on an NPC                                    |
-| `up` / `down` / `open` / `search` / `stairs`           | `ladderUp` / `ladderDown` / `openLoc` / `searchPhase` / `stairs`                                                         |
-| `item(name, it, option, ...)`, `eat`, `wear`, `drop`   | `itemOp`, `eat`, `wear`, `phase(items, { drop })`                                                                        |
-| `go(name, to, when?, { tol, p })`, `flee`              | `walk`, `flee`; `to` is `{ x, z }` or `[x, z]`                                                                           |
-| `fight(name, target, [x, z, r, level?], when?, { p })` | `phase(combat, { target, area, ...p })`                                                                                  |
-| `get(name, [x, z, r], items, when?, { wait })`         | `phase(pickup, { area, items, maxWaitTicks })`                                                                           |
-| `buy`, `bank`                                          | `buy`, `bankAt`                                                                                                          |
-| `rep(name, n, make)`                                   | `make(name)`, `make(name-b)`, `make(name-c)`: a done phase picked twice in a row ends the plan                           |
-| `task(name, taskDef, params, when?)`                   | `phase(taskDef, params, ...)` with the stage and fails: any task                                                         |
-| `raw(phase \| (ctx) => phases)`                        | a hand-written phase, as is (`staged(ctx, ...own)` is the stage's `when` for one built by a function)                    |
+| step                                                     | compiles to                                                                                                              |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `talk(name, who, when?, { ch, p })`                      | `talkTo(name, who, when, opts, { choices: ch, ...p })`; `who(npc, spot, extra?)` builds `{ npc, at }`                    |
+| `cont(name, when?, { ch })`                              | `dialog(name, when, opts, { choices: ch })`                                                                              |
+| `ask(name, who, marker, ...)` (ledger stage)             | two phases: `tick-name` (`when` = stage and `said(marker)`) then `name` talk (stage and not said)                        |
+| `tick(name, when?)` (ledger stage)                       | `phase(items, { drop: [{ item: '^Bones$', count: 1 }] })`, fails default `{ maxFails: 4 }` (set by `ledger(item, opts)`) |
+| `use(name, item, loc, spot, when?, { on, ch, expect })`  | `interactUse(name, '^item$', '^loc$', at, when, opts, { tile })`                                                         |
+| `mix(name, a, on, product?, when?, { at })`              | `combine(name, { use, on, product }, when, opts, { at })`                                                                |
+| `op(name, loc, option, spot, when?, { on, ch, expect })` | `locOp` (`up`/`down` take the same `on`, `ch`, `expect`)                                                                 |
+| `give(name, npc, item, spot, when?)`                     | `phase(interact, { target: 'npc', name, use: { item }, at })`: an item used on an NPC                                    |
+| `up` / `down` / `open` / `search` / `stairs`             | `ladderUp` / `ladderDown` / `openLoc` / `searchPhase` / `stairs`                                                         |
+| `item(name, it, option, ...)`, `eat`, `wear`, `drop`     | `itemOp`, `eat`, `wear`, `phase(items, { drop })`                                                                        |
+| `go(name, to, when?, { tol, p })`, `flee`                | `walk`, `flee`; `to` is `{ x, z }` or `[x, z]`                                                                           |
+| `fight(name, target, [x, z, r, level?], when?, { p })`   | `phase(combat, { target, area, ...p })`                                                                                  |
+| `get(name, [x, z, r], items, when?, { wait })`           | `phase(pickup, { area, items, maxWaitTicks })`                                                                           |
+| `buy`, `bank`                                            | `buy`, `bankAt`                                                                                                          |
+| `rep(name, n, make)`                                     | `make(name)`, `make(name-b)`, `make(name-c)`: a done phase picked twice in a row ends the plan                           |
+| `task(name, taskDef, params, when?)`                     | `phase(taskDef, params, ...)` with the stage and fails: any task                                                         |
+| `raw(phase \| (ctx) => phases)`                          | a hand-written phase, as is (`staged(ctx, ...own)` is the stage's `when` for one built by a function)                    |
 
 ## Worked example: ten phases of fremennik-trials
 

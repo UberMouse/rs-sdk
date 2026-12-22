@@ -133,3 +133,20 @@ if (sdk.getState()?.dialog.isOpen) {
 }
 ```
 - Engine view lag: inventory and position views lag a tick or more after a step, so a gate reading just-changed state re-fires the previous phase. Settle phases (a no-op travel) keyed on the last-phase marker and message markers fix it; the idle rail ended the Biohazard plan after a third same-position phase, and a talk phase between a cupboard Open and Search fixed that case. [v 2026-10-31 questw1 local]
+
+## Several pages a tick
+
+- The engine runs a dialogue script inside each click packet and reads 5 of them a tick from one player; the rest wait
+  for the next tick (`ClientGameProtCategory.USER_EVENT`). A continue is refused while a choice is pending or the script
+  is not paused (`p_delay`), so `converse` (`conductor/actions/talk.ts`) sends a continue and four more ahead at once:
+  a run of pages takes one tick. Choices are read off their own page. [v 2026-12-23 conductor4w8 local]
+- The server sends `IF_OPENCHAT` once a tick, so pages passed this way are never shown; the client rebuilds them from
+  their `IF_SETTEXT` lines into `recentDialogs`, which plans read quest stages from, and says so with
+  `dialogPagesKept`. A runner started before that is clicked a page at a time until restarted.
+- Rune Mysteries, Plague City and Jungle Potion spent 409 ticks in dialogue with single clicks and the reopen wait,
+  203 with both changes. [v 2026-12-23 conductor4w8 local]
+- Many scripts close the chat and open it again 1 to 4 ticks later (`if_close`, `p_delay`: Harold, King Narnode,
+  Golrie, Holgart, Luthas), so `converse` waits 4 ticks after a close, except for NPCs in
+  `conductor/lib/dialog-closes.ts`, whose scripts only close the chat by ending. [v 2026-12-23 recordings local]
+- A run killed with a talk's dialog open past its first choice fails that talk on the next run (`no option matching`,
+  choice 1), closing the dialog; the run after completes. With single clicks too. [v 2026-12-23 conductor4w8 local]

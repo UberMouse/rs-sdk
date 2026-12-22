@@ -6,15 +6,17 @@ import plan from '../../plans/druidic-ritual';
 import { type World, world } from '../world';
 
 const noJournal = { text: () => null, age: () => null };
-const viewOf = (w: World) =>
+const viewOf = (w: World, journal: unknown = noJournal) =>
     planView(w.build(), {
         def: plan,
         summaries: new Map(plan.phases.map(p => [p.name, { runs: 0 }])),
         last: null,
         bank: null,
-        journal: noJournal as never,
+        journal: journal as never,
         slayer: undefined,
     });
+/** A journal showing `text`. */
+const says = (text: string) => ({ text: () => text, age: () => 1 });
 const picks = (v: PlanView) => plan.phases.find(p => (!p.when || p.when(v)) && !p.until?.(v))?.name;
 const fed = world().inv('Swordfish', 3, { id: 373 });
 
@@ -42,5 +44,29 @@ describe('druidic-ritual: the suits at the cauldron door', () => {
 
     test('with every meat dipped they are left standing behind the door', () => {
         expect(picks(viewOf(suit.inv('Enchanted beef', 1, { id: 522 })))).not.toBe('suit');
+    });
+});
+
+describe('druidic-ritual: begun, with no meat held', () => {
+    const begun = fed.quests({ druid: 'started' });
+
+    test('the journal is read first', () =>
+        expect(picks(viewOf(begun, { text: () => undefined, age: () => undefined }))).toBe('journal-read'));
+
+    test('meats a death dropped are hunted again', () => {
+        const due = says('Sanfew told me for the ritual they would need me to place raw bear meat, raw chicken');
+        expect(picks(viewOf(begun, due))).toBe('chicken');
+    });
+
+    test('meats handed in: Kaqemeex', () => {
+        expect(picks(viewOf(begun, says('I should speak to Kaqemeex again and claim my reward')))).toBe(
+            'kaqemeex-finish',
+        );
+    });
+
+    test('handed in since the journal was read: Kaqemeex, not a second hunt', () => {
+        const due = says('Sanfew told me for the ritual they would need me to place raw bear meat, raw chicken');
+        const v = viewOf(begun, due);
+        expect(picks({ ...v, runs: name => (name === 'sanfew-turnin' ? 1 : v.runs(name)) })).toBe('kaqemeex-finish');
     });
 });

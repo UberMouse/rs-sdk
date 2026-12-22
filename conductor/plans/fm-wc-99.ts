@@ -1,6 +1,6 @@
 // Firemaking 1 -> 99 from Catherby: bank junk, steel axe (banked, else Bob's), tinderbox (banked, else Lumbridge
 // general), Lumbridge trees to FM 30, Draynor willows chop+burn to FM 99. That leaves Woodcutting at about 775,000 XP:
-// the route's yews (525,000) finish it to 99.
+// the route's yews (about a million) finish it to 99, which takes some 224,000 of them.
 //
 // Ashes for Serum 207 (plans/goutweed-potions.ts) come off the willow fires. A fire's Ashes lie 100 ticks from 100-200 ticks
 // after the light, for anyone and with no owner (firemaking.rs2 `obj_addall`), so only the tiles the last burn lit are swept.
@@ -65,7 +65,7 @@ const sweepDue = (v: PlanView) => {
 export default definePlan({
     name: 'fm-wc-99',
     spells: true,
-    description: 'Firemaking 1-99 (Lumbridge trees, Draynor willows); Woodcutting ends near 90, the yews finish it.',
+    description: 'Firemaking 1-99 (Lumbridge trees, Draynor willows); Woodcutting ends near 95, the yews finish it.',
     requires: { 'combat level 45+': v => (v.state.player?.combatLevel ?? 0) >= 45 },
     until: v => v.level('Firemaking') >= 99,
     phases: [

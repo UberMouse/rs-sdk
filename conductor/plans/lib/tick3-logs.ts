@@ -3,7 +3,7 @@ import { type Phase, phase, type PlanView, type Predicate } from '@conductor/lib
 import { BEAT_LOGS } from '@conductor/plans/lib/tick3';
 import woodcutting from '@conductor/tasks/woodcutting';
 
-const hasAxe = (v: PlanView) => v.inv(/^(?!broken ).* axe$/i) + v.worn(/^(?!broken ).* axe$/i) > 0;
+export const hasAxe = (v: PlanView) => v.inv(/^(?!broken ).* axe$/i) + v.worn(/^(?!broken ).* axe$/i) > 0;
 
 /**
  * Chops `count` plain logs in `area` for the knife, when the pack holds none and an axe. `partOf`: the world index's

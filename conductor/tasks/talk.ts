@@ -1,7 +1,14 @@
 import { z } from 'zod/v4';
 import type { BotWorldState, NearbyLoc, NearbyNpc } from '../../sdk/types';
 import { approach, APPROACH_MAX_ROUTE_TILES, locTarget, npcTarget } from '../actions/approach';
-import { CONVERSE_MAX_TICKS, converse, TALK_OPEN_TICKS, TALK_OPTION, type TalkProgress } from '../actions/talk';
+import {
+    BURST_DEFAULT,
+    CONVERSE_MAX_TICKS,
+    converse,
+    TALK_OPEN_TICKS,
+    TALK_OPTION,
+    type TalkProgress,
+} from '../actions/talk';
 import { CLEANUP_CLOSE_WAIT_TICKS, closeModalUntil } from '../actions/modal';
 import {
     COMPONENT_NAME,
@@ -12,7 +19,7 @@ import {
     resolveComponent,
 } from '../actions/press';
 import { USE_WAIT_TICKS, useItemOnLoc } from '../actions/use';
-import { log, type Op, send, ticks, wait } from '../core/op';
+import { log, type Op, send, ticks, wait, PACKETS_A_TICK } from '../core/op';
 import { openConversation } from '../lib/preflight';
 import {
     AtSchema,
@@ -121,6 +128,12 @@ const Params = z
             .describe(
                 `The conversation ends in a journey (a sailor's ship, the Monk of Entrana): once its dialog has closed, wait for the game to carry the player away (at least ${TRAVEL_MIN_JUMP} tiles or to another plane) and be done on arrival, so the next task (interact Cross on the gangplank) starts at the destination. Fails when no journey follows (fare unaffordable, armour or weapons refused on the way to Entrana).`,
             ),
+        burst: z
+            .boolean()
+            .optional()
+            .describe(
+                `Send a conversation's "continue" clicks ahead, up to ${PACKETS_A_TICK} clicks a tick, so a run of pages takes one tick. Choices are still read off their own page. Default ${BURST_DEFAULT}.`,
+            ),
         amount: z
             .number()
             .int()
@@ -174,6 +187,8 @@ interface TalkMemory {
     from: { x: number; z: number; level: number } | null;
     /** The conversation of a `travels` talk is over; only the journey is left to wait for (a cut-off step must not talk again). */
     talked: boolean;
+    /** The name of the NPC this step opened its conversation with. */
+    npc?: string;
     /** The amount prompt's answer was sent (recorded before the send: a cut-off step must not answer twice). */
     counted: boolean;
     /** Progress of the `press` click, kept across a cut-off step. */
@@ -229,7 +244,7 @@ function* followUp(ctx: Ctx): Op<FollowUp> {
         const open = (st: BotWorldState) => interfaceOpen(st, target.interfaceId);
         if (m.pressed.clicked && !open(ctx.state())) {
             // A cut-off step resumed after the click was sent and the table is gone: the roll is not read again.
-            const tail = yield* converse(ctx, [], { answered: 0 });
+            const tail = yield* converse(ctx, [], { answered: 0 }, ctx.params.burst);
             if (!tail.ok) return fail(tail.message);
             return {
                 ok: true,
@@ -240,7 +255,7 @@ function* followUp(ctx: Ctx): Op<FollowUp> {
         for (let pass = 0; !open(ctx.state()); pass++) {
             if (pass === FOLLOW_UP_PASSES) return fail(`${press.component} did not open`);
             if (ctx.state().dialog.isOpen) {
-                const pages = yield* converse(ctx, [], { answered: 0 });
+                const pages = yield* converse(ctx, [], { answered: 0 }, ctx.params.burst);
                 if (!pages.ok) return fail(pages.message);
                 continue;
             }
@@ -267,7 +282,7 @@ function* followUp(ctx: Ctx): Op<FollowUp> {
         }
     }
     // Whatever the game shows next (the winnings box, an IOU): clicked through; a choice here is unexpected.
-    const tail = yield* converse(ctx, [], { answered: 0 });
+    const tail = yield* converse(ctx, [], { answered: 0 }, ctx.params.burst);
     if (!tail.ok) return fail(tail.message);
     return { ok: true, note: notes.join(', ') };
 }
@@ -401,7 +416,7 @@ export default defineTask({
                     yield* ticks(MISSING_WAIT_TICKS);
                     return;
                 }
-                const r = yield* converse(ctx, ctx.params.choices.map(matcher), progress);
+                const r = yield* converse(ctx, ctx.params.choices.map(matcher), progress, ctx.params.burst);
                 if (r.ok)
                     return {
                         done: `continued the open dialog, ${r.answered} choice${r.answered === 1 ? '' : 's'} made`,
@@ -453,7 +468,12 @@ export default defineTask({
                 // A use can open a message box (the skull put in the coffin) whose pages carry the effect: click through it.
                 if (ctx.state().dialog.isOpen) {
                     ctx.memory.progress.answered = 0;
-                    const r = yield* converse(ctx, ctx.params.choices.map(matcher), ctx.memory.progress);
+                    const r = yield* converse(
+                        ctx,
+                        ctx.params.choices.map(matcher),
+                        ctx.memory.progress,
+                        ctx.params.burst,
+                    );
                     if (!r.ok) {
                         yield* closeDialog(ctx, 'close dialog after a use');
                         // Without choices the dialog was only a side effect of the uses, which did succeed.
@@ -480,7 +500,9 @@ export default defineTask({
                     yield* approachNpc(ctx);
                     // A new conversation; an open dialog is one a cut-off step left, resumed where it was.
                     progress.answered = 0;
-                    const opened = yield* openConversation(ctx, findNpc(ctx), matcher(ctx.params.option), {
+                    const npc = findNpc(ctx);
+                    ctx.memory.npc = npc?.name;
+                    const opened = yield* openConversation(ctx, npc, matcher(ctx.params.option), {
                         noNpc: NO_NPC,
                         talkFails: TALK_FAILS,
                         missing: () => {
@@ -504,7 +526,7 @@ export default defineTask({
                 const choices = ctx.params.choices.map(matcher);
                 const r = ctx.memory.talked
                     ? { ok: true as const, answered: progress.answered }
-                    : yield* converse(ctx, choices, progress);
+                    : yield* converse(ctx, choices, progress, ctx.params.burst, ctx.memory.npc);
                 if (r.ok) {
                     ctx.memory.talked = ctx.params.travels || followsUp(ctx.params);
                     const said = `talked to ${ctx.params.npc}, ${r.answered} choice${r.answered === 1 ? '' : 's'} made`;

@@ -1,0 +1,70 @@
+// fly-85: the phases a start from the opening, a restart and the end of Fishing choose.
+import { describe, expect, test } from 'bun:test';
+import type { PlanView } from '../../lib/plan';
+import plan from '../../plans/fly-85';
+
+const view = (o: {
+    fishing?: number;
+    cooking?: number;
+    x?: number;
+    inv?: Record<string, number>;
+    bank?: Record<string, number>;
+}): PlanView => {
+    const inv = o.inv ?? {};
+    const count = (n: string | RegExp) =>
+        Object.entries(inv).reduce(
+            (s, [k, c]) => s + (typeof n === 'string' ? (k === n ? c : 0) : n.test(k) ? c : 0),
+            0,
+        );
+    return {
+        x: o.x ?? 3239,
+        z: 3245,
+        full: false,
+        free: 10,
+        state: { player: { worldX: o.x ?? 3239, worldZ: 3245 } },
+        level: (s: string) => (s === 'Fishing' ? (o.fishing ?? 1) : (o.cooking ?? 1)),
+        inv: count,
+        worn: () => 0,
+        bank: (n: string) => o.bank?.[n],
+        runs: () => 0,
+        count: () => 0,
+        within: () => false,
+    } as unknown as PlanView;
+};
+const chosen = (v: PlanView) => plan.phases.filter(p => !p.when || p.when(v)).map(p => p.name);
+const kit = { 'Small fishing net': 1, 'Bronze axe': 1, Coins: 22_000 };
+const cooked = (fishing: number) => view({ fishing, cooking: 70, bank: { Trout: 100 } });
+
+describe('fly-85', () => {
+    test('from the opening it banks in Ardougne keeping the stall food for the walk', () => {
+        const v = view({ x: 2656, inv: { Coins: 22_000, Bread: 3 } });
+        expect(chosen(v)[0]).toBe('bank-start');
+        const keep = (plan.phases[0]!.params as { depositAllExcept: string[] }).depositAllExcept;
+        expect(keep).toContain('Bread');
+        expect(keep).toContain('Chocolate slice');
+    });
+    test('a restart with the kit does not walk back to Ardougne', () => {
+        expect(chosen(view({ inv: kit }))).not.toContain('bank-start');
+    });
+    test('the stall food goes once the rod and feathers are bought, east of the mountain', () => {
+        const inv = { ...kit, 'Fly fishing rod': 1, Feather: 500, Bread: 3 };
+        expect(chosen(view({ inv }))).toContain('drop-stall-food');
+        expect(chosen(view({ inv, x: 2850 }))).not.toContain('drop-stall-food');
+    });
+    test('what the bank did not give is bought', () => {
+        expect(chosen(view({ inv: { Coins: 22_000, 'Fly fishing rod': 1, Feather: 1 } }))).toContain('buy-net');
+        expect(chosen(view({ fishing: 30, cooking: 20, inv: { 'Fly fishing rod': 1, Feather: 1 } }))).toContain(
+            'buy-axe',
+        );
+    });
+    test('the lure ends at Fishing 85 also when it is dropping the catch', () => {
+        const lure = plan.phases.find(p => p.name === 'lure')!;
+        expect(lure.until!(cooked(84))).toBe(false);
+        expect(lure.until!(cooked(85))).toBe(true);
+    });
+    test('a restart at Fishing 85 with no feathers buys some while the cooking is not seen to be done', () => {
+        expect(chosen(view({ fishing: 85, cooking: 70, inv: { ...kit, 'Fly fishing rod': 1 } }))).toContain(
+            'buy-feathers',
+        );
+    });
+});

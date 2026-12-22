@@ -134,4 +134,61 @@ describe('per-client cycle counters', () => {
         expect(history.length).toBe(1);
         expect(history[0].tick).toBe(2);
     });
+
+    test('every chat page opened is kept, though only the last one is ever published', () => {
+        if (!available) {
+            return;
+        }
+
+        const a = makeClient('botc');
+        const DIALOG_ID = 210;
+        const line = a.ifMutable(DIALOG_ID)!;
+        line.type = ComponentType.TYPE_TEXT;
+        const open = (text: string) => {
+            line.text = text;
+            const buf = new Packet(new Uint8Array(2));
+            buf.p2(DIALOG_ID);
+            buf.pos = 0;
+            dispatch(a, ServerProt.IF_OPENCHAT, buf, 2);
+        };
+
+        // two pages on one component, as two lines from the same speaker are
+        open('first line');
+        open('second line');
+        // the publication's own capture of the page showing adds nothing
+        a.captureDialogToHistory();
+
+        expect(a.getDialogHistory().map(d => d.text)).toEqual([['second line'], ['first line']]);
+    });
+
+    test('pages passed within a tick, which the server never opens, are put together from their lines', () => {
+        if (!available) {
+            return;
+        }
+
+        const a = makeClient('botd');
+        // an NPC chat page: a root holding the name, a line and the continue button
+        const [ROOT, NAME, LINE] = [4882, 4884, 4885];
+        const set = (comId: number, text: string) => {
+            const bytes = new Packet(new Uint8Array(3 + text.length));
+            bytes.p2(comId);
+            bytes.pjstr(text);
+            bytes.pos = 0;
+            dispatch(a, ServerProt.IF_SETTEXT, bytes, bytes.data.length);
+        };
+        for (const line of ['first line', 'second line', 'third line']) {
+            set(NAME, 'Edmond');
+            set(LINE, line);
+        }
+        const open = new Packet(new Uint8Array(2));
+        open.p2(ROOT);
+        open.pos = 0;
+        dispatch(a, ServerProt.IF_OPENCHAT, open, 2);
+
+        expect(a.getDialogHistory().map(d => d.text)).toEqual([
+            ['Edmond', 'third line'],
+            ['Edmond', 'second line'],
+            ['Edmond', 'first line'],
+        ]);
+    });
 });

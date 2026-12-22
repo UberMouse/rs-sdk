@@ -31,7 +31,7 @@ import { errMessage, fileStamp } from './util';
 
 export const USAGE = `usage: bun conductor/run-task.ts <bot> <task> [--params '<json>'] [--until level:<skill>:<n>|xp:<skill>:<n>|minutes:<n>|ticks:<n>]... [--takeover]
        bun conductor/run-task.ts <bot> --plan <file> [--until ...]... [--takeover]
-       bun conductor/run-task.ts <bot> --route <file|name> [--until ticks:<n>]... [--from <leg>] [--check] [--retry] [--shadow --journal <abs path>] [--takeover]
+       bun conductor/run-task.ts <bot> --route <file|name> [--until ticks:<n>]... [--from <leg>] [--check] [--retry] [--go-on] [--shadow --journal <abs path>] [--takeover]
        bun conductor/run-task.ts --list [<task>... | --all]
   --digest-every <game-minutes>: a plan prints a "DIGEST <bot>" check-in (last phase runs, pack, time split, XP rate)
   that often on its own output (default 10; 0 turns it off)
@@ -41,6 +41,9 @@ export const USAGE = `usage: bun conductor/run-task.ts <bot> <task> [--params '<
   --route: legs run back to back from the first unmet one (each ends with a LEG line); --from starts at a leg;
   --check only reports, per leg, whether its requires, needs and kit hold now (observe mode, no game action);
   --retry runs a leg refused for failing the same way twice in a row (repeat-failure), its count reset;
+  --go-on puts a leg that fails off and plays on with the later legs that need nothing it gives, trying it again once
+  nothing else can be played; the route then ends naming what is still not done (stop kind put-off), or reload when a put-off leg's file has
+  changed and a rerun would load it;
   --shadow runs it as the shadow lookahead's (tools/shadow.ts): one leg, then a shadow-leg stop; each leg's shadow
   field applies; needs an explicit --journal, so a shadow never writes the main journal by default`;
 
@@ -56,6 +59,8 @@ export interface RunArgs {
     from?: string;
     /** `--check`: report the route's legs against the current state, act on nothing. */
     check?: true;
+    /** `--go-on`: a leg that fails is put off and the route plays on (RouteDeps.goOn). */
+    goOn?: true;
     /** `--retry`: run a leg the route's repeat-failure ledger refuses. */
     retry?: true;
     /** `--shadow`: the route runs as the shadow lookahead's (RouteDeps.shadow); needs `--journal`. */
@@ -111,6 +116,7 @@ export function parseRunArgs(argv: string[]): { args: RunArgs; error?: string } 
                 args.from = leg;
             } else if (a === '--check') args.check = true;
             else if (a === '--retry') args.retry = true;
+            else if (a === '--go-on') args.goOn = true;
             else if (a === '--shadow') args.shadow = true;
             else if (a === '--plan') {
                 if (args.plan !== null) throw new Error('--plan given twice');
@@ -145,10 +151,12 @@ export function parseRunArgs(argv: string[]): { args: RunArgs; error?: string } 
                 error = '--route stops are game time: ticks:<n>, not minutes';
             // a check reads the ledger, it never resets it
             else if (args.retry && args.check) error = '--retry runs a leg; --check acts on nothing';
+            // a shadow runs one leg and a check none: there is nothing to go on to
+            else if (args.goOn && (args.check || args.shadow)) error = '--go-on does not go with --check or --shadow';
             // a shadow's legs must not land in the conductor's journal unless asked for by name
             else if (args.shadow && !args.journal) error = '--shadow needs --journal <abs path>';
-        } else if (args.from !== undefined || args.check || args.retry || args.shadow)
-            error = '--from, --check, --retry and --shadow go with --route';
+        } else if (args.from !== undefined || args.check || args.retry || args.shadow || args.goOn)
+            error = '--from, --check, --retry, --go-on and --shadow go with --route';
         else if (args.plan === null) {
             if (positional.length !== 2) error = 'expected <bot> <task>';
         } else if (positional.length > 1) error = '--plan and a <task> are mutually exclusive';
@@ -322,6 +330,9 @@ export function sourceEvent(
 
 /** Where a bot's run logs, recordings and plan copies go. */
 export const runsDir = (bot: string): string => join(REPO_ROOT, 'conductor/runs', bot);
+
+/** Made (`touch`) by whoever has fixed code a `--go-on` route is to load: it ends `reload` before its next leg. */
+export const reloadFile = (bot: string): string => join(runsDir(bot), 'route-reload');
 
 export interface RunLog {
     runId: string;

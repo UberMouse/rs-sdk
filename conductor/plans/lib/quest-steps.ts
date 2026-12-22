@@ -662,6 +662,23 @@ export const buy = (
 export const bank = (name: string, area: Parameters<typeof bankAt>[1], spec: BankSpec, w?: If | O, o?: O): Step =>
     st(w, o, (_, when, opts) => bankAt(name, area, spec, when, opts));
 
+/** The phase `refit` adds: a constant, for the reason JOURNAL_READ is one. */
+const REFIT = 'refit';
+/**
+ * What a quest begun needs in the pack again, from the bank: a death keeps three items and leaves the bot in Lumbridge
+ * with the quest where it was, and the leg's own preps are over by then. Once a run, each item up to its count, so a bank
+ * short of one leaves it to the steps that get it elsewhere. `lost` says what is missing; it must not hold where the plan
+ * itself used the items up.
+ */
+export const refit = (area: Parameters<typeof bankAt>[1], take: readonly [string, number][], lost: If): Step =>
+    bank(
+        REFIT,
+        area,
+        { take: take.map(([name, count]) => ({ item: name, count, upTo: true })) },
+        all(ran(REFIT).none, lost),
+        { optionalItems: take.map(([name]) => name) },
+    );
+
 /** Any task as a phase of the stage: the escape hatch for a shape no kind covers. */
 export const task =
     <S extends z.ZodType, M extends object>(

@@ -209,6 +209,26 @@ entry changes, or `--retry` (ledger: `conductor/runs/<bot>/route-failures.json`)
 `conductor/runs/<bot>/route-status.json` at each leg start and end (leg, status, ticks, pid; at a leg end, a fingerprint
 of what later legs need).
 
+`--go-on` is for a run nobody watches: a leg that fails is put off (a `PUT-OFF <json>` line) and the route plays on with
+the later legs that need nothing it gives and draw on no stock it does (coins, law and nature runes, the slayer and herblore fish), trying it again
+once, when nothing else can be played and a leg was done since (not one that died). A new process runs the failed
+legs again in route order, as the ledger allows. The route ends at once when a failed leg
+leaves the bot logged out (check `epilogue.ended`, and start its client), poisoned, under attack or without a client, at
+the second death, and after 3 failed legs with none done between. What needs
+what is read in `lib/route-needs.ts`; anything it does not know counts as needed (a quest missing from its `QUEST_FACTS`, say), so add
+a new quest of the route there. The route ends `put-off` naming what is not done and what waits for it. It ends `reload`,
+to be started again at once, when a put-off leg's plan file has changed or someone made
+`conductor/runs/<bot>/route-reload` (for a fix in task or library code).
+
+```bash
+LITE_PUBLISH=tick-end bun conductor/tools/supervise.ts <bot> --route <name>   # client and route, kept running
+```
+
+`tools/supervise.ts` runs a route with nobody there: it starts the bot's client and the route (`--go-on`) and starts them
+again when either dies, or when the client publishes nothing for 20 s. Each stop is one line on its output and in
+`conductor/runs/<bot>/supervise.log`. It waits for another controller to leave, never takes over, and one bot has one
+supervisor. SIGTERM stops it and the route; the client stays.
+
 The shadow lookahead runs the route ahead of the bot on a copy of its account, on isolated instance 5 at 100 ms a tick,
 so a leg that fails there is fixed first:
 

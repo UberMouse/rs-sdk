@@ -3,7 +3,7 @@
 // supplies the live ones and a test a scripted world. Design: conductor/docs/route-runner-design.md, "A. Route runner".
 import type { RouteBankOpen } from './route-bank';
 import type { BotWorldState } from '../../sdk/types';
-import type { Epilogue } from './epilogue';
+import { type Epilogue, needsEpilogue } from './epilogue';
 import type { FloorResult } from './floor-check';
 import {
     definePlan,
@@ -22,6 +22,7 @@ import { predicateReads } from './predicate-reads';
 import { checkStops, describeStop, type StopCondition } from './stop';
 import { DIGEST_STOP_KINDS, type StallDigest, stallDigest } from './stall-digest';
 import type { TaskStatus } from './task';
+import { waitsFor } from './route-needs';
 import type { TimeShareResult } from './time-share';
 import { type TickRate, tickRateFields } from './tick-rate';
 import { errMessage, findSkill, skillXpGained } from './util';
@@ -294,12 +295,26 @@ export type RouteStopKind =
     | 'killed'
     | 'prep-failed'
     | 'repeat-failure'
+    // `--go-on` only (RouteDeps.goOn): legs are put off or wait for one that is, and nothing else is left to play
+    | 'put-off'
+    // `--go-on` only: the code has changed (a put-off leg's plan, or someone asked), and a new process has to load it
+    | 'reload'
     // shadow runs only (RouteDeps.shadow): the one leg ran to its until, stop.leg is where the next run starts
     | 'shadow-leg'
     // shadow runs only: a leg's `shadow: {capTicks}` ended it with its until unmet; no failure, the shadow cannot go on
     | 'shadow-cap';
 
 export type RouteStatus = TaskStatus | 'stopped';
+
+/** A leg a `--go-on` route has put off: how its last try ended. */
+export interface PutOffLeg {
+    leg: string;
+    kind: RouteStopKind;
+    reason: string;
+    code?: string;
+    /** The times it ran in this process; 0 for one its ledger refused at the start. */
+    tries: number;
+}
 
 /** The route RESULT: one per process, after every leg's own. */
 export interface RouteResult extends TickRate {
@@ -323,6 +338,11 @@ export interface RouteResult extends TickRate {
     idleTicksBetweenLegs: number;
     /** Each leg's watchdog findings, prefixed with the leg's name. */
     watchdog: string[];
+    /** The legs a `--go-on` route has put off and not done since, and those waiting for them; absent when none. */
+    putOff?: PutOffLeg[];
+    waiting?: { leg: string; for: string; why: string }[];
+    /** The legs of a `--go-on` route this process ran that ended in a death; absent when none. */
+    deaths?: number;
     /** What went wrong around the legs without stopping the route (a journal line not written); absent when none. */
     warnings?: string[];
     /**
@@ -513,6 +533,19 @@ export interface RouteDeps extends TickRate {
     /** `--retry`: a leg the ledger blocks runs, its count reset to 0. */
     retry?: boolean;
     /**
+     * `--go-on`: a leg that fails is put off and the route plays on with the legs after it that need nothing it gives
+     * (lib/route-needs.ts). It is tried again after each leg done since, until its ledger record says PROGRESS_CEILING
+     * failures. Absent, the first failed leg stops the route.
+     */
+    goOn?: {
+        /** A plan's file text, for what it names beside its predicates. */
+        source?(spec: LegSpec): string | undefined;
+        /** Said each time a leg is put off. */
+        onPutOff?(leg: PutOffLeg): void;
+        /** Asked before each leg, with what the put-off ones run: why a new process has to take over now, else null. */
+        reload?(putOff: LegSpec[]): string | null;
+    };
+    /**
      * `--shadow`: the shadow lookahead's run (design section B). It runs one leg and stops `shadow-leg` before the
      * next would run, so its driver (tools/shadow.ts) decides at every boundary; each leg's `shadow` field applies.
      */
@@ -584,6 +617,21 @@ const repeatReason = (rec: LegFailure, sig: string) =>
     } (${sig}); fix the plan or task and rerun, or pass --retry`;
 
 export const RESUME = 'rerun the same command';
+/** A `--go-on` route ends at this many failed legs with none done between: the bot is likelier at fault than they are. */
+const FAILED_IN_A_ROW = 3;
+/** How often a `--go-on` process runs one leg: the first run and one retry. */
+const GO_ON_TRIES = 2;
+/** A `--go-on` route ends at its second death: an Iron Man's lost gear is not replaced by playing on. */
+const DEATHS_END = 2;
+/** The stop code of a `--go-on` route ended at its DEATHS_END. */
+export const DIED_TWICE_CODE = 'died-twice';
+/** The stop code of a `--go-on` route ended by FAILED_IN_A_ROW with legs still to play. */
+export const FAILED_IN_A_ROW_CODE = 'failed-in-a-row';
+/** The stop code of a `--go-on` route ended because the client stopped or left. */
+export const CLIENT_GONE_CODE = 'client-gone';
+const clientGone = (reason: string) => !needsEpilogue({ status: 'failed', reason }, true);
+/** The resume of a `--go-on` route with nothing left to play. */
+export const PUT_OFF_RESUME = 'fix the legs named (a changed plan is tried again), then rerun the same command';
 /** The resume of a stop on an unread bank: the same command from where the bot stands would stop the same way. */
 export const BANK_RESUME = 'move the bot within reach of a bank, then rerun';
 
@@ -772,7 +820,7 @@ function legStops(
 /**
  * Runs the route's pending legs in order and adds them up. Each leg: its `requires` (an unmet one stops the route
  * before anything acts), its preps whose `until` is unmet, then its plan; a leg whose `until` holds afterwards hands
- * over to the next. Any other end stops the route: a failed leg is never skipped.
+ * over to the next. Any other end stops the route: a failed leg is never skipped (with `goOn`, it is put off).
  */
 export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteResult> {
     if (deps.stops.some(c => c.kind === 'minutes'))
@@ -830,9 +878,47 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         ticks: lastTick - startTick,
         idleTicksBetweenLegs: idle,
         watchdog: [...watchdog],
+        ...heldUp(),
         ...(warnings.length > 0 && { warnings: [...warnings] }),
         ...digestOf(kind),
     });
+    /** The legs put off (RouteDeps.goOn), each with the count of legs done when it was; and those left to play. */
+    const off = new Map<Leg, { said: PutOffLeg; at: number }>();
+    const open: Leg[] = [];
+    function heldUp(): Pick<RouteResult, 'putOff' | 'waiting'> {
+        if (!off.size) return {};
+        let waiting: NonNullable<RouteResult['waiting']> = [];
+        try {
+            waiting = open.flatMap(l => {
+                const w = off.has(l) ? null : waitingFor(l);
+                return w ? [{ leg: l.name, ...w }] : [];
+            });
+        } catch {
+            // the state cannot be read: a RESULT without who waits beats none
+        }
+        return {
+            putOff: [...off.values()].map(p => p.said),
+            ...(waiting.length > 0 && { waiting }),
+        };
+    }
+    const waits = new Map<string, string | null>();
+    /** The first leg before `leg` still to be played that it may need something of, and what. */
+    function waitingFor(leg: Leg): { for: string; why: string } | null {
+        for (const earlier of open) {
+            if (earlier === leg) return null;
+            // a placeholder is never played, so nothing is got from it to wait for
+            if (earlier.skip !== undefined) continue;
+            if (known(earlier.until, readView())) continue;
+            const key = `${leg.name}\0${earlier.name}`;
+            let why = waits.get(key);
+            if (why === undefined) {
+                why = waitsFor(leg, earlier, { plan: ownPlan, ...(deps.goOn?.source && { source: deps.goOn.source }) });
+                waits.set(key, why);
+            }
+            if (why !== null) return { for: earlier.name, why };
+        }
+        return null;
+    }
     /** A stall's digest (lib/stall-digest.ts) from the state as it stands; none when it cannot be read. */
     function digestOf(kind: RouteStopKind): { digest?: StallDigest } {
         if (!(DIGEST_STOP_KINDS as readonly string[]).includes(kind)) return {};
@@ -871,7 +957,9 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         }
     };
     /** A spec's own plan, as the route builds it. */
-    const ownPlan = (spec: LegSpec) => (spec.task ? taskLegPlan(spec) : deps.plan(spec));
+    function ownPlan(spec: LegSpec): PlanDef {
+        return spec.task ? taskLegPlan(spec) : deps.plan(spec);
+    }
 
     const ledger = deps.failures;
     /** This process's view of the ledger: as read at the start, then as this route wrote it. */
@@ -1021,7 +1109,8 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         } catch (e) {
             warnings.push(`${row.leg}: journal line not written: ${errMessage(e)}`);
         }
-        const failure = await noteEnd(lr, r);
+        // `--go-on`: the client's silence is no failure of the leg, and two bad lines are not a repeat
+        const failure = deps.goOn && r.status !== 'done' && clientGone(r.reason) ? null : await noteEnd(lr, r);
         let fp: Fingerprint | undefined;
         if (v && !lr.prepFor)
             try {
@@ -1039,6 +1128,9 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         if (!v) throw lost;
         if (r.status !== 'done' || deps.underAttack?.()) await deps.epilogue?.(r);
         bankStale ||= r.epilogue?.actions.some(a => BANK_ACTION.test(a)) ?? false;
+        // logged out, or still poisoned or under attack
+        fatal ||= r.code === 'died' || r.epilogue?.ended === 'died';
+        unfit = r.epilogue !== undefined && r.epilogue.ended !== 'safe' && r.epilogue.ended !== 'died';
         return { r, v, failure, unjudged };
     };
     /** The leg run with the route's stops as they stand now, or a reached stop's reason. */
@@ -1133,8 +1225,12 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
 
     /** The leg being worked on, for a stop the loop cannot attribute otherwise. */
     let current: string | null = null;
-    /** Whether a leg (not a prep) has run: a shadow run stops before the next. */
-    let ranLeg = false;
+    /** The legs (not preps) run so far: a shadow run stops before the second. */
+    let legsRun = 0;
+    /** The last run left a bot no other leg may start on (`--go-on` ends the route on it). */
+    let unfit = false;
+    /** The bot died in the last run, or in its epilogue. */
+    let fatal = false;
     try {
         return await legs();
     } catch (e) {
@@ -1154,143 +1250,273 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             fingerprintOf,
         });
         if (!block) return null;
-        if (!deps.retry) return result('repeat-failure', 'failed', block.leg, repeatBlockReason(block));
+        // with goOn the leg is put off when its turn comes
+        if (!deps.retry)
+            return deps.goOn ? null : result('repeat-failure', 'failed', block.leg, repeatBlockReason(block));
         for (const { row, rec } of block.rows) await setRecord(row, { ...rec, count: 0, progressedRuns: 0 });
         return null;
     }
 
-    async function legs(): Promise<RouteResult> {
-        for (const leg of pending) {
-            const index = route.legs.indexOf(leg);
-            current = leg.name;
-            if (leg.skip !== undefined) {
-                rows.push(skippedRow(leg, leg.skip));
-                continue;
-            }
-            if (deps.shadow && leg.shadow === 'skip') {
-                rows.push(skippedRow(leg, SHADOW_SKIP));
-                continue;
-            }
-            if (deps.killed?.()) return result('killed', 'stopped', leg.name, 'killed');
-            // the record is handed to the leg's plan too, so a leg that reads the bank has it opened even when decided
-            if (legReadsBank(leg)) {
-                const noBank = await openBank(leg.name);
-                if (noBank) return noBank;
-            }
-            const untilWhat = `leg "${leg.name}" until`;
-            const start = await judge(leg.name, leg.until, untilWhat);
-            if ('stop' in start) return start.stop;
-            lastTick = start.view.state.tick;
-            if (start.met) {
-                rows.push(skippedRow(leg, UNTIL_MET));
-                continue;
-            }
-            // one leg per shadow run: stopped where the next would start, so the driver decides at the boundary
-            if (deps.shadow && ranLeg)
-                return result('shadow-leg', 'done', leg.name, `shadow: one leg per run, next is ${leg.name}`);
-            await saveBefore(leg.name, index);
-            if (deps.killed?.()) return result('killed', 'stopped', leg.name, 'killed');
-            const unmet: string[] = [];
-            for (const [k, p] of Object.entries(leg.requires ?? {})) {
-                const gate = await judge(leg.name, p, `leg "${leg.name}" requires "${k}"`);
-                if ('stop' in gate) return gate.stop;
-                if (!gate.met) unmet.push(k);
-            }
-            if (unmet.length) return result('requires-unmet', 'failed', leg.name, `requires ${unmet.join(', ')}`);
+    /** Plays one leg, its preps first; null once it is done (or left out), else the stop it ends in. */
+    async function playLeg(leg: Leg): Promise<RouteResult | null> {
+        const index = route.legs.indexOf(leg);
+        current = leg.name;
+        if (leg.skip !== undefined) {
+            rows.push(skippedRow(leg, leg.skip));
+            return null;
+        }
+        if (deps.shadow && leg.shadow === 'skip') {
+            rows.push(skippedRow(leg, SHADOW_SKIP));
+            return null;
+        }
+        if (deps.killed?.()) return result('killed', 'stopped', leg.name, 'killed');
+        // the record is handed to the leg's plan too, so a leg that reads the bank has it opened even when decided
+        if (legReadsBank(leg)) {
+            const noBank = await openBank(leg.name);
+            if (noBank) return noBank;
+        }
+        const untilWhat = `leg "${leg.name}" until`;
+        const start = await judge(leg.name, leg.until, untilWhat);
+        if ('stop' in start) return start.stop;
+        lastTick = start.view.state.tick;
+        if (start.met) {
+            rows.push(skippedRow(leg, UNTIL_MET));
+            return null;
+        }
+        // one leg per shadow run: stopped where the next would start, so the driver decides at the boundary
+        if (deps.shadow && legsRun > 0)
+            return result('shadow-leg', 'done', leg.name, `shadow: one leg per run, next is ${leg.name}`);
+        await saveBefore(leg.name, index);
+        if (deps.killed?.()) return result('killed', 'stopped', leg.name, 'killed');
+        const unmet: string[] = [];
+        for (const [k, p] of Object.entries(leg.requires ?? {})) {
+            const gate = await judge(leg.name, p, `leg "${leg.name}" requires "${k}"`);
+            if ('stop' in gate) return gate.stop;
+            if (!gate.met) unmet.push(k);
+        }
+        if (unmet.length) return result('requires-unmet', 'failed', leg.name, `requires ${unmet.join(', ')}`);
 
-            for (const prep of leg.prep ?? []) {
-                const untilPrep = `leg "${leg.name}" prep "${prep.name}" until`;
-                const before = await judge(leg.name, prep.until, untilPrep);
-                if ('stop' in before) return before.stop;
-                if (before.met) {
-                    const row = `${leg.name}/${prep.name}`;
-                    if (records.get(row)?.phase === UNTIL_UNMET) await setRecord(row, null);
-                    continue;
+        for (const prep of leg.prep ?? []) {
+            const untilPrep = `leg "${leg.name}" prep "${prep.name}" until`;
+            const before = await judge(leg.name, prep.until, untilPrep);
+            if ('stop' in before) return before.stop;
+            if (before.met) {
+                const row = `${leg.name}/${prep.name}`;
+                if (records.get(row)?.phase === UNTIL_UNMET) await setRecord(row, null);
+                continue;
+            }
+            if (deps.killed?.()) return result('killed', 'stopped', leg.name, 'killed');
+            const lr = prepare(prep, leg.name);
+            if (typeof lr === 'string') return result('cap', 'stopped', leg.name, lr);
+            const prev = records.get(rowName(lr));
+            const { r, failure, unjudged } = await run(lr, index);
+            const what = `prep "${prep.name}"`;
+            // out of work short of its until is the same finding as done short of it, unless the until is unjudged
+            if (r.status !== 'done' && !(r.ranOut && !unjudged))
+                return (
+                    repeated(lr, r, failure, unjudged) ??
+                    result('prep-failed', r.status, leg.name, `${what}: ${failReason(r)}${unjudged}`, r.code)
+                );
+            const end = await judge(leg.name, prep.until, untilPrep);
+            if ('stop' in end) return end.stop;
+            if (!end.met) {
+                if (capped(lr, r)) {
+                    // a cap is no failure: the record stays as it was (noteEnd cleared it as done)
+                    if (prev) await setRecord(rowName(lr), prev);
+                    return result('cap', 'stopped', leg.name, `${what}: ${r.reason}`);
                 }
-                if (deps.killed?.()) return result('killed', 'stopped', leg.name, 'killed');
-                const lr = prepare(prep, leg.name);
-                if (typeof lr === 'string') return result('cap', 'stopped', leg.name, lr);
-                const prev = records.get(rowName(lr));
-                const { r, failure, unjudged } = await run(lr, index);
-                const what = `prep "${prep.name}"`;
-                // out of work short of its until is the same finding as done short of it, unless the until is unjudged
-                if (r.status !== 'done' && !(r.ranOut && !unjudged))
-                    return (
-                        repeated(lr, r, failure, unjudged) ??
-                        result('prep-failed', r.status, leg.name, `${what}: ${failReason(r)}${unjudged}`, r.code)
-                    );
-                const end = await judge(leg.name, prep.until, untilPrep);
-                if ('stop' in end) return end.stop;
-                if (!end.met) {
-                    if (capped(lr, r)) {
-                        // a cap is no failure: the record stays as it was (noteEnd cleared it as done)
-                        if (prev) await setRecord(rowName(lr), prev);
-                        return result('cap', 'stopped', leg.name, `${what}: ${r.reason}`);
-                    }
-                    const rec = await noteUnmet(lr, r, prev, readView());
-                    const why = `${r.reason}; ${rec.unmet!.detail}`;
-                    if (repeatsOut(rec))
-                        return result(
-                            'repeat-failure',
-                            r.status,
-                            leg.name,
-                            repeatReason(rec, `${rec.phase}: ${why}`),
-                            r.code,
-                        );
-                    const ended = r.ranOut ? 'ran out of work' : 'ended done';
+                const rec = await noteUnmet(lr, r, prev, readView());
+                const why = `${r.reason}; ${rec.unmet!.detail}`;
+                if (repeatsOut(rec))
                     return result(
-                        'prep-failed',
-                        r.status === 'done' ? 'failed' : r.status,
+                        'repeat-failure',
+                        r.status,
                         leg.name,
-                        `${what} ${ended} with its until unmet: ${why}`,
+                        repeatReason(rec, `${rec.phase}: ${why}`),
                         r.code,
                     );
-                }
+                const ended = r.ranOut ? 'ran out of work' : 'ended done';
+                return result(
+                    'prep-failed',
+                    r.status === 'done' ? 'failed' : r.status,
+                    leg.name,
+                    `${what} ${ended} with its until unmet: ${why}`,
+                    r.code,
+                );
             }
-
-            if (deps.killed?.()) return result('killed', 'stopped', leg.name, 'killed');
-            let lr = prepare(leg);
-            if (typeof lr === 'string') return result('cap', 'stopped', leg.name, lr);
-            let ran = await run(lr, index);
-            for (let left = leg.restartsOnDeath ?? 0; left > 0 && ran.r.code === 'died' && !deps.killed?.(); left--) {
-                const again = prepare(leg);
-                if (typeof again === 'string') break;
-                lr = again;
-                ran = await run(lr, index);
-            }
-            const { r, failure, unjudged } = ran;
-            ranLeg = true;
-            if (r.status !== 'done') {
-                const rerun = repeated(lr, r, failure, unjudged);
-                if (rerun) return rerun;
-                // out of work short of the leg's goal: the same finding as a plan that ended done short of it
-                if (!r.ranOut) return result(failKind(r.status), r.status, leg.name, failReason(r), r.code);
-                // unjudged: whether the until holds is not known, so it is not called unmet
-                const short = `plan ran out of work with the leg's until ${unjudged ? 'unjudged' : 'unmet'}: ${r.reason}${unjudged}`;
-                return result('leg-incomplete', r.status, leg.name, short, r.code);
-            }
-            const end = await judge(leg.name, leg.until, untilWhat);
-            if ('stop' in end) return end.stop;
-            if (end.met) continue;
-            if (leg.enough && r.status === 'done') {
-                const part = await judge(leg.name, leg.enough, `leg "${leg.name}" enough`);
-                if ('stop' in part) return part.stop;
-                if (part.met) continue;
-            }
-            const cap = shadowCap(leg);
-            if (cap && r.reason === `reached ${describeStop(cap)}`)
-                return result('shadow-cap', 'stopped', leg.name, `shadow cap: ${r.reason}`);
-            if (capped(lr, r)) return result('cap', 'stopped', leg.name, r.reason);
-            return result(
-                'leg-incomplete',
-                'failed',
-                leg.name,
-                `plan ended done with the leg's until unmet: ${r.reason}`,
-            );
         }
+
+        if (deps.killed?.()) return result('killed', 'stopped', leg.name, 'killed');
+        let lr = prepare(leg);
+        if (typeof lr === 'string') return result('cap', 'stopped', leg.name, lr);
+        let ran = await run(lr, index);
+        for (let left = leg.restartsOnDeath ?? 0; left > 0 && ran.r.code === 'died' && !deps.killed?.(); left--) {
+            const again = prepare(leg);
+            if (typeof again === 'string') break;
+            lr = again;
+            ran = await run(lr, index);
+        }
+        const { r, failure, unjudged } = ran;
+        legsRun++;
+        if (r.status !== 'done') {
+            const rerun = repeated(lr, r, failure, unjudged);
+            if (rerun) return rerun;
+            // out of work short of the leg's goal: the same finding as a plan that ended done short of it
+            if (!r.ranOut) return result(failKind(r.status), r.status, leg.name, failReason(r), r.code);
+            // unjudged: whether the until holds is not known, so it is not called unmet
+            const short = `plan ran out of work with the leg's until ${unjudged ? 'unjudged' : 'unmet'}: ${r.reason}${unjudged}`;
+            return result('leg-incomplete', r.status, leg.name, short, r.code);
+        }
+        const end = await judge(leg.name, leg.until, untilWhat);
+        if ('stop' in end) return end.stop;
+        if (end.met) return null;
+        if (leg.enough && r.status === 'done') {
+            const part = await judge(leg.name, leg.enough, `leg "${leg.name}" enough`);
+            if ('stop' in part) return part.stop;
+            if (part.met) return null;
+        }
+        const cap = shadowCap(leg);
+        if (cap && r.reason === `reached ${describeStop(cap)}`)
+            return result('shadow-cap', 'stopped', leg.name, `shadow cap: ${r.reason}`);
+        if (capped(lr, r)) return result('cap', 'stopped', leg.name, r.reason);
+        return result('leg-incomplete', 'failed', leg.name, `plan ended done with the leg's until unmet: ${r.reason}`);
+    }
+
+    async function legs(): Promise<RouteResult> {
+        if (deps.goOn) return playOn(deps.goOn);
+        for (const leg of pending) {
+            const stop = await playLeg(leg);
+            if (stop) return stop;
+        }
+        return allDone();
+    }
+
+    function allDone(): RouteResult {
         current = null;
         lastTick = readView().state.tick;
         return result('complete', 'done', null, 'every leg done or skipped');
+    }
+
+    /**
+     * `legs` for RouteDeps.goOn: the first leg in order that can be played now; a put-off one only once no other can, and
+     * a leg has been done since it failed.
+     */
+    async function playOn(goOn: NonNullable<RouteDeps['goOn']>): Promise<RouteResult> {
+        open.push(...pending);
+        /** The legs that ran to their end: a put-off one is tried again only when one more has. */
+        let done = 0;
+        /** The legs that failed with none done since. */
+        let inARow = 0;
+        let deaths = 0;
+        /** The ledger's block on a leg (or a prep of it) that would run now. */
+        const blockOn = (leg: Leg) =>
+            repeatFailureBlock({ ...route, legs: [leg] }, readView(), {
+                records: Object.fromEntries(records),
+                fingerprintOf,
+            });
+        const spent = (leg: Leg) =>
+            blockOn(leg)?.rows.some(({ rec }) => rec.count + (rec.progressedRuns ?? 0) >= PROGRESS_CEILING) ?? false;
+        const playable = (leg: Leg) =>
+            leg.skip !== undefined || known(leg.until, readView()) === true || waitingFor(leg) === null;
+        // once, and never after a death: a capped leg costs its whole cap again, a fatal one another death
+        const retryable = (leg: Leg) => {
+            const was = off.get(leg);
+            return !!was && was.at !== done && was.said.tries < GO_ON_TRIES && was.said.code !== 'died' && !spent(leg);
+        };
+        // a retry comes last: with the same code it mostly fails the same way, and each one costs its walk
+        const next = (): Leg | undefined =>
+            open.find(leg => !off.has(leg) && playable(leg)) ?? open.find(leg => retryable(leg) && playable(leg));
+        const putOff = (leg: Leg, stop: RouteResult['stop'], ran: boolean) => {
+            const said: PutOffLeg = {
+                leg: leg.name,
+                kind: stop.kind,
+                reason: stop.reason,
+                ...(stop.code !== undefined && { code: stop.code }),
+                tries: (off.get(leg)?.said.tries ?? 0) + (ran ? 1 : 0),
+            };
+            off.set(leg, { said, at: done });
+            goOn.onPutOff?.(said);
+        };
+        for (let leg = next(); leg && inARow < FAILED_IN_A_ROW && deaths < DEATHS_END; leg = next()) {
+            const why = goOn.reload?.([...off.keys()].flatMap(l => [l, ...(l.prep ?? [])]));
+            if (why) return result('reload', 'stopped', leg.name, why);
+            if (!off.has(leg)) {
+                const block = blockOn(leg);
+                if (block) {
+                    putOff(
+                        leg,
+                        { kind: 'repeat-failure', leg: leg.name, reason: repeatBlockReason(block), resume: '' },
+                        false,
+                    );
+                    continue;
+                }
+            }
+            const ranBefore = legsRun;
+            unfit = false;
+            fatal = false;
+            const stop = await playLeg(leg);
+            if (!stop) {
+                open.splice(open.indexOf(leg), 1);
+                off.delete(leg);
+                if (legsRun > ranBefore) {
+                    done++;
+                    inARow = 0;
+                }
+                continue;
+            }
+            // the route's own end (a kill, its `--until`) is no leg's failure
+            if (stop.stop.kind === 'killed' || deps.killed?.()) return stop;
+            const s = readState();
+            if (typeof legStops(deps.stops, s, xpBefore, s.tick - startTick) === 'string') return stop;
+            if (fatal) deaths++;
+            // no client to play the next leg with (whether or not it is back by now), or a bot logged out, poisoned or
+            // under attack: the route ends, and its end looks after the bot
+            const gone = clientGone(stop.stop.reason);
+            if (gone || unfit) {
+                // never `cap`: that says the route reached its own `--until`, and this was one leg's
+                const cap = stop.stop.kind === 'cap';
+                return {
+                    ...stop,
+                    ...(cap && { status: 'failed' as const }),
+                    ...(deaths && { deaths }),
+                    stop: {
+                        ...stop.stop,
+                        ...(cap && { kind: 'failed' as const }),
+                        ...(gone && { code: CLIENT_GONE_CODE }),
+                    },
+                };
+            }
+            // unmet requires ran nothing, and say nothing of the bot
+            if (stop.stop.kind !== 'requires-unmet') inARow++;
+            putOff(leg, fatal ? { ...stop.stop, code: 'died' } : stop.stop, true);
+        }
+        const failed = [...off.values()].map(p => p.said);
+        const worst = failed[0];
+        if (!worst) return allDone();
+        current = null;
+        lastTick = readView().state.tick;
+        const said = failed.map(p => `${p.leg} (${p.kind}: ${p.reason})`).join('; ');
+        const held = heldUp().waiting?.map(w => `${w.leg} (${w.why} of ${w.for})`) ?? [];
+        // told apart from nothing left to play: the bot is likelier at fault than the legs
+        const more = next() !== undefined;
+        const early =
+            deaths >= DEATHS_END
+                ? { code: DIED_TWICE_CODE, say: `${deaths} deaths, look at the bot's gear; ` }
+                : more && inARow >= FAILED_IN_A_ROW
+                  ? {
+                        code: FAILED_IN_A_ROW_CODE,
+                        say: `${inARow} legs failed with none done between and others could still be played, look at the bot; `,
+                    }
+                  : null;
+        const ended = result(
+            'put-off',
+            'failed',
+            worst.leg,
+            `${early?.say ?? ''}not done: ${said}${held.length ? `; waiting: ${held.join(', ')}` : ''}`,
+            early?.code ?? worst.code,
+            PUT_OFF_RESUME,
+        );
+        return { ...ended, ...(deaths && { deaths }) };
     }
 }
 

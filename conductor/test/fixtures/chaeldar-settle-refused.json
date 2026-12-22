@@ -1,1 +1,1670 @@
-{"tick":124910,"combatTargetTelemetryVersion":2,"revision":172745,"player":{"name":"Conductor5","combatLevel":126,"hp":57,"maxHp":99,"x":10432,"z":5952,"worldX":3441,"worldZ":3558,"level":1,"runEnergy":100,"runWeight":19,"animId":-1,"spotanimId":131,"combat":{"inCombat":true,"targetIndex":-1,"targetType":"none","lastDamageTick":124903},"isDead":false,"lifeId":2,"respawnCount":1,"lastDeathTick":108524},"skills":[{"name":"Attack","level":99,"baseLevel":99,"experience":1000650},{"name":"Defence","level":99,"baseLevel":99,"experience":2954875},{"name":"Strength","level":99,"baseLevel":99,"experience":3153350},{"name":"Hitpoints","level":57,"baseLevel":99,"experience":2346602},{"name":"Ranged","level":99,"baseLevel":99,"experience":1001000},{"name":"Prayer","level":99,"baseLevel":99,"experience":1066300},{"name":"Magic","level":99,"baseLevel":99,"experience":1573890},{"name":"Cooking","level":99,"baseLevel":99,"experience":2272200},{"name":"Woodcutting","level":99,"baseLevel":99,"experience":1875937},{"name":"Fletching","level":99,"baseLevel":99,"experience":1002787},{"name":"Fishing","level":99,"baseLevel":99,"experience":1703750},{"name":"Firemaking","level":99,"baseLevel":99,"experience":999250},{"name":"Crafting","level":99,"baseLevel":99,"experience":998525},{"name":"Smithing","level":99,"baseLevel":99,"experience":1034427},{"name":"Mining","level":99,"baseLevel":99,"experience":1124250},{"name":"Herblore","level":46,"baseLevel":46,"experience":25937},{"name":"Agility","level":99,"baseLevel":99,"experience":1006365},{"name":"Thieving","level":99,"baseLevel":99,"experience":11047690},{"name":"Slayer","level":69,"baseLevel":69,"experience":129790},{"name":"Stat19","level":1,"baseLevel":1,"experience":0},{"name":"Runecraft","level":88,"baseLevel":88,"experience":466937}],"inventory":[{"slot":0,"id":772,"name":"Dramen staff","count":1,"optionsWithIndex":[{"text":"Wield","opIndex":2}]},{"slot":1,"id":995,"name":"Coins","count":1899,"optionsWithIndex":[]},{"slot":2,"id":1591,"name":"Jail key","count":1,"optionsWithIndex":[]},{"slot":3,"id":556,"name":"Air rune","count":31,"optionsWithIndex":[]},{"slot":4,"id":555,"name":"Water rune","count":10,"optionsWithIndex":[]},{"slot":5,"id":557,"name":"Earth rune","count":7,"optionsWithIndex":[]},{"slot":6,"id":4155,"name":"Enchanted gem","count":1,"optionsWithIndex":[{"text":"Activate","opIndex":1}]},{"slot":7,"id":209,"name":"Herb","count":1,"optionsWithIndex":[{"text":"Identify","opIndex":1}]},{"slot":8,"id":561,"name":"Nature rune","count":7,"optionsWithIndex":[]},{"slot":9,"id":1590,"name":"Dusty key","count":1,"optionsWithIndex":[]},{"slot":23,"id":373,"name":"Swordfish","count":1,"optionsWithIndex":[{"text":"Eat","opIndex":1}]},{"slot":24,"id":373,"name":"Swordfish","count":1,"optionsWithIndex":[{"text":"Eat","opIndex":1}]},{"slot":25,"id":373,"name":"Swordfish","count":1,"optionsWithIndex":[{"text":"Eat","opIndex":1}]},{"slot":26,"id":373,"name":"Swordfish","count":1,"optionsWithIndex":[{"text":"Eat","opIndex":1}]},{"slot":27,"id":373,"name":"Swordfish","count":1,"optionsWithIndex":[{"text":"Eat","opIndex":1}]}],"equipment":[{"slot":0,"id":1161,"name":"Adamant full helm","count":1,"optionsWithIndex":[{"text":"Wear","opIndex":2}]},{"slot":3,"id":1305,"name":"Dragon longsword","count":1,"optionsWithIndex":[{"text":"Wield","opIndex":2}]},{"slot":4,"id":1121,"name":"Mithril platebody","count":1,"optionsWithIndex":[{"text":"Wear","opIndex":2}]},{"slot":5,"id":1171,"name":"Wooden shield","count":1,"optionsWithIndex":[{"text":"Wield","opIndex":2}]}],"combatStyle":{"currentStyle":1,"weaponName":"Dragon longsword","styles":[{"index":0,"name":"Chop","type":"Accurate","trainsSkills":["Attack"],"damageType":"Slash"},{"index":1,"name":"Slash","type":"Aggressive","trainsSkills":["Strength"],"damageType":"Slash"},{"index":2,"name":"Lunge","type":"Controlled","trainsSkills":["Attack","Strength","Defence"],"damageType":"Stab"},{"index":3,"name":"Block","type":"Defensive","trainsSkills":["Defence"],"damageType":"Slash"}],"tabInterfaceId":2423,"known":true},"nearbyNpcs":[{"kind":"npc","id":1645,"index":6435,"name":"Infernal Mage","combatLevel":66,"x":3446,"z":3556,"tileX":3446,"tileZ":3556,"size":1,"distance":5,"hp":null,"maxHp":null,"healthPercent":null,"targetIndex":-1,"inCombat":false,"lastCombatTick":null,"animId":-1,"spotanimId":-1,"optionsWithIndex":[{"text":"Attack","opIndex":2}],"options":["Attack"],"reachable":true},{"kind":"npc","id":1644,"index":6433,"name":"Infernal Mage","combatLevel":66,"x":3442,"z":3564,"tileX":3442,"tileZ":3564,"size":1,"distance":6,"hp":null,"maxHp":null,"healthPercent":null,"targetIndex":-1,"inCombat":false,"lastCombatTick":null,"animId":-1,"spotanimId":-1,"optionsWithIndex":[{"text":"Attack","opIndex":2}],"options":["Attack"],"reachable":true},{"kind":"npc","id":1643,"index":6427,"name":"Infernal Mage","combatLevel":66,"x":3434,"z":3561,"tileX":3434,"tileZ":3561,"size":1,"distance":7,"hp":null,"maxHp":null,"healthPercent":null,"targetIndex":-1,"inCombat":false,"lastCombatTick":null,"animId":-1,"spotanimId":-1,"optionsWithIndex":[{"text":"Attack","opIndex":2}],"options":["Attack"],"reachable":true},{"kind":"npc","id":1605,"index":6431,"name":"Aberrant specter","combatLevel":96,"x":3438,"z":3550,"tileX":3437,"tileZ":3549,"size":2,"distance":8,"hp":null,"maxHp":null,"healthPercent":null,"targetIndex":-1,"inCombat":false,"lastCombatTick":null,"animId":-1,"spotanimId":-1,"optionsWithIndex":[{"text":"Attack","opIndex":2}],"options":["Attack"],"reachable":false},{"kind":"npc","id":1646,"index":6428,"name":"Infernal Mage","combatLevel":66,"x":3437,"z":3570,"tileX":3437,"tileZ":3570,"size":1,"distance":12,"hp":null,"maxHp":null,"healthPercent":null,"targetIndex":-1,"inCombat":false,"lastCombatTick":null,"animId":-1,"spotanimId":-1,"optionsWithIndex":[{"text":"Attack","opIndex":2}],"options":["Attack"],"reachable":true},{"kind":"npc","id":1618,"index":6425,"name":"Bloodveld","combatLevel":76,"x":3429,"z":3566,"tileX":3428,"tileZ":3565,"size":2,"distance":12,"hp":null,"maxHp":null,"healthPercent":null,"targetIndex":-1,"inCombat":false,"lastCombatTick":null,"animId":-1,"spotanimId":-1,"optionsWithIndex":[{"text":"Attack","opIndex":2}],"options":["Attack"],"reachable":true},{"kind":"npc","id":1606,"index":6429,"name":"Aberrant specter","combatLevel":96,"x":3433,"z":3545,"tileX":3432,"tileZ":3544,"size":2,"distance":13,"hp":null,"maxHp":null,"healthPercent":null,"targetIndex":-1,"inCombat":false,"lastCombatTick":null,"animId":-1,"spotanimId":-1,"optionsWithIndex":[{"text":"Attack","opIndex":2}],"options":["Attack"],"reachable":false},{"kind":"npc","id":1645,"index":6436,"name":"Infernal Mage","combatLevel":66,"x":3441,"z":3572,"tileX":3441,"tileZ":3572,"size":1,"distance":14,"hp":null,"maxHp":null,"healthPercent":null,"targetIndex":-1,"inCombat":false,"lastCombatTick":null,"animId":-1,"spotanimId":-1,"optionsWithIndex":[{"text":"Attack","opIndex":2}],"options":["Attack"],"reachable":true}],"nearbyPlayers":[],"nearbyLocs":[{"id":4513,"name":"Heap of bricks","x":3443,"z":3556,"level":1,"distance":2,"optionsWithIndex":[],"options":[],"reachable":true},{"id":4513,"name":"Heap of bricks","x":3442,"z":3561,"level":1,"distance":3,"optionsWithIndex":[],"options":[],"reachable":true},{"id":1900,"name":"Suit of armour","x":3439,"z":3554,"level":1,"distance":4,"optionsWithIndex":[],"options":[],"reachable":true},{"id":4513,"name":"Heap of bricks","x":3436,"z":3559,"level":1,"distance":5,"optionsWithIndex":[],"options":[],"reachable":true},{"id":4519,"name":"Corpse","x":3437,"z":3553,"level":1,"distance":5,"optionsWithIndex":[],"options":[],"reachable":false},{"id":388,"name":"Wardrobe","x":3440,"z":3553,"level":1,"distance":5,"optionsWithIndex":[{"text":"Open","opIndex":1}],"options":["Open"],"reachable":false},{"id":1900,"name":"Suit of armour","x":3443,"z":3553,"level":1,"distance":5,"optionsWithIndex":[],"options":[],"reachable":false},{"id":4513,"name":"Heap of bricks","x":3443,"z":3563,"level":1,"distance":5,"optionsWithIndex":[],"options":[],"reachable":true},{"id":4513,"name":"Heap of bricks","x":3446,"z":3554,"level":1,"distance":5,"optionsWithIndex":[],"options":[],"reachable":true},{"id":4519,"name":"Corpse","x":3442,"z":3564,"level":1,"distance":6,"optionsWithIndex":[],"options":[],"reachable":true},{"id":4519,"name":"Corpse","x":3446,"z":3552,"level":1,"distance":6,"optionsWithIndex":[],"options":[],"reachable":true},{"id":4518,"name":"Corpse","x":3434,"z":3552,"level":1,"distance":7,"optionsWithIndex":[],"options":[],"reachable":false},{"id":1111,"name":"Chair","x":3444,"z":3551,"level":1,"distance":7,"optionsWithIndex":[],"options":[],"reachable":false},{"id":1900,"name":"Suit of armour","x":3448,"z":3556,"level":1,"distance":7,"optionsWithIndex":[],"options":[],"reachable":true},{"id":4520,"name":"Corpse","x":3448,"z":3565,"level":1,"distance":7,"optionsWithIndex":[],"options":[],"reachable":true},{"id":1900,"name":"Suit of armour","x":3433,"z":3553,"level":1,"distance":8,"optionsWithIndex":[],"options":[],"reachable":false},{"id":4513,"name":"Heap of bricks","x":3433,"z":3566,"level":1,"distance":8,"optionsWithIndex":[],"options":[],"reachable":true},{"id":1900,"name":"Suit of armour","x":3439,"z":3566,"level":1,"distance":8,"optionsWithIndex":[],"options":[],"reachable":true},{"id":1111,"name":"Chair","x":3440,"z":3566,"level":1,"distance":8,"optionsWithIndex":[],"options":[],"reachable":true},{"id":616,"name":"Table","x":3441,"z":3566,"level":1,"distance":8,"optionsWithIndex":[],"options":[],"reachable":true},{"id":1111,"name":"Chair","x":3442,"z":3566,"level":1,"distance":8,"optionsWithIndex":[],"options":[],"reachable":true},{"id":388,"name":"Wardrobe","x":3449,"z":3559,"level":1,"distance":8,"optionsWithIndex":[{"text":"Open","opIndex":1}],"options":["Open"],"reachable":true},{"id":616,"name":"Table","x":3449,"z":3561,"level":1,"distance":8,"optionsWithIndex":[],"options":[],"reachable":true},{"id":4518,"name":"Corpse","x":3432,"z":3558,"level":1,"distance":9,"optionsWithIndex":[],"options":[],"reachable":true},{"id":1900,"name":"Suit of armour","x":3432,"z":3566,"level":1,"distance":9,"optionsWithIndex":[],"options":[],"reachable":true},{"id":4520,"name":"Corpse","x":3449,"z":3549,"level":1,"distance":9,"optionsWithIndex":[],"options":[],"reachable":true},{"id":4520,"name":"Corpse","x":3430,"z":3558,"level":1,"distance":11,"optionsWithIndex":[],"options":[],"reachable":true},{"id":1900,"name":"Suit of armour","x":3430,"z":3562,"level":1,"distance":11,"optionsWithIndex":[],"options":[],"reachable":true},{"id":388,"name":"Wardrobe","x":3430,"z":3564,"level":1,"distance":11,"optionsWithIndex":[{"text":"Open","opIndex":1}],"options":["Open"],"reachable":true},{"id":4513,"name":"Heap of bricks","x":3439,"z":3547,"level":1,"distance":11,"optionsWithIndex":[],"options":[],"reachable":false},{"id":1900,"name":"Suit of armour","x":3445,"z":3547,"level":1,"distance":11,"optionsWithIndex":[],"options":[],"reachable":false},{"id":1900,"name":"Suit of armour","x":3446,"z":3547,"level":1,"distance":11,"optionsWithIndex":[],"options":[],"reachable":true},{"id":1900,"name":"Suit of armour","x":3429,"z":3546,"level":1,"distance":12,"optionsWithIndex":[],"options":[],"reachable":false},{"id":4513,"name":"Heap of bricks","x":3429,"z":3553,"level":1,"distance":12,"optionsWithIndex":[],"options":[],"reachable":false},{"id":1900,"name":"Suit of armour","x":3429,"z":3557,"level":1,"distance":12,"optionsWithIndex":[],"options":[],"reachable":true},{"id":1900,"name":"Suit of armour","x":3429,"z":3564,"level":1,"distance":12,"optionsWithIndex":[],"options":[],"reachable":true},{"id":1900,"name":"Suit of armour","x":3430,"z":3570,"level":1,"distance":12,"optionsWithIndex":[],"options":[],"reachable":true},{"id":4513,"name":"Heap of bricks","x":3433,"z":3546,"level":1,"distance":12,"optionsWithIndex":[],"options":[],"reachable":false},{"id":4513,"name":"Heap of bricks","x":3442,"z":3546,"level":1,"distance":12,"optionsWithIndex":[],"options":[],"reachable":false},{"id":1111,"name":"Chair","x":3428,"z":3568,"level":1,"distance":13,"optionsWithIndex":[],"options":[],"reachable":true},{"id":1900,"name":"Suit of armour","x":3428,"z":3570,"level":1,"distance":13,"optionsWithIndex":[],"options":[],"reachable":true},{"id":4513,"name":"Heap of bricks","x":3430,"z":3545,"level":1,"distance":13,"optionsWithIndex":[],"options":[],"reachable":false},{"id":4513,"name":"Heap of bricks","x":3439,"z":3545,"level":1,"distance":13,"optionsWithIndex":[],"options":[],"reachable":false},{"id":4518,"name":"Corpse","x":3440,"z":3545,"level":1,"distance":13,"optionsWithIndex":[],"options":[],"reachable":false},{"id":4518,"name":"Corpse","x":3427,"z":3561,"level":1,"distance":14,"optionsWithIndex":[],"options":[],"reachable":true},{"id":724,"name":"Standing torch","x":3429,"z":3572,"level":1,"distance":14,"optionsWithIndex":[],"options":[],"reachable":true},{"id":4519,"name":"Corpse","x":3430,"z":3572,"level":1,"distance":14,"optionsWithIndex":[],"options":[],"reachable":true},{"id":4520,"name":"Corpse","x":3432,"z":3544,"level":1,"distance":14,"optionsWithIndex":[],"options":[],"reachable":false},{"id":5126,"name":"Door","x":3426,"z":3555,"level":1,"distance":15,"optionsWithIndex":[{"text":"Open","opIndex":1}],"options":["Open"],"reachable":true},{"id":1900,"name":"Suit of armour","x":3432,"z":3543,"level":1,"distance":15,"optionsWithIndex":[],"options":[],"reachable":false},{"id":388,"name":"Wardrobe","x":3452,"z":3573,"level":1,"distance":15,"optionsWithIndex":[{"text":"Open","opIndex":1}],"options":["Open"],"reachable":true}],"groundItems":[{"id":526,"name":"Bones","count":1,"x":3440,"z":3558,"distance":1,"reachable":true},{"id":556,"name":"Air rune","count":18,"x":3440,"z":3558,"distance":1,"reachable":true},{"id":526,"name":"Bones","count":1,"x":3437,"z":3559,"distance":4,"reachable":true},{"id":560,"name":"Death rune","count":7,"x":3437,"z":3559,"distance":4,"reachable":true},{"id":526,"name":"Bones","count":1,"x":3433,"z":3566,"distance":8,"reachable":true},{"id":526,"name":"Bones","count":1,"x":3431,"z":3565,"distance":10,"reachable":true},{"id":554,"name":"Fire rune","count":10,"x":3431,"z":3565,"distance":10,"reachable":true}],"gameMessages":[{"type":0,"text":"Congratulations, you just advanced a slayer level.","sender":"","tick":122622,"observationId":168058,"fromSelf":false},{"type":0,"text":"You dig a hole in the ground...","sender":"","tick":122631,"observationId":168082,"fromSelf":false},{"type":0,"text":"You bury the bones.","sender":"","tick":122632,"observationId":168083,"fromSelf":false},{"type":0,"text":"You dig a hole in the ground...","sender":"","tick":122683,"observationId":168233,"fromSelf":false},{"type":0,"text":"You bury the bones.","sender":"","tick":122684,"observationId":168234,"fromSelf":false},{"type":0,"text":"You dig a hole in the ground...","sender":"","tick":122723,"observationId":168347,"fromSelf":false},{"type":0,"text":"You bury the bones.","sender":"","tick":122724,"observationId":168348,"fromSelf":false},{"type":0,"text":"You dig a hole in the ground...","sender":"","tick":122765,"observationId":168467,"fromSelf":false},{"type":0,"text":"You bury the bones.","sender":"","tick":122766,"observationId":168468,"fromSelf":false},{"type":0,"text":"You dig a hole in the ground...","sender":"","tick":122807,"observationId":168587,"fromSelf":false},{"type":0,"text":"You bury the bones.","sender":"","tick":122808,"observationId":168588,"fromSelf":false},{"type":0,"text":"You dig a hole in the ground...","sender":"","tick":122841,"observationId":168684,"fromSelf":false},{"type":0,"text":"You bury the bones.","sender":"","tick":122842,"observationId":168685,"fromSelf":false},{"type":0,"text":"You dig a hole in the ground...","sender":"","tick":122886,"observationId":168814,"fromSelf":false},{"type":0,"text":"You bury the bones.","sender":"","tick":122887,"observationId":168815,"fromSelf":false},{"type":0,"text":"You dig a hole in the ground...","sender":"","tick":122916,"observationId":168899,"fromSelf":false},{"type":0,"text":"You bury the bones.","sender":"","tick":122917,"observationId":168900,"fromSelf":false},{"type":0,"text":"You dig a hole in the ground...","sender":"","tick":122953,"observationId":169005,"fromSelf":false},{"type":0,"text":"You bury the bones.","sender":"","tick":122954,"observationId":169006,"fromSelf":false},{"type":0,"text":"You dig a hole in the ground...","sender":"","tick":122993,"observationId":169120,"fromSelf":false},{"type":0,"text":"You bury the bones.","sender":"","tick":122994,"observationId":169121,"fromSelf":false},{"type":0,"text":"You dig a hole in the ground...","sender":"","tick":123044,"observationId":169267,"fromSelf":false},{"type":0,"text":"You bury the bones.","sender":"","tick":123045,"observationId":169268,"fromSelf":false},{"type":0,"text":"You dig a hole in the ground...","sender":"","tick":123089,"observationId":169397,"fromSelf":false},{"type":0,"text":"You bury the bones.","sender":"","tick":123090,"observationId":169398,"fromSelf":false},{"type":0,"text":"You dig a hole in the ground...","sender":"","tick":123129,"observationId":169512,"fromSelf":false},{"type":0,"text":"You bury the bones.","sender":"","tick":123130,"observationId":169513,"fromSelf":false},{"type":0,"text":"You dig a hole in the ground...","sender":"","tick":123166,"observationId":169619,"fromSelf":false},{"type":0,"text":"You bury the bones.","sender":"","tick":123167,"observationId":169620,"fromSelf":false},{"type":0,"text":"You dig a hole in the ground...","sender":"","tick":123214,"observationId":169757,"fromSelf":false},{"type":0,"text":"You bury the bones.","sender":"","tick":123215,"observationId":169758,"fromSelf":false},{"type":0,"text":"You've completed your task, return to a Slayer Master.","sender":"","tick":123244,"observationId":169844,"fromSelf":false},{"type":0,"text":"You manage to resist some of the dragon fire!","sender":"","tick":123357,"observationId":169987,"fromSelf":false},{"type":0,"text":"You unlock the gate.","sender":"","tick":123374,"observationId":170012,"fromSelf":false},{"type":0,"text":"Suddenly the suit of armour comes to life!","sender":"","tick":123507,"observationId":170210,"fromSelf":false},{"type":0,"text":"Suddenly the suit of armour comes to life!","sender":"","tick":123526,"observationId":170230,"fromSelf":false},{"type":0,"text":"You eat the swordfish.","sender":"","tick":123529,"observationId":170234,"fromSelf":false},{"type":0,"text":"It heals some health.","sender":"","tick":123529,"observationId":170234,"fromSelf":false},{"type":0,"text":"You climb the low wall...","sender":"","tick":123590,"observationId":170319,"fromSelf":false},{"type":0,"text":"The world starts to shimmer...","sender":"","tick":123796,"observationId":170599,"fromSelf":false},{"type":0,"text":"The trapdoor opens...","sender":"","tick":124177,"observationId":171118,"fromSelf":false},{"type":0,"text":"You climb down through the trapdoor...","sender":"","tick":124179,"observationId":171121,"fromSelf":false},{"type":0,"text":"You pass through the holy barrier.","sender":"","tick":124288,"observationId":171274,"fromSelf":false},{"type":0,"text":"Congratulations, you just advanced a slayer level.","sender":"","tick":124505,"observationId":171601,"fromSelf":false},{"type":0,"text":"You eat the swordfish.","sender":"","tick":124717,"observationId":172228,"fromSelf":false},{"type":0,"text":"It heals some health.","sender":"","tick":124717,"observationId":172228,"fromSelf":false},{"type":0,"text":"You eat the swordfish.","sender":"","tick":124792,"observationId":172451,"fromSelf":false},{"type":0,"text":"It heals some health.","sender":"","tick":124792,"observationId":172451,"fromSelf":false},{"type":0,"text":"You eat the swordfish.","sender":"","tick":124816,"observationId":172515,"fromSelf":false},{"type":0,"text":"It heals some health.","sender":"","tick":124816,"observationId":172515,"fromSelf":false}],"recentDialogs":[{"text":["Congratulations, you just advanced a slayer level.","Your slayer level is now 69."],"tick":124506,"interfaceId":12122,"observationId":171603},{"text":["Conductor5","Okay, I will keep it equipped whenever I fight","werewolves."],"tick":124273,"interfaceId":973,"observationId":171255},{"text":["Drezel","Ah, Conductor5. For all the assistance you have given","both myself and Misthalin in your actions, I cannot let","you pass without warning you."],"tick":124266,"interfaceId":4893,"observationId":171242},{"text":["Conductor5","So can I pass through that barrier now?"],"tick":124264,"interfaceId":968,"observationId":171239},{"text":["Drezel","Yes, now the Salve is restored you may, but speak to","me first, as I have advice for you before you pass","through."],"tick":124236,"interfaceId":4893,"observationId":171208},{"text":["Conductor5","Can't I go through here?"],"tick":124234,"interfaceId":968,"observationId":171205},{"text":["Drezel","STOP!"],"tick":124232,"interfaceId":4882,"observationId":171202},{"text":["Chaeldar","Good luck! Don't forget to come back when you need a","new assignment."],"tick":123844,"interfaceId":4887,"observationId":170666},{"text":["Conductor5","Okay, great!"],"tick":123842,"interfaceId":968,"observationId":170663},{"text":["Got any tips for me?","Okay, great!"],"tick":123840,"interfaceId":2459,"observationId":170660},{"text":["Chaeldar","Excellent, you're doing great. Your new task is to kill","77 Infernal Mages."],"tick":123838,"interfaceId":4887,"observationId":170657},{"text":["Conductor5","I need another assignment."],"tick":123836,"interfaceId":968,"observationId":170654},{"text":["I need another assignment.","Do you have anything for trade?","Er...nothing..."],"tick":123834,"interfaceId":2469,"observationId":170651},{"text":["Chaeldar","'Ello, and what are you after then?"],"tick":123832,"interfaceId":4882,"observationId":170648},{"text":["Congratulations, you just advanced a slayer level.","Your slayer level is now 65."],"tick":120690,"interfaceId":12122,"observationId":162497},{"text":["Velrak reaches somewhere mysterious and passes you a key."],"tick":120446,"interfaceId":356,"observationId":162101},{"text":["Conductor5","Yes please!"],"tick":120443,"interfaceId":968,"observationId":162098},{"text":["Yes please!","No, it's too dangerous for me too."],"tick":120441,"interfaceId":2459,"observationId":162095},{"text":["Velrak the explorer","It's rather tough for me to get that far into the","dungeon however... I just keep getting captured!","Would you like to give it a go?"],"tick":120439,"interfaceId":4893,"observationId":162092},{"text":["Velrak the explorer","Well, this dungeon was quite good to explore","...until I got captured, anyway.","I was given a key to an inner part of this dungeon","by a mysterious cloaked stranger!"],"tick":120437,"interfaceId":4900,"observationId":162089}],"menuActions":[],"shop":{"isOpen":false,"title":"","shopItems":[],"playerItems":[]},"bank":{"isOpen":false,"items":[],"noteMode":false},"trade":{"isOpen":false,"screen":null,"partner":null,"myOffer":[],"theirOffer":[],"myAccepted":false,"partnerAccepted":false},"ge":null,"inGame":true,"combatEvents":[{"tick":124865,"type":"damage_dealt","damage":0,"sourceType":"player","sourceIndex":-1,"targetType":"npc","targetIndex":6430,"observationId":172624},{"tick":124871,"type":"damage_dealt","damage":14,"sourceType":"player","sourceIndex":-1,"targetType":"npc","targetIndex":6430,"observationId":172640},{"tick":124875,"type":"damage_taken","damage":26,"sourceType":"other_player","sourceIndex":-1,"targetType":"npc","targetIndex":6430,"observationId":172655},{"tick":124880,"type":"damage_dealt","damage":19,"sourceType":"player","sourceIndex":-1,"targetType":"npc","targetIndex":6430,"observationId":172668},{"tick":124886,"type":"damage_dealt","damage":1,"sourceType":"player","sourceIndex":-1,"targetType":"npc","targetIndex":6430,"observationId":172685},{"tick":124892,"type":"damage_dealt","damage":26,"sourceType":"player","sourceIndex":-1,"targetType":"npc","targetIndex":6434,"observationId":172703},{"tick":124898,"type":"damage_dealt","damage":17,"sourceType":"player","sourceIndex":-1,"targetType":"npc","targetIndex":6434,"observationId":172721},{"tick":124903,"type":"damage_taken","damage":3,"sourceType":"npc","sourceIndex":6434,"targetType":"player","targetIndex":-1,"observationId":172736},{"tick":124904,"type":"damage_dealt","damage":17,"sourceType":"player","sourceIndex":-1,"targetType":"npc","targetIndex":6434,"observationId":172738}],"dialog":{"isOpen":false,"options":[],"isWaiting":false,"allComponents":[]},"interface":{"isOpen":false,"interfaceId":-1,"options":[],"debugInfo":[]},"modalOpen":false,"modalInterface":-1,"prayers":{"activePrayers":[false,false,false,false,false,false,false,false,false,false,false,false,false,false,false],"prayerPoints":99,"prayerLevel":99},"questTab":[{"name":"Troll Stronghold","colour":16252928},{"name":"Big Chompy Bird Hunting","colour":16252928},{"name":"Tai Bwo Wannai Trio","colour":16252928},{"name":"Throne of Miscellania","colour":16252928},{"name":"Black Knight's Fortress","colour":16252928},{"name":"Cook's Assistant","colour":16252928},{"name":"Demon Slayer","colour":16252928},{"name":"Rune Mysteries Quest","colour":63488},{"name":"Doric's Quest","colour":16252928},{"name":"The Restless Ghost","colour":63488},{"name":"Goblin Diplomacy","colour":16252928},{"name":"Ernest the Chicken","colour":16252928},{"name":"Imp Catcher","colour":63488},{"name":"Pirate's Treasure","colour":16252928},{"name":"Prince Ali Rescue","colour":16252928},{"name":"Romeo & Juliet","colour":16252928},{"name":"Sheep Shearer","colour":16252928},{"name":"Shield of Arrav","colour":16252928},{"name":"The Knight's Sword","colour":63488},{"name":"Vampire Slayer","colour":16252928},{"name":"Witch's Potion","colour":16252928},{"name":"Watch Tower","colour":16252928},{"name":"Waterfall Quest","colour":63488},{"name":"Witch's House","colour":16252928},{"name":"Biohazard","colour":16252928},{"name":"Clock Tower","colour":16252928},{"name":"Digsite Quest","colour":16252928},{"name":"Druidic Ritual","colour":63488},{"name":"Dwarf Cannon","colour":16252928},{"name":"Family Crest","colour":16252928},{"name":"Fight Arena","colour":16252928},{"name":"Fishing Contest","colour":16252928},{"name":"Gertrude's Cat","colour":16252928},{"name":"The Grand Tree","colour":16252928},{"name":"Hazeel Cult","colour":16252928},{"name":"Hero's Quest","colour":16252928},{"name":"Holy Grail","colour":63488},{"name":"Jungle Potion","colour":63488},{"name":"Legends Quest","colour":16252928},{"name":"Lost City","colour":63488},{"name":"Merlin's Crystal","colour":63488},{"name":"Monk's Friend","colour":16252928},{"name":"Murder Mystery","colour":63488},{"name":"Observatory Quest","colour":16252928},{"name":"Plague City","colour":63488},{"name":"Scorpion Catcher","colour":16252928},{"name":"Sea Slug Quest","colour":16252928},{"name":"Sheep Herder","colour":16252928},{"name":"Shilo Village","colour":16252928},{"name":"Temple of Ikov","colour":16252928},{"name":"The Tourist Trap","colour":16252928},{"name":"Tree Gnome Village","colour":16252928},{"name":"Tribal Totem","colour":16252928},{"name":"Dragon Slayer","colour":16252928},{"name":"Elemental Workshop","colour":63488},{"name":"Priest in Peril","colour":63488},{"name":"Nature Spirit","colour":16252928},{"name":"Death Plateau","colour":16252928},{"name":"Regicide","colour":16252928},{"name":"Eadgar's Ruse","colour":16252928},{"name":"Shades of Mortton","colour":16252928},{"name":"Underground Pass","colour":16252928},{"name":"The Fremennik Trials","colour":16252928},{"name":"Horror from the Deep","colour":16252928},{"name":"Monkey Madness","colour":16252928},{"name":"Haunted Mine","colour":16252928},{"name":"Troll Romance","colour":16252928},{"name":"In Search of the Myreque","colour":16252928},{"name":"Creature of Fenkenstrain","colour":16252928}],"isSkulled":false,"autoRetaliateEnabled":true,"specialEnergy":100,"specialActive":false,"opFeedback":{"mapFlagUnsetCount":85480,"lastMapFlagUnsetTick":124904,"opRejectedCount":71750,"lastOpRejectedTick":124904}}
+{
+    "tick": 124910,
+    "combatTargetTelemetryVersion": 2,
+    "revision": 172745,
+    "player": {
+        "name": "Conductor5",
+        "combatLevel": 126,
+        "hp": 57,
+        "maxHp": 99,
+        "x": 10432,
+        "z": 5952,
+        "worldX": 3441,
+        "worldZ": 3558,
+        "level": 1,
+        "runEnergy": 100,
+        "runWeight": 19,
+        "animId": -1,
+        "spotanimId": 131,
+        "combat": { "inCombat": true, "targetIndex": -1, "targetType": "none", "lastDamageTick": 124903 },
+        "isDead": false,
+        "lifeId": 2,
+        "respawnCount": 1,
+        "lastDeathTick": 108524
+    },
+    "skills": [
+        { "name": "Attack", "level": 99, "baseLevel": 99, "experience": 1000650 },
+        { "name": "Defence", "level": 99, "baseLevel": 99, "experience": 2954875 },
+        { "name": "Strength", "level": 99, "baseLevel": 99, "experience": 3153350 },
+        { "name": "Hitpoints", "level": 57, "baseLevel": 99, "experience": 2346602 },
+        { "name": "Ranged", "level": 99, "baseLevel": 99, "experience": 1001000 },
+        { "name": "Prayer", "level": 99, "baseLevel": 99, "experience": 1066300 },
+        { "name": "Magic", "level": 99, "baseLevel": 99, "experience": 1573890 },
+        { "name": "Cooking", "level": 99, "baseLevel": 99, "experience": 2272200 },
+        { "name": "Woodcutting", "level": 99, "baseLevel": 99, "experience": 1875937 },
+        { "name": "Fletching", "level": 99, "baseLevel": 99, "experience": 1002787 },
+        { "name": "Fishing", "level": 99, "baseLevel": 99, "experience": 1703750 },
+        { "name": "Firemaking", "level": 99, "baseLevel": 99, "experience": 999250 },
+        { "name": "Crafting", "level": 99, "baseLevel": 99, "experience": 998525 },
+        { "name": "Smithing", "level": 99, "baseLevel": 99, "experience": 1034427 },
+        { "name": "Mining", "level": 99, "baseLevel": 99, "experience": 1124250 },
+        { "name": "Herblore", "level": 46, "baseLevel": 46, "experience": 25937 },
+        { "name": "Agility", "level": 99, "baseLevel": 99, "experience": 1006365 },
+        { "name": "Thieving", "level": 99, "baseLevel": 99, "experience": 11047690 },
+        { "name": "Slayer", "level": 69, "baseLevel": 69, "experience": 129790 },
+        { "name": "Stat19", "level": 1, "baseLevel": 1, "experience": 0 },
+        { "name": "Runecraft", "level": 88, "baseLevel": 88, "experience": 466937 }
+    ],
+    "inventory": [
+        {
+            "slot": 0,
+            "id": 772,
+            "name": "Dramen staff",
+            "count": 1,
+            "optionsWithIndex": [{ "text": "Wield", "opIndex": 2 }]
+        },
+        { "slot": 1, "id": 995, "name": "Coins", "count": 1899, "optionsWithIndex": [] },
+        { "slot": 2, "id": 1591, "name": "Jail key", "count": 1, "optionsWithIndex": [] },
+        { "slot": 3, "id": 556, "name": "Air rune", "count": 31, "optionsWithIndex": [] },
+        { "slot": 4, "id": 555, "name": "Water rune", "count": 10, "optionsWithIndex": [] },
+        { "slot": 5, "id": 557, "name": "Earth rune", "count": 7, "optionsWithIndex": [] },
+        {
+            "slot": 6,
+            "id": 4155,
+            "name": "Enchanted gem",
+            "count": 1,
+            "optionsWithIndex": [{ "text": "Activate", "opIndex": 1 }]
+        },
+        {
+            "slot": 7,
+            "id": 209,
+            "name": "Herb",
+            "count": 1,
+            "optionsWithIndex": [{ "text": "Identify", "opIndex": 1 }]
+        },
+        { "slot": 8, "id": 561, "name": "Nature rune", "count": 7, "optionsWithIndex": [] },
+        { "slot": 9, "id": 1590, "name": "Dusty key", "count": 1, "optionsWithIndex": [] },
+        {
+            "slot": 23,
+            "id": 373,
+            "name": "Swordfish",
+            "count": 1,
+            "optionsWithIndex": [{ "text": "Eat", "opIndex": 1 }]
+        },
+        {
+            "slot": 24,
+            "id": 373,
+            "name": "Swordfish",
+            "count": 1,
+            "optionsWithIndex": [{ "text": "Eat", "opIndex": 1 }]
+        },
+        {
+            "slot": 25,
+            "id": 373,
+            "name": "Swordfish",
+            "count": 1,
+            "optionsWithIndex": [{ "text": "Eat", "opIndex": 1 }]
+        },
+        {
+            "slot": 26,
+            "id": 373,
+            "name": "Swordfish",
+            "count": 1,
+            "optionsWithIndex": [{ "text": "Eat", "opIndex": 1 }]
+        },
+        {
+            "slot": 27,
+            "id": 373,
+            "name": "Swordfish",
+            "count": 1,
+            "optionsWithIndex": [{ "text": "Eat", "opIndex": 1 }]
+        }
+    ],
+    "equipment": [
+        {
+            "slot": 0,
+            "id": 1161,
+            "name": "Adamant full helm",
+            "count": 1,
+            "optionsWithIndex": [{ "text": "Wear", "opIndex": 2 }]
+        },
+        {
+            "slot": 3,
+            "id": 1305,
+            "name": "Dragon longsword",
+            "count": 1,
+            "optionsWithIndex": [{ "text": "Wield", "opIndex": 2 }]
+        },
+        {
+            "slot": 4,
+            "id": 1121,
+            "name": "Mithril platebody",
+            "count": 1,
+            "optionsWithIndex": [{ "text": "Wear", "opIndex": 2 }]
+        },
+        {
+            "slot": 5,
+            "id": 1171,
+            "name": "Wooden shield",
+            "count": 1,
+            "optionsWithIndex": [{ "text": "Wield", "opIndex": 2 }]
+        }
+    ],
+    "combatStyle": {
+        "currentStyle": 1,
+        "weaponName": "Dragon longsword",
+        "styles": [
+            { "index": 0, "name": "Chop", "type": "Accurate", "trainsSkills": ["Attack"], "damageType": "Slash" },
+            { "index": 1, "name": "Slash", "type": "Aggressive", "trainsSkills": ["Strength"], "damageType": "Slash" },
+            {
+                "index": 2,
+                "name": "Lunge",
+                "type": "Controlled",
+                "trainsSkills": ["Attack", "Strength", "Defence"],
+                "damageType": "Stab"
+            },
+            { "index": 3, "name": "Block", "type": "Defensive", "trainsSkills": ["Defence"], "damageType": "Slash" }
+        ],
+        "tabInterfaceId": 2423,
+        "known": true
+    },
+    "nearbyNpcs": [
+        {
+            "kind": "npc",
+            "id": 1645,
+            "index": 6435,
+            "name": "Infernal Mage",
+            "combatLevel": 66,
+            "x": 3446,
+            "z": 3556,
+            "tileX": 3446,
+            "tileZ": 3556,
+            "size": 1,
+            "distance": 5,
+            "hp": null,
+            "maxHp": null,
+            "healthPercent": null,
+            "targetIndex": -1,
+            "inCombat": false,
+            "lastCombatTick": null,
+            "animId": -1,
+            "spotanimId": -1,
+            "optionsWithIndex": [{ "text": "Attack", "opIndex": 2 }],
+            "options": ["Attack"],
+            "reachable": true
+        },
+        {
+            "kind": "npc",
+            "id": 1644,
+            "index": 6433,
+            "name": "Infernal Mage",
+            "combatLevel": 66,
+            "x": 3442,
+            "z": 3564,
+            "tileX": 3442,
+            "tileZ": 3564,
+            "size": 1,
+            "distance": 6,
+            "hp": null,
+            "maxHp": null,
+            "healthPercent": null,
+            "targetIndex": -1,
+            "inCombat": false,
+            "lastCombatTick": null,
+            "animId": -1,
+            "spotanimId": -1,
+            "optionsWithIndex": [{ "text": "Attack", "opIndex": 2 }],
+            "options": ["Attack"],
+            "reachable": true
+        },
+        {
+            "kind": "npc",
+            "id": 1643,
+            "index": 6427,
+            "name": "Infernal Mage",
+            "combatLevel": 66,
+            "x": 3434,
+            "z": 3561,
+            "tileX": 3434,
+            "tileZ": 3561,
+            "size": 1,
+            "distance": 7,
+            "hp": null,
+            "maxHp": null,
+            "healthPercent": null,
+            "targetIndex": -1,
+            "inCombat": false,
+            "lastCombatTick": null,
+            "animId": -1,
+            "spotanimId": -1,
+            "optionsWithIndex": [{ "text": "Attack", "opIndex": 2 }],
+            "options": ["Attack"],
+            "reachable": true
+        },
+        {
+            "kind": "npc",
+            "id": 1605,
+            "index": 6431,
+            "name": "Aberrant specter",
+            "combatLevel": 96,
+            "x": 3438,
+            "z": 3550,
+            "tileX": 3437,
+            "tileZ": 3549,
+            "size": 2,
+            "distance": 8,
+            "hp": null,
+            "maxHp": null,
+            "healthPercent": null,
+            "targetIndex": -1,
+            "inCombat": false,
+            "lastCombatTick": null,
+            "animId": -1,
+            "spotanimId": -1,
+            "optionsWithIndex": [{ "text": "Attack", "opIndex": 2 }],
+            "options": ["Attack"],
+            "reachable": false
+        },
+        {
+            "kind": "npc",
+            "id": 1646,
+            "index": 6428,
+            "name": "Infernal Mage",
+            "combatLevel": 66,
+            "x": 3437,
+            "z": 3570,
+            "tileX": 3437,
+            "tileZ": 3570,
+            "size": 1,
+            "distance": 12,
+            "hp": null,
+            "maxHp": null,
+            "healthPercent": null,
+            "targetIndex": -1,
+            "inCombat": false,
+            "lastCombatTick": null,
+            "animId": -1,
+            "spotanimId": -1,
+            "optionsWithIndex": [{ "text": "Attack", "opIndex": 2 }],
+            "options": ["Attack"],
+            "reachable": true
+        },
+        {
+            "kind": "npc",
+            "id": 1618,
+            "index": 6425,
+            "name": "Bloodveld",
+            "combatLevel": 76,
+            "x": 3429,
+            "z": 3566,
+            "tileX": 3428,
+            "tileZ": 3565,
+            "size": 2,
+            "distance": 12,
+            "hp": null,
+            "maxHp": null,
+            "healthPercent": null,
+            "targetIndex": -1,
+            "inCombat": false,
+            "lastCombatTick": null,
+            "animId": -1,
+            "spotanimId": -1,
+            "optionsWithIndex": [{ "text": "Attack", "opIndex": 2 }],
+            "options": ["Attack"],
+            "reachable": true
+        },
+        {
+            "kind": "npc",
+            "id": 1606,
+            "index": 6429,
+            "name": "Aberrant specter",
+            "combatLevel": 96,
+            "x": 3433,
+            "z": 3545,
+            "tileX": 3432,
+            "tileZ": 3544,
+            "size": 2,
+            "distance": 13,
+            "hp": null,
+            "maxHp": null,
+            "healthPercent": null,
+            "targetIndex": -1,
+            "inCombat": false,
+            "lastCombatTick": null,
+            "animId": -1,
+            "spotanimId": -1,
+            "optionsWithIndex": [{ "text": "Attack", "opIndex": 2 }],
+            "options": ["Attack"],
+            "reachable": false
+        },
+        {
+            "kind": "npc",
+            "id": 1645,
+            "index": 6436,
+            "name": "Infernal Mage",
+            "combatLevel": 66,
+            "x": 3441,
+            "z": 3572,
+            "tileX": 3441,
+            "tileZ": 3572,
+            "size": 1,
+            "distance": 14,
+            "hp": null,
+            "maxHp": null,
+            "healthPercent": null,
+            "targetIndex": -1,
+            "inCombat": false,
+            "lastCombatTick": null,
+            "animId": -1,
+            "spotanimId": -1,
+            "optionsWithIndex": [{ "text": "Attack", "opIndex": 2 }],
+            "options": ["Attack"],
+            "reachable": true
+        }
+    ],
+    "nearbyPlayers": [],
+    "nearbyLocs": [
+        {
+            "id": 4513,
+            "name": "Heap of bricks",
+            "x": 3443,
+            "z": 3556,
+            "level": 1,
+            "distance": 2,
+            "optionsWithIndex": [],
+            "options": [],
+            "reachable": true
+        },
+        {
+            "id": 4513,
+            "name": "Heap of bricks",
+            "x": 3442,
+            "z": 3561,
+            "level": 1,
+            "distance": 3,
+            "optionsWithIndex": [],
+            "options": [],
+            "reachable": true
+        },
+        {
+            "id": 1900,
+            "name": "Suit of armour",
+            "x": 3439,
+            "z": 3554,
+            "level": 1,
+            "distance": 4,
+            "optionsWithIndex": [],
+            "options": [],
+            "reachable": true
+        },
+        {
+            "id": 4513,
+            "name": "Heap of bricks",
+            "x": 3436,
+            "z": 3559,
+            "level": 1,
+            "distance": 5,
+            "optionsWithIndex": [],
+            "options": [],
+            "reachable": true
+        },
+        {
+            "id": 4519,
+            "name": "Corpse",
+            "x": 3437,
+            "z": 3553,
+            "level": 1,
+            "distance": 5,
+            "optionsWithIndex": [],
+            "options": [],
+            "reachable": false
+        },
+        {
+            "id": 388,
+            "name": "Wardrobe",
+            "x": 3440,
+            "z": 3553,
+            "level": 1,
+            "distance": 5,
+            "optionsWithIndex": [{ "text": "Open", "opIndex": 1 }],
+            "options": ["Open"],
+            "reachable": false
+        },
+        {
+            "id": 1900,
+            "name": "Suit of armour",
+            "x": 3443,
+            "z": 3553,
+            "level": 1,
+            "distance": 5,
+            "optionsWithIndex": [],
+            "options": [],
+            "reachable": false
+        },
+        {
+            "id": 4513,
+            "name": "Heap of bricks",
+            "x": 3443,
+            "z": 3563,
+            "level": 1,
+            "distance": 5,
+            "optionsWithIndex": [],
+            "options": [],
+            "reachable": true
+        },
+        {
+            "id": 4513,
+            "name": "Heap of bricks",
+            "x": 3446,
+            "z": 3554,
+            "level": 1,
+            "distance": 5,
+            "optionsWithIndex": [],
+            "options": [],
+            "reachable": true
+        },
+        {
+            "id": 4519,
+            "name": "Corpse",
+            "x": 3442,
+            "z": 3564,
+            "level": 1,
+            "distance": 6,
+            "optionsWithIndex": [],
+            "options": [],
+            "reachable": true
+        },
+        {
+            "id": 4519,
+            "name": "Corpse",
+            "x": 3446,
+            "z": 3552,
+            "level": 1,
+            "distance": 6,
+            "optionsWithIndex": [],
+            "options": [],
+            "reachable": true
+        },
+        {
+            "id": 4518,
+            "name": "Corpse",
+            "x": 3434,
+            "z": 3552,
+            "level": 1,
+            "distance": 7,
+            "optionsWithIndex": [],
+            "options": [],
+            "reachable": false
+        },
+        {
+            "id": 1111,
+            "name": "Chair",
+            "x": 3444,
+            "z": 3551,
+            "level": 1,
+            "distance": 7,
+            "optionsWithIndex": [],
+            "options": [],
+            "reachable": false
+        },
+        {
+            "id": 1900,
+            "name": "Suit of armour",
+            "x": 3448,
+            "z": 3556,
+            "level": 1,
+            "distance": 7,
+            "optionsWithIndex": [],
+            "options": [],
+            "reachable": true
+        },
+        {
+            "id": 4520,
+            "name": "Corpse",
+            "x": 3448,
+            "z": 3565,
+            "level": 1,
+            "distance": 7,
+            "optionsWithIndex": [],
+            "options": [],
+            "reachable": true
+        },
+        {
+            "id": 1900,
+            "name": "Suit of armour",
+            "x": 3433,
+            "z": 3553,
+            "level": 1,
+            "distance": 8,
+            "optionsWithIndex": [],
+            "options": [],
+            "reachable": false
+        },
+        {
+            "id": 4513,
+            "name": "Heap of bricks",
+            "x": 3433,
+            "z": 3566,
+            "level": 1,
+            "distance": 8,
+            "optionsWithIndex": [],
+            "options": [],
+            "reachable": true
+        },
+        {
+            "id": 1900,
+            "name": "Suit of armour",
+            "x": 3439,
+            "z": 3566,
+            "level": 1,
+            "distance": 8,
+            "optionsWithIndex": [],
+            "options": [],
+            "reachable": true
+        },
+        {
+            "id": 1111,
+            "name": "Chair",
+            "x": 3440,
+            "z": 3566,
+            "level": 1,
+            "distance": 8,
+            "optionsWithIndex": [],
+            "options": [],
+            "reachable": true
+        },
+        {
+            "id": 616,
+            "name": "Table",
+            "x": 3441,
+            "z": 3566,
+            "level": 1,
+            "distance": 8,
+            "optionsWithIndex": [],
+            "options": [],
+            "reachable": true
+        },
+        {
+            "id": 1111,
+            "name": "Chair",
+            "x": 3442,
+            "z": 3566,
+            "level": 1,
+            "distance": 8,
+            "optionsWithIndex": [],
+            "options": [],
+            "reachable": true
+        },
+        {
+            "id": 388,
+            "name": "Wardrobe",
+            "x": 3449,
+            "z": 3559,
+            "level": 1,
+            "distance": 8,
+            "optionsWithIndex": [{ "text": "Open", "opIndex": 1 }],
+            "options": ["Open"],
+            "reachable": true
+        },
+        {
+            "id": 616,
+            "name": "Table",
+            "x": 3449,
+            "z": 3561,
+            "level": 1,
+            "distance": 8,
+            "optionsWithIndex": [],
+            "options": [],
+            "reachable": true
+        },
+        {
+            "id": 4518,
+            "name": "Corpse",
+            "x": 3432,
+            "z": 3558,
+            "level": 1,
+            "distance": 9,
+            "optionsWithIndex": [],
+            "options": [],
+            "reachable": true
+        },
+        {
+            "id": 1900,
+            "name": "Suit of armour",
+            "x": 3432,
+            "z": 3566,
+            "level": 1,
+            "distance": 9,
+            "optionsWithIndex": [],
+            "options": [],
+            "reachable": true
+        },
+        {
+            "id": 4520,
+            "name": "Corpse",
+            "x": 3449,
+            "z": 3549,
+            "level": 1,
+            "distance": 9,
+            "optionsWithIndex": [],
+            "options": [],
+            "reachable": true
+        },
+        {
+            "id": 4520,
+            "name": "Corpse",
+            "x": 3430,
+            "z": 3558,
+            "level": 1,
+            "distance": 11,
+            "optionsWithIndex": [],
+            "options": [],
+            "reachable": true
+        },
+        {
+            "id": 1900,
+            "name": "Suit of armour",
+            "x": 3430,
+            "z": 3562,
+            "level": 1,
+            "distance": 11,
+            "optionsWithIndex": [],
+            "options": [],
+            "reachable": true
+        },
+        {
+            "id": 388,
+            "name": "Wardrobe",
+            "x": 3430,
+            "z": 3564,
+            "level": 1,
+            "distance": 11,
+            "optionsWithIndex": [{ "text": "Open", "opIndex": 1 }],
+            "options": ["Open"],
+            "reachable": true
+        },
+        {
+            "id": 4513,
+            "name": "Heap of bricks",
+            "x": 3439,
+            "z": 3547,
+            "level": 1,
+            "distance": 11,
+            "optionsWithIndex": [],
+            "options": [],
+            "reachable": false
+        },
+        {
+            "id": 1900,
+            "name": "Suit of armour",
+            "x": 3445,
+            "z": 3547,
+            "level": 1,
+            "distance": 11,
+            "optionsWithIndex": [],
+            "options": [],
+            "reachable": false
+        },
+        {
+            "id": 1900,
+            "name": "Suit of armour",
+            "x": 3446,
+            "z": 3547,
+            "level": 1,
+            "distance": 11,
+            "optionsWithIndex": [],
+            "options": [],
+            "reachable": true
+        },
+        {
+            "id": 1900,
+            "name": "Suit of armour",
+            "x": 3429,
+            "z": 3546,
+            "level": 1,
+            "distance": 12,
+            "optionsWithIndex": [],
+            "options": [],
+            "reachable": false
+        },
+        {
+            "id": 4513,
+            "name": "Heap of bricks",
+            "x": 3429,
+            "z": 3553,
+            "level": 1,
+            "distance": 12,
+            "optionsWithIndex": [],
+            "options": [],
+            "reachable": false
+        },
+        {
+            "id": 1900,
+            "name": "Suit of armour",
+            "x": 3429,
+            "z": 3557,
+            "level": 1,
+            "distance": 12,
+            "optionsWithIndex": [],
+            "options": [],
+            "reachable": true
+        },
+        {
+            "id": 1900,
+            "name": "Suit of armour",
+            "x": 3429,
+            "z": 3564,
+            "level": 1,
+            "distance": 12,
+            "optionsWithIndex": [],
+            "options": [],
+            "reachable": true
+        },
+        {
+            "id": 1900,
+            "name": "Suit of armour",
+            "x": 3430,
+            "z": 3570,
+            "level": 1,
+            "distance": 12,
+            "optionsWithIndex": [],
+            "options": [],
+            "reachable": true
+        },
+        {
+            "id": 4513,
+            "name": "Heap of bricks",
+            "x": 3433,
+            "z": 3546,
+            "level": 1,
+            "distance": 12,
+            "optionsWithIndex": [],
+            "options": [],
+            "reachable": false
+        },
+        {
+            "id": 4513,
+            "name": "Heap of bricks",
+            "x": 3442,
+            "z": 3546,
+            "level": 1,
+            "distance": 12,
+            "optionsWithIndex": [],
+            "options": [],
+            "reachable": false
+        },
+        {
+            "id": 1111,
+            "name": "Chair",
+            "x": 3428,
+            "z": 3568,
+            "level": 1,
+            "distance": 13,
+            "optionsWithIndex": [],
+            "options": [],
+            "reachable": true
+        },
+        {
+            "id": 1900,
+            "name": "Suit of armour",
+            "x": 3428,
+            "z": 3570,
+            "level": 1,
+            "distance": 13,
+            "optionsWithIndex": [],
+            "options": [],
+            "reachable": true
+        },
+        {
+            "id": 4513,
+            "name": "Heap of bricks",
+            "x": 3430,
+            "z": 3545,
+            "level": 1,
+            "distance": 13,
+            "optionsWithIndex": [],
+            "options": [],
+            "reachable": false
+        },
+        {
+            "id": 4513,
+            "name": "Heap of bricks",
+            "x": 3439,
+            "z": 3545,
+            "level": 1,
+            "distance": 13,
+            "optionsWithIndex": [],
+            "options": [],
+            "reachable": false
+        },
+        {
+            "id": 4518,
+            "name": "Corpse",
+            "x": 3440,
+            "z": 3545,
+            "level": 1,
+            "distance": 13,
+            "optionsWithIndex": [],
+            "options": [],
+            "reachable": false
+        },
+        {
+            "id": 4518,
+            "name": "Corpse",
+            "x": 3427,
+            "z": 3561,
+            "level": 1,
+            "distance": 14,
+            "optionsWithIndex": [],
+            "options": [],
+            "reachable": true
+        },
+        {
+            "id": 724,
+            "name": "Standing torch",
+            "x": 3429,
+            "z": 3572,
+            "level": 1,
+            "distance": 14,
+            "optionsWithIndex": [],
+            "options": [],
+            "reachable": true
+        },
+        {
+            "id": 4519,
+            "name": "Corpse",
+            "x": 3430,
+            "z": 3572,
+            "level": 1,
+            "distance": 14,
+            "optionsWithIndex": [],
+            "options": [],
+            "reachable": true
+        },
+        {
+            "id": 4520,
+            "name": "Corpse",
+            "x": 3432,
+            "z": 3544,
+            "level": 1,
+            "distance": 14,
+            "optionsWithIndex": [],
+            "options": [],
+            "reachable": false
+        },
+        {
+            "id": 5126,
+            "name": "Door",
+            "x": 3426,
+            "z": 3555,
+            "level": 1,
+            "distance": 15,
+            "optionsWithIndex": [{ "text": "Open", "opIndex": 1 }],
+            "options": ["Open"],
+            "reachable": true
+        },
+        {
+            "id": 1900,
+            "name": "Suit of armour",
+            "x": 3432,
+            "z": 3543,
+            "level": 1,
+            "distance": 15,
+            "optionsWithIndex": [],
+            "options": [],
+            "reachable": false
+        },
+        {
+            "id": 388,
+            "name": "Wardrobe",
+            "x": 3452,
+            "z": 3573,
+            "level": 1,
+            "distance": 15,
+            "optionsWithIndex": [{ "text": "Open", "opIndex": 1 }],
+            "options": ["Open"],
+            "reachable": true
+        }
+    ],
+    "groundItems": [
+        { "id": 526, "name": "Bones", "count": 1, "x": 3440, "z": 3558, "distance": 1, "reachable": true },
+        { "id": 556, "name": "Air rune", "count": 18, "x": 3440, "z": 3558, "distance": 1, "reachable": true },
+        { "id": 526, "name": "Bones", "count": 1, "x": 3437, "z": 3559, "distance": 4, "reachable": true },
+        { "id": 560, "name": "Death rune", "count": 7, "x": 3437, "z": 3559, "distance": 4, "reachable": true },
+        { "id": 526, "name": "Bones", "count": 1, "x": 3433, "z": 3566, "distance": 8, "reachable": true },
+        { "id": 526, "name": "Bones", "count": 1, "x": 3431, "z": 3565, "distance": 10, "reachable": true },
+        { "id": 554, "name": "Fire rune", "count": 10, "x": 3431, "z": 3565, "distance": 10, "reachable": true }
+    ],
+    "gameMessages": [
+        {
+            "type": 0,
+            "text": "Congratulations, you just advanced a slayer level.",
+            "sender": "",
+            "tick": 122622,
+            "observationId": 168058,
+            "fromSelf": false
+        },
+        {
+            "type": 0,
+            "text": "You dig a hole in the ground...",
+            "sender": "",
+            "tick": 122631,
+            "observationId": 168082,
+            "fromSelf": false
+        },
+        {
+            "type": 0,
+            "text": "You bury the bones.",
+            "sender": "",
+            "tick": 122632,
+            "observationId": 168083,
+            "fromSelf": false
+        },
+        {
+            "type": 0,
+            "text": "You dig a hole in the ground...",
+            "sender": "",
+            "tick": 122683,
+            "observationId": 168233,
+            "fromSelf": false
+        },
+        {
+            "type": 0,
+            "text": "You bury the bones.",
+            "sender": "",
+            "tick": 122684,
+            "observationId": 168234,
+            "fromSelf": false
+        },
+        {
+            "type": 0,
+            "text": "You dig a hole in the ground...",
+            "sender": "",
+            "tick": 122723,
+            "observationId": 168347,
+            "fromSelf": false
+        },
+        {
+            "type": 0,
+            "text": "You bury the bones.",
+            "sender": "",
+            "tick": 122724,
+            "observationId": 168348,
+            "fromSelf": false
+        },
+        {
+            "type": 0,
+            "text": "You dig a hole in the ground...",
+            "sender": "",
+            "tick": 122765,
+            "observationId": 168467,
+            "fromSelf": false
+        },
+        {
+            "type": 0,
+            "text": "You bury the bones.",
+            "sender": "",
+            "tick": 122766,
+            "observationId": 168468,
+            "fromSelf": false
+        },
+        {
+            "type": 0,
+            "text": "You dig a hole in the ground...",
+            "sender": "",
+            "tick": 122807,
+            "observationId": 168587,
+            "fromSelf": false
+        },
+        {
+            "type": 0,
+            "text": "You bury the bones.",
+            "sender": "",
+            "tick": 122808,
+            "observationId": 168588,
+            "fromSelf": false
+        },
+        {
+            "type": 0,
+            "text": "You dig a hole in the ground...",
+            "sender": "",
+            "tick": 122841,
+            "observationId": 168684,
+            "fromSelf": false
+        },
+        {
+            "type": 0,
+            "text": "You bury the bones.",
+            "sender": "",
+            "tick": 122842,
+            "observationId": 168685,
+            "fromSelf": false
+        },
+        {
+            "type": 0,
+            "text": "You dig a hole in the ground...",
+            "sender": "",
+            "tick": 122886,
+            "observationId": 168814,
+            "fromSelf": false
+        },
+        {
+            "type": 0,
+            "text": "You bury the bones.",
+            "sender": "",
+            "tick": 122887,
+            "observationId": 168815,
+            "fromSelf": false
+        },
+        {
+            "type": 0,
+            "text": "You dig a hole in the ground...",
+            "sender": "",
+            "tick": 122916,
+            "observationId": 168899,
+            "fromSelf": false
+        },
+        {
+            "type": 0,
+            "text": "You bury the bones.",
+            "sender": "",
+            "tick": 122917,
+            "observationId": 168900,
+            "fromSelf": false
+        },
+        {
+            "type": 0,
+            "text": "You dig a hole in the ground...",
+            "sender": "",
+            "tick": 122953,
+            "observationId": 169005,
+            "fromSelf": false
+        },
+        {
+            "type": 0,
+            "text": "You bury the bones.",
+            "sender": "",
+            "tick": 122954,
+            "observationId": 169006,
+            "fromSelf": false
+        },
+        {
+            "type": 0,
+            "text": "You dig a hole in the ground...",
+            "sender": "",
+            "tick": 122993,
+            "observationId": 169120,
+            "fromSelf": false
+        },
+        {
+            "type": 0,
+            "text": "You bury the bones.",
+            "sender": "",
+            "tick": 122994,
+            "observationId": 169121,
+            "fromSelf": false
+        },
+        {
+            "type": 0,
+            "text": "You dig a hole in the ground...",
+            "sender": "",
+            "tick": 123044,
+            "observationId": 169267,
+            "fromSelf": false
+        },
+        {
+            "type": 0,
+            "text": "You bury the bones.",
+            "sender": "",
+            "tick": 123045,
+            "observationId": 169268,
+            "fromSelf": false
+        },
+        {
+            "type": 0,
+            "text": "You dig a hole in the ground...",
+            "sender": "",
+            "tick": 123089,
+            "observationId": 169397,
+            "fromSelf": false
+        },
+        {
+            "type": 0,
+            "text": "You bury the bones.",
+            "sender": "",
+            "tick": 123090,
+            "observationId": 169398,
+            "fromSelf": false
+        },
+        {
+            "type": 0,
+            "text": "You dig a hole in the ground...",
+            "sender": "",
+            "tick": 123129,
+            "observationId": 169512,
+            "fromSelf": false
+        },
+        {
+            "type": 0,
+            "text": "You bury the bones.",
+            "sender": "",
+            "tick": 123130,
+            "observationId": 169513,
+            "fromSelf": false
+        },
+        {
+            "type": 0,
+            "text": "You dig a hole in the ground...",
+            "sender": "",
+            "tick": 123166,
+            "observationId": 169619,
+            "fromSelf": false
+        },
+        {
+            "type": 0,
+            "text": "You bury the bones.",
+            "sender": "",
+            "tick": 123167,
+            "observationId": 169620,
+            "fromSelf": false
+        },
+        {
+            "type": 0,
+            "text": "You dig a hole in the ground...",
+            "sender": "",
+            "tick": 123214,
+            "observationId": 169757,
+            "fromSelf": false
+        },
+        {
+            "type": 0,
+            "text": "You bury the bones.",
+            "sender": "",
+            "tick": 123215,
+            "observationId": 169758,
+            "fromSelf": false
+        },
+        {
+            "type": 0,
+            "text": "You've completed your task, return to a Slayer Master.",
+            "sender": "",
+            "tick": 123244,
+            "observationId": 169844,
+            "fromSelf": false
+        },
+        {
+            "type": 0,
+            "text": "You manage to resist some of the dragon fire!",
+            "sender": "",
+            "tick": 123357,
+            "observationId": 169987,
+            "fromSelf": false
+        },
+        {
+            "type": 0,
+            "text": "You unlock the gate.",
+            "sender": "",
+            "tick": 123374,
+            "observationId": 170012,
+            "fromSelf": false
+        },
+        {
+            "type": 0,
+            "text": "Suddenly the suit of armour comes to life!",
+            "sender": "",
+            "tick": 123507,
+            "observationId": 170210,
+            "fromSelf": false
+        },
+        {
+            "type": 0,
+            "text": "Suddenly the suit of armour comes to life!",
+            "sender": "",
+            "tick": 123526,
+            "observationId": 170230,
+            "fromSelf": false
+        },
+        {
+            "type": 0,
+            "text": "You eat the swordfish.",
+            "sender": "",
+            "tick": 123529,
+            "observationId": 170234,
+            "fromSelf": false
+        },
+        {
+            "type": 0,
+            "text": "It heals some health.",
+            "sender": "",
+            "tick": 123529,
+            "observationId": 170234,
+            "fromSelf": false
+        },
+        {
+            "type": 0,
+            "text": "You climb the low wall...",
+            "sender": "",
+            "tick": 123590,
+            "observationId": 170319,
+            "fromSelf": false
+        },
+        {
+            "type": 0,
+            "text": "The world starts to shimmer...",
+            "sender": "",
+            "tick": 123796,
+            "observationId": 170599,
+            "fromSelf": false
+        },
+        {
+            "type": 0,
+            "text": "The trapdoor opens...",
+            "sender": "",
+            "tick": 124177,
+            "observationId": 171118,
+            "fromSelf": false
+        },
+        {
+            "type": 0,
+            "text": "You climb down through the trapdoor...",
+            "sender": "",
+            "tick": 124179,
+            "observationId": 171121,
+            "fromSelf": false
+        },
+        {
+            "type": 0,
+            "text": "You pass through the holy barrier.",
+            "sender": "",
+            "tick": 124288,
+            "observationId": 171274,
+            "fromSelf": false
+        },
+        {
+            "type": 0,
+            "text": "Congratulations, you just advanced a slayer level.",
+            "sender": "",
+            "tick": 124505,
+            "observationId": 171601,
+            "fromSelf": false
+        },
+        {
+            "type": 0,
+            "text": "You eat the swordfish.",
+            "sender": "",
+            "tick": 124717,
+            "observationId": 172228,
+            "fromSelf": false
+        },
+        {
+            "type": 0,
+            "text": "It heals some health.",
+            "sender": "",
+            "tick": 124717,
+            "observationId": 172228,
+            "fromSelf": false
+        },
+        {
+            "type": 0,
+            "text": "You eat the swordfish.",
+            "sender": "",
+            "tick": 124792,
+            "observationId": 172451,
+            "fromSelf": false
+        },
+        {
+            "type": 0,
+            "text": "It heals some health.",
+            "sender": "",
+            "tick": 124792,
+            "observationId": 172451,
+            "fromSelf": false
+        },
+        {
+            "type": 0,
+            "text": "You eat the swordfish.",
+            "sender": "",
+            "tick": 124816,
+            "observationId": 172515,
+            "fromSelf": false
+        },
+        {
+            "type": 0,
+            "text": "It heals some health.",
+            "sender": "",
+            "tick": 124816,
+            "observationId": 172515,
+            "fromSelf": false
+        }
+    ],
+    "recentDialogs": [
+        {
+            "text": ["Congratulations, you just advanced a slayer level.", "Your slayer level is now 69."],
+            "tick": 124506,
+            "interfaceId": 12122,
+            "observationId": 171603
+        },
+        {
+            "text": ["Conductor5", "Okay, I will keep it equipped whenever I fight", "werewolves."],
+            "tick": 124273,
+            "interfaceId": 973,
+            "observationId": 171255
+        },
+        {
+            "text": [
+                "Drezel",
+                "Ah, Conductor5. For all the assistance you have given",
+                "both myself and Misthalin in your actions, I cannot let",
+                "you pass without warning you."
+            ],
+            "tick": 124266,
+            "interfaceId": 4893,
+            "observationId": 171242
+        },
+        {
+            "text": ["Conductor5", "So can I pass through that barrier now?"],
+            "tick": 124264,
+            "interfaceId": 968,
+            "observationId": 171239
+        },
+        {
+            "text": [
+                "Drezel",
+                "Yes, now the Salve is restored you may, but speak to",
+                "me first, as I have advice for you before you pass",
+                "through."
+            ],
+            "tick": 124236,
+            "interfaceId": 4893,
+            "observationId": 171208
+        },
+        {
+            "text": ["Conductor5", "Can't I go through here?"],
+            "tick": 124234,
+            "interfaceId": 968,
+            "observationId": 171205
+        },
+        { "text": ["Drezel", "STOP!"], "tick": 124232, "interfaceId": 4882, "observationId": 171202 },
+        {
+            "text": ["Chaeldar", "Good luck! Don't forget to come back when you need a", "new assignment."],
+            "tick": 123844,
+            "interfaceId": 4887,
+            "observationId": 170666
+        },
+        { "text": ["Conductor5", "Okay, great!"], "tick": 123842, "interfaceId": 968, "observationId": 170663 },
+        {
+            "text": ["Got any tips for me?", "Okay, great!"],
+            "tick": 123840,
+            "interfaceId": 2459,
+            "observationId": 170660
+        },
+        {
+            "text": ["Chaeldar", "Excellent, you're doing great. Your new task is to kill", "77 Infernal Mages."],
+            "tick": 123838,
+            "interfaceId": 4887,
+            "observationId": 170657
+        },
+        {
+            "text": ["Conductor5", "I need another assignment."],
+            "tick": 123836,
+            "interfaceId": 968,
+            "observationId": 170654
+        },
+        {
+            "text": ["I need another assignment.", "Do you have anything for trade?", "Er...nothing..."],
+            "tick": 123834,
+            "interfaceId": 2469,
+            "observationId": 170651
+        },
+        {
+            "text": ["Chaeldar", "'Ello, and what are you after then?"],
+            "tick": 123832,
+            "interfaceId": 4882,
+            "observationId": 170648
+        },
+        {
+            "text": ["Congratulations, you just advanced a slayer level.", "Your slayer level is now 65."],
+            "tick": 120690,
+            "interfaceId": 12122,
+            "observationId": 162497
+        },
+        {
+            "text": ["Velrak reaches somewhere mysterious and passes you a key."],
+            "tick": 120446,
+            "interfaceId": 356,
+            "observationId": 162101
+        },
+        { "text": ["Conductor5", "Yes please!"], "tick": 120443, "interfaceId": 968, "observationId": 162098 },
+        {
+            "text": ["Yes please!", "No, it's too dangerous for me too."],
+            "tick": 120441,
+            "interfaceId": 2459,
+            "observationId": 162095
+        },
+        {
+            "text": [
+                "Velrak the explorer",
+                "It's rather tough for me to get that far into the",
+                "dungeon however... I just keep getting captured!",
+                "Would you like to give it a go?"
+            ],
+            "tick": 120439,
+            "interfaceId": 4893,
+            "observationId": 162092
+        },
+        {
+            "text": [
+                "Velrak the explorer",
+                "Well, this dungeon was quite good to explore",
+                "...until I got captured, anyway.",
+                "I was given a key to an inner part of this dungeon",
+                "by a mysterious cloaked stranger!"
+            ],
+            "tick": 120437,
+            "interfaceId": 4900,
+            "observationId": 162089
+        }
+    ],
+    "menuActions": [],
+    "shop": { "isOpen": false, "title": "", "shopItems": [], "playerItems": [] },
+    "bank": { "isOpen": false, "items": [], "noteMode": false },
+    "trade": {
+        "isOpen": false,
+        "screen": null,
+        "partner": null,
+        "myOffer": [],
+        "theirOffer": [],
+        "myAccepted": false,
+        "partnerAccepted": false
+    },
+    "ge": null,
+    "inGame": true,
+    "combatEvents": [
+        {
+            "tick": 124865,
+            "type": "damage_dealt",
+            "damage": 0,
+            "sourceType": "player",
+            "sourceIndex": -1,
+            "targetType": "npc",
+            "targetIndex": 6430,
+            "observationId": 172624
+        },
+        {
+            "tick": 124871,
+            "type": "damage_dealt",
+            "damage": 14,
+            "sourceType": "player",
+            "sourceIndex": -1,
+            "targetType": "npc",
+            "targetIndex": 6430,
+            "observationId": 172640
+        },
+        {
+            "tick": 124875,
+            "type": "damage_taken",
+            "damage": 26,
+            "sourceType": "other_player",
+            "sourceIndex": -1,
+            "targetType": "npc",
+            "targetIndex": 6430,
+            "observationId": 172655
+        },
+        {
+            "tick": 124880,
+            "type": "damage_dealt",
+            "damage": 19,
+            "sourceType": "player",
+            "sourceIndex": -1,
+            "targetType": "npc",
+            "targetIndex": 6430,
+            "observationId": 172668
+        },
+        {
+            "tick": 124886,
+            "type": "damage_dealt",
+            "damage": 1,
+            "sourceType": "player",
+            "sourceIndex": -1,
+            "targetType": "npc",
+            "targetIndex": 6430,
+            "observationId": 172685
+        },
+        {
+            "tick": 124892,
+            "type": "damage_dealt",
+            "damage": 26,
+            "sourceType": "player",
+            "sourceIndex": -1,
+            "targetType": "npc",
+            "targetIndex": 6434,
+            "observationId": 172703
+        },
+        {
+            "tick": 124898,
+            "type": "damage_dealt",
+            "damage": 17,
+            "sourceType": "player",
+            "sourceIndex": -1,
+            "targetType": "npc",
+            "targetIndex": 6434,
+            "observationId": 172721
+        },
+        {
+            "tick": 124903,
+            "type": "damage_taken",
+            "damage": 3,
+            "sourceType": "npc",
+            "sourceIndex": 6434,
+            "targetType": "player",
+            "targetIndex": -1,
+            "observationId": 172736
+        },
+        {
+            "tick": 124904,
+            "type": "damage_dealt",
+            "damage": 17,
+            "sourceType": "player",
+            "sourceIndex": -1,
+            "targetType": "npc",
+            "targetIndex": 6434,
+            "observationId": 172738
+        }
+    ],
+    "dialog": { "isOpen": false, "options": [], "isWaiting": false, "allComponents": [] },
+    "interface": { "isOpen": false, "interfaceId": -1, "options": [], "debugInfo": [] },
+    "modalOpen": false,
+    "modalInterface": -1,
+    "prayers": {
+        "activePrayers": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+        ],
+        "prayerPoints": 99,
+        "prayerLevel": 99
+    },
+    "questTab": [
+        { "name": "Troll Stronghold", "colour": 16252928 },
+        { "name": "Big Chompy Bird Hunting", "colour": 16252928 },
+        { "name": "Tai Bwo Wannai Trio", "colour": 16252928 },
+        { "name": "Throne of Miscellania", "colour": 16252928 },
+        { "name": "Black Knight's Fortress", "colour": 16252928 },
+        { "name": "Cook's Assistant", "colour": 16252928 },
+        { "name": "Demon Slayer", "colour": 16252928 },
+        { "name": "Rune Mysteries Quest", "colour": 63488 },
+        { "name": "Doric's Quest", "colour": 16252928 },
+        { "name": "The Restless Ghost", "colour": 63488 },
+        { "name": "Goblin Diplomacy", "colour": 16252928 },
+        { "name": "Ernest the Chicken", "colour": 16252928 },
+        { "name": "Imp Catcher", "colour": 63488 },
+        { "name": "Pirate's Treasure", "colour": 16252928 },
+        { "name": "Prince Ali Rescue", "colour": 16252928 },
+        { "name": "Romeo & Juliet", "colour": 16252928 },
+        { "name": "Sheep Shearer", "colour": 16252928 },
+        { "name": "Shield of Arrav", "colour": 16252928 },
+        { "name": "The Knight's Sword", "colour": 63488 },
+        { "name": "Vampire Slayer", "colour": 16252928 },
+        { "name": "Witch's Potion", "colour": 16252928 },
+        { "name": "Watch Tower", "colour": 16252928 },
+        { "name": "Waterfall Quest", "colour": 63488 },
+        { "name": "Witch's House", "colour": 16252928 },
+        { "name": "Biohazard", "colour": 16252928 },
+        { "name": "Clock Tower", "colour": 16252928 },
+        { "name": "Digsite Quest", "colour": 16252928 },
+        { "name": "Druidic Ritual", "colour": 63488 },
+        { "name": "Dwarf Cannon", "colour": 16252928 },
+        { "name": "Family Crest", "colour": 16252928 },
+        { "name": "Fight Arena", "colour": 16252928 },
+        { "name": "Fishing Contest", "colour": 16252928 },
+        { "name": "Gertrude's Cat", "colour": 16252928 },
+        { "name": "The Grand Tree", "colour": 16252928 },
+        { "name": "Hazeel Cult", "colour": 16252928 },
+        { "name": "Hero's Quest", "colour": 16252928 },
+        { "name": "Holy Grail", "colour": 63488 },
+        { "name": "Jungle Potion", "colour": 63488 },
+        { "name": "Legends Quest", "colour": 16252928 },
+        { "name": "Lost City", "colour": 63488 },
+        { "name": "Merlin's Crystal", "colour": 63488 },
+        { "name": "Monk's Friend", "colour": 16252928 },
+        { "name": "Murder Mystery", "colour": 63488 },
+        { "name": "Observatory Quest", "colour": 16252928 },
+        { "name": "Plague City", "colour": 63488 },
+        { "name": "Scorpion Catcher", "colour": 16252928 },
+        { "name": "Sea Slug Quest", "colour": 16252928 },
+        { "name": "Sheep Herder", "colour": 16252928 },
+        { "name": "Shilo Village", "colour": 16252928 },
+        { "name": "Temple of Ikov", "colour": 16252928 },
+        { "name": "The Tourist Trap", "colour": 16252928 },
+        { "name": "Tree Gnome Village", "colour": 16252928 },
+        { "name": "Tribal Totem", "colour": 16252928 },
+        { "name": "Dragon Slayer", "colour": 16252928 },
+        { "name": "Elemental Workshop", "colour": 63488 },
+        { "name": "Priest in Peril", "colour": 63488 },
+        { "name": "Nature Spirit", "colour": 16252928 },
+        { "name": "Death Plateau", "colour": 16252928 },
+        { "name": "Regicide", "colour": 16252928 },
+        { "name": "Eadgar's Ruse", "colour": 16252928 },
+        { "name": "Shades of Mortton", "colour": 16252928 },
+        { "name": "Underground Pass", "colour": 16252928 },
+        { "name": "The Fremennik Trials", "colour": 16252928 },
+        { "name": "Horror from the Deep", "colour": 16252928 },
+        { "name": "Monkey Madness", "colour": 16252928 },
+        { "name": "Haunted Mine", "colour": 16252928 },
+        { "name": "Troll Romance", "colour": 16252928 },
+        { "name": "In Search of the Myreque", "colour": 16252928 },
+        { "name": "Creature of Fenkenstrain", "colour": 16252928 }
+    ],
+    "isSkulled": false,
+    "autoRetaliateEnabled": true,
+    "specialEnergy": 100,
+    "specialActive": false,
+    "opFeedback": {
+        "mapFlagUnsetCount": 85480,
+        "lastMapFlagUnsetTick": 124904,
+        "opRejectedCount": 71750,
+        "lastOpRejectedTick": 124904
+    }
+}

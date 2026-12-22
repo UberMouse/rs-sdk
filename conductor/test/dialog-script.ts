@@ -31,7 +31,12 @@ export function dialogScript(
             return next;
         },
         react(action: BotAction, _state: BotWorldState): Effect | undefined {
-            if (action.type === 'clickDialogOption' && next > 0) return show(next++);
+            if (action.type === 'clickDialogOption' && next > 0) {
+                // A continue sent ahead is refused: these scripts answer a page at a time, so a test counts one click a
+                // page. What the server does with one is in actions/talk.test.ts.
+                if (action.reason === 'continue ahead') return undefined;
+                return show(next++);
+            }
             if (next === 0 && opens(action)) return show(next++);
             return undefined;
         },

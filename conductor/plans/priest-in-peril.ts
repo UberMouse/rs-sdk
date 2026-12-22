@@ -40,7 +40,9 @@ import {
     posX,
     posZ,
     questSteps,
+    ran,
     readJournal,
+    refit,
     rep,
     saidLine,
     saidPage,
@@ -90,7 +92,19 @@ const iron = inv('Iron key');
 const noKeys = total(gold, iron).none;
 const noWater = total(murky, blessed).none;
 const ess = inv(/^rune essence$/i);
-const late = all(started(ID), pot.none);
+/**
+ * The Pot is gone but the journal, read as the plan started, has not got to Drezel's essence: a death dropped the pack, so
+ * the Pot marks nothing. `drop-marker` later in the same run leaves it on purpose.
+ */
+const packLost = all(
+    started(ID),
+    pot.none,
+    ran('drop-marker').none,
+    written(ID, /King Roald/),
+    not(written(ID, /head downstairs to the monument|fifty rune essence/)),
+);
+const late = all(started(ID), pot.none, not(packLost));
+const noPickaxe: Cond = v => v.inv(/pickaxe$/i) === 0;
 /** One or two free slots short of the 25 an essence trip needs. */
 const twoShort: Cond = v => v.free >= 23 && v.free < 25;
 const talked61 = saidLine(/keep it equipped whenever I fight werewolves/i);
@@ -145,6 +159,19 @@ export default questSteps(ID, {
     needsUnless: begun(ID),
     steps: [
         readJournal(ID, 'roald-start'),
+        // After a death: what the route's priest-kit took, from the bank, and what the bank has not got from the shops.
+        refit(
+            undefined,
+            [
+                ['Pot', 1],
+                ['Bronze pickaxe', 1],
+                ['Coins', 300],
+                ['Swordfish', 10],
+            ],
+            [surface0, any(packLost, all(late, noPickaxe))],
+        ),
+        buy('pot-again', 'Shop keeper', { x: 3218, z: 3413 }, one('Pot'), [packLost, surface0]),
+        buy('pickaxe-again', 'Bob', { x: 3231, z: 3203 }, one('Bronze pickaxe'), [late, noPickaxe, surface0]),
         // Before the essence loop the pack must be nearly empty (3 essence a trip with a junk pack was a bug):
         // wear the Amulet of accuracy, bank the rest of the account's items; keep the pickaxe, Pot (stage marker), coins, 3 food.
         wear('wear-amulet', ['Amulet of accuracy'], [begun(ID), 'Amulet of accuracy'], {

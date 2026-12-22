@@ -38,7 +38,7 @@ import woodcutting from '../../tasks/woodcutting';
 import { act } from '../core/fixtures';
 import { withJournal } from '../journal';
 import { type PlanSimulation, simulatePlan, type SimulatePlanOptions } from '../simulate';
-import { bankReact } from '../react';
+import { bankReact, shopReact } from '../react';
 import { LUMBRIDGE, world } from '../world';
 
 const LOGS = /^Logs$/;
@@ -763,6 +763,30 @@ describe('kit', () => {
         expect(r.result.status).toBe('failed');
         expect(r.result.reason).toStartWith('plan kit: operate: kit: bank holds 0 ^Needle$, need 1 more (held 0)');
         expect(ran(r)).toEqual(['kit']);
+    });
+
+    test('a cheap tool neither held nor banked is bought, and the rest of the kit fetched', async () => {
+        // a death took the only pickaxe; Bob sells one beside the respawn
+        const w = world()
+            .skill('Woodcutting', 1, 0)
+            .player({ at: { x: 3231, z: 3204 } })
+            .loc('Bank booth', 3231, 3207, { options: ['Bank', 'Collect'] })
+            .npc('Bob', 3231, 3203, { options: ['Talk-to', 'Trade'] });
+        const shop = shopReact([{ name: 'Bronze pickaxe', count: 5, buyPrice: 1 }]);
+        const bank = bankReact(BANKED);
+        const both = (action: BotAction, state: BotWorldState) =>
+            plant(action) ??
+            (state.shop.isOpen || (action.type === 'interactNpc' && /trade/i.test(action.reason))
+                ? shop(action, state)
+                : bank(action, state));
+        const r = await sim(withKit([{ item: /pickaxe$/i, label: 'pickaxe' }, { item: 'Knife' }]), {
+            timeline: [w.build()],
+            react: both,
+        });
+        expect(r.result.reason).not.toContain('plan kit');
+        expect(ran(r)).toEqual(['kit', 'kit-coins', 'kit-shop', 'kit', 'train']);
+        // no kit item counts as gained by the plan
+        expect(r.result.inventoryDelta).toEqual({});
     });
 
     test('an optional kit entry the pack and the bank lack does not end the plan', async () => {

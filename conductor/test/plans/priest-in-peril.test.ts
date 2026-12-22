@@ -16,15 +16,17 @@ const DEAD = ['HAHAHAHA nothing buddy!', 'Yeah, maybe you should go tell the Kin
 const HELPLESS = 'You have no reason to attack a helpless dog!';
 
 const noJournal = { text: () => null, age: () => null };
-const viewOf = (w: World, last: PlanView['last'] = null) =>
+const viewOf = (w: World, last: PlanView['last'] = null, journal: unknown = noJournal, ran: string[] = []) =>
     planView(w.build(), {
         def: plan,
-        summaries: new Map(plan.phases.map(p => [p.name, { runs: 0 }])),
+        summaries: new Map(plan.phases.map(p => [p.name, { runs: ran.includes(p.name) ? 1 : 0 }])),
         last,
         bank: null,
-        journal: noJournal as never,
+        journal: journal as never,
         slayer: undefined,
     });
+/** A journal showing `text`. */
+const says = (text: string) => ({ text: () => text, age: () => 1 });
 /** The phase the runner would start: the first whose `when` holds (and whose `until` does not). */
 const picks = (v: PlanView) => plan.phases.find(p => (!p.when || p.when(v)) && !p.until?.(v))?.name ?? 'none';
 const phase = (name: string) => plan.phases.find(p => p.name === name)!;
@@ -162,5 +164,34 @@ describe('priest-in-peril begun again', () => {
         const start = { quest: 'priestperil', at: TEMPLE, held: ['Pot'] };
         expect(resumed(plan, { ...start, reads: 1 })).toBe('journal-read');
         expect(resumed(plan, { ...start, reads: 2 })).not.toBe('journal-read');
+    });
+});
+
+describe('priest-in-peril: after a death, the pack gone', () => {
+    const DOG = says(
+        'I spoke to King Roald. He told me that there was an annoying dog below the temple, and has asked me to kill it for him',
+    );
+    const ESSENCE = says('I spoke to King Roald. I need to bring Drezel fifty rune essences to undo the damage');
+    const dead = world()
+        .player({ at: { x: 3222, z: 3218 } })
+        .quests({ priestperil: 'started' });
+
+    test('before the essence: the bank, a new Pot, and the quest goes on where it was', () => {
+        expect(picks(viewOf(dead, null, DOG))).toBe('refit');
+        const coins = dead.inv('Coins', 300);
+        expect(picks(viewOf(coins, null, DOG, ['refit']))).toBe('pot-again');
+        expect(picks(viewOf(coins.inv('Pot'), null, DOG, ['refit']))).toBe('dog');
+    });
+
+    test('in the essence era: a pickaxe, from the bank or from Bob, and the mine', () => {
+        expect(picks(viewOf(dead, null, ESSENCE))).toBe('refit');
+        const coins = dead.inv('Coins', 300);
+        expect(picks(viewOf(coins, null, ESSENCE, ['refit']))).toBe('pickaxe-again');
+        expect(picks(viewOf(coins.inv('Bronze pickaxe'), null, ESSENCE))).toBe('enter-mine');
+    });
+
+    test('the Pot dropped by the plan itself after an early journal is no death', () => {
+        const w = dead.player({ at: { x: 3440, z: 9895 } });
+        expect(picks(viewOf(w, null, DOG, ['drop-marker']))).toBe('leave-dungeon');
     });
 });

@@ -31,6 +31,7 @@
 // First, so a fast stack's clock is set before anything reads the time.
 // oxlint-disable-next-line import/no-unassigned-import -- run for its effect
 import './local/clock/run';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BotSDK } from '../sdk/index';
 import type { BotWorldState } from '../sdk/types';
@@ -73,6 +74,7 @@ import {
     openLiveRun,
     parseRunArgs,
     type Printable,
+    reloadFile,
     type ResultBase,
     ResultLine,
     runsDir,
@@ -758,6 +760,9 @@ function routeSignal(sdk: BotSDK, signal: 'SIGTERM' | 'SIGHUP', finish: () => vo
 /** The bank as the last process left it, where it still holds (lib/bank-record.ts). */
 let keptBank: ReadonlyMap<string, number> | null = null;
 
+/** Ticks after a death before the next leg of a `--go-on` route starts. */
+const RESPAWN_SETTLE_TICKS = 20;
+
 /** The RESULT was printed before the run's screenshots settled. */
 let printedEarly = false;
 
@@ -873,6 +878,28 @@ async function runJob(sdk: BotSDK): Promise<void> {
     }
 }
 
+/** A reload asked for by hand (a fix in task or library code): the file is there, and is taken away. */
+function reloadAsked(bot: string): string | null {
+    const file = reloadFile(bot);
+    if (!existsSync(file)) return null;
+    rmSync(file, { force: true });
+    return `asked for by ${file}`;
+}
+
+/** A plan of `specs` whose file is no longer what this process loaded, as the reason for a new one to take over. */
+function changedPlan(specs: LegSpec[], plans: RouteRun['plans']): string | null {
+    for (const spec of specs) {
+        const loaded = plans.get(spec);
+        if (!loaded) continue;
+        try {
+            if (readFileSync(loaded.path, 'utf8') !== loaded.source) return `${spec.name}: ${loaded.path} has changed`;
+        } catch {
+            // being written: asked again after the next leg
+        }
+    }
+    return null;
+}
+
 /**
  * Never settles: a leg cut short by a signal hands nothing back to the route, whose RESULT is the signal path's. A
  * function declaration: runScript's job calls it before this line is reached.
@@ -895,7 +922,9 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
     const failures = routeFailureLedger(routeFailuresPath(botName), r.def.name);
     const fingerprintOf = (spec: LegSpec) => legFingerprint(spec, r.plans.get(spec)?.source);
     // a leg refused repeat-failure is refused before the bank open too: nothing runs (the route's end still sees to the bot)
-    if (!args.retry) {
+    // a reload asked for before this process loaded the code is answered by its start
+    if (args.goOn) rmSync(reloadFile(botName), { force: true });
+    if (!args.retry && !args.goOn) {
         const block = repeatFailureBlock(r.def, routeView(first, null), {
             ...(args.from !== undefined && { from: args.from }),
             records: failures.records,
@@ -938,7 +967,12 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
     };
     // what each leg's log names its route by: stats.ts counts the legs of one runId as one route run
     const routeRunId = `${fileStamp()}-route-${r.def.name}`;
+    /** `--go-on` plays on after a death: the last leg run's. */
+    let died = false;
     const legRun = async (lr: LegRun): Promise<LegResult> => {
+        // Right after a respawn the death message is still of this tick and the combat flag still up: a run started then
+        // ends `died` at once, a second death that never was. An unreadable state is the run's to report.
+        if (died) await sdk.waitForTicks(RESPAWN_SETTLE_TICKS).catch(() => {});
         // a shadow's finding is trusted only when its client kept up (lib/shadow.ts trusted)
         const lag = args.shadow ? sampleStateAge(sdk, () => rate.get()?.tickMs) : null;
         let stateAgeP95: number | undefined;
@@ -948,6 +982,7 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
         } finally {
             stateAgeP95 = lag?.stop();
         }
+        died = !!args.goOn && (result.code === 'died' || result.epilogue?.ended === 'died');
         return stateAgeP95 === undefined ? result : { ...result, stateAgeP95 };
     };
     const runLegPlan = async (lr: LegRun): Promise<PlanResult> => {
@@ -1045,6 +1080,13 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
             fingerprintOf,
             ...(args.retry && { retry: true }),
             ...(args.shadow && { shadow: true }),
+            ...(args.goOn && {
+                goOn: {
+                    source: spec => r.plans.get(spec)?.source,
+                    onPutOff: leg => print(`PUT-OFF ${JSON.stringify(leg)}`),
+                    reload: specs => reloadAsked(botName) ?? changedPlan(specs, r.plans),
+                },
+            }),
             // the account's save at each leg boundary, for the shadow and a runner to restart the leg from
             saveBefore: async (leg, index) => {
                 const later = r.def.legs.slice(index + 1).map(l => l.name);

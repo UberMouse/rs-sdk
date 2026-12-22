@@ -16,20 +16,20 @@ pessimistic for a quiet machine.
 
 XP/tick, attempts and load (mean 1-minute load average) are per run; the gap is ticks between XP drops.
 
-| method | tick ms | runs | XP/tick | median gap | mean gap | attempts (or kills) per 100 ticks | load |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| knights | 50 | 1 | 387 | 3 | 5.26 | 20.0 | 36 |
-| knights | 100 | 2 | 720, 636 | 2, 2 | 2.91, 3.26 | 36.0, 32.3 | 10, 25 |
-| knights | 200 | 2 | 525, 605 | 2, 2 | 3.97, 3.44 | 27.1, 30.5 | 13, 43 |
-| knights | 400 | 3 | 629, 614, 607 | 2, 2, 2 | 3.33, 3.41, 3.36 | 31.5, 30.9, 30.9 | 13, 16, 28 |
-| cooking | 50 | 1 | 392 | 5 | 6.88 | 13.1 | 39 |
-| cooking | 100 | 2 | 560, 548 | 4, 4 | 5.16, 5.28 | 18.7, 18.3 | 10, 22 |
-| cooking | 200 | 2 | 559, 560 | 4, 4 | 5.17, 5.19 | 18.6, 18.7 | 17, 40 |
-| cooking | 400 | 2 | 560, 560 | 4, 4 | 5.26, 5.16 | 18.7, 18.7 | 21, 23 |
-| fights | 50 | 1 | 22.2 | 7 | 11.7 | 7.4 | 32 |
-| fights | 100 | 2 | 24.1, 27.1 | 6, 7 | 11.1, 10.0 | 8.0, 9.0 | 27, 23 |
-| fights | 200 | 2 | 25.4, 26.8 | 7, 6 | 10.9, 10.3 | 8.5, 8.9 | 32, 23 |
-| fights | 400 | 2 | 28.0, 27.8 | 7, 6 | 9.4, 9.3 | 9.3, 9.3 | 26, 20 |
+| method  | tick ms | runs | XP/tick       | median gap | mean gap         | attempts (or kills) per 100 ticks | load       |
+| ------- | ------- | ---- | ------------- | ---------- | ---------------- | --------------------------------- | ---------- |
+| knights | 50      | 1    | 387           | 3          | 5.26             | 20.0                              | 36         |
+| knights | 100     | 2    | 720, 636      | 2, 2       | 2.91, 3.26       | 36.0, 32.3                        | 10, 25     |
+| knights | 200     | 2    | 525, 605      | 2, 2       | 3.97, 3.44       | 27.1, 30.5                        | 13, 43     |
+| knights | 400     | 3    | 629, 614, 607 | 2, 2, 2    | 3.33, 3.41, 3.36 | 31.5, 30.9, 30.9                  | 13, 16, 28 |
+| cooking | 50      | 1    | 392           | 5          | 6.88             | 13.1                              | 39         |
+| cooking | 100     | 2    | 560, 548      | 4, 4       | 5.16, 5.28       | 18.7, 18.3                        | 10, 22     |
+| cooking | 200     | 2    | 559, 560      | 4, 4       | 5.17, 5.19       | 18.6, 18.7                        | 17, 40     |
+| cooking | 400     | 2    | 560, 560      | 4, 4       | 5.26, 5.16       | 18.7, 18.7                        | 21, 23     |
+| fights  | 50      | 1    | 22.2          | 7          | 11.7             | 7.4                               | 32         |
+| fights  | 100     | 2    | 24.1, 27.1    | 6, 7       | 11.1, 10.0       | 8.0, 9.0                          | 27, 23     |
+| fights  | 200     | 2    | 25.4, 26.8    | 7, 6       | 10.9, 10.3       | 8.5, 8.9                          | 32, 23     |
+| fights  | 400     | 2    | 28.0, 27.8    | 7, 6       | 9.4, 9.3         | 9.3, 9.3                          | 26, 20     |
 
 - **Cooking** is deterministic here: 280 fish a run at 100-400 ms (one 100 ms run got 274, from late sends), 196 at 50.
 - **Knights**: a cycle with no stun and no walk is exactly 2 ticks at 100, 200 and 400 ms and 3 at 50 ms. The
@@ -55,9 +55,9 @@ Line numbers are at 9aa404445.
    does the same, `client/Client.ts:9097`). The later frame for the same tick does not wake a waiting op
    (`conductor/core/drivers/live.ts`, `onState`). Game messages are not late. In every drop of the pickpocket and
    cooking runs, the XP showed exactly one tick after the success message.
-   - Cooking's 4 ticks are 1 for the send, 2 for the server's `p_delay(1)` and 1 of this lag. The floor is 3.
-   - `conductor/actions/cook.ts` waits on the inventory count; `pickpocket.ts` waits on the message (1ddb5a93b)
-     and so gets 2.
+    - Cooking's 4 ticks are 1 for the send, 2 for the server's `p_delay(1)` and 1 of this lag. The floor is 3.
+    - `conductor/actions/cook.ts` waits on the inventory count; `pickpocket.ts` waits on the message (1ddb5a93b)
+      and so gets 2.
 2. **The send misses the next server cycle** when polling and processing take longer than the tick. The lite client
    reads and flushes its socket every 20 ms (`lite/session.ts:25`, `:212`) and runs queued actions every 20 ms
    (`lite/runner.ts:29`, `:84`): up to 60 ms of fixed delay. At 50 ms every pickpocket took 3 ticks or more and
@@ -67,13 +67,13 @@ Line numbers are at 9aa404445.
 
 ### Waits that do not scale with the tick
 
-| where | what |
-| --- | --- |
+| where                                                            | what                                                                                                                                                                                                                   |
+| ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `server/webclient/src/lite/protocol/entities.ts:278,348,500,530` | combat flag held 400 client cycles of 20 ms (8 s: 20 ticks at 400 ms, 160 at 50). `conductor/lib/combat-flag.ts` (23ec74472) ends it 32 ticks after the last hit when there is no target, still 12 more than at 400 ms |
-| `server/webclient/src/client/Client.ts:10642,10731,10899` | the same in the browser client, 300 cycles (6 s) |
-| `server/webclient/src/bot/StateCollector.ts:110` | a faced target is kept 500 cycles (10 s); `combat-flag.ts` leaves a flag with a target alone |
-| `lite/session.ts:25`, `lite/runner.ts:29` | the 20 ms polls |
-| `lite/LiteClient.ts` `ageEntityAnim` | animations age per 20 ms cycle times `ceil(420 / tick ms)`, so `animId` lasts a different number of ticks at each length; `conductor/actions/use.ts:55` and `interaction.ts:103` read it |
+| `server/webclient/src/client/Client.ts:10642,10731,10899`        | the same in the browser client, 300 cycles (6 s)                                                                                                                                                                       |
+| `server/webclient/src/bot/StateCollector.ts:110`                 | a faced target is kept 500 cycles (10 s); `combat-flag.ts` leaves a flag with a target alone                                                                                                                           |
+| `lite/session.ts:25`, `lite/runner.ts:29`                        | the 20 ms polls                                                                                                                                                                                                        |
+| `lite/LiteClient.ts` `ageEntityAnim`                             | animations age per 20 ms cycle times `ceil(420 / tick ms)`, so `animId` lasts a different number of ticks at each length; `conductor/actions/use.ts:55` and `interaction.ts:103` read it                               |
 
 `conductor/lib/util.ts` `TICK_MS = 400` only converts millisecond constants into tick budgets, which then scale.
 The count-dialog poll (`bot/ActionExecutor.ts:515`) and the stall, screenshot and watchdog timers are caps, not
@@ -85,11 +85,11 @@ A remote server can cost a whole tick on every click, and the gateway's place de
 `rs-sdk.maxbittker.com` averaged 215 ms (5 packets). A TCP relay added 107 ms each way on instance 3 at 400 ms,
 one run per cell:
 
-| delayed path | knights XP/tick, clean cycle | cooking XP/tick, median gap |
-| --- | --- | --- |
-| none (the 400 ms rows above) | 607-629, 2 ticks | 560, 4 |
-| lite client to game server only (gateway local) | 574, 2 ticks | 546, 4 |
-| that and both gateway legs (the default against a remote server) | 414, 3 ticks | 422, 5 |
+| delayed path                                                     | knights XP/tick, clean cycle | cooking XP/tick, median gap |
+| ---------------------------------------------------------------- | ---------------------------- | --------------------------- |
+| none (the 400 ms rows above)                                     | 607-629, 2 ticks             | 560, 4                      |
+| lite client to game server only (gateway local)                  | 574, 2 ticks                 | 546, 4                      |
+| that and both gateway legs (the default against a remote server) | 414, 3 ticks                 | 422, 5                      |
 
 - With the default config the lite client and the SDK both use the remote server's gateway (`sdk/index.ts:85-90`,
   `deriveGatewayUrl`), so a state goes server, client, gateway, SDK and the action comes back the same way: three
@@ -101,12 +101,12 @@ one run per cell:
 
 ## Knights: where the ticks go
 
-| run | clean 2-tick cycles | stunned | walking | eating | other |
-| --- | --- | --- | --- | --- | --- |
-| 50 ms | 37% | 15% | 26% | 0% | 21% (the late tick) |
-| 100 ms | 61%, 55% | 20%, 22% | 16%, 20% | 0% | 3%, 3% |
-| 200 ms | 41%, 46% | 23%, 18% | 28%, 31% | 0% | 7%, 5% |
-| 400 ms | 48%, 44%, 51% | 17%, 19%, 24% | 31%, 34%, 21% | 0% | 4%, 3%, 3% |
+| run    | clean 2-tick cycles | stunned       | walking       | eating | other               |
+| ------ | ------------------- | ------------- | ------------- | ------ | ------------------- |
+| 50 ms  | 37%                 | 15%           | 26%           | 0%     | 21% (the late tick) |
+| 100 ms | 61%, 55%            | 20%, 22%      | 16%, 20%      | 0%     | 3%, 3%              |
+| 200 ms | 41%, 46%            | 23%, 18%      | 28%, 31%      | 0%     | 7%, 5%              |
+| 400 ms | 48%, 44%, 51%       | 17%, 19%, 24% | 31%, 34%, 21% | 0%     | 4%, 3%, 3%          |
 
 Walking is mostly the same knight wandering a step or more (more than half of the walking ticks). A knight leaving
 our radius-14 area, so that the task switches, is 62-112 ticks a run (4-7%); switching from a knight that was still

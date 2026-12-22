@@ -1,0 +1,263 @@
+import { describe, expect, test } from 'bun:test';
+import {
+    BACKOFF_MS,
+    END_WAIT_MS,
+    type BotStatus,
+    IDLE_RETRY_MS,
+    PUT_OFF_TRIES,
+    routeOutput,
+    type RunEnd,
+    supervise,
+} from '../../lib/supervise';
+
+const end = (kind: string | null, legsDone = 0, reason = 'why'): RunEnd => ({
+    code: kind === 'complete' ? 0 : 1,
+    result: kind === null ? null : { status: 'x', stop: { kind, leg: 'leg', reason } },
+    legsDone,
+});
+const FINE: BotStatus = { inGame: true, stateAge: 100, controllers: 0 };
+
+interface Script {
+    /** Each route's length in ms and its end; Infinity runs until told to stop. */
+    runs: { ms: number; end: RunEnd }[];
+    /** The gateway's word at a time. */
+    status?(now: number, w: World): BotStatus | null;
+    client?(now: number, w: World): 'running' | 'gone' | 'none';
+    /** Throws while the client cannot start. */
+    startClient?(now: number): void;
+    codeChanged?(at: number, now: number): boolean;
+    stopAt?: number;
+}
+interface World {
+    clients: number;
+    lastClientAt: number;
+}
+
+/** The supervisor on a clock that only its own sleeps move. */
+async function run(s: Script) {
+    let now = 0;
+    const w: World = { clients: 0, lastClientAt: -1 };
+    const starts: number[] = [];
+    const clients: number[] = [];
+    const pings: string[] = [];
+    let live: { until: number; finish(e: RunEnd): void; end: RunEnd } | null = null;
+    const settle = async () => {
+        if (live && now >= live.until) {
+            live.finish(live.end);
+            live = null;
+        }
+        for (let i = 0; i < 5; i++) await Promise.resolve();
+    };
+    const how = await supervise(
+        {
+            now: () => now,
+            sleep: async ms => {
+                now += ms;
+                if (now > 24 * 3_600_000) throw new Error('the supervisor never ended');
+                await settle();
+            },
+            status: async () => (s.status ? s.status(now, w) : FINE),
+            client: () => s.client?.(now, w) ?? 'running',
+            startClient: async () => {
+                s.startClient?.(now);
+                clients.push(now);
+                w.clients++;
+                w.lastClientAt = now;
+            },
+            startRun: () => {
+                const next = s.runs[starts.length];
+                if (!next) throw new Error('more starts than the script has');
+                starts.push(now);
+                let finish!: (e: RunEnd) => void;
+                const done = new Promise<RunEnd>(r => (finish = r));
+                live = { until: now + next.ms, finish, end: next.end };
+                return {
+                    done,
+                    stop: () => {
+                        if (live) live.finish(end('killed'));
+                        live = null;
+                    },
+                };
+            },
+            codeChanged: at => s.codeChanged?.(at, now) ?? false,
+            ping: l => void pings.push(l),
+            log: () => {},
+            stopped: () => s.stopAt !== undefined && now >= s.stopAt,
+        },
+        { hangMs: 20_000 },
+    );
+    return { how, starts, clients, pings, now };
+}
+
+const MIN = 60_000;
+
+describe('supervise', () => {
+    test('a complete route ends it, as does its own --until', async () => {
+        expect(await run({ runs: [{ ms: 5000, end: end('complete') }] })).toMatchObject({
+            how: 'complete',
+            clients: [],
+        });
+        expect((await run({ runs: [{ ms: 5000, end: end('cap') }] })).how).toBe('until');
+    });
+
+    test('a route killed after a leg is started again at once', async () => {
+        const r = await run({
+            runs: [
+                { ms: MIN, end: end(null, 1) },
+                { ms: 1000, end: end('complete') },
+            ],
+        });
+        expect(r.starts).toEqual([0, MIN]);
+        expect(r.pings[0]).toContain('without a RESULT');
+    });
+
+    test('one that gets nowhere waits longer each time, and a leg done starts the count again', async () => {
+        const futile = { ms: 1000, end: end('failed') };
+        const r = await run({
+            runs: [
+                futile,
+                futile,
+                futile,
+                { ms: 1000, end: end('failed', 1) },
+                futile,
+                { ms: 0, end: end('complete') },
+            ],
+        });
+        const waits = r.starts.slice(1).map((t, i) => t - r.starts[i]! - 1000);
+        expect(waits).toEqual([BACKOFF_MS[1], BACKOFF_MS[2], BACKOFF_MS[3], 0, BACKOFF_MS[1]]);
+    });
+
+    test('a client that dies stops the route, and both are started at once', async () => {
+        const dies = 30_000;
+        const r = await run({
+            runs: [
+                { ms: Infinity, end: end(null) },
+                { ms: 1000, end: end('complete') },
+            ],
+            client: (now, w) => (now >= dies && w.clients === 0 ? 'gone' : 'running'),
+            status: (now, w) => (now >= dies && w.clients === 0 ? { ...FINE, inGame: false } : FINE),
+        });
+        expect(r.how).toBe('complete');
+        expect(r.clients).toEqual([dies + END_WAIT_MS]);
+        expect(r.starts).toEqual([0, dies + END_WAIT_MS]);
+        expect(r.pings[0]).toContain('the client has exited: starting both again');
+    });
+
+    test('a client with no state for hangMs is replaced; a gateway that does not answer is no reason', async () => {
+        const hangs = await run({
+            runs: [
+                { ms: Infinity, end: end(null) },
+                { ms: 0, end: end('complete') },
+            ],
+            status: (now, w) => ({ ...FINE, stateAge: w.clients ? 0 : now }),
+        });
+        expect(hangs.clients).toEqual([21_000 + END_WAIT_MS]);
+        const silent = await run({ runs: [{ ms: MIN, end: end('complete') }], status: () => null });
+        expect(silent.clients).toEqual([]);
+    });
+
+    test('a client that does not connect is tried again, said once in ten', async () => {
+        const back = 5 * MIN;
+        const r = await run({
+            runs: [{ ms: 0, end: end('complete') }],
+            status: (_, w) => ({ ...FINE, inGame: w.clients > 0 }),
+            startClient: now => {
+                if (now < back) throw new Error('refused');
+            },
+        });
+        expect(r.how).toBe('complete');
+        expect(r.clients[0]! - back).toBeLessThanOrEqual(BACKOFF_MS.at(-1)!);
+        expect(r.pings.filter(p => p.includes('does not start'))).toHaveLength(1);
+    });
+
+    test('another controller is waited for, never pushed off', async () => {
+        const leaves = 3 * MIN;
+        const r = await run({
+            runs: [{ ms: 0, end: end('complete') }],
+            status: now => ({ ...FINE, controllers: now < leaves ? 1 : 0 }),
+        });
+        expect(r.starts).toEqual([leaves]);
+        expect(r.pings.filter(p => p.includes('another controller'))).toHaveLength(1);
+    });
+
+    test("someone else's client is used, and waited for when it hangs", async () => {
+        const used = await run({ runs: [{ ms: 0, end: end('complete') }], client: () => 'none' });
+        expect(used.clients).toEqual([]);
+        const r = await run({
+            runs: [{ ms: 0, end: end('complete') }],
+            client: () => 'none',
+            status: now => (now < MIN ? { ...FINE, stateAge: 50_000 } : FINE),
+        });
+        expect(r.clients).toEqual([]);
+        expect(r.starts).toEqual([MIN]);
+        // ours has exited and another has the bot
+        const taken = await run({ runs: [{ ms: 0, end: end('complete') }], client: () => 'gone' });
+        expect(taken.clients).toEqual([]);
+    });
+
+    test('a reload starts it at once; nothing left to play waits for changed code, or IDLE_RETRY_MS', async () => {
+        const done = { ms: 0, end: end('complete') };
+        const reload = await run({ runs: [{ ms: 1000, end: end('reload') }, done] });
+        expect(reload.starts).toEqual([0, 1000]);
+        const stops = Array.from({ length: PUT_OFF_TRIES }, () => ({ ms: 1000, end: end('put-off') }));
+        const fixed = await run({ runs: [...stops, done], codeChanged: (_, now) => now >= 5 * MIN });
+        expect(fixed.starts.at(-1)).toBe(5 * MIN);
+        const idle = await run({ runs: [...stops, done] });
+        expect(idle.starts.at(-1)! - idle.starts.at(-2)!).toBe(1000 + IDLE_RETRY_MS);
+        // one that did a leg is run again at once
+        const played = await run({ runs: [{ ms: 1000, end: end('put-off', 1) }, done] });
+        expect(played.starts).toEqual([0, 1000]);
+    });
+
+    test('two deaths, over two processes, wait for code changed after the second', async () => {
+        const died: RunEnd = {
+            ...end('put-off'),
+            result: { status: 'failed', deaths: 1, stop: { kind: 'put-off', leg: 'leg', reason: 'x' } },
+        };
+        const asked: number[] = [];
+        const r = await run({
+            runs: [
+                { ms: 1_000, end: died },
+                { ms: 1_000, end: died },
+                { ms: 0, end: end('complete') },
+            ],
+            codeChanged: (at, now) => {
+                asked.push(at);
+                return now >= 3_600_000;
+            },
+        });
+        expect(r.starts[2]).toBe(3_600_000);
+        // a change made while the second run ran says nothing
+        expect(asked.at(-1)).toBeGreaterThan(r.starts[1]!);
+    });
+
+    test('a route that ends by itself as its client leaves keeps its RESULT', async () => {
+        const r = await run({
+            runs: [{ ms: 31_000, end: end('complete') }],
+            status: now => (now >= 30_000 ? { ...FINE, inGame: false } : FINE),
+        });
+        expect(r.how).toBe('complete');
+        expect(r.clients).toEqual([]);
+    });
+
+    test('told to stop, it stops the route and starts nothing', async () => {
+        const r = await run({ runs: [{ ms: Infinity, end: end(null) }], stopAt: 10_000 });
+        expect(r).toMatchObject({ how: 'stopped', starts: [0], clients: [] });
+    });
+});
+
+test('routeOutput reads the RESULT, counts the legs done and says what is put off', () => {
+    const pings: string[] = [];
+    const out = routeOutput(l => void pings.push(l));
+    for (const l of [
+        'LEG {"leg":"a","status":"done"}',
+        'LEG {"leg":"b","status":"failed"}',
+        'PUT-OFF {"leg":"b","kind":"failed","reason":"no axe","tries":2}',
+        'LEG {broken',
+        'RESULT {"task":"route:r","status":"failed","stop":{"kind":"put-off","leg":"b","reason":"x"}}',
+    ])
+        out.line(l);
+    expect(out.legsDone()).toBe(1);
+    expect(out.result()?.stop.kind).toBe('put-off');
+    expect(pings).toEqual(['put off b (try 2): failed: no axe']);
+});

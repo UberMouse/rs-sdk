@@ -8,13 +8,13 @@ conductor4 and its worker w5 on 2026-12-21, engine at 200 ms ticks (so wall seco
 
 Baseline: the plan as at `1bb134e86`, 815 s of wall time from the Taverley ghost task (a copy of conductor4):
 
-| Part | Wall time | Share |
-|---|---|---|
-| Fights (ghosts 36 kills, cave crawlers 45 kills) | 496 s | 61 % |
-| Walks to Chaeldar (`slayer-assign`: Taverley to Zanaris 77 s, Fremennik dungeon to Zanaris 159 s) | 236 s | 29 % |
-| Turael reroll of a task with no spot (Greater Demons) | 62 s | 8 % |
-| Zanaris exit, staff, regear | 15 s | 2 % |
-| Restocks | 0 s | 0 % |
+| Part                                                                                              | Wall time | Share |
+| ------------------------------------------------------------------------------------------------- | --------- | ----- |
+| Fights (ghosts 36 kills, cave crawlers 45 kills)                                                  | 496 s     | 61 %  |
+| Walks to Chaeldar (`slayer-assign`: Taverley to Zanaris 77 s, Fremennik dungeon to Zanaris 159 s) | 236 s     | 29 %  |
+| Turael reroll of a task with no spot (Greater Demons)                                             | 62 s      | 8 %   |
+| Zanaris exit, staff, regear                                                                       | 15 s      | 2 %   |
+| Restocks                                                                                          | 0 s       | 0 %   |
 
 Slayer XP while fighting is 134k/h (ghosts) and 138k/h (cave crawlers), flicked. The run **failed** at 815 s: cave crawlers poison, the
 combat flag stays on, and `leave-zanaris` (a walk, refused in combat) ended the plan after three tries. Over the whole run it made
@@ -109,15 +109,15 @@ which params, and the spot tables against the content).
 
 ## 5. A/B (w5, same save: conductor4's Taverley ghost task, Slayer 71, 30 game-minutes)
 
-| | old plan | new plan |
-|---|---|---|
-| ended | failed at 27 min (combat flag at Chaeldar) | done, 30 min |
-| Slayer XP | 18,775 | 71,860 (ghosts, crawling hands, basilisks, pyrefiends begun) |
-| Slayer XP/h | 41.5k | 143.7k |
-| kills | 81 | 176 |
-| restock trips | 0 | 0 (the Mirror shield, 5,000 coins, was bought once) |
-| food | 15 swordfish | none net (the flick) |
-| deaths | none | none |
+|               | old plan                                   | new plan                                                     |
+| ------------- | ------------------------------------------ | ------------------------------------------------------------ |
+| ended         | failed at 27 min (combat flag at Chaeldar) | done, 30 min                                                 |
+| Slayer XP     | 18,775                                     | 71,860 (ghosts, crawling hands, basilisks, pyrefiends begun) |
+| Slayer XP/h   | 41.5k                                      | 143.7k                                                       |
+| kills         | 81                                         | 176                                                          |
+| restock trips | 0                                          | 0 (the Mirror shield, 5,000 coins, was bought once)          |
+| food          | 15 swordfish                               | none net (the flick)                                         |
+| deaths        | none                                       | none                                                         |
 
 The new plan's time went to: fights 20.5 min (68 %), Chaeldar round trips 7 min (basilisk to Zanaris 3 min), the rest to walks.
 The old figure is a failed run; the gain is mostly that the new plan keeps going.

@@ -12,6 +12,7 @@
 // Failure `reason` strings match Client.ts's ClientActionFailureReason exactly,
 // because BotActions in the SDK branches on them.
 
+import { DIALOG_HISTORY_MAX, recordDialogPage as recordPage } from '#/bot/dialog-transcript.js';
 import IfType, { ButtonType, ComponentType } from '#/config/IfType.js';
 import LocType from '#/config/LocType.js';
 import ObjType from '#/config/ObjType.js';
@@ -1123,20 +1124,32 @@ const levelExperienceTable: number[] = (() => {
 
 // ============================================================== dialog log
 
-export function captureDialogToHistory(c: LiteClient): void {
-    if (c.chatModalId === -1 || c.chatModalId === c.lastCapturedDialogId) {
+/** Records a page the server passed without opening it (dialog-transcript.ts). */
+export function recordDialogPage(c: LiteClient, lines: string[] | null): void {
+    recordPage(c.dialogHistory, lines, c.cycle.value);
+}
+
+/**
+ * Records the chat page showing. `opened`: the server has just opened it (IF_OPENCHAT), so it is a page of its own
+ * whatever the last one said; otherwise it is recorded only when it differs from the last one recorded.
+ */
+export function captureDialogToHistory(c: LiteClient, opened = false): void {
+    if (c.chatModalId === -1) {
         return;
     }
     const texts = getDialogText(c);
     if (texts.length === 0) {
         return;
     }
+    const last = c.dialogHistory[0];
+    if (!opened && last && last.interfaceId === c.chatModalId && last.text.join('\n') === texts.join('\n')) {
+        return;
+    }
 
     c.dialogHistory.unshift({ text: texts, tick: c.cycle.value, interfaceId: c.chatModalId });
-    if (c.dialogHistory.length > 20) {
+    if (c.dialogHistory.length > DIALOG_HISTORY_MAX) {
         c.dialogHistory.pop();
     }
-    c.lastCapturedDialogId = c.chatModalId;
 }
 
 export function findNpcByName(c: LiteClient, name: string): number {
