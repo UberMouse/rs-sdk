@@ -220,6 +220,15 @@ a new quest of the route there. The route ends `put-off` naming what is not done
 to be started again at once, when a put-off leg's plan file has changed or someone made
 `conductor/runs/<bot>/route-reload` (for a fix in task or library code).
 
+```bash
+LITE_PUBLISH=tick-end bun conductor/tools/supervise.ts <bot> --route <name>   # client and route, kept running
+```
+
+`tools/supervise.ts` runs a route with nobody there: it starts the bot's client and the route (`--go-on`) and starts them
+again when either dies, or when the client publishes nothing for 20 s. Each stop is one line on its output and in
+`conductor/runs/<bot>/supervise.log`. It waits for another controller to leave, never takes over, and one bot has one
+supervisor. SIGTERM stops it and the route; the client stays.
+
 The shadow lookahead runs the route ahead of the bot on a copy of its account, on isolated instance 5 at 100 ms a tick,
 so a leg that fails there is fixed first:
 

@@ -45,6 +45,13 @@ async function terminate(
     return true;
 }
 
+/** The client startLiteClient last spawned for this bot: running, gone, or `none` where it never spawned one. */
+export function liteClientState(botName: string): 'running' | 'gone' | 'none' {
+    const pidFile = join(REPO_ROOT, 'conductor/runs', botName, PID_FILE);
+    if (!existsSync(pidFile)) return 'none';
+    return isRunner(Number(readFileSync(pidFile, 'utf8').trim()), botName) ? 'running' : 'gone';
+}
+
 /** Stop the lite client startLiteClient last spawned for this bot, if it is still running. Returns whether one was. */
 export async function stopLiteClient(botName: string): Promise<boolean> {
     const pidFile = join(REPO_ROOT, 'conductor/runs', botName, PID_FILE);

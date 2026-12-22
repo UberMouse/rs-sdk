@@ -1,0 +1,222 @@
+// The loop of tools/supervise.ts: keeps a bot's client and its route (`run-task.ts --route <r> --go-on`) running with
+// nobody there. It decides nothing about the game: a route that ends is started again and resumes at its first unmet leg.
+// All that touches a process or the gateway is given (SuperviseDeps), so the tests run it on a scripted one.
+//
+// A client that dies takes the route with it: the next one counts its ticks from 0, which a running route reads as
+// no new tick. So both are started again, at once: the bot stands in the world with nobody at the controls.
+
+/** The last line a route printed (RouteResult), as far as this reads it. */
+export interface RouteEnd {
+    status: string;
+    stop: { kind: string; leg: string | null; reason: string };
+}
+
+export interface RunEnd {
+    /** The process's exit code; null when a signal ended it. */
+    code: number | null;
+    /** Null when it ended without a RESULT (killed outright, a crash). */
+    result: RouteEnd | null;
+    /** `LEG` lines of status done. */
+    legsDone: number;
+}
+
+export interface Run {
+    done: Promise<RunEnd>;
+    /** Asks it to stop (SIGTERM, then SIGKILL); `done` settles once it has. */
+    stop(): void;
+}
+
+/** What the gateway says of the bot; null when it can't be asked. */
+export interface BotStatus {
+    inGame: boolean;
+    /** Milliseconds since the client's last state. */
+    stateAge: number | null;
+    controllers: number;
+}
+
+export interface SuperviseDeps {
+    now(): number;
+    sleep(ms: number): Promise<void>;
+    status(): Promise<BotStatus | null>;
+    /** The client this machine started for the bot: running, not running, or none was ever started from here. */
+    client(): 'running' | 'gone' | 'none';
+    /** Stops the bot's client, if one started from here runs, and starts another; throws when it does not connect. */
+    startClient(): Promise<void>;
+    startRun(): Run;
+    /** Whether code a route loads has changed since `at`, or a reload was asked for. */
+    codeChanged(at: number): boolean;
+    /** One line, for the log and for whoever watches. */
+    ping(line: string): void;
+    /** One line, for the log alone. */
+    log(line: string): void;
+    /** Whether the supervisor itself was told to stop. */
+    stopped(): boolean;
+}
+
+export interface SuperviseOptions {
+    /** No state from the client for this long: it hangs. */
+    hangMs: number;
+    pollMs?: number;
+}
+
+/** The waits between starts that got nowhere, the last one kept. */
+export const BACKOFF_MS = [0, 5_000, 15_000, 30_000, 60_000] as const;
+/** A run this long got somewhere, though no leg ended in it. */
+const PRODUCTIVE_MS = 5 * 60_000;
+/** A route with nothing left to play is started again after this long even with no code changed. */
+export const IDLE_RETRY_MS = 10 * 60_000;
+/** The starts in a row that end `put-off` with no leg done before the supervisor waits for changed code. */
+export const PUT_OFF_TRIES = 3;
+const POLL_MS = 1_000;
+/** A client whose last state is younger than this is alive, whoever started it. */
+const FRESH_MS = 3_000;
+
+const backoff = (tries: number): number => BACKOFF_MS[Math.min(tries, BACKOFF_MS.length - 1)]!;
+
+/** Runs the bot until its route is complete or has reached its own `--until`, or the supervisor is stopped. */
+export async function supervise(d: SuperviseDeps, o: SuperviseOptions): Promise<'complete' | 'until' | 'stopped'> {
+    const poll = o.pollMs ?? POLL_MS;
+    /** Sleeps `ms`, cut short by a stop or `early`. */
+    const pause = async (ms: number, early: () => boolean = () => false) => {
+        const end = d.now() + ms;
+        while (d.now() < end && !d.stopped() && !early()) await d.sleep(Math.min(poll, end - d.now()));
+    };
+    /** Why the client cannot be driven now, or null. A gateway that does not answer says nothing against it. */
+    const clientTrouble = async (): Promise<string | null> => {
+        const mine = d.client();
+        const s = await d.status();
+        // another client than the one that exited may have the bot: then its states are fresh
+        if (mine === 'gone' && !(s?.inGame && s.stateAge !== null && s.stateAge < FRESH_MS))
+            return 'the client has exited';
+        if (!s) return null;
+        if (!s.inGame) return mine === 'none' ? 'no client is in the game' : 'the client is not in the game';
+        if (s.stateAge !== null && s.stateAge > o.hangMs)
+            return `no state from the client for ${Math.round(s.stateAge / 1000)}s`;
+        return null;
+    };
+    const ensureClient = async () => {
+        let said = false;
+        for (let tries = 0; !d.stopped(); tries++) {
+            const why = await clientTrouble();
+            if (!why) return;
+            // a second login would push off a client that is not ours to stop
+            if (d.client() === 'none' && (await d.status())?.inGame) {
+                if (!said) d.ping(`${why}, and it was not started here: waiting for it`);
+                said = true;
+                await pause(5 * poll);
+                continue;
+            }
+            await pause(backoff(tries));
+            if (d.stopped()) return;
+            d.log(`starting a client: ${why}`);
+            try {
+                await d.startClient();
+                d.log('client connected');
+                return;
+            } catch (e) {
+                const line = `the client does not start (try ${tries + 1}): ${e instanceof Error ? e.message : String(e)}`;
+                // said once, and again every tenth try: it may stay down for hours
+                if (tries % 10 === 0) d.ping(line);
+                else d.log(line);
+            }
+        }
+    };
+    /** Waits until no one else drives the bot: a controller is never pushed off. */
+    const freeLease = async () => {
+        let said = false;
+        while (!d.stopped() && ((await d.status())?.controllers ?? 0) > 0) {
+            if (!said) d.ping('another controller drives the bot: waiting for it to leave');
+            said = true;
+            await pause(5 * poll);
+        }
+        if (said && !d.stopped()) d.log('the bot is free again');
+    };
+
+    /** Starts in a row that got nowhere. */
+    let futile = 0;
+    while (!d.stopped()) {
+        await ensureClient();
+        await freeLease();
+        if (d.stopped()) break;
+        const startedAt = d.now();
+        const run = d.startRun();
+        d.log('route started');
+        let end: RunEnd | null = null;
+        void run.done.then(e => (end = e));
+        const ended = () => end !== null;
+        let trouble: string | null = null;
+        while (!ended()) {
+            await pause(poll, ended);
+            if (ended()) break;
+            trouble = d.stopped() ? 'told to stop' : await clientTrouble();
+            if (!trouble) continue;
+            if (!d.stopped()) d.ping(`${trouble}: starting both again`);
+            run.stop();
+            await run.done;
+        }
+        const { code, result, legsDone } = await run.done;
+        if (d.stopped()) break;
+        const kind = result?.stop.kind;
+        const reason = result ? `${result.stop.leg ?? 'route'}: ${result.stop.reason}` : `exit ${code ?? 'by signal'}`;
+        if (kind === 'complete') {
+            d.ping('route complete');
+            return 'complete';
+        }
+        // with --go-on a cap is the route's own --until: a leg's is put off
+        if (kind === 'cap' && !trouble) {
+            d.ping(`route stopped at its --until (${reason})`);
+            return 'until';
+        }
+        futile = legsDone > 0 || d.now() - startedAt >= PRODUCTIVE_MS ? 0 : futile + 1;
+        if (kind === 'reload') {
+            d.ping(`loading changed code (${reason})`);
+            continue;
+        }
+        if (trouble) continue;
+        // a leg may have failed for want of a line or a client that is back since: tried again before it is given up on.
+        // What the route's ledger refuses costs a rerun nothing.
+        if (kind === 'put-off' && futile >= PUT_OFF_TRIES) {
+            d.ping(`nothing left to play until this is fixed: ${reason}`);
+            await pause(IDLE_RETRY_MS, () => d.codeChanged(startedAt));
+            continue;
+        }
+        const wait = backoff(futile);
+        d.ping(
+            `route ended ${kind ?? 'without a RESULT'} (${reason}): starting it again${wait ? ` in ${wait / 1000}s` : ''}`,
+        );
+        await pause(wait, () => d.codeChanged(startedAt));
+    }
+    return 'stopped';
+}
+
+/** A JSON object, or null for anything else. */
+const parse = (json: string): Record<string, unknown> | null => {
+    try {
+        const v: unknown = JSON.parse(json);
+        return v && typeof v === 'object' ? (v as Record<string, unknown>) : null;
+    } catch {
+        return null;
+    }
+};
+
+/** Reads a route's output line by line: its RESULT, the legs it did, and what is worth a ping. */
+export function routeOutput(ping: (line: string) => void): {
+    line(l: string): void;
+    result(): RouteEnd | null;
+    legsDone(): number;
+} {
+    let result: RouteEnd | null = null;
+    let legs = 0;
+    return {
+        line(l) {
+            const m = /^(LEG|PUT-OFF|RESULT) (\{.*)$/.exec(l);
+            const v = m && parse(m[2]!);
+            if (!m || !v) return;
+            if (m[1] === 'RESULT') result = v.stop ? (v as unknown as RouteEnd) : null;
+            else if (m[1] === 'LEG') legs += v.status === 'done' ? 1 : 0;
+            else ping(`put off ${String(v.leg)} (try ${String(v.tries)}): ${String(v.kind)}: ${String(v.reason)}`);
+        },
+        result: () => result,
+        legsDone: () => legs,
+    };
+}
