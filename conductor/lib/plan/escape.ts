@@ -4,13 +4,16 @@
 // any failure does, but one that leaves the bot low on HP and under attack is disengaged before the next choice: the
 // engine ends a failed run with a single eat.
 import type { BotWorldState } from '../../../sdk/types';
+import { prayerActive, prayerIndex } from '../../actions/prayer';
 import { guardLabel, isAttacked, lowForAttackers } from '../interrupts';
 import { countsDelta, inventoryCounts } from '../run-ledger';
 import disengageTask from '../../tasks/disengage';
 import { type Phase, phase } from '../plan';
 import type { TaskResult } from '../task';
+import { FLICK_PRAYERS } from '../prayer-flick';
 import { chebyshev } from '../util';
 import { emitPhaseEnd, type FinishedRun, runPhase } from './phase-run';
+import { ownPrayersOn } from './own-prayers';
 import { type PlanEnd, type PlanRun, stateOrNull } from './run';
 
 /** Escapes made for one phase before its next refusal fails the plan; a run of the phase that starts clears the count. */
@@ -89,11 +92,23 @@ function escapeEnd(name: string, r: TaskResult): PlanEnd | null {
 async function disengage(run: PlanRun): Promise<TaskResult> {
     const safe = run.safe.spot();
     const poisonedAt = run.safe.poisonedAt?.();
-    const params = { ...(safe && { safe }), ...(typeof poisonedAt === 'number' && { poisonedAt }) };
+    const prayed = ownPrayersOn(run);
+    const before = stateOrNull(run);
+    const params = {
+        ...(safe && { safe }),
+        ...(typeof poisonedAt === 'number' && { poisonedAt }),
+        ...(prayed.length > 0 && { prayed }),
+    };
     const escape: Phase = phase(disengageTask, params, { name: ESCAPE_PHASE });
     const fled = await runPhase(run, escape, { params: () => params, state: run.seen ?? run.first }, { now: run.now });
     run.inFlight = null;
     run.screenshots.push(...fled.result.screenshots);
     emitPhaseEnd(run, ESCAPE_PHASE, fled);
+    // What it switched on and left on (the time ran out) is the next one's to switch off.
+    const after = stateOrNull(run);
+    for (const name of FLICK_PRAYERS) {
+        const i = prayerIndex(name)!;
+        if (before && after && prayerActive(after, i) && !prayerActive(before, i)) run.ownPrayers.add(i);
+    }
     return fled.result;
 }

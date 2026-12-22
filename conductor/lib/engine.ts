@@ -30,6 +30,7 @@ import {
 } from './interrupts';
 import { unknownParamsReason } from './param-keys';
 import { refusedRail } from './refused';
+import { defenceless, type SettleProtection, settleProtection } from './settle-protect';
 import { endWorld, gainsSince, inventoryCounts, runLedger, tickRateLog } from './run-ledger';
 import { rateForResult, tickRateFields, type TickRateSource } from './tick-rate';
 import { playersNear } from './run-rate';
@@ -537,8 +538,11 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
      * A `done` run that ends in a fight (`inFight`; not one of a task that `handsOver`) waits up to SETTLE_TICKS for it to end,
      * under the shared guards only and with no stops (the stop that ended the run would fire again);
      * TickStall still ends it. An abort guard that ends without an outcome (an eat) resumes the wait on
-     * what is left of the budget; one that fails makes the run `failed`.
+     * what is left of the budget; one that fails makes the run `failed`. The wait is protected (settle-protect.ts), and
+     * an eat with no Prayer points left ends it while the attack goes on: the next phase fights on or gets away, and a plan
+     * whose next phase is refused under attack disengages (plan/escape.ts).
      */
+    let protection: SettleProtection | null = null;
     const settle = async (end: End): Promise<End> => {
         const from = driver.state().tick;
         const settled = (s: BotWorldState): End => ({
@@ -547,22 +551,42 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
                 ? `${end.reason}; still in combat after ${SETTLE_TICKS} ticks`
                 : `${end.reason}; fight settled in ${s.tick - from} ticks`,
         });
+        protection = settleProtection(
+            driver.state(),
+            paramGuards.some(g => g.name === 'prayer-flick'),
+        );
+        const active = [...settleGuards, ...protection.guards.map(wrap)];
         try {
             for (;;) {
                 const left = SETTLE_TICKS - (driver.state().tick - from);
                 if (left <= 0) return settled(driver.state());
                 const r = await interpret(
                     wait('settle fight', s => !inFight(s), left),
-                    { driver: view, guards: settleGuards, firedAt },
+                    { driver: view, guards: active, firedAt },
                 );
                 if (r.kind === 'returned') return settled(r.value.state);
                 if (r.kind === 'cancelled') return unexpected('settle fight', r);
                 const e = endOf(r.by, r.outcome);
                 if (e) return { ...e, reason: `${end.reason}; ${e.reason}` };
+                const s = driver.state();
+                if (r.by === guardLabel(lowHpGuard.name) && defenceless(s))
+                    return {
+                        ...end,
+                        reason: `${end.reason}; still in combat after ${s.tick - from} ticks, left at hp ${s.player?.hp}/${s.player?.maxHp} with no Prayer points`,
+                    };
             }
         } catch (e) {
             if (e instanceof TickStall) return engineEnd('stuck', 'tick-stall', `${end.reason}; ${e.message}`);
             return engineEnd('error', 'threw', `${end.reason}; settle fight threw: ${errMessage(e)}`);
+        }
+    };
+
+    /** Switches the wait's protection off, best effort: never throws. */
+    const dropProtection = async (p: SettleProtection) => {
+        try {
+            await interpret(p.off(ctx, !!ctx.allowed?.includes('dialog')), { driver: view });
+        } catch (e) {
+            say(`could not end the protection: ${errMessage(e)}`);
         }
     };
 
@@ -594,6 +618,10 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         const shot = status !== 'done' ? takeScreenshot(status) : undefined;
         // Eating first: a slow onEnd must not delay it at low HP.
         if (by !== guardLabel(deathGuard.name) && !keepsDialog) await eatIfHurt();
+        // A run that failed in the wait and is still attacked is in danger: its protection stays on for what gets the bot
+        // out (`prayersLeftOn`).
+        const danger = status !== 'done' && !!stateOrNull() && isAttacked(driver.state());
+        if (protection && !danger) await dropProtection(protection);
         await runOnEnd();
         // A failed run that leaves the bot in danger waits for nothing more: the epilogue starts only after the result.
         const left = stateOrNull();
@@ -604,6 +632,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         if (shot && !urgent) await Promise.race([shot, sleep(SCREENSHOT_GRACE_MS)]);
         const s = stateOrNull();
         const gains = gainsSince(ledger, s);
+        const prayersLeftOn = (s && protection?.left(s)) ?? [];
         const extra = parsed.success ? readDiagnostics() : {};
         if (teleportsLeftOut) extra.diagnostics = { ...extra.diagnostics, teleportsLeftOut };
         const result: TaskResult = {
@@ -628,6 +657,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
             ...(extra.diagnostics && Object.keys(extra.diagnostics).length > 0 && { diagnostics: extra.diagnostics }),
             ...(extra.warnings && extra.warnings.length > 0 && { warnings: extra.warnings }),
             ...(keepsDialog && { holdsDialog: true as const }),
+            ...(prayersLeftOn.length > 0 && { prayersLeftOn }),
         };
         for (const w of extra.warnings ?? []) say(`warning: ${w}`);
         emit({ type: 'result', ...result });

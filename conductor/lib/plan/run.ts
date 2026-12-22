@@ -158,6 +158,8 @@ export class PlanRun {
     readonly safe = safeSpotTracker();
     /** Escapes made for each phase since a run of it last started (escape.ts). */
     readonly escapes = new Map<string, number>();
+    /** Protection prayers (indices) the engine or a `disengage` switched on and left on: no phase's to keep (own-prayers.ts). */
+    readonly ownPrayers = new Set<number>();
     /** The phases a pack slot was freed for since a run of them last ended for another reason (room.ts). */
     readonly roomMade = new Set<string>();
     seen: BotWorldState | null = null;

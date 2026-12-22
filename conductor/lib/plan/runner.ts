@@ -25,6 +25,7 @@ import { tickRateFields } from '../tick-rate';
 import { errMessage } from '../util';
 import { fetchKit, keepKit, needLabel, shortBankNeeds, shortNeeds } from './kit';
 import { emitPhaseEnd, runPhase } from './phase-run';
+import { dropOwnPrayers, noteOwnPrayers } from './own-prayers';
 import { Rails } from './rails';
 import { endedPackFull, freeSlot, lootWanted, needsSlot, spareSlot } from './room';
 import { addRun, finish, killedResult } from './result';
@@ -78,6 +79,7 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
     let roomFor: Selection | null = null;
     try {
         for (;;) {
+            await dropOwnPrayers(run);
             const s = observe(run, opts.state());
             run.rateLog.note();
             const selectedAt = run.now();
@@ -141,6 +143,7 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
                 },
             );
             const { result } = ended;
+            noteOwnPrayers(run, result);
             const walking = run.walkOuts.ran(phase, result);
             // Under attack the engine starts no task that cannot fight or flee: get out, then choose again.
             if (refusedUnderAttack(result)) {
