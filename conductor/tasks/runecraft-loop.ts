@@ -24,7 +24,7 @@ import {
 import { failStreak } from '../lib/streak';
 import { defineTask, type Outcome, type TaskContext } from '../lib/task';
 import { chebyshev, countItems, exactName, INVENTORY_SLOTS } from '../lib/util';
-import { clickLapsed, posOf } from './runecraft-loop/lapse';
+import { posOf, wizardClickOver } from './runecraft-loop/lapse';
 import {
     BOARD_TICKS,
     BOOTH_TICKS,
@@ -59,10 +59,13 @@ const SCENE_RUN_TICKS = 52;
 const ORE_GAP_TICKS = 10;
 /** The run to the nearest rock is at most 24 tiles; the first ore comes a swing after it. */
 const FIRST_ORE_TICKS = 30;
-/** The wizard is published within about 15 tiles; the run to him from there, his door and his delay. */
-const WIZARD_TICKS = 30;
-/** Clicks on him in one try, a new one when the last lapsed. */
-const WIZARD_CLICKS = 4;
+/**
+ * One try at the wizard, however many clicks it takes: he is published within about 15 tiles, and the run to him from
+ * there, his door and his delay take 15 to 20 ticks.
+ */
+const WIZARD_TICKS = 60;
+/** The longest one click on him is waited out: past it he has left the view. */
+const WIZARD_CLICK_TICKS = 30;
 /** One opening of Cromperty's door. */
 const DOOR_TICKS = 15;
 const FAIL_LIMIT = 3;
@@ -83,7 +86,7 @@ const USE_FAILS = failStreak({
 const WIZARD_FAILS = failStreak({
     name: 'wizardFails',
     limit: FAIL_LIMIT,
-    worstTicks: WIZARD_CLICKS * WIZARD_TICKS + DOOR_TICKS,
+    worstTicks: WIZARD_TICKS + DOOR_TICKS,
     what: 'tries at the wizard',
 });
 const CAST_FAILS = failStreak({
@@ -194,28 +197,46 @@ function* runWay(
 }
 
 /** Opens the wizard's door if someone has shut it. */
+/** The wizard's door is shut between him and the bot: a click on him would not reach. */
+function shutOut(ctx: Ctx, s: BotWorldState): boolean {
+    const wizard = wizardIn(ctx, s);
+    return !!shutDoor(ctx, s) && !!wizard && wizard.reachable !== true;
+}
 function* openDoor(ctx: Ctx): Op<void> {
-    const door = shutDoor(ctx, ctx.state());
-    if (!door) return;
-    yield* interactLoc(door, OPEN);
+    yield* interactLoc(shutDoor(ctx, ctx.state())!, OPEN);
     yield* wait("open the wizard's door", s => !shutDoor(ctx, s), DOOR_TICKS);
 }
-
-/** Has the wizard teleport the bot into the mine. */
 function* askWizard(ctx: Ctx): Op<Outcome> {
     const { label } = altarOf(ctx).wizard;
-    let why = 'the clicks lapsed as he walked about';
-    for (let i = 0; i < WIZARD_CLICKS && !inEssenceMine(ctx.state()); i++) {
-        const wizard = wizardIn(ctx, ctx.state());
+    const end = ctx.state().tick + WIZARD_TICKS;
+    let why = 'no teleport beside him';
+    while (ctx.state().tick < end && !inEssenceMine(ctx.state())) {
+        const from = ctx.state();
+        const wizard = wizardIn(ctx, from);
         if (!wizard) {
             why = 'he is out of sight';
             break;
         }
+        if (shutOut(ctx, from)) {
+            yield* openDoor(ctx);
+            continue;
+        }
         const sent = yield* interactNpc(wizard, TELEPORT_OPTION);
-        if (!sent.ok && sent.reason === 'no-option') return { fail: `${label}: ${sent.message}` };
-        const lapsed = clickLapsed(ctx.state(), st => wizardIn(ctx, st));
-        const w = yield* wait('teleport to the essence mine', s => inEssenceMine(s) || lapsed(s), WIZARD_TICKS);
-        if (w.kind !== 'met') why = sent.ok ? 'no teleport beside him' : sent.message;
+        if (!sent.ok) {
+            if (sent.reason === 'no-option') return { fail: `${label}: ${sent.message}` };
+            why = sent.message;
+        }
+        const over = wizardClickOver(
+            from,
+            wizard,
+            s => wizardIn(ctx, s),
+            s => shutOut(ctx, s),
+        );
+        yield* wait(
+            'teleport to the essence mine',
+            s => inEssenceMine(s) || over(s),
+            Math.min(WIZARD_CLICK_TICKS, end - from.tick),
+        );
     }
     if (inEssenceMine(ctx.state())) {
         WIZARD_FAILS.clear(ctx);
@@ -477,7 +498,6 @@ export default defineTask({
                 if (!onWay(ctx.state(), wayToWizard(ctx))) return yield* cast(ctx, back);
                 const way = yield* runWay(ctx, wizard.hops, s => !!wizardIn(ctx, s), wizard.label);
                 if (!way.ok) return way.outcome;
-                yield* openDoor(ctx);
                 return yield* askWizard(ctx);
             },
         },

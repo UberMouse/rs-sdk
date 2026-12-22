@@ -51,6 +51,18 @@ const refusal = async (w: World, altar = 'body') => {
 };
 const until = (ticks: number) => ({ stops: [{ kind: 'ticks' as const, ticks }] });
 
+const CLICK = 'Teleport Wizard Cromperty';
+const MINE = 'Mine Rune Essence';
+/** The bot at (x, z), Cromperty at `him`, his door shut between them or not. */
+const meet = (x: number, z: number, him = { x: 2683, z: 3326 }, shut = false) => {
+    const w = base
+        .player({ at: { x, z } })
+        .npc('Wizard Cromperty', him.x, him.z, { options: ['Talk-to', 'Teleport'], reachable: !shut });
+    return shut ? w.loc('Door', 2678, 3324, { id: 1519, options: ['Open'] }) : w;
+};
+const sends = async (...parts: [World, number][]) =>
+    (await run(script(...parts), until(parts.reduce((n, p) => n + p[1], 0) - 1))).sends;
+
 describe('runecraft-loop: the trip', () => {
     test('mines, casts out, binds, casts back, drops the runes and takes the wizard back in', async () => {
         const r = await run(
@@ -99,16 +111,56 @@ describe('runecraft-loop: the trip', () => {
     });
 
     test('the shut door on the way to the wizard is opened first', async () => {
-        const shut = wizard(ardougne()).loc('Door', 2678, 3324, { id: 1519, options: ['Open'] });
-        const r = await run(script([shut, 4], [wizard(ardougne()), 4], [mine(0), 2]), until(9));
-        expect(r.sends).toEqual(['drop Body rune', 'Open Door', 'Teleport Wizard Cromperty', 'Mine Rune Essence']);
+        const at = { x: 2683, z: 3326 };
+        expect(await sends([meet(2676, 3318, at, true), 4], [meet(2678, 3324), 3], [mine(0), 2])).toEqual([
+            'Open Door',
+            CLICK,
+            MINE,
+        ]);
     });
 
-    test('a wizard who walked off is clicked again once the bot stands still away from him', async () => {
-        const there = wizard(base.player({ at: { x: 2683, z: 3323 } }));
-        const beside = wizard(base.player({ at: { x: 2683, z: 3325 } }));
-        const r = await run(script([there, 6], [beside, 5], [mine(0), 2]), until(12));
-        expect(r.sends).toEqual(['Teleport Wizard Cromperty', 'Teleport Wizard Cromperty', 'Mine Rune Essence']);
+    test('a door shut after the click is opened and he is clicked again', async () => {
+        const at = { x: 2683, z: 3326 };
+        const r = await sends(
+            [meet(2676, 3316), 1],
+            [meet(2676, 3318), 1],
+            [meet(2676, 3320, at, true), 3],
+            [meet(2678, 3324), 2],
+            [mine(0), 2],
+        );
+        expect(r).toEqual([CLICK, 'Open Door', CLICK, MINE]);
+    });
+
+    test('he is clicked again once the bot stands still, beside him or not', async () => {
+        for (const z of [3323, 3325])
+            expect(await sends([meet(2683, z), 4], [mine(0), 2])).toEqual([CLICK, CLICK, MINE]);
+    });
+
+    test("the server's can't reach is answered with a new click at once", async () => {
+        const refused = meet(2681, 3324).tick(2).message("I can't reach that!");
+        expect(await sends([meet(2676, 3322), 1], [meet(2678, 3324), 1], [refused, 1], [mine(0), 2])).toEqual([
+            CLICK,
+            CLICK,
+            MINE,
+        ]);
+    });
+
+    test('the run is aimed again when he has walked off, not when the bot is nearly there', async () => {
+        const off = { x: 2681, z: 3326 };
+        expect(await sends([meet(2672, 3311), 2], [meet(2674, 3311, off), 1], [mine(0), 2])).toEqual([
+            CLICK,
+            CLICK,
+            MINE,
+        ]);
+        expect(await sends([meet(2677, 3324), 2], [meet(2679, 3324, off), 1], [mine(0), 2])).toEqual([CLICK, MINE]);
+    });
+
+    test('nothing is clicked once the teleport has begun', async () => {
+        const spell = meet(2683, 3325).player({ at: { x: 2683, z: 3325 }, spotanimId: 110 });
+        expect(await sends([meet(2681, 3324), 1], [spell, 4], [meet(2683, 3325), 3], [mine(0), 2])).toEqual([
+            CLICK,
+            MINE,
+        ]);
     });
 
     test('a wizard gone from view after the click counts as a miss', async () => {
