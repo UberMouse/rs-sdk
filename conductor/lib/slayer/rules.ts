@@ -879,7 +879,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
     };
 
     // --- Banks ------------------------------------------------------------------------------------------------------
-    /** The bank on the way to the master: west of Edgeville the way to Vannaka is by Falador (the Wilderness-crossing route to his bank is refused). */
+    /** The bank on the way to the master: west of Edgeville the way to Vannaka is by Falador (the straight route to his bank crosses the Wilderness). */
     const masterBankNow = (v: PlanView): BankId =>
         spec.master === 'Vannaka' && v.x < VANNAKA_WEST_X ? 'falador-west-bank' : MASTER_BANK[spec.master];
     /**

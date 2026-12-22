@@ -17,9 +17,11 @@ import {
 } from '../../actions/walk';
 import { type Effect, TimelineDriver } from '../../core/drivers/timeline';
 import { type Guard, interpret } from '../../core/interpret';
+import { collisionPaths } from '../../actions/paths';
 import { legEnd } from '../../actions/walk/plane';
 import { ticks } from '../../core/op';
 import { configId } from '../../lib/packs';
+import { isInWilderness } from '../../lib/wilderness';
 import { door, type FakePaths, fakePaths, type Router, straightPaths, turning } from '../paths';
 import { walking } from '../react';
 import { world } from '../world';
@@ -153,7 +155,8 @@ describe('walkTo: the Wilderness', () => {
         expect(w.result()).toEqual({
             ok: false,
             reason: 'no-path',
-            message: 'Route to (3100, 3510) crosses the Wilderness at (3090, 3521); not walking it',
+            message:
+                'Route to (3100, 3510) crosses the Wilderness at (3090, 3521) and there is no way round it; not walking it',
         });
         expect(w.sends).toEqual([]);
     });
@@ -189,6 +192,67 @@ describe('walkTo: the Wilderness', () => {
     test('a destination in the Wilderness is not refused here (preflight and the guard own that)', async () => {
         const w = await walk(standing(south), 3090, 3525, 0);
         expect(w.result()).toEqual({ ok: true, message: 'Arrived' });
+    });
+});
+
+/** The pathfinder whose shortest route crosses the ditch, and whose route with a wall in the way does not. */
+const roundable = () =>
+    fakePaths((from, to, _avoid, occupied = []) =>
+        occupied.length
+            ? {
+                  success: true,
+                  reachedDestination: true,
+                  waypoints: route({ x: 3090, z: 3495 }, { x: 3100, z: 3495 }, { x: to.x, z: to.z }),
+              }
+            : clipping(from, to, []),
+    );
+
+describe('walkTo: round the Wilderness', () => {
+    test('the way round is walked when the shortest route crosses it', async () => {
+        const paths = roundable();
+        const w = await walk(standing(EDGEVILLE), 3100, 3510, 0, { paths });
+        expect(w.result()).toEqual({ ok: true, message: 'Arrived' });
+        expect(w.at()).toEqual({ x: 3100, z: 3510 });
+        // The destination is within a leg's margin of the ditch, so the wall stands on the edge itself.
+        const walled = paths.queries.find(q => q.occupied.length)!.occupied;
+        expect(walled).toContainEqual({ x: 3090, z: 3520 });
+        expect(walled.every(t => t.z >= 3520)).toBe(true);
+    });
+
+    test('far from the edge it is walled off by the legs margin', async () => {
+        const paths = roundable();
+        await walk(standing({ x: 3090, z: 3490 }), 3100, 3490, 0, { paths });
+        expect(paths.queries.find(q => q.occupied.length)!.occupied).toContainEqual({ x: 3090, z: 3502 });
+    });
+
+    test('a way round that stops short of the destination is not taken: no-path', async () => {
+        const paths = fakePaths((from, to, _avoid, occupied = []) =>
+            occupied.length
+                ? { success: true, reachedDestination: false, waypoints: route({ x: 3090, z: 3505 }) }
+                : clipping(from, to, []),
+        );
+        const w = await walk(standing(EDGEVILLE), 3100, 3510, 0, { paths });
+        expect(w.result()).toMatchObject({ ok: false, reason: 'no-path' });
+        expect(w.result().message).toContain('no way round');
+        expect(w.sends).toEqual([]);
+    });
+
+    test('Edgeville bank to the Dwarven Mine entrance on the real map keeps south of the ditch', async () => {
+        const bank = { x: 3111, z: 3497 };
+        // The shortest route, which the walk refused, goes through the Wilderness.
+        const straight = collisionPaths.findPath({ ...bank, level: 0 }, { x: 3018, z: 3450 }, []);
+        expect(straight.waypoints.some(t => isInWilderness(0, t.x, t.z))).toBe(true);
+        const driver = new TimelineDriver(standing(bank), { react: walking() });
+        const run = await interpret(
+            walkTo({ state: () => driver.state(), pathfinder: collisionPaths }, 3018, 3450, 0),
+            { driver },
+        );
+        expect(run).toMatchObject({ kind: 'returned', value: { ok: true } });
+        const clicks = driver.commands.flatMap(c =>
+            c.type === 'send' && c.action.type === 'walkTo' ? [c.action] : [],
+        );
+        expect(clicks.length).toBeGreaterThan(0);
+        expect(clicks.filter(c => isInWilderness(0, c.x, c.z))).toEqual([]);
     });
 });
 

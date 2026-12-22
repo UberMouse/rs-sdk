@@ -22,7 +22,7 @@ import { ITEM_SPAWNS } from '@conductor/lib/item-spawns';
 import smithing from '@conductor/tasks/smithing';
 
 const BANK = place('bank:draynor-bank').area(3);
-// The mid bank is Falador's: the Dwarven Mine trapdoor is one walk from it (from Edgeville the route runs through the Wilderness).
+// The mid bank is Falador's: the Dwarven Mine trapdoor is one walk from it (from Edgeville the straight route runs through the Wilderness).
 const MID_BANK = place('bank:falador-east-bank').area(4);
 const FALADOR_FURNACE = { x: 2975, z: 3368, radius: 5 };
 const DWARVEN = { x: 3046, z: 9772, radius: 20 };

@@ -40,6 +40,27 @@ export function wildernessLevel(level: number, worldX: number, worldZ: number): 
 export const squareReachesWilderness = (x: number, z: number, radius: number): boolean =>
     x + radius >= WILDERNESS_MIN_X && x - radius <= WILDERNESS_MAX_X && zReaches(z - radius, z + radius);
 
+/** The last z of each band that has map: how far north a walk's border round it (wildernessBorder) runs. */
+const BORDER_TOPS = [4095, 10495] as const;
+const borders = new Map<string, readonly { x: number; z: number }[]>();
+
+/**
+ * The tiles of a line round the Wilderness, `margin` tiles out from it (its south edge and its two sides), on the
+ * surface or in the Edgeville dungeon: walled for a route query, no route from outside the line gets inside it.
+ */
+export function wildernessBorder(underground: boolean, margin: number): readonly { x: number; z: number }[] {
+    const key = `${underground},${margin}`;
+    let out = borders.get(key);
+    if (out) return out;
+    const band = underground ? 1 : 0;
+    const [x0, x1, z0] = [WILDERNESS_MIN_X - margin, WILDERNESS_MAX_X + margin, Z_BANDS[band][0] - margin];
+    const tiles: { x: number; z: number }[] = [];
+    for (let x = x0; x <= x1; x++) tiles.push({ x, z: z0 });
+    for (let z = z0 + 1; z <= BORDER_TOPS[band]; z++) tiles.push({ x: x0, z }, { x: x1, z });
+    borders.set(key, (out = tiles));
+    return out;
+}
+
 /** Food a Wilderness trip starts with unless `minFood` says otherwise: skeletons and wolves hit on the way. */
 export const WILDERNESS_MIN_FOOD = 3;
 

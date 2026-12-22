@@ -46,7 +46,7 @@ export interface SlayerSpot {
     ladder?: Ladder;
     /** Items the way in uses up (a Rope for the Kalphite tunnel, the desert's Shantay pass): the restock at the spot's bank withdraws one of each. */
     carry?: string[];
-    /** A tile the bot goes to first, by `travel`, while `pending` holds: the combat walk neither knows a quest (`met`) nor keeps out of the Wilderness. */
+    /** A tile the bot goes to first, by `travel`, while `pending` holds: the combat walk knows no quest (`met`). */
     via?: Via;
     /** How far above the bot's combat level the monster may stand (the combat task's `maxLevelGap`). */
     gap?: number;
@@ -236,7 +236,7 @@ export type BankId =
     | 'ardougne-south-bank'
     | 'zanaris-bank';
 
-/** Falador's west bank: the surface route from Edgeville to the spots around it that keeps out of the Wilderness. */
+/** Falador's west bank: the way from Edgeville's side to the spots around it, clear of the Wilderness. */
 export const FALADOR_VIA: Via = {
     x: 3012,
     z: 3355,

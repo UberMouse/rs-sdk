@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import { CLIMB_MAX_TICKS } from '../../actions/climb';
-import { type WalkOptions, type WalkResult, walkTo, timedOutAdvancing } from '../../actions/walk';
+import { LEVELS_WAIT_TICKS, type WalkOptions, type WalkResult, walkTo, timedOutAdvancing } from '../../actions/walk';
 import { type Effect, TimelineDriver } from '../../core/drivers/timeline';
 import { interpret } from '../../core/interpret';
 import { send, ticks } from '../../core/op';
@@ -338,6 +338,34 @@ describe("walkTo plans over the bot's account", () => {
         expect(at.paths.queries[0]).toMatchObject({ to: GUILD_UPSTAIRS });
         expect(at.options).toEqual([1]);
         expect(at.at.level).toBe(1);
+    });
+});
+
+/** Every level 0 until tick `arrive`, then Fishing 68. */
+async function walkAtLogin(arrive: number) {
+    const driver = new TimelineDriver(
+        world(outsideGuild(68))
+            .skill('Fishing', 68)
+            .series(20, (w, i) => (i < arrive ? w.skill('Fishing', 0) : w)),
+        { react: walking(guildLadder) },
+    );
+    const ctx = { state: () => driver.state(), pathfinder: straightPaths(), walkWorld: onlyConnectors() };
+    const run = await interpret(walkTo(ctx, 2614, 3395, 2, { level: 1 }), { driver });
+    if (run.kind !== 'returned') throw new Error(`walk did not return: ${JSON.stringify(run)}`);
+    return { result: run.value, driver };
+}
+
+describe('walkTo just after a login, the skill levels not there yet', () => {
+    test('it waits for the levels and takes the way they open', async () => {
+        const w = await walkAtLogin(2);
+        expect(w.result.ok).toBe(true);
+        expect(w.driver.state().player!.level).toBe(1);
+    });
+
+    test('with none after LEVELS_WAIT_TICKS it plans without them', async () => {
+        const w = await walkAtLogin(20);
+        expect(w.result).toMatchObject({ ok: false, reason: 'no-connector' });
+        expect(w.driver.state().tick).toBe(LEVELS_WAIT_TICKS);
     });
 });
 

@@ -15,8 +15,10 @@
 //   ends `timeout` where it stands, and walking again carries on from there. Inside a task step the budget is also capped to the step's ticks left
 //   less `reserveTicks`, so a step that walks never overruns its own budget; with none left it is `no-time`.
 // - A door open the client refuses to send fails that attempt at once instead of waiting for nothing.
-// - A route that crosses the Wilderness (the surface one, or the Edgeville dungeon's) to a destination
-//   outside it is `no-path`, never walked: upstream walks whatever the pathfinder returns.
+// - A walk just after a login waits for the skill levels before it plans (LEVELS_WAIT_TICKS).
+// - A walk from outside the Wilderness (the surface one, or the Edgeville dungeon's) to a destination outside it
+//   never enters it: where the shortest route crosses it the way round is walked, and with none it is `no-path`;
+//   upstream walks whatever the pathfinder returns.
 // - A closed slashable web (SLASH_WEBS in paths.ts, the Varrock Sewers one among them) is a door the route may cross:
 //   the walk sends Slash on it (the server needs a slash weapon wielded) and repeats on "You fail to cut
 //   through it." up to WEB_SLASH_ATTEMPTS times; upstream has no web handling and fails `no-path`.
@@ -37,7 +39,7 @@
 // This file holds walkTo and the ways out of an enclosure (leaveEnclosure); the rest is in walk/: hops.ts (the plan
 // over the graph and its hops), plane.ts (the walk on one plane: routes, legs, budget), doors.ts (doors, gates, webs,
 // the toll, the locked-door memory, and the Walk state and leg send and wait that plane.ts uses too).
-import { log, type Op } from '../core/op';
+import { log, type Op, ticks } from '../core/op';
 import { chebyshev, type Tile, UNDERGROUND_Z } from '../lib/connectors';
 import type { ActionContext } from './context';
 import { courseSectionOf, leaveCourse } from './course';
@@ -82,6 +84,13 @@ const GATE_OUT_ATTEMPTS = 2;
 /** The worst case of that pass, in ticks, which a walk keeps back for it. */
 export const GATE_OUT_TICKS = GATE_OUT_ATTEMPTS * GATE_ATTEMPT_TICKS;
 
+/** The most ticks a walk waits after a login for the skill levels to arrive before it plans without them. */
+export const LEVELS_WAIT_TICKS = 5;
+
+/** Whether the client has yet to hear the account's levels: every skill still reads 0 just after a login. */
+const levelsPending = (skills: readonly { baseLevel: number }[]) =>
+    skills.length > 0 && skills.every(k => k.baseLevel === 0);
+
 /**
  * Walks to within `tolerance` tiles of (x, z), opening the doors and gates on the way. The way is planned over the
  * world index's graph (walkRoute): when it changes plane (to the destination's level, `WalkOptions.level` or its
@@ -99,6 +108,8 @@ export const GATE_OUT_TICKS = GATE_OUT_ATTEMPTS * GATE_ATTEMPT_TICKS;
  *
  * `no-blade` is a slashable web on the route and no slash weapon wielded: final, do not retry.
  *
+ * Just after a login, with every skill level still 0, it first waits for them (LEVELS_WAIT_TICKS at most).
+ *
  * Spends coins: a route through the Al Kharid toll gate pays its toll (TOLL_FEE, 10 coins) on each crossing,
  * automatically; with fewer coins the route goes round the gate instead. A move that takes an obj (a Shantay pass)
  * spends it, and a bank detour withdraws what the way on needs.
@@ -113,6 +124,8 @@ export function* walkTo(
     const p = ctx.state().player;
     // The inner walk reports a missing player or bad coordinates.
     if (!p || !Number.isFinite(x) || !Number.isFinite(z)) return yield* walkOnPlane(ctx, x, z, tolerance, opts);
+    // The plan is made from the levels (lock picks, shortcuts, guild doors): without them a way there reads as none.
+    for (let i = 0; i < LEVELS_WAIT_TICKS && levelsPending(ctx.state().skills); i++) yield* ticks(1);
     const left = yield* leaveEnclosure(ctx, x, z, opts);
     if (left) return left;
     // Where the bot stands once out: leaving a course section changes its level.

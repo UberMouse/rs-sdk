@@ -6,6 +6,10 @@ Successful patterns for movement and pathfinding.
 
 By default the lite client publishes each tick's state on PLAYER_INFO, before it has read the rest of the tick and before it snaps its own player: at tick T the chat is T's, but `nearbyNpcs`, `player.worldX/Z`, ground items, inventory, XP, dialogs and shops are the server's at the end of T-1. A walk sent at T arrives at the end of T+1 and shows at T+2. A client started with `LITE_PUBLISH=tick-end` (env or `bot.env`) publishes the whole tick instead, and its states say `tickEnd: true`: the same walk shows at T+1. The server sends each tick's output as one websocket message, so its end is exact. Lumbridge - Varrock West - Falador (520 tiles, 120 clicks) took 304, 304, 305 ticks by default and 273, 273, 271 with it. Code whose timing depends on this asks `conductor/lib/state-lag.ts`. [v 2026-12-23 c5lag local]
 
+## The conductor's walk goes round the Wilderness
+
+`walkTo` (conductor/actions/walk.ts) from outside the Wilderness to outside it never enters it: the shortest route from Edgeville bank (3111,3497) to the Dwarven Mine entrance (3018,3450) crosses the ditch near (3065,3527), 152 tiles, so the walk takes the 187-tile way round by Barbarian Village. It is `no-path` only when no way round exists. A walk into the Wilderness, or one that starts in it, takes the shortest route. [v 2026-12-23 walk-around]
+
 ## Basic Walking
 
 `bot.walkTo()` performs pathfinding for both short and long routes:

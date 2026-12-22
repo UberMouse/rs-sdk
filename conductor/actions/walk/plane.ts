@@ -2,9 +2,9 @@
 import type { BotWorldState } from '../../../sdk/types';
 import { log, type Op } from '../../core/op';
 import { barredDoors } from '../../lib/barred-doors';
-import { chebyshev } from '../../lib/connectors';
+import { chebyshev, UNDERGROUND_Z } from '../../lib/connectors';
 import { npcBlocksPlayers } from '../../lib/packs';
-import { isInWilderness, squareReachesWilderness } from '../../lib/wilderness';
+import { isInWilderness, squareReachesWilderness, wildernessBorder } from '../../lib/wilderness';
 import type { ActionContext, Failure } from '../context';
 import { canPayToll, TOLL_GATE_LOCS, TOLL_LEVEL } from '../toll';
 import { collisionPaths, type DoorInfo, type PathResult, type Waypoint } from '../paths';
@@ -204,8 +204,9 @@ export function walkBudget(
  * no closer after three routes and no door to open; `no-path` is no route at all; `gave-up` is 50 routes
  * without arriving; `timeout` is the tick budget spent (walkBudgetTicks, capped to the step's ticks left
  * less `reserveTicks`), wherever the bot then stands; `no-time` is a step with no ticks left to walk in,
- * nothing sent. A route through the Wilderness (surface or Edgeville dungeon) to a destination outside it is
- * `no-path` too, unless the walk starts in it.
+ * nothing sent. A walk to a destination outside the Wilderness (surface or Edgeville dungeon) that starts outside
+ * it keeps out of it: where the shortest route crosses it the way round is walked (roundWilderness), and with no way
+ * round the walk is `no-path`.
  */
 export function* walkOnPlane(
     ctx: ActionContext,
@@ -278,11 +279,11 @@ export function* walkOnPlane(
     for (let i = 0; i < MAX_ROUTES; i++) {
         if (outOfTime(w)) return timedOut();
         if (done()) return { ok: true, message: 'Arrived' };
-        let path = route(w);
+        let path = route(w, destinationTame, tolerance);
         let end = lastWaypoint(path);
         if (!end) {
             yield* pause(w, 1);
-            path = route(w);
+            path = route(w, destinationTame, tolerance);
             end = lastWaypoint(path);
             if (!end) {
                 // The usual cause is a destination that is itself blocked (a wall, a loc's tile), not
@@ -316,7 +317,7 @@ export function* walkOnPlane(
             return {
                 ok: false,
                 reason: 'no-path',
-                message: `Route to (${x}, ${z}) crosses the Wilderness at (${wild.x}, ${wild.z}); not walking it`,
+                message: `Route to (${x}, ${z}) crosses the Wilderness at (${wild.x}, ${wild.z}) and there is no way round it; not walking it`,
             };
         if (!budgeted && opts.maxRouteTiles !== undefined) {
             const tiles = routeTiles(pos, waypoints, target);
@@ -442,8 +443,11 @@ function noBladeFailure(web: Point, x: number, z: number): WalkResult {
     };
 }
 
-/** A route from where the bot stands now, around the doors this walk gave up on. */
-function route(w: Walk): PathResult {
+/**
+ * A route from where the bot stands now, around the doors this walk gave up on. With `tame` (the walk may not enter
+ * the Wilderness) a route that crosses it gives way to the one round it, where there is one.
+ */
+function route(w: Walk, tame: boolean, tolerance: number): PathResult {
     const p = w.ctx.state().player;
     if (!p) return { success: false, waypoints: [], error: 'No player state available' };
     // Without the toll the Al Kharid gate is a wall: the route goes round it.
@@ -454,14 +458,53 @@ function route(w: Walk): PathResult {
             if (door && !avoid.includes(door)) avoid.push(door);
         }
     const from = { x: p.worldX, z: p.worldZ, level: p.level };
+    const path = routeFrom(w, from, avoid, []);
+    if (!tame || !path.waypoints.some(wp => isInWilderness(wp.level, wp.x, wp.z))) return path;
+    return roundWilderness(w, from, avoid, path, tolerance) ?? path;
+}
+
+/**
+ * The shortest route that keeps out of the Wilderness, for a walk whose shortest (`crossing`) goes through it, or
+ * undefined when none ends as near the destination. It is walled off WILDERNESS_MARGIN tiles out, as far as a leg's
+ * own path can stray from its route; where that leaves no way (the walk's start or destination is within the margin,
+ * or the only way round runs inside it) at the edge itself, and the legs there stop at each turn (`stop`).
+ */
+function roundWilderness(
+    w: Walk,
+    from: Waypoint,
+    avoid: DoorInfo[],
+    crossing: PathResult,
+    tolerance: number,
+): PathResult | undefined {
+    const gap = (r: PathResult) => {
+        const end = lastWaypoint(r);
+        return end ? chebyshev(end, w.target) : Infinity;
+    };
+    const near = Math.max(tolerance, gap(crossing));
+    for (const margin of [WILDERNESS_MARGIN, 0]) {
+        // A wall between the bot and its destination would only shut it in or out.
+        if (margin && [from, w.target].some(t => squareReachesWilderness(t.x, t.z, margin))) continue;
+        const round = routeFrom(w, from, avoid, wildernessBorder(from.z >= UNDERGROUND_Z, margin));
+        if (gap(round) <= near && !round.waypoints.some(wp => isInWilderness(wp.level, wp.x, wp.z))) return round;
+    }
+    return undefined;
+}
+
+/** The pathfinder's route from `from` with the `walled` tiles shut, and round the NPCs standing now. */
+function routeFrom(
+    w: Walk,
+    from: Waypoint,
+    avoid: DoorInfo[],
+    walled: readonly { x: number; z: number }[],
+): PathResult {
     // Round the NPCs standing now: the server's walk does not pass through them, so a route through one
     // leaves the bot where it stands. When they leave no route to where the open ground does reach (a doorway
     // one of them fills), the plain route is walked: it moves when they do.
     const occupied = npcTiles(w.ctx.state());
-    if (occupied.length === 0) return w.paths.findPath(from, w.target, avoid);
-    const round = w.paths.findPath(from, w.target, avoid, occupied);
+    if (occupied.length === 0) return w.paths.findPath(from, w.target, avoid, walled);
+    const round = w.paths.findPath(from, w.target, avoid, [...walled, ...occupied]);
     if (round.success && round.reachedDestination !== false) return round;
-    const plain = w.paths.findPath(from, w.target, avoid);
+    const plain = w.paths.findPath(from, w.target, avoid, walled);
     return plain.success && plain.reachedDestination !== false ? plain : round.success ? round : plain;
 }
 

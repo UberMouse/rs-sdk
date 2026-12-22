@@ -41,7 +41,8 @@ export interface Pathfinder {
     /**
      * A route from `from` to `to` on `from.level`, routing around the doors in `avoid` and the tiles in
      * `occupied` (where blockwalk NPCs stand now: the collision data cannot know them, and the server's walk
-     * does not pass through them). Tiles that are `from` or `to` are never blocked.
+     * does not pass through them; and the line the walk walls the Wilderness off with). Tiles that are `from` or
+     * `to` are never blocked.
      */
     findPath(
         from: Waypoint,

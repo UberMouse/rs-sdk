@@ -236,7 +236,7 @@ const wield = (s: SlayerSpot): { weapon?: string; shield?: string } => {
     return { ...(weapon && { weapon: weapon.item }), ...(shield && { shield: shield.item }) };
 };
 
-/** The way from the Falador side to Vannaka's trapdoor starts at Falador: the Wilderness-crossing route is refused. */
+/** The way from the Falador side to Vannaka's trapdoor goes by Falador, clear of the Wilderness. */
 const toFalador = (due: (v: PlanView) => boolean) =>
     phase(
         travel,
