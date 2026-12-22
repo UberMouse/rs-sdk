@@ -142,6 +142,10 @@ function towerPhases(r: SlayerRules): Phase[] {
     ];
 }
 
+/** In Velrak's cell, south of the Jailer's room, and the tile outside its door. */
+const inCell = (v: PlanView) => v.x >= 2929 && v.x <= 2935 && v.z >= 9683 && v.z <= 9689;
+const CELL_EXIT = { x: 2929, z: 9690 };
+
 const jail = (v: PlanView) => v.inv(JAIL_KEY);
 /** Velrak's cell door was tried this plan (`key-cell` ran, done or not) more often than `key-velrak`, which then goes next. */
 const cellDone = (v: PlanView) => v.runs('key-cell') > v.runs('key-velrak');
@@ -149,6 +153,19 @@ const cellDone = (v: PlanView) => v.runs('key-cell') > v.runs('key-velrak');
 /** The Dusty key of the Taverley gate: the Jailer's Jail key, Velrak's cell door, then Velrak (wiki/skills/prayer.md). */
 function keyPhases(r: SlayerRules): Phase[] {
     return [
+        // The route graph has no way out of the cell (its door is a gate for the Jail key from outside only), so a longer walk begun
+        // in there is planned blind: it was refused at the Dusty key gate and went all the way round (263 ticks).
+        phase(
+            travel,
+            { to: CELL_EXIT, tolerance: 0, flee: true },
+            {
+                name: 'leave-cell',
+                when: v => inCell(v) && v.inv(DUSTY_KEY) > 0,
+                until: v => !inCell(v),
+                onFail: 'continue',
+                maxFails: 3,
+            },
+        ),
         // Velrak hands the key over whatever the pack holds: with no slot free it falls to the ground.
         phase(items, (v: PlanView) => ({ drop: [{ item: `^${FOOD.findLast(f => v.inv(f) > 0)}$`, count: 1 }] }), {
             name: 'key-room',

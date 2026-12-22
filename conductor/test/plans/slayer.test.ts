@@ -841,6 +841,14 @@ describe('Taverley: the Dusty key', () => {
         expect(chosen(vannaka, view({ ...task, key: true, at: [2946, 3368] }))).toBe('fight-sparse');
     });
 
+    test("with the Dusty key the bot leaves Velrak's cell first, and only then walks to the hounds", () => {
+        const inCell = { ...task, key: true, at: [2932, 9686] as [number, number] };
+        expect(chosen(vannaka, view(inCell))).toBe('leave-cell');
+        expect(paramsOf(vannaka, view(inCell))).toMatchObject({ to: { x: 2929, z: 9690 } });
+        expect(chosen(vannaka, view({ ...inCell, at: [2929, 9690] }))).toBe('fight-sparse');
+        expect(chosen(vannaka, view({ ...inCell, key: false, pack: ['Jail key'] }))).not.toBe('leave-cell');
+    });
+
     test('a full pack makes room for both keys: a fish eaten for the Jail key, one dropped before Velrak', () => {
         expect(paramsOf(vannaka, view(task))).toMatchObject({ loot: ['Jail key'], lootMakeRoom: 'eat' });
         const full = view({ ...task, fish: 0, pack: ['Jail key', 'Swordfish', ...Array<string>(26).fill('Kebab')] });
