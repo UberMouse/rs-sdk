@@ -13,27 +13,27 @@ This table replaces the M, T and R totals below for the Iron Man route (`conduct
 | Leg | Ticks | Basis |
 |---|---|---|
 | **Parts 1 to 4** | | |
-| Opening to Thieving 99, with Waterfall and Restless Ghost | 6,505 | measured: opening replay (run id not given to me) |
-| fly-85, Fishing 1 to 86 and Cooking 1 to 82 | 4,589 | measured: conductor4w5 2026-12-22T17-10-32-113Z to 17-24-52-113Z, four runs on one save |
-| mithril-scimitar | 150 | model: estimate |
-| harpoon-99, Fishing 85 to 99 | 5,900 | measured: c5tick, Tick3's figure by FlyReview (its last part: 2026-12-22T17-08-39-769Z, 3,670 ticks from Fishing 92) |
-| agility-99 | 7,961 | measured: AgilityLap |
-| rune-mysteries | 1,147 | measured: c5time5 replay, plus the walk out of the Wilderness |
-| shantay-shopping | 420 | measured: conductor5s 2026-12-22T17-00-30-924Z |
-| priest-in-peril | 3,270 | measured: c5time5 before-priest-in-peril |
-| druidic-ritual | 1,665 | measured: c5time5 before-druidic-ritual |
-| jungle-potion | 2,638 | measured: c5time5 before-jungle-potion |
-| crafting80, stopped at 310 strings | 4,600 | model: replay 5,166 less the strings not made |
-| gnome-errands | 410 | measured: conductor5s 2026-12-22T17-29-56-345Z |
+| Tutorial and opening to Thieving 99, with Waterfall and Restless Ghost | 5,552 | measured: c6fresh1 live, 2026-12-22T17-33-58-374Z to 17-35-56-645Z |
+| fly-85, Fishing 1 to 85 and Cooking 1 to 79 | 3,988 | measured: c6fresh1 live, by its saves (start-fly-85 to before-mithril-scimitar) |
+| mithril-scimitar | 17 | measured: c6fresh1 live, 2026-12-22T17-51-36-023Z |
+| harpoon-99, Fishing 85 to 99, and the 10 Buckets beside it | 4,384 | measured: c6fresh1 live, 2026-12-22T17-51-37-149Z |
+| agility-99 | 7,156 | measured: c6fresh1 live, 2026-12-22T17-55-11-977Z |
+| rune-mysteries | 342 | measured: c6fresh1 live, 2026-12-22T17-58-45-440Z |
+| shantay-shopping | 463 | measured: c6fresh1 live, 2026-12-22T17-59-00-259Z |
+| priest-in-peril and prep | 2,075 | measured: c6fresh1 live, 2026-12-22T17-59-15-397Z |
+| druidic-ritual | 757 | measured: c6fresh1 live, 2026-12-22T18-00-25-841Z |
+| jungle-potion and the ferry home | 1,155 | measured: c6fresh1 live, 2026-12-22T18-00-51-260Z |
+| crafting80, stopped at 310 strings | 3,704 | measured: c6fresh1 live, 2026-12-22T18-01-19-931Z |
+| gnome-errands | 421 | measured: c6fresh1 live, 2026-12-22T18-02-51-578Z |
 | opening-coins (knights, 5,700 to 65,000) | 3,597 | measured: c6fresh1 2026-12-22T18-03-02-573Z; 17.0 coins a tick stealing, stuns in 6% of tries, and 112 ticks of banking |
 | fm-wc-99 | 10,129 | measured: c5time5 replay |
-| knights-sword and prep | 3,048 | model: 4,103 (c5time5) less the 1,055 its Smithing 15 took |
-| elemental-workshop and prep | 1,211 | measured: c5time5 before-elemental-workshop |
-| merlins-crystal and prep | 2,924 | measured: c5time5 before-merlins-crystal |
-| holy-grail and prep | 3,234 | measured: c5time5 replay |
-| magic-to-66 | 3,302 | measured: c5time5 before-magic-blast-giants |
+| knights-sword and preps | 1,351 | measured: c6fresh1 live, 2026-12-22T18-10-36-210Z |
+| elemental-workshop and preps | 1,004 | measured: c6fresh1 live, 2026-12-22T18-11-32-980Z |
+| merlins-crystal and prep | 1,620 | measured: c6fresh1 live, 2026-12-22T18-11-47-027Z |
+| holy-grail and prep | 2,431 | measured: c6fresh1 live, 2026-12-22T18-13-30-355Z |
+| magic-to-66 and the Guild visit for the teleport runes | 2,812 | measured: c6fresh1 live, 2026-12-22T17-54-04-789Z and 17-54-59-173Z |
 | lost-city | 1,591 | model: 2,085 (c5time5) less 494 for the banked Knife and axe (conductor5s 2026-12-22T17-31-22-338Z against its replay) |
-| yew-kit | 2,492 | measured: c5time5 before-yew-kit |
+| yew-kit | 506 | measured: c6fresh1 live, 2026-12-22T18-15-05-347Z |
 | fletch-arrows, Fletching 1 to 70 with the ghasts' 600 Steel arrows | 1,017 | measured: c5quest2 2026-12-22T17-06-33-876Z and the runs before it, one restart included |
 | yews to Fletching 99 on the 3-tick beat, alched on the spot | 5,800 | model: 8,383 (c5time5) at the rate of a trial on conductor4w7, 52 logs in 1,500 ticks against 36 (2026-12-22T16-59-08-125Z); 6,600 at the trial's own rate |
 | **Part 5** | | |
@@ -66,18 +66,17 @@ This table replaces the M, T and R totals below for the Iron Man route (`conduct
 | body-runecraft-99, with about 24 Law altar trips | 40,796 | model: 39,250 (221 body trips at 177.6 ticks) and 2.8 ticks a Law made |
 | mining-99 | 0 | model: essence and part 6 ore reach 99 |
 | **In the route, not yet in the rows above** | | |
-| the quest legs' teleports, with the Magic leg and a Guild visit after the catherby legs | -5,400 | model: TeleReview and LegReplay, net of the visit |
 | Serum 207, with the diary and the Ashes | -3,000 | model: HerbSerum, net of both |
-| **Total** | **267,860** | 132,551 measured, 135,309 modelled |
+| **Total** | **257,532** | 124,621 measured, 132,911 modelled |
 
 Planned and not in the route yet (modelled):
 
 | Change | Ticks |
 |---|---|
 | Herblore split round Slayer with Slayer's herbs (HerbOrder: 19,600 in all with the serum) | -883 |
-| **Total with these** | **266,977** |
+| **Total with these** | **256,649** |
 
-Against 342,000: 267,860 leaves 74,140 (22%) for failures and idle, 266,977 leaves 75,023 (22%). At conductor5's 11% overhead they are 297,300 and 296,300.
+Against 342,000: 257,532 leaves 84,468 (25%) for failures and idle, 256,649 leaves 85,351 (25%). At conductor5's 11% overhead they are 285,900 and 284,900.
 
 The total depends on:
 - `LITE_PUBLISH=tick-end` in the bot's `bot.env`: without it the knights make 11.9 coins a tick, not 17.3, about 5,000 ticks more.
