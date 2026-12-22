@@ -18,6 +18,7 @@ import crafting from '@conductor/tasks/crafting';
 import fill from '@conductor/tasks/fill';
 import mining from '@conductor/tasks/mining';
 import pickup from '@conductor/tasks/pickup';
+import { ITEM_SPAWNS } from '@conductor/lib/item-spawns';
 import smithing from '@conductor/tasks/smithing';
 
 const BANK = place('bank:draynor-bank').area(3);
@@ -170,7 +171,11 @@ export default definePlan({
         ),
         phase(
             pickup,
-            { area: { x: 2554, z: 3574, radius: 5 }, items: [{ item: 'Plank', count: 3 }], maxWaitTicks: 450 },
+            {
+                area: { x: 2554, z: 3574, radius: 5 },
+                items: [{ item: 'Plank', count: 3, tiles: ITEM_SPAWNS.Plank }],
+                maxWaitTicks: 450,
+            },
             { name: 'planks', when: v => v.inv('Plank') < 3 },
         ),
         phase(

@@ -51,6 +51,28 @@ describe('pickup: picking up', () => {
         expect(r.result.inventoryDelta).toEqual({ Knife: 2 });
     });
 
+    test('with `tiles` takes only a lone item on one of them: a drop beside it, or on top of it, is left', async () => {
+        const items = [{ item: 'Knife', count: 1, tiles: [KNIFE] }];
+        const beside = inside.ground('Knife', KNIFE.x + 1, KNIFE.z);
+        const stacked = spawn.ground('Knife', KNIFE.x, KNIFE.z);
+        for (const lying of [beside, stacked]) {
+            const r = await simulate(pickup, {
+                params: { area: AREA, items, maxWaitTicks: 25 },
+                timeline: lying.series(1),
+            });
+            expect(r.sends).toEqual([]);
+            expect(r.result.reason).toBe('pickup: no Knife appeared in the area within 10s');
+        }
+        const r = await simulate(pickup, {
+            params: { area: AREA, items },
+            timeline: beside
+                .ground('Knife', KNIFE.x, KNIFE.z)
+                .series(10, (w, i) => (i >= 4 ? taken(inside.tick(i)) : w)),
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.sends).toEqual([TAKE]);
+    });
+
     test('ignores items outside the area', async () => {
         const r = await simulate(pickup, {
             params: { ...PARAMS, maxWaitTicks: 25 },

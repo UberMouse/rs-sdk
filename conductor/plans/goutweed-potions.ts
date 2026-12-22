@@ -33,6 +33,7 @@ import fill from '@conductor/tasks/fill';
 import { inRoom } from '@conductor/tasks/goutweed';
 import herblore, { cleaning, grinding, HERBS } from '@conductor/tasks/herblore';
 import pickup from '@conductor/tasks/pickup';
+import { ITEM_SPAWNS } from '@conductor/lib/item-spawns';
 import prayer from '@conductor/tasks/prayer';
 import shop from '@conductor/tasks/shop';
 import teleport from '@conductor/tasks/teleport';
@@ -251,7 +252,13 @@ export default definePlan({
             pickup,
             (v: PlanView) => ({
                 area: DRAGONS,
-                items: [{ item: RAW_SCALE, count: Math.min(SCALE_TRIP, v.inv(RAW_SCALE) + v.free) }],
+                items: [
+                    {
+                        item: RAW_SCALE,
+                        tiles: ITEM_SPAWNS['Blue dragon scale'],
+                        count: Math.min(SCALE_TRIP, v.inv(RAW_SCALE) + v.free),
+                    },
+                ],
                 ignoreAttackers: true,
                 leaveAtOnce: true,
                 leaveBy: 'falador' as const,
@@ -319,7 +326,13 @@ export default definePlan({
                 const room = finishing(v) ? Math.max(1, Math.min(v.free, deficit(v, 'snape'))) : v.free;
                 return {
                     area: SNAPE_SPAWNS,
-                    items: [{ item: 'Snape grass', count: v.inv('Snape grass') + Math.max(1, room) }],
+                    items: [
+                        {
+                            item: 'Snape grass',
+                            tiles: ITEM_SPAWNS['Snape grass'],
+                            count: v.inv('Snape grass') + Math.max(1, room),
+                        },
+                    ],
                     ignoreAttackers: true,
                 };
             },

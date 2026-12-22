@@ -18,6 +18,7 @@ import herblore from '@conductor/tasks/herblore';
 import interact from '@conductor/tasks/interact';
 import items from '@conductor/tasks/items';
 import pickup from '@conductor/tasks/pickup';
+import { ITEM_SPAWNS } from '@conductor/lib/item-spawns';
 import prayer from '@conductor/tasks/prayer';
 import shop from '@conductor/tasks/shop';
 import teleport from '@conductor/tasks/teleport';
@@ -445,7 +446,13 @@ export default definePlan({
             pickup,
             (v: PlanView) => ({
                 area: scaleSpawns,
-                items: [{ item: 'Blue dragon scale', count: pack(v, ID.scale) + Math.min(scaleShort(v), v.free) }],
+                items: [
+                    {
+                        item: 'Blue dragon scale',
+                        tiles: ITEM_SPAWNS['Blue dragon scale'],
+                        count: pack(v, ID.scale) + Math.min(scaleShort(v), v.free),
+                    },
+                ],
                 maxWaitTicks: SPAWN_WAIT_TICKS,
                 ignoreAttackers: true,
             }),
@@ -519,7 +526,13 @@ export default definePlan({
             pickup,
             (v: PlanView) => ({
                 area: snapeSpawns,
-                items: [{ item: 'Snape grass', count: grass(v) + Math.max(1, Math.min(2, v.free, unfHeld(v))) }],
+                items: [
+                    {
+                        item: 'Snape grass',
+                        tiles: ITEM_SPAWNS['Snape grass'],
+                        count: grass(v) + Math.max(1, Math.min(2, v.free, unfHeld(v))),
+                    },
+                ],
                 maxWaitTicks: SPAWN_WAIT_TICKS,
                 ignoreAttackers: true,
             }),

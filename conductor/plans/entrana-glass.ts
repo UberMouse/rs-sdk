@@ -12,6 +12,7 @@ import crafting, { blowing, GLASS_MIN_HITPOINTS, inEntranaBounds, SEAWEED_TOUR }
 import interact from '@conductor/tasks/interact';
 import items from '@conductor/tasks/items';
 import pickup from '@conductor/tasks/pickup';
+import { ITEM_SPAWNS } from '@conductor/lib/item-spawns';
 
 const PIPE = 'Glassblowing pipe';
 const BUCKET = /^bucket( of sand)?$/i;
@@ -66,7 +67,11 @@ export default definePlan({
         ),
         phase(
             pickup,
-            { area: { x: 2822, z: 3355, radius: 3 }, items: [{ item: PIPE }], ignoreAttackers: true },
+            {
+                area: { x: 2822, z: 3355, radius: 3 },
+                items: [{ item: PIPE, tiles: ITEM_SPAWNS['Glassblowing pipe'] }],
+                ignoreAttackers: true,
+            },
             { name: 'get-pipe', when: v => onEntrana(v) && v.inv(PIPE) === 0 },
         ),
         phase(crafting, { method: 'glass' }, { name: 'glass', when: onEntrana, carry: blowing() }),

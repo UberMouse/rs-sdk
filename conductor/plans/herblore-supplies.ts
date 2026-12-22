@@ -10,6 +10,7 @@ import { place } from '@conductor/lib/places';
 import bank from '@conductor/tasks/bank';
 import combat from '@conductor/tasks/combat';
 import pickup from '@conductor/tasks/pickup';
+import { ITEM_SPAWNS } from '@conductor/lib/item-spawns';
 import travel from '@conductor/tasks/travel';
 
 const hobgoblins = { x: 2908, z: 3288, radius: 22 };
@@ -76,7 +77,7 @@ export default definePlan({
             pickup,
             v => ({
                 area: snapeSpawns,
-                items: [{ item: 'Snape grass', count: grass(v) + GRASS_PER_LEG }],
+                items: [{ item: 'Snape grass', tiles: ITEM_SPAWNS['Snape grass'], count: grass(v) + GRASS_PER_LEG }],
                 maxWaitTicks: 150,
                 ignoreAttackers: true,
             }),

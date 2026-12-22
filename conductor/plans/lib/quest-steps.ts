@@ -39,6 +39,7 @@ import combat from '@conductor/tasks/combat';
 import interact from '@conductor/tasks/interact';
 import items from '@conductor/tasks/items';
 import pickup from '@conductor/tasks/pickup';
+import { ITEM_SPAWNS } from '@conductor/lib/item-spawns';
 import type { z } from 'zod/v4';
 
 export { one, upTo } from '@conductor/plans/lib/phases';
@@ -590,6 +591,12 @@ export const fight = (
             : area;
         return phase(combat, { target, area: a, ...x.p } as CombatIn, { ...opts, name, ...(when ? { when } : {}) });
     });
+/** Each item that spawns on the map is taken only from its spawn tiles (lib/item-spawns.ts). */
+const spawnOnly = (wanted: { item: string; count?: number }[]) =>
+    wanted.map(i => {
+        const tiles = (ITEM_SPAWNS as Record<string, { x: number; z: number }[]>)[i.item];
+        return tiles ? { ...i, tiles } : i;
+    });
 /** Take ground items (names as written, `{ item, count }` for more than one) in the area `[x, z, radius, level?]`. */
 export const get = (
     name: string,
@@ -603,7 +610,7 @@ export const get = (
             pickup,
             {
                 area: { x: area[0], z: area[1], radius: area[2], ...(area[3] === undefined ? {} : { level: area[3] }) },
-                items: dropOf(list, false) as { item: string; count?: number }[],
+                items: spawnOnly(dropOf(list, false) as { item: string; count?: number }[]),
                 ...(x.wait !== undefined ? { maxWaitTicks: x.wait } : {}),
             },
             { ...opts, name, ...(when ? { when } : {}) },

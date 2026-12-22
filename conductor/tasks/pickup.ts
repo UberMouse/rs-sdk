@@ -74,6 +74,17 @@ const Params = z.object({
                     .positive()
                     .default(1)
                     .describe('How many of it the inventory must hold, counting any held before the run.'),
+                tiles: z
+                    .array(
+                        z.object({
+                            x: z.number().int().describe('World x of the tile.'),
+                            z: z.number().int().describe('World z of the tile.'),
+                        }),
+                    )
+                    .optional()
+                    .describe(
+                        "Take this item only from these exact tiles, and only where one lies there: the map spawn's tile, so another player's drop beside it is left (an Iron Man account is disqualified by taking one). An empty list takes nothing.",
+                    ),
             }),
         )
         .min(1)
@@ -152,9 +163,18 @@ const failLimit = (blocked: boolean) => (blocked ? STANDS.length : FAIL_LIMIT);
 
 const tileKey = (tx: number, tz: number) => `${tx},${tz}`;
 
-/** An item the run may take: anywhere outside the Wilderness mode, else a lone item on a spawn tile. */
-const takeable = (ctx: Ctx, g: GroundItem) =>
-    !ctx.params.wilderness || (g.count <= 1 && !!ctx.memory.spawnTiles?.has(tileKey(g.x, g.z)));
+/** Only one of `g`'s item lies on its tile: a drop on top of a spawn cannot be told from it. */
+const lone = (ctx: Ctx, g: GroundItem) =>
+    g.count <= 1 && ctx.state().groundItems.filter(o => o.id === g.id && o.x === g.x && o.z === g.z).length === 1;
+
+/**
+ * An item the run may take: with `tiles` a lone one on one of them; with `wilderness` a lone one on a spawn tile;
+ * else any.
+ */
+function takeable(ctx: Ctx, want: PickupParams['items'][number], g: GroundItem): boolean {
+    if (want.tiles && !(want.tiles.some(t => t.x === g.x && t.z === g.z) && lone(ctx, g))) return false;
+    return !ctx.params.wilderness || (g.count <= 1 && !!ctx.memory.spawnTiles?.has(tileKey(g.x, g.z)));
+}
 
 /** Another player is in view: a drop of theirs may lie among the items. */
 const playersNear = (s: BotWorldState) => s.nearbyPlayers.length > 0;
@@ -393,7 +413,9 @@ export default defineTask({
                 // Items that route first; one on a blocked tile only when none does (a refused take still fails).
                 const item = ctx
                     .state()
-                    .groundItems.filter(g => pattern.test(g.name) && inArea(ctx.params.area, g) && takeable(ctx, g))
+                    .groundItems.filter(
+                        g => pattern.test(g.name) && inArea(ctx.params.area, g) && takeable(ctx, want, g),
+                    )
                     .sort(
                         (a, b) =>
                             Number(a.reachable === false) - Number(b.reachable === false) || a.distance - b.distance,

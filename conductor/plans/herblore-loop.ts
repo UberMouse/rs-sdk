@@ -14,6 +14,7 @@ import combat from '@conductor/tasks/combat';
 import fill from '@conductor/tasks/fill';
 import herblore, { brewing as potionsOf, cleaning, HERBS, mixes } from '@conductor/tasks/herblore';
 import pickup from '@conductor/tasks/pickup';
+import { ITEM_SPAWNS } from '@conductor/lib/item-spawns';
 import shop from '@conductor/tasks/shop';
 import travel from '@conductor/tasks/travel';
 
@@ -346,6 +347,7 @@ export default definePlan({
                 items: [
                     {
                         item: SNAPE.secondary,
+                        tiles: ITEM_SPAWNS['Snape grass'],
                         count: v.inv(SNAPE.secondary) + Math.min(grassShort(v), grassRoom(v) - 1),
                     },
                 ],
