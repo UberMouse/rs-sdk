@@ -1330,6 +1330,17 @@ describe('onFail', () => {
         expect(decisions(failed)).toEqual(['failed fail']);
     });
 
+    test('a plan that died ends in the tick after: a run started then is not ended by the same death', async () => {
+        const alive = BASE.series(20, w => w);
+        const { gameMessages } = BASE.tick(alive[4]!.tick).message('Oh dear, you are dead!').build();
+        const timeline = alive.map((s, i) => (i >= 4 ? { ...s, gameMessages } : s));
+        const died = await sim(plan([phase(watch, {})]), { timeline });
+        expect(died.result.code).toBe('died');
+        const stops = [{ kind: 'ticks' as const, ticks: 5 }];
+        const next = await sim(plan([phase(watch, {})]), { driver: died.driver, stops });
+        expect(next.runs[0]!.result.reason).not.toContain('died');
+    });
+
     test('a death in a phase ends the plan failed, whatever its onFail and maxFails', async () => {
         const timeline = BASE.series(10, (w, i) => (i === 4 ? w.message('Oh dear, you are dead!') : w));
         const r = await sim(plan([phase(watch, {}, { onFail: 'continue', maxFails: 9 }), phase(train, {})]), {
