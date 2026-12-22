@@ -42,8 +42,10 @@ import {
     written,
 } from '@conductor/plans/lib/quest-steps';
 import { progressFlags } from '@conductor/plans/lib/quest-plan';
-import { lastIs, px, pz } from '@conductor/plans/lib/view';
+import type { PlanView } from '@conductor/lib/plan';
+import { px, pz } from '@conductor/plans/lib/view';
 import fill from '@conductor/tasks/fill';
+import wait from '@conductor/tasks/wait';
 
 const ID = 'elena';
 const on = started(ID);
@@ -76,13 +78,12 @@ const milliTalked = any(heard(/mossy windowless/i), says(/spoken to Milli about/
 const clerkAsked = any(heard(/keep it short|suppose they can come in/i), says(/Bravek might give me/));
 const houseAsked = any(heard(/hopes up/i), says(/need clearance from/), clerkAsked);
 
-const LOBBY = [
-    { x: 2529, z: 3315 },
-    { x: 2529, z: 3313 },
-    { x: 2529, z: 3317 },
-    { x: 2529, z: 3314 },
-    { x: 2529, z: 3316 },
-];
+/** East of the Clerk: the nearest the lobby gets to Bravek. */
+const CLERK_STAND: [number, number] = [2529, 3316];
+/** Longest wait for Bravek to come to the west edge of his room. */
+const BRAVEK_WAIT = 500;
+export const bravekNear = (v: PlanView) =>
+    v.state.nearbyNpcs.some(n => n.name === 'Bravek' && Math.max(Math.abs(n.x - px(v)), Math.abs(n.z - pz(v))) <= 7);
 const EDMOND = who('Edmond', [2568, 3334, 2]);
 const BRAVEK = who('Bravek', [2536, 3314, 2]);
 
@@ -153,24 +154,22 @@ export default questSteps(ID, {
             talk('bravek-note', BRAVEK, [clerkAsked, '!A scruffy note', '!Hangover cure', '!Warrant', west], {
                 ch: ['really important', 'what is in the cure'],
             }),
-            // Bravek answers the Clerk only within 7 tiles of the player and wanders about (2536-2540,3312-3316), behind a
-            // wall the lobby side (x <= 2529) cannot pass: after each try the bot stands on another lobby tile (chosen by
-            // the tick), which also keeps the idle rail from ending the plan on repeated tries.
+            // Bravek answers the Clerk only if he is within 7 tiles of the player as the last page passes
+            // (clerk.rs2 npc_find), and he wanders about his room behind a wall the lobby cannot pass. The bot stands on the
+            // lobby's east side and talks only once he is that near: a wait its `until` ends is left out of the plan's idle
+            // rail, which blind repeated tries from the same tiles ran into.
             stage(
                 [houseAsked, not(clerkAsked), west],
-                ...LOBBY.map((t, i) =>
-                    go(
-                        `clerk-pos-${i}`,
-                        t,
-                        [
-                            v => lastIs(v, 'clerk') || Math.abs(px(v) - 2529) > 3 || Math.abs(pz(v) - 3315) > 6,
-                            v => Math.floor((v.state.tick ?? 0) / 3) % LOBBY.length === i,
-                            v => Math.abs(px(v) - t.x) > 0 || Math.abs(pz(v) - t.z) > 0,
-                        ],
-                        { tol: 1 },
-                    ),
+                go(
+                    'to-clerk',
+                    CLERK_STAND,
+                    v => Math.abs(px(v) - CLERK_STAND[0]) > 2 || Math.abs(pz(v) - CLERK_STAND[1]) > 2,
+                    {
+                        tol: 1,
+                    },
                 ),
-                talk('clerk', who('Clerk', [2529, 3315, 3]), { ch: ['permission to enter', 'urgent'] }),
+                task('wait-bravek', wait, { ticks: BRAVEK_WAIT }, not(bravekNear), { until: bravekNear }),
+                talk('clerk', who('Clerk', [2529, 3315, 3]), bravekNear, { ch: ['permission to enter', 'urgent'] }),
             ),
             // Milli is upstairs in the Rehnison house; the walk does not plan down from level 1.
             stairs('rehnison-down', 'Stairs', 'Walk-down', [2528, 3332, 1, 1], [west, floor(1)]),

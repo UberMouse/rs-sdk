@@ -901,6 +901,18 @@ describe('plague-city rails', () => {
         const finish = plague.phases.find(ph => ph.name === 'finish')!;
         expect(finish.params).toMatchObject({ at: { x: 2572, z: 3333, tolerance: 1 } });
     });
+    test('the Clerk is talked to only with Bravek within 7 tiles, else waited for', async () => {
+        const { default: plague, bravekNear } = await import('../../plans/plague-city');
+        const bravekAt = (x: number) =>
+            ({
+                state: { player: { worldX: 2529, worldZ: 3315 }, nearbyNpcs: [{ name: 'Bravek', x, z: 3314 }] },
+            }) as unknown as Parameters<typeof bravekNear>[0];
+        expect(bravekNear(bravekAt(2536))).toBe(true);
+        expect(bravekNear(bravekAt(2537))).toBe(false);
+        const wait = plague.phases.find(ph => ph.name === 'wait-bravek')!;
+        expect(wait.until!(bravekAt(2536))).toBe(true);
+        expect(plague.phases.map(ph => ph.name).filter(n => n.startsWith('clerk'))).toEqual(['clerk']);
+    });
     test("a failed click through Alrena's dialog is talked again", async () => {
         expect(await rail('alrena')).toEqual({ onFail: 'retry', maxFails: 3 });
     });
