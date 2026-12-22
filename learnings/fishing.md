@@ -114,6 +114,23 @@ if (drift > MAX_DRIFT) {
 - The server can end a fishing with the spot still there (c5rune stood 106 ticks idle at Catherby): `fishing` casts
   again after 10 idle ticks. [v 2026-12-23 c5tick local]
 
+## Fishing and Cooking 99 together (`plans/fly-85.ts`, `plans/harpoon-99.ts`)
+
+400 ms ticks, 215 ms delay proxy, an account at Attack 92. [v 2026-12-23 c5tick local]
+
+| Piece | From -> to | Ticks | Banked at the end |
+|---|---|---|---|
+| `fly-85` | Fishing 1, Cooking 1 -> Fishing 85, Cooking 81 (two segments, not one run) | about 4,100 | 100+ trout and salmon |
+| its logs step | chop and bank the harpoon's logs | about 300 | 10 or more Logs |
+| `harpoon-99` | Fishing 85 -> 99, Cooking 99 (two segments, about 130 of it the restart) | 5,751 | 152 Tuna, 151 Swordfish (3,634 HP) |
+
+- In all about 10,000 ticks, against about 12,200 for `tools-food` and the two Catherby legs before them.
+- In the second `harpoon-99` segment (3,683 ticks): fishing 2,500, cooking 885, banking 115, walking there 128. A load
+  of about 22 fish gave 48,000-53,000 XP in 200-420 ticks (about 180 XP a tick while fishing, not the 232 of a
+  600-tick arm at level 99).
+- The beats cut about one log a load, sometimes three; a load that runs out of Logs is fished the plain way to its end.
+- Fly fishing with beats averaged about 175 XP a tick from Fishing 30 to 85; netting from 1 to 20 took 583 ticks.
+
 ## Whirlpools (random event)
 
 A server with random events on can turn a spot into a whirlpool (NPC ids 403-406) that keeps the name, options and
