@@ -130,6 +130,11 @@ export interface WalkOptions {
      */
     maxRouteTiles?: number;
     /**
+     * Ends the walk `ok` as soon as the state passes, wherever the bot then stands: asked before the first route,
+     * after each door opened and after each leg. For a walk whose goal is not a tile (actions/approach.ts).
+     */
+    done?: (s: BotWorldState) => boolean;
+    /**
      * Whether the walk may cast a spellbook teleport (actions/teleport.ts TELEPORTS) when it is at least
      * SPELL_MIN_SAVING_TICKS shorter than the way without: the runes held (or a worn staff) and the Magic level
      * decide, and it spends the runes (law runes above all, which a plan may carry for something else, such as a
@@ -213,7 +218,8 @@ export function* walkOnPlane(
     if (!start.player) return { ok: false, reason: 'no-player', message: 'No player state' };
     const target = { x, z };
     let pos = posOf(start.player);
-    if (chebyshev(pos, target) <= tolerance) return { ok: true, message: 'Already at destination' };
+    const done = () => opts.done?.(ctx.state()) === true;
+    if (chebyshev(pos, target) <= tolerance || done()) return { ok: true, message: 'Already at destination' };
 
     // The step's budget caps the walk's, keeping back what the step does after it.
     const { maxTicks, noTime } = walkBudget(ctx, opts, `(${x}, ${z})`);
@@ -345,8 +351,9 @@ export function* walkOnPlane(
                 if (door && here && walkedThrough(door, from, posOf(here), [routeStart, ...waypoints])) {
                     pos = posOf(here);
                     ahead = pastDoor(clicks, at, door, pos);
-                    if (at < ahead) continue;
                 }
+                if (done()) return { ok: true, message: 'Arrived' };
+                if (at < ahead) continue;
             }
 
             // Intermediate waypoints only need passing near; the last must honour the caller's
@@ -355,7 +362,7 @@ export function* walkOnPlane(
             const leg = yield* walkLeg(w, wp, last ? Math.min(WAYPOINT_PASS, tolerance) : WAYPOINT_PASS, pos);
             // Stuck legs move the bot too: the next leg and the route's progress are judged from here.
             pos = leg.pos;
-            if (chebyshev(pos, target) <= tolerance) return { ok: true, message: 'Arrived' };
+            if (chebyshev(pos, target) <= tolerance || done()) return { ok: true, message: 'Arrived' };
             if (leg.status === 'stuck') {
                 if (++stuckInARow >= STUCK_WAYPOINTS) {
                     yield* tryOpenDoor(w);

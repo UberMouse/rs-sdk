@@ -1,5 +1,6 @@
 import { z } from 'zod/v4';
 import type { BotWorldState, NearbyLoc, NearbyNpc } from '../../sdk/types';
+import { approach, APPROACH_MAX_ROUTE_TILES } from '../actions/approach';
 import { CONVERSE_MAX_TICKS, converse, TALK_OPEN_TICKS, TALK_OPTION, type TalkProgress } from '../actions/talk';
 import { CLEANUP_CLOSE_WAIT_TICKS, closeModalUntil } from '../actions/modal';
 import {
@@ -12,7 +13,6 @@ import {
 } from '../actions/press';
 import { USE_WAIT_TICKS, useItemOnLoc } from '../actions/use';
 import { log, type Op, send, ticks, wait } from '../core/op';
-import { walkOnPlane } from '../actions/walk/plane';
 import { openConversation } from '../lib/preflight';
 import {
     AtSchema,
@@ -36,8 +36,6 @@ import { chebyshev } from '../lib/util';
 
 /** Failed walks, talks or uses in a row before the task fails. */
 const FAIL_LIMIT = 3;
-/** The longest first route (tiles) walked to an NPC in view with no route to it: behind a door, not round the map. */
-const APPROACH_MAX_ROUTE_TILES = 30;
 const NO_DIALOG = missingTargetStreak('noDialog');
 const NO_LOC = missingTargetStreak('noLoc');
 const NO_NPC = missingTargetStreak('noNpc');
@@ -277,20 +275,28 @@ function matching(ctx: Ctx, reachable: boolean): NearbyNpc[] {
 
 const findNpc = (ctx: Ctx): NearbyNpc | undefined => matching(ctx, true)[0];
 
-/**
- * With no NPC in reach, walks to the tile of one in view the client cannot route to: the walk opens the doors on the way
- * (King Roald wanders behind a palace door). It walks on the bot's floor only, which holds the route cap: a walk over
- * the graph's hops is not bounded by it. A walk that fails leaves the NPC unfound, a miss the caller counts.
- */
-function* approachUnreachable(ctx: Ctx): Op<void> {
+/** With no NPC in reach, approaches one in view the client cannot route to (King Roald behind a palace door). */
+function* approachNpc(ctx: Ctx): Op<void> {
     if (findNpc(ctx)) return;
     const npc = matching(ctx, false)[0];
     if (!npc) return;
-    const r = yield* walkOnPlane(ctx, npc.tileX ?? npc.x, npc.tileZ ?? npc.z, 0, {
-        maxRouteTiles: APPROACH_MAX_ROUTE_TILES,
-        reserveTicks: CONVERSE_MAX_TICKS + PRESS_MAX_TICKS,
-    });
+    const now = () => {
+        const n = ctx.state().nearbyNpcs.find(o => o.index === npc.index);
+        return n && { x: n.tileX ?? n.x, z: n.tileZ ?? n.z, reachable: n.reachable };
+    };
+    const r = yield* approach(ctx, npc.name, now, { reserveTicks: CONVERSE_MAX_TICKS + PRESS_MAX_TICKS });
     if (!r.ok) yield* log(`walk to the unreachable ${npc.name} failed (${r.reason}): ${r.message}`);
+}
+
+/** With no loc to use an item on in reach, approaches the nearest of that name the client cannot route to. */
+function* approachLoc(ctx: Ctx): Op<void> {
+    if (findLoc(ctx)) return;
+    const loc = namedLocs(ctx)[0];
+    if (!loc) return;
+    const now = () => ctx.state().nearbyLocs.find(l => l.x === loc.x && l.z === loc.z && l.id === loc.id);
+    const r = yield* approach(ctx, loc.name, now, { reserveTicks: USE_WAIT_TICKS, doorOnly: true });
+    if (!r.ok && r.reason !== 'no-door')
+        yield* log(`walk to the unreachable ${loc.name} failed (${r.reason}): ${r.message}`);
 }
 
 /** ", N out of reach" when matching NPCs stand in view but the client cannot route to them (walk closer, or open the way). */
@@ -299,21 +305,24 @@ function unreachableNote(ctx: Ctx): string {
     return n > 0 ? ` (${n} in view but unreachable from here)` : '';
 }
 
-function findLoc(ctx: Ctx): NearbyLoc | undefined {
+/** The locs `use` names (on `tile`) in view, nearest first, whether or not the client can route to them. */
+function namedLocs(ctx: Ctx): NearbyLoc[] {
     const name = ctx.params.use && matcher(ctx.params.use.onLoc);
     const tile = ctx.params.use?.tile;
     return ctx
         .state()
-        .nearbyLocs.filter(l => name && name.test(l.name) && l.reachable === true && (!tile || onTile(l, tile)))
-        .sort((a, b) => a.distance - b.distance)[0];
+        .nearbyLocs.filter(l => name && name.test(l.name) && (!tile || onTile(l, tile)))
+        .sort((a, b) => a.distance - b.distance);
 }
+
+const findLoc = (ctx: Ctx): NearbyLoc | undefined => namedLocs(ctx).find(l => l.reachable === true);
 
 export default defineTask({
     name: 'talk',
     description:
         'Talks to an NPC and answers its dialog from a list of choices, e.g. to do a quest step; or continues a dialog ' +
-        'a previous step left open, or only uses items on a loc. An NPC in view with no route to it (behind a door) is first ' +
-        `walked to, on the same floor, when the walk's first route is at most ${APPROACH_MAX_ROUTE_TILES} tiles. ` +
+        'a previous step left open, or only uses items on a loc. An NPC or loc in view behind a shut door is first ' +
+        `approached (doors opened, same floor, a route of at most ${APPROACH_MAX_ROUTE_TILES} tiles). ` +
         'Done once the dialog has closed after the last choice ' +
         "(and its `travels`, `amount` or `press` follow-up). Fails with the dialog's options when an expected option is " +
         'missing or an unexpected choice appears, and when the dialog closes with choices left; a failure after an ' +
@@ -398,6 +407,7 @@ export default defineTask({
                 if (!use || pattern === undefined) return;
                 const item = ctx.state().inventory.find(i => itemMatches(pattern, i));
                 if (!item) return { fail: missingItem(pattern, use.onLoc) };
+                yield* approachLoc(ctx);
                 const loc = findLoc(ctx);
                 if (!loc) {
                     const failed = NO_LOC.missWith(
@@ -451,7 +461,7 @@ export default defineTask({
                     return;
                 }
                 if (!ctx.memory.talked && !ctx.state().dialog.isOpen) {
-                    yield* approachUnreachable(ctx);
+                    yield* approachNpc(ctx);
                     // A new conversation; an open dialog is one a cut-off step left, resumed where it was.
                     progress.answered = 0;
                     const opened = yield* openConversation(ctx, findNpc(ctx), matcher(ctx.params.option), {

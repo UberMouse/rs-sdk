@@ -76,6 +76,16 @@ const freeTarget = (n: BotWorldState['nearbyNpcs'][number], p: CombatParams) =>
     levelWanted(n, p) &&
     n.options.some(o => ATTACK_OPTION.test(o));
 
+/** The nearest free in-limit target in view and in range that the client cannot route to: one to approach. */
+export function cutOffTarget(state: BotWorldState, p: CombatParams): NearbyNpc | undefined {
+    if (p.onlyAttackers) return undefined;
+    const limit = levelLimit(state, p);
+    return state.nearbyNpcs
+        .filter(n => n.reachable === false && freeTarget({ ...n, reachable: true }, p) && n.combatLevel <= limit)
+        .filter(n => inRange(state, p, n))
+        .sort((a, b) => a.distance - b.distance)[0];
+}
+
 /**
  * Diagnostic only: the nearest free in-limit target in view outside the area, for the idle count. Nothing in
  * `visible` mode (it takes those) and nothing within WILDERNESS_MARGIN of the Wilderness (never taken).

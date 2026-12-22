@@ -1,5 +1,6 @@
 import { z } from 'zod/v4';
 import type { InventoryItem, NearbyLoc, NearbyNpc } from '../../sdk/types';
+import { approach, APPROACH_MAX_ROUTE_TILES } from '../actions/approach';
 import {
     INTERACT_WAIT_TICKS,
     interact,
@@ -12,7 +13,7 @@ import {
     useOnNpc,
 } from '../actions/interaction';
 import { CONVERSE_MAX_TICKS, converse, type TalkProgress } from '../actions/talk';
-import { log, send, ticks } from '../core/op';
+import { log, type Op, send, ticks } from '../core/op';
 import { foodCount } from '../lib/interrupts';
 import {
     AtSchema,
@@ -188,6 +189,58 @@ function candidates(ctx: Ctx): { targets: InteractTarget[]; unreachable: number 
     return { targets: usable.map(loc => ({ kind: 'loc', loc })), unreachable: named.length - usable.length };
 }
 
+/**
+ * With no target in reach, approaches the nearest match in view (one offering `option`, when given) the client
+ * cannot route to: a door on the way is opened. Not for `unreachable`, which sends from where the bot stands.
+ */
+function* approachTarget(ctx: Ctx): Op<void> {
+    const { target, name, tile, npcId, option, unreachable } = ctx.params;
+    if (target === 'item' || unreachable || candidates(ctx).targets.length > 0) return;
+    const ids = npcId === undefined ? undefined : [npcId].flat();
+    const rx = matcher(name);
+    const offers = (options: string[]) => option === undefined || options.some(o => matcher(option).test(o));
+    const state = ctx.state();
+    const found =
+        target === 'npc'
+            ? byDistance(
+                  state.nearbyNpcs.filter(
+                      n =>
+                          rx.test(n.name) &&
+                          (!ids || ids.includes(n.id)) &&
+                          (!tile || onTile(npcTile(n), tile)) &&
+                          offers(n.options),
+                  ),
+              )[0]
+            : byDistance(
+                  state.nearbyLocs.filter(l => rx.test(l.name) && (!tile || onTile(l, tile)) && offers(l.options)),
+              )[0];
+    if (!found) return;
+    const now = () => {
+        const s = ctx.state();
+        if (!('index' in found)) return s.nearbyLocs.find(l => l.x === found.x && l.z === found.z && l.id === found.id);
+        const n = s.nearbyNpcs.find(o => o.index === found.index);
+        return n && { ...npcTile(n), reachable: n.reachable };
+    };
+    const r = yield* approach(ctx, found.name, now, {
+        reserveTicks: CONVERSE_MAX_TICKS + INTERACT_WAIT_TICKS + SETTLE_MAX_TICKS,
+        // A loc across water or behind bars is ordinary here: only a shut door in the way is worth a walk.
+        doorOnly: true,
+    });
+    if (!r.ok && r.reason !== 'no-door')
+        yield* log(`walk to the unreachable ${found.name} failed (${r.reason}): ${r.message}`);
+}
+
+/** Whether the client cannot route to the target as the state shows it now. */
+function cutOff(ctx: Ctx, t: InteractTarget): boolean {
+    if (t.kind === 'item') return false;
+    const s = ctx.state();
+    const now =
+        t.kind === 'npc'
+            ? s.nearbyNpcs.find(n => n.index === t.npc.index)
+            : s.nearbyLocs.find(l => l.x === t.loc.x && l.z === t.loc.z && l.id === t.loc.id);
+    return now?.reachable === false;
+}
+
 /** The distinct problems of the held stacks, as one message (preflight and the step word it the same). */
 const joinProblems = (problems: (string | null)[]) => [...new Set(problems)].filter(Boolean).join('; ');
 
@@ -242,7 +295,9 @@ export default defineTask({
     name: 'interact',
     description:
         'One interaction with an NPC, a loc or an inventory item by option, or one item used on a loc or NPC, done when its effect is seen (see `expect`). ' +
-        'It picks the nearest reachable match that offers the option. After a use, an `unreachable` op or a move the ' +
+        'It picks the nearest reachable match that offers the option; with none, it opens the shut door to one in view ' +
+        `(same floor, at most ${APPROACH_MAX_ROUTE_TILES} tiles). ` +
+        'After a use, an `unreachable` op or a move the ' +
         `game made it waits for the world to settle (position, floor and animation unchanged for ${SETTLE_STABLE_TICKS} ` +
         `ticks, at most ${SETTLE_MAX_TICKS}; the effect says when the cap ended it), so a rope throw ends once the bot ` +
         'has landed. Fails with the options on offer when the target has none matching, and at once on "I can\'t reach ' +
@@ -340,6 +395,7 @@ export default defineTask({
                         : { done: `op ${opIndex} (${option}) on ${name} was already sent and the item is gone` };
                 }
                 if (use && !held) return { fail: missingItem(use.item, name) };
+                yield* approachTarget(ctx);
                 const { targets, unreachable } = candidates(ctx);
                 const nearest = targets[0];
                 if (!nearest) {
@@ -416,7 +472,9 @@ export default defineTask({
                     !ctx.memory.refusedNpcs.includes(chosen.npc.index)
                 )
                     ctx.memory.refusedNpcs.push(chosen.npc.index);
-                if (r.reason !== 'send-failed' && r.reason !== 'rejected' && !skipped)
+                // A door shut in the way since the choice: nothing happened, and the next try approaches again.
+                const shutOut = r.reason === 'cant-reach' && !takeUnreachable && cutOff(ctx, chosen);
+                if (r.reason !== 'send-failed' && r.reason !== 'rejected' && !skipped && !shutOut)
                     return { fail: `${r.reason}: ${r.message}` };
                 // A destructive op (the toad's "Drop") may already have landed unseen: never send it a second time.
                 const sentLabel =
