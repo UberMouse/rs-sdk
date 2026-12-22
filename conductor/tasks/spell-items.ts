@@ -1,6 +1,7 @@
 import { z } from 'zod/v4';
 import { Spells } from '../../sdk/spells';
 import { CAST_ITEM_WAIT_TICKS, castOnItem } from '../actions/cast-item';
+import type { HeldRecipe } from '../actions/held-queue';
 import { log } from '../core/op';
 import { refuseSkillLevel } from '../lib/preflight';
 import { patternParam } from '../lib/spot';
@@ -60,6 +61,13 @@ const Params = z.object({
     item: patternParam(
         'The inventory items to cast on, matched against their names, e.g. "^iron ore$". Coins and runes are never a target, whatever it matches.',
     ),
+    ids: z
+        .array(z.number().int())
+        .min(1)
+        .optional()
+        .describe(
+            'Cast only on items of these obj ids as well as matching `item`, for names two items share (a strung and an unstrung bow are both "Yew longbow").',
+        ),
     count: z
         .number()
         .int()
@@ -78,8 +86,30 @@ type Ctx = TaskContext<SpellParams, SpellMemory>;
 /** Coins and runes are never a target, whatever the regex: alchemy would turn spare runes into coins. */
 const PROTECTED = /^coins$| runes?$/i;
 const pattern = (ctx: Ctx) => new RegExp(ctx.params.item, 'i');
-const isTarget = (ctx: Ctx, name: string) => pattern(ctx).test(name) && !PROTECTED.test(name);
-const itemsLeft = (ctx: Ctx) => ctx.state().inventory.filter(i => isTarget(ctx, i.name)).length;
+const isTarget = (ctx: Ctx, i: { name: string; id: number }) =>
+    pattern(ctx).test(i.name) && !PROTECTED.test(i.name) && (ctx.params.ids?.includes(i.id) ?? true);
+const itemsLeft = (ctx: Ctx) => ctx.state().inventory.filter(i => isTarget(ctx, i)).length;
+
+const NATURE_RUNE_ID = 561;
+/**
+ * Ticks from a queued High Alchemy's send until the player is free again: the tick the server casts it, then
+ * p_delay(3) (skill_magic/scripts/spells/alchemy.rs2). SPELLS' `hold` is one less because castOnItem counts it from
+ * the XP it has already seen.
+ */
+const HIGH_ALCHEMY_HOLD_TICKS = 4;
+
+/**
+ * High Alchemy on every held item of these obj ids, for a phase's `carry`: cast on the walks, at no ticks of their
+ * own. Needs Nature runes held, and fire runes or a worn Staff of fire.
+ */
+export const alching = (ids: readonly number[]): HeldRecipe[] =>
+    ids.map(use => ({
+        label: `alch ${use}`,
+        use,
+        skill: 'Magic',
+        level: SPELLS['high-alchemy'].level,
+        cast: { spell: Spells.HIGH_ALCHEMY, hold: HIGH_ALCHEMY_HOLD_TICKS, needs: [NATURE_RUNE_ID] },
+    }));
 
 export default defineTask({
     name: 'spell-items',
@@ -122,7 +152,7 @@ export default defineTask({
             name: 'cast',
             when: () => true,
             *run(ctx) {
-                const item = ctx.state().inventory.find(i => isTarget(ctx, i.name));
+                const item = ctx.state().inventory.find(i => isTarget(ctx, i));
                 if (!item) return { fail: 'no target item left (stop-none should have ended the run)' };
                 const spell = SPELLS[ctx.params.spell];
                 const cast = yield* castOnItem(ctx, item, spell.component, spell.name, spell.hold);

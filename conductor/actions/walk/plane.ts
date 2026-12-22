@@ -22,6 +22,7 @@ import {
     tileKey,
     tryOpenDoor,
     type Walk,
+    seenOpen,
 } from './doors';
 
 /** bot.walkTo's default tolerance, in tiles (Chebyshev, the game's metric). */
@@ -32,6 +33,9 @@ const MAX_ROUTES = 50;
 
 /** How close an intermediate waypoint must be passed. */
 const WAYPOINT_PASS = 2;
+/** The longest leg `longLegs` makes, in route tiles (inside the client's scene), and how much longer than its straight line. */
+const LONG_LEG_TILES = 36;
+const LONG_LEG_WIND = 1.4;
 /** Waypoints in a row the bot does not move toward before it tries a door and re-routes. */
 const STUCK_WAYPOINTS = 3;
 /** Routes in a row that bring the bot no closer before it tries a door, then gives up. */
@@ -319,7 +323,15 @@ export function* walkOnPlane(
         const doors = w.paths.doorsAlong(waypoints);
         const shut = new Set(doors.map(tileKey));
         let stuckInARow = 0;
-        for (const wp of waypoints) {
+        // A run carrying a make or a cast (a walk click cancels a make, and one sent during a cast's delay is
+        // discarded) clicks only where the route has gone far enough, and at every waypoint by a door not seen
+        // open. Each click of a moving bot also costs a tick standing.
+        let clicks = waypoints;
+        if (w.ctx.carry?.wantsLongLegs()) {
+            const closed = new Set(doors.filter(d => !seenOpen(w.ctx.state(), d)).map(tileKey));
+            clicks = longLegs(pos, waypoints, wp => nearDoor(closed, wp));
+        }
+        for (const wp of clicks) {
             if (outOfTime(w)) return timedOut();
             if (shut.size > 0 && nearDoor(shut, wp) && chebyshev(pos, wp) <= DOOR_REACH) {
                 yield* openDoorBy(w, doors, shut, wp);
@@ -414,6 +426,34 @@ function routeTiles(from: Point, waypoints: readonly Waypoint[], target: Point):
         at = wp;
     }
     return tiles + chebyshev(at, target);
+}
+
+/**
+ * The waypoints of `route` to click from `from` so that each leg is as long as it may be: the route's turns between two
+ * clicks are left to the client's own path, so a leg ends where the next waypoint would make it more than
+ * LONG_LEG_TILES of route, or so winding that running the straight line's ticks (awaitLeg's limit) would not cover it.
+ * The last waypoint and every `keep` one stay.
+ */
+export function longLegs<P extends Point>(from: Point, path: readonly P[], keep: (wp: P) => boolean): P[] {
+    const out: P[] = [];
+    let anchor: Point = from;
+    let tiles = 0;
+    for (const [i, wp] of path.entries()) {
+        const next = path[i + 1];
+        tiles += chebyshev(i === 0 ? from : path[i - 1]!, wp);
+        const grown = next ? tiles + chebyshev(wp, next) : 0;
+        const cut =
+            !next ||
+            keep(wp) ||
+            keep(next) ||
+            grown > LONG_LEG_TILES ||
+            grown > chebyshev(anchor, next) * LONG_LEG_WIND + WAYPOINT_PASS;
+        if (!cut) continue;
+        out.push(wp);
+        anchor = wp;
+        tiles = 0;
+    }
+    return out;
 }
 
 /** A door on the route is on the waypoint's tile or a cardinal neighbour of it. */

@@ -466,6 +466,16 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
+            "method": {
+                "default": "pottery",
+                "type": "string",
+                "enum": ["pottery", "glass"]
+            },
+            "laps": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+            },
             "product": {
                 "default": "pot",
                 "type": "string",
@@ -1579,6 +1589,15 @@
             },
             "item": {
                 "type": "string"
+            },
+            "ids": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                }
             },
             "count": {
                 "type": "integer",

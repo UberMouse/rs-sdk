@@ -8,7 +8,9 @@ import { TICK_STALL_MS } from '../../../lib/engine';
 import type { Sinks } from '../../../lib/task';
 import { countItemId } from '../../../lib/util';
 import { assembling } from '../../../tasks/fletching';
+import { blowing } from '../../../tasks/crafting';
 import { brewing, cleaning } from '../../../tasks/herblore';
+import { alching } from '../../../tasks/spell-items';
 import { itestTimeout, withFixtureBot } from '../harness';
 
 const GRIMY_GUAM = 199;
@@ -19,6 +21,13 @@ const ATTACK_POTION_3 = 121;
 const FEATHER = 314;
 const SHAFT = 52;
 const HEADLESS = 53;
+const BOW = 855;
+const BOW_UNSTRUNG = 66;
+const FIRE_RUNE = 554;
+const NATURE_RUNE = 561;
+const PIPE = 1785;
+const MOLTEN_GLASS = 1775;
+const ORB = 567;
 const SINKS: Sinks = { event: () => {}, print: () => {}, screenshot: async () => null };
 // Open ground north-east of the Lumbridge spawn; nothing on the ground is touched.
 const FROM = { x: 3222, z: 3218 };
@@ -107,6 +116,82 @@ test(
                 expect(sentTwoOnATick(driver.useTicks)).toBe(true);
             },
         );
+    },
+    itestTimeout({}),
+);
+
+/** Walks FROM -> each of `to` carrying `queue` on a fixture holding `inventory`, asserting the bot arrives. */
+const carried = (
+    queue: HeldQueue,
+    skills: Record<string, number>,
+    inventory: { id: number; count: number }[],
+    check: (s: NonNullable<ReturnType<LiveDriver['state']>>) => void,
+    to = [TO],
+    before: (s: NonNullable<ReturnType<LiveDriver['state']>>) => void = () => {},
+) =>
+    withFixtureBot({ position: FROM, skills, inventory }, async ({ sdk }) => {
+        const driver = new LiveDriver(sdk, SINKS, TICK_STALL_MS);
+        try {
+            const ctx = Object.assign(driver, { carry: queue });
+            before(sdk.getState()!);
+            for (const t of to) {
+                const r = await interpret(walkTo(ctx, t.x, t.z, 1), { driver });
+                expect(r.kind === 'returned' && r.value.ok, JSON.stringify(r)).toBe(true);
+            }
+        } finally {
+            driver.close();
+        }
+        check(sdk.getState()!);
+    });
+
+test(
+    'a running walk carries an alch of the strung bow only',
+    async () => {
+        await carried(
+            new HeldQueue(alching([BOW])),
+            { Magic: 90 },
+            // The unstrung bow of the same name sits in the lower slot.
+            [
+                { id: BOW_UNSTRUNG, count: 1 },
+                { id: BOW, count: 1 },
+                { id: FIRE_RUNE, count: 10 },
+                { id: NATURE_RUNE, count: 2 },
+            ],
+            s => {
+                expect(countItemId(s, BOW)).toBe(0);
+                expect(countItemId(s, BOW_UNSTRUNG)).toBe(1);
+                expect(countItemId(s, NATURE_RUNE)).toBe(1);
+            },
+        );
+    },
+    itestTimeout({}),
+);
+
+const craftingXp = (s: { skills: { name: string; experience: number }[] }) =>
+    s.skills.find(k => k.name === 'Crafting')!.experience;
+
+test(
+    'a running walk carries a make: the glass is blown and the orbs dropped',
+    async () => {
+        const glass = 2;
+        let start = 0;
+        let end = 0;
+        await carried(
+            new HeldQueue(blowing()),
+            { Crafting: 90 },
+            [{ id: PIPE, count: 1 }, ...Array.from({ length: glass }, () => ({ id: MOLTEN_GLASS, count: 1 }))],
+            s => {
+                end = craftingXp(s);
+                expect(countItemId(s, MOLTEN_GLASS)).toBe(0);
+                expect(countItemId(s, ORB)).toBe(0);
+                expect(countItemId(s, PIPE)).toBe(1);
+            },
+            // There and back: one leg is too short for both orbs.
+            [TO, FROM],
+            s => (start = craftingXp(s)),
+        );
+        // Orbs were made, not the glass merely dropped.
+        expect(end).toBeGreaterThan(start);
     },
     itestTimeout({}),
 );

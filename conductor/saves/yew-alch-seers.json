@@ -1,0 +1,126 @@
+{
+    "name": "yew-alch-seers",
+    "purpose": "yew-alch plan: Seers bank, WC 99 Fletch 70 Magic 55, adamant axe, fire staff worn, natures, strings banked",
+    "source": {
+        "kind": "generated",
+        "spec": {
+            "position": {
+                "x": 2725,
+                "z": 3491
+            },
+            "skills": {
+                "Woodcutting": 99,
+                "Fletching": 70,
+                "Magic": 55,
+                "Attack": 40,
+                "Agility": 99
+            },
+            "inventory": [
+                {
+                    "id": 1357,
+                    "count": 1
+                },
+                {
+                    "id": 946,
+                    "count": 1
+                },
+                {
+                    "id": 561,
+                    "count": 110
+                }
+            ],
+            "equipment": [
+                {
+                    "id": 1387,
+                    "count": 1,
+                    "slot": 3
+                }
+            ],
+            "bank": [
+                {
+                    "id": 1777,
+                    "count": 150
+                }
+            ]
+        }
+    },
+    "sha1": "b34233e77f858d9f540856022041a4b1f52a6df0",
+    "createdAt": "2026-12-21T22:30:24.138Z",
+    "saveVersion": 6,
+    "summary": {
+        "position": {
+            "x": 2725,
+            "z": 3491,
+            "level": 0
+        },
+        "levels": {
+            "Attack": 40,
+            "Hitpoints": 10,
+            "Magic": 55,
+            "Woodcutting": 99,
+            "Fletching": 70,
+            "Agility": 99
+        },
+        "inventory": [
+            {
+                "id": 1357,
+                "name": "adamant_axe",
+                "count": 1
+            },
+            {
+                "id": 946,
+                "name": "knife",
+                "count": 1
+            },
+            {
+                "id": 561,
+                "name": "naturerune",
+                "count": 110
+            }
+        ],
+        "worn": [
+            {
+                "id": 1387,
+                "name": "staff_of_fire",
+                "count": 1
+            }
+        ],
+        "bank": [
+            {
+                "id": 1777,
+                "name": "bow_string",
+                "count": 150
+            }
+        ],
+        "varps": {
+            "4": -1,
+            "9": -1,
+            "13": -1,
+            "16": -1,
+            "28": -1,
+            "41": -1,
+            "54": -1,
+            "55": -1,
+            "56": -1,
+            "64": -1,
+            "104": -1,
+            "119": -1,
+            "120": -1,
+            "121": -1,
+            "123": -1,
+            "126": -1,
+            "163": -1,
+            "181": -1,
+            "205": -1,
+            "209": -1,
+            "217": -1,
+            "218": -1,
+            "257": -1,
+            "275": -1,
+            "276": -1,
+            "281": 1000,
+            "284": -1
+        },
+        "ironman": null
+    }
+}

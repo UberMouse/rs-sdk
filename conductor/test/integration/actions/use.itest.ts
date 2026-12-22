@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import type { BotSDK } from '../../../../sdk/index';
 import { Items } from '../../../../sdk/test/utils/save-generator';
-import { useItemOnItem, useItemOnLoc, useItemOnNpc } from '../../../actions/use';
+import { useEachOnLoc, useItemOnItem, useItemOnLoc, useItemOnNpc } from '../../../actions/use';
 import { type FixtureBot, itestTimeout, withFixtureBot } from '../harness';
 import { runLive } from './live';
 
@@ -87,6 +87,19 @@ test(
                 await sdk.waitForCondition(s => s.inventory.some(i => /^bucket of milk$/i.test(i.name)), 5000);
             },
         );
+    },
+    itestTimeout({ extraMs: BODY_MS }),
+);
+
+test(
+    'useEachOnLoc fills every bucket held at the fountain',
+    async () => {
+        const buckets = Array.from({ length: 4 }, () => ({ id: Items.BUCKET, count: 1 }));
+        await withFixtureBot({ position: spot(), inventory: buckets }, async ({ sdk }) => {
+            const r = await runLive(sdk, ctx => useEachOnLoc(ctx, Items.BUCKET, fountainNear(sdk)!));
+            expect(r).toEqual({ ok: true });
+            expect(sdk.getState()!.inventory.filter(i => WATER.test(i.name))).toHaveLength(4);
+        });
     },
     itestTimeout({ extraMs: BODY_MS }),
 );

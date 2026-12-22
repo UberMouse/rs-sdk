@@ -38,3 +38,35 @@ test(
     },
     itestTimeout({ taskMinutes: 2 }),
 );
+
+const STRUNG_YEW_LONGBOW = 855;
+const UNSTRUNG_YEW_LONGBOW = 66;
+
+test(
+    'spell-items High Alchemy casts only on the listed obj ids of a shared name',
+    async () => {
+        await withFixtureBot(
+            {
+                position: SPAWN,
+                skills: { Magic: 55 },
+                inventory: [
+                    { id: UNSTRUNG_YEW_LONGBOW, count: 1 },
+                    { id: STRUNG_YEW_LONGBOW, count: 1 },
+                    { id: Items.NATURE_RUNE, count: 5 },
+                ],
+                equipment: [{ id: STAFF_OF_FIRE, count: 1, slot: WEAPON_SLOT }],
+            },
+            async ({ name }) => {
+                const params = { spell: 'high-alchemy', item: '^Yew longbow$', ids: [STRUNG_YEW_LONGBOW] };
+                const run = await runTask(name, 'spell-items', params, ['minutes:2']);
+                const detail = `${JSON.stringify(run.result)}\n${run.stderr}`;
+                expect(run.result.status, detail).toBe('done');
+                expect(run.result.inventoryDelta['Nature rune'], detail).toBe(-1);
+                expect(run.result.inventoryDelta['Yew longbow'], detail).toBe(-1);
+                expect(run.result.reason, detail).toContain('after 1 casts');
+            },
+            { connect: false },
+        );
+    },
+    itestTimeout({ taskMinutes: 2 }),
+);

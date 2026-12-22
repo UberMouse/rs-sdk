@@ -2,19 +2,25 @@ import { describe, expect, test } from 'bun:test';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import {
     HELD_BUDGET_RESERVE_TICKS,
+    CAST_CLEARANCE_TILES,
     HELD_MISS_LIMIT,
     HELD_PER_ROUND,
     HELD_STALL_TICKS,
     HeldQueue,
     type HeldRecipe,
+    MAKE_MENU_TICKS,
+    MAKE_STALL_TICKS,
     nextUses,
     workQueue,
 } from '../../actions/held-queue';
 import { clearLockedDoors, walkTo } from '../../actions/walk';
+import { seenOpen } from '../../actions/walk/doors';
+import { longLegs } from '../../actions/walk/plane';
 import { type Effect, TimelineDriver } from '../../core/drivers/timeline';
 import { type Guard, interpret } from '../../core/interpret';
+import { wait } from '../../core/op';
 import { door, fakePaths, straightPaths } from '../paths';
-import { walking } from '../react';
+import { consume, walking } from '../react';
 import { world } from '../world';
 
 const HERB = 1;
@@ -244,6 +250,206 @@ async function walkCarrying(s: BotWorldState, recipes: HeldRecipe[], opts: Param
     if (r.kind !== 'returned') throw new Error(JSON.stringify(r));
     return { result: r.value, driver, uses: at.filter(a => a.action.type === 'useItemOnItem'), queue };
 }
+
+const BOW = 20;
+const RUNE = 21;
+const PIPE = 22;
+const GLASS = 23;
+const ORB = 24;
+const ALCH: HeldRecipe = { label: 'alch', use: BOW, skill, level: 1, cast: { spell: 1178, hold: 4, needs: [RUNE] } };
+const BLOW: HeldRecipe = { label: 'blow', use: PIPE, on: GLASS, skill, level: 1, make: { option: 'orb' } };
+const DROP: HeldRecipe = { label: 'drop', use: ORB, skill, level: 1, drop: true };
+const MENU = ['Vial', 'Orb'].flatMap(p => ['Make X', 'Make 10', 'Make 5', `\\n\\n\\n\\n${p}`]);
+
+/** Steps a queue once a tick with the leg's tiles to go, answering its sends with `react`. */
+async function stepping(
+    s: BotWorldState,
+    recipes: HeldRecipe[],
+    ticks: number,
+    tiles: number | undefined,
+    react: (a: BotAction, st: BotWorldState) => Effect | undefined = () => undefined,
+    queue = new HeldQueue(recipes),
+    moving = true,
+) {
+    const sent: { tick: number; action: BotAction }[] = [];
+    const driver: TimelineDriver = new TimelineDriver([s], {
+        react,
+        respond: action => {
+            sent.push({ tick: driver.state().tick, action });
+            return undefined;
+        },
+    });
+    const ctx = { state: () => driver.state(), stepTicksLeft: () => undefined };
+    const r = await interpret(
+        (function* () {
+            for (let i = 0; i < ticks; i++) {
+                yield* queue.step(ctx, tiles === undefined ? undefined : { tiles, moving });
+                yield* wait('tick', () => false, 1);
+            }
+        })(),
+        { driver },
+    );
+    if (r.kind !== 'returned') throw new Error(JSON.stringify(r));
+    return { sent, driver, queue };
+}
+const types = (r: { sent: { action: BotAction }[] }) => r.sent.map(x => x.action.type);
+/** The alchemy as the server does it, a tick later. */
+const alched = (a: BotAction, st: BotWorldState): Effect | undefined => {
+    if (a.type !== 'spellOnItem') return undefined;
+    const id = st.inventory.find(i => i.slot === a.slot)!.id;
+    return s => {
+        if (!s.inventory.some(i => i.slot === a.slot && i.id === id)) return s;
+        return { ...s, inventory: s.inventory.filter(i => i.slot !== a.slot) };
+    };
+};
+
+describe('a queued cast', () => {
+    const bows = pack([BOW, BOW, BOW, RUNE]);
+
+    test('is sent only on a leg long enough to outlast its hold, one a hold', async () => {
+        const r = await stepping(bows, [ALCH], 12, 20, alched);
+        expect(types(r)).toEqual(['spellOnItem', 'spellOnItem', 'spellOnItem']);
+        expect(r.sent.map(x => x.tick - r.sent[0]!.tick)).toEqual([0, 4, 8]);
+        expect((await stepping(bows, [ALCH], 6, CAST_CLEARANCE_TILES - 1)).sent).toEqual([]);
+    });
+
+    test('is not sent until the bot moves: in the tick of the walk click it would hold the bot where it stands', async () => {
+        expect((await stepping(bows, [ALCH], 6, 20, alched, new HeldQueue([ALCH]), false)).sent).toEqual([]);
+    });
+
+    test('is never sent standing, is not standing work, and asks a walk for long legs', async () => {
+        const queue = new HeldQueue([ALCH]);
+        expect((await stepping(bows, [ALCH], 6, undefined)).sent).toEqual([]);
+        expect(queue.hasWork(bows)).toBe(false);
+        expect(queue.wantsLongLegs()).toBe(true);
+    });
+
+    test('needs its runes: without them nothing is sent', async () => {
+        const r = await stepping(pack([BOW]), [ALCH], 6, 20);
+        expect(r.sent).toEqual([]);
+    });
+});
+
+/** The menu opens, and no click on it does anything. */
+const deaf = (a: BotAction): Effect | undefined =>
+    a.type === 'useItemOnItem'
+        ? s => world(s).dialog({ options: MENU }).build()
+        : a.type === 'closeModal'
+          ? s => world(s).dialog(false).build()
+          : undefined;
+
+describe('a queued make', () => {
+    const glass = pack([PIPE, GLASS, GLASS, ORB]);
+    /** The menu on the use, gone on the click; one glass an orb every 3 ticks after it. */
+    const blown = (a: BotAction, st: BotWorldState): Effect | undefined => {
+        if (a.type === 'useItemOnItem') return s => world(s).dialog({ options: MENU }).build();
+        if (a.type !== 'clickDialogOption') return undefined;
+        const at = st.tick;
+        return s => {
+            const made = Math.min(2, Math.floor((s.tick - at) / 3));
+            let left = made;
+            return {
+                ...world(s).dialog(false).build(),
+                inventory: s.inventory.map(i => (i.id === GLASS && left-- > 0 ? item(ORB, i.slot) : i)),
+            };
+        };
+    };
+
+    test('opens the menu, clicks Make 10, sends nothing while it runs, then drops', async () => {
+        const r = await stepping(glass, [BLOW, DROP], 14, 20, (a, st) => blown(a, st) ?? consume(a, st));
+        expect(types(r)).toEqual(['useItemOnItem', 'clickDialogOption', 'dropItem', 'dropItem', 'dropItem']);
+        const click = r.sent[1]!.action;
+        expect(click.type === 'clickDialogOption' && click.optionIndex).toBe(MENU.indexOf('Make 10', 4));
+    });
+
+    test('a walk click starts it over', async () => {
+        const queue = new HeldQueue([BLOW]);
+        const first = await stepping(glass, [BLOW], 3, 20, blown, queue);
+        queue.walked();
+        const again = await stepping(first.driver.state(), [BLOW], 1, 20, blown, queue);
+        expect(types(again)).toEqual(['useItemOnItem']);
+    });
+
+    test('a make that stalls is opened again, and one whose menu never opens is given up', async () => {
+        const stalls = await stepping(glass, [BLOW], 3 + MAKE_STALL_TICKS + 2, 20, (a, st) =>
+            a.type === 'useItemOnItem'
+                ? blown(a, st)
+                : a.type === 'clickDialogOption'
+                  ? s => world(s).dialog(false).build()
+                  : undefined,
+        );
+        expect(types(stalls).filter(t => t === 'useItemOnItem')).toHaveLength(2);
+        const none = await stepping(glass, [BLOW], 40, 20);
+        expect(types(none)).toHaveLength(HELD_MISS_LIMIT);
+        expect(none.queue.hasWork(glass)).toBe(false);
+        expect(none.driver.commands.flatMap(c => (c.type === 'log' ? [c.msg] : []))).toEqual([
+            `held items: gave up on "blow" after ${HELD_MISS_LIMIT} tries came to nothing; last game message: none`,
+        ]);
+    });
+
+    test('a menu still up after its click was dropped by the server: it is closed and the make opened again', async () => {
+        const r = await stepping(glass, [BLOW], MAKE_MENU_TICKS + 4, 20, deaf);
+        expect(types(r)).toEqual([
+            'useItemOnItem',
+            'clickDialogOption',
+            'closeModal',
+            'useItemOnItem',
+            'clickDialogOption',
+        ]);
+    });
+
+    test('a menu left open is closed before the make opens its own', async () => {
+        const stale = pack([PIPE, GLASS], 50, world().dialog({ options: MENU }));
+        const r = await stepping(stale, [BLOW], 1, 20);
+        expect(types(r)).toEqual(['closeModal']);
+    });
+});
+
+describe('seenOpen', () => {
+    const at = { x: 3222, z: 3221 };
+    const closed = world()
+        .loc('Door', 3222, 3221, { options: ['Open'] })
+        .build();
+
+    test('a door in view with no closed door on its tile is open', () => {
+        expect(seenOpen(world().build(), at)).toBe(true);
+        expect(
+            seenOpen(
+                world()
+                    .loc('Door', 3223, 3221, { options: ['Close'] })
+                    .build(),
+                at,
+            ),
+        ).toBe(true);
+    });
+
+    test('a closed door, or one out of view, is not', () => {
+        expect(seenOpen(closed, at)).toBe(false);
+        expect(seenOpen(world().build(), { x: 3260, z: 3221 })).toBe(false);
+    });
+});
+
+describe('longLegs', () => {
+    const route = Array.from({ length: 20 }, (_, i) => ({ x: 3200, z: 3200 + 4 * (i + 1) }));
+    const from = { x: 3200, z: 3200 };
+
+    test('keeps a click per 36 tiles of route and the end', () => {
+        expect(longLegs(from, route, () => false).map(p => p.z - 3200)).toEqual([36, 72, 80]);
+    });
+
+    test('a kept waypoint and the one before it are clicked', () => {
+        expect(longLegs(from, route, p => p.z === 3212).map(p => p.z - 3200)).toEqual([8, 12, 48, 80]);
+    });
+
+    test('a winding route is cut where the straight line falls short of it', () => {
+        const u = [
+            { x: 3200, z: 3210 },
+            { x: 3206, z: 3210 },
+            { x: 3206, z: 3200 },
+        ];
+        expect(longLegs(from, u, () => false)).toEqual([u[1]!, u[2]!]);
+    });
+});
 
 describe('a walk carrying a queue', () => {
     const brews = pack([HERB, HERB, HERB, WATER, WATER, WATER, GRASS, GRASS, GRASS]);

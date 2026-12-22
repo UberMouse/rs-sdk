@@ -106,6 +106,7 @@ Smelt a gold bar with a mould at a furnace. Gems can be added for bonus stats.
 - **Seaweed:** Big net fishing or Entrana Island
 - **Sand:** Bucket from sandpit
 - **Glass-blowing pipe:** Entrana
+- **Entrana orb loop (plan `conductor/plans/entrana-glass.ts`; `crafting` with `method: glass`):** pipe from the ground spawn at (2822,3355), eight seaweed spawns at (2804-2810, 3380-3388), range (2822,3351), sand pit (2816,3341), furnace (2833,3351), orbs blown on the walk back and dropped. Two more seaweed spawns, (2803,3382) and (2804,3385), cannot be reached. Seaweed on a range always gives soda ash (no Cooking XP). Sand and glass take one use a tick when sent without waiting; seaweed about 3 ticks each. A dark bear (level 19, spawn (2809,3376)) attacks at the seaweed. The Port Sarim monk refuses axes, staves, weapons and armour (`learnings/ships.md`). [v 2026-12-22 conductor4w2 local, 200 ms ticks]
 
 ## Bowstrings
 

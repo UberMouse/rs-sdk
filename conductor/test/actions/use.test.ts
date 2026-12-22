@@ -1,5 +1,13 @@
 import { describe, expect, test } from 'bun:test';
-import { USE_WAIT_TICKS, useItemOnItem, useItemOnLoc, useItemOnNpc } from '../../actions/use';
+import type { BotAction } from '../../../sdk/types';
+import {
+    USE_EACH_STALL_TICKS,
+    USE_WAIT_TICKS,
+    useEachOnLoc,
+    useItemOnItem,
+    useItemOnLoc,
+    useItemOnNpc,
+} from '../../actions/use';
 import { type World, world } from '../world';
 import { refuse, runOp } from './harness';
 
@@ -227,5 +235,40 @@ describe('useItemOnNpc', () => {
             reason: 'timeout',
             message: 'Timeout using Rock hammer on Gargoyle',
         });
+    });
+});
+
+const slots = (sends: BotAction[]) => sends.map(s => (s.type === 'useItemOnLoc' ? s.itemSlot : -1));
+
+describe('useEachOnLoc', () => {
+    const SAND = 1783;
+    const sandy = world().inv('Bucket of sand', 3, { id: SAND }).loc('Furnace', 3222, 3219).tick(1);
+    const furnace = sandy.build().nearbyLocs[0]!;
+
+    test('sends one a tick, each at the slot sent longest ago, and ends once none is held', async () => {
+        const two = sandy.inv('Bucket of sand', 3, { id: SAND }).tick(3);
+        const gone = sandy.inv('Bucket of sand', 0, { id: SAND }).tick(5);
+        const { result, sends } = await runOp(
+            [sandy.build(), sandy.tick(2).build(), two.build(), two.tick(4).build(), gone.build()],
+            ctx => useEachOnLoc(ctx, SAND, furnace),
+        );
+        expect(result).toEqual({ ok: true });
+        expect(slots(sends)).toEqual([0, 1, 2, 0]);
+    });
+
+    test('gives up when the count stays put', async () => {
+        const { result, sends } = await runOp([sandy.build()], ctx => useEachOnLoc(ctx, SAND, furnace));
+        expect(result).toEqual({
+            ok: false,
+            reason: 'timeout',
+            message: 'use Bucket of sand on Furnace: 3 left unused',
+        });
+        expect(sends).toHaveLength(USE_EACH_STALL_TICKS);
+    });
+
+    test('ends on a cant-reach refusal', async () => {
+        const refused = sandy.tick(2).message("I can't reach that!");
+        const { result } = await runOp([sandy.build(), refused.build()], ctx => useEachOnLoc(ctx, SAND, furnace));
+        expect(result).toEqual({ ok: false, reason: 'cant-reach', message: "I can't reach that!" });
     });
 });

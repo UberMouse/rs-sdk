@@ -47,6 +47,46 @@ describe('spell-items: casting', () => {
     });
 });
 
+describe('spell-items: ids', () => {
+    // A strung and an unstrung yew longbow share a name: only the listed id is ever alched.
+    const bows = world().skill('Magic', 55, 0).inv('Yew longbow', 1, { id: 66 }).inv('Nature rune', 5);
+    const alch = { spell: 'high-alchemy', item: '^Yew longbow$', ids: [855] } as const;
+
+    test('refuses when only another id is held', async () => {
+        const r = await simulate(spellItems, { params: { ...alch, ids: [855] }, timeline: bows.series(1) });
+        expect(r.result.status).toBe('failed');
+        expect(r.result.reason).toContain('no inventory item matches');
+        expect(r.sends).toEqual([]);
+    });
+
+    test('casts on the listed id only, leaving its namesake in a lower slot', async () => {
+        const held = bows.build();
+        const both = world({
+            ...held,
+            inventory: [...held.inventory, { ...held.inventory[0]!, id: 855, slot: held.inventory.length }],
+        });
+        const strung = both.build().inventory.find(i => i.id === 855)!.slot;
+        const r = await simulate(spellItems, {
+            params: alch,
+            timeline: both.series(1),
+            react: (action, state) => {
+                if (action.type !== 'spellOnItem') return undefined;
+                const xp = state.skills.find(k => k.name === 'Magic')!.experience;
+                return s => ({
+                    ...world(s)
+                        .skill('Magic', 55, xp + 65)
+                        .build(),
+                    inventory: s.inventory.filter(i => i.slot !== action.slot),
+                });
+            },
+        });
+        expect(r.result.status).toBe('done');
+        const casts = r.commands.flatMap(c => (c.type === 'send' && c.action.type === 'spellOnItem' ? [c.action] : []));
+        expect(casts.map(c => c.slot)).toEqual([strung]);
+        expect(r.driver.state().inventory.map(i => i.id)).toContain(66);
+    });
+});
+
 describe('spell-items: failures', () => {
     test('a server refusal fails the run at once with its message', async () => {
         const msg = 'You do not have enough Fire Runes to cast this spell.';

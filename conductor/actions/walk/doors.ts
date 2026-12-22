@@ -75,6 +75,15 @@ const hasOpen = (l: NearbyLoc) => l.optionsWithIndex.some(o => OPEN.test(o.text)
 /** A closed door, gate or web: it has an Open or Slash option (an open one has neither). */
 const isShut = (l: NearbyLoc) => l.optionsWithIndex.some(o => OPEN.test(o.text) || SLASH.test(o.text));
 const adjacent = (a: Point, b: Point) => chebyshev(a, b) === 1;
+/** Within this many tiles a door's loc is in the state, so its absence means the door stands open. */
+const DOOR_SEEN_TILES = 12;
+
+/** Whether the state shows `door` open: in view, with no closed door or web on its tile (an opened one moves off it). */
+export function seenOpen(s: BotWorldState, door: Point): boolean {
+    const p = s.player;
+    if (!p || chebyshev(posOf(p), door) > DOOR_SEEN_TILES) return false;
+    return !s.nearbyLocs.some(l => l.x === door.x && l.z === door.z && isShut(l));
+}
 
 /** Ticks of `n` the walk's budget still allows. */
 export const allowed = (w: Walk, n: number) => Math.max(0, Math.min(n, w.deadline - w.ctx.state().tick));
@@ -375,8 +384,14 @@ export function* awaitLeg(w: Walk, to: Point, tolerance: number): Op<{ arrived: 
         Math.ceil(Math.ceil(chebyshev(last, to) / RUN_TILES_PER_TICK) * LEG_SLACK),
     );
     let lastMoveTick = start.tick;
+    // The leg's click has just been sent.
+    w.ctx.carry?.walked();
     for (;;) {
-        if (w.ctx.carry) yield* w.ctx.carry.step(w.ctx);
+        const at = w.ctx.state().player;
+        if (w.ctx.carry) {
+            const moving = !!at && (at.worldX !== start.player.worldX || at.worldZ !== start.player.worldZ);
+            yield* w.ctx.carry.step(w.ctx, { tiles: at ? chebyshev(posOf(at), to) : 0, moving });
+        }
         const s = (yield* wait(`walk to (${to.x}, ${to.z})`, () => false, allowed(w, 1))).state;
         const p = s.player;
         if (p && chebyshev(posOf(p), to) <= tolerance) return { arrived: true, state: s };

@@ -1,0 +1,79 @@
+{
+    "name": "entrana-glass-sarim",
+    "purpose": "entrana-glass plan from the mainland: Port Sarim monk, Crafting 46 HP 99, buckets in the bank",
+    "source": {
+        "kind": "generated",
+        "spec": {
+            "position": {
+                "x": 3047,
+                "z": 3236
+            },
+            "skills": {
+                "Crafting": 46,
+                "Agility": 99,
+                "Hitpoints": 99
+            },
+            "inventory": [],
+            "bank": [
+                {
+                    "id": 1925,
+                    "count": 20
+                }
+            ]
+        }
+    },
+    "sha1": "d4a3d1b07cd49ba2db97fc7ff7dd0ec3433620d2",
+    "createdAt": "2026-12-21T22:30:24.563Z",
+    "saveVersion": 6,
+    "summary": {
+        "position": {
+            "x": 3047,
+            "z": 3236,
+            "level": 0
+        },
+        "levels": {
+            "Hitpoints": 99,
+            "Crafting": 46,
+            "Agility": 99
+        },
+        "inventory": [],
+        "worn": [],
+        "bank": [
+            {
+                "id": 1925,
+                "name": "bucket_empty",
+                "count": 20
+            }
+        ],
+        "varps": {
+            "4": -1,
+            "9": -1,
+            "13": -1,
+            "16": -1,
+            "28": -1,
+            "41": -1,
+            "54": -1,
+            "55": -1,
+            "56": -1,
+            "64": -1,
+            "104": -1,
+            "119": -1,
+            "120": -1,
+            "121": -1,
+            "123": -1,
+            "126": -1,
+            "163": -1,
+            "181": -1,
+            "205": -1,
+            "209": -1,
+            "217": -1,
+            "218": -1,
+            "257": -1,
+            "275": -1,
+            "276": -1,
+            "281": 1000,
+            "284": -1
+        },
+        "ironman": null
+    }
+}

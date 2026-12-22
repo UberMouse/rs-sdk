@@ -1,0 +1,81 @@
+// The Entrana glass plan: the way to the island and the loop on it.
+import { describe, expect, test } from 'bun:test';
+import type { BotWorldState } from '../../../sdk/types';
+import type { PlanView } from '../../lib/plan';
+import plan from '../../plans/entrana-glass';
+import bank from '../../tasks/bank';
+import { bankReact } from '../react';
+import { simulate } from '../simulate';
+import { world } from '../world';
+
+interface Opts {
+    at?: [number, number];
+    floor?: number;
+    inv?: string[];
+    worn?: number;
+}
+const view = ({ at = [3047, 3236], floor = 0, inv = [], worn = 0 }: Opts): PlanView =>
+    ({
+        state: {
+            inventory: inv.map(name => ({ name, count: 1 })),
+            equipment: Array.from({ length: worn }, () => ({ name: 'x' })),
+        },
+        x: at[0],
+        z: at[1],
+        floor,
+        inv: (n: string | RegExp) =>
+            inv.filter(i => (typeof n === 'string' ? i.toLowerCase() === n.toLowerCase() : n.test(i.toLowerCase())))
+                .length,
+    }) as unknown as PlanView;
+const first = (v: PlanView) => plan.phases.find(p => !p.when || p.when(v))?.name;
+const buckets = Array<string>(8).fill('Bucket');
+const entrana: [number, number] = [2807, 3383];
+
+describe('entrana-glass', () => {
+    test('takes everything worn off first', () => expect(first(view({ worn: 2, inv: buckets }))).toBe('strip'));
+    test('banks an axe before sailing', () =>
+        expect(first(view({ inv: [...buckets, 'Adamant axe'] }))).toBe('bank-for-entrana'));
+    test('withdraws the buckets it lacks', () => expect(first(view({ inv: ['Bucket'] }))).toBe('bank-for-entrana'));
+    test('sails with the buckets alone', () => expect(first(view({ inv: buckets }))).toBe('sail'));
+    test('leaves the ship', () => expect(first(view({ at: [2834, 3333], floor: 1, inv: buckets }))).toBe('disembark'));
+    test('takes the pipe once on the island', () =>
+        expect(first(view({ at: entrana, inv: buckets }))).toBe('get-pipe'));
+    test('then loops the glass', () =>
+        expect(first(view({ at: entrana, inv: [...buckets, 'Glassblowing pipe'] }))).toBe('glass'));
+});
+
+const params = (v: PlanView) =>
+    (plan.phases.find(p => p.name === 'bank-for-entrana')!.params as (v: PlanView) => Record<string, unknown>)(v);
+const total = (s: BotWorldState) => s.inventory.filter(i => /^bucket/i.test(i.name)).length;
+
+describe('entrana-glass: the bank before sailing', () => {
+    const draynor = world()
+        .player({ at: { x: 3093, z: 3243 } })
+        .loc('Bank booth', 3093, 3242, { options: ['Bank'] });
+    const run = (held: number, banked: { name: string; count: number; id: number }[]) =>
+        simulate(bank, {
+            params: params(view({ inv: Array<string>(held).fill('Bucket') })),
+            timeline: draynor.inv('Bucket', held, { id: 1925 }).series(1),
+            react: bankReact(banked),
+        });
+
+    test('buckets banked full of sand count toward the eight', async () => {
+        const r = await run(0, [{ name: 'Bucket of sand', count: 8, id: 1783 }]);
+        expect(r.result.status).toBe('done');
+        expect(total(r.driver.state())).toBe(8);
+    });
+    test('empty ones are taken first and sand ones make up the rest, held ones staying', async () => {
+        const r = await run(2, [
+            { name: 'Bucket', count: 3, id: 1925 },
+            { name: 'Bucket of sand', count: 8, id: 1783 },
+        ]);
+        expect(r.result.status).toBe('done');
+        expect(total(r.driver.state())).toBe(8);
+        expect(r.driver.state().inventory.filter(i => i.id === 1783)).toHaveLength(3);
+    });
+    test('more than eight held are all banked and eight taken back', async () => {
+        const r = await run(10, []);
+        expect(r.result.status).toBe('done');
+        expect(total(r.driver.state())).toBe(8);
+    });
+});

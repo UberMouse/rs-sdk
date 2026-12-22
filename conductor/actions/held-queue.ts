@@ -6,19 +6,35 @@
 // ticks: learnings/walking.md) and standing still (`workQueue`).
 //
 // What to do next is read from the inventory each time, never from a list of what is left, so a missed send is only
-// sent again, and a guard's eat or a level-up between two sends changes nothing. No item can be lost: the server
-// checks both slots before it runs the script, and a use that no longer fits its slots does nothing.
+// sent again, and a guard's eat or a level-up between two sends changes nothing. A use-item recipe (`on`, or clean and
+// identify) loses nothing to a stale send: the server checks the slots before it runs the script, and a use that no
+// longer fits its slots does nothing. `drop` and `cast` recipes destroy every held item of obj id `use` (a drop
+// discards it, a cast consumes it), so give them only ids whose every copy is meant to go.
+//
+// Three kinds of recipe go further than a use on one tick:
+// - `cast`, a spell on an item (High Alchemy), keeps the walk but holds the player for its delay. It is sent only on a
+//   walk with further to go than the delay lasts, and only once the bot moves (a cast in the tick of the walk's click
+//   leaves the bot standing). It is never sent standing: a task can cast standing just as well, and what a walk leaves
+//   goes on the next one.
+// - `make` (glassblowing) opens a make menu, which the queue answers; the make then runs as a weak queue while the bot
+//   walks.
+// - `drop` is instant like a use, but waits while a make has work, which it would end.
 //
 // The server drops the bot's pending loc or NPC interaction on every one of these sends (OpHeldUHandler's
 // clearPendingAction) but keeps its walk, so a queue is stepped only on a walk's own legs, never while a door, a bank
 // booth or an NPC is being reached, and never under an open dialog or modal, which the send would close or be refused by.
+// The same call, and every walk click, empties the player's weak queue: while a make runs nothing else is sent, a
+// walk's new click restarts it (`walked`), and a walk asks for long legs (`wantsLongLegs`).
+import { resolveSkillDialogProduct } from '../../sdk/action-quantity';
 import type { BotAction, BotWorldState, InventoryItem } from '../../sdk/types';
 import { log, type Op, send, wait } from '../core/op';
 import { findSkill } from '../lib/util';
 import type { ActionContext } from './context';
+import { isSkillMenu } from './dismiss';
 
 /**
- * One kind of action: `use` on `on`, or with no `on` the first Clean or Identify option of `use`. Plain data, by obj id
+ * One kind of action on `use`: with `cast`, a spell on it; with `drop`, a drop of it; else `use` on `on` (a make menu
+ * with `make`), or with no `on` its first Clean or Identify option. Plain data, by obj id
  * (a strung and an unstrung bow share a name, as all grimy herbs do), so a run's recording holds it.
  */
 export interface HeldRecipe {
@@ -33,6 +49,15 @@ export interface HeldRecipe {
     per?: number;
     /** `use` is a tool the action does not consume (a pestle and mortar): one serves every use of a round. */
     tool?: boolean;
+    /** A spell cast on `use`: its component id, the ticks it holds the player, and the obj ids (runes) it needs held. */
+    cast?: { spell: number; hold: number; needs: readonly number[] };
+    /**
+     * `use` on `on` opens a make menu, answered with the product's Make 10. `option` names the product as words or part
+     * of its label (sdk/action-quantity.ts resolveSkillDialogProduct), not a regex.
+     */
+    make?: { option: string };
+    /** Drop every `use`. Never while a make has work, which the drop would end. */
+    drop?: boolean;
 }
 
 /**
@@ -59,6 +84,11 @@ export const HELD_STALL_TICKS = 100;
  * step runs again with a fresh budget rather than ending the run `stuck`.
  */
 export const HELD_BUDGET_RESERVE_TICKS = 10;
+/** Tiles a leg must still have to go for a cast to be sent: running them outlasts a High Alchemy's hold. */
+export const CAST_CLEARANCE_TILES = 9;
+/** Ticks a make menu gets to open, and the ticks with no input used after its click that mean it was cancelled. */
+export const MAKE_MENU_TICKS = 5;
+export const MAKE_STALL_TICKS = 6;
 
 const CLEAN_OPTION = /^(clean|identify)$/i;
 
@@ -77,12 +107,12 @@ export function nextUses(s: BotWorldState, recipes: readonly HeldRecipe[], max: 
     const first = (id: number) => left.find(l => l.item.id === id && l.count > 0);
     const out: BotAction[] = [];
     for (const r of recipes) {
-        if ((findSkill(s, r.skill)?.level ?? 0) < r.level) continue;
+        if (r.cast || r.make || !levelFor(s, r)) continue;
         while (out.length < max) {
             const use = first(r.use);
             const on = r.on === undefined ? undefined : first(r.on);
             if (!use || (r.on !== undefined && !on)) break;
-            const action = on ? useOn(use.item, on.item) : clean(use.item);
+            const action = on ? useOn(use.item, on.item) : r.drop ? dropOf(use.item) : clean(use.item);
             if (!action) break;
             out.push(action);
             for (const l of [r.tool ? undefined : use, on]) if (l) l.count -= r.per ?? 1;
@@ -90,6 +120,22 @@ export function nextUses(s: BotWorldState, recipes: readonly HeldRecipe[], max: 
     }
     return out;
 }
+
+const levelFor = (s: BotWorldState, r: HeldRecipe) => (findSkill(s, r.skill)?.level ?? 0) >= r.level;
+const held = (s: BotWorldState, id: number) => s.inventory.find(i => i.id === id);
+const countOf = (s: BotWorldState, id: number) => s.inventory.reduce((n, i) => n + (i.id === id ? i.count : 0), 0);
+/** The first recipe with `key` whose inputs (and runes) the pack holds at the level. */
+const ready = (s: BotWorldState, recipes: readonly HeldRecipe[], key: 'cast' | 'make') =>
+    recipes.find(
+        r =>
+            r[key] &&
+            levelFor(s, r) &&
+            held(s, r.use) &&
+            (r.on === undefined || held(s, r.on)) &&
+            (r.cast?.needs.every(id => held(s, id)) ?? true),
+    );
+
+const dropOf = (item: InventoryItem): BotAction => ({ type: 'dropItem', slot: item.slot, reason: `drop ${item.name}` });
 
 const useOn = (item: InventoryItem, target: InventoryItem): BotAction => ({
     type: 'useItemOnItem',
@@ -118,22 +164,55 @@ export class HeldQueue {
     /** The last send the client refused since the inventory last changed, for the stop log. */
     private refused: string | null = null;
     private stopped = false;
+    /** The tick the last cast's delay ends: the server takes no held item packet and no walk click before it. */
+    private busyUntil = 0;
+    /** The make under way: its menu awaited, or running with `left` inputs last seen to fall at `tick`. */
+    private making: { recipe: HeldRecipe; stage: 'menu' | 'run'; tick: number; left: number } | null = null;
+    private makeMisses = 0;
 
     constructor(readonly recipes: readonly HeldRecipe[]) {}
 
-    /** The pack holds something to do, and the queue has not stopped. */
+    /** The pack holds something to do standing still (not a cast), and the queue has not stopped. */
     hasWork(s: BotWorldState): boolean {
-        return !this.stopped && nextUses(s, this.recipes, 1).length > 0;
+        return !this.stopped && (this.canMake(s) || nextUses(s, this.recipes, 1).length > 0);
+    }
+
+    /** The queue carries a make (which a walk click cancels) or a cast (during whose delay a click is discarded): walkTo clicks long legs. */
+    wantsLongLegs(): boolean {
+        return !this.stopped && this.recipes.some(r => r.make || r.cast);
+    }
+
+    /** A walk has clicked a new leg, which empties the server's weak queue: the make starts over. */
+    walked(): void {
+        this.making = null;
+    }
+
+    private canMake(s: BotWorldState): boolean {
+        return this.makeMisses < HELD_MISS_LIMIT && !!ready(s, this.recipes, 'make');
     }
 
     /**
      * Sends the next round and returns without waiting, so the caller's own wait lets it land. Sends nothing
-     * while the last sends are still to show, or under anything open. After HELD_MISS_LIMIT rounds that changed nothing
-     * the queue stops for good, with a log line: whoever has the items next deals with them.
+     * while the last sends are still to show, or under anything open but its own make menu. `leg` is the walk the step
+     * is on, with the tiles it still has to go and whether the bot has moved since its click: casts are sent only on one.
+     * After HELD_MISS_LIMIT rounds that changed nothing the queue stops for good, with a log line: whoever has the items
+     * next deals with them.
      */
-    *step(ctx: ActionContext): Op<void> {
+    *step(ctx: ActionContext, leg?: { tiles: number; moving: boolean }): Op<void> {
         const s = ctx.state();
-        if (this.stopped || covered(s)) return;
+        if (this.stopped) return;
+        if (this.making?.stage === 'menu' && isSkillMenu(s.dialog)) return yield* this.answer(s);
+        // A menu a walk or an arrival left unanswered, or one still up after its click (the server had dropped it, as when
+        // a level-up box closes late), hides everything: close it, and the make opens its own.
+        const lost = this.making?.stage === 'run' && s.tick - this.making.tick >= MAKE_MENU_TICKS;
+        if ((!this.making || lost) && isSkillMenu(s.dialog) && this.canMake(s)) {
+            if (lost) yield* this.missMake(s, this.making!.recipe);
+            this.making = null;
+            yield* send({ type: 'closeModal', reason: 'close a stale make menu' });
+            return;
+        }
+        if (covered(s) || s.tick < this.busyUntil) return;
+        if (this.making && (yield* this.stepMaking(s))) return;
         const now = signature(s);
         if (this.sent) {
             // Any change counts as the round landed. A state can show only its first use: the second is then sent
@@ -146,14 +225,80 @@ export class HeldQueue {
                 return yield* this.stop(s, 'the game took none of the last uses');
             this.sent = null;
         }
-        const uses = nextUses(s, this.recipes, HELD_PER_ROUND);
-        if (uses.length === 0) return;
+        const make = this.canMake(s) ? ready(s, this.recipes, 'make') : undefined;
+        // A drop would end a make: it waits for the make to be done.
+        const uses = nextUses(s, make ? this.recipes.filter(r => !r.drop) : this.recipes, HELD_PER_ROUND);
         // Noted before the sends, so a run cancelled between them does not send the same uses again at once.
-        this.sent = { tick: s.tick, signature: now };
-        for (const use of uses) {
-            const r = yield* send(use);
-            if (!r.success) this.refused = r.message;
+        if (uses.length > 0) {
+            this.sent = { tick: s.tick, signature: now };
+            for (const use of uses) {
+                const r = yield* send(use);
+                if (!r.success) this.refused = r.message;
+            }
+            return;
         }
+        if (make) {
+            this.making = { recipe: make, stage: 'menu', tick: s.tick, left: countOf(s, make.on!) };
+            yield* send(useOn(held(s, make.use)!, held(s, make.on!)!));
+            return;
+        }
+        const cast = leg?.moving && leg.tiles >= CAST_CLEARANCE_TILES ? ready(s, this.recipes, 'cast') : undefined;
+        if (!cast?.cast) return;
+        const item = held(s, cast.use)!;
+        this.busyUntil = s.tick + cast.cast.hold;
+        this.sent = { tick: s.tick, signature: now };
+        yield* send({
+            type: 'spellOnItem',
+            slot: item.slot,
+            spellComponent: cast.cast.spell,
+            reason: `${cast.label}: cast on ${item.name}`,
+        });
+    }
+
+    /** Whether the make under way still holds the queue: false once it is done or was cancelled. */
+    private *stepMaking(s: BotWorldState): Op<boolean> {
+        const m = this.making!;
+        const left = countOf(s, m.recipe.on!);
+        if (left === 0) this.making = null;
+        else if (m.stage === 'menu') {
+            if (s.tick - m.tick < MAKE_MENU_TICKS) return true;
+            this.making = null;
+            yield* this.missMake(s, m.recipe);
+        } else {
+            if (left < m.left) {
+                m.left = left;
+                m.tick = s.tick;
+                this.makeMisses = 0;
+            } else if (s.tick - m.tick >= MAKE_STALL_TICKS) this.making = null;
+        }
+        return this.making !== null;
+    }
+
+    /** A make try that came to nothing; the HELD_MISS_LIMIT-th in a row ends the make for the run, with a log line. */
+    private *missMake(s: BotWorldState, recipe: HeldRecipe): Op<void> {
+        if (++this.makeMisses !== HELD_MISS_LIMIT) return;
+        const said = s.gameMessages.at(-1)?.text ?? 'none';
+        yield* log(
+            `held items: gave up on "${recipe.label}" after ${HELD_MISS_LIMIT} tries came to nothing; last game message: ${said}`,
+        );
+    }
+
+    private *answer(s: BotWorldState): Op<void> {
+        const m = this.making!;
+        const options = s.dialog.options;
+        const product = resolveSkillDialogProduct(options, m.recipe.make!.option);
+        const at = product ? options.indexOf(product) : -1;
+        const button = options.slice(Math.max(0, at - 3), Math.max(0, at)).find(o => /make 10/i.test(o.text));
+        const pick = button ?? product;
+        if (!pick) {
+            this.makeMisses = HELD_MISS_LIMIT;
+            this.making = null;
+            yield* send({ type: 'closeModal', reason: 'close make menu' });
+            return yield* log(`held items: no "${m.recipe.make!.option}" in the make menu`);
+        }
+        m.stage = 'run';
+        m.tick = s.tick;
+        yield* send({ type: 'clickDialogOption', optionIndex: pick.index, reason: m.recipe.label });
     }
 
     /** Stops the queue for the rest of the run: `hasWork` is false from here on. */

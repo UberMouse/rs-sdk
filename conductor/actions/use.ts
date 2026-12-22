@@ -96,6 +96,44 @@ export function* useItemOnLoc(ctx: ActionContext, item: InventoryItem, loc: Near
     return yield* used(ctx, item, loc.name, useOnLocAction(item, loc));
 }
 
+/** Ticks in a row with no item converted before `useEachOnLoc` gives up: longer than one cook. */
+export const USE_EACH_STALL_TICKS = 8;
+
+export type UseEachResult = { ok: true } | Failure<'cant-reach' | 'timeout'>;
+
+/**
+ * Not ported: no upstream method; closest is useItemOnLoc.
+ *
+ * Uses every held item of `id` on `loc` (seaweed on a range, sand on a furnace), a send a tick and no wait for each
+ * one's effect: the server takes one a tick where the script has no delay and ignores what arrives during a delay, so
+ * waiting for each would add the state's lag to every item. Each tick names the slot sent longest ago. Ok once none is
+ * held; `timeout` after USE_EACH_STALL_TICKS with the count unchanged.
+ */
+export function* useEachOnLoc(ctx: ActionContext, id: number, loc: NearbyLoc): Op<UseEachResult> {
+    const sent = new Map<number, number>();
+    const cursor = messageCursor(ctx.state());
+    let left = Number.POSITIVE_INFINITY;
+    let progressed = ctx.state().tick;
+    for (;;) {
+        const s = ctx.state();
+        const items = s.inventory.filter(i => i.id === id);
+        const first = items[0];
+        if (!first) return { ok: true };
+        if (items.length < left) {
+            left = items.length;
+            progressed = s.tick;
+        }
+        const refused = messageSince(s, cursor, CANT_REACH);
+        if (refused) return { ok: false, reason: 'cant-reach', message: refused };
+        if (s.tick - progressed >= USE_EACH_STALL_TICKS)
+            return { ok: false, reason: 'timeout', message: `use ${first.name} on ${loc.name}: ${left} left unused` };
+        const item = items.reduce((a, b) => ((sent.get(b.slot) ?? -1) < (sent.get(a.slot) ?? -1) ? b : a));
+        sent.set(item.slot, s.tick);
+        yield* send(useOnLocAction(item, loc));
+        yield* wait(`use ${item.name} on ${loc.name}`, () => false, 1);
+    }
+}
+
 /** The send for inventory `item` used on `npc` (an empty bucket on a cow). */
 export const useOnNpcAction = (item: InventoryItem, npc: NearbyNpc): BotAction => ({
     type: 'useItemOnNpc',
