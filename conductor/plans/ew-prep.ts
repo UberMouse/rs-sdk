@@ -4,6 +4,7 @@
 // The key to the workshop is cut with the wielded scimitar in the quest plan, so no knife is bought.
 import { place } from '@conductor/lib/places';
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
+import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { buy, one, orShark, walk } from '@conductor/plans/lib/phases';
 import { nearSpot } from '@conductor/plans/lib/view';
 import bank from '@conductor/tasks/bank';
@@ -79,7 +80,12 @@ export default definePlan({
             }),
             {
                 name: 'make-room',
-                when: v => v.inv('Coal') < COAL_WANTED && crowded(v) && FOODS.some(item => v.inv(item) > 0),
+                // only the teleport runes crowd this far: without them the drops below are enough
+                when: v =>
+                    v.inv('Coal') < COAL_WANTED &&
+                    crowded(v) &&
+                    TELEPORT_KIT.some(rune => v.inv(rune) > 0) &&
+                    FOODS.some(item => v.inv(item) > 0),
             },
         ),
         // The last quest leaves its empties and up to 13 fish: a pack one slot short of the coal ends the prep, and the route.
