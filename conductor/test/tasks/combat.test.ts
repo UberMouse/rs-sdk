@@ -17,8 +17,17 @@ import combat, {
 import { DROP_LAG_TICKS } from '../../tasks/combat/params';
 import { settleKill } from '../../tasks/combat/fight';
 import { lootItems } from '../../tasks/combat/loot';
+import {
+    judgeAttack,
+    noRefusals,
+    noteAttack,
+    passedOverLine,
+    REFUSED_AVOID_TICKS,
+    TARGET_REFUSALS,
+    withoutRefused,
+} from '../../tasks/combat/refusals';
 import type { Ctx } from '../../tasks/combat/params';
-import { consume, walking } from '../react';
+import { consume, said, walking } from '../react';
 import { simulate, type Simulation, logged } from '../simulate';
 import { type World, world } from '../world';
 import { noRoute, refusalReason } from '../stops';
@@ -3588,5 +3597,85 @@ describe('combat: burying under a flick', () => {
             expect(server.buries().length, `drop at ${dropAt}`).toBeGreaterThan(0);
             expect(Math.max(...server.gaps()), `drop at ${dropAt}: ${server.gaps()}`).toBeLessThanOrEqual(5);
         }
+    });
+});
+
+/** The server cannot reach anything the bot clicks. */
+const unreachable: TimelineOptions['react'] = (action, state) =>
+    action.type === 'interactNpc' ? said("I can't reach that!", state.tick + 1) : undefined;
+
+/** The memory after TARGET_REFUSALS refused attacks on the chicken, the last judged on `s`'s tick. */
+const refusedChicken = (s: ReturnType<World['build']>) => {
+    const m = noRefusals();
+    const passedOver = Array.from({ length: TARGET_REFUSALS }, () => {
+        noteAttack(m, s, { index: CHICKEN, name: 'Chicken' });
+        return judgeAttack(m, s, true);
+    });
+    expect(passedOver).toEqual([null, null, 'Chicken']);
+    return m;
+};
+const indexes = (m: ReturnType<typeof noRefusals>, w: World) =>
+    withoutRefused(m, w.build()).nearbyNpcs.map(n => n.index);
+
+describe('combat: a target that refuses', () => {
+    test('after three refusals another is taken', async () => {
+        const pair = chickenAt(base).npc('Chicken', COOP.x - 1, COOP.z, { index: 8, options: ['Attack'] });
+        const react: TimelineOptions['react'] = (action, state) =>
+            action.type === 'interactNpc' && action.npcIndex === CHICKEN
+                ? said("I can't reach that!", state.tick + 1)
+                : undefined;
+        const r = await simulate(combat, {
+            params: PARAMS,
+            timeline: [pair.build()],
+            react,
+            stops: [{ kind: 'ticks', ticks: 120 }],
+        });
+        const picked = r.driver.commands.flatMap(c =>
+            c.type === 'send' && c.action.type === 'interactNpc' ? [c.action.npcIndex] : [],
+        );
+        expect(picked.slice(0, TARGET_REFUSALS + 1)).toEqual([CHICKEN, CHICKEN, CHICKEN, 8]);
+        expect(logged(r).filter(m => m === passedOverLine('Chicken'))).not.toEqual([]);
+    });
+
+    test('a cast target refused three times is left for another', async () => {
+        const pair = mage.npc('Chicken', COOP.x - 1, COOP.z, { index: 8, options: ['Attack'] });
+        const react: TimelineOptions['react'] = (action, state) =>
+            action.type === 'spellOnNpc' && action.npcIndex === CHICKEN
+                ? said("I can't reach that!", state.tick + 1)
+                : undefined;
+        const r = await simulate(combat, {
+            params: MAGIC_PARAMS,
+            timeline: [pair.build()],
+            react,
+            stops: [{ kind: 'ticks', ticks: 120 }],
+        });
+        const picked = r.driver.commands.flatMap(c =>
+            c.type === 'send' && c.action.type === 'spellOnNpc' ? [c.action.npcIndex] : [],
+        );
+        expect(picked.slice(0, TARGET_REFUSALS + 1)).toEqual([CHICKEN, CHICKEN, CHICKEN, 8]);
+        expect(logged(r)).toContain(passedOverLine('Chicken'));
+    });
+
+    test('a lone refused NPC is still picked', async () => {
+        const r = await simulate(combat, {
+            params: PARAMS,
+            timeline: [coop.build()],
+            react: unreachable,
+            stops: [{ kind: 'ticks', ticks: 60 }],
+        });
+        expect(r.sends.length).toBeGreaterThan(TARGET_REFUSALS);
+        expect(new Set(r.sends)).toEqual(new Set([ATTACK]));
+    });
+
+    test('a passed-over NPC is picked again after REFUSED_AVOID_TICKS', () => {
+        const m = refusedChicken(coop.build());
+        expect(indexes(m, coop.tick(REFUSED_AVOID_TICKS - 1))).toEqual([]);
+        expect(indexes(m, coop.tick(REFUSED_AVOID_TICKS))).toEqual([CHICKEN]);
+    });
+
+    test('a refused NPC attacking the bot is still picked', () => {
+        const m = refusedChicken(coop.build());
+        const onMe = chickenAt(base.player({ inCombat: true }), COOP.x + 1, COOP.z, { attacking: true });
+        expect(indexes(m, onMe)).toEqual([CHICKEN]);
     });
 });

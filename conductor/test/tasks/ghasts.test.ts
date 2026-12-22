@@ -107,6 +107,8 @@ function swamp(spec: SwampSpec = {}) {
         walk: null as Tile | null,
         style: spec.arrows === undefined ? 0 : 1,
         messages: [] as string[],
+        /** The tick each message arrived on: it keeps it, as in the client's buffer. */
+        arrived: [] as number[],
         /** Each use of the pouch and each attack: the tick and the ghast. */
         uses: [] as { tick: number; index: number }[],
         attacks: [] as { tick: number; index: number }[],
@@ -157,7 +159,8 @@ function swamp(spec: SwampSpec = {}) {
             ];
             w = w.equipment(...worn);
         }
-        for (const m of sim.messages) w = w.message(m);
+        for (const [i, m] of sim.messages.entries()) w = w.tick((sim.arrived[i] ??= tick)).message(m);
+        w = w.tick(tick);
         if (sim.dialog) w = w.dialog({ text: 'Congratulations, you just advanced a Strength level.' });
         const state = w.build();
         // `skill` sets the base level with the current points; the base is what the altar restores to.
@@ -357,18 +360,12 @@ describe('ghasts: hunting', () => {
 
 describe('ghasts: one ghast that will not do', () => {
     test.each([
-        ['the pouch', { refuse: "I can't reach that!" }, "I can't reach that!"],
-        [
-            'the attack',
-            { refuseAttack: "I can't reach that!", ghasts: [ghast(1, HERE.x + 1, HERE.z, true)] },
-            'Cannot reach Ghast',
-        ],
-    ])('a lone ghast that always refuses %s ends no-ghast, naming the refusal', async (_, spec, why) => {
+        ['the pouch', { refuse: "I can't reach that!" }],
+        ['the attack', { refuseAttack: "I can't reach that!", ghasts: [ghast(1, HERE.x + 1, HERE.z, true)] }],
+    ])("a lone ghast that always refuses %s is ended by the engine's refused rail", async (_, spec) => {
         const r = await run(spec, { loot: false }, NO_GHAST_GIVE_UP_TICKS + 100);
-        expect(r.result).toMatchObject({ status: 'failed', code: 'no-ghast' });
-        expect(r.result.reason).toBe(
-            `wait-ghast: no ghast in the area for ${NO_GHAST_GIVE_UP_TICKS} ticks (last refusal: ${why})`,
-        );
+        expect(r.result).toMatchObject({ status: 'failed', code: 'refused' });
+        expect(r.result.reason).toContain("I can't reach that!");
     });
 
     test("another player's ghast nearer than a free one stays skipped though it targets a player", async () => {

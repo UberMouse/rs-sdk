@@ -209,6 +209,11 @@ the wait's start and end), and `areaWatchReport` turns that into `idleTicks`, `s
 - `executeTask(def, { driver, sinks, now })`: pure of I/O. NDJSON log, progress printing and
   screenshots become injected sinks; tests pass in-memory ones.
 - Stops, watchdog and guards are checked at every tick of every wait, not only between steps.
+- The refused-action rail (`lib/refused.ts`) is checked with them: one refusal message ("I can't reach that!", "You
+  have no reason to attack ...", a locked door) arriving `REFUSED_LIMIT` times with no XP and no inventory change ends
+  the run `failed`, code `refused`, naming the message and the last target. Only refusal wordings count, so stuns,
+  depleted rocks, fishing casts and "I'm already under attack!" never do. Combat also passes over an NPC refused
+  `TARGET_REFUSALS` times while there is another (`tasks/combat/refusals.ts`).
 - Step timeout is real cancellation (`op.return()`); `abandoned-step-error` disappears.
 - `run-task.ts` builds `LiveDriver` from `runScript`'s `sdk` and the file sinks; the CLI and
   `RESULT <json>` contract don't change.

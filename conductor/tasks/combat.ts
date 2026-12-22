@@ -97,8 +97,10 @@ import {
     startsInCombat,
     targetLabel,
 } from './combat/targets';
+import { noRefusals, noteAttack } from './combat/refusals';
 import {
     chooseTarget,
+    judgeRefusals,
     countCast,
     dialogPage,
     dialogText,
@@ -312,6 +314,7 @@ export default defineTask({
         lootSkipLogged: new Map(),
         castTarget: null,
         fought: false,
+        refusals: noRefusals(),
         levelUpClickedAtTick: null,
         prayersTurnedOn: [],
         fightTarget: null,
@@ -854,7 +857,9 @@ export default defineTask({
                 observeGround(ctx, state);
 
                 ctx.memory.fought = true;
+                noteAttack(ctx.memory.refusals, ctx.state(), target);
                 const r = yield* cast(ctx, target, COMBAT_SPELLS[name].component, name);
+                yield* judgeRefusals(ctx, !r.ok && r.reason === 'cant-reach');
                 if (r.ok) {
                     CAST_FAILS.clear(ctx);
                     const casts = countCast(ctx, target);

@@ -50,6 +50,9 @@ export function findSkill(state: BotWorldState, name: string): Skill | undefined
     return state.skills.find(k => k.name.toLowerCase() === name.toLowerCase());
 }
 
+/** XP over every skill. */
+export const totalXp = (state: BotWorldState): number => state.skills.reduce((n, k) => n + k.experience, 0);
+
 /** XP a skill has gained since `xpBefore` (skill name -> XP at the start of the run). */
 export function skillXpGained(skill: Skill, xpBefore: Record<string, number>): number {
     return skill.experience - (xpBefore[skill.name] ?? skill.experience);

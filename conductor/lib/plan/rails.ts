@@ -4,6 +4,7 @@ import type { BotWorldState } from '../../../sdk/types';
 import { PREFLIGHT_REASON } from '../engine';
 import type { OnFailDecision, Phase, PlanDef } from '../plan';
 import type { TaskResult, TaskStatus } from '../task';
+import { totalXp } from '../util';
 import type { PlanEnd, RunPlanOptions } from './run';
 import { idleSignature, stableSignature } from './settle';
 
@@ -21,8 +22,6 @@ export const DEFAULT_MAX_NO_PROGRESS_DONES = 8;
  * out of range) would repeat forever in a plan with no `--until`. Deliberately generous: a real wait ends within a few.
  */
 const DEFAULT_MAX_WAITS = 50;
-
-const totalXp = (s: BotWorldState) => s.skills.reduce((n, k) => n + k.experience, 0);
 
 /** An idle run's record, for the idle rail. */
 interface IdleRun {

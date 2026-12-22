@@ -2,7 +2,8 @@
 import { type BotWorldState, type NearbyNpc } from '../../../sdk/types';
 import { approach, decideApproach, npcTarget } from '../../actions/approach';
 import { collisionPaths } from '../../actions/paths';
-import { attack } from '../../actions/attack';
+import { attack, type AttackResult } from '../../actions/attack';
+import type { ReasonOf } from '../../actions/context';
 import { withoutReattack } from '../../lib/prayer-flick';
 import { walkTo } from '../../actions/walk';
 import { log, type Op, ticks, wait } from '../../core/op';
@@ -47,6 +48,7 @@ import {
     targetLabel,
 } from './targets';
 import { prayerChoice } from './choices';
+import { judgeAttack, noteAttack, passedOverLine, withoutRefused } from './refusals';
 
 /**
  * The style that trains `skill`, preferring one that trains only it (not a controlled style). Ranged takes Rapid:
@@ -226,7 +228,10 @@ function behindShutDoor(ctx: Ctx): NearbyNpc | undefined {
  * bot.attack's walk to a far NPC, then the attack op; a failed walk reads as upstream's out-of-reach. The walk
  * arrives by tile distance, so a melee attack approaches an NPC still cut off after it (behind a shut door).
  */
-export function* walkAndAttack(ctx: Ctx, npc: NearbyNpc): Op<{ ok: true } | { ok: false; message: string }> {
+export function* walkAndAttack(
+    ctx: Ctx,
+    npc: NearbyNpc,
+): Op<{ ok: true } | { ok: false; message: string; reason?: ReasonOf<AttackResult> }> {
     if (npc.distance > ATTACK_WALK_BEYOND) {
         const walked = yield* walkTo(ctx, npc.x, npc.z, ATTACK_WALK_BEYOND, { reserveTicks: AFTER_WALK_TICKS });
         if (!walked.ok) return { ok: false, message: `Cannot reach ${npc.name}: ${walked.message}` };
@@ -239,7 +244,18 @@ export function* walkAndAttack(ctx: Ctx, npc: NearbyNpc): Op<{ ok: true } | { ok
     }
     ctx.memory.fought = true;
     // Something may have turned on the bot during the walk: then it is the only one the server lets it attack.
-    return yield* attack(ctx, attackingTarget(ctx.state(), ctx.params) ?? npc);
+    const foe = attackingTarget(ctx.state(), ctx.params) ?? npc;
+    noteAttack(ctx.memory.refusals, ctx.state(), foe);
+    const sent = yield* attack(ctx, foe);
+    // A server refusal is judged from its message; `cant-reach` can be the client's own, with none.
+    if (!sent.ok) yield* judgeRefusals(ctx, sent.reason === 'cant-reach');
+    return sent;
+}
+
+/** Judges the attack or cast noted last (./refusals.ts), logging an NPC it now passes over. */
+export function* judgeRefusals(ctx: Ctx, failed = false): Op<void> {
+    const name = judgeAttack(ctx.memory.refusals, ctx.state(), failed);
+    if (name) yield* log(passedOverLine(name));
 }
 
 /**
@@ -248,7 +264,10 @@ export function* walkAndAttack(ctx: Ctx, npc: NearbyNpc): Op<{ ok: true } | { ok
  * walk to a melee target behind a shut door or else after a short wait.
  */
 export function* chooseTarget(ctx: Ctx, engaged?: NearbyNpc): Op<{ target: NearbyNpc } | { outcome: Outcome }> {
-    const picked = engaged ? undefined : pickTarget(ctx.state(), ctx.params);
+    yield* judgeRefusals(ctx);
+    // An NPC refused several times over is passed over only while there is another.
+    const others = engaged ? undefined : pickTarget(withoutRefused(ctx.memory.refusals, ctx.state()), ctx.params);
+    const picked = engaged ? undefined : others?.target ? others : pickTarget(ctx.state(), ctx.params);
     const target = engaged ?? picked?.target;
     const noTarget = ctx.streak('noTarget');
     if (target) {

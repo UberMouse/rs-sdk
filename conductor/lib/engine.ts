@@ -28,6 +28,7 @@ import {
     wildernessGuard,
 } from './interrupts';
 import { unknownParamsReason } from './param-keys';
+import { refusedRail } from './refused';
 import { endWorld, gainsSince, inventoryCounts, runLedger, tickRateLog } from './run-ledger';
 import { rateForResult, tickRateFields, type TickRateSource } from './tick-rate';
 import { playersNear } from './run-rate';
@@ -44,7 +45,7 @@ import {
     type TaskStatus,
 } from './task';
 import { isLowHp } from './threat';
-import { distance, errMessage, INVENTORY_SLOTS, mapCounter, xpGainedSince } from './util';
+import { distance, errMessage, INVENTORY_SLOTS, mapCounter, totalXp, xpGainedSince } from './util';
 import { DEFAULT_STUCK_AFTER_MS, taskStuckWindowMs } from './watchdog';
 
 /** The client must publish a new tick within this long, else the run is `stuck`. */
@@ -135,6 +136,9 @@ function* eatBeforeLeaving(ctx: ActionContext): Op<void> {
     if (food) yield* eat(ctx, food);
 }
 
+/** The sends that act on something, whose reason names the target a refusal was for. */
+const TARGETED_SEND = /^(interact|useItemOn|spellOn|talk|pickup)/;
+
 /** A zero-tick wait: a point where the interpreter calls `onTick`, which then cancels the step. */
 const CHECKPOINT: Command = { type: 'wait', label: 'command cap', until: () => false, ticks: 0 };
 
@@ -206,6 +210,7 @@ export type EngineCode =
     | 'tick-stall'
     | 'step-timeout'
     | 'command-cap'
+    | 'refused'
     | 'unexpected';
 
 /** An End the engine makes itself. */
@@ -223,7 +228,7 @@ export function progressSignature(
     s: BotWorldState,
     { hp = true, skipItems = [], quests = false }: { hp?: boolean; skipItems?: number[]; quests?: boolean } = {},
 ): string {
-    const xp = s.skills.reduce((n, k) => n + k.experience, 0);
+    const xp = totalXp(s);
     const p = s.player;
     const inv = s.inventory
         .filter(i => !skipItems.includes(i.id))
@@ -415,11 +420,16 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
     };
     let currentPos = posOf(initial);
 
+    /** What the last targeted send was for (its `reason`): what a refusal names. */
+    let lastTarget: string | null = null;
     // Ops' log and screenshot commands land in this run's log and result like the context's own.
     const view: Driver = {
         state: () => driver.state(),
         nextTick: () => driver.nextTick(),
-        send: action => driver.send(action),
+        send: action => {
+            if (TARGETED_SEND.test(action.type)) lastTarget = action.reason;
+            return driver.send(action);
+        },
         scan: radius => driver.scan(radius),
         log: ctx.log,
         screenshot: takeScreenshot,
@@ -697,6 +707,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
      */
     let noEffectSteps = 0;
     let noEffectTick = -1;
+    const refusals = refusedRail(initial);
     /** Calls of `opts.externalStop` so far: the one that fires is recorded, for the replay to fire on. */
     let externalChecks = 0;
 
@@ -731,6 +742,15 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         }
         const stop = checkStops(stops, s, xpBefore, t - startedAt, elapsedTicks);
         if (stop) return { status: 'done', reason: stop };
+        const refused = refusals(s);
+        if (refused) {
+            const after = lastTarget ? ` (last target: ${lastTarget})` : '';
+            return engineEnd(
+                'failed',
+                'refused',
+                `refused ${refused.times} times with no XP or inventory change: "${refused.message}"${after}`,
+            );
+        }
         if (opts.externalStop) {
             const check = ++externalChecks;
             const external = opts.externalStop(s);

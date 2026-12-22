@@ -2,6 +2,9 @@
 // after it acted. A cursor taken before the send separates them from what was already on screen.
 import type { BotWorldState } from '../../sdk/types';
 
+/** GameMessage.type for system/game messages (sdk/types.ts): a player's chat is never taken as one. */
+export const GAME_MESSAGE_SYSTEM = 0;
+
 interface Observed {
     tick: number;
     /** The client's publication revision; newer than any cursor taken before it arrived. */
@@ -26,6 +29,15 @@ export function messageSince(state: BotWorldState, cursor: number, pattern: RegE
 export function messagesSince(state: BotWorldState, cursor: number): { text: string; tick: number }[] {
     return state.gameMessages.filter(m => position(m) > cursor).map(m => ({ text: m.text, tick: m.tick }));
 }
+
+/** `state` without the game messages that are not the server's own (a player's chat). */
+export const systemOnly = (state: BotWorldState): BotWorldState => ({
+    ...state,
+    gameMessages: state.gameMessages.filter(m => m.type === GAME_MESSAGE_SYSTEM),
+});
+
+/** messagesSince over the system messages only. */
+export const systemMessagesSince = (state: BotWorldState, cursor: number) => messagesSince(systemOnly(state), cursor);
 
 /** The first dialog page after `cursor` that `keep` accepts, as one line, or null. */
 function pageSince(state: BotWorldState, cursor: number, keep: (lines: string[]) => boolean): string | null {

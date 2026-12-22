@@ -304,3 +304,11 @@ export const orConsume =
     (react: React): React =>
     (action, state) =>
         react(action, state) ?? consume(action, state);
+
+/** A system message that arrived on `tick` and stays in the client's buffer, as the server's answer to a send does. */
+export const said =
+    (text: string, tick: number) =>
+    (s: BotWorldState): BotWorldState => ({
+        ...s,
+        gameMessages: [...s.gameMessages, { type: 0, text, sender: '', tick, fromSelf: false }],
+    });

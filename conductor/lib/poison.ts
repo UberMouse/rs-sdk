@@ -2,10 +2,10 @@
 // "You have been poisoned!" is printed only when the player was not poisoned already, a stronger or repeated poison
 // says nothing, and nothing says when it wears off. A death (death.rs2 `clear_poison`) and an antipoison drink end it.
 import type { BotWorldState } from '../../sdk/types';
+import { GAME_MESSAGE_SYSTEM } from '../actions/messages';
 import { facingPlayer } from './threat';
 
-/** GameMessage.type for system/game messages (sdk/types.ts): a player's chat is never taken as one. */
-export const GAME_MESSAGE_SYSTEM = 0;
+export { GAME_MESSAGE_SYSTEM };
 export const POISONED_MESSAGE = /you have been poisoned/i;
 export const ANTIPOISON_MESSAGE = /you drink some of your antipoison/i;
 export const DEATH_MESSAGE = /oh dear,? you are dead/i;

@@ -1,4 +1,5 @@
 // The combat task's params schema, memory types and constants (limits, waits, fail streaks, finishers, bones).
+import type { Refusals } from './refusals';
 import { z } from 'zod/v4';
 import { ATTACK_WAIT_TICKS } from '../../actions/attack';
 import { CAST_WAIT_TICKS } from '../../actions/cast';
@@ -587,6 +588,8 @@ export interface CombatMemory {
     castTarget: { index: number; casts: number } | null;
     /** An attack or cast has been sent this run (or a fight was found on): a dialog after that may be the fight's. */
     fought: boolean;
+    /** NPCs whose attacks were refused (./refusals.ts): passed over for another while there is one. */
+    refusals: Refusals;
     /** The tick a level-up page was last clicked: its unlock page ("You can now wield Steel Weaponry!") follows. */
     levelUpClickedAtTick: number | null;
     /** The prayers this run turned on, which `onEnd` turns off again (a prayer already on at the start is not ours). */

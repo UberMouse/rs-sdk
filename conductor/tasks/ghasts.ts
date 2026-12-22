@@ -571,7 +571,8 @@ function* engageStep(ctx: Ctx, npc: NearbyNpc): Op<Outcome> {
     if (!r.ok) {
         const others = messageSince(ctx.state(), cursor, OTHERS_FIGHT);
         ctx.memory.lastRefusal = others ?? r.message;
-        // No failure of the bot's own, however many there are: with no other ghast the run ends no-ghast.
+        // No failure of the bot's own, however many there are: with no other ghast the run ends no-ghast, or `refused`
+        // by the engine's rail (lib/refused.ts) if one refusal arrives often enough first.
         if (others) {
             ctx.memory.taken[npc.index] = ctx.state().tick + SKIP_TICKS;
             return;
