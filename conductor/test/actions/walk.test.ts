@@ -18,7 +18,7 @@ import {
 import { type Effect, TimelineDriver } from '../../core/drivers/timeline';
 import { type Guard, interpret } from '../../core/interpret';
 import { collisionPaths } from '../../actions/paths';
-import { legEnd } from '../../actions/walk/plane';
+import { forgetClicks, legEnd } from '../../actions/walk/plane';
 import { ticks } from '../../core/op';
 import { configId } from '../../lib/packs';
 import { isInWilderness } from '../../lib/wilderness';
@@ -47,6 +47,8 @@ interface Run {
     /** The step's tick budget, counted from the first state's tick, as the engine gives ctx.stepTicksLeft. */
     stepBudget?: number;
 }
+
+beforeEach(forgetClicks);
 
 /** Walks to (x, z) from the first state, with sends moving the bot (`walking`). */
 async function walk(states: BotWorldState[], x: number, z: number, tolerance?: number, opts: Run = {}) {
@@ -200,32 +202,36 @@ const clientWay = (click: Tile, at: Tile) =>
     collisionPaths.findPath({ ...at, level: 0 }, click, []).waypoints.slice(0, -1);
 
 /**
- * The lite client's default: the state it shows trails the server by a tick, and it routes each click by its own way
- * from the tile it shows, which the server then walks from where the bot really is. `entered` lists the Wilderness
- * tiles stood on.
+ * A client whose state trails the server by `lag` ticks (the lite client's default is 1). It routes each click by its
+ * own way from the tile it shows, or with `routesFrom: 'server'` from where the bot is, and the server walks that from
+ * where the bot really is, `late` ticks after the next. `entered` lists the Wilderness tiles stood on.
  */
-function trailingClient(from: Tile) {
+function trailingClient(from: Tile, { lag = 1, late = 0, routesFrom = 'shown' as 'shown' | 'server' } = {}) {
     let at = from;
     let way: Tile[] = [];
-    let clicked: Tile[] | undefined;
+    const clicks: { way: Tile[]; wait: number }[] = [];
+    const shownAt = [from];
     let moving = false;
     const entered: string[] = [];
     const run: Effect = s => {
-        if (clicked) way = clicked;
-        clicked = undefined;
-        const shown = at;
+        for (const c of clicks) c.wait--;
+        while (clicks[0] && clicks[0].wait < 0) way = clicks.shift()!.way;
         for (let i = 0; i < 2 && way.length; i++) {
             const to = way[0]!;
             at = { x: at.x + Math.sign(to.x - at.x), z: at.z + Math.sign(to.z - at.z) };
             if (isInWilderness(0, at.x, at.z)) entered.push(`${at.x},${at.z}`);
             if (at.x === to.x && at.z === to.z) way.shift();
         }
-        return world(s).player({ at: shown }).build();
+        shownAt.push(at);
+        return world(s)
+            .player({ at: shownAt.at(-1 - lag) ?? from })
+            .build();
     };
     const react: React = (action, state) => {
         if (action.type !== 'walkTo') return undefined;
         const p = state.player!;
-        clicked = collisionPaths.findPath({ x: p.worldX, z: p.worldZ, level: 0 }, action, []).waypoints;
+        const src = routesFrom === 'server' ? at : { x: p.worldX, z: p.worldZ };
+        clicks.push({ way: collisionPaths.findPath({ ...src, level: 0 }, action, []).waypoints, wait: late });
         if (moving) return undefined;
         moving = true;
         return run;
@@ -298,14 +304,56 @@ describe('walkTo: round the Wilderness', () => {
         expect(Math.max(Math.abs(end.worldX - want.x), Math.abs(end.worldZ - want.z))).toBeLessThanOrEqual(tolerance);
     });
 
-    test('along the ditch under a state that trails, the first turn is stood on before the next click', async () => {
-        const client = trailingClient({ x: 3212, z: 3517 });
-        const driver = new TimelineDriver(standing({ x: 3212, z: 3517 }), { react: client.react });
-        await interpret(walkTo({ state: () => driver.state(), pathfinder: collisionPaths }, 3316, 3517, 1), {
-            driver,
-        });
+    test.each([
+        ['along the ditch', { x: 3212, z: 3517 }, { x: 3316, z: 3517 }, 1, {}],
+        // A state 2 ticks old shows no movement for the first ticks of a leg: a turn that had to be stood on read as
+        // stuck, and three of them ended the walk.
+        ['a state 2 ticks old', { x: 3110, z: 3512 }, { x: 3074, z: 3505 }, 0, { lag: 2, late: 1 }],
+        // The straight line from the bot to a turn crosses a blocked tile: clicked, the bot stood by it until time ran out.
+        [
+            'every click a tick late',
+            { x: 3093, z: 3511 },
+            { x: 3182, z: 3519 },
+            1,
+            { lag: 2, late: 1, routesFrom: 'server' },
+        ],
+    ] as const)('under a state that trails, %s: arrives, outside the Wilderness', async (_name, from, to, tol, how) => {
+        const client = trailingClient(from, how);
+        const driver = new TimelineDriver(standing(from), { react: client.react });
+        const run = await interpret(
+            walkTo({ state: () => driver.state(), pathfinder: collisionPaths }, to.x, to.z, tol),
+            {
+                driver,
+            },
+        );
         expect(client.entered).toEqual([]);
-        expect(driver.state().player!.worldX).toBeGreaterThanOrEqual(3315);
+        expect(run).toMatchObject({ kind: 'returned', value: { ok: true } });
+    });
+
+    test('a walk started while the bot is still on its way to the last one checks its click from there too', async () => {
+        const paths = straightPaths();
+        const driver = new TimelineDriver(standing({ x: 3090, z: 3510 }), { react: walking() });
+        const ctx = { state: () => driver.state(), pathfinder: paths };
+        // Cut off by its budget 4 tiles or more short of its click.
+        await interpret(walkTo(ctx, 3110, 3510, 0, { maxTicks: 3 }), { driver });
+        const at = driver.state().player!.worldX;
+        expect(at).toBeLessThan(3106);
+        const before = paths.queries.length;
+        await interpret(walkTo(ctx, 3100, 3490, 0), { driver });
+        const checkedFrom = paths.queries.slice(before).map(q => `${q.from.x},${q.from.z}`);
+        expect(checkedFrom).toContain('3110,3510');
+        // And from where a state that trails may have left it behind: 2 and 4 tiles on.
+        expect(checkedFrom).toContain(`${at + 2},3510`);
+        expect(checkedFrom).toContain(`${at + 4},3510`);
+    });
+
+    test('a tile of a leg that a loc or wall blocks is not clicked', async () => {
+        // The straight line from the bot to the turn ends on a blocked tile: the client would go beside it its own way.
+        const turns = full({ x: 3100, z: 3510 }, { x: 3100, z: 3505 });
+        const w = await walk(standing({ x: 3090, z: 3510 }), 3100, 3505, 0, {
+            paths: fakePaths(turns, [], (x, z) => x === 3100 && z === 3510),
+        });
+        expect(w.sends[0]).toBe('walk to (3099, 3510)');
     });
 
     test('the shortest route from Edgeville bank to the Dwarven Mine entrance does cross the ditch', () => {

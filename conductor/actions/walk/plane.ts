@@ -42,10 +42,32 @@ const LONG_LEG_WIND = 1.4;
 const BLOCKER_TILES = 2;
 /** Within this many tiles of the Wilderness a leg keeps to the route's own turns: how far a leg's path can bulge. */
 const WILDERNESS_MARGIN = 18;
+/** How far ahead of a state that trails a running bot may be: one and two ticks' run. */
+const AHEAD_TILES = [2, 4] as const;
 /** Waypoints in a row the bot does not move toward before it tries a door and re-routes. */
 const STUCK_WAYPOINTS = 3;
 /** Routes in a row that bring the bot no closer before it tries a door, then gives up. */
 const POOR_PROGRESS_LIMIT = 3;
+
+/**
+ * The last click of this process's walks near the Wilderness, by player: a walk started while the bot is still on the
+ * way to one (the one before it returned within its tolerance, timed out or was cut off) checks its own first click
+ * from there too. Kept for LAST_CLICK_TICKS, the longest leg at walking pace.
+ */
+const lastClicks = new Map<string, { tile: Point; tick: number }>();
+const LAST_CLICK_TICKS = 40;
+
+/** Forgets every player's last click (for tests: the memory is the process's). */
+export function forgetClicks(): void {
+    lastClicks.clear();
+}
+
+/** The click the player of `s` may still be walking to. */
+function stillHeading(s: BotWorldState): Point | undefined {
+    const c = lastClicks.get(s.player?.name ?? '');
+    if (!c || c.tick > s.tick || s.tick - c.tick > LAST_CLICK_TICKS) return undefined;
+    return chebyshev(posOf(s.player!), c.tile) > 0 ? c.tile : undefined;
+}
 
 /**
  * A leg that stopped short having moved less than this (straight line) is stuck: under one running
@@ -206,8 +228,7 @@ export function walkBudget(
  * less `reserveTicks`), wherever the bot then stands; `no-time` is a step with no ticks left to walk in,
  * nothing sent. A walk to a destination outside the Wilderness (surface or Edgeville dungeon) that starts outside
  * it keeps out of it: where the shortest route crosses it the way round is walked (roundWilderness), and with no way
- * round the walk is `no-path`. Near the edge each turn is stood on, and a click is checked against the client's own
- * way to it (safeClick).
+ * round the walk is `no-path`. Near the edge each click is checked against the client's own way to it (safeClick).
  */
 export function* walkOnPlane(
     ctx: ActionContext,
@@ -282,7 +303,7 @@ export function* walkOnPlane(
     const nearEdge = (p: Point) =>
         destinationTame && floor === 0 && squareReachesWilderness(p.x, p.z, WILDERNESS_MARGIN);
     /** The click the bot may still be walking to: a leg is passed short of it. */
-    let heading: Point | undefined;
+    let heading = stillHeading(start);
 
     for (let i = 0; i < MAX_ROUTES; i++) {
         if (outOfTime(w)) return timedOut();
@@ -414,7 +435,7 @@ export function* walkOnPlane(
             let short: number | undefined;
             if (chebyshev(pos, wp) > 0 && [pos, wp, heading ?? pos].some(nearEdge)) {
                 // A bot stopped on its last click is where it shows. A moving one is ahead of or behind it.
-                const origins = heading ? [pos, w.before ?? pos, heading] : [pos];
+                const origins = heading ? [pos, w.before ?? pos, heading, ...aheadOf(w, pos, heading)] : [pos];
                 const safe = safeClick(w, [pos, ...waypoints.slice(first, at + 1)], origins, inScene);
                 if (!safe) {
                     yield* log(`walk: no click from (${pos.x}, ${pos.z}) keeps out of the Wilderness; routing again`);
@@ -430,18 +451,16 @@ export function* walkOnPlane(
             }
 
             // Intermediate waypoints only need passing near; the last must honour the caller's
-            // tolerance, or a tolerance under 2 could never be met. Near the Wilderness a turn is stood on: from short
-            // of it the client's way to the next click could cut the corner through it.
+            // tolerance, or a tolerance under 2 could never be met. Near the Wilderness too: safeClick checks the next
+            // click from short of a turn, and a leg made to stand on one reads a state that trails as stuck.
             const last = click === end;
-            const exact = !last && nearEdge(click);
-            const pass = last ? Math.min(WAYPOINT_PASS, tolerance) : exact ? 0 : WAYPOINT_PASS;
-            const leg = yield* walkLeg(w, click, pass, pos);
+            if (destinationTame) lastClicks.set(start.player.name, { tile: click, tick: ctx.state().tick });
+            const leg = yield* walkLeg(w, click, last ? Math.min(WAYPOINT_PASS, tolerance) : WAYPOINT_PASS, pos);
             // Stuck legs move the bot too: the next leg and the route's progress are judged from here.
             pos = leg.pos;
-            heading = leg.status !== 'stuck' && chebyshev(pos, click) > 0 ? click : undefined;
+            // Also after a leg that read as stuck: a state that trails may not show the bot moving yet.
+            heading = chebyshev(pos, click) > 0 ? click : undefined;
             if (chebyshev(pos, target) <= tolerance || done()) return { ok: true, message: 'Arrived' };
-            // A turn not stood on is not passed: a new route from here, not a click past it.
-            if (leg.status === 'stuck' && exact) break;
             if (leg.status === 'stuck') {
                 if (++stuckInARow >= STUCK_WAYPOINTS) {
                     yield* tryOpenDoor(w);
@@ -537,6 +556,18 @@ function tilesTo(a: Point, b: Point): Point[] {
     return out;
 }
 
+/** Where a bot shown at `from` and walking to `to` may already be: the tiles 2 and 4 steps along the client's way. */
+function aheadOf(w: Walk, from: Point, to: Point): Point[] {
+    const level = w.ctx.state().player?.level ?? 0;
+    const way: Point[] = [];
+    let at = from;
+    for (const wp of w.paths.findPath({ ...from, level }, to, []).waypoints) {
+        way.push(...tilesTo(at, wp));
+        at = wp;
+    }
+    return AHEAD_TILES.flatMap(n => way[n - 1] ?? []);
+}
+
 /** Whether the way the client would take by itself from `from` to a click on `to` enters the Wilderness. */
 function strays(w: Walk, from: Point, to: Point): boolean {
     if (chebyshev(from, to) === 0) return false;
@@ -553,7 +584,8 @@ function strays(w: Walk, from: Point, to: Point): boolean {
  * The tile to click for a leg along `line` (the bot's tile, then the route's waypoints up to the one the leg is for):
  * the farthest tile of it that the client's way reaches from every one of `origins` (where the bot may be when the
  * click lands) without entering the Wilderness, with `passed` the waypoints of the line at or before it. Undefined
- * when there is none.
+ * when there is none. The line cuts across what the route walks round, so a tile of it may be a loc's or a wall's:
+ * those are left out, as the client would walk to beside them by a way not checked here.
  */
 function safeClick(
     w: Walk,
@@ -566,7 +598,10 @@ function safeClick(
         return steps.map((tile, k) => ({ tile, passed: k === steps.length - 1 ? i + 1 : i }));
     });
     const from = [...new Map(origins.map(o => [tileKey(o), o])).values()];
-    return tiles.findLast(({ tile }) => inScene(tile) && from.every(o => !strays(w, o, tile)));
+    const level = w.ctx.state().player?.level ?? 0;
+    return tiles.findLast(
+        ({ tile }) => inScene(tile) && w.paths.walkable(level, tile.x, tile.z) && from.every(o => !strays(w, o, tile)),
+    );
 }
 
 /** The pathfinder's route from `from` with the `walled` tiles shut, and round the NPCs standing now. */
