@@ -72,6 +72,14 @@ const SILENT = [
 const Params = z
     .object({
         npc: patternParam('The NPC to talk to, by name; omit for a run that only uses items.').optional(),
+        npcId: z
+            .number()
+            .int()
+            .nonnegative()
+            .optional()
+            .describe(
+                'The NPC type id (server npc.pack), beside `npc`: picks the one of several NPCs that share a name but not their dialog.',
+            ),
         at: AtSchema.optional(),
         option: patternParam('The NPC option that starts the conversation, by its text.').default(TALK_OPTION.source),
         choices: z
@@ -270,6 +278,7 @@ function matching(ctx: Ctx, reachable: boolean): NearbyNpc[] {
             n =>
                 name &&
                 name.test(n.name) &&
+                (ctx.params.npcId === undefined || n.id === ctx.params.npcId) &&
                 (n.reachable !== false) === reachable &&
                 n.options.some(o => option.test(o)),
         )

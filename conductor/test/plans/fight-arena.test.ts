@@ -25,4 +25,9 @@ describe('fight-arena', () => {
         expect(names).not.toContain('khazard');
         expect(phaseOf('arena-exit').params).toMatchObject({ escape: true, flick: 'Protect from Melee' });
     });
+
+    test('the drunk guard is named by his type: another Khazard Guard wanders into his range', () => {
+        for (const name of ['drunk-guard', 'give-brew'])
+            expect(plan.phases.find(p => p.name === name)?.params).toMatchObject({ npcId: 254 });
+    });
 });

@@ -30,6 +30,9 @@ const DUKE_PAGES: Page[] = [
 ];
 const clicks = (r: Simulation) =>
     r.driver.commands.filter(c => c.type === 'send' && c.action.type === 'clickDialogOption');
+/** The world index of each NPC an op went to. */
+const talkedTo = (r: Simulation) =>
+    r.driver.commands.flatMap(c => (c.type === 'send' && c.action.type === 'interactNpc' ? [c.action.npcIndex] : []));
 const isClose = (c: { type: string; action?: BotAction }) => c.type === 'send' && c.action?.type === 'closeModal';
 
 describe('talk: conversation', () => {
@@ -47,6 +50,21 @@ describe('talk: conversation', () => {
             'dialog: choosing "Sure, no problem."',
         ]);
         expect(r.steps).toEqual(['talk']);
+    });
+
+    test('npcId picks the NPC of that type over a nearer one of the same name', async () => {
+        const { worldX, worldZ } = base.build().player!;
+        const guards = base
+            .npc('Khazard Guard', worldX + 1, worldZ, { id: 256, index: 11, options: ['Talk-to'] })
+            .npc('Khazard Guard', worldX + 3, worldZ, { id: 254, index: 12, options: ['Talk-to'] });
+        const run = (more: object) =>
+            simulate(talk, {
+                params: { npc: 'Khazard Guard', ...more },
+                timeline: guards.series(40),
+                react: dialogScript([[], null]).react,
+            });
+        expect(talkedTo(await run({}))).toEqual([11]);
+        expect(talkedTo(await run({ npcId: 254 }))).toEqual([12]);
     });
 
     test('allows the dialog guard off for the whole run', () => {

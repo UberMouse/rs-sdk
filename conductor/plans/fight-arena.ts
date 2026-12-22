@@ -95,7 +95,8 @@ const beast = (name: string, target: string, when: If) =>
     });
 
 const servil = who('Lady Servil', [2566, 3199, 3]);
-const guard = who('Khazard Guard', [2615, 3141, 4]);
+/** The drunk guard is arena_guard2 (254); an arena_guard4 of the same name wanders into his range. */
+const guard = who('Khazard Guard', [2615, 3141, 4], { npcId: 254 });
 const CHEST = [2613, 3189] as const;
 const AT_CHEST = [2613, 3190] as const;
 

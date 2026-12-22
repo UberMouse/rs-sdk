@@ -30,7 +30,7 @@ Phase seconds are in brackets.
 
 1. **Start** (46). Lady Servil (2566,3199); start option "Can I help you?". [v 2026-10-24 questw3 local]
 2. **Khazard armour** (chest-open 14, search 12, wear 2). Chest (2613,3189), stand at (2613,3190): Open ("You open the chest."), then Search; the Search option shows a few ticks after the open, so retry a failed Search. Gives Khazard armour and helmet; wear both. [v 2026-10-24 questw3 local]
-3. **Drunk guard** (14). `arena_guard2` near (2615,3141): talking to him in armour sets stage 3 ("decent drink"). [v 2026-10-24 questw3 local]
+3. **Drunk guard** (14). `arena_guard2` near (2615,3141): talking to him in armour sets stage 3 ("decent drink"). [v 2026-10-24 questw3 local] Another Khazard Guard (`arena_guard4`, NPC id 256) wanders to within a few tiles and answers "Oh, you're a guard as well": the drunk one is id 254. [v 2026-12-22 simplify1 local]
 4. **Khali brew** (25). Barman at the Khazard tavern (2566,3140): "I'd like a Khali brew", 5 gp. [v 2026-10-24 questw3 local]
 5. **Block the cell-block door** (41, 4 runs). West door (2585,3141) (`fightarena_door1`): the walk cannot open it ("out of reach"); interact Open from (2584,3141) with the armour worn and guard 1 outside; the script opens it and the player walks in. [v 2026-10-24 questw3 local]
 6. **Give the brew to the guard** (20) for the Khazard cell keys. [v 2026-10-24 questw3 local]
