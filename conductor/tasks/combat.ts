@@ -2,7 +2,7 @@ import { PRAYER_LEVELS, type BotWorldState, type GroundItem, type InventoryItem 
 import { APPROACH_MAX_ROUTE_TILES } from '../actions/approach';
 import { CAST_DELAY_TICKS, cast } from '../actions/cast';
 import { drop } from '../actions/drop';
-import { eat } from '../actions/eat';
+import { eat, EAT_ATTEMPT_TICKS } from '../actions/eat';
 import { equip } from '../actions/equip';
 import { useItemOnNpc } from '../actions/use';
 import { prayerActive, prayerIndex, setPrayer } from '../actions/prayer';
@@ -46,6 +46,7 @@ import {
     LEVEL_UP_WAIT_TICKS,
     DROP_LAG_TICKS,
     LOOT_FAIL_LIMIT,
+    MAKE_ROOM_FAILS,
     LOOT_GIVE_UP_COOLDOWN_TICKS,
     LOOT_SKIP_TICKS,
     newGroundWatch,
@@ -707,8 +708,15 @@ export default defineTask({
                 if (!give) return packFullFail(ctx, item.name, `${none}; pack ${packSummary(state)}`);
                 yield* log(packFullLine(item, `${mode} ${give.name} to make room`));
                 // A drop frees the whole slot: a stack of junk goes as a stack.
-                const r = mode === 'eat' ? yield* eat(ctx, give) : yield* drop(ctx, exactName(give.name), 1);
-                if (!r.ok) return packFullFail(ctx, item.name, `${mode} ${give.name} failed: ${r.message}`);
+                const r =
+                    mode === 'eat'
+                        ? yield* eat(ctx, give, EAT_ATTEMPT_TICKS)
+                        : yield* drop(ctx, exactName(give.name), 1);
+                if (r.ok) return MAKE_ROOM_FAILS.clear(ctx);
+                const why = `${mode} ${give.name} failed: ${r.message}`;
+                // The server ignores an eat within 2 ticks of the last one (two drops on one tile): it is sent again.
+                if (mode === 'eat' && !MAKE_ROOM_FAILS.missWith(ctx, why)) return;
+                return packFullFail(ctx, item.name, why);
             },
         },
         {

@@ -2978,6 +2978,15 @@ const fullWithFood = (w: World, trout = 2) => {
     return f.inv('Trout', trout, { id: 333 });
 };
 
+/** A full-pack `eat` run whose first `ignored` eats the server drops. */
+const eatIgnoring = (ignored: number) => {
+    let eats = 0;
+    return simulate(combat, {
+        params: { ...PARAMS, loot: ['Feather'], lootMakeRoom: 'eat', food: ['Trout'] },
+        timeline: fightThenGone(8, (w, i) => (i >= 4 ? feathersDropped(fullWithFood(w)) : w)),
+        react: (a, s) => (a.type === 'useInventoryItem' && ++eats <= ignored ? undefined : consume(a, s)),
+    });
+};
 describe('combat: loot with a full pack', () => {
     test('a full pack with wanted loot in reach fails, naming the item, once the fight is over', async () => {
         const r = await simulate(combat, {
@@ -2999,6 +3008,15 @@ describe('combat: loot with a full pack', () => {
         });
         expect(r.sends).toContain('Eat Trout');
         expect(r.sends).toContain('take Feather');
+    });
+
+    test('lootMakeRoom eat sends an ignored eat again, and fails when none lands', async () => {
+        const once = await eatIgnoring(1);
+        expect(once.sends.filter(x => x === 'Eat Trout').length).toBe(2);
+        expect(once.sends).toContain('take Feather');
+        const never = await eatIgnoring(Infinity);
+        expect(never.result.code).toBe('pack-full');
+        expect(never.result.reason).toContain('eat Trout failed: Failed to eat Trout');
     });
 
     test('lootMakeRoom eat with no food fails; drop-junk drops the listed item', async () => {

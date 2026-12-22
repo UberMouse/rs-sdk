@@ -3,7 +3,7 @@ import type { Refusals } from './refusals';
 import { z } from 'zod/v4';
 import { ATTACK_WAIT_TICKS } from '../../actions/attack';
 import { CAST_WAIT_TICKS } from '../../actions/cast';
-import { EAT_WAIT_TICKS } from '../../actions/eat';
+import { EAT_ATTEMPT_TICKS, EAT_WAIT_TICKS } from '../../actions/eat';
 import { EQUIP_WAIT_TICKS } from '../../actions/equip';
 import { USE_WAIT_TICKS } from '../../actions/use';
 import { PRAYER_WAIT_TICKS, prayerConflict, prayerIndex } from '../../actions/prayer';
@@ -136,6 +136,12 @@ export const ATTACK_FAILS = failStreak({
 });
 /** One failed eat: its wait (EAT_WAIT_TICKS). */
 export const EAT_FAILS = failStreak({ name: 'eatFails', limit: EAT_FAIL_LIMIT, worstTicks: EAT_WAIT_TICKS });
+/** One ignored make-room eat: its wait (EAT_ATTEMPT_TICKS). */
+export const MAKE_ROOM_FAILS = failStreak({
+    name: 'makeRoomFails',
+    limit: EAT_FAIL_LIMIT,
+    worstTicks: EAT_ATTEMPT_TICKS,
+});
 /** One failed cast: the cast's wait and the retry tick. */
 export const CAST_FAILS = failStreak({
     name: 'castFails',
@@ -194,6 +200,7 @@ export const SILENT = [
     LOOT_GIVE_UP_TICKS,
     WALK_TO_AREA_SILENT_TICKS,
     EAT_FAILS,
+    MAKE_ROOM_FAILS,
     ATTACK_FAILS,
     CAST_FAILS,
     LEVEL_UP_FAILS,
